@@ -3,6 +3,9 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { expect, test, type Page, type APIRequestContext } from "@playwright/test";
 import { execute } from "../app/database";
+import { workspaceDemo, scheduleDemo } from "./workspace-schedule";
+import { historyDemo, securityDemo } from "./history-security";
+import { mentionDemo, exportDemo } from "./mention-export";
 import { analyticsShare } from "./analytics-share";
 import { openClientLinks } from "../app/connection-link-fixture";
 import { openDisabledGrow } from "../app/find-people-fixture";
@@ -27,6 +30,47 @@ test.use({
   actionTimeout: 8000,
 });
 test.setTimeout(90000);
+
+test("post-history", async ({ page, request }) => historyDemo(page, request, record));
+test("security-settings", async ({ page, request }) => securityDemo(page, request, record));
+test("create-workspace", async ({ page, request }) => workspaceDemo(page, request, record));
+test("schedule-shortcuts", async ({ page, request }) => scheduleDemo(page, request, record));
+test("saved-mentions", async ({ page, request }) => mentionDemo(page, request, record));
+test("analytics-export", async ({ page, request }) => exportDemo(page, request, record));
+
+test("instagram-login-setup", async ({ page, request }) => {
+  const email = "ines@studio.example";
+  const { token } = await registerUser(request, email);
+  execute(`UPDATE users SET is_admin = TRUE WHERE email = '${email}'`);
+  await createWorkspace(request, token, "Acorn Studio");
+  await authenticatePage(page, token);
+  await page.route("/api/v1/admin/provider-apps", (route) => route.fulfill({ json: [] }));
+  await page.goto("/settings?tab=configuration&section=provider-apps");
+  const provider = page.locator("#provider-app-provider");
+  await page
+    .getByRole("heading", { name: "Provider apps", exact: true })
+    .evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await expect(provider).toBeInViewport();
+  await record(page, async () => {
+    await provider.click();
+    const instagram = page.getByRole("option", { name: "Instagram (Facebook Login)" });
+    await instagram.hover();
+    await page.waitForTimeout(600);
+    await instagram.click();
+    const config = page.locator("#provider-app-config-id");
+    await config.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "smooth" }));
+    await page.waitForTimeout(650);
+    await page
+      .locator("#provider-app-client-id")
+      .pressSequentially("123456789012345", { delay: 70 });
+    await page.locator("#provider-app-secret").fill("demo-only");
+    await page.waitForTimeout(450);
+    await config.click();
+    await page.waitForTimeout(550);
+    await config.fill("987654321098765");
+    await expect(config).toHaveValue("987654321098765");
+  });
+});
 
 test("analytics-share", async ({ page, request }) => analyticsShare(page, request, record));
 test("repeat-post", async ({ page, request }) => repeatPostDemo(page, request, record));
@@ -529,10 +573,42 @@ async function record(page: Page, action: () => Promise<void>) {
   const name = test.info().title;
   await mkdir(directory, { recursive: true });
   await page.evaluate(() => document.fonts.ready);
-  await page.screencast.showActions({
-    cursor: "pointer",
-    fontSize: 1,
-    duration: 350,
+  // Playwright's action annotations flash the whole field and print labels over the UI.
+  await page.evaluate(() => {
+    const cursor = document.createElement("div");
+    cursor.popover = "manual";
+    cursor.inert = true;
+    cursor.setAttribute("aria-hidden", "true");
+    cursor.style.cssText =
+      "position:fixed;inset:0 auto auto 0;margin:0;padding:0;border:0;background:none;overflow:visible;width:0;height:0;pointer-events:none;transform:translate(-50px,-50px)";
+    cursor.innerHTML = `<span style="position:absolute;left:-10px;top:-10px;width:18px;height:18px;border:1px solid #d65313;background:#e85c1959;border-radius:50%;opacity:0"></span>
+      <svg style="position:absolute;left:-3px;top:-2px;filter:drop-shadow(0 2px 2px #0005)" width="26" height="26" viewBox="0 0 26 26"><path d="M3.5 2.5v18.2l4.6-4.4 3 7 3.3-1.4-3-6.8h6.4z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+    document.documentElement.append(cursor);
+    cursor.showPopover();
+    let seen = false;
+    function move(event: PointerEvent) {
+      cursor.style.transition =
+        seen && event.type === "pointermove" && !event.buttons
+          ? "transform 220ms ease-in-out"
+          : "none";
+      cursor.style.transform = `translate(${event.clientX}px,${event.clientY}px)`;
+      seen = true;
+    }
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener(
+      "pointerdown",
+      (event) => {
+        move(event);
+        cursor.firstElementChild!.animate(
+          [
+            { opacity: 1, transform: "scale(.55)" },
+            { opacity: 0, transform: "scale(1.7)" },
+          ],
+          340,
+        );
+      },
+      true,
+    );
   });
   await page.screencast.start({
     path: directory + "/" + name + ".webm",

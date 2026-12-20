@@ -344,7 +344,7 @@ function documentText(node) {
 
 function productionHTMLContract(
   source,
-  { canonical, description: expectedDescription, title, home = false, unavailablePlatform },
+  { canonical, description: expectedDescription, title, home = false },
 ) {
   const document = parse(source);
   const nodes = documentDescendants(document);
@@ -390,11 +390,11 @@ function productionHTMLContract(
       (node) =>
         ["dd", "li", "p", "td"].includes(node.tagName) &&
         documentText(node).replace(/\s+/gu, " ").trim().length >= 40,
-    ).length >= (unavailablePlatform ? 1 : 2),
+    ).length >= 2,
     `${canonical} must visibly explain what the page provides before hydration`,
   );
   assert.ok(
-    contentText.length >= (unavailablePlatform ? 100 : 300),
+    contentText.length >= 300,
     `${canonical} must provide substantive guidance and important limits before hydration`,
   );
   assert.ok(
@@ -406,19 +406,6 @@ function productionHTMLContract(
     ),
     `${canonical} must provide a public continuation before hydration`,
   );
-  if (unavailablePlatform) {
-    assert.ok(contentText.includes(`${unavailablePlatform} is not available yet.`));
-    assert.ok(
-      contentText.includes(`You cannot connect or publish to ${unavailablePlatform}`),
-      `${canonical} must explain the unavailable actions before hydration`,
-    );
-    assert.ok(
-      contentNodes.some(
-        (node) => node.tagName === "a" && documentAttribute(node, "href") === "/platforms",
-      ),
-      `${canonical} must offer other channels before hydration`,
-    );
-  }
   return { headNodes };
 }
 
@@ -1488,11 +1475,17 @@ test(
         canonical: route.canonical,
         description: route.description,
         title: route.title,
-        unavailablePlatform: {
-          "/platforms/googlebusiness": "Google Business",
-          "/platforms/pinterest": "Pinterest",
-        }[route.path],
       });
+      const guide = {
+        "/platforms/googlebusiness": ["google-business", /location/i],
+        "/platforms/pinterest": ["pinterest", /board/i],
+        "/platforms/snapchat": ["snapchat", /self-hosted/i],
+      }[route.path];
+      if (guide) {
+        const [slug, requirement] = guide;
+        assert.match(markdown, requirement);
+        assert.ok(markdown.includes(`https://openpo.st/docs/self-hosting/integrations/${slug}`));
+      }
       assert.ok(
         headNodes.some(
           (node) =>

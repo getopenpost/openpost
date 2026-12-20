@@ -11,7 +11,7 @@
 		availablePlatforms,
 		managedSignupUrl,
 		managedTrialNote,
-		pendingCertificationTag,
+		selfHostedTag,
 		platforms
 	} from '../_marketing';
 	import PlatformPreview from './_components/PlatformPreview.svelte';
@@ -64,13 +64,13 @@
 	const unplaced = availablePlatforms.filter((platform) => !placed.has(platform.slug));
 	if (unplaced.length)
 		groups.push({ name: 'More', pending: false, channels: unplaced.map((p) => toCard(p)) });
-	// Channels waiting on certification are listed last, outside the count.
-	const pendingChannels = platforms.filter((platform) => platform.tag === pendingCertificationTag);
-	if (pendingChannels.length)
+	// Self-hosted channels are listed outside the Cloud count.
+	const selfHostedChannels = platforms.filter((platform) => platform.tag === selfHostedTag);
+	if (selfHostedChannels.length)
 		groups.push({
-			name: 'Pending certification',
+			name: 'Self-hosted',
 			pending: true,
-			channels: pendingChannels.map((p) => toCard(p, true))
+			channels: selfHostedChannels.map((p) => toCard(p, true))
 		});
 
 	let filter = $state<Kind | 'all'>('all');

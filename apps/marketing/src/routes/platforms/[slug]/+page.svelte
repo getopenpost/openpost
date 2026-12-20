@@ -162,16 +162,17 @@
 				</details>
 			</div>
 		</section>
-	{:else}
-		<section class="channel-unavailable">
+	{:else if 'connectionGuide' in platform}
+		<section class="channel-guide" aria-labelledby="channel-title">
 			<PlatformIcon platform={platform.short} class="size-10" />
-			<h1 class="marketing-title">{platform.name} is not available yet.</h1>
-			<p class="marketing-copy">
-				You cannot connect or publish to {platform.name} in OpenPost right now. Explore the other channels,
-				or contact us if this is the one your business needs.
-			</p>
-			<Button href="/platforms">Explore other channels <ArrowRight data-icon="inline-end" /></Button
-			><a class="focus-ring text-link" href={supportMailUrl}>Ask about {platform.name}</a>
+			<h1 id="channel-title" class="marketing-title marketing-title--compact">
+				{platform.heroTitle}
+			</h1>
+			<p class="marketing-copy">{platform.connectionGuide}</p>
+			<p class="marketing-copy">{platform.publishingGuide}</p>
+			<a class="focus-ring text-link" href={platform.docsUrl} data-sveltekit-reload>
+				Setup guide <ArrowRight size={16} />
+			</a>
 		</section>
 	{/if}
 </div>
@@ -311,14 +312,15 @@
 		font-size: 14px;
 		border-radius: 4px;
 	}
-	.channel-unavailable {
-		padding-block: 64px 100px;
+	.channel-guide {
+		padding-block: clamp(32px, 6vw, 64px) 100px;
+		max-width: 62ch;
 	}
-	.channel-unavailable .marketing-copy {
-		margin-bottom: 24px;
+	.channel-guide h1 {
+		margin-top: 20px;
 	}
-	.channel-unavailable .text-link {
-		margin-left: 24px;
+	.channel-guide .marketing-copy {
+		margin-bottom: 20px;
 	}
 	.spec {
 		padding: clamp(32px, 5vw, 56px);

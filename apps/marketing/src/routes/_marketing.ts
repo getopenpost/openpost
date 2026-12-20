@@ -269,7 +269,7 @@ const X_VIDEO_STANDARD = { minutes: 20, gib: 8 } as const;
 const X_VIDEO_PREMIUM = { minutes: 125, gib: 16 } as const;
 // Capability claim sources — end
 
-export const pendingCertificationTag: string = 'Unavailable pending certification';
+export const selfHostedTag: string = 'Snap approval required';
 
 const platformImplementations = [
 	{
@@ -963,12 +963,16 @@ const platformImplementations = [
 		slug: 'snapchat',
 		name: 'Snapchat',
 		short: 'snapchat',
-		tag: pendingCertificationTag,
+		tag: selfHostedTag,
 		requiresProviderApproval: true,
 		implementationDetail: 'Self-hosted image Stories with an approved Snap app',
 		description:
 			'Schedule an image Story for a Snapchat Public Profile on your own OpenPost server.',
-		heroTitle: 'Schedule an image Story for your Public Profile.',
+		heroTitle: 'Snapchat Stories on your own server.',
+		connectionGuide:
+			'You need a Snapchat Public Profile and an app approved by Snap for the Public Profile API. This connection is only available on self-hosted OpenPost.',
+		publishingGuide:
+			'Upload one vertical 9:16 JPEG up to 8 MiB. Add any text to the image before scheduling. Snap returns a receipt, so check the Story on your profile after it posts.',
 		preview: {
 			label: 'Image Story',
 			headline: 'A vertical image for a Public Profile',
@@ -1002,7 +1006,11 @@ const platformImplementations = [
 		implementationDetail: 'Publishing is implemented',
 		description:
 			'Schedule image, multi-image, and video Pins to a board on a connected Pinterest account.',
-		heroTitle: 'Pin to the right board on schedule.',
+		heroTitle: 'Schedule a Pin on Pinterest.',
+		connectionGuide:
+			'Choose Pinterest in Accounts. If your workspace offers Continue with Zernio, you can schedule one image per Pin without setting up a developer app.',
+		publishingGuide:
+			'Choose a board you own or enter its numeric ID. Add a title and a link so people can find the full story. Video and multi-image Pins require a direct Pinterest connection.',
 		preview: {
 			label: 'Pin',
 			headline: 'One image Pin on a chosen board',
@@ -1045,7 +1053,7 @@ const platformImplementations = [
 		],
 		verification:
 			'Check the OpenPost result and the Pin on the chosen board after the first publish.',
-		docsUrl: 'https://openpo.st/docs/guides/accounts'
+		docsUrl: 'https://openpo.st/docs/self-hosting/integrations/pinterest'
 	},
 	{
 		slug: 'googlebusiness',
@@ -1056,7 +1064,11 @@ const platformImplementations = [
 		implementationDetail: 'Publishing and review replies are implemented',
 		description:
 			'Schedule updates, events, and offers to a Business Profile location, and answer its reviews from Inbox.',
-		heroTitle: 'Keep a Business Profile current without opening Google.',
+		heroTitle: 'Post to your Google Business Profile.',
+		connectionGuide:
+			'Connect the Google account that manages your business. If your workspace offers Continue with Zernio, you can schedule a standard update with text and one optional photo.',
+		publishingGuide:
+			'Check the location before scheduling. Google reviews each post before it goes live. Events, offers and review replies require a direct Google Business connection.',
 		preview: {
 			label: 'Offer',
 			headline: 'An offer with a coupon code and terms',
@@ -1101,7 +1113,7 @@ const platformImplementations = [
 		],
 		verification:
 			'Wait for Google to accept the first post, then check it on the Business Profile.',
-		docsUrl: 'https://openpo.st/docs/guides/accounts'
+		docsUrl: 'https://openpo.st/docs/self-hosting/integrations/google-business'
 	},
 	{
 		slug: 'telegram',
@@ -1289,9 +1301,7 @@ export const platforms = platformImplementations.map((platform) => {
 });
 
 /** Channels a visitor can use today. Every channel count on the site comes from here. */
-export const availablePlatforms = platforms.filter(
-	(platform) => platform.tag !== pendingCertificationTag
-);
+export const availablePlatforms = platforms.filter((platform) => platform.tag !== selfHostedTag);
 export const availableChannelCount = availablePlatforms.length;
 
 const landingPlatformSlugs = [

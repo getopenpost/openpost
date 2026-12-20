@@ -70,7 +70,7 @@
 		{
 			id: 'slack-bot-token',
 			label: m.accounts_slack_token(),
-			kind: 'password',
+			kind: 'secret',
 			autocomplete: 'off',
 			placeholder: 'xoxb-…',
 			get value() {

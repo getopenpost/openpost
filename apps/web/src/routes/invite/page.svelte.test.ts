@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
 import { render } from 'vitest-browser-svelte';
 import type { Workspace } from '#lib/api/client.ts';
@@ -97,38 +98,59 @@ describe('invitation landing for someone signed out', () => {
 		auth.clearLocal();
 	});
 
-	it('names the inviter and workspace and carries the invitation through sign-up', async () => {
-		const get = vi.fn().mockResolvedValue({
-			data: {
-				workspace_name: 'Acme Launch',
-				inviter_name: 'Rodrigo',
-				email: 'new@example.com',
-				role: 'editor',
-				status: 'pending'
-			},
-			error: undefined
-		});
-		const screen = await render(InvitePage, {
+	const email = 'alexandra.marketing.operations@international.example.com';
+
+	async function renderLanding(status: 'expired' | 'pending') {
+		return render(InvitePage, {
 			dependencies: {
 				page: { url: new URL('http://localhost/invite?token=landing-token-0001') },
 				auth,
 				workspace: { workspaces: [], loadWorkspaces: vi.fn() },
-				get,
+				get: vi.fn().mockResolvedValue({
+					data: {
+						workspace_name: 'Acme Launch',
+						inviter_name: 'Rodrigo',
+						email,
+						role: 'editor',
+						status
+					}
+				}),
 				post: vi.fn(),
 				navigate: vi.fn(),
 				cache: queryClient
 			}
 		});
+	}
+
+	it('offers a way home instead of asking someone to join an expired invitation', async () => {
+		const screen = await renderLanding('expired');
+		await expect.element(screen.getByText(/expired or was withdrawn/)).toBeVisible();
+		await expect
+			.element(screen.getByRole('link', { name: 'Return to OpenPost' }))
+			.toHaveAttribute('href', '/');
+		await expect
+			.element(screen.getByRole('heading', { name: 'Join Acme Launch' }))
+			.not.toBeInTheDocument();
+	});
+
+	it('shows invitation details on a narrow phone and preserves both sign-up and sign-in redirects', async () => {
+		await page.viewport(320, 640);
+		const screen = await renderLanding('pending');
 
 		await expect.element(screen.getByRole('heading', { name: 'Join Acme Launch' })).toBeVisible();
-		await expect
-			.element(screen.getByText('Rodrigo invited new@example.com to join as Editor.'))
-			.toBeVisible();
-		const createAccount = screen.getByRole('link', { name: 'Create account' });
-		await expect.element(createAccount).toBeVisible();
-		const href = new URL(createAccount.element().getAttribute('href') ?? '', 'http://localhost');
-		expect(href.pathname).toBe('/register');
-		expect(href.searchParams.get('redirect')).toBe('/invite?token=landing-token-0001');
-		await expect.element(screen.getByRole('link', { name: 'Sign in' })).toBeVisible();
+		await expect.element(screen.getByText('Rodrigo')).toBeVisible();
+		await expect.element(screen.getByText(email)).toBeVisible();
+		await expect.element(screen.getByText('Editor')).toBeVisible();
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+		for (const [name, path] of [
+			['Create account', '/register'],
+			['Sign in', '/login']
+		] as const) {
+			const link = screen.getByRole('link', { name });
+			await expect.element(link).toBeVisible();
+			const href = new URL(link.element().getAttribute('href') ?? '', 'http://localhost');
+			expect(href.pathname).toBe(path);
+			expect(href.searchParams.get('redirect')).toBe('/invite?token=landing-token-0001');
+		}
 	});
 });

@@ -25,7 +25,14 @@
 	let pending = $state(false);
 	let requestSequence = 0;
 	let active = true;
-	const canCreate = $derived(Boolean(workspaceName.trim()) && !pending);
+	const nameLimit = 100;
+	const name = $derived(workspaceName.trim());
+	const nameError = $derived.by(() => {
+		if (!name) return m.settings_workspace_name_required();
+		const count = Array.from(name).length;
+		return count > nameLimit ? `${m.compose_character_limits()}: ${count}/${nameLimit}` : '';
+	});
+	const canCreate = $derived(!nameError && !pending);
 	let submit = workspaceCreationAttempt();
 
 	function reset() {
@@ -47,8 +54,7 @@
 	// fallow-ignore-next-line complexity -- pre-existing hotspot (23/22 on main); this change only adds straight-line selection currency.
 	async function createWorkspace(event: SubmitEvent) {
 		event.preventDefault();
-		const name = workspaceName.trim();
-		if (!name || pending) return;
+		if (!canCreate) return;
 
 		pending = true;
 		error = '';
@@ -106,21 +112,24 @@
 </script>
 
 <Dialog.Root {open} onOpenChange={handleOpenChange}>
-	<Dialog.Content aria-busy={pending} showCloseButton={false} class="sm:max-w-md">
+	<Dialog.Content aria-busy={pending} showCloseButton={false}>
 		<form onsubmit={createWorkspace} class="space-y-4">
 			<Dialog.Header>
 				<Dialog.Title>{m.common_create_workspace()}</Dialog.Title>
 				<Dialog.Description>{m.onboarding_workspace_hint()}</Dialog.Description>
 			</Dialog.Header>
 
-			{#if error}
-				<InlineNotice tone="error" message={error} />
-			{/if}
-
-			<FormField id="new-workspace-name" label={m.common_workspace_name()} required>
+			<FormField
+				id="new-workspace-name"
+				label={m.common_workspace_name()}
+				error={nameError}
+				touched={Boolean(workspaceName)}
+				required
+			>
 				{#snippet children({ id, describedBy, invalid })}
 					<Input
 						{id}
+						class="max-md:min-h-11"
 						aria-describedby={describedBy}
 						aria-invalid={invalid}
 						bind:value={workspaceName}
@@ -133,11 +142,15 @@
 				{/snippet}
 			</FormField>
 
-			<Dialog.Footer>
-				<Button type="button" variant="outline" disabled={pending} onclick={close}>
+			{#if error}
+				<InlineNotice tone="error" size="compact" message={error} />
+			{/if}
+
+			<Dialog.Footer class="flex-row flex-wrap justify-end">
+				<Button type="button" variant="ghost" disabled={pending} onclick={close}>
 					{m.common_cancel()}
 				</Button>
-				<Button type="submit" class="gap-2" disabled={!canCreate}>
+				<Button type="submit" class="gap-2 max-sm:grow" disabled={!canCreate}>
 					{#if pending}<ProtectedIcon
 							icon="loading"
 							class="size-4 animate-spin motion-reduce:animate-none"

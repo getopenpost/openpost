@@ -24,20 +24,37 @@
 	const resetUnavailable = $derived(
 		!configurationLoading && authConfiguration !== null && !authConfiguration.password_reset_enabled
 	);
+	const configurationFailedWithoutData = $derived(
+		authConfigurationQuery.isError && authConfiguration === null
+	);
+	const canShowForm = $derived(
+		!configurationLoading && !resetUnavailable && !configurationFailedWithoutData
+	);
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		if (loading || !authConfiguration?.password_reset_enabled) return;
+		const trimmedEmail = email.trim();
+		if (!trimmedEmail) return;
 		error = '';
 		loading = true;
-		const { error: responseError } = await client.POST('/auth/password-reset/request', {
-			body: { email }
-		});
-		loading = false;
-		if (responseError) {
-			error = responseError.detail ?? m.auth_login_failed();
-			return;
+		try {
+			const { error: responseError, response } = await client.POST('/auth/password-reset/request', {
+				body: { email: trimmedEmail }
+			});
+			if (responseError) {
+				error =
+					responseError.detail ??
+					(response.status === 429 ? m.error_reason_rate_limited() : m.error_reason_server());
+				return;
+			}
+			email = '';
+			submitted = true;
+		} catch {
+			error = m.error_reason_network();
+		} finally {
+			loading = false;
 		}
-		submitted = true;
 	}
 </script>
 
@@ -45,26 +62,32 @@
 	<title>{appBranding.title(m.auth_forgot_title())}</title>
 </svelte:head>
 
-{#if submitted}
+{#if configurationLoading && !authConfiguration}
+	<StandaloneShell
+		title={m.auth_forgot_heading()}
+		description={m.auth_forgot_description()}
+		logoHref="/"
+		loading
+		loadingLabel={m.common_loading()}
+	/>
+{:else if submitted}
 	{#snippet successIcon()}
-		<ProtectedIcon icon="success" class="size-6 text-emerald-600 dark:text-emerald-400" />
+		<ProtectedIcon icon="success" class="size-6 text-success-foreground" />
 	{/snippet}
 	<StandaloneShell
 		title={m.auth_forgot_success_title()}
 		description={m.auth_forgot_success_description()}
 		icon={successIcon}
+		logoHref="/"
 	>
-		<a
-			href={resolve('login')}
-			class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-		>
+		<Button variant="focal" href={resolve('login')} class="w-full">
 			{m.common_sign_in()}
-		</a>
+		</Button>
 	</StandaloneShell>
 {:else}
 	<StandaloneShell
 		title={m.auth_forgot_heading()}
-		description={m.auth_forgot_description()}
+		description={canShowForm ? m.auth_forgot_description() : undefined}
 		logoHref="/"
 	>
 		{#if error}
@@ -80,7 +103,7 @@
 					<Button
 						type="button"
 						variant="outline"
-						class="mb-4"
+						size="sm"
 						onclick={() => void authConfigurationQuery.refetch()}
 					>
 						{m.common_retry()}
@@ -95,7 +118,10 @@
 				{#if authConfiguration?.support_email}
 					{@const supportEmail = authConfiguration.support_email}
 					<p class="mt-1">
-						<a class="font-medium underline" href={`mailto:${supportEmail}`}>
+						<a
+							class="rounded-sm font-medium break-words underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+							href={`mailto:${supportEmail}`}
+						>
 							{m.auth_forgot_contact_support({ email: supportEmail })}
 						</a>
 					</p>
@@ -103,9 +129,9 @@
 			</InlineNotice>
 		{/if}
 
-		<!-- Without email delivery there is nothing to submit; the notice is the next step. -->
-		{#if !resetUnavailable}
-			<form onsubmit={submit} class="space-y-4">
+		<!-- Without email delivery or loaded auth setup there is nothing to submit; the notice is the next step. -->
+		{#if canShowForm}
+			<form onsubmit={submit} class="space-y-4" aria-busy={loading}>
 				<div class="space-y-2">
 					<Label for="email">{m.common_email()}</Label>
 					<Input
@@ -114,14 +140,14 @@
 						bind:value={email}
 						autocomplete="email"
 						placeholder={m.auth_email_placeholder()}
+						disabled={loading}
+						oninput={() => {
+							if (error) error = '';
+						}}
 						required
 					/>
 				</div>
-				<Button
-					type="submit"
-					class="w-full gap-2"
-					disabled={loading || configurationLoading || !authConfiguration?.password_reset_enabled}
-				>
+				<Button type="submit" variant="focal" class="w-full gap-2" disabled={loading}>
 					{#if loading}<ProtectedIcon
 							icon="loading"
 							class="size-4 animate-spin motion-reduce:animate-none"
@@ -131,12 +157,12 @@
 			</form>
 		{/if}
 
-		<p class="mt-6 text-center text-sm">
-			<a
-				href={resolve('login')}
-				class="inline-flex min-h-11 items-center font-medium text-primary hover:underline"
-				>{m.common_sign_in()}</a
-			>
-		</p>
+		<Button
+			variant={canShowForm ? 'ghost' : 'outline'}
+			href={resolve('login')}
+			class={canShowForm ? 'mt-2 w-full' : 'w-full'}
+		>
+			{m.common_sign_in()}
+		</Button>
 	</StandaloneShell>
 {/if}

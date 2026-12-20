@@ -41,7 +41,7 @@ card past the viewport on narrow phones. Keep the single track shrinkable. -->
 	class="grid w-full grid-cols-[minmax(0,1fr)] place-items-center px-4 sm:px-6"
 	style="min-height: 100dvh; padding-top: max(3rem, calc(env(safe-area-inset-top) + 1.5rem)); padding-bottom: max(3rem, calc(env(safe-area-inset-bottom) + 1.5rem));"
 >
-	<div class={cn('flex w-full flex-col items-center gap-6', widthClass, className)}>
+	<div class={cn('flex w-full flex-col items-center gap-4 sm:gap-6', widthClass, className)}>
 		{#if logoHref}
 			<a
 				href={resolve(logoHref as '/')}
@@ -57,7 +57,7 @@ card past the viewport on narrow phones. Keep the single track shrinkable. -->
 		{/if}
 
 		<Card class="w-full gap-0 py-0">
-			<CardHeader class="gap-2 px-5 pt-6 pb-4 text-center sm:px-6">
+			<CardHeader class="gap-2 px-4 pt-5 pb-4 text-center wrap-anywhere sm:px-6 sm:pt-6">
 				{#if icon}
 					<div
 						class="mx-auto mb-1 flex size-12 items-center justify-center rounded-lg bg-primary/10 text-primary"
@@ -67,16 +67,18 @@ card past the viewport on narrow phones. Keep the single track shrinkable. -->
 					</div>
 				{/if}
 				<!-- Error pages focus the heading programmatically; it is not a control. -->
-				<h1 class="text-lg/6 font-semibold tracking-tight focus:outline-none">{title}</h1>
+				<h1 class="text-lg/6 font-semibold tracking-tight text-balance focus:outline-none">
+					{title}
+				</h1>
 				{#if description}
-					<CardDescription class="mx-auto max-w-[48ch] text-sm/relaxed">
+					<CardDescription class="mx-auto max-w-[48ch] text-sm/5 text-pretty">
 						{description}
 					</CardDescription>
 				{/if}
 			</CardHeader>
 
 			{#if loading || children}
-				<CardContent class="px-5 pb-6 sm:px-6">
+				<CardContent class="min-w-0 px-4 pb-5 sm:px-6 sm:pb-6">
 					{#if loading}
 						<div
 							data-slot="standalone-loading"
@@ -98,3 +100,25 @@ card past the viewport on narrow phones. Keep the single track shrinkable. -->
 		</Card>
 	</div>
 </main>
+
+<style>
+	@media (forced-colors: none) {
+		:global([data-theme-id='dither-orange']) a {
+			position: relative;
+		}
+		:global([data-theme-id='dither-orange']) a:has(:global(svg))::before {
+			content: '';
+			position: absolute;
+			pointer-events: none;
+			inline-size: min(100vw - 3rem, 13rem);
+			block-size: 8px;
+			background:
+				linear-gradient(to left, var(--action-focal), transparent) left,
+				linear-gradient(to right, var(--action-focal), transparent) right;
+			background-size: calc(50% - 2.5rem) 100%;
+			background-repeat: no-repeat;
+			mask: var(--theme-dither-mask) center / 8px 64px repeat-x;
+			opacity: 0.4;
+		}
+	}
+</style>

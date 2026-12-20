@@ -59,7 +59,7 @@
 	}
 </script>
 
-<div class="grid items-start gap-6 py-2 md:grid-cols-[18rem_minmax(0,1fr)]">
+<div class="grid grid-cols-1 items-start gap-6 py-2 md:grid-cols-[18rem_minmax(0,1fr)]">
 	<figure
 		class="overflow-hidden rounded-xl bg-muted/20 ring-1 ring-foreground/10 md:sticky md:top-0"
 	>
@@ -90,7 +90,7 @@
 		</figcaption>
 	</figure>
 	<div class="min-w-0 space-y-5">
-		<dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+		<dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm wrap-anywhere sm:grid-cols-2">
 			<div>
 				<dt class="text-xs text-muted-foreground">{m.media_type()}</dt>
 				<dd class="mt-0.5 break-words">{media.mime_type}</dd>

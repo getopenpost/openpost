@@ -91,6 +91,8 @@
 		onDelete
 	}: Props = $props();
 
+	const actionClass = 'min-h-11 max-w-full wrap-anywhere md:min-h-8';
+
 	let replaceInput = $state<HTMLInputElement | null>(null);
 	let altSaving = $state(false);
 	/** The alt text being edited; starts from the saved text whenever another item opens. */
@@ -146,13 +148,14 @@
 
 <Dialog.Root {open} {onOpenChange}>
 	<Dialog.Content
-		class="max-h-[min(860px,calc(100dvh-2rem))] overflow-y-auto sm:max-w-3xl sm:p-6"
+		mobileLayout="fullscreen"
+		class="grid-cols-1 content-start overflow-y-auto sm:max-h-[min(860px,calc(100dvh-2rem))] sm:max-w-3xl sm:p-6"
 		onkeydown={stepWithKeys}
 	>
-		<Dialog.Header class="border-b pe-10 pb-4">
-			<div class="flex min-w-0 items-start gap-3">
-				<div class="min-w-0 flex-1">
-					<Dialog.Title class="break-words" dir="auto"
+		<Dialog.Header class="border-b pb-4 sm:pe-10">
+			<div class="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:gap-3">
+				<div class="min-w-0 max-sm:pe-10 sm:flex-1">
+					<Dialog.Title class="wrap-anywhere" dir="auto"
 						>{media?.original_filename || m.media_details()}</Dialog.Title
 					>
 					<Dialog.Description>
@@ -162,8 +165,8 @@
 					</Dialog.Description>
 				</div>
 				{#if position && position.total > 1}
-					<div class="flex shrink-0 items-center gap-1">
-						<span class="me-1 text-xs text-muted-foreground tabular-nums">
+					<div class="flex max-w-full shrink-0 items-center gap-1">
+						<span class="me-1 text-xs wrap-anywhere text-muted-foreground tabular-nums">
 							{m.media_position({ index: position.index, total: position.total })}
 						</span>
 						<Button
@@ -210,19 +213,31 @@
 			{#if !trashed}
 				<div class="flex flex-wrap items-center gap-2 border-y py-3">
 					{#if canEdit}
-						<Button size="sm" onclick={() => onUseInPost(media!)}>
+						<Button size="sm" multiline class={actionClass} onclick={() => onUseInPost(media!)}>
 							<ThemeIcon role="compose" />
 							{m.media_use_in_post()}
 						</Button>
 					{/if}
 					{#if isImage(media.mime_type) && canEdit && editorEnabled}
-						<Button variant="outline" size="sm" onclick={() => onEditImage(media!)}>
+						<Button
+							variant="outline"
+							size="sm"
+							multiline
+							class={actionClass}
+							onclick={() => onEditImage(media!)}
+						>
 							<ThemeIcon role="appearance" />
 							{m.media_edit_image_editor()}
 						</Button>
 					{/if}
 					{#if isVideo(media.mime_type) && canEdit}
-						<Button variant="outline" size="sm" onclick={() => onEditVideo(media!)}>
+						<Button
+							variant="outline"
+							size="sm"
+							multiline
+							class={actionClass}
+							onclick={() => onEditVideo(media!)}
+						>
 							<ThemeIcon role="video" />
 							{m.media_edit_video_editor()}
 						</Button>
@@ -241,7 +256,7 @@
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger>
 							{#snippet child({ props })}
-								<Button {...props} variant="outline" size="sm">
+								<Button {...props} variant="outline" size="sm" multiline class={actionClass}>
 									<ThemeIcon role="more-horizontal" />
 									{m.common_more_actions()}
 								</Button>

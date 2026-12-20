@@ -2,6 +2,7 @@
 	import * as Select from '@openpost/ui/components/select';
 	import type { CommentTriageFilter } from '@openpost/query-catalog';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getTextDirection } from '#lib/paraglide/runtime.js';
 	let {
 		value,
 		onchange
@@ -9,6 +10,7 @@
 		value: CommentTriageFilter | undefined;
 		onchange: (filter: CommentTriageFilter | undefined) => void;
 	} = $props();
+	const dir = getTextDirection();
 	const filterOptions: readonly CommentTriageFilter[] = [
 		'needs_reply',
 		'leads',
@@ -28,15 +30,18 @@
 	}
 </script>
 
-<div class="grid gap-1.5">
+<div {dir} class="grid min-w-0 gap-1.5 wrap-anywhere">
 	<span id="comment-label-filter" class="text-xs font-medium text-muted-foreground"
 		>{m.engagement_triage_filter()}</span
 	>
 	<Select.Root value={value ?? 'all'} onValueChange={select}>
-		<Select.Trigger class="h-11 w-full text-sm sm:h-9" aria-labelledby="comment-label-filter">
+		<Select.Trigger
+			class="h-auto! min-h-11 w-full min-w-0 gap-1 px-2 text-start text-sm whitespace-normal md:min-h-[var(--theme-control-height)]"
+			aria-labelledby="comment-label-filter"
+		>
 			{value ? labels[value] : m.common_all()}
 		</Select.Trigger>
-		<Select.Content>
+		<Select.Content {dir} class="max-w-[calc(100vw-1rem)] wrap-anywhere">
 			<Select.Item value="all">{m.common_all()}</Select.Item>
 			{#each Object.entries(labels) as [key, label] (key)}
 				<Select.Item value={key}>{label}</Select.Item>

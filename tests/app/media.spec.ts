@@ -5,6 +5,29 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { authenticatePage, createWorkspace, registerUser, createPublication } from "./helpers";
 import { execute } from "./database";
 
+test("cancelling a native file drag clears the upload highlight without a final dragleave", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `media-drag-${randomUUID()}@example.com`);
+  await createWorkspace(request, auth.token, "Studio North");
+  await authenticatePage(page, auth.token);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/media");
+  await page.getByRole("button", { name: "Add media", exact: true }).click();
+  const zone = page.getByRole("button", { name: /Drop files here/i });
+  const idle = await zone.evaluate((button) => getComputedStyle(button).backgroundColor);
+  const files = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["image"], "photo.png", { type: "image/png" }));
+    return data;
+  });
+  await zone.dispatchEvent("dragenter", { dataTransfer: files });
+  await expect(zone).not.toHaveCSS("background-color", idle);
+  // Escape can interrupt a native file drag without sending drop or dragleave.
+  await expect(zone).toHaveCSS("background-color", idle);
+});
+
 test.describe("media corrupt upload", () => {
   test("Media upload reports corrupt PNG failure without a ready library asset", async ({
     page,

@@ -1,4 +1,11 @@
 {
+  "post-history": "**Post history**\nOpen a post’s settings to see who changed it and when.",
+  "security-settings": "**Account security**\nCheck the steps for two-factor authentication and see where you’re signed in.",
+  "create-workspace": "**Create a workspace**\nName the new workspace and switch to it in one step.",
+  "schedule-shortcuts": "**Schedule a post**\nPick a shortcut or enter a time, then check the date before scheduling.",
+  "saved-mentions": "**Saved mentions**\nSave a mention shortcut while writing a post.",
+  "analytics-export": "**Export analytics**\nChoose accounts and group an Excel export by week.",
+  "instagram-login-setup": "**Instagram Unified Login**\nEnter the configuration ID from Meta’s Login URL.",
   "group-accounts": "**Social Sets**\nGroup accounts and choose the formats you want to start with.",
   "poll-options": "**Polls**\nUse the post as your question and add options without leaving the keyboard.",
   "send-drafts": "**Send to client**\nCheck the recipient and remove a post before sending one email.",

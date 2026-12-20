@@ -69,6 +69,8 @@ test.describe("calendar draft planning", () => {
       .poll(async () => (await readPublication(request, auth.token, undated.id)).scheduled_at)
       .toMatch(/^2054-10-08T09:00/);
 
+    await expect(sidebarDraft.locator("time")).toHaveAttribute("datetime", /^2054-10-08T09:00/);
+
     // Drop on a week slot to change the day and the hour.
     await page.getByRole("button", { name: "Week", exact: true }).click();
     const slot = page.getByRole("button", { name: /^Create post 2054-10-01 / }).nth(14);

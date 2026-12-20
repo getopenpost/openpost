@@ -10,8 +10,35 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/stretchr/testify/require"
 )
+
+func TestBatchSchedulePreviewExplainsMissingProviderSetup(t *testing.T) {
+	t.Parallel()
+	srv := newMCPTestServer(t)
+	h := srv.handler.publicationHandler()
+	ctx := t.Context()
+	draft, err := h.publicationApplication().Create(ctx, "user-1", CreatePublicationBody{
+		WorkspaceID: "ws-1", SourceText: "Studio tour", SocialAccountIDs: []string{"account-1"},
+	})
+	require.NoError(t, err)
+	post, err := h.loadPublicationForEdit(ctx, draft.ID, "user-1")
+	require.NoError(t, err)
+	catalog, err := providerreadiness.NewConfigurationCatalog()
+	require.NoError(t, err)
+	h.readiness = providerreadiness.NewService(
+		&oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled},
+		providerreadiness.ServiceOptions{Configurations: catalog, DefaultControl: providerreadiness.RuntimeControlStateEnabled},
+	)
+	tomorrow := time.Now().UTC().AddDate(0, 0, 1)
+	item, err := h.previewBatchScheduleItem(ctx, post, "user-1", &batchScheduleSelection{
+		dates: []time.Time{tomorrow}, start: tomorrow.Format(time.DateOnly), end: tomorrow.Format(time.DateOnly), location: time.UTC,
+	})
+	require.NoError(t, err)
+	require.Contains(t, item.Error, "administrator")
+	require.NotContains(t, item.Error, "reconnect")
+}
 
 func TestBatchScheduleKeepsSeriesApartAndCommitsOnlyCurrentItems(t *testing.T) {
 	t.Parallel()

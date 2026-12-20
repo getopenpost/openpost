@@ -312,10 +312,18 @@ func (h *PublicationHandler) batchSchedulePreflight(ctx context.Context, post *m
 		return err
 	}
 	if err := h.requirePublicationReadinessWithDB(ctx, h.db, post, providerreadiness.OperationPublishScheduled, providerreadiness.ExecutionIntentProduction, false); err != nil {
-		if notReady, ok := errors.AsType[*providerreadiness.NotReadyError](err); ok && notReady.Decision.State == providerreadiness.EffectiveStateReconnectRequired {
-			return huma.Error409Conflict("Reconnect the social account for this post in Accounts, then try again.")
+		notReady, ok := errors.AsType[*providerreadiness.NotReadyError](err)
+		if !ok {
+			return err
 		}
-		return err
+		switch notReady.Decision.State {
+		case providerreadiness.EffectiveStateReconnectRequired:
+			return huma.Error409Conflict("Reconnect the social account for this post in Accounts, then try again.")
+		case providerreadiness.EffectiveStateNeedsConfiguration:
+			return huma.Error409Conflict("Ask an instance administrator to finish setting up this provider before scheduling.")
+		default:
+			return huma.Error409Conflict("Open Accounts to check why this account can’t publish yet.")
+		}
 	}
 	err = h.checkScheduledPublicationQuota(ctx, post.WorkspaceID, at)
 	return err

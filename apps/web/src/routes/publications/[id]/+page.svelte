@@ -618,10 +618,10 @@
 		<Sheet.Root bind:open={historyOpen}>
 			<Sheet.Content
 				side="right"
-				class="w-full! gap-0 overflow-hidden p-0 sm:max-w-lg!"
+				class="w-full! gap-0 overflow-hidden p-0 sm:max-w-lg! [&>button]:end-2 [&>button]:top-1.5 sm:[&>button]:top-3"
 				data-testid="publication-history-drawer"
 			>
-				<Sheet.Header class="shrink-0 border-b px-4 py-3 pe-14 text-start">
+				<Sheet.Header class="min-h-14 shrink-0 justify-center border-b px-4 py-3 pe-14 text-start">
 					<Sheet.Title>{m.common_version_history()}</Sheet.Title>
 				</Sheet.Header>
 				<div

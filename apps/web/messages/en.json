@@ -1738,6 +1738,7 @@
 	"accounts_provider_piefed": "Post to PieFed communities",
 	"accounts_provider_custom_pixelfed": "Connect any public Pixelfed instance",
 	"accounts_mastodon_server_address": "Server address",
+	"accounts_server_authorization": "Approve access on your server. If it gives you a code, return here and select Code.",
 	"accounts_pixelfed_instance_unavailable": "This server is not available on this OpenPost installation. Ask the administrator to enable dynamic Pixelfed connections or configure this server.",
 	"accounts_enter_pixelfed_instance": "Enter a Pixelfed instance URL.",
 	"accounts_pixelfed_connection_start_failed": "Could not start the Pixelfed connection.",

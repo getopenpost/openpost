@@ -1448,10 +1448,7 @@
 		}
 		if (
 			!isConnectorProvider(provider) &&
-			(usesRedirectOAuth(provider) ||
-				provider.zernio_available ||
-				provider.platform === 'mastodon' ||
-				provider.platform === 'pixelfed')
+			(usesRedirectOAuth(provider) || provider.zernio_available)
 		) {
 			oauthConfirmProvider = provider;
 			oauthConfirmOpen = true;
@@ -2128,13 +2125,11 @@
 	title={compatModalProvider === 'pixelfed'
 		? m.accounts_connect_pixelfed()
 		: m.accounts_connect_mastodon()}
+	description={m.accounts_server_authorization()}
 	fields={[
 		{
 			id: `${compatModalProvider}-server`,
-			label:
-				compatModalProvider === 'pixelfed'
-					? m.accounts_mastodon_server_address()
-					: m.accounts_mastodon_server_address(),
+			label: m.accounts_mastodon_server_address(),
 			placeholder: compatModalProvider === 'pixelfed' ? 'pixelfed.social' : 'mastodon.social',
 			autocomplete: 'url',
 			get value() {

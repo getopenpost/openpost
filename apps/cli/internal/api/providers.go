@@ -2,21 +2,31 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 )
 
 type ProviderInfo struct {
-	Platform     string                    `json:"platform"`
-	DisplayName  string                    `json:"display_name"`
-	AuthMode     string                    `json:"auth_mode"`
-	Name         string                    `json:"name,omitempty"`
-	InstanceURL  string                    `json:"instance_url,omitempty"`
-	Configured   bool                      `json:"configured"`
-	Status       string                    `json:"status,omitempty"`
-	Description  string                    `json:"description,omitempty"`
-	Capabilities []string                  `json:"capabilities,omitempty"`
-	Readiness    ProviderReadinessDecision `json:"readiness"`
+	ZernioManaged             bool                                 `json:"zernio_managed,omitempty"`
+	ZernioManage              bool                                 `json:"zernio_manage,omitempty"`
+	ZernioServerKey           bool                                 `json:"zernio_server_key,omitempty"`
+	ZernioAvailable           bool                                 `json:"zernio_available,omitempty"`
+	ZernioConfigured          bool                                 `json:"zernio_configured,omitempty"`
+	InstallationID            string                               `json:"installation_id,omitempty"`
+	ConnectionModes           []string                             `json:"connection_modes,omitempty"`
+	ConfiguredConnectionModes []string                             `json:"configured_connection_modes,omitempty"`
+	ConnectionReadiness       map[string]ProviderReadinessDecision `json:"connection_readiness,omitempty"`
+	Platform                  string                               `json:"platform"`
+	DisplayName               string                               `json:"display_name"`
+	AuthMode                  string                               `json:"auth_mode"`
+	Name                      string                               `json:"name,omitempty"`
+	InstanceURL               string                               `json:"instance_url,omitempty"`
+	Configured                bool                                 `json:"configured"`
+	Status                    string                               `json:"status,omitempty"`
+	Description               string                               `json:"description,omitempty"`
+	Capabilities              []string                             `json:"capabilities,omitempty"`
+	Readiness                 ProviderReadinessDecision            `json:"readiness"`
 }
 
 type ProviderReadinessFacts struct {
@@ -40,9 +50,17 @@ type ProviderReadinessDecision struct {
 	Executable     bool                       `json:"executable"`
 	Connectable    bool                       `json:"connectable"`
 	Publishable    bool                       `json:"publishable"`
+	Discoverable   bool                       `json:"discoverable"`
+	Observable     bool                       `json:"observable"`
+	AnalyticsReady bool                       `json:"analytics_ready"`
 	Advertisable   bool                       `json:"advertisable"`
 	Facts          ProviderReadinessFacts     `json:"facts"`
 	Blockers       []ProviderReadinessBlocker `json:"blockers,omitempty"`
+}
+
+type ProviderReadinessAccount struct {
+	SocialAccountID string                     `json:"social_account_id"`
+	Analytics       *ProviderReadinessDecision `json:"analytics,omitempty"`
 }
 
 type ProviderReadinessProfile struct {
@@ -58,6 +76,7 @@ type ProviderReadiness struct {
 	Connectable        bool                       `json:"connectable"`
 	Advertisable       bool                       `json:"advertisable"`
 	Facts              ProviderReadinessFacts     `json:"facts"`
+	Accounts           []ProviderReadinessAccount `json:"accounts,omitempty"`
 	Profiles           []ProviderReadinessProfile `json:"profiles,omitempty"`
 	ConfiguredAppState string                     `json:"configured_app_state"`
 	ConnectedAccounts  int                        `json:"connected_accounts"`
@@ -71,6 +90,20 @@ type CapabilityProfile struct {
 }
 
 type CapabilityMediaConstraint struct {
+	MaxPixels              int64    `json:"max_pixels,omitempty"`
+	VideoExclusive         bool     `json:"video_exclusive,omitempty"`
+	MinVideoAspectRatio    string   `json:"min_video_aspect_ratio,omitempty"`
+	MaxVideoAspectRatio    string   `json:"max_video_aspect_ratio,omitempty"`
+	MaxImageSizeBytes      int64    `json:"max_image_size_bytes,omitempty"`
+	MinWidth               int      `json:"min_width,omitempty"`
+	MaxWidth               int      `json:"max_width,omitempty"`
+	MinHeight              int      `json:"min_height,omitempty"`
+	MaxHeight              int      `json:"max_height,omitempty"`
+	MaxShortSide           int      `json:"max_short_side,omitempty"`
+	AllowedVideoCodecs     []string `json:"allowed_video_codecs,omitempty"`
+	AllowedAudioCodecs     []string `json:"allowed_audio_codecs,omitempty"`
+	MaxFrameRate           float64  `json:"max_frame_rate,omitempty"`
+	AudioPolicy            string   `json:"audio_policy,omitempty"`
 	MinCount               int      `json:"min_count"`
 	MaxCount               int      `json:"max_count"`
 	AllowedMIMEs           []string `json:"allowed_mimes"`
@@ -97,7 +130,9 @@ type Capability struct {
 	RequiresAppReview    bool                      `json:"requires_app_review"`
 	RequiresPublicMedia  bool                      `json:"requires_public_media"`
 	Media                CapabilityMediaConstraint `json:"media"`
-	Settings             []map[string]any          `json:"settings,omitempty"`
+	Content              json.RawMessage           `json:"content,omitempty"`
+	Notices              []json.RawMessage         `json:"notices,omitempty"`
+	Settings             []json.RawMessage         `json:"settings,omitempty"`
 	Caveats              []string                  `json:"caveats,omitempty"`
 	Metadata             map[string]string         `json:"metadata,omitempty"`
 	CapabilityRevision   string                    `json:"capability_revision"`
@@ -110,8 +145,8 @@ type CapabilityCatalog struct {
 	Capabilities []Capability        `json:"capabilities"`
 }
 
-func (c *Client) ListAccountProviders(ctx context.Context) ([]ProviderInfo, error) {
-	return getList[ProviderInfo](ctx, c, "/api/v1/accounts/providers", nil)
+func (c *Client) ListAccountProviders(ctx context.Context, workspaceID string) ([]ProviderInfo, error) {
+	return getList[ProviderInfo](ctx, c, "/api/v1/accounts/providers", listQuery(0, 0, map[string]string{"workspace_id": workspaceID}))
 }
 
 func (c *Client) GetProviderReadiness(ctx context.Context, workspaceID string) ([]ProviderReadiness, error) {

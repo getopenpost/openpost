@@ -48,6 +48,11 @@ export const SDK_PAIRS = [
 ];
 
 export const CLI_PAIRS = [
+  { handType: "ValidationIssue", schema: "ValidationIssue" },
+  { handType: "Capability", schema: "Capability" },
+  { handType: "CapabilityMediaConstraint", schema: "MediaConstraint" },
+  { handType: "ProviderInfo", schema: "ProviderInfo" },
+  { handType: "ProviderReadinessDecision", schema: "Decision" },
   { handType: "Publication", schema: "PublicationResponse" },
   { handType: "Rendition", schema: "RenditionResponse" },
   { handType: "SocialAccount", schema: "AccountResponse" },

@@ -33,9 +33,15 @@ func TestInboxCommandsPreserveFiltersReceiptsAndNativeContext(t *testing.T) {
 		calls = append(calls, r.Method+" "+r.URL.Path)
 		if r.Method == http.MethodGet {
 			equal("w", r.URL.Query().Get("workspace_id"))
-			if r.URL.Path == "/api/v1/engagement" {
+			if r.URL.Path == "/api/v1/engagement" && r.URL.Query().Get("kind") == "comment" {
+				equal("5", r.URL.Query().Get("offset"))
+				equal("", r.URL.Query().Get("cursor"))
+			} else if r.URL.Path == "/api/v1/engagement" {
 				equal("review", r.URL.Query().Get("kind"))
 				equal("opaque&cursor", r.URL.Query().Get("cursor"))
+				equal("A & B", r.URL.Query().Get("search"))
+				equal("questions", r.URL.Query().Get("triage_filter"))
+				equal("true", r.URL.Query().Get("follow_up_only"))
 			}
 			_, _ = w.Write([]byte(`{"items":[{"id":"review","kind":"review","subject":{"review":{"anonymous":true,"stars":5}}}],"next_cursor":"next"}`))
 			return
@@ -46,6 +52,9 @@ func TestInboxCommandsPreserveFiltersReceiptsAndNativeContext(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/v1/engagement/read":
 			equal("mention", body["kind"])
+			equal("A & B", body["search"])
+			equal("questions", body["triage_filter"])
+			equal(true, body["follow_up_only"])
 			equal(true, body["archived"])
 			_, _ = w.Write([]byte(`{"updated_count":142}`))
 		case "/api/v1/engagement/review/actions":
@@ -64,8 +73,9 @@ func TestInboxCommandsPreserveFiltersReceiptsAndNativeContext(t *testing.T) {
 	defer server.Close()
 	base := []string{"--instance", server.URL, "--token", "op_cli_test", "--workspace", "Production", "--json"}
 	for _, command := range [][]string{
-		{"inbox", "list", "--kind", "review", "--cursor", "opaque&cursor"},
-		{"inbox", "mark-read", "--kind", "mention", "--archived"},
+		{"inbox", "list", "--kind", "review", "--cursor", "opaque&cursor", "--search", "A & B", "--triage-filter", "questions", "--follow-up-only"},
+		{"inbox", "list", "--kind", "comment", "--offset", "5"},
+		{"inbox", "mark-read", "--kind", "mention", "--archived", "--search", "A & B", "--triage-filter", "questions", "--follow-up-only"},
 		{"inbox", "act", "review", "--message", "Thanks 日本語", "--operation-id", "intent"},
 		{"inbox", "state", "review", "mention", "--read=false"},
 	} {
@@ -75,5 +85,5 @@ func TestInboxCommandsPreserveFiltersReceiptsAndNativeContext(t *testing.T) {
 			t.Fatalf("invalid output: %s", output)
 		}
 	}
-	equal([]string{"GET /api/v1/engagement", "POST /api/v1/engagement/read", "POST /api/v1/engagement/review/actions", "POST /api/v1/engagement/state"}, calls)
+	equal([]string{"GET /api/v1/engagement", "GET /api/v1/engagement", "POST /api/v1/engagement/read", "POST /api/v1/engagement/review/actions", "POST /api/v1/engagement/state"}, calls)
 }

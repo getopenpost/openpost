@@ -142,12 +142,13 @@ func newPostCreateCmd() *cobra.Command {
 
 func newPostListCmd() *cobra.Command {
 	var input api.ListPublicationsInput
+	var page bool
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List posts",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, client, workspaceID, _, err := postRuntime(cmd)
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -156,7 +157,10 @@ func newPostListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printList(cfg, publications, []string{"ID", "STATUS", "SCHEDULED", "CONTENT", "ACCOUNTS"}, "", func(publication api.Publication) []string {
+			if page {
+				return printerFrom(cfg).PrintJSON(publications)
+			}
+			return printList(cfg, publications.Items, []string{"ID", "STATUS", "SCHEDULED", "CONTENT", "ACCOUNTS"}, "", func(publication api.Publication) []string {
 				return []string{
 					publication.ID,
 					publication.Status,
@@ -167,10 +171,24 @@ func newPostListCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&input.Status, "status", "", "filter by status: draft, scheduled, published, failed")
-	cmd.Flags().StringVar(&input.ContentProfile, "content-profile", "", "filter by content profile")
-	cmd.Flags().IntVar(&input.Limit, "limit", 0, "maximum number of posts to return")
-	cmd.Flags().IntVar(&input.Offset, "offset", 0, "number of posts to skip")
+	flags := cmd.Flags()
+	flags.StringVar(&input.Status, "status", "", "filter by status: draft, scheduled, published, failed")
+	flags.StringVar(&input.ContentProfile, "content-profile", "", "filter by content profile")
+	flags.StringVar(&input.ActivityBucket, "activity-bucket", "", "activity group: scheduled, published, failed or draft")
+	flags.StringVar(&input.Platform, "platform", "", "destination platform")
+	flags.StringVar(&input.Search, "search", "", "search titles and source text")
+	flags.StringVar(&input.CreatedFrom, "created-from", "", "created at or after this RFC3339 time")
+	flags.StringVar(&input.CreatedBefore, "created-before", "", "created before this RFC3339 time")
+	flags.BoolVar(&input.CalendarOrder, "calendar-order", false, "list dated posts earliest first, using offsets")
+	flags.StringVar(&input.CalendarFrom, "calendar-from", "", "calendar start, inclusive (RFC3339)")
+	flags.StringVar(&input.CalendarBefore, "calendar-before", "", "calendar end, exclusive (RFC3339)")
+	addListPaging(cmd, &page, &input.Limit, &input.Offset, &input.Cursor)
+	cmd.MarkFlagsMutuallyExclusive("status", "activity-bucket")
+	cmd.MarkFlagsRequiredTogether("calendar-from", "calendar-before")
+	for _, flag := range []string{"cursor", "created-from", "created-before"} {
+		cmd.MarkFlagsMutuallyExclusive("calendar-order", flag)
+		cmd.MarkFlagsMutuallyExclusive("calendar-from", flag)
+	}
 	return cmd
 }
 

@@ -364,7 +364,7 @@ it('keeps native Instagram sign-in options when Zernio is unavailable', async ()
 });
 
 it('keeps native Instagram sign-in first and all connection choices in view on a small phone', async () => {
-	await page.viewport(320, 568);
+	await page.viewport(320, 528);
 	try {
 		await openNetwork({ native: true });
 		const dialog = page.getByRole('dialog', { name: 'Connect Instagram' });

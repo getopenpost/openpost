@@ -1299,7 +1299,6 @@
 	"onboarding_selfhost_heading": "最初のワークスペースを作成",
 	"common_workspace_name": "ワークスペース名",
 	"onboarding_workspace_placeholder": "例: 個人用、 my brand",
-	"onboarding_workspace_hint": "別のプロジェクトやブランド用に、後からワークスペースを追加できます。",
 	"onboarding_plan_heading": "プランと請求期間",
 	"onboarding_submit": "ワークスペースを作成して続ける",
 	"common_create_workspace": "ワークスペースを作成する",

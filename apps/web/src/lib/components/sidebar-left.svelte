@@ -9,6 +9,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { workspaceInitials } from '#lib/workspace-initials.ts';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -61,7 +62,9 @@
 		workspaceCtx.currentWorkspace?.name ?? m.common_select_workspace()
 	);
 	const currentWorkspaceAvatarURL = $derived(workspaceAvatarURL(workspaceCtx.currentWorkspace));
-	const currentWorkspaceInitials = $derived(workspaceInitials(workspaceCtx.currentWorkspace));
+	const currentWorkspaceInitials = $derived(
+		workspaceInitials(workspaceCtx.currentWorkspace?.name ?? 'Workspace')
+	);
 	const userDisplayName = $derived(
 		authState.user?.display_name || authState.user?.email?.split('@')[0] || m.common_untitled_user()
 	);
@@ -182,10 +185,6 @@
 
 	function workspaceAvatarURL(workspace: Workspace | null | undefined) {
 		return getAuthenticatedMediaURL(workspace?.avatar_url.trim() ?? '');
-	}
-
-	function workspaceInitials(workspace: Workspace | null | undefined) {
-		return initials(workspace?.name || 'Workspace');
 	}
 
 	function openCreateWorkspace() {
@@ -335,8 +334,8 @@
 											</Avatar.Fallback>
 										</Avatar.Root>
 									{:else}
-										<span class="min-w-0 flex-1 truncate text-sm font-semibold"
-											>{currentWorkspaceName}</span
+										<bdi class="min-w-0 flex-1 truncate text-sm font-semibold"
+											>{currentWorkspaceName}</bdi
 										>
 										<ThemeIcon
 											role="chevron-down"

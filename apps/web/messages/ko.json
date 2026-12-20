@@ -1299,7 +1299,6 @@
 	"onboarding_selfhost_heading": "첫 워크스페이스 만들기",
 	"common_workspace_name": "워크스페이스 이름",
 	"onboarding_workspace_placeholder": "예: 개인용, 내 브랜드",
-	"onboarding_workspace_hint": "나중에 다른 프로젝트나 브랜드용 워크스페이스를 추가로 만들 수 있습니다.",
 	"onboarding_plan_heading": "요금제 및 결제 주기",
 	"onboarding_submit": "워크스페이스 만들고 계속하기",
 	"common_create_workspace": "워크스페이스 만들기",

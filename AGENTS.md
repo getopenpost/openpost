@@ -39,6 +39,8 @@ Load only the branch the task needs:
 | n8n or SDK package release or package-only recovery                     | `docs/agents/n8n-package-release.md`, `docs/agents/sdk-package-release.md`                      |
 | Video Editor (including Quick trim) or Recorder                         | `docs/specs/video-editor-overhaul.md` first, then `docs/specs/video-editors-rebuild.md`         |
 
+For responsive UI, use `break-ui` with realistic data at 320px, enlarged text and RTL. Check motion with `review-animations` and `interrupt-ui`, including cancellation and reduced motion. Pass relevant checks to UI subagents. If a skill is missing, install it by name with `bunx skills add emilkowalski/skills -p -a codex -s <skill-name> -y --no-telemetry`.
+
 For reference implementations, read `docs/references/README.md` before inspecting a checkout. Use `postiz` or `shoutrrr` for publishing and durable automation, `miniPaint` for the Image Editor, and the named video references for recording or editing. Keep reference checkouts shallow and Git-ignored. Audit source and license before porting code; OpenPost's architecture, security, accessibility, provider rules, and product language remain authoritative.
 
 ## Authorities

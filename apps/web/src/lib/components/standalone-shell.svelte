@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import Logo from '#lib/components/Logo.svelte';
 	import { Card, CardContent, CardDescription, CardHeader } from '@openpost/ui/components/card';
+	import { DitherWave } from '@openpost/ui/components/dither';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { cn } from '#lib/utils.ts';
 
@@ -42,20 +43,24 @@ card past the viewport on narrow phones. Keep the single track shrinkable. -->
 	style="min-height: 100dvh; padding-top: max(3rem, calc(env(safe-area-inset-top) + 1.5rem)); padding-bottom: max(3rem, calc(env(safe-area-inset-bottom) + 1.5rem));"
 >
 	<div class={cn('flex w-full flex-col items-center gap-4 sm:gap-6', widthClass, className)}>
-		{#if logoHref}
-			<a
-				href={resolve(logoHref as '/')}
-				class="inline-flex size-16 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
-				aria-label={appBranding.profile.display_name}
-			>
-				<Logo width={64} height={50} decorative />
-			</a>
-		{:else}
-			<div class="flex size-16 items-center justify-center" aria-hidden="true">
-				<Logo width={64} height={50} decorative />
-			</div>
-		{/if}
-
+		<div class="relative flex w-full justify-center">
+			{#if !appBranding.profile.logo?.url}
+				<div class="brand-wave"><DitherWave /></div>
+			{/if}
+			{#if logoHref}
+				<a
+					href={resolve(logoHref as '/')}
+					class="inline-flex size-16 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+					aria-label={appBranding.profile.display_name}
+				>
+					<Logo width={64} height={50} decorative />
+				</a>
+			{:else}
+				<div class="flex size-16 items-center justify-center" aria-hidden="true">
+					<Logo width={64} height={50} decorative />
+				</div>
+			{/if}
+		</div>
 		<Card class="w-full gap-0 py-0">
 			<CardHeader
 				class="gap-2 px-[min(1rem,5vw)] pt-5 pb-4 text-center wrap-anywhere sm:px-6 sm:pt-6"
@@ -104,23 +109,36 @@ card past the viewport on narrow phones. Keep the single track shrinkable. -->
 </main>
 
 <style>
-	@media (forced-colors: none) {
-		:global([data-theme-id='dither-orange']) a {
-			position: relative;
+	.brand-wave {
+		display: none;
+	}
+
+	@scope ([data-theme-id='dither-orange']) to ([data-theme-id]) {
+		/* Keep the action label clear when the wave already frames the form. */
+		main :global([data-dither-button][data-action-intent])::before {
+			background: linear-gradient(90deg, currentColor, transparent 30% 70%, currentColor);
 		}
-		:global([data-theme-id='dither-orange']) a:has(:global(svg))::before {
-			content: '';
+
+		.brand-wave {
+			display: block;
 			position: absolute;
 			pointer-events: none;
-			inline-size: min(100vw - 3rem, 13rem);
-			block-size: 8px;
-			background:
-				linear-gradient(to left, var(--action-focal), transparent) left,
-				linear-gradient(to right, var(--action-focal), transparent) right;
-			background-size: calc(50% - 2.5rem) 100%;
-			background-repeat: no-repeat;
-			mask: var(--theme-dither-mask) center / 8px 64px repeat-x;
-			opacity: 0.4;
+			inset: 0;
+			margin-block: auto;
+			max-height: 38px;
+			color: var(--action-focal);
+			opacity: 0.6;
+			mask-image: linear-gradient(
+				to right,
+				transparent,
+				black 18%,
+				black calc(50% - 60px),
+				transparent calc(50% - 36px),
+				transparent calc(50% + 36px),
+				black calc(50% + 60px),
+				black 82%,
+				transparent
+			);
 		}
 	}
 </style>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
+	import { DitherWave } from '@openpost/ui/components/dither';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -27,36 +28,45 @@
 	}}
 >
 	<Dialog.Content class="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
-		<div class="relative shrink-0 overflow-hidden border-b px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
+		<div class="flex shrink-0 overflow-hidden border-b">
+			<div class="min-w-0 ps-[min(1.25rem,7.5vw)] pe-5 pt-5 pb-4 sm:px-6 sm:pt-6">
+				<!-- Reserve the close target while letting longer titles wrap beneath it. -->
+				<Dialog.Title
+					class="text-xl font-semibold tracking-tight wrap-anywhere before:float-end before:h-8 before:w-8"
+					>{m.release_whats_new()}</Dialog.Title
+				>
+				<Dialog.Description
+					class="mt-1 flex flex-wrap items-center gap-x-2 text-sm"
+					aria-live="polite"
+				>
+					<span dir="ltr" class="font-medium text-foreground">v{release.version}</span>
+					{#if release.date}
+						<span aria-hidden="true">·</span>
+						<time datetime={release.date}
+							>{new Date(release.date).toLocaleDateString(getLocaleTag(), {
+								dateStyle: 'medium',
+								timeZone: 'UTC'
+							})}</time
+						>
+					{/if}
+				</Dialog.Description>
+			</div>
 			<div
-				class="absolute inset-y-0 end-0 w-2/5 max-w-[calc(100%-12rem)] overflow-hidden mask-l-from-75% max-[360px]:hidden rtl:-scale-x-100"
+				class="horizon @container relative ms-auto max-w-2/5 flex-1 overflow-hidden mask-l-from-75% rtl:-scale-x-100 forced-colors:hidden"
 				aria-hidden="true"
 			>
-				<div class="absolute end-12 -bottom-9 size-24 overflow-hidden rounded-full">
-					<DitherGradient direction="down" opacity={0.85} />
-				</div>
-				<div class="absolute inset-x-0 bottom-0 h-12 translate-y-4 skew-y-[-9deg]">
-					<DitherGradient direction="up" opacity={0.48} />
+				<div dir="ltr" class="hidden @min-[8.5rem]:block">
+					<div class="sun absolute end-12 -bottom-9 size-24 overflow-hidden rounded-full">
+						<DitherGradient direction="down" opacity={0.85} />
+					</div>
+					<div class="slope absolute inset-x-0 bottom-0 h-12 translate-y-4 skew-y-[-9deg]">
+						<DitherGradient direction="up" opacity={0.48} />
+					</div>
+					<div class="wave absolute inset-x-0 bottom-0 hidden h-10 text-action-focal">
+						<DitherWave />
+					</div>
 				</div>
 			</div>
-			<Dialog.Title class="relative text-xl font-semibold tracking-tight"
-				>{m.release_whats_new()}</Dialog.Title
-			>
-			<Dialog.Description
-				class="relative mt-1 flex flex-wrap items-center gap-x-2 text-sm"
-				aria-live="polite"
-			>
-				<span dir="ltr" class="font-medium text-foreground">v{release.version}</span>
-				{#if release.date}
-					<span aria-hidden="true">·</span>
-					<time datetime={release.date}
-						>{new Date(release.date).toLocaleDateString(getLocaleTag(), {
-							dateStyle: 'medium',
-							timeZone: 'UTC'
-						})}</time
-					>
-				{/if}
-			</Dialog.Description>
 		</div>
 		{#key release.version}
 			<div class="min-h-0 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
@@ -122,3 +132,29 @@
 		</div>
 	</Dialog.Content>
 </Dialog.Root>
+
+<style>
+	@scope ([data-theme-id='dither-orange']) to ([data-theme-id]) {
+		.horizon {
+			max-width: 15rem;
+		}
+
+		.sun {
+			inset-inline-end: calc(54% - 2.25rem);
+			bottom: -0.375rem;
+			width: 4.5rem;
+			height: 4.5rem;
+			transform: scaleY(-1);
+			mask-image: radial-gradient(ellipse 62% 54% at 50% 75%, black 57%, transparent);
+		}
+
+		.slope {
+			display: none;
+		}
+
+		.wave {
+			display: block;
+			bottom: 0.25rem;
+		}
+	}
+</style>

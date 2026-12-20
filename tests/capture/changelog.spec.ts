@@ -38,6 +38,42 @@ test("schedule-shortcuts", async ({ page, request }) => scheduleDemo(page, reque
 test("saved-mentions", async ({ page, request }) => mentionDemo(page, request, record));
 test("analytics-export", async ({ page, request }) => exportDemo(page, request, record));
 
+test("whats-new-demos", async ({ page, request }) => {
+  const { token } = await registerUser(request, "alex@studio.example");
+  await createWorkspace(request, token, "Acorn Studio");
+  await authenticatePage(page, token);
+  // Show the Telegram walkthrough from the shipped release using only local media.
+  await page.route("https://openpo.st/changelog-clips/*.mp4", (route) =>
+    route.fulfill({ path: "apps/marketing/static/changelog-clips/telegram-connection.mp4" }),
+  );
+  await page.route(
+    (url) => url.pathname === "/publications",
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        /<meta name="openpost-version" content="[^"]*">/,
+        '<meta name="openpost-version" content="v9.22.0">',
+      );
+      await route.fulfill({ response, body });
+    },
+  );
+  await page.goto("/publications");
+  await page.getByRole("button", { name: /What’s new/ }).click();
+  const dialog = page.getByRole("dialog", { name: "What’s new" });
+  const play = dialog.getByRole("button", { name: "Play demo" });
+  await expect(play).toBeVisible();
+  await record(page, async () => {
+    await play.click();
+    const clip = dialog.locator("video");
+    await expect(clip).toHaveAttribute("src", /telegram-connection\.mp4$/);
+    await expect.poll(() => clip.evaluate((v) => v.currentTime)).toBeGreaterThan(0);
+    await page.mouse.move(72, 580);
+    await page.waitForTimeout(4200);
+    await dialog.getByRole("button", { name: "Hide demo" }).click();
+  });
+  await expect(dialog.locator("video")).toHaveCount(0);
+});
+
 test("instagram-login-setup", async ({ page, request }) => {
   const email = "ines@studio.example";
   const { token } = await registerUser(request, email);

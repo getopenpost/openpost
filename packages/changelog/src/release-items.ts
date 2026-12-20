@@ -58,6 +58,17 @@ export function parseInline(source: string): Inline[] {
   return tokens;
 }
 
+/** Only a final link to an OpenPost clip is a playable release demo. */
+export function releaseDemo(item: Inline[]): string | undefined {
+  const last = item.at(-1);
+  if (
+    last?.type === "link" &&
+    /^https:\/\/openpo\.st\/changelog-clips\/[a-z0-9]+(?:-[a-z0-9]+)*\.mp4$/.test(last.href)
+  ) {
+    return last.href;
+  }
+}
+
 /** The note's text as a reader sees it, without markers. */
 export function plainText(tokens: Inline[]): string {
   return tokens.map((token) => token.text).join("");

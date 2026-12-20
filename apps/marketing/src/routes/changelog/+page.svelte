@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ArrowRight, ChevronDown, ExternalLink, Rss } from '@lucide/svelte';
+	import { ditherMask } from '@openpost/dither/engine';
 	import { Button } from '@openpost/ui/components/button';
 	import PageHero from '../_components/PageHero.svelte';
 	import HeroAccent from '../_components/HeroAccent.svelte';
@@ -8,7 +9,7 @@
 	import { page } from '$app/state';
 	import { githubUrl } from '../_marketing';
 	import ChangeClip from './ChangeClip.svelte';
-	import { plainText } from '@openpost/changelog/release-items';
+	import { plainText, releaseDemo } from '@openpost/changelog/release-items';
 	import PaceChart from './PaceChart.svelte';
 	import type { Group, Inline, ReleaseView } from '@openpost/changelog/release-items';
 
@@ -35,17 +36,6 @@
 
 	let { data }: { data: ChangelogPageData } = $props();
 
-	// Keep ordinary release links intact in the feed, GitHub and text-only readers.
-	function demoURL(item: Inline[]) {
-		const link = item.at(-1);
-		if (
-			link?.type !== 'link' ||
-			!/^https:\/\/openpo\.st\/changelog-clips\/[a-z0-9]+(?:-[a-z0-9]+)*\.mp4$/.test(link.href)
-		)
-			return;
-		return new URL(link.href).pathname;
-	}
-
 	const changelogUrl = `${githubUrl}/blob/main/CHANGELOG.md`;
 	const numberFormat = new Intl.NumberFormat('en');
 	const kindClass = (kind: string) =>
@@ -67,13 +57,16 @@
 	);
 	/** "3 new, 5 fixed, 2 for developers": counted from the grouped notes. */
 	function counts(entry: ChangelogPageData['sections'][number]) {
-		const parts = [...entry.lead, ...entry.more].reduce<Record<string, number>>((total, group) => {
+		const groups = [...entry.lead, ...entry.more];
+		const demos = groups.flatMap((group) => group.items).filter(releaseDemo).length;
+		const parts = groups.reduce<Record<string, number>>((total, group) => {
 			const kind = group.kind.toLowerCase();
 			total[kind] = (total[kind] ?? 0) + group.items.length;
 			return total;
 		}, {});
 		const text = Object.entries(parts).map(([kind, count]) => `${count} ${kind}`);
 		if (entry.operatorTotal > 0) text.push(`${entry.operatorTotal} for developers`);
+		if (demos) text.push(demos === 1 ? '1 demo' : `${demos} demos`);
 		return text.join(', ');
 	}
 </script>
@@ -120,7 +113,11 @@
 <section class="releases" aria-labelledby="releases-title">
 	<div class="marketing-shell">
 		{#if data.highlights.length > 0}
-			<section class="highlights" aria-labelledby="highlights-title">
+			<section
+				style:--grain={ditherMask(0.5, { cell: 2 })}
+				class="highlights"
+				aria-labelledby="highlights-title"
+			>
 				<div class="section-head">
 					<h2 id="highlights-title" class="section-heading">Recently shipped</h2>
 					<p class="section-lead">The newest things you can use, in plain words.</p>
@@ -243,11 +240,14 @@
 			</p>
 			<ul>
 				{#each group.items as item, itemIndex (itemIndex)}
-					{@const clip = demoURL(item)}
+					{@const clip = releaseDemo(item)}
 					<li>
-						{@render inline(item)}
+						{@render inline(clip ? item.slice(0, -1) : item)}
 						{#if clip}
-							<ChangeClip src={clip} label={plainText(item.slice(0, -1)).trim()} />
+							<ChangeClip
+								src={new URL(clip).pathname}
+								label={plainText(item.slice(0, -1)).trim()}
+							/>
 						{/if}
 					</li>
 				{/each}
@@ -277,7 +277,9 @@
 	}
 
 	.pace {
-		padding: 1.25rem;
+		container-type: inline-size;
+		overflow-wrap: anywhere;
+		padding: min(1.25rem, 6vw);
 		border: 1px solid var(--border);
 		border-radius: 1rem;
 		background: var(--card);
@@ -287,6 +289,11 @@
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 1rem;
 		margin-bottom: 1.25rem;
+	}
+	@container (width < 10rem) {
+		.pace-stats {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 	.pace-stats dt {
 		color: var(--muted-foreground);
@@ -322,6 +329,7 @@
 		gap: 1rem;
 	}
 	.highlight {
+		container-type: inline-size;
 		display: grid;
 		height: 100%;
 		grid-template-rows: auto 1fr auto;
@@ -371,6 +379,39 @@
 		font-weight: 600;
 		text-decoration: underline;
 		text-underline-offset: 5px;
+	}
+	.highlight-more::after {
+		content: '';
+		margin-inline-start: auto;
+		width: 5rem;
+		height: 2.5rem;
+		flex: none;
+		mask-image: var(--grain);
+	}
+	.tone-0 .highlight-more::after {
+		background: repeating-radial-gradient(
+			circle at 50% 100%,
+			currentColor 0 4px,
+			transparent 4px 9px
+		);
+		border-radius: 100% 100% 0 0 / 200% 200% 0 0;
+	}
+	.tone-1 .highlight-more::after {
+		background: repeating-conic-gradient(
+			from -90deg at 50% 100%,
+			currentColor 0 10deg,
+			transparent 10deg 20deg
+		);
+		border-radius: 100% 100% 0 0 / 200% 200% 0 0;
+	}
+	.tone-2 .highlight-more::after {
+		background: repeating-linear-gradient(-60deg, currentColor 0 6px, transparent 6px 11px);
+		clip-path: polygon(0 100%, 37% 16%, 51% 47%, 72% 0, 100% 100%);
+	}
+	@container (width < 15rem) {
+		.highlight-more::after {
+			display: none;
+		}
 	}
 	.highlight-more :global(svg) {
 		width: 1rem;

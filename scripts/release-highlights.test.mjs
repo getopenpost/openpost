@@ -33,9 +33,12 @@ test("the update dialog previews five short highlights and counts every change",
   assert.equal(release.total, 7);
   const items = release.groups.flatMap((group) => group.items);
   assert.equal(items.length, 5);
-  assert.equal(items[0], "Open Posts to see drafts.");
-  assert.ok(items[1].length <= 140 && items[1].endsWith("…"));
-  assert.equal(items[2], "Add a poll.");
-  assert.equal(items[3], "Trim a video");
-  assert.equal(items[4], "Preview a post.");
+  assert.deepEqual(items[0], { text: "Open Posts to see drafts." });
+  assert.ok(items[1].text.length <= 140 && items[1].text.endsWith("…"));
+  assert.deepEqual(items[2], {
+    text: "Add a poll.",
+    demo: "https://openpo.st/changelog-clips/add-poll.mp4",
+  });
+  assert.deepEqual(items[3], { text: "Trim a video" });
+  assert.deepEqual(items[4], { text: "Preview a post." });
 });

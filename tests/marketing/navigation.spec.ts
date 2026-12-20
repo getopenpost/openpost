@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { parseChangelog } from "../../packages/changelog/src/index.js";
-import { plainText, presentRelease } from "../../packages/changelog/src/release-items";
+import { plainText, presentRelease, releaseDemo } from "../../packages/changelog/src/release-items";
 import { dismissTelemetryConsent } from "./helpers";
 
 test.describe("marketing", () => {
@@ -127,6 +127,29 @@ test.describe("marketing", () => {
     });
   }
 
+  test("a failed release demo can be retried without leaving the changelog", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    let requests = 0;
+    await page.route("**/changelog-clips/*.mp4", (route) =>
+      ++requests === 1 ? route.fulfill({ status: 404 }) : route.continue(),
+    );
+    await page.goto("/changelog");
+    await dismissTelemetryConsent(page);
+    const release = page.locator("article > details:has(video)").first();
+    if ((await release.getAttribute("open")) === null) {
+      await release.locator("summary").first().click();
+    }
+    const play = release.getByRole("button", { name: /^Play demo/ }).first();
+    await play.scrollIntoViewIfNeeded();
+    expect(requests).toBe(0);
+    await play.click();
+    const retry = page.getByRole("button", { name: /^Retry demo/ });
+    await expect(retry).toBeVisible({ timeout: 4000 });
+    await retry.press("Enter");
+    await expect(page.getByRole("button", { name: /^Pause demo/ })).toBeVisible();
+    expect(requests).toBeGreaterThan(1);
+  });
+
   test("public changelog is generated from the canonical release record", async ({ page }) => {
     const canonicalSection = parseChangelog(
       readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8"),
@@ -153,7 +176,9 @@ test.describe("marketing", () => {
       has: page.getByRole("heading", { name: canonicalLabel, exact: true }),
     });
     const firstItem = section.getByRole("listitem").first();
-    await expect(firstItem).toHaveText(plainText(leadItem));
+    await expect(firstItem).toHaveText(
+      plainText(releaseDemo(leadItem) ? leadItem.slice(0, -1) : leadItem).trim(),
+    );
     await expect(firstItem).toBeVisible();
     await expect(section).not.toContainText("**");
     await expect(section).not.toContainText("`");

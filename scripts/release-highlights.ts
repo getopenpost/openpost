@@ -8,7 +8,11 @@ import {
 import { readReleaseChangelog } from "./changelog-fragments.mjs";
 
 function shortHighlight(item: Inline[]) {
-  const text = plainText(firstSentence(item, 0));
+  const last = item.at(-1);
+  const hasDemo =
+    last?.type === "link" &&
+    /^https:\/\/openpo\.st\/changelog-clips\/[a-z0-9]+(?:-[a-z0-9]+)*\.mp4$/.test(last.href);
+  const text = plainText(firstSentence(hasDemo ? item.slice(0, -1) : item, 0)).trimEnd();
   if (text.length <= 140) return text;
   // Prefer ending at a phrase boundary, keeping enough context for the preview.
   const clause = text.indexOf(", ", 95);

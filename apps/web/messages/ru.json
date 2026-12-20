@@ -1310,7 +1310,6 @@
 	"onboarding_selfhost_heading": "Создайте первое рабочее пространство",
 	"common_workspace_name": "Название рабочего пространства",
 	"onboarding_workspace_placeholder": "Например, Личное, Мой бренд",
-	"onboarding_workspace_hint": "Позже можно создать другие рабочие пространства для разных проектов или брендов.",
 	"onboarding_plan_heading": "Тариф и период оплаты",
 	"onboarding_submit": "Создать рабочее пространство и продолжить",
 	"common_create_workspace": "Создать рабочее пространство",

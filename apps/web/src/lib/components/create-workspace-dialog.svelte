@@ -7,6 +7,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { workspaceCreationAttempt } from '#lib/query/create-workspace.ts';
+	import { validateWorkspaceName } from '#lib/workspace-name.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { get } from 'svelte/store';
@@ -25,13 +26,7 @@
 	let pending = $state(false);
 	let requestSequence = 0;
 	let active = true;
-	const nameLimit = 100;
-	const name = $derived(workspaceName.trim());
-	const nameError = $derived.by(() => {
-		if (!name) return m.settings_workspace_name_required();
-		const count = Array.from(name).length;
-		return count > nameLimit ? `${m.compose_character_limits()}: ${count}/${nameLimit}` : '';
-	});
+	const { name, error: nameError } = $derived(validateWorkspaceName(workspaceName));
 	const canCreate = $derived(!nameError && !pending);
 	let submit = workspaceCreationAttempt();
 
@@ -112,11 +107,16 @@
 </script>
 
 <Dialog.Root {open} onOpenChange={handleOpenChange}>
-	<Dialog.Content aria-busy={pending} showCloseButton={false}>
-		<form onsubmit={createWorkspace} class="space-y-4">
+	<Dialog.Content
+		aria-busy={pending}
+		showCloseButton={false}
+		mobileLayout="sheet"
+		class="max-sm:p-[min(1rem,5vw)] max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]"
+	>
+		<form onsubmit={createWorkspace} class="min-w-0 space-y-4 wrap-anywhere">
 			<Dialog.Header>
 				<Dialog.Title>{m.common_create_workspace()}</Dialog.Title>
-				<Dialog.Description>{m.onboarding_workspace_hint()}</Dialog.Description>
+				<Dialog.Description><bdi>{m.workspace_creation_switch_hint()}</bdi></Dialog.Description>
 			</Dialog.Header>
 
 			<FormField
@@ -147,10 +147,22 @@
 			{/if}
 
 			<Dialog.Footer class="flex-row flex-wrap justify-end">
-				<Button type="button" variant="ghost" disabled={pending} onclick={close}>
+				<Button
+					type="button"
+					multiline
+					class="min-h-11 max-w-full py-2 md:min-h-[var(--theme-control-height)]"
+					variant="ghost"
+					disabled={pending}
+					onclick={close}
+				>
 					{m.common_cancel()}
 				</Button>
-				<Button type="submit" class="gap-2 max-sm:grow" disabled={!canCreate}>
+				<Button
+					type="submit"
+					multiline
+					class="min-h-11 max-w-full gap-2 py-2 max-sm:grow md:min-h-[var(--theme-control-height)]"
+					disabled={!canCreate}
+				>
 					{#if pending}<ProtectedIcon
 							icon="loading"
 							class="size-4 animate-spin motion-reduce:animate-none"

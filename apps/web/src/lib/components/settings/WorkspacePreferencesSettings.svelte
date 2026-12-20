@@ -20,6 +20,8 @@
 	import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
 	import type { ImageEditorBrandKit } from '#lib/image-editor/types.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { workspaceInitials } from '#lib/workspace-initials.ts';
+	import { validateWorkspaceName } from '#lib/workspace-name.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -59,9 +61,7 @@
 		)
 	);
 
-	const nameError = $derived(
-		workspaceCtx.settings.name.trim() ? '' : m.settings_workspace_name_required()
-	);
+	const { name, error: nameError } = $derived(validateWorkspaceName(workspaceCtx.settings.name));
 
 	async function loadBrandColors(workspaceID: string) {
 		const sequence = ++requestSequence;
@@ -77,7 +77,7 @@
 		saving = true;
 		try {
 			const settings: Partial<typeof workspaceCtx.settings> = {
-				name: workspaceCtx.settings.name.trim(),
+				name,
 				avatar_url: workspaceCtx.settings.avatar_url,
 				color: workspaceCtx.settings.color,
 				timezone: workspaceCtx.settings.timezone,
@@ -172,7 +172,7 @@
 						/>
 					{/if}
 					<Avatar.Fallback class="text-lg font-semibold">
-						{(workspaceCtx.settings.name.trim()[0] ?? 'W').toUpperCase()}
+						{workspaceInitials(workspaceCtx.settings.name)}
 					</Avatar.Fallback>
 				</Avatar.Root>
 				<div class="min-w-0 flex-1 space-y-2">
@@ -216,8 +216,8 @@
 							aria-describedby={describedBy}
 							aria-invalid={invalid}
 							bind:value={workspaceCtx.settings.name}
+							oninput={() => (nameTouched = true)}
 							onblur={() => (nameTouched = true)}
-							maxlength={100}
 						/>
 					{/snippet}
 				</FormField>

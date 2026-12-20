@@ -13,7 +13,7 @@
 	bind:ref
 	data-slot="dialog-overlay"
 	class={cn(
-		'fixed inset-0 isolate z-50 bg-black/60 duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+		'fixed inset-0 isolate z-50 bg-black/60 transition-opacity duration-(--theme-duration-fast) ease-(--theme-easing) starting:opacity-0 data-closed:pointer-events-none! data-closed:opacity-0',
 		className
 	)}
 	{...restProps}

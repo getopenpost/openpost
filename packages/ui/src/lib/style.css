@@ -1012,7 +1012,42 @@ svg[data-mirror-rtl]:dir(rtl) {
   }
 }
 
+@scope ([data-theme-id="dither-orange"]) to ([data-theme-id]) {
+  :is([data-action-intent="focal"], [data-action-intent="primary"]):is(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    border-color: var(--border);
+  }
+
+  [data-dither-button][data-action-intent]::before {
+    background: linear-gradient(90deg, currentColor, transparent 15% 85%, currentColor);
+  }
+}
+
 @layer utilities {
+  @media (forced-colors: none) {
+    @scope ([data-theme-id="dither-orange"]) to ([data-theme-id]) {
+      :is([data-slot="dialog-content"], [data-slot="sheet-content"]).bg-background {
+        background-color: var(--card);
+      }
+
+      :is([data-slot="dialog-content"], [data-slot="sheet-content"]).bg-background::before {
+        position: absolute;
+        z-index: -1;
+        inset: 0 0 auto;
+        height: 6px;
+        border-start-start-radius: inherit;
+        border-start-end-radius: inherit;
+        background-color: var(--action-focal);
+        content: "";
+        opacity: 0.18;
+        mask: var(--theme-dither-mask) center / 8px 64px repeat-x;
+        pointer-events: none;
+      }
+    }
+  }
+
   .overflow-x-auto {
     overscroll-behavior-x: contain;
   }

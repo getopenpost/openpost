@@ -37,7 +37,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-md">
+	<Dialog.Content mobileLayout={instagram ? 'sheet' : 'center'} class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>
 				{m.accounts_oauth_confirm_title({

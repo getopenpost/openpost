@@ -349,8 +349,12 @@ func (s *Service) recordRenditionFailure(ctx context.Context, publication *model
 		outcome.retry = &RetryableError{Failure: failure, Provider: rendition.Platform, RenditionID: rendition.ID}
 	}
 	if stateErr := s.persistRenditionOutcome(ctx, rendition.ID, failure); stateErr != nil {
-		log.Printf("[Publisher] Failed to persist rendition %s outcome: %v", rendition.ID, stateErr)
 		outcome.state = errors.Join(outcome.state, stateErr)
+		if errors.Is(stateErr, providerwrite.ErrWriteInProgress) {
+			// Only the current lease holder can report a delivery failure.
+			return
+		}
+		log.Printf("[Publisher] Failed to persist rendition %s outcome: %v", rendition.ID, stateErr)
 	}
 	if _, pending := providerwrite.IsPending(err); pending {
 		outcome.pending = &RetryableError{Failure: failure, Provider: rendition.Platform, RenditionID: rendition.ID}

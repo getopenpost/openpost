@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestYouTubeGetProfileUsesGrantedYouTubeReadScope(t *testing.T) {
@@ -99,6 +101,76 @@ func TestYouTubeResumableUploadRejectsExpiredSessionWithoutProviderMutation(t *t
 	if requests != 0 {
 		t.Fatalf("expected no provider requests, got %d", requests)
 	}
+}
+
+func TestYouTubeResumesInterruptedUploadAndRecoversLostFinalResponse(t *testing.T) {
+	original := httpClient
+	t.Cleanup(func() { httpClient = original })
+	const session = "https://www.googleapis.com/upload/youtube/v3/videos/session"
+	var ranges []string
+	var starts, checks int
+	httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		switch {
+		case r.Method == "POST" && r.URL.Path == "/upload/youtube/v3/videos":
+			starts++
+			resp := jsonResponse(r, "{}")
+			resp.Header.Set("Location", session)
+			return resp, nil
+		case r.Method == "PUT" && r.URL.String() == session:
+			ranges = append(ranges, r.Header.Get("Content-Range"))
+			body, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			switch len(ranges) {
+			case 1:
+				require.Equal(t, "abcdefgh", string(body))
+				return nil, io.ErrUnexpectedEOF
+			case 2:
+				require.Empty(t, body)
+				resp := jsonResponseWithStatus(r, 308, "")
+				resp.Header.Set("Range", "bytes=0-3")
+				return resp, nil
+			case 3:
+				require.Equal(t, "efgh", string(body))
+				return nil, io.ErrUnexpectedEOF
+			case 4:
+				require.Empty(t, body)
+				return jsonResponseWithStatus(r, 201, `{"id":"video-1"}`), nil
+			}
+		case r.Method == "GET" && r.URL.Path == "/youtube/v3/videos":
+			checks++
+			require.Equal(t, "video-1", r.URL.Query().Get("id"))
+			return jsonResponse(r, `{"items":[{"id":"video-1","status":{"uploadStatus":"processed"}}]}`), nil
+		}
+		t.Fatalf("unexpected request %s %s", r.Method, r.URL)
+		return nil, nil
+	})}
+	var saved ResumableMediaUploadState
+	var offsets []int64
+	upload := func() (string, error) {
+		return NewYouTubeAdapter("", "", "").UploadMediaResumable(t.Context(), "token", "channel", UploadMediaRequest{
+			MimeType: "video/mp4", Size: 8, Title: "Launch",
+			Settings: map[string]any{"privacy": "private", "category_id": "22"},
+			OpenReaderAt: func(offset int64) (io.ReadCloser, error) {
+				offsets = append(offsets, offset)
+				return io.NopCloser(strings.NewReader("abcdefgh"[offset:])), nil
+			},
+		}, saved, func(next ResumableMediaUploadState) error { saved = next; return nil })
+	}
+	for range 2 {
+		id, err := upload()
+		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+		require.Empty(t, id)
+		require.Empty(t, saved.ProviderMediaID)
+		saved.Status = MediaUploadFailed
+	}
+	id, err := upload()
+	require.NoError(t, err)
+	require.Equal(t, "video-1", id)
+	require.Equal(t, id, saved.ProviderMediaID)
+	require.Equal(t, 1, starts)
+	require.Equal(t, 1, checks)
+	require.Equal(t, []int64{0, 4}, offsets)
+	require.Equal(t, []string{"bytes 0-7/8", "bytes */8", "bytes 4-7/8", "bytes */8"}, ranges)
 }
 
 func TestYouTubeCaptionDuplicateResponseIsReconciled(t *testing.T) {

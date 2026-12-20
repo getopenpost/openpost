@@ -9,7 +9,9 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -217,10 +219,22 @@ func TestPublisherRefreshesExpiredReadyXMedia(t *testing.T) {
 	require.Equal(t, 2, adapter.uploads)
 }
 
-type processingMediaAdapter struct{ fakeResumablePublisherAdapter }
+type processingMediaAdapter struct {
+	fakeResumablePublisherAdapter
+	onPoll     func() error
+	pollTokens []string
+	refreshes  int
+}
 
-func (f *processingMediaAdapter) UploadMediaResumable(_ context.Context, _, _ string, _ platform.UploadMediaRequest, state platform.ResumableMediaUploadState, checkpoint platform.MediaUploadCheckpoint) (string, error) {
-	if state.ProviderMediaID != "" && state.Status == platform.MediaUploadUploaded {
+func (f *processingMediaAdapter) UploadMediaResumable(_ context.Context, token, _ string, _ platform.UploadMediaRequest, state platform.ResumableMediaUploadState, checkpoint platform.MediaUploadCheckpoint) (string, error) {
+	if state.ProviderMediaID != "" && state.RetryClassification == platform.MediaRetryReconcile {
+		f.pollTokens = append(f.pollTokens, token)
+		if poll := f.onPoll; poll != nil {
+			f.onPoll = nil
+			if err := poll(); err != nil {
+				return "", err
+			}
+		}
 		return state.ProviderMediaID, nil
 	}
 	f.uploadCalls++
@@ -231,6 +245,15 @@ func (f *processingMediaAdapter) UploadMediaResumable(_ context.Context, _, _ st
 		return "", err
 	}
 	return "", platform.ErrMediaProcessingPending
+}
+
+func (f *processingMediaAdapter) RefreshCapability() platform.RefreshCapability {
+	return platform.RefreshCapability{Supported: true, CredentialSource: platform.RefreshCredentialRefreshToken}
+}
+
+func (f *processingMediaAdapter) RefreshToken(context.Context, platform.RefreshTokenInput) (*platform.TokenResult, error) {
+	f.refreshes++
+	return &platform.TokenResult{AccessToken: "renewed", ExpiresIn: 3600}, nil
 }
 
 func TestPublisherWaitsForAcceptedUploadWithoutRecordingFailure(t *testing.T) {
@@ -244,4 +267,71 @@ func TestPublisherWaitsForAcceptedUploadWithoutRecordingFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "accepted-video", id)
 	require.Equal(t, 1, adapter.uploadCalls)
+}
+
+func TestPublisherRecoversDuringAcceptedMediaProcessing(t *testing.T) {
+	for _, scenario := range []string{"lease reclaimed", "token expired"} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx := t.Context()
+			adapter := &processingMediaAdapter{}
+			srv := newProviderLifecycleTestServer(t, testdb.New(t), adapter, "x", models.ContentProfileShortVideo, "")
+			srv.service.SetStorage(&fakePublisherStorage{body: "clip"})
+			recorder := &telemetry.MemoryRecorder{}
+			srv.service.SetTelemetry(recorder)
+			for _, row := range []any{
+				&models.MediaAttachment{ID: "video", WorkspaceID: "ws-1", FileHash: "clip", FilePath: "clip.mp4", MimeType: "video/mp4", Size: 4, ProcessingStatus: "ready"},
+				&models.RenditionMedia{RenditionID: "rendition-1", MediaID: "video"},
+			} {
+				_, err := srv.db.NewInsert().Model(row).Exec(ctx)
+				require.NoError(t, err)
+			}
+			_, err := srv.db.NewUpdate().Model((*models.Rendition)(nil)).Set("output_profile = 'x.post'").Set("target_key = 'x'").Where("id = 'rendition-1'").Exec(ctx)
+			require.NoError(t, err)
+			encrypted, err := crypto.NewTokenEncryptor("test-secret-key").Encrypt("refresh-token")
+			require.NoError(t, err)
+			_, err = srv.db.NewUpdate().Model((*models.OAuthGrant)(nil)).Set("refresh_token_encrypted = ?", encrypted).Where("id = ?", "grant-1").Exec(ctx)
+			require.NoError(t, err)
+
+			var continuation *RetryableError
+			require.ErrorAs(t, srv.publishPublication(t), &continuation)
+			require.Equal(t, "provider_submission_pending", continuation.Failure.Code)
+			require.Zero(t, adapter.publishCalls)
+			if scenario == "lease reclaimed" {
+				var next context.Context
+				var payload string
+				adapter.onPoll = func() error {
+					next, payload = srv.authorizedPublicationJob(t)
+					return nil
+				}
+				require.ErrorIs(t, srv.publishPublication(t), providerwrite.ErrWriteInProgress)
+				require.Zero(t, adapter.publishCalls)
+				var media models.RenditionMediaDelivery
+				require.NoError(t, srv.db.NewSelect().Model(&media).Scan(ctx))
+				require.Equal(t, string(platform.MediaUploadUploaded), media.Status)
+				require.Equal(t, "accepted-video", media.ProviderMediaID)
+				require.NoError(t, srv.service.HandlePublishPublicationJob(next, payload))
+				require.Zero(t, adapter.refreshes)
+			} else {
+				adapter.onPoll = func() error {
+					return &platform.MediaUploadError{RetryClassification: platform.MediaRetryReconcile, Err: &platform.HTTPError{StatusCode: 401, Code: "ExpiredToken"}}
+				}
+				require.NoError(t, srv.publishPublication(t))
+				require.Equal(t, 1, adapter.refreshes)
+				require.Equal(t, []string{"access-token", "renewed"}, adapter.pollTokens)
+			}
+			var outcomes []string
+			require.NoError(t, srv.db.NewSelect().Model((*models.PublicationLifecycleEvent)(nil)).Column("type").
+				Where("type IN (?, ?)", lifecycle.EventPublished, lifecycle.EventFailed).Scan(ctx, &outcomes))
+			require.Equal(t, []string{lifecycle.EventPublished}, outcomes, "a superseded poll must not report a publication failure")
+			require.Len(t, recorder.Events, 1)
+			require.Equal(t, telemetry.EventRenditionPublished, recorder.Events[0].Name)
+			require.Equal(t, 1, adapter.uploadCalls)
+			var rendition models.Rendition
+			require.NoError(t, srv.db.NewSelect().Model(&rendition).Scan(ctx))
+			require.Equal(t, models.RenditionStatusPublished, rendition.Status, rendition.ErrorMessage)
+			require.Empty(t, rendition.ErrorCode)
+			require.Equal(t, 1, adapter.publishCalls)
+			require.Equal(t, []string{"accepted-video"}, adapter.lastRequest.PlatformMediaIDs)
+		})
+	}
 }

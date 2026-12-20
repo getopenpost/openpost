@@ -179,6 +179,7 @@ func TestMediaBearerQueryAuthorizationAndCachePolicy(t *testing.T) {
 	} {
 		response := request(test.token, test.transport, "")
 		require.Equal(t, http.StatusOK, response.Code, "%s %s: %s", test.transport, test.token, response.Body.String())
+		require.Equal(t, "private", response.Body.String())
 		require.Equal(t, "private, max-age=86400", response.Header().Get("Cache-Control"))
 		require.Equal(t, "Origin, Authorization, Cookie", response.Header().Get("Vary"))
 	}
@@ -207,6 +208,16 @@ func TestMediaBearerQueryAuthorizationAndCachePolicy(t *testing.T) {
 	require.LessOrEqual(t, signedMaxAge, expiresAt.Unix()-time.Now().UTC().Unix()+1)
 	require.Equal(t, "https://app.openpost.test", signedResponse.Header().Get(echo.HeaderAccessControlAllowOrigin))
 	require.Equal(t, "Origin", signedResponse.Header().Get(echo.HeaderVary))
+
+	// Membership in workspace one stays active while access to the stored file's workspace ends.
+	_, err = db.ExecContext(t.Context(), "UPDATE workspace_members SET status = ? WHERE workspace_id = ? AND user_id = ?",
+		models.WorkspaceMemberStatusInactive, workspace2, userID)
+	require.NoError(t, err)
+	for _, token := range []string{"browser", "cli-ws2"} {
+		response := request(token, "query", "")
+		require.Equal(t, http.StatusForbidden, response.Code, token)
+		require.NotContains(t, response.Body.String(), "private", token)
+	}
 }
 
 func TestDeniedMediaRequestsDoNotReturnOriginalsOrPreviews(t *testing.T) {

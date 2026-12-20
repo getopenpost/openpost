@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
@@ -30,9 +29,17 @@
 	const itemClass = $derived(touchSize ? 'min-h-11 gap-3' : 'gap-3 py-2');
 	const unsavedChanges = getOptionalUnsavedChanges();
 
+	const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
 	function initials(value: string) {
 		const parts = value.split(/[\s._-]+/).filter(Boolean);
-		return ((parts[0]?.[0] ?? 'O') + (parts[1]?.[0] ?? '')).toUpperCase();
+		return (
+			parts
+				.slice(0, 2)
+				.map((part) => graphemes.segment(part).containing(0)?.segment)
+				.join('')
+				.toUpperCase() || 'O'
+		);
 	}
 
 	function avatarURL(workspace: Workspace) {
@@ -62,14 +69,16 @@
 {#if showLabel}<DropdownMenu.Label>{m.sidebar_switch_workspace()}</DropdownMenu.Label>{/if}
 {#each workspaceCtx.workspaces as workspace (workspace.id)}
 	<DropdownMenu.Item class={itemClass} onSelect={() => switchWorkspace(workspace)}>
-		<Avatar.Root class="size-8 rounded-md">
+		<Avatar.Root class="size-8 rounded-md" aria-hidden="true">
 			{@const imageURL = avatarURL(workspace)}
-			{#if imageURL}<Avatar.Image src={imageURL} alt={workspace.name} />{/if}
-			<Avatar.Fallback class="rounded-md bg-muted text-xs">
-				{initials(workspace.name)}
-			</Avatar.Fallback>
+			{#if imageURL}<Avatar.Image src={imageURL} alt="" />{/if}
+			<!-- Bits matches typeahead against the row's textContent. -->
+			<Avatar.Fallback
+				data-initials={initials(workspace.name)}
+				class="rounded-md bg-muted text-xs before:content-[attr(data-initials)]"
+			/>
 		</Avatar.Root>
-		<span class="min-w-0 flex-1 truncate">{workspace.name}</span>
+		<span class="min-w-0 flex-1 leading-snug wrap-anywhere" dir="auto">{workspace.name}</span>
 		<span
 			class="size-2 shrink-0 rounded-full ring-1 ring-foreground/10"
 			style:background-color={workspaceColor(workspace)}

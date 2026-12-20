@@ -38,7 +38,7 @@
 card past the viewport on narrow phones. Keep the single track shrinkable. -->
 <main
 	data-slot="standalone-shell"
-	class="grid w-full grid-cols-[minmax(0,1fr)] place-items-center px-4 sm:px-6"
+	class="grid w-full grid-cols-[minmax(0,1fr)] place-items-center px-[min(1rem,5vw)] sm:px-6"
 	style="min-height: 100dvh; padding-top: max(3rem, calc(env(safe-area-inset-top) + 1.5rem)); padding-bottom: max(3rem, calc(env(safe-area-inset-bottom) + 1.5rem));"
 >
 	<div class={cn('flex w-full flex-col items-center gap-4 sm:gap-6', widthClass, className)}>
@@ -57,7 +57,9 @@ card past the viewport on narrow phones. Keep the single track shrinkable. -->
 		{/if}
 
 		<Card class="w-full gap-0 py-0">
-			<CardHeader class="gap-2 px-4 pt-5 pb-4 text-center wrap-anywhere sm:px-6 sm:pt-6">
+			<CardHeader
+				class="gap-2 px-[min(1rem,5vw)] pt-5 pb-4 text-center wrap-anywhere sm:px-6 sm:pt-6"
+			>
 				{#if icon}
 					<div
 						class="mx-auto mb-1 flex size-12 items-center justify-center rounded-lg bg-primary/10 text-primary"
@@ -78,7 +80,7 @@ card past the viewport on narrow phones. Keep the single track shrinkable. -->
 			</CardHeader>
 
 			{#if loading || children}
-				<CardContent class="min-w-0 px-4 pb-5 sm:px-6 sm:pb-6">
+				<CardContent class="min-w-0 px-[min(1rem,5vw)] pb-5 sm:px-6 sm:pb-6">
 					{#if loading}
 						<div
 							data-slot="standalone-loading"

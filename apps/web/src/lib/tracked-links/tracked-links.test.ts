@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { clientMark } from './client-marks';
 import { linksCSV, readLinkImport } from './csv';
 import { applyUTM, destinationLabel, parseDestination, readUTM } from './utm';
 
@@ -122,5 +123,28 @@ describe('link CSV', () => {
 			title: '=HYPERLINK("x")',
 			tags: ['a', 'b']
 		});
+	});
+});
+
+describe('breakdown marks', () => {
+	it('marks recorded client labels and leaves unknown ones blank', () => {
+		const windows = clientMark('os', 'Windows');
+		expect(windows).toContain('<path');
+		expect(clientMark('os', 'Windows Phone')).toBe(windows);
+		expect(clientMark('os', 'iOS')).toBe(clientMark('os', 'macOS'));
+		expect(clientMark('browser', 'Opera Mini')).toBe(clientMark('browser', 'Opera'));
+		expect(clientMark('device', 'Mobile')).toBeDefined();
+		expect(clientMark('referrer', 'google.co.uk')).toBe(clientMark('referrer', 'google.com'));
+		expect(clientMark('referrer', 't.co')).toBe(clientMark('referrer', 'x.com'));
+		for (const [dimension, label] of [
+			['browser', 'Unknown'],
+			['browser', 'Samsung Internet'],
+			['os', 'Unknown'],
+			['referrer', 'Direct / unknown'],
+			['referrer', 'notgoogle.com'],
+			['campaign', 'Chrome']
+		] as const) {
+			expect(clientMark(dimension, label), label).toBeUndefined();
+		}
 	});
 });

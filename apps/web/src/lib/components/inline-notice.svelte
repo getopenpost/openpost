@@ -58,6 +58,7 @@
 	data-slot="inline-notice"
 	class={cn(
 		'flex items-center gap-3 rounded-md border text-sm',
+		onDismiss && !actions && '@container/notice flex-wrap',
 		size === 'compact' ? 'gap-2 px-2.5 py-1.5 text-xs' : 'px-3 py-2.5',
 		toneClass,
 		className
@@ -66,9 +67,11 @@
 	aria-live={tone === 'error' ? 'assertive' : 'polite'}
 	aria-label={label}
 >
-	<div class="flex min-w-0 flex-1 items-start gap-3">
+	<div class="flex min-w-0 flex-1 items-start gap-3 @max-[13rem]/notice:contents">
 		<ProtectedIcon icon={protectedIcon} class="mt-0.5 size-4 shrink-0" />
-		<div class="min-w-0 flex-1 leading-5">
+		<div
+			class="min-w-0 flex-1 leading-5 wrap-anywhere @max-[13rem]/notice:order-last @max-[13rem]/notice:basis-full"
+		>
 			{#if message}{message}{/if}
 			{#if children}{@render children()}{/if}
 		</div>
@@ -80,7 +83,7 @@
 		<Button
 			variant="ghost"
 			size="icon-sm"
-			class="-my-1 -me-1 shrink-0 text-current hover:text-current"
+			class="-my-1 -me-1 shrink-0 text-current hover:text-current @max-[13rem]/notice:ms-auto"
 			onclick={onDismiss}
 			aria-label={dismissLabel}
 		>

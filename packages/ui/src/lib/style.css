@@ -1028,13 +1028,22 @@ svg[data-mirror-rtl]:dir(rtl) {
   ) {
     border-color: var(--border);
   }
-
-  [data-dither-button][data-action-intent]::before {
-    background: linear-gradient(90deg, currentColor, transparent 15% 85%, currentColor);
-  }
 }
 
 @layer utilities {
+  /* Invalid fields already use the ring for the error state. */
+  :is([data-slot="input"], [data-slot="textarea"])[aria-invalid="true"]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  @media (forced-colors: active) {
+    :is([data-slot="button"], [data-slot="checkbox"]):focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
+  }
+
   @media (forced-colors: none) {
     @scope ([data-theme-id="dither-orange"]) to ([data-theme-id]) {
       :is([data-slot="dialog-content"], [data-slot="sheet-content"]).bg-background {

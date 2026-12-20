@@ -2125,7 +2125,7 @@
 	title={compatModalProvider === 'pixelfed'
 		? m.accounts_connect_pixelfed()
 		: m.accounts_connect_mastodon()}
-	description={m.accounts_server_authorization()}
+	description={m.accounts_server_authorization({ action: m.accounts_code() })}
 	fields={[
 		{
 			id: `${compatModalProvider}-server`,

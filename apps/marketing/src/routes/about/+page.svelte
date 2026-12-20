@@ -80,8 +80,36 @@
 			</p>
 		{/snippet}
 		{#snippet aside()}
-			<figure class="place" data-dither-panel use:ditherSurface>
-				<span class="place-coords" aria-hidden="true">41.15° N<br />8.61° W</span>
+			<figure class="place" dir="ltr">
+				<div class="place-chart" aria-hidden="true">
+					<span class="place-coords">41.15° N<br />8.61° W</span>
+					<div class="globe-crop">
+						<div
+							class="globe"
+							data-dither-panel
+							use:ditherSurface={{ direction: 'left', kind: 'button' }}
+						>
+							<svg viewBox="-101 -101 202 202" fill="none" stroke="currentColor">
+								<g transform="rotate(-18)">
+									<g opacity="0.65">
+										<circle r="100" />
+										<ellipse rx="34.2" ry="100" />
+										<ellipse rx="64.28" ry="100" />
+										<ellipse rx="86.6" ry="100" />
+										<path
+											d="M0 -100V100 M-100 0H100 M-94 -34.2H94 M-94 34.2H94 M-76.6 -64.28H76.6 M-76.6 64.28H76.6 M-50 -86.6H50 M-50 86.6H50"
+										/>
+									</g>
+									<!-- Orthographic view centred at 31.39° E, with Porto 40° west of centre. -->
+									<g transform="translate(-48.4 -65.8)">
+										<circle r="14" fill="var(--marketing-lilac)" stroke-width="1.5" />
+										<circle r="7" fill="currentColor" />
+									</g>
+								</g>
+							</svg>
+						</div>
+					</div>
+				</div>
 				<figcaption>
 					<strong>Rodrigo Martins Dias</strong>
 					<span>Builder of OpenPost. Porto, Portugal.</span>
@@ -168,23 +196,51 @@
 <style>
 	.about {
 		padding-bottom: clamp(56px, 8vw, 96px);
+		overflow-wrap: anywhere;
 	}
 
-	/* A sense of place without a photo: the brand dither on lilac, with real coordinates. */
 	.place {
+		--inset: clamp(24px, 3vw, 36px);
+		container-type: inline-size;
+		overflow: clip;
 		display: grid;
 		align-content: space-between;
 		gap: 48px;
 		min-height: clamp(240px, 26vw, 340px);
-		padding: clamp(24px, 3vw, 36px);
+		padding: var(--inset);
 		border-radius: 20px;
 		background: var(--marketing-lilac);
 		color: var(--marketing-lilac-ink);
 	}
+	.place-chart {
+		display: grid;
+		grid-template-columns: max-content minmax(0, 1fr);
+		gap: 14px;
+		margin-inline-end: calc(-1 * var(--inset));
+	}
+	.globe-crop {
+		width: min(100%, clamp(100px, 11vw, 150px));
+		margin-block: calc(-1 * var(--inset)) -32px;
+		justify-self: end;
+	}
+	.globe {
+		margin-block-start: -8%;
+		width: 140%;
+		border-radius: 50%;
+		pointer-events: none;
+	}
+	.globe::before {
+		opacity: 0.38;
+		mask-repeat: repeat-y;
+	}
+	@media (forced-colors: active) {
+		.globe {
+			display: none;
+		}
+	}
 	.place-coords {
-		position: relative;
 		font-variant-numeric: tabular-nums;
-		font-size: clamp(32px, 4vw, 52px);
+		font-size: min(17cqi, clamp(32px, 4vw, 52px));
 		font-weight: 600;
 		line-height: 1.05;
 		letter-spacing: -0.03em;

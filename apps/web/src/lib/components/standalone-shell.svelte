@@ -4,7 +4,7 @@
 	import { resolve } from '$app/paths';
 	import Logo from '#lib/components/Logo.svelte';
 	import { Card, CardContent, CardDescription, CardHeader } from '@openpost/ui/components/card';
-	import { DitherWave } from '@openpost/ui/components/dither';
+	import { ditherMask } from '@openpost/dither/engine';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { cn } from '#lib/utils.ts';
 
@@ -45,7 +45,7 @@ card past the viewport on narrow phones. Keep the single track shrinkable. -->
 	<div class={cn('flex w-full flex-col items-center gap-4 sm:gap-6', widthClass, className)}>
 		<div class="relative flex w-full justify-center">
 			{#if !appBranding.profile.logo?.url}
-				<div class="brand-wave"><DitherWave /></div>
+				<div class="signal" aria-hidden="true" style:--grain={ditherMask(0.5, { cell: 2 })}></div>
 			{/if}
 			{#if logoHref}
 				<a
@@ -109,36 +109,36 @@ card past the viewport on narrow phones. Keep the single track shrinkable. -->
 </main>
 
 <style>
-	.brand-wave {
+	.signal {
 		display: none;
 	}
 
 	@scope ([data-theme-id='dither-orange']) to ([data-theme-id]) {
-		/* Keep the action label clear when the wave already frames the form. */
+		/* Keep the center of the action label clear. */
 		main :global([data-dither-button][data-action-intent])::before {
 			background: linear-gradient(90deg, currentColor, transparent 30% 70%, currentColor);
 		}
 
-		.brand-wave {
+		.signal {
 			display: block;
 			position: absolute;
 			pointer-events: none;
 			inset: 0;
-			margin-block: auto;
-			max-height: 38px;
-			color: var(--action-focal);
-			opacity: 0.6;
-			mask-image: linear-gradient(
-				to right,
-				transparent,
-				black 18%,
-				black calc(50% - 60px),
-				transparent calc(50% - 36px),
-				transparent calc(50% + 36px),
-				black calc(50% + 60px),
-				black 82%,
-				transparent
+			mask-image: radial-gradient(ellipse at center, black 20%, transparent 70%);
+		}
+
+		.signal::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			background: repeating-radial-gradient(
+				circle,
+				transparent 0 10px,
+				var(--action-focal) 11px 15px,
+				transparent 16px 21px
 			);
+			mask-image: var(--grain), radial-gradient(circle, transparent 40px, black 45px);
+			mask-composite: intersect;
 		}
 	}
 </style>

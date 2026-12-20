@@ -163,21 +163,31 @@
 			</div>
 		{/key}
 		<div
-			class="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 sm:px-4 sm:py-3"
+			class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-3 py-2 sm:px-4 sm:py-3"
 		>
 			<Button
 				variant="ghost"
 				size="sm"
+				multiline
+				class="min-h-8 max-w-fit min-w-0 flex-[1_1_8rem] py-1 text-start"
 				href={`https://openpo.st/changelog#v${release.version}`}
 				target="_blank"
 				rel="noopener noreferrer"
 			>
-				{release.total > 1 && release.total > shown
-					? m.release_view_all({ count: release.total })
-					: m.release_full()}
+				<span class="text-balance wrap-anywhere">
+					{#if release.galleryDemoCount === 1}
+						{m.release_all_with_demo({ count: release.total })}
+					{:else if release.galleryDemoCount}
+						{m.release_all_with_demos({ count: release.total, demos: release.galleryDemoCount })}
+					{:else if release.total > 1 && release.total > shown}
+						{m.release_view_all({ count: release.total })}
+					{:else}
+						{m.release_full()}
+					{/if}
+				</span>
 				<ThemeIcon role="external-link" class="size-3.5 text-muted-foreground" />
 			</Button>
-			<div class="flex gap-1">
+			<div class="ms-auto flex gap-1">
 				<Button
 					size="icon-sm"
 					variant="outline"

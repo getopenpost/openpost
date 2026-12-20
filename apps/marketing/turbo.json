@@ -12,6 +12,7 @@
 				"$TURBO_ROOT$/apps/web/src/lib/**",
 				"!$TURBO_ROOT$/apps/web/src/lib/paraglide/**",
 				"$TURBO_ROOT$/config/public-brand.json",
+				"$TURBO_ROOT$/config/changelog-captions.json",
 				"$TURBO_ROOT$/config/provider-certification/public-claims.json"
 			]
 		},
@@ -31,6 +32,7 @@
 				"!../web/src/lib/**/*{test-utils,test-fixtures}.ts",
 				"!../web/src/lib/**/test-fixtures/**",
 				"$TURBO_ROOT$/config/public-brand.json",
+				"$TURBO_ROOT$/config/changelog-captions.json",
 				"$TURBO_ROOT$/config/provider-certification/public-claims.json",
 				"$TURBO_ROOT$/packages/social-images/src/**",
 				"$TURBO_ROOT$/scripts/asset-surfaces.mjs",

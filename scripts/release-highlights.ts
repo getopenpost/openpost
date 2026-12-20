@@ -5,6 +5,7 @@ import {
   plainText,
   presentRelease,
   releaseDemo,
+  releaseDemos,
 } from "../packages/changelog/src/release-items.ts";
 import { readReleaseChangelog } from "./changelog-fragments.mjs";
 
@@ -30,11 +31,13 @@ export function releaseHighlights(root: string) {
     .filter(({ label }) => label === "Unreleased" || /^\d+\.\d+\.\d+$/.test(label))
     .slice(0, 6)
     .map(({ label, date, groups }) => {
-      const { lead, userTotal, operatorTotal } = presentRelease(groups, 5);
+      const { lead, more, operator, userTotal, operatorTotal } = presentRelease(groups, 5);
+      const demos = releaseDemos([...lead, ...more, ...operator]);
       return {
         version: label,
         date,
         total: userTotal + operatorTotal,
+        ...(demos.size > releaseDemos(lead).size && { galleryDemoCount: demos.size }),
         groups: lead.map(({ kind, items }) => ({ kind, items: items.map(shortHighlight) })),
       };
     });

@@ -69,6 +69,18 @@ export function releaseDemo(item: Inline[]): string | undefined {
   }
 }
 
+/** A clip can be linked from more than one note. Keep the first caption in reading order. */
+export function releaseDemos(groups: Group[]) {
+  const demos = new Map<string, Inline[]>();
+  for (const { items } of groups) {
+    for (const item of items) {
+      const url = releaseDemo(item);
+      if (url && !demos.has(url)) demos.set(url, item.slice(0, -1));
+    }
+  }
+  return demos;
+}
+
 /** The note's text as a reader sees it, without markers. */
 export function plainText(tokens: Inline[]): string {
   return tokens.map((token) => token.text).join("");

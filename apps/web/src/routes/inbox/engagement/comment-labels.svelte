@@ -23,7 +23,9 @@
 </script>
 
 {#if triage.suspected_spam || intent || triage.needs_reply}
-	<div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+	<div
+		class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs wrap-anywhere text-muted-foreground"
+	>
 		{#if triage.suspected_spam}
 			<span class="rounded-sm bg-muted px-1.5 py-0.5 font-medium text-foreground"
 				>{m.engagement_triage_spam()}</span
@@ -32,7 +34,8 @@
 				<Button
 					variant="ghost"
 					size="sm"
-					class="h-8 px-2 text-xs underline underline-offset-4 pointer-coarse:min-h-11"
+					multiline
+					class="min-h-8 max-w-full px-2 text-xs underline underline-offset-4"
 					disabled={busy}
 					onclick={onclear}>{m.engagement_triage_not_spam()}</Button
 				>

@@ -21,8 +21,10 @@
 
 	function openDemo(event: MouseEvent, release: Release, index: number) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || index < 0) return;
+		const trigger = event.currentTarget;
+		if (!(trigger instanceof HTMLElement)) return;
 		event.preventDefault();
-		player = { release, index, trigger: event.currentTarget as HTMLElement };
+		player = { release, index, trigger };
 	}
 
 	const changelogUrl = `${githubUrl}/blob/main/CHANGELOG.md`;

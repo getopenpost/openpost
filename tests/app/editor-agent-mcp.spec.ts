@@ -336,13 +336,18 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
   await expect(chat.getByRole("button", { name: "Style", exact: true })).toContainText(
     "Clean demo",
   );
+  async function openPhoneAssistant() {
+    await page
+      .getByRole("navigation", { name: "Editor panels", exact: true })
+      .getByRole("button", { name: "Media", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: /^Project menu:/ }).click();
+    await page.getByRole("menuitem", { name: "Assistant", exact: true }).click();
+  }
+
   const desktopViewport = page.viewportSize()!;
   await page.setViewportSize({ width: 390, height: 844 });
-  await page
-    .getByRole("navigation", { name: "Editor panels", exact: true })
-    .getByRole("button", { name: "Media", exact: true })
-    .click();
-  await page.getByRole("banner").getByRole("button", { name: "Assistant", exact: true }).click();
+  await openPhoneAssistant();
   const preferencesButton = chat.getByRole("button", {
     name: "Preferences",
     exact: true,
@@ -782,11 +787,7 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
   );
   await page.reload();
   await expect(page.locator("[data-document-menu]")).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Editor panels", exact: true })
-    .getByRole("button", { name: "Media", exact: true })
-    .click();
-  await page.getByRole("banner").getByRole("button", { name: "Assistant", exact: true }).click();
+  await openPhoneAssistant();
   await chat.getByRole("button", { name: "Preferences", exact: true }).click();
   await expect(memory.getByText("Use simple captions", { exact: true })).toBeVisible();
   let reconnected: { id: string } | undefined;

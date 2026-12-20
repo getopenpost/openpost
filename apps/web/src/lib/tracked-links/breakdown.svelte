@@ -7,6 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { TrackedLinkReport } from '#lib/query/tracked-links.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { clientMark, hasMarks } from './client-marks.ts';
 	import { formatClicks } from './format.ts';
 	import {
 		breakdownLabel,
@@ -76,8 +77,21 @@
 						style:width={Math.min(100, share * 100) + '%'}
 						aria-hidden="true"
 					></span>
-					{#if dimension === 'country' && flag(row.label)}
-						<span class="relative" aria-hidden="true">{flag(row.label)}</span>
+					{#if hasMarks(dimension)}
+						{@const mark = clientMark(dimension, row.label)}
+						<span
+							class="relative flex w-4 shrink-0 justify-center text-muted-foreground"
+							aria-hidden="true"
+						>
+							{#if dimension === 'country'}
+								{flag(row.label)}
+							{:else if mark}
+								<svg class="size-4" viewBox="0 0 24 24">
+									<!-- eslint-disable-next-line svelte/no-at-html-tags -- static marks from client-marks.ts -->
+									{@html mark}
+								</svg>
+							{/if}
+						</span>
 					{/if}
 					{#if link}
 						<a

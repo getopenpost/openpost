@@ -114,15 +114,18 @@
 	}
 	.contact-options {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 20px;
 	}
 	.channel {
 		display: flex;
 		flex-direction: column;
+		min-width: 0;
 		border: 1px solid var(--border);
 		border-radius: 20px;
 		padding: clamp(24px, 4vw, 44px);
 		background: var(--card);
+		overflow-wrap: break-word;
 	}
 	.channel[data-tone='mint'] {
 		border-color: transparent;
@@ -139,8 +142,11 @@
 		align-items: center;
 		gap: 12px;
 	}
+	.channel-top > :global(svg) {
+		flex-shrink: 0;
+	}
 	.need {
-		font-size: 14px;
+		font-size: 0.875rem;
 		font-weight: 600;
 		letter-spacing: 0.01em;
 	}
@@ -151,7 +157,7 @@
 		color: var(--primary);
 	}
 	h2 {
-		font-size: clamp(26px, 2.6vw, 34px);
+		font-size: clamp(min(1.625rem, 13.5vw), 2.6vw, 2.125rem);
 		line-height: 1.15;
 		font-weight: 550;
 		letter-spacing: -0.03em;
@@ -159,7 +165,7 @@
 	}
 	p {
 		margin-top: 14px;
-		font-size: 17px;
+		font-size: 1.0625rem;
 		line-height: 1.65;
 		max-width: 52ch;
 	}
@@ -170,7 +176,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0 24px;
+		gap: 4px 24px;
 		margin-top: auto;
 		padding-top: 20px;
 	}
@@ -178,23 +184,30 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
+		max-width: 100%;
 		min-height: 44px;
-		font-size: 15px;
+		padding-block: 4px;
+		font-size: 0.9375rem;
 		text-decoration: underline;
 		text-underline-offset: 5px;
 		border-radius: 4px;
 		overflow-wrap: anywhere;
 	}
 	.primary-link {
-		font-size: 18px;
+		font-size: 1.125rem;
 		font-weight: 600;
 	}
 	a :global(svg) {
 		flex-shrink: 0;
 	}
-	@media (min-width: 800px) {
+	@media (max-width: 23rem) {
+		.channel {
+			padding-inline: min(6vw, 1.5rem);
+		}
+	}
+	@media (min-width: 50rem) {
 		.contact-options {
-			grid-template-columns: 1fr 1fr;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 </style>

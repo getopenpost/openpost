@@ -163,8 +163,14 @@
 
 	/* The large call to action. Add to a Button with size="lg". */
 	.marketing-cta {
-		height: 3rem;
-		padding-inline: 1.5rem;
+		max-inline-size: 100%;
+		height: auto;
+		min-height: 3rem;
+		padding-block: 0.25rem;
+		padding-inline: min(1.5rem, 7.5vw);
+		white-space: normal;
+		text-align: center;
+		text-wrap: balance;
 		border-radius: 0.5625rem;
 		font-size: 0.9375rem;
 	}

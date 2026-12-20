@@ -235,6 +235,9 @@
 		scroll-margin-top: 4rem;
 		padding-block-end: 0;
 	}
+	.section-head {
+		container-type: inline-size;
+	}
 	nav {
 		display: flex;
 		flex-wrap: wrap;
@@ -303,6 +306,14 @@
 		.extras ul {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 28px;
+		}
+	}
+	@container (max-width: 17.5rem) {
+		.section-heading {
+			font-size: min(2rem, 14cqi);
+		}
+		nav {
+			display: flex;
 		}
 	}
 </style>

@@ -101,6 +101,40 @@ for (const [size, width, height, colorScheme] of [
       }
     });
 
+    test("Tab visibly moves focus between invalid Bluesky fields", async ({ page, request }) => {
+      const { token } = await registerUser(request, `focus-${randomUUID()}@example.com`);
+      await createWorkspace(request, token, workspaceName);
+      await authenticatePage(page, token);
+      await page.goto("/accounts");
+      await page.getByTestId("provider-card-bluesky").getByRole("button").press("Enter");
+
+      const dialog = page.getByRole("dialog");
+      const handle = dialog.getByLabel("Handle");
+      const password = dialog.getByLabel("App password", { exact: true });
+      await handle.press("Enter");
+      const invalid = dialog.locator('input[aria-invalid="true"]');
+      await expect(invalid).toHaveCount(2);
+      await expect(handle).toBeFocused();
+
+      // Sample the painted border and ring, clear of the caret and placeholder.
+      async function fieldEdge(field: Locator) {
+        const box = await field.boundingBox();
+        if (!box) throw new Error("Missing field bounds");
+        return page.screenshot({
+          animations: "disabled",
+          clip: { x: box.x - 6, y: Math.floor(box.y + box.height / 2) - 4, width: 10, height: 8 },
+        });
+      }
+
+      const focusedHandle = await fieldEdge(handle);
+      const idlePassword = await fieldEdge(password);
+      await page.keyboard.press("Tab");
+      await expect(password).toBeFocused();
+      await expect(invalid).toHaveCount(2);
+      expect.soft(await fieldEdge(handle), "Handle loses its focus cue").not.toEqual(focusedHandle);
+      expect(await fieldEdge(password), "Password gains its focus cue").not.toEqual(idlePassword);
+    });
+
     test("verification keeps the recipient and sign-in link readable", async ({ page }) => {
       const query = new URLSearchParams({ challenge: randomUUID(), email: invitee });
       await page.goto(`/verify-email?${query}`);

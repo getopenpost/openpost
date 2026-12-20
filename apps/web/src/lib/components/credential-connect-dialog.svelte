@@ -74,8 +74,10 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class={wide ? 'sm:max-w-lg' : 'sm:max-w-md'}>
-		<Dialog.Header>
+	<Dialog.Content
+		class={`max-sm:max-w-[calc(100vw-min(2rem,10vw))] max-sm:px-[min(1rem,5vw)] ${wide ? 'sm:max-w-lg' : 'sm:max-w-md'}`}
+	>
+		<Dialog.Header class="wrap-anywhere">
 			<Dialog.Title class="pe-9">{title}</Dialog.Title>
 			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
 		</Dialog.Header>

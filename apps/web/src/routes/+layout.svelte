@@ -704,6 +704,12 @@
 <svelte:window onbeforeunload={warnBeforeUnload} />
 <svelte:head><title>{appBranding.profile.display_name}</title></svelte:head>
 
+{#snippet standaloneLanguageSwitcher()}
+	<div class="fixed end-4 top-4 z-20 landscape:[@media(max-height:28rem)]:absolute">
+		<LanguageSwitcher compact />
+	</div>
+{/snippet}
+
 <QueryClientProvider client={queryClient}>
 	<!-- One provider groups tooltip delays app-wide: after one opens, neighbours open at once. -->
 	<Tooltip.Provider>
@@ -775,9 +781,7 @@
 				</div>
 			{:else if !authState.isAuthenticated}
 				{#if !isPublicProfileRoute && !(currentPath === '/' && isManagedEdition) && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
-					<div class="fixed end-4 top-4 z-20">
-						<LanguageSwitcher compact />
-					</div>
+					{@render standaloneLanguageSwitcher()}
 				{/if}
 				{#if currentPath === '/' && isManagedEdition && !publicHomeFailed}
 					{#if PublicHome}<PublicHome />{:else}<AppLoading label={m.common_loading()} />{/if}
@@ -801,9 +805,7 @@
 				{/if}
 			{:else if isStandaloneRoute}
 				{#if !isWorkflowEditor && !isThemeStudio && !isPublicProfileRoute && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
-					<div class="fixed end-4 top-4 z-20">
-						<LanguageSwitcher compact />
-					</div>
+					{@render standaloneLanguageSwitcher()}
 				{/if}
 				{@render children()}
 			{:else}

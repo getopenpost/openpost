@@ -3,7 +3,6 @@
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
@@ -27,8 +26,7 @@
 	import { trackPublicImageEditorEvent } from '#lib/image-editor/public-telemetry.ts';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { onDestroy, onMount } from 'svelte';
-	import type { AuthConfiguration } from '#lib/api/client.ts';
-	import type { OIDCProvider } from '#lib/api/client.ts';
+	import type { AuthConfiguration, OIDCProvider } from '#lib/api/client.ts';
 	import AuthProviderButtons from '#lib/components/auth-provider-buttons.svelte';
 	import {
 		PASSWORD_MAX_CHARACTERS,
@@ -87,7 +85,9 @@
 	);
 	const hostedSignup = $derived(authConfiguration?.purchase_choice_required !== false);
 	const passwordLength = $derived(passwordCharacterCount(password));
-	const passwordHasMinimum = $derived(passwordLength >= PASSWORD_MIN_CHARACTERS);
+	let showPasswordErrors = $state(false);
+	const passwordTooLong = $derived(passwordLength > PASSWORD_MAX_CHARACTERS);
+	const validLength = $derived(passwordLength >= PASSWORD_MIN_CHARACTERS && !passwordTooLong);
 	const passwordsMatch = $derived(confirmPassword.length > 0 && confirmPassword === password);
 
 	async function loadConfiguration() {
@@ -244,7 +244,7 @@
 		return { href: href || fallback } as const;
 	}
 
-	async function handleSubmit(e: Event) {
+	async function handleSubmit(e: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		e.preventDefault();
 		error = '';
 		if (!authConfiguration) {
@@ -260,18 +260,12 @@
 			return;
 		}
 
-		if (password !== confirmPassword) {
-			error = m.auth_register_password_mismatch();
-			return;
-		}
-
-		if (passwordLength < PASSWORD_MIN_CHARACTERS) {
-			error = m.auth_register_password_short();
-			return;
-		}
-
-		if (passwordLength > PASSWORD_MAX_CHARACTERS) {
-			error = m.auth_register_password_long();
+		showPasswordErrors = true;
+		if (!validLength || !passwordsMatch) {
+			const field = e.currentTarget.elements.namedItem(
+				validLength ? 'confirmPassword' : 'password'
+			);
+			if (field instanceof HTMLInputElement) field.focus();
 			return;
 		}
 
@@ -353,7 +347,7 @@
 				: m.auth_register_selfhost_heading()}
 		description={invitation
 			? m.invite_register_description({ inviter: invitation.inviter_name })
-			: hostedSignup
+			: purchaseChoiceNeeded && !purchaseChoice && !purchaseChoiceError
 				? m.auth_register_description()
 				: undefined}
 		logoHref="/"
@@ -397,14 +391,14 @@
 				onstart={() => captureTelemetryEvent('signup started')}
 				onerror={(message) => (error = message)}
 			/>
-			<div class="my-5 flex items-center gap-3" aria-hidden="true">
+			<div class="my-4 flex items-center gap-3" aria-hidden="true">
 				<div class="h-px flex-1 bg-border"></div>
 				<span class="text-xs font-medium text-muted-foreground">{m.common_or()}</span>
 				<div class="h-px flex-1 bg-border"></div>
 			</div>
 		{/if}
 
-		<form onsubmit={handleSubmit} class="space-y-4">
+		<form onsubmit={handleSubmit} class="space-y-4" aria-busy={isLoading}>
 			<div class="space-y-2">
 				<Label for="email">{m.common_email()}</Label>
 				<Input
@@ -418,42 +412,59 @@
 				/>
 			</div>
 
-			<PasswordField
-				id="password"
-				label={m.common_password()}
-				bind:value={password}
-				required
-				autocomplete="new-password"
-				describedby="password-rules"
-			/>
-
-			<PasswordField
-				id="confirmPassword"
-				label={m.auth_confirm_password()}
-				bind:value={confirmPassword}
-				required
-				autocomplete="new-password"
-				describedby="password-rules"
-			/>
-
-			<ul id="password-rules" class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-live="polite">
-				{#each [{ met: passwordHasMinimum, label: m.auth_password_rule_minimum() }, { met: passwordsMatch, label: m.auth_password_rule_match() }] as rule (rule.label)}
-					<li class="flex items-center gap-2" class:text-muted-foreground={!rule.met}>
-						{#if rule.met}
-							<ThemeIcon role="check" class="size-4 text-emerald-600 dark:text-emerald-400" />
-						{:else}
-							<ProtectedIcon icon="pending" class="size-4" />
+			<div class="space-y-1.5">
+				<PasswordField
+					id="password"
+					label={m.common_password()}
+					bind:value={password}
+					required
+					autocomplete="new-password"
+					describedby="password-length"
+				/>
+				<p
+					id="password-length"
+					class="flex items-center gap-1.5 text-xs text-muted-foreground"
+					aria-live="polite"
+				>
+					{#if passwordTooLong}
+						<span class="text-destructive">{m.auth_register_password_long()}</span>
+					{:else if showPasswordErrors && !validLength}
+						<span class="text-destructive">{m.auth_register_password_short()}</span>
+					{:else}
+						{#if validLength}
+							<ThemeIcon role="check" class="size-4 shrink-0 text-success-foreground" />
 						{/if}
-						<span class="sr-only">
-							{rule.met ? m.auth_password_rule_met() : m.auth_password_rule_pending()}
-						</span>
-						<span>{rule.label}</span>
-					</li>
-				{/each}
-			</ul>
+						<span class="sr-only"
+							>{validLength ? m.auth_password_rule_met() : m.auth_password_rule_pending()}</span
+						>
+						{m.auth_password_rule_minimum()}
+					{/if}
+				</p>
+			</div>
+
+			<div>
+				<PasswordField
+					id="confirmPassword"
+					label={m.auth_confirm_password()}
+					bind:value={confirmPassword}
+					required
+					autocomplete="new-password"
+					describedby="password-match"
+				/>
+				<div id="password-match" class="text-xs" aria-live="polite">
+					{#if passwordsMatch}
+						<p class="mt-1.5 flex items-center gap-1.5 text-muted-foreground">
+							<ThemeIcon role="check" class="size-4 shrink-0 text-success-foreground" />
+							{m.auth_password_rule_match()}
+						</p>
+					{:else if showPasswordErrors && confirmPassword}
+						<p class="mt-1.5 text-destructive">{m.auth_register_password_mismatch()}</p>
+					{/if}
+				</div>
+			</div>
 
 			{#if authConfiguration?.legal_acceptance_required}
-				<div class="flex items-start gap-3 rounded-md border p-3">
+				<div class="flex min-h-11 items-start gap-3">
 					<Checkbox id="legal-acceptance" bind:checked={acceptedLegal} required />
 					<Label for="legal-acceptance" class="block min-w-0 flex-1 text-sm leading-5 font-normal">
 						{m.auth_register_legal_prefix()}
@@ -478,6 +489,7 @@
 
 			<Button
 				type="submit"
+				variant="focal"
 				disabled={isLoading ||
 					configurationLoading ||
 					!authConfiguration ||
@@ -496,7 +508,7 @@
 			</Button>
 		</form>
 
-		<p class="mt-6 text-center text-sm text-muted-foreground">
+		<p class="mt-2 text-center text-sm text-muted-foreground">
 			{m.auth_register_have_account()}
 			<a
 				href={resolveAppPath(loginTarget())}

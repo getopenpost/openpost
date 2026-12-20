@@ -21,7 +21,7 @@
 		type PurchaseChoice,
 		type PurchaseChoiceErrorCode
 	} from '#lib/purchase-choice.ts';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import type { AuthConfiguration } from '#lib/api/client.ts';
 	import {
 		authConfigurationQueryOptions,
@@ -35,6 +35,7 @@
 	let email = $state(page.url.searchParams.get('email') ?? '');
 	let deliveryStatus = $state(page.url.searchParams.get('delivery') ?? 'sent');
 	let code = $state('');
+	let codeInput = $state<HTMLInputElement | null>(null);
 	let error = $state('');
 	let notice = $state('');
 	let isVerifying = $state(false);
@@ -42,9 +43,10 @@
 	let resendSeconds = $state(page.url.searchParams.get('delivery') === 'sent' ? 60 : 0);
 	let purchaseChoice = $state.raw<PurchaseChoice | null>(null);
 	let purchaseChoiceRequired = $state(false);
-	let purchaseContextLoading = $state(true);
+	let purchaseContextLoading = $state(Boolean(page.url.searchParams.get('challenge')));
 	let purchaseChoiceError = $state<PurchaseChoiceErrorCode | ''>('');
 	let configurationBackgroundError = $state('');
+	let configLoadFailed = $state(false);
 	let verificationRequestSequence = 0;
 	let resendRequestSequence = 0;
 	let purchaseContextRequestSequence = 0;
@@ -60,7 +62,17 @@
 		challengeID && email ? m.auth_verify_email_description({ email }) : undefined
 	);
 
+	function handleCodeInput(event: Event & { currentTarget: HTMLInputElement }) {
+		const digits = event.currentTarget.value.replace(/\D/g, '').slice(0, 6);
+		if (event.currentTarget.value !== digits) {
+			event.currentTarget.value = digits;
+		}
+		code = digits;
+		if (error && !configLoadFailed) error = '';
+	}
+
 	onMount(() => {
+		if (!challengeID) return;
 		void loadPurchaseContext();
 		const timer = window.setInterval(() => {
 			if (resendSeconds > 0) resendSeconds -= 1;
@@ -87,6 +99,7 @@
 		);
 		purchaseContextLoading = cachedConfiguration === undefined;
 		error = '';
+		configLoadFailed = false;
 		configurationBackgroundError = '';
 		purchaseChoiceError = '';
 		try {
@@ -106,10 +119,12 @@
 					exact: true
 				});
 				error = m.auth_config_load_failed();
+				configLoadFailed = true;
 			} else if (cachedConfiguration) {
 				configurationBackgroundError = m.auth_config_load_failed();
 			} else {
 				error = m.auth_config_load_failed();
+				configLoadFailed = true;
 			}
 		} finally {
 			if (isCurrentRequest()) purchaseContextLoading = false;
@@ -153,17 +168,24 @@
 			requestSequence === verificationRequestSequence &&
 			`${window.location.pathname}${window.location.search}` === route;
 		error = '';
+		configLoadFailed = false;
 		notice = '';
 		isVerifying = true;
-		const result = await auth.verifyEmail(challengeID, code);
-		if (!isCurrentRequest()) return;
-		if (result.success) {
-			resendRequestSequence += 1;
-			await goto(resolveAppPath(target));
-			return;
+		try {
+			const result = await auth.verifyEmail(challengeID, code);
+			if (!isCurrentRequest()) return;
+			if (result.success) {
+				resendRequestSequence += 1;
+				await goto(resolveAppPath(target));
+				return;
+			}
+			error = result.error ?? m.auth_verify_email_invalid();
+			isVerifying = false;
+		} catch {
+			if (!isCurrentRequest()) return;
+			error = m.error_reason_network();
+			isVerifying = false;
 		}
-		error = result.error ?? m.auth_verify_email_invalid();
-		isVerifying = false;
 	}
 
 	async function resend() {
@@ -178,39 +200,48 @@
 			requestSequence === resendRequestSequence &&
 			`${window.location.pathname}${window.location.search}` === route;
 		error = '';
+		configLoadFailed = false;
 		notice = '';
 		isResending = true;
-		const result = await auth.resendEmailVerification(pendingChallengeID);
-		if (!isCurrentRequest()) return;
-		isResending = false;
-		if (!result.requiresEmailVerification || !result.emailVerificationID) {
-			error = result.error ?? m.auth_verify_email_delivery_failed();
-			return;
-		}
+		try {
+			const result = await auth.resendEmailVerification(pendingChallengeID);
+			if (!isCurrentRequest()) return;
+			isResending = false;
+			if (!result.requiresEmailVerification || !result.emailVerificationID) {
+				error = result.error ?? m.auth_verify_email_delivery_failed();
+				return;
+			}
 
-		challengeID = result.emailVerificationID;
-		email = result.emailVerificationEmail ?? email;
-		deliveryStatus = result.emailDeliveryStatus ?? 'sent';
-		code = '';
-		if (deliveryStatus === 'sent') {
-			notice = m.auth_verify_email_resent();
-			resendSeconds = 60;
-		} else {
+			challengeID = result.emailVerificationID;
+			email = result.emailVerificationEmail ?? email;
+			deliveryStatus = result.emailDeliveryStatus ?? 'sent';
+			code = '';
+			if (deliveryStatus === 'sent') {
+				notice = m.auth_verify_email_resent();
+				resendSeconds = 60;
+				await tick();
+				codeInput?.focus();
+			} else {
+				error = m.auth_verify_email_delivery_failed();
+			}
+
+			const query = new URLSearchParams({
+				challenge: challengeID,
+				email,
+				delivery: deliveryStatus,
+				redirect: safeSameOriginRedirect(sourceURL)
+			});
+			copyPurchaseChoice(sourceURL.searchParams, query);
+			if (!isCurrentRequest()) return;
+			await goto(resolveAppPath(`/verify-email?${query}`), {
+				replace: true,
+				reset: false
+			});
+		} catch {
+			if (!isCurrentRequest()) return;
+			isResending = false;
 			error = m.auth_verify_email_delivery_failed();
 		}
-
-		const query = new URLSearchParams({
-			challenge: challengeID,
-			email,
-			delivery: deliveryStatus,
-			redirect: safeSameOriginRedirect(sourceURL)
-		});
-		copyPurchaseChoice(sourceURL.searchParams, query);
-		if (!isCurrentRequest()) return;
-		await goto(resolveAppPath(`/verify-email?${query}`), {
-			replace: true,
-			reset: false
-		});
 	}
 </script>
 
@@ -222,18 +253,30 @@
 	<ThemeIcon role="mail" class="size-6" />
 {/snippet}
 
-<StandaloneShell title={m.auth_forgot_success_title()} {description} {icon} logoHref="/">
+{#snippet retryConfigAction()}
+	<Button variant="outline" size="sm" onclick={() => void loadPurchaseContext()}>
+		{m.common_retry()}
+	</Button>
+{/snippet}
+
+<StandaloneShell
+	title={m.auth_forgot_success_title()}
+	{description}
+	icon={challengeID ? icon : undefined}
+	logoHref="/"
+>
 	{#if !challengeID}
 		<InlineNotice tone="error" message={m.auth_verify_email_invalid()} />
 
-		<Button variant="outline" class="mt-4 w-full" href={resolve('login')}
-			>{m.auth_verify_email_back_to_login()}</Button
-		>
+		<Button variant="focal" class="mt-4 w-full" href={resolve('login')}>
+			{m.auth_verify_email_back_to_login()}
+		</Button>
 	{:else}
 		{#if purchaseContextLoading}
 			<div
-				class="mb-4 flex items-center justify-center gap-2 rounded-lg border p-4 text-sm text-muted-foreground"
+				class="mb-4 flex items-center justify-center gap-2 rounded-md border p-3 text-sm text-muted-foreground"
 				role="status"
+				aria-live="polite"
 			>
 				<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
 				{m.purchase_choice_loading()}
@@ -245,44 +288,44 @@
 		{:else if purchaseChoiceRequired && purchaseChoiceError}
 			<PurchaseChoiceError code={purchaseChoiceError} className="mb-4" />
 		{/if}
-		{#if deliveryStatus === 'failed'}
+		{#if deliveryStatus === 'failed' && error !== m.auth_verify_email_delivery_failed()}
 			<InlineNotice tone="warning" message={m.auth_verify_email_delivery_failed()} class="mb-4" />
 		{/if}
 		{#if configurationBackgroundError}
-			<InlineNotice tone="warning" message={configurationBackgroundError} class="mb-4">
-				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={() => void loadPurchaseContext()}>
-						{m.common_retry()}
-					</Button>
-				{/snippet}
-			</InlineNotice>
+			<InlineNotice
+				tone="warning"
+				message={configurationBackgroundError}
+				actions={retryConfigAction}
+				class="mb-4"
+			/>
 		{/if}
 		{#if error}
-			<InlineNotice tone="error" message={error} class="mb-4">
-				{#snippet actions()}
-					{#if error === m.auth_config_load_failed()}
-						<Button variant="outline" size="sm" onclick={() => void loadPurchaseContext()}>
-							{m.common_retry()}
-						</Button>
-					{/if}
-				{/snippet}
-			</InlineNotice>
+			<InlineNotice
+				tone="error"
+				message={error}
+				actions={configLoadFailed ? retryConfigAction : undefined}
+				class="mb-4"
+			/>
 		{:else if notice}
 			<InlineNotice tone="success" message={notice} class="mb-4" />
 		{/if}
 
-		<form class="space-y-4" onsubmit={verify}>
+		<form class="space-y-4" onsubmit={verify} aria-busy={isVerifying}>
 			<div class="space-y-2">
 				<Label for="verification-code">{m.auth_verify_email_code()}</Label>
 				<Input
 					id="verification-code"
-					bind:value={code}
+					bind:ref={codeInput}
+					value={code}
+					oninput={handleCodeInput}
 					inputmode="numeric"
 					autocomplete="one-time-code"
+					autocapitalize="off"
+					autocorrect="off"
+					spellcheck={false}
+					dir="ltr"
 					pattern={'[0-9]{6}'}
-					maxlength={6}
-					placeholder="123456"
-					class="text-center font-mono text-lg tracking-[0.35em]"
+					class="ps-[calc(0.75rem+0.25em)] text-center font-mono text-lg tracking-[0.25em]"
 					disabled={isVerifying || isResending}
 					required
 				/>
@@ -290,7 +333,9 @@
 
 			<Button
 				type="submit"
-				class="w-full gap-2"
+				variant="focal"
+				multiline
+				class="min-h-11 w-full gap-2 py-2 md:min-h-[var(--theme-control-height)]"
 				disabled={!canVerify || isVerifying || isResending}
 			>
 				{#if isVerifying}
@@ -304,8 +349,9 @@
 
 		<Button
 			type="button"
-			variant="ghost"
-			class="mt-2 w-full"
+			variant="link"
+			multiline
+			class="mt-2 min-h-11 w-full gap-2 py-2"
 			disabled={isResending || isVerifying || resendSeconds > 0}
 			onclick={() => void resend()}
 		>
@@ -317,6 +363,15 @@
 			{:else}
 				{m.common_send_a_new_code()}
 			{/if}
+		</Button>
+
+		<Button
+			variant="ghost"
+			multiline
+			href={resolve('login')}
+			class="min-h-11 w-full py-2 text-muted-foreground"
+		>
+			{m.auth_verify_email_back_to_login()}
 		</Button>
 	{/if}
 </StandaloneShell>

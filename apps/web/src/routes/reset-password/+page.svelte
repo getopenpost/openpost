@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onMount } from 'svelte';
-	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { resolve } from '$app/paths';
 	import { Button } from '@openpost/ui/components/button';
-	import { Input } from '@openpost/ui/components/input';
-	import { Label } from '@openpost/ui/components/label';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PasswordField from '#lib/components/password-field.svelte';
 	import {
 		PASSWORD_MIN_CHARACTERS,
 		PASSWORD_MAX_CHARACTERS,
@@ -18,6 +17,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	let token = $state('');
+	let checkedToken = $state(false);
 	let newPassword = $state('');
 	let confirmPassword = $state('');
 	let error = $state('');
@@ -25,8 +25,10 @@
 	let complete = $state(false);
 	let newPasswordTouched = $state(false);
 	let confirmPasswordTouched = $state(false);
-	let passwordInput = $state<HTMLInputElement | null>(null);
-	let confirmationInput = $state<HTMLInputElement | null>(null);
+	let formEl = $state<HTMLFormElement | null>(null);
+	const passwordLength = $derived(passwordCharacterCount(newPassword));
+	const passwordHasMinimum = $derived(passwordLength >= PASSWORD_MIN_CHARACTERS);
+	const passwordsMatch = $derived(confirmPassword.length > 0 && confirmPassword === newPassword);
 	const newPasswordError = $derived(validatePassword(newPassword));
 	const confirmPasswordError = $derived(
 		!confirmPassword
@@ -47,11 +49,12 @@
 		const fragment = new URLSearchParams(window.location.hash.slice(1));
 		token = fragment.get('token')?.trim() ?? '';
 		history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-		if (!token) error = m.auth_reset_invalid_link();
+		checkedToken = true;
 	});
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		if (loading) return;
 		error = '';
 		newPasswordTouched = true;
 		confirmPasswordTouched = true;
@@ -60,27 +63,34 @@
 			return;
 		}
 		if (newPasswordError) {
-			passwordInput?.focus();
+			formEl?.querySelector<HTMLInputElement>('#new-password')?.focus();
 			return;
 		}
 		if (confirmPasswordError) {
-			confirmationInput?.focus();
+			formEl?.querySelector<HTMLInputElement>('#confirm-password')?.focus();
 			return;
 		}
 
 		loading = true;
-		const { error: responseError } = await client.POST('/auth/password-reset/confirm', {
-			body: { token, new_password: newPassword }
-		});
-		loading = false;
-		if (responseError) {
-			error = responseError.detail ?? m.auth_login_failed();
-			return;
+		try {
+			const { error: responseError, response } = await client.POST('/auth/password-reset/confirm', {
+				body: { token, new_password: newPassword }
+			});
+			if (responseError) {
+				error =
+					responseError.detail ??
+					(response.status === 429 ? m.error_reason_rate_limited() : m.error_reason_server());
+				return;
+			}
+			token = '';
+			newPassword = '';
+			confirmPassword = '';
+			complete = true;
+		} catch {
+			error = m.error_reason_network();
+		} finally {
+			loading = false;
 		}
-		token = '';
-		newPassword = '';
-		confirmPassword = '';
-		complete = true;
 	}
 </script>
 
@@ -88,21 +98,37 @@
 	<title>{appBranding.title(m.auth_reset_title())}</title>
 </svelte:head>
 
-{#if complete}
+{#if !checkedToken}
+	<StandaloneShell
+		title={m.auth_reset_heading()}
+		description={m.auth_reset_description()}
+		logoHref="/"
+		loading
+		loadingLabel={m.common_loading()}
+	/>
+{:else if complete}
 	{#snippet successIcon()}
-		<ProtectedIcon icon="success" class="size-6 text-emerald-600 dark:text-emerald-400" />
+		<ProtectedIcon icon="success" class="size-6 text-success-foreground" />
 	{/snippet}
 	<StandaloneShell
 		title={m.auth_reset_success_title()}
 		description={m.auth_reset_success_description()}
 		icon={successIcon}
+		logoHref="/"
 	>
-		<a
-			href={resolve('login')}
-			class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-		>
+		<Button variant="focal" href={resolve('login')} class="w-full">
 			{m.auth_reset_sign_in()}
-		</a>
+		</Button>
+	</StandaloneShell>
+{:else if !token}
+	<StandaloneShell title={m.auth_reset_heading()} logoHref="/">
+		<InlineNotice tone="error" message={m.auth_reset_invalid_link()} />
+		<Button variant="focal" href={resolve('forgot-password')} class="mt-4 w-full">
+			{m.auth_reset_request_new()}
+		</Button>
+		<Button variant="link" href={resolve('login')} class="mt-2 w-full">
+			{m.common_sign_in()}
+		</Button>
 	</StandaloneShell>
 {:else}
 	<StandaloneShell
@@ -114,48 +140,75 @@
 			<InlineNotice tone="error" message={error} class="mb-4" />
 		{/if}
 
-		<form novalidate onsubmit={submit} class="space-y-4">
-			<div class="space-y-2">
-				<Label for="new-password">{m.settings_new_password()}</Label>
-				<Input
+		<form bind:this={formEl} novalidate onsubmit={submit} class="space-y-4" aria-busy={loading}>
+			<div
+				class="space-y-1.5"
+				onfocusout={(event) => {
+					if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+						newPasswordTouched = true;
+					}
+				}}
+			>
+				<PasswordField
 					id="new-password"
-					bind:ref={passwordInput}
-					type="password"
+					label={m.settings_new_password()}
 					bind:value={newPassword}
 					minlength={PASSWORD_MIN_CHARACTERS}
 					autocomplete="new-password"
+					describedby="new-password-feedback password-length"
+					disabled={loading}
 					required
-					onblur={() => (newPasswordTouched = true)}
-					aria-invalid={Boolean(newPasswordTouched && newPasswordError)}
-					aria-describedby="new-password-feedback"
 				/>
 				<FieldFeedback
 					id="new-password-feedback"
 					error={newPasswordError}
 					touched={newPasswordTouched}
 				/>
+				<div id="password-length" aria-live="polite">
+					{#if !newPasswordTouched || !newPasswordError}
+						<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+							{#if passwordHasMinimum && !newPasswordError}
+								<ThemeIcon role="check" class="size-4 shrink-0 text-success-foreground" />
+								<span class="sr-only">{m.auth_password_rule_met()}</span>
+							{/if}
+							{m.auth_password_rule_minimum()}
+						</p>
+					{/if}
+				</div>
 			</div>
-			<div class="space-y-2">
-				<Label for="confirm-password">{m.settings_confirm_new_password()}</Label>
-				<Input
+			<div
+				class="space-y-1.5"
+				onfocusout={(event) => {
+					if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+						confirmPasswordTouched = true;
+					}
+				}}
+			>
+				<PasswordField
 					id="confirm-password"
-					bind:ref={confirmationInput}
-					type="password"
+					label={m.settings_confirm_new_password()}
 					bind:value={confirmPassword}
 					minlength={PASSWORD_MIN_CHARACTERS}
 					autocomplete="new-password"
+					describedby="confirm-password-feedback password-match"
+					disabled={loading}
 					required
-					onblur={() => (confirmPasswordTouched = true)}
-					aria-invalid={Boolean(confirmPasswordTouched && confirmPasswordError)}
-					aria-describedby="confirm-password-feedback"
 				/>
 				<FieldFeedback
 					id="confirm-password-feedback"
 					error={confirmPasswordError}
 					touched={confirmPasswordTouched}
 				/>
+				<div id="password-match" aria-live="polite">
+					{#if passwordsMatch}
+						<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+							<ThemeIcon role="check" class="size-4 shrink-0 text-success-foreground" />
+							{m.auth_password_rule_match()}
+						</p>
+					{/if}
+				</div>
 			</div>
-			<Button type="submit" class="w-full gap-2" disabled={loading || !token}>
+			<Button type="submit" variant="focal" class="w-full gap-2" disabled={loading}>
 				{#if loading}<ProtectedIcon
 						icon="loading"
 						class="size-4 animate-spin motion-reduce:animate-none"
@@ -164,14 +217,13 @@
 			</Button>
 		</form>
 
-		{#if !token}
-			<p class="mt-6 text-center text-sm">
-				<a
-					href={resolve('forgot-password')}
-					class="inline-flex min-h-11 items-center font-medium text-primary hover:underline"
-					>{m.auth_reset_request_new()}</a
-				>
-			</p>
+		{#if error}
+			<Button variant="outline" href={resolve('forgot-password')} class="mt-3 w-full">
+				{m.auth_reset_request_new()}
+			</Button>
 		{/if}
+		<Button variant="ghost" href={resolve('login')} class="mt-2 w-full">
+			{m.common_sign_in()}
+		</Button>
 	</StandaloneShell>
 {/if}

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy } from 'svelte';
-	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -12,7 +11,7 @@
 	import WorkStyleChoice from '#lib/components/work-style-choice.svelte';
 	import { client } from '#lib/api/client.ts';
 	import { auth } from '#lib/stores/auth.ts';
-	import { get, type Readable } from 'svelte/store';
+	import { get } from 'svelte/store';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import {
 		workspaceInvitationAcceptanceCachePlan,
@@ -300,21 +299,32 @@
 
 	const heading = $derived.by(() => {
 		if (accepted) return m.invite_joined_heading({ workspace: accepted.workspace_name });
-		if (preview) return m.invite_landing_heading({ workspace: preview.workspace_name });
+		if (preview?.status === 'pending') {
+			return m.invite_landing_heading({ workspace: preview.workspace_name });
+		}
+		if (preview && preview.status !== 'accepted') return preview.workspace_name;
 		return m.common_workspace_invitation();
 	});
 	const description = $derived.by(() => {
 		if (accepted) {
 			return m.invite_joined_description({ role: invitationRoleLabel(accepted.role) });
 		}
-		if (preview && preview.status === 'pending') {
+		if (preview?.status === 'accepted') {
+			return m.invite_already_accepted({ workspace: preview.workspace_name });
+		}
+		if (invitationClosed && preview) {
+			return preview.inviter_name
+				? m.invite_no_longer_valid({ inviter: preview.inviter_name })
+				: m.invite_link_invalid();
+		}
+		if (preview && !signedOut && !emailMismatch) {
 			return m.invite_landing_description({
 				inviter: preview.inviter_name,
 				role: invitationRoleLabel(preview.role),
 				email: preview.email
 			});
 		}
-		return m.invite_description();
+		if (signedOut && invitationID && !token) return m.invite_description();
 	});
 </script>
 
@@ -322,31 +332,20 @@
 	<title>{appBranding.title(m.invite_title())}</title>
 </svelte:head>
 
-{#snippet inviteIcon()}
-	{#if accepted}
-		<ThemeIcon role="security" class="size-6" />
-	{:else}
-		<ThemeIcon role="users" class="size-6" />
-	{/if}
+{#snippet detail(label: string, value: string)}
+	<div class="flex flex-wrap items-baseline justify-between gap-x-3">
+		<dt class="text-muted-foreground">{label}</dt>
+		<dd class="font-medium"><bdi>{value}</bdi></dd>
+	</div>
 {/snippet}
 
-{#snippet retryInvitation()}
-	{#if invitationKey}
-		<Button
-			variant="outline"
-			size="sm"
-			onclick={() => acceptInvitation(invitationKey, true)}
-			disabled={loading}>{m.common_retry()}</Button
-		>
-	{:else}
-		<Button variant="outline" size="sm" href={resolve('/')}>{m.auth_account_deleted_home()}</Button>
-	{/if}
+{#snippet returnHome()}
+	<Button class="w-full" href={resolve('/')}>{m.auth_account_deleted_home()}</Button>
 {/snippet}
 
 {#snippet retryWorkspaceRefresh()}
 	<Button
-		variant="outline"
-		size="sm"
+		class="w-full"
 		onclick={() =>
 			acceptedWorkspaceRefreshContext &&
 			void refreshAcceptedWorkspace(acceptedWorkspaceRefreshContext)}
@@ -359,33 +358,36 @@
 <StandaloneShell
 	title={heading}
 	{description}
-	icon={inviteIcon}
-	maxWidth="lg"
+	class="wrap-anywhere"
+	logoHref="/"
 	loading={pageLoading}
 	loadingLabel={loading ? m.invite_accepting() : m.invite_checking()}
 >
 	{#if error}
-		<div data-testid="invite-error">
-			<InlineNotice
-				tone="error"
-				message={error}
-				actions={retryInvitation}
-				class={!invitationKey ? 'flex-col items-stretch sm:flex-row sm:items-center' : undefined}
-			/>
+		<div data-testid="invite-error" class="space-y-4">
+			<InlineNotice tone="error" message={error} />
+			{#if invitationKey}
+				<Button
+					class="w-full"
+					onclick={() => acceptInvitation(invitationKey, true)}
+					disabled={loading}
+				>
+					{m.common_retry()}
+				</Button>
+			{:else}
+				{@render returnHome()}
+			{/if}
 		</div>
 	{:else if token && previewLoaded && !preview && !accepted}
-		<InlineNotice tone="error" message={m.invite_link_invalid()} />
+		<div class="space-y-4">
+			<InlineNotice tone="error" message={m.invite_link_invalid()} />
+			{@render returnHome()}
+		</div>
 	{:else if invitationClosed && preview}
-		<InlineNotice
-			tone="warning"
-			message={preview.status === 'accepted'
-				? m.invite_already_accepted({ workspace: preview.workspace_name })
-				: m.invite_no_longer_valid({ inviter: preview.inviter_name })}
-		/>
-		{#if preview.status === 'accepted'}
-			<Button class="w-full" href={signedOut ? authHref('/login') : resolve('/')}>
-				{signedOut ? m.common_sign_in() : m.invite_open_workspace()}
-			</Button>
+		{#if preview.status === 'accepted' && signedOut}
+			<Button class="w-full" href={authHref('/login')}>{m.common_sign_in()}</Button>
+		{:else}
+			{@render returnHome()}
 		{/if}
 	{:else if emailMismatch && preview}
 		<div class="space-y-4">
@@ -401,20 +403,31 @@
 			</Button>
 		</div>
 	{:else if signedOut && preview}
-		<div class="grid gap-3 sm:grid-cols-2">
-			<Button href={authHref('/register')}>{m.common_create_account()}</Button>
-			<Button variant="outline" href={authHref('/login')}>{m.common_sign_in()}</Button>
+		<dl class="mb-5 space-y-2 text-sm">
+			{#if preview.inviter_name}
+				{@render detail(m.invite_invited_by(), preview.inviter_name)}
+			{/if}
+			{@render detail(m.common_email(), preview.email)}
+			{@render detail(m.settings_role(), invitationRoleLabel(preview.role))}
+		</dl>
+		<Button
+			variant="focal"
+			multiline
+			class="min-h-11 w-full py-2 md:min-h-[var(--theme-control-height)]"
+			href={authHref('/register')}>{m.common_create_account()}</Button
+		>
+		<div
+			class="mt-2 flex flex-wrap items-center justify-center gap-x-1 text-sm text-muted-foreground"
+		>
+			{m.auth_register_have_account()}
+			<Button variant="link" class="px-1" href={authHref('/login')}>{m.common_sign_in()}</Button>
 		</div>
-	{/if}
-	{#if accepted}
+	{:else if accepted}
 		<div class="space-y-5">
 			{#if workspaceRefreshError}
-				<div data-testid="invite-workspace-refresh-error">
-					<InlineNotice
-						tone="error"
-						message={workspaceRefreshError}
-						actions={retryWorkspaceRefresh}
-					/>
+				<div data-testid="invite-workspace-refresh-error" class="space-y-4">
+					<InlineNotice tone="error" message={workspaceRefreshError} />
+					{@render retryWorkspaceRefresh()}
 				</div>
 			{:else if workspaceRefreshPending}
 				<p class="text-sm text-muted-foreground" role="status">

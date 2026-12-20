@@ -94,7 +94,6 @@
 	const actionClass = 'min-h-11 max-w-full wrap-anywhere md:min-h-8';
 
 	let replaceInput = $state<HTMLInputElement | null>(null);
-	let altSaving = $state(false);
 	/** The alt text being edited; starts from the saved text whenever another item opens. */
 	let altText = $derived.by(() => {
 		void media?.id;
@@ -110,16 +109,6 @@
 		usage.isError ? toUserMessage(usage.error, m.media_usage_load_failed()) : ''
 	);
 	const trashed = $derived(Boolean(media?.trashed_at));
-
-	async function saveAlt(): Promise<void> {
-		if (!media || altSaving) return;
-		altSaving = true;
-		try {
-			await onSaveAlt(media, altText);
-		} finally {
-			altSaving = false;
-		}
-	}
 
 	function replaceChosen(): void {
 		const file = replaceInput?.files?.[0];
@@ -155,10 +144,10 @@
 		<Dialog.Header class="border-b pb-4 sm:pe-10">
 			<div class="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:gap-3">
 				<div class="min-w-0 max-sm:pe-10 sm:flex-1">
-					<Dialog.Title class="wrap-anywhere" dir="auto"
-						>{media?.original_filename || m.media_details()}</Dialog.Title
-					>
-					<Dialog.Description>
+					<Dialog.Title class="wrap-anywhere">
+						<bdi>{media?.original_filename || m.media_details()}</bdi>
+					</Dialog.Title>
+					<Dialog.Description class="sr-only">
 						{#if media}
 							<bdi>{formatSize(media.size)}</bdi> · <bdi>{formatDate(media.created_at)}</bdi>
 						{/if}
@@ -202,11 +191,10 @@
 					{tags}
 					{canEdit}
 					bind:altText
-					{altSaving}
 					{formatDate}
 					{onToggleTag}
 					{onCreateTag}
-					onSaveAlt={saveAlt}
+					{onSaveAlt}
 					{onRetryAnalysis}
 				/>
 			{/key}

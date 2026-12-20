@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowRight, ChevronDown, ExternalLink, Rss } from '@lucide/svelte';
+	import { ArrowRight, ChevronDown, ExternalLink, Play, Rss } from '@lucide/svelte';
 	import { ditherMask } from '@openpost/dither/engine';
 	import { Button } from '@openpost/ui/components/button';
 	import PageHero from '../_components/PageHero.svelte';
@@ -9,32 +9,21 @@
 	import { page } from '$app/state';
 	import { githubUrl } from '../_marketing';
 	import ChangeClip from './ChangeClip.svelte';
+	import DemoGallery from './DemoGallery.svelte';
 	import { plainText, releaseDemo } from '@openpost/changelog/release-items';
 	import PaceChart from './PaceChart.svelte';
-	import type { Group, Inline, ReleaseView } from '@openpost/changelog/release-items';
+	import type { Group, Inline } from '@openpost/changelog/release-items';
+	import type { PageData } from './$types';
 
-	type ChangelogPageData = {
-		sections: Array<
-			ReleaseView & {
-				label: string;
-				date?: string;
-				displayDate?: string;
-				month?: string;
-				intro: string[];
-				total: number;
-			}
-		>;
-		highlights: Array<{ label: string; displayDate?: string; text: Inline[] }>;
-		pace: {
-			latestLabel: string;
-			latestDate: string;
-			releases90: number;
-			changes90: number;
-			weeks: Array<{ week: string; releases: number; changes: number }>;
-		};
-	};
+	type Release = PageData['sections'][number];
+	let { data }: { data: PageData } = $props();
+	let player = $state<{ release: Release; index: number; trigger: HTMLElement }>();
 
-	let { data }: { data: ChangelogPageData } = $props();
+	function openDemo(event: MouseEvent, release: Release, index: number) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || index < 0) return;
+		event.preventDefault();
+		player = { release, index, trigger: event.currentTarget as HTMLElement };
+	}
 
 	const changelogUrl = `${githubUrl}/blob/main/CHANGELOG.md`;
 	const numberFormat = new Intl.NumberFormat('en');
@@ -56,9 +45,9 @@
 		)
 	);
 	/** "3 new, 5 fixed, 2 for developers": counted from the grouped notes. */
-	function counts(entry: ChangelogPageData['sections'][number]) {
-		const groups = [...entry.lead, ...entry.more];
-		const demos = groups.flatMap((group) => group.items).filter(releaseDemo).length;
+	function counts(entry: Release) {
+		const groups = entry.lead;
+		const demos = entry.demos.length;
 		const parts = groups.reduce<Record<string, number>>((total, group) => {
 			const kind = group.kind.toLowerCase();
 			total[kind] = (total[kind] ?? 0) + group.items.length;
@@ -67,7 +56,7 @@
 		const text = Object.entries(parts).map(([kind, count]) => `${count} ${kind}`);
 		if (entry.operatorTotal > 0) text.push(`${entry.operatorTotal} for developers`);
 		if (demos) text.push(demos === 1 ? '1 demo' : `${demos} demos`);
-		return text.join(', ');
+		return text.map((count) => count.replace(' ', '\u00a0')).join(', ');
 	}
 </script>
 
@@ -190,7 +179,14 @@
 								{#if entry.userTotal === 0}
 									<p class="operator-only">This release only changes setup and developer tools.</p>
 								{/if}
-								{@render groups([...entry.lead, ...entry.more], entry.label, 'user')}
+								{#if entry.demos.length}
+									<DemoGallery
+										demos={entry.demos}
+										label={heading(entry.label)}
+										onplay={(event, i) => openDemo(event, entry, i)}
+									/>
+								{/if}
+								{@render groups(entry.lead, entry, 'user')}
 								{#if entry.operatorTotal > 0}
 									<details class="operator">
 										<summary class="operator-title focus-ring">
@@ -202,7 +198,7 @@
 											<ChevronDown class="chevron" aria-hidden="true" />
 										</summary>
 										<div class="operator-body">
-											{@render groups(entry.operator, entry.label, 'operator')}
+											{@render groups(entry.operator, entry, 'operator')}
 										</div>
 									</details>
 								{/if}
@@ -220,6 +216,17 @@
 	</div>
 </section>
 
+{#if player}
+	<ChangeClip
+		demos={player.release.demos}
+		start={player.index}
+		onclose={() => {
+			player?.trigger.focus({ preventScroll: true });
+			player = undefined;
+		}}
+	/>
+{/if}
+
 {#snippet inline(tokens: Inline[], links = true)}
 	{#each tokens as token, index (index)}
 		{#if token.type === 'code'}<code>{token.text}</code>{:else if token.type === 'strong'}<strong
@@ -232,7 +239,8 @@
 	{/each}
 {/snippet}
 
-{#snippet groups(list: Group[], label: string, part: string)}
+{#snippet groups(list: Group[], entry: Release, part: string)}
+	{@const label = entry.label}
 	{#each list as group, groupIndex (groupIndex)}
 		<section class="change-group" aria-labelledby={`${label}-${part}-${groupIndex}`}>
 			<p id={`${label}-${part}-${groupIndex}`} class="kind kind-{kindClass(group.kind)}">
@@ -241,13 +249,19 @@
 			<ul>
 				{#each group.items as item, itemIndex (itemIndex)}
 					{@const clip = releaseDemo(item)}
-					<li>
+					<li class:with-demo={clip}>
 						{@render inline(clip ? item.slice(0, -1) : item)}
 						{#if clip}
-							<ChangeClip
-								src={new URL(clip).pathname}
-								label={plainText(item.slice(0, -1)).trim()}
-							/>
+							{@const src = new URL(clip).pathname}
+							{@const i = entry.demos.findIndex((d) => d.src === src)}
+							<a
+								class="demo-link focus-ring"
+								href={src}
+								aria-label={'Play demo: ' + (entry.demos[i]?.title ?? plainText(item.slice(0, -1)))}
+								aria-haspopup="dialog"
+								onclick={(event) => openDemo(event, entry, i)}
+								><Play size={14} fill="currentColor" aria-hidden="true" /></a
+							>
 						{/if}
 					</li>
 				{/each}
@@ -561,6 +575,7 @@
 	}
 	.release-body {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 1.5rem;
 		padding-bottom: 2rem;
 		overflow-wrap: anywhere;
@@ -603,7 +618,7 @@
 	}
 	.change-group li {
 		position: relative;
-		padding-left: 1.1rem;
+		padding-inline-start: 1.1rem;
 		font-size: 1rem;
 		line-height: 1.65;
 	}
@@ -611,7 +626,7 @@
 		content: '';
 		position: absolute;
 		top: 0.75em;
-		left: 0;
+		inset-inline-start: 0;
 		width: 0.4rem;
 		height: 1px;
 		background: var(--muted-foreground);
@@ -632,6 +647,42 @@
 		color: var(--primary);
 		text-decoration: underline;
 		text-underline-offset: 0.15em;
+	}
+	.change-group ul:has(.demo-link) li {
+		padding-inline-start: 2.25rem;
+	}
+	.change-group ul:has(.demo-link) li::before {
+		inset-inline-start: 0.65rem;
+	}
+	.change-group li.with-demo::before {
+		display: none;
+	}
+	.demo-link {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-start: 0;
+		display: grid;
+		place-items: center;
+		inline-size: 1.65rem;
+		block-size: 1.65rem;
+		border-radius: 50%;
+		background: var(--muted);
+	}
+	.demo-link:hover {
+		background: var(--accent);
+	}
+	@media (pointer: coarse) {
+		.change-group ul:has(.demo-link) li {
+			padding-inline-start: max(48px, 2.25rem);
+			min-height: 36px;
+		}
+		.demo-link {
+			min-width: 44px;
+			min-height: 44px;
+			inset-block-start: min(0px, calc(0.825rem - 22px));
+			inset-inline-start: min(0px, calc(0.825rem - 22px));
+			background: transparent;
+		}
 	}
 	.operator-only {
 		color: var(--muted-foreground);

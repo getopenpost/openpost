@@ -70,6 +70,10 @@ test("release highlights follow the installed version and can be reopened after 
   await expect(notice).toContainText(version);
   await notice.click();
   await expect(dialog).toContainText(version);
+  await page.setViewportSize({ width: 320, height: 585 });
+  await expect(changelog).toHaveAttribute("href", `https://openpo.st/changelog#v${version}`);
+  await expect(changelog).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("button", { name: "Next release" })).toBeInViewport({ ratio: 1 });
   await dialog.getByRole("button", { name: "Previous release" }).click();
   await expect(dialog).toContainText(versions[0]);
 });

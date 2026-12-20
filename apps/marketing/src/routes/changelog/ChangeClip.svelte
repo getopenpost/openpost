@@ -1,170 +1,218 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { ExternalLink, Pause, Play, RotateCw } from '@lucide/svelte';
+	import { untrack } from 'svelte';
+	import { ChevronLeft, ChevronRight, ExternalLink, RotateCw, X } from '@lucide/svelte';
+	import { prefersReducedMotion } from '@openpost/dither/engine';
+	import type { PageData } from './$types';
 
-	let { src, label }: { src: string; label: string } = $props();
-	let video: HTMLVideoElement;
-	let state = $state<'idle' | 'loading' | 'playing' | 'failed'>('idle');
-	const action = $derived(
-		state === 'failed' ? 'Retry' : state === 'playing' || state === 'loading' ? 'Pause' : 'Play'
-	);
-	let manualPause = false;
-	let manualPlay = false;
+	let {
+		demos,
+		start,
+		onclose
+	}: {
+		demos: PageData['sections'][number]['demos'];
+		start: number;
+		onclose: () => void;
+	} = $props();
 
-	function play() {
-		if (!video.paused && !video.error) return;
-		if (video.error) video.load();
-		if (!video.hasAttribute('src')) video.src = src;
-		state = 'loading';
-		void video.play().catch((error) => {
-			// A visibility change can interrupt startup. Only media failures need a retry.
-			if (error.name !== 'AbortError') state = video.error ? 'failed' : 'idle';
-		});
+	let track: HTMLDivElement;
+	let current = $state(untrack(() => start));
+	let failed = $state(false);
+	const demo = $derived(demos[current]);
+
+	function open(dialog: HTMLDialogElement) {
+		dialog.showModal();
+		track.scrollLeft = start * track.clientWidth;
 	}
-	function toggle() {
-		manualPause = action === 'Pause';
-		manualPlay = !manualPause;
-		if (manualPause) video.pause();
-		else play();
+
+	function select(index: number) {
+		if (current === index || !demos[index]) return;
+		failed = false;
+		current = index;
 	}
-	onMount(() => {
-		const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-		const browser: Navigator & { connection?: { saveData?: boolean } } = navigator;
-		const saveData = browser.connection?.saveData === true;
-		let visible = false;
-		let disposed = false;
-		function refresh() {
-			if (disposed || state === 'failed') return;
-			if (
-				!visible ||
-				document.hidden ||
-				manualPause ||
-				(!manualPlay && (reduce.matches || saveData))
-			)
-				video.pause();
-			else play();
+
+	function step(delta: number) {
+		const next = (current + delta + demos.length) % demos.length;
+		// Jump directly so moving from the last clip to the first never plays the ones in between.
+		track.scrollLeft = next * track.clientWidth;
+		select(next);
+	}
+
+	function keys(event: KeyboardEvent) {
+		if (event.target instanceof HTMLVideoElement || event.altKey || event.metaKey || event.ctrlKey)
+			return;
+		if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+			event.preventDefault();
+			step(event.key === 'ArrowLeft' ? -1 : 1);
 		}
-		const observer = new IntersectionObserver(
-			([entry]) => {
-				visible = entry.isIntersecting && entry.intersectionRatio >= 0.35;
-				refresh();
-			},
-			{ threshold: [0, 0.35] }
-		);
-		observer.observe(video);
-		reduce.addEventListener('change', refresh);
-		document.addEventListener('visibilitychange', refresh);
-		return () => {
-			disposed = true;
-			observer.disconnect();
-			reduce.removeEventListener('change', refresh);
-			document.removeEventListener('visibilitychange', refresh);
-		};
-	});
+	}
 </script>
 
-<div class="clip">
-	<video
-		bind:this={video}
-		muted
-		loop
-		playsinline
-		preload="none"
-		poster={src.replace(/\.mp4$/, '.webp')}
-		aria-label={label + ' Demo with sample data.'}
-		onplaying={() => (state = 'playing')}
-		onwaiting={() => {
-			if (!video.paused) state = 'loading';
-		}}
-		onpause={() => {
-			if (video.paused && !video.error) state = 'idle';
-		}}
-		onerror={() => (state = 'failed')}
-	></video>
-	<button
-		type="button"
-		class="focus-ring"
-		aria-label={action + ' demo: ' + label}
-		aria-busy={state === 'loading'}
-		onclick={toggle}
-	>
-		<span class="control">
-			{#if state === 'failed'}
-				<RotateCw size={16} aria-hidden="true" />
-			{:else if action === 'Pause'}
-				<Pause size={16} aria-hidden="true" />
-			{:else}
-				<Play size={16} aria-hidden="true" />
-			{/if}
-		</span>
-	</button>
-	{#if state === 'loading' || state === 'failed'}
-		<span class="status" role="status"
-			>{state === 'failed' ? 'Couldn’t load demo. Retry' : 'Loading…'}</span
+<svelte:window onkeydown={keys} />
+<dialog class="demo-viewer" closedby="any" {@attach open} aria-label="Release demos" {onclose}>
+	<div class="toolbar">
+		{#if demos.length > 1}
+			<button class="focus-ring" type="button" aria-label="Previous demo" onclick={() => step(-1)}
+				><ChevronLeft size={20} aria-hidden="true" /></button
+			>
+			<span class="position">{current + 1}/{demos.length}</span>
+			<button class="focus-ring" type="button" aria-label="Next demo" onclick={() => step(1)}
+				><ChevronRight size={20} aria-hidden="true" /></button
+			>
+		{/if}
+		<a
+			class="focus-ring"
+			href={demo.src}
+			target="_blank"
+			rel="noopener noreferrer"
+			aria-label="Open demo in a new tab"
+			title="Open demo in a new tab"><ExternalLink size={18} aria-hidden="true" /></a
 		>
-	{/if}
-	<a
-		class="focus-ring control"
-		href={src}
-		target="_blank"
-		rel="noopener noreferrer"
-		aria-label={'Open demo in a new tab: ' + label}
-		title="Open demo in a new tab"
+		<form method="dialog">
+			<button class="focus-ring" aria-label="Close demo"><X size={20} aria-hidden="true" /></button>
+		</form>
+	</div>
+	<!-- Use the browser's native pan and seek handling. Only the selected slide mounts a player. -->
+	<div
+		class="track"
+		dir="ltr"
+		bind:this={track}
+		onscroll={() => select(Math.round(track.scrollLeft / track.clientWidth))}
 	>
-		<ExternalLink size={16} aria-hidden="true" />
-	</a>
-</div>
+		{#each demos as item, i (item.src)}
+			<div class="slide">
+				{#if i === current && failed}
+					<div class="error">
+						<p role="status">Couldn’t load demo.</p>
+						<button type="button" class="focus-ring" onclick={() => (failed = false)}
+							><RotateCw size={16} aria-hidden="true" />Retry demo</button
+						>
+					</div>
+				{:else if i === current}
+					<video
+						src={item.src}
+						poster={item.src.replace(/\.mp4$/, '.webp')}
+						controls
+						autoplay
+						muted
+						playsinline
+						loop={!prefersReducedMotion()}
+						aria-label={item.title + ' demo with sample data'}
+						onerror={() => (failed = true)}
+					></video>
+				{:else if Math.abs(current - i) === 1}
+					<img src={item.src.replace(/\.mp4$/, '.webp')} alt="" />
+				{/if}
+			</div>
+		{/each}
+	</div>
+	<div class="caption" aria-live="polite" aria-atomic="true">
+		<strong>{demo.title}</strong>
+		{#if demo.description}<p>{demo.description}</p>{/if}
+	</div>
+</dialog>
 
 <style>
-	.clip {
-		position: relative;
-		max-width: 32rem;
-		margin-block: 0.75rem 1.25rem;
-	}
-	video {
-		display: block;
-		width: 100%;
-		aspect-ratio: 10 / 9;
-		object-fit: contain;
-		background: var(--muted);
-		border-radius: var(--radius);
+	dialog {
+		position: fixed;
+		margin: auto;
+		padding: 0;
+		width: min(94vw, 52rem, max(24rem, 86dvh));
+		max-width: 96vw;
+		max-height: 96dvh;
 		border: 1px solid var(--border);
+		border-radius: 1rem;
+		background: var(--background);
+		color: var(--foreground);
+		overscroll-behavior: contain;
 	}
-	button {
-		position: absolute;
-		inset: 0;
+	dialog::backdrop {
+		background: rgb(10 8 6 / 75%);
+	}
+	:global(html:has(dialog.demo-viewer[open])) {
+		overflow: hidden;
+	}
+	.toolbar {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		position: sticky;
+		inset-block-start: 0;
+		z-index: 1;
+		background: var(--background);
+		gap: 2px;
+		padding: 4px;
+	}
+	button,
+	a {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 44px;
+		min-height: 44px;
 		border-radius: var(--radius);
 		cursor: pointer;
 	}
-	.control,
-	.status {
-		position: absolute;
-		inset-block-end: 8px;
+	a {
+		margin-inline-start: auto;
+	}
+	.position {
+		font-size: 0.875rem;
+		font-weight: 550;
+		font-variant-numeric: tabular-nums;
+	}
+	.track {
+		display: flex;
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+		overscroll-behavior-x: contain;
+		scrollbar-width: none;
+		aspect-ratio: 10 / 9;
+		max-height: 68dvh;
+		width: 100%;
+		background: var(--muted);
+	}
+	.slide {
+		scroll-snap-align: start;
+		scroll-snap-stop: always;
+		flex: none;
+		width: 100%;
 		display: grid;
 		place-items: center;
-		min-height: 44px;
-		border-radius: 22px;
-		border: 1px solid var(--border);
-		box-shadow: 0 2px 6px #0002;
-		background: var(--background);
-		color: var(--foreground);
+		grid-template-rows: minmax(0, 1fr);
 	}
-	.control {
-		width: 44px;
+	video,
+	img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
 	}
-	button .control {
-		inset-inline-start: 8px;
-	}
-	a.control {
-		inset-inline-end: 8px;
-	}
-	.status {
-		inset-inline: 56px;
-		padding: 4px 8px;
-		font-size: 0.875rem;
-		text-align: center;
-		line-height: 1.25;
-		pointer-events: none;
+	.caption {
+		padding: min(1rem, 4vw) min(1.25rem, 5vw);
+		line-height: 1.45;
 		overflow-wrap: anywhere;
+	}
+	.caption strong {
+		font-weight: 650;
+	}
+	.caption p {
+		margin-top: 0.2rem;
+		color: var(--muted-foreground);
+		font-size: 0.9375rem;
+	}
+	.error {
+		display: grid;
+		gap: 0.5rem;
+		text-align: center;
+	}
+	.error button {
+		gap: 0.5rem;
+		background: var(--background);
+	}
+	@media (hover: hover) and (pointer: fine) {
+		button:hover,
+		a:hover {
+			background: var(--muted);
+		}
 	}
 </style>

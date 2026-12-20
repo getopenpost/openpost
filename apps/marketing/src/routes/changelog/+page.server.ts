@@ -3,21 +3,36 @@ import {
 	firstSentence,
 	isHighlight,
 	presentRelease,
-	releaseDemo
+	plainText,
+	releaseDemo,
+	releaseDemos,
+	type ReleaseView
 } from '@openpost/changelog/release-items';
+import captions from '../../../../../config/changelog-captions.json';
 import { readCanonicalChangelog } from '../../lib/changelog';
 import type { PageServerLoad } from './$types';
 
 export const prerender = true;
 
 const RELEASES_SHOWN = 24;
-const ITEMS_SHOWN = 4;
 const HIGHLIGHTS = 3;
 const PACE_WEEKS = 12;
 const DAY_MS = 86_400_000;
 
 function countItems(section: ChangelogSection) {
 	return section.groups.reduce((total, group) => total + group.items.length, 0);
+}
+
+// Use the same short feature names as the Discord announcement.
+function demosFor(view: ReleaseView) {
+	const labels: Record<string, string> = captions;
+	return Array.from(releaseDemos([...view.lead, ...view.operator]), ([link, note]) => {
+		const src = new URL(link).pathname;
+		const slug = src.slice('/changelog-clips/'.length, -4);
+		const caption = labels[slug]?.match(/^\*\*(.+?)\*\*\n(.+)$/s);
+		const title = caption?.[1] ?? plainText(firstSentence(note, 0)).trim();
+		return { src, title, description: caption?.[2] ?? '' };
+	});
 }
 
 const shortDate = new Intl.DateTimeFormat('en', {
@@ -44,6 +59,7 @@ export const load = (async () => {
 	const releases = all.filter((section) => section.label !== 'Unreleased' && section.date);
 
 	const sections = all.slice(0, RELEASES_SHOWN).map((section) => {
+		const view = presentRelease(section.groups, countItems(section));
 		const time = section.date ? Date.parse(section.date) : Number.NaN;
 		return {
 			label: section.label,
@@ -52,7 +68,8 @@ export const load = (async () => {
 			month: Number.isNaN(time) ? undefined : monthName.format(time),
 			intro: section.intro,
 			total: countItems(section),
-			...presentRelease(section.groups, ITEMS_SHOWN)
+			...view,
+			demos: demosFor(view)
 		};
 	});
 
@@ -62,7 +79,7 @@ export const load = (async () => {
 	const highlights = sections
 		.filter((section) => section.label !== 'Unreleased' && section.date)
 		.flatMap((section) => {
-			const text = [...section.lead, ...section.more]
+			const text = section.lead
 				.filter((group) => group.kind === 'New')
 				.flatMap((group) => group.items)
 				.map((item) => firstSentence(releaseDemo(item) ? item.slice(0, -1) : item))

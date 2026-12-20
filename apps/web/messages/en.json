@@ -1500,6 +1500,8 @@
 	"release_hide_demo": "Hide demo",
 	"release_open_demo": "Open demo in a new tab",
 	"release_view_all": "View all {count} changes",
+	"release_all_with_demo": "All {count} changes and 1 demo",
+	"release_all_with_demos": "All {count} changes and {demos} demos",
 	"release_maintenance": "This release includes maintenance updates. See the full changelog for details.",
 	"release_fixed": "Fixed",
 	"release_improved": "Improved",

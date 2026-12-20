@@ -64614,6 +64614,18 @@
 			},
 			"post": {
 				"operationId": "create-social-set",
+				"parameters": [
+					{
+						"description": "Reuse this key with the same request within 24 hours to retry creation without a duplicate.",
+						"in": "header",
+						"name": "Idempotency-Key",
+						"schema": {
+							"description": "Reuse this key with the same request within 24 hours to retry creation without a duplicate.",
+							"maxLength": 200,
+							"type": "string"
+						}
+					}
+				],
 				"requestBody": {
 					"content": {
 						"application/json": {
@@ -64654,6 +64666,16 @@
 							}
 						},
 						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
 					},
 					"409": {
 						"content": {
@@ -70220,6 +70242,16 @@
 				"operationId": "create-workflow-connection",
 				"parameters": [
 					{
+						"description": "Reuse this key with the same request within 24 hours to retry creation without a duplicate.",
+						"in": "header",
+						"name": "Idempotency-Key",
+						"schema": {
+							"description": "Reuse this key with the same request within 24 hours to retry creation without a duplicate.",
+							"maxLength": 200,
+							"type": "string"
+						}
+					},
+					{
 						"explode": false,
 						"in": "query",
 						"name": "workspace_id",
@@ -71536,6 +71568,16 @@
 			"post": {
 				"operationId": "create-workflow",
 				"parameters": [
+					{
+						"description": "Reuse this key with the same request within 24 hours to retry creation without a duplicate.",
+						"in": "header",
+						"name": "Idempotency-Key",
+						"schema": {
+							"description": "Reuse this key with the same request within 24 hours to retry creation without a duplicate.",
+							"maxLength": 200,
+							"type": "string"
+						}
+					},
 					{
 						"explode": false,
 						"in": "query",

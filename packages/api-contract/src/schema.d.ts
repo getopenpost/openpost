@@ -45936,7 +45936,10 @@ export interface operations {
     "create-social-set": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse this key with the same request within 24 hours to retry creation without a duplicate. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -45966,6 +45969,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -50071,7 +50083,10 @@ export interface operations {
             query: {
                 workspace_id: string;
             };
-            header?: never;
+            header?: {
+                /** @description Reuse this key with the same request within 24 hours to retry creation without a duplicate. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -51045,7 +51060,10 @@ export interface operations {
             query: {
                 workspace_id: string;
             };
-            header?: never;
+            header?: {
+                /** @description Reuse this key with the same request within 24 hours to retry creation without a duplicate. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };

@@ -80,6 +80,28 @@ func Hash(value any) (string, error) {
 	return fmt.Sprintf("%x", digest[:]), nil
 }
 
+// Create stores only the generated resource ID. The caller authorizes every
+// request and reads the resource through its normal workspace-scoped loader.
+// Without a key the write still runs in a transaction, without a receipt.
+func Create(ctx context.Context, db *bun.DB, req Request, body any, insert func(context.Context, bun.Tx) (string, error)) (string, error) {
+	if strings.TrimSpace(req.Key) == "" {
+		var id string
+		err := db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			var err error
+			id, err = insert(ctx, tx)
+			return err
+		})
+		return id, err
+	}
+	hash, err := Hash(body)
+	if err != nil {
+		return "", err
+	}
+	req.RequestHash = hash
+	result, err := ExecuteWithIdentity(ctx, db, req, insert, func(id string) (string, string) { return id, "" })
+	return result.Value, err
+}
+
 func Replay[T any](ctx context.Context, db *bun.DB, request Request) (Result[T], bool, error) {
 	var zero Result[T]
 	request = normalize(request)

@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -25,7 +27,7 @@ func (s *Service) Connections(ctx context.Context, actor workspaceaccess.ActorFa
 	}
 	result := make([]Connection, 0, len(records))
 	for _, record := range records {
-		result = append(result, Connection{ID: record.ID, Name: record.Name, Kind: record.Kind, Host: record.Host, HeaderName: record.HeaderName, CreatedAt: record.CreatedAt})
+		result = append(result, connectionMetadata(record))
 	}
 	return result, nil
 }
@@ -37,10 +39,31 @@ func (s *Service) SaveCredential(ctx context.Context, actor workspaceaccess.Acto
 	if err != nil {
 		return Connection{}, err
 	}
-	if _, err = s.db.NewInsert().Model(&record).Exec(ctx); err != nil {
+	if strings.TrimSpace(input.IdempotencyKey) == "" {
+		if _, err = s.db.NewInsert().Model(&record).Exec(ctx); err != nil {
+			return Connection{}, err
+		}
+		return connectionMetadata(record), nil
+	}
+	input.Token = s.encryptor.CredentialFingerprint(input.Token)
+	id, err := idempotency.Create(ctx, s.db, idempotency.Request{
+		PrincipalID: actor.CreationPrincipal(), WorkspaceID: workspaceID, OperationID: "create-workflow-connection", Key: input.IdempotencyKey,
+	}, input, func(ctx context.Context, tx bun.Tx) (string, error) {
+		_, err := tx.NewInsert().Model(&record).Exec(ctx)
+		return record.ID, err
+	})
+	if err != nil {
 		return Connection{}, err
 	}
-	return connectionMetadata(record), nil
+	var saved connectionRecord
+	err = s.db.NewSelect().Model(&saved).Column("id", "name", "kind", "host", "header_name", "created_at").Where("workspace_id = ? AND id = ?", workspaceID, id).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Connection{}, ErrNotFound
+	}
+	if err != nil {
+		return Connection{}, err
+	}
+	return connectionMetadata(saved), nil
 }
 func (s *Service) prepareCredential(workspaceID string, input WorkflowCredentialRequest) (connectionRecord, error) {
 	input.Name = strings.TrimSpace(input.Name)

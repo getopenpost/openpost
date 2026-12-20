@@ -7,6 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/services/workflows"
 )
 
@@ -28,8 +29,9 @@ type WorkflowPathInput struct {
 	ID          string `path:"id"`
 }
 type WorkflowSaveInput struct {
-	WorkspaceID string `query:"workspace_id" required:"true"`
-	Body        workflows.SaveRequest
+	IdempotencyKey string `header:"Idempotency-Key" maxLength:"200" doc:"Reuse this key with the same request within 24 hours to retry creation without a duplicate."`
+	WorkspaceID    string `query:"workspace_id" required:"true"`
+	Body           workflows.SaveRequest
 }
 type WorkflowUpdateInput struct {
 	WorkspaceID string `query:"workspace_id" required:"true"`
@@ -69,8 +71,9 @@ type WorkflowSampleInput struct {
 	Body        workflows.Source
 }
 type WorkflowConnectionInput struct {
-	WorkspaceID string `query:"workspace_id" required:"true"`
-	Body        workflows.WorkflowCredentialRequest
+	IdempotencyKey string `header:"Idempotency-Key" maxLength:"200" doc:"Reuse this key with the same request within 24 hours to retry creation without a duplicate."`
+	WorkspaceID    string `query:"workspace_id" required:"true"`
+	Body           workflows.WorkflowCredentialRequest
 }
 type WorkflowRotateCredentialInput struct {
 	WorkspaceID string `query:"workspace_id" required:"true"`
@@ -117,6 +120,7 @@ func (h *WorkflowHandler) RegisterRoutes(api huma.API) {
 		return &WorkflowOutput{Body: item}, workflowHTTPError(err)
 	})
 	huma.Register(api, operation("create-workflow", http.MethodPost, "/workflows", "Create a workflow draft"), func(ctx context.Context, in *WorkflowSaveInput) (*WorkflowOutput, error) {
+		in.Body.IdempotencyKey = in.IdempotencyKey
 		item, err := h.service.Save(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), in.WorkspaceID, "", in.Body)
 		return &WorkflowOutput{Body: item}, workflowHTTPError(err)
 	})
@@ -183,6 +187,7 @@ func (h *WorkflowHandler) RegisterRoutes(api huma.API) {
 		return &WorkflowConnectionsOutput{Body: items}, workflowHTTPError(err)
 	})
 	huma.Register(api, operation("create-workflow-connection", http.MethodPost, "/workflow-connections", "Store an encrypted workflow credential"), func(ctx context.Context, in *WorkflowConnectionInput) (*WorkflowConnectionOutput, error) {
+		in.Body.IdempotencyKey = in.IdempotencyKey
 		item, err := h.service.SaveCredential(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), in.WorkspaceID, in.Body)
 		return &WorkflowConnectionOutput{Body: item}, workflowHTTPError(err)
 	})
@@ -206,9 +211,9 @@ func workflowHTTPError(err error) error {
 		return huma.Error404NotFound(err.Error())
 	case errors.Is(err, workflows.ErrAccess):
 		return huma.Error403Forbidden(err.Error())
-	case errors.Is(err, workflows.ErrConflict), errors.Is(err, workflows.ErrState), errors.Is(err, workflows.ErrPostRevision):
+	case errors.Is(err, idempotency.ErrConflict), errors.Is(err, idempotency.ErrInProgress), errors.Is(err, workflows.ErrConflict), errors.Is(err, workflows.ErrState), errors.Is(err, workflows.ErrPostRevision):
 		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, workflows.ErrInvalid):
+	case errors.Is(err, idempotency.ErrInvalid), errors.Is(err, workflows.ErrInvalid):
 		return huma.Error400BadRequest(err.Error())
 	}
 	var status interface {

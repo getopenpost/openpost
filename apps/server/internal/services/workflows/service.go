@@ -131,7 +131,7 @@ func (s *Service) Save(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 	if err != nil {
 		return Workflow{}, err
 	}
-	err = organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
+	write := func(ctx context.Context, tx bun.IDB) error {
 		if err := validateConnection(ctx, tx, workspaceID, input.Definition.Source.ConnectionID); err != nil {
 			return err
 		}
@@ -160,7 +160,17 @@ func (s *Service) Save(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 			return ErrConflict
 		}
 		return nil
-	})
+	}
+	if id == "" && strings.TrimSpace(input.IdempotencyKey) != "" {
+		id, err = idempotency.Create(ctx, s.db, idempotency.Request{
+			PrincipalID: actor.CreationPrincipal(), WorkspaceID: workspaceID, OperationID: "create-workflow", Key: input.IdempotencyKey,
+		}, input, func(ctx context.Context, tx bun.Tx) (string, error) {
+			err := organizationguard.WithWorkspace(ctx, tx, workspaceID, write)
+			return id, err
+		})
+	} else {
+		err = organizationguard.WithWorkspace(ctx, s.db, workspaceID, write)
+	}
 	if err != nil {
 		return Workflow{}, err
 	}

@@ -16,6 +16,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/database"
+	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/textcards"
@@ -23,6 +25,7 @@ import (
 )
 
 const socialSetsPath = "/social-sets"
+const socialSetNameTaken = "A Social Set with this name already exists. Choose a different name."
 
 type SocialSetHandler struct {
 	db       *bun.DB
@@ -85,7 +88,8 @@ type SocialSetResponse struct {
 }
 
 type CreateSocialSetInput struct {
-	Body struct {
+	IdempotencyKey string `header:"Idempotency-Key" maxLength:"200" doc:"Reuse this key with the same request within 24 hours to retry creation without a duplicate."`
+	Body           struct {
 		WorkspaceID string                  `json:"workspace_id" doc:"Target workspace ID"`
 		Name        string                  `json:"name" minLength:"1" maxLength:"80" doc:"Social Set name"`
 		IsDefault   bool                    `json:"is_default,omitempty" doc:"Use this set when the composer opens"`
@@ -153,7 +157,7 @@ func (h *SocialSetHandler) RegisterRoutes(api huma.API) {
 	}, h.list)
 	huma.Register(api, huma.Operation{
 		OperationID: "create-social-set", Method: http.MethodPost, Path: socialSetsPath,
-		Summary: "Create a Social Set", Tags: []string{tagSocialSets}, Errors: []int{400, 403, 409},
+		Summary: "Create a Social Set", Tags: []string{tagSocialSets}, Errors: []int{400, 403, 404, 409},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, h.create)
 	huma.Register(api, huma.Operation{
@@ -205,28 +209,40 @@ func (h *SocialSetHandler) create(ctx context.Context, input *CreateSocialSetInp
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureSocialSetNameAvailable(ctx, h.db, input.Body.WorkspaceID, name, ""); err != nil {
-		return nil, err
-	}
-	now := time.Now().UTC()
-	set := &models.SocialSet{
-		ID: uuid.NewString(), WorkspaceID: input.Body.WorkspaceID, Name: name,
-		IsDefault: input.Body.IsDefault, CreatedAt: now, UpdatedAt: now,
-	}
-	if err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+	workspaceID := input.Body.WorkspaceID
+	id, err := idempotency.Create(ctx, h.db, idempotency.Request{
+		PrincipalID: workspaceActor(ctx, userID).CreationPrincipal(), WorkspaceID: workspaceID, OperationID: "create-social-set", Key: input.IdempotencyKey,
+	}, input.Body, func(ctx context.Context, tx bun.Tx) (string, error) {
+		now := time.Now().UTC()
+		set := &models.SocialSet{ID: uuid.NewString(), WorkspaceID: workspaceID, Name: name, IsDefault: input.Body.IsDefault, CreatedAt: now, UpdatedAt: now}
 		if set.IsDefault {
-			if err := clearSocialSetDefault(txCtx, tx, set.WorkspaceID); err != nil {
-				return err
+			if err := clearSocialSetDefault(ctx, tx, workspaceID); err != nil {
+				return "", err
 			}
 		}
-		if _, err := tx.NewInsert().Model(set).Exec(txCtx); err != nil {
-			return err
+		if _, err := tx.NewInsert().Model(set).Exec(ctx); err != nil {
+			return "", err
 		}
-		return insertSocialSetAccounts(txCtx, tx, set.ID, input.Body.Accounts, accounts)
-	}); err != nil {
-		return nil, huma.Error500InternalServerError("failed to create Social Set")
+		return set.ID, insertSocialSetAccounts(ctx, tx, set.ID, input.Body.Accounts, accounts)
+	})
+	if err != nil {
+		var status huma.StatusError
+		switch {
+		case errors.As(err, &status):
+			return nil, status
+		case database.IsUniqueViolation(err, "social_sets_workspace_name_idx"):
+			return nil, huma.Error409Conflict(socialSetNameTaken)
+		case database.IsUniqueViolation(err, "social_sets_workspace_default_idx"):
+			return nil, huma.Error409Conflict("The default Social Set changed. Try again.")
+		case errors.Is(err, idempotency.ErrConflict), errors.Is(err, idempotency.ErrInProgress):
+			return nil, huma.Error409Conflict(err.Error())
+		case errors.Is(err, idempotency.ErrInvalid):
+			return nil, huma.Error400BadRequest("invalid idempotency key")
+		default:
+			return nil, huma.Error500InternalServerError("failed to create Social Set")
+		}
 	}
-	return h.output(ctx, set.ID)
+	return h.output(ctx, id)
 }
 
 func (h *SocialSetHandler) get(ctx context.Context, input *GetSocialSetInput) (*SocialSetOutput, error) {
@@ -589,7 +605,7 @@ func ensureSocialSetNameAvailable(ctx context.Context, db bun.IDB, workspaceID, 
 		return huma.Error500InternalServerError("failed to validate Social Set name")
 	}
 	if count > 0 {
-		return huma.Error409Conflict("A Social Set with this name already exists. Choose a different name.")
+		return huma.Error409Conflict(socialSetNameTaken)
 	}
 	return nil
 }

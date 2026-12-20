@@ -99,6 +99,36 @@ test.describe("landing page", () => {
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);
       await expect(page.getByRole("group", { name: "Explore OpenPost" })).toBeVisible();
+      if (colorScheme === "dark") {
+        await dismissTelemetryConsent(page);
+        const enlarge = page.getByRole("link", { name: "Enlarge Compose screenshot" });
+        const dialog = page.getByRole("dialog");
+        await enlarge.click();
+        const close = page.getByRole("button", { name: "Close Compose screenshot" });
+        await expect(close).toBeInViewport();
+        await close.click({ timeout: 5000 });
+        await expect(dialog).toBeHidden();
+        await expect(enlarge).toBeFocused();
+
+        await enlarge.press("Enter");
+        const image = dialog.getByRole("img");
+        await expect(image).toBeVisible();
+        await image.evaluate((img: HTMLImageElement) => img.decode());
+        expect(await image.evaluate((img: HTMLImageElement) => img.currentSrc)).toMatch(
+          /\/main-dark\.webp$/,
+        );
+        await image.hover();
+        const { width, x } = await image.evaluate((img) => img.getBoundingClientRect().toJSON());
+        expect(width).toBeGreaterThan(320);
+        await page.mouse.wheel(160, 0);
+        await expect
+          .poll(() => image.evaluate((img) => img.getBoundingClientRect().x))
+          .toBeLessThan(x);
+        expect(await page.evaluate(() => window.scrollX)).toBe(0);
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await expect(enlarge).toBeFocused();
+      }
       await expect
         .poll(() =>
           page

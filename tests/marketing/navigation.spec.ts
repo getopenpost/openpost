@@ -135,19 +135,60 @@ test.describe("marketing", () => {
     );
     await page.goto("/changelog");
     await dismissTelemetryConsent(page);
-    const release = page.locator("article > details:has(video)").first();
+    const release = page.locator("article > details:has(a[aria-haspopup=dialog])").first();
     if ((await release.getAttribute("open")) === null) {
       await release.locator("summary").first().click();
     }
-    const play = release.getByRole("button", { name: /^Play demo/ }).first();
+    const play = release.getByRole("link", { name: /^Play demo/ }).first();
     await play.scrollIntoViewIfNeeded();
     expect(requests).toBe(0);
     await play.click();
     const retry = page.getByRole("button", { name: /^Retry demo/ });
     await expect(retry).toBeVisible({ timeout: 4000 });
     await retry.press("Enter");
-    await expect(page.getByRole("button", { name: /^Pause demo/ })).toBeVisible();
+    const video = page.getByRole("dialog").locator("video");
+    await expect.poll(() => video.evaluate((v) => v.currentTime)).toBeGreaterThan(0);
     expect(requests).toBeGreaterThan(1);
+    await page.keyboard.press("Escape");
+    await expect(play).toBeFocused();
+  });
+
+  test("release demos load on demand and open the matching note in one player", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const fetched = new Set<string>();
+    page.on("request", (request) => {
+      if (request.url().endsWith(".mp4")) fetched.add(new URL(request.url()).pathname);
+    });
+    await page.goto("/changelog");
+    await dismissTelemetryConsent(page);
+    const gallery = page
+      .getByRole("region", { name: /release demos/i, includeHidden: true })
+      .filter({ has: page.locator("a:nth-of-type(2)") })
+      .first();
+    const release = page.locator("article").filter({ has: gallery });
+    if (!(await gallery.isVisible())) await release.locator("summary").first().click();
+    const tiles = gallery.getByRole("link");
+    const first = await tiles.first().getAttribute("href");
+    const second = await tiles.nth(1).getAttribute("href");
+    expect(fetched.size).toBe(0);
+    const jump = release
+      .getByRole("listitem")
+      .getByRole("link", { name: /^Play demo/ })
+      .nth(1);
+    await expect(jump).toHaveAttribute("href", second!);
+    await jump.focus();
+    await page.keyboard.press("Enter");
+    const player = page.getByRole("dialog").locator("video");
+    await expect(player).toHaveAttribute("src", second!);
+    await expect.poll(() => [...fetched]).toEqual([second]);
+    await page.keyboard.press("ArrowLeft");
+    await expect(player).toHaveAttribute("src", first!);
+    await page.keyboard.press("Escape");
+    await expect(player).toHaveCount(0);
+    await expect(jump).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   });
 
   test("public changelog is generated from the canonical release record", async ({ page }) => {
@@ -175,6 +216,10 @@ test.describe("marketing", () => {
     const section = page.locator("article").filter({
       has: page.getByRole("heading", { name: canonicalLabel, exact: true }),
     });
+    const headings = await section
+      .locator(".release-body > .change-group > .kind")
+      .allTextContents();
+    expect(headings).toEqual([...new Set(headings)]);
     const firstItem = section.getByRole("listitem").first();
     await expect(firstItem).toHaveText(
       plainText(releaseDemo(leadItem) ? leadItem.slice(0, -1) : leadItem).trim(),

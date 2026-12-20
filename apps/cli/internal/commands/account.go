@@ -2,10 +2,12 @@ package commands
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -24,6 +26,7 @@ func newAccountCmd() *cobra.Command {
 	}
 	cmd.AddCommand(newAccountListCmd())
 	cmd.AddCommand(newAccountMentionsCmd())
+	cmd.AddCommand(newAccountPublishingOptionsCmd())
 	cmd.AddCommand(newAccountRenameCmd())
 	cmd.AddCommand(newAccountDisconnectCmd())
 	return cmd
@@ -190,5 +193,49 @@ func newAccountMentionsCmd() *cobra.Command {
 		return printerFrom(cfg).PrintJSON(result)
 	}}
 	cmd.Flags().StringVar(&query, "query", "", "Account search or exact LinkedIn company vanity name. Omit for Discord bot role and broadcast suggestions")
+	return cmd
+}
+
+func newAccountPublishingOptionsCmd() *cobra.Command {
+	var search, locale, region, cursor, context string
+	var limit int
+	cmd := &cobra.Command{
+		Use:   "publishing-options <account> <source>",
+		Short: "Search a connected account's publishing choices by options_source",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if limit < 1 || limit > 100 {
+				return fmt.Errorf("--limit must be from 1 to 100")
+			}
+			cfg, client, workspace, err := workspaceRuntime(cmd)
+			if err != nil {
+				return err
+			}
+			ids, _, err := resolvePostAccounts(cmd, client, workspace, []string{args[0]})
+			if err != nil {
+				return err
+			}
+			query := url.Values{}
+			for name, value := range map[string]string{"search": search, "locale": locale, "region": region, "cursor": cursor, "context": context} {
+				if value != "" {
+					query.Set(name, value)
+				}
+			}
+			query.Set("limit", strconv.Itoa(limit))
+			path := "/api/v1/accounts/" + url.PathEscape(ids[0]) + "/publishing-options/" + url.PathEscape(args[1])
+			var result json.RawMessage
+			if err := client.GetJSON(cmd.Context(), path+"?"+query.Encode(), &result); err != nil {
+				return err
+			}
+			return printerFrom(cfg).PrintJSON(result)
+		},
+	}
+	flags := cmd.Flags()
+	flags.StringVar(&search, "search", "", "filter by label, or enter an exact Instagram professional username")
+	flags.StringVar(&locale, "locale", "", "label locale (default en)")
+	flags.StringVar(&region, "region", "", "two-letter region (default US)")
+	flags.StringVar(&cursor, "cursor", "", "next_cursor from the previous response")
+	flags.StringVar(&context, "context", "", "output profile or setting context")
+	flags.IntVar(&limit, "limit", 25, "page size, from 1 to 100")
 	return cmd
 }

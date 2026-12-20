@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +19,7 @@ func newProviderCmd() *cobra.Command {
 	cmd.AddCommand(newProviderListCmd())
 	cmd.AddCommand(newProviderReadinessCmd())
 	cmd.AddCommand(newProviderCapabilitiesCmd())
+	cmd.AddCommand(newProviderResolveCmd())
 	return cmd
 }
 
@@ -30,7 +33,14 @@ func newProviderListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			providers, err := client.ListAccountProviders(cmd.Context())
+			var workspaceID string
+			if cfg.Workspace != "" {
+				workspaceID, err = resolveWorkspaceID(cmd.Context(), client, cfg.Workspace)
+				if err != nil {
+					return err
+				}
+			}
+			providers, err := client.ListAccountProviders(cmd.Context(), workspaceID)
 			if err != nil {
 				return err
 			}
@@ -159,4 +169,50 @@ func formatOptionalInt(value int) string {
 		return "-"
 	}
 	return strconv.Itoa(value)
+}
+
+func newProviderResolveCmd() *cobra.Command {
+	var file string
+	cmd := &cobra.Command{
+		Use:   "resolve --file <path>",
+		Short: "Check formats, settings and readiness for a proposed post",
+		Long:  "Resolve publishing capabilities without creating a post. Supply the JSON request for POST /api/v1/capabilities/resolve, including account_ids from the active workspace and ordered segments. The server may query providers.",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			data, err := contentFromFlags("", file)
+			if err != nil {
+				return err
+			}
+			var input struct {
+				AccountIDs []string `json:"account_ids"`
+			}
+			if err := json.Unmarshal([]byte(data), &input); err != nil {
+				return fmt.Errorf("invalid capability request: %w", err)
+			}
+			if len(input.AccountIDs) == 0 {
+				return fmt.Errorf("account_ids must include a connected account ID")
+			}
+			cfg, client, workspace, err := workspaceRuntime(cmd)
+			if err != nil {
+				return err
+			}
+			accounts, err := client.ListAccounts(cmd.Context(), workspace)
+			if err != nil {
+				return err
+			}
+			for _, id := range input.AccountIDs {
+				if !slices.ContainsFunc(accounts, func(a api.SocialAccount) bool { return a.ID == id }) {
+					return fmt.Errorf("account %q is not in the active workspace", id)
+				}
+			}
+			var result json.RawMessage
+			if err := client.PostJSON(cmd.Context(), "/api/v1/capabilities/resolve", json.RawMessage(data), &result); err != nil {
+				return err
+			}
+			return printerFrom(cfg).PrintJSON(result)
+		},
+	}
+	cmd.Flags().StringVar(&file, "file", "", "JSON capability request file or '-' for stdin")
+	_ = cmd.MarkFlagRequired("file")
+	return cmd
 }

@@ -291,7 +291,7 @@ func newInstanceDiagnosticsCmd() *cobra.Command {
 						}
 					}
 				}
-				if providers, err := authClient.ListAccountProviders(cmd.Context()); err != nil {
+				if providers, err := authClient.ListAccountProviders(cmd.Context(), ""); err != nil {
 					out.Errors = append(out.Errors, "provider catalog: "+err.Error())
 				} else {
 					out.ProviderCatalog = providers

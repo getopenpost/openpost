@@ -104,6 +104,62 @@ Use `account list` to see account IDs, slugs, and platform selectors. Pass
 `--accounts` when a post or thread should have destinations. If
 `--accounts` is omitted, the item is created as a draft with no destinations.
 
+When a request fails with `--json`, OpenPost writes the API problem to stderr
+and exits with a nonzero status. Check `code` and `status`, then use `detail`
+and any field errors in `errors` to correct the request.
+
+## Filter and page through results
+
+`post list`, `jobs list` and `media list` return arrays with `--json`. Use
+`--page` to get a JSON object with `items`, `limit`, `has_more` and the
+available continuation values. These commands default to 50 items and accept
+up to 200 per page.
+
+```sh
+openpost post list --platform threads --search launch --page
+openpost post list --calendar-order --activity-bucket scheduled --page
+openpost jobs list --category publishing --run-from 2026-07-01T00:00:00Z --page
+openpost media list --type image --filter favorites --sort newest --page
+openpost inbox list --search launch --follow-up-only
+```
+
+Keep the same filters on each request. Pass `next_cursor` to `--cursor` for posts
+and jobs, or `next_offset` to `--offset` for media and calendar views. Stop when
+`has_more` is false. Jobs report `total` only on requests without a cursor.
+Inbox already returns a JSON page. It accepts up to 100 items and omits
+`next_cursor` when there are no more results.
+
+Use `--calendar-from` and `--calendar-before` together for a date range. Calendar
+views list dated posts earliest first and cannot use creation time filters.
+Post and job timestamps use RFC3339 with an inclusive start and exclusive end.
+Media dates use YYYY-MM-DD and include both days in UTC.
+
+## Check publishing requirements
+
+Inspect the provider's rules and notices, then use a setting's `options_source`
+to search choices for a connected account. This example uses a YouTube account
+with the slug `main-youtube`.
+
+```sh
+openpost provider list --workspace Production --json
+openpost provider capabilities --provider youtube --json
+openpost account publishing-options main-youtube youtube_playlists --search launch
+```
+
+To check a proposed post without saving it, pass the JSON body for
+`POST /api/v1/capabilities/resolve`. Replace `account-id` with an ID from
+`openpost account list` in the active workspace.
+
+```sh
+openpost provider resolve --file - <<'JSON'
+{"account_ids":["account-id"],"segments":[{"id":"first","content":"Launch notes"}]}
+JSON
+```
+
+Check each account's formats, readiness and issues. Option searches and
+resolution may contact the provider. For a saved post, run
+`openpost post validate <post-id> --json` and check `valid` and `issues`.
+
 ## Posting
 
 Create a draft:

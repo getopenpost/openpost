@@ -166,7 +166,8 @@ func newMediaUploadCmd() *cobra.Command {
 }
 
 func newMediaListCmd() *cobra.Command {
-	var limit int
+	var input api.ListMediaInput
+	var page bool
 
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -177,11 +178,15 @@ func newMediaListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			media, err := client.ListMedia(cmd.Context(), workspaceID, limit)
+			input.WorkspaceID = workspaceID
+			media, err := client.ListMediaPage(cmd.Context(), input)
 			if err != nil {
 				return err
 			}
-			return printList(cfg, media, []string{"ID", "FILENAME", "SIZE", "ALT", "CREATED"}, "No media has been uploaded for this workspace.", func(item api.MediaListItem) []string {
+			if page {
+				return printerFrom(cfg).PrintJSON(media)
+			}
+			return printList(cfg, media.Items, []string{"ID", "FILENAME", "SIZE", "ALT", "CREATED"}, "No media matches this request.", func(item api.MediaListItem) []string {
 				return []string{
 					item.ID,
 					emptyDash(item.OriginalFilename),
@@ -192,7 +197,25 @@ func newMediaListCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().IntVar(&limit, "limit", 0, "maximum number of media items to return")
+	flags := cmd.Flags()
+	flags.StringVar(&input.Filter, "filter", "", "all, used, unused or favorites")
+	flags.StringVar(&input.Sort, "sort", "", "newest, oldest, name, size or recently_used")
+	flags.StringVar(&input.Search, "search", "", "search filenames, alt text and tags")
+	flags.StringVar(&input.Type, "type", "", "dominant media type")
+	flags.StringVar(&input.Source, "source", "", "media source")
+	flags.StringVar(&input.AssetKind, "asset-kind", "", "asset role (default library, use all for every role)")
+	flags.StringVar(&input.Lifecycle, "lifecycle", "", "library, temporary, trash or all")
+	flags.StringVar(&input.Aspect, "aspect", "", "square, portrait or landscape")
+	flags.StringVar(&input.TagID, "tag-id", "", "require a tag ID")
+	flags.StringVar(&input.TagIDs, "tag-ids", "", "require all comma-separated tag IDs")
+	flags.BoolVar(&input.Untagged, "untagged", false, "only media without tags")
+	flags.IntVar(&input.MinWidth, "min-width", 0, "minimum width in pixels")
+	flags.IntVar(&input.MaxWidth, "max-width", 0, "maximum width in pixels")
+	flags.IntVar(&input.MinHeight, "min-height", 0, "minimum height in pixels")
+	flags.IntVar(&input.MaxHeight, "max-height", 0, "maximum height in pixels")
+	flags.StringVar(&input.DateFrom, "date-from", "", "created on or after this UTC date (YYYY-MM-DD)")
+	flags.StringVar(&input.DateTo, "date-to", "", "created on or before this UTC date (YYYY-MM-DD)")
+	addListPaging(cmd, &page, &input.Limit, &input.Offset, nil)
 	return cmd
 }
 

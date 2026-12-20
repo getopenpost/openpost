@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -63,6 +62,11 @@ type MediaListItem struct {
 	DesignPageID       string   `json:"design_page_id,omitempty"`
 	Collections        []string `json:"collections"`
 	Tags               []string `json:"tags"`
+	RetentionClass     string   `json:"retention_class,omitempty"`
+	LastUsedAt         string   `json:"last_used_at,omitempty"`
+	TrashedAt          string   `json:"trashed_at,omitempty"`
+	PurgeAfter         string   `json:"purge_after,omitempty"`
+	TrashReason        string   `json:"trash_reason,omitempty"`
 }
 
 type MediaStorage struct {
@@ -88,11 +92,63 @@ type MediaUsage struct {
 	Count int              `json:"count"`
 }
 
+type ListMediaInput struct {
+	WorkspaceID string
+	Limit       int
+	Offset      int
+	Filter      string
+	Sort        string
+	Search      string
+	Type        string
+	Source      string
+	AssetKind   string
+	Lifecycle   string
+	Aspect      string
+	TagID       string
+	TagIDs      string
+	Untagged    bool
+	MinWidth    int
+	MinHeight   int
+	MaxWidth    int
+	MaxHeight   int
+	DateFrom    string
+	DateTo      string
+}
+
 func (c *Client) ListMedia(ctx context.Context, workspaceID string, limit int) ([]MediaListItem, error) {
-	v := url.Values{}
-	v.Set("workspace_id", workspaceID)
-	if limit > 0 {
-		v.Set("limit", strconv.Itoa(limit))
+	page, err := c.ListMediaPage(ctx, ListMediaInput{WorkspaceID: workspaceID, Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	return page.Items, nil
+}
+
+func (c *Client) ListMediaPage(ctx context.Context, in ListMediaInput) (*Page[MediaListItem], error) {
+	v := listQuery(in.Limit, in.Offset, map[string]string{
+		"workspace_id": in.WorkspaceID,
+		"filter":       in.Filter,
+		"sort":         in.Sort,
+		"search":       in.Search,
+		"type":         in.Type,
+		"source":       in.Source,
+		"asset_kind":   in.AssetKind,
+		"lifecycle":    in.Lifecycle,
+		"aspect":       in.Aspect,
+		"tag_id":       in.TagID,
+		"tag_ids":      in.TagIDs,
+		"date_from":    in.DateFrom,
+		"date_to":      in.DateTo,
+	})
+	if in.Untagged {
+		v.Set("untagged", "true")
+	}
+	for key, n := range map[string]int{
+		"min_width": in.MinWidth, "max_width": in.MaxWidth,
+		"min_height": in.MinHeight, "max_height": in.MaxHeight,
+	} {
+		if n != 0 {
+			v.Set(key, strconv.Itoa(n))
+		}
 	}
 	var out struct {
 		Media []MediaListItem `json:"media"`
@@ -101,7 +157,12 @@ func (c *Client) ListMedia(ctx context.Context, workspaceID string, limit int) (
 	if err := c.GetJSON(ctx, "/api/v1/media?"+v.Encode(), &out); err != nil {
 		return nil, err
 	}
-	return out.Media, nil
+	page := &Page[MediaListItem]{Items: out.Media, Total: &out.Total, Limit: in.Limit, Offset: &in.Offset}
+	if next := in.Offset + len(out.Media); len(out.Media) > 0 && next < out.Total {
+		page.HasMore = true
+		page.NextOffset = next
+	}
+	return page, nil
 }
 
 // UploadMedia uploads a local file through a streaming media upload session.
@@ -274,12 +335,7 @@ func (c *Client) putBody(ctx context.Context, method, rawURL string, headers map
 		if readErr != nil {
 			return fmt.Errorf("media upload failed: HTTP %d (read response: %w)", resp.StatusCode, readErr)
 		}
-		apiErr := &Error{StatusCode: resp.StatusCode}
-		_ = json.Unmarshal(respBody, apiErr)
-		if apiErr.Message == "" && apiErr.Detail == "" {
-			apiErr.Message = strings.TrimSpace(string(respBody))
-		}
-		return apiErr
+		return responseError(resp.StatusCode, respBody)
 	}
 	_, err = io.Copy(io.Discard, resp.Body)
 	if err != nil {

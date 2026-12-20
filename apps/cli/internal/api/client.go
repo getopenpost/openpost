@@ -65,10 +65,24 @@ func New(baseURL, token string) *Client {
 
 // Error reports a failed API request.
 type Error struct {
-	StatusCode int    `json:"-"`
-	Title      string `json:"title"`
-	Detail     string `json:"detail"`
-	Message    string `json:"message"`
+	StatusCode int    `json:"status"`
+	Code       string `json:"code,omitempty"`
+	Title      string `json:"title,omitempty"`
+	Detail     string `json:"detail,omitempty"`
+	Message    string `json:"message,omitempty"`
+	Errors     []struct {
+		Location string `json:"location,omitempty"`
+		Message  string `json:"message"`
+	} `json:"errors,omitempty"`
+}
+
+func responseError(status int, body []byte) *Error {
+	var problem Error
+	if err := json.Unmarshal(body, &problem); err != nil {
+		problem = Error{Message: strings.TrimSpace(string(body))}
+	}
+	problem.StatusCode = status
+	return &problem
 }
 
 func (e *Error) Error() string {
@@ -141,12 +155,7 @@ func (c *Client) send(ctx context.Context, method, path string, body any, out an
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		apiErr := &Error{StatusCode: resp.StatusCode}
-		_ = json.Unmarshal(respBody, apiErr)
-		if apiErr.Message == "" && apiErr.Detail == "" {
-			apiErr.Message = strings.TrimSpace(string(respBody))
-		}
-		return nil, apiErr
+		return nil, responseError(resp.StatusCode, respBody)
 	}
 
 	meta := &responseMeta{StatusCode: resp.StatusCode, Header: resp.Header}

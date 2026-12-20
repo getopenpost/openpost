@@ -205,7 +205,6 @@
 				<Label for={nameID}>{m.saved_mentions_name()}</Label><Input
 					id={nameID}
 					bind:value={name}
-					placeholder="@maya"
 					disabled={busy}
 				/>
 			</div>

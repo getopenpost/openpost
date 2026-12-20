@@ -27,6 +27,30 @@ async function checkLayout(page: Page, screen: string, ...targets: [Locator, ...
   }
 }
 
+test("the language switcher stays clear of the focused sign-in field at 200% text", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/login");
+  const email = page.getByLabel("Email", { exact: true });
+  await expect(email).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    document.documentElement.style.fontSize = "200%";
+  });
+  await page.locator("#password").focus();
+  await email.evaluate((field) => field.scrollIntoView({ block: "start" }));
+  await page.keyboard.press("Shift+Tab");
+  await expect(email).toBeFocused();
+  await expect(email).toBeInViewport({ ratio: 1 });
+  expect(
+    await email.evaluate((field) => {
+      const { right, top, height } = field.getBoundingClientRect();
+      return document.elementFromPoint(right - 20, top + height / 2) === field;
+    }),
+  ).toBe(true);
+});
+
 for (const [size, width, height, colorScheme] of [
   ["desktop", 1360, 900, "light"],
   ["compact", 320, 740, "dark"],

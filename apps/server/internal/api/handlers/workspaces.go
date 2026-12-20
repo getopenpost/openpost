@@ -528,6 +528,10 @@ func workspaceCreationError(err error) error {
 }
 
 func (h *WorkspaceHandler) provisionWorkspace(ctx context.Context, tx bun.Tx, userID string, input *CreateWorkspaceInput) (*CreateWorkspaceOutput, error) {
+	name := strings.TrimSpace(input.Body.Name)
+	if name == "" {
+		return nil, huma.Error400BadRequest("Enter a name for the workspace.")
+	}
 	organizationID := strings.TrimSpace(input.Body.OrganizationID)
 	if organizationID == "" {
 		var resolveErr error
@@ -557,7 +561,7 @@ func (h *WorkspaceHandler) provisionWorkspace(ctx context.Context, tx bun.Tx, us
 	if organizationID == "" {
 		organization = &models.Organization{
 			ID:          uuid.New().String(),
-			Name:        input.Body.Name,
+			Name:        name,
 			CreatedByID: userID,
 			CreatedAt:   now,
 			UpdatedAt:   now,
@@ -574,7 +578,7 @@ func (h *WorkspaceHandler) provisionWorkspace(ctx context.Context, tx bun.Tx, us
 	workspace := &models.Workspace{
 		ID:             uuid.New().String(),
 		OrganizationID: organizationID,
-		Name:           input.Body.Name,
+		Name:           name,
 		WeekStart:      1,
 		CreatedAt:      now,
 	}

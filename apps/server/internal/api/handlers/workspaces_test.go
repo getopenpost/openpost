@@ -248,6 +248,13 @@ func (s *workspaceTestServer) createWithKey(ctx context.Context, token, key, bod
 	return rec
 }
 
+func TestCreateWorkspaceRejectsBlankName(t *testing.T) {
+	t.Parallel()
+	srv := newWorkspaceTestServer(t, entitlements.NewSelfHostedService())
+	resp := srv.createWorkspace(t, " \t\u00a0 ")
+	require.Equal(t, http.StatusBadRequest, resp.Code, resp.Body.String())
+}
+
 func TestCreateWorkspaceWithLongName(t *testing.T) {
 	t.Parallel()
 	srv := newWorkspaceTestServer(t, entitlements.NewSelfHostedService())
@@ -255,6 +262,7 @@ func TestCreateWorkspaceWithLongName(t *testing.T) {
 	for _, tc := range []struct{ label, name, voice string }{
 		{"multilingual", "InternationalDocumentaryPhotographyCollective · استوديو بيروت للتصوير الوثائقي · 東京スタジオ 📷", "Default voice"},
 		{"workspace limit", strings.Repeat("x", 100), "Default voice"},
+		{"above voice limit", strings.Repeat("東", 81), "Default voice"},
 		{"voice limit", strings.Repeat("東", 80), strings.Repeat("東", 80)},
 		{"internal tab at voice limit", strings.Repeat("a", 78) + "\tb", "Default voice"},
 	} {
@@ -287,7 +295,7 @@ func TestCreateWorkspaceIdempotency(t *testing.T) {
 	})
 	seedHandlerUsers(t, srv.db, "user-1", "user-2")
 	ctx := t.Context()
-	const body = `{"name":"Launch"}`
+	const body = `{"name":" Launch "}`
 	responses := make(chan *httptest.ResponseRecorder, 2)
 	for range 2 {
 		go func() { responses <- srv.createWithKey(ctx, "first", "retry", body) }()
@@ -296,12 +304,14 @@ func TestCreateWorkspaceIdempotency(t *testing.T) {
 	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
 	require.Equal(t, http.StatusOK, second.Code, second.Body.String())
 	require.JSONEq(t, first.Body.String(), second.Body.String())
+	require.Equal(t, http.StatusConflict, srv.createWithKey(ctx, "first", "retry", `{"name":"Launch"}`).Code)
 	require.Equal(t, http.StatusConflict, srv.createWithKey(ctx, "first", "retry", `{"name":"Other"}`).Code)
-	require.Equal(t, http.StatusConflict, srv.createWithKey(ctx, "first", "retry", `{"name":"Launch","organization_id":"other"}`).Code)
+	require.Equal(t, http.StatusConflict, srv.createWithKey(ctx, "first", "retry", `{"name":" Launch ","organization_id":"other"}`).Code)
 	require.Equal(t, http.StatusForbidden, srv.createWithKey(ctx, "scoped", "retry", body).Code)
 
 	var created CreateWorkspaceOutput
 	require.NoError(t, json.Unmarshal(first.Body.Bytes(), &created.Body))
+	require.Equal(t, "Launch", created.Body.WorkspaceName)
 	ids := make([]string, 1, 5)
 	ids[0] = created.Body.WorkspaceID
 	for _, request := range []struct{ token, key string }{

@@ -43,12 +43,15 @@ func inboxFilterFlags(cmd *cobra.Command) {
 	cmd.Flags().String("account-id", "", "connected account ID")
 	cmd.Flags().String("platform", "", "filter by provider")
 	cmd.Flags().String("post-id", "", "filter by an OpenPost post, excluding unrelated native activity")
+	cmd.Flags().String("search", "", "match text, author name or handle (up to 200 characters)")
+	cmd.Flags().String("triage-filter", "", "needs_reply, leads, questions, support or suspected_spam")
+	cmd.Flags().Bool("follow-up-only", false, "only items flagged for follow-up")
 	cmd.Flags().Bool("archived", false, "read archived items instead of active items")
 }
 
 func inboxFilters(cmd *cobra.Command, workspace string) (map[string]any, error) {
 	filters := map[string]any{"workspace_id": workspace}
-	for _, flag := range []string{"kind", "account-id", "platform", "post-id"} {
+	for _, flag := range []string{"kind", "account-id", "platform", "post-id", "search", "triage-filter"} {
 		value, _ := cmd.Flags().GetString(flag)
 		if flag == "kind" && value != "" && value != "comment" && value != "mention" && value != "review" {
 			return nil, fmt.Errorf("--kind must be comment, mention or review")
@@ -61,6 +64,9 @@ func inboxFilters(cmd *cobra.Command, workspace string) (map[string]any, error) 
 			filters[key] = value
 		}
 	}
+	if follow, _ := cmd.Flags().GetBool("follow-up-only"); follow {
+		filters["follow_up_only"] = true
+	}
 	filters["archived"], _ = cmd.Flags().GetBool("archived")
 	return filters, nil
 }
@@ -70,6 +76,7 @@ func newInboxListCmd() *cobra.Command {
 	inboxFilterFlags(cmd)
 	cmd.Flags().Bool("unread", false, "only unread items")
 	cmd.Flags().Int("limit", 50, "page size, from 1 to 100")
+	cmd.Flags().Int("offset", 0, "number of items to skip")
 	cmd.Flags().String("cursor", "", "next_cursor from the previous response")
 	cmd.RunE = runInboxRequest(func(cmd *cobra.Command, client *api.Client, workspace string) (json.RawMessage, error) {
 		filters, err := inboxFilters(cmd, workspace)
@@ -86,6 +93,16 @@ func newInboxListCmd() *cobra.Command {
 		}
 		query.Set("limit", strconv.Itoa(limit))
 		cursor, _ := cmd.Flags().GetString("cursor")
+		offset, _ := cmd.Flags().GetInt("offset")
+		if offset < 0 {
+			return nil, fmt.Errorf("--offset cannot be negative")
+		}
+		if offset > 0 && cursor != "" {
+			return nil, fmt.Errorf("--cursor and --offset cannot be used together")
+		}
+		if offset > 0 {
+			query.Set("offset", strconv.Itoa(offset))
+		}
 		query.Set("cursor", cursor)
 		unread, _ := cmd.Flags().GetBool("unread")
 		query.Set("unread_only", strconv.FormatBool(unread))

@@ -16,6 +16,7 @@ func newJobsCmd() *cobra.Command {
 
 func newJobsListCmd() *cobra.Command {
 	var input api.ListJobsInput
+	var page bool
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List background jobs",
@@ -36,13 +37,18 @@ func newJobsListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printList(cfg, jobs, []string{"ID", "TYPE", "STATUS", "RUN_AT", "ATTEMPTS"}, "", func(job api.Job) []string {
+			if page {
+				return printerFrom(cfg).PrintJSON(jobs)
+			}
+			return printList(cfg, jobs.Items, []string{"ID", "TYPE", "STATUS", "RUN_AT", "ATTEMPTS"}, "", func(job api.Job) []string {
 				return []string{job.ID, job.Type, job.Status, emptyDash(job.RunAt), strconv.Itoa(job.Attempts)}
 			})
 		},
 	}
-	cmd.Flags().StringVar(&input.Status, "status", "", "filter by status: pending, failed, completed")
-	cmd.Flags().IntVar(&input.Limit, "limit", 0, "maximum number of jobs to return")
-	cmd.Flags().IntVar(&input.Offset, "offset", 0, "number of jobs to skip")
+	cmd.Flags().StringVar(&input.Status, "status", "", "filter by status: pending, processing, failed, completed")
+	cmd.Flags().StringVar(&input.Category, "category", "", "use publishing for post delivery jobs")
+	cmd.Flags().StringVar(&input.RunFrom, "run-from", "", "scheduled at or after this RFC3339 time")
+	cmd.Flags().StringVar(&input.RunBefore, "run-before", "", "scheduled before this RFC3339 time")
+	addListPaging(cmd, &page, &input.Limit, &input.Offset, &input.Cursor)
 	return cmd
 }

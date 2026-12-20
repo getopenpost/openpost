@@ -183,3 +183,25 @@ func printList[T any](cfg *config.Runtime, items []T, header []string, empty str
 	p.Table(header, rows)
 	return nil
 }
+
+func addListPaging(cmd *cobra.Command, page *bool, limit, offset *int, cursor *string) {
+	flags := cmd.Flags()
+	flags.IntVar(limit, "limit", 50, "page size, from 1 to 200")
+	flags.IntVar(offset, "offset", 0, "number of items to skip")
+	if cursor != nil {
+		flags.StringVar(cursor, "cursor", "", "next_cursor from the previous page")
+	}
+	cmd.PreRunE = func(_ *cobra.Command, _ []string) error {
+		if *limit < 1 || *limit > 200 {
+			return fmt.Errorf("--limit must be from 1 to 200")
+		}
+		if *offset < 0 {
+			return fmt.Errorf("--offset cannot be negative")
+		}
+		if cursor != nil && *cursor != "" && *offset != 0 {
+			return fmt.Errorf("--cursor and --offset cannot be used together")
+		}
+		return nil
+	}
+	flags.BoolVar(page, "page", false, "return JSON with items, counts and continuation values")
+}

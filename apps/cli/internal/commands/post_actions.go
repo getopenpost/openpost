@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -149,7 +150,16 @@ func newPostValidateCmd() *cobra.Command {
 			}
 			p.Printf("valid\t%t", result.Valid)
 			for _, issue := range result.Issues {
-				p.Printf("%s\t%s\t%s", issue.Severity, issue.Code, issue.Message)
+				message := cmp.Or(issue.FallbackMessage, issue.Message, issue.Code)
+				location := []string{
+					issue.Provider, cmp.Or(issue.OutputProfile, issue.Profile),
+					issue.Scope, cmp.Or(issue.ScopeID, issue.MediaID, issue.SegmentID), issue.Field,
+				}
+				location = slices.DeleteFunc(location, func(s string) bool { return s == "" })
+				if len(location) > 0 {
+					message += " (" + strings.Join(location, " ") + ")"
+				}
+				p.Printf("%s\t%s\t%s", issue.Severity, issue.Code, message)
 			}
 			return nil
 		},

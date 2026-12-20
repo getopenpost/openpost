@@ -17,14 +17,25 @@ type Job struct {
 }
 
 type ListJobsInput struct {
+	Category    string
+	Cursor      string
+	RunFrom     string
+	RunBefore   string
 	Status      string
 	Limit       int
 	Offset      int
 	WorkspaceID string
 }
 
-func (c *Client) ListJobs(ctx context.Context, in ListJobsInput) ([]Job, error) {
-	return getList[Job](ctx, c, "/api/v1/jobs", listQuery(in.Limit, in.Offset, map[string]string{
+func (c *Client) ListJobs(ctx context.Context, in ListJobsInput) (*Page[Job], error) {
+	page, err := getPage[Job](ctx, c, "/api/v1/jobs", listQuery(in.Limit, in.Offset, map[string]string{
 		"status": in.Status, "workspace_id": in.WorkspaceID,
+		"category": in.Category, "cursor": in.Cursor,
+		"run_from": in.RunFrom, "run_before": in.RunBefore,
 	}))
+	// Jobs skip the count on cursor pages and report zero.
+	if err == nil && in.Cursor != "" {
+		page.Total = nil
+	}
+	return page, err
 }

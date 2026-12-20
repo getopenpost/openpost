@@ -12,18 +12,35 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 
+	"github.com/spf13/cobra"
+
+	"github.com/openpost/cli/internal/api"
 	"github.com/openpost/cli/internal/commands"
+	"github.com/openpost/cli/internal/config"
 )
 
 var version = "dev"
 
 func main() {
-	root := commands.NewRoot(version)
-	if err := root.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
-		os.Exit(1)
+	os.Exit(run(commands.NewRoot(version)))
+}
+
+func run(root *cobra.Command) int {
+	cmd, err := root.ExecuteC()
+	if err == nil {
+		return 0
 	}
+	var problem *api.Error
+	if cfg := config.FromCommand(cmd); cfg != nil && cfg.AsJSON && errors.As(err, &problem) {
+		if writeErr := json.NewEncoder(root.ErrOrStderr()).Encode(problem); writeErr == nil {
+			return 1
+		}
+	}
+	fmt.Fprintln(root.ErrOrStderr(), "error:", err)
+	return 1
 }

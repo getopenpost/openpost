@@ -86,6 +86,23 @@ openpost account mentions <account> [flags]
 | ------------------ | ---------------------------------------------------------------------------------------------------------- |
 | `--query <string>` | Account search or exact LinkedIn company vanity name. Omit for Discord bot role and broadcast suggestions. |
 
+### openpost account publishing-options
+
+Search a connected account's publishing choices by options_source.
+
+```sh
+openpost account publishing-options <account> <source> [flags]
+```
+
+| Flag                 | Default | Description                                                         |
+| -------------------- | ------- | ------------------------------------------------------------------- |
+| `--context <string>` |         | Output profile or setting context.                                  |
+| `--cursor <string>`  |         | Next_cursor from the previous response.                             |
+| `--limit <int>`      | `25`    | Page size, from 1 to 100.                                           |
+| `--locale <string>`  |         | Label locale (default en)                                           |
+| `--region <string>`  |         | Two-letter region (default US)                                      |
+| `--search <string>`  |         | Filter by label, or enter an exact Instagram professional username. |
+
 ### openpost account rename
 
 Rename a social account slug.
@@ -277,16 +294,20 @@ Read stored Inbox items and feed health, without provider calls.
 openpost inbox list [flags]
 ```
 
-| Flag                    | Default | Description                                                      |
-| ----------------------- | ------- | ---------------------------------------------------------------- |
-| `--account-id <string>` |         | Connected account ID.                                            |
-| `--archived`            |         | Read archived items instead of active items.                     |
-| `--cursor <string>`     |         | Next_cursor from the previous response.                          |
-| `--kind <string>`       |         | Comment, mention or review; omit for all.                        |
-| `--limit <int>`         | `50`    | Page size, from 1 to 100.                                        |
-| `--platform <string>`   |         | Filter by provider.                                              |
-| `--post-id <string>`    |         | Filter by an OpenPost post, excluding unrelated native activity. |
-| `--unread`              |         | Only unread items.                                               |
+| Flag                       | Default | Description                                                      |
+| -------------------------- | ------- | ---------------------------------------------------------------- |
+| `--account-id <string>`    |         | Connected account ID.                                            |
+| `--archived`               |         | Read archived items instead of active items.                     |
+| `--cursor <string>`        |         | Next_cursor from the previous response.                          |
+| `--follow-up-only`         |         | Only items flagged for follow-up.                                |
+| `--kind <string>`          |         | Comment, mention or review; omit for all.                        |
+| `--limit <int>`            | `50`    | Page size, from 1 to 100.                                        |
+| `--offset <int>`           | `0`     | Number of items to skip.                                         |
+| `--platform <string>`      |         | Filter by provider.                                              |
+| `--post-id <string>`       |         | Filter by an OpenPost post, excluding unrelated native activity. |
+| `--search <string>`        |         | Match text, author name or handle (up to 200 characters)         |
+| `--triage-filter <string>` |         | Needs_reply, leads, questions, support or suspected_spam.        |
+| `--unread`                 |         | Only unread items.                                               |
 
 ### openpost inbox mark-read
 
@@ -296,13 +317,16 @@ Mark every matching unread item read across all pages.
 openpost inbox mark-read [flags]
 ```
 
-| Flag                    | Description                                                      |
-| ----------------------- | ---------------------------------------------------------------- |
-| `--account-id <string>` | Connected account ID.                                            |
-| `--archived`            | Read archived items instead of active items.                     |
-| `--kind <string>`       | Comment, mention or review; omit for all.                        |
-| `--platform <string>`   | Filter by provider.                                              |
-| `--post-id <string>`    | Filter by an OpenPost post, excluding unrelated native activity. |
+| Flag                       | Description                                                      |
+| -------------------------- | ---------------------------------------------------------------- |
+| `--account-id <string>`    | Connected account ID.                                            |
+| `--archived`               | Read archived items instead of active items.                     |
+| `--follow-up-only`         | Only items flagged for follow-up.                                |
+| `--kind <string>`          | Comment, mention or review; omit for all.                        |
+| `--platform <string>`      | Filter by provider.                                              |
+| `--post-id <string>`       | Filter by an OpenPost post, excluding unrelated native activity. |
+| `--search <string>`        | Match text, author name or handle (up to 200 characters)         |
+| `--triage-filter <string>` | Needs_reply, leads, questions, support or suspected_spam.        |
 
 ### openpost inbox refresh
 
@@ -395,11 +419,16 @@ List background jobs.
 openpost jobs list [flags]
 ```
 
-| Flag                | Default | Description                                   |
-| ------------------- | ------- | --------------------------------------------- |
-| `--limit <int>`     | `0`     | Maximum number of jobs to return.             |
-| `--offset <int>`    | `0`     | Number of jobs to skip.                       |
-| `--status <string>` |         | Filter by status: pending, failed, completed. |
+| Flag                    | Default | Description                                               |
+| ----------------------- | ------- | --------------------------------------------------------- |
+| `--category <string>`   |         | Use publishing for post delivery jobs.                    |
+| `--cursor <string>`     |         | Next_cursor from the previous page.                       |
+| `--limit <int>`         | `50`    | Page size, from 1 to 200.                                 |
+| `--offset <int>`        | `0`     | Number of items to skip.                                  |
+| `--page`                |         | Return JSON with items, counts and continuation values.   |
+| `--run-before <string>` |         | Scheduled before this RFC3339 time.                       |
+| `--run-from <string>`   |         | Scheduled at or after this RFC3339 time.                  |
+| `--status <string>`     |         | Filter by status: pending, processing, failed, completed. |
 
 ## openpost link
 
@@ -554,9 +583,28 @@ List media attachments.
 openpost media list [flags]
 ```
 
-| Flag            | Default | Description                              |
-| --------------- | ------- | ---------------------------------------- |
-| `--limit <int>` | `0`     | Maximum number of media items to return. |
+| Flag                    | Default | Description                                             |
+| ----------------------- | ------- | ------------------------------------------------------- |
+| `--aspect <string>`     |         | Square, portrait or landscape.                          |
+| `--asset-kind <string>` |         | Asset role (default library, use all for every role)    |
+| `--date-from <string>`  |         | Created on or after this UTC date (YYYY-MM-DD)          |
+| `--date-to <string>`    |         | Created on or before this UTC date (YYYY-MM-DD)         |
+| `--filter <string>`     |         | All, used, unused or favorites.                         |
+| `--lifecycle <string>`  |         | Library, temporary, trash or all.                       |
+| `--limit <int>`         | `50`    | Page size, from 1 to 200.                               |
+| `--max-height <int>`    | `0`     | Maximum height in pixels.                               |
+| `--max-width <int>`     | `0`     | Maximum width in pixels.                                |
+| `--min-height <int>`    | `0`     | Minimum height in pixels.                               |
+| `--min-width <int>`     | `0`     | Minimum width in pixels.                                |
+| `--offset <int>`        | `0`     | Number of items to skip.                                |
+| `--page`                |         | Return JSON with items, counts and continuation values. |
+| `--search <string>`     |         | Search filenames, alt text and tags.                    |
+| `--sort <string>`       |         | Newest, oldest, name, size or recently_used.            |
+| `--source <string>`     |         | Media source.                                           |
+| `--tag-id <string>`     |         | Require a tag ID.                                       |
+| `--tag-ids <string>`    |         | Require all comma-separated tag IDs.                    |
+| `--type <string>`       |         | Dominant media type.                                    |
+| `--untagged`            |         | Only media without tags.                                |
 
 ### openpost media prepare-image
 
@@ -729,12 +777,22 @@ List posts.
 openpost post list [flags]
 ```
 
-| Flag                         | Default | Description                                            |
-| ---------------------------- | ------- | ------------------------------------------------------ |
-| `--content-profile <string>` |         | Filter by content profile.                             |
-| `--limit <int>`              | `0`     | Maximum number of posts to return.                     |
-| `--offset <int>`             | `0`     | Number of posts to skip.                               |
-| `--status <string>`          |         | Filter by status: draft, scheduled, published, failed. |
+| Flag                         | Default | Description                                             |
+| ---------------------------- | ------- | ------------------------------------------------------- |
+| `--activity-bucket <string>` |         | Activity group: scheduled, published, failed or draft.  |
+| `--calendar-before <string>` |         | Calendar end, exclusive (RFC3339)                       |
+| `--calendar-from <string>`   |         | Calendar start, inclusive (RFC3339)                     |
+| `--calendar-order`           |         | List dated posts earliest first, using offsets.         |
+| `--content-profile <string>` |         | Filter by content profile.                              |
+| `--created-before <string>`  |         | Created before this RFC3339 time.                       |
+| `--created-from <string>`    |         | Created at or after this RFC3339 time.                  |
+| `--cursor <string>`          |         | Next_cursor from the previous page.                     |
+| `--limit <int>`              | `50`    | Page size, from 1 to 200.                               |
+| `--offset <int>`             | `0`     | Number of items to skip.                                |
+| `--page`                     |         | Return JSON with items, counts and continuation values. |
+| `--platform <string>`        |         | Destination platform.                                   |
+| `--search <string>`          |         | Search titles and source text.                          |
+| `--status <string>`          |         | Filter by status: draft, scheduled, published, failed.  |
 
 ### openpost post publish-now
 
@@ -875,6 +933,20 @@ Inspect provider setup and blocking issues.
 ```sh
 openpost provider readiness
 ```
+
+### openpost provider resolve
+
+Check formats, settings and readiness for a proposed post.
+
+Resolve publishing capabilities without creating a post. Supply the JSON request for POST /api/v1/capabilities/resolve, including account_ids from the active workspace and ordered segments. The server may query providers.
+
+```sh
+openpost provider resolve --file <path> [flags]
+```
+
+| Flag              | Description                                    |
+| ----------------- | ---------------------------------------------- |
+| `--file <string>` | JSON capability request file or '-' for stdin. |
 
 ## openpost schedule
 

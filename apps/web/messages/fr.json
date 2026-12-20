@@ -1299,7 +1299,6 @@
 	"onboarding_selfhost_heading": "Créez votre premier espace de travail",
 	"common_workspace_name": "Nom de l’espace de travail",
 	"onboarding_workspace_placeholder": "p. ex. Personnel, Ma marque",
-	"onboarding_workspace_hint": "Vous pourrez créer d’autres espaces de travail plus tard pour différents projets ou marques.",
 	"onboarding_plan_heading": "Offre et période de facturation",
 	"onboarding_submit": "Créer l’espace de travail et continuer",
 	"common_create_workspace": "Créer un espace de travail",

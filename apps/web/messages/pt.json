@@ -1299,7 +1299,6 @@
 	"onboarding_selfhost_heading": "Cria o teu primeiro Workspace",
 	"common_workspace_name": "Nome do workspace",
 	"onboarding_workspace_placeholder": "ex.: Pessoal, A Minha Marca",
-	"onboarding_workspace_hint": "Podes criar mais workspaces depois para diferentes projetos ou marcas.",
 	"onboarding_plan_heading": "Plano e período de faturação",
 	"onboarding_submit": "Criar Workspace e continuar",
 	"common_create_workspace": "Criar workspace",

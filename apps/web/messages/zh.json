@@ -1299,7 +1299,6 @@
 	"onboarding_selfhost_heading": "创建你的第一个工作区",
 	"common_workspace_name": "工作区名称",
 	"onboarding_workspace_placeholder": "例如：个人、我的品牌",
-	"onboarding_workspace_hint": "以后可以为不同项目或品牌创建更多工作区。",
 	"onboarding_plan_heading": "套餐和账单周期",
 	"onboarding_submit": "创建工作区并继续",
 	"common_create_workspace": "创建工作区",

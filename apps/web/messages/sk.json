@@ -577,7 +577,6 @@
 	"settings_delete_deleting": "Účet sa odstraňuje…",
 	"common_workspace_name": "Názov pracovného priestoru",
 	"onboarding_workspace_placeholder": "napr. Osobné, Moja značka",
-	"onboarding_workspace_hint": "Ďalšie pracovné priestory pre iné projekty alebo značky môžete vytvoriť neskôr.",
 	"common_create_workspace": "Vytvoriť pracovný priestor",
 	"onboarding_create_failed": "Pracovný priestor sa nepodarilo vytvoriť. Skontrolujte názov a skúste to znova.",
 	"common_ideas": "Nápady",

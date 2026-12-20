@@ -22,7 +22,7 @@
 				aria-label={`${m.sidebar_switch_workspace()}: ${name}`}
 				data-testid="mobile-workspace-trigger"
 			>
-				<span class="min-w-0 truncate text-sm font-medium">{name}</span>
+				<bdi class="min-w-0 truncate text-sm font-medium">{name}</bdi>
 				<ThemeIcon role="chevron-down" class="size-4 shrink-0 text-muted-foreground" />
 			</button>
 		{/snippet}

@@ -256,6 +256,7 @@ func TestCreateWorkspaceWithLongName(t *testing.T) {
 		{"multilingual", "InternationalDocumentaryPhotographyCollective · استوديو بيروت للتصوير الوثائقي · 東京スタジオ 📷", "Default voice"},
 		{"workspace limit", strings.Repeat("x", 100), "Default voice"},
 		{"voice limit", strings.Repeat("東", 80), strings.Repeat("東", 80)},
+		{"internal tab at voice limit", strings.Repeat("a", 78) + "\tb", "Default voice"},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			resp := srv.createWorkspace(t, tc.name)

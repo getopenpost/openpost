@@ -9,7 +9,6 @@ import (
 	"io"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/database"
@@ -485,14 +484,13 @@ func SeedDefault(ctx context.Context, db bun.IDB, input DefaultSeed) (Profile, e
 	if db == nil {
 		return Profile{}, ErrUnavailable
 	}
-	name := strings.TrimSpace(input.Name)
-	// Workspace names can exceed the voice profile name limit.
-	if name == "" || utf8.RuneCountInString(name) > maxNameCharacters {
-		name = "Default voice"
-	}
-	name, normalizedName, err := normalizeName(name)
+	// Workspace names allow more characters than voice profile names.
+	name, normalizedName, err := normalizeName(input.Name)
 	if err != nil {
-		return Profile{}, err
+		name, normalizedName, err = normalizeName("Default voice")
+		if err != nil {
+			return Profile{}, err
+		}
 	}
 	now := input.Now.UTC()
 	if now.IsZero() {

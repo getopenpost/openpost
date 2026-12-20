@@ -705,7 +705,7 @@
 <svelte:head><title>{appBranding.profile.display_name}</title></svelte:head>
 
 {#snippet standaloneLanguageSwitcher()}
-	<div class="fixed end-4 top-4 z-20 landscape:[@media(max-height:28rem)]:absolute">
+	<div class="absolute end-4 top-4 z-20">
 		<LanguageSwitcher compact />
 	</div>
 {/snippet}

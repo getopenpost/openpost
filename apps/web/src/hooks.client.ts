@@ -51,38 +51,14 @@ let uninstallErrorCapture: (() => void) | null = null;
 let uninstallStartupFallback: (() => void) | null = null;
 let appStarted = false;
 
-/**
- * SvelteKit 3 imports the root layout and error page before it renders
- * anything, outside its own error handling. When that import keeps failing
- * and recovery stops reloading, the page would stay blank, so show a static
- * error with a reload instead.
- */
-function renderStartupFailure() {
-	const main = document.createElement('main');
-	main.dataset.testid = 'app-startup-error';
-	main.style.cssText =
-		'min-height:100dvh;display:grid;place-content:center;gap:1rem;padding:1.5rem;text-align:center;font-family:system-ui,sans-serif';
-	const heading = document.createElement('h1');
-	heading.textContent = m.app_error_title();
-	heading.style.cssText = 'margin:0;font-size:1.25rem;font-weight:600';
-	const retry = document.createElement('button');
-	retry.type = 'button';
-	retry.textContent = m.common_retry();
-	retry.style.cssText =
-		'justify-self:center;padding:0.5rem 1rem;border:1px solid currentColor;border-radius:0.5rem;background:none;color:inherit;font:inherit;cursor:pointer';
-	retry.addEventListener('click', () => window.location.reload());
-	main.append(heading, retry);
-	document.body.replaceChildren(main);
-	heading.tabIndex = -1;
-	heading.focus();
-}
-
 function installStartupFallback(): () => void {
 	const onRejection = (event: PromiseRejectionEvent) => {
 		if (appStarted) return;
 		// The installed recovery listener already holds this error's decision.
 		void chunkRecovery.recover(event.reason).then((decision) => {
-			if (decision.kind === 'manual' && !appStarted) renderStartupFailure();
+			if (decision.kind === 'manual' && !appStarted) {
+				window.openPostStartup.show(m.app_error_title(), m.common_retry());
+			}
 		});
 	};
 	window.addEventListener('unhandledrejection', onRejection);
@@ -135,6 +111,7 @@ async function init() {
 	document.documentElement.dir = getTextDirection(locale);
 	configureProfiling({ enabled: new URLSearchParams(location.search).get('profile') === '1' });
 	installCryptoRandomUUID();
+	window.openPostStartup.disconnect();
 	initializeClientErrors(installGlobalErrorCapture);
 	// Maintainer diagnostics ride a separate channel to the viewer's own
 	// instance: uncaught failures arrive as normalized codes and locations,

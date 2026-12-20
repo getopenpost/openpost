@@ -64,13 +64,95 @@ function fakeDiscord(mode) {
     async send(method, id, body) {
       calls.push({ method, id, body });
       if (body instanceof FormData) {
-        const { name } = body.get("files[0]");
-        return { id: "clip-" + calls.length, attachments: [{ filename: name }] };
+        const attachments = [...body.values()]
+          .filter((value) => value instanceof Blob)
+          .map((file) => ({ filename: file.name }));
+        return { id: "clip-" + calls.length, attachments };
       }
       return { id: messageID, embeds: [{ url: release.url }] };
     },
   };
 }
+
+function demoRelease(count) {
+  const body = Array.from(
+    { length: count },
+    (_, i) => `- Feature ${i + 1}. [Demo](https://openpo.st/changelog-clips/demo-${i + 1}.mp4)`,
+  ).join("\n");
+  return { ...release, body };
+}
+
+test("three demos stay separate while larger releases share numbered, silent video posts", async () => {
+  for (const count of [28, 3, 4, 9]) {
+    const discord = fakeDiscord("publish");
+    await deliver(demoRelease(count), { ...discord, captions: { "demo-1": "**One**\nTry it." } });
+    const [summary, ...posts] = discord.calls;
+    expect(summary.body.flags).toBeUndefined();
+    const size = count <= 3 ? 1 : 4;
+    expect(posts).toHaveLength(Math.ceil(count / size));
+    const receipts = [["Announcement", messageID]];
+    let number = 1;
+    for (const [index, { body }] of posts.entries()) {
+      const data = JSON.parse(body.get("payload_json"));
+      expect(data.allowed_mentions.parse).toEqual([]);
+      expect(data.flags).toBe(4096);
+      const lines = [];
+      const remaining = Math.min(size, count - number + 1);
+      expect(data.attachments).toHaveLength(remaining);
+      for (let id = 0; id < remaining; id++, number++) {
+        const slug = `demo-${number}`;
+        const caption = number === 1 ? "**One**\nTry it." : `Feature ${number}.`;
+        lines.push(size === 1 ? caption : `**${number}.** ${caption}`);
+        const filename = size === 1 ? `${slug}.mp4` : `${number}-${slug}.mp4`;
+        expect(data.attachments[id]).toEqual({ id, filename });
+        const file = body.get(`files[${id}]`);
+        expect(file.name).toBe(filename);
+        expect(await file.text()).toBe(slug);
+        receipts.push([slug, "clip-" + (index + 2)]);
+      }
+      expect(data.content).toBe(lines.join("\n"));
+    }
+    expect(discord.receipts).toEqual(receipts);
+  }
+});
+
+test("long captions wrap to another message before crossing Discord's content limit", async () => {
+  const discord = fakeDiscord("publish");
+  const captions = { "demo-1": "a".repeat(1000), "demo-2": "b".repeat(1000) };
+  await deliver(demoRelease(4), { ...discord, captions });
+  const contents = discord.calls
+    .slice(1)
+    .map(({ body }) => JSON.parse(body.get("payload_json")).content);
+  expect(contents).toEqual([
+    "**1.** " + captions["demo-1"],
+    "**2.** " + captions["demo-2"] + "\n**3.** Feature 3.\n**4.** Feature 4.",
+  ]);
+});
+
+test("a bad file stops its group before upload, and missing confirmations stop further posts", async () => {
+  const invalid = fakeDiscord("publish");
+  await expect(
+    deliver(demoRelease(5), {
+      ...invalid,
+      readClip: (slug) => Buffer.alloc(slug === "demo-3" ? 500001 : 1),
+    }),
+  ).rejects.toThrow("Invalid demo size for demo-3");
+  expect(invalid.calls).toHaveLength(1);
+
+  const partial = fakeDiscord("publish");
+  await expect(
+    deliver(demoRelease(5), {
+      ...partial,
+      async send(...args) {
+        const response = await partial.send(...args);
+        response.attachments?.pop();
+        return response;
+      },
+    }),
+  ).rejects.toThrow("Unconfirmed attachment for demo-4");
+  expect(partial.calls).toHaveLength(2);
+  expect(partial.receipts).toEqual([["Announcement", messageID]]);
+});
 
 test("edits the right release before sending one captioned attachment per trusted clip", async () => {
   const discord = fakeDiscord("edit-and-clips");

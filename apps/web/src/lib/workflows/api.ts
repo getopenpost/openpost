@@ -1,6 +1,7 @@
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
 import { ApiProblem } from '#lib/errors.ts';
+import { CreationAttempt } from '#lib/query/creation-attempt.ts';
 import { queryClient } from '#lib/query/client.ts';
 import {
 	captureQueryMutationSession,
@@ -42,17 +43,37 @@ async function mutation<T>(
 }
 export function saveWorkflow(ws: string, id: string, body: Save) {
 	return mutation(ws, () =>
-		id
-			? client.PUT('/workflows/{id}', {
-					params: { query: { workspace_id: ws }, path: { id } },
-					body
-				})
-			: client.POST('/workflows', { params: { query: { workspace_id: ws } }, body })
+		client.PUT('/workflows/{id}', {
+			params: { query: { workspace_id: ws }, path: { id } },
+			body
+		})
 	);
 }
-export function createWorkflowDraft(ws: string, name: string, definition: Definition) {
-	return saveWorkflow(ws, '', { name, description: '', expected_revision: 0, definition });
+
+type Draft = Pick<Save, 'name' | 'definition'>;
+type DraftSource = string | { postID: string; revision: number; minutes: number };
+
+export function workflowDraftCreation() {
+	const attempt = new CreationAttempt<Draft>();
+	return async (ws: string, draft?: Draft, source?: DraftSource) => {
+		const { key, defaults } = attempt.begin(
+			[ws, source ?? draft],
+			draft ?? {
+				name: m.workflows_untitled(),
+				definition: { schema: 1, source: { kind: 'manual' }, steps: [] }
+			}
+		);
+		const workflow = await mutation(ws, () =>
+			client.POST('/workflows', {
+				params: { query: { workspace_id: ws }, header: { 'Idempotency-Key': key } },
+				body: { ...defaults, description: '', expected_revision: 0 }
+			})
+		);
+		attempt.reset(key);
+		return workflow;
+	};
 }
+
 export function publishWorkflow(ws: string, id: string, revision: number) {
 	return mutation(ws, () =>
 		client.POST('/workflows/{id}/publish', {
@@ -123,14 +144,13 @@ export function sampleSource(ws: string, source: Source) {
 }
 export function createConnection(
 	ws: string,
-	name: string,
-	token: string,
-	options: Omit<components['schemas']['WorkflowCredentialRequest'], 'name' | 'token'> = {}
+	body: components['schemas']['WorkflowCredentialRequest'],
+	key: string
 ) {
 	return mutation(ws, () =>
 		client.POST('/workflow-connections', {
-			params: { query: { workspace_id: ws } },
-			body: { name, token, ...options }
+			params: { query: { workspace_id: ws }, header: { 'Idempotency-Key': key } },
+			body
 		})
 	);
 }

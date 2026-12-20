@@ -187,33 +187,35 @@ func (h *CapabilityResolverHandler) RegisterRoutes(api huma.API) {
 		Tags:        []string{tagCapabilities},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 404, 502},
-	}, func(ctx context.Context, input *ResolveCapabilitiesInput) (*ResolveCapabilitiesOutput, error) {
-		accounts, workspaceID, err := h.loadResolveAccounts(ctx, input.Body.AccountIDs)
-		if err != nil {
-			return nil, err
-		}
-		if err := requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
-			return nil, err
-		}
-		segments, err := h.resolveSegments(ctx, workspaceID, input.Body.Segments)
-		if err != nil {
-			return nil, err
-		}
+	}, h.resolvePublishingCapabilities)
+}
 
-		output := &ResolveCapabilitiesOutput{}
-		readiness := h.readiness
-		if readiness != nil {
-			// One request-scoped service shares provider facts across accounts
-			// without leaking them into scheduling or publishing.
-			readiness = readiness.RequestScoped()
-		}
-		entries, err := h.resolveAccounts(ctx, workspaceID, input, segments, accounts, readiness)
-		if err != nil {
-			return nil, err
-		}
-		output.Body.Accounts = entries
-		return output, nil
-	})
+func (h *CapabilityResolverHandler) resolvePublishingCapabilities(ctx context.Context, input *ResolveCapabilitiesInput) (*ResolveCapabilitiesOutput, error) {
+	accounts, workspaceID, err := h.loadResolveAccounts(ctx, input.Body.AccountIDs)
+	if err != nil {
+		return nil, err
+	}
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
+	segments, err := h.resolveSegments(ctx, workspaceID, input.Body.Segments)
+	if err != nil {
+		return nil, err
+	}
+
+	output := &ResolveCapabilitiesOutput{}
+	readiness := h.readiness
+	if readiness != nil {
+		// One request-scoped service shares provider facts across accounts
+		// without leaking them into scheduling or publishing.
+		readiness = readiness.RequestScoped()
+	}
+	entries, err := h.resolveAccounts(ctx, workspaceID, input, segments, accounts, readiness)
+	if err != nil {
+		return nil, err
+	}
+	output.Body.Accounts = entries
+	return output, nil
 }
 
 // resolveAccounts resolves every selected destination, bounded to a few

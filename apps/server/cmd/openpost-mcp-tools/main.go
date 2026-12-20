@@ -20,7 +20,7 @@ type group struct {
 // exactly one group, so a new tool fails generation until it is placed.
 var groups = []group{
 	{"Workspaces and accounts", "Find the workspace and the connected accounts a post can target, and check whether each network is ready.", []string{
-		"list_workspaces", "list_accounts", "list_provider_catalog", "get_provider_readiness", "lookup_mentions",
+		"list_workspaces", "list_accounts", "list_provider_catalog", "get_provider_readiness", "resolve_publishing_capabilities", "search_account_publishing_options", "lookup_mentions",
 	}},
 	{"Scratchpad and writing", "Workspace editors and admins can save inspiration, write in the right voice and plan a week. A tentative date never schedules a post.", []string{
 		"get_content_week", "list_scratchpad", "get_scratchpad_item", "get_writing_context", "create_scratchpad_item", "update_scratchpad_item", "plan_scratchpad", "link_scratchpad_draft", "create_scratchpad_draft",
@@ -30,7 +30,7 @@ var groups = []group{
 		"suggest_next_slot", "schedule_post", "cancel_post", "publish_post_now", "delete_post",
 	}},
 	{"Delivery and results", "Follow what happened after publishing, retry what failed, and read metrics.", []string{
-		"list_post_events", "retry_failed_variants", "retry_variant", "reply_to_variant", "get_post_metrics",
+		"list_jobs", "list_post_events", "retry_failed_variants", "retry_variant", "reply_to_variant", "get_post_metrics",
 	}},
 	{"Comments and Inbox", "Read and answer comments, mentions and reviews.", []string{
 		"list_inbox", "get_inbox_item", "refresh_inbox", "set_inbox_state", "mark_inbox_read", "act_on_inbox_item",

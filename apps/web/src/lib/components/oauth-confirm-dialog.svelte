@@ -54,7 +54,7 @@
 				{:else if zernio}
 					{m.accounts_zernio_connect_description({ platform: title })}
 				{:else}
-					{m.accounts_oauth_confirm_description()}
+					{m.accounts_oauth_review_access({ platform: title })}
 				{/if}
 			</Dialog.Description>
 		</Dialog.Header>
@@ -131,47 +131,31 @@
 						>{m.accounts_provider_retry_readiness()}</Button
 					>
 				{:else if !native && instagram && zernio && canConfigure}
-					<Button variant="outline" href={resolveAppPath('/settings?tab=configuration')}>
+					<Button
+						variant="outline"
+						href={resolveAppPath('/settings?tab=configuration&section=provider-apps')}
+					>
 						{m.accounts_instagram_native_setup()}
 					</Button>
 				{/if}
 			</div>
-		{:else}
-			{#if provider}
-				<p class="text-sm text-muted-foreground">{description}</p>
-			{/if}
-			<ol class="space-y-3 text-sm">
-				<li class="flex gap-3">
-					<span
-						class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-						>1</span
-					>
-					<span>{m.accounts_oauth_step_redirect()}</span>
-				</li>
-				<li class="flex gap-3">
-					<span
-						class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-						>2</span
-					>
-					<span>{m.accounts_oauth_step_approve()}</span>
-				</li>
-				<li class="flex gap-3">
-					<span
-						class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-						>3</span
-					>
-					<span>{m.accounts_oauth_step_return()}</span>
-				</li>
-			</ol>
+		{:else if provider && description}
+			<p class="text-sm wrap-anywhere">{description}</p>
 		{/if}
 		<Dialog.Footer>
 			<Dialog.Close>
 				{#snippet child({ props })}
-					<Button {...props} variant="outline">{m.common_cancel()}</Button>
+					<Button {...props} variant="ghost">{m.common_cancel()}</Button>
 				{/snippet}
 			</Dialog.Close>
 			{#if !instagram && !zernio}
-				<Button onclick={() => onConfirm()}>
+				<Button
+					variant="focal"
+					multiline
+					class="min-h-11 py-2 md:min-h-[var(--theme-control-height)]"
+					onclick={() => onConfirm()}
+				>
+					{#if provider}<PlatformIcon platform={provider.platform} class="size-4" />{/if}
 					{m.accounts_oauth_continue({
 						platform: provider ? title : m.accounts_callback_social_account()
 					})}

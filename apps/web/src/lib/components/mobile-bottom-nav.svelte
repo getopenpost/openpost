@@ -94,14 +94,14 @@
 
 <nav
 	data-slot="mobile-bottom-nav"
-	class="fixed inset-x-0 bottom-0 z-30 border-t bg-background/96 px-2 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
+	class="fixed inset-x-0 bottom-0 z-30 border-t bg-background/96 px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
 	aria-label={m.sidebar_primary_navigation()}
 >
-	<ul class="grid min-h-[calc(var(--mobile-bottom-nav-height)-0.6rem)] grid-cols-4">
+	<ul class="grid min-h-[calc(var(--mobile-bottom-nav-height)-0.6rem)] grid-flow-col gap-0.5">
 		{#each items as item (item.id)}
 			{@const icon = iconFor(item.id)}
 			{@const active = isNavigationItemActive(item, pathname)}
-			<li>
+			<li class="min-w-[44px]">
 				{#if item.id === 'new'}
 					<button
 						type="button"
@@ -110,7 +110,9 @@
 						aria-label={m.common_new_post()}
 					>
 						<ThemeIcon role="add" class="size-5" />
-						<span class="text-xs leading-none font-medium">{labelFor(item.id)}</span>
+						<span dir="auto" class="max-w-full truncate text-xs leading-none font-medium"
+							>{labelFor(item.id)}</span
+						>
 					</button>
 				{:else}
 					<a
@@ -119,20 +121,20 @@
 						data-active={active}
 						data-cuelume-toggle="select"
 						class={[
-							'flex min-h-[var(--theme-touch-target)] w-full flex-col items-center justify-center gap-0.5 rounded-md px-1 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+							'flex min-h-[var(--theme-touch-target)] w-full flex-col items-center justify-center gap-0.5 rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
 							active ? 'text-foreground' : 'text-muted-foreground'
 						]}
 						aria-current={active ? 'page' : undefined}
 					>
 						<ThemeIcon role={icon} class="size-5" />
-						<span class="max-w-full truncate text-xs leading-none font-medium"
+						<span dir="auto" class="max-w-full truncate text-xs leading-none font-medium"
 							>{labelFor(item.id)}</span
 						>
 					</a>
 				{/if}
 			</li>
 		{/each}
-		<li>
+		<li class="min-w-[44px]">
 			<DropdownMenu.Root bind:open={moreMenuOpen}>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
@@ -142,13 +144,13 @@
 							data-theme-navigation-item
 							data-active={moreActive}
 							class={[
-								'flex min-h-[var(--theme-touch-target)] w-full flex-col items-center justify-center gap-0.5 rounded-md px-1 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+								'flex min-h-[var(--theme-touch-target)] w-full flex-col items-center justify-center gap-0.5 rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
 								moreActive ? 'text-foreground' : 'text-muted-foreground'
 							]}
 							aria-current={moreActive ? 'page' : undefined}
 						>
 							<ThemeIcon role="menu" class="size-5" />
-							<span class="max-w-full truncate text-xs leading-none font-medium"
+							<span dir="auto" class="max-w-full truncate text-xs leading-none font-medium"
 								>{m.sidebar_more()}</span
 							>
 						</button>

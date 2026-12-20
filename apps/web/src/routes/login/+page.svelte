@@ -58,8 +58,13 @@
 		typeof document !== 'undefined' &&
 		document.querySelector('meta[name="openpost-edition"]')?.getAttribute('content') === 'cloud';
 
+	const hostedLinks = $derived([
+		{ path: 'pricing', label: m.public_home_full_pricing() },
+		{ path: 'terms', label: m.public_home_terms() },
+		{ path: 'privacy', label: m.public_home_privacy() },
+		{ path: 'refunds', label: m.public_home_refunds() }
+	]);
 	const needsMfa = $derived(mfaToken.length > 0);
-	const visibleProviders = $derived(oidcProviders);
 
 	let invitation = $state.raw<InvitationPreview | null>(null);
 
@@ -361,6 +366,7 @@
 						<Label for="recoveryCode">{m.auth_login_recovery_code()}</Label>
 						<Input
 							id="recoveryCode"
+							aria-describedby="recovery-code-help"
 							bind:value={recoveryCode}
 							autocomplete="one-time-code"
 							autocapitalize="characters"
@@ -369,7 +375,7 @@
 							placeholder="XXXX-XXXX-XXXX-XXXX"
 							required
 						/>
-						<p class="text-sm text-muted-foreground">
+						<p id="recovery-code-help" class="text-sm text-muted-foreground">
 							{m.auth_login_recovery_code_help()}
 						</p>
 					</div>
@@ -420,22 +426,22 @@
 			</Button>
 		</div>
 	{:else}
-		{#if visibleProviders.length}
+		{#if oidcProviders.length}
 			<AuthProviderButtons
-				providers={visibleProviders}
+				providers={oidcProviders}
 				returnPath={loginTarget()}
 				disabled={Boolean(ssoLoading)}
 				onerror={(message) => (error = message)}
 			/>
 
-			<div class="my-5 flex items-center gap-3" aria-hidden="true">
+			<div class="my-4 flex items-center gap-3" aria-hidden="true">
 				<div class="h-px flex-1 bg-border"></div>
 				<span class="text-xs font-medium text-muted-foreground">{m.common_or()}</span>
 				<div class="h-px flex-1 bg-border"></div>
 			</div>
 		{/if}
 
-		<form onsubmit={handleSubmit} class="space-y-4">
+		<form onsubmit={handleSubmit} class="grid grid-cols-1 gap-4" aria-busy={isLoading}>
 			<div class="space-y-2">
 				<Label for="email">{m.common_email()}</Label>
 				<Input
@@ -457,16 +463,14 @@
 			/>
 
 			{#if authConfiguration?.password_reset_enabled}
-				<div class="-mt-2 text-end">
-					<a
-						href={resolveAppPath('/forgot-password')}
-						class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
-						>{m.auth_login_forgot_password()}</a
-					>
-				</div>
+				<a
+					href={resolveAppPath('/forgot-password')}
+					class="-my-3 inline-flex min-h-11 items-center justify-self-end rounded-sm text-sm font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+					>{m.auth_login_forgot_password()}</a
+				>
 			{/if}
 
-			<Button type="submit" disabled={isLoading} class="w-full gap-2">
+			<Button type="submit" variant="focal" disabled={isLoading} class="w-full gap-2">
 				{#if isLoading}
 					<ProtectedIcon icon="loading" class="h-4 w-4 animate-spin motion-reduce:animate-none" />
 					{m.auth_login_loading()}
@@ -477,8 +481,8 @@
 		</form>
 
 		{#if authConfiguration?.work_account_sign_in}
-			<Disclosure summary={m.auth_sso_work_account()} boxed class="mt-5 border-border/70">
-				<form onsubmit={discoverSSO} class="mt-3 space-y-3 px-4 pb-4">
+			<Disclosure summary={m.auth_sso_work_account()} class="mt-3 border-t pt-1">
+				<form onsubmit={discoverSSO} class="space-y-3 pb-2">
 					<div class="space-y-2">
 						<Label for="sso-email">{m.auth_sso_work_email()}</Label>
 						<Input
@@ -510,7 +514,7 @@
 			</Disclosure>
 		{/if}
 
-		<p class="mt-6 text-center text-sm text-muted-foreground">
+		<p class="mt-2 text-center text-sm text-muted-foreground">
 			{m.auth_login_no_account()}
 			<a
 				href={resolveAppPath(registrationTarget())}
@@ -521,38 +525,19 @@
 		</p>
 
 		{#if hostedEdition}
-			<div class="mt-5 border-t pt-4 text-center text-sm/6 text-muted-foreground">
-				<p>{m.public_home_meta_description()}</p>
-				<nav
-					aria-label={m.public_home_legal_label()}
-					class="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1"
-				>
+			<nav
+				aria-label={m.public_home_legal_label()}
+				class="mt-2 grid grid-cols-2 gap-x-2 border-t pt-2 text-center text-xs"
+			>
+				{#each hostedLinks as link (link.path)}
 					<a
-						class="inline-flex min-h-11 items-center rounded-sm px-1 font-medium text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-						href="https://openpo.st/pricing"
+						class="inline-flex min-h-11 items-center justify-center rounded-sm px-1 text-muted-foreground hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+						href="https://openpo.st/{link.path}"
 					>
-						{m.public_home_full_pricing()}
+						{link.label}
 					</a>
-					<a
-						class="inline-flex min-h-11 items-center rounded-sm px-1 font-medium text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-						href="https://openpo.st/terms"
-					>
-						{m.public_home_terms()}
-					</a>
-					<a
-						class="inline-flex min-h-11 items-center rounded-sm px-1 font-medium text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-						href="https://openpo.st/privacy"
-					>
-						{m.public_home_privacy()}
-					</a>
-					<a
-						class="inline-flex min-h-11 items-center rounded-sm px-1 font-medium text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-						href="https://openpo.st/refunds"
-					>
-						{m.public_home_refunds()}
-					</a>
-				</nav>
-			</div>
+				{/each}
+			</nav>
 		{/if}
 	{/if}
 </StandaloneShell>

@@ -6,7 +6,7 @@
 		id: string;
 		label: string;
 		value: string;
-		kind?: 'text' | 'password' | 'textarea';
+		kind?: 'text' | 'password' | 'secret' | 'textarea';
 		placeholder?: string;
 		autocomplete?: HTMLInputAttributes['autocomplete'];
 		help?: string;
@@ -14,11 +14,12 @@
 </script>
 
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
+	import PasswordField from '#lib/components/password-field.svelte';
 	import FormField from '#lib/components/form-field.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -60,6 +61,8 @@
 		onErrorDismiss
 	}: Props = $props();
 
+	const literalInput = { autocapitalize: 'none', autocorrect: 'off', spellcheck: false } as const;
+
 	let touched = $state(false);
 	$effect(() => {
 		if (!open) touched = false;
@@ -73,17 +76,24 @@
 <Dialog.Root bind:open>
 	<Dialog.Content class={wide ? 'sm:max-w-lg' : 'sm:max-w-md'}>
 		<Dialog.Header>
-			<Dialog.Title>{title}</Dialog.Title>
+			<Dialog.Title class="pe-9">{title}</Dialog.Title>
 			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
 		</Dialog.Header>
 		<form
 			data-feedback-redact
-			class="space-y-4"
+			class="flex min-w-0 flex-col gap-3"
 			novalidate
-			onsubmit={(event) => {
+			onsubmit={async (event) => {
 				event.preventDefault();
+				if (loading) return;
 				touched = true;
-				if (fields.some((field) => missing(field))) return;
+				const firstMissing = fields.find(missing);
+				if (firstMissing) {
+					const control = event.currentTarget.elements.namedItem(firstMissing.id);
+					await tick();
+					if (control instanceof HTMLElement) control.focus();
+					return;
+				}
 				onSubmit();
 			}}
 		>
@@ -100,25 +110,38 @@
 						{#if field.kind === 'textarea'}
 							<Textarea
 								{id}
+								required
+								{...literalInput}
 								aria-describedby={describedBy}
 								aria-invalid={invalid}
 								bind:value={field.value}
 								placeholder={field.placeholder}
 								rows={6}
-								spellcheck={false}
 								autocomplete="off"
+							/>
+						{:else if field.kind === 'password'}
+							<PasswordField
+								{id}
+								required
+								{invalid}
+								describedby={describedBy}
+								bind:value={field.value}
+								placeholder={field.placeholder}
+								autocomplete={field.autocomplete ?? 'off'}
 							/>
 						{:else}
 							<Input
 								{id}
-								type={field.kind === 'password' ? 'password' : 'text'}
+								required
+								class="max-sm:min-h-11"
+								inputmode={field.autocomplete === 'url' ? 'url' : undefined}
+								{...literalInput}
+								type={field.kind === 'secret' ? 'password' : 'text'}
 								aria-describedby={describedBy}
 								aria-invalid={invalid}
 								bind:value={field.value}
 								placeholder={field.placeholder}
 								autocomplete={field.autocomplete ?? 'off'}
-								autocapitalize="none"
-								spellcheck="false"
 							/>
 						{/if}
 					{/snippet}
@@ -132,10 +155,10 @@
 					onDismiss={() => onErrorDismiss()}
 				/>
 			{/if}
-			<Dialog.Footer>
+			<Dialog.Footer class="flex-row flex-wrap justify-end">
 				<Dialog.Close>
 					{#snippet child({ props })}
-						<Button {...props} variant="outline" type="button">{m.common_cancel()}</Button>
+						<Button {...props} variant="ghost" type="button">{m.common_cancel()}</Button>
 					{/snippet}
 				</Dialog.Close>
 				{@render actions?.()}

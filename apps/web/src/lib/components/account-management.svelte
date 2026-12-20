@@ -2271,7 +2271,7 @@
 		{
 			id: 'discord-webhook-url',
 			label: m.accounts_discord_webhook_url(),
-			kind: 'password',
+			kind: 'secret',
 			placeholder: 'https://discord.com/api/webhooks/…',
 			help: m.accounts_discord_url_help(),
 			get value() {

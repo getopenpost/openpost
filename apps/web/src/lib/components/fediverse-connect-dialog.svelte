@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
+	import PasswordField from '#lib/components/password-field.svelte';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -58,33 +59,29 @@
 				? m.accounts_provider_lemmy()
 				: m.accounts_provider_piefed()
 	);
-	const serverLabel = $derived(m.common_instance_url());
+	const choosingChannel = $derived(Boolean(connectionID && channels.length));
 </script>
 
 <Dialog.Root bind:open>
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
-			<Dialog.Title>
-				{title}
-			</Dialog.Title>
+			<Dialog.Title class="pe-9">{title}</Dialog.Title>
 			<Dialog.Description>
-				{description}
+				{choosingChannel ? m.accounts_fediverse_channel_description() : description}
 			</Dialog.Description>
 		</Dialog.Header>
-		{#if connectionID && channels.length > 0}
-			<div class="space-y-4">
-				<p class="text-sm text-muted-foreground">
-					{m.accounts_fediverse_channel_description()}
-				</p>
-				<div class="space-y-2" role="listbox" aria-label={m.accounts_fediverse_select_channel()}>
+		{#if choosingChannel}
+			<div class="min-w-0 space-y-4">
+				<div class="space-y-2" role="group" aria-label={m.accounts_fediverse_select_channel()}>
 					{#each channels as item (item.id)}
 						<Button
+							multiline
 							variant="outline"
-							class="min-h-11 w-full justify-start sm:min-h-9"
+							class="min-h-11 w-full justify-start py-2 text-start wrap-anywhere sm:min-h-9"
 							disabled={loading}
 							onclick={() => onChannel(item.id)}
 						>
-							{item.display_name}
+							{item.display_name || item.id}
 						</Button>
 					{/each}
 				</div>
@@ -99,19 +96,23 @@
 			</div>
 		{:else}
 			<form
-				class="space-y-4"
+				data-feedback-redact
+				class="min-w-0 space-y-4"
 				onsubmit={(e) => {
 					e.preventDefault();
-					onSubmit();
+					if (!loading) onSubmit();
 				}}
 			>
 				<div class="space-y-2">
-					<Label for="fediverse-instance">{serverLabel}</Label>
+					<Label for="fediverse-instance">{m.common_instance_url()}</Label>
 					<Input
 						type="text"
 						id="fediverse-instance"
 						bind:value={instance}
-						placeholder="https://tube.example"
+						class="max-sm:min-h-11"
+						placeholder={`https://${provider}.example`}
+						inputmode="url"
+						autocorrect="off"
 						autocomplete="url"
 						autocapitalize="none"
 						spellcheck="false"
@@ -123,6 +124,8 @@
 					<Input
 						type="text"
 						id="fediverse-username"
+						class="max-sm:min-h-11"
+						autocorrect="off"
 						bind:value={username}
 						autocomplete="username"
 						autocapitalize="none"
@@ -130,22 +133,22 @@
 						required
 					/>
 				</div>
-				<div class="space-y-2">
-					<Label for="fediverse-password">{m.common_password()}</Label>
-					<Input
-						type="password"
-						id="fediverse-password"
-						bind:value={password}
-						autocomplete="current-password"
-						required
-					/>
-				</div>
+				<PasswordField
+					label={m.common_password()}
+					id="fediverse-password"
+					bind:value={password}
+					autocomplete="current-password"
+					required
+				/>
 				{#if isPeertube}
 					<div class="space-y-2">
 						<Label for="fediverse-channel">{m.accounts_fediverse_channel()}</Label>
 						<Input
 							type="text"
 							id="fediverse-channel"
+							class="max-sm:min-h-11"
+							placeholder={m.common_optional()}
+							autocorrect="off"
 							bind:value={channel}
 							autocapitalize="none"
 							spellcheck="false"
@@ -160,10 +163,10 @@
 						onDismiss={() => onErrorDismiss()}
 					/>
 				{/if}
-				<Dialog.Footer>
+				<Dialog.Footer class="flex-row flex-wrap justify-end">
 					<Dialog.Close>
 						{#snippet child({ props })}
-							<Button {...props} variant="outline" type="button">{m.common_cancel()}</Button>
+							<Button {...props} variant="ghost" type="button">{m.common_cancel()}</Button>
 						{/snippet}
 					</Dialog.Close>
 					<Button type="submit" disabled={loading}>

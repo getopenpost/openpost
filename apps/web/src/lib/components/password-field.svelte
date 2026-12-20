@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { HTMLInputAttributes } from 'svelte/elements';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
@@ -7,9 +8,10 @@
 
 	type Props = {
 		id: string;
-		label: string;
+		label?: string;
+		invalid?: boolean;
 		value?: string;
-		autocomplete: 'current-password' | 'new-password';
+		autocomplete: HTMLInputAttributes['autocomplete'];
 		placeholder?: string;
 		describedby?: string;
 		minlength?: number;
@@ -21,6 +23,7 @@
 	let {
 		id,
 		label,
+		invalid,
 		value = $bindable(''),
 		autocomplete,
 		placeholder,
@@ -35,7 +38,7 @@
 </script>
 
 <div class="space-y-2">
-	<Label for={id}>{label}</Label>
+	{#if label}<Label for={id}>{label}</Label>{/if}
 	<div class="relative">
 		<Input
 			type={visible ? 'text' : 'password'}
@@ -48,13 +51,17 @@
 			{minlength}
 			{maxlength}
 			aria-describedby={describedby}
-			class="pe-12"
+			aria-invalid={invalid}
+			autocapitalize="none"
+			autocorrect="off"
+			spellcheck="false"
+			class="pe-12 max-sm:min-h-11"
 		/>
 		<Button
 			type="button"
 			variant="ghost"
 			size="icon-sm"
-			class="absolute end-0 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+			class="absolute end-0 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground max-sm:size-11"
 			aria-label={visible ? m.auth_password_hide() : m.auth_password_show()}
 			aria-pressed={visible}
 			onclick={() => (visible = !visible)}

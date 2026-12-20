@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -118,6 +119,58 @@ func TestProviderAppAdminUpsertsEncryptedAppAndListsRedactedRows(t *testing.T) {
 	require.Len(t, list, 1)
 	require.Equal(t, saved.App.ID, list[0].ID)
 	require.True(t, list[0].SecretConfigured)
+}
+
+func TestProviderAppAdminInstagramConfigurationControlsLoginAfterReload(t *testing.T) {
+	t.Parallel()
+
+	srv := newProviderAppAdminTestServer(t, true, WithProviderAppFrontendURL("https://app.test"))
+	const path = "/api/v1/admin/provider-apps"
+	const configID = "9876543210987654321"
+	body := map[string]any{
+		"provider": "instagram", "client_id": "meta-app", "client_secret": "app-secret",
+		"config_id": " " + configID + " ",
+	}
+	save := func() {
+		t.Helper()
+		resp := srv.requestJSON(t, http.MethodPost, path, body)
+		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+		require.NotContains(t, resp.Body.String(), "app-secret")
+	}
+	login := func() url.Values {
+		t.Helper()
+		apps, err := providerapps.NewService(srv.db, srv.encryptor).ListActiveAppConfigs(t.Context())
+		require.NoError(t, err)
+		require.Len(t, apps, 1)
+		require.Equal(t, "app-secret", apps[0].ClientSecret)
+		adapters, _, err := platform.BuildAdapterRegistry(apps, platform.RegistryOptions{})
+		require.NoError(t, err)
+		require.Contains(t, adapters, "instagram")
+		authURL, _ := adapters["instagram"].GenerateAuthURL("state")
+		parsed, err := url.Parse(authURL)
+		require.NoError(t, err)
+		return parsed.Query()
+	}
+	save()
+	list := srv.requestJSON(t, http.MethodGet, path, nil)
+	require.Equal(t, http.StatusOK, list.Code)
+	var rows []ProviderAppResponse
+	require.NoError(t, json.Unmarshal(list.Body.Bytes(), &rows))
+	require.Len(t, rows, 1)
+	require.Equal(t, configID, rows[0].ConfigID)
+
+	delete(body, "client_secret")
+	delete(body, "config_id")
+	save()
+	require.Equal(t, configID, login().Get("config_id"))
+	body["config_id"] = "1234567890123456789"
+	save()
+	require.Equal(t, "1234567890123456789", login().Get("config_id"))
+	body["config_id"] = ""
+	save()
+	query := login()
+	require.False(t, query.Has("config_id"))
+	require.Contains(t, query.Get("scope"), "instagram_basic")
 }
 
 func TestProviderAppAdminStoresBotSecretsEncryptedAndReturnsOnlyPresence(t *testing.T) {
@@ -269,6 +322,15 @@ func TestProviderAppAdminRejectsUnsupportedProvider(t *testing.T) {
 	})
 	require.Equal(t, http.StatusBadRequest, resp.Code, resp.Body.String())
 	require.Contains(t, resp.Body.String(), "instance_url is only supported for federated provider apps")
+
+	for _, body := range []map[string]any{
+		{"provider": "facebook", "client_id": "meta-app", "config_id": "1234"},
+		{"provider": "instagram", "connection_mode": "instagram_login", "client_id": "ig-app", "client_secret": "secret", "redirect_uri": "https://app.test/callback", "config_id": "1234"},
+	} {
+		resp := srv.requestJSON(t, http.MethodPost, "/api/v1/admin/provider-apps", body)
+		require.Equal(t, http.StatusBadRequest, resp.Code, resp.Body.String())
+		require.Contains(t, resp.Body.String(), "config_id")
+	}
 }
 
 func TestProviderAppAdminDeletionIsIdempotent(t *testing.T) {
@@ -303,8 +365,8 @@ func TestProviderAppAdminShowsEnvironmentAppsAsLockedAndRejectsOverrides(t *test
 	t.Parallel()
 
 	srv := newProviderAppAdminTestServer(t, true, WithEnvironmentProviderApps([]platform.AppConfig{{
-		Provider: "x", ClientID: "environment-client", ClientSecret: "environment-secret",
-		RedirectURI: "https://app.test/api/v1/accounts/x/callback",
+		Provider: "instagram", ClientID: "environment-client", ClientSecret: "environment-secret",
+		RedirectURI: "https://app.test/api/v1/accounts/instagram/callback", ConfigID: "9876543210",
 	}}))
 	listResp := srv.requestJSON(t, http.MethodGet, "/api/v1/admin/provider-apps", nil)
 	require.Equal(t, http.StatusOK, listResp.Code, listResp.Body.String())
@@ -313,11 +375,12 @@ func TestProviderAppAdminShowsEnvironmentAppsAsLockedAndRejectsOverrides(t *test
 	require.NoError(t, json.Unmarshal(listResp.Body.Bytes(), &list))
 	require.Len(t, list, 1)
 	require.Equal(t, "environment", list[0].Source)
+	require.Equal(t, "9876543210", list[0].ConfigID)
 	require.False(t, list[0].Editable)
 	require.True(t, list[0].SecretConfigured)
 
 	saveResp := srv.requestJSON(t, http.MethodPost, "/api/v1/admin/provider-apps", map[string]any{
-		"provider": "x", "client_id": "database-client", "client_secret": "database-secret",
+		"provider": "instagram", "client_id": "database-client", "client_secret": "database-secret",
 	})
 	require.Equal(t, http.StatusConflict, saveResp.Code, saveResp.Body.String())
 	require.NotContains(t, saveResp.Body.String(), "database-secret")

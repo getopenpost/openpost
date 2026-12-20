@@ -59,7 +59,7 @@
 		{ value: 'linkedin', label: 'LinkedIn' },
 		{ value: 'threads', label: 'Threads' },
 		{ value: 'facebook', label: 'Facebook Pages' },
-		{ value: 'instagram', label: 'Instagram' },
+		{ value: 'instagram', label: m.settings_configuration_instagram_facebook_app() },
 		{ value: 'instagram:instagram_login', label: m.accounts_instagram_direct_app() },
 		{ value: 'youtube', label: 'YouTube' },
 		{ value: 'tiktok', label: 'TikTok' },
@@ -91,6 +91,7 @@
 	let provider = $state('x');
 	let providerName = $state('');
 	let providerClientID = $state('');
+	let providerConfigID = $state('');
 	let providerClientSecret = $state('');
 	let providerRedirectURI = $state('');
 	let providerInstanceURL = $state('');
@@ -132,6 +133,21 @@
 		})
 	);
 	const providerDirty = $derived(loaded && providerFormSnapshot() !== providerSnapshot);
+	const credentialLabels = $derived.by(() => {
+		if (provider === 'instagram' || provider === 'facebook') {
+			return {
+				id: m.settings_configuration_meta_app_id(),
+				secret: m.settings_configuration_meta_app_secret()
+			};
+		}
+		if (provider === 'instagram:instagram_login') {
+			return {
+				id: m.settings_configuration_instagram_app_id(),
+				secret: m.settings_configuration_instagram_app_secret()
+			};
+		}
+		return { id: m.settings_sso_client_id(), secret: m.settings_sso_client_secret() };
+	});
 	const dirty = $derived(active && (settingsDirty || providerDirty));
 	const providerOptions = $derived(
 		providerDefinitions.map((definition) => ({
@@ -307,6 +323,7 @@
 			provider,
 			providerName,
 			providerClientID,
+			providerConfigID: provider === 'instagram' ? providerConfigID : undefined,
 			providerClientSecret,
 			providerRedirectURI,
 			providerInstanceURL,
@@ -324,6 +341,7 @@
 			)?.value ?? 'mastodon';
 		providerName = '';
 		providerClientID = '';
+		providerConfigID = '';
 		providerClientSecret = '';
 		providerRedirectURI = '';
 		providerInstanceURL = '';
@@ -338,6 +356,7 @@
 		provider = providerDefinitionValue(app);
 		providerName = app.name ?? '';
 		providerClientID = app.client_id;
+		providerConfigID = app.config_id ?? '';
 		providerClientSecret = '';
 		providerRedirectURI = app.redirect_uri ?? '';
 		providerInstanceURL = app.instance_url ?? '';
@@ -366,7 +385,20 @@
 		});
 	}
 
-	// fallow-ignore-next-line complexity -- pre-existing hotspot, untouched by this change; flagged because the file was edited.
+	function providerFormInput(): components['schemas']['SaveProviderAppInputBody'] {
+		return {
+			provider: provider.split(':')[0],
+			connection_mode: provider === 'instagram:instagram_login' ? 'instagram_login' : undefined,
+			name: provider === 'mastodon' ? providerName.trim() : undefined,
+			client_id: providerClientID.trim(),
+			client_secret: providerClientSecret.trim() || undefined,
+			config_id: provider === 'instagram' ? providerConfigID.trim() : undefined,
+			redirect_uri: providerRedirectURI.trim() || undefined,
+			instance_url: provider === 'mastodon' ? providerInstanceURL.trim() : undefined,
+			is_active: providerActive
+		};
+	}
+
 	async function saveProvider(event: SubmitEvent) {
 		event.preventDefault();
 		const generation = operationGeneration;
@@ -376,16 +408,7 @@
 		error = '';
 		try {
 			const { data, error: saveError } = await client.POST('/admin/provider-apps', {
-				body: {
-					provider: provider.split(':')[0],
-					connection_mode: provider === 'instagram:instagram_login' ? 'instagram_login' : undefined,
-					name: provider === 'mastodon' ? providerName.trim() : undefined,
-					client_id: providerClientID.trim(),
-					client_secret: providerClientSecret.trim() || undefined,
-					redirect_uri: providerRedirectURI.trim() || undefined,
-					instance_url: provider === 'mastodon' ? providerInstanceURL.trim() : undefined,
-					is_active: providerActive
-				}
+				body: providerFormInput()
 			});
 			if (saveError || !data?.app) {
 				throw new Error(m.settings_configuration_provider_save_failed(), { cause: saveError });
@@ -779,6 +802,12 @@
 										<p class="mt-1 truncate text-sm text-muted-foreground">
 											{app.client_id}
 										</p>
+										{#if app.config_id && providerDefinitionValue(app) === 'instagram'}
+											<p class="mt-1 text-xs wrap-anywhere text-muted-foreground">
+												{m.settings_configuration_instagram_config_id()}
+												<bdi dir="ltr">{app.config_id}</bdi>
+											</p>
+										{/if}
 										{#if app.instance_url}
 											<p class="mt-1 truncate text-xs text-muted-foreground">
 												{app.instance_url}
@@ -849,8 +878,8 @@
 							</a>
 						</InlineNotice>
 					{/if}
-					<div class="grid gap-4 sm:grid-cols-2">
-						<div class="space-y-2">
+					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+						<div class="min-w-0 space-y-2">
 							<Label for="provider-app-provider">{m.common_provider()}</Label>
 							<AppSelect
 								id="provider-app-provider"
@@ -860,11 +889,11 @@
 							/>
 						</div>
 						<div class="space-y-2">
-							<Label for="provider-app-client-id">{m.settings_sso_client_id()}</Label>
+							<Label for="provider-app-client-id">{credentialLabels.id}</Label>
 							<Input id="provider-app-client-id" bind:value={providerClientID} required />
 						</div>
 						<div class="space-y-2">
-							<Label for="provider-app-secret">{m.settings_sso_client_secret()}</Label>
+							<Label for="provider-app-secret">{credentialLabels.secret}</Label>
 							<Input
 								id="provider-app-secret"
 								type="password"
@@ -883,7 +912,35 @@
 								placeholder={m.settings_configuration_callback_auto()}
 							/>
 						</div>
-						{#if provider === 'mastodon'}
+						{#if provider === 'instagram'}
+							<div class="space-y-2 sm:col-span-2">
+								<Label for="provider-app-config-id"
+									>{m.settings_configuration_instagram_config_id()}</Label
+								>
+								<Input
+									id="provider-app-config-id"
+									dir="ltr"
+									inputmode="numeric"
+									autocomplete="off"
+									aria-describedby="provider-app-config-hint"
+									bind:value={providerConfigID}
+								/>
+								<p
+									id="provider-app-config-hint"
+									class="text-sm wrap-anywhere text-muted-foreground"
+								>
+									{m.settings_configuration_instagram_config_hint()}
+									<a
+										class="inline-flex items-center underline underline-offset-4 [@media(pointer:coarse)]:min-h-11"
+										href="https://openpo.st/docs/self-hosting/integrations/instagram#configure-the-meta-app"
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										{m.accounts_instagram_native_setup()}
+									</a>
+								</p>
+							</div>
+						{:else if provider === 'mastodon'}
 							<div class="space-y-2">
 								<Label for="provider-app-name">{m.settings_configuration_app_name()}</Label>
 								<Input id="provider-app-name" bind:value={providerName} />
@@ -937,7 +994,7 @@
 	bind:open={deleteDialogOpen}
 	title={m.settings_configuration_delete_provider()}
 	description={m.settings_configuration_delete_provider_body({
-		provider: deleteTarget ? providerLabel(deleteTarget.provider) : ''
+		provider: deleteTarget ? providerLabel(providerDefinitionValue(deleteTarget)) : ''
 	})}
 	confirmLabel={m.common_delete()}
 	onConfirm={deleteProvider}

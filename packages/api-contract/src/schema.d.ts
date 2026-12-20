@@ -15053,6 +15053,8 @@ export interface components {
             bot_username?: string;
             /** @description OAuth client or application ID */
             client_id: string;
+            /** @description Facebook Login for Business configuration ID for Instagram */
+            config_id?: string;
             /** @description Instance-owned provider connection mode */
             connection_mode: string;
             /** @description Creation time */
@@ -17271,6 +17273,8 @@ export interface components {
             client_id?: string;
             /** @description OAuth client secret. Omit to preserve the existing secret when updating. */
             client_secret?: string;
+            /** @description Facebook Login for Business configuration ID for Instagram. Omit to keep the saved ID or send an empty string to request individual permissions. */
+            config_id?: string;
             /** @description Provider connection mode; inferred when omitted */
             connection_mode?: string;
             /** @description Federated provider instance URL */

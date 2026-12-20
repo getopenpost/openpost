@@ -19,8 +19,8 @@ test("the update dialog previews five short highlights and counts every change",
 
 - Open **Posts** to see drafts. Filter them by status.
 - Schedule posts with ${"a very long description ".repeat(9)}and a photo.
-- Add a poll.
-- Trim a video.
+- Add a [poll](https://openpo.st/docs/polls). [Watch the demo](https://openpo.st/changelog-clips/add-poll.mp4)
+- Trim a [video](https://example.com/tutorial.mp4)
 - Preview a post.
 - Upload a photo.
 
@@ -35,5 +35,7 @@ test("the update dialog previews five short highlights and counts every change",
   assert.equal(items.length, 5);
   assert.equal(items[0], "Open Posts to see drafts.");
   assert.ok(items[1].length <= 140 && items[1].endsWith("…"));
+  assert.equal(items[2], "Add a poll.");
+  assert.equal(items[3], "Trim a video");
   assert.equal(items[4], "Preview a post.");
 });

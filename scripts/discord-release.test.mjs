@@ -82,12 +82,13 @@ function demoRelease(count) {
   return { ...release, body };
 }
 
-test("three demos stay separate while larger releases share numbered, silent video posts", async () => {
-  for (const count of [28, 3, 4, 9]) {
+test("up to three demos stay separate and four share a numbered, silent video post", async () => {
+  for (const count of [1, 3, 4]) {
     const discord = fakeDiscord("publish");
     await deliver(demoRelease(count), { ...discord, captions: { "demo-1": "**One**\nTry it." } });
     const [summary, ...posts] = discord.calls;
     expect(summary.body.flags).toBeUndefined();
+    expect(summary.body.embeds[0].description).not.toContain("Watch all");
     const size = count <= 3 ? 1 : 4;
     expect(posts).toHaveLength(Math.ceil(count / size));
     const receipts = [["Announcement", messageID]];
@@ -114,6 +115,58 @@ test("three demos stay separate while larger releases share numbered, silent vid
     }
     expect(discord.receipts).toEqual(receipts);
   }
+});
+
+test("large releases link to all unique demos and send one varied set of highlights", async () => {
+  const slugs = [
+    "analytics-share",
+    "analytics-export",
+    "repeat-post",
+    "client-link",
+    "poll-options",
+  ];
+  const body = [...slugs, ...Array.from({ length: 24 }, (_, i) => `extra-${i}`), "repeat-post"]
+    .map((slug) => `- Try ${slug}. [Demo](https://openpo.st/changelog-clips/${slug}.mp4)`)
+    .join("\n");
+  const captions = {
+    "analytics-share": "**Share a chart**\nSave a PNG.",
+    "repeat-post": "Repeat ".repeat(200),
+    "client-link": "Invite ".repeat(200),
+  };
+  for (const mode of ["publish", "edit-and-clips"]) {
+    const discord = fakeDiscord(mode);
+    await deliver({ ...release, body }, { ...discord, captions });
+    expect(discord.calls.map((call) => call.method)).toEqual(
+      mode === "publish" ? ["POST", "POST"] : ["GET", "PATCH", "POST"],
+    );
+    const [embed] = discord.calls.at(-2).body.embeds;
+    expect(embed.description.split("\n")[0]).toContain(
+      "[Watch all 29 demos](https://openpo.st/changelog#v9.21.0)",
+    );
+    const data = JSON.parse(discord.calls.at(-1).body.get("payload_json"));
+    expect(data.flags).toBe(4096);
+    expect(data.allowed_mentions.parse).toEqual([]);
+    expect(data.content.length).toBeLessThanOrEqual(2000);
+    expect(data.content).toContain("**1.** **Share a chart** · Save a PNG.");
+    expect(data.content).toContain("**4.** Try poll-options.");
+    expect(data.attachments.map(({ filename }) => filename)).toEqual([
+      "1-analytics-share.mp4",
+      "2-repeat-post.mp4",
+      "3-client-link.mp4",
+      "4-poll-options.mp4",
+    ]);
+    expect(discord.receipts.map(([name]) => name)).toEqual([
+      "Announcement",
+      "analytics-share",
+      "repeat-post",
+      "client-link",
+      "poll-options",
+    ]);
+  }
+  const repair = fakeDiscord("clip");
+  await deliver({ ...release, body }, { ...repair, clip: "extra-23" });
+  expect(repair.calls.map((call) => call.method)).toEqual(["GET", "POST"]);
+  expect(repair.calls[1].body.get("files[0]").name).toBe("extra-23.mp4");
 });
 
 test("long captions wrap to another message before crossing Discord's content limit", async () => {

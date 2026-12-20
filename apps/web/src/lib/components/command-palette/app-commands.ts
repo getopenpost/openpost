@@ -12,7 +12,7 @@ import {
 	ownsAnyOrganization,
 	settingsDestinationIcons
 } from '#lib/settings-navigation.ts';
-import { saveWorkflow } from '#lib/workflows/api.ts';
+import { workflowDraftCreation } from '#lib/workflows/api.ts';
 import type { Workspace } from '#lib/api/client.ts';
 import type { UnsavedChangesContext } from '#lib/unsaved-changes.svelte.ts';
 import type {
@@ -41,16 +41,13 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 		await workspaceCtx.setWorkspace(workspace);
 	}
 
+	const createWorkflowDraft = workflowDraftCreation();
+
 	async function newWorkflow() {
 		const workspaceID = workspaceCtx.currentWorkspace?.id;
 		if (!workspaceID) return;
 		try {
-			const workflow = await saveWorkflow(workspaceID, '', {
-				name: m.workflows_untitled(),
-				description: '',
-				expected_revision: 0,
-				definition: { schema: 1, source: { kind: 'manual' }, steps: [] }
-			});
+			const workflow = await createWorkflowDraft(workspaceID);
 			await goto(resolveAppPath(`/workflows/${workflow.id}`));
 		} catch (cause) {
 			showToast(cause instanceof Error ? cause.message : m.workflows_operation_failed(), 'error');

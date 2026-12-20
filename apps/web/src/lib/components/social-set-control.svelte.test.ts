@@ -341,6 +341,33 @@ describe('Social Set request ownership', () => {
 		expect(postMock).not.toHaveBeenCalled();
 	});
 
+	it('retries a lost create until the Social Set changes', async () => {
+		postMock.mockRejectedValue(new Error('Response lost'));
+		getMock.mockResolvedValue(response([]));
+		const screen = await render(SocialSetControl, {
+			workspaceId: 'workspace-a',
+			accounts: [],
+			onApply: vi.fn()
+		});
+		await openManager(screen);
+		const name = screen.getByRole('textbox', { name: 'Set name' });
+		const save = screen.getByRole('dialog').getByRole('button', { name: 'Save' });
+		await name.fill('Launch');
+		await save.click();
+		await expect.element(screen.getByText('Response lost')).toBeVisible();
+		await save.click();
+		await name.fill('Updates');
+		await save.click();
+
+		expect(postMock).toHaveBeenCalledTimes(3);
+		const [first, retry, edited] = postMock.mock.calls.map(([, request]) => request);
+		expect(first.params?.header?.['Idempotency-Key']).toBeTruthy();
+		expect(retry).toEqual(first);
+		expect(edited.params.header['Idempotency-Key']).not.toBe(
+			first.params.header['Idempotency-Key']
+		);
+	});
+
 	it('does not refresh or apply an old Social Set save in a new Workspace', async () => {
 		const save = deferred<{
 			data: SocialSet;
@@ -360,6 +387,7 @@ describe('Social Set request ownership', () => {
 		await screen.getByRole('textbox', { name: 'Set name' }).fill('Workspace A set');
 		await screen.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
 		expect(postMock).toHaveBeenCalledWith('/social-sets', {
+			params: { header: { 'Idempotency-Key': expect.any(String) } },
 			body: {
 				workspace_id: 'workspace-a',
 				name: 'Workspace A set',

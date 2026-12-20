@@ -1,5 +1,5 @@
-import type { HttpClient } from "../client.js";
-import type { SocialSet } from "../types.js";
+import { createHeaders, type CreateOptions, type HttpClient } from "../client.js";
+import type { CreateSocialSetInput, SocialSet } from "../types.js";
 
 /** Social Sets: saved groups of accounts with destination defaults. */
 export class SocialSets {
@@ -10,6 +10,13 @@ export class SocialSets {
     return (await this.http.get("/api/v1/social-sets", {
       query: { workspace_id: workspaceId },
     })) as SocialSet[];
+  }
+
+  /** Create a Social Set with account defaults. Reuse the key for an identical retry. */
+  async create(input: CreateSocialSetInput, options?: CreateOptions): Promise<SocialSet> {
+    return (await this.http.post("/api/v1/social-sets", input, {
+      headers: createHeaders(options),
+    })) as SocialSet;
   }
 
   /** Returns one Social Set. */

@@ -58,6 +58,22 @@ describe("HttpClient", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("keeps the API problem code alongside the SDK category and validation fields", async () => {
+    const problem = {
+      code: "validation_failed",
+      detail: "Check the limit",
+      errors: [{ location: "query.limit", message: "Too large" }],
+    };
+    const fetch = vi.fn(async () => jsonResponse(problem, 422));
+    const http = new HttpClient({ baseUrl: "https://example.test", token: "tok", fetch });
+    await expect(http.get("/api/v1/publications")).rejects.toMatchObject({
+      status: 422,
+      code: "validation",
+      problemCode: "validation_failed",
+      details: problem,
+    });
+  });
+
   it("maps HTTP statuses to typed error codes", async () => {
     const fetch = vi.fn(async () => jsonResponse({ title: "Nope", detail: "Gone" }, 404));
     const http = new HttpClient({ baseUrl: "https://example.test", token: "tok", fetch });

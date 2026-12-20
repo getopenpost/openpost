@@ -157,6 +157,13 @@ export class OpenPostError extends Error {
     );
   }
 
+  /** Stable API problem code, when a server supplied one. The SDK category stays in `code`. */
+  get problemCode(): string | undefined {
+    if (this.status === undefined || !isRecord(this.details)) return undefined;
+    const value = this.details["code"];
+    return typeof value === "string" && value ? value : undefined;
+  }
+
   /** Retry guidance derived from `code`. */
   get disposition(): OpenPostRetryDisposition {
     return dispositionFor(this.code);
@@ -167,6 +174,7 @@ export class OpenPostError extends Error {
     name: string;
     message: string;
     code: OpenPostErrorCode;
+    problemCode: string | undefined;
     status: number | undefined;
     retryAfterMs: number | undefined;
     disposition: OpenPostRetryDisposition;
@@ -176,6 +184,7 @@ export class OpenPostError extends Error {
       name: this.name,
       message: this.message,
       code: this.code,
+      problemCode: this.problemCode,
       status: this.status,
       retryAfterMs: this.retryAfterMs,
       disposition: this.disposition,

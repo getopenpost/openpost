@@ -47,6 +47,28 @@ const SDK_TYPES = [
   { sdk: "MentionCandidate", schema: "MentionCandidate" },
   { sdk: "PrepareMediaImageInput", schema: "PrepareMediaImageBody" },
 
+  { sdk: "ValidationIssue", schema: "ValidationIssue" },
+  { sdk: "PostValidation", schema: "PublicationValidationOutputBody" },
+  { sdk: "CapabilityMatrix", schema: "CapabilitiesOutputBody" },
+  { sdk: "Capability", schema: "Capability" },
+  { sdk: "MediaConstraint", schema: "MediaConstraint" },
+  { sdk: "TextConstraint", schema: "TextConstraint" },
+  { sdk: "SettingDefinition", schema: "SettingDefinition" },
+  { sdk: "SettingNotice", schema: "SettingNotice" },
+  { sdk: "SettingCondition", schema: "SettingCondition" },
+  { sdk: "ReadinessDecision", schema: "Decision" },
+  {
+    sdk: "ResolveCapabilitySegmentInput",
+    schema: "ResolveCapabilitySegmentInput",
+  },
+  { sdk: "ResolveCapabilitiesInput", schema: "ResolveCapabilitiesInputBody" },
+  { sdk: "ResolvedCapabilities", schema: "ResolveCapabilitiesOutputBody" },
+  { sdk: "PublishingOption", schema: "DestinationOption" },
+  { sdk: "PublishingOptionsPage", schema: "PublishingOptionsOutputBody" },
+  { sdk: "ProviderInfo", schema: "ProviderInfo" },
+  { sdk: "CreateSocialSetInput", schema: "CreateSocialSetInputBody" },
+  { sdk: "SocialSetAccountInput", schema: "SocialSetAccountInput" },
+  { sdk: "SocialSet", schema: "SocialSetResponse" },
   { sdk: "SocialAccount", schema: "AccountResponse" },
   { sdk: "Post", schema: "PublicationResponse" },
   { sdk: "PostVariant", schema: "RenditionResponse" },
@@ -57,6 +79,9 @@ const SDK_TYPES = [
 // Stable optional contract fields the acceptance criteria require even though
 // the schema does not mark them required.
 const REQUIRED_OPTIONALS: Record<string, string[]> = {
+  ValidationIssue: ["parameters", "output_profile", "segment_id", "scope", "scope_id", "media_id"],
+  SettingDefinition: ["options_source", "constraints", "option_rules"],
+  Capability: ["settings", "notices", "validation_categories"],
   PostVariantSegmentInput: ["source_overrides", "settings", "media_inherited", "media"],
   PostVariantSourceOverride: ["mentions", "body_override"],
   Post: ["segments", "media", "social_set_id", "creation_preset"],

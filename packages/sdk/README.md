@@ -59,7 +59,31 @@ await openpost.posts.retryFailed(draft.id);
 const events = await openpost.posts.events(draft.id);
 ```
 
+## List posts, jobs, media and Inbox items
+
+`posts.list()` and `jobs.list()` return arrays. Use `listPage()` for continuation, and keep the same filters on each request. Pass `next_cursor` as `cursor` for newest-first results. Calendar queries use `next_offset` as `offset`.
+
+```ts
+const query = {
+  workspace_id: openpost.workspaceId(),
+  search: "launch",
+  limit: 50,
+};
+let page = await openpost.posts.listPage(query);
+for (;;) {
+  for (const post of page.items) console.log(post.id, post.title);
+  if (!page.next_cursor) break;
+  page = await openpost.posts.listPage({ ...query, cursor: page.next_cursor });
+}
+```
+
+Use `created_from` and `created_before` for creation times, or `calendar_from` and `calendar_before` together for calendar dates. Both ranges use RFC 3339 timestamps and exclude the upper bound. Set `calendar_order: true` to list all dated posts earliest first. For jobs, `run_from` and `run_before` filter scheduled runs. Use `category: "publishing"` for delivery jobs. Job cursor pages report a total of zero, so keep the first page's count.
+
+Posts, post events, jobs and media accept limits from 1 to 200. Use `posts.eventsPage(id, { cursor })` for older events. For Inbox items, use `inbox.list({ workspace_id, search, triage_filter: "needs_reply" })` and follow `next_cursor`. Inbox and publishing options accept limits from 1 to 100.
+
 ## Media
+
+`media.list(workspaceId, { search: "cover", type: "image", offset: 0, limit: 50 })` returns `media` and `total`. Increase the offset by the number of items received until it reaches the total or the page is empty. A numeric second argument still sets the limit.
 
 `upload()` hides the three-step session flow: reserve the row, PUT the bytes to the storage target, then complete. Bytes go to external storage targets without the API token.
 
@@ -85,6 +109,28 @@ const qrDataUrl = await openpost.links.qr("ws_...", link.id, "svg");
 const report = await openpost.links.report("ws_...", { link_id: link.id, days: 7 });
 ```
 
+## Publishing rules and collaborator lookup
+
+`openpost.capabilities.list()` returns all profiles and the publishing rules for each provider and format. Resolve the draft to check a connected account's settings and readiness. For Instagram collaborator lookup, use the source the account returns and search for one exact professional username.
+
+```ts
+const accountId = "acc_...";
+const { accounts: resolved } = await openpost.capabilities.resolve({
+  account_ids: [accountId],
+  requested_output_profiles: { [accountId]: "instagram.feed" },
+  segments: [{ id: "cover", media: [{ media_id: asset.id }] }],
+});
+const field = resolved[0]?.settings?.find((setting) => setting.key === "collaborators");
+if (field?.options_source) {
+  const page = await openpost.accounts.publishingOptions(accountId, field.options_source, {
+    search: "@studio",
+  });
+  console.log(page.options);
+}
+```
+
+When the field has no `options_source`, skip lookup. You can still enter the username manually when the field is available. Check `posts.validate(id)` before publishing. Issues include the affected scope, segment, media and field when available. With `throwOnInvalid: true`, the error's `details` retains all issues, including warnings.
+
 ## Accounts, Social Sets, jobs
 
 ```ts
@@ -96,6 +142,8 @@ const failedJobs = await openpost.jobs.list({
   status: "failed",
 });
 ```
+
+To retry creation after a lost response, pass `{ idempotencyKey }` as the second argument to `workspaces.create(name)` or `socialSets.create({ workspace_id, name, accounts })` on a server that supports replay. Store a unique key before the first request. Reuse it with the same input within 24 hours. The SDK never retries writes automatically.
 
 Post responses expose `creation_source`. Records created through this package use `sdk`.
 
@@ -116,8 +164,10 @@ try {
 Every error carries a `disposition` automation can switch on (`never` |
 `after-delay` | `after-reconnect` | `reconcile-first`). `reconcile-first`
 means the request may have executed: re-read state before retrying, never
-blind-retry. `toJSON()` serializes the code, status, disposition, and
-details.
+blind-retry. For HTTP failures, `problemCode` preserves the API’s specific
+code, such as `validation_failed`. The SDK’s broader category stays in
+`code`. Use `details` for field errors. `toJSON()` includes both codes,
+the status, disposition and details.
 
 | Code             | HTTP      | Disposition       | Retry?                                  |
 | ---------------- | --------- | ----------------- | --------------------------------------- |

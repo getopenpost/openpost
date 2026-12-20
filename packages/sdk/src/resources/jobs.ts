@@ -1,4 +1,5 @@
-import type { HttpClient, QueryValue } from "../client.js";
+import type { HttpClient } from "../client.js";
+import { listPage, type ListPage } from "../pagination.js";
 import type { Job, ListJobsQuery, WaitOptions } from "../types.js";
 import { waitForJob } from "../wait.js";
 
@@ -10,13 +11,12 @@ export class Jobs {
 
   /** Lists jobs, filtered by workspace and status. */
   async list(query: ListJobsQuery = {}): Promise<Job[]> {
-    const params: Record<string, QueryValue> = {
-      workspace_id: query.workspace_id,
-      status: query.status,
-      limit: query.limit,
-      offset: query.offset,
-    };
-    return (await this.http.get("/api/v1/jobs", { query: params })) as Job[];
+    return (await this.listPage(query)).items;
+  }
+
+  /** Follow next_cursor for older jobs. */
+  async listPage(query: ListJobsQuery = {}): Promise<ListPage<Job>> {
+    return listPage(this.http, "/api/v1/jobs", { ...query });
   }
 
   /** Returns one job. */

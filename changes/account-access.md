@@ -6,4 +6,5 @@
 
 ### Fixed
 
+- The language picker scrolls out of the way on small sign-in screens.
 - When you connect an account, error messages stay clear of the dismiss button at larger text sizes. Keyboard focus stays visible as you move between invalid fields.

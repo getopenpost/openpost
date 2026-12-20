@@ -17,7 +17,7 @@ func mcpPrepareMediaImageTool() mcpOperationDefinition {
 		"name": mcpToolPrepareImage, "title": "Fit image to destination",
 		"description": "Create a separate ready image derivative fitted to a connected account and destination format. Retains the original. Explicitly use the returned media ID to attach the fitted copy; it never replaces an attachment or publishes a post. Animated images are rejected rather than flattened.",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{
-			"media_id": map[string]any{"type": "string"}, "account_id": map[string]any{"type": "string"}, "output_profile": map[string]any{"type": "string", "description": "Explicit format from resolve-capabilities, for example instagram.feed."}, "alt_text": map[string]any{"type": "string", "maxLength": 2000}, "settings": map[string]any{"type": "object", "description": "Destination settings used when resolving limits."},
+			"media_id": map[string]any{"type": "string"}, "account_id": map[string]any{"type": "string"}, "output_profile": map[string]any{"type": "string", "description": "Explicit format from resolve_publishing_capabilities, for example instagram.feed."}, "alt_text": map[string]any{"type": "string", "maxLength": 2000}, "settings": map[string]any{"type": "object", "description": "Destination settings used when resolving limits."},
 		}, "required": []string{"media_id", "account_id", "output_profile"}, "additionalProperties": false},
 	}, mcpOperationExecute, false, false)
 }

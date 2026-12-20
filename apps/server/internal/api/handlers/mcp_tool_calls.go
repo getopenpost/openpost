@@ -291,7 +291,7 @@ func (h *MCPHandler) callMCPOperation(ctx context.Context, userID, operation str
 		return h.callTrackedLinkTool(ctx, userID, operation, args)
 	case mcpToolWorkspaces, mcpToolProviders, mcpToolSearchDocs:
 		return h.callReadOnlyGlobalTool(ctx, userID, operation, args)
-	case mcpToolLookupMentions, mcpToolAccounts, mcpToolListMedia, mcpToolReadiness, mcpToolPostMetrics, mcpToolDashboardLink:
+	case mcpToolResolveCapabilities, mcpToolSearchOptions, mcpToolListJobs, mcpToolLookupMentions, mcpToolAccounts, mcpToolListMedia, mcpToolReadiness, mcpToolPostMetrics, mcpToolDashboardLink:
 		return h.callReadOnlyWorkspaceTool(ctx, userID, operation, args)
 	case mcpToolRenderWidget:
 		return h.renderSchedulerWidget(args)
@@ -376,6 +376,12 @@ func (h *MCPHandler) callPublicationTool(ctx context.Context, userID, toolName s
 
 func (h *MCPHandler) callReadOnlyWorkspaceTool(ctx context.Context, userID, toolName string, args map[string]any) (any, *mcpError) {
 	switch toolName {
+	case mcpToolResolveCapabilities:
+		return h.resolveMCPCapabilities(ctx, userID, args)
+	case mcpToolSearchOptions:
+		return h.searchMCPOptions(ctx, userID, args)
+	case mcpToolListJobs:
+		return h.listMCPJobs(ctx, userID, args)
 	case mcpToolLookupMentions:
 		return h.lookupMCPMentions(ctx, userID, args)
 	case mcpToolAccounts:

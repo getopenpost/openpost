@@ -949,7 +949,7 @@ func (commands publicationApplication) validateForEnqueue(ctx context.Context, u
 	if err != nil {
 		return err
 	}
-	return publicationValidationError(issues)
+	return publicationApplicationError(publicationValidationError(issues))
 }
 
 func (commands publicationApplication) RetryRendition(

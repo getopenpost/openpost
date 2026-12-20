@@ -193,6 +193,10 @@ func (h *MCPHandler) listPublications(ctx context.Context, userID string, args m
 		ActivityBucket string `json:"activity_bucket"`
 		ContentProfile string `json:"content_profile"`
 		Platform       string `json:"platform"`
+		CreatedFrom    string `json:"created_from"`
+		CreatedBefore  string `json:"created_before"`
+		CalendarOrder  bool   `json:"calendar_order"`
+		Offset         int    `json:"offset"`
 		CalendarFrom   string `json:"calendar_from"`
 		CalendarBefore string `json:"calendar_before"`
 		Limit          int    `json:"limit"`
@@ -201,18 +205,20 @@ func (h *MCPHandler) listPublications(ctx context.Context, userID string, args m
 	if err := decodeMCPArguments(args, &input); err != nil {
 		return nil, &mcpError{Code: -32602, Message: "invalid list_posts arguments"}
 	}
-	limit := input.Limit
-	if limit <= 0 {
-		limit = 20
+	calendar := input.CalendarOrder || strings.TrimSpace(input.CalendarFrom) != ""
+	if input.Offset != 0 && !calendar {
+		return nil, &mcpError{Code: mcpCodeInvalidParams, Message: "offset requires calendar_order or a calendar range. Use cursor for newest-first results."}
 	}
-	if limit > 100 {
-		limit = 100
+	limit := input.Limit
+	if limit == 0 {
+		limit = 20
 	}
 	handler := h.publicationHandler()
 	page, err := handler.publicationApplication().List(ctx, userID, ListPublicationsInput{
 		WorkspaceID: input.WorkspaceID, Status: input.Status, ActivityBucket: input.ActivityBucket, Search: input.Search,
 		ContentProfile: input.ContentProfile, Platform: input.Platform,
-		CalendarFrom: input.CalendarFrom, CalendarBefore: input.CalendarBefore,
+		CreatedFrom: input.CreatedFrom, CreatedBefore: input.CreatedBefore,
+		CalendarOrder: input.CalendarOrder, CalendarFrom: input.CalendarFrom, CalendarBefore: input.CalendarBefore, Offset: input.Offset,
 		Limit: limit, Cursor: strings.TrimSpace(input.Cursor),
 	})
 	if err != nil {
@@ -226,18 +232,18 @@ func (h *MCPHandler) listPublications(ctx context.Context, userID string, args m
 		publications = append(publications, mcpPublicationStatusFromResponse(publication))
 	}
 	text := fmt.Sprintf("Found %d posts.", len(publications))
-	if page.HasMore {
-		text = fmt.Sprintf("Found %d posts; more are available. Repeat the request with cursor %q while has_more is true.", len(publications), page.NextCursor)
+	result := map[string]any{
+		"posts": publications, "has_more": page.HasMore, "next_cursor": page.NextCursor, "total_count": page.TotalCount,
 	}
-	return map[string]any{
-		"content": []mcpContent{{Type: "text", Text: text}},
-		"structuredContent": map[string]any{
-			"posts":       publications,
-			"has_more":    page.HasMore,
-			"next_cursor": page.NextCursor,
-			"total_count": page.TotalCount,
-		},
-	}, nil
+	if page.HasMore {
+		if calendar {
+			result["next_offset"] = page.NextOffset
+			text = fmt.Sprintf("Found %d posts. Repeat the same calendar request with offset %d.", len(publications), page.NextOffset)
+		} else {
+			text = fmt.Sprintf("Found %d posts. Repeat the same request with cursor %q.", len(publications), page.NextCursor)
+		}
+	}
+	return map[string]any{"content": []mcpContent{{Type: "text", Text: text}}, "structuredContent": result}, nil
 }
 
 func (h *MCPHandler) visiblePublication(ctx context.Context, userID, publicationID string) (PublicationResponse, *mcpError) {
@@ -541,12 +547,12 @@ func (h *MCPHandler) validatePublication(ctx context.Context, userID string, arg
 	}
 	issues, err := h.publicationHandler().publicationApplication().Validate(ctx, userID, input.PublicationID)
 	if err != nil {
-		return nil, &mcpError{Code: -32603, Message: "failed to validate post"}
+		return nil, publicationMutationMCPError(err, "failed to validate post")
 	}
 	valid := !hasBlockingIssues(issues)
 	text := fmt.Sprintf("Post validation found %d issue(s).", len(issues))
 	if !valid {
-		text = fmt.Sprintf("Post validation failed with %d issue(s); call get_post for the current delivery state and retry_failed_variants once the issues are fixed.", len(issues))
+		text = fmt.Sprintf("Post validation failed with %d issue(s). Fix the blocking issues and run validate_post again.", len(issues))
 	}
 	return map[string]any{
 		"content": []mcpContent{{Type: "text", Text: text}},
@@ -563,7 +569,7 @@ func (h *MCPHandler) schedulePublication(ctx context.Context, userID string, arg
 		return nil, rpcErr
 	}
 	if mcpDryRunFromArgs(args) {
-		if _, err := h.publicationHandler().publicationApplication().Validate(ctx, userID, publicationID); err != nil {
+		if err := h.publicationHandler().publicationApplication().validateForEnqueue(ctx, userID, publicationID); err != nil {
 			return nil, publicationMutationMCPError(err, "failed to validate post")
 		}
 		return h.mcpPostResult(ctx, userID, publicationID, "Post schedule validated: "+publicationID, "", args)
@@ -645,7 +651,7 @@ func (h *MCPHandler) publishPublicationNow(ctx context.Context, userID string, a
 		return nil, rpcErr
 	}
 	if mcpDryRunFromArgs(args) {
-		if _, err := h.publicationHandler().publicationApplication().Validate(ctx, userID, publicationID); err != nil {
+		if err := h.publicationHandler().publicationApplication().validateForEnqueue(ctx, userID, publicationID); err != nil {
 			return nil, publicationMutationMCPError(err, "failed to validate post")
 		}
 		return h.mcpPostResult(ctx, userID, publicationID, "Post publish validated: "+publicationID, "", args)

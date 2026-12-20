@@ -33,13 +33,15 @@ Review next week's scheduled posts in the Personal workspace. Group them by dest
 
 Read access is enough. A read-only connection also offers the `review_schedule` prompt, which takes `workspace_id` and an optional `window`.
 
+For a date range, call `list_posts` with `calendar_from` and `calendar_before`. The start is inclusive and the end is exclusive. While `has_more` is true, keep the same dates and pass `next_offset` as `offset`. For newest-first lists without a calendar filter, pass `next_cursor` as `cursor`.
+
 ## Check provider readiness
 
 ```text
 Check whether the Company workspace and its LinkedIn account are ready to publish an image post. Report each blocker without changing settings.
 ```
 
-Run this before planning work for a new destination, so the assistant does not draft for a disconnected account, unavailable provider or unsupported format.
+Use `get_provider_readiness` to check the connection. For a specific draft, pass the workspace, account IDs and post segments to `resolve_publishing_capabilities`. If a setting returns an `options_source`, use it as the source for `search_account_publishing_options` to find choices such as boards or playlists.
 
 ## Write from saved inspiration
 
@@ -123,7 +125,9 @@ Start with read access:
 Inspect Post post_123, its variants, and lifecycle events. Explain which destinations succeeded or failed and quote the saved failure reason. Do not retry anything.
 ```
 
-`list_posts` already summarizes failures per post as `failed_variant_count` with a curated `error_kind`, `error_action` and `error_message`. The assistant reads `get_post` for full delivery detail and `list_post_events` for the history.
+Use `list_jobs` with `category: "publishing"` to find delivery jobs. Narrow the results with `status`, `run_from` and `run_before`.
+
+`list_posts` summarizes failures per post as `failed_variant_count` with a curated `error_kind`, `error_action` and `error_message`. The assistant reads `get_post` for full delivery detail and `list_post_events` for the history.
 
 Grant `mcp:full` only when you want a correction or a retry with `retry_failed_variants` or `retry_variant`.
 

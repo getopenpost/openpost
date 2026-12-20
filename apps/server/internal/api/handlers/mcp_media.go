@@ -59,13 +59,27 @@ type mcpMedia struct {
 }
 
 type mcpListMediaInput struct {
-	WorkspaceID string `json:"workspace_id"`
-	Limit       int    `json:"limit"`
-	Filter      string `json:"filter"`
-	Cursor      string `json:"cursor"`
+	WorkspaceID string `json:"workspace_id" minLength:"1"`
+	Limit       int    `json:"limit,omitempty" minimum:"1" maximum:"100" doc:"Maximum items per page. Defaults to 20."`
+	Cursor      string `json:"cursor,omitempty" doc:"Pass next_cursor with all filters unchanged."`
+	Filter      string `json:"filter,omitempty" enum:"all,favorites,used,unused"`
+	Search      string `json:"search,omitempty" doc:"Search filename, alt text and tags."`
+	Type        string `json:"type,omitempty" doc:"Dominant media type."`
+	Source      string `json:"source,omitempty" doc:"Media provenance."`
+	AssetKind   string `json:"asset_kind,omitempty" doc:"Asset role. Defaults to library."`
+	Lifecycle   string `json:"lifecycle,omitempty" enum:"library,temporary,trash,all" doc:"Defaults to library."`
+	Aspect      string `json:"aspect,omitempty" enum:"square,portrait,landscape"`
+	TagID       string `json:"tag_id,omitempty"`
+	TagIDs      string `json:"tag_ids,omitempty" doc:"Comma-separated tag IDs. Media must have every selected tag."`
+	Untagged    bool   `json:"untagged,omitempty"`
+	MinWidth    int    `json:"min_width,omitempty" minimum:"0"`
+	MinHeight   int    `json:"min_height,omitempty" minimum:"0"`
+	MaxWidth    int    `json:"max_width,omitempty" minimum:"0"`
+	MaxHeight   int    `json:"max_height,omitempty" minimum:"0"`
+	DateFrom    string `json:"date_from,omitempty" format:"date" doc:"Created on or after this UTC date."`
+	DateTo      string `json:"date_to,omitempty" format:"date" doc:"Created on or before this UTC date."`
 }
 
-//nolint:gocyclo // Cursor, filter, count, and usage checks each preserve a distinct API error.
 func (h *MCPHandler) listMedia(ctx context.Context, userID string, args map[string]any) (any, *mcpError) {
 	var input mcpListMediaInput
 	if err := decodeMCPArguments(args, &input); err != nil {
@@ -90,35 +104,24 @@ func (h *MCPHandler) listMedia(ctx context.Context, userID string, args map[stri
 		cursor = &parsed
 	}
 
-	filter := strings.TrimSpace(input.Filter)
-	applyMediaFilter := func(query *bun.SelectQuery) (*bun.SelectQuery, *mcpError) {
-		switch filter {
-		case "", "all":
-		case "favorites", "used", "unused":
-			query = applyListMediaFeatureFilter(query, &ListMediaInput{Filter: filter})
-		default:
-			return nil, &mcpError{Code: -32602, Message: "filter must be one of all, favorites, used, or unused"}
-		}
-		query = query.Where("workspace_id = ?", input.WorkspaceID)
-		return excludeRetiredMediaReservations(query), nil
+	if h.mediaHandler == nil {
+		return nil, &mcpError{Code: mcpCodeInternal, Message: "media library is unavailable"}
 	}
-
-	countQuery := h.db.NewSelect().Model((*models.MediaAttachment)(nil))
-	countQuery, rpcErr := applyMediaFilter(countQuery)
-	if rpcErr != nil {
-		return nil, rpcErr
+	query, err := h.mediaHandler.buildListMediaQuery(&ListMediaInput{
+		WorkspaceID: input.WorkspaceID, Filter: input.Filter, Search: input.Search, Type: input.Type, Source: input.Source,
+		AssetKind: input.AssetKind, Lifecycle: input.Lifecycle, Aspect: input.Aspect,
+		TagID: input.TagID, TagIDs: input.TagIDs, Untagged: input.Untagged,
+		MinWidth: input.MinWidth, MinHeight: input.MinHeight, MaxWidth: input.MaxWidth, MaxHeight: input.MaxHeight,
+		DateFrom: input.DateFrom, DateTo: input.DateTo,
+	})
+	if err != nil {
+		return nil, mcpErrorFromProblem(err)
 	}
-	total, err := countQuery.Count(ctx)
-	if err != nil && err != sql.ErrNoRows {
-		return nil, &mcpError{Code: -32603, Message: "failed to list media"}
+	total, err := query.Count(ctx)
+	if err != nil {
+		return nil, &mcpError{Code: mcpCodeInternal, Message: "failed to count media"}
 	}
-
 	var rows []models.MediaAttachment
-	query := h.db.NewSelect().Model(&rows)
-	query, rpcErr = applyMediaFilter(query)
-	if rpcErr != nil {
-		return nil, rpcErr
-	}
 	query = query.Order("created_at DESC", "id DESC")
 	if cursor != nil {
 		query = query.Where("(created_at, id) < (?, ?)", cursor.Timestamp, cursor.ID)
@@ -127,6 +130,10 @@ func (h *MCPHandler) listMedia(ctx context.Context, userID string, args map[stri
 	if err != nil && err != sql.ErrNoRows {
 		return nil, &mcpError{Code: -32603, Message: "failed to list media"}
 	}
+	return h.mcpMediaPage(ctx, input.WorkspaceID, rows, limit, total)
+}
+
+func (h *MCPHandler) mcpMediaPage(ctx context.Context, workspaceID string, rows []models.MediaAttachment, limit int, total int64) (any, *mcpError) {
 	hasMore := len(rows) > limit
 	if hasMore {
 		rows = rows[:limit]
@@ -135,7 +142,7 @@ func (h *MCPHandler) listMedia(ctx context.Context, userID string, args map[stri
 	for _, row := range rows {
 		mediaIDs = append(mediaIDs, row.ID)
 	}
-	summaries, err := mediaUsageSummariesWithDB(ctx, h.db, input.WorkspaceID, mediaIDs)
+	summaries, err := mediaUsageSummariesWithDB(ctx, h.db, workspaceID, mediaIDs)
 	if err != nil {
 		return nil, &mcpError{Code: -32603, Message: "failed to check media usage"}
 	}

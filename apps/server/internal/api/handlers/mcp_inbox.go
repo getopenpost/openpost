@@ -25,7 +25,14 @@ func mcpInboxTools() []mcpOperationDefinition {
 	text := func() map[string]any { return map[string]any{"type": "string"} }
 	boolean := func() map[string]any { return map[string]any{"type": "boolean"} }
 	filters := func() map[string]any {
-		return map[string]any{"workspace_id": text(), "kind": map[string]any{"type": "string", "enum": []string{"comment", "mention", "review"}}, "platform": text(), "account_id": text(), "post_id": map[string]any{"type": "string", "description": "Only items on this post."}, "archived": boolean(), "follow_up_only": boolean()}
+		return map[string]any{
+			"workspace_id": text(), "platform": text(), "account_id": text(),
+			"kind":          map[string]any{"type": "string", "enum": []string{"comment", "mention", "review"}},
+			"search":        map[string]any{"type": "string", "maxLength": 200, "description": "Match text, author name or handle, ignoring case."},
+			"triage_filter": map[string]any{"type": "string", "enum": []string{"needs_reply", "leads", "questions", "support", "suspected_spam"}},
+			"post_id":       map[string]any{"type": "string", "description": "Only items on this post."},
+			"archived":      boolean(), "follow_up_only": boolean(),
+		}
 	}
 	tool := func(name, title, description string, properties map[string]any, required []string, mode mcpOperationMode) mcpOperationDefinition {
 		return mcpOperationDescriptor(map[string]any{"name": name, "title": title, "description": description,
@@ -51,6 +58,8 @@ type mcpInboxInput struct {
 	Platform          string   `json:"platform"`
 	AccountID         string   `json:"account_id"`
 	PublicationID     string   `json:"post_id"`
+	Search            string   `json:"search"`
+	TriageFilter      string   `json:"triage_filter"`
 	Archived          *bool    `json:"archived"`
 	UnreadOnly        bool     `json:"unread_only"`
 	FollowUpOnly      bool     `json:"follow_up_only"`
@@ -80,7 +89,7 @@ func (h *MCPHandler) callInboxTool(ctx context.Context, userID, name string, arg
 	}
 	body, err := h.executeInboxTool(ctx, name, input)
 	if err != nil {
-		return nil, &mcpError{Code: -32602, Message: err.Error()}
+		return nil, mcpErrorFromProblem(err)
 	}
 	encoded, err := json.Marshal(body)
 	if err != nil {
@@ -94,7 +103,11 @@ func (h *MCPHandler) executeInboxTool(ctx context.Context, name string, input mc
 	archived := input.Archived != nil && *input.Archived
 	switch name {
 	case mcpToolInboxList:
-		out, err := handler.listEngagement(ctx, &ListEngagementInput{WorkspaceID: input.WorkspaceID, Kind: input.Kind, Platform: input.Platform, AccountID: input.AccountID, PublicationID: input.PublicationID, Archived: archived, UnreadOnly: input.UnreadOnly, FollowUpOnly: input.FollowUpOnly, Limit: input.Limit, Cursor: input.Cursor})
+		out, err := handler.listEngagement(ctx, &ListEngagementInput{
+			WorkspaceID: input.WorkspaceID, Kind: input.Kind, Platform: input.Platform,
+			AccountID: input.AccountID, PublicationID: input.PublicationID, Search: input.Search, TriageFilter: input.TriageFilter,
+			Archived: archived, UnreadOnly: input.UnreadOnly, FollowUpOnly: input.FollowUpOnly, Limit: input.Limit, Cursor: input.Cursor,
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -123,7 +136,10 @@ func (h *MCPHandler) executeInboxTool(ctx context.Context, name string, input mc
 		return map[string]any{"updated": err == nil}, err
 	case mcpToolInboxRead:
 		request := &MarkEngagementReadInput{}
-		request.Body.WorkspaceID, request.Body.Kind, request.Body.Platform, request.Body.AccountID, request.Body.PublicationID, request.Body.FollowUpOnly, request.Body.Archived = input.WorkspaceID, input.Kind, input.Platform, input.AccountID, input.PublicationID, input.FollowUpOnly, archived
+		request.Body.WorkspaceID, request.Body.Kind, request.Body.Platform = input.WorkspaceID, input.Kind, input.Platform
+		request.Body.AccountID, request.Body.PublicationID = input.AccountID, input.PublicationID
+		request.Body.FollowUpOnly, request.Body.Archived = input.FollowUpOnly, archived
+		request.Body.Search, request.Body.TriageFilter = input.Search, input.TriageFilter
 		out, err := handler.markEngagementRead(ctx, request)
 		if err != nil {
 			return nil, err

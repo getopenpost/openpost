@@ -59,32 +59,7 @@ func mcpListMediaTool() mcpOperationDefinition {
 		"name":        mcpToolListMedia,
 		"title":       "List media",
 		"description": "Find existing workspace assets before uploading or attaching media. Returns media IDs, file details, processing state, usage, and deletion eligibility in newest-first order, up to limit items per response. Follow next_cursor with the cursor input while has_more is true instead of widening the limit.",
-		"inputSchema": map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"workspace_id": map[string]any{
-					"type":        "string",
-					"description": "Workspace ID returned by list_workspaces.",
-				},
-				"limit": map[string]any{
-					"type":        "integer",
-					"minimum":     1,
-					"maximum":     100,
-					"description": "Maximum media items to return. Defaults to 20.",
-				},
-				"cursor": map[string]any{
-					"type":        "string",
-					"description": "Opaque cursor from a previous response's next_cursor. Repeat all other filters unchanged while paging.",
-				},
-				"filter": map[string]any{
-					"type":        "string",
-					"enum":        []string{"all", "favorites", "used", "unused"},
-					"description": "Optional media filter. Defaults to all.",
-				},
-			},
-			"required":             []string{"workspace_id"},
-			"additionalProperties": false,
-		},
+		"inputSchema": mcpAuthoringSchema[mcpListMediaInput](),
 	}, mcpOperationQuery, false, false)
 }
 
@@ -178,7 +153,7 @@ func mcpListPublicationsTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolListPubs,
 		"title":       "List posts",
-		"description": "Find format-first posts before reading, editing, validating, or scheduling one. Returns matching post summaries in newest-first order, up to limit items per response. Prefer narrow calendar windows and follow next_cursor with the cursor input while has_more is true instead of widening the window. Failed destinations are summarized per post as failed_variant_count with curated error fields; call get_post for full delivery detail and retry_failed_variants to retry safely retryable failures.",
+		"description": "Find format-first posts before reading, editing, validating, or scheduling one. While has_more is true, keep all filters unchanged. Calendar ranges and calendar_order list dated posts earliest first and use next_offset as offset. Other lists show newest posts first and use next_cursor as cursor. Failed destinations are summarized per post as failed_variant_count with curated error fields; call get_post for full delivery detail and retry_failed_variants to retry safely retryable failures.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -187,8 +162,12 @@ func mcpListPublicationsTool() mcpOperationDefinition {
 				"status":          map[string]any{"type": "string", "enum": []string{"draft", "ready", "scheduled", "publishing", "published", "failed"}, "description": "Optional post status filter."},
 				"content_profile": map[string]any{"type": "string", "enum": []string{"short_text", "thread", "link_share", "image_post", "carousel", "story", "short_video", "long_video"}, "description": "Optional content profile filter."},
 				"platform":        map[string]any{"type": "string", "description": "Optional destination platform filter, such as x, linkedin, or youtube."},
-				"calendar_from":   map[string]any{"type": "string", "format": "date-time", "description": "Include calendar occurrences at or after this RFC3339 timestamp."},
-				"calendar_before": map[string]any{"type": "string", "format": "date-time", "description": "Include calendar occurrences before this RFC3339 timestamp."},
+				"calendar_order":  map[string]any{"type": "boolean", "description": "List dated posts earliest first, even without calendar bounds."},
+				"created_from":    map[string]any{"type": "string", "format": "date-time", "description": "Created at or after this time. Cannot be combined with calendar filters."},
+				"created_before":  map[string]any{"type": "string", "format": "date-time", "description": "Created before this time. Cannot be combined with calendar filters."},
+				"offset":          map[string]any{"type": "integer", "minimum": 0, "description": "Use next_offset for calendar pages only."},
+				"calendar_from":   map[string]any{"type": "string", "format": "date-time", "description": "Include occurrences at or after this time. Requires calendar_before."},
+				"calendar_before": map[string]any{"type": "string", "format": "date-time", "description": "Include occurrences before this time. Requires calendar_from."},
 				"activity_bucket": map[string]any{"type": "string", "enum": []string{"scheduled", "published", "failed", "draft"}, "description": "Optional calendar-compatible activity bucket."},
 				"limit":           map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum posts to return. Defaults to 20."},
 				"cursor":          map[string]any{"type": "string", "description": "Opaque cursor from a previous response's next_cursor. Repeat all other filters unchanged while paging."},
@@ -958,6 +937,7 @@ func mcpToolOutputSchema(toolName string) map[string]any {
 		return mcpStructuredOutputSchema(map[string]any{
 			"posts":       mcpArraySchema(mcpOpenObjectSchema()),
 			"has_more":    map[string]any{"type": "boolean"},
+			"next_offset": map[string]any{"type": "integer", "description": "Pass as offset for the next calendar page."},
 			"next_cursor": map[string]any{"type": "string"},
 			"total_count": map[string]any{"type": "integer"},
 		}, "posts")
@@ -1032,6 +1012,12 @@ func mcpToolOutputSchema(toolName string) map[string]any {
 		return mcpAuthoringSchema[mcpLinkQR]()
 	case mcpToolLinkReport:
 		return mcpAuthoringSchema[trackedlinks.TrackedLinkReport]()
+	case mcpToolListJobs:
+		return mcpAuthoringSchema[mcpJobPage]()
+	case mcpToolResolveCapabilities:
+		return mcpStructuredOutputSchema(map[string]any{"accounts": mcpArraySchema(mcpOpenObjectSchema())}, "accounts")
+	case mcpToolSearchOptions:
+		return mcpStructuredOutputSchema(map[string]any{"options": mcpArraySchema(mcpAuthoringSchema[platform.DestinationOption]()), "next_cursor": map[string]any{"type": "string"}}, "options")
 	case mcpToolLookupMentions:
 		return mcpStructuredOutputSchema(map[string]any{"candidates": mcpArraySchema(mcpAuthoringSchema[platform.MentionCandidate]()), "mode": map[string]any{"type": "string", "enum": []string{"accounts", "exact_company"}}}, "candidates", "mode")
 	case mcpToolPrepareImage:

@@ -785,6 +785,10 @@ func TestMCPToolFailuresAreToolResultsAndProtocolErrorsStayJSONRPC(t *testing.T)
 	code, _ = mcpToolFailure(t, missing)
 	require.Equal(t, "not_found", code)
 
+	validation := mcpCallOperation(t, srv, "web-token", "missing-validation", mcpToolValidatePub, map[string]any{"post_id": "missing"})
+	code, _ = mcpToolFailure(t, validation)
+	require.Equal(t, "not_found", code)
+
 	unknown := mcpCallOperation(t, srv, "web-token", "unknown-tool", "no_such_tool", map[string]any{})
 	rpcErr, ok := unknown["error"].(map[string]any)
 	require.True(t, ok, "an unknown tool is a protocol error: %v", unknown)

@@ -161,26 +161,28 @@ func (h *DestinationOptionsHandler) registerPublishingOptions(api huma.API) {
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 404, 429, 502},
-	}, func(ctx context.Context, input *PublishingOptionsInput) (*PublishingOptionsOutput, error) {
-		account, err := h.loadDestinationAccount(ctx, input.AccountID)
-		if err != nil {
+	}, h.searchAccountPublishingOptions)
+}
+
+func (h *DestinationOptionsHandler) searchAccountPublishingOptions(ctx context.Context, input *PublishingOptionsInput) (*PublishingOptionsOutput, error) {
+	account, err := h.loadDestinationAccount(ctx, input.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	optionContext := map[string]string{"value": input.Context}
+	if input.Source == platform.InstagramProfessionalAccounts {
+		if err := requireExternalAccountGrants(ctx, h.db, account.WorkspaceID, []string{account.ID}); err != nil {
 			return nil, err
 		}
-		optionContext := map[string]string{"value": input.Context}
-		if input.Source == platform.InstagramProfessionalAccounts {
-			if err := requireExternalAccountGrants(ctx, h.db, account.WorkspaceID, []string{account.ID}); err != nil {
-				return nil, err
-			}
-			if !canDiscoverInstagramAccounts(account) {
-				return nil, huma.Error403Forbidden("Instagram account lookup requires Facebook or Unified Login with Instagram insights access")
-			}
-			if strings.TrimSpace(input.Search) == "" {
-				return &PublishingOptionsOutput{}, nil
-			}
-			optionContext["instagram_user_id"] = account.AccountID
+		if !canDiscoverInstagramAccounts(account) {
+			return nil, huma.Error403Forbidden("Instagram account lookup requires Facebook or Unified Login with Instagram insights access")
 		}
-		return h.searchPublishingOptions(ctx, account, input, optionContext)
-	})
+		if strings.TrimSpace(input.Search) == "" {
+			return &PublishingOptionsOutput{}, nil
+		}
+		optionContext["instagram_user_id"] = account.AccountID
+	}
+	return h.searchPublishingOptions(ctx, account, input, optionContext)
 }
 
 func (h *DestinationOptionsHandler) searchPublishingOptions(ctx context.Context, account models.SocialAccount, input *PublishingOptionsInput, optionContext map[string]string) (*PublishingOptionsOutput, error) {

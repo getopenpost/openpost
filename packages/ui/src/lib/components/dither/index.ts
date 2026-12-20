@@ -6,6 +6,7 @@ import AreaChart from "./area-chart.svelte";
 import BarChart from "./bar-chart.svelte";
 import DitherFade from "./dither-fade.svelte";
 import DitherShader from "./dither-shader.svelte";
+import DitherWave from "./dither-wave.svelte";
 import DonutChart from "./donut-chart.svelte";
 import Heatmap from "./heatmap.svelte";
 import LineChart from "./line-chart.svelte";
@@ -18,6 +19,7 @@ export {
   BarChart,
   DitherFade,
   DitherShader,
+  DitherWave,
   DonutChart,
   Heatmap,
   LineChart,

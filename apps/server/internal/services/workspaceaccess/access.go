@@ -47,6 +47,21 @@ type ActorFacts struct {
 	ExternalInstallationID string
 }
 
+// CreationPrincipal keeps browser retries valid across session renewal while
+// isolating API credentials even when they belong to the same user.
+func (a ActorFacts) CreationPrincipal() string {
+	if a.TokenID != "" {
+		return "token:" + a.TokenID
+	}
+	if a.ExternalInstallationID != "" {
+		return "installation:" + a.ExternalInstallationID + ":" + a.UserID
+	}
+	if a.UserID == "" {
+		return ""
+	}
+	return "user:" + a.UserID
+}
+
 // StoredAuthority is exact authorization evidence persisted by a workflow
 // while an authenticated actor is present. Recovery and token-consumption
 // paths use it instead of fabricating a current actor.

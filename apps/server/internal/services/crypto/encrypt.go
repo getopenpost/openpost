@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
@@ -31,6 +32,15 @@ type TokenEncryptor struct {
 	keys          map[string][]byte
 	legacyKeyIDs  []string
 	writeEnvelope bool
+}
+
+// CredentialFingerprint binds a retry to the supplied secret without storing
+// a plain digest of a potentially low-entropy credential in the receipt.
+func (te *TokenEncryptor) CredentialFingerprint(secret string) string {
+	mac := hmac.New(sha256.New, te.key)
+	mac.Write([]byte("openpost/workflow-credential/retry/v1\x00"))
+	mac.Write([]byte(secret))
+	return fmt.Sprintf("%x", mac.Sum(nil))
 }
 
 // NewTokenEncryptor initializes a TokenEncryptor using a master key string.

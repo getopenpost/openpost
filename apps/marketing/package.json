@@ -30,7 +30,6 @@
 		"@openpost/web": "workspace:*",
 		"fuse.js": "^7.5.0",
 		"mediabunny": "1.54.0",
-		"medium-zoom": "^1.1.2",
 		"mode-watcher": "^1.1.0",
 		"rough-notation": "^0.5.1"
 	},

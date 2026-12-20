@@ -243,6 +243,7 @@ const compile = (gl: WebGLRenderingContext, type: GLenum, source: string) => {
 
 const createTexture = (gl: WebGLRenderingContext) => {
   const texture = gl.createTexture();
+  if (!texture) return null;
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -267,6 +268,9 @@ const createRenderer = (
   const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentShader(field, colorField, specs));
   const program = gl.createProgram();
   if (!vertex || !fragment || !program) {
+    gl.deleteShader(vertex);
+    gl.deleteShader(fragment);
+    gl.deleteProgram(program);
     return null;
   }
   gl.attachShader(program, vertex);
@@ -278,10 +282,22 @@ const createRenderer = (
     gl.deleteProgram(program);
     return null;
   }
+  const buffer = gl.createBuffer();
+  const thresholds = createTexture(gl);
+  const palette = createTexture(gl);
+  const dispose = () => {
+    gl.deleteTexture(thresholds);
+    gl.deleteTexture(palette);
+    gl.deleteBuffer(buffer);
+    gl.deleteProgram(program);
+  };
+  if (!buffer || !thresholds || !palette) {
+    dispose();
+    return null;
+  }
   gl.useProgram(program);
 
   // One triangle that covers the viewport.
-  const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const position = gl.getAttribLocation(program, "a_position");
@@ -302,17 +318,10 @@ const createRenderer = (
     location: location(spec.name),
   }));
 
-  const thresholds = createTexture(gl);
-  const palette = createTexture(gl);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
   return {
-    dispose: () => {
-      gl.deleteTexture(thresholds);
-      gl.deleteTexture(palette);
-      gl.deleteBuffer(buffer);
-      gl.deleteProgram(program);
-    },
+    dispose,
     draw: ({ columns, rows, time, levels, uniforms }) => {
       gl.viewport(0, 0, columns, rows);
       gl.uniform2f(uResolution, columns, rows);
@@ -580,6 +589,8 @@ export const mountDitherShader = (
 
   const draw = () => {
     if (!renderer || columns === 0 || rows === 0) return;
+    // Motion preferences can change while the loop is disabled in fallback.
+    if (!hasFrame && prefersReducedMotion()) time = options.stillTime ?? 0;
     renderer.draw({
       columns,
       levels: levels(),
@@ -596,13 +607,20 @@ export const mountDitherShader = (
   const build = () => {
     if (!gl) return;
     renderer?.dispose();
-    renderer = createRenderer(gl, {
-      colorField: options.colorField,
-      field: options.field,
-      specs: uniformSpecs(options.uniforms ?? NO_UNIFORMS),
-    });
-    renderer?.setMatrix(matrix());
-    renderer?.setPalette(resolvePalette());
+    renderer = null;
+    try {
+      renderer = createRenderer(gl, {
+        colorField: options.colorField,
+        field: options.field,
+        specs: uniformSpecs(options.uniforms ?? NO_UNIFORMS),
+      });
+      renderer?.setMatrix(matrix());
+      renderer?.setPalette(resolvePalette());
+    } catch (error) {
+      renderer?.dispose();
+      renderer = null;
+      console.error("[dither-core] renderer setup failed", error);
+    }
   };
 
   const resize = () => {
@@ -627,26 +645,32 @@ export const mountDitherShader = (
   const attach = () => {
     const next = document.createElement("canvas");
     next.dataset.ditherCanvas = "";
-    const context = next.getContext("webgl", {
-      alpha: true,
-      antialias: false,
-      depth: false,
-      powerPreference: "low-power",
-      premultipliedAlpha: true,
-      stencil: false,
-    });
+    let context: WebGLRenderingContext | null;
+    try {
+      context = next.getContext("webgl", {
+        alpha: true,
+        antialias: false,
+        depth: false,
+        powerPreference: "low-power",
+        premultipliedAlpha: true,
+        stencil: false,
+      });
+    } catch {
+      // Browser policy can throw instead of returning null.
+      return;
+    }
     if (!context) return;
     canvas = next;
     gl = context;
     root.append(next);
     const onContextLost = (event: Event) => {
       event.preventDefault();
-      renderer = null;
-      hasFrame = false;
-      report();
+      clearContext();
     };
     const onContextRestored = () => {
+      gl = context;
       build();
+      syncLoop();
       draw();
     };
     const onTheme = () => {
@@ -654,6 +678,7 @@ export const mountDitherShader = (
       draw();
     };
     build();
+    syncLoop();
     resize();
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(root);
@@ -666,13 +691,10 @@ export const mountDitherShader = (
       next.removeEventListener("webglcontextlost", onContextLost);
       next.removeEventListener("webglcontextrestored", onContextRestored);
       renderer?.dispose();
-      renderer = null;
       context.getExtension("WEBGL_lose_context")?.loseContext();
       next.remove();
       canvas = null;
-      gl = null;
-      hasFrame = false;
-      report();
+      clearContext();
     };
   };
 
@@ -693,7 +715,7 @@ export const mountDitherShader = (
       draw();
     },
     {
-      enabled: options.animate ?? true,
+      enabled: false,
       fps: options.fps ?? 30,
       onState: (state) => {
         loopState = state;
@@ -703,6 +725,22 @@ export const mountDitherShader = (
       target: root,
     },
   );
+
+  const syncLoop = () => {
+    if (!renderer) hasFrame = false;
+    loop.update({
+      enabled: renderer !== null && (options.animate ?? true),
+      fps: options.fps ?? 30,
+      stillTime: options.stillTime ?? 0,
+    });
+    if (!renderer) report();
+  };
+
+  const clearContext = () => {
+    gl = null;
+    renderer = null;
+    syncLoop();
+  };
 
   const releaseSlot = holdContextSlot(root, (active) => (active ? attach() : detach()));
   report();
@@ -728,13 +766,9 @@ export const mountDitherShader = (
           renderer?.setPalette(resolvePalette());
         }
       }
+      syncLoop();
       if (next.cell !== previous.cell) resize();
-      loop.update({
-        enabled: next.animate ?? true,
-        fps: next.fps ?? 30,
-        stillTime: next.stillTime ?? 0,
-      });
-      if (loopState !== "running") draw();
+      if (!hasFrame || loopState !== "running") draw();
     },
   };
 };

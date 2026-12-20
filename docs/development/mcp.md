@@ -327,15 +327,18 @@ boundary.
 - `list_workspaces`: returns the workspaces available to the authenticated user.
 - `list_provider_catalog`: returns provider launch status so assistants know which platforms are available, need server configuration, or are still planned. Then call `list_accounts` for workspace destinations and `get_provider_readiness` for account-scoped checks.
 - `list_accounts`: returns active social accounts for a workspace. Pair with `list_provider_catalog` for platform availability and `get_provider_readiness` before scheduling.
+- `resolve_publishing_capabilities` checks the draft segments against the selected accounts in a workspace. Send `workspace_id` alongside the fields of the HTTP capability request.
+- `search_account_publishing_options` loads the choices for an account setting's `options_source`. Supply the workspace, account, source and any relevant search or format context. Both tools check current account grants before contacting a provider.
+- `list_jobs` returns job summaries without raw payloads. Filter by workspace, status, publishing category or run time. Cursor pages omit a fresh count and report zero.
 - `list_media`: returns workspace media attachments in newest-first order with an opaque `cursor` input and `has_more`, `next_cursor`, and `total_count` outputs. Defaults to 20 items per response, up to 100.
 - `get_provider_readiness`: returns provider configuration, account, app-review, and public-media readiness checks. Start from `list_provider_catalog` for platform availability, then `list_accounts` for the destinations these checks evaluate.
 - `create_post`: creates a format-first post with variants and destination-specific settings.
-- `list_posts`: lists format-first posts for a workspace. Results are newest-first, default 20 per response up to 100, with an opaque `cursor` input and `has_more`, `next_cursor`, and `total_count` outputs for stable paging. Prefer narrow calendar windows and follow `next_cursor` instead of widening the window. Each item includes a safe failure summary (`failed_variant_count` plus the curated `error_kind`, `error_action`, and `error_message` of the first failed destination); raw provider response bodies are never exposed. `status` and `content_profile` accept only their documented enum values so typos fail with `-32602`. Failed destinations name `get_post` for delivery detail and `retry_failed_variants` for safe retries.
+- `list_posts`: lists format-first posts for a workspace. Use `created_from` and `created_before` to filter by creation time. For a schedule, use `calendar_order` or both calendar bounds. Calendar results use offsets and run earliest first. Each item includes a safe failure summary (`failed_variant_count` plus the curated `error_kind`, `error_action`, and `error_message` of the first failed destination); raw provider response bodies are never exposed. `status` and `content_profile` accept only their documented enum values so typos fail with `-32602`. Failed destinations name `get_post` for delivery detail and `retry_failed_variants` for safe retries.
 - `get_post`: returns a post with its destination variants and delivery state.
 - `update_post`: updates editable source fields, schedule time, and an optional random-delay range while preserving omitted values.
 - `set_post_variants`: replaces a post's destination-specific outputs and media roles.
 - `reply_to_variant`: queues an explicit provider reply immediately or at a requested time.
-- `validate_post`: validates a post before scheduling or publishing. When `valid` is false, the result names `get_post` for delivery detail and `retry_failed_variants` for safe retries after the issues are fixed.
+- `validate_post`: validates a post before scheduling or publishing. Inspect `issues` for field and destination details. Blocking issues also fail schedule and publish dry runs.
 - `schedule_post`: schedules an existing post. The saved random-delay range is explicit or inherited from the Workspace, and the resulting Job time is authorized exactly. Accepts `idempotency_key` for safe retries and `dry_run` to validate without enqueueing.
 - `cancel_post`: cancels a scheduled post and its pending delivery Job.
 - `publish_post_now`: queues an existing post for immediate publishing. Accepts `dry_run` to validate without queueing. This action is irreversible once a worker picks it up: repeat the call with `confirm=true` to proceed.
@@ -384,12 +387,13 @@ Both render tools are read-only and stay visible to `mcp:read` connections:
 `render_local_media_upload` opens the picker and its one-use upload ticket
 tool (`create_local_media_upload_ticket`) is app-only and requires `mcp:full`.
 
-Read operations share paging conventions: `list_posts` and `list_media`
-default to 20 items per response capped at 100, `list_post_events`
-defaults to 100 capped at 200, and `list_variant_comments` defaults to 50
-capped at 100 with provider-order truncation. Cursor pages return
-`has_more`, `next_cursor`, and `total_count` with the same opaque
-timestamp-plus-ID pattern everywhere.
+Keep the same filters while `has_more` is true. Pass `next_offset` as
+`offset` for calendar pages and `next_cursor` as `cursor` for newest-first
+posts, media, jobs and post events.
+
+Posts and media default to 20 items per page and allow up to 100. Jobs
+default to 50 and post events to 100, both capped at 200. Variant comments
+default to 50 and truncate at 100 in provider order.
 
 ## Retired operation names and sunset policy
 

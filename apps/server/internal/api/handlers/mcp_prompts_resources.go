@@ -264,7 +264,7 @@ window: %s
 
 Workflow:
 1. Call search_operations to load the list_posts and suggest_next_slot schemas.
-2. Call query_operation with list_posts for the workspace and requested window. Prefer narrow windows of 7 to 14 days with activity_bucket scheduled; keep the default limit and repeat the request with the returned next_cursor while has_more is true, repeating all other filters unchanged. Calendar windows are limited to one page, so narrow the window instead of widening it when results do not fit.
+2. Call query_operation with list_posts for the workspace and requested window. Prefer narrow windows of 7 to 14 days with activity_bucket scheduled; while has_more is true, keep filters unchanged and pass next_offset as offset for calendar pages or next_cursor as cursor for newest-first pages.
 3. Look for collisions, empty stretches, missing platform coverage, and Posts that need destination-specific Variants. Failed destinations are summarized per Post as failed_variant_count with a curated error_kind, error_action, and error_message; call get_post for full delivery detail and retry_failed_variants to retry safely retryable failures when a failure needs action.
 4. Call query_operation with suggest_next_slot if a useful new slot is needed.
 5. Recommend concrete actions without canceling or scheduling anything unless the user explicitly asks.

@@ -208,6 +208,9 @@ type MCPHandler struct {
 	engagement       *engagementservice.Service
 	trackedLinks     *trackedLinkHandler
 	toolMode         mcpToolMode
+
+	capabilityResolver *CapabilityResolverHandler
+	destinationOptions *DestinationOptionsHandler
 }
 
 func NewMCPHandler(db *bun.DB, authenticator middleware.Authenticator, entitlement ...entitlements.Service) *MCPHandler {
@@ -852,6 +855,9 @@ func mcpOperationCatalog() []mcpOperationDefinition {
 		mcpListProviderCatalogTool(),
 		mcpListAccountsTool(),
 		mcpLookupMentionsTool(),
+		mcpResolveCapabilitiesTool(),
+		mcpSearchOptionsTool(),
+		mcpListJobsTool(),
 		mcpListMediaTool(),
 		mcpProviderReadinessTool(),
 		mcpCreatePublicationTool(),

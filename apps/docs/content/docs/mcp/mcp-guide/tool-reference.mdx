@@ -12,10 +12,10 @@ Assistants discover the exact input schema from the server, so this page is for 
 
 | Group                                                              | Tools |
 | ------------------------------------------------------------------ | ----- |
-| [Workspaces and accounts](#workspaces-and-accounts)                | 5     |
+| [Workspaces and accounts](#workspaces-and-accounts)                | 7     |
 | [Scratchpad and writing](#scratchpad-and-writing)                  | 9     |
 | [Posts](#posts)                                                    | 12    |
-| [Delivery and results](#delivery-and-results)                      | 5     |
+| [Delivery and results](#delivery-and-results)                      | 6     |
 | [Comments and Inbox](#comments-and-inbox)                          | 10    |
 | [Media](#media)                                                    | 7     |
 | [Tracked links](#tracked-links)                                    | 6     |
@@ -31,13 +31,15 @@ Assistants discover the exact input schema from the server, so this page is for 
 
 Find the workspace and the connected accounts a post can target, and check whether each network is ready.
 
-| Tool                                                | Access | What it does                                                                                                                  |
-| --------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| [`list_workspaces`](#list_workspaces)               | Read   | List workspaces before any workspace-scoped task when no workspace ID is known.                                               |
-| [`list_accounts`](#list_accounts)                   | Read   | List active accounts in a workspace with IDs, platforms, slugs, usernames, and instance URLs.                                 |
-| [`list_provider_catalog`](#list_provider_catalog)   | Read   | Inspect the provider catalog before choosing a social platform.                                                               |
-| [`get_provider_readiness`](#get_provider_readiness) | Read   | Check whether configured providers are ready before scheduling or publishing.                                                 |
-| [`lookup_mentions`](#lookup_mentions)               | Read   | Search people on Bluesky or Mastodon, look up an exact LinkedIn company page vanity name, or find mentions for a Discord bot. |
+| Tool                                                                      | Access                  | What it does                                                                                                                            |
+| ------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| [`list_workspaces`](#list_workspaces)                                     | Read                    | List workspaces before any workspace-scoped task when no workspace ID is known.                                                         |
+| [`list_accounts`](#list_accounts)                                         | Read                    | List active accounts in a workspace with IDs, platforms, slugs, usernames, and instance URLs.                                           |
+| [`list_provider_catalog`](#list_provider_catalog)                         | Read                    | Inspect the provider catalog before choosing a social platform.                                                                         |
+| [`get_provider_readiness`](#get_provider_readiness)                       | Read                    | Check whether configured providers are ready before scheduling or publishing.                                                           |
+| [`resolve_publishing_capabilities`](#resolve_publishing_capabilities)     | Read, reaches a network | Check account formats, media and text limits, required settings, validation issues and publishing readiness for proposed post segments. |
+| [`search_account_publishing_options`](#search_account_publishing_options) | Read, reaches a network | Search a connected account's publishing options, such as boards or playlists.                                                           |
+| [`lookup_mentions`](#lookup_mentions)                                     | Read                    | Search people on Bluesky or Mastodon, look up an exact LinkedIn company page vanity name, or find mentions for a Discord bot.           |
 
 ### list_workspaces
 
@@ -74,6 +76,44 @@ Access: Read.
 | Argument                  | Type   | Description                               |
 | ------------------------- | ------ | ----------------------------------------- |
 | `workspace_id` (required) | string | Workspace ID returned by list_workspaces. |
+
+### resolve_publishing_capabilities
+
+**Resolve publishing capabilities.** Check account formats, media and text limits, required settings, validation issues and publishing readiness for proposed post segments. May query providers. Use search_account_publishing_options for account-specific choices. Returns accounts in the structured result.
+
+Access: Read, reaches a network.
+
+| Argument                    | Type                  | Description                                                                                                              |
+| --------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `account_ids` (required)    | one of several shapes |                                                                                                                          |
+| `segments` (required)       | one of several shapes |                                                                                                                          |
+| `workspace_id` (required)   | string                |                                                                                                                          |
+| `account_segments`          | object                | Effective segments for customized destinations, keyed by selected connected account ID                                   |
+| `account_settings`          | object                | Destination settings keyed by connected account ID                                                                       |
+| `creation_preset`           | string                | Starter preset used only to choose initial destination formats One of `post`, `thread`, `story`, `short_video`, `video`. |
+| `intent`                    | string                | Deprecated compatibility alias for creation_preset One of `post`, `thread`, `story`, `short_video`, `video`.             |
+| `locale`                    | string                | BCP 47 locale for option labels                                                                                          |
+| `region`                    | string                | ISO 3166-1 alpha-2 region                                                                                                |
+| `requested_output_profiles` | object                | Explicit or saved output profiles keyed by connected account ID                                                          |
+| `source_url`                | string                | Canonical source URL                                                                                                     |
+
+### search_account_publishing_options
+
+**Search account publishing options.** Search a connected account's publishing options, such as boards or playlists. May contact the provider. Use returned values in destination settings.
+
+Access: Read, reaches a network.
+
+| Argument                  | Type    | Description                                                                               |
+| ------------------------- | ------- | ----------------------------------------------------------------------------------------- |
+| `account_id` (required)   | string  |                                                                                           |
+| `source` (required)       | string  | Option source from the account's publishing settings.                                     |
+| `workspace_id` (required) | string  |                                                                                           |
+| `context`                 | string  | Output profile or setting context.                                                        |
+| `cursor`                  | string  | Pass the previous next_cursor with the same filters.                                      |
+| `limit`                   | integer | Page size. Defaults to 25.                                                                |
+| `locale`                  | string  | Locale for labels. Defaults to en.                                                        |
+| `region`                  | string  | Two-letter region. Defaults to US.                                                        |
+| `search`                  | string  | Match labels. For instagram_professional_accounts, supply an exact professional username. |
 
 ### lookup_mentions
 
@@ -275,7 +315,7 @@ Access: Full.
 
 ### list_posts
 
-**List posts.** Find format-first posts before reading, editing, validating, or scheduling one. Returns matching post summaries in newest-first order, up to limit items per response. Prefer narrow calendar windows and follow next_cursor with the cursor input while has_more is true instead of widening the window. Failed destinations are summarized per post as failed_variant_count with curated error fields; call get_post for full delivery detail and retry_failed_variants to retry safely retryable failures.
+**List posts.** Find format-first posts before reading, editing, validating, or scheduling one. While has_more is true, keep all filters unchanged. Calendar ranges and calendar_order list dated posts earliest first and use next_offset as offset. Other lists show newest posts first and use next_cursor as cursor. Failed destinations are summarized per post as failed_variant_count with curated error fields; call get_post for full delivery detail and retry_failed_variants to retry safely retryable failures. Returns posts in the structured result.
 
 Access: Read.
 
@@ -283,11 +323,15 @@ Access: Read.
 | ------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `workspace_id` (required) | string  | Workspace ID returned by list_workspaces.                                                                                                     |
 | `activity_bucket`         | string  | Optional calendar-compatible activity bucket. One of `scheduled`, `published`, `failed`, `draft`.                                             |
-| `calendar_before`         | string  | Include calendar occurrences before this RFC3339 timestamp.                                                                                   |
-| `calendar_from`           | string  | Include calendar occurrences at or after this RFC3339 timestamp.                                                                              |
+| `calendar_before`         | string  | Include occurrences before this time. Requires calendar_from.                                                                                 |
+| `calendar_from`           | string  | Include occurrences at or after this time. Requires calendar_before.                                                                          |
+| `calendar_order`          | boolean | List dated posts earliest first, even without calendar bounds.                                                                                |
 | `content_profile`         | string  | Optional content profile filter. One of `short_text`, `thread`, `link_share`, `image_post`, `carousel`, `story`, `short_video`, `long_video`. |
+| `created_before`          | string  | Created before this time. Cannot be combined with calendar filters.                                                                           |
+| `created_from`            | string  | Created at or after this time. Cannot be combined with calendar filters.                                                                      |
 | `cursor`                  | string  | Opaque cursor from a previous response's next_cursor. Repeat all other filters unchanged while paging.                                        |
 | `limit`                   | integer | Maximum posts to return. Defaults to 20.                                                                                                      |
+| `offset`                  | integer | Use next_offset for calendar pages only.                                                                                                      |
 | `platform`                | string  | Optional destination platform filter, such as x, linkedin, or youtube.                                                                        |
 | `search`                  | string  | Search for words in a post title or source text.                                                                                              |
 | `status`                  | string  | Optional post status filter. One of `draft`, `ready`, `scheduled`, `publishing`, `published`, `failed`.                                       |
@@ -440,11 +484,28 @@ Follow what happened after publishing, retry what failed, and read metrics.
 
 | Tool                                              | Access                  | What it does                                                                             |
 | ------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------- |
+| [`list_jobs`](#list_jobs)                         | Read                    | Inspect background jobs in one workspace, latest run time first.                         |
 | [`list_post_events`](#list_post_events)           | Read                    | Inspect post history when diagnosing delivery, retry, or moderation state.               |
 | [`retry_failed_variants`](#retry_failed_variants) | Full, reaches a network | Queue one retry batch for the remaining safely retryable failed destination variants.    |
 | [`retry_variant`](#retry_variant)                 | Full, reaches a network | Queue a retry for one failed destination variant with a confirmed safe delivery outcome. |
 | [`reply_to_variant`](#reply_to_variant)           | Full, reaches a network | Queue a reply to an already published provider variant, either now or at a future time.  |
 | [`get_post_metrics`](#get_post_metrics)           | Read                    | Read stored analytics for a post when performance per destination is needed.             |
+
+### list_jobs
+
+**List jobs.** Inspect background jobs in one workspace, latest run time first. Use category publishing for post delivery. Pass next_cursor as cursor while has_more is true. Returns structured operation data in the structured result.
+
+Access: Read.
+
+| Argument                  | Type    | Description                                                  |
+| ------------------------- | ------- | ------------------------------------------------------------ |
+| `workspace_id` (required) | string  |                                                              |
+| `category`                | string  | Restrict results to post delivery jobs. One of `publishing`. |
+| `cursor`                  | string  | Pass next_cursor with the same filters.                      |
+| `limit`                   | integer | Page size. Defaults to 50.                                   |
+| `run_before`              | string  | Scheduled to run before this timestamp.                      |
+| `run_from`                | string  | Scheduled to run at or after this timestamp.                 |
+| `status`                  | string  | One of `pending`, `processing`, `completed`, `failed`.       |
 
 ### list_post_events
 
@@ -537,18 +598,20 @@ Read and answer comments, mentions and reviews.
 
 Access: Read.
 
-| Argument                  | Type    | Description                            |
-| ------------------------- | ------- | -------------------------------------- |
-| `workspace_id` (required) | string  |                                        |
-| `account_id`              | string  |                                        |
-| `archived`                | boolean |                                        |
-| `cursor`                  | string  |                                        |
-| `follow_up_only`          | boolean |                                        |
-| `kind`                    | string  | One of `comment`, `mention`, `review`. |
-| `limit`                   | integer |                                        |
-| `platform`                | string  |                                        |
-| `post_id`                 | string  | Only items on this post.               |
-| `unread_only`             | boolean |                                        |
+| Argument                  | Type    | Description                                                              |
+| ------------------------- | ------- | ------------------------------------------------------------------------ |
+| `workspace_id` (required) | string  |                                                                          |
+| `account_id`              | string  |                                                                          |
+| `archived`                | boolean |                                                                          |
+| `cursor`                  | string  |                                                                          |
+| `follow_up_only`          | boolean |                                                                          |
+| `kind`                    | string  | One of `comment`, `mention`, `review`.                                   |
+| `limit`                   | integer |                                                                          |
+| `platform`                | string  |                                                                          |
+| `post_id`                 | string  | Only items on this post.                                                 |
+| `search`                  | string  | Match text, author name or handle, ignoring case.                        |
+| `triage_filter`           | string  | One of `needs_reply`, `leads`, `questions`, `support`, `suspected_spam`. |
+| `unread_only`             | boolean |                                                                          |
 
 ### get_inbox_item
 
@@ -591,15 +654,17 @@ Access: Full.
 
 Access: Full.
 
-| Argument                  | Type    | Description                            |
-| ------------------------- | ------- | -------------------------------------- |
-| `workspace_id` (required) | string  |                                        |
-| `account_id`              | string  |                                        |
-| `archived`                | boolean |                                        |
-| `follow_up_only`          | boolean |                                        |
-| `kind`                    | string  | One of `comment`, `mention`, `review`. |
-| `platform`                | string  |                                        |
-| `post_id`                 | string  | Only items on this post.               |
+| Argument                  | Type    | Description                                                              |
+| ------------------------- | ------- | ------------------------------------------------------------------------ |
+| `workspace_id` (required) | string  |                                                                          |
+| `account_id`              | string  |                                                                          |
+| `archived`                | boolean |                                                                          |
+| `follow_up_only`          | boolean |                                                                          |
+| `kind`                    | string  | One of `comment`, `mention`, `review`.                                   |
+| `platform`                | string  |                                                                          |
+| `post_id`                 | string  | Only items on this post.                                                 |
+| `search`                  | string  | Match text, author name or handle, ignoring case.                        |
+| `triage_filter`           | string  | One of `needs_reply`, `leads`, `questions`, `support`, `suspected_spam`. |
 
 ### act_on_inbox_item
 
@@ -681,12 +746,27 @@ Find, upload, fit and tidy workspace media.
 
 Access: Read.
 
-| Argument                  | Type    | Description                                                                                            |
-| ------------------------- | ------- | ------------------------------------------------------------------------------------------------------ |
-| `workspace_id` (required) | string  | Workspace ID returned by list_workspaces.                                                              |
-| `cursor`                  | string  | Opaque cursor from a previous response's next_cursor. Repeat all other filters unchanged while paging. |
-| `filter`                  | string  | Optional media filter. Defaults to all. One of `all`, `favorites`, `used`, `unused`.                   |
-| `limit`                   | integer | Maximum media items to return. Defaults to 20.                                                         |
+| Argument                  | Type    | Description                                                         |
+| ------------------------- | ------- | ------------------------------------------------------------------- |
+| `workspace_id` (required) | string  |                                                                     |
+| `aspect`                  | string  | One of `square`, `portrait`, `landscape`.                           |
+| `asset_kind`              | string  | Asset role. Defaults to library.                                    |
+| `cursor`                  | string  | Pass next_cursor with all filters unchanged.                        |
+| `date_from`               | string  | Created on or after this UTC date.                                  |
+| `date_to`                 | string  | Created on or before this UTC date.                                 |
+| `filter`                  | string  | One of `all`, `favorites`, `used`, `unused`.                        |
+| `lifecycle`               | string  | Defaults to library. One of `library`, `temporary`, `trash`, `all`. |
+| `limit`                   | integer | Maximum items per page. Defaults to 20.                             |
+| `max_height`              | integer |                                                                     |
+| `max_width`               | integer |                                                                     |
+| `min_height`              | integer |                                                                     |
+| `min_width`               | integer |                                                                     |
+| `search`                  | string  | Search filename, alt text and tags.                                 |
+| `source`                  | string  | Media provenance.                                                   |
+| `tag_id`                  | string  |                                                                     |
+| `tag_ids`                 | string  | Comma-separated tag IDs. Media must have every selected tag.        |
+| `type`                    | string  | Dominant media type.                                                |
+| `untagged`                | boolean |                                                                     |
 
 ### get_media
 
@@ -732,13 +812,13 @@ Access: Full.
 
 Access: Full.
 
-| Argument                    | Type   | Description                                                            |
-| --------------------------- | ------ | ---------------------------------------------------------------------- |
-| `account_id` (required)     | string |                                                                        |
-| `media_id` (required)       | string |                                                                        |
-| `output_profile` (required) | string | Explicit format from resolve-capabilities, for example instagram.feed. |
-| `alt_text`                  | string |                                                                        |
-| `settings`                  | object | Destination settings used when resolving limits.                       |
+| Argument                    | Type   | Description                                                                       |
+| --------------------------- | ------ | --------------------------------------------------------------------------------- |
+| `account_id` (required)     | string |                                                                                   |
+| `media_id` (required)       | string |                                                                                   |
+| `output_profile` (required) | string | Explicit format from resolve_publishing_capabilities, for example instagram.feed. |
+| `alt_text`                  | string |                                                                                   |
+| `settings`                  | object | Destination settings used when resolving limits.                                  |
 
 ### update_media
 

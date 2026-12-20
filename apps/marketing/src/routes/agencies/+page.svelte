@@ -426,6 +426,12 @@
 </section>
 
 <style>
+	.marketing-shell {
+		overflow-wrap: anywhere;
+	}
+	.marketing-shell :global(.page-hero h1 > span) {
+		white-space: normal;
+	}
 	.trial-note {
 		flex-basis: 100%;
 		font-size: 0.875rem;
@@ -449,6 +455,7 @@
 		letter-spacing: -0.04em;
 	}
 	.hero-plan-price span {
+		display: inline-block;
 		font-size: 1rem;
 		font-weight: 500;
 		letter-spacing: 0;
@@ -714,6 +721,13 @@
 	.faq-grid {
 		display: grid;
 		gap: 2rem;
+	}
+	@media (max-width: 30rem) {
+		.hero-plan,
+		.proof li,
+		.plan-line {
+			padding-inline: min(7vw, 1.5rem);
+		}
 	}
 	@media (min-width: 48rem) {
 		.role-lists {

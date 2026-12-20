@@ -143,9 +143,11 @@
 <style>
 	.pricing-showcase {
 		min-width: 0;
+		container-type: inline-size;
 	}
 	.pricing-toolbar {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		align-items: center;
 		gap: 1.5rem;
@@ -169,6 +171,19 @@
 	}
 	.billing-toggle span {
 		font-size: 0.72rem;
+	}
+	@container (max-width: 16rem) {
+		.billing-toggle {
+			flex-direction: column;
+			max-width: 100%;
+		}
+		.billing-toggle :global(button) {
+			flex-wrap: wrap;
+			white-space: normal;
+			height: auto;
+			padding-inline: 0.25rem;
+			row-gap: 0;
+		}
 	}
 	.pricing-details {
 		display: grid;

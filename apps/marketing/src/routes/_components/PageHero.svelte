@@ -105,6 +105,7 @@
 	}
 	.has-aside {
 		display: grid;
+		grid-auto-columns: minmax(0, 1fr);
 		gap: 2.25rem;
 	}
 	@media (min-width: 900px) {

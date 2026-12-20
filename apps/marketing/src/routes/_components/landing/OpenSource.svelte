@@ -136,6 +136,22 @@
 </section>
 
 <style>
+	.open-source {
+		overflow-wrap: anywhere;
+	}
+	.panel :global([data-slot='button']:not(.marketing-cta)) {
+		max-inline-size: 100%;
+		min-block-size: 2.5rem;
+		padding-block: 0.25rem;
+		block-size: auto;
+		white-space: normal;
+		text-align: center;
+	}
+	@media (pointer: coarse), (max-width: 767px) {
+		.panel :global([data-slot='button']:not(.marketing-cta)) {
+			min-block-size: 2.75rem;
+		}
+	}
 	.grid {
 		display: grid;
 		grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
@@ -255,6 +271,7 @@
 	}
 	.terminal-bar {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
@@ -302,6 +319,7 @@
 	}
 	.discord-head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 12px;
 	}
@@ -324,6 +342,9 @@
 		}
 	}
 	@media (max-width: 640px) {
+		.section-heading {
+			font-size: min(2rem, 17vw);
+		}
 		.grid,
 		.side {
 			gap: 20px;

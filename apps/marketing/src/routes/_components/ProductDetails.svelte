@@ -91,7 +91,7 @@
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
-		padding: clamp(1rem, 2.2vw, 1.75rem);
+		padding: clamp(min(1rem, 5vw), 2.2vw, 1.75rem);
 		border-radius: 1.5rem;
 		isolation: isolate;
 	}
@@ -141,6 +141,7 @@
 	}
 
 	.editor-copy {
+		overflow-wrap: anywhere;
 		display: flex;
 		flex: 1;
 		flex-direction: column;
@@ -200,7 +201,7 @@
 			--ar: 1;
 		}
 		h3 {
-			font-size: 1.5rem;
+			font-size: min(1.5rem, 13.5vw);
 		}
 		.editor {
 			border-radius: 1.25rem;

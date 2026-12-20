@@ -60,6 +60,9 @@
 		display: grid;
 		gap: 1rem;
 	}
+	.plan-card {
+		container-type: inline-size;
+	}
 	.plan-card article {
 		display: flex;
 		height: 100%;
@@ -76,6 +79,7 @@
 	}
 	.plan-top {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
@@ -105,6 +109,7 @@
 	}
 	.price-line {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 0.2rem;
 		margin-top: 1.25rem;
@@ -150,6 +155,29 @@
 	.featured .plan-chip {
 		background: color-mix(in oklch, var(--marketing-mint-ink) 10%, transparent);
 		color: var(--marketing-mint-ink);
+	}
+	@container (max-width: 16rem) {
+		.plan-card article {
+			padding-inline: 5cqi;
+			overflow-wrap: anywhere;
+		}
+		.plan-pill {
+			padding-inline: 4cqi;
+		}
+		.plan-chip {
+			flex-direction: column;
+			padding-inline: 4cqi;
+		}
+		.plan-chip [aria-hidden] {
+			display: none;
+		}
+		.plan-card :global(.plan-button) {
+			min-block-size: 3rem;
+			block-size: auto;
+			padding-inline: 4cqi;
+			white-space: normal;
+			text-align: center;
+		}
 	}
 	@media (min-width: 56rem) {
 		.plan-cards {

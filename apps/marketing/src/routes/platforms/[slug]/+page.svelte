@@ -179,6 +179,7 @@
 <style>
 	.channel-page {
 		padding-top: 28px;
+		overflow-wrap: anywhere;
 	}
 	.channel-hero {
 		display: grid;
@@ -188,6 +189,9 @@
 	}
 	h1 {
 		margin: 0 0 24px;
+	}
+	h1 > :global(span) {
+		white-space: normal;
 	}
 	.channel-hero :global(.marketing-copy) {
 		margin-bottom: 28px;
@@ -347,11 +351,10 @@
 	}
 	.spec-formats dd {
 		display: grid;
-		grid-template-columns: 4.5rem minmax(0, 1fr);
+		grid-template-columns: 4.5em minmax(0, 1fr);
 		margin: 0;
 		font-size: 16px;
 		line-height: 1.5;
-		overflow-wrap: anywhere;
 	}
 	.spec-formats dd span,
 	.spec-auth span {
@@ -377,6 +380,16 @@
 		margin-top: 20px;
 		font-size: 16px;
 	}
+	@container (max-width: 10rem) {
+		.channel-example :global(.platform-threads .micro-post) {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 8px;
+			padding-inline: 12px;
+		}
+		.channel-example :global(.preview-actions) {
+			flex-wrap: wrap;
+		}
+	}
 	@media (min-width: 960px) {
 		.channel-hero {
 			grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
@@ -394,6 +407,9 @@
 		}
 	}
 	@media (max-width: 600px) {
+		h1 {
+			font-size: min(2rem, 14vw);
+		}
 		.channel-hero {
 			gap: 32px;
 		}

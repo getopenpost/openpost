@@ -70,22 +70,21 @@
 	let scrollY = $state(0);
 	onMount(() => {
 		hydrated = true;
-		// The sheet is only for narrow screens; widening the window past it closes it.
-		const wide = matchMedia('(min-width: 1024px)');
-		const closeOnWide = () => {
-			if (wide.matches) mobileOpen = false;
-		};
-		wide.addEventListener('change', closeOnWide);
-		return () => wide.removeEventListener('change', closeOnWide);
 	});
 
 	// Lock the page behind the open sheet.
 	$effect(() => {
-		if (!mobileOpen) return;
+		if (!mobileOpen || !mobileTrigger) return;
+		const observer = new ResizeObserver(([entry]) => {
+			if (entry.contentRect.width === 0) mobileOpen = false;
+		});
+		observer.observe(mobileTrigger);
+
 		const root = document.documentElement;
 		const previous = root.style.overflow;
 		root.style.overflow = 'hidden';
 		return () => {
+			observer.disconnect();
 			root.style.overflow = previous;
 		};
 	});
@@ -185,11 +184,11 @@
 				>OpenPost</span
 			>
 		</a>
-		<GitHubStarPill class="max-sm:hidden" />
+		<GitHubStarPill class="@max-[40rem]/header:hidden" />
 
 		<NavigationMenu.Root
 			viewport={false}
-			class="ml-6 hidden flex-none lg:flex"
+			class="hidden flex-none @5xl/header:flex @min-[68rem]/header:ms-6"
 			aria-label="Primary navigation"
 		>
 			<NavigationMenu.List class="gap-0.5">
@@ -371,8 +370,8 @@
 			</NavigationMenu.List>
 		</NavigationMenu.Root>
 
-		<div class="ml-auto flex items-center gap-1">
-			<div class="hidden items-center gap-1 xl:flex">
+		<div class="nav-actions flex items-center gap-1">
+			<div class="hidden items-center gap-1 @7xl/header:flex">
 				<a
 					href={discordCommunityUrl}
 					target="_blank"
@@ -389,7 +388,7 @@
 				type="button"
 				variant="ghost"
 				size="icon"
-				class="hidden size-10 lg:inline-flex"
+				class="hidden size-10 @5xl/header:inline-flex"
 				aria-label={mode.current === 'dark' ? 'Use light theme' : 'Use dark theme'}
 				disabled={!hydrated}
 				onclick={toggleMode}
@@ -398,17 +397,17 @@
 			</Button>
 			<a
 				href={`${appUrl}/login`}
-				class="focus-ring hidden min-h-10 items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground lg:inline-flex"
+				class="focus-ring hidden min-h-10 items-center rounded-md px-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground @5xl/header:inline-flex @min-[68rem]/header:px-3"
 				>Sign in</a
 			>
 			<Button href={managedSignupUrl} size="lg" class="nav-cta ml-1">
 				Start free trial
-				<ArrowRight data-icon="inline-end" class="hidden sm:block" />
+				<ArrowRight data-icon="inline-end" class="hidden @min-[40rem]/header:block" />
 			</Button>
 			<Button
 				variant="ghost"
 				size="icon"
-				class="size-11 lg:hidden"
+				class="size-11 @5xl/header:hidden"
 				aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'}
 				aria-expanded={mobileOpen}
 				disabled={!hydrated}
@@ -424,7 +423,7 @@
 	{#if mobileOpen}
 		<nav
 			id="mobile-navigation"
-			class="mobile-sheet fixed inset-x-0 top-16 bottom-0 overflow-y-auto overscroll-contain border-t bg-background lg:hidden"
+			class="mobile-sheet fixed inset-x-0 top-16 bottom-0 overflow-y-auto overscroll-contain border-t bg-background @5xl/header:hidden"
 			aria-label="Mobile navigation"
 			transition:menuTransition
 		>
@@ -503,6 +502,7 @@
 <style>
 	/* The hairline is always 1px, only its colour changes, so the bar never shifts. */
 	.marketing-nav {
+		container: header / inline-size;
 		border-bottom: 1px solid transparent;
 		background: var(--background);
 		transition:
@@ -514,9 +514,37 @@
 		background: color-mix(in oklch, var(--background) 94%, transparent);
 	}
 
+	.nav-actions {
+		margin-inline-start: auto;
+	}
+	.marketing-nav .marketing-shell > a {
+		min-inline-size: 44px;
+	}
 	.marketing-nav :global(.nav-cta) {
 		padding-inline: 1rem;
 		font-weight: 600;
+	}
+
+	@container header (width < 21rem) {
+		.marketing-shell {
+			width: calc(100% - 32px);
+			gap: 8px;
+		}
+		.nav-actions :global(.nav-cta) {
+			flex-shrink: 1;
+			margin-inline: 0;
+			padding-inline: 8px;
+			white-space: normal;
+			text-align: center;
+		}
+		.nav-actions :global([aria-controls='mobile-navigation']) {
+			inline-size: 44px;
+			block-size: 44px;
+		}
+		.mobile-sheet :global(a) {
+			max-inline-size: 100%;
+			padding-inline: 8px;
+		}
 	}
 
 	/* The shadcn Content ships md:w-auto; each panel needs a real width. */

@@ -122,6 +122,9 @@
 		}
 	}
 	@media (max-width: 760px) {
+		.section-heading {
+			font-size: min(2rem, 17vw);
+		}
 		.faq-section {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-areas:

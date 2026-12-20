@@ -51,6 +51,7 @@ type ProviderApp struct {
 	ConnectionMode   string    `bun:"connection_mode,notnull,default:''" json:"connection_mode"`
 	Name             string    `bun:",notnull,default:''" json:"name"`
 	ClientID         string    `bun:",notnull,default:''" json:"client_id"`
+	ConfigID         string    `bun:"config_id,notnull,default:''" json:"config_id,omitempty"`
 	ClientSecretEnc  []byte    `bun:"client_secret_encrypted" json:"-"`
 	RedirectURI      string    `bun:",notnull,default:''" json:"redirect_uri"`
 	InstanceURL      string    `bun:",notnull,default:''" json:"instance_url"`

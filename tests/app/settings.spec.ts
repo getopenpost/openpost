@@ -19,6 +19,81 @@ import {
 import { readFile } from "node:fs/promises";
 
 test.describe("integration settings", () => {
+  test("Instagram Unified Login edits preserve the secret and stay out of direct login", async ({
+    page,
+    request,
+  }) => {
+    const email = `instagram-${randomUUID()}@example.com`;
+    const { token } = await registerUser(request, email);
+    execute(`UPDATE users SET is_admin = TRUE WHERE email = '${email}'`);
+    await createWorkspace(request, token, "Local accounts");
+    await authenticatePage(page, token);
+
+    const facebook = {
+      id: randomUUID(),
+      provider: "instagram",
+      connection_mode: "oauth",
+      client_id: "987654321098765",
+      config_id: "1234567890123456789",
+      is_active: true,
+      source: "database",
+      editable: true,
+      secret_configured: true,
+    };
+    const apps = new Map([[facebook.client_id, facebook]]);
+    let saved: unknown;
+    await page.route("/api/v1/admin/provider-apps", async (route) => {
+      const req = route.request();
+      if (req.method() === "GET") return route.fulfill({ json: [...apps.values()] });
+      const body = req.postDataJSON();
+      saved = body;
+      const app = {
+        ...facebook,
+        id: apps.get(body.client_id)?.id ?? randomUUID(),
+        connection_mode: body.connection_mode ?? "oauth",
+        client_id: body.client_id,
+        config_id: body.config_id,
+      };
+      apps.set(app.client_id, app);
+      await route.fulfill({ json: { app } });
+    });
+
+    await page.goto("/settings?tab=configuration&section=provider-apps");
+    const config = page.locator("#provider-app-config-id");
+    const secret = page.locator("#provider-app-secret");
+    const add = page.getByRole("button", { name: "Add provider app", exact: true });
+    const changed = "1234567890123456790";
+    for (const [current, next] of [
+      [facebook.config_id, changed],
+      [changed, ""],
+    ]) {
+      await expect(page.getByText(current, { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      await expect(config).toHaveValue(current);
+      await expect(secret).toHaveValue("");
+      await config.fill(next);
+      await page.getByRole("button", { name: "Save provider app", exact: true }).click();
+      await expect(add).toBeVisible();
+      expect(saved).toMatchObject({
+        provider: "instagram",
+        client_id: facebook.client_id,
+        config_id: next,
+      });
+      expect(saved).not.toHaveProperty("client_secret");
+      await expect(page.getByText(current, { exact: true })).toHaveCount(0);
+    }
+
+    await page.locator("#provider-app-provider").click();
+    await page.getByRole("option", { name: "Instagram (direct login)" }).click();
+    await expect(config).toHaveCount(0);
+    await page.locator("#provider-app-client-id").fill("987654321098766");
+    await secret.fill("offline-placeholder");
+    await add.click();
+    await expect(page.getByText("987654321098766", { exact: true })).toBeVisible();
+    expect(saved).toMatchObject({ provider: "instagram", connection_mode: "instagram_login" });
+    expect(saved).not.toHaveProperty("config_id");
+  });
+
   test("a first Slack connection opens the composer with that channel selected", async ({
     page,
     request,

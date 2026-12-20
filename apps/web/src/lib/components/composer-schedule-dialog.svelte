@@ -294,7 +294,7 @@
 
 		<div
 			data-testid="schedule-dialog-body"
-			class="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 sm:space-y-4 sm:p-5"
+			class="schedule-body min-h-0 flex-1 space-y-3 overflow-y-auto py-3 sm:space-y-4 sm:p-5"
 		>
 			{#if !canSchedule && blockedReason}
 				<InlineNotice tone="warning" message={blockedReason} class="mx-3 sm:mx-0" />
@@ -582,6 +582,19 @@
 </Dialog.Root>
 
 <style>
+	.schedule-body {
+		--schedule-surface: var(--background);
+		--schedule-shadow: color-mix(in oklch, var(--foreground) 14%, transparent);
+		/* The local layer covers the shadow when the last row comes into view. */
+		background:
+			linear-gradient(transparent, var(--schedule-surface) 50%) bottom / 100% 2rem no-repeat local,
+			linear-gradient(transparent, var(--schedule-shadow)) bottom / 100% 1rem no-repeat scroll;
+	}
+
+	:global([data-theme-id='dither-orange']) .schedule-body {
+		--schedule-surface: var(--card);
+	}
+
 	.date-picker :global([role='gridcell']),
 	.date-picker :global([data-calendar-head-cell]) {
 		width: calc(100% / 7);

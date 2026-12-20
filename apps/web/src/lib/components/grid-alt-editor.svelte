@@ -12,11 +12,10 @@
 		captioning?: boolean;
 		captionFailed?: boolean;
 		canEdit?: boolean;
-		saving?: boolean;
 		savedValue?: string | null;
 		variant?: 'inline' | 'panel';
 		onChange: (value: string) => void;
-		onCommit?: () => void;
+		onCommit?: () => Promise<boolean>;
 		onRetryCaption?: () => void;
 		onDone?: () => void;
 	}
@@ -29,7 +28,6 @@
 		captioning = false,
 		captionFailed = false,
 		canEdit = true,
-		saving = false,
 		savedValue = null,
 		variant = 'inline',
 		onChange,
@@ -38,6 +36,8 @@
 		onDone
 	}: Props = $props();
 
+	let saving = $state(false);
+	let saved = $state(false);
 	const dirty = $derived(value.trim() !== (savedValue ?? ''));
 	const fieldId = $derived(`alt-text-${mediaId}`);
 	const charCount = $derived(Array.from(value).length);
@@ -45,6 +45,16 @@
 	const exceedsMaxLength = $derived(
 		hasMaxLength && maxLength !== undefined && charCount > maxLength
 	);
+
+	async function save(): Promise<void> {
+		if (!onCommit || saving) return;
+		saving = true;
+		try {
+			saved = await onCommit();
+		} finally {
+			saving = false;
+		}
+	}
 </script>
 
 {#if variant === 'inline' && open}
@@ -110,7 +120,10 @@
 			class="min-h-24 p-3 font-normal"
 			dir="auto"
 			{value}
-			oninput={(e) => onChange((e.target as HTMLTextAreaElement).value)}
+			oninput={(e) => {
+				saved = false;
+				onChange((e.target as HTMLTextAreaElement).value);
+			}}
 			placeholder={m.media_alt_placeholder()}
 			disabled={!canEdit || saving}
 		/>
@@ -125,7 +138,7 @@
 			</div>
 		{/if}
 		{#if onCommit && canEdit && dirty}
-			<Button size="sm" variant="outline" onclick={onCommit} disabled={saving}>
+			<Button size="sm" variant="outline" onclick={save} disabled={saving}>
 				{#if saving}<ProtectedIcon
 						icon="loading"
 						class="animate-spin motion-reduce:animate-none"
@@ -133,5 +146,8 @@
 				{m.media_save_alt()}
 			</Button>
 		{/if}
+		<div role="status" class="text-xs wrap-anywhere text-muted-foreground empty:sr-only">
+			{saved && !dirty ? m.media_alt_saved() : ''}
+		</div>
 	</div>
 {/if}

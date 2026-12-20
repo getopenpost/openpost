@@ -24,7 +24,6 @@
 		tags: MediaTag[];
 		canEdit: boolean;
 		altText?: string;
-		altSaving: boolean;
 		formatDate: (dateStr: string) => string;
 		onToggleTag: (
 			mediaID: string,
@@ -32,7 +31,7 @@
 			selected: boolean
 		) => void | Promise<boolean | void>;
 		onCreateTag: (mediaID: string, name: string) => void | Promise<boolean | void>;
-		onSaveAlt: () => void;
+		onSaveAlt: (media: MediaItem, altText: string) => Promise<boolean>;
 		onRetryAnalysis: (media: MediaItem) => void;
 	}
 
@@ -41,7 +40,6 @@
 		tags,
 		canEdit,
 		altText = $bindable(''),
-		altSaving,
 		formatDate,
 		onToggleTag,
 		onCreateTag,
@@ -68,7 +66,7 @@
 				item={media}
 				still={media.url}
 				fallbackAlt={media.original_filename}
-				class="aspect-[4/3] size-full object-contain"
+				class="max-h-[45dvh] w-full object-contain md:aspect-[4/3] md:max-h-none"
 			/>
 		{:else if isVideo(media.mime_type)}
 			<video
@@ -90,7 +88,9 @@
 		</figcaption>
 	</figure>
 	<div class="min-w-0 space-y-5">
-		<dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm wrap-anywhere sm:grid-cols-2">
+		<dl
+			class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-x-4 gap-y-3 text-sm wrap-anywhere sm:grid-cols-2 sm:gap-x-6"
+		>
 			<div>
 				<dt class="text-xs text-muted-foreground">{m.media_type()}</dt>
 				<dd class="mt-0.5 break-words">{media.mime_type}</dd>
@@ -163,13 +163,14 @@
 					</div>
 				{/if}
 			{/if}
-			<div class="sm:col-span-2">
+			<div class="col-span-full">
 				<dt class="text-xs text-muted-foreground">{m.common_tags()}</dt>
 				<dd class="mt-1.5 flex flex-wrap items-center gap-1.5">
 					{#each media.tags as tagID (tagID)}
 						{@const tag = tags.find((item) => item.id === tagID)}
 						{#if tag}
-							<span class="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium"
+							<span
+								class="max-w-full rounded-full border bg-secondary px-2.5 py-1 text-xs font-medium"
 								><bdi>{tag.name}</bdi></span
 							>
 						{/if}
@@ -190,11 +191,10 @@
 			mediaId={media.id}
 			value={altText}
 			savedValue={media.alt_text}
-			saving={altSaving}
 			{canEdit}
 			variant="panel"
 			onChange={(next) => (altText = next)}
-			onCommit={onSaveAlt}
+			onCommit={() => onSaveAlt(media, altText)}
 		/>
 	</div>
 </div>

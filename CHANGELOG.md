@@ -4,6 +4,90 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.23.0] - 2026-12-20
+
+### Added
+
+- Self-hosted instances with an approved Snap app can connect a Snapchat Public Profile and schedule Stories with one vertical 9:16 JPEG up to 8 MiB.
+- Send a single-use link so a client can connect social accounts without joining your workspace. Choose the networks and expiry in Accounts. Available for browser sign-in through Zernio. [Watch the demo](https://openpo.st/changelog-clips/client-connection.mp4)
+- Hosted operators can check publishing failures by network and error code, review uncertain and overdue posts, and see reconnect needs, worker queues and recorded X usage in Instance settings.
+- Share an analytics chart as a PNG with the selected dates and networks. [Watch the demo](https://openpo.st/changelog-clips/analytics-share.mp4)
+- Choose **Repeat this post** to create a recurring workflow draft. Each copy waits for approval before scheduling. [Watch the demo](https://openpo.st/changelog-clips/repeat-post.mp4)
+- Open **Mentions** in Inbox to see posts that tag you on Bluesky, Mastodon and Threads.
+- Look up Instagram collaborators by exact username with eligible Facebook and Unified Login connections.
+- Self-hosted admins can enter a Unified Login configuration ID when setting up Instagram under Provider apps. [Watch the demo](https://openpo.st/changelog-clips/instagram-login-setup.mp4)
+
+### Changed
+
+- Direct Facebook connections upload photos, videos, Reels and Stories from storage. Your media can stay private.
+- Removed Discord, Lemmy and PieFed posts keep their publishing history. OpenPost hides the link when analytics confirms removal and restores it if the post returns.
+- Sign-up and password reset show requirements beside the password fields. Invitations and email verification keep long addresses readable on phones.
+- See how to set up an authenticator app and review signed-in devices in Security. [Watch the demo](https://openpo.st/changelog-clips/security-settings.mp4)
+- Create a workspace from the switcher and see which workspace opens next. [Watch the demo](https://openpo.st/changelog-clips/create-workspace.mp4)
+- Review access before connecting an account. Check a typed password with the eye button and jump to a missing field when you submit.
+- Direct Mastodon and Pixelfed connections open the server picker in one step.
+- The homepage tour has a dithered horizon that stays still with reduced motion. A dotted globe marks Porto on the About page.
+- See more of each layer name in the image editor and read clip labels, timecodes and inspector controls more easily in the video editor.
+- Profile separates public details from private settings. Posting days and access permissions now fit narrow phones.
+- Workspace review settings and backup actions are easier to use on phones. Inbox settings explain what your AI provider receives when you turn on comment labels.
+- Choose accounts and default formats in a more compact Social Set editor. Resizing the window keeps your unsaved changes. [Watch the demo](https://openpo.st/changelog-clips/group-accounts.mp4)
+- Compare in-app and email alerts side by side. Pause optional emails for one workspace or all of them. [Watch the demo](https://openpo.st/changelog-clips/pause-emails.mp4)
+- Post history separates revisions from routine saves and keeps the first event clear of the close button. [Watch the demo](https://openpo.st/changelog-clips/post-history.mp4)
+- Choose a scheduling shortcut or type a date, then check the publish time before confirming. [Watch the demo](https://openpo.st/changelog-clips/schedule-shortcuts.mp4)
+- Saved mentions show connected networks first. Edit a shortcut to see all its saved handles. [Watch the demo](https://openpo.st/changelog-clips/saved-mentions.mp4)
+- Pick the format, grouping and accounts for an analytics export without repeating single-account choices. [Watch the demo](https://openpo.st/changelog-clips/analytics-export.mp4)
+- Scan writing prompts by category and show examples when you need them. Random now picks from your filtered results. [Watch the demo](https://openpo.st/changelog-clips/prompt-examples.mp4)
+- Play a demo beside its highlight in **What’s New**. The video loads when you select it. [Watch the demo](https://openpo.st/changelog-clips/whats-new-demos.mp4)
+- Browse demos in the changelog. Select a preview to watch it at full size, then swipe or use the arrow keys to see the next one.
+- Discord announcements show up to four video highlights and link to the full gallery.
+- Read a shared client review note once and give feedback beside each post. [Watch the demo](https://openpo.st/changelog-clips/review-feedback.mp4)
+- Reopen recent projects from a compact list in Studio. On phones, all four screenshot templates fit in two rows. [Watch the demo](https://openpo.st/changelog-clips/studio-templates.mp4)
+- Theme Studio shows which theme each workspace inherits and keeps the full page title visible on small screens. [Watch the demo](https://openpo.st/changelog-clips/workspace-theme.mp4)
+- **Up next** loads just the three earliest scheduled posts and still shows the full count. API clients can request the same order with `calendar_order=true`.
+- Check GitHub permissions while adding a workflow connection. Cancelling or changing workspaces clears unsaved credentials. [Watch the demo](https://openpo.st/changelog-clips/workflow-connection.mp4)
+
+### Fixed
+
+- Retrying workspace creation after a lost response reuses the workspace you just created.
+- The mobile app, CLI and MCP identify messaging-only accounts. The CLI catches an unsupported WhatsApp destination before uploading media.
+- If a new workflow can’t open, you can reopen the saved draft without creating a duplicate.
+- The language picker scrolls out of the way on small sign-in screens.
+- When you connect an account, error messages stay clear of the dismiss button at larger text sizes. Keyboard focus stays visible as you move between invalid fields.
+- When scheduling drafts together, you can see which accounts need reconnecting and which networks need an administrator to finish setup.
+- Calendar keeps posts visible when a daylight saving change skips midnight.
+- The CLI schedules weekdays in your workspace time zone, honors explicit offsets and flags times skipped by daylight saving.
+- Screen readers now announce the selected search result as you move with the arrow keys. Press Enter to open it. [Watch the demo](https://openpo.st/changelog-clips/command-search.mp4)
+- Long filenames wrap in Media details. Saving alt text confirms the change next to the field.
+- Inbox labels and the Not spam action stay readable at larger text sizes.
+- Closing a dialog while it opens now reverses the animation smoothly. Partially selected checkboxes show a dash. Buttons and checkboxes keep their keyboard focus indicator in high contrast mode.
+- The homepage shows a still pattern and stops requesting animation frames when graphics acceleration is unavailable.
+- Preview dates for a group of drafts. The range starts tomorrow across clock changes, and cleared manual times no longer block workspace slots. [Watch the demo](https://openpo.st/changelog-clips/draft-dates.mp4)
+- Opening a draft from a free tool checks for a saved copy first. A late save can no longer open the composer after a timeout.
+- Switching workspaces refreshes your brand colors. Repeated background colors no longer stop the brand kit from opening.
+- Discarding a backup locks the restore action until it finishes.
+- Preview and zoom in on your screenshot before sending feedback. If sending fails, your report stays ready to edit. [Watch the demo](https://openpo.st/changelog-clips/feedback-preview.mp4)
+- Find people opens the right account settings when Grow is off. You can start your first search and retry without seeing the previous error while it runs. [Watch the demo](https://openpo.st/changelog-clips/find-people.mp4)
+- Instagram sign-in options fit on small phones, with the direct login first.
+- On narrow screens and at larger text sizes, menus, plans and trial buttons stay on screen.
+- The upload area stays highlighted as you drag files over its label and clears when you cancel.
+- **More filters** keeps your current media search and tags, then returns to the first page of results. [Watch the demo](https://openpo.st/changelog-clips/media-filters.mp4)
+- Start a new stock search while the last one loads. Earlier results can no longer replace the ones you asked for.
+- Rename a media tag without losing the new tag name you were typing. Escape returns to your draft. [Watch the demo](https://openpo.st/changelog-clips/rename-tag.mp4)
+- Long workspace names wrap in the switcher. The language menu fits on narrow screens with enlarged text and announces the selected language.
+- Messages in different conversations now each trigger an alert, even when the network reuses a message ID.
+- Large mobile uploads now start reliably and stop reporting progress when canceled.
+- Reuse multiline post text as a poll question. Adding or removing an option keeps the keyboard focus in the poll. [Watch the demo](https://openpo.st/changelog-clips/poll-options.mp4)
+- Press Enter to save a note and keep typing in Scratchpad. A checkmark confirms each save without covering your notes. [Watch the demo](https://openpo.st/changelog-clips/scratchpad-capture.mp4)
+- The SDK stops polling jobs and posts at the deadline and rejects invalid page limits before sending a request.
+- Check the recipient and remove posts before sending them for review, even on a narrow phone. [Watch the demo](https://openpo.st/changelog-clips/send-drafts.mp4)
+- New short links use the domain shown in the form, even after you disable a custom domain. You can review tracking parameters before creating the link. [Watch the demo](https://openpo.st/changelog-clips/link-tracking.mp4)
+- If OpenPost can’t download the app when it opens, you can retry from the page instead of seeing a blank screen.
+- Enlarge a product screenshot to pan across it or fit it to your screen. The viewer keeps your theme and the Close button in reach.
+- Tracked link totals respect the reporting dates after a time zone change. Pending clicks outside the report no longer mark it incomplete.
+- Switching voices during a save keeps your new edits intact. You can retry setting a default voice after a connection error.
+- Filtering members no longer makes pending invitations look missing. Check a teammate’s permissions before you send an invite. [Watch the demo](https://openpo.st/changelog-clips/invite-role.mp4)
+- Create and rename workspaces using up to 100 characters, including emoji. Names over 80 characters no longer block setup.
+
 ## [9.22.0] - 2026-12-19
 
 ### Added

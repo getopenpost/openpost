@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -14,9 +15,22 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/stretchr/testify/require"
 )
+
+type connectionLinkProvider struct {
+	zernioStub
+	onAccountsRead func()
+}
+
+func (p *connectionLinkProvider) ConnectedAccounts(ctx context.Context, key string, c zernio.Connection) (zernio.Identity, []zernio.Destination, error) {
+	if p.onAccountsRead != nil {
+		p.onAccountsRead()
+	}
+	return p.zernioStub.ConnectedAccounts(ctx, key, c)
+}
 
 func TestClientConnectionLink(t *testing.T) {
 	ctx, db := t.Context(), newMCPTestServer(t).db
@@ -26,7 +40,7 @@ func TestClientConnectionLink(t *testing.T) {
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
 	h := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "https://openpost.test")
 	h.zernio = config.ZernioKey{InstanceAPIKey: zernioSecret, InstancePlatforms: []string{"instagram", "pinterest"}}
-	remote := &zernioStub{}
+	remote := &connectionLinkProvider{}
 	h.registerZernio(api, remote)
 	const root = "/api/v1/connection-links"
 	call := func(path string, body map[string]any, status int) map[string]any {
@@ -49,18 +63,9 @@ func TestClientConnectionLink(t *testing.T) {
 		}
 		return out
 	}
-	create := func() map[string]any {
-		return call("", map[string]any{"workspace_id": "ws-1", "platforms": []string{"instagram"}, "days": 1}, 200)
-	}
-	issued := create()
-	token := issued["token"].(string)
-	inspect := map[string]any{"token": token}
-	preview := call("/preview", inspect, 200)
-	require.NotEmpty(t, preview["workspace_name"])
-	require.Nil(t, preview["workspace_id"])
-	require.Nil(t, preview["accounts"])
+	request := map[string]any{"workspace_id": "ws-1", "platforms": []string{"instagram"}, "days": 1}
+	create := func() map[string]any { return call("", request, 200) }
 	const browser = "42db0468-04de-412b-99d1-3187716803ca"
-	call("/start", map[string]any{"token": token, "platform": "pinterest", "browser": browser}, 400)
 	launch := func(token string) map[string]any {
 		out := call("/start", map[string]any{"token": token, "platform": "instagram", "browser": browser}, 200)
 		require.NotEmpty(t, out["auth_url"])
@@ -72,16 +77,40 @@ func TestClientConnectionLink(t *testing.T) {
 		require.NotEmpty(t, state)
 		return map[string]any{"state": state, "browser": browser}
 	}
-	flow := launch(token)
-	call("/review", map[string]any{"state": flow["state"], "browser": "10bc9fe4-04cd-4a24-8b10-85e165391973"}, 400)
-	review := call("/review", flow, 200)
-	require.Equal(t, []any{"ada"}, review["accounts"])
 	count := func(want int64) {
 		t.Helper()
 		n, err := db.NewSelect().Model((*models.SocialAccount)(nil)).Where("backend_account_id = 'z-instagram'").Count(ctx)
 		require.NoError(t, err)
 		require.Equal(t, want, n)
 	}
+	setIssuerRole := func(role string) {
+		t.Helper()
+		_, err := db.ExecContext(ctx, "UPDATE workspace_members SET role=?, updated_at=clock_timestamp() WHERE user_id='user-1' AND workspace_id='ws-1'", role)
+		require.NoError(t, err)
+	}
+	// Approvers can connect their own accounts, but cannot delegate that permission.
+	pending := launch(create()["token"].(string))
+	pending["confirmation"] = call("/review", pending, 200)["confirmation"]
+	remote.onAccountsRead = func() { setIssuerRole(models.WorkspaceRoleApprover) }
+	call("/confirm", pending, 400)
+	remote.onAccountsRead = nil
+	call("", request, 403)
+	setIssuerRole(models.WorkspaceRoleEditor)
+	call("/confirm", pending, 400)
+	count(0)
+
+	issued := create()
+	token := issued["token"].(string)
+	inspect := map[string]any{"token": token}
+	preview := call("/preview", inspect, 200)
+	require.NotEmpty(t, preview["workspace_name"])
+	require.Nil(t, preview["workspace_id"])
+	require.Nil(t, preview["accounts"])
+	call("/start", map[string]any{"token": token, "platform": "pinterest", "browser": browser}, 400)
+	flow := launch(token)
+	call("/review", map[string]any{"state": flow["state"], "browser": "10bc9fe4-04cd-4a24-8b10-85e165391973"}, 400)
+	review := call("/review", flow, 200)
+	require.Equal(t, []any{"ada"}, review["accounts"])
 	count(0)
 	flow["confirmation"] = strings.Repeat("a", 64)
 	call("/confirm", flow, 400)

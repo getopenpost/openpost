@@ -1,4 +1,11 @@
-import type { HttpClient, QueryValue } from "../client.js";
+import type { HttpClient } from "../client.js";
+import {
+  cursorPage,
+  listPage,
+  validatePage,
+  type CursorPage,
+  type ListPage,
+} from "../pagination.js";
 import type {
   CreatePostInput,
   ListPostsQuery,
@@ -21,24 +28,27 @@ function encodeId(id: string): string {
  * Posts and their per-account variants. Creating or editing never publishes. See {@link https://openpo.st/docs/automate/sdk/posts}.
  */
 export class Posts {
-  constructor(private readonly http: HttpClient) {}
+  constructor(
+    private readonly http: HttpClient,
+    private readonly workspaceId: (override?: string) => string,
+  ) {}
 
-  /** Lists posts, filtered by workspace, status, platform, or calendar range. */
+  /** Returns one array of posts. Use listPage for continuation. */
   async list(query: ListPostsQuery = {}): Promise<Post[]> {
-    const params: Record<string, QueryValue> = {
-      workspace_id: query.workspace_id,
-      status: query.status,
-      activity_bucket: query.activity_bucket,
-      content_profile: query.content_profile,
-      platform: query.platform,
-      calendar_from: query.calendar_from,
-      calendar_before: query.calendar_before,
-      limit: query.limit,
-      offset: query.offset,
-    };
-    return (await this.http.get("/api/v1/publications", {
-      query: params,
-    })) as Post[];
+    return (await this.listPage(query)).items;
+  }
+
+  /** Follow next_cursor for newest-first results, or next_offset for calendar queries. */
+  async listPage(query: ListPostsQuery = {}): Promise<ListPage<Post>> {
+    if (query.cursor && (query.calendar_order || query.calendar_from || query.calendar_before)) {
+      throw new OpenPostError("Calendar queries use offset pagination", {
+        code: "validation",
+      });
+    }
+    return listPage(this.http, "/api/v1/publications", {
+      ...query,
+      workspace_id: this.workspaceId(query.workspace_id),
+    });
   }
 
   /** Returns one post, including its `revision` and per-account `renditions`. */
@@ -97,8 +107,15 @@ export class Posts {
       `/api/v1/publications/${encodeId(id)}/validate`,
       {},
     )) as PostValidation;
+    result.issues ??= [];
     if (options.throwOnInvalid && !result.valid) {
-      const detail = result.issues.map((issue) => issue.message).join("; ") || "Post is invalid";
+      const messages = result.issues
+        .filter((issue) => issue.severity === "error")
+        .map((issue) => {
+          const message = issue.fallback_message || issue.message || issue.code;
+          return issue.provider ? `${issue.provider}: ${message}` : message;
+        });
+      const detail = [...new Set(messages)].join("; ") || "Post is invalid";
       throw new OpenPostError(detail, { code: "validation", details: result });
     }
     return result;
@@ -156,10 +173,20 @@ export class Posts {
 
   /** Returns the post's event history. Use it to inspect the real outcome. */
   async events(id: string, limit?: number): Promise<PostEvent[]> {
-    const params: Record<string, QueryValue> = { limit };
-    return (await this.http.get(`/api/v1/publications/${encodeId(id)}/events`, {
-      query: params,
-    })) as PostEvent[];
+    return (await this.eventsPage(id, limit === undefined ? {} : { limit })).items;
+  }
+
+  /** Follow next_cursor for older entries. */
+  async eventsPage(
+    id: string,
+    query: { limit?: number; cursor?: string } = {},
+  ): Promise<CursorPage<PostEvent>> {
+    validatePage(query);
+    const { body, headers } = await this.http.getForResponse(
+      `/api/v1/publications/${encodeId(id)}/events`,
+      query,
+    );
+    return cursorPage(body, headers);
   }
 
   /**

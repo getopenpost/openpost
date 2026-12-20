@@ -190,8 +190,15 @@ export interface ListPostsQuery {
   activity_bucket?: string;
   content_profile?: string;
   platform?: string;
+  search?: string;
+  cursor?: string;
+  created_from?: string;
+  created_before?: string;
+  /** Earliest occurrences first. Use offset for this order or a calendar range. */
+  calendar_order?: boolean;
   calendar_from?: string;
   calendar_before?: string;
+  /** 1 to 200. Default 50. */
   limit?: number;
   offset?: number;
 }
@@ -356,6 +363,13 @@ export interface ValidationIssue {
   severity: string;
   code: string;
   message: string;
+  fallback_message?: string;
+  parameters?: Record<string, unknown>;
+  scope?: string;
+  scope_id?: string;
+  output_profile?: string;
+  segment_id?: string;
+  media_id?: string;
   provider?: string;
   profile?: string;
   field?: string;
@@ -459,13 +473,22 @@ export interface SocialAccount {
 /** A network available on the instance. */
 export interface ProviderInfo {
   platform: string;
+  auth_mode?: string;
+  configured?: boolean;
+  capabilities?: string[];
+  connection_modes?: string[];
+  configured_connection_modes?: string[];
+  connection_readiness?: Record<string, ReadinessDecision>;
+  readiness?: ReadinessDecision;
   display_name?: string;
   [key: string]: unknown;
 }
 
 /** One choice for an account's provider-specific setting. */
 export interface DestinationOption {
+  /** @deprecated Use value. */
   key?: string;
+  value?: string;
   label?: string;
   [key: string]: unknown;
 }
@@ -477,17 +500,70 @@ export interface DestinationOptionGroups {
 
 /** Setup state and blockers for a network, from `accounts.readiness`. */
 export interface ProviderReadiness {
+  provider?: string;
+  state?: string;
+  advertisable?: boolean;
+  connectable?: boolean;
+  blocking_issues?: string[];
+  configured_app_state?: string;
+  connected_accounts?: number;
+  facts?: ReadinessDecision["facts"];
+  accounts?: { social_account_id: string; analytics?: ReadinessDecision }[];
+  profiles?: {
+    social_account_id: string;
+    output_profile: string;
+    immediate: ReadinessDecision;
+    scheduled: ReadinessDecision;
+  }[];
+  /** @deprecated Use provider. */
   platform?: string;
+  /** @deprecated Use state. */
   status?: string;
   [key: string]: unknown;
 }
 
 /** A saved group of accounts with destination defaults. */
 export interface SocialSet {
+  accounts?:
+    | (SocialSetAccountInput & {
+        platform: string;
+        display_order: number;
+        account_username?: string;
+        account_avatar_url?: string;
+      })[]
+    | null;
+  is_default?: boolean;
+  created_at?: string;
+  updated_at?: string;
   id: string;
   workspace_id: string;
   name?: string;
   [key: string]: unknown;
+}
+
+/** Filters for media.list. Dates are inclusive YYYY-MM-DD values. */
+export interface ListMediaQuery {
+  filter?: "all" | "used" | "unused" | "favorites";
+  sort?: "newest" | "oldest" | "name" | "size" | "recently_used";
+  search?: string;
+  type?: string;
+  source?: string;
+  asset_kind?: string;
+  lifecycle?: "library" | "temporary" | "trash" | "all";
+  aspect?: "square" | "portrait" | "landscape";
+  tag_id?: string;
+  /** Comma-separated IDs. Items must have every tag. */
+  tag_ids?: string;
+  untagged?: boolean;
+  min_width?: number;
+  min_height?: number;
+  max_width?: number;
+  max_height?: number;
+  date_from?: string;
+  date_to?: string;
+  /** 1 to 200. Default 50. */
+  limit?: number;
+  offset?: number;
 }
 
 /** A media library item. */
@@ -547,8 +623,13 @@ export interface Job {
 
 /** Filters and paging for `jobs.list`. */
 export interface ListJobsQuery {
+  category?: "publishing";
+  run_from?: string;
+  run_before?: string;
+  cursor?: string;
   workspace_id?: string;
   status?: string;
+  /** 1 to 200. Default 50. */
   limit?: number;
   offset?: number;
 }
@@ -681,6 +762,7 @@ export interface PostReference {
 }
 /** A page of Inbox items; follow `next_cursor` for older ones. */
 export interface EngagementPage {
+  triage_enabled?: boolean;
   items: EngagementItem[] | null;
   next_cursor?: string;
   sync_states: EngagementSyncState[] | null;
@@ -860,4 +942,242 @@ export interface TrackedLinkReport {
   network: LinkNetworkResult[];
   /** Routing history, for a single-link report. */
   versions?: LinkVersion[];
+}
+
+/** Public matrix from capabilities.list. Resolve a draft for account-specific choices. */
+export interface CapabilityMatrix {
+  profiles: { key: string; name: string; description: string }[];
+  capabilities: Capability[];
+}
+
+export interface Capability {
+  provider: string;
+  profile: string;
+  output_profile: string;
+  label: string;
+  intents: string[] | null;
+  media_shapes: string[] | null;
+  validation_categories?: string[];
+  text_limit?: number;
+  title_required?: boolean;
+  description_required?: boolean;
+  native_scheduling: boolean;
+  openpost_queued: boolean;
+  requires_app_review: boolean;
+  requires_public_media: boolean;
+  media: MediaConstraint;
+  content: Record<"alt_text" | "body" | "description" | "title", TextConstraint>;
+  settings?: SettingDefinition[];
+  notices?: SettingNotice[];
+  caveats?: string[];
+  metadata?: Record<string, string>;
+  capability_revision: string;
+  expires_at?: string;
+  unavailable_reason?: string;
+}
+
+export interface TextConstraint {
+  required: boolean;
+  min_length?: number;
+  max_length?: number;
+  recommended_max_length?: number;
+}
+
+export interface MediaConstraint {
+  min_count: number;
+  max_count: number;
+  allowed_mimes: string[] | null;
+  requires_https_fetchable: boolean;
+  requires_public_url: boolean;
+  allowed_audio_codecs?: string[];
+  allowed_video_codecs?: string[];
+  aspect_ratios?: string[];
+  audio_policy?: "optional" | "required" | "forbidden";
+  max_duration_seconds?: number;
+  max_frame_rate?: number;
+  max_height?: number;
+  max_image_size_bytes?: number;
+  max_pixels?: number;
+  max_short_side?: number;
+  max_size_bytes?: number;
+  max_video_aspect_ratio?: string;
+  max_width?: number;
+  min_height?: number;
+  min_video_aspect_ratio?: string;
+  min_width?: number;
+  video_exclusive?: boolean;
+}
+
+export interface SettingCondition {
+  key: string;
+  operator: "equals" | "not_equals" | "present" | "absent" | "in";
+  value?: unknown;
+}
+
+export interface SettingNotice {
+  key: string;
+  text: string;
+  placement: "setting" | "publish" | "published";
+  after?: string;
+  dependencies?: SettingCondition[];
+  links?: { label: string; url: string }[];
+}
+
+export interface SettingDefinition {
+  key: string;
+  label: string;
+  message_key: string;
+  group: "content" | "conversation" | "distribution" | "disclosure" | "media_accessibility";
+  scope: "destination" | "segment" | "media_item";
+  type: string;
+  control: string;
+  required: boolean;
+  required_policy?: "never" | "always" | "when_available";
+  post_only?: boolean;
+  intents?: string[];
+  output_profiles?: string[];
+  media_shapes?: string[];
+  default?: unknown;
+  constraints?: {
+    accept?: string[];
+    date_time?: boolean;
+    local_date_time?: boolean;
+    min_items?: number;
+    max_items?: number;
+    min_length?: number;
+    max_length?: number;
+    minimum?: number;
+    maximum?: number;
+    pattern?: string;
+    unique_items?: boolean;
+  };
+  dependencies?: SettingCondition[];
+  conflicts?: SettingCondition[];
+  options?: string[];
+  /** Pass this account-resolved source to accounts.publishingOptions when available. */
+  options_source?: string;
+  capability?: string;
+  access_requirements?: string[];
+  unavailable_reason?: string;
+  help?: string;
+  legacy?: boolean;
+  parent?: string;
+  disabled_when?: SettingCondition[];
+  disabled_reason?: string;
+  option_rules?: {
+    value: string;
+    disabled_when: SettingCondition[];
+    reason: string;
+  }[];
+  requires_any_of?: string[];
+  requires_any_of_message?: string;
+}
+
+export interface ResolveCapabilitySegmentInput {
+  id: string;
+  content?: string;
+  title?: string;
+  description?: string;
+  url?: string;
+  media?: { media_id: string; alt_text?: string }[];
+  settings?: Record<string, unknown>;
+}
+
+export interface ResolveCapabilitiesInput {
+  account_ids: string[];
+  segments: ResolveCapabilitySegmentInput[];
+  account_segments?: Record<string, ResolveCapabilitySegmentInput[]>;
+  account_settings?: Record<string, Record<string, unknown>>;
+  requested_output_profiles?: Record<string, string>;
+  creation_preset?: "post" | "thread" | "story" | "short_video" | "video";
+  /** @deprecated Use creation_preset. */
+  intent?: ResolveCapabilitiesInput["creation_preset"];
+  source_url?: string;
+  locale?: string;
+  region?: string;
+}
+
+export interface ReadinessDecision {
+  state: string;
+  advertisable: boolean;
+  analytics_ready: boolean;
+  connectable: boolean;
+  discoverable: boolean;
+  executable: boolean;
+  observable: boolean;
+  publishable: boolean;
+  blockers?: { code: string; detail?: string }[];
+  contract_digest?: string;
+  facts: Record<
+    | "approval"
+    | "authorization"
+    | "configuration"
+    | "control"
+    | "live_certification"
+    | "local_test"
+    | "policy",
+    string
+  >;
+}
+
+export interface ResolvedAccountCapability extends Capability {
+  account_id: string;
+  compatible: boolean;
+  format_selection_required: boolean;
+  posting_as?: string;
+  segment_strategy: "preserve" | "join";
+  available_formats:
+    | {
+        output_profile: string;
+        profile: string;
+        label: string;
+        compatible: boolean;
+      }[]
+    | null;
+  active_constraints: Record<string, unknown>;
+  setting_groups: { key: string; settings: SettingDefinition[] }[] | null;
+  dynamic_options?: Record<string, PublishingOption[]>;
+  issues: ValidationIssue[] | null;
+  immediate_readiness: ReadinessDecision;
+  scheduled_readiness: ReadinessDecision;
+}
+
+export interface ResolvedCapabilities {
+  accounts: ResolvedAccountCapability[];
+}
+
+export interface PublishingOptionsQuery {
+  search?: string;
+  locale?: string;
+  region?: string;
+  cursor?: string;
+  context?: string;
+  /** 1 to 100. Default 25. */
+  limit?: number;
+}
+
+export interface PublishingOption {
+  label: string;
+  value: string;
+}
+
+export interface PublishingOptionsPage {
+  options: PublishingOption[];
+  next_cursor?: string;
+}
+
+export interface SocialSetAccountInput {
+  social_account_id: string;
+  default_output_profile?: string;
+  default_settings?: Record<string, unknown>;
+  default_segment_settings?: Record<string, unknown>;
+}
+
+export interface CreateSocialSetInput {
+  workspace_id: string;
+  name: string;
+  accounts: SocialSetAccountInput[];
+  is_default?: boolean;
+  locale?: string;
+  region?: string;
 }

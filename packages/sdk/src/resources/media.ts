@@ -1,6 +1,8 @@
 import { HttpClient } from "../client.js";
 import { OpenPostError, retryAfterMsFromHeaders } from "../errors.js";
+import { validatePage } from "../pagination.js";
 import type {
+  ListMediaQuery,
   MediaPage,
   MediaUploadResult,
   PrepareMediaImageInput,
@@ -195,9 +197,11 @@ export class Media {
   constructor(private readonly http: HttpClient) {}
 
   /** Lists the workspace's media library items. */
-  async list(workspaceId: string, limit?: number): Promise<MediaPage> {
+  async list(workspaceId: string, options: number | ListMediaQuery = {}): Promise<MediaPage> {
+    const query = typeof options === "number" ? { limit: options } : options;
+    validatePage(query);
     const page = (await this.http.get("/api/v1/media", {
-      query: { workspace_id: workspaceId, limit },
+      query: { ...query, workspace_id: workspaceId },
     })) as MediaPage;
     return { media: page.media ?? [], total: page.total ?? 0 };
   }

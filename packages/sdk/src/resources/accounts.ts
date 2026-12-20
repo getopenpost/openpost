@@ -1,9 +1,12 @@
+import { validatePage } from "../pagination.js";
 import type { HttpClient } from "../client.js";
 import type {
   DestinationOptionGroups,
   MentionLookup,
   ProviderInfo,
   ProviderReadiness,
+  PublishingOptionsPage,
+  PublishingOptionsQuery,
   SocialAccount,
 } from "../types.js";
 
@@ -30,8 +33,10 @@ export class Accounts {
   }
 
   /** Lists the networks available on the instance. */
-  async providers(): Promise<ProviderInfo[]> {
-    return (await this.http.get("/api/v1/accounts/providers")) as ProviderInfo[];
+  async providers(workspaceId?: string): Promise<ProviderInfo[]> {
+    return (await this.http.get("/api/v1/accounts/providers", {
+      query: { workspace_id: workspaceId },
+    })) as ProviderInfo[];
   }
 
   /** Returns setup state and blockers for each network in the workspace. */
@@ -57,5 +62,19 @@ export class Accounts {
       },
     )) as { options?: DestinationOptionGroups };
     return page.options ?? {};
+  }
+
+  /** Search a resolved setting's options_source. Instagram professional account lookup takes one exact username. */
+  async publishingOptions(
+    accountId: string,
+    source: string,
+    query: PublishingOptionsQuery = {},
+  ): Promise<PublishingOptionsPage> {
+    validatePage(query, 100);
+    const page = (await this.http.get(
+      `/api/v1/accounts/${encodeURIComponent(accountId)}/publishing-options/${encodeURIComponent(source)}`,
+      { query: { ...query } },
+    )) as PublishingOptionsPage;
+    return { ...page, options: page.options ?? [] };
   }
 }

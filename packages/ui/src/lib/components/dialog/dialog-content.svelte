@@ -41,13 +41,13 @@
 
 	// Horizontal centring uses `inset-x-0 mx-auto` so it is direction-safe and a call site's
 	// width classes never have to undo a translate. Vertical placement is per layout.
-	const mobileLayouts: Record<DialogMobileLayout, string> = {
+	const mobileLayouts = {
 		center: 'top-1/2 max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] -translate-y-1/2 rounded-xl',
 		fullscreen:
-			'top-0 h-dvh max-h-dvh max-w-none rounded-none max-sm:data-open:slide-in-from-bottom-10 max-sm:data-open:zoom-in-100 max-sm:data-closed:slide-out-to-bottom-10 max-sm:data-closed:zoom-out-100 sm:top-1/2 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:-translate-y-1/2 sm:rounded-xl',
+			'top-0 h-dvh max-h-dvh max-w-none rounded-none sm:top-1/2 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:-translate-y-1/2 sm:rounded-xl',
 		sheet:
-			'top-auto bottom-0 max-h-[calc(100dvh-0.75rem)] max-w-none rounded-t-xl rounded-b-none max-sm:data-open:slide-in-from-bottom-10 max-sm:data-open:zoom-in-100 max-sm:data-closed:slide-out-to-bottom-10 max-sm:data-closed:zoom-out-100 sm:top-1/2 sm:bottom-auto sm:max-h-[calc(100dvh-2rem)] sm:-translate-y-1/2 sm:rounded-xl'
-	};
+			'top-auto bottom-0 max-h-[calc(100dvh-0.75rem)] max-w-none rounded-t-xl rounded-b-none sm:top-1/2 sm:bottom-auto sm:max-h-[calc(100dvh-2rem)] sm:-translate-y-1/2 sm:rounded-xl'
+	} satisfies Record<DialogMobileLayout, string>;
 
 	function handleOpenAutoFocus(event: Event) {
 		preserveOpeningFocus(event, () => ref, onOpenAutoFocus, { trapFocus });
@@ -62,7 +62,11 @@
 		data-slot="dialog-content"
 		onOpenAutoFocus={handleOpenAutoFocus}
 		class={cn(
-			'fixed inset-x-0 z-50 mx-auto grid w-full gap-4 overflow-y-auto overscroll-contain bg-background p-4 text-xs/relaxed ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+			'fixed inset-x-0 z-50 mx-auto grid w-full gap-4 overflow-y-auto overscroll-contain bg-background p-4 text-xs/relaxed ring-1 ring-foreground/10 outline-none',
+			'transition-[opacity,transform] duration-(--theme-duration-fast) ease-(--theme-easing) starting:opacity-0 data-closed:pointer-events-none! data-closed:opacity-0',
+			'motion-safe:starting:transform-(--dialog-transform) motion-safe:data-closed:transform-(--dialog-transform)',
+			'[--dialog-transform:scale(0.95)]',
+			mobileLayout !== 'center' && 'max-sm:[--dialog-transform:translateY(10%)]',
 			mobileLayouts[mobileLayout],
 			'sm:max-w-sm',
 			className
@@ -70,24 +74,24 @@
 		{...restProps}
 	>
 		{#snippet child({ props })}
-		<div {...props}>
-			{@render children?.()}
-			{#if showCloseButton}
-			<DialogPrimitive.Close data-slot="dialog-close">
-				{#snippet child({ props })}
-					<Button
-						variant="ghost"
-						class="absolute top-2 end-2 min-h-11 min-w-11 sm:min-h-8 sm:min-w-8"
-						size="icon-sm"
-						{...props}
-					>
-						<ThemeIcon role="close" />
-						<span class="sr-only">{m.common_close()}</span>
-					</Button>
-				{/snippet}
-			</DialogPrimitive.Close>
-			{/if}
-		</div>
+			<div {...props}>
+				{@render children?.()}
+				{#if showCloseButton}
+					<DialogPrimitive.Close data-slot="dialog-close">
+						{#snippet child({ props })}
+							<Button
+								variant="ghost"
+								class="absolute end-2 top-2 min-h-11 min-w-11 sm:min-h-8 sm:min-w-8"
+								size="icon-sm"
+								{...props}
+							>
+								<ThemeIcon role="close" />
+								<span class="sr-only">{m.common_close()}</span>
+							</Button>
+						{/snippet}
+					</DialogPrimitive.Close>
+				{/if}
+			</div>
 		{/snippet}
 	</DialogPrimitive.Content>
 </DialogPortal>

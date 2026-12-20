@@ -60,7 +60,9 @@ test.describe("thread preservation", () => {
     await page.getByRole("button", { name: "Reload saved draft", exact: true }).click();
     await expect(editor).toHaveCount(2);
     await expectPostText(editor.nth(1), reply);
-    await editor.nth(0).fill("First message, edited after reloading");
+    await expectPostText(editor.first(), "First message");
+    await editor.first().press("ControlOrMeta+a");
+    await page.keyboard.insertText("First message, edited after reloading");
     await page.clock.fastForward(2_100);
     await expect
       .poll(async () => {

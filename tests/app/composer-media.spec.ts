@@ -260,7 +260,8 @@ test.describe("account media", () => {
           (r: { social_account_id: string }) => r.social_account_id === accounts[0].id,
         );
         return {
-          alt: sky.segments[0].media[0].alt_text,
+          // The first read can still inherit media while the override saves.
+          alt: sky.segments[0].media?.[0]?.alt_text,
           inherited: sky.segments[0].media_inherited,
           body: sky.segments[0].body_override,
           shared: detail.segments[0].media[0].alt_text,

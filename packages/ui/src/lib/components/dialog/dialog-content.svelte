@@ -74,7 +74,7 @@
 		{...restProps}
 	>
 		{#snippet child({ props })}
-			<div {...props}>
+			<div {...props} data-has-close={showCloseButton || undefined}>
 				{@render children?.()}
 				{#if showCloseButton}
 					<DialogPrimitive.Close data-slot="dialog-close">

@@ -113,7 +113,7 @@
 		{/if}
 
 		{#if resetUnavailable}
-			<InlineNotice tone="info" class="mb-4">
+			<InlineNotice tone="info" class="mb-4 wrap-anywhere">
 				<p>{m.auth_forgot_unavailable()}</p>
 				{#if authConfiguration?.support_email}
 					{@const supportEmail = authConfiguration.support_email}
@@ -147,7 +147,13 @@
 						required
 					/>
 				</div>
-				<Button type="submit" variant="focal" class="w-full gap-2" disabled={loading}>
+				<Button
+					type="submit"
+					variant="focal"
+					multiline
+					class="min-h-11 w-full gap-2 py-2 md:min-h-[var(--theme-control-height)]"
+					disabled={loading}
+				>
 					{#if loading}<ProtectedIcon
 							icon="loading"
 							class="size-4 animate-spin motion-reduce:animate-none"

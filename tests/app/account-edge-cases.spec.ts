@@ -55,7 +55,8 @@ for (const [size, width, height, colorScheme] of [
       });
       await expect(invitation).toBeOK();
       const url = new URL((await invitation.json()).accept_url);
-      await page.goto(url.pathname + url.search + url.hash);
+      const invitePath = url.pathname + url.search + url.hash;
+      await page.goto(invitePath);
       await checkLayout(
         page,
         `invite-${size}`,
@@ -84,6 +85,20 @@ for (const [size, width, height, colorScheme] of [
         page.getByRole("button", { name: "Start authenticator setup" }),
         page.getByRole("button", { name: "Add passkey" }),
       );
+
+      if (size === "compact") {
+        await page.goto(invitePath);
+        const switchAccount = page.getByRole("button", { name: "Use another account" });
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        await checkLayout(page, "invite-mismatch-200%", switchAccount);
+        await switchAccount.click();
+        await expect(page).toHaveURL(
+          (url) => url.pathname === "/login" && url.searchParams.get("redirect") === invitePath,
+        );
+        await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+      }
     });
 
     test("verification keeps the recipient and sign-in link readable", async ({ page }) => {

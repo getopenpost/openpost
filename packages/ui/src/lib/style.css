@@ -169,6 +169,15 @@ svg[data-mirror-rtl]:dir(rtl) {
 }
 
 @layer components {
+  /* Custom headers with end padding already leave room for their close button. */
+  [data-slot="dialog-content"][data-has-close]
+    > [data-slot="dialog-header"]:not([class*="pe-"])
+    > [data-slot="dialog-title"],
+  [data-slot="dialog-content"][data-has-close] > [data-slot="dialog-title"] {
+    padding-inline-end: 2.5rem;
+    overflow-wrap: anywhere;
+  }
+
   [data-theme-type="display"] {
     font-family: var(--theme-type-display-family);
     font-size: var(--theme-type-display-size);

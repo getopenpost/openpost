@@ -45,6 +45,27 @@ it.each([
 	}
 });
 
+it('keeps enlarged RTL title text clear of the close button on a narrow phone', async () => {
+	await page.viewport(320, 844);
+	const root = document.documentElement;
+	root.dir = 'rtl';
+	const fontSize = root.style.fontSize;
+	try {
+		root.style.fontSize = '200%';
+		await render(Placement, { title: 'تبديل مساحة العمل؟' });
+		await placedBox();
+		const dialog = document.querySelector('[data-testid="placed-dialog"]')!;
+		const close = dialog.querySelector('button')!.getBoundingClientRect();
+		const text = document.createRange();
+		text.selectNodeContents(dialog.querySelector('[data-slot="dialog-title"]')!);
+		for (const line of text.getClientRects()) {
+			if (line.top < close.bottom) expect(line.left).toBeGreaterThanOrEqual(close.right);
+		}
+	} finally {
+		root.style.fontSize = fontSize;
+	}
+});
+
 it('centres a sheet as a card on a tablet', async () => {
 	await page.viewport(768, 1024);
 	document.documentElement.dir = 'rtl';

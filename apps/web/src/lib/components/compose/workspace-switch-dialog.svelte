@@ -16,6 +16,8 @@
 
 	// Asks whether to save, discard, or keep editing before the Workspace changes.
 	let { state, editMode, onStay, onDiscard, onSave }: Props = $props();
+
+	const actionClass = 'min-h-11 max-w-full py-1.5 md:min-h-[var(--theme-control-height)]';
 </script>
 
 <Dialog.Root
@@ -24,7 +26,10 @@
 		if (!open && state && !state.intent) onStay();
 	}}
 >
-	<Dialog.Content class="sm:max-w-lg" data-testid="composer-workspace-switch-dialog">
+	<Dialog.Content
+		class="p-3 wrap-anywhere sm:max-w-lg sm:p-4"
+		data-testid="composer-workspace-switch-dialog"
+	>
 		<Dialog.Header>
 			<Dialog.Title>{m.compose_workspace_switch_title()}</Dialog.Title>
 			<Dialog.Description>
@@ -36,12 +41,21 @@
 		{#if state?.error}
 			<p class="text-sm text-destructive" role="alert">{state.error}</p>
 		{/if}
-		<Dialog.Footer class="gap-2 sm:justify-between">
-			<Button type="button" variant="ghost" onclick={onStay} disabled={Boolean(state?.intent)}>
+		<Dialog.Footer class="sm:flex-wrap sm:justify-between">
+			<Button
+				multiline
+				class={actionClass}
+				type="button"
+				variant="ghost"
+				onclick={onStay}
+				disabled={Boolean(state?.intent)}
+			>
 				{m.compose_workspace_switch_stay()}
 			</Button>
-			<div class="flex flex-col-reverse gap-2 sm:flex-row">
+			<div class="flex max-w-full flex-col-reverse gap-2 sm:flex-row sm:flex-wrap">
 				<Button
+					multiline
+					class={actionClass}
 					type="button"
 					variant="destructive"
 					onclick={onDiscard}
@@ -50,6 +64,8 @@
 					{m.compose_workspace_switch_discard()}
 				</Button>
 				<Button
+					multiline
+					class={actionClass}
 					type="button"
 					onclick={onSave}
 					disabled={Boolean(state?.intent)}

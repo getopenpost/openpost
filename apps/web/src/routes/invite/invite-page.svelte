@@ -398,7 +398,11 @@
 					current: authState.user?.email ?? ''
 				})}
 			/>
-			<Button class="w-full" onclick={() => void useAnotherAccount()}>
+			<Button
+				multiline
+				class="min-h-11 w-full py-2 md:min-h-[var(--theme-control-height)]"
+				onclick={() => void useAnotherAccount()}
+			>
 				{m.session_expired_other_account()}
 			</Button>
 		</div>

@@ -490,6 +490,7 @@
 			<Button
 				type="submit"
 				variant="focal"
+				multiline
 				disabled={isLoading ||
 					configurationLoading ||
 					!authConfiguration ||
@@ -497,7 +498,7 @@
 					purchaseChoiceLoading ||
 					(purchaseChoiceNeeded && !purchaseChoice) ||
 					(Boolean(authConfiguration?.legal_acceptance_required) && !acceptedLegal)}
-				class="w-full gap-2"
+				class="min-h-11 w-full gap-2 py-2 md:min-h-[var(--theme-control-height)]"
 			>
 				{#if isLoading}
 					<ProtectedIcon icon="loading" class="h-4 w-4 animate-spin motion-reduce:animate-none" />

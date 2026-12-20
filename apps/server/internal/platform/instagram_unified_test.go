@@ -180,6 +180,13 @@ func TestInstagramUnifiedLoginRequiresAccessToken(t *testing.T) {
 
 func TestInstagramConfiguredLoginSelectsDiscoveryByTokenType(t *testing.T) {
 	t.Setenv("META_GRAPH_API_VERSION", "v25.0")
+	adapters, _, err := BuildAdapterRegistry([]AppConfig{{
+		Provider: "instagram", ClientID: "client-id", ClientSecret: "client-secret",
+		RedirectURI: "https://app.example/api/v1/accounts/instagram/callback", ConfigID: "config-1",
+	}}, RegistryOptions{})
+	require.NoError(t, err)
+	adapter, ok := adapters["instagram"].(*InstagramAdapter)
+	require.True(t, ok)
 	for _, tokenType := range []string{"USER", "SYSTEM_USER"} {
 		t.Run(tokenType, func(t *testing.T) {
 			originalClient := httpClient
@@ -199,6 +206,9 @@ func TestInstagramConfiguredLoginSelectsDiscoveryByTokenType(t *testing.T) {
 					return jsonResponse(req, `{"data":{"app_id":"client-id","is_valid":true,"type":"`+tokenType+`"}}`), nil
 				case "/v25.0/me/accounts":
 					pageReads++
+					if tokenType == "SYSTEM_USER" {
+						return jsonResponse(req, `{"data":[]}`), nil
+					}
 					return jsonResponse(req, `{"data":[{"id":"page-1","access_token":"page-token","instagram_business_account":{"id":"ig-1","username":"brand"}}]}`), nil
 				case "/v25.0/me/assigned_instagram_accounts":
 					assignedReads++
@@ -210,14 +220,13 @@ func TestInstagramConfiguredLoginSelectsDiscoveryByTokenType(t *testing.T) {
 					return nil, nil
 				}
 			})}
-			adapter := NewInstagramAdapter("client-id", "client-secret", "https://app.example/callback")
-			adapter.configID = "config-1"
 			token, err := adapter.ExchangeCode(context.Background(), "auth-code", nil)
 			require.NoError(t, err)
 			options, err := adapter.ListAccountSelections(context.Background(), token)
 			require.NoError(t, err)
 			require.Len(t, options, 1)
-			selected, err := adapter.SelectAccount(context.Background(), token, "ig-1")
+			require.Equal(t, "ig-1", options[0].ID)
+			selected, err := adapter.SelectAccount(context.Background(), token, options[0].ID)
 			require.NoError(t, err)
 			if tokenType == "USER" {
 				require.Equal(t, 2, pageReads)

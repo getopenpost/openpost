@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/voiceprofiles"
 	"github.com/openpost/backend/internal/services/workspaceteam"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/testdb"
@@ -244,6 +246,35 @@ func (s *workspaceTestServer) createWithKey(ctx context.Context, token, key, bod
 	rec := httptest.NewRecorder()
 	s.echo.ServeHTTP(rec, req)
 	return rec
+}
+
+func TestCreateWorkspaceWithLongName(t *testing.T) {
+	t.Parallel()
+	srv := newWorkspaceTestServer(t, entitlements.NewSelfHostedService())
+	voices := voiceprofiles.New(srv.db)
+	for _, tc := range []struct{ label, name, voice string }{
+		{"multilingual", "InternationalDocumentaryPhotographyCollective · استوديو بيروت للتصوير الوثائقي · 東京スタジオ 📷", "Default voice"},
+		{"workspace limit", strings.Repeat("x", 100), "Default voice"},
+		{"voice limit", strings.Repeat("東", 80), strings.Repeat("東", 80)},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			resp := srv.createWorkspace(t, tc.name)
+			require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+			var created CreateWorkspaceOutput
+			require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &created.Body))
+			require.Equal(t, tc.name, created.Body.WorkspaceName)
+
+			var workspace models.Workspace
+			require.NoError(t, srv.db.NewSelect().Model(&workspace).Where("id = ?", created.Body.WorkspaceID).Scan(t.Context()))
+			require.Equal(t, tc.name, workspace.Name)
+			var org models.Organization
+			require.NoError(t, srv.db.NewSelect().Model(&org).Where("id = ?", workspace.OrganizationID).Scan(t.Context()))
+			require.Equal(t, tc.name, org.Name)
+			voice, err := voices.Default(t.Context(), workspace.ID)
+			require.NoError(t, err)
+			require.Equal(t, tc.voice, voice.Name)
+		})
+	}
 }
 
 func TestCreateWorkspaceIdempotency(t *testing.T) {

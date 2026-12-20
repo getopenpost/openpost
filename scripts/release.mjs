@@ -354,6 +354,18 @@ function checkReleaseInputs() {
   checkReleaseContracts();
   const publishedTag = publishedStableReleaseTag();
   checkFragmentCoverage(publishedTag);
+  // CLI and Android identities are prepared below. The independent packages
+  // need an explicit version before we start the build or push the candidate.
+  const base = ["--base", publishedTag];
+  run([
+    "bun",
+    "scripts/npm-package-release.mjs",
+    "check-version",
+    "--package",
+    "packages/sdk",
+    ...base,
+  ]);
+  run(["bun", "scripts/n8n-package-release.mjs", "check-version", ...base]);
   const nextTag = runCapture(["bun", "scripts/next-release-version.mjs", latestTag]).trim();
   return { publishedTag, nextTag };
 }

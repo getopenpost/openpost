@@ -429,9 +429,6 @@
 	.marketing-shell {
 		overflow-wrap: anywhere;
 	}
-	.marketing-shell :global(.page-hero h1 > span) {
-		white-space: normal;
-	}
 	.trial-note {
 		flex-basis: 100%;
 		font-size: 0.875rem;

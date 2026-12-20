@@ -54,6 +54,19 @@
 	}
 	h1 {
 		max-width: 20ch;
+		container-type: inline-size;
+		overflow-wrap: anywhere;
+	}
+	/* An accented phrase can outgrow its line at larger text sizes. */
+	@container (width < 7.5em) {
+		h1 :global(span) {
+			max-inline-size: 100%;
+			font-size: min(1em, 21cqi);
+			white-space: normal;
+		}
+		h1 :global(.rough-annotation) {
+			display: none;
+		}
 	}
 	/* About 55 characters a line at 18px: wide enough not to stack, short enough to read. */
 	.page-hero-lead {
@@ -88,6 +101,13 @@
 		align-items: center;
 		gap: 1rem 1.5rem;
 		margin-top: 2rem;
+	}
+	.page-hero-actions :global([data-slot='button']) {
+		max-inline-size: 100%;
+		height: auto;
+		min-height: 3rem;
+		padding-block: 0.25rem;
+		white-space: normal;
 	}
 	[data-align='center'] .page-hero-main {
 		text-align: center;

@@ -269,7 +269,7 @@ The Dithered style applies it to focal, primary, and ordinary buttons, chart fil
 
 Ordered Bayer textures sit behind button labels, along card bottoms, inside chart bars, and over shared skeletons and progress fills. Text, focus rings, and chart value boundaries stay solid. Charts retain semantic series colors, labels, and keyboard interaction. Forced-colors mode removes visible decoration. Native clients use the same palette and shape tokens with the shared Bayer renderer.
 
-Reserve rolling waves for OpenPost brand moments. The homepage horizon moves behind the product tour and uses the static `DitherWave` when WebGL is unavailable. The trial panel, default account screens and What’s New use the static version. Keep waves clear of copy, controls and customer logos. Leave working surfaces such as the composer and charts free of decorative waves.
+Use one dither motif per focal area. The homepage pairs a moving horizon with a still wave on the trial panel. Account screens use rings around the OpenPost mark, and What’s New uses a sunset over a perspective grid. Keep decoration clear of labels and custom logos. On working surfaces, use texture to show state, such as a file entering the upload area. Use static masks when motion adds no information.
 
 Shared empty states place a static dithered halo in a 120px by 64px symbol area behind a solid 40px icon tile. The field is decorative and hidden from assistive technology. Progress meters use the theme's small corner radius, while loading previews use the real Skeleton and ProgressMeter components. Existing reduced-motion behavior stays intact.
 

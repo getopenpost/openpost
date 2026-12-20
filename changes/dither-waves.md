@@ -1,3 +1,3 @@
 ### Changed
 
-- Dithered waves frame the homepage tour, sign-in screen and What’s New. The homepage keeps the waves still when you prefer reduced motion.
+- The homepage tour has a dithered horizon that stays still with reduced motion. A dotted globe marks Porto on the About page.

@@ -222,6 +222,43 @@ async function openNetwork({
 const viaZernio = () =>
 	page.getByRole('dialog').getByRole('button', { name: /Continue with Zernio/ });
 
+it.each(['mastodon', 'pixelfed'])(
+	'asks for the %s server first on direct connections',
+	async (platform) => {
+		const { onContinue, workspace } = await openNetwork({
+			platform,
+			authMode: 'oauth_oob',
+			native: true,
+			available: false
+		});
+		const dialog = page.getByRole('dialog');
+		const server = dialog.getByRole('textbox', { name: 'Server address' });
+		await expect.element(server).toBeVisible();
+		const instanceURL = 'social.northwind-industries.example';
+		await server.fill(instanceURL);
+		await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+		await expect
+			.poll(() => onContinue.mock.calls)
+			.toEqual([
+				[
+					{
+						kind: 'external-oauth',
+						url: 'https://native.example/login',
+						workspaceID: workspace.id,
+						fediverse: { provider: platform, instanceURL }
+					}
+				]
+			]);
+	}
+);
+
+it('keeps the Mastodon connection choice before asking for a server', async () => {
+	await openNetwork({ platform: 'mastodon', authMode: 'oauth_oob', native: true });
+	await expect.element(viaZernio()).toBeVisible();
+	await page.getByRole('button', { name: 'Continue to Mastodon' }).click();
+	await expect.element(page.getByRole('textbox', { name: 'Server address' })).toBeVisible();
+});
+
 it.each(['tiktok', 'facebook', 'threads', 'slack', 'whatsapp'])(
 	'starts managed %s sign-in directly from Connect',
 	async (platform) => {

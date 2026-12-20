@@ -796,18 +796,10 @@ test.describe("product screenshot capture", () => {
         "telegram",
       ]) {
         await page.getByTestId(`provider-card-${provider}`).getByRole("button").click();
-        let dialog = page.getByRole("dialog");
+        const dialog = page.getByRole("dialog");
         await expect(dialog).toBeVisible();
         if (provider === "mastodon" || provider === "pixelfed") {
-          const continueName =
-            provider === "pixelfed" ? "Continue to Pixelfed" : "Continue to Mastodon";
-          await dialog.getByRole("button", { name: continueName }).click();
-          const serverInput = provider === "pixelfed" ? "#pixelfed-server" : "#mastodon-server";
-          dialog = page.getByRole("dialog").filter({ has: page.locator(serverInput) });
-          await expect(dialog.locator(serverInput)).toBeVisible();
-          await dialog
-            .locator(serverInput)
-            .fill(provider === "pixelfed" ? "pixelfed.social" : "mastodon.social");
+          await dialog.getByRole("textbox", { name: "Server address" }).fill(`${provider}.social`);
         }
         if (provider === "bluesky") await dialog.locator("#bluesky-handle").fill("you.bsky.social");
         if (provider === "peertube" || provider === "lemmy" || provider === "piefed") {

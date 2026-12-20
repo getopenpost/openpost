@@ -13,6 +13,20 @@ icon: Send
 
 The SDK calls a post a `Post` and its variant for one account a `PostVariant`.
 
+## Find existing posts
+
+`posts.list()` returns an array. Use `posts.listPage()` to continue a search. Keep the filters unchanged and pass `next_cursor` as `cursor` for newest-first results. For a calendar, use `next_offset` instead.
+
+```ts
+const calendar = { workspace_id: openpost.workspaceId(), calendar_order: true, limit: 50 };
+let page = await openpost.posts.listPage(calendar);
+while (true) {
+  for (const post of page.items) console.log(post.id);
+  if (!page.has_more || page.next_offset === undefined) break;
+  page = await openpost.posts.listPage({ ...calendar, offset: page.next_offset });
+}
+```
+
 ## Create a draft
 
 ```ts
@@ -139,7 +153,7 @@ const saved = await openpost.posts.upsertVariants(draft.id, draft.revision, [
 ]);
 ```
 
-Resolve `accounts.destinationOptions(accountId)` before constructing provider-specific settings. It returns the current keys and choices for that account. OpenPost returns a conflict when an account has multiple subdestinations and the variant does not include a `target_key`.
+Use `capabilities.list()` to browse formats and `capabilities.resolve({ account_ids, segments })` to check a particular draft. If a setting has an `options_source`, pass it to `accounts.publishingOptions(accountId, source, { search })` to find choices for that account. OpenPost returns a conflict when an account has multiple subdestinations and the variant does not include a `target_key`.
 
 ## Validate and publish now
 

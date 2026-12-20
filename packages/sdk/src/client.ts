@@ -29,6 +29,15 @@ export interface OpenPostClientOptions {
 /** Query parameter value. `undefined`, `null`, and empty strings are omitted from the URL. */
 export type QueryValue = string | number | boolean | undefined | null;
 
+/** Reuse the key only to retry creation with the same input. */
+export interface CreateOptions {
+  idempotencyKey?: string;
+}
+
+export function createHeaders({ idempotencyKey }: CreateOptions = {}): Record<string, string> {
+  return idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {};
+}
+
 interface RequestOptions {
   method?: string;
   path?: string;
@@ -108,6 +117,16 @@ export class HttpClient {
    */
   get(path: string, options: Omit<RequestOptions, "method" | "path"> = {}): Promise<unknown> {
     return this.request({ ...options, method: "GET", path });
+  }
+
+  /** GET with response headers for endpoints that return paging information. */
+  async getForResponse(path: string, query: Record<string, QueryValue>) {
+    const { response, parsed } = await this.send({
+      method: "GET",
+      path,
+      query,
+    });
+    return { status: response.status, headers: response.headers, body: parsed };
   }
 
   /**

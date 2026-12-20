@@ -1,5 +1,6 @@
 import { HttpClient, type OpenPostClientOptions } from "./client.js";
 import { OpenPostError } from "./errors.js";
+import { Capabilities } from "./resources/capabilities.js";
 import { Accounts } from "./resources/accounts.js";
 import { Inbox } from "./resources/inbox.js";
 import { Jobs } from "./resources/jobs.js";
@@ -43,6 +44,8 @@ export class OpenPost {
   readonly workspaces: Workspaces;
   /** Connected social accounts, mention lookup, and destination options. */
   readonly accounts: Accounts;
+  /** Publishing rules and account-specific resolution. */
+  readonly capabilities: Capabilities;
   /** Social Sets: saved groups of accounts and destination defaults. */
   readonly socialSets: SocialSets;
   /**
@@ -73,8 +76,9 @@ export class OpenPost {
     const http = new HttpClient(options);
     this.workspaces = new Workspaces(http);
     this.accounts = new Accounts(http);
+    this.capabilities = new Capabilities(http);
     this.socialSets = new SocialSets(http);
-    this.posts = new Posts(http);
+    this.posts = new Posts(http, (id) => this.workspaceId(id));
     this.media = new Media(http);
     this.jobs = new Jobs(http);
     this.inbox = new Inbox(http);
@@ -100,7 +104,7 @@ export class OpenPost {
 }
 
 export { HttpClient } from "./client.js";
-export type { OpenPostClientOptions } from "./client.js";
+export type { CreateOptions, OpenPostClientOptions } from "./client.js";
 export { OpenPostError, dispositionFor } from "./errors.js";
 export type { OpenPostErrorCode, OpenPostRetryDisposition } from "./errors.js";
 export type {
@@ -123,6 +127,23 @@ export type {
 export type { MediaSummary, ProviderDelivery, RepostOverride } from "./types.js";
 export { SDK_VERSION } from "./version.js";
 export type {
+  Capability,
+  CapabilityMatrix,
+  CreateSocialSetInput,
+  SocialSetAccountInput,
+  TextConstraint,
+  MediaConstraint,
+  SettingDefinition,
+  SettingNotice,
+  SettingCondition,
+  ReadinessDecision,
+  ResolveCapabilitiesInput,
+  ResolveCapabilitySegmentInput,
+  ResolvedAccountCapability,
+  ResolvedCapabilities,
+  PublishingOption,
+  PublishingOptionsPage,
+  PublishingOptionsQuery,
   ContentProfile,
   CreationSource,
   DestinationOption,
@@ -130,6 +151,7 @@ export type {
   Job,
   JobStatus,
   ListJobsQuery,
+  ListMediaQuery,
   MediaItem,
   MediaPage,
   MediaUploadResult,
@@ -150,7 +172,7 @@ export type {
   VariantOutcomeState,
 } from "./outcomes.js";
 export { iterateOffsetPages } from "./pagination.js";
-export type { OffsetPageOptions } from "./pagination.js";
+export type { OffsetPageOptions, CursorPage, ListPage } from "./pagination.js";
 
 export type {
   MentionTarget,

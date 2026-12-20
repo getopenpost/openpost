@@ -25,6 +25,8 @@ if (action.job_id) {
 
 ## Handle typed errors
 
+Use `error.code` for the SDK category and `error.problemCode` for the API’s specific reason. For example, a `422` response can have `code` set to `validation` and `problemCode` set to `validation_failed`. Inspect `error.details` for individual field errors.
+
 ```ts
 import { OpenPostError } from "@getopenpost/sdk";
 

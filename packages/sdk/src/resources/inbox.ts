@@ -1,3 +1,4 @@
+import { validatePage } from "../pagination.js";
 import type { HttpClient } from "../client.js";
 import type { EngagementPage, EngagementDetail, RefreshCapabilityOutcome } from "../types.js";
 
@@ -8,6 +9,8 @@ export interface InboxFilters {
   platform?: string;
   account_id?: string;
   publication_id?: string;
+  search?: string;
+  triage_filter?: "needs_reply" | "leads" | "questions" | "support" | "suspected_spam";
   archived?: boolean;
   follow_up_only?: boolean;
 }
@@ -15,7 +18,9 @@ export interface InboxFilters {
 /** Filters and paging for `inbox.list`. Follow `next_cursor` from the result via `cursor`. */
 export interface InboxListQuery extends InboxFilters {
   unread_only?: boolean;
+  /** 1 to 100. Default 50. */
   limit?: number;
+  offset?: number;
   cursor?: string;
 }
 
@@ -37,7 +42,10 @@ export class Inbox {
 
   /** Lists saved Inbox items. Reads saved state only; use `refresh` to collect new activity. */
   async list(query: InboxListQuery): Promise<EngagementPage> {
-    return (await this.http.get("/api/v1/engagement", { query: { ...query } })) as EngagementPage;
+    validatePage(query, 100);
+    return (await this.http.get("/api/v1/engagement", {
+      query: { ...query },
+    })) as EngagementPage;
   }
 
   /** Returns one Inbox item with its detail. */

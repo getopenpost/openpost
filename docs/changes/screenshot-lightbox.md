@@ -4,3 +4,4 @@
 
 - The Image Editor export dialog shows the encoded file size again, so quality and format changes have visible feedback.
 - Hovering a composer account tab with its own edits explains the dot again: its text or media differs from the shared post.
+- What’s new keeps the release you were reading in view while it closes, then opens at the newest release next time.

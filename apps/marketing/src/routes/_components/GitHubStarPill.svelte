@@ -24,18 +24,21 @@
 	import { githubUrl } from '../_marketing';
 
 	/**
-	 * Without a label the pill shows only once the count has loaded. With a label the link
-	 * always renders and the count joins it.
+	 * Without a label the header pill always renders and reserves the count's width, so the
+	 * navigation beside it never shifts when the count lands. With a label the count joins it.
 	 */
 	let { label, class: className = '' }: { label?: string; class?: string } = $props();
 
 	let starCount = $state<number | null>(null);
+	let loaded = $state(false);
 	const count = $derived(starCount?.toLocaleString('en-US'));
 
 	onMount(() => {
 		let cancelled = false;
 		void loadStarCount().then((count) => {
-			if (!cancelled) starCount = count;
+			if (cancelled) return;
+			starCount = count;
+			loaded = true;
 		});
 		return () => {
 			cancelled = true;
@@ -43,21 +46,36 @@
 	});
 </script>
 
-{#if label || starCount !== null}
-	<a
-		href={githubUrl}
-		target="_blank"
-		rel="noreferrer"
-		class={[
-			'focus-ring inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium text-muted-foreground tabular-nums transition-colors hover:border-foreground/30 hover:bg-muted/70 hover:text-foreground [@media(pointer:coarse)]:min-h-11',
-			className
-		]}
-		aria-label={label ? undefined : 'OpenPost on GitHub'}
-		title="OpenPost on GitHub"
-		data-testid={label ? undefined : 'github-star-pill'}
-	>
-		<Github class="size-3.5" aria-hidden="true" />
-		{#if label}<span>{label}</span>{/if}
+<a
+	href={githubUrl}
+	target="_blank"
+	rel="noreferrer"
+	class={[
+		'focus-ring inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium text-muted-foreground tabular-nums transition-colors hover:border-foreground/30 hover:bg-muted/70 hover:text-foreground [@media(pointer:coarse)]:min-h-11',
+		className
+	]}
+	aria-label={label
+		? undefined
+		: count
+			? `OpenPost on GitHub, ${count} stars`
+			: 'Star OpenPost on GitHub'}
+	title="OpenPost on GitHub"
+	data-testid={label ? undefined : 'github-star-pill'}
+>
+	<Github class="size-3.5" aria-hidden="true" />
+	{#if label}
+		<span>{label}</span>
 		{#if count}<span>{count}<span class="sr-only"> stars</span></span>{/if}
-	</a>
-{/if}
+	{:else}
+		<!-- Holds the count's width while it loads; "Star" stands in if it never arrives. -->
+		<span class="count">{count ?? (loaded ? 'Star' : '')}</span>
+	{/if}
+</a>
+
+<style>
+	.count {
+		display: inline-block;
+		min-width: 5ch;
+		text-align: start;
+	}
+</style>

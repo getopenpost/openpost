@@ -43,6 +43,13 @@
 		TextVoiceRequest
 	} from '#lib/video-editor/local-ai/types.ts';
 	import { mediaTaskId, mediaTasks } from '#lib/video-editor/media/media-tasks.svelte.ts';
+	import { inspectLocalModelCache } from '#lib/video-editor/local-ai/model-cache.ts';
+	import { modelDownloadNote } from '#lib/video-editor/local-ai/model-i18n.ts';
+	import {
+		detectModelBackend,
+		localModel,
+		preferredModelBackend
+	} from '#lib/video-editor/local-ai/model-manifest.ts';
 	import LocalMusicPanel from './local-music-panel.svelte';
 	import LocalWorkProgress from './local-work-progress.svelte';
 	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
@@ -107,6 +114,24 @@
 			: m.video_editor_local_ai_engine_multilingual();
 	}
 	const engineSupported = $derived(supported ?? isLocalTtsSupported(engine));
+
+	// Quote the first download before Generate starts it; the note goes once the voice is on this device.
+	let modelBackend = $state(preferredModelBackend());
+	void detectModelBackend().then((backend) => (modelBackend = backend));
+	let downloadedModels = $state.raw<ReadonlySet<string>>(new Set());
+	const voiceModel = $derived(localModel(engine === 'kokoro' ? 'kokoro-tts' : 'supertonic-tts'));
+	const downloadNote = $derived(
+		voiceModel && !downloadedModels.has(voiceModel.id)
+			? modelDownloadNote(voiceModel.downloadBytes[modelBackend])
+			: ''
+	);
+	$effect(() => {
+		const entry = voiceModel;
+		if (!entry || downloadedModels.has(entry.id) || generating) return;
+		void inspectLocalModelCache(entry).then((summary) => {
+			if (summary.downloaded) downloadedModels = new Set([...downloadedModels, entry.id]);
+		});
+	});
 
 	$effect(() => {
 		if (!textVoiceRequest || textVoiceRequest.id === handledTextVoiceRequestId) return;
@@ -450,6 +475,9 @@
 				{/if}
 				{#if error}
 					<InlineNotice tone="error" size="compact" message={error} />
+				{/if}
+				{#if downloadNote && engineSupported && !generating}
+					<p class="text-xs text-[var(--video-editor-muted)]">{downloadNote}</p>
 				{/if}
 				{#if generating}
 					<LocalWorkProgress

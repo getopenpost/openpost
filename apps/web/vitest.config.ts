@@ -1,9 +1,10 @@
+import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineBrowserCommand, playwright } from '@vitest/browser-playwright';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import type { CDPSession, Page } from 'playwright';
-import type { Plugin } from 'vite';
+import type { Plugin, PluginOption } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { releaseHighlights } from '../../scripts/release-highlights.ts';
 import { paraglideTestMaps } from './scripts/paraglide-test-maps.mjs';
@@ -166,10 +167,19 @@ export default defineConfig({
 				}
 			},
 			{
-				// Node server tests only need Svelte/SvelteKit module resolution, not
-				// Tailwind CSS, PWA service-worker generation, PDF static-copy scans,
-				// or Paraglide dev compilation.
-				plugins: [...serverSvelteKitPlugins, serverWatcherPlugin],
+				// Node server tests only need Svelte/SvelteKit module resolution and
+				// compiled Paraglide locale modules (skipped via persistent cache when
+				// unchanged), not Tailwind CSS, PWA service-worker generation, or PDF
+				// static-copy scans.
+				plugins: [
+					...serverSvelteKitPlugins,
+					// SAFETY: paraglideVitePlugin returns a Vite-compatible plugin, but its package type is not assignable to this Vite version.
+					paraglideVitePlugin({
+						project: './project.inlang',
+						outputStructure: 'locale-modules'
+					}) as PluginOption,
+					serverWatcherPlugin
+				],
 				define: {
 					__OPENPOST_RELEASES__: JSON.stringify(releaseHighlights(repoRoot)),
 					'import.meta.env.VITE_APP_MODE': JSON.stringify(process.env.VITE_APP_MODE || 'web')

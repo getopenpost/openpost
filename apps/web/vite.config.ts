@@ -7,7 +7,6 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { appManifest } from './src/lib/pwa/manifest.ts';
 import { withPwa } from '@vite-pwa/sveltekit';
 import { existsSync, realpathSync } from 'node:fs';
-import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
 	defineConfig,
@@ -47,9 +46,6 @@ const svelteKitPlugins = (
 				dynamicCompileOptions: ({ filename }) =>
 					filename.includes('node_modules') ? undefined : { runes: true },
 				files: { assets: process.env.OPENPOST_BUILD_PUBLIC_DIR || 'static' },
-				prerender: {
-					concurrency: Math.max(1, Math.min(os.availableParallelism(), 8))
-				},
 				adapter: adapter({
 					pages: 'build',
 					assets: 'build',

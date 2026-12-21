@@ -39,9 +39,17 @@ func (i *InstagramAdapter) validatePublishSettings(req *PublishRequest) error {
 			return errors.New("an Instagram paid partnership label requires a feed post, carousel or Reel")
 		}
 	}
+	if settingBool(req.Settings, "is_ai_generated") {
+		if req.ReplyToID != "" || instagramIsStory(req) || !providerlimits.InstagramAIGeneratedSupported(req.Profile) {
+			return errors.New("an Instagram AI info label requires a feed post, carousel or Reel")
+		}
+	}
 	for _, media := range req.MediaSettings {
 		if settingBool(media, "paid_partnership") {
 			return errors.New("choose the Instagram paid partnership label for the whole post")
+		}
+		if settingBool(media, "is_ai_generated") {
+			return errors.New("choose the Instagram AI info label for the whole post")
 		}
 	}
 	if !i.instagramLogin {

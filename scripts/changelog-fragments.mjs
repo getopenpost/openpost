@@ -111,7 +111,7 @@ export function mergeFragmentGroupsIntoChangelog(changelog, byGroup) {
 /** @param {string} root */
 export function readReleaseChangelog(root) {
   const changelogPath = resolve(root, "CHANGELOG.md");
-  const changesDirectory = resolve(root, "changes");
+  const changesDirectory = resolve(root, "docs", "changes");
   const current = readFileSync(changelogPath, "utf8");
 
   const byGroup = new Map();

@@ -8,10 +8,41 @@ import { marketingErrorRecovery } from '../src/routes/_error-recovery.ts';
 const siteRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outputRoot = path.join(siteRoot, 'dist');
 
-const redirects = await readFile(path.join(outputRoot, '_redirects'), 'utf8');
+const [
+	redirects,
+	staticRedirects,
+	headers,
+	apiCatalogRaw,
+	integrationsRaw,
+	mcpServerCardRaw,
+	agentSkillsRaw,
+	skillArchive,
+	ardManifestRaw,
+	authDiscovery,
+	homepage,
+	favicon,
+	appleTouchIcon,
+	notFound
+] = await Promise.all([
+	readFile(path.join(outputRoot, '_redirects'), 'utf8'),
+	readFile(path.join(siteRoot, 'static', '_redirects'), 'utf8'),
+	readFile(path.join(outputRoot, '_headers'), 'utf8'),
+	readFile(path.join(outputRoot, '.well-known', 'api-catalog'), 'utf8'),
+	readFile(path.join(outputRoot, '.well-known', 'integrations.json'), 'utf8'),
+	readFile(path.join(outputRoot, '.well-known', 'mcp', 'server-card.json'), 'utf8'),
+	readFile(path.join(outputRoot, '.well-known', 'agent-skills', 'index.json'), 'utf8'),
+	readFile(path.join(outputRoot, '.well-known', 'agent-skills', 'openpost-cli.tar.gz')),
+	readFile(path.join(outputRoot, '.well-known', 'ard.json'), 'utf8'),
+	readFile(path.join(outputRoot, 'auth.md'), 'utf8'),
+	readFile(path.join(outputRoot, 'index.html'), 'utf8'),
+	readFile(path.join(outputRoot, 'favicon.ico')),
+	readFile(path.join(outputRoot, 'apple-touch-icon.png')),
+	readFile(path.join(outputRoot, '404.html'), 'utf8')
+]);
+
 assert.equal(
 	redirects,
-	await readFile(path.join(siteRoot, 'static', '_redirects'), 'utf8'),
+	staticRedirects,
 	'marketing must preserve the reviewed documentation consolidations'
 );
 assert.match(
@@ -25,7 +56,6 @@ assert.match(
 	'legacy static social images must recover through the generated home card'
 );
 
-const headers = await readFile(path.join(outputRoot, '_headers'), 'utf8');
 assert.match(headers, /<\/\.well-known\/api-catalog>; rel="api-catalog"/);
 assert.match(headers, /<\/auth\.md>; rel="describedby"; type="text\/markdown"/);
 assert.doesNotMatch(headers, /rel="sitemap"/);
@@ -46,9 +76,7 @@ for (const pathname of [
 	assert.equal(headerLines[ruleIndex + 1]?.trim(), 'Content-Type: application/json; charset=utf-8');
 }
 
-const apiCatalog = JSON.parse(
-	await readFile(path.join(outputRoot, '.well-known', 'api-catalog'), 'utf8')
-);
+const apiCatalog = JSON.parse(apiCatalogRaw);
 assert.deepEqual(apiCatalog, {
 	linkset: [
 		{
@@ -94,9 +122,7 @@ assert.deepEqual(apiCatalog, {
 	]
 });
 
-const integrations = JSON.parse(
-	await readFile(path.join(outputRoot, '.well-known', 'integrations.json'), 'utf8')
-);
+const integrations = JSON.parse(integrationsRaw);
 assert.equal(integrations.version, 3);
 assert.deepEqual(
 	integrations.surfaces.map(({ type, slug }) => ({ type, slug })),
@@ -118,9 +144,7 @@ assert.ok(
 	)
 );
 
-const mcpServerCard = JSON.parse(
-	await readFile(path.join(outputRoot, '.well-known', 'mcp', 'server-card.json'), 'utf8')
-);
+const mcpServerCard = JSON.parse(mcpServerCardRaw);
 assert.equal(
 	mcpServerCard.$schema,
 	'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json'
@@ -134,25 +158,18 @@ assert.deepEqual(mcpServerCard.remotes, [
 	}
 ]);
 
-const agentSkills = JSON.parse(
-	await readFile(path.join(outputRoot, '.well-known', 'agent-skills', 'index.json'), 'utf8')
-);
+const agentSkills = JSON.parse(agentSkillsRaw);
 assert.equal(agentSkills.$schema, 'https://schemas.agentskills.io/discovery/0.2.0/schema.json');
 assert.equal(agentSkills.skills.length, 1);
 const [openpostSkill] = agentSkills.skills;
 assert.equal(openpostSkill.name, 'openpost-cli');
 assert.equal(openpostSkill.type, 'archive');
-const skillArchive = await readFile(
-	path.join(outputRoot, '.well-known', 'agent-skills', 'openpost-cli.tar.gz')
-);
 assert.equal(
 	openpostSkill.digest,
 	`sha256:${createHash('sha256').update(skillArchive).digest('hex')}`
 );
 
-const ardManifest = JSON.parse(
-	await readFile(path.join(outputRoot, '.well-known', 'ard.json'), 'utf8')
-);
+const ardManifest = JSON.parse(ardManifestRaw);
 assert.deepEqual(
 	ardManifest.entries.map(({ identifier }) => identifier),
 	[
@@ -162,32 +179,30 @@ assert.deepEqual(
 	]
 );
 
-for (const unsupportedPath of [
-	['.well-known', 'agent-card.json'],
-	['.well-known', 'oauth-protected-resource']
-]) {
-	await assert.rejects(
-		readFile(path.join(outputRoot, ...unsupportedPath), 'utf8'),
-		(error) => error instanceof Error && 'code' in error && error.code === 'ENOENT'
-	);
-}
+await Promise.all(
+	[
+		['.well-known', 'agent-card.json'],
+		['.well-known', 'oauth-protected-resource']
+	].map((unsupportedPath) =>
+		assert.rejects(
+			readFile(path.join(outputRoot, ...unsupportedPath), 'utf8'),
+			(error) => error instanceof Error && 'code' in error && error.code === 'ENOENT'
+		)
+	)
+);
 
-const authDiscovery = await readFile(path.join(outputRoot, 'auth.md'), 'utf8');
 assert.match(authDiscovery, /^# OpenPost Auth\.md$/m);
 assert.match(authDiscovery, /\.well-known\/oauth-protected-resource/);
 assert.match(authDiscovery, /\.well-known\/oauth-authorization-server/);
 assert.match(authDiscovery, /Authorization: Bearer <token>/);
 assert.doesNotMatch(authDiscovery, /agent_auth:/);
 
-const homepage = await readFile(path.join(outputRoot, 'index.html'), 'utf8');
 assert.match(homepage, /<link rel="icon" href="\/favicon\.ico"/);
 assert.match(homepage, /<link rel="icon" type="image\/svg\+xml" href="\/icon\.svg"/);
 assert.match(homepage, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png"/);
-const favicon = await readFile(path.join(outputRoot, 'favicon.ico'));
 assert.deepEqual([...favicon.subarray(0, 4)], [0, 0, 1, 0]);
-assert.ok((await readFile(path.join(outputRoot, 'apple-touch-icon.png'))).length > 0);
+assert.ok(appleTouchIcon.length > 0);
 
-const notFound = await readFile(path.join(outputRoot, '404.html'), 'utf8');
 assert.match(notFound, /<title>Page not found · OpenPost<\/title>/);
 assert.match(notFound, /<meta name="robots" content="noindex" \/>/);
 assert.ok(notFound.includes(`<h1>${marketingErrorRecovery.title}</h1>`));

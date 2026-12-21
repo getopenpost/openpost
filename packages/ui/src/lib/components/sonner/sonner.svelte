@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { Toaster as Sonner, type ToasterProps as SonnerProps } from 'svelte-sonner';
+	import { Toaster as SonnerToaster, type ToasterProps as SonnerProps } from 'svelte-sonner';
 	import { mode } from 'mode-watcher';
 	import { ProtectedIcon, ThemeIcon } from '../../themes/icons/index.js';
 
 	let { ...restProps }: SonnerProps = $props();
 </script>
 
-<Sonner
+<SonnerToaster
 	data-slot="toaster"
 	theme={mode.current}
 	class="toaster group"
@@ -23,7 +23,7 @@
 	{#snippet errorIcon()}<ProtectedIcon icon="error" class="size-4" />{/snippet}
 	{#snippet infoIcon()}<ProtectedIcon icon="info" class="size-4" />{/snippet}
 	{#snippet warningIcon()}<ProtectedIcon icon="warning" class="size-4" />{/snippet}
-</Sonner>
+</SonnerToaster>
 
 <style>
 	:global([data-sonner-toaster][data-sonner-theme='light']),

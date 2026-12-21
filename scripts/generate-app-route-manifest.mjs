@@ -22,17 +22,21 @@ async function pageDirectoriesBelow(directory, relativeSegments = []) {
     ? [relativeSegments]
     : [];
 
+  const subdirectories = [];
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name.startsWith("_") || entry.name.startsWith(".")) {
       continue;
     }
     const segment = routeSegment(entry.name);
-    routes.push(
-      ...(await pageDirectoriesBelow(path.join(directory, entry.name), [
+    subdirectories.push(
+      pageDirectoriesBelow(path.join(directory, entry.name), [
         ...relativeSegments,
         ...(segment === null ? [] : [segment]),
-      ])),
+      ]),
     );
+  }
+  if (subdirectories.length > 0) {
+    for (const nested of await Promise.all(subdirectories)) routes.push(...nested);
   }
   return routes;
 }

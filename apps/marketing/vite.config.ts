@@ -1,4 +1,5 @@
 import adapter from '@sveltejs/adapter-static';
+import os from 'node:os';
 import { pdfPreviewAssets } from '../../packages/social-preview/pdf-assets.ts';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
@@ -19,6 +20,9 @@ export default defineConfig(({ isSsrBuild }) => ({
 			dynamicCompileOptions: ({ filename }) =>
 				filename.includes('node_modules') ? undefined : { runes: true },
 			inlineStyleThreshold: Number.MAX_SAFE_INTEGER,
+			prerender: {
+				concurrency: Math.max(1, Math.min(os.availableParallelism(), 8))
+			},
 			adapter: adapter({ pages: 'dist', assets: 'dist', strict: true })
 		}),
 		...sourceMaps.plugins

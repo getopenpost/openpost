@@ -2,6 +2,9 @@ name: Set up OpenPost
 description: Pinned Bun, cached dependencies, and optional Go, Node, Chromium and media tools.
 
 inputs:
+  bun:
+    description: Install the pinned Bun runtime
+    default: "true"
   go:
     description: Install Go from apps/server/go.mod
     default: "false"
@@ -16,6 +19,12 @@ inputs:
     default: "false"
   install:
     description: Run a frozen root Bun install
+    default: "true"
+  bun-cache-save:
+    description: Save the root Bun download cache when the lockfile key missed
+    default: "true"
+  build-ui:
+    description: Restore the UI Turbo cache and run the @openpost/ui postinstall build
     default: "true"
   turbo-cache-save:
     description: Save the postinstall cache after a successful job with subsequent Turbo writes disabled
@@ -33,7 +42,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+    - if: inputs.bun == 'true' || inputs.install == 'true'
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       with:
         bun-version-file: package.json
     - if: inputs.node == 'true'
@@ -79,30 +89,38 @@ runs:
           go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-scope }}-
           go-build-v2-${{ runner.os }}-${{ runner.arch }}-linux-amd64-${{ hashFiles('apps/server/go.sum', 'apps/cli/go.sum') }}
           go-build-v2-${{ runner.os }}-${{ runner.arch }}-linux-amd64-
-    - if: inputs.install == 'true'
+    - if: inputs.install == 'true' && inputs.bun-cache-save == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+        restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+    - if: inputs.install == 'true' && inputs.bun-cache-save != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.bun/install/cache
         key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
         restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
     # Share only the UI postinstall graph. Exact keys prevent accumulating
     # obsolete task archives each time a new version is saved.
-    - if: inputs.install == 'true'
+    - if: inputs.install == 'true' && inputs.build-ui == 'true'
       id: ui-cache
       shell: bash
       run: echo "key=turbo-ui-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'bunfig.toml', 'package.json', 'turbo.json', 'packages/ui/**', 'packages/dither/**', 'packages/platform-text/**') }}" >> "$GITHUB_OUTPUT"
-    - if: inputs.install == 'true' && inputs.turbo-cache-save == 'true'
+    - if: inputs.install == 'true' && inputs.build-ui == 'true' && inputs.turbo-cache-save == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .turbo/cache
         key: ${{ steps.ui-cache.outputs.key }}
-    - if: inputs.install == 'true' && inputs.turbo-cache-save != 'true'
+    - if: inputs.install == 'true' && inputs.build-ui == 'true' && inputs.turbo-cache-save != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .turbo/cache
         key: ${{ steps.ui-cache.outputs.key }}
     - if: inputs.install == 'true'
       shell: bash
+      env:
+        OPENPOST_SKIP_POSTINSTALL: ${{ inputs.build-ui == 'false' && '1' || '0' }}
       run: bun install --frozen-lockfile
     # The PostHog CLI downloads its binary from GitHub releases on first use.
     - if: inputs.install == 'true' && inputs.posthog == 'true'

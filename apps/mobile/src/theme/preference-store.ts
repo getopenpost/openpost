@@ -12,7 +12,7 @@ export interface ThemePreferenceStore {
   subscribe(listener: () => void): () => void;
 }
 
-export function normalizeThemePreference(value: unknown): NativeThemePreference {
+function normalizeThemePreference(value: unknown): NativeThemePreference {
   return value === "light" || value === "dark" || value === "system" ? value : "system";
 }
 

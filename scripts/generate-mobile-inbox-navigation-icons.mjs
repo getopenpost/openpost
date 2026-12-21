@@ -7,7 +7,7 @@ import tabler from "@iconify-json/tabler/icons.json";
 import { getIconData } from "@iconify/utils/lib/icon-set/get-icon";
 import { iconToSVG } from "@iconify/utils/lib/svg/build";
 import sharp from "sharp";
-import { format } from "oxfmt";
+import { formatSource } from "./bun-fmt.mjs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
@@ -68,6 +68,5 @@ source.push(
   "",
 );
 const destination = resolve(mobile, "src/theme/inbox-navigation-icons.generated.ts");
-const formatted = await format(destination, source.join("\n"), { printWidth: 100 });
-if (formatted.errors.length) throw new Error("Could not format native navigation icons");
-await output(destination, formatted.code);
+const formatted = formatSource(destination, source.join("\n"), { printWidth: 100 });
+await output(destination, formatted);

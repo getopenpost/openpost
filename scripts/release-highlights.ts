@@ -24,11 +24,39 @@ function truncate(text: string) {
   return prefix.replace(/[,;:]$/, "") + "…";
 }
 
+const releaseSectionPattern = /^## \[([^\]]+)\](?: - .+)?$/u;
+const stableReleasePattern = /^\d+\.\d+\.\d+$/;
+
+function sliceLeadingReleaseSections(markdown: string, limit: number) {
+  let matched = 0;
+  let lineStart = 0;
+  while (lineStart < markdown.length) {
+    const newline = markdown.indexOf("\n", lineStart);
+    const lineEnd = newline < 0 ? markdown.length : newline;
+    const rawLine = markdown.slice(lineStart, lineEnd);
+    const trimmed = rawLine.trim();
+    if (trimmed.startsWith("## [")) {
+      const header = releaseSectionPattern.exec(trimmed);
+      if (header) {
+        if (matched >= limit) return markdown.slice(0, lineStart);
+        const label = header[1];
+        if (label === "Unreleased" || stableReleasePattern.test(label)) {
+          matched += 1;
+        }
+      }
+    }
+    if (newline < 0) break;
+    lineStart = newline + 1;
+  }
+  return markdown;
+}
+
 // The release workflow reuses the tested frontend artifact. The binary knows
 // the tag, while this build still has that release's notes under Unreleased.
 export function releaseHighlights(root: string) {
-  return parseChangelog(readReleaseChangelog(root))
-    .filter(({ label }) => label === "Unreleased" || /^\d+\.\d+\.\d+$/.test(label))
+  const leading = sliceLeadingReleaseSections(readReleaseChangelog(root), 6);
+  return parseChangelog(leading)
+    .filter(({ label }) => label === "Unreleased" || stableReleasePattern.test(label))
     .slice(0, 6)
     .map(({ label, date, groups }) => {
       const { lead, more, operator, userTotal, operatorTotal } = presentRelease(groups, 5);

@@ -1,6 +1,6 @@
 # Changes fragments
 
-Create per-ticket changelog entries here as `changes/<name>.md`
+Create per-ticket changelog entries here as `docs/changes/<name>.md`
 (descriptive names are fine; parallel tickets never conflict).
 
 Each file should group items under `### Added`, `### Changed`, `### Fixed`, etc.:

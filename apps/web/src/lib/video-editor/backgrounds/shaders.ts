@@ -68,25 +68,23 @@ export const SHADER_PRESETS: readonly ShaderPreset[] = [
 		0.55,
 		0.35
 	),
-	...BACKGROUND_SHADERS.map(
-		(shader): ShaderPreset => ({
-			id: `shader-paper-${shader.id}`,
-			label: shader.label,
-			background: {
-				kind: 'shader',
-				shader: `paper:${shader.id}`,
-				parameters: paperDefaultParams(shader),
-				colors: ['#000000', '#000000', '#000000', '#000000'],
-				detail: 0,
-				speed: shader.sizing.speed,
-				phase: 0,
-				scale: shader.sizing.scale,
-				rotation: shader.sizing.rotation,
-				offsetX: shader.sizing.offsetX,
-				offsetY: shader.sizing.offsetY
-			}
-		})
-	)
+	...BACKGROUND_SHADERS.map((shader): ShaderPreset => ({
+		id: `shader-paper-${shader.id}`,
+		label: shader.label,
+		background: {
+			kind: 'shader',
+			shader: `paper:${shader.id}`,
+			parameters: paperDefaultParams(shader),
+			colors: ['#000000', '#000000', '#000000', '#000000'],
+			detail: 0,
+			speed: shader.sizing.speed,
+			phase: 0,
+			scale: shader.sizing.scale,
+			rotation: shader.sizing.rotation,
+			offsetX: shader.sizing.offsetX,
+			offsetY: shader.sizing.offsetY
+		}
+	}))
 ];
 
 export function isBackgroundShader(value: string): value is BackgroundShader {

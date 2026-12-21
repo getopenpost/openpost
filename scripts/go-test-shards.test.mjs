@@ -48,8 +48,13 @@ test("test discovery uses current nonignored files and ignores harnesses and hel
     writeFileSync(path.join(directory, ".gitignore"), "ignored_test.go\n");
     writeFileSync(path.join(module, "kept_test.go"), source);
     writeFileSync(path.join(module, "deleted_test.go"), "func TestDeleted(t *testing.T) {}\n");
-    execFileSync("git", ["init", "--quiet", directory]);
-    execFileSync("git", ["add", "."], { cwd: directory });
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_SYSTEM: "/dev/null",
+    };
+    execFileSync("git", ["init", "--quiet", directory], { env: gitEnv });
+    execFileSync("git", ["add", "."], { cwd: directory, env: gitEnv });
     rmSync(path.join(module, "deleted_test.go"));
     writeFileSync(path.join(module, "new_test.go"), "func TestNew(t *testing.T) {}\n");
     writeFileSync(path.join(module, "ignored_test.go"), "func TestIgnored(t *testing.T) {}\n");

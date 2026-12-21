@@ -6,7 +6,6 @@
 // when a region is stale. Public palette, layout and copy voice are unchanged;
 // only where the numbers come from changes.
 import { readFile, writeFile } from 'node:fs/promises';
-import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getPlatform } from '../src/routes/_marketing.ts';
@@ -53,8 +52,12 @@ function goLimit(source, name, unit = 1) {
 	);
 }
 
-const xSource = await providerSource('x.go');
-const instagramSource = await providerSource('instagram.go');
+const [xSource, instagramSource, xDocSource, instagramDocSource] = await Promise.all([
+	providerSource('x.go'),
+	providerSource('instagram.go'),
+	readFile(path.join(root, 'docs/reference/providers/x.md'), 'utf8'),
+	readFile(path.join(root, 'docs/reference/providers/instagram.md'), 'utf8')
+]);
 const standardGib = goLimit(xSource, 'XPostVideoMaxBytes', 1024 ** 3);
 const standardMinutes = goLimit(xSource, 'XPostVideoMaxDurationSeconds', 60);
 const premiumGib = goLimit(xSource, 'XPremiumPostVideoMaxBytes', 1024 ** 3);
@@ -79,6 +82,7 @@ const instagramCaption = PLATFORM_LIMITS.instagram.charLimit;
 const blocks = [
 	{
 		file: 'docs/reference/providers/x.md',
+		source: xDocSource,
 		block: [
 			'| Connected X account | Text limit | Video duration | Video size |',
 			'| --- | ---: | ---: | ---: |',
@@ -90,6 +94,7 @@ const blocks = [
 	},
 	{
 		file: 'docs/reference/providers/instagram.md',
+		source: instagramDocSource,
 		block: [
 			'| Format | Caption limit |',
 			'| --- | ---: |',
@@ -105,30 +110,40 @@ const stale = [];
 // The repository format gate owns the final table layout, so the generator
 // formats its own output. Otherwise the committed file and the generated
 // expectation disagree on cell padding and the check reports a false stale.
-function formatFile(file, source) {
-	const result = spawnSync('bunx', ['oxfmt', `--stdin-filepath=${file}`], {
+async function formatFile(file, source) {
+	const proc = Bun.spawn(['bun', 'fmt', '--no-script', `--stdin-filepath=${file}`], {
 		cwd: root,
-		input: source,
-		encoding: 'utf8'
+		stdin: Buffer.from(source, 'utf8'),
+		stdout: 'pipe',
+		stderr: 'pipe'
 	});
-	if (result.status !== 0) throw new Error(`Failed to format ${file}: ${result.stderr}`);
-	return result.stdout;
+	const [stdout, stderr, exitCode] = await Promise.all([
+		new Response(proc.stdout).text(),
+		new Response(proc.stderr).text(),
+		proc.exited
+	]);
+	if (exitCode !== 0) throw new Error(`Failed to format ${file}: ${stderr}`);
+	return stdout;
 }
 
-for (const { file, block } of blocks) {
-	const absolute = path.join(root, file);
-	const source = await readFile(absolute, 'utf8');
-	const pattern = /(<!-- provider-limits:start -->)[\s\S]*?(<!-- provider-limits:end -->)/;
-	if (!pattern.test(source)) {
-		throw new Error(`${file} has no provider-limits markers`);
-	}
-	const next = formatFile(file, source.replace(pattern, `$1\n${block}\n$2`));
+const pattern = /(<!-- provider-limits:start -->)[\s\S]*?(<!-- provider-limits:end -->)/;
+const formattedBlocks = await Promise.all(
+	blocks.map(async ({ file, source, block }) => {
+		if (!pattern.test(source)) {
+			throw new Error(`${file} has no provider-limits markers`);
+		}
+		const next = await formatFile(file, source.replace(pattern, `$1\n${block}\n$2`));
+		return { file, source, next };
+	})
+);
+
+for (const { file, source, next } of formattedBlocks) {
 	if (next === source) continue;
 	if (check) {
 		stale.push(file);
 		continue;
 	}
-	await writeFile(absolute, next);
+	await writeFile(path.join(root, file), next);
 	console.log(`Updated provider limits -> ${file}`);
 }
 

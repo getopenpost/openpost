@@ -102,6 +102,7 @@ func writeMedia(t *testing.T, dir, name, content string) {
 }
 
 func TestEmptyBackupClearsCurrentMedia(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "test-key")
 	archive := f.export(t)
 	writeMedia(t, f.paths.MediaDir, "extra.png", "current-media")
@@ -113,6 +114,7 @@ func TestEmptyBackupClearsCurrentMedia(t *testing.T) {
 }
 
 func TestBackupRestoresTablesMediaAndKeepsARestorePoint(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "test-key")
 	f.exec(t, `INSERT INTO users (id, email, password_hash, is_admin, created_at) VALUES ('u1', 'kept@example.com', 'hash', true, now())`)
 	writeMedia(t, f.paths.MediaDir, "w1/photo.png", "photo")
@@ -171,6 +173,7 @@ func TestBackupRestoresTablesMediaAndKeepsARestorePoint(t *testing.T) {
 }
 
 func TestStageRefusesOtherKeysNewerSchemasAndTamperedTables(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "test-key")
 	archive := f.export(t)
 
@@ -230,6 +233,7 @@ func rewriteEntry(t *testing.T, archive []byte, name string, content []byte) []b
 // TestV7BackupRestoresThroughTheImporter builds the ZIP a v7 server exports:
 // a SQLite database written by v7.43.2 and a format 1 manifest.
 func TestV7BackupRestoresThroughTheImporter(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "v7-key")
 	compressed, err := os.Open(filepath.Join("..", "..", "sqliteimport", "testdata", "v7.43.2.db.gz"))
 	if err != nil {

@@ -1,5 +1,4 @@
 {
-	"$schema": "../../node_modules/oxlint/configuration_schema.json",
 	"plugins": ["typescript", "unicorn"],
 	"jsPlugins": [
 		{
@@ -88,6 +87,7 @@
 		"no-new-native-nonconstructor": "error",
 		"no-nonoctal-decimal-escape": "error",
 		"no-obj-calls": "error",
+		"no-octal": "error",
 		"no-prototype-builtins": "error",
 		"no-redeclare": "error",
 		"no-regex-spaces": "error",
@@ -96,6 +96,7 @@
 		"no-shadow-restricted-names": "error",
 		"no-sparse-arrays": "error",
 		"no-this-before-super": "error",
+		"no-unexpected-multiline": "error",
 		"no-unreachable": "error",
 		"no-unsafe-finally": "error",
 		"no-unsafe-negation": "error",

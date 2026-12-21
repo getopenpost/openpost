@@ -54,7 +54,9 @@ upload_assets() {
   (
     for ((elapsed = 0; elapsed < upload_timeout_seconds; elapsed++)); do
       kill -0 "$upload_pid" 2>/dev/null || exit 0
-      sleep 1
+      # Keep watchdog sleeps off the caller's output pipes so killing the
+      # watchdog on completion never delays pipe EOF.
+      sleep 1 </dev/null >/dev/null 2>&1
     done
 
     echo "Release asset upload timed out after ${upload_timeout_seconds} seconds." >&2

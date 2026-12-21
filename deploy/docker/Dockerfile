@@ -8,20 +8,26 @@ FROM docker.io/library/golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246
 
 WORKDIR /app
 
+# Store downloaded modules and compiled Go packages in real image layers so
+# BuildKit's GHA cache persists them across ephemeral CI runners (BuildKit
+# cache mounts are local to a single daemon and are never exported).
+ENV GOCACHE=/go/build-cache
+
 COPY apps/server/go.mod apps/server/go.sum ./apps/server/
-RUN --mount=type=cache,target=/go/pkg/mod \
-    cd apps/server && go mod download
+RUN cd apps/server && go mod download
 
 COPY apps/server/ ./apps/server/
+# Warm-compile internal packages before embedding frontend assets so
+# frontend-only changes hit the cached backend compilation layer.
+RUN cd apps/server && CGO_ENABLED=0 GOOS=linux go build -buildvcs=false ./internal/...
+
 # Package the frontend-owned build output at the backend embed boundary.
 COPY --from=frontend-builder / ./apps/server/cmd/openpost/public
 
 ARG VERSION=dev
 ARG COMMIT=unknown
 
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    cd apps/server && CGO_ENABLED=0 GOOS=linux go build -buildvcs=false -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o openpost ./cmd/openpost
+RUN cd apps/server && CGO_ENABLED=0 GOOS=linux go build -buildvcs=false -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o openpost ./cmd/openpost
 
 # Runtime stage.
 FROM docker.io/library/alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS runtime

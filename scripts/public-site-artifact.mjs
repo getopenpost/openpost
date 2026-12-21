@@ -65,16 +65,46 @@ export const configIdentityNames = [
 export function configIdentity(env = process.env) {
   return sha256(JSON.stringify(configIdentityNames.map((name) => [name, env[name] || ""])));
 }
-export async function inventory(directory, prefix = "") {
-  const files = {};
-  for (const name of (await readdir(path.join(directory, prefix))).sort()) {
+async function mapWithConcurrency(items, concurrency, fn) {
+  if (items.length === 0) return [];
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+  async function worker() {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      results[index] = await fn(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: workerCount }, worker));
+  return results;
+}
+async function collectInventoryFiles(directory, prefix = "") {
+  const names = (await readdir(path.join(directory, prefix))).sort();
+  const inspected = await mapWithConcurrency(names, 32, async (name) => {
     const relative = prefix ? `${prefix}/${name}` : name;
     const file = path.join(directory, relative);
     const info = await lstat(file);
     if (info.isSymbolicLink()) throw new Error(`symlink forbidden: ${relative}`);
-    if (info.isDirectory()) Object.assign(files, await inventory(directory, relative));
-    else if (info.isFile()) files[relative] = sha256(await readFile(file));
-    else throw new Error(`unsupported artifact entry: ${relative}`);
+    if (info.isDirectory()) return { isDirectory: true, relative };
+    if (info.isFile()) return { isDirectory: false, relative, file };
+    throw new Error(`unsupported artifact entry: ${relative}`);
+  });
+  const entries = [];
+  for (const item of inspected) {
+    if (item.isDirectory) entries.push(...(await collectInventoryFiles(directory, item.relative)));
+    else entries.push(item);
+  }
+  return entries;
+}
+export async function inventory(directory, prefix = "") {
+  const entries = await collectInventoryFiles(directory, prefix);
+  const digests = await mapWithConcurrency(entries, 32, async ({ file }) =>
+    sha256(await readFile(file)),
+  );
+  const files = {};
+  for (let index = 0; index < entries.length; index += 1) {
+    files[entries[index].relative] = digests[index];
   }
   return files;
 }

@@ -76,14 +76,13 @@ const unformatted = `// Generated from packages/ui/src/lib/themes/builtins.ts. D
   null,
   2,
 )} as const satisfies Readonly<Record<string, NativeThemeFamily>>;\n`;
-// oxfmt can exit before a pipe drains, which cuts its output off at the pipe
-// buffer size; the generated file is far larger. Writing stdout to a file
-// keeps the whole output.
+// Write formatted stdout to a file rather than draining a large stdout pipe
+// directly into memory.
 const scratch = await mkdtemp(resolve(tmpdir(), "openpost-native-themes-"));
 let generated: string;
 try {
   const formattedPath = resolve(scratch, "builtins.generated.ts");
-  const formatter = Bun.spawn(["bunx", "oxfmt", `--stdin-filepath=${outputPath}`], {
+  const formatter = Bun.spawn(["bun", "fmt", "--no-script", `--stdin-filepath=${outputPath}`], {
     cwd: projectRoot,
     stdin: new Blob([unformatted]),
     stdout: Bun.file(formattedPath),

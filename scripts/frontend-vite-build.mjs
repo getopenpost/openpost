@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
-  copyFrontendWithoutImmutableAssets,
+  linkFrontendWithoutImmutableAssets,
   validateImmutableFrontendAssets,
 } from "./immutable-frontend-assets.mjs";
 import { uploadPostHogWorkerSourceMaps } from "./posthog-source-maps.ts";
@@ -38,15 +38,16 @@ const uncompiledRuneCall =
 
 export async function validateCompiledWorkerRunes(workerDirectory) {
   const entries = await readdir(workerDirectory, { recursive: true, withFileTypes: true });
-  const invalidFiles = [];
-  for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith(".js")) continue;
-    const filePath = path.join(entry.parentPath, entry.name);
-    const contents = await readFile(filePath, "utf8");
-    if (uncompiledRuneCall.test(contents)) {
-      invalidFiles.push(path.relative(workerDirectory, filePath));
-    }
-  }
+  const jsFiles = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".js"))
+    .map((entry) => path.join(entry.parentPath, entry.name));
+  const matches = await Promise.all(
+    jsFiles.map(async (filePath) => {
+      const contents = await readFile(filePath, "utf8");
+      return uncompiledRuneCall.test(contents) ? path.relative(workerDirectory, filePath) : null;
+    }),
+  );
+  const invalidFiles = matches.filter(Boolean).sort();
   if (invalidFiles.length > 0) {
     throw new Error(`Uncompiled Svelte rune calls in worker output: ${invalidFiles.join(", ")}`);
   }
@@ -60,7 +61,7 @@ export async function runFrontendViteBuild() {
   let exitStatus;
   try {
     const publicDirectory = path.join(temporaryRoot, "static");
-    await copyFrontendWithoutImmutableAssets({
+    await linkFrontendWithoutImmutableAssets({
       sourceDirectory: staticDirectory,
       outputDirectory: publicDirectory,
     });

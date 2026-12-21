@@ -13,14 +13,13 @@
     }
   },
   "scripts": {
-    "check": "tsc --noEmit",
-    "test": "vitest run"
+    "check": "bun check --no-script",
+    "test": "bun test"
   },
   "dependencies": {
     "graphemer": "1.4.0"
   },
   "devDependencies": {
-    "typescript": "5.9.3",
     "vitest": "^4.1.11"
   }
 }

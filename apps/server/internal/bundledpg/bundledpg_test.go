@@ -16,6 +16,7 @@ import (
 // schema version in one transaction. That holds a lock on every table and
 // index at once, which must fit the bundled server's lock table.
 func TestRestoreShapedTransactionFitsTheLockTable(t *testing.T) {
+	t.Parallel()
 	if !Available() {
 		t.Skip("PostgreSQL server programs are not on PATH")
 	}
@@ -59,6 +60,7 @@ func TestRestoreShapedTransactionFitsTheLockTable(t *testing.T) {
 }
 
 func TestStartInitializesRestartsAndRefusesSecondOwner(t *testing.T) {
+	t.Parallel()
 	if !Available() {
 		t.Skip("PostgreSQL server programs are not on PATH")
 	}

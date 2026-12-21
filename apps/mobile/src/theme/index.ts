@@ -19,7 +19,6 @@ export {
   cardPresentation,
   emptyStatePresentation,
   inputPresentation,
-  loadingStatePresentation,
   navigationPresentation,
   sidebarDecorationWidth,
   themeAssetFor,

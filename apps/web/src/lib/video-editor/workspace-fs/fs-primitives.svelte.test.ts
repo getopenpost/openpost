@@ -23,12 +23,12 @@ it.each(['json', 'bytes'])(
 						await writeBlob(root, path, JSON.stringify({ version: 2 }));
 						return originalText.call(this);
 					})
-				: vi
-						.spyOn(Blob.prototype, 'arrayBuffer')
-						.mockImplementationOnce(async function (this: Blob) {
-							await writeBlob(root, path, JSON.stringify({ version: 2 }));
-							return originalArrayBuffer.call(this);
-						});
+				: vi.spyOn(Blob.prototype, 'arrayBuffer').mockImplementationOnce(async function (
+						this: Blob
+					) {
+						await writeBlob(root, path, JSON.stringify({ version: 2 }));
+						return originalArrayBuffer.call(this);
+					});
 		try {
 			const result =
 				kind === 'json'

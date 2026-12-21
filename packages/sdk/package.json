@@ -33,10 +33,12 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "aot": "./dist/index.aot.ts",
       "import": "./dist/index.js"
     },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
+      "aot": "./dist/testing/index.aot.ts",
       "import": "./dist/testing/index.js"
     },
     "./package.json": "./package.json"
@@ -46,9 +48,9 @@
     "provenance": true
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "check": "tsc --noEmit",
-    "test": "vitest run",
+    "build": "rm -rf dist && bun build src/index.ts src/testing/index.ts --outdir dist --dts --splitting --target node",
+    "check": "bun check --no-script",
+    "test": "bun test",
     "prepack": "bun run build"
   },
   "devDependencies": {
@@ -58,5 +60,14 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "compilerOptions": {
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "lib": [
+      "es2022",
+      "dom"
+    ]
   }
 }

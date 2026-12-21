@@ -1,11 +1,24 @@
 #!/usr/bin/env bun
 
-import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  cp,
+  link,
+  mkdir,
+  readFile,
+  readdir,
+  readlink,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const maximumPagesHeaderRules = 100;
+const treeCopyConcurrency = 64;
 
 function docsPath(value) {
   if (value === "/docs" || value.startsWith("/docs/")) return value;
@@ -130,28 +143,128 @@ async function exists(target) {
   }
 }
 
-export async function composePublicSite({ marketingDirectory, docsDirectory, outputDirectory }) {
-  for (const [label, directory] of [
-    ["marketing", marketingDirectory],
-    ["documentation", docsDirectory],
-  ]) {
-    if (!(await exists(directory))) throw new Error(`missing ${label} build output: ${directory}`);
+async function linkOrCopyTree(sourceDirectory, targetDirectory, skipRootFiles = new Set()) {
+  const entries = await readdir(sourceDirectory, { recursive: true, withFileTypes: true });
+  const directories = [];
+  const files = [];
+  const symlinks = [];
+  const relativePaths = [];
+
+  for (const entry of entries) {
+    const absoluteSource = path.join(entry.parentPath, entry.name);
+    const relative = path.relative(sourceDirectory, absoluteSource);
+    relativePaths.push(relative);
+    if (entry.isDirectory()) {
+      directories.push(relative);
+    } else if (entry.isSymbolicLink()) {
+      if (!skipRootFiles.has(relative)) symlinks.push(relative);
+    } else if (entry.isFile()) {
+      if (!skipRootFiles.has(relative)) files.push(relative);
+    }
   }
 
-  if (await exists(path.join(marketingDirectory, "docs"))) {
+  await mkdir(targetDirectory, { recursive: true });
+  if (directories.length > 0) {
+    let dirIndex = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(treeCopyConcurrency, directories.length) }, async () => {
+        while (dirIndex < directories.length) {
+          await mkdir(path.join(targetDirectory, directories[dirIndex++]), { recursive: true });
+        }
+      }),
+    );
+  }
+
+  let canHardlink = true;
+  if (files.length > 0) {
+    let fileIndex = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(treeCopyConcurrency, files.length) }, async () => {
+        while (fileIndex < files.length) {
+          const relative = files[fileIndex++];
+          const source = path.join(sourceDirectory, relative);
+          const target = path.join(targetDirectory, relative);
+          if (canHardlink) {
+            try {
+              await link(source, target);
+              continue;
+            } catch (error) {
+              if (
+                error?.code === "EXDEV" ||
+                error?.code === "EPERM" ||
+                error?.code === "EACCES" ||
+                error?.code === "ENOTSUP"
+              ) {
+                canHardlink = false;
+              } else {
+                throw error;
+              }
+            }
+          }
+          await copyFile(source, target);
+        }
+      }),
+    );
+  }
+
+  if (symlinks.length > 0) {
+    await Promise.all(
+      symlinks.map(async (relative) => {
+        const target = await readlink(path.join(sourceDirectory, relative));
+        await symlink(target, path.join(targetDirectory, relative));
+      }),
+    );
+  }
+
+  return relativePaths;
+}
+
+export async function composePublicSite({ marketingDirectory, docsDirectory, outputDirectory }) {
+  const [hasMarketing, hasDocs, marketingOwnsDocs] = await Promise.all([
+    exists(marketingDirectory),
+    exists(docsDirectory),
+    exists(path.join(marketingDirectory, "docs")),
+  ]);
+  if (!hasMarketing) throw new Error(`missing marketing build output: ${marketingDirectory}`);
+  if (!hasDocs) throw new Error(`missing documentation build output: ${docsDirectory}`);
+  if (marketingOwnsDocs) {
     throw new Error("marketing output already owns /docs");
   }
 
-  const marketingHeaders = await readFile(path.join(marketingDirectory, "_headers"), "utf8");
-  const marketingRedirects = await readFile(path.join(marketingDirectory, "_redirects"), "utf8");
-  const docsHeaders = await readFile(path.join(docsDirectory, "_headers"), "utf8");
-  const docsRedirects = await readFile(path.join(docsDirectory, "_redirects"), "utf8");
+  const [marketingHeaders, marketingRedirects, docsHeaders, docsRedirects] = await Promise.all([
+    readFile(path.join(marketingDirectory, "_headers"), "utf8"),
+    readFile(path.join(marketingDirectory, "_redirects"), "utf8"),
+    readFile(path.join(docsDirectory, "_headers"), "utf8"),
+    readFile(path.join(docsDirectory, "_redirects"), "utf8"),
+  ]);
 
   await rm(outputDirectory, { recursive: true, force: true });
-  await mkdir(outputDirectory, { recursive: true });
-  await cp(marketingDirectory, outputDirectory, { recursive: true });
 
-  const marketingFiles = await readdir(marketingDirectory, { recursive: true });
+  const mountedDocsDirectory = path.join(outputDirectory, "docs");
+  let marketingFiles;
+  if (process.platform === "linux") {
+    // Hardlink immutable assets on Linux (ext4) to avoid copying >1.6 GB of build output.
+    // Control files (_headers/_redirects) are skipped so freshly composed root files never mutate inputs.
+    const skipControl = new Set(["_headers", "_redirects"]);
+    await mkdir(outputDirectory, { recursive: true });
+    [marketingFiles] = await Promise.all([
+      linkOrCopyTree(marketingDirectory, outputDirectory, skipControl),
+      linkOrCopyTree(docsDirectory, mountedDocsDirectory, skipControl),
+    ]);
+  } else {
+    // Leave outputDirectory absent before cp so macOS APFS uses whole-directory clonefile() CoW.
+    await mkdir(path.dirname(outputDirectory), { recursive: true });
+    await cp(marketingDirectory, outputDirectory, { recursive: true });
+    [marketingFiles] = await Promise.all([
+      readdir(marketingDirectory, { recursive: true }),
+      cp(docsDirectory, mountedDocsDirectory, { recursive: true }),
+    ]);
+    await Promise.all([
+      rm(path.join(mountedDocsDirectory, "_headers"), { force: true }),
+      rm(path.join(mountedDocsDirectory, "_redirects"), { force: true }),
+    ]);
+  }
+
   const composedHeaders = deduplicateInheritedHeaders(
     `${expandHeaderRule(marketingHeaders, "/*.md", markdownHeaderPaths(marketingFiles)).trimEnd()}\n${scopeDocsHeaders(docsHeaders).trimEnd()}\n`,
   );
@@ -161,13 +274,6 @@ export async function composePublicSite({ marketingDirectory, docsDirectory, out
       `composed Cloudflare Pages headers use ${headerRuleCount} rules; limit is ${maximumPagesHeaderRules}`,
     );
   }
-
-  const mountedDocsDirectory = path.join(outputDirectory, "docs");
-  await cp(docsDirectory, mountedDocsDirectory, { recursive: true });
-  await Promise.all([
-    rm(path.join(mountedDocsDirectory, "_headers"), { force: true }),
-    rm(path.join(mountedDocsDirectory, "_redirects"), { force: true }),
-  ]);
 
   await Promise.all([
     writeFile(path.join(outputDirectory, "_headers"), composedHeaders, "utf8"),

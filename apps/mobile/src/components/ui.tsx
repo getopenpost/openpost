@@ -346,7 +346,7 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
   );
 });
 
-export function ThemeAsset({
+function ThemeAsset({
   contentFit = "contain",
   slot,
   style,

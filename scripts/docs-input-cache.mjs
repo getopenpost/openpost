@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");
+const MISSING_FILE = Symbol("missing-file");
 export const docsOutputs = [
   "apps/web/openapi.json",
   "apps/docs/.generated/openapi.json",
@@ -24,38 +24,61 @@ export function docsGeneratorEnvironment(env = process.env) {
   );
 }
 
-function command(root, program, args) {
-  const result = spawnSync(program, args, {
+async function commandAsync(root, program, args, env = docsGeneratorEnvironment()) {
+  const child = Bun.spawn([program, ...args], {
     cwd: root,
-    encoding: "utf8",
-    timeout: 120_000,
-    maxBuffer: 30 * 1024 * 1024,
-    env: docsGeneratorEnvironment(),
+    stdout: "pipe",
+    stderr: "ignore",
+    env,
   });
-  if (result.status !== 0) throw new Error(`Cannot establish docs inputs: ${program}`);
-  return result.stdout;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      /* ignore */
+    }
+  }, 120_000);
+  try {
+    const [status, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()]);
+    if (timedOut || status !== 0) throw new Error(`Cannot establish docs inputs: ${program}`);
+    return stdout;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-export function hashSourceFiles(hash, root, files) {
+export function hashSourceFiles(hash, root, files, cache) {
   const inputs = files.filter(
     (file) => !file.endsWith("_test.go") && !/\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file),
   );
   // Git lists deleted paths. A missing dependency from go list must fail instead.
-  return hashFiles(hash, root, inputs, { allowDeleted: true });
+  return hashFiles(hash, root, inputs, { allowDeleted: true, cache });
 }
 
 // Bound open files and buffers, but feed bytes to the hash in path order.
-async function hashFiles(hash, root, inputs, { allowDeleted = false } = {}) {
+async function hashFiles(hash, root, inputs, { allowDeleted = false, cache } = {}) {
   inputs.sort();
   const batchSize = 64;
   for (let i = 0; i < inputs.length; i += batchSize) {
     const batch = inputs.slice(i, i + batchSize);
     const contents = await Promise.all(
       batch.map(async (file) => {
+        if (cache?.has(file)) {
+          const cached = cache.get(file);
+          if (cached !== MISSING_FILE) return cached;
+          if (allowDeleted) return "<deleted>";
+        }
         try {
-          return await readFile(path.join(root, file));
+          const bytes = await readFile(path.join(root, file));
+          cache?.set(file, bytes);
+          return bytes;
         } catch (error) {
-          if (allowDeleted && error?.code === "ENOENT") return "<deleted>";
+          if (allowDeleted && error?.code === "ENOENT") {
+            cache?.set(file, MISSING_FILE);
+            return "<deleted>";
+          }
           throw error;
         }
       }),
@@ -71,67 +94,103 @@ async function hashFiles(hash, root, inputs, { allowDeleted = false } = {}) {
 // Deliberately conservative: include all server/CLI files (including embeds),
 // configuration and generator helpers, not just a hand-maintained import list.
 export async function docsInputKey(root, env = process.env) {
-  const files = command(root, "git", [
-    "ls-files",
-    "-z",
-    "--cached",
-    "--others",
-    "--exclude-standard",
-    "apps/server",
-    "apps/cli",
-    "config",
-    "scripts",
-    "package.json",
-    "bun.lock",
-    "bunfig.toml",
-    ".oxfmtrc.json",
-    "apps/web/.oxfmtrc.json",
-    "go.work",
-    "go.work.sum",
+  const commandEnv = docsGeneratorEnvironment();
+  const template =
+    '{{if .Module}}{{if .Module.Main}}{{.Dir}}\t{{join .GoFiles "|"}}|{{join .CgoFiles "|"}}|{{join .CFiles "|"}}|{{join .CXXFiles "|"}}|{{join .HFiles "|"}}|{{join .SFiles "|"}}|{{join .SysoFiles "|"}}|{{join .EmbedFiles "|"}}{{end}}{{end}}';
+  const ccVersionPromises = new Map();
+  const getCcVersion = (cc, cwd) => {
+    let promise = ccVersionPromises.get(cc);
+    if (!promise) {
+      promise = commandAsync(cwd, cc, ["--version"], commandEnv);
+      ccVersionPromises.set(cc, promise);
+    }
+    return promise;
+  };
+
+  // Run independent git, Go metadata, and Bun version queries concurrently,
+  // then feed the hash in the exact deterministic order below.
+  const filesPromise = commandAsync(
+    root,
+    "git",
+    [
+      "ls-files",
+      "-z",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "apps/server",
+      "apps/cli",
+      "config",
+      "scripts",
+      "package.json",
+      "bun.lock",
+      "bunfig.toml",
+      ".oxfmtrc.json",
+      "apps/web/.oxfmtrc.json",
+      "go.work",
+      "go.work.sum",
+    ],
+    commandEnv,
+  );
+  const bunVersionPromise = commandAsync(root, "bun", ["--version"], commandEnv);
+  const goModulesPromise = Promise.all(
+    ["apps/server", "apps/cli"].map(async (directory) => {
+      const cwd = path.join(root, directory);
+      const targets =
+        directory === "apps/server"
+          ? ["./cmd/openpost-openapi", "./cmd/openpost-media-limits"]
+          : ["./cmd/openpost-docs"];
+      const [goEnvJson, goMod, packages] = await Promise.all([
+        commandAsync(cwd, "go", ["env", "-json"], commandEnv),
+        readFile(path.join(cwd, "go.mod"), "utf8"),
+        commandAsync(cwd, "go", ["list", "-deps", "-f", template, ...targets], commandEnv),
+      ]);
+      const go = JSON.parse(goEnvJson);
+      if (go.GOWORK || go.GOFLAGS || /=>\s*(?:\.|\/)/u.test(goMod)) {
+        throw new Error("External workspace or local module replacement has unknown inputs");
+      }
+      // Hash actual local Go/CGO/embed inputs even when Git ignores them.
+      // Unrelated frontend outputs, dev environments and scratch packages do
+      // not participate in these command dependency graphs.
+      const inputs = new Set();
+      for (const line of packages.split("\n").filter(Boolean)) {
+        const [packageDirectory, names] = line.split("\t");
+        if (
+          !packageDirectory ||
+          names === undefined ||
+          !packageDirectory.startsWith(root + path.sep)
+        )
+          throw new Error("Unknown local Go dependency");
+        for (const name of names.split("|").filter(Boolean))
+          inputs.add(path.relative(root, path.join(packageDirectory, name)));
+      }
+      // Go chooses a fresh compiler scratch directory for every env probe.
+      // Its prefix-map target is stable and this path never reaches outputs.
+      go.GOGCCFLAGS = go.GOGCCFLAGS.replace(
+        /-ffile-prefix-map=\S*go-build\d+=/gu,
+        "-ffile-prefix-map=<go-build>=",
+      );
+      const ccVersion = go.CGO_ENABLED === "1" ? await getCcVersion(go.CC, cwd) : null;
+      return { go, inputs: [...inputs], ccVersion };
+    }),
+  );
+
+  const [files, goModules, bunVersion] = await Promise.all([
+    filesPromise,
+    goModulesPromise,
+    bunVersionPromise,
   ]);
+
+  const fileCache = new Map();
   const hash = createHash("sha256");
   hash.update("docs-inputs-v2\0");
-  await hashSourceFiles(hash, root, [...new Set(files.split("\0").filter(Boolean))]);
-  for (const directory of ["apps/server", "apps/cli"]) {
-    const cwd = path.join(root, directory);
-    const go = JSON.parse(command(cwd, "go", ["env", "-json"]));
-    if (
-      go.GOWORK ||
-      go.GOFLAGS ||
-      /=>\s*(?:\.|\/)/u.test(await readFile(path.join(cwd, "go.mod"), "utf8"))
-    ) {
-      throw new Error("External workspace or local module replacement has unknown inputs");
-    }
-    // Hash actual local Go/CGO/embed inputs even when Git ignores them.
-    // Unrelated frontend outputs, dev environments and scratch packages do
-    // not participate in these command dependency graphs.
-    const targets =
-      directory === "apps/server"
-        ? ["./cmd/openpost-openapi", "./cmd/openpost-media-limits"]
-        : ["./cmd/openpost-docs"];
-    const template =
-      '{{if .Module}}{{if .Module.Main}}{{.Dir}}\t{{join .GoFiles "|"}}|{{join .CgoFiles "|"}}|{{join .CFiles "|"}}|{{join .CXXFiles "|"}}|{{join .HFiles "|"}}|{{join .SFiles "|"}}|{{join .SysoFiles "|"}}|{{join .EmbedFiles "|"}}{{end}}{{end}}';
-    const packages = command(cwd, "go", ["list", "-deps", "-f", template, ...targets]);
-    const inputs = new Set();
-    for (const line of packages.split("\n").filter(Boolean)) {
-      const [packageDirectory, names] = line.split("\t");
-      if (!packageDirectory || names === undefined || !packageDirectory.startsWith(root + path.sep))
-        throw new Error("Unknown local Go dependency");
-      for (const name of names.split("|").filter(Boolean))
-        inputs.add(path.relative(root, path.join(packageDirectory, name)));
-    }
-    await hashFiles(hash, root, [...inputs]);
-    // Go chooses a fresh compiler scratch directory for every env probe.
-    // Its prefix-map target is stable and this path never reaches outputs.
-    go.GOGCCFLAGS = go.GOGCCFLAGS.replace(
-      /-ffile-prefix-map=\S*go-build\d+=/gu,
-      "-ffile-prefix-map=<go-build>=",
-    );
+  await hashSourceFiles(hash, root, [...new Set(files.split("\0").filter(Boolean))], fileCache);
+  for (const { go, inputs, ccVersion } of goModules) {
+    await hashFiles(hash, root, inputs, { cache: fileCache });
     hash.update(JSON.stringify(go));
-    if (go.CGO_ENABLED === "1") hash.update(command(cwd, go.CC, ["--version"]));
+    if (ccVersion !== null) hash.update(ccVersion);
   }
-  hash.update(command(root, "bun", ["--version"]));
-  hash.update(command(root, "bunx", ["oxfmt", "--version"]));
+  hash.update(bunVersion);
   // Hash remaining generator configuration, including new OpenPost settings.
   // Runtime artifact provenance remains in the consuming build, never here.
   env = docsGeneratorEnvironment(env);
@@ -177,11 +236,13 @@ export async function cachedDocsInputs({
       if (digest(bytes) !== record.sha256) throw new Error("Corrupt output");
       return [file, bytes];
     });
-    for (const [file, bytes] of verified) {
-      const target = path.join(root, file);
-      await mkdir(path.dirname(target), { recursive: true });
-      await writeFile(target, bytes);
-    }
+    await Promise.all(
+      verified.map(async ([file, bytes]) => {
+        const target = path.join(root, file);
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeFile(target, bytes);
+      }),
+    );
     console.log("Docs inputs: verified cache hit (zero Go generation)");
     return "hit";
   } catch {
@@ -196,11 +257,13 @@ export async function cachedDocsInputs({
     return "uncached";
   }
   if (after !== identity) return "uncached";
-  const records = {};
-  for (const file of outputs) {
-    const bytes = await readFile(path.join(root, file));
-    records[file] = { sha256: digest(bytes), content: bytes.toString("base64") };
-  }
+  const outputEntries = await Promise.all(
+    outputs.map(async (file) => {
+      const bytes = await readFile(path.join(root, file));
+      return [file, { sha256: digest(bytes), content: bytes.toString("base64") }];
+    }),
+  );
+  const records = Object.fromEntries(outputEntries);
   await mkdir(directory, { recursive: true });
   const temporary = `${entry}.${process.pid}.tmp`;
   await writeFile(temporary, JSON.stringify({ version: 1, key: identity, outputs: records }));

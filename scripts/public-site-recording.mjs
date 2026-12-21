@@ -18,7 +18,7 @@ export function isRecordingPush(root, before, head) {
       .filter(Boolean);
     return (
       files.length > 0 &&
-      files.every((file) => file === "CHANGELOG.md" || file.startsWith("changes/"))
+      files.every((file) => file === "CHANGELOG.md" || file.startsWith("docs/changes/"))
     );
   } catch {
     return false;

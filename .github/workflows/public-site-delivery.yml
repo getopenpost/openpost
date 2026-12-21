@@ -52,7 +52,21 @@ jobs:
       available: ${{ steps.verified.outputs.available }}
     steps:
       # Only trusted main code ever executes with delivery credentials.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out verification scripts
+        if: github.event_name == 'workflow_run' || inputs.rollback_run != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout: |
+            /package.json
+            /scripts/ci-artifacts.mjs
+            /scripts/public-site-artifact.mjs
+          sparse-checkout-cone-mode: false
+      - name: Check out full repository for source build
+        if: github.event_name != 'workflow_run' && inputs.rollback_run == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
@@ -68,14 +82,10 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version-file: package.json
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - if: github.event_name != 'workflow_run' && inputs.rollback_run == ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "24.19.0"
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
-        with:
-          go-version-file: apps/server/go.mod
-          # Delivery must not execute build state restored from a shared cache.
-          cache: false
       - id: identity
         env:
           SOURCE: ${{ inputs.rollback_source || github.event.workflow_run.head_sha || github.sha }}
@@ -144,6 +154,12 @@ jobs:
         run: |
           timeout 120 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > /tmp/rollback-run.json
           timeout 120 bun -e 'const r=await Bun.file("/tmp/rollback-run.json").json(); if(r.path!==".github/workflows/public-site-delivery.yml" || r.head_branch!=="main" || r.conclusion!=="success" || !["workflow_run","workflow_dispatch","push"].includes(r.event)) throw Error("untrusted rollback run"); const m=await Bun.file("delivery/manifest.json").json(); if(!/^[a-f0-9]{64}$/.test(process.env.DIGEST)||m.digest!==process.env.DIGEST) throw Error("rollback digest mismatch")'
+      - if: steps.identity.outputs.build == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: apps/server/go.mod
+          # Delivery must not execute build state restored from a shared cache.
+          cache: false
       - name: Prepare public build environment
         if: steps.identity.outputs.build == 'true'
         run: timeout 600 bun install --frozen-lockfile
@@ -194,6 +210,7 @@ jobs:
         with:
           name: public-site-qualified
           path: delivery
+          compression-level: 1
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 90
@@ -210,6 +227,11 @@ jobs:
           ref: ${{ needs.qualify.outputs.source }}
           persist-credentials: false
           fetch-depth: 0
+          sparse-checkout: |
+            /bunfig.toml
+            /package.json
+            /scripts/public-site-artifact.mjs
+          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version-file: package.json

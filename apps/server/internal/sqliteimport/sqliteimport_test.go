@@ -123,6 +123,7 @@ func quietOptions(t *testing.T) Options {
 }
 
 func TestImportV7SQLiteDatabase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	source := fixtureFile(t)
 	// Timestamp forms v7 wrote besides Bun's own: RFC 3339 from application
@@ -258,6 +259,7 @@ func TestImportV7SQLiteDatabase(t *testing.T) {
 // BLOBs and kept its tokens on the grant (issue #556). The empty BLOBs must
 // arrive as empty bytea, not NULL, and the account must still reach its tokens.
 func TestImportsGrantBackedAccountWithEmptyTokenBlobs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	source := fixtureFile(t)
 	grantToken, err := crypto.NewTokenEncryptor(fixtureEncryptionKey).Encrypt("grant-access-token")
@@ -298,6 +300,7 @@ func TestImportsGrantBackedAccountWithEmptyTokenBlobs(t *testing.T) {
 // A v7.0.0 file lacks tables that later releases encrypt secrets in; the key
 // probe skips them and still reads the Mastodon tokens it has.
 func TestReadSourceProbesTheSecretsOfAnOlderFile(t *testing.T) {
+	t.Parallel()
 	path := releaseFixtureFile(t, "v7.0.0")
 	probe := func(key string) (int, error) {
 		var probed int
@@ -344,6 +347,7 @@ INSERT INTO engagement_items (id, workspace_id, rendition_id, social_account_id,
 `
 
 func TestImportsSQLiteFromOlderV7Releases(t *testing.T) {
+	t.Parallel()
 	for tag, want := range map[string]struct {
 		version   int64
 		positions map[string]int
@@ -442,6 +446,7 @@ func TestImportsSQLiteFromOlderV7Releases(t *testing.T) {
 }
 
 func TestFailedImportRollsBackAndRetries(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	source := fixtureFile(t)
 	before, err := os.ReadFile(source)
@@ -483,6 +488,7 @@ func TestFailedImportRollsBackAndRetries(t *testing.T) {
 }
 
 func TestDryRunCommitsNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	source := fixtureFile(t)
 	target := testdb.NewEmptyURL(t)
@@ -511,6 +517,7 @@ func TestDryRunCommitsNothing(t *testing.T) {
 }
 
 func TestRefusesSQLiteOlderThanV70AndNonEmptyTargets(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	source := fixtureFile(t)
 	execSQLite(t, source, "DELETE FROM schema_migrations WHERE version >= 144")
@@ -532,6 +539,7 @@ func TestRefusesSQLiteOlderThanV70AndNonEmptyTargets(t *testing.T) {
 }
 
 func TestForeignKeyOrderDefersCycles(t *testing.T) {
+	t.Parallel()
 	tables := map[string][]targetColumn{"a": nil, "b": nil, "c": nil, "d": nil, "e": nil}
 	keys := []foreignKey{
 		{Name: "b_a", Table: "b", References: "a"},
@@ -558,6 +566,7 @@ func TestForeignKeyOrderDefersCycles(t *testing.T) {
 }
 
 func TestResetSequencesMovesPastCopiedIDs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	pool := openPool(t, testdb.NewEmptyURL(t))
 	tx, err := pool.Begin(ctx)
@@ -584,6 +593,7 @@ func TestResetSequencesMovesPastCopiedIDs(t *testing.T) {
 }
 
 func TestConvert(t *testing.T) {
+	t.Parallel()
 	var repairs textRepairs
 	cases := []struct {
 		value  any

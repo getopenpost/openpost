@@ -40,10 +40,26 @@ function validateDistinctDirectories(sourceDirectory, destinationDirectory) {
   return { source, destination };
 }
 
-async function artifactEntries(root, directory = root) {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const result = [];
-  for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+async function mapWithConcurrency(items, concurrency, fn) {
+  if (items.length === 0) return [];
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+  async function worker() {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      results[index] = await fn(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: workerCount }, worker));
+  return results;
+}
+
+async function collectArtifactFiles(root, directory = root) {
+  const entries = (await readdir(directory, { withFileTypes: true })).sort((left, right) =>
+    left.name.localeCompare(right.name),
+  );
+  const inspected = await mapWithConcurrency(entries, 32, async (entry) => {
     const pathname = path.join(directory, entry.name);
     const relative = path.relative(root, pathname).split(path.sep).join("/");
     const metadata = await lstat(pathname);
@@ -51,21 +67,35 @@ async function artifactEntries(root, directory = root) {
       throw new Error(`Frontend artifact must not contain symbolic links: ${relative}`);
     }
     if (metadata.isDirectory()) {
-      result.push(...(await artifactEntries(root, pathname)));
-      continue;
+      return { isDirectory: true, pathname };
     }
     if (!metadata.isFile()) {
       throw new Error(`Frontend artifact contains an unsupported entry: ${relative}`);
     }
+    return { isDirectory: false, pathname, relative, mode: metadata.mode & 0o777 };
+  });
+  const files = [];
+  for (const item of inspected) {
+    if (item.isDirectory) {
+      files.push(...(await collectArtifactFiles(root, item.pathname)));
+    } else {
+      files.push(item);
+    }
+  }
+  return files;
+}
+
+async function artifactEntries(root, directory = root) {
+  const files = await collectArtifactFiles(root, directory);
+  return mapWithConcurrency(files, 32, async ({ pathname, relative, mode }) => {
     const contents = await readFile(pathname);
-    result.push({
+    return {
       path: relative,
       sha256: createHash("sha256").update(contents).digest("hex"),
       size: contents.length,
-      mode: metadata.mode & 0o777,
-    });
-  }
-  return result;
+      mode,
+    };
+  });
 }
 
 export async function artifactManifest(directory) {
@@ -449,8 +479,11 @@ export async function packageFrontend({
         outputDirectory: source,
       });
     }
-    sourceManifest = await validateFrontendArtifact(source);
-    const previousState = await inspectArtifact(destination);
+    const [validatedSourceManifest, previousState] = await Promise.all([
+      validateFrontendArtifact(source),
+      inspectArtifact(destination),
+    ]);
+    sourceManifest = validatedSourceManifest;
     await updateTransaction(lockDirectory, transaction, {
       phase: "prepared",
       expected: manifestIdentity(sourceManifest),

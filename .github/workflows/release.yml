@@ -45,6 +45,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          sparse-checkout: |
+            /package.json
+            /CHANGELOG.md
+            /docs/changes/
+            /packages/changelog/
+            /scripts/
+            /apps/mobile/app.json
+            /apps/mobile/package.json
+            /packages/sdk/package.json
+            /packages/n8n-nodes-openpost/package.json
+            /packages/cli/package.json
+            /packages/cli/src/version.ts
+          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -57,11 +70,9 @@ jobs:
           previous_tag="$(bun scripts/published-release-tag.mjs --exclude "$GITHUB_REF_NAME")"
           [[ -n "$previous_tag" ]]
           echo "previous_tag=$previous_tag" >> "$GITHUB_OUTPUT"
-          bun scripts/release-distribution-plan.mjs "$previous_tag" "$GITHUB_SHA" > distribution-plan.txt
-          cat distribution-plan.txt >> "$GITHUB_OUTPUT"
+          bun scripts/release-distribution-plan.mjs "$previous_tag" "$GITHUB_SHA" --json-file distribution-plan.json >> "$GITHUB_OUTPUT"
           # release ship prepares these before tagging; this re-checks the tag.
           bun scripts/release-identities.mjs check "$previous_tag" "$GITHUB_REF_NAME" "$GITHUB_SHA"
-          bun scripts/release-distribution-plan.mjs "$previous_tag" "$GITHUB_SHA" --json > distribution-plan.json
           bun scripts/release-reuse-notes.mjs "$GITHUB_REF_NAME" distribution-plan.json reused-downloads.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -125,14 +136,29 @@ jobs:
           MOBILE_CHANGED: ${{ steps.mobile.outputs.changed }}
         shell: bash
         run: |
+          set -euo pipefail
           resolve() {
             bun scripts/ci-artifacts.mjs resolve --repository "$GITHUB_REPOSITORY" --run-id "$CI_RUN_ID" --prefix "$1"
           }
-          image="$(resolve "image-digest-${GITHUB_SHA}-")"
-          frontend="$(resolve "frontend-public-${GITHUB_SHA}-")"
+          resolve "image-digest-${GITHUB_SHA}-" > artifact-image.txt &
+          pid_image=$!
+          resolve "frontend-public-${GITHUB_SHA}-" > artifact-frontend.txt &
+          pid_frontend=$!
+          pid_android=""
+          if [[ "$MOBILE_CHANGED" == "true" ]]; then
+            resolve "android-unsigned-${GITHUB_SHA}-" > artifact-android.txt &
+            pid_android=$!
+          fi
+          status=0
+          wait "$pid_image" || status=1
+          wait "$pid_frontend" || status=1
+          if [[ -n "$pid_android" ]]; then wait "$pid_android" || status=1; fi
+          [[ "$status" -eq 0 ]]
+          image="$(cat artifact-image.txt)"
+          frontend="$(cat artifact-frontend.txt)"
           android=""
           if [[ "$MOBILE_CHANGED" == "true" ]]; then
-            android="$(resolve "android-unsigned-${GITHUB_SHA}-")"
+            android="$(cat artifact-android.txt)"
           fi
           {
             echo "image=$image"
@@ -160,24 +186,39 @@ jobs:
           done
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
           repository="${REGISTRY}/$(printf '%s' "$IMAGE_NAME" | tr '[:upper:]' '[:lower:]')"
-          docker buildx imagetools inspect --raw "${repository}@${digest}" | jq -e \
-            --arg amd64 "$amd64_digest" \
-            --arg arm64 "$arm64_digest" '
-              [.manifests[] | select(.platform.os == "linux")] as $linux
-              | ($linux | length) == 2
-              and any($linux[]; .platform.architecture == "amd64" and .digest == $amd64)
-              and any($linux[]; .platform.architecture == "arm64" and .digest == $arm64)
-            ' >/dev/null
+          verify_index() {
+            docker buildx imagetools inspect --raw "${repository}@${digest}" | jq -e \
+              --arg amd64 "$amd64_digest" \
+              --arg arm64 "$arm64_digest" '
+                [.manifests[] | select(.platform.os == "linux")] as $linux
+                | ($linux | length) == 2
+                and any($linux[]; .platform.architecture == "amd64" and .digest == $amd64)
+                and any($linux[]; .platform.architecture == "arm64" and .digest == $arm64)
+              ' >/dev/null
+          }
           # Read each platform's OCI labels from its registry config.
-          for platform_digest in "$amd64_digest" "$arm64_digest"; do
+          verify_platform_labels() {
+            local platform_digest="$1"
+            local labels image_version image_revision
             labels="$(docker buildx imagetools inspect "${repository}@${platform_digest}" --format '{{ json .Image.Config.Labels }}')"
             image_version="$(jq -r '.["org.opencontainers.image.version"] // empty' <<< "$labels")"
             image_revision="$(jq -r '.["org.opencontainers.image.revision"] // empty' <<< "$labels")"
             if [[ "$image_version" != "$GITHUB_REF_NAME" || "$image_revision" != "$GITHUB_SHA" ]]; then
               echo "Tested image ${platform_digest} is ${image_version} at ${image_revision}, not ${GITHUB_REF_NAME} at ${GITHUB_SHA}." >&2
-              exit 1
+              return 1
             fi
-          done
+          }
+          verify_index &
+          pid_index=$!
+          verify_platform_labels "$amd64_digest" &
+          pid_amd64=$!
+          verify_platform_labels "$arm64_digest" &
+          pid_arm64=$!
+          status=0
+          wait "$pid_index" || status=1
+          wait "$pid_amd64" || status=1
+          wait "$pid_arm64" || status=1
+          [[ "$status" -eq 0 ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Create or verify the draft
         env:
@@ -233,12 +274,22 @@ jobs:
           - { os: windows, arch: amd64, cgo: "0", ext: ".exe" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Restores the populated Go module + per-target build cache.
+        with:
+          sparse-checkout: |
+            /.github/actions/setup/
+            /package.json
+            /apps/server/
+            /apps/cli/go.sum
+            /scripts/release-asset-upload.sh
+          sparse-checkout-cone-mode: false
+      # Restores the populated Go module + per-target build cache warmed on main;
+      # caches saved on refs/tags/v* are not readable by future tag runs.
       - uses: ./.github/actions/setup
         with:
+          bun: "false"
           go: "true"
           go-cache-scope: ${{ matrix.os }}-${{ matrix.arch }}
-          go-cache-save: "true"
+          go-cache-save: "false"
           install: "false"
       - name: Download the frontend the qualifying CI run tested
         env:
@@ -272,11 +323,21 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /.github/actions/setup/
+            /package.json
+            /apps/cli/
+            /apps/server/go.mod
+            /apps/server/go.sum
+            /scripts/release-asset-upload.sh
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
+          bun: "false"
           go: "true"
           go-cache-scope: cli
-          go-cache-save: "true"
+          go-cache-save: "false"
           install: "false"
       # Every target is a pure-Go cross-compile, so build all 4 targets concurrently.
       - name: Build and checksum CLI and MCP binaries
@@ -295,7 +356,7 @@ jobs:
                 source="./cmd/openpost"
                 [[ "$command" == mcp ]] && source="./cmd/openpost-mcp"
                 asset="openpost-${command}-${os}-${arch}${ext}"
-                (cd apps/cli && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -ldflags="-s -w -X main.version=${GITHUB_REF_NAME}" -o "../../${asset}" "$source")
+                (cd apps/cli && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -buildvcs=false -ldflags="-s -w -X main.version=${GITHUB_REF_NAME}" -o "../../${asset}" "$source")
                 sha256sum "$asset" > "${asset}.sha256"
                 sha256sum --check "${asset}.sha256"
               done
@@ -400,6 +461,14 @@ jobs:
       digest: ${{ steps.promote.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /package.json
+            /CHANGELOG.md
+            /docs/changes/
+            /packages/changelog/
+            /scripts/
+          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -415,11 +484,20 @@ jobs:
           set -euo pipefail
           cli_scope=()
           if [[ "$CLI_CHANGED" == 'false' ]]; then cli_scope=(--no-cli); fi
-          bun scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
+          bun scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md &
+          pid_notes=$!
+          fetch_status=0
+          release_id="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json databaseId --jq '.databaseId')" || fetch_status=$?
+          if [[ "$fetch_status" -eq 0 ]]; then
+            [[ "$release_id" =~ ^[0-9]+$ ]] || fetch_status=1
+          fi
+          if [[ "$fetch_status" -eq 0 ]]; then
+            gh api "repos/${GITHUB_REPOSITORY}/releases/${release_id}" > draft-release.json || fetch_status=$?
+          fi
+          notes_status=0
+          wait "$pid_notes" || notes_status=$?
+          [[ "$fetch_status" -eq 0 && "$notes_status" -eq 0 ]]
           cat reused-downloads.md >> release-notes.md
-          release_id="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json databaseId --jq '.databaseId')"
-          [[ "$release_id" =~ ^[0-9]+$ ]]
-          gh api "repos/${GITHUB_REPOSITORY}/releases/${release_id}" > draft-release.json
           # Promotion only needs the core server/CLI assets just built.
           # Android signs in parallel and the publish job verifies the final set.
           bun scripts/release-assets.mjs verify "${cli_scope[@]}" \
@@ -520,6 +598,11 @@ jobs:
       NPM_CLI_VERSION: "12.0.2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -533,7 +616,9 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - run: bun install --frozen-lockfile
+      - env:
+          OPENPOST_SKIP_POSTINSTALL: "1"
+        run: bun install --frozen-lockfile
       # Main CI checked this exact package source; build only what packs.
       - name: Build the package
         working-directory: packages/n8n-nodes-openpost
@@ -574,6 +659,11 @@ jobs:
       NPM_CLI_VERSION: "12.0.2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -587,7 +677,9 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - run: bun install --frozen-lockfile
+      - env:
+          OPENPOST_SKIP_POSTINSTALL: "1"
+        run: bun install --frozen-lockfile
       # Main CI checked this exact package source; build only what packs.
       - name: Build the package
         working-directory: packages/sdk
@@ -623,6 +715,11 @@ jobs:
       NPM_CLI_VERSION: "12.0.2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -636,7 +733,9 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - run: bun install --frozen-lockfile
+      - env:
+          OPENPOST_SKIP_POSTINSTALL: "1"
+        run: bun install --frozen-lockfile
       # Main CI checked this exact package source; build only what packs.
       - name: Build the package
         working-directory: packages/cli
@@ -704,6 +803,14 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /package.json
+            /CHANGELOG.md
+            /docs/changes/
+            /packages/changelog/
+            /scripts/
+          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -722,10 +829,8 @@ jobs:
           # Server-only releases publish core assets without Android packaging;
           # mobile releases verify the full set including the signed APK.
           asset_scope="$([[ "$MOBILE_CHANGED" == 'true' ]] && echo '--complete' || echo '--core')"
-          bun scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
-          cat reused-downloads.md >> release-notes.md
-          release_id="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json databaseId --jq '.databaseId')"
-          [[ "$release_id" =~ ^[0-9]+$ ]]
+          bun scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md &
+          pid_notes=$!
           fetch_release() {
             curl --fail --silent --show-error \
               --connect-timeout 10 \
@@ -736,7 +841,18 @@ jobs:
               -H 'X-GitHub-Api-Version: 2022-11-28' \
               "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/${release_id}"
           }
-          fetch_release
+          fetch_status=0
+          release_id="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json databaseId --jq '.databaseId')" || fetch_status=$?
+          if [[ "$fetch_status" -eq 0 ]]; then
+            [[ "$release_id" =~ ^[0-9]+$ ]] || fetch_status=1
+          fi
+          if [[ "$fetch_status" -eq 0 ]]; then
+            fetch_release || fetch_status=$?
+          fi
+          notes_status=0
+          wait "$pid_notes" || notes_status=$?
+          [[ "$fetch_status" -eq 0 && "$notes_status" -eq 0 ]]
+          cat reused-downloads.md >> release-notes.md
           bun scripts/release-assets.mjs verify "${cli_scope[@]}" \
             --release-json release.json \
             --tag "$GITHUB_REF_NAME" \
@@ -778,6 +894,13 @@ jobs:
           ref: main
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
+          sparse-checkout: |
+            /package.json
+            /CHANGELOG.md
+            /docs/changes/
+            /packages/changelog/
+            /scripts/
+          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -795,11 +918,11 @@ jobs:
           git config user.email "${bot_id}+${BOT_SLUG}[bot]@users.noreply.github.com"
           gh auth setup-git
           bun scripts/record-release-changelog.mjs "$GITHUB_REF_NAME"
-          if [[ -z "$(git status --porcelain -- CHANGELOG.md changes)" ]]; then
+          if [[ -z "$(git status --porcelain -- CHANGELOG.md docs/changes)" ]]; then
             echo "CHANGELOG already records $GITHUB_REF_NAME; nothing to push."
             exit 0
           fi
-          git add CHANGELOG.md changes
+          git add CHANGELOG.md docs/changes
           git commit -m "docs: record ${GITHUB_REF_NAME} changelog"
           # Main may have advanced while the release pipeline ran; rebase the
           # record commit onto it (the recorder is idempotent) and push.

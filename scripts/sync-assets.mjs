@@ -1,5 +1,5 @@
-import { cp, mkdir, mkdtemp, readdir, rename, rm, stat } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { copyFile, cp, mkdir, mkdtemp, readdir, rename, rm, stat } from "node:fs/promises";
+import { constants, existsSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -57,6 +57,19 @@ export async function syncAssets({ surface = "all" } = {}) {
   }
 }
 
+async function runWithConcurrency(items, concurrency, fn) {
+  if (items.length === 0) return;
+  let nextIndex = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+  async function worker() {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      await fn(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: workerCount }, worker));
+}
+
 async function syncAssetSurface(surface, target) {
   const targetParent = path.dirname(target);
   // A stable sibling backup lets the next run recover if the process exits
@@ -68,11 +81,20 @@ async function syncAssetSurface(surface, target) {
   const stagedTarget = await mkdtemp(path.join(targetParent, `.${path.basename(target)}.staged-`));
 
   try {
-    for (const relativePath of assetSurfaceManifest[surface]) {
-      const destination = path.join(stagedTarget, relativePath);
-      await mkdir(path.dirname(destination), { recursive: true });
-      await cp(path.join(source, relativePath), destination);
-    }
+    const manifestEntries = assetSurfaceManifest[surface];
+    const parentDirectories = [
+      ...new Set(
+        manifestEntries.map((relativePath) => path.dirname(path.join(stagedTarget, relativePath))),
+      ),
+    ];
+    await Promise.all(parentDirectories.map((directory) => mkdir(directory, { recursive: true })));
+    await runWithConcurrency(manifestEntries, 32, async (relativePath) => {
+      await copyFile(
+        path.join(source, relativePath),
+        path.join(stagedTarget, relativePath),
+        constants.COPYFILE_FICLONE,
+      );
+    });
 
     const targetProblems = await validateAssetTarget(surface, stagedTarget);
     if (targetProblems.length > 0) {
@@ -121,11 +143,12 @@ async function recoverAssetTarget(surface, target, previousTarget) {
 async function removeStaleAssetStages(target) {
   const parent = path.dirname(target);
   const prefix = `.${path.basename(target)}.staged-`;
-  for (const entry of await readdir(parent, { withFileTypes: true })) {
-    if (entry.isDirectory() && entry.name.startsWith(prefix)) {
-      await rm(path.join(parent, entry.name), { recursive: true, force: true });
-    }
-  }
+  const entries = await readdir(parent, { withFileTypes: true });
+  await Promise.all(
+    entries
+      .filter((entry) => entry.isDirectory() && entry.name.startsWith(prefix))
+      .map((entry) => rm(path.join(parent, entry.name), { recursive: true, force: true })),
+  );
 }
 
 export async function moveAssetDirectory(

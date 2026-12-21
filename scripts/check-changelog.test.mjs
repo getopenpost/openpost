@@ -10,22 +10,30 @@ const scriptPath = fileURLToPath(new URL("./check-changelog.mjs", import.meta.ur
 
 function setupRepo() {
   const root = mkdtempSync(path.join(tmpdir(), "openpost-check-changelog-"));
+  const gitEnv = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_SYSTEM: "/dev/null",
+    GIT_AUTHOR_NAME: "OpenPost Changelog Test",
+    GIT_AUTHOR_EMAIL: "changelog-test@openpost.local",
+    GIT_COMMITTER_NAME: "OpenPost Changelog Test",
+    GIT_COMMITTER_EMAIL: "changelog-test@openpost.local",
+  };
   const git = (args) => {
-    const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+    const result = spawnSync("git", args, { cwd: root, encoding: "utf8", env: gitEnv });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
   };
-  git(["init"]);
-  git(["config", "user.email", "changelog-test@openpost.local"]);
-  git(["config", "user.name", "OpenPost Changelog Test"]);
-  // Fixture history must not depend on the developer's signing setup.
+  git(["init", "--quiet"]);
+  // Fixture history must not depend on the developer's signing or hooks setup.
   git(["config", "commit.gpgsign", "false"]);
-  mkdirSync(path.join(root, "changes"));
+  git(["config", "core.hooksPath", "/dev/null"]);
+  mkdirSync(path.join(root, "docs", "changes"), { recursive: true });
   writeFileSync(
     path.join(root, "CHANGELOG.md"),
     "# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n\n### Fixed\n\n- Old fix.\n",
   );
-  writeFileSync(path.join(root, "changes", "README.md"), "# Changes fragments\n");
+  writeFileSync(path.join(root, "docs", "changes", "README.md"), "# Changes fragments\n");
   git(["add", "."]);
   git(["commit", "-m", "chore: base"]);
   const commit = (message, files = {}) => {
@@ -73,7 +81,7 @@ test("a fragment anywhere in the pull request covers its commits", () => {
   try {
     commit("feat(composer): add a draft counter", { "composer.txt": "one\n" });
     const head = commit("docs: describe the draft counter", {
-      "changes/41.md": "### Added\n\n- Drafts show a character counter.\n",
+      "docs/changes/41.md": "### Added\n\n- Drafts show a character counter.\n",
     });
 
     const result = check(root, {
@@ -91,14 +99,16 @@ test("a fragment anywhere in the pull request covers its commits", () => {
 test("internal scopes, the opt-out trailer and fragment removals", () => {
   const { root, git, commit } = setupRepo();
   try {
-    const base = commit("chore: add a note", { "changes/old.md": "### Fixed\n\n- Old note.\n" });
+    const base = commit("chore: add a note", {
+      "docs/changes/old.md": "### Fixed\n\n- Old note.\n",
+    });
     commit("fix(ci): pin the scanner download", { "ci.txt": "one\n" });
     commit("fix(server): clear new lint findings\n\nChangelog: none", { "server.txt": "one\n" });
     // Neither the README nor removing a fragment documents a change.
     commit("fix(web): keep locales out of builds", {
-      "changes/README.md": "# Changes fragments\n\nUpdated.\n",
+      "docs/changes/README.md": "# Changes fragments\n\nUpdated.\n",
     });
-    git(["rm", "--quiet", "changes/old.md"]);
+    git(["rm", "--quiet", "docs/changes/old.md"]);
     const head = commit("fix(media): drop the stale note");
 
     const result = check(root, {

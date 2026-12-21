@@ -1,4 +1,5 @@
 import { createMDX } from "fumadocs-mdx/next";
+import os from "node:os";
 import path from "node:path";
 import { withPostHogConfig } from "@posthog/nextjs-config";
 
@@ -9,7 +10,10 @@ const docsConfig = withMDX({
   agentRules: false,
   images: { unoptimized: true },
   turbopack: { root: path.resolve("../..") },
-  experimental: { cpus: 2 },
+  experimental: {
+    cpus:
+      Number(process.env.OPENPOST_DOCS_CPUS) || Math.max(2, Math.min(os.availableParallelism(), 4)),
+  },
   env: {
     NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: process.env.VITE_POSTHOG_PROJECT_TOKEN ?? "",
     NEXT_PUBLIC_POSTHOG_API_HOST: process.env.VITE_POSTHOG_API_HOST ?? "",

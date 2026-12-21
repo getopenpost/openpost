@@ -251,17 +251,15 @@ function bakeItem(
 			{ values: xs, tolerance: tolerance(xProperty) },
 			{ values: ys, tolerance: tolerance(yProperty) }
 		]);
-		vectorKeyframes[vector] = frames.map(
-			(frame): VectorKeyframe => ({
-				id: crypto.randomUUID(),
-				frame,
-				value: {
-					x: scalarToVectorComponent(baked, vector, 'x', xs[frame]!),
-					y: scalarToVectorComponent(baked, vector, 'y', ys[frame]!)
-				},
-				easing: 'linear'
-			})
-		);
+		vectorKeyframes[vector] = frames.map((frame): VectorKeyframe => ({
+			id: crypto.randomUUID(),
+			frame,
+			value: {
+				x: scalarToVectorComponent(baked, vector, 'x', xs[frame]!),
+				y: scalarToVectorComponent(baked, vector, 'y', ys[frame]!)
+			},
+			easing: 'linear'
+		}));
 	}
 	for (const [property, values] of samples) {
 		const frames = keptFrames([{ values, tolerance: tolerance(property) }]);

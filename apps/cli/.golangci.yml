@@ -9,9 +9,7 @@ linters:
     - dupl
     - errcheck
     - gochecknoinits
-    - goconst
     - gocritic
-    - gocyclo
     - godot
     - govet
     - ineffassign
@@ -29,11 +27,6 @@ linters:
   settings:
     dupl:
       threshold: 100
-    goconst:
-      min-len: 3
-      min-occurrences: 3
-    gocyclo:
-      min-complexity: 15
     gocognit:
       # Same target posture as apps/server (see the note there): configured
       # at 20 but not yet in linters.enable until the offender tail is fixed.
@@ -76,14 +69,8 @@ linters:
       - std-error-handling
     rules:
       - linters:
-          - goconst
-          - gocyclo
-        path: .*
-      - linters:
           - dupl
           - errcheck
-          - goconst
-          - gocyclo
         path: _test\.go
     paths:
       - third_party$
@@ -94,7 +81,7 @@ issues:
   max-same-issues: 0
 formatters:
   enable:
-    - gofmt
+    # goimports checks gofmt formatting and import grouping in one pass.
     - goimports
   exclusions:
     generated: lax

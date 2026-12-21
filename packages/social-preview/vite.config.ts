@@ -6,7 +6,8 @@ import { defineConfig } from "vitest/config";
 const chromiumExecutablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
 
 export default defineConfig({
-  plugins: [svelte(), pdfPreviewAssets()],
+  plugins: [svelte({ configFile: false }), pdfPreviewAssets()],
+  server: { watch: null },
   // Discover the page-shell icon before browser tests start, avoiding a mid-run reload.
   optimizeDeps: { include: ["@lucide/svelte/icons/globe"] },
   test: {

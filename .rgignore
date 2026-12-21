@@ -9,8 +9,10 @@ apps/web/.svelte-kit/
 apps/web/build/
 apps/web/.vite/
 apps/server/cmd/openpost/public/
-apps/docs/.vitepress/dist/
-apps/docs/.vitepress/cache/
+apps/docs/.next/
+apps/docs/out/
+apps/docs/.source/
+apps/docs/.generated/
 apps/marketing/dist/
 apps/marketing/.svelte-kit/
 apps/marketing/.vite/

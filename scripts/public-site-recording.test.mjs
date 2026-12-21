@@ -20,8 +20,18 @@ if (process.versions.bun) {
 } else {
   test("recording delivery considers the full push range and rejects unknown history", () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "recording-push-")));
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_SYSTEM: "/dev/null",
+    };
     const git = (...args) => {
-      const result = spawnSync("git", args, { cwd: root, encoding: "utf8", timeout: 10000 });
+      const result = spawnSync("git", args, {
+        cwd: root,
+        encoding: "utf8",
+        timeout: 10000,
+        env: gitEnv,
+      });
       if (result.status !== 0)
         throw new Error(
           JSON.stringify({

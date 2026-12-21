@@ -10,13 +10,19 @@ import {
   readReleaseSurfaceManifest,
   readReleaseSurfaceManifestAtRevision,
   releaseSurfacePlan,
-  trackedReleasePaths,
   validateReleaseSurfaceManifest,
 } from "./release-surfaces.mjs";
 
+const cleanGitEnv = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_SYSTEM: "/dev/null",
+};
+
 test("untracked maintained paths participate in the ownership gate", () => {
   const root = mkdtempSync(path.join(tmpdir(), "openpost-maintained-paths-"));
-  const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: root, stdio: "ignore", env: cleanGitEnv });
   try {
     git("init", "--quiet");
     writeFileSync(path.join(root, ".gitignore"), "ignored.txt\n");
@@ -46,7 +52,7 @@ test("untracked maintained paths participate in the ownership gate", () => {
 test("a new unowned path fails closed", () => {
   const manifest = readReleaseSurfaceManifest();
   const problems = validateReleaseSurfaceManifest(manifest, [
-    ...trackedReleasePaths(),
+    ...maintainedReleasePaths(),
     "new-release-root.txt",
   ]);
   assert.deepEqual(problems, ["unowned tracked path: new-release-root.txt"]);
@@ -83,7 +89,8 @@ test("removed paths retain their previous release surface", () => {
 
 test("release comparisons can read manifests before and after the repository move", () => {
   const root = mkdtempSync(path.join(tmpdir(), "openpost-release-history-"));
-  const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: root, stdio: "ignore", env: cleanGitEnv });
   try {
     git("init", "--quiet");
     const manifest = { schema_version: 1, surfaces: { application: { prefixes: ["backend/"] } } };

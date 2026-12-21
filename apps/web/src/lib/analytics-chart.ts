@@ -69,13 +69,11 @@ export function performanceChart(
 	});
 	const ranked = [...totals].sort((a, b) => b[1] - a[1]).map(([key]) => key);
 	const named = ranked.slice(0, namedLimit);
-	const series = named.map(
-		(key, index): Series => ({
-			label: getPlatformName(key),
-			color: networkColor(key),
-			value: (row) => row.values[index]
-		})
-	);
+	const series = named.map((key, index): Series => ({
+		label: getPlatformName(key),
+		color: networkColor(key),
+		value: (row) => row.values[index]
+	}));
 	if (ranked.length > namedLimit) {
 		series.push({
 			label: otherLabel,

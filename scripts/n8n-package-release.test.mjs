@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { assessPackageVersionChange } from "./n8n-package-release.mjs";
+import { resolveN8nWorkflowPeer } from "./verify-published-n8n-package.mjs";
 
 test("n8n compiler-excluded test files do not require a package version increase", () => {
   for (const testFile of [
@@ -67,4 +68,30 @@ test("n8n mixed test-only and publishable changes still require a higher version
       changedFiles.join(", "),
     );
   }
+});
+
+test("n8n verification resolves the exact n8n-workflow peer for npm 11 and npm 12 view output", () => {
+  assert.equal(
+    resolveN8nWorkflowPeer("2.35.7", {
+      runView: (spec, field) => {
+        assert.equal(spec, "n8n@2.35.7");
+        assert.equal(field, "dependencies.n8n-workflow");
+        return JSON.stringify("2.35.3");
+      },
+    }),
+    "n8n-workflow@2.35.3",
+  );
+  assert.equal(
+    resolveN8nWorkflowPeer("2.35.7", {
+      runView: () => JSON.stringify(["2.35.3"]),
+    }),
+    "n8n-workflow@2.35.3",
+  );
+  assert.throws(
+    () =>
+      resolveN8nWorkflowPeer("2.35.7", {
+        runView: () => JSON.stringify(""),
+      }),
+    /did not declare a dependencies\.n8n-workflow version/u,
+  );
 });

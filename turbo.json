@@ -8,7 +8,7 @@
       "persistent": true
     },
     "build": {
-      "dependsOn": ["^check"],
+      "dependsOn": ["^build"],
       "outputs": []
     },
     "check": {
@@ -16,37 +16,51 @@
       "outputs": [],
       "passThroughEnv": ["OPENPOST_CHECK_PREPARED"]
     },
-    "lint:oxlint": {
+    "lint:bun": {
       "outputs": []
     },
     "lint:svelte": {
       "outputs": []
     },
     "test": {
-      "dependsOn": ["^check"],
+      "dependsOn": ["^build"],
       "outputs": []
     },
     "test:server": {
-      "dependsOn": ["^check"],
+      "dependsOn": ["^build"],
       "outputs": []
     },
     "test:browser": {
-      "dependsOn": ["^check"],
+      "dependsOn": ["^build"],
       "outputs": []
     },
     "test:production": {
-      "dependsOn": ["^check"],
+      "dependsOn": ["^build"],
       "outputs": []
     },
     "@openpost/dither#build": {
+      "inputs": ["$TURBO_DEFAULT$", "!src/**/*.test.ts"],
       "outputs": ["dist/**"]
     },
     "@openpost/ui#build": {
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!tests/**"],
       "outputs": ["dist/**"]
     },
     "@openpost/ui#check": {
       "dependsOn": ["build", "^check"],
+      "outputs": []
+    },
+    "@openpost/site#test": {
+      "dependsOn": ["@openpost/ui#build"],
+      "outputs": []
+    },
+    "@openpost/site#test:server": {
+      "dependsOn": ["@openpost/ui#build"],
+      "outputs": []
+    },
+    "@openpost/site#test:browser": {
+      "dependsOn": ["@openpost/ui#build"],
       "outputs": []
     },
     "//#_test:public-build": {

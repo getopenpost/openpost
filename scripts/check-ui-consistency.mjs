@@ -16,27 +16,48 @@ const primitiveImplementations = new Set([
 ]);
 
 const svelteExtensions = new Set([".svelte"]);
+const nativeControlTestPattern = /<(?:input|select|textarea)\b/u;
+const skippedDirectories = ["node_modules", ".svelte-kit", "build", "dist", "static", "paraglide"];
 
-function svelteFiles(directory) {
-  return sourceFiles(directory, {
+function svelteFiles(directory, filesCache) {
+  if (filesCache?.has(directory)) return filesCache.get(directory);
+  const files = sourceFiles(directory, {
     extensions: svelteExtensions,
-    skipDirectoryNames: ["node_modules"],
+    skipDirectoryNames: skippedDirectories,
   });
+  filesCache?.set(directory, files);
+  return files;
 }
 
-export function findNativeFormControlViolations(repoRoot) {
+function readCachedSource(file, sourceCache) {
+  if (sourceCache?.has(file)) return sourceCache.get(file);
+  const source = readFileSync(file, "utf8");
+  sourceCache?.set(file, source);
+  return source;
+}
+
+function lineAt(source, index) {
+  let line = 1;
+  let pos = -1;
+  while ((pos = source.indexOf("\n", pos + 1)) !== -1 && pos < index) {
+    line += 1;
+  }
+  return line;
+}
+
+export function findNativeFormControlViolations(repoRoot, caches) {
   const violations = [];
   for (const sourceRoot of sourceRoots) {
     const root = resolve(repoRoot, sourceRoot);
-    for (const file of svelteFiles(root)) {
+    for (const file of svelteFiles(root, caches?.files)) {
       const repoPath = relative(repoRoot, file).replaceAll("\\", "/");
       if (primitiveImplementations.has(repoPath)) continue;
-      const source = readFileSync(file, "utf8");
+      const source = readCachedSource(file, caches?.sources);
+      if (!nativeControlTestPattern.test(source)) continue;
       for (const match of source.matchAll(nativeControlPattern)) {
-        const line = source.slice(0, match.index).split("\n").length;
         violations.push({
           file: repoPath,
-          line,
+          line: lineAt(source, match.index),
           control: match[1],
         });
       }
@@ -65,18 +86,19 @@ const physicalDirectionPattern = new RegExp(
 );
 const directionRoots = ["apps/web/src", "packages/ui/src", "packages/social-preview/src"];
 
-export function findPhysicalDirectionClasses(repoRoot) {
+export function findPhysicalDirectionClasses(repoRoot, caches) {
   const violations = [];
   for (const sourceRoot of directionRoots) {
-    for (const file of svelteFiles(resolve(repoRoot, sourceRoot))) {
+    for (const file of svelteFiles(resolve(repoRoot, sourceRoot), caches?.files)) {
       if (/\.(?:test|spec)\./u.test(file)) continue;
-      const source = readFileSync(file, "utf8").replace(/<style[\s\S]*?<\/style>/gu, (block) =>
-        block.replace(/[^\n]/gu, " "),
-      );
+      const rawSource = readCachedSource(file, caches?.sources);
+      const source = rawSource.includes("<style")
+        ? rawSource.replace(/<style[\s\S]*?<\/style>/gu, (block) => block.replace(/[^\n]/gu, " "))
+        : rawSource;
       for (const match of source.matchAll(physicalDirectionPattern)) {
         violations.push({
           file: relative(repoRoot, file).replaceAll("\\", "/"),
-          line: source.slice(0, match.index).split("\n").length,
+          line: lineAt(source, match.index),
           token: match[0],
         });
       }
@@ -89,16 +111,17 @@ export function findPhysicalDirectionClasses(repoRoot) {
 // a second flip on the call site cancels it, so arrows point backwards in Arabic.
 const iconFlipPattern = /<ThemeIcon\b[^>]*?\brtl:(?:-scale-x-100|rotate-180|scale-x-\[-1\])/gu;
 
-export function findDoubleMirroredIcons(repoRoot) {
+export function findDoubleMirroredIcons(repoRoot, caches) {
   const violations = [];
   for (const sourceRoot of directionRoots) {
-    for (const file of svelteFiles(resolve(repoRoot, sourceRoot))) {
+    for (const file of svelteFiles(resolve(repoRoot, sourceRoot), caches?.files)) {
       if (/\.(?:test|spec)\./u.test(file)) continue;
-      const source = readFileSync(file, "utf8");
+      const source = readCachedSource(file, caches?.sources);
+      if (!source.includes("ThemeIcon")) continue;
       for (const match of source.matchAll(iconFlipPattern)) {
         violations.push({
           file: relative(repoRoot, file).replaceAll("\\", "/"),
-          line: source.slice(0, match.index).split("\n").length,
+          line: lineAt(source, match.index),
         });
       }
     }
@@ -108,21 +131,23 @@ export function findDoubleMirroredIcons(repoRoot) {
 
 function main() {
   const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
-  const violations = findNativeFormControlViolations(repoRoot);
+  const caches = { files: new Map(), sources: new Map() };
+  const violations = findNativeFormControlViolations(repoRoot, caches);
   const nativeTextViolations = [];
   for (const file of sourceFiles(resolve(repoRoot, "apps/mobile/src/app"), {
     extensions: new Set([".tsx"]),
     skipDirectoryNames: ["node_modules"],
   })) {
     const source = readFileSync(file, "utf8");
+    if (!source.includes("react-native")) continue;
     for (const match of source.matchAll(/import\s*\{([^}]+)\}\s*from\s*["']react-native["']/gu)) {
       if (match[1].split(",").some((name) => /^Text(?:\s+as\s+\w+)?$/u.test(name.trim()))) {
         nativeTextViolations.push(relative(repoRoot, file));
       }
     }
   }
-  const directionViolations = findPhysicalDirectionClasses(repoRoot);
-  for (const violation of findDoubleMirroredIcons(repoRoot)) {
+  const directionViolations = findPhysicalDirectionClasses(repoRoot, caches);
+  for (const violation of findDoubleMirroredIcons(repoRoot, caches)) {
     directionViolations.push(violation);
     process.stderr.write(
       `- ${violation.file}:${violation.line} ThemeIcon already mirrors arrow roles in right-to-left languages; remove the rtl: flip\n`,

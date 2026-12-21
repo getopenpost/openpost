@@ -1,33 +1,19 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function readGitOutput(args, root) {
-  const outputDirectory = mkdtempSync(path.join(tmpdir(), "openpost-release-paths-"));
-  const outputPath = path.join(outputDirectory, "paths");
-  try {
-    execFileSync(
-      "sh",
-      [
-        "-c",
-        'output="$1"; shift; exec git "$@" > "$output"',
-        "openpost-read-git-paths",
-        outputPath,
-        ...args,
-      ],
-      {
-        cwd: root,
-        stdio: ["ignore", "ignore", "inherit"],
-      },
-    );
-    return readFileSync(outputPath, "utf8");
-  } finally {
-    rmSync(outputDirectory, { recursive: true, force: true });
+  const result = Bun.spawnSync(["git", ...args], {
+    cwd: root,
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  if (result.exitCode !== 0) {
+    throw new Error(`git ${args.join(" ")} exited with status ${result.exitCode}`);
   }
+  return result.stdout.toString();
 }
 
 function readGitPaths(args, root) {
@@ -46,6 +32,67 @@ export function readReleaseSurfaceManifestAtRevision(revision, root = repository
   const paths = readGitPaths(["ls-tree", "--name-only", revision, currentPath], root);
   const manifestPath = paths.includes(currentPath) ? currentPath : "release-surfaces.json";
   return JSON.parse(readGitOutput(["show", `${revision}:${manifestPath}`], root));
+}
+
+function compileManifestIndex(manifest) {
+  const exactSurfaces = new Map();
+  const prefixSurfaces = [];
+  for (const [name, owner] of Object.entries(manifest.surfaces ?? {})) {
+    for (const file of owner.paths ?? []) {
+      let list = exactSurfaces.get(file);
+      if (!list) {
+        list = [];
+        exactSurfaces.set(file, list);
+      }
+      list.push(name);
+    }
+    if ((owner.prefixes?.length ?? 0) > 0) {
+      prefixSurfaces.push({ name, prefixes: owner.prefixes });
+    }
+  }
+  const exemptions = manifest.exemptions ?? [];
+  const exactExemptions = new Map();
+  const prefixExemptions = [];
+  for (let index = 0; index < exemptions.length; index++) {
+    const item = exemptions[index];
+    if (item.path !== undefined && !exactExemptions.has(item.path)) {
+      exactExemptions.set(item.path, { index, item });
+    }
+    if (typeof item.prefix === "string") {
+      prefixExemptions.push({ index, item });
+    }
+  }
+  return { exactSurfaces, prefixSurfaces, exactExemptions, prefixExemptions };
+}
+
+function classifyWithIndex(file, index) {
+  let surfaces;
+  const exact = index.exactSurfaces.get(file);
+  if (exact) {
+    surfaces = [...exact];
+  }
+  for (const entry of index.prefixSurfaces) {
+    if (entry.prefixes.some((prefix) => file.startsWith(prefix))) {
+      if (!surfaces) surfaces = [entry.name];
+      else if (!surfaces.includes(entry.name)) surfaces.push(entry.name);
+    }
+  }
+  if (!surfaces) surfaces = [];
+  else if (surfaces.length > 1) surfaces.sort();
+
+  // Preserve Array.prototype.find priority: earliest exemption in manifest.exemptions wins.
+  const exactExemption = index.exactExemptions.get(file);
+  let bestIndex = exactExemption ? exactExemption.index : Infinity;
+  let exemption = exactExemption ? exactExemption.item : undefined;
+  for (const candidate of index.prefixExemptions) {
+    if (candidate.index >= bestIndex) break;
+    if (file.startsWith(candidate.item.prefix)) {
+      bestIndex = candidate.index;
+      exemption = candidate.item;
+      break;
+    }
+  }
+  return { surfaces, exemption };
 }
 
 export function classifyReleasePath(file, manifest) {
@@ -72,6 +119,19 @@ export function validateReleaseSurfaceManifest(manifest, trackedFiles, root = re
     problems.push("at least one release surface is required");
   }
 
+  const trackedSet = new Set(trackedFiles);
+  const sortedTracked = [...trackedFiles].sort();
+  const hasTrackedPrefix = (prefix) => {
+    let low = 0;
+    let high = sortedTracked.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (sortedTracked[mid] < prefix) low = mid + 1;
+      else high = mid;
+    }
+    return low < sortedTracked.length && sortedTracked[low].startsWith(prefix);
+  };
+
   for (const [name, owner] of Object.entries(manifest.surfaces ?? {})) {
     if (!/^[a-z][a-z0-9-]*$/.test(name)) {
       problems.push(`invalid surface name ${JSON.stringify(name)}`);
@@ -85,12 +145,12 @@ export function validateReleaseSurfaceManifest(manifest, trackedFiles, root = re
     for (const prefix of owner.prefixes ?? []) {
       if (!prefix.endsWith("/")) {
         problems.push(`${name} prefix ${prefix} must end in /`);
-      } else if (!trackedFiles.some((file) => file.startsWith(prefix))) {
+      } else if (!hasTrackedPrefix(prefix)) {
         problems.push(`${name} prefix ${prefix} does not own a tracked file`);
       }
     }
     for (const file of owner.paths ?? []) {
-      if (!trackedFiles.includes(file) && !existsSync(path.join(root, file))) {
+      if (!trackedSet.has(file) && !existsSync(path.join(root, file))) {
         problems.push(`${name} path ${file} does not exist`);
       }
     }
@@ -105,18 +165,19 @@ export function validateReleaseSurfaceManifest(manifest, trackedFiles, root = re
     }
     if (
       item.prefix &&
-      !trackedFiles.some((file) => file.startsWith(item.prefix)) &&
+      !hasTrackedPrefix(item.prefix) &&
       !existsSync(path.join(root, item.prefix))
     ) {
       problems.push(`exemption prefix ${item.prefix} does not exist`);
     }
-    if (item.path && !trackedFiles.includes(item.path) && !existsSync(path.join(root, item.path))) {
+    if (item.path && !trackedSet.has(item.path) && !existsSync(path.join(root, item.path))) {
       problems.push(`exemption path ${item.path} does not exist`);
     }
   }
 
+  const manifestIndex = compileManifestIndex(manifest);
   for (const file of trackedFiles) {
-    const classification = classifyReleasePath(file, manifest);
+    const classification = classifyWithIndex(file, manifestIndex);
     if (classification.surfaces.length === 0 && !classification.exemption) {
       problems.push(`unowned tracked path: ${file}`);
     }
@@ -132,11 +193,13 @@ export function trackedReleasePaths(root = repositoryRoot) {
 }
 
 export function maintainedReleasePaths(root = repositoryRoot) {
+  const deleted = new Set(readGitPaths(["ls-files", "--deleted"], root));
   return [
-    ...new Set([
-      ...trackedReleasePaths(root),
-      ...readGitPaths(["ls-files", "--others", "--exclude-standard"], root),
-    ]),
+    ...new Set(
+      readGitPaths(["ls-files", "--cached", "--others", "--exclude-standard"], root).filter(
+        (file) => !deleted.has(file),
+      ),
+    ),
   ].sort();
 }
 
@@ -154,12 +217,14 @@ export function changedReleasePaths(base, root = repositoryRoot) {
 }
 
 export function releaseSurfacePlan(files, manifest, previousManifest) {
+  const currentIndex = compileManifestIndex(manifest);
+  const previousIndex = previousManifest ? compileManifestIndex(previousManifest) : null;
   return files.map((file) => {
-    const current = classifyReleasePath(file, manifest);
+    const current = classifyWithIndex(file, currentIndex);
     const classification =
-      current.surfaces.length > 0 || current.exemption || !previousManifest
+      current.surfaces.length > 0 || current.exemption || !previousIndex
         ? current
-        : classifyReleasePath(file, previousManifest);
+        : classifyWithIndex(file, previousIndex);
     return { file, ...classification };
   });
 }

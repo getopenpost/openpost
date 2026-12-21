@@ -168,14 +168,12 @@ export const BUILT_IN_EFFECT_PRESETS: readonly EffectPreset[] = [
 ];
 
 export function effectTemplatesFromItems(effects: readonly ItemEffect[]): EffectTemplate[] {
-	return effects.map(
-		(effect): EffectTemplate => ({
-			kind: 'gpu',
-			effectId: effect.effectId,
-			params: { ...effect.params },
-			enabled: effect.enabled
-		})
-	);
+	return effects.map((effect): EffectTemplate => ({
+		kind: 'gpu',
+		effectId: effect.effectId,
+		params: { ...effect.params },
+		enabled: effect.enabled
+	}));
 }
 
 export function loadEffectPresets(

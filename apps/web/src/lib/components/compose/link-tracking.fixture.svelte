@@ -18,23 +18,21 @@
 		$props();
 
 	let posts = $state.raw<PostItem[]>([{ key: 'post', content: '', mediaIds: [] }]);
-	const accounts = untrack(() => accountIds).map(
-		(id): SocialAccount => ({
-			id,
-			slug: id,
-			platform: 'bluesky',
-			account_id: id,
-			account_username: id,
-			account_avatar_url: '',
-			instance_url: '',
-			is_active: true,
-			thread_replies_supported: true,
-			messaging_supported: false,
-			messages_enabled: false,
-			grant_destination_count: 1,
-			shared_grant: false
-		})
-	);
+	const accounts = untrack(() => accountIds).map((id): SocialAccount => ({
+		id,
+		slug: id,
+		platform: 'bluesky',
+		account_id: id,
+		account_username: id,
+		account_avatar_url: '',
+		instance_url: '',
+		is_active: true,
+		thread_replies_supported: true,
+		messaging_supported: false,
+		messages_enabled: false,
+		grant_destination_count: 1,
+		shared_grant: false
+	}));
 	const tracking = new ComposerLinkTracking(
 		{
 			get posts() {

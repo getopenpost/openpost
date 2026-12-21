@@ -19,7 +19,7 @@ const scriptPath = fileURLToPath(new URL("./record-release-changelog.mjs", impor
 function setupRepo() {
   const root = mkdtempSync(path.join(tmpdir(), "openpost-record-changelog-"));
   const bin = path.join(root, "bin");
-  mkdirSync(path.join(root, "changes"), { recursive: true });
+  mkdirSync(path.join(root, "docs", "changes"), { recursive: true });
   mkdirSync(bin, { recursive: true });
   const gh = path.join(bin, "gh");
   writeFileSync(
@@ -27,18 +27,26 @@ function setupRepo() {
     '#!/bin/sh\nprintf \'[[{"tag_name":"v1.0.0","draft":false,"prerelease":false,"published_at":"2026-01-01T00:00:00Z"}]]\\n\'\n',
   );
   chmodSync(gh, 0o755);
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+  const env = {
+    ...process.env,
+    PATH: `${bin}:${process.env.PATH}`,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_SYSTEM: "/dev/null",
+    GIT_AUTHOR_NAME: "OpenPost Record Test",
+    GIT_AUTHOR_EMAIL: "record-test@openpost.local",
+    GIT_COMMITTER_NAME: "OpenPost Record Test",
+    GIT_COMMITTER_EMAIL: "record-test@openpost.local",
+  };
   const git = (args) => {
     const result = spawnSync("git", args, { cwd: root, encoding: "utf8", env });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
   };
-  git(["init"]);
-  git(["config", "user.email", "record-test@openpost.local"]);
-  git(["config", "user.name", "OpenPost Record Test"]);
-  // Fixture history must not depend on the developer's signing setup.
+  git(["init", "--quiet"]);
+  // Fixture history must not depend on the developer's signing or hooks setup.
   git(["config", "commit.gpgsign", "false"]);
   git(["config", "tag.gpgsign", "false"]);
+  git(["config", "core.hooksPath", "/dev/null"]);
   return { root, env, git };
 }
 
@@ -59,13 +67,13 @@ test("recording consumes only tag-pinned fragments and keeps post-tag work", () 
     );
     git(["add", "."]);
     git(["commit", "-m", "chore: base"]);
-    writeFileSync(path.join(root, "changes", "a.md"), "### Fixed\n\n- Tagged fix.\n");
+    writeFileSync(path.join(root, "docs", "changes", "a.md"), "### Fixed\n\n- Tagged fix.\n");
     git(["add", "."]);
     git(["commit", "-m", "fix: tagged work"]);
     git(["tag", "v1.0.1"]);
     // Main advances after the tag: this fragment belongs to the next
     // release, not the one being recorded.
-    writeFileSync(path.join(root, "changes", "b.md"), "### Added\n\n- Post-tag work.\n");
+    writeFileSync(path.join(root, "docs", "changes", "b.md"), "### Added\n\n- Post-tag work.\n");
     git(["add", "."]);
     git(["commit", "-m", "feat: post-tag work"]);
 
@@ -95,9 +103,9 @@ test("recording consumes only tag-pinned fragments and keeps post-tag work", () 
         "",
       ].join("\n"),
     );
-    assert.ok(!existsSync(path.join(root, "changes", "a.md")));
+    assert.ok(!existsSync(path.join(root, "docs", "changes", "a.md")));
     assert.equal(
-      readFileSync(path.join(root, "changes", "b.md"), "utf8"),
+      readFileSync(path.join(root, "docs", "changes", "b.md"), "utf8"),
       "### Added\n\n- Post-tag work.\n",
     );
 
@@ -119,7 +127,7 @@ test("recording merges direct Unreleased edits with tag fragments", () => {
       path.join(root, "CHANGELOG.md"),
       "# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- Direct edit.\n\n## [1.0.0] - 2026-01-01\n",
     );
-    writeFileSync(path.join(root, "changes", "a.md"), "### Fixed\n\n- Tagged fix.\n");
+    writeFileSync(path.join(root, "docs", "changes", "a.md"), "### Fixed\n\n- Tagged fix.\n");
     git(["add", "."]);
     git(["commit", "-m", "fix: tagged work"]);
     git(["tag", "v1.0.1"]);
@@ -150,7 +158,7 @@ test("recording keeps direct Unreleased edits added after the tag", () => {
       path.join(root, "CHANGELOG.md"),
       "# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n",
     );
-    writeFileSync(path.join(root, "changes", "a.md"), "### Fixed\n\n- Tagged fix.\n");
+    writeFileSync(path.join(root, "docs", "changes", "a.md"), "### Fixed\n\n- Tagged fix.\n");
     git(["add", "."]);
     git(["commit", "-m", "fix: tagged work"]);
     git(["tag", "v1.0.1"]);

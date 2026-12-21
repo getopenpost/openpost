@@ -19,13 +19,11 @@ const routeCatalogBoundaries = Object.freeze({
 
 async function listPageComponents(directory) {
   if (!existsSync(directory)) return [];
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
   const pages = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const entryPath = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      pages.push(...(await listPageComponents(entryPath)));
-    } else if (entry.isFile() && entry.name === "+page.svelte") {
-      pages.push(entryPath);
+  for (const entry of entries) {
+    if (entry.isFile() && entry.name === "+page.svelte") {
+      pages.push(path.join(entry.parentPath, entry.name));
     }
   }
   return pages;
@@ -95,8 +93,18 @@ export async function validateMarketingRouteManifest({
 } = {}) {
   const problems = [];
   const routesDirectory = path.join(root, "apps/marketing/src/routes");
-  const pageComponents = await listPageComponents(routesDirectory);
-  const patterns = pageComponents.map((page) => marketingPagePattern(routesDirectory, page));
+  const [pageComponents, marketingSource, platformsEntryModule, toolsEntryModule, sitemapSource] =
+    await Promise.all([
+      listPageComponents(routesDirectory),
+      readFile(path.join(routesDirectory, "_marketing.ts"), "utf8"),
+      readFile(path.join(routesDirectory, "platforms", "[slug]/+page.ts"), "utf8"),
+      readFile(path.join(routesDirectory, "tools", "[slug]/+page.ts"), "utf8"),
+      readFile(path.join(routesDirectory, "sitemap.xml/+server.ts"), "utf8"),
+    ]);
+  const patterns = pageComponents.map((page) => {
+    const pattern = marketingPagePattern(routesDirectory, page);
+    return { pattern, regex: routePatternRegex(pattern) };
+  });
   const manifestPaths = manifest.map((entry) => entry.path);
   const manifestPathSet = new Set(manifestPaths);
 
@@ -104,9 +112,8 @@ export async function validateMarketingRouteManifest({
     problems.push("marketing route manifest contains duplicate paths");
   }
 
-  for (const pattern of patterns) {
-    const expression = routePatternRegex(pattern);
-    const matches = manifestPaths.filter((route) => expression.test(route));
+  for (const { pattern, regex } of patterns) {
+    const matches = manifestPaths.filter((route) => regex.test(route));
     if (matches.length === 0) {
       problems.push(`${pattern} has no canonical manifest entry`);
     }
@@ -116,16 +123,18 @@ export async function validateMarketingRouteManifest({
   }
 
   for (const route of manifestPaths) {
-    const owners = patterns.filter((pattern) => routePatternRegex(pattern).test(route));
-    if (owners.length !== 1) {
-      problems.push(`${route} must resolve to exactly one page pattern; found ${owners.length}`);
+    let ownerCount = 0;
+    for (const { regex } of patterns) {
+      if (regex.test(route)) ownerCount += 1;
+    }
+    if (ownerCount !== 1) {
+      problems.push(`${route} must resolve to exactly one page pattern; found ${ownerCount}`);
     }
   }
 
-  const marketingSource = await readFile(path.join(routesDirectory, "_marketing.ts"), "utf8");
-  for (const [section, catalog] of [
-    ["platforms", "platforms"],
-    ["tools", "tools"],
+  for (const [section, catalog, entryModule] of [
+    ["platforms", "platforms", platformsEntryModule],
+    ["tools", "tools", toolsEntryModule],
   ]) {
     const prefix = `/${section}/`;
     compareSlugSets(
@@ -137,10 +146,6 @@ export async function validateMarketingRouteManifest({
       catalogSlugs(marketingSource, catalog),
     );
 
-    const entryModule = await readFile(
-      path.join(routesDirectory, section, "[slug]/+page.ts"),
-      "utf8",
-    );
     if (
       !new RegExp(`marketingPrerenderEntries\\(\\s*["']/${section}["']\\s*\\)`, "u").test(
         entryModule,
@@ -150,10 +155,6 @@ export async function validateMarketingRouteManifest({
     }
   }
 
-  const sitemapSource = await readFile(
-    path.join(routesDirectory, "sitemap.xml/+server.ts"),
-    "utf8",
-  );
   if (
     !sitemapSource.includes("marketingRouteManifest") ||
     !sitemapSource.includes("marketingSiteUrl")

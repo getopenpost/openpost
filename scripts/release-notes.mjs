@@ -9,7 +9,7 @@ if (!tag) {
 }
 
 // Release notes build from the tagged working tree, never from a prepared
-// CHANGELOG section: fragments in changes/ merge into [Unreleased]
+// CHANGELOG section: fragments in docs/changes/ merge into [Unreleased]
 // in memory, so tagging needs no changelog commit. The post-publish
 // recorder reuses the same merge, which keeps the published notes and the
 // recorded CHANGELOG section identical.

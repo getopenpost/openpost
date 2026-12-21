@@ -5,7 +5,7 @@ import {
   type TelemetryEventName,
 } from "@openpost/telemetry/events";
 
-export type NativeAnalyticsChoice = "allow" | "off" | "undecided";
+type NativeAnalyticsChoice = "allow" | "off" | "undecided";
 export type NativeTelemetryConfig = {
   enabled: boolean;
   project_token?: string;

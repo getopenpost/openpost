@@ -1,6 +1,6 @@
 [install]
 linker = "hoisted"
-minimumReleaseAge = 259200
+minimumReleaseAge = "3d"
 minimumReleaseAgeExcludes = [
   "@vitest/browser",
   "@vitest/browser-playwright",

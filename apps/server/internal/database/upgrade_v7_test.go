@@ -64,8 +64,7 @@ var v7CatchUpRows = []string{
 
 func TestMigrateUpgradesV7PostgresDatabasesFromV70(t *testing.T) {
 	t.Parallel()
-	fresh := testdb.Open(t, testdb.NewEmptyURL(t))
-	require.NoError(t, database.Migrate(t.Context(), fresh))
+	fresh := testdb.New(t)
 	want := catalogLines(t, fresh)
 
 	for tag, wantPositions := range map[string]map[string]int{

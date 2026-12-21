@@ -41,7 +41,7 @@ bun install --frozen-lockfile
 bun run check
 ```
 
-`bun run check` runs TypeScript, Expo lint, Expo Doctor, and the mobile unit tests. `packages/api-contract` owns the generated declarations shared by web and mobile. After a backend contract change, regenerate them from the repository root:
+`bun run check` runs `bun check` (typecheck), `bun lint`, the mobile unit tests, theme and platform-mark consistency checks, and Expo Doctor. `packages/api-contract` owns the generated declarations shared by web and mobile. After a backend contract change, regenerate them from the repository root:
 
 ```sh
 bun run --filter @openpost/web generate:types

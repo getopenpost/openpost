@@ -2,6 +2,7 @@ import { createCanvas, GlobalFonts, loadImage } from "@napi-rs/canvas";
 import lucide from "@iconify-json/lucide/icons.json" with { type: "json" };
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
@@ -50,11 +51,35 @@ const providerColors = {
   youtube: "#ff0033",
 };
 const imageCache = new Map();
+const previewPlatformByPath = new Map(
+  previewTools.map((tool) => [`/tools/${tool.slug}`, tool.platform]),
+);
+const conversionBySlug = new Map();
+for (const tool of [...imageConversions, ...mediaConversionTools]) {
+  if (tool.input && !conversionBySlug.has(tool.slug)) {
+    conversionBySlug.set(tool.slug, tool);
+  }
+}
 const extensionArtwork = new Map([
   ["/tools/feed-limiter", "feed-limiter.png"],
   ["/tools/youtube-localizer", "youtube-localizer.png"],
 ]);
 let fontsLoaded = false;
+
+async function mapWithConcurrency(items, concurrency, fn) {
+  if (items.length === 0) return [];
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+  async function worker() {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      results[index] = await fn(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: workerCount }, worker));
+  return results;
+}
 
 function loadFonts() {
   if (fontsLoaded) return;
@@ -95,8 +120,8 @@ function setFont(context, size, weight = 600, family = "Geist") {
 }
 
 function providerSlug(entry) {
-  const preview = previewTools.find((tool) => entry.path === `/tools/${tool.slug}`);
-  if (preview) return preview.platform;
+  const previewPlatform = previewPlatformByPath.get(entry.path);
+  if (previewPlatform) return previewPlatform;
   return entry.path.match(/^\/(?:platforms|self-hosting\/integrations)\/([^/]+)$/)?.[1];
 }
 
@@ -222,9 +247,7 @@ async function drawSubject(context, entry, icon, ink) {
     return;
   }
   const slug = entry.path.split("/")[2];
-  const conversion = [...imageConversions, ...mediaConversionTools].find(
-    (tool) => tool.slug === slug && tool.input,
-  );
+  const conversion = conversionBySlug.get(slug);
   if (!conversion) return drawIcon(context, icon, ink, 832, 179, 304);
   context.fillStyle = ink;
   context.textAlign = "center";
@@ -243,54 +266,62 @@ async function drawBrand(context, { docs = false, y = 56 } = {}) {
   context.fillText("OpenPost", 120, y + 31);
 }
 
-async function renderSocialCard(entry) {
+async function renderSocialCard(
+  entry,
+  canvas = createCanvas(SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT),
+) {
   loadFonts();
-  const canvas = createCanvas(SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT);
   const context = canvas.getContext("2d");
-  const artwork = extensionArtwork.get(entry.path);
-  if (entry.kind === "tool" && artwork) {
-    const art = await cachedImage(join(root, "assets/brand/social", artwork));
-    context.drawImage(art, 0, 0, SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT);
-    await drawBrand(context);
-    return canvas.toBuffer("image/png");
+  context.save();
+  try {
+    context.clearRect(0, 0, SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT);
+    const artwork = extensionArtwork.get(entry.path);
+    if (entry.kind === "tool" && artwork) {
+      const art = await cachedImage(join(root, "assets/brand/social", artwork));
+      context.drawImage(art, 0, 0, SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT);
+      await drawBrand(context);
+      return await canvas.encode("png");
+    }
+    if (entry.kind === "home") {
+      const art = await cachedImage(join(root, "assets/brand/social/home.png"));
+      context.drawImage(art, 0, 0, SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT);
+      await drawBrand(context, { y: 100 });
+      return await canvas.encode("png");
+    }
+
+    const docs = entry.kind === "docs";
+    const { icon, palette } = topicForEntry(entry);
+    const provider = logoPath(entry);
+    const ink = docs ? "#f6f1eb" : "#302b28";
+    const subjectInk = docs && !provider ? palette.light : palette.ink;
+    context.fillStyle = docs ? "#191512" : "#fbfaf7";
+    context.fillRect(0, 0, SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT);
+    context.fillStyle = docs && !provider ? palette.dark : palette.paper;
+    context.fillRect(768, 0, 432, SOCIAL_IMAGE_HEIGHT);
+
+    await drawBrand(context, { docs });
+    context.fillStyle = ink;
+    const title = entry.socialTitle;
+    const { size, lines } = fitTitle(context, title);
+    const lineHeight = size * 1.06;
+    const firstBaseline = 320 - ((lines.length - 1) * lineHeight) / 2 + size * 0.35;
+    lines.forEach((line, index) => context.fillText(line, 64, firstBaseline + index * lineHeight));
+
+    setFont(context, 26, 400);
+    context.fillStyle = docs ? "#c6bbb3" : "#655b55";
+    const label = docs
+      ? `Docs / ${entry.sectionLabel || "Documentation"}`
+      : entry.kind === "tool" || entry.kind === "tools-index"
+        ? "Free tools"
+        : entry.kind === "platform"
+          ? "Social channels"
+          : entry.label || "openpo.st";
+    context.fillText(label === "Docs / Documentation" ? "Documentation" : label, 64, 566);
+    await drawSubject(context, entry, icon, subjectInk);
+    return await canvas.encode("png");
+  } finally {
+    context.restore();
   }
-  if (entry.kind === "home") {
-    const art = await cachedImage(join(root, "assets/brand/social/home.png"));
-    context.drawImage(art, 0, 0, SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT);
-    await drawBrand(context, { y: 100 });
-    return canvas.toBuffer("image/png");
-  }
-
-  const docs = entry.kind === "docs";
-  const { icon, palette } = topicForEntry(entry);
-  const provider = logoPath(entry);
-  const ink = docs ? "#f6f1eb" : "#302b28";
-  const subjectInk = docs && !provider ? palette.light : palette.ink;
-  context.fillStyle = docs ? "#191512" : "#fbfaf7";
-  context.fillRect(0, 0, SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT);
-  context.fillStyle = docs && !provider ? palette.dark : palette.paper;
-  context.fillRect(768, 0, 432, SOCIAL_IMAGE_HEIGHT);
-
-  await drawBrand(context, { docs });
-  context.fillStyle = ink;
-  const title = entry.socialTitle;
-  const { size, lines } = fitTitle(context, title);
-  const lineHeight = size * 1.06;
-  const firstBaseline = 320 - ((lines.length - 1) * lineHeight) / 2 + size * 0.35;
-  lines.forEach((line, index) => context.fillText(line, 64, firstBaseline + index * lineHeight));
-
-  setFont(context, 26, 400);
-  context.fillStyle = docs ? "#c6bbb3" : "#655b55";
-  const label = docs
-    ? `Docs / ${entry.sectionLabel || "Documentation"}`
-    : entry.kind === "tool" || entry.kind === "tools-index"
-      ? "Free tools"
-      : entry.kind === "platform"
-        ? "Social channels"
-        : entry.label || "openpo.st";
-  context.fillText(label === "Docs / Documentation" ? "Documentation" : label, 64, 566);
-  await drawSubject(context, entry, icon, subjectInk);
-  return canvas.toBuffer("image/png");
 }
 
 function parseFrontmatter(source, path) {
@@ -301,13 +332,15 @@ function parseFrontmatter(source, path) {
 
 async function walkMdx(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
-  const files = [];
-  for (const entry of entries) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...(await walkMdx(path)));
-    else if ([".md", ".mdx"].includes(extname(entry.name))) files.push(path);
-  }
-  return files;
+  const nested = await Promise.all(
+    entries.map((entry) => {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) return walkMdx(path);
+      if ([".md", ".mdx"].includes(extname(entry.name))) return [path];
+      return [];
+    }),
+  );
+  return nested.flat();
 }
 
 function docsRouteForFile(path) {
@@ -331,20 +364,19 @@ function docsSectionLabel(route) {
 
 export async function readDocsSocialEntries() {
   const files = await walkMdx(docsContentRoot);
-  const entries = [];
-  for (const path of files) {
+  const entries = await mapWithConcurrency(files, 64, async (path) => {
     const route = docsRouteForFile(path);
     const frontmatter = parseFrontmatter(await readFile(path, "utf8"), path);
     if (!frontmatter?.title) throw new Error(`Missing title in ${path}`);
-    entries.push({
+    return {
       id: `docs:${route}`,
       key: docsSocialImageKey(route),
       kind: "docs",
       path: route,
       socialTitle: String(frontmatter.title),
       sectionLabel: docsSectionLabel(route),
-    });
-  }
+    };
+  });
   const keys = new Set();
   for (const entry of entries) {
     if (keys.has(entry.key)) throw new Error(`Duplicate docs social image key: ${entry.key}`);
@@ -373,9 +405,17 @@ export async function generateSocialImages({ surface, outputDirectory, keys } = 
 
   await rm(destination, { recursive: true, force: true });
   await mkdir(destination, { recursive: true });
-  for (const entry of selectedEntries) {
-    await writeFile(join(destination, `${entry.key}.png`), await renderSocialCard(entry));
+  loadFonts();
+  const workerCount = Math.max(1, Math.min(os.availableParallelism(), 8, selectedEntries.length));
+  let nextIndex = 0;
+  async function worker() {
+    const canvas = createCanvas(SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT);
+    while (nextIndex < selectedEntries.length) {
+      const entry = selectedEntries[nextIndex++];
+      await writeFile(join(destination, `${entry.key}.png`), await renderSocialCard(entry, canvas));
+    }
   }
+  await Promise.all(Array.from({ length: workerCount }, worker));
   return { destination, entries: selectedEntries };
 }
 
@@ -468,7 +508,7 @@ export async function renderAppEditorCard(entry) {
   context.strokeStyle = "#302b28";
   context.lineWidth = 2;
   context.strokeRect(736, 48, 400, 534);
-  return canvas.toBuffer("image/png");
+  return canvas.encode("png");
 }
 
 export async function generateAppEditorImages({ outputDirectory, keys } = {}) {
@@ -483,8 +523,11 @@ export async function generateAppEditorImages({ outputDirectory, keys } = {}) {
   if (missingKeys.length) throw new Error(`Unknown app editor keys: ${missingKeys.join(", ")}`);
 
   await mkdir(destination, { recursive: true });
-  for (const entry of selectedEntries) {
-    await writeFile(join(destination, `${entry.key}.png`), await renderAppEditorCard(entry));
-  }
+  loadFonts();
+  await Promise.all(
+    selectedEntries.map(async (entry) => {
+      await writeFile(join(destination, `${entry.key}.png`), await renderAppEditorCard(entry));
+    }),
+  );
   return { destination, entries: selectedEntries };
 }

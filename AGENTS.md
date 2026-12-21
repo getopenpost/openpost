@@ -18,7 +18,7 @@ Product copy calls these posts and variants. `Publication` and `Rendition` remai
 
 ## Start in a worktree
 
-Run `bun dev` from the root. Wait for `OpenPost ready` before using its checkout-specific URL. Run `bun run setup` for test dependencies, translations, SvelteKit and Chromium. Root tasks resolve the pinned tools even when a linked checkout has no shell hook. Use `bun run test -- backend` or `bun run test -- e2e-app` for an isolated test database. For direct test commands, see [testing](docs/development/testing.md).
+Run `bun dev` from the root. Wait for `OpenPost ready` before using its checkout-specific URL. Run `bun run setup` for test dependencies, translations, SvelteKit and Chromium. Root tasks resolve the pinned tools even when a linked checkout has no shell hook. Use `bun run test -- backend` or `bun run test -- e2e-app` for an isolated test database. Stop `bun dev` before a frontend build or `e2e-app` in the same checkout, or use another worktree: both rewrite `apps/web/src/lib/paraglide` with different layouts. For direct test commands, see [testing](docs/development/testing.md).
 
 ## Route the work
 

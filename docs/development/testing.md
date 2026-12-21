@@ -55,6 +55,11 @@ a reachable `OPENPOST_TEST_POSTGRES_URL` when supplied. CI requires that URL.
 Use a dedicated test instance whose role can create databases and has
 superuser privileges for `testdb.NewNoFK`. Go clones a template per test.
 
+`e2e-app` builds the frontend first. Stop `bun dev` in the same checkout before
+you run it or `bun run build -- frontend`, or use another worktree. Development
+and production builds write different translation layouts to
+`apps/web/src/lib/paraglide`. Running both can break the build and stall Vite.
+
 Pass a Go package or Playwright file after the scope to run a smaller selection with the same database setup.
 
 ```bash

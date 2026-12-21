@@ -44,6 +44,9 @@ const totalCountPatterns = [
   new RegExp(`\\b${countToken} equivalent providers\\b`, "giu"),
 ];
 
+const totalCountCandidatePattern =
+  /publishing destinations|social networks|social network limits|OpenPost platforms|limits|platforms|equivalent providers/iu;
+
 const nonProviderDocumentationPages = new Set([
   "index",
   "launch-matrix",
@@ -81,6 +84,7 @@ export function backendProviderCatalog(source) {
 }
 
 export function providerCountCopyProblems(source, expectedCount, label) {
+  if (!totalCountCandidatePattern.test(source)) return [];
   const expectedTokens = new Set([String(expectedCount), numberWords[expectedCount]]);
   const problems = [];
   for (const pattern of totalCountPatterns) {
@@ -118,36 +122,34 @@ async function maintainedCopyFiles(root) {
     "apps/marketing/src",
     "packages/social-images/src/index.js",
   ];
-  const files = [];
   const visit = async (relativePath) => {
     const absolutePath = path.join(root, relativePath);
-    if (!existsSync(absolutePath)) return;
+    if (!existsSync(absolutePath)) return [];
     const details = await readdir(absolutePath, { withFileTypes: true }).catch(() => undefined);
-    if (!details) {
-      files.push(relativePath);
-      return;
-    }
-    for (const entry of details) {
-      if (
-        entry.name === "node_modules" ||
-        entry.name === "dist" ||
-        entry.name === ".svelte-kit" ||
-        entry.name === "docs-catalog.js"
-      ) {
-        continue;
-      }
-      await visit(path.join(relativePath, entry.name));
-    }
+    if (!details) return [relativePath];
+    const nested = await Promise.all(
+      details
+        .filter(
+          (entry) =>
+            entry.name !== "node_modules" &&
+            entry.name !== "dist" &&
+            entry.name !== ".svelte-kit" &&
+            entry.name !== "docs-catalog.js",
+        )
+        .map((entry) => visit(path.join(relativePath, entry.name))),
+    );
+    return nested.flat();
   };
-  for (const rootPath of roots) await visit(rootPath);
-  return files.filter((file) => /\.(?:js|md|svelte|ts)$/u.test(file));
+  const groups = await Promise.all(roots.map((rootPath) => visit(rootPath)));
+  return groups.flat().filter((file) => /\.(?:js|md|svelte|ts)$/u.test(file));
 }
 
 export async function validateProviderCatalogFacts(root = repositoryRoot) {
-  const backendSource = await readFile(
-    path.join(root, "apps/server/internal/api/handlers/oauth.go"),
-    "utf8",
-  );
+  const [backendSource, providerDocFiles, copyFiles] = await Promise.all([
+    readFile(path.join(root, "apps/server/internal/api/handlers/oauth.go"), "utf8"),
+    readdir(path.join(root, "docs/reference/providers")),
+    maintainedCopyFiles(root),
+  ]);
   const canonical = backendProviderCatalog(backendSource);
   const problems = [];
   if (new Set(canonical).size !== canonical.length) {
@@ -170,15 +172,19 @@ export async function validateProviderCatalogFacts(root = repositoryRoot) {
     ...sameSetProblems("provider asset catalogue", [...publishedProviderAssetSlugs], canonical),
   );
 
-  const documentationPages = (await readdir(path.join(root, "docs/reference/providers")))
+  const documentationPages = providerDocFiles
     .filter((file) => file.endsWith(".md"))
     .map((file) => file.slice(0, -3))
     .filter((slug) => !nonProviderDocumentationPages.has(slug));
   problems.push(...sameSetProblems("provider documentation", documentationPages, canonical));
 
-  for (const file of await maintainedCopyFiles(root)) {
-    const source = await readFile(path.join(root, file), "utf8");
-    problems.push(...providerCountCopyProblems(source, canonical.length, file));
+  const batchSize = 64;
+  for (let i = 0; i < copyFiles.length; i += batchSize) {
+    const batch = copyFiles.slice(i, i + batchSize);
+    const sources = await Promise.all(batch.map((file) => readFile(path.join(root, file), "utf8")));
+    for (let j = 0; j < batch.length; j += 1) {
+      problems.push(...providerCountCopyProblems(sources[j], canonical.length, batch[j]));
+    }
   }
   return problems;
 }

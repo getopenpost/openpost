@@ -4,10 +4,10 @@ import phosphorCollection from "@iconify-json/ph/icons.json";
 import tablerCollection from "@iconify-json/tabler/icons.json";
 import { getIconData } from "@iconify/utils/lib/icon-set/get-icon";
 import { iconToSVG } from "@iconify/utils/lib/svg/build";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { format } from "oxfmt";
 import sharp from "sharp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -24,44 +24,85 @@ const nativeCollections = {
   tabler: tablerCollection,
 };
 const check = process.argv.includes("--check");
+const pngConcurrency = 16;
 
-const { BUILTIN_ICON_ROLE_MAPS } = await import(
-  resolve(root, "apps/mobile/src/theme/icon-packs.ts")
+const [{ BUILTIN_ICON_ROLE_MAPS }, webSources] = await Promise.all([
+  import(resolve(root, "apps/mobile/src/theme/icon-packs.ts")),
+  Promise.all(packIDs.map((id) => import(`${packsDirectory}/${id}.ts`))),
+]);
+
+const nativePacks = packIDs.map((id) =>
+  createNativePack(id, nativeCollections[id], BUILTIN_ICON_ROLE_MAPS[id]),
 );
 
-for (const id of packIDs) {
-  const source = await import(`${packsDirectory}/${id}.ts`);
-  const destination = resolve(packsDirectory, `${id}.generated.ts`);
-  const output = await formatGeneratedTypescript(destination, renderPack(source.default));
-  if (check) {
-    const current = await readFile(destination, "utf8").catch(() => "");
-    if (current !== output) {
-      throw new Error(`${destination} is stale. Run bun scripts/generate-theme-icon-packs.mjs.`);
-    }
-    continue;
-  }
-  await writeFile(destination, output);
-}
-
-await mkdir(mobilePacksDirectory, { recursive: true });
-for (const id of packIDs) {
-  const pack = createNativePack(id, nativeCollections[id], BUILTIN_ICON_ROLE_MAPS[id]);
-  const destination = resolve(mobilePacksDirectory, `${id}.generated.ts`);
-  const output = await formatGeneratedTypescript(destination, renderNativePack(pack));
-  await assertOrWrite(destination, output);
-
-  for (const role of nativeTabRoles) {
-    await generateNativeTabAssets(id, role, pack.icons[role]);
-  }
-}
 const nativeTabSourcesDestination = resolve(
   root,
   "apps/mobile/src/theme/native-tab-icon-sources.generated.ts",
 );
-await assertOrWrite(
-  nativeTabSourcesDestination,
-  await formatGeneratedTypescript(nativeTabSourcesDestination, renderNativeTabSources()),
-);
+
+const typescriptTargets = [
+  ...packIDs.map((id, index) => ({
+    destination: resolve(packsDirectory, `${id}.generated.ts`),
+    source: renderPack(webSources[index].default),
+  })),
+  ...nativePacks.map((pack) => ({
+    destination: resolve(mobilePacksDirectory, `${pack.id}.generated.ts`),
+    source: renderNativePack(pack),
+  })),
+  {
+    destination: nativeTabSourcesDestination,
+    source: renderNativeTabSources(),
+  },
+];
+
+const pngJobs = [];
+for (const pack of nativePacks) {
+  const directory = resolve(mobileAssetsDirectory, pack.id);
+  for (const role of nativeTabRoles) {
+    const icon = pack.icons[role];
+    const xml = Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${icon.viewBox}" color="#fff">${icon.body}</svg>`,
+    );
+    for (const scale of [1, 2, 3]) {
+      const suffix = scale === 1 ? "" : `@${scale}x`;
+      pngJobs.push({
+        destination: resolve(directory, `${role}${suffix}.png`),
+        xml,
+        size: 24 * scale,
+      });
+    }
+  }
+}
+
+async function processTypescriptTargets() {
+  const formatted = await formatBatchTypescript(typescriptTargets);
+  if (!check) {
+    await mkdir(mobilePacksDirectory, { recursive: true });
+  }
+  await Promise.all(
+    typescriptTargets.map((target, index) => assertOrWrite(target.destination, formatted[index])),
+  );
+}
+
+async function processPngTargets() {
+  if (!check) {
+    await Promise.all(
+      packIDs.map((id) => mkdir(resolve(mobileAssetsDirectory, id), { recursive: true })),
+    );
+  }
+  let jobIndex = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(pngConcurrency, pngJobs.length) }, async () => {
+      while (jobIndex < pngJobs.length) {
+        const job = pngJobs[jobIndex++];
+        const output = await sharp(job.xml).resize(job.size, job.size).png().toBuffer();
+        await assertOrWrite(job.destination, output);
+      }
+    }),
+  );
+}
+
+await Promise.all([processTypescriptTargets(), processPngTargets()]);
 
 function renderPack(pack) {
   const lines = [
@@ -156,20 +197,6 @@ function renderNativeTabSources() {
   return lines.join("\n");
 }
 
-async function generateNativeTabAssets(packId, role, icon) {
-  const directory = resolve(mobileAssetsDirectory, packId);
-  await mkdir(directory, { recursive: true });
-  const xml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${icon.viewBox}" color="#fff">${icon.body}</svg>`;
-  for (const scale of [1, 2, 3]) {
-    const suffix = scale === 1 ? "" : `@${scale}x`;
-    const output = await sharp(Buffer.from(xml))
-      .resize(24 * scale, 24 * scale)
-      .png()
-      .toBuffer();
-    await assertOrWrite(resolve(directory, `${role}${suffix}.png`), output);
-  }
-}
-
 async function assertOrWrite(destination, output) {
   if (check) {
     const current = await readFile(destination).catch(() => Buffer.alloc(0));
@@ -182,12 +209,26 @@ async function assertOrWrite(destination, output) {
   await writeFile(destination, output);
 }
 
-async function formatGeneratedTypescript(destination, source) {
-  const result = await format(destination, source, { printWidth: 100 });
-  if (result.errors.length > 0) {
-    throw new Error(`Could not format generated icon data for ${destination}`);
+async function formatBatchTypescript(targets) {
+  const stagingRoot = await mkdtemp(join(tmpdir(), "openpost-icon-packs-fmt-"));
+  try {
+    const stagedFiles = targets.map((_, index) => join(stagingRoot, `generated-${index}.ts`));
+    await Promise.all(targets.map((target, index) => Bun.write(stagedFiles[index], target.source)));
+    const proc = Bun.spawn(
+      ["bun", "fmt", "--no-script", "--no-config", "--print-width=100", "--write", ...stagedFiles],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const exitCode = await proc.exited;
+    if (exitCode !== 0) {
+      const detail = (
+        (await new Response(proc.stderr).text()) || (await new Response(proc.stdout).text())
+      ).trim();
+      throw new Error(`bun fmt failed${detail ? `: ${detail}` : ""}`);
+    }
+    return await Promise.all(stagedFiles.map((file) => readFile(file, "utf8")));
+  } finally {
+    await rm(stagingRoot, { recursive: true, force: true });
   }
-  return result.code;
 }
 
 function typescriptKey(value) {

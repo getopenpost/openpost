@@ -61,31 +61,27 @@
 	);
 	const sections = $derived.by((): GallerySection<EffectItem>[] => {
 		const includeExtra = showAll || query.trim() !== '';
-		const saved = savedEntries('effects').map(
-			(entry): EffectItem => ({
-				id: `saved:${entry.id}`,
-				label: entry.name,
-				effects: entry.recipe.kind === 'effects' ? entry.recipe.effects : [],
-				entry
-			})
-		);
+		const saved = savedEntries('effects').map((entry): EffectItem => ({
+			id: `saved:${entry.id}`,
+			label: entry.name,
+			effects: entry.recipe.kind === 'effects' ? entry.recipe.effects : [],
+			entry
+		}));
 		const groups = catalog.map((group) => ({
 			id: group.id,
 			label: group.label,
 			items: group.items
 				.filter((item) => includeExtra || !item.extra)
-				.map(
-					(item): EffectItem => ({
-						id: item.id,
-						label: item.label,
-						effects: item.effects,
-						effectId: item.effectId,
-						favorite: {
-							catalogId: `effects:${item.id}`,
-							recipe: { kind: 'effects', effects: structuredClone(item.effects) }
-						}
-					})
-				)
+				.map((item): EffectItem => ({
+					id: item.id,
+					label: item.label,
+					effects: item.effects,
+					effectId: item.effectId,
+					favorite: {
+						catalogId: `effects:${item.id}`,
+						recipe: { kind: 'effects', effects: structuredClone(item.effects) }
+					}
+				}))
 		}));
 		const last = groups.findLastIndex((group) => group.items.length > 0);
 		return [

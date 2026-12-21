@@ -1,18 +1,29 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  cp,
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { docsInputKey, hashSourceFiles } from "./docs-input-cache.mjs";
+import { docsInputKey, docsOutputs, hashSourceFiles } from "./docs-input-cache.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cacheFile = path.join(root, ".turbo", "contracts-check-cache.json");
-const env = {
-  ...process.env,
-  GOCACHE: process.env.GOCACHE || path.join(root, ".devenv", "state", "go-build"),
-};
+// Inherit Go's configured or per-user default GOCACHE (~/Library/Caches/go-build
+// on macOS, $XDG_CACHE_HOME/go-build on Linux, or CI's exported GOCACHE) instead
+// of creating a duplicate multi-GB build cache under .devenv/state/go-build.
+const env = { ...process.env };
 const generatedPaths = [
   "apps/web/openapi.json",
   "apps/docs/content/docs/guides/media-limits.mdx",
@@ -25,6 +36,18 @@ const generatedPaths = [
   "packages/n8n-nodes-openpost/nodes/OpenPost/v1/descriptions/generated/descriptions.ts",
   "packages/n8n-nodes-openpost/docs/selected-contract-report.md",
 ];
+// Generators write these paths inside the temporary snapshot. Never hardlink
+// them so generator writes can never mutate the real checkout.
+const writablePaths = new Set([...generatedPaths, ...docsOutputs]);
+const hardlinkFallbackCodes = new Set([
+  "EACCES",
+  "EISDIR",
+  "EMLINK",
+  "ENOSYS",
+  "ENOTSUP",
+  "EPERM",
+  "EXDEV",
+]);
 
 // Only files that contract generators actually read need to enter the snapshot.
 // Copying the entire 6,500-file repo (330+ MiB with ML models & screenshots)
@@ -63,24 +86,26 @@ if (fastKey && process.env.OPENPOST_CONTRACTS_FORCE !== "1" && (await hasCacheHi
   process.exit(0);
 }
 
-const docsKey = await docsInputKey(root).catch(() => null);
-
 // Run generators against a minimal snapshot of current source, including
 // uncommitted files. Checks never write or restore files in a shared checkout.
 const snapshot = await mkdtemp(path.join(os.tmpdir(), "openpost-contracts-"));
 let changed;
 try {
-  await copySourceSnapshot(snapshot, files);
+  const [docsKey] = await Promise.all([
+    docsInputKey(root).catch(() => null),
+    copySourceSnapshot(snapshot, files),
+  ]);
   const childEnv = {
     ...env,
+    OPENPOST_AOT_CACHE_DIR: path.join(root, ".turbo", "aot"),
     OPENPOST_DOCS_INPUT_CACHE_DIR: path.join(root, ".turbo", "docs-inputs"),
     ...(docsKey ? { OPENPOST_DOCS_INPUT_KEY: docsKey } : {}),
   };
-  run("bun", ["scripts/sync-docs-openapi.mjs"], snapshot, childEnv);
+  await runAsync(["bun", "scripts/sync-docs-openapi.mjs"], snapshot, childEnv);
   // openapi-typescript and n8n automation generation both read apps/web/openapi.json
   // and write disjoint files, so run them in parallel.
   await Promise.all([
-    runAsync(["bun", "run", "--filter", "@openpost/web", "generate:types"], snapshot, childEnv),
+    runAsync(["bun", "run", "generate:types"], path.join(snapshot, "apps/web"), childEnv),
     runAsync(["bun", "scripts/generate-selected-automation-contract.mjs"], snapshot, childEnv),
   ]);
   const expected = await generatedHashes(snapshot);
@@ -149,8 +174,27 @@ async function copySourceSnapshot(destination, files) {
     const batch = files.slice(i, i + concurrency);
     await Promise.all(
       batch.map(async (file) => {
+        const source = path.join(root, file);
+        const target = path.join(destination, file);
         try {
-          await cp(path.join(root, file), path.join(destination, file), { dereference: true });
+          if (writablePaths.has(file)) {
+            await cp(source, target, { dereference: true });
+            return;
+          }
+          const info = await lstat(source);
+          if (!info.isFile()) {
+            await cp(source, target, { dereference: true });
+            return;
+          }
+          try {
+            await link(source, target);
+          } catch (error) {
+            if (hardlinkFallbackCodes.has(error?.code)) {
+              await cp(source, target, { dereference: true });
+            } else {
+              throw error;
+            }
+          }
         } catch (error) {
           if (error?.code !== "ENOENT") throw error;
         }
@@ -194,12 +238,6 @@ async function generatedHashes(directory) {
       }),
     ),
   );
-}
-
-function run(command, args, cwd, childEnv) {
-  const result = spawnSync(command, args, { cwd, env: childEnv, stdio: "inherit" });
-  if (result.status !== 0)
-    throw new Error(`Contract generator failed with exit code ${result.status ?? 1}`);
 }
 
 async function runAsync(argv, cwd, childEnv) {

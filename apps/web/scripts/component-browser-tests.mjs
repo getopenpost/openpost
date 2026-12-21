@@ -42,9 +42,12 @@ function selectShard(files, value) {
 }
 
 function batches(files, size) {
+	if (files.length === 0) return [];
+	const count = Math.ceil(files.length / size);
+	const balancedSize = Math.ceil(files.length / count);
 	const result = [];
-	for (let index = 0; index < files.length; index += size)
-		result.push(files.slice(index, index + size));
+	for (let index = 0; index < files.length; index += balancedSize)
+		result.push(files.slice(index, index + balancedSize));
 	return result;
 }
 
@@ -64,6 +67,7 @@ function i18nIsFresh(webRoot) {
 // them from the streamed output so a hung batch reports only unfinished files.
 function browserRun(files, suite, slot) {
 	if (files.length === 0) return Promise.resolve();
+	const fileSet = new Set(files);
 	const finished = new Set();
 	let lastSeen;
 	const childEnv = {
@@ -84,7 +88,7 @@ function browserRun(files, suite, slot) {
 		target.write(chunk);
 		for (const match of String(chunk).matchAll(/src\/\S+?\.svelte\.(?:test|spec)\.(?:js|ts)/g)) {
 			lastSeen = match[0];
-			if (files.includes(lastSeen)) finished.add(lastSeen);
+			if (fileSet.has(lastSeen)) finished.add(lastSeen);
 		}
 	};
 	const stop = () => {
@@ -174,21 +178,23 @@ const components = tests.filter((file) => !routes.includes(file) && !dialogs.inc
 // Native dialogs, route initialization, and worker- or GPU-backed editor tests
 // get separate browser module runners. Component files run in bounded batches
 // so one long-lived Chromium page cannot exhaust memory before its final file.
+// Schedule the largest batches first so concurrent workers finish evenly instead
+// of leaving a large route batch running solo at the tail.
 const jobs = [];
 if (shard !== undefined) {
-	const d = selectShard(dialogs, shard);
-	if (d.length) jobs.push((slot) => browserRun(d, 'dialogs', slot));
 	for (const batch of batches(selectShard(components, shard), componentBatchSize)) {
 		jobs.push((slot) => browserRun(batch, 'components', slot));
 	}
 	const r = selectShard(routes, shard);
 	if (r.length) jobs.push((slot) => browserRun(r, 'routes', slot));
+	const d = selectShard(dialogs, shard);
+	if (d.length) jobs.push((slot) => browserRun(d, 'dialogs', slot));
 } else {
-	if (dialogs.length) jobs.push((slot) => browserRun(dialogs, 'dialogs', slot));
 	for (const batch of batches(components, componentBatchSize)) {
 		jobs.push((slot) => browserRun(batch, 'components', slot));
 	}
 	if (routes.length) jobs.push((slot) => browserRun(routes, 'routes', slot));
+	if (dialogs.length) jobs.push((slot) => browserRun(dialogs, 'dialogs', slot));
 }
 
 try {

@@ -14,6 +14,18 @@ const effectHookNames = new Set(["$effect", "useEffect", "useLayoutEffect", "use
 const transportReadMethods = new Set(["GET", "POST", "PUT", "DELETE", "PATCH", "fetch"]);
 const transportReadFunctions = new Set(["fetch", "apiURL"]);
 const imperativeQueryMethods = new Set(["query", "fetchQuery", "prefetchQuery"]);
+const effectCandidatePattern =
+  /(?:\$effect|\b(?:effect|useEffect|useLayoutEffect|useFocusEffect))\s*(?:\(|<|\)|!|\?\.|\b(?:as|satisfies)\b|\/[/*])/u;
+const readCandidatePattern =
+  /\b(?:GET|POST|PUT|DELETE|PATCH|fetch|apiURL|query|fetchQuery|prefetchQuery)\s*(?:\(|<|\)|!|\?\.|\b(?:as|satisfies)\b|\/[/*])/u;
+
+function scriptCandidateWindow(file, source) {
+  if (!file.endsWith(".svelte")) return source;
+  const start = source.search(/<script\b/iu);
+  if (start < 0) return "";
+  const end = source.lastIndexOf("</script>");
+  return end > start ? source.slice(start, end + "</script>".length) : source.slice(start);
+}
 
 // Named exceptions for effect-driven reads. Additions require a reason so the
 // render path stays declarative. Entries match file + read kind on purpose:
@@ -137,7 +149,20 @@ export function findEffectFetchViolations(repoRoot, { roots = sourceRoots } = {}
       if (isQueryAdapter(repoPath)) continue;
       if (/\.test\.[jt]sx?$/u.test(repoPath)) continue;
       const source = readFileSync(file, "utf8");
+      const candidateWindow = scriptCandidateWindow(file, source);
+      if (
+        !effectCandidatePattern.test(candidateWindow) ||
+        !readCandidatePattern.test(candidateWindow)
+      ) {
+        continue;
+      }
       for (const segment of scriptSegments(file, source)) {
+        if (
+          !effectCandidatePattern.test(segment.source) ||
+          !readCandidatePattern.test(segment.source)
+        ) {
+          continue;
+        }
         const sourceFile = ts.createSourceFile(
           file,
           segment.source,

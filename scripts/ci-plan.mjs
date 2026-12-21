@@ -109,7 +109,11 @@ function planFiltered(files, manifest, { full = false, repositoryRoot = root } =
   const consumers = packageConsumers(files, repositoryRoot);
   const web = consumers.has("web");
   const native = consumers.has("mobile");
-  const touched = new Set(files.flatMap((file) => classifyReleasePath(file, manifest).surfaces));
+  const touched = new Set(
+    files
+      .filter((file) => !file.startsWith("docs/changes/"))
+      .flatMap((file) => classifyReleasePath(file, manifest).surfaces),
+  );
   // A changelog entry is required on every PR. It must not force the complete
   // test matrix; the policy job still validates the entry on every PR.
   // Repository script tests run in the unconditional repository test job;
@@ -118,7 +122,7 @@ function planFiltered(files, manifest, { full = false, repositoryRoot = root } =
     ? true
     : files.some(
         (file) =>
-          !file.startsWith("changes/") &&
+          !file.startsWith("docs/changes/") &&
           !/^scripts\/.+\.test\.(?:mjs|ts)$/u.test(file) &&
           classifyReleasePath(file, manifest).surfaces.includes("delivery"),
       );

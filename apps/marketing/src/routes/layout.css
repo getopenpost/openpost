@@ -3,16 +3,16 @@
 @import 'tw-animate-css';
 @import '@fontsource-variable/geist';
 @import '@fontsource-variable/geist-mono';
-@import '@fontsource-variable/manrope/wght.css';
+@import '@fontsource-variable/manrope/wght';
 /* Roboto belongs to the social post previews (packages/social-preview). No other family is used here. */
-@import '@fontsource/roboto/latin-400.css';
-@import '@fontsource/roboto/latin-400-italic.css';
-@import '@fontsource/roboto/latin-500.css';
-@import '@fontsource/roboto/latin-500-italic.css';
-@import '@fontsource/roboto/latin-600.css';
-@import '@fontsource/roboto/latin-600-italic.css';
-@import '@fontsource/roboto/latin-700.css';
-@import '@fontsource/roboto/latin-700-italic.css';
+@import '@fontsource/roboto/latin-400';
+@import '@fontsource/roboto/latin-400-italic';
+@import '@fontsource/roboto/latin-500';
+@import '@fontsource/roboto/latin-500-italic';
+@import '@fontsource/roboto/latin-600';
+@import '@fontsource/roboto/latin-600-italic';
+@import '@fontsource/roboto/latin-700';
+@import '@fontsource/roboto/latin-700-italic';
 /* Shared base styles and tokens owned by @openpost/ui (see packages/ui). */
 @import '@openpost/ui/tokens.css';
 @import '@openpost/ui/style.css';

@@ -1,11 +1,30 @@
+import { sveltekit } from '@sveltejs/kit/vite';
 import { defineBrowserCommand, playwright } from '@vitest/browser-playwright';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import type { CDPSession, Page } from 'playwright';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { releaseHighlights } from '../../scripts/release-highlights.ts';
 import { paraglideTestMaps } from './scripts/paraglide-test-maps.mjs';
 
 const localNodeWorkers = Math.min(4, Math.max(2, Math.floor(os.cpus().length / 2)));
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+const serverSvelteKitPlugins = (
+	await sveltekit({
+		dynamicCompileOptions: ({ filename }) =>
+			filename.includes('node_modules') ? undefined : { runes: true }
+	})
+)
+	.flat()
+	.filter((plugin) => plugin.name !== 'vite-plugin-sveltekit-compile');
+const serverWatcherPlugin: Plugin = {
+	name: 'openpost-vitest-server-watcher',
+	enforce: 'post',
+	configResolved(config) {
+		config.server.watch = null;
+	}
+};
 
 const chromiumExecutablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
 const runRealMusicModel = process.env.VITE_OPENPOST_REAL_MUSIC_TEST === '1';
@@ -147,7 +166,15 @@ export default defineConfig({
 				}
 			},
 			{
-				extends: './vite.config.ts',
+				// Node server tests only need Svelte/SvelteKit module resolution, not
+				// Tailwind CSS, PWA service-worker generation, PDF static-copy scans,
+				// or Paraglide dev compilation.
+				plugins: [...serverSvelteKitPlugins, serverWatcherPlugin],
+				define: {
+					__OPENPOST_RELEASES__: JSON.stringify(releaseHighlights(repoRoot)),
+					'import.meta.env.VITE_APP_MODE': JSON.stringify(process.env.VITE_APP_MODE || 'web')
+				},
+				resolve: { dedupe: ['@codemirror/state', '@codemirror/view'] },
 				test: {
 					name: 'server',
 					environment: 'node',
@@ -164,6 +191,14 @@ export default defineConfig({
 					unstubEnvs: true,
 					// Bound local worker threads so large app imports use available cores without swapping.
 					maxWorkers: process.env.CI ? undefined : localNodeWorkers,
+					server: {
+						deps: {
+							// Generated Paraglide modules are plain ESM JS (~50 MB across all locales).
+							// Externalizing them lets Node import them natively instead of running
+							// Vite's SSR transform and sourcemap pipeline in every worker thread.
+							external: [/[\\/]src[\\/]lib[\\/]paraglide[\\/]/]
+						}
+					},
 					include: ['src/**/*.{test,spec}.{js,ts}', '../../packages/ui/tests/**/*.test.ts'],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
 				}

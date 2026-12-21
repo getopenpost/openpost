@@ -9,11 +9,10 @@
     }
   },
   "scripts": {
-    "check": "tsc --noEmit",
-    "test": "vitest run"
+    "check": "bun check --no-script",
+    "test": "bun test"
   },
   "devDependencies": {
-    "typescript": "5.9.3",
     "vitest": "4.1.11"
   }
 }

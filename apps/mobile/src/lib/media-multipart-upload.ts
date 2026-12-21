@@ -8,7 +8,7 @@ export type MultipartUploadPlan = {
   max_parts_per_request: number;
 };
 
-export type SignedPart = {
+type SignedPart = {
   part_number: number;
   method: string;
   url: string;

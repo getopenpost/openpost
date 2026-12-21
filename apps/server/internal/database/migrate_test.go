@@ -2,6 +2,8 @@ package database_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"sync"
 	"testing"
@@ -57,16 +59,25 @@ func extensionInstalled(t *testing.T, db *bun.DB, name string) bool {
 	return count == 1
 }
 
-// seedV7Database gives an empty database the state v7.43.2 leaves behind: the
-// v7 schema and its migration history at the given version.
-func seedV7Database(t *testing.T, db *bun.DB, latestMigration int64) {
+// newV7Database returns an isolated database holding the state v7.43.2 leaves
+// behind: the v7 baseline schema (cloned from a one-time template) and its
+// migration history at the given version.
+func newV7Database(t *testing.T, latestMigration int64) *bun.DB {
 	t.Helper()
-	_, err := db.ExecContext(t.Context(), database.BaselineSQL())
+	baseline := database.BaselineSQL()
+	sum := sha256.Sum256([]byte(baseline))
+	key := "v7base_" + hex.EncodeToString(sum[:])[:12]
+	url := testdb.NewTemplateURL(t, key, func(ctx context.Context, db *bun.DB) error {
+		if _, err := db.ExecContext(ctx, baseline); err != nil {
+			return err
+		}
+		_, err := db.ExecContext(ctx, `CREATE TABLE schema_migrations (version BIGINT PRIMARY KEY, applied_at BIGINT NOT NULL)`)
+		return err
+	})
+	db := testdb.Open(t, url)
+	_, err := db.ExecContext(t.Context(), `INSERT INTO schema_migrations (version, applied_at) SELECT v, 0 FROM generate_series(1, ?::bigint) v`, latestMigration)
 	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `CREATE TABLE schema_migrations (version BIGINT PRIMARY KEY, applied_at BIGINT NOT NULL)`)
-	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `INSERT INTO schema_migrations (version, applied_at) SELECT v, 0 FROM generate_series(1, ?::bigint) v`, latestMigration)
-	require.NoError(t, err)
+	return db
 }
 
 func TestMigrateCreatesTheSchemaOnAnEmptyDatabase(t *testing.T) {
@@ -104,8 +115,7 @@ func TestMigrateAdoptsAFinalV7Database(t *testing.T) {
 	for _, latest := range []int64{184, database.FinalV7Migration} {
 		t.Run(fmt.Sprint(latest), func(t *testing.T) {
 			t.Parallel()
-			db := testdb.Open(t, testdb.NewEmptyURL(t))
-			seedV7Database(t, db, latest)
+			db := newV7Database(t, latest)
 			_, err := db.ExecContext(t.Context(), `INSERT INTO users (id, email, created_at) VALUES ('user-1', 'kept@example.test', now())`)
 			require.NoError(t, err)
 
@@ -124,8 +134,7 @@ func TestMigrateAdoptsAFinalV7Database(t *testing.T) {
 
 func TestMigrateRefusesADatabaseNewerThanTheFinalV7Release(t *testing.T) {
 	t.Parallel()
-	db := testdb.Open(t, testdb.NewEmptyURL(t))
-	seedV7Database(t, db, database.FinalV7Migration+1)
+	db := newV7Database(t, database.FinalV7Migration+1)
 
 	err := database.Migrate(t.Context(), db)
 	require.ErrorContains(t, err, "newer than OpenPost v7.45.0")
@@ -134,8 +143,7 @@ func TestMigrateRefusesADatabaseNewerThanTheFinalV7Release(t *testing.T) {
 
 func TestMigrateRefusesADatabaseFromBeforeV70(t *testing.T) {
 	t.Parallel()
-	db := testdb.Open(t, testdb.NewEmptyURL(t))
-	seedV7Database(t, db, database.OldestV7Migration-1)
+	db := newV7Database(t, database.OldestV7Migration-1)
 
 	err := database.Migrate(t.Context(), db)
 	require.ErrorIs(t, err, database.ErrV7SchemaTooOld)
@@ -149,8 +157,7 @@ func TestMigrateRefusesADatabaseFromBeforeV70(t *testing.T) {
 
 func TestMigrateRollsBackAFailingFile(t *testing.T) {
 	t.Parallel()
-	db := testdb.Open(t, testdb.NewEmptyURL(t))
-	require.NoError(t, database.Migrate(t.Context(), db))
+	db := testdb.New(t)
 	next := nextVersion(t)
 	broken := map[string]string{
 		formatName(next, "broken"): `CREATE TABLE v8_rollback_probe (id integer); SELECT 1 / 0;`,
@@ -169,8 +176,7 @@ func TestMigrateRollsBackAFailingFile(t *testing.T) {
 
 func TestMigrateAllowsGapsBetweenSchemaVersions(t *testing.T) {
 	t.Parallel()
-	db := testdb.Open(t, testdb.NewEmptyURL(t))
-	require.NoError(t, database.Migrate(t.Context(), db))
+	db := testdb.New(t)
 	later := nextVersion(t) + 10
 	evenLater := later + 7
 
@@ -198,7 +204,7 @@ func TestMigrateRefusesDuplicateSchemaVersions(t *testing.T) {
 
 func TestMigrateRefusesADatabaseWithAnUnknownSchemaVersion(t *testing.T) {
 	t.Parallel()
-	db := testdb.Open(t, testdb.NewEmptyURL(t))
+	db := testdb.New(t)
 	removed, kept := nextVersion(t), nextVersion(t)+5
 	require.NoError(t, database.MigrateWithExtraFiles(t.Context(), db, map[string]string{
 		formatName(removed, "other_build"): `SELECT 1;`,

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { copyFile, cp, link, lstat, mkdir, readFile, readdir, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,6 +11,32 @@ export const immutableFrontendAssetDirectories = ["image-editor-models"];
 
 const linkFallbackCodes = new Set(["EACCES", "EMLINK", "ENOSYS", "ENOTSUP", "EPERM", "EXDEV"]);
 const validatedFileDigests = new Set();
+
+async function runWithConcurrency(items, concurrency, fn) {
+  if (items.length === 0) return;
+  let nextIndex = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+  async function worker() {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      await fn(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: workerCount }, worker));
+}
+
+async function copyFileWithReflink(sourcePath, destinationPath) {
+  try {
+    await copyFile(sourcePath, destinationPath, constants.COPYFILE_FICLONE);
+  } catch (error) {
+    if (error?.code === "EEXIST") {
+      await rm(destinationPath, { force: true });
+      await copyFile(sourcePath, destinationPath, constants.COPYFILE_FICLONE);
+      return;
+    }
+    throw error;
+  }
+}
 
 async function pathExists(pathname) {
   try {
@@ -104,13 +131,78 @@ function shouldCopyFrontendPath(sourceDirectory, pathname) {
   return !immutableFrontendAssetDirectories.includes(topLevelDirectory);
 }
 
+async function collectFilteredFrontendTree(sourceRoot, currentDirectory = sourceRoot) {
+  const entries = await readdir(currentDirectory, { withFileTypes: true });
+  const directories = [];
+  const files = [];
+  const other = [];
+  for (const entry of entries) {
+    const sourcePath = path.join(currentDirectory, entry.name);
+    if (!shouldCopyFrontendPath(sourceRoot, sourcePath)) continue;
+    const relativePath = path.relative(sourceRoot, sourcePath);
+    if (entry.isDirectory()) {
+      directories.push(relativePath);
+      const nested = await collectFilteredFrontendTree(sourceRoot, sourcePath);
+      directories.push(...nested.directories);
+      files.push(...nested.files);
+      other.push(...nested.other);
+    } else if (entry.isFile()) {
+      files.push(relativePath);
+    } else {
+      other.push(relativePath);
+    }
+  }
+  return { directories, files, other };
+}
+
 export async function copyFrontendWithoutImmutableAssets({ sourceDirectory, outputDirectory }) {
-  await cp(sourceDirectory, outputDirectory, {
-    recursive: true,
-    force: true,
-    preserveTimestamps: false,
-    filter: (pathname) => shouldCopyFrontendPath(sourceDirectory, pathname),
+  const sourceRoot = path.resolve(sourceDirectory);
+  const outputRoot = path.resolve(outputDirectory);
+  await mkdir(outputRoot, { recursive: true });
+  const { directories, files, other } = await collectFilteredFrontendTree(sourceRoot);
+  await runWithConcurrency(directories, 32, async (relativePath) => {
+    await mkdir(path.join(outputRoot, relativePath), { recursive: true });
   });
+  await runWithConcurrency(files, 32, async (relativePath) => {
+    await copyFileWithReflink(
+      path.join(sourceRoot, relativePath),
+      path.join(outputRoot, relativePath),
+    );
+  });
+  for (const relativePath of other) {
+    await cp(path.join(sourceRoot, relativePath), path.join(outputRoot, relativePath), {
+      recursive: true,
+      force: true,
+      preserveTimestamps: false,
+    });
+  }
+}
+
+export async function linkFrontendWithoutImmutableAssets({ sourceDirectory, outputDirectory }) {
+  const sourceRoot = path.resolve(sourceDirectory);
+  const outputRoot = path.resolve(outputDirectory);
+  await mkdir(outputRoot, { recursive: true });
+  const { directories, files, other } = await collectFilteredFrontendTree(sourceRoot);
+  await runWithConcurrency(directories, 32, async (relativePath) => {
+    await mkdir(path.join(outputRoot, relativePath), { recursive: true });
+  });
+  await runWithConcurrency(files, 32, async (relativePath) => {
+    const sourcePath = path.join(sourceRoot, relativePath);
+    const destinationPath = path.join(outputRoot, relativePath);
+    try {
+      await link(sourcePath, destinationPath);
+    } catch (error) {
+      if (!linkFallbackCodes.has(error?.code)) throw error;
+      await copyFileWithReflink(sourcePath, destinationPath);
+    }
+  });
+  for (const relativePath of other) {
+    await cp(path.join(sourceRoot, relativePath), path.join(outputRoot, relativePath), {
+      recursive: true,
+      force: true,
+      preserveTimestamps: false,
+    });
+  }
 }
 
 export async function validateImmutableFrontendAssets(sourceDirectory) {
@@ -121,61 +213,68 @@ export async function validateImmutableFrontendAssets(sourceDirectory) {
       throw new Error(`Missing canonical immutable frontend asset directory: ${source}`);
     }
   }
-  for (const [relativePath, serializedContract] of await expectedImmutableFrontendAssets(
-    sourceRoot,
-  )) {
-    const { size: expectedSize, sha256 } = JSON.parse(serializedContract);
-    const pathname = path.join(sourceRoot, relativePath);
-    let file;
-    try {
-      file = await lstat(pathname);
-    } catch (error) {
-      if (error?.code === "ENOENT") {
-        throw new Error(`Missing canonical immutable frontend asset: ${pathname}`);
-      }
-      throw error;
-    }
-    if (!file.isFile() || (expectedSize !== null && file.size !== expectedSize)) {
-      throw new Error(`Invalid canonical immutable frontend asset: ${pathname}`);
-    }
-    if (sha256 !== null) {
-      const validationKey = [
-        file.dev,
-        file.ino,
-        file.size,
-        file.mtimeMs,
-        file.ctimeMs,
-        sha256,
-      ].join(":");
-      if (!validatedFileDigests.has(validationKey)) {
-        if ((await sha256File(pathname)) !== sha256) {
-          throw new Error(`Invalid canonical immutable frontend asset digest: ${pathname}`);
+  const expectedEntries = [...(await expectedImmutableFrontendAssets(sourceRoot)).entries()];
+  const concurrency = Math.max(1, Math.min(os.availableParallelism(), 8));
+  await runWithConcurrency(
+    expectedEntries,
+    concurrency,
+    async ([relativePath, serializedContract]) => {
+      const { size: expectedSize, sha256 } = JSON.parse(serializedContract);
+      const pathname = path.join(sourceRoot, relativePath);
+      let file;
+      try {
+        file = await lstat(pathname);
+      } catch (error) {
+        if (error?.code === "ENOENT") {
+          throw new Error(`Missing canonical immutable frontend asset: ${pathname}`);
         }
-        validatedFileDigests.add(validationKey);
+        throw error;
       }
-    }
-  }
+      if (!file.isFile() || (expectedSize !== null && file.size !== expectedSize)) {
+        throw new Error(`Invalid canonical immutable frontend asset: ${pathname}`);
+      }
+      if (sha256 !== null) {
+        const validationKey = [
+          file.dev,
+          file.ino,
+          file.size,
+          file.mtimeMs,
+          file.ctimeMs,
+          sha256,
+        ].join(":");
+        if (!validatedFileDigests.has(validationKey)) {
+          if ((await sha256File(pathname)) !== sha256) {
+            throw new Error(`Invalid canonical immutable frontend asset digest: ${pathname}`);
+          }
+          validatedFileDigests.add(validationKey);
+        }
+      }
+    },
+  );
 }
 
 async function linkTree(source, destination) {
   await mkdir(destination, { recursive: true });
-  for (const entry of await readdir(source, { withFileTypes: true })) {
-    const sourcePath = path.join(source, entry.name);
-    const destinationPath = path.join(destination, entry.name);
-    if (entry.isDirectory()) {
-      await linkTree(sourcePath, destinationPath);
-      continue;
-    }
-    if (!entry.isFile()) {
-      throw new Error(`Immutable frontend assets contain an unsupported entry: ${sourcePath}`);
-    }
-    try {
-      await link(sourcePath, destinationPath);
-    } catch (error) {
-      if (!linkFallbackCodes.has(error?.code)) throw error;
-      await copyFile(sourcePath, destinationPath, constants.COPYFILE_FICLONE);
-    }
-  }
+  const entries = await readdir(source, { withFileTypes: true });
+  await Promise.all(
+    entries.map(async (entry) => {
+      const sourcePath = path.join(source, entry.name);
+      const destinationPath = path.join(destination, entry.name);
+      if (entry.isDirectory()) {
+        await linkTree(sourcePath, destinationPath);
+        return;
+      }
+      if (!entry.isFile()) {
+        throw new Error(`Immutable frontend assets contain an unsupported entry: ${sourcePath}`);
+      }
+      try {
+        await link(sourcePath, destinationPath);
+      } catch (error) {
+        if (!linkFallbackCodes.has(error?.code)) throw error;
+        await copyFileWithReflink(sourcePath, destinationPath);
+      }
+    }),
+  );
 }
 
 export async function materializeImmutableFrontendAssets({ sourceDirectory, outputDirectory }) {

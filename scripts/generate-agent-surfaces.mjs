@@ -219,12 +219,37 @@ function children(node) {
   return node?.childNodes ?? [];
 }
 
-function descendants(node) {
-  return [node, ...children(node).flatMap(descendants)];
+function descendants(root) {
+  if (!root) return [];
+  const result = [];
+  const stack = [root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    result.push(node);
+    const childNodes = node.childNodes;
+    if (childNodes) {
+      for (let index = childNodes.length - 1; index >= 0; index -= 1) {
+        stack.push(childNodes[index]);
+      }
+    }
+  }
+  return result;
 }
 
 function element(root, tagName) {
-  return descendants(root).find((node) => node.tagName === tagName);
+  if (!root) return undefined;
+  const stack = [root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (node.tagName === tagName) return node;
+    const childNodes = node.childNodes;
+    if (childNodes) {
+      for (let index = childNodes.length - 1; index >= 0; index -= 1) {
+        stack.push(childNodes[index]);
+      }
+    }
+  }
+  return undefined;
 }
 
 function headMetadata(document) {
@@ -386,8 +411,9 @@ Source: [${canonical}](${canonical})
 ${cleanedBody}`);
 }
 
-function marketingRepresentation(source, page) {
-  const document = parse(source);
+function marketingRepresentation(sourceOrDocument, page) {
+  const document =
+    typeof sourceOrDocument === "string" ? parse(sourceOrDocument) : sourceOrDocument;
   const metadata = headMetadata(document);
   if (metadata.canonical) metadata.canonical = new URL(metadata.canonical).href;
   if (page.route) {
@@ -859,6 +885,21 @@ function markdownLinks(markdown) {
   return withoutFencedContent(markdown).matchAll(/!?\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)/gu);
 }
 
+async function mapWithConcurrency(items, concurrency, fn) {
+  if (items.length === 0) return [];
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+  async function worker() {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      results[index] = await fn(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: workerCount }, worker));
+  return results;
+}
+
 function validateRepresentationLinks(
   markdown,
   canonical,
@@ -866,7 +907,10 @@ function validateRepresentationLinks(
   knownFragmentsByCanonical = new Map(),
   knownCanonicalPrefixes = [],
 ) {
-  const known = new Set(knownCanonicalURLs.map(normalizedPublicURL));
+  const known =
+    knownCanonicalURLs instanceof Set
+      ? knownCanonicalURLs
+      : new Set(knownCanonicalURLs.map(normalizedPublicURL));
   for (const match of markdownLinks(markdown)) {
     const url = new URL(match[1], canonical);
     if (privateApplicationOrigins.has(url.origin)) {
@@ -882,7 +926,7 @@ function validateRepresentationLinks(
       url.pathname.startsWith("/docs/og/")
     )
       continue;
-    if (knownCanonicalURLs.length === 0) continue;
+    if (known.size === 0) continue;
     if (
       !known.has(normalizedPublicURL(url.href)) &&
       !knownCanonicalPrefixes.some((prefix) => url.href.startsWith(prefix))
@@ -900,38 +944,49 @@ function validateRepresentationLinks(
   }
 }
 
-function htmlFragments(source) {
-  return new Set(
-    descendants(parse(source))
-      .map((node) => attribute(node, "id"))
-      .filter(Boolean),
-  );
+function htmlFragments(sourceOrDocument) {
+  const document =
+    typeof sourceOrDocument === "string" ? parse(sourceOrDocument) : sourceOrDocument;
+  const ids = new Set();
+  const stack = [document];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    const id = attribute(node, "id");
+    if (id) ids.add(id);
+    const childNodes = node.childNodes;
+    if (childNodes) {
+      for (let index = childNodes.length - 1; index >= 0; index -= 1) {
+        stack.push(childNodes[index]);
+      }
+    }
+  }
+  return ids;
 }
 
 async function verifyWrittenArtifacts(projection, generatedPages, corpus) {
-  for (const page of generatedPages) {
+  await mapWithConcurrency(generatedPages, 32, async (page) => {
     const output = await readFile(path.join(projection.outputDirectory, page.outputPath), "utf8");
     if (output !== page.markdown) {
       throw new Error(`generated artifact does not match its canonical source: ${page.outputPath}`);
     }
-  }
-  const discovery = await readFile(path.join(projection.outputDirectory, "llms.txt"), "utf8");
+  });
+  const [discovery, writtenCorpus] = await Promise.all([
+    readFile(path.join(projection.outputDirectory, "llms.txt"), "utf8"),
+    corpus !== undefined
+      ? readFile(path.join(projection.outputDirectory, "llms-full.txt"), "utf8")
+      : undefined,
+  ]);
   if (discovery !== discoveryDocument(projection.discovery)) {
     throw new Error("generated llms.txt does not match its canonical discovery metadata");
   }
-  if (corpus !== undefined) {
-    const writtenCorpus = await readFile(
-      path.join(projection.outputDirectory, "llms-full.txt"),
-      "utf8",
-    );
-    if (writtenCorpus !== corpus) {
-      throw new Error("generated llms-full.txt does not match its canonical corpus metadata");
-    }
+  if (corpus !== undefined && writtenCorpus !== corpus) {
+    throw new Error("generated llms-full.txt does not match its canonical corpus metadata");
   }
 }
 
-function validateHTMLDiscovery(source, page) {
-  const document = parse(source);
+function validateHTMLDiscovery(sourceOrDocument, page) {
+  const document =
+    typeof sourceOrDocument === "string" ? parse(sourceOrDocument) : sourceOrDocument;
   const head = element(document, "head");
   const links = descendants(head).filter((node) => node.tagName === "link");
   const markdownURL = artifactURL(page);
@@ -954,22 +1009,41 @@ function validateHTMLDiscovery(source, page) {
 }
 
 export async function generateAgentSurface(projection) {
-  const generatedPages = [];
   const knownFragmentsByCanonical = new Map();
-  for (const target of projection.fragmentSources ?? []) {
-    await requireSource(target.sourcePath);
-    knownFragmentsByCanonical.set(
-      normalizedPublicURL(target.canonical),
-      htmlFragments(await readFile(target.sourcePath, "utf8")),
-    );
-  }
+  const neededHTMLPaths = new Set();
   for (const page of projection.pages) {
-    await requireSource(page.sourcePath);
-    const source = await readFile(page.sourcePath, "utf8");
-    const rendered =
-      projection.surface === "marketing"
-        ? marketingRepresentation(source, page)
-        : documentationRepresentation(source, page);
+    if (projection.surface === "marketing") neededHTMLPaths.add(path.resolve(page.sourcePath));
+    if (page.discoveryHTMLPath) neededHTMLPaths.add(path.resolve(page.discoveryHTMLPath));
+  }
+  const parsedHTMLCache = new Map();
+  await mapWithConcurrency(projection.fragmentSources ?? [], 32, async (target) => {
+    await requireSource(target.sourcePath);
+    const resolvedPath = path.resolve(target.sourcePath);
+    const document = parse(await readFile(target.sourcePath, "utf8"));
+    knownFragmentsByCanonical.set(normalizedPublicURL(target.canonical), htmlFragments(document));
+    if (neededHTMLPaths.has(resolvedPath)) {
+      parsedHTMLCache.set(resolvedPath, document);
+    }
+  });
+
+  const generatedPages = await mapWithConcurrency(projection.pages, 32, async (page) => {
+    let rendered;
+    let marketingDocument;
+    if (projection.surface === "marketing") {
+      const resolvedSourcePath = path.resolve(page.sourcePath);
+      marketingDocument = parsedHTMLCache.get(resolvedSourcePath);
+      if (marketingDocument) {
+        parsedHTMLCache.delete(resolvedSourcePath);
+      } else {
+        await requireSource(page.sourcePath);
+        marketingDocument = parse(await readFile(page.sourcePath, "utf8"));
+      }
+      rendered = marketingRepresentation(marketingDocument, page);
+    } else {
+      await requireSource(page.sourcePath);
+      const source = await readFile(page.sourcePath, "utf8");
+      rendered = documentationRepresentation(source, page);
+    }
     const generated = { ...page, ...rendered };
     if (privateRoutePattern.test(new URL(generated.canonical).pathname)) {
       throw new Error(`generated page exposes a private application route: ${generated.canonical}`);
@@ -984,41 +1058,39 @@ export async function generateAgentSurface(projection) {
       }
     }
     if (page.discoveryHTMLPath) {
-      await requireSource(page.discoveryHTMLPath);
-      validateHTMLDiscovery(await readFile(page.discoveryHTMLPath, "utf8"), generated);
+      const resolvedDiscoveryPath = path.resolve(page.discoveryHTMLPath);
+      let discoveryDocumentNode = parsedHTMLCache.get(resolvedDiscoveryPath);
+      if (discoveryDocumentNode) {
+        parsedHTMLCache.delete(resolvedDiscoveryPath);
+      } else {
+        await requireSource(page.discoveryHTMLPath);
+        discoveryDocumentNode = parse(await readFile(page.discoveryHTMLPath, "utf8"));
+      }
+      validateHTMLDiscovery(discoveryDocumentNode, generated);
     } else if (projection.surface === "marketing") {
-      validateHTMLDiscovery(source, generated);
+      validateHTMLDiscovery(marketingDocument, generated);
     }
     if (projection.surface === "marketing") {
-      knownFragmentsByCanonical.set(
-        normalizedPublicURL(generated.canonical),
-        htmlFragments(source),
-      );
+      const normalizedCanonical = normalizedPublicURL(generated.canonical);
+      if (!knownFragmentsByCanonical.has(normalizedCanonical)) {
+        knownFragmentsByCanonical.set(normalizedCanonical, htmlFragments(marketingDocument));
+      }
     }
+    return generated;
+  });
+
+  const knownCanonicalSet = new Set((projection.knownCanonicalURLs ?? []).map(normalizedPublicURL));
+  for (const generated of generatedPages) {
     validateRepresentationLinks(
       generated.markdown,
       generated.canonical,
-      projection.knownCanonicalURLs,
+      knownCanonicalSet,
       knownFragmentsByCanonical,
       projection.knownCanonicalPrefixes,
     );
-    generatedPages.push(generated);
   }
   validateDiscovery(projection, generatedPages);
 
-  for (const page of generatedPages) {
-    await writeFile(path.join(projection.outputDirectory, page.outputPath), page.markdown, "utf8");
-  }
-  await writeFile(
-    path.join(projection.outputDirectory, "llms.txt"),
-    discoveryDocument(projection.discovery),
-    "utf8",
-  );
-  await writeFile(
-    path.join(projection.outputDirectory, "sitemap.md"),
-    sitemapDocument(projection, generatedPages),
-    "utf8",
-  );
   let corpus;
   if (projection.corpus) {
     corpus = corpusDocument(projection.corpus, generatedPages);
@@ -1031,18 +1103,42 @@ export async function generateAgentSurface(projection) {
         `documentation llms-full.txt exceeds 1 MiB (${corpusBytes} bytes)`,
       );
     }
-    await writeFile(path.join(projection.outputDirectory, "llms-full.txt"), corpus, "utf8");
   }
+
   const headersPath = path.join(projection.outputDirectory, "_headers");
-  try {
-    await writeFile(
-      headersPath,
-      renderOriginVaryHeaders(await readFile(headersPath, "utf8"), generatedPages),
+  await Promise.all([
+    mapWithConcurrency(generatedPages, 32, async (page) => {
+      await writeFile(
+        path.join(projection.outputDirectory, page.outputPath),
+        page.markdown,
+        "utf8",
+      );
+    }),
+    writeFile(
+      path.join(projection.outputDirectory, "llms.txt"),
+      discoveryDocument(projection.discovery),
       "utf8",
-    );
-  } catch (error) {
-    if (error.code !== "ENOENT" || projection.originHeadersRequired) throw error;
-  }
+    ),
+    writeFile(
+      path.join(projection.outputDirectory, "sitemap.md"),
+      sitemapDocument(projection, generatedPages),
+      "utf8",
+    ),
+    corpus !== undefined
+      ? writeFile(path.join(projection.outputDirectory, "llms-full.txt"), corpus, "utf8")
+      : Promise.resolve(),
+    (async () => {
+      try {
+        await writeFile(
+          headersPath,
+          renderOriginVaryHeaders(await readFile(headersPath, "utf8"), generatedPages),
+          "utf8",
+        );
+      } catch (error) {
+        if (error.code !== "ENOENT" || projection.originHeadersRequired) throw error;
+      }
+    })(),
+  ]);
   await verifyWrittenArtifacts(projection, generatedPages, corpus);
   return generatedPages;
 }

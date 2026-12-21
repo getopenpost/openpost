@@ -86,21 +86,35 @@ async function generateMetadata() {
       );
     }
 
-    const metadata = {};
-    for (const slug of installedIcons) {
-      const source = JSON.parse(await readFile(join(sourceIconsRoot, `${slug}.json`), "utf8"));
-      metadata[slug] = {
-        tags: source.tags,
-        categories: source.categories,
-        aliases: (source.aliases ?? []).map((alias) =>
-          typeof alias === "string" ? alias : alias.name,
-        ),
-      };
-    }
+    const entries = new Array(installedIcons.length);
+    const readConcurrency = 64;
+    let iconIndex = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(readConcurrency, installedIcons.length) }, async () => {
+        while (iconIndex < installedIcons.length) {
+          const index = iconIndex++;
+          const slug = installedIcons[index];
+          const source = JSON.parse(await readFile(join(sourceIconsRoot, `${slug}.json`), "utf8"));
+          entries[index] = [
+            slug,
+            {
+              tags: source.tags,
+              categories: source.categories,
+              aliases: (source.aliases ?? []).map((alias) =>
+                typeof alias === "string" ? alias : alias.name,
+              ),
+            },
+          ];
+        }
+      }),
+    );
+    const metadata = Object.fromEntries(entries);
 
     const candidatePath = join(temporaryRoot, "logo-icon-metadata.json");
     await writeFile(candidatePath, `${JSON.stringify(metadata, null, 2)}\n`);
-    await execFileAsync(join(repositoryRoot, "node_modules", ".bin", "oxfmt"), [
+    await execFileAsync("bun", [
+      "fmt",
+      "--no-script",
       "--config",
       join(repositoryRoot, "apps", "marketing", ".oxfmtrc.json"),
       candidatePath,

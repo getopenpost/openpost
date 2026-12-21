@@ -89,21 +89,21 @@ function keepPostTagUnreleased(currentBody, tagBody) {
 }
 
 // The tag pins exactly which fragments belong to this release. Fragments
-// added to main after the tag stay in changes/ and [Unreleased]; only the
+// added to main after the tag stay in docs/changes/ and [Unreleased]; only the
 // fragments present at the tag move into the dated section.
 const tagRevision = git(["rev-parse", "--verify", `refs/tags/${tag}`]).trim();
 if (!tagRevision) fail(`unknown tag ${JSON.stringify(tag)}`);
 
-const tagTree = git(["ls-tree", "-r", "--name-only", tag, "--", "changes"])
+const tagTree = git(["ls-tree", "-r", "--name-only", tag, "--", "docs/changes"])
   .split("\n")
   .map((line) => line.trim())
-  .filter((name) => name !== "changes/README.md" && /^changes\/.+\.md$/u.test(name))
-  .map((name) => name.slice("changes/".length))
+  .filter((name) => name !== "docs/changes/README.md" && /^docs\/changes\/.+\.md$/u.test(name))
+  .map((name) => name.slice("docs/changes/".length))
   .sort();
 
 const byGroup = new Map();
 for (const entry of tagTree) {
-  const content = git(["show", `${tag}:changes/${entry}`]);
+  const content = git(["show", `${tag}:docs/changes/${entry}`]);
   let groups;
   try {
     groups = parseChangelogFragment(entry, content);
@@ -213,7 +213,7 @@ if (
   if (current !== original) writeFileSync(changelogPath, current);
   let swept = 0;
   for (const entry of tagTree) {
-    const file = resolve("changes", entry);
+    const file = resolve("docs", "changes", entry);
     if (existsSync(file)) {
       unlinkSync(file);
       swept += 1;
@@ -242,12 +242,12 @@ result += `## [${normalized}] - ${recordDate}\n\n${body}\n`;
 if (rest) result += `\n${rest}\n`;
 
 const errors = validateChangelog(result);
-const remaining = changelogFragmentEntries(resolve("changes")).filter(
+const remaining = changelogFragmentEntries(resolve("docs", "changes")).filter(
   (entry) => !tagTree.includes(entry),
 );
 for (const entry of remaining) {
   try {
-    parseChangelogFragment(entry, readFileSync(resolve("changes", entry), "utf8"));
+    parseChangelogFragment(entry, readFileSync(resolve("docs", "changes", entry), "utf8"));
   } catch (error) {
     errors.push(error.message);
   }
@@ -259,7 +259,7 @@ if (errors.length > 0) {
 writeFileSync(changelogPath, result);
 let removed = 0;
 for (const entry of tagTree) {
-  const file = resolve("changes", entry);
+  const file = resolve("docs", "changes", entry);
   if (existsSync(file)) {
     unlinkSync(file);
     removed += 1;

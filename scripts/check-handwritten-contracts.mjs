@@ -27,9 +27,7 @@
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-
-import ts from "typescript";
+import { fileURLToPath } from "node:url";
 
 import { desiredActions } from "./generate-selected-automation-contract.mjs";
 
@@ -177,24 +175,222 @@ export function loadSchemas(spec) {
   return out;
 }
 
-// Declared SDK properties for one interface, mirroring the
-// types-parity.test.ts reader so both gates see the same shape.
-function parseSdkInterface(sourceText, typeName) {
-  const source = ts.createSourceFile("types.ts", sourceText, ts.ScriptTarget.Latest, true);
-  for (const statement of source.statements) {
-    if (!ts.isInterfaceDeclaration(statement) || statement.name.text !== typeName) continue;
-    const props = [];
-    for (const member of statement.members) {
-      if (!ts.isPropertySignature(member) || !member.type) continue;
-      props.push({
-        name: member.name.getText(source).replace(/^["']|["']$/g, ""),
-        typeText: member.type.getText(source),
-        deprecated: ts.getJSDocTags(member).some((tag) => tag.tagName.text === "deprecated"),
-      });
+function skipStringLiteral(source, start) {
+  const quote = source[start];
+  let index = start + 1;
+  while (index < source.length) {
+    const ch = source[index];
+    if (ch === "\\") {
+      index += 2;
+      continue;
     }
-    return props;
+    if (ch === quote) return index + 1;
+    index += 1;
   }
-  throw new Error(`SDK interface ${typeName} not found`);
+  return source.length;
+}
+
+function skipComment(source, start) {
+  if (source[start + 1] === "/") {
+    const newline = source.indexOf("\n", start + 2);
+    return newline < 0 ? source.length : newline + 1;
+  }
+  if (source[start + 1] === "*") {
+    const end = source.indexOf("*/", start + 2);
+    return end < 0 ? source.length : end + 2;
+  }
+  return start;
+}
+
+function hasDeprecatedTag(jsdocComment) {
+  return /(?:^|[\n\r]\s*\*?\s*|\/\*\*+\s*)@deprecated(?=$|[\s*])/u.test(jsdocComment);
+}
+
+function parseInterfaceMembers(body) {
+  const props = [];
+  let index = 0;
+  let deprecated = false;
+
+  while (index < body.length) {
+    // Skip whitespace and comments, capturing JSDoc @deprecated tags attached to the next member.
+    while (index < body.length) {
+      const ch = body[index];
+      if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
+        index += 1;
+        continue;
+      }
+      if (ch === "/" && (body[index + 1] === "/" || body[index + 1] === "*")) {
+        const end = skipComment(body, index);
+        if (body[index + 1] === "*" && body[index + 2] === "*" && body[index + 3] !== "/") {
+          if (hasDeprecatedTag(body.slice(index, end))) deprecated = true;
+        }
+        index = end;
+        continue;
+      }
+      break;
+    }
+    if (index >= body.length) break;
+
+    const memberStart = index;
+    let braceDepth = 0;
+    let parenDepth = 0;
+    let bracketDepth = 0;
+    let angleDepth = 0;
+    let colonIndex = -1;
+    let sawParenBeforeColon = false;
+    let startsWithBracket = body[memberStart] === "[";
+
+    while (index < body.length) {
+      const ch = body[index];
+      if (ch === "'" || ch === '"' || ch === "`") {
+        index = skipStringLiteral(body, index);
+        continue;
+      }
+      if (ch === "/" && (body[index + 1] === "/" || body[index + 1] === "*")) {
+        index = skipComment(body, index);
+        continue;
+      }
+      if (ch === "{") braceDepth += 1;
+      else if (ch === "}") {
+        if (braceDepth === 0) break;
+        braceDepth -= 1;
+      } else if (ch === "(") {
+        if (colonIndex === -1 && braceDepth === 0 && bracketDepth === 0) {
+          sawParenBeforeColon = true;
+        }
+        parenDepth += 1;
+      } else if (ch === ")") parenDepth -= 1;
+      else if (ch === "[") bracketDepth += 1;
+      else if (ch === "]") bracketDepth -= 1;
+      else if (ch === "<") angleDepth += 1;
+      else if (ch === ">" && body[index - 1] !== "=") angleDepth = Math.max(0, angleDepth - 1);
+      else if (
+        ch === ":" &&
+        colonIndex === -1 &&
+        braceDepth === 0 &&
+        parenDepth === 0 &&
+        bracketDepth === 0 &&
+        angleDepth === 0
+      ) {
+        colonIndex = index;
+      } else if (
+        (ch === ";" || ch === ",") &&
+        braceDepth === 0 &&
+        parenDepth === 0 &&
+        bracketDepth === 0 &&
+        angleDepth === 0
+      ) {
+        break;
+      }
+      index += 1;
+    }
+
+    const memberEnd = index;
+    if (index < body.length && (body[index] === ";" || body[index] === ",")) {
+      index += 1;
+    }
+
+    if (!startsWithBracket && !sawParenBeforeColon && colonIndex > memberStart) {
+      let rawName = body.slice(memberStart, colonIndex).trim();
+      if (rawName.startsWith("readonly") && /^readonly\s+/u.test(rawName)) {
+        rawName = rawName.replace(/^readonly\s+/u, "").trim();
+      }
+      if (rawName.endsWith("?")) rawName = rawName.slice(0, -1).trim();
+      const name = rawName.replace(/^["']|["']$/gu, "");
+      const typeText = body.slice(colonIndex + 1, memberEnd).trim();
+      if (name && typeText) {
+        props.push({ name, typeText, deprecated });
+      }
+    }
+    deprecated = false;
+  }
+
+  return props;
+}
+
+// Declared SDK properties for every top-level interface, parsed in one pass
+// without loading the full TypeScript compiler package.
+function parseSdkInterfaces(sourceText) {
+  const interfaces = new Map();
+  let index = 0;
+  let braceDepth = 0;
+
+  while (index < sourceText.length) {
+    const ch = sourceText[index];
+    if (ch === "'" || ch === '"' || ch === "`") {
+      index = skipStringLiteral(sourceText, index);
+      continue;
+    }
+    if (ch === "/" && (sourceText[index + 1] === "/" || sourceText[index + 1] === "*")) {
+      index = skipComment(sourceText, index);
+      continue;
+    }
+    if (ch === "{") {
+      braceDepth += 1;
+      index += 1;
+      continue;
+    }
+    if (ch === "}") {
+      braceDepth = Math.max(0, braceDepth - 1);
+      index += 1;
+      continue;
+    }
+    if (
+      braceDepth === 0 &&
+      sourceText.startsWith("interface", index) &&
+      (index === 0 || !/[A-Za-z0-9_$]/u.test(sourceText[index - 1])) &&
+      /\s/u.test(sourceText[index + 9] ?? "")
+    ) {
+      const rest = sourceText.slice(index + 9);
+      const nameMatch = /^\s+([A-Za-z_$][A-Za-z0-9_$]*)/u.exec(rest);
+      if (nameMatch) {
+        const typeName = nameMatch[1];
+        let cursor = index + 9 + nameMatch[0].length;
+        let openBrace = -1;
+        while (cursor < sourceText.length) {
+          const c = sourceText[cursor];
+          if (c === "'" || c === '"' || c === "`") {
+            cursor = skipStringLiteral(sourceText, cursor);
+            continue;
+          }
+          if (c === "/" && (sourceText[cursor + 1] === "/" || sourceText[cursor + 1] === "*")) {
+            cursor = skipComment(sourceText, cursor);
+            continue;
+          }
+          if (c === "{") {
+            openBrace = cursor;
+            break;
+          }
+          cursor += 1;
+        }
+        if (openBrace !== -1) {
+          let depth = 1;
+          cursor = openBrace + 1;
+          while (cursor < sourceText.length && depth > 0) {
+            const c = sourceText[cursor];
+            if (c === "'" || c === '"' || c === "`") {
+              cursor = skipStringLiteral(sourceText, cursor);
+              continue;
+            }
+            if (c === "/" && (sourceText[cursor + 1] === "/" || sourceText[cursor + 1] === "*")) {
+              cursor = skipComment(sourceText, cursor);
+              continue;
+            }
+            if (c === "{") depth += 1;
+            else if (c === "}") depth -= 1;
+            cursor += 1;
+          }
+          const body = sourceText.slice(openBrace + 1, cursor - 1);
+          interfaces.set(typeName, parseInterfaceMembers(body));
+          index = cursor;
+          continue;
+        }
+      }
+    }
+    index += 1;
+  }
+
+  return interfaces;
 }
 
 // Phantom tombstones: a key the wire format never sends may stay declared
@@ -346,13 +542,16 @@ export function checkHandwrittenContracts({
   const schemas = loadSchemas(spec);
   const problems = [];
   const sdkSource = readFileSync(sdkTypes, "utf8");
+  const sdkInterfaces = parseSdkInterfaces(sdkSource);
   for (const { handType, schema } of SDK_PAIRS) {
     const schemaProps = schemas.get(schema);
     if (!schemaProps) throw new Error(`schema ${schema} missing from openapi.json`);
+    const declared = sdkInterfaces.get(handType);
+    if (!declared) throw new Error(`SDK interface ${handType} not found`);
     problems.push(
       ...checkTypePair({
         artifact: `sdk:${handType}`,
-        declared: parseSdkInterface(sdkSource, handType),
+        declared,
         tombstone: isTombstone,
         schemaProps,
         exclusions,

@@ -224,7 +224,7 @@ export function affectedSelection(args, root) {
     }
 
     // Changelog and docs-only files never require code compilation or test suites.
-    if (file.startsWith("changes/") || file === "CHANGELOG.md") {
+    if (file.startsWith("docs/changes/") || file === "CHANGELOG.md") {
       extraChecks.add("changelog");
       continue;
     }
@@ -372,11 +372,7 @@ export function affectedSelection(args, root) {
       if (existsSync(path.join(root, file))) buildTests.add(file);
       continue;
     }
-    if (
-      file.startsWith("tests/app/") ||
-      file.startsWith("tests/helpers/") ||
-      file.startsWith("tests/capture/")
-    ) {
+    if (file.startsWith("tests/app/") || file.startsWith("tests/capture/")) {
       // E2E spec edits are verified by Playwright, not full backend/docs preflight.
       continue;
     }

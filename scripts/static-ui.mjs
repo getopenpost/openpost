@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { format } from "oxfmt";
+import { formatSource } from "./bun-fmt.mjs";
 import { staticActionTexture } from "../packages/ui/src/lib/static-action.ts";
 
 // Static pages work before application bundles or cached assets are available.
@@ -16,7 +16,5 @@ export async function staticUICSS() {
     .map(([key, value]) => `${key}: ${value};`)
     .join("\n");
   const generated = `${tokens}\n@media (prefers-color-scheme: dark) { :root {${dark}} }\n${recovery}\n${dither}\n:root { ${texture} }\nhtml { background: var(--background); color: var(--foreground); font-family: var(--theme-font-sans); }\nbody { margin: 0; }`;
-  const result = await format("static-ui.css", generated, { printWidth: 100 });
-  if (result.errors.length) throw new Error("Could not format standalone UI styles");
-  return result.code;
+  return formatSource("static-ui.css", generated, { printWidth: 100 });
 }

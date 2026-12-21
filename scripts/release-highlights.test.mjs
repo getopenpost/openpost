@@ -8,7 +8,7 @@ import { releaseHighlights } from "./release-highlights.ts";
 test("the update dialog previews five short highlights and counts demos beyond them", (t) => {
   const root = mkdtempSync(join(tmpdir(), "openpost-highlights-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(join(root, "changes"));
+  mkdirSync(join(root, "docs", "changes"), { recursive: true });
   writeFileSync(
     join(root, "CHANGELOG.md"),
     `# Changelog

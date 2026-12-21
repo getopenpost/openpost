@@ -9,6 +9,24 @@ import { isQueryAdapter, lineAt, sourceFiles } from "./check-query-shared.mjs";
 
 const sourceRoots = ["apps/web/src", "apps/mobile/src"];
 const rawFetchMutationMethods = new Set(["DELETE", "PATCH", "POST", "PUT"]);
+const candidateAliasPattern = /\b(?:GET|fetch)\b/u;
+const lowercaseGetCallPattern =
+  /(?:\bget\b|["'`]get["'`]\s*\])\s*(?:\(|<|\)|!|\?\.|\b(?:as|satisfies)\b|\/[/*])/u;
+const slashLiteralPattern = /["'`]\//u;
+
+function hasCandidateRead(source) {
+  return (
+    candidateAliasPattern.test(source) ||
+    (lowercaseGetCallPattern.test(source) && slashLiteralPattern.test(source))
+  );
+}
+
+function aliasReferencePattern(fileAliases) {
+  const names = [...fileAliases.typedGET, ...fileAliases.rawFetch];
+  if (names.length === 0) return null;
+  const escaped = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
+  return new RegExp(`(?<![A-Za-z0-9_$])(?:${escaped.join("|")})(?![A-Za-z0-9_$])`, "u");
+}
 
 const imperativeReadAllowlist = [
   {
@@ -488,17 +506,21 @@ function endpointForCall(call, kind) {
   return kind === "typed" ? "<dynamic>" : null;
 }
 
-function callsInSegment(file, repoPath, originalSource, segment, fileAliases) {
-  const sourceFile = ts.createSourceFile(
-    file,
-    segment.source,
-    ts.ScriptTarget.Latest,
-    true,
-    file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  );
-  const aliases = collectSimpleAliases(sourceFile);
-  for (const name of fileAliases.typedGET) aliases.typedGET.add(name);
-  for (const name of fileAliases.rawFetch) aliases.rawFetch.add(name);
+function callsInSegment(file, repoPath, originalSource, segment, fileAliases, cached = null) {
+  const sourceFile =
+    cached?.sourceFile ??
+    ts.createSourceFile(
+      file,
+      segment.source,
+      ts.ScriptTarget.Latest,
+      true,
+      file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    );
+  const localAliases = cached?.aliases ?? collectSimpleAliases(sourceFile);
+  const aliases = {
+    typedGET: new Set([...localAliases.typedGET, ...fileAliases.typedGET]),
+    rawFetch: new Set([...localAliases.rawFetch, ...fileAliases.rawFetch]),
+  };
   const boundaryNames = directCentralBoundaryNames(sourceFile);
   const calls = [];
 
@@ -558,22 +580,34 @@ export function findImperativeQueryViolations(
         continue;
       }
       const source = readFileSync(file, "utf8");
+      if (!hasCandidateRead(source)) {
+        continue;
+      }
+      const scriptKind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
       const segments = scriptSegments(file, source);
       const fileAliases = { rawFetch: new Set(), typedGET: new Set() };
+      const parsedSegments = new Map();
       for (const segment of segments) {
+        if (!candidateAliasPattern.test(segment.source)) continue;
         const sourceFile = ts.createSourceFile(
           file,
           segment.source,
           ts.ScriptTarget.Latest,
           true,
-          file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+          scriptKind,
         );
         const aliases = collectSimpleAliases(sourceFile);
+        parsedSegments.set(segment, { sourceFile, aliases });
         for (const name of aliases.typedGET) fileAliases.typedGET.add(name);
         for (const name of aliases.rawFetch) fileAliases.rawFetch.add(name);
       }
+      const aliasPattern = aliasReferencePattern(fileAliases);
       for (const segment of segments) {
-        const segmentCalls = callsInSegment(file, repoPath, source, segment, fileAliases);
+        const cached = parsedSegments.get(segment) ?? null;
+        if (!cached && !hasCandidateRead(segment.source) && !aliasPattern?.test(segment.source)) {
+          continue;
+        }
+        const segmentCalls = callsInSegment(file, repoPath, source, segment, fileAliases, cached);
         if (isQueryAdapter(repoPath)) adapterCalls.push(...segmentCalls);
         else calls.push(...segmentCalls);
       }

@@ -5,7 +5,7 @@ on:
     branches: [main]
     # Release bookkeeping was validated before publication. Pages still
     # receives the push, so the public changelog can deploy.
-    paths-ignore: ["CHANGELOG.md", "changes/**"]
+    paths-ignore: ["CHANGELOG.md", "docs/changes/**"]
   pull_request:
     branches: [main]
   schedule:
@@ -111,7 +111,10 @@ jobs:
           path: .turbo/docs-inputs
           key: docs-inputs-v2-${{ runner.os }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
           restore-keys: docs-inputs-v2-${{ runner.os }}-
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/aot
+          key: aot-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock', 'scripts/aot-tool.mjs') }}
       - name: Install the pinned secret scanner
         shell: bash
         run: |
@@ -129,9 +132,10 @@ jobs:
       # Repository script tests and Go reachability run in their own jobs.
       - name: Generated contracts and repository policy
         env:
+          OPENPOST_AOT: "1"
           OPENPOST_SECRET_SCAN_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           OPENPOST_SECRET_SCAN_HEAD: ${{ github.sha }}
-          # Pull requests must add changes/ fragments for feat and fix
+          # Pull requests must add docs/changes/ fragments for feat and fix
           # commits; main pushes only warn (see scripts/check-changelog.mjs).
           OPENPOST_CHANGELOG_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           OPENPOST_CHANGELOG_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -151,9 +155,18 @@ jobs:
         with:
           # Fallow compares changed files against a base.
           fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           node: "true"
+          bun-cache-save: "false"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/aot
+          key: aot-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock', 'scripts/aot-tool.mjs') }}
       - name: Prepare SvelteKit and translations
         run: |
           bun run --cwd apps/web sync
@@ -179,10 +192,19 @@ jobs:
         with:
           # Release and changelog tests read tags and history.
           fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
-          go: "true"
           node: "true"
+          bun-cache-save: "false"
+          build-ui: "false"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/aot
+          key: aot-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock', 'scripts/aot-tool.mjs') }}
       - run: bun test --timeout 30000 ./scripts
 
   go-quality:
@@ -193,6 +215,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           go: "true"
@@ -249,6 +276,11 @@ jobs:
         shard: ${{ fromJSON(github.event_name == 'schedule' && '["1/4","2/4","3/4","4/4"]' || '["1/2","2/2"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           go: "true"
@@ -297,8 +329,14 @@ jobs:
           - 9000:9000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
+          bun: "false"
           go: "true"
           install: "false"
       - name: Wait for the S3-compatible service
@@ -343,6 +381,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node: "true"
+          bun-cache-save: "false"
           chromium: ${{ matrix.shard == 'unit' && 'shell' || 'full' }}
       - working-directory: apps/web
         run: |
@@ -378,8 +417,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node: "true"
+          bun-cache-save: "false"
           turbo-cache-save: "true"
-          posthog: "true"
+          posthog: ${{ github.event_name == 'push' && 'true' || 'false' }}
       - name: Build the canonical application artifact and source maps
         env:
           # Only postinstall populates the shared cache. The revision-specific
@@ -419,6 +459,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
+          bun: "false"
           go: "true"
           go-cache-save: "true"
           install: "false"
@@ -432,6 +473,75 @@ jobs:
           compression-level: 1
           if-no-files-found: error
           retention-days: 3
+
+  # Release tags only read caches saved on main, never from previous tags.
+  # Warm the cross-compile Go build caches off the critical path on main pushes
+  # so release.yml restores exact hits for darwin-arm64, windows-amd64, and CLI.
+  warm-release-caches:
+    name: Warm release Go caches (${{ matrix.scope }})
+    needs: plan
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.plan.outputs.application == 'true' || needs.plan.outputs.backend == 'true' || needs.plan.outputs.cli == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { scope: darwin-arm64, kind: server, os: darwin, arch: arm64 }
+          - { scope: windows-amd64, kind: server, os: windows, arch: amd64 }
+          - { scope: cli, kind: cli }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /.github/actions/setup/
+            /package.json
+            /apps/server/
+            /apps/cli/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup
+        with:
+          bun: "false"
+          go: "true"
+          go-cache-scope: ${{ matrix.scope }}
+          go-cache-save: "true"
+          install: "false"
+      - name: Warm cross-compiled server build cache
+        if: matrix.kind == 'server'
+        working-directory: apps/server
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.os }}
+          GOARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          # Satisfy //go:embed all:public in cmd/openpost so go list resolves
+          # the exact production (!dev) imports without compiling Unix-only
+          # test helpers like internal/testdb on windows.
+          mkdir -p cmd/openpost/public
+          : > cmd/openpost/public/.warm
+          mapfile -t pkgs < <(go list -f '{{range .Imports}}{{.}}{{"\n"}}{{end}}' ./cmd/openpost)
+          go build -buildvcs=false "${pkgs[@]}"
+      - name: Warm cross-compiled CLI and MCP build cache
+        if: matrix.kind == 'cli'
+        working-directory: apps/cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          pids=()
+          for target in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do
+            (
+              set -euo pipefail
+              os="${target%/*}"
+              arch="${target#*/}"
+              out="$RUNNER_TEMP/cli-warm/${os}-${arch}"
+              mkdir -p "$out"
+              CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -buildvcs=false -o "$out/" ./cmd/openpost ./cmd/openpost-mcp
+            ) &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do wait "$pid"; done
 
   public-site:
     name: Public artifact contract
@@ -459,7 +569,8 @@ jobs:
         with:
           go: "true"
           node: "true"
-          posthog: "true"
+          bun-cache-save: "false"
+          posthog: ${{ github.event_name == 'push' && 'true' || 'false' }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
@@ -561,6 +672,7 @@ jobs:
         with:
           go: "true"
           node: "true"
+          bun-cache-save: "false"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
@@ -630,8 +742,15 @@ jobs:
         suite: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
+          bun-cache-save: "false"
+          build-ui: "false"
           chromium: full
           media: "true"
       - id: artifact
@@ -700,8 +819,15 @@ jobs:
           --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
+          bun-cache-save: "false"
+          build-ui: "false"
           chromium: full
       - id: artifacts
         env:
@@ -751,8 +877,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
+          bun-cache-save: "false"
+          build-ui: "false"
           chromium: shell
           media: "true"
       - id: artifact
@@ -793,8 +926,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
+          bun-cache-save: "false"
+          build-ui: "false"
           chromium: shell
       - id: artifact
         env:
@@ -828,9 +968,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           node: "true"
+          bun-cache-save: "false"
+          build-ui: "false"
       - name: Require a package version increase for publishable changes
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -868,7 +1014,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           install: "false"
@@ -904,6 +1053,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           node: "true"
@@ -983,7 +1136,7 @@ jobs:
 
   image:
     name: Production image (linux/${{ matrix.arch }})
-    needs: [plan, frontend-build, e2e-server]
+    needs: [plan, frontend-build]
     if: needs.plan.outputs.image == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -1000,7 +1153,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          # Only push events compute the next release tag from commit history.
+          fetch-depth: ${{ github.event_name == 'push' && 0 || 1 }}
           sparse-checkout: |
             /*
             !/apps/web/static/image-editor-models/
@@ -1050,7 +1204,7 @@ jobs:
             VERSION=${{ steps.version.outputs.version }}
             COMMIT=${{ github.sha }}
           cache-from: type=gha,scope=openpost-production-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=openpost-production-${{ matrix.arch }}
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope=openpost-production-{0}', matrix.arch) || '' }}
       - name: Smoke the candidate once
         shell: bash
         run: |
@@ -1078,6 +1232,7 @@ jobs:
           # SBOM formats disable security scanning unless scanners are named.
           format: spdx-json
           output: openpost-image-${{ matrix.arch }}.spdx.json
+          cache: false
           skip-setup-trivy: true
           version: v0.70.0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1221,6 +1376,7 @@ jobs:
         frontend-tests,
         frontend-build,
         e2e-server,
+        warm-release-caches,
         public-site,
         public-site-proof,
         browser-app,

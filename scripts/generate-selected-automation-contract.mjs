@@ -1,6 +1,5 @@
 #!/usr/bin/env bun
 
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
@@ -456,38 +455,33 @@ export function buildSelectedContract(openapi, desired = desiredActions) {
 }
 
 export async function writeSelectedContract(contract, outputRoot = root) {
-  const [contractPath, descriptionsPath, mappersPath, reportPath] = outputFiles(outputRoot);
-  const generatedDirectory = path.dirname(contractPath);
-  const descriptionsDirectory = path.dirname(descriptionsPath);
-  const actionsDirectory = path.dirname(mappersPath);
-  await mkdir(generatedDirectory, { recursive: true });
-  await mkdir(descriptionsDirectory, { recursive: true });
-  await mkdir(actionsDirectory, { recursive: true });
-  await mkdir(path.dirname(reportPath), { recursive: true });
+  const files = outputFiles(outputRoot);
+  const [contractPath, descriptionsPath, mappersPath, reportPath] = files;
+  await Promise.all(files.map((file) => mkdir(path.dirname(file), { recursive: true })));
 
-  await Bun.write(
-    path.join(generatedDirectory, "selectedContract.ts"),
-    generatedFile(
-      `export const selectedContract = ${stableJson(contract)} as const;\n\nexport type SelectedContract = typeof selectedContract;\nexport type SelectedAction = SelectedContract["actions"][number];\n`,
+  await Promise.all([
+    Bun.write(
+      contractPath,
+      generatedFile(
+        `export const selectedContract = ${stableJson(contract)} as const;\n\nexport type SelectedContract = typeof selectedContract;\nexport type SelectedAction = SelectedContract["actions"][number];\n`,
+      ),
     ),
-  );
-
-  await Bun.write(
-    path.join(descriptionsDirectory, "descriptions.ts"),
-    generatedFile(
-      `import type { INodeProperties } from "n8n-workflow";\n\nexport const generatedDescriptionProperties = ${JSON.stringify(buildDescriptionProperties(contract), null, 2)} satisfies INodeProperties[];\n`,
+    Bun.write(
+      descriptionsPath,
+      generatedFile(
+        `import type { INodeProperties } from "n8n-workflow";\n\nexport const generatedDescriptionProperties = ${JSON.stringify(buildDescriptionProperties(contract), null, 2)} satisfies INodeProperties[];\n`,
+      ),
     ),
-  );
-
-  await Bun.write(
-    path.join(actionsDirectory, "requestMappers.ts"),
-    generatedFile(
-      `export const generatedActionRequestMappers = ${stableJson(buildRequestMappers(contract))} as const;\n`,
+    Bun.write(
+      mappersPath,
+      generatedFile(
+        `export const generatedActionRequestMappers = ${stableJson(buildRequestMappers(contract))} as const;\n`,
+      ),
     ),
-  );
+    Bun.write(reportPath, buildReport(contract)),
+  ]);
 
-  await Bun.write(reportPath, buildReport(contract));
-  formatGeneratedFiles(outputFiles(outputRoot));
+  formatGeneratedFiles(files);
 }
 
 export async function checkGeneratedContract(contract) {
@@ -496,19 +490,21 @@ export async function checkGeneratedContract(contract) {
     await writeSelectedContract(contract, temporaryRoot);
     const expectedFiles = outputFiles(temporaryRoot);
     const currentFiles = outputFiles(root);
-    const stale = [];
-    for (let index = 0; index < currentFiles.length; index += 1) {
-      let current = null;
-      try {
-        current = await readFile(currentFiles[index]);
-      } catch (error) {
-        if (error?.code !== "ENOENT") throw error;
-      }
-      const expected = await readFile(expectedFiles[index]);
-      if (current === null || !current.equals(expected))
-        stale.push(path.relative(root, currentFiles[index]));
-    }
-    return stale;
+    const comparisons = await Promise.all(
+      currentFiles.map(async (currentFile, index) => {
+        const [current, expected] = await Promise.all([
+          readFile(currentFile).catch((error) => {
+            if (error?.code === "ENOENT") return null;
+            throw error;
+          }),
+          readFile(expectedFiles[index]),
+        ]);
+        return current === null || !current.equals(expected)
+          ? path.relative(root, currentFile)
+          : null;
+      }),
+    );
+    return comparisons.filter((entry) => entry !== null);
   } finally {
     await rm(temporaryRoot, { recursive: true, force: true });
   }
@@ -530,11 +526,16 @@ function outputFiles(outputRoot = root) {
 }
 
 function formatGeneratedFiles(files) {
-  const result = spawnSync("bunx", ["oxfmt", "--write", ...files], {
+  const result = Bun.spawnSync(["bun", "fmt", "--no-script", "--write", ...files], {
     cwd: root,
-    stdio: "inherit",
+    stdout: "pipe",
+    stderr: "pipe",
   });
-  if (result.status !== 0) process.exit(result.status ?? 1);
+  if (result.exitCode !== 0) {
+    const detail = result.stderr.toString() || result.stdout.toString();
+    if (detail) process.stderr.write(detail);
+    process.exit(result.exitCode ?? 1);
+  }
 }
 
 function indexOpenApiOperations(openapi) {

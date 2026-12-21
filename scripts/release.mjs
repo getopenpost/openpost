@@ -12,7 +12,8 @@ import {
   requireReleaseIdentities,
 } from "./release-identities.mjs";
 import { checkMCPRegistryOwnership } from "./check-mcp-registry.mjs";
-import { publishedStableReleaseTag } from "./published-release-tag.mjs";
+import { includePendingCommitMessage, resolveNextTag } from "./next-release-version.mjs";
+import { selectPublishedStableRelease } from "./published-release-tag.mjs";
 import { releaseWatchSettlement } from "./release-watch.mjs";
 import { ensureTestPostgres } from "./test-postgres.mjs";
 import {
@@ -58,7 +59,7 @@ try {
       await ship();
       break;
     case "preflight":
-      preflight();
+      await preflight();
       break;
     case "watch":
       if (args.length === 0) throw new Error("pass one or more workflow run ids");
@@ -66,7 +67,7 @@ try {
       break;
     case "failures":
       if (!args[0]) throw new Error("pass a workflow run id");
-      printFailures(args[0]);
+      await printFailures(args[0]);
       break;
     default:
       throw new Error(`unknown release command ${JSON.stringify(command)}`);
@@ -97,9 +98,7 @@ async function plan() {
   const nextTag =
     commitCount === 0 && changed.length > 0 && !pendingMessage
       ? "set COMMIT_MESSAGE to infer"
-      : runCapture(["bun", "scripts/next-release-version.mjs", latestTag], {
-          PENDING_COMMIT_MESSAGE: pendingMessage,
-        }).trim();
+      : computeNextTag(latestTag, pendingMessage);
   const surfacePlan = releaseSurfacePlan(
     changed,
     releaseSurfaceManifest,
@@ -138,19 +137,44 @@ async function plan() {
   }
 }
 
-function checkReleaseContracts() {
-  run(["bun", "run", "check", "--", "release-version"]);
-  run(["bun", "run", "check", "--", "changelog"]);
-  run(["bun", "run", "check", "--", "provider-certification"]);
+function computeNextTag(latestTag, pendingMessage = "") {
+  const output = runCapture(["git", "log", "--format=%B%x1e", `${latestTag}..HEAD`]);
+  const messages = includePendingCommitMessage(
+    output
+      .split("\x1e")
+      .map((message) => message.trim())
+      .filter(Boolean),
+    pendingMessage,
+  );
+  return resolveNextTag(latestTag, messages, {
+    exactVersion: process.env.RELEASE_VERSION,
+    bump: process.env.RELEASE_BUMP,
+  });
 }
 
-// Release notes come only from changes/ fragments. Before anything is pushed,
+async function publishedStableReleaseTagAsync({ excludeTag } = {}) {
+  const result = await runOptionalAsync([
+    "gh",
+    "api",
+    "--paginate",
+    "--slurp",
+    "repos/{owner}/{repo}/releases?per_page=100",
+  ]);
+  if (!result.ok) {
+    throw new Error(`could not list GitHub releases: ${result.stderr.trim()}`);
+  }
+  const tag = selectPublishedStableRelease(JSON.parse(result.stdout), excludeTag);
+  if (!tag) throw new Error("no published stable GitHub release found");
+  return tag;
+}
+
+// Release notes come only from docs/changes/ fragments. Before anything is pushed,
 // stop on feat and fix commits since the last published release that no
 // fragment covers, so their user-visible changes reach the notes.
 function checkFragmentCoverage(publishedTag) {
   const missing = releaseCommitsMissingFragments(
     commitsInRange(publishedTag, "HEAD", { cwd: root }),
-    changelogFragmentEntries(path.join(root, "changes")),
+    changelogFragmentEntries(path.join(root, "docs", "changes")),
   );
   if (missing.length === 0) return;
   const list = missing.map((commit) => `  ${commit.hash.slice(0, 12)} ${commit.subject}`);
@@ -160,9 +184,9 @@ function checkFragmentCoverage(publishedTag) {
   }
   throw new Error(
     [
-      `${missing.length} feat or fix commit(s) since ${publishedTag} have no changes/ fragment:`,
+      `${missing.length} feat or fix commit(s) since ${publishedTag} have no docs/changes/ fragment:`,
       ...list,
-      "Commit fragments for the user-visible ones (see changes/README.md), then rerun.",
+      "Commit fragments for the user-visible ones (see docs/changes/README.md), then rerun.",
       "If the rest do not affect users, rerun with OPENPOST_RELEASE_ALLOW_UNDOCUMENTED=1.",
     ].join("\n"),
   );
@@ -291,23 +315,40 @@ function selectLocalPlaywrightSpecs(changedFiles) {
   return [...specs].sort();
 }
 
-function buildPrebuiltE2EArtifacts(env) {
-  run(["bun", "run", "build", "--", "frontend"], env);
+async function buildPrebuiltE2EArtifacts(env) {
   const e2eDir = path.join(root, ".devenv", "state", "e2e");
   mkdirSync(e2eDir, { recursive: true });
   const binary = path.join(e2eDir, "openpost-e2e");
-  console.log(`\n==> go build -tags dev -buildvcs=false -o ${binary} ./cmd/openpost`);
-  const result = Bun.spawnSync(
-    ["go", "build", "-tags", "dev", "-buildvcs=false", "-o", binary, "./cmd/openpost"],
+  // `-tags dev` reads public/ at runtime and never embeds it, so the frontend
+  // bundle and e2e server binary build safely in parallel.
+  const tasks = [
     {
-      cwd: path.join(root, "apps/server"),
-      env: { ...process.env, ...env },
-      stdin: "inherit",
-      stdout: "inherit",
-      stderr: "inherit",
+      argv: ["bun", "run", "build", "--", "frontend"],
+      cwd: root,
+      env,
+      label: "bun run build -- frontend",
     },
+    {
+      argv: ["go", "build", "-tags", "dev", "-buildvcs=false", "-o", binary, "./cmd/openpost"],
+      cwd: path.join(root, "apps/server"),
+      env,
+      label: `go build -tags dev -buildvcs=false -o ${binary} ./cmd/openpost`,
+    },
+  ];
+  for (const task of tasks) {
+    console.log(`\n==> ${task.label}`);
+  }
+  const results = await Promise.all(
+    tasks.map((task) =>
+      runBufferedAsync(task.argv, { cwd: task.cwd, env: task.env, label: task.label }),
+    ),
   );
-  if (result.exitCode !== 0) throw new Error(`go build e2e server exited with ${result.exitCode}`);
+  flushBufferedResults(results);
+  const failed = results.filter((result) => result.exitCode !== 0);
+  if (failed.length > 0) {
+    const summary = failed.map((result) => `${result.label} (exit ${result.exitCode})`).join("; ");
+    throw new Error(`prebuilt E2E artifact build failed: ${summary}`);
+  }
   return binary;
 }
 
@@ -316,7 +357,7 @@ function buildPrebuiltE2EArtifacts(env) {
 // application browser specs using cached prebuilt artifacts and persistent
 // local PostgreSQL so Go test caching hits. Main CI stays the release
 // qualification; this catches common failures in seconds to a couple minutes.
-function runLocalReleaseChecks(baseTag) {
+async function runLocalReleaseChecks(baseTag) {
   if (process.env.OPENPOST_RELEASE_SKIP_LOCAL_CHECKS === "1") {
     console.log("Skipping local release checks (OPENPOST_RELEASE_SKIP_LOCAL_CHECKS=1).");
     return;
@@ -326,7 +367,7 @@ function runLocalReleaseChecks(baseTag) {
   const pg = ensureTestPostgres({ root });
   run(["bun", "run", "check:affected", "--base", baseTag], pg.env);
   if (playwrightSpecs === null || playwrightSpecs.length > 0) {
-    const serverBinary = buildPrebuiltE2EArtifacts(pg.env);
+    const serverBinary = await buildPrebuiltE2EArtifacts(pg.env);
     run(
       [
         "bunx",
@@ -348,39 +389,84 @@ function runLocalReleaseChecks(baseTag) {
 
 // The release contracts and fragment coverage, plus the tags they are judged
 // against: the last published release and the next version.
-function checkReleaseInputs() {
+async function checkReleaseInputs() {
   const latestTag = git(["tag", "--list", "v*", "--sort=-v:refname"]).split("\n").find(Boolean);
   if (!latestTag) throw new Error("no v* release tags found");
-  checkReleaseContracts();
-  const publishedTag = publishedStableReleaseTag();
-  checkFragmentCoverage(publishedTag);
-  // CLI and Android identities are prepared below. The independent packages
-  // need an explicit version before we start the build or push the candidate.
-  const base = ["--base", publishedTag];
-  run([
-    "bun",
-    "scripts/npm-package-release.mjs",
-    "check-version",
-    "--package",
-    "packages/sdk",
-    ...base,
-  ]);
-  run(["bun", "scripts/n8n-package-release.mjs", "check-version", ...base]);
-  const nextTag = runCapture(["bun", "scripts/next-release-version.mjs", latestTag]).trim();
+
+  const contractCommands = [
+    ["bun", "run", "check", "--", "release-version"],
+    ["bun", "run", "check", "--", "changelog"],
+    ["bun", "run", "check", "--", "provider-certification"],
+  ];
+  for (const argv of contractCommands) {
+    console.log(`\n==> ${argv.join(" ")}`);
+  }
+  const contractPromises = contractCommands.map((argv) => runBufferedAsync(argv));
+  const publishedTagPromise = publishedStableReleaseTagAsync();
+
+  let publishedTag;
+  let publishedTagError;
+  try {
+    publishedTag = await publishedTagPromise;
+  } catch (error) {
+    publishedTagError = error;
+  }
+
+  let packageResults = [];
+  let fragmentError;
+  if (!publishedTagError) {
+    // CLI and Android identities are prepared below. The independent packages
+    // need an explicit version before we start the build or push the candidate.
+    const base = ["--base", publishedTag];
+    const packageCommands = [
+      [
+        "bun",
+        "scripts/npm-package-release.mjs",
+        "check-version",
+        "--package",
+        "packages/sdk",
+        ...base,
+      ],
+      ["bun", "scripts/n8n-package-release.mjs", "check-version", ...base],
+    ];
+    for (const argv of packageCommands) {
+      console.log(`\n==> ${argv.join(" ")}`);
+    }
+    const packagePromises = packageCommands.map((argv) => runBufferedAsync(argv));
+    try {
+      checkFragmentCoverage(publishedTag);
+    } catch (error) {
+      fragmentError = error;
+    }
+    packageResults = await Promise.all(packagePromises);
+  }
+
+  const contractResults = await Promise.all(contractPromises);
+  const allResults = [...contractResults, ...packageResults];
+  flushBufferedResults(allResults);
+
+  const failed = allResults.filter((result) => result.exitCode !== 0);
+  if (failed.length > 0) {
+    const summary = failed.map((result) => `${result.label} (exit ${result.exitCode})`).join("; ");
+    throw new Error(`release input checks failed: ${summary}`);
+  }
+  if (publishedTagError) throw publishedTagError;
+  if (fragmentError) throw fragmentError;
+  const nextTag = computeNextTag(latestTag);
   return { publishedTag, nextTag };
 }
 
 // Everything ship checks before it pushes, without committing or pushing:
 // release inputs, the identities ship would commit, and the local checks.
-function preflight() {
-  const { publishedTag, nextTag: tag } = checkReleaseInputs();
+async function preflight() {
+  const { publishedTag, nextTag: tag } = await checkReleaseInputs();
   const { notes } = planReleaseIdentities(repositoryInputs(publishedTag, tag));
   console.log(
     notes.length
       ? `ship will commit release identities for ${tag}: ${notes.join("; ")}`
       : `Release identities already match ${tag}`,
   );
-  runLocalReleaseChecks(publishedTag);
+  await runLocalReleaseChecks(publishedTag);
   console.log(`\nrelease preflight: ${tag} is ready to ship`);
 }
 
@@ -427,14 +513,14 @@ async function ship() {
       );
     }
     phase("Checking release inputs");
-    const { publishedTag, nextTag } = checkReleaseInputs();
+    const { publishedTag, nextTag } = await checkReleaseInputs();
     tag ??= nextTag;
     if (prepareReleaseIdentities(publishedTag, tag)) {
       revision = git(["rev-parse", "HEAD"]);
       ahead += 1;
     }
     phase(`Running local release checks since ${publishedTag}`);
-    runLocalReleaseChecks(publishedTag);
+    await runLocalReleaseChecks(publishedTag);
     runCapture(["bun", "scripts/release-notes.mjs", tag]);
 
     if (ahead > 0) {
@@ -468,17 +554,11 @@ async function ship() {
     },
   );
   phase("Verifying production");
-  await verifyProduction(tag, revision);
-  const releaseURL = runCapture([
-    "gh",
-    "release",
-    "view",
-    tag,
-    "--json",
-    "url",
-    "--jq",
-    ".url",
-  ]).trim();
+  const [, releaseURLOutput] = await Promise.all([
+    verifyProduction(tag, revision),
+    runCaptureAsync(["gh", "release", "view", tag, "--json", "url", "--jq", ".url"]),
+  ]);
+  const releaseURL = releaseURLOutput.trim();
   console.log(
     `\nrelease ship: ${tag} is live at ${revision}\nQualification: ${preparation}. Publication and deployment: ${formatDuration(Date.now() - remoteStarted)}.\n${releaseURL}`,
   );
@@ -487,11 +567,11 @@ async function ship() {
 // GitHub's branch and SHA filters on the runs list can lag new runs by hours,
 // so lookups list the workflow's recent runs and filter them locally.
 async function pollWorkflowRunId(args, missingMessage) {
-  for (let attempt = 0; attempt < 36; attempt += 1) {
-    const result = runOptional(args);
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const result = await runOptionalAsync(args);
     const id = result.ok ? result.stdout.trim() : "";
     if (/^[1-9][0-9]*$/u.test(id)) return id;
-    await Bun.sleep(3_000);
+    await Bun.sleep(attempt < 6 ? 1_500 : 3_000);
   }
   throw new Error(missingMessage);
 }
@@ -513,7 +593,7 @@ async function waitForMainRun(revision) {
       "--jq",
       `[.[] | select(.headBranch == "main" and .headSha == "${revision}" and (.event == "push" or .event == "workflow_dispatch")) | .databaseId] | max // empty`,
     ],
-    `CI did not start on main for ${revision}. If the commit only changed CHANGELOG.md or changes/, run gh workflow run CI --ref main and resume ship.`,
+    `CI did not start on main for ${revision}. If the commit only changed CHANGELOG.md or docs/changes/, run gh workflow run CI --ref main and resume ship.`,
   );
 }
 
@@ -576,7 +656,9 @@ async function watchRuns(
   const reported = new Set();
   let heartbeat = Date.now();
   for (;;) {
-    const states = runs.map((entry) => ({ ...entry, ...runState(entry.id) }));
+    const states = await Promise.all(
+      runs.map(async (entry) => ({ ...entry, ...(await runStateAsync(entry.id)) })),
+    );
     for (const state of states) {
       for (const job of state.jobs) {
         if (job.status !== "completed" || reported.has(job.databaseId)) continue;
@@ -642,8 +724,8 @@ async function watchRuns(
   }
 }
 
-function runState(id) {
-  const result = runOptional([
+async function runStateAsync(id) {
+  const result = await runOptionalAsync([
     "gh",
     "run",
     "view",
@@ -703,8 +785,8 @@ function printJobFailure(runId, job) {
   console.log(`\n${job.name}: ${job.url}\n${tail}\n`);
 }
 
-function printFailures(runId) {
-  const state = runState(runId);
+async function printFailures(runId) {
+  const state = await runStateAsync(runId);
   const failed = state.jobs.filter(
     (job) =>
       ["failure", "cancelled", "timed_out"].includes(job.conclusion) &&
@@ -731,38 +813,44 @@ async function status() {
       .find(Boolean) || "untagged";
   console.log(`Local:      ${branch} ${revision} (${localTag})${isDirty() ? " dirty" : ""}`);
 
-  const ci = runOptional([
-    "gh",
-    "run",
-    "list",
-    "--workflow",
-    "CI",
-    "--limit",
-    "30",
-    "--json",
-    "headSha,status,conclusion,url",
-    "--jq",
-    `[.[] | select(.headSha == "${revision}")][0] // {} | del(.headSha)`,
+  const [ci, liveResult] = await Promise.all([
+    runOptionalAsync([
+      "gh",
+      "run",
+      "list",
+      "--workflow",
+      "CI",
+      "--limit",
+      "30",
+      "--json",
+      "headSha,status,conclusion,url",
+      "--jq",
+      `[.[] | select(.headSha == "${revision}")][0] // {} | del(.headSha)`,
+    ]),
+    fetch("https://app.openpo.st/api/v1/version", {
+      signal: AbortSignal.timeout(10_000),
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return { ok: true, live: await response.json() };
+      })
+      .catch((error) => ({ ok: false, error })),
   ]);
   console.log(`Candidate:  ${ci.ok && ci.stdout.trim() !== "{}" ? ci.stdout.trim() : "not found"}`);
-  try {
-    const response = await fetch("https://app.openpo.st/api/v1/version", {
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const live = await response.json();
+  if (liveResult.ok) {
+    const { live } = liveResult;
     const comparison = live.revision === revision ? "matches local" : "differs from local";
     console.log(`Production: ${live.version} ${live.revision} (${live.edition}; ${comparison})`);
-  } catch (error) {
+  } else {
     const ready = await fetch("https://app.openpo.st/api/v1/ready", {
       signal: AbortSignal.timeout(10_000),
     }).catch(() => undefined);
     if (ready?.ok) {
       console.log(
-        `Production: ready; revision unavailable until this release ships (${error.message})`,
+        `Production: ready; revision unavailable until this release ships (${liveResult.error.message})`,
       );
     } else {
-      console.log(`Production: unavailable (${error.message})`);
+      console.log(`Production: unavailable (${liveResult.error.message})`);
     }
   }
 }
@@ -770,15 +858,30 @@ async function status() {
 async function verifyProduction(version, revision) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     try {
-      const response = await fetch("https://app.openpo.st/api/v1/version", {
-        signal: AbortSignal.timeout(10_000),
-      });
-      const info = response.ok ? await response.json() : {};
-      if (info.version === version && info.revision === revision) return;
+      const [versionResponse, readyResponse] = await Promise.all([
+        fetch("https://app.openpo.st/api/v1/version", {
+          signal: AbortSignal.timeout(10_000),
+        }),
+        fetch("https://app.openpo.st/api/v1/ready", {
+          signal: AbortSignal.timeout(10_000),
+        }),
+      ]);
+      const [info, ready] = await Promise.all([
+        versionResponse.ok ? versionResponse.json() : {},
+        readyResponse.ok ? readyResponse.json() : {},
+      ]);
+      if (
+        info.version === version &&
+        info.revision === revision &&
+        ready.status === "ready" &&
+        ready.database === "ok"
+      ) {
+        return;
+      }
     } catch {
       // Deployment readiness may briefly fail while the service restarts.
     }
-    await Bun.sleep(2_000);
+    await Bun.sleep(attempt < 5 ? 1_000 : attempt < 20 ? 2_000 : 3_000);
   }
   throw new Error(`production did not report ${version} at revision ${revision}`);
 }
@@ -830,6 +933,53 @@ function runOptional(argv) {
     ok: result.exitCode === 0,
     stdout: result.stdout.toString(),
     stderr: result.stderr.toString(),
+  };
+}
+
+async function runBufferedAsync(argv, { cwd = root, env = {}, label = argv.join(" ") } = {}) {
+  const child = Bun.spawn(argv, {
+    cwd,
+    env: { ...process.env, ...env, GH_REPO: repository },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { argv, label, exitCode, stdout, stderr };
+}
+
+function flushBufferedResults(results) {
+  for (const result of results) {
+    const hasOutput = result.stdout.length > 0 || result.stderr.length > 0;
+    if (!hasOutput && result.exitCode === 0) continue;
+    const status = result.exitCode === 0 ? "✓" : `✗ (exit ${result.exitCode})`;
+    process.stdout.write(`\n${status} ${result.label}\n`);
+    if (result.stdout.length > 0) {
+      process.stdout.write(result.stdout.endsWith("\n") ? result.stdout : `${result.stdout}\n`);
+    }
+    if (result.stderr.length > 0) {
+      process.stderr.write(result.stderr.endsWith("\n") ? result.stderr : `${result.stderr}\n`);
+    }
+  }
+}
+
+async function runCaptureAsync(argv, extraEnv = {}) {
+  const result = await runBufferedAsync(argv, { env: extraEnv });
+  if (result.stderr.length > 0) process.stderr.write(result.stderr);
+  if (result.exitCode !== 0) throw new Error(`${argv[0]} exited with ${result.exitCode}`);
+  return result.stdout;
+}
+
+async function runOptionalAsync(argv, extraEnv = {}) {
+  const result = await runBufferedAsync(argv, { env: extraEnv });
+  return {
+    ok: result.exitCode === 0,
+    stdout: result.stdout,
+    stderr: result.stderr,
   };
 }
 

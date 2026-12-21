@@ -27,13 +27,54 @@ function isSourceFile(path) {
   );
 }
 
+const skippedDirectories = new Set([".svelte-kit", "build", "dist", "node_modules", "paraglide"]);
+const literalDeclarationPattern =
+  /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(`(?:\\[\s\S]|[^`\\])*`|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")/gu;
+const groupedConstantsPattern = /\bconst\s*\(([\s\S]*?)\)/gu;
+const groupedAssignmentPattern =
+  /^\s*([A-Za-z_$][\w$]*)\s*=\s*(`(?:\\[\s\S]|[^`\\])*`|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")/gmu;
+const functionReturnPattern =
+  /\bfunction\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{\s*return\s+(`(?:\\[\s\S]|[^`\\])*`|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")\s*;?\s*\}/gu;
+const exportedConstNamePattern = /\bexport\s+const\s+([A-Za-z_$][\w$]*)\b/gu;
+const importBlockPattern = /\bimport\s*\{([\s\S]*?)\}\s*from\s*["'][^"']+["']/gu;
+const localStoragePattern = /(?:globalThis\.|window\.)?localStorage/u;
+const sessionStoragePattern = /(?:globalThis\.|window\.)?sessionStorage/u;
+const storageCandidatePattern =
+  /getItem|setItem|removeItem|indexedDB|createObjectStore|caches\s*\.\s*open|getDirectoryHandle|cacheName|cookie|Cookie|KEYS|PREFIXES|_STORES/u;
+const expressionSource =
+  "(`(?:\\\\[\\s\\S]|[^`\\\\])*`|'(?:\\\\[\\s\\S]|[^'\\\\])*'|\"(?:\\\\[\\s\\S]|[^\"\\\\])*\"|[A-Za-z_$][\\w$]*(?:\\(\\))?)";
+const keyCallPattern = new RegExp(
+  `((?:(?:window|globalThis)\\.)?(?:localStorage|sessionStorage)|[A-Za-z_$][\\w$]*)\\s*\\.\\s*(?:getItem|setItem|removeItem)\\s*\\(\\s*${expressionSource}`,
+  "gu",
+);
+const typedStorageCallPatterns = [
+  ["IndexedDB", new RegExp(`\\bindexedDB\\s*\\.\\s*open\\s*\\(\\s*${expressionSource}`, "gu")],
+  ["IndexedDB", new RegExp(`\\bcreateObjectStore\\s*\\(\\s*${expressionSource}`, "gu")],
+  ["Cache Storage", new RegExp(`\\bcaches\\s*\\.\\s*open\\s*\\(\\s*${expressionSource}`, "gu")],
+  ["OPFS", new RegExp(`\\bgetDirectoryHandle\\s*\\(\\s*${expressionSource}`, "gu")],
+];
+const cacheNamePattern = new RegExp(`\\bcacheName\\s*:\\s*${expressionSource}`, "gu");
+const cookieAssignmentPattern = new RegExp(
+  `\\bdocument\\s*\\.\\s*cookie\\s*=\\s*${expressionSource}`,
+  "gu",
+);
+const goCookiePattern = new RegExp(
+  `\\bhttp\\s*\\.\\s*Cookie\\s*\\{[\\s\\S]{0,700}?\\bName\\s*:\\s*${expressionSource}`,
+  "gu",
+);
+const staticPrefixArrayPattern =
+  /\b(?:export\s+)?const\s+([A-Z][A-Z0-9_]*(?:KEYS|PREFIXES))\s*=\s*\[([^\]]+)\]/gsu;
+const indexedDBStoresPattern =
+  /\b(?:export\s+)?const\s+[A-Z][A-Z0-9_]*_STORES\s*=\s*\[([^\]]+)\]/gsu;
+const quotedLiteralPattern = /'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"/gu;
+
 function walk(relativeRoot) {
   const absoluteRoot = join(repositoryRoot, relativeRoot);
   const results = [];
   for (const entry of readdirSync(absoluteRoot, { withFileTypes: true })) {
     const absolute = join(absoluteRoot, entry.name);
     if (entry.isDirectory()) {
-      if ([".svelte-kit", "build", "dist", "node_modules"].includes(entry.name)) continue;
+      if (skippedDirectories.has(entry.name)) continue;
       results.push(...walk(relative(repositoryRoot, absolute)));
     } else {
       const path = relative(repositoryRoot, absolute);
@@ -102,20 +143,17 @@ function resolveExpression(value, bindings, functionReturns = new Map()) {
 
 function collectLocalBindings(source, seed = new Map()) {
   const bindings = new Map(seed);
+  if (!source.includes("const")) return bindings;
   const declarations = [];
-  const declarationPattern =
-    /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(`(?:\\[\s\S]|[^`\\])*`|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")/gu;
-  for (const match of source.matchAll(declarationPattern)) {
+  for (const match of source.matchAll(literalDeclarationPattern)) {
     declarations.push([match[1], match[2]]);
   }
-  const groupedConstants = /\bconst\s*\(([\s\S]*?)\)/gu;
-  for (const group of source.matchAll(groupedConstants)) {
-    const assignment =
-      /^\s*([A-Za-z_$][\w$]*)\s*=\s*(`(?:\\[\s\S]|[^`\\])*`|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")/gmu;
-    for (const match of group[1].matchAll(assignment)) {
+  for (const group of source.matchAll(groupedConstantsPattern)) {
+    for (const match of group[1].matchAll(groupedAssignmentPattern)) {
       declarations.push([match[1], match[2]]);
     }
   }
+  if (declarations.length === 0) return bindings;
   for (let pass = 0; pass < 3; pass += 1) {
     for (const [name, expression] of declarations) {
       const resolved = resolveExpression(expression, bindings);
@@ -127,9 +165,8 @@ function collectLocalBindings(source, seed = new Map()) {
 
 function collectFunctionReturns(source, bindings) {
   const returns = new Map();
-  const pattern =
-    /\bfunction\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{\s*return\s+(`(?:\\[\s\S]|[^`\\])*`|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")\s*;?\s*\}/gu;
-  for (const match of source.matchAll(pattern)) {
+  if (!source.includes("function")) return returns;
+  for (const match of source.matchAll(functionReturnPattern)) {
     const resolved = resolveExpression(match[2], bindings);
     if (resolved) returns.set(match[1], resolved);
   }
@@ -139,9 +176,11 @@ function collectFunctionReturns(source, bindings) {
 function collectGlobalBindings(sources) {
   const candidates = new Map();
   for (const { source } of sources) {
+    if (!source.includes("export const")) continue;
     const exportedNames = new Set(
-      [...source.matchAll(/\bexport\s+const\s+([A-Za-z_$][\w$]*)\b/gu)].map((match) => match[1]),
+      [...source.matchAll(exportedConstNamePattern)].map((match) => match[1]),
     );
+    if (exportedNames.size === 0) continue;
     for (const [name, value] of collectLocalBindings(source)) {
       if (!exportedNames.has(name)) continue;
       if (!candidates.has(name)) candidates.set(name, new Map());
@@ -157,8 +196,8 @@ function collectGlobalBindings(sources) {
 
 function collectImportedBindings(source, exportedBindings) {
   const imported = new Map();
-  const imports = /\bimport\s*\{([\s\S]*?)\}\s*from\s*["'][^"']+["']/gu;
-  for (const match of source.matchAll(imports)) {
+  if (exportedBindings.size === 0 || !source.includes("import")) return imported;
+  for (const match of source.matchAll(importBlockPattern)) {
     for (const rawSpecifier of match[1].split(",")) {
       const specifier = rawSpecifier.trim();
       if (!specifier || specifier.startsWith("type ")) continue;
@@ -177,14 +216,19 @@ function addDiscovery(discoveries, file, technology, resolved, line = 1) {
 }
 
 function lineAt(source, index) {
-  return source.slice(0, index).split("\n").length;
+  let line = 1;
+  let pos = -1;
+  while ((pos = source.indexOf("\n", pos + 1)) !== -1 && pos < index) {
+    line += 1;
+  }
+  return line;
 }
 
 function storageTechnology(receiver, source) {
   if (receiver.endsWith("localStorage")) return "localStorage";
   if (receiver.endsWith("sessionStorage")) return "sessionStorage";
-  const hasLocal = /(?:globalThis\.|window\.)?localStorage/u.test(source);
-  const hasSession = /(?:globalThis\.|window\.)?sessionStorage/u.test(source);
+  const hasLocal = localStoragePattern.test(source);
+  const hasSession = sessionStoragePattern.test(source);
   if (hasLocal !== hasSession) return hasLocal ? "localStorage" : "sessionStorage";
   return null;
 }
@@ -194,17 +238,12 @@ export function extractBrowserStorageIdentifiers(
   file = "fixture.ts",
   globalBindings = new Map(),
 ) {
+  if (!storageCandidatePattern.test(source)) return [];
   const discoveries = [];
   const bindings = collectLocalBindings(source, globalBindings);
   const functionReturns = collectFunctionReturns(source, bindings);
-  const expression =
-    "(`(?:\\\\[\\s\\S]|[^`\\\\])*`|'(?:\\\\[\\s\\S]|[^'\\\\])*'|\"(?:\\\\[\\s\\S]|[^\"\\\\])*\"|[A-Za-z_$][\\w$]*(?:\\(\\))?)";
 
-  const keyCall = new RegExp(
-    `((?:(?:window|globalThis)\\.)?(?:localStorage|sessionStorage)|[A-Za-z_$][\\w$]*)\\s*\\.\\s*(?:getItem|setItem|removeItem)\\s*\\(\\s*${expression}`,
-    "gu",
-  );
-  for (const match of source.matchAll(keyCall)) {
+  for (const match of source.matchAll(keyCallPattern)) {
     const technology = storageTechnology(match[1], source);
     if (!technology) continue;
     addDiscovery(
@@ -216,13 +255,7 @@ export function extractBrowserStorageIdentifiers(
     );
   }
 
-  const typedCalls = [
-    ["IndexedDB", new RegExp(`\\bindexedDB\\s*\\.\\s*open\\s*\\(\\s*${expression}`, "gu")],
-    ["IndexedDB", new RegExp(`\\bcreateObjectStore\\s*\\(\\s*${expression}`, "gu")],
-    ["Cache Storage", new RegExp(`\\bcaches\\s*\\.\\s*open\\s*\\(\\s*${expression}`, "gu")],
-    ["OPFS", new RegExp(`\\bgetDirectoryHandle\\s*\\(\\s*${expression}`, "gu")],
-  ];
-  for (const [technology, pattern] of typedCalls) {
+  for (const [technology, pattern] of typedStorageCallPatterns) {
     for (const match of source.matchAll(pattern)) {
       addDiscovery(
         discoveries,
@@ -234,76 +267,77 @@ export function extractBrowserStorageIdentifiers(
     }
   }
 
-  const cacheName = new RegExp(`\\bcacheName\\s*:\\s*${expression}`, "gu");
-  for (const match of source.matchAll(cacheName)) {
-    addDiscovery(
-      discoveries,
-      file,
-      "Cache Storage",
-      resolveExpression(match[1], bindings, functionReturns),
-      lineAt(source, match.index),
-    );
-  }
-
-  const cookieAssignment = new RegExp(`\\bdocument\\s*\\.\\s*cookie\\s*=\\s*${expression}`, "gu");
-  for (const match of source.matchAll(cookieAssignment)) {
-    const resolved = resolveExpression(match[1], bindings, functionReturns);
-    if (!resolved) continue;
-    const identifier = resolved.identifier.split("=", 1)[0];
-    addDiscovery(
-      discoveries,
-      file,
-      "cookie",
-      { identifier_kind: "exact", identifier },
-      lineAt(source, match.index),
-    );
-  }
-
-  const goCookie = new RegExp(
-    `\\bhttp\\s*\\.\\s*Cookie\\s*\\{[\\s\\S]{0,700}?\\bName\\s*:\\s*${expression}`,
-    "gu",
-  );
-  for (const match of source.matchAll(goCookie)) {
-    addDiscovery(
-      discoveries,
-      file,
-      "cookie",
-      resolveExpression(match[1], bindings, functionReturns),
-      lineAt(source, match.index),
-    );
-  }
-
-  const staticPrefixArray =
-    /\b(?:export\s+)?const\s+([A-Z][A-Z0-9_]*(?:KEYS|PREFIXES))\s*=\s*\[([^\]]+)\]/gsu;
-  for (const match of source.matchAll(staticPrefixArray)) {
-    const technology = storageTechnology("storage", source);
-    if (!technology) continue;
-    const values = match[2].match(/'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"/gu) ?? [];
-    for (const value of values) {
-      const resolved = resolveExpression(value, bindings);
+  if (source.includes("cacheName")) {
+    for (const match of source.matchAll(cacheNamePattern)) {
       addDiscovery(
         discoveries,
         file,
-        technology,
-        resolved && match[1].endsWith("PREFIXES")
-          ? { ...resolved, identifier_kind: "prefix" }
-          : resolved,
+        "Cache Storage",
+        resolveExpression(match[1], bindings, functionReturns),
         lineAt(source, match.index),
       );
     }
   }
 
-  const indexedDBStores = /\b(?:export\s+)?const\s+[A-Z][A-Z0-9_]*_STORES\s*=\s*\[([^\]]+)\]/gsu;
-  for (const match of source.matchAll(indexedDBStores)) {
-    const values = match[1].match(/'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"/gu) ?? [];
-    for (const value of values) {
+  if (source.includes("cookie")) {
+    for (const match of source.matchAll(cookieAssignmentPattern)) {
+      const resolved = resolveExpression(match[1], bindings, functionReturns);
+      if (!resolved) continue;
+      const identifier = resolved.identifier.split("=", 1)[0];
       addDiscovery(
         discoveries,
         file,
-        "IndexedDB",
-        resolveExpression(value, bindings),
+        "cookie",
+        { identifier_kind: "exact", identifier },
         lineAt(source, match.index),
       );
+    }
+  }
+
+  if (source.includes("Cookie")) {
+    for (const match of source.matchAll(goCookiePattern)) {
+      addDiscovery(
+        discoveries,
+        file,
+        "cookie",
+        resolveExpression(match[1], bindings, functionReturns),
+        lineAt(source, match.index),
+      );
+    }
+  }
+
+  if (source.includes("KEYS") || source.includes("PREFIXES")) {
+    for (const match of source.matchAll(staticPrefixArrayPattern)) {
+      const technology = storageTechnology("storage", source);
+      if (!technology) continue;
+      const values = match[2].match(quotedLiteralPattern) ?? [];
+      for (const value of values) {
+        const resolved = resolveExpression(value, bindings);
+        addDiscovery(
+          discoveries,
+          file,
+          technology,
+          resolved && match[1].endsWith("PREFIXES")
+            ? { ...resolved, identifier_kind: "prefix" }
+            : resolved,
+          lineAt(source, match.index),
+        );
+      }
+    }
+  }
+
+  if (source.includes("_STORES")) {
+    for (const match of source.matchAll(indexedDBStoresPattern)) {
+      const values = match[1].match(quotedLiteralPattern) ?? [];
+      for (const value of values) {
+        addDiscovery(
+          discoveries,
+          file,
+          "IndexedDB",
+          resolveExpression(value, bindings),
+          lineAt(source, match.index),
+        );
+      }
     }
   }
 

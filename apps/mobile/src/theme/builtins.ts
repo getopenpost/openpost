@@ -5,14 +5,13 @@ import {
 } from "./contract";
 import {
   GENERATED_BUILTIN_THEME_FAMILIES,
-  GENERATED_BUILTIN_THEME_IDS,
+  type GENERATED_BUILTIN_THEME_IDS,
 } from "./builtins.generated";
 import { deepFreeze } from "./freeze";
 
 export { validateNativeThemeManifest } from "./validation";
 
-export const BUILTIN_THEME_IDS = GENERATED_BUILTIN_THEME_IDS;
-export type BuiltinThemeId = (typeof BUILTIN_THEME_IDS)[number];
+export type BuiltinThemeId = (typeof GENERATED_BUILTIN_THEME_IDS)[number];
 export const DEFAULT_BUILTIN_THEME_ID: BuiltinThemeId = "dither-orange";
 
 export const BUILTIN_THEME_FAMILIES: Readonly<Record<BuiltinThemeId, NativeThemeFamily>> =

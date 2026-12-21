@@ -46,19 +46,45 @@ function taskTools(t) {
   return { bin, tool, env: { DEVENV_ROOT: root, PATH: bin } };
 }
 
-test("scoped setup prepares fresh JS workspaces without server tools or browser downloads", (t) => {
+async function runProcess(argv, options = {}) {
+  const child = Bun.spawn(argv, {
+    cwd: options.cwd ?? root,
+    env: options.env,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [status, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  return { status, stdout, stderr };
+}
+
+test("scoped setup prepares fresh JS workspaces without server tools or browser downloads", async (t) => {
   const { bin, tool } = taskTools(t);
   tool("bun", 'echo "bun $*"');
   tool("node", "echo v24.19.0");
   tool("devenv", "exit 42");
   const run = (...args) =>
-    spawnSync(process.execPath, ["--no-env-file", "scripts/tasks.mjs", "setup", ...args], {
+    runProcess([process.execPath, "--no-env-file", "scripts/tasks.mjs", "setup", ...args], {
       cwd: root,
-      encoding: "utf8",
       env: { CI: "1", PATH: bin },
     });
-  for (const scope of ["frontend", "marketing", "docs"]) {
-    const result = run(scope);
+  const [frontend, marketing, docs, full, defaultSetup, help, invalid] = await Promise.all([
+    run("frontend"),
+    run("marketing"),
+    run("docs"),
+    run("--plan"),
+    run(),
+    run("--help"),
+    run("typo"),
+  ]);
+  for (const [scope, result] of [
+    ["frontend", frontend],
+    ["marketing", marketing],
+    ["docs", docs],
+  ]) {
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /bun install --frozen-lockfile/);
     assert.doesNotMatch(result.stdout, /browser:install|playwright/);
@@ -69,47 +95,49 @@ test("scoped setup prepares fresh JS workspaces without server tools or browser 
       assert.match(result.stdout, /generate:i18n[\s\S]*@openpost\/web sync/);
     else assert.match(result.stdout, /generate:i18n[\s\S]*bun x svelte-kit sync/);
   }
-  const full = run("--plan");
   assert.match(full.stdout, /browser:install/);
-  assert.equal(run().status, 42, "full setup still loads missing server tools through Devenv");
-  const help = run("--help");
+  assert.equal(
+    defaultSetup.status,
+    42,
+    "full setup still loads missing server tools through Devenv",
+  );
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /frontend.*marketing.*docs/);
   assert.doesNotMatch(help.stdout, /bun install/);
-  const invalid = run("typo");
   assert.match(invalid.stderr, /unsupported setup scope/);
   assert.doesNotMatch(invalid.stdout, /bun install/);
   tool("node", "echo v18.20.0");
-  const outdated = run("docs");
+  const outdated = await run("docs");
   assert.equal(outdated.status, 1, outdated.stderr);
   assert.match(outdated.stderr, /Node.js v18\.20\.0/);
   assert.doesNotMatch(outdated.stdout, /bun install/);
   rmSync(path.join(bin, "node"));
-  const missing = run("docs");
+  const missing = await run("docs");
   assert.equal(missing.status, 1, "a missing Node must not trigger the full Devenv shell");
   assert.match(missing.stderr, /Missing Node.js/);
 });
 
-test("doctor checks the Node.js version required by each site's toolchain", (t) => {
-  const { env, tool } = taskTools(t);
-  for (const [scope, version, expected] of [
-    ["docs", "18.20.0", "WARN"],
-    ["docs", "20.20.0", "OK"],
-    ["docs", "22.21.0", "WARN"],
-    ["frontend", "22.16.0", "WARN"],
-    ["marketing", "22.17.0", "OK"],
-    ["frontend", "24.0.0", "OK"],
-  ]) {
-    tool("node", `echo v${version}`);
-    const result = spawnSync(process.execPath, ["--no-env-file", "scripts/dev-doctor.mjs", scope], {
-      cwd: root,
-      encoding: "utf8",
-      env,
-    });
-    assert.equal(result.status, 0, result.stderr);
-    const line = result.stdout.split("\n").find((line) => line.includes(`Node.js v${version}`));
-    assert.ok(line?.startsWith(expected), result.stdout);
-  }
+test("doctor checks the Node.js version required by each site's toolchain", async (t) => {
+  await Promise.all(
+    [
+      ["docs", "18.20.0", "WARN"],
+      ["docs", "20.20.0", "OK"],
+      ["docs", "22.21.0", "WARN"],
+      ["frontend", "22.16.0", "WARN"],
+      ["marketing", "22.17.0", "OK"],
+      ["frontend", "24.0.0", "OK"],
+    ].map(async ([scope, version, expected]) => {
+      const { env, tool } = taskTools(t);
+      tool("node", `echo v${version}`);
+      const result = await runProcess(
+        [process.execPath, "--no-env-file", "scripts/dev-doctor.mjs", scope],
+        { cwd: root, env },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      const line = result.stdout.split("\n").find((entry) => entry.includes(`Node.js v${version}`));
+      assert.ok(line?.startsWith(expected), result.stdout);
+    }),
+  );
 });
 
 test("scoped doctor reports missing Git and Node together without checking server tools", (t) => {

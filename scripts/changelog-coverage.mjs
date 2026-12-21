@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 
 // Conventional feat and fix commits describe product changes, so they need a
-// changes/ fragment. Scopes listed here only touch the build, tests or release
+// docs/changes/ fragment. Scopes listed here only touch the build, tests or release
 // machinery and never reach users; any other commit can opt out with a
 // `Changelog: none` trailer.
 const exemptScopes = new Set([
@@ -18,7 +18,7 @@ const exemptScopes = new Set([
 ]);
 const releaseSubjectPattern = /^(?:feat|fix)(?:\(([^)]+)\))?!?:/u;
 const optOutTrailerPattern = /^changelog:\s*none\s*$/imu;
-const fragmentPathPattern = /^changes\/(?!README\.md$)[^/]+\.md$/u;
+const fragmentPathPattern = /^docs\/changes\/(?!README\.md$)[^/]+\.md$/u;
 const issueFragmentPattern = /^(\d+)\.md$/u;
 const issueReferencePattern = /#(\d+)\b/gu;
 const commitReferencePattern = /\b[0-9a-f]{7,40}\b/gu;

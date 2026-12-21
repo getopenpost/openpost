@@ -1,5 +1,4 @@
 {
-	"$schema": "../../node_modules/oxfmt/configuration_schema.json",
 	"useTabs": true,
 	"singleQuote": true,
 	"trailingComma": "none",
@@ -16,8 +15,6 @@
 		"yarn.lock",
 		"bun.lockb",
 		"/static/",
-		"/android/",
-		"src/lib/api/types.d.ts",
 		".devenv/",
 		"project.inlang/"
 	]

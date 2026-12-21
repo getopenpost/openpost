@@ -37,12 +37,16 @@ await cachedDocsInputs({
 
     // All five Go generators are read-only over source and write distinct files,
     // so run them concurrently instead of paying five sequential Go startups.
+    // Pass -trimpath on the four generators that don't depend on runtime.Caller
+    // paths so temporary snapshot directories (openpost-contracts-*) reuse
+    // GOCACHE entries instead of writing a fresh ~107 MiB internal/memes archive
+    // on every snapshot run.
     const [openapiStdout, mediaLimitsStdout, settingsStdout, mcpToolsStdout] = await Promise.all([
-      runAsync(["go", "run", "./cmd/openpost-openapi"], serverDir),
+      runAsync(["go", "run", "-trimpath", "./cmd/openpost-openapi"], serverDir),
       runAsync(["go", "run", "./cmd/openpost-media-limits"], serverDir),
-      runAsync(["go", "run", "./cmd/openpost-settings-reference"], serverDir),
-      runAsync(["go", "run", "./cmd/openpost-mcp-tools"], serverDir),
-      runAsync(["go", "run", "./cmd/openpost-docs", cliDocs], cliDir),
+      runAsync(["go", "run", "-trimpath", "./cmd/openpost-settings-reference"], serverDir),
+      runAsync(["go", "run", "-trimpath", "./cmd/openpost-mcp-tools"], serverDir),
+      runAsync(["go", "run", "-trimpath", "./cmd/openpost-docs", cliDocs], cliDir),
     ]);
 
     const mdxTargets = [
@@ -57,17 +61,26 @@ await cachedDocsInputs({
       ...mdxTargets.map(([target, content]) => writeFile(path.join(root, target), content)),
     ]);
 
-    // Format OpenAPI with the web oxfmt config and all 4 generated MDX files in
-    // one batched root oxfmt invocation in parallel.
+    // Format OpenAPI with the web formatter config and all 4 generated MDX files in
+    // one batched root bun fmt invocation in parallel.
     await Promise.all([
       runAsync(
-        ["bunx", "oxfmt", "--config", "apps/web/.oxfmtrc.json", "--write", "apps/web/openapi.json"],
+        [
+          "bun",
+          "fmt",
+          "--no-script",
+          "--config",
+          "apps/web/.oxfmtrc.json",
+          "--write",
+          "apps/web/openapi.json",
+        ],
         root,
       ),
       runAsync(
         [
-          "bunx",
-          "oxfmt",
+          "bun",
+          "fmt",
+          "--no-script",
           "--write",
           ...mdxTargets.map(([target]) => target),
           "apps/docs/content/docs/automate/cli/reference.mdx",

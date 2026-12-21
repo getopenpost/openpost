@@ -4,9 +4,11 @@
 	"type": "module",
 	"scripts": {
 		"dev": "bun ../../scripts/sync-assets.mjs --surface marketing && bun ../../scripts/generate-social-images.mjs --surface marketing && bun scripts/sync-static-404.mjs && vite dev --host 0.0.0.0 --port 4322",
-		"build": "bun run --cwd ../web sync && bun ../../scripts/check-public-telemetry-env.mjs && bun ../../scripts/sync-assets.mjs --surface marketing && bun ../../scripts/generate-social-images.mjs --surface marketing && bun scripts/sync-static-404.mjs && vite build && bun ../../scripts/immutable-frontend-assets.mjs marketing && bun ../../scripts/generate-agent-surfaces.mjs --surface marketing && bun scripts/check-routing-output.mjs && bun scripts/check-social-metadata-output.mjs",
+		"build": "sh -c 'bun run --cwd ../web sync & p1=$!; bun ../../scripts/check-public-telemetry-env.mjs & p2=$!; bun ../../scripts/sync-assets.mjs --surface marketing & p3=$!; bun ../../scripts/generate-social-images.mjs --surface marketing & p4=$!; bun scripts/sync-static-404.mjs & p5=$!; wait $p1; s1=$?; wait $p2; s2=$?; wait $p3; s3=$?; wait $p4; s4=$?; wait $p5; s5=$?; exit $((s1 || s2 || s3 || s4 || s5))' && vite build && sh -c 'bun ../../scripts/immutable-frontend-assets.mjs marketing & p1=$!; bun ../../scripts/generate-agent-surfaces.mjs --surface marketing & p2=$!; bun scripts/check-social-metadata-output.mjs & p3=$!; wait $p1; s1=$?; wait $p2; s2=$?; wait $p3; s3=$?; exit $((s1 || s2 || s3))' && bun scripts/check-routing-output.mjs",
 		"preview": "vite preview --host 0.0.0.0 --port 4322",
-		"test": "vitest run",
+		"test:server": "bun test --path-ignore-patterns '**/*.svelte.test.ts' src",
+		"test:browser": "vitest run --project browser",
+		"test": "bun run test:server && bun run test:browser",
 		"check": "if [ \"${OPENPOST_CHECK_PREPARED:-0}\" != 1 ]; then bun run --cwd ../web generate:i18n; fi && bun ../../scripts/sync-logo-icon-metadata.mjs --check-catalog && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && bun scripts/sync-static-404.mjs --check"
 	},
 	"dependencies": {
@@ -34,7 +36,6 @@
 		"rough-notation": "^0.5.1"
 	},
 	"devDependencies": {
-		"@inlang/paraglide-js": "^3.1.0",
 		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.4.1",
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",

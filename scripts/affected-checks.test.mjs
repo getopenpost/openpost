@@ -35,7 +35,7 @@ function fixtureRepository() {
         browser: { description: "Application browser suite", prefixes: ["tests/app/"] },
         tooling: { description: "Repository scripts", prefixes: ["scripts/"] },
         sdk: { description: "Published SDK", prefixes: ["packages/sdk/"] },
-        "release-notes": { description: "Changelog fragments", prefixes: ["changes/"] },
+        "release-notes": { description: "Changelog fragments", prefixes: ["docs/changes/"] },
         ownership: {
           description: "Release ownership and the dependency lock",
           paths: ["config/release-surfaces.json", "bun.lock"],
@@ -46,7 +46,7 @@ function fixtureRepository() {
   write("apps/server/main.go", "package main\n");
   write("packages/sdk/package.json", '{\n  "name": "@fixture/sdk"\n}\n');
   write("packages/sdk/src/index.ts", "export {};\n");
-  write("changes/README.md", "# Changes fragments\n");
+  write("docs/changes/README.md", "# Changes fragments\n");
   write("bun.lock", "{}\n");
   git("add", ".");
   git("commit", "--quiet", "-m", "chore: fixture base");
@@ -58,7 +58,7 @@ function fixtureRepository() {
   change("scripts/example.test.mjs", 'import test from "node:test";\n');
   change("packages/sdk/src/client.ts", "export {};\n");
   change("tests/app/fixtures/product-screenshots/study-sos-demo.mp4", "updated video");
-  change("changes/123.md", "### Fixed\n\n- Fixture fix.\n");
+  change("docs/changes/123.md", "### Fixed\n\n- Fixture fix.\n");
   return root;
 }
 
@@ -74,7 +74,7 @@ test("routes a release range to scoped checks without blanket fallback", (t) => 
     plan.files,
     [
       "apps/server/internal/providerlimits/x.go",
-      "changes/123.md",
+      "docs/changes/123.md",
       "packages/sdk/src/client.ts",
       "scripts/example.mjs",
       "scripts/example.test.mjs",

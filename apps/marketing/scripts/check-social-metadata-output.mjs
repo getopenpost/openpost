@@ -5,8 +5,8 @@ import { marketingSocialEntries } from '@openpost/social-images';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(scriptDir, '../dist');
-const problems = [];
-const imageUrls = new Set();
+const pngSignature = [0x50, 0x4e, 0x47]; // "PNG"
+const concurrency = 32;
 
 function outputFile(routePath) {
 	return routePath === '/'
@@ -14,22 +14,49 @@ function outputFile(routePath) {
 		: path.join(dist, `${routePath.slice(1)}.html`);
 }
 
-function count(html, value) {
-	return html.split(value).length - 1;
+function hasExactlyOne(html, value) {
+	const first = html.indexOf(value);
+	return first !== -1 && html.indexOf(value, first + value.length) === -1;
 }
 
-for (const entry of marketingSocialEntries) {
-	const file = outputFile(entry.path);
-	let html;
+async function checkPngHeader(imageFile) {
 	try {
-		html = await readFile(file, 'utf8');
-	} catch (error) {
-		problems.push(`${entry.path}: missing prerendered HTML at ${path.relative(dist, file)}`);
-		continue;
+		const header = await Bun.file(imageFile).slice(0, 24).bytes();
+		if (
+			header.length < 24 ||
+			header[1] !== pngSignature[0] ||
+			header[2] !== pngSignature[1] ||
+			header[3] !== pngSignature[2]
+		) {
+			return 'not-png';
+		}
+		const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+		if (view.getUint32(16) !== 1200 || view.getUint32(20) !== 630) {
+			return 'bad-dimensions';
+		}
+		return 'ok';
+	} catch {
+		return 'missing';
+	}
+}
+
+async function checkEntry(entry) {
+	const entryProblems = [];
+	const file = outputFile(entry.path);
+	const image = entry.imageUrl;
+	const imageFile = path.join(dist, new URL(image).pathname.slice(1));
+
+	let html;
+	let pngStatus;
+	try {
+		[html, pngStatus] = await Promise.all([readFile(file, 'utf8'), checkPngHeader(imageFile)]);
+	} catch {
+		return {
+			imageUrl: null,
+			problems: [`${entry.path}: missing prerendered HTML at ${path.relative(dist, file)}`]
+		};
 	}
 
-	const image = entry.imageUrl;
-	imageUrls.add(image);
 	// Svelte writes attribute values with ampersands escaped, so compare against that form.
 	const serialized = (value) => value.replaceAll('&', '&amp;');
 	const expected = [
@@ -44,32 +71,48 @@ for (const entry of marketingSocialEntries) {
 
 	for (const [attribute, value] of expected) {
 		if (!html.includes(attribute) || !html.includes(value)) {
-			problems.push(`${entry.path}: missing ${attribute} with ${value}`);
+			entryProblems.push(`${entry.path}: missing ${attribute} with ${value}`);
 		}
 	}
 
-	if (count(html, 'property="og:image"') !== 1) {
-		problems.push(`${entry.path}: expected exactly one og:image tag`);
+	if (!hasExactlyOne(html, 'property="og:image"')) {
+		entryProblems.push(`${entry.path}: expected exactly one og:image tag`);
 	}
-	const imageFile = path.join(dist, new URL(image).pathname.slice(1));
-	try {
-		const png = await readFile(imageFile);
-		if (!png.subarray(1, 4).equals(Buffer.from('PNG'))) {
-			problems.push(`${entry.path}: social image is not a PNG`);
-		} else if (png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) {
-			problems.push(`${entry.path}: social image is not 1200x630`);
+
+	if (pngStatus === 'not-png') {
+		entryProblems.push(`${entry.path}: social image is not a PNG`);
+	} else if (pngStatus === 'bad-dimensions') {
+		entryProblems.push(`${entry.path}: social image is not 1200x630`);
+	} else if (pngStatus === 'missing') {
+		entryProblems.push(`${entry.path}: missing social image at ${path.relative(dist, imageFile)}`);
+	}
+
+	return { imageUrl: image, problems: entryProblems };
+}
+
+const results = new Array(marketingSocialEntries.length);
+let nextIndex = 0;
+const [ogEntries] = await Promise.all([
+	readdir(path.join(dist, 'og')),
+	...Array.from({ length: Math.min(concurrency, marketingSocialEntries.length) }, async () => {
+		while (nextIndex < marketingSocialEntries.length) {
+			const index = nextIndex++;
+			results[index] = await checkEntry(marketingSocialEntries[index]);
 		}
-	} catch {
-		problems.push(`${entry.path}: missing social image at ${path.relative(dist, imageFile)}`);
-	}
+	})
+]);
+
+const problems = [];
+const imageUrls = new Set();
+for (const result of results) {
+	if (result.problems.length) problems.push(...result.problems);
+	if (result.imageUrl !== null) imageUrls.add(result.imageUrl);
 }
 
 if (imageUrls.size !== marketingSocialEntries.length) {
 	problems.push('marketing routes do not have unique social image URLs');
 }
-const generatedImages = (await readdir(path.join(dist, 'og'))).filter((file) =>
-	file.endsWith('.png')
-);
+const generatedImages = ogEntries.filter((file) => file.endsWith('.png'));
 if (generatedImages.length !== marketingSocialEntries.length) {
 	problems.push(
 		`expected ${marketingSocialEntries.length} generated images, found ${generatedImages.length}`

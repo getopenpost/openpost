@@ -78,11 +78,11 @@ CREATE TABLE post_media_deliveries (
 CREATE TABLE thread_drafts (post_id varchar NOT NULL PRIMARY KEY, draft_json varchar NOT NULL, created_at timestamp NOT NULL);
 `
 
-// seedDriftedV7Database gives an empty database a final v7 schema with the
-// kinds of drift found on a production install migrated since early v7.
-func seedDriftedV7Database(t *testing.T, db *bun.DB) {
+// newDriftedV7Database returns a final v7 database with the kinds of drift
+// found on a production install migrated since early v7.
+func newDriftedV7Database(t *testing.T) *bun.DB {
 	t.Helper()
-	seedV7Database(t, db, 184)
+	db := newV7Database(t, 184)
 	_, err := db.ExecContext(t.Context(), legacyV7Tables+`
 		-- Hand-written v7 migrations created text and integer columns where
 		-- Bun created character varying and bigint.
@@ -119,14 +119,13 @@ func seedDriftedV7Database(t *testing.T, db *bun.DB) {
 		INSERT INTO thread_drafts (post_id, draft_json, created_at) VALUES ('post-gone', 'v1:{}', now());
 	`)
 	require.NoError(t, err)
+	return db
 }
 
 func TestMigrateConvergesADriftedV7SchemaToTheFreshSchema(t *testing.T) {
 	t.Parallel()
-	fresh := testdb.Open(t, testdb.NewEmptyURL(t))
-	require.NoError(t, database.Migrate(t.Context(), fresh))
-	drifted := testdb.Open(t, testdb.NewEmptyURL(t))
-	seedDriftedV7Database(t, drifted)
+	fresh := testdb.New(t)
+	drifted := newDriftedV7Database(t)
 
 	require.NoError(t, database.Migrate(t.Context(), drifted))
 
@@ -165,8 +164,7 @@ func TestMigrateKeepsADriftedV7SchemaWhenItCannotBeConverged(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			db := testdb.Open(t, testdb.NewEmptyURL(t))
-			seedV7Database(t, db, 184)
+			db := newV7Database(t, 184)
 			_, err := db.ExecContext(t.Context(), tc.drift)
 			require.NoError(t, err)
 

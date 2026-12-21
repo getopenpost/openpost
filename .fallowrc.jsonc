@@ -22,8 +22,7 @@
     // quiet (same posture as Knip's production gate, which drops tests).
     "**/*.test.{js,mjs,ts}",
     "**/*.spec.{js,mjs,ts}",
-    "e2e-docs/**/*.{js,mjs,ts}",
-    "playwright*.config.ts",
+    "tests/docs/**/*.{js,mjs,ts}",
     // SvelteKit route roots and config-driven entries the plugin cannot see.
     "apps/web/src/routes/**/+*.{js,ts,svelte}",
     "apps/web/src/hooks.{js,ts}",
@@ -37,8 +36,14 @@
     "apps/marketing/launch-film/*.{js,mjs}",
     // Fumadocs content roots (MDX pages are entries, not dead files).
     "apps/docs/content/docs/**/*.mdx",
-    "apps/docs/*.{mjs,ts}",
+    "apps/docs/next.config.mjs",
+    "apps/docs/postcss.config.mjs",
+    "apps/docs/source.config.ts",
     "apps/docs/scripts/**/*.{js,mjs,ts}",
+    // SvelteKit packaging config and Go-embedded CSS are read by build tools, not JS imports.
+    "packages/ui/svelte.config.js",
+    "packages/ui/src/lib/style.css",
+    "apps/server/internal/api/handlers/mcp_ui.css",
     // The package subpath resolves to build output, so mark the authored editor
     // used by the composer as the source root for this dynamic package boundary.
     "packages/ui/src/lib/components/post-editor.svelte",
@@ -93,12 +98,10 @@
     "packages/api-contract/src/schema.d.ts",
     "packages/n8n-nodes-openpost/generated/**",
     "apps/web/src/lib/paraglide/**",
-    // Vendored third-party runtime (TTS) and binary model blobs.
-    "apps/web/static/moss-tts/**",
+    // Vendored binary model blobs.
     "apps/web/static/image-editor-models/**",
     // Ignored reference checkouts used for audits, not shipped code.
     "docs/references/**",
-    "references/**",
     // Test scaffolding mirrors config/knip.jsonc project exclusions.
     "**/*.fixture.svelte",
     "**/test-fixtures/**",
@@ -109,11 +112,15 @@
     "**/*test-fixtures*.ts",
   ],
 
-  // PostgreSQL client and server tools come from the Devenv profile, not npm.
-  "ignoreBinaries": ["initdb", "pg_ctl", "pg_isready", "createdb", "psql"],
+  // PostgreSQL client and server tools and Go tooling come from the Devenv profile, not npm.
+  "ignoreBinaries": ["initdb", "pg_ctl", "pg_isready", "createdb", "psql", "gofmt"],
 
-  // Consumed through config files (module path strings), never imports.
-  "ignoreDependencies": ["@inlang/plugin-message-format", "@inlang/plugin-m-function-matcher"],
+  // Consumed through config files or scripts/aot-tool.mjs (module path strings), never direct imports.
+  "ignoreDependencies": [
+    "@inlang/plugin-message-format",
+    "@inlang/plugin-m-function-matcher",
+    "openapi-typescript",
+  ],
 
   // Shipped to external consumers; their API surface is used outside this graph.
   "publicPackages": ["@getopenpost/sdk", "@getopenpost/cli", "@getopenpost/n8n-nodes-openpost"],

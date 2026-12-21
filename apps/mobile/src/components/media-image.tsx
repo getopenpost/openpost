@@ -7,8 +7,6 @@ import { mediaPreviewCandidates, type MediaPreviewSize } from "@/lib/media-sourc
 import { useProxyMediaSource } from "@/lib/use-proxy-media-source";
 import { useNativeTheme } from "@/theme";
 
-export type { MediaPreviewSize };
-
 type MediaImageProps = Omit<ImageProps, "source" | "cachePolicy" | "onError"> & {
   uri: string;
   size?: MediaPreviewSize;

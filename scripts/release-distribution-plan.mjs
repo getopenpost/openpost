@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const mobileReleasePaths = [
@@ -48,8 +49,14 @@ export function distributionPlan(paths) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const [base, head] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const [base, head] = args;
   if (!base || !head) throw new Error("usage: release-distribution-plan.mjs <base> <head>");
+  const jsonFileIndex = args.indexOf("--json-file");
+  const jsonFile = jsonFileIndex >= 0 ? args[jsonFileIndex + 1] : undefined;
+  if (jsonFileIndex >= 0 && (!jsonFile || jsonFile.startsWith("--"))) {
+    throw new Error("--json-file requires a file path");
+  }
   const result = Bun.spawnSync([
     "git",
     "diff",
@@ -63,9 +70,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (result.exitCode !== 0) throw new Error(`git diff failed: ${result.stderr.toString()}`);
   const paths = result.stdout.toString().split("\0").filter(Boolean);
   const plan = distributionPlan(paths);
-  if (process.argv.includes("--json")) {
-    console.log(JSON.stringify({ ...plan, mobile: mobileChanged(paths) }));
+  const json = `${JSON.stringify({ ...plan, mobile: mobileChanged(paths) })}\n`;
+  if (args.includes("--json")) {
+    process.stdout.write(json);
     process.exit(0);
   }
+  if (jsonFile) writeFileSync(jsonFile, json);
   for (const [name, value] of Object.entries(plan)) console.log(`${name}=${value}`);
 }

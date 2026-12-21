@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.24.0] - 2026-12-21
+
+### Added
+
+- Look up supported formats, required settings and destination choices for connected accounts from the CLI, SDK and MCP.
+- Filter posts, media, jobs and Inbox items from scripts. Use `--page` in the CLI or `listPage()` for posts and jobs in the SDK to follow results across pages.
+
+### Fixed
+
+- Retrying a workflow, connection or Social Set after a lost response now reuses the saved item. API clients can send the same `Idempotency-Key` for up to 24 hours.
+- MCP can read every page of a calendar range. Schedule and publish dry runs now report errors that would block the post.
+- CLI and SDK errors keep the API problem code and field details.
+- A worker that loses its publishing job to another worker no longer reports a false delivery failure.
+
+### Changed
+
+- Link click breakdowns show browser, operating system, device and known referrer logos beside each row.
+
 ## [9.23.0] - 2026-12-20
 
 ### Added

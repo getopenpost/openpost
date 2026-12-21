@@ -3,6 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
+      "dependsOn": ["^build", "@openpost/social-images#check"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/assets/**",

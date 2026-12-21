@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { prefersReducedMotion } from '@openpost/dither/engine';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
@@ -18,6 +19,12 @@
 		index = next;
 	}
 
+	// Each opening starts at the newest release. Resetting on open rather than on close keeps
+	// the release someone was reading in place while the dialog fades out.
+	$effect.pre(() => {
+		if (releases.open) untrack(() => showRelease(0));
+	});
+
 	const release = $derived(releases.history[index]);
 	const shown = $derived(release.groups.reduce((sum, group) => sum + group.items.length, 0));
 	const headings = $derived<Record<string, string>>({
@@ -33,7 +40,8 @@
 <Dialog.Root
 	bind:open={releases.open}
 	onOpenChange={(open) => {
-		if (!open) showRelease(0);
+		// Stop a playing demo at once; the release stays in view through the exit motion.
+		if (!open) activeDemo = undefined;
 	}}
 >
 	<Dialog.Content class="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">

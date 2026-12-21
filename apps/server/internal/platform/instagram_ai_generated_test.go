@@ -37,7 +37,7 @@ func TestInstagramAIGeneratedContainers(t *testing.T) {
 			for i := range tc.media {
 				req.PlatformMediaIDs = append(req.PlatformMediaIDs, fmt.Sprintf("https://media.example/%d", i))
 			}
-			children, parents := 0, 0
+			children, parents, published := 0, 0, 0
 			httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				require.NoError(t, r.ParseForm())
 				switch {
@@ -55,6 +55,7 @@ func TestInstagramAIGeneratedContainers(t *testing.T) {
 					}
 					return jsonResponse(r, fmt.Sprintf(`{"id":"container-%d"}`, children+parents)), nil
 				case strings.HasSuffix(r.URL.Path, "/media_publish"):
+					published++
 					require.NotContains(t, r.PostForm, "is_ai_generated")
 					return jsonResponse(r, `{"id":"published"}`), nil
 				default:
@@ -64,6 +65,7 @@ func TestInstagramAIGeneratedContainers(t *testing.T) {
 			_, err := tc.adapter.Publish(t.Context(), "token", "ig", req)
 			require.NoError(t, err)
 			require.Equal(t, 1, parents)
+			require.Equal(t, 1, published)
 			if tc.profile == "carousel" {
 				require.Equal(t, 2, children)
 			}

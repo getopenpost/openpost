@@ -113,10 +113,14 @@ test.describe("landing page", () => {
         await enlarge.press("Enter");
         const image = dialog.getByRole("img");
         await expect(image).toBeVisible();
-        await image.evaluate((img: HTMLImageElement) => img.decode());
-        expect(await image.evaluate((img: HTMLImageElement) => img.currentSrc)).toMatch(
-          /\/main-dark\.webp$/,
-        );
+        await expect
+          .poll(() => image.evaluate((img: HTMLImageElement) => img.currentSrc))
+          .toMatch(/\/main-dark\.webp$/);
+        // The viewer opens fitted to the screen, like a lightbox.
+        expect(
+          await image.evaluate((img) => img.getBoundingClientRect().width),
+        ).toBeLessThanOrEqual(320);
+        await dialog.getByRole("button", { name: "Zoom in" }).click();
         await image.hover();
         const { width, x } = await image.evaluate((img) => img.getBoundingClientRect().toJSON());
         expect(width).toBeGreaterThan(320);
@@ -126,6 +130,11 @@ test.describe("landing page", () => {
           .toBeLessThan(x);
         expect(await page.evaluate(() => window.scrollX)).toBe(0);
         await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await expect(enlarge).toBeFocused();
+
+        await enlarge.click();
+        await dialog.getByRole("img").click();
         await expect(dialog).toBeHidden();
         await expect(enlarge).toBeFocused();
       }

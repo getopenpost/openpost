@@ -16,7 +16,10 @@
 	import { reveal, STAGGER_MS } from '../motion/reveal';
 
 	// The docker run install from apps/docs/content/docs/self-hosting/index.mdx, wrapped narrower.
+	// `touch` keeps a pasted command working without the guide's .env step: an empty file
+	// leaves the local URL default, and OpenPost generates its secrets on first start.
 	const installCommand = [
+		'touch .env',
 		'docker volume create openpost_data',
 		'docker run -d --name openpost \\',
 		'  --restart unless-stopped -p 8080:8080 \\',

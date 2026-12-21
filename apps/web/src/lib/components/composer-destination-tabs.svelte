@@ -141,7 +141,7 @@
 				{@const custom = isCustomFor(account)}
 				{@const label = tabLabels.get(account.id) ?? accountLabel(account)}
 				{@const compact = composerPreferences.compactDestinationTabs}
-				<!-- Only what the tab cannot show: the account behind a compact avatar, and problems to fix. -->
+				<!-- Only what the tab cannot show: the account behind a compact avatar, problems to fix, and what the customized dot means. -->
 				<Tip
 					label={compact
 						? `${accountLabel(account)} · ${destinationPlatformName(account)}`
@@ -149,8 +149,16 @@
 							? m.compose_destination_issue_count_one()
 							: issues.length > 1
 								? m.common_issues({ count: issues.length })
-								: ''}
-					hint={issues.join(' ')}
+								: custom
+									? m.tip_custom_destination()
+									: ''}
+					hint={issues.length > 0
+						? issues.join(' ')
+						: custom
+							? compact
+								? `${m.tip_custom_destination()}. ${m.tip_custom_destination_hint()}`
+								: m.tip_custom_destination_hint()
+							: ''}
 				>
 					{#snippet trigger(tipProps)}
 						<TabsTrigger

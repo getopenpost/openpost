@@ -118,8 +118,9 @@ test.describe("image editor", () => {
 
       const preview = dialog.getByRole("img", { name: "Page 1 preview" });
       await expect(preview).toBeVisible();
+      // The encoded size is the only feedback for format and quality choices.
       await expect(
-        dialog.getByText(`1 ${format} file · 1080 × 1080`, { exact: true }),
+        dialog.getByText(new RegExp(`^1 ${format} file · 1080 × 1080 · [\\d,.]+ (B|KB|MB)$`)),
       ).toBeVisible();
       await expect
         .poll(() =>

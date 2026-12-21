@@ -10,7 +10,8 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { abortable } from '#lib/abortable.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatPercent } from '#lib/i18n.ts';
+	import { formatPercent, getLocaleTag } from '#lib/i18n.ts';
+	import { formatBytes } from '#lib/byte-size.ts';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import { Button } from '@openpost/ui/components/button';
@@ -109,6 +110,7 @@
 		pageIDsKey: string;
 		pages: ImageEditorRenderedPage[];
 		objectURLs: string[];
+		totalBytes: number;
 	} | null>(null);
 	let exportPreviewBusy = $state(false);
 	let exportPreviewError = $state('');
@@ -178,7 +180,13 @@
 						count: exportPages.length,
 						format: exportFormatLabel
 					});
-		return [files, exportSizeLabel].filter(Boolean).join(' · ');
+		// The encoded preview is rebuilt for every format, quality and scale change, so
+		// its size is the feedback for those choices. A PDF wraps re-encoded pages.
+		const bytes =
+			exportPreview && !exportAsPdf
+				? formatBytes(exportPreview.totalBytes, { locale: getLocaleTag() })
+				: undefined;
+		return [files, exportSizeLabel, bytes].filter(Boolean).join(' · ');
 	});
 	let resumedPageCount = $derived(Object.keys(exportSuccessfulByPage).length);
 
@@ -234,7 +242,8 @@
 				document,
 				pageIDsKey,
 				pages,
-				objectURLs
+				objectURLs,
+				totalBytes: pages.reduce((total, page) => total + page.blob.size, 0)
 			};
 		} catch (cause) {
 			if (

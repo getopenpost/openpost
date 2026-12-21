@@ -159,6 +159,24 @@ test.describe("landing page", () => {
     });
   }
 
+  test("the header star count lands without moving the navigation", async ({ page }) => {
+    let releaseCount!: () => void;
+    const countRequested = new Promise<void>((resolve) => (releaseCount = resolve));
+    await page.route("**/api/v1/github-stars", async (route) => {
+      await countRequested;
+      await route.fulfill({ json: { count: 1234 } });
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/");
+    const pill = page.getByTestId("github-star-pill");
+    await expect(pill).toBeVisible();
+    const navigation = page.getByRole("navigation", { name: "Primary navigation" });
+    const before = await navigation.boundingBox();
+    releaseCount();
+    await expect(pill).toHaveAccessibleName("OpenPost on GitHub, 1,234 stars");
+    expect((await navigation.boundingBox())?.x).toBe(before?.x);
+  });
+
   test("landing content has no automated accessibility violations", async ({ page }) => {
     await page.goto("/");
     // Hero items fade in on a full page load; measure contrast once they are fully opaque.

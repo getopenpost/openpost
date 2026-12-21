@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -107,14 +108,27 @@ export function localDocumentationCandidates(root, sourceFile, rawTarget) {
   ]);
 }
 
-export function localDocumentationTargetExists(root, sourceFile, target) {
+function pathKind(candidate, cache) {
+  if (cache?.has(candidate)) return cache.get(candidate);
+  let kind = "missing";
+  try {
+    kind = statSync(candidate).isFile() ? "file" : "other";
+  } catch {
+    kind = "missing";
+  }
+  cache?.set(candidate, kind);
+  return kind;
+}
+
+export function localDocumentationTargetExists(root, sourceFile, target, kindCache) {
   const candidates = localDocumentationCandidates(root, sourceFile, target);
   const pageLink = sourceFile.startsWith("apps/docs/content/docs/");
   return (
     candidates.length === 0 ||
-    candidates.some(
-      (candidate) => existsSync(candidate) && (!pageLink || statSync(candidate).isFile()),
-    )
+    candidates.some((candidate) => {
+      const kind = pathKind(candidate, kindCache);
+      return kind !== "missing" && (!pageLink || kind === "file");
+    })
   );
 }
 
@@ -141,6 +155,7 @@ export function unreachableDocumentationPages(
   pageFiles,
   navigationTargets,
   readPage = (file) => readFileSync(path.join(root, file), "utf8"),
+  targetsForPage = (file) => markdownTargets(readPage(file)),
 ) {
   const pages = new Set(pageFiles);
   const resolvePage = (sourceFile, target) => {
@@ -152,8 +167,12 @@ export function unreachableDocumentationPages(
   };
 
   const pending = [];
+  const seenPending = new Set();
   const queue = (file) => {
-    if (file && !pending.includes(file)) pending.push(file);
+    if (file && !seenPending.has(file)) {
+      seenPending.add(file);
+      pending.push(file);
+    }
   };
 
   queue(
@@ -169,7 +188,7 @@ export function unreachableDocumentationPages(
     if (!file || reachable.has(file)) continue;
     reachable.add(file);
 
-    for (const target of markdownTargets(readPage(file))) {
+    for (const target of targetsForPage(file)) {
       queue(resolvePage(file, target));
     }
   }
@@ -192,11 +211,38 @@ async function main() {
     .filter((file) => existsSync(path.join(repositoryRoot, file)))
     .filter((file) => !excludedPrefixes.some((prefix) => file.startsWith(prefix)));
 
+  const contentsByFile = new Map();
+  const batchSize = 64;
+  for (let i = 0; i < files.length; i += batchSize) {
+    const batch = files.slice(i, i + batchSize);
+    const contentsList = await Promise.all(
+      batch.map((file) => readFile(path.join(repositoryRoot, file), "utf8")),
+    );
+    for (let j = 0; j < batch.length; j += 1) {
+      contentsByFile.set(batch[j], contentsList[j]);
+    }
+  }
+
+  const kindCache = new Map();
+  const targetExistsCache = new Map();
+  const targetsByFile = new Map();
   const failures = [];
   for (const file of files) {
-    const contents = readFileSync(path.join(repositoryRoot, file), "utf8");
-    for (const target of markdownTargets(contents)) {
-      if (!localDocumentationTargetExists(repositoryRoot, file, target)) {
+    const targets = markdownTargets(contentsByFile.get(file));
+    targetsByFile.set(file, targets);
+    const scopeKey = file.startsWith("apps/docs/content/docs/")
+      ? `docs-page:${path.dirname(file)}`
+      : file.startsWith("apps/docs/")
+        ? `docs:${path.dirname(file)}`
+        : path.dirname(file);
+    for (const target of targets) {
+      const cacheKey = `${scopeKey}\0${target}`;
+      let exists = targetExistsCache.get(cacheKey);
+      if (exists === undefined) {
+        exists = localDocumentationTargetExists(repositoryRoot, file, target, kindCache);
+        targetExistsCache.set(cacheKey, exists);
+      }
+      if (!exists) {
         failures.push(`${file} -> ${target}`);
       }
     }
@@ -218,6 +264,8 @@ async function main() {
     repositoryRoot,
     documentationPages,
     navigationTargets,
+    (file) => contentsByFile.get(file) ?? "",
+    (file) => targetsByFile.get(file) ?? [],
   );
   failures.push(
     ...unreachablePages.map(

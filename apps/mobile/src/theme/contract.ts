@@ -135,7 +135,9 @@ export const NATIVE_COMPONENT_RECIPE_OPTIONS = {
 } as const;
 
 export type NativeComponentRecipes = {
-  readonly [Recipe in keyof typeof NATIVE_COMPONENT_RECIPE_OPTIONS]: (typeof NATIVE_COMPONENT_RECIPE_OPTIONS)[Recipe][number];
+  readonly [
+    Recipe in keyof typeof NATIVE_COMPONENT_RECIPE_OPTIONS
+  ]: (typeof NATIVE_COMPONENT_RECIPE_OPTIONS)[Recipe][number];
 };
 
 export interface NativeThemeShell {

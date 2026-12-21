@@ -23,17 +23,17 @@ function fakeGitHubBin(directory) {
 test("release notes merge fragments with Unreleased without a prepared section", () => {
   const root = mkdtempSync(path.join(tmpdir(), "openpost-release-notes-"));
   try {
-    mkdirSync(path.join(root, "changes"), { recursive: true });
+    mkdirSync(path.join(root, "docs", "changes"), { recursive: true });
     writeFileSync(
       path.join(root, "CHANGELOG.md"),
       "# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- Kept the existing item.\n\n## [1.0.0] - 2026-01-01\n\n### Fixed\n\n- Old fix.\n",
     );
     writeFileSync(
-      path.join(root, "changes", "README.md"),
+      path.join(root, "docs", "changes", "README.md"),
       "# Changes fragments\n\n### Fixed\n- Describe the user-visible fix.\n",
     );
     writeFileSync(
-      path.join(root, "changes", "123.md"),
+      path.join(root, "docs", "changes", "123.md"),
       "### Fixed\n\n- Fixed the real issue.\n\n### Changed\n\n- Changed the real workflow.\n",
     );
 
@@ -63,7 +63,7 @@ test("release notes merge fragments with Unreleased without a prepared section",
 test("release notes fail closed when there is nothing to release", () => {
   const root = mkdtempSync(path.join(tmpdir(), "openpost-release-notes-empty-"));
   try {
-    mkdirSync(path.join(root, "changes"), { recursive: true });
+    mkdirSync(path.join(root, "docs", "changes"), { recursive: true });
     writeFileSync(
       path.join(root, "CHANGELOG.md"),
       "# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n",

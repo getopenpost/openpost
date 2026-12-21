@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/openpost/backend/internal/database"
-	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -13,8 +12,7 @@ import (
 // for deletion.
 func TestMigrateFoldsAppBrandingIntoOneOrganizationProfile(t *testing.T) {
 	t.Parallel()
-	db := testdb.Open(t, testdb.NewEmptyURL(t))
-	seedV7Database(t, db, 185)
+	db := newV7Database(t, 185)
 	ctx := t.Context()
 	for _, statement := range []string{
 		`INSERT INTO users (id, email, created_at) VALUES ('user-1', 'owner@example.test', now())`,

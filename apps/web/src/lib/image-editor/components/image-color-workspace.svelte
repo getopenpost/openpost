@@ -89,14 +89,12 @@
 		...EDITOR_COLOR_ADJUSTMENT_GROUPS.map((group) => ({
 			label: group.id === 'tone' ? m.image_editor_tone() : m.image_editor_color(),
 			pageSupported: true,
-			controls: group.keys.map(
-				(key): AdjustmentControl => [
-					adjustmentLabel(key),
-					key,
-					EDITOR_COLOR_ADJUSTMENT_RANGES[key].min,
-					EDITOR_COLOR_ADJUSTMENT_RANGES[key].max
-				]
-			)
+			controls: group.keys.map((key): AdjustmentControl => [
+				adjustmentLabel(key),
+				key,
+				EDITOR_COLOR_ADJUSTMENT_RANGES[key].min,
+				EDITOR_COLOR_ADJUSTMENT_RANGES[key].max
+			])
 		})),
 		{
 			label: m.image_editor_detail(),

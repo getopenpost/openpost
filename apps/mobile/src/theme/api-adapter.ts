@@ -52,11 +52,11 @@ const ILLUSTRATION_SLOTS = new Set<NativeThemeAssetResource["slot"]>([
   "loading-illustration",
 ]);
 
-export type ApiThemeTypographyRole = components["schemas"]["ThemeTypographyRoleTokens"];
+type ApiThemeTypographyRole = components["schemas"]["ThemeTypographyRoleTokens"];
 
 // Wire types come from the generated OpenAPI contract so a domain change
 // breaks this adapter at build time instead of drifting silently.
-export type ApiThemeMotionRecipe = components["schemas"]["ThemeMotionRecipe"];
+type ApiThemeMotionRecipe = components["schemas"]["ThemeMotionRecipe"];
 
 export type ApiResolvedThemeResponse = components["schemas"]["ResolvedTheme"];
 

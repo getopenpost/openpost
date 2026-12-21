@@ -15,12 +15,10 @@ type AccountRoute = {
 	url: URL;
 	shallow: { url: URL } | null;
 };
-const route = vi.hoisted(
-	(): AccountRoute => ({
-		url: new URL('https://app.example/accounts'),
-		shallow: null
-	})
-);
+const route = vi.hoisted((): AccountRoute => ({
+	url: new URL('https://app.example/accounts'),
+	shallow: null
+}));
 const navigate = vi.hoisted(() =>
 	vi.fn(async (href: string, options?: { shallow?: boolean }) => {
 		await Promise.resolve();

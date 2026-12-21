@@ -7,7 +7,7 @@ import type {
   NativeThemeSnapshot,
 } from "./contract";
 
-export const NATIVE_MIN_TOUCH_TARGET = 48;
+const NATIVE_MIN_TOUCH_TARGET = 48;
 const ACCESSIBILITY_TEXT_LAYOUT_FONT_SCALE = 1.6;
 export const NATIVE_CONTROL_METRICS = Object.freeze({
   buttonMinHeight: NATIVE_MIN_TOUCH_TARGET,
@@ -72,21 +72,6 @@ export function buttonRadius(manifest: NativeThemeManifest): number {
   if (manifest.components.button === "precise") return manifest.shape.extraSmall;
   if (manifest.components.button === "tonal") return manifest.shape.large;
   return manifest.shape.medium;
-}
-
-export interface NativeLoadingStatePresentation {
-  readonly animationDuration: number;
-  readonly kind: NativeThemeManifest["components"]["loadingState"];
-}
-
-export function loadingStatePresentation(
-  manifest: NativeThemeManifest,
-): NativeLoadingStatePresentation {
-  const kind = manifest.components.loadingState;
-  return {
-    animationDuration: kind === "spinner" ? manifest.motion.quickMs : manifest.motion.standardMs,
-    kind,
-  };
 }
 
 export interface NativeEmptyStatePresentation {

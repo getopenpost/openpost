@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { distributionPlan } from "./release-distribution-plan.mjs";
 
@@ -41,4 +44,29 @@ test("mobile inputs include every declared local package and dependency lock", a
   for (const input of [...mobileReleasePaths, "packages/platform-text/src/text.ts"])
     expect(mobileChanged([input])).toBe(true);
   expect(mobileChanged([".github/workflows/release.yml", "apps/server/main.go"])).toBe(false);
+});
+
+test("CLI writes --json-file while emitting key=value outputs in one pass", () => {
+  const directory = mkdtempSync(join(tmpdir(), "openpost-dist-plan-"));
+  const jsonPath = join(directory, "plan.json");
+  try {
+    const result = Bun.spawnSync([
+      process.execPath,
+      "scripts/release-distribution-plan.mjs",
+      "HEAD",
+      "HEAD",
+      "--json-file",
+      jsonPath,
+    ]);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.toString().trim()).toBe("sdk=false\nn8n=false\ncli=false");
+    expect(JSON.parse(readFileSync(jsonPath, "utf8"))).toEqual({
+      sdk: false,
+      n8n: false,
+      cli: false,
+      mobile: false,
+    });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

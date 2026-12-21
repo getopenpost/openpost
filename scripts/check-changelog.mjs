@@ -10,7 +10,7 @@ import {
 import { changelogFragmentEntries, parseChangelogFragment } from "./changelog-fragments.mjs";
 
 const changelogPath = resolve("CHANGELOG.md");
-const changesDirectory = resolve("changes");
+const changesDirectory = resolve("docs", "changes");
 const errors = validateChangelog(readFileSync(changelogPath, "utf8"));
 for (const entry of changelogFragmentEntries(changesDirectory)) {
   try {
@@ -30,7 +30,7 @@ if (base && head) {
   const missing = pullRequestCommitsMissingFragments(commitsInRange(base, head));
   if (missing.length > 0) {
     const report = [
-      "feat and fix commits need a changes/<issue>.md fragment (see changes/README.md),",
+      "feat and fix commits need a docs/changes/<issue>.md fragment (see docs/changes/README.md),",
       "or a `Changelog: none` trailer when users are not affected:",
       ...missing.map((commit) => `  ${commit.hash.slice(0, 12)} ${commit.subject}`),
     ].join("\n");

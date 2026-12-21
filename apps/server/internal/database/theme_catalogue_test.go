@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/openpost/backend/internal/database"
-	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -38,8 +37,7 @@ func themeReferences(t *testing.T, db *bun.DB) ([]themeAssignment, []themeDefaul
 // given workspace assignments and organization defaults.
 func seedThemeReferences(t *testing.T, latestMigration int64, assignments []themeAssignment, defaults []themeDefault) *bun.DB {
 	t.Helper()
-	db := testdb.Open(t, testdb.NewEmptyURL(t))
-	seedV7Database(t, db, latestMigration)
+	db := newV7Database(t, latestMigration)
 	ctx := t.Context()
 
 	_, err := db.ExecContext(ctx, `INSERT INTO users (id, email, created_at) VALUES ('user-1', 'owner@example.test', now())`)

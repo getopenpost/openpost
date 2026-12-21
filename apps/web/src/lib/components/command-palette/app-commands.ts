@@ -218,16 +218,14 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				workspace,
 				workspaceLoading: workspaceCtx.loading,
 				ownsAnyOrganization: ownsAnyOrganization(workspaceCtx.workspaces)
-			}).map(
-				(destination): CommandPaletteItem => ({
-					id: `nav:settings:${destination.id}`,
-					label: destination.label,
-					icon: settingsDestinationIcons[destination.id],
-					context: settingsLabel,
-					keywords: [settingsLabel],
-					run: open(`/settings?tab=${destination.id}`)
-				})
-			)
+			}).map((destination): CommandPaletteItem => ({
+				id: `nav:settings:${destination.id}`,
+				label: destination.label,
+				icon: settingsDestinationIcons[destination.id],
+				context: settingsLabel,
+				keywords: [settingsLabel],
+				run: open(`/settings?tab=${destination.id}`)
+			}))
 		];
 
 		const create: CommandPaletteItem[] = canEdit
@@ -270,15 +268,13 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 		const workspaces: CommandPaletteItem[] = [
 			...workspaceCtx.workspaces
 				.filter((candidate) => candidate.id !== workspace?.id)
-				.map(
-					(candidate): CommandPaletteItem => ({
-						id: `workspace:switch:${candidate.id}`,
-						label: m.command_palette_switch_workspace({ name: candidate.name }),
-						icon: 'swap',
-						keywords: [candidate.name, m.sidebar_switch_workspace()],
-						run: () => switchWorkspace(candidate)
-					})
-				),
+				.map((candidate): CommandPaletteItem => ({
+					id: `workspace:switch:${candidate.id}`,
+					label: m.command_palette_switch_workspace({ name: candidate.name }),
+					icon: 'swap',
+					keywords: [candidate.name, m.sidebar_switch_workspace()],
+					run: () => switchWorkspace(candidate)
+				})),
 			{
 				id: 'workspace:settings',
 				label: m.common_workspace_settings(),

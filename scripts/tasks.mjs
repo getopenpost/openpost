@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
 
 import { mkdir, readdir, rm, stat } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 
+import { missingMobileDependencies } from "./check-mobile-install.mjs";
 import { shardRunPattern } from "./go-test-shards.mjs";
 import {
   announceDevServer,
@@ -34,6 +35,28 @@ const generateTranslations = bunRun("--filter", "@openpost/web", "generate:i18n"
 const installMobile = bun("install", "--frozen-lockfile", { cwd: "apps/mobile" });
 const mobileCheck = bunRun("check:source", { cwd: "apps/mobile" });
 
+function mobileDependenciesFresh(directory = root) {
+  const mobileDir = path.join(directory, "apps/mobile");
+  const nodeModules = path.join(mobileDir, "node_modules");
+  const expoDir = path.join(nodeModules, "expo");
+  if (!existsSync(expoDir)) return false;
+  try {
+    if (missingMobileDependencies(mobileDir).length > 0) return false;
+    const installedMtime = Math.max(statSync(nodeModules).mtimeMs, statSync(expoDir).mtimeMs);
+    for (const manifest of ["bun.lock", "package.json"]) {
+      const manifestPath = path.join(mobileDir, manifest);
+      if (existsSync(manifestPath) && statSync(manifestPath).mtimeMs > installedMtime) {
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const mobileInstallSteps = () => (mobileDependenciesFresh() ? [] : [installMobile]);
+
 const checks = {
   contracts: stage("contracts", [
     bun("scripts/check-contracts.mjs"),
@@ -45,15 +68,17 @@ const checks = {
     commandStep("bun", "run", "check", { cwd: "packages/sdk" }),
     commandStep("bun", "run", "test", { cwd: "packages/sdk" }),
     commandStep("bun", "run", "build", { cwd: "packages/sdk" }),
-    commandStep("bun", "run", "check", { cwd: "packages/cli" }),
-    commandStep("bun", "run", "test", { cwd: "packages/cli" }),
+    commandStep("bun", "check", "--no-script", { cwd: "packages/cli" }),
+    commandStep("bun", "test", { cwd: "packages/cli" }),
     commandStep("bun", "run", "build", { cwd: "packages/cli" }),
     bunTest("tests/build/npm-package-build.test.mjs"),
     bun("scripts/check-npm-package-build.mjs"),
   ]),
   "n8n-package": stage("n8n package", [
     bun("scripts/generate-selected-automation-contract.mjs", "--check"),
-    commandStep("bun", "run", "check", { cwd: "packages/n8n-nodes-openpost" }),
+    commandStep("bun", "check", "--no-script", "-p", "tsconfig.json", {
+      cwd: "packages/n8n-nodes-openpost",
+    }),
     commandStep("bun", "run", "test", { cwd: "packages/n8n-nodes-openpost" }),
     commandStep("bun", "run", "lint", { cwd: "packages/n8n-nodes-openpost" }),
     commandStep("bun", "run", "build", { cwd: "packages/n8n-nodes-openpost" }),
@@ -65,7 +90,11 @@ const checks = {
   workflows: stage("GitHub Actions workflows", [
     bun("scripts/check-automation-paths.mjs"),
     bun("scripts/check-release-workflows.mjs"),
-    go("run", "github.com/rhysd/actionlint/cmd/actionlint@v1.7.12"),
+    {
+      type: "actionlint",
+      version: "1.7.12",
+      display: "actionlint v1.7.12",
+    },
   ]),
   "mcp-registry": stage("MCP registry", [bun("scripts/check-mcp-registry.mjs")]),
   docs: stage("documentation policy", [
@@ -117,7 +146,7 @@ const checks = {
   "social-images": stage("social images", [bun("scripts/social-images/catalog.mjs", "--check")]),
   "go-reachability": stage("Go reachability", [commandStep("scripts/check-go-deadcode.sh")]),
   reachability: stage("production reachability", [
-    installMobile,
+    ...mobileInstallSteps(),
     bunX(
       "knip",
       "--config",
@@ -149,11 +178,9 @@ const checks = {
 // runs them as their own phase. Go reachability belongs to the Go quality
 // job in CI and to the full local check.
 // The contract check generates into a snapshot and never writes the checkout,
-// so read-only checks run beside it. The docs stage regenerates checked-in
-// docs outputs, so it follows them; asset surfaces scan the docs tree and
-// production reachability reads sources after it.
-const policyIndependent = [
-  "build-graph",
+// so read-only checks that neither read nor write Paraglide translations or
+// generated docs outputs run concurrently with `docs` and `translations`.
+const policyParallelWithDocs = [
   "workflows",
   "mcp-registry",
   "release-version",
@@ -164,12 +191,18 @@ const policyIndependent = [
   "provider-facts",
   "plan-catalog",
   "changelog",
-  "social-images",
   "compatibility",
   "ui-consistency",
-  "query-migration",
 ];
-const policyGroups = [["docs"], ["assets", "reachability"]];
+// These checks read generated docs outputs (or walk apps/web/src including
+// paraglide), so they run in the follow-up phase after `docs` and `translations`.
+const policyAfterDocsAndTranslations = [
+  "build-graph",
+  "social-images",
+  "query-migration",
+  "assets",
+  "reachability",
+];
 
 if (import.meta.main) {
   try {
@@ -355,23 +388,31 @@ function affectedPlan(selection) {
 
     // Run targeted scope typechecks without redundantly invoking `contracts`
     // unless contract inputs actually changed (already queued above).
+    // Independent scope typechecks (backend, cli, docs) run in parallel with
+    // frontend/marketing typechecks once translations are prepared.
     const hasFrontend = selection.scopes.includes("frontend");
     const hasMarketing = selection.scopes.includes("marketing");
+    const parallelScopeChecks = [];
     if (hasFrontend || hasMarketing) {
-      append(
-        checkPlan(
-          hasFrontend && hasMarketing
-            ? "frontend-marketing"
-            : hasFrontend
-              ? "frontend"
-              : "marketing",
-          { skipContracts: true },
-        ),
+      const webCheck = checkPlan(
+        hasFrontend && hasMarketing ? "frontend-marketing" : hasFrontend ? "frontend" : "marketing",
+        { skipContracts: true },
       );
+      if (webCheck.phases.length > 1) {
+        append(plan("check", "affected-translations", [webCheck.phases[0]]));
+        parallelScopeChecks.push(...webCheck.phases[1]);
+      } else {
+        parallelScopeChecks.push(...webCheck.phases[0]);
+      }
     }
     for (const owner of selection.scopes) {
       if (owner === "frontend" || owner === "marketing" || owner === "mobile") continue;
-      append(checkPlan(owner, { skipContracts: true }));
+      for (const items of checkPlan(owner, { skipContracts: true }).phases) {
+        parallelScopeChecks.push(...items);
+      }
+    }
+    if (parallelScopeChecks.length) {
+      append(plan("check", "affected-scopes", [parallelScopeChecks]));
     }
 
     // Run targeted tests in parallel where independent.
@@ -402,7 +443,7 @@ function affectedPlan(selection) {
     }
     for (const owner of selection.scopes) {
       if (owner === "mobile") {
-        testPhase.push(stage("mobile source checks", [installMobile, mobileCheck]));
+        testPhase.push(stage("mobile source checks", [...mobileInstallSteps(), mobileCheck]));
       } else {
         for (const items of testPlan(owner).phases) {
           testPhase.push(...items);
@@ -486,10 +527,11 @@ function formatPlan(requestedCommand, requestedScope) {
     throw unsupported(requestedCommand, requestedScope, surfaceScopes);
   }
   const check = requestedCommand === "format:check";
-  const oxfmt = (label, target, cwd, config) =>
+  const bunFmt = (label, target, cwd, config) =>
     stage(label, [
-      bunX(
-        "oxfmt",
+      bun(
+        "fmt",
+        "--no-script",
         ...(config ? ["--config", config] : []),
         check ? "--check" : "--write",
         target,
@@ -506,15 +548,15 @@ function formatPlan(requestedCommand, requestedScope) {
       },
     ]);
   const stages = {
-    frontend: oxfmt("frontend format", ".", "apps/web"),
+    frontend: bunFmt("frontend format", ".", "apps/web"),
     backend: gofmt("backend format", "apps/server"),
     cli: gofmt("CLI format", "apps/cli"),
-    marketing: oxfmt("marketing format", ".", "apps/marketing"),
-    docs: oxfmt("documentation format", "apps/docs"),
+    marketing: bunFmt("marketing format", ".", "apps/marketing"),
+    docs: bunFmt("documentation format", "apps/docs"),
   };
   if (requestedScope) return plan(requestedCommand, requestedScope, [[stages[requestedScope]]]);
   return plan(requestedCommand, undefined, [
-    [oxfmt("repository format", "."), stages.backend, stages.cli],
+    [bunFmt("repository format", "."), stages.backend, stages.cli],
   ]);
 }
 
@@ -545,7 +587,7 @@ function fallowPlan() {
         ),
       ]),
       stage("mobile audit and health", [
-        ...(!existsSync(path.join(root, "apps/mobile/node_modules/expo")) ? [installMobile] : []),
+        ...mobileInstallSteps(),
         bun("scripts/fallow-dead-code-gate.mjs", "--root", "apps/mobile", ...auditArgs),
         bunX(
           "fallow",
@@ -568,7 +610,7 @@ function lintPlan(requestedScope) {
     throw unsupported("lint", requestedScope, surfaceScopes);
   }
   const frontend = stage("frontend lint", [
-    bunX("turbo", "run", "lint:oxlint", "lint:svelte", "--filter", "@openpost/web"),
+    bunX("turbo", "run", "lint:bun", "lint:svelte", "--filter", "@openpost/web"),
   ]);
   const backend = stage("backend lint", [
     commandStep("golangci-lint", "run", "--build-tags", "dev", "./...", {
@@ -580,7 +622,7 @@ function lintPlan(requestedScope) {
     commandStep("golangci-lint", "run", "./...", { cwd: "apps/cli" }),
   ]);
   const marketing = stage("marketing lint", [
-    bunX("oxlint", "--config", "apps/web/.oxlintrc.json", "apps/marketing"),
+    bun("lint", "--no-script", "--config", "apps/web/.oxlintrc.json", "apps/marketing"),
   ]);
   const docs = checks.docs;
   const byScope = { frontend, backend, cli, marketing, docs };
@@ -623,15 +665,13 @@ function checkPlan(requestedScope, { skipContracts = false } = {}) {
 
   if (requestedScope === "frontend") {
     return plan("check", requestedScope, [
-      ...(skipContracts ? [] : [[contracts]]),
-      [translations],
+      skipContracts ? [translations] : [contracts, translations],
       [frontend],
     ]);
   }
   if (requestedScope === "frontend-marketing") {
     return plan("check", requestedScope, [
-      ...(skipContracts ? [] : [[contracts]]),
-      [translations],
+      skipContracts ? [translations] : [contracts, translations],
       [frontendAndMarketing],
     ]);
   }
@@ -643,18 +683,19 @@ function checkPlan(requestedScope, { skipContracts = false } = {}) {
     return plan("check", requestedScope, [[translations], [marketing]]);
   if (requestedScope === "docs") return plan("check", requestedScope, [[checks.docs]]);
 
-  const independent = policyIndependent.map((name) => checks[name]);
-  const policy = policyGroups.map((group) => group.map((name) => checks[name]));
+  const phaseZero = policyParallelWithDocs.map((name) => checks[name]);
+  const phaseOne = policyAfterDocsAndTranslations.map((name) => checks[name]);
   if (requestedScope === "policy") {
-    return plan("check", requestedScope, [[translations], [contracts, ...independent], ...policy]);
+    return plan("check", requestedScope, [
+      [checks.docs, translations, contracts, ...phaseZero],
+      phaseOne,
+    ]);
   }
   return plan("check", undefined, [
-    [contracts],
-    [translations],
+    [contracts, translations],
     [frontendAndMarketing, backend, cli],
-    // Policy checks rewrite Paraglide output, so they run after its readers.
-    [...independent, checks["go-reachability"]],
-    ...policy,
+    [checks.docs, ...phaseZero, checks["go-reachability"]],
+    phaseOne,
     // The production-artifact proof rebuilds both public sites, so it runs
     // after policy work instead of inside the policy aggregate.
     ...(process.env.CI || process.env.OPENPOST_CHECK_PUBLIC_ROUTES === "1"
@@ -886,6 +927,7 @@ async function runStep(step, signal) {
     );
   }
   if (step.type === "gofmt") return runGofmt(step, signal);
+  if (step.type === "actionlint") return runActionlint(step, signal);
   if (step.type === "backend-build") return runBackendBuild(signal);
   if (step.type === "postgres-check") return checkTestPostgres();
   if (step.prepareEmbed) {
@@ -950,6 +992,21 @@ async function runGofmt(step, signal) {
     return 1;
   }
   return result.status;
+}
+
+async function runActionlint(step, signal) {
+  const local = Bun.which("actionlint", { PATH: process.env.PATH });
+  if (local) {
+    const version = await capture([local, "-version"]);
+    if (version.status === 0 && version.stdout.split("\n")[0]?.trim() === step.version) {
+      return spawn([local], {}, signal);
+    }
+  }
+  return spawn(
+    ["go", "run", `github.com/rhysd/actionlint/cmd/actionlint@v${step.version}`],
+    {},
+    signal,
+  );
 }
 
 async function runBackendBuild(signal) {

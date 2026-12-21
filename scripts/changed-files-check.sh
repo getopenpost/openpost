@@ -152,12 +152,16 @@ case "$mode" in
     ;;
 esac
 
-for file in "${files[@]}"; do
-  if LC_ALL=C grep -nE '^(<<<<<<<|=======|>>>>>>>)' "$file" >/dev/null; then
-    echo "changed-files-check: unresolved conflict marker in $file" >&2
-    exit 1
-  fi
+conflict_files="$(LC_ALL=C grep -lE '^(<<<<<<<|=======|>>>>>>>)' -- "${files[@]}" || true)"
+if [ -n "$conflict_files" ]; then
+  while IFS= read -r conflict_file; do
+    [ -n "$conflict_file" ] || continue
+    echo "changed-files-check: unresolved conflict marker in $conflict_file" >&2
+  done <<< "$conflict_files"
+  exit 1
+fi
 
+for file in "${files[@]}"; do
   case "$file" in
     *.go) go_files+=("$file") ;;
     *.sh) shell_files+=("$file") ;;
@@ -199,15 +203,15 @@ if [ "${#nix_files[@]}" -gt 0 ]; then
   jobs+=("$!")
 fi
 if [ "${#root_format[@]}" -gt 0 ]; then
-  (bunx oxfmt --check --no-error-on-unmatched-pattern "${root_format[@]}") &
+  (bun fmt --no-script --check --no-error-on-unmatched-pattern "${root_format[@]}") &
   jobs+=("$!")
 fi
 if [ "${#frontend_format[@]}" -gt 0 ]; then
-  (cd apps/web && bunx oxfmt --check "${frontend_format[@]}") &
+  (cd apps/web && bun fmt --no-script --check "${frontend_format[@]}") &
   jobs+=("$!")
 fi
 if [ "${#marketing_format[@]}" -gt 0 ]; then
-  (cd apps/marketing && bunx oxfmt --check "${marketing_format[@]#apps/marketing/}") &
+  (cd apps/marketing && bun fmt --no-script --check "${marketing_format[@]#apps/marketing/}") &
   jobs+=("$!")
 fi
 

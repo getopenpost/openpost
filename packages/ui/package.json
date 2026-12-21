@@ -256,9 +256,11 @@
     "@iconify/utils": "3.1.7",
     "@sveltejs/package": "^2.5.8",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@typescript/native": "npm:typescript@7.0.2",
     "proper-lockfile": "^4.1.2",
     "svelte": "^5.57.3",
     "svelte-check": "^4.7.8",
+    "svelte2tsx": "^0.7.61",
     "typescript": "^5.9.3"
   },
   "peerDependencies": {

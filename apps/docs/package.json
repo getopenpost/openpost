@@ -4,10 +4,10 @@
   "type": "module",
   "scripts": {
     "dev": "bun run prepare && next dev --hostname 0.0.0.0 --port 4174",
-    "prepare": "bun ../../scripts/copy-docs-openapi.mjs && bun ../../scripts/sync-assets.mjs --surface docs && bun scripts/generate-api.ts && bun ../../scripts/generate-social-images.mjs --surface docs && fumadocs-mdx",
-    "build": "bun ../../scripts/check-public-telemetry-env.mjs && bun run prepare && next build && bun ../../scripts/generate-agent-surfaces.mjs --surface documentation && bun scripts/check-social-metadata-output.mjs",
+    "prepare": "bun ../../scripts/copy-docs-openapi.mjs && bun scripts/generate-api.ts && sh -c 'bun ../../scripts/sync-assets.mjs --surface docs & p1=$!; bun ../../scripts/generate-social-images.mjs --surface docs & p2=$!; fumadocs-mdx & p3=$!; wait $p1; s1=$?; wait $p2; s2=$?; wait $p3; s3=$?; exit $((s1 || s2 || s3))'",
+    "build": "bun ../../scripts/check-public-telemetry-env.mjs && bun run prepare && next build && sh -c 'bun ../../scripts/generate-agent-surfaces.mjs --surface documentation & p1=$!; bun scripts/check-social-metadata-output.mjs & p2=$!; wait $p1; s1=$?; wait $p2; s2=$?; exit $((s1 || s2))'",
     "preview": "wrangler pages dev out --compatibility-date 2026-08-06 --port 4174",
-    "check": "tsc --noEmit"
+    "check": "bun check --no-script"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",

@@ -7,11 +7,13 @@ export async function readCatalogs(root) {
   const settings = JSON.parse(
     await readFile(path.join(webRoot, "project.inlang", "settings.json"), "utf8"),
   );
-  const catalogs = new Map();
-  for (const locale of settings.locales) {
-    const content = await readFile(path.join(webRoot, "messages", `${locale}.json`), "utf8");
-    catalogs.set(locale, JSON.parse(content));
-  }
+  const entries = await Promise.all(
+    settings.locales.map(async (locale) => {
+      const content = await readFile(path.join(webRoot, "messages", `${locale}.json`), "utf8");
+      return [locale, JSON.parse(content)];
+    }),
+  );
+  const catalogs = new Map(entries);
   return { baseLocale: settings.baseLocale, catalogs };
 }
 

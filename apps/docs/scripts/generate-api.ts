@@ -3,10 +3,11 @@ import { generateFiles } from "fumadocs-openapi";
 import { openapi } from "../lib/openapi";
 
 // Subfolders contain only generated operations. Remove retired endpoints on regeneration.
-for (const entry of await readdir("./content/docs/api-reference", { withFileTypes: true })) {
-  if (entry.isDirectory())
-    await rm(`./content/docs/api-reference/${entry.name}`, { recursive: true });
-}
+await Promise.all(
+  (await readdir("./content/docs/api-reference", { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => rm(`./content/docs/api-reference/${entry.name}`, { recursive: true })),
+);
 
 await generateFiles({
   input: openapi,

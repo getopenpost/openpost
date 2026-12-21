@@ -3,27 +3,27 @@
 @import 'tw-animate-css';
 @import '@fontsource-variable/geist';
 @import '@fontsource-variable/geist-mono';
-@import '@fontsource-variable/manrope/wght.css';
-@import '@fontsource-variable/dm-sans/wght.css';
-@import '@fontsource-variable/space-grotesk/wght.css';
-@import '@fontsource-variable/playfair-display/wght.css';
-@import '@fontsource-variable/source-serif-4/wght.css';
-@import '@fontsource/anton/400.css';
-@import '@fontsource/bebas-neue/400.css';
+@import '@fontsource-variable/manrope/wght';
+@import '@fontsource-variable/dm-sans/wght';
+@import '@fontsource-variable/space-grotesk/wght';
+@import '@fontsource-variable/playfair-display/wght';
+@import '@fontsource-variable/source-serif-4/wght';
+@import '@fontsource/anton/400';
+@import '@fontsource/bebas-neue/400';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/inter-tight';
 @import '@fontsource-variable/orbitron';
-@import '@fontsource/roboto/latin-400.css';
-@import '@fontsource/roboto/latin-400-italic.css';
-@import '@fontsource/roboto/latin-500.css';
-@import '@fontsource/roboto/latin-500-italic.css';
-@import '@fontsource/roboto/latin-600.css';
-@import '@fontsource/roboto/latin-600-italic.css';
-@import '@fontsource/roboto/latin-700.css';
-@import '@fontsource/roboto/latin-700-italic.css';
-@import '@fontsource/roboto-slab/latin-400.css';
-@import '@fontsource/roboto-slab/latin-500.css';
-@import '@fontsource/roboto-slab/latin-700.css';
+@import '@fontsource/roboto/latin-400';
+@import '@fontsource/roboto/latin-400-italic';
+@import '@fontsource/roboto/latin-500';
+@import '@fontsource/roboto/latin-500-italic';
+@import '@fontsource/roboto/latin-600';
+@import '@fontsource/roboto/latin-600-italic';
+@import '@fontsource/roboto/latin-700';
+@import '@fontsource/roboto/latin-700-italic';
+@import '@fontsource/roboto-slab/latin-400';
+@import '@fontsource/roboto-slab/latin-500';
+@import '@fontsource/roboto-slab/latin-700';
 
 /* Base editor roles. Declared on :root too so shared editor-kit controls (sliders, fields) render
    correctly in the Image Editor and any surface outside the Video Editor theme scope. */

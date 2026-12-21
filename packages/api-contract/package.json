@@ -9,9 +9,6 @@
     }
   },
   "scripts": {
-    "check": "tsc --noEmit"
-  },
-  "devDependencies": {
-    "typescript": "5.9.3"
+    "check": "bun check --no-script"
   }
 }

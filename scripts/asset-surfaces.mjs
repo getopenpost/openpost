@@ -51,32 +51,43 @@ const excludedSourceDirectories = new Set([
   "build",
   "dist",
   "node_modules",
+  "paraglide",
   "public",
   "static",
 ]);
 
+const directAssetPatterns = [
+  /(?:^|[^A-Za-z0-9_./-])\/(?:docs\/)?assets\/([A-Za-z0-9_.@/-]+\.[A-Za-z0-9]+)(?=[?#"'`\s),}:]|$)/gmu,
+  /\$\{[^}]+\}assets\/([A-Za-z0-9_.@/-]+\.[A-Za-z0-9]+)(?=[?#"'`\s),}:]|$)/gmu,
+];
+
 async function listFiles(directory, { sourceTree = false } = {}) {
   if (!existsSync(directory)) return [];
+  const entries = await readdir(directory, { withFileTypes: true });
   const files = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
+  const subdirectories = [];
+  for (const entry of entries) {
     const entryPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       if (sourceTree && excludedSourceDirectories.has(entry.name)) continue;
-      files.push(...(await listFiles(entryPath, { sourceTree })));
+      subdirectories.push(entryPath);
     } else if (entry.isFile()) {
       files.push(entryPath);
     }
+  }
+  if (subdirectories.length > 0) {
+    const nested = await Promise.all(
+      subdirectories.map((subdirectory) => listFiles(subdirectory, { sourceTree })),
+    );
+    for (const group of nested) files.push(...group);
   }
   return files;
 }
 
 export function directAssetReferences(contents) {
+  if (!contents.includes("assets/")) return [];
   const references = new Set();
-  const patterns = [
-    /(?:^|[^A-Za-z0-9_./-])\/(?:docs\/)?assets\/([A-Za-z0-9_.@/-]+\.[A-Za-z0-9]+)(?=[?#"'`\s),}:]|$)/gmu,
-    /\$\{[^}]+\}assets\/([A-Za-z0-9_.@/-]+\.[A-Za-z0-9]+)(?=[?#"'`\s),}:]|$)/gmu,
-  ];
-  for (const pattern of patterns) {
+  for (const pattern of directAssetPatterns) {
     for (const match of contents.matchAll(pattern)) references.add(match[1]);
   }
   return [...references].sort();
@@ -86,13 +97,19 @@ async function sourceReferences(surface, root = repositoryRoot) {
   const configuredRoots = surfaceSourceDirectories[surface].map((directory) =>
     path.join(root, path.relative(repositoryRoot, directory)),
   );
+  const fileLists = await Promise.all(
+    configuredRoots.map((directory) => listFiles(directory, { sourceTree: true })),
+  );
+  const files = fileLists.flat().filter((file) => sourceExtensions.has(path.extname(file)));
   const references = new Set();
-  for (const directory of configuredRoots) {
-    for (const file of await listFiles(directory, { sourceTree: true })) {
-      if (!sourceExtensions.has(path.extname(file))) continue;
-      const contents = await readFile(file, "utf8");
-      for (const reference of directAssetReferences(contents)) {
-        references.add(reference);
+  const batchSize = 64;
+  for (let i = 0; i < files.length; i += batchSize) {
+    const batch = files.slice(i, i + batchSize);
+    const contentsList = await Promise.all(batch.map((file) => readFile(file, "utf8")));
+    for (const contents of contentsList) {
+      if (!contents.includes("assets/")) continue;
+      for (const pattern of directAssetPatterns) {
+        for (const match of contents.matchAll(pattern)) references.add(match[1]);
       }
     }
   }
@@ -140,50 +157,70 @@ export async function validateAssetSurfaceManifest(
   root = repositoryRoot,
   surfaces = Object.keys(assetTargetDirectories),
 ) {
-  const problems = [];
   const sourceDirectory = path.join(root, "assets");
-  for (const surface of surfaces) {
-    if (!(surface in assetTargetDirectories)) {
-      problems.push(`unknown asset surface: ${surface}`);
-      continue;
-    }
-    const entries = manifest[surface];
-    if (!Array.isArray(entries) || entries.length === 0) {
-      problems.push(`${surface} must declare at least one asset`);
-      continue;
-    }
-    const seen = new Set();
-    for (const entry of entries) {
-      if (
-        typeof entry !== "string" ||
-        entry.startsWith("/") ||
-        entry.includes("..") ||
-        entry.includes("\\")
-      ) {
-        problems.push(`${surface} has an unsafe asset path: ${String(entry)}`);
-        continue;
+  const surfaceProblems = await Promise.all(
+    surfaces.map(async (surface) => {
+      const problems = [];
+      if (!(surface in assetTargetDirectories)) {
+        problems.push(`unknown asset surface: ${surface}`);
+        return problems;
       }
-      if (seen.has(entry)) problems.push(`${surface} repeats ${entry}`);
-      seen.add(entry);
-      const sourcePath = path.join(sourceDirectory, entry);
-      if (!existsSync(sourcePath) || !(await stat(sourcePath)).isFile()) {
-        problems.push(`${surface} source asset is missing: ${entry}`);
+      const entries = manifest[surface];
+      if (!Array.isArray(entries) || entries.length === 0) {
+        problems.push(`${surface} must declare at least one asset`);
+        return problems;
       }
-    }
+      const seen = new Set();
+      const validEntries = [];
+      for (const entry of entries) {
+        if (
+          typeof entry !== "string" ||
+          entry.startsWith("/") ||
+          entry.includes("..") ||
+          entry.includes("\\")
+        ) {
+          problems.push(`${surface} has an unsafe asset path: ${String(entry)}`);
+          continue;
+        }
+        if (seen.has(entry)) problems.push(`${surface} repeats ${entry}`);
+        seen.add(entry);
+        validEntries.push(entry);
+      }
 
-    const expected = await expectedSurfaceAssets(surface, root);
-    for (const reference of expected) {
-      if (!seen.has(reference)) {
-        problems.push(`${surface} references undeclared asset: ${reference}`);
+      const [missingFlags, expected] = await Promise.all([
+        Promise.all(
+          validEntries.map(async (entry) => {
+            const sourcePath = path.join(sourceDirectory, entry);
+            try {
+              return !(await stat(sourcePath)).isFile();
+            } catch {
+              return true;
+            }
+          }),
+        ),
+        expectedSurfaceAssets(surface, root),
+      ]);
+      for (let i = 0; i < validEntries.length; i += 1) {
+        if (missingFlags[i]) {
+          problems.push(`${surface} source asset is missing: ${validEntries[i]}`);
+        }
       }
-    }
-    for (const entry of seen) {
-      if (!expected.includes(entry)) {
-        problems.push(`${surface} declares unreferenced asset: ${entry}`);
+
+      const expectedSet = new Set(expected);
+      for (const reference of expected) {
+        if (!seen.has(reference)) {
+          problems.push(`${surface} references undeclared asset: ${reference}`);
+        }
       }
-    }
-  }
-  return problems;
+      for (const entry of seen) {
+        if (!expectedSet.has(entry)) {
+          problems.push(`${surface} declares unreferenced asset: ${entry}`);
+        }
+      }
+      return problems;
+    }),
+  );
+  return surfaceProblems.flat();
 }
 
 export async function validateAssetTarget(
@@ -229,16 +266,23 @@ async function sha256File(file) {
 async function assetSizeReport(manifest = assetSurfaceManifest, root = repositoryRoot) {
   const sourceDirectory = path.join(root, "assets");
   const sourceFiles = await listFiles(sourceDirectory);
-  const sourceBytes = (
-    await Promise.all(sourceFiles.map(async (file) => (await stat(file)).size))
-  ).reduce((total, size) => total + size, 0);
+  const sizeByRelative = new Map(
+    await Promise.all(
+      sourceFiles.map(async (file) => [
+        path.relative(sourceDirectory, file).split(path.sep).join("/"),
+        (await stat(file)).size,
+      ]),
+    ),
+  );
+  let sourceBytes = 0;
+  for (const size of sizeByRelative.values()) sourceBytes += size;
   const surfaceBytes = {};
   for (const [surface, entries] of Object.entries(manifest)) {
-    surfaceBytes[surface] = (
-      await Promise.all(
-        entries.map(async (file) => (await stat(path.join(sourceDirectory, file))).size),
-      )
-    ).reduce((total, size) => total + size, 0);
+    let total = 0;
+    for (const file of entries) {
+      total += sizeByRelative.get(file) ?? (await stat(path.join(sourceDirectory, file))).size;
+    }
+    surfaceBytes[surface] = total;
   }
   return {
     sourceBytes,

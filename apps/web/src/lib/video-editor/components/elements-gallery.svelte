@@ -128,29 +128,25 @@
 	const timerPresets = videoTimerPresets();
 	const searching = $derived(query.trim() !== '');
 
-	const shapeItems = SHAPE_PRESETS.map(
-		(shape): ElementItem => ({
-			id: `shape:${shape.id}`,
-			label: shape.label(),
-			kind: 'shape',
-			shape
-		})
-	);
+	const shapeItems = SHAPE_PRESETS.map((shape): ElementItem => ({
+		id: `shape:${shape.id}`,
+		label: shape.label(),
+		kind: 'shape',
+		shape
+	}));
 	const backgroundItems = $derived(
-		BACKGROUND_PRESETS.map(
-			(preset): ElementItem => ({
-				id: `background:${preset.id}`,
-				label: backgroundPresetLabel(preset.id),
-				kind: 'background',
-				presetId: preset.id,
-				background: preset.background,
-				disabledReason:
-					preset.background.kind === 'shader' &&
-					!shaderBackgroundSupport.isAvailable(preset.background.shader)
-						? m.video_editor_shader_unavailable()
-						: undefined
-			})
-		)
+		BACKGROUND_PRESETS.map((preset): ElementItem => ({
+			id: `background:${preset.id}`,
+			label: backgroundPresetLabel(preset.id),
+			kind: 'background',
+			presetId: preset.id,
+			background: preset.background,
+			disabledReason:
+				preset.background.kind === 'shader' &&
+				!shaderBackgroundSupport.isAvailable(preset.background.shader)
+					? m.video_editor_shader_unavailable()
+					: undefined
+		}))
 	);
 	const stickers = $derived.by((): readonly FluentEmojiSticker[] => {
 		if (!stickerCatalog) return [];
@@ -173,18 +169,16 @@
 					]
 				: []
 		),
-		...timerPresets.map(
-			(preset): ElementItem => ({
-				id: `timer:${preset.timer.style}:${preset.timer.direction}`,
-				label: preset.name,
-				kind: 'timer',
-				timer: preset.timer,
-				favorite: {
-					catalogId: `timer:${preset.timer.style}:${preset.timer.direction}`,
-					recipe: { kind: 'timer', timer: preset.timer }
-				}
-			})
-		)
+		...timerPresets.map((preset): ElementItem => ({
+			id: `timer:${preset.timer.style}:${preset.timer.direction}`,
+			label: preset.name,
+			kind: 'timer',
+			timer: preset.timer,
+			favorite: {
+				catalogId: `timer:${preset.timer.style}:${preset.timer.direction}`,
+				recipe: { kind: 'timer', timer: preset.timer }
+			}
+		}))
 	]);
 
 	function overview<T>(items: readonly T[], sectionId: string): readonly T[] {
@@ -192,26 +186,22 @@
 	}
 
 	const sections = $derived.by((): GallerySection<ElementItem>[] => {
-		const stickerItems = stickers.map(
-			(sticker): ElementItem => ({
-				id: `sticker:${sticker.name}`,
-				label: sticker.label,
-				kind: 'sticker',
-				sticker,
-				busy: busyIds.has(`sticker:${sticker.name}`)
-			})
-		);
-		const animationItems = lottieItems.map(
-			(animation): ElementItem => ({
-				id: `lottie:${animation.id}`,
-				label: animation.name,
-				keywords: animation.author ?? undefined,
-				kind: 'lottie',
-				animation,
-				busy: busyIds.has(`lottie:${animation.id}`),
-				failure: failures[`lottie:${animation.id}`]
-			})
-		);
+		const stickerItems = stickers.map((sticker): ElementItem => ({
+			id: `sticker:${sticker.name}`,
+			label: sticker.label,
+			kind: 'sticker',
+			sticker,
+			busy: busyIds.has(`sticker:${sticker.name}`)
+		}));
+		const animationItems = lottieItems.map((animation): ElementItem => ({
+			id: `lottie:${animation.id}`,
+			label: animation.name,
+			keywords: animation.author ?? undefined,
+			kind: 'lottie',
+			animation,
+			busy: busyIds.has(`lottie:${animation.id}`),
+			failure: failures[`lottie:${animation.id}`]
+		}));
 		return [
 			{
 				id: 'shapes',

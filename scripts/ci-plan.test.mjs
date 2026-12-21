@@ -127,7 +127,7 @@ test("changed files route to their CI paths", () => {
     },
     {
       name: "changelog entries do not force the complete matrix",
-      files: ["changes/476.md"],
+      files: ["docs/changes/476.md"],
       on: [],
       off: [
         "application",
@@ -172,7 +172,7 @@ test("changed files route to their CI paths", () => {
     },
     {
       name: "a changelog entry beside a documentation change stays on the documentation path",
-      files: ["apps/docs/content/docs/guides/publishing.mdx", "changes/476.md"],
+      files: ["apps/docs/content/docs/guides/publishing.mdx", "docs/changes/476.md"],
       on: ["documentation"],
       off: [
         "application",

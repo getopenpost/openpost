@@ -9,7 +9,6 @@ linters:
     - dupl
     - errcheck
     - gochecknoinits
-    - goconst
     - gocritic
     - gocyclo
     - godot
@@ -29,9 +28,6 @@ linters:
   settings:
     dupl:
       threshold: 100
-    goconst:
-      min-len: 3
-      min-occurrences: 3
     gocyclo:
       min-complexity: 15
     gocognit:
@@ -80,9 +76,6 @@ linters:
       - legacy
       - std-error-handling
     rules:
-      - linters:
-          - goconst
-        path: .*
       # Tests attach hooks to the DB that services already captured, which
       # WithQueryHook's clone would bypass.
       - linters:
@@ -92,7 +85,6 @@ linters:
       - linters:
           - dupl
           - errcheck
-          - goconst
           - gocyclo
           - gocognit
         path: _test\.go
@@ -118,7 +110,7 @@ issues:
   max-same-issues: 0
 formatters:
   enable:
-    - gofmt
+    # goimports checks gofmt formatting and import grouping in one pass.
     - goimports
   exclusions:
     generated: lax

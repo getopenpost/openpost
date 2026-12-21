@@ -4,14 +4,12 @@ import (
 	"testing"
 
 	"github.com/openpost/backend/internal/database"
-	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestIdentityCitextRefusesCaseDuplicatesInsteadOfMergingThem(t *testing.T) {
 	t.Parallel()
-	db := testdb.Open(t, testdb.NewEmptyURL(t))
-	seedV7Database(t, db, 184)
+	db := newV7Database(t, 184)
 	_, err := db.ExecContext(t.Context(), `INSERT INTO users (id, email, username, created_at) VALUES
 		('user-1', 'ana@example.com', 'ana', now()),
 		('user-2', 'Ana@Example.com', 'ana-b', now()),

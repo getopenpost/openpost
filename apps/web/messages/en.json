@@ -8276,6 +8276,8 @@
 	"image_editor_public_storage_local": "Saved in this browser only.",
 	"image_ai_requires_cloud": "AI images work on designs saved to OpenPost.",
 	"video_editor_assistant_hint": "Ask for edits in plain words",
+	"tip_custom_destination": "Customized for this account",
+	"tip_custom_destination_hint": "Its text or media differs from the shared post.",
 	"tip_media_limit_reached": "This post already holds {count} media items, the most it can.",
 	"tip_wait_for_uploads": "Wait for the uploads to finish.",
 	"tip_wait_for_save": "Wait for the post to finish saving.",

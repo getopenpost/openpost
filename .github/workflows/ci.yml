@@ -1154,7 +1154,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Only push events compute the next release tag from commit history.
-          fetch-depth: ${{ github.event_name == 'push' && 0 || 1 }}
+          # Quote '0' so GitHub Actions does not treat numeric 0 as falsy.
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
           sparse-checkout: |
             /*
             !/apps/web/static/image-editor-models/

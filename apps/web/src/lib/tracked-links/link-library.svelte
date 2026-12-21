@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { replaceState } from '$app/navigation';
+	import { afterNavigate, replaceState } from '$app/navigation';
 	import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
 	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	import { Badge } from '@openpost/ui/components/badge';
@@ -65,6 +65,22 @@
 	let exporting = $state(false);
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	onDestroy(() => clearTimeout(searchTimer));
+
+	// Re-sync when browser Back/Forward or a link lands back on `/analytics/links`
+	// without unmounting this component (e.g. rapid double-Back through a detail route
+	// or clicking the Links navigation item from a filtered view).
+	afterNavigate(({ type, to }) => {
+		if (type === 'enter' || to?.route.id !== '/analytics/links') return;
+		const params = new URL(location.href).searchParams;
+		const nextView = readView(params.get('origin'));
+		const nextSearch = params.get('q') ?? '';
+		const nextOffset = Math.max(0, Number(params.get('offset')) || 0);
+		clearTimeout(searchTimer);
+		view = nextView;
+		search = nextSearch;
+		applied = nextSearch;
+		offset = nextOffset;
+	});
 
 	const canEdit = $derived(workspaceCtx.currentWorkspace?.can_edit ?? false);
 	const query = createQuery(() => ({

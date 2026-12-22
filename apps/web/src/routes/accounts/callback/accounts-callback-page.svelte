@@ -13,7 +13,6 @@
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import { getPlatformName } from '#lib/utils.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		accountManagementReturnHref,
@@ -55,17 +54,6 @@
 		return allowsMultiple
 			? m.accounts_callback_choose_many_heading({ platform: platformName })
 			: m.accounts_callback_choose_heading({ platform: platformName });
-	});
-	let expiresAtLabel = $derived.by(() => {
-		if (!selection?.expires_at) return '';
-		const expiresAt = new Date(selection.expires_at);
-		if (Number.isNaN(expiresAt.getTime())) return '';
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			month: 'short',
-			day: 'numeric',
-			hour: 'numeric',
-			minute: '2-digit'
-		}).format(expiresAt);
 	});
 
 	onMount(() => {
@@ -114,9 +102,16 @@
 
 			platform = data.platform || platform;
 			selection = data;
-			selectedId = '';
-			selectedIds = [];
-			viewState = 'selection';
+			const only = data.options.length === 1 ? data.options[0].id : '';
+			selectedId = only;
+			selectedIds = only ? [only] : [];
+			if (only) {
+				// The person just approved this one account on the network, so there is nothing to choose.
+				loadingSelection = false;
+				await completeSelection();
+			} else {
+				viewState = 'selection';
+			}
 		} catch (requestError) {
 			const message =
 				requestError instanceof Error && requestError.message.trim()
@@ -152,6 +147,7 @@
 			}
 			if (!data?.workspace_id || !data.account_ids?.length) {
 				error = m.accounts_callback_selection_save_failed();
+				viewState = 'selection';
 				return;
 			}
 
@@ -184,14 +180,15 @@
 	}
 
 	function optionSubtitle(option: SelectionOption) {
-		const parts = [formatSocialAccountName(option.username, platform), option.kind ?? '']
-			.map((part) => part.trim())
-			.filter(Boolean);
-		return parts.join(' · ');
+		const username = formatSocialAccountName(option.username, platform).trim();
+		return username === optionTitle(option) ? '' : username;
 	}
 
-	function metadataEntries(option: SelectionOption) {
-		return Object.entries(option.extra ?? {}).filter(([, value]) => value);
+	// LinkedIn is the only network that offers a person and their Pages in one list.
+	function optionKind(option: SelectionOption) {
+		if (option.kind === 'Personal profile') return m.accounts_callback_linkedin_profile();
+		if (option.kind === 'Organization Page') return m.accounts_callback_linkedin_page();
+		return platformName;
 	}
 
 	function isSelected(optionId: string) {
@@ -211,21 +208,12 @@
 
 <StandaloneShell
 	title={shellTitle}
-	description={viewState === 'selection' && allowsMultiple
-		? m.accounts_callback_linkedin_selection()
-		: undefined}
 	maxWidth="lg"
 	loading={viewState === 'loading'}
 	loadingLabel={shellTitle}
 >
 	{#if viewState === 'selection'}
 		<form class="space-y-5" onsubmit={(event) => event.preventDefault()}>
-			{#if expiresAtLabel}
-				<p class="text-sm text-muted-foreground">
-					{m.accounts_callback_expires({ date: expiresAtLabel })}
-				</p>
-			{/if}
-
 			{#snippet optionCard(option: SelectionOption, multiple: boolean)}
 				<label
 					class={[
@@ -248,7 +236,7 @@
 						<SocialAccountIdentity
 							name={optionTitle(option)}
 							{platform}
-							platformLabel={platformName}
+							platformLabel={optionKind(option)}
 							avatarUrl={option.avatar_url}
 							detail={optionSubtitle(option)}
 							size="lg"
@@ -258,20 +246,11 @@
 								>{option.description}</span
 							>
 						{/if}
-						{#if metadataEntries(option).length}
-							<span class="flex flex-wrap gap-2 ps-[3.25rem] pt-1">
-								{#each metadataEntries(option) as [key, value] (key)}
-									<span class="rounded-sm bg-muted px-2 py-1 text-xs text-muted-foreground">
-										{key.replaceAll('_', ' ')}: {value}
-									</span>
-								{/each}
-							</span>
-						{/if}
 					</span>
 				</label>
 			{/snippet}
 
-			<fieldset class="space-y-3" disabled={submitting}>
+			<fieldset class="min-w-0 space-y-3" disabled={submitting}>
 				<legend class="sr-only">{m.accounts_callback_available({ platform: platformName })}</legend>
 				{#if allowsMultiple}
 					{#each options as option (option.id)}
@@ -302,7 +281,7 @@
 				<Button onclick={completeSelection} disabled={submitting || selectedCount === 0}>
 					{submitting
 						? m.accounts_callback_saving()
-						: allowsMultiple
+						: selectedCount > 1
 							? m.accounts_callback_connect_selected_many({ count: selectedCount })
 							: m.accounts_callback_connect_selected()}
 				</Button>

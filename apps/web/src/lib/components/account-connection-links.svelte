@@ -64,8 +64,11 @@
 </script>
 
 {#if options.length}
-	<Button size="sm" variant="outline" onclick={() => changeOpen(true)}
-		>{m.accounts_links_title()}</Button
+	<Button
+		size="sm"
+		variant="ghost"
+		class="-ms-2 text-muted-foreground"
+		onclick={() => changeOpen(true)}>{m.accounts_links_title()}</Button
 	>
 {/if}
 <Dialog.Root {open} onOpenChange={changeOpen}>

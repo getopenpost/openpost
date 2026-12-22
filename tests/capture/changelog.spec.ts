@@ -308,6 +308,24 @@ test("draft-dates", async ({ page, request }) => {
   });
 });
 
+test("spread-drafts", async ({ page, request }) => {
+  const { token, workspace } = await studioDrafts(request);
+  await selectDrafts(page, token, workspace);
+  await page.getByRole("button", { name: "Schedule selected" }).click();
+  const dialog = page.getByRole("dialog", { name: "Schedule drafts" });
+  const days = dialog.getByLabel("Days between posts");
+  await expect(days).toBeVisible();
+  await record(page, async () => {
+    await days.focus();
+    for (let step = 0; step < 3; step++) {
+      await page.waitForTimeout(900);
+      await days.press("ArrowUp");
+    }
+    await page.waitForTimeout(1500);
+  });
+  await expect(days).toHaveValue("4");
+});
+
 test("workflow-connection", async ({ page, request }) => {
   await openStudioPage(page, request, "/workflows/connections");
   await page.getByRole("button", { name: "Add connection", exact: true }).click();

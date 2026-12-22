@@ -807,6 +807,7 @@
 
 <DestructiveConfirmDialog
 	bind:open={revokeDialogOpen}
+	mark="stop"
 	title={m.settings_revoke_token_title()}
 	description={m.settings_revoke_token_body()}
 	confirmLabel={m.settings_revoke()}

@@ -21,7 +21,9 @@
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import PasswordField from '#lib/components/password-field.svelte';
 	import FormField from '#lib/components/form-field.svelte';
+	import ConnectStage from '#lib/components/connect-stage.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { shakeInvalid } from '@openpost/ui/motion';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
@@ -31,6 +33,7 @@
 	 */
 	interface Props {
 		open?: boolean;
+		platform: string;
 		title: string;
 		description?: string;
 		fields: CredentialField[];
@@ -48,6 +51,7 @@
 
 	let {
 		open = $bindable(false),
+		platform,
 		title,
 		description,
 		fields,
@@ -68,6 +72,10 @@
 		if (!open) touched = false;
 	});
 
+	const progress = $derived(
+		fields.filter((field) => field.value.trim()).length / Math.max(1, fields.length)
+	);
+
 	function missing(field: CredentialField) {
 		return field.value.trim() ? '' : m.accounts_field_required();
 	}
@@ -77,6 +85,7 @@
 	<Dialog.Content
 		class={`max-sm:max-w-[calc(100vw-min(2rem,10vw))] max-sm:px-[min(1rem,5vw)] ${wide ? 'sm:max-w-lg' : 'sm:max-w-md'}`}
 	>
+		<ConnectStage {platform} {progress} busy={loading} broken={Boolean(error)} />
 		<Dialog.Header class="wrap-anywhere">
 			<Dialog.Title class="pe-9">{title}</Dialog.Title>
 			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
@@ -91,8 +100,10 @@
 				touched = true;
 				const firstMissing = fields.find(missing);
 				if (firstMissing) {
-					const control = event.currentTarget.elements.namedItem(firstMissing.id);
+					const form = event.currentTarget;
+					const control = form.elements.namedItem(firstMissing.id);
 					await tick();
+					shakeInvalid(form);
 					if (control instanceof HTMLElement) control.focus();
 					return;
 				}

@@ -5,6 +5,7 @@
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
+	import DropStack from '#lib/components/drop-stack.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import CameraCapture from '#lib/components/camera-capture.svelte';
 	import StockMediaBrowser from '#lib/components/stock-media-browser.svelte';
@@ -534,11 +535,7 @@
 				<ThemeIcon role="add" class="size-4 text-primary" />
 				<span class="text-sm font-medium">{m.media_upload_add_more()}</span>
 			{:else}
-				<span
-					class="mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary/8 ring-1 ring-primary/15 transition-transform duration-200 motion-safe:group-hover:-translate-y-0.5"
-				>
-					<ThemeIcon role="upload" class="size-6 text-primary" />
-				</span>
+				<DropStack open={dragging} />
 				<span class="text-base font-semibold"
 					>{maxFiles === 1 ? m.media_upload_drop_title_one() : m.media_upload_drop_title()}</span
 				>

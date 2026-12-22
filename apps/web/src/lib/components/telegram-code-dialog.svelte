@@ -6,6 +6,7 @@
 	import type { components } from '#lib/api/types.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import CopyButton from './copy-button.svelte';
+	import ConnectStage from './connect-stage.svelte';
 	import InlineNotice from './inline-notice.svelte';
 
 	let {
@@ -72,6 +73,7 @@
 	}}
 >
 	<Dialog.Content class="sm:max-w-md">
+		<ConnectStage platform="telegram" progress={expired ? 0 : 0.5} broken={expired} />
 		<Dialog.Header>
 			<Dialog.Title>{m.accounts_telegram_title()}</Dialog.Title>
 			<Dialog.Description>{m.accounts_telegram_private_intro()}</Dialog.Description>

@@ -7,6 +7,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
+	import ConnectStage from './connect-stage.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	let {
@@ -56,6 +57,12 @@
 	}}
 >
 	<Dialog.Content class="sm:max-w-lg">
+		<ConnectStage
+			platform="telegram"
+			progress={command ? 0.75 : chatID.trim() ? 0.5 : 0}
+			busy={pending}
+			broken={Boolean(error)}
+		/>
 		<Dialog.Header>
 			<Dialog.Title>{m.accounts_telegram_title()}</Dialog.Title>
 			<Dialog.Description>{m.accounts_telegram_description()}</Dialog.Description>

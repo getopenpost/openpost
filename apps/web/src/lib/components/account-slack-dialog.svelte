@@ -52,6 +52,7 @@
 			if (!value && !loading) onClose();
 		}
 	}
+	platform="slack"
 	title={m.accounts_connect_slack()}
 	description={m.accounts_slack_help()}
 	fields={[

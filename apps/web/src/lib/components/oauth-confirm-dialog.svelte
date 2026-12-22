@@ -5,6 +5,7 @@
 	import { providerHasNativeConnection, providerReadiness } from './account-presentation';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import ConnectStage from './connect-stage.svelte';
 	import PlatformIcon from './platform-icon.svelte';
 	import ZernioMark from './zernio-mark.svelte';
 
@@ -30,6 +31,21 @@
 		canConfigure
 	}: Props = $props();
 	let instagram = $derived(provider?.platform === 'instagram');
+	/** The reader is on a way to continue, so the drawing shows the line it would draw. */
+	let reaching = $state(false);
+	const reach = {
+		onpointerover: (event: PointerEvent) => track(event.target),
+		// Opening the dialog focuses a button too. Only a keyboard visit counts as reaching for it.
+		onfocusin: (event: FocusEvent) =>
+			event.target instanceof Element &&
+			event.target.matches(':focus-visible') &&
+			track(event.target),
+		onpointerleave: () => (reaching = false)
+	};
+	function track(target: EventTarget | null) {
+		reaching =
+			target instanceof Element && target.closest('[data-connect]:not([disabled])') !== null;
+	}
 	const managed = $derived(provider?.zernio_managed);
 	const zernio = $derived(provider?.zernio_available && !managed);
 	const native = $derived(provider && providerHasNativeConnection(provider));
@@ -37,7 +53,8 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content mobileLayout={instagram ? 'sheet' : 'center'} class="sm:max-w-md">
+	<Dialog.Content mobileLayout={instagram ? 'sheet' : 'center'} class="sm:max-w-md" {...reach}>
+		{#if provider}<ConnectStage platform={provider.platform} progress={reaching ? 1 : 0} />{/if}
 		<Dialog.Header>
 			<Dialog.Title>
 				{m.accounts_oauth_confirm_title({
@@ -65,6 +82,7 @@
 						{@const direct = mode === 'instagram_login'}
 						{@const available = managed || instagramModes.includes(mode)}
 						<Button
+							data-connect
 							multiline
 							variant={direct ? 'default' : 'outline'}
 							class="min-h-11 w-full items-start gap-3 px-3 py-2.5 text-start"
@@ -89,13 +107,19 @@
 						</Button>
 					{/each}
 				{:else if native && provider}
-					<Button multiline class="min-h-11 w-full gap-3 px-3" onclick={() => onConfirm()}>
+					<Button
+						data-connect
+						multiline
+						class="min-h-11 w-full gap-3 px-3"
+						onclick={() => onConfirm()}
+					>
 						<PlatformIcon platform={provider.platform} class="size-4" />
 						{m.accounts_oauth_continue({ platform: title })}
 					</Button>
 				{/if}
 				{#if zernio}
 					<Button
+						data-connect
 						multiline
 						variant={native ? 'outline' : 'default'}
 						class={instagram
@@ -115,6 +139,7 @@
 					</Button>
 					{#if instagram}
 						<Button
+							data-connect
 							variant="ghost"
 							size="sm"
 							multiline
@@ -150,6 +175,7 @@
 			</Dialog.Close>
 			{#if !instagram && !zernio}
 				<Button
+					data-connect
 					variant="focal"
 					multiline
 					class="min-h-11 py-2 md:min-h-[var(--theme-control-height)]"

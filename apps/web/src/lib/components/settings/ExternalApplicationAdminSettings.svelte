@@ -241,6 +241,7 @@
 
 <DestructiveConfirmDialog
 	bind:open={revokeOpen}
+	mark="stop"
 	title={m.settings_external_app_revoke_title()}
 	description={m.settings_external_app_revoke_body()}
 	confirmLabel={m.settings_revoke()}

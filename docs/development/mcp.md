@@ -137,9 +137,12 @@ page, layer, and session IDs in those results are the targets for edits.
 `media_analyze` starts the editor's local source transcription and
 `media_analysis_status` reports its progress or result. Use
 `media_analysis_cancel` to stop a running transcription.
-`media_frame` decodes a source frame; `media_storyboard` samples 2 to 9
-source-video frames into a contact sheet with exact timestamps and coverage.
-Neither proves what happens between samples. `preview_render` returns an actual
+`media_frame` decodes a source frame; `media_storyboard` samples up to 48
+source-video frames into a labelled contact sheet, and `preview_storyboard`
+does the same for the composed sequence. None of them proves what happens
+between samples. `audio_analyze` measures one source's tempo, loudness, timer
+beeps, evenly spaced intervals and quiet ranges; repeat the call while it
+reports `running`. `preview_render` returns an actual
 composited Video Editor frame or rendered Image Editor page as bounded JPEG
 image content. The preview requires the current revision and does not move the
 user's view. `editor_reveal` explicitly selects an item or layer or moves the

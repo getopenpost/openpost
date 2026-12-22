@@ -191,7 +191,7 @@ func editorAssistantAllowedOperation(kind, operation string) bool {
 func editorAgentOperationNames(kind string) []string {
 	names := []string{"editor_context", "editor_reference", "editor_reveal", "preview_render", "export_start", "export_status", "export_cancel", "editor_history_inspect", "editor_history_undo", "editor_history_redo", "editor_work_status", "editor_work_cancel", "library_search", "library_inspect", "library_apply", "library_save", "style_capture", "style_preview", "style_list", "style_inspect", "style_save", "preferences_get", "preferences_set", "preferences_remove", "style_archive"}
 	if kind == "video" {
-		return append(names, "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "video_edit", "preview_audio", "export_preflight")
+		return append(names, "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "video_edit", "preview_storyboard", "preview_audio", "export_preflight")
 	}
 	return append(names, "image_inspect", "image_edit")
 }
@@ -232,7 +232,7 @@ func bindEditorAssistantArguments(args map[string]any, workspaceID, sessionID, p
 	case "library_apply", "library_save", "style_preview", "video_edit", "image_edit", "scene_analyze", "export_start", "editor_history_undo", "editor_history_redo":
 		args["project_id"] = projectID
 		args["request_id"] = requestKey
-	case "editor_reveal", "media_analyze", "media_analysis_cancel", "scene_analysis_cancel", "preview_audio", "export_preflight", "export_status", "export_cancel", "preferences_get", "style_list":
+	case "editor_reveal", "media_analyze", "media_analysis_cancel", "scene_analysis_cancel", "preview_storyboard", "preview_audio", "export_preflight", "export_status", "export_cancel", "preferences_get", "style_list":
 		args["project_id"] = projectID
 	}
 }
@@ -258,20 +258,19 @@ func (h *EditorAgentAssistantHandler) execute(ctx context.Context, userID, works
 	if !ok {
 		return nil, nil, errors.New("editor tool returned no structured result")
 	}
-	request, ok := structured["request"].(*editoragent.Request)
+	request, ok := structured["request"].(editorAgentReply)
 	if !ok {
 		data, err := json.Marshal(structured)
 		return data, nil, err
 	}
-	if request.Status == "queued" || request.Status == "leased" || request.Status == "cancel_requested" {
+	if request.pending() {
 		settled, err := h.waitForEditorRequest(ctx, request.ID, workspaceID, userID)
 		if err != nil {
 			return nil, nil, err
 		}
-		request = settled
-		wrapped = editorAgentToolResult(map[string]any{"request": request})
+		wrapped = editorAgentRequestResult(settled)
 		structured = wrapped["structuredContent"].(map[string]any)
-		request = structured["request"].(*editoragent.Request)
+		request = structured["request"].(editorAgentReply)
 	}
 	if request.Status == "failed" {
 		return request.Error, nil, nil

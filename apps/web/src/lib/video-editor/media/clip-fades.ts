@@ -95,6 +95,7 @@ function audioFadeOutCurveGain(
 	return Math.pow(1 - normalized, solveExponent(1 - x, y));
 }
 
+/** A transition draws each clip past its own edge, where it keeps the fade level of that edge. */
 export function visualClipFadeOpacityAtFrame(
 	item: Pick<
 		TimelineItem,
@@ -104,14 +105,12 @@ export function visualClipFadeOpacityAtFrame(
 	fps: number
 ): number {
 	if (item.type !== 'video' && item.type !== 'composition') return 1;
-	const localFrame = absoluteFrame - item.from;
-	if (localFrame < 0 || localFrame >= item.durationInFrames) return 0;
 	const duration = item.durationInFrames;
-	const relativeFrame = localFrame;
+	const relativeFrame = Math.min(Math.max(absoluteFrame - item.from, 0), duration - 1);
 	if (item.videoFadeOffsets) {
 		return Math.min(
-			edgeGain(localFrame / fps + item.videoFadeOffsets.in, item.fadeIn),
-			edgeGain((duration - localFrame) / fps + item.videoFadeOffsets.out, item.fadeOut)
+			edgeGain(relativeFrame / fps + item.videoFadeOffsets.in, item.fadeIn),
+			edgeGain((duration - relativeFrame) / fps + item.videoFadeOffsets.out, item.fadeOut)
 		);
 	}
 	return linearFadeGain(

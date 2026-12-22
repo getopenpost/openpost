@@ -291,7 +291,6 @@ func (l *LinkedInAdapter) ListAccountSelections(ctx context.Context, token *Toke
 		DisplayName: profile.DisplayName,
 		AvatarURL:   profile.AvatarURL,
 		Kind:        "Personal profile",
-		Description: "Publish as your LinkedIn member profile.",
 	}
 	if !l.enableOrganizations {
 		return []AccountSelectionOption{personal}, nil
@@ -415,7 +414,6 @@ func (l *LinkedInAdapter) administeredOrganizations(ctx context.Context, accessT
 			DisplayName: textutil.FirstNonEmpty(org.LocalizedName, org.VanityName, id),
 			AvatarURL:   org.LogoV2.avatarURL(),
 			Kind:        "Organization Page",
-			Description: "Publish and manage engagement as this LinkedIn Page.",
 		})
 	}
 	return options, nil

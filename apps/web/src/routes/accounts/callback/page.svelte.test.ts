@@ -89,11 +89,7 @@ describe('account OAuth callback selection flow', () => {
 			)
 			.toBeVisible();
 		await expect.element(screen.getByText('OpenPost Page')).toBeVisible();
-		expect(screen.container.textContent).toMatch(/Facebook\s*·\s*openpost\s*·\s*page/);
-		await expect.element(screen.getByText('followers: 1,240')).toBeVisible();
-		await expect
-			.element(screen.getByText(/This deadline only applies to this selection step/))
-			.toBeVisible();
+		await expect.element(screen.getByText('Facebook · openpost')).toBeVisible();
 		expect(screen.container.textContent).not.toContain('Account connected');
 		expect(mocks.goto).not.toHaveBeenCalled();
 		expect(mocks.get).toHaveBeenCalledWith('/accounts/selections/{connection_id}', {
@@ -125,6 +121,27 @@ describe('account OAuth callback selection flow', () => {
 		);
 		expect(screen.container.textContent).not.toContain('Account connected');
 		expect(screen.container.textContent).not.toContain('Create first post');
+	});
+
+	it('connects the only account the network offered without asking which one', async () => {
+		mocks.get.mockResolvedValue({
+			data: { ...pendingSelection, options: [pendingSelection.options[0]] },
+			error: null
+		});
+		setCallbackUrl('status=selection_required&platform=facebook&connection_id=conn_123');
+
+		const screen = await renderCallbackPage();
+
+		await vi.waitFor(() =>
+			expect(mocks.goto).toHaveBeenCalledWith(
+				'/?workspace_id=workspace_123&account_ids=saved_account'
+			)
+		);
+		expect(mocks.post).toHaveBeenCalledExactlyOnceWith(
+			'/accounts/selections/{connection_id}/complete',
+			{ params: { path: { connection_id: 'conn_123' } }, body: { selection_id: 'page_1' } }
+		);
+		expect(screen.container.querySelector('[role="radio"]')).toBeNull();
 	});
 
 	it('returns re-authorization to Settings instead of opening the first-use composer', async () => {

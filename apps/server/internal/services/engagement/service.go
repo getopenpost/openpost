@@ -240,6 +240,16 @@ func (s *Service) ActiveRefreshJobIDs(ctx context.Context, actor Actor, workspac
 	return ids, err
 }
 
+// collectedPosts keeps the posts whose comments OpenPost still reads. A Story
+// is gone from the network a day after it goes live. The query must join the
+// post's publication and rendition under those names.
+func collectedPosts(now time.Time) func(*bun.SelectQuery) *bun.SelectQuery {
+	return func(q *bun.SelectQuery) *bun.SelectQuery {
+		return q.Where("COALESCE(publication.actual_run_at, publication.updated_at) >= CASE WHEN rendition.profile = ? THEN ?::timestamptz ELSE ?::timestamptz END",
+			models.ContentProfileStory, now.Add(-24*time.Hour), now.Add(-90*24*time.Hour))
+	}
+}
+
 //nolint:gocyclo // Scheduling keeps capability, scope, cadence, backoff, budget, and fairness gates in one pass.
 func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, force bool) (int, error) {
 	now := s.now()
@@ -250,7 +260,7 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 		Join("LEFT JOIN engagement_sync_states AS engagement_state ON engagement_state.rendition_id = rendition.id").
 		Where("publication.workspace_id = ?", workspaceID).
 		Where("rendition.status = ? AND rendition.external_id != ''", models.RenditionStatusPublished).
-		Where("COALESCE(publication.actual_run_at, publication.updated_at) >= ?", now.Add(-90*24*time.Hour)).
+		Apply(collectedPosts(now)).
 		OrderExpr("CASE WHEN engagement_state.last_attempted_at IS NULL THEN 0 ELSE 1 END ASC").
 		Order("engagement_state.last_attempted_at ASC", "rendition.id ASC").
 		Scan(ctx)
@@ -1679,10 +1689,16 @@ func (s *Service) ListEngagementSyncStates(ctx context.Context, actor Actor, wor
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead); err != nil {
 		return nil, err
 	}
+	// Nothing retries a disconnected account or a post that is no longer
+	// collected, so a problem recorded there earlier can never clear.
 	var states []models.EngagementSyncState
 	err := s.db.NewSelect().Model(&states).
-		Where("workspace_id = ?", workspaceID).
-		Order("platform ASC", "social_account_id ASC").
+		Join("JOIN social_accounts AS account ON account.id = engagement_sync_state.social_account_id AND account.is_active").
+		Join("JOIN renditions AS rendition ON rendition.id = engagement_sync_state.rendition_id").
+		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
+		Where("engagement_sync_state.workspace_id = ?", workspaceID).
+		Apply(collectedPosts(s.now())).
+		Order("engagement_sync_state.platform ASC", "engagement_sync_state.social_account_id ASC").
 		Scan(ctx)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return states, err
@@ -1691,7 +1707,10 @@ func (s *Service) ListEngagementSyncStates(ctx context.Context, actor Actor, wor
 		states[i].Feed = "comments"
 	}
 	var feeds []models.EngagementAccountSyncState
-	if err := s.db.NewSelect().Model(&feeds).Where("workspace_id=?", workspaceID).Order("platform ASC", "social_account_id ASC", "feed ASC").Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&feeds).
+		Join("JOIN social_accounts AS account ON account.id = engagement_account_sync_state.social_account_id AND account.is_active").
+		Where("engagement_account_sync_state.workspace_id=?", workspaceID).
+		Order("engagement_account_sync_state.platform ASC", "engagement_account_sync_state.social_account_id ASC", "engagement_account_sync_state.feed ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	for _, feed := range feeds {
@@ -2092,6 +2111,10 @@ func classifyEngagementReadError(err error) (status, code, message string, caden
 	var providerErr *platform.HTTPError
 	if errors.As(err, &providerErr) {
 		switch {
+		case providerErr.StatusCode == 403 && providerErr.Code == "platform_api_error":
+			// Zernio relays a refusal of this one post, such as a private video.
+			// Signing in again would not change it.
+			return "failed", providerErr.Code, "The network does not allow reading replies to this post.", 24 * time.Hour
 		case providerErr.StatusCode == 401 || providerErr.StatusCode == 403:
 			return "permission_required", textutil.FirstNonEmpty(providerErr.Code, "authentication"), "Reconnect this account to resume engagement collection.", 24 * time.Hour
 		case providerErr.StatusCode == 404:

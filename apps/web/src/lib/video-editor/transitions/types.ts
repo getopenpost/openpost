@@ -39,6 +39,7 @@ export type BuiltinTransitionPresentation =
 	| 'dissolve'
 	| 'additiveDissolve'
 	| 'blurDissolve'
+	| 'bokehBlur'
 	| 'dipToColorDissolve'
 	| 'smoothCut'
 	| 'sparkles'

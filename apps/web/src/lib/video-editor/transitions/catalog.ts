@@ -12,6 +12,7 @@ const CURATED_TRANSITION_IDS = [
 	'iris',
 	'lensWarpZoom',
 	'blurDissolve',
+	'bokehBlur',
 	'glitch',
 	'lightLeakBurn',
 	'flip',

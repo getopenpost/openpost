@@ -47,12 +47,12 @@ var groups = []group{
 		"editor_work_status", "editor_work_cancel", "editor_history_inspect", "editor_history_undo", "editor_history_redo",
 	}},
 	{"Video editing", "Read the timeline and transcript, change the edit, preview it, and export.", []string{
-		"timeline_inspect", "item_inspect", "transcript_inspect", "video_edit", "preview_render", "preview_audio",
+		"timeline_inspect", "item_inspect", "transcript_inspect", "video_edit", "preview_render", "preview_storyboard", "preview_audio",
 		"export_preflight", "export_start", "export_status", "export_cancel",
 	}},
 	{"Source media analysis", "Transcribe and analyze source footage so an agent can find the right moment.", []string{
 		"media_library", "media_inspect", "media_search", "media_analyze", "media_analysis_status", "media_analysis_cancel",
-		"media_frame", "media_storyboard", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect",
+		"media_frame", "media_storyboard", "audio_analyze", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect",
 	}},
 	{"Image editing", "Read and change an open Image Editor design.", []string{"image_inspect", "image_edit"}},
 	{"Library, styles and preferences", "Reuse saved items and styles, and remember how the person likes to edit.", []string{

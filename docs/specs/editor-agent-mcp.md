@@ -39,10 +39,11 @@ Tools use the existing MCP discovery, query and execute entry points. Large evid
 | `project_list`, `project_create`, `project_open`                                                   | List, create and open video projects in the connected tab.                          |
 | `media_library`, `media_inspect`, `media_search`                                                   | Inspect project sources, transcript evidence, source windows and analysis coverage. |
 | `media_analyze`, `media_analysis_status`, `media_analysis_cancel`                                  | Run and inspect local source transcription.                                         |
-| `media_frame`, `media_storyboard`                                                                  | Decode source frames or a bounded contact sheet with sample timestamps.             |
+| `media_frame`, `media_storyboard`                                                                  | Decode source frames or a contact sheet of up to 48 labelled samples.               |
+| `audio_analyze`                                                                                    | Measure tempo, loudness, timer beeps, intervals, silences and sounds of one source. |
 | `scene_analyze`, `scene_analysis_status`, `scene_analysis_cancel`, `scene_search`, `scene_inspect` | Inspect locally detected and captioned source scenes with coverage and provenance.  |
 | `video_edit`, `image_edit`                                                                         | Apply an atomic batch of editor commands or typed actions.                          |
-| `preview_render`, `preview_audio`                                                                  | Inspect composed pixels or up to four seconds of the actual video audio mix.        |
+| `preview_render`, `preview_storyboard`, `preview_audio`                                            | Inspect composed frames, a sheet of the edit, or up to four seconds of its mix.     |
 | `editor_reveal`                                                                                    | Explicitly seek or select in the user's view.                                       |
 | `library_search`, `library_inspect`, `library_apply`, `library_save`                               | Find, inspect, apply and explicitly save existing recipes.                          |
 | `style_capture`, `style_preview`, `style_list`, `style_inspect`, `style_save`, `style_archive`     | Capture authored values, preview a copy and manage versioned styles.                |
@@ -83,9 +84,26 @@ Video `export_start` saves the render in the project's export storage and, by de
 
 Media insertion uses a Project Asset already available to the open project; `media.importWorkspace` adds Workspace Media to the project first, through the same import path as a video handed over from the Composer. Masks and arbitrary script execution are not advertised. Extend the catalog by registering a command that calls the owning editor action.
 
+### Inspecting long footage
+
+`media_storyboard` and `preview_storyboard` share sample selection, layout and labels (`storyboard.ts`). Both take up to 48 samples, spread over a range or given exactly (`times_seconds`, `frames`), and return one JPEG within the 768 KiB relay limit, up to 1,560 pixels on its long edge. A full sheet has 6 columns, or 8 for vertical video. Labels read `m:ss`, `h:mm:ss` past an hour, and gain tenths when samples are less than a second apart. Replies list the times or frames in reading order and name failures separately.
+
+Source samples more than 3 seconds apart show the nearest keyframe, which decodes one frame per sample at any file size, and report `keyframe_snapped`. A sample keeps its exact time when the nearest keyframe is more than half the spacing away. Explicit times always decode exactly. `preview_storyboard` renders through `TimelineFrameRenderer`, the compositor `preview_render` uses, with one renderer for the sheet. It checks the revision before every frame and fails with `stale_revision` when the editor changes.
+
+`audio_analyze` streams the source through one worker (`audio/source-analysis/`) in one-second blocks, so memory does not grow with length. It answers in the same request when it finishes within eight seconds. Otherwise it returns `status: "running"` with progress, and the same call returns the result later; `cancel: true` stops it. Results are cached in the tab by media ID, file size, content hash or modification time, and range.
+
+- Tempo comes from the beat detector the editor's beat markers use, over at most 90 seconds from the middle. `bpm_alternatives` lists half, double and triplet-related tempos that fit almost as well. `first_downbeat_seconds` is the first bar start inside `bpm_window_seconds` and assumes four beats per bar.
+- `beeps` needs no known pitch. It reports the one tone that repeats at least three times with the same pitch and length and either stands 30 dB above its band or is a pure, level tone. Notes that repeat in music can come close, so an empty list is preferred to a wrong one.
+- `intervals` groups beeps into evenly spaced runs with `period_seconds`, `count` and the `missing` times the rhythm expects. Two beeps count as a run only at a period a longer run proves.
+- `silences` are quieter than `quiet_below_lufs` (20 LU below the source's own loudness, at least -60 LUFS) for half a second or more; `sounds` are the rest.
+
+### Reply shape
+
+A reply carries `request.id`, `request.status`, and `result` or `error` when they are not empty. It does not repeat the arguments, request key, ids or timestamps the caller already has. The stored receipt keeps them for retry identity. While a request is still `queued` or `leased`, read `editor_work_status` with its id.
+
 ### Reference
 
-`editor_reference` is paged (`offset`, `limit`, default 20, at most 50) and searchable (`query` matches every word in names and descriptions; `kind` narrows to `guide`, `operation`, `action`, `command` or `recipe`). Guides cover units, batches, track stacking and the one-tab queue. `library_search` pages with `offset` and `limit`, filters by recipe `kind`, and matches every query word.
+`editor_reference` is paged (`offset`, `limit`, default 20, at most 50) and searchable (`query` matches every word in names and descriptions; `kind` narrows to `guide`, `operation`, `action`, `command` or `recipe`). Guides cover units, batches, track stacking, long footage and the one-tab queue. `library_search` pages with `offset` and `limit`, filters by recipe `kind`, and matches every query word.
 
 ### Relay, sessions and one tab for many projects
 

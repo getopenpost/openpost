@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { planCatalog } from '@openpost/plan-catalog';
 	import { Button } from '@openpost/ui/components/button';
+	import { DitherFade } from '@openpost/ui/components/dither';
 	import { appUrl } from '../_marketing';
 	import AnimatedPrice from './AnimatedPrice.svelte';
 	import { reveal, STAGGER_MS } from './motion/reveal';
@@ -29,7 +30,8 @@
 			data-plan-id={plan.id}
 			use:reveal={{ delay: index * STAGGER_MS }}
 		>
-			<article aria-labelledby={`plan-${plan.id}`}>
+			<article class:dark={plan.featured} aria-labelledby={`plan-${plan.id}`}>
+				{#if plan.featured}<DitherFade side="bottom" size="46%" color="#3f9a72" cell={3} />{/if}
 				<div class="plan-top">
 					<h3 id={`plan-${plan.id}`}>{plan.name}</h3>
 					{#if plan.featured}<span class="plan-pill">Recommended</span>{/if}
@@ -69,13 +71,19 @@
 		flex-direction: column;
 		padding: 1.5rem;
 		border: 1px solid var(--border);
-		border-radius: 1.25rem;
+		border-radius: 1rem;
 		background: var(--card);
 	}
 	.plan-card.featured article {
-		border-color: color-mix(in oklch, var(--marketing-mint-ink) 22%, transparent);
-		background: var(--marketing-mint);
-		color: var(--marketing-mint-ink);
+		position: relative;
+		isolation: isolate;
+		overflow: clip;
+		border-color: transparent;
+		background: #17402f;
+		color: #fffaf0;
+	}
+	.featured :global(.dither-fade) {
+		z-index: -1;
 	}
 	.plan-top {
 		display: flex;
@@ -93,8 +101,8 @@
 	.plan-pill {
 		padding: 0.25rem 0.625rem;
 		border-radius: 999px;
-		background: var(--marketing-mint-ink);
-		color: var(--marketing-mint);
+		background: var(--art-amber);
+		color: #2b1a05;
 		font-size: 0.8125rem;
 		font-weight: 600;
 		line-height: 1.3;
@@ -105,7 +113,7 @@
 		font-size: 0.9375rem;
 	}
 	.featured .best-for {
-		color: color-mix(in oklch, var(--marketing-mint-ink) 82%, transparent);
+		color: #fffaf0;
 	}
 	.price-line {
 		display: flex;
@@ -125,7 +133,7 @@
 		letter-spacing: normal;
 	}
 	.featured .price-line > span {
-		color: color-mix(in oklch, var(--marketing-mint-ink) 82%, transparent);
+		color: #fffaf0;
 	}
 	/* Cards end on the button. */
 	.plan-card :global(.plan-button) {
@@ -153,8 +161,8 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.featured .plan-chip {
-		background: color-mix(in oklch, var(--marketing-mint-ink) 10%, transparent);
-		color: var(--marketing-mint-ink);
+		background: #0f2e21;
+		color: #fffaf0;
 	}
 	@container (max-width: 16rem) {
 		.plan-card article {

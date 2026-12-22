@@ -148,12 +148,11 @@
 	}
 	.blog {
 		border-color: transparent;
-		background-color: var(--marketing-mint);
-		color: var(--marketing-mint-ink);
+		background-color: #5a41b4;
+		color: #fffaf0;
 	}
 	.blog .meta {
 		color: inherit;
-		opacity: 0.8;
 	}
 	.blog blockquote {
 		font-size: 20px;

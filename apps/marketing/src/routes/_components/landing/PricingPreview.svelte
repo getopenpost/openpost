@@ -25,6 +25,12 @@
 </section>
 
 <style>
+	h2 {
+		font-size: clamp(2.25rem, 4.6vw, 4.25rem);
+		font-weight: 600;
+		line-height: 1;
+		letter-spacing: -0.04em;
+	}
 	/* Shorter than section-pad: the whole section stays within one desktop screen. */
 	.pricing-preview {
 		padding-block: clamp(4rem, 6vw, 5.5rem) 0;

@@ -504,7 +504,8 @@
 	.marketing-nav {
 		container: header / inline-size;
 		border-bottom: 1px solid transparent;
-		background: var(--background);
+		/* Clear at rest, so the home page sky runs under it. */
+		background: transparent;
 		transition:
 			background-color var(--theme-duration-slow, 240ms) var(--marketing-ease-out),
 			border-color var(--theme-duration-slow, 240ms) var(--marketing-ease-out);

@@ -20,3 +20,7 @@ export type PostizSocialLogo = keyof typeof postizSocialLogos;
 export function postizSocialLogoSource(platform: PostizSocialLogo) {
 	return `/assets/postiz-socials/${postizSocialLogos[platform]}`;
 }
+
+export function hasPostizSocialLogo(platform: string): platform is PostizSocialLogo {
+	return Object.hasOwn(postizSocialLogos, platform);
+}

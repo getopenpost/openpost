@@ -1,5 +1,6 @@
 import { ALL_FORMATS, AudioSampleSink, BlobSource, Input, type InputAudioTrack } from 'mediabunny';
 import { ensureAc3DecoderForCodec } from '@openpost/editor-shared/media';
+import type { AnalysisWorkerResponse } from '../../media/analysis-worker-client';
 import { SourceAudioAnalyzer, type SourceAudioAnalysis } from './source-audio';
 
 export interface SourceAudioRequest {
@@ -8,14 +9,9 @@ export interface SourceAudioRequest {
 	endSeconds?: number;
 }
 
-export type SourceAudioResponse =
-	| { type: 'progress'; progress: number }
-	| { type: 'result'; analysis: SourceAudioAnalysis }
-	| { type: 'error'; message: string };
-
 const BLOCK_SECONDS = 1;
 
-function reply(message: SourceAudioResponse): void {
+function reply(message: AnalysisWorkerResponse<SourceAudioAnalysis>): void {
 	self.postMessage(message);
 }
 

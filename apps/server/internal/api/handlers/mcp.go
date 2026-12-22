@@ -921,6 +921,7 @@ func mcpOperationCatalog() []mcpOperationDefinition {
 		mcpMediaFrameTool(),
 		mcpMediaStoryboardTool(),
 		mcpAudioAnalyzeTool(),
+		mcpMotionAnalyzeTool(),
 		mcpSceneAnalyzeTool(),
 		mcpSceneAnalysisStatusTool(),
 		mcpSceneAnalysisCancelTool(),

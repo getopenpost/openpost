@@ -96,8 +96,11 @@ See the [Inbox guide](/guides/inbox) for network permissions and moderation.
 ## Give the CLI to an AI agent
 
 ```sh
-npx skills add https://github.com/getopenpost/openpost --skill openpost-cli
+mkdir -p ~/.agents/skills/openpost-cli
+curl -fsSL https://openpo.st/.well-known/agent-skills/openpost-cli.tar.gz | tar -xz -C ~/.agents/skills/openpost-cli
 ```
+
+If your assistant reads skills from another folder, such as `~/.claude/skills`, use that path in both commands.
 
 The `openpost-cli` skill teaches an assistant with terminal access to check context, pick a command, and read the result. If the assistant supports MCP, [MCP](/mcp) connects it to OpenPost directly.
 

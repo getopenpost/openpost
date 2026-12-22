@@ -51,10 +51,11 @@ For a self-hosted instance, replace the Hosted origin with your instance URL.
   <Step title="Add the skill.">
 
 ```sh
-npx skills add https://github.com/getopenpost/openpost --skill openpost-cli
+mkdir -p ~/.agents/skills/openpost-cli
+curl -fsSL https://openpo.st/.well-known/agent-skills/openpost-cli.tar.gz | tar -xz -C ~/.agents/skills/openpost-cli
 ```
 
-For clients that do not support `npx skills`, install the archive at [openpo.st/.well-known/agent-skills/openpost-cli.tar.gz](https://openpo.st/.well-known/agent-skills/openpost-cli.tar.gz) following the assistant's Agent Skills documentation.
+If your assistant reads skills from another folder, such as `~/.claude/skills`, use that path in both commands.
 
   </Step>
   <Step title="Check the setup.">

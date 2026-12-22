@@ -31,6 +31,29 @@ function partDigest(part: readonly object[]): Promise<string> {
 	return digest;
 }
 
+/**
+ * The open sequence is read from the live stores. Its stored copy is refreshed
+ * by each autosave, which is not an edit, so only its own settings count here.
+ */
+function authoredCompositions() {
+	const activeID = sequenceStore.activeSequenceId;
+	return sequenceStore.compositions.map((composition) => {
+		if (composition.id !== activeID) return $state.snapshot(composition);
+		const { id, name, fps, width, height, backgroundColor, compositionControls, reusableHold } =
+			composition;
+		return $state.snapshot({
+			id,
+			name,
+			fps,
+			width,
+			height,
+			backgroundColor,
+			compositionControls,
+			reusableHold
+		});
+	});
+}
+
 /** Authored state other than the active timeline's raw collections. */
 function documentFields() {
 	const project = editorSession.project;
@@ -46,11 +69,12 @@ function documentFields() {
 				}
 			: null,
 		media: $state.snapshot(mediaPool.mediaList.map(({ fileHandle: _handle, ...media }) => media)),
-		compositions: $state.snapshot(sequenceStore.compositions),
+		compositions: authoredCompositions(),
 		sequence_id: sequenceStore.activeSequenceId ?? 'root',
 		fps: timelineStore.fps,
 		in_point: timelineStore.inPoint,
 		out_point: timelineStore.outPoint,
+		pointer_tracks: $state.snapshot(timelineStore.pointerTracks),
 		master_volume_db: timelineStore.masterVolumeDb,
 		master_muted: timelineStore.masterMuted,
 		bus_audio_eq: $state.snapshot(timelineStore.busAudioEq)

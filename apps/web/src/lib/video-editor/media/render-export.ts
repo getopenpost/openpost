@@ -974,8 +974,13 @@ export async function renderMultiTrackVideoArtifact(
 		if (!hasAudio || !audioSource) return;
 		const source = audioSource;
 		try {
-			await feedMixedAudio(source, mixEntries, audioDurationSeconds, options.signal, (progress) =>
-				report(options, 'encoding', Math.round(progress * totalFrames), totalFrames)
+			// Sound encodes beside the frames, so the frames alone report progress.
+			await feedMixedAudio(
+				source,
+				mixEntries,
+				audioDurationSeconds,
+				options.signal,
+				() => undefined
 			);
 		} finally {
 			source.close();

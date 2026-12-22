@@ -10,6 +10,8 @@ import { commandHistory } from '#lib/video-editor/timeline/commands/command-stor
 import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 import { buildTextStylePresetTemplate } from '#lib/video-editor/typography/text-style-presets.ts';
 import { getTextItemSpans } from '#lib/video-editor/typography/text-item-spans.ts';
+import { createSequence, switchSequence } from '#lib/video-editor/sequences/sequence-actions.ts';
+import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 import { defineEditorCommand } from '#lib/video-editor/commands/types.ts';
 import { addMarker } from '#lib/video-editor/timeline/actions/items.ts';
@@ -389,6 +391,21 @@ it('edits the current revision when none is named and still rejects a stale one'
 	expect(timelineStore.tracks[0]?.locked).toBe(false);
 	expect(await lockTrack({})).toMatchObject({ status: 'committed' });
 	expect(timelineStore.tracks[0]?.locked).toBe(true);
+});
+
+it('keeps the revision of an edited sequence when an autosave stores it', async () => {
+	sequenceStore.load(
+		{ tracks: [track], items: [] },
+		{ width: 1920, height: 1080, fps: 30, backgroundColor: '#000000' }
+	);
+	switchSequence(createSequence('Second cut'));
+	expect(sequenceStore.activeSequenceId).not.toBeNull();
+	load([textItem({})]);
+	const edited = await videoAgentRevision();
+	sequenceStore.projectTimeline();
+	expect(await videoAgentRevision()).toBe(edited);
+	timelineStore.setAll({ tracks: [track], items: [textItem({ text: 'New' })], fps: 30 });
+	expect(await videoAgentRevision()).not.toBe(edited);
 });
 
 it('export_start names the blocker instead of starting an export that cannot finish', async () => {

@@ -88,8 +88,9 @@ export type { RenderedExportArtifact, RenderExportResult };
 import type { InstantPlan } from '../export/instant-plan';
 import { copyPackets, PacketCopyError, type PacketCopySource } from '../export/packet-copy';
 import { renderVideoBitrate } from '../export/render-bitrate';
-import { createOutputFormat } from '../export/container-formats';
+import { createOutputFormat, defaultAudioCodecFor } from '../export/container-formats';
 import { applyCompositionControlOverrides } from '../sequences/composition-controls';
+import { ensureAudioEncoder } from './audio-encoders';
 import { ensureProResDecoderForCodec } from './prores-decoder';
 import { ensureAc3DecoderForCodec } from '@openpost/editor-shared/media';
 import {
@@ -944,8 +945,10 @@ export async function renderMultiTrackVideoArtifact(
 
 	let audioSource: AudioSampleSource | null = null;
 	if (hasAudio) {
+		const audioCodec = defaultAudioCodecFor(format);
+		await ensureAudioEncoder(audioCodec);
 		audioSource = new AudioSampleSource({
-			codec: format === 'webm' || format === 'mkv' ? 'opus' : 'aac',
+			codec: audioCodec,
 			bitrate: MIX_AUDIO_BITRATE
 		});
 		output.addAudioTrack(audioSource);
@@ -1250,6 +1253,7 @@ export async function renderTimelineAudioArtifact(
 	const artifactTarget = await createArtifactTarget(format.mimeType, options.format);
 	const output = new Output({ format, target: artifactTarget.target });
 	const codec = options.format === 'mp3' ? 'mp3' : options.format === 'aac' ? 'aac' : 'pcm-s16';
+	await ensureAudioEncoder(codec);
 	const source = new AudioSampleSource({
 		codec,
 		bitrate: options.format === 'wav' ? undefined : MIX_AUDIO_BITRATE

@@ -131,6 +131,7 @@
         "@iconify-json/fluent-emoji-flat": "1.2.6",
         "@imgly/background-removal": "1.7.0",
         "@lottiefiles/dotlottie-web": "0.76.0",
+        "@mediabunny/aac-encoder": "1.54.0",
         "@mediabunny/ac3": "1.54.0",
         "@mediabunny/prores": "1.54.0",
         "@noble/hashes": "1.8.0",

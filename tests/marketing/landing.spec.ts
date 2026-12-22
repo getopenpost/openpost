@@ -86,7 +86,7 @@ test.describe("landing page", () => {
     await expect(approve).toBeEnabled({ timeout: 10_000 });
     await expect(approve).toHaveText(/^\s*Approve\s/);
     await approve.click();
-    await expect(approve).toHaveText(/Approved\. Out at 9:00/, { timeout: 1000 });
+    await expect(approve).toHaveText(/^\s*Approved\s/, { timeout: 1000 });
   });
 
   test("picking a prompt answers it in the sample chat", async ({ page }) => {

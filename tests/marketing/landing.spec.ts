@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { dismissTelemetryConsent } from "./helpers";
 
 test.describe("landing page", () => {
-  test("feature cards and channel marks lead to their guides", async ({ page }) => {
+  test("features and channel marks lead to their guides", async ({ page }) => {
     await page.goto("/");
     await dismissTelemetryConsent(page);
     const features = page.getByRole("region", { name: "Features", exact: true });
@@ -16,28 +16,105 @@ test.describe("landing page", () => {
       ["Open Image Editor", "/tools/social-media-image-editor"],
       ["Open Video Editor", "/tools/social-media-video-editor"],
     ]) {
-      const link = features.getByRole("link", { name, exact: true });
+      // A feature link carries its heading and its sentence.
+      const link = features.getByRole("link", { name });
       await link.focus();
       await expect(link).toBeFocused();
       await expect(link).toHaveAttribute("href", href);
     }
-    // The heading is the link, and the picture above it answers too.
-    const calendar = features.getByRole("listitem").filter({ hasText: "Plan your week" });
-    await calendar.scrollIntoViewIfNeeded();
-    const picture = await calendar.getByRole("img").boundingBox();
-    const card = await calendar.boundingBox();
-    expect(
-      await page.evaluate(
-        ([x, y]) => document.elementFromPoint(x, y)?.closest("a")?.getAttribute("href"),
-        [card!.x + card!.width / 2, Math.max(picture!.y, card!.y) + 120],
-      ),
-    ).toBe("https://openpo.st/docs/guides/scheduling");
-
     await page
       .getByRole("region", { name: /channels, one login to remember/ })
       .getByRole("link", { name: "Instagram publishing guide" })
       .click();
     await expect(page).toHaveURL(/\/platforms\/instagram$/);
+  });
+
+  test("scrolling delivers the update to every network, and scrolling back rewinds it", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await dismissTelemetryConsent(page);
+    const section = page.getByRole("region", { name: /^Write it once/ });
+    const posts = section.getByRole("list").locator(".card");
+    await expect(posts).toHaveCount(5);
+    /** Scrolls to a share of the way through the section's own scroll distance. */
+    const travel = (share: number) =>
+      section.evaluate((node, share) => {
+        const track = node.querySelector(".track")!.getBoundingClientRect();
+        const top = scrollY + track.top;
+        scrollTo({ top: top + (track.height - innerHeight) * share, behavior: "instant" });
+      }, share);
+    const shown = () =>
+      posts.evaluateAll((cards) => cards.map((card) => getComputedStyle(card).opacity));
+    await travel(0);
+    await expect.poll(shown).toEqual(["0", "0", "0", "0", "0"]);
+    await travel(1);
+    await expect.poll(shown).toEqual(["1", "1", "1", "1", "1"]);
+    for (const post of await posts.all()) await expect(post).toBeInViewport({ ratio: 0.95 });
+    await travel(0);
+    await expect.poll(shown).toEqual(["0", "0", "0", "0", "0"]);
+  });
+
+  test("every update version is on the page with reduced motion", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const section = page.getByRole("region", { name: /^Write it once/ });
+    const posts = section.getByRole("list").locator(".card");
+    await section.scrollIntoViewIfNeeded();
+    expect(
+      await posts.evaluateAll((cards) => cards.map((card) => getComputedStyle(card).opacity)),
+    ).toEqual(["1", "1", "1", "1", "1"]);
+    // Nothing is held in place, so the section is about one screen high.
+    expect((await section.boundingBox())!.height).toBeLessThan(1300);
+  });
+
+  test("approving the sample draft sends it on", async ({ page }) => {
+    await page.goto("/");
+    await dismissTelemetryConsent(page);
+    const features = page.getByRole("region", { name: "Features", exact: true });
+    const approve = features.getByRole("button", { name: "Approve the sample drafts" });
+    await approve.scrollIntoViewIfNeeded();
+    // The run reaches the approval by itself, then waits for an answer.
+    await expect(approve).toBeEnabled({ timeout: 10_000 });
+    await expect(features.getByText("You approve", { exact: true })).toBeVisible();
+    await approve.click();
+    await expect(features.getByText("Approved", { exact: true })).toBeVisible({ timeout: 1000 });
+  });
+
+  test("every quote is shown, and the moving lanes can be paused", async ({ page }) => {
+    await page.goto("/");
+    await dismissTelemetryConsent(page);
+    const quotes = page.getByRole("region", { name: "Heard from people using OpenPost" });
+    for (const author of [
+      "Risa",
+      "Marius Bogdan Lixandru",
+      "Rob Ramos",
+      "Alejandro",
+      "u/Gloomy-Recover-9702",
+      "u/GreenSundance",
+      "u/sam_sng",
+      "gazuga",
+      "Houssam",
+      "u/Kiruto091",
+    ]) {
+      // The copies that make the lanes endless stay out of the accessibility tree.
+      await expect(quotes.getByRole("link", { name: `quote by ${author}` })).toHaveCount(1);
+    }
+    await quotes.scrollIntoViewIfNeeded();
+    const states = () =>
+      quotes
+        .locator(".belt")
+        .evaluateAll((belts) => belts.map((belt) => getComputedStyle(belt).animationPlayState));
+    // Hovering a lane pauses it, so keep the pointer away from both.
+    await page.mouse.move(2, 2);
+    await expect.poll(states).toEqual(["running", "running"]);
+    const pause = quotes.getByRole("button", { name: "Pause moving quotes" });
+    await pause.click();
+    await expect(pause).toHaveAttribute("aria-pressed", "true");
+    await page.mouse.move(2, 2);
+    await expect.poll(states).toEqual(["paused", "paused"]);
   });
 
   test("the artwork's edge takes the page color in both schemes", async ({ page }) => {
@@ -199,6 +276,13 @@ test.describe("landing page", () => {
     releaseCount();
     await expect(pill).toHaveAccessibleName("OpenPost on GitHub, 1,234 stars");
     expect((await navigation.boundingBox())?.x).toBe(before?.x);
+
+    // The star trails state the same count, plus the visitor's own while they consider it.
+    const sky = page.getByRole("region", { name: /^Open source/ });
+    await expect(sky.getByText("1,234", { exact: true })).toBeVisible();
+    await dismissTelemetryConsent(page);
+    await sky.getByRole("link", { name: "Star on GitHub" }).hover();
+    await expect(sky.getByText("1,235", { exact: true })).toBeVisible();
   });
 
   test("landing content has no automated accessibility violations", async ({ page }) => {

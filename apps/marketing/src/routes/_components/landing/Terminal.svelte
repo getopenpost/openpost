@@ -45,8 +45,8 @@
 		padding: 1.5rem;
 		background: #1a1613;
 		color: #f5eee6;
-		font-size: 0.9375rem;
-		line-height: 1.75;
+		font-size: clamp(0.9375rem, 1.25vw, 1.125rem);
+		line-height: 1.8;
 	}
 	.focus-ring:focus-visible {
 		box-shadow: inset 0 0 0 2px var(--ring);

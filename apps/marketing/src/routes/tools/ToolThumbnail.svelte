@@ -13,7 +13,7 @@
 		WandSparkles
 	} from '@lucide/svelte';
 	import { browserExtensions, previewTools, mediaToolThumbnailTone } from '@openpost/social-images';
-	import { PlatformGlyph } from '@openpost/social-preview';
+	import PlatformGlyph from '../_components/PlatformGlyph.svelte';
 	import ThemeImage from '../_components/ThemeImage.svelte';
 	import MediaToolThumbnail from './MediaToolThumbnail.svelte';
 	import type { MarketingToolSlug } from '../_marketing';

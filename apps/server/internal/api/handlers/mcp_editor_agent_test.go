@@ -324,17 +324,23 @@ func TestStoryboardAndAudioToolsReachTheConnectedEditor(t *testing.T) {
 	if reply["result"].(map[string]any)["progress"] != 0.4 {
 		t.Fatalf("audio reply = %v", reply)
 	}
+	arguments, reply, _ = callEditorToolAsBrowser(t, "motion_analyze", map[string]any{"media_id": "take", "start_seconds": 1700.0},
+		`{"status":"completed","ranges":[{"kind":"steady","start_seconds":1944,"end_seconds":1996,"motion_percent":5.1}]}`, `{}`)
+	if arguments["start_seconds"] != 1700.0 || reply["result"].(map[string]any)["ranges"].([]any)[0].(map[string]any)["kind"] != "steady" {
+		t.Fatalf("motion arguments = %v, reply = %v", arguments, reply)
+	}
 
 	for name, args := range map[string]map[string]any{
 		"media_storyboard":   {"workspace_id": "ws", "session_id": "s", "media_id": "take", "samples": float64(49)},
 		"preview_storyboard": {"workspace_id": "ws", "session_id": "s", "project_id": "p", "expected_revision": "r", "frames": []any{1.5}},
 		"audio_analyze":      {"workspace_id": "ws", "session_id": "s"},
+		"motion_analyze":     {"workspace_id": "ws", "session_id": "s"},
 	} {
 		if validateMCPToolArguments(name, args) == nil {
 			t.Fatalf("%s accepted %v", name, args)
 		}
 	}
-	for _, name := range []string{"preview_storyboard", "audio_analyze"} {
+	for _, name := range []string{"preview_storyboard", "audio_analyze", "motion_analyze"} {
 		if editorAgentKindCompatible(name, "image") || !editorAssistantAllowedOperation("video", name) {
 			t.Fatalf("%s is a Video Editor operation the Assistant can use", name)
 		}

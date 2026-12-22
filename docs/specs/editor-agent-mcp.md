@@ -42,6 +42,7 @@ Tools use the existing MCP discovery, query and execute entry points. Large evid
 | `media_analyze`, `media_analysis_status`, `media_analysis_cancel`                                  | Run and inspect local source transcription.                                         |
 | `media_frame`, `media_storyboard`                                                                  | Decode source frames or a contact sheet of up to 48 labelled samples.               |
 | `audio_analyze`                                                                                    | Measure tempo, loudness, timer beeps, intervals, silences and sounds of one source. |
+| `motion_analyze`                                                                                   | Find when one source is still, moves steadily, or changes across the picture.       |
 | `scene_analyze`, `scene_analysis_status`, `scene_analysis_cancel`, `scene_search`, `scene_inspect` | Inspect locally detected and captioned source scenes with coverage and provenance.  |
 | `video_edit`, `image_edit`                                                                         | Apply an atomic batch of editor commands or typed actions.                          |
 | `preview_render`, `preview_storyboard`, `preview_audio`                                            | Inspect composed frames, a sheet of the edit, or up to four seconds of its mix.     |
@@ -97,6 +98,12 @@ Source samples more than 3 seconds apart show the nearest keyframe, which decode
 - `beeps` needs no known pitch. It reports the one tone that repeats at least three times with the same pitch and length and either stands 30 dB above its band or is a pure, level tone. Notes that repeat in music can come close, so an empty list is preferred to a wrong one.
 - `intervals` groups beeps into evenly spaced runs with `period_seconds`, `count` and the `missing` times the rhythm expects. Two beeps count as a run only at a period a longer run proves.
 - `silences` are quieter than `quiet_below_lufs` (20 LU below the source's own loudness, at least -60 LUFS) for half a second or more; `sounds` are the rest.
+
+`motion_analyze` runs through the same jobs (`analysis-jobs.ts`), so it waits, reports progress, caches and cancels the same way, and only one analysis decodes at a time. Its worker (`media/source-motion/`) looks at about one keyframe per second, scaled to 96 pixels on the long edge, and keeps only the previous grey frame. Keyframes go to one native decoder in batches, because Mediabunny's sinks flush between keyframes and take three times longer. When the keyframes are typically more than 4 seconds apart, it decodes the exact frame of every second instead, for ranges up to 20 minutes. Longer ranges stay on keyframes; `sample_seconds` gives the real spacing.
+
+- Motion is the percent of pixels whose grey level changed by more than 18 of 255 since the previous sample. An empty room measures up to 0.3, a talking head 0.5 to 3, exercise 1.5 to 10, and someone passing the camera 13 to 60.
+- `ranges` cover the whole request in order. `still` is up to `still_below_percent`: 0.4, or more when the calm half of the picture shows an even noise floor. `large` starts at `large_from_percent`: 2.5 times the typical movement, between 12 and 25. Still and steady ranges last at least 3 seconds and gaps shorter than that are joined. A lone large sample counts only from 25, as in a hard cut.
+- `pauses` are at least 2 seconds inside a steady range where motion falls below 40% of that range's median.
 
 ### Reply shape
 

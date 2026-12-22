@@ -4,6 +4,27 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.25.0] - 2026-12-22
+
+### Fixed
+
+- "Try again" after a slow checkout confirmation now checks your access again instead of opening a second payment. Closing Paddle's window after paying no longer says checkout was closed.
+- **Collection issues** in the Inbox no longer lists disconnected accounts, expired Stories or posts older than 90 days. Nothing could clear those entries.
+- When a network refuses to share replies through Zernio, the Inbox now says so instead of reporting that the network could not be reached.
+- Enlarged product screenshots zoom smoothly out of the page and open fitted to your screen again. Use Zoom in to pan across details; click the screenshot or press Esc to close.
+- The Image Editor export dialog shows the encoded file size again, so quality and format changes have visible feedback.
+- Hovering a composer account tab with its own edits explains the dot again: its text or media differs from the shared post.
+- What’s new keeps the release you were reading in view while it closes, then opens at the newest release next time.
+- Video Editor voice generation shows the first model download size before you generate, like music and transcription.
+
+### Changed
+
+- Hosted no longer shows Zernio key setup on the Accounts page. OpenPost runs that connection for every workspace.
+
+### Added
+
+- Turn on “AI-generated content” to add Meta’s AI info label to Instagram feed images, carousels, Reels and trial Reels, or to Facebook Reels.
+
 ## [9.24.0] - 2026-12-21
 
 ### Added

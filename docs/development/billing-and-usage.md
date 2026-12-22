@@ -129,7 +129,7 @@ Webhooks may be duplicated or arrive out of order. The worker therefore retrieve
 
 ## Rotating the Paddle API key
 
-Paddle API keys expire, after 90 days by default and one year at most. An expired key cannot be extended. Webhooks still arrive because they use a separate secret, but every `billing_paddle_webhook` job fails with `request_error.forbidden` and paid checkouts never gain access. Record the expiry date when you create a key, and replace it before then.
+Paddle API keys expire after 90 days unless you choose another date or no expiry when you create them. An expired key cannot be extended. Webhooks still arrive because they use a separate secret, but every `billing_paddle_webhook` job fails with `request_error.forbidden` and paid checkouts never gain access. Create the production key without an expiry, or record the date and replace the key before then.
 
 The key needs read access to customers, subscriptions and transactions, plus write access to subscriptions and customer portal sessions. Set the new key on web and worker and restart both. To recover checkouts that failed in the meantime, first cancel any duplicate subscriptions in Paddle, then reset the failed `billing_paddle_webhook` jobs for the subscription you kept: `status` to `pending`, `attempts` to `0`, and `run_at` to the current time.
 

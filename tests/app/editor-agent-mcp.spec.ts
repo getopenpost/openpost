@@ -668,7 +668,7 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
     format: "webm",
   });
   expect(videoExport.request.status, JSON.stringify(videoExport.request.error)).toBe("completed");
-  const videoExportID = videoExport.request.result.id;
+  const videoExportID = videoExport.request.result.export_id;
   await expect
     .poll(
       async () => {

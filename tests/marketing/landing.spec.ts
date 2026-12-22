@@ -89,26 +89,25 @@ test.describe("landing page", () => {
     await expect(approve).toHaveText(/^\s*Approved\s/, { timeout: 1000 });
   });
 
-  test("picking a prompt answers it in the sample chat", async ({ page }) => {
+  test("picking a prompt opens that chat and answers it", async ({ page }) => {
     await page.goto("/");
     await dismissTelemetryConsent(page);
     const section = page.getByRole("region", { name: "Tell Claude or ChatGPT what to post" });
-    const chat = section.getByRole("group", { name: "Sample chat" });
+    const chat = section.getByRole("group", { name: /^Chat with/ });
     const prompt = section.getByRole("button", { name: "What’s empty next week?" });
     await chat.scrollIntoViewIfNeeded();
     await expect(chat).toHaveAttribute("data-live");
     await prompt.click();
     await expect(prompt).toHaveAttribute("aria-pressed", "true");
     const answer = chat.getByText("Tuesday and Thursday were empty.");
-    // The steps come first, then the answer.
+    await expect(chat).toHaveAccessibleName("Chat with Claude");
+    // The prompt is typed and worked on first, then the answer comes.
     await expect(answer).toHaveCSS("opacity", "0");
-    await expect(answer).toHaveCSS("opacity", "1", { timeout: 8000 });
-    await chat.getByRole("button", { name: "Claude" }).click();
-    await expect(chat.getByRole("button", { name: "Claude" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(answer).toBeVisible();
+    await expect(answer).toHaveCSS("opacity", "1", { timeout: 15_000 });
+    // A picked chat stays open, and picking another one can interrupt it.
+    await section.getByRole("button", { name: "Which post did best last month?" }).click();
+    await expect(chat).toHaveAccessibleName("Chat with ChatGPT");
+    await expect(answer).toHaveCount(0);
   });
 
   test("the sample video plays, pauses and stays where it was dragged", async ({ page }) => {

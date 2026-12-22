@@ -1,8 +1,21 @@
-import { timerTiming } from './timer';
-import type { MixEntry } from '../media/mix-types';
+import { timerTiming, type TimerSettings } from './timer';
+import type { MixEntry, MixTone } from '../media/mix-types';
 import type { TimelineItem, TimelineTrack } from '../project/types';
-const TONE_SECONDS = 0.12;
-const TONE_FREQUENCY = 880;
+
+/**
+ * The beep of a timer style. The disc plays three equal beeps just after the digits change; the
+ * other styles beep on the change and end on a higher tone while they hold the finish.
+ */
+function timerTone(settings: TimerSettings): MixTone & { delay: number; finish: boolean } {
+	const disc = settings.style === 'disc';
+	return {
+		frequency: settings.toneFrequency ?? (disc ? 1335 : 880),
+		seconds: settings.toneSeconds ?? (disc ? 0.24 : 0.12),
+		volume: settings.toneVolume ?? (disc ? 0.22 : 0.2),
+		delay: disc ? 0.12 : 0,
+		finish: !disc && (settings.finishHoldSeconds ?? 0) > 0
+	};
+}
 
 export function timerAudioEntries(
 	item: TimelineItem,
@@ -11,19 +24,21 @@ export function timerAudioEntries(
 ): MixEntry[] {
 	if (!item.timer?.warningSound) return [];
 	const duration = timerTiming(item.timer, item.durationInFrames, fps).activeFrames / fps;
-	const cues = (item.timer.finishHoldSeconds ?? 0) > 0 ? [3, 2, 1, 0] : [3, 2, 1];
+	const { delay, finish, ...tone } = timerTone(item.timer);
+	const cues = finish ? [3, 2, 1, 0] : [3, 2, 1];
 	return cues
 		.filter((seconds) => seconds <= duration)
 		.map((seconds) => {
-			const whenSeconds = item.from / fps + duration - seconds;
+			const localSeconds = duration - seconds + delay;
+			const whenSeconds = item.from / fps + localSeconds;
 			return {
 				itemId: `${item.id}/timer-${seconds}`,
 				mediaId: '',
-				toneFrequency: seconds === 0 ? 1320 : TONE_FREQUENCY,
+				tone: seconds === 0 ? { ...tone, frequency: tone.frequency * 1.5 } : tone,
 				trackId: item.trackId,
 				whenSeconds,
 				sourceOffsetSeconds: 0,
-				durationSeconds: Math.min(TONE_SECONDS, item.durationInFrames / fps - duration + seconds),
+				durationSeconds: Math.min(tone.seconds, item.durationInFrames / fps - localSeconds),
 				playbackRate: 1,
 				pitchShiftSemitones: 0,
 				reversed: false,
@@ -37,15 +52,15 @@ export function timerAudioEntries(
 		});
 }
 
-export function timerToneSample(seconds: number, frequency: number): number {
-	if (seconds < 0 || seconds >= TONE_SECONDS) return 0;
-	const envelope = Math.min(1, seconds / 0.005, (TONE_SECONDS - seconds) / 0.025);
-	return Math.sin(seconds * Math.PI * 2 * frequency) * envelope * 0.2;
+export function timerToneSample(seconds: number, tone: MixTone): number {
+	if (seconds < 0 || seconds >= tone.seconds) return 0;
+	const envelope = Math.min(1, seconds / 0.005, (tone.seconds - seconds) / 0.025);
+	return Math.sin(seconds * Math.PI * 2 * tone.frequency) * envelope * tone.volume;
 }
 
-export function timerToneBlob(frequency: number): Blob {
+export function timerToneBlob(tone: MixTone): Blob {
 	const rate = 48000;
-	const samples = Math.ceil(TONE_SECONDS * rate);
+	const samples = Math.ceil(tone.seconds * rate);
 	const data = new ArrayBuffer(44 + samples * 2);
 	const view = new DataView(data);
 	const write = (offset: number, text: string) => {
@@ -65,6 +80,6 @@ export function timerToneBlob(frequency: number): Blob {
 	write(36, 'data');
 	view.setUint32(40, samples * 2, true);
 	for (let i = 0; i < samples; i++)
-		view.setInt16(44 + i * 2, Math.round(timerToneSample(i / rate, frequency) * 32767), true);
+		view.setInt16(44 + i * 2, Math.round(timerToneSample(i / rate, tone) * 32767), true);
 	return new Blob([data], { type: 'audio/wav' });
 }

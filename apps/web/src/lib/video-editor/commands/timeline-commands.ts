@@ -66,6 +66,7 @@ import { conformReversePreview } from '../media/reverse-conform-service';
 import { mediaPool } from '../media/pool.svelte';
 import { videoLibrary } from '../library/library-store.svelte';
 import { shortcutCommandLabels as labels } from './shortcut-labels';
+import { timerCommands } from './timer-commands';
 import { timelineToolCommands } from './track-commands';
 import { commandFailure, defineEditorCommand, type EditorCommandContext } from './types';
 
@@ -1143,5 +1144,6 @@ export const timelineCommands = [
 	transformItemCommand,
 	setClipGainCommand,
 	setClipFadesCommand,
+	...timerCommands,
 	...timelineToolCommands
 ];

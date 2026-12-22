@@ -2,6 +2,7 @@ import type { TimelineItem } from '../project/types';
 import type { TextRasterContext } from './timer';
 export type { TextRasterContext };
 import { timerValue } from './timer';
+import { paintDiscTimer } from './disc-timer';
 import { paintSculptedTimer } from './sculpted-timer';
 
 /** Authored timer artwork is shared by the preview and export text raster. */
@@ -79,6 +80,8 @@ export function paintTimer(
 		context.strokeStyle = context.fillStyle = color;
 		context.globalAlpha = 1;
 		progressShape(value.fraction);
+	} else if (timer.style === 'disc') {
+		paintDiscTimer(context, timer, frame - item.from, item.durationInFrames, fps, x, y, size);
 	} else if (timer.style === 'bomb' || timer.style === 'tomato') {
 		paintSculptedTimer(context, timer, value, width, height, (frame - item.from) / fps);
 	}

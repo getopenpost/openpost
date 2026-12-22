@@ -1,4 +1,4 @@
-import type { TimerSettings } from '../timers/timer';
+import { TIMER_STYLES, type TimerSettings } from '../timers/timer';
 /** Versioned drag payload for text recipes and generated shape layers. */
 
 import type { ShapeType, TextStylePresetId } from '../project/types';
@@ -114,7 +114,10 @@ function isGeneratedItemDragData(value: unknown): value is GeneratedItemDragData
 				[timer.thickness, 1, 25],
 				[timer.segments, 1, 60],
 				[timer.trackOpacity, 0, 1],
-				[timer.startAngle, -360, 360]
+				[timer.startAngle, -360, 360],
+				[timer.toneFrequency, 100, 8000],
+				[timer.toneSeconds, 0.05, 0.8],
+				[timer.toneVolume, 0, 1]
 			].every(
 				([number, minimum, maximum]) =>
 					number === undefined ||
@@ -127,7 +130,7 @@ function isGeneratedItemDragData(value: unknown): value is GeneratedItemDragData
 				(Number.isFinite(timer.finishHoldSeconds) &&
 					timer.finishHoldSeconds >= 0 &&
 					timer.finishHoldSeconds <= 10)) &&
-			['numbers', 'ring', 'bar', 'bomb', 'tomato'].includes(timer.style) &&
+			TIMER_STYLES.includes(timer.style) &&
 			['down', 'up'].includes(timer.direction) &&
 			['clock', 'seconds', 'percent'].includes(timer.format)
 		);

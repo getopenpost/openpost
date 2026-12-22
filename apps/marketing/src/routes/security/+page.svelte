@@ -11,12 +11,12 @@
 		Code,
 		Bug
 	} from '@lucide/svelte';
-	import { Button } from '@openpost/ui/components/button';
 	import { formatLegalDate, securityAssurance } from '@openpost/legal-policy';
 	import { githubUrl, managedSignupUrl, managedTrialNote } from '../_marketing';
 	import HeroAccent from '../_components/HeroAccent.svelte';
 	import PageHero from '../_components/PageHero.svelte';
 	import ThemeImage from '../_components/ThemeImage.svelte';
+	import TrialButton from '../_components/TrialButton.svelte';
 	import { reveal, STAGGER_MS } from '../_components/motion/reveal';
 
 	const securityEmail = 'openpost+security@rgo.pt';
@@ -89,22 +89,19 @@
 </script>
 
 <div class="marketing-shell">
-	<PageHero align="start">
-		{#snippet title()}Your accounts.<br /><HeroAccent>Your control.</HeroAccent>{/snippet}
+	<PageHero>
+		{#snippet title()}How we protect <HeroAccent>your accounts</HeroAccent>{/snippet}
 		{#snippet lead()}
-			Your business depends on the accounts you connect. Here’s how OpenPost protects them, and the
-			controls you have.
+			The security controls we run, and what isn’t certified.
 		{/snippet}
 		{#snippet actions()}
-			<Button href={managedSignupUrl} size="lg"
-				>Start your free trial <ArrowRight data-icon="inline-end" /></Button
-			>
+			<TrialButton href={managedSignupUrl} variant="focal">Start your free trial</TrialButton>
 			<p class="trial-note">{managedTrialNote}</p>
 		{/snippet}
 		{#snippet aside()}
 			<aside class="security-note">
 				<ShieldCheck size={40} strokeWidth={1.3} />
-				<h2>A clear account of our practices.</h2>
+				<h2>What isn’t certified</h2>
 				<p>{securityAssurance.assurance_boundary.statement}</p>
 				<small>Reviewed {formatLegalDate(securityAssurance.reviewed_on)}.</small>
 			</aside>
@@ -132,7 +129,7 @@
 	use:reveal
 >
 	<div class="protections-list">
-		<h2 id="protections-title" class="protections-title">Controls you have.</h2>
+		<h2 id="protections-title" class="protections-title">Controls you have</h2>
 		{#each protections as protection (protection.title)}<article>
 				<protection.icon size={22} strokeWidth={1.5} aria-hidden="true" />
 				<div>
@@ -171,10 +168,8 @@
 </section>
 <section class="technical-details marketing-shell" use:reveal>
 	<div class="details-heading">
-		<h2>How protection works.</h2>
-		<p>
-			The full details are here when you need them. Each control links to the source code behind it.
-		</p>
+		<h2>Every control, linked to its code</h2>
+		<p>Open any row for the exact split between OpenPost and you, plus the source files.</p>
 	</div>
 	<div class="faq-list">
 		{#each securityAssurance.control_matrix as control (control.id)}
@@ -212,7 +207,7 @@
 </section>
 <section class="security-bottom marketing-shell" use:reveal>
 	<article>
-		<h2>Our public record.</h2>
+		<h2>Incident log</h2>
 		<p>{securityAssurance.incident_history.statement}</p>
 		<p>{securityAssurance.incident_history.publication_commitment}</p>
 		{#each securityAssurance.incident_history.entries as incident (incident.id)}<div
@@ -225,7 +220,7 @@
 			</div>{/each}
 	</article>
 	<article class="report" id="report">
-		<h2>Tell us privately.</h2>
+		<h2>Report a security issue</h2>
 		<p>
 			Email what happened, how to reproduce it, and the version you’re using. Please keep
 			vulnerability reports out of public issues.

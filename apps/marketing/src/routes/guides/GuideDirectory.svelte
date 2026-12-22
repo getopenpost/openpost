@@ -54,15 +54,17 @@
 
 <section class="guide-directory marketing-shell" aria-labelledby="directory-title">
 	<PageHero
-		align="start"
 		titleId="directory-title"
 		lead={collection === 'comparisons'
-			? 'Compare costs and limits for publishing and editing. Check the official sources and see when another tool fits better.'
-			: 'Plan, write, and schedule posts. Compare publishing tools and editors.'}
+			? 'Pick a tool below. Every page cites official sources and says when it fits better.'
+			: 'Guides for shipping updates, and comparisons for picking a tool.'}
 	>
 		{#snippet title()}
-			{collection === 'comparisons' ? 'OpenPost' : 'Guides and'}
-			<HeroAccent>comparisons</HeroAccent>
+			{#if collection === 'comparisons'}
+				Should you switch <HeroAccent>to OpenPost?</HeroAccent>
+			{:else}
+				What to use and <HeroAccent>how to post</HeroAccent>
+			{/if}
 		{/snippet}
 	</PageHero>
 	<DirectoryControls
@@ -78,13 +80,12 @@
 			<div class="featured-visual"><GuideVisual guide={featured} size="large" /></div>
 			<div class="featured-copy">
 				<span class="kicker"
-					>{featured.comparison ? 'Featured comparison' : 'Start here'} · {readingMinutes(featured)} min
-					read</span
+					>{featured.comparison ? 'Featured' : 'Start here'} · {readingMinutes(featured)} min read</span
 				>
 				<h2>{titleOf(featured)}</h2>
 				<p>{featured.socialDescription}</p>
 				<span class="read"
-					>{featured.comparison ? 'Compare tools' : 'Read guide'}<ArrowRight
+					>{featured.comparison ? 'Compare' : 'Read guide'}<ArrowRight
 						size={18}
 						aria-hidden="true"
 					/></span
@@ -124,12 +125,12 @@
 		</section>
 	{/each}
 	<aside class="directory-footer" aria-label="More resources">
-		<p>Edit images and videos for free without an account.</p>
+		<p>Both editors are free and need no account.</p>
 		<div class="footer-links">
 			<a class="focus-ring marketing-link" href="/tools"
-				>Explore free tools <ArrowRight size={16} aria-hidden="true" /></a
+				>Free tools <ArrowRight size={16} aria-hidden="true" /></a
 			><a class="focus-ring marketing-link" href={collection === 'all' ? '/comparisons' : '/guides'}
-				>{collection === 'all' ? 'All comparisons' : 'Content guides'}
+				>{collection === 'all' ? 'Comparisons' : 'All guides'}
 				<ArrowRight size={16} aria-hidden="true" /></a
 			>
 		</div>

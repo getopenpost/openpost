@@ -60,7 +60,7 @@ test.describe("marketing", () => {
     });
     const selfHosted = page.getByRole("region", { name: "Self-hosted deployment" });
     await expect(selfHosted).toContainText("no software fee");
-    await expect(selfHosted.getByRole("link", { name: "Review self-hosting" })).toHaveAttribute(
+    await expect(selfHosted.getByRole("link", { name: "Self-hosting guide" })).toHaveAttribute(
       "href",
       "https://openpo.st/docs/self-hosting",
     );

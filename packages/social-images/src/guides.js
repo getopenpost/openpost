@@ -11,35 +11,31 @@ export const marketingGuides = [
     socialDescription:
       "Compare Buffer, OpenPost, Postiz, and FeedHive against your publishing workflow, account needs, plan limits, and self-hosting costs.",
     answer:
-      "Start with the work you need to finish. Buffer is worth comparing for scheduling and adapting drafts. OpenPost is worth evaluating when you want drafts, media editing, destination-specific versions, and automation together. Postiz is another option to compare if self-hosting matters. FeedHive is worth comparing when you want AI drafting, approvals, and automation in the tool you publish from. Test your actual accounts before choosing.",
+      "Pick Buffer to queue finished posts, or FeedHive for AI drafts and team approvals. Pick OpenPost if you make graphics, clips, and per-network posts yourself, or Postiz if you want to self-host.",
     sections: [
       {
-        title: "Choose for your weekly workflow",
-        text: "A founder sharing two product updates a week has different needs from a team answering customer messages all day. Write down your channels, post formats, and who reviews the content. Compare tools against that list before comparing plan names.",
+        title: "Start with the part of posting that slows you down",
+        text: "Posting two product updates a week isn’t the same job as answering messages all day.",
         items: [
-          "Mostly scheduling finished posts: try the queue, calendar, and per-channel preview in Buffer.",
-          "Creating content from product work: evaluate OpenPost's composer, media tools, and separate versions for each destination.",
-          "Running the service on your own infrastructure: compare OpenPost and Postiz, including maintenance and provider setup.",
-          "Reviewing drafts with other people, or starting from AI drafts: compare FeedHive's approval workflow, AI credits, and automation.",
+          "Finished posts ready to queue: Buffer gives you a queue, calendar, and per-network preview.",
+          "Posts made from product work: OpenPost combines writing, media editing, per-network versions, and automation.",
+          "Self-hosting: compare OpenPost and Postiz, including provider setup and upkeep.",
+          "AI drafts and approvals: compare FeedHive’s approvals, AI credits, and automation.",
         ],
       },
       {
-        title: "Where FeedHive fits",
-        text: "FeedHive combines AI writing and image generation with posting plans, approval workflows, and automation. Compare it when someone else reviews your content, or when you want AI drafts and publishing in one tool. Its plans are priced in euros and depend on how many accounts, scheduled posts, and AI credits you need.",
+        title: "FeedHive pairs AI drafting with approvals, priced in euros",
+        text: "FeedHive bundles AI writing, image generation, approvals, and automation, priced in euros by accounts, scheduled posts, and AI credits.",
         items: [
-          "The Creator plan is €15/month on yearly billing (€180/year) with 4 social accounts, 30 scheduled posts, a 14-day scheduling window, and 2.5K AI credits per month before temporary promotions. Larger plans raise those limits.",
-          "Its feature list includes AI performance prediction, approval workflows, workflow automations, webhooks, and a REST API. Check which plan includes each one before choosing.",
-          "Agent access is documented for MCP clients such as Claude and ChatGPT, plus a CLI. Confirm the plan and the account permissions you need before connecting accounts.",
-          "Use the 7-day free trial to prepare a real update and check whether the credits and scheduling window cover a normal week.",
+          "Creator is €15/month billed yearly (€180/year): 4 social accounts, 30 scheduled posts, a 14-day scheduling window, and 2.5K AI credits/month before temporary promotions. Higher plans raise those limits.",
+          "Lists AI performance prediction, approvals, workflow automations, webhooks, and a REST API. Check which plan includes each.",
+          "Documents MCP access (Claude, ChatGPT) and a CLI. Confirm the plan and permissions needed first.",
+          "Has a 7-day free trial to test whether the credit cap and 14-day window fit your week.",
         ],
       },
       {
-        title: "Try one real product update",
-        text: "Use the same source text and image in each candidate. Prepare the versions you would actually publish, adjust one destination, and check that the other versions stay intact. Then inspect the schedule, failure reporting, and results your account can retrieve. A feature list cannot answer those questions for you.",
-      },
-      {
-        title: "Compare the total cost",
-        text: "Count the accounts and people you need, then check current plan limits. For self-hosting, include the server, backups, media storage, provider access, and your maintenance time. Source access does not make operation free. Tools that meter AI usage in credits, such as FeedHive, also tie drafting volume to the plan you buy.",
+        title: "Add up accounts, AI credits, and self-hosting upkeep",
+        text: "Count your accounts and people against real plan limits. Self-hosting drops the subscription, while you still pay for a server, backups, media storage, provider access, and upkeep. Credit-metered tools like FeedHive also tie drafting volume to your plan.",
       },
     ],
     sources: [
@@ -65,7 +61,7 @@ export const marketingGuides = [
         href: "https://docs.feedhive.com/workspace-management/approval-workflow-for-feedhive-teams",
       },
     ],
-    next: { label: "Explore OpenPost features", href: "/#features" },
+    next: { label: "See OpenPost’s features", href: "/#features" },
   },
   {
     slug: "turn-product-updates-into-social-media-posts",
@@ -76,25 +72,25 @@ export const marketingGuides = [
     socialDescription:
       "Turn one verified product update into destination-specific social posts, with separate text, media, and calls to action.",
     answer:
-      "Start with a concrete change, explain who it helps, and show the result. Keep one source draft, then adapt its length, opening, media, and call to action for each destination. OpenPost keeps those versions together. AI can help with a draft, and you choose the final words.",
+      "Write one plain note on what shipped and who gets it, then reshape it for each network instead of copy-pasting. OpenPost keeps every network’s text and media under one draft, with AI optional and final edits yours.",
     sections: [
       {
-        title: "Write down the evidence first",
-        text: "Collect what changed, who can use it, where they find it, and any limits. Add a screenshot or short recording that demonstrates the change. This gives both you and a writing assistant something specific to work from.",
+        title: "Pull the real details before you open the composer",
+        text: "List what changed, who has access, where to find it, and any limits, plus a screenshot or short recording. That gives you, or an AI draft, real specifics.",
       },
       {
-        title: "Turn a release note into a useful post",
-        text: "Suppose your product now exports invoices as CSV. A useful source draft is: 'You can now export invoices as CSV from Billing. Choose a date range, download the file, and open it in your spreadsheet. Available to workspace admins.' That tells the reader what changed without inventing time savings or customer results.",
+        title: "Turn a release note into a post for each network",
+        text: "Say Billing now exports invoices as CSV. Source note: “You can now export invoices as CSV from Billing. Choose a date range, download the file, and open it in your spreadsheet. Available to workspace admins.”",
         items: [
-          'Short post: "Invoice CSV export is here. Workspace admins can choose a date range in Billing and download a file for their spreadsheet."',
-          'LinkedIn draft: "Need your invoice data in a spreadsheet? Workspace admins can now export a CSV from Billing. Select a date range, download the file, and open it in your spreadsheet. The screenshot shows where to find the export."',
-          "For a video, record the export and make the output readable.",
-          "Check every version for access restrictions, factual accuracy, and a working link.",
+          "Short post: “Invoice CSV export is live. Workspace admins can pick a date range in Billing and download a spreadsheet file.”",
+          "LinkedIn: “Need invoice data in a spreadsheet? Workspace admins can now export a CSV from Billing. Pick a date range, download the file, and open it. Screenshot below shows where to find it.”",
+          "Video: record the export so the output stays readable.",
+          "Verify access limits, factual accuracy, and working links on every version.",
         ],
       },
       {
-        title: "Keep the versions attached to the same idea",
-        text: "Start a draft in OpenPost, choose your accounts, and adjust the words and images for each channel. Your versions stay together, so you can return to the same idea without searching through several apps. Buffer's AI Assistant is another option to compare for rewriting and adapting existing text.",
+        title: "Keep every network’s version on the same draft",
+        text: "Pick your accounts in OpenPost and edit the words and media per network so everything stays under one draft. Buffer’s AI Assistant is another option for rewriting existing text.",
       },
     ],
     sources: [
@@ -104,7 +100,7 @@ export const marketingGuides = [
       },
       { label: "Buffer AI Assistant", href: "https://buffer.com/ai-assistant" },
     ],
-    next: { label: "See the content workflow", href: "/#features" },
+    next: { label: "See how OpenPost works", href: "/#features" },
   },
   {
     slug: "schedule-social-media-posts-on-multiple-platforms",
@@ -115,25 +111,25 @@ export const marketingGuides = [
     socialDescription:
       "Schedule one source idea across several platforms while checking account permissions, media rules, timezones, and partial failures.",
     answer:
-      "Use a scheduler that supports your exact accounts and formats. Connect the accounts, prepare a version for each destination, confirm the timezone, and schedule a small test. OpenPost keeps the drafts together while letting you change the text, media, and timing for each channel.",
+      "Connect the exact accounts and formats you use, then adjust text, media, and timing per network before queuing. OpenPost keeps those versions on one calendar and shows delivery and retry status for each network.",
     sections: [
       {
-        title: "Check the account and format, not just the logo",
-        text: "A tool listing Instagram does not establish that every Instagram account type or format works. Check the account requirements and whether your chosen post can publish directly. Confirm these for every destination you plan to use.",
+        title: "Verify your account type and format before you build a calendar",
+        text: "A logo on a pricing page doesn’t mean every account type or format publishes directly. On Instagram, direct publishing depends on both. Check every network you plan to use.",
       },
       {
-        title: "Prepare and inspect every destination",
-        text: "Select the accounts in OpenPost's composer, write the shared draft, and then review each version. Adjust text and media for that account. Choose the schedule and inspect any destination-specific timing before confirming.",
+        title: "Check every network’s copy, media, and timezone before queuing",
+        text: "Pick your accounts in OpenPost, write the base draft, and check each network’s version and time slot before scheduling.",
         items: [
-          "Verify the timezone and calendar date, especially around daylight saving changes.",
-          "Check that your images and videos fit the channel.",
-          "Use a small test post before scheduling an important launch.",
-          "After publication, inspect the actual provider post and the recorded outcome.",
+          "Confirm timezone and date, especially around daylight saving changes.",
+          "Check that images and videos match each network’s rules.",
+          "Send a small test post before scheduling a launch.",
+          "After publish, inspect the live post alongside the recorded outcome.",
         ],
       },
       {
-        title: "Plan for partial failure",
-        text: "One destination can fail while another publishes. Check which post exists on the provider before retrying so you do not create a duplicate. OpenPost exposes publishing and retry state; provider capabilities and readiness still vary. Buffer's scheduling guide documents its queue and custom-time workflow if you want another tool to compare.",
+        title: "Know what happens when one network fails mid-publish",
+        text: "One network can fail while others go live. Check what published before retrying so you don’t double-post. OpenPost shows publishing and retry state, though provider capabilities and readiness vary. Buffer’s scheduling guide documents its queue and custom-time workflow to compare.",
       },
     ],
     sources: [
@@ -146,7 +142,7 @@ export const marketingGuides = [
         href: "https://support.buffer.com/en-us/articles/scheduling-posts-4Qdld7giAZ",
       },
     ],
-    next: { label: "Check platform support", href: "/platforms" },
+    next: { label: "Check supported networks", href: "/platforms" },
   },
   ...comparisonGuides,
 ];

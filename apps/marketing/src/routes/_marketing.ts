@@ -281,7 +281,7 @@ const platformImplementations = [
 		implementationDetail: 'Publishing is implemented',
 		description:
 			'Draft, preview, and schedule X posts, links, media, and reply threads. OpenPost checks the limit for each connected account.',
-		heroTitle: 'Build an X reply chain with the right limit for each account.',
+		heroTitle: 'Build an X reply chain with the right limit for each account',
 		preview: {
 			label: 'Reply chain',
 			headline: 'Three connected posts',
@@ -337,7 +337,7 @@ const platformImplementations = [
 		implementationDetail: 'Publishing is implemented',
 		description:
 			'Connect a public Mastodon server, then schedule posts, media, links, and reply threads.',
-		heroTitle: 'Publish to the Mastodon server your community already uses.',
+		heroTitle: 'Publish to the Mastodon server your community already uses',
 		preview: {
 			label: 'mastodon.social',
 			headline: 'Public post with a content warning option',
@@ -388,7 +388,7 @@ const platformImplementations = [
 		implementationDetail: 'Publishing is implemented',
 		description:
 			'Connect a public Pixelfed instance, then schedule photo posts and albums with captions and alt text.',
-		heroTitle: 'Publish photos where your Fediverse audience already follows you.',
+		heroTitle: 'Publish photos where your Fediverse audience already follows you',
 		preview: {
 			label: 'pixelfed.social',
 			headline: 'A photo post with alt text',
@@ -439,7 +439,7 @@ const platformImplementations = [
 		implementationDetail: 'Publishing is implemented',
 		description:
 			'Connect a PeerTube account, pick a channel, then publish videos with titles, descriptions, and captions.',
-		heroTitle: 'Publish videos to the channel your audience subscribes to.',
+		heroTitle: 'Publish videos to the channel your audience subscribes to',
 		preview: {
 			label: 'Channel video',
 			headline: 'A video with title and description',
@@ -484,7 +484,7 @@ const platformImplementations = [
 		implementationDetail: 'Publishing is implemented',
 		description:
 			'Connect a Lemmy account, choose a community, then publish discussions and links with replies from one inbox.',
-		heroTitle: 'Join the community discussion instead of just dropping a link.',
+		heroTitle: 'Write for each Lemmy community and follow its replies',
 		preview: {
 			label: 'Community post',
 			headline: 'A discussion with title and body',
@@ -534,7 +534,7 @@ const platformImplementations = [
 		implementationDetail: 'Publishing is implemented',
 		description:
 			'Connect a PieFed account, choose a community, then publish discussions and links through its native API.',
-		heroTitle: 'Publish to PieFed communities with the same care as Lemmy.',
+		heroTitle: 'Publish to PieFed communities through their native API',
 		preview: {
 			label: 'Community post',
 			headline: 'A discussion with title and body',
@@ -584,11 +584,11 @@ const platformImplementations = [
 		implementationDetail: 'Publishing is implemented',
 		description:
 			'Connect with a handle and app password, then schedule posts, links, media, and reply threads.',
-		heroTitle: 'Keep a Bluesky post concise while preserving links and rich text.',
+		heroTitle: 'Keep a Bluesky post concise with rich links and threads',
 		preview: {
 			label: '@openpo.st',
 			headline: 'A short post with a rich link card',
-			body: "Rich text, link cards, replies, labels, and media use Bluesky's AT Protocol format.",
+			body: 'Rich text, link cards, replies, labels, and media use Bluesky’s AT Protocol format.',
 			detail: `${PLATFORM_LIMITS.bluesky.charLimit} characters`,
 			chips: ['Rich text', 'Link card', 'AT Protocol']
 		},
@@ -640,7 +640,7 @@ const platformImplementations = [
 		implementationDetail: 'Publishing is implemented',
 		description:
 			'Schedule LinkedIn posts, links, images, documents, videos, and comment-style thread continuations.',
-		heroTitle: 'Turn a LinkedIn update into a document post or comment thread.',
+		heroTitle: 'Turn a LinkedIn update into a document post or comment thread',
 		preview: {
 			label: 'Professional update',
 			headline: 'Quarterly field guide.pdf',
@@ -697,7 +697,7 @@ const platformImplementations = [
 		implementationDetail: 'Publishing is implemented',
 		description:
 			'Schedule text, image, video, carousel, and reply-thread posts for connected Threads accounts.',
-		heroTitle: 'Arrange a Threads carousel and the replies that follow it.',
+		heroTitle: 'Arrange a Threads carousel and the replies that follow it',
 		preview: {
 			label: 'Carousel',
 			headline: 'Four media items, one Threads post',
@@ -752,7 +752,7 @@ const platformImplementations = [
 		requiresProviderApproval: true,
 		implementationDetail: 'Meta review and Page permissions still apply',
 		description: 'OpenPost publishes text, photos, video, and Stories to selected Facebook Pages.',
-		heroTitle: 'Prepare a Facebook Page post and its media together.',
+		heroTitle: 'Prepare a Facebook Page post and its media together',
 		preview: {
 			label: 'Selected Page',
 			headline: 'Feed post or Story',
@@ -808,7 +808,7 @@ const platformImplementations = [
 		requiresProviderApproval: true,
 		implementationDetail: 'Business or Creator account and Meta review required',
 		description: 'OpenPost publishes Instagram feed images, carousels, Stories, and Reels.',
-		heroTitle: 'Choose the Instagram post type before you write the caption.',
+		heroTitle: 'Choose the Instagram post type before you write the caption',
 		preview: {
 			label: 'Media-first',
 			headline: 'Feed, carousel, Story, or Reel',
@@ -853,7 +853,7 @@ const platformImplementations = [
 			'App access and each planned format still need a live account test.'
 		],
 		verification:
-			'Test each planned format—feed, carousel, Story, and Reel—because one successful format does not prove the others.',
+			'Test each planned format (feed, carousel, Story, and Reel) because one successful format does not prove the others.',
 		docsUrl: 'https://openpo.st/docs/guides/accounts'
 	},
 	{
@@ -864,7 +864,7 @@ const platformImplementations = [
 		requiresProviderApproval: true,
 		implementationDetail: 'App review and live test required',
 		description: 'OpenPost supports TikTok video and photo posts, each with its own caption limit.',
-		heroTitle: 'Build a TikTok video or photo post with the correct caption limit.',
+		heroTitle: 'Build a TikTok video or photo post with the right caption limit',
 		preview: {
 			label: 'Two post types',
 			headline: 'Video or 1-35 photos',
@@ -916,7 +916,7 @@ const platformImplementations = [
 		requiresProviderApproval: true,
 		implementationDetail: 'App review required',
 		description: 'OpenPost uploads Shorts and videos to a selected YouTube channel.',
-		heroTitle: 'Schedule the YouTube video with its title, privacy, and channel details.',
+		heroTitle: 'Schedule your YouTube video with its title, privacy, and channel details',
 		preview: {
 			label: 'Video upload',
 			headline: 'Release walkthrough · 08:42',
@@ -968,11 +968,11 @@ const platformImplementations = [
 		implementationDetail: 'Self-hosted image Stories with an approved Snap app',
 		description:
 			'Schedule an image Story for a Snapchat Public Profile on your own OpenPost server.',
-		heroTitle: 'Snapchat Stories on your own server.',
+		heroTitle: 'Schedule Snapchat Stories on your own server',
 		connectionGuide:
-			'You need a Snapchat Public Profile and an app approved by Snap for the Public Profile API. This connection is only available on self-hosted OpenPost.',
+			'Snapchat Stories vanish in 24 hours and have no caption field. Self-hosted OpenPost schedules them once you bring a Public Profile and a Snap-approved Public Profile API app.',
 		publishingGuide:
-			'Upload one vertical 9:16 JPEG up to 8 MiB. Add any text to the image before scheduling. Snap returns a receipt, so check the Story on your profile after it posts.',
+			'Upload one vertical 9:16 JPEG up to 8 MiB with text already on the image. Snap returns only a receipt, so check your profile after it posts.',
 		preview: {
 			label: 'Image Story',
 			headline: 'A vertical image for a Public Profile',
@@ -1006,11 +1006,11 @@ const platformImplementations = [
 		implementationDetail: 'Publishing is implemented',
 		description:
 			'Schedule image, multi-image, and video Pins to a board on a connected Pinterest account.',
-		heroTitle: 'Schedule a Pin on Pinterest.',
+		heroTitle: 'Schedule Pinterest Pins with the link attached',
 		connectionGuide:
-			'Choose Pinterest in Accounts. If your workspace offers Continue with Zernio, you can schedule one image per Pin without setting up a developer app.',
+			'A Pin can bring clicks for months after a feed post fades. Connect Pinterest in Accounts, or use Continue with Zernio when offered for single-image Pins without a developer app.',
 		publishingGuide:
-			'Choose a board you own or enter its numeric ID. Add a title and a link so people can find the full story. Video and multi-image Pins require a direct Pinterest connection.',
+			'Choose a board you own or paste its ID, then add a title and link. Video and multi-image Pins need a direct Pinterest connection.',
 		preview: {
 			label: 'Pin',
 			headline: 'One image Pin on a chosen board',
@@ -1064,11 +1064,11 @@ const platformImplementations = [
 		implementationDetail: 'Publishing and review replies are implemented',
 		description:
 			'Schedule updates, events, and offers to a Business Profile location, and answer its reviews from Inbox.',
-		heroTitle: 'Post to your Google Business Profile.',
+		heroTitle: 'Keep your Google Business listing current',
 		connectionGuide:
-			'Connect the Google account that manages your business. If your workspace offers Continue with Zernio, you can schedule a standard update with text and one optional photo.',
+			'Shoppers on Google Maps see your Business Profile before your website. Connect Google, or use Continue with Zernio when offered for updates with one optional photo.',
 		publishingGuide:
-			'Check the location before scheduling. Google reviews each post before it goes live. Events, offers and review replies require a direct Google Business connection.',
+			'Verify the location first; Google reviews every post before publishing. Events, offers, and review replies need a direct Google Business connection.',
 		preview: {
 			label: 'Offer',
 			headline: 'An offer with a coupon code and terms',
@@ -1124,7 +1124,7 @@ const platformImplementations = [
 		implementationDetail: 'Instance-owned bot connection',
 		description:
 			'Connect a Telegram channel or group through an instance-owned bot, then schedule text and media messages.',
-		heroTitle: 'Send your channel update through a connected Telegram chat.',
+		heroTitle: 'Send your channel update through a connected Telegram chat',
 		preview: {
 			label: 'Telegram chat',
 			headline: 'A scheduled channel update',
@@ -1175,7 +1175,7 @@ const platformImplementations = [
 		implementationDetail: 'Built-in webhook connection',
 		description:
 			'Connect a Discord channel webhook, then schedule text and up to 10 file attachments.',
-		heroTitle: 'Schedule a message and its files for a Discord channel.',
+		heroTitle: 'Schedule a message and its files for a Discord channel',
 		preview: {
 			label: 'Discord channel',
 			headline: 'A scheduled channel update',
@@ -1227,7 +1227,7 @@ const platformImplementations = [
 		implementationDetail: 'Built-in SSH key connection',
 		description:
 			'Connect your dev/null username and SSH key, then schedule commits, replies, and image posts.',
-		heroTitle: 'Schedule a commit without opening a terminal.',
+		heroTitle: 'Schedule a dev/null commit without opening a terminal',
 		preview: {
 			label: 'dev/null commit',
 			headline: 'A scheduled commit',
@@ -1311,48 +1311,47 @@ export const tools = [
 	{
 		slug: 'social-media-video-editor',
 		name: 'Social media video editor',
-		description: 'Trim clips, add captions, and export a finished video without a watermark.'
+		description: 'Cut clips and add captions in your browser, with no watermark.'
 	},
 	{
 		slug: 'social-media-image-editor',
 		name: 'Social media image editor',
-		description: 'Make a post, carousel, or thumbnail. Download it without a watermark.'
+		description: 'Design a post graphic or carousel and export with no watermark.'
 	},
 	{
 		slug: 'multi-platform-character-counter',
 		name: 'Social media character counter',
-		description: 'Paste your post and check how it fits on each channel.'
+		description: 'See if your draft fits each network’s limit.'
 	},
 	{
 		slug: 'post-preview-generator',
 		name: 'Post preview generator',
-		description:
-			'Preview a post and its media on each selected social network before you schedule it.'
+		description: 'See how your post and media look on each network before you publish.'
 	},
 	{
 		slug: 'thread-splitter',
 		name: 'Thread splitter',
-		description: 'Split long copy into a thread that fits the platform and is easy to review.'
+		description: 'Break a long draft into posts that fit your network’s limit.'
 	},
 	{
 		slug: 'fediverse-handle-checker',
 		name: 'Social handle checker',
-		description: 'Check a Bluesky or Mastodon handle before you share it.'
+		description: 'Check a Bluesky or Mastodon handle before you post it.'
 	},
 	{
 		slug: 'linkedin-text-formatter',
 		name: 'LinkedIn text formatter',
-		description: 'Tidy the spacing and style of your LinkedIn post.'
+		description: 'Clean up spacing and bullets for LinkedIn.'
 	},
 	{
 		slug: 'best-time-to-post-calculator',
 		name: 'Timezone posting planner',
-		description: 'Turn your timezone and weekly plan into posting times you can reuse.'
+		description: 'Map your weekly posting slots to your audience’s timezone.'
 	},
 	{
 		slug: 'utm-link-builder',
 		name: 'UTM link builder',
-		description: 'Add campaign tags to a link, then copy the finished URL.'
+		description: 'Tag a link with UTM parameters and copy it.'
 	}
 ] as const;
 
@@ -1372,24 +1371,24 @@ export const faqs = [
 		id: 'free-trial',
 		category: 'billing',
 		question: 'How does the free trial work?',
-		answer: `${managedAccessSummary} Your renewal price and date are shown before you start.`,
+		answer: `${managedAccessSummary} Checkout shows the renewal price and date first.`,
 		learnMore: { label: 'Compare plans', href: '/pricing' }
 	},
 	{
 		id: 'choose-plan',
 		category: 'billing',
-		question: 'Which plan should I choose?',
+		question: 'Which plan do I need?',
 		answer:
-			'Choose Solo if you work on your own, Team if others help with your content, or Agency if you manage clients. Every plan includes the same tools. Team and Agency add workspaces and more people.',
-		learnMore: { label: 'Find your plan', href: '/pricing' }
+			'Solo is for just you, Team is for a small crew, and Agency is for managing clients. Every plan has the same features; higher plans only add workspaces and people.',
+		learnMore: { label: 'Compare plans', href: '/pricing' }
 	},
 	{
 		id: 'free-editors',
 		category: 'creating',
-		question: 'Can I try the editors without signing up?',
+		question: 'Can I use the image and video editors without an account?',
 		answer:
-			'Yes. Create images and edit videos for free, with no account or watermark. Local projects stay on your device unless you choose to save them to OpenPost.',
-		learnMore: { label: 'Try the free tools', href: '/tools' }
+			'Yes. Both editors are free in your browser with no account and no watermark. Projects stay on your device unless you save them to OpenPost.',
+		learnMore: { label: 'Open the free tools', href: '/tools' }
 	},
 	{
 		id: 'cancel',
@@ -1402,26 +1401,25 @@ export const faqs = [
 	{
 		id: 'ai-writing',
 		category: 'creating',
-		question: 'Can OpenPost help me write a post?',
+		question: 'Can OpenPost write posts for me?',
 		answer:
-			'Yes. Use AI to explore ideas, draft an opening, or rewrite a post for a different channel. Review the words and facts before you schedule. You can write everything yourself too.',
-		learnMore: { label: 'Explore writing tools', href: '/#features' }
+			'Yes. AI can brainstorm, draft or rewrite a post for another network, or you can write everything yourself. Check the words and facts before you schedule.',
+		learnMore: { label: 'See how it works', href: '/#features' }
 	},
 	{
 		id: 'video-editor',
 		category: 'creating',
-		question: 'Can I edit images and videos in OpenPost?',
+		question: 'What do the image and video editors do?',
 		answer:
-			'Yes. The Image Editor supports text, layers, color adjustments, and multi-page designs. The Video Editor adds recording, trimming, captions, and timeline editing. Video editing is in beta and works best in desktop Chrome or Edge.',
-		learnMore: { label: 'Explore the editors', href: '/tools' }
+			'The image editor handles text, layers, color and multi-page designs. The video editor adds recording, trimming, captions and a timeline. Video editing is in beta and works best in desktop Chrome or Edge.',
+		learnMore: { label: 'Try the editors', href: '/tools' }
 	},
 	{
 		id: 'channels',
 		category: 'publishing',
-		question: 'Which social channels can I use?',
-		answer:
-			'OpenPost includes integrations for major social networks, but posting options depend on your account. OpenPost Cloud posting has not completed its final live checks yet. Check the channel page or contact us before relying on it for an important launch.',
-		learnMore: { label: 'Check your channels', href: '/platforms' }
+		question: 'Which social networks work right now?',
+		answer: `OpenPost connects to ${availableChannelCount} networks, depending on your account type. OpenPost Cloud posting hasn’t finished its final live checks yet. Check the network page or contact us before counting on it for a big launch.`,
+		learnMore: { label: 'See all networks', href: '/platforms' }
 	},
 	{
 		id: 'assistant-permissions',
@@ -1456,11 +1454,11 @@ export const faqs = [
 	{
 		id: 'analytics',
 		category: 'publishing',
-		question: 'Can I see how my posts perform?',
+		question: 'Do I get analytics?',
 		answer:
-			'Yes. See account growth and post results when your social network provides them. Available numbers, comments, and replies vary by connected account.',
+			'Yes, when a network shares them. Account growth, post stats, comments and replies depend on what each connected account provides.',
 		learnMore: {
-			label: 'Learn about results',
+			label: 'See how analytics work',
 			href: 'https://openpo.st/docs/guides/analytics'
 		}
 	},
@@ -1477,43 +1475,47 @@ export const faqs = [
 		category: 'billing',
 		question: 'Can I keep each client separate?',
 		answer:
-			'Yes. Give each client their own workspace with its own accounts, posts, media and members. Plan limits for accounts, posts and storage apply to each workspace. The Agency plan includes the most workspaces.',
-		learnMore: { label: 'See OpenPost for agencies', href: '/agencies' }
+			'Yes. Each client gets their own workspace with separate accounts, posts, media and people. Account, post and storage limits apply per workspace, and the Agency plan includes the most.',
+		learnMore: { label: 'OpenPost for agencies', href: '/agencies' }
 	},
 	{
 		id: 'client-approval',
 		category: 'publishing',
-		question: 'Can my client approve posts before they go out?',
+		question: 'Can clients approve posts before they go live?',
 		answer:
-			'Yes. Send a post to a member with the Approver role. They approve it or request changes, and the post can only be scheduled once its current version is approved. A client reviewer uses one member seat in that workspace.',
-		learnMore: { label: 'See how client approval works', href: '/agencies' }
+			'Yes. Invite them with the Approver role so they can approve or ask for changes. A post you send them can’t be scheduled until its current version is approved. Each reviewer uses one seat in that workspace.',
+		learnMore: { label: 'See client approvals', href: '/agencies' }
 	},
 	{
 		id: 'privacy',
 		category: 'account',
-		question: 'How are my social accounts protected?',
+		question: 'How do you keep my social accounts safe?',
 		answer:
-			'OpenPost encrypts the keys used to connect your social accounts. You can protect your OpenPost sign-in with a passkey or two-factor authentication, and remove active sessions from your account settings.',
+			'We encrypt the connection keys for every social account. You can lock your sign-in with a passkey or two-factor authentication, and sign out active sessions anytime in account settings.',
 		learnMore: { label: 'Read about security', href: '/security' }
 	},
 	{
 		id: 'support',
 		category: 'account',
-		question: 'Where can I get help?',
+		question: 'Where do I go if I get stuck?',
 		answer:
-			'Start with the help centre for walkthroughs, or email us about your account, a billing question, or something that is not working. The Discord community is open for ideas and general questions.',
-		learnMore: { label: 'Get in touch', href: '/contact' }
+			'Check the guides for walkthroughs, or email us about your account, billing or a bug. For ideas and general questions, drop into Discord.',
+		learnMore: { label: 'Contact us', href: '/contact' }
 	}
 ] as const;
 export const faqCategories = [
-	{ id: 'creating', label: 'Creating content', description: 'Writing, images, and videos.' },
-	{ id: 'publishing', label: 'Publishing', description: 'Your channels, schedule, and results.' },
+	{ id: 'creating', label: 'Writing and media', description: 'AI writing, images and video.' },
+	{
+		id: 'publishing',
+		label: 'Publishing',
+		description: 'Networks, failures, approvals and stats.'
+	},
 	{
 		id: 'billing',
 		label: 'Plans and billing',
-		description: 'The trial, your plan, and cancellation.'
+		description: 'The trial, plans, canceling and self-hosting.'
 	},
-	{ id: 'account', label: 'Your account', description: 'Security and getting help.' }
+	{ id: 'account', label: 'Your account', description: 'Security and support.' }
 ] as const;
 
 export function getPlatform(slug: string) {

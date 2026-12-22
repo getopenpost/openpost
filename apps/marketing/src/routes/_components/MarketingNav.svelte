@@ -53,7 +53,7 @@
 
 	const resourceDescriptions = new Map([
 		[docsUrl, 'Set up and publish your first post.'],
-		['/guides', 'How-tos for each channel and workflow.'],
+		['/guides', 'How-tos for each network.'],
 		['/comparisons', 'OpenPost next to other tools.'],
 		['/faq', 'Plans, trials and self-hosting.'],
 		['/changelog', 'What shipped, release by release.'],
@@ -217,7 +217,7 @@
 										active={isActive('/platforms')}
 										class="focus-ring min-h-10 shrink-0 gap-1.5 rounded-md px-3 text-sm font-semibold text-foreground"
 									>
-										View all channels
+										View all networks
 										<ArrowRight class="size-3.5" aria-hidden="true" />
 									</NavigationMenu.Link>
 								</div>

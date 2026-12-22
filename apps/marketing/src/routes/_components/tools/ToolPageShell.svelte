@@ -3,6 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import {
+		availableChannelCount,
 		managedSignupUrl,
 		managedTrialNote,
 		tools,
@@ -43,11 +44,7 @@
 				<p>{article.description}</p>
 			</header>
 			<div class="tool-controls" data-agent-exclude="interactive-tool">
-				<noscript
-					><p class="no-script">
-						Turn on JavaScript to use this tool. You can still read the guide below.
-					</p></noscript
-				>
+				<noscript><p class="no-script">Turn on JavaScript to use this tool.</p></noscript>
 				{@render children()}
 			</div>
 			<p class="privacy-note">{article.privacy}</p>
@@ -90,10 +87,12 @@
 				data-agent-exclude="application-cta"
 			>
 				<div class="promo-content">
-					<h2>Schedule your posts</h2>
-					<p>Save drafts and plan when each post goes live in the OpenPost calendar.</p>
+					<h2>Need to post it somewhere?</h2>
+					<p>
+						OpenPost queues posts for {availableChannelCount} networks, with no fees per network.
+					</p>
 					<Button variant="outline" href={managedSignupUrl}
-						>Try OpenPost <ArrowRight data-icon="inline-end" /></Button
+						>Start free trial <ArrowRight data-icon="inline-end" /></Button
 					>
 					<small>{managedTrialNote}</small>
 				</div>

@@ -39,7 +39,7 @@
 {#snippet loadingTool()}<p role="status">Loading tool…</p>{/snippet}
 {#snippet failedTool()}
 	<div role="alert">
-		<p class="mb-3">The tool could not load. Refresh the page to try again.</p>
+		<p class="mb-3">Couldn’t load the tool. Refresh the page to try again.</p>
 		<Button variant="outline" onclick={() => window.location.reload()}>Refresh page</Button>
 	</div>
 {/snippet}
@@ -49,8 +49,7 @@
 {:else}
 	{#if previewOnlyPlatform}
 		<p class="preview-only-note" role="note">
-			Preview only: this tool shows {previewOnlyPlatform}'s native layout. OpenPost does not publish
-			to {previewOnlyPlatform}.
+			Preview only: this shows {previewOnlyPlatform}’s native layout. OpenPost doesn’t publish to {previewOnlyPlatform}.
 		</p>
 	{/if}
 	<ToolPageShell {slug}>

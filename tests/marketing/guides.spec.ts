@@ -60,13 +60,15 @@ test.describe("marketing guides", () => {
         expect(title).toContain("OpenPost");
         if (guide.comparison?.toolHref) {
           await expect(
-            page.getByRole("heading", { name: "What is free in OpenPost" }),
+            page.getByRole("heading", {
+              name: "Both editors are free in your browser, with no account or watermark",
+            }),
           ).toBeVisible();
           await expect(page.getByRole("table", { name: "OpenPost Hosted plans" })).toHaveCount(0);
         } else {
           await expect(
             page.getByRole("complementary", { name: "OpenPost Hosted readiness" }),
-          ).toContainText("Check provider requirements and live-account readiness");
+          ).toContainText("Check network requirements and live-account readiness");
         }
         await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeVisible();
         const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");

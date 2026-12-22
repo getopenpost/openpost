@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { mode } from 'mode-watcher';
 	import { onMount } from 'svelte';
-	import { DISSOLVE_CELL, packColor, paintDissolve, slopeOrder } from './landing/dissolve';
+	import { slopeOrder, watchEdge } from './landing/dissolve';
 	import ThemeImage from './ThemeImage.svelte';
 
 	/** The coast from the top of the home page. Its hills break up along their own slopes into the footer. */
@@ -41,18 +41,17 @@
 	}
 
 	onMount(() => {
-		const context = land.getContext('2d');
 		const picture = art.querySelector('img');
-		if (!context || !picture) return;
+		if (!picture) return;
 		/** The picture's brightness for each cell of the band. */
-		const brightness = () => {
+		const brightness = (columns: number, rows: number) => {
 			if (!picture.complete || !picture.naturalWidth) return undefined;
 			const [frame, band] = [picture.getBoundingClientRect(), land.getBoundingClientRect()];
 			const probe = document.createElement('canvas');
-			[probe.width, probe.height] = [land.width, land.height];
+			[probe.width, probe.height] = [columns, rows];
 			const pen = probe.getContext('2d', { willReadFrequently: true });
 			if (!pen || !frame.width) return undefined;
-			const scale = land.width / band.width;
+			const scale = columns / band.width;
 			pen.drawImage(
 				picture,
 				(frame.left - band.left) * scale,
@@ -60,27 +59,23 @@
 				frame.width * scale,
 				frame.height * scale
 			);
-			const { data } = pen.getImageData(0, 0, probe.width, probe.height);
+			const { data } = pen.getImageData(0, 0, columns, rows);
 			return Float32Array.from(
-				{ length: data.length / 4 },
+				{ length: columns * rows },
 				(_, cell) =>
 					(data[cell * 4] * 0.299 + data[cell * 4 + 1] * 0.587 + data[cell * 4 + 2] * 0.114) / 255
 			);
 		};
-		repaint = () => {
-			land.width = Math.ceil(land.clientWidth / DISSOLVE_CELL);
-			land.height = Math.ceil(land.clientHeight / DISSOLVE_CELL);
-			if (!land.width || !land.height) return;
-			const order = slopeOrder(land.width, land.height, crest, brightness());
-			paintDissolve(context, order, packColor(getComputedStyle(land).color), 0);
-			painted = true;
-		};
-		const resized = new ResizeObserver(() => repaint());
-		resized.observe(land);
-		picture.addEventListener('load', repaint);
+		const edge = watchEdge(
+			land,
+			(columns, rows) => slopeOrder(columns, rows, crest, brightness(columns, rows)),
+			() => (painted = true)
+		);
+		repaint = edge.repaint;
+		picture.addEventListener('load', edge.repaint);
 		return () => {
-			resized.disconnect();
-			picture.removeEventListener('load', repaint);
+			edge.destroy();
+			picture.removeEventListener('load', edge.repaint);
 			repaint = () => {};
 		};
 	});

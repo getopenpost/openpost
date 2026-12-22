@@ -22,501 +22,503 @@ const studioPhoto = {
 const channelStories = {
 	facebook: {
 		preview: studioPhoto,
-		title: 'Keep your Facebook Page worth following.',
+		title: 'Keep your Facebook Page active all week',
 		intro:
-			'New products, weekend offers, a look behind the scenes. Prepare your Page posts in one sitting and make room for the rest of your business.',
-		angle: 'Give people a reason to come back.',
+			'Customers check your Facebook Page for weekend hours and fresh stock. Schedule Page posts, photo sets, and Stories in one sitting.',
+		angle: 'Show what’s on the shelf before they drive over',
 		example:
-			'The new collection is here. Meet the makers, see the details, and find your favourite. Available in the shop from Friday.',
+			'Saturday hours: 10 to 4. We just unloaded the green stoneware cups from the kiln, with six sets held for walk-ins.',
 		visual: 'image-editor',
 		sections: [
 			{
-				title: 'Turn everyday updates into something to share.',
-				text: 'A new arrival, a customer question, a change in opening hours. Write the update, add your photos, and preview the post before putting it on the calendar.'
+				title: 'Post shop news before Friday sneaks up',
+				text: 'Write up a restock, holiday hours, or weekend pop-up, add up to ten photos, and preview before scheduling.'
 			},
 			{
-				title: 'Make the image without leaving your post.',
-				text: 'Crop product photos, add a price or headline, and save a reusable design in the Image Editor. Keep your logo and photos together for the next promotion.'
+				title: 'Put prices or hours right onto the photo',
+				text: 'Crop product shots, add a headline, and reuse your logo and templates in the Image Editor.'
 			},
 			{
-				title: 'Plan the week around your business.',
-				text: 'Prepare a launch announcement and its follow-up together. Choose a time for each post, then see Facebook alongside your other channels in one calendar.'
+				title: 'Queue the launch and the reminder together',
+				text: 'Schedule Tuesday’s sneak peek and Saturday’s reminder beside your other networks on one calendar.'
 			}
 		],
 		ideas: [
-			'A new product with a close-up photo',
-			'This week’s opening hours or special offer',
-			'An answer to a question customers keep asking'
+			'This weekend’s shop hours with a counter photo',
+			'A photo set of a fresh shipment just unpacked',
+			'An answer to the parking question people keep messaging'
 		],
-		question: 'Can I use my personal Facebook profile?',
+		question: 'Can I post to my personal Facebook profile or a Group?',
 		answer:
-			'OpenPost’s Facebook integration is for Pages. Personal profiles and Groups are not supported. You need permission to manage the Page you want to use.'
+			'OpenPost connects only to Facebook Pages where your Meta account has management permissions. Personal profiles and Groups are unsupported.'
 	},
 	linkedin: {
-		title: 'Let your work do the talking on LinkedIn.',
+		title: 'Schedule LinkedIn posts before your week fills up',
 		intro:
-			'Turn a product launch, a lesson learned, or a useful idea into your next post. Write it while it’s fresh, then plan when to share it.',
-		angle: 'Your next post is probably in today’s work.',
+			'Most LinkedIn readers decide at the “See more” fold. Draft your update, attach a PDF or video, and schedule it to your profile or company Page.',
+		angle: 'Your next LinkedIn post is in Tuesday’s work',
 		example:
-			'We changed one thing in our onboarding this week: the first screen now asks what you want to achieve. Here’s what we removed, and why.',
+			'We cut onboarding from five screens to two after watching four users stall on step three. Here’s what we deleted.',
 		visual: 'main',
 		sections: [
 			{
-				title: 'Start with something you actually know.',
-				text: 'Capture a customer conversation, a decision, or the story behind a release. Use AI writing to explore an opening or tighten a draft, then make the final words your own.'
+				title: 'Turn a work note into a post',
+				text: 'Capture a shipping decision or customer call while it’s fresh. Use AI writing to test an opening, then edit in your voice.'
 			},
 			{
-				title: 'Give your idea a little more room.',
-				text: 'Pair a post with product photos, a short demo, or a PDF document. A step-by-step explanation can become a document people can read one page at a time.'
+				title: 'Attach a PDF deck or follow-up comment',
+				text: 'Pair a 3,000-character post with a swipeable PDF document or queue a comment-style continuation underneath.'
 			},
 			{
-				title: 'Keep your profile and company Page distinct.',
-				text: 'Write personally on your profile and focus on the product on your company Page. Change the copy for each account while keeping the original idea together.'
+				title: 'Keep your profile and company Page distinct',
+				text: 'Write personally on your profile and focus on product news on your company Page from the same draft.'
 			}
 		],
 		ideas: [
-			'A decision you made and the trade-off behind it',
-			'A short demo of something you just shipped',
-			'A practical lesson your customers can use'
+			'A pricing or product trade-off you made this month',
+			'A five-slide PDF walking through one feature',
+			'A bug report that changed how you build'
 		],
-		question: 'Can I post to my profile and a company Page?',
+		question: 'Can I post to both my profile and a company Page?',
 		answer:
-			'OpenPost includes personal-profile and company-Page posting. Company Pages need a connected member with the right Page permissions. Available posting options depend on that account.'
+			'OpenPost supports personal profiles and company Pages when a connected member has Page permissions, subject to what LinkedIn grants that account.'
 	},
 	tiktok: {
 		preview: studioPhoto,
-		title: 'From footage to your next TikTok.',
+		title: 'Cut and schedule your next TikTok clip',
 		intro:
-			'Make a demo, show your process, or answer a customer on camera. Cut the footage and prepare your TikTok caption in the same place.',
-		angle: 'Show the thing. Skip the long introduction.',
-		example: 'From first shaping to final glaze. Here’s how this cup came together.',
+			'Two seconds of dead air gets swiped past on TikTok. Trim the clip, add captions, and schedule video or photo posts in OpenPost.',
+		angle: 'Show the finished piece in the first second',
+		example:
+			'Trimming, firing, and glazing this stoneware cup in 30 seconds. The green glaze runs dark around the rim at cone 6.',
 		visual: 'video-editor',
 		sections: [
 			{
-				title: 'Turn the footage you have into a finished clip.',
-				text: 'Trim the slow start, cut a mistake, add captions, and frame the video for a vertical screen. The desktop Video Editor keeps the footage and edits in one project.'
+				title: 'Trim the slow start in your browser',
+				text: 'Cut stumbles, burn in captions, and frame 9:16 video in the desktop Video Editor while keeping the project saved.'
 			},
 			{
-				title: 'Write a caption that adds something.',
-				text: 'Give the video context, name the product, or invite a specific question. Save your draft next to the clip so you can finish a batch without finding the files again.'
+				title: 'Keep captions beside the exported clip',
+				text: 'Draft your video caption or 35-photo post copy next to the file so a whole batch stays organized.'
 			},
 			{
-				title: 'Make the clip work on your other channels.',
-				text: 'Reuse the exported video for Reels or Shorts and adjust the title and caption for each. Check the preview and available posting options before scheduling.'
+				title: 'Reuse the vertical cut on Reels and Shorts',
+				text: 'Send the exported clip to Instagram or YouTube with fresh captions after checking each account’s posting options.'
 			}
 		],
 		ideas: [
-			'A product demonstration with the result first',
-			'A behind-the-scenes clip from your workday',
-			'A quick answer to one customer question'
+			'A 25-second clip opening on the finished product',
+			'A photo post walking through your packing table',
+			'A camera reply to one comment from last week'
 		],
 		question: 'Can I choose who sees my TikTok video?',
 		answer:
-			'TikTok supplies the available privacy choices for your connected account. Review them before publishing. Some accounts or posting connections may restrict a video to private visibility.'
+			'TikTok supplies the privacy options for your connected account; check them before scheduling, as some accounts restrict uploads to private.'
 	},
 	instagram: {
 		preview: studioPhoto,
-		title: 'Make your next Instagram post right here.',
+		title: 'Schedule Instagram posts, Reels, and Stories',
 		intro:
-			'Product photos, carousels, Stories, and Reels. Bring the idea, make the media, and plan your next post without juggling separate tools.',
-		angle: 'One shoot. A week of ideas.',
-		example: 'A closer look at our new forest-green glaze. Made slowly, for everyday coffee.',
+			'A good photo falls apart when Instagram crops the edges off. Frame feed shots, carousels, or Reels in OpenPost and schedule the week.',
+		angle: 'One studio shoot can cover the whole week',
+		example:
+			'First kiln opening of the forest-green batch. Twelve stoneware mugs, tested for hot coffee and dishwashers. On the shelf Friday at 10.',
 		visual: 'image-editor',
 		sections: [
 			{
-				title: 'Give your photos a consistent look.',
-				text: 'Crop, adjust colors, add text, and reuse your brand assets in the Image Editor. Build a multi-page design when the story needs more than one image.'
+				title: 'Crop and build carousels before uploading',
+				text: 'Fix the crop, tune colors, and design multi-slide posts in the Image Editor, next to the draft.'
 			},
 			{
-				title: 'Turn a demo into a Reel.',
-				text: 'Trim your recording, add captions, and export a vertical video in the desktop Video Editor. Keep the original project so the next edit starts with your work already there.'
+				title: 'Cut a vertical Reel from studio footage',
+				text: 'Trim pauses, add captions, and export 9:16 video in the desktop Video Editor with your project kept for recuts.'
 			},
 			{
-				title: 'See the posts you have planned.',
-				text: 'Put product launches, useful tips, and behind-the-scenes updates on one calendar. Change the caption for Instagram while preparing the same idea for other channels.'
+				title: 'Map feed posts, Stories, and Reels together',
+				text: 'Schedule product drops on one calendar and write an Instagram-specific caption when the same shoot goes elsewhere.'
 			}
 		],
 		ideas: [
-			'A carousel explaining how to use your product',
-			'A Reel showing the finished result',
-			'A Story about what you are working on today'
+			'A four-slide carousel from raw material to shipping box',
+			'A 20-second Reel starting with the finished piece',
+			'A Story snapshot while packing Friday’s orders'
 		],
-		question: 'Which Instagram accounts can I use?',
+		question: 'Which Instagram accounts can I connect?',
 		answer:
-			'OpenPost’s Instagram connection requires a professional account. Personal accounts are not supported. Reels, Stories, and feed posts have different requirements, so check the options shown for your account.'
+			'A Business or Creator account connected to a Facebook Page. Personal profiles aren’t supported, and the formats you get depend on the account.'
 	},
 	x: {
-		title: 'Keep the ideas coming on X.',
+		title: 'Schedule X posts without living in the feed',
 		intro:
-			'Share a quick update or tell the longer story in a thread. Draft, preview, and plan it while you have something to say.',
-		angle: 'A good thread starts with a real idea.',
+			'280 characters disappears fast once you paste a link. OpenPost checks your account’s real limit, threads longer drafts in order, and posts on schedule.',
+		angle: 'Every reply ordered and readable before it posts',
 		example:
-			'We launched today. Three things we learned while building it, and one thing we would do differently next time.',
+			'We rewrote our pricing page in an hour this morning. Two notes from cutting half the words off it:',
 		visual: 'main',
 		sections: [
 			{
-				title: 'Write the story before splitting it up.',
-				text: 'Use the thread composer to keep the parts in order. Read each post on its own and check that the whole thread still makes sense before scheduling it.'
+				title: 'Turn a long thought into a clean thread',
+				text: 'Draft the whole chain in the thread composer, reorder replies cleanly, and read it end to end before scheduling.'
 			},
 			{
-				title: 'Make every character useful.',
-				text: 'Check the count as you write, including links. OpenPost uses the posting limit available to your connected account, so a short update and a longer post get the right checks.'
+				title: 'Count links the way X counts them',
+				text: 'See weighted characters as you type against your connected account’s limit, from standard 280 up to subscribed long posts.'
 			},
 			{
-				title: 'Keep launch day from becoming a copy-and-paste job.',
-				text: 'Prepare your announcement, a demo, and follow-up posts together. Adapt the same idea for LinkedIn or Bluesky without starting again.'
+				title: 'Keep launch day out of your browser tabs',
+				text: 'Queue the announcement, screenshot, and follow-up together, then adapt the same draft for LinkedIn or Bluesky.'
 			}
 		],
 		ideas: [
-			'A short launch announcement with a working link',
-			'A thread explaining a useful process',
-			'A screenshot of a small improvement'
+			'A changelog note with a screenshot of the change',
+			'A three-post thread on a bug you just fixed',
+			'A link to your essay with the best paragraph quoted'
 		],
 		question: 'Can I write longer posts with an X subscription?',
 		answer:
-			'OpenPost checks the subscription and posting limits available to your connected X account. When the account’s longer-post access cannot be confirmed, it uses the standard limit.'
+			'When X confirms a Basic, Premium, or Premium+ tier on your account, OpenPost enables longer posts; otherwise it uses the 280-character limit.'
 	},
 	bluesky: {
-		title: 'Keep up with your people on Bluesky.',
+		title: 'Schedule Bluesky threads and link posts',
 		intro:
-			'Share what you’re building, join a conversation, and give a longer idea its own thread. Keep the drafts together and post when you’re ready.',
-		angle: 'Something useful to add to the conversation.',
+			'Bluesky gives you 300 characters and a proper link card. Connect with an app password and schedule posts, threads, or media ahead.',
+		angle: 'Share a real link and why it’s worth reading',
 		example:
-			'A small improvement we’re happy with: you can now pick up a saved draft exactly where you left it. Here’s a look.',
+			'Pushed a fix so drafts remember which tab you had open when you restart the browser. Tiny thing, saved me three annoyed clicks today.',
 		visual: 'main',
 		sections: [
 			{
-				title: 'Write a post people can respond to.',
-				text: 'Start with a clear observation, update, or question. Add a link card or images when they help explain it, and check the preview before sharing.'
+				title: 'Check rich link cards before publishing',
+				text: 'Stay under 300 characters, attach up to four images or a link card, and inspect the AT Protocol preview first.'
 			},
 			{
-				title: 'Give longer ideas a thread.',
-				text: 'Keep each part short and readable. OpenPost keeps the order of your thread together while you edit, so you can follow the whole thought before it goes out.'
+				title: 'Split longer updates into reply threads',
+				text: 'Draft each reply in sequence under 300 characters so the whole thought lands in order.'
 			},
 			{
-				title: 'Bring Bluesky into your weekly plan.',
-				text: 'Prepare a Bluesky version alongside the rest of your social posts. Keep its conversational voice while sharing the same underlying news.'
+				title: 'Keep Bluesky casual while reusing your news',
+				text: 'Schedule the same release across your calendar with looser wording and its own screenshots or MP4 video.'
 			}
 		],
 		ideas: [
-			'A small update with a screenshot',
-			'A useful link and why it matters',
-			'A question for people doing similar work'
+			'A blog link with the one finding worth highlighting',
+			'A Friday changelog screenshot showing what got fixed',
+			'An open question for builders in your niche'
 		],
-		question: 'Do I use my usual Bluesky password?',
+		question: 'Do I have to enter my main Bluesky password?',
 		answer:
-			'Use an app password created in Bluesky’s settings. It gives OpenPost a separate connection you can remove without changing your main password.'
+			'Create a dedicated app password in Bluesky’s settings instead, so you can revoke OpenPost’s access anytime without changing your main login.'
 	},
 	mastodon: {
-		title: 'Share with your Mastodon community.',
+		title: 'Schedule Mastodon posts to your own server',
 		intro:
-			'Keep your own server, your own voice, and your own posting rhythm. Prepare updates and threads alongside your other social content.',
-		angle: 'Made for the community you chose.',
+			'Your Mastodon server sets its own character limit, and readers expect alt text. Connect your instance, keep content warnings intact, and schedule ahead.',
+		angle: 'Respect your instance’s norms without posting by hand',
 		example:
-			'A look at this week’s work: a new design, a few lessons from testing it, and the files for anyone who wants to try it.',
+			'Wrapped up the export dialog this afternoon, wrote up two accessibility snags from testing, and pushed the branch for anyone wanting to try it.',
 		visual: 'main',
 		sections: [
 			{
-				title: 'Stay on the server you call home.',
-				text: 'Connect your public Mastodon server and work with the post length it allows. Your account stays where your community already is.'
+				title: 'Connect your own public Mastodon server',
+				text: 'Sign in on any public HTTPS instance. OpenPost reads your server’s character and media rules rather than assuming default limits.'
 			},
 			{
-				title: 'Keep the context with the post.',
-				text: 'Write image descriptions, add a content warning when it helps, and review visibility before publishing. Prepare a thread when a single post is not enough.'
+				title: 'Keep alt text and content warnings attached',
+				text: 'Write image descriptions, add a content warning when needed, pick visibility, and chain replies into a thread.'
 			},
 			{
-				title: 'Make a different version for each community.',
-				text: 'A Mastodon update does not have to read like a LinkedIn announcement. Change the opening and media while keeping both connected to the same idea.'
+				title: 'Drop the corporate tone for the fediverse',
+				text: 'Reuse the launch update from LinkedIn, rewritten in plain language for your Mastodon followers.'
 			}
 		],
 		ideas: [
-			'A useful resource with a clear description',
-			'A progress update from your project',
-			'An explanation of a decision and what you learned'
+			'An open-source tool you genuinely used this week',
+			'A build update with alt text explaining the screenshot',
+			'A thread on a technical trade-off and what surprised you'
 		],
-		question: 'Can I connect my own Mastodon server?',
+		question: 'Can I connect a self-hosted or niche Mastodon server?',
 		answer:
-			'You can connect an account on a public Mastodon server. Servers may set different post lengths and media limits. OpenPost checks the limits reported by the connected server.'
+			'Any public HTTPS Mastodon server that allows app registration works, and OpenPost enforces the character and media limits that server reports.'
 	},
 	pixelfed: {
-		title: 'Put your photos where your Fediverse audience is.',
+		title: 'Schedule Pixelfed photo posts and albums',
 		intro:
-			'Your work deserves better than a screenshot in a microblog post. Publish photos and albums to Pixelfed with captions and alt text, straight from the same workspace.',
-		angle: 'Photo-first, not an afterthought.',
+			'Pixelfed is built for photographs and real alt text, with limits set by your server. Arrange albums, describe each frame, and schedule ahead.',
+		angle: 'Every frame ordered and described before publishing',
 		example:
-			'Golden hour over the workshop. Full album with alt text on every photo, scheduled for tomorrow morning.',
+			'Late sun across the cedar drying racks. Four frames from today’s print run, each tagged with paper weight and alt text.',
 		visual: 'image-editor',
 		sections: [
 			{
-				title: 'Design the album, then publish it.',
-				text: 'Arrange up to four photos, write one caption, and add alt text to each image. Review the order before it goes out.'
+				title: 'Order up to four photos before publishing',
+				text: 'Arrange a single shot or four-photo album with one caption and review the sequence before it posts.'
 			},
 			{
-				title: 'Keep accessibility with the post.',
-				text: 'Alt text travels with every image. Content warnings and sensitive-media flags are preserved, never dropped to make cross-posting succeed.'
+				title: 'Keep alt text and content warnings intact',
+				text: 'Per-image descriptions, content warnings, and sensitive-media flags travel with every photo and never get stripped.'
 			},
 			{
-				title: 'Respect the instance you publish to.',
-				text: 'Photo and album limits can differ by server. OpenPost checks the connected instance and validates before scheduling.'
+				title: 'Validate against your instance’s limits',
+				text: 'Server rules vary across Pixelfed instances, so OpenPost checks your connected server’s photo and album caps before scheduling.'
 			}
 		],
 		ideas: [
-			'A product shoot with per-photo alt text',
-			'A behind-the-scenes album from the week',
-			'A launch photo with a content warning where it helps'
+			'A four-photo studio series with material notes in alt text',
+			'Close-up details of a finished batch before packing',
+			'A workshop photo with a short note on the light'
 		],
-		question: 'Can I connect my own Pixelfed instance?',
+		question: 'Can I connect my own Pixelfed server?',
 		answer:
-			'You can connect an account on a public Pixelfed instance. Photo and album limits can differ by server. OpenPost checks the limits reported by the connected instance.'
+			'Any public HTTPS Pixelfed instance that permits app registration works, using the photo and album limits reported by that server.'
 	},
 	peertube: {
-		title: 'Publish videos to your own channel.',
+		title: 'Upload and schedule to your PeerTube channel',
 		intro:
-			'A demo, a tutorial, a launch walkthrough. Upload it to your PeerTube channel with a title, description, and captions, and know when it finishes processing.',
-		angle: 'The channel is the destination.',
+			'One PeerTube login often owns several channels, and transcoding takes time. Pick the channel, attach captions, and track processing live.',
+		angle: 'Land every video in the right subscriber feed',
 		example:
-			'Watch the two-minute tour of the new dashboard, with captions and chapters in the description.',
+			'Two-minute tour of our self-hosted dashboard, uploaded with English WebVTT captions and chapter timestamps.',
 		visual: 'video-editor',
 		sections: [
 			{
-				title: 'Pick the channel, not just the account.',
-				text: 'One account can own several channels with different subscribers. Choose the channel when you connect, and every upload lands in the right place.'
+				title: 'Connect the exact channel subscribers follow',
+				text: 'Choose the target channel during setup so tutorials and release demos land where viewers expect them.'
 			},
 			{
-				title: 'Upload once, with everything attached.',
-				text: 'Title, description, privacy, language, tags, thumbnail, and captions go with the upload. Interrupted transfers resume instead of duplicating.'
+				title: 'Resume dropped uploads without duplicates',
+				text: 'Send title, description, tags, language, privacy, thumbnail, and captions together; interrupted transfers pick up cleanly.'
 			},
 			{
-				title: 'Trust the processing state.',
-				text: 'Transcoding takes time. OpenPost reports the video as published only after the instance confirms it, and keeps checking while it processes.'
+				title: 'Wait for confirmed transcoding',
+				text: 'OpenPost tracks your instance’s transcoding queue and marks a video published only after the server confirms it.'
 			}
 		],
 		ideas: [
-			'A product demo with captions',
-			'A tutorial published to your teaching channel',
-			'A launch update with a thumbnail'
+			'A screencast demo uploaded with WebVTT captions',
+			'A recorded talk archived to your teaching channel',
+			'A release walkthrough with a custom thumbnail'
 		],
-		question: 'Which channel will my video publish to?',
+		question: 'Which PeerTube channel receives my uploads?',
 		answer:
-			'The channel you connect is the destination. If your account owns several channels, pick one during setup. Each channel is a separate destination in OpenPost.'
+			'Uploads go to the specific channel you pick during setup; connect additional channels under the same login as separate destinations.'
 	},
 	lemmy: {
-		title: 'Join the Lemmy discussion properly.',
+		title: 'Post to Lemmy communities without looking spammy',
 		intro:
-			'Communities reward posts written for them. Pick the community, write a title and body for it, and follow the replies from the same workspace.',
-		angle: 'A community is a destination, not a hashtag.',
+			'Lemmy’s subreddit-like communities have strict sidebar rules and active moderators. Keep the rules beside your draft and answer replies from your inbox.',
+		angle: 'Read the community’s sidebar rules while drafting',
 		example:
-			'Why we self-host our analytics: the costs, the surprises, and what we would do differently. Discussion open.',
+			'Moved our analytics to a $6 VPS six months ago. Here are the disk numbers, two broken cron jobs, and what we’d change.',
 		visual: 'main',
 		sections: [
 			{
-				title: 'Write for one community at a time.',
-				text: 'Each variant targets one community with its own title, body, and validation. Adapting a post for another community means reviewing it again.'
+				title: 'Write for one community at a time',
+				text: 'Each variant targets one Lemmy community with its own title and Markdown body, keeping every submission intentional.'
 			},
 			{
-				title: 'Keep the rules next to the editor.',
-				text: 'The community description and rules stay alongside your draft, and OpenPost rechecks posting restrictions before submission.'
+				title: 'Check posting rules before queuing',
+				text: 'Sidebar rules stay beside your draft, and OpenPost rechecks moderator-only restrictions right before submitting.'
 			},
 			{
-				title: 'Stay for the conversation.',
-				text: 'Read comments and reply from the inbox instead of dropping a link and leaving. Moderation changes are reported, never silently reposted.'
+				title: 'Stay in the discussion from your inbox',
+				text: 'Reply to comments directly. If a moderator removes a post, OpenPost reports the status and never reposts it.'
 			}
 		],
 		ideas: [
-			'A lesson learned, written for one community',
-			'A question with enough context to answer',
-			'A launch announcement adapted per community'
+			'A post-mortem written for a self-hosting community',
+			'A specific question backed by your setup details',
+			'A release note trimmed to what that group uses'
 		],
-		question: 'Do I need an account on every community server?',
+		question: 'Do I need an account on every community’s server?',
 		answer:
-			'No. You connect your home instance, and it resolves communities hosted elsewhere. Two communities with the same name on different servers stay separate destinations.'
+			'Connect your home Lemmy instance (0.19 series) and OpenPost resolves federated communities elsewhere, keeping identically named communities on separate servers distinct.'
 	},
 	piefed: {
-		title: 'Publish to PieFed communities natively.',
+		title: 'Schedule posts to PieFed communities natively',
 		intro:
-			'PieFed shares the community-posting experience with Lemmy through its own native API. Pick the community, write for it, and follow the replies.',
-		angle: 'Same care, native API.',
+			'PieFed runs its own federated community engine and API. Connect natively, see local posting warnings, and read replies in your inbox.',
+		angle: 'Built for PieFed’s native API',
 		example:
-			'What we changed in onboarding this week, written for this community with full context.',
+			'Dropped three dependencies from our Go backup script this week. Sharing timings and curious how others handle retention.',
 		visual: 'main',
 		sections: [
 			{
-				title: 'One community, one variant.',
-				text: 'Each post targets one community with its own title, body, and validation. Nothing is shared implicitly across communities.'
+				title: 'Tailor each title to one PieFed community',
+				text: 'Each variant targets one group with its own headline, link, and Markdown body.'
 			},
 			{
-				title: 'See the rules while you write.',
-				text: 'Community descriptions and posting warnings stay next to the editor, and restrictions are rechecked before submission.'
+				title: 'Spot local notices before delivery',
+				text: 'Community rules stay beside the editor, and permissions recheck before sending.'
 			},
 			{
-				title: 'Follow the replies.',
-				text: 'Read comments, reply, and manage the conversation from the inbox. Removed posts are reported, never reposted automatically.'
+				title: 'Answer threads from your inbox',
+				text: 'Follow PieFed comments inside OpenPost. Removed posts report their status and never auto-retry.'
 			}
 		],
 		ideas: [
-			'A discussion post with full context',
-			'A link with a title written for the community',
-			'An update adapted from your launch notes'
+			'A Markdown breakdown of a tool you adopted',
+			'A link titled for that specific group',
+			'Results from an earlier community question'
 		],
-		question: 'How is PieFed different from Lemmy in OpenPost?',
+		question: 'How does OpenPost handle PieFed compared to Lemmy?',
 		answer:
-			'The authoring experience is shared, but PieFed connects through its own native API with its own adapter, validation, and community resolution.'
+			'Both share the community composer, while PieFed runs on its own native API adapter for auth, lookup, validation, and replies.'
 	},
 	threads: {
-		title: 'Make room for a conversation on Threads.',
+		title: 'Schedule Threads posts and reply chains',
 		intro:
-			'A thought, a question, a story from the day. Save the idea now and prepare your next Threads post without breaking your focus.',
-		angle: 'Start with the part you’d tell a friend.',
+			'Threads moves on quick 500-character notes where stiff launch copy gets scrolled past. Save thoughts mid-day, chain replies or carousels, and schedule.',
+		angle: 'Write it the way you’d text a founder friend',
 		example:
-			'What’s one part of running your business that turned out to be completely different from what you expected?',
+			'Shop owners: did free shipping over $50 actually raise your average order, or did everyone just toss in a $6 sticker to hit it?',
 		visual: 'calendar',
 		sections: [
 			{
-				title: 'Catch the thought while it’s there.',
-				text: 'Save a rough draft when something comes to mind. Come back to tighten the opening, add a photo, or turn it into a short conversation starter.'
+				title: 'Catch half-baked ideas between meetings',
+				text: 'Drop a rough line into drafts now, then tighten the hook, add photos, or attach two replies later.'
 			},
 			{
-				title: 'Give the update its own voice.',
-				text: 'Reuse the idea from your launch post, then make it more personal for Threads. Review the text and media together before choosing when to publish.'
+				title: 'Loosen up launch news for Threads',
+				text: 'Reuse your LinkedIn announcement in a lighter voice and check the 500-character cap before scheduling.'
 			},
 			{
-				title: 'Leave room between announcements.',
-				text: 'Use the calendar to mix updates, useful advice, and questions. See what you have prepared across your accounts without opening every app.'
+				title: 'Space questions between product updates',
+				text: 'Use the calendar so promos, progress shots, and casual questions spread across the week.'
 			}
 		],
 		ideas: [
-			'An honest lesson from the workday',
-			'A question with a specific starting point',
-			'The story behind a product detail'
+			'One small-business chore you still put off',
+			'A question with two real options to debate',
+			'A phone shot of the desk behind a release'
 		],
-		question: 'Can I post images and video on Threads?',
+		question: 'Can I schedule images, carousels, and video on Threads?',
 		answer:
-			'OpenPost includes text, image, carousel, and video formats for Threads. Available formats and file limits depend on the connected account and the posting options shown in OpenPost.'
+			'OpenPost supports text, single images or videos, 2 to 20 item carousels, and reply chains on Threads, depending on your connected account.'
 	},
 	youtube: {
-		preview: { ...studioPhoto, title: 'From clay to coffee cup' },
-		title: 'Take your next video from edit to upload.',
+		preview: { ...studioPhoto, title: 'Glazing our green stoneware cup' },
+		title: 'Edit, thumbnail, and schedule YouTube uploads',
 		intro:
-			'Record a walkthrough, finish a product demo, or cut a Short. Keep the video, thumbnail, and description together as you prepare to share it.',
-		angle: 'Make the answer easier to watch.',
+			'Uploading the file is only half of YouTube; thumbnails and descriptions eat the rest of the afternoon. Edit, design, and schedule together.',
+		angle: 'Record the walkthrough once and link it everywhere',
 		example:
-			'A look inside the studio, from the first shaping to the finished glaze. See how we make a cup for everyday coffee.',
+			'Studio walkthrough from raw clay to kiln opening, with the clay body, cone-6 glaze recipe, and firing schedule linked below.',
 		visual: 'video-editor',
 		sections: [
 			{
-				title: 'Record the thing you want to explain.',
-				text: 'Capture your screen, camera, and microphone. Use the desktop Video Editor to remove pauses, add captions, and make the important part easy to see.'
+				title: 'Trim pauses out of your screen recording',
+				text: 'Capture screen, camera, and mic, then cut dead air and add captions in the desktop Video Editor.'
 			},
 			{
-				title: 'Finish the details that go with the video.',
-				text: 'Create a thumbnail in the Image Editor and write a title that tells viewers what they will learn. Keep the description, links, and video with the same draft.'
+				title: 'Design the thumbnail beside the draft',
+				text: 'Build a readable thumbnail in the Image Editor and keep title, description links, privacy, and playlist attached.'
 			},
 			{
-				title: 'Make a shorter version for the feed.',
-				text: 'Return to your project to create a vertical cut for Shorts, Reels, or TikTok. Adjust the framing and caption for each channel before you share it.'
+				title: 'Export a vertical Short from the same edit',
+				text: 'Reopen your timeline for a 9:16 cut for Shorts, Reels, or TikTok with a fresh title per network.'
 			}
 		],
 		ideas: [
-			'A walkthrough that answers a common support question',
-			'A product demo with a clear before and after',
-			'A Short showing one useful tip'
+			'A three-minute walkthrough answering your top support ticket',
+			'A before-and-after demo of what shipped this sprint',
+			'A 40-second Short pulled from a longer tutorial'
 		],
-		question: 'Will my video be public straight away?',
+		question: 'Will my YouTube video go public right away?',
 		answer:
-			'YouTube processes an upload before it is ready to watch. Review the final visibility and processing status. Some posting connections can restrict uploads to private until YouTube approves them.'
+			'YouTube processes uploads before playback, so check processing and visibility; unaudited Google projects can also force uploads private until approved.'
 	},
 	discord: {
-		title: 'Keep your Discord community in the loop.',
+		title: 'Schedule Discord updates through a channel webhook',
 		intro:
-			'Prepare release notes, event reminders, and useful updates for your channel. Keep them on the same calendar as your public announcements.',
-		angle: 'Your community should hear it from you.',
+			'Your Discord members shouldn’t hear about a launch from X first. Connect a channel webhook and schedule announcements with files alongside your social posts.',
+		angle: 'Keep #announcements in sync with launch day',
 		example:
-			'This week’s update is ready. Here’s what changed, where to try it, and where to leave your feedback.',
+			'v2.4 is live: dark-mode exports fixed and CSV import runs twice as fast. Drop weird edge cases in #bug-reports and we’ll patch today.',
 		visual: 'calendar',
 		sections: [
 			{
-				title: 'Give announcements a home.',
-				text: 'Connect the Discord channel where members expect your updates. Prepare a clear message with screenshots or files so people have what they need in one place.'
+				title: 'Send release notes straight to #announcements',
+				text: 'Paste an incoming webhook URL, attach up to ten screenshots or files, and schedule without accidentally pinging roles.'
 			},
 			{
-				title: 'Prepare reminders while planning the event.',
-				text: 'Write the announcement and follow-up together. Choose when each should appear instead of remembering to return to Discord at the right moment.'
+				title: 'Queue event reminders while planning',
+				text: 'Write the office-hours invite and one-hour nudge together so nobody has to remember to paste it at 3 p.m.'
 			},
 			{
-				title: 'Keep public and community updates together.',
-				text: 'Use a shorter announcement for social feeds and more detail for existing members. Tailor the copy for Discord while sharing the same news.'
+				title: 'Give members deeper notes than the public feed',
+				text: 'Post a short teaser on social networks and put the full changelog and links in your Discord variant.'
 			}
 		],
 		ideas: [
-			'Release notes with a link to try the update',
-			'An event reminder with the date and timezone',
-			'A useful resource for new members'
+			'Release notes with screenshots and where to report bugs',
+			'An office-hours reminder with the exact UTC time',
+			'A starter list of links for new members'
 		],
-		question: 'Does OpenPost read my Discord conversations?',
+		question: 'Can OpenPost read messages in my Discord server?',
 		answer:
-			'No. The Discord connection sends messages through a channel webhook. It does not read the channel inbox. You need permission to create that connection in your Discord server.'
+			'OpenPost uses an incoming channel webhook, which only sends or deletes its own messages and cannot read conversations or your server inbox.'
 	},
 	telegram: {
-		title: 'Bring your Telegram channel into the plan.',
+		title: 'Schedule Telegram channel posts from your calendar',
 		intro:
-			'Share updates with your channel or group without leaving your workflow. Prepare the message here, then send it through your connected chat.',
-		angle: 'Your channel, on the calendar.',
+			'Telegram posts land straight in your readers’ chat list. Connect your channel with one bot command and schedule text or media groups ahead.',
+		angle: 'Send broadcast updates when subscribers are awake',
 		example:
-			'The new collection is here. See the details and find your favourite in the shop from Friday.',
+			'Stock alert for subscribers: 20 early-bird workshop seats just opened for next Thursday. Registration link closes at midnight.',
 		visual: 'calendar',
 		sections: [
 			{
-				title: 'Connect the chat you run.',
-				text: 'Add the OpenPost bot as an administrator of your channel or group, then post a one-time command inside that chat. Refresh your accounts to confirm the chat appears.'
+				title: 'Connect your channel or group with one command',
+				text: 'Add the OpenPost bot as a posting admin, run the one-time command in that chat, and refresh accounts.'
 			},
 			{
-				title: 'Write the message once.',
-				text: `Prepare text up to ${PLATFORM_LIMITS.telegram.charLimit.toLocaleString('en-US')} characters, or add media with a caption up to ${TELEGRAM_CAPTION_LIMIT.toLocaleString('en-US')} characters. Check the preview before scheduling.`
+				title: 'Check the media caption cutoff as you write',
+				text: `Draft up to ${PLATFORM_LIMITS.telegram.charLimit.toLocaleString('en-US')} text characters, or group ten media files under a ${TELEGRAM_CAPTION_LIMIT.toLocaleString('en-US')}-character caption, verified live.`
 			},
 			{
-				title: 'Keep channel history in view.',
-				text: 'OpenPost observes channel posts from installation onward and records reaction counts. Earlier messages are never backfilled.'
+				title: 'Track reactions on new posts going forward',
+				text: 'OpenPost counts reactions on messages sent after connecting the bot and never backfills older chat history.'
 			}
 		],
 		ideas: [
-			'A product update with a photo of what changed',
-			'An event reminder with the date and time',
-			'A short note pointing members to something new'
+			'An early-access link for subscribers before launch',
+			'A short maintenance notice with the timezone',
+			'A three-photo progress bundle with one crisp caption'
 		],
-		question: 'Which chats can I connect?',
+		question: 'Which Telegram chats can I connect?',
 		answer:
-			'Channels and groups where the bot is an administrator with permission to post. Post the command inside that chat. A command sent anywhere else does nothing.'
+			'Any channel or group where the OpenPost bot is an admin allowed to post; run the one-time command inside that chat within 15 minutes.'
 	},
 	devnull: {
-		title: 'Commit to dev/null from your content plan.',
+		title: 'Schedule dev/null commits without opening a terminal',
 		intro:
-			'Turn a short update, a lesson, or a link into a dev/null commit. Write it here, sign it with your key, and choose when it lands.',
-		angle: 'Ship the note, not the terminal.',
+			'dev/null posts are SSH-signed commits from the command line. Add a dedicated key once, attach screenshots, and schedule when each commit lands.',
+		angle: 'Signed with your SSH key, queued on your calendar',
 		example:
-			'Shipped a smaller onboarding flow today. One screen fewer, and the first post takes half the time.',
+			'Swapped S3 media downloads to stream on the caller context instead of a 10s timeout. Large video exports stopped flaking overnight.',
 		visual: 'calendar',
 		sections: [
 			{
-				title: 'Keep the terminal out of the routine.',
-				text: 'Connect your dev/null username and a dedicated SSH key once. OpenPost signs each commit the same way the official commit script does, so you can schedule from the composer instead.'
+				title: 'Sign commits automatically with a dedicated key',
+				text: 'Pair your dev/null username with a passphrase-free SSH key on GitHub. OpenPost signs payloads just like the official script.'
 			},
 			{
-				title: 'Write for the commit, not the feed.',
-				text: `Prepare ${PLATFORM_LIMITS.devnull.charLimit.toLocaleString('en-US')} characters and attach up to three images. The first link unfurls on its own, and replies publish through the normal reply flow.`
+				title: 'Add screenshots and let links unfurl',
+				text: `Write 3 to ${PLATFORM_LIMITS.devnull.charLimit.toLocaleString('en-US')} characters with up to three images and inline replies; your first link unfurls on its own.`
 			},
 			{
-				title: 'Plan around approval.',
-				text: 'New dev/null accounts need approval before commits go public. Schedule a test commit first, then keep the rest of the week on the same calendar as your other channels.'
+				title: 'Verify one commit while waiting on approval',
+				text: 'New dev/null accounts stay pending until approved, so confirm your first commit goes public before scheduling the week.'
 			}
 		],
 		ideas: [
-			'A release note with the link to try it',
-			'A short lesson from building this week',
-			'An image of the change you just shipped'
+			'A short engineering note on a bug you tracked down',
+			'A changelog commit with the repo or demo link',
+			'A screenshot of a profiler win or UI cleanup'
 		],
 		question: 'Does OpenPost store my SSH private key?',
 		answer:
-			'Yes, encrypted. OpenPost uses the key only to sign commit payloads, exactly like the official dev/null commit script. Use a dedicated key without a passphrase and keep its public half on your GitHub account.'
+			'OpenPost stores the key encrypted solely to sign dev/null commits like the official script; use a dedicated passphrase-free key linked on GitHub.'
 	}
 } satisfies Record<string, ChannelStory>;
 

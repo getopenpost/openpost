@@ -294,7 +294,7 @@
 				<img src={cup.src} alt="" width="480" height="320" loading="lazy" />
 			</div>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<ul bind:this={row} tabindex="0" aria-label="The same update on five channels">
+			<ul bind:this={row} tabindex="0" aria-label="The same update on five networks">
 				{#each versions as version, index (version.channel)}
 					<li style:--drop="{version.drop}px">
 						<span class="sr-only">{version.channel}</span>

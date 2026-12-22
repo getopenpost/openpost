@@ -1,7 +1,7 @@
 import { BAYER_8 } from '@openpost/dither/engine';
 
 /** One printed cell, in CSS pixels. */
-export const PRINT_CELL = 2;
+const PRINT_CELL = 2;
 /** Dark, middle and light. Every tone in between is a mix of two of them. */
 const INKS = [
 	[24, 42, 33],

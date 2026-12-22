@@ -39,7 +39,7 @@ Use the address you open OpenPost at. For a public instance, use your HTTPS orig
 
   </Step>
   <Step title="Deploy the stack.">
-    Dockge stores its files under `/opt/stacks/openpost/` by default. The stack stores its bundled PostgreSQL and media in the `openpost_data` volume.
+    Dockge stores its files under `/opt/stacks/openpost/` by default. The stack stores its bundled PostgreSQL 17 and media in the `openpost_data` volume. To use a separate PostgreSQL 17 database instead, add `OPENPOST_DATABASE_URL` to the stack's `.env`. See [use your own PostgreSQL](/self-hosting#use-your-own-postgresql).
   </Step>
 </Steps>
 

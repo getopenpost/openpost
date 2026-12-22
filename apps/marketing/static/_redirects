@@ -15,9 +15,9 @@
 /self-hosting https://openpo.st/docs/self-hosting 301
 /self-hosting/ https://openpo.st/docs/self-hosting 301
 /self-hosting.md https://openpo.st/docs/self-hosting/index.md 301
-/self-hosting/docker-run https://openpo.st/docs/self-hosting#try-it-with-docker-run 301
-/self-hosting/docker-run/ https://openpo.st/docs/self-hosting#try-it-with-docker-run 301
-/self-hosting/docker-run.md https://openpo.st/docs/self-hosting/index.md#try-it-with-docker-run 301
+/self-hosting/docker-run https://openpo.st/docs/self-hosting#install-openpost 301
+/self-hosting/docker-run/ https://openpo.st/docs/self-hosting#install-openpost 301
+/self-hosting/docker-run.md https://openpo.st/docs/self-hosting/index.md#install-openpost 301
 /self-hosting/* https://openpo.st/docs/self-hosting/:splat 301
 /guides/self-hosted-social-media-schedulers https://openpo.st/docs/self-hosting 301
 /guides/self-hosted-social-media-schedulers.md https://openpo.st/docs/self-hosting/index.md 301

@@ -31,8 +31,9 @@ OPENPOST_APP_URL=https://social.example.com
 OPENPOST_JWT_SECRET=${jwt_secret}
 OPENPOST_ENCRYPTION_KEY=${encryption_key}
 
-# Optional but commonly useful
-OPENPOST_DISABLE_REGISTRATIONS=false
+# Public registration closes automatically after the first account.
+# Uncomment to keep public signup open:
+# OPENPOST_DISABLE_REGISTRATIONS=false
 
 # Example provider config
 # X_OAUTH2_CLIENT_ID=
@@ -167,7 +168,7 @@ For NSSM, configure:
 
 - Application: `C:\OpenPost\openpost-server-windows-amd64.exe`
 - Startup directory: `C:\OpenPost`
-- Service account: a dedicated local user with read access to `C:\OpenPost` and write access to `C:\OpenPost\data` and `C:\OpenPost\media`
+- Service account: a dedicated local user with read access to `C:\OpenPost` and write access to `C:\OpenPost\media`
 
 If your wrapper does not load `.env`, set the same `OPENPOST_*` values as service environment variables.
 

@@ -45,7 +45,7 @@ Set `OPENPOST_TRUSTED_PROXY_CIDRS` to the address of Coolify's proxy, the `cooli
     Set the `openpost` service domain to `https://post.example.com:8080`. The port suffix tells Coolify where to route traffic. Visitors still use normal HTTPS.
   </Step>
   <Step title="Deploy.">
-    The deployment stores its bundled PostgreSQL and media in the `openpost_data` volume.
+    The deployment stores its bundled PostgreSQL 17 and media in the `openpost_data` volume. To use a separate PostgreSQL 17 database instead, add `OPENPOST_DATABASE_URL` in Coolify's environment variables. See [use your own PostgreSQL](/self-hosting#use-your-own-postgresql).
   </Step>
 </Steps>
 

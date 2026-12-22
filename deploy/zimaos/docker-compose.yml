@@ -1,3 +1,7 @@
+# Import this file from ZimaOS App Store > Custom Install.
+# Replace the IP address first. OpenPost runs a bundled PostgreSQL 17 in
+# /data/postgres (or uses OPENPOST_DATABASE_URL if set) and generates its
+# secrets on first start.
 name: openpost
 
 services:
@@ -37,8 +41,8 @@ x-casaos:
   architectures:
     - amd64
     - arm64
-  version: "4.31.1"
-  update_at: "2026-09-13"
+  version: "9.24.0"
+  update_at: "2026-12-22"
   release_notes:
     en_US: Ready-to-import ZimaOS custom-app recipe for OpenPost.
   website: https://openpo.st

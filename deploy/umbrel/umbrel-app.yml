@@ -11,9 +11,9 @@ environment:
     services:
       - server
     options:
-      - "false"
       - "true"
-    note: Keep false until you create your first account. Set true to close public signup after setup.
+      - "false"
+    note: Public signup closes automatically after you create your first account. Set false only if you want to keep public signup open.
 category: social
 name: OpenPost
 version: "8.0.3"

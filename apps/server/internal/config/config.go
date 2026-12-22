@@ -452,6 +452,7 @@ func Load() *Config {
 		APIKey:            strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_API_KEY", "")),
 		InstanceAPIKey:    strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_INSTANCE_API_KEY", "")),
 		InstancePlatforms: parseStringList(getEnvDefault("OPENPOST_ZERNIO_INSTANCE_PLATFORMS", "")),
+		Hosted:            edition == EditionCloud,
 	}
 	cfg.registrationsClosedByDefault = edition != EditionCloud && !envValueSet("OPENPOST_DISABLE_REGISTRATIONS")
 	finalizeLoadedConfig(cfg, encryptionKeyIDErr)

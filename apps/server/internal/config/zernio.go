@@ -18,6 +18,8 @@ type ZernioKey struct {
 	APIKey            string `json:"-"`
 	InstanceAPIKey    string `json:"-"`
 	InstancePlatforms []string
+	// Hosted operates the Zernio account itself, so workspaces cannot bring one.
+	Hosted bool
 }
 
 func (k ZernioKey) validate() error {

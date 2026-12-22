@@ -26,7 +26,8 @@ export class UIState {
 	publicationInvalidations = $state.raw<PublicationInvalidationBatch>({ revision: 0, entries: [] });
 	composerResetCounter = $state(0);
 	workspaceSetupRevision = $state(0);
-	activeComposerDraftId = $state<string | null>(null);
+	/** The draft open in the composer, at the revision its last autosave returned. */
+	activeComposerDraft = $state.raw<{ id: string; revision: number } | null>(null);
 	pendingComposerWorkspaceNotice = $state.raw<{
 		message: string;
 		workspaceId: string;
@@ -82,14 +83,6 @@ export class UIState {
 		}
 	}
 
-	setActiveComposerDraft(id: string) {
-		this.activeComposerDraftId = id;
-	}
-
-	clearActiveComposerDraft() {
-		this.activeComposerDraftId = null;
-	}
-
 	// The layout swaps the whole app shell for a loader on workspace switches,
 	// which destroys the composer before its context-reset notice can render.
 	// Stash the notice here so the remounted composer can show it. Entries
@@ -119,7 +112,6 @@ export class UIState {
 		for (const guard of this.#composerResetGuards) {
 			if (!guard()) return false;
 		}
-		this.activeComposerDraftId = null;
 		this.composerResetCounter++;
 		sidebarPreferences.requestComposer();
 		return true;

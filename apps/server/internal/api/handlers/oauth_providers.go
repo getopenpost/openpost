@@ -453,8 +453,9 @@ func (h *OAuthHandler) withPublishingConnections(ctx context.Context, workspace 
 		}
 	}
 	// Do not prompt new workspace admins to supply credentials for an
-	// instance that manages sign-in. Existing workspace keys stay editable.
-	manage = manage && (len(h.zernio.InstancePlatforms) == 0 || configured || h.zernio.ForWorkspace(workspace) != "")
+	// instance that manages sign-in. Existing workspace keys stay editable,
+	// except on Hosted, where the operator owns the only Zernio setup.
+	manage = manage && !h.zernio.Hosted && (len(h.zernio.InstancePlatforms) == 0 || configured || h.zernio.ForWorkspace(workspace) != "")
 	return h.applyConnectionOptions(workspace, infos, enabled, manage, configured), nil
 }
 

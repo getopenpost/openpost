@@ -99,13 +99,16 @@ func (s Service) ConnectionOptions(ctx context.Context, actor workspaceaccess.Ac
 		}
 		return nil, err
 	}
-	c, err := load(ctx, s.DB, workspace)
-	if err != nil {
-		return nil, err
-	}
 	var enabled []string
 	if s.ServerKey.InstanceAPIKey != "" {
 		enabled = slices.Clone(s.ServerKey.InstancePlatforms)
+	}
+	if s.ServerKey.Hosted {
+		return enabled, nil
+	}
+	c, err := load(ctx, s.DB, workspace)
+	if err != nil {
+		return nil, err
 	}
 	if c.ProfileID == "" || !c.configured() || !c.RevokedAt.IsZero() || (c.ServerKeyFingerprint != "" && (s.ServerKey.ForWorkspace(workspace) == "" || c.ServerKeyFingerprint != s.ServerKey.Fingerprint())) {
 		return enabled, nil
@@ -165,6 +168,9 @@ func (s Service) configurationKey(c connection, workspace, key string) (string, 
 func (s Service) prepare(ctx context.Context, actor workspaceaccess.ActorFacts, workspace, key string) (configuration, error) {
 	if err := AuthorizeManagement(ctx, s.DB, actor, workspace); err != nil {
 		return configuration{}, err
+	}
+	if s.ServerKey.Hosted {
+		return configuration{}, ErrHosted
 	}
 	c, err := load(ctx, s.DB, workspace)
 	if err != nil {

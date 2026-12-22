@@ -107,6 +107,23 @@
 </div>
 
 <style>
+	.empty-state [data-slot='empty-state-symbol'] {
+		transition:
+			opacity 240ms,
+			translate 320ms cubic-bezier(0.16, 1, 0.3, 1);
+		@starting-style {
+			opacity: 0;
+			translate: 0 0.5rem;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.empty-state [data-slot='empty-state-symbol'] {
+			@starting-style {
+				translate: none;
+			}
+		}
+	}
+
 	@container (min-width: 36rem) {
 		.empty-state {
 			flex-direction: row;

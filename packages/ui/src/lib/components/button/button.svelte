@@ -9,23 +9,23 @@
 		variants: {
 			variant: {
 				default:
-					'border-action-primary bg-action-primary text-action-primary-foreground font-semibold hover:bg-action-primary-hover active:bg-action-primary-active active:[transform:translateY(var(--theme-press-distance))]',
+					'border-action-primary bg-action-primary text-action-primary-foreground font-semibold hover:bg-action-primary-hover active:bg-action-primary-active active:[transform:translateY(var(--theme-press-distance))_scale(0.98)]',
 				primary:
-					'border-action-primary bg-action-primary text-action-primary-foreground font-semibold hover:bg-action-primary-hover active:bg-action-primary-active active:[transform:translateY(var(--theme-press-distance))]',
+					'border-action-primary bg-action-primary text-action-primary-foreground font-semibold hover:bg-action-primary-hover active:bg-action-primary-active active:[transform:translateY(var(--theme-press-distance))_scale(0.98)]',
 				focal:
-					'border-action-focal bg-action-focal text-action-focal-foreground font-semibold [box-shadow:var(--theme-shadow-focal-action)] hover:bg-action-focal-hover active:bg-action-focal-active active:[transform:translateY(var(--theme-press-distance))]',
+					'border-action-focal bg-action-focal text-action-focal-foreground font-semibold [box-shadow:var(--theme-shadow-focal-action)] hover:bg-action-focal-hover active:bg-action-focal-active active:[transform:translateY(var(--theme-press-distance))_scale(0.98)]',
 				outline:
-					'border-action-ordinary-border bg-action-ordinary text-action-ordinary-foreground hover:bg-action-ordinary-hover active:bg-action-ordinary-active active:[transform:translateY(var(--theme-press-distance))] aria-expanded:bg-action-ordinary-hover',
+					'border-action-ordinary-border bg-action-ordinary text-action-ordinary-foreground hover:bg-action-ordinary-hover active:bg-action-ordinary-active active:[transform:translateY(var(--theme-press-distance))_scale(0.98)] aria-expanded:bg-action-ordinary-hover',
 				secondary:
-					'border-action-ordinary-border bg-action-ordinary text-action-ordinary-foreground hover:bg-action-ordinary-hover active:bg-action-ordinary-active active:[transform:translateY(var(--theme-press-distance))] aria-expanded:bg-action-ordinary-hover',
+					'border-action-ordinary-border bg-action-ordinary text-action-ordinary-foreground hover:bg-action-ordinary-hover active:bg-action-ordinary-active active:[transform:translateY(var(--theme-press-distance))_scale(0.98)] aria-expanded:bg-action-ordinary-hover',
 				ordinary:
-					'border-action-ordinary-border bg-action-ordinary text-action-ordinary-foreground hover:bg-action-ordinary-hover active:bg-action-ordinary-active active:[transform:translateY(var(--theme-press-distance))] aria-expanded:bg-action-ordinary-hover',
+					'border-action-ordinary-border bg-action-ordinary text-action-ordinary-foreground hover:bg-action-ordinary-hover active:bg-action-ordinary-active active:[transform:translateY(var(--theme-press-distance))_scale(0.98)] aria-expanded:bg-action-ordinary-hover',
 				ghost:
-					'bg-action-quiet text-action-quiet-foreground hover:bg-action-quiet-hover active:bg-action-quiet-active aria-expanded:bg-action-quiet-hover',
+					'bg-action-quiet text-action-quiet-foreground hover:bg-action-quiet-hover active:bg-action-quiet-active active:[transform:scale(0.97)] aria-expanded:bg-action-quiet-hover',
 				quiet:
-					'bg-action-quiet text-action-quiet-foreground hover:bg-action-quiet-hover active:bg-action-quiet-active aria-expanded:bg-action-quiet-hover',
+					'bg-action-quiet text-action-quiet-foreground hover:bg-action-quiet-hover active:bg-action-quiet-active active:[transform:scale(0.97)] aria-expanded:bg-action-quiet-hover',
 				destructive:
-					'border-transparent bg-action-destructive text-action-destructive-foreground hover:bg-action-destructive-hover active:bg-action-destructive-active focus-visible:border-destructive focus-visible:ring-destructive/25',
+					'border-transparent bg-action-destructive text-action-destructive-foreground hover:bg-action-destructive-hover active:bg-action-destructive-active active:[transform:scale(0.97)] focus-visible:border-destructive focus-visible:ring-destructive/25',
 				link: 'text-action-link underline-offset-4 hover:text-action-link-hover hover:underline'
 			},
 			size: {

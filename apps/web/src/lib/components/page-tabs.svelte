@@ -3,6 +3,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { formatUnreadBadge } from '#lib/query/inbox.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { glide } from '@openpost/ui/motion';
 
 	interface PageTab {
 		id: T;
@@ -30,7 +31,13 @@
 </script>
 
 <!-- Route-backed peers of the shared Tabs primitive. Both follow the same theme recipe. -->
-<nav aria-label={label} data-testid={testId} data-slot="tabs-list" class="flex min-w-0 gap-1">
+<nav
+	aria-label={label}
+	data-testid={testId}
+	data-slot="tabs-list"
+	class="flex min-w-0 gap-1"
+	{@attach glide({ within: '[data-theme-tabs="underline"]' })}
+>
 	{#each tabs as tab (tab.id)}
 		<a
 			href={resolveAppPath(tab.href)}

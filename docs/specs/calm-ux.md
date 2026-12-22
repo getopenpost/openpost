@@ -18,13 +18,18 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 - Sentence case. No uppercase tracking labels.
 - Separate regions with spacing and one soft border, never nested cards. Cards are for groups that act as one object.
 - Dither is the OpenPost signature and ties the product together: focal, primary, and ordinary buttons, charts, progress, skeletons, empty states, and brand moments. Ordinary buttons keep their outline and surface fill so they never look disabled. Quiet buttons stay plain.
-- Motion is short and purposeful: 160ms to 240ms ease-out, respecting reduced motion, no idle animation.
+- Motion is short and purposeful: 160ms to 240ms ease-out, respecting reduced motion, no idle animation. It answers a press, shows where something went, or explains a change. Sidebar navigation, the command palette, triage and shortcuts stay instant.
+- Scheduling or publishing a post is the one big moment: a paper plane leaves the button (`launch-plane.ts`). Do not add a second celebration.
 - Touch targets stay 44px on coarse pointers. Keep visible focus in both schemes.
 
 ## Shared grammar
 
 - `PageContainer`: title equals the navigation label. `description` only when it reports state. Default to none.
 - One tab idiom: underline `Tabs` for peer views, or `PageTabs` when each tab is a route. Both share the theme recipe and sit on their own full-width row. Use a segmented view switch only for two or three representations of the same data, such as List and Calendar. Tabs never clip; phones scroll them or use a select.
+- Dialogs show the thing they are about. When a dialog makes, joins, sends or spreads something, `Dialog.Stage` draws it above the title and redraws it as the form changes: the line to a network, the route of a short link, the days a batch lands on. The drawing repeats what the form says, never adds a fact, and leaves on short screens. A dialog with one answer uses `HeadlineInput` instead of a labelled field. Skip both when there is nothing to show; a plain dialog is better than a decorative one.
+- Destructive questions carry a `RemoveMark`: `trash` for deletions, `stop` for access and settings.
+- `SettingSwitch` for a setting that is on or off, with the words first and the switch at the end of the row. `Checkbox` for picking items and for agreeing to something.
+- Segmented controls use the `segments` class with the `segments` attachment from `@openpost/ui/motion`, which owns the moving thumb. Do not give the options their own selected background.
 - Filters: one row, with search and a single filter popover. Do not stack navigation, filter, and sort rows.
 - `InlineNotice`: an error that stands in for content that could not load, or that belongs to the form or dialog around it.
 - `AppToast` and `showToast`: everything else. Confirmations, failed refreshes over content that is still visible, connection state, and billing state never push the page down. Errors and warnings stay until used, dismissed or out of date; the rest leave on their own. Skip the toast when the screen already shows the result, such as a post dropped on a calendar day, and announce it to screen readers instead. Never nest a page-level notice above working content.

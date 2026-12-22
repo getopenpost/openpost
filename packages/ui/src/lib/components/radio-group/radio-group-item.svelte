@@ -21,7 +21,7 @@
 >
 	{#snippet children({ checked })}
 		{#if checked}
-			<span data-slot="radio-group-indicator" class="size-2 rounded-full bg-current"></span>
+			<span data-slot="radio-group-indicator" class="size-2 rounded-full bg-current transition-transform duration-200 ease-(--theme-easing) starting:scale-50"></span>
 		{/if}
 	{/snippet}
 </RadioGroupPrimitive.Item>

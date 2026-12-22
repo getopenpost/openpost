@@ -9,7 +9,7 @@
 		FOLD_INK,
 		planeFaces,
 		type Pose
-	} from './landing/plane';
+	} from '@openpost/ui/plane';
 
 	/**
 	 * The trial button. A paper plane waits at the end of the label. Point at the button and it

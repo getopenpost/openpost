@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
@@ -429,13 +430,17 @@
 						<div class="flex items-center justify-between gap-3">
 							<h2 class="text-sm font-medium">{m.onboarding_plan_heading()}</h2>
 							<div
-								class="flex rounded-lg bg-muted p-1"
+								class="segments flex rounded-lg bg-muted p-1"
+								{@attach segments}
 								role="group"
 								aria-label={m.checkout_billing_period()}
 							>
 								<Button
 									type="button"
-									variant={billingPeriod === 'monthly' ? 'default' : 'ghost'}
+									variant="ghost"
+									class={billingPeriod === 'monthly'
+										? 'hover:bg-transparent'
+										: 'text-muted-foreground'}
 									size="sm"
 									aria-pressed={billingPeriod === 'monthly'}
 									disabled={choiceLoading}
@@ -444,7 +449,10 @@
 								>
 								<Button
 									type="button"
-									variant={billingPeriod === 'annual' ? 'default' : 'ghost'}
+									variant="ghost"
+									class={billingPeriod === 'annual'
+										? 'hover:bg-transparent'
+										: 'text-muted-foreground'}
 									size="sm"
 									aria-pressed={billingPeriod === 'annual'}
 									disabled={choiceLoading}

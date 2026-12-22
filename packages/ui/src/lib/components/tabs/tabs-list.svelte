@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Tabs as TabsPrimitive } from 'bits-ui';
 	import { cn } from '../../utils.js';
+	import { glide } from '../../motion.js';
 
 	let { ref = $bindable(null), class: className, ...restProps }: TabsPrimitive.ListProps = $props();
 </script>
@@ -15,4 +16,5 @@
 		className
 	)}
 	{...restProps}
+	{@attach glide({ within: '[data-theme-tabs="underline"]' })}
 />

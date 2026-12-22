@@ -1,7 +1,14 @@
 <script lang="ts">
 	import { createFrameLoop, prefersReducedMotion } from '@openpost/dither/engine';
 	import { onMount } from 'svelte';
-	import { blendPose, createPath, drawPlane, drawTrail, type Path, type Pose } from './plane';
+	import {
+		blendPose,
+		createPath,
+		drawPlane,
+		drawTrail,
+		type Path,
+		type Pose
+	} from '@openpost/ui/plane';
 
 	/**
 	 * A paper plane circles the headline once and lands on the product window. Move close to it and

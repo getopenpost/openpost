@@ -46,6 +46,12 @@
 </section>
 
 <style>
+	h2 {
+		font-size: clamp(2.25rem, 4.6vw, 4.25rem);
+		font-weight: 600;
+		line-height: 1;
+		letter-spacing: -0.04em;
+	}
 	.text-link {
 		color: inherit;
 		display: inline-flex;

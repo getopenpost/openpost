@@ -1304,29 +1304,6 @@ export const platforms = platformImplementations.map((platform) => {
 export const availablePlatforms = platforms.filter((platform) => platform.tag !== selfHostedTag);
 export const availableChannelCount = availablePlatforms.length;
 
-const landingPlatformSlugs = [
-	'instagram',
-	'linkedin',
-	'x',
-	'bluesky',
-	'tiktok',
-	'youtube',
-	'threads',
-	'facebook',
-	'mastodon',
-	'pixelfed',
-	'peertube',
-	'lemmy',
-	'piefed',
-	'discord'
-] as const;
-
-export const landingPlatforms = landingPlatformSlugs.map((slug) => {
-	const platform = platforms.find((candidate) => candidate.slug === slug);
-	if (!platform) throw new Error(`missing landing platform ${slug}`);
-	return { slug, name: platform.name };
-});
-
 export const tools = [
 	...browserExtensions,
 	...previewTools,

@@ -8,21 +8,19 @@ test.describe("landing page", () => {
   }) => {
     await page.goto("/");
     await dismissTelemetryConsent(page);
-    const features = page.getByRole("region", {
-      name: "From the first idea to the next conversation.",
-    });
+    const features = page.getByRole("region", { name: "Everything around the post." });
     for (const name of [
-      "Organize your media",
-      "Explore Grow",
       "Plan your publishing",
-      "Explore AI writing",
-      "Make a meme",
+      "See inbox support",
       "Explore analytics",
       "Build your first workflow",
-      "Set repost rules",
-      "See inbox support",
       "Connect your tools",
-      "Explore account security",
+      "Media library",
+      "Meme maker",
+      "Auto repost",
+      "AI writing",
+      "Find people",
+      "Teams and roles",
     ]) {
       const link = features.getByRole("link", { name, exact: true });
       await link.scrollIntoViewIfNeeded();
@@ -30,23 +28,71 @@ test.describe("landing page", () => {
       await expect(link).toBeFocused();
       await expect(link).toHaveAttribute("href", /^https:\/\/openpo\.st\/docs(?:\/|$)/);
     }
-    for (const image of await features.locator(".visual img").filter({ visible: true }).all()) {
-      await image.scrollIntoViewIfNeeded();
-      await expect
-        .poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
-        .toBe(true);
-      const resolution = await image.evaluate(async (img: HTMLImageElement) => {
-        const bitmap = await createImageBitmap(await (await fetch(img.currentSrc)).blob());
-        const width = bitmap.width;
-        bitmap.close();
-        return { width, needed: img.clientWidth * window.devicePixelRatio };
-      });
-      expect(resolution.width).toBeGreaterThanOrEqual(resolution.needed);
-    }
     await expect(
       features.getByRole("link", { name: "Connect your tools", exact: true }),
     ).toHaveAttribute("href", "https://openpo.st/docs/automate");
+    for (const [name, href] of [
+      ["Image Editor", "/tools/social-media-image-editor"],
+      ["Video Editor", "/tools/social-media-video-editor"],
+    ]) {
+      await expect(features.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
+    }
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+
+  test("throwing a channel tile stays on the page and clicking one opens its guide", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await dismissTelemetryConsent(page);
+    const channels = page.getByRole("region", { name: /channels\. One place to post\./ });
+    await channels.scrollIntoViewIfNeeded();
+    const tile = channels.getByRole("link", { name: "Instagram publishing guide" });
+    // The tiles fall in turn, then settle.
+    await expect(tile).toHaveCSS("opacity", "1");
+    let last = await tile.boundingBox();
+    await expect
+      .poll(async () => {
+        const box = await tile.boundingBox();
+        const moved = Math.hypot(box!.x - last!.x, box!.y - last!.y);
+        last = box;
+        return moved;
+      })
+      .toBeLessThan(0.5);
+    const from = { x: last!.x + last!.width / 2, y: last!.y + last!.height / 2 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 60, from.y - 160, { steps: 8 });
+    const held = await tile.boundingBox();
+    expect(held!.y).toBeLessThan(last!.y - 80);
+    await page.mouse.up();
+    await expect(page).toHaveURL(/\/$/);
+
+    await tile.focus();
+    await tile.press("Enter");
+    await expect(page).toHaveURL(/\/platforms\/instagram$/);
+  });
+
+  test("moving quotes can be paused", async ({ page }) => {
+    await page.goto("/");
+    await dismissTelemetryConsent(page);
+    const quotes = page.getByRole("region", { name: "What people say." });
+    await quotes.scrollIntoViewIfNeeded();
+    const running = () =>
+      quotes.evaluate(
+        (section) =>
+          section
+            .getAnimations({ subtree: true })
+            .filter((animation) => animation.playState === "running").length,
+      );
+    // Hovering a lane pauses it, so keep the pointer away from both.
+    await page.mouse.move(0, 0);
+    await expect.poll(running).toBe(2);
+    const pause = quotes.getByRole("button", { name: "Pause moving quotes" });
+    await pause.click();
+    await expect(pause).toHaveAttribute("aria-pressed", "true");
+    await page.mouse.move(0, 0);
+    await expect.poll(running).toBe(0);
   });
 
   test("landing keeps trial terms and its tour accessible without JavaScript", async ({
@@ -55,7 +101,7 @@ test.describe("landing page", () => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("You build the business.");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("You build it.");
     await expect(page.getByText("14 days free. $0 today. Card required.").first()).toBeVisible();
     const tour = page.getByRole("group", { name: "Explore OpenPost" });
     await expect(tour).toBeVisible();
@@ -88,7 +134,7 @@ test.describe("landing page", () => {
       const productScreenshots = page
         .locator('main img[src^="/assets/screenshots/"]')
         .filter({ visible: true });
-      await expect(productScreenshots).toHaveCount(8);
+      await expect(productScreenshots).toHaveCount(1);
       for (const image of await productScreenshots.all()) {
         await image.scrollIntoViewIfNeeded();
         await expect
@@ -151,7 +197,7 @@ test.describe("landing page", () => {
         .toBe(true);
       if (process.env.OPENPOST_CAPTURE_LANDING === "1") {
         await page.evaluate(() => document.fonts.ready);
-        for (const heading of ["studio-title", "features-title", "stories-title"]) {
+        for (const heading of ["features-title", "channels-title", "voices-title"]) {
           await page.locator(`#${heading}`).scrollIntoViewIfNeeded();
         }
         await page.getByRole("heading", { level: 1 }).scrollIntoViewIfNeeded();

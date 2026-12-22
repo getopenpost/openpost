@@ -1,10 +1,8 @@
 <script lang="ts">
 	import { planCatalog } from '@openpost/plan-catalog';
 	import { Button } from '@openpost/ui/components/button';
-	import { DitherShader } from '@openpost/ui/components/dither';
 	import { appUrl } from '../_marketing';
 	import AnimatedPrice from './AnimatedPrice.svelte';
-	import { SILK } from './landing/scenes';
 	import { reveal, STAGGER_MS } from './motion/reveal';
 
 	let {
@@ -31,23 +29,7 @@
 			data-plan-id={plan.id}
 			use:reveal={{ delay: index * STAGGER_MS }}
 		>
-			<article
-				class={{ dark: plan.featured, 'cream-cta': plan.featured }}
-				aria-labelledby={`plan-${plan.id}`}
-			>
-				{#if plan.featured}
-					<div class="silk">
-						<DitherShader
-							class="size-full"
-							field={SILK}
-							palette={['#0f2e21', '#17402f', '#1f5540', '#2c7556']}
-							matrix="blue-noise"
-							cell={1.5}
-							fps={30}
-							stillTime={6}
-						/>
-					</div>
-				{/if}
+			<article aria-labelledby={`plan-${plan.id}`}>
 				<div class="plan-top">
 					<h3 id={`plan-${plan.id}`}>{plan.name}</h3>
 					{#if plan.featured}<span class="plan-pill">Recommended</span>{/if}
@@ -65,7 +47,7 @@
 				</p>
 				<Button
 					href={`${appUrl}/register?plan=${plan.id}&billing_period=${billingPeriod}`}
-					variant={plan.featured ? 'default' : 'outline'}
+					variant={plan.featured ? 'focal' : 'outline'}
 					size="lg"
 					class="marketing-cta plan-button"
 				>
@@ -94,17 +76,10 @@
 		background: var(--card);
 	}
 	.plan-card.featured article {
-		position: relative;
-		isolation: isolate;
-		overflow: clip;
-		border-color: transparent;
-		background: #17402f;
-		color: #fffaf0;
-	}
-	.silk {
-		position: absolute;
-		z-index: -1;
-		inset: 0;
+		border-color: var(--action-focal, var(--primary));
+		box-shadow:
+			0 0 0 1px var(--action-focal, var(--primary)),
+			0 1.5rem 3rem -1.5rem color-mix(in oklab, var(--art-shade) 30%, transparent);
 	}
 	.plan-top {
 		display: flex;
@@ -122,8 +97,8 @@
 	.plan-pill {
 		padding: 0.25rem 0.625rem;
 		border-radius: 999px;
-		background: var(--art-amber);
-		color: #2b1a05;
+		background: color-mix(in oklab, var(--primary) 12%, var(--card));
+		color: var(--primary);
 		font-size: 0.8125rem;
 		font-weight: 600;
 		line-height: 1.3;
@@ -132,9 +107,6 @@
 		margin-top: 0.5rem;
 		color: var(--muted-foreground);
 		font-size: 0.9375rem;
-	}
-	.featured .best-for {
-		color: #fffaf0;
 	}
 	.price-line {
 		display: flex;
@@ -152,9 +124,6 @@
 		font-size: 1rem;
 		font-weight: 450;
 		letter-spacing: normal;
-	}
-	.featured .price-line > span {
-		color: #fffaf0;
 	}
 	/* Cards end on the button. */
 	.plan-card :global(.plan-button) {
@@ -175,15 +144,10 @@
 		margin-block: 1rem 1.5rem;
 		padding: 0.5rem 0.75rem;
 		border-radius: 0.625rem;
-		background: var(--marketing-blue);
-		color: var(--marketing-blue-ink);
+		background: var(--muted);
 		font-size: 0.9375rem;
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
-	}
-	.featured .plan-chip {
-		background: #0f2e21;
-		color: #fffaf0;
 	}
 	@container (max-width: 16rem) {
 		.plan-card article {

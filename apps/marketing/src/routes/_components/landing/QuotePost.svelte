@@ -18,17 +18,10 @@
 </script>
 
 <!-- One card for every source: the words, then who said them and a mark that links to where. -->
-{#if item.platform === 'blog'}
-	<figure class="post blog">
-		<blockquote cite={item.sourceUrl}><p>{item.quote}</p></blockquote>
-		<figcaption>{@render person()}</figcaption>
-	</figure>
-{:else}
-	<figure class={['post', item.platform]}>
-		<blockquote cite={item.sourceUrl}><p>{item.quote}</p></blockquote>
-		<figcaption>{@render person()}</figcaption>
-	</figure>
-{/if}
+<figure class="post">
+	<blockquote cite={item.sourceUrl}><p>{item.quote}</p></blockquote>
+	<figcaption>{@render person()}</figcaption>
+</figure>
 
 {#snippet person()}
 	{#if item.avatar}
@@ -145,26 +138,9 @@
 			background-color: color-mix(in oklab, currentColor 8%, transparent);
 		}
 	}
-	.blog {
-		border-color: transparent;
-		background-color: #5a41b4;
-		color: #fffaf0;
-	}
-	.blog .meta {
-		color: inherit;
-	}
-	.blog blockquote {
-		font-size: 20px;
-		font-weight: 500;
-		line-height: 1.45;
-		letter-spacing: -0.02em;
-	}
 	@media (max-width: 680px) {
 		.post {
 			padding: 18px 18px 10px;
-		}
-		.blog blockquote {
-			font-size: 18px;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

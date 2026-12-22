@@ -56,6 +56,8 @@ Tools use the existing MCP discovery, query and execute entry points. Large evid
 
 Every Video Editor edit is a registered command (`apps/web/src/lib/video-editor/commands/`) with an id, a zod argument schema, an `enabled` reason and a typed result. Menus, shortcuts, the inspector and agents call the same objects. `video_edit` runs any command the open editor exposes to agents: `{ "kind": "<command id>", "args": { ... } }`. `editor_reference` with `kind: "command"` and a `session_id` asks the open editor for its exposed commands, converted to JSON Schema, with label, description and whether the command is exclusive. Commands registered later by any editor surface appear without a server change.
 
+`timeline.assemble` builds a full edit from an ordered list of segments in one history entry. It validates the whole list first, reports every problem in one reply and then places ordinary clips, timers, text, transitions, markers and music. `media.listFolder` and `media.importFolder` read the folder connected to a device project; imports link the original file and reuse earlier imports of the same file.
+
 - Exposure: ambient commands with an argument schema are exposed unless they set `agent: false`. View, playback, dialog, clipboard and file-picker commands opt out. Surface and keyboard-only commands are never exposed.
 - Arguments are parsed strictly: an unknown key fails with the allowed names, and a schema error names the field (`actions[1].args.presetId`) and the allowed values. An unknown command suggests close ids.
 - Commands never fall back to the user's selection: the selection is hidden while an agent command runs, so a missing target reports the command's `enabled` reason.

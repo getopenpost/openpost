@@ -1,0 +1,190 @@
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import type { MediaMetadata } from '@openpost/editor-shared/media';
+import { resolveEditorShortcuts } from '@openpost/editor-shared/settings';
+import { mediaPool } from '../media/pool.svelte.ts';
+import { createDefaultTracks } from '../project/defaults.ts';
+import type { TimelineItem } from '../project/types.ts';
+import { sequenceStore } from '../sequences/sequence-store.svelte.ts';
+import { transitionsStore } from '../timeline/actions/transitions-store.svelte.ts';
+import { commandHistory } from '../timeline/commands/command-store.svelte.ts';
+import { timelineStore as store } from '../timeline/stores/timeline-store.svelte.ts';
+import { assemblyCommands } from './assembly-commands.ts';
+import { EditorCommandRegistry } from './registry.ts';
+
+const registry = new EditorCommandRegistry(() => resolveEditorShortcuts({}));
+registry.register(assemblyCommands);
+
+function media(patch: Partial<MediaMetadata> & { id: string; fileName: string }): MediaMetadata {
+	return {
+		storageType: 'handle',
+		fileSize: 1,
+		mimeType: 'video/mp4',
+		duration: 600,
+		width: 1920,
+		height: 1080,
+		fps: 30,
+		codec: 'avc',
+		bitrate: 0,
+		hasAudio: true,
+		tags: [],
+		...patch
+	};
+}
+
+function reset(): void {
+	sequenceStore.reset();
+	store.__resetForTesting();
+	transitionsStore.setAll([]);
+	mediaPool.clear();
+	commandHistory.clearHistory();
+}
+
+beforeEach(() => {
+	reset();
+	sequenceStore.load(
+		{ tracks: createDefaultTracks(), items: [] },
+		{ width: 1920, height: 1080, fps: 30 }
+	);
+	mediaPool.loadAll([
+		media({ id: 'take', fileName: 'take.mp4' }),
+		media({
+			id: 'mix',
+			fileName: 'mix.mp3',
+			mimeType: 'audio/mpeg',
+			duration: 100,
+			width: 0,
+			height: 0,
+			fps: 0,
+			codec: ''
+		})
+	]);
+});
+afterEach(reset);
+
+async function assemble(args: Parameters<typeof registry.invoke>[1]) {
+	return registry.invoke('timeline.assemble', args);
+}
+const ofType = (type: TimelineItem['type']) =>
+	store.items.filter((item) => item.type === type).sort((a, b) => a.from - b.from);
+const timers = () => ofType('text').filter((item) => item.timer);
+
+it('puts a black and white preview of the same moment before each exercise', async () => {
+	const result = await assemble({
+		defaults: { media: 'take.mp4', preview: 15 },
+		segments: [
+			{ name: 'Warm-up', in: 10, out: 20, preview: false },
+			{ name: 'Squat', in: 100, seconds: 45 },
+			{ name: 'Lunge', in: 200, seconds: 45 }
+		]
+	});
+	expect(result).toMatchObject({ ok: true, durationSeconds: 130, warnings: [] });
+
+	const clips = ofType('video');
+	expect(clips.map((clip) => [clip.from, clip.durationInFrames, clip.sourceStart])).toEqual([
+		[0, 300, 300],
+		[300, 450, 3000],
+		[750, 1350, 3000],
+		[2100, 450, 6000],
+		[2550, 1350, 6000]
+	]);
+	expect(clips.map((clip) => (clip.effects ?? []).length > 0)).toEqual([
+		false,
+		true,
+		false,
+		true,
+		false
+	]);
+	expect(clips.every((clip) => clip.volume === 0)).toBe(true);
+	expect(timers().map((timer) => [timer.from, timer.durationInFrames])).toEqual([
+		[300, 450],
+		[750, 1350],
+		[2100, 450],
+		[2550, 1350]
+	]);
+	expect(store.markers.map((marker) => [marker.frame, marker.label])).toEqual([
+		[0, 'Warm-up'],
+		[300, 'Squat'],
+		[2100, 'Lunge']
+	]);
+
+	commandHistory.undo();
+	expect(store.items).toHaveLength(0);
+});
+
+it('repeats the countdown over one uncut take', async () => {
+	await assemble({
+		segments: [{ media: 'take', in: 60, seconds: 100, timer: { every: 45 } }]
+	});
+	expect(ofType('video')).toHaveLength(1);
+	expect(timers().map((timer) => [timer.from, timer.durationInFrames])).toEqual([
+		[0, 1350],
+		[1350, 1350],
+		[2700, 300]
+	]);
+	// Trimming the long clip must leave the countdowns alone.
+	expect(timers().every((timer) => timer.linkedGroupId === undefined)).toBe(true);
+});
+
+it('fills the music range from the chosen point of a mix and repeats it', async () => {
+	await assemble({
+		segments: [
+			{ name: 'Work', media: 'take', in: 0, seconds: 150 },
+			{ name: 'Rest', media: 'take', in: 200, seconds: 30 }
+		],
+		music: [{ media: 'mix.mp3', in: 20, to: 'Rest', crossfade: 2, volume: 0.5 }]
+	});
+	const songs = ofType('audio');
+	expect(songs.map((song) => [song.from, song.durationInFrames, song.volume])).toEqual([
+		[0, 2400, 0.5],
+		[2340, 2160, 0.5]
+	]);
+	expect(songs.every((song) => (song.sourceStart ?? 0) > 0)).toBe(true);
+	expect(songs.at(-1)!.from + songs.at(-1)!.durationInFrames).toBe(4500);
+});
+
+it('joins clips with a transition and dips through black next to a slate', async () => {
+	const result = await assemble({
+		defaults: { media: 'take', transition: { type: 'fade', seconds: 1 } },
+		segments: [
+			{ in: 10, seconds: 10 },
+			{ in: 100, seconds: 10 },
+			{ slate: '#000000', seconds: 5, text: 'ROUND 2' },
+			{ in: 200, seconds: 10 }
+		]
+	});
+	expect(result).toMatchObject({ ok: true, warnings: [] });
+	expect(transitionsStore.list).toHaveLength(1);
+	expect(transitionsStore.list[0]).toMatchObject({ presentation: 'fade', durationInFrames: 30 });
+	const [, before, after] = ofType('video');
+	expect(before).toMatchObject({ fadeOut: 0.5 });
+	expect(after).toMatchObject({ fadeIn: 0.5 });
+	expect(ofType('shape')[0]).toMatchObject({ fadeIn: 0.5, fadeOut: 0.5 });
+});
+
+it('reports every problem once and changes nothing', async () => {
+	const result = await assemble({
+		defaults: { transition: { type: 'sparkle' } },
+		segments: [
+			{ name: 'A', media: 'missing.mp4', seconds: 10 },
+			{ name: 'B', media: 'take', in: 595, seconds: 10 },
+			{ name: 'C', media: 'take', seconds: 10 }
+		],
+		music: [{ media: 'mix.mp3', to: 'Nowhere' }]
+	});
+	if (result.ok) throw new Error('expected a failure');
+	expect(result.message.match(/sparkle/g)).toHaveLength(1);
+	expect(result.message).toContain('"missing.mp4" is not in the project');
+	expect(result.message).toContain('past the end of the source (600.00 s)');
+	expect(result.message).toContain('no segment is named "Nowhere"');
+	expect(store.items).toHaveLength(0);
+});
+
+it('only replaces an existing edit when asked to', async () => {
+	const segments = [{ media: 'take', in: 0, seconds: 10 }];
+	await assemble({ segments });
+	expect(await assemble({ segments })).toMatchObject({ ok: false });
+	await assemble({ segments, mode: 'append' });
+	expect(ofType('video').map((clip) => clip.from)).toEqual([0, 300]);
+	await assemble({ segments, mode: 'replace' });
+	expect(ofType('video').map((clip) => clip.from)).toEqual([0]);
+});

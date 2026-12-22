@@ -1,14 +1,12 @@
 <script lang="ts">
-	import { resolveColor, subscribeToTheme } from '@openpost/dither/engine';
-	import { DitherFade } from '@openpost/ui/components/dither';
 	import { SocialPreview, createPreviewModel, type PreviewModel } from '@openpost/social-preview';
 	import { onMount } from 'svelte';
-	import { paintWipe } from '../motion/dither-wipe';
+	import { paintWipe, type WipePattern } from '../motion/dither-wipe';
 
 	/**
 	 * One update becomes a version for each channel. On a wide screen the section holds while the
-	 * reader scrolls: the update types itself, breaks into pixels, and each stream builds a real
-	 * preview card. Everywhere else, and without JavaScript, the finished cards are simply there.
+	 * reader scrolls: the update types itself, breaks into pixels, and each stream prints a real
+	 * preview card in its own inks and its own pattern. Everywhere else, and without JavaScript, the finished cards are simply there.
 	 */
 	const update = 'Twelve new cups came out of the kiln today. In the shop on Friday.';
 	const identity = {
@@ -64,7 +62,10 @@
 				platform: 'threads',
 				identity,
 				segments: text('Twelve new cups, twelve greens. Which one would you keep?'),
-				poll: { options: ['The dark one', 'The pale one', 'All twelve'], durationLabel: '24h left' }
+				poll: {
+					options: ['The dark one', 'The pale one', 'All twelve'],
+					durationLabel: '24h left'
+				}
 			})
 		},
 		{
@@ -80,8 +81,17 @@
 		}
 	];
 
-	const CELL = 3;
-	const PER_STREAM = 300;
+	/** Every channel prints its own way: its inks, the marks in its stream, and its edge pattern. */
+	const presses: { inks: [string, string]; pattern: WipePattern }[] = [
+		{ inks: ['#fffaf0', '#b9ad97'], pattern: 'lines' },
+		{ inks: ['#ff5c8a', '#ffb648'], pattern: 'dots' },
+		{ inks: ['#58a6ff', '#c4dfff'], pattern: 'bayer' },
+		{ inks: ['#c3a2ff', '#fffaf0'], pattern: 'hatch' },
+		{ inks: ['#2ff3e0', '#ff3b5c'], pattern: 'columns' }
+	];
+
+	const CELL = 2;
+	const PER_STREAM = 460;
 	let track: HTMLElement;
 	let pin: HTMLElement;
 	let source: HTMLElement;
@@ -104,18 +114,36 @@
 		if (!context) return;
 		type Stream = { from: [number, number]; to: [number, number]; width: number };
 		let streams: Stream[] = [];
-		let inks: string[] = [];
 		let frame = 0;
 		let shown = -1;
 		let clock = 0;
 		let last = 0;
 		let near = false;
 
-		const readInks = () => {
-			inks = ['--art-orange', '--art-amber', '--art-cream'].map((name) => {
-				const [r, g, b] = resolveColor(name, pin);
-				return `rgb(${r * 255} ${g * 255} ${b * 255})`;
-			});
+		/** One mark, in cells: a bar, a round dot, a square, a slanted dash, or a split pair. */
+		const mark = (
+			pattern: WipePattern,
+			inks: [string, string],
+			x: number,
+			y: number,
+			i: number
+		) => {
+			const big = i % 7 === 0 ? 1 : 0;
+			context.fillStyle = inks[i % 3 === 0 ? 1 : 0];
+			if (pattern === 'lines') context.fillRect(x, y, 1, 3 + big * 4);
+			else if (pattern === 'dots') {
+				const size = 2 + big;
+				context.fillRect(x - 1, y, size + 2, size);
+				context.fillRect(x, y - 1, size, size + 2);
+			} else if (pattern === 'bayer') context.fillRect(x, y, 1 + big, 1 + big);
+			else if (pattern === 'hatch') {
+				for (let step = 0; step < 4 + big * 2; step++) context.fillRect(x + step, y - step, 1, 1);
+			} else {
+				context.fillStyle = inks[0];
+				context.fillRect(x, y, 2 + big * 3, 1);
+				context.fillStyle = inks[1];
+				context.fillRect(x + 1, y + 1, 2 + big * 3, 1);
+			}
 		};
 		const measure = () => {
 			const box = pin.getBoundingClientRect();
@@ -134,6 +162,8 @@
 		const draw = (progress: number) => {
 			context.clearRect(0, 0, canvas.width, canvas.height);
 			streams.forEach((stream, index) => {
+				const press = presses[index];
+				if (!press) return;
 				const open = span(progress, 0.2 + index * 0.075, 0.36 + index * 0.075);
 				if (open <= 0) return;
 				// Dense while a card is being built, then a trickle.
@@ -151,9 +181,9 @@
 					const spread = (noise(seed + 0.7) - 0.5) * (34 + stream.width * 0.86 * Math.pow(t, 4));
 					const x = x0 + (x1 - x0) * Math.pow(eased, 1.25) + spread;
 					const y = y0 + (y1 - y0) * t;
-					context.fillStyle = inks[i % 5 === 0 ? 2 : i % 2];
-					const cells = i % 9 === 0 ? 2 : 1;
-					context.fillRect(Math.round(x / CELL), Math.round(y / CELL), cells, cells);
+					// The larger marks are rarer.
+					if (press.pattern !== 'bayer' && i % 5 > 2) continue;
+					mark(press.pattern, press.inks, Math.round(x / CELL), Math.round(y / CELL), i);
 				}
 			});
 		};
@@ -161,7 +191,7 @@
 			typed = Math.round(update.length * span(progress, 0.02, 0.2));
 			cards.forEach((card, index) => {
 				const built = span(progress, 0.34 + index * 0.075, 0.6 + index * 0.075);
-				paintWipe(card, built);
+				paintWipe(card, built, presses[index]?.pattern);
 				card.parentElement?.style.setProperty('--built', String(span(built, 0.7, 1)));
 			});
 		};
@@ -194,7 +224,6 @@
 			last = performance.now();
 			frame = requestAnimationFrame(tick);
 		};
-		readInks();
 		const seen = new IntersectionObserver(
 			([entry]) => {
 				near = entry?.isIntersecting ?? false;
@@ -209,33 +238,30 @@
 		resized.observe(pin);
 		for (const card of cards) resized.observe(card);
 		wide.addEventListener('change', settle);
-		const unsubscribe = subscribeToTheme(readInks);
 		return () => {
 			cancelAnimationFrame(frame);
 			seen.disconnect();
 			resized.disconnect();
-			unsubscribe();
 			wide.removeEventListener('change', settle);
 		};
 	});
 </script>
 
 <section class="fan" aria-labelledby="fan-title" bind:this={track}>
-	<DitherFade side="top" size={96} color="--background" cell={3} />
 	<div class="pin" bind:this={pin}>
 		<canvas bind:this={canvas} aria-hidden="true"></canvas>
 		<div class="top">
-			<h2 id="fan-title">One update.<br />A version for each channel.</h2>
+			<h2 id="fan-title">One update.<br />A version for<br />each channel.</h2>
 			<div class="source" bind:this={source}>
 				<div>
 					<p class="label">Your update</p>
 					<p class="update">
 						<span class="sr-only">{update}</span>
-						<span aria-hidden="true"
-							>{update.slice(0, typed)}<i class:done={typed === update.length}></i><span
+						<span aria-hidden="true">
+							{update.slice(0, typed)}<i class:done={typed === update.length}></i><span
 								class="ghost">{update.slice(typed)}</span
-							></span
-						>
+							>
+						</span>
 					</p>
 				</div>
 				<img src={photo.src} alt="" width="480" height="320" loading="lazy" />
@@ -253,12 +279,13 @@
 			{/each}
 		</ul>
 	</div>
-	<DitherFade side="bottom" size={96} color="--background" cell={3} />
 </section>
 
 <style>
 	.fan {
 		position: relative;
+		margin: clamp(4rem, 8vw, 7rem) var(--landing-inset) 0;
+		border-radius: var(--landing-radius);
 		background: var(--art-deep);
 		color: var(--art-cream);
 	}
@@ -267,7 +294,8 @@
 		overflow: clip;
 		display: flex;
 		flex-direction: column;
-		padding-block: 9rem 5rem;
+		padding-block: clamp(3.5rem, 8vw, 6rem) 4rem;
+		border-radius: inherit;
 	}
 	canvas {
 		position: absolute;
@@ -414,7 +442,7 @@
 		.pin {
 			position: relative;
 			height: auto;
-			padding-block: 9rem 5rem;
+			padding-block: clamp(3.5rem, 8vw, 6rem) 4rem;
 		}
 	}
 </style>

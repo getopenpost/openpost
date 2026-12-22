@@ -1,22 +1,30 @@
 <script lang="ts">
-	import { AreaChart } from '@openpost/ui/components/dither';
-	import { ditherWipe } from '../../motion/dither-wipe';
+	import { DitherShader } from '@openpost/ui/components/dither';
+	import { RIDGELINES } from '../scenes';
 	import Tile from './Tile.svelte';
 
-	// Sample account: a quiet month with one post that travels.
-	const threads = [
-		120, 180, 150, 210, 260, 230, 310, 280, 360, 420, 390, 520, 1480, 2140, 1690, 1210, 980, 860,
-		910, 840, 1020, 1180, 1090, 1260
-	];
-	const linkedin = [
-		80, 90, 140, 130, 170, 220, 190, 240, 260, 230, 310, 340, 420, 510, 620, 690, 640, 720, 780,
-		740, 830, 910, 880, 960
-	];
-	const data = threads.map((value, index) => ({
-		day: `Aug ${index + 1}`,
-		threads: value,
-		linkedin: linkedin[index]
-	}));
+	// One line per post. Pointing at a line lifts it. The shader reads this object on every frame.
+	const uniforms: { pointer: [number, number, number] } = { pointer: [0.5, 0.5, 0] };
+	// The same plot, drawn once for browsers without WebGL or scripts.
+	const still = Array.from({ length: 12 }, (_, line) => {
+		const base = 34 + line * 14;
+		const points = Array.from({ length: 41 }, (_, step) => {
+			const x = step / 40;
+			const near = Math.exp(-Math.pow((x - 0.62) / 0.17, 2));
+			const peak = Math.abs(Math.sin(step * 1.7 + line * 2.3) * Math.cos(step * 0.6 - line));
+			return `${step * 10},${(base - near * peak * 40).toFixed(1)}`;
+		});
+		return `M${points.join('L')}`;
+	});
+	function lift(event: PointerEvent) {
+		if (!(event.currentTarget instanceof HTMLElement)) return;
+		const box = event.currentTarget.getBoundingClientRect();
+		uniforms.pointer = [
+			(event.clientX - box.left) / box.width,
+			((event.clientY - box.top) / box.height - 0.2) / 0.78,
+			1
+		];
+	}
 </script>
 
 <Tile
@@ -27,42 +35,55 @@
 	link="Explore analytics"
 	tone="ink"
 >
-	<div class="chart dark" data-agent-exclude use:ditherWipe={{ duration: 1400 }}>
-		<AreaChart
-			{data}
-			x="day"
-			series={[
-				{ label: 'Threads', value: 'threads', color: '#ff7a1f' },
-				{ label: 'LinkedIn', value: 'linkedin', color: '#5b9af0' }
-			]}
-			height={250}
-			level={0.9}
-			cell={3}
-			fill="gradient"
-			bloom="low"
-			axes={false}
-			legend={false}
-			ariaLabel="Sample data: daily views on Threads and LinkedIn"
-		/>
+	<div
+		class="plot"
+		role="presentation"
+		onpointermove={lift}
+		onpointerleave={() => (uniforms.pointer[2] = 0)}
+	>
+		<DitherShader
+			class="size-full"
+			field={RIDGELINES}
+			{uniforms}
+			palette={['transparent', '#5f5148', '#ff7a1f', '#ffd27a']}
+			cell={1.5}
+			levels={64}
+			fps={40}
+			stillTime={8}
+		>
+			{#snippet fallback()}
+				<svg viewBox="0 0 400 200" preserveAspectRatio="none">
+					{#each still as line (line)}<path d={line} />{/each}
+				</svg>
+			{/snippet}
+		</DitherShader>
+		<span class="note">Sample data</span>
 	</div>
-	<p class="note">Sample data</p>
 </Tile>
 
 <style>
-	.chart {
+	.plot {
 		position: absolute;
-		inset: auto 0 0;
+		inset: -1.5rem 0 0;
 	}
 	.note {
 		position: absolute;
-		inset: auto auto 6rem clamp(1.25rem, 2.4vw, 2rem);
-		font-size: 0.8125rem;
-		opacity: 0.8;
-		pointer-events: none;
+		inset: auto auto 1rem 1rem;
+		padding: 0.25rem 0.625rem;
+		border-radius: 0.5rem;
+		background: #17120f;
+		font-size: 0.875rem;
 	}
-	@media (scripting: none) {
-		.note {
-			display: none;
-		}
+	svg {
+		position: absolute;
+		inset: 20% 0 0;
+		width: 100%;
+		height: 80%;
+	}
+	path {
+		fill: #17120f;
+		stroke: #ff7a1f;
+		stroke-width: 1.5;
+		vector-effect: non-scaling-stroke;
 	}
 </style>

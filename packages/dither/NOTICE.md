@@ -57,7 +57,9 @@ shader keep their algorithms. React hooks and components are replaced by
 framework-free lifecycles (`createFrameLoop`, `mountDitherShader`,
 `fillPatternSpec`); the Svelte chart and interface components in
 `@openpost/ui` port dithercn's examples onto them. Colours resolve through
-OpenPost theme tokens, and cells default to 2 CSS pixels.
+OpenPost theme tokens, and cells default to 2 CSS pixels. The marketing home
+page adapts dithercn's ripple, ridgeline, flow, orb, halftone and silk
+backgrounds in `apps/marketing/src/routes/_components/landing/scenes.ts`.
 
 MIT License: Permission is hereby granted, free of charge, to any person
 obtaining a copy of this software and associated documentation files (the

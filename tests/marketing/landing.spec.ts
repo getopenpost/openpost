@@ -224,6 +224,30 @@ test.describe("landing page", () => {
     releaseCount();
     await expect(pill).toHaveAccessibleName("OpenPost on GitHub, 1,234 stars");
     expect((await navigation.boundingBox())?.x).toBe(before?.x);
+
+    // The galaxy draws one dot per star, so it states the same count, plus the visitor's own.
+    const galaxy = page.getByRole("region", { name: "Open source. Yours to run." });
+    await galaxy.getByRole("link", { name: "Star on GitHub" }).hover();
+    await expect(galaxy.getByText("1,234 GitHub stars, drawn as a galaxy.")).toBeAttached();
+    await expect(galaxy.getByText("1,235", { exact: true })).toBeVisible();
+  });
+
+  test("choosing an effect repaints the photo", async ({ page }) => {
+    await page.goto("/");
+    await dismissTelemetryConsent(page);
+    const effects = page.getByRole("group", { name: "Effect" });
+    await effects.scrollIntoViewIfNeeded();
+    const canvas = page.getByRole("article", { name: "Make the picture, too." }).locator("canvas");
+    const painted = () => canvas.evaluate((node: HTMLCanvasElement) => node.toDataURL().length);
+    // An unpainted canvas is a few hundred bytes.
+    await expect.poll(painted).toBeGreaterThan(10_000);
+    const first = await painted();
+    await effects.getByRole("button", { name: "Scanlines" }).click();
+    await expect(effects.getByRole("button", { name: "Scanlines" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(await painted()).not.toBe(first);
   });
 
   test("landing content has no automated accessibility violations", async ({ page }) => {

@@ -119,4 +119,83 @@ test.describe("billing recovery", () => {
     );
     expect(recoveryRequests).toHaveLength(1);
   });
+
+  test("retrying a slow confirmation checks access again without reopening payment", async ({
+    page,
+    request,
+  }) => {
+    const unique = Date.now().toString(36);
+    const auth = await registerUser(request, `checkout-retry-${unique}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, `Checkout retry ${unique}`);
+    const attemptID = `chkat_${unique}`;
+    let confirmed = false;
+
+    // Paddle completes the payment as soon as its overlay opens.
+    await page.route("https://cdn.paddle.com/paddle/v2/paddle.js", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: `
+          window.paddleOpens = 0;
+          let notify;
+          window.PaddleBillingV1 = window.Paddle = {
+            Initialized: false,
+            Environment: { set() {} },
+            Initialize(options) { this.Initialized = true; notify = options.eventCallback; },
+            Update() {},
+            Checkout: {
+              open() {
+                window.paddleOpens += 1;
+                queueMicrotask(() => notify({ name: "checkout.completed" }));
+              },
+              close() {},
+            },
+          };
+        `,
+      }),
+    );
+    await page.route(`**/api/v1/billing/checkout/${attemptID}`, (route) =>
+      route.fulfill({
+        json: {
+          id: attemptID,
+          url: "",
+          workspace_id: workspace.id,
+          plan_id: "founder",
+          billing_period: "monthly",
+          provider_price_id: "pri_test",
+          customer_email: `checkout-retry-${unique}@example.com`,
+          environment: "sandbox",
+          client_token: "test_token",
+          return_url: `/checkout?status=success&attempt=${attemptID}`,
+        },
+      }),
+    );
+    await page.route(`**/api/v1/billing/checkout/${attemptID}/return`, (route) =>
+      route.fulfill({
+        json: {
+          status: confirmed ? "success" : "pending",
+          consumed: confirmed,
+          workspace_id: workspace.id,
+          plan_id: "founder",
+          billing_period: "monthly",
+        },
+      }),
+    );
+
+    await authenticatePage(page, auth.token);
+    await page.clock.install();
+    await page.goto(`/checkout?attempt=${attemptID}`);
+    await expect(page.getByRole("heading", { name: "Confirming your trial" })).toBeVisible();
+
+    const delayed = page.getByText("Payment was submitted, but access is taking longer");
+    await expect(async () => {
+      await page.clock.runFor(1_000);
+      await expect(delayed).toBeVisible({ timeout: 50 });
+    }).toPass({ timeout: 20_000, intervals: [20] });
+
+    confirmed = true;
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Your trial is ready" })).toBeVisible();
+    // A second open would start another Paddle subscription for the same checkout.
+    expect(await page.evaluate(() => Reflect.get(window, "paddleOpens"))).toBe(1);
+  });
 });

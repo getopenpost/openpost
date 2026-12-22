@@ -127,6 +127,12 @@ Set both the minimum and maximum quantity to `1` on every Paddle plan price. Ope
 
 Webhooks may be duplicated or arrive out of order. The worker therefore retrieves the current Paddle customer, subscription, or completed transaction before writing local mirrors. Event `occurred_at` is retained for delivery audit, but it never overrides a newer canonical subscription snapshot. The subscription mirror applies only a strictly newer Paddle `updated_at` value; an identical snapshot is an idempotent no-op, and conflicting payloads with the same provider version fail closed.
 
+## Rotating the Paddle API key
+
+Paddle API keys expire, after 90 days by default and one year at most. An expired key cannot be extended. Webhooks still arrive because they use a separate secret, but every `billing_paddle_webhook` job fails with `request_error.forbidden` and paid checkouts never gain access. Record the expiry date when you create a key, and replace it before then.
+
+The key needs read access to customers, subscriptions and transactions, plus write access to subscriptions and customer portal sessions. Set the new key on web and worker and restart both. To recover checkouts that failed in the meantime, first cancel any duplicate subscriptions in Paddle, then reset the failed `billing_paddle_webhook` jobs for the subscription you kept: `status` to `pending`, `attempts` to `0`, and `run_at` to the current time.
+
 ## Failed-payment recovery
 
 Paddle changes an automatically collected subscription to `past_due` after a failed payment and runs the recovery schedule configured for the Paddle account. OpenPost does not invent a payment deadline because retry timing and the final action can differ by account. It records when the current canonical `past_due` state began, restricts paid-plan actions immediately, and shows the issue to every affected organization member.

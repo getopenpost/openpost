@@ -463,6 +463,9 @@ func (i *InstagramAdapter) createMediaContainer(ctx context.Context, accessToken
 	} else if settingBool(req.Settings, "paid_partnership") {
 		values["is_paid_partnership"] = "true"
 	}
+	if !carouselItem && !instagramIsStory(req) && settingBool(req.Settings, "is_ai_generated") {
+		values["is_ai_generated"] = "true"
+	}
 	if collaborators := settingString(req.Settings, "collaborators"); collaborators != "" && !carouselItem && !instagramIsStory(req) && !settingBool(req.Settings, "is_trial_reel") {
 		values["collaborators"] = stringListJSON(collaborators)
 	}
@@ -668,6 +671,9 @@ func (i *InstagramAdapter) createCarouselContainer(ctx context.Context, accessTo
 	}
 	if settingBool(req.Settings, "paid_partnership") {
 		values["is_paid_partnership"] = "true"
+	}
+	if settingBool(req.Settings, "is_ai_generated") {
+		values["is_ai_generated"] = "true"
 	}
 	if collaborators := settingString(req.Settings, "collaborators"); collaborators != "" {
 		values["collaborators"] = stringListJSON(collaborators)

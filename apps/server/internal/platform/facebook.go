@@ -1112,6 +1112,9 @@ func facebookVideoFinishRequest(req *PublishRequest) (string, string, map[string
 	if _, exists := req.Settings["share_to_feed"]; exists {
 		finishValues["share_to_feed"] = strconv.FormatBool(settingBool(req.Settings, "share_to_feed"))
 	}
+	if settingBool(req.Settings, "is_ai_generated") {
+		finishValues["is_ai_generated"] = "true"
+	}
 	return "video_reels", "facebook reel", finishValues
 }
 

@@ -40,6 +40,7 @@ func TestFacebookDirectGraphMedia(t *testing.T) {
 				require.Equal(t, http.MethodPost, r.Method)
 				if uploads < len(tc.files) {
 					require.NoError(t, r.ParseMultipartForm(4096))
+					require.NotContains(t, r.PostForm, "is_ai_generated")
 					file, _, err := r.FormFile("source")
 					require.NoError(t, err)
 					defer file.Close()
@@ -67,6 +68,8 @@ func TestFacebookDirectGraphMedia(t *testing.T) {
 					require.Equal(t, "false", r.FormValue("published"))
 					return jsonResponse(r, fmt.Sprintf(`{"id":"photo-%d"}`, uploads)), nil
 				}
+				require.NoError(t, r.ParseForm())
+				require.NotContains(t, r.PostForm, "is_ai_generated")
 				if tc.profile == "facebook.story" {
 					require.True(t, strings.HasSuffix(r.URL.Path, "/page/photo_stories"))
 					require.Equal(t, "photo-1", r.FormValue("photo_id"))
@@ -80,6 +83,7 @@ func TestFacebookDirectGraphMedia(t *testing.T) {
 			})}
 			var direct DirectMediaPublisher = NewFacebookAdapter("", "", "")
 			req := &PublishRequest{OutputProfile: tc.profile, Content: " Caption ", Title: "Title", Description: "Description", MediaAltTexts: []string{"alt 1", "alt 2"}}
+			req.Settings = map[string]any{"is_ai_generated": true}
 			result, err := direct.PublishWithMedia(t.Context(), "token", "page", req, media)
 			require.NoError(t, err)
 			require.Equal(t, len(tc.files), uploads)
@@ -132,6 +136,11 @@ func TestFacebookBinaryVideoResumesWithoutRepeatingWrites(t *testing.T) {
 				require.True(t, strings.HasSuffix(r.URL.Path, "/page/"+tc.edge))
 				phase := r.FormValue("upload_phase")
 				writes = append(writes, phase)
+				if phase == "finish" && tc.profile == "facebook.reel" {
+					require.Equal(t, "true", r.PostForm.Get("is_ai_generated"))
+				} else {
+					require.NotContains(t, r.PostForm, "is_ai_generated")
+				}
 				if phase == "start" {
 					return jsonResponse(r, `{"video_id":"video-1","upload_url":"https://rupload.facebook.com/video-upload/video-1"}`), nil
 				}
@@ -144,7 +153,7 @@ func TestFacebookBinaryVideoResumesWithoutRepeatingWrites(t *testing.T) {
 				return jsonResponse(r, `{"success":true,"post_id":"story-1"}`), nil
 			})}
 			adapter := NewFacebookAdapter("", "", "")
-			req := &PublishRequest{OutputProfile: tc.profile}
+			req := &PublishRequest{OutputProfile: tc.profile, Settings: map[string]any{"is_ai_generated": true}}
 			req.SetWriteFence(nil, func(result PublishResult) error { checkpoint = result.ProviderReference; return nil })
 			result, err := adapter.PublishWithMedia(t.Context(), "token", "page", req, []UploadMediaRequest{facebookUpload("video/mp4", payload)})
 			if tc.interrupted != "" {
@@ -164,6 +173,14 @@ func TestFacebookBinaryVideoResumesWithoutRepeatingWrites(t *testing.T) {
 			require.Equal(t, tc.wantID, result.ExternalID)
 			require.Equal(t, []string{"start", "transfer", "finish"}, writes)
 		})
+	}
+}
+
+func TestFacebookReelOmitsDisabledAILabel(t *testing.T) {
+	for _, settings := range []map[string]any{nil, {"is_ai_generated": false}} {
+		edge, _, values := facebookVideoFinishRequest(&PublishRequest{OutputProfile: "facebook.reel", Settings: settings})
+		require.Equal(t, "video_reels", edge)
+		require.NotContains(t, values, "is_ai_generated")
 	}
 }
 

@@ -787,7 +787,7 @@ func settingGroup(key string) string {
 		"reply_settings", "reply_control", "reply_approvals", "visibility", "reshare_disabled", "first_comment":
 		return "conversation"
 	case "paid_partnership", "made_with_ai", "commercial_content", "brand_content_toggle", "brand_organic_toggle",
-		"is_aigc", "contains_synthetic_media", "self_declared_made_for_kids", "paid_placement":
+		"is_aigc", "is_ai_generated", "contains_synthetic_media", "self_declared_made_for_kids", "paid_placement":
 		return "disclosure"
 	case "thumbnail_media_id", "cover_media_id", "thumbnail_timestamp_ms", "cover_timestamp_ms",
 		"caption_tracks", "caption_language", "caption_media_id", "collaborators", "user_tags", "product_tags", "location_id":
@@ -1814,7 +1814,7 @@ func NormalizeSettings(capability Capability, settings map[string]any, mediaCoun
 			continue
 		}
 		// A format change must block an enabled disclosure, never publish without it.
-		if capability.Provider == ProviderInstagram && key == "paid_partnership" && settingBooleanValue(settings, key) {
+		if capability.Provider == ProviderInstagram && (key == "paid_partnership" || key == "is_ai_generated") && settingBooleanValue(settings, key) {
 			continue
 		}
 		if _, ok := known[key]; ok {
@@ -3155,6 +3155,7 @@ func facebookSettings() []SettingDefinition {
 		{Key: "thumbnail_media_id", Label: "Thumbnail", Type: "media", Control: "media_picker", MediaShapes: []string{MediaShapeVideo}, Intents: []string{IntentShortVideo, IntentVideo}, Constraints: SettingConstraint{Accept: []string{"image/jpeg", "image/png"}}},
 		{Key: "first_comment", Label: "First comment", Type: "textarea", Control: "follow_up", Scope: SettingScopeSegment},
 		{Key: "share_to_feed", Label: "Share Reel to feed", Type: "boolean", Intents: []string{IntentShortVideo}},
+		{Key: "is_ai_generated", Label: "AI-generated content", Type: "boolean", Intents: []string{IntentShortVideo}},
 	}
 }
 
@@ -3165,6 +3166,9 @@ func instagramSettings(profile string) []SettingDefinition {
 	}
 	if providerlimits.InstagramPaidPartnershipSupported(profile) {
 		settings = append(settings, SettingDefinition{Key: "paid_partnership", Label: "Paid partnership", Type: "boolean", PostOnly: true})
+	}
+	if providerlimits.InstagramAIGeneratedSupported(profile) {
+		settings = append(settings, SettingDefinition{Key: "is_ai_generated", Label: "AI-generated content", Type: "boolean", PostOnly: true})
 	}
 	if !providerlimits.InstagramOmitsCollaborators(profile) {
 		settings = append(settings, SettingDefinition{

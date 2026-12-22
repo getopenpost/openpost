@@ -1237,6 +1237,7 @@
 
 <DestructiveConfirmDialog
 	bind:open={destructiveOpen}
+	mark="stop"
 	title={destructiveTitle()}
 	description={destructiveBody()}
 	confirmLabel={destructiveAction?.kind === 'deactivate'

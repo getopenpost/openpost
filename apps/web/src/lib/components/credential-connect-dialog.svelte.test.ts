@@ -11,6 +11,7 @@ it('moves focus to the missing credential and lets Enter retry after correction'
 	const onSubmit = vi.fn();
 	await render(CredentialConnectDialog, {
 		open: true,
+		platform: 'bluesky',
 		title: 'Connect Bluesky',
 		fields,
 		loading: false,

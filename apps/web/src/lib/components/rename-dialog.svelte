@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
-	import { Input } from '@openpost/ui/components/input';
+	import HeadlineInput from '#lib/components/headline-input.svelte';
 	import FormField from '#lib/components/form-field.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
@@ -70,9 +70,9 @@
 				<Dialog.Title>{title}</Dialog.Title>
 				<Dialog.Description>{description}</Dialog.Description>
 			</Dialog.Header>
-			<FormField id="rename-value" {label} {error} touched={attempted} required>
+			<FormField id="rename-value" {label} hideLabel {error} touched={attempted} required>
 				{#snippet children({ id, describedBy, invalid })}
-					<Input
+					<HeadlineInput
 						{id}
 						aria-describedby={describedBy}
 						aria-invalid={invalid}

@@ -54,7 +54,10 @@ for (const disable of [false, true]) {
       await expect(dialog.getByText("Disabled", { exact: true })).toBeVisible();
       await dialog.getByRole("button", { name: "Done" }).click();
       await expect(
-        page.getByRole("dialog", { name: "New link" }).getByText("go.example.net", { exact: true }),
+        page
+          .getByRole("dialog", { name: "New link" })
+          .locator("form")
+          .getByText("go.example.net", { exact: true }),
       ).toBeVisible();
     } else {
       await domain.click();

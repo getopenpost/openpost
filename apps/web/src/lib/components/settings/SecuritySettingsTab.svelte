@@ -2248,6 +2248,7 @@
 
 <DestructiveConfirmDialog
 	bind:open={destructiveDialogOpen}
+	mark="stop"
 	title={destructiveActionTitle()}
 	description={destructiveActionDescription()}
 	confirmLabel={destructiveActionConfirmLabel()}

@@ -134,6 +134,7 @@
 
 <DestructiveConfirmDialog
 	bind:open={confirmOpen}
+	mark="stop"
 	title={pendingRevocation?.workspaceID
 		? m.settings_remove_connected_workspace()
 		: m.settings_disconnect_app()}

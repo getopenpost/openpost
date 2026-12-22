@@ -2,7 +2,8 @@
 	import { onDestroy } from 'svelte';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
-	import { Input } from '@openpost/ui/components/input';
+	import HeadlineInput from '#lib/components/headline-input.svelte';
+	import WorkspaceStage from '#lib/components/workspace-stage.svelte';
 	import FormField from '#lib/components/form-field.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
@@ -111,8 +112,9 @@
 		aria-busy={pending}
 		showCloseButton={false}
 		mobileLayout="sheet"
-		class="max-sm:p-[min(1rem,5vw)] max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]"
+		class="max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]"
 	>
+		<WorkspaceStage {name} {pending} />
 		<form onsubmit={createWorkspace} class="min-w-0 space-y-4 wrap-anywhere">
 			<Dialog.Header>
 				<Dialog.Title>{m.common_create_workspace()}</Dialog.Title>
@@ -122,14 +124,14 @@
 			<FormField
 				id="new-workspace-name"
 				label={m.common_workspace_name()}
+				hideLabel
 				error={nameError}
 				touched={Boolean(workspaceName)}
 				required
 			>
 				{#snippet children({ id, describedBy, invalid })}
-					<Input
+					<HeadlineInput
 						{id}
-						class="max-md:min-h-11"
 						aria-describedby={describedBy}
 						aria-invalid={invalid}
 						bind:value={workspaceName}

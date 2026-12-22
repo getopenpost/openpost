@@ -12,6 +12,7 @@
 	import { Label } from '@openpost/ui/components/label';
 	import * as Select from '@openpost/ui/components/select';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import FileSheet from '#lib/components/file-sheet.svelte';
 	import TimezoneSelect from '#lib/components/timezone-select.svelte';
 	import { analyticsMetricLabel } from '#lib/analytics-metric-label.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -204,22 +205,22 @@
 			<div class="space-y-2">
 				<Label id="analytics-export-format-label">{m.video_editor_export_container()}</Label>
 				<div
-					class="grid grid-cols-[1fr_2.4fr_1fr] gap-0.5 rounded-lg bg-muted p-0.5 sm:grid-cols-[1fr_2fr_1fr]"
+					class="grid grid-cols-3 gap-2"
 					role="group"
 					aria-labelledby="analytics-export-format-label"
 				>
 					{#each formatOptions as option (option.value)}
-						<Button
+						<button
 							type="button"
-							size="sm"
-							multiline
-							variant="ghost"
-							class={format === option.value
-								? 'min-h-11 bg-background px-1 text-foreground shadow-xs hover:bg-background md:min-h-9'
-								: 'min-h-11 px-1 text-muted-foreground md:min-h-9'}
+							class="format"
 							aria-pressed={format === option.value}
-							onclick={() => (format = option.value)}>{option.label}</Button
+							onclick={() => (format = option.value)}
 						>
+							<FileSheet kind={option.value} />
+							<span class="text-center text-xs leading-4 font-medium wrap-anywhere">
+								{option.label}
+							</span>
+						</button>
 					{/each}
 				</div>
 			</div>
@@ -359,3 +360,34 @@
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
+
+<style>
+	.format {
+		display: grid;
+		justify-items: center;
+		align-content: start;
+		gap: 0.625rem;
+		padding: 0.875rem 0.5rem 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: 0.75rem;
+		color: var(--muted-foreground);
+		transition:
+			border-color 160ms,
+			background-color 160ms,
+			color 160ms;
+	}
+	.format:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+	.format[aria-pressed='true'] {
+		border-color: var(--foreground);
+		background: var(--muted);
+		color: var(--foreground);
+	}
+	@media (hover: hover) {
+		.format:hover {
+			color: var(--foreground);
+		}
+	}
+</style>

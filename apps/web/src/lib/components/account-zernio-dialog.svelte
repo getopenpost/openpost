@@ -394,6 +394,7 @@
 		{/if}
 		<DestructiveConfirmDialog
 			bind:open={confirmRemoval}
+			mark="stop"
 			title={m.accounts_zernio_remove_title()}
 			description={m.accounts_zernio_remove_body()}
 			confirmLabel={m.accounts_zernio_remove()}

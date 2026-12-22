@@ -43,6 +43,13 @@
 		trigger: HTMLElement;
 	} | null>(null);
 	const form = $derived(editing ?? draft);
+	/** A created tag that the refreshed list does not hold yet. */
+	let arriving = $state('');
+	/** The tag being typed, drawn in the list before it exists. */
+	const ghost = $derived.by(() => {
+		const name = arriving || (editing ? '' : draft.name.trim());
+		return tags.some((tag) => tag.name === name) ? '' : name;
+	});
 	let saving = $state(false);
 	let error = $state('');
 	let pendingDelete = $state<MediaTag | null>(null);
@@ -80,6 +87,7 @@
 		editing = null;
 		error = '';
 		saving = false;
+		arriving = '';
 		pendingDelete = null;
 		deleteDialogOpen = false;
 	});
@@ -118,7 +126,10 @@
 				onNotify?.(m.media_tag_created(), 'success');
 			}
 			if (targetID) editing = null;
-			else draft.name = '';
+			else {
+				arriving = nextName;
+				draft.name = '';
+			}
 			input?.focus();
 			await onChanged();
 		} catch (cause) {
@@ -128,7 +139,10 @@
 				targetID ? m.media_tag_update_failed() : m.media_tag_create_failed()
 			);
 		} finally {
-			if (view.sequence === mutationSequence) saving = false;
+			if (view.sequence === mutationSequence) {
+				saving = false;
+				arriving = '';
+			}
 		}
 	}
 
@@ -205,45 +219,43 @@
 			{#if error}<InlineNotice tone="error" size="compact" message={error} />{/if}
 		</form>
 
-		{#if tags.length}
-			<ul class="max-h-96 min-w-0 overflow-y-auto border-t pt-2">
+		{#if tags.length || ghost}
+			<ul class="flex max-h-96 min-w-0 flex-wrap content-start gap-2 overflow-y-auto border-t pt-4">
 				{#each tags as tag (tag.id)}
-					<li
-						class="flex min-h-11 items-center gap-2 rounded-lg ps-2 pe-1 hover:bg-muted/60 aria-current:bg-muted"
-						aria-current={editing?.id === tag.id ? 'true' : undefined}
-					>
-						<ThemeIcon role="tag" class="size-4 shrink-0 text-muted-foreground" />
-						<div class="min-w-0 flex-1">
-							<p class="text-sm font-medium wrap-anywhere" dir="auto">
-								{tag.name}
-							</p>
-							{#if tag.item_count > 0}
-								<p class="text-xs text-muted-foreground">
-									{m.media_tag_assets({ count: tag.item_count })}
-								</p>
-							{/if}
-						</div>
-						<Button
-							variant="ghost"
-							size="sm"
+					<li class="tag" aria-current={editing?.id === tag.id ? 'true' : undefined}>
+						<button
+							type="button"
+							class="flex min-w-0 items-center gap-2 rounded-s-full ps-3 pe-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
 							disabled={saving}
 							onclick={(event) => edit(tag, event.currentTarget)}
 							aria-label={`${m.common_rename()} ${tag.name}`}
+							title={m.common_rename()}
 						>
-							{m.common_rename()}
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon-sm"
+							<span class="text-sm font-medium wrap-anywhere" dir="auto">
+								{editing?.id === tag.id ? editing.name || tag.name : tag.name}
+							</span>
+							{#if tag.item_count > 0}
+								<span class="shrink-0 text-xs text-muted-foreground">
+									{m.media_tag_assets({ count: tag.item_count })}
+								</span>
+							{/if}
+						</button>
+						<button
+							type="button"
+							class="grid w-8 shrink-0 place-items-center rounded-e-full text-muted-foreground outline-none hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [@media(pointer:coarse)]:w-11"
 							disabled={saving}
-							class="text-muted-foreground hover:text-destructive"
 							onclick={() => requestDelete(tag)}
 							aria-label={m.templates_delete_named({ name: tag.name })}
 						>
-							<ThemeIcon role="delete" />
-						</Button>
+							<ThemeIcon role="close" class="size-3.5" />
+						</button>
 					</li>
 				{/each}
+				{#if ghost}
+					<li class="tag ghost px-3 text-sm font-medium" aria-hidden="true">
+						<bdi class="self-center wrap-anywhere">{ghost}</bdi>
+					</li>
+				{/if}
 			</ul>
 		{:else}
 			<p class="border-t pt-4 text-center text-sm text-muted-foreground">
@@ -259,3 +271,47 @@
 	description={m.media_delete_tag_body({ name: pendingDelete?.name ?? '' })}
 	onConfirm={confirmDelete}
 />
+
+<style>
+	.tag {
+		display: flex;
+		max-width: 100%;
+		min-height: 2.25rem;
+		border: 1px solid var(--border);
+		border-radius: 1.125rem;
+		background: var(--card);
+		transition:
+			opacity 160ms,
+			scale 260ms cubic-bezier(0.34, 1.4, 0.64, 1),
+			background-color 160ms,
+			border-color 160ms;
+		@starting-style {
+			opacity: 0;
+			scale: 0.86;
+		}
+	}
+	.tag:not(.ghost):hover {
+		background: var(--card-hover);
+	}
+	.tag[aria-current] {
+		border-color: var(--ring);
+	}
+	.ghost {
+		border-style: dashed;
+		background: transparent;
+		color: var(--muted-foreground);
+	}
+	@media (pointer: coarse) {
+		.tag {
+			min-height: 2.75rem;
+			border-radius: 1.375rem;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tag {
+			@starting-style {
+				scale: 1;
+			}
+		}
+	}
+</style>

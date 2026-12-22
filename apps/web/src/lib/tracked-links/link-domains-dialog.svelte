@@ -349,6 +349,7 @@
 	{@const target = disabling}
 	<DestructiveConfirmDialog
 		bind:open={confirmOpen}
+		mark="stop"
 		title={m.links_domain_disable_title({ domain: target.hostname })}
 		description={m.links_domain_disable_body()}
 		confirmLabel={m.common_disable()}

@@ -23,6 +23,7 @@
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import WorkspaceZernioSettings from '#lib/components/settings/WorkspaceZernioSettings.svelte';
+	import ConnectStage from '#lib/components/connect-stage.svelte';
 	import CredentialConnectDialog from '#lib/components/credential-connect-dialog.svelte';
 	import OAuthConfirmDialog from '#lib/components/oauth-confirm-dialog.svelte';
 	import AccountSlackDialog from './account-slack-dialog.svelte';
@@ -2068,7 +2069,15 @@
 	description={accountRemovalDescription()}
 	confirmLabel={accountRemovalConfirmLabel()}
 	onConfirm={confirmAccountRemoval}
-/>
+>
+	{#snippet stage({ armed, pending })}
+		<ConnectStage
+			platform={accountRemovalAction?.account.platform ?? ''}
+			progress={1}
+			broken={armed || pending}
+		/>
+	{/snippet}
+</DestructiveConfirmDialog>
 
 <OAuthConfirmDialog
 	bind:open={oauthConfirmOpen}
@@ -2100,6 +2109,7 @@
 {/if}
 <CredentialConnectDialog
 	bind:open={compatModalOpen}
+	platform={compatModalProvider}
 	title={compatModalProvider === 'pixelfed'
 		? m.accounts_connect_pixelfed()
 		: m.accounts_connect_mastodon()}
@@ -2146,6 +2156,7 @@
 
 <CredentialConnectDialog
 	bind:open={blueskyModalOpen}
+	platform="bluesky"
 	title={m.accounts_connect_bluesky()}
 	description={m.accounts_bluesky_description()}
 	fields={[
@@ -2182,6 +2193,7 @@
 
 <CredentialConnectDialog
 	bind:open={devnullModalOpen}
+	platform="devnull"
 	title={m.accounts_connect_devnull()}
 	description={m.accounts_devnull_description()}
 	fields={[
@@ -2237,6 +2249,7 @@
 
 <CredentialConnectDialog
 	bind:open={discordModalOpen}
+	platform="discord"
 	wide
 	title={m.accounts_connect_discord()}
 	description={m.accounts_discord_description()}

@@ -585,6 +585,7 @@
 
 <DestructiveConfirmDialog
 	bind:open={lockOpen}
+	mark="stop"
 	title={m.theme_library_lock_title()}
 	description={m.theme_library_lock_confirm_description()}
 	confirmLabel={m.theme_library_lock_confirm()}

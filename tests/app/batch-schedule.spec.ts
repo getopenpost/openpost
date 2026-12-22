@@ -39,7 +39,7 @@ test("posting slots ignore cleared manual timing fields", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Schedule drafts" });
   await dialog.getByLabel("Time", { exact: true }).fill("");
   await dialog.getByLabel("Days between posts").fill("");
-  await dialog.getByRole("checkbox", { name: "Use workspace posting slots" }).click();
+  await dialog.getByRole("switch", { name: "Use workspace posting slots" }).click();
   const response = page.waitForResponse((r) => r.url().endsWith("/batch-schedule/preview"), {
     timeout: 4500,
   });

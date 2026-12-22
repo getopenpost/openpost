@@ -13,6 +13,8 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import SettingSwitch from './setting-switch.svelte';
+	import SpreadStage from './spread-stage.svelte';
 	import InlineNotice from './inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -237,6 +239,14 @@
 		escapeKeydownBehavior={busy ? 'ignore' : 'close'}
 		interactOutsideBehavior={busy ? 'ignore' : 'close'}
 	>
+		{#if !items.length}
+			<SpreadStage
+				start={startDate}
+				end={endDate}
+				every={useSlots ? undefined : interval}
+				count={publicationIds.length}
+			/>
+		{/if}
 		<Dialog.Header>
 			<Dialog.Title>{m.batch_title()}</Dialog.Title>
 			<Dialog.Description class="wrap-anywhere"
@@ -275,9 +285,12 @@
 							/></label
 						>
 					</div>
-					<label class="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm"
-						><Checkbox bind:checked={useSlots} disabled={busy} />{m.batch_use_slots()}</label
-					>
+					<SettingSwitch
+						id="batch-use-slots"
+						label={m.batch_use_slots()}
+						bind:checked={useSlots}
+						disabled={busy}
+					/>
 					{#if !useSlots}
 						<div class="grid items-end gap-3 min-[360px]:grid-cols-2">
 							<label class="grid min-w-0 gap-1.5 text-sm font-medium"

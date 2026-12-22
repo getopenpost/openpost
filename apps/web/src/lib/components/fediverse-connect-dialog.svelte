@@ -4,6 +4,7 @@
 	import PasswordField from '#lib/components/password-field.svelte';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
+	import ConnectStage from '#lib/components/connect-stage.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -59,11 +60,19 @@
 				? m.accounts_provider_lemmy()
 				: m.accounts_provider_piefed()
 	);
+	const required = $derived([instance, username, password]);
+	const progress = $derived(required.filter((value) => value.trim()).length / required.length);
 	const choosingChannel = $derived(Boolean(connectionID && channels.length));
 </script>
 
 <Dialog.Root bind:open>
 	<Dialog.Content class="sm:max-w-md">
+		<ConnectStage
+			platform={provider}
+			progress={choosingChannel ? 1 : progress}
+			busy={loading}
+			broken={Boolean(error)}
+		/>
 		<Dialog.Header>
 			<Dialog.Title class="pe-9">{title}</Dialog.Title>
 			<Dialog.Description>

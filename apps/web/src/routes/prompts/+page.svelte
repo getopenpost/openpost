@@ -521,7 +521,7 @@
 				bind:ref={editorContent}
 				aria-describedby={undefined}
 				onCloseAutoFocus={restorePromptEditorFocus}
-				class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
+				class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
 			>
 				<form
 					onsubmit={(event) => {
@@ -533,49 +533,58 @@
 						<Dialog.Title>{editingPrompt ? m.prompts_edit_title() : m.prompts_add()}</Dialog.Title>
 					</Dialog.Header>
 					<div class="space-y-4 py-4">
-						<div class="space-y-2">
-							<label class="text-sm font-medium" for="prompt-text">{m.prompts_text()}</label>
-							<Textarea
-								id="prompt-text"
-								bind:value={newPromptText}
-								placeholder={m.prompts_text_placeholder()}
-								rows={3}
-							/>
-						</div>
-						<div class="space-y-2">
-							<label class="text-sm font-medium" for="prompt-example">{m.prompts_example()}</label>
+						<label class="sr-only" for="prompt-text">{m.prompts_text()}</label>
+						<Textarea
+							id="prompt-text"
+							unstyled
+							dir="auto"
+							bind:value={newPromptText}
+							placeholder={m.prompts_text_placeholder()}
+							rows={2}
+							class="field-sizing-content min-h-14 w-full resize-none border-0 bg-transparent p-0 text-xl leading-7 font-semibold text-pretty shadow-none outline-none placeholder:text-muted-foreground/70 focus:ring-0"
+						/>
+						<div class="border-s-2 ps-3 transition-colors focus-within:border-ring">
+							<label class="text-xs font-medium text-muted-foreground" for="prompt-example"
+								>{m.prompts_example()}</label
+							>
 							<Textarea
 								id="prompt-example"
+								unstyled
+								dir="auto"
 								aria-describedby="prompt-example-hint"
 								bind:value={newPromptExample}
 								placeholder={m.prompts_example_placeholder()}
-								rows={4}
+								rows={2}
+								class="mt-1 field-sizing-content min-h-12 w-full resize-none border-0 bg-transparent p-0 text-base leading-6 shadow-none outline-none placeholder:text-muted-foreground/70 focus:ring-0 md:text-sm md:leading-6"
 							/>
-							<p id="prompt-example-hint" class="text-xs text-muted-foreground">
-								{m.prompts_example_preview_hint()}
-							</p>
 						</div>
-						<div class="space-y-2">
-							<label class="text-sm font-medium" for="prompt-category">{m.common_category()}</label>
-							<Select.Root
-								type="single"
-								value={newPromptCategory}
-								onValueChange={(v) => (newPromptCategory = v)}
+						<p id="prompt-example-hint" class="text-xs text-muted-foreground">
+							{m.prompts_example_preview_hint()}
+						</p>
+					</div>
+					<Dialog.Footer class="sm:items-center">
+						<Select.Root
+							type="single"
+							value={newPromptCategory}
+							onValueChange={(v) => (newPromptCategory = v)}
+						>
+							<Select.Trigger
+								id="prompt-category"
+								class="w-full max-sm:order-last sm:me-auto sm:w-auto sm:max-w-52"
+								aria-label={m.common_category()}
 							>
-								<Select.Trigger id="prompt-category" class="w-full">
+								<span class="truncate">
 									{newPromptCategory
 										? categoryLabel(newPromptCategory)
 										: m.prompts_select_category()}
-								</Select.Trigger>
-								<Select.Content>
-									{#each categories as category (category)}
-										<Select.Item value={category}>{categoryLabel(category)}</Select.Item>
-									{/each}
-								</Select.Content>
-							</Select.Root>
-						</div>
-					</div>
-					<Dialog.Footer>
+								</span>
+							</Select.Trigger>
+							<Select.Content>
+								{#each categories as category (category)}
+									<Select.Item value={category}>{categoryLabel(category)}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
 						<Button onclick={closePromptEditor} variant="outline">{m.common_cancel()}</Button>
 						<Button
 							type="submit"

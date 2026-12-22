@@ -1714,11 +1714,14 @@ export async function handleVideoAgentRequest(
 						render_path: artifact.renderPath,
 						fallback_reason: artifact.fallbackReason ?? null,
 						reencoded_seconds: artifact.reencodedSeconds,
-						warnings: artifact.threadFallbackReason
-							? [
-									`The export worker was unavailable; rendered on the page (${artifact.threadFallbackReason})`
-								]
-							: []
+						// Every export with sound renders on the page, so that alone is not worth a warning.
+						warnings:
+							artifact.threadFallbackReason &&
+							!artifact.threadFallbackReason.endsWith(':audio-context')
+								? [
+										`The export worker was unavailable; rendered on the page (${artifact.threadFallbackReason})`
+									]
+								: []
 					};
 					if (destination === 'project') return result;
 					progress(0.95, 'uploading');

@@ -1,3 +1,4 @@
+import { layoutDiscDigits } from '../timers/disc-timer';
 import { paintTimer, type TextRasterContext } from '../timers/render-timer';
 export type { TextRasterContext };
 /** Shared text and subtitle rasterization for live preview and export. */
@@ -276,6 +277,8 @@ export function renderTextItemRaster(
 			frame?.fps ?? 30
 		);
 	const layout = layoutTextBlock(item, width, height, createCanvasTextMeasurer(context));
+	if (item.timer?.style === 'disc')
+		layout.lines = layoutDiscDigits(context, item, width, height, frame?.fps ?? 30);
 	if (item.timer) context.globalCompositeOperation = 'destination-over';
 	paintTextBackground(context, item, layout);
 	if (item.timer) context.globalCompositeOperation = 'source-over';

@@ -16,9 +16,17 @@ export interface MixEntryLoudness {
 	key: string;
 }
 
+/** A generated sine beep, played instead of a media source. */
+export interface MixTone {
+	frequency: number;
+	seconds: number;
+	/** Peak level, 0 to 1. */
+	volume: number;
+}
+
 /** One scheduled clip in the offline audio mixdown. */
 export interface MixEntry {
-	toneFrequency?: number;
+	tone?: MixTone;
 	ducking?: AudioDuckingSettings;
 	duckStartSeconds?: number;
 	duckEndSeconds?: number;

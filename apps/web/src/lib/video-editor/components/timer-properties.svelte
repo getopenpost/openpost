@@ -17,7 +17,8 @@
 	import { execute } from '../timeline/commands/command-store.svelte';
 	import { trimItemEnd, updateItemProperties } from '../timeline/actions/items';
 	import type { TimelineItem } from '../project/types';
-	import { timerTiming, type TimerSettings } from '../timers/timer';
+	import { timerStylePatch } from '../timers/actions';
+	import { DISC_COLORS, timerTiming, type TimerSettings } from '../timers/timer';
 	let {
 		item,
 		defaultOpen = true,
@@ -32,6 +33,10 @@
 	function update(patch: Partial<TimerSettings>): void {
 		if (!item.timer) return;
 		updateItemProperties(item.id, { timer: { ...item.timer, ...patch } }, 'UPDATE_TIMER');
+		onedit();
+	}
+	function setStyle(style: TimerSettings['style']): void {
+		updateItemProperties(item.id, timerStylePatch(item, style), 'UPDATE_TIMER');
 		onedit();
 	}
 	function resize(seconds: number, hold = item.timer?.finishHoldSeconds ?? 0): void {
@@ -63,11 +68,12 @@
 				options={[
 					{ value: 'numbers', label: m.video_editor_timer_numbers() },
 					{ value: 'ring', label: m.video_editor_timer_ring() },
+					{ value: 'disc', label: m.video_editor_timer_disc() },
 					{ value: 'bar', label: m.video_editor_timer_bar() },
 					{ value: 'bomb', label: m.video_editor_timer_bomb() },
 					{ value: 'tomato', label: m.video_editor_timer_tomato() }
 				]}
-				onchange={(value) => update({ style: value as TimerSettings['style'] })}
+				onchange={(value) => setStyle(value as TimerSettings['style'])}
 			/>
 			<NumberControl
 				label={m.video_editor_timer_length()}
@@ -184,6 +190,22 @@
 							label={m.video_editor_camera_rounded()}
 							checked={timer.rounded !== false}
 							onchange={(rounded) => update({ rounded })}
+						/>
+					{:else if timer.style === 'disc'}
+						<ColorRow
+							label={m.video_editor_timer_ring_color()}
+							value={timer.progressColor ?? DISC_COLORS.ring}
+							oncommit={(progressColor) => update({ progressColor })}
+						/>
+						<ColorRow
+							label={m.video_editor_timer_body_color()}
+							value={timer.bodyColor ?? DISC_COLORS.body}
+							oncommit={(bodyColor) => update({ bodyColor })}
+						/>
+						<ColorRow
+							label={m.video_editor_timer_accent_color()}
+							value={timer.accentColor ?? DISC_COLORS.knob}
+							oncommit={(accentColor) => update({ accentColor })}
 						/>
 					{:else if timer.style === 'bomb' || timer.style === 'tomato'}
 						<ColorRow

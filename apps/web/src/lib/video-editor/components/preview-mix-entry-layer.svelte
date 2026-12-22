@@ -62,8 +62,8 @@
 	} = $props();
 	let toneUrl = $state<string | null>(null);
 	$effect(() => {
-		if (!entry.toneFrequency) return;
-		const value = URL.createObjectURL(timerToneBlob(entry.toneFrequency));
+		if (!entry.tone) return;
+		const value = URL.createObjectURL(timerToneBlob(entry.tone));
 		toneUrl = value;
 		return () => {
 			URL.revokeObjectURL(value);

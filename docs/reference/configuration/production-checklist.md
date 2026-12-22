@@ -84,7 +84,7 @@ changes live in [Developer Docs](../../development/index.md).
 - [ ] Create the first admin account.
 - [ ] Confirm email-and-password signup cannot create a session until the six-digit code is accepted, and confirm resend invalidates the prior code.
 - [ ] Confirm Google can create a new account, then link and unlink Google from an existing password account without email-based auto-linking.
-- [ ] Decide whether to set `OPENPOST_DISABLE_REGISTRATIONS=true`.
+- [ ] Confirm public registration stays closed after the first admin account (the self-hosted default), or explicitly set `OPENPOST_DISABLE_REGISTRATIONS=false` only if you want open signups.
 - [ ] Create a workspace.
 - [ ] Invite a second user, accept the link, and confirm both members appear in **Settings → Workspace → Members**.
 - [ ] Connect at least one social account.

@@ -5,12 +5,13 @@ This directory maintains the OpenPost package submitted to the official
 The submission is awaiting review. Until it is accepted, use the
 [Portainer installation guide](https://openpo.st/docs/self-hosting/umbrelos).
 
-The package is pinned to a v7 image until the v8 image is published. Repin it
-to the v8 release tag and digest, and keep the `/data` mount, so existing data
-imports into the bundled PostgreSQL on first start. The package requires umbrelOS 2.0 or later. It runs the official multi-architecture
-image as UID/GID 1000, with its PostgreSQL database, media, and instance state
-under `${APP_DATA_DIR}/data`. It uses Umbrel's gateway on port 3457 and does not publish
-the backend port. No other apps or host permissions are required.
+The package requires umbrelOS 2.0 or later. It runs the official
+multi-architecture v8+ image as UID/GID 1000, with its bundled PostgreSQL 17
+database (`/data/postgres`), media (`/data/media`), and instance state under
+`${APP_DATA_DIR}/data`. Existing v7 SQLite data under `/data` imports into the
+bundled PostgreSQL on first start. It uses Umbrel's gateway on port 3457 and
+does not publish the backend port. No other apps or host permissions are
+required.
 
 ## Configure social publishing
 

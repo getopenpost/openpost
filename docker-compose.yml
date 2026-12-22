@@ -11,6 +11,9 @@ services:
     ports:
       - "8080:8080"
 
+    # Persists the bundled PostgreSQL 17 database (/data/postgres),
+    # uploaded media (/data/media), and generated secrets (/data/secrets).
+    # Set OPENPOST_DATABASE_URL in .env to use an external PostgreSQL 17 server.
     volumes:
       - openpost_data:/data
 

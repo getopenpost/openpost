@@ -33,6 +33,53 @@ volumes:
   openpost_data:
 ```
 
+## Use an external PostgreSQL 17 server
+
+Leave `OPENPOST_DATABASE_URL` unset to run the bundled PostgreSQL 17 inside the OpenPost container. To run PostgreSQL as its own service (or connect a managed PostgreSQL 17 server), set `OPENPOST_DATABASE_URL`:
+
+```yaml
+services:
+  openpost:
+    image: ghcr.io/getopenpost/openpost:latest
+    container_name: openpost
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - openpost_data:/data
+    environment:
+      - OPENPOST_PORT=8080
+      - OPENPOST_MEDIA_PATH=/data/media
+      - OPENPOST_DATABASE_URL=postgres://openpost:${POSTGRES_PASSWORD}@postgres:5432/openpost
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: openpost
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: openpost
+    volumes:
+      - openpost_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openpost -d openpost"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  openpost_data:
+  openpost_postgres:
+```
+
+Add `POSTGRES_PASSWORD=$(openssl rand -hex 24)` to `.env`. OpenPost creates the `citext`, `pg_trgm`, and `unaccent` extensions automatically when the database user owns the database.
+
 ## Secret files
 
 For Docker, Podman, or other secret managers, mount secret files and use file-backed variables instead of putting secret values in Compose:
@@ -56,14 +103,11 @@ cp .env.example .env
 
 If you only copied the Compose file, create `.env` manually and set at least:
 
-- `OPENPOST_JWT_SECRET`
-- `OPENPOST_ENCRYPTION_KEY`
-- `OPENPOST_APP_URL`
-- `OPENPOST_PUBLIC_URL`
-- `OPENPOST_MEDIA_URL`
+- `OPENPOST_APP_URL` (OpenPost derives `OPENPOST_PUBLIC_URL` and `OPENPOST_MEDIA_URL` from it when unset)
+- `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY` (if omitted on a self-hosted install, OpenPost generates both on first start into `/data/secrets/instance.json`)
 - Provider credentials for the networks you want to enable
 
-For local testing, `http://localhost:8080` is fine for the public URL values. In production, use your real HTTPS origin.
+For local testing, `http://localhost:8080` is fine. In production, use your real HTTPS origin.
 
 ## Generate secrets
 
@@ -73,9 +117,7 @@ openssl rand -base64 32
 
 Generate one value for `OPENPOST_JWT_SECRET` and another for `OPENPOST_ENCRYPTION_KEY`.
 
-Optional hardening after setup:
-
-- `OPENPOST_DISABLE_REGISTRATIONS=true` to block new self-service signups after the first admin account has been created
+Public registration closes automatically after the first admin account is created on a self-hosted instance. Set `OPENPOST_DISABLE_REGISTRATIONS=false` explicitly only if you want to keep self-service signups open.
 
 ## Start OpenPost
 

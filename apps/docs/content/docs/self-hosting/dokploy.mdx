@@ -43,7 +43,7 @@ Set `OPENPOST_TRUSTED_PROXY_CIDRS` to the address of Dokploy's proxy, the `dokpl
     Add your domain, pointing at port `8080`.
   </Step>
   <Step title="Deploy.">
-    The service stores its bundled PostgreSQL and media in the `openpost_data` volume.
+    The service stores its bundled PostgreSQL 17 and media in the `openpost_data` volume. To use a separate PostgreSQL 17 database instead, set `OPENPOST_DATABASE_URL` in Dokploy's environment variables. See [use your own PostgreSQL](/self-hosting#use-your-own-postgresql).
   </Step>
 </Steps>
 

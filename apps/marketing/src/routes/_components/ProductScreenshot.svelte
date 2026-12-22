@@ -30,7 +30,6 @@
 	const resolvedLightSrc = $derived(lightSrc ?? src ?? '');
 	const resolvedDarkSrc = $derived(darkSrc ?? src ?? '');
 	const resolvedDarkSrcset = $derived(darkSrcset ?? resolvedDarkSrc);
-	const activeSrcset = $derived(mode.current === 'dark' ? resolvedDarkSrcset : lightSrcset);
 	const darkMedia = $derived(
 		mode.current === undefined
 			? '(prefers-color-scheme: dark)'
@@ -161,8 +160,8 @@
 		<source media={darkMedia} srcset={resolvedDarkSrcset} {sizes} />
 		<img
 			bind:this={thumbnail}
-			src={activeSrc}
-			srcset={activeSrcset}
+			src={resolvedLightSrc}
+			srcset={lightSrcset}
 			{sizes}
 			{alt}
 			width="2880"

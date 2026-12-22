@@ -174,6 +174,36 @@ test.describe("landing page", () => {
     await context.close();
   });
 
+  for (const [saved, system] of [
+    ["light", "dark"],
+    ["dark", "light"],
+  ] as const) {
+    test(`first paint uses the saved ${saved} theme on a ${system} system`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: system });
+      await page.addInitScript((mode) => localStorage.setItem("mode-watcher-mode", mode), saved);
+      // Without the app's modules the page stays as it is first painted.
+      let blocked = 0;
+      await page.route(/\/_app\/.*\.js/, (route) => {
+        blocked += 1;
+        return route.abort();
+      });
+      await page.goto("/");
+      expect(blocked).toBeGreaterThan(0);
+      const drawn = (selector: string) =>
+        page
+          .locator(selector)
+          .first()
+          .evaluate((image: HTMLImageElement) => image.currentSrc);
+      await expect
+        .poll(() => drawn(".landscape img"))
+        .toContain(saved === "dark" ? "coast-evening" : "coast-morning");
+      await expect.poll(() => drawn("a.screenshot-link img")).toContain(`-${saved}`);
+      await expect
+        .poll(() => drawn("header.marketing-nav img"))
+        .toMatch(saved === "dark" ? /logo-dark\.svg$/ : /logo\.svg$/);
+    });
+  }
+
   for (const colorScheme of ["light", "dark"] as const) {
     test(`landing fits 320px in ${colorScheme} with reduced motion`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 900 });

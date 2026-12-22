@@ -6818,6 +6818,8 @@
 	"video_editor_timer_seconds": "Seconds",
 	"video_editor_timer_up": "Count up",
 	"video_editor_timer_ring": "Ring",
+	"video_editor_timer_disc": "Disc",
+	"video_editor_timer_ring_color": "Ring color",
 	"video_editor_timer_bar": "Progress bar",
 	"video_editor_timer_bomb": "Bomb",
 	"video_editor_timer_tomato": "Tomato",

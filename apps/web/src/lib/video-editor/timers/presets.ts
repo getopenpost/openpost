@@ -11,6 +11,10 @@ export function videoTimerPresets(): Array<{ name: string; timer: TimerSettings 
 			timer: { finishHoldSeconds: 0.5, style: 'ring', direction: 'down', format: 'clock' }
 		},
 		{
+			name: m.video_editor_timer_disc(),
+			timer: { style: 'disc', direction: 'down', format: 'seconds' }
+		},
+		{
 			name: m.video_editor_timer_bar(),
 			timer: { finishHoldSeconds: 0.5, style: 'bar', direction: 'up', format: 'percent' }
 		},

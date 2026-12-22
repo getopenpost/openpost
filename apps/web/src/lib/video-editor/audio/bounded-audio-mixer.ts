@@ -366,7 +366,7 @@ async function* streamEntryChain(
 	diagnostics?: AudioMixDiagnostics
 ): AsyncGenerator<Float32Array[]> {
 	let blob: Blob | undefined;
-	if (!entry.toneFrequency) {
+	if (!entry.tone) {
 		const media = mediaPool.get(entry.mediaId);
 		if (!media) throw new Error("A timeline clip's media is unavailable.");
 		try {
@@ -426,10 +426,10 @@ async function* streamEntryChain(
 		if (chunkEnd <= chunkStart) break;
 		let decoded: DecodedAudioChunk;
 		try {
-			if (entry.toneFrequency) {
+			if (entry.tone) {
 				const samples = new Float32Array(Math.ceil((chunkEnd - chunkStart) * MIX_SAMPLE_RATE));
 				for (let i = 0; i < samples.length; i++)
-					samples[i] = timerToneSample(chunkStart + i / MIX_SAMPLE_RATE, entry.toneFrequency);
+					samples[i] = timerToneSample(chunkStart + i / MIX_SAMPLE_RATE, entry.tone);
 				decoded = { channels: [samples], sampleRate: MIX_SAMPLE_RATE };
 			} else
 				decoded = await decodeSourceSlice(

@@ -1,4 +1,5 @@
-export type TimerStyle = 'numbers' | 'ring' | 'bar' | 'bomb' | 'tomato';
+export const TIMER_STYLES = ['numbers', 'ring', 'bar', 'disc', 'bomb', 'tomato'] as const;
+export type TimerStyle = (typeof TIMER_STYLES)[number];
 export type TextRasterContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 export interface TimerSettings {
@@ -7,6 +8,12 @@ export interface TimerSettings {
 	format: 'clock' | 'seconds' | 'percent';
 	finishText?: string;
 	warningSound?: boolean;
+	/** Pitch of the warning beeps in Hz. The style decides when absent, like the next two. */
+	toneFrequency?: number;
+	/** Length of one beep in seconds. */
+	toneSeconds?: number;
+	/** Peak level of one beep, 0 to 1. */
+	toneVolume?: number;
 	finishHoldSeconds?: number;
 	progressColor?: string;
 	trackColor?: string;
@@ -19,6 +26,33 @@ export interface TimerSettings {
 	bodyColor?: string;
 	accentColor?: string;
 	finishEffect?: boolean;
+}
+
+/** Colors the disc uses until the item or its settings name others. */
+export const DISC_COLORS = {
+	ring: '#4699f0',
+	body: '#fdfdfd',
+	knob: '#c4c4c4',
+	digits: '#4b4c4e'
+} as const;
+
+/** The authored text style a new timer of this style starts with, for a box of `size` pixels. */
+export function timerTextStyle(style: TimerStyle, size: number) {
+	return style === 'disc'
+		? {
+				fontFamily: 'Orbitron Variable',
+				fontSize: size * 0.4,
+				fontWeight: 700,
+				fontStyle: 'italic' as const,
+				color: DISC_COLORS.digits
+			}
+		: {
+				fontFamily: 'sans-serif',
+				fontSize: size * (72 / 420),
+				fontWeight: 700,
+				fontStyle: 'normal' as const,
+				color: '#ffffff'
+			};
 }
 
 export function timerTiming(settings: TimerSettings, duration: number, fps: number) {
@@ -38,9 +72,12 @@ export function timerValue(
 	const { holdFrames } = timerTiming(settings, duration, fps);
 	const lastFrame = Math.max(1, duration - Math.max(1, holdFrames));
 	const frame = Math.max(0, Math.min(localFrame, lastFrame));
-	const finished = frame >= lastFrame;
+	// Without a hold the timer ends with its clip: finishing on the last frame would flash the
+	// finish state for a single frame.
+	const finished = holdFrames > 0 && frame >= lastFrame;
 	const progress = frame / lastFrame;
-	const remaining = finished ? 0 : Math.ceil((duration - holdFrames - frame) / fps);
+	// Half a frame of tolerance keeps rounded lengths at 29.97 fps from starting a second too high.
+	const remaining = finished ? 0 : Math.ceil((duration - holdFrames - frame - 0.5) / fps);
 	const seconds =
 		settings.direction === 'down'
 			? remaining

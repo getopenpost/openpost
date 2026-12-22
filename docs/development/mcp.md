@@ -160,9 +160,11 @@ and fuzzy text, and reports sources without analysis or captions. Long shots
 can change between detected cuts, so use `media_storyboard` or `media_frame`
 inside a candidate range before making a precise claim.
 
-`video_edit` and `image_edit` require `project_id`, `expected_revision`, a
-stable `request_id`, and typed actions. Retry an identical request with the
-same key after a lost reply. A changed request with that key is rejected.
+`video_edit` and `image_edit` require only typed actions while one editor of
+that kind is open. `workspace_id`, `session_id` and `project_id` choose between
+several, `expected_revision` rejects the edit when someone changed the project
+since, and a stable `request_id` makes a retry after a lost reply safe. A
+changed request with that key is rejected.
 Each batch commits as one undoable change. Edits run in the open browser
 and appear in its existing timeline or canvas. Video actions run the editor's
 registered commands (`editor_reference` with `kind: "command"` lists them with
@@ -171,9 +173,8 @@ earlier results. `project_create` and `project_open` move one tab through many
 projects; see `docs/specs/editor-agent-mcp.md`.
 `export_start` renders the active Video Editor sequence as MP4 or WebM into
 the Video Project's export storage, or one Image Editor page as PNG, JPEG, or
-WebP into Workspace Media. Pass the exact current authored revision and a
-stable request key. It returns an export ID immediately. Poll `export_status`
-for progress and the saved file path or Media ID, and use `export_cancel` to
+WebP into Workspace Media. It returns an `export_id` immediately. Poll
+`export_status` (with `wait_seconds` for a long export) for progress and the saved file path or Media ID, and use `export_cancel` to
 abort a running job. The result records the revision rendered, even if the
 user continues editing. These interactive jobs require the browser to remain
 open; their progress records are held in that browser session.

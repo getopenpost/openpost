@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +19,12 @@ import (
 // editorStoryboardMaxSamples matches MAX_STORYBOARD_SAMPLES in the connected editor.
 const editorStoryboardMaxSamples = 48
 
+// editorExportMaxWaitSeconds stays below the 60 second tool timeout common in MCP clients.
+const editorExportMaxWaitSeconds = 50
+
+// editorExportPollInterval is how often a waiting export_status asks the browser again.
+var editorExportPollInterval = 5 * time.Second
+
 func editorAgentSchema(fields map[string]any, required ...string) map[string]any {
 	properties := map[string]any{
 		"workspace_id": map[string]any{"type": "string", "minLength": 1},
@@ -25,7 +32,13 @@ func editorAgentSchema(fields map[string]any, required ...string) map[string]any
 	for key, value := range fields {
 		properties[key] = value
 	}
-	return map[string]any{"type": "object", "properties": properties, "required": append([]string{"workspace_id"}, required...), "additionalProperties": false}
+	for _, field := range editorAgentTargetFields {
+		// A required target is a choice the caller must make, such as the project to open.
+		if schema, ok := properties[field]; ok && !slices.Contains(required, field) {
+			properties[field] = describeEditorAgentTarget(field, schema)
+		}
+	}
+	return map[string]any{"type": "object", "properties": properties, "required": append([]string{}, required...), "additionalProperties": false}
 }
 
 func editorAgentSessionField() map[string]any {
@@ -48,7 +61,7 @@ func mcpEditorSessionsTool() mcpOperationDefinition {
 func mcpEditorContextTool() mcpOperationDefinition {
 	return editorAgentTool("editor_context", "Editor context",
 		"Read the connected project's authored revision, active sequence or page, selected IDs, playhead and save state without moving the view.",
-		mcpOperationQuery, editorAgentSessionField(), "session_id")
+		mcpOperationQuery, editorAgentSessionField())
 }
 
 func mcpTimelineInspectTool() mcpOperationDefinition {
@@ -58,7 +71,7 @@ func mcpTimelineInspectTool() mcpOperationDefinition {
 	fields["item_id"] = map[string]any{"type": "string", "minLength": 1}
 	return editorAgentTool("timeline_inspect", "Inspect video timeline",
 		"Read a bounded page of the active sequence's stable item and track IDs, source and sequence ranges, locks and links. Tracks are listed top to bottom with their stacking position and NLE label (V1 is the bottom video track, A1 the first audio track). Pass item_id for one full authored item, or use item_inspect for its inspector sections. Use exact IDs when editing.",
-		mcpOperationQuery, fields, "session_id")
+		mcpOperationQuery, fields)
 }
 
 func mcpImageInspectTool() mcpOperationDefinition {
@@ -69,7 +82,7 @@ func mcpImageInspectTool() mcpOperationDefinition {
 	fields["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
 	return editorAgentTool("image_inspect", "Inspect image document",
 		"Read a bounded page of layers on a named or active page, plus all page summaries. Pass layer_id for one full authored layer. Reports effective locks. Use exact IDs when editing.",
-		mcpOperationQuery, fields, "session_id")
+		mcpOperationQuery, fields)
 }
 
 func mcpMediaSearchEditorTool() mcpOperationDefinition {
@@ -77,7 +90,7 @@ func mcpMediaSearchEditorTool() mcpOperationDefinition {
 	fields["query"] = map[string]any{"type": "string", "minLength": 1, "maxLength": 200}
 	return editorAgentTool("media_search", "Search source speech",
 		"Search available transcripts across all project media, including sources not on the timeline. Map each spoken phrase to every occurrence in the active sequence; unplaced source matches have no item ID or sequence frames. Returns source seconds, analysis versions, and explicit transcript coverage gaps. Empty results with gaps do not prove absence.",
-		mcpOperationQuery, fields, "session_id", "query")
+		mcpOperationQuery, fields, "query")
 }
 
 func mcpMediaInspectEditorTool() mcpOperationDefinition {
@@ -87,7 +100,7 @@ func mcpMediaInspectEditorTool() mcpOperationDefinition {
 	fields["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 200}
 	return editorAgentTool("media_inspect", "Inspect source media",
 		"Read one source's metadata and a bounded page of available source transcript words. Reports whether analysis is unavailable. This is source evidence, not proof of final composited video.",
-		mcpOperationQuery, fields, "session_id", "media_id")
+		mcpOperationQuery, fields, "media_id")
 }
 
 func mcpMediaLibraryTool() mcpOperationDefinition {
@@ -96,7 +109,7 @@ func mcpMediaLibraryTool() mcpOperationDefinition {
 	fields["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
 	return editorAgentTool("media_library", "Project media library",
 		"List all imported source media in the connected Video Project, including assets not yet on the timeline. Returns stable media IDs, metadata, preparation state, and active-sequence usage in bounded pages.",
-		mcpOperationQuery, fields, "session_id")
+		mcpOperationQuery, fields)
 }
 
 func mcpMediaFrameTool() mcpOperationDefinition {
@@ -105,7 +118,7 @@ func mcpMediaFrameTool() mcpOperationDefinition {
 	fields["time_seconds"] = map[string]any{"type": "number", "minimum": 0}
 	return editorAgentTool("media_frame", "View a source frame",
 		"Decode one bounded JPEG frame from source media before timeline effects and composition. Returns source identity, exact source time, and image content. Use preview_render to inspect the edited output.",
-		mcpOperationQuery, fields, "session_id", "media_id", "time_seconds")
+		mcpOperationQuery, fields, "media_id", "time_seconds")
 }
 
 func mcpMediaStoryboardTool() mcpOperationDefinition {
@@ -117,7 +130,7 @@ func mcpMediaStoryboardTool() mcpOperationDefinition {
 	fields["times_seconds"] = map[string]any{"type": "array", "minItems": 1, "maxItems": editorStoryboardMaxSamples, "items": map[string]any{"type": "number", "minimum": 0}, "description": "Exact moments to show instead of start_seconds, end_seconds and samples, for a close check."}
 	return editorAgentTool("media_storyboard", "Sample source video frames",
 		"Decode up to 48 frames of one video source into a contact sheet, each frame labelled with its time. Returns times_seconds in reading order and failed_times_seconds only when frames could not be decoded. Samples more than 3 seconds apart show the nearest keyframe (keyframe_snapped), which keeps hour-long files quick; times_seconds always shows exact frames. This is source evidence: what happens between samples and in the edited composition stays unverified.",
-		mcpOperationQuery, fields, "session_id", "media_id")
+		mcpOperationQuery, fields, "media_id")
 }
 
 func mcpAudioAnalyzeTool() mcpOperationDefinition {
@@ -128,7 +141,7 @@ func mcpAudioAnalyzeTool() mcpOperationDefinition {
 	fields["cancel"] = map[string]any{"type": "boolean", "description": "Stop the running analysis with these arguments."}
 	return editorAgentTool("audio_analyze", "Measure source audio",
 		"Measure the sound of one source in the connected browser: tempo (bpm, bpm_alternatives when half, double or related tempos also fit, first_downbeat_seconds), loudness (integrated LUFS and a coarse level curve), interval timer beeps, intervals (runs of evenly spaced beeps with period_seconds, start_seconds, end_seconds, count and missing times), and silences and sounds as [start, end] pairs. All times are source seconds. Long files return status running with progress: call again with the same arguments for the result. Results are kept while the tab stays open. Beeps are reported only when one tone clearly repeats, so an empty list does not prove there is no timer.",
-		mcpOperationQuery, fields, "session_id", "media_id")
+		mcpOperationQuery, fields, "media_id")
 }
 
 func mcpSceneSearchTool() mcpOperationDefinition {
@@ -138,7 +151,7 @@ func mcpSceneSearchTool() mcpOperationDefinition {
 	fields["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 50}
 	return editorAgentTool("scene_search", "Search analyzed visual scenes",
 		"Rank cached source-scene captions by keyword and fuzzy text. Returns source ranges, scores, analysis versions, and media without scene coverage. An empty result with coverage gaps is not proof of absence. Inspect source frames before editing.",
-		mcpOperationQuery, fields, "session_id", "query")
+		mcpOperationQuery, fields, "query")
 }
 
 func mcpSceneInspectTool() mcpOperationDefinition {
@@ -148,7 +161,7 @@ func mcpSceneInspectTool() mcpOperationDefinition {
 	fields["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
 	return editorAgentTool("scene_inspect", "Inspect source-scene analysis",
 		"Read a bounded page of detected source scenes with exact source ranges, representative sample times, captions where available, and analysis coverage. Scenes are source evidence, not final composed output; within-shot events may be missed.",
-		mcpOperationQuery, fields, "session_id", "media_id")
+		mcpOperationQuery, fields, "media_id")
 }
 
 func mcpSceneAnalyzeTool() mcpOperationDefinition {
@@ -159,7 +172,7 @@ func mcpSceneAnalyzeTool() mcpOperationDefinition {
 	fields["media_id"] = map[string]any{"type": "string", "minLength": 1}
 	return editorAgentTool("scene_analyze", "Analyze source scenes locally",
 		"Start the Video Editor's existing cancellable, device-local scene detection and captioning job for a named video or image source. Returns immediately; poll scene_analysis_status. The original media remains in the browser.",
-		mcpOperationExecute, fields, "session_id", "project_id", "expected_revision", "request_id", "media_id")
+		mcpOperationExecute, fields, "media_id")
 }
 
 func mcpSceneAnalysisStatusTool() mcpOperationDefinition {
@@ -167,7 +180,7 @@ func mcpSceneAnalysisStatusTool() mcpOperationDefinition {
 	fields["media_id"] = map[string]any{"type": "string", "minLength": 1}
 	return editorAgentTool("scene_analysis_status", "Visual analysis status",
 		"Read source-scene analysis progress, version, scene count, caption coverage, and errors for one project source.",
-		mcpOperationQuery, fields, "session_id", "media_id")
+		mcpOperationQuery, fields, "media_id")
 }
 
 func mcpSceneAnalysisCancelTool() mcpOperationDefinition {
@@ -176,7 +189,7 @@ func mcpSceneAnalysisCancelTool() mcpOperationDefinition {
 	fields["media_id"] = map[string]any{"type": "string", "minLength": 1}
 	return editorAgentTool("scene_analysis_cancel", "Cancel visual analysis",
 		"Cancel the running source-scene analysis on the connected device. Any already persisted analysis remains available.",
-		mcpOperationExecute, fields, "session_id", "project_id", "media_id")
+		mcpOperationExecute, fields, "media_id")
 }
 
 func mcpMediaAnalyzeTool() mcpOperationDefinition {
@@ -186,7 +199,7 @@ func mcpMediaAnalyzeTool() mcpOperationDefinition {
 	fields["media_id"] = map[string]any{"type": "string", "minLength": 1}
 	return editorAgentTool("media_analyze", "Transcribe source media",
 		"Start the Video Editor's existing local source-transcription job for an audio or video asset. Returns immediately with running status; poll media_analysis_status. Media bytes and decoding remain in the connected browser.",
-		mcpOperationExecute, fields, "session_id", "project_id", "expected_revision", "media_id")
+		mcpOperationExecute, fields, "media_id")
 }
 
 func mcpMediaAnalysisStatusTool() mcpOperationDefinition {
@@ -194,7 +207,7 @@ func mcpMediaAnalysisStatusTool() mcpOperationDefinition {
 	fields["media_id"] = map[string]any{"type": "string", "minLength": 1}
 	return editorAgentTool("media_analysis_status", "Source analysis status",
 		"Read the connected Video Editor's transcription job state, analysis version, and word count. An unavailable status means no matching source transcript is ready.",
-		mcpOperationQuery, fields, "session_id", "media_id")
+		mcpOperationQuery, fields, "media_id")
 }
 
 func mcpMediaAnalysisCancelTool() mcpOperationDefinition {
@@ -203,7 +216,7 @@ func mcpMediaAnalysisCancelTool() mcpOperationDefinition {
 	fields["media_id"] = map[string]any{"type": "string", "minLength": 1}
 	return editorAgentTool("media_analysis_cancel", "Cancel source analysis",
 		"Cancel the running source transcription for this media in the connected Video Editor. Already completed transcript data remains available.",
-		mcpOperationExecute, fields, "session_id", "project_id", "media_id")
+		mcpOperationExecute, fields, "media_id")
 }
 
 func mcpEditorPreviewTool() mcpOperationDefinition {
@@ -214,7 +227,7 @@ func mcpEditorPreviewTool() mcpOperationDefinition {
 	fields["page_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Required for Image Editor."}
 	return editorAgentTool("preview_render", "Render actual editor output",
 		"Render one composed video frame or image page with the existing export renderer. Returns a bounded JPEG image content block with exact authored revision and source identity. It does not move the playhead or selection.",
-		mcpOperationQuery, fields, "session_id", "project_id", "expected_revision")
+		mcpOperationQuery, fields)
 }
 
 func mcpEditorStoryboardPreviewTool() mcpOperationDefinition {
@@ -227,7 +240,7 @@ func mcpEditorStoryboardPreviewTool() mcpOperationDefinition {
 	fields["frames"] = map[string]any{"type": "array", "minItems": 1, "maxItems": editorStoryboardMaxSamples, "items": map[string]any{"type": "integer", "minimum": 0}, "description": "Exact active-sequence frames to show instead of start_frame, end_frame and samples."}
 	return editorAgentTool("preview_storyboard", "Sample the finished edit",
 		"Render up to 48 frames of the composed active sequence, with effects, text, timers, captions and transitions, into one contact sheet labelled with timeline time. Uses the same renderer as preview_render at the exact authored revision and does not move the playhead or selection. Returns frames in reading order. A long edit can take longer than one reply: poll editor_work_status with the returned id.",
-		mcpOperationQuery, fields, "session_id", "project_id", "expected_revision")
+		mcpOperationQuery, fields)
 }
 
 func mcpEditorAudioPreviewTool() mcpOperationDefinition {
@@ -238,7 +251,7 @@ func mcpEditorAudioPreviewTool() mcpOperationDefinition {
 	fields["end_frame"] = map[string]any{"type": "integer", "minimum": 1}
 	return editorAgentTool("preview_audio", "Listen to the composed video mix",
 		"Render up to four seconds of the actual timeline audio mix as bounded WAV content at the exact authored revision. Requires an audible range. Does not move the playhead. Audio-capable MCP clients can listen before changing gain, fades, or timing.",
-		mcpOperationQuery, fields, "session_id", "project_id", "expected_revision", "start_frame", "end_frame")
+		mcpOperationQuery, fields, "start_frame", "end_frame")
 }
 
 // editorAgentVideoExportFields are the export options export_preflight and export_start share.
@@ -260,7 +273,7 @@ func mcpEditorExportPreflightTool() mcpOperationDefinition {
 	editorAgentVideoExportFields(fields)
 	return editorAgentTool("export_preflight", "Check a video export",
 		"Plan a Video Editor export with the same options export_start takes, without exporting. Returns render_path (instant: packets copied without re-encoding; instant-video: video copied and only audio re-encoded; render: full re-encode), typed blockers with item_ids and frame, audio_reencoded_because, can_export, estimated_bytes, and fixes. A fix either names an editor command with arguments (snap_cuts runs cuts.snapToKeyframes and reports delta_seconds; close_gap runs gap.close) or export_options to pass to export_start. Apply fixes, then call export_preflight again before export_start.",
-		mcpOperationQuery, fields, "session_id", "project_id", "expected_revision")
+		mcpOperationQuery, fields)
 }
 
 func mcpEditorExportStartTool() mcpOperationDefinition {
@@ -268,22 +281,23 @@ func mcpEditorExportStartTool() mcpOperationDefinition {
 	fields["project_id"] = map[string]any{"type": "string", "minLength": 1}
 	fields["expected_revision"] = map[string]any{"type": "string", "minLength": 1}
 	fields["request_id"] = map[string]any{"type": "string", "minLength": 1}
-	fields["format"] = map[string]any{"type": "string", "enum": []string{"mp4", "mov", "webm", "mkv", "png", "jpeg", "webp"}}
+	fields["format"] = map[string]any{"type": "string", "enum": []string{"mp4", "mov", "webm", "mkv", "png", "jpeg", "webp"}, "description": "Use mp4 for video unless asked otherwise."}
 	editorAgentVideoExportFields(fields)
 	fields["page_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Required for image exports. Video exports use the active sequence."}
-	fields["destination"] = map[string]any{"type": "string", "enum": []string{"workspace_media", "project"}, "default": "workspace_media", "description": "Video only. workspace_media also uploads the export to Workspace Media and returns media_id for attaching to a Post; project keeps it in the project's export storage only."}
+	fields["destination"] = map[string]any{"type": "string", "enum": []string{"workspace_media", "project"}, "description": "Video only. project saves the file in the project's export storage, which for a project on this device is its exports folder. workspace_media also uploads it to Workspace Media and returns media_id for attaching to a Post. Defaults to project for projects on this device and workspace_media for cloud projects."}
 	return editorAgentTool("export_start", "Export editor result",
-		"Start an asynchronous export of the exact authored revision. Video output is saved in the project's export storage and, unless destination is project, uploaded to Workspace Media. Image output is uploaded to Workspace Media. A completed export_status result carries media_id for Workspace Media exports, and video results report render_path (instant when source packets were copied without re-encoding, instant-video when only the audio was re-encoded, render otherwise), reencoded_seconds, fallback_reason when a planned instant export rendered instead, and warnings. Requires the browser editor to remain open.",
-		mcpOperationExecute, fields, "session_id", "project_id", "expected_revision", "request_id", "format")
+		"Start an asynchronous export of the exact authored revision and return its export_id. Fails at once when export_preflight finds a blocker. Image output is uploaded to Workspace Media. A completed export_status result carries saved_path and file_name, and media_id for Workspace Media exports. Video results also report render_path (instant when source packets were copied without re-encoding, instant-video when only the audio was re-encoded, render otherwise), reencoded_seconds, fallback_reason when a planned instant export rendered instead, and warnings. Requires the browser editor to remain open.",
+		mcpOperationExecute, fields, "format")
 }
 
 func mcpEditorExportStatusTool() mcpOperationDefinition {
 	fields := editorAgentSessionField()
 	fields["project_id"] = map[string]any{"type": "string", "minLength": 1}
 	fields["export_id"] = map[string]any{"type": "string", "minLength": 1}
+	fields["wait_seconds"] = map[string]any{"type": "integer", "minimum": 0, "maximum": editorExportMaxWaitSeconds, "default": 0, "description": "Wait this long for the export to finish before replying. Use 50 to follow a long export with few calls."}
 	return editorAgentTool("export_status", "Export job status",
-		"Read progress or the saved artifact identity for an export started in this connected browser session.",
-		mcpOperationQuery, fields, "session_id", "project_id", "export_id")
+		"Read progress (0 to 1), eta_seconds, or the saved artifact identity for an export started in this connected browser session.",
+		mcpOperationQuery, fields, "export_id")
 }
 
 func mcpEditorExportCancelTool() mcpOperationDefinition {
@@ -292,7 +306,7 @@ func mcpEditorExportCancelTool() mcpOperationDefinition {
 	fields["export_id"] = map[string]any{"type": "string", "minLength": 1}
 	return editorAgentTool("export_cancel", "Cancel export job",
 		"Abort an export in this connected browser session. A completed artifact is retained.",
-		mcpOperationExecute, fields, "session_id", "project_id", "export_id")
+		mcpOperationExecute, fields, "export_id")
 }
 
 func mcpEditorRevealTool() mcpOperationDefinition {
@@ -305,7 +319,7 @@ func mcpEditorRevealTool() mcpOperationDefinition {
 	fields["layer_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Optional Image Editor layer to select."}
 	return editorAgentTool("editor_reveal", "Reveal an editor target",
 		"Explicitly move the user's device-local Video Editor playhead or selection, or open/select an Image Editor page and layer. This changes view state only. Inspection and rendering do not move the view.",
-		mcpOperationExecute, fields, "session_id", "project_id", "expected_revision")
+		mcpOperationExecute, fields)
 }
 
 func editorAgentAction(kind string, target bool, valueFields map[string]any, required ...string) map[string]any {
@@ -428,13 +442,13 @@ func mcpVideoEditTool() mcpOperationDefinition {
 	fields["actions"].(map[string]any)["items"] = videoAgentBatchAction()
 	return editorAgentTool("video_edit", "Edit video in the open browser",
 		"Apply up to 50 edits to the open Video Editor atomically, as one history entry. Each action runs an editor command, {kind: \"captions.style\", args: {...}} (list commands and their argument schemas with editor_reference kind command), or an original action kind with target_id and value (kind action). Later actions use earlier results through \"$1.id\", \"$2.itemIds[0]\" or a ref name. Exact stable IDs and the expected authored revision are required; commands never fall back to the user's selection. The receipt lists the result of every action and every changed id.",
-		mcpOperationExecute, fields, "session_id", "project_id", "expected_revision", "request_id", "actions")
+		mcpOperationExecute, fields, "actions")
 }
 
 func mcpImageEditTool() mcpOperationDefinition {
 	return editorAgentTool("image_edit", "Edit image in the open browser",
-		"Apply up to ten short, typed edits to the open Image Editor through its controller. Inspect pages and layers first. Exact stable IDs and expected authored revision are required.",
-		mcpOperationExecute, editorAgentEditFields(imageAgentActions(), 10), "session_id", "project_id", "expected_revision", "request_id", "actions")
+		"Apply up to ten short, typed edits to the open Image Editor through its controller. Inspect pages and layers first. Use exact stable IDs.",
+		mcpOperationExecute, editorAgentEditFields(imageAgentActions(), 10), "actions")
 }
 
 func mcpEditorWorkStatusTool() mcpOperationDefinition {
@@ -452,7 +466,7 @@ func mcpEditorWorkCancelTool() mcpOperationDefinition {
 func mcpEditorHistoryInspectTool() mcpOperationDefinition {
 	return editorAgentTool("editor_history_inspect", "Inspect editor history",
 		"Read whether the open editor can undo or redo and identify the latest agent change. Inspection does not move the editor view.",
-		mcpOperationQuery, editorAgentSessionField(), "session_id")
+		mcpOperationQuery, editorAgentSessionField())
 }
 
 func mcpEditorHistoryMutationTool(name, title, description string) mcpOperationDefinition {
@@ -461,7 +475,7 @@ func mcpEditorHistoryMutationTool(name, title, description string) mcpOperationD
 		"project_id":        map[string]any{"type": "string", "minLength": 1},
 		"expected_revision": map[string]any{"type": "string", "minLength": 1},
 		"request_id":        map[string]any{"type": "string", "minLength": 1, "maxLength": 160},
-	}, "session_id", "project_id", "expected_revision", "request_id")
+	})
 }
 
 func mcpEditorHistoryUndoTool() mcpOperationDefinition {
@@ -481,6 +495,10 @@ func (h *MCPHandler) checkEditorAgentAccess(ctx context.Context, userID, workspa
 }
 
 func (h *MCPHandler) callEditorAgentTool(ctx context.Context, userID, operation string, args map[string]any) (any, *mcpError) {
+	relay := editoragent.NewRelay(h.db)
+	if rpcErr := h.fillEditorAgentTarget(ctx, relay, userID, operation, args); rpcErr != nil {
+		return nil, rpcErr
+	}
 	workspaceID, _ := args["workspace_id"].(string)
 	if rpcErr := h.checkEditorAgentAccess(ctx, userID, workspaceID, operation); rpcErr != nil {
 		return nil, rpcErr
@@ -488,7 +506,6 @@ func (h *MCPHandler) callEditorAgentTool(ctx context.Context, userID, operation 
 	if editorPersonalizationOperation(operation) {
 		return h.callEditorPersonalization(ctx, workspaceID, userID, operation, args)
 	}
-	relay := editoragent.NewRelay(h.db)
 	switch operation {
 	case "editor_reference":
 		return h.editorAgentReference(ctx, relay, workspaceID, userID, args)
@@ -514,14 +531,44 @@ func (h *MCPHandler) callEditorAgentTool(ctx context.Context, userID, operation 
 		if operation == "editor_work_cancel" {
 			request, err = relay.Cancel(ctx, requestID, workspaceID, userID)
 		} else {
-			request, err = relay.GetRequest(ctx, requestID, workspaceID, userID)
+			// Waiting here saves the agent a round of polling.
+			request, err = relay.Wait(ctx, requestID, workspaceID, userID, 12*time.Second)
 		}
 		if err != nil {
 			return nil, editorAgentMCPError(err)
 		}
 		return editorAgentRequestResult(request), nil
+	case "export_status":
+		return waitForEditorExport(ctx, relay, workspaceID, userID, args)
 	}
 	return callConnectedEditorTool(ctx, relay, workspaceID, userID, operation, args)
+}
+
+// waitForEditorExport repeats export_status while the export runs, up to the caller's wait_seconds.
+func waitForEditorExport(ctx context.Context, relay *editoragent.Relay, workspaceID, userID string, args map[string]any) (any, *mcpError) {
+	seconds, _ := args["wait_seconds"].(float64)
+	delete(args, "wait_seconds")
+	deadline := time.Now().Add(time.Duration(seconds) * time.Second)
+	for {
+		reply, rpcErr := callConnectedEditorTool(ctx, relay, workspaceID, userID, "export_status", args)
+		if rpcErr != nil || !editorExportRunning(reply) || time.Now().Add(editorExportPollInterval).After(deadline) {
+			return reply, rpcErr
+		}
+		select {
+		case <-ctx.Done():
+			return reply, nil
+		case <-time.After(editorExportPollInterval):
+		}
+	}
+}
+
+func editorExportRunning(reply map[string]any) bool {
+	structured, _ := reply["structuredContent"].(map[string]any)
+	request, _ := structured["request"].(editorAgentReply)
+	var job struct {
+		Status string `json:"status"`
+	}
+	return request.Status == "completed" && json.Unmarshal(request.Result, &job) == nil && job.Status == "running"
 }
 
 func editorAgentEditOperation(operation string) bool {
@@ -556,7 +603,7 @@ func editorAgentKindCompatible(operation, kind string) bool {
 	}
 }
 
-func callConnectedEditorTool(ctx context.Context, relay *editoragent.Relay, workspaceID, userID, operation string, args map[string]any) (any, *mcpError) {
+func callConnectedEditorTool(ctx context.Context, relay *editoragent.Relay, workspaceID, userID, operation string, args map[string]any) (map[string]any, *mcpError) {
 	sessionID, _ := args["session_id"].(string)
 	session, err := relay.ActiveSession(ctx, sessionID, workspaceID)
 	if err != nil || session.UserID != userID {

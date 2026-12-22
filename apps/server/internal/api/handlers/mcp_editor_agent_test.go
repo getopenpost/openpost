@@ -379,12 +379,12 @@ func TestEditorExportStartOffersWorkspaceMediaDestination(t *testing.T) {
 	if !ok {
 		t.Fatalf("export_start does not accept destination: %v", properties)
 	}
-	if fmt.Sprint(destination["enum"]) != "[workspace_media project]" || destination["default"] != "workspace_media" {
-		t.Fatalf("destination = %v, want workspace_media (default) or project", destination)
+	if fmt.Sprint(destination["enum"]) != "[workspace_media project]" || destination["default"] != nil {
+		t.Fatalf("destination = %v, want workspace_media or project with the storage deciding the default", destination)
 	}
 	for _, required := range schema["required"].([]string) {
 		if required == "destination" {
-			t.Fatal("destination must stay optional so agent video exports default to Workspace Media")
+			t.Fatal("destination must stay optional so a project on this device exports to this device")
 		}
 	}
 }

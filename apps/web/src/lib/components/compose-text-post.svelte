@@ -195,7 +195,7 @@
 		parseComposerSettingValue
 	} from './compose/publication-codec';
 	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
-	import { celebrateSchedule } from '#lib/celebrate-schedule.ts';
+	import { launchPlane } from '#lib/launch-plane.ts';
 	import { requestDestructiveAction } from '#lib/destructive-action.ts';
 	import AppToast from './app-toast.svelte';
 	import AppSelect from './app-select.svelte';
@@ -3808,6 +3808,7 @@
 	}
 
 	async function saveEditedPost(navigateOnSuccess = true): Promise<boolean> {
+		const launchpad = document.activeElement?.getBoundingClientRect();
 		if (!publicationId || !initialPublication) return false;
 		error = submissionError();
 		success = '';
@@ -3863,7 +3864,7 @@
 			lastSavedSnapshot = getSaveSnapshot();
 			success = m.compose_changes_saved();
 			soundPreferences.play('success');
-			if (scheduledAt) void celebrateSchedule();
+			if (scheduledAt) launchPlane(launchpad);
 			ui.invalidatePublications(
 				{
 					workspaceId: selectedWorkspaceId,
@@ -3887,6 +3888,7 @@
 	}
 
 	async function publish(publishNow: boolean = false) {
+		const launchpad = document.activeElement?.getBoundingClientRect();
 		clearAutoSaveTimer();
 		error = submissionError();
 		success = '';
@@ -4014,7 +4016,7 @@
 			}
 			success = publishNow ? m.compose_publishing_now() : m.compose_scheduled_success();
 			soundPreferences.play('success');
-			void celebrateSchedule();
+			launchPlane(launchpad);
 			ui.invalidatePublications(
 				{
 					workspaceId: selectedWorkspaceId,

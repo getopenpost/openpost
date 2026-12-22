@@ -103,7 +103,7 @@
 		return `translate(${dx}px, ${dy}px) scale(${from.width / width})`;
 	}
 
-	function animateViewer(direction: 'in' | 'out'): Promise<unknown> {
+	function animateViewer(direction: 'in' | 'out'): Promise<void> {
 		if (reducedMotion() || !backdrop || !actions || !viewerImage) return Promise.resolve();
 		const options: KeyframeAnimationOptions = {
 			duration: DURATION,

@@ -47,10 +47,13 @@ test.describe("account media", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await openComposerPlatformSettings(page);
     // The fixture has no Zernio credential. A failed lookup must not expose
-    // the catalogue's audiences. Simulate a public-only creator on retry.
+    // the catalogue's audiences. Simulate a public-only creator on retry, and only then: the
+    // composer also refreshes capabilities on its own shortly after new media arrives.
+    let retried = false;
     await expect(settings).toContainText("Couldn’t load TikTok audiences.");
     await expect(settings.getByRole("button", { name: "Who can view this post" })).toHaveCount(0);
     await page.route("**/api/v1/capabilities/resolve", async (route) => {
+      if (!retried) return route.continue();
       const response = await route.fetch();
       const data: components["schemas"]["ResolveCapabilitiesOutputBody"] = await response.json();
       const account = data.accounts?.find((item) => item.account_id === id);
@@ -67,7 +70,10 @@ test.describe("account media", () => {
       }
       await route.fulfill({ response, json: data });
     });
-    await settings.getByRole("button", { name: "Try again" }).click();
+    const retry = settings.getByRole("button", { name: "Try again" });
+    await retry.hover();
+    retried = true;
+    await retry.click();
     const audience = settings.getByRole("button", {
       name: "Who can view this post",
     });

@@ -2,7 +2,7 @@
 	import { RotateCcw, Sparkles } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
-	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import PlatformGlyph from '../PlatformGlyph.svelte';
 	import DraftNextAction from './DraftNextAction.svelte';
 	import {
 		COUNTER_PLATFORMS,
@@ -72,7 +72,7 @@
 				{@const remaining = platform.limit - platform.count}
 				<div class="count">
 					<div class="count-label">
-						<PlatformIcon platform={platform.key} class="size-4" />
+						<PlatformGlyph platform={platform.key} class="size-4" />
 						<h3>{platform.name}</h3>
 						<span class:over={remaining < 0}
 							>{platform.count.toLocaleString()} / {platform.limit.toLocaleString()}</span

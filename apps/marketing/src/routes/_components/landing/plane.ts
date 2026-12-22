@@ -135,31 +135,36 @@ const FACES: { points: [Vec3, Vec3, Vec3]; inks: [Rgb, Rgb] }[] = [
 ];
 const LIGHT = unit([-0.35, -0.85, 0.4]);
 
-/** Draws the plane with flat inks and thin folds, like the printed coast. `size` is in CSS pixels. */
-export function drawPlane(context: CanvasRenderingContext2D, pose: Pose, size: number) {
+/** The plane as flat shapes, farthest first. `size` is in CSS pixels. */
+export function planeShapes(pose: Pose, size: number) {
 	const forward = unit(pose.forward);
 	const right = unit(cross(forward, pose.up));
 	const up = unit(cross(right, forward));
 	const scale = size * pose.s;
 	const place = (v: Vec3): Vec3 =>
 		add(add([right[0] * v[0], right[1] * v[0], right[2] * v[0]], up, v[1]), forward, v[2]);
-	const faces = FACES.map(({ points, inks }) => {
+	return FACES.map(({ points, inks }) => {
 		const corners = [place(points[0]), place(points[1]), place(points[2])] as const;
 		const normal = unit(cross(add(corners[1], corners[0], -1), add(corners[2], corners[0], -1)));
 		const lit = Math.min(1, Math.abs(dot(normal, LIGHT)) * 1.25);
 		const ink = (channel: 0 | 1 | 2) => Math.round(mix(inks[1][channel], inks[0][channel], lit));
 		return {
-			corners,
+			corners: corners.map(([x, y]) => [pose.x + x * scale, pose.y + y * scale] as const),
 			depth: corners[0][2] + corners[1][2] + corners[2][2],
 			fill: `rgb(${ink(0)} ${ink(1)} ${ink(2)})`
 		};
 	}).sort((a, b) => a.depth - b.depth);
+}
+export const FOLD_INK = 'rgb(58 42 32 / 75%)';
+
+/** Draws the plane with flat inks and thin folds, like the printed coast. */
+export function drawPlane(context: CanvasRenderingContext2D, pose: Pose, size: number) {
 	context.lineJoin = 'round';
-	context.lineWidth = Math.max(0.6, scale * 0.018);
-	context.strokeStyle = 'rgb(58 42 32 / 75%)';
-	for (const { corners, fill } of faces) {
+	context.lineWidth = Math.max(0.6, size * pose.s * 0.018);
+	context.strokeStyle = FOLD_INK;
+	for (const { corners, fill } of planeShapes(pose, size)) {
 		context.beginPath();
-		for (const [x, y] of corners) context.lineTo(pose.x + x * scale, pose.y + y * scale);
+		for (const [x, y] of corners) context.lineTo(x, y);
 		context.closePath();
 		context.fillStyle = fill;
 		context.fill();

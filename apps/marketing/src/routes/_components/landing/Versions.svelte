@@ -267,10 +267,8 @@
 
 <section class="versions" aria-labelledby="versions-title">
 	<div class="head marketing-shell" use:reveal>
-		<h2 id="versions-title" class="landing-title">
-			Write it once, let each network get its own version
-		</h2>
-		<p>Short on X, the whole story on LinkedIn. Preview each one before it goes out.</p>
+		<h2 id="versions-title" class="landing-title">Write it once without sounding copy-pasted</h2>
+		<p>Short on X, the whole story on LinkedIn, and you see each one before it goes out.</p>
 	</div>
 	<div class="track" bind:this={track}>
 		<div class="stage" bind:this={stage}>

@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { prefersReducedMotion } from '@openpost/dither/engine';
 	import { Slider } from '@openpost/ui/components/slider';
 	import Pause from '@lucide/svelte/icons/pause';
 	import Play from '@lucide/svelte/icons/play';
+	import { onMount } from 'svelte';
 	import { live } from '../../motion/live';
 
 	/**
@@ -9,6 +11,8 @@
 	 * playhead can be dragged both ways.
 	 */
 	const LENGTH = 9;
+	/** The slider moves in steps. Playback does not, so it never reads its time back from there. */
+	const STEP = 0.05;
 	/** Seconds each transition takes. It ends at the start of its clip plus this. */
 	const BLEND = 0.7;
 	const clips = [
@@ -33,6 +37,8 @@
 	let time = $state(1.35);
 	let playing = $state(true);
 	let onScreen = $state(false);
+	/** With reduced motion nothing starts by itself, and the Play button still plays. */
+	let calm = $state(false);
 	let resume: ReturnType<typeof setTimeout> | undefined;
 	const share = (seconds: number) => (seconds / LENGTH) * 100;
 	const ease = (t: number) => t * t * (3 - 2 * t);
@@ -62,7 +68,7 @@
 	);
 
 	$effect(() => {
-		if (!playing || !onScreen) return;
+		if (!playing || !(onScreen || calm)) return;
 		let before = performance.now();
 		let frame = requestAnimationFrame(function tick(now) {
 			time = (time + Math.min(0.1, (now - before) / 1000)) % LENGTH;
@@ -71,7 +77,11 @@
 		});
 		return () => cancelAnimationFrame(frame);
 	});
-	$effect(() => () => clearTimeout(resume));
+	onMount(() => {
+		calm = prefersReducedMotion();
+		if (calm) playing = false;
+		return () => clearTimeout(resume);
+	});
 
 	/** Dragging takes over. The cut plays on a moment after the hand leaves. */
 	function scrub() {
@@ -145,9 +155,11 @@
 			</div>
 			<span class="playhead" aria-hidden="true"></span>
 			<Slider
-				bind:value={time}
+				bind:value={
+					() => Number((Math.round(time / STEP) * STEP).toFixed(2)), (next) => (time = next)
+				}
 				max={LENGTH - 0.01}
-				step={0.05}
+				step={STEP}
 				dir="ltr"
 				class="scrubber"
 				ariaLabel="Scrub the sample video"

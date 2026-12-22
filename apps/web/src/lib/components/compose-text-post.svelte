@@ -156,6 +156,10 @@
 	} from './account-presentation';
 	import { editorAccountIdAfterVariantLoad } from './compose/editor-target';
 	import { isActionableAccountIssue } from './compose/account-attention';
+	import {
+		activeRequiredDestinationFields,
+		requiredFieldIsMissing
+	} from './compose/required-destination-fields';
 	import { accountNeedsSegmentCopy } from './compose/segment-overrides';
 	import {
 		composerIssues,
@@ -273,7 +277,6 @@
 		initialWorkspaceId?: string | null;
 		initialAccountIds?: string[];
 		initialMediaIds?: string[];
-		onHandoffSelected?: () => void;
 		onSuccess?: () => void;
 		onDeleted?: () => void | Promise<void>;
 		onDraftCreated?: (id: string) => void;
@@ -292,7 +295,6 @@
 		initialWorkspaceId = null,
 		initialAccountIds = [],
 		initialMediaIds = [],
-		onHandoffSelected,
 		onSuccess,
 		onDeleted,
 		onDraftCreated,
@@ -744,7 +746,7 @@
 	async function handleAccountsConnected(accountIDs: string[]) {
 		if (!selectedWorkspaceId) return;
 		const selection = [...new Set([...selectedAccountIds, ...accountIDs])];
-		await loadAccounts(selectedWorkspaceId, selection, true, false);
+		await loadAccounts(selectedWorkspaceId, selection, true);
 		scheduleAutoSave();
 		capabilityResolver.scheduleCapabilityResolve();
 		composerContentElement
@@ -1042,7 +1044,7 @@
 	const accountIssues = $derived.by(() =>
 		Object.fromEntries(
 			selectedAccounts
-				.map((account) => [account.id, accountIssueMessages(account)] as const)
+				.map((account) => [account.id, accountAttention(account)] as const)
 				.filter(([, issues]) => issues.length > 0)
 		)
 	);
@@ -1125,6 +1127,9 @@
 						capabilityResolver.resolvedCapabilities[account.id]?.segment_strategy === 'join'
 				)
 			: []
+	);
+	const visibleAccounts = $derived(
+		activeVariantAccount ? [activeVariantAccount] : selectedAccounts
 	);
 	const activeAccountIssues = $derived(
 		activeVariantAccount ? accountIssueMessages(activeVariantAccount) : []
@@ -2080,10 +2085,23 @@
 		return '';
 	}
 
+	// Settings the composer already asks for under the editor.
+	function requiredFieldsFor(account: SocialAccount) {
+		return activeRequiredDestinationFields(
+			[account.id],
+			capabilityResolver.resolvedCapabilities,
+			requiredValuesByAccount
+		);
+	}
+
 	function accountIssueMessages(account: SocialAccount): string[] {
 		const provider = getPlatformKey(account.platform);
 		const sourcePosts = isThread ? posts : activePost ? [activePost] : [];
 		const resolved = capabilityResolver.resolvedCapabilities[account.id];
+		const askedFields = new Set(requiredFieldsFor(account).map((field) => field.setting.key));
+		const askedInPlace = (issue: ValidationIssue) =>
+			issue.code === 'format_selection_required' ||
+			(issue.code === 'setting_required' && askedFields.has(issue.field ?? ''));
 		// Once server capabilities resolve for an account, they are authoritative; only fall
 		// back to client-side media warnings before resolution (and never for generated cards).
 		const mediaWarnings =
@@ -2101,21 +2119,33 @@
 						);
 					});
 		return uniqueIssueMessages([
-			...accountBlockers(account, false),
+			configuredPollErrorForAccount(account),
 			...accountReadinessMessages(account),
-			...(resolved?.issues ?? [])
-				.filter((issue) => isAccountSpecificIssue(issue) && isActionableAccountIssue(issue))
-				.map((issue) => issue.message),
-			...validationIssues
+			...[
+				...(resolved?.issues ?? []),
+				...validationIssues.filter((issue) => issueMatchesProvider(issue, provider))
+			]
 				.filter(
 					(issue) =>
-						isActionableAccountIssue(issue) &&
-						isAccountSpecificIssue(issue) &&
-						issueMatchesProvider(issue, provider)
+						isAccountSpecificIssue(issue) && isActionableAccountIssue(issue) && !askedInPlace(issue)
 				)
 				.map((issue) => issue.message),
 			...mediaWarnings
 		]);
+	}
+
+	// What still needs attention on a destination. An empty post has nothing to fix yet, so
+	// choices such as a Discord channel only count once there is something to publish.
+	function accountAttention(account: SocialAccount): string[] {
+		const issues = accountIssueMessages(account);
+		if (!hasContent) return issues;
+		const values = requiredValuesByAccount[account.id] ?? {};
+		const missing = requiredFieldsFor(account)
+			.filter(({ setting }) => requiredFieldIsMissing(setting, values))
+			.map(({ setting }) => m.compose_choose_value({ field: settingLabel(setting) }));
+		if (capabilityResolver.resolvedCapabilities[account.id]?.format_selection_required)
+			missing.push(m.common_choose_a_format());
+		return uniqueIssueMessages([...issues, ...missing]);
 	}
 
 	function composerIssuePostIndex(issue: ComposerIssue): number {
@@ -2750,6 +2780,11 @@
 		void composerSession?.decideWorkspaceSwitch('stay');
 	}
 
+	$effect(() => {
+		ui.activeComposerDraft = publicationId ? { id: publicationId, revision } : null;
+		return () => (ui.activeComposerDraft = null);
+	});
+
 	onMount(() => {
 		const handleVisibilityChange = () => {
 			if (document.visibilityState === 'hidden') void flushPendingTextDraft();
@@ -3003,9 +3038,7 @@
 	async function loadAccounts(
 		workspaceId: string,
 		preferredAccountIds: string[] | undefined = undefined,
-		force = false,
-		// A forced reload with a selection is an OAuth handoff unless the caller says otherwise.
-		announceSelection = force
+		force = false
 	) {
 		const requestSequence = ++accountRequestSequence;
 		if (!workspaceId) {
@@ -3054,9 +3087,6 @@
 			if (selectionToPreserve && selectionToPreserve.length > 0) {
 				const validIds = accounts.map((account) => account.id);
 				selectedAccountIds = selectionToPreserve.filter((id) => validIds.includes(id));
-				if (announceSelection && selectedAccountIds.length === selectionToPreserve.length) {
-					onHandoffSelected?.();
-				}
 			} else {
 				selectedAccountIds = accounts.map((account) => account.id);
 			}
@@ -3136,7 +3166,6 @@
 		accountLoadError = '';
 		workspaceChangeNotice = resetWorkspaceState ? m.compose_workspace_context_reset() : '';
 		if (resetWorkspaceState) {
-			ui.clearActiveComposerDraft();
 			// The layout remounts the app shell on workspace switches, destroying
 			// this instance before the notice above can render. Stash it so the
 			// remounted composer can show it.
@@ -3435,23 +3464,27 @@
 			draftConflict = null;
 			lastSavedSnapshot = snapshot;
 			showSavedIndicator();
-			ui.setActiveComposerDraft(savedPublicationId);
 			const previousScheduleAt = lastSavedScheduleAt;
 			lastSavedScheduleAt = proposedSchedule ?? '';
 			const scheduleChanged = previousScheduleAt !== lastSavedScheduleAt;
 			const affectedDateKeys = publicationDateKeys(previousScheduleAt, lastSavedScheduleAt);
-			ui.invalidatePublications({
-				workspaceId,
-				scopes: scheduleChanged ? ['activity', 'calendar', 'drafts'] : ['drafts'],
-				dateKeys: affectedDateKeys
-			});
+			ui.invalidatePublications(
+				{
+					workspaceId,
+					scopes: scheduleChanged ? ['activity', 'calendar', 'drafts'] : ['drafts'],
+					dateKeys: affectedDateKeys
+				},
+				{ immediate: createdPublication }
+			);
 			if (createdPublication) onDraftCreated?.(savedPublicationId);
 			return savedPublicationId;
 		} catch (cause) {
 			console.error('Failed to save text post draft:', cause);
 			if (
 				saveMutationViewIsCurrent(mutationSession, generation, workspaceId) &&
-				!get(auth).sessionExpired
+				!get(auth).sessionExpired &&
+				// The offline notice already explains it, and the text saves on reconnect.
+				navigator.onLine
 			) {
 				error = toUserMessage(cause, m.compose_save_draft_failed());
 			}
@@ -5399,6 +5432,7 @@
 {/if}
 
 <svelte:window
+	ononline={scheduleAutoSave}
 	onkeydowncapture={(event) => {
 		textShortening.handleShortenUndoShortcut(event);
 		handleComposerShortcut(event);
@@ -5530,7 +5564,6 @@
 		<AppToast
 			message={workspaceLoadError}
 			tone="error"
-			dismissLabel={m.common_dismiss()}
 			onDismiss={() => (workspaceLoadError = '')}
 			actionLabel={m.common_retry()}
 			onAction={() => void initializeComposer()}
@@ -5539,7 +5572,6 @@
 		<AppToast
 			message={workspaceSettingsError}
 			tone="error"
-			dismissLabel={m.common_dismiss()}
 			onDismiss={() => (workspaceSettingsError = '')}
 			actionLabel={m.common_retry()}
 			onAction={() => void retryComposerWorkspaceSettings()}
@@ -5548,7 +5580,6 @@
 		<AppToast
 			message={accountLoadError}
 			tone="error"
-			dismissLabel={m.common_dismiss()}
 			onDismiss={() => (accountLoadError = '')}
 			actionLabel={m.common_retry()}
 			onAction={() => void loadAccounts(selectedWorkspaceId, accountRetryIds, true)}
@@ -5557,7 +5588,6 @@
 		<AppToast
 			message={capabilityResolver.capabilityResolveError}
 			tone="error"
-			dismissLabel={m.common_dismiss()}
 			onDismiss={() => (capabilityResolver.capabilityResolveError = '')}
 			actionLabel={m.common_retry()}
 			onAction={() => void capabilityResolver.resolveCapabilities()}
@@ -5566,7 +5596,6 @@
 	{#if workspaceChangeNotice}
 		<AppToast
 			message={workspaceChangeNotice}
-			dismissLabel={m.common_dismiss()}
 			onDismiss={() => {
 				workspaceChangeNotice = '';
 				ui.clearPendingComposerWorkspaceNotice();
@@ -5574,19 +5603,13 @@
 		/>
 	{/if}
 	{#if scheduleNotice}
-		<AppToast
-			message={scheduleNotice}
-			dismissLabel={m.common_dismiss()}
-			onDismiss={() => (scheduleNotice = '')}
-		/>
+		<AppToast message={scheduleNotice} onDismiss={() => (scheduleNotice = '')} />
+	{/if}
+	{#if error}
+		<AppToast message={error} tone="error" onDismiss={() => (error = '')} />
 	{/if}
 	{#if success}
-		<AppToast
-			message={success}
-			tone="success"
-			dismissLabel={m.common_dismiss()}
-			onDismiss={() => (success = '')}
-		/>
+		<AppToast message={success} tone="success" onDismiss={() => (success = '')} />
 	{/if}
 	<p class="sr-only" role="status" aria-live="polite">{composerMedia.pasteMediaAnnouncement}</p>
 
@@ -5618,15 +5641,6 @@
 				/>
 			{/if}
 			<div class="mx-auto w-full max-w-2xl px-3 py-4 md:px-6 md:py-6">
-				{#if error}
-					<InlineNotice
-						tone="error"
-						class="mb-3"
-						message={error}
-						dismissLabel={m.common_dismiss()}
-						onDismiss={() => (error = '')}
-					/>
-				{/if}
 				{#if requestedChanges}
 					<InlineNotice tone="warning" class="mb-3">
 						<p class="font-medium">{m.review_changes_requested()}</p>
@@ -5680,7 +5694,7 @@
 								activeAccountId={activeVariantAccountId}
 								onActivate={activateVariantTab}
 								{accountLabel}
-								issuesFor={accountIssueMessages}
+								issuesFor={accountAttention}
 								isCustomFor={(account) =>
 									nativeHasCustomText(account) || variantHasMediaOverride(account.id)}
 							/>
@@ -5733,98 +5747,10 @@
 					</section>
 				{/if}
 
-				{#if joinedAccounts.length > 0}
-					<p class="mb-3 text-sm text-muted-foreground" data-testid="composer-thread-joined">
-						{m.compose_thread_joined_on({
-							networks: [...new Set(joinedAccounts.map(destinationPlatformName))].join(', ')
-						})}
-					</p>
-				{/if}
-				{#if activeVariantAccount && activeAccountIssues.length > 0}
-					<InlineNotice
-						tone="warning"
-						size="compact"
-						class="mb-3"
-						label={destinationPlatformName(activeVariantAccount)}
-					>
-						<ul class="space-y-0.5" data-testid="composer-account-issues">
-							{#each activeAccountIssues as issue (issue)}<li>{issue}</li>{/each}
-						</ul>
-						{#snippet actions()}
-							{#if accountNeedsReconnect(activeVariantAccount!)}
-								<Button
-									variant="ghost"
-									size="sm"
-									href={resolveAppPath(accountRecoveryHref(activeVariantAccount!.id))}
-									data-testid="composer-account-recovery"
-									>{m.compose_recovery_open_account()}</Button
-								>
-							{/if}
-							<Button
-								variant="ghost"
-								size="sm"
-								onclick={() => capabilityResolver.openDestinationSettings(activeVariantAccount!)}
-								>{m.compose_platform_settings()}</Button
-							>
-						{/snippet}
-					</InlineNotice>
-				{/if}
-				{#if skippedCustomAccounts.length > 0}
-					<InlineNotice tone="warning" size="compact" class="mb-3" message={skippedCustomMessage}>
-						{#snippet actions()}
-							<Button variant="ghost" size="sm" onclick={applySharedToCustomVariants}
-								>{m.compose_custom_apply_too()}</Button
-							>
-							<Button variant="ghost" size="sm" onclick={keepCustomVariantsSeparate}
-								>{m.compose_custom_keep_separate()}</Button
-							>
-						{/snippet}
-					</InlineNotice>
-				{/if}
-				{#if !activeVariantAccountId && selectedAccounts.length > 0}
-					<ComposerRequiredFields
-						accounts={selectedAccounts}
-						resolvedByAccount={capabilityResolver.resolvedCapabilities}
-						valuesByAccount={requiredValuesByAccount}
-						optionGroupsByAccount={capabilityResolver.destinationOptionsByAccount}
-						optionErrorsByAccount={capabilityResolver.destinationOptionsErrors}
-						optionsLoadingAccountIds={capabilityResolver.destinationOptionsLoadingAccountIds}
-						onChange={updateAccountSetting}
-						onFormatChange={selectDestinationFormat}
-						onAddMedia={() => openMediaPicker(activePostIndex)}
-						mediaActionDisabled={hasPendingPasteMediaUploads}
-					/>
-				{/if}
-
 				{#if ai.visibleAIStrategies.length > 0}
 					<AIStrategySummary strategies={ai.visibleAIStrategies} />
 				{/if}
 
-				{#if textCardAccounts.length && !textCardNoticeDismissed}
-					<InlineNotice
-						class="mb-3"
-						message={m.text_card_notice({
-							platform: [...new Set(textCardAccounts.map(destinationPlatformName))].join(', ')
-						})}
-						dismissLabel={m.common_dismiss()}
-						onDismiss={() => (textCardNoticeDismissed = true)}
-					>
-						{#snippet actions()}<Button
-								variant="ghost"
-								size="sm"
-								aria-label={m.text_card_customize()}
-								onclick={() =>
-									capabilityResolver.openDestinationSettings(
-										activeVariantAccount && textCardAccounts.includes(activeVariantAccount)
-											? activeVariantAccount
-											: textCardAccounts[0]
-									)}
-								><ThemeIcon role="settings" class="size-4 sm:hidden" /><span
-									class="hidden sm:inline">{m.text_card_customize()}</span
-								></Button
-							>{/snippet}
-					</InlineNotice>
-				{/if}
 				{#each selectedAccounts as account (account.id)}
 					<TextCardPreview
 						request={cardRequestForAccount(account)}
@@ -6315,6 +6241,84 @@
 						</ReorderList>
 					</div>
 				{/if}
+				<!-- These follow the editor, so appearing or resolving never moves the text being written. -->
+				<div class="mt-4 space-y-3 empty:hidden" data-testid="composer-notes">
+					{#if visibleAccounts.length > 0}
+						<ComposerRequiredFields
+							accounts={visibleAccounts}
+							resolvedByAccount={capabilityResolver.resolvedCapabilities}
+							valuesByAccount={requiredValuesByAccount}
+							optionGroupsByAccount={capabilityResolver.destinationOptionsByAccount}
+							optionErrorsByAccount={capabilityResolver.destinationOptionsErrors}
+							optionsLoadingAccountIds={capabilityResolver.destinationOptionsLoadingAccountIds}
+							onChange={updateAccountSetting}
+							onFormatChange={selectDestinationFormat}
+							onAddMedia={() => openMediaPicker(activePostIndex)}
+							mediaActionDisabled={hasPendingPasteMediaUploads}
+						/>
+					{/if}
+					{#if activeVariantAccount && activeAccountIssues.length > 0}
+						<InlineNotice tone="warning" size="compact">
+							<ul class="space-y-0.5" data-testid="composer-account-issues">
+								{#each activeAccountIssues as issue (issue)}<li>{issue}</li>{/each}
+							</ul>
+							{#snippet actions()}
+								{#if accountNeedsReconnect(activeVariantAccount!)}
+									<Button
+										variant="ghost"
+										size="sm"
+										href={resolveAppPath(accountRecoveryHref(activeVariantAccount!.id))}
+										data-testid="composer-account-recovery"
+										>{m.compose_recovery_open_account()}</Button
+									>
+								{/if}
+							{/snippet}
+						</InlineNotice>
+					{/if}
+					{#if skippedCustomAccounts.length > 0}
+						<InlineNotice tone="warning" size="compact" message={skippedCustomMessage}>
+							{#snippet actions()}
+								<Button variant="ghost" size="sm" onclick={applySharedToCustomVariants}
+									>{m.compose_custom_apply_too()}</Button
+								>
+								<Button variant="ghost" size="sm" onclick={keepCustomVariantsSeparate}
+									>{m.compose_custom_keep_separate()}</Button
+								>
+							{/snippet}
+						</InlineNotice>
+					{/if}
+					{#if textCardAccounts.length && !textCardNoticeDismissed}
+						<InlineNotice
+							message={m.text_card_notice({
+								platform: [...new Set(textCardAccounts.map(destinationPlatformName))].join(', ')
+							})}
+							dismissLabel={m.common_dismiss()}
+							onDismiss={() => (textCardNoticeDismissed = true)}
+						>
+							{#snippet actions()}<Button
+									variant="ghost"
+									size="sm"
+									aria-label={m.text_card_customize()}
+									onclick={() =>
+										capabilityResolver.openDestinationSettings(
+											activeVariantAccount && textCardAccounts.includes(activeVariantAccount)
+												? activeVariantAccount
+												: textCardAccounts[0]
+										)}
+									><ThemeIcon role="settings" class="size-4 sm:hidden" /><span
+										class="hidden sm:inline">{m.text_card_customize()}</span
+									></Button
+								>{/snippet}
+						</InlineNotice>
+					{/if}
+					{#if joinedAccounts.length > 0}
+						<p class="text-sm text-muted-foreground" data-testid="composer-thread-joined">
+							{m.compose_thread_joined_on({
+								networks: [...new Set(joinedAccounts.map(destinationPlatformName))].join(', ')
+							})}
+						</p>
+					{/if}
+				</div>
 			</div>
 		</div>
 		{#if wideLayout.current && sidePreviewVisible && sidePreviewAccount && !activeVariantAccount}
@@ -6343,11 +6347,15 @@
 					<ComposerPreview model={sidePreviewModel} />
 				</div>
 			</aside>
+		{:else if wideLayout.current && sidePreviewVisible && sidePreviewAccount}
+			<!-- An account tab is its own preview. Holding the column keeps the tabs in place. -->
+			<div class="w-[22rem] shrink-0" aria-hidden="true"></div>
 		{/if}
 	</div>
 	{#if !desktopComposerControls.current}
 		<div
 			class="shrink-0 border-t bg-background/95 px-3 py-2 backdrop-blur-md"
+			data-slot="mobile-action-bar"
 			data-testid="mobile-composer-action-bar"
 		>
 			<DestinationNoticeList

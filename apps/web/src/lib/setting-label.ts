@@ -22,6 +22,14 @@ export function settingLabel(setting: SettingDefinition): string {
 			return m.publishing_setting_localizations();
 		case 'publishing.setting.caption.tracks':
 			return m.publishing_setting_caption_tracks();
+		case 'publishing.setting.channel.id':
+			return m.accounts_fediverse_channel();
+		case 'publishing.setting.category.id':
+			return m.common_category();
+		case 'publishing.setting.description':
+			return m.common_description();
+		case 'publishing.setting.tags':
+			return m.common_tags();
 	}
 	const messageKey = setting.message_key.replaceAll('.', '_');
 	return messageRegistry[messageKey]?.() ?? setting.label;

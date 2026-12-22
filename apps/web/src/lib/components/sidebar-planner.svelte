@@ -24,10 +24,9 @@
 	import type { components } from '#lib/api/types.js';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { toUserMessage } from '#lib/errors.ts';
+	import { UserFacingError, toUserMessage } from '#lib/errors.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
-	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { publicationView } from '#lib/stores/publication-view.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { publicationInvalidationForWorkspace } from '#lib/publication-invalidation.ts';
@@ -59,10 +58,10 @@
 		scheduledAt: string;
 	};
 
+	// A draft started in the composer takes its address through a shallow navigation.
+	const openPath = $derived((page.shallow?.url ?? page.url).pathname);
 	let drafts = $state.raw<PlannerDraft[]>([]);
-	let loadingDrafts = $state(true);
 	let draftsError = $state('');
-	let draftsDataReady = $state(false);
 	let deleteDraftDialogOpen = $state(false);
 	let draftPendingDelete = $state<PlannerDraft | null>(null);
 	let deletingDraftId = $state('');
@@ -184,8 +183,6 @@
 			drafts = [];
 			draftsWorkspaceId = '';
 			draftsError = '';
-			draftsDataReady = false;
-			loadingDrafts = false;
 			return;
 		}
 		const workspaceChanged = draftsWorkspaceId !== currentWorkspaceId;
@@ -196,10 +193,8 @@
 			deletingDraftId = '';
 			drafts = [];
 			draftsWorkspaceId = currentWorkspaceId;
-			draftsDataReady = false;
 		}
 		draftsError = '';
-		loadingDrafts = true;
 
 		try {
 			const options = schedulingPublicationsQueryOptions(schedulingQueryAPI, currentWorkspaceId, {
@@ -210,7 +205,6 @@
 			const cached = queryClient.getQueryData<Publication[]>(options.queryKey);
 			if (cached !== undefined && request === draftsRequest) {
 				drafts = plannerDrafts(cached);
-				draftsDataReady = true;
 			}
 			if (force) {
 				await queryClient.invalidateQueries({
@@ -222,12 +216,9 @@
 			const publications = await queryClient.query(options);
 			if (request !== draftsRequest) return;
 			drafts = plannerDrafts(publications);
-			draftsDataReady = true;
 		} catch (cause) {
 			if (request !== draftsRequest) return;
 			draftsError = toUserMessage(cause, m.sidebar_drafts_load_failed());
-		} finally {
-			if (request === draftsRequest) loadingDrafts = false;
 		}
 	}
 
@@ -273,12 +264,17 @@
 			const { error, response } = await client.DELETE('/publications/{id}', {
 				params: {
 					path: { id: view.draft.id },
-					query: { confirm: true, expected_revision: view.draft.revision }
+					query: { confirm: true, expected_revision: latestRevision(view.draft) }
 				}
 			});
 			settleQueryMutationSession(view.session, response);
 			if (error) {
 				if (!draftDeleteViewIsCurrent(view)) return { ok: false };
+				// Changed elsewhere. Trying again deletes the version the refreshed list shows.
+				if (response.status === 409) {
+					void loadDrafts(view.workspaceId, true);
+					throw new UserFacingError(m.sidebar_delete_draft_failed());
+				}
 				throw new Error(m.sidebar_delete_draft_failed(), { cause: error });
 			}
 
@@ -308,7 +304,7 @@
 				scopes: ['activity', 'calendar', 'drafts'],
 				activities: ['draft']
 			});
-			if (page.url.pathname === view.draft.href) onNavigate('/');
+			if (openPath === view.draft.href) onNavigate('/');
 			draftPendingDelete = null;
 			return {
 				ok: true,
@@ -326,6 +322,13 @@
 		}
 	}
 
+	// The list refreshes a moment after each autosave; the composer knows its own draft sooner.
+	function latestRevision(draft: PlannerDraft): number {
+		const open = ui.activeComposerDraft;
+		if (open?.id === draft.id) return open.revision;
+		return drafts.find((candidate) => candidate.id === draft.id)?.revision ?? draft.revision;
+	}
+
 	function draftDeleteViewIsCurrent(view: DraftDeleteView): boolean {
 		return (
 			view.sequence === draftMutationSequence &&
@@ -335,7 +338,7 @@
 	}
 </script>
 
-{#if loadingDrafts || drafts.length > 0 || draftsError}
+{#if drafts.length > 0 || draftsError}
 	<!-- Fits the header and one whole draft row before the sidebar scrolls. -->
 	<div class="flex min-h-24 flex-1 flex-col overflow-hidden" data-testid="desktop-sidebar-planner">
 		<section class="flex min-h-0 flex-1 flex-col pt-2">
@@ -377,22 +380,13 @@
 				</InlineNotice>
 			{/if}
 
-			{#if loadingDrafts && !draftsDataReady}
-				<div class="space-y-1 px-1 py-1" role="status" aria-label={m.sidebar_drafts_loading()}>
-					{#each [1, 2, 3] as placeholder (placeholder)}
-						<div class="flex h-9 items-center gap-2 px-1.5">
-							<Skeleton class="size-6 rounded-md" />
-							<Skeleton class="h-3 flex-1" />
-						</div>
-					{/each}
-				</div>
-			{:else if drafts.length > 0}
+			{#if drafts.length > 0}
 				<ul
 					class="sidebar-planner-scrollbar min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain pe-1"
 					data-testid="sidebar-draft-list"
 				>
 					{#each drafts as draft (draft.id)}
-						{@const activeDraft = page.url.pathname === draft.href}
+						{@const activeDraft = openPath === draft.href}
 						<li class="group/draft-row relative">
 							<ContextMenu.Root>
 								<ContextMenu.Trigger>

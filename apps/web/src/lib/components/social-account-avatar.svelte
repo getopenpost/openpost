@@ -73,11 +73,12 @@
 					class={cn(
 						'absolute -end-0.5 -bottom-0.5 z-10 flex items-center justify-center rounded-full text-white ring-2 ring-background',
 						getPlatformColor(platform),
+						// Buttons and tabs size every icon inside them, so the badge has to insist.
 						size === 'sm'
-							? 'size-3 [&_svg]:size-2'
+							? 'size-3 [&_svg]:size-2!'
 							: size === 'lg'
-								? 'size-4 [&_svg]:size-2.5'
-								: 'size-3.5 [&_svg]:size-2.5'
+								? 'size-4 [&_svg]:size-2.5!'
+								: 'size-3.5 [&_svg]:size-2.5!'
 					)}
 				>
 					<PlatformIcon {platform} />

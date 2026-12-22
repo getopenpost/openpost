@@ -196,14 +196,14 @@
 	);
 	const destinationLabel = $derived.by(() => {
 		if (selectedSet) return selectedSet.name;
-		if (mode === 'filter') {
-			if (selectedAccountIds.length === 0) return m.common_all_accounts();
-			if (selectedAccountIds.length === 1 && selectedAccounts[0])
-				return accountLabel(selectedAccounts[0]);
-			return accountCountLabel(selectedAccountIds.length);
-		}
-		return selectedAccountIds.length > 0 ? m.social_set_custom_selection() : m.social_set_select();
+		if (selectedAccountIds.length === 0)
+			return mode === 'filter' ? m.common_all_accounts() : m.social_set_select();
+		if (selectedAccountIds.length === 1 && selectedAccounts[0])
+			return accountLabel(selectedAccounts[0]);
+		return accountCountLabel(selectedAccountIds.length);
 	});
+	// On phones the avatars already say how many accounts, so the count makes room for them.
+	const showsAccountCount = $derived(!selectedSet && selectedAccounts.length > 1);
 	const destinationAccessibleValue = $derived.by(() => {
 		if (selectedSet) return selectedSet.name;
 		if (selectedAccounts.length === 0) return m.social_set_select();
@@ -763,7 +763,10 @@
 					data-testid="composer-account-control"
 				>
 					<span
-						class="isolate flex shrink-0 items-center -space-x-1 max-sm:[&>*:not(:first-child)]:hidden"
+						class={[
+							'isolate flex shrink-0 items-center -space-x-1',
+							!showsAccountCount && 'max-sm:[&>*:not(:first-child)]:hidden'
+						]}
 						aria-hidden="true"
 					>
 						{#each selectedAccounts.slice(0, 3) as account (account.id)}
@@ -782,7 +785,9 @@
 							>
 						{/if}
 					</span>
-					<span class="min-w-0 truncate">{destinationLabel}</span>
+					<span class={['min-w-0 truncate', showsAccountCount && 'max-sm:sr-only']}
+						>{destinationLabel}</span
+					>
 					{#if selectedSet?.is_default}
 						<span
 							class="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground"

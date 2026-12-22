@@ -6,7 +6,7 @@
 	import { composerPreferences } from '#lib/stores/composer-preferences.svelte.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Tabs, TabsList, TabsTrigger } from '@openpost/ui/components/tabs';
-	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { destinationPlatformName } from './account-presentation';
 	import type { SocialAccount } from '#lib/api/client.ts';
@@ -207,10 +207,7 @@
 								></span>
 							{/if}
 							{#if issues.length > 0}
-								<span
-									class="rounded-full bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive"
-									aria-hidden="true">{issues.length}</span
-								>
+								<ProtectedIcon icon="warning" class="size-3.5 shrink-0 text-warning-foreground" />
 							{/if}
 						</TabsTrigger>
 					{/snippet}

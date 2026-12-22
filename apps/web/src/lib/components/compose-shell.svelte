@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -16,10 +17,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let {
-		onHandoffSelected,
-		hideSetupGuideOnDesktop = false
-	}: { onHandoffSelected?: () => void; hideSetupGuideOnDesktop?: boolean } = $props();
+	let { hideSetupGuideOnDesktop = false }: { hideSetupGuideOnDesktop?: boolean } = $props();
 
 	const initialScheduleDate = $derived(page.url.searchParams.get('date'));
 	const initialScheduleTime = $derived(page.url.searchParams.get('time'));
@@ -75,10 +73,19 @@
 		return () => controller.abort();
 	});
 
+	// A saved draft moves the address to its own page without leaving this one, so a fresh post
+	// has to move it back.
+	let addressedReset = initialComposerResetCounter;
+	$effect(() => {
+		if (composerResetCounter === addressedReset) return;
+		addressedReset = composerResetCounter;
+		if (untrack(() => page.shallow && page.url.pathname === resolve('/')))
+			void goto(resolve('/'), { shallow: true, replace: true });
+	});
+
 	function handleComposerReset() {
 		toolDraftConsumed = true;
 		toolDraft = null;
-		ui.clearActiveComposerDraft();
 		goto(resolve('/'), { shallow: true, replace: true });
 	}
 
@@ -86,7 +93,6 @@
 		toolDraftConsumed = true;
 		if (loadedToolDraftToken) void removeToolDraft(loadedToolDraftToken);
 		toolDraft = null;
-		ui.setActiveComposerDraft(id);
 		goto(resolveAppPath(`/publications/${encodeURIComponent(id)}`), {
 			shallow: true,
 			replace: true
@@ -115,7 +121,6 @@
 					{initialWorkspaceId}
 					{initialAccountIds}
 					{initialMediaIds}
-					{onHandoffSelected}
 					{hideSetupGuideOnDesktop}
 					onSuccess={handleComposerReset}
 					onDeleted={handleComposerReset}

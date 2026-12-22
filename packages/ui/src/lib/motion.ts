@@ -1,0 +1,133 @@
+import type { Attachment } from "svelte/attachments";
+
+/** Strong ease-out for things that arrive, matching the themes' own entry curve. */
+export const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
+
+export function reducedMotion(): boolean {
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** The selected item of a tab strip, route nav or segmented control. */
+const SELECTED = ':is([data-state="active"], [aria-current="page"], [aria-pressed="true"])';
+
+export interface GlideOptions {
+  /** The part of an item that marks the selection. */
+  indicator?: "::before" | "::after";
+  duration?: number;
+  /** Play only inside this ancestor, for marks that a theme recipe can turn off. */
+  within?: string;
+}
+
+/**
+ * Slides the selection mark from the previous item to the new one. The settled look stays in CSS:
+ * this only plays the way there, so it can be interrupted and needs no extra element.
+ */
+export function glide({
+  indicator = "::after",
+  duration = 220,
+  within,
+}: GlideOptions = {}): Attachment<HTMLElement> {
+  return (list) => {
+    let selected = list.querySelector<HTMLElement>(SELECTED);
+    const follow = () => {
+      const next = list.querySelector<HTMLElement>(SELECTED);
+      const previous = selected;
+      if (!next || next === previous) return;
+      selected = next;
+      if (!previous?.isConnected || reducedMotion() || (within && !list.closest(within))) return;
+      const from = previous.getBoundingClientRect();
+      const to = next.getBoundingClientRect();
+      if (!from.width || !to.width || Math.abs(from.top - to.top) > 1) return;
+      next.animate(
+        [
+          {
+            opacity: 1,
+            transformOrigin: "0 0",
+            transform: `translateX(${from.left - to.left}px) scaleX(${from.width / to.width})`,
+          },
+          { opacity: 1, transformOrigin: "0 0", transform: "none" },
+        ],
+        { duration, easing: EASE_OUT, pseudoElement: indicator },
+      );
+      // The mark has left: the item it came from must not fade out a second one.
+      previous.animate([{ opacity: 0 }, { opacity: 0 }], { duration, pseudoElement: indicator });
+    };
+    const observer = new MutationObserver(follow);
+    observer.observe(list, {
+      attributeFilter: ["data-state", "aria-current", "aria-pressed"],
+      childList: true,
+      subtree: true,
+    });
+    return () => observer.disconnect();
+  };
+}
+
+/** Shakes the fields a rejected form still needs. Call it after the invalid state has rendered. */
+export function shakeInvalid(form: HTMLElement): void {
+  if (reducedMotion()) return;
+  for (const field of form.querySelectorAll<HTMLElement>('[aria-invalid="true"]')) {
+    field.animate(
+      [0, -5, 5, -3, 2, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+      { duration: 280, easing: "ease-out" },
+    );
+  }
+}
+
+const CHOSEN =
+  ':is([aria-pressed="true"], [aria-current="page"], [data-state="active"], label:has([data-state="checked"]))';
+
+/**
+ * Moves one thumb between the options of a segmented control. Put it on the track with the
+ * `segments` class; the options themselves stay transparent. The thumb is a CSS transition, so a
+ * second press redirects it mid-way.
+ */
+export const segments: Attachment<HTMLElement> = (track) => {
+  let ready = 0;
+  const place = () => {
+    const option = track.querySelector<HTMLElement>(CHOSEN);
+    track.toggleAttribute("data-chosen", Boolean(option));
+    if (!option) return;
+    track.style.setProperty("--thumb-x", `${option.offsetLeft}px`);
+    track.style.setProperty("--thumb-y", `${option.offsetTop}px`);
+    track.style.setProperty("--thumb-width", `${option.offsetWidth}px`);
+    track.style.setProperty("--thumb-height", `${option.offsetHeight}px`);
+    // Themes give buttons their own corners.
+    track.style.setProperty("--thumb-radius", getComputedStyle(option).borderRadius);
+  };
+  const changes = new MutationObserver(place);
+  changes.observe(track, {
+    attributeFilter: ["data-state", "aria-current", "aria-pressed"],
+    childList: true,
+    subtree: true,
+  });
+  // Also runs once at the start, and again when fonts, labels or the track change size.
+  const size = new ResizeObserver(() => {
+    place();
+    // The first placement must not slide in from the corner.
+    ready ||= requestAnimationFrame(() => track.setAttribute("data-ready", ""));
+  });
+  size.observe(track);
+  for (const option of track.children) size.observe(option);
+  place();
+  return () => {
+    changes.disconnect();
+    size.disconnect();
+    cancelAnimationFrame(ready);
+  };
+};
+
+/** A small bounce for a mark that was just switched on by hand, such as a like. */
+export function pop(mark: Element | null | undefined): void {
+  if (!mark || reducedMotion()) return;
+  mark.animate(
+    [
+      { transform: "scale(0.7)" },
+      { transform: "scale(1.22)", offset: 0.45 },
+      { transform: "none" },
+    ],
+    {
+      duration: 320,
+      easing: EASE_OUT,
+    },
+  );
+}

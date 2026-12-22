@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { createCollection } from '#lib/scratchpad/collection.svelte.ts';
 	import Undated from '#lib/scratchpad/undated.svelte';
 	import { Tip } from '@openpost/ui/components/tooltip';
@@ -1837,7 +1838,8 @@
 							>
 						{/if}
 						<div
-							class="inline-flex gap-0.5 rounded-md border border-border/60 bg-muted p-0.5"
+							class="segments inline-flex gap-0.5 rounded-md border border-border/60 bg-muted p-0.5"
+							{@attach segments}
 							role="group"
 							aria-label={m.common_calendar()}
 						>
@@ -1847,7 +1849,7 @@
 								class={cn(
 									'h-7 px-2.5',
 									viewMode === 'month'
-										? 'bg-background font-medium text-foreground shadow-xs hover:bg-background'
+										? 'font-medium text-foreground hover:bg-transparent'
 										: 'text-muted-foreground hover:text-foreground'
 								)}
 								aria-pressed={viewMode === 'month'}
@@ -1859,7 +1861,7 @@
 								class={cn(
 									'h-7 px-2.5',
 									viewMode === 'week'
-										? 'bg-background font-medium text-foreground shadow-xs hover:bg-background'
+										? 'font-medium text-foreground hover:bg-transparent'
 										: 'text-muted-foreground hover:text-foreground'
 								)}
 								aria-pressed={viewMode === 'week'}

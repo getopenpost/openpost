@@ -2,7 +2,7 @@
 	import { SocialPreview, createPreviewModel, type PreviewModel } from '@openpost/social-preview';
 	import { onMount } from 'svelte';
 	import { reveal } from '../motion/reveal';
-	import { createPath, drawPlane, drawTrail, type Path } from './plane';
+	import { createPath, drawPlane, drawTrail, type Path } from '@openpost/ui/plane';
 
 	/**
 	 * One update, and the version each network gets. On a wide screen the picture holds still while

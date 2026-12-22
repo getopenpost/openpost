@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
@@ -337,7 +338,8 @@
 					class="-mx-1 min-h-0 min-w-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-1"
 				>
 					<RadioGroup.Root
-						class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+						class="segments grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+						{@attach segments}
 						value={category}
 						onValueChange={(value) => (category = value as FeedbackCategory)}
 						aria-label={m.feedback_type()}
@@ -347,9 +349,7 @@
 							<label
 								class={[
 									'relative flex min-h-11 cursor-pointer items-center justify-center rounded-md px-3 text-sm font-medium has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none sm:min-h-9 pointer-coarse:min-h-11',
-									category === option[0]
-										? 'bg-background text-foreground shadow-sm'
-										: 'text-muted-foreground'
+									category === option[0] ? 'text-foreground' : 'text-muted-foreground'
 								]}
 							>
 								<RadioGroup.Item

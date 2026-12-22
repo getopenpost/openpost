@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pop } from '@openpost/ui/motion';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { formatShortcut } from '#lib/shortcuts.ts';
 	import { countPlatformText, countUTF8Bytes, PLATFORM_LIMITS } from '@openpost/platform-text';
@@ -1411,7 +1412,10 @@
 									actionInFlight === item.id ||
 									!workspaceCtx.currentWorkspace?.can_edit}
 								data-testid={`engagement-follow-up-${item.id}`}
-								onclick={() => void setState(item, { follow_up: !followUp })}
+								onclick={(event) => {
+									if (!followUp) pop(event.currentTarget.firstElementChild);
+									void setState(item, { follow_up: !followUp });
+								}}
 							>
 								<ThemeIcon role="time" class={followUp ? 'size-4 text-primary' : 'size-4'} />
 							</Button>
@@ -1424,7 +1428,10 @@
 							aria-pressed={item.liked}
 							aria-label={item.liked ? m.engagement_unlike() : m.engagement_like()}
 							disabled={actionInFlight === item.id}
-							onclick={() => void queueAction(item, item.liked ? 'unlike' : 'like')}
+							onclick={(event) => {
+								if (!item.liked) pop(event.currentTarget.firstElementChild);
+								void queueAction(item, item.liked ? 'unlike' : 'like');
+							}}
 						>
 							<ThemeIcon
 								role="favorite"

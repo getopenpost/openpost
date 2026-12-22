@@ -1,0 +1,6 @@
+{
+  "prompt": "Fine-grain stone lithograph print on warm cream archival rag paper with subtle visible mineral grain and quiet flat color layers. Wide panoramic southern Atlantic coast landscape at dawn: sweeping low terraced coastal hills and dark-sage promontories anchor the left and right sides in the lower half, framing a serene glassy sea inlet in the center with a tiny burnt-orange dawn sun sitting low in warm horizon mist. Simplified flat tonal planes with restrained editorial poise: warm cream, pale peach, muted apricot, terracotta-orange accent near the low sun, dusty slate-blue distant headlands, and soft olive-sage nearer slopes. The top 45 percent is expansive, calm, almost completely empty very pale warm off-white paper sky (#FAF8F4) with only the faintest hint of peach warmth near the horizon. Tactile printmaking aesthetic, soft and natural, never glossy, never neon. Strictly no text, no letters, no logos, no UI, no people, no boats, no borders, no watermarks.",
+  "tool": "generate_image (Nano Banana)",
+  "edits": "Upscaled locally with Real-ESRGAN and blended with the original grain. The sun was painted out: Landscape.svelte draws it so it can rise.",
+  "createdAt": "2026-12-22"
+}

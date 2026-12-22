@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { ditherSurface } from '@openpost/dither';
 	import { onMount } from 'svelte';
 	import ProductScreenshot from './ProductScreenshot.svelte';
 	import { screenshotSources } from '../_captures';
@@ -58,8 +57,6 @@
 </script>
 
 <div
-	data-dither-panel
-	use:ditherSurface
 	class="product-tour"
 	role="region"
 	aria-label="OpenPost screenshot tour"

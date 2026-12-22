@@ -3,96 +3,70 @@ import AxeBuilder from "@axe-core/playwright";
 import { dismissTelemetryConsent } from "./helpers";
 
 test.describe("landing page", () => {
-  test("visitors can discover publishing, AI, memes, conversations, and developer tools", async ({
-    page,
-  }) => {
+  test("feature cards and channel marks lead to their guides", async ({ page }) => {
     await page.goto("/");
     await dismissTelemetryConsent(page);
-    const features = page.getByRole("region", { name: "Everything around the post." });
-    for (const name of [
-      "Plan your publishing",
-      "See inbox support",
-      "Explore analytics",
-      "Build your first workflow",
-      "Connect your tools",
-      "Media library",
-      "Meme maker",
-      "Auto repost",
-      "AI writing",
-      "Find people",
-      "Teams and roles",
+    const features = page.getByRole("region", { name: "Features", exact: true });
+    for (const [name, href] of [
+      ["Plan your week on one calendar", "https://openpo.st/docs/guides/scheduling"],
+      ["Reply to comments from one inbox", "https://openpo.st/docs/guides/inbox"],
+      ["See what actually got read", "https://openpo.st/docs/guides/analytics"],
+      ["Turn every release into a draft you approve", "https://openpo.st/docs/workflows"],
+      ["Let your AI assistant or terminal do the posting", "https://openpo.st/docs/automate"],
+      ["Open Image Editor", "/tools/social-media-image-editor"],
+      ["Open Video Editor", "/tools/social-media-video-editor"],
     ]) {
       const link = features.getByRole("link", { name, exact: true });
-      await link.scrollIntoViewIfNeeded();
       await link.focus();
       await expect(link).toBeFocused();
-      await expect(link).toHaveAttribute("href", /^https:\/\/openpo\.st\/docs(?:\/|$)/);
+      await expect(link).toHaveAttribute("href", href);
     }
-    await expect(
-      features.getByRole("link", { name: "Connect your tools", exact: true }),
-    ).toHaveAttribute("href", "https://openpo.st/docs/automate");
-    for (const [name, href] of [
-      ["Image Editor", "/tools/social-media-image-editor"],
-      ["Video Editor", "/tools/social-media-video-editor"],
-    ]) {
-      await expect(features.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
-    }
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  });
+    // The heading is the link, and the picture above it answers too.
+    const calendar = features.getByRole("listitem").filter({ hasText: "Plan your week" });
+    await calendar.scrollIntoViewIfNeeded();
+    const picture = await calendar.getByRole("img").boundingBox();
+    const card = await calendar.boundingBox();
+    expect(
+      await page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.closest("a")?.getAttribute("href"),
+        [card!.x + card!.width / 2, Math.max(picture!.y, card!.y) + 120],
+      ),
+    ).toBe("https://openpo.st/docs/guides/scheduling");
 
-  test("throwing a channel tile stays on the page and clicking one opens its guide", async ({
-    page,
-  }) => {
-    await page.goto("/");
-    await dismissTelemetryConsent(page);
-    const channels = page.getByRole("region", { name: /channels\. One place to post\./ });
-    await channels.scrollIntoViewIfNeeded();
-    const tile = channels.getByRole("link", { name: "Instagram publishing guide" });
-    // The tiles fall in turn, then settle.
-    await expect(tile).toHaveCSS("opacity", "1");
-    let last = await tile.boundingBox();
-    await expect
-      .poll(async () => {
-        const box = await tile.boundingBox();
-        const moved = Math.hypot(box!.x - last!.x, box!.y - last!.y);
-        last = box;
-        return moved;
-      })
-      .toBeLessThan(0.5);
-    const from = { x: last!.x + last!.width / 2, y: last!.y + last!.height / 2 };
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    await page.mouse.move(from.x + 60, from.y - 160, { steps: 8 });
-    const held = await tile.boundingBox();
-    expect(held!.y).toBeLessThan(last!.y - 80);
-    await page.mouse.up();
-    await expect(page).toHaveURL(/\/$/);
-
-    await tile.focus();
-    await tile.press("Enter");
+    await page
+      .getByRole("region", { name: /channels, one login to remember/ })
+      .getByRole("link", { name: "Instagram publishing guide" })
+      .click();
     await expect(page).toHaveURL(/\/platforms\/instagram$/);
   });
 
-  test("moving quotes can be paused", async ({ page }) => {
+  test("the artwork's edge takes the page color in both schemes", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
     await dismissTelemetryConsent(page);
-    const quotes = page.getByRole("region", { name: "What people say." });
-    await quotes.scrollIntoViewIfNeeded();
-    const running = () =>
-      quotes.evaluate(
-        (section) =>
-          section
-            .getAnimations({ subtree: true })
-            .filter((animation) => animation.playState === "running").length,
-      );
-    // Hovering a lane pauses it, so keep the pointer away from both.
-    await page.mouse.move(0, 0);
-    await expect.poll(running).toBe(2);
-    const pause = quotes.getByRole("button", { name: "Pause moving quotes" });
-    await pause.click();
-    await expect(pause).toHaveAttribute("aria-pressed", "true");
-    await page.mouse.move(0, 0);
-    await expect.poll(running).toBe(0);
+    // The last row of the edge is fully dissolved somewhere, so it holds the page color there.
+    const edge = page.locator(".landscape canvas");
+    const matches = () =>
+      edge.evaluate((canvas: HTMLCanvasElement) => {
+        const probe = document.createElement("canvas").getContext("2d")!;
+        probe.fillStyle = getComputedStyle(document.body).backgroundColor;
+        probe.fillRect(0, 0, 1, 1);
+        const page = probe.getImageData(0, 0, 1, 1).data.join();
+        const row = canvas
+          .getContext("2d")!
+          .getImageData(0, canvas.height - 1, canvas.width, 1).data;
+        const inked = new Set<string>();
+        for (let i = 0; i < row.length; i += 4)
+          if (row[i + 3]) inked.add(row.slice(i, i + 4).join());
+        return inked.size === 1 && inked.has(page);
+      });
+    await expect.poll(matches).toBe(true);
+    await page
+      .locator("header.marketing-nav")
+      .getByRole("button", { name: "Use dark theme", exact: true })
+      .click();
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+    await expect.poll(matches).toBe(true);
   });
 
   test("landing keeps trial terms and its tour accessible without JavaScript", async ({
@@ -101,7 +75,7 @@ test.describe("landing page", () => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("You build it.");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Social media scheduling");
     await expect(page.getByText("14 days free. $0 today. Card required.").first()).toBeVisible();
     const tour = page.getByRole("group", { name: "Explore OpenPost" });
     await expect(tour).toBeVisible();
@@ -118,7 +92,7 @@ test.describe("landing page", () => {
     );
     await page.locator("summary").filter({ hasText: "How does the free trial work?" }).click();
     await expect(
-      page.getByRole("region", { name: "A few questions." }).locator("details[open]"),
+      page.getByRole("region", { name: "Questions people ask first" }).locator("details[open]"),
     ).toContainText("14");
     await context.close();
   });
@@ -132,7 +106,8 @@ test.describe("landing page", () => {
       if (colorScheme === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
       else await expect(page.locator("html")).not.toHaveClass(/dark/);
       const productScreenshots = page
-        .locator('main img[src^="/assets/screenshots/"]')
+        .getByRole("region", { name: "OpenPost screenshot tour" })
+        .locator('img[src^="/assets/screenshots/"]')
         .filter({ visible: true });
       await expect(productScreenshots).toHaveCount(1);
       for (const image of await productScreenshots.all()) {
@@ -197,7 +172,7 @@ test.describe("landing page", () => {
         .toBe(true);
       if (process.env.OPENPOST_CAPTURE_LANDING === "1") {
         await page.evaluate(() => document.fonts.ready);
-        for (const heading of ["features-title", "channels-title", "voices-title"]) {
+        for (const heading of ["channels-title", "versions-title", "voices-title"]) {
           await page.locator(`#${heading}`).scrollIntoViewIfNeeded();
         }
         await page.getByRole("heading", { level: 1 }).scrollIntoViewIfNeeded();
@@ -224,30 +199,6 @@ test.describe("landing page", () => {
     releaseCount();
     await expect(pill).toHaveAccessibleName("OpenPost on GitHub, 1,234 stars");
     expect((await navigation.boundingBox())?.x).toBe(before?.x);
-
-    // The galaxy draws one dot per star, so it states the same count, plus the visitor's own.
-    const galaxy = page.getByRole("region", { name: "Open source. Yours to run." });
-    await galaxy.getByRole("link", { name: "Star on GitHub" }).hover();
-    await expect(galaxy.getByText("1,234 GitHub stars, drawn as a galaxy.")).toBeAttached();
-    await expect(galaxy.getByText("1,235", { exact: true })).toBeVisible();
-  });
-
-  test("choosing an effect repaints the photo", async ({ page }) => {
-    await page.goto("/");
-    await dismissTelemetryConsent(page);
-    const effects = page.getByRole("group", { name: "Effect" });
-    await effects.scrollIntoViewIfNeeded();
-    const canvas = page.getByRole("article", { name: "Make the picture, too." }).locator("canvas");
-    const painted = () => canvas.evaluate((node: HTMLCanvasElement) => node.toDataURL().length);
-    // An unpainted canvas is a few hundred bytes.
-    await expect.poll(painted).toBeGreaterThan(10_000);
-    const first = await painted();
-    await effects.getByRole("button", { name: "Scanlines" }).click();
-    await expect(effects.getByRole("button", { name: "Scanlines" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(await painted()).not.toBe(first);
   });
 
   test("landing content has no automated accessibility violations", async ({ page }) => {

@@ -1,0 +1,6 @@
+{
+  "prompt": "Re-ink this exact stone lithograph coastal landscape as a warm nocturnal dusk print shortly after sunset, maintaining the exact same layered headlands, curving bay, and fine-grain hand-printed lithograph texture. The upper 45 percent sky is a rich, very dark warm ink-charcoal (#12100E) transitioning gently into deep smoky slate-blue above the horizon, completely uncluttered and dark enough for white text, with visible paper grain and a handful of faint tiny stars. Along the distant horizon runs a narrow, smoldering band of burnt ember-orange and deep rust-apricot afterglow where the sun has just vanished, reflecting quietly in soft broken streaks on the dark glassy water. Transform the coastal hills on the left and right into simplified, brooding flat shapes of dark espresso-charcoal, deep umber-grey, and dark slate-blue with delicate pale warm rim edges facing the dying horizon light. Authentic matte stone lithograph printmaking look, natural and restrained, never glossy, never neon, no purple or magenta. Strictly no text, no letters, no logos, no borders, no watermarks.",
+  "tool": "generate_image (Nano Banana)",
+  "edits": "Edited from the morning image so both compositions match. Upscaled locally with Real-ESRGAN and blended with the original grain.",
+  "createdAt": "2026-12-22"
+}

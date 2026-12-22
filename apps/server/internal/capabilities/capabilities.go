@@ -1345,13 +1345,23 @@ func ApplyAccountConstraints(resolved *ResolvedCapability, input AccountConstrai
 	}
 
 	issues := make([]ValidationIssue, 0, len(resolved.Issues))
+	missingSettings := map[string]bool{}
 	for _, issue := range resolved.Issues {
 		if issue.Scope != SettingScopeSegment {
 			issues = append(issues, issue)
+			if issue.Code == "setting_required" {
+				missingSettings[issue.Field] = true
+			}
 		}
 	}
 	for _, segment := range input.Segments {
-		issues = append(issues, validateAccountConstraintSegment(*resolved, segment, input.Settings, input.Constraints)...)
+		for _, issue := range validateAccountConstraintSegment(*resolved, segment, input.Settings, input.Constraints) {
+			// The destination already reports this setting, so each segment would only repeat it.
+			if issue.Code == "setting_required" && missingSettings[issue.Field] {
+				continue
+			}
+			issues = append(issues, issue)
+		}
 	}
 	resolved.Issues = issues
 	resolved.Compatible = !hasErrorIssues(issues)

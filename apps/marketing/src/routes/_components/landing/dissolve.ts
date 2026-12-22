@@ -38,6 +38,35 @@ export function dissolveOrder(columns: number, rows: number): Float32Array {
 	return order;
 }
 
+/**
+ * The same order for land: the page colour climbs the slopes in the picture instead of a level line.
+ * `crest` gives, from left to right, how far down the band each slope starts to give way. Dark
+ * strokes of the picture hold on longer than the light between them, so its shapes stay readable
+ * while they break up. `light` is the picture's brightness for each cell, from 0 to 1.
+ */
+export function slopeOrder(
+	columns: number,
+	rows: number,
+	crest: (across: number) => number,
+	light?: Float32Array
+): Float32Array {
+	const order = new Float32Array(columns * rows);
+	for (let x = 0; x < columns; x++) {
+		const start = crest((x + 0.5) / columns);
+		for (let y = 0; y < rows; y++) {
+			const wander = noise(x / 70, y / 26) - 0.5;
+			const depth = ((y + 0.5) / rows - start + wander * 0.16) / Math.max(0.12, 0.94 - start);
+			const threshold = BAYER_8.thresholds[(y % 8) * 8 + (x % 8)];
+			const index = y * columns + x;
+			const hold = light ? (0.62 - (light[index] ?? 0.62)) * 0.42 : 0;
+			// Every cell gives way before the last row, so the land meets the solid colour without a seam.
+			const end = Math.min(1, Math.max(0, (y / rows - 0.8 + wander * 0.16) / 0.14));
+			order[index] = depth <= 0 ? 2 : threshold * 0.96 + hold * (1 - end) - depth - end;
+		}
+	}
+	return order;
+}
+
 /** The colour as packed canvas bytes, whatever notation the theme writes it in. */
 export function packColor(color: string): number {
 	const probe = document.createElement('canvas').getContext('2d');

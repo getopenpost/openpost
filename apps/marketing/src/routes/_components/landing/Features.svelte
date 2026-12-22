@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { reveal, STAGGER_MS } from '../motion/reveal';
+	import Assistants from './Assistants.svelte';
 	import Terminal from './Terminal.svelte';
 	import AnalyticsTile from './tiles/AnalyticsTile.svelte';
 	import CalendarTile from './tiles/CalendarTile.svelte';
@@ -12,21 +13,21 @@
 	/** `at` picks the stretch of coast behind each window. */
 	const daily = [
 		{
-			title: 'Plan your week on one calendar',
+			title: 'See your whole week before Monday starts',
 			text: 'Pick a time, or drop the post in your next open slot.',
 			href: 'https://openpo.st/docs/guides/scheduling',
 			at: '2% 66%',
 			Tile: CalendarTile
 		},
 		{
-			title: 'Reply to comments from one inbox',
-			text: 'Comments and messages from the accounts that support them.',
+			title: 'Answer people without opening the feed',
+			text: 'Comments and messages in one quiet inbox, from the networks that share them.',
 			href: 'https://openpo.st/docs/guides/inbox',
 			at: '40% 60%',
 			Tile: InboxTile
 		},
 		{
-			title: 'See what actually got read',
+			title: 'Know what worked before you write the next one',
 			text: 'Then turn your best post into a new draft.',
 			href: 'https://openpo.st/docs/guides/analytics',
 			at: '100% 66%',
@@ -51,8 +52,8 @@
 				<div class="window"><VideoTile /></div>
 			</div>
 			{@render words(
-				'Cut and caption the video before you post',
-				'The Video Editor is free in your browser, with no account and no watermark.',
+				'Cut the awkward pauses and caption the rest',
+				'A free video editor in your browser. No account and no watermark.',
 				resolve('/tools/[slug]', { slug: 'social-media-video-editor' })
 			)}
 		</li>
@@ -61,12 +62,14 @@
 				<div class="window"><ImageTile /></div>
 			</div>
 			{@render words(
-				'Make the image to go with it',
-				'The Image Editor is free too.',
+				'Make the graphic without opening Canva',
+				'Also free. Also no watermark.',
 				resolve('/tools/[slug]', { slug: 'social-media-image-editor' })
 			)}
 		</li>
 	</ul>
+
+	<Assistants />
 
 	<ul class="pair machines">
 		<li use:reveal>
@@ -74,8 +77,8 @@
 				<div class="window"><Terminal /></div>
 			</div>
 			{@render words(
-				'Let your AI assistant or terminal do the posting',
-				'Use the MCP server, CLI, API, or n8n.',
+				'Schedule the launch post right after git push',
+				'There’s a CLI, an API and an n8n node, on every plan.',
 				'https://openpo.st/docs/automate'
 			)}
 		</li>
@@ -84,8 +87,8 @@
 				<div class="window whole"><WorkflowTile /></div>
 			</div>
 			{@render words(
-				'Turn big releases into posts you approve',
-				'Start from a GitHub release, an RSS feed, or a schedule, and add your own conditions.',
+				'Never forget to announce a release again',
+				'Start from a GitHub release, an RSS feed or a schedule, and approve the posts before they go out.',
 				'https://openpo.st/docs/workflows'
 			)}
 		</li>
@@ -106,6 +109,10 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: clamp(1.5rem, 3vw, 2.5rem);
 	}
+	/* The chat is a section of its own between the rows. */
+	.features > :global(.assistants) {
+		margin-block: clamp(3rem, 6vw, 5rem);
+	}
 	.daily,
 	.pair {
 		display: grid;
@@ -125,7 +132,7 @@
 	}
 	@media (max-width: 43.99rem) {
 		.machines .wall.evening {
-			height: 18rem;
+			height: 21.5rem;
 		}
 		.machines .wall:not(.evening) {
 			height: 31rem;

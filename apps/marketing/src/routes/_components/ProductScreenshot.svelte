@@ -170,7 +170,6 @@
 			fetchpriority={priority ? 'high' : 'auto'}
 		/>
 	</picture>
-	<span class="zoom-hint" aria-hidden="true"><ZoomIn size={16} /> Enlarge screenshot</span>
 </a>
 
 <!-- The top layer keeps the viewer and its controls above the isolated tour artwork. -->
@@ -229,6 +228,7 @@
 		min-width: 0;
 		display: block;
 		position: relative;
+		cursor: zoom-in;
 	}
 	.screenshot-link picture,
 	.screenshot-link img {
@@ -238,21 +238,6 @@
 	}
 	.viewing picture {
 		visibility: hidden;
-	}
-	.zoom-hint {
-		position: absolute;
-		bottom: 12px;
-		inset-inline-end: 12px;
-		padding: 0 12px;
-		border-radius: 8px;
-		background: var(--background);
-		color: var(--foreground);
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 44px;
-		font-size: 12px;
-		pointer-events: none;
 	}
 	dialog {
 		position: fixed;

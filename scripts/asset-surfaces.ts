@@ -145,6 +145,8 @@ export const assetSurfaceManifest = {
     "brand/fonts/Geist-Regular.ttf",
     "brand/fonts/Geist-SemiBold.ttf",
     "brand/fonts/LICENSE-Geist.txt",
+    "logos/ai/chatgpt-white.svg",
+    "logos/ai/claude.svg",
     "logos/comparisons/buffer.svg",
     "logos/comparisons/postiz.svg",
     "logos/comparisons/metricool.webp",

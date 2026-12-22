@@ -1,7 +1,5 @@
 <script lang="ts">
-	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Play from '@lucide/svelte/icons/play';
-	import { Button } from '@openpost/ui/components/button';
 	import {
 		availableChannelCount,
 		demoVideoUrl,
@@ -9,6 +7,7 @@
 		managedTrialNote
 	} from '../../_marketing';
 	import ProductTour from '../ProductTour.svelte';
+	import TrialButton from '../TrialButton.svelte';
 	import HeroPlane from './HeroPlane.svelte';
 	import Landscape from './Landscape.svelte';
 </script>
@@ -19,19 +18,13 @@
 			Social media scheduling for people who have other things to do
 		</h1>
 		<p class="lead enter enter-solid" style="--enter-index: 1">
-			Write one update. OpenPost adapts it for up to {availableChannelCount} channels and schedules it
-			for you.
+			Queue a week of posts for {availableChannelCount} networks in one sitting, then close the tab and
+			get back to work.
 		</p>
 		<div class="actions enter" style="--enter-index: 2">
-			<Button
-				href={managedSignupUrl}
-				variant="focal"
-				size="lg"
-				class="marketing-cta"
-				aria-describedby="trial-terms"
-			>
-				Start your free trial <ArrowRight data-icon="inline-end" />
-			</Button>
+			<TrialButton href={managedSignupUrl} variant="focal" aria-describedby="trial-terms">
+				Start your free trial
+			</TrialButton>
 			<a href={demoVideoUrl} class="focus-ring watch" target="_blank" rel="noreferrer">
 				<Play size={16} aria-hidden="true" /> Watch demo
 			</a>

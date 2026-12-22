@@ -9,7 +9,7 @@
 </script>
 
 <section class="voices marketing-shell" aria-labelledby="voices-title">
-	<h2 id="voices-title" class="landing-title" use:reveal>Heard from people using OpenPost</h2>
+	<h2 id="voices-title" class="landing-title" use:reveal>From people who had other things to do</h2>
 	<div class="wall">
 		{#each socialProofQuotes as item, index (item.sourceUrl + item.author)}
 			<div

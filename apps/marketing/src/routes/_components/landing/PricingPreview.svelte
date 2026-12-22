@@ -9,6 +9,7 @@
 <section class="pricing-preview marketing-shell" aria-labelledby="pricing-preview-title">
 	<div class="section-head section-head--center" use:reveal>
 		<h2 id="pricing-preview-title" class="landing-title">Every feature on every plan</h2>
+		<p class="section-lead">No fees per network, and no AI credits to buy.</p>
 	</div>
 
 	<PlanCards />

@@ -100,7 +100,7 @@
 			<h2 id="open-source-title" class="landing-title">
 				Open source, if you ever want to run it yourself
 			</h2>
-			<p>Let us host it today and move to your own server whenever you like.</p>
+			<p>We host it for you. The same code is yours to take whenever you like.</p>
 			<div class="actions">
 				<Button
 					href={githubUrl}

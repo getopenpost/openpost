@@ -7,7 +7,7 @@
 		drawPlane,
 		drawTrail,
 		FOLD_INK,
-		planeShapes,
+		planeFaces,
 		type Pose
 	} from './landing/plane';
 
@@ -28,7 +28,7 @@
 		forward: [0.92, -0.3, 0.25],
 		up: [-0.2, -0.72, 0.66]
 	};
-	const parked = planeShapes(PARKED, 8.6);
+	const parked = planeFaces(PARKED, 8.6);
 
 	let wrap: HTMLSpanElement;
 	let slot: HTMLSpanElement;

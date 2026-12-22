@@ -320,7 +320,7 @@ The marketing desktop header uses the shared Shadcn-svelte `NavigationMenu` for 
 
 ### Shared Page Chrome
 
-Authenticated routes use `PageContainer`, `PageHeader`, `SectionHeader`, and content-shaped `PageLoading` recipes. Page titles equal their navigation label, and descriptions appear only to report state. Tabs have one idiom: shared `Tabs` for in-page views and `PageTabs` for route tabs, both on the theme recipe and on their own full-width row. A segmented switch is only for two or three representations of the same data, such as List, Grid, and Calendar. `Disclosure` owns expandable sections. Refresh is icon-only with a tooltip. `InlineNotice` appears only when the reader can act; success uses a toast. Empty, notice, toast, error, and destructive-confirmation states use the shared primitives so hierarchy and feedback do not drift between routes.
+Authenticated routes use `PageContainer`, `PageHeader`, `SectionHeader`, and content-shaped `PageLoading` recipes. Page titles equal their navigation label, and descriptions appear only to report state. Tabs have one idiom: shared `Tabs` for in-page views and `PageTabs` for route tabs, both on the theme recipe and on their own full-width row. A segmented switch is only for two or three representations of the same data, such as List, Grid, and Calendar. `Disclosure` owns expandable sections. Refresh is icon-only with a tooltip. `InlineNotice` replaces content that could not load or sits with its own form; every other message, including failed refreshes and connection state, is a toast, so nothing pushes the page down. Empty, notice, toast, error, and destructive-confirmation states use the shared primitives so hierarchy and feedback do not drift between routes.
 
 ### Recovery states
 

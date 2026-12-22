@@ -30,6 +30,7 @@
 	import PageContainer from '#lib/components/page-container.svelte';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
+	import AppToast from '#lib/components/app-toast.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import ListSearch from '#lib/components/list-search.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
@@ -416,15 +417,21 @@
 			</section>
 		{/if}
 		{#if categoriesError}
-			<InlineNotice tone="error" message={categoriesError}>
-				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={() => void categoriesQuery.refetch()}>
-						{m.common_retry()}
-					</Button>
-				{/snippet}
-			</InlineNotice>
+			<AppToast
+				message={categoriesError}
+				tone="error"
+				actionLabel={m.common_retry()}
+				onAction={() => void categoriesQuery.refetch()}
+			/>
 		{/if}
-		{#if error}
+		{#if error && hasPromptData}
+			<AppToast
+				message={error}
+				tone="error"
+				actionLabel={m.common_retry()}
+				onAction={() => void promptsQuery.refetch()}
+			/>
+		{:else if error}
 			<InlineNotice tone="error" message={error}>
 				{#snippet actions()}
 					<Button variant="outline" size="sm" onclick={() => void promptsQuery.refetch()}>

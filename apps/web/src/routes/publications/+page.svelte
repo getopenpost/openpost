@@ -37,6 +37,7 @@
 	import * as Tooltip from '@openpost/ui/components/tooltip';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
+	import AppToast from '#lib/components/app-toast.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PublicationDeliveryCard from '#lib/components/publication-delivery-card.svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
@@ -1483,16 +1484,19 @@
 			{/if}
 		{/snippet}
 
-		{#if visibleError}
-			<InlineNotice
-				tone={currentViewLoaded && !error ? 'warning' : 'error'}
+		{#if visibleError && currentViewLoaded}
+			<AppToast
 				message={visibleError}
+				tone={error ? 'error' : 'warning'}
 				onDismiss={() => {
 					error = '';
 					queryError = '';
 				}}
-				dismissLabel={m.common_dismiss()}
-			>
+				actionLabel={m.common_refresh()}
+				onAction={() => void loadData()}
+			/>
+		{:else if visibleError}
+			<InlineNotice tone="error" message={visibleError}>
 				{#snippet actions()}
 					<Button variant="outline" size="sm" onclick={() => loadData()}
 						>{m.common_refresh()}</Button
@@ -1501,12 +1505,7 @@
 			</InlineNotice>
 		{/if}
 		{#if successMessage}
-			<InlineNotice
-				tone="success"
-				message={successMessage}
-				onDismiss={() => (successMessage = '')}
-				dismissLabel={m.common_dismiss()}
-			/>
+			<AppToast message={successMessage} tone="success" onDismiss={() => (successMessage = '')} />
 		{/if}
 		{#if currentViewLoaded && activePosts.length > 0 && searchTerm}
 			{@const count =

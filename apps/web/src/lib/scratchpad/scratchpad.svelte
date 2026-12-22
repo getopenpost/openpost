@@ -13,6 +13,7 @@
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
+	import AppToast from '#lib/components/app-toast.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -624,19 +625,13 @@
 	{#if savedDraft && interrupted}
 		{@const draft = savedDraft}
 		{@const startAI = interrupted.startAI}
-		<InlineNotice
-			tone="success"
-			size="compact"
+		<AppToast
 			message={m.scratchpad_saved_draft()}
+			persistent
 			onDismiss={() => (interrupted = undefined)}
-			dismissLabel={m.common_dismiss()}
-		>
-			{#snippet actions()}
-				<Button size="sm" variant="ghost" onclick={() => select(draft, 'draft', startAI)}
-					>{m.sidebar_resume_draft_action()}</Button
-				>
-			{/snippet}
-		</InlineNotice>
+			actionLabel={m.sidebar_resume_draft_action()}
+			onAction={select.bind(null, draft, 'draft', startAI)}
+		/>
 	{/if}
 	{#if view !== 'write'}{@render captureForm()}{/if}
 

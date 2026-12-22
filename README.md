@@ -204,7 +204,7 @@ Build your own integrations with the [REST API](https://openpo.st/docs/api-refer
 
 ### OpenPost Hosted
 
-We run OpenPost and handle updates. When signups are open, the 14-day free trial requires a card. Otherwise, you can join the waitlist.
+We run OpenPost and handle updates. The 14-day free trial requires a card.
 
 <a href="https://app.openpo.st/register?plan=founder&amp;billing_period=monthly">
   <picture>

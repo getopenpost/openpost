@@ -9,12 +9,7 @@
 	import ProductScreenshot from '../../_components/ProductScreenshot.svelte';
 	import TrialButton from '../../_components/TrialButton.svelte';
 	import PlatformPreview from '../_components/PlatformPreview.svelte';
-	import {
-		getPlatform,
-		managedSignupUrl,
-		managedTrialNote,
-		supportMailUrl
-	} from '../../_marketing';
+	import { getPlatform, managedSignupUrl, managedTrialNote } from '../../_marketing';
 	import { captures, type CaptureName } from '../../_captures';
 	import { getChannelStory, type ChannelStory } from '../_stories';
 
@@ -53,14 +48,11 @@
 				<p class="marketing-copy">{story.intro}</p>
 				<TrialButton href={managedSignupUrl} variant="focal">Start your free trial</TrialButton>
 				<p class="trial-note">{managedTrialNote}</p>
-				<aside class="availability" aria-label={`${platform.name} availability`}>
-					<p>
-						{platform.managedCertificationState === 'no_current_claim'
-							? `${platform.name} posting is awaiting final live checks.`
-							: `Posting is verified for ${platform.certifiedOutputProfiles.join(', ')}. Available options still depend on your account.`}
-						<a href={supportMailUrl}>Ask us about availability</a> before you rely on it.
+				{#if platform.managedCertificationState === 'exact_claims_current'}
+					<p class="trial-note">
+						Checked live for {platform.certifiedOutputProfiles.join(', ')}.
 					</p>
-				</aside>
+				{/if}
 			</div>
 			<figure class="channel-example" data-agent-exclude>
 				<p class="example-label">{story.angle}</p>
@@ -228,20 +220,9 @@
 		font-size: 12px;
 		line-height: 1.6;
 	}
-	.availability {
-		margin-top: 20px;
-		padding-top: 16px;
-		border-top: 1px solid var(--border);
-		font-size: 14px;
-		line-height: 1.7;
-	}
-	.availability p {
-		color: var(--muted-foreground);
-	}
 	a:not(:global([data-slot='button'])) {
 		text-underline-offset: 4px;
 	}
-	.availability a,
 	.channel-faq a {
 		color: var(--foreground);
 		text-decoration: underline;

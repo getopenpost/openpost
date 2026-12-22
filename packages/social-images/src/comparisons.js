@@ -5,7 +5,7 @@ const BYTES_PER_GIGABYTE = 1_000_000_000;
 
 const openPostPlans = {
   title: "OpenPost charges per workspace, with every tool on every plan",
-  text: "USD before tax; limits apply per workspace. Hosted signups are currently on a waitlist while remaining platform approvals finish, so check admission and account support first.",
+  text: "USD before tax; limits apply per workspace.",
   table: {
     caption: "OpenPost Hosted plans",
     columns: ["Plan", "Billing", "Workspaces", "Limits per workspace"],
@@ -17,7 +17,7 @@ const openPostPlans = {
     ]),
   },
   items: [
-    `Every Hosted plan includes every tool. The ${planCatalog.purchase_terms.trial_days}-day trial ${planCatalog.purchase_terms.card_required ? "requires a card" : "doesn’t require a card"}; $${planCatalog.purchase_terms.due_today_usd} due at checkout when admission is open.`,
+    `Every Hosted plan includes every tool. The ${planCatalog.purchase_terms.trial_days}-day trial ${planCatalog.purchase_terms.card_required ? "requires a card" : "doesn’t require a card"}; $${planCatalog.purchase_terms.due_today_usd} due at checkout.`,
     "A scheduled post counts once across its networks and thread segments. Monthly limits reset by calendar month in UTC; provider quotas still apply.",
     "Self-hosting has no software fee; budget separately for servers, backups, storage, provider APIs, and maintenance.",
   ],
@@ -26,7 +26,7 @@ const openPostPlans = {
 const openPostSources = [
   { label: "OpenPost pricing and usage limits", href: "https://openpo.st/pricing" },
   {
-    label: "OpenPost admission and product scope",
+    label: "OpenPost product scope",
     href: "https://github.com/getopenpost/openpost#readme",
   },
   { label: "OpenPost channel requirements", href: "https://openpo.st/platforms" },
@@ -46,7 +46,7 @@ export const comparisonGuides = [
     socialDescription:
       "Compare OpenPost and Buffer on cost, account limits, content creation, and collaboration, with sourced facts and reasons to choose either tool.",
     answer:
-      "Pick Buffer for a free plan, a few accounts to queue, or immediate signup while OpenPost Hosted is on a waitlist. Pick OpenPost when making graphics, clips, and per-network posts takes more time than scheduling them.",
+      "Pick Buffer for a free plan or a few accounts to queue. Pick OpenPost when making graphics, clips, and per-network posts takes more time than scheduling them.",
     sections: [
       {
         title: "Buffer wins for a free tier or unlimited seats on a few accounts",
@@ -114,7 +114,7 @@ export const comparisonGuides = [
     socialDescription:
       "Compare OpenPost and Postiz on Hosted plans, channel and posting limits, media workflows, and the work involved in self-hosting either one.",
     answer:
-      "Pick Postiz for extra networks like Reddit, unlimited monthly posts, or immediate hosted signup while OpenPost is on a waitlist. Pick OpenPost for built-in recording, timeline video editing, and a single-container self-host setup.",
+      "Pick Postiz for extra networks like Reddit or unlimited monthly posts. Pick OpenPost for built-in recording, timeline video editing, and a single-container self-host setup.",
     sections: [
       {
         title: "Postiz wins on extra networks and unlimited monthly posts",
@@ -228,7 +228,7 @@ export const comparisonGuides = [
       openPostPlans,
       {
         title: "OpenPost wins when making posts beats reporting on them",
-        text: "OpenPost combines recording, image and timeline video editing, and per-network drafts, with free local editors separate from Hosted publishing. Factor in brand counts, collaborators, X add-on fees, and OpenPost’s Hosted waitlist.",
+        text: "OpenPost combines recording, image and timeline video editing, and per-network drafts, with free local editors separate from Hosted publishing. Factor in brand counts, collaborators, and X add-on fees.",
       },
     ],
     sources: [
@@ -265,7 +265,7 @@ export const comparisonGuides = [
       openPostPlans,
       {
         title: "OpenPost wins when making content matters more than routing tickets",
-        text: "OpenPost handles demo recording, video and image editing, per-network drafts, review Workflows, and optional self-hosting. Check what inbox and analytics your accounts expose rather than assuming enterprise care parity, and note OpenPost Hosted is currently on a waitlist.",
+        text: "OpenPost handles demo recording, video and image editing, per-network drafts, review Workflows, and optional self-hosting. Check what inbox and analytics your accounts expose rather than assuming enterprise care parity.",
       },
     ],
     sources: [

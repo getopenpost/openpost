@@ -9,6 +9,7 @@
 		managedTrialNote
 	} from '../../_marketing';
 	import ProductTour from '../ProductTour.svelte';
+	import HeroPlane from './HeroPlane.svelte';
 	import Landscape from './Landscape.svelte';
 </script>
 
@@ -39,8 +40,11 @@
 	</div>
 	<div class="stage">
 		<Landscape />
-		<div class="window enter" style="--enter-index: 4"><ProductTour /></div>
+		<div class="lean">
+			<div class="window enter" style="--enter-index: 4"><ProductTour /></div>
+		</div>
 	</div>
+	<HeroPlane />
 </section>
 
 <style>
@@ -116,6 +120,25 @@
 		box-shadow:
 			0 1px 2px color-mix(in oklab, var(--art-shade) 10%, transparent),
 			0 2.5rem 5rem -1.5rem color-mix(in oklab, var(--art-shade) 32%, transparent);
+	}
+	/* The window lies back like a desk, then stands up as it scrolls into view. */
+	@supports (animation-timeline: scroll()) {
+		@media (min-width: 60rem) and (prefers-reduced-motion: no-preference) {
+			.lean {
+				transform-origin: 50% 0;
+				animation: stand-up linear both;
+				animation-timeline: scroll(root);
+				animation-range: 0 24rem;
+			}
+		}
+	}
+	@keyframes stand-up {
+		from {
+			transform: perspective(1600px) rotateX(13deg);
+		}
+		to {
+			transform: perspective(1600px) rotateX(0deg);
+		}
 	}
 	@media (min-width: 40rem) {
 		.stage {

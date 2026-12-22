@@ -206,6 +206,15 @@ func (r *Relay) List(ctx context.Context, workspaceID string) ([]Session, error)
 	return sessions, err
 }
 
+// ListForUser returns a person's own open editors in every Workspace.
+func (r *Relay) ListForUser(ctx context.Context, userID string) ([]Session, error) {
+	var sessions []Session
+	err := r.db.NewSelect().Model(&sessions).
+		Where("user_id = ? AND expires_at > ?", userID, r.now().UTC()).
+		Order("last_seen_at DESC").Limit(100).Scan(ctx)
+	return sessions, err
+}
+
 func (r *Relay) ActiveSession(ctx context.Context, sessionID, workspaceID string) (*Session, error) {
 	session := new(Session)
 	err := r.db.NewSelect().Model(session).

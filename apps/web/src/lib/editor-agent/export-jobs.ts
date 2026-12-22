@@ -2,11 +2,13 @@
 export type EditorExportStatus = 'running' | 'cancelling' | 'completed' | 'failed' | 'cancelled';
 
 export interface EditorExportJob {
-	id: string;
+	export_id: string;
 	project_id: string;
 	revision: string;
 	status: EditorExportStatus;
 	progress: number;
+	/** Time left at the average speed so far, once there is enough progress to tell. */
+	eta_seconds?: number;
 	phase?: string;
 	result?: Record<string, unknown>;
 	error?: string;
@@ -27,14 +29,14 @@ export function startEditorExport(
 ): EditorExportJob {
 	const controller = new AbortController();
 	const job: EditorExportJob = {
-		id: crypto.randomUUID(),
+		export_id: crypto.randomUUID(),
 		project_id: projectID,
 		revision,
 		status: 'running',
 		progress: 0,
 		started_at: new Date().toISOString()
 	};
-	jobs.set(job.id, { job, controller });
+	jobs.set(job.export_id, { job, controller });
 	for (const [id, entry] of jobs) {
 		if (jobs.size <= maxRetainedJobs) break;
 		if (entry.job.status !== 'running' && entry.job.status !== 'cancelling') jobs.delete(id);
@@ -60,9 +62,15 @@ export function startEditorExport(
 	return { ...job };
 }
 
+function remainingSeconds(job: EditorExportJob): number | undefined {
+	if (job.status !== 'running' || job.progress < 0.01) return undefined;
+	const elapsed = (Date.now() - Date.parse(job.started_at)) / 1000;
+	return Math.round((elapsed * (1 - job.progress)) / job.progress);
+}
+
 export function editorExportStatus(projectID: string, exportID: string): EditorExportJob | null {
 	const job = jobs.get(exportID)?.job;
-	return job?.project_id === projectID ? { ...job } : null;
+	return job?.project_id === projectID ? { ...job, eta_seconds: remainingSeconds(job) } : null;
 }
 
 export function cancelEditorExport(projectID: string, exportID: string): EditorExportJob | null {

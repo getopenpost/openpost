@@ -58,7 +58,8 @@ import { isTrackSyncLockEnabled } from '#lib/video-editor/timeline/utils/track-s
 import {
 	AFTER_RESPONSE,
 	EditorAgentOperationError,
-	type EditorAgentRequest
+	type EditorAgentRequest,
+	withCurrentRevision
 } from './browser-relay';
 import {
 	agentCommand,
@@ -87,7 +88,10 @@ function transcriptStorage() {
 }
 import { sourceFrameToTimelineOffset } from '#lib/video-editor/timeline/source-time-map.ts';
 import { captureSnapshot } from '#lib/video-editor/timeline/commands/snapshot.svelte.ts';
-import { createExportableSequences } from '#lib/video-editor/export/exportable-sequences.ts';
+import {
+	createExportableSequences,
+	type ExportableSequence
+} from '#lib/video-editor/export/exportable-sequences.ts';
 import {
 	renderTimelineAudioArtifact,
 	renderTimelineFrame
@@ -122,7 +126,11 @@ import {
 import { renderVideoExport } from '#lib/video-editor/media/render-execution.ts';
 import { sendToOpenPost } from '#lib/video-editor/send-to-openpost.ts';
 import { cancelEditorExport, editorExportStatus, startEditorExport } from './export-jobs';
-import { agentPreflightRecord, parseAgentExportOptions } from './export-options';
+import {
+	agentPreflightRecord,
+	parseAgentExportOptions,
+	type AgentExportOptions
+} from './export-options';
 import { preflightExport } from '#lib/video-editor/export/export-plan.ts';
 import { sceneBrowser } from '#lib/video-editor/media/scene-search/scene-browser.svelte.ts';
 import { isSceneAnalyzableMedia } from '#lib/video-editor/media/scene-search/scene-analysis-client.ts';
@@ -1361,16 +1369,31 @@ async function handleProjectRequest(
 	}
 }
 
+/** The export dialog's own checks for one sequence and one set of options. */
+function preflightActiveSequence(
+	exportable: ExportableSequence,
+	settings: AgentExportOptions['settings']
+) {
+	return preflightExport(exportable.project, settings, {
+		media: mediaPool.mediaList,
+		mediaStatuses: Object.fromEntries(
+			mediaPool.order.map((id) => [id, mediaPool.entry(id)?.status])
+		),
+		hasRenderableBackground: exportable.hasRenderableBackground
+	});
+}
+
 export async function handleVideoAgentRequest(
-	request: EditorAgentRequest,
+	incoming: EditorAgentRequest,
 	context: VideoAgentContext = {}
 ): Promise<Record<string, unknown>> {
 	const { revealItem, importAsset, workspaceID } = context;
-	const projectResult = await handleProjectRequest(request, context);
+	const projectResult = await handleProjectRequest(incoming, context);
 	if (projectResult) return projectResult;
 	if (!editorSession.project || editorSession.loading)
 		throw new EditorAgentOperationError('editor_unavailable', 'Video project is still loading');
 	const revision = await videoAgentRevision();
+	const request = withCurrentRevision(incoming, revision);
 	/** Whether the authored document changed since the request started (cheap: cached digests). */
 	const changedSinceStart = async () => (await videoAgentRevision()) !== revision;
 	switch (request.operation) {
@@ -1613,13 +1636,7 @@ export async function handleVideoAgentRequest(
 				exportable.project,
 				exportable.durationInFrames
 			);
-			const result = await preflightExport(exportable.project, settings, {
-				media: mediaPool.mediaList,
-				mediaStatuses: Object.fromEntries(
-					mediaPool.order.map((id) => [id, mediaPool.entry(id)?.status])
-				),
-				hasRenderableBackground: exportable.hasRenderableBackground
-			});
+			const result = await preflightActiveSequence(exportable, settings);
 			return {
 				project_id: editorSession.project.id,
 				sequence_id: activeID ?? 'root',
@@ -1633,7 +1650,9 @@ export async function handleVideoAgentRequest(
 			const args = request.arguments;
 			if (args.project_id !== editorSession.project.id || args.expected_revision !== revision)
 				throw new EditorAgentOperationError('stale_revision', 'Export target or revision changed');
-			const destination = args.destination ?? 'workspace_media';
+			// A project on this device stays on this device unless the agent asks to upload it.
+			const destination =
+				args.destination ?? (context.storage === 'local' ? 'project' : 'workspace_media');
 			if (destination !== 'workspace_media' && destination !== 'project')
 				invalid('destination must be workspace_media or project');
 			if (destination === 'workspace_media' && !workspaceID)
@@ -1660,6 +1679,15 @@ export async function handleVideoAgentRequest(
 				exportable.project,
 				exportable.durationInFrames
 			);
+			const preflight = await preflightActiveSequence(exportable, settings);
+			if (!preflight.canExport)
+				throw new EditorAgentOperationError(
+					'export_blocked',
+					`This export cannot start: ${preflight.checks
+						.filter((check) => check.severity === 'error')
+						.map((check) => check.id)
+						.join(', ')}. export_preflight lists the details and fixes`
+				);
 			return {
 				...startEditorExport(projectID, revision, async (signal, progress) => {
 					const artifact = await renderVideoExport(exportable.project, {

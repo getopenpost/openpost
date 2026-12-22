@@ -8,6 +8,14 @@ export interface EditorAgentRequest {
 	status: string;
 }
 
+/** A request that names no revision edits whatever is open now. */
+export function withCurrentRevision(
+	request: EditorAgentRequest,
+	revision: string
+): EditorAgentRequest {
+	return { ...request, arguments: { expected_revision: revision, ...request.arguments } };
+}
+
 interface EditorAgentRegistration {
 	session: { id: string };
 	epoch: string;

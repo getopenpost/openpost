@@ -18,7 +18,8 @@ The assistant runs the same commands as the editor's menus and inspector on the 
 <Steps>
   <Step title="Find your tab.">
     `editor_sessions` lists connected tabs with the project name, storage, revision and last
-    activity. The assistant uses your tab's `session_id` for every other call.
+    activity. With one editor open the assistant can skip this: every call finds it. With several
+    open, it passes the `session_id` of the one to use.
   </Step>
   <Step title="Read the project.">
     `editor_context` returns the authored revision, canvas, sequences and their template fields.
@@ -28,13 +29,13 @@ The assistant runs the same commands as the editor's menus and inspector on the 
   </Step>
   <Step title="Look up commands.">
     `editor_reference` is a searchable, paged reference. Pass `editor_kind` `video`, `kind`
-    `command` and the `session_id`, and the open editor lists every command it can run with a JSON
-    Schema for its arguments. A `query` of `caption` returns `captions.enable` and `captions.style`.
+    `command`, and the open editor lists every command it can run with a JSON Schema for its
+    arguments. A `query` of `caption` returns `captions.enable` and `captions.style`.
   </Step>
   <Step title="Apply one batch.">
-    `video_edit` applies up to 50 actions as one undoable step. Each call carries the `session_id`,
-    the `project_id`, the `expected_revision` from `editor_context` and a stable `request_id`. Retry
-    a lost reply with the same `request_id`.
+    `video_edit` applies up to 50 actions as one undoable step. Pass `expected_revision` from
+    `editor_context` to stop the edit if you changed the project in the meantime, and a `request_id`
+    to retry a lost reply safely.
   </Step>
   <Step title="Check the result.">
     `preview_render` returns a frame of the composed result. `export_start` renders the video.
@@ -171,8 +172,9 @@ Ask: "Show me the frame at 10 seconds, then export the video and attach it to a 
     `export_start` returns an `export_id`. It renders in your tab, so keep the tab open.
   </Step>
   <Step title="Wait for the media ID.">
-    `export_status` reports progress and, when done, the `media_id`. `export_cancel` stops a running
-    export and keeps any finished file.
+    `export_status` reports progress and the time left and, when done, the `media_id`.
+    `wait_seconds` makes one call follow a long export. `export_cancel` stops a running export and
+    keeps any finished file.
   </Step>
   <Step title="Attach it to a post.">
     The assistant passes the `media_id` to `create_post` (or `update_post` for an existing draft).
@@ -203,7 +205,7 @@ A fix is either `snap_cuts` (runs `cuts.snapToKeyframes` and reports `delta_seco
 | `captions`                 | `burn`, `sidecar` (an SRT file next to the video), `embedded`, `none`    | `burn`                                                                                  |
 | `destination`              | `workspace_media`, `project`                                             | `workspace_media`                                                                       |
 
-Burned-in captions always re-encode. With `workspace_media`, the export is also uploaded to Workspace Media and `export_status` returns its `media_id`. With `project`, the file stays in the project's export storage and no `media_id` comes back.
+Burned-in captions always re-encode. With `workspace_media`, the export is also uploaded to Workspace Media and `export_status` returns its `media_id`. With `project`, the file stays in the project's export storage (its exports folder for a project on this device) and no `media_id` comes back. Projects on this device use `project` unless the assistant asks to upload.
 
 A finished video export reports `render_path`, `reencoded_seconds`, `warnings` and, when a planned instant export had to render instead, a `fallback_reason`. Ask the assistant to read the warnings before it attaches the file.
 

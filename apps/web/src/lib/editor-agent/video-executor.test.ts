@@ -373,6 +373,39 @@ it('reports a human undo of the latest agent change', async () => {
 	expect(history.latest_agent_change).toMatchObject({ undone: true });
 });
 
+it('edits the current revision when none is named and still rejects a stale one', async () => {
+	load([textItem({})]);
+	const actions = [{ kind: 'track.set', args: { trackId: 'text', locked: true } }];
+	const lockTrack = (named: Record<string, string>) =>
+		handleVideoAgentRequest({
+			id: crypto.randomUUID(),
+			operation: 'video_edit',
+			status: 'running',
+			arguments: { project_id: editorSession.project!.id, actions, ...named }
+		});
+	await expect(lockTrack({ expected_revision: 'an-older-revision' })).rejects.toThrow(
+		/current revision/
+	);
+	expect(timelineStore.tracks[0]?.locked).toBe(false);
+	expect(await lockTrack({})).toMatchObject({ status: 'committed' });
+	expect(timelineStore.tracks[0]?.locked).toBe(true);
+});
+
+it('export_start names the blocker instead of starting an export that cannot finish', async () => {
+	load([]);
+	await expect(
+		handleVideoAgentRequest(
+			{
+				id: crypto.randomUUID(),
+				operation: 'export_start',
+				status: 'running',
+				arguments: { project_id: editorSession.project!.id, format: 'mp4', end_frame: 30 }
+			},
+			{ storage: 'local' }
+		)
+	).rejects.toThrow(/no-renderable-content/);
+});
+
 it('timeline_inspect lists tracks top to bottom with V1 at the bottom and the default targets', async () => {
 	timelineStore.setAll({
 		tracks: [

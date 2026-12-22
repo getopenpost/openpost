@@ -49,9 +49,7 @@ function storedMedia(id: string, blob: Blob, duration: number, mimeType: string)
 		fps: 1,
 		codec: 'avc',
 		bitrate: 0,
-		tags: [],
-		createdAt: 0,
-		updatedAt: 0
+		tags: []
 	};
 }
 

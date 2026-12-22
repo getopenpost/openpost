@@ -5,7 +5,8 @@ import {
 	EditorAgentOperationError,
 	editorAuthoredRevision,
 	editorCanonicalJSON,
-	type EditorAgentRequest
+	type EditorAgentRequest,
+	withCurrentRevision
 } from './browser-relay';
 import { renderImageEditorPage } from '#lib/image-editor/static-renderer.ts';
 import { encodeEditorPreview } from './preview';
@@ -557,12 +558,13 @@ function applyImageAction(
 
 export async function handleImageAgentRequest(
 	editor: ImageEditorController,
-	request: EditorAgentRequest
+	incoming: EditorAgentRequest
 ): Promise<Record<string, unknown>> {
 	if (!editor.document || !editor.canEdit)
 		throw new EditorAgentOperationError('editor_unavailable', 'Image design is not editable');
 	const startingJSON = authoredImageJSON(editor);
 	const revision = await editorAuthoredRevision(JSON.parse(startingJSON));
+	const request = withCurrentRevision(incoming, revision);
 	switch (request.operation) {
 		case 'editor_context':
 			return {

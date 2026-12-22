@@ -144,7 +144,7 @@ func mcpEditorLibraryTool(name string) mcpOperationDefinition {
 	fields := editorAgentSessionField()
 	mode := mcpOperationQuery
 	description := "Search the connected editor's libraries and brand kit. Returns a page of candidates (30 by default; offset and limit page further, has_more and entry_count report the rest) with exact IDs, content versions, favorites, dependencies and compatibility. Device-local recipes are available only on this device. Favorites are candidates, never mandatory."
-	required := []string{"session_id"}
+	required := []string{}
 	switch name {
 	case "library_search":
 		fields["query"] = map[string]any{"type": "string", "maxLength": 200, "description": "Every word must appear in the name, collection, kind or id."}
@@ -163,7 +163,6 @@ func mcpEditorLibraryTool(name string) mcpOperationDefinition {
 		fields["project_id"] = map[string]any{"type": "string", "minLength": 1}
 		fields["expected_revision"] = map[string]any{"type": "string", "minLength": 1}
 		fields["request_id"] = map[string]any{"type": "string", "minLength": 1, "maxLength": 160}
-		required = append(required, "project_id", "expected_revision", "request_id")
 		fields["target_ids"] = map[string]any{"type": "array", "maxItems": 20, "uniqueItems": true, "items": map[string]any{"type": "string", "minLength": 1}}
 		switch name {
 		case "library_apply":

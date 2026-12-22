@@ -4,6 +4,7 @@
  */
 
 import { canEncodeAudio, canEncodeVideo, type AudioCodec, type VideoCodec } from 'mediabunny';
+import { ensureAudioEncoder } from '../media/audio-encoders';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { Project } from '../project/types';
 import type { MediaPreparationStatus } from '../media/pool.svelte';
@@ -61,6 +62,7 @@ export function audioCodecToEncode(
 /** Whether this browser can encode the export's audio. PCM needs no encoder. */
 export async function probeAudioEncoder(codec: AudioCodec | null): Promise<boolean> {
 	if (!codec || codec.startsWith('pcm-')) return true;
+	await ensureAudioEncoder(codec).catch(() => undefined);
 	return canEncodeAudio(codec).catch(() => false);
 }
 

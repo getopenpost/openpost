@@ -25,6 +25,7 @@ import {
 	type VideoCodec
 } from 'mediabunny';
 import { abortError, throwIfAborted } from '@openpost/editor-shared/abort';
+import { ensureAudioEncoder } from '../media/audio-encoders';
 import { createOutputFormat, type ExportContainer } from './container-formats';
 import { copyContainerMetadata, readTrackMetadata } from './container-metadata';
 import { decoderConfigKey } from './instant-sources';
@@ -363,6 +364,7 @@ export async function copyPackets(request: PacketCopyRequest): Promise<PacketCop
 				});
 			}
 		} else if (request.audio.mode === 'encode') {
+			await ensureAudioEncoder(request.audio.codec);
 			encodedAudio = new AudioSampleSource({
 				codec: request.audio.codec,
 				bitrate: request.audio.bitrate ?? 192_000

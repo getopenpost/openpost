@@ -1,22 +1,29 @@
 <script lang="ts">
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
-	import Check from '@lucide/svelte/icons/check';
+	import ArrowUp from '@lucide/svelte/icons/arrow-up';
+	import Globe from '@lucide/svelte/icons/globe';
+	import Plus from '@lucide/svelte/icons/plus';
 	import { live } from '../motion/live';
 	import { reveal, STAGGER_MS } from '../motion/reveal';
 	import PostizSocialLogo from '../PostizSocialLogo.svelte';
-	import Thinking from './Thinking.svelte';
 
 	/**
-	 * A sample chat with an assistant that is connected to OpenPost. Every step is something the
-	 * MCP tools do: read the week, read a post's numbers, save a draft, check it and schedule it.
-	 * The chats take turns until someone picks one.
+	 * Chats with an assistant that is connected to OpenPost, some with ChatGPT and some with Claude.
+	 * Apart from the web search, every step is something the MCP tools do: read the week, read a
+	 * post's numbers, save a draft, check it and schedule it. The chats take turns until someone
+	 * picks one.
 	 */
-	const assistants = ['ChatGPT', 'Claude'] as const;
 	const chats = [
 		{
+			assistant: 'ChatGPT',
 			ask: 'We’re opening the shop Friday at 10. Tell everyone.',
-			steps: ['Wrote a post for each network', 'Checked the limits', 'Scheduled it'],
-			reply: 'All set for Friday. X gets the short one, LinkedIn gets the story behind the glaze.',
+			steps: [
+				{ busy: 'Writing the posts', done: 'Wrote the posts', found: '5 networks' },
+				{ busy: 'Checking the limits', done: 'Checked the limits', found: 'All fit' },
+				{ busy: 'Scheduling', done: 'Scheduled', found: 'Friday 10:00' }
+			],
+			reply:
+				'You’re **booked for Friday at 10**. X gets the short one, LinkedIn gets the story behind the glaze.',
 			posts: [
 				{
 					networks: ['x', 'instagram', 'linkedin', 'threads', 'tiktok'],
@@ -26,9 +33,14 @@
 			]
 		},
 		{
+			assistant: 'Claude',
 			ask: 'What are potters talking about today? Write my take on it.',
-			steps: ['Searched the web', 'Read how you usually write', 'Saved a draft'],
-			reply: 'Mostly mugs designed by AI. You make mugs, so I kept it short.',
+			steps: [
+				{ busy: 'Searching the web', done: 'Searched the web', found: '9 pages', web: true },
+				{ busy: 'Reading your posts', done: 'Read your posts', found: 'Last 20' },
+				{ busy: 'Saving a draft', done: 'Saved a draft', found: 'Not scheduled' }
+			],
+			reply: 'Mostly **mugs designed by AI**. You make mugs by hand, so I kept your take short.',
 			posts: [
 				{
 					networks: ['x', 'threads'],
@@ -38,9 +50,14 @@
 			]
 		},
 		{
+			assistant: 'ChatGPT',
 			ask: 'Which post did best last month? Do another one like it.',
-			steps: ['Read last month’s numbers', 'Saved a draft'],
-			reply: 'The kiln opening, by a long way. Here’s the next one.',
+			steps: [
+				{ busy: 'Reading last month', done: 'Read last month', found: '18 posts' },
+				{ busy: 'Saving a draft', done: 'Saved a draft', found: 'Not scheduled' }
+			],
+			reply:
+				'**The kiln opening**, by a long way. People love guessing, so the next one asks them to.',
 			posts: [
 				{
 					networks: ['instagram', 'threads'],
@@ -50,49 +67,97 @@
 			]
 		},
 		{
+			assistant: 'Claude',
 			ask: 'What’s empty next week? Fill it from my notes.',
-			steps: ['Read next week', 'Read your notes', 'Saved two drafts'],
-			reply: 'Tuesday and Thursday were empty. Have a look before they go out.',
+			steps: [
+				{ busy: 'Reading next week', done: 'Read next week', found: '2 empty days' },
+				{ busy: 'Reading your notes', done: 'Read your notes', found: '6 ideas' },
+				{ busy: 'Saving two drafts', done: 'Saved two drafts', found: 'Tue and Thu' }
+			],
+			reply: '**Tuesday and Thursday** were empty. Have a look before they go out.',
 			posts: [
 				{ networks: ['linkedin'], text: 'What a failed glaze costs, in euros.', when: 'Tue 9:00' },
 				{ networks: ['x', 'bluesky'], text: 'Studio rules, written by the cat.', when: 'Thu 9:00' }
 			]
 		}
 	] as const;
+	const greetings = { ChatGPT: 'What’s on your mind today?', Claude: 'What’s the plan today?' };
 
+	/** 0 typing, 1 thinking, then one per step, then the answer. The page starts on a finished chat. */
+	const FINISHED = 9;
+	const WORD_MS = 38;
 	let picked = $state(0);
-	let assistant = $state<(typeof assistants)[number]>('ChatGPT');
+	let beat = $state(FINISHED);
+	let typed = $state('');
+	let moving = $state(false);
 	const chat = $derived(chats[picked] ?? chats[0]);
-	/** 0 asked, 1 thinking, then one per step, then the reply. The page starts on the finished chat. */
-	let beat = $state(9);
-	const done = $derived(beat >= chat.steps.length + 2);
+	const answered = $derived(beat >= chat.steps.length + 2);
+	const words = $derived(
+		chat.reply
+			.split('**')
+			.flatMap((part, index) =>
+				part.split(/(?<= )/).flatMap((text) => (text ? [{ text, bold: index % 2 === 1 }] : []))
+			)
+	);
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let turn = 0;
 	let onScreen = false;
 	let touched = false;
 
-	function run(from: number) {
+	/** Keystrokes with an uneven rhythm: a breath between words, a longer one after a full stop. */
+	function gap(before: string | undefined, index: number) {
+		const uneven = ((index * 37) % 11) * 3;
+		if (before === '.' || before === '?') return 210;
+		return 26 + uneven + (before === ' ' ? 34 : 0);
+	}
+
+	async function run() {
+		const mine = ++turn;
+		/** Resolves to false once another chat, or leaving the screen, has taken over. */
+		const pause = (ms: number) =>
+			new Promise<boolean>((resolve) => {
+				clearTimeout(timer);
+				timer = setTimeout(() => resolve(mine === turn), ms);
+			});
+		moving = true;
+		typed = '';
+		beat = 0;
+		if (!(await pause(650))) return;
+		for (let index = 0; index < chat.ask.length; index++) {
+			typed = chat.ask.slice(0, index + 1);
+			if (!(await pause(gap(chat.ask[index], index)))) return;
+		}
+		if (!(await pause(320))) return;
+		beat = 1;
+		if (!(await pause(1150))) return;
+		for (let index = 0; index < chat.steps.length; index++) {
+			beat = index + 2;
+			if (!(await pause(820))) return;
+		}
+		beat = FINISHED;
+		if (touched || !(await pause(words.length * WORD_MS + 5600))) return;
+		picked = (picked + 1) % chats.length;
+		void run();
+	}
+	function stop() {
+		turn++;
 		clearTimeout(timer);
-		beat = from;
-		if (!onScreen) return;
-		if (!done) timer = setTimeout(() => run(from + 1), from === 0 ? 500 : 800);
-		else if (!touched)
-			timer = setTimeout(() => {
-				picked = (picked + 1) % chats.length;
-				run(0);
-			}, 5200);
 	}
 	function play(visible: boolean) {
 		onScreen = visible;
-		clearTimeout(timer);
-		if (visible) run(done ? (touched ? beat : 0) : beat);
+		if (!visible) return stop();
+		if (!touched || !answered) void run();
 	}
 	function pick(index: number) {
 		touched = true;
+		stop();
 		picked = index;
+		if (onScreen) return void run();
 		// Without motion the answer is simply there.
-		run(onScreen ? 0 : 9);
+		moving = false;
+		beat = FINISHED;
 	}
-	$effect(() => () => clearTimeout(timer));
+	$effect(() => stop);
 </script>
 
 <section class="assistants" aria-labelledby="assistants-title">
@@ -105,7 +170,8 @@
 			{#each chats as item, index (item.ask)}
 				<li>
 					<button type="button" aria-pressed={picked === index} onclick={() => pick(index)}>
-						{item.ask}
+						{@render mark(item.assistant)}
+						<span>{item.ask}</span>
 					</button>
 				</li>
 			{/each}
@@ -116,62 +182,86 @@
 	</div>
 
 	<div class="wall" use:reveal={{ delay: STAGGER_MS }}>
-		<div class="window" role="group" aria-label="Sample chat" use:live={play}>
-			<div class="bar">
-				<div class="switch" role="group" aria-label="Assistant">
-					{#each assistants as name (name)}
-						<button
-							type="button"
-							aria-pressed={assistant === name}
-							onclick={() => (assistant = name)}
-						>
-							{@render mark(name)}
-							{name}
-						</button>
-					{/each}
-				</div>
-				<span class="sample">Sample chat</span>
-			</div>
+		<div
+			class="window"
+			class:claude={chat.assistant === 'Claude'}
+			class:home={beat === 0}
+			class:moving
+			role="group"
+			aria-label="Chat with {chat.assistant}"
+			use:live={play}
+		>
 			{#key picked}
 				<div class="chat">
-					<p class="ask">{chat.ask}</p>
-					<div class="answer">
-						<span class="who">
-							{#if beat > 0 && !done}<Thinking />{:else}{@render mark(assistant)}{/if}
-						</span>
-						<div class="said">
-							<ul class="steps">
-								{#each chat.steps as step, index (step)}
-									<li class:shown={beat >= index + 2}>
+					<p class="ask" class:shown={beat > 0}>{chat.ask}</p>
+					<div class="work">
+						{#if beat === 1}
+							<p class="thinking" aria-hidden="true">
+								{@render mark(chat.assistant)}<span class="busy">Thinking</span>
+							</p>
+						{/if}
+						<ul class="steps">
+							{#each chat.steps as step, index (step.done)}
+								{@const busy = beat === index + 2}
+								<li class:shown={beat >= index + 2}>
+									{#if 'web' in step}
+										<Globe size={18} aria-hidden="true" />
+									{:else}
 										<img src="/assets/brand/logo.svg" alt="" width="18" height="18" />
-										{step}
-										<Check size={16} strokeWidth={2.5} aria-hidden="true" />
-									</li>
-								{/each}
-							</ul>
-							<p class="reply" class:shown={done}>{chat.reply}</p>
-							<ul class="posts" class:shown={done}>
-								{#each chat.posts as post (post.text)}
-									<li>
-										<span class="networks">
-											{#each post.networks as platform (platform)}
-												<PostizSocialLogo {platform} />
-											{/each}
-										</span>
-										<b>{post.when}</b>
-										<p>{post.text}</p>
-									</li>
-								{/each}
-							</ul>
-						</div>
+									{/if}
+									{#if busy}
+										<b class="busy">{step.busy}</b>
+									{:else}
+										<b>{step.done}</b><span>{step.found}</span>
+									{/if}
+								</li>
+							{/each}
+						</ul>
 					</div>
+					<p class="reply" class:shown={answered}>
+						{#each words as word, index (index)}<span
+								class:bold={word.bold}
+								style:--wait="{index * WORD_MS}ms">{word.text}</span
+							>{/each}
+					</p>
+					<ul class="posts" class:shown={answered}>
+						{#each chat.posts as post, index (post.text)}
+							<li style:--wait="{words.length * WORD_MS + 160 + index * 160}ms">
+								<span class="networks">
+									{#each post.networks as platform (platform)}
+										<PostizSocialLogo {platform} />
+									{/each}
+								</span>
+								<b>{post.when}</b>
+								<p>{post.text}</p>
+							</li>
+						{/each}
+					</ul>
 				</div>
 			{/key}
+			<div class="composer" aria-hidden="true">
+				<p class="greeting">{@render mark(chat.assistant)}{greetings[chat.assistant]}</p>
+				<p class="field">
+					{#if beat === 0 && typed}{typed}{/if}{#if beat === 0}<i
+						></i>{/if}{#if beat > 0 || !typed}<span
+							>{beat > 0 ? `Reply to ${chat.assistant}` : 'Ask anything'}</span
+						>{/if}
+				</p>
+				<div class="tools">
+					<Plus size={20} />
+					<span class="chip">
+						<img src="/assets/brand/logo.svg" alt="" width="18" height="18" />OpenPost
+					</span>
+					<span class="send" class:ready={beat === 0 && typed}>
+						<ArrowUp size={18} strokeWidth={2.25} />
+					</span>
+				</div>
+			</div>
 		</div>
 	</div>
 </section>
 
-{#snippet mark(name: (typeof assistants)[number])}
+{#snippet mark(name: (typeof chats)[number]['assistant'])}
 	{#if name === 'Claude'}
 		<img class="mark" src="/assets/logos/ai/claude.svg" alt="" width="20" height="20" />
 	{:else}
@@ -200,6 +290,9 @@
 		margin-inline: -0.875rem;
 	}
 	.words li button {
+		display: grid;
+		grid-template-columns: 1.25rem minmax(0, 1fr);
+		gap: 0.75rem;
 		width: 100%;
 		min-height: 2.75rem;
 		padding: 0.625rem 0.875rem;
@@ -207,17 +300,18 @@
 		text-align: start;
 		line-height: 1.4;
 		color: var(--muted-foreground);
+		cursor: pointer;
 		transition:
 			background-color 160ms ease-out,
 			color 160ms ease-out;
+	}
+	.words li .mark {
+		margin-top: 0.0625rem;
 	}
 	.words li button[aria-pressed='true'] {
 		background: color-mix(in oklab, var(--foreground) 7%, transparent);
 		color: var(--foreground);
 		font-weight: 550;
-	}
-	button {
-		cursor: pointer;
 	}
 	button:focus-visible {
 		outline: 2px solid var(--ring);
@@ -225,53 +319,55 @@
 	}
 	.wall {
 		overflow: clip;
-		height: 34rem;
+		height: 41rem;
 		padding: 1.25rem 1rem;
 		border-radius: var(--landing-radius);
 		background: url('/assets/marketing/coast-evening-1344.webp') 62% 44% / auto 190%;
 	}
+	/* Each assistant keeps its own paper and ink, so a glance tells which one is talking. */
 	.window {
-		display: flex;
-		flex-direction: column;
+		--paper: #fff;
+		--bubble: #f3f3f3;
+		--field: #fff;
+		--ink: #0d0d0d;
+		--soft: #5f5f5f;
+		--send: #0d0d0d;
+		--send-ink: #fff;
+		position: relative;
 		height: 100%;
 		overflow: clip;
 		border-radius: 0.875rem;
-		background: var(--card);
+		background: var(--paper);
+		color: var(--ink);
+		transition: background-color 400ms ease-out;
 		box-shadow:
 			0 0 0 1px color-mix(in oklab, var(--art-shade) 14%, transparent),
 			0 1.5rem 3rem -0.5rem color-mix(in oklab, var(--art-shade) 45%, transparent);
 	}
-	.bar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		padding: 0.625rem 0.875rem 0.625rem 0.625rem;
-		border-bottom: 1px solid var(--border);
+	.window.claude {
+		--paper: #faf9f5;
+		--bubble: #f0eee6;
+		--ink: #141413;
+		--soft: #5e5d59;
+		--send: #c6613f;
 	}
-	.switch {
-		display: flex;
-		gap: 0.125rem;
+	:global(.dark) .window {
+		--paper: #212121;
+		--bubble: #323232;
+		--field: #303030;
+		--ink: #ececec;
+		--soft: #b4b4b4;
+		--send: #fff;
+		--send-ink: #0d0d0d;
 	}
-	.switch button {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-height: 2.25rem;
-		padding-inline: 0.625rem 0.75rem;
-		border-radius: 0.5625rem;
-		font-size: 0.9375rem;
-		font-weight: 550;
-		color: var(--muted-foreground);
-	}
-	.switch button[aria-pressed='true'] {
-		background: color-mix(in oklab, var(--foreground) 8%, transparent);
-		color: var(--foreground);
-	}
-	.sample {
-		font-size: 0.8125rem;
-		color: var(--muted-foreground);
-		white-space: nowrap;
+	:global(.dark) .window.claude {
+		--paper: #262624;
+		--bubble: #141413;
+		--field: #30302e;
+		--ink: #faf9f5;
+		--soft: #b7b5a9;
+		--send: #c6613f;
+		--send-ink: #fff;
 	}
 	.mark {
 		display: block;
@@ -280,138 +376,298 @@
 		height: 1.25rem;
 	}
 	.mono {
-		background: var(--foreground);
+		background: currentcolor;
 		mask: url('/assets/logos/ai/chatgpt-white.svg') center / contain no-repeat;
 	}
+
+	/* The empty chat: a greeting with the composer under it, in the middle of the window. */
+	.greeting {
+		position: absolute;
+		inset: auto 0 calc(100% + 1.25rem);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.625rem;
+		font-size: clamp(1.25rem, 5vw, 1.625rem);
+		font-weight: 500;
+		letter-spacing: -0.02em;
+		opacity: 0;
+		transition: opacity 140ms ease-out;
+	}
+	.home .greeting {
+		opacity: 1;
+	}
+	.claude .greeting,
+	.claude .reply {
+		font-family: ui-serif, Georgia, 'Times New Roman', serif;
+	}
+	.claude .greeting {
+		font-weight: 400;
+	}
+	.composer {
+		position: absolute;
+		inset: auto 0.875rem 0.875rem;
+		padding: 0.8125rem 0.75rem 0.625rem 1rem;
+		border-radius: 1.375rem;
+		background: var(--field);
+		box-shadow:
+			0 0 0 1px color-mix(in oklab, var(--ink) 12%, transparent),
+			0 0.5rem 1.5rem -0.25rem color-mix(in oklab, var(--ink) 12%, transparent);
+	}
+	.moving .composer {
+		transition: bottom 460ms cubic-bezier(0.5, 0, 0.2, 1);
+	}
+	.home .composer {
+		bottom: calc(50% - 3.25rem);
+	}
+	.field {
+		min-height: 1.5rem;
+		line-height: 1.45;
+	}
+	.field span {
+		color: var(--soft);
+	}
+	.field i {
+		display: inline-block;
+		width: 1.5px;
+		height: 1.25rem;
+		margin-inline: 1px;
+		vertical-align: -0.25rem;
+		background: var(--ink);
+		animation: blink 1.05s steps(2, jump-none) infinite;
+	}
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		margin-top: 0.625rem;
+		color: var(--soft);
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4375rem;
+		height: 1.875rem;
+		padding-inline: 0.4375rem 0.6875rem;
+		border-radius: 999px;
+		background: color-mix(in oklab, var(--primary) 13%, var(--field));
+		font-size: 0.875rem;
+		font-weight: 550;
+		color: var(--ink);
+	}
+	.chip img,
+	.steps img {
+		border-radius: 0.25rem;
+	}
+	.send {
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		margin-inline-start: auto;
+		border-radius: 999px;
+		background: var(--send);
+		color: var(--send-ink);
+		opacity: 0.3;
+		transition: opacity 160ms ease-out;
+	}
+	.send.ready {
+		opacity: 1;
+	}
+
 	.chat {
 		display: grid;
-		flex: 1;
+		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
-		gap: 1.25rem;
-		padding: 1.25rem;
+		gap: 0.875rem;
+		padding: 1rem;
 	}
 	.ask {
 		justify-self: end;
 		max-width: 24rem;
-		margin-inline-start: 2.5rem;
-		padding: 0.6875rem 1rem;
-		border-radius: 1.125rem;
-		background: color-mix(in oklab, var(--foreground) 8%, var(--card));
+		margin-inline-start: 2rem;
+		padding: 0.625rem 1rem;
+		border-radius: 1.25rem;
+		background: var(--bubble);
 		line-height: 1.45;
+		text-wrap: pretty;
+		transform-origin: 100% 100%;
 	}
-	.answer {
-		display: grid;
-		grid-template-columns: 1.5rem minmax(0, 1fr);
-		gap: 0.75rem;
+	.work {
+		position: relative;
 	}
-	.who {
-		display: grid;
-		place-items: center;
-		height: 1.5rem;
+	.thinking {
+		position: absolute;
+		inset: 0 auto auto 0;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		height: 1.75rem;
+		font-size: 0.9375rem;
 	}
-	.said {
-		display: grid;
-		gap: 0.875rem;
+	.thinking .mark {
+		animation: breathe 1.1s ease-in-out infinite alternate;
+	}
+	.claude .thinking .mark {
+		animation: turn 2.4s cubic-bezier(0.6, 0, 0.4, 1) infinite;
 	}
 	.steps {
 		display: grid;
-		gap: 0.5rem;
 		font-size: 0.9375rem;
-		color: var(--muted-foreground);
+		color: var(--soft);
 	}
 	.steps li {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		min-height: 1.5rem;
+		min-height: 1.75rem;
+		white-space: nowrap;
 	}
-	.steps img {
-		border-radius: 0.25rem;
+	.steps li :global(:is(svg, img)) {
+		flex: none;
+		width: 1.125rem;
+		height: 1.125rem;
 	}
-	.steps li :global(svg) {
-		color: var(--primary);
+	.steps span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.steps b {
+		font-weight: 550;
+		color: var(--ink);
+	}
+	/* A light runs through the words while the assistant is still busy with them. */
+	.steps .busy,
+	.busy {
+		background: linear-gradient(100deg, var(--soft) 38%, var(--ink) 50%, var(--soft) 62%) 130% 0 /
+			260% 100%;
+		background-clip: text;
+		color: transparent;
+		animation: shine 1.3s linear infinite;
 	}
 	.reply {
 		line-height: 1.5;
+		text-wrap: pretty;
+	}
+	.claude .reply {
+		font-size: 1.0625rem;
+		line-height: 1.45;
+	}
+	.reply .bold {
+		font-weight: 650;
 	}
 	.posts {
 		display: grid;
-		gap: 0.625rem;
+		gap: 0.5rem;
 	}
 	.posts li {
 		display: grid;
 		grid-template-columns: 1fr auto;
 		align-items: center;
-		gap: 0.625rem;
-		padding: 0.75rem 0.875rem;
+		gap: 0.4375rem 0.625rem;
+		padding: 0.625rem 0.75rem;
 		border-radius: 0.875rem;
-		box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 14%, transparent);
+		background: var(--field);
+		box-shadow: 0 0 0 1px color-mix(in oklab, var(--ink) 14%, transparent);
 	}
 	.posts p {
 		grid-column: 1 / -1;
-		line-height: 1.45;
+		line-height: 1.4;
 	}
 	.posts b {
 		padding: 0.125rem 0.5rem;
 		border-radius: 0.5rem;
-		background: color-mix(in oklab, var(--primary) 13%, var(--card));
-		font-size: 0.875rem;
+		background: color-mix(in oklab, var(--primary) 13%, var(--field));
+		font-size: 0.8125rem;
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
-		color: var(--primary);
+		color: color-mix(in oklab, var(--primary) 80%, var(--ink));
 	}
 	.networks {
 		display: flex;
 		gap: 0.25rem;
 	}
 	.networks :global(img) {
-		width: 1.375rem;
-		height: 1.375rem;
-		border-radius: 0.375rem;
+		width: 1.25rem;
+		height: 1.25rem;
+		border-radius: 0.3125rem;
 	}
-	/* Each line keeps its place, so the answer never moves while it is written. */
+
+	/* Everything keeps its place, so nothing moves while the answer is written. */
+	.ask,
 	.steps li,
 	.reply,
 	.posts {
 		opacity: 0;
-		translate: 0 0.375rem;
 	}
-	.steps li.shown,
-	.reply.shown,
-	.posts.shown {
+	.shown.shown {
 		opacity: 1;
-		translate: 0;
-		transition:
-			opacity 260ms ease-out,
-			translate 380ms var(--marketing-ease-out);
 	}
-	.posts.shown {
-		transition-delay: 140ms;
+	.moving .ask.shown {
+		animation: pop 340ms var(--marketing-ease-out) 60ms both;
 	}
-	@media (pointer: coarse) {
-		.switch button {
-			min-height: 2.75rem;
+	.moving .steps li.shown {
+		animation: rise 260ms var(--marketing-ease-out) both;
+	}
+	.moving .reply.shown span {
+		animation: rise 220ms ease-out var(--wait) both;
+	}
+	.moving .posts.shown li {
+		animation: rise 420ms var(--marketing-ease-out) var(--wait) both;
+	}
+	@keyframes blink {
+		to {
+			opacity: 0;
+		}
+	}
+	@keyframes shine {
+		to {
+			background-position: -70% 0;
+		}
+	}
+	@keyframes breathe {
+		to {
+			opacity: 0.4;
+			scale: 0.86;
+		}
+	}
+	@keyframes turn {
+		50% {
+			scale: 0.8;
+		}
+		to {
+			rotate: 180deg;
+		}
+	}
+	@keyframes pop {
+		from {
+			opacity: 0;
+			translate: 0 1.25rem;
+			scale: 0.94;
+		}
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			translate: 0 0.375rem;
 		}
 	}
 	@media (min-width: 40rem) {
 		.wall {
-			height: 33rem;
+			height: 37rem;
 			padding: 1.75rem;
 		}
 		.chat {
-			padding: 1.5rem;
+			padding: 1.25rem;
+		}
+		.composer {
+			inset-inline: 1.25rem;
+			bottom: 1.125rem;
 		}
 	}
 	@media (min-width: 60rem) {
 		.assistants {
 			grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.steps li.shown,
-		.reply.shown,
-		.posts.shown {
-			transition: none;
 		}
 	}
 </style>

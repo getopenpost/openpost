@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '@openpost/ui/components/button';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import * as Popover from '@openpost/ui/components/popover';
 	import { cn } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -51,38 +52,43 @@
 			if (next && !issues.length) void onCheck?.();
 		}}
 	>
-		<Popover.Trigger>
-			{#snippet child({ props })}
-				<Button
-					{...props}
-					type="button"
-					variant="ghost"
-					size="sm"
-					class={cn(
-						'min-h-9 max-w-full shrink-0 gap-1.5 [@media(pointer:coarse)]:min-h-11',
-						!issues.length
-							? 'text-muted-foreground max-sm:size-11 max-sm:p-0'
-							: hasErrors
-								? 'text-action-destructive-foreground hover:text-action-destructive-foreground'
-								: 'text-warning-foreground hover:text-warning-foreground',
-						className
-					)}
-					aria-label={issues.length
-						? `${m.compose_check_before_publishing()} (${issues.length})`
-						: m.compose_check_draft()}
-					data-testid={issues.length ? 'composer-validation-control' : 'composer-check-draft'}
-				>
-					{#if issues.length}
-						<ProtectedIcon icon="warning" class="size-4 shrink-0" />
-						<span class="sm:hidden">{issues.length}</span>
-						<span class="hidden sm:inline">{m.compose_issue_count({ count: issues.length })}</span>
-					{:else}
-						<ThemeIcon role="poll" class="size-4 shrink-0" />
-						<span class="hidden sm:inline">{m.compose_check_draft()}</span>
-					{/if}
-				</Button>
+		<Tip label={issues.length ? '' : m.compose_check_draft()} disabled={open}>
+			{#snippet trigger(tipProps)}
+				<Popover.Trigger {...tipProps}>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							type="button"
+							variant="ghost"
+							size="sm"
+							class={cn(
+								'min-h-9 max-w-full shrink-0 gap-1.5 [@media(pointer:coarse)]:min-h-11',
+								!issues.length
+									? 'size-9 p-0 text-muted-foreground max-md:size-11'
+									: hasErrors
+										? 'text-action-destructive-foreground hover:text-action-destructive-foreground'
+										: 'text-warning-foreground hover:text-warning-foreground',
+								className
+							)}
+							aria-label={issues.length
+								? `${m.compose_check_before_publishing()} (${issues.length})`
+								: m.compose_check_draft()}
+							data-testid={issues.length ? 'composer-validation-control' : 'composer-check-draft'}
+						>
+							{#if issues.length}
+								<ProtectedIcon icon="warning" class="size-4 shrink-0" />
+								<span class="sm:hidden">{issues.length}</span>
+								<span class="hidden sm:inline"
+									>{m.compose_issue_count({ count: issues.length })}</span
+								>
+							{:else}
+								<ThemeIcon role="check" class="size-4 shrink-0" />
+							{/if}
+						</Button>
+					{/snippet}
+				</Popover.Trigger>
 			{/snippet}
-		</Popover.Trigger>
+		</Tip>
 		<Popover.Content
 			onCloseAutoFocus={(event) => {
 				if (selectingIssue) {

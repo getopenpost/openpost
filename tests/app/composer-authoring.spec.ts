@@ -12,6 +12,39 @@ import { randomUUID } from "node:crypto";
 import { execute } from "./database";
 import AxeBuilder from "@axe-core/playwright";
 
+test.describe("sidebar drafts", () => {
+  test("deleting the open draft right after an autosave returns to a new post", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `sidebar-delete-${randomUUID()}@example.com`);
+    await createWorkspace(request, auth.token, "Sidebar delete");
+    await authenticatePage(page, auth.token);
+    await page.addInitScript(() => localStorage.setItem("openpost-sidebar-drafts", "true"));
+    await page.goto("/");
+    const editor = page.getByRole("textbox", { name: "Post text", exact: true });
+    await editor.fill("First version");
+    await expect(page).toHaveURL(/\/publications\//);
+    const draft = page.getByTestId("sidebar-draft-list").getByRole("link");
+    await expect(draft).toContainText("First version");
+
+    // The sidebar list still holds the previous revision for a moment after this save.
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().includes("/publications/") && response.request().method() === "PUT",
+    );
+    await editor.fill("Second version");
+    expect((await saved).ok()).toBe(true);
+    await draft.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(draft).toHaveCount(0);
+    await expectPostText(editor, "");
+  });
+});
+
 test.describe("thread preservation", () => {
   test("an older open editor cannot delete a reply added by another editor", async ({
     page,

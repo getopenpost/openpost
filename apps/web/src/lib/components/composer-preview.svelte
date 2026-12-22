@@ -1,6 +1,26 @@
+<script lang="ts" module>
+	// Loaded once, then rendered synchronously, so switching accounts never flashes a loading state.
+	let previewModule = $state.raw<typeof import('@openpost/social-preview') | null>(null);
+	let previewRequest: Promise<void> | undefined;
+
+	function loadPreview(): Promise<void> {
+		previewRequest ??= import('@openpost/social-preview').then(
+			(module) => {
+				previewModule = module;
+			},
+			(cause) => {
+				previewRequest = undefined;
+				throw cause;
+			}
+		);
+		return previewRequest;
+	}
+</script>
+
 <script lang="ts">
 	import type { PreviewModel, PreviewEditing } from '@openpost/social-preview';
 	import { createQueries } from '@tanstack/svelte-query';
+	import { onMount } from 'svelte';
 
 	import { previewCardURLs, withLinkMetadata, type LinkMetadata } from '#lib/compose-preview.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -9,6 +29,10 @@
 
 	let { model, editor }: { model: PreviewModel; editor?: PreviewEditing } = $props();
 	const labels = $derived(previewLabels());
+	let failed = $state(false);
+	onMount(() => {
+		loadPreview().catch(() => (failed = true));
+	});
 	// Link cards show the linked page's own title and image, as the network scrapes them.
 	// Settle on a URL before reading it, so typing one does not fetch every prefix.
 	const nextCardURLs = $derived(previewCardURLs(model));
@@ -30,11 +54,11 @@
 </script>
 
 <section class="min-w-0" aria-label={m.compose_preview()} data-testid="composer-account-preview">
-	{#await import('@openpost/social-preview')}
-		<p class="py-8 text-center text-sm text-muted-foreground" role="status">{m.common_loading()}</p>
-	{:then module}
-		<module.SocialPreview model={previewModel} {editor} {labels} />
-	{:catch}
+	{#if previewModule}
+		<previewModule.SocialPreview model={previewModel} {editor} {labels} />
+	{:else if failed}
 		<p class="text-sm text-muted-foreground" role="status">{m.preview_load_failed()}</p>
-	{/await}
+	{:else}
+		<p class="sr-only" role="status">{m.common_loading()}</p>
+	{/if}
 </section>

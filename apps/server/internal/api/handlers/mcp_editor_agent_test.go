@@ -226,6 +226,124 @@ func TestEditorPreferencesKeepScopeExplicitRulesAndPinnedStyles(t *testing.T) {
 	}
 }
 
+// callEditorToolAsBrowser calls a tool over JSON-RPC while standing in for the
+// connected browser, which checks the leased request and answers it.
+func callEditorToolAsBrowser(t *testing.T, name string, args map[string]any, result, failure string) (arguments map[string]any, reply map[string]any, content []any) {
+	t.Helper()
+	db := workflowHandlerDB(t)
+	relay := editoragent.NewRelay(db)
+	session, err := relay.Register(t.Context(), "ws", "user", editoragent.RegisterInput{ProjectID: "project", EditorKind: "video"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	leased := make(chan *editoragent.Request, 1)
+	go func() {
+		request, leaseErr := relay.LeaseNext(t.Context(), session.ID, "user", session.Epoch, 10*time.Second)
+		if leaseErr == nil && request != nil {
+			leaseErr = relay.Respond(t.Context(), session.ID, "user", session.Epoch, request.ID, json.RawMessage(result), json.RawMessage(failure), nil)
+		}
+		if leaseErr != nil {
+			request = nil
+		}
+		leased <- request
+	}()
+	args["workspace_id"], args["session_id"] = "ws", session.ID
+	if rpcErr := validateMCPToolArguments(name, args); rpcErr != nil {
+		t.Fatalf("%s rejected valid arguments: %s", name, rpcErr.Message)
+	}
+	called, rpcErr := (&MCPHandler{db: db}).callEditorAgentTool(t.Context(), "user", name, args)
+	if rpcErr != nil {
+		t.Fatalf("%s: %s", name, rpcErr.Message)
+	}
+	request := <-leased
+	if request == nil || request.Operation != name {
+		t.Fatalf("browser leased %+v, want %s", request, name)
+	}
+	if err := json.Unmarshal(request.Arguments, &arguments); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(called)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire struct {
+		Content           []any `json:"content"`
+		StructuredContent struct {
+			Request map[string]any `json:"request"`
+		} `json:"structuredContent"`
+	}
+	if err := json.Unmarshal(encoded, &wire); err != nil {
+		t.Fatal(err)
+	}
+	// The stored receipt keeps what the reply leaves out.
+	stored, err := relay.GetRequest(t.Context(), request.ID, "ws", "user")
+	if err != nil || stored.RequestKey == "" || len(stored.Arguments) < 10 {
+		t.Fatalf("stored receipt lost its request: %+v %v", stored, err)
+	}
+	return arguments, wire.StructuredContent.Request, wire.Content
+}
+
+func TestEditorRepliesDoNotRepeatTheRequest(t *testing.T) {
+	t.Parallel()
+	_, reply, _ := callEditorToolAsBrowser(t, "video_edit", map[string]any{
+		"project_id": "project", "expected_revision": "current", "request_id": "edit-1",
+		"actions": []any{map[string]any{"kind": "text.add", "value": map[string]any{"text": "A long title", "frame": float64(0)}}},
+	}, `{"status":"committed","changed_ids":["title"]}`, `{}`)
+	if len(reply) != 3 || reply["id"] == "" || reply["status"] != "completed" {
+		t.Fatalf("reply = %v, want only id, status and result", reply)
+	}
+	if result := reply["result"].(map[string]any); result["status"] != "committed" {
+		t.Fatalf("result = %v", result)
+	}
+
+	_, failed, _ := callEditorToolAsBrowser(t, "media_library", map[string]any{}, `{}`, `{"code":"stale_revision","message":"Changed"}`)
+	if len(failed) != 3 || failed["status"] != "failed" || failed["error"].(map[string]any)["code"] != "stale_revision" {
+		t.Fatalf("failed reply = %v, want only id, status and error", failed)
+	}
+}
+
+func TestStoryboardAndAudioToolsReachTheConnectedEditor(t *testing.T) {
+	t.Parallel()
+	const jpeg = "/9j/4AAQSkZJRgABAQAAAQABAAD/2w=="
+	arguments, reply, content := callEditorToolAsBrowser(t, "preview_storyboard", map[string]any{
+		"project_id": "project", "expected_revision": "current", "samples": float64(48),
+	}, `{"frames":[10,20],"fps":30,"image_base64":"`+jpeg+`"}`, `{}`)
+	if arguments["samples"] != float64(48) {
+		t.Fatalf("browser arguments = %v", arguments)
+	}
+	if _, leaked := reply["result"].(map[string]any)["image_base64"]; leaked || len(content) != 2 || content[1].(map[string]any)["data"] != jpeg {
+		t.Fatalf("storyboard image must be a content block only: %v %v", reply, content)
+	}
+	arguments, _, _ = callEditorToolAsBrowser(t, "media_storyboard", map[string]any{
+		"media_id": "take", "times_seconds": []any{44.5, 88.3},
+	}, `{"times_seconds":[44.5,88.3],"image_base64":"`+jpeg+`"}`, `{}`)
+	if fmt.Sprint(arguments["times_seconds"]) != "[44.5 88.3]" {
+		t.Fatalf("browser arguments = %v", arguments)
+	}
+	_, reply, _ = callEditorToolAsBrowser(t, "audio_analyze", map[string]any{"media_id": "take"}, `{"status":"running","progress":0.4}`, `{}`)
+	if reply["result"].(map[string]any)["progress"] != 0.4 {
+		t.Fatalf("audio reply = %v", reply)
+	}
+
+	for name, args := range map[string]map[string]any{
+		"media_storyboard":   {"workspace_id": "ws", "session_id": "s", "media_id": "take", "samples": float64(49)},
+		"preview_storyboard": {"workspace_id": "ws", "session_id": "s", "project_id": "p", "expected_revision": "r", "frames": []any{1.5}},
+		"audio_analyze":      {"workspace_id": "ws", "session_id": "s"},
+	} {
+		if validateMCPToolArguments(name, args) == nil {
+			t.Fatalf("%s accepted %v", name, args)
+		}
+	}
+	for _, name := range []string{"preview_storyboard", "audio_analyze"} {
+		if editorAgentKindCompatible(name, "image") || !editorAssistantAllowedOperation("video", name) {
+			t.Fatalf("%s is a Video Editor operation the Assistant can use", name)
+		}
+	}
+	if !editorAgentProjectOperation("preview_storyboard") {
+		t.Fatal("preview_storyboard renders the named project, so project_id must match")
+	}
+}
+
 type editorUsageGenerator func(context.Context, ai.GenerateRequest) (ai.GenerateResult, error)
 
 func (g editorUsageGenerator) Generate(ctx context.Context, r ai.GenerateRequest) (ai.GenerateResult, error) {

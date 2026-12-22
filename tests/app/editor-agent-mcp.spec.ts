@@ -490,19 +490,8 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
     },
     "media_storyboard",
   );
-  expect(storyboard.receipt.result.frames).toHaveLength(3);
-  expect(
-    storyboard.receipt.result.frames.every(
-      (frame: { status: string }) => frame.status === "decoded",
-    ),
-  ).toBe(true);
-  expect(
-    storyboard.receipt.result.frames.every(
-      (frame: { requested_time_seconds: number; source_time_seconds: number }) =>
-        Number.isFinite(frame.requested_time_seconds) && Number.isFinite(frame.source_time_seconds),
-    ),
-  ).toBe(true);
-  expect(storyboard.receipt.result.provenance).toContain("source frames");
+  expect(storyboard.receipt.result.times_seconds).toHaveLength(3);
+  expect(storyboard.receipt.result.failed_times_seconds).toBeUndefined();
   const tone = testToneWAV().toString("base64");
   await page.evaluate(async (encoded) => {
     const root = await navigator.storage.getDirectory();

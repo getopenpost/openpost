@@ -15,6 +15,9 @@ import (
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
+// editorStoryboardMaxSamples matches MAX_STORYBOARD_SAMPLES in the connected editor.
+const editorStoryboardMaxSamples = 48
+
 func editorAgentSchema(fields map[string]any, required ...string) map[string]any {
 	properties := map[string]any{
 		"workspace_id": map[string]any{"type": "string", "minLength": 1},
@@ -110,9 +113,21 @@ func mcpMediaStoryboardTool() mcpOperationDefinition {
 	fields["media_id"] = map[string]any{"type": "string", "minLength": 1}
 	fields["start_seconds"] = map[string]any{"type": "number", "minimum": 0}
 	fields["end_seconds"] = map[string]any{"type": "number", "exclusiveMinimum": 0}
-	fields["samples"] = map[string]any{"type": "integer", "minimum": 2, "maximum": 9}
+	fields["samples"] = map[string]any{"type": "integer", "minimum": 2, "maximum": editorStoryboardMaxSamples, "default": 12, "description": "Frames spread evenly over the range. Use 48 to survey a long recording."}
+	fields["times_seconds"] = map[string]any{"type": "array", "minItems": 1, "maxItems": editorStoryboardMaxSamples, "items": map[string]any{"type": "number", "minimum": 0}, "description": "Exact moments to show instead of start_seconds, end_seconds and samples, for a close check."}
 	return editorAgentTool("media_storyboard", "Sample source video frames",
-		"Decode a 2-9 frame contact sheet from one video source, with exact sample times and coverage. This is source evidence only; unsampled intervals and the edited composition remain unverified.",
+		"Decode up to 48 frames of one video source into a contact sheet, each frame labelled with its time. Returns times_seconds in reading order and failed_times_seconds only when frames could not be decoded. Samples more than 3 seconds apart show the nearest keyframe (keyframe_snapped), which keeps hour-long files quick; times_seconds always shows exact frames. This is source evidence: what happens between samples and in the edited composition stays unverified.",
+		mcpOperationQuery, fields, "session_id", "media_id")
+}
+
+func mcpAudioAnalyzeTool() mcpOperationDefinition {
+	fields := editorAgentSessionField()
+	fields["media_id"] = map[string]any{"type": "string", "minLength": 1}
+	fields["start_seconds"] = map[string]any{"type": "number", "minimum": 0}
+	fields["end_seconds"] = map[string]any{"type": "number", "exclusiveMinimum": 0}
+	fields["cancel"] = map[string]any{"type": "boolean", "description": "Stop the running analysis with these arguments."}
+	return editorAgentTool("audio_analyze", "Measure source audio",
+		"Measure the sound of one source in the connected browser: tempo (bpm, bpm_alternatives when half, double or related tempos also fit, first_downbeat_seconds), loudness (integrated LUFS and a coarse level curve), interval timer beeps, intervals (runs of evenly spaced beeps with period_seconds, start_seconds, end_seconds, count and missing times), and silences and sounds as [start, end] pairs. All times are source seconds. Long files return status running with progress: call again with the same arguments for the result. Results are kept while the tab stays open. Beeps are reported only when one tone clearly repeats, so an empty list does not prove there is no timer.",
 		mcpOperationQuery, fields, "session_id", "media_id")
 }
 
@@ -199,6 +214,19 @@ func mcpEditorPreviewTool() mcpOperationDefinition {
 	fields["page_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Required for Image Editor."}
 	return editorAgentTool("preview_render", "Render actual editor output",
 		"Render one composed video frame or image page with the existing export renderer. Returns a bounded JPEG image content block with exact authored revision and source identity. It does not move the playhead or selection.",
+		mcpOperationQuery, fields, "session_id", "project_id", "expected_revision")
+}
+
+func mcpEditorStoryboardPreviewTool() mcpOperationDefinition {
+	fields := editorAgentSessionField()
+	fields["project_id"] = map[string]any{"type": "string", "minLength": 1}
+	fields["expected_revision"] = map[string]any{"type": "string", "minLength": 1}
+	fields["start_frame"] = map[string]any{"type": "integer", "minimum": 0}
+	fields["end_frame"] = map[string]any{"type": "integer", "minimum": 1, "description": "Exclusive. Defaults to the end of the active sequence."}
+	fields["samples"] = map[string]any{"type": "integer", "minimum": 2, "maximum": editorStoryboardMaxSamples, "default": 12, "description": "Frames spread evenly over the range. Use 48 to check a long edit."}
+	fields["frames"] = map[string]any{"type": "array", "minItems": 1, "maxItems": editorStoryboardMaxSamples, "items": map[string]any{"type": "integer", "minimum": 0}, "description": "Exact active-sequence frames to show instead of start_frame, end_frame and samples."}
+	return editorAgentTool("preview_storyboard", "Sample the finished edit",
+		"Render up to 48 frames of the composed active sequence, with effects, text, timers, captions and transitions, into one contact sheet labelled with timeline time. Uses the same renderer as preview_render at the exact authored revision and does not move the playhead or selection. Returns frames in reading order. A long edit can take longer than one reply: poll editor_work_status with the returned id.",
 		mcpOperationQuery, fields, "session_id", "project_id", "expected_revision")
 }
 
@@ -446,7 +474,7 @@ func mcpEditorHistoryRedoTool() mcpOperationDefinition {
 
 func (h *MCPHandler) checkEditorAgentAccess(ctx context.Context, userID, workspaceID, operation string) *mcpError {
 	level := workspaceaccess.LevelRead
-	if editorAgentEditOperation(operation) || operation == "preview_render" || operation == "preview_audio" {
+	if editorAgentEditOperation(operation) || operation == "preview_render" || operation == "preview_storyboard" || operation == "preview_audio" {
 		level = workspaceaccess.LevelEdit
 	}
 	return h.ensureWorkspaceLevel(ctx, userID, workspaceID, level)
@@ -491,7 +519,7 @@ func (h *MCPHandler) callEditorAgentTool(ctx context.Context, userID, operation 
 		if err != nil {
 			return nil, editorAgentMCPError(err)
 		}
-		return editorAgentToolResult(map[string]any{"request": request}), nil
+		return editorAgentRequestResult(request), nil
 	}
 	return callConnectedEditorTool(ctx, relay, workspaceID, userID, operation, args)
 }
@@ -507,7 +535,7 @@ func editorAgentEditOperation(operation string) bool {
 
 func editorAgentProjectOperation(operation string) bool {
 	switch operation {
-	case "export_status", "export_preflight", "preview_render", "preview_audio":
+	case "export_status", "export_preflight", "preview_render", "preview_storyboard", "preview_audio":
 		return true
 	case "project_create", "project_open":
 		// They name the project to create or open, not the one the tab shows.
@@ -519,7 +547,7 @@ func editorAgentProjectOperation(operation string) bool {
 
 func editorAgentKindCompatible(operation, kind string) bool {
 	switch operation {
-	case "video_edit", "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "editor_commands", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_audio", "export_preflight":
+	case "video_edit", "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "editor_commands", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_storyboard", "preview_audio", "export_preflight":
 		return kind == "video"
 	case "image_edit", "image_inspect":
 		return kind == "image"
@@ -567,39 +595,74 @@ func callConnectedEditorTool(ctx context.Context, relay *editoragent.Relay, work
 			return nil, editorAgentMCPError(err)
 		}
 	}
-	return editorAgentToolResult(map[string]any{"request": request}), nil
+	return editorAgentRequestResult(request), nil
+}
+
+// editorAgentReply is what an MCP client reads of a relay request. The caller
+// already has its arguments and ids, so repeating them would only cost tokens.
+// The stored request keeps every field for retries and audits.
+type editorAgentReply struct {
+	ID     string          `json:"id"`
+	Status string          `json:"status"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  json.RawMessage `json:"error,omitempty"`
+}
+
+func (r editorAgentReply) pending() bool {
+	return r.Status == "queued" || r.Status == "leased" || r.Status == "cancel_requested"
+}
+
+// editorAgentReplyField drops the empty object the relay stores for an unset field.
+func editorAgentReplyField(value json.RawMessage) json.RawMessage {
+	if trimmed := strings.TrimSpace(string(value)); trimmed == "" || trimmed == "{}" || trimmed == "null" {
+		return nil
+	}
+	return value
+}
+
+// editorAgentRequestResult wraps a relay request for an MCP client and moves
+// its image or audio evidence into content blocks.
+func editorAgentRequestResult(request *editoragent.Request) map[string]any {
+	reply := editorAgentReply{
+		ID: request.ID, Status: request.Status,
+		Result: editorAgentReplyField(request.Result), Error: editorAgentReplyField(request.Error),
+	}
+	if reply.pending() {
+		wrapped := editorAgentToolResult(map[string]any{"request": reply})
+		wrapped["content"] = []mcpContent{{Type: "text", Text: "The editor is still working. Read the result with editor_work_status and this request id."}}
+		return wrapped
+	}
+	content := []mcpContent{}
+	var result map[string]any
+	if request.Status == "completed" && json.Unmarshal(request.Result, &result) == nil {
+		if encoded, ok := result["image_base64"].(string); ok {
+			delete(result, "image_base64")
+			bytes, err := base64.StdEncoding.DecodeString(encoded)
+			if err == nil && len(bytes) <= 768*1024 && http.DetectContentType(bytes) == "image/jpeg" {
+				content = append(content, mcpContent{Type: "image", Data: encoded, MimeType: "image/jpeg"})
+			} else {
+				result["image_error"] = "preview image could not be validated"
+			}
+		}
+		if encoded, ok := result["audio_base64"].(string); ok {
+			delete(result, "audio_base64")
+			bytes, err := base64.StdEncoding.DecodeString(encoded)
+			if err == nil && len(bytes) >= 44 && len(bytes) <= 1024*1024 && string(bytes[:4]) == "RIFF" && string(bytes[8:12]) == "WAVE" {
+				content = append(content, mcpContent{Type: "audio", Data: encoded, MimeType: "audio/wav"})
+			} else {
+				result["audio_error"] = "preview audio could not be validated"
+			}
+		}
+		reply.Result, _ = json.Marshal(result)
+	}
+	wrapped := editorAgentToolResult(map[string]any{"request": reply})
+	wrapped["content"] = append(wrapped["content"].([]mcpContent), content...)
+	return wrapped
 }
 
 func editorAgentToolResult(output map[string]any) map[string]any {
-	content := []mcpContent{{Type: "text", Text: "Editor operation result is in structuredContent."}}
-	if request, ok := output["request"].(*editoragent.Request); ok && request.Status == "completed" {
-		var result map[string]any
-		if json.Unmarshal(request.Result, &result) == nil {
-			if encoded, ok := result["image_base64"].(string); ok {
-				delete(result, "image_base64")
-				bytes, err := base64.StdEncoding.DecodeString(encoded)
-				if err == nil && len(bytes) <= 768*1024 && http.DetectContentType(bytes) == "image/jpeg" {
-					content = append(content, mcpContent{Type: "image", Data: encoded, MimeType: "image/jpeg"})
-				} else {
-					result["image_error"] = "preview image could not be validated"
-				}
-			}
-			if encoded, ok := result["audio_base64"].(string); ok {
-				delete(result, "audio_base64")
-				bytes, err := base64.StdEncoding.DecodeString(encoded)
-				if err == nil && len(bytes) >= 44 && len(bytes) <= 1024*1024 && string(bytes[:4]) == "RIFF" && string(bytes[8:12]) == "WAVE" {
-					content = append(content, mcpContent{Type: "audio", Data: encoded, MimeType: "audio/wav"})
-				} else {
-					result["audio_error"] = "preview audio could not be validated"
-				}
-			}
-			cloned := *request
-			cloned.Result, _ = json.Marshal(result)
-			output["request"] = &cloned
-		}
-	}
 	return map[string]any{
-		"content":           content,
+		"content":           []mcpContent{{Type: "text", Text: "Editor operation result is in structuredContent."}},
 		"structuredContent": output,
 	}
 }

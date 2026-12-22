@@ -20,8 +20,8 @@ Assistants discover the exact input schema from the server, so this page is for 
 | [Media](#media)                                                    | 7     |
 | [Tracked links](#tracked-links)                                    | 6     |
 | [Editor sessions and projects](#editor-sessions-and-projects)      | 12    |
-| [Video editing](#video-editing)                                    | 10    |
-| [Source media analysis](#source-media-analysis)                    | 13    |
+| [Video editing](#video-editing)                                    | 11    |
+| [Source media analysis](#source-media-analysis)                    | 14    |
 | [Image editing](#image-editing)                                    | 2     |
 | [Library, styles and preferences](#library-styles-and-preferences) | 13    |
 | [Help and links](#help-and-links)                                  | 2     |
@@ -1136,6 +1136,7 @@ Read the timeline and transcript, change the edit, preview it, and export.
 | [`transcript_inspect`](#transcript_inspect) | Read   | Read a page of transcript words of the clips on the active sequence, mapped through trims: stable word ids for speech.removeWords, source seconds and sequence frames.                                                                 |
 | [`video_edit`](#video_edit)                 | Full   | Apply up to 50 edits to the open Video Editor atomically, as one history entry.                                                                                                                                                        |
 | [`preview_render`](#preview_render)         | Read   | Render one composed video frame or image page with the existing export renderer.                                                                                                                                                       |
+| [`preview_storyboard`](#preview_storyboard) | Read   | Render up to 48 frames of the composed active sequence, with effects, text, timers, captions and transitions, into one contact sheet labelled with timeline time.                                                                      |
 | [`preview_audio`](#preview_audio)           | Read   | Render up to four seconds of the actual timeline audio mix as bounded WAV content at the exact authored revision.                                                                                                                      |
 | [`export_preflight`](#export_preflight)     | Read   | Plan a Video Editor export with the same options export_start takes, without exporting.                                                                                                                                                |
 | [`export_start`](#export_start)             | Full   | Start an asynchronous export of the exact authored revision.                                                                                                                                                                           |
@@ -1212,6 +1213,23 @@ Access: Read.
 | `workspace_id` (required)      | string  |                                                       |
 | `frame`                        | integer | Required for Video Editor, in active-sequence frames. |
 | `page_id`                      | string  | Required for Image Editor.                            |
+
+### preview_storyboard
+
+**Sample the finished edit.** Render up to 48 frames of the composed active sequence, with effects, text, timers, captions and transitions, into one contact sheet labelled with timeline time. Uses the same renderer as preview_render at the exact authored revision and does not move the playhead or selection. Returns frames in reading order. A long edit can take longer than one reply: poll editor_work_status with the returned id.
+
+Access: Read.
+
+| Argument                       | Type      | Description                                                                         |
+| ------------------------------ | --------- | ----------------------------------------------------------------------------------- |
+| `expected_revision` (required) | string    |                                                                                     |
+| `project_id` (required)        | string    |                                                                                     |
+| `session_id` (required)        | string    |                                                                                     |
+| `workspace_id` (required)      | string    |                                                                                     |
+| `end_frame`                    | integer   | Exclusive. Defaults to the end of the active sequence.                              |
+| `frames`                       | integer[] | Exact active-sequence frames to show instead of start_frame, end_frame and samples. |
+| `samples`                      | integer   | Frames spread evenly over the range. Use 48 to check a long edit.                   |
+| `start_frame`                  | integer   |                                                                                     |
 
 ### preview_audio
 
@@ -1303,21 +1321,22 @@ Access: Full.
 
 Transcribe and analyze source footage so an agent can find the right moment.
 
-| Tool                                              | Access | What it does                                                                                                                                          |
-| ------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`media_library`](#media_library)                 | Read   | List all imported source media in the connected Video Project, including assets not yet on the timeline.                                              |
-| [`media_inspect`](#media_inspect)                 | Read   | Read one source's metadata and a bounded page of available source transcript words.                                                                   |
-| [`media_search`](#media_search)                   | Read   | Search available transcripts across all project media, including sources not on the timeline.                                                         |
-| [`media_analyze`](#media_analyze)                 | Full   | Start the Video Editor's existing local source-transcription job for an audio or video asset.                                                         |
-| [`media_analysis_status`](#media_analysis_status) | Read   | Read the connected Video Editor's transcription job state, analysis version, and word count.                                                          |
-| [`media_analysis_cancel`](#media_analysis_cancel) | Full   | Cancel the running source transcription for this media in the connected Video Editor.                                                                 |
-| [`media_frame`](#media_frame)                     | Read   | Decode one bounded JPEG frame from source media before timeline effects and composition.                                                              |
-| [`media_storyboard`](#media_storyboard)           | Read   | Decode a 2-9 frame contact sheet from one video source, with exact sample times and coverage.                                                         |
-| [`scene_analyze`](#scene_analyze)                 | Full   | Start the Video Editor's existing cancellable, device-local scene detection and captioning job for a named video or image source.                     |
-| [`scene_analysis_status`](#scene_analysis_status) | Read   | Read source-scene analysis progress, version, scene count, caption coverage, and errors for one project source.                                       |
-| [`scene_analysis_cancel`](#scene_analysis_cancel) | Full   | Cancel the running source-scene analysis on the connected device.                                                                                     |
-| [`scene_search`](#scene_search)                   | Read   | Rank cached source-scene captions by keyword and fuzzy text.                                                                                          |
-| [`scene_inspect`](#scene_inspect)                 | Read   | Read a bounded page of detected source scenes with exact source ranges, representative sample times, captions where available, and analysis coverage. |
+| Tool                                              | Access | What it does                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`media_library`](#media_library)                 | Read   | List all imported source media in the connected Video Project, including assets not yet on the timeline.                                                                                                                                                                                                                                                                                                  |
+| [`media_inspect`](#media_inspect)                 | Read   | Read one source's metadata and a bounded page of available source transcript words.                                                                                                                                                                                                                                                                                                                       |
+| [`media_search`](#media_search)                   | Read   | Search available transcripts across all project media, including sources not on the timeline.                                                                                                                                                                                                                                                                                                             |
+| [`media_analyze`](#media_analyze)                 | Full   | Start the Video Editor's existing local source-transcription job for an audio or video asset.                                                                                                                                                                                                                                                                                                             |
+| [`media_analysis_status`](#media_analysis_status) | Read   | Read the connected Video Editor's transcription job state, analysis version, and word count.                                                                                                                                                                                                                                                                                                              |
+| [`media_analysis_cancel`](#media_analysis_cancel) | Full   | Cancel the running source transcription for this media in the connected Video Editor.                                                                                                                                                                                                                                                                                                                     |
+| [`media_frame`](#media_frame)                     | Read   | Decode one bounded JPEG frame from source media before timeline effects and composition.                                                                                                                                                                                                                                                                                                                  |
+| [`media_storyboard`](#media_storyboard)           | Read   | Decode up to 48 frames of one video source into a contact sheet, each frame labelled with its time.                                                                                                                                                                                                                                                                                                       |
+| [`audio_analyze`](#audio_analyze)                 | Read   | Measure the sound of one source in the connected browser: tempo (bpm, bpm_alternatives when half, double or related tempos also fit, first_downbeat_seconds), loudness (integrated LUFS and a coarse level curve), interval timer beeps, intervals (runs of evenly spaced beeps with period_seconds, start_seconds, end_seconds, count and missing times), and silences and sounds as [start, end] pairs. |
+| [`scene_analyze`](#scene_analyze)                 | Full   | Start the Video Editor's existing cancellable, device-local scene detection and captioning job for a named video or image source.                                                                                                                                                                                                                                                                         |
+| [`scene_analysis_status`](#scene_analysis_status) | Read   | Read source-scene analysis progress, version, scene count, caption coverage, and errors for one project source.                                                                                                                                                                                                                                                                                           |
+| [`scene_analysis_cancel`](#scene_analysis_cancel) | Full   | Cancel the running source-scene analysis on the connected device.                                                                                                                                                                                                                                                                                                                                         |
+| [`scene_search`](#scene_search)                   | Read   | Rank cached source-scene captions by keyword and fuzzy text.                                                                                                                                                                                                                                                                                                                                              |
+| [`scene_inspect`](#scene_inspect)                 | Read   | Read a bounded page of detected source scenes with exact source ranges, representative sample times, captions where available, and analysis coverage.                                                                                                                                                                                                                                                     |
 
 ### media_library
 
@@ -1412,18 +1431,34 @@ Access: Read.
 
 ### media_storyboard
 
-**Sample source video frames.** Decode a 2-9 frame contact sheet from one video source, with exact sample times and coverage. This is source evidence only; unsampled intervals and the edited composition remain unverified. Returns structured operation data in the structured result.
+**Sample source video frames.** Decode up to 48 frames of one video source into a contact sheet, each frame labelled with its time. Returns times_seconds in reading order and failed_times_seconds only when frames could not be decoded. Samples more than 3 seconds apart show the nearest keyframe (keyframe_snapped), which keeps hour-long files quick; times_seconds always shows exact frames. This is source evidence: what happens between samples and in the edited composition stays unverified.
 
 Access: Read.
 
-| Argument                  | Type    | Description |
-| ------------------------- | ------- | ----------- |
-| `media_id` (required)     | string  |             |
-| `session_id` (required)   | string  |             |
-| `workspace_id` (required) | string  |             |
-| `end_seconds`             | number  |             |
-| `samples`                 | integer |             |
-| `start_seconds`           | number  |             |
+| Argument                  | Type     | Description                                                                                 |
+| ------------------------- | -------- | ------------------------------------------------------------------------------------------- |
+| `media_id` (required)     | string   |                                                                                             |
+| `session_id` (required)   | string   |                                                                                             |
+| `workspace_id` (required) | string   |                                                                                             |
+| `end_seconds`             | number   |                                                                                             |
+| `samples`                 | integer  | Frames spread evenly over the range. Use 48 to survey a long recording.                     |
+| `start_seconds`           | number   |                                                                                             |
+| `times_seconds`           | number[] | Exact moments to show instead of start_seconds, end_seconds and samples, for a close check. |
+
+### audio_analyze
+
+**Measure source audio.** Measure the sound of one source in the connected browser: tempo (bpm, bpm_alternatives when half, double or related tempos also fit, first_downbeat_seconds), loudness (integrated LUFS and a coarse level curve), interval timer beeps, intervals (runs of evenly spaced beeps with period_seconds, start_seconds, end_seconds, count and missing times), and silences and sounds as [start, end] pairs. All times are source seconds. Long files return status running with progress: call again with the same arguments for the result. Results are kept while the tab stays open. Beeps are reported only when one tone clearly repeats, so an empty list does not prove there is no timer.
+
+Access: Read.
+
+| Argument                  | Type    | Description                                     |
+| ------------------------- | ------- | ----------------------------------------------- |
+| `media_id` (required)     | string  |                                                 |
+| `session_id` (required)   | string  |                                                 |
+| `workspace_id` (required) | string  |                                                 |
+| `cancel`                  | boolean | Stop the running analysis with these arguments. |
+| `end_seconds`             | number  |                                                 |
+| `start_seconds`           | number  |                                                 |
 
 ### scene_analyze
 

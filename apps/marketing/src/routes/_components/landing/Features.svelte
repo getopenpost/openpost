@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { reveal, STAGGER_MS } from '../motion/reveal';
-	import EditorCard from './EditorCard.svelte';
 	import Terminal from './Terminal.svelte';
 	import AnalyticsTile from './tiles/AnalyticsTile.svelte';
 	import CalendarTile from './tiles/CalendarTile.svelte';
+	import ImageTile from './tiles/ImageTile.svelte';
 	import InboxTile from './tiles/InboxTile.svelte';
+	import VideoTile from './tiles/VideoTile.svelte';
 	import WorkflowTile from './tiles/WorkflowTile.svelte';
 
 	/** `at` picks the stretch of coast behind each window. */
@@ -43,20 +45,31 @@
 		{/each}
 	</ul>
 
-	<div use:reveal><EditorCard /></div>
-
-	<ul class="pair">
+	<ul class="pair editors">
 		<li use:reveal>
-			<div class="wall" style:--at="0% 74%">
-				<div class="window whole"><WorkflowTile /></div>
+			<div class="wall evening" style:--at="30% 52%">
+				<div class="window"><VideoTile /></div>
 			</div>
 			{@render words(
-				'Turn every release into a draft you approve',
-				'Start from a GitHub release, an RSS feed, or a schedule.',
-				'https://openpo.st/docs/workflows'
+				'Cut and caption the video before you post',
+				'The Video Editor is free in your browser, with no account and no watermark.',
+				resolve('/tools/[slug]', { slug: 'social-media-video-editor' })
 			)}
 		</li>
 		<li use:reveal={{ delay: STAGGER_MS }}>
+			<div class="wall" style:--at="88% 62%">
+				<div class="window"><ImageTile /></div>
+			</div>
+			{@render words(
+				'Make the image to go with it',
+				'The Image Editor is free too.',
+				resolve('/tools/[slug]', { slug: 'social-media-image-editor' })
+			)}
+		</li>
+	</ul>
+
+	<ul class="pair machines">
+		<li use:reveal>
 			<div class="wall evening" style:--at="56% 58%">
 				<div class="window"><Terminal /></div>
 			</div>
@@ -66,11 +79,21 @@
 				'https://openpo.st/docs/automate'
 			)}
 		</li>
+		<li use:reveal={{ delay: STAGGER_MS }}>
+			<div class="wall" style:--at="0% 74%">
+				<div class="window whole"><WorkflowTile /></div>
+			</div>
+			{@render words(
+				'Turn big releases into posts you approve',
+				'Start from a GitHub release, an RSS feed, or a schedule, and add your own conditions.',
+				'https://openpo.st/docs/workflows'
+			)}
+		</li>
 	</ul>
 </section>
 
 {#snippet words(title: string, text: string, href: string)}
-	<a class="words" {href} data-sveltekit-reload>
+	<a class="words" {href} data-sveltekit-reload={href.startsWith('https:') || undefined}>
 		<h2>{title}</h2>
 		<p>{text}</p>
 	</a>
@@ -97,9 +120,15 @@
 		border-radius: var(--landing-radius);
 		background: url('/assets/marketing/coast-morning-1344.webp') var(--at) / auto 260%;
 	}
+	.editors .wall {
+		height: 28rem;
+	}
 	@media (max-width: 43.99rem) {
-		.wall.evening {
+		.machines .wall.evening {
 			height: 18rem;
+		}
+		.machines .wall:not(.evening) {
+			height: 31rem;
 		}
 	}
 	.wall.evening,
@@ -117,7 +146,7 @@
 			0 1.5rem 3rem -0.5rem color-mix(in oklab, var(--art-shade) 45%, transparent);
 	}
 	.window.whole {
-		bottom: 2.75rem;
+		inset: 1.75rem 1rem;
 		border-radius: 0.875rem;
 	}
 	.words {
@@ -153,8 +182,23 @@
 		.pair {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
+		.machines .wall {
+			height: 31rem;
+		}
 	}
 	@media (min-width: 60rem) {
+		.editors {
+			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		}
+		.editors .wall {
+			height: 34rem;
+		}
+		.machines {
+			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+		}
+		.machines .wall {
+			height: 25rem;
+		}
 		.daily {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}

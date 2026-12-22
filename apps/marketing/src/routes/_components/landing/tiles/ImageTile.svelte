@@ -12,9 +12,14 @@
 	type Spot = { x: number; y: number };
 	const looks = ['Original', 'Warm', 'Mono', 'Dither'] as const;
 	type Look = (typeof looks)[number];
-	const placed: Record<Layer, Spot> = { title: { x: 50, y: 21 }, sticker: { x: 79, y: 83 } };
-	const loose: Record<Layer, Spot> = { title: { x: 41, y: 38 }, sticker: { x: 30, y: 72 } };
-	const names: Record<Layer, string> = { title: 'title', sticker: 'sticker' };
+	const placed = {
+		title: { x: 50, y: 21 },
+		sticker: { x: 79, y: 83 }
+	} satisfies Record<Layer, Spot>;
+	const loose = {
+		title: { x: 41, y: 38 },
+		sticker: { x: 30, y: 72 }
+	} satisfies Record<Layer, Spot>;
 	/** How close, in percent, a layer has to be to the middle to snap to it. */
 	const SNAP = 3;
 	const CROP = 0.62;
@@ -195,7 +200,7 @@
 				class:held={held === layer}
 				style:left="{spots[layer].x}%"
 				style:top="{spots[layer].y}%"
-				aria-label="Move the sample {names[layer]}. Drag it or use the arrow keys."
+				aria-label="Move the sample {layer}. Drag it or use the arrow keys."
 				onpointerdown={(event) => grab(event, layer)}
 				onkeydown={(event) => nudge(event, layer)}
 			>

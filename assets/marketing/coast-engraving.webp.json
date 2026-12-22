@@ -1,0 +1,6 @@
+{
+  "prompt": "Fine 19th-century wood engraving illustration of rugged Atlantic coastal headlands and layered coastal hills, rendered exclusively in crisp warm cream-white (#FAF8F4) engraved lines on a completely pure flat near-black (#0E0C0A) background. The rocky coastal promontory and layered sea cliffs run along the bottom 60 percent of the image: tallest and densest on the left side, stepping gradually downward across layered headlands toward the right where the engraved linework thins, breaks apart, and dissolves naturally into pure flat black before the right edge. Dense, masterfully sculpted parallel hatching and cross-hatching models the cliff rock faces, rolling coastal slopes, and faint calm water lines at the very base. The entire upper sky above the headlands is completely empty, solid pure flat #0E0C0A black with zero stars, zero clouds, zero texture, and zero stray marks. Pure monochrome cream-white ink lines on flat black only. Strictly no border, no frame, no signature, no text, no letters, no watermarks.",
+  "tool": "generate_image (Nano Banana)",
+  "edits": "Upscaled locally with Real-ESRGAN, with the near-black background clipped to flat black.",
+  "createdAt": "2026-12-22"
+}

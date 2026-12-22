@@ -9,49 +9,37 @@
 		managedTrialNote
 	} from '../../_marketing';
 	import ProductTour from '../ProductTour.svelte';
-	import HeroScene from './HeroScene.svelte';
-
-	let intro = $state<HTMLElement>();
-	let introHeight = $state(500);
-	let roll = $state(0);
-	let viewport = $state(1440);
-	const compact = $derived(viewport < 960);
-	// The waterline sits in the gap between the signup action and the product window.
-	const horizon = $derived(introHeight + (compact ? 170 : 24));
+	import Landscape from './Landscape.svelte';
 </script>
 
-<svelte:window bind:innerWidth={viewport} />
-
 <section class="hero" aria-labelledby="hero-title">
-	<div class="night dark" style:--night="{horizon + 300}px"><HeroScene {horizon} {roll} /></div>
-	<div class="intro marketing-shell dark" bind:this={intro} bind:clientHeight={introHeight}>
+	<div class="intro marketing-shell">
 		<h1 id="hero-title" class="enter enter-solid" style="--enter-index: 0">
-			You build it.<br />We post it.
+			Social media scheduling for people who have other things to do
 		</h1>
 		<p class="lead enter enter-solid" style="--enter-index: 1">
-			Write one update. OpenPost fits it to {availableChannelCount} channels, then schedules and publishes
-			it.
+			Write one update. OpenPost adapts it for up to {availableChannelCount} channels and schedules it
+			for you.
 		</p>
 		<div class="actions enter" style="--enter-index: 2">
-			<span onpointerenter={() => (roll += 1)} role="presentation">
-				<Button
-					href={managedSignupUrl}
-					variant="focal"
-					size="lg"
-					class="marketing-cta hero-cta"
-					aria-describedby="trial-terms"
-				>
-					Start your free trial <ArrowRight data-icon="inline-end" />
-				</Button>
-			</span>
-			<a href={demoVideoUrl} class="focus-ring marketing-link" target="_blank" rel="noreferrer">
+			<Button
+				href={managedSignupUrl}
+				variant="focal"
+				size="lg"
+				class="marketing-cta"
+				aria-describedby="trial-terms"
+			>
+				Start your free trial <ArrowRight data-icon="inline-end" />
+			</Button>
+			<a href={demoVideoUrl} class="focus-ring watch" target="_blank" rel="noreferrer">
 				<Play size={16} aria-hidden="true" /> Watch demo
 			</a>
 		</div>
 		<p id="trial-terms" class="trial-note enter" style="--enter-index: 3">{managedTrialNote}</p>
 	</div>
-	<div class="stage marketing-shell">
-		<div class="window"><ProductTour /></div>
+	<div class="stage">
+		<Landscape />
+		<div class="window enter" style="--enter-index: 4"><ProductTour /></div>
 	</div>
 </section>
 
@@ -60,78 +48,78 @@
 		position: relative;
 		isolation: isolate;
 		overflow-x: clip;
-	}
-	/* A window onto the night, in both schemes. */
-	.night {
-		position: absolute;
-		z-index: -1;
-		inset: 0 var(--landing-inset) auto;
-		height: var(--night);
-		overflow: clip;
-		border-radius: var(--landing-radius);
-		background: #0a0d17;
+		/* The sky runs under the navigation. */
+		margin-top: -4rem;
+		padding-top: 4rem;
+		padding-bottom: clamp(4rem, 7vw, 6rem);
 	}
 	.intro {
-		padding-top: clamp(3rem, 10vh, 7rem);
-		color: #fff4e0;
-	}
-	/* The panel is inset, so the words step in from its edge. */
-	@media (max-width: 959px) {
-		.intro > :global(*) {
-			margin-inline: 0.75rem;
-		}
+		display: grid;
+		justify-items: center;
+		padding-top: clamp(2.5rem, 8vh, 5rem);
+		text-align: center;
 	}
 	h1 {
-		font-size: clamp(3.25rem, 8.4vw, 7.25rem);
-		font-weight: 600;
-		line-height: 0.94;
-		letter-spacing: -0.045em;
+		max-width: 22ch;
+		font-size: clamp(2.375rem, 4.6vw, 4rem);
+		font-weight: 550;
+		line-height: 1.04;
+		letter-spacing: -0.038em;
+		text-wrap: balance;
 	}
 	.lead {
-		max-width: 36ch;
-		margin-top: 1.5rem;
+		max-width: 40ch;
+		margin-top: 1.375rem;
 		font-size: clamp(1.0625rem, 1.5vw, 1.25rem);
 		line-height: 1.5;
 		text-wrap: balance;
+		color: color-mix(in oklab, var(--foreground) 78%, transparent);
 	}
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.75rem 1.5rem;
+		justify-content: center;
+		gap: 0.75rem 1.25rem;
 		margin-top: 1.75rem;
+	}
+	.watch {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		padding-inline: 0.5rem;
+		border-radius: 0.5rem;
+		font-size: 0.9375rem;
+		font-weight: 550;
+	}
+	.watch:hover {
+		text-decoration: underline;
+		text-underline-offset: 5px;
 	}
 	.trial-note {
 		margin-top: 0.75rem;
 		font-size: 0.875rem;
+		color: color-mix(in oklab, var(--foreground) 80%, transparent);
+	}
+	/* The evening glow is brightest here. */
+	:global(.dark) .trial-note {
+		color: var(--foreground);
 	}
 	.stage {
-		padding-top: 7.5rem;
-		padding-bottom: 6rem;
-		perspective: 1600px;
+		position: relative;
+		width: min(100% - 2rem, 70rem);
+		margin: clamp(4.5rem, 11vh, 7rem) auto 0;
 	}
-	/* The product window leans back like a deck and stands up as it scrolls into view. */
-	@supports (animation-timeline: scroll()) {
-		@media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
-			.window {
-				transform-origin: 50% 0;
-				animation: stand-up linear both;
-				animation-timeline: scroll(root);
-				animation-range: 0 26rem;
-			}
-		}
+	.window :global(.product-tour) {
+		border-color: color-mix(in oklab, var(--art-shade) 14%, transparent);
+		box-shadow:
+			0 1px 2px color-mix(in oklab, var(--art-shade) 10%, transparent),
+			0 2.5rem 5rem -1.5rem color-mix(in oklab, var(--art-shade) 32%, transparent);
 	}
-	@keyframes stand-up {
-		from {
-			transform: rotateX(16deg) scale(0.965);
-		}
-		to {
-			transform: none;
-		}
-	}
-	@media (max-width: 959px) {
+	@media (min-width: 40rem) {
 		.stage {
-			padding-top: 17rem;
+			width: min(100% - 3rem, 70rem);
 		}
 	}
 </style>

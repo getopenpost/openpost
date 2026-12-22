@@ -8,12 +8,15 @@
 	import { loadStarCount } from '../GitHubStarPill.svelte';
 	import { reveal } from '../motion/reveal';
 	import { createStars, drawSky, type SkyView } from './sky';
+	import { createWater, WATER_TOP } from './water';
 
 	/** Trails drawn until the real count arrives. The caption only ever shows the real one. */
 	const PLACEHOLDER = 1200;
 	let panel: HTMLElement;
 	let copy: HTMLElement;
-	let coast: HTMLImageElement;
+	let coast: HTMLElement;
+	let art: HTMLImageElement;
+	let sea: HTMLCanvasElement;
 	let sky: HTMLCanvasElement;
 	let count = $state<number | null>(null);
 	let wishing = $state(false);
@@ -22,6 +25,7 @@
 		const context = sky.getContext('2d');
 		if (!context) return;
 		const still = prefersReducedMotion();
+		const water = createWater(sea, art);
 		let stars = createStars(PLACEHOLDER);
 		const view: SkyView = {
 			time: 0,
@@ -47,6 +51,7 @@
 					? Math.min(1, view.wish + (still ? 1 : delta / 0.9))
 					: Math.max(0, view.wish - (still ? 1 : delta * 3));
 				paint();
+				water?.draw(time);
 			},
 			{ target: panel, fps: 40 }
 		);
@@ -62,8 +67,16 @@
 			};
 			view.art = { top: coast.offsetTop, height: coast.offsetHeight };
 			paint();
+			fill();
 		});
+		/** The sea waits for its picture. Until then the engraving shows its own still water. */
+		const fill = () => {
+			if (!art.complete || !art.naturalWidth) return;
+			water?.resize(coast.offsetWidth, coast.offsetHeight, Math.min(2, devicePixelRatio || 1));
+			water?.draw(view.time);
+		};
 		resized.observe(panel);
+		art.addEventListener('load', fill);
 		let gone = false;
 		void loadStarCount().then((value) => {
 			if (gone || !value) return;
@@ -75,6 +88,7 @@
 			gone = true;
 			loop.destroy();
 			resized.disconnect();
+			art.removeEventListener('load', fill);
 		};
 	});
 </script>
@@ -110,17 +124,20 @@
 				>
 			</div>
 		</div>
-		<img
-			bind:this={coast}
-			class="coast"
-			src="/assets/marketing/coast-engraving.webp"
-			srcset="/assets/marketing/coast-engraving-1344.webp 1344w, /assets/marketing/coast-engraving.webp 2688w"
-			sizes="100vw"
-			alt=""
-			width="2688"
-			height="1512"
-			loading="lazy"
-		/>
+		<div class="coast" bind:this={coast}>
+			<img
+				bind:this={art}
+				src="/assets/marketing/coast-engraving.webp"
+				srcset="/assets/marketing/coast-engraving-1344.webp 1344w, /assets/marketing/coast-engraving.webp 2688w"
+				sizes="100vw"
+				alt=""
+				width="2688"
+				height="1512"
+				loading="lazy"
+			/>
+			<canvas class="sea" bind:this={sea} style:top="{WATER_TOP * 100}%" aria-hidden="true"
+			></canvas>
+		</div>
 		{#if count}
 			<p class="count">
 				<strong>{(count + (wishing ? 1 : 0)).toLocaleString('en')}</strong>
@@ -143,13 +160,22 @@
 		color: #fff6ea;
 	}
 	.coast {
-		display: block;
+		position: relative;
 		width: 150%;
-		max-width: none;
-		height: auto;
 		/* The sky above the cliffs is empty, so the words can use it. */
 		margin-top: -22%;
 		mix-blend-mode: lighten;
+	}
+	.coast img {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.sea {
+		position: absolute;
+		inset-inline: 0;
+		width: 100%;
+		height: 25.5%;
 	}
 	.copy {
 		position: relative;
@@ -165,9 +191,18 @@
 	}
 	.count {
 		position: absolute;
+		z-index: 1;
 		inset: auto 1.25rem 1rem auto;
 		display: grid;
 		justify-items: end;
+	}
+	/* Calm water behind the words. */
+	.count::before {
+		position: absolute;
+		z-index: -1;
+		inset: -2.5rem -4rem -3rem;
+		background: radial-gradient(closest-side, #0c0c0a 45%, transparent);
+		content: '';
 	}
 	.count strong {
 		font-size: clamp(2rem, 4vw, 3.5rem);

@@ -62,31 +62,42 @@
 </script>
 
 <footer class="marketing-footer">
-	<div class="footer-sendoff marketing-shell">
-		<div class="sendoff-copy">
-			<h2>Go make something<br /><HeroAccent>worth sharing.</HeroAccent></h2>
-			<Button href={managedSignupUrl} size="lg" class="marketing-cta"
-				>Start your free trial <ArrowRight data-icon="inline-end" /></Button
-			>
-			<p class="sendoff-proof">
-				<span>{managedTrialNote}</span>
-				<span class="dot" aria-hidden="true"></span>
-				<span class="sendoff-star"><GitHubStarPill label="Open source on GitHub" /></span>
-			</p>
+	<!-- The coast from the top of the home page. The plane flies over it, and its hills become the footer. -->
+	<div class="footer-air">
+		<div class="footer-coast" aria-hidden="true">
+			<ThemeImage
+				lightSrc="/assets/marketing/coast-morning-1344.webp"
+				darkSrc="/assets/marketing/coast-evening-1344.webp"
+				alt=""
+				width={1344}
+				height={756}
+			/>
+			<DitherFade side="bottom" size="46%" color="--marketing-mint" />
 		</div>
-		<img
-			class="paper-plane"
-			src="/assets/marketing/paper-plane.webp"
-			alt=""
-			width="1000"
-			height="667"
-			loading="lazy"
-			use:paperPlane
-		/>
+		<div class="footer-sendoff marketing-shell">
+			<div class="sendoff-copy">
+				<h2>Go make something<br /><HeroAccent>worth sharing.</HeroAccent></h2>
+				<Button href={managedSignupUrl} size="lg" class="marketing-cta"
+					>Start your free trial <ArrowRight data-icon="inline-end" /></Button
+				>
+				<p class="sendoff-proof">
+					<span>{managedTrialNote}</span>
+					<span class="dot" aria-hidden="true"></span>
+					<span class="sendoff-star"><GitHubStarPill label="Open source on GitHub" /></span>
+				</p>
+			</div>
+			<img
+				class="paper-plane"
+				src="/assets/marketing/paper-plane.webp"
+				alt=""
+				width="1000"
+				height="667"
+				loading="lazy"
+				use:paperPlane
+			/>
+		</div>
 	</div>
 	<div class="footer-links">
-		<!-- The send-off section dissolves into the footer instead of meeting it at a hard edge. -->
-		<DitherFade side="top" size={64} color="--marketing-section" />
 		<div class="footer-wordmark marketing-shell"><AsciiWordmark /></div>
 		<div class="footer-main marketing-shell">
 			<div class="footer-brand">
@@ -204,9 +215,39 @@
 
 <style>
 	.marketing-footer {
+		/* The green of the painted hills, so the artwork runs into the footer. */
+		--marketing-mint: oklch(0.83 0.052 113);
+		--marketing-mint-ink: oklch(0.25 0.035 135);
 		margin-top: 64px;
-		background: var(--marketing-section);
-		border-top: 1px solid var(--border);
+	}
+	.footer-air {
+		position: relative;
+		isolation: isolate;
+		overflow: clip;
+		/* Room for the hills under the words. */
+		padding-bottom: clamp(8rem, 15.5vw, 16rem);
+	}
+	:global(.dark) .marketing-footer {
+		--marketing-mint: oklch(0.25 0.022 110);
+		--marketing-mint-ink: oklch(0.91 0.035 110);
+	}
+	.footer-coast {
+		--span: max(100vw, 62rem);
+		position: absolute;
+		z-index: -1;
+		bottom: 0;
+		left: 50%;
+		width: var(--span);
+		height: calc(var(--span) * 0.4);
+		overflow: clip;
+		translate: -50%;
+		mask-image: linear-gradient(transparent, #000 55%);
+	}
+	.footer-coast > :global(picture > img) {
+		position: absolute;
+		bottom: calc(var(--span) * -0.13);
+		width: 100%;
+		height: auto;
 	}
 	.footer-sendoff {
 		position: relative;
@@ -233,7 +274,6 @@
 		gap: 4px 12px;
 		margin-top: 14px;
 		font-size: 14px;
-		color: var(--muted-foreground);
 	}
 	.dot {
 		width: 3px;
@@ -277,14 +317,16 @@
 		.sendoff-proof .dot {
 			display: none;
 		}
-		.paper-plane {
+		/* The plane flies under the words, over the hills. */
+		.footer-sendoff .paper-plane {
 			position: relative;
-			right: auto;
-			bottom: auto;
+			inset: auto;
 			justify-self: end;
-			width: min(72%, 320px);
-			margin-top: -4px;
-			margin-bottom: -16px;
+			width: min(62%, 260px);
+			margin-top: -0.5rem;
+		}
+		.footer-air {
+			padding-bottom: 5rem;
 		}
 	}
 	.paper-plane {
@@ -292,7 +334,7 @@
 		width: min(50%, 600px);
 		height: auto;
 		right: -8px;
-		bottom: -56px;
+		bottom: 0;
 		z-index: 1;
 		pointer-events: none;
 		transition:

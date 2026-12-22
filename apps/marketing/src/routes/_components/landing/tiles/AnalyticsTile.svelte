@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ditherSurface } from '@openpost/dither';
 	import { live } from '../../motion/live';
 
 	/** Two weeks of sample numbers. It changes measure by itself until someone points at a bar. */
@@ -93,6 +94,7 @@
 		class="bars"
 		class:grown
 		role="presentation"
+		use:ditherSurface={{ direction: 'up' }}
 		onpointermove={point}
 		onpointerleave={() => (pointed = undefined)}
 	>
@@ -178,8 +180,10 @@
 	}
 	i {
 		height: 100%;
-		border-radius: 0.25rem 0.25rem 0 0;
-		background: color-mix(in oklab, var(--foreground) 15%, transparent);
+		/* The product's own charts are dithered: dense at the top, thinning toward the baseline. */
+		background: color-mix(in oklab, var(--foreground) 34%, transparent);
+		mask-image: var(--dither-mask);
+		mask-size: var(--dither-mask-size);
 		clip-path: inset(calc(100% - var(--tall) * 100%) 0 0 round 0.25rem 0.25rem 0 0);
 		transition:
 			clip-path 620ms cubic-bezier(0.25, 1.1, 0.4, 1) calc(var(--at) * 22ms),

@@ -4,6 +4,8 @@
 	// The header and footer both show the count; one request serves every instance on a page.
 	let starCountRequest: Promise<number | null> | undefined;
 	export function loadStarCount() {
+		// The app only answers the public site, so a local server shows a round sample count.
+		if (import.meta.env.DEV) return Promise.resolve<number | null>(1500);
 		starCountRequest ??= fetch(`${appUrl}/api/v1/github-stars`, { cache: 'no-store' })
 			.then(async (response) => {
 				if (!response.ok) return null;

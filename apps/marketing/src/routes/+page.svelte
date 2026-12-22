@@ -28,10 +28,6 @@
 </div>
 
 <style>
-	/* The artwork carries this page, so its controls stay flat. */
-	:global(html:has(.landing-page) [data-dither-button]) {
-		--dither-button-visible: none;
-	}
 	/* One heading scale and one distance between sections, set here for the whole page. */
 	.landing-page {
 		--landing-gap: clamp(5rem, 8.5vw, 7.75rem);

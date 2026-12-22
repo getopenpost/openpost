@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { planCatalog } from '@openpost/plan-catalog';
 	import { Button } from '@openpost/ui/components/button';
+	import { DitherFade } from '@openpost/ui/components/dither';
 	import { appUrl } from '../_marketing';
 	import AnimatedPrice from './AnimatedPrice.svelte';
 	import { reveal, STAGGER_MS } from './motion/reveal';
@@ -19,6 +20,8 @@
 		plan.limits.team_members === 1
 			? 'Just you'
 			: `${count(plan.limits.team_members, 'person', 'people')} each`;
+	/** Paints from the coast at the top of the page. */
+	const paints = ['--plan-dawn', '--plan-hill', '--plan-sea'] as const;
 </script>
 
 <ul class="plan-cards">
@@ -30,6 +33,21 @@
 			use:reveal={{ delay: index * STAGGER_MS }}
 		>
 			<article aria-labelledby={`plan-${plan.id}`}>
+				<!-- Every plan has the same tools, so the picture is the difference: workspaces, with people in them. -->
+				<div class="picture" aria-hidden="true">
+					<DitherFade side="top" size="100%" color={paints[index % paints.length]} />
+					<div
+						class="spaces"
+						style:--across={Math.min(5, plan.limits.workspaces)}
+						style:--size={plan.limits.workspaces === 1 ? 2 : plan.limits.workspaces < 5 ? 1.5 : 1}
+					>
+						{#each { length: plan.limits.workspaces } as _, space (space)}
+							<span class="space" class:alone={plan.limits.team_members === 1}>
+								{#each { length: plan.limits.team_members } as _, person (person)}<i></i>{/each}
+							</span>
+						{/each}
+					</div>
+				</div>
 				<div class="plan-top">
 					<h3 id={`plan-${plan.id}`}>{plan.name}</h3>
 					{#if plan.featured}<span class="plan-pill">Recommended</span>{/if}
@@ -40,11 +58,7 @@
 						value={billingPeriod === 'annual' ? plan.annual_price_usd : plan.monthly_price_usd}
 					/><span>/{periodUnit}</span>
 				</p>
-				<p class="plan-chip">
-					<span>{workspaces(plan)}</span><span aria-hidden="true">·</span><span>
-						{people(plan)}
-					</span>
-				</p>
+				<p class="who">{workspaces(plan)}, {people(plan).toLowerCase()}</p>
 				<Button
 					href={`${appUrl}/register?plan=${plan.id}&billing_period=${billingPeriod}`}
 					variant={plan.featured ? 'focal' : 'outline'}
@@ -64,22 +78,80 @@
 		gap: 1rem;
 	}
 	.plan-card {
+		--plan-dawn: oklch(0.79 0.12 48);
+		--plan-hill: oklch(0.74 0.06 118);
+		--plan-sea: oklch(0.72 0.05 235);
 		container-type: inline-size;
+	}
+	:global(.dark) .plan-card {
+		--plan-dawn: oklch(0.58 0.13 45);
+		--plan-hill: oklch(0.45 0.045 125);
+		--plan-sea: oklch(0.45 0.05 240);
 	}
 	.plan-card article {
 		display: flex;
 		height: 100%;
 		flex-direction: column;
-		padding: 1.5rem;
-		border: 1px solid var(--border);
-		border-radius: 1rem;
+		padding: 0.5rem 0.5rem 1.5rem;
+		border-radius: 1.25rem;
 		background: var(--card);
-	}
-	.plan-card.featured article {
-		border-color: var(--action-focal, var(--primary));
 		box-shadow:
-			0 0 0 1px var(--action-focal, var(--primary)),
-			0 1.5rem 3rem -1.5rem color-mix(in oklab, var(--art-shade) 30%, transparent);
+			0 0 0 1px var(--border),
+			0 1.25rem 2.5rem -2rem color-mix(in oklab, var(--art-shade) 45%, transparent);
+	}
+	.plan-card article > :not(.picture) {
+		margin-inline: 1rem;
+	}
+	.picture {
+		position: relative;
+		display: grid;
+		place-items: center;
+		height: 8.5rem;
+		margin-bottom: 1.25rem;
+		overflow: clip;
+		border-radius: 0.875rem;
+	}
+	.spaces {
+		position: relative;
+		display: grid;
+		grid-template-columns: repeat(var(--across), auto);
+		gap: calc(0.5rem * var(--size));
+	}
+	/* One small window for each workspace, one dot for each person in it. */
+	.space {
+		display: grid;
+		grid-template-columns: repeat(5, calc(0.3125rem * var(--size)));
+		align-content: center;
+		justify-content: center;
+		gap: calc(0.1875rem * var(--size));
+		width: calc(3rem * var(--size));
+		height: calc(2.5rem * var(--size));
+		border-radius: calc(0.4375rem + 0.0625rem * var(--size));
+		background: var(--card);
+		box-shadow:
+			0 0 0 1px color-mix(in oklab, var(--art-shade) 14%, transparent),
+			0 0.375rem 0.75rem -0.25rem color-mix(in oklab, var(--art-shade) 40%, transparent);
+		transition: translate 320ms var(--marketing-ease-out);
+	}
+	.space.alone {
+		grid-template-columns: auto;
+	}
+	.space i {
+		aspect-ratio: 1;
+		border-radius: 999px;
+		background: var(--foreground);
+	}
+	.space.alone i {
+		width: 1.125rem;
+		background: var(--primary);
+	}
+	@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+		.plan-card:hover .space {
+			translate: 0 -0.25rem;
+		}
+		.plan-card:hover .space:nth-child(even) {
+			translate: 0 0.25rem;
+		}
 	}
 	.plan-top {
 		display: flex;
@@ -113,7 +185,7 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 0.2rem;
-		margin-top: 1.25rem;
+		margin-top: 0.625rem;
 		font-size: clamp(2.5rem, 4vw, 3.25rem);
 		font-weight: 650;
 		letter-spacing: -0.035em;
@@ -126,43 +198,30 @@
 		letter-spacing: normal;
 	}
 	/* Cards end on the button. */
-	.plan-card :global(.plan-button) {
-		width: 100%;
-		margin-top: auto;
+	.plan-card article > :global(.plan-button) {
+		width: auto;
+		margin: auto 1rem 0;
 	}
 	/* Outline buttons keep a visible edge and readable text on the dark canvas. */
 	:global(.dark) .plan-card:not(.featured) :global(.plan-button) {
 		border-color: var(--foreground);
 		color: var(--foreground);
 	}
-	/* The one thing that differs between plans. */
-	.plan-chip {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem 0.5rem;
-		align-self: flex-start;
-		margin-block: 1rem 1.5rem;
-		padding: 0.5rem 0.75rem;
-		border-radius: 0.625rem;
-		background: var(--muted);
-		font-size: 0.9375rem;
-		font-weight: 600;
+	.who {
+		margin-block: 0.625rem 1.5rem;
+		color: var(--muted-foreground);
+		font-size: 1.0625rem;
 		font-variant-numeric: tabular-nums;
 	}
 	@container (max-width: 16rem) {
 		.plan-card article {
-			padding-inline: 5cqi;
 			overflow-wrap: anywhere;
+		}
+		.spaces {
+			scale: 0.8;
 		}
 		.plan-pill {
 			padding-inline: 4cqi;
-		}
-		.plan-chip {
-			flex-direction: column;
-			padding-inline: 4cqi;
-		}
-		.plan-chip [aria-hidden] {
-			display: none;
 		}
 		.plan-card :global(.plan-button) {
 			min-block-size: 3rem;
@@ -173,6 +232,9 @@
 		}
 	}
 	@media (min-width: 56rem) {
+		.picture {
+			height: 11rem;
+		}
 		.plan-cards {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
 			gap: 1.5rem;

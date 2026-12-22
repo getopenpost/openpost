@@ -425,7 +425,7 @@ const channelStories = {
 		],
 		question: 'Will my YouTube video go public right away?',
 		answer:
-			'YouTube processes uploads before playback, so check processing and visibility; unaudited Google projects can also force uploads private until approved.'
+			'You choose whether it’s public, unlisted or private. YouTube processes every upload first, so it can take a few minutes before anyone can watch it.'
 	},
 	discord: {
 		title: 'Schedule Discord updates through a channel webhook',

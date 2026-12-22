@@ -3,10 +3,11 @@
 	import { error } from '@sveltejs/kit';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-	import { Button } from '@openpost/ui/components/button';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import HeroAccent from '../../_components/HeroAccent.svelte';
+	import HeroCoast from '../../_components/HeroCoast.svelte';
 	import ProductScreenshot from '../../_components/ProductScreenshot.svelte';
+	import TrialButton from '../../_components/TrialButton.svelte';
 	import PlatformPreview from '../_components/PlatformPreview.svelte';
 	import {
 		getPlatform,
@@ -41,17 +42,16 @@
 </script>
 
 <div class="marketing-shell channel-page">
-	<a href="/platforms" class="focus-ring text-link"><ArrowLeft size={16} /> All channels</a>
+	<a href="/platforms" class="focus-ring text-link"><ArrowLeft size={16} /> All networks</a>
 	{#if story}
 		<section class="channel-hero" aria-labelledby="channel-title">
+			<HeroCoast />
 			<div>
 				<h1 id="channel-title" class="marketing-title marketing-title--compact">
 					{titleStart}{' '}<HeroAccent>{titleEnd}</HeroAccent>
 				</h1>
 				<p class="marketing-copy">{story.intro}</p>
-				<Button href={managedSignupUrl} size="lg" class="marketing-cta"
-					>Start your free trial <ArrowRight data-icon="inline-end" /></Button
-				>
+				<TrialButton href={managedSignupUrl} variant="focal">Start your free trial</TrialButton>
 				<p class="trial-note">{managedTrialNote}</p>
 				<aside class="availability" aria-label={`${platform.name} availability`}>
 					<p>
@@ -65,7 +65,7 @@
 			<figure class="channel-example" data-agent-exclude>
 				<p class="example-label">{story.angle}</p>
 				<PlatformPreview {platform} {story} />
-				<figcaption>Example post. Yours starts with your business.</figcaption>
+				<figcaption>Sample post rendered with OpenPost’s real preview.</figcaption>
 			</figure>
 		</section>
 		<section class="spec" aria-labelledby="spec-title">
@@ -108,11 +108,11 @@
 					alt={`OpenPost ${story.visual.replaceAll('-', ' ')} for preparing ${platform.name} content`}
 					label={`${platform.name} workflow`}
 				/>
-				<figcaption>The tools for your next {platform.name} post, already together.</figcaption>
+				<figcaption>OpenPost’s workspace for preparing {platform.name} posts.</figcaption>
 			</figure>
 		</section>
 		<section class="ideas-section">
-			<h2>Three ideas for your next post.</h2>
+			<h2>Three things worth posting this week</h2>
 			<ul>
 				{#each story.ideas as idea (idea)}<li>
 						<ArrowRight size={20} aria-hidden="true" />{idea}
@@ -121,9 +121,9 @@
 		</section>
 		<section class="channel-faq" aria-labelledby="channel-questions">
 			<div>
-				<h2 id="channel-questions">A little more about<br />{platform.name}.</h2>
+				<h2 id="channel-questions">Before you connect<br />{platform.name}</h2>
 				<a href={platform.docsUrl} class="focus-ring text-link" data-sveltekit-reload
-					>Help with connecting accounts <ArrowRight size={16} /></a
+					>How to connect your account <ArrowRight size={16} /></a
 				>
 			</div>
 			<div class="faq-list">
@@ -132,11 +132,8 @@
 					<p>{story.answer}</p>
 				</details>
 				<details>
-					<summary class="focus-ring">What can I prepare for {platform.name}?</summary>
-					<p>
-						OpenPost includes these formats. Check the options available to your account before
-						scheduling.
-					</p>
+					<summary class="focus-ring">Which {platform.name} formats does OpenPost support?</summary>
+					<p>OpenPost supports these formats, subject to what your connected account allows.</p>
 					<ul>
 						{#each platform.formats as format (format.name)}<li>
 								<strong>{format.name}</strong>: {withThousands(format.media)}
@@ -144,19 +141,18 @@
 					</ul>
 				</details>
 				<details>
-					<summary class="focus-ring">Can I prepare posts for other channels too?</summary>
+					<summary class="focus-ring">Can I cross-post this to other networks?</summary>
 					<p>
-						Yes. Start with one idea, select your accounts, then change the text and media for each
-						channel. Your drafts and planned posts stay together in one calendar.
+						Yes. Write the post once, adjust the copy and media for each network, and schedule them
+						from the same calendar.
 					</p>
-					<a href="/platforms">Explore the other channels</a>
+					<a href="/platforms">See all networks</a>
 				</details>
 				<details>
 					<summary class="focus-ring">Do I need to install anything?</summary>
 					<p>
-						No. OpenPost Cloud runs in your browser. You can also try the free image and video
-						editors before creating an account. Full video editing works best in desktop Chrome or
-						Edge.
+						No. OpenPost Cloud runs in your browser, and the image and video editors are free to try
+						without an account. Full video editing works best in desktop Chrome or Edge.
 					</p>
 					<a href="/tools">Try the free tools</a>
 				</details>
@@ -183,6 +179,8 @@
 		overflow-wrap: anywhere;
 	}
 	.channel-hero {
+		position: relative;
+		isolation: isolate;
 		display: grid;
 		gap: 56px;
 		align-items: center;
@@ -202,21 +200,28 @@
 		color: var(--muted-foreground);
 		margin-top: 12px;
 	}
+	/* The post stands in front of the coast. Its caption keeps a ground of its own over the land. */
 	.channel-example {
+		width: 100%;
+		max-width: 34rem;
 		margin: 0;
-		padding: clamp(20px, 4vw, 48px);
-		background: var(--marketing-lilac);
-		color: var(--marketing-lilac-ink);
-		border-radius: 16px;
 		min-width: 0;
 	}
 	.example-label {
-		margin-bottom: 28px;
-		max-width: 24ch;
-		font-size: 26px;
-		line-height: 1.2;
+		margin-bottom: 20px;
+		max-width: 26ch;
+		font-size: 22px;
+		line-height: 1.25;
 		font-weight: 550;
-		letter-spacing: -0.025em;
+		letter-spacing: -0.02em;
+		text-wrap: balance;
+	}
+	.channel-example figcaption {
+		width: fit-content;
+		margin-top: 14px;
+		padding: 4px 10px;
+		border-radius: 999px;
+		background: color-mix(in oklch, var(--background) 86%, transparent);
 	}
 	figcaption {
 		margin-top: 20px;
@@ -395,6 +400,9 @@
 	@media (min-width: 960px) {
 		.channel-hero {
 			grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+		}
+		.channel-example {
+			justify-self: end;
 		}
 		.spec-grid {
 			grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);

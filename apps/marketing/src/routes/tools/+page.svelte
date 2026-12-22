@@ -22,8 +22,8 @@
 	const summaries = new Map([
 		['background-remover', 'Erase the background and download a transparent PNG.'],
 		['image-color-picker', 'Pick a color, copy its code, or extract a palette.'],
-		['paste-image', 'Paste an image from your clipboard and download it as a file.'],
-		['logo-maker', 'Choose an icon and colors. Download your logo as PNG or SVG.'],
+		['paste-image', 'Paste from your clipboard and download as a file.'],
+		['logo-maker', 'Pick an icon and colors, then download as PNG or SVG.'],
 		['quick-cut', 'Trim and join compatible video segments without re-encoding.'],
 		['video-converter', 'Change video containers and codecs on your device.'],
 		['mp4-to-mkv', 'Move compatible MP4 tracks into a Matroska container.'],
@@ -33,7 +33,7 @@
 		['mov-to-mp4', 'Convert a supported camera or editing file to MP4.'],
 		['video-codec-converter', 'Choose a video codec and bitrate supported by your device.'],
 		['video-compressor', 'Reduce bitrate or resolution and compare the file size.'],
-		['remove-audio-from-video', 'Remove the soundtrack and download a silent clip.'],
+		['remove-audio-from-video', 'Strip the audio and download a silent clip.'],
 		['audio-converter', 'Change audio formats and choose output quality.'],
 		['mp3-to-wav', 'Decode compressed audio to WAV for editing.'],
 		['wav-to-mp3', 'Make a smaller MP3 copy of uncompressed audio.'],
@@ -42,7 +42,7 @@
 		['flac-to-mp3', 'Make a smaller MP3 delivery copy of lossless audio.'],
 		['flac-to-wav', 'Decode FLAC audio to uncompressed WAV.'],
 		['ogg-to-mp3', 'Convert Ogg audio for players that need MP3.'],
-		['extract-audio-from-video', 'Save a video soundtrack as an audio file.'],
+		['extract-audio-from-video', 'Pull the audio track out of a video file.'],
 		['media-info', 'Check codecs, dimensions, duration and audio channels.']
 	]);
 	const featured = [
@@ -50,7 +50,7 @@
 		'social-media-video-editor',
 		'post-preview-generator'
 	];
-	const imageConversionSummary = 'Convert PNG, JPEG, and WebP images at their original size.';
+	const imageConversionSummary = 'Convert PNG, JPEG and WebP at their original size.';
 	const directoryTools = tools
 		.map((tool) => {
 			const group = getToolCategory(tool.slug);
@@ -73,13 +73,12 @@
 </script>
 
 <section class="tools-directory marketing-shell" aria-labelledby="tools-title">
-	<PageHero align="start" titleId="tools-title">
-		{#snippet title()}Free tools for <HeroAccent>social posts</HeroAccent>{/snippet}
+	<PageHero titleId="tools-title">
+		{#snippet title()}Free tools with <HeroAccent>no signup wall</HeroAccent>{/snippet}
 		{#snippet lead()}
-			<p>Preview a post, split a thread, or edit media without an account.</p>
+			<p>No account and no watermark. Pick a tool and start.</p>
 			<p class="privacy">
-				<ShieldCheck size={18} aria-hidden="true" /> Media tools run on your device. Downloads are free
-				and have no watermark.
+				<ShieldCheck size={18} aria-hidden="true" /> Media tools run on your device.
 			</p>
 		{/snippet}
 	</PageHero>

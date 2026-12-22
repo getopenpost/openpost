@@ -1,11 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import Check from '@lucide/svelte/icons/check';
 	import X from '@lucide/svelte/icons/x';
 	import { ditherSurface } from '@openpost/dither';
-	import { Button } from '@openpost/ui/components/button';
 	import {
 		appUrl,
 		discordCommunityUrl,
@@ -20,6 +18,7 @@
 	import PageHero from '../_components/PageHero.svelte';
 	import PlatformGlyph from '../_components/PlatformGlyph.svelte';
 	import ThemeImage from '../_components/ThemeImage.svelte';
+	import TrialButton from '../_components/TrialButton.svelte';
 	import { reveal } from '../_components/motion/reveal';
 
 	const agencyPlan = plans.find((plan) => plan.id === 'agency') ?? plans[plans.length - 1];
@@ -106,25 +105,25 @@
 	] as const;
 
 	const clientCan = [
-		'Approve a post or request changes with feedback',
+		'Approve a post or ask for changes',
 		'See scheduled and published posts',
-		'Approve everything waiting for them in one step'
+		'Approve the whole batch in one click'
 	];
 	const clientCannot = [
 		'Write or edit posts',
 		'Schedule or publish',
-		'With review-only access: open other drafts, the media library or connect accounts'
+		'Open other drafts, media or accounts (with review-only access)'
 	];
 
 	const planRows = [
 		{ label: 'Client workspaces', value: (plan: (typeof plans)[number]) => plan.workspaces },
-		{ label: 'People in each workspace', value: (plan: (typeof plans)[number]) => plan.seats },
+		{ label: 'People per workspace', value: (plan: (typeof plans)[number]) => plan.seats },
 		{
 			label: 'Social accounts per workspace',
 			value: (plan: (typeof plans)[number]) => plan.accounts
 		},
 		{
-			label: 'Scheduled posts a month per workspace',
+			label: 'Scheduled posts / month per workspace',
 			value: (plan: (typeof plans)[number]) => plan.posts
 		},
 		{ label: 'Media per workspace', value: (plan: (typeof plans)[number]) => plan.storage },
@@ -141,11 +140,11 @@
 			.map(({ question, answer }) => ({ question, answer })),
 		{
 			question: 'Does my client need a paid account?',
-			answer: `No separate subscription. Your client signs in as a member of their workspace with the Approver role, and takes one of the ${agencyPlan.seats} member seats in that workspace on the ${agencyPlan.name} plan. A pending invitation also holds a seat.`
+			answer: `No. They join their workspace as an Approver, using one of the ${agencyPlan.seats} seats in that workspace on the ${agencyPlan.name} plan. Pending invites count toward that limit too.`
 		},
 		{
 			question: `What if I have more than ${agencyPlan.workspaces} clients?`,
-			answer: `The ${agencyPlan.name} plan includes ${agencyPlan.workspaces} workspaces. If you need more, contact us before you buy.`
+			answer: `${agencyPlan.name} includes ${agencyPlan.workspaces} workspaces. Message us before you buy if you need more.`
 		}
 	];
 </script>
@@ -167,18 +166,17 @@
 {/snippet}
 
 <div class="marketing-shell">
-	<PageHero align="start">
-		{#snippet title()}Run social for<br /><HeroAccent>every client.</HeroAccent>{/snippet}
+	<PageHero>
+		{#snippet title()}Stop chasing approvals by email on <HeroAccent>Thursday night</HeroAccent
+			>{/snippet}
 		{#snippet lead()}
-			One workspace per client, with its own accounts and people. Your clients approve posts on one
-			page before anything goes out.
+			Give each client their own workspace and one review page. The posts you send them can’t be
+			scheduled until they sign off.
 		{/snippet}
 		{#snippet actions()}
-			<Button href={agencySignupUrl} size="lg" class="marketing-cta">
-				Start your free trial
-				<ArrowRight data-icon="inline-end" />
-			</Button><a class="focus-ring marketing-link" href={resolve('/pricing')}
-				>Compare plans <ArrowUpRight size={16} /></a
+			<TrialButton href={agencySignupUrl} variant="focal">Start your free trial</TrialButton><a
+				class="focus-ring marketing-link"
+				href={resolve('/pricing')}>Compare plans <ArrowUpRight size={16} /></a
 			>
 			<p class="trial-note">{managedTrialNote}</p>
 		{/snippet}
@@ -189,7 +187,7 @@
 				<ul>
 					<li><strong>{agencyPlan.workspaces}</strong> client workspaces</li>
 					<li><strong>{agencyPlan.seats}</strong> people in each</li>
-					<li>Every feature, in every workspace</li>
+					<li>Every feature in every workspace</li>
 				</ul>
 			</div>
 		{/snippet}
@@ -198,18 +196,18 @@
 
 <section class="marketing-shell section-pad week" aria-labelledby="week-title">
 	<div class="section-head" use:reveal>
-		<h2 id="week-title" class="section-heading">A week with your clients.</h2>
-		<p class="section-lead">From setting up a client to their sign-off, in four steps.</p>
+		<h2 id="week-title" class="section-heading">Monday to sign-off</h2>
+		<p class="section-lead">One workspace per client, and one page where they approve.</p>
 	</div>
 
 	<ol class="steps">
 		<li class="step" aria-labelledby="step-1-title">
 			<div class="step-copy" use:reveal>
 				<p class="step-number">Step 1</p>
-				<h3 id="step-1-title">A workspace per client.</h3>
+				<h3 id="step-1-title">One workspace per client</h3>
 				<p>
-					Each client gets a workspace with their own accounts, posts, media and people. Nothing in
-					it shows up in another client’s.
+					Each client gets their own accounts, posts, media and people. You can’t accidentally post
+					to the wrong brand.
 				</p>
 			</div>
 			<figure class="step-visual" use:reveal={{ kind: 'fade' }}>
@@ -230,63 +228,60 @@
 						</li>
 					{/each}
 				</ul>
-				<figcaption>
-					Three example workspaces. Each one keeps its own accounts and people.
-				</figcaption>
+				<figcaption>Three sample workspaces, each with its own accounts and people.</figcaption>
 			</figure>
 		</li>
 
 		<li class="step step--flip" aria-labelledby="step-2-title">
 			<div class="step-copy" use:reveal>
 				<p class="step-number">Step 2</p>
-				<h3 id="step-2-title">Write and schedule the week.</h3>
+				<h3 id="step-2-title">Write the week on their calendar</h3>
 				<p>
-					Switch to a client and write their posts, with a version for each channel. Plan them on
-					that client’s calendar.
+					Switch workspaces, write each post once with a version per network, and lay out their
+					week.
 				</p>
 			</div>
 			<figure class="step-visual" use:reveal={{ kind: 'fade' }}>
 				{@render capture(calendarCrop, 'Calendar screenshot')}
-				<figcaption>One client’s calendar. Every workspace has its own.</figcaption>
+				<figcaption>One client’s calendar, separate from the rest.</figcaption>
 			</figure>
 		</li>
 
 		<li class="step step--wide" aria-labelledby="step-3-title">
 			<div class="step-copy" use:reveal>
 				<p class="step-number">Step 3</p>
-				<h3 id="step-3-title">Your client approves on one page.</h3>
+				<h3 id="step-3-title">Send the batch to one review page</h3>
 				<p>
-					Select several drafts and send them together. Your client gets one email and finds every
-					post waiting for them on their Review page.
+					Select the week’s drafts and send them together. Your client gets one email and sees every
+					post waiting on their Review page.
 				</p>
 				<ul class="step-points">
 					<li>
-						<Check size={18} aria-hidden="true" />Approve this version, request changes, or approve
-						all
+						<Check size={18} aria-hidden="true" />Approve one post, ask for edits, or approve all
 					</li>
 					<li>
-						<Check size={18} aria-hidden="true" />Their feedback shows next to the post when you
-						edit it
+						<Check size={18} aria-hidden="true" />Feedback sits right next to the post while you
+						revise it
 					</li>
 					<li>
-						<Check size={18} aria-hidden="true" />A post can only be scheduled once its current
-						version is approved
+						<Check size={18} aria-hidden="true" />A post you send can’t be scheduled until its
+						current version is approved
 					</li>
 				</ul>
 			</div>
 			<figure class="step-visual review-visual" use:reveal={{ kind: 'fade' }}>
 				{@render capture(reviewCrop, 'Review page screenshot')}
-				<figcaption>Your client’s Review page, with every post waiting for them.</figcaption>
+				<figcaption>Your client’s Review page, waiting for sign-off.</figcaption>
 			</figure>
 		</li>
 
 		<li class="step" aria-labelledby="step-4-title">
 			<div class="step-copy" use:reveal>
 				<p class="step-number">Step 4</p>
-				<h3 id="step-4-title">Clients see only what they need.</h3>
+				<h3 id="step-4-title">Clients only see what you send</h3>
 				<p>
-					Invite your client with the Approver role. Turn on review-only access to keep them to the
-					posts you send, plus what is scheduled and published.
+					Give your client the Approver role. Review-only access hides rough drafts and limits them
+					to sent, scheduled and published posts.
 				</p>
 				<div class="role-lists">
 					<div>
@@ -298,7 +293,7 @@
 						</ul>
 					</div>
 					<div class="cannot">
-						<p class="role-title">Your client cannot</p>
+						<p class="role-title">Your client can’t</p>
 						<ul>
 							{#each clientCannot as item (item)}<li>
 									<X size={16} aria-hidden="true" />{item}
@@ -309,7 +304,7 @@
 			</div>
 			<figure class="step-visual" use:reveal={{ kind: 'fade' }}>
 				{@render capture(teamCrop, 'Members screenshot')}
-				<figcaption>Members of one workspace, each with a role.</figcaption>
+				<figcaption>Workspace members and their roles.</figcaption>
 			</figure>
 		</li>
 	</ol>
@@ -318,9 +313,9 @@
 <section class="plan-section section-pad" aria-labelledby="plan-title">
 	<div class="marketing-shell">
 		<div class="section-head" use:reveal>
-			<h2 id="plan-title" class="section-heading">What each client workspace gets.</h2>
+			<h2 id="plan-title" class="section-heading">What each client workspace gets</h2>
 			<p class="section-lead">
-				Plans differ by how many workspaces and people you get. Every plan has the same features.
+				Every plan has the same features. You only pay for more workspaces and people.
 			</p>
 		</div>
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -354,23 +349,20 @@
 			</table>
 		</div>
 		<p class="table-note">
-			Limits are a fair-use baseline. Need more room? <a
+			Fair-use caps. Need more room? <a
 				class="focus-ring font-medium text-foreground underline underline-offset-4"
 				href="/contact">Tell us</a
-			> and we will raise them.
+			> and we’ll raise them.
 		</p>
 
 		<div class="plan-close" use:reveal>
 			<div class="plan-line" data-dither-panel use:ditherSurface>
 				<p class="plan-line-title">
-					{agencyPlan.name}: {agencyPlan.price} a month for {agencyPlan.workspaces} clients, {agencyPlan.seats}
-					people in each.
+					{agencyPlan.name} is {agencyPlan.price}/month for {agencyPlan.workspaces} clients and {agencyPlan.seats}
+					people each.
 				</p>
 				<div class="plan-line-actions">
-					<Button href={agencySignupUrl} size="lg" class="marketing-cta">
-						Start your free trial
-						<ArrowRight data-icon="inline-end" />
-					</Button>
+					<TrialButton href={agencySignupUrl}>Start your free trial</TrialButton>
 					<p class="trial-note">{managedTrialNote}</p>
 				</div>
 			</div>
@@ -380,8 +372,8 @@
 
 <section class="marketing-shell section-pad" aria-labelledby="proof-title">
 	<div class="section-head" use:reveal>
-		<h2 id="proof-title" class="section-heading">Open source, in the open.</h2>
-		<p class="section-lead">Check the code, run it yourself, or ask the person who builds it.</p>
+		<h2 id="proof-title" class="section-heading">Open source, if you ever want to host it</h2>
+		<p class="section-lead">Read the code, or run it on your own server anytime.</p>
 	</div>
 	<ul class="proof" use:reveal>
 		<li>
@@ -391,21 +383,21 @@
 		</li>
 		<li>
 			<h3>Self-host for {selfHostedDeploymentSummary.softwareFee}</h3>
-			<p>Run OpenPost on your own server with no software fee.</p>
+			<p>Run it on your own server with no software fee.</p>
 			<a
 				class="focus-ring marketing-link"
 				href={selfHostedDeploymentSummary.docsUrl}
-				data-sveltekit-reload>Review self-hosting <ArrowUpRight size={16} /></a
+				data-sveltekit-reload>Self-hosting guide <ArrowUpRight size={16} /></a
 			>
 		</li>
 		<li>
 			<h3>Ask the builder</h3>
-			<p>Rodrigo, who builds OpenPost, answers on Discord himself.</p>
+			<p>Rodrigo builds OpenPost and answers on Discord himself.</p>
 			<a
 				class="focus-ring marketing-link"
 				href={discordCommunityUrl}
 				target="_blank"
-				rel="noreferrer">Join the Discord <ArrowUpRight size={16} /></a
+				rel="noreferrer">Join Discord <ArrowUpRight size={16} /></a
 			>
 		</li>
 	</ul>
@@ -413,7 +405,7 @@
 
 <section class="marketing-shell section-pad" aria-labelledby="agency-faq-title">
 	<div class="faq-grid" use:reveal>
-		<h2 id="agency-faq-title" class="section-heading">Questions agencies ask.</h2>
+		<h2 id="agency-faq-title" class="section-heading">Before you move clients over</h2>
 		<div class="faq-list">
 			{#each faqs as item (item.question)}
 				<details>

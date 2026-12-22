@@ -1572,10 +1572,7 @@ test(
       ),
     );
     const exactRows = [
-      [
-        "Included workspaces",
-        ...formatted.map((plan) => plan.limits.workspaces.toLocaleString("en-US")),
-      ],
+      ["Workspaces", ...formatted.map((plan) => plan.limits.workspaces.toLocaleString("en-US"))],
       [
         "Social accounts",
         ...formatted.map((plan) => plan.limits.social_accounts.toLocaleString("en-US")),

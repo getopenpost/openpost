@@ -1,12 +1,14 @@
 <script lang="ts">
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import HeroCoast from '../_components/HeroCoast.svelte';
 	import PricingShowcase from '../_components/PricingShowcase.svelte';
 	import { faqs } from '../_marketing';
 	const pricingFaqs = faqs.filter((faq) => faq.category === 'billing');
 </script>
 
 <section class="pricing-hero marketing-shell">
-	<h1 class="marketing-title marketing-title--compact">Simple pricing. Every feature.</h1>
+	<HeroCoast view="50% 62%" />
+	<h1 class="marketing-title marketing-title--compact">Every feature on every plan</h1>
 </section>
 
 <section id="plans" class="plans-section marketing-shell" aria-labelledby="plans-title">
@@ -18,7 +20,7 @@
 
 <section class="purchase-faq section-pad border-t" aria-labelledby="purchase-faq-title">
 	<div class="marketing-shell faq-grid">
-		<h2 id="purchase-faq-title">A few things to know.</h2>
+		<h2 id="purchase-faq-title">Before you get your card out</h2>
 		<div class="faq-list">
 			{#each pricingFaqs as item (item.id)}
 				<details>
@@ -33,21 +35,23 @@
 <section class="self-hosted-section border-t" aria-label="Self-hosted deployment">
 	<div class="marketing-shell self-hosted-grid">
 		<div>
-			<h2>Prefer to run it yourself?</h2>
+			<h2>Rather host it yourself?</h2>
 			<p>
-				Self-hosting has <strong>no software fee</strong>. You pay for your infrastructure and
-				provider API use. The official image runs in one container with PostgreSQL included.
+				Self-hosting has <strong>no software fee</strong>, just your own server and provider APIs.
+				One container, with PostgreSQL included.
 			</p>
 		</div>
 		<a class="focus-ring" href="https://openpo.st/docs/self-hosting" data-sveltekit-reload
-			>Review self-hosting <ArrowRight aria-hidden="true" /></a
+			>Self-hosting guide <ArrowRight aria-hidden="true" /></a
 		>
 	</div>
 </section>
 
 <style>
 	.pricing-hero {
-		padding-block: clamp(2rem, 4vw, 3rem) 1.5rem;
+		position: relative;
+		isolation: isolate;
+		padding-block: clamp(2rem, 4vw, 2.75rem) 1.5rem;
 	}
 	.plans-section {
 		padding-bottom: clamp(3rem, 6vw, 5rem);

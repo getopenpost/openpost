@@ -441,11 +441,12 @@ html.landing .enter.enter-solid {
 /* Public surfaces keep Workshop chrome and give authored examples their own palette. */
 :root {
 	--marketing-soft-ink: oklch(0.52 0.025 145);
-	--marketing-lilac: oklch(0.91 0.04 300);
+	/* The painted coast's own dusk, hill and sea. */
+	--marketing-lilac: oklch(0.885 0.032 306);
 	--marketing-lilac-ink: oklch(0.3 0.055 300);
-	--marketing-mint: oklch(0.92 0.06 130);
-	--marketing-mint-ink: oklch(0.28 0.04 145);
-	--marketing-blue: oklch(0.92 0.035 235);
+	--marketing-mint: oklch(0.88 0.046 114);
+	--marketing-mint-ink: oklch(0.27 0.035 135);
+	--marketing-blue: oklch(0.875 0.032 232);
 	--marketing-blue-ink: oklch(0.3 0.05 245);
 	--marketing-launch-art: #d7edb6;
 	--marketing-launch-art-ink: #213b2c;
@@ -470,11 +471,11 @@ html.landing .enter.enter-solid {
 }
 .dark {
 	--marketing-soft-ink: oklch(0.72 0.035 145);
-	--marketing-lilac: oklch(0.29 0.04 300);
+	--marketing-lilac: oklch(0.29 0.03 308);
 	--marketing-lilac-ink: oklch(0.9 0.035 300);
-	--marketing-mint: oklch(0.29 0.035 145);
-	--marketing-mint-ink: oklch(0.91 0.05 130);
-	--marketing-blue: oklch(0.28 0.035 245);
+	--marketing-mint: oklch(0.285 0.03 116);
+	--marketing-mint-ink: oklch(0.91 0.04 114);
+	--marketing-blue: oklch(0.28 0.032 240);
 	--marketing-blue-ink: oklch(0.91 0.035 235);
 	--marketing-launch-art: #1f3427;
 	--marketing-launch-art-ink: #e4f2d2;

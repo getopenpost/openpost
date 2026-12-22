@@ -23,6 +23,26 @@ function noise(x: number, y: number): number {
 	return upper * (1 - v) + lower * v;
 }
 
+/**
+ * The order for any shape. `cover` says how much of the picture is gone at a place, from 0 to 1, with
+ * both coordinates running from 0 to 1.
+ */
+export function fieldOrder(
+	columns: number,
+	rows: number,
+	cover: (across: number, down: number) => number
+): Float32Array {
+	const order = new Float32Array(columns * rows);
+	for (let y = 0; y < rows; y++) {
+		for (let x = 0; x < columns; x++) {
+			const wander = noise(x / 70, y / 40) - 0.5;
+			const amount = cover((x + 0.5) / columns + wander * 0.14, (y + 0.5) / rows + wander * 0.12);
+			order[y * columns + x] = BAYER_8.thresholds[(y % 8) * 8 + (x % 8)] * 0.98 + 0.01 - amount;
+		}
+	}
+	return order;
+}
+
 /** For each cell, the progress at which the page colour covers it. Computed once per size. */
 export function dissolveOrder(columns: number, rows: number): Float32Array {
 	const order = new Float32Array(columns * rows);
@@ -89,4 +109,27 @@ export function paintDissolve(
 		if (order[index] <= reach) cells[index] = color;
 	}
 	context.putImageData(image, 0, 0);
+}
+
+/**
+ * Keeps a still edge painted in the canvas's own text colour, at every size. Call `repaint` when the
+ * theme changes.
+ */
+export function watchEdge(
+	canvas: HTMLCanvasElement,
+	order: (columns: number, rows: number) => Float32Array,
+	onPaint: () => void
+) {
+	const context = canvas.getContext('2d');
+	const repaint = () => {
+		canvas.width = Math.ceil(canvas.clientWidth / DISSOLVE_CELL);
+		canvas.height = Math.ceil(canvas.clientHeight / DISSOLVE_CELL);
+		if (!context || !canvas.width || !canvas.height) return;
+		const color = packColor(getComputedStyle(canvas).color);
+		paintDissolve(context, order(canvas.width, canvas.height), color, 0);
+		onPaint();
+	};
+	const resized = new ResizeObserver(repaint);
+	resized.observe(canvas);
+	return { repaint, destroy: () => resized.disconnect() };
 }

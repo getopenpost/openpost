@@ -17,53 +17,53 @@
 	const facts = [
 		{
 			value: String(availableChannelCount),
-			label: 'channels to post to',
+			label: 'networks to post to',
 			href: '/platforms'
 		},
 		{
 			value: 'AGPL-3.0',
-			label: 'open-source licence',
+			label: 'open-source license',
 			href: `${githubUrl}/blob/main/LICENSE`
 		},
 		{
 			value: '$0',
-			label: 'to run it on your own server',
+			label: 'to host it yourself',
 			href: selfHostingDocsUrl
 		},
-		{ value: '1', label: 'person building it, in Porto', href: undefined }
+		{ value: '1', label: 'person building it in Porto', href: undefined }
 	];
 
 	const principles = [
 		{
-			title: 'Make it yours.',
-			text: 'AI can help with a draft. You choose the words, images, and timing. Your business should sound like you.'
+			title: 'You keep the wheel',
+			text: 'AI can help with a draft, but you pick the words and when it goes out.'
 		},
 		{
-			title: 'See what happened.',
-			text: 'Know what is drafted, planned, published, or needs attention. When a channel cannot do something, OpenPost should tell you.'
+			title: 'Say what actually happened',
+			text: 'Every post shows whether it went out or failed, and why. When a network can’t do something, OpenPost tells you.'
 		},
 		{
-			title: 'Keep your options.',
-			text: 'Use OpenPost in the cloud, or run the open-source software on your own server. The source is public.'
+			title: 'Never lock you in',
+			text: 'Let me host it for you, or take the code and run it on your own server.'
 		}
 	];
 
 	const contacts = [
 		{
 			title: 'Discord',
-			text: 'Ask a question, report a bug, or tell me what to build next. I answer there myself.',
+			text: 'Report a bug or tell me what’s missing. I answer there myself.',
 			href: discordCommunityUrl,
-			label: 'Join the Discord'
+			label: 'Join Discord'
 		},
 		{
 			title: 'GitHub',
-			text: 'Read the code, follow releases, and open an issue.',
+			text: 'Read the source or open an issue.',
 			href: githubUrl,
 			label: 'Open the repository'
 		},
 		{
 			title: 'Email',
-			text: 'For your account, billing, or anything you would rather not post in public.',
+			text: 'For account and billing help, or anything private.',
 			href: supportMailUrl,
 			label: supportEmail
 		}
@@ -71,12 +71,12 @@
 </script>
 
 <article class="about marketing-shell">
-	<PageHero align="start">
-		{#snippet title()}Hi, I’m Rodrigo.<br /><HeroAccent>I build OpenPost.</HeroAccent>{/snippet}
+	<PageHero>
+		{#snippet title()}I’m Rodrigo, and I build <HeroAccent>OpenPost</HeroAccent>{/snippet}
 		{#snippet lead()}
 			<p>
-				I build and run OpenPost on my own, from Porto, Portugal. It is open source and independent,
-				made for people with a business to run and a story to tell.
+				I run it on my own from Porto, Portugal. It’s open source and independent, made for people
+				with a business to run.
 			</p>
 		{/snippet}
 		{#snippet aside()}
@@ -112,7 +112,7 @@
 				</div>
 				<figcaption>
 					<strong>Rodrigo Martins Dias</strong>
-					<span>Builder of OpenPost. Porto, Portugal.</span>
+					<span>Porto, Portugal</span>
 				</figcaption>
 			</figure>
 		{/snippet}
@@ -120,22 +120,22 @@
 
 	<section class="story section-pad" aria-labelledby="story-title">
 		<div class="section-head" use:reveal>
-			<h2 id="story-title" class="section-heading">Why I make it</h2>
+			<h2 id="story-title" class="section-heading">Why I built it</h2>
 		</div>
 		<div class="story-copy" use:reveal>
 			<p>
-				When you run a small business, the product, the customers, and the content land on the same
-				desk. A quick update becomes a writing job, an image to edit, and a video to trim.
+				When you work for yourself, the product and the marketing land on the same desk. One update
+				turns into editing media and rewriting the same post across networks.
 			</p>
 			<p>
-				OpenPost puts that work in one place. Write the post, make the media, plan when to share it,
-				and keep it all ready for next time. Questions and feedback reach me, the person making it.
+				I built OpenPost so you can finish your posts and media in one sitting, then get back to
+				your actual work. When something breaks or you have a question, you reach me directly.
 			</p>
 		</div>
 	</section>
 
 	<section class="built" aria-labelledby="built-title">
-		<h2 id="built-title" class="built-title">How it is built</h2>
+		<h2 id="built-title" class="built-title">How it’s built</h2>
 		<dl class="facts">
 			{#each facts as fact, index (fact.label)}
 				<div class="fact" use:reveal={{ delay: index * STAGGER_MS }}>
@@ -155,7 +155,7 @@
 
 	<section class="principles section-pad" aria-labelledby="principles-title">
 		<div class="section-head" use:reveal>
-			<h2 id="principles-title" class="section-heading">Useful tools. Your decisions.</h2>
+			<h2 id="principles-title" class="section-heading">How I decide what to build</h2>
 		</div>
 		<ul class="cards">
 			{#each principles as principle, index (principle.title)}
@@ -170,7 +170,7 @@
 	<section class="reach" aria-labelledby="reach-title">
 		<div class="section-head" use:reveal>
 			<h2 id="reach-title" class="section-heading">Talk to me</h2>
-			<p class="section-lead">Every message reaches the person who builds OpenPost.</p>
+			<p class="section-lead">Every message goes straight to me.</p>
 		</div>
 		<ul class="cards">
 			{#each contacts as contact, index (contact.title)}

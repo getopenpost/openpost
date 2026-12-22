@@ -166,8 +166,11 @@ test.describe("landing page", () => {
       await countRequested;
       await route.fulfill({ json: { count: 1234 } });
     });
+    // The page asks for the count once its scripts run, which a busy runner can delay by seconds.
+    const starRequest = page.waitForRequest("**/api/v1/github-stars");
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
+    await starRequest;
     const pill = page.getByTestId("github-star-pill");
     await expect(pill).toBeVisible();
     const navigation = page.getByRole("navigation", { name: "Primary navigation" });

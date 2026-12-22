@@ -252,7 +252,7 @@ test.describe("workspace settings", () => {
     await page.goto(`/settings?tab=general&workspace=${workspace.id}`);
 
     const timezone = page.getByRole("button", { name: "Timezone", exact: true });
-    const review = page.getByRole("checkbox", { name: "Require client review for every post" });
+    const review = page.getByRole("switch", { name: "Require client review for every post" });
     const save = page.getByRole("button", { name: "Save changes", exact: true });
     const settingsPath = `/api/v1/workspaces/${workspace.id}/settings`;
     async function saveAndReload() {
@@ -532,9 +532,9 @@ test("queue email reminders stay off when delivery is unavailable", async ({ pag
   ).toBeVisible();
   await page.goto("/settings?tab=notifications");
   await expect(
-    page.getByRole("checkbox", { name: "Email me when the queue is running low" }),
+    page.getByRole("switch", { name: "Email me when the queue is running low" }),
   ).toBeDisabled();
   await expect(
-    page.getByRole("checkbox", { name: "Email me when the queue is empty" }),
+    page.getByRole("switch", { name: "Email me when the queue is empty" }),
   ).toBeDisabled();
 });

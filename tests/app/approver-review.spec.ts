@@ -191,7 +191,7 @@ test.describe("approver review", () => {
 
     await authenticatePage(page, fixture.ownerToken);
     await page.goto(`/settings?tab=general&workspace=${fixture.workspaceID}`);
-    const toggle = page.getByRole("checkbox", { name: "Review-only approver access", exact: true });
+    const toggle = page.getByRole("switch", { name: "Review-only approver access", exact: true });
     await expect(toggle).not.toBeChecked();
     await toggle.check();
     await page.getByRole("button", { name: "Save changes", exact: true }).click();

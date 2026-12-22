@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { components } from '#lib/api/types.js';
 	import { Button } from '@openpost/ui/components/button';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import SettingSwitch from './setting-switch.svelte';
 	import { Label } from '@openpost/ui/components/label';
 	import * as Select from '@openpost/ui/components/select';
 	import { m } from '#lib/paraglide/messages.js';
@@ -137,14 +137,14 @@
 					</Select.Content>
 				</Select.Root>
 				{#if index > 0}
-					<label class="mt-3 flex min-h-11 items-center gap-3 text-sm">
-						<Checkbox
-							checked={stage.unrepost_previous}
-							{disabled}
-							onCheckedChange={(checked) => updateStage(index, { unrepost_previous: checked })}
-						/>
-						<span>{m.repost_unrepost_previous()}</span>
-					</label>
+					<SettingSwitch
+						id={`${idPrefix}-unrepost-${index}`}
+						class="mt-3"
+						label={m.repost_unrepost_previous()}
+						checked={stage.unrepost_previous ?? false}
+						{disabled}
+						onCheckedChange={(checked) => updateStage(index, { unrepost_previous: checked })}
+					/>
 				{/if}
 			</div>
 		{/each}
@@ -160,25 +160,15 @@
 		<ThemeIcon role="add" class="size-4" />
 		{m.repost_add_stage()}
 	</Button>
-	<label class="flex min-h-11 items-start gap-3 text-sm">
-		<Checkbox
-			class="mt-0.5"
-			{disabled}
-			checked={rule.check_freshness ?? false}
-			aria-labelledby={`${idPrefix}-freshness`}
-			aria-describedby={`${idPrefix}-freshness-hint`}
-			onCheckedChange={(checked) => {
-				rule.check_freshness = checked;
-				onChange?.();
-			}}
-		/>
-		<span class="min-w-0">
-			<span id={`${idPrefix}-freshness`} class="block font-medium"
-				>{m.repost_check_freshness()}</span
-			>
-			<span id={`${idPrefix}-freshness-hint`} class="mt-1 block text-xs text-muted-foreground"
-				>{m.repost_check_freshness_hint()}</span
-			>
-		</span>
-	</label>
+	<SettingSwitch
+		id={`${idPrefix}-freshness`}
+		label={m.repost_check_freshness()}
+		description={m.repost_check_freshness_hint()}
+		checked={rule.check_freshness ?? false}
+		{disabled}
+		onCheckedChange={(checked) => {
+			rule.check_freshness = checked;
+			onChange?.();
+		}}
+	/>
 </fieldset>

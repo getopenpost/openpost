@@ -671,7 +671,7 @@ test.describe("repost cycles", () => {
       "/publications/existing-publication",
     );
     await page.getByRole("tab", { name: "Configure", exact: true }).click();
-    const freshness = settings.getByRole("checkbox", { name: "Skip time-sensitive posts" });
+    const freshness = settings.getByRole("switch", { name: "Skip time-sensitive posts" });
     await expect(freshness).not.toBeChecked();
     await freshness.focus();
     await freshness.press("Space");

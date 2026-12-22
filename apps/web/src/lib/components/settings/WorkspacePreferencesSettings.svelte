@@ -4,7 +4,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { Label } from '@openpost/ui/components/label';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { Input } from '@openpost/ui/components/input';
 	import FormField from '#lib/components/form-field.svelte';
 	import ColorPicker from '@openpost/ui/components/color-picker';
@@ -270,40 +270,20 @@
 		{#if isAdmin && (workspaceCtx.currentWorkspace?.client_reviews_enabled || workspaceCtx.savedSettings.require_client_review || workspaceCtx.savedSettings.approver_review_only)}
 			<section id="client-review" class="scroll-mt-24 space-y-4">
 				<SectionHeader title={m.common_client_review()} />
-				{#snippet reviewOption(
-					field: 'require_client_review' | 'approver_review_only',
-					id: string,
-					title: string,
-					description: string
-				)}
-					<div class="flex max-w-2xl items-start gap-3">
-						<Checkbox
-							{id}
-							class="mt-0.5"
-							bind:checked={workspaceCtx.settings[field]}
-							aria-labelledby={`${id}-label`}
-							aria-describedby={`${id}-description`}
-						/>
-						<Label for={id} class="block min-w-0 flex-1 cursor-pointer text-sm leading-5">
-							<span id={`${id}-label`}>{title}</span>
-							<span id={`${id}-description`} class="mt-1 block font-normal text-muted-foreground">
-								{description}
-							</span>
-						</Label>
-					</div>
-				{/snippet}
-				{@render reviewOption(
-					'require_client_review',
-					'require-client-review',
-					m.settings_require_client_review(),
-					m.settings_require_client_review_description()
-				)}
-				{@render reviewOption(
-					'approver_review_only',
-					'approver-review-only',
-					m.settings_approver_review_only(),
-					m.settings_approver_review_only_description()
-				)}
+				<div class="divide-y">
+					<SettingSwitch
+						id="require-client-review"
+						label={m.settings_require_client_review()}
+						description={m.settings_require_client_review_description()}
+						bind:checked={workspaceCtx.settings.require_client_review}
+					/>
+					<SettingSwitch
+						id="approver-review-only"
+						label={m.settings_approver_review_only()}
+						description={m.settings_approver_review_only_description()}
+						bind:checked={workspaceCtx.settings.approver_review_only}
+					/>
+				</div>
 			</section>
 		{/if}
 	</fieldset>

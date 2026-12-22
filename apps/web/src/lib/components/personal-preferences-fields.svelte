@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { onMount } from 'svelte';
 	import { setMode, userPrefersMode } from 'mode-watcher';
 	import {
@@ -7,7 +8,7 @@
 		type TelemetryPreferenceStatus
 	} from '@openpost/telemetry';
 	import { Button } from '@openpost/ui/components/button';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { Label } from '@openpost/ui/components/label';
 	import AppSelect from './app-select.svelte';
 	import { getCurrentLocale, localeLabels, switchLocale } from '#lib/i18n.ts';
@@ -50,12 +51,18 @@
 		<div
 			role="group"
 			aria-labelledby="preferences-appearance"
-			class="flex max-w-md gap-1 rounded-md bg-muted p-1"
+			class="segments flex max-w-md gap-1 rounded-md bg-muted p-1"
+			{@attach segments}
 		>
 			{#each modes as mode (mode.value)}
 				<Button
-					class="min-h-11 flex-1"
-					variant={userPrefersMode.current === mode.value ? 'secondary' : 'ghost'}
+					class={[
+						'min-h-11 flex-1',
+						userPrefersMode.current === mode.value
+							? 'text-foreground hover:bg-transparent'
+							: 'text-muted-foreground'
+					]}
+					variant="ghost"
 					aria-pressed={userPrefersMode.current === mode.value}
 					onclick={() => changed(() => setMode(mode.value))}>{mode.label}</Button
 				>
@@ -86,35 +93,24 @@
 				changed(() => sidebarPreferences.setLanding(value as LandingPreference))}
 		/>
 	</div>
-	<div class="flex min-h-11 max-w-md items-center justify-between gap-3">
-		<Label class="flex min-h-11 flex-1 items-center" for="preferences-sidebar-drafts"
-			>{m.personal_sidebar_drafts()}</Label
-		>
-		<Checkbox
+	<div class="max-w-md divide-y">
+		<SettingSwitch
 			id="preferences-sidebar-drafts"
+			label={m.personal_sidebar_drafts()}
 			checked={sidebarPreferences.draftsVisible}
-			onCheckedChange={(checked) =>
-				changed(() => sidebarPreferences.setDraftsVisible(checked === true))}
+			onCheckedChange={(checked) => changed(() => sidebarPreferences.setDraftsVisible(checked))}
 		/>
-	</div>
-	<div class="flex min-h-11 max-w-md items-center justify-between gap-3">
-		<Label class="flex min-h-11 flex-1 items-center" for="preferences-compact-destination-tabs"
-			>{m.personal_composer_compact_tabs()}</Label
-		>
-		<Checkbox
+		<SettingSwitch
 			id="preferences-compact-destination-tabs"
+			label={m.personal_composer_compact_tabs()}
 			checked={composerPreferences.compactDestinationTabs}
 			onCheckedChange={(checked) =>
-				changed(() => composerPreferences.setCompactDestinationTabs(checked === true))}
+				changed(() => composerPreferences.setCompactDestinationTabs(checked))}
 		/>
-	</div>
-	<div class="flex min-h-11 max-w-md items-center justify-between gap-3">
-		<Label class="flex min-h-11 flex-1 items-center" for="preferences-sounds"
-			>{m.common_interface_sounds()}</Label
-		>
-		<Checkbox
+		<SettingSwitch
 			id="preferences-sounds"
-			data-cuelume-toggle={undefined}
+			label={m.common_interface_sounds()}
+			control={{ 'data-cuelume-toggle': undefined }}
 			checked={soundPreferences.enabled}
 			onCheckedChange={(checked) => changed(() => soundPreferences.setEnabled(checked))}
 		/>

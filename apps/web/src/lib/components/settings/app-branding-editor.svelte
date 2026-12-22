@@ -14,7 +14,7 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '@openpost/ui/components/button';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
 	import FileUploadButton from '#lib/components/file-upload-button.svelte';
@@ -134,20 +134,12 @@
 		}}
 	>
 		<fieldset disabled={saving} class="min-w-0 space-y-6">
-			<div class="flex items-start gap-3">
-				<Checkbox
-					id="app-branding-enabled"
-					class="mt-0.5"
-					bind:checked={enabled}
-					aria-describedby="app-branding-enabled-help"
-				/>
-				<div class="min-w-0 space-y-1">
-					<Label for="app-branding-enabled">{m.app_branding_enable()}</Label>
-					<p id="app-branding-enabled-help" class="text-sm text-muted-foreground">
-						{m.app_branding_enable_help()}
-					</p>
-				</div>
-			</div>
+			<SettingSwitch
+				id="app-branding-enabled"
+				label={m.app_branding_enable()}
+				description={m.app_branding_enable_help()}
+				bind:checked={enabled}
+			/>
 
 			<div class="grid gap-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start">
 				<div class="space-y-2">

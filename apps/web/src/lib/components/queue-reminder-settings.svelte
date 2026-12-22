@@ -13,7 +13,7 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getSettingsAutosave } from '#lib/settings-autosave.svelte.ts';
 	import { Button } from '@openpost/ui/components/button';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { Input } from '@openpost/ui/components/input';
 	import {
 		captureQueryMutationSession,
@@ -205,20 +205,16 @@
 
 		<div class="divide-y rounded-lg border text-sm font-medium">
 			<div class="px-4">
-				<label
-					class="flex min-h-14 items-center gap-3 py-2"
-					class:cursor-pointer={emailAvailable === true}
-				>
-					<Checkbox
-						bind:checked={lowRunwayEnabled}
-						disabled={emailAvailable !== true}
-						onCheckedChange={scheduleSave}
-						aria-label={m.notifications_queue_low_runway()}
-					/>
-					{m.notifications_queue_low_runway()}
-				</label>
+				<SettingSwitch
+					id="queue-low-runway"
+					label={m.notifications_queue_low_runway()}
+					class="min-h-14 py-2"
+					bind:checked={lowRunwayEnabled}
+					disabled={emailAvailable !== true}
+					onCheckedChange={scheduleSave}
+				/>
 				{#if lowRunwayEnabled && emailAvailable === true}
-					<div class="ms-7 pb-4">
+					<div class="pb-4">
 						<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 							<label class="font-normal" for="queue-runway-days">
 								{m.notifications_queue_runway_days()}
@@ -244,18 +240,14 @@
 					</div>
 				{/if}
 			</div>
-			<label
-				class="flex min-h-14 items-center gap-3 px-4 py-2"
-				class:cursor-pointer={emailAvailable === true}
-			>
-				<Checkbox
-					bind:checked={queueEmptiedEnabled}
-					disabled={emailAvailable !== true}
-					onCheckedChange={scheduleSave}
-					aria-label={m.notifications_queue_emptied()}
-				/>
-				{m.notifications_queue_emptied()}
-			</label>
+			<SettingSwitch
+				id="queue-emptied"
+				label={m.notifications_queue_emptied()}
+				class="min-h-14 px-4 py-2"
+				bind:checked={queueEmptiedEnabled}
+				disabled={emailAvailable !== true}
+				onCheckedChange={scheduleSave}
+			/>
 		</div>
 	{/if}
 </section>

@@ -20,6 +20,7 @@
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
 	import * as RadioGroup from '@openpost/ui/components/radio-group';
@@ -550,10 +551,13 @@
 								/>
 							</div>
 							<div class="flex items-center justify-between gap-3 sm:justify-end">
-								<label class="flex min-h-11 items-center gap-2 text-sm">
-									<Checkbox bind:checked={policy.enabled} disabled={!settings.can_manage} />
-									<span>{m.repost_enabled()}</span>
-								</label>
+								<SettingSwitch
+									id={`repost-rule-enabled-${policy.id}`}
+									class="gap-2"
+									label={m.repost_enabled()}
+									bind:checked={policy.enabled}
+									disabled={!settings.can_manage}
+								/>
 								{#if settings.can_manage}
 									<Button
 										variant="ghost"
@@ -722,15 +726,12 @@
 									<div
 										class="flex flex-col gap-3 rounded-md border bg-muted/20 p-3 sm:flex-row sm:items-center sm:justify-between"
 									>
-										<label class="flex min-h-11 items-center gap-3 text-sm">
-											<Checkbox
-												bind:checked={policy.rule.require_plateau}
-												disabled={!settings.can_manage}
-											/>
-											<span>
-												<span class="block font-medium">{m.repost_wait_for_plateau()}</span>
-											</span>
-										</label>
+										<SettingSwitch
+											id={`repost-plateau-${policy.id}`}
+											label={m.repost_wait_for_plateau()}
+											bind:checked={policy.rule.require_plateau}
+											disabled={!settings.can_manage}
+										/>
 										{#if policy.rule.require_plateau}
 											<Select.Root
 												type="single"
@@ -825,6 +826,7 @@
 
 <DestructiveConfirmDialog
 	bind:open={revokeDialogOpen}
+	mark="stop"
 	title={m.repost_revoke_title()}
 	description={grantToRevoke
 		? m.repost_revoke_body({

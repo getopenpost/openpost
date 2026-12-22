@@ -460,14 +460,13 @@ html.landing .enter.enter-solid {
 	--marketing-swatch-3: #f6ebd1;
 	--marketing-swatch-4: #443d33;
 	--marketing-rival-mark: #1c1c1c;
-	/* Landing inks. Each is one colour of a dithered print, paired per scheme. */
+	/* The landing page's large colour panels float inside the page edge. */
+	--landing-inset: clamp(0.5rem, 1.1vw, 1rem);
+	--landing-radius: clamp(1rem, 1.8vw, 1.5rem);
+	/* Landing inks shared by several panels. */
 	--art-orange: #e8650a;
 	--art-amber: #ffb648;
-	--art-green: #1d4a37;
-	--art-lilac: #a48be0;
-	--art-blue: #3f7fd0;
 	--art-cream: #fffaf0;
-	--art-shade: #d9cbb2;
 	--art-outline: #16281f;
 	--art-deep: #10271c;
 	scrollbar-color: var(--border) var(--background);
@@ -496,11 +495,15 @@ html.landing .enter.enter-solid {
 	--marketing-rival-mark: #1c1c1c;
 	--art-orange: #ff7a1f;
 	--art-amber: #ffc56b;
-	--art-green: #3f9a72;
-	--art-lilac: #7a66cc;
-	--art-blue: #5b9af0;
 	--art-cream: #fff4e0;
-	--art-shade: #c9b594;
 	--art-outline: #0c1511;
 	--art-deep: #0d2118;
+}
+
+/* Warm paper instead of cool grey for the primary button on a coloured landing panel. */
+.dark.cream-cta {
+	--action-primary: #fff4e0;
+	--action-primary-hover: #fffaf0;
+	--action-primary-active: #fff;
+	--action-primary-foreground: #17120f;
 }

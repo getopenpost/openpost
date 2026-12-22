@@ -5,7 +5,10 @@
 	import Github from '@lucide/svelte/icons/github';
 	import { Button } from '@openpost/ui/components/button';
 	import { discordCommunityUrl, githubUrl, selfHostingDocsUrl } from '../../_marketing';
-	import { live } from '../motion/live';
+	import { createFrameLoop, prefersReducedMotion } from '@openpost/dither/engine';
+	import { onMount } from 'svelte';
+	import { loadStarCount } from '../GitHubStarPill.svelte';
+	import { createStars, drawGalaxy } from './galaxy';
 
 	// The docker run install from apps/docs/content/docs/self-hosting/index.mdx, wrapped narrower.
 	// `touch` keeps a pasted command working without the guide's .env step: an empty file
@@ -20,9 +23,73 @@
 		'  ghcr.io/getopenpost/openpost:latest'
 	].join('\n');
 
-	let drawn = $state(false);
+	/** Shown until the count arrives. The caption only makes its claim about the real count. */
+	const PLACEHOLDER = 1200;
+	const CELL = 2;
+	let figure: HTMLElement;
+	let canvas: HTMLCanvasElement;
+	let count = $state<number | null>(null);
+	let shown = $state(0);
+	let wishing = $state(false);
 	let copied = $state(false);
 	let copyTimer: ReturnType<typeof setTimeout> | undefined;
+
+	onMount(() => {
+		const context = canvas.getContext('2d');
+		if (!context) return;
+		let stars = createStars(PLACEHOLDER);
+		const view = { time: 0, arrived: 0, lean: [0, 0] as [number, number], wish: 0 };
+		const goal: [number, number] = [0, 0];
+		const still = prefersReducedMotion();
+		if (still) view.arrived = 1;
+		const draw = (time: number, delta: number) => {
+			view.time = time;
+			view.arrived = Math.min(1, view.arrived + delta / 2.6);
+			view.wish = wishing
+				? Math.min(1, view.wish + delta / 0.9)
+				: Math.max(0, view.wish - delta * 4);
+			if (still) view.wish = wishing ? 1 : 0;
+			const ease = 1 - Math.exp(-delta * 4);
+			view.lean = [
+				view.lean[0] + (goal[0] - view.lean[0]) * ease,
+				view.lean[1] + (goal[1] - view.lean[1]) * ease
+			];
+			if (count !== null) shown = Math.round(count * view.arrived);
+			drawGalaxy(context, stars, view);
+		};
+		const resized = new ResizeObserver(() => {
+			canvas.width = Math.ceil(figure.clientWidth / CELL);
+			canvas.height = Math.ceil(figure.clientHeight / CELL);
+			drawGalaxy(context, stars, view);
+		});
+		resized.observe(figure);
+		const loop = createFrameLoop(draw, {
+			target: canvas,
+			fps: 60,
+			stillTime: 0,
+			rootMargin: '0px 0px -30% 0px'
+		});
+		const lean = (event: PointerEvent) => {
+			if (event.pointerType === 'touch') return;
+			goal[0] = (event.clientX / innerWidth) * 2 - 1;
+			goal[1] = (event.clientY / innerHeight) * 2 - 1;
+		};
+		addEventListener('pointermove', lean, { passive: true });
+		let gone = false;
+		void loadStarCount().then((value) => {
+			if (gone || !value) return;
+			count = value;
+			stars = createStars(value);
+			shown = Math.round(value * view.arrived);
+			drawGalaxy(context, stars, view);
+		});
+		return () => {
+			gone = true;
+			loop.destroy();
+			resized.disconnect();
+			removeEventListener('pointermove', lean);
+		};
+	});
 
 	async function copyInstall() {
 		try {
@@ -36,25 +103,33 @@
 	}
 </script>
 
-<section
-	class="marketing-shell open-source"
-	aria-labelledby="open-source-heading"
-	use:live={(on) => (drawn ||= on)}
->
-	<div class="panel dark">
+<section class="open-source" aria-labelledby="open-source-heading">
+	<div class="panel dark cream-cta">
 		<div class="copy">
 			<h2 id="open-source-heading">Open source.<br />Yours to run.</h2>
 			<p>We host it for you, or you run the same OpenPost on your own server.</p>
 			<div class="actions">
-				<Button href={githubUrl} target="_blank" rel="noreferrer" size="lg" class="marketing-cta">
+				<Button
+					href={githubUrl}
+					target="_blank"
+					rel="noreferrer"
+					size="lg"
+					class="marketing-cta"
+					onpointerenter={() => (wishing = true)}
+					onpointerleave={() => (wishing = false)}
+					onfocus={() => (wishing = true)}
+					onblur={() => (wishing = false)}
+				>
 					<Github aria-hidden="true" /> Star on GitHub
 				</Button>
 				<a
 					class="focus-ring marketing-link"
 					href={discordCommunityUrl}
 					target="_blank"
-					rel="noreferrer">Join Discord <ArrowUpRight size={16} aria-hidden="true" /></a
+					rel="noreferrer"
 				>
+					Join Discord <ArrowUpRight size={16} aria-hidden="true" />
+				</a>
 			</div>
 			<div class="terminal">
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -62,10 +137,11 @@
 						>{installCommand}</code
 					></pre>
 				<button type="button" class="copy-command focus-ring" onclick={copyInstall}>
-					{#if copied}<Check size={16} aria-hidden="true" /> Copied{:else}<Copy
-							size={16}
-							aria-hidden="true"
-						/> Copy{/if}<span class="sr-only"> install command</span>
+					{#if copied}
+						<Check size={16} aria-hidden="true" /> Copied
+					{:else}
+						<Copy size={16} aria-hidden="true" /> Copy
+					{/if}<span class="sr-only"> install command</span>
 				</button>
 				<span class="sr-only" aria-live="polite">{copied ? 'Copied' : ''}</span>
 			</div>
@@ -73,25 +149,33 @@
 				Read the self-hosting guide <ArrowUpRight size={16} aria-hidden="true" />
 			</a>
 		</div>
-		<figure class:drawn>
-			<img
-				src="/assets/star-history/star-history-dark.svg"
-				alt="OpenPost GitHub stars climbing since launch"
-				width="800"
-				height="533"
-				loading="lazy"
-			/>
+		<figure bind:this={figure}>
+			<canvas bind:this={canvas} aria-hidden="true"></canvas>
+			{#if count}
+				<figcaption>
+					<strong aria-hidden="true">
+						{(wishing ? count + 1 : shown).toLocaleString('en-US')}
+					</strong>
+					<span class="sr-only">
+						{count.toLocaleString('en-US')} GitHub stars, drawn as a galaxy.
+					</span>
+					<span aria-hidden="true">{wishing ? 'with yours' : 'GitHub stars, one dot each'}</span>
+				</figcaption>
+			{/if}
 		</figure>
 	</div>
 </section>
 
 <style>
+	.open-source {
+		padding-inline: var(--landing-inset);
+	}
 	.panel {
 		position: relative;
 		isolation: isolate;
 		overflow: clip;
-		border-radius: 1rem;
-		background: #17120f;
+		border-radius: var(--landing-radius);
+		background: #0a0d17;
 		color: #fffaf0;
 	}
 	.copy {
@@ -123,7 +207,7 @@
 		width: 100%;
 		min-width: 0;
 		border-radius: 0.75rem;
-		background: #2a221d;
+		background: #1b2032;
 	}
 	pre {
 		overflow-x: auto;
@@ -142,48 +226,61 @@
 		min-height: 2.75rem;
 		padding-inline: 0.75rem;
 		border-radius: 0.5rem;
-		background: #2a221d;
+		background: #1b2032;
 		font-size: 0.875rem;
 		font-weight: 550;
 		cursor: pointer;
 	}
 	.copy-command:hover {
-		background: #3a3029;
+		background: #2b3350;
 	}
 	figure {
-		padding: 0 1rem 1.25rem;
+		position: relative;
+		height: 24rem;
 	}
-	figure img {
+	canvas {
+		position: absolute;
+		inset: 0;
 		width: 100%;
-		height: auto;
+		height: 100%;
+		image-rendering: pixelated;
+	}
+	figcaption {
+		position: absolute;
+		inset: auto clamp(1.5rem, 4vw, 3.5rem) clamp(1.25rem, 3vw, 2.5rem) auto;
+		display: grid;
+		justify-items: end;
+		font-size: 1rem;
+	}
+	strong {
+		font-size: clamp(2.5rem, 5vw, 4.5rem);
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		letter-spacing: -0.045em;
+		line-height: 1;
 	}
 	@media (min-width: 900px) {
+		.panel {
+			display: grid;
+			align-items: center;
+			min-height: 44rem;
+		}
+		.copy {
+			padding-inline-start: max(clamp(1.5rem, 4vw, 3.5rem), calc((100% - 78rem) / 2));
+		}
 		figure {
 			position: absolute;
 			z-index: -1;
-			inset: auto 0 1.25rem auto;
-			width: 58%;
-			padding: 0 1rem 0 0;
-		}
-		.panel {
-			min-height: 40rem;
-			display: grid;
-			align-items: center;
-		}
-	}
-	@media (prefers-reduced-motion: no-preference) {
-		/* The curve prints left to right, one pattern tile at a time. */
-		figure img {
-			clip-path: inset(0 100% 0 0);
-		}
-		figure.drawn img {
-			clip-path: inset(0);
-			transition: clip-path 1.8s steps(72);
+			inset: 0 0 0 38%;
+			height: auto;
 		}
 	}
 	@media (scripting: none) {
-		figure img {
-			clip-path: none;
+		figure {
+			display: none;
+		}
+		.panel {
+			min-height: 0;
 		}
 	}
 </style>

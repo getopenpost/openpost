@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { ditherMask } from '@openpost/dither/engine';
 	import Check from '@lucide/svelte/icons/check';
 	import PostizSocialLogo from '../../PostizSocialLogo.svelte';
 	import Tile from './Tile.svelte';
@@ -20,7 +19,6 @@
 		{ day: 5, row: 2, platform: 'discord' },
 		{ day: 3, row: 1, platform: 'linkedin' }
 	] as const;
-	const texture = ditherMask(3 / 16, { cell: 3 });
 
 	const FILL_STEPS = 8;
 	let step = $state(FILL_STEPS);
@@ -47,7 +45,7 @@
 	tone="violet"
 	{onlive}
 >
-	<div class="week" style:--texture={texture} aria-hidden="true">
+	<div class="week" aria-hidden="true">
 		{#each days as day, column (day)}
 			<div class="day" class:today={today === column} class:past={running && today > column}>
 				<span>{day}</span>
@@ -100,20 +98,13 @@
 		background: #fffaf0;
 		color: #2a1a66;
 	}
+	/* An open slot is hatched, like an empty box on a printed planner. */
 	.slot {
 		position: relative;
 		aspect-ratio: 1;
 		border-radius: 24%;
-		background: color-mix(in oklab, #2a1a66 44%, transparent);
-	}
-	.slot::before {
-		position: absolute;
-		inset: 0;
-		border-radius: inherit;
-		background: #cbbcff;
-		mask-image: var(--texture);
-		content: '';
-		opacity: 0.55;
+		background: repeating-linear-gradient(-45deg, #8f78e6 0 1.5px, transparent 1.5px 7px) #4a34a0;
+		box-shadow: inset 0 0 0 1.5px #8f78e6;
 	}
 	.post {
 		position: absolute;

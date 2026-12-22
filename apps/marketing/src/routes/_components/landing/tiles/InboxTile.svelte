@@ -1,5 +1,9 @@
 <script lang="ts">
+	import { createFrameLoop } from '@openpost/dither/engine';
+	import { DitherShader } from '@openpost/ui/components/dither';
+	import { onMount } from 'svelte';
 	import PostizSocialLogo from '../../PostizSocialLogo.svelte';
+	import { RIPPLES } from '../scenes';
 	import Tile from './Tile.svelte';
 
 	const messages = [
@@ -39,9 +43,26 @@
 			if (answered) {
 				answered = false;
 				head += 1;
-			} else answered = true;
+			} else {
+				answered = true;
+				age = 0;
+			}
 		}, 1500);
 	}
+	// The shader reads this object on every frame.
+	const uniforms: { pulse: [number, number, number] } = { pulse: [0.8, 0.86, 9] };
+	let age = 9;
+	let pond: HTMLElement;
+	onMount(() => {
+		const loop = createFrameLoop(
+			(_, delta) => {
+				age += delta;
+				uniforms.pulse[2] = age;
+			},
+			{ target: pond, fps: 60 }
+		);
+		return () => loop.destroy();
+	});
 	// Three cards deep: the one being answered and two behind it.
 	const stack = $derived(
 		[2, 1, 0].map((depth) => ({
@@ -61,6 +82,20 @@
 	tone="blue"
 	{onlive}
 >
+	{#snippet scene()}
+		<div class="pond" bind:this={pond}>
+			<DitherShader
+				class="size-full"
+				field={RIPPLES}
+				{uniforms}
+				palette={['transparent', '#2f6fc4', '#8cc4ff']}
+				matrix="bayer8"
+				cell={2}
+				fps={40}
+				stillTime={4}
+			/>
+		</div>
+	{/snippet}
 	<div class="stack" aria-hidden="true">
 		{#each stack as item (item.key)}
 			<div class="card" style:--depth={item.depth}>
@@ -75,6 +110,10 @@
 </Tile>
 
 <style>
+	.pond {
+		position: absolute;
+		inset: 0;
+	}
 	.stack {
 		position: absolute;
 		inset: auto clamp(1.25rem, 2.4vw, 2rem) 2rem;

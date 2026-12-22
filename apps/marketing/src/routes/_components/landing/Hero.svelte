@@ -12,21 +12,19 @@
 	import HeroScene from './HeroScene.svelte';
 
 	let intro = $state<HTMLElement>();
-	let introHeight = $state(560);
+	let introHeight = $state(500);
 	let roll = $state(0);
 	let viewport = $state(1440);
 	const compact = $derived(viewport < 960);
 	// The waterline sits in the gap between the signup action and the product window.
-	const horizon = $derived(introHeight + (compact ? 190 : 56));
+	const horizon = $derived(introHeight + (compact ? 170 : 24));
 </script>
 
 <svelte:window bind:innerWidth={viewport} />
 
 <section class="hero" aria-labelledby="hero-title">
-	<div class="sky" style:height="{horizon + 330}px">
-		<HeroScene {horizon} {roll} />
-	</div>
-	<div class="intro marketing-shell" bind:this={intro} bind:clientHeight={introHeight}>
+	<div class="night dark" style:--night="{horizon + 300}px"><HeroScene {horizon} {roll} /></div>
+	<div class="intro marketing-shell dark" bind:this={intro} bind:clientHeight={introHeight}>
 		<h1 id="hero-title" class="enter enter-solid" style="--enter-index: 0">
 			You build it.<br />We post it.
 		</h1>
@@ -38,15 +36,17 @@
 			<span onpointerenter={() => (roll += 1)} role="presentation">
 				<Button
 					href={managedSignupUrl}
+					variant="focal"
 					size="lg"
 					class="marketing-cta hero-cta"
 					aria-describedby="trial-terms"
-					>Start your free trial <ArrowRight data-icon="inline-end" /></Button
 				>
+					Start your free trial <ArrowRight data-icon="inline-end" />
+				</Button>
 			</span>
-			<a href={demoVideoUrl} class="focus-ring marketing-link" target="_blank" rel="noreferrer"
-				><Play size={16} aria-hidden="true" /> Watch demo</a
-			>
+			<a href={demoVideoUrl} class="focus-ring marketing-link" target="_blank" rel="noreferrer">
+				<Play size={16} aria-hidden="true" /> Watch demo
+			</a>
 		</div>
 		<p id="trial-terms" class="trial-note enter" style="--enter-index: 3">{managedTrialNote}</p>
 	</div>
@@ -60,15 +60,26 @@
 		position: relative;
 		isolation: isolate;
 		overflow-x: clip;
-		margin-top: -4rem;
 	}
-	.sky {
+	/* A window onto the night, in both schemes. */
+	.night {
 		position: absolute;
 		z-index: -1;
-		inset: 0 0 auto;
+		inset: 0 var(--landing-inset) auto;
+		height: var(--night);
+		overflow: clip;
+		border-radius: var(--landing-radius);
+		background: #0a0d17;
 	}
 	.intro {
-		padding-top: calc(4rem + clamp(2.5rem, 9vh, 6.5rem));
+		padding-top: clamp(3rem, 10vh, 7rem);
+		color: #fff4e0;
+	}
+	/* The panel is inset, so the words step in from its edge. */
+	@media (max-width: 959px) {
+		.intro > :global(*) {
+			margin-inline: 0.75rem;
+		}
 	}
 	h1 {
 		font-size: clamp(3.25rem, 8.4vw, 7.25rem);

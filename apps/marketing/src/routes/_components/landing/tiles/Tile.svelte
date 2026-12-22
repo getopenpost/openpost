@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { DitherFade } from '@openpost/ui/components/dither';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import type { Snippet } from 'svelte';
 	import { live } from '../../motion/live';
 
-	/** A colour field with one sentence and one moving thing. */
+	/** A flat colour with one sentence and one moving scene. */
 	let {
 		id,
 		title,
@@ -13,6 +12,7 @@
 		link,
 		tone,
 		onlive,
+		scene,
 		children
 	}: {
 		id: string;
@@ -23,19 +23,21 @@
 		link: string;
 		tone: 'violet' | 'blue' | 'ink' | 'green' | 'orange';
 		onlive?: (live: boolean) => void;
+		/** What the tile draws behind its content. Every tile draws something else. */
+		scene?: Snippet;
 		children: Snippet;
 	} = $props();
 </script>
 
 <article class="tile {tone}" aria-labelledby="{id}-title" use:live={onlive}>
-	{#if tone !== 'ink'}<DitherFade side="bottom" size="68%" color="--tile-glow" cell={3} />{/if}
+	{#if scene}<div class="scene">{@render scene()}</div>{/if}
 	<div class="copy">
 		<h3 id="{id}-title">{title}</h3>
 		<p>{text}</p>
 	</div>
-	<a class="corner" {href} aria-label={link} title={link} data-sveltekit-reload
-		><ArrowUpRight size={20} aria-hidden="true" /></a
-	>
+	<a class="corner" {href} aria-label={link} title={link} data-sveltekit-reload>
+		<ArrowUpRight size={20} aria-hidden="true" />
+	</a>
 	<div class="visual">{@render children()}</div>
 </article>
 
@@ -53,27 +55,25 @@
 		background: var(--tile);
 		color: #fffaf0;
 	}
-	.tile :global(.dither-fade) {
+	.scene {
+		position: absolute;
 		z-index: -1;
+		inset: 0;
 	}
 	.violet {
 		--tile: #5a41b4;
-		--tile-glow: #9c83ee;
 	}
 	.blue {
 		--tile: #17529c;
-		--tile-glow: #6aaef8;
 	}
 	.ink {
 		--tile: #17120f;
 	}
 	.green {
 		--tile: #17402f;
-		--tile-glow: #3f9a72;
 	}
 	.orange {
 		--tile: #b94700;
-		--tile-glow: #ffa24a;
 	}
 	.copy {
 		padding: clamp(1.25rem, 2.4vw, 2rem);

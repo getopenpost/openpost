@@ -1,8 +1,10 @@
 <script lang="ts">
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+	import { DitherShader } from '@openpost/ui/components/dither';
 	import Check from '@lucide/svelte/icons/check';
 	import Github from '@lucide/svelte/icons/github';
 	import PenLine from '@lucide/svelte/icons/pen-line';
+	import { WIND } from '../scenes';
 	import Tile from './Tile.svelte';
 
 	const steps = [
@@ -22,6 +24,17 @@
 	link="Build your first workflow"
 	tone="green"
 >
+	{#snippet scene()}
+		<DitherShader
+			class="size-full"
+			field={WIND}
+			palette={['transparent', '#2f8f63', '#8df0b8']}
+			matrix="bayer8"
+			cell={2}
+			fps={40}
+			stillTime={8}
+		/>
+	{/snippet}
 	<ol class="flow">
 		{#each steps as step, index (step.label)}
 			<li style:--index={index}>

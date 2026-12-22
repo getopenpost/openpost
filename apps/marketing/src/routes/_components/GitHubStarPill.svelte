@@ -1,9 +1,9 @@
 <script lang="ts" module>
 	import { appUrl } from '../_marketing';
 
-	// The header and footer both show the count; one request serves every instance on a page.
+	// The header, footer, and star galaxy all show the count; one request serves the whole page.
 	let starCountRequest: Promise<number | null> | undefined;
-	function loadStarCount() {
+	export function loadStarCount() {
 		starCountRequest ??= fetch(`${appUrl}/api/v1/github-stars`, { cache: 'no-store' })
 			.then(async (response) => {
 				if (!response.ok) return null;

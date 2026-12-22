@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { planCatalog } from '@openpost/plan-catalog';
 	import { Button } from '@openpost/ui/components/button';
-	import { DitherFade } from '@openpost/ui/components/dither';
+	import { DitherShader } from '@openpost/ui/components/dither';
 	import { appUrl } from '../_marketing';
 	import AnimatedPrice from './AnimatedPrice.svelte';
+	import { SILK } from './landing/scenes';
 	import { reveal, STAGGER_MS } from './motion/reveal';
 
 	let {
@@ -30,8 +31,23 @@
 			data-plan-id={plan.id}
 			use:reveal={{ delay: index * STAGGER_MS }}
 		>
-			<article class:dark={plan.featured} aria-labelledby={`plan-${plan.id}`}>
-				{#if plan.featured}<DitherFade side="bottom" size="46%" color="#3f9a72" cell={3} />{/if}
+			<article
+				class={{ dark: plan.featured, 'cream-cta': plan.featured }}
+				aria-labelledby={`plan-${plan.id}`}
+			>
+				{#if plan.featured}
+					<div class="silk">
+						<DitherShader
+							class="size-full"
+							field={SILK}
+							palette={['#0f2e21', '#17402f', '#1f5540', '#2c7556']}
+							matrix="blue-noise"
+							cell={1.5}
+							fps={30}
+							stillTime={6}
+						/>
+					</div>
+				{/if}
 				<div class="plan-top">
 					<h3 id={`plan-${plan.id}`}>{plan.name}</h3>
 					{#if plan.featured}<span class="plan-pill">Recommended</span>{/if}
@@ -43,15 +59,18 @@
 					/><span>/{periodUnit}</span>
 				</p>
 				<p class="plan-chip">
-					<span>{workspaces(plan)}</span><span aria-hidden="true">·</span><span>{people(plan)}</span
-					>
+					<span>{workspaces(plan)}</span><span aria-hidden="true">·</span><span>
+						{people(plan)}
+					</span>
 				</p>
 				<Button
 					href={`${appUrl}/register?plan=${plan.id}&billing_period=${billingPeriod}`}
 					variant={plan.featured ? 'default' : 'outline'}
 					size="lg"
-					class="marketing-cta plan-button">Start {plan.name}</Button
+					class="marketing-cta plan-button"
 				>
+					Start {plan.name}
+				</Button>
 			</article>
 		</li>
 	{/each}
@@ -82,8 +101,10 @@
 		background: #17402f;
 		color: #fffaf0;
 	}
-	.featured :global(.dither-fade) {
+	.silk {
+		position: absolute;
 		z-index: -1;
+		inset: 0;
 	}
 	.plan-top {
 		display: flex;

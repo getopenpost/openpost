@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { DitherFade } from '@openpost/ui/components/dither';
+	import { DitherShader } from '@openpost/ui/components/dither';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Store from '@lucide/svelte/icons/store';
 	import { onMount } from 'svelte';
@@ -10,15 +10,25 @@
 	import PostizSocialLogo from '../PostizSocialLogo.svelte';
 	import { hasPostizSocialLogo } from '../postiz-social-logos';
 	import { createBodies, stepPile, type Body } from './pile';
+	import { HALFTONE, PRESSED } from './scenes';
 
 	/** Every channel, dropped in a heap. Tiles are links; drag one to throw it. */
-	const CELL = 3;
+	const CELL = 2;
 	/** Brand grounds for channels whose mark ships as a bare glyph. */
 	const grounds: Record<string, [ground: string, ink: string]> = {
 		pinterest: ['#e60023', '#fff'],
 		telegram: ['#229ed9', '#fff'],
 		snapchat: ['#fffc00', '#000']
 	};
+	// Where each tile presses on the print screen. The shader reads this object on every frame.
+	type Pair = [number, number, number, number];
+	const pairs = Array.from({ length: PRESSED / 2 }, (): Pair => [-9, -9, -9, -9]);
+	const uniforms: Record<string, number | Pair> = {
+		pitch: 15,
+		reach: 90,
+		...Object.fromEntries(pairs.map((pair, index) => [`tile${index}`, pair]))
+	};
+	let section: HTMLElement;
 	let pit: HTMLElement;
 	let dust: HTMLCanvasElement;
 	let tiles = $state<HTMLAnchorElement[]>([]);
@@ -31,6 +41,7 @@
 		let bodies: Body[] = [];
 		let size = 0;
 		let world = { width: 0, height: 0 };
+		let screen = { top: 0, height: 1 };
 		let frame = 0;
 		let last = 0;
 		let dropped = false;
@@ -41,6 +52,8 @@
 		const measure = () => {
 			world = { width: pit.clientWidth, height: pit.clientHeight };
 			size = tiles[0]?.offsetWidth ?? 80;
+			screen = { top: pit.offsetTop, height: section.clientHeight };
+			uniforms.reach = size * 0.82;
 			dust.width = Math.ceil(world.width / CELL);
 			dust.height = Math.ceil(world.height / CELL);
 		};
@@ -48,6 +61,12 @@
 			bodies.forEach((body, index) => {
 				const node = tiles[index];
 				if (!node) return;
+				const pair = pairs[index >> 1];
+				if (pair) {
+					const slot = (index % 2) * 2;
+					pair[slot] = body.x / world.width;
+					pair[slot + 1] = (screen.top + body.y) / screen.height;
+				}
 				// Tiles fade in as they leave the headline, so they never cover it.
 				node.style.opacity = String(Math.min(1, Math.max(0, (body.y + size * 0.6) / size)));
 				node.style.transform = `translate(${(body.x - size / 2).toFixed(1)}px, ${(body.y - size / 2).toFixed(1)}px) rotate(${body.angle.toFixed(1)}deg)`;
@@ -182,15 +201,26 @@
 	});
 </script>
 
-<section class="channels" aria-labelledby="channels-title">
-	<DitherFade side="top" size={96} color="--background" cell={3} />
+<section class="channels" aria-labelledby="channels-title" bind:this={section}>
+	<div class="screen">
+		<DitherShader
+			class="size-full"
+			field={HALFTONE}
+			{uniforms}
+			palette={['transparent', '#8f3200']}
+			matrix="bayer2"
+			cell={1}
+			fps={40}
+			stillTime={4}
+		/>
+	</div>
 	<div class="marketing-shell head">
 		<h2 id="channels-title">{availableChannelCount} channels.<br />One place to post.</h2>
-		<div class="actions dark">
+		<div class="actions dark cream-cta">
 			<Button href={managedSignupUrl} size="lg" class="marketing-cta">Start your free trial</Button>
-			<a class="more" href={resolve('/platforms')}
-				>See what each one supports <ArrowRight size={18} aria-hidden="true" /></a
-			>
+			<a class="more" href={resolve('/platforms')}>
+				See what each one supports <ArrowRight size={18} aria-hidden="true" />
+			</a>
 		</div>
 	</div>
 	<div class="pit" class:loose bind:this={pit}>
@@ -209,21 +239,20 @@
 							<PostizSocialLogo platform={platform.slug} />
 						{:else if platform.slug === 'googlebusiness'}
 							<!-- No official mark ships with OpenPost, so the tile shows a storefront. -->
-							<span class="plain" style:background="#1a73e8" style:color="#fff"
-								><Store class="glyph" aria-hidden="true" /></span
-							>
+							<span class="plain" style:background="#1a73e8" style:color="#fff">
+								<Store class="glyph" aria-hidden="true" />
+							</span>
 						{:else}
 							{@const [ground, ink] = grounds[platform.slug] ?? []}
-							<span class="plain" style:background={ground} style:color={ink}
-								><PlatformGlyph platform={platform.slug} class="glyph" /></span
-							>
+							<span class="plain" style:background={ground} style:color={ink}>
+								<PlatformGlyph platform={platform.slug} class="glyph" />
+							</span>
 						{/if}
 					</a>
 				</li>
 			{/each}
 		</ul>
 	</div>
-	<DitherFade side="bottom" size={64} color="--background" cell={3} />
 </section>
 
 <style>
@@ -231,13 +260,20 @@
 		position: relative;
 		isolation: isolate;
 		overflow: clip;
+		margin-inline: var(--landing-inset);
+		border-radius: var(--landing-radius);
 		background: #c24e00;
 		color: #fffaf0;
-		padding-bottom: 5.5rem;
+		padding-bottom: 1rem;
+	}
+	.screen {
+		position: absolute;
+		z-index: -1;
+		inset: 0;
 	}
 	.head {
 		position: relative;
-		padding-top: clamp(9rem, 13vw, 12rem);
+		padding-top: clamp(3.5rem, 7vw, 6.5rem);
 	}
 	h2 {
 		font-size: clamp(2.5rem, 7.4vw, 6.5rem);

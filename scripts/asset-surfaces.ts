@@ -166,7 +166,6 @@ export const assetSurfaceManifest = {
     "marketing/people/rob-ramos.webp",
     "marketing/people/gazuga.webp",
     "marketing/people/marius.webp",
-    "star-history/star-history-dark.svg",
     "marketing/extensions/youtube-localizer-745a10444f66.webp",
     "marketing/extensions/feed-limiter-shared-limits-4caa485f92d5.png",
     "marketing/extensions/youtube-localizer-settings-advanced-6fac8c6ee1ff.png",

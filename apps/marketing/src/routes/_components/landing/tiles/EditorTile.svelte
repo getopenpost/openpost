@@ -1,18 +1,19 @@
 <script lang="ts">
 	import { Slider } from '@openpost/ui/components/slider';
-	import { ditherImage, resolveColor } from '@openpost/dither/engine';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import MoveHorizontal from '@lucide/svelte/icons/move-horizontal';
 	import { onMount } from 'svelte';
+	import { paintPrint, prints, type Print } from '../prints';
 
-	/** Drag the handle to develop a dithered print into the photo. */
-	const CELL = 3;
+	/** Drag the handle to develop a print into the photo. The chips change the print. */
 	let frame: HTMLElement;
 	let image: HTMLImageElement;
 	let canvas: HTMLCanvasElement;
+	let print = $state<Print>(prints[0]);
 	let printed = $state(false);
-	let position = $state(62);
+	let position = $state(46);
 	let touched = false;
+	let sweep = 0;
 
 	/** The slider moves one dither cell at a time under the pointer. Arrow keys take a real step. */
 	function stride(event: KeyboardEvent) {
@@ -20,51 +21,43 @@
 		position = Math.min(100, Math.max(0, position + direction * 3.75));
 	}
 
-	onMount(() => {
-		const print = () => {
-			const width = Math.ceil(frame.clientWidth / CELL);
-			const height = Math.ceil(frame.clientHeight / CELL);
-			const context = canvas.getContext('2d', { willReadFrequently: true });
-			if (!context || !width || !height || !image.naturalWidth) return;
-			canvas.width = width;
-			canvas.height = height;
-			// Match the photo's own `object-fit: cover` crop.
-			const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
-			const w = image.naturalWidth * scale;
-			const h = image.naturalHeight * scale;
-			context.filter = 'contrast(1.25) brightness(1.35)';
-			context.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
-			const ink = (name: string) => resolveColor(name, frame);
-			context.putImageData(
-				ditherImage(context.getImageData(0, 0, width, height), {
-					method: 'bayer4',
-					palette: [ink('#17120f'), ink('#5a41b4'), ink('#ff7a1f'), ink('#ffc56b'), ink('#fff4e0')]
-				}),
-				0,
-				0
-			);
-			printed = true;
+	const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+	function slide(from: number, to: number, duration: number) {
+		cancelAnimationFrame(sweep);
+		const start = performance.now();
+		const tick = (now: number) => {
+			const t = Math.min(1, (now - start) / duration);
+			position = from + (to - from) * (1 - Math.pow(1 - t, 4));
+			if (t < 1) sweep = requestAnimationFrame(tick);
 		};
-		const resize = new ResizeObserver(print);
+		sweep = requestAnimationFrame(tick);
+	}
+	function paint() {
+		const { clientWidth: width, clientHeight: height } = frame;
+		if (!width || !height || !image.naturalWidth) return;
+		paintPrint(print, canvas, image, width, height);
+		printed = true;
+	}
+	/** A new print rolls in from the right, over the photo. */
+	function choose(next: Print) {
+		print = next;
+		touched = true;
+		paint();
+		if (still()) return;
+		slide(100, Math.min(position, 46), 900);
+	}
+
+	onMount(() => {
+		const resize = new ResizeObserver(paint);
 		if (image.complete) resize.observe(frame);
 		else image.addEventListener('load', () => resize.observe(frame), { once: true });
 
-		// Sweep once on arrival to show that the handle moves.
-		let raf = 0;
+		// Roll the print in once on arrival to show that the handle moves.
 		const seen = new IntersectionObserver(
 			([entry]) => {
 				if (!entry?.isIntersecting) return;
 				seen.disconnect();
-				if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-				const start = performance.now();
-				const tick = (now: number) => {
-					const t = Math.min(1, (now - start) / 2600);
-					if (touched) return;
-					const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-					position = 6 + 56 * eased;
-					if (t < 1) raf = requestAnimationFrame(tick);
-				};
-				raf = requestAnimationFrame(tick);
+				if (!still() && !touched) slide(100, 46, 1800);
 			},
 			{ threshold: 0.45 }
 		);
@@ -72,28 +65,47 @@
 		return () => {
 			resize.disconnect();
 			seen.disconnect();
-			cancelAnimationFrame(raf);
+			cancelAnimationFrame(sweep);
 		};
 	});
 </script>
 
-<article
-	class="editor"
-	aria-labelledby="tile-editor-title"
-	bind:this={frame}
-	style:--x="{position}%"
->
-	<img
-		bind:this={image}
-		src="/assets/marketing/lisbon-tram.webp"
-		srcset="/assets/marketing/lisbon-tram-800.webp 800w, /assets/marketing/lisbon-tram.webp 1600w"
-		sizes="(max-width: 1280px) 100vw, 1248px"
-		alt="An orange tram in Lisbon at dusk"
-		width="1600"
-		height="681"
-		loading="lazy"
-	/>
-	<canvas bind:this={canvas} class:printed aria-hidden="true"></canvas>
+<article class="editor" aria-labelledby="tile-editor-title">
+	<div class="picture" bind:this={frame} style:--x="{position}%">
+		<img
+			bind:this={image}
+			src="/assets/marketing/lisbon-tram.webp"
+			srcset="/assets/marketing/lisbon-tram-800.webp 800w, /assets/marketing/lisbon-tram.webp 1600w"
+			sizes="(max-width: 1280px) 100vw, 1248px"
+			alt="An orange tram in Lisbon at dusk"
+			width="1600"
+			height="681"
+			loading="lazy"
+		/>
+		<canvas bind:this={canvas} class:printed aria-hidden="true"></canvas>
+		<div class="handle">
+			<Slider
+				bind:value={position}
+				step={0.25}
+				dir="ltr"
+				class="sweep"
+				ariaLabel="Compare the print with the photo"
+				onValueChange={() => {
+					touched = true;
+					cancelAnimationFrame(sweep);
+				}}
+				onKeydown={stride}
+			/>
+			<span class="grip" aria-hidden="true"><MoveHorizontal size={20} /></span>
+		</div>
+	</div>
+	<div class="prints" role="group" aria-label="Effect">
+		{#each prints as name (name)}
+			<button type="button" aria-pressed={print === name} onclick={() => choose(name)}
+				>{name}</button
+			>
+		{/each}
+	</div>
 	<div class="copy">
 		<h3 id="tile-editor-title">Make the picture, too.</h3>
 		<p>Free image and video editors, in your browser. No account, no watermark.</p>
@@ -106,18 +118,6 @@
 			>
 		</div>
 	</div>
-	<div class="handle">
-		<Slider
-			bind:value={position}
-			step={0.25}
-			dir="ltr"
-			class="sweep"
-			ariaLabel="Compare the dithered print with the photo"
-			onValueChange={() => (touched = true)}
-			onKeydown={stride}
-		/>
-		<span class="grip" aria-hidden="true"><MoveHorizontal size={20} /></span>
-	</div>
 </article>
 
 <style>
@@ -125,10 +125,13 @@
 		position: relative;
 		isolation: isolate;
 		overflow: clip;
-		height: clamp(30rem, 44vw, 35rem);
 		border-radius: 1rem;
 		background: #17120f;
 		color: #fffaf0;
+	}
+	.picture {
+		position: relative;
+		height: 21rem;
 	}
 	img,
 	canvas {
@@ -146,15 +149,67 @@
 	canvas.printed {
 		opacity: 1;
 	}
-	.copy {
-		position: absolute;
-		z-index: 2;
-		inset: auto auto 0 0;
-		max-width: 30rem;
-		margin: clamp(0.75rem, 1.6vw, 1.25rem);
-		padding: clamp(1.25rem, 2vw, 1.75rem);
-		border-radius: 0.75rem;
+	/* On a phone the controls sit under the picture. Wider, they float on it. */
+	.prints {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.25rem;
+		padding: 0.5rem;
 		background: #17120f;
+	}
+	.prints button {
+		min-height: 2.75rem;
+		padding-inline: 0.875rem;
+		border-radius: 0.625rem;
+		font-size: 0.9375rem;
+		font-weight: 550;
+		cursor: pointer;
+	}
+	.prints button:hover {
+		background: #3a3029;
+	}
+	.prints button[aria-pressed='true'] {
+		background: #fffaf0;
+		color: #17120f;
+	}
+	.prints button:focus-visible {
+		outline: 2px solid var(--art-orange);
+		outline-offset: 2px;
+	}
+	@media (scripting: none) {
+		.prints,
+		.handle {
+			display: none;
+		}
+	}
+	.copy {
+		padding: 0.75rem 1.25rem 1rem;
+		background: #17120f;
+	}
+	@media (min-width: 760px) {
+		.editor {
+			height: clamp(30rem, 44vw, 35rem);
+		}
+		.picture {
+			height: 100%;
+		}
+		.prints {
+			position: absolute;
+			z-index: 2;
+			inset-block-start: 1rem;
+			inset-inline-end: 1rem;
+			display: flex;
+			padding: 0.25rem;
+			border-radius: 0.875rem;
+		}
+		.copy {
+			position: absolute;
+			z-index: 2;
+			inset: auto auto 1rem 1rem;
+			max-width: 30rem;
+			padding: clamp(1.25rem, 2vw, 1.75rem);
+			border-radius: 0.75rem;
+		}
 	}
 	h3 {
 		font-size: clamp(1.625rem, 2.5vw, 2.25rem);

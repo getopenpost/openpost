@@ -96,8 +96,8 @@ func editorReferenceGuides(kind string) []map[string]any {
 			"revision":       "SHA-256 of authored editor state, not playhead or selection",
 		}},
 		{"name": "workflow", "steps": []string{
-			"editor_sessions: pick the session of the project (it lists project name, storage, revision and last activity)",
-			"editor_context for the revision, sequences and canvas; timeline_inspect for stable ids and track stacking",
+			"editor_context for the project, sequences and canvas. With one editor open no call needs ids; with several, take session_id from editor_sessions and pass it every time",
+			"timeline_inspect for stable ids and track stacking",
 			"Inspect source evidence and coverage when content matters (transcript_inspect, media_inspect, scene_search)",
 			"Submit one coherent batch. Pass expected_revision to reject it when someone edited since you looked, and a stable request_id to retry safely after a lost reply",
 			"Read the receipt and render the result (preview_render) before continuing",
@@ -139,7 +139,7 @@ func editorReferenceGuides(kind string) []map[string]any {
 			"A visible editor tab must stay open: there is no headless rendering yet, and hidden tabs may be throttled by the browser",
 			"project_create or project_open switches the connected tab to another project and keeps its session_id",
 			"The tab answers project_open first, then loads the next project; requests sent meanwhile wait in the queue and run once it has loaded",
-			"Every project-scoped request still carries project_id, so a request meant for the previous project fails with wrong_project instead of editing the wrong one",
+			"Pass project_id while switching projects: a request meant for the previous project then fails with wrong_project instead of editing the wrong one",
 			"Process projects one after another: open, edit, preview, export, then open the next",
 		}},
 	)
@@ -161,6 +161,14 @@ func editorReferenceRecipes(kind string) []map[string]any {
 			"audio.enhanceVoice {itemIds, enabled: true}",
 			"captions.enable {itemIds}, then captions.style {itemIds, preset: \"tiktok\", highlight: \"karaoke\"}",
 			"preview_render a few frames, then export_preflight and export_start",
+		}},
+		map[string]any{"name": "Build a whole edit from long recordings", "steps": []string{
+			"media.listFolder and media.importFolder add files of a project on this device; media.importWorkspace adds Workspace Media",
+			"media_storyboard and audio_analyze to choose the source second and length of every clip",
+			"sequence.create (alone in its batch) for a new version, then one timeline.assemble action: segments [{name, in, seconds}] in order, defaults for what they share (media, preview, timer, transition), music [{media, in, from, to, volume}]",
+			"preview_storyboard {samples: 48}, then frames around anything that looks wrong",
+			"Correct by sending the full list again with mode replace, unless a person edited the sequence since: then use small commands",
+			"export_start, then export_status with wait_seconds until it completes",
 		}},
 		map[string]any{"name": "Make vertical clips from a long video", "steps": []string{
 			"transcript_inspect or scene_search to choose source ranges",

@@ -38,33 +38,40 @@ const timerOptions = z.strictObject({
 		.optional()
 		.describe('Restart the countdown every this many seconds over one uncut clip')
 });
-const timer = z.union([z.boolean(), timerOptions]);
-const text = z.union([
-	z.string().min(1).max(500),
-	z.strictObject({
-		text: z.string().min(1).max(500),
-		position: position.optional(),
-		size: z.number().min(8).max(600).optional(),
-		color: hexColor.optional(),
-		seconds: seconds.optional().describe('How long it stays; default the whole segment')
-	})
-]);
-const transition = z.union([
-	z.literal('none'),
-	z.strictObject({ type: z.string().min(1), seconds: z.number().min(0.1).max(5).optional() })
-]);
+// Shapes used in several places carry an id, so the schema agents read defines each one once.
+const timer = z.union([z.boolean(), timerOptions]).meta({ id: 'Timer' });
+const text = z
+	.union([
+		z.string().min(1).max(500),
+		z.strictObject({
+			text: z.string().min(1).max(500),
+			position: position.optional(),
+			size: z.number().min(8).max(600).optional(),
+			color: hexColor.optional(),
+			seconds: seconds.optional().describe('How long it stays; default the whole segment')
+		})
+	])
+	.meta({ id: 'Text' });
+const transition = z
+	.union([
+		z.literal('none'),
+		z.strictObject({ type: z.string().min(1), seconds: z.number().min(0.1).max(5).optional() })
+	])
+	.meta({ id: 'Transition' });
 const edge = z.number().min(0).max(0.95).optional();
 const crop = z
 	.strictObject({ left: edge, right: edge, top: edge, bottom: edge })
-	.describe('Fractions of the picture removed on each side');
-const preview = z.strictObject({
-	seconds,
-	grayscale: z.boolean().optional(),
-	timer: timer.optional(),
-	text: text.optional(),
-	crop: crop.optional(),
-	background: z.string().optional().describe('Behind a cropped preview: #rrggbb or an image')
-});
+	.meta({ id: 'Crop', description: 'Fractions of the picture removed on each side' });
+const preview = z
+	.strictObject({
+		seconds,
+		grayscale: z.boolean().optional(),
+		timer: timer.optional(),
+		text: text.optional(),
+		crop: crop.optional(),
+		background: z.string().optional().describe('Behind a cropped preview: #rrggbb or an image')
+	})
+	.meta({ id: 'Preview' });
 
 const segment = z.strictObject({
 	name: z.string().min(1).max(120).optional().describe('Chapter and clip name'),

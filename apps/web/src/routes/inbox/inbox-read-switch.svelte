@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
@@ -20,7 +21,8 @@
 </script>
 
 <div
-	class="inline-flex max-w-full flex-wrap gap-0.5 rounded-md bg-muted p-0.5"
+	class="segments inline-flex max-w-full flex-wrap gap-0.5 rounded-md bg-muted p-0.5"
+	{@attach segments}
 	role="group"
 	aria-label={m.grow_view_label()}
 	data-testid="inbox-read-switch"
@@ -31,9 +33,7 @@
 			size="sm"
 			class={cn(
 				'h-10 max-sm:px-2 sm:h-8',
-				view === option.value
-					? 'bg-background text-foreground shadow-xs hover:bg-background'
-					: 'text-muted-foreground'
+				view === option.value ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'
 			)}
 			data-testid={option.value === 'follow-up' ? 'inbox-follow-up-filter' : undefined}
 			aria-pressed={view === option.value}

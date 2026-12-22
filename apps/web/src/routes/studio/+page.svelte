@@ -157,7 +157,8 @@
 							class="group flex h-full min-h-13 items-center gap-2 rounded-lg border bg-card p-2.5 hover:border-primary/40 hover:bg-card-hover focus-visible:bg-card-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-safe:transition-colors @sm:gap-3 @sm:p-3"
 						>
 							<span
-								class="flex shrink-0 items-center justify-center text-primary @sm:size-9 @sm:rounded-md @sm:bg-primary/10"
+								class="tool flex shrink-0 items-center justify-center text-primary @sm:size-9 @sm:rounded-md @sm:bg-primary/10"
+								data-tool={tool.icon}
 							>
 								{#if tool.icon === 'editor-cut'}
 									<ProtectedIcon icon={tool.icon} class="size-5" />
@@ -168,7 +169,7 @@
 							<span class="min-w-0 flex-1 text-sm font-semibold wrap-anywhere">{tool.title}</span>
 							<ThemeIcon
 								role="arrow-right"
-								class="hidden size-4 shrink-0 text-muted-foreground group-hover:text-foreground group-focus-visible:text-foreground @4xl:block"
+								class="hidden size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-hover:text-foreground group-focus-visible:text-foreground motion-safe:group-hover:translate-x-0.5 @4xl:block rtl:motion-safe:group-hover:-translate-x-0.5"
 							/>
 						</a>
 					</li>
@@ -244,3 +245,51 @@
 		</section>
 	</div>
 </PageContainer>
+
+<style>
+	/* Each tool does a moment of its own job under the pointer: frame, play, snip, record. */
+	.tool {
+		position: relative;
+	}
+	.tool :global(svg) {
+		transition: transform 260ms cubic-bezier(0.34, 1.5, 0.64, 1);
+	}
+	@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+		a:hover [data-tool='image'] :global(svg) {
+			transform: rotate(-9deg) translateY(-1px);
+		}
+		a:hover [data-tool='video'] :global(svg) {
+			transform: translateX(2px) skewX(-6deg);
+		}
+		a:hover [data-tool='editor-cut'] :global(svg) {
+			animation: snip 420ms cubic-bezier(0.65, 0, 0.35, 1);
+		}
+		a:hover [data-tool='camera']::after {
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			box-shadow: 0 0 0 2px var(--primary);
+			content: '';
+			animation: ring 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+		}
+	}
+	@keyframes snip {
+		25%,
+		75% {
+			transform: rotate(-16deg) translateX(1px);
+		}
+		50% {
+			transform: rotate(8deg) translateX(2px);
+		}
+	}
+	@keyframes ring {
+		from {
+			opacity: 0.8;
+			scale: 0.8;
+		}
+		to {
+			opacity: 0;
+			scale: 1.35;
+		}
+	}
+</style>

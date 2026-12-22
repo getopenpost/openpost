@@ -17,6 +17,8 @@
 		touched?: boolean;
 		required?: boolean;
 		description?: string;
+		/** Keeps the label for assistive technology when the dialog title already asks the question. */
+		hideLabel?: boolean;
 		class?: string;
 		children: Snippet<[FormFieldSlotArgs]>;
 	}
@@ -28,6 +30,7 @@
 		touched = false,
 		required = false,
 		description,
+		hideLabel = false,
 		class: className = '',
 		children
 	}: Props = $props();
@@ -42,7 +45,7 @@
 </script>
 
 <div class="space-y-2 {className}">
-	<Label for={id}>
+	<Label for={id} class={hideLabel ? 'sr-only' : undefined}>
 		{label}{#if required}
 			<span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">
 				{m.common_this_field_is_required()}</span

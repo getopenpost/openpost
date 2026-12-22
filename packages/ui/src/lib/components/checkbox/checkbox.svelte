@@ -27,7 +27,7 @@
 	{#snippet children({ checked, indeterminate })}
 		<div
 			data-slot="checkbox-indicator"
-			class="grid place-content-center text-current transition-none [&>svg]:size-3.5"
+			class="checkbox-mark grid place-content-center text-current [&>svg]:size-3.5"
 		>
 			{#if indeterminate}
 				<ThemeIcon role="remove" />
@@ -39,6 +39,16 @@
 </CheckboxPrimitive.Root>
 
 <style>
+	/* The tick is drawn from its short stroke to its long one. Clearing it is instant. */
+	.checkbox-mark > :global(svg) {
+		transition: clip-path 200ms cubic-bezier(0.16, 1, 0.3, 1);
+		clip-path: inset(-1px);
+	}
+	@starting-style {
+		.checkbox-mark > :global(svg) {
+			clip-path: inset(-1px 100% -1px -1px);
+		}
+	}
 	@media (forced-colors: none) {
 		@scope ([data-theme-id='dither-orange']) to ([data-theme-id]) {
 			:global([data-slot='checkbox']:enabled:active:not([data-readonly], [aria-invalid='true'])) {

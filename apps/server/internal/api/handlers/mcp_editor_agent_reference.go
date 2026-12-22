@@ -129,9 +129,10 @@ func editorReferenceGuides(kind string) []map[string]any {
 		}},
 		map[string]any{"name": "long_footage", "rules": []string{
 			"Survey first: media_storyboard {media_id, samples: 48} covers an hour in one sheet; then narrow start_seconds and end_seconds, or pass times_seconds for exact moments",
+			"motion_analyze {media_id} tells when a fixed camera sees nothing, steady movement or a large change: take in and out points from its steady ranges and pauses, then check each with media_storyboard",
 			"audio_analyze {media_id} finds interval timer beeps and groups them in intervals: each run gives the work and rest rhythm of a recording, so cut on start_seconds + n * period_seconds and check missing before trusting a gap",
 			"A bpm can be half or double the real tempo: compare bpm_alternatives with what the music style suggests, and align cuts from first_downbeat_seconds",
-			"A reply with status running or leased is not a failure: repeat audio_analyze with the same arguments, or read editor_work_status with the request id",
+			"A reply with status running or leased is not a failure: repeat audio_analyze or motion_analyze with the same arguments, or read editor_work_status with the request id",
 			"Check the edit in one call with preview_storyboard {samples: 48}, then pass frames around cuts, timers and text that need a closer look",
 			"Samples prove only the moments they show",
 		}},

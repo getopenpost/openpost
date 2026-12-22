@@ -6,32 +6,55 @@ import { createFloat32WavBlob } from '#lib/video-editor/local-ai/audio.ts';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import { createBlankProject } from '#lib/video-editor/project/defaults.ts';
 import { analyzeAudioForAgent } from './audio-analysis-jobs';
+import { analyzeMotionForAgent } from './motion-analysis-jobs';
 import { renderComposedStoryboard, renderSourceStoryboard } from './storyboard-render';
 
 const COLORS = ['#ff0000', '#00ff00', '#0000ff'];
 
-/** Thirty seconds at 1 fps with a keyframe every five; the colour changes every ten seconds. */
-async function colourVideo(): Promise<Blob> {
+/** One frame per second, drawn on a 320 by 180 canvas. */
+async function drawnVideo(
+	seconds: number,
+	keyFrameInterval: number,
+	draw: (context: OffscreenCanvasRenderingContext2D, second: number) => void
+): Promise<Blob> {
 	const target = new BufferTarget();
 	const output = new Output({ target, format: new Mp4OutputFormat({ fastStart: 'in-memory' }) });
 	const source = new VideoSampleSource({
 		codec: 'avc',
 		bitrate: 400_000,
-		keyFrameInterval: 5
+		keyFrameInterval
 	});
 	output.addVideoTrack(source, { frameRate: 1 });
 	await output.start();
 	const canvas = new OffscreenCanvas(320, 180);
 	const context = canvas.getContext('2d')!;
-	for (let second = 0; second < 30; second++) {
-		context.fillStyle = COLORS[Math.floor(second / 10)]!;
-		context.fillRect(0, 0, 320, 180);
+	for (let second = 0; second < seconds; second++) {
+		draw(context, second);
 		const sample = new VideoSample(canvas, { timestamp: second, duration: 1 });
 		await source.add(sample);
 		sample.close();
 	}
 	await output.finalize();
 	return new Blob([target.buffer!], { type: 'video/mp4' });
+}
+
+/** Thirty seconds with a keyframe every five; the colour changes every ten seconds. */
+function colourVideo(): Promise<Blob> {
+	return drawnVideo(30, 5, (context, second) => {
+		context.fillStyle = COLORS[Math.floor(second / 10)]!;
+		context.fillRect(0, 0, 320, 180);
+	});
+}
+
+/** An empty room, a figure swaying from second 10 to 20, then another room from second 30. */
+function movingVideo(keyFrameInterval: number): Promise<Blob> {
+	return drawnVideo(40, keyFrameInterval, (context, second) => {
+		context.fillStyle = second < 30 ? '#303030' : '#d0d0d0';
+		context.fillRect(0, 0, 320, 180);
+		const swaying = second >= 10 && second < 20;
+		context.fillStyle = '#909090';
+		context.fillRect(swaying && second % 2 === 0 ? 170 : 140, 40, 40, 100);
+	});
 }
 
 function storedMedia(id: string, blob: Blob, duration: number, mimeType: string): MediaMetadata {
@@ -133,5 +156,40 @@ describe('agent evidence in the browser', () => {
 		expect(beeps.map((beep) => Math.round(beep.time_seconds))).toEqual([2, 7, 12, 17, 22]);
 		expect(beeps.every((beep) => Math.abs(beep.frequency_hz - 2000) < 25)).toBe(true);
 		expect(await analyzeAudioForAgent(media, {})).toEqual(result);
+	});
+
+	it('tells an empty room, movement and a cut apart, with near and far keyframes', async () => {
+		for (const keyFrameInterval of [1, 10]) {
+			const video = await movingVideo(keyFrameInterval);
+			const media = storedMedia(`room-${keyFrameInterval}`, video, 40, 'video/mp4');
+			const result = await analyzeMotionForAgent(media, {});
+			expect(result).toMatchObject({
+				status: 'completed',
+				range_seconds: [0, 40],
+				sample_seconds: 1,
+				window_seconds: 1
+			});
+			// SAFETY: motion_analyze returns ranges in this shape.
+			const ranges = result.ranges as Array<{
+				kind: string;
+				start_seconds: number;
+				end_seconds: number;
+			}>;
+			expect(ranges.map((range) => [range.kind, range.start_seconds, range.end_seconds])).toEqual([
+				['still', 0, 9],
+				['steady', 9, 19],
+				['still', 19, 29],
+				['large', 29, 30],
+				['still', 30, 40]
+			]);
+			expect(result.levels_percent).toHaveLength(40);
+		}
+	});
+
+	it('refuses motion of a source without video', async () => {
+		const audio = createFloat32WavBlob([new Float32Array(16_000)], 16_000);
+		await expect(
+			analyzeMotionForAgent(storedMedia('voice', audio, 1, 'audio/wav'), {})
+		).rejects.toThrow('This source has no video track');
 	});
 });

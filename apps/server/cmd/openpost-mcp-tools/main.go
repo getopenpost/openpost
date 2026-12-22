@@ -52,7 +52,7 @@ var groups = []group{
 	}},
 	{"Source media analysis", "Transcribe and analyze source footage so an agent can find the right moment.", []string{
 		"media_library", "media_inspect", "media_search", "media_analyze", "media_analysis_status", "media_analysis_cancel",
-		"media_frame", "media_storyboard", "audio_analyze", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect",
+		"media_frame", "media_storyboard", "audio_analyze", "motion_analyze", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect",
 	}},
 	{"Image editing", "Read and change an open Image Editor design.", []string{"image_inspect", "image_edit"}},
 	{"Library, styles and preferences", "Reuse saved items and styles, and remember how the person likes to edit.", []string{

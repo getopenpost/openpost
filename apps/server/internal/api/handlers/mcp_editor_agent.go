@@ -144,6 +144,17 @@ func mcpAudioAnalyzeTool() mcpOperationDefinition {
 		mcpOperationQuery, fields, "media_id")
 }
 
+func mcpMotionAnalyzeTool() mcpOperationDefinition {
+	fields := editorAgentSessionField()
+	fields["media_id"] = map[string]any{"type": "string", "minLength": 1}
+	fields["start_seconds"] = map[string]any{"type": "number", "minimum": 0}
+	fields["end_seconds"] = map[string]any{"type": "number", "exclusiveMinimum": 0}
+	fields["cancel"] = map[string]any{"type": "boolean", "description": "Stop the running analysis with these arguments."}
+	return editorAgentTool("motion_analyze", "Measure source motion",
+		"Find when something moves in a video source: ranges are still, steady (a person exercising, demonstrating or talking) or large (someone walks past the camera, the camera moves, a hard cut). Use it to find takes in a long fixed-camera recording, then look at each range with media_storyboard. motion_percent is the share of the picture that changes between samples, about one second apart. pauses are [start, end] moments inside steady ranges where movement nearly stops, such as between two exercises. levels_percent has one average per window_seconds from the start of the range; a narrower range gives finer levels. ranges and pauses keep the 60 longest; ranges_total and pauses_total appear when there are more, so ask again for a narrower range. All times are source seconds. Long files return status running with progress: call again with the same arguments for the result. Motion does not say what moves.",
+		mcpOperationQuery, fields, "media_id")
+}
+
 func mcpSceneSearchTool() mcpOperationDefinition {
 	fields := editorAgentSessionField()
 	fields["query"] = map[string]any{"type": "string", "minLength": 1, "maxLength": 200}
@@ -594,7 +605,7 @@ func editorAgentProjectOperation(operation string) bool {
 
 func editorAgentKindCompatible(operation, kind string) bool {
 	switch operation {
-	case "video_edit", "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "editor_commands", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_storyboard", "preview_audio", "export_preflight":
+	case "video_edit", "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "editor_commands", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "motion_analyze", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_storyboard", "preview_audio", "export_preflight":
 		return kind == "video"
 	case "image_edit", "image_inspect":
 		return kind == "image"

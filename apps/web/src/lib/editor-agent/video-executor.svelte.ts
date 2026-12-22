@@ -99,6 +99,7 @@ import {
 import { encodeEditorAudioPreview, encodeEditorPreview } from './preview';
 import { renderComposedStoryboard, renderSourceStoryboard } from './storyboard-render';
 import { analyzeAudioForAgent } from './audio-analysis-jobs';
+import { analyzeMotionForAgent } from './motion-analysis-jobs';
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import { resolveMediaBlob } from '#lib/video-editor/media/import.svelte.ts';
 import { ensureProResDecoderForCodec } from '#lib/video-editor/media/prores-decoder.ts';
@@ -2278,6 +2279,19 @@ export async function handleVideoAgentRequest(
 			if (blocker)
 				throw new EditorAgentOperationError('unsupported', transcriptionBlockerReason(blocker));
 			return analyzeAudioForAgent(media, args);
+		}
+		case 'motion_analyze': {
+			const args = request.arguments;
+			const mediaID = exactString(args.media_id, 'media_id');
+			const media = mediaPool.get(mediaID);
+			if (!media)
+				throw new EditorAgentOperationError('missing_source', `Media ${mediaID} is unavailable`);
+			if (!media.mimeType.startsWith('video/'))
+				throw new EditorAgentOperationError(
+					'unsupported',
+					'Motion analysis requires a video source'
+				);
+			return analyzeMotionForAgent(media, args);
 		}
 		case 'scene_analyze': {
 			const args = request.arguments;

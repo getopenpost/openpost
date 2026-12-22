@@ -21,7 +21,7 @@ Assistants discover the exact input schema from the server, so this page is for 
 | [Tracked links](#tracked-links)                                    | 6     |
 | [Editor sessions and projects](#editor-sessions-and-projects)      | 12    |
 | [Video editing](#video-editing)                                    | 11    |
-| [Source media analysis](#source-media-analysis)                    | 14    |
+| [Source media analysis](#source-media-analysis)                    | 15    |
 | [Image editing](#image-editing)                                    | 2     |
 | [Library, styles and preferences](#library-styles-and-preferences) | 13    |
 | [Help and links](#help-and-links)                                  | 2     |
@@ -1333,6 +1333,7 @@ Transcribe and analyze source footage so an agent can find the right moment.
 | [`media_frame`](#media_frame)                     | Read   | Decode one bounded JPEG frame from source media before timeline effects and composition.                                                                                                                                                                                                                                                                                                                  |
 | [`media_storyboard`](#media_storyboard)           | Read   | Decode up to 48 frames of one video source into a contact sheet, each frame labelled with its time.                                                                                                                                                                                                                                                                                                       |
 | [`audio_analyze`](#audio_analyze)                 | Read   | Measure the sound of one source in the connected browser: tempo (bpm, bpm_alternatives when half, double or related tempos also fit, first_downbeat_seconds), loudness (integrated LUFS and a coarse level curve), interval timer beeps, intervals (runs of evenly spaced beeps with period_seconds, start_seconds, end_seconds, count and missing times), and silences and sounds as [start, end] pairs. |
+| [`motion_analyze`](#motion_analyze)               | Read   | Find when something moves in a video source: ranges are still, steady (a person exercising, demonstrating or talking) or large (someone walks past the camera, the camera moves, a hard cut).                                                                                                                                                                                                             |
 | [`scene_analyze`](#scene_analyze)                 | Full   | Start the Video Editor's existing cancellable, device-local scene detection and captioning job for a named video or image source.                                                                                                                                                                                                                                                                         |
 | [`scene_analysis_status`](#scene_analysis_status) | Read   | Read source-scene analysis progress, version, scene count, caption coverage, and errors for one project source.                                                                                                                                                                                                                                                                                           |
 | [`scene_analysis_cancel`](#scene_analysis_cancel) | Full   | Cancel the running source-scene analysis on the connected device.                                                                                                                                                                                                                                                                                                                                         |
@@ -1449,6 +1450,21 @@ Access: Read.
 ### audio_analyze
 
 **Measure source audio.** Measure the sound of one source in the connected browser: tempo (bpm, bpm_alternatives when half, double or related tempos also fit, first_downbeat_seconds), loudness (integrated LUFS and a coarse level curve), interval timer beeps, intervals (runs of evenly spaced beeps with period_seconds, start_seconds, end_seconds, count and missing times), and silences and sounds as [start, end] pairs. All times are source seconds. Long files return status running with progress: call again with the same arguments for the result. Results are kept while the tab stays open. Beeps are reported only when one tone clearly repeats, so an empty list does not prove there is no timer.
+
+Access: Read.
+
+| Argument              | Type    | Description                                     |
+| --------------------- | ------- | ----------------------------------------------- |
+| `media_id` (required) | string  |                                                 |
+| `cancel`              | boolean | Stop the running analysis with these arguments. |
+| `end_seconds`         | number  |                                                 |
+| `session_id`          | string  | Optional with one open editor.                  |
+| `start_seconds`       | number  |                                                 |
+| `workspace_id`        | string  | Optional with one open editor.                  |
+
+### motion_analyze
+
+**Measure source motion.** Find when something moves in a video source: ranges are still, steady (a person exercising, demonstrating or talking) or large (someone walks past the camera, the camera moves, a hard cut). Use it to find takes in a long fixed-camera recording, then look at each range with media_storyboard. motion_percent is the share of the picture that changes between samples, about one second apart. pauses are [start, end] moments inside steady ranges where movement nearly stops, such as between two exercises. levels_percent has one average per window_seconds from the start of the range; a narrower range gives finer levels. ranges and pauses keep the 60 longest; ranges_total and pauses_total appear when there are more, so ask again for a narrower range. All times are source seconds. Long files return status running with progress: call again with the same arguments for the result. Motion does not say what moves.
 
 Access: Read.
 

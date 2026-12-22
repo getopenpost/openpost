@@ -8,6 +8,7 @@ import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import AccountsPage from '../../routes/accounts/+page.svelte';
 import AccountManagement from './account-management.svelte';
+import { Toaster } from '@openpost/ui/components/sonner';
 import '../../routes/layout.css';
 
 // A shallow navigation updates page.shallow while page.url remains the loaded URL.
@@ -137,15 +138,17 @@ it.each([
 		.getByTestId(`provider-card-${provider.platform}`)
 		.getByRole('button', { name: 'Connect', exact: true })
 		.click();
-	const dialog = page.getByRole('dialog', {
-		name: `Connect ${provider.display_name}`
-	});
-	await expect.element(dialog).toBeVisible();
+	// Only a network with something to know first asks before handing over to its own sign-in.
 	if (provider.description) {
+		const dialog = page.getByRole('dialog', { name: `Connect ${provider.display_name}` });
 		await expect.element(dialog.getByText(provider.description)).toBeVisible();
+		await dialog.getByRole('button', { name: `Continue to ${provider.display_name}` }).click();
+	} else {
+		await expect.poll(() => onContinue.mock.calls.length).toBe(1);
+		expect(page.getByRole('dialog').query()).toBeNull();
 	}
-	await dialog.getByRole('button', { name: `Continue to ${provider.display_name}` }).click();
 
+	await expect.poll(() => onContinue.mock.calls.length).toBe(1);
 	expect(get).toHaveBeenCalledWith(
 		'/accounts/{platform}/auth-url',
 		expect.objectContaining({
@@ -486,15 +489,14 @@ it('keeps Bluesky on its native app password flow', async () => {
 });
 
 it('rejects unsafe authorization URLs without reflecting provider data', async () => {
+	await render(Toaster);
 	const { onContinue } = await openNetwork();
 	vi.spyOn(client, 'POST').mockResolvedValue({
 		data: { auth_url: 'javascript:alert("secret")' },
 		response: new Response()
 	});
 	await viaZernio().click();
-	await expect
-		.element(page.getByTestId('provider-connection-error'))
-		.toHaveTextContent(/Couldn’t connect this account/);
+	await expect.element(page.getByText(/Couldn’t connect this account/)).toBeVisible();
 	expect(document.body.textContent).not.toContain('secret');
 	expect(onContinue).not.toHaveBeenCalled();
 });
@@ -505,7 +507,11 @@ function renderZernioReturn(query: string) {
 	route.url = new URL(`https://app.example/accounts?${query}`);
 	vi.spyOn(client, 'GET').mockResolvedValue({ data: [], response: new Response() });
 	const post = vi.spyOn(client, 'POST').mockRejectedValue(new Error('Unexpected request'));
-	return { post, workspace, renderPage: () => render(AccountsPage) };
+	const renderPage = () => {
+		render(Toaster);
+		return render(AccountsPage);
+	};
+	return { post, workspace, renderPage };
 }
 
 it('clears provider data before completing and opens the composer only with server IDs', async () => {

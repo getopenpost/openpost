@@ -232,6 +232,7 @@
 	let toastTone = $state<'neutral' | 'error'>('neutral');
 	let lastFailedProvider = $state.raw<ProviderEntry | null>(null);
 	let lastFailedMessage = $state('');
+	let lastFailedNeedsPlan = $state(false);
 	let setupRequiredOpen = $state(false);
 	let connectingProviderKey = $state('');
 
@@ -368,13 +369,9 @@
 		const organizationRole = workspaceCtx.currentWorkspace?.organization_role;
 		const canOpenPlan = organizationRole === 'owner' || organizationRole === 'admin';
 		lastFailedProvider = provider ?? lastFailedProvider;
+		clearToast();
+		lastFailedNeedsPlan = needsBilling && canOpenPlan;
 		lastFailedMessage = message;
-		showToast(
-			message,
-			needsBilling && canOpenPlan
-				? { href: links.billingHref, label: m.common_open_billing() }
-				: undefined
-		);
 	}
 
 	function clearConnectionFailure() {
@@ -1444,15 +1441,23 @@
 			void connectZernio(provider);
 			return;
 		}
+		// Ask only when there is a choice or something to know first. The network shows its own
+		// consent page next, so a dialog with a single Continue button would only repeat it.
 		if (
 			!isConnectorProvider(provider) &&
-			(usesRedirectOAuth(provider) || provider.zernio_available)
+			(provider.zernio_available || ['instagram', 'snapchat'].includes(provider.platform))
 		) {
 			oauthConfirmProvider = provider;
 			oauthConfirmOpen = true;
 			return;
 		}
 		beginProviderConnection(provider);
+	}
+
+	function retryConnection() {
+		const provider = lastFailedProvider;
+		if (provider && providerCanConnect(provider)) handleProviderAction(provider);
+		else void loadProviders();
 	}
 
 	function confirmOAuthConnection(connectionMode?: 'oauth' | 'instagram_login') {
@@ -1601,28 +1606,19 @@
 		message={toastMessage}
 		tone={toastTone}
 		onDismiss={clearToast}
-		dismissLabel={m.common_dismiss()}
 		actionHref={toastActionHref || undefined}
 		actionLabel={toastActionLabel || undefined}
 	/>
 {/if}
 
 {#if feedback}
-	<div class="mb-6">
-		<InlineNotice
-			tone={feedback.tone}
-			message={feedback.message}
-			class="[overflow-wrap:anywhere]"
-			dismissLabel={m.common_dismiss()}
-			onDismiss={onFeedbackDismiss}
-		>
-			{#snippet actions()}
-				{#if feedback?.retry}
-					<Button variant="outline" size="sm" onclick={feedback.retry}>{m.common_retry()}</Button>
-				{/if}
-			{/snippet}
-		</InlineNotice>
-	</div>
+	<AppToast
+		message={feedback.message}
+		tone={feedback.tone === 'info' ? 'neutral' : feedback.tone}
+		onDismiss={onFeedbackDismiss}
+		actionLabel={feedback.retry ? m.common_retry() : undefined}
+		onAction={feedback.retry}
+	/>
 {/if}
 
 {#if connectOnly}
@@ -1646,13 +1642,7 @@
 			/>
 		{:else}
 			{#if error}
-				<InlineNotice
-					tone="error"
-					message={error}
-					dismissLabel={m.common_dismiss()}
-					onDismiss={() => (error = '')}
-					class="mb-6"
-				/>
+				<AppToast message={error} tone="error" onDismiss={() => (error = '')} />
 			{/if}
 
 			{#if !accountsReady || accounts.length || accountsLoadError || !canConnectWorkspace}
@@ -1668,9 +1658,16 @@
 						class="mb-4"
 					/>
 
-					{#if accountsLoadError}
+					{#if accountsLoadError && accountsReady}
+						<AppToast
+							message={accountsLoadError}
+							tone="warning"
+							actionLabel={m.common_retry()}
+							onAction={() => void loadAccounts()}
+						/>
+					{:else if accountsLoadError}
 						<div data-testid="accounts-load-error">
-							<InlineNotice tone={accountsReady ? 'warning' : 'error'} message={accountsLoadError}>
+							<InlineNotice tone="error" message={accountsLoadError}>
 								{#snippet actions()}
 									<Button
 										variant="outline"
@@ -1688,17 +1685,12 @@
 						<PageLoading layout="grid" label={m.common_loading()} items={3} />
 					{:else if accounts.length}
 						{#if showAccountReadiness && publishingReadinessQuery.isError}
-							<InlineNotice tone="warning" message={m.accounts_access_failed()}>
-								{#snippet actions()}
-									<Button
-										variant="outline"
-										size="sm"
-										disabled={publishingReadinessQuery.isFetching}
-										onclick={() => publishingReadinessQuery.refetch()}
-										>{m.accounts_provider_retry_readiness()}</Button
-									>
-								{/snippet}
-							</InlineNotice>
+							<AppToast
+								message={m.accounts_access_failed()}
+								tone="warning"
+								actionLabel={m.accounts_provider_retry_readiness()}
+								onAction={() => void publishingReadinessQuery.refetch()}
+							/>
 						{/if}
 						<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
 							{#each accounts as account (account.id)}
@@ -1830,27 +1822,18 @@
 
 {#snippet connectSection()}
 	<div>
-		<SectionHeader title={m.accounts_add_channel()} class="mb-4">
-			{#snippet actions()}
-				{#if canEditWorkspace && selectedWorkspaceId}
-					{#key selectedWorkspaceId}
-						<AccountConnectionLinks
-							workspaceID={selectedWorkspaceId}
-							networks={connectionProviderEntries
-								.filter(
-									(p) =>
-										p.zernio_available && p.platform !== 'telegram' && p.platform !== 'whatsapp'
-								)
-								.map((p) => p.platform)}
-						/>
-					{/key}
-				{/if}
-			{/snippet}
-		</SectionHeader>
+		<SectionHeader title={m.accounts_add_channel()} class="mb-4" />
 
-		{#if providersLoadError}
+		{#if providersLoadError && providersReady}
+			<AppToast
+				message={providersLoadError}
+				tone="warning"
+				actionLabel={m.common_retry()}
+				onAction={() => void loadProviders()}
+			/>
+		{:else if providersLoadError}
 			<div data-testid="providers-load-error" class="mb-4">
-				<InlineNotice tone={providersReady ? 'warning' : 'error'} message={providersLoadError}>
+				<InlineNotice tone="error" message={providersLoadError}>
 					{#snippet actions()}
 						<Button
 							variant="outline"
@@ -1865,31 +1848,14 @@
 			</div>
 		{/if}
 		{#if lastFailedMessage}
-			<div data-testid="provider-connection-error" class="mb-4">
-				<InlineNotice tone="error" message={lastFailedMessage}>
-					{#snippet actions()}
-						<div class="flex gap-2">
-							{#if lastFailedProvider && providerCanConnect(lastFailedProvider)}
-								<Button size="sm" onclick={() => handleProviderAction(lastFailedProvider!)}>
-									{m.common_retry()}
-								</Button>
-							{:else}
-								<Button
-									variant="outline"
-									size="sm"
-									onclick={() => void loadProviders()}
-									disabled={providersLoading}
-								>
-									{m.common_retry()}
-								</Button>
-							{/if}
-							<Button variant="ghost" size="sm" onclick={clearConnectionFailure}>
-								{m.common_dismiss()}
-							</Button>
-						</div>
-					{/snippet}
-				</InlineNotice>
-			</div>
+			<AppToast
+				message={lastFailedMessage}
+				tone="error"
+				onDismiss={() => (lastFailedMessage = '')}
+				actionLabel={lastFailedNeedsPlan ? m.common_open_billing() : m.common_retry()}
+				actionHref={lastFailedNeedsPlan ? links.billingHref : undefined}
+				onAction={retryConnection}
+			/>
 		{/if}
 		{#if providersLoading && !providersReady}
 			<PageLoading layout="grid" label={m.common_loading()} items={4} />
@@ -2020,6 +1986,20 @@
 					</div>
 				</Disclosure>
 			{/if}
+		{/if}
+		{#if !connectOnly && canEditWorkspace && selectedWorkspaceId}
+			<div class="mt-4">
+				{#key selectedWorkspaceId}
+					<AccountConnectionLinks
+						workspaceID={selectedWorkspaceId}
+						networks={connectionProviderEntries
+							.filter(
+								(p) => p.zernio_available && p.platform !== 'telegram' && p.platform !== 'whatsapp'
+							)
+							.map((p) => p.platform)}
+					/>
+				{/key}
+			</div>
 		{/if}
 		{#if workspace && zernioAdminProvider}
 			<div id="zernio-settings" class="mt-6 scroll-mt-20">

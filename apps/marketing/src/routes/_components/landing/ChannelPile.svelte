@@ -12,11 +12,11 @@
 	// Every channel, dropped in a heap. Tiles are links; drag one to throw it.
 
 	/** Brand grounds for channels whose mark ships as a bare glyph. */
-	const grounds: Record<string, [ground: string, ink: string]> = {
-		pinterest: ['#e60023', '#fff'],
-		telegram: ['#229ed9', '#fff'],
-		snapchat: ['#fffc00', '#000']
-	};
+	const grounds = new Map<string, readonly [ground: string, ink: string]>([
+		['pinterest', ['#e60023', '#fff']],
+		['telegram', ['#229ed9', '#fff']],
+		['snapchat', ['#fffc00', '#000']]
+	]);
 	let pit: HTMLElement;
 	let tiles = $state<HTMLAnchorElement[]>([]);
 	let loose = $state(false);
@@ -178,7 +178,7 @@
 								<Store class="glyph" aria-hidden="true" />
 							</span>
 						{:else}
-							{@const [ground, ink] = grounds[platform.slug] ?? []}
+							{@const [ground, ink] = grounds.get(platform.slug) ?? []}
 							<span class="plain" style:background={ground} style:color={ink}>
 								<PlatformGlyph platform={platform.slug} class="glyph" />
 							</span>

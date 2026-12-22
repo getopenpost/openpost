@@ -136,7 +136,7 @@ const FACES: { points: [Vec3, Vec3, Vec3]; inks: [Rgb, Rgb] }[] = [
 const LIGHT = unit([-0.35, -0.85, 0.4]);
 
 /** The plane as flat shapes, farthest first. `size` is in CSS pixels. */
-export function planeShapes(pose: Pose, size: number) {
+export function planeFaces(pose: Pose, size: number) {
 	const forward = unit(pose.forward);
 	const right = unit(cross(forward, pose.up));
 	const up = unit(cross(right, forward));
@@ -162,7 +162,7 @@ export function drawPlane(context: CanvasRenderingContext2D, pose: Pose, size: n
 	context.lineJoin = 'round';
 	context.lineWidth = Math.max(0.6, size * pose.s * 0.018);
 	context.strokeStyle = FOLD_INK;
-	for (const { corners, fill } of planeShapes(pose, size)) {
+	for (const { corners, fill } of planeFaces(pose, size)) {
 		context.beginPath();
 		for (const [x, y] of corners) context.lineTo(x, y);
 		context.closePath();

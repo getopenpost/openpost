@@ -3,6 +3,7 @@
 	import { managedService } from '@openpost/legal-policy';
 	import { ExternalLink, Mail, ShieldCheck } from '@lucide/svelte';
 	import HeroAccent from '../_components/HeroAccent.svelte';
+	import PageHero from '../_components/PageHero.svelte';
 
 	type Provider = (typeof managedService.providers)[number];
 	type HumanAccessKey = keyof typeof managedService.human_access;
@@ -60,35 +61,34 @@
 	}
 </script>
 
-<header class="border-b py-14 sm:py-20">
-	<div class="marketing-shell grid gap-8 lg:grid-cols-[1fr_18rem] lg:items-end">
-		<div class="max-w-4xl">
-			<h1 class="marketing-title">Where your <HeroAccent>data goes.</HeroAccent></h1>
-			<p class="marketing-copy">
-				See where OpenPost Cloud stores your data, which services help run it, and who can access
-				it.
+<div class="marketing-shell">
+	<PageHero>
+		{#snippet title()}Where your <HeroAccent>data goes</HeroAccent>{/snippet}
+		{#snippet lead()}
+			<p>
+				Where OpenPost Cloud stores your data, which services help run it, and who can access it.
 			</p>
-			<p class="marketing-copy">
-				The details below cover app.openpo.st and are reviewed regularly. They describe our
-				practices, not a security certification.
+			<p>
+				The details cover app.openpo.st and are reviewed regularly. They describe our practices, not
+				a security certification.
 			</p>
-		</div>
-		<aside class="trust-note">
-			<dl class="text-sm">
-				<div class="flex items-baseline justify-between gap-4 py-2">
+		{/snippet}
+		{#snippet aside()}
+			<dl class="trust-note">
+				<div>
 					<dt>Reviewed</dt>
-					<dd class="font-medium">{formatDate(managedService.reviewed_on)}</dd>
+					<dd>{formatDate(managedService.reviewed_on)}</dd>
 				</div>
-				<div class="flex items-baseline justify-between gap-4 py-2">
+				<div>
 					<dt>Review due</dt>
-					<dd class="font-medium">{formatDate(managedService.next_review_on)}</dd>
+					<dd>{formatDate(managedService.next_review_on)}</dd>
 				</div>
 			</dl>
-		</aside>
-	</div>
-</header>
+		{/snippet}
+	</PageHero>
+</div>
 
-<section class="border-b" aria-label="Hosted service at a glance">
+<section class="border-y" aria-label="Hosted service at a glance">
 	<div class="marketing-shell grid divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
 		<div class="py-6 sm:px-6 sm:first:pl-0">
 			<p class="text-sm font-semibold">Primary service data</p>
@@ -115,11 +115,11 @@
 	<div class="marketing-shell grid gap-10 lg:grid-cols-[18rem_1fr]">
 		<div>
 			<h2 class="mt-4 text-3xl font-semibold tracking-tight text-balance">
-				Each storage boundary has a different retention rule.
+				Where data is stored and how long it stays
 			</h2>
 			<p class="mt-4 text-sm leading-6 text-muted-foreground">
-				Browser-local editor data is included so the boundary is explicit even before anything
-				reaches the Hosted service.
+				Editor data that lives only in your browser is listed too, even though it never reaches
+				OpenPost Cloud on its own.
 			</p>
 		</div>
 		<div class="divide-y border-y">
@@ -156,7 +156,7 @@
 	<div class="marketing-shell">
 		<div class="max-w-3xl">
 			<h2 class="mt-4 text-3xl font-semibold tracking-tight text-balance">
-				Required services and feature-triggered recipients are named separately.
+				The services OpenPost runs on
 			</h2>
 			<p class="mt-4 text-sm leading-6 text-muted-foreground">
 				“Feature-triggered” means no request is sent until that feature is used. A provider's role
@@ -186,15 +186,17 @@
 							<dd class="mt-1 text-muted-foreground">{provider.data}</dd>
 						</div>
 					</dl>
-					<dl class="grid gap-4 text-sm leading-6">
-						<div>
-							<dt class="font-semibold">Location</dt>
-							<dd class="mt-1 text-muted-foreground">{provider.location}</dd>
-						</div>
-						<div>
-							<dt class="font-semibold">Transfer facts</dt>
-							<dd class="mt-1 text-muted-foreground">{provider.transfer}</dd>
-						</div>
+					<div class="grid content-start gap-4">
+						<dl class="grid gap-4 text-sm leading-6">
+							<div>
+								<dt class="font-semibold">Location</dt>
+								<dd class="mt-1 text-muted-foreground">{provider.location}</dd>
+							</div>
+							<div>
+								<dt class="font-semibold">Transfer facts</dt>
+								<dd class="mt-1 text-muted-foreground">{provider.transfer}</dd>
+							</div>
+						</dl>
 						<div class="flex flex-wrap gap-x-4 gap-y-1">
 							{#each provider.source_urls as source (source)}
 								<a
@@ -206,7 +208,7 @@
 								</a>
 							{/each}
 						</div>
-					</dl>
+					</div>
 				</article>
 			{/each}
 		</div>
@@ -217,11 +219,12 @@
 	<div class="marketing-shell grid gap-10 lg:grid-cols-[18rem_1fr]">
 		<div>
 			<h2 class="mt-4 text-3xl font-semibold tracking-tight text-balance">
-				Publishing and sign-in send data only to the service the user selects.
+				Networks and sign-in services you choose
 			</h2>
 			<p class="mt-4 text-sm leading-6 text-muted-foreground">
-				These networks are not general OpenPost subprocessors. Their own terms apply when a user
-				connects an account, signs in, or sends content.
+				Publishing and sign-in send data only to the service you select. These networks are not
+				general OpenPost subprocessors, and their own terms apply when you connect an account, sign
+				in or send content.
 			</p>
 		</div>
 		<div class="divide-y border-y">
@@ -253,11 +256,10 @@
 		<div>
 			<ShieldCheck class="size-5 text-primary" aria-hidden="true" />
 			<h2 class="mt-4 text-3xl font-semibold tracking-tight text-balance">
-				The access boundary includes its limits.
+				Who can access production
 			</h2>
 			<p class="mt-4 text-sm leading-6 text-muted-foreground">
-				OpenPost states where a stronger control does not exist instead of implying an approval or
-				audit system that has not been implemented.
+				Where a stronger control doesn’t exist, such as a second approver, this list says so.
 			</p>
 		</div>
 		<dl class="divide-y border-y">
@@ -274,7 +276,7 @@
 <section class="section-pad">
 	<div class="reading-shell border-y py-8">
 		<h2 class="mt-4 text-2xl font-semibold tracking-tight">
-			Review the current register before relying on it.
+			Check this page again before you rely on it
 		</h2>
 		<p class="mt-4 leading-7 text-muted-foreground">
 			{managedService.change_notice} The next scheduled fact review is
@@ -304,9 +306,22 @@
 
 <style>
 	.trust-note {
-		background: var(--marketing-mint);
-		color: var(--marketing-mint-ink);
+		display: grid;
+		gap: 0.75rem;
 		padding: 1.5rem;
 		border-radius: 1rem;
+		background: var(--marketing-mint);
+		color: var(--marketing-mint-ink);
+		font-size: 0.875rem;
+	}
+	.trust-note div {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.trust-note dd {
+		margin: 0;
+		font-weight: 550;
 	}
 </style>

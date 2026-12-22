@@ -1,9 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import HeroCoast from './HeroCoast.svelte';
 
 	interface Props {
-		/** Centered for brand pages, start-aligned for catalogue and reference pages. */
-		align?: 'center' | 'start';
 		title: Snippet;
 		/** Id for the H1, for sections labelled by the page title. */
 		titleId?: string;
@@ -11,15 +10,18 @@
 		actions?: Snippet;
 		/** Small row under the lead (review date, reading time, counts). */
 		meta?: Snippet;
-		/** Side panel beside a start-aligned hero, stacked under it on narrow screens. */
+		/** Which stretch of the coast stands beside the title, as an object position. */
+		view?: string;
+		/** Side panel beside the title, stacked under it on narrow screens. */
 		aside?: Snippet;
 	}
-	let { align = 'center', title, titleId, lead, actions, meta, aside }: Props = $props();
+	let { title, titleId, lead, actions, meta, view, aside }: Props = $props();
 </script>
 
 <!-- The title and lead keep their opacity while they enter: text that starts invisible is
      never counted as the page's largest paint, which then waits for the cookie notice. -->
-<header class="page-hero" data-align={align} class:has-aside={aside}>
+<header class="page-hero" class:has-aside={aside}>
+	<HeroCoast {view} />
 	<div class="page-hero-main">
 		<h1
 			id={titleId}
@@ -50,6 +52,8 @@
 <style>
 	/* One rhythm for every inner page: 56px above and 40px below at 390, 88px and 56px at 1440. */
 	.page-hero {
+		position: relative;
+		isolation: isolate;
 		padding-block: clamp(3.5rem, 6vw, 5.5rem) clamp(2.5rem, 4vw, 3.5rem);
 	}
 	h1 {
@@ -108,20 +112,6 @@
 		min-height: 3rem;
 		padding-block: 0.25rem;
 		white-space: normal;
-	}
-	[data-align='center'] .page-hero-main {
-		text-align: center;
-	}
-	[data-align='center'] h1,
-	[data-align='center'] .page-hero-lead {
-		margin-inline: auto;
-	}
-	[data-align='center'] .page-hero-lead {
-		text-wrap: balance;
-	}
-	[data-align='center'] .page-hero-actions,
-	[data-align='center'] .page-hero-meta {
-		justify-content: center;
 	}
 	.has-aside {
 		display: grid;

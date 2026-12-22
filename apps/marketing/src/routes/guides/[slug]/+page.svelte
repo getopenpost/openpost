@@ -3,6 +3,7 @@
 	import { marketingGuides } from '@openpost/social-images';
 	import { Button } from '@openpost/ui/components/button';
 	import { ArrowRight, ArrowLeft } from '@lucide/svelte';
+	import HeroCoast from '../../_components/HeroCoast.svelte';
 	import GuideVisual, { readingMinutes } from '../GuideVisual.svelte';
 	import type { PageData } from './$types';
 	let { data }: { data: PageData } = $props();
@@ -26,13 +27,14 @@
 <article class="guide-article">
 	<div class="marketing-shell">
 		<header class="guide-hero">
+			<HeroCoast />
 			<div class="hero-copy">
 				<a
 					href={data.guide.comparison ? '/comparisons' : resolve('guides')}
 					class="focus-ring inline-flex min-h-11 items-center gap-2 rounded-md text-sm text-primary"
 				>
 					<ArrowLeft size={16} aria-hidden="true" />
-					{data.guide.comparison ? 'All comparisons' : 'All guides and comparisons'}
+					{data.guide.comparison ? 'All comparisons' : 'All guides'}
 				</a>
 
 				<h1 class="guide-title mt-5">{data.guide.question}</h1>
@@ -52,15 +54,15 @@
 			<div class="max-w-3xl min-w-0">
 				{#if !data.guide.comparison || data.guide.comparison.category === 'Publishing'}
 					<aside class="readiness" aria-label="OpenPost Hosted readiness">
-						<h2 class="text-base font-semibold">Check your channels first</h2>
+						<h2 class="text-base font-semibold">Check your networks before you plan a launch</h2>
 						<p class="mt-3 leading-7 text-muted-foreground">
-							Posting, inbox, and analytics vary by account and format. Check provider requirements
-							and live-account readiness before planning a launch.
+							Posting, inbox, and analytics depend on your account type and format. Check network
+							requirements and live-account readiness before you schedule.
 						</p>
 						<a
 							href="/platforms"
 							class="focus-ring mt-2 inline-flex min-h-11 items-center rounded-md text-sm font-medium text-primary"
-							>Check channel availability →</a
+							>See what works on each network →</a
 						>
 					</aside>
 				{/if}
@@ -131,13 +133,13 @@
 						class="sidebar-link focus-ring text-primary"
 						href={data.guide.comparison?.toolHref ?? '/tools'}
 					>
-						{data.guide.comparison?.toolLabel ?? 'Explore free tools'}<ArrowRight
+						{data.guide.comparison?.toolLabel ?? 'Try the free tools'}<ArrowRight
 							size={16}
 							aria-hidden="true"
 						/>
 					</a>
 					<p class="text-sm leading-6 text-muted-foreground">
-						You can edit locally without an account or subscription.
+						Free in your browser, with no account.
 					</p>
 				</div>
 				<nav aria-label="On this page" class="sidebar-section">
@@ -149,8 +151,8 @@
 						<li><a class="sidebar-link focus-ring" href="#sources-title">Sources</a></li>
 					</ul>
 				</nav>
-				<nav aria-label="Related resources" class="sidebar-section">
-					<h2 class="text-sm font-semibold">Related resources</h2>
+				<nav aria-label="Related guides" class="sidebar-section">
+					<h2 class="text-sm font-semibold">Related guides</h2>
 					<ul class="mt-4 space-y-3">
 						{#each relatedGuides as guide (guide.slug)}
 							<li>
@@ -172,6 +174,10 @@
 		padding-block: 64px 100px;
 	}
 	.guide-hero {
+		/* The words take more of the width here than on other pages. */
+		--coast-width: 44vw;
+		position: relative;
+		isolation: isolate;
 		display: grid;
 		grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
 		align-items: center;

@@ -37,11 +37,8 @@
 </script>
 
 <div class="marketing-shell">
-	<PageHero
-		align="start"
-		lead="Getting started, making content, and choosing a plan. Here’s what people want to know."
-	>
-		{#snippet title()}A few <HeroAccent>answers.</HeroAccent>{/snippet}
+	<PageHero lead="The trial, the networks, the editors and what happens when you cancel.">
+		{#snippet title()}Before you start a <HeroAccent>trial</HeroAccent>{/snippet}
 	</PageHero>
 </div>
 
@@ -49,7 +46,7 @@
 	<div class="marketing-shell faq-layout">
 		<h2 id="faq-answers-title" class="sr-only">OpenPost questions and answers</h2>
 		<nav class="faq-index" aria-label="FAQ topics">
-			<p>Jump to a topic</p>
+			<p>Topics</p>
 			<ul>
 				{#each faqCategories as category (category.id)}
 					<li>
@@ -70,7 +67,7 @@
 					class="h-12 rounded-xl bg-card ps-11 pe-4 text-base md:text-base"
 					type="search"
 					aria-label="Search questions"
-					placeholder="Search questions, for example “trial” or “Instagram”"
+					placeholder="Search, like “trial” or “Instagram”"
 					bind:value={query}
 				/>
 				{#if terms.length}
@@ -118,10 +115,10 @@
 				{/each}
 				{#if terms.length && !matchCount}
 					<div class="no-match">
-						<h3>No question matches “{query.trim()}”.</h3>
+						<h3>Nothing matched “{query.trim()}”</h3>
 						<p>Try another word, or ask us below.</p>
 						<button class="focus-ring" type="button" onclick={() => (query = '')}
-							>Show every question</button
+							>Show all questions</button
 						>
 					</div>
 				{/if}
@@ -134,11 +131,10 @@
 	<div class="contact-card grid gap-10 lg:grid-cols-[0.72fr_1.28fr] lg:items-center">
 		<div>
 			<h2 id="faq-contact-title" class="text-3xl font-semibold tracking-[-0.035em] text-balance">
-				Still have a question?
+				Didn’t find your answer?
 			</h2>
 			<p class="mt-4 max-w-xl leading-7">
-				Email us for help with your account or billing. Join the community to swap ideas and ask
-				about using OpenPost.
+				Email us about your account or billing, or drop into Discord to ask the builder.
 			</p>
 		</div>
 		<div class="contact-actions">
@@ -150,8 +146,8 @@
 			>
 				<span><MessageCircle aria-hidden="true" /></span>
 				<span>
-					<strong>Ask the Discord community</strong>
-					<small>Ideas, tips, and general questions</small>
+					<strong>Ask on Discord</strong>
+					<small>Ideas, tips and general questions</small>
 				</span>
 				<ExternalLink aria-hidden="true" />
 			</a>
@@ -159,7 +155,7 @@
 				<span><Mail aria-hidden="true" /></span>
 				<span>
 					<strong>Email {supportEmail}</strong>
-					<small>Account, billing, privacy, and security questions</small>
+					<small>Account, billing, privacy and security</small>
 				</span>
 				<ArrowRight aria-hidden="true" />
 			</a>

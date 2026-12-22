@@ -17,58 +17,55 @@
 	const channels = [
 		{
 			id: 'community',
-			need: 'A question, an idea, or a bug',
-			title: 'Ask on Discord.',
+			need: 'Questions and bugs',
+			title: 'Ask on Discord',
 			icon: MessageCircle,
 			tone: 'lilac',
 			detail:
-				'Share what you’re making, swap ideas, and ask the community about using OpenPost. Tell us what you expected and what happened.',
-			link: { label: 'Join us on Discord', href: discordCommunityUrl }
+				'Fastest place for product questions and bug reports. Tell me what you expected and what happened.',
+			link: { label: 'Join Discord', href: discordCommunityUrl }
 		},
 		{
 			id: 'email',
-			need: 'Your account or billing',
-			title: 'Email us directly.',
+			need: 'Account and billing',
+			title: 'Email support',
 			icon: Mail,
 			tone: 'mint',
-			detail:
-				'For help with your account, your plan, or billing. Tell us what you need and include the email you use for OpenPost.',
+			detail: 'For billing or account help. Include the email on your OpenPost account.',
 			link: { label: supportEmail, href: supportMailUrl }
 		},
 		{
 			id: 'security',
-			need: 'A security issue',
-			title: 'Tell us privately.',
+			need: 'Security vulnerabilities',
+			title: 'Report privately',
 			icon: ShieldAlert,
 			tone: 'plain',
 			detail:
-				'Email what happened, how to reproduce it, and the version you’re using. Please keep vulnerability reports out of public issues.',
+				'Send steps to reproduce and your version number. Keep security reports out of public GitHub issues.',
 			link: { label: securityEmail, href: `mailto:${securityEmail}` },
 			secondary: {
-				label: 'Read the security policy',
+				label: 'Security policy',
 				href: `${githubUrl}/blob/main/.github/SECURITY.md`
 			}
 		},
 		{
 			id: 'docs',
-			need: 'Self-hosting or a walkthrough',
-			title: 'Start with the docs.',
+			need: 'Setup and how-tos',
+			title: 'Check the docs',
 			icon: BookOpen,
 			tone: 'plain',
-			detail:
-				'The self-hosting guide covers installing and running your own server. The help centre covers your first post, editing images and videos, and planning your schedule.',
+			detail: 'Guides for your first post and the editors, plus the self-hosting docs.',
 			link: { label: 'Self-hosting guide', href: selfHostingDocsUrl },
-			secondary: { label: 'Open the help centre', href: docsUrl }
+			secondary: { label: 'Read the docs', href: docsUrl }
 		}
 	] as const;
 </script>
 
 <section class="contact marketing-shell">
 	<PageHero
-		align="center"
-		lead="A question, an idea, or something not working? Here’s the best place for each."
+		lead="I’m Rodrigo, and I build OpenPost. Every message comes to me, and these are the quickest ways to send one."
 	>
-		{#snippet title()}Let’s <HeroAccent>talk.</HeroAccent>{/snippet}
+		{#snippet title()}How to <HeroAccent>reach me</HeroAccent>{/snippet}
 	</PageHero>
 	<div class="contact-options">
 		{#each channels as channel, index (channel.id)}

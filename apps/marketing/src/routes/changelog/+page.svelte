@@ -63,10 +63,10 @@
 </script>
 
 <div class="marketing-shell">
-	<PageHero align="start">
-		{#snippet title()}What’s new<br /><HeroAccent>in OpenPost.</HeroAccent>{/snippet}
+	<PageHero>
+		{#snippet title()}What shipped <HeroAccent>in OpenPost</HeroAccent>{/snippet}
 		{#snippet lead()}
-			New tools, small improvements, and fixes that make your day easier.
+			Every release and fix, newest first.
 		{/snippet}
 		{#snippet actions()}
 			<Button href={changelogUrl} size="lg">
@@ -111,7 +111,6 @@
 			>
 				<div class="section-head">
 					<h2 id="highlights-title" class="section-heading">Recently shipped</h2>
-					<p class="section-lead">The newest things you can use, in plain words.</p>
 				</div>
 				<ul>
 					{#each data.highlights as highlight, index (index)}

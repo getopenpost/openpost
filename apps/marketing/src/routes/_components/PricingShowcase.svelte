@@ -27,7 +27,7 @@
 	const count = (value: number) => value.toLocaleString('en-US');
 	const gigabytes = (bytes: number) => `${bytes / 1_000_000_000} GB`;
 	const limitRows = [
-		{ label: 'Included workspaces', value: (p: Plan) => count(p.limits.workspaces) },
+		{ label: 'Workspaces', value: (p: Plan) => count(p.limits.workspaces) },
 		{ label: 'Social accounts', value: (p: Plan) => count(p.limits.social_accounts) },
 		{ label: 'People, including you', value: (p: Plan) => count(p.limits.team_members) },
 		{
@@ -41,20 +41,20 @@
 		}
 	];
 	const included = [
-		'Composer and channel-specific versions',
+		'One post, tailored for each network',
 		'Calendar and scheduling',
-		'Image Editor, Video Editor and Recorder',
+		'Image editor, video editor and recorder',
 		'AI writing and image alt text',
-		'Media library and reusable templates',
+		'Media library and templates',
 		'Analytics for supported accounts',
 		'Comments, replies and supported inboxes',
-		'HTTP API, CLI and MCP'
+		'API, CLI and MCP'
 	];
 </script>
 
 <div class="pricing-showcase">
 	<div class="pricing-toolbar">
-		<p>{managedTrialNote}</p>
+		<p>{managedTrialNote} No fees per network, no AI credits.</p>
 		<div class="billing-toggle" aria-label="Billing period">
 			<Button
 				variant={pressed(billingPeriod === 'monthly', 'default')}
@@ -82,11 +82,10 @@
 			</ul>
 		</section>
 		<section aria-labelledby="fair-use-title">
-			<h3 id="fair-use-title">Limits are for fair use</h3>
+			<h3 id="fair-use-title">Fair-use limits, no overage bills</h3>
 			<p>
-				They keep the service healthy and are easy to change. If you need more room,
-				<a class="focus-ring" href={resolve('/contact')}>message us</a> with what you need and we will
-				raise them.
+				They keep the service fast. Need more room? Just
+				<a class="focus-ring" href={resolve('/contact')}>message us</a> and we’ll raise them.
 			</p>
 			<div class="faq-list purchase-details">
 				<details>
@@ -115,16 +114,15 @@
 						</table>
 					</div>
 					<p>
-						Limits apply to each workspace. A post counts once, including all threads and
-						destinations, and monthly allowances reset by calendar month in UTC. Reaching a limit
-						pauses that action without an overage bill.
+						Limits are per workspace and reset each calendar month (UTC). One post counts once
+						across all threads and networks. Hitting a cap pauses that action with no overage bill.
 					</p>
 				</details>
 				<details>
 					<summary class="focus-ring">Trial and billing details</summary>
 					<p>
-						{managedPaymentExpectation} OpenPost shows the renewal date and price before you start. Cancel
-						or manage your plan in
+						{managedPaymentExpectation} You’ll see the renewal date and price before you start. Cancel
+						anytime in
 						<a class="focus-ring" href={billingSettingsUrl}>Billing settings</a> before renewal.
 					</p>
 					<p>

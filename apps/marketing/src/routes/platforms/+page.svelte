@@ -1,10 +1,9 @@
 <script lang="ts">
-	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
-	import { Button } from '@openpost/ui/components/button';
 	import PlatformGlyph from '../_components/PlatformGlyph.svelte';
 	import HeroAccent from '../_components/HeroAccent.svelte';
 	import PageHero from '../_components/PageHero.svelte';
+	import TrialButton from '../_components/TrialButton.svelte';
 	import { reveal, STAGGER_MS } from '../_components/motion/reveal';
 	import {
 		availableChannelCount,
@@ -94,16 +93,14 @@
 
 <div class="marketing-shell">
 	<PageHero
-		align="start"
-		lead="Give each channel its own version of your post, and keep the work in one place. Pick a channel to see its formats and limits."
+		lead={`OpenPost posts to ${availableChannelCount} networks today. Filter by format or open any network for its limits.`}
 	>
-		{#snippet title()}{availableChannelCount} channels.<br /><HeroAccent>One calendar.</HeroAccent
-			>{/snippet}
+		{#snippet title()}Check if your networks<br /><HeroAccent>are covered</HeroAccent>{/snippet}
 	</PageHero>
 </div>
 
-<section class="marketing-shell directory" aria-label="Channels">
-	<div class="filter" role="group" aria-label="Show channels that support">
+<section class="marketing-shell directory" aria-label="Networks">
+	<div class="filter" role="group" aria-label="Show networks that support">
 		{#each ['all', 'text', 'image', 'video'] as const as kind (kind)}
 			<button
 				type="button"
@@ -159,14 +156,12 @@
 {#if examples.length}
 	<section class="marketing-shell section-pad examples" aria-labelledby="example-title">
 		<div class="section-head" use:reveal>
-			<h2 id="example-title" class="section-heading">One post. Three versions.</h2>
-			<p class="section-lead">
-				The same idea, shaped for each channel, in the previews the app uses.
-			</p>
+			<h2 id="example-title" class="section-heading">One post previewed on three networks</h2>
+			<p class="section-lead">Real app previews for each network before you schedule.</p>
 		</div>
 		<figure class="example-strip" data-agent-exclude>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<ul class="focus-ring" tabindex="0" aria-label="Example post on three channels">
+			<ul class="focus-ring" tabindex="0" aria-label="Example post on three networks">
 				{#each examples as example, index (example.platform.slug)}
 					<li use:reveal={{ delay: index * STAGGER_MS }}>
 						<p class="example-channel">
@@ -177,26 +172,24 @@
 					</li>
 				{/each}
 			</ul>
-			<figcaption>Example post. Yours starts with your business.</figcaption>
+			<figcaption>Sample post in OpenPost’s real previews.</figcaption>
 		</figure>
 	</section>
 {/if}
 
 <section class="marketing-shell next-step" aria-labelledby="next-step-title" use:reveal>
 	<div>
-		<h2 id="next-step-title">Check your channels before you commit.</h2>
+		<h2 id="next-step-title">Check your networks before starting</h2>
 		<p>
-			OpenPost Cloud posting has not completed its final live checks yet. Each channel page explains
-			the current availability and account requirements.
+			OpenPost Cloud posting still awaits final live checks. Open any network above for its current
+			status and account rules.
 		</p>
 		<a href="/contact" class="focus-ring marketing-link"
 			>Ask about your accounts <ArrowUpRight size={16} /></a
 		>
 	</div>
 	<div class="trial">
-		<Button href={managedSignupUrl} size="lg" class="marketing-cta"
-			>Start your free trial <ArrowRight data-icon="inline-end" /></Button
-		>
+		<TrialButton href={managedSignupUrl}>Start your free trial</TrialButton>
 		<p class="trial-note">{managedTrialNote}</p>
 	</div>
 </section>

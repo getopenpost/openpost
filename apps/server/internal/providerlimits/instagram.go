@@ -64,6 +64,13 @@ func InstagramPaidPartnershipSupported(profile string) bool {
 	return profile == "image_post" || profile == "short_video" || profile == "carousel"
 }
 
+// InstagramAIGeneratedSupported covers the parent containers that accept
+// is_ai_generated with either login method. See Content Publishing, AI Content:
+// https://developers.facebook.com/documentation/instagram-platform/content-publishing
+func InstagramAIGeneratedSupported(profile string) bool {
+	return profile == "image_post" || profile == "short_video" || profile == "carousel"
+}
+
 func InstagramCollaborators(raw string) []string {
 	values := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' })
 	clean := make([]string, 0, len(values))

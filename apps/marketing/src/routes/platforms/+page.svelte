@@ -180,10 +180,7 @@
 <section class="marketing-shell next-step" aria-labelledby="next-step-title" use:reveal>
 	<div>
 		<h2 id="next-step-title">Check your networks before starting</h2>
-		<p>
-			OpenPost Cloud posting still awaits final live checks. Open any network above for its current
-			status and account rules.
-		</p>
+		<p>Open any network above to see what you can post and any account rules.</p>
 		<a href="/contact" class="focus-ring marketing-link"
 			>Ask about your accounts <ArrowUpRight size={16} /></a
 		>

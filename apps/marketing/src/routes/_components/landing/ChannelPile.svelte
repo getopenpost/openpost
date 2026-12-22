@@ -153,10 +153,10 @@
 <section class="channels" aria-labelledby="channels-title">
 	<div class="marketing-shell head">
 		<h2 id="channels-title" class="landing-title">
-			{availableChannelCount} channels, one login to remember
+			Post to {availableChannelCount} networks without keeping {availableChannelCount} tabs open
 		</h2>
 		<a class="focus-ring marketing-link" href={resolve('/platforms')}>
-			See what each one supports <ArrowRight size={16} aria-hidden="true" />
+			See what works on each one <ArrowRight size={16} aria-hidden="true" />
 		</a>
 	</div>
 	<div class="pit" class:loose bind:this={pit}>

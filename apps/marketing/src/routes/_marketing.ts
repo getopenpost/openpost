@@ -1394,9 +1394,9 @@ export const faqs = [
 	{
 		id: 'cancel',
 		category: 'billing',
-		question: 'Can I cancel my subscription?',
+		question: 'Can I cancel before I’m charged?',
 		answer:
-			'Yes. Cancel from billing settings. Cancel during the trial before the first charge, or stop your next renewal. Your checkout and billing page show the dates that apply.',
+			'Yes. You pay nothing today, and checkout shows the date and amount of the first charge. Cancel in billing settings before then and you pay nothing at all.',
 		learnMore: { label: 'Read the refund policy', href: '/refunds' }
 	},
 	{
@@ -1424,11 +1424,30 @@ export const faqs = [
 		learnMore: { label: 'Check your channels', href: '/platforms' }
 	},
 	{
+		id: 'assistant-permissions',
+		category: 'publishing',
+		question: 'Can ChatGPT or Claude post without asking me?',
+		answer:
+			'Only if you let it. Give it read access and it can look around but change nothing. Give it full access and it can also write, schedule and publish, so ask for drafts if you want to read them first.',
+		learnMore: { label: 'Connect an assistant', href: 'https://openpo.st/docs/mcp' }
+	},
+	{
+		id: 'open-source',
+		category: 'billing',
+		question: 'It’s open source. Why would I pay?',
+		answer:
+			'So you never have to think about servers, updates, backups or developer accounts at each network. If you like doing that, the same code is free to run yourself, and you can move whenever you want.',
+		learnMore: {
+			label: 'Read the self-hosting guide',
+			href: 'https://openpo.st/docs/self-hosting'
+		}
+	},
+	{
 		id: 'failed-post',
 		category: 'publishing',
 		question: 'What happens if a post fails?',
 		answer:
-			'OpenPost shows which account failed and what went wrong. Review the error and retry the accounts that can be retried, without publishing the successful ones again.',
+			'You see which network failed and why. Fix it and retry only that one. The posts that already went out are left alone.',
 		learnMore: {
 			label: 'Help with scheduled posts',
 			href: 'https://openpo.st/docs/guides/scheduling'
@@ -1448,9 +1467,9 @@ export const faqs = [
 	{
 		id: 'extra-charges',
 		category: 'billing',
-		question: 'Will I pay extra for people or AI?',
+		question: 'Will I pay extra for AI, networks or people?',
 		answer:
-			'Your plan includes its listed people, workspaces, and AI writing tools. There are no AI credit packs or automatic overage charges. Each workspace has its own usage allowance. Tax is calculated at checkout.',
+			'No. The price is the price. Your plan includes its people, workspaces, networks and AI writing, with no credit packs and no overage bills. Each workspace has its own limits, and tax is added at checkout.',
 		learnMore: { label: 'See what is included', href: '/pricing' }
 	},
 	{

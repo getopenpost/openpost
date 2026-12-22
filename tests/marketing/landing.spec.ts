@@ -8,13 +8,14 @@ test.describe("landing page", () => {
     await dismissTelemetryConsent(page);
     const features = page.getByRole("region", { name: "Features", exact: true });
     for (const [name, href] of [
-      ["Plan your week on one calendar", "https://openpo.st/docs/guides/scheduling"],
-      ["Reply to comments from one inbox", "https://openpo.st/docs/guides/inbox"],
-      ["See what actually got read", "https://openpo.st/docs/guides/analytics"],
-      ["Turn big releases into posts you approve", "https://openpo.st/docs/workflows"],
-      ["Let your AI assistant or terminal do the posting", "https://openpo.st/docs/automate"],
-      ["Make the image to go with it", "/tools/social-media-image-editor"],
-      ["Cut and caption the video before you post", "/tools/social-media-video-editor"],
+      ["See your whole week before Monday starts", "https://openpo.st/docs/guides/scheduling"],
+      ["Answer people without opening the feed", "https://openpo.st/docs/guides/inbox"],
+      ["Know what worked before you write the next one", "https://openpo.st/docs/guides/analytics"],
+      ["Never forget to announce a release again", "https://openpo.st/docs/workflows"],
+      ["Connect your assistant", "https://openpo.st/docs/mcp"],
+      ["Schedule the launch post right after git push", "https://openpo.st/docs/automate"],
+      ["Make the graphic without opening Canva", "/tools/social-media-image-editor"],
+      ["Cut the awkward pauses and caption the rest", "/tools/social-media-video-editor"],
     ]) {
       // A feature link carries its heading and its sentence.
       const link = features.getByRole("link", { name });
@@ -24,11 +25,11 @@ test.describe("landing page", () => {
     }
     await expect(
       page
-        .getByRole("region", { name: "Questions people ask first" })
-        .getByRole("link", { name: /community on Discord/ }),
+        .getByRole("region", { name: "Before you get your card out" })
+        .getByRole("link", { name: /Ask me on Discord/ }),
     ).toHaveAttribute("href", "https://discord.com/invite/u2QwukmY4W");
     await page
-      .getByRole("region", { name: /channels, one login to remember/ })
+      .getByRole("region", { name: /networks without keeping/ })
       .getByRole("link", { name: "Instagram publishing guide" })
       .click();
     await expect(page).toHaveURL(/\/platforms\/instagram$/);
@@ -75,22 +76,56 @@ test.describe("landing page", () => {
     expect((await section.boundingBox())!.height).toBeLessThan(1300);
   });
 
-  test("the sample workflow asks about a big release and shelves a small one", async ({ page }) => {
+  test("the sample workflow waits for an approval before anything goes out", async ({ page }) => {
     await page.goto("/");
     await dismissTelemetryConsent(page);
     const features = page.getByRole("region", { name: "Features", exact: true });
-    const approve = features.getByRole("button", { name: /^Approved? the sample posts$/ });
+    const approve = features.getByRole("button", { name: /^Approve/ });
     await approve.scrollIntoViewIfNeeded();
-    await features.getByRole("button", { name: "v3.0", exact: true }).click();
     // The run reaches the approval by itself, then waits for an answer.
     await expect(approve).toBeEnabled({ timeout: 10_000 });
+    await expect(approve).toHaveText(/^\s*Approve\s/);
     await approve.click();
-    await expect(features.getByText("Approved", { exact: true })).toBeVisible({ timeout: 1000 });
+    await expect(approve).toHaveText(/Approved\. Out at 9:00/, { timeout: 1000 });
+  });
 
-    await features.getByRole("button", { name: "v3.0.1", exact: true }).click();
-    await expect(features.getByText("Bug fix", { exact: true })).toBeVisible();
-    await expect(features.locator(".save")).toHaveClass(/\bon\b/, { timeout: 10_000 });
-    await expect(approve).toBeDisabled();
+  test("picking a prompt answers it in the sample chat", async ({ page }) => {
+    await page.goto("/");
+    await dismissTelemetryConsent(page);
+    const section = page.getByRole("region", { name: "Tell Claude or ChatGPT what to post" });
+    const chat = section.getByRole("group", { name: "Sample chat" });
+    const prompt = section.getByRole("button", { name: "What’s empty next week?" });
+    await chat.scrollIntoViewIfNeeded();
+    await expect(chat).toHaveAttribute("data-live");
+    await prompt.click();
+    await expect(prompt).toHaveAttribute("aria-pressed", "true");
+    const answer = chat.getByText("Tuesday and Thursday were empty.");
+    // The steps come first, then the answer.
+    await expect(answer).toHaveCSS("opacity", "0");
+    await expect(answer).toHaveCSS("opacity", "1", { timeout: 8000 });
+    await chat.getByRole("button", { name: "Claude" }).click();
+    await expect(chat.getByRole("button", { name: "Claude" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(answer).toBeVisible();
+  });
+
+  test("the sample video plays, pauses and stays where it was dragged", async ({ page }) => {
+    await page.goto("/");
+    await dismissTelemetryConsent(page);
+    const features = page.getByRole("region", { name: "Features", exact: true });
+    const playhead = features.getByRole("slider", { name: "Scrub the sample video" });
+    const seconds = async () => Number(await playhead.getAttribute("aria-valuenow"));
+    await playhead.scrollIntoViewIfNeeded();
+    await features.getByRole("button", { name: "Pause sample" }).click();
+    await playhead.press("Home");
+    await features.getByRole("button", { name: "Play sample" }).click();
+    await expect.poll(seconds).toBeGreaterThan(0.5);
+    await features.getByRole("button", { name: "Pause sample" }).click();
+    const paused = await seconds();
+    await page.waitForTimeout(300);
+    expect(await seconds()).toBe(paused);
   });
 
   test("the sample editors can be used with the keyboard", async ({ page }) => {
@@ -134,7 +169,7 @@ test.describe("landing page", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
     await dismissTelemetryConsent(page);
-    const quotes = page.getByRole("region", { name: "Heard from people using OpenPost" });
+    const quotes = page.getByRole("region", { name: "From people who had other things to do" });
     const sources = quotes.getByRole("link", { name: /quote by/ });
     for (const author of [
       "Risa",
@@ -207,10 +242,10 @@ test.describe("landing page", () => {
       "href",
       /youtube\.com\/watch/,
     );
-    await page.locator("summary").filter({ hasText: "How does the free trial work?" }).click();
+    await page.locator("summary").filter({ hasText: "Can I cancel before I’m charged?" }).click();
     await expect(
-      page.getByRole("region", { name: "Questions people ask first" }).locator("details[open]"),
-    ).toContainText("14");
+      page.getByRole("region", { name: "Before you get your card out" }).locator("details[open]"),
+    ).toContainText("You pay nothing today");
     await context.close();
   });
 

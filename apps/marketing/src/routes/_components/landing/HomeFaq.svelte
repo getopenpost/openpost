@@ -6,12 +6,14 @@
 	import { discordCommunityUrl, faqs } from '../../_marketing';
 	import { reveal, STAGGER_MS } from '../motion/reveal';
 
-	const shortFaqs = faqs.slice(0, 4);
+	/** The questions that stop someone from starting a trial. */
+	const asked = ['cancel', 'extra-charges', 'assistant-permissions', 'open-source', 'failed-post'];
+	const shortFaqs = asked.flatMap((id) => faqs.filter((faq) => faq.id === id));
 </script>
 
 <section class="faq-section marketing-shell" aria-labelledby="faq-title">
 	<div class="faq-head" use:reveal>
-		<h2 id="faq-title" class="landing-title">Questions people ask first</h2>
+		<h2 id="faq-title" class="landing-title">Before you get your card out</h2>
 		<a href={resolve('/faq')} class="focus-ring marketing-link"
 			>Read all FAQs <ArrowRight size={16} aria-hidden="true" /></a
 		>
@@ -25,7 +27,7 @@
 		{/each}
 		<a class="ask focus-ring" href={discordCommunityUrl} target="_blank" rel="noreferrer">
 			<PlatformIcon platform="discord" class="size-5" />
-			<span>Something else? Ask me or the community on Discord</span>
+			<span>Something else? Ask me on Discord</span>
 			<ArrowUpRight size={20} aria-hidden="true" />
 		</a>
 	</div>

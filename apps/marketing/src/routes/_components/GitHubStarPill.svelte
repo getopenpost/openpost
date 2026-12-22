@@ -75,9 +75,15 @@
 </a>
 
 <style>
+	/* The hidden figure is as wide as the real one, so the pill is even on both sides. */
 	.count {
-		display: inline-block;
-		min-width: 5ch;
-		text-align: start;
+		display: inline-grid;
+		justify-items: center;
+	}
+	.count::after {
+		content: '1,000';
+		height: 0;
+		overflow: hidden;
+		visibility: hidden;
 	}
 </style>

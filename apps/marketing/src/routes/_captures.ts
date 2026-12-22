@@ -105,7 +105,7 @@ export const captures = {
 export type CaptureName = keyof typeof captures;
 
 /** The `srcset` for one theme: the narrower copies, then the full capture at its own width. */
-export function captureSrcset(name: CaptureName, theme: 'light' | 'dark', fullWidth: number) {
+function captureSrcset(name: CaptureName, theme: 'light' | 'dark', fullWidth: number) {
 	const capture: Capture = captures[name];
 	const narrower = theme === 'light' ? capture.lightSrcset : capture.darkSrcset;
 	return [narrower, `${capture[theme]} ${fullWidth}w`].filter(Boolean).join(', ');

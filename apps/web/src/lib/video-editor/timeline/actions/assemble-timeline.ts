@@ -13,6 +13,12 @@ import type {
 } from '../../project/types';
 import { mediaTimelineKind } from '../../media/media-drop-placement';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
+import {
+	addTimerItem,
+	anchoredTimerBox,
+	TIMER_ANCHORS,
+	type TimerAnchor
+} from '../../timers/actions';
 import type { TimerSettings } from '../../timers/timer';
 import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
@@ -24,26 +30,13 @@ import { addMarker, updateMarker } from './items';
 import { ensureOpenTrackForRange } from './track-placement';
 import { addTransition } from './transitions.svelte';
 
-export const ASSEMBLY_POSITIONS = [
-	'top-left',
-	'top',
-	'top-right',
-	'left',
-	'center',
-	'right',
-	'bottom-left',
-	'bottom',
-	'bottom-right'
-] as const;
-export type AssemblyPosition = (typeof ASSEMBLY_POSITIONS)[number];
+export const ASSEMBLY_POSITIONS = TIMER_ANCHORS;
+export type AssemblyPosition = TimerAnchor;
 
 export interface AssemblyTimer {
 	settings: TimerSettings;
-	digitColor: string;
-	fontFamily?: string;
-	/** Canvas pixels. */
-	size: number;
-	margin: number;
+	/** Canvas pixels; the timer's own default when absent. */
+	size?: number;
 	position: AssemblyPosition;
 	/** Restarts the countdown at this interval instead of counting the segment once. */
 	everySeconds?: number;
@@ -125,20 +118,18 @@ const GRAYSCALE_LIFT = {
 	masterHighlightY: 0.86
 };
 
-function anchoredBox(
-	position: AssemblyPosition,
-	width: number,
-	height: number,
-	margin: number
-): ItemTransform {
-	const canvasWidth = sequenceStore.activeWidth;
-	const canvasHeight = sequenceStore.activeHeight;
-	const horizontal = canvasWidth / 2 - width / 2 - margin;
-	const vertical = canvasHeight / 2 - height / 2 - margin;
+function textBox(text: AssemblyText): ItemTransform {
+	const { activeWidth, activeHeight } = sequenceStore;
+	const width = Math.round(activeWidth * 0.8);
+	const height = Math.round(text.size * 1.4 * text.text.split('\n').length);
+	const margin = Math.round(activeHeight * 0.03);
+	const { position } = text;
+	const x = activeWidth / 2 - width / 2 - margin;
+	const y = activeHeight / 2 - height / 2 - margin;
 	// Item transforms are offsets from the canvas centre.
 	return {
-		x: position.endsWith('left') ? -horizontal : position.endsWith('right') ? horizontal : 0,
-		y: position.startsWith('top') ? -vertical : position.startsWith('bottom') ? vertical : 0,
+		x: position.endsWith('left') ? -x : position.endsWith('right') ? x : 0,
+		y: position.startsWith('top') ? -y : position.startsWith('bottom') ? y : 0,
 		width,
 		height,
 		rotation: 0
@@ -328,24 +319,13 @@ export function assembleTimeline(plan: AssemblyPlan): AssemblyReceipt {
 					const timerFrom = from + Math.round(start * fps);
 					const timerFrames = from + Math.round((start + seconds) * fps) - timerFrom;
 					if (timerFrames < 1) break;
-					const id = crypto.randomUUID();
-					timelineStore._addItem({
-						id,
-						trackId: place('overlay', 'text', timerFrom, timerFrames),
-						type: 'text',
-						label: segment.name,
+					const id = addTimerItem({
 						from: timerFrom,
 						durationInFrames: timerFrames,
-						timer: { ...timer.settings },
-						text: String(Math.ceil(seconds)),
-						fontFamily: timer.fontFamily ?? 'sans-serif',
-						fontSize: Math.round(timer.size * 0.36),
-						fontWeight: 800,
-						fontStyle: 'italic',
-						color: timer.digitColor,
-						textAlign: 'center',
-						verticalAlign: 'middle',
-						transform: anchoredBox(timer.position, timer.size, timer.size, timer.margin)
+						settings: timer.settings,
+						box: anchoredTimerBox(timer),
+						label: segment.name,
+						trackId: place('overlay', 'text', timerFrom, timerFrames)
 					});
 					if (timer.everySeconds === undefined) extras.push(id);
 				}
@@ -357,7 +337,6 @@ export function assembleTimeline(plan: AssemblyPlan): AssemblyReceipt {
 						? durationInFrames
 						: Math.min(durationInFrames, Math.max(1, Math.round(text.seconds * fps)));
 				const id = crypto.randomUUID();
-				const lines = text.text.split('\n').length;
 				timelineStore._addItem({
 					id,
 					trackId: place('text', 'text', from, frames),
@@ -376,12 +355,7 @@ export function assembleTimeline(plan: AssemblyPlan): AssemblyReceipt {
 							? 'right'
 							: 'center',
 					verticalAlign: 'middle',
-					transform: anchoredBox(
-						text.position,
-						Math.round(canvas.width * 0.8),
-						Math.round(text.size * 1.4 * lines),
-						Math.round(canvas.height * 0.03)
-					)
+					transform: textBox(text)
 				});
 				extras.push(id);
 			}

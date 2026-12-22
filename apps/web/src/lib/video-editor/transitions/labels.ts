@@ -12,6 +12,7 @@ const transitionLabels: Record<string, () => string> = {
 	dissolve: m.video_editor_transition_cross_dissolve,
 	additiveDissolve: m.video_editor_transition_preset_additive_dissolve,
 	blurDissolve: m.video_editor_transition_preset_blur_dissolve,
+	bokehBlur: m.video_editor_transition_preset_bokeh_blur,
 	dipToColorDissolve: m.video_editor_transition_preset_dip_to_color,
 	smoothCut: m.video_editor_transition_preset_smooth_cut,
 	sparkles: m.video_editor_transition_preset_sparkles,

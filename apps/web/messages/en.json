@@ -4393,6 +4393,7 @@
 	"video_editor_transition_preset_clock_wipe": "Clock wipe",
 	"video_editor_transition_preset_additive_dissolve": "Additive dissolve",
 	"video_editor_transition_preset_blur_dissolve": "Blur dissolve",
+	"video_editor_transition_preset_bokeh_blur": "Bokeh blur",
 	"video_editor_transition_preset_dip_to_color": "Dip to color",
 	"video_editor_transition_preset_smooth_cut": "Smooth cut",
 	"video_editor_transition_preset_sparkles": "Sparkles",

@@ -10,6 +10,7 @@ import {
 	dipToColorDissolve,
 	smoothCut
 } from './transitions/dissolve-variants';
+import { bokehBlur } from './transitions/bokeh-blur';
 import { sparkles } from './transitions/sparkles';
 import { glitch } from './transitions/glitch';
 import { pixelate } from './transitions/pixelate';
@@ -35,6 +36,7 @@ function register(def: GpuTransitionDefinition) {
 register(dissolve);
 register(additiveDissolve);
 register(blurDissolve);
+register(bokehBlur);
 register(dipToColorDissolve);
 register(smoothCut);
 register(sparkles);

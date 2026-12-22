@@ -22,6 +22,7 @@
 	import type { components } from '#lib/api/types.js';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
 	import AppSelect from '#lib/components/app-select.svelte';
@@ -773,34 +774,18 @@
 						<Input id="sso-picture-claim" bind:value={pictureClaim} />
 					</div>
 				</div>
-				<div class="grid gap-3 sm:grid-cols-3">
-					<label
-						class="flex min-h-11 items-center gap-2 rounded-md border bg-background px-3 text-sm"
-					>
-						<Checkbox
-							checked={jitEnabled}
-							onCheckedChange={(value) => (jitEnabled = value === true)}
-						/>
-						{m.settings_sso_jit()}
-					</label>
-					<label
-						class="flex min-h-11 items-center gap-2 rounded-md border bg-background px-3 text-sm"
-					>
-						<Checkbox
-							checked={requireVerifiedEmail}
-							onCheckedChange={(value) => (requireVerifiedEmail = value === true)}
-						/>
-						{m.settings_sso_verified_email()}
-					</label>
-					<label
-						class="flex min-h-11 items-center gap-2 rounded-md border bg-background px-3 text-sm"
-					>
-						<Checkbox
-							checked={useUserInfo}
-							onCheckedChange={(value) => (useUserInfo = value === true)}
-						/>
-						{m.settings_sso_userinfo()}
-					</label>
+				<div class="divide-y">
+					<SettingSwitch id="sso-jit" label={m.settings_sso_jit()} bind:checked={jitEnabled} />
+					<SettingSwitch
+						id="sso-verified-email"
+						label={m.settings_sso_verified_email()}
+						bind:checked={requireVerifiedEmail}
+					/>
+					<SettingSwitch
+						id="sso-userinfo"
+						label={m.settings_sso_userinfo()}
+						bind:checked={useUserInfo}
+					/>
 				</div>
 				<FieldFeedback id="sso-provider-error" error={providerError} touched={providerTouched} />
 				<Button
@@ -884,21 +869,17 @@
 						{/each}
 					</div>
 				</fieldset>
-				<div class="grid gap-3 sm:grid-cols-2">
-					<label class="flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm">
-						<Checkbox
-							checked={passwordLoginAllowed}
-							onCheckedChange={(value) => (passwordLoginAllowed = value === true)}
-						/>
-						{m.settings_sso_password_allowed()}
-					</label>
-					<label class="flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm">
-						<Checkbox
-							checked={requireTokenReauth}
-							onCheckedChange={(value) => (requireTokenReauth = value === true)}
-						/>
-						{m.settings_sso_token_reauth()}
-					</label>
+				<div class="divide-y">
+					<SettingSwitch
+						id="sso-password-allowed"
+						label={m.settings_sso_password_allowed()}
+						bind:checked={passwordLoginAllowed}
+					/>
+					<SettingSwitch
+						id="sso-token-reauth"
+						label={m.settings_sso_token_reauth()}
+						bind:checked={requireTokenReauth}
+					/>
 				</div>
 				{#if policyMode === 'required'}
 					<InlineNotice tone="warning" message={m.settings_sso_required_warning()} />

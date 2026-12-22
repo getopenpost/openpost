@@ -10,7 +10,7 @@
 	import AppSelect from './app-select.svelte';
 	import ColorPicker from '@openpost/ui/components/color-picker';
 	import TextCardPreview from './text-card-preview.svelte';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import SettingSwitch from './setting-switch.svelte';
 	import { Label } from '@openpost/ui/components/label';
 	import Disclosure from '#lib/components/disclosure.svelte';
 
@@ -110,20 +110,18 @@
 						value={String(values.text_card_color_end ?? defaults.text_card_color_end ?? '')}
 						onChange={(value) => onChange('text_card_color_end', value)}
 					/>{/if}
-				<div class="flex min-h-11 items-center gap-2">
-					<Checkbox
-						id="text-card-rounded"
-						checked={values.text_card_rounded !== false}
-						onCheckedChange={(value) => onChange('text_card_rounded', value === true)}
-					/><Label for="text-card-rounded">{m.text_card_rounded()}</Label>
-				</div>
-				<div class="flex min-h-11 items-center gap-2">
-					<Checkbox
-						id="text-card-shadow"
-						checked={values.text_card_shadow !== false}
-						onCheckedChange={(value) => onChange('text_card_shadow', value === true)}
-					/><Label for="text-card-shadow">{m.image_editor_drop_shadow()}</Label>
-				</div>
+				<SettingSwitch
+					id="text-card-rounded"
+					label={m.text_card_rounded()}
+					checked={values.text_card_rounded !== false}
+					onCheckedChange={(value) => onChange('text_card_rounded', value)}
+				/>
+				<SettingSwitch
+					id="text-card-shadow"
+					label={m.image_editor_drop_shadow()}
+					checked={values.text_card_shadow !== false}
+					onCheckedChange={(value) => onChange('text_card_shadow', value)}
+				/>
 			</div>
 		</Disclosure>
 	{/if}

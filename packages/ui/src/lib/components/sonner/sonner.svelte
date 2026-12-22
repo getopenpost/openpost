@@ -26,13 +26,47 @@
 </SonnerToaster>
 
 <style>
-	:global([data-sonner-toaster][data-sonner-theme='light']),
-	:global([data-sonner-toaster][data-sonner-theme='dark']) {
-		--success-text: var(--success-foreground);
-		--error-bg:
-			linear-gradient(var(--action-destructive), var(--action-destructive)), var(--popover);
-		--error-text: var(--action-destructive-foreground);
-		--error-border: color-mix(in oklch, var(--destructive) 40%, var(--border));
+	/* One quiet surface for every message. The icon carries the tone. */
+	:global([data-sonner-toast][data-styled='true']) {
+		padding: 0.625rem 0.75rem;
+		font-family: inherit;
+		box-shadow: var(--shadow-md);
+	}
+
+	:global([data-sonner-toast][data-styled='true']) :global([data-title]) {
+		font-weight: 500;
+	}
+
+	:global([data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-description]) {
+		color: var(--muted-foreground);
+	}
+
+	:global([data-sonner-toast][data-type='success'] [data-icon]) {
+		color: var(--success-foreground);
+	}
+
+	:global([data-sonner-toast][data-type='warning'] [data-icon]) {
+		color: var(--warning-foreground);
+	}
+
+	:global([data-sonner-toast][data-type='error'] [data-icon]) {
+		color: var(--destructive);
+	}
+
+	/* The close button sits in the row instead of hanging off the corner. */
+	:global([data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button]) {
+		position: static;
+		order: 1;
+		flex-shrink: 0;
+		transform: none;
+		border: 0;
+		background: transparent;
+		color: var(--muted-foreground);
+	}
+
+	:global([data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button]:hover) {
+		background: var(--accent);
+		color: var(--accent-foreground);
 	}
 
 	@media (max-width: 600px) {
@@ -44,7 +78,7 @@
 			transition: none;
 		}
 
-		:global([data-sonner-toaster]) :global([data-sonner-toast]) {
+		:global([data-sonner-toaster][data-x-position] [data-sonner-toast]) {
 			width: 100%;
 		}
 	}

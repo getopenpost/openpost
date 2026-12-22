@@ -233,12 +233,7 @@
 </svelte:head>
 
 {#if toast}
-	<AppToast
-		message={toast}
-		tone={toastTone}
-		dismissLabel={m.common_dismiss()}
-		onDismiss={() => (toast = '')}
-	/>
+	<AppToast message={toast} tone={toastTone} onDismiss={() => (toast = '')} />
 {/if}
 
 <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{statusMessage}</p>
@@ -273,8 +268,15 @@
 		</div>
 	{/snippet}
 
-	{#if inbox.error}
-		<InlineNotice tone="error" message={inbox.error || m.notifications_load_failed()} class="mb-5">
+	{#if inbox.error && inbox.items.length > 0}
+		<AppToast
+			message={inbox.error}
+			tone="error"
+			actionLabel={m.common_retry()}
+			onAction={() => void notificationInbox.refresh(workspaceId)}
+		/>
+	{:else if inbox.error}
+		<InlineNotice tone="error" message={inbox.error} class="mb-5">
 			{#snippet actions()}
 				<Button
 					variant="outline"

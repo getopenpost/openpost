@@ -14,6 +14,7 @@
 	import { Tabs, TabsList, TabsTrigger } from '@openpost/ui/components/tabs';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
+	import AppToast from '#lib/components/app-toast.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import RenameDialog from '#lib/components/rename-dialog.svelte';
 	import MediaUploadDialog from '#lib/components/media-upload-dialog.svelte';
@@ -432,13 +433,12 @@
 		<InlineNotice tone="error" message={workspaceError} />
 	{/if}
 	{#if tagsError}
-		<InlineNotice tone="warning" message={tagsError}>
-			{#snippet actions()}
-				<Button variant="outline" size="sm" onclick={() => library.tagsQuery.refetch()}>
-					{m.common_retry()}
-				</Button>
-			{/snippet}
-		</InlineNotice>
+		<AppToast
+			message={tagsError}
+			tone="error"
+			actionLabel={m.common_retry()}
+			onAction={() => void library.tagsQuery.refetch()}
+		/>
 	{/if}
 
 	{#if lifecycleNote}
@@ -613,13 +613,12 @@
 		{/if}
 	{:else if library.list.data}
 		{#if listError}
-			<InlineNotice tone="error" message={listError} class="mb-3">
-				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={() => library.list.refetch()}>
-						{m.common_retry()}
-					</Button>
-				{/snippet}
-			</InlineNotice>
+			<AppToast
+				message={listError}
+				tone="error"
+				actionLabel={m.common_retry()}
+				onAction={() => void library.list.refetch()}
+			/>
 		{/if}
 		{#if discovery.layout === 'list'}
 			<MediaTable

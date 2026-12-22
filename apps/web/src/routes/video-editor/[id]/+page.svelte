@@ -372,7 +372,6 @@
 			[rightToLeft ? 'left' : 'right']: TOAST_GAP_PX
 		}}
 		visibleToasts={1}
-		richColors
 		closeButton
 	/>
 

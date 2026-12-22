@@ -18,6 +18,7 @@
 	import { notificationQueryAPI } from '#lib/query/notifications.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
+	import AppToast from '#lib/components/app-toast.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Select from '@openpost/ui/components/select';
@@ -253,13 +254,12 @@
 		</InlineNotice>
 	{:else}
 		{#if queryStatus === 'local' && staleError}
-			<InlineNotice tone="error" message={staleError}>
-				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={() => void preferencesQuery.refetch()}>
-						{m.common_retry()}
-					</Button>
-				{/snippet}
-			</InlineNotice>
+			<AppToast
+				message={staleError}
+				tone="error"
+				actionLabel={m.common_retry()}
+				onAction={() => void preferencesQuery.refetch()}
+			/>
 		{/if}
 		{#if mutes.length > 0}
 			<ul class="divide-y" aria-label={m.notifications_active_mutes()}>

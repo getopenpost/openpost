@@ -64,6 +64,7 @@
 	import PageContainer from '#lib/components/page-container.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
+	import AppToast from '#lib/components/app-toast.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Badge } from '@openpost/ui/components/badge';
 	import { Button } from '@openpost/ui/components/button';
@@ -1871,39 +1872,18 @@
 		{/snippet}
 
 		{#if loadError && completedLoadKey === loadKey}
-			<div class="border-b py-2">
-				<InlineNotice tone="error" message={loadError}>
-					{#snippet actions()}
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={loading}
-							onclick={() => void loadCalendarData(loadKey, true)}
-						>
-							{m.common_retry()}
-						</Button>
-					{/snippet}
-				</InlineNotice>
-			</div>
-		{:else if errorMessage}
-			<div class="border-b py-2">
-				<InlineNotice
-					tone="error"
-					message={errorMessage}
-					dismissLabel={m.common_close()}
-					onDismiss={() => (errorMessage = '')}
-				/>
-			</div>
-		{:else if successMessage}
-			<div class="border-b py-2">
-				<InlineNotice
-					tone="success"
-					message={successMessage}
-					dismissLabel={m.common_close()}
-					onDismiss={() => (successMessage = '')}
-				/>
-			</div>
+			<AppToast
+				message={loadError}
+				tone="error"
+				actionLabel={m.common_retry()}
+				onAction={() => void loadCalendarData(loadKey, true)}
+			/>
 		{/if}
+		{#if errorMessage}
+			<AppToast message={errorMessage} tone="error" onDismiss={() => (errorMessage = '')} />
+		{/if}
+		<!-- The moved post shows the result. A toast would cover the day it was dropped on. -->
+		<p class="sr-only" role="status">{successMessage}</p>
 
 		<div
 			bind:this={calendarContent}

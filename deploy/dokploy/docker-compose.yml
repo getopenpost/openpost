@@ -12,6 +12,9 @@ services:
     environment:
       OPENPOST_PORT: 8080
       OPENPOST_MEDIA_PATH: /data/media
+      # Leave empty to use the bundled PostgreSQL 17 in /data/postgres, or set
+      # a PostgreSQL 17 connection URL to use an external database.
+      OPENPOST_DATABASE_URL: ${OPENPOST_DATABASE_URL:-}
       OPENPOST_APP_URL: ${OPENPOST_APP_URL}
       OPENPOST_JWT_SECRET: ${OPENPOST_JWT_SECRET}
       OPENPOST_ENCRYPTION_KEY: ${OPENPOST_ENCRYPTION_KEY}

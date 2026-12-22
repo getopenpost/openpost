@@ -29,7 +29,7 @@ export const TIMER_ANCHORS = [
 	'bottom',
 	'bottom-right'
 ] as const;
-type TimerAnchor = (typeof TIMER_ANCHORS)[number];
+export type TimerAnchor = (typeof TIMER_ANCHORS)[number];
 
 /** A square timer box against an edge or corner of the active canvas. */
 export function anchoredTimerBox(

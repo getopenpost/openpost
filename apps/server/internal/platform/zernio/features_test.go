@@ -110,6 +110,34 @@ func TestCommentPagesAndScopedWrites(t *testing.T) {
 	require.NoError(t, f.DeleteComment(ctx, "", "user", "dest:post:1"))
 }
 
+// Without the reason, every refusal reads as a network failure.
+func TestCommentReadKeepsTheReasonForARefusal(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		response int
+		code     string
+		status   int
+	}{
+		{"platform refuses the post", 403, "platform_api_error", 403},
+		{"account needs a new sign-in", 401, "reconnect_required", 401},
+		{"account needs a new sign-in, reported as a conflict", 409, "reconnect_required", 401},
+		{"post no longer accepted", 400, "platform_api_error", 400},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := mockAccount(t, "youtube", exchange{
+				request: "GET /v2/comments?accountId=dest&limit=100&postId=post", status: tt.response,
+				body: `{"error":{"code":"` + tt.code + `","type":"api_error","message":"private detail"}}`,
+			})
+			_, err := f.ListComments(t.Context(), "", "user", "post")
+			var reason *platform.HTTPError
+			require.ErrorAs(t, err, &reason)
+			require.Equal(t, tt.status, reason.StatusCode)
+			require.Equal(t, tt.code, reason.Code)
+			require.NotContains(t, err.Error(), "private detail")
+		})
+	}
+}
+
 func TestMessagingReadWindowAndScopedSend(t *testing.T) {
 	ctx := platform.WithWriteKey(t.Context(), "pw_stable")
 	const thread = `{"accountId":"dest","platform":"instagram","id":"thread","participantId":"fan","participantName":"Alex","unreadCount":2,"lastMessage":"Hi"}`

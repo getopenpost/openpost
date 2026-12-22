@@ -97,33 +97,70 @@ func (c *Client) call(ctx context.Context, key, method, path, idempotency string
 	return location, nil
 }
 
+// refusal keeps the documented error code next to the sentinel that write
+// safety depends on. Reads use the code to say what went wrong.
+type refusal struct {
+	error
+	status int
+	code   string
+}
+
+func (r *refusal) Unwrap() error { return r.error }
+
+// readError exposes the reason for a refused read. Only an account that needs
+// a new sign-in is reported as unauthorized, whichever status carried it.
+func readError(err error) error {
+	var refused *refusal
+	if !errors.As(err, &refused) {
+		return err
+	}
+	status := refused.status
+	switch refused.code {
+	case "reconnect_required", "account_disconnected", "account_parked", "account_restricted":
+		status = http.StatusUnauthorized
+	}
+	return errors.Join(err, &platform.HTTPError{StatusCode: status, Code: refused.code})
+}
+
+var errorCode = regexp.MustCompile(`^[a-z_]{1,64}$`)
+
+// responseCode reads only the machine code. Messages can quote user content.
+func responseCode(resp *http.Response) string {
+	var failure struct{ Error struct{ Code string } }
+	if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&failure) != nil || !errorCode.MatchString(failure.Error.Code) {
+		return ""
+	}
+	return failure.Error.Code
+}
+
 func responseError(resp *http.Response) error {
 	switch resp.StatusCode {
 	case http.StatusUnauthorized:
 		// Zernio also uses 401 for a disconnected social account. Never
 		// revoke a workspace key on the platform's own credential failure.
-		var failure struct{ Error struct{ Code string } }
-		if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&failure) == nil &&
-			failure.Error.Code != "" && failure.Error.Code != "invalid_credentials" {
-			return ErrForbidden
+		if code := responseCode(resp); code != "" && code != "invalid_credentials" {
+			return &refusal{ErrForbidden, resp.StatusCode, code}
 		}
 		return ErrUnauthorized
 	case http.StatusForbidden:
-		return ErrForbidden
+		return &refusal{ErrForbidden, resp.StatusCode, responseCode(resp)}
 	case http.StatusConflict, http.StatusUnprocessableEntity:
 		// Only explicit account refusals prove no write took place. In-flight
 		// keys, duplicate content and payload mismatches need manual resolution.
-		var failure struct{ Error struct{ Code string } }
-		if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&failure) == nil {
-			switch failure.Error.Code {
-			case "account_parked", "account_restricted", "workspace_deletion_scheduled":
-				return ErrForbidden
-			}
+		code := responseCode(resp)
+		switch code {
+		case "account_parked", "account_restricted", "workspace_deletion_scheduled":
+			return &refusal{ErrForbidden, resp.StatusCode, code}
 		}
-		return errRequest
+		return &refusal{errRequest, resp.StatusCode, code}
 	case http.StatusOK, http.StatusCreated, http.StatusAccepted:
 		return nil
 	default:
-		return platform.NewHTTPError(resp.StatusCode, resp.Header, nil)
+		err := platform.NewHTTPError(resp.StatusCode, resp.Header, nil)
+		var failure *platform.HTTPError
+		if errors.As(err, &failure) {
+			failure.Code = responseCode(resp)
+		}
+		return err
 	}
 }

@@ -1,19 +1,11 @@
 <script lang="ts">
-	import { ditherSurface } from '@openpost/dither';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
 	import Github from '@lucide/svelte/icons/github';
 	import { Button } from '@openpost/ui/components/button';
-	import {
-		discordCommunityUrl,
-		githubUrl,
-		selfHostedDeploymentSummary,
-		selfHostingDocsUrl
-	} from '../../_marketing';
-	import PostizSocialLogo from '../PostizSocialLogo.svelte';
-	import ThemeImage from '../ThemeImage.svelte';
-	import { reveal, STAGGER_MS } from '../motion/reveal';
+	import { discordCommunityUrl, githubUrl, selfHostingDocsUrl } from '../../_marketing';
+	import { live } from '../motion/live';
 
 	// The docker run install from apps/docs/content/docs/self-hosting/index.mdx, wrapped narrower.
 	// `touch` keeps a pasted command working without the guide's .env step: an empty file
@@ -28,6 +20,7 @@
 		'  ghcr.io/getopenpost/openpost:latest'
 	].join('\n');
 
+	let drawn = $state(false);
 	let copied = $state(false);
 	let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -43,338 +36,154 @@
 	}
 </script>
 
-<section class="marketing-shell section-pad open-source" aria-labelledby="open-source-heading">
-	<div class="section-head" use:reveal>
-		<h2 id="open-source-heading" class="section-heading">OpenPost is open source.</h2>
-	</div>
-
-	<div class="grid">
-		<article class="panel stars" aria-labelledby="open-source-stars" use:reveal>
-			<div class="stars-head">
-				<div>
-					<h3 id="open-source-stars">OpenPost on GitHub</h3>
-					<p>Licensed under AGPL-3.0.</p>
-				</div>
-				<Button href={githubUrl} target="_blank" rel="noreferrer" variant="outline" size="lg">
+<section
+	class="marketing-shell open-source"
+	aria-labelledby="open-source-heading"
+	use:live={(on) => (drawn ||= on)}
+>
+	<div class="panel dark">
+		<div class="copy">
+			<h2 id="open-source-heading">Open source.<br />Yours to run.</h2>
+			<p>We host it for you, or you run the same OpenPost on your own server.</p>
+			<div class="actions">
+				<Button href={githubUrl} target="_blank" rel="noreferrer" size="lg" class="marketing-cta">
 					<Github aria-hidden="true" /> Star on GitHub
 				</Button>
+				<a
+					class="focus-ring marketing-link"
+					href={discordCommunityUrl}
+					target="_blank"
+					rel="noreferrer">Join Discord <ArrowUpRight size={16} aria-hidden="true" /></a
+				>
 			</div>
-			<figure class="plot">
-				<ThemeImage
-					lightSrc="/assets/star-history/star-history-light.svg"
-					darkSrc="/assets/star-history/star-history-dark.svg"
-					alt="OpenPost GitHub stars climbing since launch"
-					width={800}
-					height={533}
-				/>
-				<figcaption>GitHub stars</figcaption>
-			</figure>
-		</article>
-
-		<div class="side">
-			<article
-				class="panel self-host"
-				aria-labelledby="open-source-self-host"
-				data-dither-panel
-				use:ditherSurface
-				use:reveal={{ delay: STAGGER_MS }}
-			>
-				<h3 id="open-source-self-host">Run OpenPost on your server</h3>
-				<p>
-					The software costs {selfHostedDeploymentSummary.softwareFee}. You pay for infrastructure
-					and provider API use.
-				</p>
-				<div class="terminal">
-					<div class="terminal-bar">
-						<span>Terminal</span>
-						<button type="button" class="copy focus-ring" onclick={copyInstall}>
-							{#if copied}
-								<Check class="size-4" aria-hidden="true" /> Copied
-							{:else}
-								<Copy class="size-4" aria-hidden="true" /> Copy
-							{/if}
-							<span class="sr-only"> install command</span>
-						</button>
-					</div>
-					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					<pre class="focus-ring" aria-label="Install command" tabindex="0"><code
-							>{installCommand}</code
-						></pre>
-					<span class="sr-only" aria-live="polite">{copied ? 'Copied' : ''}</span>
-				</div>
-				<a class="focus-ring marketing-link" href={selfHostingDocsUrl} data-sveltekit-reload>
-					Read the self-hosting guide <ArrowUpRight class="size-4" aria-hidden="true" />
-				</a>
-			</article>
-
-			<article
-				class="panel discord"
-				aria-labelledby="open-source-discord"
-				data-dither-panel
-				use:ditherSurface
-				use:reveal={{ delay: STAGGER_MS * 2 }}
-			>
-				<div class="discord-head">
-					<span class="badge" aria-hidden="true">
-						<PostizSocialLogo platform="discord" class="badge-logo" />
-					</span>
-					<h3 id="open-source-discord">Ask the developer</h3>
-				</div>
-				<p>Rodrigo builds OpenPost and answers questions on Discord.</p>
-				<div>
-					<Button
-						href={discordCommunityUrl}
-						target="_blank"
-						rel="noreferrer"
-						size="lg"
-						class="marketing-cta"
-					>
-						Join Discord
-						<ArrowUpRight class="size-4" aria-hidden="true" />
-					</Button>
-				</div>
-			</article>
+			<div class="terminal">
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<pre class="focus-ring" aria-label="Install command" tabindex="0"><code
+						>{installCommand}</code
+					></pre>
+				<button type="button" class="copy-command focus-ring" onclick={copyInstall}>
+					{#if copied}<Check size={16} aria-hidden="true" /> Copied{:else}<Copy
+							size={16}
+							aria-hidden="true"
+						/> Copy{/if}<span class="sr-only"> install command</span>
+				</button>
+				<span class="sr-only" aria-live="polite">{copied ? 'Copied' : ''}</span>
+			</div>
+			<a class="focus-ring marketing-link" href={selfHostingDocsUrl} data-sveltekit-reload>
+				Read the self-hosting guide <ArrowUpRight size={16} aria-hidden="true" />
+			</a>
 		</div>
+		<figure class:drawn>
+			<img
+				src="/assets/star-history/star-history-dark.svg"
+				alt="OpenPost GitHub stars climbing since launch"
+				width="800"
+				height="533"
+				loading="lazy"
+			/>
+		</figure>
 	</div>
 </section>
 
 <style>
-	.open-source {
-		overflow-wrap: anywhere;
-	}
-	.panel :global([data-slot='button']:not(.marketing-cta)) {
-		max-inline-size: 100%;
-		min-block-size: 2.5rem;
-		padding-block: 0.25rem;
-		block-size: auto;
-		white-space: normal;
-		text-align: center;
-	}
-	@media (pointer: coarse), (max-width: 767px) {
-		.panel :global([data-slot='button']:not(.marketing-cta)) {
-			min-block-size: 2.75rem;
-		}
-	}
-	.grid {
-		display: grid;
-		grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-		gap: 32px;
-		align-items: stretch;
-	}
-	.side {
-		display: grid;
-		gap: 32px;
-		align-content: stretch;
-	}
 	.panel {
 		position: relative;
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 16px;
-		min-width: 0;
-		overflow: hidden;
-		border-radius: 1.25rem;
-		padding: 32px;
-	}
-	.panel > :global(*) {
-		position: relative;
-	}
-	h3 {
-		font-size: clamp(1.375rem, 2vw, 1.75rem);
-		font-weight: 600;
-		line-height: 1.2;
-		letter-spacing: -0.02em;
-	}
-	.panel p {
-		max-width: 46ch;
-		font-size: 1rem;
-		line-height: 1.6;
-	}
-
-	.stars {
-		justify-content: space-between;
-		gap: 24px;
-		border: 1px solid var(--border);
-		background: var(--card);
-		color: var(--foreground);
-	}
-	.stars-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 16px 20px;
-		width: 100%;
-	}
-	.stars-head p {
-		margin-top: 8px;
-		color: var(--muted-foreground);
-	}
-	/*
-	 * The star history image carries its own axes and labels. The card shows only the plot:
-	 * x 70 to 770 and y 54 to 483.33 of the 800 by 533.33 image, anchored to the bottom right
-	 * and bleeding to the card's edges. When the card is taller than the plot, the plot grows
-	 * and the earliest, flat months leave on the left.
-	 */
-	.plot {
-		position: relative;
-		container-type: size;
-		flex: 1 1 auto;
-		align-self: stretch;
-		aspect-ratio: 700 / 429.33;
-		margin: 0 -32px -32px;
-		overflow: hidden;
-	}
-	.plot :global(img) {
-		position: absolute;
-		right: -6.988cqh;
-		bottom: -11.646cqh;
-		width: auto;
-		max-width: none;
-		height: 124.224cqh;
-	}
-	figcaption {
-		position: absolute;
-		top: 0;
-		left: 32px;
-		font-size: 0.8125rem;
-		color: var(--muted-foreground);
-	}
-	/* The plot draws in from the left as the card arrives: a cover the colour of the card slides off. */
-	.plot::after {
-		position: absolute;
-		inset: 0;
-		background: var(--card);
-		content: '';
-		transform: scaleX(0);
-		transform-origin: right;
-		transition: transform 1100ms var(--marketing-ease-out) 150ms;
-	}
-	:global(.stars[data-reveal='pending']) .plot::after {
-		transform: scaleX(1);
-		transition: none;
-	}
-
-	.self-host {
-		background-color: var(--marketing-mint);
-		color: var(--marketing-mint-ink);
-	}
-	.terminal {
-		width: 100%;
-		overflow: hidden;
-		border-radius: 0.75rem;
-		background: var(--foreground);
-		color: var(--background);
-	}
-	:global(.dark) .terminal {
-		border: 1px solid var(--border);
-		background: var(--background);
-		color: var(--foreground);
-	}
-	.terminal-bar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		border-bottom: 1px solid color-mix(in oklch, currentColor 18%, transparent);
-		padding: 4px 6px 4px 16px;
-		font-size: 0.8125rem;
-		opacity: 0.92;
+		isolation: isolate;
+		overflow: clip;
+		border-radius: 1rem;
+		background: #17120f;
+		color: #fffaf0;
 	}
 	.copy {
-		display: inline-flex;
+		display: grid;
+		justify-items: start;
+		gap: 1.25rem;
+		max-width: 33rem;
+		padding: clamp(1.5rem, 4vw, 3.5rem);
+	}
+	h2 {
+		font-size: clamp(2.25rem, 4.6vw, 4.25rem);
+		font-weight: 600;
+		line-height: 1;
+		letter-spacing: -0.04em;
+	}
+	p {
+		max-width: 34ch;
+		font-size: 1.125rem;
+		line-height: 1.5;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 6px;
-		min-height: 2.25rem;
-		border-radius: 0.5rem;
-		padding-inline: 10px;
-		font-size: 0.8125rem;
-		font-weight: 550;
-		color: inherit;
-		transition: transform var(--theme-duration-normal) var(--marketing-ease-out);
+		gap: 0.5rem 1.5rem;
 	}
-	.copy:active {
-		transform: scale(0.97);
-	}
-	@media (hover: hover) and (pointer: fine) {
-		.copy:hover {
-			background: color-mix(in oklch, currentColor 12%, transparent);
-		}
-	}
-	@media (pointer: coarse) {
-		.copy {
-			min-height: 2.75rem;
-		}
+	.terminal {
+		position: relative;
+		width: 100%;
+		min-width: 0;
+		border-radius: 0.75rem;
+		background: #2a221d;
 	}
 	pre {
 		overflow-x: auto;
-		margin: 0;
-		padding: 16px;
-		font-family: var(--font-mono, ui-monospace, monospace);
+		padding: 1rem 1.125rem;
+		border-radius: inherit;
+		font-family: 'Geist Mono Variable', monospace;
 		font-size: 0.8125rem;
 		line-height: 1.7;
 	}
-	.discord {
-		background-color: var(--marketing-blue);
-		color: var(--marketing-blue-ink);
-	}
-	.discord-head {
-		display: flex;
-		flex-wrap: wrap;
+	.copy-command {
+		position: absolute;
+		inset: 0.25rem 0.25rem auto auto;
+		display: inline-flex;
 		align-items: center;
-		gap: 12px;
+		gap: 0.375rem;
+		min-height: 2.75rem;
+		padding-inline: 0.75rem;
+		border-radius: 0.5rem;
+		background: #2a221d;
+		font-size: 0.875rem;
+		font-weight: 550;
+		cursor: pointer;
 	}
-	.badge {
-		display: inline-grid;
-		flex-shrink: 0;
-		place-items: center;
-		width: 40px;
-		height: 40px;
-		border-radius: 10px;
-		background: color-mix(in oklab, currentColor 10%, transparent);
+	.copy-command:hover {
+		background: #3a3029;
 	}
-	.badge :global(.badge-logo) {
-		width: 20px;
-		height: 20px;
+	figure {
+		padding: 0 1rem 1.25rem;
 	}
-	@media (max-width: 960px) {
-		.grid {
-			grid-template-columns: minmax(0, 1fr);
-		}
+	figure img {
+		width: 100%;
+		height: auto;
 	}
-	@media (max-width: 640px) {
-		.section-heading {
-			font-size: min(2rem, 17vw);
-		}
-		.grid,
-		.side {
-			gap: 20px;
+	@media (min-width: 900px) {
+		figure {
+			position: absolute;
+			z-index: -1;
+			inset: auto 0 1.25rem auto;
+			width: 58%;
+			padding: 0 1rem 0 0;
 		}
 		.panel {
-			padding: 22px 18px;
-		}
-		.plot {
-			margin: 0 -18px -22px;
-		}
-		figcaption {
-			left: 18px;
-		}
-		pre {
-			padding: 14px 12px;
-			font-size: 0.75rem;
+			min-height: 40rem;
+			display: grid;
+			align-items: center;
 		}
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.copy {
-			transition: none;
+	@media (prefers-reduced-motion: no-preference) {
+		/* The curve prints left to right, one pattern tile at a time. */
+		figure img {
+			clip-path: inset(0 100% 0 0);
 		}
-		.copy:active {
-			transform: none;
+		figure.drawn img {
+			clip-path: inset(0);
+			transition: clip-path 1.8s steps(72);
 		}
-		.plot::after {
-			display: none;
+	}
+	@media (scripting: none) {
+		figure img {
+			clip-path: none;
 		}
 	}
 </style>

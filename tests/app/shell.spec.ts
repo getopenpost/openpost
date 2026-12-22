@@ -81,7 +81,7 @@ test.describe("navigation organization", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("Language", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Usage data sharing", { exact: true })).toBeVisible();
-    const sounds = dialog.getByRole("checkbox", { name: "Interface sounds" });
+    const sounds = dialog.getByRole("switch", { name: "Interface sounds" });
     const checked = await sounds.getAttribute("aria-checked");
     await sounds.click();
     await expect(sounds).toHaveAttribute("aria-checked", checked === "true" ? "false" : "true");

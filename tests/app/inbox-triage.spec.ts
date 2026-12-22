@@ -27,7 +27,7 @@ test("Workspace comment labels stay optional and suspected spam can be restored"
   await expect(page.getByText("Comment labels", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: "tmp/ux-review/triage-before.png" });
   await page.goto(`/settings?tab=general&workspace=${ws}`);
-  const toggle = page.getByRole("checkbox", { name: "Label new public comments" });
+  const toggle = page.getByRole("switch", { name: "Label new public comments" });
   await expect(toggle).not.toBeChecked();
   await toggle.focus();
   await page.keyboard.press("Space");

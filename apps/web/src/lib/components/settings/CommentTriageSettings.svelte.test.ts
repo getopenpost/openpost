@@ -35,7 +35,7 @@ it('keeps keyboard focus and prevents repeat changes while comment labels save',
 	}));
 	const { container } = showTriage();
 	container.style.padding = '16px';
-	const checkbox = page.getByRole('checkbox', {
+	const checkbox = page.getByRole('switch', {
 		name: m.engagement_triage_title()
 	});
 	await expect.element(checkbox).toBeVisible();
@@ -65,7 +65,7 @@ it('lets admins turn labels off when the model is unavailable and restores the s
 	const save = Promise.withResolvers<never>();
 	const request = vi.spyOn(client, 'PUT').mockReturnValue(save.promise);
 	showTriage();
-	const checkbox = page.getByRole('checkbox', {
+	const checkbox = page.getByRole('switch', {
 		name: m.engagement_triage_title()
 	});
 	await expect.element(checkbox).toBeChecked();

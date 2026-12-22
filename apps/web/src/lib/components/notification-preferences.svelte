@@ -35,7 +35,7 @@
 	import QueueReminderSettings from '#lib/components/queue-reminder-settings.svelte';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { Button } from '@openpost/ui/components/button';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Switch } from '@openpost/ui/components/switch';
 	import { Input } from '@openpost/ui/components/input';
 	import TimezoneSelect from '#lib/components/timezone-select.svelte';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -369,8 +369,8 @@
 								</th>
 								<td class="px-1 py-1 text-center">
 									{#if definition.in_app_mutable}
-										<Checkbox
-											class="mx-auto after:-inset-4"
+										<Switch
+											class="mx-auto flex"
 											checked={preference.in_app}
 											aria-label={`${notificationTopicLabel(eventType)} · ${m.notifications_in_app()}`}
 											onCheckedChange={(checked) => updateInApp(eventType, checked)}

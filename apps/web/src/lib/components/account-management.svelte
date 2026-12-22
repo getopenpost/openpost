@@ -414,9 +414,7 @@
 
 	function canRemoveAccount(account: SocialAccount) {
 		return (
-			canEditWorkspace &&
-			(account.publishing_backend !== 'zernio' ||
-				(account.zernio_managed ? workspace?.role === 'admin' : Boolean(zernioAdminProvider)))
+			canEditWorkspace && (account.publishing_backend !== 'zernio' || workspace?.role === 'admin')
 		);
 	}
 

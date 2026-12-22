@@ -744,8 +744,24 @@ it('tells members who can restore a rejected connection without exposing key act
 		.not.toBeInTheDocument();
 });
 
+it('lets a workspace admin disconnect a Zernio account when the instance hides key setup', async () => {
+	const { actions, remove } = await renderZernioAccount(false);
+	await expect
+		.element(page.getByRole('button', { name: /Set up Zernio|Manage Zernio/ }))
+		.not.toBeInTheDocument();
+	await actions.click();
+	await page.getByRole('menuitem', { name: 'Disconnect this destination' }).click();
+	await page
+		.getByRole('dialog', { name: /Disconnect/ })
+		.getByRole('button', { name: 'Disconnect this destination' })
+		.click();
+	expect(remove).toHaveBeenCalledWith('/accounts/{account_id}', {
+		params: { path: { account_id: 'local' } }
+	});
+});
+
 it('lets a member inspect a Zernio account without disconnecting it', async () => {
-	const { actions } = await renderZernioAccount(false);
+	const { actions } = await renderZernioAccount(false, 'instagram', true, false, 'editor');
 	await actions.click();
 	await expect
 		.element(page.getByRole('button', { name: /Set up Zernio|Manage Zernio/ }))

@@ -60,6 +60,9 @@ func (s Service) loginKey(ctx context.Context, actor workspaceaccess.ActorFacts,
 		return connection{}, "", ErrLogin
 	}
 	managed := s.ServerKey.InstanceEnabled(network)
+	if s.ServerKey.Hosted && !managed {
+		return connection{}, "", ErrLogin
+	}
 	c, err := loadBinding(ctx, s.DB, workspace, managed)
 	if err != nil {
 		return connection{}, "", err

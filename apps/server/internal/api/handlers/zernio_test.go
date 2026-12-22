@@ -326,6 +326,59 @@ func TestServerZernioKeyRequiresWorkspaceAdminAndMatchingWorkspace(t *testing.T)
 	}
 }
 
+func TestHostedWorkspacesCannotManageZernioKeys(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	srv := newMCPTestServer(t)
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
+	h := NewOAuthHandler(srv.db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "https://openpost.test")
+	remote := &zernioStub{}
+	h.ListProviders(api)
+	h.DisconnectAccount(api)
+	h.registerZernio(api, remote)
+	setupSignIn(t, e, []string{"linkedin"})
+	id := remote.signIn(t, e, "linkedin")
+
+	// The same workspace, key and account, now served by Hosted.
+	h.zernio = config.ZernioKey{Hosted: true, InstanceAPIKey: "operator-key", InstancePlatforms: []string{"instagram"}}
+	e = echo.New()
+	api = humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
+	h.ListProviders(api)
+	h.DisconnectAccount(api)
+	h.registerZernio(api, remote)
+
+	var providers []ProviderInfo
+	response := publicationApplicationRequest(ctx, t, e, http.MethodGet, "/api/v1/accounts/providers?workspace_id=ws-1", nil)
+	require.Equal(t, 200, response.Code)
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &providers))
+	var offered []string
+	for _, p := range providers {
+		require.False(t, p.ZernioManage || p.ZernioConfigured || p.ZernioServerKey, p.Platform)
+		if p.ZernioAvailable {
+			offered = append(offered, p.Platform)
+		}
+	}
+	require.Equal(t, []string{"instagram"}, offered)
+
+	calls := remote.calls
+	for _, request := range []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodPost, "/profiles", map[string]any{"workspace_id": "ws-1", "api_key": zernioSecret}},
+		{http.MethodPut, "", map[string]any{"workspace_id": "ws-1", "api_key": zernioSecret, "platforms": []string{"linkedin"}}},
+		{http.MethodPost, "/connect", map[string]any{"workspace_id": "ws-1", "platform": "linkedin"}},
+	} {
+		denied := publicationApplicationRequest(ctx, t, e, request.method, "/api/v1/accounts/zernio"+request.path, request.body)
+		require.Equal(t, http.StatusForbidden, denied.Code, denied.Body.String())
+	}
+	require.Equal(t, calls, remote.calls)
+
+	disconnected := publicationApplicationRequest(ctx, t, e, http.MethodDelete, "/api/v1/accounts/"+id, nil)
+	require.Equal(t, http.StatusNoContent, disconnected.Code, disconnected.Body.String())
+}
+
 func TestZernioManagedTelegram(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

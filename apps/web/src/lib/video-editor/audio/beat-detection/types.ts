@@ -7,6 +7,8 @@ export interface Beat {
 export interface BeatAnalysisResult {
 	readonly bpm: number;
 	readonly confidence: number;
+	/** Other tempos, such as half or double, that fit almost as well. */
+	readonly alternatives: number[];
 	readonly beats: Beat[];
 	readonly duration: number;
 	readonly downbeats: number[];

@@ -7,6 +7,7 @@ import {
 	type BeatDetectionConfig
 } from './types';
 import { mixAudioBufferCooperative } from '../channel-mix';
+import { estimateTempo } from './tempo';
 
 function abortIfNeeded(signal?: AbortSignal): void {
 	if (signal?.aborted) throw new DOMException('Beat detection cancelled', 'AbortError');
@@ -82,10 +83,15 @@ export class BeatAnalyzer {
 		abortIfNeeded(signal);
 		const onsets = await this.detectOnsets(samples, sampleRate, signal);
 		abortIfNeeded(signal);
-		const { bpm, confidence } = this.calculateBpm(onsets, duration);
-		const beats = this.generateBeats(bpm, duration, onsets);
-		const downbeats = this.detectDownbeats(beats);
-		return { bpm, confidence, beats, duration, downbeats };
+		const tempo = onsets.length < 4 ? null : estimateTempo(samples, sampleRate, this.config);
+		if (!tempo)
+			return { bpm: 0, confidence: 0, alternatives: [], beats: [], duration, downbeats: [] };
+		const beats = this.generateBeats(tempo.bpm, tempo.firstBeat, duration, onsets);
+		const interval = 60 / tempo.bpm;
+		const downbeatIndex = Math.round((tempo.firstDownbeat - tempo.firstBeat) / interval);
+		const downbeats = beats.filter((beat) => beat.index % 4 === downbeatIndex).map((b) => b.time);
+		const { bpm, confidence, alternatives } = tempo;
+		return { bpm, confidence, alternatives, beats, duration, downbeats };
 	}
 
 	async analyzeAudioBuffer(buffer: AudioBuffer, signal?: AbortSignal): Promise<BeatAnalysisResult> {
@@ -172,63 +178,20 @@ export class BeatAnalyzer {
 		return thresholds;
 	}
 
-	private calculateBpm(onsets: number[], duration: number) {
-		if (onsets.length < 4) return { bpm: 0, confidence: 0 };
-		const intervals: number[] = [];
-		for (let i = 1; i < onsets.length; i++) intervals.push((onsets[i] ?? 0) - (onsets[i - 1] ?? 0));
-		const { minBpm, maxBpm } = this.config;
-		const minInterval = 60 / maxBpm;
-		const maxInterval = 60 / minBpm;
-		const valid = intervals.filter((v) => v >= minInterval && v <= maxInterval);
-		if (valid.length < 3) return { bpm: 0, confidence: 0 };
-		const candidates = new Map<number, number>();
-		for (const interval of valid) {
-			const bpm = Math.round(60 / interval);
-			if (bpm >= minBpm && bpm <= maxBpm) candidates.set(bpm, (candidates.get(bpm) ?? 0) + 1);
-			const doubleBpm = Math.round(120 / interval);
-			if (doubleBpm >= minBpm && doubleBpm <= maxBpm)
-				candidates.set(doubleBpm, (candidates.get(doubleBpm) ?? 0) + 0.5);
-			const halfBpm = Math.round(30 / interval);
-			if (halfBpm >= minBpm && halfBpm <= maxBpm)
-				candidates.set(halfBpm, (candidates.get(halfBpm) ?? 0) + 0.3);
-		}
-		let bestBpm = 120;
-		let bestScore = 0;
-		for (const [bpm, score] of candidates) {
-			if (score > bestScore) {
-				bestScore = score;
-				bestBpm = bpm;
-			}
-		}
-		const expectedBeats = (duration * bestBpm) / 60;
-		const confidence = Math.min(
-			1,
-			Math.max(0, 1 - Math.abs(expectedBeats - onsets.length) / Math.max(1, expectedBeats))
-		);
-		return { bpm: bestBpm, confidence };
-	}
-
-	private generateBeats(bpm: number, duration: number, onsets: number[]): Beat[] {
-		if (bpm <= 0 || onsets.length < 4) return [];
+	private generateBeats(
+		bpm: number,
+		firstBeat: number,
+		duration: number,
+		onsets: number[]
+	): Beat[] {
 		const interval = 60 / bpm;
 		const beats: Beat[] = [];
-		let first = 0;
-		if (onsets.length > 0) {
-			const firstOnset = onsets[0] ?? 0;
-			const offsetBeats = Math.round(firstOnset / interval);
-			first = firstOnset - offsetBeats * interval;
-			while (first < 0) first += interval;
-			first = Math.round(first * 1000) / 1000;
+		for (let index = 0; ; index++) {
+			const time = Math.round((firstBeat + index * interval) * 1000) / 1000;
+			if (time >= duration - 1e-6) return beats;
+			const nearest = this.findNearestOnset(time, onsets, interval * 0.3);
+			beats.push({ time: nearest ?? time, strength: nearest !== null ? 1 : 0.5, index });
 		}
-		let index = 0;
-		for (let time = first; time < duration - 1e-6; time += interval) {
-			const t = Math.round(time * 1000) / 1000;
-			const nearest = this.findNearestOnset(t, onsets, interval * 0.3);
-			const strength = nearest !== null ? 1 : 0.5;
-			beats.push({ time: nearest ?? t, strength, index });
-			index++;
-		}
-		return beats;
 	}
 
 	private findNearestOnset(time: number, onsets: number[], tolerance: number): number | null {
@@ -242,20 +205,6 @@ export class BeatAnalyzer {
 			}
 		}
 		return nearest;
-	}
-
-	private detectDownbeats(beats: Beat[]): number[] {
-		if (beats.length < 4) return beats.filter((_, i) => i % 4 === 0).map((b) => b.time);
-		const strong = beats.filter((b) => b.strength > 0.7);
-		if (strong.length > 0) {
-			const first = strong[0];
-			if (!first) return beats.filter((_, i) => i % 4 === 0).map((b) => b.time);
-			const startIdx = beats.findIndex((b) => b.time === first.time);
-			const out: number[] = [];
-			for (let i = Math.max(0, startIdx); i < beats.length; i += 4) out.push(beats[i]!.time);
-			return out;
-		}
-		return beats.filter((_, i) => i % 4 === 0).map((b) => b.time);
 	}
 
 	static mapBeatToFrame(timeSeconds: number, fps: number): number {

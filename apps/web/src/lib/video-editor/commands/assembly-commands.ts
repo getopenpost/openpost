@@ -19,6 +19,7 @@ import {
 	type AssemblyTimer
 } from '../timeline/actions/assemble-timeline';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { DISC_COLORS, TIMER_STYLES } from '../timers/timer';
 import { transitionCatalog } from '../transitions/catalog';
 import { commandFailure, defineEditorCommand } from './types';
 
@@ -28,6 +29,7 @@ const position = z.enum(ASSEMBLY_POSITIONS);
 const mediaRef = z.string().min(1).describe('A media_id or the exact file name in the project');
 
 const timerOptions = z.strictObject({
+	style: z.enum(TIMER_STYLES).optional().describe('Default disc'),
 	color: hexColor.optional().describe('Ring colour'),
 	position: position.optional(),
 	size: z.number().min(40).max(2000).optional().describe('Canvas pixels'),
@@ -133,8 +135,8 @@ class PlanProblems {
 }
 
 const MAX_REPORTED_PROBLEMS = 12;
-const WORK_RING = '#4499f5';
-const PREVIEW_RING = '#c8203c';
+const WORK_RING = DISC_COLORS.ring;
+const PREVIEW_RING = '#d0233d';
 
 function resolveMedia(
 	reference: string,
@@ -160,18 +162,15 @@ function resolveMedia(
 function timerPlan(input: TimerInput | undefined, ring: string): AssemblyTimer | undefined {
 	if (!input) return undefined;
 	const options = input === true ? {} : input;
-	const height = sequenceStore.activeHeight;
 	return {
 		settings: {
-			style: 'ring',
+			style: options.style ?? 'disc',
 			direction: 'down',
 			format: 'seconds',
 			progressColor: options.color ?? ring,
 			warningSound: options.beeps ?? true
 		},
-		digitColor: '#45484d',
-		size: options.size ?? Math.round(height * 0.185),
-		margin: Math.round(height * 0.018),
+		size: options.size,
 		position: options.position ?? 'bottom-left',
 		everySeconds: options.every
 	};
@@ -206,7 +205,7 @@ function buildSegments(args: AssembleArgs, problems: PlanProblems): AssemblySegm
 		const chosen = entry.transition ?? defaults.transition;
 		const joined =
 			chosen && chosen !== 'none'
-				? { presentation: chosen.type, seconds: chosen.seconds ?? 0.6 }
+				? { presentation: chosen.type, seconds: chosen.seconds ?? 0.5 }
 				: undefined;
 		checkTransition(entry.transition, where);
 

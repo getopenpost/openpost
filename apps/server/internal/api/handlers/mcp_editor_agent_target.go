@@ -65,49 +65,62 @@ func (h *MCPHandler) fillEditorAgentTarget(ctx context.Context, relay *editorage
 		return nil
 	}
 
-	sessions, err := relay.ListForUser(ctx, userID)
+	sessions, err := h.openEditorsFor(ctx, relay, userID, operation, workspaceID, sessionID)
 	if err != nil {
 		return &mcpError{Code: -32603, Message: "could not list editor sessions"}
 	}
-	matching := make([]editoragent.Session, 0, len(sessions))
-	for _, session := range sessions {
-		if (workspaceID != "" && session.WorkspaceID != workspaceID) || (sessionID != "" && session.ID != sessionID) ||
-			!editorAgentKindCompatible(operation, session.EditorKind) ||
-			h.ensureWorkspaceLevel(ctx, userID, session.WorkspaceID, workspaceaccess.LevelRead) != nil {
-			continue
-		}
-		matching = append(matching, session)
+	if rpcErr := editorAgentTargetProblem(sessions, needsSession); rpcErr != nil {
+		return rpcErr
 	}
-	if len(matching) == 0 {
-		if workspaceID != "" && !needsSession {
-			return nil
-		}
-		return &mcpError{Code: -32602, Message: "no open editor found; ask the user to open the project in the OpenPost editor and keep that browser tab open"}
+	target := newestEditorSession(sessions)
+	args["workspace_id"] = target.WorkspaceID
+	if needsSession {
+		args["session_id"] = target.ID
 	}
-	if !needsSession {
-		if sameEditorWorkspace(matching) {
-			args["workspace_id"] = matching[0].WorkspaceID
-			return nil
-		}
-		return &mcpError{Code: -32602, Message: "editors are open in several Workspaces; pass workspace_id"}
-	}
-	if len(matching) > 1 {
-		choices := make([]string, 0, len(matching))
-		for _, session := range matching {
-			choices = append(choices, fmt.Sprintf("%s (%s, %s)", session.ID, session.ProjectName, session.EditorKind))
-		}
-		return &mcpError{Code: -32602, Message: "several editors are open; pass session_id: " + strings.Join(choices, ", ")}
-	}
-	args["workspace_id"] = matching[0].WorkspaceID
-	args["session_id"] = matching[0].ID
 	if needsProject {
-		args["project_id"] = matching[0].ProjectID
+		args["project_id"] = target.ProjectID
 	}
 	return nil
 }
 
-func sameEditorWorkspace(sessions []editoragent.Session) bool {
-	return !slices.ContainsFunc(sessions, func(session editoragent.Session) bool {
-		return session.WorkspaceID != sessions[0].WorkspaceID
-	})
+// openEditorsFor lists the caller's open editors that can run an operation.
+func (h *MCPHandler) openEditorsFor(ctx context.Context, relay *editoragent.Relay, userID, operation, workspaceID, sessionID string) ([]editoragent.Session, error) {
+	sessions, err := relay.ListForUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(sessions, func(session editoragent.Session) bool {
+		return (workspaceID != "" && session.WorkspaceID != workspaceID) ||
+			(sessionID != "" && session.ID != sessionID) ||
+			!editorAgentKindCompatible(operation, session.EditorKind) ||
+			h.ensureWorkspaceLevel(ctx, userID, session.WorkspaceID, workspaceaccess.LevelRead) != nil
+	}), nil
+}
+
+// editorAgentTargetProblem explains why the open editors do not name one target.
+func editorAgentTargetProblem(sessions []editoragent.Session, needsSession bool) *mcpError {
+	if len(sessions) == 0 {
+		return &mcpError{Code: -32602, Message: "no open editor found; ask the user to open the project in the OpenPost editor and keep that browser tab open"}
+	}
+	if !needsSession {
+		if slices.ContainsFunc(sessions, func(session editoragent.Session) bool { return session.WorkspaceID != sessions[0].WorkspaceID }) {
+			return &mcpError{Code: -32602, Message: "editors are open in several Workspaces; pass workspace_id"}
+		}
+		return nil
+	}
+	// A reloaded tab registers again while its old session is still expiring.
+	if !slices.ContainsFunc(sessions, func(session editoragent.Session) bool {
+		return session.WorkspaceID != sessions[0].WorkspaceID || session.ProjectID != sessions[0].ProjectID
+	}) {
+		return nil
+	}
+	choices := make([]string, 0, len(sessions))
+	for _, session := range sessions {
+		choices = append(choices, fmt.Sprintf("%s (%s, %s)", session.ID, session.ProjectName, session.EditorKind))
+	}
+	return &mcpError{Code: -32602, Message: "several editors are open; pass session_id: " + strings.Join(choices, ", ")}
+}
+
+func newestEditorSession(sessions []editoragent.Session) editoragent.Session {
+	return slices.MaxFunc(sessions, func(a, b editoragent.Session) int { return a.CreatedAt.Compare(b.CreatedAt) })
 }

@@ -11,10 +11,10 @@ test.describe("landing page", () => {
       ["Plan your week on one calendar", "https://openpo.st/docs/guides/scheduling"],
       ["Reply to comments from one inbox", "https://openpo.st/docs/guides/inbox"],
       ["See what actually got read", "https://openpo.st/docs/guides/analytics"],
-      ["Turn every release into a draft you approve", "https://openpo.st/docs/workflows"],
+      ["Turn big releases into posts you approve", "https://openpo.st/docs/workflows"],
       ["Let your AI assistant or terminal do the posting", "https://openpo.st/docs/automate"],
-      ["Open Image Editor", "/tools/social-media-image-editor"],
-      ["Open Video Editor", "/tools/social-media-video-editor"],
+      ["Make the image to go with it", "/tools/social-media-image-editor"],
+      ["Cut and caption the video before you post", "/tools/social-media-video-editor"],
     ]) {
       // A feature link carries its heading and its sentence.
       const link = features.getByRole("link", { name });
@@ -22,6 +22,11 @@ test.describe("landing page", () => {
       await expect(link).toBeFocused();
       await expect(link).toHaveAttribute("href", href);
     }
+    await expect(
+      page
+        .getByRole("region", { name: "Questions people ask first" })
+        .getByRole("link", { name: /community on Discord/ }),
+    ).toHaveAttribute("href", "https://discord.com/invite/u2QwukmY4W");
     await page
       .getByRole("region", { name: /channels, one login to remember/ })
       .getByRole("link", { name: "Instagram publishing guide" })
@@ -70,23 +75,67 @@ test.describe("landing page", () => {
     expect((await section.boundingBox())!.height).toBeLessThan(1300);
   });
 
-  test("approving the sample draft sends it on", async ({ page }) => {
+  test("the sample workflow asks about a big release and shelves a small one", async ({ page }) => {
     await page.goto("/");
     await dismissTelemetryConsent(page);
     const features = page.getByRole("region", { name: "Features", exact: true });
-    const approve = features.getByRole("button", { name: "Approve the sample drafts" });
+    const approve = features.getByRole("button", { name: /^Approved? the sample posts$/ });
     await approve.scrollIntoViewIfNeeded();
+    await features.getByRole("button", { name: "v3.0", exact: true }).click();
     // The run reaches the approval by itself, then waits for an answer.
     await expect(approve).toBeEnabled({ timeout: 10_000 });
-    await expect(features.getByText("You approve", { exact: true })).toBeVisible();
     await approve.click();
     await expect(features.getByText("Approved", { exact: true })).toBeVisible({ timeout: 1000 });
+
+    await features.getByRole("button", { name: "v3.0.1", exact: true }).click();
+    await expect(features.getByText("Bug fix", { exact: true })).toBeVisible();
+    await expect(features.locator(".save")).toHaveClass(/\bon\b/, { timeout: 10_000 });
+    await expect(approve).toBeDisabled();
   });
 
-  test("every quote is shown, and the moving lanes can be paused", async ({ page }) => {
+  test("the sample editors can be used with the keyboard", async ({ page }) => {
+    await page.goto("/");
+    await dismissTelemetryConsent(page);
+    const features = page.getByRole("region", { name: "Features", exact: true });
+    const playhead = features.getByRole("slider", { name: "Scrub the sample video" });
+    await playhead.scrollIntoViewIfNeeded();
+    await features.getByRole("button", { name: "Pause sample" }).click();
+    const caption = features.locator(".caption");
+    const seek = async (key: string, presses: number) => {
+      for (let press = 0; press < presses; press++) await playhead.press(key);
+    };
+    await playhead.press("Home");
+    await expect(caption).toHaveText("");
+    await seek("ArrowRight", 20);
+    await expect(caption).toHaveText(/Twelve new cups/);
+    await seek("ArrowLeft", 20);
+    await expect(caption).toHaveText("");
+
+    const title = features.getByRole("button", { name: /^Move the sample title/ });
+    const across = () => title.evaluate((node) => parseFloat(node.style.left));
+    await title.press("ArrowLeft");
+    const before = await across();
+    await title.press("ArrowLeft");
+    expect(await across()).toBeLessThan(before);
+    const printed = () =>
+      features.locator(".art canvas").evaluate((canvas: HTMLCanvasElement) => {
+        const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+        let inked = 0;
+        for (let at = 3; at < data.length; at += 4) if (data[at]) inked += 1;
+        return inked / (data.length / 4);
+      });
+    await features.getByRole("button", { name: "Original", exact: true }).click();
+    await expect.poll(printed).toBe(0);
+    await features.getByRole("button", { name: "Dither", exact: true }).click();
+    await expect.poll(printed).toBe(1);
+  });
+
+  test("every quote is on the wall, and phones can open the rest", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
     await dismissTelemetryConsent(page);
     const quotes = page.getByRole("region", { name: "Heard from people using OpenPost" });
+    const sources = quotes.getByRole("link", { name: /quote by/ });
     for (const author of [
       "Risa",
       "Marius Bogdan Lixandru",
@@ -99,22 +148,13 @@ test.describe("landing page", () => {
       "Houssam",
       "u/Kiruto091",
     ]) {
-      // The copies that make the lanes endless stay out of the accessibility tree.
       await expect(quotes.getByRole("link", { name: `quote by ${author}` })).toHaveCount(1);
     }
-    await quotes.scrollIntoViewIfNeeded();
-    const states = () =>
-      quotes
-        .locator(".belt")
-        .evaluateAll((belts) => belts.map((belt) => getComputedStyle(belt).animationPlayState));
-    // Hovering a lane pauses it, so keep the pointer away from both.
-    await page.mouse.move(2, 2);
-    await expect.poll(states).toEqual(["running", "running"]);
-    const pause = quotes.getByRole("button", { name: "Pause moving quotes" });
-    await pause.click();
-    await expect(pause).toHaveAttribute("aria-pressed", "true");
-    await page.mouse.move(2, 2);
-    await expect.poll(states).toEqual(["paused", "paused"]);
+    const all = await sources.count();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(sources).toHaveCount(5);
+    await quotes.getByText(/^Show \d+ more quotes$/).click();
+    await expect(sources).toHaveCount(all);
   });
 
   test("the artwork's edge takes the page color in both schemes", async ({ page }) => {

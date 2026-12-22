@@ -157,8 +157,6 @@ export const assetSurfaceManifest = {
     "marketing/paper-plane.webp",
     "marketing/studio-cup.webp",
     "marketing/studio-cup-480.webp",
-    "marketing/lisbon-tram.webp",
-    "marketing/lisbon-tram-800.webp",
     "marketing/studio-shelf.webp",
     "marketing/studio-hands.webp",
     "marketing/studio-hands-960.webp",

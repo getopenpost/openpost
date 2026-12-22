@@ -22,7 +22,7 @@ const discordSource = {
 	sourceUrl: discordCommunityUrl
 } as const;
 
-/** Ordered for reading. The home page shows every quote, long ones in one lane and short ones in the other. */
+/** Ordered for reading. The home page shows every quote on one wall, and phones open the rest on request. */
 export const socialProofQuotes: readonly SocialProofQuote[] = [
 	{
 		quote:

@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
-	import { faqs } from '../../_marketing';
+	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import { discordCommunityUrl, faqs } from '../../_marketing';
 	import { reveal, STAGGER_MS } from '../motion/reveal';
 
 	const shortFaqs = faqs.slice(0, 4);
@@ -21,6 +23,11 @@
 				<p>{item.answer}</p>
 			</details>
 		{/each}
+		<a class="ask focus-ring" href={discordCommunityUrl} target="_blank" rel="noreferrer">
+			<PlatformIcon platform="discord" class="size-5" />
+			<span>Something else? Ask me or the community on Discord</span>
+			<ArrowUpRight size={20} aria-hidden="true" />
+		</a>
 	</div>
 </section>
 
@@ -31,6 +38,26 @@
 	}
 	.marketing-link {
 		margin-top: 0.75rem;
+	}
+	/* The last row leaves the page, so it is a link that looks like the questions above it. */
+	.ask {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		min-height: 4rem;
+		margin-inline: -0.75rem;
+		padding: 1rem 0.75rem;
+		border-radius: 0.5rem;
+		font-weight: 550;
+		transition: background-color 160ms var(--marketing-ease-out);
+	}
+	.ask span {
+		flex: 1;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.ask:hover {
+			background: color-mix(in oklch, var(--muted) 70%, transparent);
+		}
 	}
 	@media (min-width: 48rem) {
 		.faq-section {

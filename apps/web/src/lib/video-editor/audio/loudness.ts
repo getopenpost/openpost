@@ -171,16 +171,18 @@ export class LoudnessMeter {
 	private currentCount = 0;
 	private peak = 0;
 
+	/** `truePeak: false` skips the oversampled peak, the slow part, for long analysis. */
 	constructor(
 		readonly sampleRate: number,
-		readonly channelCount: number
+		readonly channelCount: number,
+		{ truePeak = true }: { truePeak?: boolean } = {}
 	) {
 		const [shelf, highPass] = kWeightingCoefficients(sampleRate);
 		this.filters = Array.from({ length: channelCount }, () => [
 			new Biquad(shelf),
 			new Biquad(highPass)
 		]);
-		this.peaks = Array.from({ length: channelCount }, () => new TruePeakChannel());
+		this.peaks = truePeak ? Array.from({ length: channelCount }, () => new TruePeakChannel()) : [];
 		this.stepSamples = Math.round(sampleRate * STEP_SECONDS);
 		this.stepsPerBlock = Math.round(BLOCK_SECONDS / STEP_SECONDS);
 	}
@@ -194,7 +196,7 @@ export class LoudnessMeter {
 				const [shelf, highPass] = this.filters[channel]!;
 				const weighted = highPass.next(shelf.next(sample));
 				energy += weighted * weighted;
-				const peak = this.peaks[channel]!.push(sample);
+				const peak = this.peaks[channel]?.push(sample) ?? 0;
 				if (peak > this.peak) this.peak = peak;
 			}
 			this.currentEnergy += energy;
@@ -226,6 +228,19 @@ export class LoudnessMeter {
 		const gated = absolute.filter((power) => loudness(power) > relativeGate);
 		if (gated.length === 0) return Number.NEGATIVE_INFINITY;
 		return loudness(gated.reduce((sum, power) => sum + power, 0) / gated.length);
+	}
+
+	/** Loudness in LUFS of each run of `steps` 100 ms steps, for level curves and quiet ranges. */
+	levels(steps: number): number[] {
+		const levels: number[] = [];
+		for (let start = 0; start < this.stepEnergy.length; start += steps) {
+			const window = this.stepEnergy.slice(start, start + steps);
+			const power = window.reduce((sum, energy) => sum + energy, 0);
+			levels.push(
+				LOUDNESS_OFFSET + 10 * Math.log10(power / (window.length * this.stepSamples) + 1e-12)
+			);
+		}
+		return levels;
 	}
 
 	/** Largest 4x oversampled absolute sample value seen so far, in dBTP. */

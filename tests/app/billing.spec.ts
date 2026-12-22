@@ -42,6 +42,18 @@ test.describe("billing recovery", () => {
     };
     const recoveryRequests: unknown[] = [];
 
+    // Billing recovery is hosted-only, and the page learns its edition from this tag.
+    await page.route(
+      (url) => ["/publications", "/settings"].includes(url.pathname),
+      async (route) => {
+        const response = await route.fetch();
+        const html = await response.text();
+        await route.fulfill({
+          response,
+          body: html.replace("<head>", '<head><meta name="openpost-edition" content="cloud">'),
+        });
+      },
+    );
     await page.route("**/api/v1/billing/status?**", async (route) => {
       await route.fulfill({
         contentType: "application/json",
@@ -63,12 +75,8 @@ test.describe("billing recovery", () => {
     await authenticatePage(page, auth.token);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/publications");
-    test.skip(
-      (await page.locator('meta[name="openpost-edition"][content="cloud"]').count()) === 0,
-      "Billing recovery is hosted-only",
-    );
 
-    const notice = page.getByTestId("billing-recovery-notice");
+    const notice = page.locator("[data-sonner-toast]", { hasText: "Payment action required" });
     await expect(notice).toBeVisible();
     await expect(notice).toContainText("Payment action required");
     await expect(notice).toContainText("Past due since");
@@ -98,7 +106,7 @@ test.describe("billing recovery", () => {
       past_due_since: undefined,
     };
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(page.getByTestId("billing-recovery-notice")).toHaveCount(0);
+    await expect(notice).toHaveCount(0);
     await expect(page.getByTestId("billing-recovery-card")).toHaveCount(0);
 
     billingStatus = {
@@ -109,14 +117,11 @@ test.describe("billing recovery", () => {
       past_due_since: "2026-08-09T12:00:00Z",
     };
     await page.goto("/publications");
-    const memberNotice = page.getByTestId("billing-recovery-notice");
-    await expect(memberNotice).toBeVisible();
-    await expect(memberNotice).toContainText(
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText(
       "Ask an organization owner or admin to update the payment method.",
     );
-    await expect(memberNotice.getByRole("button", { name: "Update payment method" })).toHaveCount(
-      0,
-    );
+    await expect(notice.getByRole("button", { name: "Update payment method" })).toHaveCount(0);
     expect(recoveryRequests).toHaveLength(1);
   });
 

@@ -707,11 +707,12 @@
 				{/snippet}
 			</InlineNotice>
 		{:else if backgroundReadError}
-			<InlineNotice tone="error" message={backgroundReadError}>
-				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={retryReads}>{m.common_retry()}</Button>
-				{/snippet}
-			</InlineNotice>
+			<AppToast
+				message={backgroundReadError}
+				tone="error"
+				actionLabel={m.common_retry()}
+				onAction={retryReads}
+			/>
 		{/if}
 
 		{#if staleGrowFeature}
@@ -960,11 +961,6 @@
 	</div>
 
 	{#if toastMessage}
-		<AppToast
-			message={toastMessage}
-			tone={toastTone}
-			onDismiss={() => (toastMessage = '')}
-			dismissLabel={m.common_dismiss()}
-		/>
+		<AppToast message={toastMessage} tone={toastTone} onDismiss={() => (toastMessage = '')} />
 	{/if}
 </PageContainer>

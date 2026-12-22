@@ -1042,7 +1042,6 @@
 	<AppToast
 		message={m.image_editor_export_downloaded()}
 		tone="success"
-		dismissLabel={m.common_dismiss()}
 		onDismiss={() => (toastVisible = false)}
 		actionLabel={guestMode ? m.common_save_to_openpost() : undefined}
 		onAction={guestMode ? onsaveguest : undefined}

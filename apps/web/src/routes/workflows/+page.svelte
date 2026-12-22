@@ -44,6 +44,7 @@
 	import PageContainer from '#lib/components/page-container.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
+	import AppToast from '#lib/components/app-toast.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -276,26 +277,31 @@
 	{#snippet navigation()}<AutomationsNavigation active={tab} />{/snippet}
 	<div class="space-y-6">
 		{#if savedID && !busy}
-			<InlineNotice
+			<AppToast
 				message={m.workflows_saved_unpublished()}
 				onDismiss={() => (savedID = '')}
-				dismissLabel={m.common_close()}
-			>
-				{#snippet actions()}
-					<Button variant="outline" size="sm" href={`/workflows/${savedID}`}
-						>{m.common_open_draft()}</Button
-					>
-				{/snippet}
-			</InlineNotice>
+				actionLabel={m.common_open_draft()}
+				actionHref={`/workflows/${savedID}`}
+			/>
 		{/if}
-		{#if error}<InlineNotice tone="error" message={error} />{/if}
-		{#each visibleQueries.filter((query) => query.error) as query}<InlineNotice
-				tone="error"
-				message={readQueryErrorMessage(query.error) || m.workflows_load_failed()}
-				>{#snippet actions()}<Button variant="outline" size="sm" onclick={() => query.refetch()}
-						>{m.common_retry()}</Button
-					>{/snippet}</InlineNotice
-			>{/each}
+		{#if error}<AppToast message={error} tone="error" onDismiss={() => (error = '')} />{/if}
+		{#each visibleQueries.filter((query) => query.error) as query}
+			{@const message = readQueryErrorMessage(query.error) || m.workflows_load_failed()}
+			{#if query.data}
+				<AppToast
+					{message}
+					tone="error"
+					actionLabel={m.common_retry()}
+					onAction={() => void query.refetch()}
+				/>
+			{:else}
+				<InlineNotice tone="error" {message}
+					>{#snippet actions()}<Button variant="outline" size="sm" onclick={() => query.refetch()}
+							>{m.common_retry()}</Button
+						>{/snippet}</InlineNotice
+				>
+			{/if}
+		{/each}
 		{#if tab === 'workflows'}
 			{#if workflowsQuery.data?.length || repostsQuery.data?.policies?.length}<div
 					class="divide-y rounded-lg border bg-card"

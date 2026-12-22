@@ -25,6 +25,7 @@
 		notificationTopicLabel,
 		type NotificationTopicDefinition
 	} from '#lib/notification-topics.ts';
+	import AppToast from '#lib/components/app-toast.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';
@@ -311,13 +312,12 @@
 {:else}
 	<div class="space-y-8">
 		{#if staleError}
-			<InlineNotice tone="error" message={staleError}>
-				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={() => void preferencesQuery.refetch()}
-						>{m.common_retry()}</Button
-					>
-				{/snippet}
-			</InlineNotice>
+			<AppToast
+				message={staleError}
+				tone="error"
+				actionLabel={m.common_retry()}
+				onAction={() => void preferencesQuery.refetch()}
+			/>
 		{/if}
 		<section class="space-y-4">
 			<SectionHeader

@@ -26,7 +26,9 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 - `PageContainer`: title equals the navigation label. `description` only when it reports state. Default to none.
 - One tab idiom: underline `Tabs` for peer views, or `PageTabs` when each tab is a route. Both share the theme recipe and sit on their own full-width row. Use a segmented view switch only for two or three representations of the same data, such as List and Calendar. Tabs never clip; phones scroll them or use a select.
 - Filters: one row, with search and a single filter popover. Do not stack navigation, filter, and sort rows.
-- `InlineNotice`: error and warning that need action. Success goes through toast. Info rarely.
+- `InlineNotice`: an error that stands in for content that could not load, or that belongs to the form or dialog around it.
+- `AppToast` and `showToast`: everything else. Confirmations, failed refreshes over content that is still visible, connection state, and billing state never push the page down. Errors and warnings stay until used, dismissed or out of date; the rest leave on their own. Skip the toast when the screen already shows the result, such as a post dropped on a calendar day, and announce it to screen readers instead. Never nest a page-level notice above working content.
+- Composer: account questions, limits and other notes sit below the editor, so the text being written never moves. Ask for a missing field once, in place, and do not repeat it as an error.
 - `EmptyState`: one short title, at most one line of help, and an action when one exists.
 - Rows: one line, title first, status as a quiet badge, metadata in muted text. Hide zero counts.
 - Tooltips are rare. A pointer moving across a page should almost never raise one. Use the shared `Tip` (`@openpost/ui/components/tooltip`) and never a native `title` for a user-facing hint. One provider in the root layout opens the first tooltip after a 700 ms pause and its neighbours at once.

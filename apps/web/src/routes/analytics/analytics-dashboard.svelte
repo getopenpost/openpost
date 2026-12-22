@@ -1218,12 +1218,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 {/snippet}
 
 {#if toastMessage}
-	<AppToast
-		message={toastMessage}
-		onDismiss={() => (toastMessage = '')}
-		dismissLabel={m.common_dismiss()}
-		tone={toastTone}
-	/>
+	<AppToast message={toastMessage} onDismiss={() => (toastMessage = '')} tone={toastTone} />
 {/if}
 
 <PageContainer
@@ -1269,11 +1264,12 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 	{:else}
 		<div class="space-y-6 transition-opacity" class:opacity-70={loading} aria-busy={loading}>
 			{#if backgroundError}
-				<InlineNotice tone="error" message={backgroundError}>
-					{#snippet actions()}
-						<Button variant="outline" size="sm" onclick={retryReads}>{m.common_retry()}</Button>
-					{/snippet}
-				</InlineNotice>
+				<AppToast
+					message={backgroundError}
+					tone="error"
+					actionLabel={m.common_retry()}
+					onAction={retryReads}
+				/>
 			{/if}
 
 			<div class="space-y-1" data-testid="analytics-summary">

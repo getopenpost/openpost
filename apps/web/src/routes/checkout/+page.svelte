@@ -62,6 +62,8 @@
 	let transactionID = $state('');
 	let requestSequence = 0;
 	let stopped = false;
+	// Once Paddle has the payment, opening checkout again would start a second subscription.
+	let paymentSubmitted = false;
 	let paddlePromise: Promise<Paddle | undefined> | null = null;
 	let paddleConfiguration = '';
 	let checkoutWorkspaceID = '';
@@ -78,11 +80,13 @@
 			return;
 		}
 		if (event.name === 'checkout.closed') {
+			if (paymentSubmitted) return;
 			checkoutState = 'error';
 			error = checkoutMode === 'transaction' ? m.checkout_managed_closed() : m.checkout_closed();
 			return;
 		}
 		if (event.name === 'checkout.completed' && checkoutState !== 'confirming') {
+			paymentSubmitted = true;
 			if (checkoutMode === 'transaction') {
 				checkoutState = 'success';
 				void invalidateBillingAndAudit();
@@ -390,6 +394,7 @@
 
 	function retryCheckout() {
 		if (checkoutMode === 'transaction') return loadManagedTransaction({ refresh: true });
+		if (paymentSubmitted) return confirmSubscription();
 		if (boundAttemptID) return loadBoundCheckout(boundAttemptID);
 		return createCheckout();
 	}
@@ -407,6 +412,7 @@
 	}
 
 	async function confirmSubscription() {
+		paymentSubmitted = true;
 		const identity = auth.captureIdentity();
 		const sequence = ++requestSequence;
 		checkoutState = 'confirming';

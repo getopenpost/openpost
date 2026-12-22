@@ -8,11 +8,10 @@ import {
 import { mediaConversionGuide } from './_media-conversion-guides';
 
 const localPrivacy =
-	'Your images are processed on your device, not uploaded. Download your result before leaving this page. Browser memory and format support still apply.';
+	'Images stay on your device and never upload. Download your result before leaving this page; browser memory and format limits still apply.';
 const freeAnswer = {
 	question: 'Is it free without an account?',
-	answer:
-		'Yes. There is no signup, watermark, or charge to download. Your browser does the processing.'
+	answer: 'Yes. No signup, no watermark, and no fee. Your browser handles the file locally.'
 };
 interface ToolGuide {
 	steps: string[];
@@ -26,114 +25,114 @@ interface ToolGuides {
 const guides: ToolGuides = {
 	'background-remover': {
 		steps: [
-			'Choose an image, drop it here, or paste one from your clipboard.',
-			'Wait for the background-removal model to load and process the image.',
-			'Review the cutout, then download a transparent PNG or copy it where supported.'
+			'Choose, drop, or paste an image.',
+			'Wait for the local model to remove the background.',
+			'Check the cutout and download the PNG.'
 		],
 		sections: [
 			{
-				title: 'A transparent image at the original dimensions',
+				title: 'Your cutout keeps the original pixel dimensions',
 				paragraphs: [
-					'Use a cutout for a product photo, profile picture, thumbnail, or social post. The download keeps your image dimensions. The model estimates the edge on a processing copy, then applies the mask to the original image. It does not invent missing detail.',
-					'Fine hair, glass, and low-contrast edges can need further editing. Review the result on both a light and dark background before using it. Large images need more device memory.'
+					'The model detects edges on a working copy, then applies that mask to your full-size image for product shots, avatars, or thumbnails. It keeps your original dimensions without inventing missing detail.',
+					'Fine hair, glass, and low-contrast edges may still need cleanup, so check the cutout on both light and dark backgrounds. Large files require more device memory.'
 				]
 			}
 		],
 		privacy:
-			'Your image stays on your device. The browser downloads the background-removal model on first use; this can take time and data. Processing runs locally, not on an upload server.',
+			'Your image stays on your device and runs locally. The browser downloads the background-removal model on first use, which takes time and bandwidth.',
 		questions: [
 			{
 				question: 'Why does the first image take longer?',
 				answer:
-					'The browser needs to download the model before it can remove a background. Later runs can reuse cached model files. Keep the tab open while processing.'
+					'Your browser downloads the model before processing the first file. Later runs reuse the cached model; keep the tab open while it works.'
 			}
 		]
 	},
 	'image-color-picker': {
 		steps: [
 			'Open or paste an image.',
-			'Select a point in the image or enter pixel coordinates.',
-			'Copy a color value or choose one of the extracted palette colors.'
+			'Click a pixel or enter coordinates.',
+			'Copy HEX, RGB, HSL, or a palette swatch.'
 		],
 		sections: [
 			{
-				title: 'Find the color you actually need',
+				title: 'Sampling reads the exact image pixel in HEX, RGB, or HSL',
 				paragraphs: [
-					'Sample a product photo, screenshot, or brand image, then copy its HEX, RGB, or HSL value into your design. Sampling reads the image pixel, not the page background beneath it.',
-					'A palette summarizes the image using a smaller analysis copy. It is useful for choosing a few related colors, but it is not a complete inventory of every pixel. Transparent pixels are handled separately from visible color.'
+					'Sample a product photo, screenshot, or brand asset and copy its HEX, RGB, or HSL value straight into your design. Sampling reads the pixel inside the image rather than the page behind it.',
+					'The extracted palette summarizes dominant tones from a smaller analysis copy, so it leaves out rare pixels. Transparent pixels are reported separately from visible color.'
 				]
 			}
 		],
 		questions: [
 			{
-				question: 'Can I pick a color from my screen?',
+				question: 'Can I pick a color outside the browser?',
 				answer:
-					'Where your browser supports the screen eyedropper, you can start it explicitly. Otherwise, take a screenshot and paste it into this tool.'
+					'If your browser supports the screen eyedropper, launch it directly. Otherwise, take a screenshot and paste it here.'
 			}
 		]
 	},
 	'paste-image': {
 		steps: [
-			'Copy an image or screenshot, then paste it on this page.',
-			'The full-resolution PNG downloads automatically.',
-			'Use the preview to download again or choose JPEG or WebP instead.'
+			'Copy a screenshot or image and paste it here.',
+			'Let the full-resolution PNG download.',
+			'Use the preview to re-download as JPEG or WebP.'
 		],
 		sections: [
 			{
-				title: 'Turn your clipboard into an image file',
+				title: 'Your clipboard saves at full resolution as a local file',
 				paragraphs: [
-					'Save a screenshot or copied image without opening a full editor. The tool keeps the dimensions provided by your clipboard. If another application reduced the image before copying it, those missing pixels cannot be recovered.',
-					'PNG preserves transparency. JPEG uses a background color in place of transparent pixels. WebP supports transparency with adjustable quality. The result is a local file, not a public sharing link.'
+					'Save a copied image straight to disk without opening an editor. The download matches the exact pixel dimensions on your clipboard; if another app already shrank the image before copying, those lost pixels can’t be restored.',
+					'PNG keeps transparency, JPEG fills transparent areas with a solid background, and WebP keeps transparency with adjustable quality. Nothing is hosted or turned into a public link.'
 				]
 			}
 		]
 	},
 	'logo-maker': {
 		steps: [
-			'Choose an icon or start from a preset.',
-			'Adjust the icon and background while watching the preview.',
-			'Download PNG for posts or SVG for a scalable version.'
+			'Pick an icon or start from a preset.',
+			'Adjust colors, size, rotation, and background.',
+			'Download PNG for posts or SVG for scaling.'
 		],
 		sections: [
 			{
-				title: 'A simple mark for your next project',
+				title: 'Export a quick icon mark as PNG or scalable SVG',
 				paragraphs: [
-					'Make an icon-based logo for a project, avatar, or social account. Set the icon color, size, rotation, and outline, then choose a background and corner shape.',
-					'PNG is ready to use in posts. SVG stays sharp when resized. Library icons are shared artwork, not exclusive trademarks. Check that your finished mark is suitable for your business before adopting it.'
+					'Build an icon mark for a side project, avatar, or social profile by tuning icon color, size, rotation, outline, background, and corner shape.',
+					'Download PNG for social posts or SVG when you need sharp scaling at any size. Library icons are shared artwork rather than exclusive trademarks, so check whether a shared icon fits your business before committing to it.'
 				]
 			}
 		]
 	},
 	'quick-cut': {
 		steps: [
-			'Open Quick trim and choose one or more local videos.',
-			'Mark the parts to remove and extract them; cuts snap to keyframes.',
-			'Export your cut without re-encoding or adding a watermark.'
+			'Open Quick trim and pick local video files.',
+			'Mark sections to cut out along keyframes.',
+			'Export without re-encoding or watermarks.'
 		],
 		privacy:
-			'Quick trim runs in the OpenPost Video Editor without requiring an account. Local projects and source files stay in a folder you choose. The export explains whether it can skip re-encoding and why not.',
+			'Quick trim runs inside the OpenPost Video Editor with no account required. Projects and source files stay in your chosen folder, and export tells you whether it can skip re-encoding and why.',
 		sections: [
 			{
-				title: 'Quick trim or a full edit?',
+				title: 'Quick trim cuts on keyframes so compatible video skips re-encoding',
 				paragraphs: [
-					'Quick trim is the Video Editor set up for trimming: your recordings back to back, cuts snapping to keyframes, and an export that copies the original video instead of recompressing it.',
-					'Use the full Video Editor for captions, overlays, effects, and composed timelines. Stream-copy cuts depend on keyframes and format compatibility, so a lossless boundary may differ from the exact frame you selected. Review the exported result.'
+					'Quick trim opens the Video Editor preconfigured for fast cuts: clips line up back to back, cuts snap to keyframes, and compatible formats copy the original stream instead of recompressing.',
+					'Switch to the full Video Editor when you need captions, overlays, effects, or multiple tracks. Because lossless cuts depend on keyframes and format compatibility, the boundary can shift slightly from the exact frame you picked, so watch the export.'
 				]
 			}
 		]
 	},
 	'image-converter': {
 		steps: [
-			'Choose, drop, or paste a PNG, JPEG, or WebP image.',
-			'Select an output format and adjust its available settings.',
-			'Download the converted file at the original dimensions.'
+			'Choose, drop, or paste a PNG, JPEG, or WebP.',
+			'Pick an output format and quality.',
+			'Download the file at original dimensions.'
 		],
 		sections: [
 			{
-				title: 'Choose a format for the job',
+				title: 'Pick PNG for transparency, JPEG for photos, or WebP for smaller files',
 				paragraphs: [
-					'Use PNG for transparent graphics and screenshots. Use JPEG for photographs when transparency is not needed. WebP often produces smaller files and can keep transparency.',
-					'Conversion does not improve an already-compressed source. JPEG and lossy WebP may change pixels; PNG preserves the decoded image but cannot undo damage from an earlier JPEG export. Animated files are outside this still-image tool.'
+					'PNG works best for transparent graphics and crisp screenshots, JPEG suits photos that don’t need transparency, and WebP shrinks file size while supporting transparency.',
+					'Converting can’t recover detail lost in an earlier JPEG export, and JPEG or lossy WebP will alter pixels. This tool converts single still images only and doesn’t handle animated files.'
 				]
 			}
 		]
@@ -150,20 +149,20 @@ const articleEntries = mediaTools.map((tool) => {
 		: conversion && input && output
 			? {
 					steps: [
-						`Choose, drop, or paste your ${input.name} image.`,
-						`Check the ${output.name} preview and available output settings.`,
-						`Download the ${output.name} file at its original dimensions.`
+						`Choose, drop, or paste a ${input.name} image.`,
+						`Check the ${output.name} preview and settings.`,
+						`Download the ${output.name} at original dimensions.`
 					],
 					sections: [
 						{
 							title: `When to convert ${input.name} to ${output.name}`,
 							paragraphs: [
 								output.id === 'png'
-									? `Choose PNG when you need a widely supported lossless image, a screenshot, or transparency. Converting ${input.name} to PNG keeps the decoded pixels, but can make the file larger and cannot restore detail already lost in the source.`
+									? `Pick PNG for lossless screenshots, transparency, and wide app support. Converting ${input.name} to PNG keeps the decoded pixels, though files grow larger and earlier compression loss can’t be undone.`
 									: output.id === 'jpeg'
-										? `Choose JPEG for a photo that needs broad compatibility. JPEG has no transparency: choose a matte color for transparent areas before downloading. Lower quality usually reduces file size but can add visible artifacts.`
-										: `Choose WebP for web images that need a smaller file and optional transparency. Check the preview at your chosen quality. Some older applications may require PNG or JPEG instead.`,
-								`The converter keeps the source width and height. It processes one still image locally; it does not preserve animation, camera metadata, or every embedded color profile. Keep your original file if you need those.`
+										? `Pick JPEG for photos that need universal compatibility. Because JPEG drops transparency, choose a matte color for transparent areas first; lower quality shrinks the file and can introduce artifacts.`
+										: `Pick WebP for smaller web files with optional transparency. Check the preview at your chosen quality, and fall back to PNG or JPEG if an older app rejects WebP.`,
+								`Output keeps the original width and height for one still image at a time. Animation, camera metadata, and some embedded color profiles aren’t preserved, so keep your source file if you need them.`
 							]
 						}
 					]

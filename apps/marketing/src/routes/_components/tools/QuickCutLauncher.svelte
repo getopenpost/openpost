@@ -6,10 +6,10 @@
 
 <div class="quick-cut-launcher">
 	<Scissors size={32} aria-hidden="true" />
-	<h2>Open a video. Keep the parts you need.</h2>
+	<h2>Open a video and keep the good parts</h2>
 	<p>
-		Quick trim opens your recordings back to back in the Video Editor, ready to cut on keyframes and
-		export without re-encoding.
+		Quick trim lines your recordings up in the Video Editor. Cut on keyframes and export without
+		re-encoding.
 	</p>
 	<Button
 		size="lg"

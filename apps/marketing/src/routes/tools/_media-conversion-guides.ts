@@ -29,6 +29,12 @@ const inputAdvice = {
 	ogg: 'Ogg audio can use Opus, Vorbis or FLAC. Check the detected codec. Converting to MP3 can help with older players, while introducing another lossy encoding step.'
 } satisfies Record<MediaOutputFormat, string>;
 
+/** “an MP4 file”, “a WAV file”: the article follows how the letters are read out. */
+export const aFile = (format: string) => {
+	const label = format.toUpperCase();
+	return `${/^[MO]/u.test(label) ? 'an' : 'a'} ${label} file`;
+};
+
 export function mediaConversionGuide(tool: MediaConversionTool) {
 	if (tool.mode === 'inspect')
 		return {
@@ -98,7 +104,7 @@ export function mediaConversionGuide(tool: MediaConversionTool) {
 	return {
 		privacy,
 		steps: [
-			`Choose or drop ${source ? `a ${source} file` : audioOnly ? 'an audio or video file' : 'a video file'}.`,
+			`Choose or drop ${tool.input ? aFile(tool.input) : audioOnly ? 'an audio or video file' : 'a video file'}.`,
 			tool.mode === 'compress'
 				? 'Set the output bitrate and maximum resolution.'
 				: tool.mode === 'mute'

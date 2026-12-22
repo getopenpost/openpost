@@ -12,6 +12,7 @@
 	import { Label } from '@openpost/ui/components/label';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import ProgressMeter from '#lib/components/progress-meter.svelte';
+	import { aFile } from '../../tools/_media-conversion-guides';
 	import { ObjectURLSlot } from './local-image';
 	import {
 		MEDIA_MAX_BYTES,
@@ -122,7 +123,7 @@
 			}
 			if (tool.input && tool.input !== 'm4a' && metadata.format.toLowerCase() !== tool.input) {
 				throw new Error(
-					`Choose a ${tool.input.toUpperCase()} file for this tool. Use the general converter for other formats.`
+					`Choose ${aFile(tool.input)} for this tool. Use the general converter for other formats.`
 				);
 			}
 			if (
@@ -299,7 +300,7 @@
 			<FileUp size={28} aria-hidden="true" />
 			<span
 				>Drop or choose {tool.input
-					? `a ${tool.input.toUpperCase()} file`
+					? aFile(tool.input)
 					: audioOnly && tool.mode !== 'extract'
 						? 'an audio file'
 						: 'a video or audio file'}</span

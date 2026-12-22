@@ -818,6 +818,7 @@ the parent's section rhythm because display: contents would drop it. -->
 
 <DestructiveConfirmDialog
 	bind:open={replaceConfirmOpen}
+	mark="stop"
 	title={m.settings_replace_times_title()}
 	description={m.settings_replace_times_body({ count: schedules.length })}
 	confirmLabel={m.settings_replace_times_confirm()}

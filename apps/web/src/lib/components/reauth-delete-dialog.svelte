@@ -5,6 +5,8 @@
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
+	import HeadlineInput from './headline-input.svelte';
+	import RemoveMark from './remove-mark.svelte';
 	import { Label } from '@openpost/ui/components/label';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
@@ -338,10 +340,13 @@
 		showCloseButton={false}
 		class={contentClass}
 	>
-		<Dialog.Header>
-			<Dialog.Title>{title}</Dialog.Title>
-			<Dialog.Description>{description}</Dialog.Description>
-		</Dialog.Header>
+		<div class="flex gap-4 max-sm:flex-col">
+			<RemoveMark armed={canDelete} pending={busy} />
+			<Dialog.Header class="min-w-0 flex-1">
+				<Dialog.Title>{title}</Dialog.Title>
+				<Dialog.Description>{description}</Dialog.Description>
+			</Dialog.Header>
+		</div>
 
 		{#if loading}
 			<DialogLoadingStatus />
@@ -395,12 +400,14 @@
 
 				<div class="space-y-2">
 					<Label for={confirmInputID}>{confirmLabelFor(expected)}</Label>
-					<Input
+					<HeadlineInput
 						id={confirmInputID}
 						type={confirmMode === 'email' ? 'email' : 'text'}
 						bind:value={confirmText}
+						ghost={expected}
 						autocomplete="off"
-						placeholder={confirmPlaceholder || undefined}
+						spellcheck={false}
+						placeholder={expected ? undefined : confirmPlaceholder || undefined}
 						disabled={busy || blockers.length > 0}
 					/>
 				</div>

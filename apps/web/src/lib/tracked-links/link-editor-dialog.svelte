@@ -11,6 +11,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { runScopedMutation } from '#lib/query/run-mutation.ts';
 	import { untrack } from 'svelte';
+	import LinkStage from './link-stage.svelte';
 	import {
 		createLinks,
 		updateLink,
@@ -102,6 +103,15 @@
 				? ''
 				: m.links_split_invalid()
 	);
+	/** Every place this link sends people, for the drawing above the form. */
+	const stops = $derived([
+		{ url: destination, weight: splits.length ? mainWeight : undefined },
+		...(splits.length
+			? splits
+			: nextDestination.trim() || switchAt
+				? [{ url: nextDestination, later: true }]
+				: [])
+	]);
 	const utmLabels = {
 		source: m.workflows_utm_source,
 		medium: m.workflows_utm_medium,
@@ -239,10 +249,14 @@
 		escapeKeydownBehavior={saving ? 'ignore' : 'close'}
 		interactOutsideBehavior={saving ? 'ignore' : 'close'}
 	>
+		<LinkStage
+			domain={link?.domain ?? domain}
+			ending={link?.slug ?? customEnding}
+			{stops}
+			tagged={Object.values(utm).some((value) => value.trim())}
+		/>
 		<Dialog.Header>
-			<Dialog.Title class="text-base font-semibold"
-				>{link ? m.links_edit() : m.links_new()}</Dialog.Title
-			>
+			<Dialog.Title>{link ? m.links_edit() : m.links_new()}</Dialog.Title>
 			{#if link}
 				<Dialog.Description class="break-all" dir="ltr">{shortLabel(link)}</Dialog.Description>
 			{/if}

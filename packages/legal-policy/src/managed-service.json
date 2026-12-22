@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-08-11",
-  "next_review_on": "2026-11-11",
+  "reviewed_on": "2026-12-22",
+  "next_review_on": "2027-03-22",
   "contact": "openpost@rgo.pt",
   "change_notice": "OpenPost updates this register before a new service starts receiving managed customer data. When a change materially affects the Privacy Policy, OpenPost also advances the policy version and gives an in-service or email notice when appropriate.",
   "stores": [
@@ -11,17 +11,17 @@
       "provider": "Hetzner Online GmbH",
       "location": "Falkenstein, Germany (FSN1)",
       "data": "Accounts, workspaces, drafts, schedules, encrypted social credentials, billing status, and operational logs.",
-      "retention": "Active service data is kept while needed to provide the account and for the legal, security, and dispute periods described in the Privacy Policy. Managed host journals are size-bounded to 50 MiB of persistent storage and 10 MiB of runtime storage rather than kept for a fixed number of days.",
+      "retention": "Active service data is kept while needed to provide the account and for the legal, security, and dispute periods described in the Privacy Policy. Managed host journals are size-bounded to 200 MiB of persistent storage and 64 MiB of runtime storage rather than kept for a fixed number of days.",
       "protection": "The host uses key-only SSH, blocks direct root and password login, and limits database and service access to the application and operator boundary."
     },
     {
       "id": "recovery-copies",
       "name": "Database and media recovery copies",
-      "provider": "Hetzner Online GmbH",
-      "location": "Falkenstein, Germany (FSN1)",
-      "data": "Daily PostgreSQL dumps, a synchronized media copy, and retained changed or deleted media versions.",
+      "provider": "OpenPost's operator (private NAS)",
+      "location": "Operator-controlled NAS, separate from the Hetzner host",
+      "data": "Daily PostgreSQL dumps and media archives.",
       "retention": "At most seven successful database and media snapshots are retained on a private NAS. An independent hourly job removes OpenPost snapshots older than six days, including when new backups fail. Operator-created repair or incident snapshots are reviewed separately and kept only while needed for recovery, security, legal duties, fraud prevention, or legal claims. YouTube API data in any recovery copy remains subject to YouTube deletion and refresh deadlines.",
-      "protection": "Recovery files are root-owned and not served by the application. OpenPost does not add a separate application-level encryption layer to each artifact. A weekly restore drill validates the latest database copy and the media inventory."
+      "protection": "Copies travel over an encrypted private network and are checksummed on arrival. They are readable only by restricted operator accounts and are not served by the application. OpenPost does not add a separate application-level encryption layer to each artifact. A weekly restore drill loads the latest database copy into a throwaway database and checks the media archive."
     },
     {
       "id": "media-objects",
@@ -29,7 +29,7 @@
       "provider": "Cloudflare, Inc. (R2)",
       "location": "Cloudflare automatic placement; no jurisdiction restriction is configured",
       "data": "Uploaded media, editor exports saved to Media, thumbnails, and object metadata.",
-      "retention": "Live objects follow account, workspace, trash, and media-retention rules. The separate host recovery copy follows the retention described above.",
+      "retention": "Live objects follow account, workspace, trash, and media-retention rules. The separate recovery copy follows the retention described above.",
       "protection": "OpenPost uses authenticated HTTPS access and private storage credentials. Objects that must be fetched by a selected social network can receive a signed or public delivery URL."
     },
     {
@@ -48,7 +48,7 @@
       "name": "Hetzner Online GmbH",
       "role": "subprocessor",
       "use": "required",
-      "purpose": "Runs the managed application host, PostgreSQL database, local recovery copies, and operational logs.",
+      "purpose": "Runs the managed application host, PostgreSQL database, and operational logs.",
       "data": "The service data stored or processed by the managed application, plus limited infrastructure metadata.",
       "location": "Falkenstein, Germany (FSN1).",
       "transfer": "The primary customer-data host is in Germany. Hetzner states that data remains in the EU unless it identifies another transfer.",
@@ -77,9 +77,9 @@
       "name": "Cloudflare, Inc.",
       "role": "subprocessor",
       "use": "required",
-      "purpose": "Stores media in R2 and delivers the public marketing and documentation sites and their static assets.",
-      "data": "Media objects and metadata; public-site request metadata such as IP address, user agent, requested URL, and timing.",
-      "location": "R2 uses automatic placement and is not restricted to one jurisdiction. Public-site delivery uses Cloudflare's global network.",
+      "purpose": "Stores media in R2, carries traffic to app.openpo.st, and delivers the public marketing and documentation sites.",
+      "data": "Media objects and metadata; requests to and responses from the app as they pass through its network; request metadata such as IP address, user agent, requested URL, and timing. Large assistant uploads go to upload.openpo.st, which reaches the Hetzner host directly.",
+      "location": "R2 uses automatic placement and is not restricted to one jurisdiction. App traffic and public-site delivery use Cloudflare's global network.",
       "transfer": "Cloudflare documents its international transfer mechanisms in its privacy policy and customer DPA.",
       "source_urls": [
         "https://developers.cloudflare.com/r2/reference/data-location/",
@@ -114,6 +114,21 @@
       ]
     },
     {
+      "id": "zernio",
+      "name": "Zernio Software SL",
+      "role": "subprocessor",
+      "use": "feature_triggered",
+      "purpose": "Connects accounts and publishes for networks that use its managed sign-in on OpenPost Hosted: TikTok, Instagram, Facebook, Threads, WhatsApp Business, Google Business Profile, Pinterest, and Telegram.",
+      "data": "The network sign-in and access token, account profile, and the content, media, settings, and schedule of posts sent to those accounts. When the features are enabled for an account, also its analytics, comments, reviews, and messages. Accounts connected directly to a network do not go through Zernio.",
+      "location": "Zernio is based in Spain. It lists its database in London, media storage in Western Europe, and some log processing in the United States.",
+      "transfer": "Zernio acts as a processor under its DPA. For its own providers it relies on the EU-US Data Privacy Framework where certified, and otherwise on EU Standard Contractual Clauses.",
+      "source_urls": [
+        "https://zernio.com/dpa",
+        "https://zernio.com/subprocessors",
+        "https://zernio.com/privacy-policy"
+      ]
+    },
+    {
       "id": "openrouter",
       "name": "OpenRouter, Inc.",
       "role": "subprocessor",
@@ -121,7 +136,7 @@
       "purpose": "Routes optional AI requests: automatic image captioning, AI post and meme drafting, ideation, editor assistance, workflow AI steps, and structured AI decision evaluations.",
       "data": "For image captioning: a 400-pixel JPEG thumbnail and up to 1,000 characters of relevant draft context (never the original image). For AI drafting and workflow text: the prompt, idea, and selected context submitted for the request. For AI decisions: bounded structured JSON state and evaluation criteria. Plus model and request metadata.",
       "location": "OpenRouter infrastructure; image captioning and content generation are restricted to a named EU model-hosting endpoint (azure/eu), while Jev decision models route to TypeSafe.",
-      "transfer": "Managed requests deny provider data collection, disable provider fallbacks, and require a zero-data-retention endpoint. OpenRouter still keeps non-content request metadata as described in its policy.",
+      "transfer": "Managed requests deny provider data collection, disable provider fallbacks, and require a zero-data-retention endpoint. OpenRouter still keeps non-content request metadata, and its zero-retention terms make an exception for content flagged as child sexual abuse material.",
       "source_urls": [
         "https://openrouter.ai/docs/guides/privacy/data-collection",
         "https://openrouter.ai/docs/guides/features/zdr",
@@ -160,14 +175,29 @@
       ]
     },
     {
+      "id": "fal",
+      "name": "Features & Labels Inc. (fal)",
+      "role": "subprocessor",
+      "use": "feature_triggered",
+      "purpose": "Generates and edits images when the user asks for it in the Image Editor.",
+      "data": "The prompt and settings, plus the source image and mask when the user edits or fills an existing image.",
+      "location": "United States and other countries; OpenPost does not pin a region.",
+      "transfer": "fal's DPA includes EU Standard Contractual Clauses. fal keeps request data for 90 days by default, and OpenPost has not turned that off.",
+      "source_urls": [
+        "https://fal.ai/privacy",
+        "https://fal.ai/legal/data-processing-addendum",
+        "https://fal.ai/docs/documentation/model-apis/media-expiration"
+      ]
+    },
+    {
       "id": "discord-feedback",
       "name": "Discord Netherlands B.V. / Discord Inc.",
       "role": "independent_service_provider",
       "use": "feedback_triggered",
-      "purpose": "Receives feedback reports sent through the managed in-app feedback form.",
-      "data": "The report text, optional screenshot, category, app version, route, workspace-safe diagnostics, and delivery metadata that the user chooses to submit.",
+      "purpose": "Receives feedback sent through the in-app form, plus private notices to the operator about sign-up requests, payments, and service errors.",
+      "data": "For feedback: the report text, optional screenshot, category, app version, route, workspace-safe diagnostics, and delivery metadata that the user chooses to submit. For sign-up and payment notices: email address, and for payments also name, avatar, plan, amount, and Paddle identifiers. No card details or post content.",
       "location": "Provider-controlled infrastructure; Discord identifies its EEA controller in the Netherlands and also operates in the United States.",
-      "transfer": "Discord's privacy policy describes its international processing. OpenPost does not claim a separate Discord DPA for this feedback path.",
+      "transfer": "Discord's privacy policy describes its international processing. OpenPost does not claim a separate Discord DPA for these messages.",
       "source_urls": ["https://discord.com/privacy"]
     },
     {
@@ -207,8 +237,8 @@
   "directed_recipients": [
     {
       "name": "Google",
-      "purpose": "Optional Google sign-in and user-directed YouTube connection, publishing, and analytics.",
-      "data": "Sign-in profile data or the YouTube account, content, media, and action the user selects.",
+      "purpose": "Optional Google sign-in and user-directed YouTube and Google Business Profile connection, publishing, and analytics.",
+      "data": "Sign-in profile data or the YouTube or Business Profile account, content, media, and action the user selects.",
       "location": "Provider-controlled and potentially global.",
       "source_url": "https://policies.google.com/privacy"
     },
@@ -234,7 +264,7 @@
       "source_url": "https://www.linkedin.com/legal/privacy-policy"
     },
     {
-      "name": "Meta (Facebook, Instagram, and Threads)",
+      "name": "Meta (Facebook, Instagram, Threads, and WhatsApp)",
       "purpose": "User-directed account connection, publishing, replies, messages, and analytics for enabled Meta products.",
       "data": "The connected account or page and selected content, media, settings, messages, and actions.",
       "location": "Provider-controlled and potentially global.",
@@ -246,6 +276,20 @@
       "data": "The connected account and selected content, media, settings, and actions.",
       "location": "Provider-controlled and potentially global.",
       "source_url": "https://www.tiktok.com/legal/page/eea/privacy-policy/en"
+    },
+    {
+      "name": "Pinterest",
+      "purpose": "User-directed account connection, publishing, and analytics.",
+      "data": "The connected account, board, and selected content, media, settings, and actions.",
+      "location": "Provider-controlled and potentially global.",
+      "source_url": "https://policy.pinterest.com/en/privacy-policy"
+    },
+    {
+      "name": "Telegram",
+      "purpose": "User-directed channel or group connection and publishing.",
+      "data": "The connected chat and selected content, media, settings, and actions.",
+      "location": "Provider-controlled and potentially global.",
+      "source_url": "https://telegram.org/privacy"
     },
     {
       "name": "Discord",
@@ -260,6 +304,13 @@
       "data": "The connected account and selected content, media, settings, and actions.",
       "location": "Set by the independent Mastodon server operator.",
       "source_url": "https://docs.joinmastodon.org/user/run-your-own/"
+    },
+    {
+      "name": "Other networks you connect",
+      "purpose": "User-directed connection and publishing to any other network OpenPost supports.",
+      "data": "The connected account or destination and selected content, media, settings, and actions.",
+      "location": "Set by each network or server operator.",
+      "source_url": "https://openpo.st/platforms"
     }
   ],
   "human_access": {

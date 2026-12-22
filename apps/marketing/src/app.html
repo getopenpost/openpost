@@ -9,15 +9,32 @@
 		<meta name="theme-color" content="#faf9f7" />
 		<script>
 			(() => {
+				const root = document.documentElement;
 				// Entrance motion plays on a full page load only; the layout clears this after in-site navigation.
-				document.documentElement.classList.add('landing');
+				root.classList.add('landing');
+				const themed = '(prefers-color-scheme: dark)';
+				const systemDark = window.matchMedia(themed).matches;
+				let dark = systemDark;
 				try {
 					const mode = localStorage.getItem('mode-watcher-mode');
-					const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-					document.documentElement.classList.toggle('dark', mode ? mode === 'dark' : prefersDark);
+					if (mode === 'light' || mode === 'dark') dark = mode === 'dark';
 				} catch {
 					/* no-op */
 				}
+				root.classList.toggle('dark', dark);
+				if (dark === systemDark) return;
+				// Themed images follow the system until the app starts. When the saved theme differs, each
+				// one is corrected as the parser adds it, before it can paint in the wrong scheme.
+				const correct = () => {
+					for (const source of document.querySelectorAll(`source[media="${themed}"]`))
+						source.media = dark ? 'all' : 'not all';
+				};
+				const parsing = new MutationObserver(correct);
+				parsing.observe(root, { childList: true, subtree: true });
+				document.addEventListener('DOMContentLoaded', () => {
+					parsing.disconnect();
+					correct();
+				});
 			})();
 		</script>
 		%sveltekit.head%

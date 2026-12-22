@@ -59,7 +59,7 @@ func (t *commentThread) list(ctx context.Context, parent string) error {
 			Pagination *pagination
 		}
 		if err := t.features.get(ctx, "/comments?"+q.Encode(), &page); err != nil {
-			return err
+			return readError(err)
 		}
 		if page.Data == nil || page.Pagination == nil || !page.Pagination.valid(q.Get("cursor")) {
 			return errResponse

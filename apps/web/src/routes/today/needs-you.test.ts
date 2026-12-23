@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PublicationReview, Today } from '@openpost/query-catalog';
 import type { SocialAccount } from '#lib/api/client.ts';
 import type { Publication } from '../publications/post-item.ts';
-import { needs } from './needs-you.ts';
+import { needs, type WaitingConversation } from './needs-you.ts';
 
 const now = Date.parse('2026-12-23T10:00:00Z');
 type Person = NonNullable<NonNullable<Today['waiting']>['items']>[number];
@@ -25,6 +25,8 @@ const account = (id: string, fields: Partial<SocialAccount> = {}) =>
 	({ id, platform: 'x', is_active: true, ...fields }) as SocialAccount;
 // SAFETY: the list reads only who is waiting.
 const ana = { id: 'ana' } as Person;
+// SAFETY: the list reads only which conversation waits.
+const rui = { id: 'rui' } as WaitingConversation;
 // SAFETY: the list reads only which request this is and for which post.
 const request = { id: 'r1', epoch: 2, publication_id: 'asked' } as PublicationReview;
 
@@ -58,7 +60,8 @@ describe('what needs someone', () => {
 					],
 					total: 2
 				},
-				waiting: { items: [ana], total: 1 }
+				waiting: { items: [ana], total: 1 },
+				chats: { items: [rui], total: 1 }
 			},
 			{ accounts: [account('live'), account('stopped', { is_active: false })] }
 		);
@@ -66,6 +69,7 @@ describe('what needs someone', () => {
 			'failed:fresh:2026-12-23T08:00:00Z',
 			'account:stopped',
 			'reply:ana',
+			'message:rui',
 			'failed:old:2026-12-20T10:00:00Z'
 		]);
 	});

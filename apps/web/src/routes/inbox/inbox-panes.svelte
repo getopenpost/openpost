@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { Portal } from 'bits-ui';
+	import { m } from '#lib/paraglide/messages.js';
 	import { IsMobile } from '@openpost/ui/hooks/is-mobile.svelte';
 
 	let {
@@ -11,6 +12,7 @@
 		busy = false,
 		list,
 		conversation,
+		aside,
 		notice
 	}: {
 		/** Room for the list beside the conversation. */
@@ -21,6 +23,8 @@
 		busy?: boolean;
 		list: Snippet;
 		conversation: Snippet;
+		/** A third column, only where the window has room for it. */
+		aside?: Snippet;
 		/** Sits over the foot of the list, clear of the reply. */
 		notice?: Snippet;
 	} = $props();
@@ -58,7 +62,10 @@
 <div
 	class={[
 		'relative min-h-0 flex-1 md:min-h-80',
-		wide && 'grid grid-cols-[minmax(18rem,23rem)_minmax(0,1fr)]'
+		wide &&
+			(aside
+				? 'grid grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)_minmax(17rem,21rem)]'
+				: 'grid grid-cols-[minmax(18rem,23rem)_minmax(0,1fr)]')
 	]}
 	aria-busy={busy}
 >
@@ -91,6 +98,15 @@
 		>
 			{@render conversation()}
 		</section>
+		{#if aside}
+			<section
+				aria-label={m.preview_history()}
+				class="flex min-h-0 min-w-0 flex-col border-s"
+				data-inbox-history
+			>
+				{@render aside()}
+			</section>
+		{/if}
 	{:else if open && phone.current}
 		<Portal>
 			<section

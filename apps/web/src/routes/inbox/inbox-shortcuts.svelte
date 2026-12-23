@@ -11,6 +11,7 @@
 		{ label: m.engagement_send_reply(), keys: ['mod+enter'] },
 		{ label: m.common_done(), keys: ['e'] },
 		...(followUp ? [{ label: m.engagement_follow_up_flag(), keys: ['f'] }] : []),
+		{ label: m.preview_history(), keys: ['h'] },
 		{ label: m.common_undo(), keys: ['u'] },
 		{ label: m.inbox_open_conversation(), keys: ['enter'] },
 		{ label: m.common_back(), keys: ['escape'] },

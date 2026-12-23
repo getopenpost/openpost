@@ -44,6 +44,7 @@
 	import PostNetworks from '../publications/post-networks.svelte';
 	import { momentLabel } from '../publications/post-time.ts';
 	import { needs, type Need, type WaitingPerson } from './needs-you.ts';
+	import MessageRow from './message-row.svelte';
 	import ReplyRow from './reply-row.svelte';
 
 	let {
@@ -51,7 +52,6 @@
 		today,
 		accounts,
 		reviews,
-		unreadMessages,
 		commands,
 		canManageAccounts,
 		requiresReview,
@@ -61,7 +61,6 @@
 		today: Today;
 		accounts: SocialAccount[];
 		reviews: PublicationReview[];
-		unreadMessages: number;
 		commands: PostCommands;
 		canManageAccounts: boolean;
 		requiresReview: boolean;
@@ -121,11 +120,10 @@
 	const more = $derived({
 		failed: canEdit ? Math.max(0, today.failed.total - (today.failed.posts?.length ?? 0)) : 0,
 		waiting: Math.max(0, (today.waiting?.total ?? 0) - shownOf('reply')),
+		chats: Math.max(0, (today.chats?.total ?? 0) - shownOf('message')),
 		reviews: Math.max(0, waiting.filter(({ kind }) => kind === 'review').length - REVIEWS)
 	});
-	const count = $derived(
-		waiting.length + more.failed + more.waiting + (unreadMessages > 0 ? unreadMessages : 0)
-	);
+	const count = $derived(waiting.length + more.failed + more.waiting + more.chats);
 
 	function settle(need: Need, text: string) {
 		const at = Math.max(
@@ -314,6 +312,8 @@
 				onsent={(jobId, text) => sent(need, jobId, text)}
 			/>
 		</div>
+	{:else if need.kind === 'message'}
+		<div class="w-full"><MessageRow conversation={need.conversation} {now} /></div>
 	{:else if need.kind === 'failed'}
 		{@render failed(need)}
 	{:else if need.kind === 'account'}
@@ -432,13 +432,8 @@
 			{#if more.waiting > 0}
 				{@render further('/inbox/engagement', m.today_waiting_more({ count: more.waiting }))}
 			{/if}
-			{#if unreadMessages > 0}
-				{@render further(
-					'/inbox/messages',
-					unreadMessages === 1
-						? m.today_messages_waiting_one()
-						: m.today_messages_waiting({ count: unreadMessages })
-				)}
+			{#if more.chats > 0}
+				{@render further('/inbox/messages', m.today_chats_more({ count: more.chats }))}
 			{/if}
 			{#if more.failed > 0}
 				{@render further('/publications?tab=failed', m.today_failed_more({ count: more.failed }))}

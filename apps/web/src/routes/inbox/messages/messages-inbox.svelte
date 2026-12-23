@@ -82,6 +82,12 @@
 		type InboxView,
 		type ScrollAnchor
 	} from '../inbox-shared.svelte.ts';
+	import { inboxPerson } from '../people/inbox-person.svelte.ts';
+	import { remembersPeople } from '../people/person-text.ts';
+	import PersonAside from '../people/person-aside.svelte';
+	import PersonDrawer from '../people/person-drawer.svelte';
+	import { personNotes } from '../people/person-notes.svelte.ts';
+	import PersonStrip from '../people/person-strip.svelte';
 	import InboxFeatureDisabled from '../inbox-feature-disabled.svelte';
 	import InboxRetryNotice from '../inbox-retry-notice.svelte';
 
@@ -227,6 +233,26 @@
 	const selected = $derived(
 		selection.item ??
 			(messagePage?.conversation?.id === querySelectedID ? messagePage?.conversation : undefined)
+	);
+	const people = inboxPerson({
+		workspaceId: () => workspaceId,
+		source: () =>
+			selected?.counterpart_remote_id && remembersPeople(selected.platform)
+				? { conversationId: selected.id }
+				: undefined,
+		open: (moment) => {
+			if (!moment.conversation_id) return false;
+			selection.open(moment.conversation_id);
+			return true;
+		}
+	});
+	const notes = personNotes(loadedWorkspace);
+	const noteLabel = $derived(
+		canEdit && people.person
+			? people.person.note
+				? m.scratchpad_edit()
+				: m.people_note_add()
+			: undefined
 	);
 	const replyWindowEnds = $derived(
 		messagePage?.conversation?.messaging_window_expires_at ?? selected?.messaging_window_expires_at
@@ -600,7 +626,8 @@
 			return;
 		}
 		event.preventDefault();
-		if (command === 'reply') {
+		if (command === 'history') people.toggle();
+		else if (command === 'reply') {
 			selection.open(conversation.id, conversation);
 			void tick().then(focusReply);
 		} else if (command === 'follow-up') toggleFollowUp(conversation);
@@ -1022,6 +1049,7 @@
 					? m.inbox_conversation_with({ name: counterpartLabel(selected) })
 					: m.common_loading()}
 				busy={loading || loadingMore}
+				aside={people.aside ? personAside : undefined}
 			>
 				{#snippet list()}
 					<ul class="md:space-y-0.5 max-md:divide-y">
@@ -1224,6 +1252,11 @@
 						/>
 						{hasTimestamp(conversation.archived_at) ? m.messages_restore() : m.messages_archive()}
 					</DropdownMenu.Item>
+					{#if noteLabel}
+						<DropdownMenu.Item onSelect={() => people.person && notes.begin(people.person)}>
+							<ThemeIcon role="edit" class="size-4" />{noteLabel}
+						</DropdownMenu.Item>
+					{/if}
 					{#if conversation.unread_count === 0}
 						<DropdownMenu.Item
 							disabled={!canEdit}
@@ -1236,6 +1269,7 @@
 			</DropdownMenu.Root>
 		{/snippet}
 	</ConversationHeader>
+	{@render personStrip()}
 
 	<div
 		class="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-3 py-4 md:px-4"
@@ -1394,5 +1428,40 @@
 		{/snippet}
 	</ReplyBar>
 {/snippet}
+
+{#snippet personStrip()}
+	<PersonStrip
+		person={people.person}
+		pending={people.pending}
+		{notes}
+		{canEdit}
+		now={clock.ms}
+		shown={people.shown}
+		onhistory={people.toggle}
+	/>
+{/snippet}
+
+{#snippet personAside()}
+	{#if people.aside}
+		<PersonAside
+			{workspaceId}
+			person={people.aside}
+			current={people.current}
+			leaving={people.leaving}
+			now={clock.ms}
+			onopen={people.openMoment}
+			onclose={people.close}
+		/>
+	{/if}
+{/snippet}
+
+<PersonDrawer
+	{workspaceId}
+	person={people.drawer}
+	current={people.current}
+	now={clock.ms}
+	onopen={people.openMoment}
+	onclose={people.close}
+/>
 
 <InboxShortcuts bind:open={shortcutsOpen} followUp />

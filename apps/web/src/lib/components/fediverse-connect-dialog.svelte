@@ -19,7 +19,6 @@
 		instance?: string;
 		username?: string;
 		password?: string;
-		channel?: string;
 		loading: boolean;
 		error: string;
 		channels: FediverseChannel[];
@@ -35,7 +34,6 @@
 		instance = $bindable(''),
 		username = $bindable(''),
 		password = $bindable(''),
-		channel = $bindable(''),
 		loading,
 		error,
 		channels,
@@ -128,42 +126,30 @@
 						required
 					/>
 				</div>
-				<div class="space-y-2">
-					<Label for="fediverse-username">{m.common_username()}</Label>
-					<Input
-						type="text"
-						id="fediverse-username"
-						class="max-sm:min-h-11"
-						autocorrect="off"
-						bind:value={username}
-						autocomplete="username"
-						autocapitalize="none"
-						spellcheck="false"
+				<div class="grid gap-4 sm:grid-cols-2">
+					<div class="space-y-2">
+						<Label for="fediverse-username">{m.common_username()}</Label>
+						<Input
+							type="text"
+							id="fediverse-username"
+							class="max-sm:min-h-11"
+							autocorrect="off"
+							bind:value={username}
+							autocomplete="username"
+							autocapitalize="none"
+							spellcheck="false"
+							required
+						/>
+					</div>
+					<PasswordField
+						label={m.common_password()}
+						id="fediverse-password"
+						bind:value={password}
+						autocomplete="current-password"
 						required
 					/>
 				</div>
-				<PasswordField
-					label={m.common_password()}
-					id="fediverse-password"
-					bind:value={password}
-					autocomplete="current-password"
-					required
-				/>
-				{#if isPeertube}
-					<div class="space-y-2">
-						<Label for="fediverse-channel">{m.accounts_fediverse_channel()}</Label>
-						<Input
-							type="text"
-							id="fediverse-channel"
-							class="max-sm:min-h-11"
-							placeholder={m.common_optional()}
-							autocorrect="off"
-							bind:value={channel}
-							autocapitalize="none"
-							spellcheck="false"
-						/>
-					</div>
-				{/if}
+				<p class="-mt-2 text-xs text-muted-foreground">{m.accounts_password_once()}</p>
 				{#if error}
 					<InlineNotice
 						tone="error"

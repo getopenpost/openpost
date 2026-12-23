@@ -79,7 +79,7 @@ test("a member connects Instagram through Zernio and sees only the confirmed acc
   const instagram = page.getByTestId("provider-card-instagram");
   await expect(instagram).toBeVisible();
   await expect(page.getByRole("button", { name: /Set up Zernio|Manage Zernio/ })).toHaveCount(0);
-  await instagram.getByRole("button", { name: "Connect", exact: true }).click();
+  await instagram.getByRole("button", { name: "Connect Instagram", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("Zernio API key")).toHaveCount(0);

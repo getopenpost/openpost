@@ -6,8 +6,8 @@ const TRAIL = 0.42;
 let stop: (() => void) | undefined;
 
 /**
- * Sends a paper plane off from the button that scheduled or published a post. It flies above the
- * page without taking input and replaces a flight still in the air.
+ * Sends a paper plane off from a post that is live everywhere. It flies above the page without
+ * taking input, and any press or key ends it.
  */
 export function launchPlane(from?: DOMRect): void {
 	if (!browser || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -72,7 +72,12 @@ export function launchPlane(from?: DOMRect): void {
 		if (head - TRAIL < 1) frame = requestAnimationFrame(draw);
 		else stop?.();
 	});
+	const skip = () => stop?.();
+	addEventListener('pointerdown', skip, true);
+	addEventListener('keydown', skip, true);
 	stop = () => {
+		removeEventListener('pointerdown', skip, true);
+		removeEventListener('keydown', skip, true);
 		cancelAnimationFrame(frame);
 		canvas.remove();
 		stop = undefined;

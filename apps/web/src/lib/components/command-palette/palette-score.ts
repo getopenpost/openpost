@@ -8,7 +8,7 @@
  */
 import { computeCommandScore } from 'bits-ui';
 
-function normalize(value: string): string {
+export function normalize(value: string): string {
 	return value
 		.normalize('NFKD')
 		.replace(/\p{Diacritic}/gu, '')

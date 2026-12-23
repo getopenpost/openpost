@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+	import { isHostedEdition } from '#lib/edition.ts';
 	import { captureClientException } from '@openpost/telemetry';
 	import { isApplePlatform } from '#lib/shortcuts.ts';
 	import { commandPalette } from './palette-store.svelte';
@@ -17,9 +18,7 @@
 
 	let Palette = $state<typeof import('./command-palette.svelte').default | null>(null);
 	let loadRequested = false;
-	const showHostedBilling =
-		typeof document !== 'undefined' &&
-		document.querySelector('meta[name="openpost-edition"]')?.getAttribute('content') === 'cloud';
+	const showHostedBilling = isHostedEdition();
 
 	// Downloaded once the page has settled, so the first ⌘K opens at once and keeps the first keys.
 	let settled = $state(false);

@@ -3,9 +3,12 @@ package textsearch_test
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"os"
 	"strings"
 	"testing"
 
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/openpost/backend/internal/textsearch"
 	"github.com/stretchr/testify/require"
@@ -40,6 +43,103 @@ func TestMatchesFoldsAccentsAndCaseAndTreatsWordsAsPrefixes(t *testing.T) {
 	} {
 		require.False(t, matches(document, search), "%q should not match", search)
 	}
+}
+
+// The words of every language OpenPost ships in. The bundled server runs in the
+// C locale, where the database itself knows only ASCII letters, so both have to
+// agree. The Go side has to agree too, because it quotes what PostgreSQL found.
+func TestMatchesEveryShippedLanguageInEveryLocale(t *testing.T) {
+	cases := []struct {
+		document, search string
+		want             bool
+	}{
+		{"価格を上げる理由。新しい値段", "価格", true},
+		{"価格を上げる理由。新しい値段", "上げる", true}, // not at the start of the run
+		{"価格を上げる理由。新しい値段", "値段", true},
+		{"価格を上げる理由", "由", true},
+		{"価格を上げる理由", "格上", false}, // both characters, not next to each other
+		{"コーヒーカップ", "カップ", true},
+		{"ｺｰﾋｰ", "コーヒー", true},
+		{"我们提高了价格，因为成本上升", "价格", true},
+		{"我们提高了价格，因为成本上升", "成本下降", false},
+		{"구독가격을 올렸습니다", "가격", true},
+		{"구독가격을 올렸습니다", "구독가격 올렸", true},
+		{"가격", "격가", false},
+		{"iPhone価格表", "iphone 価格", true},
+		{"Цена ВЫРОСЛА, ёлка", "выросла", true},
+		{"Цена ВЫРОСЛА, ёлка", "ЦЕНА елк", true},
+		{"İstanbul ışık", "istanbul IŞIK", true},
+		{"ŁÓDŹ, żółw", "lodz zolw", true},
+		{"Größe und Straße", "grosse strasse", true},
+		{"أسعار التسعير الجديد، والمنتج", "تسعير", true},
+		{"أسعار التسعير الجديد، والمنتج", "اسعار المنتج", true},
+		{"تسعير جديد", "التسعير", true},
+		{"التسعير", "عير", false},
+		{"“Launch” day—soon", "launch soon", true}, // typographic punctuation
+		{"cafe\u0301 noir", "café", true},          // decomposed, as macOS names files
+		{"Précios, ação e coração", "acao", true},
+		{"pricing", "ricing", false},
+	}
+	for name, db := range map[string]*bun.DB{"default locale": testdb.New(t), "C locale": newCLocaleDatabase(t)} {
+		for _, test := range cases {
+			var matched bool
+			require.NoError(t, db.NewRaw("SELECT "+textsearch.Matches("?::text"), test.document, test.search).Scan(t.Context(), &matched))
+			require.Equal(t, test.want, matched, "%s: %q in %q", name, test.search, test.document)
+		}
+	}
+	for _, test := range cases {
+		require.Equal(t, test.want, textsearch.Parse(test.search).Find(test.document).Score > 0, "Go: %q in %q", test.search, test.document)
+	}
+}
+
+func newCLocaleDatabase(t *testing.T) *bun.DB {
+	t.Helper()
+	admin := testdb.Open(t, testdb.AdminURL(t))
+	name := fmt.Sprintf("openpost_c_locale_%d", os.Getpid())
+	_, err := admin.ExecContext(t.Context(), "CREATE DATABASE "+name+" TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C'")
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, err := admin.ExecContext(context.Background(), "DROP DATABASE "+name+" WITH (FORCE)")
+		require.NoError(t, err)
+	})
+	address, err := url.Parse(testdb.AdminURL(t))
+	require.NoError(t, err)
+	address.Path = "/" + name
+	db := testdb.Open(t, address.String())
+	require.NoError(t, database.Migrate(t.Context(), db))
+	return db
+}
+
+func TestExcerptQuotesTheWordsAroundTheMatch(t *testing.T) {
+	quote := func(search, text string) string {
+		var out strings.Builder
+		for _, span := range textsearch.Parse(search).Find(text).Excerpt() {
+			if span.Match {
+				out.WriteString("[" + span.Text + "]")
+			} else {
+				out.WriteString(span.Text)
+			}
+		}
+		return out.String()
+	}
+	require.Equal(t, "Nova [coleção] de inverno", quote("colecao", "Nova coleção de inverno"))
+	require.Equal(t, "One line, [then] another", quote("then", "One line,\n\n  then another"))
+	require.Equal(t, "来月から[価格]を変えます", quote("価格", "来月から価格を変えます"))
+	require.Equal(t, "Nothing here", quote("missing", "Nothing here"))
+
+	long := strings.Repeat("filler words go here ", 40) + "our pricing changes in May " + strings.Repeat("and more after that ", 40)
+	quoted := quote("pricing", long)
+	require.Regexp(t, `^….*our \[pricing\] changes in May.*…$`, quoted)
+	require.Less(t, len(quoted), 200)
+	// The end of a word that only starts with the search does not decide the quote.
+	require.Contains(t, quote("price", "prices "+strings.Repeat("go up again ", 40)+"the price is right"), "the [price] is right")
+}
+
+func TestShortenedLeavesOutEndings(t *testing.T) {
+	require.Equal(t, "pric", textsearch.Parse("Pricing").Shortened())
+	require.Equal(t, "cela", textsearch.Parse("celadn").Shortened())
+	require.Empty(t, textsearch.Parse("clay").Shortened())
+	require.Empty(t, textsearch.Parse("価格を上げる").Shortened())
 }
 
 func TestContainsMatchesSubstringsWithoutAccentsCaseOrWildcards(t *testing.T) {

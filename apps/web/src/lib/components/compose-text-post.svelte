@@ -258,6 +258,8 @@
 	import { hasUnsettledPasteMediaUploads } from '#lib/composer/media-queue.ts';
 	import { ComposerRewrite, type RewriteSource } from './compose/rewrite/composer-rewrite.svelte';
 	import RewriteBar from './compose/rewrite/rewrite-bar.svelte';
+	import { placeSpoken } from '#lib/voice-note/insert-text.ts';
+	import VoiceNote from '#lib/voice-note/voice-note.svelte';
 	import { postBuilderQueryAPI } from '#lib/query/post-builder.ts';
 	import { ComposerLinkTracking } from './compose/link-tracking.svelte';
 	import TrackedLinksButton from './compose/tracked-links-button.svelte';
@@ -5356,6 +5358,22 @@
 			voiceProfileId: ai.aiVoiceProfileID
 		};
 	}
+	/** Puts what was said at the caret, selected so saying it again replaces it. */
+	function insertSpoken(post: PostItem, text: string): boolean {
+		const editor = editors[post.key];
+		if (!editor?.editable()) return false;
+		const caret = editor.caretOffset();
+		const range = editor.selectedRange() ?? { start: caret, end: caret };
+		const { inserted, spoken } = placeSpoken(
+			editorValue(post, Boolean(activeVariantAccount)).body,
+			text,
+			range
+		);
+		editor.replaceRange(range, { body: inserted });
+		rewrite.hold(spoken);
+		editor.selectRange(spoken);
+		return true;
+	}
 	function editedPostKey(target: EventTarget | null): string | undefined {
 		const text = target instanceof Element ? target.closest('[id^="post-textarea-"]') : null;
 		return text ? posts[Number(text.id.slice('post-textarea-'.length))]?.key : undefined;
@@ -5725,6 +5743,15 @@
 			}}
 		/>
 	{/if}
+{/snippet}
+
+{#snippet microphone(post: PostItem)}
+	<VoiceNote
+		name="composer"
+		saved={draftIsSaved}
+		disabled={isSubmitting || ai.buildingPost}
+		insert={(text) => insertSpoken(post, text)}
+	/>
 {/snippet}
 
 <!-- Controls shared by the phone and desktop composer toolbars. -->
@@ -6322,6 +6349,7 @@
 											}}><ThemeIcon role="poll" class="size-4" /></Button
 										>
 									{/if}
+									{@render microphone(post)}
 									<TrackedLinksButton
 										rows={linkTracking.rows(post.key, linkScope(post))}
 										disabled={isSubmitting || ai.buildingPost}
@@ -6620,6 +6648,7 @@
 													</Tip>
 												{/if}
 
+												{#if activePostIndex === i}{@render microphone(post)}{/if}
 												<TrackedLinksButton
 													rows={linkTracking.rows(post.key, linkScope(post))}
 													disabled={isSubmitting || ai.buildingPost}

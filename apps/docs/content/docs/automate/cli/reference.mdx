@@ -40,6 +40,7 @@ Every command accepts these flags. Values you leave out come from the active pro
 | [`openpost post`](#openpost-post)             | Create, list, view, update, schedule, and publish posts          |
 | [`openpost provider`](#openpost-provider)     | Inspect provider availability and publishing support             |
 | [`openpost schedule`](#openpost-schedule)     | Manage reusable posting schedule slots                           |
+| [`openpost search`](#openpost-search)         | Search posts, messages, notes, links, media and accounts         |
 | [`openpost thread`](#openpost-thread)         | Create multi-post threads                                        |
 | [`openpost version`](#openpost-version)       | Print the openpost CLI version                                   |
 | [`openpost workspace`](#openpost-workspace)   | Manage the active OpenPost workspace                             |
@@ -1023,6 +1024,30 @@ openpost schedule update <schedule-id> [flags]
 | `--inactive`       |         | Disable the slot.                                  |
 | `--label <string>` |         | Display label; pass an empty value to clear it.    |
 | `--minute <int>`   | `0`     | Workspace-local minute (0-59)                      |
+
+## openpost search
+
+Search posts, messages, notes, links, media and accounts.
+
+Search the Workspace. Every word must match the start of a word; accents and case do not matter. Quote a phrase inside the words, or put a minus before a word to leave it out. Pass --json for dates, networks and where each match is.
+
+```sh
+openpost search <words> [flags]
+```
+
+```sh
+openpost search spring launch
+openpost search '"spring launch" -draft' --kind post --sort newest
+```
+
+| Flag                  | Default | Description                                                                  |
+| --------------------- | ------- | ---------------------------------------------------------------------------- |
+| `--before <string>`   |         | Only what happened before this RFC 3339 time.                                |
+| `--from <string>`     |         | Only what happened at or after this RFC 3339 time.                           |
+| `--kind <strings>`    |         | Post, message, note, link, media or account; repeat or separate with commas. |
+| `--limit <int>`       | `20`    | Results of each kind, from 1 to 200.                                         |
+| `--platform <string>` |         | Only posts, messages and accounts of this network.                           |
+| `--sort <string>`     | `best`  | Best or newest.                                                              |
 
 ## openpost thread
 

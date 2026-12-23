@@ -42,13 +42,15 @@ export function paletteScore(search: string, terms: readonly string[]): number {
 export function rankGroups<Item, Group extends { items: readonly Item[] }>(
 	groups: readonly Group[],
 	search: string,
-	terms: (item: Item) => readonly string[]
+	terms: (item: Item) => readonly string[],
+	/** Rows scoring lower are left out, for lists that also show better answers. */
+	floor = 0
 ): Group[] {
 	return groups
 		.map((group) => {
 			const scored = group.items
 				.map((item) => ({ item, score: paletteScore(search, terms(item)) }))
-				.filter(({ score }) => score > 0)
+				.filter(({ score }) => score > floor)
 				.sort((a, b) => b.score - a.score);
 			return {
 				group: { ...group, items: scored.map(({ item }) => item) },

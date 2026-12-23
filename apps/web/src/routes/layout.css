@@ -305,3 +305,8 @@
 		--mobile-bottom-nav-clearance: 0px !important;
 	}
 }
+
+/* The words a search was about, marked for a moment on the page it opened (lib/search/show-match.ts). */
+::highlight(search-match) {
+	background-color: color-mix(in oklab, var(--primary) 28%, transparent);
+}

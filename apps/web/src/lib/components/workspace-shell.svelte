@@ -2,12 +2,15 @@
 	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { ShellScroll } from '#lib/shell-scroll.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import * as Sidebar from '@openpost/ui/components/sidebar';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import SidebarLeft from './sidebar-left.svelte';
 	import MobileBottomNav from './mobile-bottom-nav.svelte';
 	import NotificationBell from './notification-bell.svelte';
 	import MobileWorkspaceSwitcher from './mobile-workspace-switcher.svelte';
 	import BillingRecoveryNotice from './billing-recovery-notice.svelte';
+	import { commandPalette } from './command-palette/palette-store.svelte';
 	import ReleaseNotice from './release-notice.svelte';
 	import ReleaseDialog from './release-dialog.svelte';
 	import { auth } from '#lib/stores/auth.ts';
@@ -72,7 +75,21 @@
 			class="sticky top-0 z-30 flex min-h-12 shrink-0 items-center justify-between gap-3 border-b bg-background/96 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden"
 		>
 			<MobileWorkspaceSwitcher />
-			<NotificationBell />
+			<div class="flex shrink-0 items-center">
+				{#if !confined}
+					<Button
+						variant="ghost"
+						size="icon"
+						class="size-11"
+						aria-label={m.common_search()}
+						data-testid="mobile-search"
+						onclick={() => commandPalette.open()}
+					>
+						<ThemeIcon role="search" class="size-5" />
+					</Button>
+				{/if}
+				<NotificationBell />
+			</div>
 		</div>
 		<ReleaseNotice mobile />
 		{#if !confined}

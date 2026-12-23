@@ -474,6 +474,7 @@ var reviewOnlySweepReachable = map[string]string{
 	"list-public-image-editor-templates":  "instance configuration or a public catalogue; the same for every signed-in user",
 	"list-publications":                   "post list confined by publicationauth.ScopeToReviewer; the private draft is absent",
 	"list-stock-media-providers":          "instance configuration or a public catalogue; the same for every signed-in user",
+	"search-workspace":                    "posts confined by publicationauth.ScopeToReviewer; the private draft and every other kind are absent",
 	"list-workspaces":                     "the caller's own memberships, with review_only_access set",
 	"logout":                              "the caller's own account, sessions or credentials; no workspace content",
 	"readiness-check":                     "instance configuration or a public catalogue; the same for every signed-in user",

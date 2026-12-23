@@ -134,6 +134,16 @@ type AccountExportMedia struct {
 	CreatedAt        time.Time `json:"created_at"`
 }
 
+// AccountExportPersonNote is a line someone wrote about a person in the Inbox.
+type AccountExportPersonNote struct {
+	WorkspaceID string    `json:"workspace_id"`
+	Platform    string    `json:"platform"`
+	RemoteID    string    `json:"remote_id"`
+	Note        string    `json:"note" bun:"note"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
 type AccountExportToken struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
@@ -177,6 +187,7 @@ type AccountExport struct {
 	Publications                   []AccountExportPublication              `json:"publications"`
 	Posts                          []AccountExportPost                     `json:"posts"`
 	Media                          []AccountExportMedia                    `json:"media"`
+	PersonNotes                    []AccountExportPersonNote               `json:"person_notes"`
 	APITokens                      []AccountExportToken                    `json:"api_tokens"`
 	PublicationAuthorizations      []AccountExportPublicationAuthorization `json:"publication_authorizations"`
 	SharedWorkspaceContentExcluded bool                                    `json:"shared_workspace_content_excluded"`
@@ -391,6 +402,7 @@ func (h *AccountLifecycleHandler) buildExport(ctx context.Context, user *models.
 		Publications:              []AccountExportPublication{},
 		Posts:                     []AccountExportPost{},
 		Media:                     []AccountExportMedia{},
+		PersonNotes:               []AccountExportPersonNote{},
 		APITokens:                 []AccountExportToken{},
 		PublicationAuthorizations: []AccountExportPublicationAuthorization{},
 	}
@@ -447,6 +459,11 @@ func (h *AccountLifecycleHandler) loadExportPersonalWorkspaceData(ctx context.Co
 	if err := h.db.NewSelect().Model((*models.MediaAttachment)(nil)).
 		Column("id", "workspace_id", "mime_type", "size", "original_filename", "width", "height", "duration_ms", "alt_text", "created_at").
 		Where("workspace_id IN (?)", bun.List(personalWorkspaceIDs)).Order("created_at ASC").Scan(ctx, &exported.Media); !isNoRowsOrNil(err) {
+		return err
+	}
+	if err := h.db.NewSelect().Table("person_notes").
+		ColumnExpr("workspace_id, platform, remote_id, body AS note, created_at, updated_at").
+		Where("workspace_id IN (?)", bun.List(personalWorkspaceIDs)).Order("created_at ASC").Scan(ctx, &exported.PersonNotes); !isNoRowsOrNil(err) {
 		return err
 	}
 	return nil

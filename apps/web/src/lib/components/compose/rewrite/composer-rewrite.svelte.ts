@@ -113,6 +113,9 @@ export class ComposerRewrite {
 		if (!this.pressedIn) this.beat = setTimeout(() => this.openSelection(postKey, false), BEAT);
 	};
 
+	/** A selection made by the page, not the person. It does not open the bar. */
+	hold = (range: PostTextRange) => (this.settled = range);
+
 	/** A press outside the bar, in a post's text or anywhere else. */
 	pressed = (postKey: string | undefined) => {
 		clearTimeout(this.beat);

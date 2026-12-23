@@ -285,6 +285,8 @@ func (h *MCPHandler) callMCPOperation(ctx context.Context, userID, operation str
 		return h.callScratchpadTool(ctx, userID, operation, args)
 	case mcpToolContentWeek:
 		return h.getContentWeek(ctx, userID, args)
+	case mcpToolSearchWorkspace:
+		return h.searchWorkspace(ctx, userID, args)
 	case mcpToolInboxList, mcpToolInboxGet, mcpToolInboxRefresh, mcpToolInboxState, mcpToolInboxRead, mcpToolInboxAction:
 		return h.callInboxTool(ctx, userID, operation, args)
 	case mcpToolLinkList, mcpToolLinkCreate, mcpToolLinkUpdate, mcpToolLinkDomain, mcpToolLinkQR, mcpToolLinkReport:

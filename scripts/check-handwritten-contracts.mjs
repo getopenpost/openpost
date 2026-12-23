@@ -163,6 +163,11 @@ export const EXCLUSIONS = [
     reason:
       "Account feature reads are outside the v1 set; v1 covers destination options and provider readiness.",
   },
+  {
+    artifact: "n8n",
+    operationId: "search-workspace",
+    reason: "Results are for a person to choose from. Each resource keeps its own list action.",
+  },
 ];
 
 export function loadSchemas(spec) {

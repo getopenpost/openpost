@@ -589,6 +589,9 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 			void import('#lib/composer/unsaved-draft-storage.ts')
 				.then(({ purgeUnsavedDrafts }) => purgeUnsavedDrafts())
 				.catch(() => undefined);
+			void import('#lib/voice-note/device-data.ts')
+				.then(({ purgeVoiceRecordings }) => purgeVoiceRecordings())
+				.catch(() => undefined);
 			clearAccountState();
 		},
 		/** Marks the session as rejected without discarding the open page. */

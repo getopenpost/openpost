@@ -6,6 +6,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/services/scratchpad"
+	"github.com/openpost/backend/internal/services/search"
 	"github.com/openpost/backend/internal/services/trackedlinks"
 )
 
@@ -988,6 +989,8 @@ func mcpToolOutputSchema(toolName string) map[string]any {
 		return mcpAuthoringSchema[mcpWritingBrief]()
 	case mcpToolContentWeek:
 		return mcpAuthoringSchema[mcpContentWeek]()
+	case mcpToolSearchWorkspace:
+		return mcpAuthoringSchema[search.Findings]()
 	case mcpToolInboxList:
 		return mcpAuthoringSchema[EngagementPage]()
 	case mcpToolInboxGet:

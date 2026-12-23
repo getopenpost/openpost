@@ -12,7 +12,7 @@ Assistants discover the exact input schema from the server, so this page is for 
 
 | Group                                                              | Tools |
 | ------------------------------------------------------------------ | ----- |
-| [Workspaces and accounts](#workspaces-and-accounts)                | 7     |
+| [Workspaces and accounts](#workspaces-and-accounts)                | 8     |
 | [Scratchpad and writing](#scratchpad-and-writing)                  | 9     |
 | [Posts](#posts)                                                    | 12    |
 | [Delivery and results](#delivery-and-results)                      | 6     |
@@ -29,7 +29,7 @@ Assistants discover the exact input schema from the server, so this page is for 
 
 ## Workspaces and accounts
 
-Find the workspace and the connected accounts a post can target, and check whether each network is ready.
+Find the workspace, anything in it and the connected accounts a post can target, and check whether each network is ready.
 
 | Tool                                                                      | Access                  | What it does                                                                                                                            |
 | ------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -40,6 +40,7 @@ Find the workspace and the connected accounts a post can target, and check wheth
 | [`resolve_publishing_capabilities`](#resolve_publishing_capabilities)     | Read, reaches a network | Check account formats, media and text limits, required settings, validation issues and publishing readiness for proposed post segments. |
 | [`search_account_publishing_options`](#search_account_publishing_options) | Read, reaches a network | Search a connected account's publishing options, such as boards or playlists.                                                           |
 | [`lookup_mentions`](#lookup_mentions)                                     | Read                    | Search people on Bluesky or Mastodon, look up an exact LinkedIn company page vanity name, or find mentions for a Discord bot.           |
+| [`search_workspace`](#search_workspace)                                   | Read                    | Find posts with their variants and thread parts, comments and messages, notes, tracked links, media and accounts by their words.        |
 
 ### list_workspaces
 
@@ -126,6 +127,23 @@ Access: Read.
 | `account_id` (required)   | string |                                                                                                        |
 | `workspace_id` (required) | string |                                                                                                        |
 | `query`                   | string | Use at least two characters to search for people. Omit for Discord bot role and broadcast suggestions. |
+
+### search_workspace
+
+**Search a workspace.** Find posts with their variants and thread parts, comments and messages, notes, tracked links, media and accounts by their words. Every word must match the start of a word; accents and case do not matter. Each result quotes the words around the match and says where they are. close means there was no exact match and these are near spellings. Returns structured operation data in the structured result.
+
+Access: Read.
+
+| Argument                  | Type     | Description                                                               |
+| ------------------------- | -------- | ------------------------------------------------------------------------- |
+| `q` (required)            | string   | Words to look for. Quotes ask for a phrase and a minus leaves a word out. |
+| `workspace_id` (required) | string   |                                                                           |
+| `before`                  | string   | Only what happened before this time.                                      |
+| `from`                    | string   | Only what happened at or after this time.                                 |
+| `kinds`                   | string[] | Only these kinds.                                                         |
+| `limit`                   | integer  | Results of each kind. Defaults to 20.                                     |
+| `platform`                | string   | Only posts, messages and accounts of this network.                        |
+| `sort`                    | string   | Defaults to best. One of `best`, `newest`.                                |
 
 ## Scratchpad and writing
 

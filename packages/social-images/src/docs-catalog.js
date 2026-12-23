@@ -551,6 +551,22 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "guides/search.mdx",
+    "title": "Find anything",
+    "description": "Find a post, a reply, a note, a link or a picture from a few words you remember.",
+    "route": "/guides/search",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "user-guide"
+    }
+  },
+  {
     "page": "guides/settings.mdx",
     "title": "Settings",
     "description": "Where to find each setting, from your profile and security to workspace timezone, theme, brand, and plan.",

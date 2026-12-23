@@ -1,3 +1,4 @@
+import { canEncodeVideo } from 'mediabunny';
 import { abortError, isAbortError, throwIfAborted } from '#lib/errors.ts';
 import { ignoreAsyncCleanupError, ignoreCleanupError } from '#lib/cleanup.ts';
 import { isProfilingEnabled, startProfileSpan } from '#lib/performance/profiling.ts';
@@ -283,10 +284,22 @@ function workerSegmentEncoder(
 	// SAFETY: Chromium reports deviceMemory; elsewhere it is missing and only the cores count.
 	const { deviceMemory } = navigator as Navigator & { deviceMemory?: number };
 	const openWorker = segmentWorkerOpener(workspaceRoot, dependencies);
-	return (job) => {
+	return async function* (job) {
 		const splices = job.pieces?.some((piece) => piece.splice) ?? false;
-		const limits = segmentWorkerLimits(navigator.hardwareConcurrency, deviceMemory, splices);
-		return encodeSegmentsInWorkers(job, limits, openWorker);
+		const { codec, width, height, bitrate } = job.settings;
+		const hardware = await canEncodeVideo(codec, {
+			width,
+			height,
+			bitrate,
+			hardwareAcceleration: 'prefer-hardware'
+		}).catch(() => false);
+		const limits = segmentWorkerLimits(navigator.hardwareConcurrency, deviceMemory, splices, {
+			width,
+			height,
+			hardware
+		});
+		const media = job.media ?? dependencies.media();
+		yield* encodeSegmentsInWorkers({ ...job, media }, limits, openWorker);
 	};
 }
 

@@ -27,12 +27,18 @@ describe('server connection', () => {
 		await vi.advanceTimersByTimeAsync(firstWait);
 		expect(probe).toHaveBeenCalledTimes(2);
 		expect(connection.waitMs).toBeGreaterThan(firstWait);
+		const goesOn = vi.fn();
+		void connection.whenReachable().then(goesOn);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(probe).toHaveBeenCalledTimes(3);
+		expect(goesOn).not.toHaveBeenCalled();
 
 		answers = true;
 		await vi.advanceTimersByTimeAsync(connection.waitMs);
 		expect(connection.status).toBe('online');
+		expect(goesOn).toHaveBeenCalledOnce();
 		await vi.advanceTimersByTimeAsync(60_000);
-		expect(probe).toHaveBeenCalledTimes(3);
+		expect(probe).toHaveBeenCalledTimes(4);
 	});
 });
 

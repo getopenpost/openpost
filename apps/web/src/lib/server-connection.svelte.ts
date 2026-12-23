@@ -1,4 +1,5 @@
 import { observeBrowserConnection } from '#lib/browser-connection.ts';
+import { errorStatus } from '#lib/errors.ts';
 
 /** `offline` is the browser's own report; `unreachable` means OpenPost stopped answering. */
 export type ServerConnectionStatus = 'online' | 'offline' | 'unreachable';
@@ -34,6 +35,7 @@ export class ServerConnection {
 	#probing: Promise<void> | null = null;
 	#failures = 0;
 	#browserOnline = true;
+	#waiting: (() => void)[] = [];
 	readonly #probe: () => Promise<boolean>;
 
 	constructor(probe: () => Promise<boolean> = probeHealth) {
@@ -69,12 +71,21 @@ export class ServerConnection {
 		return this.#probing;
 	}
 
+	/** Resolves once OpenPost answers, for a page that cannot go on without it. */
+	whenReachable(): Promise<void> {
+		return new Promise((resolve) => {
+			this.#waiting.push(resolve);
+			void this.check();
+		});
+	}
+
 	async #attempt() {
 		clearTimeout(this.#timer);
 		this.waitMs = 0;
 		if (await this.#probe()) {
 			this.#failures = 0;
 			this.status = 'online';
+			for (const resolve of this.#waiting.splice(0)) resolve();
 			return;
 		}
 		this.#lost();
@@ -89,6 +100,11 @@ export class ServerConnection {
 }
 
 export const serverConnection = new ServerConnection();
+
+/** Nothing answered, or only something in front of OpenPost, as while it restarts. */
+export function wasUnanswered(error: unknown): boolean {
+	return error instanceof TypeError || [502, 503, 504].includes(errorStatus(error) ?? 0);
+}
 
 /** A 5xx that OpenPost did not write: its own problems are JSON, a proxy's are not. */
 export function isGatewayFailure(response: Response): boolean {

@@ -3,9 +3,12 @@ import { timerToneSample } from '../timers/audio';
 /* oxlint-disable anti-slop/no-conditional-empty-object-spread, anti-slop/require-safety-comment-for-type-assertion */
 import { mixEntryPlaybackRateAtTime, type MixEntry } from '../media/render-plan';
 import { collectMixEntryDuckWindows, type MixEntryDuckWindow } from './audio-ducking';
-import { mediaPool } from '../media/pool.svelte';
-import { resolveMediaBlob } from '../media/resolve-media-blob';
-import { ensureAc3DecoderForCodec } from '@openpost/editor-shared/media';
+import {
+	MixSources,
+	samplePosition,
+	type DecodedAudioChunk,
+	type MixSourceReader
+} from './mix-sources';
 import { StreamingAudioEq } from './audio-eq';
 import { getAudioEffectTailSeconds, StreamingAudioEffectChain } from './audio-effects';
 import { isNoiseReductionActive, StreamingNoiseReduction } from './audio-noise-reduction';
@@ -13,7 +16,6 @@ import { StreamingTimeStretch } from './process-audio';
 import { LoudnessMeter, LoudnessNormalizer, loudnessNormalizationGainDb } from './loudness';
 import { AbsolutePhaseResampler, downmixToOutputChannels } from './sample-rate-converter';
 import { transitionGainAtProgress } from './transition-crossfade';
-import { ALL_FORMATS, AudioSampleSink, BlobSource, Input } from 'mediabunny';
 
 export const MIX_SAMPLE_RATE = 48_000;
 export const MIX_CHANNELS = 2;
@@ -23,16 +25,6 @@ const MIX_WINDOW_SAMPLES = MIX_WINDOW_SECONDS * MIX_SAMPLE_RATE;
 const SOURCE_WINDOW_SECONDS = 5;
 const SOURCE_GUARD_SECONDS = 0;
 const ACTIVE_EPSILON = 0.0001;
-const SAMPLE_POSITION_TOLERANCE = 1e-7;
-
-// Frame-to-second subtraction can put an exact sample boundary a few ULPs past an integer.
-// Preserve floor/ceil semantics for fractional samples without inventing a sample at EOF.
-function samplePosition(seconds: number, sampleRate: number): number {
-	const position = seconds * sampleRate;
-	const nearest = Math.round(position);
-	const tolerance = Math.max(SAMPLE_POSITION_TOLERANCE, Math.abs(position) * Number.EPSILON * 4);
-	return Math.abs(position - nearest) <= tolerance ? nearest : position;
-}
 
 class CompiledTargetDuck {
 	private readonly sorted: MixEntryDuckWindow[];
@@ -87,6 +79,13 @@ class CompiledTargetDuck {
 		return deepest === 0 ? 1 : Math.pow(10, deepest / 20);
 	}
 
+	/** The end of the unducked stretch that starts at a time, or that time when ducking is active. */
+	unduckedUntil(timeSeconds: number): number {
+		if (this.active.some((w) => timeSeconds <= w.endSeconds + w.releaseSeconds)) return timeSeconds;
+		const next = this.sorted[this.nextIndex];
+		return next ? Math.max(timeSeconds, next.startSeconds) : Number.POSITIVE_INFINITY;
+	}
+
 	get evaluationCount(): number {
 		return this.evaluations;
 	}
@@ -98,119 +97,9 @@ export interface AudioMixDiagnostics {
 	onAutomationPrepared?: (gainPoints: number, transitionSpans: number) => void;
 }
 
-interface DecodedAudioChunk {
-	channels: Float32Array[];
-	sampleRate: number;
-}
-
 interface AudioChunk {
 	channels: Float32Array[];
 	frameOffset: number;
-}
-
-async function decodeSourceSlice(
-	blob: Blob,
-	startSeconds: number,
-	endSeconds: number,
-	signal?: AbortSignal,
-	audioStreamIndex?: number
-): Promise<DecodedAudioChunk> {
-	throwIfAborted(signal, 'Export cancelled.');
-	const input = new Input({
-		source: new BlobSource(blob),
-		formats: ALL_FORMATS
-	});
-	let sink: AudioSampleSink | null = null;
-	try {
-		const track =
-			audioStreamIndex === undefined
-				? await input.getPrimaryAudioTrack()
-				: ((await input.getAudioTracks())[audioStreamIndex] ?? null);
-		if (!track) throw new Error('The clip has no audio track.');
-		await ensureAc3DecoderForCodec(track.codec);
-		sink = new AudioSampleSink(track);
-		const start = Math.max(0, startSeconds);
-		const end = Math.max(start, endSeconds);
-		let sampleRate = track.sampleRate || MIX_SAMPLE_RATE;
-		let channelCount = 0;
-		let totalFrames = 0;
-		let decodedEnd = start;
-		const chunks: Float32Array[][] = [];
-		for await (const sample of sink.samples(start, end)) {
-			try {
-				throwIfAborted(signal, 'Export cancelled.');
-				if (chunks.length > 0 && sample.sampleRate !== sampleRate) {
-					throw new Error('The audio sample rate changed while decoding.');
-				}
-				sampleRate = sample.sampleRate || sampleRate;
-				const nextChannelCount = Math.max(1, sample.numberOfChannels);
-				if (channelCount > 0 && nextChannelCount !== channelCount) {
-					throw new Error('The audio channel layout changed while decoding.');
-				}
-				channelCount = nextChannelCount;
-				const overlapStart = Math.max(start, sample.timestamp);
-				const overlapEnd = Math.min(end, sample.timestamp + sample.duration);
-				const frameOffset = Math.max(
-					0,
-					Math.min(
-						sample.numberOfFrames,
-						Math.ceil(samplePosition(overlapStart - sample.timestamp, sampleRate))
-					)
-				);
-				const frameEnd = Math.max(
-					frameOffset,
-					Math.min(
-						sample.numberOfFrames,
-						Math.ceil(samplePosition(overlapEnd - sample.timestamp, sampleRate))
-					)
-				);
-				const frames = frameEnd - frameOffset;
-				if (frames === 0) continue;
-				const planes = Array.from({ length: channelCount }, (_, channel) => {
-					const plane = new Float32Array(frames);
-					sample.copyTo(plane, {
-						format: 'f32-planar',
-						planeIndex: channel,
-						frameOffset,
-						frameCount: frames
-					});
-					return plane;
-				});
-				chunks.push(planes);
-				totalFrames += frames;
-				decodedEnd = Math.max(decodedEnd, sample.timestamp + sample.duration);
-			} finally {
-				sample.close();
-			}
-		}
-		// Recordings often end their audio a few frames before their video. Past the
-		// audio track's end, the requested window is silence, not a failed export.
-		let paddingFrames = 0;
-		if (decodedEnd < end) {
-			const sourceEnd = await track.computeDuration();
-			if (end > sourceEnd && decodedEnd >= sourceEnd - 1 / sampleRate) {
-				paddingFrames = Math.max(
-					0,
-					Math.ceil(samplePosition(end, sampleRate)) -
-						Math.ceil(samplePosition(Math.max(start, sourceEnd), sampleRate))
-				);
-				channelCount ||= track.numberOfChannels;
-			}
-		}
-		totalFrames += paddingFrames;
-		if (totalFrames === 0) return { channels: [], sampleRate };
-		const channels = Array.from({ length: channelCount }, () => new Float32Array(totalFrames));
-		let writeOffset = 0;
-		for (const planes of chunks) {
-			for (let channel = 0; channel < channelCount; channel++) {
-				channels[channel]!.set(planes[channel]!, writeOffset);
-			}
-			writeOffset += planes[0]!.length;
-		}
-		return { channels, sampleRate };
-	} finally {
-		input.dispose?.();
-	}
 }
 
 function silence(frames: number): Float32Array[] {
@@ -315,6 +204,66 @@ class EntryAutomation {
 		}
 		return Math.max(0, gain);
 	}
+
+	/**
+	 * The sample where the gain can next change, or `sample` itself while it is moving. Asked after
+	 * `gainAt` for the same sample, which moves to the point and span in effect.
+	 */
+	steadyUntil(sample: number): number {
+		let end = Number.POSITIVE_INFINITY;
+		for (let index = this.spanIndex; index < this.spans.length; index++) {
+			const span = this.spans[index]!;
+			if (span.endSample <= sample) continue;
+			if (span.startSample <= sample) return sample;
+			end = span.startSample;
+			break;
+		}
+		const first = this.gainPoints[0];
+		if (!first) return end;
+		if (sample < first.sample) return Math.min(end, first.sample);
+		const left = this.gainPoints[this.gainIndex]!;
+		const right = this.gainPoints[this.gainIndex + 1];
+		if (!right) return end;
+		return left.value === right.value ? Math.min(end, right.sample) : sample;
+	}
+}
+
+/** How many samples from `sample` on share one gain; 0 while the gain is moving. */
+function steadySamples(
+	automation: EntryAutomation,
+	duck: CompiledTargetDuck,
+	sample: number,
+	limit: number
+): number {
+	const automationEnd = automation.steadyUntil(sample);
+	if (automationEnd <= sample) return 0;
+	const duckEnd = duck.unduckedUntil(sample / MIX_SAMPLE_RATE) * MIX_SAMPLE_RATE;
+	return Math.max(0, Math.min(limit, automationEnd, Math.floor(duckEnd)) - sample);
+}
+
+/** Add one clip's samples to the mix, scaled by its fades, volume keyframes and ducking. */
+function addToMix(
+	mix: Float32Array[],
+	mixOffset: number,
+	channels: Float32Array[],
+	automation: EntryAutomation,
+	duck: CompiledTargetDuck,
+	startSample: number
+): void {
+	const [left, right] = channels as [Float32Array, Float32Array];
+	const [mixLeft, mixRight] = mix as [Float32Array, Float32Array];
+	const length = left.length;
+	let index = 0;
+	while (index < length) {
+		const sample = startSample + index;
+		const gain = automation.gainAt(sample) * duck.gainAt(sample / MIX_SAMPLE_RATE);
+		// Most of a timeline plays at one volume, where asking per sample costs more than the mix.
+		const end = index + Math.max(1, steadySamples(automation, duck, sample, startSample + length));
+		for (; index < end; index++) {
+			mixLeft[mixOffset + index]! += left[index]! * gain;
+			mixRight[mixOffset + index]! += right[index]! * gain;
+		}
+	}
 }
 
 /**
@@ -324,22 +273,23 @@ class EntryAutomation {
  */
 async function* streamEntryAudio(
 	entry: MixEntry,
+	sources: MixSources,
 	signal?: AbortSignal,
 	diagnostics?: AudioMixDiagnostics
 ): AsyncGenerator<Float32Array[]> {
 	const loudness = entry.loudness;
 	if (!loudness) {
-		yield* streamEntryChain(entry, signal, diagnostics);
+		yield* streamEntryChain(entry, sources, signal, diagnostics);
 		return;
 	}
-	const measured = loudness.measuredLufs ?? (await measureMixEntryLoudness(entry, signal));
+	const measured = loudness.measuredLufs ?? (await integratedLoudness(entry, sources, signal));
 	const normalizer = new LoudnessNormalizer(
 		MIX_SAMPLE_RATE,
 		MIX_CHANNELS,
 		loudnessNormalizationGainDb(measured, loudness.targetLufs),
 		loudness.ceilingDb
 	);
-	for await (const chunk of streamEntryChain(entry, signal, diagnostics)) {
+	for await (const chunk of streamEntryChain(entry, sources, signal, diagnostics)) {
 		yield normalizer.process(chunk);
 	}
 	yield normalizer.process([], true);
@@ -353,8 +303,21 @@ export async function measureMixEntryLoudness(
 	entry: MixEntry,
 	signal?: AbortSignal
 ): Promise<number> {
+	const sources = new MixSources();
+	try {
+		return await integratedLoudness(entry, sources, signal);
+	} finally {
+		await sources.dispose();
+	}
+}
+
+async function integratedLoudness(
+	entry: MixEntry,
+	sources: MixSources,
+	signal?: AbortSignal
+): Promise<number> {
 	const meter = new LoudnessMeter(MIX_SAMPLE_RATE, MIX_CHANNELS);
-	for await (const chunk of streamEntryChain({ ...entry, loudness: undefined }, signal)) {
+	for await (const chunk of streamEntryChain({ ...entry, loudness: undefined }, sources, signal)) {
 		meter.push(chunk);
 	}
 	return meter.integratedLoudness();
@@ -362,23 +325,26 @@ export async function measureMixEntryLoudness(
 
 async function* streamEntryChain(
 	entry: MixEntry,
+	sources: MixSources,
 	signal?: AbortSignal,
 	diagnostics?: AudioMixDiagnostics
 ): AsyncGenerator<Float32Array[]> {
-	let blob: Blob | undefined;
-	if (!entry.tone) {
-		const media = mediaPool.get(entry.mediaId);
-		if (!media) throw new Error("A timeline clip's media is unavailable.");
-		try {
-			blob = await resolveMediaBlob(media);
-		} catch (error) {
-			if (isAbortError(error)) throw error;
-			throw new Error("A timeline clip's media could not be opened.", {
-				cause: error
-			});
-		}
+	const reader = entry.tone
+		? null
+		: await sources.open(entry.mediaId, entry.audioStreamIndex, signal);
+	try {
+		yield* processEntrySource(entry, reader, signal, diagnostics);
+	} finally {
+		await reader?.close();
 	}
+}
 
+async function* processEntrySource(
+	entry: MixEntry,
+	reader: MixSourceReader | null,
+	signal?: AbortSignal,
+	diagnostics?: AudioMixDiagnostics
+): AsyncGenerator<Float32Array[]> {
 	const targetFrames = Math.max(
 		0,
 		Math.ceil(samplePosition(entry.durationSeconds, MIX_SAMPLE_RATE))
@@ -426,19 +392,12 @@ async function* streamEntryChain(
 		if (chunkEnd <= chunkStart) break;
 		let decoded: DecodedAudioChunk;
 		try {
-			if (entry.tone) {
+			if (!reader) {
 				const samples = new Float32Array(Math.ceil((chunkEnd - chunkStart) * MIX_SAMPLE_RATE));
 				for (let i = 0; i < samples.length; i++)
-					samples[i] = timerToneSample(chunkStart + i / MIX_SAMPLE_RATE, entry.tone);
+					samples[i] = timerToneSample(chunkStart + i / MIX_SAMPLE_RATE, entry.tone!);
 				decoded = { channels: [samples], sampleRate: MIX_SAMPLE_RATE };
-			} else
-				decoded = await decodeSourceSlice(
-					blob!,
-					chunkStart,
-					chunkEnd,
-					signal,
-					entry.audioStreamIndex
-				);
+			} else decoded = await reader.read(chunkStart, chunkEnd);
 		} catch (error) {
 			if (isAbortError(error)) throw error;
 			throw new Error('A timeline clip could not be decoded.', {
@@ -652,6 +611,7 @@ export async function* mixAudioWindows(
 				trackAliases: p.entry.duckTrackAliases ?? (p.entry.trackId ? [p.entry.trackId] : undefined)
 			})
 	);
+	const sources = new MixSources();
 	try {
 		for (let windowStart = 0; windowStart < totalSamples; windowStart += MIX_WINDOW_SAMPLES) {
 			throwIfAborted(signal, 'Export cancelled.');
@@ -659,33 +619,41 @@ export async function* mixAudioWindows(
 			const windowLength = windowEnd - windowStart;
 			diagnostics?.onOutputWindow?.(windowLength);
 			const mix = [new Float32Array(windowLength), new Float32Array(windowLength)];
-			for (let idx = 0; idx < prepared.length; idx++) {
-				const current = prepared[idx]!;
-				const overlapStart = Math.max(windowStart, current.startSample);
-				const overlapEnd = Math.min(windowEnd, current.endSample);
-				if (overlapEnd <= overlapStart) continue;
-				current.reader ??= new EntryAudioReader(
-					streamEntryAudio(current.entry, signal, diagnostics)
+			// Clips that sound at the same time decode at the same time.
+			const overlaps = await Promise.all(
+				prepared.map(async (current) => {
+					const startSample = Math.max(windowStart, current.startSample);
+					const endSample = Math.min(windowEnd, current.endSample);
+					if (endSample <= startSample) return null;
+					current.reader ??= new EntryAudioReader(
+						streamEntryAudio(current.entry, sources, signal, diagnostics)
+					);
+					const entryOffset = startSample - current.startSample;
+					if (current.reader.position < entryOffset) {
+						await current.reader.discard(entryOffset - current.reader.position);
+					}
+					if (current.reader.position !== entryOffset) {
+						throw new Error('Audio mix state advanced past its timeline position.');
+					}
+					const channels = await current.reader.take(endSample - startSample);
+					if (endSample === current.endSample) {
+						await current.reader.close();
+						current.reader = null;
+					}
+					return { channels, startSample };
+				})
+			);
+			overlaps.forEach((overlap, index) => {
+				if (!overlap) return;
+				addToMix(
+					mix,
+					overlap.startSample - windowStart,
+					overlap.channels,
+					prepared[index]!.automation,
+					compiledDucks[index]!,
+					overlap.startSample
 				);
-				const entryOffset = overlapStart - current.startSample;
-				if (current.reader.position < entryOffset) {
-					await current.reader.discard(entryOffset - current.reader.position);
-				}
-				if (current.reader.position !== entryOffset) {
-					throw new Error('Audio mix state advanced past its timeline position.');
-				}
-				const overlapLength = overlapEnd - overlapStart;
-				const channels = await current.reader.take(overlapLength);
-				const windowOffset = overlapStart - windowStart;
-				for (let sample = 0; sample < overlapLength; sample++) {
-					const timelineSample = overlapStart + sample;
-					const baseGain = current.automation.gainAt(timelineSample);
-					const duckGain = compiledDucks[idx]!.gainAt(timelineSample / MIX_SAMPLE_RATE);
-					const gain = baseGain * duckGain;
-					mix[0]![windowOffset + sample]! += (channels[0]![sample] ?? 0) * gain;
-					mix[1]![windowOffset + sample]! += (channels[1]![sample] ?? 0) * gain;
-				}
-			}
+			});
 			for (const channel of mix) {
 				for (let sample = 0; sample < channel.length; sample++) {
 					if (Math.abs(channel[sample]!) > 1) channel[sample] = Math.tanh(channel[sample]!);
@@ -699,6 +667,7 @@ export async function* mixAudioWindows(
 		}
 	} finally {
 		await Promise.all(prepared.map((entry) => entry.reader?.close()));
+		await sources.dispose();
 	}
 }
 

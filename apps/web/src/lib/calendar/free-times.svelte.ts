@@ -10,6 +10,23 @@ import { queryClient } from '#lib/query/client.ts';
 import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 import { ui } from '#lib/stores/ui.svelte.ts';
 
+/** The first posting time no post holds on one local day, as "HH:MM". */
+export async function firstFreeTime(
+	workspaceId: string,
+	day: string,
+	randomDelayMinutes: number
+): Promise<string | undefined> {
+	const times = await queryClient.query(
+		freePostingTimesQueryOptions(schedulingQueryAPI, workspaceId, {
+			from: day,
+			to: day,
+			randomDelayMinutes
+		})
+	);
+	const earliest = Date.now() + randomDelayMinutes * 60_000;
+	return times.find(({ at }) => isFutureSchedule(at, earliest))?.time;
+}
+
 interface FreeTimesRequest extends FreePostingTimesInput {
 	workspaceId: string;
 	enabled: boolean;

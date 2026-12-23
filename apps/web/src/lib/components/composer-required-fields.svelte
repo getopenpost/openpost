@@ -137,6 +137,7 @@
 					>
 				</div>
 				<AppSelect
+					id="required-{account.id}-output_profile"
 					value=""
 					options={(capability.available_formats ?? [])
 						.filter((format) => format.compatible)
@@ -158,6 +159,7 @@
 				{#if setting.type === 'boolean'}
 					<label class="flex min-h-11 items-center gap-3">
 						<Checkbox
+							id="required-{account.id}-{setting.key}"
 							checked={valuesByAccount[account.id]?.[setting.key] === true}
 							onCheckedChange={(checked) => onChange(account, setting.key, checked)}
 						/>
@@ -185,6 +187,7 @@
 								setting.control === 'remote_picker' ? optionErrorsByAccount[account.id] : ''}
 							<div class="w-full sm:w-auto sm:shrink-0">
 								<AppSelect
+									id="required-{account.id}-{setting.key}"
 									value={valueAsString(account.id, setting.key)}
 									options={optionsFor(account.id, setting)}
 									placeholder={m.preview_choose_one()}

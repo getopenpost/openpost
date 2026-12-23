@@ -8896,5 +8896,10 @@
 	"review_send_again": "Send again",
 	"review_answer_now": "Open review",
 	"review_copy_failed": "Couldn’t copy the link. Try again.",
-	"review_client_fallback": "Your client"
+	"review_client_fallback": "Your client",
+	"compose_not_saved_retry": "Not saved. Try again",
+	"compose_connection_retrying": "Could not reach OpenPost. Trying again.",
+	"compose_plan_until_issue": "This stays a draft until you fix this: {issue}",
+	"compose_plan_until_issues": "This stays a draft until you fix this and {count} more: {issue}",
+	"compose_go_to_issue": "Show me"
 }

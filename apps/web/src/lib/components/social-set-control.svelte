@@ -21,6 +21,7 @@
 	import { Input } from '@openpost/ui/components/input';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { accountCountLabel } from '#lib/calendar/account-count.ts';
 
@@ -141,8 +142,7 @@
 			sets = loadedSets;
 		} catch (cause) {
 			if (requestSequence !== loadSequence || workspaceId !== requestedWorkspace) return;
-			loadError =
-				cause instanceof Error && cause.message ? cause.message : m.social_set_load_failed();
+			loadError = toUserMessage(cause, m.social_set_load_failed());
 			return;
 		} finally {
 			if (requestSequence === loadSequence && workspaceId === requestedWorkspace) loading = false;
@@ -177,6 +177,11 @@
 			account.account_id ||
 			getPlatformName(account.platform)
 		);
+	}
+
+	// On touch, focusing the search would raise the keyboard over the accounts.
+	function keepKeyboardClosed(event: Event) {
+		if (window.matchMedia('(pointer: coarse)').matches) event.preventDefault();
 	}
 
 	function openManager() {
@@ -215,40 +220,42 @@
 					type="button"
 					variant="outline"
 					size="sm"
-					class="h-11 max-w-[min(22rem,70vw,100%)] gap-2 px-2.5 md:h-9"
+					class="h-11 max-w-[min(22rem,70vw,100%)] gap-2 px-2.5 md:h-9 max-md:justify-start max-md:overflow-hidden"
 					aria-label={`${mode === 'filter' ? m.analytics_account_filter() : m.common_accounts()}: ${mode === 'filter' ? destinationLabel : destinationAccessibleValue}`}
 					disabled={disabled || (loading && accounts.length === 0 && sets.length === 0)}
 					data-testid="composer-account-control"
 				>
-					<span
-						class={[
-							'isolate flex shrink-0 items-center -space-x-1',
-							!showsAccountCount && 'max-sm:[&>*:not(:first-child)]:hidden'
-						]}
-						aria-hidden="true"
-					>
-						{#each selectedAccounts.slice(0, 3) as account (account.id)}
-							<SocialAccountAvatar
-								name={accountLabel(account)}
-								platform={account.platform}
-								avatarUrl={account.account_avatar_url}
-								size="sm"
-								class="ring-1 ring-background"
-								data-testid="composer-account-icon"
-							/>
-						{/each}
-						{#if selectedAccounts.length > 3}
-							<span class="z-10 ms-2 text-xs font-medium text-muted-foreground"
-								>+{selectedAccounts.length - 3}</span
-							>
-						{/if}
-					</span>
+					{#if selectedAccounts.length > 0}
+						<span
+							class={[
+								'isolate flex shrink-0 items-center -space-x-1',
+								!showsAccountCount && 'max-sm:[&>*:not(:first-child)]:hidden'
+							]}
+							aria-hidden="true"
+						>
+							{#each selectedAccounts.slice(0, 3) as account (account.id)}
+								<SocialAccountAvatar
+									name={accountLabel(account)}
+									platform={account.platform}
+									avatarUrl={account.account_avatar_url}
+									size="sm"
+									class="ring-1 ring-background"
+									data-testid="composer-account-icon"
+								/>
+							{/each}
+							{#if selectedAccounts.length > 3}
+								<span class="z-10 ms-2 text-xs font-medium text-muted-foreground"
+									>+{selectedAccounts.length - 3}</span
+								>
+							{/if}
+						</span>
+					{/if}
 					<span class={['min-w-0 truncate', showsAccountCount && 'max-sm:sr-only']}
 						>{destinationLabel}</span
 					>
 					{#if selectedSet?.is_default}
 						<span
-							class="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
+							class="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground max-sm:hidden"
 							>{m.social_set_default()}</span
 						>
 					{/if}
@@ -259,6 +266,7 @@
 		<Popover.Content
 			class="social-set-picker flex max-h-[min(40rem,var(--bits-popover-content-available-height,85dvh))] w-[36rem] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-1.5"
 			align="start"
+			onOpenAutoFocus={keepKeyboardClosed}
 		>
 			<div class="shrink-0 space-y-2 px-2 py-1">
 				<div>

@@ -142,7 +142,7 @@
 	} from '#lib/text-cards.ts';
 	import WorkspaceSetupGuide from './workspace-setup-guide.svelte';
 	import { formatSocialAccountName, getPlatformKey } from '#lib/utils.ts';
-	import { CalendarDate, isEqualDay } from '@internationalized/date';
+	import { CalendarDate } from '@internationalized/date';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { ui, type PendingPrompt, type RepurposeHandoff } from '#lib/stores/ui.svelte.ts';
 	import ReorderList from '#lib/components/reorder-list.svelte';
@@ -185,7 +185,9 @@
 		composerDestinationSettings,
 		invalidateDependentDestinationSettings
 	} from './compose/destination-options';
-	import { nextSlotChoice } from './compose/schedule-slots';
+	import { nextSlotChoice, pickerTimes } from './compose/schedule-slots';
+	import { isTemporaryFailure, RetryLater } from './compose/retry-later';
+	import { firstFreeTime } from '#lib/calendar/free-times.svelte.ts';
 	import {
 		isSchedulableInstant,
 		workspaceClock,
@@ -587,6 +589,12 @@
 	// The last failed draft save. Only this error clears when a later save works; one about
 	// something the person asked for stays until they act on it.
 	let saveError = '';
+	/** The newest draft save failed. It runs again by itself when the reason can pass. */
+	let saveFailed = $state(false);
+	const saveRetry = new RetryLater(() => {
+		if (isSubmitting || isSaving) saveRetry.schedule();
+		else resumePendingSave();
+	});
 	let success = $state('');
 	let activationPublicationID = $state('');
 	let draftConflict = $state<DraftConflictProblem | null>(null);
@@ -829,32 +837,6 @@
 
 	const scheduleTimezoneLabel = $derived(workspaceCtx.settings.timezone || 'UTC');
 
-	const allTimeSlots = $derived.by(() => {
-		const start = workspaceCtx.settings.slot_start_hour;
-		const end = workspaceCtx.settings.slot_end_hour;
-		const interval = workspaceCtx.settings.slot_interval_minutes;
-		const slots: string[] = [];
-		if (!Number.isInteger(interval) || interval < 1) return slots;
-		for (let minutes = start * 60; minutes <= end * 60; minutes += interval) {
-			const hour = Math.floor(minutes / 60);
-			const minute = minutes % 60;
-			slots.push(`${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`);
-		}
-		return slots;
-	});
-
-	function slotsForDate(date: CalendarDate): string[] {
-		const validSlots = allTimeSlots.filter((slot) =>
-			Boolean(workspaceScheduleToISO(date, slot, scheduleTimezoneLabel))
-		);
-		if (!isEqualDay(date, workspaceClock(scheduleTimezoneLabel).date)) return validSlots;
-		const currentMinutes = workspaceClock(scheduleTimezoneLabel).minutes;
-		return validSlots.filter((slot) => {
-			const [hours, minutes] = slot.split(':').map(Number);
-			return hours * 60 + minutes > currentMinutes;
-		});
-	}
-
 	const activePost = $derived(posts[activePostIndex] ?? posts[0]);
 	const isThread = $derived(posts.length > 1);
 	const hasContent = $derived(hasAnyContent(posts));
@@ -877,6 +859,7 @@
 			((hasContent || Boolean(lastSavedSnapshot)) && getSaveSnapshot() !== lastSavedSnapshot) ||
 			Boolean(draftConflict)
 	);
+	const draftNotSaved = $derived(saveFailed && hasContent && composerWorkspaceStateDirty);
 	// A quiet check stays after "Saved" fades, until the next change.
 	const draftIsSaved = $derived(Boolean(publicationId) && !composerWorkspaceStateDirty);
 
@@ -1131,10 +1114,16 @@
 	const immediate = $derived(deliveryState('publish_immediate'));
 	const scheduled = $derived(deliveryState('publish_scheduled'));
 	const canQuickSchedule = $derived(scheduled.enabled && selectedWorkspaceSettingsReady);
+	// Why nobody knows yet whether the accounts can publish.
+	const readinessWait = $derived.by(() => {
+		if (capabilityResolver.resolveFailure === 'retrying') return m.compose_connection_retrying();
+		if (capabilityResolver.resolveFailure) return m.compose_load_readiness_failed();
+		return m.common_loading();
+	});
 	const publishDisabledReason = $derived.by(() => {
 		if (hasNoAccounts) return m.compose_needs_connected_account();
 		if (selectedAccounts.length === 0) return m.compose_publish_needs_destination();
-		if (!capabilityResolver.capabilityReadinessKnown) return m.common_loading();
+		if (!capabilityResolver.capabilityReadinessKnown) return readinessWait;
 		if (immediate.reasons.length === 1) return immediate.reasons[0];
 		if (immediate.reasons.length > 1)
 			return m.compose_fix_issues_to_publish({ count: immediate.reasons.length });
@@ -1143,8 +1132,7 @@
 	const scheduleDisabledReason = $derived.by(() => {
 		if (hasNoAccounts) return m.compose_needs_connected_account();
 		if (selectedAccounts.length === 0) return m.compose_schedule_needs_destination();
-		if (scheduled.enabled || !capabilityResolver.capabilityReadinessKnown)
-			return m.common_loading();
+		if (scheduled.enabled || !capabilityResolver.capabilityReadinessKnown) return readinessWait;
 		if (scheduled.reasons.length === 1) return scheduled.reasons[0];
 		if (scheduled.reasons.length > 1)
 			return m.compose_fix_issues_to_schedule({ count: scheduled.reasons.length });
@@ -1158,8 +1146,15 @@
 		if (selectedAccounts.length === 0)
 			return { mode: 'plan' as const, note: m.compose_plan_until_account() };
 		if (!capabilityResolver.capabilityReadinessKnown)
-			return { mode: 'blocked' as const, note: m.common_loading() };
-		return { mode: 'plan' as const, note: m.compose_plan_until_fixed() };
+			return { mode: 'blocked' as const, note: readinessWait };
+		const [first, ...others] = scheduled.reasons;
+		if (!first) return { mode: 'plan' as const, note: m.compose_plan_until_fixed() };
+		return {
+			mode: 'plan' as const,
+			note: others.length
+				? m.compose_plan_until_issues({ issue: first, count: others.length })
+				: m.compose_plan_until_issue({ issue: first })
+		};
 	});
 
 	const canSaveEditedPost = $derived(
@@ -1255,19 +1250,31 @@
 		return Array.from(options).sort((a, b) => a - b);
 	});
 
-	function applyInitialScheduleDate(dateParam: string | null, timeParam: string | null) {
+	async function applyInitialScheduleDate(dateParam: string | null, timeParam: string | null) {
 		const date = parseScheduleDateParam(dateParam);
 		if (!date) return;
 		if (date.compare(workspaceClock(scheduleTimezoneLabel).date) < 0) {
 			error = m.compose_schedule_future();
 			return;
 		}
+		let time = timeParam && /^([01]\d|2[0-3]):[0-5]\d$/.test(timeParam) ? timeParam : undefined;
+		if (!time) {
+			const workspaceId = selectedWorkspaceId;
+			const context = appliedInitialContextKey;
+			time = await firstFreeTime(workspaceId, date.toString(), effectiveRandomDelayMinutes).catch(
+				() => undefined
+			);
+			if (
+				composerDestroyed ||
+				selectedWorkspaceId !== workspaceId ||
+				appliedInitialContextKey !== context
+			)
+				return;
+			// A full day still opens on that day, at the first time its posting hours allow.
+			time ??= pickerTimes(date, workspaceCtx.settings, scheduleTimezoneLabel)[0] ?? '09:00';
+		}
 		selectedDate = date;
-
-		selectedTime =
-			timeParam && /^([01]\d|2[0-3]):[0-5]\d$/.test(timeParam)
-				? timeParam
-				: (slotsForDate(date)[0] ?? allTimeSlots[0] ?? '09:00');
+		selectedTime = time;
 	}
 
 	async function ensureComposerWorkspace(workspaceId: string) {
@@ -1349,7 +1356,7 @@
 			await loadAccounts(selectedWorkspaceId, accountParams, true);
 		}
 
-		applyInitialScheduleDate(dateParam, timeParam);
+		await applyInitialScheduleDate(dateParam, timeParam);
 	}
 
 	async function applyRepurposeHandoff(handoff: RepurposeHandoff) {
@@ -2032,7 +2039,11 @@
 		}
 		const pasteUploadIssue = composerMedia.pasteMediaUploadIssue();
 		if (pasteUploadIssue) blockers.push({ message: pasteUploadIssue });
-		if (capabilityResolver.capabilityResolveError)
+		// A lost connection is not something to fix in the post.
+		if (
+			capabilityResolver.resolveFailure === 'refused' &&
+			capabilityResolver.capabilityResolveError
+		)
 			blockers.push({ message: capabilityResolver.capabilityResolveError });
 		if (composerMedia.fittingImageId) blockers.push({ message: m.common_preparing_image() });
 		return blockers;
@@ -2232,6 +2243,22 @@
 		target?.focus({ preventScroll: true });
 	}
 
+	// An account's preview loads after its tab opens and pushes what follows it down. Any input
+	// from the author ends this, so it never scrolls against them.
+	function keepInViewWhileLoading(target: HTMLElement) {
+		const column = target.closest('[data-testid="composer-notes"]')?.parentElement;
+		if (!column) return;
+		const done = new AbortController();
+		const observer = new ResizeObserver(() =>
+			target.scrollIntoView({ block: 'center', behavior: 'instant' })
+		);
+		observer.observe(column);
+		done.signal.addEventListener('abort', () => observer.disconnect());
+		for (const type of ['pointerdown', 'wheel', 'keydown'])
+			window.addEventListener(type, () => done.abort(), { signal: done.signal, passive: true });
+		setTimeout(() => done.abort(), 2000);
+	}
+
 	// A new post is for writing, so on desktop the cursor is already in the editor. Touch keeps
 	// the keyboard closed, and anyone already typing elsewhere keeps their place.
 	$effect(() => {
@@ -2270,6 +2297,17 @@
 		const account = issue.accountId
 			? selectedAccounts.find((candidate) => candidate.id === issue.accountId)
 			: null;
+		// A choice the composer already asks for under the post is made there, on the account's tab.
+		if (account && issue.field) {
+			activeVariantAccountId = account.id;
+			await tick();
+			const asked = document.getElementById(`required-${account.id}-${issue.field}`);
+			if (asked) {
+				focusIssueTarget(asked);
+				keepInViewWhileLoading(asked);
+				return;
+			}
+		}
 		const destinationSetting =
 			account && issue.field
 				? visibleSettings(account).find((setting) => setting.key === issue.field)
@@ -2445,7 +2483,8 @@
 		return getVariantMediaIds(activeVariantAccountId, post.key) ?? post.mediaIds;
 	}
 
-	function clearAutoSaveTimer() {
+	function clearAutoSaveTimer(keepRetry = false) {
+		if (!keepRetry) saveRetry.cancel();
 		if (autoSaveTimer) {
 			clearTimeout(autoSaveTimer);
 			autoSaveTimer = null;
@@ -2633,6 +2672,8 @@
 		composerMedia.pasteMediaUploadQueue.reset();
 		linkTracking.reset();
 		clearAutoSaveTimer();
+		saveRetry.reset();
+		saveFailed = false;
 		ai.generationUndo = null;
 		ai.latestGenerationUndo = null;
 		ai.aiAppliedResult = null;
@@ -2687,6 +2728,8 @@
 		composerMedia.pasteMediaUploadQueue.reset();
 		linkTracking.reset();
 		clearAutoSaveTimer();
+		saveRetry.reset();
+		saveFailed = false;
 		ai.generationUndo = null;
 		ai.latestGenerationUndo = null;
 		ai.aiAppliedResult = null;
@@ -2880,7 +2923,7 @@
 		);
 		document.addEventListener('visibilitychange', handleVisibilityChange);
 		window.addEventListener('pagehide', handlePageHide);
-		const stopSaveRecovery = onSaveRecovery(resumePendingSave);
+		const stopSaveRecovery = onSaveRecovery(retrySaveNow);
 		void (async () => {
 			await initializeComposer();
 			// Pick up a workspace-switch notice stashed by the pre-remount instance.
@@ -3210,6 +3253,8 @@
 		unsubscribeComposerSession = null;
 		composerSession = null;
 		clearAutoSaveTimer();
+		saveRetry.reset();
+		saveFailed = false;
 		ai.resetForWorkspaceChange();
 		saveGeneration += 1;
 		nextSlotRequestSequence += 1;
@@ -3465,7 +3510,7 @@
 			if (!hasContent) return;
 			const snapshot = getSaveSnapshot();
 			if (snapshot !== lastSavedSnapshot) {
-				saveDraft();
+				saveDraft({ background: true });
 			}
 		}, 2000);
 	}
@@ -3475,6 +3520,8 @@
 			saveAsCopy?: boolean;
 			scheduledAt?: string | null;
 			allowEmpty?: boolean;
+			/** Nobody is waiting for this save, so a passing failure only shows beside the title. */
+			background?: boolean;
 		} = {}
 	): Promise<string | null> {
 		return saveDraftNow(options);
@@ -3497,6 +3544,7 @@
 		saveAsCopy?: boolean;
 		scheduledAt?: string | null;
 		allowEmpty?: boolean;
+		background?: boolean;
 	}): Promise<string | null> {
 		if (!selectedWorkspaceId || (!hasContent && !options.allowEmpty)) return null;
 
@@ -3512,6 +3560,7 @@
 		if (get(auth).sessionExpired) return null;
 		clearSavedIndicator();
 		isSaving = true;
+		saveRetry.cancel();
 		if (error === saveError) error = '';
 
 		try {
@@ -3546,6 +3595,10 @@
 			refreshSavedTextCardPreviews();
 			draftConflict = null;
 			lastSavedSnapshot = snapshot;
+			saveFailed = false;
+			saveRetry.reset();
+			// The server answers again, so a check that waits for it need not wait longer.
+			capabilityResolver.retryNow();
 			showSavedIndicator();
 			const previousScheduleAt = lastSavedScheduleAt;
 			lastSavedScheduleAt = proposedSchedule ?? '';
@@ -3565,11 +3618,17 @@
 			console.error('Failed to save text post draft:', cause);
 			if (
 				saveMutationViewIsCurrent(mutationSession, generation, workspaceId) &&
-				!get(auth).sessionExpired &&
-				// The offline notice already explains it, and the text saves on reconnect.
-				navigator.onLine
+				!get(auth).sessionExpired
 			) {
-				error = saveError = toUserMessage(cause, m.compose_save_draft_failed());
+				const temporary = isTemporaryFailure(cause);
+				if (autoSavesDraft) {
+					saveFailed = true;
+					if (temporary) saveRetry.schedule();
+				}
+				// The offline notice already explains it, and the text saves on reconnect.
+				if (navigator.onLine && !(temporary && options.background)) {
+					error = saveError = toUserMessage(cause, m.compose_save_draft_failed());
+				}
 			}
 			return null;
 		} finally {
@@ -3651,7 +3710,12 @@
 			if (error === saveError && !isSaving) error = '';
 			return;
 		}
-		void saveDraft();
+		void saveDraft({ background: true });
+	}
+
+	function retrySaveNow() {
+		capabilityResolver.retryNow();
+		resumePendingSave();
 	}
 
 	function publicationDateKeys(...timestamps: Array<string | null | undefined>) {
@@ -3980,7 +4044,8 @@
 
 	async function publish(publishNow: boolean = false, fromDialog = false) {
 		const launchpad = document.activeElement?.getBoundingClientRect();
-		clearAutoSaveTimer();
+		// Publishing can stop before it saves, so a failed save still tries again.
+		clearAutoSaveTimer(true);
 		error = submissionError();
 		success = '';
 		deliveryFeedback = [];
@@ -4623,10 +4688,10 @@
 		const timeZone = scheduleTimezoneLabel;
 		suggestingSlot = true;
 		try {
-			const { data, error: err } = await client.GET('/posting-schedules/next-slot', {
-				params: {
-					query: { workspace_id: workspaceId }
-				}
+			// Read again, so a slot taken since the button was drawn is never reused.
+			const data = await queryClient.query({
+				...nextPostingSlotQueryOptions(schedulingQueryAPI, workspaceId),
+				staleTime: 0
 			});
 			if (
 				requestSequence !== nextSlotRequestSequence ||
@@ -4635,7 +4700,6 @@
 			) {
 				return false;
 			}
-			if (err) throw err;
 			const slot = nextSlotChoice(data, timeZone);
 			if (slot) {
 				selectedDate = slot.date;
@@ -5598,6 +5662,9 @@
 		<SaveIndicator
 			saving={isSaving}
 			saved={savedIndicatorVisible || draftIsSaved}
+			failed={draftNotSaved}
+			failedLabel={m.compose_not_saved_retry()}
+			onRetry={retrySaveNow}
 			iconOnly={phoneLayout.current && !isSaving && !savedIndicatorVisible}
 			savingLabel={m.common_saving()}
 			savedLabel={m.image_editor_saved()}
@@ -5724,8 +5791,9 @@
 		</div>
 
 		<div class="flex items-center gap-1 md:flex-wrap md:gap-2">
-			{@render validationMenu()}
-			{#if phoneLayout.current && sidePreviewAccount}
+			<!-- On a phone, issues and the preview make room for the message that the draft is not saved. -->
+			{#if !(phoneLayout.current && draftNotSaved)}{@render validationMenu()}{/if}
+			{#if phoneLayout.current && sidePreviewAccount && !draftNotSaved}
 				<Button
 					type="button"
 					variant="ghost"
@@ -5782,13 +5850,16 @@
 				bind:open={showScheduleDialog}
 				bind:selectedDate
 				bind:selectedTime
-				pickerTimes={slotsForDate}
+				pickerTimes={(day) => pickerTimes(day, workspaceCtx.settings, scheduleTimezoneLabel)}
 				timezone={scheduleTimezoneLabel}
 				weekStartsOn={workspaceCtx.weekStartsOn}
 				submitting={isSubmitting}
 				mode={schedulePlan.mode}
 				note={schedulePlan.note}
 				onConnect={hasNoAccounts && canConnectAccounts ? connectFromSchedule : undefined}
+				onFix={schedulePlan.mode === 'plan' && scheduled.reasons.length
+					? focusFirstBlocker
+					: undefined}
 				bind:randomDelayOverride
 				randomDelayOptions={randomDelaySelectOptions}
 				defaultRandomDelayMinutes={workspaceCtx.settings.random_delay_minutes}
@@ -5827,7 +5898,7 @@
 			actionLabel={m.common_retry()}
 			onAction={() => void loadAccounts(selectedWorkspaceId, accountRetryIds, true)}
 		/>
-	{:else if capabilityResolver.capabilityResolveError}
+	{:else if capabilityResolver.capabilityResolveError && !(draftNotSaved && capabilityResolver.resolveFailure === 'retrying')}
 		<AppToast
 			message={capabilityResolver.capabilityResolveError}
 			tone="error"

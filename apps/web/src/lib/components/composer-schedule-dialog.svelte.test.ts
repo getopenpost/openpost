@@ -149,3 +149,13 @@ it('stays open with the reason until the post is scheduled, and puts the old tim
 	await expect.poll(() => page.getByRole('dialog').elements()).toHaveLength(0);
 	expect(saved()).toBe('2099-07-22 10:00');
 });
+
+it('leads to the problem with the chosen time kept', async () => {
+	const onFix = vi.fn(() => {});
+	const { saved } = open({ mode: 'plan', note: 'Instagram needs a picture.', onFix });
+	await typed.fill('2099-07-22T09:00');
+	await page.getByRole('button', { name: 'Show me', exact: true }).click();
+	await expect.poll(() => onFix.mock.calls.length).toBe(1);
+	expect(saved()).toBe('2099-07-22 09:00');
+	await expect.element(page.getByTestId('schedule-dialog-shell')).not.toBeInTheDocument();
+});

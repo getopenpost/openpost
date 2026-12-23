@@ -134,7 +134,9 @@
 	<div class="flex items-baseline justify-between gap-3">
 		<SectionHeading id="analytics-posts-heading">{m.analytics_what_worked()}</SectionHeading>
 		<span class="text-xs text-muted-foreground"
-			>{byEngagement ? m.analytics_summary_engagement() : m.analytics_visibility()}</span
+			>{m.analytics_since_published({
+				measure: byEngagement ? m.analytics_summary_engagement() : m.analytics_visibility()
+			})}</span
 		>
 	</div>
 	{#if rows.length === 0}

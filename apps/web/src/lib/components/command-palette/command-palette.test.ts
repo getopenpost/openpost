@@ -279,6 +279,13 @@ describe('post search', () => {
 			).toBe(true);
 			expect(postMatchesSearch(post({ source_text: 'Product defaults' }), 'launch')).toBe(false);
 		});
+
+		it('finds a half remembered post by words that are apart, out of order or unaccented', () => {
+			const draft = post({ source_text: 'A restaurant in Graça asked for plates in September' });
+			expect(postMatchesSearch(draft, 'restaurant plates')).toBe(true);
+			expect(postMatchesSearch(draft, 'plates graca')).toBe(true);
+			expect(postMatchesSearch(draft, 'restaurant bowls')).toBe(false);
+		});
 	});
 
 	describe('post palette items', () => {

@@ -402,7 +402,8 @@
 			url.searchParams.delete('from');
 			url.searchParams.delete('to');
 		}
-		goto(url, { shallow: true, replace: true, state: page.state });
+		// A shallow change would leave the old range behind Back.
+		void goto(url, { replace: true, reset: false, state: page.state });
 	}
 
 	function combineAnalyticsPages(pages: AnalyticsOverview[]): AnalyticsOverview | null {

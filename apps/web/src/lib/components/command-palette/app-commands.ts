@@ -4,7 +4,7 @@ import { showToast } from '#lib/toast.ts';
 import { resolveAppPath } from '#lib/app-path.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { ui } from '#lib/stores/ui.svelte.ts';
-import { FEEDBACK_SHORTCUT } from '#lib/shortcuts.ts';
+import { FEEDBACK_SHORTCUT, QUICK_NOTE_SHORTCUT } from '#lib/shortcuts.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import { publicationView } from '#lib/stores/publication-view.svelte.ts';
 import {
@@ -12,6 +12,7 @@ import {
 	ownsAnyOrganization,
 	settingsDestinationIcons
 } from '#lib/settings-navigation.ts';
+import { quickNote } from '#lib/scratchpad/quick-note-state.svelte.ts';
 import { workflowDraftCreation } from '#lib/workflows/api.ts';
 import type { Workspace } from '#lib/api/client.ts';
 import type { UnsavedChangesContext } from '#lib/unsaved-changes.svelte.ts';
@@ -247,6 +248,18 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 						icon: 'compose',
 						run: newPost
 					},
+					...(context.shellDialogs()
+						? [
+								{
+									id: 'create:note',
+									label: m.create_work_new(),
+									icon: 'idea',
+									keywords: [m.scratchpad_title(), m.common_ideas()],
+									shortcut: QUICK_NOTE_SHORTCUT,
+									run: () => void (quickNote.open = true)
+								} satisfies CommandPaletteItem
+							]
+						: []),
 					{
 						id: 'create:plan-draft',
 						label: m.command_palette_plan_draft(),

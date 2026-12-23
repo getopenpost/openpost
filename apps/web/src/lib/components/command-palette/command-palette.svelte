@@ -10,6 +10,7 @@
 	import { createAppCommandProvider } from './app-commands';
 	import { registerPostCommands } from './recent-posts-commands.svelte';
 	import { paletteScore } from './palette-score';
+	import QuickNote from '#lib/scratchpad/quick-note.svelte';
 	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
 	import type { PlannableDraft } from '#lib/calendar/draft-plan.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -227,3 +228,5 @@
 	draft={draftToPlan}
 	timeZone={workspaceCtx.settings.timezone || 'UTC'}
 />
+
+{#if shellDialogs && workspaceCtx.currentWorkspace?.can_edit}<QuickNote />{/if}

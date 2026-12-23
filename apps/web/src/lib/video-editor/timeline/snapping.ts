@@ -30,6 +30,8 @@ export interface SnapTarget {
 	frame: number;
 	type: SnapTargetType;
 	itemId?: string;
+	/** The outgoing clip, for the target in the middle of a transition. */
+	fromItemId?: string;
 	markerId?: string;
 }
 
@@ -40,6 +42,12 @@ export interface SnapResult {
 }
 
 const sortedSnapTargets = new WeakSet<SnapTarget[]>();
+
+export function sortSnapTargets(targets: SnapTarget[]): SnapTarget[] {
+	targets.sort((left, right) => left.frame - right.frame);
+	sortedSnapTargets.add(targets);
+	return targets;
+}
 
 export function calculateAdaptiveSnapThreshold(
 	zoomLevel: number,
@@ -58,15 +66,24 @@ export function calculateAdaptiveSnapThreshold(
 	);
 }
 
-function generateGridSnapPoints(
+let cachedGridKey = '';
+let cachedGridTargets: SnapTarget[] = [];
+
+function getGridSnapTargets(
 	durationInFrames: number,
 	fps: number,
 	zoomLevel: number
-): number[] {
+): SnapTarget[] {
 	const intervalSeconds = zoomLevel > 2 ? 1 : zoomLevel > 0.5 ? 5 : 10;
 	const intervalFrames = Math.max(1, Math.round(intervalSeconds * fps));
-	const points: number[] = [];
-	for (let frame = 0; frame <= durationInFrames; frame += intervalFrames) points.push(frame);
+	const key = `${durationInFrames}:${intervalFrames}`;
+	if (key === cachedGridKey) return cachedGridTargets;
+	const points: SnapTarget[] = [];
+	for (let frame = 0; frame <= durationInFrames; frame += intervalFrames) {
+		points.push({ frame, type: 'grid' });
+	}
+	cachedGridKey = key;
+	cachedGridTargets = points;
 	return points;
 }
 
@@ -174,6 +191,7 @@ interface ItemSnapTargetOptions {
 	tracks: TimelineTrack[];
 	transitions: TimelineTransition[];
 	excludeItemIds?: string[];
+	itemById?: ReadonlyMap<string, TimelineItem>;
 }
 
 function buildItemSnapTargets(options: ItemSnapTargetOptions): SnapTarget[] {
@@ -183,7 +201,7 @@ function buildItemSnapTargets(options: ItemSnapTargetOptions): SnapTarget[] {
 			.filter((track) => track.visible !== false)
 			.map((track) => track.id)
 	);
-	const itemById = new Map(options.items.map((item) => [item.id, item]));
+	const itemById = options.itemById ?? new Map(options.items.map((item) => [item.id, item]));
 	const suppressEnd = new Set<string>();
 	const suppressStart = new Set<string>();
 	const targets: SnapTarget[] = [];
@@ -206,7 +224,8 @@ function buildItemSnapTargets(options: ItemSnapTargetOptions): SnapTarget[] {
 			targets.push({
 				frame: window.startFrame + Math.floor(window.durationInFrames / 2),
 				type: 'item-start',
-				itemId: to.id
+				itemId: to.id,
+				fromItemId: from.id
 			});
 		}
 	}
@@ -246,21 +265,91 @@ interface BuildSnapTargetsOptions extends TimelineNavigationSnapPointOptions {
 	zoomLevel: number;
 }
 
-export function buildSnapTargets(options: BuildSnapTargetsOptions): SnapTarget[] {
-	const targets = buildItemSnapTargets(options);
+interface CachedBaseSnapTargets {
+	tracks: TimelineTrack[];
+	transitions: TimelineTransition[];
+	markers: TimelineMarker[];
+	targets: SnapTarget[];
+}
 
-	for (const frame of generateGridSnapPoints(
-		options.durationInFrames,
-		options.fps,
-		options.zoomLevel
-	)) {
-		targets.push({ frame, type: 'grid' });
+const baseSnapTargetCache = new WeakMap<TimelineItem[], CachedBaseSnapTargets>();
+
+function getSortedBaseSnapTargets(options: TimelineNavigationSnapPointOptions): SnapTarget[] {
+	const cached = baseSnapTargetCache.get(options.items);
+	if (
+		cached &&
+		cached.tracks === options.tracks &&
+		cached.transitions === options.transitions &&
+		cached.markers === options.markers
+	) {
+		return cached.targets;
 	}
-	for (const marker of options.markers) {
+	const targets = buildItemSnapTargets({
+		items: options.items,
+		tracks: options.tracks,
+		transitions: options.transitions,
+		itemById: options.itemById
+	});
+	for (let i = 0; i < options.markers.length; i++) {
+		const marker = options.markers[i]!;
 		targets.push({ frame: marker.frame, type: 'marker', markerId: marker.id });
 	}
-	targets.push({ frame: options.currentFrame, type: 'playhead' });
 	targets.sort((left, right) => left.frame - right.frame);
+	baseSnapTargetCache.set(options.items, {
+		tracks: options.tracks,
+		transitions: options.transitions,
+		markers: options.markers,
+		targets
+	});
+	return targets;
+}
+
+function isExcludedTarget(target: SnapTarget, excluded: ReadonlySet<string>): boolean {
+	return (
+		(target.itemId !== undefined && excluded.has(target.itemId)) ||
+		(target.fromItemId !== undefined && excluded.has(target.fromItemId))
+	);
+}
+
+export function buildSnapTargets(options: BuildSnapTargetsOptions): SnapTarget[] {
+	const excluded =
+		options.excludeItemIds && options.excludeItemIds.length > 0
+			? new Set(options.excludeItemIds)
+			: null;
+	const base = getSortedBaseSnapTargets(options);
+	const gridTargets = getGridSnapTargets(options.durationInFrames, options.fps, options.zoomLevel);
+	// Merge already-sorted base targets, sorted grid points, and playhead in O(N).
+	const targets: SnapTarget[] = [];
+	const playheadFrame = options.currentFrame;
+	let playheadInserted = false;
+	let bi = 0;
+	let gi = 0;
+
+	const emitPlayheadBefore = (frame: number) => {
+		if (!playheadInserted && playheadFrame <= frame) {
+			targets.push({ frame: playheadFrame, type: 'playhead' });
+			playheadInserted = true;
+		}
+	};
+
+	while (bi < base.length || gi < gridTargets.length) {
+		while (bi < base.length && excluded && isExcludedTarget(base[bi]!, excluded)) bi++;
+		if (
+			bi < base.length &&
+			(gi >= gridTargets.length || base[bi]!.frame <= gridTargets[gi]!.frame)
+		) {
+			const next = base[bi++]!;
+			emitPlayheadBefore(next.frame);
+			targets.push(next);
+		} else if (gi < gridTargets.length) {
+			const next = gridTargets[gi++]!;
+			emitPlayheadBefore(next.frame);
+			targets.push(next);
+		}
+	}
+	if (!playheadInserted) {
+		targets.push({ frame: playheadFrame, type: 'playhead' });
+	}
 	sortedSnapTargets.add(targets);
 	return targets;
 }

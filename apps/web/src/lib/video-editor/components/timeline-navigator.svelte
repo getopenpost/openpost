@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { canvasThemeVersion } from '#lib/video-editor/timeline/canvas-theme.ts';
 	import { onDestroy, onMount } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
@@ -79,21 +80,72 @@
 		metrics.maxScrollLeft > 0 ? Math.round((scrollLeft / metrics.maxScrollLeft) * 100) : 0
 	);
 	const overviewBuckets = $derived(buildTimelineDensityBuckets(items, 256));
+	let overviewCanvas = $state<HTMLCanvasElement | null>(null);
+	let cachedTheme = -1;
+	let cachedClipColors: { audio: string; text: string; image: string; video: string } | null = null;
 
-	function bucketColor(item: TimelineItem): string {
-		switch (item.type) {
+	function resolveClipColors(node: HTMLElement) {
+		const theme = canvasThemeVersion();
+		if (cachedClipColors && cachedTheme === theme) return cachedClipColors;
+		const style = getComputedStyle(node);
+		cachedClipColors = {
+			audio: style.getPropertyValue('--video-editor-clip-audio').trim() || '#3b82f6',
+			text: style.getPropertyValue('--video-editor-clip-text').trim() || '#a855f7',
+			image: style.getPropertyValue('--video-editor-clip-image').trim() || '#10b981',
+			video: style.getPropertyValue('--video-editor-clip-video').trim() || '#f97316'
+		};
+		cachedTheme = theme;
+		return cachedClipColors;
+	}
+
+	function bucketColorFor(
+		colors: { audio: string; text: string; image: string; video: string },
+		type: TimelineItem['type']
+	): string {
+		switch (type) {
 			case 'audio':
-				return 'bg-[color-mix(in_oklch,var(--video-editor-clip-audio)_50%,transparent)]';
+				return colors.audio;
 			case 'text':
 			case 'subtitle':
-				return 'bg-[color-mix(in_oklch,var(--video-editor-clip-text)_52%,transparent)]';
+				return colors.text;
 			case 'image':
 			case 'shape':
-				return 'bg-[color-mix(in_oklch,var(--video-editor-clip-image)_50%,transparent)]';
+				return colors.image;
 			default:
-				return 'bg-[color-mix(in_oklch,var(--video-editor-clip-video)_50%,transparent)]';
+				return colors.video;
 		}
 	}
+
+	$effect(() => {
+		const canvas = overviewCanvas;
+		const buckets = overviewBuckets;
+		const width = Math.max(1, Math.round(trackWidth));
+		const frames = Math.max(1, contentFrames);
+		if (!canvas || width <= 0) return;
+		const height = 16;
+		if (canvas.width !== width) canvas.width = width;
+		if (canvas.height !== height) canvas.height = height;
+		const ctx = canvas.getContext('2d');
+		if (!ctx) return;
+		ctx.clearRect(0, 0, width, height);
+		if (buckets.length === 0) return;
+		const colors = resolveClipColors(canvas);
+		ctx.globalAlpha = 0.5;
+		let lastColor = '';
+		for (let i = 0; i < buckets.length; i++) {
+			const bucket = buckets[i]!;
+			const sample = bucket.items[0]!;
+			const color = bucketColorFor(colors, sample.type);
+			if (color !== lastColor) {
+				ctx.fillStyle = color;
+				lastColor = color;
+			}
+			const x = (bucket.from / frames) * width;
+			const w = Math.max(1, (bucket.durationInFrames / frames) * width);
+			ctx.fillRect(x, 2, w, height - 4);
+		}
+		ctx.globalAlpha = 1;
+	});
 
 	function flushPreview(): void {
 		animationFrame = null;
@@ -251,15 +303,22 @@
 
 	onMount(() => {
 		if (!trackNode) return;
-		trackWidth = trackNode.clientWidth;
+		// Let ResizeObserver deliver the initial width after first layout instead of
+		// forcing a synchronous layout via clientWidth during mount.
 		resizeObserver = new ResizeObserver(([entry]) => {
-			if (!entry || navigatorFrame !== null) return;
+			if (!entry) return;
+			const nextWidth = Math.round(entry.contentRect.width);
+			if (trackWidth === 0) {
+				if (nextWidth > 0) trackWidth = nextWidth;
+				return;
+			}
+			if (navigatorFrame !== null) return;
 			// trackWidth drives thumb/zoom math, which can toggle scrollbars and
 			// change the observed width again: round, coalesce, and skip equals.
 			navigatorFrame = requestAnimationFrame(() => {
 				navigatorFrame = null;
-				const nextWidth = Math.round(entry.contentRect.width);
-				if (nextWidth !== Math.round(trackWidth)) trackWidth = nextWidth;
+				const latestWidth = Math.round(entry.contentRect.width);
+				if (latestWidth !== Math.round(trackWidth)) trackWidth = latestWidth;
 			});
 		});
 		resizeObserver.observe(trackNode);
@@ -296,16 +355,11 @@
 		onclick={clickTrack}
 		onkeydown={onTrackKeydown}
 	>
-		{#each overviewBuckets as bucket (bucket.index)}
-			<span
-				class="pointer-events-none absolute inset-y-0.5 min-w-px rounded-[1px] {bucketColor(
-					bucket.items[0]!
-				)}"
-				style="left:{(bucket.from / Math.max(1, contentFrames)) *
-					100}%;width:{(bucket.durationInFrames / Math.max(1, contentFrames)) * 100}%"
-				aria-hidden="true"
-			></span>
-		{/each}
+		<canvas
+			bind:this={overviewCanvas}
+			class="pointer-events-none absolute inset-0 size-full"
+			aria-hidden="true"
+		></canvas>
 		<div
 			class="absolute top-0 z-10 flex h-full touch-none items-center justify-between rounded-sm border border-[var(--video-editor-border)] bg-[var(--video-editor-control-hover)]/80 focus-visible:border-[var(--video-editor-focus-border)] focus-visible:outline-none {dragTarget
 				? 'cursor-grabbing bg-[var(--video-editor-control-hover)]'

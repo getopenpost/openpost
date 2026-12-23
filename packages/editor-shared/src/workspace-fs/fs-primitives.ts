@@ -201,7 +201,7 @@ async function commitTmpFile(
 	tmpHandle: FileSystemFileHandle,
 	tmpName: string,
 	fileName: string,
-	json: string
+	payload: string | Uint8Array<ArrayBuffer>
 ): Promise<void> {
 	// SAFETY: move is feature-detected below before any call.
 	const movable = tmpHandle as MovableHandle;
@@ -221,11 +221,11 @@ async function commitTmpFile(
 		}
 	}
 
-	// Fallback: copy tmp → target, then remove tmp. Not atomic — a crash between
-	// the two closes leaves a torn target — but it is the only option available.
+	// Fallback: copy tmp -> target, then remove tmp. Not atomic - a crash between
+	// the two closes leaves a torn target - but it is the only option available.
 	const targetHandle = await parent.getFileHandle(fileName, { create: true });
 	const targetWritable = await targetHandle.createWritable();
-	await targetWritable.write(json);
+	await targetWritable.write(payload);
 	await targetWritable.close();
 	try {
 		await parent.removeEntry(tmpName);
@@ -253,6 +253,29 @@ export async function writeJsonAtomic<Document>(
 			await commitTmpFile(root, parent, tmpHandle, tmpName, fileName, json);
 
 			return json.length;
+		})
+	);
+}
+
+/** Atomic write of pre-serialized UTF-8 JSON bytes (e.g. encoded on a background worker). */
+export async function writeJsonBytesAtomic(
+	root: FileSystemDirectoryHandle,
+	segments: string[],
+	bytes: Uint8Array<ArrayBuffer>
+): Promise<number> {
+	return wrap('writeJsonBytesAtomic', () =>
+		withKeyLock(writeJsonAtomicLockKey(segments), async () => {
+			const { parent, fileName } = await resolveFileParent(root, segments, true);
+			const tmpName = `${fileName}.tmp`;
+
+			const tmpHandle = await parent.getFileHandle(tmpName, { create: true });
+			const writable = await tmpHandle.createWritable();
+			await writable.write(bytes);
+			await writable.close();
+
+			await commitTmpFile(root, parent, tmpHandle, tmpName, fileName, bytes);
+
+			return bytes.byteLength;
 		})
 	);
 }

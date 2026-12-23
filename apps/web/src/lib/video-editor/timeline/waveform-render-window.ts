@@ -1,7 +1,10 @@
-export const TIMELINE_WAVEFORM_OVERSCAN_PX = 600;
+export const TIMELINE_WAVEFORM_OVERSCAN_PX = 240;
 export const TIMELINE_WAVEFORM_HEIGHT = 80;
-// Avoid rebuilding thousands of SVG coordinates for every scroll pixel.
-const TIMELINE_WAVEFORM_RENDER_QUANTUM_PX = 128;
+// Render clips up to this width as one full strip so horizontal scrolling or
+// position-only moves (ripple/undo/redo) never re-slice or redraw their canvas.
+export const TIMELINE_WAVEFORM_FULL_CLIP_MAX_PX = 2048;
+// Coarse quantization for ultra-wide clips keeps scroll-driven redraws rare.
+const TIMELINE_WAVEFORM_RENDER_QUANTUM_PX = 512;
 
 export interface TimelineWaveformRenderWindow {
 	clipWidthPx: number;
@@ -44,15 +47,26 @@ export function planTimelineWaveformRenderWindow(args: {
 	const clipLeftPx = args.headerWidth + args.clipFromFrame * args.pixelsPerFrame;
 	const viewportStartPx = args.scrollLeft + args.headerWidth;
 	const viewportEndPx = args.scrollLeft + args.viewportWidth;
-	const renderQuantumPx = overscanPx > 0 ? TIMELINE_WAVEFORM_RENDER_QUANTUM_PX : 1;
-	const leftPx = Math.max(
-		0,
-		Math.floor((viewportStartPx - overscanPx - clipLeftPx) / renderQuantumPx) * renderQuantumPx
-	);
-	const rightPx = Math.min(
-		clipWidthPx,
-		Math.ceil((viewportEndPx + overscanPx - clipLeftPx) / renderQuantumPx) * renderQuantumPx
-	);
+
+	if (clipLeftPx + clipWidthPx <= viewportStartPx - overscanPx) return null;
+	if (clipLeftPx >= viewportEndPx + overscanPx) return null;
+
+	let leftPx: number;
+	let rightPx: number;
+	if (clipWidthPx <= TIMELINE_WAVEFORM_FULL_CLIP_MAX_PX) {
+		leftPx = 0;
+		rightPx = clipWidthPx;
+	} else {
+		const renderQuantumPx = overscanPx > 0 ? TIMELINE_WAVEFORM_RENDER_QUANTUM_PX : 1;
+		leftPx = Math.max(
+			0,
+			Math.floor((viewportStartPx - overscanPx - clipLeftPx) / renderQuantumPx) * renderQuantumPx
+		);
+		rightPx = Math.min(
+			clipWidthPx,
+			Math.ceil((viewportEndPx + overscanPx - clipLeftPx) / renderQuantumPx) * renderQuantumPx
+		);
+	}
 	if (rightPx <= leftPx) return null;
 
 	const widthPx = Math.max(1, rightPx - leftPx);

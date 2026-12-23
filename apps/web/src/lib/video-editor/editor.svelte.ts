@@ -84,6 +84,12 @@ class EditorSession {
 	private saveTimer: ReturnType<typeof setTimeout> | null = null;
 	private saveRequested = false;
 	private saveLoop: Promise<void> | null = null;
+	private lastInteractionAt = 0;
+
+	/** Mark recent pointer/wheel/scroll/input activity so idle background jobs wait. */
+	markUserActivity(): void {
+		this.lastInteractionAt = Date.now();
+	}
 	private readonly periodicAutosave = new PeriodicAutosaveController(
 		() => timelineStore.isDirty || this.projectDirty,
 		() => this.saveNow(),
@@ -310,6 +316,7 @@ class EditorSession {
 
 	scheduleAutosave(): void {
 		if (!this.projectId) return;
+		this.lastInteractionAt = Date.now();
 		this.saveRequested = true;
 		if (this.saveTimer) clearTimeout(this.saveTimer);
 		this.saveTimer = setTimeout(() => {
@@ -438,7 +445,7 @@ class EditorSession {
 						? poster.cloudProjectPosterTarget(workspaceId, projectId)
 						: poster.localProjectPosterTarget(projectId),
 					project,
-					{ busy: () => this.isPlaying }
+					{ busy: () => this.isPlaying || Date.now() - this.lastInteractionAt < 4000 }
 				)
 			)
 			.catch((error) => logger.warn('could not request the project poster', error));
@@ -478,8 +485,8 @@ class EditorSession {
 					this.project = nextProject;
 					this.requestPoster(nextProject);
 				} else {
-					await updateProject(projectId, updates);
-					this.requestPoster({ ...project, ...updates, id: projectId });
+					const saved = await updateProject(projectId, updates, { base: project });
+					this.requestPoster(saved);
 				}
 				this.saveError = '';
 				this.saveConflict = false;

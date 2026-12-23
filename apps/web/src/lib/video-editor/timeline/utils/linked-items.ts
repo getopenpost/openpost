@@ -13,28 +13,45 @@
 import type { TimelineItem } from '../../project/types';
 import { getSourceProperties } from './source-calculations';
 
-export function getLinkedItems(items: TimelineItem[], itemId: string): TimelineItem[] {
-	const anchor = items.find((item) => item.id === itemId);
-	if (!anchor) return [];
-	if (!anchor.linkedGroupId) return [anchor];
-	return items.filter((item) => item.linkedGroupId === anchor.linkedGroupId);
+interface LinkedIndex {
+	byId: Map<string, TimelineItem>;
+	byGroup: Map<string, TimelineItem[]>;
 }
 
-function linkedItemsLookup(items: TimelineItem[], selectionSize: number) {
-	if (selectionSize < 2) return (itemId: string) => getLinkedItems(items, itemId);
+const linkedIndexCache = new WeakMap<readonly TimelineItem[], LinkedIndex>();
+
+function getLinkedIndex(items: readonly TimelineItem[]): LinkedIndex {
+	let cached = linkedIndexCache.get(items);
+	if (cached) return cached;
 	const byId = new Map<string, TimelineItem>();
 	const byGroup = new Map<string, TimelineItem[]>();
-	for (const item of items) {
+	for (let i = 0; i < items.length; i++) {
+		const item = items[i]!;
 		if (!byId.has(item.id)) byId.set(item.id, item);
 		if (!item.linkedGroupId) continue;
 		const group = byGroup.get(item.linkedGroupId);
 		if (group) group.push(item);
 		else byGroup.set(item.linkedGroupId, [item]);
 	}
+	cached = { byId, byGroup };
+	linkedIndexCache.set(items, cached);
+	return cached;
+}
+
+export function getLinkedItems(items: readonly TimelineItem[], itemId: string): TimelineItem[] {
+	const index = getLinkedIndex(items);
+	const anchor = index.byId.get(itemId);
+	if (!anchor) return [];
+	if (!anchor.linkedGroupId) return [anchor];
+	return index.byGroup.get(anchor.linkedGroupId) ?? [anchor];
+}
+
+function linkedItemsLookup(items: TimelineItem[], _selectionSize: number) {
+	const index = getLinkedIndex(items);
 	return (itemId: string): TimelineItem[] => {
-		const anchor = byId.get(itemId);
+		const anchor = index.byId.get(itemId);
 		if (!anchor) return [];
-		return anchor.linkedGroupId ? (byGroup.get(anchor.linkedGroupId) ?? []) : [anchor];
+		return anchor.linkedGroupId ? (index.byGroup.get(anchor.linkedGroupId) ?? []) : [anchor];
 	};
 }
 

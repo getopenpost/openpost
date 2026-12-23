@@ -87,6 +87,17 @@ function collectPreservedKeyframes(
 	return [...frames];
 }
 
+const itemsByIdCache = new WeakMap<readonly TimelineItem[], Map<string, TimelineItem>>();
+
+function getItemsById(items: readonly TimelineItem[]): Map<string, TimelineItem> {
+	let cached = itemsByIdCache.get(items);
+	if (!cached) {
+		cached = new Map(items.map((item) => [item.id, item]));
+		itemsByIdCache.set(items, cached);
+	}
+	return cached;
+}
+
 /** Binary-search the largest requested edit that keeps transitions and keys valid. */
 export function clampEditDeltaToPreserveState({
 	requestedDelta,
@@ -106,7 +117,7 @@ export function clampEditDeltaToPreserveState({
 	timelineFps?: number;
 }): number {
 	if (requestedDelta === 0) return 0;
-	const itemsById = new Map(items.map((item) => [item.id, item]));
+	const itemsById = getItemsById(items);
 	const relatedTransitions = transitions.filter((transition) => {
 		if (!affectedIds.has(transition.fromItemId) && !affectedIds.has(transition.toItemId))
 			return false;
@@ -134,17 +145,26 @@ export function clampEditDeltaToPreserveState({
 			if (frames.length > 0) preservedFrames.set(itemId, frames);
 		}
 	}
+	if (relatedTransitions.length === 0 && preservedFrames.size === 0) {
+		return requestedDelta;
+	}
 
 	const isValid = (delta: number): boolean => {
 		const updates = buildUpdates(delta);
-		const updatesById = new Map(updates.map((update) => [update.id, update]));
-		const previewById = new Map(
-			items.map((item) => [item.id, applyUpdate(item, updatesById.get(item.id))])
-		);
+		const updatesById = new Map<string, TimelineEditUpdate>();
+		for (let i = 0; i < updates.length; i++) {
+			const u = updates[i]!;
+			updatesById.set(u.id, u);
+		}
+		const previewOf = (id: string): TimelineItem | undefined => {
+			const base = itemsById.get(id);
+			if (!base) return undefined;
+			return applyUpdate(base, updatesById.get(id));
+		};
 
 		for (const transition of relatedTransitions) {
-			const left = previewById.get(transition.fromItemId);
-			const right = previewById.get(transition.toItemId);
+			const left = previewOf(transition.fromItemId);
+			const right = previewOf(transition.toItemId);
 			if (
 				!left ||
 				!right ||
@@ -159,7 +179,7 @@ export function clampEditDeltaToPreserveState({
 				return false;
 		}
 		for (const [itemId, frames] of preservedFrames) {
-			const preview = previewById.get(itemId);
+			const preview = previewOf(itemId);
 			if (!preview) continue;
 			for (const frame of frames) {
 				if (

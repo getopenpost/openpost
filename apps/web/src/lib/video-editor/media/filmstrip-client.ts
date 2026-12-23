@@ -28,7 +28,12 @@ import type {
 	FilmstripExtractRequest,
 	FilmstripWorkerResponse
 } from './filmstrip-extraction.worker';
-import { loadFilmstrip, saveFilmstripFrame, saveFilmstripIndex } from './filmstrip-persistence';
+import {
+	openPersistedFilmstrip,
+	saveFilmstripFrame,
+	saveFilmstripIndex,
+	type PersistedFilmstripStore
+} from './filmstrip-persistence';
 import { removeOpfsEntry } from './opfs-cache';
 import { mediaTaskId, mediaTasks } from './media-tasks.svelte';
 
@@ -49,6 +54,7 @@ interface FilmstripCacheEntry {
 	sizeBytes: number;
 	lastAccessed: number;
 	filmstrip: Filmstrip;
+	availableIndices: Set<number>;
 }
 
 type FilmstripUpdateCallback = (filmstrip: Filmstrip) => void;
@@ -109,6 +115,7 @@ class FilmstripCacheService {
 	private taskRevisions = new Map<string, number>();
 	private cancelExtractions = new Map<string, () => void>();
 	private cancelRequested = new Map<string, number>();
+	private persistedStores = new Map<string, PersistedFilmstripStore | null>();
 
 	private readonly workerPool = createManagedWorkerPool({
 		createWorker: () =>
@@ -197,25 +204,49 @@ class FilmstripCacheService {
 		if (loading) {
 			return loading.then((loaded) => {
 				if (!this.cacheIsCurrent(media.id, version)) return emptyFilmstrip();
-				const current = this.cachedFilmstrip(media.id) ?? loaded;
-				if ((options.allowExtraction ?? true) && this.missingTargets(current, targetIndices)) {
+				const currentEntry = this.cache.get(media.id);
+				const current = currentEntry?.filmstrip ?? loaded;
+				if (
+					(options.allowExtraction ?? true) &&
+					currentEntry &&
+					this.missingTargets(currentEntry, targetIndices)
+				) {
 					return this.getFilmstrip(media, options);
 				}
 				return current;
 			});
 		}
 
-		const cached = this.cachedFilmstrip(media.id);
-		if (cached?.isComplete && !this.missingTargets(cached, targetIndices)) {
+		const allowExtraction = options.allowExtraction ?? true;
+		const cachedEntry = this.cache.get(media.id);
+		const cached = cachedEntry?.filmstrip ?? null;
+		const persistedStore = this.persistedStores.get(media.id);
+		const hasPersistedStore = this.persistedStores.has(media.id);
+		const missingPersisted =
+			persistedStore &&
+			this.selectPersistedIndices(
+				persistedStore,
+				options.targetFrameIndices,
+				cachedEntry?.availableIndices
+			).length > 0;
+		if (
+			cached &&
+			!missingPersisted &&
+			(!allowExtraction || (cached.isComplete && !this.missingTargets(cachedEntry!, targetIndices)))
+		) {
 			return cached;
+		}
+		if (!allowExtraction && hasPersistedStore && !missingPersisted) {
+			return cached ?? emptyFilmstrip();
 		}
 
 		const finishProfile = startProfileSpan('Media', 'Load filmstrip');
 		const promise = this.loadPersistedOrExtract(
 			media,
 			targetIndices,
+			options.targetFrameIndices,
 			options.onProgress,
-			options.allowExtraction ?? true,
+			allowExtraction,
 			version
 		);
 		this.loadingPromises.set(media.id, promise);
@@ -231,30 +262,94 @@ class FilmstripCacheService {
 		}
 	}
 
+	private selectPersistedIndices(
+		store: PersistedFilmstripStore,
+		requestedTargets: readonly number[] | undefined,
+		alreadyLoaded: ReadonlySet<number> | undefined
+	): number[] {
+		const sorted = store.sortedIndices;
+		if (sorted.length === 0) return [];
+		if (!requestedTargets || requestedTargets.length === 0) {
+			if (!alreadyLoaded || alreadyLoaded.size === 0) return [...sorted];
+			return sorted.filter((index) => !alreadyLoaded.has(index));
+		}
+		const needed = new Set<number>();
+		// Keep the first persisted frame hydrated for media thumbnail fallback.
+		const first = sorted[0]!;
+		if (!alreadyLoaded?.has(first)) needed.add(first);
+		for (let i = 0; i < requestedTargets.length; i++) {
+			const target = requestedTargets[i]!;
+			let low = 0;
+			let high = sorted.length - 1;
+			while (low < high) {
+				const mid = (low + high) >>> 1;
+				if (sorted[mid]! < target) low = mid + 1;
+				else high = mid;
+			}
+			const upper = sorted[low]!;
+			if (!alreadyLoaded?.has(upper)) needed.add(upper);
+			if (low > 0) {
+				const lower = sorted[low - 1]!;
+				if (!alreadyLoaded?.has(lower)) needed.add(lower);
+			}
+		}
+		return [...needed];
+	}
+
 	private async loadPersistedOrExtract(
 		media: MediaMetadata,
 		targetIndices: number[],
+		requestedTargets: readonly number[] | undefined,
 		onProgress: ((progress: number) => void) | undefined,
 		allowExtraction: boolean,
 		version: number
 	): Promise<Filmstrip> {
-		const persisted = await loadFilmstrip(media.id);
-		if (!this.cacheIsCurrent(media.id, version)) {
-			revokeFrames({ frames: persisted });
-			return emptyFilmstrip();
+		if (!this.persistedStores.has(media.id)) {
+			const store = await openPersistedFilmstrip(media.id);
+			if (!this.cacheIsCurrent(media.id, version)) return emptyFilmstrip();
+			this.persistedStores.set(media.id, store);
 		}
-		if (persisted.length > 0) {
-			const filmstrip: Filmstrip = {
-				frames: persisted,
-				isComplete: true,
-				isExtracting: false,
-				progress: 100
-			};
-			this.storeAndNotify(media.id, filmstrip, true);
-			if (!this.missingTargets(filmstrip, targetIndices)) return filmstrip;
-			if (!allowExtraction) return filmstrip;
+		const persistedStore = this.persistedStores.get(media.id) ?? null;
+		if (persistedStore) {
+			const existingEntry = this.cache.get(media.id);
+			const toLoad = this.selectPersistedIndices(
+				persistedStore,
+				requestedTargets,
+				existingEntry?.availableIndices
+			);
+			if (toLoad.length > 0) {
+				const loaded = await persistedStore.loadFrames(toLoad);
+				if (!this.cacheIsCurrent(media.id, version)) {
+					revokeFrames({ frames: loaded });
+					return emptyFilmstrip();
+				}
+				if (loaded.length > 0) {
+					const existingFrames = this.cache.get(media.id)?.filmstrip.frames ?? [];
+					const mergedByIndex = new Map<number, FilmstripFrame>();
+					for (let i = 0; i < existingFrames.length; i++) {
+						const frame = existingFrames[i]!;
+						mergedByIndex.set(frame.index, frame);
+					}
+					for (let i = 0; i < loaded.length; i++) {
+						const frame = loaded[i]!;
+						mergedByIndex.set(frame.index, frame);
+					}
+					const mergedFrames = [...mergedByIndex.values()].sort((a, b) => a.index - b.index);
+					const filmstrip: Filmstrip = {
+						frames: mergedFrames,
+						isComplete: true,
+						isExtracting: false,
+						progress: 100
+					};
+					this.storeAndNotify(media.id, filmstrip, true);
+				}
+			}
+			const stored = this.cache.get(media.id);
+			if (stored && (!allowExtraction || !this.missingTargets(stored, targetIndices))) {
+				return stored.filmstrip;
+			}
 		}
-		if (!allowExtraction) return emptyFilmstrip();
+		if (!allowExtraction) return this.cachedFilmstrip(media.id) ?? emptyFilmstrip();
 		return this.loadAndExtract(media, targetIndices, onProgress, version);
 	}
 
@@ -262,6 +357,7 @@ class FilmstripCacheService {
 	async clearMedia(mediaId: string): Promise<void> {
 		this.cacheVersions.set(mediaId, (this.cacheVersions.get(mediaId) ?? 0) + 1);
 		this.requestCancel(mediaId);
+		this.persistedStores.delete(mediaId);
 		mediaTasks.finish(mediaTaskId('filmstrip', mediaId));
 		this.dropEntry(mediaId);
 		this.notifyThrottled(mediaId, emptyFilmstrip(), true);
@@ -292,6 +388,7 @@ class FilmstripCacheService {
 		this.taskRevisions.clear();
 		this.cancelExtractions.clear();
 		this.cancelRequested.clear();
+		this.persistedStores.clear();
 		this.workerPool.terminateAll();
 		this.prewarmStarted = false;
 	}
@@ -302,9 +399,12 @@ class FilmstripCacheService {
 
 	// ── internals ───────────────────────────────────────────────────────────
 
-	private missingTargets(filmstrip: Filmstrip, targetIndices: number[]): boolean {
-		const available = new Set(filmstrip.frames.map((frame) => frame.index));
-		return targetIndices.some((index) => !available.has(index));
+	private missingTargets(entry: FilmstripCacheEntry, targetIndices: number[]): boolean {
+		const available = entry.availableIndices;
+		for (let i = 0; i < targetIndices.length; i++) {
+			if (!available.has(targetIndices[i]!)) return true;
+		}
+		return false;
 	}
 
 	private async loadAndExtract(
@@ -626,10 +726,13 @@ class FilmstripCacheService {
 		if (previous) {
 			closeReplacedFrames(previous.filmstrip, filmstrip);
 		}
+		const availableIndices = new Set<number>();
+		for (const frame of filmstrip.frames) availableIndices.add(frame.index);
 		this.cache.add(mediaId, {
 			sizeBytes: estimatedFilmstripBytes(filmstrip),
 			lastAccessed: Date.now(),
-			filmstrip
+			filmstrip,
+			availableIndices
 		});
 	}
 
@@ -646,6 +749,7 @@ class FilmstripCacheService {
 	}
 
 	private dropEntry(mediaId: string): void {
+		this.persistedStores.delete(mediaId);
 		this.cache.delete(mediaId);
 	}
 

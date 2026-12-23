@@ -2,11 +2,11 @@
  * Snapshot capture/restore/equality over the timeline store.
  *
  * All store updates happen synchronously so undo/redo never exposes
- * intermediate states. Capture deep-copies authored state because timeline
- * actions can mutate items in place. Equality compares those copies
- * structurally before recording an undo entry.
+ * intermediate states. Timeline collections and sequence registry fields are
+ * `$state.raw` immutable values, so capture and restore share them without
+ * deep-cloning, and equality checks reference identity before JSON fallback.
  *
- * Ported from FreeCut (MIT) — commands/snapshot.ts.
+ * Ported from FreeCut (MIT) - commands/snapshot.ts.
  */
 
 import { timelineStore } from '../stores/timeline-store.svelte';
@@ -17,9 +17,6 @@ import { sequenceStore } from '../../sequences/sequence-store.svelte';
 import type { SequenceRegistrySnapshot } from '../../sequences/sequence-store.svelte';
 
 export function captureSnapshot(): TimelineSnapshot {
-	// The timeline collections are immutable (published wholesale, never
-	// mutated in place), so a snapshot shares them instead of deep-copying.
-	// Consumers that edit a snapshot copy it first (export, agent previews).
 	return {
 		items: timelineStore.items,
 		tracks: timelineStore.tracks,
@@ -34,7 +31,7 @@ export function captureSnapshot(): TimelineSnapshot {
 		pointerTracks: timelineStore.pointerTracks,
 		masterVolumeDb: timelineStore.masterVolumeDb,
 		masterMuted: timelineStore.masterMuted,
-		busAudioEq: $state.snapshot(timelineStore.busAudioEq),
+		busAudioEq: timelineStore.busAudioEq ? { ...timelineStore.busAudioEq } : undefined,
 		sequenceRegistry: sequenceStore.snapshotRegistry()
 	};
 }
@@ -44,47 +41,82 @@ export function restoreSnapshot(
 	registryFrom?: SequenceRegistrySnapshot,
 	options: { preserveView?: boolean } = {}
 ): void {
-	const plainSnapshot = $state.snapshot(snapshot);
-	if (options.preserveView) {
-		plainSnapshot.currentFrame = timelineStore.currentFrame;
-		plainSnapshot.scrollPosition = timelineStore.scrollPosition;
-		plainSnapshot.snapEnabled = timelineStore.snapEnabled;
-	}
+	const currentFrame = options.preserveView ? timelineStore.currentFrame : snapshot.currentFrame;
+	const scrollPosition = options.preserveView
+		? timelineStore.scrollPosition
+		: snapshot.scrollPosition;
+	const snapEnabled = options.preserveView ? timelineStore.snapEnabled : snapshot.snapEnabled;
+
 	if (registryFrom) {
-		sequenceStore.applyRegistryDelta($state.snapshot(registryFrom), plainSnapshot.sequenceRegistry);
+		sequenceStore.applyRegistryDelta(registryFrom, snapshot.sequenceRegistry);
 	} else {
-		sequenceStore.restoreRegistry(plainSnapshot.sequenceRegistry);
+		sequenceStore.restoreRegistry(snapshot.sequenceRegistry);
+	}
+	let maxFrame = 0;
+	for (let i = 0; i < snapshot.items.length; i++) {
+		const item = snapshot.items[i]!;
+		const end = item.from + item.durationInFrames;
+		if (end > maxFrame) maxFrame = end;
 	}
 	const sanitized = sanitizeInOutPoints({
-		inPoint: plainSnapshot.inPoint,
-		outPoint: plainSnapshot.outPoint,
-		maxFrame: plainSnapshot.items.reduce(
-			(max, item) => Math.max(max, item.from + item.durationInFrames),
-			0
-		)
+		inPoint: snapshot.inPoint,
+		outPoint: snapshot.outPoint,
+		maxFrame
 	});
-	transitionsStore.setAll(plainSnapshot.transitions);
+	transitionsStore.setAll(snapshot.transitions);
 	timelineStore.setAll({
-		items: plainSnapshot.items,
-		tracks: plainSnapshot.tracks,
-		markers: plainSnapshot.markers,
+		items: snapshot.items,
+		tracks: snapshot.tracks,
+		markers: snapshot.markers,
 		inPoint: sanitized.inPoint,
 		outPoint: sanitized.outPoint,
-		currentFrame: plainSnapshot.currentFrame,
-		fps: plainSnapshot.fps,
-		pointerTracks: plainSnapshot.pointerTracks,
-		masterVolumeDb: plainSnapshot.masterVolumeDb,
-		masterMuted: plainSnapshot.masterMuted,
-		busAudioEq: plainSnapshot.busAudioEq
+		currentFrame,
+		fps: snapshot.fps,
+		pointerTracks: snapshot.pointerTracks,
+		masterVolumeDb: snapshot.masterVolumeDb,
+		masterMuted: snapshot.masterMuted,
+		busAudioEq: snapshot.busAudioEq
 	});
-	timelineStore._setScrollPosition(plainSnapshot.scrollPosition);
-	timelineStore._setSnapEnabled(plainSnapshot.snapEnabled);
+	timelineStore._setScrollPosition(scrollPosition);
+	timelineStore._setSnapEnabled(snapEnabled);
+}
+
+function sameSequenceRegistry(a: SequenceRegistrySnapshot, b: SequenceRegistrySnapshot): boolean {
+	if (a === b) return true;
+	return (
+		sameCollection(a.compositions, b.compositions) &&
+		sameStringArray(a.topLevelSequenceIds, b.topLevelSequenceIds) &&
+		(a.rootTimeline === b.rootTimeline ||
+			JSON.stringify(a.rootTimeline) === JSON.stringify(b.rootTimeline)) &&
+		(a.rootResolution === b.rootResolution ||
+			(a.rootResolution.width === b.rootResolution.width &&
+				a.rootResolution.height === b.rootResolution.height &&
+				a.rootResolution.fps === b.rootResolution.fps &&
+				a.rootResolution.backgroundColor === b.rootResolution.backgroundColor)) &&
+		(a.sequenceViewById === b.sequenceViewById ||
+			JSON.stringify(a.sequenceViewById) === JSON.stringify(b.sequenceViewById))
+	);
+}
+
+function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
+	if (a === b) return true;
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) {
+		if (a[i] !== b[i]) return false;
+	}
+	return true;
+}
+
+function sameCollection<T extends readonly object[]>(a: T, b: T): boolean {
+	if (a === b) return true;
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) {
+		if (a[i] !== b[i] && JSON.stringify(a[i]) !== JSON.stringify(b[i])) return false;
+	}
+	return true;
 }
 
 export function snapshotsEqual(a: TimelineSnapshot, b: TimelineSnapshot): boolean {
-	// Snapshots share the store's immutable collections, so an unchanged
-	// collection is the same array. Otherwise compare structurally, scalars and
-	// small collections first so marker, track and master-bus edits return early.
 	return (
 		a.inPoint === b.inPoint &&
 		a.outPoint === b.outPoint &&
@@ -94,16 +126,13 @@ export function snapshotsEqual(a: TimelineSnapshot, b: TimelineSnapshot): boolea
 		a.currentFrame === b.currentFrame &&
 		a.masterVolumeDb === b.masterVolumeDb &&
 		a.masterMuted === b.masterMuted &&
-		JSON.stringify(a.busAudioEq ?? null) === JSON.stringify(b.busAudioEq ?? null) &&
-		sameJson(a.tracks, b.tracks) &&
-		sameJson(a.transitions, b.transitions) &&
-		sameJson(a.markers, b.markers) &&
-		sameJson(a.pointerTracks ?? [], b.pointerTracks ?? []) &&
-		sameJson(a.items, b.items) &&
-		JSON.stringify(a.sequenceRegistry) === JSON.stringify(b.sequenceRegistry)
+		(a.busAudioEq === b.busAudioEq ||
+			JSON.stringify(a.busAudioEq ?? null) === JSON.stringify(b.busAudioEq ?? null)) &&
+		sameCollection(a.tracks, b.tracks) &&
+		sameCollection(a.transitions, b.transitions) &&
+		sameCollection(a.markers, b.markers) &&
+		sameCollection(a.pointerTracks ?? [], b.pointerTracks ?? []) &&
+		sameCollection(a.items, b.items) &&
+		sameSequenceRegistry(a.sequenceRegistry, b.sequenceRegistry)
 	);
-}
-
-function sameJson<T extends readonly object[]>(a: T, b: T): boolean {
-	return a === b || JSON.stringify(a) === JSON.stringify(b);
 }

@@ -140,3 +140,35 @@ it('auto-generates Cap-style follow-cursor zooms from imported clicks with one u
 		store.items[0].demo?.role === 'screen' ? store.items[0].demo.focus : undefined
 	).toBeUndefined();
 });
+it('leaves the sequence held by undo history alone while replacing its cursor track', async () => {
+	const timeline = sequenceStore.projectTimeline();
+	sequenceStore.load(
+		{
+			tracks: createDefaultTracks(),
+			items: [],
+			compositions: [
+				{
+					id: 'nested',
+					name: 'Nested',
+					items: timeline.items,
+					tracks: timeline.tracks,
+					transitions: [],
+					fps: 30,
+					width: 1920,
+					height: 1080,
+					durationInFrames: 120
+				}
+			]
+		},
+		{ width: 1920, height: 1080, fps: 30 }
+	);
+	sequenceStore.switchTo('nested');
+	const json = (x: number) => JSON.stringify({ samples: [{ x, y: 0.5, time: 0 }] });
+	expect((await registry.invoke('cursor.import', { itemId: 'v', json: json(0) })).ok).toBe(true);
+	sequenceStore.flushActive();
+	const held = sequenceStore.snapshotRegistry();
+	const heldTracks = JSON.stringify(held.compositions[0]!.pointerTracks);
+	expect(held.compositions[0]!.pointerTracks).toHaveLength(1);
+	expect((await registry.invoke('cursor.import', { itemId: 'v', json: json(1) })).ok).toBe(true);
+	expect(JSON.stringify(held.compositions[0]!.pointerTracks)).toBe(heldTracks);
+});

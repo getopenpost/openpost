@@ -168,15 +168,13 @@ function allTracks(item: TimelineItem) {
 	const timeline = sequenceStore.projectTimeline();
 	const prior = screen(item).cursor?.trackId;
 	const shared = store.items.some((i) => i.id !== item.id && screen(i).cursor?.trackId === prior);
-	if (prior && !shared) {
-		const active = sequenceStore.activeSequenceId
-			? timeline.compositions?.find((c) => c.id === sequenceStore.activeSequenceId)
-			: timeline;
-		if (active) active.pointerTracks = active.pointerTracks?.filter((t) => t.id !== prior);
-	}
+	const activeId = sequenceStore.activeSequenceId;
+	// The registry shares its sequences with undo history, so filter a copy.
+	const kept = (tracks: PointerTrack[] | undefined, active: boolean) =>
+		active && prior && !shared ? (tracks ?? []).filter((t) => t.id !== prior) : (tracks ?? []);
 	return [
-		...(timeline.pointerTracks ?? []),
-		...(timeline.compositions?.flatMap((c) => c.pointerTracks ?? []) ?? [])
+		...kept(timeline.pointerTracks, activeId === null),
+		...(timeline.compositions?.flatMap((c) => kept(c.pointerTracks, c.id === activeId)) ?? [])
 	];
 }
 export const demoCommands = [

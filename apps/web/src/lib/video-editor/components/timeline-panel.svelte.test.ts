@@ -1,9 +1,13 @@
+import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import TimelinePanel from './timeline-panel.svelte';
+import { TimelineMediaTiles } from './timeline-media-tiles.svelte';
 import SelectionFixture from './timeline-selection.fixture.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { timelineTool } from '../timeline/stores/timeline-tool-store.svelte';
+import { timelinePixelsPerFrame } from '../timeline/zoom';
 import { layeredTestTracks } from '../timeline/layered-tracks.fixture';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { mediaPool } from '../media/pool.svelte';
@@ -266,6 +270,9 @@ describe('timeline selection and gestures', () => {
 	});
 	afterEach(() => {
 		timelineStore.__resetForTesting();
+		timelineStore._setZoomLevel(1);
+		timelineStore._setScrollPosition(0);
+		timelineTool.set('select');
 		window.scrollTo(0, 0);
 	});
 
@@ -305,6 +312,183 @@ describe('timeline selection and gestures', () => {
 		await more.click();
 		await expect.element(screen.getByRole('menu')).toBeVisible();
 		await userEvent.keyboard('{Escape}');
+	});
+
+	it('draws the clips under a scroll position restored by undo or a sequence switch', async () => {
+		timelineStore._setItems([
+			timelineStore.items[0]!,
+			{ ...timelineStore.items[1]!, id: 'far', label: 'far', from: 6000 }
+		]);
+		const screen = await render(SelectionFixture, { onedit: vi.fn() });
+		const scroller = document.querySelector<HTMLElement>('.timeline-scroll')!;
+		await expect.element(screen.getByRole('button', { name: /^first\./ })).toBeVisible();
+		await expect.element(screen.getByRole('button', { name: /^far\./ })).not.toBeInTheDocument();
+		const far = 6000 * timelinePixelsPerFrame(timelineStore.zoomLevel);
+		timelineStore._setScrollPosition(far - 100);
+		await expect.element(screen.getByRole('button', { name: /^far\./ })).toBeVisible();
+
+		// A restored position the browser clamps must not swallow the next scroll.
+		timelineStore._setScrollPosition(scroller.scrollWidth * 2);
+		await expect
+			.poll(() => timelineStore.scrollPosition)
+			.toBeLessThanOrEqual(scroller.scrollWidth - scroller.clientWidth + 1);
+		scroller.scrollLeft = 0;
+		await expect.element(screen.getByRole('button', { name: /^first\./ })).toBeVisible();
+	});
+
+	it('repaints the ruler and dense tracks when the color scheme changes', async () => {
+		timelineStore._setItems(
+			Array.from({ length: 40 }, (_, index) => ({
+				...timelineStore.items[0]!,
+				id: `clip-${index}`,
+				label: `clip-${index}`,
+				from: index * 20,
+				durationInFrames: 10
+			}))
+		);
+		timelineStore._setZoomLevel(0.2);
+		await render(SelectionFixture, { onedit: vi.fn() });
+		const pixels = (selector: string) => {
+			const canvas = document.querySelector<HTMLCanvasElement>(selector);
+			if (!canvas?.width) return '';
+			const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+			for (let i = 0; i < data.length; i += 4)
+				if (data[i + 3]! > 150) return `${data[i]},${data[i + 1]},${data[i + 2]}`;
+			return '';
+		};
+		const ruler = '[role="slider"] > canvas';
+		const dense = '[data-timeline-density-overview] canvas';
+		await expect.poll(() => pixels(dense)).not.toBe('');
+		const before = [pixels(ruler), pixels(dense)];
+		const wasDark = document.documentElement.classList.contains('dark');
+		try {
+			document.documentElement.classList.toggle('dark', !wasDark);
+			await expect.poll(() => pixels(dense)).not.toBe(before[1]);
+			await expect.poll(() => pixels(ruler)).not.toBe(before[0]);
+		} finally {
+			document.documentElement.classList.toggle('dark', wasDark);
+		}
+	});
+
+	it('draws the ruler in the text color of a high contrast mode', async () => {
+		const forceColors = async (value: string) => {
+			const session = cdp();
+			if (!('send' in session) || !(session.send instanceof Function)) {
+				throw new Error('This test needs a Chromium session');
+			}
+			await session.send('Emulation.setEmulatedMedia', {
+				features: [{ name: 'forced-colors', value }]
+			});
+		};
+		await render(SelectionFixture, { onedit: vi.fn() });
+		const drawnColors = () => {
+			const canvas = document.querySelector<HTMLCanvasElement>('[role="slider"] > canvas');
+			if (!canvas?.width) return [];
+			const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+			const colors = new Set<string>();
+			for (let i = 0; i < data.length; i += 4)
+				if (data[i + 3] === 255) colors.add(`rgb(${data[i]}, ${data[i + 1]}, ${data[i + 2]})`);
+			return [...colors];
+		};
+		await expect.poll(drawnColors).not.toEqual([]);
+		try {
+			await forceColors('active');
+			const probe = document.body.appendChild(document.createElement('span'));
+			probe.style.color = 'CanvasText';
+			const text = getComputedStyle(probe).color;
+			probe.remove();
+			await expect.poll(drawnColors).toEqual([text]);
+		} finally {
+			await forceColors('none');
+		}
+	});
+
+	it('draws waveforms with every pixel of a high density screen', async () => {
+		vi.stubGlobal('devicePixelRatio', 3);
+		const waveform = {
+			// A quiet and a loud column.
+			columns: Float32Array.from([-0.25, 0.25, -1, 1]),
+			reverseColumns: false,
+			leftPx: 0,
+			widthPx: 100,
+			clipWidthPx: 100,
+			displayScale: 1
+		};
+		vi.spyOn(TimelineMediaTiles.prototype, 'timelineWaveform').mockReturnValue(waveform);
+		try {
+			timelineStore._setItems([
+				{ ...timelineStore.items[0]!, type: 'audio', text: undefined, mediaId: 'voice' }
+			]);
+			await render(SelectionFixture, { onedit: vi.fn() });
+			const canvas = await vi.waitFor(() =>
+				document.querySelector<HTMLCanvasElement>('[data-waveform-window]')!
+			);
+			await vi.waitFor(() => expect([canvas.width, canvas.height]).toEqual([200, 160]));
+			const context = canvas.getContext('2d')!;
+			const painted = (x: number, y: number) => context.getImageData(x, y, 1, 1).data[3]! > 0;
+			expect([50, 65, 80, 95, 110].map((y) => painted(20, y))).toEqual([
+				false,
+				true,
+				true,
+				true,
+				false
+			]);
+			expect([1, 80, 158].map((y) => painted(180, y))).toEqual([true, true, true]);
+		} finally {
+			vi.unstubAllGlobals();
+			vi.restoreAllMocks();
+		}
+	});
+
+	it('leaves empty space on a dense track to the track instead of grabbing the nearest clip', async () => {
+		timelineStore._setItems([
+			...Array.from({ length: 40 }, (_, index) => ({
+				...timelineStore.items[0]!,
+				id: `clip-${index}`,
+				label: `clip-${index}`,
+				from: index * 20,
+				durationInFrames: 10
+			}))
+		]);
+		timelineStore._setZoomLevel(0.2);
+		await render(SelectionFixture, { onedit: vi.fn() });
+		const dense = document.querySelector<HTMLElement>('[data-timeline-density-overview] > *')!;
+		const rect = dense.getBoundingClientRect();
+		const pxPerFrame = timelinePixelsPerFrame(timelineStore.zoomLevel);
+		const press = (clientX: number) => {
+			const options = { bubbles: true, button: 0, pointerId: 7, clientX, clientY: rect.top + 20 };
+			dense.dispatchEvent(new PointerEvent('pointerdown', options));
+			window.dispatchEvent(new PointerEvent('pointerup', options));
+		};
+		press(rect.left + 205 * pxPerFrame);
+		await expect.poll(() => editorSelection.itemIds).toEqual(['clip-10']);
+		press(rect.left + 1200 * pxPerFrame);
+		await expect.poll(() => editorSelection.itemIds).toEqual([]);
+	});
+
+	it('keeps focus on a clip while the track push tool adds its tooltip', async () => {
+		const screen = await render(SelectionFixture, { onedit: vi.fn() });
+		const clip = screen.getByRole('button', { name: /^second\./ }).element();
+		if (!(clip instanceof HTMLElement)) throw new Error('The clip is not a button.');
+		clip.focus();
+		timelineTool.set('track-push');
+		await tick();
+		await expect
+			.poll(() =>
+				document.activeElement
+					?.closest('[data-timeline-item-id]')
+					?.getAttribute('data-timeline-item-id')
+			)
+			.toBe('second');
+		timelineTool.set('select');
+		await tick();
+		await expect
+			.poll(() =>
+				document.activeElement
+					?.closest('[data-timeline-item-id]')
+					?.getAttribute('data-timeline-item-id')
+			)
+			.toBe('second');
 	});
 
 	it('adds and removes clips with Shift-click', async () => {
@@ -558,4 +742,61 @@ describe('timeline selection and gestures', () => {
 		expect(timelineStore.itemById.get('talk')!.from).toBe(0);
 		expect(timelineStore.itemById.get('talk')!.durationInFrames).toBe(300);
 	});
+
+	it.each([
+		['ripple', 'select', { shiftKey: true }],
+		['roll', 'select', { altKey: true }],
+		['slip', 'slip', {}],
+		['slide', 'slide', {}]
+	] as const)(
+		'leaves every clip alone when a %s is dragged back to where it began',
+		async (name, tool, keys) => {
+			timelineStore._setItems(
+				['left', 'middle', 'right'].map((clip, position) => ({
+					id: clip,
+					label: clip,
+					type: 'video',
+					mediaId: 'camera',
+					trackId: 'visual',
+					from: position * 90,
+					durationInFrames: 90,
+					sourceStart: 60,
+					sourceEnd: 150,
+					sourceDuration: 300,
+					sourceFps: 30
+				}))
+			);
+			const before = JSON.stringify(timelineStore.items);
+			const onedit = vi.fn();
+			const screen = await render(SelectionFixture, { onedit });
+			timelineTool.set(tool);
+			const clip = screen.getByRole('button', { name: /^middle\./ }).element();
+			const rect = clip.getBoundingClientRect();
+			const trims = name === 'ripple' || name === 'roll';
+			const startX = trims ? rect.right - 2 : rect.left + rect.width / 2;
+			const y = rect.bottom - 8;
+			const pointer = (type: string, clientX: number) =>
+				new PointerEvent(type, {
+					pointerId: 21,
+					button: 0,
+					bubbles: true,
+					cancelable: true,
+					clientX,
+					clientY: y,
+					...keys
+				});
+			clip.dispatchEvent(pointer('pointermove', startX));
+			await new Promise(requestAnimationFrame);
+			clip.dispatchEvent(pointer('pointerdown', startX));
+			window.dispatchEvent(pointer('pointermove', startX - 20));
+			await new Promise(requestAnimationFrame);
+			expect(JSON.stringify(timelineStore.items)).not.toBe(before);
+			window.dispatchEvent(pointer('pointermove', startX));
+			await new Promise(requestAnimationFrame);
+			expect(JSON.stringify(timelineStore.items)).toBe(before);
+			window.dispatchEvent(pointer('pointerup', startX));
+			expect(JSON.stringify(timelineStore.items)).toBe(before);
+			expect(onedit).not.toHaveBeenCalled();
+		}
+	);
 });

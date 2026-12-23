@@ -1,4 +1,9 @@
 <script module lang="ts">
+	import { tick, untrack } from 'svelte';
+	import type { TimelineWaveformRenderData } from './timeline-media-tiles.svelte';
+	import { TIMELINE_WAVEFORM_HEIGHT } from '#lib/video-editor/timeline/waveform-render-window.ts';
+	import { canvasThemeVersion } from '#lib/video-editor/timeline/canvas-theme.ts';
+
 	const CLIP_FILLS = new Set([
 		'video',
 		'audio',
@@ -9,6 +14,81 @@
 		'adjustment',
 		'composition'
 	]);
+
+	let cachedWaveformColor = '';
+	let cachedWaveformTheme = -1;
+
+	function resolveWaveformColor(node: HTMLElement): string {
+		const theme = canvasThemeVersion();
+		if (cachedWaveformColor && cachedWaveformTheme === theme) return cachedWaveformColor;
+		const value = getComputedStyle(node).getPropertyValue('--video-editor-clip-label').trim();
+		cachedWaveformColor = value || '#ffffff';
+		cachedWaveformTheme = theme;
+		return cachedWaveformColor;
+	}
+
+	function drawWaveformCanvas(
+		canvas: HTMLCanvasElement,
+		waveform: TimelineWaveformRenderData
+	): void {
+		const columns = waveform.columns;
+		const columnCount = Math.floor(columns.length / 2);
+		const density = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+		const width = Math.max(1, Math.round(Math.min(4096, Math.ceil(waveform.widthPx)) * density));
+		const height = Math.round(TIMELINE_WAVEFORM_HEIGHT * density);
+		if (canvas.width !== width) canvas.width = width;
+		if (canvas.height !== height) canvas.height = height;
+		const ctx = canvas.getContext('2d');
+		if (!ctx) return;
+
+		ctx.clearRect(0, 0, width, height);
+		if (columnCount <= 0) return;
+
+		ctx.fillStyle = resolveWaveformColor(canvas);
+		ctx.globalAlpha = 0.85;
+		const center = height / 2;
+		const reverse = waveform.reverseColumns;
+
+		// Separate bars on whole pixels draw several times faster than one path with all of them.
+		let x = 0;
+		for (let column = 0; column < columnCount; column += 1) {
+			const sourceIndex = (reverse ? columnCount - column - 1 : column) * 2;
+			const peak = columns[sourceIndex + 1] ?? 0;
+			const clamped = peak > 1 ? 1 : peak < 0 ? 0 : peak;
+			const halfH = Math.max(density / 2, clamped * center);
+			const end = Math.round(((column + 1) * width) / columnCount);
+			if (end > x) ctx.fillRect(x, center - halfH, end - x, halfH * 2);
+			x = end;
+		}
+	}
+
+	function waveformCanvasAction(canvas: HTMLCanvasElement, initial: TimelineWaveformRenderData) {
+		let lastColumns = initial.columns;
+		let lastWidthPx = initial.widthPx;
+		let lastReverse = initial.reverseColumns;
+		let current = initial;
+		$effect(() => {
+			canvasThemeVersion();
+			untrack(() => drawWaveformCanvas(canvas, current));
+		});
+		return {
+			update(next: TimelineWaveformRenderData) {
+				current = next;
+				// Skip redraw when only CSS displayScale changed during continuous zoom.
+				if (
+					next.columns === lastColumns &&
+					next.widthPx === lastWidthPx &&
+					next.reverseColumns === lastReverse
+				) {
+					return;
+				}
+				lastColumns = next.columns;
+				lastWidthPx = next.widthPx;
+				lastReverse = next.reverseColumns;
+				drawWaveformCanvas(canvas, next);
+			}
+		};
+	}
 </script>
 
 <!--
@@ -27,7 +107,6 @@
 	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import { isAnimatedImageMedia } from '#lib/video-editor/media/animated-image-plan.ts';
-	import { TIMELINE_WAVEFORM_HEIGHT } from '#lib/video-editor/timeline/waveform-render-window.ts';
 	import {
 		AUDIO_VOLUME_DB_MAX,
 		AUDIO_VOLUME_DB_MIN,
@@ -89,10 +168,11 @@
 		ariaLabel,
 		keyboardMoving,
 		ghost,
+		trimPreviewing = false,
+		suppressFadeHandles = false,
 		tiles,
 		audio,
 		drops,
-		observe,
 		trimContext,
 		onstartdrag,
 		onrazor,
@@ -123,10 +203,13 @@
 		keyboardMoving: boolean;
 		/** Drag ghost offset in pixels while this clip moves. */
 		ghost: { x: number; y: number } | undefined;
+		/** True while a local trim preview overrides this clip's bounds. */
+		trimPreviewing?: boolean;
+		/** Suppresses mounting fade handles during marquee box selection. */
+		suppressFadeHandles?: boolean;
 		tiles: TimelineMediaTiles;
 		audio: TimelineAudioVolume;
 		drops: TimelineDropTargets;
-		observe: (node: HTMLElement, itemId: string) => { destroy: () => void };
 		trimContext: (item: TimelineItem) => ClipTrimContext;
 		onstartdrag: (event: PointerEvent, kind: ClipDragKind, mode: 'ripple' | 'roll' | null) => void;
 		onrazor: (event: PointerEvent) => void;
@@ -145,28 +228,76 @@
 	const fill = $derived(
 		`var(--video-editor-clip-${CLIP_FILLS.has(item.type) ? item.type : 'video'})`
 	);
-	const filmstripTiles = $derived(
+	const mediaItem = $derived(trimPreviewing ? item : displayItem);
+	const mediaShiftPx = $derived(trimPreviewing ? (item.from - displayItem.from) * pxPerFrame : 0);
+	const videoFilmstrip = $derived(
 		editorSettings.showFilmstrips && item.type === 'video'
-			? tiles.filmstripTilesFor(displayItem)
-			: editorSettings.showFilmstrips &&
-				  item.type === 'image' &&
-				  item.mediaId &&
-				  isAnimatedImageMedia(mediaPool.get(item.mediaId))
-				? tiles.animatedImageTilesFor(displayItem)
-				: null
+			? tiles.filmstripTilesFor(mediaItem)
+			: null
+	);
+	const animatedFilmstrip = $derived(
+		editorSettings.showFilmstrips &&
+			item.type === 'image' &&
+			item.mediaId &&
+			isAnimatedImageMedia(mediaPool.get(item.mediaId))
+			? tiles.animatedImageTilesFor(mediaItem)
+			: null
+	);
+	const hasFilmstrip = $derived(
+		(videoFilmstrip !== null && videoFilmstrip.tiles.length > 0) ||
+			(animatedFilmstrip !== null && animatedFilmstrip.tiles.length > 0)
 	);
 	const waveform = $derived(
-		editorSettings.showWaveforms && !displayItem.audioDetached
-			? tiles.timelineWaveform(displayItem)
+		editorSettings.showWaveforms && !mediaItem.audioDetached
+			? tiles.timelineWaveform(mediaItem)
 			: null
 	);
 	// Combined clips split their body: filmstrip on top, sound in a bottom band.
-	const waveformBand = $derived(waveform !== null && filmstripTiles !== null);
+	const waveformBand = $derived(waveform !== null && hasFilmstrip);
 	/** Keyframe ticks need about 40 px per second before they read as marks, not texture. */
 	const showKeyframeTicks = $derived(
 		item.type === 'video' && editorSession.snapCutsToKeyframes && pxPerFrame * fps >= 40
 	);
 	const volumeDb = $derived(item.type === 'audio' ? audio.audioVolumeDb(displayItem) : 0);
+	const mountFadeHandles = $derived(
+		!suppressFadeHandles &&
+			selected &&
+			(item.type === 'audio' || item.type === 'video' || item.type === 'composition')
+	);
+	const passiveFadeInPct = $derived.by(() => {
+		if (mountFadeHandles) return 0;
+		const fadeSec =
+			item.type === 'audio'
+				? Math.max(0, (displayItem.audioFadeIn ?? 0) - (displayItem.audioFadeOffsets?.in ?? 0))
+				: item.type === 'video' || item.type === 'composition'
+					? Math.max(0, (displayItem.fadeIn ?? 0) - (displayItem.videoFadeOffsets?.in ?? 0))
+					: 0;
+		if (!(fadeSec > 0) || !(displayItem.durationInFrames > 0) || !(fps > 0)) return 0;
+		return Math.min(100, (fadeSec / (displayItem.durationInFrames / fps)) * 100);
+	});
+	const passiveFadeOutPct = $derived.by(() => {
+		if (mountFadeHandles) return 0;
+		const fadeSec =
+			item.type === 'audio'
+				? Math.max(0, (displayItem.audioFadeOut ?? 0) - (displayItem.audioFadeOffsets?.out ?? 0))
+				: item.type === 'video' || item.type === 'composition'
+					? Math.max(0, (displayItem.fadeOut ?? 0) - (displayItem.videoFadeOffsets?.out ?? 0))
+					: 0;
+		if (!(fadeSec > 0) || !(displayItem.durationInFrames > 0) || !(fps > 0)) return 0;
+		return Math.min(100, (fadeSec / (displayItem.durationInFrames / fps)) * 100);
+	});
+
+	// Only track push has a tooltip. Adding it replaces the button, so keyboard focus moves along.
+	const hasTip = $derived(Boolean(pushTitle));
+	let bodyElement = $state.raw<HTMLButtonElement | null>(null);
+	$effect.pre(() => {
+		void hasTip;
+		const body = untrack(() => bodyElement);
+		if (!body || document.activeElement !== body) return;
+		void tick().then(() => {
+			if (bodyElement !== body) bodyElement?.focus({ preventScroll: true });
+		});
+	});
 
 	let intent = $state<SmartTrimIntent>(null);
 	const cursor = $derived(cursorFor(tool, intent));
@@ -284,21 +415,21 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-	class="group/timeline-item @container absolute top-1 flex h-[calc(100%-8px)] touch-none flex-col overflow-hidden rounded-sm border text-start {selected
+	class="group/timeline-item absolute top-1 flex h-[calc(100%-8px)] touch-none flex-col overflow-hidden rounded-sm border text-start {selected
 		? 'border-[var(--video-editor-accent)] ring-1 ring-[var(--video-editor-accent)]'
 		: 'border-transparent'} {keyboardMoving
 		? 'outline-2 outline-offset-1 outline-[var(--video-editor-focus)] outline-dashed'
-		: ''} {ghost ? 'z-[60] opacity-90 shadow-lg' : ''} {trackLocked
+		: ''} {ghost ? 'z-[60] opacity-90 shadow-lg will-change-transform' : ''} {trackLocked
 		? 'opacity-75'
 		: ''} {item.disabled ? 'opacity-40 saturate-0' : ''}"
 	style:left="{left}px"
 	style:width="{width}px"
 	style:background={fill}
 	style:transform={ghost ? `translate(${ghost.x}px, ${ghost.y}px)` : undefined}
+	style:contain="layout style"
 	data-timeline-item-id={item.id}
 	data-clip-disabled={item.disabled ? '' : undefined}
 	data-editor-shortcuts-enabled
-	use:observe={item.id}
 	ondragenter={(event) => drops.previewCatalogDrop(event, item.id)}
 	ondragover={(event) => drops.previewCatalogDrop(event, item.id)}
 	ondragleave={(event) => drops.leaveCatalogDrop(event, item.id)}
@@ -324,22 +455,31 @@
 		</div>
 	{/if}
 	<div class="relative min-h-0 flex-1">
-		{#if filmstripTiles}
+		{#if videoFilmstrip && videoFilmstrip.tiles.length > 0}
 			<div
 				class="pointer-events-none absolute inset-x-0 top-0 overflow-hidden {waveformBand
 					? 'bottom-[40%]'
 					: 'bottom-0'}"
 				data-filmstrip
 			>
-				{#each filmstripTiles as tile (tile.slot)}
-					<FilmstripTile
-						bitmap={item.type === 'video'
-							? tiles.filmstripBitmapFor(item.mediaId, tile.index)
-							: tiles.animatedImageBitmapFor(item.mediaId, tile.index)}
-						url={'url' in tile && typeof tile.url === 'string' ? tile.url : null}
-						style="left:{tile.x}px;width:{tile.width}px"
-					/>
-				{/each}
+				<FilmstripTile
+					tiles={videoFilmstrip.tiles}
+					frameByIndex={videoFilmstrip.frameByIndex}
+					displayScale={videoFilmstrip.displayScale}
+					offsetPx={mediaShiftPx}
+				/>
+			</div>
+		{:else if animatedFilmstrip && animatedFilmstrip.tiles.length > 0}
+			<div
+				class="pointer-events-none absolute inset-x-0 top-0 overflow-hidden {waveformBand
+					? 'bottom-[40%]'
+					: 'bottom-0'}"
+				data-filmstrip
+			>
+				<FilmstripTile
+					tiles={animatedFilmstrip.tiles}
+					animatedFrames={animatedFilmstrip.frames.frames}
+				/>
 			</div>
 		{/if}
 		{#if waveform}
@@ -349,26 +489,18 @@
 					: 'top-0'}"
 				data-waveform-band={waveformBand ? '' : undefined}
 			>
-				<svg
+				<canvas
 					class="absolute inset-y-0 h-full origin-center"
-					style="left:{waveform.leftPx}px;width:{waveform.widthPx}px;transform:scaleY({item.type ===
-					'audio'
+					style="left:{waveform.leftPx * waveform.displayScale +
+						mediaShiftPx}px;width:{waveform.widthPx *
+						waveform.displayScale}px;transform:scaleY({item.type === 'audio'
 						? audioVolumeWaveformScale(volumeDb)
 						: 1})"
-					viewBox="0 0 {waveform.widthPx} {TIMELINE_WAVEFORM_HEIGHT}"
-					preserveAspectRatio="none"
+					use:waveformCanvasAction={waveform}
 					data-waveform-window
 					data-render-width={waveform.widthPx}
 					data-clip-width={waveform.clipWidthPx}
-				>
-					<polyline
-						points={waveform.points}
-						fill="none"
-						stroke-opacity="0.85"
-						style="stroke: var(--video-editor-clip-label)"
-						stroke-width="0.6"
-					/>
-				</svg>
+				></canvas>
 			</div>
 		{/if}
 		{#if !labelRow}
@@ -417,33 +549,41 @@
 		</div>
 	{/if}
 
-	<!-- The tooltip carries the track push reason; it is empty (no tooltip) for every other tool. -->
-	<Tip label={pushTitle ?? ''} side="top">
-		{#snippet trigger(props)}
-			<button
-				{...props}
-				type="button"
-				class="absolute inset-0 z-[25] text-start"
-				style:cursor
-				aria-pressed={selected}
-				aria-label={ariaLabel}
-				aria-disabled={tool === 'track-push' && pushAvailability !== 'ready'}
-				onpointermove={updateIntent}
-				onpointerleave={clearIntent}
-				onclick={(event) => {
-					event.stopPropagation();
-					if (event.detail === 0) onselect(event);
-				}}
-				ondblclick={(event) => {
-					if (!item.compositionId) return;
-					event.stopPropagation();
-					onopen();
-				}}
-				onkeydown={bodyKeydown}
-				onpointerdown={pressBody}
-			></button>
-		{/snippet}
-	</Tip>
+	{#snippet bodyButton(extraProps: Record<string, unknown>)}
+		<button
+			{...extraProps}
+			bind:this={bodyElement}
+			type="button"
+			class="absolute inset-0 z-[25] text-start"
+			style:cursor
+			aria-pressed={selected}
+			aria-label={ariaLabel}
+			aria-disabled={tool === 'track-push' && pushAvailability !== 'ready'}
+			onpointermove={updateIntent}
+			onpointerleave={clearIntent}
+			onclick={(event) => {
+				event.stopPropagation();
+				if (event.detail === 0) onselect(event);
+			}}
+			ondblclick={(event) => {
+				if (!item.compositionId) return;
+				event.stopPropagation();
+				onopen();
+			}}
+			onkeydown={bodyKeydown}
+			onpointerdown={pressBody}
+		></button>
+	{/snippet}
+
+	{#if hasTip}
+		<Tip label={pushTitle ?? ''} side="top">
+			{#snippet trigger(props)}
+				{@render bodyButton(props)}
+			{/snippet}
+		</Tip>
+	{:else}
+		{@render bodyButton({})}
+	{/if}
 
 	{#if edgeHighlight}
 		<div
@@ -469,13 +609,31 @@
 			>
 		{/if}
 	{/if}
-	<TimelineFadeHandles
-		{item}
-		{selected}
-		{trackLocked}
-		activeEditTool={tool === 'select' ? null : tool}
-		{onedit}
-	/>
+	{#if mountFadeHandles}
+		<TimelineFadeHandles
+			item={displayItem}
+			clipWidthPx={width}
+			{selected}
+			{trackLocked}
+			activeEditTool={tool === 'select' ? null : tool}
+			{onedit}
+		/>
+	{:else if passiveFadeInPct > 0 || passiveFadeOutPct > 0}
+		{#if passiveFadeInPct > 0}
+			<div
+				class="pointer-events-none absolute inset-y-0 start-0 z-10 bg-gradient-to-r from-[color-mix(in_oklch,var(--video-editor-canvas)_45%,transparent)] to-transparent"
+				style="width:{passiveFadeInPct}%"
+				aria-hidden="true"
+			></div>
+		{/if}
+		{#if passiveFadeOutPct > 0}
+			<div
+				class="pointer-events-none absolute inset-y-0 end-0 z-10 bg-gradient-to-l from-[color-mix(in_oklch,var(--video-editor-canvas)_45%,transparent)] to-transparent"
+				style="width:{passiveFadeOutPct}%"
+				aria-hidden="true"
+			></div>
+		{/if}
+	{/if}
 
 	{#if item.type === 'audio' && selected && tool === 'select'}
 		<button

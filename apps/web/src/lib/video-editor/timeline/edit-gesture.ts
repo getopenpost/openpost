@@ -104,10 +104,23 @@ type LinkedPatchPlan =
 	| RateStretchGesturePlan
 	| RippleTrimGesturePlan;
 
+const itemMapCache = new WeakMap<readonly TimelineItem[], Map<string, TimelineItem>>();
+
+function itemsByIdMap(allItems: readonly TimelineItem[]): Map<string, TimelineItem> {
+	let byId = itemMapCache.get(allItems);
+	if (!byId) {
+		byId = new Map(allItems.map((candidate) => [candidate.id, candidate]));
+		itemMapCache.set(allItems, byId);
+	}
+	return byId;
+}
+
 function withAnchor(item: TimelineItem, allItems: TimelineItem[]): TimelineItem[] {
-	const byId = new Map(allItems.map((candidate) => [candidate.id, candidate]));
-	byId.set(item.id, item);
-	return [...byId.values()];
+	const byId = itemsByIdMap(allItems);
+	if (byId.get(item.id) === item) return allItems;
+	const next = new Map(byId);
+	next.set(item.id, item);
+	return [...next.values()];
 }
 
 function synchronizedParticipants(item: TimelineItem, allItems: TimelineItem[]): TimelineItem[] {

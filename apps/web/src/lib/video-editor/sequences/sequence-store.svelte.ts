@@ -27,33 +27,23 @@ interface SequenceViewState {
 	scrollPosition: number;
 }
 
-const state = $state<{
-	compositions: SubComposition[];
-	topLevelSequenceIds: string[];
-	activeSequenceId: string | null;
-	activeTimelineRevision: number;
-	rootTimeline: ProjectTimeline;
-	rootResolution: ProjectResolution;
-	sequenceViewById: Record<string, SequenceViewState>;
-}>({
-	compositions: [],
-	topLevelSequenceIds: [],
-	activeSequenceId: null,
-	activeTimelineRevision: 0,
-	rootTimeline: createEmptyTimeline(),
-	rootResolution: { width: 1920, height: 1080, fps: 30 },
-	sequenceViewById: {}
-});
+// Store registry collections as raw immutable values so snapshots share them
+// in O(1) instead of deep-cloning every item in rootTimeline on every edit.
+let compositions = $state.raw<SubComposition[]>([]);
+let topLevelSequenceIds = $state.raw<string[]>([]);
+let activeSequenceId = $state.raw<string | null>(null);
+let activeTimelineRevision = $state.raw(0);
+let rootTimeline = $state.raw<ProjectTimeline>(createEmptyTimeline());
+let rootResolution = $state.raw<ProjectResolution>({ width: 1920, height: 1080, fps: 30 });
+let sequenceViewById = $state.raw<Record<string, SequenceViewState>>({});
 
 let indexedCompositions: SubComposition[] | null = null;
 let compositionIndex = new Map<string, SubComposition>();
 
 function compositionsById(): Map<string, SubComposition> {
-	if (state.compositions !== indexedCompositions) {
-		indexedCompositions = state.compositions;
-		compositionIndex = new Map(
-			state.compositions.map((composition) => [composition.id, composition])
-		);
+	if (compositions !== indexedCompositions) {
+		indexedCompositions = compositions;
+		compositionIndex = new Map(compositions.map((composition) => [composition.id, composition]));
 	}
 	return compositionIndex;
 }
@@ -63,43 +53,44 @@ function copy<T>(value: T): T {
 }
 
 function equal<T>(left: T, right: T): boolean {
+	if (left === right) return true;
 	return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function activeTimelineSnapshot(): ProjectTimeline {
 	return {
-		tracks: copy(timelineStore.tracks),
-		items: copy(timelineStore.items),
-		transitions: copy(transitionsStore.list),
+		tracks: timelineStore.tracks,
+		items: timelineStore.items,
+		transitions: transitionsStore.list,
 		currentFrame: timelineStore.currentFrame,
 		zoomLevel: timelineStore.zoomLevel,
 		scrollPosition: timelineStore.scrollPosition,
 		inPoint: timelineStore.inPoint ?? undefined,
 		outPoint: timelineStore.outPoint ?? undefined,
-		markers: copy(timelineStore.markers),
-		pointerTracks: copy(timelineStore.pointerTracks),
+		markers: timelineStore.markers,
+		pointerTracks: timelineStore.pointerTracks,
 		masterVolumeDb: timelineStore.masterVolumeDb,
 		masterMuted: timelineStore.masterMuted,
-		busAudioEq: copy(timelineStore.busAudioEq)
+		busAudioEq: timelineStore.busAudioEq ? { ...timelineStore.busAudioEq } : undefined
 	};
 }
 
 function applyTimeline(timeline: ProjectTimeline, fps: number): void {
-	transitionsStore.setAll(copy(timeline.transitions ?? []));
+	transitionsStore.setAll(timeline.transitions ?? []);
 	timelineStore.setAll({
-		items: copy(timeline.items),
-		tracks: copy(timeline.tracks),
+		items: timeline.items,
+		tracks: timeline.tracks,
 		currentFrame: timeline.currentFrame ?? 0,
 		fps,
 		inPoint: timeline.inPoint ?? null,
 		outPoint: timeline.outPoint ?? null,
-		markers: copy(timeline.markers ?? []),
+		markers: timeline.markers ?? [],
 		zoomLevel: timeline.zoomLevel ?? 1,
 		scrollPosition: timeline.scrollPosition ?? 0,
-		pointerTracks: copy(timeline.pointerTracks ?? []),
+		pointerTracks: timeline.pointerTracks ?? [],
 		masterVolumeDb: timeline.masterVolumeDb ?? 0,
 		masterMuted: timeline.masterMuted ?? false,
-		busAudioEq: copy(timeline.busAudioEq)
+		busAudioEq: timeline.busAudioEq ? { ...timeline.busAudioEq } : undefined
 	});
 }
 
@@ -114,10 +105,10 @@ function sequenceTimeline(composition: SubComposition, view?: SequenceViewState)
 		currentFrame: view?.currentFrame ?? 0,
 		zoomLevel: view?.zoomLevel ?? 1,
 		scrollPosition: view?.scrollPosition ?? 0,
-		pointerTracks: copy(composition.pointerTracks ?? []),
+		pointerTracks: composition.pointerTracks ?? [],
 		masterVolumeDb: composition.masterVolumeDb ?? 0,
 		masterMuted: composition.masterMuted ?? false,
-		busAudioEq: copy(composition.busAudioEq)
+		busAudioEq: composition.busAudioEq ? { ...composition.busAudioEq } : undefined
 	};
 }
 
@@ -139,28 +130,32 @@ function removeCompositionReferences<
 
 function flushActive(): void {
 	const snapshot = activeTimelineSnapshot();
-	if (state.activeSequenceId === null) {
-		state.rootTimeline = snapshot;
+	if (activeSequenceId === null) {
+		rootTimeline = snapshot;
 		return;
 	}
-	const index = state.compositions.findIndex(
-		(composition) => composition.id === state.activeSequenceId
-	);
+	const index = compositions.findIndex((composition) => composition.id === activeSequenceId);
 	if (index < 0) return;
-	const current = state.compositions[index]!;
+	const current = compositions[index]!;
 	const compositionControls = sanitizeCompositionControlSchema(
 		current.compositionControls,
 		snapshot.items
 	);
-	const nextView = {
+	const nextView: SequenceViewState = {
 		currentFrame: timelineStore.currentFrame,
 		zoomLevel: timelineStore.zoomLevel,
 		scrollPosition: timelineStore.scrollPosition
 	};
-	if (!equal(state.sequenceViewById[state.activeSequenceId], nextView)) {
-		state.sequenceViewById[state.activeSequenceId] = nextView;
+	const existingView = sequenceViewById[activeSequenceId];
+	if (
+		!existingView ||
+		existingView.currentFrame !== nextView.currentFrame ||
+		existingView.zoomLevel !== nextView.zoomLevel ||
+		existingView.scrollPosition !== nextView.scrollPosition
+	) {
+		sequenceViewById = { ...sequenceViewById, [activeSequenceId]: nextView };
 	}
-	const nextComposition = {
+	const nextComposition: SubComposition = {
 		...current,
 		compositionControls,
 		items: snapshot.items,
@@ -172,14 +167,14 @@ function flushActive(): void {
 		pointerTracks: snapshot.pointerTracks,
 		masterVolumeDb: snapshot.masterVolumeDb,
 		masterMuted: snapshot.masterMuted,
-		busAudioEq: copy(snapshot.busAudioEq),
+		busAudioEq: snapshot.busAudioEq ? { ...snapshot.busAudioEq } : undefined,
 		durationInFrames: snapshot.items.reduce(
 			(max, item) => Math.max(max, item.from + item.durationInFrames),
 			0
 		)
 	};
 	if (!equal(current, nextComposition)) {
-		state.compositions = state.compositions.map((composition, currentIndex) =>
+		compositions = compositions.map((composition, currentIndex) =>
 			currentIndex === index ? nextComposition : composition
 		);
 	}
@@ -187,116 +182,111 @@ function flushActive(): void {
 
 export const sequenceStore = {
 	get compositions(): SubComposition[] {
-		return state.compositions;
+		return compositions;
 	},
 	get compositionById(): ReadonlyMap<string, SubComposition> {
 		return compositionsById();
 	},
 	get topLevelSequenceIds(): string[] {
-		return state.topLevelSequenceIds;
+		return topLevelSequenceIds;
 	},
 	get activeSequenceId(): string | null {
-		return state.activeSequenceId;
+		return activeSequenceId;
 	},
 	/**
 	 * Identity for stateful views bound to the active timeline document.
 	 * A sequence switch is a session boundary even when item ids overlap.
 	 */
 	get activeTimelineKey(): string {
-		return `${state.activeSequenceId ?? 'root'}:${state.activeTimelineRevision}`;
+		return `${activeSequenceId ?? 'root'}:${activeTimelineRevision}`;
 	},
 	get activeSequence(): SubComposition | undefined {
-		return state.activeSequenceId
-			? state.compositions.find((composition) => composition.id === state.activeSequenceId)
-			: undefined;
+		return activeSequenceId ? compositionsById().get(activeSequenceId) : undefined;
 	},
 	get rootResolution(): ProjectResolution {
-		return state.rootResolution;
+		return rootResolution;
 	},
 	get activeWidth(): number {
-		return sequenceStore.activeSequence?.width ?? state.rootResolution.width;
+		return sequenceStore.activeSequence?.width ?? rootResolution.width;
 	},
 	get activeHeight(): number {
-		return sequenceStore.activeSequence?.height ?? state.rootResolution.height;
+		return sequenceStore.activeSequence?.height ?? rootResolution.height;
 	},
 	get activeDurationInFrames(): number {
 		return timelineStore.maxItemEndFrame;
 	},
 	_setRootResolution(resolution: ProjectResolution): void {
-		state.rootResolution = copy(resolution);
+		rootResolution = { ...resolution };
 	},
 	updateRootResolution(patch: Partial<ProjectResolution>): boolean {
-		if (state.activeSequenceId !== null) return false;
-		const next = { ...state.rootResolution, ...copy(patch) };
-		if (equal(next, state.rootResolution)) return false;
-		state.rootResolution = next;
+		if (activeSequenceId !== null) return false;
+		const next = { ...rootResolution, ...copy(patch) };
+		if (equal(next, rootResolution)) return false;
+		rootResolution = next;
 		return true;
 	},
-	load(timeline: ProjectTimeline, rootResolution: ProjectResolution): void {
-		state.compositions = copy(timeline.compositions ?? []).map((composition) => {
+	load(timeline: ProjectTimeline, nextRootResolution: ProjectResolution): void {
+		compositions = (timeline.compositions ?? []).map((composition) => {
 			const compositionControls = sanitizeCompositionControlSchema(
 				composition.compositionControls,
 				composition.items
 			);
 			return { ...composition, compositionControls };
 		});
-		const validIds = new Set(state.compositions.map((composition) => composition.id));
-		state.topLevelSequenceIds = [
+		const validIds = new Set(compositions.map((composition) => composition.id));
+		topLevelSequenceIds = [
 			...new Set((timeline.topLevelSequenceIds ?? []).filter((id) => validIds.has(id)))
 		];
-		state.activeSequenceId = null;
-		state.sequenceViewById = {};
-		state.rootResolution = copy(rootResolution);
-		state.rootTimeline = copy({
+		activeSequenceId = null;
+		sequenceViewById = {};
+		rootResolution = { ...nextRootResolution };
+		rootTimeline = {
 			...timeline,
 			compositions: undefined,
 			topLevelSequenceIds: undefined
-		});
-		applyTimeline(state.rootTimeline, rootResolution.fps);
-		state.activeTimelineRevision += 1;
+		};
+		applyTimeline(rootTimeline, nextRootResolution.fps);
+		activeTimelineRevision += 1;
 	},
 	switchTo(sequenceId: string | null): boolean {
-		if (sequenceId === state.activeSequenceId) return true;
-		const target = sequenceId
-			? state.compositions.find((composition) => composition.id === sequenceId)
-			: undefined;
+		if (sequenceId === activeSequenceId) return true;
+		const target = sequenceId ? compositionsById().get(sequenceId) : undefined;
 		if (sequenceId && !target) return false;
 		flushActive();
-		if (target)
-			applyTimeline(sequenceTimeline(target, state.sequenceViewById[target.id]), target.fps);
-		else applyTimeline(state.rootTimeline, state.rootResolution.fps);
-		state.activeSequenceId = sequenceId;
-		state.activeTimelineRevision += 1;
+		if (target) applyTimeline(sequenceTimeline(target, sequenceViewById[target.id]), target.fps);
+		else applyTimeline(rootTimeline, rootResolution.fps);
+		activeSequenceId = sequenceId;
+		activeTimelineRevision += 1;
 		return true;
 	},
 	flushActive,
 	projectTimeline(): ProjectTimeline {
 		flushActive();
-		return copy({
-			...state.rootTimeline,
-			compositions: state.compositions,
-			topLevelSequenceIds: state.topLevelSequenceIds
-		});
+		return {
+			...rootTimeline,
+			compositions,
+			topLevelSequenceIds
+		};
 	},
 	addComposition(composition: SubComposition, promoteToTab = false): void {
-		state.compositions = [...state.compositions, copy(composition)];
-		if (promoteToTab && !state.topLevelSequenceIds.includes(composition.id)) {
-			state.topLevelSequenceIds = [...state.topLevelSequenceIds, composition.id];
+		compositions = [...compositions, copy(composition)];
+		if (promoteToTab && !topLevelSequenceIds.includes(composition.id)) {
+			topLevelSequenceIds = [...topLevelSequenceIds, composition.id];
 		}
 	},
 	updateComposition(id: string, patch: Partial<Omit<SubComposition, 'id'>>): boolean {
-		const index = state.compositions.findIndex((composition) => composition.id === id);
+		const index = compositions.findIndex((composition) => composition.id === id);
 		if (index < 0) return false;
-		state.compositions = state.compositions.map((composition, currentIndex) =>
+		compositions = compositions.map((composition, currentIndex) =>
 			currentIndex === index ? { ...composition, ...copy(patch) } : composition
 		);
 		return true;
 	},
 	deleteCompositionAndReferences(id: string): boolean {
-		if (!state.compositions.some((composition) => composition.id === id)) return false;
+		if (!compositions.some((composition) => composition.id === id)) return false;
 		flushActive();
-		state.rootTimeline = removeCompositionReferences(state.rootTimeline, id);
-		state.compositions = state.compositions
+		rootTimeline = removeCompositionReferences(rootTimeline, id);
+		compositions = compositions
 			.filter((composition) => composition.id !== id)
 			.map((composition) => {
 				const sanitized = removeCompositionReferences(composition, id);
@@ -308,142 +298,167 @@ export const sequenceStore = {
 					)
 				};
 			});
-		state.topLevelSequenceIds = state.topLevelSequenceIds.filter((sequenceId) => sequenceId !== id);
-		delete state.sequenceViewById[id];
-		if (state.activeSequenceId === id) state.activeSequenceId = null;
-		const active = state.activeSequenceId
-			? state.compositions.find((composition) => composition.id === state.activeSequenceId)
-			: undefined;
-		if (active) {
-			applyTimeline(sequenceTimeline(active, state.sequenceViewById[active.id]), active.fps);
-		} else {
-			applyTimeline(state.rootTimeline, state.rootResolution.fps);
+		topLevelSequenceIds = topLevelSequenceIds.filter((sequenceId) => sequenceId !== id);
+		if (id in sequenceViewById) {
+			const nextViews = { ...sequenceViewById };
+			delete nextViews[id];
+			sequenceViewById = nextViews;
 		}
-		state.activeTimelineRevision += 1;
+		if (activeSequenceId === id) activeSequenceId = null;
+		const active = activeSequenceId ? compositionsById().get(activeSequenceId) : undefined;
+		if (active) {
+			applyTimeline(sequenceTimeline(active, sequenceViewById[active.id]), active.fps);
+		} else {
+			applyTimeline(rootTimeline, rootResolution.fps);
+		}
+		activeTimelineRevision += 1;
 		return true;
 	},
 	promoteToTab(id: string): boolean {
-		if (!state.compositions.some((composition) => composition.id === id)) return false;
-		if (!state.topLevelSequenceIds.includes(id)) {
-			state.topLevelSequenceIds = [...state.topLevelSequenceIds, id];
+		if (!compositions.some((composition) => composition.id === id)) return false;
+		if (!topLevelSequenceIds.includes(id)) {
+			topLevelSequenceIds = [...topLevelSequenceIds, id];
 		}
 		return true;
 	},
 	closeTab(id: string): void {
-		state.topLevelSequenceIds = state.topLevelSequenceIds.filter((sequenceId) => sequenceId !== id);
+		topLevelSequenceIds = topLevelSequenceIds.filter((sequenceId) => sequenceId !== id);
 	},
 	reorderTabs(fromIndex: number, toIndex: number): boolean {
 		if (
 			fromIndex < 0 ||
 			toIndex < 0 ||
-			fromIndex >= state.topLevelSequenceIds.length ||
-			toIndex >= state.topLevelSequenceIds.length ||
+			fromIndex >= topLevelSequenceIds.length ||
+			toIndex >= topLevelSequenceIds.length ||
 			fromIndex === toIndex
 		)
 			return false;
-		const next = [...state.topLevelSequenceIds];
+		const next = [...topLevelSequenceIds];
 		const [moved] = next.splice(fromIndex, 1);
 		next.splice(toIndex, 0, moved!);
-		state.topLevelSequenceIds = next;
+		topLevelSequenceIds = next;
 		return true;
 	},
 	snapshotRegistry(): SequenceRegistrySnapshot {
-		return copy({
-			compositions: state.compositions,
-			topLevelSequenceIds: state.topLevelSequenceIds,
-			rootTimeline: state.rootTimeline,
-			rootResolution: state.rootResolution,
-			sequenceViewById: state.sequenceViewById
-		});
+		return {
+			compositions,
+			topLevelSequenceIds,
+			rootTimeline,
+			rootResolution,
+			sequenceViewById
+		};
 	},
 	restoreRegistry(snapshot: SequenceRegistrySnapshot): void {
-		state.compositions = copy(snapshot.compositions);
-		state.topLevelSequenceIds = copy(snapshot.topLevelSequenceIds);
-		state.rootTimeline = copy(snapshot.rootTimeline);
-		state.rootResolution = copy(snapshot.rootResolution);
-		state.sequenceViewById = copy(snapshot.sequenceViewById);
+		compositions = snapshot.compositions;
+		topLevelSequenceIds = snapshot.topLevelSequenceIds;
+		rootTimeline = snapshot.rootTimeline;
+		rootResolution = snapshot.rootResolution;
+		sequenceViewById = snapshot.sequenceViewById;
 	},
 	applyRegistryDelta(
 		fromSnapshot: SequenceRegistrySnapshot,
 		toSnapshot: SequenceRegistrySnapshot
 	): void {
-		const currentById = new Map(
-			state.compositions.map((composition) => [composition.id, composition])
-		);
-		const fromById = new Map(
-			fromSnapshot.compositions.map((composition) => [composition.id, composition])
-		);
-		const toById = new Map(
-			toSnapshot.compositions.map((composition) => [composition.id, composition])
-		);
-		const allIds = new Set([...fromById.keys(), ...toById.keys()]);
-		for (const id of allIds) {
-			const current = currentById.get(id);
-			const from = fromById.get(id);
-			const to = toById.get(id);
-			if (equal(from, to)) continue;
-			if (!to) {
-				if (equal(current, from)) currentById.delete(id);
-				continue;
-			}
-			if (!from) {
-				if (!current) currentById.set(id, copy(to));
-				continue;
-			}
-			if (equal(current, from)) currentById.set(id, copy(to));
+		if (
+			fromSnapshot === toSnapshot ||
+			(fromSnapshot.compositions === toSnapshot.compositions &&
+				fromSnapshot.topLevelSequenceIds === toSnapshot.topLevelSequenceIds &&
+				fromSnapshot.rootTimeline === toSnapshot.rootTimeline &&
+				fromSnapshot.rootResolution === toSnapshot.rootResolution &&
+				fromSnapshot.sequenceViewById === toSnapshot.sequenceViewById)
+		) {
+			return;
 		}
-		const orderedIds = [
-			...toSnapshot.compositions.map((composition) => composition.id),
-			...state.compositions.map((composition) => composition.id)
-		].filter((id, index, ids) => ids.indexOf(id) === index && currentById.has(id));
-		state.compositions = orderedIds.map((id) => currentById.get(id)!);
+		if (fromSnapshot.compositions !== toSnapshot.compositions) {
+			const currentById = new Map(compositions.map((composition) => [composition.id, composition]));
+			const fromById = new Map(
+				fromSnapshot.compositions.map((composition) => [composition.id, composition])
+			);
+			const toById = new Map(
+				toSnapshot.compositions.map((composition) => [composition.id, composition])
+			);
+			const allIds = new Set([...fromById.keys(), ...toById.keys()]);
+			for (const id of allIds) {
+				const current = currentById.get(id);
+				const from = fromById.get(id);
+				const to = toById.get(id);
+				if (equal(from, to)) continue;
+				if (!to) {
+					if (equal(current, from)) currentById.delete(id);
+					continue;
+				}
+				if (!from) {
+					if (!current) currentById.set(id, to);
+					continue;
+				}
+				if (equal(current, from)) currentById.set(id, to);
+			}
+			const orderedIds = [
+				...toSnapshot.compositions.map((composition) => composition.id),
+				...compositions.map((composition) => composition.id)
+			].filter((id, index, ids) => ids.indexOf(id) === index && currentById.has(id));
+			compositions = orderedIds.map((id) => currentById.get(id)!);
+		}
 
-		const removedTabs = new Set(
-			fromSnapshot.topLevelSequenceIds.filter((id) => !toSnapshot.topLevelSequenceIds.includes(id))
-		);
-		const addedTabs = toSnapshot.topLevelSequenceIds.filter(
-			(id) => !fromSnapshot.topLevelSequenceIds.includes(id)
-		);
-		state.topLevelSequenceIds = state.topLevelSequenceIds.filter((id) => !removedTabs.has(id));
-		for (const id of addedTabs) {
-			if (currentById.has(id) && !state.topLevelSequenceIds.includes(id)) {
-				state.topLevelSequenceIds = [...state.topLevelSequenceIds, id];
+		if (fromSnapshot.topLevelSequenceIds !== toSnapshot.topLevelSequenceIds) {
+			const currentById = compositionsById();
+			const removedTabs = new Set(
+				fromSnapshot.topLevelSequenceIds.filter(
+					(id) => !toSnapshot.topLevelSequenceIds.includes(id)
+				)
+			);
+			const addedTabs = toSnapshot.topLevelSequenceIds.filter(
+				(id) => !fromSnapshot.topLevelSequenceIds.includes(id)
+			);
+			let nextTabs = topLevelSequenceIds.filter((id) => !removedTabs.has(id));
+			for (const id of addedTabs) {
+				if (currentById.has(id) && !nextTabs.includes(id)) {
+					nextTabs = [...nextTabs, id];
+				}
 			}
+			topLevelSequenceIds = [...toSnapshot.topLevelSequenceIds, ...nextTabs].filter(
+				(id, index, ids) =>
+					ids.indexOf(id) === index && currentById.has(id) && nextTabs.includes(id)
+			);
 		}
-		state.topLevelSequenceIds = [
-			...toSnapshot.topLevelSequenceIds,
-			...state.topLevelSequenceIds
-		].filter(
-			(id, index, ids) =>
-				ids.indexOf(id) === index && currentById.has(id) && state.topLevelSequenceIds.includes(id)
-		);
 
-		if (equal(state.rootTimeline, fromSnapshot.rootTimeline)) {
-			state.rootTimeline = copy(toSnapshot.rootTimeline);
+		if (
+			fromSnapshot.rootTimeline !== toSnapshot.rootTimeline &&
+			equal(rootTimeline, fromSnapshot.rootTimeline)
+		) {
+			rootTimeline = toSnapshot.rootTimeline;
 		}
-		if (equal(state.rootResolution, fromSnapshot.rootResolution)) {
-			state.rootResolution = copy(toSnapshot.rootResolution);
+		if (
+			fromSnapshot.rootResolution !== toSnapshot.rootResolution &&
+			equal(rootResolution, fromSnapshot.rootResolution)
+		) {
+			rootResolution = toSnapshot.rootResolution;
 		}
-		const viewIds = new Set([
-			...Object.keys(fromSnapshot.sequenceViewById),
-			...Object.keys(toSnapshot.sequenceViewById)
-		]);
-		for (const id of viewIds) {
-			const current = state.sequenceViewById[id];
-			const from = fromSnapshot.sequenceViewById[id];
-			const to = toSnapshot.sequenceViewById[id];
-			if (!equal(current, from)) continue;
-			if (to) state.sequenceViewById[id] = copy(to);
-			else delete state.sequenceViewById[id];
+		if (fromSnapshot.sequenceViewById !== toSnapshot.sequenceViewById) {
+			const viewIds = new Set([
+				...Object.keys(fromSnapshot.sequenceViewById),
+				...Object.keys(toSnapshot.sequenceViewById)
+			]);
+			let nextViews: Record<string, SequenceViewState> | null = null;
+			for (const id of viewIds) {
+				const current = sequenceViewById[id];
+				const from = fromSnapshot.sequenceViewById[id];
+				const to = toSnapshot.sequenceViewById[id];
+				if (!equal(current, from)) continue;
+				if (!nextViews) nextViews = { ...sequenceViewById };
+				if (to) nextViews[id] = to;
+				else delete nextViews[id];
+			}
+			if (nextViews) sequenceViewById = nextViews;
 		}
 	},
 	reset(): void {
-		state.compositions = [];
-		state.topLevelSequenceIds = [];
-		state.activeSequenceId = null;
-		state.activeTimelineRevision = 0;
-		state.rootTimeline = createEmptyTimeline();
-		state.rootResolution = { width: 1920, height: 1080, fps: 30 };
-		state.sequenceViewById = {};
+		compositions = [];
+		topLevelSequenceIds = [];
+		activeSequenceId = null;
+		activeTimelineRevision = 0;
+		rootTimeline = createEmptyTimeline();
+		rootResolution = { width: 1920, height: 1080, fps: 30 };
+		sequenceViewById = {};
 	}
 };

@@ -25,21 +25,6 @@
 		return previous.scrollLeft !== scrollLeft || previous.width !== width;
 	}
 
-	export function applyTimelineVisibilityEntries(
-		previous: ReadonlySet<string>,
-		entries: Array<{ id: string; isIntersecting: boolean }>
-	): Set<string> | null {
-		const next = new Set(previous);
-		for (const entry of entries) {
-			if (entry.isIntersecting) next.add(entry.id);
-			else next.delete(entry.id);
-		}
-		// One observer batch can hold opposing entries for the same target;
-		// only the final membership decides whether anything changed.
-		if (next.size === previous.size && [...next].every((id) => previous.has(id))) return null;
-		return next;
-	}
-
 	import { nextKeyboardFrame } from '#lib/video-editor/timeline/keyboard-frame.ts';
 </script>
 
@@ -138,10 +123,12 @@
 		buildBaselineMap,
 		editPreviewStore
 	} from '#lib/video-editor/preview/edit-preview-store.svelte.ts';
+	import { canvasThemeVersion, forcedTextColor } from '#lib/video-editor/timeline/canvas-theme.ts';
 	import {
 		buildSnapTargets,
 		calculateAdaptiveSnapThreshold,
 		calculateMoveSnap,
+		sortSnapTargets,
 		timelineNavigationSnapPoints,
 		type SnapTarget
 	} from '#lib/video-editor/timeline/snapping.ts';
@@ -275,24 +262,8 @@
 	);
 	let timelineViewport = $state({ scrollLeft: 0, width: 0 });
 	let timelineViewportAnimationFrame: number | null = null;
-	let visibleTimelineItemIds = $state.raw<Set<string>>(new Set());
-	let hiddenTimelineItemIds: string[] = [];
-
-	/** Batch clip unmounts (zoom out, scroll) into one visibility update. */
-	function forgetVisibleTimelineItem(itemId: string): void {
-		if (hiddenTimelineItemIds.length === 0) {
-			queueMicrotask(() => {
-				const ids = hiddenTimelineItemIds;
-				hiddenTimelineItemIds = [];
-				if (!ids.some((id) => visibleTimelineItemIds.has(id))) return;
-				const next = new Set(visibleTimelineItemIds);
-				for (const id of ids) next.delete(id);
-				visibleTimelineItemIds = next;
-			});
-		}
-		hiddenTimelineItemIds.push(itemId);
-	}
-	let timelineItemObserver: IntersectionObserver | null = null;
+	let scrollContainerLeft = 0;
+	let scrollContainerTop = 0;
 	let selectedTrackIds = $state.raw<string[]>([]);
 	type TimelineContextTarget =
 		| { kind: 'items'; itemIds: string[]; primaryId: string }
@@ -325,7 +296,8 @@
 		fps: () => fps,
 		visibleItemIds: () => visibleTimelineItemIds,
 		frameToPx: (frame: number) => frameToPx(frame),
-		headerWidth: TRACK_HEADER_WIDTH
+		headerWidth: TRACK_HEADER_WIDTH,
+		isFrozen: () => timelineIndexesFrozen
 	});
 	const markers = new TimelineMarkerControls({
 		onClearSelection: () => {
@@ -437,6 +409,17 @@
 		trackIds: Set<string>;
 	} | null>(null);
 	let pendingMoves: Array<{ id: string; from: number; trackId?: string }> = [];
+	/**
+	 * A plain edge trim previews only the trimmed clip(s) locally and commits
+	 * once on release so pointer moves never rebuild timelineStore or re-render
+	 * the Inspector and clip canvases.
+	 */
+	let trimPreviewOverrides = $state.raw<Map<string, TimelineItem> | null>(null);
+	let pendingTrimUpdates: Array<{ id: string; patch: Partial<TimelineItem> }> = [];
+	let syncedScrollLeft = -1;
+	let rulerCanvas = $state<HTMLCanvasElement | null>(null);
+	let cachedRulerTheme = -1;
+	let cachedRulerColors: { border: string; muted: string; font: string } | null = null;
 	const trackBadgeById = $derived(trackBadges(timelineStore.tracks));
 	const targetedTrackIds = $derived(
 		new Set(
@@ -469,8 +452,10 @@
 		slideRight: TimelineItem | null;
 		trackPushPlan: TrackPushGesturePlan | null;
 		trackPushDelta: number;
-		/** Track row tops, for drawing a move ghost on another track. */
+		/** Track row tops and hit bounds, cached once at drag start to avoid DOM reads per move. */
 		rowTops: Map<string, number>;
+		rowBounds: Array<{ id: string; top: number; bottom: number }>;
+		containerTop: number;
 		originalById: Map<string, TimelineItem>;
 		activated: boolean;
 		collapseSelectionOnClick: boolean;
@@ -509,7 +494,17 @@
 		baseIds: string[];
 		basePrimary: string | null;
 		baseTransition: string | null;
+		containerLeft: number;
+		containerTop: number;
+		scrollLeft: number;
+		scrollTop: number;
+		trackRows: Array<{ id: string; top: number; bottom: number; locked: boolean }>;
+		latestClientX: number;
+		latestClientY: number;
+		rafId: number | null;
+		hitIds: string[];
 	} | null>(null);
+	let marqueePreviewIdSet = $state.raw<Set<string> | null>(null);
 	let rejectedMove = $state(false);
 	const drops = createTimelineDropTargets({
 		scrollContainer: () => scrollContainer,
@@ -537,60 +532,27 @@
 	// Reactive filmstrip state per video mediaId; frames stream in from the
 	// extraction worker and tiles render as they arrive.
 
+	function measureContainerBounds(): void {
+		if (!scrollContainer) return;
+		const rect = scrollContainer.getBoundingClientRect();
+		scrollContainerLeft = rect.left;
+		scrollContainerTop = rect.top;
+	}
+
 	function updateTimelineViewport(): void {
 		timelineViewportAnimationFrame = null;
 		if (!scrollContainer) return;
 		const { scrollLeft, clientWidth } = scrollContainer;
 		if (!hasTimelineViewportChanged(timelineViewport, scrollLeft, clientWidth)) return;
+		editorSession.markUserActivity();
+		syncedScrollLeft = scrollLeft;
 		timelineViewport = { scrollLeft, width: clientWidth };
 		timelineStore._setScrollPosition(scrollLeft);
 	}
 
-	$effect(() => {
-		const position = timelineStore.scrollPosition;
-		if (scrollContainer && Math.abs(scrollContainer.scrollLeft - position) > 1) {
-			scrollContainer.scrollLeft = position;
-			scheduleTimelineViewportUpdate();
-		}
-	});
-
 	function scheduleTimelineViewportUpdate(): void {
 		if (timelineViewportAnimationFrame !== null) return;
 		timelineViewportAnimationFrame = requestAnimationFrame(updateTimelineViewport);
-	}
-
-	function observeTimelineItem(node: HTMLElement, itemId: string) {
-		queueMicrotask(() => {
-			if (!node.isConnected || !scrollContainer) return;
-			if (!timelineItemObserver) {
-				timelineItemObserver = new IntersectionObserver(
-					(entries) => {
-						const updates: Array<{ id: string; isIntersecting: boolean }> = [];
-						for (const entry of entries) {
-							const id =
-								entry.target instanceof HTMLElement
-									? entry.target.dataset.timelineItemId
-									: undefined;
-							if (!id) continue;
-							updates.push({ id, isIntersecting: entry.isIntersecting });
-						}
-						const next = applyTimelineVisibilityEntries(visibleTimelineItemIds, updates);
-						if (next) visibleTimelineItemIds = next;
-					},
-					{
-						root: scrollContainer,
-						rootMargin: `0px ${FILMSTRIP_OVERSCAN_PX}px`
-					}
-				);
-			}
-			timelineItemObserver.observe(node);
-		});
-		return {
-			destroy: () => {
-				timelineItemObserver?.unobserve(node);
-				forgetVisibleTimelineItem(itemId);
-			}
-		};
 	}
 
 	// Reactive animated-image (GIF/WebP) state per mediaId; frames stream in
@@ -604,14 +566,30 @@
 		tiles.syncFilmstrips();
 	});
 
+	$effect(() => {
+		tiles.syncRasterZoom();
+	});
+
 	const fps = $derived(editorSession.fps);
 	const zoom = $derived(timelineStore.zoomLevel);
 	const pxPerFrame = $derived(timelinePixelsPerFrame(zoom));
 	const playheadX = $derived(timelineX(playhead.frame));
 	const selectedItemIdSet = $derived(new Set(editorSelection.itemIds));
+	const activeSelectedItemIdSet = $derived(marqueePreviewIdSet ?? selectedItemIdSet);
 	const sortedMarkers = $derived(
 		timelineStore.markers.toSorted((left, right) => left.frame - right.frame)
 	);
+	const visibleMarkers = $derived.by(() => {
+		if (sortedMarkers.length === 0) return sortedMarkers;
+		const viewWidth = timelineViewport.width > 0 ? timelineViewport.width : 1200;
+		const minFrame = Math.max(0, (timelineViewport.scrollLeft - 200) / pxPerFrame);
+		const maxFrame =
+			(timelineViewport.scrollLeft + viewWidth - TRACK_HEADER_WIDTH + 200) / pxPerFrame;
+		const selectedId = timelineStore.selectedMarkerId;
+		return sortedMarkers.filter(
+			(marker) => marker.id === selectedId || (marker.frame >= minFrame && marker.frame <= maxFrame)
+		);
+	});
 	const DRAG_THRESHOLD_PIXELS = 5;
 	const EMPTY_TIMELINE_ITEM_RANGE_INDEX = buildTimelineItemRangeIndex([]);
 	const timelineWidth = $derived(
@@ -668,9 +646,43 @@
 		}
 		return buckets;
 	});
+	const visibleTimelineItemIds = $derived.by(() => {
+		const ids = new Set<string>();
+		const viewportWidth = timelineViewport.width;
+		if (viewportWidth <= 0) return ids;
+		const startFrame = Math.max(
+			0,
+			(timelineViewport.scrollLeft - FILMSTRIP_OVERSCAN_PX) / pxPerFrame
+		);
+		const endFrame = Math.max(
+			0,
+			(timelineViewport.scrollLeft + viewportWidth - TRACK_HEADER_WIDTH + FILMSTRIP_OVERSCAN_PX) /
+				pxPerFrame
+		);
+		if (endFrame <= startFrame) return ids;
+		const range = { start: startFrame, end: endFrame };
+		for (const index of timelineItemRangeIndexes.values()) {
+			const visible = queryTimelineItemRange(index, range);
+			for (let i = 0; i < visible.length; i++) {
+				const item = visible[i]!;
+				if (item.mediaId && (item.type === 'video' || item.type === 'image')) {
+					ids.add(item.id);
+				}
+			}
+		}
+		return ids;
+	});
+	let frozenNavigatorItems: TimelineItem[] | null = null;
+	const navigatorItems = $derived.by(() => {
+		if (timelineIndexesFrozen && frozenNavigatorItems) return frozenNavigatorItems;
+		const current = timelineStore.items;
+		frozenNavigatorItems = current;
+		return current;
+	});
 	function freezeTimelineIndexes(promotedItemIds: string[]): void {
 		frozenTimelineItemRangeIndexes = timelineItemRangeIndexes;
 		frozenTimelineDensityBucketsByTrackId = timelineDensityBucketsByTrackId;
+		frozenNavigatorItems = timelineStore.items;
 		dragPromotedItemIds = [...new Set(promotedItemIds)];
 		timelineIndexesFrozen = true;
 	}
@@ -678,6 +690,7 @@
 		timelineIndexesFrozen = false;
 		frozenTimelineItemRangeIndexes = null;
 		frozenTimelineDensityBucketsByTrackId = null;
+		frozenNavigatorItems = null;
 		dragPromotedItemIds = [];
 	}
 	function promoteDragItems(itemIds: readonly string[]): void {
@@ -784,20 +797,92 @@
 		return TRACK_HEADER_WIDTH + frameToPx(frame);
 	}
 
-	// Aim for one label every ~80px.
+	// Aim for one label every ~80px. Draw visible ticks onto one sticky canvas
+	// so scrolling and zooming never mount or mutate tick DOM nodes.
 	const rulerStep = $derived.by(() => {
 		const framesPerTickOptions = [1, 5, 10, 30, 60, 150, 300, 600, 1800, 3600];
 		const target = Math.ceil(80 / pxPerFrame);
 		return framesPerTickOptions.find((option) => option >= target) ?? 3600;
 	});
 
-	function rulerTicks(): number[] {
-		const step = rulerStep;
-		const ticks: number[] = [];
-		for (let f = 0; f <= (timelineWidth - TRACK_HEADER_WIDTH) / pxPerFrame; f += step)
-			ticks.push(f);
-		return ticks;
+	const rulerCanvasWidth = $derived(
+		Math.max(
+			1,
+			Math.round((timelineViewport.width > 0 ? timelineViewport.width : 1440) - TRACK_HEADER_WIDTH)
+		)
+	);
+
+	function resolveRulerColors(node: HTMLElement): { border: string; muted: string; font: string } {
+		const theme = canvasThemeVersion();
+		if (cachedRulerColors && cachedRulerTheme === theme) return cachedRulerColors;
+		const style = getComputedStyle(node);
+		const forced = forcedTextColor();
+		cachedRulerColors = {
+			border: forced ?? (style.getPropertyValue('--video-editor-border').trim() || '#3f3f46'),
+			muted: forced ?? (style.getPropertyValue('--video-editor-muted').trim() || '#a1a1aa'),
+			font: style.fontFamily || 'ui-monospace, SFMono-Regular, Menlo, monospace'
+		};
+		cachedRulerTheme = theme;
+		return cachedRulerColors;
 	}
+
+	$effect(() => {
+		const canvas = rulerCanvas;
+		if (!canvas) return;
+		const width = rulerCanvasWidth;
+		const height = 24;
+		const scrollLeft = timelineViewport.scrollLeft;
+		const step = rulerStep;
+		const currentPxPerFrame = pxPerFrame;
+		// Read timelineWidth untracked so offscreen duration shifts (ripple/undo/redo)
+		// do not redraw visible ruler ticks that did not change.
+		const maxFrame = (untrack(() => timelineWidth) - TRACK_HEADER_WIDTH) / currentPxPerFrame;
+		const dpr = Math.min(2, window.devicePixelRatio || 1);
+		const targetW = Math.max(1, Math.round(width * dpr));
+		const targetH = Math.max(1, Math.round(height * dpr));
+		if (canvas.width !== targetW) canvas.width = targetW;
+		if (canvas.height !== targetH) canvas.height = targetH;
+		const ctx = canvas.getContext('2d');
+		if (!ctx) return;
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		ctx.clearRect(0, 0, width, height);
+
+		const colors = resolveRulerColors(canvas);
+		const minFrame = Math.max(0, (scrollLeft - 80) / currentPxPerFrame);
+		const endFrame = Math.min(maxFrame, (scrollLeft + width + 80) / currentPxPerFrame);
+		const firstTick = Math.floor(minFrame / step) * step;
+
+		ctx.fillStyle = colors.border;
+		ctx.beginPath();
+		for (let f = firstTick; f <= endFrame + step; f += step) {
+			if (f > maxFrame) break;
+			const x = Math.round(f * currentPxPerFrame - scrollLeft);
+			if (x < -1 || x > width + 1) continue;
+			ctx.rect(x, 8, 1, height - 8);
+		}
+		ctx.fill();
+
+		ctx.fillStyle = colors.muted;
+		ctx.font = `12px ${colors.font}`;
+		ctx.textBaseline = 'bottom';
+		for (let f = firstTick; f <= endFrame + step; f += step) {
+			if (f > maxFrame) break;
+			const x = Math.round(f * currentPxPerFrame - scrollLeft);
+			if (x < -80 || x > width + 8) continue;
+			ctx.fillText(tickLabel(f), x + 4, height - 3);
+		}
+	});
+
+	// Apply programmatic scroll writes after ruler/tile effects so we never trigger
+	// an intermediate layout before canvas updates finish.
+	$effect(() => {
+		const position = timelineStore.scrollPosition;
+		if (!scrollContainer || position === syncedScrollLeft) return;
+		syncedScrollLeft = position;
+		scrollContainer.scrollLeft = position;
+		// Undo and sequence switches only set the position, and the browser may clamp it.
+		scheduleTimelineViewportUpdate();
+	});
 
 	/** m:ss, plus the frame (m:ss:ff) when ticks fall between whole seconds. */
 	function tickLabel(frame: number): string {
@@ -836,7 +921,13 @@
 		return `left:${timelineX(item.from)}px;width:${frameToPx(item.durationInFrames)}px;background:${fill}`;
 	}
 
-	const linkedSyncOffsetsById = $derived(getLinkedSyncOffsetsById(timelineStore.items, fps));
+	let frozenLinkedSyncOffsetsById: Map<string, number> | null = null;
+	const linkedSyncOffsetsById = $derived.by(() => {
+		if (timelineIndexesFrozen && frozenLinkedSyncOffsetsById) return frozenLinkedSyncOffsetsById;
+		const next = getLinkedSyncOffsetsById(timelineStore.items, fps);
+		frozenLinkedSyncOffsetsById = next;
+		return next;
+	});
 
 	function linkedSyncOffset(item: TimelineItem): number | null {
 		if (item.type !== 'video' && item.type !== 'audio' && item.type !== 'composition') return null;
@@ -1312,71 +1403,100 @@
 	}
 
 	function marqueeStyle(): string {
-		if (!marquee || !scrollContainer) return '';
-		const rect = scrollContainer.getBoundingClientRect();
+		if (!marquee) return '';
 		const left =
-			Math.min(marquee.startX, marquee.currentX) - rect.left + scrollContainer.scrollLeft;
-		const top = Math.min(marquee.startY, marquee.currentY) - rect.top + scrollContainer.scrollTop;
-		return `left:${left}px;top:${top}px;width:${Math.abs(marquee.currentX - marquee.startX)}px;height:${Math.abs(marquee.currentY - marquee.startY)}px`;
+			Math.min(marquee.startX, marquee.currentX) - marquee.containerLeft + marquee.scrollLeft;
+		const top =
+			Math.min(marquee.startY, marquee.currentY) - marquee.containerTop + marquee.scrollTop;
+		return `left:0;top:0;transform:translate3d(${left}px,${top}px,0);width:${Math.abs(marquee.currentX - marquee.startX)}px;height:${Math.abs(marquee.currentY - marquee.startY)}px;will-change:transform`;
 	}
 
 	function updateMarqueeSelection(): void {
 		if (!marquee?.active || !scrollContainer) return;
-		editorSelection.transitionId = null;
+		const scrollLeft = timelineViewport.scrollLeft;
+		const scrollTop = scrollContainer.scrollTop;
+		marquee.scrollLeft = scrollLeft;
+		marquee.scrollTop = scrollTop;
 		const selectionRect = {
 			left: Math.min(marquee.startX, marquee.currentX),
 			right: Math.max(marquee.startX, marquee.currentX),
-			top: Math.min(marquee.startY, marquee.currentY),
-			bottom: Math.max(marquee.startY, marquee.currentY)
+			top: Math.min(marquee.startY, marquee.currentY) - marquee.containerTop + scrollTop,
+			bottom: Math.max(marquee.startY, marquee.currentY) - marquee.containerTop + scrollTop
 		};
-		const containerRect = scrollContainer.getBoundingClientRect();
 		const contentLeft =
-			selectionRect.left - containerRect.left + scrollContainer.scrollLeft - TRACK_HEADER_WIDTH;
+			selectionRect.left - marquee.containerLeft + scrollLeft - TRACK_HEADER_WIDTH;
 		const contentRight =
-			selectionRect.right - containerRect.left + scrollContainer.scrollLeft - TRACK_HEADER_WIDTH;
+			selectionRect.right - marquee.containerLeft + scrollLeft - TRACK_HEADER_WIDTH;
 		const frameRange = {
 			start: Math.max(0, contentLeft / pxPerFrame),
 			end: Math.max(0, contentRight / pxPerFrame)
 		};
 		const hitIds: string[] = [];
 		if (frameRange.end > frameRange.start) {
-			for (const trackElement of scrollContainer.querySelectorAll<HTMLElement>('[data-track]')) {
-				const trackRect = trackElement.getBoundingClientRect();
-				if (trackRect.top >= selectionRect.bottom || trackRect.bottom <= selectionRect.top)
+			for (let i = 0; i < marquee.trackRows.length; i++) {
+				const row = marquee.trackRows[i]!;
+				if (row.locked || row.top >= selectionRect.bottom || row.bottom <= selectionRect.top)
 					continue;
-				const trackId = trackElement.dataset.track;
-				const index = trackId ? timelineItemRangeIndexes.get(trackId) : undefined;
-				if (!index || !trackId || isTrackEffectivelyLocked(trackId, timelineStore.tracks)) continue;
-				for (const item of queryTimelineItemRange(index, frameRange)) hitIds.push(item.id);
+				const index = timelineItemRangeIndexes.get(row.id);
+				if (!index) continue;
+				const hits = queryTimelineItemRange(index, frameRange);
+				for (let j = 0; j < hits.length; j++) hitIds.push(hits[j]!.id);
 			}
 		}
-		editorSelection.itemIds = marquee.additive
-			? Array.from(new Set([...marquee.baseIds, ...hitIds]))
-			: hitIds;
-		editorSelection.itemId = hitIds.at(-1) ?? editorSelection.itemIds.at(-1) ?? null;
+		marquee.hitIds = hitIds;
+		const nextSet = new Set<string>(marquee.additive ? marquee.baseIds : undefined);
+		for (let i = 0; i < hitIds.length; i++) nextSet.add(hitIds[i]!);
+		if (
+			marqueePreviewIdSet &&
+			marqueePreviewIdSet.size === nextSet.size &&
+			hitIds.every((id) => marqueePreviewIdSet!.has(id))
+		) {
+			return;
+		}
+		marqueePreviewIdSet = nextSet;
 	}
 
 	function onMarqueePointerMove(event: PointerEvent): void {
 		if (!marquee) return;
-		marquee.currentX = event.clientX;
-		marquee.currentY = event.clientY;
-		if (
-			!marquee.active &&
-			Math.hypot(event.clientX - marquee.startX, event.clientY - marquee.startY) >=
-				DRAG_THRESHOLD_PIXELS
-		) {
-			marquee.active = true;
-		}
-		updateMarqueeSelection();
+		marquee.latestClientX = event.clientX;
+		marquee.latestClientY = event.clientY;
+		if (marquee.rafId !== null) return;
+		marquee.rafId = requestAnimationFrame(() => {
+			if (!marquee) return;
+			marquee.rafId = null;
+			marquee.currentX = marquee.latestClientX;
+			marquee.currentY = marquee.latestClientY;
+			if (
+				!marquee.active &&
+				Math.hypot(marquee.currentX - marquee.startX, marquee.currentY - marquee.startY) >=
+					DRAG_THRESHOLD_PIXELS
+			) {
+				marquee.active = true;
+			}
+			updateMarqueeSelection();
+		});
 	}
 
 	function finishMarquee(): void {
 		if (!marquee) return;
-		if (!marquee.active && !marquee.additive) {
+		const completed = marquee;
+		if (completed.rafId !== null) cancelAnimationFrame(completed.rafId);
+		if (completed.active) {
+			completed.currentX = completed.latestClientX;
+			completed.currentY = completed.latestClientY;
+			updateMarqueeSelection();
+			editorSelection.transitionId = null;
+			const nextIds = completed.additive
+				? Array.from(new Set([...completed.baseIds, ...completed.hitIds]))
+				: completed.hitIds;
+			editorSelection.itemIds = nextIds;
+			editorSelection.itemId = completed.hitIds.at(-1) ?? nextIds.at(-1) ?? null;
+		} else if (!completed.additive) {
 			editorSelection.itemIds = [];
 			editorSelection.itemId = null;
 			editorSelection.transitionId = null;
 		}
+		marqueePreviewIdSet = null;
 		marquee = null;
 		window.removeEventListener('pointermove', onMarqueePointerMove);
 		window.removeEventListener('pointerup', finishMarquee);
@@ -1387,7 +1507,13 @@
 	function cancelMarquee(): void {
 		if (!marquee) return;
 		const previous = marquee;
-		finishMarquee();
+		if (previous.rafId !== null) cancelAnimationFrame(previous.rafId);
+		marqueePreviewIdSet = null;
+		marquee = null;
+		window.removeEventListener('pointermove', onMarqueePointerMove);
+		window.removeEventListener('pointerup', finishMarquee);
+		window.removeEventListener('pointercancel', cancelMarquee);
+		window.removeEventListener('keydown', onMarqueeKeydown, true);
 		editorSelection.itemIds = previous.baseIds;
 		editorSelection.itemId = previous.basePrimary;
 		editorSelection.transitionId = previous.baseTransition;
@@ -1404,14 +1530,31 @@
 		if (!(target instanceof HTMLElement)) return;
 		if (target.closest('button, input, select, textarea, [role=slider], [data-marquee-ignore]'))
 			return;
-		if (
-			!scrollContainer ||
-			event.clientX < scrollContainer.getBoundingClientRect().left + TRACK_HEADER_WIDTH
-		)
-			return;
+		if (!scrollContainer) return;
+		const containerRect = scrollContainer.getBoundingClientRect();
+		scrollContainerLeft = containerRect.left;
+		scrollContainerTop = containerRect.top;
+		if (event.clientX < containerRect.left + TRACK_HEADER_WIDTH) return;
 		clearHoverPreview();
 		event.preventDefault();
 		const additive = event.metaKey || event.ctrlKey || event.shiftKey;
+		const lockedSet = new Set(
+			effectiveMediaTracks(timelineStore.tracks)
+				.filter((track) => track.locked)
+				.map((track) => track.id)
+		);
+		const trackRows: Array<{ id: string; top: number; bottom: number; locked: boolean }> = [];
+		for (const trackElement of scrollContainer.querySelectorAll<HTMLElement>('[data-track]')) {
+			const id = trackElement.dataset.track;
+			if (!id) continue;
+			const top = trackElement.offsetTop;
+			trackRows.push({
+				id,
+				top,
+				bottom: top + trackElement.offsetHeight,
+				locked: lockedSet.has(id)
+			});
+		}
 		marquee = {
 			startX: event.clientX,
 			startY: event.clientY,
@@ -1421,7 +1564,16 @@
 			additive,
 			baseIds: [...editorSelection.itemIds],
 			basePrimary: editorSelection.itemId,
-			baseTransition: editorSelection.transitionId
+			baseTransition: editorSelection.transitionId,
+			containerLeft: containerRect.left,
+			containerTop: containerRect.top,
+			scrollLeft: scrollContainer.scrollLeft,
+			scrollTop: scrollContainer.scrollTop,
+			trackRows,
+			latestClientX: event.clientX,
+			latestClientY: event.clientY,
+			rafId: null,
+			hitIds: []
 		};
 		window.addEventListener('pointermove', onMarqueePointerMove);
 		window.addEventListener('pointerup', finishMarquee);
@@ -1451,6 +1603,7 @@
 	function snapTargetsFor(ids: string[]): SnapTarget[] {
 		const targets = buildSnapTargets({
 			items: timelineStore.items,
+			itemById: timelineStore.itemById,
 			tracks: timelineStore.tracks,
 			transitions: transitionsStore.list,
 			markers: timelineStore.markers,
@@ -1462,19 +1615,16 @@
 		});
 		if (!editorSession.snapCutsToKeyframes) return targets;
 		// Edges of the dragged clips snap to their own source keyframes.
-		return [
-			...targets,
-			...ids.flatMap((id) => {
-				const item = timelineStore.itemById.get(id);
-				return item?.mediaId
-					? keyframeFramesForItem(item, mediaPool.get(item.mediaId), fps).map((frame) => ({
-							frame,
-							type: 'keyframe' as const,
-							itemId: id
-						}))
-					: [];
-			})
-		];
+		const extra: SnapTarget[] = [];
+		for (const id of ids) {
+			const item = timelineStore.itemById.get(id);
+			if (!item?.mediaId) continue;
+			for (const frame of keyframeFramesForItem(item, mediaPool.get(item.mediaId), fps)) {
+				extra.push({ frame, type: 'keyframe', itemId: id });
+			}
+		}
+		if (extra.length === 0) return targets;
+		return sortSnapTargets([...targets, ...extra]);
 	}
 
 	function findRollingNeighbor(item: TimelineItem, kind: TimelineDragKind): TimelineItem | null {
@@ -1781,9 +1931,7 @@
 		clearHoverPreview();
 		breakingTransitionPreviewIds = [];
 		event.stopPropagation();
-		if (event.currentTarget instanceof HTMLElement) {
-			event.currentTarget.focus({ preventScroll: true });
-		}
+		const focusTarget = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
 		const modifiesSelection =
 			requestedKind === 'move' && (event.metaKey || event.ctrlKey || event.shiftKey);
 		const collapseSelectionOnClick =
@@ -1867,18 +2015,20 @@
 		];
 		freezeTimelineIndexes([id, ...excludedIds]);
 		event.preventDefault();
+		const rowMetrics = kind === 'move' ? measureTrackRows() : null;
+		focusTarget?.focus({ preventScroll: true });
 		drag = {
 			kind,
 			id,
 			pointerId: event.pointerId,
 			startX: event.clientX,
 			startY: event.clientY,
-			original: $state.snapshot(item),
+			original: item,
 			beforeSnapshot,
 			editItems,
 			selectedItemIds: [...moveSelectionIds],
 			snapTargets: snapTargetsFor(excludedIds),
-			rollingNeighbor: rollingNeighbor ? $state.snapshot(rollingNeighbor) : null,
+			rollingNeighbor: rollingNeighbor ?? null,
 			ripple,
 			rippleMoveIds: [],
 			breakingTransitionIds,
@@ -1886,13 +2036,15 @@
 			baseBreakingTransitionIds: [...breakingTransitionIds],
 			altHeld: event.altKey,
 			stretchHandle: rateStretchHandle(kind),
-			slideLeft: slideNeighbors?.left ? $state.snapshot(slideNeighbors.left) : null,
-			slideRight: slideNeighbors?.right ? $state.snapshot(slideNeighbors.right) : null,
+			slideLeft: slideNeighbors?.left ?? null,
+			slideRight: slideNeighbors?.right ?? null,
 			trackPushPlan,
 			trackPushDelta: 0,
-			rowTops: kind === 'move' ? trackRowTops() : new Map(),
+			rowTops: rowMetrics?.tops ?? new Map(),
+			rowBounds: rowMetrics?.bounds ?? [],
+			containerTop: rowMetrics?.containerTop ?? scrollContainerTop,
 			originalById:
-				kind === 'move'
+				kind === 'move' || kind === 'trim-start' || kind === 'trim-end'
 					? new Map(beforeSnapshot.items.map((candidate) => [candidate.id, candidate]))
 					: new Map(),
 			collapseSelectionOnClick,
@@ -1989,17 +2141,15 @@
 				fps,
 				drag.beforeSnapshot.transitions
 			);
-			if (updates.length > 0) {
-				const dragId = drag.id;
-				const anchorPatch = updates.find((candidate) => candidate.id === dragId)?.patch;
-				const hasSourceChange =
-					anchorPatch?.sourceStart !== undefined &&
-					anchorPatch.sourceStart !== (drag.original.sourceStart ?? 0);
-				if (hasSourceChange) {
-					previewUpdateItems(updates);
-					ensureEditPreviewPublished();
-				}
-			}
+			const dragId = drag.id;
+			const anchorPatch = updates.find((candidate) => candidate.id === dragId)?.patch;
+			const hasSourceChange =
+				anchorPatch?.sourceStart !== undefined &&
+				anchorPatch.sourceStart !== (drag.original.sourceStart ?? 0);
+			if (hasSourceChange) {
+				previewUpdateItems(updates);
+				ensureEditPreviewPublished();
+			} else previewGestureStart();
 			return;
 		}
 		if (drag.kind === 'slide') {
@@ -2029,7 +2179,7 @@
 					...(plan.linkedPatches ?? [])
 				]);
 				ensureEditPreviewPublished();
-			}
+			} else previewGestureStart();
 			return;
 		}
 		if (isRateStretchKind(drag.kind)) {
@@ -2082,7 +2232,7 @@
 				]);
 				drag.rippleMoveIds = plan.moves.map((move) => move.id);
 				ensureEditPreviewPublished();
-			}
+			} else previewGestureStart();
 			return;
 		}
 		if (drag.rollingNeighbor) {
@@ -2114,6 +2264,7 @@
 					ensureEditPreviewPublished();
 				} else {
 					activeSnapTarget = plan.snapTarget;
+					previewGestureStart();
 				}
 			}
 			return;
@@ -2133,28 +2284,38 @@
 			)
 		);
 		activeSnapTarget = plan.snapTarget;
-		previewUpdateItems([{ id: drag.id, patch: plan.patch }, ...(plan.linkedPatches ?? [])]);
+		showTrimPreview([{ id: drag.id, patch: plan.patch }, ...(plan.linkedPatches ?? [])]);
 	}
 
 	/**
-	 * The track row under a point. Clips are skipped: a moving clip's ghost is
-	 * offset into another row while its element stays in its original one.
+	 * The track row under a point using cached row geometry from drag start,
+	 * avoiding elementsFromPoint forced hit-test layouts on every pointer move.
 	 */
-	function trackIdAtPoint(clientX: number, clientY: number): string | undefined {
-		for (const element of document.elementsFromPoint(clientX, clientY)) {
-			if (element.closest('[data-timeline-item-id]')) continue;
-			const trackId = element.closest<HTMLElement>('[data-track]')?.dataset.track;
-			if (trackId) return trackId;
+	function trackIdAtPoint(_clientX: number, clientY: number): string | undefined {
+		if (!drag || drag.rowBounds.length === 0) return undefined;
+		const contentY = clientY - drag.containerTop + (scrollContainer?.scrollTop ?? 0);
+		for (let i = 0; i < drag.rowBounds.length; i++) {
+			const row = drag.rowBounds[i]!;
+			if (contentY >= row.top && contentY < row.bottom) return row.id;
 		}
 		return undefined;
 	}
 
-	function trackRowTops(): Map<string, number> {
+	function measureTrackRows() {
 		const tops = new Map<string, number>();
+		const bounds: Array<{ id: string; top: number; bottom: number }> = [];
+		const containerTop = scrollContainer
+			? scrollContainer.getBoundingClientRect().top
+			: scrollContainerTop;
+		scrollContainerTop = containerTop;
 		for (const row of scrollContainer?.querySelectorAll<HTMLElement>('[data-track]') ?? []) {
-			if (row.dataset.track) tops.set(row.dataset.track, row.offsetTop);
+			const id = row.dataset.track;
+			if (!id) continue;
+			const top = row.offsetTop;
+			tops.set(id, top);
+			bounds.push({ id, top, bottom: top + row.offsetHeight });
 		}
-		return tops;
+		return { tops, bounds, containerTop };
 	}
 
 	/** Draws the planned move as a pixel offset; the store changes once on release. */
@@ -2163,7 +2324,9 @@
 		pendingMoves = moves;
 		const offsets = new Map<string, { x: number; y: number }>();
 		const trackIds = new Set<string>();
-		for (const move of moves) {
+		let needsPromote = false;
+		for (let i = 0; i < moves.length; i++) {
+			const move = moves[i]!;
 			const original = drag.originalById.get(move.id);
 			if (!original) continue;
 			const targetTrackId = move.trackId ?? original.trackId;
@@ -2172,9 +2335,24 @@
 				y: (drag.rowTops.get(targetTrackId) ?? 0) - (drag.rowTops.get(original.trackId) ?? 0)
 			});
 			trackIds.add(original.trackId);
+			if (!needsPromote && !dragPromotedItemIds.includes(move.id)) needsPromote = true;
 		}
-		promoteDragItems(moves.map((move) => move.id));
+		if (needsPromote) promoteDragItems(moves.map((move) => move.id));
 		moveGhost = { offsets, trackIds };
+	}
+
+	/** Draws a plain trim locally without touching timelineStore until release. */
+	function showTrimPreview(updates: Array<{ id: string; patch: Partial<TimelineItem> }>): void {
+		if (!drag) return;
+		pendingTrimUpdates = updates;
+		const overrides = new Map<string, TimelineItem>();
+		for (let i = 0; i < updates.length; i++) {
+			const update = updates[i]!;
+			const original = drag.originalById.get(update.id);
+			if (!original) continue;
+			overrides.set(update.id, { ...original, ...update.patch });
+		}
+		trimPreviewOverrides = overrides;
 	}
 
 	function commandTypeFor(kind: TimelineDragKind, rolling = false, ripple = false): string {
@@ -2206,15 +2384,25 @@
 						);
 					})
 				: [];
+		const trimmedUpdates = pendingTrimUpdates;
 		if (cancelled) {
-			restoreSnapshot(completed.beforeSnapshot);
+			if (
+				timelineStore.items !== completed.beforeSnapshot.items ||
+				transitionsStore.list !== completed.beforeSnapshot.transitions
+			) {
+				restoreSnapshot(completed.beforeSnapshot);
+			}
 		} else if (completed.activated && completed.kind === 'move') {
 			if (moved.length > 0) timelineStore._moveItems(moved);
+		} else if (completed.activated && trimmedUpdates.length > 0) {
+			timelineStore._updateItems(trimmedUpdates);
 		} else if (completed.activated) {
 			timelineStore._commitPreviewItems();
 		}
 		pendingMoves = [];
 		moveGhost = null;
+		pendingTrimUpdates = [];
+		trimPreviewOverrides = null;
 		if (!cancelled && completed.ripple) {
 			const current = timelineStore.itemById.get(completed.id);
 			const shift = current ? current.durationInFrames - completed.original.durationInFrames : 0;
@@ -2293,7 +2481,11 @@
 		)
 			return;
 		// FreeCut precedence: Shift (ripple) wins over Alt (rolling) while held.
-		if (enabled) setRollingMode(false);
+		if (enabled) {
+			setRollingMode(false);
+			pendingTrimUpdates = [];
+			trimPreviewOverrides = null;
+		}
 		if (!enabled && drag.rippleMoveIds.length > 0) {
 			const originalById = new Map(drag.editItems.map((item) => [item.id, item]));
 			previewMoveItems(
@@ -2362,7 +2554,9 @@
 				drag.kind
 			);
 			if (!neighbor) return;
-			drag.rollingNeighbor = $state.snapshot(neighbor);
+			pendingTrimUpdates = [];
+			trimPreviewOverrides = null;
+			drag.rollingNeighbor = neighbor;
 			drag.breakingTransitionIds = [];
 			breakingTransitionPreviewIds = [];
 			drag.snapTargets = snapTargetsFor([...drag.baseExcludedIds, neighbor.id]);
@@ -2626,6 +2820,13 @@
 		if (editPreviewStore.current) editPreviewStore.bump();
 	}
 
+	/** Dragged back to where it began: the clips go back too, so letting go changes nothing. */
+	function previewGestureStart(): void {
+		if (!drag || timelineStore.itemById.get(drag.id) === drag.original) return;
+		timelineStore._setItems(drag.beforeSnapshot.items);
+		bumpEditPreview();
+	}
+
 	function ensureEditPreviewPublished(): void {
 		if (editPreviewStore.current) bumpEditPreview();
 		else beginEditPreview();
@@ -2686,8 +2887,6 @@
 		drops.clearEffectDropPreview();
 		clearEffectDragData();
 		tiles.dispose();
-		timelineItemObserver?.disconnect();
-		timelineItemObserver = null;
 	});
 
 	function zoomFrameLimit(): number {
@@ -2702,6 +2901,7 @@
 	}
 
 	function applyTimelineZoom(level: number, anchor: TimelineZoomAnchor): void {
+		editorSession.markUserActivity();
 		cancelQueuedTimelineZoom();
 		const nextLevel = clampTimelineZoom(level);
 		const nextScrollLeft = anchoredTimelineScrollLeft({
@@ -2709,10 +2909,11 @@
 			nextZoomLevel: nextLevel,
 			headerWidth: TRACK_HEADER_WIDTH
 		});
+		// Update zoom, viewport scroll and store scroll together so Svelte renders
+		// once for the target window instead of rendering twice per zoom step.
+		timelineViewport = { scrollLeft: nextScrollLeft, width: timelineViewport.width };
 		timelineStore._setZoomLevel(nextLevel);
-		queueMicrotask(() => {
-			if (scrollContainer) scrollContainer.scrollLeft = nextScrollLeft;
-		});
+		timelineStore._setScrollPosition(nextScrollLeft);
 	}
 
 	function scrollTimelineFromNavigator(nextScrollLeft: number): void {
@@ -2797,7 +2998,18 @@
 
 	function rememberTimelinePointer(event: PointerEvent): void {
 		if (!scrollContainer) return;
-		lastTimelinePointerScreenX = event.clientX - scrollContainer.getBoundingClientRect().left;
+		if (
+			event.buttons !== 0 ||
+			drag ||
+			marquee ||
+			rulerScrub ||
+			transitionResize ||
+			trackHeightResize ||
+			markers.markerDrag
+		) {
+			return;
+		}
+		lastTimelinePointerScreenX = event.clientX - scrollContainerLeft;
 		scheduleHoverPreview(event);
 	}
 
@@ -2876,20 +3088,20 @@
 		const queued = queuedTimelineZoom;
 		queuedTimelineZoom = null;
 		if (!queued) return;
+		timelineViewport = { scrollLeft: queued.scrollLeft, width: timelineViewport.width };
 		timelineStore._setZoomLevel(queued.level);
-		queueMicrotask(() => {
-			if (scrollContainer) scrollContainer.scrollLeft = queued.scrollLeft;
-		});
+		timelineStore._setScrollPosition(queued.scrollLeft);
 	}
 
 	function onTimelineWheel(event: WheelEvent): void {
 		if (!(event.ctrlKey || event.metaKey) || event.deltaY === 0 || !scrollContainer) return;
+		editorSession.markUserActivity();
 		event.preventDefault();
 		clearHoverPreview();
-		const pointerScreenX = event.clientX - scrollContainer.getBoundingClientRect().left;
+		const pointerScreenX = event.clientX - scrollContainerLeft;
 		lastTimelinePointerScreenX = pointerScreenX;
 		const baseLevel = queuedTimelineZoom?.level ?? zoom;
-		const baseScrollLeft = queuedTimelineZoom?.scrollLeft ?? scrollContainer.scrollLeft;
+		const baseScrollLeft = queuedTimelineZoom?.scrollLeft ?? timelineViewport.scrollLeft;
 		const anchor = cursorZoomAnchor({
 			zoomLevel: baseLevel,
 			pointerScreenX,
@@ -2916,7 +3128,9 @@
 	const selectedItem = $derived(
 		editorSelection.itemId ? timelineStore.itemById.get(editorSelection.itemId) : undefined
 	);
+	const itemMenuOpen = $derived(timelineContextTarget?.kind === 'items');
 	const clearKeyframeDialogOptions = $derived.by(() => {
+		if (!itemMenuOpen && !clearKeyframesDialogOpen) return [];
 		const grouped = new Map<
 			KeyframeClearProperty,
 			{ value: KeyframeClearProperty; label: string; keyframeCount: number }
@@ -2940,25 +3154,29 @@
 		return [...grouped.values()].toSorted((left, right) => left.label.localeCompare(right.label));
 	});
 	const lockedAnimatedSelectionCount = $derived(
-		editorSelection.itemIds.filter((itemId) => {
-			const item = timelineStore.itemById.get(itemId);
-			return (
-				item !== undefined &&
-				isTrackEffectivelyLocked(item.trackId, timelineStore.tracks) &&
-				keyframeClearOptions(item).length > 0
-			);
-		}).length
+		!itemMenuOpen && !clearKeyframesDialogOpen
+			? 0
+			: editorSelection.itemIds.filter((itemId) => {
+					const item = timelineStore.itemById.get(itemId);
+					return (
+						item !== undefined &&
+						isTrackEffectivelyLocked(item.trackId, timelineStore.tracks) &&
+						keyframeClearOptions(item).length > 0
+					);
+				}).length
 	);
 	const clearableKeyframeCount = $derived(
 		clearKeyframeDialogOptions.reduce((total, option) => total + option.keyframeCount, 0)
 	);
 	const canLinkSelectedItems = $derived(
-		canLinkSelection(timelineStore.items, editorSelection.itemIds)
+		itemMenuOpen ? canLinkSelection(timelineStore.items, editorSelection.itemIds) : false
 	);
 	const canUnlinkSelectedItems = $derived(
-		editorSelection.itemIds.some(
-			(id) => timelineStore.itemById.get(id)?.linkedGroupId !== undefined
-		)
+		itemMenuOpen
+			? editorSelection.itemIds.some(
+					(id) => timelineStore.itemById.get(id)?.linkedGroupId !== undefined
+				)
+			: false
 	);
 	const contextSpaceGap = $derived.by(() => {
 		if (timelineContextTarget?.kind !== 'space' || !timelineContextTarget.trackId) return null;
@@ -2987,6 +3205,7 @@
 			: undefined;
 	});
 	const canJoinSelectedItems = $derived.by(() => {
+		if (!itemMenuOpen) return false;
 		const lockedTrackIds = new Set(
 			effectiveMediaTracks(timelineStore.tracks)
 				.filter((track) => track.locked)
@@ -3004,6 +3223,7 @@
 		return [...groups.values()].some(canJoinMultipleItems);
 	});
 	const captionConsolidationTarget = $derived.by<CaptionConsolidationOptions | null>(() => {
+		if (!itemMenuOpen) return null;
 		const lockedTrackIds = new Set(
 			effectiveMediaTracks(timelineStore.tracks)
 				.filter((track) => track.locked)
@@ -3039,6 +3259,7 @@
 		return itemIds.length > 0 ? { itemIds } : null;
 	});
 	const canFreezeSelectedItem = $derived.by(() => {
+		if (!itemMenuOpen) return false;
 		if (!selectedItem || selectedItem.type !== 'video') return false;
 		if (isTrackEffectivelyLocked(selectedItem.trackId, timelineStore.tracks)) return false;
 		const frame = timelineStore.currentFrame;
@@ -3048,7 +3269,9 @@
 			!transitionsStore.at(selectedItem, frame - selectedItem.from)
 		);
 	});
-	const bentoEligibleIds = $derived(eligibleBentoItemIds(editorSelection.itemIds));
+	const bentoEligibleIds = $derived(
+		itemMenuOpen || bentoLayoutOpen ? eligibleBentoItemIds(editorSelection.itemIds) : []
+	);
 	const pathVertexSelection = $derived(
 		selectedItem ? pathVertexSelectionStore.forItem(selectedItem.id) : null
 	);
@@ -3088,8 +3311,12 @@
 	onMount(() => {
 		if (!scrollContainer) return;
 		scrollContainer.scrollLeft = timelineStore.scrollPosition;
+		measureContainerBounds();
 		updateTimelineViewport();
-		const observer = new ResizeObserver(scheduleTimelineViewportUpdate);
+		const observer = new ResizeObserver(() => {
+			measureContainerBounds();
+			scheduleTimelineViewportUpdate();
+		});
 		observer.observe(scrollContainer);
 		return () => observer.disconnect();
 	});
@@ -3103,7 +3330,15 @@
 	}
 
 	function openClearKeyframesDialog(): void {
-		if (clearableKeyframeCount === 0) return;
+		const hasClearable = editorSelection.itemIds.some((itemId) => {
+			const item = timelineStore.itemById.get(itemId);
+			return (
+				item !== undefined &&
+				!isTrackEffectivelyLocked(item.trackId, timelineStore.tracks) &&
+				keyframeClearOptions(item).length > 0
+			);
+		});
+		if (!hasClearable) return;
 		clearKeyframesDialogOpen = true;
 	}
 </script>
@@ -3351,6 +3586,7 @@
 						onkeydown={openTimelineContextMenuFromKeyboard}
 						onscroll={scheduleTimelineViewportUpdate}
 						onpointerdowncapture={() => {
+							editorSession.markUserActivity();
 							if (timelineTool.keyboardMoveItemId) finishKeyboardMove(false);
 						}}
 						onpointerdown={(event) => {
@@ -3362,6 +3598,7 @@
 						onpointerleave={forgetTimelinePointer}
 						onwheel={onTimelineWheel}
 						class="editor-protected-surface timeline-scroll relative min-h-24 flex-1 overflow-auto bg-[var(--timeline-track)] pb-2"
+						style:contain="strict"
 						data-editor-protected="timeline"
 						role="region"
 						aria-label={m.video_editor_timeline()}
@@ -3408,14 +3645,19 @@
 						<div class="relative select-none" style="width:{timelineWidth}px">
 							{#if marquee?.active}
 								<div
-									class="pointer-events-none absolute z-50 border border-[var(--video-editor-accent-strong)] bg-[var(--video-editor-accent-soft)]"
-									style={marqueeStyle()}
-									data-timeline-marquee
-								></div>
+									class="pointer-events-none absolute inset-0 z-50 overflow-hidden"
+									style:contain="strict"
+								>
+									<div
+										class="pointer-events-none absolute border border-[var(--video-editor-accent-strong)] bg-[var(--video-editor-accent-soft)]"
+										style={marqueeStyle()}
+										data-timeline-marquee
+									></div>
+								</div>
 							{/if}
 							<!-- Ruler -->
 							<div
-								class="sticky top-0 z-40 h-6 cursor-ew-resize touch-none border-b border-[var(--video-editor-border)] bg-[var(--timeline-track)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--video-editor-focus)]"
+								class="sticky top-0 z-40 flex h-6 cursor-ew-resize touch-none border-b border-[var(--video-editor-border)] bg-[var(--timeline-track)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--video-editor-focus)]"
 								role="slider"
 								tabindex="0"
 								aria-label={m.video_editor_playhead()}
@@ -3431,24 +3673,22 @@
 								onpointerdown={startRulerScrub}
 							>
 								<div
-									class="sticky start-0 z-30 h-full border-e border-[var(--video-editor-border)] bg-[var(--timeline-track)]"
+									class="sticky start-0 z-30 h-full shrink-0 border-e border-[var(--video-editor-border)] bg-[var(--timeline-track)]"
 									style="width:{TRACK_HEADER_WIDTH}px"
 								></div>
-								{#each rulerTicks() as tick (tick)}
-									<span
-										class="absolute bottom-0 border-s border-[var(--video-editor-border)] ps-1 font-mono text-xs text-[var(--video-editor-muted)]"
-										style="left:{timelineX(tick)}px"
-									>
-										{tickLabel(tick)}
-									</span>
-								{/each}
+								<canvas
+									bind:this={rulerCanvas}
+									class="pointer-events-none sticky z-10 h-full shrink-0 font-mono"
+									style="left:{TRACK_HEADER_WIDTH}px;width:{rulerCanvasWidth}px"
+									aria-hidden="true"
+								></canvas>
 							</div>
 							<div
 								class="pointer-events-none sticky top-0 z-50 -mt-6 mb-6 h-0"
 								role="group"
 								aria-label={m.video_editor_marker_list()}
 							>
-								{#each sortedMarkers as marker (marker.id)}
+								{#each visibleMarkers as marker (marker.id)}
 									<button
 										type="button"
 										class="pointer-events-auto absolute top-0 flex h-6 w-5 -translate-x-1/2 cursor-grab items-start justify-center pt-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-accent-strong)] active:cursor-grabbing [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
@@ -3586,8 +3826,11 @@
 											buckets={renderPlan.densityBuckets}
 											selectedItemIds={editorSelection.itemIds}
 											locked={resolvedTrack.locked}
-											{timelineX}
-											{frameToPx}
+											scrollLeft={timelineViewport.scrollLeft}
+											viewportWidth={timelineViewport.width}
+											headerWidth={TRACK_HEADER_WIDTH}
+											{pxPerFrame}
+											trackHeight={track.height}
 											onpointeritem={(event, item) =>
 												activeEditTool === 'razor'
 													? razorSplitTimelineItem(event, item.id)
@@ -3597,14 +3840,15 @@
 									{/if}
 									{#each renderPlan.nativeItems as item (item.id)}
 										{@const syncOffsetFrames = linkedSyncOffset(item)}
+										{@const trimOverride = trimPreviewOverrides?.get(item.id)}
 										<TimelineClip
 											{item}
-											displayItem={item}
+											displayItem={trimOverride ?? item}
 											headerWidth={TRACK_HEADER_WIDTH}
 											{pxPerFrame}
 											trackHeight={track.height}
 											{fps}
-											selected={selectedItemIdSet.has(item.id)}
+											selected={activeSelectedItemIdSet.has(item.id)}
 											trackLocked={resolvedTrack.locked}
 											dimmed={trackDimmed}
 											tool={timelineTool.tool}
@@ -3619,10 +3863,11 @@
 												: timelineItemAriaLabel(item, syncOffsetFrames)}
 											keyboardMoving={timelineTool.keyboardMoveItemId === item.id}
 											ghost={moveGhost?.offsets.get(item.id)}
+											trimPreviewing={trimOverride !== undefined}
+											suppressFadeHandles={Boolean(marquee?.active)}
 											{tiles}
 											{audio}
 											{drops}
-											observe={observeTimelineItem}
 											trimContext={clipTrimContext}
 											onstartdrag={(event, kind, mode) => startDrag(event, item.id, kind, mode)}
 											onrazor={(event) => razorSplitTimelineItem(event, item.id)}
@@ -3760,8 +4005,8 @@
 							<!-- Playhead -->
 							{#if playheadX >= timelineViewport.scrollLeft + TRACK_HEADER_WIDTH}
 								<div
-									class="pointer-events-none absolute top-0 bottom-0 z-30 w-px bg-[var(--video-editor-playhead)]"
-									style="left:0;transform:translateX({playheadX}px)"
+									class="pointer-events-none absolute inset-y-0 start-0 z-30 w-px bg-[var(--video-editor-playhead)] will-change-transform [contain:layout_style]"
+									style:transform="translate3d({playheadX}px,0,0)"
 								></div>
 							{/if}
 							<!-- In/out range shade -->
@@ -3887,7 +4132,7 @@
 		headerWidth={TRACK_HEADER_WIDTH}
 		contentFrames={timelineContentFrames}
 		zoomLevel={zoom}
-		items={timelineStore.items}
+		items={navigatorItems}
 		onscroll={scrollTimelineFromNavigator}
 		onzoom={zoomTimelineFromNavigator}
 	/>

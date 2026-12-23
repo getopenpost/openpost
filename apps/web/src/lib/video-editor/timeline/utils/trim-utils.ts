@@ -112,6 +112,23 @@ export function clampTrimAmount(
 	return { clampedAmount, maxExtend };
 }
 
+const trackItemsCache = new WeakMap<readonly TimelineItem[], Map<string, TimelineItem[]>>();
+
+function itemsOnTrack(allItems: readonly TimelineItem[], trackId: string): TimelineItem[] {
+	let byTrack = trackItemsCache.get(allItems);
+	if (!byTrack) {
+		byTrack = new Map<string, TimelineItem[]>();
+		for (let i = 0; i < allItems.length; i++) {
+			const item = allItems[i]!;
+			const list = byTrack.get(item.trackId);
+			if (list) list.push(item);
+			else byTrack.set(item.trackId, [item]);
+		}
+		trackItemsCache.set(allItems, byTrack);
+	}
+	return byTrack.get(trackId) ?? [];
+}
+
 /**
  * Clamp a start-trim amount so the item doesn't overlap the end of the previous
  * item on the same track, or an end-trim so it doesn't overlap the next start.
@@ -126,31 +143,30 @@ export function clampToAdjacentItems(
 	excludedIds?: Set<string>
 ): number {
 	const itemEnd = item.from + item.durationInFrames;
+	const sameTrack = itemsOnTrack(allItems, item.trackId);
 
 	if (handle === 'end' && trimAmount > 0) {
-		// Extending right — find nearest item that starts at or after our current end
+		// Extending right - find nearest item that starts at or after our current end
 		let nearestStart = Infinity;
-		for (const other of allItems) {
-			if (other.id === item.id) continue;
-			if (other.trackId !== item.trackId) continue;
-			if (excludedIds?.has(other.id)) continue;
-			if (other.from >= itemEnd) {
-				nearestStart = Math.min(nearestStart, other.from);
+		for (let i = 0; i < sameTrack.length; i++) {
+			const other = sameTrack[i]!;
+			if (other.id === item.id || excludedIds?.has(other.id)) continue;
+			if (other.from >= itemEnd && other.from < nearestStart) {
+				nearestStart = other.from;
 			}
 		}
 		if (nearestStart !== Infinity && trimAmount > nearestStart - itemEnd) {
 			return nearestStart - itemEnd;
 		}
 	} else if (handle === 'start' && trimAmount < 0) {
-		// Extending left — find nearest item that ends at or before our current start
+		// Extending left - find nearest item that ends at or before our current start
 		let nearestEnd = -Infinity;
-		for (const other of allItems) {
-			if (other.id === item.id) continue;
-			if (other.trackId !== item.trackId) continue;
-			if (excludedIds?.has(other.id)) continue;
+		for (let i = 0; i < sameTrack.length; i++) {
+			const other = sameTrack[i]!;
+			if (other.id === item.id || excludedIds?.has(other.id)) continue;
 			const otherEnd = other.from + other.durationInFrames;
-			if (otherEnd <= item.from) {
-				nearestEnd = Math.max(nearestEnd, otherEnd);
+			if (otherEnd <= item.from && otherEnd > nearestEnd) {
+				nearestEnd = otherEnd;
 			}
 		}
 		if (nearestEnd !== -Infinity && -trimAmount > item.from - nearestEnd) {

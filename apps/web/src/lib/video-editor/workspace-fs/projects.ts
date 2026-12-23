@@ -23,8 +23,10 @@ import {
 	removeEntry,
 	writeBlob,
 	writeJsonAtomic,
+	writeJsonBytesAtomic,
 	WorkspaceFileCorruptError
 } from '@openpost/editor-shared/workspace';
+import { serializeJsonOffthread } from './serialize-json-offthread';
 import {
 	PROJECTS_DIR,
 	projectDir,
@@ -301,15 +303,59 @@ export async function createProject(project: Project): Promise<Project> {
 	}
 }
 
-export async function updateProject(id: string, updates: Partial<Project>): Promise<Project> {
+interface ProjectFileStamp {
+	lastModified: number;
+	size: number;
+}
+
+/** What this tab last wrote. While the file still is that one, a save need not read it back. */
+let lastSaved: {
+	root: FileSystemDirectoryHandle;
+	id: string;
+	stamp: ProjectFileStamp;
+	document: SerializedProject;
+} | null = null;
+
+async function projectFileStamp(
+	root: FileSystemDirectoryHandle,
+	id: string
+): Promise<ProjectFileStamp | null> {
+	const file = await readBlob(root, projectJsonPath(id));
+	return file instanceof File ? { lastModified: file.lastModified, size: file.size } : null;
+}
+
+async function readProjectForUpdate(
+	root: FileSystemDirectoryHandle,
+	id: string
+): Promise<SerializedProject> {
+	if (lastSaved?.root === root && lastSaved.id === id) {
+		const stamp = await projectFileStamp(root, id);
+		if (
+			stamp?.lastModified === lastSaved.stamp.lastModified &&
+			stamp.size === lastSaved.stamp.size
+		) {
+			return lastSaved.document;
+		}
+	}
+	const loaded = await readJson<SerializedProject>(root, projectJsonPath(id));
+	if (!loaded) throw new ProjectNotFoundError(id);
+	return loaded;
+}
+
+/**
+ * Merges the updates into the stored project, so fields another tab wrote stay. `base` is the
+ * open project, which already has its folder handle.
+ */
+export async function updateProject(
+	id: string,
+	updates: Partial<Project>,
+	options?: { base?: Project }
+): Promise<Project> {
 	const root = requireWorkspaceRoot();
 	try {
-		const existingSerialized = await readJson<SerializedProject>(root, projectJsonPath(id));
-		if (!existingSerialized) {
-			throw new ProjectNotFoundError(id);
-		}
+		const existingSerialized = await readProjectForUpdate(root, id);
 
-		// Merge at the serialized layer — `rootFolderHandle` never lives in
+		// Merge at the serialized layer - `rootFolderHandle` never lives in
 		// project.json. Only touch the handle registry when the caller actually
 		// changes the handle; a normal autosave leaves it untouched.
 		const handleChanging = 'rootFolderHandle' in updates;
@@ -338,8 +384,22 @@ export async function updateProject(id: string, updates: Partial<Project>): Prom
 			}
 		}
 
-		await writeJsonAtomic(root, projectJsonPath(id), nextSerialized);
+		const bytes = await serializeJsonOffthread(nextSerialized);
+		lastSaved = null;
+		await writeJsonBytesAtomic(root, projectJsonPath(id), bytes);
+		const written = await projectFileStamp(root, id);
+		// Another size means another tab wrote right after, so the next save has to read that.
+		if (written?.size === bytes.byteLength) {
+			lastSaved = { root, id, stamp: written, document: nextSerialized };
+		}
 		await upsertIndexEntry(root, { id, name: nextSerialized.name, updatedAt });
+		if (options?.base && !handleChanging) {
+			return {
+				...nextSerialized,
+				rootFolderHandle: options.base.rootFolderHandle,
+				rootFolderName: options.base.rootFolderName
+			};
+		}
 		return restoreRootFolderHandle(nextSerialized);
 	} catch (error) {
 		logger.error(`updateProject(${id}) failed`, error);

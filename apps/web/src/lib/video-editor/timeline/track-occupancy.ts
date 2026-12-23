@@ -7,6 +7,34 @@ export type TimelineOccupancyItem = Pick<
 	'id' | 'trackId' | 'from' | 'durationInFrames' | 'type'
 >;
 
+interface OccupancyIndex {
+	byId: Map<string, TimelineOccupancyItem>;
+	exclusiveByTrack: Map<string, TimelineOccupancyItem[]>;
+}
+
+const occupancyIndexCache = new WeakMap<readonly TimelineOccupancyItem[], OccupancyIndex>();
+
+function getOccupancyIndex(items: readonly TimelineOccupancyItem[]): OccupancyIndex {
+	let cached = occupancyIndexCache.get(items);
+	if (cached) return cached;
+	const byId = new Map<string, TimelineOccupancyItem>();
+	const exclusiveByTrack = new Map<string, TimelineOccupancyItem[]>();
+	for (let i = 0; i < items.length; i++) {
+		const item = items[i]!;
+		byId.set(item.id, item);
+		if (!exclusivelyOccupiesTrack(item)) continue;
+		const list = exclusiveByTrack.get(item.trackId);
+		if (list) list.push(item);
+		else exclusiveByTrack.set(item.trackId, [item]);
+	}
+	for (const list of exclusiveByTrack.values()) {
+		list.sort((left, right) => left.from - right.from);
+	}
+	cached = { byId, exclusiveByTrack };
+	occupancyIndexCache.set(items, cached);
+	return cached;
+}
+
 /** Audio mixes, adjustments stack, and transform controllers do not exclusively occupy a track. */
 export function exclusivelyOccupiesTrack(item: Pick<TimelineOccupancyItem, 'type'>): boolean {
 	return item.type !== 'audio' && item.type !== 'adjustment' && item.type !== 'controller';
@@ -164,33 +192,44 @@ export function clampMoveDeltaToTrackGaps(
 	participantIds: ReadonlySet<string>,
 	requestedDelta: number
 ): number {
-	const participants = items.filter((item) => participantIds.has(item.id));
+	const index = getOccupancyIndex(items);
+	const participants: TimelineOccupancyItem[] = [];
+	const touchedTrackIds = new Set<string>();
 	let delta = requestedDelta;
-	for (const participant of participants) delta = Math.max(delta, -participant.from);
-	if (delta === 0) return 0;
+	for (const id of participantIds) {
+		const participant = index.byId.get(id);
+		if (!participant) continue;
+		participants.push(participant);
+		delta = Math.max(delta, -participant.from);
+		if (exclusivelyOccupiesTrack(participant)) touchedTrackIds.add(participant.trackId);
+	}
+	if (delta === 0 || touchedTrackIds.size === 0) return delta;
 	const forward = delta > 0;
 	const boundariesByTrack = new Map<string, number[]>();
-	for (const other of items) {
-		if (participantIds.has(other.id) || !exclusivelyOccupiesTrack(other)) continue;
-		const boundary = forward ? other.from : other.from + other.durationInFrames;
-		if (Number.isNaN(boundary)) continue;
-		const boundaries = boundariesByTrack.get(other.trackId);
-		if (boundaries) boundaries.push(boundary);
-		else boundariesByTrack.set(other.trackId, [boundary]);
+	for (const trackId of touchedTrackIds) {
+		const trackItems = index.exclusiveByTrack.get(trackId);
+		if (!trackItems) continue;
+		const boundaries: number[] = [];
+		for (let i = 0; i < trackItems.length; i++) {
+			const other = trackItems[i]!;
+			if (participantIds.has(other.id)) continue;
+			const boundary = forward ? other.from : other.from + other.durationInFrames;
+			if (!Number.isNaN(boundary)) boundaries.push(boundary);
+		}
+		if (!forward) boundaries.sort((left, right) => left - right);
+		boundariesByTrack.set(trackId, boundaries);
 	}
-	for (const boundaries of boundariesByTrack.values())
-		boundaries.sort((left, right) => left - right);
 
 	for (const participant of participants) {
 		if (!exclusivelyOccupiesTrack(participant)) continue;
 		const boundaries = boundariesByTrack.get(participant.trackId);
-		if (!boundaries) continue;
+		if (!boundaries || boundaries.length === 0) continue;
 		const edge = forward ? participant.from + participant.durationInFrames : participant.from;
 		if (Number.isNaN(edge)) continue;
-		const index = forward
+		const pos = forward
 			? firstBoundaryAtOrAfter(boundaries, edge)
 			: firstBoundaryAfter(boundaries, edge) - 1;
-		const boundary = boundaries[index];
+		const boundary = boundaries[pos];
 		if (boundary === undefined) continue;
 		delta = forward ? Math.min(delta, boundary - edge) : Math.max(delta, boundary - edge);
 		if (delta === 0) return delta;
@@ -272,39 +311,63 @@ export function updatesIntroduceExclusiveTrackOverlap(
 	items: readonly TimelineOccupancyItem[],
 	updates: readonly TimelineOccupancyUpdate[]
 ): boolean {
-	const originalById = new Map(items.map((item) => [item.id, item]));
-	const patchById = new Map(updates.map((update) => [update.id, update.patch]));
-	const affectedIds = new Set(patchById.keys());
-	const plannedItems = items.map((item) => ({ ...item, ...patchById.get(item.id) }));
-	const tracks = new Map<string, { items: TimelineOccupancyItem[]; maximumEnds: number[] }>();
-	for (const planned of plannedItems) {
+	if (updates.length === 0) return false;
+	const index = getOccupancyIndex(items);
+	const originalById = index.byId;
+	const patchById = new Map<string, TimelineOccupancyUpdate['patch']>();
+	const plannedUpdated: TimelineOccupancyItem[] = [];
+	const touchedTrackIds = new Set<string>();
+	for (let i = 0; i < updates.length; i++) {
+		const update = updates[i]!;
+		const original = originalById.get(update.id);
+		if (!original) continue;
+		patchById.set(update.id, update.patch);
+		const planned: TimelineOccupancyItem = { ...original, ...update.patch };
 		if (
-			!exclusivelyOccupiesTrack(planned) ||
-			Number.isNaN(planned.from) ||
-			Number.isNaN(planned.from + planned.durationInFrames)
-		)
-			continue;
-		const track = tracks.get(planned.trackId);
-		if (track) track.items.push(planned);
-		else tracks.set(planned.trackId, { items: [planned], maximumEnds: [] });
+			exclusivelyOccupiesTrack(planned) &&
+			!Number.isNaN(planned.from) &&
+			!Number.isNaN(planned.from + planned.durationInFrames)
+		) {
+			plannedUpdated.push(planned);
+			touchedTrackIds.add(planned.trackId);
+		}
 	}
-	for (const track of tracks.values()) {
-		track.items.sort((left, right) => left.from - right.from);
+	if (plannedUpdated.length === 0) return false;
+
+	// Build sorted planned lists only for the tracks actually receiving updated exclusive items.
+	const tracks = new Map<string, { items: TimelineOccupancyItem[]; maximumEnds: number[] }>();
+	for (const trackId of touchedTrackIds) {
+		const list: TimelineOccupancyItem[] = [];
+		const baseItems = index.exclusiveByTrack.get(trackId);
+		if (baseItems) {
+			for (let i = 0; i < baseItems.length; i++) {
+				const item = baseItems[i]!;
+				if (!patchById.has(item.id)) list.push(item);
+			}
+		}
+		for (let i = 0; i < plannedUpdated.length; i++) {
+			const planned = plannedUpdated[i]!;
+			if (planned.trackId === trackId) list.push(planned);
+		}
+		list.sort((left, right) => left.from - right.from);
 		let maximumEnd = -Infinity;
-		track.maximumEnds = track.items.map((item) => {
+		const maximumEnds = new Array<number>(list.length);
+		for (let i = 0; i < list.length; i++) {
+			const item = list[i]!;
 			maximumEnd = Math.max(maximumEnd, item.from + item.durationInFrames);
-			return maximumEnd;
-		});
+			maximumEnds[i] = maximumEnd;
+		}
+		tracks.set(trackId, { items: list, maximumEnds });
 	}
 
-	for (const planned of plannedItems) {
-		if (!affectedIds.has(planned.id) || !exclusivelyOccupiesTrack(planned)) continue;
+	for (let p = 0; p < plannedUpdated.length; p++) {
+		const planned = plannedUpdated[p]!;
 		const track = tracks.get(planned.trackId);
 		if (!track) continue;
 		const first = firstBoundaryAfter(track.maximumEnds, planned.from);
 		const end = planned.from + planned.durationInFrames;
-		for (let index = first; index < track.items.length && track.items[index]!.from < end; index++) {
-			const other = track.items[index]!;
+		for (let i = first; i < track.items.length && track.items[i]!.from < end; i++) {
+			const other = track.items[i]!;
 			if (planned.id === other.id || !timelineRangesOverlap(planned, other)) {
 				continue;
 			}

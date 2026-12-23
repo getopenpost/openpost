@@ -97,12 +97,14 @@
 
 	let {
 		item,
+		clipWidthPx = 100,
 		selected = false,
 		trackLocked = false,
 		activeEditTool = null,
 		onedit = () => {}
 	}: {
 		item: TimelineItem;
+		clipWidthPx?: number;
 		selected?: boolean;
 		trackLocked?: boolean;
 		activeEditTool?: string | null;
@@ -140,7 +142,7 @@
 	const isAudio = $derived(supportsAudioFade(item));
 	const isVisual = $derived(supportsVisualFade(item));
 	const fps = $derived(timelineStore.fps);
-	const liveItem = $derived(timelineStore.itemById.get(item.id) ?? item);
+	const liveItem = $derived(item);
 	const duration = $derived(liveItem.durationInFrames);
 
 	const audioFadeIn = $derived(liveItem.type === 'audio' ? (liveItem.audioFadeIn ?? 0) : 0);
@@ -314,9 +316,11 @@
 	const canInteract = $derived(selected && !trackLocked && activeEditTool === null);
 	const isAnyEditing = $derived(editing !== null || curveEditing !== null);
 	const densityVisibilityClass = $derived(
-		isAnyEditing
+		isAnyEditing || clipWidthPx >= 64
 			? 'opacity-100'
-			: 'opacity-0 @min-[44px]:opacity-40 @min-[64px]:opacity-100 group-focus-within/timeline-item:opacity-100'
+			: clipWidthPx >= 44
+				? 'opacity-40 group-focus-within/timeline-item:opacity-100'
+				: 'opacity-0 group-focus-within/timeline-item:opacity-100'
 	);
 	const densityPointerClass = $derived(canInteract ? 'pointer-events-auto' : 'pointer-events-none');
 

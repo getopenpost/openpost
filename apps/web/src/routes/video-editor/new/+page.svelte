@@ -13,6 +13,7 @@
 	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import ProgressBar from '#lib/video-editor/components/progress-bar.svelte';
 	import WorkspaceGatePanel from '#lib/video-editor/components/workspace-gate-panel.svelte';
 	import { createWorkspaceGate } from '#lib/video-editor/gate/workspace-gate.svelte.ts';
 	import { createBlankProject } from '#lib/video-editor/project/defaults.ts';
@@ -23,6 +24,8 @@
 	let attemptedRequest = $state('');
 	let error = $state('');
 	let busy = $state(false);
+	/** What is being added and how far it has come, while Quick trim uploads. */
+	let importing = $state({ name: '', progress: 0 });
 	let dragging = $state(false);
 	let fileInput = $state<HTMLInputElement | null>(null);
 
@@ -83,6 +86,7 @@
 		);
 		if (media.length === 0 || busy) return;
 		busy = true;
+		importing = { name: media[0]!.name, progress: 0.02 };
 		error = '';
 		try {
 			const workspaceId = workspaceCtx.currentWorkspace?.id;
@@ -92,7 +96,8 @@
 					sources: media.map((file) => ({ file })),
 					snapCutsToKeyframes: true,
 					// Quick trim cuts one source; several files open in the full editor.
-					quickTrim: media.length === 1
+					quickTrim: media.length === 1,
+					onProgress: (progress) => (importing.progress = Math.max(importing.progress, progress))
 				},
 				workspaceId
 			);
@@ -206,8 +211,20 @@
 					<Button onclick={retry}>{m.common_retry()}</Button>
 				</div>
 			</div>
+		{:else if busy}
+			<div class="flex w-full max-w-lg flex-col items-center gap-3 px-6 py-10 text-center">
+				<p class="max-w-full truncate text-lg font-semibold" dir="auto">{importing.name}</p>
+				<ProgressBar
+					value={importing.progress}
+					label={importing.name}
+					class="h-1 w-64 max-w-full overflow-hidden rounded-full"
+				/>
+				<p class="text-sm text-[var(--video-editor-muted)]" role="status">
+					{m.video_editor_quick_trim_importing()}
+				</p>
+			</div>
 		{:else}
-			<PageLoading label={busy ? m.video_editor_quick_trim_importing() : m.editors_loading()} />
+			<PageLoading label={m.editors_loading()} />
 		{/if}
 	</main>
 </div>

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { commandHistory } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
-import { insertMediaAtFrame, insertMediaAtSequenceEnd } from './insert-media';
+import { insertMediaAtFrame, insertMediaAtSequenceEnd, insertMediaInOrder } from './insert-media';
 import { createDefaultTracks } from '../../project/defaults';
 import { trackTargets } from '../stores/track-target-store.svelte';
 import { stackedMediaTracks, trackBadges } from '../utils/track-groups';
@@ -87,6 +87,18 @@ describe('placing media', () => {
 			expect(timelineStore.tracks.map((track) => track.id)).toEqual(['video-1']);
 			expect(commandHistory.canUndo).toBe(false);
 		});
+	});
+
+	it('adds clips in a row one after another, and stacks only over the middle of a clip', () => {
+		timelineStore._setItems([]);
+		timelineStore._setCurrentFrame(0);
+		const [first, second] = [insertMediaInOrder(image), insertMediaInOrder(image)];
+		expect(timelineStore.itemById.get(first)).toMatchObject({ trackId: 'video-1', from: 0 });
+		expect(timelineStore.itemById.get(second)).toMatchObject({ trackId: 'video-1', from: 90 });
+		timelineStore._setCurrentFrame(120);
+		const overlay = insertMediaInOrder(image);
+		expect(timelineStore.itemById.get(overlay)?.from).toBe(120);
+		expect(timelineStore.itemById.get(overlay)?.trackId).not.toBe('video-1');
 	});
 
 	it('appends after the entire sequence without moving existing clips and undoes once', () => {

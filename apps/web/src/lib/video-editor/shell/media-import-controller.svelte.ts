@@ -9,21 +9,24 @@ import type { MediaMetadata, ProjectAssetImporter } from '@openpost/editor-share
 import { CloudVideoProjectRepository } from '../cloud/project-repository';
 import {
 	importCloudProjectAssetFile,
-	importCloudProjectAssetsFromPicker
+	importCloudProjectAssets
 } from '../cloud/import-project-assets';
+import { editorCommands } from '../commands/registry';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
-import { importCopiedFile, importFromPicker } from '../media/import.svelte';
+import { importCopiedFile } from '../media/import.svelte';
+import { pickMediaFiles } from '../media/pick-files';
 import { mediaPool } from '../media/pool.svelte';
 import type { ProjectMediaDeleteResult } from '../media/project-media-delete';
 import { loadWorkspaceMediaFile } from '../media/workspace-source';
 import type { Project } from '../project/types';
-import { insertMediaAtFrame } from '../timeline/actions/insert-media';
+import { insertMediaAtFrame, insertMediaInOrder } from '../timeline/actions/insert-media';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { EditorDialogs } from './editor-dialogs.svelte';
 import { m } from '#lib/paraglide/messages.js';
 import { isAbortError, toUserMessage, UserFacingError } from '#lib/errors.ts';
 import { showToast } from '#lib/toast.ts';
+import { captionFileFormat } from '../transcript/srt';
 import {
 	CAPTION_FILE_EXTENSIONS,
 	captionFileFrameForClip,
@@ -106,27 +109,72 @@ export class MediaImportController {
 	};
 
 	/** Opens the file picker and imports into the project's storage. Returns imported ids. */
-	async importFromPicker(): Promise<string[]> {
-		const projectId = this.env.projectId;
-		if (!projectId) return [];
-		const workspaceId = this.env.workspaceId ?? '';
-		const importedIds =
-			this.env.cloudStorage && workspaceId
-				? await importCloudProjectAssetsFromPicker({
-						projectId,
-						repository: this.#repository(workspaceId),
-						onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision,
-						onCaptionFile: this.importCaptionFile
-					})
-				: await importFromPicker({
-						projectId,
-						storageMode: 'copy',
-						onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision,
-						onCaptionFile: this.importCaptionFile
-					});
-		if (importedIds.length > 0) this.showMediaPanel();
-		return importedIds;
+	async importFromPicker(options: { place?: boolean } = {}): Promise<string[]> {
+		if (!this.env.projectId) return [];
+		return this.importFiles(await pickMediaFiles(), options);
 	}
+
+	/**
+	 * Imports files into the project's storage, one card each in Media. With `place`, each clip also
+	 * joins the timeline as soon as it is ready, in the order given.
+	 */
+	async importFiles(files: readonly File[], options: { place?: boolean } = {}): Promise<string[]> {
+		const projectId = this.env.projectId;
+		if (!projectId || files.length === 0) return [];
+		const isCurrent = () =>
+			this.env.projectId === projectId && editorSession.project?.id === projectId;
+		const onImported = (media: MediaMetadata) => {
+			if (options.place && isCurrent()) this.placeInOrder([media]);
+		};
+		const media = files.filter((file) => !captionFileFormat(file.name));
+		// Cards show the progress and any failure, so they come into view first.
+		if (media.length > 0 && !options.place) this.showMediaPanel();
+		const imported: string[] = [];
+		const workspaceId = this.env.workspaceId ?? '';
+		if (this.env.cloudStorage && workspaceId) {
+			imported.push(
+				...(await importCloudProjectAssets(media, {
+					projectId,
+					isCurrent,
+					repository: this.#repository(workspaceId),
+					onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision,
+					onImported
+				}))
+			);
+		} else {
+			for (const file of media) {
+				try {
+					const id = await importCopiedFile(file, {
+						projectId,
+						onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision
+					});
+					imported.push(id);
+					const added = mediaPool.get(id);
+					if (added) onImported(added);
+				} catch {
+					// The file's own card says what went wrong; the others continue.
+				}
+			}
+		}
+		if (isCurrent()) {
+			if (options.place && imported.length < media.length) this.showMediaPanel();
+			if (options.place && imported.length > 1) void editorCommands.invoke('timeline.zoomToFit');
+			for (const file of files) {
+				if (captionFileFormat(file.name)) await this.importCaptionFile(file);
+			}
+		}
+		return imported;
+	}
+
+	/**
+	 * Puts clips on the timeline one after another. Nothing is selected: the frame keeps showing the
+	 * start of the video, and on phones no inspector covers it.
+	 */
+	placeInOrder = (media: readonly MediaMetadata[]): void => {
+		for (const item of media) insertMediaInOrder(item);
+		editorSession.syncTimelineClock();
+		editorSession.scheduleAutosave();
+	};
 
 	/**
 	 * Adds an SRT or WebVTT file as a caption layer. It starts at the selected clip's first source

@@ -327,12 +327,34 @@ test.describe("video editor", () => {
       });
     }, files);
     await page.getByRole("button", { name: "Import media", exact: true }).click();
+    const clips = page.locator("[data-timeline-item-id]");
     for (const name of ["study-sos-demo.mp4", "lisbon-tram.png"]) {
       const place = page.getByRole("button", { name: `Place on timeline: ${name}`, exact: true });
       await expect(place).toBeVisible({ timeout: 30000 });
       await place.click();
     }
-    await expect(page.locator("[data-timeline-item-id]")).toHaveCount(2);
+    // Adding clips in a row lines them up instead of covering the first one.
+    await expect(clips).toHaveCount(2);
+    const placed = await clips.evaluateAll((elements) =>
+      elements
+        .map((element) => element.getBoundingClientRect())
+        .toSorted((left, right) => left.x - right.x)
+        .map(({ left, right, top }) => ({ left, right, top })),
+    );
+    expect(placed[1]!.top).toBe(placed[0]!.top);
+    expect(Math.abs(placed[0]!.right - placed[1]!.left)).toBeLessThan(2);
+
+    // The empty frame offers what is already in Media; the picture then goes over the video.
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Delete");
+    await expect(page.locator("[data-stage-start]")).toBeVisible();
+    await page
+      .getByRole("button", { name: "Place on timeline: study-sos-demo.mp4", exact: true })
+      .click();
+    await expect(page.locator("[data-stage-start]")).toHaveCount(0);
+    await page.getByRole("button", { name: "More actions for lisbon-tram.png" }).click();
+    await page.getByRole("menuitem", { name: "Add at playhead", exact: true }).click();
+    await expect(clips).toHaveCount(2);
     await page.keyboard.press("ControlOrMeta+s");
     await expect(savedStatus(page)).toBeVisible({ timeout: 15_000 });
     await page.reload();

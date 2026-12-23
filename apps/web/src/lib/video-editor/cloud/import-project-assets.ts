@@ -1,9 +1,11 @@
-import { CAPTION_FILE_EXTENSIONS, captionFileFormat } from '../transcript/srt';
 import { uploadMediaFile } from '#lib/media-upload-client.ts';
 import type { CloudVideoProjectRepository } from './project-repository';
 import { hashBlob } from '@openpost/editor-shared/project-bundle';
+import { mediaImportFailureMessage } from '../media/import-failure';
 import { fileWithInferredMediaType, prepareMediaImportFile } from '../media/media-file-types';
 import { probeMediaFile } from '../media/probe-client';
+import { rememberMediaPoster } from '../media/media-thumbnail-source';
+import { mediaTaskId, mediaTasks } from '../media/media-tasks.svelte';
 import { mediaPool } from '../media/pool.svelte';
 import type {
 	MediaAttribution,
@@ -20,8 +22,6 @@ export interface CloudProjectAssetImportOptions<TDocument extends object> {
 		fileName: string;
 		codec: string;
 	}) => Promise<'import' | 'cancel'>;
-	/** SRT and WebVTT files are captions, not media: the picker hands them here instead. */
-	onCaptionFile?: (file: File) => Promise<void>;
 }
 
 export interface CloudProjectAssetFileOptions<
@@ -34,6 +34,10 @@ export interface CloudProjectAssetFileOptions<
 	width?: number;
 	height?: number;
 	capture?: RecordingCaptureMetadata;
+	/** The id of the pool entry already standing in for this file. */
+	stableMediaId?: string;
+	/** The uploaded share of the file, from 0 to 1. */
+	onUploadProgress?: (fraction: number) => void;
 }
 
 export async function importCloudProjectAssetFile<TDocument extends object>(
@@ -73,7 +77,7 @@ export async function importCloudProjectAssetFile<TDocument extends object>(
 			);
 		}
 	}
-	const stableMediaId = crypto.randomUUID();
+	const stableMediaId = options.stableMediaId ?? crypto.randomUUID();
 	const contentHash = await hashBlob(file);
 	const projectAssetId = await options.repository.reserveAsset(options.projectId, {
 		stableMediaId,
@@ -114,8 +118,11 @@ export async function importCloudProjectAssetFile<TDocument extends object>(
 		retentionClass: 'temporary',
 		projectAssetId,
 		clientSHA256: contentHash,
-		prepareVideo: false
+		prepareVideo: false,
+		onProgress: ({ fraction }) => options.onUploadProgress?.(fraction)
 	});
+	// The file is still at hand here; asking the server for a frame later takes seconds.
+	if (probe?.thumbnailBlob) rememberMediaPoster(stableMediaId, probe.thumbnailBlob);
 	const media: MediaMetadata = lottie
 		? {
 				id: stableMediaId,
@@ -213,35 +220,76 @@ export async function importCloudProjectFontFile<TDocument extends object>(optio
 	return media;
 }
 
-export async function importCloudProjectAssetsFromPicker<TDocument extends object>(
-	options: CloudProjectAssetImportOptions<TDocument>
+/**
+ * Imports files one after another. Every file has a card in Media from the start, with its progress;
+ * a file that fails keeps its card and says why, and the rest continue.
+ */
+export async function importCloudProjectAssets<TDocument extends object>(
+	files: readonly File[],
+	options: CloudProjectAssetImportOptions<TDocument> & {
+		onImported?: (media: MediaMetadata) => void;
+	}
 ): Promise<string[]> {
-	if (!window.showOpenFilePicker) throw new Error('File picker is not available in this browser');
-	const handles = await window.showOpenFilePicker({
-		multiple: true,
-		types: [
+	const isCurrent = options.isCurrent ?? (() => true);
+	const pending = files.map((file) => ({ id: crypto.randomUUID(), file }));
+	for (const { id, file } of pending) {
+		mediaPool.upsert(
 			{
-				description: 'Media',
-				accept: {
-					'video/*': ['.mp4', '.mov', '.m4v', '.webm', '.mkv'],
-					'audio/*': ['.mp3', '.m4a', '.wav', '.ogg', '.flac'],
-					'image/*': ['.jpg', '.jpeg', '.png', '.webp', '.gif'],
-					...(options.onCaptionFile && { 'text/plain': [...CAPTION_FILE_EXTENSIONS] })
-				}
-			}
-		]
-	});
+				id,
+				storageType: 'cloud',
+				fileName: file.name,
+				fileSize: file.size,
+				mimeType: file.type,
+				duration: 0,
+				width: 0,
+				height: 0,
+				fps: 0,
+				codec: '',
+				bitrate: 0,
+				tags: []
+			},
+			'importing',
+			0
+		);
+	}
 	const imported: string[] = [];
-	for (const handle of handles) {
-		if (options.onCaptionFile && captionFileFormat(handle.name)) {
-			await options.onCaptionFile(await handle.getFile());
-			continue;
-		}
-		const media = await importCloudProjectAssetFile({
-			...options,
-			file: await handle.getFile()
+	for (const { id, file } of pending) {
+		if (!isCurrent()) break;
+		const taskId = mediaTaskId('import', id);
+		const revision = mediaTasks.start({
+			id: taskId,
+			kind: 'import',
+			mediaId: id,
+			label: file.name,
+			stage: 'reading',
+			progress: 0.02
 		});
-		if (media) imported.push(media.id);
+		try {
+			const media = await importCloudProjectAssetFile({
+				...options,
+				file,
+				stableMediaId: id,
+				onUploadProgress: (fraction) =>
+					mediaTasks.update(
+						taskId,
+						{ stage: 'uploading', progress: 0.05 + fraction * 0.9 },
+						revision
+					)
+			});
+			if (!isCurrent()) break;
+			if (media) {
+				imported.push(media.id);
+				options.onImported?.(media);
+			} else mediaPool.remove(id);
+		} catch (error) {
+			mediaPool.setStatus(
+				id,
+				'failed',
+				mediaImportFailureMessage(error instanceof Error ? error : new Error(String(error)))
+			);
+		} finally {
+			mediaTasks.finish(taskId, revision);
+		}
 	}
 	return imported;
 }

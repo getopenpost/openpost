@@ -338,10 +338,10 @@ export function createShellCommands(shell: EditorShell) {
 			agent: false,
 			label: m.video_editor_import_media,
 			scope: 'global',
-			args: noArgs,
-			run: async () => {
+			args: z.object({ place: z.boolean().optional() }),
+			run: async (_ctx, args) => {
 				try {
-					await shell.imports.importFromPicker();
+					await shell.imports.importFromPicker(args);
 					return ok();
 				} catch (error) {
 					if (isAbortError(error)) return commandFailure('aborted', 'aborted', { silent: true });

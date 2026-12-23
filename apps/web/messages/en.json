@@ -8901,5 +8901,10 @@
 	"compose_connection_retrying": "Could not reach OpenPost. Trying again.",
 	"compose_plan_until_issue": "This stays a draft until you fix this: {issue}",
 	"compose_plan_until_issues": "This stays a draft until you fix this and {count} more: {issue}",
-	"compose_go_to_issue": "Show me"
+	"compose_go_to_issue": "Show me",
+	"video_editor_stage_start": "Add a video to start",
+	"video_editor_stage_start_drop": "Or drop files anywhere.",
+	"video_editor_drop_files": "Drop to add to this project",
+	"video_editor_quick_trim_mark_keep": "Mark in and out to keep a part",
+	"video_editor_quick_trim_mark_remove": "Mark in and out to remove a part"
 }

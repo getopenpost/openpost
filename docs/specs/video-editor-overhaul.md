@@ -64,6 +64,8 @@ All editor surfaces use these. Build them in `apps/web/src/lib/components/editor
 - Smart trim zones (FreeCut `smart-trim-zones.ts`, MIT): pointer position on a clip edge chooses trim, ripple or roll without switching tools.
 - Track header: V1/A1 badge (click toggles target for place, paste and source edits), editable name, always-visible state icons (eye or mute, solo, lock), dimmed and dithered clips when hidden or muted, "..." menu for height, add, delete, group. No bare clip counts.
 - One placement rule for click, drag, source monitor and agent inserts: targeted track first, then V1 for video, stacking upward only when the range is occupied.
+- **+** on a media card adds visual clips in a row: when a clip already starts at the playhead on the targeted track, the new one follows the last clip there. "Add at playhead" and agent inserts keep the exact frame.
+- While the timeline is empty, the frame offers Choose files and Record, and files chosen or dropped there are placed in order.
 - Left and Right step one frame unless a clip is focused for keyboard moving (explicit mode with a visible hint).
 - The first placement zooms to fit. Fit is one click.
 - Waveforms draw in the audio half of a combined clip, never over the filmstrip.

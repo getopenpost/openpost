@@ -9,6 +9,8 @@ import type { TimelineItem, TimelineTrack } from '../../project/types';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
 import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
+import { trackTargets } from '../stores/track-target-store.svelte';
+import { exclusivelyOccupiesTrack } from '../track-occupancy';
 import { ensureOpenTrackForRange } from './track-placement';
 
 export interface InsertMediaOptions {
@@ -147,4 +149,24 @@ export function insertMediaAtPlayhead(
 
 export function insertMediaAtSequenceEnd(media: MediaMetadata): string {
 	return insertMediaAtFrame(media, timelineStore.maxItemEndFrame);
+}
+
+/**
+ * Adds a clip where someone building a video expects the next one. At the playhead when that spot is
+ * free or in the middle of a clip; after the last clip of the track when a clip already starts at
+ * the playhead, so adding clips in a row never hides the one before.
+ */
+export function insertMediaInOrder(media: MediaMetadata): string {
+	const from = timelineStore.currentFrame;
+	if (itemKind(media) === 'audio') return insertMediaAtFrame(media, from);
+	const trackId = trackTargets.resolve(timelineStore.tracks, 'video');
+	const clips = timelineStore.items.filter(
+		(item) => item.trackId === trackId && exclusivelyOccupiesTrack(item)
+	);
+	return insertMediaAtFrame(
+		media,
+		clips.some((item) => item.from === from)
+			? Math.max(...clips.map((item) => item.from + item.durationInFrames))
+			: from
+	);
 }

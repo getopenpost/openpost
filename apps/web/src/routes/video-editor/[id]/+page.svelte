@@ -66,6 +66,8 @@
 	import EditorInspectorPanel from '#lib/video-editor/components/shell/editor-inspector-panel.svelte';
 	import EditorMobileNav from '#lib/video-editor/components/shell/editor-mobile-nav.svelte';
 	import EditorDialogHost from '#lib/video-editor/components/shell/editor-dialog-host.svelte';
+	import EditorFileDrop from '#lib/video-editor/components/shell/editor-file-drop.svelte';
+	import StageStart from '#lib/video-editor/components/stage-start.svelte';
 	import PreviewPlayer from '#lib/video-editor/components/preview-player.svelte';
 	import TransportBar from '#lib/video-editor/components/transport-bar.svelte';
 	import TimelinePanel from '#lib/video-editor/components/timeline-panel.svelte';
@@ -509,7 +511,9 @@
 											showTransformControls={activeWorkspace !== 'color'}
 											ondeselect={() => editorSelection.clear()}
 											onedit={shell.scheduleAutosave}
-										/>
+										>
+											{#snippet start()}<StageStart />{/snippet}
+										</PreviewPlayer>
 									{/key}
 									{#if activeWorkspace === 'color'}
 										{#await import('#lib/video-editor/components/color-compare-overlay.svelte') then { default: ColorCompareOverlay }}
@@ -648,6 +652,7 @@
 </div>
 
 <EditorDialogHost />
+{#if displayedProject}<EditorFileDrop />{/if}
 
 <style>
 	/* Phone sheets: panels float above the always-visible preview and timeline,

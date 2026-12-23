@@ -32,6 +32,8 @@ export interface ProjectSeed {
 	quickTrim?: boolean;
 	/** Called with each source's media once imported, before the timeline is saved. */
 	onImported?: (sourceIndex: number, media: MediaMetadata) => Promise<void>;
+	/** How far the sources have come, from 0 to 1 across all of them. */
+	onProgress?: (fraction: number) => void;
 	signal?: AbortSignal;
 }
 
@@ -152,7 +154,9 @@ export async function createSeededProject(
 						projectId: project.id,
 						repository,
 						file: source.file,
-						onUnsupportedAudio: async () => 'import'
+						onUnsupportedAudio: async () => 'import',
+						onUploadProgress: (fraction) =>
+							seed.onProgress?.((index + fraction) / seed.sources.length)
 					})) ?? undefined)
 				: await importLocal(project.id, source.file);
 			if (!media) throw new Error(`Could not import ${source.file.name}`);

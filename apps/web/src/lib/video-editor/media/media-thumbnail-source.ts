@@ -13,6 +13,11 @@ const POSTER_TIMEOUT_MS = 6000;
 const videoPosterCache = new Map<string, Blob>();
 const videoPosterInFlight = new Map<string, Promise<Blob | null>>();
 
+/** Keeps the frame an import already decoded, so its card has a picture at once. */
+export function rememberMediaPoster(mediaId: string, poster: Blob): void {
+	videoPosterCache.set(mediaId, poster);
+}
+
 /** Decode a single JPEG poster frame from a playable video URL on the main thread. */
 function captureVideoPosterBlob(url: string, durationSeconds: number): Promise<Blob | null> {
 	if (typeof document === 'undefined') return Promise.resolve(null);

@@ -789,6 +789,16 @@
 	];
 </script>
 
+{#snippet markKey(id: 'MARK_IN' | 'MARK_OUT')}
+	{@const binding = keyboardShortcuts.bindings[id]}
+	{#if rangeAction && binding}
+		<kbd
+			class="ms-1.5 rounded border border-[var(--video-editor-border)] px-1 font-sans text-[10px] text-[var(--video-editor-muted)] [@media(pointer:coarse)]:hidden"
+			aria-hidden="true">{formatShortcutBinding(binding)}</kbd
+		>
+	{/if}
+{/snippet}
+
 {#snippet patchToggle(
 	patch: { kind: 'video' | 'audio'; on: boolean; available: boolean; letter: string },
 	props: Record<string, unknown>
@@ -1090,7 +1100,7 @@
 			>
 				{#snippet trigger(props)}
 					<button {...props} class="mark-button" type="button" onclick={markIn}
-						>{m.video_editor_mark_in()}</button
+						>{m.video_editor_mark_in()}{@render markKey('MARK_IN')}</button
 					>
 				{/snippet}
 			</Tip>
@@ -1100,7 +1110,7 @@
 			>
 				{#snippet trigger(props)}
 					<button {...props} class="mark-button" type="button" onclick={markOut}
-						>{m.video_editor_mark_out()}</button
+						>{m.video_editor_mark_out()}{@render markKey('MARK_OUT')}</button
 					>
 				{/snippet}
 			</Tip>
@@ -1125,9 +1135,15 @@
 				data-quick-trim-action={rangeAction.mode}
 				onclick={runRangeAction}
 			>
-				{rangeAction.mode === 'keep'
-					? m.video_editor_quick_trim_add_keep()
-					: m.video_editor_quick_trim_add_remove()}
+				{#if !marksActive}
+					{rangeAction.mode === 'keep'
+						? m.video_editor_quick_trim_mark_keep()
+						: m.video_editor_quick_trim_mark_remove()}
+				{:else if rangeAction.mode === 'keep'}
+					{m.video_editor_quick_trim_add_keep()}
+				{:else}
+					{m.video_editor_quick_trim_add_remove()}
+				{/if}
 			</Button>
 		{:else}
 			<div
@@ -1279,8 +1295,8 @@
 		opacity: 0.4;
 	}
 	.mark-button {
-		padding: 0.38rem 0.48rem;
-		font-size: 0.625rem;
+		padding: 0.3rem 0.5rem;
+		font-size: 0.75rem;
 	}
 	.transport-button:hover,
 	.mark-button:hover,

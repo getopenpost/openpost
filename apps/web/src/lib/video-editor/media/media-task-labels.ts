@@ -52,6 +52,8 @@ export function mediaTaskStageLabel(task: MediaTask): string {
 			return m.video_editor_task_reading();
 		case 'probing':
 			return m.video_editor_task_probing();
+		case 'uploading':
+			return m.video_editor_export_phase_uploading();
 		case 'copying':
 			return m.video_editor_task_copying();
 		case 'saving':

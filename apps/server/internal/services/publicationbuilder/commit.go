@@ -291,9 +291,6 @@ func buildMediaForPlan(assets []BuildAsset, plan MediaPlan) []publicationservice
 		return []publicationservice.PublicationMediaInput{{
 			MediaID: asset.MediaID,
 			Role:    "attachment",
-			Settings: map[string]any{
-				"builder_source_role": asset.Role,
-			},
 		}}
 	}
 	return nil

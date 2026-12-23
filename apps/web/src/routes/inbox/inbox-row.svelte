@@ -91,8 +91,12 @@
 		<SocialAccountAvatar {name} {platform} {avatarUrl} class="mt-0.5 shrink-0" />
 		<span class="min-w-0 flex-1">
 			<span class="flex items-baseline gap-2">
-				<span class={['min-w-0 flex-1 truncate text-sm', unread ? 'font-semibold' : 'font-medium']}
-					><bdi>{name}</bdi></span
+				<span
+					class={[
+						'min-w-0 flex-1 truncate text-ui-start text-sm',
+						unread ? 'font-semibold' : 'font-medium'
+					]}
+					dir="auto">{name}</span
 				>
 				<span class="sr-only">{getPlatformName(platform)}</span>
 				<time
@@ -104,7 +108,7 @@
 			<span class="mt-0.5 flex items-start gap-2">
 				<span
 					class={[
-						'line-clamp-2 min-w-0 flex-1 text-sm leading-5 wrap-anywhere',
+						'line-clamp-2 min-w-0 flex-1 text-ui-start text-sm leading-5 wrap-anywhere',
 						unread ? 'text-foreground' : 'text-muted-foreground'
 					]}
 					dir="auto"

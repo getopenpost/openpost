@@ -15,12 +15,15 @@
 	let {
 		filters,
 		workspaces,
+		workspaceId,
 		platforms,
 		accounts,
 		labelled
 	}: {
 		filters: CalendarFilters;
 		workspaces: Workspace[];
+		/** The open workspace, shown until others are picked. */
+		workspaceId: string;
 		platforms: string[];
 		accounts: CalendarAccount[];
 		/** Drops the word, never the name, where the row is tight. */
@@ -38,13 +41,15 @@
 		{ value: 'failed', label: m.activity_status_failed() }
 	]);
 	const statusLabel = $derived(statuses.find(({ value }) => value === filters.status)?.label ?? '');
+	const shownWorkspaceIds = $derived(filters.workspaceIds ?? [workspaceId]);
+	const everyWorkspace = $derived(shownWorkspaceIds.length === workspaces.length);
 	const workspaceLabel = $derived(
-		filters.workspaceIds.length === 0
+		everyWorkspace
 			? m.common_all_workspaces()
-			: filters.workspaceIds.length === 1
-				? (workspaces.find(({ id }) => id === filters.workspaceIds[0])?.name ??
+			: shownWorkspaceIds.length === 1
+				? (workspaces.find(({ id }) => id === shownWorkspaceIds[0])?.name ??
 					m.calendar_unknown_workspace())
-				: m.calendar_workspace_count({ count: filters.workspaceIds.length })
+				: m.calendar_workspace_count({ count: shownWorkspaceIds.length })
 	);
 </script>
 
@@ -70,19 +75,16 @@
 
 {#snippet workspaceOptions()}
 	<DropdownMenu.CheckboxItem
-		checked={filters.workspaceIds.length === 0}
-		onCheckedChange={() => (filters.workspaceIds = [])}
+		checked={everyWorkspace}
+		onCheckedChange={() =>
+			(filters.workspaceIds = everyWorkspace ? null : workspaces.map(({ id }) => id))}
 		>{m.common_all_workspaces()}</DropdownMenu.CheckboxItem
 	>
 	<DropdownMenu.Separator />
 	{#each workspaces as workspace (workspace.id)}
 		<DropdownMenu.CheckboxItem
-			checked={filters.workspaceIds.length === 0 || filters.workspaceIds.includes(workspace.id)}
-			onCheckedChange={() =>
-				filters.toggleWorkspace(
-					workspace.id,
-					workspaces.map(({ id }) => id)
-				)}
+			checked={shownWorkspaceIds.includes(workspace.id)}
+			onCheckedChange={() => filters.toggleWorkspace(workspace.id, workspaceId)}
 			class="gap-2"
 		>
 			<span

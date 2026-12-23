@@ -255,7 +255,8 @@
 	});
 	const hasMeasurements = $derived(
 		scopedAccounts.some((account) => Boolean(account.last_synced_at)) ||
-			contentItems.some((item) => Boolean(item.collected_at || item.last_synced_at))
+			contentItems.some((item) => Boolean(item.collected_at || item.last_synced_at)) ||
+			Object.values(overview?.period_totals ?? {}).some((total) => total.value != null)
 	);
 	const initialLoading = $derived(
 		Boolean(currentWorkspaceID) &&
@@ -708,69 +709,84 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 						>
 					{/snippet}
 				</InlineNotice>
-			{:else if !hasMeasurements}
-				<InlineNotice tone="info" message={m.analytics_waiting_description()} />
 			{/if}
 
-			<Headline
-				{overview}
-				bind:measure
-				{timezone}
-				{coverage}
-				range={chartDates ? formatDayRange(chartDates.from, chartDates.to) : rangeLabel}
-				filename={`openpost-${measure === 'visibility' ? 'views' : measure}-${chartPeriod}.png`}
-				formatValue={formatNumber}
-			/>
-			<div class="results">
-				<BestPosts
-					highlights={overview.highlights ?? []}
-					content={contentItems}
-					total={overview.content_total}
-					posts={overview.posts ?? []}
-					{measure}
-					{suggested}
+			{#if hasMeasurements}
+				<Headline
+					{overview}
+					bind:measure
 					{timezone}
-					{canEdit}
-					busy={repurposingReferenceKey}
-					{loading}
-					entries={postEntries}
-					hasMore={Boolean(overview.content_next_cursor)}
-					{loadingMore}
-					onmore={loadMoreContent}
-					onrepurpose={repurposeContent}
+					{coverage}
+					range={chartDates ? formatDayRange(chartDates.from, chartDates.to) : rangeLabel}
+					filename={`openpost-${measure === 'visibility' ? 'views' : measure}-${chartPeriod}.png`}
 					formatValue={formatNumber}
 				/>
-				<Networks
-					performance={overview.performance ?? []}
-					{accounts}
-					values={accountValues}
-					{measure}
-					{measureLabel}
-					onselect={(id) => selectAccounts([id])}
-					formatValue={formatNumber}
-				/>
-			</div>
-
-			<div class="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-				{#if overview.last_synced_at && Date.parse(overview.last_synced_at) > 0}
-					<span>{m.common_last_updated({ date: formatDateTime(overview.last_synced_at) })}</span>
-				{/if}
-				<Button
-					variant="ghost"
-					size="sm"
-					onclick={refreshAnalytics}
-					disabled={analyticsAllDisabled}
-					aria-busy={refreshing}
-					aria-disabled={refreshing || undefined}
-					data-testid="analytics-refresh"
+			{:else}
+				<EmptyState
+					themeIconRole="analytics"
+					title={m.analytics_waiting_title()}
+					description={m.analytics_waiting_description()}
+					actionLabel={refreshing ? m.analytics_refreshing() : m.analytics_refresh()}
+					onAction={refreshAnalytics}
+					size="lg"
 				>
-					<ThemeIcon
-						role="refresh"
-						class={refreshing ? 'size-3.5 animate-spin motion-reduce:animate-none' : 'size-3.5'}
+					{#snippet picture()}<EmptyPicture of="analytics" />{/snippet}
+				</EmptyState>
+			{/if}
+			{#if hasMeasurements || contentItems.length > 0}
+				<div class="results">
+					<BestPosts
+						highlights={overview.highlights ?? []}
+						content={contentItems}
+						total={overview.content_total}
+						posts={overview.posts ?? []}
+						{measure}
+						{suggested}
+						{timezone}
+						{canEdit}
+						busy={repurposingReferenceKey}
+						{loading}
+						entries={postEntries}
+						hasMore={Boolean(overview.content_next_cursor)}
+						{loadingMore}
+						onmore={loadMoreContent}
+						onrepurpose={repurposeContent}
+						formatValue={formatNumber}
 					/>
-					{refreshing ? m.analytics_refreshing() : m.analytics_refresh()}
-				</Button>
-			</div>
+					<Networks
+						performance={overview.performance ?? []}
+						{accounts}
+						values={accountValues}
+						{measure}
+						{measureLabel}
+						onselect={(id) => selectAccounts([id])}
+						formatValue={formatNumber}
+					/>
+				</div>
+			{/if}
+
+			{#if hasMeasurements}
+				<div class="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+					{#if overview.last_synced_at && Date.parse(overview.last_synced_at) > 0}
+						<span>{m.common_last_updated({ date: formatDateTime(overview.last_synced_at) })}</span>
+					{/if}
+					<Button
+						variant="ghost"
+						size="sm"
+						onclick={refreshAnalytics}
+						disabled={analyticsAllDisabled}
+						aria-busy={refreshing}
+						aria-disabled={refreshing || undefined}
+						data-testid="analytics-refresh"
+					>
+						<ThemeIcon
+							role="refresh"
+							class={refreshing ? 'size-3.5 animate-spin motion-reduce:animate-none' : 'size-3.5'}
+						/>
+						{refreshing ? m.analytics_refreshing() : m.analytics_refresh()}
+					</Button>
+				</div>
+			{/if}
 		</div>
 	{/if}
 </PageContainer>

@@ -345,6 +345,8 @@ test.describe("video editor", () => {
     expect(Math.abs(placed[0]!.right - placed[1]!.left)).toBeLessThan(2);
 
     // The empty frame offers what is already in Media; the picture then goes over the video.
+    // Select all follows the panel in use, so step into the timeline first.
+    await clips.first().click();
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.press("Delete");
     await expect(page.locator("[data-stage-start]")).toBeVisible();

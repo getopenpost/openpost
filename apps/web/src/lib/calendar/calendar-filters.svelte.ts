@@ -2,19 +2,19 @@ import type { CalendarItem } from './calendar-item.ts';
 
 export type StatusFilter = 'all' | 'draft' | 'scheduled' | 'published' | 'failed';
 
-/** `null` accounts and an empty workspace list both mean "all of them". */
+/** `null` accounts mean all of them. `null` workspaces mean the open one, like the rest of Posts. */
 export class CalendarFilters {
 	status = $state<StatusFilter>('all');
 	platform = $state('all');
 	accountIds = $state.raw<string[] | null>(null);
-	workspaceIds = $state.raw<string[]>([]);
+	workspaceIds = $state.raw<string[] | null>(null);
 
 	get count() {
 		return (
 			Number(this.status !== 'all') +
 			Number(this.platform !== 'all') +
 			Number(this.accountIds !== null) +
-			Number(this.workspaceIds.length > 0)
+			Number(this.workspaceIds !== null)
 		);
 	}
 
@@ -35,16 +35,16 @@ export class CalendarFilters {
 		this.status = 'all';
 		this.platform = 'all';
 		this.accountIds = null;
-		this.workspaceIds = [];
+		this.workspaceIds = null;
 	}
 
 	toggleAccount(id: string, all: string[]) {
 		this.accountIds = toggle(this.accountIds ?? all, id);
 	}
 
-	toggleWorkspace(id: string, all: string[]) {
-		const next = toggle(this.workspaceIds.length ? this.workspaceIds : all, id);
-		this.workspaceIds = next.length === all.length ? [] : next;
+	toggleWorkspace(id: string, open: string) {
+		const next = toggle(this.workspaceIds ?? [open], id);
+		this.workspaceIds = next.length === 0 || (next.length === 1 && next[0] === open) ? null : next;
 	}
 }
 

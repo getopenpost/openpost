@@ -95,9 +95,7 @@
 		void todayKey;
 		return workspaceClock(timeZone).date;
 	});
-	const activeWorkspaceIds = $derived(
-		filters.workspaceIds.length ? filters.workspaceIds : workspaces.map(({ id }) => id)
-	);
+	const activeWorkspaceIds = $derived(filters.workspaceIds ?? (workspaceId ? [workspaceId] : []));
 
 	let cursor = $state.raw(workspaceClock('UTC').date);
 	let initialized = '';
@@ -192,10 +190,10 @@
 			filters.platform = 'all';
 	});
 	$effect(() => {
-		const known = filters.workspaceIds.filter((id) =>
-			workspaces.some((workspace) => workspace.id === id)
-		);
-		if (known.length !== filters.workspaceIds.length) filters.workspaceIds = known;
+		const chosen = filters.workspaceIds;
+		if (!chosen) return;
+		const known = chosen.filter((id) => workspaces.some((workspace) => workspace.id === id));
+		if (known.length !== chosen.length) filters.workspaceIds = known.length ? known : null;
 	});
 	const filteredEmpty = $derived(
 		source.ready && filters.count > 0 && !days.some((day) => itemsByDay.has(day.key))
@@ -370,8 +368,8 @@
 		const params = new URLSearchParams({ date: day.key });
 		if (time) params.set('time', time);
 		const target =
-			filters.workspaceIds.length === 1
-				? filters.workspaceIds[0]
+			activeWorkspaceIds.length === 1
+				? activeWorkspaceIds[0]
 				: workspaceId || activeWorkspaceIds[0];
 		if (target) params.set('workspace_id', target);
 		void goto(resolve(`?${params.toString()}`));
@@ -528,7 +526,14 @@
 					selectedDate={chosenKey}
 				/>{/key}
 		{/if}
-		<FilterMenu labelled={compact || width >= 1080} {filters} {workspaces} {platforms} {accounts} />
+		<FilterMenu
+			labelled={compact || width >= 1080}
+			{filters}
+			{workspaces}
+			{workspaceId}
+			{platforms}
+			{accounts}
+		/>
 	</CalendarToolbar>
 {/snippet}
 

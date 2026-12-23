@@ -1825,15 +1825,18 @@
 												{#if canOpen}
 													<button
 														type="button"
-														class="block max-w-full truncate text-start outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+														class="block max-w-full truncate text-ui-start outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+														dir="auto"
 														title={accountDisplayName(account)}
 														onclick={() => openEditAccount(account)}
 													>
 														{accountDisplayName(account)}
 													</button>
 												{:else}
-													<span class="block truncate" title={accountDisplayName(account)}
-														>{accountDisplayName(account)}</span
+													<span
+														class="block truncate text-ui-start"
+														dir="auto"
+														title={accountDisplayName(account)}>{accountDisplayName(account)}</span
 													>
 												{/if}
 											</h3>

@@ -64,7 +64,12 @@
 </script>
 
 <div
-	class={cn('flex min-w-0 items-center justify-end gap-1.5 md:gap-2', className)}
+	class={cn(
+		'flex min-w-0 items-center justify-end gap-1.5 md:gap-2',
+		// The date takes its own line on a phone rather than losing its end.
+		editing && 'max-md:flex-wrap',
+		className
+	)}
 	data-testid={editing ? 'composer-edit-actions' : 'composer-action-controls'}
 >
 	{#if primary.kind === 'edit'}
@@ -72,7 +77,7 @@
 			type="button"
 			variant="outline"
 			size="sm"
-			class="h-11 min-w-0 gap-1.5 px-3 md:h-8"
+			class="h-11 max-w-full min-w-0 shrink gap-1.5 px-3 md:h-8 max-md:grow"
 			disabled={busy || !canOpenSchedule}
 			onclick={onSchedule}
 			aria-label={scheduleLabel
@@ -86,7 +91,7 @@
 		<Button
 			variant="focal"
 			size="sm"
-			class="h-11 shrink-0 gap-1.5 px-3 md:h-8"
+			class="h-11 shrink-0 gap-1.5 px-3 md:h-8 max-md:grow"
 			onclick={primary.onSave}
 			disabled={busy || !primary.enabled}
 			data-testid="composer-save-changes"

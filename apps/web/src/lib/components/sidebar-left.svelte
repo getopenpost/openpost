@@ -439,8 +439,10 @@
 									</Avatar.Fallback>
 								</Avatar.Root>
 								<div class="grid min-w-0 flex-1 text-start leading-tight">
-									<span class="truncate text-sm font-medium">{userDisplayName}</span>
-									<span class="truncate text-xs text-sidebar-foreground/62"
+									<span class="truncate text-ui-start text-sm font-medium" dir="auto"
+										>{userDisplayName}</span
+									>
+									<span class="truncate text-ui-start text-xs text-sidebar-foreground/62" dir="ltr"
 										>{authState.user?.email}</span
 									>
 								</div>

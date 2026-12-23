@@ -228,6 +228,30 @@ describe('pictures drawn in memory', () => {
 		expect(most).toBeLessThan(12);
 	});
 
+	it('keeps a crop of a few pixels off a video of the size of the picture', async () => {
+		const size = { width: WIDTH, height: HEIGHT };
+		const crop = { left: 0, right: 0, top: 0, bottom: 4 / HEIGHT };
+		const { mean, most } = await difference([layer({ crop }, { source: frame(size), ...size })]);
+		expect(mean).toBeLessThan(0.7);
+		expect(most).toBeLessThan(12);
+	});
+
+	it('zooms by less than a thousandth up to the far edge', async () => {
+		const size = { width: 1920, height: 64 };
+		const planes = new Uint8Array(size.width * size.height * 1.5).fill(128);
+		for (let at = 0; at < size.width * size.height; at++)
+			planes[at] = at % size.width < 1912 ? 60 : 180;
+		const wide = new VideoPictureComposer(size.width, size.height, () => stack);
+		const source = frame(size, VIDEO_COLOR_SPACE, 0, planes);
+		// The left edge stays, so the border at 1912 goes to 1913.5.
+		const transform = { width: 1921.5, height: 64, x: 0.75 };
+		const picture = await wide.compose([layer({ transform }, { source, ...size })], 0, '#000000');
+		const luma = await planesOf(picture!);
+		wide.dispose();
+		expect(luma[1912]).toBeLessThan(75);
+		expect(luma[1914]).toBeGreaterThan(165);
+	});
+
 	it.each([0, 1, 2, 3])('blurs up to uneven far edges, turned by %i quarters', async (turns) => {
 		const size = { width: 602, height: 346 };
 		const planes = scene(size.width, size.height, 235);
@@ -319,7 +343,8 @@ describe('pictures drawn in memory', () => {
 		expect(most).toBeLessThan(12);
 	});
 
-	it.each([0.2, 0.5, 0.8])('dissolves like the canvas at %f', async (progress) => {
+	// The last one is of a timing curve that goes past its end.
+	it.each([0.2, 0.5, 0.8, 1.3])('dissolves like the canvas at %f', async (progress) => {
 		const outgoing = layer({ id: 'one' });
 		const incoming = layer({ id: 'two', effects: [effect('gpu-invert', {})] });
 		const transition: TimelineTransition = {

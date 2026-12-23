@@ -119,7 +119,7 @@
 	const title = $derived(
 		mode === 'month'
 			? formatDay(cursor, { month: 'long', year: 'numeric' })
-			: formatDayRange(days[0].date, days[6].date)
+			: formatDayRange(days[0].date, days[6].date, today)
 	);
 	const atToday = $derived(
 		mode === 'week'

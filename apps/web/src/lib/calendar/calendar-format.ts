@@ -8,11 +8,16 @@ export function formatDay(date: CalendarDate, options: Intl.DateTimeFormatOption
 	);
 }
 
-export function formatDayRange(first: CalendarDate, last: CalendarDate): string {
+/** A week as the locale writes it. The year only appears when the week is outside this year. */
+export function formatDayRange(
+	first: CalendarDate,
+	last: CalendarDate,
+	today: CalendarDate
+): string {
 	return new Intl.DateTimeFormat(getLocaleTag(), {
 		month: 'short',
 		day: 'numeric',
-		year: 'numeric',
+		...(first.year === today.year || last.year === today.year ? {} : { year: 'numeric' }),
 		timeZone: 'UTC'
 	}).formatRange(first.toDate('UTC'), last.toDate('UTC'));
 }

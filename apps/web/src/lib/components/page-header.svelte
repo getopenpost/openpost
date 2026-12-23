@@ -1,16 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { IconComponent } from '#lib/component-types.ts';
-	import type { ThemeIconRole } from '@openpost/ui/themes/index';
-	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { cn } from '#lib/utils.ts';
 
 	interface Props {
 		title: string;
-		icon?: IconComponent;
-		/** Drawn beside an eyebrow only. A title stands alone; the sidebar already shows its icon. */
-		themeIconRole?: ThemeIconRole;
-		eyebrow?: string;
 		description?: string;
 		meta?: Snippet;
 		/** Switch between representations of the same data. */
@@ -24,9 +17,6 @@
 
 	let {
 		title,
-		icon: Icon,
-		themeIconRole,
-		eyebrow,
 		description,
 		meta,
 		views,
@@ -49,16 +39,6 @@
 	)}
 >
 	<div class={cn('min-w-0', contentClass)}>
-		{#if eyebrow}
-			<div data-theme-type="label" class="mb-1 flex items-center gap-2 text-muted-foreground">
-				{#if themeIconRole}
-					<ThemeIcon role={themeIconRole} class="size-4 shrink-0" />
-				{:else if Icon}
-					<Icon class="size-4 shrink-0" />
-				{/if}
-				<span>{eyebrow}</span>
-			</div>
-		{/if}
 		<h1 data-theme-type="title" data-app-title class={cn('min-w-0 break-words', titleClass)}>
 			{title}
 		</h1>

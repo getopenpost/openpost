@@ -304,7 +304,6 @@
 <PageContainer
 	title={m.sidebar_prompts()}
 	description={m.prompts_choose_to_start()}
-	themeIconRole="idea"
 	loading={routeLoading}
 	loadingMessage={m.common_loading()}
 	headerActionLayout="inline"

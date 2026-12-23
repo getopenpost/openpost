@@ -1731,7 +1731,6 @@
 {:else}
 	<PageContainer
 		title={m.accounts_heading()}
-		themeIconRole="users"
 		{loading}
 		loadingLayout="sections"
 		loadingMessage={m.common_loading()}

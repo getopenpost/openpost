@@ -606,7 +606,6 @@
 <PageContainer
 	title={m.grow_find_people()}
 	headerActionLayout="inline"
-	themeIconRole="growth"
 	loading={initialLoading}
 	loadingLayout="grid"
 	loadingItems={6}

@@ -17,7 +17,7 @@
 	<title>{m.common_clicks()} · {appBranding.profile.display_name}</title>
 </svelte:head>
 
-<PageContainer title={m.compose_ai_context_links()} themeIconRole="link">
+<PageContainer title={m.compose_ai_context_links()}>
 	{#snippet navigation()}<LinksNavigation active="clicks" />{/snippet}
 	<ClickReport
 		report={query.data}

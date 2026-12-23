@@ -120,7 +120,6 @@
 >
 <PageContainer
 	title={m.nav_automations()}
-	themeIconRole="repeat"
 	headerActionLayout="inline"
 	loading={query.isPending && !query.error}
 >

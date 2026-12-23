@@ -51,7 +51,7 @@
 	<title>{m.common_create()} · {appBranding.profile.display_name}</title>
 </svelte:head>
 
-<PageContainer title={m.common_create()} themeIconRole="sparkles" headerActionLayout="inline">
+<PageContainer title={m.common_create()} headerActionLayout="inline">
 	{#snippet actions()}
 		{#if buildId}<Button variant="outline" size="sm" href={resolveAppPath('/ideate')}
 				>{m.scratchpad_back()}</Button

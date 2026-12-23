@@ -1078,7 +1078,6 @@
 
 <PageContainer
 	title={m.common_inbox()}
-	themeIconRole="communications"
 	headerActionLayout="inline"
 	width="wide"
 	contentLayout="fill"

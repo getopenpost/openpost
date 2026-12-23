@@ -31,7 +31,9 @@ test.describe("theme management", () => {
     await expect(page.getByTestId("theme-preview")).toHaveAttribute("aria-busy", "false");
     const themeID = new URL(page.url()).pathname.split("/").pop();
 
-    // Essentials rewrite every token they own and keep the theme readable.
+    // Essentials rewrite every token they own and keep the theme readable. One group is open at a time.
+    await page.getByRole("button", { name: /^Background/ }).click();
+    await expect(page.getByRole("radiogroup", { name: "Style", exact: true })).toHaveCount(0);
     await page.getByRole("radio", { name: "White", exact: true }).click();
     await expect(page.getByTestId("theme-editor-status")).toHaveText(/Unsaved changes/);
     await expect(page.getByText("Text and controls are readable in every scheme.")).toBeVisible();
@@ -88,6 +90,43 @@ test.describe("theme management", () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme-id", "flat-green");
     await expect(page.getByRole("radio", { name: "Flat", exact: true })).toBeChecked();
     await expect(page.getByRole("radio", { name: "Green", exact: true })).toBeChecked();
+  });
+
+  test("pointing at a theme shows it on the page and leaves the saved one alone", async ({
+    page,
+    request,
+  }) => {
+    const { token } = await registerUser(request, `theme-try-on-${randomUUID()}@example.com`);
+    await createWorkspace(request, token, "Theme try-on");
+    await authenticatePage(page, token);
+    await page.goto("/settings?tab=appearance");
+    const root = page.locator("html");
+    const startTheme = () =>
+      page.evaluate(() => {
+        const kept = JSON.parse(localStorage.getItem("openpost-start-theme") ?? "{}");
+        return Object.values<{ attributes: Record<string, string> }>(kept.schemes ?? {}).map(
+          (scheme) => scheme.attributes["data-theme-id"],
+        );
+      });
+    await expect.poll(startTheme).toEqual(["dither-orange"]);
+
+    await page.getByRole("radio", { name: "Soft", exact: true }).hover();
+    await expect(root).toHaveAttribute("data-theme-id", "soft-orange");
+    await expect(page.getByRole("radio", { name: "Dithered", exact: true })).toBeChecked();
+    expect(await startTheme()).toEqual(["dither-orange"]);
+    await page.keyboard.press("Escape");
+    await expect(root).toHaveAttribute("data-theme-id", "dither-orange");
+
+    // The keyboard browses the same way, and moving on puts the saved theme back.
+    await page.getByRole("radio", { name: "Dithered", exact: true }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(root).toHaveAttribute("data-theme-id", "flat-orange");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(root).toHaveAttribute("data-theme-id", "dither-orange");
+
+    await page.reload();
+    await expect(root).toHaveAttribute("data-theme-id", "dither-orange");
   });
 
   test.use({ hasTouch: true });

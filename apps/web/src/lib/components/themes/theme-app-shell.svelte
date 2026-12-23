@@ -7,6 +7,7 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { createThemeQueryAPI } from '#lib/query/themes.ts';
+	import { themeTryOn } from '#lib/themes/try-on.svelte.ts';
 	import { toWebResolvedTheme } from '#lib/themes/web-resolved.ts';
 	import type { ThemeManifest, ThemeScheme, WebResolvedTheme } from '@openpost/ui/themes/index';
 
@@ -92,26 +93,43 @@
 	let theme = $derived.by<WebResolvedTheme | null>(() => {
 		if (authState.isAuthenticated && workspaceID && retainedTheme) return retainedTheme;
 		if (!publicDefault || !publicManifest) return null;
+		return resolveManifest(publicManifest);
+	});
+
+	// Browsing themes shows each one on the page itself before anything is saved.
+	const tried = $derived.by<WebResolvedTheme | null>(() => {
+		const current = themeTryOn.current;
+		if (!authState.isAuthenticated || !current || current.workspaceID !== workspaceID) return null;
+		return current.manifest.schemes[effectiveScheme] ? resolveManifest(current.manifest) : null;
+	});
+	// A chosen theme stays on until the saved one has been read back.
+	$effect(() => {
+		const current = themeTryOn.current;
+		if (current?.kept && retainedTheme?.id === current.manifest.id) themeTryOn.clear();
+	});
+
+	function resolveManifest(manifest: ThemeManifest): WebResolvedTheme {
 		return {
-			id: publicManifest.id,
-			revision: publicManifest.revision,
-			name: publicManifest.name,
-			iconPack: publicManifest.iconPack,
-			source: 'builtin',
+			id: manifest.id,
+			revision: manifest.revision,
+			name: manifest.name,
+			iconPack: manifest.iconPack,
+			source: manifest.revision.startsWith('builtin-') ? 'builtin' : 'organization',
 			requestedScheme: effectiveScheme,
 			scheme: effectiveScheme,
-			manifest: structuredClone(publicManifest.schemes[effectiveScheme]!),
-			fonts: [],
-			assets: structuredClone(publicManifest.assets)
+			manifest: structuredClone(manifest.schemes[effectiveScheme]!),
+			fonts: structuredClone(manifest.fonts),
+			assets: structuredClone(manifest.assets)
 		};
-	});
+	}
 </script>
 
 {#if active && ThemeApplicationBoundary}
 	<ThemeApplicationBoundary
 		{active}
 		scheme={effectiveScheme}
-		{theme}
+		theme={tried ?? theme}
+		trying={Boolean(tried)}
 		workspaceId={authState.isAuthenticated && resolved.data ? workspaceID : ''}
 		pending={authState.isAuthenticated && resolved.isPending}
 	/>

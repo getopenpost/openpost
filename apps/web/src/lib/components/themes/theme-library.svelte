@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { getCurrentLocale, onLocaleChange } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import {
 		BUILT_IN_COLORS,
 		BUILT_IN_STYLES,
@@ -10,25 +11,26 @@
 		DEFAULT_THEME_COLOR,
 		DEFAULT_THEME_STYLE,
 		type ThemeColorId,
+		type ThemeManifest,
 		type ThemeScheme,
 		type ThemeStyleId,
 		type ThemeToneId
 	} from '@openpost/ui/themes/index';
 	import { parseThemeExternalErrorMessage } from './theme-editor-presenter';
 	import ThemeLibraryBuiltins from './theme-library-builtins.svelte';
-	import ThemeLibraryColors from './theme-library-colors.svelte';
-	import ThemeLibraryTones from './theme-library-tones.svelte';
+	import ThemeLibrarySwatches from './theme-library-swatches.svelte';
 	import {
 		builtInManifestReference,
 		builtInThemeId,
 		builtInThemeParts,
 		DEFAULT_THEME_REFERENCE,
 		sameThemeReference,
+		type ThemeChoice,
 		type ThemeReference
 	} from './theme-library-model';
 	import type { ThemeLibraryItem } from './theme-library-types';
 
-	const localBuiltInThemes: ThemeLibraryItem[] = BUILT_IN_THEMES.map((manifest) => ({
+	const builtInThemes: ThemeLibraryItem[] = BUILT_IN_THEMES.map((manifest) => ({
 		manifest,
 		reference: builtInManifestReference(manifest.id, manifest.revision),
 		source: 'builtin',
@@ -36,7 +38,6 @@
 	}));
 
 	interface Props {
-		builtInThemes?: ThemeLibraryItem[];
 		organizationThemes?: ThemeLibraryItem[];
 		selectedReference?: ThemeReference;
 		workspaceReference?: ThemeReference;
@@ -44,13 +45,14 @@
 		workspaceSelectionLocked?: boolean;
 		scheme?: ThemeScheme;
 		canManageWorkspace?: boolean;
-		busy?: boolean;
-		onSelect?: (reference: ThemeReference) => void | Promise<void>;
-		onInherit?: () => void | Promise<void>;
+		createHref?: string;
+		/** Saves the choice for the workspace, or follows the organization when `reference` is null. */
+		onSelect?: (reference: ThemeReference | null, manifest: ThemeManifest) => Promise<void>;
+		/** Shows a theme on the page without saving it, or takes it off again. */
+		onTry?: (manifest: ThemeManifest | null) => void;
 	}
 
 	let {
-		builtInThemes = localBuiltInThemes,
 		organizationThemes = [],
 		selectedReference = DEFAULT_THEME_REFERENCE,
 		workspaceReference,
@@ -58,126 +60,190 @@
 		workspaceSelectionLocked = false,
 		scheme = 'light',
 		canManageWorkspace = false,
-		busy = false,
+		createHref,
 		onSelect,
-		onInherit
+		onTry
 	}: Props = $props();
 	let activeLocale = $state(untrack(getCurrentLocale));
 	let actionError = $state('');
-	let pendingAction = $state(false);
+	// The choice being saved. It counts as chosen at once, and a newer one waits its turn.
+	let choosing = $state.raw<ThemeChoice | null>(null);
+	let next: ThemeChoice | null = null;
+	let trying = $state.raw<ThemeChoice | null>(null);
+	let aimed: ThemeChoice | null = null;
+	let tryTimer: ReturnType<typeof setTimeout> | undefined;
+	let library = $state<HTMLElement>();
 
-	const effectiveBuiltInThemes = $derived(
-		builtInThemes.length > 0 ? builtInThemes : localBuiltInThemes
-	);
-	const publishedOrganizationThemes = $derived(
-		organizationThemes.filter((item) => item.state !== 'draft')
-	);
+	const chosenReference = $derived(choosing?.reference ?? selectedReference);
 	// A built-in theme is a style in a colour, on a background tone when the style
 	// is tinted. Custom themes carry their own colours, so choosing a style from one
 	// starts from the default colour. Other styles show their own tone.
-	const selectedParts = $derived(builtInThemeParts(selectedReference));
+	const selectedParts = $derived(builtInThemeParts(chosenReference));
 	const activeStyle = $derived(selectedParts?.style ?? DEFAULT_THEME_STYLE);
 	const activeColor = $derived(selectedParts?.color ?? DEFAULT_THEME_COLOR);
 	const activeTone = $derived(selectedParts?.tone);
-	function builtInItem(style: ThemeStyleId, color: ThemeColorId, tone?: ThemeToneId) {
+	function builtInChoice(
+		label: string,
+		style: ThemeStyleId,
+		color: ThemeColorId,
+		tone?: ThemeToneId
+	): ThemeChoice[] {
 		const id = builtInThemeId(style, color, tone);
-		return effectiveBuiltInThemes.find((item) => item.manifest.id === id);
+		const item = builtInThemes.find((candidate) => candidate.manifest.id === id);
+		return item ? [{ label, reference: item.reference, manifest: item.manifest }] : [];
 	}
-	const styleCards = $derived(
-		BUILT_IN_STYLES.flatMap((style) => {
-			const current = selectedParts?.style === style.id;
-			const tone = current && activeTone !== style.tone ? activeTone : undefined;
-			const item = builtInItem(style.id, activeColor, tone);
-			const toneName = BUILT_IN_TONES.find((option) => option.id === tone)?.name;
-			const label = toneName ? `${style.name} · ${toneName}` : style.name;
-			return item ? [{ item, label, current }] : [];
-		})
-	);
-	// Published organization themes sit beside the styles; drafts stay in the management list.
+	// Published organization themes sit beside the styles; drafts stay in Theme Studio.
 	const themeCards = $derived([
-		...styleCards,
-		...publishedOrganizationThemes.map((item) => ({
-			item,
-			label: item.manifest.name,
-			current: sameThemeReference(item.reference, selectedReference)
-		}))
+		...BUILT_IN_STYLES.flatMap((style) => {
+			const current = selectedParts?.style === style.id;
+			const tone = current ? activeTone : undefined;
+			return builtInChoice(style.name, style.id, activeColor, tone).map((choice) => ({
+				...choice,
+				current
+			}));
+		}),
+		...organizationThemes
+			.filter((item) => item.state !== 'draft')
+			.map((item) => ({
+				label: item.manifest.name,
+				reference: item.reference,
+				manifest: item.manifest,
+				current: sameThemeReference(item.reference, chosenReference)
+			}))
 	]);
 	const colorOptions = $derived(
-		BUILT_IN_COLORS.flatMap((color) => {
-			const item = builtInItem(activeStyle, color.id, activeTone);
-			return item ? [{ color, reference: item.reference }] : [];
-		})
+		BUILT_IN_COLORS.flatMap((color) =>
+			builtInChoice(color.name, activeStyle, color.id, activeTone).map((choice) => ({
+				...choice,
+				id: color.id,
+				swatch: color.schemes[scheme].actionFocal,
+				ink: color.schemes[scheme].actionFocalInk
+			}))
+		)
 	);
 	// Only a selected built-in style whose background is tinted offers tones.
-	const toneOptions = $derived(
-		BUILT_IN_TONES.flatMap((tone) => {
-			const style = BUILT_IN_STYLES.find((item) => item.id === selectedParts?.style);
-			if (!style || !(style.tone === tone.id || style.tones.some((item) => item.id === tone.id))) {
-				return [];
-			}
-			const item = builtInItem(style.id, activeColor, tone.id);
-			const swatch = item?.manifest.schemes[scheme]?.colors.canvas;
-			return item && swatch
-				? [{ id: tone.id, name: tone.name, swatch, reference: item.reference }]
-				: [];
-		})
-	);
-	const workspaceInherits = $derived(workspaceReference === undefined);
-	const libraryBusy = $derived(busy || pendingAction);
-	const pickerDisabled = $derived(
-		!canManageWorkspace || workspaceSelectionLocked || !onSelect || libraryBusy
-	);
+	const toneOptions = $derived.by(() => {
+		const style = BUILT_IN_STYLES.find((item) => item.id === selectedParts?.style);
+		if (!style) return [];
+		return BUILT_IN_TONES.filter(
+			(tone) => style.tone === tone.id || style.tones.some((item) => item.id === tone.id)
+		).flatMap((tone) =>
+			builtInChoice(tone.name, style.id, activeColor, tone.id).map((choice) => ({
+				...choice,
+				id: tone.id,
+				swatch: choice.manifest.schemes[scheme]?.colors.canvas ?? 'transparent'
+			}))
+		);
+	});
+	const pickerDisabled = $derived(!canManageWorkspace || workspaceSelectionLocked || !onSelect);
 	onMount(() => onLocaleChange((locale) => (activeLocale = locale)));
+	onDestroy(() => {
+		clearTimeout(tryTimer);
+		if (trying) onTry?.(null);
+	});
 
-	async function runAction(action: (() => void | Promise<void>) | undefined, fallback: string) {
-		if (!action || pendingAction) return;
-		pendingAction = true;
-		actionError = '';
-		try {
-			await action();
-		} catch (error) {
-			actionError = parseThemeExternalErrorMessage(error, fallback);
-		} finally {
-			pendingAction = false;
-		}
+	// A short wait on the way in skips themes the pointer only passes over; the longer one on the
+	// way out bridges the gap between two cards, so the page never blinks back in between.
+	function tryOn(choice: ThemeChoice | null) {
+		if (pickerDisabled || choosing) return;
+		const target = choice && !sameThemeReference(choice.reference, chosenReference) ? choice : null;
+		if (sameThemeReference(aimed?.reference, target?.reference)) return;
+		aimed = target;
+		clearTimeout(tryTimer);
+		tryTimer = setTimeout(
+			() => {
+				trying = target;
+				onTry?.(target?.manifest ?? null);
+			},
+			target ? 80 : 160
+		);
 	}
 
-	// Picking the organization default clears the workspace override so the
-	// workspace keeps following the organization.
-	function applyTheme(reference: ThemeReference) {
-		const followDefault =
-			sameThemeReference(reference, organizationDefaultReference) && !workspaceInherits;
-		void runAction(
-			followDefault ? onInherit : () => onSelect?.(reference),
-			m.theme_library_workspace_change_failed()
-		);
+	function stopTrying() {
+		clearTimeout(tryTimer);
+		aimed = null;
+		trying = null;
+	}
+
+	function putBack(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !trying) return;
+		event.preventDefault();
+		stopTrying();
+		onTry?.(null);
+	}
+
+	function pointedElsewhere(event: PointerEvent) {
+		if (!aimed || event.pointerType === 'touch') return;
+		const choice = event.target instanceof Element && event.target.closest('[role=radio]');
+		if (!choice || !library?.contains(choice)) tryOn(null);
+	}
+
+	// The page may have moved under a still pointer. A press picks the theme being shown.
+	function pick(choice: ThemeChoice, event: MouseEvent) {
+		void applyTheme(event.detail > 0 && aimed ? aimed : choice);
+	}
+
+	async function applyTheme(choice: ThemeChoice) {
+		if (!onSelect || sameThemeReference(choice.reference, chosenReference)) return;
+		stopTrying();
+		if (choosing) {
+			next = choice;
+			choosing = choice;
+			onTry?.(choice.manifest);
+			return;
+		}
+		actionError = '';
+		next = choice;
+		try {
+			while (next) {
+				const saving: ThemeChoice = next;
+				next = null;
+				choosing = saving;
+				// Picking the organization default clears the workspace override so the
+				// workspace keeps following the organization.
+				const followDefault =
+					workspaceReference !== undefined &&
+					sameThemeReference(saving.reference, organizationDefaultReference);
+				await onSelect(followDefault ? null : saving.reference, saving.manifest);
+			}
+		} catch (error) {
+			next = null;
+			actionError = parseThemeExternalErrorMessage(
+				error,
+				m.theme_library_workspace_change_failed()
+			);
+		} finally {
+			choosing = null;
+		}
 	}
 </script>
 
+<svelte:window onkeydown={putBack} onpointermove={pointedElsewhere} />
+<svelte:document onpointerleave={() => tryOn(null)} />
+
 {#key activeLocale}
 	<section
+		bind:this={library}
 		class="space-y-8"
-		aria-labelledby="theme-library-heading"
-		aria-busy={libraryBusy}
+		aria-busy={Boolean(choosing)}
 		data-testid="theme-library"
 	>
-		<div class="space-y-4">
-			<div>
-				<h2 id="theme-library-heading" class="text-base font-semibold">
-					{m.theme_library_heading()}
-				</h2>
-				<p id="theme-library-scope" class="mt-0.5 text-sm text-muted-foreground">
-					{workspaceSelectionLocked ? m.theme_error_assignment_locked() : m.theme_library_scope()}
+		<div class="space-y-3">
+			<div class="flex min-h-6 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+				<h2 id="theme-library-heading" class="text-sm font-medium">{m.brand_font_style()}</h2>
+				<p id="theme-library-scope" class="text-sm text-muted-foreground">
+					{#if workspaceSelectionLocked}
+						{m.theme_error_assignment_locked()}
+					{:else if trying}
+						{m.theme_library_trying({ name: trying.label })}
+					{:else}
+						{m.theme_library_scope()}
+					{/if}
 				</p>
 			</div>
 
 			{#if actionError}
-				<p
-					class="rounded-[var(--theme-radius-md,var(--radius))] border border-destructive/35 bg-destructive/8 px-3 py-2 text-sm text-destructive"
-					role="alert"
-				>
-					{actionError}
-				</p>
+				<InlineNotice tone="error" size="compact" message={actionError} />
 			{/if}
 
 			<ThemeLibraryBuiltins
@@ -185,24 +251,33 @@
 				{scheme}
 				disabled={pickerDisabled}
 				describedBy="theme-library-scope"
-				onApply={applyTheme}
+				{createHref}
+				onApply={pick}
+				onTry={tryOn}
 			/>
 		</div>
 
-		<ThemeLibraryColors
-			options={colorOptions}
-			selected={selectedParts?.color}
-			{scheme}
-			disabled={pickerDisabled || !selectedParts}
-			onApply={applyTheme}
-		/>
+		{#if selectedParts}
+			<ThemeLibrarySwatches
+				id="color"
+				title={m.theme_editor_panel_color()}
+				options={colorOptions}
+				selected={selectedParts.color}
+				disabled={pickerDisabled}
+				onApply={pick}
+				onTry={tryOn}
+			/>
+		{/if}
 
 		{#if toneOptions.length > 1}
-			<ThemeLibraryTones
+			<ThemeLibrarySwatches
+				id="tone"
+				title={m.common_background()}
 				options={toneOptions}
 				selected={activeTone}
 				disabled={pickerDisabled}
-				onApply={applyTheme}
+				onApply={pick}
+				onTry={tryOn}
 			/>
 		{/if}
 	</section>

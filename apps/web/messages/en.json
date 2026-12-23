@@ -8931,5 +8931,8 @@
 	"record_per_minute": "About {size} a minute.",
 	"templates_enter_hint": "Enter adds the next one",
 	"templates_show_all": "Show all {count} designs",
-	"analytics_waiting_title": "No numbers yet"
+	"analytics_waiting_title": "No numbers yet",
+	"theme_library_trying": "Trying {name}. Select it to keep it.",
+	"theme_library_make_own": "Make your own",
+	"theme_studio_fix_colors": "Fix colors"
 }

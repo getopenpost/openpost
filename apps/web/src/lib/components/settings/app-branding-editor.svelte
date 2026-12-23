@@ -9,7 +9,12 @@
 
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { AppBrandingProfile, AppBrandingSettings } from '@openpost/query-catalog';
+	import {
+		defaultAppBranding,
+		type AppBrandingProfile,
+		type AppBrandingSettings
+	} from '@openpost/query-catalog';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -62,6 +67,12 @@
 	$effect(() => {
 		unsavedChanges?.set('app-branding', dirty || reading, m.settings_unsaved_changes());
 		return () => unsavedChanges?.clear('app-branding');
+	});
+
+	// The app around the form wears the change until it is saved or left.
+	$effect(() => {
+		appBranding.tryOn(dirty ? (enabled ? preview : defaultAppBranding) : null);
+		return () => appBranding.tryOn(null);
 	});
 
 	function readImage(file: File) {

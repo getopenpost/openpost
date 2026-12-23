@@ -124,24 +124,24 @@
 						aria-labelledby="theme-create-start"
 						bind:value={sourceKey}
 						disabled={busy}
-						class="grid grid-cols-2 gap-2 p-0.5"
+						class="grid grid-cols-2 gap-2 p-0.5 sm:grid-cols-3"
 					>
 						{#each sources as candidate (candidate.key)}
 							<label
-								class="group relative cursor-pointer overflow-hidden rounded-[var(--theme-radius-md,var(--radius))] border border-border transition-colors hover:border-foreground/30 has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-[state=checked]:border-foreground/70 has-data-[state=checked]:ring-1 has-data-[state=checked]:ring-foreground/70"
+								class="group relative flex cursor-pointer flex-col overflow-hidden rounded-[var(--theme-radius-md,var(--radius))] border border-border transition-colors hover:border-foreground/30 has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-[state=checked]:border-foreground/70 has-data-[state=checked]:ring-1 has-data-[state=checked]:ring-foreground/70"
 							>
 								<RadioGroup.Item
 									value={candidate.key}
 									aria-label={candidate.label}
-									class="sr-only"
+									class="pointer-events-none !absolute opacity-0"
 								/>
 								<ThemeThumbnail
 									preview={preview(
 										candidate.key === sourceKey && manifest ? manifest : candidate.manifest
 									)}
-									class="h-20"
 								/>
-								<span class="block truncate px-2.5 py-1.5 text-xs font-medium"
+								<span
+									class="block truncate border-t border-border px-2.5 py-1.5 text-xs font-medium"
 									>{candidate.label}</span
 								>
 							</label>

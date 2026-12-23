@@ -16,6 +16,7 @@
 		theme,
 		workspaceId = '',
 		pending = false,
+		trying = false,
 		runtime = new WebThemeRuntime()
 	}: {
 		active: boolean;
@@ -25,6 +26,8 @@
 		workspaceId?: string;
 		/** The workspace's theme is still on its way. */
 		pending?: boolean;
+		/** The theme is only being tried on. The next load must not start in it. */
+		trying?: boolean;
 		runtime?: WebThemeRuntime;
 	} = $props();
 
@@ -39,7 +42,7 @@
 		}
 		// The first frame already wears this workspace's theme. Wait for the real one.
 		if (!theme && pending && startThemeShown()) return;
-		const workspace = theme && workspaceId;
+		const workspace = theme && !trying && workspaceId;
 		void runtime.apply(theme ?? unavailableTheme(scheme), root).then((applied) => {
 			if (!applied) return;
 			releaseStartTheme();

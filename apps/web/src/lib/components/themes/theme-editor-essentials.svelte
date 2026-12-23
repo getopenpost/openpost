@@ -5,6 +5,8 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
+	import ThemeEditorGroup from './theme-editor-group.svelte';
+	import ThemeThumbnail from './theme-thumbnail.svelte';
 	import {
 		BUILT_IN_STYLES,
 		BUNDLED_THEME_FONTS,
@@ -24,13 +26,11 @@
 		themeBackground,
 		themeBrandColor,
 		themeColorHex,
-		themeColorIssues,
 		themeCorners,
 		themeDensity,
 		themeFonts,
 		themeStyle,
 		type ThemeBackgroundId,
-		type ThemeColorIssue,
 		type ThemeCornerId,
 		type ThemeDensity,
 		type ThemeManifest,
@@ -45,12 +45,20 @@
 	 */
 	interface Props {
 		theme: ThemeManifest;
+		/** The scheme the preview shows, so the style pictures match it. */
+		scheme: ThemeScheme;
 		disabled?: boolean;
 		onApply: (label: string, next: ThemeManifest, coalesceKey?: string) => void;
 		onUploadFont?: () => void;
 	}
 
-	let { theme, disabled = false, onApply, onUploadFont }: Props = $props();
+	let { theme, scheme: shownScheme, disabled = false, onApply, onUploadFont }: Props = $props();
+
+	type Group = 'style' | 'brand' | 'background' | 'fonts' | 'corners' | 'density' | 'schemes';
+	let openGroup = $state<Group | null>('style');
+	function toggleGroup(group: Group) {
+		openGroup = openGroup === group ? null : group;
+	}
 
 	const BRAND_PRESETS = [
 		'#000000',
@@ -88,6 +96,21 @@
 		if (!hexFocused) hexDraft = brand;
 	});
 
+	const styleName = $derived(BUILT_IN_STYLES.find((option) => option.id === style)?.name);
+	// Each style is drawn in this theme's own brand colour.
+	const stylePictures = $derived.by(() => {
+		if (openGroup !== 'style') return [];
+		const current = plain();
+		return BUILT_IN_STYLES.map((option) => {
+			const manifest = applyThemeStyle(current, option.id);
+			return {
+				...option,
+				picture:
+					manifest.schemes[shownScheme] ?? manifest.schemes[manifest.supportedSchemes[0] ?? 'light']
+			};
+		});
+	});
+
 	const adjustedBrand = $derived(
 		requestedBrand && requestedBrand.toLowerCase() !== brand.toLowerCase() ? brand : ''
 	);
@@ -105,11 +128,10 @@
 		}))
 	]);
 
-	const issues = $derived(
-		theme.supportedSchemes.flatMap((scheme) => {
-			const manifest = theme.schemes[scheme];
-			return manifest ? themeColorIssues(manifest).map((issue) => ({ scheme, issue })) : [];
-		})
+	const fontNames = $derived(
+		[...new Set([fonts.heading, fonts.body])]
+			.map((family) => fontOptions.find((option) => option.family === family)?.label ?? family)
+			.join(', ')
 	);
 
 	const backgroundLabels = {
@@ -140,30 +162,6 @@
 
 	function schemeName(scheme: ThemeScheme) {
 		return scheme === 'light' ? m.sidebar_appearance_light() : m.common_dark();
-	}
-
-	function issueMessage({ scheme, issue }: { scheme: ThemeScheme; issue: ThemeColorIssue }) {
-		const name = schemeName(scheme);
-		const ratio = issue.ratio?.toFixed(1) ?? '';
-		const minimum = issue.minimum?.toFixed(1) ?? '';
-		switch (issue.check) {
-			case 'text-contrast':
-				return m.theme_studio_issue_text({ scheme: name, ratio, minimum });
-			case 'action-contrast':
-				return m.theme_studio_issue_button_text({ scheme: name, ratio, minimum });
-			case 'dither-texture':
-				return m.theme_studio_issue_texture({ scheme: name });
-			case 'focus':
-				return m.theme_studio_issue_focus({ scheme: name });
-			case 'action-states':
-				return m.theme_studio_issue_states({ scheme: name });
-			case 'destructive':
-				return m.theme_studio_issue_destructive({ scheme: name });
-			case 'status':
-				return m.theme_studio_issue_status({ scheme: name });
-			case 'invalid-color':
-				return m.theme_studio_issue_invalid({ scheme: name });
-		}
 	}
 
 	function backgroundSwatch(id: ThemeBackgroundId) {
@@ -213,25 +211,31 @@
 	}
 </script>
 
-<div class="space-y-7" data-testid="theme-essentials">
-	<section class="space-y-2.5" aria-labelledby="essentials-style">
-		<h3 id="essentials-style" class="text-sm font-semibold">{m.brand_font_style()}</h3>
-		<div class="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="essentials-style">
-			{#each BUILT_IN_STYLES as option (option.id)}
+<div class="divide-y divide-border border-b border-border" data-testid="theme-essentials">
+	<ThemeEditorGroup
+		id="style"
+		title={m.brand_font_style()}
+		value={styleName}
+		open={openGroup === 'style'}
+		onToggle={() => toggleGroup('style')}
+	>
+		<div class="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="essentials-style">
+			{#each stylePictures as option (option.id)}
 				<button
 					type="button"
 					role="radio"
 					aria-checked={style === option.id}
 					{disabled}
 					title={option.description}
-					class="min-h-11 rounded-[var(--theme-radius-md,var(--radius))] border border-border px-3 py-2 text-start text-sm font-medium transition-colors hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 aria-checked:border-foreground/70 aria-checked:ring-1 aria-checked:ring-foreground/70"
+					class="overflow-hidden rounded-[var(--theme-radius-md,var(--radius))] border border-border bg-card text-start text-xs font-medium transition-colors hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 aria-checked:border-foreground/70 aria-checked:ring-1 aria-checked:ring-foreground/70"
 					onclick={() =>
 						onApply(
 							m.theme_studio_style_changed({ style: option.name }),
 							applyThemeStyle(plain(), option.id as ThemeStyleId)
 						)}
 				>
-					{option.name}
+					<ThemeThumbnail preview={option.picture} />
+					<span class="block truncate border-t border-border px-2.5 py-2">{option.name}</span>
 				</button>
 			{/each}
 		</div>
@@ -240,15 +244,19 @@
 				{BUILT_IN_STYLES.find((option) => option.id === style)?.description}
 			</p>
 		{/if}
-	</section>
+	</ThemeEditorGroup>
 
-	<section class="space-y-2.5" aria-labelledby="essentials-brand">
-		<div>
-			<h3 id="essentials-brand" class="text-sm font-semibold">{m.theme_studio_brand_color()}</h3>
-			<p class="mt-0.5 text-xs text-muted-foreground">
-				{m.theme_studio_brand_color_description()}
-			</p>
-		</div>
+	<ThemeEditorGroup
+		id="brand"
+		title={m.theme_studio_brand_color()}
+		value={brand.toUpperCase()}
+		swatch={brand}
+		open={openGroup === 'brand'}
+		onToggle={() => toggleGroup('brand')}
+	>
+		<p class="text-xs text-muted-foreground">
+			{m.theme_studio_brand_color_description()}
+		</p>
 		<div class="flex items-center gap-2">
 			<ColorPicker
 				label={m.theme_studio_pick_brand_color()}
@@ -285,7 +293,7 @@
 			{#each BRAND_PRESETS as preset (preset)}
 				<button
 					type="button"
-					class="size-7 rounded-full border border-border shadow-sm transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none aria-pressed:ring-2 aria-pressed:ring-foreground aria-pressed:ring-offset-2"
+					class="size-7 rounded-full border border-border shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none aria-pressed:ring-2 aria-pressed:ring-foreground aria-pressed:ring-offset-2"
 					style:background={preset}
 					aria-label={preset}
 					aria-pressed={brand.toLowerCase() === preset}
@@ -301,10 +309,15 @@
 				{m.theme_studio_brand_color_adjusted({ color: adjustedBrand.toUpperCase() })}
 			</p>
 		{/if}
-	</section>
+	</ThemeEditorGroup>
 
-	<section class="space-y-2.5" aria-labelledby="essentials-background">
-		<h3 id="essentials-background" class="text-sm font-semibold">{m.common_background()}</h3>
+	<ThemeEditorGroup
+		id="background"
+		title={m.common_background()}
+		value={background ? backgroundLabels[background]() : m.video_editor_project_preset_custom()}
+		open={openGroup === 'background'}
+		onToggle={() => toggleGroup('background')}
+	>
 		<div class="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="essentials-background">
 			{#each THEME_BACKGROUND_IDS as id (id)}
 				{@const swatch = backgroundSwatch(id)}
@@ -327,17 +340,15 @@
 				</button>
 			{/each}
 		</div>
-	</section>
+	</ThemeEditorGroup>
 
-	<section class="space-y-2.5" aria-labelledby="essentials-fonts">
-		<div class="flex items-center justify-between gap-2">
-			<h3 id="essentials-fonts" class="text-sm font-semibold">{m.image_editor_fonts()}</h3>
-			{#if onUploadFont}
-				<Button size="sm" intent="quiet" onclick={onUploadFont} {disabled}
-					>{m.brand_upload_font()}</Button
-				>
-			{/if}
-		</div>
+	<ThemeEditorGroup
+		id="fonts"
+		title={m.image_editor_fonts()}
+		value={fontNames}
+		open={openGroup === 'fonts'}
+		onToggle={() => toggleGroup('fonts')}
+	>
 		{#each [{ role: 'heading' as const, label: m.theme_studio_headings(), value: fonts.heading }, { role: 'body' as const, label: m.theme_studio_body_text(), value: fonts.body }] as field (field.role)}
 			{@const current = fontOptions.find((option) => option.family === field.value)}
 			<label class="grid gap-1.5 text-xs font-medium">
@@ -372,12 +383,20 @@
 				</Select.Root>
 			</label>
 		{/each}
-	</section>
+		{#if onUploadFont}
+			<Button size="sm" intent="quiet" onclick={onUploadFont} {disabled}
+				>{m.brand_upload_font()}</Button
+			>
+		{/if}
+	</ThemeEditorGroup>
 
-	<section class="space-y-2.5" aria-labelledby="essentials-corners">
-		<h3 id="essentials-corners" class="text-sm font-semibold">
-			{m.video_editor_paper_corners()}
-		</h3>
+	<ThemeEditorGroup
+		id="corners"
+		title={m.video_editor_paper_corners()}
+		value={corners ? cornerLabels[corners]() : m.video_editor_project_preset_custom()}
+		open={openGroup === 'corners'}
+		onToggle={() => toggleGroup('corners')}
+	>
 		<div class="grid grid-cols-4 gap-2" role="radiogroup" aria-labelledby="essentials-corners">
 			{#each THEME_CORNER_IDS as id (id)}
 				<button
@@ -397,12 +416,15 @@
 				</button>
 			{/each}
 		</div>
-	</section>
+	</ThemeEditorGroup>
 
-	<section class="space-y-2.5" aria-labelledby="essentials-density">
-		<h3 id="essentials-density" class="text-sm font-semibold">
-			{m.theme_editor_panel_spacing()}
-		</h3>
+	<ThemeEditorGroup
+		id="density"
+		title={m.theme_editor_panel_spacing()}
+		value={densityLabels[density]()}
+		open={openGroup === 'density'}
+		onToggle={() => toggleGroup('density')}
+	>
 		<div
 			class="grid grid-cols-3 gap-1 rounded-[var(--theme-radius-md,var(--radius))] bg-muted p-1"
 			role="radiogroup"
@@ -421,15 +443,18 @@
 				</button>
 			{/each}
 		</div>
-	</section>
+	</ThemeEditorGroup>
 
-	<section class="space-y-2.5" aria-labelledby="essentials-schemes">
-		<div>
-			<h3 id="essentials-schemes" class="text-sm font-semibold">{m.theme_studio_schemes()}</h3>
-			<p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-				{m.theme_studio_schemes_description()}
-			</p>
-		</div>
+	<ThemeEditorGroup
+		id="schemes"
+		title={m.theme_studio_schemes()}
+		value={theme.supportedSchemes.map(schemeName).join(', ')}
+		open={openGroup === 'schemes'}
+		onToggle={() => toggleGroup('schemes')}
+	>
+		<p class="text-xs leading-relaxed text-muted-foreground">
+			{m.theme_studio_schemes_description()}
+		</p>
 		<div class="grid grid-cols-2 gap-2">
 			{#each ['light', 'dark'] as const as scheme (scheme)}
 				{@const supported = theme.supportedSchemes.includes(scheme)}
@@ -454,26 +479,5 @@
 				</button>
 			{/each}
 		</div>
-	</section>
-
-	<section class="space-y-2" aria-labelledby="essentials-readability">
-		<h3 id="essentials-readability" class="text-sm font-semibold">
-			{m.theme_studio_readability()}
-		</h3>
-		{#if issues.length === 0}
-			<p class="flex items-center gap-2 text-sm text-muted-foreground" data-readability="pass">
-				<span
-					class="grid size-5 shrink-0 place-items-center rounded-full bg-success/15 text-success-foreground"
-					aria-hidden="true"><ThemeIcon role="check" class="size-3" /></span
-				>
-				{m.theme_studio_readable()}
-			</p>
-		{:else}
-			<ul class="space-y-1.5 text-sm text-destructive" data-readability="fail">
-				{#each issues as entry, index (index)}
-					<li>{issueMessage(entry)}</li>
-				{/each}
-			</ul>
-		{/if}
-	</section>
+	</ThemeEditorGroup>
 </div>

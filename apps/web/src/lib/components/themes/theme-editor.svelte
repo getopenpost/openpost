@@ -19,6 +19,7 @@
 		DEFAULT_BUILT_IN_THEME,
 		THEME_ICON_PACK_IDS,
 		resolveBuiltInTheme,
+		themeColorIssues,
 		type ThemeIconPackId,
 		type ThemeManifest,
 		type ThemeMotionRecipeName,
@@ -49,6 +50,7 @@
 	import ThemeEditorRevisionsPanel from './theme-editor-revisions-panel.svelte';
 	import ThemeEditorTokenPanel from './theme-editor-token-panel.svelte';
 	import ThemeEditorEssentials from './theme-editor-essentials.svelte';
+	import ThemeEditorReadability from './theme-editor-readability.svelte';
 	import { updateDitherAccent } from './theme-editor-accent';
 	import {
 		parseThemeEditorValidationMessage,
@@ -172,7 +174,18 @@
 	const effectivePreviewSchemeLabel = $derived(
 		themeSchemeLabel(effectivePreviewScheme, activeLocale)
 	);
-	const previewTheme = $derived(resolvePreview(draft, effectivePreviewScheme));
+	// The runtime refuses unreadable colours. Hold the last readable draft while they are repaired,
+	// so one bad colour never swaps the preview for another theme.
+	const readablePreviews: Partial<Record<ThemeScheme, WebResolvedTheme>> = {};
+	const previewTheme = $derived.by(() => {
+		const next = resolvePreview(draft, effectivePreviewScheme);
+		const manifest = draft.schemes[effectivePreviewScheme];
+		if (!manifest || next.fallbackReason) return next;
+		if (themeColorIssues(manifest).length > 0)
+			return readablePreviews[effectivePreviewScheme] ?? next;
+		readablePreviews[effectivePreviewScheme] = $state.snapshot(next) as WebResolvedTheme;
+		return next;
+	});
 	const previewFallbackMessage = $derived.by(() => {
 		const options = { locale: activeLocale } as const;
 		return previewTheme.fallbackReason === 'unsupported-scheme'
@@ -196,6 +209,14 @@
 			return parseThemeEditorValidationMessage(error, activeLocale);
 		}
 	});
+	// The readability line under the controls names these and can fix them.
+	const readabilityShown = $derived(tab === 'essentials' || tab === 'fine-tune');
+	const unreadable = $derived(
+		draft.supportedSchemes.some((id) => {
+			const candidate = draft.schemes[id];
+			return candidate && themeColorIssues(candidate).length > 0;
+		})
+	);
 	const issueCount = $derived(
 		validationIssues.length + (manifestError ? 1 : 0) + (localValidationError ? 1 : 0)
 	);
@@ -712,7 +733,11 @@
 						? m.common_unsaved_changes()
 						: status || m.common_revision({ revision: draft.revision })}
 					{#if issueCount > 0}
-						<span class="text-destructive">· {m.common_issues({ count: issueCount })}</span>{/if}
+						<span class="text-destructive"
+							>· {issueCount === 1
+								? m.compose_destination_issue_count_one()
+								: m.common_issues({ count: issueCount })}</span
+						>{/if}
 				</p>
 			</div>
 
@@ -747,7 +772,7 @@
 					></Select.Root
 				>
 				<div
-					class="flex items-center rounded-[var(--theme-radius-md,var(--radius))] bg-muted p-0.5"
+					class="flex items-center rounded-[var(--theme-radius-md,var(--radius))] bg-muted p-0.5 max-sm:hidden"
 					role="radiogroup"
 					aria-label={m.theme_editor_preview_viewport()}
 				>
@@ -841,9 +866,9 @@
 			</div>
 		</header>
 
-		<div class="grid min-h-0 flex-1 lg:grid-cols-[minmax(22rem,26rem)_minmax(0,1fr)]">
+		<div class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(22rem,26rem)_minmax(0,1fr)]">
 			<aside
-				class="flex min-h-0 flex-col border-border lg:border-e"
+				class="flex min-h-0 min-w-0 flex-col border-border max-lg:border-t lg:border-e"
 				aria-label={m.theme_editor_sections()}
 			>
 				<div
@@ -870,10 +895,18 @@
 					id="theme-tab-panel"
 					role="tabpanel"
 					aria-labelledby={`theme-tab-${tab}`}
-					class="min-h-0 flex-1 space-y-5 overflow-y-auto p-4"
+					class={[
+						'min-h-0 flex-1 overflow-y-auto',
+						tab === 'essentials' ? 'pb-4' : 'space-y-5 p-4'
+					]}
 				>
 					{#if operationError}
-						<InlineNotice tone="error" size="compact" message={operationError}>
+						<InlineNotice
+							tone="error"
+							size="compact"
+							class={tab === 'essentials' ? 'm-4' : undefined}
+							message={operationError}
+						>
 							{#snippet actions()}
 								{#if onReload}
 									<Button
@@ -890,11 +923,12 @@
 					{#if tab === 'essentials'}
 						<ThemeEditorEssentials
 							theme={draft}
+							{scheme}
 							disabled={editorBusy}
 							onApply={applyDraft}
 							onUploadFont={onUploadFont ? () => selectTab('resources') : undefined}
 						/>
-						<section class="grid gap-1.5 border-t border-border pt-5">
+						<section class="grid gap-1.5 px-4 pt-5">
 							<div class="flex items-center justify-between gap-3">
 								<label for="theme-description" class="text-sm font-semibold"
 									>{m.theme_editor_description()}</label
@@ -1043,10 +1077,13 @@
 						/>
 					{/if}
 				</div>
+				{#if readabilityShown}
+					<ThemeEditorReadability theme={draft} disabled={editorBusy} onApply={applyDraft} />
+				{/if}
 			</aside>
 
 			<section
-				class="flex min-h-[34rem] min-w-0 flex-col gap-2 bg-muted/40 p-3 sm:p-4 lg:min-h-0"
+				class="flex min-w-0 flex-col gap-2 bg-muted/40 p-3 max-lg:order-first max-lg:h-[24rem] sm:p-4 lg:min-h-0"
 				aria-label={m.theme_editor_product_preview()}
 			>
 				{#if previewTheme.fallbackReason}<InlineNotice
@@ -1076,7 +1113,7 @@
 								</p>{/each}
 						</div>
 					</InlineNotice>{/if}
-				{#if localValidationError}<InlineNotice
+				{#if localValidationError && !(unreadable && readabilityShown)}<InlineNotice
 						tone="error"
 						size="compact"
 						message={m.theme_editor_draft_incomplete({ error: localValidationError })}

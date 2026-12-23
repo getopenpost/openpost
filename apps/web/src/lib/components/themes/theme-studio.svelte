@@ -2,6 +2,7 @@
 	import { createInfiniteQuery, createQueries, createQuery } from '@tanstack/svelte-query';
 	import { mode } from 'mode-watcher';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import {
@@ -136,7 +137,8 @@
 
 	let busy = $state(false);
 	let actionError = $state('');
-	let createOpen = $state(false);
+	// Settings links here with `?new` to start a theme right away.
+	let createOpen = $state(page.url.searchParams.has('new'));
 	let deleteCandidate = $state<ThemeSummary | null>(null);
 	let deleteOpen = $state(false);
 	let lockOpen = $state(false);
@@ -329,7 +331,6 @@
 									<ThemeThumbnail
 										preview={manifest?.schemes[scheme] ??
 											manifest?.schemes[manifest.supportedSchemes[0] ?? 'light']}
-										class="h-36"
 									/>
 								</a>
 								<div class="flex items-start gap-2 border-t border-border px-3 py-2.5">

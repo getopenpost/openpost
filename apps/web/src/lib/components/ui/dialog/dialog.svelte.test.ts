@@ -112,7 +112,10 @@ it('gives a wide task room without touching the window edges', async () => {
 	const view = await render(Placement, { size: 'wide' });
 	expect((await placedBox()).width).toBe(896);
 	await page.viewport(800, 900);
-	await expect.poll(async () => (await placedBox()).width).toBe(768);
+	// A scrollbar takes its room from the window on Linux and Windows.
+	await expect
+		.poll(async () => (await placedBox()).width)
+		.toBe(document.documentElement.clientWidth - 32);
 	view.unmount();
 });
 

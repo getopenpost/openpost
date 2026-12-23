@@ -1,16 +1,14 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
-	import {
-		Check,
-		ClipboardCopy,
-		ExternalLink,
-		Globe2,
-		LoaderCircle,
-		SearchCheck
-	} from '@lucide/svelte';
+	import { onDestroy, tick } from 'svelte';
+	import { Check, ClipboardCopy, ExternalLink, LoaderCircle, SearchCheck } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
-	import { copyToClipboard, parseSocialHandle } from '../../tools/_lib/tool-utils';
+	import {
+		copyToClipboard,
+		describeLookupFailure,
+		parseSocialHandle,
+		type LookupFailure
+	} from '../../tools/_lib/tool-utils';
 
 	type LiveResult =
 		| { status: 'idle'; message: string }
@@ -21,7 +19,15 @@
 				identity?: string;
 				profileUrl?: string;
 		  }
-		| { status: 'not-found'; message: string };
+		| { status: 'missing' | 'unconfirmed'; message: string };
+
+	const liveLabels = {
+		idle: 'Ready when you are',
+		loading: 'Checking',
+		found: 'Found',
+		missing: 'No such account',
+		unconfirmed: 'Could not check'
+	} satisfies Record<LiveResult['status'], string>;
 
 	let handle = $state('@alice@mastodon.social');
 	let live = $state<LiveResult>({
@@ -29,6 +35,7 @@
 		message: 'No network request has been made.'
 	});
 	let copied = $state(false);
+	let resultPanel = $state<HTMLElement>();
 	let activeController: AbortController | undefined;
 	let liveRequestVersion = 0;
 	const parsed = $derived(parseSocialHandle(handle));
@@ -143,10 +150,10 @@
 		activeController?.abort();
 		const controller = new AbortController();
 		activeController = controller;
-		let timedOut = false;
+		let failure: LookupFailure = { reason: 'unreachable' };
 		live = { status: 'loading', message: `Checking ${request.host}…` };
 		const timeout = window.setTimeout(() => {
-			timedOut = true;
+			failure = { reason: 'timeout' };
 			controller.abort();
 		}, 8000);
 
@@ -155,7 +162,11 @@
 				headers: { Accept: 'application/json' },
 				signal: controller.signal
 			});
-			if (!response.ok) throw new Error('Lookup failed');
+			if (!response.ok) {
+				failure = { reason: 'status', status: response.status };
+				throw new Error('Lookup failed');
+			}
+			failure = { reason: 'mismatch' };
 			// SAFETY: This is the JSON boundary; helper parsers below accept only JSON field shapes and validate fields before use.
 			const data = (await response.json()) as JsonField;
 			if (requestVersion !== liveRequestVersion) return;
@@ -193,15 +204,14 @@
 			};
 		} catch {
 			if (requestVersion !== liveRequestVersion) return;
-			live = {
-				status: 'not-found',
-				message: timedOut
-					? 'The server did not respond within eight seconds.'
-					: 'The account was not found, or its server does not allow this browser lookup.'
-			};
+			live = describeLookupFailure(request, failure);
 		} finally {
 			window.clearTimeout(timeout);
 			if (activeController === controller) activeController = undefined;
+			if (requestVersion === liveRequestVersion) {
+				await tick();
+				resultPanel?.scrollIntoView({ block: 'nearest' });
+			}
 		}
 	}
 
@@ -224,14 +234,9 @@
 
 <div class="mt-8 grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(22rem,1.1fr)]">
 	<section class="rounded-lg border bg-card p-4 sm:p-6" aria-labelledby="handle-input-title">
-		<div
-			class="flex size-10 items-center justify-center rounded-xl border bg-background text-primary"
-		>
-			<Globe2 class="size-5" />
-		</div>
-		<h2 id="handle-input-title" class="mt-4 text-lg font-semibold">Check a social handle</h2>
+		<h2 id="handle-input-title" class="text-lg font-semibold">Check a social handle</h2>
 		<p class="mt-1 text-sm leading-6 text-muted-foreground">
-			Validate the format first. A live request only runs after you choose to check it.
+			The format is checked here. Check live asks the account’s server or Bluesky.
 		</p>
 
 		<label for="social-handle" class="mt-6 block text-sm font-medium"
@@ -242,7 +247,7 @@
 			value={handle}
 			oninput={(event) => updateHandle(event.currentTarget.value)}
 			class="mt-2 h-12 px-4 font-mono"
-			placeholder="@name@server.example or name.bsky.social"
+			placeholder="@name@server.example, name.bsky.social, or a profile link"
 			autocapitalize="none"
 			autocomplete="off"
 			spellcheck="false"
@@ -295,20 +300,18 @@
 
 	<section class="rounded-lg border bg-card p-4 sm:p-6" aria-labelledby="handle-result-title">
 		<h2 id="handle-result-title" class="text-lg font-semibold">Result</h2>
-		<p class="mt-1 text-sm text-muted-foreground">
-			Syntax checks run locally. Live checks contact the account server or Bluesky API.
-		</p>
 
 		<div
+			bind:this={resultPanel}
 			class={[
 				'mt-5 min-h-64 rounded-xl border p-5',
 				live.status === 'found' && 'border-primary/30 bg-primary/[0.04]',
-				live.status === 'not-found' && 'border-destructive/30 bg-destructive/[0.04]'
+				live.status === 'missing' && 'border-destructive/30 bg-destructive/[0.04]'
 			]}
 			aria-live="polite"
 		>
 			<p class="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-				{live.status === 'idle' ? 'Ready when you are' : live.status.replace('-', ' ')}
+				{liveLabels[live.status]}
 			</p>
 			<p class="mt-3 text-base font-medium">{live.message}</p>
 

@@ -248,7 +248,9 @@
 	{#if error}
 		<p class="error" role="alert">{error}</p>
 	{/if}
-	<p class="local-note">Your image stays in this browser. Nothing is uploaded.</p>
+	<p class="local-note">
+		The first image downloads up to 70 MB of model files. Later images reuse them.
+	</p>
 </div>
 
 <style>

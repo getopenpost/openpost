@@ -120,23 +120,40 @@ export function platformTextCount(value: string, platform: PlatformKey): number 
 	return countPlatformText(platform, value);
 }
 
+const linkPattern =
+	/(?:https?:\/\/|www\.)[^\s<>{}[\]"']+|(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}\/[^\s<>{}[\]"']*/giu;
+
+/** Counts words the way a reader does: a link is one word, however long. */
 export function wordCount(value: string): number {
-	if (!value.trim()) return 0;
+	const text = value.replace(linkPattern, ' link ');
+	if (!text.trim()) return 0;
 	if (Intl.Segmenter) {
 		const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
-		return Array.from(segmenter.segment(value)).filter((part) => part.isWordLike).length;
+		return Array.from(segmenter.segment(text)).filter((part) => part.isWordLike).length;
 	}
-	return value.trim().split(/\s+/u).length;
+	return text.trim().split(/\s+/u).length;
 }
 
+/**
+ * Splits text into sentences that together keep every character. A sentence
+ * ends at white space or full-width punctuation, never inside a run of
+ * characters: the segmenter alone also stops at the "?" in a link.
+ */
 function sentenceSegments(value: string): string[] {
-	if (Intl.Segmenter) {
-		const segmenter = new Intl.Segmenter(undefined, {
-			granularity: 'sentence'
-		});
-		return Array.from(segmenter.segment(value), (part) => part.segment).filter(Boolean);
+	if (!Intl.Segmenter) {
+		return value.match(/[\s\S]+?(?:[.!?]+\s+|[。！？]+|$)/gu) ?? [value];
 	}
-	return value.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/gu) ?? [value];
+	const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+	const sentences: string[] = [];
+	for (const { segment } of segmenter.segment(value)) {
+		const previous = sentences.at(-1);
+		if (previous === undefined || /(?:\s|[。！？][」』”’）]*)$/u.test(previous)) {
+			sentences.push(segment);
+		} else {
+			sentences[sentences.length - 1] = previous + segment;
+		}
+	}
+	return sentences;
 }
 
 function splitOversizeToken(value: string, limit: number, platform: PlatformKey): string[] {
@@ -301,8 +318,23 @@ function validHostname(host: string): boolean {
 	}
 }
 
+/** Reads the handle out of a Bluesky or Fediverse profile link. */
+function handleFromProfileLink(value: string): string {
+	if (!/^https?:\/\//iu.test(value)) return value;
+	let url: URL;
+	try {
+		url = new URL(value);
+	} catch {
+		return value;
+	}
+	const bluesky = /^\/profile\/([^/]+)/u.exec(url.pathname);
+	if (url.hostname === 'bsky.app' && bluesky) return bluesky[1];
+	const account = /^\/(?:@|users\/)([^/@]+)(?:@([^/]+))?/u.exec(url.pathname);
+	return account ? `@${account[1]}@${account[2] ?? url.hostname}` : value;
+}
+
 export function parseSocialHandle(value: string): ParsedHandle {
-	const trimmed = value.trim();
+	const trimmed = handleFromProfileLink(value.trim());
 	const withoutLeadingAt = trimmed.startsWith('@') ? trimmed.slice(1) : trimmed;
 	const separator = withoutLeadingAt.lastIndexOf('@');
 
@@ -345,6 +377,54 @@ export function parseSocialHandle(value: string): ParsedHandle {
 		label: 'Handle needs attention',
 		normalized: '',
 		message: 'Use @name@server.example for a Fediverse account or name.bsky.social for Bluesky.'
+	};
+}
+
+export type LookupFailure =
+	| { reason: 'status'; status: number }
+	| { reason: 'mismatch' | 'timeout' | 'unreachable' };
+
+/**
+ * Says what a failed live check proves. Only the server's own "no such account"
+ * answer means the account is missing. Bluesky answers 400 for those.
+ */
+export function describeLookupFailure(
+	handle: ParsedHandle,
+	failure: LookupFailure
+): { status: 'missing' | 'unconfirmed'; message: string } {
+	const server = handle.type === 'bluesky' ? 'Bluesky' : (handle.host ?? 'The server');
+	if (failure.reason === 'status') {
+		const missing =
+			handle.type === 'bluesky' ? failure.status === 400 : [404, 410].includes(failure.status);
+		if (missing) {
+			return {
+				status: 'missing',
+				message: `${server} has no account called ${handle.normalized}. Check the spelling. A deleted account looks the same.`
+			};
+		}
+		return {
+			status: 'unconfirmed',
+			message: `${server} refused the check (error ${failure.status}). The account may still exist.`
+		};
+	}
+	if (failure.reason === 'mismatch') {
+		return {
+			status: 'unconfirmed',
+			message: `${server} answered, but did not confirm this handle. Open the profile to check it.`
+		};
+	}
+	if (failure.reason === 'timeout') {
+		return {
+			status: 'unconfirmed',
+			message: `${server} did not answer within eight seconds. The account may still exist.`
+		};
+	}
+	return {
+		status: 'unconfirmed',
+		message:
+			handle.type === 'bluesky'
+				? 'Bluesky could not be reached. Check your connection and try again.'
+				: `${server} could not be reached. The address may be wrong, the server may be down, or it may block checks from a browser. The account may still exist.`
 	};
 }
 

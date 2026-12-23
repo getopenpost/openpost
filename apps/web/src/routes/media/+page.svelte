@@ -13,6 +13,7 @@
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { segments } from '@openpost/ui/motion';
 	import { Tabs, TabsList, TabsTrigger } from '@openpost/ui/components/tabs';
+	import FileDropOverlay from '#lib/components/file-drop-overlay.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import AppToast from '#lib/components/app-toast.svelte';
@@ -417,20 +418,7 @@
 	onkeydown={onWindowKeydown}
 />
 
-{#if draggingFiles}
-	<div
-		class="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6"
-		aria-hidden="true"
-		data-testid="media-drop-overlay"
-	>
-		<div
-			class="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-primary bg-card px-10 py-8 text-center shadow-lg"
-		>
-			<ThemeIcon role="upload" class="size-8 text-primary" />
-			<p class="text-base font-semibold">{m.media_drop_to_upload()}</p>
-		</div>
-	</div>
-{/if}
+{#if draggingFiles}<FileDropOverlay label={m.media_drop_to_upload()} />{/if}
 
 <PageContainer
 	title={m.common_media()}

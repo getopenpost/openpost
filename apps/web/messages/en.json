@@ -8871,5 +8871,7 @@
 	"notifications_messaged_many": "{person} sent you {count} messages",
 	"notifications_response_failed": "Your response to {person} did not go through",
 	"notifications_message_failed": "Your message to {person} did not send",
-	"notifications_someone": "Someone"
+	"notifications_someone": "Someone",
+	"compose_drop_new_post": "Drop to start a post",
+	"compose_drop_new_post_day": "Drop to start a post for {day}"
 }

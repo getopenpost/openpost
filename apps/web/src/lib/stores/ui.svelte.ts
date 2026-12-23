@@ -33,6 +33,8 @@ export class UIState {
 	} | null>(null);
 	pendingPrompt = $state<PendingPrompt | null>(null);
 	pendingRepurposeHandoff = $state.raw<RepurposeHandoff | null>(null);
+	/** Files dropped on another page. The composer that opens next takes them once. */
+	pendingComposerFiles: File[] = [];
 	isFeedbackOpen = $state(false);
 	#publicationInvalidationCoalescer = new PublicationInvalidationCoalescer();
 	#publicationRefreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -79,6 +81,12 @@ export class UIState {
 		if (!pending || pending.workspaceId !== workspaceId) return '';
 		if (Date.now() - pending.at > 60_000) return '';
 		return pending.message;
+	}
+
+	takePendingComposerFiles(): File[] {
+		const files = this.pendingComposerFiles;
+		this.pendingComposerFiles = [];
+		return files;
 	}
 
 	clearPendingComposerWorkspaceNotice() {

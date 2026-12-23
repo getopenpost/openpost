@@ -4,6 +4,27 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.28.0] - 2026-12-23
+
+### Added
+
+- An AI connected to the Video Editor can now tidy the video folder on your computer: sort files into subfolders and give them clear names. It never overwrites or deletes a file, waits for a running export, and the clips in your projects keep working.
+
+### Changed
+
+- The AI can add a whole folder to a project in one step. If one file cannot be read, the rest are still added.
+- The AI sees subfolders, dates and file types in your folder, and can put clips on the timeline by their place in it.
+- Video Editor exports that have to be drawn again are much faster on computers without a hardware video encoder. Zooms, crops, layouts with several clips, blurred backgrounds, color looks, photos, fades and nested sequences no longer pass through the graphics card, and work is divided at your cuts. Recordings and screen captures made smaller in these exports also come out a little sharper.
+- 4K recordings no longer start more export workers than a computer with little memory can hold.
+- H.264 recordings with B-frames, which many phones and cameras make, keep their original picture in the stretches of an export where nothing is on top.
+
+### Fixed
+
+- Options such as Standard, Whole timeline and Fit + blur are no longer cut short in the Video and Image Editors when there is room for them.
+- The "…" button at the top of Inbox and other pages is the same size as the buttons beside it.
+- The Video Editor's export dialog and running export fit small phone screens, and the message for a finished export uses the same font as the rest of the app.
+- Closing a dialog in the Video Editor on a phone no longer reloads the project, so an export you start there keeps running and your selection stays.
+
 ## [9.27.0] - 2026-12-23
 
 ### Fixed

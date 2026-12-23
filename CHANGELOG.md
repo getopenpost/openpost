@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.30.1] - 2026-12-23
+
+### Fixed
+
+- Write with AI no longer offers the same post twice in other words when your idea holds a single fact.
+- Brainstorm and Find topic ideas work again when a dev/null account is selected.
+- The "Your ideas are ready" notification shows the ideas on any device, not only the one you asked from.
+
+### Changed
+
+- Brainstorm and Find topic ideas stop waiting for a slow news search once your own ideas are in. You see them within about 16 seconds.
+
 ## [9.30.0] - 2026-12-23
 
 ### Added

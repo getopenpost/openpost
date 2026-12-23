@@ -261,7 +261,13 @@ describe('route mutation sessions', () => {
 		getMock.mockImplementation(async (path, options) => {
 			if (path === '/engagement') {
 				return {
-					data: { items: [], total: 0, sync_states: [], next_cursor: '' }
+					// An empty inbox has nothing to filter, so it hides the filters.
+					data: {
+						items: [engagementItem('Ada', false)],
+						total: 1,
+						sync_states: [],
+						next_cursor: ''
+					}
 				};
 			}
 			if (path === '/publications') {
@@ -528,7 +534,7 @@ describe('route mutation sessions', () => {
 		const screen = await renderWithQuery(MediaPage);
 		await screen.getByRole('tab', { name: 'Trash', exact: true }).click();
 		await expect.element(screen.getByText('actor-a.png')).toBeVisible();
-		await screen.getByRole('button', { name: 'Restore', exact: true }).click();
+		await screen.getByRole('button', { name: 'Restore actor-a.png' }).click();
 		await vi.waitFor(() => expect(postMock).toHaveBeenCalledOnce());
 
 		activeMedia = mediaItem('media-b', 'actor-b.png');
@@ -552,7 +558,7 @@ describe('route mutation sessions', () => {
 
 		// Same-session control: restoring here reloads the current library.
 		const mediaGetsBeforeControl = mediaGets;
-		await currentScreen.getByRole('button', { name: 'Restore', exact: true }).click();
+		await currentScreen.getByRole('button', { name: 'Restore actor-b.png' }).click();
 		await vi.waitFor(() => expect(postMock).toHaveBeenCalledTimes(2));
 		currentActorRestore.resolve({ data: {}, response: new Response() });
 		await vi.waitFor(() => expect(mediaGets).toBe(mediaGetsBeforeControl + 1));

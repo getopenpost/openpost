@@ -25,6 +25,7 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
 	import { keepFirstPost } from '#lib/first-post.ts';
+	import { websiteAddress, websiteStartPath } from '#lib/website-start/address.ts';
 	import { validateWorkspaceName } from '#lib/workspace-name.ts';
 	import FormField from '#lib/components/form-field.svelte';
 	import { Button } from '@openpost/ui/components/button';
@@ -72,6 +73,11 @@
 	let purchaseChoiceRequired = $state(true);
 	const timezone = browserTimezone();
 	let firstPost = $state('');
+	let website = $state('');
+	let websiteLeft = $state(false);
+	const websiteError = $derived(
+		website.trim() && !websiteAddress(website) ? m.website_start_invalid() : ''
+	);
 	let onboardingLoadSequence = 0;
 	let onboardingSubmissionSequence = 0;
 	let purchaseChoiceRequestSequence = 0;
@@ -92,6 +98,15 @@
 		return safeSameOriginRedirect(page.url);
 	}
 
+	/** A given website is read once the workspace is ready. An explicit destination waits behind it. */
+	function resumeTarget(): string {
+		const redirect = safeSameOriginRedirect(page.url, '');
+		const address = websiteAddress(website);
+		if (!address) return redirect;
+		const target = websiteStartPath(address);
+		return redirect ? `${target}&redirect=${encodeURIComponent(redirect)}` : target;
+	}
+
 	function checkoutTarget(attemptID: string, choice: PurchaseChoice) {
 		const params = new URLSearchParams({
 			attempt: attemptID,
@@ -99,7 +114,7 @@
 			billing_period: choice.billing_period,
 			purchase_choice: choice.token
 		});
-		const redirect = safeSameOriginRedirect(page.url, '');
+		const redirect = resumeTarget();
 		if (redirect) params.set('redirect', redirect);
 		return `/checkout?${params}`;
 	}
@@ -274,6 +289,8 @@
 	async function confirmWelcome(event: SubmitEvent) {
 		event.preventDefault();
 		if (isSubmitting || (purchaseChoiceRequired && !purchaseChoice) || nameError) return;
+		websiteLeft = true;
+		if (websiteError) return;
 		isSubmitting = true;
 		submitError = '';
 		// The first screen is somewhere to write.
@@ -304,7 +321,7 @@
 				if (!isCurrentSubmission()) return;
 				await applyWorkspaceTimezone(isCurrentSubmission);
 				if (!isCurrentSubmission()) return;
-				await goto(resolveAppPath('/'));
+				await goto(resolveAppPath(websiteAddress(website) ? resumeTarget() : '/'));
 				return;
 			}
 			if (!purchaseChoice) return;
@@ -316,7 +333,7 @@
 					plan_id: confirmedPurchaseChoice.plan_id,
 					billing_period: confirmedPurchaseChoice.billing_period,
 					purchase_choice_token: confirmedPurchaseChoice.token,
-					return_path: safeSameOriginRedirect(page.url, '')
+					return_path: resumeTarget()
 				}
 			});
 			if (error || !data?.workspace_id || !data.checkout.id) {
@@ -423,6 +440,31 @@
 							placeholder={m.onboarding_workspace_placeholder()}
 							autocomplete="organization"
 							{@attach focusForTyping}
+						/>
+					{/snippet}
+				</FormField>
+
+				<FormField
+					id="website"
+					label={m.website_start_field()}
+					description={m.website_start_field_hint()}
+					error={websiteError}
+					touched={websiteLeft}
+				>
+					{#snippet children({ id, describedBy, invalid })}
+						<Input
+							{id}
+							aria-describedby={describedBy}
+							aria-invalid={invalid}
+							bind:value={website}
+							onblur={() => (websiteLeft = true)}
+							inputmode="url"
+							autocomplete="url"
+							autocapitalize="none"
+							spellcheck={false}
+							dir="ltr"
+							maxlength={2000}
+							placeholder={m.website_start_placeholder()}
 						/>
 					{/snippet}
 				</FormField>

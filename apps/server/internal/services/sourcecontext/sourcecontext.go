@@ -156,80 +156,150 @@ func normalizeConfig(config Config) (Config, error) {
 	return config, nil
 }
 
-// Load fetches and extracts one public source URL.
-//
-//nolint:gocyclo // Network, content, decoding, and extraction failures are normalized at this trust boundary.
-func (loader *URLLoader) Load(ctx context.Context, rawURL string) (Document, error) {
-	if loader == nil || loader.client == nil {
-		return Document{}, ErrInvalidConfig
-	}
-	loadContext, cancel := context.WithTimeout(ctx, loader.timeout)
-	defer cancel()
-	remote, err := loader.parseAndValidateURL(loadContext, rawURL)
-	if err != nil {
-		return Document{}, err
-	}
+// Resource is one bounded response from a public URL.
+type Resource struct {
+	URL         *url.URL
+	ContentType string
+	Body        []byte
 
-	request, err := http.NewRequestWithContext(loadContext, http.MethodGet, remote.String(), nil)
-	if err != nil {
-		return Document{}, ErrInvalidURL
+	contentTypeHeader string
+	maxBytes          int64
+}
+
+// Text decodes the body to UTF-8 using its declared or detected charset.
+func (resource Resource) Text() ([]byte, error) {
+	header, limit := resource.contentTypeHeader, resource.maxBytes
+	if header == "" {
+		header = resource.ContentType
 	}
-	request.Header.Set("Accept", "text/html, text/plain;q=0.9")
+	if limit == 0 {
+		limit = maxResponseBytes
+	}
+	decoded, err := decodeText(resource.Body, header, limit)
+	if err != nil {
+		return nil, ErrUnreadable
+	}
+	return decoded, nil
+}
+
+// FetchOptions narrows what one Fetch call accepts.
+type FetchOptions struct {
+	Accept string
+	// MediaTypes lists accepted content types. An entry ending in "/" accepts the whole family.
+	MediaTypes []string
+	// MaxBytes bounds the body. Zero uses the loader's configured limit.
+	MaxBytes int64
+}
+
+// StatusError reports the status of an unsuccessful response. It matches ErrHTTPStatus.
+type StatusError struct{ Code int }
+
+func (err *StatusError) Error() string { return ErrHTTPStatus.Error() }
+func (err *StatusError) Unwrap() error { return ErrHTTPStatus }
+
+// Fetch loads one public resource, such as a page, stylesheet or image, through
+// the same address, redirect, size and time limits as Load.
+//
+//nolint:gocyclo // Network and content failures are normalized at this trust boundary.
+func (loader *URLLoader) Fetch(ctx context.Context, rawURL string, options FetchOptions) (Resource, error) {
+	if loader == nil || loader.client == nil {
+		return Resource{}, ErrInvalidConfig
+	}
+	limit := options.MaxBytes
+	if limit <= 0 || limit > maxResponseBytes {
+		limit = loader.maxResponseBytes
+	}
+	ctx, cancel := context.WithTimeout(ctx, loader.timeout)
+	defer cancel()
+	remote, err := loader.parseAndValidateURL(ctx, rawURL)
+	if err != nil {
+		return Resource{}, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, remote.String(), nil)
+	if err != nil {
+		return Resource{}, ErrInvalidURL
+	}
+	request.Header.Set("Accept", options.Accept)
 	request.Header.Set("User-Agent", loader.userAgent)
 
 	response, err := loader.client.Do(request)
 	if err != nil {
-		return Document{}, safeRequestError(loadContext, err)
+		return Resource{}, safeRequestError(ctx, err)
 	}
 	defer response.Body.Close()
 
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return Document{}, ErrHTTPStatus
+		return Resource{}, &StatusError{Code: response.StatusCode}
 	}
-	if response.ContentLength > loader.maxResponseBytes {
-		return Document{}, ErrResponseTooLarge
+	if response.ContentLength > limit {
+		return Resource{}, ErrResponseTooLarge
 	}
-
 	contentTypeHeader := response.Header.Get("Content-Type")
 	contentType, _, err := mime.ParseMediaType(contentTypeHeader)
 	if err != nil {
-		return Document{}, ErrUnsupportedContentType
+		return Resource{}, ErrUnsupportedContentType
 	}
 	contentType = strings.ToLower(contentType)
-	if contentType != "text/html" && contentType != "text/plain" {
-		return Document{}, ErrUnsupportedContentType
+	if !acceptsMediaType(options.MediaTypes, contentType) {
+		return Resource{}, ErrUnsupportedContentType
 	}
-
-	body, err := readBounded(response.Body, loader.maxResponseBytes)
+	body, err := readBounded(response.Body, limit)
 	if err != nil {
 		if !errors.Is(err, ErrResponseTooLarge) {
-			err = safeRequestError(loadContext, err)
+			err = safeRequestError(ctx, err)
 		}
-		return Document{}, err
-	}
-	decoded, err := decodeText(body, contentTypeHeader, loader.maxResponseBytes)
-	if err != nil {
-		return Document{}, ErrUnreadable
+		return Resource{}, err
 	}
 
 	finalURL := remote
 	if response.Request != nil && response.Request.URL != nil {
 		finalURL = response.Request.URL
 	}
-	if err := loader.validateURL(loadContext, finalURL); err != nil {
+	if err := loader.validateURL(ctx, finalURL); err != nil {
+		return Resource{}, err
+	}
+	return Resource{
+		URL: normalizeURL(finalURL), ContentType: contentType, Body: body,
+		contentTypeHeader: contentTypeHeader, maxBytes: limit,
+	}, nil
+}
+
+func acceptsMediaType(accepted []string, contentType string) bool {
+	for _, candidate := range accepted {
+		if candidate == contentType || (strings.HasSuffix(candidate, "/") && strings.HasPrefix(contentType, candidate)) {
+			return true
+		}
+	}
+	return false
+}
+
+// Load fetches and extracts one public source URL.
+func (loader *URLLoader) Load(ctx context.Context, rawURL string) (Document, error) {
+	if loader == nil || loader.client == nil {
+		return Document{}, ErrInvalidConfig
+	}
+	loadContext, cancel := context.WithTimeout(ctx, loader.timeout)
+	defer cancel()
+	resource, err := loader.Fetch(loadContext, rawURL, FetchOptions{
+		Accept: "text/html, text/plain;q=0.9", MediaTypes: []string{"text/html", "text/plain"},
+	})
+	if err != nil {
 		return Document{}, err
 	}
-	finalURL = normalizeURL(finalURL)
+	decoded, err := resource.Text()
+	if err != nil {
+		return Document{}, err
+	}
 
-	document := Document{CanonicalURL: finalURL.String(), ContentType: contentType}
-	if contentType == "text/plain" {
+	document := Document{CanonicalURL: resource.URL.String(), ContentType: resource.ContentType}
+	if resource.ContentType == "text/plain" {
 		document.Text = normalizeText(string(decoded))
 		document.Title = firstTextLine(document.Text)
 	} else {
 		document.Title, document.CanonicalURL, document.Text, err = loader.extractHTML(
 			loadContext,
 			decoded,
-			finalURL,
+			resource.URL,
 		)
 		if err != nil {
 			return Document{}, err

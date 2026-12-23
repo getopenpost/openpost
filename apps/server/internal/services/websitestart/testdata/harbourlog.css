@@ -1,0 +1,39 @@
+/* Harbourlog */
+:root {
+  --color-deep-tide: #0f766e;
+  --color-buoy: #f97316;
+  --paper: #fbf7ef;
+  --ink: #1c2b2a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-deep-tide: #5eead4;
+    --paper: #06201e;
+  }
+}
+@font-face {
+  font-family: "Fraunces";
+  src: url(/fraunces.woff2);
+}
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: Karla, system-ui, sans-serif;
+}
+h1,
+h2 {
+  font-family: "Fraunces", Georgia, serif;
+}
+a {
+  color: var(--color-deep-tide);
+}
+.btn {
+  background: var(--color-buoy);
+  color: #fff;
+}
+.btn:hover {
+  background: #7c3aed;
+}
+.alert-danger {
+  background: #dc2626;
+}

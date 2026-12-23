@@ -7103,6 +7103,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/website-start/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read a website for a starting brand, voice and first posts
+         * @description Streams newline-delimited JSON events as each finding is known, ending with one done or error event. Nothing is saved: keep a finding through the brand kit, Voice Profile and Publication operations.
+         */
+        post: operations["read-website"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflow-connections": {
         parameters: {
             query?: never;
@@ -16371,6 +16391,18 @@ export interface components {
             /** Format: int64 */
             runway_days: number;
         };
+        ReadWebsiteInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ReadWebsiteInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Public website address. https:// is added when missing */
+            url: string;
+            /** @description Workspace the reading is for */
+            workspace_id: string;
+        };
         Readiness: {
             /**
              * Format: uri
@@ -20436,6 +20468,53 @@ export interface components {
             name?: string;
             /** Format: int64 */
             revision?: number;
+        };
+        WebsiteColor: {
+            /** @description The site's own name for the color, when it has one */
+            name?: string;
+            /** @enum {string} */
+            role: "main" | "accent" | "background" | "text";
+            /** @description Hexadecimal color */
+            value: string;
+        };
+        WebsiteLogo: {
+            data_url: string;
+            filename: string;
+        };
+        WebsitePage: {
+            description?: string;
+            headline?: string;
+            host: string;
+            language?: string;
+            name: string;
+            url: string;
+        };
+        WebsitePost: {
+            /** @enum {string} */
+            purpose: "what" | "detail" | "question";
+            /** @description The exact line of the site the post comes from */
+            source: string;
+            /** @description The text is the site's own words, ready to be rewritten */
+            starter?: boolean;
+            text: string;
+        };
+        WebsiteVoice: {
+            emoji: boolean;
+            /** @description The site's own sentences */
+            examples: string[] | null;
+            exclamation: boolean;
+            /**
+             * @description Who the site speaks as
+             * @enum {string}
+             */
+            person: "we" | "i" | "none";
+            /**
+             * @description Measured sentence length
+             * @enum {string}
+             */
+            sentences: "short" | "medium" | "long";
+            /** @description One sentence about how the site writes */
+            summary?: string;
         };
         Workflow: {
             /**
@@ -51134,6 +51213,116 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "read-website": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadWebsiteInputBody"];
+            };
+        };
+        responses: {
+            /** @description NDJSON stream of findings, one JSON object per line */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": {
+                        /**
+                         * @description Why the site could not be read, on error events
+                         * @enum {string}
+                         */
+                        code?: "invalid_url" | "not_public" | "blocked" | "not_found" | "login" | "too_large" | "not_a_page" | "timeout" | "unavailable";
+                        /** @description Colors found, strongest first, on colors events */
+                        colors?: components["schemas"]["WebsiteColor"][] | null;
+                        /** @description Font families by name, headings first, on fonts events */
+                        fonts?: string[] | null;
+                        /** @description Logo found, on logo events */
+                        logo?: components["schemas"]["WebsiteLogo"];
+                        /** @description What the page says about itself, on page events */
+                        page?: components["schemas"]["WebsitePage"];
+                        /** @description First posts, on posts events */
+                        posts?: components["schemas"]["WebsitePost"][] | null;
+                        /**
+                         * @description Event kind
+                         * @enum {string}
+                         */
+                        type: "started" | "heartbeat" | "page" | "logo" | "colors" | "fonts" | "voice" | "posts" | "done" | "error";
+                        /** @description How the site writes, on voice events */
+                        voice?: components["schemas"]["WebsiteVoice"];
+                    };
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -364,6 +364,7 @@ func TestWorkspaceJSONProjectionMatchesOpenAPI(t *testing.T) {
 		"can_approve": true,
 		"review_only_access": false,
 		"client_reviews_enabled": true,
+		"plan_required": true,
 		"sso_required": false,
 		"sso_authenticated": true,
 		"sso_identity_linked": true,

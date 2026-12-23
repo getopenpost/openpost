@@ -186,7 +186,7 @@ export function canReviewInWorkspace(
 }
 
 type NavigationWorkspace =
-	| { role: string; can_approve: boolean; review_only_access?: boolean }
+	| { role: string; can_approve: boolean; review_only_access?: boolean; plan_required?: boolean }
 	| null
 	| undefined;
 
@@ -220,8 +220,20 @@ const confinedApproverSettingsTabs = [
 	'notifications',
 	'security'
 ];
+
+/**
+ * A hosted Workspace opens once its organization has a plan. Until then its people reach
+ * checkout, and the settings they need to look after or delete what is theirs.
+ */
+export function isPlanRequired(workspace: NavigationWorkspace): boolean {
+	return Boolean(workspace?.plan_required);
+}
+
+const planlessSettingsTabs = ['profile', 'preferences', 'security', 'general', 'plan', 'ownership'];
+
 /** Whether a Settings destination works for the current member of this Workspace. */
 export function isSettingsTabAvailable(workspace: NavigationWorkspace, tab: string): boolean {
+	if (isPlanRequired(workspace) && !planlessSettingsTabs.includes(tab)) return false;
 	return !isConfinedApprover(workspace) || confinedApproverSettingsTabs.includes(tab);
 }
 

@@ -51,7 +51,8 @@ var workspaceLevelDenials = map[workspaceaccess.Level]string{
 // requireWorkspaceLevel is the one REST and MCP workspace access check. It
 // returns a problem with a stable code: workspace_id_required (400),
 // workspace_access_denied when the caller cannot read the workspace (403),
-// workspace_role_required when it can read but lacks the level (403), or
+// workspace_role_required when it can read but lacks the level (403),
+// plan_required when a Hosted workspace has no plan (402), or
 // workspace_access_unverified when the check itself failed (500).
 func requireWorkspaceLevel(ctx context.Context, db bun.IDB, workspaceID, userID string, level workspaceaccess.Level) error {
 	_, err := requireWorkspaceDecision(ctx, db, workspaceID, userID, level)
@@ -80,7 +81,14 @@ func requireWorkspaceDecision(ctx context.Context, db bun.IDB, workspaceID, user
 	if decision.Allowed {
 		return decision, nil
 	}
+	if decision.PlanMissing {
+		return workspaceaccess.Decision{}, planRequiredProblem()
+	}
 	return workspaceaccess.Decision{}, workspaceLevelProblem(ctx, db, workspaceID, userID, level)
+}
+
+func planRequiredProblem() error {
+	return newProblem(http.StatusPaymentRequired, problemPlanRequired, "This workspace needs a plan. An owner can choose one in OpenPost.")
 }
 
 func workspaceLevelProblem(ctx context.Context, db bun.IDB, workspaceID, userID string, level workspaceaccess.Level) error {

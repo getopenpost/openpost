@@ -114,6 +114,7 @@ import (
 	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/services/websitestart"
 	"github.com/openpost/backend/internal/services/workflows"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/services/workspaceteam"
 	"github.com/openpost/backend/internal/services/youtubeprofile"
 	"github.com/openpost/backend/internal/sqliteimport"
@@ -389,6 +390,7 @@ func main() {
 	if cfg.Edition == config.EditionCloud {
 		entitlementService = entitlements.NewSubscriptionService(db, entitlements.NewCloudBootstrapService())
 	}
+	workspaceaccess.RequirePlans(cfg.Edition == config.EditionCloud)
 	authenticator := apimiddleware.NewCompositeServiceWithSessions(authService, apiTokenService, sessionService)
 	cliAuthService := cliauth.NewService(db, apiTokenService)
 	mcpOAuthService := mcpoauth.NewService(db, apiTokenService)

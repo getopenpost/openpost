@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/openpost/backend/internal/textutil"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/uptrace/bun"
 )
@@ -82,7 +84,9 @@ type Decision struct {
 	// ReviewOnly reports that the member is an approver in a workspace that
 	// confines approvers to review. It is set whenever membership resolves,
 	// whether or not the requested level was allowed.
-	ReviewOnly     bool
+	ReviewOnly bool
+	// PlanMissing reports that the only thing in the way is a Hosted plan.
+	PlanMissing    bool
 	SSORequired    bool
 	OrganizationID string
 	ProviderID     string
@@ -99,6 +103,29 @@ type Authorizer struct {
 
 func NewAuthorizer(db bun.IDB) Authorizer {
 	return Authorizer{db: db}
+}
+
+var plansRequired atomic.Bool
+
+// RequirePlans turns the Hosted plan rule on for this process. Self-hosted
+// servers have no plans and never call it.
+func RequirePlans(required bool) {
+	plansRequired.Store(required)
+}
+
+// PlanMissing reports whether a Hosted workspace has no plan yet, or no plan
+// anymore. Such a workspace can be read, administered and deleted, but nobody
+// creates content or connects accounts in it.
+func PlanMissing(ctx context.Context, db bun.IDB, workspaceID string) (bool, error) {
+	if !plansRequired.Load() {
+		return false, nil
+	}
+	covered, err := entitlements.WorkspaceHasPlan(ctx, db, workspaceID)
+	return !covered, err
+}
+
+func levelNeedsPlan(level Level) bool {
+	return level == LevelEdit || level == LevelConnect
 }
 
 // CredentialAllowsWorkspace applies only the authenticated credential's
@@ -134,6 +161,27 @@ func (a Authorizer) AuthorizePreMembership(ctx context.Context, workspaceID stri
 	return decision, nil
 }
 
+func (a Authorizer) externalInstallationGranted(ctx context.Context, workspaceID string, actor ActorFacts) (bool, error) {
+	count, err := a.db.NewSelect().TableExpr("external_app_workspace_grants AS workspace_grant").
+		Join("JOIN external_app_installations AS installation ON installation.id = workspace_grant.installation_id").
+		Where("workspace_grant.installation_id = ? AND workspace_grant.workspace_id = ?", actor.ExternalInstallationID, workspaceID).
+		Where("installation.sponsor_user_id = ?", actor.UserID).
+		Where("installation.revoked_at IS NULL AND workspace_grant.revoked_at IS NULL").Count(ctx)
+	return count == 1, err
+}
+
+func (a Authorizer) requirePlan(ctx context.Context, workspaceID string, decision Decision) (Decision, error) {
+	missing, err := PlanMissing(ctx, a.db, workspaceID)
+	if err != nil {
+		return Decision{}, err
+	}
+	decision.PlanMissing, decision.Allowed = missing, !missing
+	if missing {
+		decision.Reason = "this workspace needs a plan"
+	}
+	return decision, nil
+}
+
 func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor ActorFacts, level Level) (Decision, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
 	actor = normalizeActor(actor)
@@ -147,16 +195,13 @@ func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor Act
 		decision.Reason = "credential is bound to another workspace"
 		return decision, nil
 	}
+	needsPlan := levelNeedsPlan(level)
 	if actor.ExternalInstallationID != "" {
-		count, err := a.db.NewSelect().TableExpr("external_app_workspace_grants AS workspace_grant").
-			Join("JOIN external_app_installations AS installation ON installation.id = workspace_grant.installation_id").
-			Where("workspace_grant.installation_id = ? AND workspace_grant.workspace_id = ?", actor.ExternalInstallationID, workspaceID).
-			Where("installation.sponsor_user_id = ?", actor.UserID).
-			Where("installation.revoked_at IS NULL AND workspace_grant.revoked_at IS NULL").Count(ctx)
+		granted, err := a.externalInstallationGranted(ctx, workspaceID, actor)
 		if err != nil {
 			return Decision{}, err
 		}
-		if count != 1 {
+		if !granted {
 			decision.Reason = "external application is not granted this workspace"
 			return decision, nil
 		}
@@ -200,6 +245,9 @@ func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor Act
 	if !identityDecision.Allowed {
 		decision.Reason = textutil.FirstNonEmpty(identityDecision.Reason, "credential does not satisfy organization policy")
 		return decision, nil
+	}
+	if needsPlan {
+		return a.requirePlan(ctx, workspaceID, decision)
 	}
 	decision.Allowed = true
 	return decision, nil

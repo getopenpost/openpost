@@ -88,32 +88,26 @@
 	const actionLabel = $derived(
 		setup?.next_action === 'name_workspace'
 			? m.workspace_setup_name_workspace()
-			: setup?.next_action === 'resume_checkout'
-				? m.workspace_setup_resume_checkout()
-				: setup?.next_action === 'connect_destination'
-					? m.common_connect_an_account()
-					: m.common_create_post()
+			: setup?.next_action === 'connect_destination'
+				? m.common_connect_an_account()
+				: m.common_create_post()
 	);
 	const description = $derived(
 		setup?.next_action === 'name_workspace'
 			? m.workspace_setup_name_description()
-			: setup?.next_action === 'resume_checkout'
-				? m.workspace_setup_checkout_description()
-				: setup?.next_action === 'connect_destination'
-					? m.workspace_setup_destination_description()
-					: m.workspace_setup_publication_description()
+			: setup?.next_action === 'connect_destination'
+				? m.workspace_setup_destination_description()
+				: m.workspace_setup_publication_description()
 	);
 
 	function stepLabel(stepID: SetupStepID) {
-		return stepID === 'subscription'
-			? m.common_plan()
-			: stepID === 'destination'
-				? m.common_connect_an_account()
-				: stepID === 'composition'
-					? m.workspace_setup_composition()
-					: stepID === 'publication'
-						? m.workspace_setup_publication()
-						: m.workspace_setup_workspace();
+		return stepID === 'destination'
+			? m.common_connect_an_account()
+			: stepID === 'composition'
+				? m.workspace_setup_composition()
+				: stepID === 'publication'
+					? m.workspace_setup_publication()
+					: m.workspace_setup_workspace();
 	}
 
 	/**

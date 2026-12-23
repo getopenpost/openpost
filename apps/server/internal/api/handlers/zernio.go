@@ -156,6 +156,8 @@ func zernioError(err error) error {
 		return huma.Error403Forbidden(publishingconnections.ErrForbidden.Error())
 	case errors.Is(err, publishingconnections.ErrHosted):
 		return huma.Error403Forbidden(publishingconnections.ErrHosted.Error())
+	case errors.Is(err, publishingconnections.ErrPlan):
+		return planRequiredProblem()
 	case errors.Is(err, publishingconnections.ErrLogin):
 		return huma.Error403Forbidden("This Zernio sign-in is unavailable.")
 	case errors.Is(err, publishingconnections.ErrState):

@@ -94,7 +94,7 @@ export interface ExportPreflightInput {
 	codecFallback?: { from: VideoCodec; to: VideoCodec };
 	/** The instant export plan for these settings; `undefined` while sources are probed. */
 	plan?: InstantPlan;
-	/** Output streams to browser storage, so instant exports have no in-memory size limit. */
+	/** Video and audio stream to browser storage, so they have no in-memory size limit. */
 	streamingOutputAvailable?: boolean;
 }
 
@@ -393,7 +393,7 @@ export function assessExportPreflight(input: ExportPreflightInput): ExportPrefli
 	}
 	if (
 		estimatedFileSizeBytes >= IN_MEMORY_OUTPUT_LIMIT &&
-		!(instant && input.streamingOutputAvailable)
+		(imageSequence || !input.streamingOutputAvailable)
 	) {
 		checks.push({
 			id: 'output-too-large',

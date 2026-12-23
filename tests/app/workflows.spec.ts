@@ -33,7 +33,7 @@ test.describe("workflows", () => {
     });
     if (await close.isVisible()) {
       await close.click();
-      await expect(page.getByRole("dialog")).toBeHidden();
+      await expect(page.locator("[data-workflow-inspector]")).toHaveCount(0);
     }
     await page.getByRole("button", { name: "Add step", exact: true }).click();
     await page
@@ -313,6 +313,71 @@ test.describe("workflows", () => {
     await page.getByRole("button", { name: "Save connection", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Release API", exact: true })).toBeVisible();
     await expect(page.getByLabel("Personal access token", { exact: true })).toHaveCount(0);
+  });
+
+  test("step settings sit beside the canvas, expand on demand and become a drawer on phones", async ({
+    page,
+  }) => {
+    const { token, workspace } = await openWorkflows(page);
+    const created = await page.request.post(`/api/v1/workflows?workspace_id=${workspace.id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        name: "Beside the canvas",
+        description: "",
+        expected_revision: 0,
+        definition: {
+          schema: 1,
+          source: { kind: "manual" },
+          steps: [
+            {
+              id: "shape",
+              kind: "code",
+              name: "Shape items",
+              inputs: { data: { literal: [] }, code: { literal: "return input;" } },
+            },
+            { id: "pause", kind: "wait", name: "Cool off", inputs: { minutes: { literal: 5 } } },
+          ],
+        },
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+    const workflow = await created.json();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/workflows/${workflow.id}`);
+    const wait = page.getByRole("button", { name: /^Cool off / });
+    const code = page.getByRole("button", { name: "Shape items JavaScript", exact: true });
+    await wait.click();
+    const settings = page.locator("[data-workflow-inspector]");
+    await expect(page.getByRole("region", { name: "Cool off", exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(settings.getByRole("button", { name: "Expand", exact: true })).toHaveCount(0);
+    // The step it describes is not left underneath it.
+    await expect
+      .poll(async () => {
+        const [step, panel] = [await wait.boundingBox(), await settings.boundingBox()];
+        return step && panel ? step.x + step.width <= panel.x : false;
+      })
+      .toBe(true);
+    // The canvas stays live: another step swaps the content without closing the panel.
+    await code.click();
+    await expect(page.getByRole("region", { name: "Shape items", exact: true })).toBeVisible();
+    await settings.getByRole("button", { name: "Expand", exact: true }).click();
+    const wide = page.getByRole("dialog");
+    await expect(wide.getByRole("region", { name: "Input", exact: true })).toBeVisible();
+    await expect(wide.getByRole("region", { name: "Output", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(wide).toHaveCount(0);
+    await expect(settings.getByRole("button", { name: "Expand", exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(settings).toHaveCount(0);
+    await expect(code).toBeFocused();
+    await page.setViewportSize({ width: 390, height: 780 });
+    await code.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog", { name: "Shape items", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(settings).toHaveCount(0);
+    await expect(code).toBeFocused();
   });
 
   test("canvas shortcuts undo and redo without stealing text history", async ({ page }) => {

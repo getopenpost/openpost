@@ -19,7 +19,8 @@
 		notice = '',
 		fix,
 		actions,
-		preview
+		preview,
+		heading
 	}: {
 		label: string;
 		value?: unknown;
@@ -33,6 +34,8 @@
 		actions?: Snippet;
 		/** A readable rendering of the value, shown before its schema. */
 		preview?: Snippet;
+		/** Shown in place of the label, for a view that switches between values. */
+		heading?: Snippet;
 	} = $props();
 	let chosen = $state<'preview' | 'schema' | 'table' | 'json'>();
 	const mode = $derived(chosen ?? (preview ? 'preview' : 'schema'));
@@ -102,11 +105,11 @@
 					>{/snippet}</InlineNotice
 			>{:else if error}<InlineNotice tone="error" message={error} class="mb-3" />{/if}
 		{#if actions}<div class="mb-3">{@render actions()}</div>{/if}
-		{#if value === undefined || value === null}<p
-				class="mx-auto max-w-60 py-12 text-center text-sm leading-6 text-muted-foreground"
-			>
-				{empty}
-			</p>
+		{#if value === undefined || value === null}{#if !error}<p
+					class="mx-auto max-w-60 py-12 text-center text-sm leading-6 text-muted-foreground"
+				>
+					{empty}
+				</p>{/if}
 		{:else if mode === 'preview' && preview}{@render preview()}
 		{:else if mode === 'json'}<pre
 				class="font-mono text-xs leading-6 break-all whitespace-pre-wrap">{JSON.stringify(
@@ -167,7 +170,7 @@
 {#snippet toolbar()}
 	<header class="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
 		<div class="flex items-center gap-2">
-			<h2 class="text-sm font-medium">{label}</h2>
+			{#if heading}{@render heading()}{:else}<h2 class="text-sm font-medium">{label}</h2>{/if}
 			{#if status}<span class="text-xs text-muted-foreground" role="status">{status}</span>{/if}
 		</div>
 		<Tabs.Root value={mode} onValueChange={(next) => (chosen = next as typeof mode)}>

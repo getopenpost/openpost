@@ -1,7 +1,13 @@
-/** Slice headers of progressive I and P slices (7.3.3). */
+/** Slice headers of progressive I, P and B slices (7.3.3). */
 
 import { BitReader, type BitWriter } from './bits.ts';
-import type { PictureParameters, SequenceParameters, SliceHeader } from './stream-types.ts';
+import type {
+	PictureParameters,
+	PredWeightEntry,
+	PredWeightTable,
+	SequenceParameters,
+	SliceHeader
+} from './stream-types.ts';
 
 /** `modification_of_pic_nums_idc` and `memory_management_control_operation` list terminators. */
 const END_OF_MODIFICATIONS = 3;
@@ -11,7 +17,7 @@ const END_OF_MARKING = 0;
 export interface ParsedSliceHeader extends SliceHeader {
 	/** Coded as slice_type 5 to 9: every slice of the picture has this type. */
 	wholePicture: boolean;
-	/** The list 0 size was written out, even when it is the default of the PPS. */
+	/** The active reference list sizes were written out, even when matching the PPS defaults. */
 	numRefIdxCoded: boolean;
 }
 
@@ -23,10 +29,91 @@ export function slicePpsId(rbsp: Uint8Array): number {
 	return reader.ue();
 }
 
+function readModifications(reader: BitReader): Array<[number, number]> {
+	const modifications: Array<[number, number]> = [];
+	if (!reader.flag()) return modifications;
+	for (let idc = reader.ue(); idc !== END_OF_MODIFICATIONS; idc = reader.ue()) {
+		if (idc > END_OF_MODIFICATIONS) throw new RangeError('Invalid reference list change.');
+		modifications.push([idc, reader.ue()]);
+	}
+	return modifications;
+}
+
+function writeModifications(
+	writer: BitWriter,
+	modifications: ReadonlyArray<[number, number]>
+): void {
+	writer.flag(modifications.length > 0);
+	if (modifications.length === 0) return;
+	for (const [idc, value] of modifications) {
+		writer.ue(idc);
+		writer.ue(value);
+	}
+	writer.ue(END_OF_MODIFICATIONS);
+}
+
+function readWeightList(reader: BitReader, count: number): PredWeightEntry[] {
+	const list: PredWeightEntry[] = [];
+	for (let index = 0; index < count; index++) {
+		const entry: PredWeightEntry = {};
+		if (reader.flag()) entry.luma = [reader.se(), reader.se()];
+		if (reader.flag()) entry.chroma = [reader.se(), reader.se(), reader.se(), reader.se()];
+		list.push(entry);
+	}
+	return list;
+}
+
+function writeWeightList(writer: BitWriter, list: readonly PredWeightEntry[], count: number): void {
+	if (list.length !== count) throw new RangeError('Weight table size does not match active refs.');
+	for (const entry of list) {
+		writer.flag(entry.luma !== undefined);
+		if (entry.luma) {
+			writer.se(entry.luma[0]);
+			writer.se(entry.luma[1]);
+		}
+		writer.flag(entry.chroma !== undefined);
+		if (entry.chroma) {
+			writer.se(entry.chroma[0]);
+			writer.se(entry.chroma[1]);
+			writer.se(entry.chroma[2]);
+			writer.se(entry.chroma[3]);
+		}
+	}
+}
+
+function readPredWeightTable(
+	reader: BitReader,
+	numRefIdxL0: number,
+	numRefIdxL1: number,
+	bi: boolean
+): PredWeightTable {
+	const lumaLog2WeightDenom = reader.ue();
+	const chromaLog2WeightDenom = reader.ue();
+	if (lumaLog2WeightDenom > 7 || chromaLog2WeightDenom > 7) {
+		throw new RangeError('Invalid prediction weight denominator.');
+	}
+	const l0 = readWeightList(reader, numRefIdxL0);
+	const l1 = bi ? readWeightList(reader, numRefIdxL1) : [];
+	return { lumaLog2WeightDenom, chromaLog2WeightDenom, l0, l1 };
+}
+
+function writePredWeightTable(
+	writer: BitWriter,
+	table: PredWeightTable,
+	numRefIdxL0: number,
+	numRefIdxL1: number,
+	bi: boolean
+): void {
+	writer.ue(table.lumaLog2WeightDenom);
+	writer.ue(table.chromaLog2WeightDenom);
+	writeWeightList(writer, table.l0, numRefIdxL0);
+	if (bi) writeWeightList(writer, table.l1, numRefIdxL1);
+}
+
 /**
  * Parse the header of a slice NAL unit. `rbsp` starts with the NAL header byte and may be cut
- * after the header. Null when the slice is not a plain I or P slice (B, SP, SI, data partitions,
- * explicit weights). Throws on damaged data.
+ * after the header. Null when the slice is not an I, P or B slice (SP, SI, data partitions).
+ * Throws on damaged data.
  */
 export function parseSliceHeader(
 	rbsp: Uint8Array,
@@ -39,9 +126,10 @@ export function parseSliceHeader(
 	if (nalType !== 1 && nalType !== 5) return null;
 	const firstMb = reader.ue();
 	const sliceType = reader.ue();
+	if (sliceType > 9) return null;
 	const type = sliceType % 5;
-	if (type !== 0 && type !== 2) return null;
-	if (type === 0 && pps.weightedPred) return null;
+	if (type !== 0 && type !== 1 && type !== 2) return null;
+	if (nalType === 5 && type !== 2) return null;
 
 	const header: ParsedSliceHeader = {
 		nalType,
@@ -77,15 +165,26 @@ export function parseSliceHeader(
 		if (pps.picOrderPresent) header.deltaPoc1 = reader.se();
 	}
 	if (pps.redundantPicCnt) header.redundantPicCnt = reader.ue();
-	if (type === 0) {
+	if (type === 1) header.directSpatialMvPred = reader.flag();
+	if (type === 0 || type === 1) {
 		header.numRefIdxCoded = reader.flag();
 		header.numRefIdx = header.numRefIdxCoded ? 1 + reader.ue() : pps.numRefIdxDefault;
-		if (reader.flag()) {
-			for (let idc = reader.ue(); idc !== END_OF_MODIFICATIONS; idc = reader.ue()) {
-				if (idc > END_OF_MODIFICATIONS) throw new RangeError('Invalid reference list change.');
-				header.refListModifications.push([idc, reader.ue()]);
-			}
+		if (type === 1) {
+			header.numRefIdxL1 = header.numRefIdxCoded ? 1 + reader.ue() : pps.numRefIdxL1Default;
 		}
+		if (header.numRefIdx > 32 || (header.numRefIdxL1 ?? 0) > 32) {
+			throw new RangeError('Invalid active reference count.');
+		}
+		header.refListModifications = readModifications(reader);
+		if (type === 1) header.refListModificationsL1 = readModifications(reader);
+	}
+	if ((pps.weightedPred && type === 0) || (pps.weightedBipredIdc === 1 && type === 1)) {
+		header.predWeightTable = readPredWeightTable(
+			reader,
+			header.numRefIdx,
+			header.numRefIdxL1 ?? 0,
+			type === 1
+		);
 	}
 	if (header.nalRefIdc !== 0) {
 		if (nalType === 5) {
@@ -100,7 +199,7 @@ export function parseSliceHeader(
 			}
 		}
 	}
-	if (pps.cabac && type === 0) header.cabacInitIdc = reader.ue();
+	if (pps.cabac && type !== 2) header.cabacInitIdc = reader.ue();
 	header.qp = pps.initQp + reader.se();
 	if (pps.deblockingControl) {
 		const mode = reader.ue();
@@ -126,7 +225,8 @@ export function writeSliceHeader(
 	pps: PictureParameters
 ): void {
 	const idr = header.nalType === 5;
-	const predicted = header.type === 0;
+	const inter = header.type !== 2;
+	const bi = header.type === 1;
 	writer.u(8, (header.nalRefIdc << 5) | header.nalType);
 	writer.ue(header.firstMb);
 	writer.ue(header.wholePicture ? header.type + 5 : header.type);
@@ -141,19 +241,24 @@ export function writeSliceHeader(
 		if (pps.picOrderPresent) writer.se(header.deltaPoc1);
 	}
 	if (pps.redundantPicCnt) writer.ue(header.redundantPicCnt);
-	if (predicted) {
-		const override = header.numRefIdxCoded || header.numRefIdx !== pps.numRefIdxDefault;
+	if (bi) writer.flag(header.directSpatialMvPred ?? true);
+	const numRefIdxL1 = bi ? (header.numRefIdxL1 ?? pps.numRefIdxL1Default) : 0;
+	if (inter) {
+		const override =
+			header.numRefIdxCoded ||
+			header.numRefIdx !== pps.numRefIdxDefault ||
+			(bi && numRefIdxL1 !== pps.numRefIdxL1Default);
 		writer.flag(override);
-		if (override) writer.ue(header.numRefIdx - 1);
-		const modifications = header.refListModifications;
-		writer.flag(modifications.length > 0);
-		if (modifications.length > 0) {
-			for (const [idc, value] of modifications) {
-				writer.ue(idc);
-				writer.ue(value);
-			}
-			writer.ue(END_OF_MODIFICATIONS);
+		if (override) {
+			writer.ue(header.numRefIdx - 1);
+			if (bi) writer.ue(numRefIdxL1 - 1);
 		}
+		writeModifications(writer, header.refListModifications);
+		if (bi) writeModifications(writer, header.refListModificationsL1 ?? []);
+	}
+	if ((pps.weightedPred && header.type === 0) || (pps.weightedBipredIdc === 1 && bi)) {
+		if (!header.predWeightTable) throw new RangeError('Missing prediction weight table.');
+		writePredWeightTable(writer, header.predWeightTable, header.numRefIdx, numRefIdxL1, bi);
 	}
 	if (header.nalRefIdc !== 0) {
 		if (idr) {
@@ -171,7 +276,7 @@ export function writeSliceHeader(
 			}
 		}
 	}
-	if (pps.cabac && predicted) writer.ue(header.cabacInitIdc);
+	if (pps.cabac && inter) writer.ue(header.cabacInitIdc);
 	writer.se(header.qp - pps.initQp);
 	if (pps.deblockingControl) {
 		writer.ue(header.disableDeblocking);

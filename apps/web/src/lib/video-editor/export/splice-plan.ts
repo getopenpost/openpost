@@ -30,17 +30,25 @@ export interface SpliceSource {
 	input: number;
 	/** Whether its pictures can be changed. Otherwise they can only be copied as they are. */
 	editable: boolean;
-	/** Presentation time of every picture. Decoding order and display order are the same. */
+	/** Presentation time of every picture, in decoding order. */
 	times: readonly number[];
 	/** Presentation times of the key frames, ascending. */
 	keyframes: readonly number[];
+	/**
+	 * Closed decode-order cut times, ascending, or null when decoding and display order match.
+	 * Every picture shown before a cut is decoded before every picture shown at or after it.
+	 */
+	closedCuts?: readonly number[] | null;
 }
 
-/** One group of pictures, from a key frame to where the next one or the cut takes over. */
+/** One closed group of pictures, from a key frame to where the next one or a clean cut takes over. */
 export interface SpliceGroup {
 	/** Source time of its key frame. */
 	start: number;
-	/** For each output frame, whether the next picture appears. Otherwise the last one stays. */
+	/**
+	 * For each output frame in display order, whether the next picture appears. Otherwise the last
+	 * shown one stays.
+	 */
 	advances: boolean[];
 }
 
@@ -186,9 +194,85 @@ interface PlacedGroup extends SpliceGroup {
 	firstFrame: number;
 }
 
+const CUT_TOLERANCE = 1e-6;
+
+interface ClosedKey {
+	time: number;
+	/** Index in both decoding and display order (equal at every closed cut). */
+	index: number;
+}
+
+interface SourceOrder {
+	displayTimes: readonly number[];
+	/** 1 where splitting before display index `i` (0..length) is a closed cut, or null when all are. */
+	closedCut: Uint8Array | null;
+	closedKeys: ClosedKey[];
+}
+
+function hasNear(sorted: readonly number[], value: number): boolean {
+	let low = 0;
+	let high = sorted.length - 1;
+	while (low <= high) {
+		const mid = (low + high) >> 1;
+		const diff = sorted[mid]! - value;
+		if (Math.abs(diff) <= CUT_TOLERANCE) return true;
+		if (diff < 0) low = mid + 1;
+		else high = mid - 1;
+	}
+	return false;
+}
+
+/** Derive display order, closed decode-order cuts, and closed IDR starts from packet timestamps. */
+function sourceOrder(source: SpliceSource): SourceOrder {
+	const { times, keyframes, closedCuts } = source;
+	const count = times.length;
+	let reordered = false;
+	for (let i = 1; i < count; i++) {
+		if (times[i]! < times[i - 1]!) {
+			reordered = true;
+			break;
+		}
+	}
+	if (!reordered && !closedCuts) {
+		const closedKeys: ClosedKey[] = [];
+		let index = 0;
+		for (const time of keyframes) {
+			while (index < count && times[index]! < time - CUT_TOLERANCE) index++;
+			if (index < count) closedKeys.push({ time, index });
+		}
+		return { displayTimes: times, closedCut: null, closedKeys };
+	}
+
+	const suffixMin = new Float64Array(count + 1);
+	suffixMin[count] = Number.POSITIVE_INFINITY;
+	for (let i = count - 1; i >= 0; i--) {
+		suffixMin[i] = Math.min(times[i]!, suffixMin[i + 1]!);
+	}
+	const closedCut = new Uint8Array(count + 1);
+	closedCut[0] = 1;
+	closedCut[count] = 1;
+	let prefixMax = Number.NEGATIVE_INFINITY;
+	for (let i = 0; i < count - 1; i++) {
+		prefixMax = Math.max(prefixMax, times[i]!);
+		if (prefixMax < suffixMin[i + 1]!) {
+			if (!closedCuts || hasNear(closedCuts, suffixMin[i + 1]!)) closedCut[i + 1] = 1;
+		}
+	}
+	const displayTimes = reordered ? [...times].sort((left, right) => left - right) : times;
+	const closedKeys: ClosedKey[] = [];
+	for (let i = 0; i < count; i++) {
+		// Open-GOP keyframes have leading frames with smaller timestamps decoded after them.
+		if (closedCut[i] === 1 && times[i] === suffixMin[i] && hasNear(keyframes, times[i]!)) {
+			closedKeys.push({ time: times[i]!, index: i });
+		}
+	}
+	return { displayTimes, closedCut, closedKeys };
+}
+
 /**
- * The groups a clip shows between two timeline frames. Frames before the first key frame, and
- * groups whose pictures do not fit the output frames, are left out.
+ * The groups a clip shows between two timeline frames. Frames before the first closed key frame,
+ * trailing frames past the last closed cut, and groups whose pictures do not fit the output frames
+ * are left out.
  */
 function placeGroups(
 	item: TimelineItem,
@@ -197,35 +281,48 @@ function placeGroups(
 	to: number,
 	fps: number
 ): PlacedGroup[] {
-	const { times, keyframes } = source;
+	const { displayTimes, closedCut, closedKeys } = sourceOrder(source);
 	const groups: PlacedGroup[] = [];
 	let group: PlacedGroup | null = null;
 	let fits = true;
-	let picture = -1; // the one this frame should show
+	let lastClosedLength = 0;
+	let picture = -1; // the display-order picture this frame should show
 	let key = -1;
-	let next = 0; // the next one of the group to code
+	let next = 0; // the next display-order picture of the group to show
 	const finish = (): void => {
-		if (group && fits) groups.push(group);
+		if (!group || !fits) return;
+		if (closedCut) {
+			if (lastClosedLength === 0) return;
+			group.advances.length = lastClosedLength;
+		}
+		groups.push(group);
 	};
 	for (let frame = from; frame < to; frame++) {
 		// The same rounding as the decoder of a rendered clip.
 		const time = frameToSourceSeconds(item, frame, fps) + 1e-10;
-		while (picture + 1 < times.length && times[picture + 1]! <= time) picture++;
+		while (picture + 1 < displayTimes.length && displayTimes[picture + 1]! <= time) picture++;
 		const lastKey = key;
-		while (key + 1 < keyframes.length && keyframes[key + 1]! <= time) key++;
+		while (key + 1 < closedKeys.length && closedKeys[key + 1]!.time <= time) key++;
 		// At a cut the key frame itself must be due: an older picture is one that was cut away.
-		if (key !== lastKey && (frame > from || times[picture] === keyframes[key])) {
+		if (key !== lastKey && (frame > from || displayTimes[picture] === closedKeys[key]!.time)) {
 			finish();
-			next = picture;
-			while (times[next]! > keyframes[key]!) next--;
-			group = { firstFrame: frame, start: keyframes[key]!, advances: [] };
+			const chosen = closedKeys[key]!;
+			next = chosen.index;
+			if (!closedCut) {
+				while (next > 0 && displayTimes[next]! > chosen.time) next--;
+			}
+			group = { firstFrame: frame, start: chosen.time, advances: [] };
 			fits = true;
+			lastClosedLength = 0;
 		}
 		if (!group) continue;
 		const advance = next <= picture;
 		if (advance) next++;
 		group.advances.push(advance);
 		if (picture - next + 1 > MAX_WAITING_PICTURES) fits = false;
+		if (fits && (!closedCut || closedCut[next] === 1)) {
+			lastClosedLength = group.advances.length;
+		}
 	}
 	finish();
 	return groups;

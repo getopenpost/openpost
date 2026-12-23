@@ -73,7 +73,6 @@ function copyableDescription(
 		video.codec !== 'avc' ||
 		!video.description ||
 		video.rotation !== 0 ||
-		video.closedCuts !== null ||
 		video.duration <= 0 ||
 		(video.byteLength * 8) / video.duration > settings.bitrate * MAX_BITRATE_RATIO ||
 		!joins([video.description])
@@ -85,7 +84,8 @@ function copyableDescription(
 	return untagged && settings.height < MIN_UNTAGGED_HEIGHT ? null : video.description;
 }
 
-function isEditable(description: Uint8Array): boolean {
+function isEditable(video: ProbedVideoStream, description: Uint8Array): boolean {
+	if (video.closedCuts !== null) return false;
 	const { sps, pps } = parseAvcC(description);
 	return pps.every((set) => {
 		const parent = sps.find(({ id }) => id === set.spsId);
@@ -136,9 +136,10 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 		if (!joins([...join, description])) continue;
 		sources.set(mediaId, {
 			input: join.length,
-			editable: isEditable(description),
+			editable: isEditable(video, description),
 			times: video.packetTimes,
-			keyframes: video.keyframes
+			keyframes: video.keyframes,
+			closedCuts: video.closedCuts
 		});
 		join.push(description);
 	}

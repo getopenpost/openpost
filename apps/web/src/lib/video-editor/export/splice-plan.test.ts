@@ -298,4 +298,123 @@ describe('planSplices', () => {
 		const sources = new Map([['cam', source({}, 60)]]);
 		expect(summary(plan([clip()], { sources }))).toBe(RENDERED);
 	});
+
+	it('copies closed B-frame groups and trims out points back to the last closed cut', () => {
+		// 30-frame GOPs with 4-frame B-pyramid mini-GOPs (I at 0, then P+3B groups of 4: 1..4, 5..8, ...).
+		const times: number[] = [];
+		const keyframes: number[] = [];
+		const closedCuts: number[] = [];
+		for (let gop = 0; gop < 4; gop++) {
+			const base = gop * 30;
+			if (gop > 0) closedCuts.push(base / FPS);
+			keyframes.push(base / FPS);
+			times.push(base / FPS);
+			closedCuts.push((base + 1) / FPS);
+			for (let mini = 1; mini < 30; mini += 4) {
+				const end = Math.min(30, mini + 4);
+				if (end - mini === 4) {
+					times.push((base + mini + 3) / FPS);
+					times.push((base + mini + 1) / FPS);
+					times.push((base + mini) / FPS);
+					times.push((base + mini + 2) / FPS);
+				} else {
+					for (let k = mini; k < end; k++) times.push((base + k) / FPS);
+				}
+				if (end < 30) closedCuts.push((base + end) / FPS);
+			}
+		}
+		const bSource: SpliceSource = {
+			input: 1,
+			editable: false,
+			times,
+			keyframes,
+			closedCuts
+		};
+		// GOP 2 closed cuts are at 60, 61, 65, 69, 73, 77, 81, 85, 89.
+		// Source 10..86 (77 frames): 10..29 rendered, 30..59 + 60..84 copied, 85..86 rendered.
+		const pieces = plan([clip({ sourceStart: 10, durationInFrames: 77 })], {
+			sources: new Map([['cam', bSource]]),
+			totalFrames: 77
+		});
+		expect(summary(pieces)).toBe('render 0-19, splice 20-74, render 75-76');
+		expect(pieces[1]!.splice!.groups.map((g) => g.start)).toEqual([1, 2]);
+		expect(pieces[1]!.splice!.groups[1]!.advances).toHaveLength(25);
+	});
+
+	it('skips open-GOP keyframes that have leading B-frames before them', () => {
+		// GOP 0 (0..29) is closed IDR; GOP 1 starts at decode 30 with keyframe 31/30 followed by leading B 30/30.
+		const times: number[] = [];
+		const closedCuts: number[] = [];
+		for (let i = 0; i < 30; i++) {
+			if (i > 0) closedCuts.push(i / FPS);
+			times.push(i / FPS);
+		}
+		closedCuts.push(30 / FPS);
+		times.push(31 / FPS, 30 / FPS);
+		for (let i = 32; i < 90; i++) {
+			closedCuts.push(i / FPS);
+			times.push(i / FPS);
+		}
+		const openSource: SpliceSource = {
+			input: 1,
+			editable: false,
+			times,
+			keyframes: [0, 31 / FPS],
+			closedCuts
+		};
+		// Starting past frame 0 cannot start at the open-GOP keyframe at 31/30.
+		expect(
+			summary(
+				plan([clip({ sourceStart: 5, durationInFrames: 80 })], {
+					sources: new Map([['cam', openSource]]),
+					totalFrames: 80
+				})
+			)
+		).toBe('render 0-79');
+		// Starting at frame 0 copies continuously from the closed IDR.
+		expect(
+			summary(
+				plan([clip({ sourceStart: 0, durationInFrames: 80 })], {
+					sources: new Map([['cam', openSource]]),
+					totalFrames: 80
+				})
+			)
+		).toBe('splice 0-79');
+	});
+
+	it('repeats frames in display order for a 25 fps B-frame source in a 30 fps project', () => {
+		const rate = 25;
+		const times: number[] = [];
+		const keyframes: number[] = [];
+		const closedCuts: number[] = [];
+		for (let gop = 0; gop < 3; gop++) {
+			const base = gop * rate;
+			if (gop > 0) closedCuts.push(base / rate);
+			keyframes.push(base / rate);
+			times.push(base / rate);
+			closedCuts.push((base + 1) / rate);
+			for (let mini = 1; mini < rate; mini += 2) {
+				const end = Math.min(rate, mini + 2);
+				if (end - mini === 2) times.push((base + mini + 1) / rate, (base + mini) / rate);
+				else times.push((base + mini) / rate);
+				if (end < rate) closedCuts.push((base + end) / rate);
+			}
+		}
+		const b25: SpliceSource = {
+			input: 1,
+			editable: false,
+			times,
+			keyframes,
+			closedCuts
+		};
+		const pieces = plan([clip({ durationInFrames: 90 })], {
+			sources: new Map([['cam', b25]]),
+			totalFrames: 90
+		});
+		expect(summary(pieces)).toBe('splice 0-89');
+		// 25 source frames fill 30 output frames per second: 25 advances, 5 repeats.
+		const first = pieces[0]!.splice!.groups[0]!;
+		expect(first.advances).toHaveLength(30);
+		expect(first.advances.filter(Boolean)).toHaveLength(25);
+	});
 });

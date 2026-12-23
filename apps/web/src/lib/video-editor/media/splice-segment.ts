@@ -66,18 +66,19 @@ export class SegmentSplicer {
 		const packets: EncodedVideoSegment['packets'] = [];
 		let frame = segment.firstFrame;
 		for await (const { group, coded } of this.readGroups(stretch)) {
-			const pictures = await this.pictures(group, coded, stretch, frame);
-			for (const [index, data] of splicer.splice(pictures, state).entries()) {
+			const { pictures, outputFrames } = await this.pictures(group, coded, stretch, frame);
+			const spliced = splicer.splice(pictures, state);
+			for (let index = 0; index < spliced.length; index++) {
 				packets.push({
 					// Packets move to the page whole, so each needs its own buffer.
-					data: new Uint8Array(data),
+					data: new Uint8Array(spliced[index]!),
 					type: index === 0 ? 'key' : 'delta',
-					timestamp: frame / fps,
+					timestamp: (frame + outputFrames[index]!) / fps,
 					duration: 1 / fps
 				});
-				frame++;
 				onFrame();
 			}
+			frame += group.advances.length;
 			this.reader.recyclePatches(new Set(pictures.flatMap(({ patches }) => patches)));
 		}
 		return {
@@ -145,13 +146,12 @@ export class SegmentSplicer {
 		coded: readonly EncodedPacket[],
 		stretch: SpliceStretch,
 		firstFrame: number
-	): Promise<SplicePicture[]> {
-		const pictures: SplicePicture[] = [];
+	): Promise<ArrangedGroupPictures> {
+		const patchesByFrame: PicturePatch[][] = [];
 		const seen = new Set<PicturePatch>();
 		let bytes = 0;
-		let next = 0;
-		for (const [index, advances] of group.advances.entries()) {
-			const frame = this.startFrame + firstFrame + index;
+		for (let offset = 0; offset < group.advances.length; offset++) {
+			const frame = this.startFrame + firstFrame + offset;
 			const patches = await this.reader.coverPatches(frame, stretch.itemId);
 			if (!patches) throw new StreamJoinError('Something on top has to be drawn.');
 			for (const patch of patches) {
@@ -160,10 +160,85 @@ export class SegmentSplicer {
 				bytes += patchBytes(patch);
 			}
 			if (bytes > MAX_GROUP_PATCH_BYTES) throw new StreamJoinError('Too much changes on top.');
-			pictures.push({ packet: advances ? coded[next++]!.data : null, grayscale: false, patches });
+			patchesByFrame.push(patches);
 		}
-		return pictures;
+		return arrangeGroupPictures(group.advances, coded, patchesByFrame);
 	}
+}
+
+export interface ArrangedGroupPictures {
+	pictures: SplicePicture[];
+	outputFrames: number[];
+}
+
+/**
+ * Pair coded packets (in decode order) with display-order `advances` and place repeated pictures
+ * at the earliest decode position after every picture shown before them.
+ */
+export function arrangeGroupPictures(
+	advances: readonly boolean[],
+	coded: ReadonlyArray<{ data: Uint8Array; timestamp: number }>,
+	patchesByFrame: readonly PicturePatch[][]
+): ArrangedGroupPictures {
+	const count = coded.length;
+	const displayToDecode = Array.from({ length: count }, (_, index) => index).sort(
+		(left, right) => coded[left]!.timestamp - coded[right]!.timestamp || left - right
+	);
+	const outputFrameOfDecode = new Int32Array(count).fill(-1);
+	const repeatFramesOfDecode: number[][] = Array.from({ length: count }, () => []);
+	let display = -1;
+	for (let offset = 0; offset < advances.length; offset++) {
+		if (advances[offset]) {
+			display++;
+			if (display >= count) throw new StreamJoinError('The group ran out of coded pictures.');
+			outputFrameOfDecode[displayToDecode[display]!] = offset;
+		} else {
+			if (display < 0) throw new StreamJoinError('There is no picture to repeat.');
+			repeatFramesOfDecode[displayToDecode[display]!]!.push(offset);
+		}
+	}
+	if (display + 1 !== count) throw new StreamJoinError('Unused coded pictures in the group.');
+
+	// Place each repeat right after the latest decode index among pictures shown at or before it,
+	// so it adds zero reorder delay and lands immediately after its target in display order.
+	const repeatsAfter: Array<Array<{ targetDecode: number; outputFrame: number }>> = Array.from(
+		{ length: count },
+		() => []
+	);
+	let maxDecode = -1;
+	for (let d = 0; d < count; d++) {
+		const decode = displayToDecode[d]!;
+		if (decode > maxDecode) maxDecode = decode;
+		for (const outputFrame of repeatFramesOfDecode[decode]!) {
+			repeatsAfter[maxDecode]!.push({ targetDecode: decode, outputFrame });
+		}
+	}
+
+	const pictures: SplicePicture[] = [];
+	const outputFrames: number[] = [];
+	const outIdxOfDecode = new Int32Array(count);
+	for (let p = 0; p < count; p++) {
+		const offset = outputFrameOfDecode[p]!;
+		outIdxOfDecode[p] = pictures.length;
+		pictures.push({
+			packet: coded[p]!.data,
+			displayOrder: offset,
+			grayscale: false,
+			patches: patchesByFrame[offset]!
+		});
+		outputFrames.push(offset);
+		for (const { targetDecode, outputFrame } of repeatsAfter[p]!) {
+			pictures.push({
+				packet: null,
+				repeatOf: outIdxOfDecode[targetDecode]!,
+				displayOrder: outputFrame,
+				grayscale: false,
+				patches: patchesByFrame[outputFrame]!
+			});
+			outputFrames.push(outputFrame);
+		}
+	}
+	return { pictures, outputFrames };
 }
 
 function isIdr({ data }: EncodedPacket, lengthSize: number): boolean {

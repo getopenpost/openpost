@@ -42,8 +42,12 @@ import { StreamJoinError, type JoinState, type StreamJoiner } from './stream-joi
 import type { PictureParameters, SequenceParameters, SliceHeader } from './stream-types.ts';
 
 export interface SplicePicture {
-	/** The picture's packet as stored in the source, or null to show the previous picture again. */
+	/** The picture's packet as stored in the source, or null to show an earlier picture again. */
 	packet: Uint8Array | null;
+	/** Position in `pictures` of the source picture to repeat; defaults to the previous shown one. */
+	repeatOf?: number;
+	/** Expected display rank (0..pictures.length-1) within the group, when checking order. */
+	displayOrder?: number;
 	grayscale: boolean;
 	/** Drawn on top, bottom first. The same patch object means the same pixels. */
 	patches: readonly PicturePatch[];
@@ -220,15 +224,11 @@ export class GopSplicer {
 	 * one output packet per picture. Throws StreamJoinError when the stream cannot be changed.
 	 */
 	splice(pictures: readonly SplicePicture[], state: JoinState): Uint8Array[] {
-		const untouched = pictures.every(
-			({ packet, grayscale, patches }) => packet !== null && !grayscale && patches.length === 0
-		);
+		const copyOnly = pictures.every(({ grayscale, patches }) => !grayscale && patches.length === 0);
 		const before = { ...state };
-		if (untouched) {
+		if (copyOnly) {
 			try {
-				return pictures.map(({ packet }) =>
-					this.joiner.rewritePacket(present(packet), this.input, state)
-				);
+				return this.copyGroup(pictures, state);
 			} catch (error) {
 				throw refusal(error instanceof Error ? error : String(error), state, before);
 			}
@@ -285,6 +285,27 @@ export class GopSplicer {
 		} catch (error) {
 			throw refusal(error instanceof Error ? error : String(error), state, before);
 		}
+	}
+
+	/** Copy a group with no overlays or tone changes, inserting bit-exact repeats when asked. */
+	private copyGroup(pictures: readonly SplicePicture[], state: JoinState): Uint8Array[] {
+		if (pictures.length === 0) return [];
+		const hasRepeats = pictures.some(({ packet }) => packet === null);
+		if (!hasRepeats) {
+			const out: Uint8Array[] = [];
+			const pocs: number[] = [];
+			for (const [index, { packet }] of pictures.entries()) {
+				const data = this.joiner.rewritePacket(present(packet), this.input, state);
+				if (index > 0 && isIdrPacket(data)) {
+					throw new StreamJoinError('A group must have its only IDR picture first.');
+				}
+				out.push(data);
+				pocs.push(state.lastOutputPoc);
+			}
+			verifyDisplayOrder(pictures, pocs);
+			return out;
+		}
+		return copyGroupWithRepeats(this.joiner, this.input, pictures, state);
 	}
 
 	/** Give the kernel's memory back, which nothing else does. `splice` may be called again. */
@@ -679,7 +700,8 @@ class GroupSplice {
 					tracker ??= new ReferencePictures<number>(sps);
 				}
 				const header = parseSliceHeader(start, sps, pps);
-				if (!header) throw new StreamJoinError('The stream has slices other than plain I and P.');
+				if (!header || header.type === 1)
+					throw new StreamJoinError('The stream has slices other than plain I and P.');
 				if (slices.length === 0) {
 					if (header.firstMb !== 0) throw new StreamJoinError('A picture is incomplete.');
 					if ((header.nalType === 5) !== (index === 0))
@@ -1051,6 +1073,301 @@ function resetRepeated(picture: PictureSyntax, qp: number): void {
 function invert(blocks: Int16Array): Uint16Array {
 	const out = new Uint16Array(blocks.length);
 	for (let i = 0; i < out.length; i++) out[i] = ~blocks[i];
+	return out;
+}
+
+function isIdrPacket(packet: Uint8Array): boolean {
+	for (const nal of packetNals(packet, 4)) {
+		const type = nalType(nal);
+		if (type >= 1 && type <= 5) return type === 5;
+	}
+	return false;
+}
+
+function firstOutputSliceHeader(joiner: StreamJoiner, packet: Uint8Array): SliceHeader {
+	for (const nal of packetNals(packet, 4)) {
+		const type = nalType(nal);
+		if (type !== 1 && type !== 5) continue;
+		const rbsp = unescapeNal(nal, 2048);
+		const pps = joiner.pps[slicePpsId(rbsp)];
+		const header = pps ? parseSliceHeader(rbsp, joiner.sps, pps) : null;
+		if (!header) throw new StreamJoinError('A rewritten slice header cannot be read.');
+		return header;
+	}
+	throw new StreamJoinError('A packet has no picture.');
+}
+
+function verifyDisplayOrder(pictures: readonly SplicePicture[], pocs: readonly number[]): void {
+	if (pictures.length === 0 || pictures[0]!.displayOrder === undefined) return;
+	const byDisplay = new Array<number>(pictures.length);
+	for (let i = 0; i < pictures.length; i++) {
+		const slot = pictures[i]!.displayOrder;
+		if (
+			slot === undefined ||
+			slot < 0 ||
+			slot >= pictures.length ||
+			byDisplay[slot] !== undefined
+		) {
+			throw new StreamJoinError('Invalid picture display order.');
+		}
+		byDisplay[slot] = pocs[i]!;
+	}
+	for (let i = 1; i < byDisplay.length; i++) {
+		if (!(byDisplay[i]! > byDisplay[i - 1]!)) {
+			throw new StreamJoinError('Picture order disagrees with timestamps.');
+		}
+	}
+}
+
+interface CopyPictureMeta {
+	firstHeader: SliceHeader;
+	pps: PictureParameters;
+	sps: SequenceParameters;
+	poc: number;
+	picUsesPoc: boolean;
+}
+
+/**
+ * Copy a group with inserted repeats while keeping every source slice untouched.
+ *
+ * Source POC differences are preserved verbatim whenever a B slice relies on implicit weights or
+ * temporal direct prediction. Repeated pictures use non-reference all-P_SKIP slices (or exact
+ * non-reference duplicates when POC-independent) placed in display order.
+ */
+function copyGroupWithRepeats(
+	joiner: StreamJoiner,
+	inputIndex: number,
+	pictures: readonly SplicePicture[],
+	state: JoinState
+): Uint8Array[] {
+	const input = joiner.inputs[inputIndex]!;
+	const meta: Array<CopyPictureMeta | null> = [];
+	const repeatTarget = new Int32Array(pictures.length).fill(-1);
+	const repeatRank = new Int32Array(pictures.length);
+	const repeatCount = new Int32Array(pictures.length);
+	const sourceIndices: number[] = [];
+
+	let prevSource = -1;
+	let sourcePocMsb = 0;
+	let sourcePocLsb = 0;
+	let idrSourcePoc = 0;
+	let srcSeq = 0;
+	let groupUsesPocDistances = false;
+
+	for (let i = 0; i < pictures.length; i++) {
+		const { packet, repeatOf } = pictures[i]!;
+		if (packet === null) {
+			const target = repeatOf ?? prevSource;
+			if (target < 0 || target >= i || meta[target] === null) {
+				throw new StreamJoinError('There is no picture to repeat.');
+			}
+			repeatTarget[i] = target;
+			repeatRank[i] = ++repeatCount[target]!;
+			meta.push(null);
+			continue;
+		}
+		let firstHeader: SliceHeader | null = null;
+		let picPps!: PictureParameters;
+		let picSps!: SequenceParameters;
+		let picUsesPoc = false;
+		for (const nal of packetNals(packet, input.lengthSize)) {
+			const type = nalType(nal);
+			if (type >= 2 && type <= 4) throw new StreamJoinError('The stream uses data partitions.');
+			if (type !== 1 && type !== 5) continue;
+			const start = unescapeNal(nal, 2048);
+			const found = input.pps.get(slicePpsId(start));
+			if (!found) throw new StreamJoinError('A slice uses unknown settings.');
+			const header = parseSliceHeader(start, found.sourceSps, found.source);
+			if (!header) throw new StreamJoinError('The stream has slices other than I, P and B.');
+			if (!firstHeader) {
+				firstHeader = header;
+				picPps = found.source;
+				picSps = found.sourceSps;
+				if ((header.nalType === 5) !== (i === 0)) {
+					throw new StreamJoinError('A group must have its only IDR picture first.');
+				}
+			}
+			if (
+				header.type === 1 &&
+				(found.source.weightedBipredIdc === 2 || !header.directSpatialMvPred)
+			) {
+				picUsesPoc = true;
+				groupUsesPocDistances = true;
+			}
+		}
+		if (!firstHeader) throw new StreamJoinError('A packet has no picture.');
+		if (firstHeader.nalRefIdc !== 0 && firstHeader.marking?.some(([op]) => op === 5)) {
+			throw new StreamJoinError('A repeated group resets its picture order.');
+		}
+		let poc: number;
+		if (picSps.pocType === 0) {
+			if (i === 0) {
+				sourcePocMsb = 0;
+				sourcePocLsb = firstHeader.pocLsb;
+				idrSourcePoc = firstHeader.pocLsb;
+				poc = 0;
+			} else {
+				const size = 2 ** picSps.log2MaxPocLsb;
+				const change = firstHeader.pocLsb - sourcePocLsb;
+				const msb = sourcePocMsb + (change <= -size / 2 ? size : change > size / 2 ? -size : 0);
+				poc = msb + firstHeader.pocLsb - idrSourcePoc;
+				if (poc < 0) throw new StreamJoinError('A picture comes before its key frame.');
+				if (firstHeader.nalRefIdc !== 0) {
+					sourcePocMsb = msb;
+					sourcePocLsb = firstHeader.pocLsb;
+				}
+			}
+		} else {
+			poc = srcSeq * 2;
+		}
+		srcSeq++;
+		meta.push({ firstHeader, pps: picPps, sps: picSps, poc, picUsesPoc });
+		sourceIndices.push(i);
+		prevSource = i;
+	}
+
+	const displaySources = [...sourceIndices].sort((a, b) => meta[a]!.poc - meta[b]!.poc);
+	for (let k = 1; k < displaySources.length; k++) {
+		if (!(meta[displaySources[k]!]!.poc > meta[displaySources[k - 1]!]!.poc)) {
+			throw new StreamJoinError('Pictures share the same picture order.');
+		}
+	}
+
+	let pocScale = 1;
+	if (joiner.sps.pocType === 0) {
+		for (let k = 0; k + 1 < displaySources.length; k++) {
+			const s = displaySources[k]!;
+			const nextS = displaySources[k + 1]!;
+			const reps = repeatCount[s]!;
+			const gap = meta[nextS]!.poc - meta[s]!.poc;
+			if (reps > 0 && gap <= reps) {
+				if (groupUsesPocDistances) {
+					throw new StreamJoinError('Repeated pictures cannot preserve picture order distances.');
+				}
+				pocScale = Math.max(pocScale, Math.ceil((reps + 1) / gap));
+			}
+		}
+	}
+
+	const singleReference =
+		joiner.sps.pocType === 2 &&
+		sourceIndices.every(
+			(s) => meta[s]!.sps.maxRefFrames <= 1 && meta[s]!.firstHeader.numRefIdx <= 1
+		);
+	const outputRange = 2 ** joiner.sps.log2MaxFrameNum;
+	const tracker = new ReferencePictures<number>(joiner.sps);
+	const refChangesAt = new Int32Array(pictures.length);
+	let refChanges = 0;
+	let lastWasReference = true;
+	const out: Uint8Array[] = [];
+	const pocs: number[] = [];
+
+	for (let i = 0; i < pictures.length; i++) {
+		const info = meta[i];
+		if (info !== null) {
+			const explicitPoc = joiner.sps.pocType === 0 ? info.poc * pocScale : undefined;
+			const data = joiner.rewritePacket(
+				present(pictures[i]!.packet),
+				inputIndex,
+				state,
+				explicitPoc
+			);
+			const outHeader = firstOutputSliceHeader(joiner, data);
+			tracker.start(outHeader);
+			tracker.finish(outHeader, i, state.lastOutputPoc);
+			if (outHeader.nalRefIdc !== 0) refChanges++;
+			refChangesAt[i] = refChanges;
+			lastWasReference = outHeader.nalRefIdc !== 0;
+			out.push(data);
+			pocs.push(state.lastOutputPoc);
+			continue;
+		}
+
+		const target = repeatTarget[i]!;
+		const targetInfo = meta[target]!;
+		const ref = tracker.find(target);
+		if (ref !== undefined) {
+			let nalRefIdc = 0;
+			let outPoc: number;
+			if (joiner.sps.pocType === 2) {
+				if (singleReference) {
+					if (
+						targetInfo.firstHeader.longTermReference ||
+						targetInfo.firstHeader.marking?.some(([op]) => op > 2)
+					) {
+						throw new StreamJoinError('A repeated picture is a long-term reference.');
+					}
+					nalRefIdc = targetInfo.firstHeader.nalRefIdc;
+					outPoc = state.pictures * 2;
+					state.pictures++;
+				} else {
+					if (!lastWasReference) {
+						throw new StreamJoinError('A picture is repeated more than once.');
+					}
+					outPoc = state.pictures * 2 - 1;
+				}
+			} else {
+				outPoc = targetInfo.poc * pocScale + repeatRank[i]!;
+			}
+			const repeatFrameNum = (state.refFrameNum + 1) & (outputRange - 1);
+			const first = tracker.defaultFirstRef(repeatFrameNum);
+			let refMod: Array<[number, number]> = [];
+			if (first !== ref) {
+				if (ref.longTerm >= 0) refMod = [[2, ref.longTerm]];
+				else refMod = [[0, ((repeatFrameNum - ref.frameNum) & (outputRange - 1)) - 1]];
+			}
+			const data = joiner.writeSkipPicture(
+				inputIndex,
+				state,
+				targetInfo.firstHeader.ppsId,
+				outPoc,
+				refMod,
+				nalRefIdc
+			);
+			if (nalRefIdc !== 0) {
+				const outHeader = firstOutputSliceHeader(joiner, data);
+				tracker.start(outHeader);
+				tracker.finish(outHeader, target, state.lastOutputPoc);
+				refChanges++;
+			}
+			lastWasReference = nalRefIdc !== 0;
+			out.push(data);
+			pocs.push(state.lastOutputPoc);
+			continue;
+		}
+
+		// Non-reference picture: duplicate verbatim only when the DPB is unchanged and POC distance is unused.
+		if (
+			joiner.sps.pocType === 0 &&
+			targetInfo.firstHeader.nalRefIdc === 0 &&
+			!targetInfo.picUsesPoc &&
+			refChanges === refChangesAt[target]
+		) {
+			const outPoc = targetInfo.poc * pocScale + repeatRank[i]!;
+			const saved = {
+				sourceRefFrameNum: state.sourceRefFrameNum,
+				sourcePocMsb: state.sourcePocMsb,
+				sourcePocLsb: state.sourcePocLsb,
+				lastSourcePoc: state.lastSourcePoc,
+				pictures: state.pictures
+			};
+			state.lastSourcePoc = -Infinity;
+			const data = joiner.rewritePacket(
+				present(pictures[target]!.packet),
+				inputIndex,
+				state,
+				outPoc
+			);
+			Object.assign(state, saved);
+			lastWasReference = false;
+			out.push(data);
+			pocs.push(state.lastOutputPoc);
+			continue;
+		}
+		throw new StreamJoinError('A repeated picture is not a reference.');
+	}
+
+	verifyDisplayOrder(pictures, pocs);
 	return out;
 }
 

@@ -252,7 +252,7 @@
 		display: flex;
 		flex: 0 0 100%;
 		min-width: 0;
-		overflow-y: auto;
+		overflow: hidden auto;
 		scroll-snap-align: start;
 		scroll-snap-stop: always;
 	}

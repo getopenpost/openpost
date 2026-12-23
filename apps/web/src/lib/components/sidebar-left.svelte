@@ -52,7 +52,7 @@
 		workflowRunSummariesQueryOptions
 	} from '@openpost/query-catalog';
 	import { publicationReviewQueryAPI } from '#lib/query/publication-reviews.ts';
-	import { workflowQueryAPI } from '#lib/query/workflows.ts';
+	import { runsWaitingForApproval, workflowQueryAPI } from '#lib/query/workflows.ts';
 
 	let authState = $derived($auth);
 	let createWorkspaceOpen = $state(false);
@@ -115,9 +115,10 @@
 		enabled: Boolean(workspaceCtx.currentWorkspace?.id) && !confined,
 		refetchInterval: 60_000
 	}));
-	const approvalsWaiting = $derived(
-		automationRuns.data?.filter((run) => run.state === 'awaiting_approval').length ?? 0
-	);
+	const approvalsWaiting = $derived(runsWaitingForApproval(automationRuns.data));
+	/** Someone who sees a number on Automations wants the runs behind it. */
+	const itemHref = (item: PrimaryNavigationItem) =>
+		item.id === 'workflows' && approvalsWaiting ? '/workflows?tab=runs' : item.href;
 	function navigationBadge(id: PrimaryNavigationItem['id']) {
 		if (id === 'review') return reviewsWaiting;
 		if (id === 'workflows') return approvalsWaiting;
@@ -276,7 +277,7 @@
 				{#snippet child({ props })}
 					<a
 						{...props}
-						href={navigationHref(item.href)}
+						href={navigationHref(itemHref(item))}
 						aria-current={active ? 'page' : undefined}
 						aria-label={badge > 0 ? label : undefined}
 					>

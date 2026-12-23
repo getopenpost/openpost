@@ -357,10 +357,22 @@
 	onMount(() => {
 		try {
 			const id = localStorage.getItem(runKey);
-			if (id) void brainstorm(id);
+			if (id && !named) void brainstorm(id);
 		} catch {
 			/* The browser may block persistent storage. */
 		}
+	});
+	// A notice names its ideas, so they open on any device. From then on they are
+	// this browser's ideas and the address no longer needs them.
+	const named = $derived(page.url.searchParams.get('ideas'));
+	$effect(() => {
+		const id = named;
+		if (!id) return;
+		untrack(() => {
+			rememberRun(id);
+			void brainstorm(id);
+			void goto(resolveAppPath('/ideate'), { replaceState: true, reset: false });
+		});
 	});
 	async function brainstorm(id?: string) {
 		if (loading || (!destinations.length && !id)) return;

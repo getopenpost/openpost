@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -430,11 +431,17 @@ func (service *Service) execute(ctx context.Context, stored record, config kindC
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		message := config.failureMessage
+		message, cause := config.failureMessage, err
 		var failure *Failure
-		if errors.As(err, &failure) && strings.TrimSpace(failure.Message) != "" {
-			message = failure.Message
+		if errors.As(err, &failure) {
+			if strings.TrimSpace(failure.Message) != "" {
+				message = failure.Message
+			}
+			if failure.Cause != nil {
+				cause = failure.Cause
+			}
 		}
+		slog.WarnContext(ctx, "Planning run failed", "run_id", stored.ID, "kind", stored.Kind, "error", cause)
 		return service.finish(ctx, stored, outcome, message)
 	}
 	return service.finish(ctx, stored, outcome, "")

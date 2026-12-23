@@ -15,6 +15,7 @@ import {
 	readBlob,
 	readDirectoryFiles,
 	removeEntry,
+	withKeyLock,
 	writeBlob
 } from '@openpost/editor-shared/workspace';
 import {
@@ -25,6 +26,8 @@ import {
 	projectExportsDir,
 	sanitizeWorkspaceFileName
 } from '@openpost/editor-shared/workspace';
+
+const ABANDONED_EXPORT_AGE_MS = 24 * 60 * 60 * 1000;
 
 export interface SavedExport {
 	/** The on-disk filename actually used (after de-duplication). */
@@ -84,6 +87,66 @@ export async function saveExportFile(
 	return { fileName: name, relPath: `${relBase}/${name}` };
 }
 
+interface OpenExportFile extends SavedExport {
+	handle: FileSystemFileHandle;
+	/** Its bytes appear in the file when it closes; until then the file is empty. */
+	writable: FileSystemWritableFileStream;
+	remove(): Promise<void>;
+}
+
+/** While an export runs its file is empty, and Chromium collects the bytes in a file beside it. */
+function isUnfinished({ name, blob }: { name: string; blob: Blob }): boolean {
+	return blob.size === 0 || name.endsWith('.crswap');
+}
+
+/** Delete what is left of exports whose browser closed before they were complete. */
+async function removeAbandonedExports(
+	root: FileSystemDirectoryHandle,
+	directory: string[]
+): Promise<void> {
+	const cutoff = Date.now() - ABANDONED_EXPORT_AGE_MS;
+	try {
+		for (const file of await readDirectoryFiles(root, directory)) {
+			// SAFETY: readDirectoryFiles returns File-backed blobs.
+			if (isUnfinished(file) && (file.blob as File).lastModified < cutoff)
+				await removeEntry(root, [...directory, file.name]);
+		}
+	} catch {
+		// Cleanup must not block a new export.
+	}
+}
+
+/** Reserve a name in the project's `exports/` folder and open that file for writing. */
+export async function openExportFile(projectId: string, fileName: string): Promise<OpenExportFile> {
+	const root = await exportStorageRoot(projectId);
+	const directory = projectExportsDir(projectId);
+	await removeAbandonedExports(root, directory);
+	return withKeyLock(`openExportFile:${projectId}`, async () => {
+		const name = await uniqueFileName(
+			root,
+			(candidate) => projectExportFilePath(projectId, candidate),
+			fileName
+		);
+		let folder = root;
+		for (const segment of directory)
+			folder = await folder.getDirectoryHandle(segment, { create: true });
+		const handle = await folder.getFileHandle(name, { create: true });
+		const remove = () => removeEntry(root, [...directory, name]);
+		try {
+			return {
+				fileName: name,
+				relPath: [...directory, name].join('/'),
+				handle,
+				writable: await handle.createWritable(),
+				remove
+			};
+		} catch (error) {
+			await remove();
+			throw error;
+		}
+	});
+}
+
 function generatedDirectoryTimestamp(name: string): number {
 	const match = /__(\d{13})-[0-9a-f]+$/i.exec(name);
 	return match ? Number(match[1]) : 0;
@@ -113,7 +176,7 @@ export async function listExportEntries(projectId: string): Promise<ExportEntry[
 				];
 			}
 			const blob = filesByName.get(entry.name);
-			if (!blob) return [];
+			if (!blob || isUnfinished({ name: entry.name, blob })) return [];
 			return [
 				{
 					name: entry.name,

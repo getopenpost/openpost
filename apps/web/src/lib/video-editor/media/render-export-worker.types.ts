@@ -1,6 +1,7 @@
 import type { Project } from '../project/types';
 import type { TextFontFace } from '../typography/text-fonts.svelte';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
+import type { AudioEncodeJob, EncodedAudioPart } from './export-audio';
 import type { RenderExportProgress } from './render-export';
 import type { ImageSequenceExportOptions } from './image-sequence-export';
 import type { SegmentWorkerEvent, VideoSegment, VideoSegmentSettings } from './render-segments';
@@ -32,6 +33,12 @@ export interface WorkerImageSequenceRenderStart extends WorkerRenderStartBase {
 	options: WorkerImageSequenceExportOptions;
 }
 
+/** Answered with `audio-part` messages, each after the previous one's `batch-ack`. */
+export interface WorkerAudioStart extends WorkerRenderStartBase {
+	mode: 'audio';
+	job: AudioEncodeJob;
+}
+
 export interface WorkerEncodeSegment {
 	type: 'encode-segment';
 	requestId: string;
@@ -43,8 +50,8 @@ export interface WorkerRenderCancel {
 	requestId: string;
 }
 
-export interface WorkerSequenceBatchAck {
-	type: 'sequence-batch-ack';
+export interface WorkerBatchAck {
+	type: 'batch-ack';
 	requestId: string;
 	batchId: number;
 }
@@ -52,9 +59,10 @@ export interface WorkerSequenceBatchAck {
 export type RenderExportWorkerRequest =
 	| WorkerVideoSegmentsStart
 	| WorkerImageSequenceRenderStart
+	| WorkerAudioStart
 	| WorkerEncodeSegment
 	| WorkerRenderCancel
-	| WorkerSequenceBatchAck;
+	| WorkerBatchAck;
 
 export interface WorkerSequenceBatchFrame {
 	index: number;
@@ -67,6 +75,8 @@ export type RenderExportWorkerResponse = { requestId: string } & (
 	| SegmentWorkerEvent
 	| { type: 'progress'; progress: RenderExportProgress }
 	| { type: 'sequence-batch'; batchId: number; frames: WorkerSequenceBatchFrame[] }
+	| { type: 'audio-part'; batchId: number; part: EncodedAudioPart }
+	| { type: 'audio-complete' }
 	| { type: 'sequence-complete'; frameCount: number; totalBytes: number }
 	| { type: 'cancelled' }
 );

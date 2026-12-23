@@ -1,3 +1,7 @@
+### Changed
+
+- Video Editor exports are written straight into the project's folder. A long export no longer waits at the end while a second copy is made, and it needs half the free space. A cancelled or failed export leaves no file behind.
+
 ### Fixed
 
-- Video Editor exports no longer leave a second copy of every finished video in browser storage until the next day. The temporary file is deleted as soon as the video is in the project's folder.
+- Exports no longer leave a second copy of every finished video in browser storage until the next day. Copies left by earlier versions are deleted when the next export starts.

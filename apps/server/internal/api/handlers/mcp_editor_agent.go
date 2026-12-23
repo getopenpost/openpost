@@ -283,7 +283,7 @@ func editorAgentVideoExportFields(fields map[string]any) {
 	fields["height"] = map[string]any{"type": "integer", "minimum": 16, "maximum": 7680, "multipleOf": 2, "description": "Video only. Output height; send with width."}
 	fields["start_frame"] = map[string]any{"type": "integer", "minimum": 0, "description": "Video only. First active-sequence frame to export. Defaults to 0."}
 	fields["end_frame"] = map[string]any{"type": "integer", "minimum": 1, "description": "Video only. Exclusive end frame. Defaults to the end of the sequence."}
-	fields["captions"] = map[string]any{"type": "string", "enum": []string{"burn", "sidecar", "embedded", "none"}, "default": "burn", "description": "Video only. Burned-in captions always re-encode; sidecar writes an SRT file next to the video."}
+	fields["captions"] = map[string]any{"type": "string", "enum": []string{"burn", "sidecar", "embedded", "none"}, "default": "burn", "description": "Video only. Burned-in captions rule out an instant export; sidecar writes an SRT file next to the video."}
 }
 
 func mcpEditorExportPreflightTool() mcpOperationDefinition {
@@ -293,7 +293,7 @@ func mcpEditorExportPreflightTool() mcpOperationDefinition {
 	fields["format"] = map[string]any{"type": "string", "enum": []string{"mp4", "mov", "webm", "mkv"}, "default": "mp4"}
 	editorAgentVideoExportFields(fields)
 	return editorAgentTool("export_preflight", "Check a video export",
-		"Plan a Video Editor export with the same options export_start takes, without exporting. Returns render_path (instant: packets copied without re-encoding; instant-video: video copied and only audio re-encoded; render: full re-encode), typed blockers with item_ids and frame, audio_reencoded_because, can_export, estimated_bytes, and fixes. A fix either names an editor command with arguments (snap_cuts runs cuts.snapToKeyframes and reports delta_seconds; close_gap runs gap.close) or export_options to pass to export_start. Apply fixes, then call export_preflight again before export_start.",
+		"Plan a Video Editor export with the same options export_start takes, without exporting. Returns render_path (instant: packets copied without re-encoding; instant-video: video copied and only audio re-encoded; render: re-encoded only where the picture changes, up to all of it), typed blockers with item_ids and frame, audio_reencoded_because, can_export, estimated_bytes, and fixes. A fix either names an editor command with arguments (snap_cuts runs cuts.snapToKeyframes and reports delta_seconds; close_gap runs gap.close) or export_options to pass to export_start. Apply fixes, then call export_preflight again before export_start.",
 		mcpOperationQuery, fields)
 }
 

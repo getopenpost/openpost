@@ -299,7 +299,8 @@ function untimed(item: TimelineItem): boolean {
 	);
 }
 
-function unmodifiedVideo(item: TimelineItem, media: MediaMetadata): boolean {
+/** The clip shows its source as recorded: nothing moves, times, fades or colours it. */
+export function unmodifiedVideo(item: TimelineItem, media: MediaMetadata): boolean {
 	return (
 		untimed(item) &&
 		item.videoStreamIndex === undefined &&

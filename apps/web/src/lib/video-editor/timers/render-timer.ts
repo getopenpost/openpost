@@ -2,8 +2,33 @@ import type { TimelineItem } from '../project/types';
 import type { TextRasterContext } from './timer';
 export type { TextRasterContext };
 import { timerValue } from './timer';
-import { paintDiscTimer } from './disc-timer';
+import { discChange, paintDiscTimer } from './disc-timer';
 import { paintSculptedTimer } from './sculpted-timer';
+
+/** The only part of the timer that differs between two frames, or null to paint all of it. */
+export function timerChange(
+	item: TimelineItem,
+	frames: readonly [number, number],
+	width: number,
+	height: number,
+	fps: number
+) {
+	const timer = item.timer!;
+	const { durationInFrames } = item;
+	const first = frames[0] - item.from;
+	const second = frames[1] - item.from;
+	const textAt = (frame: number) => timerValue(timer, frame, durationInFrames, fps).text;
+	if (timer.style !== 'disc' || textAt(first) !== textAt(second)) return null;
+	return discChange(
+		timer,
+		[first, second],
+		durationInFrames,
+		fps,
+		width / 2,
+		height / 2,
+		Math.min(width, height)
+	);
+}
 
 /** Authored timer artwork is shared by the preview and export text raster. */
 export function paintTimer(

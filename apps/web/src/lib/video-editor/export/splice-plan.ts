@@ -1,0 +1,296 @@
+/**
+ * Decides which stretches of a rendered export can keep the source's coded pictures.
+ *
+ * A stretch qualifies while it shows one untouched full-frame clip with nothing but small covers
+ * (text, captions, shapes, images) on top. It is copied from the first key frame it reaches, and
+ * the splicer replaces only the macroblocks under the covers. Everything else is rendered.
+ */
+import type { MediaMetadata } from '@openpost/editor-shared/media';
+import type { Project, TimelineItem } from '../project/types';
+import type { ItemEffect } from '../effects/types';
+import {
+	collectAdjustmentLayers,
+	effectsForItemAtFrame,
+	sequenceColorGradeEffectsAtFrame
+} from '../effects/adjustment-layers';
+import { visualClipFadeOpacityAtFrame } from '../media/clip-fades';
+import { isPlainItem, isSmallCover } from '../media/picture-layers';
+import {
+	frameToSourceSeconds,
+	isVisibleAtFrame,
+	paintOrder,
+	prepareTransitionBlends,
+	transitionBlendsAtFrame
+} from '../media/render-plan';
+import { toneMapOf, type ToneMap } from './avc/tone-map';
+import { unmodifiedVideo } from './instant-plan';
+
+export interface SpliceSource {
+	/** The stream's place among the joiner's inputs. */
+	input: number;
+	/** Whether its pictures can be changed. Otherwise they can only be copied as they are. */
+	editable: boolean;
+	/** Presentation time of every picture. Decoding order and display order are the same. */
+	times: readonly number[];
+	/** Presentation times of the key frames, ascending. */
+	keyframes: readonly number[];
+}
+
+/** One group of pictures, from a key frame to where the next one or the cut takes over. */
+export interface SpliceGroup {
+	/** Source time of its key frame. */
+	start: number;
+	/** For each output frame, whether the next picture appears. Otherwise the last one stays. */
+	advances: boolean[];
+}
+
+export interface SpliceStretch {
+	itemId: string;
+	mediaId: string;
+	input: number;
+	/** The clip's effects as black and white with a tone curve, when that is all they are. */
+	tone?: ToneMap;
+	groups: SpliceGroup[];
+}
+
+/** Consecutive output frames. Frame 0 is the start of the exported range. */
+export interface ExportPiece {
+	firstFrame: number;
+	frameCount: number;
+	/** Copied from this clip's source. Rendered when absent. */
+	splice?: SpliceStretch;
+}
+
+export interface SplicePlanInput {
+	project: Project;
+	media: ReadonlyMap<string, MediaMetadata>;
+	/** By media id. Clips of other sources are rendered. */
+	sources: ReadonlyMap<string, SpliceSource>;
+	startFrame: number;
+	totalFrames: number;
+	burnSubtitles: boolean;
+}
+
+/**
+ * Every picture of a group has to be coded, because later ones refer to it. When the source has
+ * two for one output frame, the second waits for the next frame. More than this many waiting would
+ * be visible against the sound.
+ */
+const MAX_WAITING_PICTURES = 2;
+/** Shorter stretches save less than a separate encoder run around them costs. */
+const MIN_SPLICE_FRAMES = 30;
+
+/** A clip that shows its whole source at output size, as recorded, apart from its fades. */
+export function isFullFrameClip(
+	item: TimelineItem,
+	media: MediaMetadata | undefined,
+	width: number,
+	height: number
+): boolean {
+	return (
+		item.type === 'video' &&
+		media !== undefined &&
+		media.width === width &&
+		media.height === height &&
+		unmodifiedVideo({ ...item, fadeIn: 0, fadeOut: 0, effects: undefined }, media)
+	);
+}
+
+interface BaseClip {
+	item: TimelineItem;
+	tone: ToneMap | null;
+}
+
+/** Finds the clip that a frame shows untouched, or in black and white, under nothing but covers. */
+function baseClipFinder({
+	project,
+	media,
+	sources,
+	burnSubtitles
+}: SplicePlanInput): (frame: number) => BaseClip | null {
+	const { width, height, fps } = project.metadata;
+	const items = project.timeline?.items ?? [];
+	const tracks = project.timeline?.tracks ?? [];
+	const topFirst = paintOrder(items, tracks)
+		.filter((item) => item.type !== 'audio' && (burnSubtitles || item.type !== 'subtitle'))
+		.reverse();
+	const orderByTrack = new Map(tracks.map((track) => [track.id, track.order]));
+	const adjustments = collectAdjustmentLayers(items, tracks);
+	const transitions = prepareTransitionBlends(
+		project.timeline?.transitions ?? [],
+		new Map(topFirst.map((item) => [item.id, item]))
+	);
+	const fullFrame = new Set(
+		topFirst.filter((item) => isFullFrameClip(item, media.get(item.mediaId ?? ''), width, height))
+	);
+	// Equal effects give the same object, so stretches can be compared.
+	const tones = new Map<string, ToneMap | null>();
+	const toneFor = (effects: ItemEffect[]): ToneMap | null => {
+		const key = JSON.stringify(effects.map(({ id: _id, ...effect }) => effect));
+		let tone = tones.get(key);
+		if (tone === undefined) {
+			tone = toneMapOf(effects);
+			tones.set(key, tone);
+		}
+		return tone;
+	};
+	return (frame) => {
+		if (transitionBlendsAtFrame(transitions, frame).size > 0) return null;
+		if (sequenceColorGradeEffectsAtFrame(adjustments, frame).length > 0) return null;
+		let covered = false;
+		for (const item of topFirst) {
+			if (item.type === 'adjustment' || !isVisibleAtFrame(item, frame)) continue;
+			if (item.isMask) return null;
+			const order = orderByTrack.get(item.trackId) ?? 0;
+			const effects = effectsForItemAtFrame(item, order, adjustments, frame);
+			if (fullFrame.has(item)) {
+				const source = sources.get(item.mediaId!);
+				const tone = effects.length > 0 ? toneFor(effects) : null;
+				if (!source || (effects.length > 0 && !tone)) return null;
+				if (visualClipFadeOpacityAtFrame(item, frame, fps) < 1) return null;
+				return source.editable || (!covered && !tone) ? { item, tone } : null;
+			}
+			if (!isPlainItem({ ...item, effects })) return null;
+			if (!isSmallCover(item)) return null;
+			covered = true;
+		}
+		return null;
+	};
+}
+
+/** Every frame where what a frame is made of can change, within the range and sorted. */
+function changeFrames({ project, startFrame, totalFrames }: SplicePlanInput): number[] {
+	const { fps } = project.metadata;
+	const items = project.timeline?.items ?? [];
+	const endFrame = startFrame + totalFrames;
+	const frames = new Set([startFrame, endFrame]);
+	const add = (frame: number): void => {
+		if (frame > startFrame && frame < endFrame) frames.add(frame);
+	};
+	for (const item of items) {
+		const end = item.from + item.durationInFrames;
+		add(Math.ceil(item.from));
+		add(Math.ceil(end));
+		if (item.fadeIn) add(Math.ceil(item.from + item.fadeIn * fps));
+		if (item.fadeOut) add(Math.floor(end - item.fadeOut * fps) + 1);
+	}
+	const byId = new Map(items.map((item) => [item.id, item]));
+	for (const { window } of prepareTransitionBlends(project.timeline?.transitions ?? [], byId)) {
+		add(Math.ceil(window.startFrame));
+		add(Math.ceil(window.endFrame));
+	}
+	return [...frames].sort((left, right) => left - right);
+}
+
+interface PlacedGroup extends SpliceGroup {
+	firstFrame: number;
+}
+
+/**
+ * The groups a clip shows between two timeline frames. Frames before the first key frame, and
+ * groups whose pictures do not fit the output frames, are left out.
+ */
+function placeGroups(
+	item: TimelineItem,
+	source: SpliceSource,
+	from: number,
+	to: number,
+	fps: number
+): PlacedGroup[] {
+	const { times, keyframes } = source;
+	const groups: PlacedGroup[] = [];
+	let group: PlacedGroup | null = null;
+	let fits = true;
+	let picture = -1; // the one this frame should show
+	let key = -1;
+	let next = 0; // the next one of the group to code
+	const finish = (): void => {
+		if (group && fits) groups.push(group);
+	};
+	for (let frame = from; frame < to; frame++) {
+		// The same rounding as the decoder of a rendered clip.
+		const time = frameToSourceSeconds(item, frame, fps) + 1e-10;
+		while (picture + 1 < times.length && times[picture + 1]! <= time) picture++;
+		const lastKey = key;
+		while (key + 1 < keyframes.length && keyframes[key + 1]! <= time) key++;
+		// At a cut the key frame itself must be due: an older picture is one that was cut away.
+		if (key !== lastKey && (frame > from || times[picture] === keyframes[key])) {
+			finish();
+			next = picture;
+			while (times[next]! > keyframes[key]!) next--;
+			group = { firstFrame: frame, start: keyframes[key]!, advances: [] };
+			fits = true;
+		}
+		if (!group) continue;
+		const advance = next <= picture;
+		if (advance) next++;
+		group.advances.push(advance);
+		if (picture - next + 1 > MAX_WAITING_PICTURES) fits = false;
+	}
+	finish();
+	return groups;
+}
+
+/** Groups that follow each other without a frame between them, when there are enough frames. */
+function consecutiveRuns(groups: readonly PlacedGroup[]): PlacedGroup[][] {
+	const runs: PlacedGroup[][] = [];
+	let end = -1;
+	for (const group of groups) {
+		if (group.firstFrame === end) runs.at(-1)!.push(group);
+		else runs.push([group]);
+		end = group.firstFrame + group.advances.length;
+	}
+	return runs.filter((run) => frameCount(run) >= MIN_SPLICE_FRAMES);
+}
+
+export function frameCount(groups: readonly SpliceGroup[]): number {
+	return groups.reduce((total, group) => total + group.advances.length, 0);
+}
+
+/** Pieces that together cover the exported range once, in order. */
+export function planSplices(input: SplicePlanInput): ExportPiece[] {
+	const { sources, startFrame, totalFrames } = input;
+	const { fps } = input.project.metadata;
+	const baseAt = baseClipFinder(input);
+	const changes = changeFrames(input);
+	const stretches: Array<BaseClip & { from: number; to: number }> = [];
+	for (let index = 0; index + 1 < changes.length; index++) {
+		const from = changes[index]!;
+		const to = changes[index + 1]!;
+		const base = baseAt(from);
+		const end = baseAt(to - 1);
+		if (!base || end?.item !== base.item || end.tone !== base.tone) continue;
+		const last = stretches.at(-1);
+		if (last?.item === base.item && last.tone === base.tone && last.to === from) last.to = to;
+		else stretches.push({ ...base, from, to });
+	}
+	const pieces: ExportPiece[] = [];
+	let covered = 0;
+	const renderUntil = (frame: number): void => {
+		if (frame > covered) pieces.push({ firstFrame: covered, frameCount: frame - covered });
+		covered = Math.max(covered, frame);
+	};
+	for (const { item, tone, from, to } of stretches) {
+		const mediaId = item.mediaId!;
+		const source = sources.get(mediaId)!;
+		for (const run of consecutiveRuns(placeGroups(item, source, from, to, fps))) {
+			const firstFrame = run[0]!.firstFrame - startFrame;
+			renderUntil(firstFrame);
+			const groups = run.map(({ start, advances }) => ({ start, advances }));
+			covered = firstFrame + frameCount(groups);
+			pieces.push({
+				firstFrame,
+				frameCount: covered - firstFrame,
+				splice: {
+					itemId: item.id,
+					mediaId,
+					input: source.input,
+					tone: tone ?? undefined,
+					groups
+				}
+			});
+		}
+	}
+	renderUntil(totalFrames);
+	return pieces;
+}

@@ -81,6 +81,7 @@
         "@inlang/paraglide-js",
         "@napi-rs/canvas",
         "@posthog/rollup-plugin",
+        "assemblyscript",
         "github-slugger",
         "js-yaml",
         "parse5",

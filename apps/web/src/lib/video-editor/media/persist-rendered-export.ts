@@ -1,5 +1,4 @@
-import { projectExportFilePath } from '@openpost/editor-shared/workspace';
-import { readExportFile, saveExportFile } from '../workspace-fs/exports';
+import { saveExportFile } from '../workspace-fs/exports';
 import type { InstantPlanKind } from '../export/instant-plan';
 
 /** Which path produced an export, so the dialog, queue and agents can say so. */
@@ -21,35 +20,25 @@ export interface RenderExportResult extends ExportPathReport {
 
 export interface RenderedExportArtifact extends ExportPathReport {
 	fileName: string;
+	/** Path in the project's folder; absent when the export was not written there. */
+	relPath?: string;
 	blob: Blob;
-	/** Deletes the temporary file behind `blob`, which cannot be read afterwards. */
-	discardScratch(): Promise<void>;
+	/** Deletes the file behind `blob`, which cannot be read afterwards. */
+	discard(): Promise<void>;
 	sidecar?: { fileName: string; blob: Blob };
 }
 
-/**
- * Save one finished artifact into the project exactly once, then read it from there. The temporary
- * copy goes away either way: a long export is gigabytes that nobody can see or delete.
- */
+/** Complete an export that was written into its project: captions go next to it. */
 export async function saveRenderedExportArtifact(
 	projectId: string,
-	rendered: RenderedExportArtifact
+	{ relPath, sidecar, discard, ...rendered }: RenderedExportArtifact
 ): Promise<RenderExportResult> {
 	try {
-		const saved = await saveExportFile(projectId, rendered.fileName, rendered.blob);
-		const file = await readExportFile(projectExportFilePath(projectId, saved.fileName));
-		if (!file) throw new Error('The saved export cannot be read back.');
-		if (rendered.sidecar) {
-			await saveExportFile(projectId, rendered.sidecar.fileName, rendered.sidecar.blob);
-		}
-		return {
-			...saved,
-			blob: file.slice(0, file.size, rendered.blob.type),
-			renderPath: rendered.renderPath,
-			fallbackReason: rendered.fallbackReason,
-			reencodedSeconds: rendered.reencodedSeconds
-		};
-	} finally {
-		await rendered.discardScratch();
+		if (relPath === undefined) throw new Error('The export was not written to its project.');
+		if (sidecar) await saveExportFile(projectId, sidecar.fileName, sidecar.blob);
+		return { ...rendered, relPath };
+	} catch (error) {
+		await discard();
+		throw error;
 	}
 }

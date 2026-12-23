@@ -1379,11 +1379,11 @@
       "owner": "OpenPost Video Editor export pipeline",
       "identifier_kind": "exact",
       "identifier": "openpost-export-scratch",
-      "purpose": "Holds a completed or partial local export when the browser cannot keep the encoded result in memory.",
-      "scope": "Application origin and current browser profile; one randomly named file per OPFS-backed export.",
-      "duration": "Aborted outputs are removed when possible. Completed files older than 24 hours are pruned when another export starts; browser eviction or site-data clearing can remove them sooner.",
+      "purpose": "Copies of local exports kept by earlier versions. Exports are now written straight into the project folder.",
+      "scope": "Application origin and current browser profile; no new files are added.",
+      "duration": "Removed when the next export starts; browser eviction or site-data clearing can remove them sooner.",
       "necessity": "strictly_necessary",
-      "source_refs": ["apps/web/src/lib/video-editor/media/render-export.ts"]
+      "source_refs": ["apps/web/src/lib/video-editor/media/export-target.ts"]
     },
     {
       "id": "opfs-video-recorder-scratch",

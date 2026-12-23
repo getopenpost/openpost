@@ -9,7 +9,6 @@
 
 import {
 	ALL_FORMATS,
-	AudioSampleSource,
 	EncodedAudioPacketSource,
 	EncodedPacketSink,
 	EncodedVideoPacketSource,
@@ -25,7 +24,6 @@ import {
 	type VideoCodec
 } from 'mediabunny';
 import { abortError, throwIfAborted } from '@openpost/editor-shared/abort';
-import { ensureAudioEncoder } from '../media/audio-encoders';
 import { createOutputFormat, type ExportContainer } from './container-formats';
 import { copyContainerMetadata, readTrackMetadata } from './container-metadata';
 import { decoderConfigKey } from './instant-sources';
@@ -71,9 +69,11 @@ export type PacketCopyAudio =
 	| {
 			mode: 'encode';
 			codec: AudioCodec;
-			bitrate?: number;
-			/** Feed the mixed timeline audio. Call `advance` with output seconds to stay interleaved. */
-			feed(source: AudioSampleSource, advance: (seconds: number) => Promise<void>): Promise<void>;
+			/** Write the encoded mix. Call `advance` with output seconds to stay interleaved. */
+			feed(
+				destination: EncodedAudioPacketSource,
+				advance: (seconds: number) => Promise<void>
+			): Promise<void>;
 	  };
 
 export interface PacketCopyRequest {
@@ -341,7 +341,7 @@ export async function copyPackets(request: PacketCopyRequest): Promise<PacketCop
 			index: number;
 			meta: EncodedAudioChunkMetadata | undefined;
 		}> = [];
-		let encodedAudio: AudioSampleSource | null = null;
+		let encodedAudio: EncodedAudioPacketSource | null = null;
 		if (request.audio.mode === 'copy') {
 			for (let index = 0; index < first.audio.length; index++) {
 				const track = first.audio[index]!;
@@ -364,11 +364,7 @@ export async function copyPackets(request: PacketCopyRequest): Promise<PacketCop
 				});
 			}
 		} else if (request.audio.mode === 'encode') {
-			await ensureAudioEncoder(request.audio.codec);
-			encodedAudio = new AudioSampleSource({
-				codec: request.audio.codec,
-				bitrate: request.audio.bitrate ?? 192_000
-			});
+			encodedAudio = new EncodedAudioPacketSource(request.audio.codec);
 			output.addAudioTrack(encodedAudio);
 		}
 		let subtitleSource: TextSubtitleSource | null = null;

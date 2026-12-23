@@ -181,6 +181,9 @@
 		border-color: transparent;
 		background: color-mix(in oklch, var(--muted) 75%, transparent);
 	}
+	:global(.dark) .chip[data-state='published'] {
+		background: color-mix(in oklch, var(--muted) 35%, transparent);
+	}
 	.chip[data-state='published'] .title {
 		color: var(--muted-foreground);
 		font-weight: 400;

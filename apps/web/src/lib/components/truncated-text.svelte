@@ -56,7 +56,7 @@
 				{...textProps(props)}
 				bind:this={element}
 				{dir}
-				class={cn('block min-w-0 truncate', className)}>{text}</svelte:element
+				class={cn('block min-w-0 truncate text-ui-start', className)}>{text}</svelte:element
 			>
 		{/snippet}
 	</Tooltip.Trigger>

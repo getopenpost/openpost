@@ -94,7 +94,7 @@
 		<span
 			id={`${id}-words`}
 			class={[
-				'line-clamp-2 [overflow-wrap:anywhere] sm:line-clamp-1',
+				'line-clamp-2 text-ui-start [overflow-wrap:anywhere] sm:line-clamp-1',
 				lead && 'sm:text-base sm:leading-6',
 				!post.words && 'text-muted-foreground'
 			]}

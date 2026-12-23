@@ -251,7 +251,7 @@
 	"common_untitled_post": "Untitled post",
 	"common_not_available": "Not available",
 	"analytics_views": "Views",
-	"analytics_waiting_description": "No measurements yet for this selection.",
+	"analytics_waiting_description": "Your accounts are connected. The numbers arrive with the next update.",
 	"common_loading": "Loading…",
 	"common_skip_to_content": "Skip to content",
 	"common_save": "Save",
@@ -8925,5 +8925,6 @@
 	"record_keep": "Keep recording",
 	"record_per_minute": "About {size} a minute.",
 	"templates_enter_hint": "Enter adds the next one",
-	"templates_show_all": "Show all {count} designs"
+	"templates_show_all": "Show all {count} designs",
+	"analytics_waiting_title": "No numbers yet"
 }

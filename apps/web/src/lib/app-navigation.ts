@@ -26,6 +26,7 @@ export type AppRouteFamily =
 	| 'ideate'
 	| 'root'
 	| 'today'
+	| 'search'
 	| 'publications'
 	| 'review'
 	| 'communications'
@@ -42,6 +43,7 @@ export type AppRouteFamily =
 const appRouteFamilies = {
 	root: ['/'],
 	today: ['/today'],
+	search: ['/search'],
 	publications: ['/publications', '/calendar'],
 	review: ['/review'],
 	communications: ['/inbox', '/grow'],
@@ -223,7 +225,12 @@ export function isSettingsTabAvailable(workspace: NavigationWorkspace, tab: stri
 	return !isConfinedApprover(workspace) || confinedApproverSettingsTabs.includes(tab);
 }
 
-const confinedApproverBlockedRoutes = ['/draft-import', '/inbox/engagement', '/inbox/messages'];
+const confinedApproverBlockedRoutes = [
+	'/draft-import',
+	'/inbox/engagement',
+	'/inbox/messages',
+	'/inbox/regulars'
+];
 
 /**
  * Where a confined client goes instead of a workspace route they cannot use,

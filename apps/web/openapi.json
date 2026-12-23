@@ -340,6 +340,12 @@
 						},
 						"type": ["array", "null"]
 					},
+					"person_notes": {
+						"items": {
+							"$ref": "#/components/schemas/AccountExportPersonNote"
+						},
+						"type": ["array", "null"]
+					},
 					"posts": {
 						"items": {
 							"$ref": "#/components/schemas/AccountExportPost"
@@ -387,6 +393,7 @@
 					"publications",
 					"posts",
 					"media",
+					"person_notes",
 					"api_tokens",
 					"publication_authorizations",
 					"shared_workspace_content_excluded"
@@ -464,6 +471,33 @@
 					}
 				},
 				"required": ["id", "name", "role", "created_at"],
+				"type": "object"
+			},
+			"AccountExportPersonNote": {
+				"additionalProperties": false,
+				"properties": {
+					"created_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"note": {
+						"type": "string"
+					},
+					"platform": {
+						"type": "string"
+					},
+					"remote_id": {
+						"type": "string"
+					},
+					"updated_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"workspace_id": {
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "platform", "remote_id", "note", "created_at", "updated_at"],
 				"type": "object"
 			},
 			"AccountExportPost": {
@@ -1484,6 +1518,20 @@
 					"media",
 					"build_direction"
 				],
+				"type": "object"
+			},
+			"Answer": {
+				"additionalProperties": false,
+				"properties": {
+					"at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"text": {
+						"description": "Omitted when it was written on the network and never collected",
+						"type": "string"
+					}
+				},
 				"type": "object"
 			},
 			"AppBootstrapOutputBody": {
@@ -9434,6 +9482,203 @@
 				"required": ["workspace_id", "account_id", "account_ids", "open_fresh_composer"],
 				"type": "object"
 			},
+			"Finding": {
+				"additionalProperties": false,
+				"properties": {
+					"avatar_url": {
+						"type": "string"
+					},
+					"excerpt": {
+						"description": "The words around the match, in order",
+						"items": {
+							"$ref": "#/components/schemas/QuotedText"
+						},
+						"type": "array"
+					},
+					"id": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": ["post", "message", "note", "link", "media", "account"],
+						"type": "string"
+					},
+					"link": {
+						"$ref": "#/components/schemas/FindingLink"
+					},
+					"media_id": {
+						"description": "The picture or video to show",
+						"type": "string"
+					},
+					"media_type": {
+						"enum": ["image", "video", "audio", "document"],
+						"type": "string"
+					},
+					"message": {
+						"$ref": "#/components/schemas/FindingMessage"
+					},
+					"metric": {
+						"$ref": "#/components/schemas/FindingMetric",
+						"description": "Stored result of a published post. Omitted when nothing was measured."
+					},
+					"occurred_at": {
+						"description": "When it went out, is planned to go out, arrived or was saved",
+						"format": "date-time",
+						"type": "string"
+					},
+					"part": {
+						"description": "The part of the thread, counted from 1",
+						"format": "int64",
+						"type": "integer"
+					},
+					"place": {
+						"description": "Where the match is: thread is a later part of a post and version is the text of one network",
+						"enum": [
+							"text",
+							"title",
+							"thread",
+							"version",
+							"person",
+							"draft",
+							"source",
+							"address",
+							"tag",
+							"alt_text",
+							"name"
+						],
+						"type": "string"
+					},
+					"platforms": {
+						"description": "Networks of the post, or the network of the message or account",
+						"items": {
+							"type": "string"
+						},
+						"type": ["array", "null"]
+					},
+					"status": {
+						"description": "Status of the post or link",
+						"type": "string"
+					},
+					"title": {
+						"description": "The post's first line, the person's name, the link's title or the file's name",
+						"type": "string"
+					},
+					"version": {
+						"description": "The network whose own text matched",
+						"type": "string"
+					}
+				},
+				"required": ["kind", "id", "title", "excerpt", "place", "occurred_at"],
+				"type": "object"
+			},
+			"FindingGroup": {
+				"additionalProperties": false,
+				"properties": {
+					"kind": {
+						"enum": ["post", "message", "note", "link", "media", "account"],
+						"type": "string"
+					},
+					"more": {
+						"description": "More than 200 matched. The newest 200 were ranked.",
+						"type": "boolean"
+					},
+					"results": {
+						"items": {
+							"$ref": "#/components/schemas/Finding"
+						},
+						"type": "array"
+					},
+					"total": {
+						"description": "Results of this kind, up to 200",
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["kind", "total", "more", "results"],
+				"type": "object"
+			},
+			"FindingLink": {
+				"additionalProperties": false,
+				"properties": {
+					"clicks": {
+						"description": "Stored clicks in the last 30 days",
+						"format": "int64",
+						"type": "integer"
+					},
+					"destination": {
+						"type": "string"
+					},
+					"short_url": {
+						"type": "string"
+					}
+				},
+				"required": ["short_url", "destination", "clicks"],
+				"type": "object"
+			},
+			"FindingMessage": {
+				"additionalProperties": false,
+				"properties": {
+					"account_id": {
+						"type": "string"
+					},
+					"conversation_id": {
+						"description": "The direct conversation",
+						"type": "string"
+					},
+					"handle": {
+						"type": "string"
+					},
+					"own": {
+						"description": "Written from a connected account",
+						"type": "boolean"
+					},
+					"type": {
+						"enum": ["comment", "mention", "review", "direct"],
+						"type": "string"
+					}
+				},
+				"required": ["type", "own", "account_id"],
+				"type": "object"
+			},
+			"FindingMetric": {
+				"additionalProperties": false,
+				"properties": {
+					"kind": {
+						"enum": ["views", "engagements"],
+						"type": "string"
+					},
+					"value": {
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["kind", "value"],
+				"type": "object"
+			},
+			"Findings": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/Findings.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"close": {
+						"description": "Nothing holds these exact words, so the results hold words that start alike",
+						"type": "boolean"
+					},
+					"groups": {
+						"description": "One group for each kind with a result, best group first",
+						"items": {
+							"$ref": "#/components/schemas/FindingGroup"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["close", "groups"],
+				"type": "object"
+			},
 			"FinishPasskeyLoginInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -10178,6 +10423,30 @@
 					}
 				},
 				"required": ["status"],
+				"type": "object"
+			},
+			"History": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/History.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"items": {
+						"description": "Newest first",
+						"items": {
+							"$ref": "#/components/schemas/Moment"
+						},
+						"type": "array"
+					},
+					"next_cursor": {
+						"type": "string"
+					}
+				},
+				"required": ["items"],
 				"type": "object"
 			},
 			"IdentityAuditEvent": {
@@ -15176,6 +15445,56 @@
 				"required": ["value", "measured"],
 				"type": "object"
 			},
+			"Moment": {
+				"additionalProperties": false,
+				"properties": {
+					"answer": {
+						"$ref": "#/components/schemas/Answer"
+					},
+					"at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"attachments": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"conversation_id": {
+						"description": "The direct conversation it belongs to",
+						"type": "string"
+					},
+					"hidden": {
+						"description": "Hidden on the network",
+						"type": "boolean"
+					},
+					"id": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": ["comment", "mention", "review", "message"],
+						"type": "string"
+					},
+					"own": {
+						"description": "A direct message from this workspace",
+						"type": "boolean"
+					},
+					"post_id": {
+						"type": "string"
+					},
+					"post_title": {
+						"type": "string"
+					},
+					"stars": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": ["id", "kind", "at", "text"],
+				"type": "object"
+			},
 			"MultipartMediaUploadPlan": {
 				"additionalProperties": false,
 				"properties": {
@@ -15354,6 +15673,29 @@
 					}
 				},
 				"required": ["slot_time", "message"],
+				"type": "object"
+			},
+			"Note": {
+				"additionalProperties": false,
+				"properties": {
+					"revision": {
+						"description": "Send it back as expected_revision to change the note",
+						"format": "int64",
+						"type": "integer"
+					},
+					"text": {
+						"type": "string"
+					},
+					"updated_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"updated_by": {
+						"description": "Who wrote it last. Omitted when they left.",
+						"type": "string"
+					}
+				},
+				"required": ["text", "revision", "updated_at"],
 				"type": "object"
 			},
 			"NoticeLink": {
@@ -16902,6 +17244,101 @@
 					}
 				},
 				"required": ["visibility", "engagement"],
+				"type": "object"
+			},
+			"Person": {
+				"additionalProperties": false,
+				"properties": {
+					"avatar_url": {
+						"type": "string"
+					},
+					"comments": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"first_at": {
+						"description": "The oldest activity counted here",
+						"format": "date-time",
+						"type": "string"
+					},
+					"first_time": {
+						"description": "They wrote for the first time, on an account that was already collecting two weeks earlier",
+						"type": "boolean"
+					},
+					"handle": {
+						"type": "string"
+					},
+					"id": {
+						"description": "Identifies one identity on one network in this workspace",
+						"type": "string"
+					},
+					"last_answered_at": {
+						"description": "The last answer from this workspace. Omitted when none is known.",
+						"format": "date-time",
+						"type": "string"
+					},
+					"last_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"mentions": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"messages": {
+						"description": "Direct messages they sent. Omitted while older ones may still be on the network.",
+						"format": "int64",
+						"type": "integer"
+					},
+					"name": {
+						"description": "The name on their latest activity",
+						"type": "string"
+					},
+					"note": {
+						"$ref": "#/components/schemas/Note"
+					},
+					"platform": {
+						"type": "string"
+					},
+					"reviews": {
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["id", "platform", "name", "comments", "mentions", "reviews"],
+				"type": "object"
+			},
+			"PersonFound": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PersonFound.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"person": {
+						"$ref": "#/components/schemas/Person",
+						"description": "Omitted when nothing can be said about who this is, such as an anonymous review or a network whose comments expire"
+					}
+				},
+				"type": "object"
+			},
+			"PersonNote": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PersonNote.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"note": {
+						"$ref": "#/components/schemas/Note"
+					}
+				},
 				"type": "object"
 			},
 			"PlanScratchpadInputBody": {
@@ -20380,6 +20817,20 @@
 				"required": ["low_runway_enabled", "queue_emptied_enabled", "runway_days"],
 				"type": "object"
 			},
+			"QuotedText": {
+				"additionalProperties": false,
+				"properties": {
+					"match": {
+						"description": "These words answer the search",
+						"type": "boolean"
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": ["text"],
+				"type": "object"
+			},
 			"ReadWebsiteInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -20929,6 +21380,98 @@
 					}
 				},
 				"required": ["email", "password"],
+				"type": "object"
+			},
+			"Regular": {
+				"additionalProperties": false,
+				"properties": {
+					"avatar_url": {
+						"type": "string"
+					},
+					"comments": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"days": {
+						"description": "Workspace-local days in the period on which they wrote",
+						"format": "int64",
+						"type": "integer"
+					},
+					"first_at": {
+						"description": "The oldest activity counted here",
+						"format": "date-time",
+						"type": "string"
+					},
+					"first_time": {
+						"description": "They wrote for the first time, on an account that was already collecting two weeks earlier",
+						"type": "boolean"
+					},
+					"handle": {
+						"type": "string"
+					},
+					"id": {
+						"description": "Identifies one identity on one network in this workspace",
+						"type": "string"
+					},
+					"last_answered_at": {
+						"description": "The last answer from this workspace. Omitted when none is known.",
+						"format": "date-time",
+						"type": "string"
+					},
+					"last_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"mentions": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"messages": {
+						"description": "Direct messages they sent. Omitted while older ones may still be on the network.",
+						"format": "int64",
+						"type": "integer"
+					},
+					"name": {
+						"description": "The name on their latest activity",
+						"type": "string"
+					},
+					"note": {
+						"$ref": "#/components/schemas/Note"
+					},
+					"platform": {
+						"type": "string"
+					},
+					"reviews": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"waiting": {
+						"$ref": "#/components/schemas/Waiting",
+						"description": "What still has no answer, oldest first. Omitted when nothing waits."
+					}
+				},
+				"required": ["days", "id", "platform", "name", "comments", "mentions", "reviews"],
+				"type": "object"
+			},
+			"RegularPeople": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/RegularPeople.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"items": {
+						"description": "Up to 50 people who wrote on at least two days, most days first",
+						"items": {
+							"$ref": "#/components/schemas/Regular"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["items"],
 				"type": "object"
 			},
 			"RemoveAvatarOutputBody": {
@@ -24953,6 +25496,34 @@
 				"required": ["workspace_id", "ids"],
 				"type": "object"
 			},
+			"SetPersonNoteInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/SetPersonNoteInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"expected_revision": {
+						"description": "The revision you read, or 0 when there was no note",
+						"format": "int64",
+						"minimum": 0,
+						"type": "integer"
+					},
+					"text": {
+						"description": "One line. Empty removes the note.",
+						"maxLength": 280,
+						"type": "string"
+					},
+					"workspace_id": {
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "text", "expected_revision"],
+				"type": "object"
+			},
 			"SetUserPlanInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -28269,6 +28840,10 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"chats": {
+						"$ref": "#/components/schemas/TodayChats",
+						"description": "Direct conversations without an answer. Omitted for people who cannot reply."
+					},
 					"days": {
 						"description": "Today and tomorrow, in that order",
 						"items": {
@@ -28343,6 +28918,24 @@
 					}
 				},
 				"required": ["publication_id", "title", "platforms", "reached"],
+				"type": "object"
+			},
+			"TodayChats": {
+				"additionalProperties": false,
+				"properties": {
+					"items": {
+						"description": "What someone chose to come back to first, then the oldest",
+						"items": {
+							"$ref": "#/components/schemas/Conversation"
+						},
+						"type": ["array", "null"]
+					},
+					"total": {
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["items", "total"],
 				"type": "object"
 			},
 			"TodayCount": {
@@ -30855,6 +31448,18 @@
 					}
 				},
 				"required": ["definition"],
+				"type": "object"
+			},
+			"Waiting": {
+				"additionalProperties": false,
+				"properties": {
+					"conversation_id": {
+						"type": "string"
+					},
+					"item_id": {
+						"type": "string"
+					}
+				},
 				"type": "object"
 			},
 			"WebsiteColor": {
@@ -58643,6 +59248,378 @@
 				"tags": ["Auth"]
 			}
 		},
+		"/people/person": {
+			"get": {
+				"operationId": "get-person",
+				"parameters": [
+					{
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"description": "A comment, mention or review they wrote. Send this or conversation_id.",
+						"explode": false,
+						"in": "query",
+						"name": "item_id",
+						"schema": {
+							"description": "A comment, mention or review they wrote. Send this or conversation_id.",
+							"type": "string"
+						}
+					},
+					{
+						"description": "A direct conversation with them",
+						"explode": false,
+						"in": "query",
+						"name": "conversation_id",
+						"schema": {
+							"description": "A direct conversation with them",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PersonFound"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Read who wrote a comment, mention, review or message",
+				"tags": ["Engagement"]
+			}
+		},
+		"/people/regulars": {
+			"get": {
+				"operationId": "list-regulars",
+				"parameters": [
+					{
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"description": "The last days to count, today included. Zero counts everything stored.",
+						"explode": false,
+						"in": "query",
+						"name": "days",
+						"schema": {
+							"default": 90,
+							"description": "The last days to count, today included. Zero counts everything stored.",
+							"format": "int64",
+							"maximum": 3650,
+							"minimum": 0,
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RegularPeople"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "List the people who come back most",
+				"tags": ["Engagement"]
+			}
+		},
+		"/people/{person_id}/history": {
+			"get": {
+				"operationId": "list-person-history",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "person_id",
+						"required": true,
+						"schema": {
+							"maxLength": 2000,
+							"type": "string"
+						}
+					},
+					{
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"explode": false,
+						"in": "query",
+						"name": "cursor",
+						"schema": {
+							"maxLength": 400,
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/History"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "List what a person wrote and what was answered",
+				"tags": ["Engagement"]
+			}
+		},
+		"/people/{person_id}/note": {
+			"put": {
+				"operationId": "set-person-note",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "person_id",
+						"required": true,
+						"schema": {
+							"maxLength": 2000,
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetPersonNoteInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PersonNote"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Write, change or remove the note about a person",
+				"tags": ["Engagement"]
+			}
+		},
 		"/post-builder/generate": {
 			"post": {
 				"description": "Creates canonical and destination-specific copy for review. It does not save, schedule, or publish anything.",
@@ -67502,6 +68479,176 @@
 				},
 				"summary": "Get the editable recipe for a screenshot export",
 				"tags": ["Media"]
+			}
+		},
+		"/search": {
+			"get": {
+				"description": "Finds posts (with their thread parts and each network's own text), messages, notes, links, media and accounts in stored state. Returns what the caller may read directly: notes need edit access, and a review-only approver finds only the posts in their review scope.",
+				"operationId": "search-workspace",
+				"parameters": [
+					{
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"description": "Words to look for. Every word must match the start of a word. Accents and case do not matter. Quotes ask for a phrase and a minus leaves a word out.",
+						"explode": false,
+						"in": "query",
+						"name": "q",
+						"required": true,
+						"schema": {
+							"description": "Words to look for. Every word must match the start of a word. Accents and case do not matter. Quotes ask for a phrase and a minus leaves a word out.",
+							"maxLength": 200,
+							"minLength": 1,
+							"type": "string"
+						}
+					},
+					{
+						"description": "Only these kinds. Repeat or separate with commas.",
+						"explode": false,
+						"in": "query",
+						"name": "kind",
+						"schema": {
+							"description": "Only these kinds. Repeat or separate with commas.",
+							"items": {
+								"enum": ["post", "message", "note", "link", "media", "account"],
+								"type": "string"
+							},
+							"type": ["array", "null"]
+						}
+					},
+					{
+						"description": "Only posts, messages and accounts of this network",
+						"explode": false,
+						"in": "query",
+						"name": "platform",
+						"schema": {
+							"description": "Only posts, messages and accounts of this network",
+							"maxLength": 64,
+							"type": "string"
+						}
+					},
+					{
+						"description": "Only what happened at or after this time",
+						"explode": false,
+						"in": "query",
+						"name": "from",
+						"schema": {
+							"description": "Only what happened at or after this time",
+							"format": "date-time",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Only what happened before this time",
+						"explode": false,
+						"in": "query",
+						"name": "before",
+						"schema": {
+							"description": "Only what happened before this time",
+							"format": "date-time",
+							"type": "string"
+						}
+					},
+					{
+						"explode": false,
+						"in": "query",
+						"name": "sort",
+						"schema": {
+							"default": "best",
+							"enum": ["best", "newest"],
+							"type": "string"
+						}
+					},
+					{
+						"description": "Results in each group",
+						"explode": false,
+						"in": "query",
+						"name": "limit",
+						"schema": {
+							"default": 20,
+							"description": "Results in each group",
+							"format": "int64",
+							"maximum": 200,
+							"minimum": 1,
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Findings"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Search a workspace",
+				"tags": ["Workspaces"],
+				"x-openpost-automation": {
+					"access": "read",
+					"effect": "query",
+					"exposure": "alpha",
+					"idempotency": "none",
+					"retry": "transient",
+					"selectors": [
+						{
+							"label_path": "name",
+							"operation_id": "list-workspaces",
+							"parameter": "workspace_id",
+							"value_path": "id"
+						}
+					]
+				}
 			}
 		},
 		"/social-sets": {

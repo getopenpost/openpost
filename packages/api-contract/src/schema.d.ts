@@ -4994,6 +4994,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/people/person": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read who wrote a comment, mention, review or message */
+        get: operations["get-person"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/regulars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the people who come back most */
+        get: operations["list-regulars"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{person_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List what a person wrote and what was answered */
+        get: operations["list-person-history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{person_id}/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Write, change or remove the note about a person */
+        put: operations["set-person-note"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/post-builder/generate": {
         parameters: {
             query?: never;
@@ -6339,6 +6407,26 @@ export interface paths {
         };
         /** Get the editable recipe for a screenshot export */
         get: operations["get-screenshot-template-recipe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search a workspace
+         * @description Finds posts (with their thread parts and each network's own text), messages, notes, links, media and accounts in stored state. Returns what the caller may read directly: notes need edit access, and a review-only approver finds only the posts in their review scope.
+         */
+        get: operations["search-workspace"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8059,6 +8147,7 @@ export interface components {
             generated_at: string;
             media: components["schemas"]["AccountExportMedia"][] | null;
             organizations: components["schemas"]["AccountExportOrganization"][] | null;
+            person_notes: components["schemas"]["AccountExportPersonNote"][] | null;
             posts: components["schemas"]["AccountExportPost"][] | null;
             publication_authorizations: components["schemas"]["AccountExportPublicationAuthorization"][] | null;
             publications: components["schemas"]["AccountExportPublication"][] | null;
@@ -8090,6 +8179,16 @@ export interface components {
             id: string;
             name: string;
             role: string;
+        };
+        AccountExportPersonNote: {
+            /** Format: date-time */
+            created_at: string;
+            note: string;
+            platform: string;
+            remote_id: string;
+            /** Format: date-time */
+            updated_at: string;
+            workspace_id: string;
         };
         AccountExportPost: {
             content: string;
@@ -8489,6 +8588,12 @@ export interface components {
             media: components["schemas"]["MediaPlan"];
             objective: string;
             thesis: string;
+        };
+        Answer: {
+            /** Format: date-time */
+            at?: string;
+            /** @description Omitted when it was written on the network and never collected */
+            text?: string;
         };
         AppBootstrapOutputBody: {
             /**
@@ -11909,6 +12014,94 @@ export interface components {
             /** @description Workspace receiving the connected destination */
             workspace_id: string;
         };
+        Finding: {
+            avatar_url?: string;
+            /** @description The words around the match, in order */
+            excerpt: components["schemas"]["QuotedText"][];
+            id: string;
+            /** @enum {string} */
+            kind: "post" | "message" | "note" | "link" | "media" | "account";
+            link?: components["schemas"]["FindingLink"];
+            /** @description The picture or video to show */
+            media_id?: string;
+            /** @enum {string} */
+            media_type?: "image" | "video" | "audio" | "document";
+            message?: components["schemas"]["FindingMessage"];
+            /** @description Stored result of a published post. Omitted when nothing was measured. */
+            metric?: components["schemas"]["FindingMetric"];
+            /**
+             * Format: date-time
+             * @description When it went out, is planned to go out, arrived or was saved
+             */
+            occurred_at: string;
+            /**
+             * Format: int64
+             * @description The part of the thread, counted from 1
+             */
+            part?: number;
+            /**
+             * @description Where the match is: thread is a later part of a post and version is the text of one network
+             * @enum {string}
+             */
+            place: "text" | "title" | "thread" | "version" | "person" | "draft" | "source" | "address" | "tag" | "alt_text" | "name";
+            /** @description Networks of the post, or the network of the message or account */
+            platforms?: string[] | null;
+            /** @description Status of the post or link */
+            status?: string;
+            /** @description The post's first line, the person's name, the link's title or the file's name */
+            title: string;
+            /** @description The network whose own text matched */
+            version?: string;
+        };
+        FindingGroup: {
+            /** @enum {string} */
+            kind: "post" | "message" | "note" | "link" | "media" | "account";
+            /** @description More than 200 matched. The newest 200 were ranked. */
+            more: boolean;
+            results: components["schemas"]["Finding"][];
+            /**
+             * Format: int64
+             * @description Results of this kind, up to 200
+             */
+            total: number;
+        };
+        FindingLink: {
+            /**
+             * Format: int64
+             * @description Stored clicks in the last 30 days
+             */
+            clicks: number;
+            destination: string;
+            short_url: string;
+        };
+        FindingMessage: {
+            account_id: string;
+            /** @description The direct conversation */
+            conversation_id?: string;
+            handle?: string;
+            /** @description Written from a connected account */
+            own: boolean;
+            /** @enum {string} */
+            type: "comment" | "mention" | "review" | "direct";
+        };
+        FindingMetric: {
+            /** @enum {string} */
+            kind: "views" | "engagements";
+            /** Format: int64 */
+            value: number;
+        };
+        Findings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/Findings.json
+             */
+            readonly $schema?: string;
+            /** @description Nothing holds these exact words, so the results hold words that start alike */
+            close: boolean;
+            /** @description One group for each kind with a result, best group first */
+            groups: components["schemas"]["FindingGroup"][];
+        };
         FinishPasskeyLoginInputBody: {
             /**
              * Format: uri
@@ -12275,6 +12468,17 @@ export interface components {
             readonly $schema?: string;
             /** @description Health status */
             status: string;
+        };
+        History: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/History.json
+             */
+            readonly $schema?: string;
+            /** @description Newest first */
+            items: components["schemas"]["Moment"][];
+            next_cursor?: string;
         };
         IdentityAuditEvent: {
             action: string;
@@ -14333,6 +14537,27 @@ export interface components {
             /** Format: int64 */
             value: number;
         };
+        Moment: {
+            answer?: components["schemas"]["Answer"];
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            attachments?: number;
+            /** @description The direct conversation it belongs to */
+            conversation_id?: string;
+            /** @description Hidden on the network */
+            hidden?: boolean;
+            id: string;
+            /** @enum {string} */
+            kind: "comment" | "mention" | "review" | "message";
+            /** @description A direct message from this workspace */
+            own?: boolean;
+            post_id?: string;
+            post_title?: string;
+            /** Format: int64 */
+            stars?: number;
+            text: string;
+        };
         MultipartMediaUploadPlan: {
             /** @description API path that cancels the upload and releases its storage */
             abort_url: string;
@@ -14421,6 +14646,18 @@ export interface components {
             slot?: components["schemas"]["PostingScheduleResponse"];
             /** @description The suggested time in ISO 8601 format */
             slot_time: string;
+        };
+        Note: {
+            /**
+             * Format: int64
+             * @description Send it back as expected_revision to change the note
+             */
+            revision: number;
+            text: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Who wrote it last. Omitted when they left. */
+            updated_by?: string;
         };
         NoticeLink: {
             label: string;
@@ -15027,6 +15264,60 @@ export interface components {
         PeriodTotals: {
             engagement: components["schemas"]["PeriodTotal"];
             visibility: components["schemas"]["PeriodTotal"];
+        };
+        Person: {
+            avatar_url?: string;
+            /** Format: int64 */
+            comments: number;
+            /**
+             * Format: date-time
+             * @description The oldest activity counted here
+             */
+            first_at?: string;
+            /** @description They wrote for the first time, on an account that was already collecting two weeks earlier */
+            first_time?: boolean;
+            handle?: string;
+            /** @description Identifies one identity on one network in this workspace */
+            id: string;
+            /**
+             * Format: date-time
+             * @description The last answer from this workspace. Omitted when none is known.
+             */
+            last_answered_at?: string;
+            /** Format: date-time */
+            last_at?: string;
+            /** Format: int64 */
+            mentions: number;
+            /**
+             * Format: int64
+             * @description Direct messages they sent. Omitted while older ones may still be on the network.
+             */
+            messages?: number;
+            /** @description The name on their latest activity */
+            name: string;
+            note?: components["schemas"]["Note"];
+            platform: string;
+            /** Format: int64 */
+            reviews: number;
+        };
+        PersonFound: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PersonFound.json
+             */
+            readonly $schema?: string;
+            /** @description Omitted when nothing can be said about who this is, such as an anonymous review or a network whose comments expire */
+            person?: components["schemas"]["Person"];
+        };
+        PersonNote: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PersonNote.json
+             */
+            readonly $schema?: string;
+            note?: components["schemas"]["Note"];
         };
         PlanScratchpadInputBody: {
             /**
@@ -16572,6 +16863,11 @@ export interface components {
             /** Format: int64 */
             runway_days: number;
         };
+        QuotedText: {
+            /** @description These words answer the search */
+            match?: boolean;
+            text: string;
+        };
         ReadWebsiteInputBody: {
             /**
              * Format: uri
@@ -16821,6 +17117,58 @@ export interface components {
             purchase_choice_token?: string;
             /** @description Optional unique public username; OpenPost creates one from the email when omitted */
             username?: string;
+        };
+        Regular: {
+            avatar_url?: string;
+            /** Format: int64 */
+            comments: number;
+            /**
+             * Format: int64
+             * @description Workspace-local days in the period on which they wrote
+             */
+            days: number;
+            /**
+             * Format: date-time
+             * @description The oldest activity counted here
+             */
+            first_at?: string;
+            /** @description They wrote for the first time, on an account that was already collecting two weeks earlier */
+            first_time?: boolean;
+            handle?: string;
+            /** @description Identifies one identity on one network in this workspace */
+            id: string;
+            /**
+             * Format: date-time
+             * @description The last answer from this workspace. Omitted when none is known.
+             */
+            last_answered_at?: string;
+            /** Format: date-time */
+            last_at?: string;
+            /** Format: int64 */
+            mentions: number;
+            /**
+             * Format: int64
+             * @description Direct messages they sent. Omitted while older ones may still be on the network.
+             */
+            messages?: number;
+            /** @description The name on their latest activity */
+            name: string;
+            note?: components["schemas"]["Note"];
+            platform: string;
+            /** Format: int64 */
+            reviews: number;
+            /** @description What still has no answer, oldest first. Omitted when nothing waits. */
+            waiting?: components["schemas"]["Waiting"];
+        };
+        RegularPeople: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/RegularPeople.json
+             */
+            readonly $schema?: string;
+            /** @description Up to 50 people who wrote on at least two days, most days first */
+            items: components["schemas"]["Regular"][];
         };
         RemoveAvatarOutputBody: {
             /**
@@ -18449,6 +18797,22 @@ export interface components {
             read?: boolean;
             workspace_id: string;
         };
+        SetPersonNoteInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SetPersonNoteInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The revision you read, or 0 when there was no note
+             */
+            expected_revision: number;
+            /** @description One line. Empty removes the note. */
+            text: string;
+            workspace_id: string;
+        };
         SetUserPlanInputBody: {
             /**
              * Format: uri
@@ -19647,6 +20011,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/Today.json
              */
             readonly $schema?: string;
+            /** @description Direct conversations without an answer. Omitted for people who cannot reply. */
+            chats?: components["schemas"]["TodayChats"];
             /** @description Today and tomorrow, in that order */
             days: components["schemas"]["TodayDay"][] | null;
             /** @description Undated drafts, most recently changed first. Omitted for people who cannot edit. */
@@ -19671,6 +20037,12 @@ export interface components {
             /** Format: int64 */
             reached: number;
             title: string;
+        };
+        TodayChats: {
+            /** @description What someone chose to come back to first, then the oldest */
+            items: components["schemas"]["Conversation"][] | null;
+            /** Format: int64 */
+            total: number;
         };
         TodayCount: {
             /** @description One number per local day, oldest first */
@@ -20768,6 +21140,10 @@ export interface components {
             name?: string;
             /** Format: int64 */
             revision?: number;
+        };
+        Waiting: {
+            conversation_id?: string;
+            item_id?: string;
         };
         WebsiteColor: {
             /** @description The site's own name for the color, when it has one */
@@ -41159,6 +41535,278 @@ export interface operations {
             };
         };
     };
+    "get-person": {
+        parameters: {
+            query: {
+                workspace_id: string;
+                /** @description A comment, mention or review they wrote. Send this or conversation_id. */
+                item_id?: string;
+                /** @description A direct conversation with them */
+                conversation_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonFound"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-regulars": {
+        parameters: {
+            query: {
+                workspace_id: string;
+                /** @description The last days to count, today included. Zero counts everything stored. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegularPeople"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-person-history": {
+        parameters: {
+            query: {
+                workspace_id: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                person_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["History"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "set-person-note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPersonNoteInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonNote"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "generate-post": {
         parameters: {
             query?: never;
@@ -47828,6 +48476,77 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "search-workspace": {
+        parameters: {
+            query: {
+                workspace_id: string;
+                /** @description Words to look for. Every word must match the start of a word. Accents and case do not matter. Quotes ask for a phrase and a minus leaves a word out. */
+                q: string;
+                /** @description Only these kinds. Repeat or separate with commas. */
+                kind?: ("post" | "message" | "note" | "link" | "media" | "account")[] | null;
+                /** @description Only posts, messages and accounts of this network */
+                platform?: string;
+                /** @description Only what happened at or after this time */
+                from?: string;
+                /** @description Only what happened before this time */
+                before?: string;
+                sort?: "best" | "newest";
+                /** @description Results in each group */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Findings"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

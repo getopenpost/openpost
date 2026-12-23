@@ -28,6 +28,13 @@ export function isQuickNoteShortcut(event: KeyboardEvent) {
 	return !event.repeat && !event.isComposing && eventMatchesShortcut(event, QUICK_NOTE_SHORTCUT);
 }
 
+/** Say it instead: in the text field on the page, or in a new note. */
+export const VOICE_NOTE_SHORTCUT = 'mod+alt+v';
+
+export function isVoiceNoteShortcut(event: KeyboardEvent) {
+	return !event.repeat && !event.isComposing && eventMatchesShortcut(event, VOICE_NOTE_SHORTCUT);
+}
+
 /**
  * The result is wrapped in Unicode left-to-right isolates so `⌘K` never
  * reorders to `K⌘` inside right-to-left text such as Arabic tooltips.

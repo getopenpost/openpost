@@ -52,6 +52,7 @@ test("the Inbox says who someone is, opens their history and keeps a note", asyn
   await page.keyboard.press("Enter");
   await expect(strip).toContainText("Collects the blue glaze.");
   await page.reload();
+  await page.locator(`[data-inbox-row="${latest}"]`).click();
   await expect(strip).toContainText("Collects the blue glaze.");
 
   await page

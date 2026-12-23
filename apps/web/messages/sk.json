@@ -1785,7 +1785,6 @@
 	"compose_image_fit_failed": "Obrázok sa nepodarilo prispôsobiť limitom siete. Vyberte iný obrázok alebo ho najprv upravte.",
 	"common_preparing_image": "Obrázok sa pripravuje…",
 	"compose_image_fit_success": "Obrázok bol prispôsobený tomuto účtu. Originál zostal zachovaný.",
-	"compose_image_optimized": "Obrázok bol optimalizovaný bez straty kvality. Originál zostal zachovaný.",
 	"compose_image_original": "Použiť pôvodný obrázok {number}",
 	"compose_image_size_limit": "Obrázok má {size}, maximum je {limit}. Pre tento účet zmeňte jeho veľkosť alebo ho nahraďte.",
 	"compose_edit_media": "Upraviť médiá",

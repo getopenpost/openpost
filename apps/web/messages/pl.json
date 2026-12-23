@@ -2644,7 +2644,6 @@
 	"compose_image_fit_failed": "Nie udało się dopasować obrazu do limitów sieci. Wybierz inny obraz lub najpierw go edytuj.",
 	"common_preparing_image": "Przygotowywanie obrazu…",
 	"compose_image_fit_success": "Dopasowano obraz do tego konta. Zachowano oryginał.",
-	"compose_image_optimized": "Zoptymalizowano obraz bez utraty jakości. Zachowano oryginał.",
 	"compose_image_original": "Użyj oryginalnego obrazu {number}",
 	"compose_image_size_limit": "Obraz ma rozmiar {size}, a maksimum to {limit}. Zmniejsz go lub zastąp innym dla tego konta.",
 	"compose_edit_media": "Edytuj multimedia",

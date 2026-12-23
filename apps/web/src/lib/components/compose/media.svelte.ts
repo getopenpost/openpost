@@ -520,7 +520,6 @@ export class ComposerMedia {
 								result.id,
 								this.mediaAltTexts.get(id)!
 							);
-						this.imagePreparationNotice = m.compose_image_optimized();
 					}
 				} catch {
 					if (controller.signal.aborted) return null;
@@ -649,17 +648,17 @@ export class ComposerMedia {
 			const sizeOnly = (resolved.issues ?? [])
 				.filter((issue) => issue.media_id === mediaId && issue.code.startsWith('media_'))
 				.every((issue) => issue.code === 'media_size');
+			const lossless = optimized && optimized.size <= maxBytes && sizeOnly ? optimized : null;
 			const result =
-				optimized && optimized.size <= maxBytes && sizeOnly
-					? optimized
-					: await fitStoredImage({
-							mediaId: this.imagePreparationInput(mediaId),
-							accountId: account.id,
-							outputProfile: resolved.output_profile,
-							settings: this.host.settingsForAccount(account),
-							altText: alt,
-							signal: controller.signal
-						});
+				lossless ??
+				(await fitStoredImage({
+					mediaId: this.imagePreparationInput(mediaId),
+					accountId: account.id,
+					outputProfile: resolved.output_profile,
+					settings: this.host.settingsForAccount(account),
+					altText: alt,
+					signal: controller.signal
+				}));
 			await this.hydrateMediaMetadata(workspaceId, [result.id], true);
 			if (
 				!this.host.saveMutationViewIsCurrent(session, generation, workspaceId) ||
@@ -711,8 +710,11 @@ export class ComposerMedia {
 			this.host.validationIssues = [];
 			this.host.scheduleAutoSave();
 			this.host.scheduleCapabilityResolve();
+			// Same pixels in a smaller file is nothing anyone has to know.
 			this.imagePreparationNotice =
-				this.host.activeVariantAccountId === account.id ? m.compose_image_fit_success() : '';
+				!lossless && this.host.activeVariantAccountId === account.id
+					? m.compose_image_fit_success()
+					: '';
 			return { status: 'fitted', id: result.id };
 		} catch (cause) {
 			if (

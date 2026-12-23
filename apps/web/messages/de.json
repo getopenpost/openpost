@@ -2580,7 +2580,6 @@
 	"compose_image_fit_failed": "Das Bild konnte nicht an die Netzwerkgrenzen angepasst werden. Wähle ein anderes Bild oder bearbeite es zuerst.",
 	"common_preparing_image": "Bild wird vorbereitet…",
 	"compose_image_fit_success": "Bild für dieses Konto angepasst. Das Original bleibt erhalten.",
-	"compose_image_optimized": "Bild ohne Qualitätsverlust optimiert. Das Original bleibt erhalten.",
 	"compose_image_original": "Originalbild {number} verwenden",
 	"compose_image_size_limit": "Das Bild ist {size} groß; maximal erlaubt sind {limit}. Verkleinere oder ersetze es für dieses Konto.",
 	"compose_edit_media": "Medien bearbeiten",

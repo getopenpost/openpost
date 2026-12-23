@@ -2580,7 +2580,6 @@
 	"compose_image_fit_failed": "이미지를 네트워크 제한에 맞출 수 없습니다. 다른 이미지를 선택하거나 먼저 편집하세요.",
 	"common_preparing_image": "이미지 준비 중…",
 	"compose_image_fit_success": "이 계정용으로 이미지를 맞췄습니다. 원본은 보관됩니다.",
-	"compose_image_optimized": "화질 손실 없이 이미지를 최적화했습니다. 원본은 보관됩니다.",
 	"compose_image_original": "원본 이미지 {number} 사용",
 	"compose_image_size_limit": "이미지 크기는 {size}이며 최대 크기는 {limit}입니다. 이 계정용 이미지 크기를 줄이거나 다른 이미지로 교체하세요.",
 	"compose_edit_media": "미디어 편집",

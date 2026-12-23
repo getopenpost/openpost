@@ -6,9 +6,6 @@ import {
 	type PublicationInvalidationBatch,
 	type PublicationInvalidationRequest
 } from '#lib/publication-invalidation.ts';
-import type { components } from '#lib/api/types.js';
-
-export type RepurposeHandoff = components['schemas']['RepurposeSource'];
 
 const publicationRefreshDebounceMS = 2_500;
 
@@ -32,7 +29,6 @@ export class UIState {
 		at: number;
 	} | null>(null);
 	pendingPrompt = $state<PendingPrompt | null>(null);
-	pendingRepurposeHandoff = $state.raw<RepurposeHandoff | null>(null);
 	/** Files dropped on another page. The composer that opens next takes them once. */
 	pendingComposerFiles: File[] = [];
 	isFeedbackOpen = $state(false);
@@ -55,16 +51,6 @@ export class UIState {
 
 	clearPrompt() {
 		this.pendingPrompt = null;
-	}
-
-	setRepurposeHandoff(handoff: RepurposeHandoff) {
-		this.pendingRepurposeHandoff = handoff;
-	}
-
-	consumeRepurposeHandoff(handoffID: string) {
-		if (this.pendingRepurposeHandoff?.handoff_id === handoffID) {
-			this.pendingRepurposeHandoff = null;
-		}
 	}
 
 	// The layout swaps the whole app shell for a loader on workspace switches,

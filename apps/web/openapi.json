@@ -1453,25 +1453,6 @@
 				"required": ["unit", "aggregation"],
 				"type": "object"
 			},
-			"Angle": {
-				"additionalProperties": false,
-				"properties": {
-					"approach": {
-						"type": "string"
-					},
-					"id": {
-						"type": "string"
-					},
-					"label": {
-						"type": "string"
-					},
-					"thesis": {
-						"type": "string"
-					}
-				},
-				"required": ["id", "label", "thesis", "approach"],
-				"type": "object"
-			},
 			"AngleOption": {
 				"additionalProperties": false,
 				"properties": {
@@ -16419,23 +16400,11 @@
 			"Opportunity": {
 				"additionalProperties": false,
 				"properties": {
-					"angles": {
-						"items": {
-							"$ref": "#/components/schemas/Angle"
-						},
-						"type": ["array", "null"]
-					},
 					"hook": {
 						"type": "string"
 					},
 					"id": {
 						"type": "string"
-					},
-					"platform_treatments": {
-						"items": {
-							"$ref": "#/components/schemas/PlatformTreatment"
-						},
-						"type": ["array", "null"]
 					},
 					"signal_date": {
 						"type": "string"
@@ -16450,16 +16419,7 @@
 						"type": "string"
 					}
 				},
-				"required": [
-					"id",
-					"title",
-					"why_it_fits",
-					"why_now",
-					"signal_date",
-					"hook",
-					"angles",
-					"platform_treatments"
-				],
+				"required": ["id", "title", "why_it_fits", "why_now", "signal_date", "hook"],
 				"type": "object"
 			},
 			"OptimizeMediaImageOutputBody": {
@@ -17528,28 +17488,6 @@
 					}
 				},
 				"required": ["workspace_id", "items"],
-				"type": "object"
-			},
-			"PlatformTreatment": {
-				"additionalProperties": false,
-				"properties": {
-					"format": {
-						"type": "string"
-					},
-					"media": {
-						"type": "string"
-					},
-					"objective": {
-						"type": "string"
-					},
-					"platform": {
-						"type": "string"
-					},
-					"rationale": {
-						"type": "string"
-					}
-				},
-				"required": ["platform", "objective", "format", "rationale", "media"],
 				"type": "object"
 			},
 			"Policy": {
@@ -62670,7 +62608,7 @@
 		},
 		"/publication-opportunities/discover": {
 			"post": {
-				"description": "Starts a background search for tailored idea cards with selectable angles and platform treatments and returns at once. Poll GET /publication-opportunities/discover/{id} until it is ready. It never drafts or publishes a post.",
+				"description": "Starts a background search for post ideas that fit the voice and platforms and returns at once. Poll GET /publication-opportunities/discover/{id} until it is ready. It never drafts or publishes a post.",
 				"operationId": "discover-publication-opportunities",
 				"parameters": [
 					{

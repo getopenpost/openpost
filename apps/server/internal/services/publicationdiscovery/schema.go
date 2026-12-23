@@ -13,45 +13,20 @@ func discoveryResponseSchema(input Input, webSearch bool) *ai.JSONSchema {
 			"properties": map[string]any{
 				"opportunities": map[string]any{
 					"type": "array", "minItems": 1, "maxItems": input.Limit,
-					"items": discoveryOpportunitySchema(input.Platforms, webSearch),
+					"items": discoveryOpportunitySchema(webSearch),
 				},
 			},
 		},
 	}
 }
 
-func discoveryOpportunitySchema(platforms []string, webSearch bool) map[string]any {
-	required := []string{"title", "why_it_fits", "why_now", "hook", "angles", "platform_treatments"}
+func discoveryOpportunitySchema(webSearch bool) map[string]any {
+	required := []string{"title", "why_it_fits", "why_now", "hook"}
 	properties := map[string]any{
 		"title":       boundedDiscoveryString(maxOpportunityTitle),
 		"why_it_fits": boundedDiscoveryString(maxOpportunityReason),
 		"why_now":     boundedDiscoveryString(maxOpportunityReason),
 		"hook":        boundedDiscoveryString(maxHookCharacters),
-		"angles": map[string]any{
-			"type": "array", "minItems": minAngles, "maxItems": maxAngles,
-			"items": map[string]any{
-				"type":                 "object",
-				"additionalProperties": false,
-				"required":             []string{"label", "thesis", "approach"},
-				"properties": map[string]any{
-					"label": boundedDiscoveryString(maxAngleLabel), "thesis": boundedDiscoveryString(maxAngleText),
-					"approach": boundedDiscoveryString(maxAngleText),
-				},
-			},
-		},
-		"platform_treatments": map[string]any{
-			"type": "array", "minItems": len(platforms), "maxItems": len(platforms),
-			"items": map[string]any{
-				"type":                 "object",
-				"additionalProperties": false,
-				"required":             []string{"platform", "objective", "format", "rationale", "media"},
-				"properties": map[string]any{
-					"platform":  map[string]any{"type": "string", "enum": platforms},
-					"objective": boundedDiscoveryString(maxTreatmentText), "format": boundedDiscoveryString(maxTreatmentText),
-					"rationale": boundedDiscoveryString(maxTreatmentText), "media": boundedDiscoveryString(maxTreatmentText),
-				},
-			},
-		},
 	}
 	if webSearch {
 		required = append(required, "signal_date", "sources")

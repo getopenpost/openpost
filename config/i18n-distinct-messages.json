@@ -116,7 +116,6 @@
   "Gap": ["video_editor_bento_gap", "video_editor_edit_preview_gap_label"],
   "Grid": ["publication_view_grid", "video_editor_background_preset_pattern_grid"],
   "Group": ["image_editor_group", "image_editor_layer_type_group"],
-  "Ideate": ["compose_ai_build", "compose_ai_ideate"],
   "Impersonate {user}": [
     "settings_instance_impersonate_user",
     "settings_instance_impersonation_title"

@@ -90,7 +90,7 @@ func (handler *PublicationDiscoveryHandler) RegisterRoutes(api huma.API) {
 		Method:        http.MethodPost,
 		Path:          publicationDiscoveryPath,
 		Summary:       "Discover current content opportunities",
-		Description:   "Starts a background search for tailored idea cards with selectable angles and platform treatments and returns at once. Poll GET /publication-opportunities/discover/{id} until it is ready. It never drafts or publishes a post.",
+		Description:   "Starts a background search for post ideas that fit the voice and platforms and returns at once. Poll GET /publication-opportunities/discover/{id} until it is ready. It never drafts or publishes a post.",
 		Tags:          []string{publicationDiscoveryTag},
 		DefaultStatus: http.StatusAccepted,
 		Errors:        []int{400, 401, 403, 409, 429, 503},

@@ -49,13 +49,6 @@ type Input struct {
 	Limit              int                        `json:"limit,omitempty" minimum:"1" maximum:"8" default:"6" doc:"Maximum opportunity cards to return"`
 }
 
-type Angle struct {
-	ID       string `json:"id"`
-	Label    string `json:"label"`
-	Thesis   string `json:"thesis"`
-	Approach string `json:"approach"`
-}
-
 type SourceCitation struct {
 	Title       string `json:"title"`
 	URL         string `json:"url"`
@@ -65,26 +58,16 @@ type SourceCitation struct {
 	Primary     bool   `json:"primary"`
 }
 
-type PlatformTreatment struct {
-	Platform  string `json:"platform"`
-	Objective string `json:"objective"`
-	Format    string `json:"format"`
-	Rationale string `json:"rationale"`
-	Media     string `json:"media"`
-}
-
 // Opportunity contains planning material only. Hook is a short preview, not a
-// publishable post. Selecting an angle supplies context to the normal Builder.
+// publishable post. The person picks an idea and the Builder writes it.
 type Opportunity struct {
-	ID                 string              `json:"id"`
-	Title              string              `json:"title"`
-	WhyItFits          string              `json:"why_it_fits"`
-	WhyNow             string              `json:"why_now"`
-	SignalDate         string              `json:"signal_date"`
-	Hook               string              `json:"hook"`
-	Angles             []Angle             `json:"angles"`
-	Sources            []SourceCitation    `json:"-"`
-	PlatformTreatments []PlatformTreatment `json:"platform_treatments"`
+	ID         string           `json:"id"`
+	Title      string           `json:"title"`
+	WhyItFits  string           `json:"why_it_fits"`
+	WhyNow     string           `json:"why_now"`
+	SignalDate string           `json:"signal_date"`
+	Hook       string           `json:"hook"`
+	Sources    []SourceCitation `json:"-"`
 }
 
 type DiscoveryResult struct {

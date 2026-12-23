@@ -127,6 +127,19 @@ Set both the minimum and maximum quantity to `1` on every Paddle plan price. Ope
 
 Webhooks may be duplicated or arrive out of order. The worker therefore retrieves the current Paddle customer, subscription, or completed transaction before writing local mirrors. Event `occurred_at` is retained for delivery audit, but it never overrides a newer canonical subscription snapshot. The subscription mirror applies only a strictly newer Paddle `updated_at` value; an identical snapshot is an idempotent no-op, and conflicting payloads with the same provider version fail closed.
 
+## Changing plan or billing period
+
+`POST /api/v1/organizations/{id}/billing/plan/preview` and `POST /api/v1/organizations/{id}/billing/plan` move the existing Paddle subscription to another catalogue price. Both require an organization owner or admin and live in `billing/plan_change.go`. The service reads the current subscription from Paddle first, so a late webhook cannot decide the outcome.
+
+- A trial uses `do_not_bill`, the only mode Paddle accepts there. The trial end stays the same and the new price starts with the first payment.
+- An active plan uses `prorated_immediately` with `prevent_change`, so a declined payment leaves the plan as it was. Credit larger than the charge goes to the customer's Paddle balance, pays later bills, and is not refunded.
+- Amounts come from Paddle's preview, never from the catalogue. The change request repeats `due_now` and the currency as `expected_due_now` and `expected_currency`. The service previews again and answers `409 plan_change_amount_changed` when the amount moved by more than a thousandth of the new recurring price, or two of the currency's lowest unit if that is more. That covers unused time shrinking while someone reads the dialog.
+- Refusals are `409` with a stable `plan_change_*` code: same plan, failed payment, scheduled cancellation, about to renew, another change running, declined payment, administrator plan, or a smaller plan that the organization does not fit. Only limits that shrink are checked. People count active members plus open invitations.
+- Paddle allows a change while a cancellation is scheduled but keeps the cancellation, and it cannot clear both in one request. OpenPost refuses; **Don't cancel** in the customer portal removes it.
+- A session advisory lock per organization keeps two changes apart without holding a transaction open while Paddle collects the payment. The returned subscription is reconciled at once. The later webhook is a no-op.
+
+The checkout still fixes the price of a subscription's first snapshot. Once the subscription is bound to its checkout attempt, reconciliation accepts any catalogue price and takes the plan and period from it. The attempt keeps the original choice.
+
 ## Rotating the Paddle API key
 
 Paddle API keys expire after 90 days unless you choose another date or no expiry when you create them. An expired key cannot be extended. Webhooks still arrive because they use a separate secret, but every `billing_paddle_webhook` job fails with `request_error.forbidden` and paid checkouts never gain access. Create the production key without an expiry, or record the date and replace the key before then.

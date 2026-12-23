@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { onDestroy, untrack } from 'svelte';
 	import { createQueries, queryOptions } from '@tanstack/svelte-query';
 	import { publicationBuildQueryOptions, publicationBuildKeys } from '@openpost/query-catalog';
@@ -9,7 +10,7 @@
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent
 	} from '#lib/query/authorization-boundary.ts';
-	import BatchScheduleDialog from '#lib/components/batch-schedule-dialog.svelte';
+	import { ideate } from '#lib/post-builder/ideate.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import {
@@ -66,6 +67,17 @@
 			children.some((query) => query.data?.state === 'queued' || query.data?.state === 'building')
 	);
 	const selected = $derived(concepts.filter((item) => selection[item.id] !== false));
+	/** The chosen posts that are drafts already, which the calendar can place. */
+	const saved = $derived(
+		selected.flatMap((item) => {
+			const child = children[concepts.indexOf(item)]?.data;
+			return child?.state === 'committed' && child.publication_id ? [child.publication_id] : [];
+		})
+	);
+	function planSaved() {
+		ideate.open = false;
+		void goto(resolveAppPath(`/calendar?plan=${saved.join(',')}`));
+	}
 	const storageKey = $derived(
 		`openpost:series:${$auth.user?.id}:${build.workspace_id}:${build.id}`
 	);
@@ -303,13 +315,8 @@
 				!selected.some((item) => children[concepts.indexOf(item)]?.data?.state === 'ready')}
 			>{m.series_save_selected()}</Button
 		>
-		<BatchScheduleDialog
-			workspaceId={build.workspace_id}
-			publicationIds={selected.flatMap((item) => {
-				const child = children[concepts.indexOf(item)]?.data;
-				return child?.state === 'committed' && child.publication_id ? [child.publication_id] : [];
-			})}
-			disabled={busy}
-		/>
+		<Button disabled={busy || !saved.length} onclick={planSaved}
+			>{m.calendar_plan_draft_action()}</Button
+		>
 	</div>
 </section>

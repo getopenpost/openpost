@@ -61,7 +61,9 @@ export function announcePlan(
 	draft: PlannableDraft,
 	planned: Publication,
 	scheduledAt: string,
-	timeZone: string
+	timeZone: string,
+	/** Where the page keeps its own way back. */
+	undo?: () => void
 ) {
 	const session = captureQueryMutationSession();
 	const previous = draft.scheduledAt;
@@ -77,6 +79,7 @@ export function announcePlan(
 			actionLabel: canUndo ? m.common_undo() : undefined,
 			onAction: () => {
 				if (!queryMutationSessionIsCurrent(session)) return;
+				if (undo) return undo();
 				planDraft({ ...draft, revision: planned.revision, scheduledAt }, previous, timeZone).catch(
 					(cause) => showToast(toUserMessage(cause, m.calendar_plan_draft_failed()), 'error')
 				);

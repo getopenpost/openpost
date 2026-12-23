@@ -112,8 +112,6 @@
 				{...props}
 				tabindex="-1"
 				id={'scratch-' + item.id}
-				draggable="true"
-				ondragstart={(event) => event.dataTransfer?.setData('application/x-openpost-note', item.id)}
 				class="group/item relative flex min-w-0 scroll-mb-28 flex-col overflow-hidden rounded-xl border bg-card text-start text-card-foreground transition-colors hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
 			>
 				{#if pictures.length}

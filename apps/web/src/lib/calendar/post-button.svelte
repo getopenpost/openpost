@@ -39,14 +39,20 @@
 	aria-label={itemName(item)}
 	aria-describedby={`calendar-post-${item.id}`}
 	aria-keyshortcuts={item.movable
-		? 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown'
+		? `Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown${item.plan ? ' L Delete' : ''}`
 		: undefined}
+	aria-haspopup={item.plan ? 'menu' : undefined}
+	disabled={Boolean(item.plan) && !item.movable}
 	aria-busy={view.saving(item) || undefined}
 	onpointerdown={(event) => view.drag.press(event, item)}
-	onkeydown={(event) => view.drag.keydown(event, item)}
+	onkeydown={(event) => {
+		if (item.plan) view.plan?.keydown(event, item);
+		if (!event.defaultPrevented) view.drag.keydown(event, item);
+	}}
 	onblur={() => view.drag.blur(item)}
 	ondragstart={(event) => event.preventDefault()}
-	onclick={() => view.open(item)}
+	onclick={(event) =>
+		item.plan ? view.plan?.openGhost(item, event.currentTarget) : view.open(item)}
 >
 	<PostChip {item} {variant} time={view.time(item)} workspaceColor={view.workspaceColor(item)} />
 	<span class="sr-only" id={`calendar-post-${item.id}`}>{view.describe(item)}</span>

@@ -23,6 +23,11 @@ export function weekDays(date: CalendarDate, weekStart: number, today: CalendarD
 	return daysFrom(startOfWeek(date, weekStart), 1, today, null);
 }
 
+/** Seven days from any day, for a plan that starts today. */
+export function rollingDays(first: CalendarDate, today: CalendarDate) {
+	return daysFrom(first, 1, today, null);
+}
+
 /**
  * Only the weeks the month touches. When today sits in the last of them the next week follows, so
  * the end of a month still shows what is coming.

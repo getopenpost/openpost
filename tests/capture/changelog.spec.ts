@@ -272,61 +272,30 @@ test("review-feedback", async ({ page, request }) => {
   });
 });
 
-test("draft-dates", async ({ page, request }) => {
-  const { token, workspace, posts } = await studioDrafts(request);
-  // Sample accounts have no provider credentials. Only the preview response is simulated.
-  await page.route("**/api/v1/publications/batch-schedule/preview", (route) => {
-    const { publication_ids, start_date, interval_days } = route.request().postDataJSON();
-    expect(interval_days).toBe(3);
-    const date = new Date(start_date + "T10:00:00Z");
-    const items = publication_ids.map((id: string) => {
-      const post = posts.find((p) => p.id === id);
-      if (!post) throw new Error("Missing sample draft");
-      const scheduled_at = date.toISOString();
-      date.setUTCDate(date.getUTCDate() + interval_days);
-      return {
-        publication_id: id,
-        expected_revision: post.revision,
-        title: post.title,
-        scheduled_at,
-        preserved: false,
-      };
-    });
-    return route.fulfill({ json: { timezone: "UTC", items } });
-  });
-  await selectDrafts(page, token, workspace);
-  await page.getByRole("button", { name: "Schedule selected" }).click();
-  const dialog = page.getByRole("dialog", { name: "Schedule drafts" });
-  const days = dialog.getByLabel("Days between posts");
-  await expect(days).toBeVisible();
-  await record(page, async () => {
-    await days.focus();
-    await days.press("ArrowUp");
-    await page.waitForTimeout(550);
-    await days.press("ArrowUp");
-    await page.waitForTimeout(950);
-    await dialog.getByRole("button", { name: "Preview dates" }).click();
-    await expect(dialog.getByRole("button", { name: "Schedule selected posts" })).toBeEnabled();
-    await page.waitForTimeout(1100);
-  });
-});
-
-test("spread-drafts", async ({ page, request }) => {
+test("plan-my-week", async ({ page, request }) => {
   const { token, workspace } = await studioDrafts(request);
-  await selectDrafts(page, token, workspace);
-  await page.getByRole("button", { name: "Schedule selected" }).click();
-  const dialog = page.getByRole("dialog", { name: "Schedule drafts" });
-  const days = dialog.getByLabel("Days between posts");
-  await expect(days).toBeVisible();
-  await record(page, async () => {
-    await days.focus();
-    for (let step = 0; step < 3; step++) {
-      await page.waitForTimeout(900);
-      await days.press("ArrowUp");
-    }
-    await page.waitForTimeout(1500);
+  // Sample accounts have no provider credentials. Only the check before scheduling is simulated.
+  await page.route("**/api/v1/publications/batch-schedule/preview", async (route) => {
+    const response = await route.fetch();
+    const preview = await response.json();
+    for (const item of preview.items) delete item.error;
+    await route.fulfill({ response, json: preview });
   });
-  await expect(days).toHaveValue("4");
+  await authenticatePage(page, token);
+  await page.goto("/calendar?workspace_id=" + workspace);
+  const start = page.getByRole("button", { name: "Plan my week", exact: true });
+  await expect(start).toBeEnabled();
+  const bar = page.getByTestId("plan-bar");
+  await record(page, async () => {
+    await page.waitForTimeout(500);
+    await start.click();
+    await expect(bar).toContainText("3 posts on 3 days");
+    await page.waitForTimeout(1600);
+    await bar.getByRole("button", { name: "Shuffle", exact: true }).click();
+    await page.waitForTimeout(1600);
+    await bar.getByRole("button", { name: "Schedule 3 posts", exact: true }).hover();
+    await page.waitForTimeout(700);
+  });
 });
 
 test("workflow-connection", async ({ page, request }) => {

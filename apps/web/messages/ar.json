@@ -7449,7 +7449,6 @@
 	"command_palette_description": "ابحث عن صفحة أو إجراء، ثم اضغط Enter لفتحه.",
 	"command_palette_placeholder": "ابحث في الصفحات والإجراءات والمنشورات…",
 	"command_palette_open": "ابحث أو انتقل إلى…",
-	"command_palette_empty": "لا توجد صفحات أو إجراءات تطابق بحثك.",
 	"command_palette_group_recent": "الأخيرة",
 	"command_palette_group_navigation": "انتقل إلى",
 	"command_palette_posts_calendar": "تقويم المنشورات",

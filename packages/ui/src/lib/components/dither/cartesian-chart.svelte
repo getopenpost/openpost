@@ -2,7 +2,7 @@
 	import './chart.css';
 	import { createFrameLoop, cssColor, MOTION, readDitherCell, subscribeToTheme } from '@openpost/dither/engine';
 	import type { DitherColor } from '@openpost/dither/engine';
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { getUiMessages } from '../../messages.js';
 	import {
 		DIMMED,
@@ -53,6 +53,8 @@
 		activeMarks,
 		summary,
 		marks,
+		overlay,
+		onscrub,
 		ariaLabel,
 		class: className = ''
 	}: {
@@ -78,6 +80,10 @@
 		activeMarks?: Snippet<[number, ChartContext]> | undefined;
 		summary: string;
 		marks: Snippet<[ChartContext]>;
+		/** Drawn over the marks, in plot coordinates. */
+		overlay?: Snippet<[ChartContext]> | undefined;
+		/** The datum under the pointer or keyboard, or null once scrubbing ends. */
+		onscrub?: ((index: number | null) => void) | undefined;
 		ariaLabel?: string | undefined;
 		class?: string;
 	} = $props();
@@ -97,6 +103,8 @@
 
 	$effect(() => {
 		const read = (width: number) => {
+			// A hidden chart reports no width. Keep its last drawing instead of a negative plot.
+			if (width <= 0) return;
 			measured = { baseCell: readDitherCell(root), dpr: window.devicePixelRatio || 1, width };
 		};
 		const observer = new ResizeObserver(([entry]) => {
@@ -142,6 +150,11 @@
 	);
 	const focus = $derived(interactive ? (hoveredSeries ?? lockedSeries) : null);
 	const scrubbing = $derived(scrub?.visible === true);
+	const scrubbed = $derived(scrub?.visible ? scrub.index : null);
+	$effect(() => {
+		const index = scrubbed;
+		untrack(() => onscrub?.(index));
+	});
 	const colorOf = (index: number) => seriesColor(series[index]?.color, index, colors);
 
 	const context = $derived<ChartContext | null>(
@@ -265,6 +278,11 @@
 			scrub = { glide: scrub?.visible === true, index, visible: true };
 		});
 	};
+	// A quick tap ends before the next frame, so a press reads its day at once.
+	const onpointerdown = (event: PointerEvent) => {
+		const left = (event.currentTarget as HTMLElement).getBoundingClientRect().left;
+		if (count > 0) jumpTo(indexAt(event.clientX - left));
+	};
 	const onpointerleave = () => {
 		pointerX = null;
 		cancelAnimationFrame(pointerFrame);
@@ -315,6 +333,7 @@
 		aria-roledescription={interactive ? 'chart' : undefined}
 		aria-describedby={interactive ? `${uid}-keys` : undefined}
 		tabindex={interactive && count > 0 ? 0 : undefined}
+		onpointerdown={interactive ? onpointerdown : undefined}
 		onpointermove={interactive ? onpointermove : undefined}
 		onpointerleave={interactive ? onpointerleave : undefined}
 		onkeydown={interactive ? onkeydown : undefined}
@@ -397,6 +416,7 @@
 						{/each}
 					</g>
 				{/if}
+				{@render overlay?.(context)}
 			</svg>
 		{/if}
 		{#if interactive && tooltip}

@@ -7590,7 +7590,6 @@
 	"command_palette_description": "Wyszukaj stronę lub akcję, a następnie naciśnij Enter, aby ją otworzyć.",
 	"command_palette_placeholder": "Szukaj stron, akcji i postów…",
 	"command_palette_open": "Szukaj lub przejdź do…",
-	"command_palette_empty": "Brak stron lub akcji pasujących do wyszukiwania.",
 	"command_palette_group_recent": "Ostatnie",
 	"command_palette_group_navigation": "Przejdź do",
 	"command_palette_posts_calendar": "Kalendarz postów",

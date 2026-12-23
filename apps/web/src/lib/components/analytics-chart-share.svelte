@@ -4,21 +4,26 @@
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import type { PerformanceChart } from '#lib/analytics-chart.ts';
+	import type { DailyValue } from '#lib/analytics-chart.ts';
 	import { isAbortError } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import AnalyticsPerformanceChart from './analytics-performance-chart.svelte';
 	import InlineNotice from './inline-notice.svelte';
 
 	let {
-		chart,
+		days,
 		title,
+		color,
+		value,
 		range,
 		filename,
 		formatValue
 	}: {
-		chart: PerformanceChart;
+		days: DailyValue[];
 		title: string;
+		color: string;
+		/** The headline number, so the image says what the page says. */
+		value: string;
 		range: string;
 		filename: string;
 		formatValue: (value: number) => string;
@@ -87,13 +92,12 @@
 		{#snippet child({ props })}
 			<Button
 				{...props}
-				variant="outline"
-				size="sm"
+				variant="ghost"
+				size="icon-sm"
 				class="shrink-0"
 				aria-label={m.analytics_chart_share()}
 			>
 				<ThemeIcon role="share" class="size-4" />
-				<span class="hidden sm:inline">{m.analytics_chart_share()}</span>
 			</Button>
 		{/snippet}
 	</Dialog.Trigger>
@@ -139,10 +143,13 @@
 			style="font-family: system-ui, sans-serif; --dither-chart-font: system-ui, sans-serif"
 		>
 			<div class="mb-4 grid grid-cols-[1fr_auto] items-baseline gap-4">
-				<strong class="text-xl wrap-anywhere">{title}</strong>
+				<div class="min-w-0">
+					<p class="text-sm text-muted-foreground">{title}</p>
+					<strong class="text-4xl font-semibold tabular-nums">{value}</strong>
+				</div>
 				<span class="text-sm text-muted-foreground">{range}</span>
 			</div>
-			<AnalyticsPerformanceChart {chart} label={title} {formatValue} interactive={false} />
+			<AnalyticsPerformanceChart {days} label={title} {color} {formatValue} interactive={false} />
 		</div>
 	</div>
 {/if}

@@ -27,16 +27,11 @@ To see visits to your own site, open **Links** or **Clicks**. Learn how to [trac
 
 Open **Analytics** and pick a **Reporting window**: **Month to date**, **Last month**, **7 days**, **30 days**, **90 days**, **Last year**, **All time**, or a **Custom range**.
 
-The headline names the network that led, such as "Threads led visibility with 4.9K, ahead of LinkedIn at 3.8K." Below it, a line counts the period, the accounts, and how many destinations have measurements. Then, from top to bottom:
+The large number is your total for that window, with the change from the window before it. Choose **Visibility**, **Engagement**, or **Followers** to switch the number and its chart. If the window before was not measured, no change is shown.
 
-- **Totals and chart.** **Visibility**, **Engagement**, and **Followers** for the period. Choose a **Chart metric** to plot it day by day, split by network.
-- **Audience by network.** Where your followers are.
-- **Network profile.** Each network compared with your strongest one on every measure.
-- **Account performance.** One row per account, with the leader marked **Top**. Choose a column to sort by it. **Show only this account** narrows the whole page to one account.
-- **Top posts** and **Measured insights.** Your best posts for the period, and what stood out in the numbers. Open one to see the posts behind it.
-- **Post results.** Every published post with its destinations and numbers. **Sort content** by **Visibility**, **Most engagement**, **Most views**, or **Newest**.
-
-Each network keeps the same color in every chart. **Data notes** explains the colors and which numbers are missing.
+- **Chart.** Point at a day, or use the arrow keys, to read it. Each small circle is a day you published. The posts behind the day appear below; choose one to open it. Click a day to keep it, and press **Escape** to go back to the total.
+- **What worked.** Your best posts for the window, each compared with that account's usual post over the last 90 days. The comparison needs at least five other posts. **Show all posts** lists the rest.
+- **By network.** One row per account, with its own small chart. Choose an account to narrow the whole page to it. An account without a number says why.
 
 Open a YouTube channel or video to see its figures. OpenPost leaves YouTube out of combined totals, trends, comparisons and rankings, including in exports.
 
@@ -51,27 +46,24 @@ A post sent to three accounts counts as one post with three destinations. Compar
 
 ## Make another post from a winner
 
-On a post in **Post results**, choose **Repurpose**. OpenPost opens a new composer with a fresh take on that post. Check the accounts and text before you schedule it. On the mobile app, **Repurpose in web app** continues in your browser.
+On a post in **What worked**, open **⋯** and choose **Repurpose**. OpenPost opens a new composer with a fresh take on that post. Check the accounts and text before you schedule it. On the mobile app, **Repurpose in web app** continues in your browser.
 
 ## Share a chart
 
-Choose a metric and date range, then select **Share chart**. Check the preview and choose **Download PNG**. On devices that support file sharing, **Share** opens your device’s share menu. OpenPost creates the image on your device.
+Choose a measure and date range, then select **Share chart**. Check the preview and choose **Download PNG**. On devices that support file sharing, **Share** opens your device’s share menu. OpenPost creates the image on your device.
 
-Charts only include networks with measurements for that metric. YouTube figures stay on individual channels and videos.
+Charts only include networks with measurements for that measure. YouTube figures stay on individual channels and videos.
 
 ## Export the numbers
 
-Choose **Export** to download the data for the current reporting window.
+Choose **Export** to download the reporting window and accounts on the page.
 
 - **Format.** **CSV** for spreadsheets, **Excel (with charts)** for a ready-made report, or **JSON** for scripts.
-- **Table.** For CSV and JSON, choose the grouped **Report**, **Posts**, **Accounts**, or **Daily trends**. Excel includes all of them.
 - **Group rows by** **Each post**, **Day**, **Week**, **Month**, **Account**, or **Platform**.
-- **Timezone** decides which day a post belongs to. Daily trend rows always use UTC days, like the charts.
-- **Post metric columns** picks the columns. Leave it empty to include every measured metric.
 
-Then choose **Download**. A blank cell means the number is missing or cannot be added up, such as an average. It is not zero.
+Days follow the workspace timezone. Choose **Download**. A blank cell means the number is missing or cannot be added up, such as an average. It is not zero.
 
-Scripts can fetch the same export from the API. See the [API reference](/api-reference).
+Scripts can fetch other tables, such as daily trends, and pick columns through the API. See the [API reference](/api-reference).
 
 ## Keep it up to date
 

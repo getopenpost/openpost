@@ -1,102 +1,139 @@
 import type { components } from '#lib/api/types.js';
-import { networkColor, OTHER_NETWORK_COLOR } from '#lib/network-colors.ts';
-import { getPlatformKey, getPlatformName } from '#lib/utils.ts';
 import { workspaceDateKeyFromISO } from '#lib/components/compose/schedule-timezone.ts';
 
-type DailyPoint = components['schemas']['DailyBreakdownPoint'];
-type FollowerPoint = components['schemas']['SeriesPoint'];
-type Account = Pick<components['schemas']['AccountOverview'], 'platform' | 'follower_series'>;
-export type ChartMetric = 'followers' | 'engagement' | 'visibility';
+type Schemas = components['schemas'];
+export type AnalyticsMeasure = 'visibility' | 'engagement' | 'followers';
 
-type Row = { label: string; values: number[] };
-type Series = { label: string; color: string; value: (row: Row) => number };
-export type PerformanceChart = {
-	metric: ChartMetric;
-	rows: Row[];
-	series: [Series, ...Series[]];
+/** Each measure keeps one theme chart colour on its tab, chart and network lines. */
+export const measureColor: Record<AnalyticsMeasure, string> = {
+	visibility: 'var(--chart-1)',
+	engagement: 'var(--chart-2)',
+	followers: 'var(--chart-3)'
+};
+export type TimelinePost = Schemas['TimelinePost'];
+
+/** One Workspace day of a measure. A day the networks did not report stays at 0, unmeasured. */
+export type DailyValue = { date: string; label: string; value: number; measured: boolean };
+
+/** What moved a number: a post, or an account when the measure is followers. */
+export type Mover = {
+	key: string;
+	label: string;
+	platforms: string[];
+	publicationId: string;
+	value: number;
 };
 
-const namedLimit = 4;
+type Trends = Partial<Pick<Schemas['TrendSeries'], AnalyticsMeasure>>;
+type FollowerPoint = Schemas['SeriesPoint'];
 
-/** The live chart and its image only need network names and measured values. */
-export function performanceChart(
-	metric: ChartMetric,
-	points: DailyPoint[],
-	followers: FollowerPoint[],
-	accounts: Account[],
-	formatDate: (date: string) => string,
-	otherLabel: string
-): PerformanceChart | null {
-	if (metric === 'followers') {
-		// The server combines the selected accounts with carry-forward, excluding YouTube.
-		const names = [
-			...new Set(
-				accounts
-					.filter((account) => account.follower_series?.length)
-					.map((account) => getPlatformKey(account.platform))
-					.filter((key) => key && key !== 'youtube')
-			)
-		];
-		if (followers.length < 2 || !names.length) return null;
-		const labels = names.slice(0, namedLimit).map(getPlatformName);
-		if (names.length > namedLimit) labels.push(otherLabel);
-		return {
-			metric,
-			rows: followers.map(({ date, value }) => ({
-				label: formatDate(date),
-				values: [value]
-			})),
-			series: [
-				{
-					label: labels.join(' · '),
-					color: 'green',
-					value: (row) => row.values[0]
-				}
-			]
-		};
-	}
+const DAY = 86_400_000;
+const dayTime = (date: string) => Date.parse(`${date}T00:00:00Z`);
 
-	const totals = new Map<string, number>();
-	const days = points.map(({ date, items }) => {
-		const values = new Map<string, number>();
-		for (const item of items ?? []) {
-			const key = getPlatformKey(item.platform);
-			if (!key || key === 'youtube' || !Number.isFinite(item.value) || item.value <= 0) continue;
-			values.set(key, (values.get(key) ?? 0) + item.value);
-			totals.set(key, (totals.get(key) ?? 0) + item.value);
-		}
-		return { date, values };
-	});
-	const ranked = [...totals].sort((a, b) => b[1] - a[1]).map(([key]) => key);
-	const named = ranked.slice(0, namedLimit);
-	const series = named.map((key, index): Series => ({
-		label: getPlatformName(key),
-		color: networkColor(key),
-		value: (row) => row.values[index]
-	}));
-	if (ranked.length > namedLimit) {
-		series.push({
-			label: otherLabel,
-			color: OTHER_NETWORK_COLOR,
-			value: (row) => row.values[namedLimit]
+/** Every day from the first measurement to the last, so the axis keeps true distances. */
+export function dailyValues(
+	measure: AnalyticsMeasure,
+	trends: Trends | undefined,
+	followers: FollowerPoint[] | null | undefined,
+	formatDate: (date: string) => string
+): DailyValue[] {
+	const points = (measure === 'followers' ? followers : trends?.[measure]) ?? [];
+	const first = points[0];
+	const last = points.at(-1);
+	if (!first || !last) return [];
+	const known = new Map(points.map(({ date, value }) => [date, value]));
+	const days: DailyValue[] = [];
+	let carried = first.value;
+	for (let time = dayTime(first.date); time <= dayTime(last.date); time += DAY) {
+		const date = new Date(time).toISOString().slice(0, 10);
+		const value = known.get(date);
+		// An audience does not vanish on a day without a reading; gained views do not appear.
+		if (measure === 'followers') carried = value ?? carried;
+		days.push({
+			date,
+			label: formatDate(date),
+			value: value ?? (measure === 'followers' ? carried : 0),
+			measured: value !== undefined
 		});
 	}
-	const [first, ...rest] = series;
-	if (!first) return null;
-	const rows = days.map(({ date, values }) => {
-		const row = series.map(() => 0);
-		for (const [key, count] of values) {
-			const index = named.indexOf(key);
-			row[index < 0 ? namedLimit : index] += count;
+	return days;
+}
+
+/** The posts or accounts that raised a measure, largest first, on one day or over the whole range. */
+export function moversOf(
+	measure: AnalyticsMeasure,
+	trends: Trends | undefined,
+	date: string | null
+): Mover[] {
+	const movers = new Map<string, Mover>();
+	for (const point of trends?.[measure] ?? []) {
+		if (date && point.date !== date) continue;
+		for (const item of point.items ?? []) {
+			const key = (measure === 'followers' ? item.account_id : item.publication_id) || item.key;
+			const mover = movers.get(key) ?? {
+				key,
+				label: item.label,
+				platforms: [],
+				publicationId: measure === 'followers' ? '' : (item.publication_id ?? ''),
+				value: 0
+			};
+			mover.value += item.value;
+			if (!mover.platforms.includes(item.platform)) mover.platforms.push(item.platform);
+			movers.set(key, mover);
 		}
-		return { label: formatDate(date), values: row };
-	});
-	return { metric, rows, series: [first, ...rest] };
+	}
+	return [...movers.values()]
+		.filter((mover) => mover.value > 0)
+		.toSorted((left, right) => right.value - left.value);
+}
+
+/** Each account's own values on the chart's days. Accounts without a measurement are absent. */
+export function accountDays(
+	measure: AnalyticsMeasure,
+	trends: Trends | undefined,
+	accounts: Pick<Schemas['AccountOverview'], 'id' | 'follower_series'>[],
+	days: DailyValue[]
+): Map<string, number[]> {
+	const result = new Map<string, number[]>();
+	const indexOf = new Map(days.map(({ date }, index) => [date, index]));
+	if (measure === 'followers') {
+		for (const { id, follower_series } of accounts) {
+			if (!follower_series?.length) continue;
+			const known = new Map(follower_series.map(({ date, value }) => [date, value]));
+			let carried = follower_series[0]!.value;
+			result.set(
+				id,
+				days.map(({ date }) => (carried = known.get(date) ?? carried))
+			);
+		}
+		return result;
+	}
+	for (const point of trends?.[measure] ?? []) {
+		const index = indexOf.get(point.date);
+		if (index === undefined) continue;
+		for (const item of point.items ?? []) {
+			if (!item.account_id) continue;
+			const values = result.get(item.account_id) ?? days.map(() => 0);
+			values[index]! += item.value;
+			result.set(item.account_id, values);
+		}
+	}
+	return result;
+}
+
+/** Posts by the Workspace day they were published on. */
+export function postsByDay(posts: TimelinePost[], timezone: string): Map<string, TimelinePost[]> {
+	const days = new Map<string, TimelinePost[]>();
+	for (const post of posts) {
+		const date = workspaceDateKeyFromISO(post.published_at, timezone);
+		if (date) days.set(date, [...(days.get(date) ?? []), post]);
+	}
+	return days;
 }
 
 /** Custom dates are inclusive. Presets end at the overview snapshot, in Workspace time. */
 export function chartRange(
-	overview: Pick<components['schemas']['Overview'], 'range_start' | 'generated_at'>,
+	overview: Pick<Schemas['Overview'], 'range_start' | 'generated_at'>,
 	from: string,
 	to: string,
 	timezone: string

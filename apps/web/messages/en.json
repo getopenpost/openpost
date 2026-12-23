@@ -8017,7 +8017,6 @@
 	"command_palette_placeholder": "Search posts, people, pages and actions…",
 	"command_palette_compact": "Pages, actions, posts…",
 	"command_palette_open": "Search or jump to…",
-	"command_palette_empty": "Nothing matches your search.",
 	"command_palette_group_recent": "Recent",
 	"command_palette_group_navigation": "Go to",
 	"command_palette_posts_calendar": "Posts calendar",
@@ -8300,7 +8299,6 @@
 	"theme_studio_workspace_admin_only": "Only this workspace's admins can change its theme.",
 	"theme_studio_workspace_theme": "Theme for {workspace}",
 	"theme_studio_workspaces_description": "Everyone in a workspace sees its theme, clients included.",
-	"compose_account_settings_scope": "Applies to this account only.",
 	"review_batch_remove_blocked": "Remove from batch",
 	"accounts_callback_choose_many_heading": "Choose {platform} accounts",
 	"account_setup_reconnect_for_permissions": "Reconnect this account and grant the requested permissions.",
@@ -8781,5 +8779,6 @@
 	"analytics_behind_best_day": "Behind your best day, {date}",
 	"command_palette_plan_draft": "Plan a draft…",
 	"command_palette_plan_draft_search": "Search drafts to plan…",
-	"command_palette_no_drafts": "No drafts match."
+	"command_palette_no_drafts": "No drafts match.",
+	"compose_setting_from_set": "From {set}"
 }

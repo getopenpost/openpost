@@ -1,34 +1,41 @@
 <script lang="ts">
-	import { AreaChart, BarChart } from '@openpost/ui/components/dither';
-	import type { PerformanceChart } from '#lib/analytics-chart.ts';
+	import { AreaChart, type ChartContext } from '@openpost/ui/components/dither';
+	import type { Snippet } from 'svelte';
+	import type { DailyValue } from '#lib/analytics-chart.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 
 	let {
-		chart,
+		days,
 		label,
+		color,
 		formatValue,
-		interactive = true
+		height = 200,
+		interactive = true,
+		overlay,
+		onscrub
 	}: {
-		chart: PerformanceChart;
+		days: DailyValue[];
 		label: string;
+		color: string;
 		formatValue: (value: number) => string;
+		height?: number;
 		interactive?: boolean;
+		overlay?: Snippet<[ChartContext]>;
+		onscrub?: (index: number | null) => void;
 	} = $props();
-
-	const chartProps = $derived({
-		data: chart.rows,
-		series: chart.series,
-		height: interactive ? 280 : 200,
-		interactive,
-		legend: !interactive || chart.series.length > 1,
-		format: formatValue,
-		locale: getLocaleTag(),
-		ariaLabel: label
-	});
 </script>
 
-{#if chart.metric === 'followers'}
-	<AreaChart {...chartProps} x="label" />
-{:else}
-	<BarChart {...chartProps} x="label" layout="stacked" />
-{/if}
+<!-- The page prints the scrubbed day in its headline, so the chart carries no tooltip. -->
+<AreaChart
+	data={days}
+	x="label"
+	series={[{ label, value: 'value', color }]}
+	{height}
+	{interactive}
+	tooltip={false}
+	format={formatValue}
+	locale={getLocaleTag()}
+	ariaLabel={label}
+	{overlay}
+	{onscrub}
+/>

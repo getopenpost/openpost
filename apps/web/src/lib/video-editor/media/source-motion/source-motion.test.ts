@@ -5,6 +5,7 @@ import {
 	LOOK_ROWS,
 	clipIn,
 	joinShortParts,
+	splitLongParts,
 	stillStretches,
 	type SourcePart
 } from './source-parts';
@@ -328,6 +329,25 @@ describe('clips and empty stretches', () => {
 		expect(clipIn(part(), 53)).toEqual({ start: 102, end: 155 });
 		expect(clipIn(part(), 58)).toEqual({ start: 100, end: 158 });
 		expect(clipIn(part(), 70)).toEqual({ start: 100, end: 160 });
+	});
+
+	it('shows a long part in pieces, so a clip never hides what comes after it', () => {
+		const long = part({
+			start: 100,
+			end: 190,
+			settled: { start: 106, end: 180 },
+			drift: driftIn(100, 190, () => 0.1)
+		});
+		const pieces = splitLongParts([long, part({ start: 190, end: 250 })], 40);
+		expect(pieces.map(({ start, end, continues }) => [start, end, continues])).toEqual([
+			[100, 145, false],
+			[145, 190, true],
+			[190, 250, false]
+		]);
+		expect(clipIn(pieces[0]!, 38)).toEqual({ start: 106, end: 144 });
+		expect(clipIn(pieces[1]!, 38)).toEqual({ start: 145, end: 183 });
+		// Waiting around in an empty room needs no pieces.
+		expect(splitLongParts([part({ kind: 'still', start: 0, end: 200 })], 40)).toHaveLength(1);
 	});
 
 	it('joins an empty room across a blip but not across someone moving', () => {

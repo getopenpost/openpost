@@ -191,6 +191,37 @@ export function clipIn(part: SourcePart, seconds: number): TimeRange {
 	return { start, end: Math.min(part.end, start + seconds) };
 }
 
+/**
+ * A part with room for several clips becomes one piece per clip, because a slow change inside it,
+ * such as putting the weights down, would otherwise stay unseen.
+ */
+export function splitLongParts(
+	parts: readonly SourcePart[],
+	seconds: number
+): Array<SourcePart & { continues: boolean }> {
+	return parts.flatMap((part) => {
+		const pieces = part.kind === 'still' ? 1 : Math.floor((part.end - part.start) / seconds);
+		if (pieces < 2) return [{ ...part, continues: false }];
+		const length = (part.end - part.start) / pieces;
+		return Array.from({ length: pieces }, (_, index) => {
+			const start = part.start + index * length;
+			const end = index === pieces - 1 ? part.end : start + length;
+			const settled = {
+				start: Math.max(start, part.settled.start),
+				end: Math.min(end, part.settled.end)
+			};
+			return {
+				...part,
+				start,
+				end,
+				settled: settled.start < settled.end ? settled : { start, end },
+				drift: part.drift.filter(({ time }) => time >= start && time < end),
+				continues: index > 0
+			};
+		});
+	});
+}
+
 /** A blip this short, such as a change of light, does not end an empty stretch. */
 const BLIP_SECONDS = 3.5;
 

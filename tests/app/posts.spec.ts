@@ -414,7 +414,7 @@ test.describe("post list and details", () => {
     await page.getByRole("button", { name: "Post actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Version history", exact: true }).click();
     const failure = page
-      .getByRole("main")
+      .getByRole("dialog")
       .getByRole("listitem")
       .filter({ hasText: "Provider delivery failed" });
     await expect(failure).toContainText("2207052");
@@ -669,7 +669,7 @@ test.describe("repost cycles", () => {
     });
 
     await page.goto("/workflows");
-    await page.getByRole("link", { name: "Launch cycle Automatic reposting Active" }).click();
+    await page.getByRole("link", { name: "Launch cycle", exact: true }).click();
     await expect(page).toHaveURL(/\/workflows\/reposts/);
     const settings = page.getByTestId("repost-automation-settings");
     await expect(settings).toBeVisible();

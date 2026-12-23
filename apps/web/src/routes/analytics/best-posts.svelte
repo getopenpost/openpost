@@ -151,11 +151,17 @@
 							class="size-12 sm:size-14"
 						/>
 						<div class="min-w-0 flex-1">
-							<a
-								href={resolve('/publications/[id]', { id: item.publication_id ?? '' })}
-								class="line-clamp-2 rounded-sm text-sm leading-5 font-medium wrap-anywhere hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-								dir="auto">{title(item)}</a
-							>
+							{#if item.publication_id}
+								<a
+									href={resolve('/publications/[id]', { id: item.publication_id })}
+									class="line-clamp-2 rounded-sm text-sm leading-5 font-medium wrap-anywhere hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+									dir="auto">{title(item)}</a
+								>
+							{:else}
+								<p class="line-clamp-2 text-sm leading-5 font-medium wrap-anywhere" dir="auto">
+									{title(item)}
+								</p>
+							{/if}
 							<p
 								class="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground sm:flex-nowrap"
 							>

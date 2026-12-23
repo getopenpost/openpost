@@ -824,6 +824,7 @@ test("quick voice setup can be dismissed after creating a separate voice", async
     .getByRole("textbox", { name: "Name", exact: true })
     .fill("Personal");
   await button("Create voice").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
   await expect(field).toHaveValue("Work in progress");
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveAttribute(
     "placeholder",

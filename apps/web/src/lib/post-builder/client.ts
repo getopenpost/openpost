@@ -2,6 +2,7 @@ import type { components } from '@openpost/api-contract';
 import { applyAPIRequestHeaders, client } from '#lib/api/client.ts';
 import { ApiProblem } from '#lib/errors.ts';
 import { queryTransportRequest } from '#lib/query/transport.ts';
+import { readFinishedNotice } from './finished-work.ts';
 import type { ScreenshotDocument } from '@openpost/query-catalog';
 
 export interface PublicationBuildMediaPlan {
@@ -22,19 +23,6 @@ export interface PublicationBuildDirection {
 	media_preference?: string;
 }
 
-export interface PublicationBuildAngle {
-	id: string;
-	label: string;
-	hook: string;
-	thesis: string;
-	approach: string;
-	objective: string;
-	desired_reaction: string;
-	evidence: string;
-	media: PublicationBuildMediaPlan;
-	build_direction: PublicationBuildDirection;
-}
-
 export interface PublicationOpportunity {
 	id: string;
 	title: string;
@@ -42,19 +30,6 @@ export interface PublicationOpportunity {
 	why_now: string;
 	signal_date: string;
 	hook: string;
-	angles: Array<{
-		id: string;
-		label: string;
-		thesis: string;
-		approach: string;
-	}>;
-	platform_treatments: Array<{
-		platform: string;
-		objective: string;
-		format: string;
-		rationale: string;
-		media: string;
-	}>;
 }
 
 export interface PublicationBuildAsset {
@@ -147,6 +122,7 @@ export interface PublicationBuild {
 	result?: PublicationBuildResult;
 	error_code?: string;
 	error_message?: string;
+	created_at?: string;
 	updated_at: string;
 	context_urls?: string[];
 	assets?: PublicationBuildAsset[];
@@ -283,6 +259,8 @@ export interface PublicationDiscoveryRequest {
 interface BackgroundDiscovery {
 	id?: string;
 	remember: (id: string) => void;
+	/** Whether the reader still shows this run. Assumed when left out. */
+	onScreen?: () => boolean;
 }
 
 export async function discoverPublicationOpportunities(
@@ -306,23 +284,6 @@ export async function discoverPublicationOpportunities(
 	return { opportunities: run.result?.opportunities ?? [] };
 }
 
-export async function planPublicationAngles(
-	input: PublicationBuildRequest,
-	signal?: AbortSignal
-): Promise<{ angles: PublicationBuildAngle[] }> {
-	const run = await awaitPlanningRun<{ angles?: PublicationBuildAngle[] }>(
-		'/publication-builds/angles',
-		input,
-		(id, transportSignal) =>
-			client.GET('/publication-builds/angles/{id}', {
-				params: { path: { id } },
-				signal: transportSignal
-			}),
-		signal
-	);
-	return { angles: run.angles ?? [] };
-}
-
 /** Matches the Publication Builder poll interval. */
 export const PLANNING_RUN_POLL_MS = 1200;
 
@@ -330,6 +291,8 @@ interface PlanningRun {
 	id: string;
 	state: 'queued' | 'running' | 'ready' | 'failed' | 'cancelled';
 	error_message?: string;
+	created_at?: string;
+	updated_at?: string;
 }
 
 /**
@@ -338,7 +301,7 @@ interface PlanningRun {
  */
 async function awaitPlanningRun<T>(
 	path: string,
-	input: PublicationBuildRequest | PublicationDiscoveryRequest,
+	input: PublicationDiscoveryRequest,
 	read: (
 		id: string,
 		signal: AbortSignal
@@ -384,8 +347,10 @@ async function awaitPlanningRun<T>(
 		}
 		throw cause;
 	}
+	if (background?.onScreen?.() ?? true) readFinishedNotice(input.workspace_id, run);
 	if (run.state === 'cancelled') throw new DOMException('Planning run cancelled', 'AbortError');
-	if (run.state === 'failed') throw new ApiProblem(502, run.error_message?.trim() ?? '');
+	// The server answered; the search itself found nothing usable. The caller says what failed.
+	if (run.state === 'failed') throw new Error(run.error_message?.trim() || 'Planning run failed');
 	return run;
 }
 

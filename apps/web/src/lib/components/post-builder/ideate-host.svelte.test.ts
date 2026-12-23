@@ -1,0 +1,203 @@
+import { QueryClientProvider } from '@tanstack/svelte-query';
+import { openPostQueryKeys, voiceProfileQueryKeys } from '@openpost/query-catalog';
+import { Toaster } from '@openpost/ui/components/sonner';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { cleanup, render } from 'vitest-browser-svelte';
+import { client, type Workspace } from '#lib/api/client.ts';
+import type { PublicationBuild } from '#lib/post-builder/client.ts';
+import { ideate } from '#lib/post-builder/ideate.svelte.ts';
+import { queryClient } from '#lib/query/client.ts';
+import { publicationBuilderConfigQuery } from '#lib/query/publication-builds.ts';
+import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+import { dismissToast } from '#lib/toast.ts';
+import BackgroundHint from './background-hint.svelte';
+import IdeateHost from './ideate-host.svelte';
+import '../../../routes/layout.css';
+
+// oxlint-disable-next-line anti-slop/no-module-mocking
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+// oxlint-disable-next-line anti-slop/no-module-mocking
+vi.mock('$app/state', () => ({
+	page: { url: new URL('https://app.example/publications') }
+}));
+
+const workspaceId = 'studio';
+const media = { treatment: 'none', role: 'none', brief: '' };
+const direction = {
+	thesis: '',
+	outcome: '',
+	audience: '',
+	angle: '',
+	route: '',
+	media
+};
+const post = (id: string, body: string) => ({
+	id,
+	label: id,
+	canonical_text: body,
+	direction,
+	destinations: [
+		{
+			account_id: 'account',
+			platform: 'x',
+			objective: '',
+			archetype: '',
+			output_profile: 'x.post',
+			preview: body,
+			segments: [{ body }],
+			media
+		}
+	]
+});
+const written: PublicationBuild = {
+	id: 'build',
+	workspace_id: workspaceId,
+	state: 'ready',
+	phase: 'ready',
+	revision: 2,
+	created_at: '2026-12-23T10:00:00Z',
+	updated_at: '2026-12-23T10:01:00Z',
+	input: {
+		idea: 'The kiln is open',
+		destinations: [{ account_id: 'account' }],
+		option_count: 4
+	},
+	result: {
+		canonical_text: '',
+		direction,
+		destinations: [],
+		options: [post('one', 'Kiln day')]
+	}
+};
+const writing: PublicationBuild = {
+	...written,
+	state: 'building',
+	phase: 'drafting',
+	result: undefined
+};
+const failed: PublicationBuild = {
+	...writing,
+	state: 'failed',
+	phase: 'failed',
+	error_message: 'It stopped.'
+};
+
+let build: PublicationBuild;
+let requests: string[];
+const pill = (name: string | RegExp) => page.getByRole('button', { name });
+const dialog = page.getByRole('dialog');
+
+beforeEach(async () => {
+	sessionStorage.clear();
+	requests = [];
+	// SAFETY: The builder reads only the fields listed here.
+	workspaceCtx.currentWorkspace = {
+		id: workspaceId,
+		name: 'Studio',
+		can_edit: true
+	} as Workspace;
+	queryClient.setQueryData(openPostQueryKeys.accounts(workspaceId), []);
+	queryClient.setQueryData(voiceProfileQueryKeys.list(workspaceId), []);
+	queryClient.setQueryData(publicationBuilderConfigQuery().queryKey, {
+		available: true
+	});
+	vi.spyOn(notificationInbox, 'readAIWork').mockResolvedValue();
+	// SAFETY: Only the build read uses its answer; the other reads are cached above.
+	vi.spyOn(client, 'GET').mockImplementation((async (path: string) => ({
+		data: path === '/publication-builds/{id}' ? build : {},
+		response: new Response()
+	})) as never);
+	vi.spyOn(window, 'fetch').mockImplementation(async (input) => {
+		requests.push(String(input));
+		build = writing;
+		return Response.json(build);
+	});
+	await render(Toaster);
+	await render(
+		IdeateHost,
+		{},
+		{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
+	);
+});
+
+afterEach(() => {
+	dismissToast();
+	cleanup();
+	workspaceCtx.currentWorkspace = null;
+	queryClient.clear();
+	vi.restoreAllMocks();
+});
+
+function open(state: PublicationBuild, apply?: () => Promise<void>) {
+	build = state;
+	ideate.show({
+		workspaceId,
+		contextKey: 'composer:post',
+		buildId: 'build',
+		apply
+	});
+}
+
+it('has nothing to come back to once a post was picked, also after a reload', async () => {
+	const apply = vi.fn(async () => undefined);
+	open(written, apply);
+	await page.getByRole('button', { name: 'Use this post' }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	expect(apply).toHaveBeenCalledOnce();
+	await expect.element(pill('Your posts are ready')).not.toBeInTheDocument();
+	expect(Object.keys(sessionStorage).filter((key) => key.includes('ideate:last'))).toEqual([]);
+});
+
+it('keeps writing when closed, then says so and leads back to the posts', async () => {
+	open(writing);
+	await expect.element(dialog.getByText('Writing your posts and visuals…')).toBeVisible();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(pill('Write with AI · Creating your posts…')).toBeVisible();
+	build = written;
+	await expect.element(page.getByText('See posts')).toBeVisible();
+	await expect.element(pill('Your posts are ready')).toBeVisible();
+	expect(requests).toEqual([]);
+	expect(notificationInbox.readAIWork).not.toHaveBeenCalled();
+	await page.getByRole('button', { name: 'See posts' }).click();
+	await expect.element(page.getByRole('button', { name: 'Use this post' })).toBeVisible();
+	await vi.waitFor(() =>
+		expect(notificationInbox.readAIWork).toHaveBeenCalledWith(workspaceId, 'build')
+	);
+});
+
+it('stays quiet and reads the notification when the posts arrive on screen', async () => {
+	open(writing);
+	await expect.element(dialog.getByText('Writing your posts and visuals…')).toBeVisible();
+	build = written;
+	await expect.element(page.getByRole('button', { name: 'Use this post' })).toBeVisible();
+	await vi.waitFor(() => expect(notificationInbox.readAIWork).toHaveBeenCalledOnce());
+	expect(document.querySelector('[data-sonner-toast]')).toBeNull();
+});
+
+it('offers another try when the writing failed out of sight', async () => {
+	open(writing);
+	await expect.element(dialog.getByText('Writing your posts and visuals…')).toBeVisible();
+	await userEvent.keyboard('{Escape}');
+	build = failed;
+	await expect.element(pill('Your posts could not be written')).toBeVisible();
+	await page.getByRole('button', { name: 'Try again' }).click();
+	await expect.element(pill('Write with AI · Creating your posts…')).toBeVisible();
+	expect(requests).toEqual(['/api/v1/publication-builds/build/retry']);
+});
+
+it('says the work goes on alone only once it is slow', async () => {
+	vi.useFakeTimers();
+	try {
+		await render(BackgroundHint);
+		const hint = page.getByText("You can close this. We'll tell you when it's ready.");
+		vi.advanceTimersByTime(7_900);
+		expect(hint.query()).toBeNull();
+		vi.advanceTimersByTime(200);
+		vi.useRealTimers();
+		await expect.element(hint).toBeVisible();
+	} finally {
+		vi.useRealTimers();
+	}
+});

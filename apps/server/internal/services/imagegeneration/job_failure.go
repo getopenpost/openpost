@@ -28,7 +28,8 @@ func (s *Service) MarkTerminalJobFailure(ctx context.Context, db bun.IDB, payloa
 		}
 		return err
 	}
-	if !terminal(stored.State) {
+	interrupted := !terminal(stored.State)
+	if interrupted {
 		if stored.ProviderRequestID == "" && stored.State == "submitting" {
 			stored.State, stored.BillingState = "unknown", "unknown"
 		} else {
@@ -54,6 +55,9 @@ func (s *Service) MarkTerminalJobFailure(ctx context.Context, db bun.IDB, payloa
 	_, err := db.NewUpdate().Model(&stored).Column("state", "billing_state", "error_message", "updated_at").Set("lease_token = ''").Set("lease_expires_at = NULL").WherePK().Exec(ctx)
 	if err != nil {
 		return err
+	}
+	if interrupted {
+		s.notifyEnded(ctx, db, &stored)
 	}
 	return aiusage.SetImageOutcome(ctx, db, "image:"+stored.ID, stored.ProviderRequestID, stored.State, stored.CostMicrousd)
 }

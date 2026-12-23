@@ -60,6 +60,10 @@
 			key = identity;
 		if (!entry || entry.workspaceId !== workspaceCtx.currentWorkspace?.id) return;
 		try {
+			if (entry.used) {
+				sessionStorage.removeItem(`openpost:ideate:last:${key}`);
+				return;
+			}
 			sessionStorage.setItem(
 				`openpost:ideate:last:${key}`,
 				JSON.stringify({
@@ -109,9 +113,11 @@
 {#if !ideate.open && ideate.status !== 'idle' && !onIdeasPage}
 	<div class="fixed end-4 bottom-[calc(var(--mobile-bottom-nav-clearance,0px)+1rem)] z-30">
 		<Button variant="secondary" onclick={() => ideate.show()}
-			>{m.compose_write_with_ai()} · {ideate.status === 'working'
-				? m.ideate_generating()
-				: m.ideate_resume()}</Button
+			>{ideate.status === 'working'
+				? `${m.compose_write_with_ai()} · ${m.ideate_generating()}`
+				: ideate.status === 'failed'
+					? m.ideate_posts_failed()
+					: ideate.readyLabel}</Button
 		>
 	</div>
 {/if}

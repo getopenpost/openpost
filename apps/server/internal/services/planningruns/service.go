@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/pgnotify"
+	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -132,14 +133,34 @@ type kindConfig struct {
 	failureMessage string
 }
 
+// AIWorkNotifier tells the requester about work that outlasted their wait, in
+// the transaction that ends it.
+type AIWorkNotifier interface {
+	RecordAIWork(context.Context, bun.IDB, notifications.AIWorkFacts)
+}
+
 type Service struct {
-	db    *bun.DB
-	kinds map[Kind]kindConfig
-	now   func() time.Time
+	db       *bun.DB
+	kinds    map[Kind]kindConfig
+	now      func() time.Time
+	notifier AIWorkNotifier
 }
 
 func New(db *bun.DB) *Service {
 	return &Service{db: db, kinds: map[Kind]kindConfig{}, now: func() time.Time { return time.Now().UTC() }}
+}
+
+// SetNotifier connects the notice a requester gets when a slow run ends.
+func (service *Service) SetNotifier(notifier AIWorkNotifier) { service.notifier = notifier }
+
+func (service *Service) notifyEnded(ctx context.Context, tx bun.IDB, stored record, failed bool, now time.Time) {
+	if service.notifier == nil {
+		return
+	}
+	service.notifier.RecordAIWork(ctx, tx, notifications.AIWorkFacts{
+		RecipientUserID: stored.UserID, WorkspaceID: stored.WorkspaceID, Kind: notifications.AIWorkIdeas,
+		WorkID: stored.ID, Failed: failed, StartedAt: stored.CreatedAt, EndedAt: now,
+	})
 }
 
 // Register installs the executor of one kind. failureMessage is shown when the
@@ -489,13 +510,23 @@ func (service *Service) finish(ctx context.Context, stored record, outcome Outco
 	if usage == "" || !json.Valid([]byte(usage)) {
 		usage = "{}"
 	}
-	_, err := service.db.NewUpdate().Model((*record)(nil)).
-		Set("state = ?", state).Set("result_json = ?", string(resultJSON)).Set("error_message = ?", message).
-		Set("model = ?", bounded(outcome.Model, 200)).Set("provider_request_id = ?", bounded(outcome.RequestID, 256)).Set("usage_json = ?", usage).
-		Set("lease_token = ''").Set("lease_expires_at = NULL").Set("updated_at = ?", service.now()).Set("revision = revision + 1").
-		Where("id = ? AND generation = ? AND state = ? AND lease_token = ?", stored.ID, stored.Generation, StateRunning, stored.LeaseToken).
-		Exec(ctx)
-	return err
+	now := service.now()
+	return service.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		result, err := tx.NewUpdate().Model((*record)(nil)).
+			Set("state = ?", state).Set("result_json = ?", string(resultJSON)).Set("error_message = ?", message).
+			Set("model = ?", bounded(outcome.Model, 200)).Set("provider_request_id = ?", bounded(outcome.RequestID, 256)).Set("usage_json = ?", usage).
+			Set("lease_token = ''").Set("lease_expires_at = NULL").Set("updated_at = ?", now).Set("revision = revision + 1").
+			Where("id = ? AND generation = ? AND state = ? AND lease_token = ?", stored.ID, stored.Generation, StateRunning, stored.LeaseToken).
+			Exec(ctx)
+		if err != nil {
+			return err
+		}
+		if rows, err := result.RowsAffected(); err != nil || rows == 0 {
+			return err
+		}
+		service.notifyEnded(ctx, tx, stored, state == StateFailed, now)
+		return nil
+	})
 }
 
 func bounded(value string, maximum int) string {
@@ -512,10 +543,22 @@ func (service *Service) MarkTerminalJobFailure(ctx context.Context, db bun.IDB, 
 	if err != nil {
 		return err
 	}
-	_, err = db.NewUpdate().Model((*record)(nil)).
+	now := service.now()
+	result, err := db.NewUpdate().Model((*record)(nil)).
 		Set("state = ?", StateFailed).Set("error_message = ?", "This request was interrupted. Try again.").
-		Set("lease_token = ''").Set("lease_expires_at = NULL").Set("updated_at = ?", service.now()).Set("revision = revision + 1").
+		Set("lease_token = ''").Set("lease_expires_at = NULL").Set("updated_at = ?", now).Set("revision = revision + 1").
 		Where("id = ? AND generation = ? AND state IN (?, ?)", decoded.RunID, decoded.Generation, StateQueued, StateRunning).
 		Exec(ctx)
-	return err
+	if err != nil {
+		return err
+	}
+	if rows, err := result.RowsAffected(); err != nil || rows == 0 {
+		return err
+	}
+	var stored record
+	if err := db.NewSelect().Model(&stored).Where("id = ?", decoded.RunID).Scan(ctx); err != nil {
+		return err
+	}
+	service.notifyEnded(ctx, db, stored, true, now)
+	return nil
 }

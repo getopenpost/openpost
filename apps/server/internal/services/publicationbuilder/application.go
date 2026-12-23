@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/contentreview"
+	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/sourcecontext"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
@@ -46,7 +47,13 @@ const (
 	maxIdempotencyKeyLength = 160
 	maxActiveBuildsPerUser  = 3
 	defaultBuildLease       = 10 * time.Minute
+	workflowBuildKeyPrefix  = "workflow:"
 )
+
+// WorkflowBuildKey identifies the build of one workflow step across retries.
+func WorkflowBuildKey(runID, stepID string) string {
+	return workflowBuildKeyPrefix + runID + ":" + stepID
+}
 
 var (
 	ErrBuildNotFound       = errors.New("publication build not found")
@@ -91,7 +98,14 @@ type AssetLoader interface {
 
 type StoredAuthorityFunc func(context.Context, workspaceaccess.StoredAuthority) error
 
+// AIWorkNotifier tells the author about a build that outlasted their wait, in
+// the transaction that ends it.
+type AIWorkNotifier interface {
+	RecordAIWork(context.Context, bun.IDB, notifications.AIWorkFacts)
+}
+
 type ApplicationConfig struct {
+	Notifier        AIWorkNotifier
 	Telemetry       telemetry.Recorder
 	Model           string
 	Now             func() time.Time
@@ -102,6 +116,7 @@ type ApplicationConfig struct {
 }
 
 type Application struct {
+	notifier        AIWorkNotifier
 	telemetry       telemetry.Recorder
 	db              *bun.DB
 	builder         PackageBuilder
@@ -235,7 +250,7 @@ func NewApplication(db *bun.DB, builder PackageBuilder, config ApplicationConfig
 	return &Application{
 		telemetry: config.Telemetry, db: db, builder: builder, model: strings.TrimSpace(config.Model), now: now,
 		sourceLoader: config.SourceLoader, assetLoader: config.AssetLoader, authorizeStored: authorize,
-		leaseDuration: leaseDuration,
+		leaseDuration: leaseDuration, notifier: config.Notifier,
 	}, nil
 }
 
@@ -500,32 +515,69 @@ func (application *Application) HandleJob(ctx context.Context, jobType, payload 
 		model = record.Model
 	}
 	now := application.now().UTC()
-	update, err := application.db.NewUpdate().Model((*BuildRecord)(nil)).
-		Set("state = ?", BuildStateReady).
-		Set("phase = ?", BuildPhaseReady).
-		Set("result_json = ?", string(resultJSON)).
-		Set("request_json = ?", string(persistedJSON)).
-		Set("model = ?", model).
-		Set("provider_request_id = ?", providerRequestID).
-		Set("usage_json = ?", usageJSON).
-		Set("error_code = ''").Set("error_message = ''").
-		Set("lease_token = ''").Set("lease_expires_at = NULL").
-		Set("completed_at = ?", now).Set("updated_at = ?", now).
-		Set("revision = revision + 1").
-		Where("id = ? AND state = ? AND lease_token = ?", record.ID, BuildStateBuilding, leaseToken).
-		Exec(ctx)
+	completed := false
+	err = application.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		update, err := tx.NewUpdate().Model((*BuildRecord)(nil)).
+			Set("state = ?", BuildStateReady).
+			Set("phase = ?", BuildPhaseReady).
+			Set("result_json = ?", string(resultJSON)).
+			Set("request_json = ?", string(persistedJSON)).
+			Set("model = ?", model).
+			Set("provider_request_id = ?", providerRequestID).
+			Set("usage_json = ?", usageJSON).
+			Set("error_code = ''").Set("error_message = ''").
+			Set("lease_token = ''").Set("lease_expires_at = NULL").
+			Set("completed_at = ?", now).Set("updated_at = ?", now).
+			Set("revision = revision + 1").
+			Where("id = ? AND state = ? AND lease_token = ?", record.ID, BuildStateBuilding, leaseToken).
+			Exec(ctx)
+		if err != nil {
+			return err
+		}
+		rows, err := update.RowsAffected()
+		if err != nil || rows == 0 {
+			return err
+		}
+		completed = true
+		application.notifyEnded(ctx, tx, record, false, now)
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("store publication build result: %w", err)
 	}
-	rows, err := update.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("inspect publication build completion: %w", err)
-	}
-	if rows == 0 {
+	if !completed {
 		return nil
 	}
 	application.captureTelemetry(ctx, telemetry.EventPublicationBuildCompleted, &record, map[string]any{"destination_count": len(result.Destinations)})
 	return nil
+}
+
+// notifyEnded runs only after the update that ended the build, so a cancelled
+// build or a lost lease never reaches it. A workflow waits for its own builds,
+// and an API client asking for one plain post has no page here to come back to.
+func (application *Application) notifyEnded(ctx context.Context, tx bun.IDB, record BuildRecord, failed bool, now time.Time) {
+	if application.notifier == nil || strings.HasPrefix(record.IdempotencyKey, workflowBuildKeyPrefix) {
+		return
+	}
+	facts := notifications.AIWorkFacts{
+		RecipientUserID: record.CreatedByID, WorkspaceID: record.WorkspaceID,
+		WorkID: record.ID, Failed: failed, StartedAt: record.CreatedAt, EndedAt: now,
+	}
+	var request persistedBuildRequest
+	if err := decodeStoredJSON(record.RequestJSON, &request); err != nil {
+		return
+	}
+	switch {
+	case request.SeriesOrigin != nil:
+		facts.Kind, facts.SeriesID = notifications.AIWorkPost, request.SeriesOrigin.BuildID
+	case request.Input.SeriesCount > 0:
+		facts.Kind = notifications.AIWorkSeries
+	case request.Input.OptionCount > 0:
+		facts.Kind = notifications.AIWorkPosts
+	default:
+		return
+	}
+	application.notifier.RecordAIWork(ctx, tx, facts)
 }
 
 func resolvedSourceIndex(input BuildInput) []ResolvedSource {
@@ -906,7 +958,21 @@ func (application *Application) MarkTerminalJobFailure(ctx context.Context, db b
 		Where("id = ?", decoded.BuildID).
 		Where("state IN (?, ?)", BuildStateQueued, BuildStateBuilding).
 		Exec(ctx)
-	return err
+	if err != nil {
+		return err
+	}
+	// Each attempt stores its own failure and may still be retried. Only here is
+	// the build known to have failed for good.
+	var failed BuildRecord
+	err = db.NewSelect().Model(&failed).Where("id = ? AND state = ?", decoded.BuildID, BuildStateFailed).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	application.notifyEnded(ctx, db, failed, true, now)
+	return nil
 }
 
 func ensureBuildJob(ctx context.Context, db bun.IDB, buildID string, runAt time.Time) error {

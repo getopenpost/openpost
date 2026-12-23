@@ -50,6 +50,7 @@ interface NotificationObserverEntry {
 
 const PAGE_SIZE = 30;
 const messagePayload = z.object({ conversation_id: z.string() });
+const aiWorkPayload = z.object({ work_id: z.string(), series_id: z.string().optional() });
 export const NOTIFICATION_POLL_INTERVAL_MS = 30_000;
 
 const EMPTY_INBOX: NotificationInboxSnapshot = Object.freeze({
@@ -145,6 +146,21 @@ export class NotificationInboxStore {
 		}
 		// Unloaded alerts can still match. Only the server decides which ones to acknowledge.
 		return remaining > 0;
+	}
+
+	/** Reads the notices about AI work whose result the person has in front of them. */
+	async readAIWork(workspaceID: string, workID: string) {
+		await this.refresh(workspaceID, { background: true });
+		const ids = this.snapshot(workspaceID).items.flatMap((item) => {
+			if (item.read_at || item.type !== 'ai_work_finished') return [];
+			try {
+				const { data } = aiWorkPayload.safeParse(JSON.parse(item.payload_json));
+				return data?.work_id === workID || data?.series_id === workID ? [item.id] : [];
+			} catch {
+				return [];
+			}
+		});
+		if (ids.length) await this.markRead(workspaceID, { ids });
 	}
 
 	reconcileInboxRead(view: { workspaceID: string; session: QueryMutationSession }) {

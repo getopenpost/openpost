@@ -15,6 +15,11 @@ test("Workspace comment labels stay optional and suspected spam can be restored"
   const account = randomUUID(),
     lead = randomUUID(),
     spam = randomUUID();
+  // An Inbox with no account and no comments shows no filters.
+  execute(`
+ INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES('${account}','${ws}','${account}','bluesky','did:plc:triage','studio.bsky.social','\\x00',true);
+ INSERT INTO account_features(social_account_id,workspace_id,feature,enabled,decided_at) VALUES('${account}','${ws}','engagement',true,now());
+ `);
   await authenticatePage(page, auth.token);
   await page.route("**/api/v1/engagement/refresh", (route) =>
     route.fulfill({ json: { status: "queued", queued: 0, job_ids: [] } }),
@@ -48,8 +53,6 @@ test("Workspace comment labels stay optional and suspected spam can be restored"
   }
   // Seed stored results without contacting a decision provider.
   execute(`
- INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES('${account}','${ws}','${account}','bluesky','did:plc:triage','studio.bsky.social','\\x00',true);
- INSERT INTO account_features(social_account_id,workspace_id,feature,enabled,decided_at) VALUES('${account}','${ws}','engagement',true,now());
  INSERT INTO engagement_items(id,workspace_id,social_account_id,platform,remote_id,kind,body,author_name,can_reply,last_seen_at) VALUES
  ('${lead}','${ws}','${account}','bluesky','${lead}','comment','Quanto custa?','Marta',true,now()),
  ('${spam}','${ws}','${account}','bluesky','${spam}','comment','Try my promotion','Jo',true,now());

@@ -9,7 +9,7 @@
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { createAppCommandProvider } from './app-commands';
 	import { registerPostCommands } from './recent-posts-commands.svelte';
-	import { paletteScore } from './palette-score';
+	import { rankGroups } from './palette-score';
 	import QuickNote from '#lib/scratchpad/quick-note.svelte';
 	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
 	import type { PlannableDraft } from '#lib/calendar/draft-plan.ts';
@@ -68,8 +68,11 @@
 	const openingOrder = (id: string) => (id === 'create' ? 0 : id === 'posts' ? 1 : 2);
 	// It opens short: recent commands, the main ones, then drafts. Searching reaches everything.
 	const groups = $derived.by(() => {
-		if (commandPalette.planningDraft) return allGroups.filter((group) => group.id === 'posts');
-		if (searching) return allGroups;
+		const available = commandPalette.planningDraft
+			? allGroups.filter((group) => group.id === 'posts')
+			: allGroups;
+		if (searching) return rankGroups(available, commandPalette.query, searchTerms);
+		if (commandPalette.planningDraft) return available;
 		const shown = new Set(recent.map((item) => item.id));
 		return allGroups
 			.map((group) => ({
@@ -82,11 +85,6 @@
 
 	function searchTerms(item: CommandPaletteItem): string[] {
 		return [item.label, item.context ?? '', ...(item.keywords ?? [])].filter(Boolean);
-	}
-
-	// Score the label first, then context and keywords: item values are ids, not copy.
-	function filter(_value: string, search: string, keywords?: string[]) {
-		return keywords?.length ? paletteScore(search, keywords) : 0;
 	}
 
 	function run(item: CommandPaletteItem) {
@@ -173,7 +171,7 @@
 		<Dialog.Title class="sr-only">{m.command_palette_title()}</Dialog.Title>
 		<Dialog.Description class="sr-only">{m.command_palette_description()}</Dialog.Description>
 		<Command.Root
-			{filter}
+			shouldFilter={false}
 			label={placeholder}
 			loop
 			class="min-w-0 rounded-none bg-popover p-0 [&_[data-slot=command-input-wrapper]]:pe-14"
@@ -190,7 +188,7 @@
 				aria-label={m.command_palette_title()}
 				class="max-h-[min(25rem,calc(100dvh-10rem))] overscroll-contain px-1 pb-1 [@media(pointer:coarse)]:max-h-[min(24.5rem,calc(100dvh-10rem))]"
 			>
-				<!-- Share one listbox node so Bits can rank groups and announce the active option. -->
+				<!-- Share one listbox node so Bits can announce the active option. -->
 				{#snippet child({ props })}
 					<CommandPrimitive.Viewport {...props}>
 						<Command.Empty class="py-8 text-sm text-muted-foreground">

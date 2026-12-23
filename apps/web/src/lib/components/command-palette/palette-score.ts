@@ -33,3 +33,29 @@ export function paletteScore(search: string, terms: readonly string[]): number {
 	const loose = computeCommandScore(label, query);
 	return loose * 0.4;
 }
+
+/**
+ * The rows that match, best first, in groups ordered by their best row. The palette draws this
+ * order itself: a list library that moves rows in the page leaves old ones behind when results
+ * change.
+ */
+export function rankGroups<Item, Group extends { items: readonly Item[] }>(
+	groups: readonly Group[],
+	search: string,
+	terms: (item: Item) => readonly string[]
+): Group[] {
+	return groups
+		.map((group) => {
+			const scored = group.items
+				.map((item) => ({ item, score: paletteScore(search, terms(item)) }))
+				.filter(({ score }) => score > 0)
+				.sort((a, b) => b.score - a.score);
+			return {
+				group: { ...group, items: scored.map(({ item }) => item) },
+				best: scored[0]?.score ?? 0
+			};
+		})
+		.filter(({ best }) => best > 0)
+		.sort((a, b) => b.best - a.best)
+		.map(({ group }) => group);
+}

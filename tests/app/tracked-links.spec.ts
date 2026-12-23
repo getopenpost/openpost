@@ -168,7 +168,10 @@ test("create a short link, inspect its results and open a historical post", asyn
  ('${link.id}',current_date,true,'hour','14',10,false,now());`);
   await page.reload();
   await expect(
-    page.getByTestId("link-library").getByRole("listitem").filter({ has: row }),
+    page
+      .getByTestId("link-library")
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("link", { name: /Product launch/ }) }),
   ).toContainText("16");
   if (process.env.OPENPOST_CAPTURE_LINKS)
     await page.screenshot({

@@ -53,9 +53,9 @@ async function seed(page: Page, request: Parameters<typeof registerUser>[0]) {
   ) =>
     `INSERT INTO engagement_items(id,workspace_id,social_account_id,rendition_id,platform,remote_id,kind,body,author_name,can_reply,remote_created_at,last_seen_at) VALUES('${id}','${ws}','${account}','${renditionID}','${platform}','${id}','comment','${body}','${author}',true,now() - interval '${minutesAgo} minutes',CURRENT_TIMESTAMP);`;
   execute(`
-    INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES
-      ('${threads}','${ws}','${threads}','threads','1789','rodrgds_threads','\\x00',true),
-      ('${bluesky}','${ws}','${bluesky}','bluesky','did:plc:rodrgds','rodrgds.bsky.social','\\x00',true);
+    INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,granted_scopes,is_active) VALUES
+      ('${threads}','${ws}','${threads}','threads','1789','rodrgds_threads','\\x00','threads_basic threads_read_replies threads_manage_replies',true),
+      ('${bluesky}','${ws}','${bluesky}','bluesky','did:plc:rodrgds','rodrgds.bsky.social','\\x00','',true);
     INSERT INTO account_features(social_account_id,workspace_id,feature,enabled,decided_at) VALUES
       ('${threads}','${ws}','engagement',true,CURRENT_TIMESTAMP),
       ('${bluesky}','${ws}','engagement',true,CURRENT_TIMESTAMP);

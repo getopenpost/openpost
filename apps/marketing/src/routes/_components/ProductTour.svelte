@@ -79,7 +79,10 @@
 	<div class="preview">
 		{#key selected}
 			<ProductScreenshot
-				{...screenshotSources(view.capture, '(max-width: 800px) calc(100vw - 32px), 1248px')}
+				{...screenshotSources(
+					view.capture,
+					'(max-width: 500px) 256px, (max-width: 800px) calc(100vw - 32px), 1248px'
+				)}
 				alt={view.alt}
 				label={view.name}
 				priority={selected === 0}

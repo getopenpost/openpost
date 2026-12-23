@@ -69,7 +69,8 @@
 		white-space: pre-wrap;
 		color: #b9aca0;
 	}
+	/* What is still to be typed is already there, faintly, so the window is never empty. */
 	.rest {
-		visibility: hidden;
+		opacity: 0.3;
 	}
 </style>

@@ -65,12 +65,13 @@
 
 <div class="landscape" class:painted bind:this={art} aria-hidden="true">
 	<div class="view">
+		<!-- A phone shows the middle of a soft painting. The 1344px file is sharp enough at any density. -->
 		<ThemeImage
 			lightSrc="/assets/marketing/coast-morning.webp"
 			darkSrc="/assets/marketing/coast-evening.webp"
 			lightSrcset="/assets/marketing/coast-morning-1344.webp 1344w, /assets/marketing/coast-morning.webp 2688w"
 			darkSrcset="/assets/marketing/coast-evening-1344.webp 1344w, /assets/marketing/coast-evening.webp 2688w"
-			sizes="max(100vw, 992px)"
+			sizes="(max-width: 48rem) 448px, max(100vw, 992px)"
 			alt=""
 			width={2688}
 			height={1512}

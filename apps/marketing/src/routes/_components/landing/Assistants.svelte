@@ -86,6 +86,8 @@
 	/** 0 typing, 1 thinking, then one per step, then the answer. The page starts on a finished chat. */
 	const FINISHED = 9;
 	const WORD_MS = 38;
+	/** Time to read the finished chat before the next one is typed. */
+	const READ_MS = 3200;
 	let picked = $state(0);
 	let beat = $state(FINISHED);
 	let typed = $state('');
@@ -143,10 +145,20 @@
 		turn++;
 		clearTimeout(timer);
 	}
+	/** Off screen, a chat goes back to its answer, so nobody arrives at an empty window. */
+	function rest() {
+		stop();
+		moving = false;
+		beat = FINISHED;
+	}
 	function play(visible: boolean) {
 		onScreen = visible;
-		if (!visible) return stop();
-		if (!touched || !answered) void run();
+		if (!visible) return rest();
+		if (touched) return;
+		timer = setTimeout(() => {
+			picked = (picked + 1) % chats.length;
+			void run();
+		}, READ_MS);
 	}
 	function pick(index: number) {
 		touched = true;
@@ -154,8 +166,7 @@
 		picked = index;
 		if (onScreen) return void run();
 		// Without motion the answer is simply there.
-		moving = false;
-		beat = FINISHED;
+		rest();
 	}
 	$effect(() => stop);
 </script>
@@ -318,11 +329,18 @@
 		outline-offset: 1px;
 	}
 	.wall {
+		position: relative;
 		overflow: clip;
 		height: 41rem;
 		padding: 1.25rem 1rem;
 		border-radius: var(--landing-radius);
+		content-visibility: auto;
+	}
+	.wall::before {
+		position: absolute;
+		inset: 0;
 		background: url('/assets/marketing/coast-evening-1344.webp') 62% 44% / auto 190%;
+		content: '';
 	}
 	/* Each assistant keeps its own paper and ink, so a glance tells which one is talking. */
 	.window {

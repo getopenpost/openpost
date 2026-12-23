@@ -78,7 +78,7 @@
 		{busy ? 'Opening your draft…' : label}<ArrowRight data-icon="inline-end" />
 	</Button>
 	<p class="mt-2 text-sm leading-6 text-muted-foreground">
-		Your draft opens in OpenPost. Choose your accounts, review it, then schedule or publish.
+		Opens your draft in OpenPost, where you pick accounts and a time. You need an account.
 		{#if draft.files.length}Selected files upload to your workspace after sign-in.{/if}
 	</p>
 	{#if failure}<p role="alert" class="mt-2 text-sm text-destructive">{failure}</p>{/if}

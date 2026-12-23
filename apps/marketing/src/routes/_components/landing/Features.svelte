@@ -36,7 +36,7 @@
 	];
 </script>
 
-<section id="features" class="features marketing-shell" aria-label="Features">
+<section class="features marketing-shell" aria-label="Features">
 	<ul class="daily">
 		{#each daily as { title, text, href, at, Tile }, index (title)}
 			<li use:reveal={{ delay: index * STAGGER_MS }}>
@@ -104,7 +104,6 @@
 
 <style>
 	.features {
-		scroll-margin-top: 5rem;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: clamp(1.5rem, 3vw, 2.5rem);
@@ -119,13 +118,22 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 1.5rem clamp(1rem, 1.8vw, 1.5rem);
 	}
-	/* Each window stands on its own stretch of the coast. */
+	/*
+	 * Each window stands on its own stretch of the coast. Its height is fixed, so what is inside,
+	 * pictures too, can wait until it is near the screen.
+	 */
 	.wall {
 		position: relative;
 		overflow: clip;
 		height: 22.5rem;
 		border-radius: var(--landing-radius);
+		content-visibility: auto;
+	}
+	.wall::before {
+		position: absolute;
+		inset: 0;
 		background: url('/assets/marketing/coast-morning-1344.webp') var(--at) / auto 260%;
+		content: '';
 	}
 	.editors .wall {
 		height: 28rem;
@@ -138,8 +146,8 @@
 			height: 31rem;
 		}
 	}
-	.wall.evening,
-	:global(.dark) .wall {
+	.wall.evening::before,
+	:global(.dark) .wall::before {
 		background-image: url('/assets/marketing/coast-evening-1344.webp');
 	}
 	.window {

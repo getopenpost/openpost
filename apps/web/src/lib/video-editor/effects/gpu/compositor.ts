@@ -161,6 +161,72 @@ void main() {
 }
 `;
 
+// Matches transitions/gpu/transitions/bokeh-blur.ts (10-ring hexagonal aperture)
+// on the already-active WebGL2 context to avoid Canvas2D -> WebGPU readbacks.
+const BOKEH_TRANSITION_FRAGMENT_SOURCE = `#version 300 es
+precision highp float;
+uniform sampler2D uLeftTex;
+uniform sampler2D uRightTex;
+uniform float uProgress;
+uniform vec2 uSize;
+uniform float uRadius;
+uniform float uBrightness;
+in vec2 vUv;
+out vec4 fragColor;
+const int RINGS = 10;
+
+float gradientNoise(vec2 pixel) {
+  return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+}
+
+vec4 defocus(sampler2D tex, vec2 uv, float radius, vec2 jitter) {
+  vec2 texel = vec2(1.0 / uSize.x, 1.0 / uSize.y);
+  float spacing = radius / float(RINGS);
+  vec3 color = vec3(0.0);
+  float alpha = 0.0;
+  float weights = 0.0;
+  float count = 0.0;
+  for (int r = -RINGS; r <= RINGS; r++) {
+    int qMin = max(-RINGS, -r - RINGS);
+    int qMax = min(RINGS, -r + RINGS);
+    for (int q = qMin; q <= qMax; q++) {
+      vec2 cell = vec2(float(r) * 0.8660254, float(q) + float(r) * 0.5) + jitter;
+      vec2 at = clamp(uv + cell * spacing * texel, vec2(0.0), vec2(1.0));
+      vec4 tap = texture(tex, at);
+      vec3 premul = tap.rgb * tap.a;
+      vec3 light = premul * premul;
+      float luma = dot(light, vec3(0.2126, 0.7152, 0.0722));
+      float weight = pow(luma + 0.02, 2.2);
+      color += light * weight;
+      weights += weight;
+      alpha += tap.a;
+      count += 1.0;
+    }
+  }
+  return vec4(sqrt(color / weights), alpha / count);
+}
+
+void main() {
+  float p = clamp(uProgress, 0.0, 1.0);
+  float focusLoss = smoothstep(0.0, 1.0, 1.0 - abs(2.0 * p - 1.0));
+  float radius = uRadius * uSize.y * focusLoss;
+  vec2 pixel = floor(vec2(vUv.x, 1.0 - vUv.y) * uSize);
+  vec2 noise = vec2(gradientNoise(pixel), gradientNoise(pixel.yx + vec2(47.0, 17.0)));
+  vec2 jitter = (noise - 0.5) * 0.7;
+  float t = smoothstep(0.46, 0.54, p);
+  vec4 color = vec4(0.0);
+  if (t < 1.0) {
+    color += defocus(uLeftTex, vUv, radius, jitter) * (1.0 - t);
+  }
+  if (t > 0.0) {
+    color += defocus(uRightTex, vUv, radius, jitter) * t;
+  }
+  vec3 lifted = min(color.rgb * (1.0 + uBrightness * focusLoss), vec3(color.a));
+  vec3 straight = color.a > 0.0 ? lifted / color.a : vec3(0.0);
+  fragColor = vec4(straight, color.a);
+}
+`;
+
 function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
 	const shader = gl.createShader(type);
 	if (!shader) throw new Error('GPU compositor: shader allocation failed');
@@ -198,6 +264,7 @@ export class GpuCompositor implements EditorColorCompositor {
 	private readonly vertexShader: WebGLShader;
 	private readonly programs = new Map<string, ProgramBundle>();
 	private blendProgram: ProgramBundle | null = null;
+	private bokehTransitionProgram: ProgramBundle | null = null;
 	private premultiplyProgram: ProgramBundle | null = null;
 	private colorBatchProgram: ProgramBundle | null = null;
 	private colorBatchUnavailable = false;
@@ -309,6 +376,16 @@ export class GpuCompositor implements EditorColorCompositor {
 		gl.deleteShader(fragment);
 		this.blendProgram = { program, uniformLocations: new Map(), samplerUnits: new Map() };
 		return this.blendProgram;
+	}
+
+	private getBokehTransitionProgram(): ProgramBundle {
+		if (this.bokehTransitionProgram) return this.bokehTransitionProgram;
+		const gl = this.gl;
+		const fragment = compileShader(gl, gl.FRAGMENT_SHADER, BOKEH_TRANSITION_FRAGMENT_SOURCE);
+		const program = linkProgram(gl, this.vertexShader, fragment);
+		gl.deleteShader(fragment);
+		this.bokehTransitionProgram = { program, uniformLocations: new Map(), samplerUnits: new Map() };
+		return this.bokehTransitionProgram;
 	}
 
 	private getPremultiplyProgram(): ProgramBundle {
@@ -574,7 +651,6 @@ export class GpuCompositor implements EditorColorCompositor {
 			if (options.backdrop) {
 				this.uploadTexture(this.backdropTexture, options.backdrop);
 			}
-			this.ensurePingTargets(width, height);
 
 			let currentTexture = this.sourceTexture;
 			let passIndex = 0;
@@ -585,7 +661,25 @@ export class GpuCompositor implements EditorColorCompositor {
 			const firstPass = passes[0];
 			const firstDefinition =
 				firstPass?.kind === 'single' ? getGpuEffect(firstPass.effect.effectId) : undefined;
-			if (firstDefinition?.paperShader === undefined && firstDefinition?.scatterVertexSource) {
+			const firstScatterResize =
+				firstDefinition?.paperShader === undefined && Boolean(firstDefinition?.scatterVertexSource);
+			const directFinalPass =
+				(options.blendMode ?? 'normal') === 'normal' && !options.backdrop && passes.length > 0;
+			const anyPremultiplied = passes.some((pass) => {
+				if (pass.kind !== 'single') return false;
+				const definition = getGpuEffect(pass.effect.effectId);
+				return (
+					definition !== undefined &&
+					definition.paperShader === undefined &&
+					definition.premultipliedInput?.(pass.effect.params) === true
+				);
+			});
+			const needsPingTargets =
+				!directFinalPass || passes.length > 1 || firstScatterResize || anyPremultiplied;
+			if (needsPingTargets) {
+				this.ensurePingTargets(width, height);
+			}
+			if (firstScatterResize && firstDefinition) {
 				const sourceWidth =
 					'videoWidth' in source
 						? source.videoWidth
@@ -640,7 +734,9 @@ export class GpuCompositor implements EditorColorCompositor {
 				}
 			}
 
-			for (const pass of passes) {
+			for (let i = 0; i < passes.length; i++) {
+				const pass = passes[i]!;
+				const isFinalDirect = directFinalPass && i === passes.length - 1;
 				const definition = pass.kind === 'single' ? getGpuEffect(pass.effect.effectId) : undefined;
 				const premultipliedInput =
 					pass.kind === 'single' &&
@@ -660,9 +756,9 @@ export class GpuCompositor implements EditorColorCompositor {
 					currentTexture = this.pingTextures[passIndex % 2];
 					passIndex++;
 				}
-				const target = this.framebuffers[passIndex % 2];
-				const targetTexture = this.pingTextures[passIndex % 2];
-				if (!target || !targetTexture) return false;
+				const target = isFinalDirect ? null : this.framebuffers[passIndex % 2];
+				const targetTexture = isFinalDirect ? null : this.pingTextures[passIndex % 2];
+				if (!isFinalDirect && (!target || !targetTexture)) return false;
 				gl.bindFramebuffer(gl.FRAMEBUFFER, target);
 				gl.viewport(0, 0, width, height);
 				gl.activeTexture(gl.TEXTURE0);
@@ -674,13 +770,26 @@ export class GpuCompositor implements EditorColorCompositor {
 					packed.pack(pass.effects, width, height, options.time ?? 0);
 					gl.useProgram(colorBatchProgram.program);
 					gl.uniform1i(this.location(colorBatchProgram, 'uInputTex'), 0);
+					gl.uniform1i(this.location(colorBatchProgram, 'uDataTex'), 1);
+					if (pass.curvesEffect) {
+						const curvesDef = getGpuEffect('gpu-curves');
+						if (curvesDef && curvesDef.paperShader === undefined) {
+							this.ensureDataTexture(curvesDef, pass.curvesEffect.params);
+						}
+					} else {
+						gl.activeTexture(gl.TEXTURE1);
+						if (!this.neutralBase) this.neutralBase = this.createNeutralBase();
+						gl.bindTexture(gl.TEXTURE_2D, this.neutralBase);
+					}
 					gl.uniform1i(this.location(colorBatchProgram, 'uOpCount'), packed.count);
 					gl.uniform1iv(this.location(colorBatchProgram, 'uKinds[0]'), packed.kinds);
 					gl.uniform4fv(this.location(colorBatchProgram, 'uValues0[0]'), packed.values0);
 					gl.uniform4fv(this.location(colorBatchProgram, 'uValues1[0]'), packed.values1);
 					gl.drawArrays(gl.TRIANGLES, 0, 6);
-					currentTexture = targetTexture;
-					passIndex++;
+					if (!isFinalDirect) {
+						currentTexture = targetTexture;
+						passIndex++;
+					}
 					continue;
 				}
 
@@ -707,8 +816,10 @@ export class GpuCompositor implements EditorColorCompositor {
 						height,
 						currentTexture ?? undefined
 					);
-					currentTexture = targetTexture;
-					passIndex++;
+					if (!isFinalDirect) {
+						currentTexture = targetTexture;
+						passIndex++;
+					}
 					continue;
 				}
 				const bundle = this.getProgram(definition);
@@ -743,9 +854,13 @@ export class GpuCompositor implements EditorColorCompositor {
 				} else {
 					gl.drawArrays(gl.TRIANGLES, 0, 6);
 				}
-				currentTexture = targetTexture;
-				passIndex++;
+				if (!isFinalDirect) {
+					currentTexture = targetTexture;
+					passIndex++;
+				}
 			}
+
+			if (directFinalPass) return true;
 
 			// Final blend pass to the canvas: processed clip over the backdrop
 			// (opaque black when none) with the clip's blend mode.
@@ -772,6 +887,66 @@ export class GpuCompositor implements EditorColorCompositor {
 			gl.uniform1i(this.location(blend, 'uMode'), mode);
 			gl.clearColor(0, 0, 0, 0);
 			gl.clear(gl.COLOR_BUFFER_BIT);
+			gl.drawArrays(gl.TRIANGLES, 0, 6);
+			return true;
+		} catch (error) {
+			this.lastFailure = error instanceof Error ? error.message : String(error);
+			return false;
+		}
+	}
+
+	/** Compile and cache the bokeh blur transition shader ahead of playback. */
+	warmBokehTransition(): void {
+		if (this.disposed || this.bokehTransitionProgram || this.gl.isContextLost?.()) return;
+		try {
+			this.getBokehTransitionProgram();
+		} catch {
+			// Fall back to regular render path if compilation fails.
+		}
+	}
+
+	/**
+	 * Render the hexagonal bokeh blur transition on this WebGL2 context.
+	 * Accepts null for an unsampled side (p <= 0.46 or p >= 0.54) to skip its upload.
+	 */
+	renderBokehBlurTransition(
+		leftSource: TexImageSource | null,
+		rightSource: TexImageSource | null,
+		width: number,
+		height: number,
+		progress: number,
+		radiusFraction: number,
+		brightness: number
+	): boolean {
+		if (this.disposed || width <= 0 || height <= 0) return false;
+		const gl = this.gl;
+		if (gl.isContextLost?.()) return false;
+		this.lastFailure = null;
+		try {
+			if (this.canvas.width !== width) this.canvas.width = width;
+			if (this.canvas.height !== height) this.canvas.height = height;
+			const bundle = this.getBokehTransitionProgram();
+			if (leftSource) {
+				gl.activeTexture(gl.TEXTURE0);
+				this.uploadTexture(this.sourceTexture, leftSource);
+			}
+			if (rightSource) {
+				gl.activeTexture(gl.TEXTURE1);
+				this.uploadTexture(this.backdropTexture, rightSource);
+			}
+			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+			gl.viewport(0, 0, width, height);
+			gl.useProgram(bundle.program);
+			gl.activeTexture(gl.TEXTURE0);
+			gl.bindTexture(gl.TEXTURE_2D, leftSource ? this.sourceTexture : this.backdropTexture);
+			gl.activeTexture(gl.TEXTURE1);
+			gl.bindTexture(gl.TEXTURE_2D, rightSource ? this.backdropTexture : this.sourceTexture);
+			gl.uniform1i(this.location(bundle, 'uLeftTex'), 0);
+			gl.uniform1i(this.location(bundle, 'uRightTex'), 1);
+			gl.uniform1f(this.location(bundle, 'uProgress'), progress);
+			gl.uniform2f(this.location(bundle, 'uSize'), width, height);
+			gl.uniform1f(this.location(bundle, 'uRadius'), radiusFraction);
+			gl.uniform1f(this.location(bundle, 'uBrightness'), brightness);
 			gl.drawArrays(gl.TRIANGLES, 0, 6);
 			return true;
 		} catch (error) {
@@ -818,6 +993,7 @@ export class GpuCompositor implements EditorColorCompositor {
 		if (!lost) {
 			for (const bundle of this.programs.values()) gl.deleteProgram(bundle.program);
 			if (this.blendProgram) gl.deleteProgram(this.blendProgram.program);
+			if (this.bokehTransitionProgram) gl.deleteProgram(this.bokehTransitionProgram.program);
 			if (this.premultiplyProgram) gl.deleteProgram(this.premultiplyProgram.program);
 			if (this.colorBatchProgram) gl.deleteProgram(this.colorBatchProgram.program);
 			gpuResourcePool.clearForContext(gl);

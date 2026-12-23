@@ -10,7 +10,12 @@
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
-	import { resolveAnimatedItemAt } from '#lib/video-editor/timeline/animated-properties.ts';
+	import { resolvePreviewItemAt } from '#lib/video-editor/preview/fast-resolve.ts';
+	import {
+		acquirePooledVideo,
+		releasePooledVideo,
+		type PooledVideoElement
+	} from '#lib/video-editor/preview/video-pool.ts';
 	import {
 		getShuttleMediaPlaybackRate,
 		isReverseShuttleRate
@@ -19,8 +24,11 @@
 		resolveAudioOwner,
 		resolveReverseShuttleAudioUrl
 	} from '#lib/video-editor/preview/audio-owner.ts';
-	import { SeekScheduler, seekDriftExceeded } from '#lib/video-editor/preview/seek-throttle.ts';
-	import { createVideoScrubber } from '#lib/video-editor/preview/video-scrubber.ts';
+	import {
+		PAUSED_AUDIO_CUE_MS,
+		SeekScheduler,
+		seekDriftExceeded
+	} from '#lib/video-editor/preview/seek-throttle.ts';
 	import {
 		clearTransitionHold,
 		findTransitionHold,
@@ -43,13 +51,22 @@
 		sourceSecondsToReverseConformSeconds,
 		type ReverseConformResult
 	} from '#lib/video-editor/media/reverse-conform-service.ts';
+	import type { GpuRenderEffect } from '#lib/video-editor/effects/gpu/compositor.ts';
 	import {
-		createGpuCompositor,
-		type GpuCompositor,
-		type GpuRenderEffect
-	} from '#lib/video-editor/effects/gpu/compositor.ts';
-	import { getGpuEffectDefaultParams } from '#lib/video-editor/effects/gpu/registry.ts';
+		acquireSharedGpuCompositor,
+		liveSharedGpuCompositor,
+		releaseSharedGpuCompositor
+	} from '#lib/video-editor/effects/gpu/shared-gpu-compositor.ts';
+	import {
+		getGpuEffectDefaultParams,
+		gpuEffectMoves,
+		gpuEffectsArePerPixel
+	} from '#lib/video-editor/effects/gpu/registry.ts';
 	import { isNonNormalBlend } from '#lib/video-editor/effects/gpu/blend-modes.ts';
+	import {
+		gpuPreviewScale,
+		layerCanvasShare
+	} from '#lib/video-editor/preview/gpu-preview-scale.ts';
 	import {
 		resolveScopeSampleSize,
 		scopeCaptureDue,
@@ -59,6 +76,9 @@
 	import { colorPreviewStore } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
 	import { selectCuesAtFrame } from '#lib/video-editor/media/render-plan.ts';
 	import { captionTimelineOffset } from '#lib/video-editor/transcript/caption-source-mapping.ts';
+	import { parseSubtitleCueText } from '#lib/video-editor/transcript/subtitle-cue-format.ts';
+	import { karaokeStateAtFrame } from '#lib/video-editor/transcript/karaoke.ts';
+	import { timerValue } from '#lib/video-editor/timers/timer.ts';
 	import { previewPlaybackSettings } from '#lib/video-editor/preview/playback-settings.svelte.ts';
 	import {
 		previewItemVolume,
@@ -125,11 +145,14 @@
 	let {
 		item,
 		active = true,
+		entryFrame,
 		displayFrame,
 		url,
 		audioUrl,
 		canvasWidth,
 		canvasHeight,
+		previewPixelWidth,
+		previewPixelHeight,
 		previewScale = 1,
 		allowPrewarmFallback = true,
 		opacityMultiplier = 1,
@@ -146,11 +169,14 @@
 	}: {
 		item: TimelineItem;
 		active?: boolean;
+		entryFrame?: number;
 		displayFrame?: number;
 		url?: string | null;
 		audioUrl?: string | null;
 		canvasWidth: number;
 		canvasHeight: number;
+		previewPixelWidth?: number;
+		previewPixelHeight?: number;
 		previewScale?: number;
 		allowPrewarmFallback?: boolean;
 		opacityMultiplier?: number;
@@ -165,10 +191,12 @@
 		selected?: boolean;
 		onselect: () => void;
 	} = $props();
+	let videoHost = $state<HTMLDivElement | null>(null);
+	let activePooled = $state.raw<PooledVideoElement | null>(null);
 	let mediaElement = $state<HTMLVideoElement | null>(null);
 	let proxyAudioElement = $state<HTMLAudioElement | null>(null);
-	let videoMixerGain: GainNode | null = null;
-	let proxyMixerGain: GainNode | null = null;
+	let videoMixerGain = $state.raw<GainNode | null>(null);
+	let proxyMixerGain = $state.raw<GainNode | null>(null);
 	let shuttleScheduler: ReturnType<typeof createReverseShuttleScheduler> | null = null;
 	let shuttleGainNode: GainNode | null = null;
 	let detachShuttle: (() => void) | null = null;
@@ -204,12 +232,18 @@
 	let lottieSpec = $state<LottieRenderSpec | null>(null);
 	let lottieReadyRevision = $state(0);
 	let lottieRevision = $state(0);
-	let compositor = $state<GpuCompositor | null>(null);
+	let sharedGpu = $state.raw<ReturnType<typeof acquireSharedGpuCompositor>>(null);
 	let rasterRevision = $state(0);
 	let compositionRevision = $state(0);
 	let renderCompositionFrame = $state<((frame: number) => void) | null>(null);
 	let lastRasterCanvas: HTMLCanvasElement | null = null;
 	let lastRasterKey = '';
+	let lastRasterResolved: TimelineItem | null = null;
+	let lastRasterSubtitle: typeof activeSubtitle = undefined;
+	let lastRasterWidth = 0;
+	let lastRasterHeight = 0;
+	let lastRasterFontRev = -1;
+	let lastRasterFrameToken: string | number = '';
 	let lastScopeAt = Number.NEGATIVE_INFINITY;
 	const scopeSampleRequested = $derived(colorPreviewStore.scopeSampleItemId === item.id);
 	$effect(() => {
@@ -219,7 +253,7 @@
 		active
 			? (displayFrame ?? playhead.frame)
 			: Math.max(
-					item.from,
+					entryFrame ?? item.from,
 					Math.min(item.from + item.durationInFrames - 1, displayFrame ?? playhead.frame)
 				)
 	);
@@ -237,17 +271,28 @@
 		);
 	});
 
-	const baseResolved = $derived(
-		resolveAnimatedItemAt(item, visualFrame, {
-			fps: timelineStore.fps,
-			frameWidth: canvasWidth,
-			frameHeight: canvasHeight,
-			itemById: timelineStore.itemById,
-			items: timelineStore.items
-		})
+	const isAnimatedItem = $derived(
+		Boolean(
+			item.keyframes ||
+			item.vectorKeyframes ||
+			item.motionLayers?.length ||
+			item.transformParent ||
+			item.callout
+		)
 	);
-	const resolved = $derived({
-		...(item.callout
+	const baseResolved = $derived(
+		isAnimatedItem
+			? resolvePreviewItemAt(item, visualFrame, {
+					fps: timelineStore.fps,
+					frameWidth: canvasWidth,
+					frameHeight: canvasHeight,
+					itemById: timelineStore.itemById,
+					items: timelineStore.items
+				})
+			: item
+	);
+	const resolved = $derived.by(() => {
+		const withDemo = item.callout
 			? demoFrame(baseResolved, {
 					width: canvasWidth,
 					height: canvasHeight,
@@ -255,7 +300,7 @@
 					frame: visualFrame,
 					items: timelineStore.items,
 					resolve: (i) =>
-						resolveAnimatedItemAt(i, visualFrame, {
+						resolvePreviewItemAt(i, visualFrame, {
 							fps: timelineStore.fps,
 							frameWidth: canvasWidth,
 							frameHeight: canvasHeight,
@@ -263,13 +308,17 @@
 							items: timelineStore.items
 						})
 				})
-			: baseResolved),
-		crop: overrideCrop ?? baseResolved.crop,
-		text: overrideText ?? baseResolved.text,
-		textSpans:
-			overrideText !== undefined && baseResolved.textSpans
-				? replaceTextSpanCopy(baseResolved.textSpans, overrideText)
-				: baseResolved.textSpans
+			: baseResolved;
+		if (overrideCrop === undefined && overrideText === undefined) return withDemo;
+		return {
+			...withDemo,
+			crop: overrideCrop ?? withDemo.crop,
+			text: overrideText ?? withDemo.text,
+			textSpans:
+				overrideText !== undefined && withDemo.textSpans
+					? replaceTextSpanCopy(withDemo.textSpans, overrideText)
+					: withDemo.textSpans
+		};
 	});
 	const transform = $derived(overrideTransform ?? resolved.transform ?? {});
 	const renderEffects = $derived(effectiveEffects ?? resolved.effects ?? []);
@@ -289,9 +338,21 @@
 		)
 	);
 	const needsGpu = $derived(
-		['video', 'image', 'lottie', 'text', 'subtitle', 'shape'].includes(item.type) &&
+		active &&
+			['video', 'image', 'lottie', 'text', 'subtitle', 'shape'].includes(item.type) &&
 			!deferEffects &&
 			(gpuEffects.length > 0 || isNonNormalBlend(item.blendMode))
+	);
+	const hasTimeVaryingGpuEffect = $derived(
+		gpuEffects.some((effect) => gpuEffectMoves(effect.effectId, effect.params))
+	);
+	const layerShareX = $derived(layerCanvasShare(transform.width, canvasWidth, transform.scaleX));
+	const layerShareY = $derived(layerCanvasShare(transform.height, canvasHeight, transform.scaleY));
+	const hasVisualFades = $derived(
+		(item.fadeIn ?? 0) > 0 || (item.fadeOut ?? 0) > 0 || Boolean(item.videoFadeOffsets)
+	);
+	const hasAudioFades = $derived(
+		(item.audioFadeIn ?? 0) > 0 || (item.audioFadeOut ?? 0) > 0 || Boolean(item.audioFadeOffsets)
 	);
 	const layerStyle = $derived.by(() => {
 		const width = transform.width ?? canvasWidth;
@@ -299,6 +360,9 @@
 		const anchorX = transform.anchorX ?? width / 2;
 		const anchorY = transform.anchorY ?? height / 2;
 		const crop = resolved.crop ?? { top: 0, right: 0, bottom: 0, left: 0 };
+		const fadeOpacity = hasVisualFades
+			? visualClipFadeOpacityAtFrame(resolved, visualFrame, timelineStore.fps)
+			: 1;
 		return [
 			`left:${50 + ((transform.x ?? 0) / canvasWidth) * 100}%`,
 			`top:${50 + ((transform.y ?? 0) / canvasHeight) * 100}%`,
@@ -309,15 +373,7 @@
 			`opacity:${
 				deferEffects
 					? 0
-					: Math.max(
-							0,
-							Math.min(
-								1,
-								(transform.opacity ?? 1) *
-									opacityMultiplier *
-									visualClipFadeOpacityAtFrame(resolved, visualFrame, timelineStore.fps)
-							)
-						)
+					: Math.max(0, Math.min(1, (transform.opacity ?? 1) * opacityMultiplier * fadeOpacity))
 			}`,
 			`border-radius:${(Math.max(0, transform.cornerRadius ?? 0) / canvasWidth) * 100}cqw`,
 			`clip-path:inset(${Math.max(0, crop.top) * 100}% ${Math.max(0, crop.right) * 100}% ${Math.max(0, crop.bottom) * 100}% ${Math.max(0, crop.left) * 100}%)`
@@ -329,6 +385,12 @@
 			? selectCuesAtFrame(resolved.cues ?? [], visualFrame - captionTimelineOffset(resolved))[0]
 			: undefined
 	);
+	const hasAudioTransition = $derived(
+		item.type === 'video' &&
+			transitionsStore.list.some(
+				(transition) => transition.fromItemId === item.id || transition.toItemId === item.id
+			)
+	);
 	const basePreviewVolume = $derived(
 		previewItemVolume(
 			resolved,
@@ -338,15 +400,19 @@
 		)
 	);
 	const crossfadeGain = $derived(
-		audioCrossfadeGainAtFrame(
-			resolved,
-			playhead.frame,
-			transitionsStore.list,
-			timelineStore.itemById
-		)
+		hasAudioTransition
+			? audioCrossfadeGainAtFrame(
+					resolved,
+					playhead.frame,
+					transitionsStore.list,
+					timelineStore.itemById
+				)
+			: 1
 	);
 	const clipFadeGain = $derived(
-		audioClipFadeGainAtFrame(resolved, playhead.frame, timelineStore.fps)
+		hasAudioFades && item.type === 'video'
+			? audioClipFadeGainAtFrame(resolved, playhead.frame, timelineStore.fps)
+			: 1
 	);
 	const previewVolume = $derived(
 		active ? previewItemVolumeWithFade(basePreviewVolume, crossfadeGain, clipFadeGain) : 0
@@ -446,6 +512,9 @@
 
 	$effect(() => {
 		setMixerMaster(timelineStore.masterVolumeDb, timelineStore.masterMuted);
+	});
+
+	$effect(() => {
 		if (shuttleGainNode) shuttleGainNode.gain.value = previewVolume;
 		const video = mediaElement;
 		if (videoMixerGain) {
@@ -468,32 +537,58 @@
 		}
 	});
 
+	// An edit publishes a new item object. Only a different clip or file may swap the element,
+	// or every edit during playback would pause the picture and its sound.
+	const isVideoItem = $derived(item.type === 'video');
+	const itemId = $derived(item.id);
+	$effect(() => {
+		const host = videoHost;
+		const src = previewMediaUrl;
+		if (!isVideoItem || !host || !src) {
+			mediaElement = null;
+			activePooled = null;
+			videoMixerGain = null;
+			return;
+		}
+		const initialTarget = untrack(() => frameToSourceSeconds(item, visualFrame, editorSession.fps));
+		const pooled = acquirePooledVideo(src, initialTarget);
+		const video = pooled.video;
+		host.replaceChildren(video);
+		const onSettled = () => handleVideoSettled();
+		video.addEventListener('loadeddata', onSettled);
+		video.addEventListener('seeked', onSettled);
+		let detach: (() => void) | null = null;
+		if (pooled.mixerGain) {
+			const gain = untrack(() =>
+				usesSeparateProxyAudio || usesProcessedAudio ? 0 : previewVolume
+			);
+			pooled.mixerGain.gain.value = gain;
+			video.volume = gain > 0 ? 1 : 0;
+			detach = attachAudioSourceToMixer(pooled.mixerGain, `video:${itemId}`);
+		}
+		activePooled = pooled;
+		mediaElement = video;
+		videoMixerGain = pooled.mixerGain;
+		if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+			videoRevision = untrack(() => videoRevision) + 1;
+			onsourcechange?.();
+		}
+		return () => {
+			video.removeEventListener('loadeddata', onSettled);
+			video.removeEventListener('seeked', onSettled);
+			detach?.();
+			releasePooledVideo(pooled);
+			if (activePooled === pooled) activePooled = null;
+			if (mediaElement === video) mediaElement = null;
+			if (videoMixerGain === pooled.mixerGain) videoMixerGain = null;
+		};
+	});
+
 	$effect(() => {
 		const video = mediaElement;
 		if (!video) return;
-		let source: MediaElementAudioSourceNode | null = null;
-		let gain: GainNode | null = null;
-		let detach: (() => void) | null = null;
-		try {
-			const context = previewAudioContext();
-			source = context.createMediaElementSource(video);
-			gain = context.createGain();
-			gain.gain.value = untrack(() =>
-				usesSeparateProxyAudio || usesProcessedAudio ? 0 : previewVolume
-			);
-			video.volume = gain.gain.value > 0 ? 1 : 0;
-			source.connect(gain);
-			detach = attachAudioSourceToMixer(gain, `video:${item.id}`);
-			videoMixerGain = gain;
-		} catch {
-			videoMixerGain = null;
-		}
-		return () => {
-			detach?.();
-			source?.disconnect();
-			gain?.disconnect();
-			if (videoMixerGain === gain) videoMixerGain = null;
-		};
+		if (usesSeparateProxyAudio) video.dataset.proxyPreview = 'true';
+		else delete video.dataset.proxyPreview;
 	});
 
 	$effect(() => {
@@ -668,11 +763,10 @@
 
 	onDestroy(() => {
 		clearProxySeekFallback();
-		for (const media of [mediaElement, proxyAudioElement]) {
-			if (!media) continue;
-			media.pause();
-			media.removeAttribute('src');
-			media.load();
+		if (proxyAudioElement) {
+			proxyAudioElement.pause();
+			proxyAudioElement.removeAttribute('src');
+			proxyAudioElement.load();
 		}
 	});
 
@@ -686,79 +780,128 @@
 			1,
 			Math.round(resolved.textLayoutSize?.height ?? transform.height ?? canvasHeight)
 		);
-		if (resolved.type !== 'shape') requestTextFonts(resolved);
-		const rasterKey = JSON.stringify([
-			resolved.type !== 'shape' ? textFontRevision() : 0,
-			resolved.type,
-			resolved.text,
-			resolved.textSpans,
-			resolved.textLayoutSize,
-			resolved.timer,
-			resolved.spanLayout,
-			resolved.label,
-			activeSubtitle?.text,
-			width,
-			height,
-			resolved.fontFamily,
-			resolved.fontAssetId,
-			resolved.fontSize,
-			resolved.fontWeight,
-			resolved.fontStyle,
-			resolved.underline,
-			resolved.color,
-			resolved.backgroundColor,
-			resolved.backgroundFit,
-			resolved.textAlign,
-			resolved.verticalAlign,
-			resolved.lineHeight,
-			resolved.letterSpacing,
-			resolved.textShadow,
-			resolved.strokeWidth,
-			resolved.strokeColor,
-			resolved.paddingX,
-			resolved.paddingY,
-			resolved.borderRadius,
-			resolved.textStylePresetId,
-			resolved.textStyleScale,
-			resolved.textMotion,
-			resolved.textMotion &&
-			isTextMotionActive(
+		const fontRev = resolved.type !== 'shape' ? textFontRevision() : 0;
+		let frameToken: string | number = 0;
+		if (resolved.type === 'subtitle') {
+			if (resolved.captionHighlightMode === 'karaoke' && activeSubtitle?.words?.length) {
+				const parsed = parseSubtitleCueText(activeSubtitle.text);
+				const state = karaokeStateAtFrame(
+					resolved,
+					activeSubtitle,
+					parsed.plainText,
+					visualFrame - captionTimelineOffset(resolved)
+				);
+				frameToken = state ? state.activeIndex : -1;
+			}
+		} else if (resolved.type === 'text') {
+			if (
+				resolved.callout ||
+				(resolved.textMotion &&
+					isTextMotionActive(
+						resolved.textMotion,
+						visualFrame - resolved.from,
+						resolved.durationInFrames
+					))
+			) {
+				frameToken = `frame ${visualFrame}`;
+			} else if (resolved.timer) {
+				frameToken =
+					resolved.timer.style === 'numbers'
+						? timerValue(
+								resolved.timer,
+								visualFrame - resolved.from,
+								resolved.durationInFrames,
+								timelineStore.fps
+							).text
+						: visualFrame;
+			}
+		}
+		const sameStaticInputs =
+			canvas === lastRasterCanvas &&
+			resolved === lastRasterResolved &&
+			activeSubtitle === lastRasterSubtitle &&
+			width === lastRasterWidth &&
+			height === lastRasterHeight &&
+			fontRev === lastRasterFontRev;
+		if (sameStaticInputs && frameToken === lastRasterFrameToken) {
+			return;
+		}
+		if (resolved.type !== 'shape' && !sameStaticInputs) requestTextFonts(resolved);
+		let rasterKey = '';
+		if (!sameStaticInputs) {
+			rasterKey = JSON.stringify([
+				fontRev,
+				resolved.type,
+				resolved.text,
+				resolved.textSpans,
+				resolved.textLayoutSize,
+				resolved.timer,
+				resolved.spanLayout,
+				resolved.label,
+				activeSubtitle?.text,
+				width,
+				height,
+				resolved.fontFamily,
+				resolved.fontAssetId,
+				resolved.fontSize,
+				resolved.fontWeight,
+				resolved.fontStyle,
+				resolved.underline,
+				resolved.color,
+				resolved.backgroundColor,
+				resolved.backgroundFit,
+				resolved.textAlign,
+				resolved.verticalAlign,
+				resolved.lineHeight,
+				resolved.letterSpacing,
+				resolved.textShadow,
+				resolved.strokeWidth,
+				resolved.strokeColor,
+				resolved.paddingX,
+				resolved.paddingY,
+				resolved.borderRadius,
+				resolved.textStylePresetId,
+				resolved.textStyleScale,
 				resolved.textMotion,
-				visualFrame - resolved.from,
-				resolved.durationInFrames
-			)
-				? visualFrame
-				: null,
-			resolved.subtitleStyleScale,
-			resolved.captionHighlightMode,
-			resolved.karaokeActiveColor,
-			resolved.karaokeActiveBackground,
-			activeSubtitle?.id,
-			activeSubtitle?.words?.length,
-			visualFrame,
-			resolved.callout,
-			resolved.shapeType,
-			resolved.fillColor,
-			resolved.fillEnabled,
-			resolved.fillType,
-			resolved.gradientStartColor,
-			resolved.gradientEndColor,
-			resolved.gradientAngle,
-			resolved.strokeEnabled,
-			resolved.strokeColor,
-			resolved.strokeWidth,
-			resolved.strokeLineCap,
-			resolved.strokeLineJoin,
-			resolved.strokeMiterLimit,
-			resolved.shapeCornerRadius,
-			resolved.shapeDirection,
-			resolved.shapePoints,
-			resolved.shapeInnerRadius,
-			resolved.pathVertices,
-			resolved.pathClosed,
-			resolved.isMask
-		]);
-		if (canvas === lastRasterCanvas && rasterKey === lastRasterKey) return;
+				resolved.subtitleStyleScale,
+				resolved.captionHighlightMode,
+				resolved.karaokeActiveColor,
+				resolved.karaokeActiveBackground,
+				activeSubtitle?.id,
+				activeSubtitle?.words?.length,
+				frameToken,
+				resolved.callout,
+				resolved.shapeType,
+				resolved.fillColor,
+				resolved.fillEnabled,
+				resolved.fillType,
+				resolved.gradientStartColor,
+				resolved.gradientEndColor,
+				resolved.gradientAngle,
+				resolved.strokeEnabled,
+				resolved.strokeColor,
+				resolved.strokeWidth,
+				resolved.strokeLineCap,
+				resolved.strokeLineJoin,
+				resolved.strokeMiterLimit,
+				resolved.shapeCornerRadius,
+				resolved.shapeDirection,
+				resolved.shapePoints,
+				resolved.shapeInnerRadius,
+				resolved.pathVertices,
+				resolved.pathClosed,
+				resolved.isMask
+			]);
+			if (canvas === lastRasterCanvas && rasterKey === lastRasterKey) {
+				lastRasterResolved = resolved;
+				lastRasterSubtitle = activeSubtitle;
+				lastRasterWidth = width;
+				lastRasterHeight = height;
+				lastRasterFontRev = fontRev;
+				lastRasterFrameToken = frameToken;
+				return;
+			}
+		}
 		if (canvas.width !== width) canvas.width = width;
 		if (canvas.height !== height) canvas.height = height;
 		const context = canvas.getContext('2d');
@@ -790,6 +933,12 @@
 		}
 		lastRasterCanvas = canvas;
 		lastRasterKey = rasterKey;
+		lastRasterResolved = resolved;
+		lastRasterSubtitle = activeSubtitle;
+		lastRasterWidth = width;
+		lastRasterHeight = height;
+		lastRasterFontRev = fontRev;
+		lastRasterFrameToken = frameToken;
 		rasterRevision = untrack(() => rasterRevision) + 1;
 		onsourcechange?.();
 	}
@@ -800,14 +949,16 @@
 	});
 
 	$effect(() => {
+		const pooled = activePooled;
 		const video = mediaElement;
-		if (!video || item.type !== 'video') return;
+		if (!video || !pooled || item.type !== 'video') return;
 		// Playback drift correction coalesces seeks; paused seeks (scrub, skim,
-		// stepping) keep one seek in flight and always land on the latest frame.
+		// stepping) keep one seek in flight on the pooled element so cuts hand
+		// off cleanly without aborting an in-flight decode.
 		const videoScheduler = new SeekScheduler((target) => {
 			video.currentTime = target;
 		});
-		const scrubber = createVideoScrubber(video);
+		const scrubber = pooled.scrubber;
 		const audio = usesSeparateProxyAudio && !usesProcessedAudio ? proxyAudioElement : null;
 		if (usesProcessedAudio && proxyAudioElement && !proxyAudioElement.paused)
 			proxyAudioElement.pause();
@@ -822,8 +973,11 @@
 			highFrame: number;
 			refillFrame: number;
 		} | null = null;
+		let playStartedAt = Number.NEGATIVE_INFINITY;
+		let audioCueTimer: ReturnType<typeof setTimeout> | undefined;
 		const sync = () => {
 			const frame = untrack(() => visualFrame);
+			const isActive = untrack(() => active);
 			const speed = item.speed ?? 1;
 			const originalSourceTime = frameToSourceSeconds(item, frame, editorSession.fps);
 			const conform = reverseConform;
@@ -833,23 +987,24 @@
 					: originalSourceTime;
 			const transportRate = editorSession.playbackRate;
 			const combinedRate = getShuttleMediaPlaybackRate(speed, Math.abs(transportRate));
-			const driftThreshold = 0.08 / Math.max(0.1, combinedRate);
+			const baseDriftThreshold = 0.08 / Math.max(0.1, combinedRate);
 			const shuttleReverse = isReverseShuttleRate(transportRate) && editorSession.isPlaying;
 			// Paused transition hold: keep the participant's decoded frame instead
 			// of cold-seeking on every scrub tick (see transition-prearm.ts).
-			const transitionHold = !editorSession.isPlaying
-				? findTransitionHold({
-						itemId: item.id,
-						frame,
-						transitions: transitionsStore.list,
-						itemById: timelineStore.itemById
-					})
-				: null;
+			const transitionHold =
+				!editorSession.isPlaying && transitionsStore.list.length > 0
+					? findTransitionHold({
+							itemId: item.id,
+							frame,
+							transitions: transitionsStore.list,
+							itemById: timelineStore.itemById
+						})
+					: null;
 			let holdVideo = false;
 			if (transitionHold) {
 				synchronizePausedTransitionMedia(video, sourceTime);
 				holdVideo = true;
-			} else {
+			} else if (video.dataset.transitionHold) {
 				clearTransitionHold(video);
 			}
 			// Fast reverse: only request frames the clock can plausibly present;
@@ -882,39 +1037,66 @@
 			} else {
 				reversePrepared = null;
 			}
-			if (editorSession.isPlaying) scrubber.cancel();
+			const activelyPlaying = isActive && editorSession.isPlaying && !shuttleReverse;
+			if (activelyPlaying) scrubber.cancel();
 			if (!holdVideo && !skipReverseSeek) {
-				const drifted = seekDriftExceeded(video.currentTime, sourceTime, driftThreshold);
-				if (editorSession.isPlaying) {
-					if (drifted) videoScheduler.request(sourceTime);
-				} else if (drifted || scrubber.pending) {
-					scrubber.seek(sourceTime);
+				const drift = Math.abs(video.currentTime - sourceTime);
+				if (activelyPlaying) {
+					// Give a freshly started video element brief startup grace and never
+					// abort an in-flight seek unless the playhead jumped far away.
+					const startupGrace = performance.now() - playStartedAt < 220;
+					const effectiveThreshold = startupGrace
+						? Math.max(0.24, baseDriftThreshold)
+						: baseDriftThreshold;
+					const drifted = seekDriftExceeded(video.currentTime, sourceTime, effectiveThreshold);
+					if (drifted && (!video.seeking || drift > 1.5)) {
+						if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+							videoScheduler.request(sourceTime);
+						} else {
+							scrubber.seek(sourceTime);
+						}
+					}
+				} else {
+					// Paused, scrubbing, reverse shuttle, or pre-mounted upcoming cut:
+					// use single-flight scrubber so seeks queue cleanly without abort storms.
+					const tol = isActive ? baseDriftThreshold : 0.04;
+					const drifted = seekDriftExceeded(video.currentTime, sourceTime, tol);
+					if (drifted || scrubber.pending) {
+						scrubber.seek(sourceTime);
+					}
+					if (drifted && isActive) scheduleSeekFallback(originalSourceTime);
 				}
-				if (drifted) scheduleSeekFallback(originalSourceTime);
 			}
-			video.playbackRate = combinedRate;
+			if (video.playbackRate !== combinedRate) video.playbackRate = combinedRate;
+			clearTimeout(audioCueTimer);
 			if (audio) {
-				if (seekDriftExceeded(audio.currentTime, sourceTime, driftThreshold))
-					audioScheduler?.request(sourceTime);
-				audio.playbackRate = combinedRate;
+				// Seek once the playhead rests, so that playback starts in sync with the picture.
+				if (isActive && !editorSession.isPlaying)
+					audioCueTimer = setTimeout(() => {
+						if (seekDriftExceeded(audio.currentTime, sourceTime, baseDriftThreshold))
+							audioScheduler?.request(sourceTime);
+					}, PAUSED_AUDIO_CUE_MS);
+				if (activelyPlaying) {
+					const audioDrift = Math.abs(audio.currentTime - sourceTime);
+					if (
+						seekDriftExceeded(audio.currentTime, sourceTime, baseDriftThreshold) &&
+						(!audio.seeking || audioDrift > 1.0)
+					)
+						audioScheduler?.request(sourceTime);
+				}
+				if (audio.playbackRate !== combinedRate) audio.playbackRate = combinedRate;
 			}
-			if (
-				active &&
-				editorSession.isPlaying &&
-				!shuttleReverse &&
-				video.paused &&
-				(!item.isReversed || conform !== null)
-			)
+			if (activelyPlaying && video.paused && (!item.isReversed || conform !== null)) {
+				playStartedAt = performance.now();
 				void video.play().catch(() => undefined);
+			}
 			if (shuttleReverse && !video.paused) video.pause();
-			if (active && editorSession.isPlaying && !shuttleReverse && proxyFallbackKind === 'seek')
-				clearProxySeekFallback();
-			if (active && editorSession.isPlaying && !shuttleReverse && audio?.paused)
-				void audio.play().catch(() => undefined);
+			if (activelyPlaying && proxyFallbackKind === 'seek') clearProxySeekFallback();
+			if (activelyPlaying && audio?.paused) void audio.play().catch(() => undefined);
 			if (shuttleReverse && audio && !audio.paused) audio.pause();
 			if (item.isReversed && !conform && !video.paused) video.pause();
-			if ((!active || !editorSession.isPlaying) && !video.paused) video.pause();
-			if ((!active || !editorSession.isPlaying) && audio && !audio.paused) audio.pause();
+			if (!activelyPlaying && !video.paused) video.pause();
+			if (!activelyPlaying && audio && !audio.paused) audio.pause();
 			if (scopeSampleRequested && selected && !needsGpu && !deferEffects)
 				requestAnimationFrame(() => publishScopeSample(video));
 		};
@@ -929,7 +1111,7 @@
 			offRate();
 			if (syncVideoFrame === sync) syncVideoFrame = null;
 			videoScheduler.detach();
-			scrubber.destroy();
+			clearTimeout(audioCueTimer);
 			audioScheduler?.detach();
 		};
 	});
@@ -1285,14 +1467,16 @@
 	});
 
 	$effect(() => {
-		const canvas = gpuCanvas;
-		if (!canvas || !needsGpu) return;
-		const instance = createGpuCompositor(canvas);
-		if (!instance) return;
-		compositor = instance;
+		if (!needsGpu) {
+			sharedGpu = null;
+			return;
+		}
+		const acquired = acquireSharedGpuCompositor();
+		if (!acquired) return;
+		sharedGpu = acquired;
 		return () => {
-			instance.dispose();
-			if (compositor === instance) compositor = null;
+			releaseSharedGpuCompositor();
+			if (sharedGpu === acquired) sharedGpu = null;
 		};
 	});
 
@@ -1305,7 +1489,7 @@
 		const nested = compositionCanvas;
 		const lottie = lottieCanvas;
 		const canvas = gpuCanvas;
-		const instance = compositor;
+		const heldGpu = sharedGpu;
 		const revision = rasterRevision;
 		const animationRevision = lottieRevision;
 		const fallbackRevision = proxyFallbackRevision;
@@ -1313,12 +1497,36 @@
 		const effects = gpuEffects;
 		const itemType = item.type;
 		const blendMode = item.blendMode ?? 'normal';
+		const timeVarying = hasTimeVaryingGpuEffect;
+		const maxW = previewPixelWidth;
+		const maxH = previewPixelHeight;
+		const scale = previewScale;
+		const share = { x: layerShareX, y: layerShareY };
+		const perPixel = gpuEffectsArePerPixel(effects);
 		void settledVideoRevision;
-		if (!canvas || !instance || !needsGpu) return;
+		if (!canvas || !heldGpu || !needsGpu) return;
+		let gpu = heldGpu;
 		if (['text', 'subtitle', 'shape'].includes(itemType) && revision === 0) return;
 		if (itemType === 'lottie' && animationRevision === 0) return;
 		if (itemType === 'composition' && compositionRevision === 0) return;
-		const draw = () => {
+
+		// Reuse one shared WebGL2 context across all clips and present via zero-copy
+		// ImageBitmap transfer when OffscreenCanvas is available.
+		const useBitmapTransfer = gpu.canvas instanceof OffscreenCanvas;
+		const bitmapCtx = useBitmapTransfer ? canvas.getContext('bitmaprenderer') : null;
+		const copyCtx = bitmapCtx ? null : canvas.getContext('2d');
+		if (!bitmapCtx && !copyCtx) return;
+
+		let pendingRaf: number | null = null;
+		let vfcHandle: number | null = null;
+		let lastSource: CanvasImageSource | null = null;
+		let lastVideoTime = Number.NaN;
+		let lastRenderW = 0;
+		let lastRenderH = 0;
+		let lastDrawnFrame = -1;
+
+		const draw = (force = false) => {
+			gpu = liveSharedGpuCompositor(gpu);
 			const source =
 				itemType === 'video'
 					? proxyFallbackVisible && fallbackRevision > 0
@@ -1347,25 +1555,104 @@
 						? source.naturalHeight
 						: source.height;
 			if (!width || !height) return;
-			const renderWidth = Math.max(1, Math.round(width * previewScale));
-			const renderHeight = Math.max(1, Math.round(height * previewScale));
-			const rendered = instance.render(source, renderWidth, renderHeight, effects, {
-				time: untrack(() => visualFrame) / editorSession.fps,
+			const effectiveScale = perPixel
+				? Math.min(scale, gpuPreviewScale({ width, height }, { width: maxW, height: maxH }, share))
+				: scale;
+			const renderWidth = Math.max(1, Math.round(width * effectiveScale));
+			const renderHeight = Math.max(1, Math.round(height * effectiveScale));
+			const frame = untrack(() => visualFrame);
+			if (
+				!force &&
+				source === lastSource &&
+				renderWidth === lastRenderW &&
+				renderHeight === lastRenderH &&
+				!timeVarying
+			) {
+				if (source instanceof HTMLVideoElement) {
+					if (source.currentTime === lastVideoTime) return;
+				} else if (frame === lastDrawnFrame) {
+					return;
+				}
+			}
+			const rendered = gpu.compositor.render(source, renderWidth, renderHeight, effects, {
+				time: frame / editorSession.fps,
 				blendMode,
 				referenceSize: sourceReferenceSize(width, height)
 			});
+			if (rendered) {
+				if (canvas.width !== renderWidth) canvas.width = renderWidth;
+				if (canvas.height !== renderHeight) canvas.height = renderHeight;
+				if (bitmapCtx && gpu.canvas instanceof OffscreenCanvas) {
+					bitmapCtx.transferFromImageBitmap(gpu.canvas.transferToImageBitmap());
+				} else if (copyCtx) {
+					copyCtx.globalCompositeOperation = 'copy';
+					copyCtx.drawImage(gpu.canvas, 0, 0, renderWidth, renderHeight);
+				}
+				lastSource = source;
+				lastVideoTime = source instanceof HTMLVideoElement ? source.currentTime : Number.NaN;
+				lastRenderW = renderWidth;
+				lastRenderH = renderHeight;
+				lastDrawnFrame = frame;
+			}
 			canvas.hidden = !rendered;
 			if (itemType === 'image' && image) image.style.visibility = rendered ? 'hidden' : '';
 			else if (source instanceof HTMLVideoElement || source instanceof HTMLCanvasElement)
 				source.style.visibility = rendered ? 'hidden' : '';
 			if (scopeSampleRequested && selected) publishScopeSample(rendered ? canvas : source);
 		};
-		draw();
-		const offFrame = editorSession.clock.on('framechange', () => requestAnimationFrame(draw));
-		const offPlay = editorSession.clock.on('play', draw);
+
+		const scheduleDraw = () => {
+			if (pendingRaf !== null) return;
+			pendingRaf = requestAnimationFrame(() => {
+				pendingRaf = null;
+				draw(false);
+			});
+		};
+
+		// SAFETY: `'requestVideoFrameCallback' in video` guarantees the browser exposes
+		// the HTMLVideoElement video frame callback pair on this video element.
+		const videoWithVfc =
+			itemType === 'video' && video && 'requestVideoFrameCallback' in video
+				? (video as HTMLVideoElement & {
+						requestVideoFrameCallback: (cb: () => void) => number;
+						cancelVideoFrameCallback: (id: number) => void;
+					})
+				: null;
+
+		const pumpVideoFrames = () => {
+			if (!videoWithVfc) return;
+			vfcHandle = videoWithVfc.requestVideoFrameCallback(() => {
+				vfcHandle = null;
+				draw(true);
+				if (editorSession.isPlaying) pumpVideoFrames();
+			});
+		};
+
+		draw(true);
+		if (videoWithVfc && editorSession.isPlaying) pumpVideoFrames();
+		const offFrame = editorSession.clock.on('framechange', () => {
+			// When requestVideoFrameCallback is driving a playing video with static effects,
+			// let decoded video frames trigger GPU uploads instead of re-uploading stale frames.
+			if (videoWithVfc && editorSession.isPlaying && !timeVarying && !proxyFallbackVisible) return;
+			scheduleDraw();
+		});
+		const offPlay = editorSession.clock.on('play', () => {
+			draw(false);
+			if (videoWithVfc && vfcHandle === null) pumpVideoFrames();
+		});
+		const offPause = editorSession.clock.on('pause', () => {
+			if (videoWithVfc && vfcHandle !== null) {
+				videoWithVfc.cancelVideoFrameCallback(vfcHandle);
+				vfcHandle = null;
+			}
+			scheduleDraw();
+		});
 		return () => {
+			if (pendingRaf !== null) cancelAnimationFrame(pendingRaf);
+			if (videoWithVfc && vfcHandle !== null) videoWithVfc.cancelVideoFrameCallback(vfcHandle);
 			offFrame();
 			offPlay();
+			offPause();
 			canvas.hidden = true;
 			if (video) video.style.visibility = '';
 			if (fallback) fallback.style.visibility = '';
@@ -1428,17 +1715,8 @@
 	onpointerdown={onselect}
 >
 	{#if resolved.type === 'video' && previewMediaUrl}
-		<!-- svelte-ignore a11y_media_has_caption -- captions render as separate layers -->
-		<video
-			bind:this={mediaElement}
-			src={previewMediaUrl}
-			class="absolute object-fill"
-			style={mediaCropStyle}
-			playsinline
-			data-proxy-preview={usesSeparateProxyAudio ? 'true' : undefined}
-			onloadeddata={handleVideoSettled}
-			onseeked={handleVideoSettled}
-		></video>
+		<!-- Pooled <video> element mounts here to keep decoders warm across cuts and scrubs. -->
+		<div bind:this={videoHost} class="absolute inset-0"></div>
 		{#if usesSeparateProxyAudio && audioUrl}
 			<!-- svelte-ignore a11y_media_has_caption -- proxy visuals keep source audio hidden -->
 			<audio bind:this={proxyAudioElement} src={audioUrl}></audio>

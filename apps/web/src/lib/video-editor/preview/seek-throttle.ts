@@ -9,6 +9,8 @@
  */
 
 const SEEK_MIN_INTERVAL_MS = 32;
+/** How long the playhead rests before paused sound follows it. */
+export const PAUSED_AUDIO_CUE_MS = 120;
 
 /** Handle for a scheduled trailing flush; cancel() unschedules it. */
 interface ScheduledFlush {

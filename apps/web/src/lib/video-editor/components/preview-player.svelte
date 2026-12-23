@@ -54,6 +54,12 @@
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
 	import { sameItems } from '#lib/video-editor/preview/stable-list.ts';
+	import {
+		FrameWindowCache,
+		resolvePreviewItemAt,
+		type FrameIntervalEntry
+	} from '#lib/video-editor/preview/fast-resolve.ts';
+	import { releasePooledVideosForUrl } from '#lib/video-editor/preview/video-pool.ts';
 	import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
 	import TargetOverlay from './demo/target-overlay.svelte';
 	import ActivityReviewSheet from './demo/activity-review-sheet.svelte';
@@ -203,7 +209,9 @@
 	const prewarmPlanningFrame = $derived(
 		previewPrewarmPlanningFrame(displayFrame, editorSession.fps)
 	);
-	const PREPARED_VIDEO_LOOKAHEAD_SECONDS = 2.5;
+	const PREPARED_VIDEO_LOOKAHEAD_SECONDS = 4.0;
+	const PAUSED_LOOKAHEAD_SETTLE_MS = 300;
+	const EMPTY_ID_SET: ReadonlySet<string> = new Set();
 	const VISUAL_ITEM_TYPES: ReadonlySet<TimelineItem['type']> = new Set([
 		'video',
 		'image',
@@ -215,6 +223,11 @@
 		'background'
 	]);
 	const MAX_PREPARED_VIDEO_LAYERS = 2;
+	const EMPTY_TRANSITIONS: ReadonlyMap<
+		string,
+		ReturnType<typeof transitionBlendsAtFrame> extends Map<string, infer V> ? V : never
+	> = new Map();
+	const EMPTY_EFFECTS: import('#lib/video-editor/effects/types.ts').ItemEffect[] = [];
 	const previewRenderScale = $derived(
 		previewPlaybackSettings.previewQuality === 'auto' ? adaptivePreviewQuality.scale : 1
 	);
@@ -234,6 +247,8 @@
 	let editingText = $state(false);
 	let isPlaying = $state(editorSession.clock.isPlaying);
 	let shuttleRate = $state(editorSession.clock.playbackRate);
+	let pausedLookaheadReady = $state(false);
+	let pausedLookaheadTimer: ReturnType<typeof setTimeout> | null = null;
 	let stackCanvas = $state<HTMLCanvasElement | null>(null);
 	let stackCompositor = $state<CanvasStackCompositor | null>(null);
 	let compareCanvas = $state<HTMLCanvasElement | null>(null);
@@ -266,50 +281,136 @@
 			new Map(orderedItems.map((item) => [item.id, item]))
 		)
 	);
-	const activeTransitions = $derived(transitionBlendsAtFrame(preparedTransitions, displayFrame));
-	// These lists are recomputed every displayed frame. Returning the previous
-	// array while membership is unchanged keeps keyed blocks and downstream
-	// derived values from re-running per frame.
-	const visualItems = $derived(orderedItems.filter((item) => VISUAL_ITEM_TYPES.has(item.type)));
-	const videoItems = $derived(orderedItems.filter((item) => item.type === 'video'));
-	let previousActiveItems: TimelineItem[] = [];
-	const activeItems = $derived.by(() => {
-		const frame = displayFrame;
-		const next = visualItems.filter(
-			(item) =>
-				!item.disabled &&
-				((frame >= item.from && frame < item.from + item.durationInFrames) ||
-					activeTransitions.has(item.id))
-		);
-		previousActiveItems = sameItems(previousActiveItems, next);
-		return previousActiveItems;
+	const transitionWindowEntries = $derived<
+		FrameIntervalEntry<(typeof preparedTransitions)[number]>[]
+	>(
+		preparedTransitions.map((entry) => ({
+			start: entry.window.startFrame,
+			end: entry.window.endFrame,
+			value: entry
+		}))
+	);
+	const transitionWindowCache = new FrameWindowCache<(typeof preparedTransitions)[number]>();
+	const activeTransitions = $derived.by(() => {
+		if (preparedTransitions.length === 0) return EMPTY_TRANSITIONS;
+		const matching = transitionWindowCache.query(transitionWindowEntries, displayFrame);
+		if (matching.length === 0) return EMPTY_TRANSITIONS;
+		return transitionBlendsAtFrame(matching, displayFrame);
 	});
+	const visualItemIntervals = $derived.by(() => {
+		const entryById = new Map<string, number>();
+		const exitById = new Map<string, number>();
+		for (const item of orderedItems) {
+			if (!VISUAL_ITEM_TYPES.has(item.type) || item.disabled) continue;
+			entryById.set(item.id, item.from);
+			exitById.set(item.id, item.from + item.durationInFrames);
+		}
+		for (const entry of preparedTransitions) {
+			const { transition, window } = entry;
+			const outgoingId = transition.fromItemId;
+			const incomingId = transition.toItemId;
+			const outStart = entryById.get(outgoingId);
+			if (outStart !== undefined) {
+				entryById.set(outgoingId, Math.min(outStart, window.startFrame));
+				exitById.set(outgoingId, Math.max(exitById.get(outgoingId)!, window.endFrame));
+			}
+			const inStart = entryById.get(incomingId);
+			if (inStart !== undefined) {
+				entryById.set(incomingId, Math.min(inStart, window.startFrame));
+				exitById.set(incomingId, Math.max(exitById.get(incomingId)!, window.endFrame));
+			}
+		}
+		const intervals: FrameIntervalEntry<TimelineItem>[] = [];
+		for (const item of orderedItems) {
+			const start = entryById.get(item.id);
+			if (start === undefined) continue;
+			intervals.push({ start, end: exitById.get(item.id)!, value: item });
+		}
+		return { intervals, entryById };
+	});
+	const activeItemsCache = new FrameWindowCache<TimelineItem>();
+	const activeItems = $derived(activeItemsCache.query(visualItemIntervals.intervals, displayFrame));
 	const activeItemIds = $derived(new Set(activeItems.map((item) => item.id)));
-	// Keep the nearest cuts decoded before they become visible. Mounting a video
-	// at its first displayed frame leaves a blank while its initial seek settles.
+	const orderedVideoWindows = $derived(
+		visualItemIntervals.intervals
+			.filter(({ value }) => value.type === 'video')
+			.map(({ start, end, value }) => ({ item: value, entryFrame: start, exitFrame: end }))
+	);
+	function hasBusyActiveVideo(): boolean {
+		for (const item of activeItems) {
+			if (item.type !== 'video') continue;
+			const src = sourceProviders.get(item.id)?.();
+			if (!src) return true;
+			if (
+				src.source instanceof HTMLVideoElement &&
+				(src.source.seeking || src.source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)
+			) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// Defer lookahead mounts during rapid paused jumps/scrubbing and while an
+	// active long-GOP video seek is still decoding so 100% of decoder bandwidth
+	// goes to the active frame; re-enable once settled or playing.
+	$effect(() => {
+		void displayFrame;
+		if (pausedLookaheadTimer !== null) {
+			clearTimeout(pausedLookaheadTimer);
+			pausedLookaheadTimer = null;
+		}
+		if (isPlaying) {
+			pausedLookaheadReady = true;
+			return;
+		}
+		pausedLookaheadReady = false;
+		const scheduleCheck = (delayMs: number) => {
+			pausedLookaheadTimer = setTimeout(() => {
+				pausedLookaheadTimer = null;
+				if (destroyed || isPlaying) return;
+				if (hasBusyActiveVideo()) {
+					scheduleCheck(250);
+					return;
+				}
+				pausedLookaheadReady = true;
+			}, delayMs);
+		};
+		scheduleCheck(PAUSED_LOOKAHEAD_SETTLE_MS);
+	});
+	// Keep the nearest upcoming cuts decoded before they become visible.
 	let previousMountedItems: TimelineItem[] = [];
 	const mountedItems = $derived.by(() => {
-		const frame = displayFrame;
-		const lookahead = editorSession.fps * PREPARED_VIDEO_LOOKAHEAD_SECONDS;
-		const mountedIds = new Set(activeItemIds);
-		const nearby: Array<{ item: TimelineItem; distance: number }> = [];
-		for (const item of videoItems) {
-			if (activeItemIds.has(item.id)) continue;
-			const distance = Math.min(
-				Math.abs(item.from - frame),
-				Math.abs(item.from + item.durationInFrames - 1 - frame)
-			);
-			if (distance <= lookahead) nearby.push({ item, distance });
+		if (!isPlaying && !pausedLookaheadReady) {
+			previousMountedItems = sameItems(previousMountedItems, activeItems);
+			return previousMountedItems;
 		}
-		nearby.sort((left, right) => left.distance - right.distance);
-		for (const { item } of nearby.slice(0, MAX_PREPARED_VIDEO_LAYERS)) mountedIds.add(item.id);
-		previousMountedItems = sameItems(
-			previousMountedItems,
-			orderedItems.filter((item) => mountedIds.has(item.id))
-		);
+		const frame = displayFrame;
+		const lookahead = Math.round(editorSession.fps * PREPARED_VIDEO_LOOKAHEAD_SECONDS);
+		const forward = shuttleRate >= 0;
+		const mountedIds = new Set(activeItemIds);
+		const upcoming: Array<{ item: TimelineItem; distance: number }> = [];
+		for (const candidate of orderedVideoWindows) {
+			if (activeItemIds.has(candidate.item.id)) continue;
+			const distance = forward ? candidate.entryFrame - frame : frame - (candidate.exitFrame - 1);
+			if (distance >= 0 && distance <= lookahead) {
+				upcoming.push({ item: candidate.item, distance });
+			}
+		}
+		if (upcoming.length === 0) {
+			previousMountedItems = sameItems(previousMountedItems, activeItems);
+			return previousMountedItems;
+		}
+		upcoming.sort((left, right) => left.distance - right.distance);
+		for (const { item } of upcoming.slice(0, MAX_PREPARED_VIDEO_LAYERS)) mountedIds.add(item.id);
+		const next: TimelineItem[] = [];
+		for (const item of orderedItems) {
+			if (mountedIds.has(item.id)) next.push(item);
+		}
+		previousMountedItems = sameItems(previousMountedItems, next);
 		return previousMountedItems;
 	});
-	const preparedAudioLayers = $derived(
+	const preparedAudioIntervals = $derived<FrameIntervalEntry<TimelineItem>[]>(
 		planPreviewAudioLayers({
 			items: timelineStore.items,
 			tracks: timelineStore.tracks,
@@ -318,20 +419,10 @@
 			fps: editorSession.fps,
 			busAudioEq: timelineStore.busAudioEq,
 			mediaEntry: (mediaId) => mediaPool.entry(mediaId)
-		})
+		}).map(({ item, startFrame, endFrame }) => ({ start: startFrame, end: endFrame, value: item }))
 	);
-	// Keep keyed layer props tied to the item, not a newly prepared window object.
-	let previousActiveAudioItems: TimelineItem[] = [];
-	const activeAudioItems = $derived.by(() => {
-		const frame = playhead.frame;
-		previousActiveAudioItems = sameItems(
-			previousActiveAudioItems,
-			preparedAudioLayers
-				.filter(({ startFrame, endFrame }) => frame >= startFrame && frame < endFrame)
-				.map(({ item }) => item)
-		);
-		return previousActiveAudioItems;
-	});
+	const activeAudioCache = new FrameWindowCache<TimelineItem>();
+	const activeAudioItems = $derived(activeAudioCache.query(preparedAudioIntervals, playhead.frame));
 	const previewMixPlan = $derived(
 		planNestedMixdown(
 			timelineStore.items,
@@ -342,24 +433,24 @@
 		)
 	);
 	const previewDuckWindows = $derived(collectMixEntryDuckWindows(previewMixPlan));
-	const nestedMixEntries = $derived(
-		previewMixPlan.filter(
-			(entry) =>
-				entry.itemId.includes('/') && mediaPool.get(entry.mediaId)?.audioCodecSupported !== false
-		)
-	);
-	let previousActiveNestedMixEntries: typeof nestedMixEntries = [];
-	const activeNestedMixEntries = $derived.by(() => {
-		const seconds = playhead.frame / editorSession.fps;
-		previousActiveNestedMixEntries = sameItems(
-			previousActiveNestedMixEntries,
-			nestedMixEntries.filter(
+	const nestedMixIntervals = $derived<FrameIntervalEntry<(typeof previewMixPlan)[number]>[]>(
+		previewMixPlan
+			.filter(
 				(entry) =>
-					seconds >= entry.whenSeconds && seconds < entry.whenSeconds + entry.durationSeconds
+					entry.itemId.includes('/') && mediaPool.get(entry.mediaId)?.audioCodecSupported !== false
 			)
-		);
-		return previousActiveNestedMixEntries;
-	});
+			.map((entry) => ({
+				start: Math.ceil(entry.whenSeconds * editorSession.fps - 1e-6),
+				end: Math.ceil((entry.whenSeconds + entry.durationSeconds) * editorSession.fps - 1e-6),
+				value: entry
+			}))
+	);
+	const activeNestedMixCache = new FrameWindowCache<(typeof previewMixPlan)[number]>();
+	const activeNestedMixEntries = $derived(
+		nestedMixIntervals.length === 0
+			? []
+			: activeNestedMixCache.query(nestedMixIntervals, playhead.frame)
+	);
 	const motionContext: AnimatedItemMotionContext = $derived({
 		fps: timelineStore.fps,
 		frameWidth: canvasWidth,
@@ -373,44 +464,63 @@
 	const adjustmentLayers = $derived(
 		collectAdjustmentLayers(timelineStore.items, timelineStore.tracks)
 	);
+	const nonSequenceAdjustmentLayers = $derived(
+		adjustmentLayers.filter(({ layer }) => layer.sequenceColorGrade !== true)
+	);
+	const hasSequenceColorGrade = $derived(
+		adjustmentLayers.some(({ layer }) => layer.sequenceColorGrade === true)
+	);
 	const needsStackedComposition = $derived(
 		!!demoSession.preview ||
-			activeItems.some((item) => item.demo || item.clipShadow || item.callout) ||
 			activeTransitions.size > 0 ||
-			adjustmentLayers.some(({ layer }) => layer.sequenceColorGrade === true) ||
+			hasSequenceColorGrade ||
 			colorPreviewStore.comparisonMode !== 'after' ||
 			colorPreviewStore.activePicker !== null ||
 			colorPreviewStore.frameCaptureItemId !== null ||
 			draftCornerPin !== null ||
-			activeItems.some((item) => item.type === 'background') ||
-			activeItems.some((item) => item.type === 'shape' && item.isMask === true) ||
-			activeItems.some((item) => hasCornerPin(item.cornerPin)) ||
-			activeItems.some(
-				(item) =>
-					Math.abs(resolveAnimatedItemAt(item, displayFrame, motionContext).crop?.softness ?? 0) >
-					0.0001
-			) ||
-			activeItems.some(
-				(item) =>
+			activeItems.some((item) => {
+				if (
+					item.demo ||
+					item.clipShadow ||
+					item.callout ||
+					item.type === 'background' ||
+					(item.type === 'shape' && item.isMask === true) ||
+					hasCornerPin(item.cornerPin)
+				)
+					return true;
+				if (
+					(item.crop?.softness || item.keyframes?.cropSoftness) &&
+					Math.abs(resolvePreviewItemAt(item, displayFrame, motionContext).crop?.softness ?? 0) >
+						0.0001
+				)
+					return true;
+				if (
 					isNonNormalBlend(item.blendMode) &&
-					(resolveAnimatedItemAt(item, displayFrame, motionContext).transform?.opacity ?? 1) > 0
-			)
+					(resolvePreviewItemAt(item, displayFrame, motionContext).transform?.opacity ?? 1) > 0
+				)
+					return true;
+				return false;
+			})
 	);
 	const selectedItem = $derived(
 		selectedItemId ? activeItems.find((item) => item.id === selectedItemId) : undefined
 	);
 	const selectedResolved = $derived(
-		selectedItem ? resolveAnimatedItemAt(selectedItem, displayFrame, motionContext) : undefined
+		selectedItem ? resolvePreviewItemAt(selectedItem, displayFrame, motionContext) : undefined
 	);
-	const selectedItems = $derived(activeItems.filter((item) => selectedItemIds.includes(item.id)));
+	const selectedItems = $derived(
+		selectedItemIds.length > 0
+			? activeItems.filter((item) => selectedItemIds.includes(item.id))
+			: []
+	);
 	const demoTarget = $derived.by(() => {
 		const id = demoSession.target?.itemId;
 		if (!id || !(selectedItemId === id || selectedItemIds.includes(id))) return;
 		const item = timelineStore.itemById.get(id);
-		return item && resolveAnimatedItemAt(item, displayFrame, motionContext);
+		return item && resolvePreviewItemAt(item, displayFrame, motionContext);
 	});
 	const selectedResolvedItems = $derived(
-		selectedItems.map((item) => resolveAnimatedItemAt(item, displayFrame, motionContext))
+		selectedItems.map((item) => resolvePreviewItemAt(item, displayFrame, motionContext))
 	);
 	const groupSelectionLocked = $derived(
 		selectedItems.some((item) => isTrackEffectivelyLocked(item.trackId, timelineStore.tracks))
@@ -495,7 +605,10 @@
 				.then((blob) => {
 					if (destroyed) return;
 					const previous = proxyUrls[media.id];
-					if (previous) URL.revokeObjectURL(previous);
+					if (previous) {
+						releasePooledVideosForUrl(previous);
+						URL.revokeObjectURL(previous);
+					}
 					proxyUrls = { ...proxyUrls, [media.id]: URL.createObjectURL(blob) };
 					proxyBlobs = { ...proxyBlobs, [media.id]: blob };
 					proxyProgress = { ...proxyProgress, [media.id]: 1 };
@@ -535,12 +648,22 @@
 
 	onDestroy(() => {
 		destroyed = true;
+		if (pausedLookaheadTimer !== null) {
+			clearTimeout(pausedLookaheadTimer);
+			pausedLookaheadTimer = null;
+		}
 		for (const controller of proxyControllers.values()) controller.abort();
 		proxyControllers.clear();
 		if (stackFrameRequest !== null) cancelAnimationFrame(stackFrameRequest);
 		stackFrameRequest = null;
+		for (const url of Object.values(urls)) releasePooledVideosForUrl(url);
 		for (const id of requestedMediaIds) revokeMediaObjectUrl(id);
-		for (const url of Object.values(proxyUrls)) URL.revokeObjectURL(url);
+		for (const url of Object.values(proxyUrls)) {
+			releasePooledVideosForUrl(url);
+			URL.revokeObjectURL(url);
+		}
+		stackCompositor?.dispose();
+		stackCompositor = null;
 		const editingItemId = spatialEffectEditorStore.editingItemId;
 		const editingEffectId = spatialEffectEditorStore.editingEffectId;
 		if (editingItemId && editingEffectId) {
@@ -627,6 +750,39 @@
 		return 1;
 	}
 
+	const staticEnabledEffectsCache = new WeakMap<
+		NonNullable<TimelineItem['effects']>,
+		NonNullable<TimelineItem['effects']>
+	>();
+	const lastLayerEffectsById = new Map<string, NonNullable<TimelineItem['effects']>>();
+
+	function staticEnabledEffects(item: TimelineItem): NonNullable<TimelineItem['effects']> {
+		const raw = item.effects;
+		if (!raw || raw.length === 0) return EMPTY_EFFECTS;
+		let cached = staticEnabledEffectsCache.get(raw);
+		if (!cached) {
+			cached = raw.every((effect) => effect.enabled) ? raw : raw.filter((effect) => effect.enabled);
+			staticEnabledEffectsCache.set(raw, cached);
+		}
+		return cached;
+	}
+
+	function stableEffectiveEffects(item: TimelineItem) {
+		const draft = colorPreviewStore.effectDraft;
+		if (
+			nonSequenceAdjustmentLayers.length === 0 &&
+			!item.keyframes &&
+			(!draft || !draft.itemIds.includes(item.id))
+		) {
+			return staticEnabledEffects(item);
+		}
+		const computed = effectiveEffects(item);
+		const prev = lastLayerEffectsById.get(item.id);
+		if (prev && sameItems(prev, computed) === prev) return prev;
+		lastLayerEffectsById.set(item.id, computed);
+		return computed;
+	}
+
 	function effectiveEffects(
 		item: TimelineItem,
 		layers = adjustmentLayers,
@@ -646,7 +802,10 @@
 		);
 	}
 
-	function sequenceOutputEffects(frame: number, excludedColorGradeItemIds = new Set<string>()) {
+	function sequenceOutputEffects(
+		frame: number,
+		excludedColorGradeItemIds: ReadonlySet<string> = EMPTY_ID_SET
+	) {
 		return adjustmentLayers
 			.filter(({ layer }) => layer.sequenceColorGrade === true)
 			.toSorted((left, right) => left.trackOrder - right.trackOrder)
@@ -668,8 +827,7 @@
 		scheduleStackFrame();
 	};
 
-	function scheduleStackFrame(): void {
-		if (!needsStackedComposition) return;
+	function captureStackInputs(): void {
 		pendingStackInputs = {
 			items: activeItems,
 			layers: adjustmentLayers,
@@ -677,11 +835,29 @@
 			width: stackWidth,
 			height: stackHeight
 		};
+	}
+
+	function scheduleStackFrame(): void {
+		if (!needsStackedComposition) return;
+		captureStackInputs();
 		if (stackFrameRequest !== null) return;
 		stackFrameRequest = requestAnimationFrame(() => {
 			stackFrameRequest = null;
 			renderStackFrame();
 		});
+	}
+
+	function paintStackFrameNow(): void {
+		if (!needsStackedComposition || !stackCompositor) {
+			scheduleStackFrame();
+			return;
+		}
+		if (stackFrameRequest !== null) {
+			cancelAnimationFrame(stackFrameRequest);
+			stackFrameRequest = null;
+		}
+		captureStackInputs();
+		renderStackFrame();
 	}
 
 	$effect(() => {
@@ -690,10 +866,11 @@
 		void colorPreviewStore.comparisonItemIds;
 		// Timeline edits publish new item objects, so these lists change identity
 		// whenever an active item or adjustment layer changes (effects, mask
-		// settings). Read them here because the animation-frame callback is not reactive.
+		// settings). Paint synchronously before browser repaint so switching into
+		// a transition never shows a 1-frame blank stack canvas.
 		void activeItems;
 		void adjustmentLayers;
-		scheduleStackFrame();
+		if (needsStackedComposition) paintStackFrameNow();
 	});
 
 	function renderStackFrame(): void {
@@ -705,24 +882,21 @@
 		const renderStartedAt = performance.now();
 		stack.beginFrame(inputs.width, inputs.height, canvasBackground);
 		const comparisonMode = colorPreviewStore.comparisonMode;
-		const comparisonItemIds = new Set(colorPreviewStore.comparisonItemIds);
+		const comparisonItemIds =
+			comparisonMode === 'after' ? EMPTY_ID_SET : new Set(colorPreviewStore.comparisonItemIds);
 		if (comparisonMode === 'split' && compare) {
 			compare.beginFrame(inputs.width, inputs.height, canvasBackground);
 		}
 		const frame = displayFrame;
 		const resolveVisualItem = (item: TimelineItem, beforeColor: boolean) => {
-			const baseResolved = resolveAnimatedItemAt(item, frame, motionContext);
+			const baseResolved = resolvePreviewItemAt(item, frame, motionContext);
 			const directDraft = item.id === selectedItemId;
 			const resolved = scaleItemForCanvas(
 				{
 					...baseResolved,
-					effects: effectiveEffects(
-						item,
-						inputs.layers,
-						inputs.orders,
-						frame,
-						beforeColor ? comparisonItemIds : new Set()
-					),
+					effects: beforeColor
+						? effectiveEffects(item, inputs.layers, inputs.orders, frame, comparisonItemIds)
+						: stableEffectiveEffects(item),
 					cornerPin: directDraft
 						? (draftCornerPin ?? baseResolved.cornerPin)
 						: baseResolved.cornerPin,
@@ -750,7 +924,7 @@
 				tracks: timelineStore.pointerTracks,
 				resolve: (i) =>
 					scaleItemForCanvas(
-						resolveAnimatedItemAt(i, frame, motionContext),
+						resolvePreviewItemAt(i, frame, motionContext),
 						inputs.width / canvasWidth,
 						inputs.height / canvasHeight
 					)
@@ -927,18 +1101,40 @@
 		};
 	});
 
+	// Keep one persistent CanvasStackCompositor alive across transitions so we do not
+	// pay WebGPU/canvas initialization at every transition boundary.
+	const shouldWarmStackCompositor = $derived(
+		needsStackedComposition || preparedTransitions.length > 0
+	);
+	let stackCompositorCanvas: HTMLCanvasElement | null = null;
+	let stackCompositorRefSize = '';
 	$effect(() => {
 		const canvas = stackCanvas;
-		if (!canvas || !needsStackedComposition) return;
+		const refKey = `${canvasWidth}x${canvasHeight}`;
+		if (!canvas || !shouldWarmStackCompositor) return;
+		if (stackCompositor && stackCompositorCanvas === canvas && stackCompositorRefSize === refKey) {
+			if (needsStackedComposition) scheduleStackFrame();
+			return;
+		}
+		stackCompositor?.dispose();
 		const stack = new CanvasStackCompositor(canvas, true, {
 			referenceSize: { width: canvasWidth, height: canvasHeight }
 		});
 		stackCompositor = stack;
-		scheduleStackFrame();
-		return () => {
-			stack.dispose();
-			if (stackCompositor === stack) stackCompositor = null;
-		};
+		stackCompositorCanvas = canvas;
+		stackCompositorRefSize = refKey;
+		for (const entry of preparedTransitions) {
+			if (entry.transition.presentation) stack.warmTransition(entry.transition.presentation);
+		}
+		if (needsStackedComposition) paintStackFrameNow();
+	});
+
+	$effect(() => {
+		const stack = stackCompositor;
+		if (!stack || preparedTransitions.length === 0) return;
+		for (const entry of preparedTransitions) {
+			if (entry.transition.presentation) stack.warmTransition(entry.transition.presentation);
+		}
 	});
 
 	$effect(() => {
@@ -1530,55 +1726,58 @@
 								<ShuttleIndicator active={isPlaying} playbackRate={shuttleRate} />
 							</div>
 						{/if}
-						{#if needsStackedComposition}
-							<div class="absolute inset-0" role="img" aria-label={m.compose_preview()}>
+						<div
+							class="absolute inset-0"
+							role="img"
+							aria-label={m.compose_preview()}
+							hidden={!needsStackedComposition}
+						>
+							<canvas
+								bind:this={stackCanvas}
+								width={stackWidth}
+								height={stackHeight}
+								class="size-full object-fill"
+								aria-hidden="true"
+								data-stacked-preview={needsStackedComposition ? '' : undefined}
+							></canvas>
+							{#if needsStackedComposition && colorPreviewStore.comparisonMode === 'split'}
 								<canvas
-									bind:this={stackCanvas}
+									bind:this={compareCanvas}
 									width={stackWidth}
 									height={stackHeight}
-									class="size-full object-fill"
+									class="absolute inset-0 size-full object-fill"
+									style:clip-path={`inset(0 ${100 - colorPreviewStore.splitPosition * 100}% 0 0)`}
 									aria-hidden="true"
-									data-stacked-preview
+									data-color-before-preview
 								></canvas>
-								{#if colorPreviewStore.comparisonMode === 'split'}
-									<canvas
-										bind:this={compareCanvas}
-										width={stackWidth}
-										height={stackHeight}
-										class="absolute inset-0 size-full object-fill"
-										style:clip-path={`inset(0 ${100 - colorPreviewStore.splitPosition * 100}% 0 0)`}
-										aria-hidden="true"
-										data-color-before-preview
-									></canvas>
-									<!-- split divider is self-evident; before/after pills removed (state lives in the slider tooltip) -->
-									<button
-										onpointerdown={startSplitDrag}
-										onpointermove={moveSplit}
-										onkeydown={splitKeydown}
-										type="button"
-										role="slider"
-										class="absolute top-0 z-10 h-full w-[22px] -translate-x-1/2 cursor-ew-resize focus-visible:outline-2 focus-visible:outline-white"
-										style:left={`${colorPreviewStore.splitPosition * 100}%`}
-										aria-label={m.video_editor_color_split_position()}
-										aria-valuemin="5"
-										aria-valuemax="95"
-										aria-valuenow={Math.round(colorPreviewStore.splitPosition * 100)}
-										aria-valuetext={formatSplitPositionText(colorPreviewStore.splitPosition)}
-									>
-										<span class="mx-auto block h-full w-px bg-white shadow-[0_0_0_1px_black]"
-										></span>
-										<span
-											class="absolute top-1/2 left-1/2 size-2.5 -translate-1/2 rounded-full border border-black bg-white"
-										></span>
-									</button>
-								{/if}
-							</div>
-						{/if}
+								<!-- split divider is self-evident; before/after pills removed (state lives in the slider tooltip) -->
+								<button
+									onpointerdown={startSplitDrag}
+									onpointermove={moveSplit}
+									onkeydown={splitKeydown}
+									type="button"
+									role="slider"
+									class="absolute top-0 z-10 h-full w-[22px] -translate-x-1/2 cursor-ew-resize focus-visible:outline-2 focus-visible:outline-white"
+									style:left={`${colorPreviewStore.splitPosition * 100}%`}
+									aria-label={m.video_editor_color_split_position()}
+									aria-valuemin="5"
+									aria-valuemax="95"
+									aria-valuenow={Math.round(colorPreviewStore.splitPosition * 100)}
+									aria-valuetext={formatSplitPositionText(colorPreviewStore.splitPosition)}
+								>
+									<span class="mx-auto block h-full w-px bg-white shadow-[0_0_0_1px_black]"></span>
+									<span
+										class="absolute top-1/2 left-1/2 size-2.5 -translate-1/2 rounded-full border border-black bg-white"
+									></span>
+								</button>
+							{/if}
+						</div>
 						{#each mountedItems as item (item.id)}
 							{@const itemMedia = mediaPool.get(item.mediaId ?? '')}
 							<PreviewLayer
 								{item}
 								active={activeItemIds.has(item.id)}
+								entryFrame={visualItemIntervals.entryById.get(item.id) ?? item.from}
 								{displayFrame}
 								url={itemMedia &&
 								shouldUseAutomaticProxy(itemMedia, previewPlaybackSettings.previewQuality) &&
@@ -1588,7 +1787,9 @@
 								audioUrl={urls[item.mediaId ?? '']}
 								{canvasWidth}
 								{canvasHeight}
-								effectiveEffects={effectiveEffects(item)}
+								previewPixelWidth={stackWidth}
+								previewPixelHeight={stackHeight}
+								effectiveEffects={stableEffectiveEffects(item)}
 								deferEffects={needsStackedComposition}
 								previewScale={previewRenderScale}
 								allowPrewarmFallback={previewPlaybackSettings.previewQuality === 'auto'}

@@ -226,6 +226,7 @@ function decodeLutData(encoded: string): Uint8Array {
 
 export const lut: GpuShaderDefinition = {
 	id: 'gpu-lut',
+	perPixel: true,
 	label: '3D LUT',
 	category: 'color',
 	entryPoint: 'lutFragment',

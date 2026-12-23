@@ -5,8 +5,12 @@
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
-	import { resolveAnimatedItemAt } from '#lib/video-editor/timeline/animated-properties.ts';
-	import { SeekScheduler, seekDriftExceeded } from '#lib/video-editor/preview/seek-throttle.ts';
+	import { resolvePreviewItemAt } from '#lib/video-editor/preview/fast-resolve.ts';
+	import {
+		PAUSED_AUDIO_CUE_MS,
+		SeekScheduler,
+		seekDriftExceeded
+	} from '#lib/video-editor/preview/seek-throttle.ts';
 	import { previewPlaybackSettings } from '#lib/video-editor/preview/playback-settings.svelte.ts';
 	import {
 		previewItemVolume,
@@ -97,7 +101,19 @@
 	let shuttleScheduler: ReturnType<typeof createReverseShuttleScheduler> | null = null;
 	let shuttleGainNode = $state.raw<GainNode | null>(null);
 
-	const resolved = $derived(resolveAnimatedItemAt(item, playhead.frame));
+	const hasVolumeKeyframes = $derived(Boolean(item.keyframes?.volume?.frames?.length));
+	const resolved = $derived(hasVolumeKeyframes ? resolvePreviewItemAt(item, playhead.frame) : item);
+	const hasAudioTransition = $derived(
+		transitionsStore.list.some(
+			(transition) => transition.fromItemId === item.id || transition.toItemId === item.id
+		)
+	);
+	const hasClipFades = $derived(
+		(item.audioFadeIn ?? 0) > 0 || (item.audioFadeOut ?? 0) > 0 || Boolean(item.audioFadeOffsets)
+	);
+	const hasDuckWindows = $derived(
+		(item.type === 'video' || item.type === 'audio') && duckWindows.length > 0
+	);
 	const audioCodec = $derived(item.mediaId ? mediaPool.get(item.mediaId)?.audioCodec : undefined);
 	const unsupportedAudio = $derived(
 		item.mediaId ? mediaPool.get(item.mediaId)?.audioCodecSupported === false : false
@@ -155,19 +171,20 @@
 		) * (timelineStore.masterMuted ? 0 : mixerDbToGain(timelineStore.masterVolumeDb))
 	);
 	const crossfadeGain = $derived(
-		audioCrossfadeGainAtFrame(
-			resolved,
-			playhead.frame,
-			transitionsStore.list,
-			timelineStore.itemById
-		)
+		hasAudioTransition
+			? audioCrossfadeGainAtFrame(
+					resolved,
+					playhead.frame,
+					transitionsStore.list,
+					timelineStore.itemById
+				)
+			: 1
 	);
 	const clipFadeGain = $derived(
-		audioClipFadeGainAtFrame(resolved, playhead.frame, timelineStore.fps)
+		hasClipFades ? audioClipFadeGainAtFrame(resolved, playhead.frame, timelineStore.fps) : 1
 	);
 	const duckGain = $derived.by(() => {
-		if (item.type !== 'video' && item.type !== 'audio') return 1;
-		if (!duckWindows || duckWindows.length === 0) return 1;
+		if (!hasDuckWindows) return 1;
 		const timeSeconds = playhead.frame / editorSession.fps;
 		return mixEntryDuckGainAtTime(
 			timeSeconds,
@@ -492,6 +509,7 @@
 		const scheduler = new SeekScheduler((target) => {
 			media.currentTime = target;
 		});
+		let cueTimer: ReturnType<typeof setTimeout> | undefined;
 		const sync = () => {
 			const frame = untrack(() => playhead.frame);
 			const speed = playbackRateAtTimelineOffset(item, frame - item.from, editorSession.fps);
@@ -581,13 +599,23 @@
 			}
 			const sourceTime = frameToSourceSeconds(item, frame, editorSession.fps);
 			const driftThreshold = 0.08 / Math.max(0.1, combinedRate);
-			if (seekDriftExceeded(media.currentTime, sourceTime, driftThreshold)) {
-				scheduler.request(sourceTime);
+			clearTimeout(cueTimer);
+			if (!editorSession.isPlaying) {
+				if (!media.paused) media.pause();
+				// Seek once the playhead rests, so that playback starts in sync with the picture.
+				cueTimer = setTimeout(() => {
+					if (seekDriftExceeded(media.currentTime, sourceTime, driftThreshold))
+						scheduler.request(sourceTime);
+				}, PAUSED_AUDIO_CUE_MS);
+				return;
 			}
-			media.playbackRate = combinedRate;
-			if (editorSession.isPlaying && media.paused && !shuttleRev)
-				void media.play().catch(() => undefined);
-			if (!editorSession.isPlaying && !media.paused) media.pause();
+			const drift = Math.abs(media.currentTime - sourceTime);
+			// Do not abort an in-flight audio seek unless the target jumped far away.
+			if (seekDriftExceeded(media.currentTime, sourceTime, driftThreshold)) {
+				if (!media.seeking || drift > 1.0) scheduler.request(sourceTime);
+			}
+			if (media.playbackRate !== combinedRate) media.playbackRate = combinedRate;
+			if (media.paused && !shuttleRev) void media.play().catch(() => undefined);
 		};
 		sync();
 		const offFrame = editorSession.clock.on('framechange', sync);
@@ -599,6 +627,7 @@
 			offPlay();
 			offPause();
 			offRate();
+			clearTimeout(cueTimer);
 			scheduler.detach();
 		};
 	});

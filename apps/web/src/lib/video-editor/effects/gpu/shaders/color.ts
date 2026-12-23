@@ -12,6 +12,7 @@ import { parseHexColor, readNumber, readString } from '../types';
 
 export const brightness: GpuShaderDefinition = {
 	id: 'gpu-brightness',
+	perPixel: true,
 	label: 'Brightness',
 	category: 'color',
 	entryPoint: 'brightnessFragment',
@@ -37,6 +38,7 @@ vec4 brightnessFragment(vec2 vUv) {
 
 export const contrast: GpuShaderDefinition = {
 	id: 'gpu-contrast',
+	perPixel: true,
 	label: 'Contrast',
 	category: 'color',
 	entryPoint: 'contrastFragment',
@@ -53,6 +55,7 @@ vec4 contrastFragment(vec2 vUv) {
 
 export const exposure: GpuShaderDefinition = {
 	id: 'gpu-exposure',
+	perPixel: true,
 	label: 'Exposure',
 	category: 'color',
 	entryPoint: 'exposureFragment',
@@ -95,6 +98,7 @@ vec4 exposureFragment(vec2 vUv) {
 
 export const hueShift: GpuShaderDefinition = {
 	id: 'gpu-hue-shift',
+	perPixel: true,
 	label: 'Hue Shift',
 	category: 'color',
 	entryPoint: 'hueShiftFragment',
@@ -135,6 +139,7 @@ vec4 hueShiftFragment(vec2 vUv) {
 
 export const invert: GpuShaderDefinition = {
 	id: 'gpu-invert',
+	perPixel: true,
 	label: 'Invert',
 	category: 'color',
 	entryPoint: 'invertFragment',
@@ -149,6 +154,7 @@ vec4 invertFragment(vec2 vUv) {
 
 export const levels: GpuShaderDefinition = {
 	id: 'gpu-levels',
+	perPixel: true,
 	label: 'Levels',
 	category: 'color',
 	entryPoint: 'levelsFragment',
@@ -213,6 +219,7 @@ vec4 levelsFragment(vec2 vUv) {
 
 export const saturation: GpuShaderDefinition = {
 	id: 'gpu-saturation',
+	perPixel: true,
 	label: 'Saturation',
 	category: 'color',
 	entryPoint: 'saturationFragment',
@@ -230,6 +237,7 @@ vec4 saturationFragment(vec2 vUv) {
 
 export const temperature: GpuShaderDefinition = {
 	id: 'gpu-temperature',
+	perPixel: true,
 	label: 'Temperature',
 	category: 'color',
 	entryPoint: 'temperatureFragment',
@@ -265,6 +273,7 @@ vec4 temperatureFragment(vec2 vUv) {
 
 export const grayscale: GpuShaderDefinition = {
 	id: 'gpu-grayscale',
+	perPixel: true,
 	label: 'Grayscale',
 	category: 'color',
 	entryPoint: 'grayscaleFragment',
@@ -282,6 +291,7 @@ vec4 grayscaleFragment(vec2 vUv) {
 
 export const sepia: GpuShaderDefinition = {
 	id: 'gpu-sepia',
+	perPixel: true,
 	label: 'Sepia',
 	category: 'color',
 	entryPoint: 'sepiaFragment',
@@ -302,6 +312,7 @@ vec4 sepiaFragment(vec2 vUv) {
 
 export const vibrance: GpuShaderDefinition = {
 	id: 'gpu-vibrance',
+	perPixel: true,
 	label: 'Vibrance',
 	category: 'color',
 	entryPoint: 'vibranceFragment',
@@ -573,6 +584,7 @@ const COLOR_WHEELS_UNIFORM_PARAMS = [
 
 export const colorWheels: GpuShaderDefinition = {
 	id: 'gpu-color-wheels',
+	perPixel: true,
 	label: 'Color Wheels',
 	category: 'color',
 	entryPoint: 'colorWheelsFragment',
@@ -811,6 +823,7 @@ const SECONDARY_QUALIFIER_UNIFORM_PARAMS = [
 
 export const secondaryQualifier: GpuShaderDefinition = {
 	id: 'gpu-secondary-qualifier',
+	perPixel: true,
 	label: 'Secondary Qualifier',
 	category: 'color',
 	entryPoint: 'secondaryQualifierFragment',

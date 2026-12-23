@@ -96,6 +96,8 @@
 		formatTimelinePreviewTimecode($timelinePreviewScrub.frame ?? playhead.frame, fps)
 	);
 	const durationTimecode = $derived(formatTimelinePreviewTimecode(totalFrames, fps));
+	// Avoid calling paraglide (which reads document.cookie) on every playback frame.
+	const goToTimeLabel = $derived(m.video_editor_go_to_time());
 
 	let timeDraft = $state<string | null>(null);
 	let timeInvalid = $state(false);
@@ -344,13 +346,13 @@
 				onblur={() => (timeDraft = null)}
 			/>
 		{:else}
-			<Tip label={m.video_editor_go_to_time()}>
+			<Tip label={goToTimeLabel}>
 				{#snippet trigger(props)}
 					<button
 						{...props}
 						type="button"
 						class="rounded px-1 font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-						aria-label={`${m.video_editor_go_to_time()}, ${timecode} / ${durationTimecode}`}
+						aria-label={`${goToTimeLabel}, ${timecode} / ${durationTimecode}`}
 						data-transport-timecode
 						onclick={startTimeEdit}>{timecode}</button
 					>

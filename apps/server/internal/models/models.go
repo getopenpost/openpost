@@ -190,8 +190,11 @@ type Workspace struct {
 	// ApproverReviewOnly confines members with the approver role to posts sent to
 	// them for review plus scheduled and published posts. The rule itself lives
 	// in workspaceaccess (levels) and publicationauth (which posts and media).
-	ApproverReviewOnly bool      `bun:"approver_review_only,notnull,default:false" json:"approver_review_only"`
-	CreatedAt          time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	ApproverReviewOnly bool `bun:"approver_review_only,notnull,default:false" json:"approver_review_only"`
+	// AllowReviewLinks lets an approval through a review link satisfy
+	// RequireClientReview. Without that requirement links are always available.
+	AllowReviewLinks bool      `bun:"allow_review_links,notnull,default:false" json:"allow_review_links"`
+	CreatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 }
 
 type SavedMention struct {

@@ -42,6 +42,7 @@ type workspaceSettingsRead struct {
 	SlotIntervalMinutes int
 	RequireClientReview bool
 	ApproverReviewOnly  bool
+	AllowReviewLinks    bool
 }
 
 func (r appReadModel) user(ctx context.Context, userID string) (*models.User, error) {
@@ -211,5 +212,6 @@ func (r appReadModel) workspaceSettings(
 		SlotIntervalMinutes: workspace.SlotIntervalMinutes,
 		RequireClientReview: workspace.RequireClientReview,
 		ApproverReviewOnly:  workspace.ApproverReviewOnly,
+		AllowReviewLinks:    workspace.AllowReviewLinks,
 	}, true, nil
 }

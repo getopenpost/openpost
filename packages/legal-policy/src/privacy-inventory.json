@@ -706,6 +706,30 @@
       "source_refs": ["apps/web/src/routes/connect/+page.svelte"]
     },
     {
+      "id": "session-review-link",
+      "technology": "sessionStorage",
+      "owner": "OpenPost review links",
+      "identifier_kind": "exact",
+      "identifier": "openpost:review-link",
+      "purpose": "Keeps the opened review link and unsent words in the tab, so a reload shows the same posts. The link itself is removed from the address.",
+      "scope": "Application origin in the current browser tab.",
+      "duration": "Removed when the link ends. Otherwise cleared when the tab closes.",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/routes/approve/review-link.ts"]
+    },
+    {
+      "id": "local-review-name",
+      "technology": "localStorage",
+      "owner": "OpenPost review links",
+      "identifier_kind": "exact",
+      "identifier": "openpost:review-name",
+      "purpose": "Remembers the name someone typed when answering through a review link, so they type it once.",
+      "scope": "Application origin.",
+      "duration": "Until site data is cleared or the name is changed.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/routes/approve/review-link.ts"]
+    },
+    {
       "id": "local-oauth-workspace",
       "technology": "localStorage",
       "owner": "OpenPost social-account connection flow",
@@ -1536,14 +1560,14 @@
       "source_refs": ["apps/web/src/lib/scratchpad/writer.svelte"]
     },
     {
-      "id": "local-workflow-step-data",
+      "id": "local-workflow-step-panes",
       "technology": "localStorage",
       "owner": "OpenPost Automations",
       "identifier_kind": "exact",
-      "identifier": "openpost-workflow-step-data",
-      "purpose": "Remembers whether the data under an automation step is open.",
+      "identifier": "openpost-workflow-step-panes",
+      "purpose": "Remembers how wide the input and output of an automation step are.",
       "scope": "Application origin for the current browser profile.",
-      "duration": "Until you open or close it again, or clear site data.",
+      "duration": "Until you resize them again, or clear site data.",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/workflows/view-storage.ts"]
     },

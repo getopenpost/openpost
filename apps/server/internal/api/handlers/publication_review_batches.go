@@ -28,6 +28,9 @@ const (
 	reviewApprovalUnavailable    = "unavailable"
 )
 
+// reviewDecisionRecorded is the outcome of a decision that was just written.
+const reviewDecisionRecorded = "recorded"
+
 type PublicationReviewInboxInput struct {
 	WorkspaceID string `query:"workspace_id" required:"true" minLength:"1"`
 }
@@ -144,8 +147,15 @@ func (h *PublicationHandler) approvePublicationReviews(ctx context.Context, inpu
 				approvedByAuthor[review.RequestedBy] = append(approvedByAuthor[review.RequestedBy], review.ID)
 			}
 		}
-		if err := h.notifyBatchApprovalsTx(ctx, tx, userID, workspaceID, approvedByAuthor); err != nil {
-			return err
+		if h.notifications != nil && len(approvedByAuthor) > 0 {
+			var client models.User
+			if err := tx.NewSelect().Model(&client).Column("display_name", "username").Where("id = ?", userID).Scan(ctx); err != nil {
+				return err
+			}
+			name := cmp.Or(strings.TrimSpace(client.DisplayName), strings.TrimSpace(client.Username))
+			if err := h.notifyBatchApprovalsTx(ctx, tx, name, workspaceID, approvedByAuthor); err != nil {
+				return err
+			}
 		}
 		decided := make([]*PublicationReviewResponse, 0, len(results))
 		for _, result := range results {
@@ -161,35 +171,49 @@ func (h *PublicationHandler) approvePublicationReviews(ctx context.Context, inpu
 	return &PublicationReviewApprovalsOutput{Body: PublicationReviewApprovalsBody{Results: results}}, nil
 }
 
-// approveOnePublicationReviewTx runs the single-decision path inside a
-// savepoint, so an item that is changed or unavailable leaves no writes and
-// does not abort the others. Unexpected failures abort the whole request.
+// approveOnePublicationReviewTx approves one item of a batch for a signed-in client.
 func (h *PublicationHandler) approveOnePublicationReviewTx(ctx context.Context, tx bun.Tx, userID, workspaceID string, item PublicationReviewApprovalItem) (PublicationReviewApprovalResult, models.PublicationReview, error) {
 	result := PublicationReviewApprovalResult{PublicationID: item.PublicationID, ReviewID: item.ReviewID}
-	if _, err := tx.ExecContext(ctx, "SAVEPOINT publication_review_approval"); err != nil {
-		return result, models.PublicationReview{}, err
-	}
-	response, written, err := h.decidePublicationReviewTx(ctx, tx, userID, publicationReviewDecision{PublicationID: item.PublicationID, ReviewID: item.ReviewID, WorkspaceID: workspaceID, ExpectedEpoch: item.ExpectedEpoch, Decision: "approved"}, false)
-	if err == nil {
-		if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT publication_review_approval"); err != nil {
-			return result, models.PublicationReview{}, err
-		}
-		result.Outcome = reviewApprovalAlreadyDecided
-		if written {
-			result.Outcome = reviewApprovalApproved
-		}
-		result.Review = &response
-		return result, response.PublicationReview, nil
-	}
-	outcome, known := reviewApprovalOutcome(err)
-	if !known {
-		return result, models.PublicationReview{}, err
-	}
-	if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT publication_review_approval"); err != nil {
+	outcome, response, err := h.decideOnePublicationReviewTx(ctx, tx, reviewDecider{UserID: userID}, publicationReviewDecision{PublicationID: item.PublicationID, ReviewID: item.ReviewID, WorkspaceID: workspaceID, ExpectedEpoch: item.ExpectedEpoch, Decision: "approved"}, false)
+	if err != nil {
 		return result, models.PublicationReview{}, err
 	}
 	result.Outcome = outcome
-	return result, models.PublicationReview{}, nil
+	if outcome == reviewDecisionRecorded {
+		result.Outcome = reviewApprovalApproved
+	}
+	if response == nil {
+		return result, models.PublicationReview{}, nil
+	}
+	result.Review = response
+	return result, response.PublicationReview, nil
+}
+
+// decideOnePublicationReviewTx runs the single-decision path inside a
+// savepoint, so an item that is changed or unavailable leaves no writes and
+// does not abort the others. Unexpected failures abort the whole request.
+func (h *PublicationHandler) decideOnePublicationReviewTx(ctx context.Context, tx bun.Tx, decider reviewDecider, input publicationReviewDecision, notify bool) (string, *PublicationReviewResponse, error) {
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT publication_review_decision"); err != nil {
+		return "", nil, err
+	}
+	response, written, err := h.decidePublicationReviewTx(ctx, tx, decider, input, notify)
+	if err == nil {
+		if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT publication_review_decision"); err != nil {
+			return "", nil, err
+		}
+		if written {
+			return reviewDecisionRecorded, &response, nil
+		}
+		return reviewApprovalAlreadyDecided, &response, nil
+	}
+	outcome, known := reviewApprovalOutcome(err)
+	if !known {
+		return "", nil, err
+	}
+	if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT publication_review_decision"); err != nil {
+		return "", nil, err
+	}
+	return outcome, nil, nil
 }
 
 func reviewApprovalOutcome(err error) (string, bool) {
@@ -210,15 +234,10 @@ func reviewApprovalOutcome(err error) (string, bool) {
 	return "", false
 }
 
-func (h *PublicationHandler) notifyBatchApprovalsTx(ctx context.Context, tx bun.Tx, clientID, workspaceID string, approvedByAuthor map[string][]string) error {
+func (h *PublicationHandler) notifyBatchApprovalsTx(ctx context.Context, tx bun.Tx, name, workspaceID string, approvedByAuthor map[string][]string) error {
 	if h.notifications == nil || len(approvedByAuthor) == 0 {
 		return nil
 	}
-	var client models.User
-	if err := tx.NewSelect().Model(&client).Column("display_name", "username").Where("id = ?", clientID).Scan(ctx); err != nil {
-		return err
-	}
-	name := cmp.Or(strings.TrimSpace(client.DisplayName), strings.TrimSpace(client.Username))
 	authors := make([]string, 0, len(approvedByAuthor))
 	for author := range approvedByAuthor {
 		authors = append(authors, author)
@@ -255,7 +274,7 @@ func (h *PublicationHandler) requestPublicationReviews(ctx context.Context, inpu
 			single.Body.ExpectedRevision = item.ExpectedRevision
 			single.Body.ReviewerID = input.Body.ReviewerID
 			single.Body.Note = input.Body.Note
-			review, isNew, err := h.requestPublicationReviewTx(ctx, tx, userID, workspaceID, single, false)
+			review, isNew, err := h.requestPublicationReviewTx(ctx, tx, userID, workspaceID, "", single, false)
 			if err != nil {
 				return identifyBatchPost(item.ID, err)
 			}

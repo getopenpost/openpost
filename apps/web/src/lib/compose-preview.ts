@@ -87,6 +87,8 @@ export interface ComposerPreviewInput {
 	location?: string;
 	/** When the post goes out, shown where the network shows its timestamp. */
 	createdAtLabel?: string;
+	/** Where a file is read from, for readers without a signed-in session. */
+	mediaURL?: (mediaID: string) => string;
 }
 
 /**
@@ -160,6 +162,7 @@ interface MediaPreviewContext {
 	platform: PreviewModel['platform'];
 	outputProfile: string;
 	settings: ComposerSettings;
+	mediaURL: (mediaID: string) => string;
 }
 
 export function buildComposerPreview(input: ComposerPreviewInput): PreviewModel {
@@ -218,7 +221,11 @@ export function buildComposerPreview(input: ComposerPreviewInput): PreviewModel 
 		...segment,
 		media: input.segmentStrategy === 'join' ? uniqueMedia(segment.media ?? []) : segment.media
 	}));
-	const mediaContext = { platform, outputProfile: input.outputProfile ?? '' };
+	const mediaContext = {
+		platform,
+		outputProfile: input.outputProfile ?? '',
+		mediaURL: input.mediaURL ?? getAuthenticatedMediaByID
+	};
 	const previewSegments: PreviewSegment[] = normalizedSegments.map((segment) => ({
 		id: segment.id,
 		text: deliveryPreviewText(
@@ -352,7 +359,7 @@ function previewMedia(item: ComposerPreviewMedia, context: MediaPreviewContext):
 			: mimeType === 'application/pdf'
 				? 'document'
 				: 'image',
-		src: getAuthenticatedMediaByID(item.id),
+		src: context.mediaURL(item.id),
 		alt: item.altText,
 		poster: cover.poster || (cover.previewFrameSeconds === undefined ? item.poster : undefined),
 		previewFrameSeconds: cover.previewFrameSeconds,
@@ -393,7 +400,7 @@ function previewCover(
 	const coverID = coverKey ? parseSettingText(context.settings, coverKey) : '';
 	if (coverID)
 		return {
-			poster: /^https?:\/\//u.test(coverID) ? coverID : getAuthenticatedMediaByID(coverID)
+			poster: /^https?:\/\//u.test(coverID) ? coverID : context.mediaURL(coverID)
 		};
 	const frame = coverFrameMilliseconds.safeParse(context.settings[frameKey]);
 	return frame.success ? { previewFrameSeconds: frame.data / 1000 } : {};

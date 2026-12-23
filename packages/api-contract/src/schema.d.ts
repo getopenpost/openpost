@@ -5991,6 +5991,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/review-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List recent review links */
+        get: operations["list-review-links"];
+        put?: never;
+        /** Send posts for approval through a link */
+        post: operations["create-review-link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/review-links/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve posts or ask for changes through a review link
+         * @description Requires a review link. Signed-in credentials are ignored, and the link grants nothing else.
+         */
+        post: operations["decide-review-link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/review-links/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show the posts sent through a review link
+         * @description Requires a review link. Signed-in credentials are ignored, and the link grants nothing else.
+         */
+        post: operations["open-review-link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/review-links/{id}/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send new versions through an open review link */
+        post: operations["resend-review-link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/review-links/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a review link */
+        post: operations["stop-review-link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scratchpad": {
         parameters: {
             query?: never;
@@ -8357,6 +8449,8 @@ export interface components {
             username: string;
         } | null;
         AppBootstrapWorkspaceSettings: {
+            /** @description Whether an approval through a review link counts when every post needs client review. Links are always available when it does not. */
+            allow_review_links: boolean;
             /** @description Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts */
             approver_review_only: boolean;
             avatar_url: string;
@@ -10261,6 +10355,23 @@ export interface components {
             /** @description Existing integrity-protected choice to validate against the supplied plan and period */
             purchase_choice_token?: string;
         };
+        CreateReviewLinkInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CreateReviewLinkInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description How long the link works
+             * @default 14
+             */
+            days: number;
+            note: string;
+            publications: components["schemas"]["PublicationReviewBatchItem"][] | null;
+            workspace_id: string;
+        };
         CreateScratchpadDraftInputBody: {
             /**
              * Format: uri
@@ -10431,6 +10542,19 @@ export interface components {
             /** @description Shown once. Share in the URL fragment only. */
             token: string;
         };
+        CreatedReviewLinkBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CreatedReviewLinkBody.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            expires_at: string;
+            id: string;
+            /** @description Shown once. Share in the URL fragment only. */
+            token: string;
+        };
         DailyBreakdownItem: {
             account_id?: string;
             key: string;
@@ -10445,6 +10569,30 @@ export interface components {
             items: components["schemas"]["DailyBreakdownItem"][] | null;
             /** Format: int64 */
             value: number;
+        };
+        DecideReviewLinkInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/DecideReviewLinkInputBody.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            decision: "approved" | "changes_requested";
+            feedback?: string;
+            items: components["schemas"]["ReviewLinkDecisionItem"][] | null;
+            /** @description Who is answering. Kept with the decision; never verified. */
+            name: string;
+            token: string;
+        };
+        DecideReviewLinkOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/DecideReviewLinkOutputBody.json
+             */
+            readonly $schema?: string;
+            results: components["schemas"]["ReviewLinkDecisionResult"][];
         };
         Decision: {
             advertisable: boolean;
@@ -11900,6 +12048,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/GetWorkspaceSettingsOutputBody.json
              */
             readonly $schema?: string;
+            /** @description Whether an approval through a review link counts when every post needs client review. Links are always available when it does not. */
+            allow_review_links: boolean;
             /** @description Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts */
             approver_review_only: boolean;
             avatar_url: string;
@@ -15945,12 +16095,16 @@ export interface components {
             current: boolean;
             /** Format: date-time */
             decided_at?: string;
+            /** @description Name typed by the person who decided through a review link. Not verified. */
+            decided_by_name?: string;
             decision?: string;
             /** Format: int64 */
             epoch: number;
             feedback?: string;
             id: string;
             includes_schedule: boolean;
+            /** @description Review link this version was sent through, instead of to a named approver */
+            link_id?: string;
             note: string;
             publication_id: string;
             requested_by: string;
@@ -17247,6 +17401,123 @@ export interface components {
             message: string;
             severity: string;
         };
+        ReviewLinkDecision: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            decision: "approved" | "changes_requested";
+            /** @description Name typed by the person who decided. Not verified. */
+            name: string;
+        };
+        ReviewLinkDecisionItem: {
+            /**
+             * Format: int64
+             * @description The version the person was shown
+             */
+            epoch: number;
+            review_id: string;
+        };
+        ReviewLinkDecisionResult: {
+            /**
+             * @description changed: the post is no longer the version that was shown, and nothing was recorded
+             * @enum {string}
+             */
+            outcome: "recorded" | "changed" | "already_decided" | "unavailable";
+            review_id: string;
+        };
+        ReviewLinkInfo: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description Display name of the team member who made it, or their username. Empty when they have set neither. */
+            created_by_name: string;
+            /** Format: date-time */
+            expires_at: string;
+            id: string;
+            last_decision?: components["schemas"]["ReviewLinkDecision"];
+            /**
+             * Format: date-time
+             * @description When someone last opened it
+             */
+            opened_at?: string;
+            posts: components["schemas"]["ReviewLinkPost"][];
+            /**
+             * @description unavailable: its maker can no longer send posts for review, or the workspace stopped accepting links
+             * @enum {string}
+             */
+            status: "open" | "finished" | "stopped" | "expired" | "unavailable";
+        };
+        ReviewLinkItem: {
+            /** Format: int64 */
+            epoch: number;
+            feedback?: string;
+            /** @description Address of each file in this version, valid only while the link is */
+            media?: {
+                [key: string]: string;
+            };
+            note?: string;
+            outputs?: components["schemas"]["ReviewLinkOutputSettings"][] | null;
+            /** @description The submitted version. Omitted while the author is changing the post. */
+            post?: components["schemas"]["PublicationResponse"];
+            post_id: string;
+            /** @description An earlier version of this post was sent through the same link */
+            resent: boolean;
+            review_id: string;
+            /** @enum {string} */
+            state: "pending" | "approved" | "changes_requested" | "updating";
+        };
+        ReviewLinkOutputSettings: {
+            output_profile: string;
+            platform: string;
+            settings: components["schemas"]["SettingDefinition"][];
+        };
+        ReviewLinkPage: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ReviewLinkPage.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            expires_at?: string;
+            /** @description The posts sent through this link, in the order they go out. Empty unless the link is open. */
+            items: components["schemas"]["ReviewLinkItem"][];
+            /** @enum {string} */
+            status: "open" | "finished" | "stopped" | "expired" | "unavailable";
+            /** @description Present while the link is open or finished */
+            workspace?: components["schemas"]["ReviewLinkWorkspace"];
+        };
+        ReviewLinkPost: {
+            id: string;
+            /** @description The post's title, or the start of its text */
+            label: string;
+            /** @enum {string} */
+            state: "pending" | "approved" | "changes_requested" | "updating";
+        };
+        ReviewLinkPosts: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ReviewLinkPosts.json
+             */
+            readonly $schema?: string;
+            note: string;
+            publications: components["schemas"]["PublicationReviewBatchItem"][] | null;
+            workspace_id: string;
+        };
+        ReviewLinkToken: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ReviewLinkToken.json
+             */
+            readonly $schema?: string;
+            token: string;
+        };
+        ReviewLinkWorkspace: {
+            avatar_url?: string;
+            color: string;
+            name: string;
+        };
         ReviewReply: {
             policy_violation?: string;
             state: string;
@@ -18335,6 +18606,15 @@ export interface components {
             provider_url: string;
             video_filters?: string[] | null;
             videos: boolean;
+        };
+        StopReviewLinkInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/StopReviewLinkInputBody.json
+             */
+            readonly $schema?: string;
+            workspace_id: string;
         };
         Style: {
             /**
@@ -19700,6 +19980,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/UpdateWorkspaceSettingsInputBody.json
              */
             readonly $schema?: string;
+            /** @description Let an approval through a review link count when every post needs client review. Enabling needs a signed-in browser session. */
+            allow_review_links?: boolean;
             /** @description Limit members with the approver role to posts sent to them for review plus scheduled and published posts. They can no longer read other drafts or the media library, or connect accounts. */
             approver_review_only?: boolean;
             avatar_url?: string;
@@ -19734,6 +20016,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/UpdateWorkspaceSettingsOutputBody.json
              */
             readonly $schema?: string;
+            /** @description Whether an approval through a review link counts when every post needs client review. Links are always available when it does not. */
+            allow_review_links: boolean;
             /** @description Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts */
             approver_review_only: boolean;
             avatar_url: string;
@@ -44706,6 +44990,536 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-review-links": {
+        parameters: {
+            query: {
+                workspace_id: string;
+                /** @description Only links this post was last sent through */
+                publication_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewLinkInfo"][] | null;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-review-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReviewLinkInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedReviewLinkBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "decide-review-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideReviewLinkInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Referrer-Policy"?: string;
+                    "X-Robots-Tag"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecideReviewLinkOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "open-review-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewLinkToken"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Referrer-Policy"?: string;
+                    "X-Robots-Tag"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewLinkPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "resend-review-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewLinkPosts"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "stop-review-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StopReviewLinkInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

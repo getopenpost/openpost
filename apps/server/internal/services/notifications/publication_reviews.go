@@ -15,6 +15,8 @@ const TypePostReview = "post_review"
 
 type PostReviewFacts struct {
 	RecipientUserID, WorkspaceID, PublicationID, ReviewID, State string
+	// LinkName is the name typed by someone who decided through a review link.
+	LinkName string
 }
 
 func NewPostReviewOutcome(facts PostReviewFacts) (Outcome, error) {
@@ -23,7 +25,11 @@ func NewPostReviewOutcome(facts PostReviewFacts) (Outcome, error) {
 	default:
 		return nil, ErrInvalidOutcome
 	}
-	return newOutcome(semanticOutcome{recipientID: facts.RecipientUserID, workspaceID: facts.WorkspaceID, topic: TypePostReview, eventID: facts.ReviewID + ":" + facts.State, payload: map[string]any{"publication_id": facts.PublicationID, "review_id": facts.ReviewID, "state": facts.State}})
+	payload := map[string]any{"publication_id": facts.PublicationID, "review_id": facts.ReviewID, "state": facts.State}
+	if name := boundedActorName(facts.LinkName); name != "" {
+		payload["link_name"] = name
+	}
+	return newOutcome(semanticOutcome{recipientID: facts.RecipientUserID, workspaceID: facts.WorkspaceID, topic: TypePostReview, eventID: facts.ReviewID + ":" + facts.State, payload: payload})
 }
 
 // PostReviewBatchFacts describes several reviews requested or approved in one
@@ -43,10 +49,15 @@ func NewPostReviewBatchOutcome(facts PostReviewBatchFacts) (Outcome, error) {
 	slices.Sort(ids)
 	digest := sha256.Sum256([]byte(strings.Join(ids, "\x00")))
 	payload := map[string]any{"review_ids": ids, "state": facts.State}
-	if name := []rune(strings.Join(strings.Fields(facts.ActorName), " ")); len(name) > 0 {
-		payload["actor_name"] = string(name[:min(len(name), 120)])
+	if name := boundedActorName(facts.ActorName); name != "" {
+		payload["actor_name"] = name
 	}
 	return newOutcome(semanticOutcome{recipientID: facts.RecipientUserID, workspaceID: facts.WorkspaceID, topic: TypePostReview, eventID: "batch:" + hex.EncodeToString(digest[:16]) + ":" + facts.State, payload: payload})
+}
+
+func boundedActorName(value string) string {
+	name := []rune(strings.Join(strings.Fields(value), " "))
+	return string(name[:min(len(name), 120)])
 }
 
 func materializePostReview(value semanticOutcome) (createInput, error) {
@@ -68,6 +79,16 @@ func materializePostReview(value semanticOutcome) (createInput, error) {
 		input.Title = "Client requested changes"
 		input.Body = "Read the feedback and send a revised version for review."
 		input.Href = "/publications/" + url.PathEscape(id) + "?workspace_id=" + url.QueryEscape(value.workspaceID)
+	}
+	if name, _ := value.payload["link_name"].(string); name != "" {
+		// The name was typed by whoever held the link, so say how they answered.
+		if state == "approved" {
+			input.Title = name + " approved your post"
+			input.Body = "Approved through a review link. You can now schedule or publish it."
+		} else {
+			input.Title = name + " asked for changes"
+			input.Body = "Sent through a review link. Read the note and send a new version."
+		}
 	}
 	input.Actions = []models.NotificationAction{{Label: "Review post", Href: input.Href, Kind: "primary"}}
 	return input, nil

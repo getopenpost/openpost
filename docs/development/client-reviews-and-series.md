@@ -58,6 +58,26 @@ Notification producers address every active member of a workspace without a requ
 
 Turning the setting on does not revoke anything already issued. Signed media URLs that were handed out earlier stay valid until they expire, and notifications delivered before the setting was turned on stay in the client's list.
 
+## Review links
+
+A review link lets someone approve without an account. `services/reviewlinks` owns it; `handlers/review_links.go` exposes it. Migration 0102 adds `review_links`, `review_link_events`, `publication_reviews.link_id` and `decided_by_name`, and `workspaces.allow_review_links`.
+
+The link takes the place of the reviewer. A review sent through one has `link_id` set and an empty `reviewer_id`; everything else about the review, including the snapshot, fingerprints and epoch, is the ordinary record. Decisions go through `decidePublicationReviewTx` with a `reviewDecider`, so staleness, notifications and admission have one implementation.
+
+`Link.Status` is the only rule for whether a link works. It ends when it is stopped, expires (14 days by default, 30 at most), or every version sent through it is approved. It also ends when its maker loses edit access or their membership changes in any way, because the link compares `workspace_members.updated_at` with the value at creation. None of these can be undone. A request for changes leaves the link open, and `resend-review-link` sends the next version through it. A post sent on to a named reviewer leaves the link.
+
+Rules to keep:
+
+- Only the SHA-256 of the 256-bit token is stored. The token travels in the URL fragment, `app.html` removes it before routing, and it is sent only in the body of the two public operations. It is returned once.
+- Making or resending needs a browser session. Otherwise an API token or automation could make a link and approve its own posts.
+- The public page gets `PublicSnapshot`, which copies named fields out of the submitted version. A new field stays private until it is added there. A post edited but not resent is `updating`: no content is returned and nothing can be approved.
+- Media has its own signed address, bound to the link and the file. `MediaVisible` checks the link and the version on every read and the file is streamed, never redirected to a bucket, so stopping the link stops its media.
+- Every decision names the review and epoch the person was shown. Anything else answers `changed` and records nothing.
+- The typed name is not verified. Show it as plain text and say that it came through a link. `CleanName` removes control and direction characters.
+- `review_link_events` keeps the time, action, typed name, version and link after a post is deleted. No IP address is stored. The shared rate limiter keeps short-lived hashes of its keys.
+
+`allow_review_links` defaults to false and matters only with `require_client_review`. Without that requirement a link bypasses nothing, so links are available. With it, links cannot be made and approvals through one do not satisfy `RequireReview` until an admin turns the setting on from a browser session. Turning it off suspends open links rather than ending them.
+
 ## Upgrade and rollback
 
 Migration 158 is additive. `OPENPOST_CLIENT_REVIEWS_ENABLED` defaults to false and controls admission of new review requests, not enforcement of existing reviews.

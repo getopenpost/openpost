@@ -11,6 +11,7 @@ declare global {
 			show(title: string, retry: string): void;
 		};
 		openPostConnection?: { state?: string; token?: string };
+		openPostReviewLink?: string;
 	}
 
 	namespace App {

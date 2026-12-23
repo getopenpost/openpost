@@ -19,6 +19,12 @@
 				if (/^[a-f0-9]{64}$/.test(token)) window.openPostConnection = { token };
 				else if (state && /^[a-f0-9-]{36}$/.test(state)) window.openPostConnection = { state };
 			}
+			// The token leaves the address before routing, history or analytics see it.
+			if (location.pathname === '/approve' && location.hash.startsWith('#link=')) {
+				const token = location.hash.slice(6);
+				history.replaceState(history.state, '', location.pathname);
+				if (/^[a-f0-9]{64}$/.test(token)) window.openPostReviewLink = token;
+			}
 			// Remove the invitation before routing or analytics. Fragments never
 			// reach the HTTP request. Only the server can admit a signup.
 			if (location.pathname === '/register' && location.hash.startsWith('#signup=')) {

@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/services/reviewlinks"
 )
 
 func (h *MediaHandler) mediaFileHandler(allowTrashPreview bool, serve func(echo.Context, *models.MediaAttachment) error) echo.HandlerFunc {
@@ -45,6 +46,34 @@ func (h *MediaHandler) serveMedia(c echo.Context, media *models.MediaAttachment)
 		return err
 	}
 	// Stored media never changes under its id, so its creation time is its modification time.
+	return h.serveStoredObject(c, filepath.Base(media.FilePath), contentType, media.CreatedAt, "media file not found")
+}
+
+// serveReviewLinkMedia reads one file for the holder of a review link. It
+// ignores every other credential, checks the link on each request, and streams
+// rather than redirecting, so stopping a link stops its media at once.
+func (h *MediaHandler) serveReviewLinkMedia(c echo.Context) error {
+	ctx := c.Request().Context()
+	header := c.Response().Header()
+	header.Set("Cache-Control", "private, no-store")
+	header.Set("Referrer-Policy", "no-referrer")
+	header.Set("X-Robots-Tag", "noindex")
+	missing := func() error {
+		return c.JSON(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
+	}
+	var media models.MediaAttachment
+	if err := h.db.NewSelect().Model(&media).Where("id = ?", c.Param("id")).Scan(ctx); err != nil {
+		return missing()
+	}
+	expires, _ := strconv.ParseInt(c.QueryParam("exp"), 10, 64)
+	visible, err := reviewlinks.MediaVisible(ctx, h.db, h.signer, c.Param("link"), &media, c.QueryParam("sig"), expires)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, map[string]string{fieldError: "failed to read media file"}).SetInternal(err)
+	}
+	if !visible || !media.TrashedAt.IsZero() {
+		return missing()
+	}
+	contentType := setMediaResponseHeaders(header, media.MimeType, media.OriginalFilename)
 	return h.serveStoredObject(c, filepath.Base(media.FilePath), contentType, media.CreatedAt, "media file not found")
 }
 

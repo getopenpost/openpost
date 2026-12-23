@@ -27,6 +27,7 @@ import (
 	"github.com/openpost/backend/internal/services/mcpoauth"
 	messagingservice "github.com/openpost/backend/internal/services/messaging"
 	"github.com/openpost/backend/internal/services/notifications"
+	"github.com/openpost/backend/internal/services/reviewlinks"
 	"github.com/openpost/backend/internal/services/scratchpad"
 	"github.com/openpost/backend/internal/services/sessions"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -68,6 +69,9 @@ func sweepValue(name string) (string, bool) {
 	}
 }
 
+// sweepReviewLinkID names a link another person made.
+const sweepReviewLinkID = "0f0c6a52-3a5c-4a70-9d5e-6f7f6f1f8a11"
+
 func sweepPathValue(path, name string) string {
 	if value, ok := sweepValue(name); ok {
 		return value
@@ -81,6 +85,8 @@ func sweepPathValue(path, name string) string {
 		return "account-1"
 	case strings.HasPrefix(path, "/media/"):
 		return "media-1"
+	case strings.HasPrefix(path, "/review-links/"):
+		return sweepReviewLinkID
 	default:
 		return "draft-1"
 	}
@@ -219,7 +225,12 @@ func runReviewOnlySweep(t *testing.T) map[string]sweepResult {
 		Type: "zernio_connect", UserID: "client-1", CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour),
 		Payload: `{"Workspace":"ws-1","Network":"linkedin","RemoteID":"pending-1"}`,
 	})
+	issued := time.Now().UTC().Truncate(time.Microsecond)
+	insert(&reviewlinks.Link{ID: sweepReviewLinkID, WorkspaceID: "ws-1", IssuerID: "user-1", MembershipAt: issued, TokenHash: strings.Repeat("b", 64), CreatedAt: issued, ExpiresAt: issued.Add(time.Hour)})
+	unknownToken := strings.Repeat("a", 64)
 	bodies := map[string]any{
+		"open-review-link":       map[string]any{"token": unknownToken},
+		"decide-review-link":     map[string]any{"token": unknownToken, "name": "Client", "decision": "approved", "items": []map[string]any{{"review_id": "review-1", "epoch": 1}}},
 		"revoke-connection-link": map[string]string{"workspace_id": "ws-1", "id": "5cd9b01c-8e95-41d9-b633-6aef9ab3e956"},
 		"complete-zernio":        map[string]string{"state": state},
 		"update-scratchpad-item": scratchpad.ScratchpadInput{WorkspaceID: note.WorkspaceID, Text: "Client edit", ExpectedRevision: note.Revision},
@@ -408,6 +419,8 @@ var reviewOnlySweepReachable = map[string]string{
 	"start-connection-link":               "public, requires a live connection link independent of the signed-in user",
 	"review-connection-link":              "public, requires the recipient tab and matching provider challenge",
 	"confirm-connection-link":             "public, requires the recipient tab, exact reviewed account set and current issuing editor",
+	"open-review-link":                    "public, only the secret of a live link shows the versions sent through it; being signed in adds nothing",
+	"decide-review-link":                  "public, only the secret of a live link can answer for the versions sent through it; an unknown one is refused",
 	"approve-publication-reviews":         "decides the caller's own reviews; any other post answers unavailable",
 	"batch-delete-media":                  "answers 200 with every id in failed_ids; nothing is deleted",
 	"confirm-batch-schedule":              "answers 200 with a per-post access failure; nothing is scheduled",

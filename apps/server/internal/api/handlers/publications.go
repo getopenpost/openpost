@@ -17,12 +17,14 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/drafts"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/mediasigner"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationcards"
 	"github.com/openpost/backend/internal/services/publicationpreflight"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/publicurl"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/telemetry"
@@ -64,6 +66,8 @@ type PublicationHandler struct {
 	connectors             *connectors.Registry
 	telemetry              telemetry.Recorder
 	textCards              *publicationcards.Service
+	mediaSigner            *mediasigner.Signer
+	linkLimiter            *ratelimit.Limiter
 	// beforeQueueTransaction is a deterministic concurrency seam for tests.
 	// Production constructors leave it nil.
 	beforeQueueTransaction func(context.Context) error
@@ -109,7 +113,13 @@ func NewPublicationHandler(db *bun.DB, authenticator middleware.Authenticator, e
 	if entitlement == nil {
 		entitlement = entitlements.NewSelfHostedService()
 	}
-	return &PublicationHandler{preflight: publicationpreflight.New(db, nil, ""), db: db, auth: authenticator, entitlement: entitlement, usage: usage.NewService(db)}
+	return &PublicationHandler{preflight: publicationpreflight.New(db, nil, ""), db: db, auth: authenticator, entitlement: entitlement, usage: usage.NewService(db), linkLimiter: ratelimit.New()}
+}
+
+// SetReviewLinks wires what the public review-link pages need: signed media
+// addresses and limits shared by every replica.
+func (h *PublicationHandler) SetReviewLinks(signer *mediasigner.Signer, limiter *ratelimit.Limiter) {
+	h.mediaSigner, h.linkLimiter = signer, limiter
 }
 
 func (h *PublicationHandler) SetUsage(service *usage.Service) {

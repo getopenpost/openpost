@@ -131,6 +131,7 @@ const definitions: readonly SettingsSearchDefinition[] = [
 		label: m.settings_require_client_review,
 		words: 'approval approve'
 	},
+	{ tab: 'general', target: 'client-review', label: m.settings_allow_review_links },
 	{ tab: 'general', target: 'approver-review-only', label: m.settings_approver_review_only },
 	{ tab: 'general', target: 'link-domains', label: m.links_domains, words: 'short links' },
 	{

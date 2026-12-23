@@ -66,6 +66,21 @@ export function acquireSharedGpuCompositor(): {
 	return created;
 }
 
+/**
+ * The compositor to draw with now. Whoever keeps one for long asks before drawing: when the
+ * browser took the graphics context away, this returns a new one in place of the dead one.
+ */
+export function liveSharedGpuCompositor<
+	T extends NonNullable<ReturnType<typeof acquireSharedGpuCompositor>>
+>(held: T): T | NonNullable<ReturnType<typeof acquireSharedGpuCompositor>> {
+	if (!isContextLost(held.canvas)) return held;
+	const next = acquireSharedGpuCompositor();
+	if (!next) return held;
+	// The caller already counts as one user.
+	releaseSharedGpuCompositor();
+	return next;
+}
+
 export function releaseSharedGpuCompositor(): void {
 	// The shared compositor stays alive at zero references so compiled programs
 	// and pooled textures are reused by the next caller.

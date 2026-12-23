@@ -86,6 +86,12 @@ interface GpuEffectDefinition {
 	id: string;
 	label: string;
 	category: GpuEffectCategory;
+	/**
+	 * Each output pixel follows smoothly from that input pixel alone, so the picture may be
+	 * made smaller first. Leave it off for anything that uses neighbours, position, pixel
+	 * sizes, noise or hard steps.
+	 */
+	perPixel?: true;
 	schema: readonly GpuParamSchema[];
 	/** Catalog-only sample and parameter overrides; authored effects keep their defaults. */
 	preview?: { sample?: 'logo'; params: GpuParamValues };

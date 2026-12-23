@@ -456,6 +456,15 @@ const blurDissolveDef: TransitionDefinition = {
 	]
 };
 
+let bokehScratch: OffscreenCanvas | null = null;
+
+function getBokehScratch(width: number, height: number): OffscreenCanvas {
+	if (!bokehScratch) bokehScratch = new OffscreenCanvas(width, height);
+	if (bokehScratch.width !== width) bokehScratch.width = width;
+	if (bokehScratch.height !== height) bokehScratch.height = height;
+	return bokehScratch;
+}
+
 const bokehBlurRenderer: TransitionRenderer = {
 	gpuTransitionId: 'bokehBlur',
 	renderCanvas(ctx, leftCanvas, rightCanvas, progress, _direction, canvas, properties) {
@@ -465,6 +474,36 @@ const bokehBlurRenderer: TransitionRenderer = {
 		const blur = (getNumericProperty(properties, 'radius', 7) / 100) * h * 0.5 * focusLoss;
 		const lift = 1 + getNumericProperty(properties, 'brightness', 0.06) * focusLoss;
 		const t = smoothStep(0.46, 0.54, p);
+		// Heavy Gaussian blurs have no high-frequency detail; blurring at half scale avoids
+		// blowing the frame budget on the Canvas2D fallback while keeping the same look.
+		if (blur > 6 && w >= 320 && h >= 180) {
+			const sw = Math.max(1, Math.round(w / 2));
+			const sh = Math.max(1, Math.round(h / 2));
+			const halfBlur = blur / 2;
+			const halfReach = halfBlur * 2;
+			const scratch = getBokehScratch(sw, sh);
+			const sctx = scratch.getContext('2d');
+			if (sctx) {
+				const drawHalf = (source: OffscreenCanvas) =>
+					sctx.drawImage(source, -halfReach, -halfReach, sw + halfReach * 2, sh + halfReach * 2);
+				sctx.save();
+				sctx.filter = `blur(${halfBlur.toFixed(2)}px) brightness(${lift.toFixed(3)})`;
+				sctx.globalCompositeOperation = 'copy';
+				drawHalf(t < 1 ? leftCanvas : rightCanvas);
+				if (t > 0 && t < 1) {
+					sctx.globalCompositeOperation = 'source-over';
+					sctx.globalAlpha = t;
+					drawHalf(rightCanvas);
+				}
+				sctx.restore();
+				ctx.save();
+				ctx.globalCompositeOperation = 'copy';
+				ctx.globalAlpha = 1;
+				ctx.drawImage(scratch, 0, 0, w, h);
+				ctx.restore();
+				return;
+			}
+		}
 		// Overscan by the blur's reach so the frame edges stay opaque.
 		const reach = blur * 2;
 		const draw = (source: OffscreenCanvas) =>

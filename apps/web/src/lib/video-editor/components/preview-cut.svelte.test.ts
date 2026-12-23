@@ -218,3 +218,76 @@ it.for(['auto', 'full'] as const)(
 		expect(activeMixerTrackIds()).not.toContain('track-audio');
 	}
 );
+
+it(
+	'cues paused sound at the playhead and keeps playing while a clip is edited',
+	{ timeout: 30000 },
+	async () => {
+		await page.viewport(1000, 650);
+		const project = createBlankProject('Edit during playback');
+		const clip = {
+			label: 'Clip',
+			from: 0,
+			durationInFrames: 180,
+			mediaId: 'edit-video',
+			sourceStart: 0,
+			sourceEnd: 180,
+			sourceFps: 30
+		};
+		project.timeline!.items = [
+			{ ...clip, id: 'sound', type: 'audio', trackId: 'track-audio' },
+			{ ...clip, id: 'picture', type: 'video', trackId: 'track-video-main' }
+		];
+		mediaPool.loadAll([
+			{
+				id: 'edit-video',
+				storageType: 'cloud',
+				remoteUrl: fixtureUrl,
+				fileName: 'edit.mp4',
+				fileSize: 185000,
+				mimeType: 'video/mp4',
+				duration: 8,
+				width: 640,
+				height: 360,
+				fps: 30,
+				codec: 'avc',
+				bitrate: 100000,
+				hasAudio: true,
+				tags: []
+			}
+		]);
+		editorSession.project = project;
+		sequenceStore.load(project.timeline!, project.metadata);
+		editorSession.stopPlayback();
+		editorSession.clock.setFps(project.metadata.fps);
+		const screen = await render(PreviewPlayer, { onedit: () => {} });
+		screen.container.style.cssText = 'display:flex;width:960px;height:600px';
+		try {
+			const video = () => screen.container.querySelector('video');
+			await expect.poll(() => video()?.readyState).toBeGreaterThanOrEqual(2);
+			editorSession.clock.seek(60);
+			await expect
+				.poll(() => screen.container.querySelector('audio')?.currentTime ?? 0)
+				.toBeCloseTo(2, 1);
+
+			editorSession.startPlayback({ start: 60, end: 180 });
+			await expect.poll(() => video()?.paused).toBe(false);
+			await expect.poll(() => timelineStore.currentFrame).toBeGreaterThan(66);
+			const playing = video()!;
+			const stops: string[] = [];
+			playing.addEventListener('pause', () => stops.push('pause'));
+			timelineStore._updateItems([{ id: 'picture', patch: { transform: { opacity: 0.5 } } }]);
+			await tick();
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			expect(video()).toBe(playing);
+			expect(stops).toEqual([]);
+		} finally {
+			editorSession.stopPlayback();
+			await screen.unmount();
+			mediaPool.clear();
+			timelineStore.__resetForTesting();
+			sequenceStore.reset();
+			editorSession.project = null;
+		}
+	}
+);

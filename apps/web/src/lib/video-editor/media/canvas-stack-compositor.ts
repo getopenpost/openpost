@@ -4,7 +4,7 @@ import { shaderTime } from '../backgrounds/shaders';
 
 import type { TimelineItem, TimelineTransition } from '../project/types';
 import type { GpuRenderEffect } from '../effects/gpu/compositor';
-import { getGpuEffectDefaultParams } from '../effects/gpu/registry';
+import { getGpuEffectDefaultParams, gpuEffectsArePerPixel } from '../effects/gpu/registry';
 import { isNonNormalBlend } from '../effects/gpu/blend-modes';
 import { blendImageData } from '../effects/gpu/cpu-blend';
 import { drawCursor } from '../demo/cursor-render.ts';
@@ -25,6 +25,7 @@ import {
 import { canvasPool } from '../effects/gpu/gpu-resource-pool';
 import {
 	acquireSharedGpuCompositor,
+	liveSharedGpuCompositor,
 	releaseSharedGpuCompositor
 } from '../effects/gpu/shared-gpu-compositor';
 
@@ -84,6 +85,23 @@ interface CanvasSizeResult {
 	context: StackContext;
 }
 
+interface RenderedGpuLayer {
+	image: CanvasImageSource;
+	width: number;
+	height: number;
+}
+
+function numericProperty(
+	properties: TimelineTransition['properties'],
+	key: string,
+	fallback: number
+): number {
+	const raw = properties?.[key];
+	if (raw === undefined || raw === null || raw === '') return fallback;
+	const parsed = Number(raw);
+	return Number.isFinite(parsed) ? parsed : fallback;
+}
+
 function ensureCanvasSize(
 	canvas: StackCanvas,
 	context: StackContext,
@@ -112,7 +130,7 @@ export function itemOpacity(item: TimelineItem): number {
 	return Math.min(1, Math.max(0, item.transform?.opacity ?? 1));
 }
 
-function drawTransformedLayer(
+export function drawTransformedLayer(
 	context: StackContext,
 	image: CanvasImageSource,
 	sourceWidth: number,
@@ -237,6 +255,90 @@ function clipRect(
 	context.clip();
 }
 
+interface SharedTransitionGpu {
+	device: GPUDevice;
+	pipeline: TransitionPipeline;
+}
+
+let sharedTransitionGpu: SharedTransitionGpu | null = null;
+let sharedTransitionGpuPromise: Promise<SharedTransitionGpu | null> | null = null;
+let sharedTransitionGpuUnavailable = false;
+
+async function acquireSharedTransitionGpu(): Promise<SharedTransitionGpu | null> {
+	if (sharedTransitionGpu) return sharedTransitionGpu;
+	if (sharedTransitionGpuUnavailable) return null;
+	if (sharedTransitionGpuPromise) return sharedTransitionGpuPromise;
+	sharedTransitionGpuPromise = (async () => {
+		const device = await createCanvasGpuDevice();
+		if (!device) {
+			sharedTransitionGpuUnavailable = true;
+			return null;
+		}
+		let pipeline: TransitionPipeline | null = null;
+		try {
+			pipeline = TransitionPipeline.create(device);
+			if (!pipeline) {
+				sharedTransitionGpuUnavailable = true;
+				return null;
+			}
+			// An accepted upload does not prove that a driver can render and return
+			// canvas pixels. Exercise the same round trip once per session before replacing Canvas2D.
+			const left = new OffscreenCanvas(16, 16);
+			const right = new OffscreenCanvas(16, 16);
+			const leftContext = left.getContext('2d');
+			const rightContext = right.getContext('2d');
+			const result = new OffscreenCanvas(16, 16).getContext('2d');
+			if (!leftContext || !rightContext || !result) {
+				sharedTransitionGpuUnavailable = true;
+				return null;
+			}
+			leftContext.fillStyle = '#ff0000';
+			leftContext.fillRect(0, 0, 16, 16);
+			rightContext.fillStyle = '#0000ff';
+			rightContext.fillRect(0, 0, 16, 16);
+			const output = pipeline.render('fade', left, right, 0.5, 16, 16);
+			if (!output) {
+				sharedTransitionGpuUnavailable = true;
+				return null;
+			}
+			result.drawImage(output, 0, 0);
+			const pixel = result.getImageData(8, 8, 1, 1).data;
+			await device.queue.onSubmittedWorkDone();
+			if (
+				pixel[0]! < 127 ||
+				pixel[0]! > 128 ||
+				pixel[1] !== 0 ||
+				pixel[2]! < 127 ||
+				pixel[2]! > 128 ||
+				pixel[3] !== 255
+			) {
+				sharedTransitionGpuUnavailable = true;
+				return null;
+			}
+			const created: SharedTransitionGpu = { device, pipeline };
+			sharedTransitionGpu = created;
+			void device.lost.then(() => {
+				if (sharedTransitionGpu !== created) return;
+				created.pipeline.destroy();
+				sharedTransitionGpu = null;
+				sharedTransitionGpuPromise = null;
+			});
+			return created;
+		} catch {
+			sharedTransitionGpuUnavailable = true;
+			return null;
+		} finally {
+			if (sharedTransitionGpu?.device !== device) {
+				pipeline?.destroy();
+				device.destroy();
+			}
+		}
+	})();
+	const resolved = await sharedTransitionGpuPromise;
+	if (!resolved) sharedTransitionGpuPromise = null;
+	return resolved;
+}
+
 /** One persistent canvas stack sharing a single WebGL2 compositor across preview and export. */
 export class CanvasStackCompositor {
 	private readonly context: StackContext;
@@ -264,10 +366,11 @@ export class CanvasStackCompositor {
 	private readonly transitionLeftStack: CanvasStackCompositor | null;
 	private readonly transitionRightStack: CanvasStackCompositor | null;
 	private transitionPipeline: TransitionPipeline | null = null;
-	private transitionDevice: GPUDevice | null = null;
 	private disposed = false;
 	private width = 1;
 	private height = 1;
+	private lastFrameBackground: string | null = null;
+	private hasPaintedLayers = false;
 	private lastFailure: string | null = null;
 	private exactRenderFailure: string | null = null;
 
@@ -333,55 +436,13 @@ export class CanvasStackCompositor {
 	}
 
 	private async initializeTransitionPipeline(): Promise<void> {
-		const device = await createCanvasGpuDevice();
-		if (!device) return;
-		let pipeline: TransitionPipeline | null = null;
-		try {
-			if (this.disposed) return;
-			pipeline = TransitionPipeline.create(device);
-			if (!pipeline) return;
-			// An accepted upload does not prove that a driver can render and return
-			// canvas pixels. Exercise the same round trip before replacing Canvas2D.
-			const left = new OffscreenCanvas(16, 16);
-			const right = new OffscreenCanvas(16, 16);
-			const leftContext = left.getContext('2d');
-			const rightContext = right.getContext('2d');
-			const result = new OffscreenCanvas(16, 16).getContext('2d');
-			if (!leftContext || !rightContext || !result) return;
-			leftContext.fillStyle = '#ff0000';
-			leftContext.fillRect(0, 0, 16, 16);
-			rightContext.fillStyle = '#0000ff';
-			rightContext.fillRect(0, 0, 16, 16);
-			const output = pipeline.render('fade', left, right, 0.5, 16, 16);
-			if (!output) return;
-			result.drawImage(output, 0, 0);
-			const pixel = result.getImageData(8, 8, 1, 1).data;
-			await device.queue.onSubmittedWorkDone();
-			if (
-				this.disposed ||
-				pixel[0] < 127 ||
-				pixel[0] > 128 ||
-				pixel[1] !== 0 ||
-				pixel[2] < 127 ||
-				pixel[2] > 128 ||
-				pixel[3] !== 255
-			)
-				return;
-			this.transitionDevice = device;
-			this.transitionPipeline = pipeline;
-			void device.lost.then(() => {
-				if (this.transitionDevice !== device) return;
-				this.transitionPipeline?.destroy();
-				this.transitionPipeline = null;
-				this.transitionDevice = null;
-			});
-		} catch {
-			// Canvas2D remains the exact fallback when WebGPU is unavailable or blocked.
-		} finally {
-			if (this.transitionDevice !== device) {
-				pipeline?.destroy();
-				device.destroy();
-			}
+		if (sharedTransitionGpu) {
+			if (!this.disposed) this.transitionPipeline = sharedTransitionGpu.pipeline;
+			return;
+		}
+		const shared = await acquireSharedTransitionGpu();
+		if (shared && !this.disposed) {
+			this.transitionPipeline = shared.pipeline;
 		}
 	}
 
@@ -413,6 +474,7 @@ export class CanvasStackCompositor {
 		this.context.globalAlpha = 1;
 		this.context.globalCompositeOperation = 'source-over';
 		this.context.filter = 'none';
+		if (this.sharedGpu) this.sharedGpu = liveSharedGpuCompositor(this.sharedGpu);
 	}
 
 	beginFrame(width: number, height: number, backgroundColor: string | null): void {
@@ -422,6 +484,8 @@ export class CanvasStackCompositor {
 			this.context.fillStyle = backgroundColor;
 			this.context.fillRect(0, 0, this.width, this.height);
 		}
+		this.lastFrameBackground = backgroundColor;
+		this.hasPaintedLayers = false;
 		this.lastFailure = null;
 		this.exactRenderFailure = null;
 	}
@@ -431,6 +495,7 @@ export class CanvasStackCompositor {
 		this.context.globalCompositeOperation = 'copy';
 		this.context.drawImage(backdrop, 0, 0, this.width, this.height);
 		this.context.globalCompositeOperation = 'source-over';
+		this.hasPaintedLayers = true;
 		this.lastFailure = null;
 		this.exactRenderFailure = null;
 	}
@@ -519,17 +584,39 @@ export class CanvasStackCompositor {
 		source: StackLayerSource,
 		item: TimelineItem,
 		time: number
-	): CanvasImageSource {
+	): RenderedGpuLayer {
 		const effects = this.gpuEffects(item.effects);
-		if (effects.length === 0) return source.source;
+		if (effects.length === 0) {
+			return { image: source.source, width: source.width, height: source.height };
+		}
 		if (!this.sharedGpu) {
 			this.recordExactRenderFailure('WebGL2 is unavailable for enabled GPU effects');
-			return source.source;
+			return { image: source.source, width: source.width, height: source.height };
 		}
+		const transform = item.transform ?? {};
+		const geometry = mediaDrawGeometry(item, source.width, source.height, this.width, this.height);
+		// Grain, blocks, blurs and the like change with the size they are drawn at. Below half the
+		// size single samples would skip pixels, so the canvas does the rest of the shrinking.
+		const targetScale = gpuEffectsArePerPixel(effects)
+			? Math.min(
+					1,
+					Math.max(
+						0.5,
+						(geometry.mediaRect.width * Math.abs(transform.scaleX ?? 1)) /
+							Math.max(1, source.width),
+						(geometry.mediaRect.height * Math.abs(transform.scaleY ?? 1)) /
+							Math.max(1, source.height)
+					)
+				)
+			: 1;
+		const renderWidth =
+			targetScale < 0.99 ? Math.max(1, Math.round(source.width * targetScale)) : source.width;
+		const renderHeight =
+			targetScale < 0.99 ? Math.max(1, Math.round(source.height * targetScale)) : source.height;
 		const rendered = this.sharedGpu.compositor.render(
 			source.source,
-			source.width,
-			source.height,
+			renderWidth,
+			renderHeight,
 			effects,
 			{
 				time,
@@ -540,16 +627,18 @@ export class CanvasStackCompositor {
 								width: (source.width * this.options.referenceSize.width) / this.width,
 								height: (source.height * this.options.referenceSize.height) / this.height
 							}
-						: undefined)
+						: renderWidth !== source.width || renderHeight !== source.height
+							? { width: source.width, height: source.height }
+							: undefined)
 			}
 		);
 		if (!rendered) {
 			this.recordExactRenderFailure(
 				this.sharedGpu.compositor.failureReason() ?? 'An enabled GPU effect could not render'
 			);
-			return source.source;
+			return { image: source.source, width: source.width, height: source.height };
 		}
-		return this.sharedGpu.canvas;
+		return { image: this.sharedGpu.canvas, width: renderWidth, height: renderHeight };
 	}
 
 	/** Apply sequence-owned effects to the fully composited frame. */
@@ -660,7 +749,16 @@ export class CanvasStackCompositor {
 		const bgSource = this.backgroundStackSource(item, time);
 		const effectiveSource = bgSource ?? source;
 		if (!effectiveSource) return;
+		this.hasPaintedLayers = true;
 		const processed = this.renderGpuEffects(effectiveSource, item, time);
+		const drawSource: StackLayerSource =
+			processed.width === effectiveSource.width && processed.height === effectiveSource.height
+				? effectiveSource
+				: {
+						...effectiveSource,
+						width: processed.width,
+						height: processed.height
+					};
 		const blendMode = item.blendMode ?? 'normal';
 		const needsLayerCanvas =
 			!!item.clipShadow ||
@@ -670,9 +768,9 @@ export class CanvasStackCompositor {
 		if (!needsLayerCanvas) {
 			drawTransformedLayer(
 				this.context,
-				processed,
-				effectiveSource.width,
-				effectiveSource.height,
+				processed.image,
+				drawSource.width,
+				drawSource.height,
 				item,
 				this.width,
 				this.height,
@@ -685,7 +783,7 @@ export class CanvasStackCompositor {
 		this.layerContext.globalCompositeOperation = 'source-over';
 		this.layerContext.filter = 'none';
 		this.layerContext.clearRect(0, 0, this.width, this.height);
-		this.drawLayer(this.layerContext, processed, effectiveSource, item, alpha);
+		this.drawLayer(this.layerContext, processed.image, drawSource, item, alpha);
 		this.maskRasterizer.apply(this.layerContext, masks, this.width, this.height);
 
 		if (item.clipShadow) {
@@ -738,6 +836,15 @@ export class CanvasStackCompositor {
 		this.context.putImageData(blendImageData(basePixels, layerPixels, blendMode, alpha), 0, 0);
 	}
 
+	/** Pre-compile transition shaders before the playhead reaches a transition window. */
+	warmTransition(presentation: string): void {
+		if (this.disposed) return;
+		const entry = transitionRegistry.getRenderer(presentation);
+		if (entry?.gpuTransitionId === 'bokehBlur') {
+			this.sharedGpu?.compositor.warmBokehTransition();
+		}
+	}
+
 	/** Transition two complete scene branches, then keep painting higher tracks. */
 	compositeTransition(
 		outgoing: StackTransitionParticipant,
@@ -772,58 +879,144 @@ export class CanvasStackCompositor {
 			return false;
 		}
 
-		leftStack.beginFromBackdrop(this.canvas, this.width, this.height);
-		rightStack.beginFromBackdrop(this.canvas, this.width, this.height);
-		leftStack.compositeLayer(outgoing.source, outgoing.item, outgoing.alpha, time, outgoing.masks);
-		rightStack.compositeLayer(incoming.source, incoming.item, incoming.alpha, time, incoming.masks);
-		const nextOut = ensureCanvasSize(outputCanvas, outputContext, this.width, this.height);
-		this.transitionOutputCanvas = nextOut.canvas;
-		this.transitionOutputContext = nextOut.context;
-		const outCtx = this.transitionOutputContext;
-		const outCanvas = this.transitionOutputCanvas;
-		outCtx.globalAlpha = 1;
-		outCtx.globalCompositeOperation = 'source-over';
-		outCtx.filter = 'none';
-		outCtx.clearRect(0, 0, this.width, this.height);
-		const gpuOutput =
-			rendererEntry.gpuTransitionId &&
-			(rendererEntry.usesGpu?.(transition.properties) ?? true) &&
-			typeof OffscreenCanvas === 'function' &&
-			leftCanvas instanceof OffscreenCanvas &&
-			rightCanvas instanceof OffscreenCanvas
-				? this.transitionPipeline?.render(
-						rendererEntry.gpuTransitionId,
+		const isBokehBlur = rendererEntry.gpuTransitionId === 'bokehBlur';
+		const clampedProgress = Math.max(0, Math.min(1, progress));
+		const needsLeft = !isBokehBlur || clampedProgress < 0.54;
+		const needsRight = !isBokehBlur || clampedProgress > 0.46;
+
+		if (needsLeft) {
+			if (this.hasPaintedLayers) {
+				leftStack.beginFromBackdrop(this.canvas, this.width, this.height);
+			} else {
+				leftStack.beginFrame(this.width, this.height, this.lastFrameBackground);
+			}
+			leftStack.compositeLayer(
+				outgoing.source,
+				outgoing.item,
+				outgoing.alpha,
+				time,
+				outgoing.masks
+			);
+		}
+		if (needsRight) {
+			if (this.hasPaintedLayers) {
+				rightStack.beginFromBackdrop(this.canvas, this.width, this.height);
+			} else {
+				rightStack.beginFrame(this.width, this.height, this.lastFrameBackground);
+			}
+			rightStack.compositeLayer(
+				incoming.source,
+				incoming.item,
+				incoming.alpha,
+				time,
+				incoming.masks
+			);
+		}
+
+		let renderedByWebgl = false;
+		if (isBokehBlur && this.sharedGpu && (rendererEntry.usesGpu?.(transition.properties) ?? true)) {
+			const radiusProp = numericProperty(transition.properties, 'radius', 7);
+			const brightnessProp = numericProperty(transition.properties, 'brightness', 0.06);
+			renderedByWebgl = this.sharedGpu.compositor.renderBokehBlurTransition(
+				needsLeft ? leftCanvas : null,
+				needsRight ? rightCanvas : null,
+				this.width,
+				this.height,
+				clampedProgress,
+				radiusProp / 100,
+				brightnessProp
+			);
+		}
+		if (renderedByWebgl && this.sharedGpu) {
+			this.context.globalAlpha = 1;
+			this.context.globalCompositeOperation = 'copy';
+			this.context.filter = 'none';
+			this.context.drawImage(this.sharedGpu.canvas, 0, 0, this.width, this.height);
+			this.context.globalCompositeOperation = 'source-over';
+		} else {
+			if (isBokehBlur && !needsLeft) {
+				if (this.hasPaintedLayers)
+					leftStack.beginFromBackdrop(this.canvas, this.width, this.height);
+				else leftStack.beginFrame(this.width, this.height, this.lastFrameBackground);
+				leftStack.compositeLayer(
+					outgoing.source,
+					outgoing.item,
+					outgoing.alpha,
+					time,
+					outgoing.masks
+				);
+			}
+			if (isBokehBlur && !needsRight) {
+				if (this.hasPaintedLayers)
+					rightStack.beginFromBackdrop(this.canvas, this.width, this.height);
+				else rightStack.beginFrame(this.width, this.height, this.lastFrameBackground);
+				rightStack.compositeLayer(
+					incoming.source,
+					incoming.item,
+					incoming.alpha,
+					time,
+					incoming.masks
+				);
+			}
+			const pipeline = this.transitionPipeline ?? sharedTransitionGpu?.pipeline ?? null;
+			if (pipeline && this.transitionPipeline !== pipeline) this.transitionPipeline = pipeline;
+			const gpuOutput =
+				rendererEntry.gpuTransitionId &&
+				(rendererEntry.usesGpu?.(transition.properties) ?? true) &&
+				typeof OffscreenCanvas === 'function' &&
+				leftCanvas instanceof OffscreenCanvas &&
+				rightCanvas instanceof OffscreenCanvas
+					? pipeline?.render(
+							rendererEntry.gpuTransitionId,
+							leftCanvas,
+							rightCanvas,
+							progress,
+							this.width,
+							this.height,
+							transition.direction,
+							transition.properties
+						)
+					: null;
+			if (gpuOutput) {
+				// Blit WebGPU output directly onto the destination stack canvas without an extra copy.
+				this.context.globalAlpha = 1;
+				this.context.globalCompositeOperation = 'copy';
+				this.context.filter = 'none';
+				this.context.drawImage(gpuOutput, 0, 0, this.width, this.height);
+				this.context.globalCompositeOperation = 'source-over';
+			} else {
+				const nextOut = ensureCanvasSize(outputCanvas, outputContext, this.width, this.height);
+				this.transitionOutputCanvas = nextOut.canvas;
+				this.transitionOutputContext = nextOut.context;
+				const outCtx = this.transitionOutputContext;
+				const outCanvas = this.transitionOutputCanvas;
+				outCtx.globalAlpha = 1;
+				outCtx.globalCompositeOperation = 'source-over';
+				outCtx.filter = 'none';
+				outCtx.clearRect(0, 0, this.width, this.height);
+				if (
+					outCtx instanceof OffscreenCanvasRenderingContext2D &&
+					leftCanvas instanceof OffscreenCanvas &&
+					rightCanvas instanceof OffscreenCanvas
+				) {
+					renderer(
+						outCtx,
 						leftCanvas,
 						rightCanvas,
 						progress,
-						this.width,
-						this.height,
 						transition.direction,
+						{ width: this.width, height: this.height },
 						transition.properties
-					)
-				: null;
-		if (gpuOutput) {
-			outCtx.drawImage(gpuOutput, 0, 0, this.width, this.height);
-		} else if (
-			outCtx instanceof OffscreenCanvasRenderingContext2D &&
-			leftCanvas instanceof OffscreenCanvas &&
-			rightCanvas instanceof OffscreenCanvas
-		) {
-			renderer(
-				outCtx,
-				leftCanvas,
-				rightCanvas,
-				progress,
-				transition.direction,
-				{ width: this.width, height: this.height },
-				transition.properties
-			);
+					);
+				}
+				this.context.globalAlpha = 1;
+				this.context.globalCompositeOperation = 'copy';
+				this.context.filter = 'none';
+				this.context.drawImage(outCanvas, 0, 0, this.width, this.height);
+				this.context.globalCompositeOperation = 'source-over';
+			}
 		}
-		this.context.globalAlpha = 1;
-		this.context.globalCompositeOperation = 'copy';
-		this.context.filter = 'none';
-		this.context.drawImage(outCanvas, 0, 0, this.width, this.height);
-		this.context.globalCompositeOperation = 'source-over';
+		this.hasPaintedLayers = true;
 		const branchExactFailure =
 			leftStack.exactRenderFailureReason() ?? rightStack.exactRenderFailureReason();
 		if (branchExactFailure) this.recordExactRenderFailure(branchExactFailure);
@@ -860,10 +1053,8 @@ export class CanvasStackCompositor {
 		}
 		this.transitionLeftStack?.dispose();
 		this.transitionRightStack?.dispose();
-		this.transitionPipeline?.destroy();
-		this.transitionDevice?.destroy();
+		// Keep the shared WebGPU transition pipeline warm across transitions and sessions.
 		this.transitionPipeline = null;
-		this.transitionDevice = null;
 		releaseCanvas(this.layerCanvas);
 		releaseCanvas(this.cornerPinCanvas);
 		releaseCanvas(this.backgroundCanvas);

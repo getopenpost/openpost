@@ -1,5 +1,5 @@
 /** CPU-baked RGB curves LUT. Ported from FreeCut (MIT). */
-import type { GpuParamSchema, GpuShaderDefinition } from './types';
+import type { GpuParamSchema, GpuParamValues, GpuShaderDefinition } from './types';
 
 import {
 	buildCurvesLut,
@@ -9,6 +9,16 @@ import {
 } from '#lib/editor-color-grade/curves.ts';
 export * from '#lib/editor-color-grade/curves.ts';
 const defaults = { shadowX: 0.25, shadowY: 0.25, highlightX: 0.75, highlightY: 0.75 };
+const curvesLutKeyCache = new WeakMap<GpuParamValues, string>();
+
+function cachedCurvesLutKey(params: GpuParamValues): string {
+	let key = curvesLutKeyCache.get(params);
+	if (key === undefined) {
+		key = curvesLutKey(params);
+		curvesLutKeyCache.set(params, key);
+	}
+	return key;
+}
 
 const schema: GpuParamSchema[] = CURVE_CHANNELS.flatMap((channel) => {
 	const label = `${channel.slice(0, 1).toUpperCase()}${channel.slice(1)}`;
@@ -58,6 +68,7 @@ const schema: GpuParamSchema[] = CURVE_CHANNELS.flatMap((channel) => {
 
 export const curves: GpuShaderDefinition = {
 	id: 'gpu-curves',
+	perPixel: true,
 	label: 'Curves',
 	category: 'color',
 	entryPoint: 'curvesFragment',
@@ -74,7 +85,7 @@ vec4 curvesFragment(vec2 vUv) {
 	schema,
 	uniformValues: () => ({}),
 	dataTexture: {
-		key: (params) => [curvesLutKey(params)],
+		key: (params) => [cachedCurvesLutKey(params)],
 		build: (params) => ({ width: 256, height: 1, data: buildCurvesLut(params) })
 	}
 };

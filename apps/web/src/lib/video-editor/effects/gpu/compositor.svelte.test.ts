@@ -88,3 +88,55 @@ it('keeps an active compositor usable after other compositors are disposed', () 
 			canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
 	}
 });
+
+it('renders hexagonal bokeh blur transitions on WebGL2 with single-side skipping', () => {
+	const width = 64;
+	const height = 36;
+	const output = new OffscreenCanvas(width, height);
+	const compositor = GpuCompositor.create(output)!;
+	const left = new OffscreenCanvas(width, height);
+	const leftCtx = left.getContext('2d')!;
+	leftCtx.fillStyle = '#202020';
+	leftCtx.fillRect(0, 0, width / 2, height);
+	leftCtx.fillStyle = '#d0d0d0';
+	leftCtx.fillRect(width / 2, 0, width / 2, height);
+	const right = new OffscreenCanvas(width, height);
+	const rightCtx = right.getContext('2d')!;
+	rightCtx.fillStyle = '#102060';
+	rightCtx.fillRect(0, 0, width / 2, height);
+	rightCtx.fillStyle = '#f0b040';
+	rightCtx.fillRect(width / 2, 0, width / 2, height);
+	const read = new OffscreenCanvas(width, height).getContext('2d', {
+		willReadFrequently: true
+	})!;
+	const renderAt = (p: number) => {
+		expect(
+			compositor.renderBokehBlurTransition(
+				p < 0.54 ? left : null,
+				p > 0.46 ? right : null,
+				width,
+				height,
+				p,
+				0.07,
+				0.06
+			)
+		).toBe(true);
+		read.drawImage(output, 0, 0);
+		return [...read.getImageData(0, 0, width, height).data];
+	};
+	try {
+		const seam = (height / 2) * width * 4 + (width / 2 - 1) * 4;
+		const start = renderAt(0);
+		const early = renderAt(0.3);
+		const middle = renderAt(0.5);
+		const late = renderAt(0.7);
+		const end = renderAt(1);
+		expect(early[seam]).toBeGreaterThan(start[seam]! + 20);
+		expect(late[seam]).toBeGreaterThan(end[seam]! + 20);
+		expect(middle).not.toEqual(start);
+		expect(middle).not.toEqual(end);
+		expect(middle.filter((_, index) => index % 4 === 3).every((alpha) => alpha === 255)).toBe(true);
+	} finally {
+		compositor.dispose();
+	}
+});

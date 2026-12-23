@@ -99,10 +99,33 @@ export function getGpuEffect(id: string): GpuShaderDefinition | undefined {
 	return GPU_EFFECT_REGISTRY.get(id);
 }
 
+const GPU_EFFECT_DEFAULT_PARAMS = new Map<string, GpuParamValues>();
+
 export function getGpuEffectDefaultParams(id: string): GpuParamValues {
+	const cached = GPU_EFFECT_DEFAULT_PARAMS.get(id);
+	if (cached) return cached;
 	const definition = GPU_EFFECT_REGISTRY.get(id);
 	if (!definition) return {};
-	return defaultGpuParams(definition.schema);
+	const defaults = defaultGpuParams(definition.schema);
+	GPU_EFFECT_DEFAULT_PARAMS.set(id, defaults);
+	return defaults;
+}
+
+/** Whether these effects look the same when the picture is made smaller before them. */
+export function gpuEffectsArePerPixel(effects: readonly { effectId: string }[]): boolean {
+	return effects.every(({ effectId }) => GPU_EFFECT_REGISTRY.get(effectId)?.perPixel === true);
+}
+
+/** Whether the effect moves on its own, so an unchanged picture still needs a new render. */
+export function gpuEffectMoves(id: string, params: GpuParamValues): boolean {
+	const definition = GPU_EFFECT_REGISTRY.get(id);
+	if (!definition) return false;
+	if (definition.paperShader !== undefined) return true;
+	// The hue only turns with a flow.
+	if (id === 'gpu-hue-shift' && Number(params.flow ?? 0) === 0) return false;
+	const valuesAt = (seconds: number) =>
+		JSON.stringify(definition.uniformValues(params, 1, 1, seconds));
+	return valuesAt(0) !== valuesAt(1.37);
 }
 
 export function getGpuCategoriesWithEffects(): {

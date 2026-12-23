@@ -1,4 +1,4 @@
-import { layoutDiscDigits } from '../timers/disc-timer';
+import { finishedSprite, layoutDiscDigits, spriteContext } from '../timers/disc-timer';
 import { paintTimer, type TextRasterContext } from '../timers/render-timer';
 export type { TextRasterContext };
 /** Shared text and subtitle rasterization for live preview and export. */
@@ -37,10 +37,78 @@ export interface TextRasterFrame {
 }
 
 const SUBTITLE_LAYOUT_CACHE_LIMIT = 32;
+const DISC_DIGITS_BITMAP_CACHE_LIMIT = 16;
 const subtitleLayoutCache = new Map<string, TextBlockLayout>();
+const discDigitsBitmapCache = new Map<string, OffscreenCanvas | HTMLCanvasElement>();
+interface CachedFontFaceEntry {
+	face: FontFace;
+	status: FontFaceLoadStatus;
+	family: string;
+	style: string;
+	weight: string;
+	stretch: string;
+	unicodeRange: string;
+	featureSettings: string;
+	display: FontDisplay;
+	variationSettings: string | undefined;
+	variant: string | undefined;
+	sizeAdjust: string | undefined;
+	ascentOverride: string;
+	descentOverride: string;
+	lineGapOverride: string;
+}
+
+interface FontSetCache {
+	revision: number;
+	cachedRevision: number;
+	cachedEntries: CachedFontFaceEntry[];
+	cachedKey: string;
+}
+
 const fontIds = new WeakMap<FontFace, number>();
-const fontLoads = new WeakMap<FontFaceSet, { revision: number }>();
+const fontLoads = new WeakMap<FontFaceSet, FontSetCache>();
 let nextFontId = 0;
+
+function readFontFaceEntry(face: FontFace): CachedFontFaceEntry {
+	return {
+		face,
+		status: face.status,
+		family: face.family,
+		style: face.style,
+		weight: face.weight,
+		stretch: face.stretch,
+		unicodeRange: face.unicodeRange,
+		featureSettings: face.featureSettings,
+		display: face.display,
+		variationSettings: 'variationSettings' in face ? String(face.variationSettings) : undefined,
+		variant: 'variant' in face ? String(face.variant) : undefined,
+		sizeAdjust: 'sizeAdjust' in face ? String(face.sizeAdjust) : undefined,
+		ascentOverride: face.ascentOverride,
+		descentOverride: face.descentOverride,
+		lineGapOverride: face.lineGapOverride
+	};
+}
+
+function sameFontFaceEntry(entry: CachedFontFaceEntry, face: FontFace): boolean {
+	return (
+		entry.face === face &&
+		entry.status === face.status &&
+		entry.family === face.family &&
+		entry.style === face.style &&
+		entry.weight === face.weight &&
+		entry.stretch === face.stretch &&
+		entry.unicodeRange === face.unicodeRange &&
+		entry.featureSettings === face.featureSettings &&
+		entry.display === face.display &&
+		entry.variationSettings ===
+			('variationSettings' in face ? String(face.variationSettings) : undefined) &&
+		entry.variant === ('variant' in face ? String(face.variant) : undefined) &&
+		entry.sizeAdjust === ('sizeAdjust' in face ? String(face.sizeAdjust) : undefined) &&
+		entry.ascentOverride === face.ascentOverride &&
+		entry.descentOverride === face.descentOverride &&
+		entry.lineGapOverride === face.lineGapOverride
+	);
+}
 
 /** FontFaceSet events miss already-loaded additions and descriptor edits. */
 export function textRasterFontKey(): string {
@@ -49,40 +117,65 @@ export function textRasterFontKey(): string {
 	if (!fonts) return '';
 	let loads = fontLoads.get(fonts);
 	if (!loads) {
-		const state = { revision: 0 };
+		const state: FontSetCache = {
+			revision: 0,
+			cachedRevision: -1,
+			cachedEntries: [],
+			cachedKey: ''
+		};
 		const changed = () => state.revision++;
 		fonts.addEventListener('loadingdone', changed);
 		fonts.addEventListener('loadingerror', changed);
 		fontLoads.set(fonts, state);
 		loads = state;
 	}
-	return JSON.stringify([
-		loads.revision,
-		...Array.from(fonts, (face) => {
-			let id = fontIds.get(face);
-			if (id === undefined) {
-				id = nextFontId++;
-				fontIds.set(face, id);
+	// Fast path: verify face identities and descriptors in place without allocating
+	// when the font set has not changed since the last serialized key.
+	if (loads.cachedRevision === loads.revision && loads.cachedEntries.length === fonts.size) {
+		let index = 0;
+		let unchanged = true;
+		for (const face of fonts) {
+			const entry = loads.cachedEntries[index++];
+			if (!entry || !sameFontFaceEntry(entry, face)) {
+				unchanged = false;
+				break;
 			}
-			return [
-				id,
-				face.status,
-				face.family,
-				face.style,
-				face.weight,
-				face.stretch,
-				face.unicodeRange,
-				face.featureSettings,
-				face.display,
-				'variationSettings' in face ? face.variationSettings : undefined,
-				'variant' in face ? face.variant : undefined,
-				'sizeAdjust' in face ? face.sizeAdjust : undefined,
-				face.ascentOverride,
-				face.descentOverride,
-				face.lineGapOverride
-			];
-		})
-	]);
+		}
+		if (unchanged && index === loads.cachedEntries.length) return loads.cachedKey;
+	}
+	const nextEntries: CachedFontFaceEntry[] = [];
+	const serialized: unknown[] = [loads.revision];
+	for (const face of fonts) {
+		const entry = readFontFaceEntry(face);
+		nextEntries.push(entry);
+		let id = fontIds.get(face);
+		if (id === undefined) {
+			id = nextFontId++;
+			fontIds.set(face, id);
+		}
+		serialized.push([
+			id,
+			entry.status,
+			entry.family,
+			entry.style,
+			entry.weight,
+			entry.stretch,
+			entry.unicodeRange,
+			entry.featureSettings,
+			entry.display,
+			entry.variationSettings,
+			entry.variant,
+			entry.sizeAdjust,
+			entry.ascentOverride,
+			entry.descentOverride,
+			entry.lineGapOverride
+		]);
+	}
+	const key = JSON.stringify(serialized);
+	loads.cachedRevision = loads.revision;
+	loads.cachedEntries = nextEntries;
+	loads.cachedKey = key;
+	return key;
 }
 
 function styledSubtitleItem(
@@ -258,6 +351,20 @@ export function getKaraokeTokenRangesForLine(
 	return ranges;
 }
 
+function createDiscDigitsCanvas(
+	width: number,
+	height: number
+): OffscreenCanvas | HTMLCanvasElement | null {
+	if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(width, height);
+	if (typeof document !== 'undefined') {
+		const canvas = document.createElement('canvas');
+		canvas.width = width;
+		canvas.height = height;
+		return canvas;
+	}
+	return null;
+}
+
 export function renderTextItemRaster(
 	context: TextRasterContext,
 	item: TimelineItem,
@@ -276,9 +383,74 @@ export function renderTextItemRaster(
 			frame?.absoluteFrame ?? item.from,
 			frame?.fps ?? 30
 		);
-	const layout = layoutTextBlock(item, width, height, createCanvasTextMeasurer(context));
-	if (item.timer?.style === 'disc')
-		layout.lines = layoutDiscDigits(context, item, width, height, frame?.fps ?? 30);
+	const isDiscTimer = item.timer?.style === 'disc';
+	const motionActive = Boolean(
+		item.textMotion &&
+		frame &&
+		isTextMotionActive(item.textMotion, frame.absoluteFrame - item.from, item.durationInFrames)
+	);
+	if (isDiscTimer && !motionActive && !item.backgroundColor) {
+		if (item.text) {
+			const fontKey = textRasterFontKey();
+			const shadowKey = item.textShadow
+				? `${item.textShadow.color}:${item.textShadow.blur}:${item.textShadow.offsetX}:${item.textShadow.offsetY}`
+				: '';
+			const bitmapKey = `${fontKey}|${item.text}|${item.durationInFrames}|${frame?.fps ?? 30}|${item.timer?.direction}|${item.timer?.format}|${item.timer?.finishHoldSeconds ?? 0}|${item.timer?.finishText ?? ''}|${item.fontFamily ?? ''}|${item.fontAssetId ?? ''}|${item.fontSize ?? ''}|${item.fontWeight ?? ''}|${item.fontStyle ?? ''}|${item.color ?? ''}|${item.letterSpacing ?? 0}|${item.lineHeight ?? ''}|${item.underline ? 1 : 0}|${item.strokeWidth ?? 0}|${item.strokeColor ?? ''}|${shadowKey}|${width}x${height}`;
+			let cached = discDigitsBitmapCache.get(bitmapKey);
+			if (!cached) {
+				const off = createDiscDigitsCanvas(
+					Math.max(1, Math.round(width)),
+					Math.max(1, Math.round(height))
+				);
+				const offCtx = off && spriteContext(off);
+				if (off && offCtx) {
+					const lines = layoutDiscDigits(offCtx, item, width, height, frame?.fps ?? 30, fontKey);
+					if (item.textShadow) {
+						offCtx.shadowColor = item.textShadow.color;
+						offCtx.shadowBlur = item.textShadow.blur;
+						offCtx.shadowOffsetX = item.textShadow.offsetX;
+						offCtx.shadowOffsetY = item.textShadow.offsetY;
+					}
+					for (const line of lines) paintLaidOutLine(offCtx, item, line);
+					cached = finishedSprite(off);
+					discDigitsBitmapCache.set(bitmapKey, cached);
+					if (discDigitsBitmapCache.size > DISC_DIGITS_BITMAP_CACHE_LIMIT) {
+						const oldest = discDigitsBitmapCache.keys().next().value;
+						if (oldest) discDigitsBitmapCache.delete(oldest);
+					}
+				}
+			}
+			if (cached) {
+				context.drawImage(cached, 0, 0, width, height);
+				context.restore();
+				return;
+			}
+		} else {
+			context.restore();
+			return;
+		}
+	}
+	const layout: TextBlockLayout = isDiscTimer
+		? (() => {
+				const lines = layoutDiscDigits(
+					context,
+					item,
+					width,
+					height,
+					frame?.fps ?? 30,
+					textRasterFontKey()
+				);
+				const base =
+					item.backgroundColor || motionActive
+						? layoutTextBlock(item, width, height, createCanvasTextMeasurer(context))
+						: undefined;
+				return {
+					lines,
+					totalHeight: base?.totalHeight ?? lines.reduce((sum, line) => sum + line.lineHeightPx, 0),
+					background: base?.background
+				};
+			})()
+		: layoutTextBlock(item, width, height, createCanvasTextMeasurer(context));
 	if (item.timer) context.globalCompositeOperation = 'destination-over';
 	paintTextBackground(context, item, layout);
 	if (item.timer) context.globalCompositeOperation = 'source-over';
@@ -289,11 +461,7 @@ export function renderTextItemRaster(
 		context.shadowOffsetY = item.textShadow.offsetY;
 	}
 
-	if (
-		item.textMotion &&
-		frame &&
-		isTextMotionActive(item.textMotion, frame.absoluteFrame - item.from, item.durationInFrames)
-	) {
+	if (motionActive && frame) {
 		renderMotionText(context, item, layout, width, height, frame.absoluteFrame - item.from);
 		context.restore();
 		return;
@@ -490,7 +658,18 @@ export function renderSubtitleRaster(
 ): void {
 	const parsed = parseSubtitleCueText(text);
 	const styledCue = styledSubtitleItem(text, parsed, item, width, height);
-	renderTextItemRaster(context, styledCue, width, height);
+	context.clearRect(0, 0, width, height);
+	context.save();
+	const layout = getCachedSubtitleLayout(context, styledCue, width, height);
+	paintTextBackground(context, styledCue, layout);
+	if (styledCue.textShadow) {
+		context.shadowColor = styledCue.textShadow.color;
+		context.shadowBlur = styledCue.textShadow.blur;
+		context.shadowOffsetX = styledCue.textShadow.offsetX;
+		context.shadowOffsetY = styledCue.textShadow.offsetY;
+	}
+	for (const line of layout.lines) paintLaidOutLine(context, styledCue, line);
+	context.restore();
 }
 
 export function renderSubtitleCueRaster(

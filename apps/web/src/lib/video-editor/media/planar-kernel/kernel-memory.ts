@@ -16,6 +16,7 @@ export class KernelMemory {
 	bytes = new Uint8Array(this.memory.buffer);
 	/** Address 0 means no block. */
 	private top = ALIGNMENT;
+	/** In order of their addresses, never two side by side. */
 	private readonly free: Block[] = [];
 	private readonly taken = new Map<number, number>();
 
@@ -25,10 +26,16 @@ export class KernelMemory {
 		let best = -1;
 		for (const [index, block] of this.free.entries())
 			if (block.size >= size && (best < 0 || block.size < this.free[best]!.size)) best = index;
-		let block = this.free[best];
-		if (block && block.size <= size * 2) this.free.splice(best, 1);
-		else {
-			block = { address: this.top, size };
+		const block = this.free[best];
+		let address = this.top;
+		if (block) {
+			({ address } = block);
+			if (block.size === size) this.free.splice(best, 1);
+			else {
+				block.address += size;
+				block.size -= size;
+			}
+		} else {
 			this.top += size;
 			const missing = this.top - this.bytes.length;
 			if (missing > 0) {
@@ -36,14 +43,32 @@ export class KernelMemory {
 				this.bytes = new Uint8Array(this.memory.buffer);
 			}
 		}
-		this.taken.set(block.address, block.size);
-		return block.address;
+		this.taken.set(address, size);
+		return address;
 	}
 
+	/**
+	 * Joins what is free side by side. Sizes that change with every frame of a zoom would otherwise
+	 * each leave a block behind that none of the later ones fits in.
+	 */
 	give(address: number): void {
-		const size = this.taken.get(address);
+		let size = this.taken.get(address);
 		if (size === undefined) return;
 		this.taken.delete(address);
-		this.free.push({ address, size });
+		let at = this.free.findIndex((block) => block.address > address);
+		if (at < 0) at = this.free.length;
+		const after = this.free[at];
+		if (after?.address === address + size) {
+			size += after.size;
+			this.free.splice(at, 1);
+		}
+		const before = this.free[at - 1];
+		if (before && before.address + before.size === address) {
+			address = before.address;
+			size += before.size;
+			this.free.splice(--at, 1);
+		}
+		if (address + size === this.top) this.top = address;
+		else this.free.splice(at, 0, { address, size });
 	}
 }

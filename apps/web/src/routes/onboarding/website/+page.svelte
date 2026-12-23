@@ -138,6 +138,9 @@
 	}
 </script>
 
+<!-- A reload can come before the pause above is over. -->
+<svelte:window onpagehide={() => start?.keep()} />
+
 <svelte:head>
 	<title>{appBranding.title(m.website_start_title())}</title>
 </svelte:head>

@@ -33,10 +33,7 @@ test("a website at sign-up becomes a brand, a voice and drafts only once it look
   await page.getByRole("button", { name: "Remove this post: A question" }).click();
   await expect(page.getByText("“A question” removed")).toBeVisible();
 
-  // Reloading before anything is saved keeps the changes.
-  await expect
-    .poll(() => page.evaluate(() => JSON.stringify(sessionStorage)))
-    .toContain("The weather writes itself.");
+  // Reloading right after a change keeps it.
   await page.reload();
   await expect(page.getByRole("textbox", { name: "One detail" })).toHaveValue(
     "The weather writes itself.",

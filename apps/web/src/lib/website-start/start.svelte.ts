@@ -164,7 +164,7 @@ export class WebsiteStart {
 	}
 
 	keep(): void {
-		if (!this.found.page) return;
+		if (!this.found.page || this.phase === 'ask') return;
 		writeSessionStorage(keyFor(this.#workspaceId), JSON.stringify($state.snapshot(this.found)));
 	}
 

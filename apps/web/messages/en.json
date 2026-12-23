@@ -1557,7 +1557,6 @@
 	"activity_empty_published_title": "No published posts yet",
 	"activity_empty_failed_title": "No failed posts",
 	"activity_thread_post_one": "{count} post",
-	"activity_view_details": "View details",
 	"activity_destination_skipped": "Not attempted",
 	"activity_delivery_details": "Delivery details",
 	"activity_retry_destination": "Retry account",

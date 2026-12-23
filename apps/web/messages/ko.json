@@ -1347,7 +1347,6 @@
 	"activity_empty_published_title": "아직 발행된 게시물이 없습니다",
 	"activity_empty_failed_title": "실패한 게시물이 없습니다",
 	"activity_thread_post_one": "게시물 {count}개",
-	"activity_view_details": "자세히 보기",
 	"activity_destination_skipped": "시도하지 않음",
 	"activity_delivery_details": "전달 정보",
 	"activity_retry_destination": "계정 다시 시도",

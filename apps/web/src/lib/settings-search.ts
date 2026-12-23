@@ -192,6 +192,21 @@ const definitions: readonly SettingsSearchDefinition[] = [
 	{ tab: 'instance', target: 'external-applications', label: m.settings_external_apps }
 ];
 
+/** Single settings on the pages this person can open, for the command palette. */
+export function singleSettings(destinations: readonly SettingsDestination[]) {
+	return destinations.flatMap((destination) =>
+		definitions
+			.filter(({ tab }) => tab === destination.id)
+			.map(({ target, label, words }) => ({
+				destination,
+				target,
+				label: label(),
+				words,
+				href: `/settings?tab=${destination.id}#${target}`
+			}))
+	);
+}
+
 /** Words that find a whole page. */
 const pageWords: Partial<Record<SettingsDestinationID, string>> = {
 	appearance: 'appearance colors font',

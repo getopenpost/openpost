@@ -77,15 +77,12 @@ test.describe("navigation organization", () => {
     await expect(page.getByRole("menuitem", { name: /^Send feedback\b/ })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Editors", exact: true })).toHaveCount(0);
     await page.getByRole("menuitem", { name: "Preferences", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Preferences", exact: true });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByText("Language", { exact: true })).toBeVisible();
-    await expect(dialog.getByText("Usage data sharing", { exact: true })).toBeVisible();
-    const sounds = dialog.getByRole("switch", { name: "Interface sounds" });
+    await expect(page).toHaveURL(/\/settings\?tab=preferences$/);
+    await expect(page.getByText("Usage data sharing", { exact: true })).toBeVisible();
+    const sounds = page.getByRole("switch", { name: "Interface sounds" });
     const checked = await sounds.getAttribute("aria-checked");
     await sounds.click();
     await expect(sounds).toHaveAttribute("aria-checked", checked === "true" ? "false" : "true");
-    await page.keyboard.press("Escape");
     await page.getByTestId("workspace-menu-trigger").click();
     await expect(
       page.getByRole("menuitem", { name: "Connected accounts", exact: true }),

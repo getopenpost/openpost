@@ -1347,7 +1347,6 @@
 	"activity_empty_published_title": "Henüz yayımlanan gönderi yok",
 	"activity_empty_failed_title": "Başarısız gönderi yok",
 	"activity_thread_post_one": "{count} gönderi",
-	"activity_view_details": "Ayrıntıları görüntüle",
 	"activity_destination_skipped": "Denenmedi",
 	"activity_delivery_details": "Teslimat ayrıntıları",
 	"activity_retry_destination": "Hesabı yeniden dene",

@@ -1347,7 +1347,6 @@
 	"activity_empty_published_title": "Aún no hay publicaciones publicadas",
 	"activity_empty_failed_title": "No hay publicaciones fallidas",
 	"activity_thread_post_one": "{count} publicación",
-	"activity_view_details": "Ver detalles",
 	"activity_destination_skipped": "Sin intentar",
 	"activity_delivery_details": "Detalles de la entrega",
 	"activity_retry_destination": "Reintentar cuenta",

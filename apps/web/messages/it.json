@@ -1378,7 +1378,6 @@
 	"activity_empty_published_title": "Nessun post ancora pubblicato",
 	"activity_empty_failed_title": "Nessun post non riuscito",
 	"activity_thread_post_one": "{count} post",
-	"activity_view_details": "Visualizza i dettagli",
 	"activity_destination_skipped": "Non tentato",
 	"activity_delivery_details": "Dettagli di consegna",
 	"activity_retry_destination": "Riprova l'account",

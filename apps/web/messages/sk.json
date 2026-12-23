@@ -657,7 +657,6 @@
 	"activity_empty_published_title": "Zatiaľ žiadne zverejnené príspevky",
 	"activity_empty_failed_title": "Žiadne neúspešné príspevky",
 	"activity_thread_post_one": "{count} príspevok",
-	"activity_view_details": "Zobraziť podrobnosti",
 	"activity_destination_skipped": "Bez pokusu o zverejnenie",
 	"activity_delivery_details": "Podrobnosti zverejnenia",
 	"activity_retry_destination": "Skúsiť znova na tomto účte",

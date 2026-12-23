@@ -89,7 +89,7 @@ export function publicationMenuEntries(
 					: undefined,
 			run: options.onDuplicate
 		});
-		if (publication.status !== 'publishing') {
+		if (!['publishing', 'failed'].includes(publication.status)) {
 			const hasDestinations = Boolean(publication.renditions?.length);
 			entries.push({
 				kind: 'item',

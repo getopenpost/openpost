@@ -44,7 +44,7 @@
 	class="min-h-9 gap-3 [@media(pointer:coarse)]:min-h-11"
 	onclick={() => {
 		onNavigate?.();
-		ui.isPreferencesOpen = true;
+		goto(resolveAppPath('/settings?tab=preferences'));
 	}}
 >
 	<ThemeIcon role="controls" class="size-4 text-muted-foreground" />{m.common_preferences()}

@@ -1378,7 +1378,6 @@
 	"activity_empty_published_title": "لا توجد منشورات منشورة بعد",
 	"activity_empty_failed_title": "لا توجد منشورات فاشلة",
 	"activity_thread_post_one": "{count} منشور",
-	"activity_view_details": "عرض التفاصيل",
 	"activity_destination_skipped": "لم تتم المحاولة",
 	"activity_delivery_details": "تفاصيل التسليم",
 	"activity_retry_destination": "إعادة محاولة الحساب",

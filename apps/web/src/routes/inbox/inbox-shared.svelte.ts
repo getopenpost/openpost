@@ -265,6 +265,13 @@ export function focusRow(id: string) {
 	row?.scrollIntoView({ block: 'nearest' });
 }
 
+/** Whether the person is still working in the inbox. A row that went away leaves focus on the page. */
+export function focusIsInInbox() {
+	const focused = document.activeElement;
+	if (!focused || focused === document.body) return true;
+	return Boolean(focused.closest('[data-inbox-list], [data-inbox-conversation]'));
+}
+
 /**
  * Keyboard focus for a row an undo brings back. A list that was read again in between has let
  * the row go, so it takes the focus once it returns, unless the person moved on.

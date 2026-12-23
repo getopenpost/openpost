@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MotionMeter, describeMotion, type MotionStep } from './source-motion';
+import { LOOK_COLUMNS, LOOK_ROWS, joinShortParts } from './source-parts';
 
 /** Repeatable values between 0 and 1, so a threshold change cannot pass or fail by luck. */
 function random(seed: number): () => number {
@@ -16,20 +17,34 @@ interface Part {
 	motion: [number, number];
 	/** Changed pixels away from the subject; a fixed camera has none. */
 	background?: number;
+	/** Rows of the picture that move, from the top; the whole picture without it. */
+	moves?: [number, number];
+}
+
+/** Movement in some rows of an even grey picture. */
+function look([from, to]: [number, number] = [0, LOOK_ROWS]) {
+	const cells = Array.from({ length: LOOK_COLUMNS * LOOK_ROWS }, (_, cell) =>
+		Math.floor(cell / LOOK_COLUMNS)
+	);
+	return {
+		activity: Float32Array.from(cells, (row) => (row >= from && row < to ? 0.3 : 0)),
+		picture: new Float32Array(cells.length).fill(0.5)
+	};
 }
 
 /** One sample per second, starting at `start`. */
 function recording(parts: Part[], start = 0) {
 	const next = random(11);
 	const steps: MotionStep[] = [];
-	for (const { seconds, motion, background = 0 } of parts)
+	for (const { seconds, motion, background = 0, moves } of parts)
 		for (let second = 0; second < seconds; second++) {
 			const at = start + steps.length;
 			steps.push({
 				start: at,
 				end: at + 1,
 				motion: motion[0] + (motion[1] - motion[0]) * next(),
-				background
+				background,
+				...look(moves)
 			});
 		}
 	return { steps, end: start + steps.length };
@@ -41,7 +56,7 @@ function describeParts(parts: Part[], start = 0) {
 }
 
 function summary(parts: Part[], start = 0) {
-	return describeParts(parts, start).ranges.map((range) => [range.kind, range.start, range.end]);
+	return describeParts(parts, start).parts.map((part) => [part.kind, part.start, part.end]);
 }
 
 const EMPTY: [number, number] = [0, 0.3];
@@ -64,9 +79,6 @@ describe('describing the motion of a source', () => {
 			['large', 210, 216],
 			['steady', 216, 246]
 		]);
-		const exercise = describeParts(parts, 100).ranges[1]!;
-		expect(exercise.motionPercent).toBeGreaterThan(4);
-		expect(exercise.motionPercent).toBeLessThan(6.5);
 	});
 
 	it('ignores blips and short gaps but keeps a hard cut', () => {
@@ -113,17 +125,6 @@ describe('describing the motion of a source', () => {
 		]);
 	});
 
-	it('reports how large a change is, not the short calm inside it', () => {
-		const { ranges } = describeParts([
-			{ seconds: 20, motion: EMPTY },
-			{ seconds: 1, motion: [40, 40] },
-			{ seconds: 2, motion: EMPTY },
-			{ seconds: 1, motion: [40, 40] },
-			{ seconds: 20, motion: EMPTY }
-		]);
-		expect(ranges[1]).toEqual({ kind: 'large', start: 20, end: 24, motionPercent: 40 });
-	});
-
 	it('reads a talking head as steady, also when the range holds nothing else', () => {
 		expect(summary([{ seconds: 60, motion: [0.6, 3] }])).toEqual([['steady', 0, 60]]);
 		expect(
@@ -163,30 +164,69 @@ describe('describing the motion of a source', () => {
 	});
 
 	it('finds calm moments inside exercise', () => {
-		const { ranges, pauses } = describeParts([
+		const { parts } = describeParts([
 			{ seconds: 30, motion: [4, 8] },
 			{ seconds: 3, motion: [0.8, 1.2] },
 			{ seconds: 30, motion: [4, 8] },
 			{ seconds: 1, motion: [0.8, 1.2] },
 			{ seconds: 30, motion: [4, 8] }
 		]);
-		expect(ranges).toHaveLength(1);
-		expect(pauses).toEqual([{ start: 30, end: 33 }]);
+		expect(parts).toHaveLength(1);
+		expect(parts[0]!.pauses).toEqual([{ start: 30, end: 33 }]);
 	});
 
-	it('bounds the levels, and a narrower range gives finer ones', () => {
-		const hour = describeParts([
-			{ seconds: 1800, motion: [0, 0] },
-			{ seconds: 1800, motion: [5, 5] }
+	it('splits exercise without a rest where another part of the body starts moving', () => {
+		const arms: Part = { seconds: 50, motion: EXERCISE, moves: [1, 4] };
+		const legs: Part = { seconds: 45, motion: EXERCISE, moves: [5, 9] };
+		expect(summary([arms, legs, arms], 200)).toEqual([
+			['steady', 200, 250],
+			['steady', 250, 295],
+			['steady', 295, 345]
 		]);
-		expect(hour.levels.windowSeconds).toBe(30);
-		expect(hour.levels.percent).toEqual([
-			...Array.from({ length: 60 }, () => 0),
-			...Array.from({ length: 60 }, () => 5)
+	});
+
+	it('leaves getting into position and walking off out of the usable seconds', () => {
+		const reaching: Part = { seconds: 6, motion: EXERCISE, moves: [6, 9] };
+		const { parts } = describeParts([
+			{ seconds: 10, motion: EMPTY },
+			reaching,
+			{ seconds: 45, motion: EXERCISE, moves: [0, 5] },
+			reaching,
+			{ seconds: 10, motion: EMPTY }
 		]);
-		const minute = describeParts([{ seconds: 60, motion: [5, 5] }], 1800);
-		expect(minute.levels.windowSeconds).toBe(1);
-		expect(minute.levels.percent).toHaveLength(60);
+		const takes = parts.filter((part) => part.kind === 'steady');
+		const take = takes.find((part) => part.end - part.start >= 45)!;
+		// Each look averages a few seconds, so the edges may be off by as much.
+		expect(Math.abs(take.settled.start - 16)).toBeLessThanOrEqual(3);
+		expect(Math.abs(take.settled.end - 61)).toBeLessThanOrEqual(3);
+	});
+
+	it('joins short pieces in a row, but not into a long part beside them', () => {
+		const piece = (start: number, end: number, kind: 'steady' | 'still' = 'steady') => ({
+			kind,
+			start,
+			end,
+			settled: { start: start + 1, end: end - 1 },
+			pauses: []
+		});
+		expect(
+			joinShortParts(
+				[
+					piece(0, 50),
+					piece(50, 62),
+					piece(62, 75),
+					piece(75, 90),
+					piece(90, 95, 'still'),
+					piece(95, 107)
+				],
+				30
+			).map((part) => [part.start, part.end, part.settled.start, part.settled.end])
+		).toEqual([
+			[0, 50, 1, 49],
+			[50, 90, 51, 89],
+			[90, 95, 91, 94],
+			[95, 107, 96, 106]
+		]);
 	});
 });
 
@@ -216,9 +256,9 @@ describe('comparing frames', () => {
 			);
 		expect(meter.finish()).toMatchObject({
 			sampleSeconds: 1,
-			ranges: [
-				{ kind: 'still', start: 0, end: 4, motionPercent: 0 },
-				{ kind: 'large', start: 4, end: 12, motionPercent: 25 }
+			parts: [
+				{ kind: 'still', start: 0, end: 4 },
+				{ kind: 'large', start: 4, end: 12 }
 			]
 		});
 	});

@@ -38,7 +38,11 @@ export function sheetLayout(samples: number, aspect: number): SheetLayout {
 				[MAX_STORYBOARD_SAMPLES, 6]
 			];
 	const columns = Math.min(samples, steps.find(([limit]) => samples <= limit!)?.[1] ?? 6);
-	const rows = Math.ceil(samples / columns);
+	return gridLayout(Math.ceil(samples / columns), columns, aspect);
+}
+
+/** The largest cells that keep the sheet within the image limit. */
+export function gridLayout(rows: number, columns: number, aspect: number): SheetLayout {
 	const cellWidth = Math.floor(
 		Math.min(MAX_CELL_WIDTH, SHEET_MAX_EDGE / columns, (SHEET_MAX_EDGE / rows) * aspect)
 	);
@@ -71,6 +75,28 @@ export interface SampleRequest {
 	names: { explicit: string; start: string; end: string };
 	/** Frames are whole numbers; seconds are not. */
 	integer: boolean;
+}
+
+/** One row each in `media_storyboard`. */
+export const MAX_STORYBOARD_RANGES = 10;
+
+/** `ranges` as numbered rows, in the order given. */
+export function storyboardRanges(
+	value: unknown,
+	duration: number
+): Array<{ number: number; start: number; end: number }> {
+	if (!Array.isArray(value) || value.length < 1 || value.length > MAX_STORYBOARD_RANGES)
+		invalid(`ranges takes 1 to ${MAX_STORYBOARD_RANGES} [start, end] pairs of seconds`);
+	return value.map((range, index) => {
+		const [start, end] = Array.isArray(range) && range.length === 2 ? range : [];
+		if (
+			typeof start !== 'number' ||
+			typeof end !== 'number' ||
+			!(start >= 0 && end > start && end <= duration)
+		)
+			invalid(`ranges[${index}] must be [start, end] in seconds, within 0 to ${duration}`);
+		return { number: index + 1, start, end };
+	});
 }
 
 /** The moments a storyboard shows, ascending. Even spreads sample the middle of each part. */
@@ -141,6 +167,11 @@ export async function snapToKeyframes(
 		} else result.push(time);
 	}
 	return { times: [...new Set(result)], snapped };
+}
+
+/** Seconds of the source as the tools take them, so an agent can copy a label into an edit. */
+export function sheetSeconds(seconds: number, tenths = false): string {
+	return `${tenths ? (Math.round(seconds * 10) / 10).toFixed(1) : Math.floor(seconds + 1e-6)} s`;
 }
 
 type SheetImage = Parameters<OffscreenCanvasRenderingContext2D['drawImage']>[0];

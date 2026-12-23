@@ -19,11 +19,17 @@ import (
 // editorStoryboardMaxSamples matches MAX_STORYBOARD_SAMPLES in the connected editor.
 const editorStoryboardMaxSamples = 48
 
+// editorStoryboardMaxRanges matches MAX_STORYBOARD_RANGES in the connected editor.
+const editorStoryboardMaxRanges = 10
+
 // editorExportMaxWaitSeconds stays below the 60 second tool timeout common in MCP clients.
 const editorExportMaxWaitSeconds = 50
 
-// editorExportPollInterval is how often a waiting export_status asks the browser again.
-var editorExportPollInterval = 5 * time.Second
+// editorAnalysisWait leaves room for the last browser reply within that timeout.
+const editorAnalysisWait = 35 * time.Second
+
+// editorJobPollInterval is how often a waiting call asks the browser again.
+var editorJobPollInterval = 5 * time.Second
 
 func editorAgentSchema(fields map[string]any, required ...string) map[string]any {
 	properties := map[string]any{
@@ -128,8 +134,9 @@ func mcpMediaStoryboardTool() mcpOperationDefinition {
 	fields["end_seconds"] = map[string]any{"type": "number", "exclusiveMinimum": 0}
 	fields["samples"] = map[string]any{"type": "integer", "minimum": 2, "maximum": editorStoryboardMaxSamples, "default": 12, "description": "Frames spread evenly over the range. Use 48 to survey a long recording."}
 	fields["times_seconds"] = map[string]any{"type": "array", "minItems": 1, "maxItems": editorStoryboardMaxSamples, "items": map[string]any{"type": "number", "minimum": 0}, "description": "Exact moments to show instead of start_seconds, end_seconds and samples, for a close check."}
+	fields["ranges"] = map[string]any{"type": "array", "minItems": 1, "maxItems": editorStoryboardMaxRanges, "items": map[string]any{"type": "array", "minItems": 2, "maxItems": 2, "items": map[string]any{"type": "number", "minimum": 0}}, "examples": []any{[]any{[]any{1954, 1994}, []any{2019, 2059}}}, "description": "Check up to 10 clips in one picture, instead of the other arguments: [start, end] in source seconds, one row of 6 frames each, from the first to the last second."}
 	return editorAgentTool("media_storyboard", "Sample source video frames",
-		"Decode up to 48 frames of one video source into a contact sheet, each frame labelled with its time. Returns times_seconds in reading order and failed_times_seconds only when frames could not be decoded. Samples more than 3 seconds apart show the nearest keyframe (keyframe_snapped), which keeps hour-long files quick; times_seconds always shows exact frames. This is source evidence: what happens between samples and in the edited composition stays unverified.",
+		"Decode up to 48 frames of one video source into a contact sheet, each frame labelled with its source second. Pass ranges to check that chosen clips are clean from start to end. Returns times_seconds in reading order and failed_times_seconds only when frames could not be decoded. Samples more than 3 seconds apart show the nearest keyframe (keyframe_snapped), which keeps hour-long files quick; times_seconds always shows exact frames. This is source evidence: what happens between samples and in the edited composition stays unverified.",
 		mcpOperationQuery, fields, "media_id")
 }
 
@@ -144,14 +151,16 @@ func mcpAudioAnalyzeTool() mcpOperationDefinition {
 		mcpOperationQuery, fields, "media_id")
 }
 
-func mcpMotionAnalyzeTool() mcpOperationDefinition {
+func mcpMediaPartsTool() mcpOperationDefinition {
 	fields := editorAgentSessionField()
 	fields["media_id"] = map[string]any{"type": "string", "minLength": 1}
+	fields["min_seconds"] = map[string]any{"type": "integer", "minimum": 5, "maximum": 600, "default": 20, "description": "Shortest part to list. Use a little less than the clip you need, such as 35 for 40 second exercises."}
+	fields["page"] = map[string]any{"type": "integer", "minimum": 1, "default": 1}
 	fields["start_seconds"] = map[string]any{"type": "number", "minimum": 0}
 	fields["end_seconds"] = map[string]any{"type": "number", "exclusiveMinimum": 0}
 	fields["cancel"] = map[string]any{"type": "boolean", "description": "Stop the running analysis with these arguments."}
-	return editorAgentTool("motion_analyze", "Measure source motion",
-		"Find when something moves in a video source: ranges are still, steady (a person exercising, demonstrating or talking) or large (someone walks past the camera, the camera moves, a hard cut). Use it to find takes in a long fixed-camera recording, then look at each range with media_storyboard. motion_percent is the share of the picture that changes between samples, about one second apart. pauses are [start, end] moments inside steady ranges where movement nearly stops, such as between two exercises. levels_percent has one average per window_seconds from the start of the range; a narrower range gives finer levels. ranges and pauses keep the 60 longest; ranges_total and pauses_total appear when there are more, so ask again for a narrower range. All times are source seconds. Long files return status running with progress: call again with the same arguments for the result. Motion does not say what moves.",
+	return editorAgentTool("media_parts", "Split a recording into parts",
+		"Start here with a long recording from a fixed camera, such as a workout or a demonstration. Splits one video source where the movement changes, for example between two exercises, and shows it: one numbered row of 6 frames per part, each frame labelled with its source second, 10 parts per page. Read every page. Each part has start_seconds and end_seconds (all of it), in_seconds and out_seconds (settled: without getting into position or walking off) and usable_seconds between those two; in_seconds is a good in for timeline.assemble. pauses are [start, end] moments inside a part where movement nearly stops. still lists [start, end] ranges with no movement, such as an empty room. Parts that touch can be one activity, and a part can hold a failed attempt, so look at the frames and check a chosen clip with media_storyboard. All times are source seconds. A long file takes a few minutes the first time and returns status running: call again with the same arguments. Later pages answer at once.",
 		mcpOperationQuery, fields, "media_id")
 }
 
@@ -550,30 +559,32 @@ func (h *MCPHandler) callEditorAgentTool(ctx context.Context, userID, operation 
 		}
 		return editorAgentRequestResult(request), nil
 	case "export_status":
-		return waitForEditorExport(ctx, relay, workspaceID, userID, args)
+		seconds, _ := args["wait_seconds"].(float64)
+		delete(args, "wait_seconds")
+		return waitForEditorJob(ctx, relay, workspaceID, userID, operation, args, time.Duration(seconds)*time.Second)
+	case "audio_analyze", "media_parts":
+		return waitForEditorJob(ctx, relay, workspaceID, userID, operation, args, editorAnalysisWait)
 	}
 	return callConnectedEditorTool(ctx, relay, workspaceID, userID, operation, args)
 }
 
-// waitForEditorExport repeats export_status while the export runs, up to the caller's wait_seconds.
-func waitForEditorExport(ctx context.Context, relay *editoragent.Relay, workspaceID, userID string, args map[string]any) (any, *mcpError) {
-	seconds, _ := args["wait_seconds"].(float64)
-	delete(args, "wait_seconds")
-	deadline := time.Now().Add(time.Duration(seconds) * time.Second)
+// waitForEditorJob repeats a call while the browser's job behind it runs, for at most the given time.
+func waitForEditorJob(ctx context.Context, relay *editoragent.Relay, workspaceID, userID, operation string, args map[string]any, wait time.Duration) (any, *mcpError) {
+	deadline := time.Now().Add(wait)
 	for {
-		reply, rpcErr := callConnectedEditorTool(ctx, relay, workspaceID, userID, "export_status", args)
-		if rpcErr != nil || !editorExportRunning(reply) || time.Now().Add(editorExportPollInterval).After(deadline) {
+		reply, rpcErr := callConnectedEditorTool(ctx, relay, workspaceID, userID, operation, args)
+		if rpcErr != nil || !editorJobRunning(reply) || time.Now().Add(editorJobPollInterval).After(deadline) {
 			return reply, rpcErr
 		}
 		select {
 		case <-ctx.Done():
 			return reply, nil
-		case <-time.After(editorExportPollInterval):
+		case <-time.After(editorJobPollInterval):
 		}
 	}
 }
 
-func editorExportRunning(reply map[string]any) bool {
+func editorJobRunning(reply map[string]any) bool {
 	structured, _ := reply["structuredContent"].(map[string]any)
 	request, _ := structured["request"].(editorAgentReply)
 	var job struct {
@@ -605,7 +616,7 @@ func editorAgentProjectOperation(operation string) bool {
 
 func editorAgentKindCompatible(operation, kind string) bool {
 	switch operation {
-	case "video_edit", "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "editor_commands", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "motion_analyze", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_storyboard", "preview_audio", "export_preflight":
+	case "video_edit", "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "editor_commands", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "media_parts", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_storyboard", "preview_audio", "export_preflight":
 		return kind == "video"
 	case "image_edit", "image_inspect":
 		return kind == "image"

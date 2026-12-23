@@ -6,7 +6,7 @@ import { createFloat32WavBlob } from '#lib/video-editor/local-ai/audio.ts';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import { createBlankProject } from '#lib/video-editor/project/defaults.ts';
 import { analyzeAudioForAgent } from './audio-analysis-jobs';
-import { analyzeMotionForAgent } from './motion-analysis-jobs';
+import { mediaPartsForAgent } from './media-parts';
 import { renderComposedStoryboard, renderSourceStoryboard } from './storyboard-render';
 
 const COLORS = ['#ff0000', '#00ff00', '#0000ff'];
@@ -46,14 +46,14 @@ function colourVideo(): Promise<Blob> {
 	});
 }
 
-/** An empty room, a figure swaying from second 10 to 20, then another room from second 30. */
-function movingVideo(keyFrameInterval: number): Promise<Blob> {
-	return drawnVideo(40, keyFrameInterval, (context, second) => {
-		context.fillStyle = second < 30 ? '#303030' : '#d0d0d0';
+/** Someone sways from second 10 to 30 in red light and from 40 to 60 in blue; the room is still between. */
+function twoTakes(keyFrameInterval: number): Promise<Blob> {
+	return drawnVideo(60, keyFrameInterval, (context, second) => {
+		context.fillStyle = second < 35 ? '#802020' : '#202080';
 		context.fillRect(0, 0, 320, 180);
-		const swaying = second >= 10 && second < 20;
+		const swaying = (second >= 10 && second < 30) || second >= 40;
 		context.fillStyle = '#909090';
-		context.fillRect(swaying && second % 2 === 0 ? 170 : 140, 40, 40, 100);
+		context.fillRect(swaying && second % 2 === 0 ? 40 : 10, 40, 40, 100);
 	});
 }
 
@@ -107,6 +107,21 @@ describe('agent evidence in the browser', () => {
 		expect(exact).not.toHaveProperty('keyframe_snapped');
 		expect(await cellColours(exact, 4)).toEqual(['red', 'green', 'green', 'blue']);
 
+		// Rows keep the order asked for, also when the source order differs.
+		const rows = await renderSourceStoryboard(media, {
+			ranges: [
+				[21, 29],
+				[2, 9]
+			]
+		});
+		expect(await cellColours(rows, 12)).toEqual([
+			...Array.from({ length: 6 }, () => 'blue'),
+			...Array.from({ length: 6 }, () => 'red')
+		]);
+		await expect(renderSourceStoryboard(media, { ranges: [[20, 31]] })).rejects.toThrow(
+			'ranges[0] must be [start, end] in seconds, within 0 to 30'
+		);
+
 		mediaPool.loadAll([media]);
 		const project = createBlankProject('Sheet', { width: 1280, height: 720, fps: 30 });
 		const track = project.timeline!.tracks.find((entry) => entry.kind === 'video')!;
@@ -158,38 +173,37 @@ describe('agent evidence in the browser', () => {
 		expect(await analyzeAudioForAgent(media, {})).toEqual(result);
 	});
 
-	it('tells an empty room, movement and a cut apart, with near and far keyframes', async () => {
+	it('numbers the parts of a recording and draws a row of each, with near and far keyframes', async () => {
 		for (const keyFrameInterval of [1, 10]) {
-			const video = await movingVideo(keyFrameInterval);
-			const media = storedMedia(`room-${keyFrameInterval}`, video, 40, 'video/mp4');
-			const result = await analyzeMotionForAgent(media, {});
+			const video = await twoTakes(keyFrameInterval);
+			const media = storedMedia(`room-${keyFrameInterval}`, video, 60, 'video/mp4');
+			const result = await mediaPartsForAgent(media, { min_seconds: 15 });
 			expect(result).toMatchObject({
 				status: 'completed',
-				range_seconds: [0, 40],
-				sample_seconds: 1,
-				window_seconds: 1
+				page: 1,
+				pages: 1,
+				parts_total: 2,
+				columns: 6
 			});
-			// SAFETY: motion_analyze returns ranges in this shape.
-			const ranges = result.ranges as Array<{
-				kind: string;
-				start_seconds: number;
-				end_seconds: number;
-			}>;
-			expect(ranges.map((range) => [range.kind, range.start_seconds, range.end_seconds])).toEqual([
-				['still', 0, 9],
-				['steady', 9, 19],
-				['still', 19, 29],
-				['large', 29, 30],
-				['still', 30, 40]
+			// SAFETY: media_parts returns parts in this shape.
+			const parts = result.parts as Array<{ part: number; start_seconds: number }>;
+			expect(parts.map((part) => part.part)).toEqual([1, 2]);
+			expect(Math.abs(parts[0]!.start_seconds - 10)).toBeLessThanOrEqual(1);
+			expect(Math.abs(parts[1]!.start_seconds - 40)).toBeLessThanOrEqual(1);
+			expect(await cellColours(result, 12)).toEqual([
+				...Array.from({ length: 6 }, () => 'red'),
+				...Array.from({ length: 6 }, () => 'blue')
 			]);
-			expect(result.levels_percent).toHaveLength(40);
+			await expect(mediaPartsForAgent(media, { min_seconds: 15, page: 2 })).rejects.toThrow(
+				'page must be a whole number from 1 to 1'
+			);
 		}
 	});
 
 	it('refuses motion of a source without video', async () => {
 		const audio = createFloat32WavBlob([new Float32Array(16_000)], 16_000);
 		await expect(
-			analyzeMotionForAgent(storedMedia('voice', audio, 1, 'audio/wav'), {})
+			mediaPartsForAgent(storedMedia('voice', audio, 1, 'audio/wav'), {})
 		).rejects.toThrow('This source has no video track');
 	});
 });

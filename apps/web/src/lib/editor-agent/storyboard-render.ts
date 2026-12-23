@@ -13,9 +13,12 @@ import {
 	KEYFRAME_SPACING_SECONDS,
 	StoryboardSheet,
 	decodeSamples,
+	gridLayout,
 	sheetLayout,
+	sheetSeconds,
 	sheetTimestamp,
 	snapToKeyframes,
+	storyboardRanges,
 	storyboardSamples
 } from './storyboard';
 
@@ -38,6 +41,17 @@ export async function renderSourceStoryboard(
 ): Promise<Record<string, unknown>> {
 	if (!media.mimeType.startsWith('video/'))
 		throw new EditorAgentOperationError('unsupported', 'Storyboards require a video source');
+	if (args.ranges !== undefined) {
+		if (['start_seconds', 'end_seconds', 'samples', 'times_seconds'].some((name) => name in args))
+			throw new EditorAgentOperationError(
+				'invalid_operation',
+				'Use ranges alone, or start_seconds, end_seconds and samples, or times_seconds'
+			);
+		return {
+			media_id: media.id,
+			...(await renderSourceRows(media, storyboardRanges(args.ranges, media.duration)))
+		};
+	}
 	const input = new Input({
 		source: new BlobSource(await resolveMediaBlob(media)),
 		formats: ALL_FORMATS
@@ -75,7 +89,7 @@ export async function renderSourceStoryboard(
 		const failed: number[] = [];
 		for await (const { index, frame } of decodeSamples(sink, times)) {
 			const seconds = frame?.timestamp ?? times[index]!;
-			sheet.draw(index, frame?.canvas ?? null, sheetTimestamp(seconds, tenths));
+			sheet.draw(index, frame?.canvas ?? null, sheetSeconds(seconds, tenths));
 			shown.push(rounded(seconds));
 			if (!frame) failed.push(rounded(seconds));
 		}
@@ -92,6 +106,68 @@ export async function renderSourceStoryboard(
 			...(failed.length > 0 && { failed_times_seconds: failed }),
 			...(await encodeEditorSheet(sheet.canvas))
 		};
+	} finally {
+		input.dispose?.();
+	}
+}
+
+const FRAMES_PER_ROW = 6;
+
+/** One row of frames per range, from its first to its last moment, with its number on the first frame. */
+export async function renderSourceRows(
+	media: MediaMetadata,
+	ranges: ReadonlyArray<{ number: number; start: number; end: number }>
+): Promise<Record<string, unknown>> {
+	const input = new Input({
+		source: new BlobSource(await resolveMediaBlob(media)),
+		formats: ALL_FORMATS
+	});
+	try {
+		const track = await input.getPrimaryVideoTrack();
+		if (!track) throw new EditorAgentOperationError('unsupported', 'Source has no video frames');
+		await ensureProResDecoderForCodec(track.codec);
+		const layout = gridLayout(
+			ranges.length,
+			FRAMES_PER_ROW,
+			track.displayWidth / track.displayHeight
+		);
+		const sheet = new StoryboardSheet(layout);
+		const cells: Array<{ time: number; cell: number; number?: number }> = [];
+		for (const [row, { number, start, end }] of ranges.entries()) {
+			const spacing = (end - start) / FRAMES_PER_ROW;
+			// The outer frames sit close to the edges, where a clip most often goes wrong.
+			const first = start + Math.min(1, spacing / 2);
+			const last = end - Math.min(1, spacing / 2);
+			const times = Array.from(
+				{ length: FRAMES_PER_ROW },
+				(_, column) => first + ((last - first) * column) / (FRAMES_PER_ROW - 1)
+			);
+			const shown = (await snapToKeyframes(track, times, Math.min(2, spacing))).times;
+			for (const [column, time] of shown.entries())
+				cells.push({
+					time,
+					cell: row * FRAMES_PER_ROW + column,
+					...(column === 0 && { number })
+				});
+		}
+		cells.sort((left, right) => left.time - right.time);
+		const sink = new CanvasSink(track, {
+			width: layout.cellWidth,
+			height: layout.cellHeight,
+			fit: 'fill',
+			poolSize: 2
+		});
+		const times = cells.map(({ time }) => time);
+		for await (const { index, frame } of decodeSamples(sink, times)) {
+			const { cell, time, number } = cells[index]!;
+			const label = sheetSeconds(frame?.timestamp ?? time);
+			sheet.draw(
+				cell,
+				frame?.canvas ?? null,
+				number === undefined ? label : `#${number}  ${label}`
+			);
+		}
+		return { columns: FRAMES_PER_ROW, ...(await encodeEditorSheet(sheet.canvas)) };
 	} finally {
 		input.dispose?.();
 	}

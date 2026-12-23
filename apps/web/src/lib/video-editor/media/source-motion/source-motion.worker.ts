@@ -10,12 +10,8 @@ import {
 } from 'mediabunny';
 import type { AnalysisWorkerResponse } from '../analysis-worker-client';
 import { ensureProResDecoderForCodec } from '../prores-decoder';
-import {
-	MotionMeter,
-	SPARSE_SAMPLE_SECONDS,
-	median,
-	type SourceMotionAnalysis
-} from './source-motion';
+import { median } from './motion-statistics';
+import { MotionMeter, SPARSE_SAMPLE_SECONDS, type SourceMotionAnalysis } from './source-motion';
 
 export interface SourceMotionRequest {
 	blob: Blob;

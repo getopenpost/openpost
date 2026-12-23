@@ -252,6 +252,7 @@ export async function verifyPublishedPackage({
   expectedIntegrity,
   peers = [],
   smoke,
+  propagation = registryPropagation,
 }) {
   const { name, version } = splitPackageSpec(packageSpec);
   const temporaryDirectory = mkdtempSync(path.join(os.tmpdir(), "openpost-npm-install-"));
@@ -263,7 +264,20 @@ export async function verifyPublishedPackage({
     const run = (args) =>
       execFileSync("npm", args, { cwd: temporaryDirectory, encoding: "utf8", stdio: "inherit" });
     run(["install", "--ignore-scripts", "--no-audit", "--no-fund", ...peers, packageSpec]);
-    run(["audit", "signatures"]);
+    // npm serves a new version's signatures a little after the version itself.
+    for (
+      let left = Math.floor(propagation.timeoutSeconds / propagation.intervalSeconds);
+      ;
+      left -= 1
+    ) {
+      try {
+        run(["audit", "signatures"]);
+        break;
+      } catch (error) {
+        if (left <= 0) throw error;
+        execFileSync("sleep", [String(propagation.intervalSeconds)]);
+      }
+    }
 
     const packageDirectory = path.join(temporaryDirectory, "node_modules", name);
     const manifest = JSON.parse(readFileSync(path.join(packageDirectory, "package.json"), "utf8"));

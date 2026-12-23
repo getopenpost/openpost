@@ -106,6 +106,7 @@
 		color_picker_lightness: m.image_editor_lightness,
 		color_picker_opacity: m.common_opacity
 	});
+	const startTitle = appBranding.profile.display_name;
 	const unsavedChanges = setUnsavedChanges(new UnsavedChangesContext());
 	const publicationQueryInvalidationBridge = createPublicationQueryInvalidationBridge(queryClient);
 
@@ -764,7 +765,8 @@
 </script>
 
 <svelte:window onbeforeunload={warnBeforeUnload} onkeydown={askForCommandPalette} />
-<svelte:head><title>{appBranding.profile.display_name}</title></svelte:head>
+<!-- Only until the page sets its own title: a later write here would replace that one. -->
+<svelte:head><title>{startTitle}</title></svelte:head>
 
 {#snippet standaloneLanguageSwitcher()}
 	<div class="absolute end-4 top-4 z-20">

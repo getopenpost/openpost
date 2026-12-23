@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		accountFeaturesQueryOptions,
@@ -602,6 +603,10 @@
 		return `${m.grow_for_label()}: ${accountName(account)}, ${getPlatformName(account.platform)}`;
 	}
 </script>
+
+<svelte:head>
+	<title>{m.grow_find_people()} · {appBranding.profile.display_name}</title>
+</svelte:head>
 
 <PageContainer
 	title={m.grow_find_people()}

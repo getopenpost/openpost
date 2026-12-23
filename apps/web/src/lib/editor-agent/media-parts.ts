@@ -9,6 +9,7 @@ import { analyzeSourceMotion } from '#lib/video-editor/media/source-motion/sourc
 import {
 	clipIn,
 	joinShortParts,
+	splitLongParts,
 	stillStretches
 } from '#lib/video-editor/media/source-motion/source-parts.ts';
 import { createAnalysisTool, rangePairs, round } from './analysis-jobs';
@@ -50,13 +51,16 @@ async function mediaPartsRecord(
 			? null
 			: wholeNumber(args.clip_seconds, 'clip_seconds', 0, 5, MAX_CLIP_SECONDS);
 	const minSeconds = clipSeconds === null ? DEFAULT_MIN_SECONDS : clipSeconds * SHORTEST_CLIP;
-	const numbered = joinShortParts(parts, minSeconds)
-		.filter((part) => part.kind !== 'still' && part.end - part.start >= minSeconds)
-		.map((part, index) => ({
+	const long = joinShortParts(parts, minSeconds).filter(
+		(part) => part.kind !== 'still' && part.end - part.start >= minSeconds
+	);
+	const numbered = splitLongParts(long, clipSeconds ?? Number.POSITIVE_INFINITY).map(
+		(part, index) => ({
 			...part,
 			number: index + 1,
 			clip: clipSeconds === null ? part.settled : clipIn(part, clipSeconds)
-		}));
+		})
+	);
 	const rowsPerPage = media.height > media.width ? 5 : 10;
 	const pages = Math.max(1, Math.ceil(numbered.length / rowsPerPage));
 	const page = wholeNumber(args.page, 'page', 1, 1, pages);
@@ -66,11 +70,12 @@ async function mediaPartsRecord(
 		page,
 		pages,
 		parts_total: numbered.length,
-		parts: shown.map(({ number, kind, start, end, clip, pauses }) => {
+		parts: shown.map(({ number, kind, start, end, clip, pauses, continues }) => {
 			const stops = pauses.filter((pause) => pause.end > clip.start && pause.start < clip.end);
 			return {
 				part: number,
 				...(kind === 'large' && { kind: 'large_change' }),
+				...(continues && { continues: true }),
 				clip: [round(clip.start, 1), round(clip.end, 1)],
 				start_seconds: round(start, 1),
 				end_seconds: round(end, 1),

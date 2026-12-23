@@ -1081,7 +1081,8 @@
 		if (!canEdit) return m.inbox_reply_role();
 		const reconnect = replyReconnect(item);
 		if (reconnect) return reconnectToReply(reconnect);
-		if (engagementAllDisabled) return m.engagement_feature_disabled_notice();
+		if (allFeatureEffectiveDisabled(featuresOf(item.social_account_id), 'engagement'))
+			return m.engagement_feature_disabled_notice();
 		if (item.reply_operation_state === 'active') return m.engagement_review_reply_busy();
 		if (!item.can_reply)
 			return m.inbox_reply_unavailable({ platform: getPlatformName(item.platform) });

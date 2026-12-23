@@ -12,10 +12,11 @@
 	import BillingRecoveryNotice from './billing-recovery-notice.svelte';
 	import { commandPalette } from './command-palette/palette-store.svelte';
 	import ReleaseNotice from './release-notice.svelte';
-	import ReleaseDialog from './release-dialog.svelte';
 	import { auth } from '#lib/stores/auth.ts';
 	import { releases } from '#lib/stores/releases.svelte.ts';
-	import FeedbackDialog from './feedback-dialog.svelte';
+	import { OnDemand } from '#lib/on-demand.svelte.ts';
+	import { isFeedbackShortcut } from '#lib/shortcuts.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
 	import StartPostDrop from './start-post-drop.svelte';
 	import DepartureChip from '#lib/departures/departure-chip.svelte';
 	import IdeateHost from './post-builder/ideate-host.svelte';
@@ -27,6 +28,23 @@
 
 	let { children }: { children: Snippet } = $props();
 	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
+
+	const feedbackPart = new OnDemand(
+		() => import('./feedback-dialog.svelte'),
+		() => ui.isFeedbackOpen,
+		() => ui.closeFeedback()
+	);
+	const releasePart = new OnDemand(
+		() => import('./release-dialog.svelte'),
+		() => releases.open,
+		() => (releases.open = false)
+	);
+	// The dialog listens for its own shortcut once it is here.
+	function openFeedbackBeforeItLoads(event: KeyboardEvent) {
+		if (feedbackPart.component || !isFeedbackShortcut(event)) return;
+		event.preventDefault();
+		ui.openFeedback();
+	}
 
 	let scroller = $state<HTMLDivElement | null>(null);
 	const scroll = new ShellScroll();
@@ -50,6 +68,8 @@
 		return notificationInbox.startAutoRefresh(workspaceId);
 	});
 </script>
+
+<svelte:window onkeydown={openFeedbackBeforeItLoads} />
 
 <a
 	href="#main-content"
@@ -99,8 +119,8 @@
 			{@render children()}
 		</div>
 		<MobileBottomNav />
-		<FeedbackDialog />
-		<ReleaseDialog />
+		{#if feedbackPart.component}<feedbackPart.component />{/if}
+		{#if releasePart.component}<releasePart.component />{/if}
 		{#if !confined}<IdeateHost /><StartPostDrop /><DepartureChip />{/if}
 	</Sidebar.Inset>
 </Sidebar.Provider>

@@ -179,16 +179,20 @@
 					list.dataset.page !== 'composer' ||
 					startsInComposer ||
 					location.pathname.startsWith('/publications/');
-				if (startWorkspace && wanted)
-					for (const file of JSON.parse(list.textContent)) {
-						const link = document.createElement('link');
-						link.href = '/_app/immutable/' + file;
-						if (file.endsWith('.css')) {
-							link.rel = 'preload';
-							link.as = 'style';
-						} else link.rel = 'modulepreload';
-						document.head.append(link);
-					}
+				const files = startWorkspace && wanted ? JSON.parse(list.textContent) : [];
+				// The app waits for its language before it renders, so that comes first.
+				const language = document.cookie.match(/(?:^|; )PARAGLIDE_LOCALE=([^;]+)/)?.[1];
+				const words = JSON.parse(list.dataset.languages ?? '{}')[language];
+				if (words) files.unshift(words);
+				for (const file of files) {
+					const link = document.createElement('link');
+					link.href = '/_app/immutable/' + file;
+					if (file.endsWith('.css')) {
+						link.rel = 'preload';
+						link.as = 'style';
+					} else link.rel = 'modulepreload';
+					document.head.append(link);
+				}
 			}
 		</script>
 		<template id="startup-error">

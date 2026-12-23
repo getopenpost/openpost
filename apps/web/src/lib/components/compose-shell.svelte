@@ -8,11 +8,7 @@
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import {
-		prepareToolDraft,
-		removeToolDraft,
-		type PreparedToolDraft
-	} from '#lib/composer/tool-draft-storage.ts';
+	import type { PreparedToolDraft } from '#lib/composer/tool-draft-storage.ts';
 	import InlineNotice from './inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
@@ -36,6 +32,7 @@
 	let toolDraftError = $state('');
 	let toolDraftAttempt = $state(0);
 	let loadedToolDraftToken = '';
+	const toolDrafts = () => import('#lib/composer/tool-draft-storage.ts');
 	const initialComposerResetCounter = ui.composerResetCounter;
 
 	$effect(() => {
@@ -52,7 +49,8 @@
 		const controller = new AbortController();
 		toolDraftLoading = true;
 		toolDraftError = '';
-		void prepareToolDraft(token, actor, workspace, controller.signal)
+		void toolDrafts()
+			.then(({ prepareToolDraft }) => prepareToolDraft(token, actor, workspace, controller.signal))
 			.then((draft) => {
 				if (controller.signal.aborted) return;
 				toolDraft = draft;
@@ -83,6 +81,10 @@
 			void goto(resolve('/'), { shallow: true, replace: true });
 	});
 
+	function forgetToolDraft(token: string) {
+		void toolDrafts().then(({ removeToolDraft }) => removeToolDraft(token));
+	}
+
 	function handleComposerReset() {
 		toolDraftConsumed = true;
 		toolDraft = null;
@@ -91,7 +93,7 @@
 
 	function handlePublicationDraftCreated(id: string) {
 		toolDraftConsumed = true;
-		if (loadedToolDraftToken) void removeToolDraft(loadedToolDraftToken);
+		if (loadedToolDraftToken) forgetToolDraft(loadedToolDraftToken);
 		toolDraft = null;
 		goto(resolveAppPath(`/publications/${encodeURIComponent(id)}`), {
 			shallow: true,

@@ -1,14 +1,5 @@
 import { browser } from '$app/env';
-import {
-	bind as bindCuelume,
-	play as playCue,
-	setEnabled as setCuelumeEnabled,
-	setTheme as setCuelumeTheme,
-	setVolume as setCuelumeVolume,
-	type PlayOptions,
-	type SoundName,
-	type ThemeName
-} from 'cuelume';
+import type { PlayOptions, SoundName, ThemeName } from 'cuelume';
 import { z } from 'zod';
 const STORAGE_KEY = 'openpost:interface-sounds';
 
@@ -76,12 +67,35 @@ interface SoundEngine {
 	setVolume(volume: number): void;
 }
 
+type Cuelume = typeof import('cuelume');
+let cuelume: Cuelume | undefined;
+let loadingCuelume = false;
+let waiting: ((engine: Cuelume) => void)[] = [];
+
+/** Sounds are off by default, so their engine downloads only when someone has them on. */
+function withCuelume(call: (engine: Cuelume) => void, load = false): void {
+	if (cuelume) return call(cuelume);
+	waiting.push(call);
+	if (!load || loadingCuelume) return;
+	loadingCuelume = true;
+	void import('cuelume')
+		.then((engine) => {
+			cuelume = engine;
+			for (const next of waiting) next(engine);
+			waiting = [];
+		})
+		.catch(() => {
+			// The next change of the setting tries again. A missing sound is not worth an error.
+			loadingCuelume = false;
+		});
+}
+
 const cuelumeEngine: SoundEngine = {
-	bind: bindCuelume,
-	play: playCue,
-	setEnabled: setCuelumeEnabled,
-	setTheme: setCuelumeTheme,
-	setVolume: setCuelumeVolume
+	bind: (root) => withCuelume((engine) => engine.bind(root)),
+	play: (name, options) => withCuelume((engine) => engine.play(name, options)),
+	setEnabled: (enabled) => withCuelume((engine) => engine.setEnabled(enabled), enabled),
+	setTheme: (theme) => withCuelume((engine) => engine.setTheme(theme)),
+	setVolume: (volume) => withCuelume((engine) => engine.setVolume(volume))
 };
 
 function browserStorage(): SoundStorage | null {

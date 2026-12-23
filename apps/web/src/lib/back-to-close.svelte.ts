@@ -63,9 +63,10 @@ export function closeLayersOnBack(): void {
 		const extra = entries() - open;
 		if (extra > 0) {
 			const forward = here && from !== undefined && here.index > from && here.index < here.last;
+			// Going forward keeps the direction, should the next entry be a layer's too. Going back
+			// counts as arrived, so a Forward press straight after it is seen as one.
+			position = forward ? from : here && here.index - extra;
 			travel(forward ? 1 : -extra);
-			// Keep the direction for the next entry, should that be a layer's too.
-			if (forward) position = from;
 		} else if (extra < 0) {
 			// Kept across reloads, so an entry whose layer is gone is still recognised and left.
 			await goto(new URL(location.href), {

@@ -205,9 +205,7 @@ test("create a short link, inspect its results and open a historical post", asyn
     });
   await page.goto(`/publications/${publication.id}?workspace_id=${workspace.id}`);
   await expect(page.getByTestId("post-destinations").getByRole("listitem")).toContainText("23");
-  await expect(
-    page.getByText("Publishing time will be chosen later.", { exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByText("No date yet", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Tracked link clicks", { exact: true }).first()).toBeVisible();
   if (process.env.OPENPOST_CAPTURE_LINKS)
     await page.screenshot({ animations: "disabled", path: "tmp/links-ux-mockups/post-mobile.png" });

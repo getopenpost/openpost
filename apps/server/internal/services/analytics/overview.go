@@ -284,18 +284,12 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 		return Overview{}, err
 	}
 	result.LastSyncedAt = lastSyncedAt
-	history, err := s.loadFollowerHistory(ctx, workspaceID, start, end, location)
+	followers, err := s.loadFollowerPeriods(ctx, workspaceID, start, end, location)
 	if err != nil {
 		return Overview{}, err
 	}
 
-	previousStart := start.Add(-end.Sub(start))
-	earlier, err := s.loadFollowerHistory(ctx, workspaceID, previousStart.AddDate(0, 0, -1), start, location)
-	if err != nil {
-		return Overview{}, err
-	}
-
-	result.Accounts = s.buildAccountOverviews(activeAccounts, stateByID, history, followerBaselines(earlier, start, location))
+	result.Accounts = s.buildAccountOverviews(activeAccounts, stateByID, followers.current, followerBaselines(followers.earlier, start, location))
 	selectedAccounts := filterOverviewAccounts(result.Accounts, options.AccountIDs)
 	// YouTube API Services policies III.E.2 and III.E.4(h) restrict aggregation
 	// and derived metrics. Preserve provider values on their source rows only.
@@ -310,7 +304,7 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	if err != nil {
 		return Overview{}, err
 	}
-	result.PeriodTotals.Followers = followerPeriodTotal(comparableAccounts, earlier, previousStart, location)
+	result.PeriodTotals.Followers = followerPeriodTotal(comparableAccounts, followers.earlier, followers.previousStart, location)
 	allContent, err := s.loadManagedContent(ctx, workspaceID, start, end, options.AccountIDs, accountByID, now)
 	if err != nil {
 		return Overview{}, err

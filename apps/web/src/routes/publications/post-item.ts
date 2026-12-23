@@ -1,10 +1,11 @@
 import type { ActivityPublicationBucket } from '@openpost/query-catalog';
 import type { SocialAccount } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
-import { deliveryRecoveryAction } from '#lib/delivery-presentation.ts';
 import { activityBucketForStatus } from '#lib/publication-invalidation.ts';
 import { publicationPreviewText } from '#lib/publication-preview.ts';
 import { getPlatformKey } from '#lib/utils.ts';
+
+export { failureFix, failureRetryAt, type FailureFix } from '#lib/publications/failure-fix.ts';
 
 export type Publication = components['schemas']['PublicationResponse'];
 export type Destination = NonNullable<Publication['renditions']>[number];
@@ -108,30 +109,6 @@ export function postNetworks(
 			destinations: group
 		};
 	});
-}
-
-/** What a person can do about one failed destination. */
-export type FailureFix = 'wait' | 'retry' | 'edit' | 'reconnect' | 'review';
-
-/**
- * The server refuses a manual retry while its own is still to come, so a waiting
- * destination offers no button. An edit works on a copy and is always possible.
- */
-export function failureFix(destination: Destination, now: number): FailureFix {
-	if (failureRetryAt(destination, now)) return 'wait';
-	const recovery = deliveryRecoveryAction(destination.delivery, destination.status);
-	if (recovery === 'manual_resolution' || recovery === 'reconcile') return 'review';
-	if (destination.error_action === 'reconnect') return 'reconnect';
-	if (destination.error_action === 'edit' || destination.delivery?.error_kind === 'validation') {
-		return 'edit';
-	}
-	return recovery === 'retry' ? 'retry' : 'edit';
-}
-
-/** When OpenPost tries again on its own, or '' when it will not. */
-export function failureRetryAt(destination: Destination, now: number): string {
-	const at = destination.error_retryable ? destination.error_retry_at : '';
-	return at && Date.parse(at) > now ? at : '';
 }
 
 export function failedDestinations(post: PostItem): Destination[] {

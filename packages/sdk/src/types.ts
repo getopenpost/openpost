@@ -152,6 +152,8 @@ export interface CreatePostInput {
   source_url?: string;
   goal?: string;
   audience?: string;
+  /** The failed post this draft corrects. `renditions` may only name destinations that refused it. */
+  corrects_publication_id?: string;
   scheduled_at?: string;
   random_delay_minutes?: number;
   metadata?: Record<string, unknown>;
@@ -351,6 +353,10 @@ export interface Post {
   review_id?: string;
   review_epoch?: number;
   failure_dismissed_at?: string;
+  /** The failed post this one corrects. It never sends to a destination that post already reached. */
+  corrects_publication_id?: string;
+  /** The best result a network has reported, on signed-in list reads. Engagements stand in when there are no views. */
+  headline_metric?: { kind: "views" | "engagements"; value: number };
   scheduled_at?: string;
   actual_run_at?: string;
   created_at: string;

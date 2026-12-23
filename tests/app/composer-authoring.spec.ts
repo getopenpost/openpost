@@ -1137,7 +1137,9 @@ test.describe("activity recovery", () => {
     await dialog.getByLabel("Schedule time").fill("2099-07-21T09:00");
     await dialog.getByRole("button", { name: "Schedule", exact: true }).click();
 
-    await expect(page.getByText("Scheduled!", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /^Scheduled for Tuesday, July 21, 2099 at 9:00 AM on / }),
+    ).toBeVisible();
     await expect.poll(() => scheduledAt).toBe("2099-07-21T13:00:00.000Z");
   });
 

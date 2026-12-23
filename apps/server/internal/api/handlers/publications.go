@@ -324,6 +324,11 @@ func (h *PublicationHandler) createPublication(api huma.API) {
 				return nil, err
 			}
 		}
+		if input.Body.CorrectsPublicationID != "" {
+			if err := h.requireExternalPublicationAccounts(ctx, input.Body.CorrectsPublicationID); err != nil {
+				return nil, err
+			}
+		}
 		userID := middleware.GetUserID(ctx)
 		if strings.TrimSpace(input.IdempotencyKey) == "" {
 			publication, err := h.publicationApplication().Create(ctx, userID, input.Body)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -150,6 +151,12 @@ func (command publicationApplication) persistCreateTx(
 	publication *models.Publication,
 	prepared preparedPublicationCreate,
 ) (PublicationResponse, error) {
+	if publication.CorrectsPublicationID != "" {
+		existing, found, err := command.prepareCorrectionTx(ctx, tx, publication, &prepared)
+		if err != nil || found {
+			return existing, err
+		}
+	}
 	if _, err := tx.NewInsert().Model(publication).Exec(ctx); err != nil {
 		return PublicationResponse{}, fmt.Errorf("insert publication: %w", err)
 	}
@@ -263,26 +270,27 @@ func normalizePublicationCreateBody(input *CreatePublicationBody) {
 
 func publicationModelFromCreate(input CreatePublicationBody, userID, creationSource, repostOverrideJSON string, now time.Time) *models.Publication {
 	publication := &models.Publication{
-		ID:              uuid.NewString(),
-		WorkspaceID:     input.WorkspaceID,
-		CreatedByID:     userID,
-		Title:           publicationFirstNonEmpty(input.Title, firstContentLine(input.SourceText), "Untitled publication"),
-		Intent:          input.Intent,
-		CreationPreset:  input.CreationPreset,
-		CreationSource:  creationSource,
-		SocialSetID:     input.SocialSetID,
-		ContentProfile:  input.ContentProfile,
-		SourceText:      input.SourceText,
-		SourceContent:   input.SourceText,
-		SourceURL:       input.SourceURL,
-		Goal:            input.Goal,
-		Audience:        input.Audience,
-		Status:          models.PublicationStatusDraft,
-		MetadataJSON:    mustJSON(input.Metadata),
-		ReleasePlanJSON: mustJSON(input.Metadata),
-		RepostOverride:  repostOverrideJSON,
-		CreatedAt:       now,
-		UpdatedAt:       now,
+		ID:                    uuid.NewString(),
+		WorkspaceID:           input.WorkspaceID,
+		CreatedByID:           userID,
+		Title:                 publicationFirstNonEmpty(input.Title, firstContentLine(input.SourceText), "Untitled publication"),
+		Intent:                input.Intent,
+		CreationPreset:        input.CreationPreset,
+		CreationSource:        creationSource,
+		SocialSetID:           input.SocialSetID,
+		ContentProfile:        input.ContentProfile,
+		SourceText:            input.SourceText,
+		SourceContent:         input.SourceText,
+		SourceURL:             input.SourceURL,
+		Goal:                  input.Goal,
+		Audience:              input.Audience,
+		Status:                models.PublicationStatusDraft,
+		CorrectsPublicationID: strings.TrimSpace(input.CorrectsPublicationID),
+		MetadataJSON:          mustJSON(input.Metadata),
+		ReleasePlanJSON:       mustJSON(input.Metadata),
+		RepostOverride:        repostOverrideJSON,
+		CreatedAt:             now,
+		UpdatedAt:             now,
 	}
 	if input.ScheduledAt != nil {
 		publication.ScheduledAt = input.ScheduledAt.UTC()

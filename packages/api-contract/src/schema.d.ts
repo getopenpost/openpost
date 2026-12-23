@@ -1039,6 +1039,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analytics/posts/{publication_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the stored results of one post
+         * @description Returns each published output's stored metrics beside its account's usual result. Never contacts a provider.
+         */
+        get: operations["get-post-results"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/refresh": {
         parameters: {
             query?: never;
@@ -4385,7 +4405,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark a conversation read or archived */
+        /** Mark a conversation read, archived or for follow-up */
         post: operations["set-conversation-state"];
         delete?: never;
         options?: never;
@@ -9586,7 +9606,7 @@ export interface components {
             status: string;
             title: string;
             username: string;
-            /** @description Median result of the same account's other recent posts. Set on highlights only. */
+            /** @description Median result of the same account's other recent posts. Set on highlights and on one post's results. */
             usual?: components["schemas"]["UsualResult"];
             visibility?: components["schemas"]["ContentVisibility"];
         };
@@ -9626,9 +9646,11 @@ export interface components {
             counterpart_remote_id: string;
             /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
+            follow_up_at?: string;
             id: string;
             /** Format: date-time */
-            last_message_at: string;
+            last_message_at?: string;
             last_message_preview: string;
             last_remote_message_id: string;
             /** Format: date-time */
@@ -10112,6 +10134,8 @@ export interface components {
             audience?: string;
             /** @description Content profile */
             content_profile: string;
+            /** @description Failed Publication this draft corrects. Renditions may only name destinations that refused it. When a corrected draft already exists for them, it is returned instead of a second one. */
+            corrects_publication_id?: string;
             /**
              * @description Starter preset; destination renditions own their formats
              * @enum {string}
@@ -10779,8 +10803,11 @@ export interface components {
             id: string;
             /** Format: date-time */
             provider_read_at?: string;
-            /** Format: date-time */
-            remote_created_at: string;
+            /**
+             * Format: date-time
+             * @description When the network says it was sent. Absent until the network confirms it.
+             */
+            remote_created_at?: string;
             remote_message_id: string;
             send_status: string;
             /** Format: date-time */
@@ -11813,6 +11840,15 @@ export interface components {
             count: number;
             /** @description Publications and reusable assets using this media */
             usage: components["schemas"]["MediaUsageItem"][] | null;
+        };
+        GetPostResultsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/GetPostResultsOutputBody.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["ContentOverview"][];
         };
         GetPromptCategoriesOutputBody: {
             /**
@@ -15627,6 +15663,8 @@ export interface components {
             actual_run_at?: string;
             audience?: string;
             content_profile: string;
+            /** @description Failed Publication this one corrects. It can never send to a destination that Publication already reached. */
+            corrects_publication_id?: string;
             created_at: string;
             created_by: string;
             creation_preset: string;
@@ -17708,6 +17746,8 @@ export interface components {
              */
             readonly $schema?: string;
             archived?: boolean;
+            /** @description Flag or clear follow-up for the Workspace, independently of read and archive state */
+            follow_up?: boolean;
             read?: boolean;
             workspace_id: string;
         };
@@ -24701,6 +24741,68 @@ export interface operations {
                     "application/json": string;
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                     "text/csv": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-post-results": {
+        parameters: {
+            query: {
+                /** @description Workspace ID */
+                workspace_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description Publication ID */
+                publication_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetPostResultsOutputBody"];
                 };
             };
             /** @description Bad Request */
@@ -37408,6 +37510,8 @@ export interface operations {
                 account_id?: string;
                 search?: string;
                 unread_only?: boolean;
+                /** @description Only conversations flagged for follow-up */
+                follow_up_only?: boolean;
                 archived?: boolean;
                 limit?: number;
                 offset?: number;

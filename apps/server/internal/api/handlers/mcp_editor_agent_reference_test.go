@@ -46,6 +46,16 @@ func TestEditorReferenceIsPagedAndSearchable(t *testing.T) {
 	if _, rpcErr := (&MCPHandler{}).editorAgentReference(t.Context(), nil, "workspace", "user", map[string]any{"editor_kind": "video", "kind": "command"}); rpcErr == nil {
 		t.Fatal("kind command without a session must ask for session_id")
 	}
+
+	folderRecipes := editorReferenceResult(t, map[string]any{"editor_kind": "video", "kind": "recipe", "query": "organizeFolder"})
+	recipeEntries := folderRecipes["entries"].([]map[string]any)
+	recipeNames := make([]string, 0, len(recipeEntries))
+	for _, entry := range recipeEntries {
+		recipeNames = append(recipeNames, entry["name"].(string))
+	}
+	if !slices.Contains(recipeNames, "Organise the connected folder") {
+		t.Fatalf("query organizeFolder found recipes %v", recipeNames)
+	}
 }
 
 func TestVideoEditTakesFiftyCommandOrActionSteps(t *testing.T) {

@@ -166,8 +166,15 @@ func editorReferenceRecipes(kind string) []map[string]any {
 			"captions.enable {itemIds}, then captions.style {itemIds, preset: \"tiktok\", highlight: \"karaoke\"}",
 			"preview_render a few frames, then export_preflight and export_start",
 		}},
+		map[string]any{"name": "Organise the connected folder", "steps": []string{
+			"video_edit media.listFolder {} (alone in its batch; set include_other_files: true to also see documents or project notes) to read files with kind, size_mb, modified_at and media_id, plus subfolders including empty ones; if truncated is true, list individual subfolders with path",
+			"video_edit media.organizeFolder {moves: [{from, to}]} (alone in its batch; 1 to 200 file moves, relative paths; creates missing subfolders; a to ending in / keeps the file name). All moves are validated before anything changes, existing files are never overwritten or deleted, extensions cannot change, and hidden or editor folders (projects, media, content) are refused",
+			"Linked media in this folder keep working because handles, file names and source paths update automatically; files linked by projects outside this folder are refused with used_by_other_projects",
+			"If a move fails halfway through (for example, a file over 100 MB when browser move() is unavailable), inspect moved, failed and remaining in the reply and continue with the remaining moves",
+			"video_edit media.importFolder {path: \"sorted/day-1\"} (or paths) to link the organised media into the open project; per-path failures are reported alongside media_id for files that worked",
+		}},
 		map[string]any{"name": "Build a whole edit from long recordings", "steps": []string{
-			"media.listFolder and media.importFolder add files of a project on this device; media.importWorkspace adds Workspace Media",
+			"media.listFolder inspects files and subfolders of a project on this device; media.organizeFolder can sort or rename files first, and media.importFolder adds files or whole subfolders; media.importWorkspace adds Workspace Media",
 			"media_parts (fixed camera) or media_storyboard, and audio_analyze, to choose the source second and length of every clip",
 			"sequence.create (alone in its batch) for a new version, then one timeline.assemble action: segments [{name, in, seconds}] in order, defaults for what they share (media, seconds, preview, timer, transition), music [{media, in, from, to, volume}]",
 			"preview_storyboard {samples: 48}, then frames around anything that looks wrong",

@@ -55,6 +55,8 @@ export interface ImportOptions {
 	projectId: string;
 	/** 'copy' collects bytes into the workspace; 'link' references in place. */
 	storageMode: 'copy' | 'link';
+	/** Relative path inside the connected folder, when known. */
+	sourcePath?: string;
 	attribution?: MediaAttribution;
 	tags?: string[];
 	onUnsupportedAudio?: (request: UnsupportedAudioImportRequest) => Promise<'import' | 'cancel'>;
@@ -152,10 +154,16 @@ export async function importFile(
 		const fileLastModified = resolved.lastModified;
 		const effectiveStorageMode = effectiveMediaStorageMode(storageMode, resolved.file, file);
 		const storedHandle = effectiveStorageMode === 'link' ? handle : undefined;
-		const sourceIdentity =
-			file.name !== resolved.file.name || file.size !== resolved.file.size
-				? { sourceFileName: resolved.file.name, sourceFileSize: resolved.file.size }
-				: {};
+		const sourceIdentity: Partial<
+			Pick<MediaMetadata, 'sourceFileName' | 'sourceFileSize' | 'sourcePath'>
+		> = {};
+		if (file.name !== resolved.file.name || file.size !== resolved.file.size) {
+			sourceIdentity.sourceFileName = resolved.file.name;
+			sourceIdentity.sourceFileSize = resolved.file.size;
+		}
+		if (effectiveStorageMode === 'link' && options.sourcePath) {
+			sourceIdentity.sourcePath = options.sourcePath;
+		}
 
 		let thumbnailBlob: Blob | undefined;
 		let metadata: MediaMetadata;

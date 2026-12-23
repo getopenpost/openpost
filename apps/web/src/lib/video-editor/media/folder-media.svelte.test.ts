@@ -1,0 +1,558 @@
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion -- Agent receipts are JSON records; tests inspect the fields the MCP contract returns. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+	deleteHandle,
+	saveHandle,
+	setWorkspaceRoot,
+	writeBlob
+} from '@openpost/editor-shared/workspace';
+import { EditorAgentOperationError } from '#lib/editor-agent/browser-relay.ts';
+import { handleVideoAgentRequest } from '#lib/editor-agent/video-executor.svelte.ts';
+import { videoAgentRevision } from '#lib/editor-agent/video-revision.svelte.ts';
+import { assemblyCommands } from '../commands/assembly-commands';
+import { editorCommands } from '../commands/registry';
+import { editorSession } from '../editor.svelte';
+import { createBlankProject, createDefaultTracks } from '../project/defaults';
+import type { Project } from '../project/types';
+import { sequenceStore } from '../sequences/sequence-store.svelte';
+import { transitionsStore } from '../timeline/actions/transitions-store.svelte';
+import { commandHistory } from '../timeline/commands/command-store.svelte';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { getMediaForProject } from '../workspace-fs/project-media';
+import { createProject } from '../workspace-fs/projects';
+import { listFolderMedia } from './folder-media';
+import { MAX_FALLBACK_COPY_BYTES } from './folder-organize';
+import { mediaRecovery } from './media-recovery.svelte';
+import { validateMediaSource } from './media-source-recovery';
+import { mediaPool } from './pool.svelte';
+import { resolveMediaBlob } from './resolve-media-blob';
+
+const ONE_PIXEL_PNG_BASE64 =
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+
+function pngBytes(): Uint8Array<ArrayBuffer> {
+	const binary = atob(ONE_PIXEL_PNG_BASE64);
+	const out = new Uint8Array(new ArrayBuffer(binary.length));
+	for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+	return out;
+}
+
+function wavBytes(durationSeconds = 0.25, sampleRate = 8000): Uint8Array<ArrayBuffer> {
+	const samples = Math.floor(durationSeconds * sampleRate);
+	const dataSize = samples * 2;
+	const buffer = new ArrayBuffer(44 + dataSize);
+	const view = new DataView(buffer);
+	const writeAscii = (offset: number, text: string) => {
+		for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i));
+	};
+	writeAscii(0, 'RIFF');
+	view.setUint32(4, 36 + dataSize, true);
+	writeAscii(8, 'WAVE');
+	writeAscii(12, 'fmt ');
+	view.setUint32(16, 16, true);
+	view.setUint16(20, 1, true);
+	view.setUint16(22, 1, true);
+	view.setUint32(24, sampleRate, true);
+	view.setUint32(28, sampleRate * 2, true);
+	view.setUint16(32, 2, true);
+	view.setUint16(34, 16, true);
+	writeAscii(36, 'data');
+	view.setUint32(40, dataSize, true);
+	for (let i = 0; i < samples; i += 1) {
+		view.setInt16(
+			44 + i * 2,
+			Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 8000),
+			true
+		);
+	}
+	return new Uint8Array(buffer);
+}
+
+let folderName = '';
+let root: FileSystemDirectoryHandle;
+let project: Project;
+let unregisterCommands: () => void = () => {};
+const createdHandleIds = new Set<string>();
+
+async function writeFile(path: string, data: Uint8Array<ArrayBuffer> | string): Promise<void> {
+	await writeBlob(root, path.split('/'), data);
+}
+
+async function ensureDir(path: string): Promise<FileSystemDirectoryHandle> {
+	let current = root;
+	for (const segment of path.split('/').filter(Boolean)) {
+		current = await current.getDirectoryHandle(segment, { create: true });
+	}
+	return current;
+}
+
+async function fileExists(path: string): Promise<boolean> {
+	const segments = path.split('/');
+	let current = root;
+	try {
+		for (const segment of segments.slice(0, -1)) {
+			current = await current.getDirectoryHandle(segment, { create: false });
+		}
+		await current.getFileHandle(segments.at(-1)!, { create: false });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+async function readText(path: string): Promise<string> {
+	const segments = path.split('/');
+	let current = root;
+	for (const segment of segments.slice(0, -1)) {
+		current = await current.getDirectoryHandle(segment, { create: false });
+	}
+	const handle = await current.getFileHandle(segments.at(-1)!, { create: false });
+	return (await handle.getFile()).text();
+}
+
+async function runVideoEdit(actions: Array<Record<string, unknown>>) {
+	return handleVideoAgentRequest({
+		id: crypto.randomUUID(),
+		operation: 'video_edit',
+		status: 'running',
+		arguments: {
+			project_id: project.id,
+			expected_revision: await videoAgentRevision(),
+			actions
+		}
+	});
+}
+
+async function runSingleCommand(
+	kind: string,
+	args: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+	const response = await runVideoEdit([{ kind, args }]);
+	const results = response.results as Array<Record<string, unknown>>;
+	return results[0]!;
+}
+
+async function expectRejected(
+	kind: string,
+	args: Record<string, unknown>
+): Promise<EditorAgentOperationError> {
+	try {
+		await runVideoEdit([{ kind, args }]);
+	} catch (error) {
+		expect(error).toBeInstanceOf(EditorAgentOperationError);
+		return error as EditorAgentOperationError;
+	}
+	throw new Error(`Expected ${kind} to fail`);
+}
+
+function trackMediaIds(ids: readonly string[]): void {
+	for (const id of ids) createdHandleIds.add(id);
+}
+
+beforeEach(async () => {
+	const storage = await navigator.storage.getDirectory();
+	folderName = `folder-agent-${crypto.randomUUID()}`;
+	root = await storage.getDirectoryHandle(folderName, { create: true });
+	setWorkspaceRoot(root);
+
+	unregisterCommands = editorCommands.register(assemblyCommands);
+	commandHistory.clearHistory();
+	transitionsStore.setAll([]);
+	sequenceStore.reset();
+	timelineStore.__resetForTesting();
+	mediaPool.clear();
+	mediaRecovery.reset();
+
+	project = await createProject(createBlankProject('Folder Project'));
+	editorSession.project = project;
+	editorSession.loading = false;
+	sequenceStore.load({ tracks: createDefaultTracks(), items: [] }, project.metadata);
+});
+
+afterEach(async () => {
+	vi.restoreAllMocks();
+	unregisterCommands();
+	for (const id of createdHandleIds) {
+		await deleteHandle('media', id).catch(() => undefined);
+	}
+	createdHandleIds.clear();
+	editorSession.project = null;
+	mediaPool.clear();
+	mediaRecovery.reset();
+	commandHistory.clearHistory();
+	setWorkspaceRoot(null);
+	const storage = await navigator.storage.getDirectory();
+	await storage.removeEntry(folderName, { recursive: true }).catch(() => undefined);
+});
+
+describe('agent connected-folder commands via video_edit', () => {
+	it('exposes media.listFolder, media.importFolder, and media.organizeFolder as exclusive commands', async () => {
+		const response = await handleVideoAgentRequest({
+			id: crypto.randomUUID(),
+			operation: 'editor_commands',
+			status: 'running',
+			arguments: { query: 'folder', offset: 0, limit: 20 }
+		});
+		const commands = response.commands as Array<{ id: string; exclusive: boolean }>;
+		const byId = new Map(commands.map((entry) => [entry.id, entry]));
+		expect(byId.get('media.listFolder')?.exclusive).toBe(true);
+		expect(byId.get('media.importFolder')?.exclusive).toBe(true);
+		expect(byId.get('media.organizeFolder')?.exclusive).toBe(true);
+	});
+
+	it('lists subfolders including empty ones, file kinds, modified dates, optional non-media files, and truncation', async () => {
+		await writeFile('raw/clip.mp4', new Uint8Array([1, 2, 3, 4]));
+		await writeFile('audio/theme.wav', wavBytes());
+		await writeFile('thumbs/cover.png', pngBytes());
+		await writeFile('notes/script.txt', 'hello world');
+		await writeFile('.hidden.mp4', new Uint8Array([9]));
+		await ensureDir('empty-dir');
+		await ensureDir('raw/empty-nested');
+		await ensureDir('content/proxies');
+		await writeFile('content/proxies/cache.mp4', new Uint8Array([5]));
+
+		const mediaOnly = await runSingleCommand('media.listFolder', {});
+		expect(mediaOnly.truncated).toBe(false);
+		expect(mediaOnly.folders).toEqual([
+			'audio',
+			'empty-dir',
+			'notes',
+			'raw',
+			'raw/empty-nested',
+			'thumbs'
+		]);
+		const mediaFiles = mediaOnly.files as Array<Record<string, unknown>>;
+		expect(mediaFiles.map((file) => [file.path, file.kind])).toEqual([
+			['audio/theme.wav', 'audio'],
+			['raw/clip.mp4', 'video'],
+			['thumbs/cover.png', 'image']
+		]);
+		for (const file of mediaFiles) {
+			expect(file.modified_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+			expect(file.size_mb).toEqual(expect.any(Number));
+		}
+
+		const withOther = await runSingleCommand('media.listFolder', { include_other_files: true });
+		const allFiles = withOther.files as Array<Record<string, unknown>>;
+		expect(allFiles.map((file) => [file.path, file.kind])).toEqual([
+			['audio/theme.wav', 'audio'],
+			['notes/script.txt', 'other'],
+			['raw/clip.mp4', 'video'],
+			['thumbs/cover.png', 'image']
+		]);
+
+		// Deep nesting past depth 6 triggers truncation through the real video_edit command.
+		await writeFile('d1/d2/d3/d4/d5/d6/d7/deep.mp4', new Uint8Array([1]));
+		const deepResult = await runSingleCommand('media.listFolder', {});
+		expect(deepResult.truncated).toBe(true);
+		expect(String(deepResult.truncated_reason)).toContain('depth');
+
+		// File-count limit truncation via helper limit override.
+		const bounded = await listFolderMedia('', { includeOtherFiles: true, maxFiles: 2 });
+		expect(bounded.files).toHaveLength(2);
+		expect(bounded.truncated).toBe(true);
+		expect(bounded.truncated_reason).toContain('file limit');
+	});
+
+	it('moves into new subfolders (with trailing / keeping name) and renames files', async () => {
+		await writeFile('take1.mp4', 'video-bytes-1');
+		await writeFile('raw/notes.txt', 'shot-list');
+		await writeFile('Treino: pernas?.mp4', 'video-bytes-2');
+
+		const result = await runSingleCommand('media.organizeFolder', {
+			moves: [
+				{ from: 'take1.mp4', to: '2026/day-1/' },
+				{ from: 'raw/notes.txt', to: 'docs/plan.txt' },
+				{ from: 'Treino: pernas?.mp4', to: 'treino-pernas.mp4' }
+			]
+		});
+
+		expect(result.completed).toBe(true);
+		expect(result.remaining).toEqual([]);
+		expect(result.moved).toEqual([
+			{ from: 'take1.mp4', to: '2026/day-1/take1.mp4', method: 'move' },
+			{ from: 'raw/notes.txt', to: 'docs/plan.txt', method: 'move' },
+			{ from: 'Treino: pernas?.mp4', to: 'treino-pernas.mp4', method: 'move' }
+		]);
+		expect(await fileExists('take1.mp4')).toBe(false);
+		expect(await fileExists('raw/notes.txt')).toBe(false);
+		expect(await readText('2026/day-1/take1.mp4')).toBe('video-bytes-1');
+		expect(await readText('docs/plan.txt')).toBe('shot-list');
+		expect(await readText('treino-pernas.mp4')).toBe('video-bytes-2');
+	});
+
+	it('refuses collisions, paths outside the folder, reserved/hidden paths, and extension changes with nothing touched', async () => {
+		await writeFile('a.mp4', 'alpha');
+		await writeFile('b.mp4', 'beta');
+		await writeFile('taken.mp4', 'existing');
+		await ensureDir('folder-source');
+
+		const error = await expectRejected('media.organizeFolder', {
+			moves: [
+				{ from: 'a.mp4', to: 'taken.mp4' },
+				{ from: 'b.mp4', to: 'new-dir/same.mp4' },
+				{ from: 'missing.mp4', to: 'new-dir/same.mp4' },
+				{ from: '../outside.mp4', to: 'safe.mp4' },
+				{ from: 'a.mp4', to: 'projects/stolen.mp4' },
+				{ from: '.secret.mp4', to: 'visible.mp4' },
+				{ from: 'a.mp4', to: 'renamed.mov' },
+				{ from: 'folder-source', to: 'moved-folder' }
+			]
+		});
+
+		expect(error.code).toBe('rejected');
+		expect(error.message).toContain('target_exists');
+		expect(error.message).toContain('duplicate_target');
+		expect(error.message).toContain('path_outside_folder');
+		expect(error.message).toContain('reserved_folder');
+		expect(error.message).toContain('hidden_path');
+		expect(error.message).toContain('extension_changed');
+		expect(error.message).toContain('not_a_file');
+
+		// Nothing changed on disk and no new subfolders were created.
+		expect(await readText('a.mp4')).toBe('alpha');
+		expect(await readText('b.mp4')).toBe('beta');
+		expect(await readText('taken.mp4')).toBe('existing');
+		const listed = await runSingleCommand('media.listFolder', {});
+		expect(listed.folders).toEqual(['folder-source']);
+	});
+
+	it('stops on a partial failure and reports moved, failed, and remaining moves', async () => {
+		await writeFile('one.mp4', 'first');
+		await writeFile('two.mp4', 'second');
+		await writeFile('three.mp4', 'third');
+
+		const originalMove = FileSystemFileHandle.prototype.move;
+		let callCount = 0;
+		const spy = vi.spyOn(FileSystemFileHandle.prototype, 'move').mockImplementation(async function (
+			this: FileSystemFileHandle,
+			parent: FileSystemDirectoryHandle,
+			newName: string
+		) {
+			callCount += 1;
+			if (callCount === 2) {
+				throw new DOMException('File is locked by another app', 'NoModificationAllowedError');
+			}
+			return originalMove!.call(this, parent, newName);
+		});
+
+		try {
+			const result = await runSingleCommand('media.organizeFolder', {
+				moves: [
+					{ from: 'one.mp4', to: 'sorted/one.mp4' },
+					{ from: 'two.mp4', to: 'sorted/two.mp4' },
+					{ from: 'three.mp4', to: 'sorted/three.mp4' }
+				]
+			});
+
+			expect(result.completed).toBe(false);
+			expect(result.moved).toEqual([{ from: 'one.mp4', to: 'sorted/one.mp4', method: 'move' }]);
+			expect(result.failed).toMatchObject({
+				index: 1,
+				from: 'two.mp4',
+				to: 'sorted/two.mp4',
+				code: 'move_failed'
+			});
+			expect(result.remaining).toEqual([{ from: 'three.mp4', to: 'sorted/three.mp4' }]);
+
+			expect(await readText('sorted/one.mp4')).toBe('first');
+			expect(await readText('two.mp4')).toBe('second');
+			expect(await readText('three.mp4')).toBe('third');
+			expect(await fileExists('sorted/two.mp4')).toBe(false);
+			expect(await fileExists('sorted/three.mp4')).toBe(false);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it('falls back to verified stream copy when move() is unavailable and refuses files over the copy limit', async () => {
+		await writeFile('small.png', pngBytes());
+		await writeFile('huge.mp4', 'placeholder-for-size-check');
+
+		const descriptor = Object.getOwnPropertyDescriptor(FileSystemFileHandle.prototype, 'move');
+		Object.defineProperty(FileSystemFileHandle.prototype, 'move', {
+			value: undefined,
+			configurable: true,
+			writable: true
+		});
+
+		try {
+			// Small file succeeds via verified stream copy + original removal.
+			const copied = await runSingleCommand('media.organizeFolder', {
+				moves: [{ from: 'small.png', to: 'archive/cover.png' }]
+			});
+			expect(copied.completed).toBe(true);
+			expect(copied.moved).toEqual([
+				{ from: 'small.png', to: 'archive/cover.png', method: 'copy' }
+			]);
+			expect(await fileExists('small.png')).toBe(false);
+			expect(await fileExists('archive/cover.png')).toBe(true);
+
+			// Oversized file is refused cleanly instead of copying gigabytes silently.
+			const originalSizeGetter = Object.getOwnPropertyDescriptor(Blob.prototype, 'size')!.get!;
+			const sizeSpy = vi.spyOn(Blob.prototype, 'size', 'get').mockImplementation(function (
+				this: Blob
+			) {
+				if (this instanceof File && this.name === 'huge.mp4') return MAX_FALLBACK_COPY_BYTES + 1;
+				return originalSizeGetter.call(this);
+			});
+			try {
+				const error = await expectRejected('media.organizeFolder', {
+					moves: [{ from: 'huge.mp4', to: 'archive/huge.mp4' }]
+				});
+				expect(error.message).toContain('too_large_for_fallback');
+				expect(await fileExists('huge.mp4')).toBe(true);
+				expect(await fileExists('archive/huge.mp4')).toBe(false);
+			} finally {
+				sizeSpy.mockRestore();
+			}
+		} finally {
+			if (descriptor) Object.defineProperty(FileSystemFileHandle.prototype, 'move', descriptor);
+		}
+	});
+
+	it('keeps imported clips valid after move/rename and reload, updates other workspace projects, and refuses external handles', async () => {
+		const originalAudio = wavBytes(0.5);
+		await writeFile('inbox/voice.wav', originalAudio);
+
+		// Import into the open project via video_edit.
+		const imported = await runSingleCommand('media.importFolder', {
+			paths: ['inbox/voice.wav']
+		});
+		const importedItems = imported.imported as Array<{ path: string; media_id: string }>;
+		expect(importedItems).toHaveLength(1);
+		const mediaId = importedItems[0]!.media_id;
+		trackMediaIds([mediaId]);
+
+		// Also create a second project in the SAME connected folder importing the same file.
+		const secondProject = await createProject(createBlankProject('Second Project'));
+		const savedProject = editorSession.project;
+		const savedMedia = [...mediaPool.mediaList];
+		editorSession.project = secondProject;
+		mediaPool.clear();
+		const secondImport = await handleVideoAgentRequest({
+			id: crypto.randomUUID(),
+			operation: 'video_edit',
+			status: 'running',
+			arguments: {
+				project_id: secondProject.id,
+				expected_revision: await videoAgentRevision(),
+				actions: [{ kind: 'media.importFolder', args: { paths: ['inbox/voice.wav'] } }]
+			}
+		});
+		const secondMediaId = (
+			(secondImport.results as Array<Record<string, unknown>>)[0]!.imported as Array<{
+				media_id: string;
+			}>
+		)[0]!.media_id;
+		trackMediaIds([secondMediaId]);
+
+		// Switch back to the first open project (so mediaPool only holds mediaId, not secondMediaId).
+		editorSession.project = savedProject;
+		mediaPool.loadAll(savedMedia);
+
+		// Move and rename the imported file through media.organizeFolder.
+		const organized = await runSingleCommand('media.organizeFolder', {
+			moves: [{ from: 'inbox/voice.wav', to: 'audio/intro-voice.wav' }]
+		});
+		expect(organized.completed).toBe(true);
+		expect(organized.updated_media_ids).toEqual(expect.arrayContaining([mediaId, secondMediaId]));
+
+		// Immediately in the open project: handle, name, sourcePath, validation, blob read, and assemble-by-name work.
+		const liveMedia = mediaPool.get(mediaId)!;
+		expect(liveMedia.fileName).toBe('intro-voice.wav');
+		expect(liveMedia.sourcePath).toBe('audio/intro-voice.wav');
+		expect(await validateMediaSource(liveMedia)).toBeNull();
+		const liveBlob = await resolveMediaBlob(liveMedia);
+		expect(liveBlob.size).toBe(originalAudio.byteLength);
+
+		// Simulate reloading the pool from disk + IndexedDB handles for BOTH projects.
+		mediaPool.clear();
+		const reloadedFirst = await getMediaForProject(project.id);
+		mediaPool.loadAll(reloadedFirst);
+		expect(reloadedFirst).toHaveLength(1);
+		expect(reloadedFirst[0]!.fileName).toBe('intro-voice.wav');
+		expect(reloadedFirst[0]!.sourcePath).toBe('audio/intro-voice.wav');
+		expect(await validateMediaSource(reloadedFirst[0]!)).toBeNull();
+		expect((await resolveMediaBlob(reloadedFirst[0]!)).size).toBe(originalAudio.byteLength);
+
+		const reloadedSecond = await getMediaForProject(secondProject.id);
+		expect(reloadedSecond).toHaveLength(1);
+		expect(reloadedSecond[0]!.id).toBe(secondMediaId);
+		expect(reloadedSecond[0]!.fileName).toBe('intro-voice.wav');
+		expect(reloadedSecond[0]!.sourcePath).toBe('audio/intro-voice.wav');
+		expect(await validateMediaSource(reloadedSecond[0]!)).toBeNull();
+		expect((await resolveMediaBlob(reloadedSecond[0]!)).size).toBe(originalAudio.byteLength);
+
+		// media.listFolder recognizes the moved file's media_id at its new path.
+		const listed = await runSingleCommand('media.listFolder', { path: 'audio' });
+		expect(listed.files).toEqual([
+			expect.objectContaining({ path: 'audio/intro-voice.wav', media_id: mediaId, kind: 'audio' })
+		]);
+
+		// Now register an external media handle in IndexedDB (not in this folder's media/) pointing to the same file.
+		const audioDir = await root.getDirectoryHandle('audio');
+		const movedHandle = await audioDir.getFileHandle('intro-voice.wav');
+		const externalId = `quick-cut:ext-${crypto.randomUUID()}`;
+		createdHandleIds.add(externalId);
+		await saveHandle({
+			kind: 'media',
+			id: externalId,
+			handle: movedHandle,
+			name: movedHandle.name,
+			pickedAt: Date.now()
+		});
+
+		const blocked = await expectRejected('media.organizeFolder', {
+			moves: [{ from: 'audio/intro-voice.wav', to: 'archive/intro-voice.wav' }]
+		});
+		expect(blocked.message).toContain('used_by_other_projects');
+		expect(await fileExists('audio/intro-voice.wav')).toBe(true);
+		expect(await fileExists('archive/intro-voice.wav')).toBe(false);
+	});
+
+	it('imports a whole folder with one broken file, returning good media_ids and per-path failures', async () => {
+		await writeFile('day1/good.png', pngBytes());
+		await writeFile('day1/sound.wav', wavBytes(0.3));
+		await writeFile('day1/broken.mp4', 'not a valid mp4 container');
+		await writeFile('day1/readme.txt', 'ignored non-media file');
+
+		const result = await runSingleCommand('media.importFolder', { path: 'day1' });
+		const imported = result.imported as Array<{
+			path: string;
+			media_id: string;
+			duration_seconds?: number;
+		}>;
+		const failed = result.failed as Array<{ path: string; message: string }>;
+
+		trackMediaIds(imported.map((entry) => entry.media_id));
+		expect(imported.map((entry) => entry.path)).toEqual(['day1/good.png', 'day1/sound.wav']);
+		for (const entry of imported) {
+			expect(entry.media_id).toEqual(expect.any(String));
+			expect(entry.media_id.length).toBeGreaterThan(0);
+		}
+		expect(failed).toHaveLength(1);
+		expect(failed[0]!.path).toBe('day1/broken.mp4');
+		expect(failed[0]!.message.length).toBeGreaterThan(0);
+
+		// Calling again reuses the already-imported good files.
+		const secondRun = await runSingleCommand('media.importFolder', {
+			paths: ['day1/good.png', 'day1/missing.mp4']
+		});
+		expect(secondRun.imported).toEqual([
+			expect.objectContaining({ path: 'day1/good.png', media_id: imported[0]!.media_id })
+		]);
+		expect(secondRun.failed).toEqual([expect.objectContaining({ path: 'day1/missing.mp4' })]);
+	});
+
+	it('hints to call media.importFolder when timeline.assemble names an unimported file in the connected folder', async () => {
+		await writeFile('raw/opening.png', pngBytes());
+
+		const error = await expectRejected('timeline.assemble', {
+			segments: [{ name: 'Intro', media: 'opening.png', seconds: 3 }]
+		});
+
+		expect(error.message).toContain('raw/opening.png');
+		expect(error.message).toContain('media.importFolder');
+	});
+});

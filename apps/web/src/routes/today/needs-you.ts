@@ -17,7 +17,7 @@ export type Need =
 
 const DAY = 86_400_000;
 
-export const needsReconnect = (account: SocialAccount) =>
+const needsReconnect = (account: SocialAccount) =>
 	!account.is_active ||
 	(account.publishing_backend === 'zernio' &&
 		!account.zernio_managed &&

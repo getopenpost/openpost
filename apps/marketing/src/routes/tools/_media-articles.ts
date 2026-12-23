@@ -38,8 +38,7 @@ const guides: ToolGuides = {
 				]
 			}
 		],
-		privacy:
-			'Your image stays on your device and runs locally. The browser downloads the background-removal model on first use, which takes time and bandwidth.',
+		privacy: 'Your image stays on your device. Nothing is uploaded.',
 		questions: [
 			{
 				question: 'Why does the first image take longer?',

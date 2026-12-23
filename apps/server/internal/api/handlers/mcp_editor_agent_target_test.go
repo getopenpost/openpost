@@ -122,10 +122,20 @@ func TestEditorTargetStaysWithinTheCallersAccess(t *testing.T) {
 	}
 }
 
-func TestExportStatusWaitsForTheRenderToFinish(t *testing.T) {
-	previous := editorExportPollInterval
-	editorExportPollInterval = 10 * time.Millisecond
-	t.Cleanup(func() { editorExportPollInterval = previous })
+func TestLongEditorJobsAnswerWhenTheyFinish(t *testing.T) {
+	for operation, args := range map[string]map[string]any{
+		"export_status": {"export_id": "job", "wait_seconds": float64(30)},
+		"media_parts":   {"media_id": "take"},
+	} {
+		t.Run(operation, func(t *testing.T) { waitForFinishedJob(t, operation, args) })
+	}
+}
+
+func waitForFinishedJob(t *testing.T, operation string, args map[string]any) {
+	t.Helper()
+	previous := editorJobPollInterval
+	editorJobPollInterval = 10 * time.Millisecond
+	t.Cleanup(func() { editorJobPollInterval = previous })
 	db := workflowHandlerDB(t)
 	relay := editoragent.NewRelay(db)
 	session := openEditor(t, relay, "user", "film", "video")
@@ -148,7 +158,7 @@ func TestExportStatusWaitsForTheRenderToFinish(t *testing.T) {
 		}
 		browser <- nil
 	}()
-	called, rpcErr := (&MCPHandler{db: db}).callEditorAgentTool(t.Context(), "user", "export_status", map[string]any{"export_id": "job", "wait_seconds": float64(30)})
+	called, rpcErr := (&MCPHandler{db: db}).callEditorAgentTool(t.Context(), "user", operation, args)
 	if rpcErr != nil {
 		t.Fatal(rpcErr.Message)
 	}
@@ -157,6 +167,6 @@ func TestExportStatusWaitsForTheRenderToFinish(t *testing.T) {
 	}
 	reply := called.(map[string]any)["structuredContent"].(map[string]any)["request"].(editorAgentReply)
 	if !strings.Contains(string(reply.Result), `"completed"`) {
-		t.Fatalf("reply = %s, want the finished export", reply.Result)
+		t.Fatalf("reply = %s, want the finished job", reply.Result)
 	}
 }

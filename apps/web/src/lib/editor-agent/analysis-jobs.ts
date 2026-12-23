@@ -1,6 +1,6 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters -- Agent arguments arrive as untrusted MCP JSON; this module checks each field before starting a job and answers with a JSON record. */
 /**
- * Runs `audio_analyze` and `motion_analyze` for the connected agent. A short
+ * Runs `audio_analyze` and `media_parts` for the connected agent. A short
  * source answers in the same request. A long one keeps running in its worker:
  * the same call reports progress and later returns the result, so no job id has
  * to be remembered.
@@ -36,7 +36,11 @@ interface AnalysisTool<Analysis> {
 	/** Starts its messages, such as `Audio analysis`. */
 	label: string;
 	run: (request: AnalysisRequest, options: AnalysisRunOptions) => Promise<Analysis>;
-	record: (analysis: Analysis) => Record<string, unknown>;
+	record: (
+		analysis: Analysis,
+		media: MediaMetadata,
+		args: Record<string, unknown>
+	) => Record<string, unknown> | Promise<Record<string, unknown>>;
 }
 
 /** Decoding is heavy: jobs of every tool run one after another. */
@@ -59,7 +63,7 @@ export function round(value: number, digits: number): number {
 }
 
 /** Keeps the longest ranges, in time order. */
-export function longestRanges<Range extends { start: number; end: number }>(
+function longestRanges<Range extends { start: number; end: number }>(
 	ranges: readonly Range[]
 ): Range[] {
 	return [...ranges]
@@ -162,6 +166,10 @@ export function createAnalysisTool<Analysis>(tool: AnalysisTool<Analysis>) {
 				progress: round(job.progress, 2),
 				next: `Call ${tool.name} again with the same arguments for the result`
 			};
-		return { media_id: media.id, status: 'completed', ...tool.record(job.analysis) };
+		return {
+			media_id: media.id,
+			status: 'completed',
+			...(await tool.record(job.analysis, media, args))
+		};
 	};
 }

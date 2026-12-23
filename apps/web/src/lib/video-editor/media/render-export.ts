@@ -207,9 +207,9 @@ async function createArtifactTarget(mimeType: string, extension: string): Promis
 				}),
 				async finish() {
 					const file = await handle.getFile();
-					// Chromium keeps OPFS-backed Blob data lazy. Removing the file here would
-					// invalidate the artifact before save/download reads it. The next export
-					// prunes completed scratch files after the retention window.
+					// Chromium keeps OPFS-backed Blob data lazy, so the file must outlive its
+					// readers: saving the export discards it. The next export prunes files
+					// left behind by a closed tab after the retention window.
 					return file.slice(0, file.size, mimeType);
 				},
 				discard: remove
@@ -1181,6 +1181,7 @@ export async function renderMultiTrackVideoArtifact(
 		fileName: `${safeExportName(project.name)}.${format}`,
 		blob,
 		sidecar: subtitleMode === 'sidecar' ? sidecarFor(project, startFrame, endFrame) : undefined,
+		discardScratch: artifactTarget.discard,
 		renderPath: 'render',
 		fallbackReason,
 		reencodedSeconds: totalFrames / fps
@@ -1353,6 +1354,7 @@ async function executeInstantPlan(
 			plan.subtitleMode === 'sidecar'
 				? sidecarFor(project, plan.startFrame, plan.endFrame)
 				: undefined,
+		discardScratch: artifactTarget.discard,
 		renderPath: plan.kind,
 		reencodedSeconds: 0
 	};
@@ -1433,6 +1435,7 @@ export async function renderTimelineAudioArtifact(
 	return {
 		fileName: `${safeExportName(project.name)}.${options.format}`,
 		blob,
+		discardScratch: artifactTarget.discard,
 		renderPath: 'render',
 		fallbackReason,
 		reencodedSeconds: 0

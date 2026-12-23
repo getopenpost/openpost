@@ -117,6 +117,12 @@ function project(): Project {
 	};
 }
 
+async function scratchFiles(): Promise<string[]> {
+	const root = await navigator.storage.getDirectory();
+	const scratch = await root.getDirectoryHandle('openpost-export-scratch', { create: true });
+	return Array.fromAsync(scratch.keys());
+}
+
 let style: HTMLStyleElement;
 
 beforeEach(async () => {
@@ -156,6 +162,7 @@ describe('video export', () => {
 			'ready'
 		);
 		const progress: number[] = [];
+		const scratchBefore = await scratchFiles();
 		const result = await renderVideoExport(project(), {
 			format: 'mp4',
 			codec: 'avc',
@@ -166,6 +173,8 @@ describe('video export', () => {
 		URL.revokeObjectURL(url);
 		expect(result.threadFallbackReason).toBeUndefined();
 		expect(result.renderPath).toBe('render');
+		// The saved file is the only copy left, and it still reads back below.
+		expect(await scratchFiles()).toEqual(scratchBefore);
 		expect(progress.at(-1)).toBe(FRAMES);
 		expect(progress).toEqual([...progress].sort((left, right) => left - right));
 

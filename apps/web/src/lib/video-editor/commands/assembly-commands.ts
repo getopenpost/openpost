@@ -8,7 +8,12 @@ import { getWorkspaceRoot } from '@openpost/editor-shared/workspace';
 import { m } from '#lib/paraglide/messages.js';
 import { toUserMessage } from '#lib/errors.ts';
 import { editorSession } from '../editor.svelte';
-import { findFolderMediaMatches, importFolderFiles, listFolderMedia } from '../media/folder-media';
+import {
+	findFolderMediaMatches,
+	folderErrorMessage,
+	importFolderFiles,
+	listFolderMedia
+} from '../media/folder-media';
 import {
 	MAX_ORGANIZE_MOVES,
 	formatOrganizeProblems,
@@ -32,7 +37,10 @@ import { commandFailure, defineEditorCommand } from './types';
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be a #rrggbb colour');
 const seconds = z.number().positive().max(43_200);
 const position = z.enum(ASSEMBLY_POSITIONS);
-const mediaRef = z.string().min(1).describe('A media_id or the exact file name in the project');
+const mediaRef = z
+	.string()
+	.min(1)
+	.describe('A media_id, or the file name or folder path of imported media');
 
 const timerOptions = z.strictObject({
 	style: z.enum(TIMER_STYLES).optional().describe('Default disc'),
@@ -171,10 +179,14 @@ function collectMediaReferences(args: AssembleArgs): string[] {
 	return [...references];
 }
 
-function isMediaInPool(reference: string): boolean {
-	if (mediaPool.get(reference)) return true;
+/** Project media by id, by path in the connected folder, or by file name, which can be shared. */
+function projectMedia(reference: string): MediaMetadata[] {
+	const direct = mediaPool.get(reference);
+	if (direct) return [direct];
 	const wanted = reference.normalize('NFC');
-	return mediaPool.order.some((id) => mediaPool.get(id)?.fileName.normalize('NFC') === wanted);
+	const all = mediaPool.order.flatMap((id) => mediaPool.get(id) ?? []);
+	const atPath = all.filter((media) => media.sourcePath?.normalize('NFC') === wanted);
+	return atPath.length ? atPath : all.filter((media) => media.fileName.normalize('NFC') === wanted);
 }
 
 function resolveMedia(
@@ -183,18 +195,13 @@ function resolveMedia(
 	problems: PlanProblems,
 	folderMatches?: Map<string, string[]>
 ): MediaMetadata | null {
-	const direct = mediaPool.get(reference);
-	if (direct) return direct;
-	const wanted = reference.normalize('NFC');
-	const named = mediaPool.order
-		.map((id) => mediaPool.get(id))
-		.filter((media) => media?.fileName.normalize('NFC') === wanted);
+	const named = projectMedia(reference);
 	if (named.length === 1 && named[0]) return named[0];
 	const matchedPaths = folderMatches?.get(reference);
 	problems.add(
 		where,
 		named.length > 1
-			? `several files are named "${reference}"; use the media_id`
+			? `several files are named "${reference}"; use the media_id or folder path`
 			: matchedPaths && matchedPaths.length === 1
 				? `"${reference}" is not in the project, but "${matchedPaths[0]}" is in the connected folder; call media.importFolder first`
 				: matchedPaths && matchedPaths.length > 1
@@ -427,7 +434,7 @@ const assembleCommand = defineEditorCommand({
 		m.video_editor_command_reason_assemble_mode(),
 	prepare: async (args) => {
 		if (!getWorkspaceRoot()) return;
-		const missing = collectMediaReferences(args).filter((ref) => !isMediaInPool(ref));
+		const missing = collectMediaReferences(args).filter((ref) => projectMedia(ref).length === 0);
 		if (missing.length === 0) return;
 		const matches = await findFolderMediaMatches(missing);
 		if (matches.size > 0) preparedFolderMatches.set(args, matches);
@@ -460,7 +467,7 @@ const listFolderCommand = defineEditorCommand({
 	label: m.video_editor_command_list_folder,
 	scope: 'global',
 	description:
-		'List files and subfolders (including empty ones) in the folder connected to this device project, with kind (video, audio, image, or other), size_mb, modified_at, and media_id when already imported. Set include_other_files true to include non-media files such as documents. Reports truncated when a limit cuts the list. Read only.',
+		'List the files and subfolders of the folder the user connected, including files not imported yet, with kind (video, audio, image, or other), size_mb, modified_at, and media_id when already imported. Set include_other_files true to include non-media files such as documents. Reports truncated when a limit cuts the list. Read only.',
 	exclusive: true,
 	args: z.strictObject({
 		path: z.string().max(500).optional().describe('A subfolder; default the whole folder'),
@@ -476,7 +483,10 @@ const listFolderCommand = defineEditorCommand({
 			});
 			return { ok: true as const, ...listing };
 		} catch (error) {
-			return commandFailure('failed', toUserMessage(error, m.video_editor_media_import_failed()));
+			return commandFailure(
+				'failed',
+				folderErrorMessage(error, m.video_editor_media_import_failed())
+			);
 		}
 	}
 });
@@ -524,7 +534,10 @@ const importFolderCommand = defineEditorCommand({
 				changed: result.imported.length > 0
 			};
 		} catch (error) {
-			return commandFailure('failed', toUserMessage(error, m.video_editor_media_import_failed()));
+			return commandFailure(
+				'failed',
+				folderErrorMessage(error, m.video_editor_media_import_failed())
+			);
 		}
 	}
 });
@@ -554,7 +567,7 @@ const organizeFolderCommand = defineEditorCommand({
 	label: m.video_editor_command_organize_folder,
 	scope: 'global',
 	description:
-		'Move or rename 1 to 200 files inside the connected folder, creating missing subfolders of to. A to ending in / keeps the file name. Validates the whole list before touching disk, never overwrites or deletes files, refuses hidden paths, editor folders (projects, media, content), changed extensions, or files linked by external projects (used_by_other_projects), and updates linked media handles for projects in this folder. Uses browser move() where supported, with a verified copy fallback up to 100 MB. Stops on a mid-list failure and returns moved, failed, and remaining.',
+		'Move or rename 1 to 200 files inside the connected folder. Missing subfolders are created; a to ending in / keeps the file name. The whole list is checked before any file moves, and nothing is overwritten or deleted. Clips of every project in this folder keep working. Editor undo does not move files back: send the reverse moves. Refused: folders, hidden paths, the editor folders projects, media and content, a changed extension, a file used by a project outside this folder (used_by_other_projects), a file still being prepared (file_in_use) and any move during an export (export_running). If a move fails midway, the reply has completed false with moved, failed and remaining.',
 	exclusive: true,
 	args: organizeFolderArgs,
 	run: async (_ctx, args) => {
@@ -570,7 +583,7 @@ const organizeFolderCommand = defineEditorCommand({
 		} catch (error) {
 			return commandFailure(
 				'failed',
-				toUserMessage(error, m.video_editor_folder_organize_failed())
+				folderErrorMessage(error, m.video_editor_folder_organize_failed())
 			);
 		}
 	}

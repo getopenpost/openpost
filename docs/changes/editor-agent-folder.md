@@ -1,9 +1,8 @@
 ### Added
 
-- Connected agents can organise files in the folder of a device Video Editor project with `media.organizeFolder`, creating subfolders, moving and renaming files without overwriting or deleting anything, and keeping linked project clips working across reloads.
+- An AI connected to the Video Editor can now tidy the video folder on your computer: sort files into subfolders and give them clear names. It never overwrites or deletes a file, waits for a running export, and the clips in your projects keep working.
 
 ### Changed
 
-- `media.listFolder` now includes subfolders (including empty ones), file kinds, last modified dates, optional non-media files (`include_other_files`), and a truncation notice when a limit cuts the list.
-- `media.importFolder` now accepts folder paths and reports broken or missing paths individually while still importing the rest.
-- `timeline.assemble` now hints to call `media.importFolder` when an unknown media name exists in the connected folder.
+- The AI can add a whole folder to a project in one step. If one file cannot be read, the rest are still added.
+- The AI sees subfolders, dates and file types in your folder, and can put clips on the timeline by their place in it.

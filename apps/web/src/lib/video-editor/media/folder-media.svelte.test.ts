@@ -9,6 +9,7 @@ import {
 import { EditorAgentOperationError } from '#lib/editor-agent/browser-relay.ts';
 import { handleVideoAgentRequest } from '#lib/editor-agent/video-executor.svelte.ts';
 import { videoAgentRevision } from '#lib/editor-agent/video-revision.svelte.ts';
+import { hasActiveEditorExport, startEditorExport } from '#lib/editor-agent/export-jobs.ts';
 import { assemblyCommands } from '../commands/assembly-commands';
 import { editorCommands } from '../commands/registry';
 import { editorSession } from '../editor.svelte';
@@ -20,8 +21,9 @@ import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { getMediaForProject } from '../workspace-fs/project-media';
 import { createProject } from '../workspace-fs/projects';
-import { listFolderMedia } from './folder-media';
+import { importFolderFiles, listFolderMedia } from './folder-media';
 import { MAX_FALLBACK_COPY_BYTES } from './folder-organize';
+import { mediaTaskId, mediaTasks } from './media-tasks.svelte';
 import { mediaRecovery } from './media-recovery.svelte';
 import { validateMediaSource } from './media-source-recovery';
 import { mediaPool } from './pool.svelte';
@@ -509,6 +511,50 @@ describe('agent connected-folder commands via video_edit', () => {
 		expect(blocked.message).toContain('used_by_other_projects');
 		expect(await fileExists('audio/intro-voice.wav')).toBe(true);
 		expect(await fileExists('archive/intro-voice.wav')).toBe(false);
+	});
+
+	it('refuses to move files while an export or a media task reads them, then moves them', async () => {
+		await writeFile('inbox/voice.wav', wavBytes(0.5));
+		const imported = await runSingleCommand('media.importFolder', { path: 'inbox' });
+		const mediaId = (imported.imported as Array<{ media_id: string }>)[0]!.media_id;
+		trackMediaIds([mediaId]);
+		const moves = [{ from: 'inbox/voice.wav', to: 'audio/' }];
+		await vi.waitFor(() => expect(mediaTasks.count).toBe(0));
+
+		let finishExport: () => void = () => {};
+		startEditorExport(project.id, 'revision', async () => {
+			await new Promise<void>((resolve) => (finishExport = resolve));
+			return {};
+		});
+		expect((await expectRejected('media.organizeFolder', { moves })).message).toContain(
+			'export_running'
+		);
+		finishExport();
+		await vi.waitFor(() => expect(hasActiveEditorExport()).toBe(false));
+
+		const taskId = mediaTaskId('transcription', mediaId);
+		mediaTasks.start({ id: taskId, kind: 'transcription', mediaId, label: 'voice.wav' });
+		expect((await expectRejected('media.organizeFolder', { moves })).message).toContain(
+			'file_in_use'
+		);
+		mediaTasks.finish(taskId);
+		expect(await fileExists('inbox/voice.wav')).toBe(true);
+		expect(await fileExists('audio/voice.wav')).toBe(false);
+
+		expect((await runSingleCommand('media.organizeFolder', { moves })).completed).toBe(true);
+		expect(await fileExists('audio/voice.wav')).toBe(true);
+	});
+
+	it('continues a long folder import when the same call is repeated', async () => {
+		for (const name of ['a.png', 'b.png', 'c.png']) await writeFile(`day1/${name}`, pngBytes());
+		const first = await importFolderFiles(project.id, { path: 'day1', maxFiles: 2 });
+		trackMediaIds(first.imported.map((entry) => entry.media_id));
+		expect(first.imported.map((entry) => entry.path)).toEqual(['day1/a.png', 'day1/b.png']);
+		expect(first.truncated).toBe(true);
+		const second = await importFolderFiles(project.id, { path: 'day1', maxFiles: 2 });
+		trackMediaIds(second.imported.map((entry) => entry.media_id));
+		expect(second.imported).toHaveLength(3);
+		expect(second.truncated).toBeUndefined();
 	});
 
 	it('imports a whole folder with one broken file, returning good media_ids and per-path failures', async () => {

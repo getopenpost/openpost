@@ -62,6 +62,13 @@ export function startEditorExport(
 	return { ...job };
 }
 
+/** Whether an agent export still reads source files in this tab. */
+export function hasActiveEditorExport(): boolean {
+	return [...jobs.values()].some(
+		({ job }) => job.status === 'running' || job.status === 'cancelling'
+	);
+}
+
 function remainingSeconds(job: EditorExportJob): number | undefined {
 	if (job.status !== 'running' || job.progress < 0.01) return undefined;
 	const elapsed = (Date.now() - Date.parse(job.started_at)) / 1000;

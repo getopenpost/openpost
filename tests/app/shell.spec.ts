@@ -242,30 +242,28 @@ test.describe("chunk recovery navigation", () => {
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
     let failedAsset = "";
-    let failures = 0;
     let forgotNavigationCount = 0;
-    let lastFailedNavigation = 0;
     await page.route("**/forgot-password", async (route) => {
       if (route.request().isNavigationRequest()) forgotNavigationCount++;
       await route.continue();
     });
     await page.route("**/_app/immutable/nodes/*.js", async (route) => {
-      const pathname = new URL(route.request().url()).pathname;
-      if (
-        forgotNavigationCount > lastFailedNavigation &&
-        (!failedAsset || failedAsset === pathname)
-      ) {
-        failedAsset = pathname;
-        failures++;
-        lastFailedNavigation = forgotNavigationCount;
-        await route.abort("failed");
-        return;
+      const request = route.request();
+      const pathname = new URL(request.url()).pathname;
+      // Pages preload these files, so an import can follow a dropped preload: drop both.
+      // Recovery then asks with fetch whether the server still has the file, and it does.
+      if (forgotNavigationCount > 0 && request.resourceType() !== "fetch") {
+        failedAsset ||= pathname;
+        if (failedAsset === pathname) {
+          await route.abort("failed");
+          return;
+        }
       }
       await route.continue();
     });
 
     await page.goto("/forgot-password");
-    await expect.poll(() => failures, { timeout: 15_000 }).toBe(4);
+    await expect.poll(() => forgotNavigationCount, { timeout: 15_000 }).toBe(4);
     await expect(
       page.getByRole("heading", { name: /^(OpenPost could not show this page|Internal Error)$/ }),
     ).toBeVisible({ timeout: 30_000 });

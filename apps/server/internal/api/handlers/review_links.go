@@ -342,7 +342,7 @@ func (h *PublicationHandler) decideReviewLinkTx(ctx context.Context, tx bun.Tx, 
 		if outcome != reviewDecisionRecorded {
 			continue
 		}
-		approvedByAuthor[response.RequestedBy] = append(approvedByAuthor[response.RequestedBy], response.PublicationReview.ID)
+		approvedByAuthor[response.RequestedBy] = append(approvedByAuthor[response.RequestedBy], response.ID)
 		if err := reviewlinks.Record(ctx, tx, reviewlinks.Event{LinkID: link.ID, WorkspaceID: link.WorkspaceID, Action: decision, PublicationID: postID, ReviewID: item.ReviewID, Epoch: item.Epoch, TypedName: name}); err != nil {
 			return nil, err
 		}

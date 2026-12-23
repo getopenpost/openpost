@@ -6426,7 +6426,6 @@
 	"workflows_invalid_variable": "Esta variable no está disponible: {reference}",
 	"workflows_invalid_syntax": "Escribe el nombre del paso y el campo separados por un punto entre las llaves de la variable.",
 	"workflows_no_output": "Ejecuta o prueba este nodo para ver su salida.",
-	"workflows_input_help": "Arrastra un campo a una entrada de texto o elige «Insertar variable».",
 	"workflows_no_match": "No hay nodos coincidentes. Prueba otra búsqueda.",
 	"workflows_flow_group": "Flujo",
 	"workflows_data": "Datos",

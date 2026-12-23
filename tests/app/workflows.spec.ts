@@ -315,14 +315,14 @@ test.describe("workflows", () => {
     await expect(page.getByLabel("Personal access token", { exact: true })).toHaveCount(0);
   });
 
-  test("step settings sit beside the canvas, expand on demand and become a drawer on phones", async ({
+  test("a step opens in a workspace where values are dragged, tested and followed", async ({
     page,
   }) => {
     const { token, workspace } = await openWorkflows(page);
     const created = await page.request.post(`/api/v1/workflows?workspace_id=${workspace.id}`, {
       headers: { Authorization: `Bearer ${token}` },
       data: {
-        name: "Beside the canvas",
+        name: "Three panes",
         description: "",
         expected_revision: 0,
         definition: {
@@ -331,53 +331,60 @@ test.describe("workflows", () => {
           steps: [
             {
               id: "shape",
-              kind: "code",
-              name: "Shape items",
-              inputs: { data: { literal: [] }, code: { literal: "return input;" } },
+              kind: "text",
+              name: "Trim it",
+              inputs: { text: { literal: "New: " }, operation: { literal: "trim" } },
             },
             { id: "pause", kind: "wait", name: "Cool off", inputs: { minutes: { literal: 5 } } },
           ],
         },
       },
     });
-    expect(created.ok()).toBeTruthy();
+    expect(created.ok(), await created.text()).toBeTruthy();
     const workflow = await created.json();
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/workflows/${workflow.id}`);
-    const wait = page.getByRole("button", { name: /^Cool off / });
-    const code = page.getByRole("button", { name: "Shape items JavaScript", exact: true });
-    await wait.click();
-    const settings = page.locator("[data-workflow-inspector]");
-    await expect(page.getByRole("region", { name: "Cool off", exact: true })).toBeVisible();
+    const trim = page.getByRole("button", { name: /^Trim it / });
+    await trim.click();
+    const dialog = page.getByRole("dialog", { name: "Trim it", exact: true });
+    const input = dialog.getByRole("region", { name: "Input", exact: true });
+    const output = dialog.getByRole("region", { name: "Output", exact: true });
+    await expect(input).toBeVisible();
+    await expect(output).toBeVisible();
+    // The value lands where it is dropped, as a chip.
+    const text = dialog.getByLabel("Text", { exact: true });
+    await input
+      .locator('[data-variable="source.title"]')
+      .dragTo(text, { targetPosition: { x: 200, y: 20 } });
+    await expect(text.locator(".workflow-token")).toHaveText("Source: title");
+    await expect(dialog.getByText("New: A new release", { exact: true })).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(output.getByText("New: A new release", { exact: true })).toBeVisible({
+      timeout: 30000,
+    });
+    await dialog.getByRole("button", { name: "Next step: Cool off", exact: true }).click();
+    const wait = page.getByRole("dialog", { name: "Cool off", exact: true });
+    await expect(
+      wait
+        .getByRole("region", { name: "Input", exact: true })
+        .getByText("New: A new release", { exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("Alt+ArrowLeft");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(settings.getByRole("button", { name: "Expand", exact: true })).toHaveCount(0);
-    // The step it describes is not left underneath it.
-    await expect
-      .poll(async () => {
-        const [step, panel] = [await wait.boundingBox(), await settings.boundingBox()];
-        return step && panel ? step.x + step.width <= panel.x : false;
-      })
-      .toBe(true);
-    // The canvas stays live: another step swaps the content without closing the panel.
-    await code.click();
-    await expect(page.getByRole("region", { name: "Shape items", exact: true })).toBeVisible();
-    await settings.getByRole("button", { name: "Expand", exact: true }).click();
-    const wide = page.getByRole("dialog");
-    await expect(wide.getByRole("region", { name: "Input", exact: true })).toBeVisible();
-    await expect(wide.getByRole("region", { name: "Output", exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(wide).toHaveCount(0);
-    await expect(settings.getByRole("button", { name: "Expand", exact: true })).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(settings).toHaveCount(0);
-    await expect(code).toBeFocused();
+    await expect(trim).toBeFocused();
+    // On a phone it is one pane at a time.
     await page.setViewportSize({ width: 390, height: 780 });
-    await code.focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("dialog", { name: "Shape items", exact: true })).toBeVisible();
+    await expect(text).toBeVisible();
+    await expect(input).toBeHidden();
+    await dialog.getByRole("button", { name: "Input", exact: true }).click();
+    await expect(input).toBeVisible();
+    await expect(text).toBeHidden();
     await page.keyboard.press("Escape");
-    await expect(settings).toHaveCount(0);
-    await expect(code).toBeFocused();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(trim).toBeFocused();
   });
 
   test("canvas shortcuts undo and redo without stealing text history", async ({ page }) => {

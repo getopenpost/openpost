@@ -6426,7 +6426,6 @@
 	"workflows_invalid_variable": "Cette variable n’est pas disponible : {reference}",
 	"workflows_invalid_syntax": "Indiquez le nom de l’étape et le champ, séparés par un point, entre les accolades de la variable.",
 	"workflows_no_output": "Exécutez ou testez ce nœud pour voir sa sortie.",
-	"workflows_input_help": "Glissez un champ dans une zone de texte ou choisissez « Insérer une variable ».",
 	"workflows_no_match": "Aucun nœud correspondant. Essayez une autre recherche.",
 	"workflows_flow_group": "Logique",
 	"workflows_data": "Données",

@@ -38,23 +38,31 @@ export function writeCanvasPositions(
 	}
 }
 
-const STEP_DATA_KEY = 'openpost-workflow-step-data';
+const PANES_KEY = 'openpost-workflow-step-panes';
+const panesSchema = z.object({
+	input: z.number().min(0.1).max(0.85),
+	output: z.number().min(0.1).max(0.85),
+	/** A trigger has no input, so its test data gets more room. */
+	trigger: z.number().min(0.1).max(0.85)
+});
+/** How much of the step workspace each side takes, as a fraction of its width. */
+export type StepPanes = z.infer<typeof panesSchema>;
+export const DEFAULT_PANES: StepPanes = { input: 0.29, output: 0.31, trigger: 0.5 };
 
-/** Whether the data under a step's settings stays open, remembered on this device. */
-export function readStepDataOpen(): boolean {
-	if (!browser) return false;
+export function readStepPanes(): StepPanes {
+	if (!browser) return DEFAULT_PANES;
 	try {
-		return localStorage.getItem(STEP_DATA_KEY) === 'open';
+		return panesSchema.parse(JSON.parse(localStorage.getItem(PANES_KEY) ?? ''));
 	} catch {
-		return false;
+		return DEFAULT_PANES;
 	}
 }
 
-export function writeStepDataOpen(open: boolean): void {
+export function writeStepPanes(panes: StepPanes): void {
 	if (!browser) return;
 	try {
-		localStorage.setItem(STEP_DATA_KEY, open ? 'open' : 'closed');
+		localStorage.setItem(PANES_KEY, JSON.stringify(panes));
 	} catch {
-		// A blocked browser store only loses the preference.
+		// A blocked browser store only loses the widths.
 	}
 }

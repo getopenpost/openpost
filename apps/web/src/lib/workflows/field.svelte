@@ -134,7 +134,10 @@
 			{readonly}
 			{references}
 			{code}
-			variableInsertion={json && /^\s*(\[\s*\]|\{\s*\})\s*$/.test(text) ? 'replace' : 'selection'}
+			variableInsertion={numeric ||
+			(json && (wholeReferenceToken(text.trim()) || /^\s*(\[\s*\]|\{\s*\})\s*$/.test(text)))
+				? 'replace'
+				: 'selection'}
 			multiline={multiline || json}
 			{placeholder}
 			invalid={Boolean(issue)}

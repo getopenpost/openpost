@@ -9,8 +9,8 @@ Open a workflow and select a node to configure it. Changes save automatically; *
 <Screenshot
   src="/docs/assets/screenshots/workflows-node-light.webp"
   darkSrc="/docs/assets/screenshots/workflows-node-dark.webp"
-  alt="The node editor with input schema, post text fields with Insert variable, a preview, and destinations."
-  caption="Select a node to edit its fields, insert variables, and check the preview."
+  alt="An open step with its input on the left, post text, a preview and destinations in the middle, and its output on the right."
+  caption="A step shows its input, settings, and output together."
 />
 
 ## Add and arrange steps
@@ -19,9 +19,23 @@ Open a workflow and select a node to configure it. Changes save automatically; *
 - Select **Recipes** to insert connected steps, such as AI writing with review or review with scheduling. You can edit each inserted step.
 - Select **Organize** to tidy the canvas without changing execution order.
 - Right-click a node, or focus it and press Shift+F10, to configure, duplicate, delete, or add a step after it.
-- Rename a step in its configuration header.
+- Rename a step at the top of its settings.
 
-Select a step to open it beside the canvas. Select another step to switch, or press Esc to close it. Open **Data** at the bottom to see the step's input and output. Code, HTTP, and AI steps have **Expand** for a full view. On a phone, the step opens as a drawer.
+## Work on a step
+
+Select a step to open it. Press Esc to go back to the canvas.
+
+- **Input** lists the values from the trigger and earlier steps. [Press or drag a value](/workflows/variables) to use it in a setting.
+- The settings are in the middle. **Preview with current data** shows the text with its values filled in.
+- **Output** shows what the step gave, when it ran, and how long it took.
+
+Select **Test this step** to run only that step. Steps that change posts, wait, or read metrics have **Run preview** instead, which runs the whole workflow with sample outputs. Each step keeps its last result, so test steps in order to fill the next step's input.
+
+The bar at the top shows the steps before and after. Select one to move to it. A branch shows a path for each choice, and **Add step** where a path has no next step.
+
+Drag the lines between the panes to resize them. In a narrow window, input and output share one pane. On a phone, switch between **Input**, **Settings**, and **Output**.
+
+To change the example the workflow is tested with, open the trigger or select **Test data** on the canvas.
 
 Publish again to apply draft changes to future automatic runs. Existing runs keep the definition they started with.
 
@@ -42,10 +56,14 @@ Text equality is exact. Number and boolean comparisons accept values such as `10
 | Action                   | Shortcut               |
 | ------------------------ | ---------------------- |
 | Open a focused node      | Enter                  |
+| Test the open step       | Ctrl+Enter             |
+| Go to the step before    | Alt+Left               |
+| Go to the step after     | Alt+Right              |
+| Close the open step      | Esc                    |
 | Undo                     | Ctrl+Z                 |
 | Redo                     | Ctrl+Shift+Z or Ctrl+Y |
 | Save                     | Ctrl+S                 |
 | Duplicate a focused node | Ctrl+D                 |
 | Delete a focused node    | Delete or Backspace    |
 
-On macOS, use Command instead of Ctrl. Inside a text field, undo and redo affect that field.
+On macOS, use Command instead of Ctrl and Option instead of Alt. Inside a text field, undo and redo affect that field, and on macOS Option with an arrow key moves the cursor by a word.

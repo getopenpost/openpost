@@ -6426,7 +6426,6 @@
 	"workflows_invalid_variable": "此变量不可用：{reference}",
 	"workflows_invalid_syntax": "在变量花括号内输入步骤名和字段名，用点号分隔。",
 	"workflows_no_output": "运行或测试此节点以查看输出。",
-	"workflows_input_help": "将字段拖入文本输入框，或选择“插入变量”。",
 	"workflows_no_match": "没有匹配的节点，请尝试其他搜索词。",
 	"workflows_flow_group": "流程",
 	"workflows_data": "数据",

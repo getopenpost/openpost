@@ -107,7 +107,7 @@
 								data-post-open
 								dir="auto"
 								class={[
-									'w-full text-start [overflow-wrap:anywhere] whitespace-pre-line outline-none after:absolute after:inset-0',
+									'w-full text-ui-start [overflow-wrap:anywhere] whitespace-pre-line outline-none after:absolute after:inset-0',
 									picture
 										? 'line-clamp-3 text-sm leading-6'
 										: 'line-clamp-8 text-base leading-7 font-medium',

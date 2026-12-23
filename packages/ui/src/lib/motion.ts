@@ -29,11 +29,22 @@ export function glide({
 }: GlideOptions = {}): Attachment<HTMLElement> {
   return (list) => {
     let selected = list.querySelector<HTMLElement>(SELECTED);
+    // On a narrow screen the row scrolls, and the open tab can start past its edge.
+    const reveal = (item: HTMLElement) => {
+      const row = list.getBoundingClientRect();
+      const tab = item.getBoundingClientRect();
+      if (tab.left < row.left) list.scrollLeft -= row.left - tab.left + 24;
+      else if (tab.right > row.right) list.scrollLeft += tab.right - row.right + 24;
+    };
+    const opening = requestAnimationFrame(() => {
+      if (selected) reveal(selected);
+    });
     const follow = () => {
       const next = list.querySelector<HTMLElement>(SELECTED);
       const previous = selected;
       if (!next || next === previous) return;
       selected = next;
+      reveal(next);
       if (!previous?.isConnected || reducedMotion() || (within && !list.closest(within))) return;
       const from = previous.getBoundingClientRect();
       const to = next.getBoundingClientRect();
@@ -58,7 +69,10 @@ export function glide({
       childList: true,
       subtree: true,
     });
-    return () => observer.disconnect();
+    return () => {
+      cancelAnimationFrame(opening);
+      observer.disconnect();
+    };
   };
 }
 

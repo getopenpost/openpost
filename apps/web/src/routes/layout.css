@@ -226,6 +226,17 @@
  * Arabic letters join, so tracking utilities would break words apart. The
  * interface language sets :lang(ar); authored text keeps its own spacing.
  */
+/*
+ * Authored names and titles carry dir="auto" so a cut keeps their beginning.
+ * This lines them up with the interface instead of with their own language.
+ */
+@utility text-ui-start {
+	text-align: left;
+	:root[dir='rtl'] & {
+		text-align: right;
+	}
+}
+
 @layer utilities {
 	:root:lang(ar) :is(body, body *):not([dir='ltr'], [dir='ltr'] *) {
 		letter-spacing: normal;

@@ -69,10 +69,19 @@
 </header>
 
 <style>
+	/* The row breaks before a word does, so enlarged text keeps both the title and its actions. */
 	.page-header-inline {
-		flex-direction: row;
+		flex-flow: row wrap;
 		align-items: center;
 		justify-content: space-between;
+	}
+	.page-header-inline > :first-child {
+		flex: 1 1 min-content;
+		min-width: min-content;
+		max-width: 100%;
+	}
+	.page-header-inline:has(> .page-header-views) > :first-child {
+		flex-grow: 0;
 	}
 	.page-header-inline .page-header-actions {
 		width: auto;

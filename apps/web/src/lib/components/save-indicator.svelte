@@ -39,21 +39,24 @@
 </script>
 
 {#if failed && !saving}
-	<Button
-		type="button"
-		variant="ghost"
-		size="sm"
-		class={cn(
-			'min-w-0 gap-1.5 px-2 text-xs text-action-destructive-foreground hover:text-action-destructive-foreground pointer-coarse:h-11',
-			className
-		)}
-		onclick={onRetry}
-		data-testid={testId}
-		data-state={state}
-	>
-		<ProtectedIcon icon="warning" class="size-3.5 shrink-0" />
-		<span class="truncate" role="status">{failedLabel}</span>
-	</Button>
+	<!-- The live region goes around the button: inside it, the button would lose its name. -->
+	<span class="contents" role="status">
+		<Button
+			type="button"
+			variant="ghost"
+			size="sm"
+			class={cn(
+				'min-w-0 gap-1.5 px-2 text-xs text-action-destructive-foreground hover:text-action-destructive-foreground pointer-coarse:h-11',
+				className
+			)}
+			onclick={onRetry}
+			data-testid={testId}
+			data-state={state}
+		>
+			<ProtectedIcon icon="warning" class="size-3.5 shrink-0" />
+			<span class="truncate">{failedLabel}</span>
+		</Button>
+	</span>
 {:else}
 	<Tip label={iconOnly ? (saving ? savingLabel : saved ? savedLabel : '') : ''}>
 		{#snippet trigger(tipProps)}

@@ -7,3 +7,9 @@
 - The composer stays in place while its accounts load.
 - Pressing ⌘K or Ctrl+K right after opening OpenPost opens the search instead of the browser's address bar.
 - Posts keeps its view switch in one place across List, Grid and Calendar on phones.
+- Analytics says plainly that your numbers have not arrived yet, instead of showing an empty chart.
+- Calendar opens on the workspace you are in. Choose All workspaces in Filters to see the others.
+- X posts over 280 characters now warn that only Premium accounts can publish them when the account connects through Zernio.
+- A scheduled post keeps its full date in view in the composer on phones.
+- Page titles and buttons stay whole with larger text on small screens, and the open tab is always in view.
+- Long names keep their beginning when OpenPost is in Arabic.

@@ -36,7 +36,7 @@
 	import type { Snippet } from 'svelte';
 	import { isAbortError } from '#lib/errors.ts';
 	import EditorColorMagnifier from '@openpost/ui/components/editor-color-magnifier';
-	import { onDestroy, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import type {
@@ -66,8 +66,13 @@
 	import ActivityReviewSheet from './demo/activity-review-sheet.svelte';
 	import { demoSession } from '../demo/session.svelte.ts';
 	import { demoFrame } from '../demo/demo-frame.ts';
+	import type { MediaMetadata } from '@openpost/editor-shared/media';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
-	import { getMediaObjectUrl, revokeMediaObjectUrl } from '#lib/video-editor/media/media-source.ts';
+	import {
+		getMediaObjectUrl,
+		releaseStaleMediaObjectUrl,
+		revokeMediaObjectUrl
+	} from '#lib/video-editor/media/media-source.ts';
 	import {
 		getAutomaticProxy,
 		shouldUseAutomaticProxy
@@ -237,6 +242,8 @@
 	);
 	let urls = $state.raw<Record<string, string>>({});
 	const requestedMediaIds = new Set<string>();
+	/** The media record each URL was requested for. A moved or relinked file replaces the record. */
+	const urlSources = new Map<string, MediaMetadata>();
 	let proxyUrls = $state.raw<Record<string, string>>({});
 	let proxyBlobs = $state.raw<Record<string, Blob>>({});
 	let proxyProgress = $state.raw<Record<string, number>>({});
@@ -564,14 +571,27 @@
 
 	$effect(() => {
 		for (const media of mediaPool.mediaList) {
-			if (urls[media.id]) continue;
+			if (urls[media.id] && urlSources.get(media.id) === media) continue;
 			requestedMediaIds.add(media.id);
+			urlSources.set(media.id, media);
 			void getMediaObjectUrl(media)
-				.then((url) => {
-					if (destroyed) return;
+				.then(async (url) => {
+					if (destroyed || urlSources.get(media.id) !== media) {
+						releaseStaleMediaObjectUrl(media.id, url);
+						return;
+					}
+					const previous = urls[media.id];
+					if (previous === url) return;
 					urls = { ...urls, [media.id]: url };
+					if (!previous) return;
+					// The layers switch to the new URL first, so nothing plays from the old one.
+					await tick();
+					releasePooledVideosForUrl(previous);
+					releaseStaleMediaObjectUrl(media.id, previous);
 				})
-				.catch(() => undefined);
+				.catch(() => {
+					if (urlSources.get(media.id) === media) urlSources.delete(media.id);
+				});
 		}
 	});
 

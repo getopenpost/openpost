@@ -31,6 +31,7 @@
 	import CommentCampaignSetup from '#lib/workflows/comment-campaign-setup.svelte';
 	import RunInspector from '#lib/workflows/run-inspector.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
+	import EmptyPicture from '#lib/components/empty-picture.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import AppToast from '#lib/components/app-toast.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -228,6 +229,8 @@
 		const index = firstTemplates.indexOf(id);
 		return index < 0 ? firstTemplates.length : index;
 	}
+	const orderedTemplates = () =>
+		templates().toSorted((a, b) => templateOrder(a.id) - templateOrder(b.id));
 	let runList = $state<HTMLDivElement | null>(null);
 	async function returnToRuns(event: MouseEvent) {
 		const action = event.currentTarget;
@@ -346,12 +349,37 @@
 					canManage={workspaceCtx.currentWorkspace?.role === 'admin'}
 					{runHref}
 				/>
-			{:else if workflowsQuery.isSuccess && repostsQuery.isSuccess}<EmptyState
+			{:else if workflowsQuery.isSuccess && repostsQuery.isSuccess}
+				<EmptyState
 					themeIconRole="repeat"
 					title={m.workflows_no_workflows()}
-					actionLabel={m.common_start_from_a_template()}
-					onAction={() => goto('/workflows?tab=templates')}
-				/>{/if}
+					description={m.workflows_empty_body()}
+				>
+					{#snippet picture()}<EmptyPicture of="automations" />{/snippet}
+				</EmptyState>
+				<section class="space-y-3" aria-labelledby="starter-templates">
+					<div class="flex items-center justify-between gap-3">
+						<h2 id="starter-templates" class="text-sm font-medium">
+							{m.common_start_from_a_template()}
+						</h2>
+						<Button
+							variant="ghost"
+							size="sm"
+							class="-me-3"
+							href={resolveAppPath('/workflows?tab=templates')}>{m.sidebar_view_all()}</Button
+						>
+					</div>
+					<div class="grid gap-3 md:grid-cols-3">
+						{#each orderedTemplates().slice(0, 3) as template (template.id)}{@render card(
+								template.id,
+								template.name,
+								template.description,
+								template.definition,
+								() => (setupTemplate = template)
+							)}{/each}
+					</div>
+				</section>
+			{/if}
 		{:else if tab === 'templates'}
 			{#if replyTemplate}{#key replyTemplate}<CommentCampaignSetup
 						template={replyTemplate}
@@ -363,7 +391,7 @@
 					/>
 				{/key}
 			{:else}
-				{@const all = templates().toSorted((a, b) => templateOrder(a.id) - templateOrder(b.id))}
+				{@const all = orderedTemplates()}
 				{#each [{ id: 'publishing', label: m.notifications_group_publishing(), items: all.filter((item) => item.definition.source.kind !== 'comment_received') }, { id: 'replies', label: m.workflows_template_group_replies(), items: all.filter((item) => item.definition.source.kind === 'comment_received') }] as group (group.id)}
 					<section class="space-y-3" aria-labelledby={`templates-${group.id}`}>
 						<h2 id={`templates-${group.id}`} class="text-sm font-medium text-muted-foreground">

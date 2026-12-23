@@ -9,6 +9,7 @@
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import CopyButton from '#lib/components/copy-button.svelte';
+	import EmptyPicture from '#lib/components/empty-picture.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { filterChip } from '#lib/components/filter-chip.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -428,7 +429,9 @@
 					? m.settings_sso_add_domain()
 					: undefined}
 				onAction={() => (domainsOpen = true)}
-			/>
+			>
+				{#snippet picture()}<EmptyPicture of="links" />{/snippet}
+			</EmptyState>
 		{:else}
 			<EmptyState
 				themeIconRole="link"
@@ -437,7 +440,9 @@
 				description={m.links_empty_body()}
 				actionLabel={canEdit ? m.links_new() : undefined}
 				onAction={() => edit()}
-			/>
+			>
+				{#snippet picture()}<EmptyPicture of="links" />{/snippet}
+			</EmptyState>
 		{/if}
 	{/if}
 </PageContainer>

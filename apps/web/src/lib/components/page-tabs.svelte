@@ -3,7 +3,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { formatUnreadBadge } from '#lib/query/inbox.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { glide } from '@openpost/ui/motion';
+	import { glide, segments } from '@openpost/ui/motion';
 
 	interface PageTab {
 		id: T;
@@ -37,8 +37,10 @@
 	aria-label={label}
 	data-testid={testId}
 	data-slot="tabs-list"
-	class="flex w-fit max-w-full min-w-0 gap-1 overflow-x-auto rounded-lg bg-navigation-hover p-[3px]"
+	data-segments={label}
+	class="segments flex w-fit max-w-full min-w-0 gap-1 overflow-x-auto rounded-lg bg-navigation-hover p-[3px]"
 	{@attach glide({ within: '[data-theme-tabs="underline"]', name: label })}
+	{@attach segments}
 >
 	{#each tabs as tab (tab.id)}
 		<a

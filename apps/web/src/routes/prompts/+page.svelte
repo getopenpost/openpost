@@ -303,7 +303,6 @@
 
 <PageContainer
 	title={m.sidebar_prompts()}
-	description={m.prompts_choose_to_start()}
 	loading={routeLoading}
 	loadingMessage={m.common_loading()}
 	headerActionLayout="inline"
@@ -561,7 +560,7 @@
 							{m.prompts_example_preview_hint()}
 						</p>
 					</div>
-					<Dialog.Footer class="sm:items-center">
+					<Dialog.Footer>
 						<Select.Root
 							type="single"
 							value={newPromptCategory}

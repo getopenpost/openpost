@@ -17,7 +17,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import type { ThemeIconRole } from '@openpost/ui/themes/index';
+	import NavigationCount from './navigation-count.svelte';
+	import { createNavigationCounts } from '#lib/query/navigation-counts.svelte.ts';
+	import { navigationIcon, navigationLabel } from '#lib/navigation-presentation.ts';
 	import MobileMoreMenu from './mobile-more-menu.svelte';
 	import { publicationView } from '#lib/stores/publication-view.svelte.ts';
 
@@ -49,43 +51,10 @@
 			moreMenuContent.focus({ preventScroll: true });
 		}
 	}
+	const counts = createNavigationCounts();
+	// Automations is the one destination behind More that can wait for someone.
+	const behindMore = $derived(confined ? 0 : counts.count('workflows'));
 	const pathname = $derived(String(page.url.pathname));
-
-	function iconFor(id: (typeof items)[number]['id']): ThemeIconRole {
-		switch (id) {
-			case 'analytics':
-				return 'analytics';
-			case 'communications':
-				return 'communications';
-			case 'today':
-				return 'home';
-			case 'publications':
-				return 'publications';
-			case 'review':
-				return 'check';
-			default:
-				return 'add';
-		}
-	}
-
-	function labelFor(id: (typeof items)[number]['id']) {
-		switch (id) {
-			case 'analytics':
-				return m.common_analytics();
-			case 'new':
-				return m.sidebar_new();
-			case 'communications':
-				return m.common_inbox();
-			case 'today':
-				return m.common_today();
-			case 'publications':
-				return m.common_posts();
-			case 'review':
-				return m.nav_review();
-			default:
-				return '';
-		}
-	}
 
 	const moreActive = $derived(isMoreNavigationRoute(pathname, items));
 
@@ -103,7 +72,7 @@
 >
 	<ul class="grid min-h-[calc(var(--mobile-bottom-nav-height)-0.6rem)] grid-flow-col gap-0.5">
 		{#each items as item (item.id)}
-			{@const icon = iconFor(item.id)}
+			{@const count = counts.count(item.id)}
 			{@const active = isNavigationItemActive(item, pathname)}
 			<li class="min-w-[44px]">
 				{#if item.id === 'new'}
@@ -115,7 +84,7 @@
 					>
 						<ThemeIcon role="add" class="size-5" />
 						<span dir="auto" class="max-w-full truncate text-xs leading-none font-medium"
-							>{labelFor(item.id)}</span
+							>{m.sidebar_new()}</span
 						>
 					</button>
 				{:else}
@@ -129,10 +98,14 @@
 							active ? 'text-foreground' : 'text-muted-foreground'
 						]}
 						aria-current={active ? 'page' : undefined}
+						aria-label={count ? counts.label(item.id) : undefined}
 					>
-						<ThemeIcon role={icon} class="size-5" />
+						<span class="relative inline-flex">
+							<ThemeIcon role={navigationIcon(item.id)} class="size-5" />
+							<NavigationCount {count} />
+						</span>
 						<span dir="auto" class="max-w-full truncate text-xs leading-none font-medium"
-							>{labelFor(item.id)}</span
+							>{navigationLabel(item.id)}</span
 						>
 					</a>
 				{/if}
@@ -152,8 +125,14 @@
 								moreActive ? 'text-foreground' : 'text-muted-foreground'
 							]}
 							aria-current={moreActive ? 'page' : undefined}
+							aria-label={behindMore
+								? m.nav_waiting_label({ label: m.sidebar_more(), count: behindMore })
+								: undefined}
 						>
-							<ThemeIcon role="menu" class="size-5" />
+							<span class="relative inline-flex">
+								<ThemeIcon role="menu" class="size-5" />
+								<NavigationCount count={behindMore} />
+							</span>
 							<span dir="auto" class="max-w-full truncate text-xs leading-none font-medium"
 								>{m.sidebar_more()}</span
 							>
@@ -168,6 +147,7 @@
 					}}
 				>
 					<MobileMoreMenu
+						{counts}
 						onNavigate={() => {
 							moreMenuOpen = false;
 						}}

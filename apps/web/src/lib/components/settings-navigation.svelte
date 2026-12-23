@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { Input } from '@openpost/ui/components/input';
@@ -95,7 +96,7 @@
 				: 'min-h-8 rounded-md px-2.5 [@media(pointer:coarse)]:min-h-11',
 			layout === 'rail' &&
 				(active === destination.id
-					? 'bg-navigation-active font-medium text-navigation-active-foreground'
+					? 'font-medium text-navigation-active-foreground'
 					: 'text-muted-foreground hover:bg-navigation-hover/50 hover:text-foreground')
 		]}
 		aria-current={layout === 'rail' && active === destination.id ? 'page' : undefined}
@@ -172,7 +173,10 @@
 			{:else}
 				<nav
 					aria-label={m.settings_groups_label()}
-					class={layout === 'rail' ? 'space-y-4' : 'space-y-6'}
+					class={layout === 'rail'
+						? 'segments space-y-4 [--thumb-fill:var(--navigation-active)] [--thumb-shadow:none]'
+						: 'space-y-6'}
+					{@attach layout === 'rail' && segments}
 				>
 					{#each visibleGroups as group (group.id)}
 						<div>

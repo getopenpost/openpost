@@ -119,10 +119,11 @@ describe('publication occurrence selection', () => {
 			publication: {
 				status: 'failed',
 				scheduled_at: '2026-10-18T10:00:00Z',
+				actual_run_at: '2026-10-18T10:07:00Z',
 				created_at: '2026-10-18T08:00:00Z'
 			},
-			occurrence: null,
-			activity: '2026-10-18T10:00:00Z'
+			occurrence: '2026-10-18T10:00:00Z',
+			activity: '2026-10-18T10:07:00Z'
 		}
 	])('status $status', ({ publication, occurrence, activity }) => {
 		it('maps the calendar occurrence', () => {

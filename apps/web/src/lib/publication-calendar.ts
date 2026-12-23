@@ -17,22 +17,23 @@ export interface CalendarPublication {
  *   is missing (a queued retry can carry a stale previous-run timestamp, so
  *   `actual_run_at` is never used here).
  * - `published` returns the recorded run, falling back down the chain.
- * - Every other status (`draft`, `ready`, `failed`, ...) returns null: the
- *   post has no calendar occurrence.
+ * - `failed` keeps the authored schedule: the post stays on the day it was
+ *   meant for, where someone will look for it.
+ * - Every other status (`draft`, `ready`, ...) returns null: the post has no
+ *   calendar occurrence.
  *
  * Server parity: `publicationCalendarOccurrenceSQL` in
  * `apps/server/internal/api/handlers/publication_list.go` (indexed by
  * `160_publication_calendar_lookup.sql`) is intentionally broader: its ELSE
  * branch returns `scheduled_at` for every non-published status, including
- * `ready` and `failed`, where this rule returns null. The difference is
- * latent today (`ready` is never written; the calendar index only covers
- * `scheduled`/`publishing`/`published`), but the SQL must stay hand-written
+ * `ready`, where this rule returns null. The difference is latent today
+ * (`ready` is never written), but the SQL must stay hand-written
  * for ordering and range filtering, never generated from this rule. Keep the
  * two aligned when statuses change.
  */
 export function publicationCalendarOccurrence(publication: CalendarPublication): string | null {
 	// Queued dispatch may be randomized; planned views retain the authored schedule.
-	if (publication.status === 'scheduled' || publication.status === 'publishing') {
+	if (['scheduled', 'publishing', 'failed'].includes(publication.status)) {
 		return publication.scheduled_at || null;
 	}
 	if (publication.status === 'published') {
@@ -57,7 +58,9 @@ export function publicationTentativeOccurrence(publication: CalendarPublication)
 }
 
 export function publicationActivityOccurrence(publication: CalendarPublication): string {
-	const planned = publicationCalendarOccurrence(publication);
+	// Activity lists show when a failed post was tried, not when it was planned.
+	const planned =
+		publication.status === 'failed' ? null : publicationCalendarOccurrence(publication);
 	if (planned) return planned;
 	if (publication.status === 'scheduled' || publication.status === 'publishing') {
 		// A queued retry can carry a stale previous-run timestamp with no authored

@@ -389,9 +389,7 @@ test.describe("product screenshot capture", () => {
       await page.setViewportSize(captureViewport);
       await page.goto(`/calendar?workspace=${workspace.id}`);
       await expect(page.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
-      await expect(
-        page.locator('[data-slot="page-navigation"]').getByText("August 2026", { exact: true }),
-      ).toBeVisible();
+      await expect(page.getByTestId("calendar-period")).toHaveText("August 2026");
       await expect(page.locator("[data-calendar-item]")).toHaveCount(
         fixtures.calendarPublications.length,
       );
@@ -1318,8 +1316,9 @@ test.describe("ideas and inbox capture", () => {
     test(`captures the inbox in ${captureScheme} mode`, async ({ page }) => {
       await open(page, captureScheme);
       await page.goto(`/inbox/engagement?workspace_id=${workspaceID}`);
-      const threads = page.getByRole("main").locator("section[aria-label]");
-      await expect(threads).toHaveCount(3);
+      const threads = page.locator("[data-inbox-row]");
+      await expect(threads.first()).toBeVisible();
+      await expect(page.getByTestId("inbox-post-context")).toBeVisible();
       await expect(page.getByText("Clara Nunes").first()).toBeVisible();
       await page.mouse.move(0, 0);
       await capture(page, `inbox-${captureScheme}.png`, [

@@ -1,17 +1,11 @@
-import { CalendarDate } from '@internationalized/date';
+import type { CalendarDate } from '@internationalized/date';
 
-export function calendarDate(date: Date) {
-	return new CalendarDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
-}
-
-export function calendarRequestRange(first: Date, last: Date, timeZone: string) {
-	const start = calendarDate(first);
-	const end = calendarDate(last);
+export function calendarRequestRange(first: CalendarDate, last: CalendarDate, timeZone: string) {
 	// A day can start after midnight when the workspace clock jumps forward.
 	return {
-		from: start.toDate(timeZone).toISOString(),
-		before: end.add({ days: 1 }).toDate(timeZone).toISOString(),
-		firstKey: start.toString(),
-		lastKey: end.toString()
+		from: first.toDate(timeZone).toISOString(),
+		before: last.add({ days: 1 }).toDate(timeZone).toISOString(),
+		firstKey: first.toString(),
+		lastKey: last.toString()
 	};
 }

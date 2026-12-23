@@ -10,8 +10,8 @@ const viewports = [
 ];
 
 async function seed(page: Page, request: Parameters<typeof registerUser>[0]) {
-  const auth = await registerUser(request, `inbox-grouping-${randomUUID()}@example.com`);
-  const workspace = await createWorkspace(request, auth.token, "Inbox grouping");
+  const auth = await registerUser(request, `inbox-queue-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Inbox queue");
   // Two canonical publications share a title, so only the publication id can tell them apart.
   const launch = await createPublication(request, auth.token, workspace.id, TITLE);
   const repost = await createPublication(request, auth.token, workspace.id, TITLE);
@@ -72,7 +72,7 @@ async function seed(page: Page, request: Parameters<typeof registerUser>[0]) {
 }
 
 for (const viewport of viewports) {
-  test(`Inbox groups one publication across networks at ${viewport.name} width`, async ({
+  test(`Inbox shows the post and the account behind each comment at ${viewport.name} width`, async ({
     page,
     request,
   }) => {
@@ -99,80 +99,46 @@ for (const viewport of viewports) {
     });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/inbox/engagement");
-    const row = (id: string) => page.locator(`[data-engagement-id="${id}"]`);
-    await expect(row(c.repost)).toBeVisible();
+    const row = (id: string) => page.locator(`[data-inbox-row="${id}"]`);
+    const conversation = page.locator("[data-inbox-conversation]");
+    const wide = viewport.width >= 1024;
+    await expect(page.locator("[data-inbox-row]")).toHaveCount(4);
 
-    // One section and one heading per canonical publication, even when titles match.
-    await expect(page.getByRole("heading", { level: 2, name: TITLE, exact: true })).toHaveCount(2);
-    const sections = page.locator("section").filter({
-      has: page.getByRole("heading", { level: 2, name: TITLE, exact: true }),
-    });
-    await expect(sections).toHaveCount(2);
-    const launch = sections.filter({ has: row(c.shane) });
-    const repost = sections.filter({ has: row(c.repost) });
-    await expect(launch).toHaveCount(1);
-    await expect(repost).toHaveCount(1);
-    for (const id of [c.mathur, c.sudo, c.shane])
-      await expect(launch.locator(`[data-engagement-id="${id}"]`)).toHaveCount(1);
-    await expect(repost.locator("[data-engagement-id]")).toHaveCount(1);
-    await expect(launch.getByRole("heading", { level: 2 })).toHaveCount(1);
-    await expect(repost.getByRole("heading", { level: 2 })).toHaveCount(1);
-
-    // Both delivering accounts and their own provider links stay on the shared section.
-    await expect(launch).toContainText("rodrgds_threads");
-    await expect(launch).toContainText("rodrgds.bsky.social");
-    await expect(launch.getByRole("link", { name: "Open post on Threads" })).toHaveAttribute(
-      "href",
-      urls.launchThreads,
-    );
-    await expect(launch.getByRole("link", { name: "Open post on Bluesky" })).toHaveAttribute(
-      "href",
-      urls.launchBluesky,
-    );
-    await expect(repost.getByRole("link", { name: "Open post on Threads" })).toHaveAttribute(
+    // Two posts share a title, so the link proves which one a comment answers.
+    const open = async (id: string) => {
+      if (!wide && (await conversation.count()))
+        await conversation.getByRole("button", { name: "Back to inbox" }).click();
+      await row(id).click();
+      await expect(conversation.locator(`[data-engagement-id="${id}"]`)).toBeVisible();
+      await expect(conversation.getByTestId("inbox-post-context")).toContainText(TITLE);
+    };
+    await open(c.repost);
+    await expect(conversation.getByRole("link", { name: "Open post on Threads" })).toHaveAttribute(
       "href",
       urls.repostThreads,
     );
-    await expect(repost.getByRole("link", { name: /Open post on/ })).toHaveCount(1);
-    await expect(repost).not.toContainText("rodrgds.bsky.social");
+    await open(c.mathur);
+    await expect(conversation.getByRole("link", { name: "Open post on Threads" })).toHaveAttribute(
+      "href",
+      urls.launchThreads,
+    );
+    await expect(conversation).toContainText("Replying as @rodrgds_threads");
+    await open(c.shane);
+    await expect(conversation.getByRole("link", { name: "Open post on Bluesky" })).toHaveAttribute(
+      "href",
+      urls.launchBluesky,
+    );
 
-    // j walks the rows in reading order: the whole publication, then the next one.
-    const domOrder = await page
-      .locator("[data-engagement-id]")
-      .evaluateAll((rows) => rows.map((el) => el.getAttribute("data-engagement-id")));
-    expect(domOrder).toHaveLength(4);
-    expect(new Set(domOrder.slice(0, 3))).toEqual(new Set([c.mathur, c.sudo, c.shane]));
-    expect(domOrder[3]).toBe(c.repost);
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    const visited: string[] = [];
-    for (let step = 0; step < 4; step++) {
-      await page.keyboard.press("j");
-      const focused = page.locator("[data-engagement-id]:focus");
-      await expect(focused).toHaveCount(1);
-      visited.push((await focused.getAttribute("data-engagement-id")) ?? "");
-    }
-    expect(visited).toEqual(domOrder);
-
-    // Replying from the shared section uses the account that received the comment.
+    // The reply goes out from the account that received the comment, and a draft waits its turn.
     await row(c.shane).focus();
     await page.keyboard.press("r");
-    const shaneReply = row(c.shane).getByRole("textbox", {
-      name: "Write a reply…",
-      exact: true,
-    });
-    await expect(shaneReply).toBeFocused();
-    await expect(row(c.shane)).toContainText("Replying as @rodrgds.bsky.social");
-    await shaneReply.fill("Thanks Shane");
-    await expect(
-      row(c.shane).getByRole("button", { name: "Send reply", exact: true }),
-    ).toBeEnabled();
-    await page.keyboard.press("Escape");
-    await expect(row(c.shane)).toBeFocused();
-    await row(c.mathur).getByRole("button", { name: "Reply", exact: true }).click();
-    await expect(row(c.mathur)).toContainText("Replying as @rodrgds_threads");
-    await expect(row(c.mathur)).not.toContainText("rodrgds.bsky.social");
-    await row(c.mathur).getByRole("textbox").fill("Thanks for reading");
-    const send = row(c.mathur).getByRole("button", { name: "Send reply", exact: true });
+    const reply = conversation.getByRole("textbox", { name: "Write a reply…", exact: true });
+    const send = conversation.getByRole("button", { name: "Send reply", exact: true });
+    await expect(reply).toBeFocused();
+    await expect(conversation).toContainText("Replying as @rodrgds.bsky.social");
+    await expect(send).toBeDisabled();
+    await reply.fill("Thanks Shane");
+    await expect(send).toBeEnabled();
     await expect
       .poll(() =>
         send.evaluate((el) => {
@@ -181,14 +147,25 @@ for (const viewport of viewports) {
         }),
       )
       .toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(row(c.shane)).toBeFocused();
+    await open(c.mathur);
+    await expect(reply).toHaveValue("");
+    await open(c.shane);
+    await expect(reply).toHaveValue("Thanks Shane");
+    if (!wide) await conversation.getByRole("button", { name: "Back to inbox" }).click();
 
-    if (process.env.OPENPOST_CAPTURE_LINKS)
-      await page.screenshot({
-        path: `tmp/ux-review/inbox-grouping-${viewport.name}.png`,
-        fullPage: true,
-        animations: "disabled",
-      });
-    await row(c.mathur).getByRole("button", { name: "Cancel", exact: true }).click();
+    // j walks the rows in reading order.
+    const order = await page
+      .locator("[data-inbox-row]")
+      .evaluateAll((rows) => rows.map((el) => el.getAttribute("data-inbox-row")));
+    await row(order[0]!).focus();
+    if (wide) await row(order[0]!).click();
+    for (const id of order.slice(1)) {
+      await page.keyboard.press("j");
+      await expect(row(id!)).toBeFocused();
+      if (wide) await expect(conversation.locator(`[data-engagement-id="${id}"]`)).toBeVisible();
+    }
 
     // Follow-up is a third segment of the read switch, and exactly one segment is selected.
     const views = page.getByTestId("inbox-read-switch");
@@ -208,7 +185,7 @@ for (const viewport of viewports) {
     ).toBe(true);
     if (process.env.OPENPOST_CAPTURE_LINKS)
       await page.screenshot({
-        path: `tmp/ux-review/inbox-grouping-${viewport.name}-toolbar.png`,
+        path: `tmp/ux-review/inbox-queue-${viewport.name}-toolbar.png`,
         animations: "disabled",
       });
 

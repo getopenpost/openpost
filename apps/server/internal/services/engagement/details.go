@@ -14,10 +14,14 @@ import (
 type EngagementDetail struct {
 	Item    models.EngagementItem   `json:"item"`
 	Parents []models.EngagementItem `json:"parents"`
+	// Replies answer the item directly, oldest first.
+	Replies []models.EngagementItem `json:"replies"`
 }
 
+const maxDetailReplies = 50
+
 func (s *Service) GetEngagement(ctx context.Context, actor Actor, workspaceID, itemID string) (EngagementDetail, error) {
-	result := EngagementDetail{Parents: []models.EngagementItem{}}
+	result := EngagementDetail{Parents: []models.EngagementItem{}, Replies: []models.EngagementItem{}}
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead); err != nil {
 		return result, err
 	}
@@ -45,10 +49,21 @@ func (s *Service) GetEngagement(ctx context.Context, actor Actor, workspaceID, i
 		seen[parentID] = true
 		parentID = parent.ParentRemoteID
 	}
+	parentsEnd := len(all)
+	if result.Item.RemoteID != "" {
+		var replies []models.EngagementItem
+		if err := s.db.NewSelect().Model(&replies).
+			Where("workspace_id=? AND social_account_id=? AND parent_remote_id=? AND id<>?", workspaceID, result.Item.SocialAccountID, result.Item.RemoteID, itemID).
+			OrderExpr(engagementOccurredAtSQL + ", id").Limit(maxDetailReplies).Scan(ctx); err != nil {
+			return result, err
+		}
+		all = append(all, replies...)
+	}
 	if err := s.hydrateEngagementProviderURLs(ctx, all); err != nil {
 		return result, err
 	}
 	result.Item = all[0]
-	result.Parents = all[1:]
+	result.Parents = all[1:parentsEnd]
+	result.Replies = all[parentsEnd:]
 	return result, nil
 }

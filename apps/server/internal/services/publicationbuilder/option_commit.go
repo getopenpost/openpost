@@ -95,13 +95,12 @@ func applyOptionEdits(result *BuildResult, input BuildInput, edits []OptionEdit)
 		if account < 0 {
 			return errors.New("edited account is unavailable")
 		}
-		policy, _ := policyFor(plan.Platform)
-		if err := validateDestinationPlan(*plan, input.Destinations[account], policy, sourceReferenceCatalogFor(input)); err != nil {
+		if err := validateDestinationContent(*plan, input.Destinations[account], sourceReferenceCatalogFor(input)); err != nil {
 			return err
 		}
 	}
-	if len(result.Destinations) > 0 && len(result.Destinations[0].Segments) > 0 {
-		result.CanonicalText = result.Destinations[0].Segments[0].Body
+	if len(edits) > 0 {
+		result.CanonicalText = sharedText(result.Destinations)
 	}
 	return nil
 }

@@ -19,19 +19,16 @@ const defaultTimeout = 90 * time.Second
 const maxReviewOutputTokens = 8_000
 
 type Config struct {
-	Model         string
-	Timeout       time.Duration
-	Decider       ai.Decider
-	DecisionModel string
-	Decisions     contentreview.Checker
-	Memes         memes.Provider
+	Model     string
+	Timeout   time.Duration
+	Decisions contentreview.Checker
+	Memes     memes.Provider
 }
 
 type Service struct {
 	generator ai.Generator
 	model     string
 	timeout   time.Duration
-	decider   ai.Decider
 	decisions contentreview.Checker
 	memes     memes.Provider
 }
@@ -48,14 +45,7 @@ func New(generator ai.Generator, config Config) (*Service, error) {
 	if timeout <= 0 {
 		timeout = defaultTimeout
 	}
-	decisions := config.Decisions
-	if decisions.Evaluator == nil {
-		decisions.Evaluator, _ = config.Decider.(ai.Evaluator)
-	}
-	if decisions.Model == "" {
-		decisions.Model = strings.TrimSpace(config.DecisionModel)
-	}
-	return &Service{generator: generator, model: model, timeout: timeout, decider: config.Decider, decisions: decisions, memes: config.Memes}, nil
+	return &Service{generator: generator, model: model, timeout: timeout, decisions: config.Decisions, memes: config.Memes}, nil
 }
 
 func (service *Service) Build(ctx context.Context, input BuildInput) (BuildResult, error) {

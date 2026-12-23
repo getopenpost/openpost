@@ -20,7 +20,7 @@ func TestAnglePlanningUsesSharedContextAndRepairsInvalidOutput(t *testing.T) {
 	calls := 0
 	service, err := New(generationFunc(func(_ context.Context, request ai.GenerateRequest) (ai.GenerateResult, error) {
 		calls++
-		require.Contains(t, request.SystemPrompt, "Honor the author's locked_direction before platform style preferences")
+		require.Contains(t, request.SystemPrompt, generationRules)
 		require.Contains(t, request.UserPrompt, `"source_ledger":[{"id":"idea","kind":"text","label":"","text":"The exporter preserves source audio."}]`)
 		require.Contains(t, request.UserPrompt, `"language":"Portuguese"`)
 		if calls == 1 {

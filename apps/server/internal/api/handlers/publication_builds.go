@@ -515,7 +515,7 @@ func (h *PublicationBuildHandler) preparePublicationBuildDestinations(
 	if err != nil {
 		return nil, err
 	}
-	effectiveVoices, err := h.voices.Resolve(ctx, voiceprofiles.ResolveInput{
+	effectiveVoices, err := h.voices.ForWriting(ctx, voiceprofiles.ResolveInput{
 		WorkspaceID: workspaceID, AccountIDs: snapshot.AccountIDs,
 		PublicationVoiceProfileID: strings.TrimSpace(body.VoiceProfileID),
 	})

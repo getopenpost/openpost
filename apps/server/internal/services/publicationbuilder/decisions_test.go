@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/ai"
-	"github.com/openpost/backend/internal/memes"
+	"github.com/openpost/backend/internal/services/contentreview"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,30 +18,22 @@ func (fn evaluationFunc) Evaluate(ctx context.Context, req ai.EvaluationRequest)
 	return fn(ctx, req)
 }
 
-func (fn evaluationFunc) Decide(context.Context, ai.DecisionRequest) (ai.DecisionResult, error) {
-	panic("multi-question provider called through legacy Decide")
-}
-
-func TestOptionReviewBatchesDefectsAndSkipsRefusals(t *testing.T) {
+func TestPostReviewKeepsConfidentAnswersAndSkipsRefusals(t *testing.T) {
 	calls := 0
-	service, err := New(generationFunc(nil), Config{Model: "writer", DecisionModel: "review", Decider: evaluationFunc(func(_ context.Context, req ai.EvaluationRequest) (ai.EvaluationResult, error) {
+	service, err := New(generationFunc(nil), Config{Model: "writer", Decisions: contentreview.Checker{Model: "review", Evaluator: evaluationFunc(func(_ context.Context, req ai.EvaluationRequest) (ai.EvaluationResult, error) {
 		calls++
 		require.Len(t, req.Questions, 5)
-		require.Contains(t, string(req.State), "I shipped it")
-		require.Contains(t, string(req.State), "reject")
 		answers := map[string]ai.Answer{}
 		for key, p := range map[string]float64{"source_contradiction": 0.899, "invented_evidence": 0.90, "locked_direction_violation": 0.01, "visual_role_reversal": 0.98, "source_appropriation": 1} {
 			require.Equal(t, ai.QuestionNoul, req.Questions[key].Kind)
 			answers[key] = ai.Answer{Kind: ai.QuestionNoul, Probability: &p, Refused: key == "source_appropriation"}
 		}
 		return ai.EvaluationResult{Answers: answers}, nil
-	})})
+	})}})
 	require.NoError(t, err)
-	err = service.reviewPostOptions(t.Context(), BuildInput{Idea: "I shipped it"}, []PostOption{{Destinations: []DestinationPlan{{Media: MediaPlan{Treatment: "meme"}}}}}, []memes.Template{{ID: "drake", Semantic: memes.TemplateSemantic{CaptionRoles: []string{"reject", "prefer"}}}})
-	require.ErrorContains(t, err, "invented_evidence")
-	require.ErrorContains(t, err, "visual_role_reversal")
-	require.NotContains(t, err.Error(), "source_contradiction")
-	require.NotContains(t, err.Error(), "source_appropriation")
+	defects, err := service.checkPosts(t.Context(), "options_decision", map[string]any{"rendered_post": "I shipped it"}, true)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"invented_evidence", "visual_role_reversal"}, defects)
 	require.Equal(t, 1, calls)
 }
 
@@ -85,8 +77,7 @@ func TestSingleBuildReviewFixtures(t *testing.T) {
 				config := Config{Model: "writer"}
 				expectedChecks := 0
 				if mode == "checked" {
-					config.Decider = evaluator
-					config.DecisionModel = "review"
+					config.Decisions = contentreview.Checker{Evaluator: evaluator, Model: "review"}
 					expectedChecks = 1
 				}
 				service, err := New(generationFunc(func(_ context.Context, req ai.GenerateRequest) (ai.GenerateResult, error) {

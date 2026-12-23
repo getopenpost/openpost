@@ -268,9 +268,12 @@ func resolveWritingVoices(ctx context.Context, service *voiceprofiles.Service, i
 			voice.Profile, err = service.Get(ctx, in.WorkspaceID, in.VoiceProfileID)
 			voice.Source = voiceprofiles.ResolutionPublicationOverride
 		}
+		if err == nil {
+			voice.Profile = service.WithOwnPosts(ctx, in.WorkspaceID, nil, voice.Profile)
+		}
 		resolved = []voiceprofiles.EffectiveProfile{voice}
 	} else {
-		resolved, err = service.Resolve(ctx, voiceprofiles.ResolveInput{WorkspaceID: in.WorkspaceID, AccountIDs: in.AccountIDs, PublicationVoiceProfileID: in.VoiceProfileID})
+		resolved, err = service.ForWriting(ctx, voiceprofiles.ResolveInput{WorkspaceID: in.WorkspaceID, AccountIDs: in.AccountIDs, PublicationVoiceProfileID: in.VoiceProfileID})
 	}
 	if err != nil {
 		return nil, err

@@ -1030,6 +1030,10 @@ export class ComposerMedia {
 		if (!files.length) return;
 		e.preventDefault();
 		e.stopPropagation();
+		this.addFiles(files, postIndex);
+	};
+
+	addFiles = (files: File[], postIndex: number = this.host.activePostIndex) => {
 		// Images need no choices, so they upload in place. Video and documents open the picker.
 		if (files.every((file) => file.type.startsWith('image/')))
 			this.queueImages(

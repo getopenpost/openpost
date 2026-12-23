@@ -122,6 +122,44 @@ func TestEditorTargetStaysWithinTheCallersAccess(t *testing.T) {
 	}
 }
 
+func TestReferenceFindsACommandLookedUpAsAnAction(t *testing.T) {
+	t.Parallel()
+	db := workflowHandlerDB(t)
+	relay := editoragent.NewRelay(db)
+	handler := &MCPHandler{db: db}
+	lookup := map[string]any{"kind": "action", "query": "timeline.assemble"}
+
+	empty, rpcErr := handler.callEditorAgentTool(t.Context(), "user", "editor_reference", map[string]any{"workspace_id": "ws", "kind": "action", "query": "timeline.assemble"})
+	if rpcErr != nil || empty.(map[string]any)["structuredContent"].(map[string]any)["total"] != 0 {
+		t.Fatalf("without an editor there are no commands to list: %v %v", empty, rpcErr)
+	}
+
+	session := openEditor(t, relay, "user", "film", "video")
+	leased := make(chan *editoragent.Request, 1)
+	go func() {
+		request, err := relay.LeaseNext(t.Context(), session.ID, "user", session.Epoch, 10*time.Second)
+		if err == nil && request != nil {
+			err = relay.Respond(t.Context(), session.ID, "user", session.Epoch, request.ID, json.RawMessage(`{"commands":[{"id":"timeline.assemble"}]}`), json.RawMessage(`{}`), nil)
+		}
+		if err != nil {
+			request = nil
+		}
+		leased <- request
+	}()
+	found, rpcErr := handler.callEditorAgentTool(t.Context(), "user", "editor_reference", lookup)
+	if rpcErr != nil {
+		t.Fatal(rpcErr.Message)
+	}
+	request := <-leased
+	if request == nil || request.Operation != "editor_commands" || !strings.Contains(string(request.Arguments), "timeline.assemble") {
+		t.Fatalf("the editor was asked %+v, want its commands", request)
+	}
+	encoded, err := json.Marshal(found)
+	if err != nil || !strings.Contains(string(encoded), `"id":"timeline.assemble"`) {
+		t.Fatalf("reply = %s %v", encoded, err)
+	}
+}
+
 func TestLongEditorJobsAnswerWhenTheyFinish(t *testing.T) {
 	for operation, args := range map[string]map[string]any{
 		"export_status": {"export_id": "job", "wait_seconds": float64(30)},

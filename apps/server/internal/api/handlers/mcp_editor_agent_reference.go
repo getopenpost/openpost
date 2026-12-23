@@ -3,6 +3,8 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/openpost/backend/internal/services/editoragent"
@@ -242,6 +244,18 @@ func editorReferencePage(args map[string]any) (offset, limit int, query string) 
 	return offset, limit, strings.ToLower(strings.TrimSpace(query))
 }
 
+// editorReferenceMatches lists the entries of one kind, or of any, that hold every word of the query.
+func editorReferenceMatches(editorKind, entryKind, query string) []map[string]any {
+	words := strings.Fields(query)
+	return slices.DeleteFunc(editorReferenceEntries(editorKind), func(entry map[string]any) bool {
+		if entryKind != "" && entry["kind"] != entryKind {
+			return true
+		}
+		text := editorReferenceText(entry)
+		return slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(text, word) })
+	})
+}
+
 func (h *MCPHandler) editorAgentReference(ctx context.Context, relay *editoragent.Relay, workspaceID, userID string, args map[string]any) (any, *mcpError) {
 	editorKind, _ := args["editor_kind"].(string)
 	if editorKind == "" {
@@ -263,26 +277,18 @@ func (h *MCPHandler) editorAgentReference(ctx context.Context, relay *editoragen
 			"workspace_id": workspaceID, "session_id": args["session_id"], "query": query, "offset": offset, "limit": limit,
 		})
 	}
-	words := strings.Fields(query)
-	matches := []map[string]any{}
+	matches := editorReferenceMatches(editorKind, entryKind, query)
 	counts := map[string]int{}
-	for _, entry := range editorReferenceEntries(editorKind) {
-		if entryKind != "" && entry["kind"] != entryKind {
-			continue
-		}
-		text := editorReferenceText(entry)
-		matched := true
-		for _, word := range words {
-			if !strings.Contains(text, word) {
-				matched = false
-				break
-			}
-		}
-		if !matched {
-			continue
-		}
+	for _, entry := range matches {
 		counts[entry["kind"].(string)]++
-		matches = append(matches, entry)
+	}
+	// Agents call commands actions too, because video_edit takes both.
+	if len(matches) == 0 && query != "" && entryKind == "action" && editorKind == "video" {
+		commands := maps.Clone(args)
+		commands["kind"] = "command"
+		if h.fillEditorAgentTarget(ctx, relay, userID, "editor_reference", commands) == nil {
+			return h.editorAgentReference(ctx, relay, workspaceID, userID, commands)
+		}
 	}
 	end := min(offset+limit, len(matches))
 	page := []map[string]any{}

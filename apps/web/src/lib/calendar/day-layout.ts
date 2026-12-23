@@ -48,6 +48,11 @@ export interface PlacedEntry<T> {
 	lanes: number;
 }
 
+export interface LaneLayout<T> {
+	placed: PlacedEntry<T>[];
+	folds: LaneFold<T>[];
+}
+
 export interface LaneFold<T> {
 	top: number;
 	hidden: T[];
@@ -61,7 +66,7 @@ export interface LaneFold<T> {
 export function placeInLanes<T extends { minutes: number }>(
 	entries: readonly T[],
 	{ hourHeight, height, maxLanes }: { hourHeight: number; height: number; maxLanes: number }
-): { placed: PlacedEntry<T>[]; folds: LaneFold<T>[] } {
+): LaneLayout<T> {
 	const placed: PlacedEntry<T>[] = [];
 	const folds: LaneFold<T>[] = [];
 	let cluster: { entry: T; top: number; lane: number }[] = [];

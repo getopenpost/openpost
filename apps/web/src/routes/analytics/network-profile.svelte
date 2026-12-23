@@ -28,13 +28,13 @@
 		style: 'percent',
 		maximumFractionDigits: 1
 	});
-	const labels: Record<ProfileAxis, () => string> = {
+	const labels = {
 		visibility: m.analytics_views,
 		engagement: m.analytics_summary_engagement,
 		rate: m.analytics_engagement_rate,
 		growth: m.analytics_follower_growth,
 		followers: m.analytics_summary_followers
-	};
+	} satisfies Record<ProfileAxis, () => string>;
 
 	let picked = $state<string[]>([]);
 	const chosen = $derived.by(() => {
@@ -50,7 +50,7 @@
 	}
 
 	const axes = $derived(comparableAxes(chosen));
-	const names = $derived(axes.shared.map((axis) => labels[axis]()));
+	const names: string[] = $derived(axes.shared.map((axis) => labels[axis]()));
 	function text(network: NetworkProfile, axis: ProfileAxis) {
 		const value = network[axis] ?? 0;
 		if (axis === 'rate') return percent.format(value);

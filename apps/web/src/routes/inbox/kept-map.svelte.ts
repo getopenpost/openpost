@@ -1,4 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity';
+import { z } from 'zod';
 import { auth } from '#lib/stores/auth.ts';
 import {
 	readSessionStorage,
@@ -17,7 +18,7 @@ export class KeptMap<Value> extends SvelteMap<string, Value> {
 	constructor(
 		workspaceId: string,
 		name: string,
-		isValue: (value: unknown) => value is Value,
+		schema: z.ZodType<Value>,
 		keep: (value: Value) => boolean = () => true
 	) {
 		super();
@@ -26,9 +27,13 @@ export class KeptMap<Value> extends SvelteMap<string, Value> {
 		if (!actorId || !workspaceId) return;
 		const key = `openpost:inbox:${actorId}:${workspaceId}:${name}`;
 		try {
-			const saved: unknown = JSON.parse(readSessionStorage(key) ?? '{}');
-			if (saved && typeof saved === 'object')
-				for (const [id, value] of Object.entries(saved)) if (isValue(value)) super.set(id, value);
+			const saved = z
+				.record(z.string(), z.unknown())
+				.parse(JSON.parse(readSessionStorage(key) ?? '{}'));
+			for (const [id, stored] of Object.entries(saved)) {
+				const value = schema.safeParse(stored);
+				if (value.success) super.set(id, value.data);
+			}
 		} catch {
 			removeSessionStorage(key);
 		}
@@ -55,4 +60,4 @@ export class KeptMap<Value> extends SvelteMap<string, Value> {
 	}
 }
 
-export const isText = (value: unknown): value is string => typeof value === 'string';
+export const keptText = z.string();

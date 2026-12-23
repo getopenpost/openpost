@@ -183,6 +183,7 @@
 		if (!manifest || next.fallbackReason) return next;
 		if (themeColorIssues(manifest).length > 0)
 			return readablePreviews[effectivePreviewScheme] ?? next;
+		// SAFETY: a snapshot is a plain copy of the same resolved theme; only the proxies are gone.
 		readablePreviews[effectivePreviewScheme] = $state.snapshot(next) as WebResolvedTheme;
 		return next;
 	});

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { z } from 'zod';
 	import { countPlatformText, countUTF8Bytes, PLATFORM_LIMITS } from '@openpost/platform-text';
 	import { page } from '$app/state';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
@@ -38,7 +39,7 @@
 	import InboxActions from '../inbox-actions.svelte';
 	import InboxPanes from '../inbox-panes.svelte';
 	import InboxRow from '../inbox-row.svelte';
-	import { isText, KeptMap } from '../kept-map.svelte.ts';
+	import { KeptMap, keptText } from '../kept-map.svelte.ts';
 	import InboxShortcuts from '../inbox-shortcuts.svelte';
 	import InboxToolbar from '../inbox-toolbar.svelte';
 	import ReplyBar from '../reply-bar.svelte';
@@ -127,18 +128,21 @@
 	let filteredPostTitle = $state('');
 	let publicationQuerySearch = $state('');
 	let publicationFilter = $state(linkedPost);
-	function isSentReply(value: unknown): value is SentReply {
-		return Boolean(value) && typeof (value as SentReply).text === 'string';
-	}
+	const sentReply: z.ZodType<SentReply> = z.object({
+		text: z.string(),
+		jobId: z.string().optional(),
+		platform: z.string().optional(),
+		state: z.enum(['sending', 'sent', 'failed'])
+	});
 	function keptMap<Value>(
 		name: string,
-		isValue: (value: unknown) => value is Value,
+		schema: z.ZodType<Value>,
 		keep?: (value: Value) => boolean
 	) {
 		return new KeptMap(
 			untrack(() => workspaceId),
 			`engagement:${name}`,
-			isValue,
+			schema,
 			keep
 		);
 	}
@@ -152,13 +156,13 @@
 	const clock = relativeClock();
 	const canEdit = $derived(Boolean(workspaceCtx.currentWorkspace?.can_edit));
 	/** Words not sent yet, kept per conversation while the person moves around or the tab reloads. */
-	const drafts = keptMap('replies', isText, (text) => Boolean(text.trim()));
+	const drafts = keptMap('replies', keptText, (text) => Boolean(text.trim()));
 	/** A reply on its way is watched again after a reload, so a refusal still brings its words back. */
-	const sentReplies = keptMap('sending', isSentReply, (reply) => reply.state === 'sending');
+	const sentReplies = keptMap('sending', sentReply, (reply) => reply.state === 'sending');
 	const answered = new Map<string, EngagementItem>();
-	const sendErrors = keptMap('not-sent', isText);
+	const sendErrors = keptMap('not-sent', keptText);
 	/** The unsent reply, by job, whose words went back to the field. The thread leaves it out meanwhile. */
-	const recovered = keptMap('recovered', isText);
+	const recovered = keptMap('recovered', keptText);
 	/** Items changed here. They leave the list once they no longer fit the view. */
 	const touched = new SvelteSet<string>();
 	let cleared = $state(0);

@@ -51,7 +51,7 @@
 	<div class="ms-1 min-w-0 flex-1">
 		<h2 class="truncate text-sm leading-5 font-semibold"><bdi>{name}</bdi></h2>
 		<p class="truncate text-xs leading-4 text-muted-foreground">
-			{#if handle && handle !== name}<bdi>{handle}</bdi>{' · '}{/if}{getPlatformName(platform)}
+			{#if handle && handle !== name}<bdi>{handle}</bdi> ·&nbsp;{/if}{getPlatformName(platform)}
 		</p>
 	</div>
 	<div class="flex shrink-0 items-center gap-1">

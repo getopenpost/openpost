@@ -5,7 +5,8 @@ const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
 const refused = { id: 'x', status: 'failed', social_account_id: 'a' };
 const waiting = { ...refused, id: 'y', error_retryable: true, error_retry_at: tomorrow };
 
-function stateOf(...renditions: object[]) {
+function stateOf(...renditions: Partial<NonNullable<Publication['renditions']>[number]>[]) {
+	// SAFETY: the calendar reads only the fields set here.
 	const publication = {
 		id: 'p',
 		workspace_id: 'w',
@@ -13,7 +14,7 @@ function stateOf(...renditions: object[]) {
 		scheduled_at: '2026-12-22T10:00:00Z',
 		source_text: 'Kiln repair moved to January.',
 		renditions
-	} as unknown as Publication;
+	} as Publication;
 	return calendarItem(publication, {
 		timeZone: 'Europe/Lisbon',
 		accounts: [],

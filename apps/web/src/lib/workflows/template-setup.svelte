@@ -47,6 +47,7 @@
 			untrack(() => (accounts.length === 1 ? accounts.map((account) => account.id) : []))
 		);
 	const definition = $derived.by(() => {
+		// SAFETY: a snapshot is a plain copy of the same definition; only the proxies are gone.
 		const next = structuredClone($state.snapshot(template.definition)) as Definition;
 		const value = address.trim();
 		if (sourceKind === 'rss') next.source.url = value;

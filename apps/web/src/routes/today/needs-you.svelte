@@ -32,7 +32,7 @@
 	import { showToast } from '#lib/toast.ts';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import ReplyWatch from '../inbox/engagement/reply-watch.svelte';
-	import { isText, KeptMap } from '../inbox/kept-map.svelte.ts';
+	import { KeptMap, keptText } from '../inbox/kept-map.svelte.ts';
 	import type { PostCommands } from '../publications/post-commands.svelte.ts';
 	import { postFix } from '../publications/post-failures.ts';
 	import {
@@ -73,7 +73,7 @@
 
 	// The same store the Inbox writes to, so a reply started there is here too.
 	const words = untrack(
-		() => new KeptMap(workspaceId, 'engagement:replies', isText, (text) => Boolean(text.trim()))
+		() => new KeptMap(workspaceId, 'engagement:replies', keptText, (text) => Boolean(text.trim()))
 	);
 	/** Settled a moment ago: still in its place, saying what happened. */
 	const settled = new SvelteMap<string, { need: Need; text: string; at: number }>();

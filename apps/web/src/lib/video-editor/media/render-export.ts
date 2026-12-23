@@ -891,6 +891,12 @@ async function encodeFrame(
 	}
 }
 
+/**
+ * An encoder's first frames look worse than the rest while it finds its settings. Each segment
+ * therefore starts this many frames early and drops them, so nothing shows where segments meet.
+ */
+const WARM_UP_FRAMES = 15;
+
 /** Composes and encodes segments of one video. Open sources stay open between segments. */
 export class TimelineSegmentRenderer {
 	private readonly renderer: TimelineFrameRenderer;
@@ -907,6 +913,8 @@ export class TimelineSegmentRenderer {
 	async encode(segment: VideoSegment, onFrame: () => void): Promise<EncodedVideoSegment> {
 		const { format, codec, bitrate, startFrame } = this.settings;
 		const packets: EncodedVideoSegment['packets'] = [];
+		const { firstFrame, frameCount } = segment;
+		const keepFrom = (firstFrame - 0.5) / this.fps;
 		let decoderConfig: VideoDecoderConfig | undefined;
 		// The packets are what matters; the container around them is written once, by the caller.
 		const output = new Output({ format: createOutputFormat(format), target: new NullTarget() });
@@ -914,6 +922,7 @@ export class TimelineSegmentRenderer {
 			...videoEncoding(codec, bitrate),
 			onEncodedPacket: (packet, meta) => {
 				decoderConfig ??= meta?.decoderConfig;
+				if (packet.timestamp < keepFrom) return;
 				packets.push({
 					data: packet.data.slice(),
 					type: packet.type,
@@ -925,10 +934,10 @@ export class TimelineSegmentRenderer {
 		output.addVideoTrack(source, { frameRate: this.fps });
 		await output.start();
 		try {
-			const end = segment.firstFrame + segment.frameCount;
-			for (let frame = segment.firstFrame; frame < end; frame++) {
+			const warmUp = Math.min(firstFrame, WARM_UP_FRAMES);
+			for (let frame = firstFrame - warmUp; frame < firstFrame + frameCount; frame++) {
 				await encodeFrame(this.renderer, source, startFrame, frame, this.fps);
-				onFrame();
+				if (frame >= firstFrame) onFrame();
 			}
 			await output.finalize();
 		} catch (error) {

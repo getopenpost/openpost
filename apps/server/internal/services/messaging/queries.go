@@ -203,8 +203,32 @@ type ConversationState struct {
 	Read, Archived, FollowUp *bool
 }
 
+func (change ConversationState) apply(query *bun.UpdateQuery, now time.Time) *bun.UpdateQuery {
+	if change.Read != nil {
+		if *change.Read {
+			query = query.Set("read_at=?", now).Set("unread_count=0")
+		} else {
+			query = query.Set("read_at=NULL").Set("unread_count=CASE WHEN unread_count=0 THEN 1 ELSE unread_count END")
+		}
+	}
+	if change.Archived != nil {
+		if *change.Archived {
+			query = query.Set("archived_at=?", now)
+		} else {
+			query = query.Set("archived_at=NULL")
+		}
+	}
+	if change.FollowUp != nil {
+		if *change.FollowUp {
+			query = query.Set("follow_up_at=COALESCE(follow_up_at, ?)", now)
+		} else {
+			query = query.Set("follow_up_at=NULL")
+		}
+	}
+	return query
+}
+
 func (s *Service) SetConversationState(ctx context.Context, actor Actor, workspaceID, conversationID string, change ConversationState) error {
-	read, archived := change.Read, change.Archived
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit); err != nil {
 		return err
 	}
@@ -221,28 +245,7 @@ func (s *Service) SetConversationState(ctx context.Context, actor Actor, workspa
 		}
 		query := tx.NewUpdate().Model((*models.Conversation)(nil)).Where("id=? AND workspace_id=?", conversationID, workspaceID)
 		now := s.now()
-		if read != nil {
-			if *read {
-				query = query.Set("read_at=?", now).Set("unread_count=0")
-			} else {
-				query = query.Set("read_at=NULL").Set("unread_count=CASE WHEN unread_count=0 THEN 1 ELSE unread_count END")
-			}
-		}
-		if archived != nil {
-			if *archived {
-				query = query.Set("archived_at=?", now)
-			} else {
-				query = query.Set("archived_at=NULL")
-			}
-		}
-		if change.FollowUp != nil {
-			if *change.FollowUp {
-				query = query.Set("follow_up_at=COALESCE(follow_up_at, ?)", now)
-			} else {
-				query = query.Set("follow_up_at=NULL")
-			}
-		}
-		result, err := query.Set("updated_at=?", now).Exec(txCtx)
+		result, err := change.apply(query, now).Set("updated_at=?", now).Exec(txCtx)
 		if err != nil {
 			return err
 		}
@@ -256,7 +259,7 @@ func (s *Service) SetConversationState(ctx context.Context, actor Actor, workspa
 		if err := inboxchanges.Append(txCtx, tx, workspaceID, inboxchanges.Change{Kind: "conversation", ConversationID: conversationID}); err != nil {
 			return err
 		}
-		if read != nil && *read {
+		if change.Read != nil && *change.Read {
 			return notifications.MarkConversationRead(txCtx, tx, actor.UserID, workspaceID, conversationID)
 		}
 		return nil

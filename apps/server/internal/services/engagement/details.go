@@ -16,6 +16,8 @@ type EngagementDetail struct {
 	Parents []models.EngagementItem `json:"parents"`
 	// Replies answer the item directly, oldest first.
 	Replies []models.EngagementItem `json:"replies"`
+	// UnresolvedReply is present only for people who may reply.
+	UnresolvedReply *UnresolvedReply `json:"unresolved_reply,omitempty" doc:"The latest reply that was not sent, or that the network never confirmed. Only people who may reply see it."`
 }
 
 const maxDetailReplies = 50
@@ -65,5 +67,10 @@ func (s *Service) GetEngagement(ctx context.Context, actor Actor, workspaceID, i
 	result.Item = all[0]
 	result.Parents = all[1:parentsEnd]
 	result.Replies = all[parentsEnd:]
-	return result, nil
+	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit)
+	if err != nil || !decision.Allowed {
+		return result, err
+	}
+	result.UnresolvedReply, err = s.loadUnresolvedReply(ctx, result.Item)
+	return result, err
 }

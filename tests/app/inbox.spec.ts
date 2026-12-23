@@ -147,6 +147,68 @@ test("a reply that was not sent keeps its words after a reload", async ({ page, 
   await expect(reply).toHaveValue("Yes, it is yours until Friday.");
 });
 
+test("a reply refused on another computer can be edited or sent again from its conversation", async ({
+  page,
+  request,
+}) => {
+  const email = `refused-reply-${randomUUID()}@example.com`;
+  const { token } = await registerUser(request, email);
+  const workspace = await createWorkspace(request, token, "Refused replies");
+  const account = randomUUID();
+  const refused = { comment: randomUUID(), job: randomUUID(), text: "Yes, until Friday." };
+  const unsure = { comment: randomUUID(), job: randomUUID(), text: "Yes, top rack is fine." };
+  const attempt = (
+    { comment, job, text }: typeof refused,
+    status: string,
+    state: string,
+    http: number,
+  ) => `
+    INSERT INTO engagement_items(id,workspace_id,social_account_id,platform,remote_id,kind,body,author_name,can_reply,last_seen_at) VALUES('${comment}','${workspace.id}','${account}','bluesky','${comment}','comment','A question','Clara',true,CURRENT_TIMESTAMP);
+    INSERT INTO jobs(id,type,scope_id,payload,status,run_at,attempts,max_attempts,created_at) VALUES('${job}','engagement_action','${workspace.id}','${JSON.stringify({ item_id: comment, action: "reply", message: text, user_id: "u" })}','failed',CURRENT_TIMESTAMP,1,1,CURRENT_TIMESTAMP);
+    INSERT INTO provider_write_attempts(id,operation_id,attempt_number,job_id,workspace_id,social_account_id,target_key,provider,operation,payload_fingerprint,status,submission_state,retry_safety,error_http_status,sending_started_at) VALUES('${randomUUID()}','engagement:${job}',1,'${job}','${workspace.id}','${account}','bluesky','bluesky','engagement_reply','sha256:sample','${status}','${state}','never',${http},CURRENT_TIMESTAMP);`;
+  execute(`
+    INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES('${account}','${workspace.id}','${account}','bluesky','did:plc:refused','studio.bsky.social','\\x00',true);
+    INSERT INTO account_features(social_account_id,workspace_id,feature,enabled,decided_at) VALUES('${account}','${workspace.id}','engagement',true,CURRENT_TIMESTAMP);
+    ${attempt(refused, "definite_failure", "rejected", 403)}
+    ${attempt(unsure, "ambiguous", "unknown", 0)}
+  `);
+  await authenticatePage(page, token);
+  await page.route("**/api/v1/engagement/refresh", (route) =>
+    route.fulfill({ json: { status: "queued", queued: 0, job_ids: [] } }),
+  );
+  const sent: { message?: string; client_operation_id?: string }[] = [];
+  await page.route(`**/api/v1/engagement/${refused.comment}/actions`, (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 503, json: { detail: "Unavailable" } });
+  });
+  const reply = page.locator("[data-inbox-reply]");
+  const unresolved = page.getByTestId("engagement-unresolved-reply");
+
+  await page.goto(`/inbox/engagement?item=${unsure.comment}`);
+  await expect(unresolved).toContainText(unsure.text);
+  await expect(unresolved).toContainText("Not confirmed. Check Bluesky before sending again.");
+  await expect(unresolved.getByRole("button", { name: "Try again" })).toHaveCount(0);
+
+  await page.goto(`/inbox/engagement?item=${refused.comment}`);
+  await expect(unresolved).toContainText(refused.text);
+  await expect(unresolved).toContainText("Bluesky refused this reply.");
+  await unresolved.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({
+    message: refused.text,
+    client_operation_id: `retry:${refused.job}`,
+  });
+  await expect(unresolved).toContainText(refused.text);
+  await unresolved.getByRole("button", { name: "Edit" }).click();
+  await expect(reply).toBeFocused();
+  await expect(reply).toHaveValue(refused.text);
+  await expect(unresolved).toHaveCount(0);
+  await reply.fill("");
+  await expect(unresolved).toContainText(refused.text);
+  await reply.fill("Something else.");
+  await expect(unresolved).toContainText(refused.text);
+});
+
 test.describe("inbox mentions and reviews", () => {
   test("native mentions and reviews retain separate subjects, filters and review controls", async ({
     page,

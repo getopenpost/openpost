@@ -196,6 +196,7 @@ export type {
   PostReference,
   EngagementPage,
   EngagementDetail,
+  UnresolvedReply,
   EngagementSyncState,
   RefreshCapabilityOutcome,
 } from "./types.js";

@@ -387,7 +387,7 @@
 		} catch (cause) {
 			if (!controller.signal.aborted) {
 				rememberRun('');
-				failure = toUserMessage(cause, m.compose_ai_build_failed());
+				failure = toUserMessage(cause, m.compose_ai_find_ideas_failed());
 			}
 		} finally {
 			loading = false;

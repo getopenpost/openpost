@@ -32,12 +32,15 @@
 		build,
 		onUpdated,
 		onOpen,
-		onWorking
+		onWorking,
+		onWritten
 	}: {
 		build: PublicationBuild;
 		onUpdated: (build: PublicationBuild) => void;
 		onOpen: (id: string) => void;
 		onWorking: (working: boolean) => void;
+		/** Every post being written has ended; `failed` when none of them worked out. */
+		onWritten: (failed: boolean) => void;
 	} = $props();
 	type Concept = NonNullable<NonNullable<PublicationBuild['result']>['series']>[number];
 	let selection = $state<Record<string, boolean>>({});
@@ -62,10 +65,18 @@
 			})
 		)
 	}));
-	const working = $derived(
-		busy ||
-			children.some((query) => query.data?.state === 'queued' || query.data?.state === 'building')
+	const writing = $derived(
+		children.some((query) => query.data?.state === 'queued' || query.data?.state === 'building')
 	);
+	const working = $derived(busy || writing);
+	let wrote = false;
+	$effect(() => {
+		if (writing) wrote = true;
+		else if (wrote && !busy) {
+			wrote = false;
+			untrack(() => onWritten(children.every((query) => query.data?.state !== 'ready')));
+		}
+	});
 	const selected = $derived(concepts.filter((item) => selection[item.id] !== false));
 	/** The chosen posts that are drafts already, which the calendar can place. */
 	const saved = $derived(

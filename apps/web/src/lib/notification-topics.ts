@@ -27,6 +27,10 @@ const notificationPresentation = {
 		label: m.notifications_event_workflow_approval,
 		icon: { kind: 'theme', role: 'feedback' }
 	},
+	ai_work_finished: {
+		label: m.notifications_event_ai_work_finished,
+		icon: { kind: 'theme', role: 'sparkles' }
+	},
 	new_engagement: {
 		label: m.notifications_event_new_engagement,
 		icon: { kind: 'theme', role: 'feedback' }

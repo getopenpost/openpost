@@ -11,6 +11,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { auth } from '#lib/stores/auth.ts';
+	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { queryMediaMetadata } from '#lib/query/media.ts';
 	import {
@@ -71,6 +72,16 @@
 	const runs = $derived(history.data ?? []);
 	const models = $derived(config.data?.models ?? []);
 	const selected = $derived(runs.find((run) => run.id === selectedID) ?? runs[0]);
+	const seenResult = $derived(
+		open && selected && ['completed', 'failed', 'unknown'].includes(selected.state)
+			? selected.id
+			: ''
+	);
+	$effect(() => {
+		// The result is in front of them, so its notice has nothing left to say.
+		if (seenResult && !document.hidden)
+			void notificationInbox.readAIWork(editor.workspaceID, seenResult);
+	});
 	const generating = $derived(
 		runs.some((run) => !['completed', 'failed', 'unknown'].includes(run.state))
 	);

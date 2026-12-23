@@ -40,7 +40,10 @@
 	import SocialSetControl from '#lib/components/social-set-control.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
-	import { toUserMessage } from '#lib/errors.ts';
+	import { ApiProblem, isAbortError, toUserMessage } from '#lib/errors.ts';
+	import { readFinishedNotice } from '#lib/post-builder/finished-work.ts';
+	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
+	import BackgroundHint from './background-hint.svelte';
 	import { publicationBuilderConfigQuery } from '#lib/query/publication-builds.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import MediaPicker from '#lib/components/media-picker.svelte';
@@ -68,6 +71,12 @@
 	let { variant = 'dialog' }: { variant?: 'dialog' | 'page' } = $props();
 	// The page variant is always visible; the dialog only while it is open.
 	const visible = $derived(variant === 'page' || ideate.open);
+	let tabHidden = $state(document.hidden);
+	const onScreen = $derived(visible && !tabHidden);
+	/** The build this session saw being written, so an old result is never announced as news. */
+	let watching = '';
+	let unseenFailure = $state(false);
+	let checkFailed = false;
 	// Ask once whether this server can write with AI, so an unconfigured server
 	// explains itself before anyone fills in the form.
 	const builderConfig = createQuery(() => publicationBuilderConfigQuery());
@@ -193,10 +202,52 @@
 		return () =>
 			key === loadedKey && workspace === workspaceId && queryMutationSessionIsCurrent(session);
 	}
+	/** A series is planned first; its posts are written once someone picks them. */
+	const readyLabel = $derived(
+		build?.result?.series?.length && !build.result.series.some((item) => item.child_build_id)
+			? m.ideate_series_ready()
+			: m.ideate_posts_ready()
+	);
+	/** Tells someone who went on with other things that the work ended. */
+	function announce(failed?: { message: string; retry: () => void }) {
+		if (visible) return;
+		if (failed) {
+			unseenFailure = true;
+			showToast(failed.message, 'error', {
+				actionLabel: m.common_retry(),
+				onAction: failed.retry,
+				duration: 10_000
+			});
+			return;
+		}
+		const entry = ideate.entry;
+		showToast(readyLabel, 'success', {
+			actionLabel: m.ideate_see_posts(),
+			onAction: () =>
+				ideate.show(ideate.entry?.contextKey === entry?.contextKey ? undefined : entry),
+			duration: 10_000
+		});
+	}
 	async function receive(next: PublicationBuild, current: () => boolean) {
 		if (!current() || next.workspace_id !== workspaceId) return;
 		build = next;
 		busy = false;
+		if (checkFailed) {
+			checkFailed = false;
+			error = '';
+		}
+		if (next.state === 'building' || next.state === 'queued') watching = next.id;
+		else if (watching === next.id) {
+			watching = '';
+			if (next.state === 'ready') announce();
+			if (next.state === 'failed')
+				announce({
+					message: m.ideate_posts_failed(),
+					retry: () => {
+						if (build?.id === next.id) void retry();
+					}
+				});
+		}
 		if (next.state === 'ready') {
 			options = next.result?.options ?? [];
 			editingIdea = false;
@@ -213,14 +264,18 @@
 		}
 	}
 	async function poll(id: string, current: () => boolean) {
+		if (timer) clearTimeout(timer);
 		if (!controller || controller.signal.aborted) controller = new AbortController();
 		try {
 			await receive(await getPublicationBuild(id, controller?.signal), current);
 		} catch (cause) {
-			if (current()) {
-				busy = false;
-				error = toUserMessage(cause, m.compose_ai_check_build_failed());
-			}
+			if (!current() || isAbortError(cause)) return;
+			busy = false;
+			checkFailed = true;
+			error = toUserMessage(cause, m.compose_ai_check_build_failed());
+			if (cause instanceof ApiProblem && [401, 403, 404].includes(cause.status)) return;
+			// The build goes on without this page, so a dropped connection only delays the news.
+			timer = setTimeout(() => void poll(id, current), 5_000);
 		}
 	}
 	function changeOption(option: PublicationPostOption) {
@@ -292,6 +347,8 @@
 		const current = scope();
 		busy = true;
 		error = '';
+		unseenFailure = false;
+		if (ideate.entry?.used) ideate.entry = { ...ideate.entry, used: undefined };
 		options = [];
 		build = undefined;
 		restoringBuildId = undefined;
@@ -393,10 +450,7 @@
 					})
 				);
 				await ideate.entry.apply(option, media);
-				if (current()) {
-					ideate.open = false;
-					finishBlankPost();
-				}
+				if (current()) finishUse();
 			} else {
 				const origin = ideate.entry?.scratchpad;
 				const draft = await commitPublicationOption(buildId, option.id, rendered, option, revision);
@@ -409,8 +463,7 @@
 					}
 				}
 				if (current()) {
-					ideate.open = false;
-					finishBlankPost();
+					finishUse();
 					await goto(resolveAppPath(draft.href));
 				}
 			}
@@ -423,6 +476,11 @@
 		} finally {
 			if (current()) using = false;
 		}
+	}
+	function finishUse() {
+		ideate.open = false;
+		finishBlankPost();
+		if (ideate.entry) ideate.entry = { ...ideate.entry, used: true };
 	}
 	/** A used idea stays resumable under its own key, so the next blank post starts empty. */
 	function finishBlankPost() {
@@ -450,6 +508,7 @@
 		const current = scope();
 		busy = true;
 		error = '';
+		unseenFailure = false;
 		try {
 			await receive(await retryPublicationBuild(build.id), current);
 		} catch (cause) {
@@ -486,15 +545,39 @@
 		const current = scope();
 		const fingerprint = discoveryFingerprint;
 		const input = discoveryInput;
+		// The Create page keeps the same run, so its notice has ideas to lead to.
+		const runKey = `openpost:scratchpad:${$auth.user?.id ?? ''}:${workspaceId}:discovery`;
+		const remember = (id: string) => {
+			try {
+				if (id) localStorage.setItem(runKey, id);
+				else localStorage.removeItem(runKey);
+			} catch {
+				/* The ideas still arrive here. */
+			}
+		};
 		discovering = true;
 		discoveryError = '';
 		try {
-			const result = await discoverPublicationOpportunities(input);
+			const result = await discoverPublicationOpportunities(input, undefined, {
+				remember,
+				onScreen: () => current() && onScreen
+			});
+			if (current() && visible) remember('');
 			if (current() && fingerprint === discoveryFingerprint) {
 				opportunities = result.opportunities;
 				if (!opportunities.length) discoveryError = m.ideate_no_ideas();
+				else if (!visible)
+					showToast(m.ideate_ideas_ready(), 'success', {
+						actionLabel: m.ideate_see_ideas(),
+						onAction: () => {
+							remember('');
+							ideate.show();
+						},
+						duration: 10_000
+					});
 			}
 		} catch (cause) {
+			remember('');
 			if (current() && fingerprint === discoveryFingerprint)
 				discoveryError = toUserMessage(cause, m.compose_ai_find_ideas_failed());
 		} finally {
@@ -549,6 +632,8 @@
 			opportunities = [];
 			discoveryError = '';
 			error = '';
+			watching = '';
+			checkFailed = unseenFailure = false;
 			editingIdea = true;
 			separateDraft = false;
 			const input = entry?.input;
@@ -623,8 +708,38 @@
 	});
 
 	$effect(() => {
-		ideate.status = active || seriesWorking ? 'working' : hasResults ? 'ready' : 'idle';
+		ideate.readyLabel = readyLabel;
+		ideate.status =
+			active || seriesWorking
+				? 'working'
+				: unseenFailure
+					? 'failed'
+					: hasResults && !ideate.entry?.used
+						? 'ready'
+						: 'idle';
 	});
+	$effect(() => {
+		if (onScreen) unseenFailure = false;
+	});
+	/** Changes once per result that comes into view, not on every edit to it. */
+	const seenResult = $derived(
+		onScreen && (build?.state === 'ready' || build?.state === 'failed')
+			? `${build.id}:${build.state}`
+			: ''
+	);
+	$effect(() => {
+		if (!seenResult) return;
+		untrack(() => {
+			if (!build) return;
+			if (build.result?.series?.length)
+				void notificationInbox.readAIWork(build.workspace_id, build.id);
+			else readFinishedNotice(build.workspace_id, build);
+		});
+	});
+	function seriesWritten(failed: boolean) {
+		if (onScreen && build) void notificationInbox.readAIWork(build.workspace_id, build.id);
+		announce(failed ? { message: m.ideate_posts_failed(), retry: () => ideate.show() } : undefined);
+	}
 
 	function storedEdit(option: PublicationPostOption, revision: number) {
 		return {
@@ -734,6 +849,8 @@
 		if (saveTimer) clearTimeout(saveTimer);
 	});
 </script>
+
+<svelte:document onvisibilitychange={() => (tabHidden = document.hidden)} />
 
 {#snippet content()}
 	<div class={['grid w-full max-w-6xl gap-6', variant === 'dialog' && 'mx-auto']}>
@@ -1085,7 +1202,10 @@
 						variant === 'dialog' && 'mx-auto'
 					]}
 				>
-					<p class="text-sm" role="status">{progress}</p>
+					<div class="min-w-0">
+						<p class="text-sm" role="status">{progress}</p>
+						<BackgroundHint inPage={variant === 'page'} />
+					</div>
 					{#if build}<Button variant="ghost" size="sm" onclick={() => void cancel()}
 							>{m.common_cancel()}</Button
 						>{/if}
@@ -1107,6 +1227,7 @@
 						onUpdated={(next) => void receive(next, scope())}
 						onOpen={(id) => openContext({ workspaceId, contextKey: id, buildId: id })}
 						onWorking={(working) => (seriesWorking = working)}
+						onWritten={seriesWritten}
 					/>{/key}
 			{/if}
 			{#if build?.series_origin}<Button

@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -24,11 +25,33 @@ type Service struct {
 	provider ai.ImageProvider
 	storage  mediastore.BlobStorage
 	importer MediaImporter
+	notifier AIWorkNotifier
+}
+
+// AIWorkNotifier tells the requester about an image that outlasted their wait,
+// in the transaction that ends it.
+type AIWorkNotifier interface {
+	RecordAIWork(context.Context, bun.IDB, notifications.AIWorkFacts)
 }
 
 func New(db *bun.DB, provider ai.ImageProvider, storage mediastore.BlobStorage, importer MediaImporter) *Service {
-	return &Service{db, provider, storage, importer}
+	return &Service{db: db, provider: provider, storage: storage, importer: importer}
 }
+
+// SetNotifier connects the notice a requester gets when a slow image ends.
+func (s *Service) SetNotifier(notifier AIWorkNotifier) { s.notifier = notifier }
+
+func (s *Service) notifyEnded(ctx context.Context, tx bun.IDB, stored *record) {
+	if s.notifier == nil {
+		return
+	}
+	s.notifier.RecordAIWork(ctx, tx, notifications.AIWorkFacts{
+		RecipientUserID: stored.UserID, WorkspaceID: stored.WorkspaceID, Kind: notifications.AIWorkImage,
+		WorkID: stored.ID, DesignID: stored.ProjectID, Failed: stored.State != "completed",
+		StartedAt: stored.CreatedAt, EndedAt: stored.UpdatedAt,
+	})
+}
+
 func (s *Service) Available() bool {
 	return s != nil && s.provider != nil && s.storage != nil && s.importer != nil
 }

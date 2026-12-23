@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -75,6 +76,14 @@ func testImageService(t *testing.T) (*Service, *imageProvider, *imageImporter, w
 	importer := &imageImporter{db: db}
 	return New(db, provider, mediastore.NewLocalStorage(t.TempDir(), "/media"), importer), provider, importer, workspaceaccess.ActorFacts{UserID: "user", SessionID: "session"}
 }
+
+// endings keeps what the requester is told.
+type endings []notifications.AIWorkFacts
+
+func (told *endings) RecordAIWork(_ context.Context, _ bun.IDB, facts notifications.AIWorkFacts) {
+	*told = append(*told, facts)
+}
+
 func imageRequest() ImageGenerationRequest {
 	return ImageGenerationRequest{WorkspaceID: "ws", ProjectID: "project", PageID: "page", Operation: "generate", Prompt: "A red square", Model: ai.DefaultImageModel, Quality: "high", Size: "square_hd", Background: "auto"}
 }
@@ -98,6 +107,8 @@ func TestImageGenerationPersistsReceiptAndReconcilesExactUsageAfterRecovery(t *t
 	require.ErrorIs(t, s.HandleJob(t.Context(), payload), ErrPending)
 	// Recreate the service as a process restart would, retaining only stored state.
 	s = New(s.db, provider, s.storage, importer)
+	told := &endings{}
+	s.SetNotifier(told)
 	importer.fail = true
 	require.ErrorIs(t, s.HandleJob(t.Context(), payload), ErrPending)
 	importer.fail = false
@@ -107,6 +118,9 @@ func TestImageGenerationPersistsReceiptAndReconcilesExactUsageAfterRecovery(t *t
 	require.Equal(t, "completed", completed.State)
 	require.Equal(t, "result", completed.ResultMediaID)
 	require.Nil(t, completed.CostMicrousd)
+	require.Len(t, *told, 1, "the image is announced when it is saved")
+	require.False(t, (*told)[0].Failed)
+	require.Equal(t, "project", (*told)[0].DesignID)
 	charge := int64(12345)
 	provider.charge = &charge
 	require.NoError(t, s.HandleJob(t.Context(), payload))
@@ -120,6 +134,7 @@ func TestImageGenerationPersistsReceiptAndReconcilesExactUsageAfterRecovery(t *t
 	require.Equal(t, "fal-receipt", calls[0].ProviderRequestID)
 	require.Equal(t, charge, *calls[0].CostMicrousd)
 	require.Nil(t, calls[0].TotalTokens)
+	require.Len(t, *told, 1, "a cost that arrives later is not news")
 	_, err = s.Get(t.Context(), workspaceaccess.ActorFacts{UserID: "other", SessionID: "other-session"}, run.ID)
 	require.ErrorIs(t, err, ErrNotFound)
 }

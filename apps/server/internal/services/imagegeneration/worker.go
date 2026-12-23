@@ -80,7 +80,7 @@ func (s *Service) advance(ctx context.Context, stored *record) error {
 	}
 	if stored.State == "submitting" && stored.ProviderRequestID == "" {
 		stored.State, stored.ErrorMessage, stored.BillingState = "unknown", "The provider may have accepted this request, but its receipt was not received. Check fal before starting another generation.", "unknown"
-		return s.save(ctx, stored)
+		return s.end(ctx, stored)
 	}
 	if stored.ProviderRequestID == "" {
 		return s.submit(ctx, stored, request, authority)
@@ -136,7 +136,7 @@ func (s *Service) submit(ctx context.Context, stored *record, request ImageGener
 			return s.fail(writeCtx, stored, "fal rejected this request. Review the prompt, image and provider configuration before trying again.")
 		}
 		stored.State, stored.ErrorMessage, stored.BillingState = "unknown", "The provider may have accepted this request, but its receipt was not received. Check fal before starting another generation.", "unknown"
-		return s.save(writeCtx, stored)
+		return s.end(writeCtx, stored)
 	}
 	stored.ProviderRequestID, stored.State = receipt, "queued"
 	if err = s.save(writeCtx, stored); err != nil {
@@ -171,7 +171,7 @@ func (s *Service) importResult(ctx context.Context, stored *record, request Imag
 		return s.deliveryFailure(ctx, stored)
 	}
 	stored.ResultMediaID, stored.State, stored.ErrorMessage = media.ID, "completed", ""
-	if err = s.save(ctx, stored); err != nil {
+	if err = s.end(ctx, stored); err != nil {
 		return err
 	}
 	return s.reconcileCost(ctx, stored)
@@ -193,7 +193,7 @@ func (s *Service) fail(ctx context.Context, stored *record, message string) erro
 	if stored.ProviderRequestID == "" {
 		stored.BillingState = "not_charged"
 	}
-	if err := s.save(ctx, stored); err != nil {
+	if err := s.end(ctx, stored); err != nil {
 		return err
 	}
 	return s.reconcileCost(ctx, stored)
@@ -230,9 +230,24 @@ func saveRecord(ctx context.Context, db bun.IDB, stored *record) error {
 
 func (s *Service) save(ctx context.Context, stored *record) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := saveRecord(ctx, tx, stored); err != nil {
+		return saveOutcome(ctx, tx, stored)
+	})
+}
+
+// end saves the state no later attempt changes and tells the person who asked.
+func (s *Service) end(ctx context.Context, stored *record) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := saveOutcome(ctx, tx, stored); err != nil {
 			return err
 		}
-		return aiusage.SetImageOutcome(ctx, tx, "image:"+stored.ID, stored.ProviderRequestID, stored.State, stored.CostMicrousd)
+		s.notifyEnded(ctx, tx, stored)
+		return nil
 	})
+}
+
+func saveOutcome(ctx context.Context, tx bun.Tx, stored *record) error {
+	if err := saveRecord(ctx, tx, stored); err != nil {
+		return err
+	}
+	return aiusage.SetImageOutcome(ctx, tx, "image:"+stored.ID, stored.ProviderRequestID, stored.State, stored.CostMicrousd)
 }

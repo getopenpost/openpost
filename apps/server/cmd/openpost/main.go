@@ -802,6 +802,7 @@ func main() {
 		imageProvider = ai.NewFalImages(cfg.FalAPIKey)
 	}
 	imageGeneration := imagegeneration.New(db, imageProvider, storage, mediaHandler)
+	imageGeneration.SetNotifier(notificationService)
 	var publicSourceLoader sourcecontext.Loader
 	var publicationBuilderApplication *publicationbuilder.Application
 	var publicationBuilderService *publicationbuilder.Service
@@ -823,6 +824,7 @@ func main() {
 				Model:        cfg.TextGenerationModel,
 				SourceLoader: publicSourceLoader,
 				AssetLoader:  publicationbuilder.NewMediaAssetLoader(db, storage),
+				Notifier:     notificationService,
 			},
 		)
 		if err != nil {
@@ -838,6 +840,7 @@ func main() {
 	}
 
 	planningRuns := planningruns.New(db)
+	planningRuns.SetNotifier(notificationService)
 	if publicationBuilderService != nil {
 		planningRuns.Register(planningruns.KindAngles, publicationbuilder.AnglePlanExecutor(publicationBuilderApplication, publicationBuilderService), "AI directions could not be created. Try again.")
 	}

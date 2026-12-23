@@ -14,6 +14,8 @@
 	import { saveNote } from './client.ts';
 	import { isInspiration } from './plan.ts';
 	import { workingCopy } from './working-copy.svelte.ts';
+	import { insertIntoField } from '#lib/voice-note/insert-text.ts';
+	import VoiceNote from '#lib/voice-note/voice-note.svelte';
 
 	let {
 		item,
@@ -41,6 +43,8 @@
 	let error = $state('');
 	let response = $state('');
 	let editingExcerpt = $state(false);
+	let noteField = $state<HTMLTextAreaElement | null>(null);
+	let responseField = $state<HTMLTextAreaElement | null>(null);
 	const controller = new AbortController();
 	const adapting = untrack(() => mode === 'adapt');
 	const responseKey = 'openpost:reply:' + untrack(() => owner) + ':' + initial.id;
@@ -200,6 +204,16 @@
 	}}
 />
 
+{#snippet microphone(field: HTMLTextAreaElement | null, saved: boolean)}
+	<VoiceNote
+		name={`note:${item.id}:${mode}`}
+		class="-ms-2"
+		disabled={working}
+		{saved}
+		insert={(text) => insertIntoField(field, text)}
+	/>
+{/snippet}
+
 <section
 	class={[
 		'w-full min-w-0 scroll-mt-20 space-y-4 rounded-xl border bg-card p-4 text-card-foreground sm:p-5',
@@ -291,11 +305,13 @@
 					aria-label={m.scratchpad_take()}
 					placeholder={m.create_work_facts()}
 					value={response}
+					bind:ref={responseField}
 					oninput={(e) => cacheResponse(e.currentTarget.value)}
 					maxlength={50000}
 					disabled={working}
 				/>
 				<div class="flex items-center">
+					{@render microphone(responseField, !response)}
 					<Button
 						size="sm"
 						class="ms-auto"
@@ -316,6 +332,7 @@
 				rows={4}
 				disabled={working}
 				bind:value={form.text}
+				bind:ref={noteField}
 				oninput={() => queueMicrotask(copy.changed)}
 			/>
 			<Input
@@ -368,6 +385,7 @@
 					>{m.common_cancel()}</Button
 				>
 			{:else}
+				{@render microphone(noteField, !copy.dirty)}
 				<Button variant="ghost" class="text-destructive" size="sm" onclick={() => (removing = true)}
 					>{m.scratchpad_delete()}</Button
 				>

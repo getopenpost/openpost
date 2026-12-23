@@ -3,7 +3,8 @@
 	export type WorkflowNodeData = GraphNode & {
 		onduplicate?: () => void;
 		onremove?: () => void;
-		onselect: () => void;
+		/** `focus` moves the keyboard into the step's settings as well. */
+		onselect: (focus: boolean) => void;
 		onadd?: (port: Port) => void;
 		readonly?: boolean;
 	};
@@ -88,7 +89,7 @@
 						);
 					}
 				}}
-				onclick={info.onselect}
+				onclick={(event) => info.onselect(event.detail === 0)}
 				class="block w-[220px] overflow-hidden rounded-xl border bg-card text-start text-card-foreground shadow-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring {info.issues ||
 				info.state === 'failed'
 					? 'border-destructive'
@@ -140,7 +141,7 @@
 			</button>
 		</ContextMenu.Trigger>
 		<ContextMenu.Content class="[@media(pointer:coarse)]:[&_[role=menuitem]]:min-h-11">
-			<ContextMenu.Item onSelect={info.onselect}
+			<ContextMenu.Item onSelect={() => info.onselect(true)}
 				><ThemeIcon role="edit" class="size-4" />{m.workflows_configure()}</ContextMenu.Item
 			>
 			{#if info.onadd}{#each ports as port (port)}

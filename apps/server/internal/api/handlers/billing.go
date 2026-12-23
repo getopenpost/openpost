@@ -190,6 +190,8 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 501},
 	}, h.createOrganizationPortalSession)
+
+	h.registerPlanChangeRoutes(api)
 }
 
 type CreatePurchaseChoiceInput struct {
@@ -380,6 +382,7 @@ type BillingStatusResponse struct {
 	AccessRestricted    bool                        `json:"access_restricted" doc:"Whether failed payment currently restricts paid-plan access"`
 	PastDueSince        string                      `json:"past_due_since,omitempty" doc:"Canonical Paddle time when the current past-due state began"`
 	PlanID              string                      `json:"plan_id,omitempty" doc:"Plan ID"`
+	BillingPeriod       string                      `json:"billing_period,omitempty" enum:"monthly,annual" doc:"How often the plan is paid. Absent when the subscription's price is not in the catalogue"`
 	CurrentPeriodEnd    string                      `json:"current_period_end,omitempty" doc:"Current billing period end"`
 	CancelAtPeriodEnd   bool                        `json:"cancel_at_period_end" doc:"Whether the subscription cancels at period end"`
 	Limits              map[string]int64            `json:"limits,omitempty" doc:"Entitlement limits from the local subscription snapshot"`
@@ -473,6 +476,7 @@ func (h *BillingHandler) billingStatusForOrganization(
 	response.PeriodStart = usage.MonthStart(now).Format(time.RFC3339)
 	response.AccessRestricted = strings.EqualFold(sub.Status, "past_due")
 	response.PlanID = sub.PlanID
+	response.BillingPeriod = h.billing.BillingPeriodForPrice(sub.ProviderPriceID)
 	response.CancelAtPeriodEnd = sub.CancelAtPeriodEnd
 	if !sub.PastDueSince.IsZero() {
 		response.PastDueSince = sub.PastDueSince.UTC().Format(time.RFC3339)

@@ -2977,6 +2977,11 @@
 						"description": "Billing contact email from the latest Paddle customer snapshot, only for people who can manage billing",
 						"type": "string"
 					},
+					"billing_period": {
+						"description": "How often the plan is paid. Absent when the subscription's price is not in the catalogue",
+						"enum": ["monthly", "annual"],
+						"type": "string"
+					},
 					"can_manage_billing": {
 						"description": "Whether the current user may manage organization billing",
 						"type": "boolean"
@@ -3703,6 +3708,41 @@
 					}
 				},
 				"required": ["message", "revoked_sessions"],
+				"type": "object"
+			},
+			"ChangePlanInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ChangePlanInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"billing_period": {
+						"description": "Billing period",
+						"enum": ["monthly", "annual"],
+						"type": "string"
+					},
+					"expected_currency": {
+						"description": "currency_code from the same preview",
+						"maxLength": 3,
+						"minLength": 3,
+						"type": "string"
+					},
+					"expected_due_now": {
+						"description": "due_now from the preview the person confirmed",
+						"pattern": "^[0-9]{1,18}$",
+						"type": "string"
+					},
+					"plan_id": {
+						"description": "Plan ID: founder (Solo), team, or agency",
+						"enum": ["founder", "team", "agency"],
+						"type": "string"
+					}
+				},
+				"required": ["expected_due_now", "expected_currency", "plan_id", "billing_period"],
 				"type": "object"
 			},
 			"ChangeVideoProjectTrashInputBody": {
@@ -17347,6 +17387,112 @@
 						"$ref": "#/components/schemas/Note"
 					}
 				},
+				"type": "object"
+			},
+			"PlanChangeResponse": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PlanChangeResponse.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"balance_used": {
+						"description": "Credit the customer already had that is taken off due_now, in the lowest unit",
+						"type": "string"
+					},
+					"billing_period": {
+						"description": "Billing period after the change",
+						"enum": ["monthly", "annual"],
+						"type": "string"
+					},
+					"credit_to_balance": {
+						"description": "Credit kept for later payments, in the lowest unit",
+						"type": "string"
+					},
+					"currency_code": {
+						"description": "ISO 4217 currency of every amount",
+						"type": "string"
+					},
+					"due_now": {
+						"description": "Charged when the change is made, in the currency's lowest unit. 0 when nothing is due",
+						"type": "string"
+					},
+					"effective": {
+						"description": "When the first payment for the new plan is taken",
+						"enum": ["now", "after_trial"],
+						"type": "string"
+					},
+					"next_billed_at": {
+						"description": "When the next payment is taken",
+						"type": "string"
+					},
+					"next_total": {
+						"description": "Charged on next_billed_at, in the lowest unit",
+						"type": "string"
+					},
+					"plan_id": {
+						"description": "Plan after the change",
+						"enum": ["founder", "team", "agency"],
+						"type": "string"
+					},
+					"recurring_tax": {
+						"description": "Tax included in recurring_total, in the lowest unit",
+						"type": "string"
+					},
+					"recurring_total": {
+						"description": "Charged each billing period, in the lowest unit",
+						"type": "string"
+					},
+					"trialing": {
+						"description": "Whether the free trial continues",
+						"type": "boolean"
+					},
+					"unused_credit": {
+						"description": "Value of the unused time on the current plan, already taken off due_now, in the lowest unit",
+						"type": "string"
+					}
+				},
+				"required": [
+					"plan_id",
+					"billing_period",
+					"currency_code",
+					"due_now",
+					"unused_credit",
+					"balance_used",
+					"credit_to_balance",
+					"next_total",
+					"recurring_total",
+					"recurring_tax",
+					"trialing",
+					"effective"
+				],
+				"type": "object"
+			},
+			"PlanChangeSelection": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PlanChangeSelection.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"billing_period": {
+						"description": "Billing period",
+						"enum": ["monthly", "annual"],
+						"type": "string"
+					},
+					"plan_id": {
+						"description": "Plan ID: founder (Solo), team, or agency",
+						"enum": ["founder", "team", "agency"],
+						"type": "string"
+					}
+				},
+				"required": ["plan_id", "billing_period"],
 				"type": "object"
 			},
 			"PlanScratchpadInputBody": {
@@ -33099,6 +33245,10 @@
 						"enum": ["owner", "admin", "member"],
 						"type": "string"
 					},
+					"plan_required": {
+						"description": "Hosted only: this workspace has no plan, so its owner chooses one before anyone works in it",
+						"type": "boolean"
+					},
 					"review_only_access": {
 						"description": "Whether the current user is an approver limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused.",
 						"type": "boolean"
@@ -33174,17 +33324,12 @@
 					},
 					"next_action": {
 						"description": "Authorized action for the next setup step",
-						"enum": [
-							"name_workspace",
-							"resume_checkout",
-							"connect_destination",
-							"create_publication"
-						],
+						"enum": ["name_workspace", "connect_destination", "create_publication"],
 						"type": "string"
 					},
 					"next_step": {
 						"description": "First incomplete setup step available to the current user",
-						"enum": ["workspace", "subscription", "destination", "composition", "publication"],
+						"enum": ["workspace", "destination", "composition", "publication"],
 						"type": "string"
 					},
 					"steps": {
@@ -33216,7 +33361,7 @@
 					},
 					"id": {
 						"description": "Setup step derived from Workspace state",
-						"enum": ["workspace", "subscription", "destination", "composition", "publication"],
+						"enum": ["workspace", "destination", "composition", "publication"],
 						"type": "string"
 					}
 				},
@@ -58015,6 +58160,230 @@
 				"tags": ["Billing"]
 			}
 		},
+		"/organizations/{id}/billing/plan": {
+			"post": {
+				"description": "Moves the subscription to another plan or billing period and collects any payment due. Send the amount from the preview; the change is refused with `plan_change_amount_changed` when Paddle now asks for a different one.",
+				"operationId": "change-organization-plan",
+				"parameters": [
+					{
+						"description": "Organization ID",
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"description": "Organization ID",
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ChangePlanInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PlanChangeResponse"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
+					}
+				},
+				"summary": "Change an organization plan",
+				"tags": ["Billing"]
+			}
+		},
+		"/organizations/{id}/billing/plan/preview": {
+			"post": {
+				"description": "Returns what Paddle would charge or credit for moving to another plan or billing period. Nothing changes.",
+				"operationId": "preview-organization-plan-change",
+				"parameters": [
+					{
+						"description": "Organization ID",
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"description": "Organization ID",
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PlanChangeSelection"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PlanChangeResponse"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
+					}
+				},
+				"summary": "Preview an organization plan change",
+				"tags": ["Billing"]
+			}
+		},
 		"/organizations/{id}/billing/portal": {
 			"post": {
 				"operationId": "create-organization-billing-portal-session",
@@ -78408,7 +78777,7 @@
 		},
 		"/workspaces/{id}/setup": {
 			"get": {
-				"description": "Projects role- and deployment-applicable setup progress from the Workspace, subscription, connected-destination, and Publication state without storing a separate onboarding step index.",
+				"description": "Projects role- and deployment-applicable setup progress from the Workspace, connected-destination, and Publication state without storing a separate onboarding step index.",
 				"operationId": "get-workspace-setup",
 				"parameters": [
 					{

@@ -51,6 +51,14 @@ func (c *billingPaddleClient) CancelSubscription(context.Context, *paddle.Cancel
 	return nil, fmt.Errorf("unexpected subscription cancellation request")
 }
 
+func (c *billingPaddleClient) UpdateSubscription(context.Context, *paddle.UpdateSubscriptionRequest) (*paddle.Subscription, error) {
+	return nil, fmt.Errorf("unexpected subscription update request")
+}
+
+func (c *billingPaddleClient) PreviewSubscriptionUpdate(context.Context, *paddle.PreviewSubscriptionUpdateRequest) (*paddle.SubscriptionPreview, error) {
+	return nil, fmt.Errorf("unexpected subscription preview request")
+}
+
 func (c *billingPaddleClient) GetTransaction(context.Context, *paddle.GetTransactionRequest) (*paddle.Transaction, error) {
 	return nil, fmt.Errorf("unexpected transaction request")
 }

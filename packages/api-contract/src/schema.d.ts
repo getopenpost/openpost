@@ -4770,6 +4770,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{id}/billing/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change an organization plan
+         * @description Moves the subscription to another plan or billing period and collects any payment due. Send the amount from the preview; the change is refused with `plan_change_amount_changed` when Paddle now asks for a different one.
+         */
+        post: operations["change-organization-plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/billing/plan/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview an organization plan change
+         * @description Returns what Paddle would charge or credit for moving to another plan or billing period. Nothing changes.
+         */
+        post: operations["preview-organization-plan-change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{id}/billing/portal": {
         parameters: {
             query?: never;
@@ -7813,7 +7853,7 @@ export interface paths {
         };
         /**
          * Get workspace setup progress
-         * @description Projects role- and deployment-applicable setup progress from the Workspace, subscription, connected-destination, and Publication state without storing a separate onboarding step index.
+         * @description Projects role- and deployment-applicable setup progress from the Workspace, connected-destination, and Publication state without storing a separate onboarding step index.
          */
         get: operations["get-workspace-setup"];
         put?: never;
@@ -9199,6 +9239,11 @@ export interface components {
             access_restricted: boolean;
             /** @description Billing contact email from the latest Paddle customer snapshot, only for people who can manage billing */
             billing_contact_email?: string;
+            /**
+             * @description How often the plan is paid. Absent when the subscription's price is not in the catalogue
+             * @enum {string}
+             */
+            billing_period?: "monthly" | "annual";
             /** @description Whether the current user may manage organization billing */
             can_manage_billing: boolean;
             /** @description Whether the subscription cancels at period end */
@@ -9492,6 +9537,28 @@ export interface components {
             message: string;
             /** Format: int64 */
             revoked_sessions: number;
+        };
+        ChangePlanInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ChangePlanInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description Billing period
+             * @enum {string}
+             */
+            billing_period: "monthly" | "annual";
+            /** @description currency_code from the same preview */
+            expected_currency: string;
+            /** @description due_now from the preview the person confirmed */
+            expected_due_now: string;
+            /**
+             * @description Plan ID: founder (Solo), team, or agency
+             * @enum {string}
+             */
+            plan_id: "founder" | "team" | "agency";
         };
         ChangeVideoProjectTrashInputBody: {
             /**
@@ -15339,6 +15406,67 @@ export interface components {
              */
             readonly $schema?: string;
             note?: components["schemas"]["Note"];
+        };
+        PlanChangeResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PlanChangeResponse.json
+             */
+            readonly $schema?: string;
+            /** @description Credit the customer already had that is taken off due_now, in the lowest unit */
+            balance_used: string;
+            /**
+             * @description Billing period after the change
+             * @enum {string}
+             */
+            billing_period: "monthly" | "annual";
+            /** @description Credit kept for later payments, in the lowest unit */
+            credit_to_balance: string;
+            /** @description ISO 4217 currency of every amount */
+            currency_code: string;
+            /** @description Charged when the change is made, in the currency's lowest unit. 0 when nothing is due */
+            due_now: string;
+            /**
+             * @description When the first payment for the new plan is taken
+             * @enum {string}
+             */
+            effective: "now" | "after_trial";
+            /** @description When the next payment is taken */
+            next_billed_at?: string;
+            /** @description Charged on next_billed_at, in the lowest unit */
+            next_total: string;
+            /**
+             * @description Plan after the change
+             * @enum {string}
+             */
+            plan_id: "founder" | "team" | "agency";
+            /** @description Tax included in recurring_total, in the lowest unit */
+            recurring_tax: string;
+            /** @description Charged each billing period, in the lowest unit */
+            recurring_total: string;
+            /** @description Whether the free trial continues */
+            trialing: boolean;
+            /** @description Value of the unused time on the current plan, already taken off due_now, in the lowest unit */
+            unused_credit: string;
+        };
+        PlanChangeSelection: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PlanChangeSelection.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description Billing period
+             * @enum {string}
+             */
+            billing_period: "monthly" | "annual";
+            /**
+             * @description Plan ID: founder (Solo), team, or agency
+             * @enum {string}
+             */
+            plan_id: "founder" | "team" | "agency";
         };
         PlanScratchpadInputBody: {
             /**
@@ -21819,6 +21947,8 @@ export interface components {
              * @enum {string}
              */
             organization_role: "owner" | "admin" | "member";
+            /** @description Hosted only: this workspace has no plan, so its owner chooses one before anyone works in it */
+            plan_required?: boolean;
             /** @description Whether the current user is an approver limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused. */
             review_only_access: boolean;
             /**
@@ -21857,12 +21987,12 @@ export interface components {
              * @description Authorized action for the next setup step
              * @enum {string}
              */
-            next_action?: "name_workspace" | "resume_checkout" | "connect_destination" | "create_publication";
+            next_action?: "name_workspace" | "connect_destination" | "create_publication";
             /**
              * @description First incomplete setup step available to the current user
              * @enum {string}
              */
-            next_step?: "workspace" | "subscription" | "destination" | "composition" | "publication";
+            next_step?: "workspace" | "destination" | "composition" | "publication";
             /** @description Ordered authoritative setup progress applicable to the current user's role and deployment */
             steps: components["schemas"]["WorkspaceSetupStepResponse"][] | null;
             /**
@@ -21880,7 +22010,7 @@ export interface components {
              * @description Setup step derived from Workspace state
              * @enum {string}
              */
-            id: "workspace" | "subscription" | "destination" | "composition" | "publication";
+            id: "workspace" | "destination" | "composition" | "publication";
         };
         WorkspaceTeamOutputBody: {
             /**
@@ -40564,6 +40694,186 @@ export interface operations {
             };
             /** @description Not Implemented */
             501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "change-organization-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePlanInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanChangeResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "preview-organization-plan-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanChangeSelection"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanChangeResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

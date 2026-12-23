@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/textutil"
 
 	"github.com/PaddleHQ/paddle-go-sdk/v5"
@@ -51,6 +52,8 @@ func configurationError(format string, args ...any) error {
 type PaddleAPI interface {
 	GetSubscription(context.Context, *paddle.GetSubscriptionRequest) (*paddle.Subscription, error)
 	CancelSubscription(context.Context, *paddle.CancelSubscriptionRequest) (*paddle.Subscription, error)
+	UpdateSubscription(context.Context, *paddle.UpdateSubscriptionRequest) (*paddle.Subscription, error)
+	PreviewSubscriptionUpdate(context.Context, *paddle.PreviewSubscriptionUpdateRequest) (*paddle.SubscriptionPreview, error)
 	GetTransaction(context.Context, *paddle.GetTransactionRequest) (*paddle.Transaction, error)
 	GetCustomer(context.Context, *paddle.GetCustomerRequest) (*paddle.Customer, error)
 	CreateCustomerPortalSession(context.Context, *paddle.CreateCustomerPortalSessionRequest) (*paddle.CustomerPortalSession, error)
@@ -68,6 +71,7 @@ type Service struct {
 	discordNotifier         *billingDiscordNotifier
 	discordInitErr          error
 	beforeSubscriptionApply func()
+	telemetry               telemetry.Recorder
 }
 
 type PaddleConfig struct {
@@ -951,6 +955,22 @@ type resolvedPaddleSubscription struct {
 	ProductID string
 }
 
+// subscriptionChoice returns the plan, period and price a snapshot must match.
+// The checkout fixes them for the first snapshot. After that the subscription
+// may move to any catalogue price through a plan change.
+func (s *Service) subscriptionChoice(attempt models.BillingCheckoutAttempt, subscriptionID, priceID string) (planID, period, expectedPriceID string) {
+	if attempt.ProviderSubscriptionID != "" && attempt.ProviderSubscriptionID == subscriptionID {
+		if planID, period := s.catalogPlanForPrice(priceID); planID != "" {
+			return planID, period, priceID
+		}
+	}
+	planID = attempt.PlanID
+	if planID == "" {
+		planID = s.planIDForProviderPrice(priceID)
+	}
+	return planID, attempt.BillingPeriod, attempt.ProviderPriceID
+}
+
 func (s *Service) resolvePaddleSubscription(ctx context.Context, subscription *paddle.Subscription, fallbackCustom paddle.CustomData) (resolvedPaddleSubscription, error) {
 	customData := subscription.CustomData
 	if len(customData) == 0 {
@@ -967,22 +987,19 @@ func (s *Service) resolvePaddleSubscription(ctx context.Context, subscription *p
 		}
 	}
 	priceID, productID := subscriptionCatalogIDs(subscription)
-	planID := attempt.PlanID
-	if planID == "" {
-		planID = s.planIDForProviderPrice(priceID)
-	}
 	if attempt.OrganizationID == "" {
 		return resolvedPaddleSubscription{}, fmt.Errorf("paddle subscription missing a valid OpenPost checkout_id")
 	}
+	planID, period, checkoutPriceID := s.subscriptionChoice(attempt, subscription.ID, priceID)
 	plan, ok := s.paddle.Plans[planID]
 	if !ok {
 		return resolvedPaddleSubscription{}, fmt.Errorf("paddle subscription references unknown OpenPost plan %q", planID)
 	}
-	expectedPrice, err := s.planFor(planID, attempt.BillingPeriod)
+	expectedPrice, err := s.planFor(planID, period)
 	if err != nil {
 		return resolvedPaddleSubscription{}, err
 	}
-	if priceID == "" || priceID != attempt.ProviderPriceID || priceID != expectedPrice {
+	if priceID == "" || priceID != checkoutPriceID || priceID != expectedPrice {
 		return resolvedPaddleSubscription{}, fmt.Errorf("paddle subscription price does not match the checkout plan and billing period")
 	}
 	if attempt.ProviderSubscriptionID != "" && attempt.ProviderSubscriptionID != subscription.ID {
@@ -1061,14 +1078,23 @@ func (s *Service) reconcileSubscription(ctx context.Context, subscription *paddl
 	if s.beforeSubscriptionApply != nil {
 		s.beforeSubscriptionApply()
 	}
-	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		return applySubscriptionReconciliation(txCtx, tx, model, resolved.Attempt, status, subscription.ID, now)
-	})
+	err = s.storeSubscription(ctx, model, resolved.Attempt, now)
 	if errors.Is(err, errCanceledCheckoutReconciliation) {
 		_, terminateErr := s.terminateCanceledCheckoutSubscription(ctx, subscription, fallbackCustom)
 		return terminateErr
 	}
 	return err
+}
+
+func (s *Service) storeSubscription(ctx context.Context, model *models.BillingSubscription, attempt models.BillingCheckoutAttempt, now time.Time) error {
+	var change subscriptionChange
+	if err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		return applySubscriptionReconciliation(txCtx, tx, model, attempt, model.Status, model.ProviderSubscriptionID, now, &change)
+	}); err != nil {
+		return err
+	}
+	s.captureSubscriptionChange(ctx, attempt.UserID, change, model)
+	return nil
 }
 
 func (s *Service) terminateCanceledCheckoutSubscription(ctx context.Context, subscription *paddle.Subscription, fallbackCustom paddle.CustomData) (bool, error) {
@@ -1112,7 +1138,7 @@ func (s *Service) terminateCanceledCheckoutSubscription(ctx context.Context, sub
 	return true, nil
 }
 
-func applySubscriptionReconciliation(ctx context.Context, tx bun.Tx, model *models.BillingSubscription, attempt models.BillingCheckoutAttempt, status, providerSubscriptionID string, now time.Time) error {
+func applySubscriptionReconciliation(ctx context.Context, tx bun.Tx, model *models.BillingSubscription, attempt models.BillingCheckoutAttempt, status, providerSubscriptionID string, now time.Time, change *subscriptionChange) error {
 	if err := organizationguard.LockOrganization(ctx, tx, attempt.OrganizationID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("subscription references a deleted Organization")
@@ -1138,10 +1164,14 @@ func applySubscriptionReconciliation(ctx context.Context, tx bun.Tx, model *mode
 	if err != nil || !allowed {
 		return err
 	}
+	if err := change.readBefore(ctx, tx, attempt.OrganizationID); err != nil {
+		return err
+	}
 	applied, err := upsertSubscription(ctx, tx, model)
 	if err != nil {
 		return err
 	}
+	change.stored = applied
 	if applied && attempt.CheckoutAttemptID != "" {
 		if _, err := tx.NewUpdate().Model((*models.BillingCheckoutAttempt)(nil)).
 			Set("status = ?", status).

@@ -384,6 +384,7 @@ func main() {
 			billing.PaddlePriceIDs{Monthly: cfg.PaddleAgencyMonthlyPriceID, Annual: cfg.PaddleAgencyAnnualPriceID},
 		),
 	})
+	billingService.SetTelemetry(telemetryRecorder)
 	entitlementService := entitlements.Service(entitlements.NewSelfHostedService())
 	if cfg.Edition == config.EditionCloud {
 		entitlementService = entitlements.NewSubscriptionService(db, entitlements.NewCloudBootstrapService())

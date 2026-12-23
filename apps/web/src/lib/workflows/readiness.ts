@@ -65,6 +65,7 @@ export function describeRunError(raw: string): RunErrorDescription {
 	const text = raw.trim();
 	if (/configure an ai provider|workflow ai is disabled/i.test(text))
 		return { message: m.workflows_error_ai(), fix: aiFix() };
+	if (/^text is not valid json/i.test(text)) return { message: m.workflows_error_json() };
 	if (/workspace access no longer permits/i.test(text))
 		return { message: m.workflows_error_access() };
 	if (/reconnect|not connected|disconnected|token (?:has )?(?:expired|been revoked)/i.test(text))

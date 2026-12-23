@@ -8945,5 +8945,13 @@
 	"accounts_network_not_set_up": "It is not set up on this server.",
 	"accounts_setup_guide": "Setup guide",
 	"calendar_planned_draft": "Planned for {date}. “{title}”",
-	"compose_clear_date": "Clear date"
+	"compose_clear_date": "Clear date",
+	"publication_delete_scheduled_title": "Delete this scheduled post?",
+	"publication_delete_scheduled_body": "It will not go out on {date}.",
+	"workflows_error_json": "This step needs valid JSON. The text it got is broken or cut off.",
+	"workflows_error_json_source": "The text this step got is not valid JSON. Correct it where it comes from, then run again.",
+	"workflows_error_json_cut": "The text was cut off after “{end}”. Complete it, then run again.",
+	"workflows_error_json_fix": "The text is not valid JSON. Correct it, then run again.",
+	"workflows_run_text": "Text for this run",
+	"workflows_error_retry": "Retry to continue from “{step}”."
 }

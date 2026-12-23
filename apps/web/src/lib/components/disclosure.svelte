@@ -54,7 +54,7 @@
 	>
 		<ThemeIcon
 			role="chevron-down"
-			class="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
+			class="size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
 		/>
 		{#if icon}<ThemeIcon role={icon} class="size-4 shrink-0 text-muted-foreground" />{/if}
 		<span class="min-w-0 flex-1">

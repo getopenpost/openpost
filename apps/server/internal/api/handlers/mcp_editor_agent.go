@@ -257,7 +257,7 @@ func mcpEditorStoryboardPreviewTool() mcpOperationDefinition {
 	fields["start_frame"] = map[string]any{"type": "integer", "minimum": 0}
 	fields["end_frame"] = map[string]any{"type": "integer", "minimum": 1, "description": "Exclusive. Defaults to the end of the active sequence."}
 	fields["samples"] = map[string]any{"type": "integer", "minimum": 1, "maximum": editorStoryboardMaxSamples, "default": 12, "description": "Frames spread evenly over the range. Use 48 to check a long edit."}
-	fields["frames"] = map[string]any{"type": "array", "minItems": 1, "maxItems": editorStoryboardMaxSamples, "items": map[string]any{"type": "integer", "minimum": 0}, "description": "Exact active-sequence frames to show instead of start_frame, end_frame and samples."}
+	fields["frames"] = map[string]any{"type": "array", "minItems": 1, "maxItems": editorStoryboardMaxSamples, "items": map[string]any{"type": "integer", "minimum": 0}, "examples": []any{[]any{1350, 5400}}, "description": "A list of exact active-sequence frames to show instead of start_frame, end_frame and samples."}
 	return editorAgentTool("preview_storyboard", "Sample the finished edit",
 		"Render up to 48 frames of the composed active sequence, with effects, text, timers, captions and transitions, into one contact sheet labelled with timeline time. Uses the same renderer as preview_render at the exact authored revision and does not move the playhead or selection. Returns frames in reading order. A long edit can take longer than one reply: poll editor_work_status with the returned id.",
 		mcpOperationQuery, fields)
@@ -461,7 +461,7 @@ func mcpVideoEditTool() mcpOperationDefinition {
 	fields := editorAgentEditFields(nil, 50)
 	fields["actions"].(map[string]any)["items"] = videoAgentBatchAction()
 	return editorAgentTool("video_edit", "Edit video in the open browser",
-		"Apply up to 50 edits to the open Video Editor atomically, as one history entry. Each action runs an editor command, {kind: \"captions.style\", args: {...}} (list commands and their argument schemas with editor_reference kind command), or an original action kind with target_id and value (kind action). Later actions use earlier results through \"$1.id\", \"$2.itemIds[0]\" or a ref name. Exact stable IDs and the expected authored revision are required; commands never fall back to the user's selection. The receipt lists the result of every action and every changed id.",
+		"Apply up to 50 edits to the open Video Editor atomically, as one history entry. Each action runs an editor command, {kind: \"captions.style\", args: {...}} (list commands and their argument schemas with editor_reference kind command), or an original action kind with target_id and value (kind action). Later actions use earlier results through \"$1.id\", \"$2.itemIds[0]\" or a ref name. Name items by their exact stable IDs; commands never fall back to the user's selection. expected_revision is optional and rejects the batch when someone edited since you looked. The receipt lists the result of every action and every changed id.",
 		mcpOperationExecute, fields, "actions")
 }
 

@@ -4014,7 +4014,6 @@
 	"media_lifecycle_temporary": "Temporaire",
 	"common_trash": "Corbeille",
 	"media_lifecycle_navigation": "Cycle de vie des médias",
-	"media_lifecycle_temporary_body": "Les médias propres à un post passent à la corbeille après la publication réussie du dernier post les utilisant ou après 14 jours sans utilisation.",
 	"media_lifecycle_trash_body": "Les médias supprimés restent ici sept jours avant leur suppression définitive.",
 	"media_trash_restored": "Média restauré.",
 	"media_trash_restore_failed": "Ce média n’a pas pu être restauré.",

@@ -4119,7 +4119,6 @@
 	"media_lifecycle_temporary": "Temporária",
 	"common_trash": "Lixeira",
 	"media_lifecycle_navigation": "Ciclo de vida da mídia",
-	"media_lifecycle_temporary_body": "Mídia específica de publicação vai para a lixeira após a última publicação que a usa ser publicada com sucesso ou 14 dias sem uso.",
 	"media_lifecycle_trash_body": "Mídia excluída fica aqui por sete dias antes da remoção permanente.",
 	"media_trash_restored": "Mídia restaurada.",
 	"media_trash_restore_failed": "Não foi possível restaurar esta mídia.",

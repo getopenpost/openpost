@@ -4116,7 +4116,6 @@
 	"media_lifecycle_temporary": "Temporaneo",
 	"common_trash": "Cestino",
 	"media_lifecycle_navigation": "Ciclo di vita dei media",
-	"media_lifecycle_temporary_body": "I contenuti multimediali specifici del post vengono spostati nel Cestino dopo che l'ultimo post che lo ha utilizzato è stato pubblicato correttamente o dopo 14 giorni senza utilizzo.",
 	"media_lifecycle_trash_body": "I media eliminati rimangono qui per sette giorni prima della rimozione definitiva.",
 	"media_trash_restored": "Supporti ripristinati.",
 	"media_trash_restore_failed": "Impossibile ripristinare questo supporto.",

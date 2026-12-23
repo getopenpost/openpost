@@ -4014,7 +4014,6 @@
 	"media_lifecycle_temporary": "임시",
 	"common_trash": "휴지통",
 	"media_lifecycle_navigation": "미디어 수명 주기",
-	"media_lifecycle_temporary_body": "게시물 전용 미디어는 마지막 사용 게시물이 성공적으로 발행되거나 14일 동안 사용되지 않으면 휴지통으로 이동합니다.",
 	"media_lifecycle_trash_body": "삭제된 미디어는 영구 삭제 전에 7일 동안 여기에 보관됩니다.",
 	"media_trash_restored": "미디어를 복원했습니다.",
 	"media_trash_restore_failed": "이 미디어를 복원하지 못했습니다.",

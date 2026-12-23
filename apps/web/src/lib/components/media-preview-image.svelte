@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 
 	let {
@@ -15,6 +16,7 @@
 		onMissing?: () => void;
 	} = $props();
 	let originalAttemptedFor = $state('');
+	let missingFor = $state('');
 
 	const imageURL = $derived(
 		thumbnailSize === 'original'
@@ -31,8 +33,19 @@
 			image.src = originalURL;
 			return;
 		}
+		missingFor = mediaId;
 		onMissing?.();
 	}
 </script>
 
-<img src={imageURL} {alt} class={className} onerror={useOriginal} />
+{#if missingFor === mediaId}
+	<span
+		class={[className, 'inline-grid place-items-center bg-muted text-muted-foreground']}
+		role={alt ? 'img' : undefined}
+		aria-label={alt || undefined}
+	>
+		<ProtectedIcon icon="media-image" class="size-4 max-w-1/2" />
+	</span>
+{:else}
+	<img src={imageURL} {alt} class={className} onerror={useOriginal} />
+{/if}

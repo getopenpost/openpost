@@ -4177,7 +4177,6 @@
 	"media_lifecycle_temporary": "Tymczasowe",
 	"common_trash": "Kosz",
 	"media_lifecycle_navigation": "Cykl życia multimediów",
-	"media_lifecycle_temporary_body": "Multimedia przypisane do posta trafiają do Kosza po pomyślnej publikacji ostatniego posta, który ich używa, lub po 14 dniach nieużywania.",
 	"media_lifecycle_trash_body": "Usunięte multimedia pozostają tu przez siedem dni, a potem są trwale usuwane.",
 	"media_trash_restored": "Przywrócono plik.",
 	"media_trash_restore_failed": "Nie udało się przywrócić tego pliku.",

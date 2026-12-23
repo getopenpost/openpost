@@ -203,7 +203,7 @@ func TestReusedTemporaryMediaSurvivesScheduledPublication(t *testing.T) {
 	app := srv.handler.publicationHandler().publicationApplication()
 	now := time.Now().UTC()
 	scheduled := now.Add(30 * 24 * time.Hour)
-	photo := models.MediaAttachment{ID: "reused", WorkspaceID: "ws-1", FilePath: "photo.jpg", MimeType: "image/jpeg", Size: 1234, Width: 1080, Height: 1080, RetentionClass: "temporary"}
+	photo := models.MediaAttachment{ID: "reused", WorkspaceID: "ws-1", FilePath: "photo.jpg", MimeType: "image/jpeg", Size: 1234, Width: 1080, Height: 1080, RetentionClass: "temporary", CreatedAt: now.Add(-30 * 24 * time.Hour)}
 	_, err := srv.db.NewInsert().Model(&photo).Exec(ctx)
 	require.NoError(t, err)
 	lifecycle := medialifecycle.NewService(srv.db, nil)
@@ -215,18 +215,21 @@ func TestReusedTemporaryMediaSurvivesScheduledPublication(t *testing.T) {
 		require.NoError(t, err)
 		return post
 	}
-	first := create()
-	_, err = srv.db.NewUpdate().Model((*models.Publication)(nil)).Set("status = 'published'").Where("id = ?", first.ID).Exec(ctx)
-	require.NoError(t, err)
-	require.NoError(t, lifecycle.TrashTemporaryForPublication(ctx, first.ID))
 	load := func() models.MediaAttachment {
 		var stored models.MediaAttachment
 		require.NoError(t, srv.db.NewSelect().Model(&stored).Where("id = ?", photo.ID).Scan(ctx))
 		return stored
 	}
-	require.Equal(t, "published", load().TrashReason)
-	second := create()
+	require.NoError(t, lifecycle.Sweep(ctx, "ws-1", now))
+	require.Equal(t, "expired", load().TrashReason, "no post shows the picture yet")
+	first := create()
 	require.True(t, load().TrashedAt.IsZero(), "a draft must be able to preview and validate the attachment before scheduling")
+	_, err = srv.db.NewUpdate().Model((*models.Publication)(nil)).Set("status = 'published'").Where("id = ?", first.ID).Exec(ctx)
+	require.NoError(t, err)
+	require.NoError(t, lifecycle.TrashTemporaryForPublication(ctx, first.ID))
+	require.NoError(t, lifecycle.Sweep(ctx, "ws-1", now.Add(365*24*time.Hour)))
+	require.True(t, load().TrashedAt.IsZero(), "the calendar still shows the published post with its picture")
+	second := create()
 	_, err = app.Schedule(ctx, "user-1", second.ID, second.Revision, providerreadiness.ExecutionIntentProduction)
 	require.NoError(t, err)
 	require.True(t, load().TrashedAt.IsZero())

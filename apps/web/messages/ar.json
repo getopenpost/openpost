@@ -4123,7 +4123,6 @@
 	"media_lifecycle_temporary": "مؤقتة",
 	"common_trash": "سلة المحذوفات",
 	"media_lifecycle_navigation": "دورة حياة الوسائط",
-	"media_lifecycle_temporary_body": "تنتقل الوسائط الخاصة بمنشور إلى سلة المحذوفات بعد نجاح نشر آخر منشور يستخدمها أو بعد 14 يومًا دون استخدام.",
 	"media_lifecycle_trash_body": "تبقى الوسائط المحذوفة هنا لمدة سبعة أيام قبل إزالتها نهائيًا.",
 	"media_trash_restored": "تمت استعادة الوسائط.",
 	"media_trash_restore_failed": "تعذّرت استعادة هذه الوسائط.",

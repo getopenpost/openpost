@@ -4014,7 +4014,6 @@
 	"media_lifecycle_temporary": "Temporal",
 	"common_trash": "Papelera",
 	"media_lifecycle_navigation": "Ciclo de vida del archivo",
-	"media_lifecycle_temporary_body": "Los archivos multimedia de una publicación concreta pasan a la papelera cuando la última publicación que los usa se publica correctamente o tras 14 días sin usarse.",
 	"media_lifecycle_trash_body": "Los archivos multimedia eliminados permanecen aquí siete días antes de su eliminación definitiva.",
 	"media_trash_restored": "Archivo restaurado.",
 	"media_trash_restore_failed": "No se pudo restaurar este contenido multimedia.",

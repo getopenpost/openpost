@@ -2,6 +2,7 @@
 	import { themeFill } from './dither-context.svelte.js';
 	import { cssColor } from '@openpost/dither/engine';
 	import type { Bloom, DitherColor, DitherMatrix, FillRamp, FillVariant } from '@openpost/dither/engine';
+	import type { Snippet } from 'svelte';
 	import BloomGroup from './bloom-group.svelte';
 	import CartesianChart from './cartesian-chart.svelte';
 	import {
@@ -50,6 +51,8 @@
 		locale,
 		summary: summaryText,
 		ariaLabel,
+		overlay,
+		onscrub,
 		class: className = ''
 	}: {
 		data: readonly T[];
@@ -77,6 +80,10 @@
 		/** Screen-reader summary. Default generated from the series and range. */
 		summary?: string;
 		ariaLabel?: string;
+		/** Drawn over the bars, in plot coordinates. */
+		overlay?: Snippet<[ChartContext]>;
+		/** The datum under the pointer or keyboard, or null once scrubbing ends. */
+		onscrub?: (index: number | null) => void;
 		class?: string;
 	} = $props();
 
@@ -316,6 +323,8 @@
 	{summary}
 	{marks}
 	{ariaLabel}
+	{overlay}
+	{onscrub}
 />
 
 <style>

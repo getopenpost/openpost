@@ -111,3 +111,9 @@ describe("xLabelIndices", () => {
     expect(shown.has(11)).toBe(true);
   });
 });
+
+test("a wide first bar label uses the axis gutter while the last stays inside the chart", () => {
+  expect(labelAnchor("band", 0, 30, 36, 44)).toBe("middle");
+  expect(labelAnchor("band", 29, 30, 36, 44)).toBe("end");
+  expect(labelAnchor("band", 0, 90, 12, 44)).toBe("start");
+});

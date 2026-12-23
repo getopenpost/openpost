@@ -228,6 +228,8 @@ export const layoutPlot = ({
   return { band, plot, plotWidth, tickLabels, xAt, yAt };
 };
 
+/** The first band label may lean this far into the value axis gutter. The last has no gutter to use. */
+const GUTTER_OVERHANG = 8;
 export const labelAnchor = (
   layout: "point" | "band",
   index: number,
@@ -235,7 +237,8 @@ export const labelAnchor = (
   band: number,
   width: number,
 ) => {
-  if ((layout === "band" && width <= band) || count === 1) return "middle";
+  const room = band + (index === 0 ? GUTTER_OVERHANG * 2 : 0);
+  if ((layout === "band" && width <= room) || count === 1) return "middle";
   if (index === 0) return "start";
   return index === count - 1 ? "end" : "middle";
 };

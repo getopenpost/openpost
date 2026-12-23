@@ -41,6 +41,7 @@
 		format,
 		locale,
 		legend,
+		lit = null,
 		interactive = true,
 		animate = false,
 		matrix = 'bayer4',
@@ -63,6 +64,8 @@
 		format?: (value: number) => string;
 		locale?: string;
 		legend?: boolean;
+		/** The series to spotlight from outside, such as a page control being pointed at. */
+		lit?: number | null;
 		interactive?: boolean;
 		animate?: boolean;
 		matrix?: DitherMatrix;
@@ -78,7 +81,7 @@
 	const propsId = $props.id();
 	const uid = svgId(propsId);
 	const TAU = Math.PI * 2;
-	const AXIS_CHAR = 6.1;
+	const AXIS_CHAR = 7.2;
 	const DIMMED = 0.18;
 	const GROW_SECONDS = (MOTION.slow + MOTION.base) / 1000;
 	const GROW_STEPS = 24;
@@ -98,7 +101,10 @@
 	let host: HTMLDivElement;
 	let box = $state({ baseCell: 2, dpr: 1, width: 0 });
 	let scale = $state(1);
-	const spotlight = new ChartSpotlight(() => interactive);
+	const spotlight = new ChartSpotlight(
+		() => interactive,
+		() => lit
+	);
 	let scrub = $state<{ axis: number; glide: boolean; visible: boolean } | null>(null);
 	let readoutEl = $state<HTMLDivElement>();
 
@@ -140,11 +146,18 @@
 	);
 	const cellSize = $derived(snapToDevice(cell ?? box.baseCell, box.dpr));
 	const side = $derived(Math.min(size, box.width));
-	// Side labels need their full width beside the plot; long localized labels shrink the radius.
-	const labelRoom = $derived(
-		Math.min(side * 0.32, Math.max(40, Math.max(...axes.map((label) => label.length)) * AXIS_CHAR + 16))
-	);
-	const radius = $derived(Math.max(0, side / 2 - labelRoom));
+	/** From an axis tip to its label. */
+	const LABEL_GAP = 12;
+	// Each label starts where its own axis ends, so a low corner leaves its label more room than the side does.
+	const radius = $derived.by(() => {
+		const reach = axes.map((label, index) => {
+			const sideways = Math.abs(Math.sin((index * TAU) / axes.length));
+			if (sideways <= 0.3) return side / 2 - 40;
+			const room = Math.min(side * 0.32, label.length * AXIS_CHAR + 4);
+			return (side / 2 - room) / sideways - LABEL_GAP;
+		});
+		return Math.max(0, Math.min(side / 2 - 40, ...reach));
+	});
 	/** Top and bottom labels are one line tall, so the box only needs that much above and below. */
 	const VERTICAL_ROOM = 30;
 	const plotHeight = $derived(side > 0 ? Math.round(radius * 2 + VERTICAL_ROOM * 2) : 0);
@@ -191,7 +204,8 @@
 	});
 
 	const inked = (shapeFill: FillVariant, x: number, y: number, band: number, outline: boolean) => {
-		if (shapeFill === 'solid' || outline) return true;
+		if (shapeFill === 'solid') return false;
+		if (outline) return true;
 		if (shapeFill === 'dotted') return y % 2 === 0 && (x + y / 2) % 2 === 0;
 		if (shapeFill === 'hatched') return (x + y) % 4 === 3;
 		// Terraces: one density per ring band, thin at the centre, dense outside.
@@ -200,7 +214,7 @@
 	};
 
 	const paths = $derived.by(() => {
-		if (side <= 0) return shapes.map(() => '');
+		if (side <= 0 || shapes.every((shape) => shape.fill === 'solid')) return shapes.map(() => '');
 		const columns = Math.floor(side / cellSize);
 		const rowCount = Math.floor(plotHeight / cellSize);
 		const centre = side / 2;
@@ -287,7 +301,7 @@
 	};
 	const update = (point: Vec) => {
 		const offset = { x: point.x - side / 2, y: point.y - plotHeight / 2 };
-		if (Math.hypot(offset.x, offset.y) > radius + labelRoom * 0.6) {
+		if (Math.hypot(offset.x, offset.y) > radius + Math.max(24, (side / 2 - radius) * 0.6)) {
 			hide();
 			return;
 		}
@@ -367,6 +381,23 @@
 							<path d={paths[shape.index]} fill={cssColor(shape.color)} opacity={opacityOf(shape.index)} />
 						{/each}
 					</BloomGroup>
+					<!-- Flat themes cannot interleave cells, so their shapes are see-through instead. -->
+					<g transform="translate({side / 2} {plotHeight / 2}) scale({scale})">
+						{#each shapes as shape (shape.index)}
+							{#if shape.fill === 'solid'}
+								<polygon
+									points={shape.vertices.map(({ x, y }) => `${x},${y}`).join(' ')}
+									fill={cssColor(shape.color)}
+									fill-opacity="0.2"
+									stroke={cssColor(shape.color)}
+									stroke-width="2"
+									stroke-linejoin="round"
+									class="fade"
+									style:opacity={opacityOf(shape.index)}
+								/>
+							{/if}
+						{/each}
+					</g>
 					<g transform="scale({cellSize})" shape-rendering="crispEdges">
 						{#each shapes as shape (shape.index)}
 							<path d={paths[shape.index]} fill={cssColor(shape.color)} class="fade" style:opacity={opacityOf(shape.index)} />
@@ -391,7 +422,7 @@
 						{/each}
 						{#each axes as label, index (index)}
 							{@const angle = (index * TAU) / axes.length}
-							{@const p = polar(angle, radius + 12)}
+							{@const p = polar(angle, radius + LABEL_GAP)}
 							<text
 								x={p.x}
 								y={p.y}
@@ -494,6 +525,7 @@
 		box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 60%, transparent);
 	}
 	svg {
+		direction: ltr;
 		display: block;
 		overflow: visible;
 		user-select: none;

@@ -4,7 +4,7 @@
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import type { DailyValue } from '#lib/analytics-chart.ts';
+	import type { DailyValue, NetworkChart } from '#lib/analytics-chart.ts';
 	import { isAbortError } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import AnalyticsPerformanceChart from './analytics-performance-chart.svelte';
@@ -12,6 +12,7 @@
 
 	let {
 		days,
+		networks,
 		title,
 		color,
 		value,
@@ -20,6 +21,8 @@
 		formatValue
 	}: {
 		days: DailyValue[];
+		/** Set while the page shows the split, so the image shows it too. */
+		networks?: NetworkChart;
 		title: string;
 		color: string;
 		/** The headline number, so the image says what the page says. */
@@ -149,7 +152,14 @@
 				</div>
 				<span class="text-sm text-muted-foreground">{range}</span>
 			</div>
-			<AnalyticsPerformanceChart {days} label={title} {color} {formatValue} interactive={false} />
+			<AnalyticsPerformanceChart
+				{days}
+				{networks}
+				label={title}
+				{color}
+				{formatValue}
+				interactive={false}
+			/>
 		</div>
 	</div>
 {/if}

@@ -739,7 +739,7 @@ func (s *Service) AcceptPaddleWebhook(ctx context.Context, body []byte, signatur
 			result.Duplicate = true
 			return nil
 		}
-		if !eventNeedsReconciliation(event.EventType) && !eventNeedsNotification(event.EventType) {
+		if !eventNeedsReconciliation(event.EventType) {
 			return nil
 		}
 		return enqueueWebhookJob(txCtx, tx, body, s.now().UTC())
@@ -764,12 +764,6 @@ func eventNeedsReconciliation(eventType string) bool {
 	default:
 		return false
 	}
-}
-
-func eventNeedsNotification(eventType string) bool {
-	return strings.HasPrefix(eventType, "customer.") ||
-		strings.HasPrefix(eventType, "subscription.") ||
-		strings.HasPrefix(eventType, "transaction.")
 }
 
 func insertWebhookEvent(
@@ -807,86 +801,57 @@ func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error 
 		return fmt.Errorf("invalid queued Paddle webhook: %w", err)
 	}
 	entityID := eventEntityID(event.Data)
-	if entityID == "" && (eventNeedsReconciliation(event.EventType) || eventNeedsNotification(event.EventType)) {
+	if entityID == "" && eventNeedsReconciliation(event.EventType) {
 		return fmt.Errorf("paddle event missing entity id")
 	}
-	objects, err := s.processPaddleEvent(ctx, event, entityID)
+	subscription, err := s.processPaddleEvent(ctx, event, entityID)
 	if err != nil {
 		return err
 	}
-	return s.notifyPaddleEvent(ctx, event, objects.customer, objects.subscription, objects.transaction)
+	return s.announceBillingEvent(ctx, event, payload, subscription)
 }
 
-type paddleEventObjects struct {
-	customer     *paddle.Customer
-	subscription *paddle.Subscription
-	transaction  *paddle.Transaction
-}
-
-func (s *Service) processPaddleEvent(ctx context.Context, event paddleEvent, entityID string) (paddleEventObjects, error) {
+// processPaddleEvent stores what the event is about and returns its
+// subscription, if it has one.
+func (s *Service) processPaddleEvent(ctx context.Context, event paddleEvent, entityID string) (*paddle.Subscription, error) {
 	switch {
+	case !eventNeedsReconciliation(event.EventType):
+		return nil, nil
 	case strings.HasPrefix(event.EventType, "subscription."):
-		return s.processSubscriptionEvent(ctx, event.EventType, entityID)
+		return s.processSubscriptionEvent(ctx, entityID)
 	case strings.HasPrefix(event.EventType, "transaction."):
-		return s.processTransactionEvent(ctx, event.EventType, entityID)
-	case strings.HasPrefix(event.EventType, "customer."):
-		customer, err := s.fetchAndReconcileCustomer(ctx, entityID)
-		return paddleEventObjects{customer: customer}, err
+		return s.processTransactionEvent(ctx, entityID)
 	default:
-		return paddleEventObjects{}, nil
+		return nil, s.reconcileCustomerByID(ctx, entityID)
 	}
 }
 
-func (s *Service) processSubscriptionEvent(ctx context.Context, eventType, entityID string) (paddleEventObjects, error) {
+func (s *Service) processSubscriptionEvent(ctx context.Context, entityID string) (*paddle.Subscription, error) {
 	subscription, err := s.api.GetSubscription(ctx, &paddle.GetSubscriptionRequest{SubscriptionID: entityID})
 	if err != nil {
-		return paddleEventObjects{}, fmt.Errorf("fetching current Paddle subscription: %w", err)
+		return nil, fmt.Errorf("fetching current Paddle subscription: %w", err)
 	}
-	if eventNeedsReconciliation(eventType) {
-		if err := s.reconcileSubscription(ctx, subscription, nil); err != nil {
-			return paddleEventObjects{}, err
-		}
-	}
-	if strings.TrimSpace(subscription.CustomerID) == "" {
-		return paddleEventObjects{subscription: subscription}, nil
-	}
-	customer, err := s.fetchAndReconcileCustomer(ctx, subscription.CustomerID)
-	if err != nil {
-		return paddleEventObjects{}, err
-	}
-	return paddleEventObjects{customer: customer, subscription: subscription}, nil
+	return subscription, s.reconcileSubscription(ctx, subscription, nil)
 }
 
-func (s *Service) processTransactionEvent(ctx context.Context, eventType, entityID string) (paddleEventObjects, error) {
+func (s *Service) processTransactionEvent(ctx context.Context, entityID string) (*paddle.Subscription, error) {
 	transaction, err := s.api.GetTransaction(ctx, &paddle.GetTransactionRequest{TransactionID: entityID})
 	if err != nil {
-		return paddleEventObjects{}, fmt.Errorf("fetching current Paddle transaction: %w", err)
+		return nil, fmt.Errorf("fetching current Paddle transaction: %w", err)
 	}
-	var subscription *paddle.Subscription
-	if eventType == "transaction.completed" || eventType == "transaction.paid" {
-		subscriptionID := pointerString(transaction.SubscriptionID)
-		if subscriptionID != "" {
-			subscription, err = s.api.GetSubscription(ctx, &paddle.GetSubscriptionRequest{SubscriptionID: subscriptionID})
-			if err != nil {
-				return paddleEventObjects{}, fmt.Errorf("fetching Paddle subscription for transaction: %w", err)
-			}
-			if err := s.reconcileSubscription(ctx, subscription, transaction.CustomData); err != nil {
-				return paddleEventObjects{}, err
-			}
+	subscriptionID := pointerString(transaction.SubscriptionID)
+	if subscriptionID == "" {
+		customerID := textutil.FirstNonEmpty(pointerString(transaction.CustomerID), transaction.Customer.ID)
+		if customerID == "" {
+			return nil, nil
 		}
+		return nil, s.reconcileCustomerByID(ctx, customerID)
 	}
-	customerID := textutil.FirstNonEmpty(pointerString(transaction.CustomerID), transaction.Customer.ID)
-	if customerID == "" && subscription != nil {
-		customerID = subscription.CustomerID
+	subscription, err := s.api.GetSubscription(ctx, &paddle.GetSubscriptionRequest{SubscriptionID: subscriptionID})
+	if err != nil {
+		return nil, fmt.Errorf("fetching Paddle subscription for transaction: %w", err)
 	}
-	var customer *paddle.Customer
-	if customerID != "" {
-		customer, err = s.fetchAndReconcileCustomer(ctx, customerID)
-		if err != nil {
-			return paddleEventObjects{}, err
-		}
-	}
-	return paddleEventObjects{customer: customer, subscription: subscription, transaction: transaction}, nil
+	return subscription, s.reconcileSubscription(ctx, subscription, transaction.CustomData)
 }
 
 func eventEntityID(data json.RawMessage) string {
@@ -900,19 +865,11 @@ func eventEntityID(data json.RawMessage) string {
 }
 
 func (s *Service) reconcileCustomerByID(ctx context.Context, customerID string) error {
-	_, err := s.fetchAndReconcileCustomer(ctx, customerID)
-	return err
-}
-
-func (s *Service) fetchAndReconcileCustomer(ctx context.Context, customerID string) (*paddle.Customer, error) {
 	customer, err := s.api.GetCustomer(ctx, &paddle.GetCustomerRequest{CustomerID: customerID})
 	if err != nil {
-		return nil, fmt.Errorf("fetching current Paddle customer: %w", err)
+		return fmt.Errorf("fetching current Paddle customer: %w", err)
 	}
-	if err := s.upsertCustomer(ctx, customer); err != nil {
-		return nil, err
-	}
-	return customer, nil
+	return s.upsertCustomer(ctx, customer)
 }
 
 func (s *Service) upsertCustomer(ctx context.Context, customer *paddle.Customer) error {

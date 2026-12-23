@@ -34,11 +34,9 @@
 
 {#if review}
 	<div class="mt-3 grid gap-2 text-sm" data-review-context>
-		<p>
-			{review.stars == null
-				? m.common_not_specified()
-				: m.engagement_review_rating({ stars: review.stars })}
-		</p>
+		{#if review.stars == null}
+			<p class="text-muted-foreground">{m.engagement_review_no_rating()}</p>
+		{/if}
 		{#if review.owner_reply}
 			<div class="border-s-2 ps-3">
 				<p class="font-medium">{m.engagement_owner_reply()}</p>

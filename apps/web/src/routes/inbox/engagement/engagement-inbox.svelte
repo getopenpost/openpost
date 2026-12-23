@@ -1,26 +1,19 @@
 <script lang="ts">
-	import { pop } from '@openpost/ui/motion';
-	import { Tip } from '@openpost/ui/components/tooltip';
-	import { formatShortcut } from '#lib/shortcuts.ts';
 	import { countPlatformText, countUTF8Bytes, PLATFORM_LIMITS } from '@openpost/platform-text';
 	import { page } from '$app/state';
-	import EngagementReview from '#lib/components/engagement-review.svelte';
-	import EngagementAutomation, {
-		canAutomateComment,
-		commentAutomationLink
-	} from '#lib/components/engagement-automation.svelte';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
+		engagementDetailQueryOptions,
 		engagementQueryOptions,
 		inboxPublicationsQueryOptions,
 		inboxQueryKeys,
 		type CommentTriageFilter,
 		type EngagementPage
 	} from '@openpost/query-catalog';
-	import { createInfiniteQuery } from '@tanstack/svelte-query';
-	import { onDestroy, tick } from 'svelte';
-	import { SvelteMap } from 'svelte/reactivity';
+	import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
+	import { onDestroy, tick, untrack } from 'svelte';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { auth } from '#lib/stores/auth.ts';
 	import { inboxSendOperation } from '#lib/inbox-send-operation.ts';
 	import { client } from '#lib/api/client.ts';
@@ -33,21 +26,22 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toUserMessage } from '#lib/errors.ts';
-	import { formatActivityTime, formatFullTimestamp } from '#lib/relative-time.ts';
-	import {
-		isSubmitShortcut,
-		groupTriageItems,
-		replyCharacterLimit,
-		triageCommand
-	} from '#lib/inbox-triage.ts';
+	import { formatFullTimestamp } from '#lib/relative-time.ts';
+	import { replyCharacterLimit, triageCommand } from '#lib/inbox-triage.ts';
 	import { formatSocialAccountName, getPlatformKey, getPlatformName } from '#lib/utils.ts';
 	import CommentLabelFilter from './comment-label-filter.svelte';
-	import CommentLabels from './comment-labels.svelte';
+	import EngagementConversation, { type SentReply } from './engagement-conversation.svelte';
+	import ReplyWatch from './reply-watch.svelte';
+	import CommunicationsNavigation from '../communications-navigation.svelte';
+	import InboxActions from '../inbox-actions.svelte';
+	import InboxPanes from '../inbox-panes.svelte';
+	import InboxRow from '../inbox-row.svelte';
+	import InboxShortcuts from '../inbox-shortcuts.svelte';
 	import InboxToolbar from '../inbox-toolbar.svelte';
+	import ReplyBar from '../reply-bar.svelte';
+	import UndoNotice from '../undo-notice.svelte';
 	import InboxUpdates from '#lib/components/inbox-updates.svelte';
-	import InboxCollectionIssues, {
-		type CollectionIssue
-	} from '#lib/components/inbox-collection-issues.svelte';
+	import type { CollectionIssue } from '#lib/components/inbox-collection-issues.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { showToast as notify } from '#lib/toast.ts';
@@ -55,20 +49,24 @@
 	import { commentReference } from '#lib/scratchpad/save-reference.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { referenceSaver } from '#lib/scratchpad/client.ts';
-	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import { Button } from '@openpost/ui/components/button';
-	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
-	import { Textarea } from '@openpost/ui/components/textarea';
 	import DestinationOptionCombobox from '#lib/components/destination-option-combobox.svelte';
 	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
 	import {
+		adjustUnread,
 		fetchKeepingScroll,
+		focusReply,
+		focusRow,
+		hasTimestamp,
 		inboxAccounts,
 		accountName,
 		inboxRefresh,
+		inboxSelection,
+		inboxUndo,
 		initialInboxFilters,
+		neighbour,
 		type InboxFilters,
 		inboxViewGuard,
 		knownPlatforms,
@@ -86,12 +84,8 @@
 	type SocialAccount = components['schemas']['AccountResponse'];
 	type EngagementQueryKey = ReturnType<typeof inboxQueryKeys.engagement>;
 	type ProviderAction = 'reply' | 'delete_reply' | 'hide' | 'delete' | 'like' | 'unlike';
-	type EngagementMutationScope = InboxView & {
-		itemID: string;
-		queryKey: EngagementQueryKey;
-		unreadOnly: boolean;
-		followUpOnly: boolean;
-	};
+	type StateChange = { read?: boolean; archived?: boolean; follow_up?: boolean };
+	type EngagementMutationScope = InboxView & { itemID: string; queryKey: EngagementQueryKey };
 
 	/** The Workspace this instance belongs to; the page remounts it on a switch. */
 	let { workspaceId }: { workspaceId: string } = $props();
@@ -117,21 +111,28 @@
 	const includesComments = $derived(!kindFilter || kindFilter === 'comment');
 	let searchQuery = $state('');
 	let selectedPublication = $state.raw<Publication | null>(null);
+	/** Names a filtered post the picker has not loaded. */
+	let filteredPostTitle = $state('');
 	let publicationQuerySearch = $state('');
 	let publicationFilter = $state('');
-	let replyItemId = $state('');
-	let replyBody = $state('');
-	let activeItemId = $state('');
-	let actionInFlight = $state('');
-	let actionRequestSequence = 0;
-	let appliedActionViewKey = '';
+	/** Requests in flight by item, so one slow answer never holds up the next conversation. */
+	const busy = new SvelteSet<string>();
+	let markingAll = $state(false);
 	let confirmItem = $state.raw<EngagementItem | null>(null);
 	let confirmScope = $state.raw<EngagementMutationScope | null>(null);
 	let confirmAction = $state<'hide' | 'delete' | 'delete_reply'>('delete');
 	let confirmDialogOpen = $state(false);
 	const clock = relativeClock();
-	/** Replies sent from this view, shown under their comment until the provider confirms them. */
-	const sentReplies = new SvelteMap<string, string>();
+	const canEdit = $derived(Boolean(workspaceCtx.currentWorkspace?.can_edit));
+	/** Words not sent yet, kept per conversation while the person moves around. */
+	const drafts = new SvelteMap<string, string>();
+	const sentReplies = new SvelteMap<string, SentReply>();
+	const answered = new Map<string, EngagementItem>();
+	const sendErrors = new SvelteMap<string, string>();
+	/** Items changed here. They leave the list once they no longer fit the view. */
+	const touched = new SvelteSet<string>();
+	let cleared = $state(0);
+	let shortcutsOpen = $state(false);
 
 	let selectedLabel = $state<CommentTriageFilter>();
 	const triageFilter = $derived(includesComments ? selectedLabel : undefined);
@@ -160,8 +161,30 @@
 		})
 	);
 	const items = $derived(
-		uniqueByID((engagementQuery.data?.pages ?? []).flatMap((page) => page.items ?? []))
+		uniqueByID((engagementQuery.data?.pages ?? []).flatMap((page) => page.items ?? [])).filter(
+			(item) => !touched.has(item.id) || fitsView(item)
+		)
 	);
+	const selection = inboxSelection('item', () => items);
+	const detailQuery = createQuery(() =>
+		engagementDetailQueryOptions(inboxQueryAPI, workspaceId, selection.id)
+	);
+	const detail = $derived(
+		detailQuery.data?.item?.id === selection.id ? detailQuery.data : undefined
+	);
+	const active = $derived(selection.item ?? detail?.item);
+	const undo = inboxUndo();
+	// Another tab or view is another queue: it starts at its own first conversation.
+	const viewName = $derived(`${kindFilter}|${followUpOnly}|${unreadOnly}`);
+	let shownView = untrack(() => viewName);
+	$effect.pre(() => {
+		if (viewName === shownView) return;
+		shownView = viewName;
+		untrack(() => {
+			touched.clear();
+			selection.reset();
+		});
+	});
 	const triageEnabled = $derived(engagementQuery.data?.pages[0]?.triage_enabled);
 	$effect(() => {
 		if (engagementQuery.data && !triageEnabled) selectedLabel = undefined;
@@ -271,7 +294,7 @@
 			(left, right) => priority[left.kind] - priority[right.kind]
 		);
 	});
-	const matchingTotal = $derived(engagementQuery.data?.pages[0]?.total ?? 0);
+	const matchingTotal = $derived(items.length ? (engagementQuery.data?.pages[0]?.total ?? 0) : 0);
 	const emptyTitle = $derived(feed?.emptyTitle() ?? m.engagement_empty_title());
 	// A feature the owner turned off is a choice, not a collection problem; the
 	// empty state already explains how to turn it on.
@@ -282,6 +305,7 @@
 				const state = group.states[0];
 				return {
 					key: group.key,
+					accountId: state.social_account_id,
 					name: group.account ? accountName(group.account) : getPlatformName(group.platform),
 					platform: group.platform,
 					avatarUrl: group.account?.account_avatar_url,
@@ -297,12 +321,6 @@
 				};
 			})
 	);
-	// Group only known OpenPost publications. Keep remote IDs and reply trees
-	// local to a single destination, even when two networks reuse an ID.
-	const groupedItems = $derived(groupTriageItems(items));
-	const triageOrder = $derived(
-		groupedItems.flatMap((group) => group.threads.flatMap((thread) => thread.items))
-	);
 	const publicationOptions = $derived.by(() => {
 		const options = publications.map((publication) => ({
 			value: publication.id,
@@ -317,17 +335,29 @@
 				label: publicationLabel(selectedPublication)
 			});
 		}
+		if (publicationFilter && !options.some((option) => option.value === publicationFilter))
+			options.unshift({
+				value: publicationFilter,
+				label: filteredPostTitle || m.common_untitled_post()
+			});
 		return [{ value: '', label: m.common_all_posts() }, ...options];
 	});
 
+	// Keep the queue topped up while it is being cleared.
 	$effect(() => {
-		const nextViewKey = engagementViewKey();
-		if (nextViewKey === appliedActionViewKey) return;
-		appliedActionViewKey = nextViewKey;
-		actionRequestSequence += 1;
-		actionInFlight = '';
+		if (!nextCursor || loadingMore || engagementQuery.isError) return;
+		const index = items.findIndex((item) => item.id === selection.id);
+		if (items.length === 0 || (index >= 0 && index >= items.length - 5))
+			void engagementQuery.fetchNextPage();
 	});
-
+	// The next thread is ready before it is asked for.
+	$effect(() => {
+		const next = neighbour(items, selection.id);
+		if (next && workspaceId)
+			void queryClient.prefetchQuery(
+				engagementDetailQueryOptions(inboxQueryAPI, workspaceId, next.id)
+			);
+	});
 	function delayedSearch(apply: (query: string) => void) {
 		let timer: ReturnType<typeof setTimeout>;
 		onDestroy(() => clearTimeout(timer));
@@ -340,7 +370,14 @@
 	const searchPublications = delayedSearch((query) => (publicationQuerySearch = query));
 	const searchInbox = delayedSearch((query) => (searchQuery = query));
 
+	/** A different list starts at its own top. */
+	function resetView() {
+		touched.clear();
+		selection.close();
+	}
+
 	function changeFilters(next: InboxFilters) {
+		resetView();
 		if (next.search !== filters.search) searchInbox(next.search.trim());
 		mainFilters = followUpOnly ? { ...next, unreadOnly: mainFilters.unreadOnly } : next;
 	}
@@ -351,26 +388,41 @@
 		const url = new URL(page.url.href);
 		if (view === 'follow-up') url.searchParams.set('view', FOLLOW_UP_VIEW);
 		else url.searchParams.delete('view');
+		url.searchParams.delete('item');
 		void goto(url, { replace: true, reset: false });
 	}
 
 	function selectPublication(value: string) {
+		resetView();
 		publicationFilter = value;
 		selectedPublication = publications.find((publication) => publication.id === value) ?? null;
+	}
+
+	/** Everything people said about one post, answered or not. */
+	function showPost(item: EngagementItem) {
+		const post = publications.find((publication) => publication.id === item.publication_id);
+		selectPublication(item.publication_id ?? '');
+		selectedPublication = post ?? null;
+		filteredPostTitle = item.publication_title || item.publication_excerpt || '';
 	}
 
 	function uniqueByID<T extends { id: string }>(items: T[]): T[] {
 		return [...new Map(items.map((item) => [item.id, item])).values()];
 	}
 
-	function rowElement(id: string) {
-		return document.querySelector<HTMLElement>(`[data-engagement-id="${CSS.escape(id)}"]`);
+	function fitsView(item: EngagementItem) {
+		if (hasTimestamp(item.archived_at) !== archived) return false;
+		if (followUpOnly) return hasTimestamp(item.follow_up_at);
+		return !unreadOnly || !hasTimestamp(item.read_at);
 	}
 
 	function loadMoreEngagement() {
 		return fetchKeepingScroll(
-			() => window,
-			'data-engagement-id',
+			() =>
+				window.matchMedia('(max-width: 47.999rem)').matches
+					? window
+					: (document.querySelector<HTMLElement>('[data-inbox-list]') ?? undefined),
+			'data-inbox-row',
 			() => engagementQuery.fetchNextPage()
 		);
 	}
@@ -380,10 +432,9 @@
 	}
 
 	async function dismissLabel(item: EngagementItem, field: 'spam' | 'labels', dismissed = true) {
-		if (!workspaceCtx.currentWorkspace?.can_edit || actionInFlight) return;
+		if (!canEdit || busy.has(item.id)) return;
 		const view = viewGuard.capture();
-		const sequence = ++actionRequestSequence;
-		actionInFlight = item.id;
+		busy.add(item.id);
 		try {
 			const { error, response } = await client.PUT('/engagement/{item_id}/triage', {
 				params: { path: { item_id: item.id } },
@@ -397,9 +448,8 @@
 				invalidate: affected
 			});
 			if (dismissed && viewGuard.isCurrent(view))
-				showToast(
+				undo.offer(
 					field === 'spam' ? m.engagement_triage_cleared() : m.engagement_triage_dismissed(),
-					'success',
 					() => {
 						if (viewGuard.isCurrent(view)) void dismissLabel(item, field, false);
 					}
@@ -408,13 +458,13 @@
 			if (viewGuard.isCurrent(view))
 				showToast(toUserMessage(cause, m.engagement_action_failed()), 'error');
 		} finally {
-			if (sequence === actionRequestSequence) actionInFlight = '';
+			busy.delete(item.id);
 		}
 	}
 
 	async function markAllMatchingRead() {
-		if (!workspaceId || !workspaceCtx.currentWorkspace?.can_edit || actionInFlight) return;
-		const view = captureEngagementMutationView('', unreadOnly);
+		if (!workspaceId || !canEdit || markingAll) return;
+		const view = captureEngagementMutationView('');
 		const filters = {
 			workspace_id: view.workspaceID,
 			platform: platformFilter,
@@ -426,8 +476,7 @@
 			triage_filter: triageFilter,
 			archived
 		};
-		const sequence = ++actionRequestSequence;
-		actionInFlight = 'bulk-read';
+		markingAll = true;
 		try {
 			const {
 				data,
@@ -439,7 +488,10 @@
 			void notificationInbox.reconcileInboxRead(view);
 			await reconcileQueryMutation(queryClient, view.session, {
 				cancel: [{ queryKey: inboxQueryKeys.engagementRoot(view.workspaceID) }],
-				invalidate: [{ queryKey: inboxQueryKeys.engagementRoot(view.workspaceID) }]
+				invalidate: [
+					{ queryKey: inboxQueryKeys.engagementRoot(view.workspaceID) },
+					{ queryKey: inboxQueryKeys.summary(view.workspaceID) }
+				]
 			});
 			if (viewGuard.isCurrent(view))
 				showToast(
@@ -451,162 +503,160 @@
 		} catch {
 			if (viewGuard.isCurrent(view)) showToast(m.engagement_action_failed(), 'error');
 		} finally {
-			if (sequence === actionRequestSequence) actionInFlight = '';
+			markingAll = false;
 		}
 	}
 
-	async function setState(
-		item: EngagementItem,
-		state: { read?: boolean; archived?: boolean; follow_up?: boolean },
-		announce = true,
-		scope?: EngagementMutationScope & { action: ProviderAction }
-	) {
-		const view = scope ?? captureEngagementMutationView(item.id, unreadOnly);
-		if (!view.workspaceID || (!scope && engagementAllDisabled)) return false;
-		const trigger = document.activeElement;
-		const restoreFocus =
-			announce && !scope && state.archived === undefined && rowElement(item.id)?.contains(trigger);
-		const index = triageOrder.findIndex((entry) => entry.id === item.id);
-		const focusTarget = restoreFocus ? trigger : null;
-		// Undo runs from a toast that disappears on click; bring the keyboard back to the item.
-		const undo = (next: typeof state) => () =>
-			void setState(item, next, false).then(async (done) => {
-				if (!done) return;
-				await engagementQuery.refetch();
-				await restoreFocusNear(view, item.id, focusTarget, index);
-			});
-		const managesBusyState = scope === undefined;
-		const requestSequence = managesBusyState ? ++actionRequestSequence : 0;
-		if (managesBusyState && viewGuard.isCurrent(view)) actionInFlight = item.id;
-		if (state.archived !== undefined && announce) moveActiveAwayFrom(item.id);
-		try {
-			const { error: apiError, response } = await client.POST('/engagement/state', {
-				body: { workspace_id: view.workspaceID, ids: [item.id], ...state }
-			});
-			if (!settleQueryMutationSession(view.session, response)) return false;
-			const scopeIsCurrent = viewGuard.isCurrent(view);
-			if (apiError) {
-				if (announce && scopeIsCurrent) showToast(m.engagement_action_failed(), 'error');
+	/** Requests for one item run in order, so an undo never overtakes what it undoes. */
+	const requests = new Map<string, Promise<unknown>>();
+
+	function patchItem(view: EngagementMutationScope, id: string, patch: Partial<EngagementItem>) {
+		updateInfinitePages<EngagementPage>(view.queryKey, (page) => ({
+			...page,
+			items: (page.items ?? []).map((item) => (item.id === id ? { ...item, ...patch } : item))
+		}));
+	}
+
+	function patchFor(item: EngagementItem, state: StateChange): Partial<EngagementItem> {
+		const now = new Date().toISOString();
+		const patch: Partial<EngagementItem> = {};
+		if (state.read !== undefined) patch.read_at = state.read ? now : undefined;
+		if (state.archived !== undefined) patch.archived_at = state.archived ? now : undefined;
+		if (state.follow_up !== undefined)
+			patch.follow_up_at = state.follow_up ? item.follow_up_at || now : undefined;
+		return patch;
+	}
+
+	const waits = (item: Partial<EngagementItem>) =>
+		!hasTimestamp(item.read_at) && !hasTimestamp(item.archived_at);
+
+	/** Applies at once, then tells the server. A refusal puts the item back as it was. */
+	async function setState(item: EngagementItem, state: StateChange): Promise<boolean> {
+		if (!workspaceId || !canEdit || engagementAllDisabled) return false;
+		const view = captureEngagementMutationView(item.id);
+		const before = {
+			read_at: item.read_at,
+			archived_at: item.archived_at,
+			follow_up_at: item.follow_up_at
+		};
+		const patch = patchFor(item, state);
+		const counted = Number(waits({ ...before, ...patch })) - Number(waits(before));
+		touched.add(item.id);
+		patchItem(view, item.id, patch);
+		selection.hold({ ...item, ...patch });
+		adjustUnread(view.workspaceID, 'unread_comments', counted);
+		const affected = { queryKey: inboxQueryKeys.engagementRoot(view.workspaceID) };
+		const previous = requests.get(item.id);
+		const request = (async () => {
+			await previous;
+			await queryClient.cancelQueries(affected);
+			const result = await client
+				.POST('/engagement/state', {
+					body: { workspace_id: view.workspaceID, ids: [item.id], ...state }
+				})
+				.catch(() => undefined);
+			if (result && !settleQueryMutationSession(view.session, result.response)) return false;
+			if (!result || result.error) {
+				if (!viewGuard.isCurrent(view)) return false;
+				patchItem(view, item.id, before);
+				if (selection.id === item.id) selection.hold({ ...item, ...before });
+				adjustUnread(view.workspaceID, 'unread_comments', -counted);
+				showToast(m.engagement_action_failed(), 'error');
 				return false;
 			}
-			if (state.read && scope?.action !== 'reply') void notificationInbox.reconcileInboxRead(view);
-			const reconciled = await reconcileQueryMutation(queryClient, view.session, {
-				cancel: [{ queryKey: inboxQueryKeys.engagementRoot(view.workspaceID) }],
-				reconcile: () => {
-					// Replying or liking marks an item read without pulling it out from under the person.
-					if (
-						state.archived !== undefined ||
-						(state.read && view.unreadOnly && announce) ||
-						(state.follow_up === false && view.followUpOnly)
-					) {
-						updateInfinitePages<EngagementPage>(view.queryKey, (page) => ({
-							...page,
-							items: (page.items ?? []).filter((candidate) => candidate.id !== item.id),
-							total: Math.max(0, page.total - 1)
-						}));
-					} else if (state.read !== undefined || state.follow_up !== undefined) {
-						const now = new Date().toISOString();
-						updateInfinitePages<EngagementPage>(view.queryKey, (page) => ({
-							...page,
-							items: (page.items ?? []).map((candidate) =>
-								candidate.id === item.id
-									? {
-											...candidate,
-											...(state.read !== undefined && {
-												read_at: state.read ? now : undefined
-											}),
-											...(state.follow_up !== undefined && {
-												follow_up_at: state.follow_up ? candidate.follow_up_at || now : undefined
-											})
-										}
-									: candidate
-							)
-						}));
-					}
-				},
+			if (state.read) void notificationInbox.reconcileInboxRead(view);
+			return reconcileQueryMutation(queryClient, view.session, {
+				reconcile: () => patchItem(view, item.id, patch),
 				invalidate: [
-					{
-						queryKey: inboxQueryKeys.engagementRoot(view.workspaceID),
-						refetchType: 'none'
-					}
+					{ ...affected, refetchType: 'none' },
+					{ queryKey: inboxQueryKeys.summary(view.workspaceID) }
 				]
 			});
-			if (!reconciled) return false;
-			if (announce && viewGuard.isCurrent(view)) {
-				const archivedState = state.archived;
-				const followUpState = state.follow_up;
-				showToast(
-					archivedState === true
-						? m.engagement_archived_success()
-						: archivedState === false
-							? m.engagement_restored_success()
-							: followUpState === true
-								? m.engagement_follow_up_flagged()
-								: followUpState === false
-									? m.engagement_follow_up_cleared()
-									: state.read === false
-										? m.engagement_unread_success()
-										: m.engagement_read_success(),
-					'success',
-					archivedState !== undefined
-						? undo({ archived: !archivedState })
-						: followUpState !== undefined
-							? undo({ follow_up: !followUpState })
-							: state.read !== undefined
-								? undo({ read: !state.read })
-								: undefined
-				);
-			}
-			return true;
-		} finally {
-			if (managesBusyState && requestSequence === actionRequestSequence) actionInFlight = '';
-			if (restoreFocus) await restoreFocusNear(view, item.id, trigger, index);
-		}
+		})();
+		requests.set(item.id, request);
+		const done = await request.catch(() => false);
+		if (requests.get(item.id) === request) requests.delete(item.id);
+		return done;
 	}
 
-	/**
-	 * Returns focus to the item, or where it used to be, once an action removed what held it.
-	 * Leaves focus alone when the person moved it or switched filters or Workspaces meanwhile.
-	 */
-	async function restoreFocusNear(
-		view: EngagementMutationScope,
-		itemId: string,
-		trigger: Element | null,
-		index: number
-	) {
-		await tick();
-		const active = document.activeElement;
-		const focusLost =
-			!active || active === document.body || Boolean(active.closest('[data-removed="true"]'));
-		if (!focusLost || !viewGuard.isCurrent(view)) return;
-		if (trigger instanceof HTMLElement && trigger.isConnected) {
-			trigger.focus({ preventScroll: true });
-			return;
-		}
-		const next = triageOrder.some((entry) => entry.id === itemId)
-			? itemId
-			: (triageOrder[index] ?? triageOrder[index - 1])?.id;
-		if (next) focusRow(next);
-		else
-			document
-				.querySelector<HTMLElement>('[data-testid="inbox-read-switch"] [aria-pressed="true"]')
-				?.focus();
+	/** Changes an item, moves on when it is finished with, and offers the way back. */
+	function change(item: EngagementItem, state: StateChange, message: string) {
+		if (!canEdit || engagementAllDisabled) return;
+		const reverse: StateChange = {};
+		if (state.read !== undefined) reverse.read = hasTimestamp(item.read_at);
+		if (state.archived !== undefined) reverse.archived = hasTimestamp(item.archived_at);
+		if (state.follow_up !== undefined) reverse.follow_up = hasTimestamp(item.follow_up_at);
+		const finished = Boolean(state.read) || state.archived !== undefined;
+		const list = items;
+		const changed = { ...item, ...patchFor(item, state) };
+		void setState(item, state).then((done) => {
+			if (!done && finished) cleared -= 1;
+		});
+		if (finished) cleared += 1;
+		if (finished || !fitsView(changed)) advanceFrom(item, list);
+		undo.offer(message, () => {
+			if (finished) cleared -= 1;
+			void setState(changed, reverse).then(async (done) => {
+				if (done && !items.some((entry) => entry.id === item.id)) await engagementQuery.refetch();
+			});
+			const wasOnList = !selection.wide && !selection.id;
+			if (!wasOnList) selection.open(item.id, { ...changed, ...patchFor(changed, reverse) });
+			void tick().then(() => focusRow(item.id));
+		});
+	}
+
+	function finish(item: EngagementItem) {
+		change(
+			item,
+			followUpOnly ? { read: true, follow_up: false } : { read: true },
+			m.inbox_done_notice({ name: authorLabel(item) })
+		);
+	}
+
+	function reopen(item: EngagementItem) {
+		change(item, { read: false }, m.engagement_unread_success());
+	}
+
+	function toggleFollowUp(item: EngagementItem) {
+		const flagged = hasTimestamp(item.follow_up_at);
+		change(
+			item,
+			{ follow_up: !flagged },
+			flagged ? m.engagement_follow_up_cleared() : m.engagement_follow_up_flagged()
+		);
+	}
+
+	function toggleArchived(item: EngagementItem) {
+		change(
+			item,
+			{ archived: !archived },
+			archived ? m.engagement_restored_success() : m.engagement_archived_success()
+		);
+	}
+
+	/** The next conversation that still waits, from the list as it was before the change. */
+	function advanceFrom(item: EngagementItem, list: EngagementItem[]) {
+		if (selection.id !== item.id) return;
+		const mixed = !unreadOnly && !followUpOnly && !archived;
+		const next = neighbour(list, item.id, (entry) => !mixed || !hasTimestamp(entry.read_at));
+		const fromKeys = document.activeElement?.closest(
+			'[data-inbox-list], [data-inbox-conversation]'
+		);
+		if (next) selection.open(next.id, next);
+		else if (!mixed) selection.close();
+		if (selection.wide && next && fromKeys) void tick().then(() => focusRow(next.id));
+		else if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
 	}
 
 	async function queueAction(item: EngagementItem, action: ProviderAction, announce = true) {
-		if (!workspaceId || engagementAllDisabled || actionInFlight) return false;
-		if (
-			item.kind === 'review' &&
-			(item.reply_operation_state === 'active' ||
-				(action === 'reply' && countUTF8Bytes(replyBody.trim()) > 4096))
-		)
-			return false;
+		if (!workspaceId || engagementAllDisabled || busy.has(item.id)) return false;
+		if (item.kind === 'review' && item.reply_operation_state === 'active') return false;
 		const identity = auth.captureIdentity();
 		if (!identity) return false;
-		const scope = captureEngagementMutationView(item.id, unreadOnly);
-		const requestSequence = ++actionRequestSequence;
-		const submittedReply = action === 'reply' ? replyBody : '';
-		actionInFlight = item.id;
+		const scope = captureEngagementMutationView(item.id);
+		const submittedReply = action === 'reply' ? draftFor(item) : '';
+		busy.add(item.id);
+		if (action === 'reply') sendErrors.delete(item.id);
 		try {
 			const operation = await inboxSendOperation(
 				identity.userID,
@@ -631,13 +681,12 @@
 			if (!settleQueryMutationSession(scope.session, response)) return false;
 			if (apiError) {
 				if (announce && viewGuard.isCurrent(scope)) {
-					showToast(
-						toUserMessage(
-							{ ...apiError, status: response.status },
-							m.engagement_action_failed_on({ platform: getPlatformName(item.platform) })
-						),
-						'error'
+					const reason = toUserMessage(
+						{ ...apiError, status: response.status },
+						m.engagement_action_failed_on({ platform: getPlatformName(item.platform) })
 					);
+					if (action === 'reply') sendErrors.set(item.id, reason);
+					else showToast(reason, 'error');
 				}
 				return false;
 			}
@@ -654,17 +703,15 @@
 					)
 				}));
 			}
-			if (action === 'reply' && item.kind !== 'review')
-				sentReplies.set(item.id, submittedReply.trim());
-			if (
-				action === 'reply' &&
-				viewGuard.isCurrent(scope) &&
-				replyItemId === item.id &&
-				replyBody === submittedReply
-			) {
-				replyItemId = '';
-				replyBody = '';
-				void tick().then(() => focusRow(item.id));
+			if (action === 'reply') {
+				if (item.kind !== 'review') answered.set(item.id, item);
+				if (item.kind !== 'review')
+					sentReplies.set(item.id, {
+						text: submittedReply.trim(),
+						jobId: data?.job_id,
+						state: 'sending'
+					});
+				if (drafts.get(item.id) === submittedReply || !drafts.has(item.id)) drafts.delete(item.id);
 			}
 			if (action === 'like' || action === 'unlike') {
 				const liked = action === 'like';
@@ -681,30 +728,59 @@
 						}))
 				});
 				if (!reconciled) return false;
+				if (selection.id === item.id && active)
+					selection.hold({ ...active, liked, can_like: !liked, can_unlike: liked });
 			}
-			const stateUpdated = await setState(item, { read: true }, false, { ...scope, action });
-			if (!stateUpdated) return false;
-			const message = actionQueuedMessage(action, item.platform);
-			if (announce && message && viewGuard.isCurrent(scope)) {
-				showToast(message, 'success');
+			if (!viewGuard.isCurrent(scope)) return false;
+			const current = items.find((entry) => entry.id === item.id) ?? item;
+			if (action === 'reply') {
+				if (!hasTimestamp(current.read_at)) cleared += 1;
+				const list = items;
+				void setState(current, { read: true });
+				advanceFrom(item, list);
+			} else if (!hasTimestamp(current.read_at) && action !== 'like' && action !== 'unlike') {
+				void setState(current, { read: true });
 			}
-			return viewGuard.isCurrent(scope);
+			return true;
 		} catch {
 			if (announce && viewGuard.isCurrent(scope)) {
-				showToast(m.engagement_action_failed(), 'error');
+				if (action === 'reply') sendErrors.set(item.id, m.inbox_reply_not_sent());
+				else showToast(m.engagement_action_failed(), 'error');
 			}
 			return false;
 		} finally {
-			if (requestSequence === actionRequestSequence) actionInFlight = '';
+			busy.delete(item.id);
 		}
+	}
+
+	/** The network answers later. A refusal brings the conversation back with its words. */
+	function settleReply(id: string, sent: boolean) {
+		const reply = sentReplies.get(id);
+		if (!reply) return;
+		if (sent) {
+			sentReplies.set(id, { ...reply, state: 'sent' });
+			void queryClient.invalidateQueries({ queryKey: inboxQueryKeys.engagementRoot(workspaceId) });
+			return;
+		}
+		sentReplies.delete(id);
+		if (!drafts.get(id)?.trim()) drafts.set(id, reply.text);
+		sendErrors.set(id, m.inbox_reply_not_sent());
+		const item = items.find((entry) => entry.id === id) ?? answered.get(id);
+		if (!item) return;
+		cleared = Math.max(0, cleared - 1);
+		void setState({ ...item, read_at: item.read_at || new Date().toISOString() }, { read: false });
+		if (selection.id === id) return;
+		notify(m.inbox_reply_to_not_sent({ name: authorLabel(item) }), 'error', {
+			position: 'top-center',
+			actionLabel: m.inbox_open_conversation(),
+			onAction: () => selection.open(id, { ...item, read_at: undefined })
+		});
 	}
 
 	/** A specific toast for actions whose result is not already visible on the row. */
 	function actionQueuedMessage(action: ProviderAction, platformKey: string): string {
 		const platform = getPlatformName(platformKey);
 		switch (action) {
-			case 'reply':
-				return m.engagement_reply_queued({ platform });
 			case 'hide':
 				return m.engagement_hide_queued({ platform });
 			case 'delete':
@@ -720,16 +796,11 @@
 		return JSON.stringify([workspaceId, engagementFilters]);
 	}
 
-	function captureEngagementMutationView(
-		itemID: string,
-		requestedUnreadOnly: boolean
-	): EngagementMutationScope {
+	function captureEngagementMutationView(itemID: string): EngagementMutationScope {
 		return {
 			...viewGuard.capture(),
 			itemID,
-			queryKey: inboxQueryKeys.engagement(workspaceId, engagementFilters),
-			unreadOnly: requestedUnreadOnly,
-			followUpOnly
+			queryKey: inboxQueryKeys.engagement(workspaceId, engagementFilters)
 		};
 	}
 
@@ -739,8 +810,8 @@
 		if (featuresQuery.isError) void featuresQuery.refetch();
 	}
 
-	function showToast(message: string, tone: 'success' | 'error', undo?: () => void) {
-		notify(message, tone, undo ? { actionLabel: m.common_undo(), onAction: undo } : undefined);
+	function showToast(message: string, tone: 'success' | 'error') {
+		notify(message, tone, { position: 'top-center' });
 	}
 
 	let savingReferenceID = $state('');
@@ -770,7 +841,7 @@
 
 	function requestProviderAction(item: EngagementItem, action: 'hide' | 'delete' | 'delete_reply') {
 		confirmItem = item;
-		confirmScope = captureEngagementMutationView(item.id, unreadOnly);
+		confirmScope = captureEngagementMutationView(item.id);
 		confirmAction = action;
 		confirmDialogOpen = true;
 	}
@@ -797,33 +868,24 @@
 		};
 	}
 
-	function openReply(item: EngagementItem) {
-		if (replyItemId === item.id) {
-			replyItemId = '';
-			return;
-		}
-		replyItemId = item.id;
-		activeItemId = item.id;
-		replyBody = item.subject?.review?.owner_reply?.text ?? '';
-		void tick().then(() => {
-			const textarea = rowElement(item.id)?.querySelector<HTMLTextAreaElement>('textarea');
-			textarea?.focus({ preventScroll: true });
-			textarea?.form?.scrollIntoView({ block: 'nearest' });
-		});
+	function draftFor(item: EngagementItem) {
+		return drafts.get(item.id) ?? item.subject?.review?.owner_reply?.text ?? '';
 	}
 
-	/** Archiving removes a row; keep the keyboard on the next one. */
-	function moveActiveAwayFrom(id: string) {
-		if (activeItemId !== id) return;
-		const index = triageOrder.findIndex((item) => item.id === id);
-		activeItemId = (triageOrder[index + 1] ?? triageOrder[index - 1])?.id ?? '';
+	function openItem(id: string, keyboard: boolean) {
+		selection.open(id);
+		if (!keyboard) return;
+		// Enter goes into the conversation; Escape comes back to the row.
+		void tick().then(() =>
+			document
+				.querySelector<HTMLElement>('[data-inbox-reply], [data-inbox-conversation] button')
+				?.focus()
+		);
 	}
 
-	function focusRow(id: string) {
-		activeItemId = id;
-		const element = rowElement(id);
-		element?.focus({ preventScroll: true });
-		element?.scrollIntoView({ block: 'nearest' });
+	function leaveConversation(id: string) {
+		if (!selection.wide) selection.close();
+		void tick().then(() => focusRow(id));
 	}
 
 	function handleTriageKey(event: KeyboardEvent) {
@@ -832,71 +894,87 @@
 			event,
 			(selector) => target instanceof Element && Boolean(target.closest(selector))
 		);
-		if (!command || triageOrder.length === 0 || confirmDialogOpen) return;
-		const index = triageOrder.findIndex((item) => item.id === activeItemId);
-		const active = index >= 0 ? triageOrder[index] : undefined;
+		if (!command || confirmDialogOpen || shortcutsOpen) return;
+		if (command === 'help' || command === 'undo') {
+			event.preventDefault();
+			if (command === 'help') shortcutsOpen = true;
+			else undo.run();
+			return;
+		}
 		if (command === 'next' || command === 'previous') {
 			event.preventDefault();
-			const nextIndex =
-				index < 0
-					? 0
-					: Math.min(triageOrder.length - 1, Math.max(0, index + (command === 'next' ? 1 : -1)));
-			const next = triageOrder[nextIndex];
-			if (next) focusRow(next.id);
+			// Beside the list a move opens the conversation; over it, only focus moves.
+			const current = selection.wide || selection.id ? selection.id : focusedRow();
+			const index = items.findIndex((item) => item.id === current);
+			const step = command === 'next' ? 1 : -1;
+			const next = items[index < 0 ? 0 : Math.min(items.length - 1, Math.max(0, index + step))];
+			if (!next) return;
+			if (selection.wide || selection.id) selection.open(next.id, next);
+			void tick().then(() => focusRow(next.id));
 			return;
 		}
-		if (!active) return;
-		if (command === 'reply' && active.can_reply && !hasTimestamp(active.deleted_at)) {
+		const item = selection.id ? active : items.find((entry) => entry.id === focusedRow());
+		if (!item) return;
+		if (command === 'back') {
+			if (!selection.id) return;
 			event.preventDefault();
-			if (replyItemId !== active.id) openReply(active);
+			leaveConversation(item.id);
 			return;
 		}
-		if (command === 'archive' && actionInFlight !== active.id) {
-			event.preventDefault();
-			void setState(active, { archived: !archived }).then((done) => {
-				if (done && activeItemId) void tick().then(() => focusRow(activeItemId));
-			});
+		event.preventDefault();
+		if (command === 'reply') {
+			selection.open(item.id, item);
+			void tick().then(focusReply);
+		} else if (command === 'follow-up') toggleFollowUp(item);
+		else if (command === 'done') {
+			if (!hasTimestamp(item.read_at) || followUpOnly) finish(item);
+			else advanceFrom(item, items);
 		}
 	}
 
-	function handleReplyKeydown(event: KeyboardEvent, item: EngagementItem) {
-		if (isSubmitShortcut(event)) {
-			event.preventDefault();
-			if (replyCanSend(item)) void queueAction(item, 'reply');
-			return;
-		}
-		if (event.key === 'Escape') {
-			event.preventDefault();
-			replyItemId = '';
-			focusRow(item.id);
-		}
+	function focusedRow() {
+		return (
+			document.activeElement?.closest('[data-inbox-row]')?.getAttribute('data-inbox-row') ?? ''
+		);
 	}
 
 	function replyLimit(item: EngagementItem) {
 		if (item.kind === 'review') return undefined;
-		const account = accountFor(item);
 		return replyCharacterLimit(
 			getPlatformKey(item.platform),
-			account?.limit_profile,
+			accountFor(item)?.limit_profile,
 			PLATFORM_LIMITS
 		);
 	}
 
-	function replyLength(item: EngagementItem) {
-		return countPlatformText(getPlatformKey(item.platform), replyBody.trim());
+	function measureReply(item: EngagementItem, draft: string) {
+		const text = draft.trim();
+		if (item.kind === 'review') {
+			const bytes = countUTF8Bytes(text);
+			return { count: m.engagement_review_reply_bytes({ count: bytes }), over: bytes > 4096 };
+		}
+		const limit = replyLimit(item);
+		if (limit === undefined) return { count: undefined, over: false };
+		const length = countPlatformText(getPlatformKey(item.platform), text);
+		return { count: `${length}/${limit}`, over: length > limit };
 	}
 
-	function replyCanSend(item: EngagementItem) {
-		const limit = replyLimit(item);
-		return (
-			Boolean(replyBody.trim()) &&
-			actionInFlight !== item.id &&
-			(limit === undefined || replyLength(item) <= limit) &&
-			!(
-				item.kind === 'review' &&
-				(item.reply_operation_state === 'active' || countUTF8Bytes(replyBody.trim()) > 4096)
-			)
-		);
+	/** Why this one cannot be answered, or nothing when it can. */
+	function replyBlocked(item: EngagementItem) {
+		if (hasTimestamp(item.deleted_at)) return m.engagement_deleted_item();
+		if (!canEdit) return m.inbox_reply_role();
+		if (engagementAllDisabled) return m.engagement_feature_disabled_notice();
+		if (item.reply_operation_state === 'active') return m.engagement_review_reply_busy();
+		if (!item.can_reply)
+			return m.inbox_reply_unavailable({ platform: getPlatformName(item.platform) });
+		return undefined;
+	}
+
+	function rowPreview(item: EngagementItem) {
+		if (hasTimestamp(item.deleted_at)) return m.engagement_deleted_item();
+		if (item.body.trim()) return item.body.trim();
+		if (item.kind === 'review') return m.engagement_rating_only();
+		return item.attachments?.[0]?.name || m.engagement_open_attachment();
 	}
 
 	function accountFor(item: EngagementItem) {
@@ -917,31 +995,8 @@
 			: item.author_name || item.author_handle || m.common_untitled_user();
 	}
 
-	function hasTimestamp(value: string | undefined) {
-		return Boolean(value && !value.startsWith('0001-01-01'));
-	}
-
 	function publicationLabel(publication: Publication) {
 		return publication.title || publication.source_text?.slice(0, 80) || m.common_untitled_post();
-	}
-
-	function groupMeta(firstItem: EngagementItem, count: number) {
-		const account = accountFor(firstItem);
-		const name = account
-			? accountName(account)
-			: formatSocialAccountName(firstItem.account_username || '', firstItem.platform) ||
-				getPlatformName(firstItem.platform);
-		const activity =
-			firstItem.kind === 'review'
-				? m.engagement_activity_reviews()
-				: firstItem.kind === 'mention'
-					? m.common_mentions()
-					: count > 1
-						? m.engagement_comment_count({ count })
-						: firstItem.kind === 'comment' && firstItem.publication_id
-							? m.engagement_one_comment()
-							: '';
-		return [name, getPlatformName(firstItem.platform), activity].filter(Boolean).join(' · ');
 	}
 
 	function syncStateMessage(state: EngagementSyncState) {
@@ -1006,95 +1061,39 @@
 	title={m.common_inbox()}
 	themeIconRole="communications"
 	headerActionLayout="inline"
+	width="wide"
+	contentLayout="fill"
 	loading={initialLoading}
 	loadingLayout="list"
 	loadingItems={6}
 >
 	{#snippet actions()}
-		<div class="flex items-center gap-1 sm:gap-2">
-			<InboxCollectionIssues
-				issues={collectionIssues}
-				description={m.engagement_collection_issues_description()}
-			/>
-			{#if matchingTotal > 0}
-				<Button
-					variant="ghost"
-					size="sm"
-					class="hidden sm:inline-flex"
-					onclick={() => void markAllMatchingRead()}
-					disabled={!workspaceId ||
-						!workspaceCtx.currentWorkspace?.can_edit ||
-						Boolean(actionInFlight)}
-				>
-					<ThemeIcon role="check" class="size-4" />
-					{m.common_mark_all_read()}
-				</Button>
-			{/if}
-			<Button
-				variant="outline"
-				size="icon-sm"
-				class="hidden sm:inline-flex"
-				aria-label={m.engagement_refresh()}
-				onclick={refresh}
-				disabled={refreshState.busy || !workspaceId || engagementAllDisabled}
-				data-testid="engagement-refresh"
-			>
-				<ThemeIcon
-					role="refresh"
-					class={refreshState.busy ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
-				/>
-			</Button>
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button
-							{...props}
-							variant="outline"
-							size="icon-sm"
-							class="sm:hidden"
-							aria-label={m.common_more_actions()}
-						>
-							<ThemeIcon role="more-horizontal" class="size-4" />
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="end" class="w-60">
-					{#if matchingTotal > 0}
-						<DropdownMenu.Item
-							class="min-h-11"
-							disabled={!workspaceCtx.currentWorkspace?.can_edit || Boolean(actionInFlight)}
-							onSelect={() => void markAllMatchingRead()}
-						>
-							<ThemeIcon role="check" class="size-4" />{m.common_mark_all_read()}
-						</DropdownMenu.Item>
-					{/if}
-					<DropdownMenu.Item
-						class="min-h-11"
-						disabled={refreshState.busy || engagementAllDisabled}
-						onSelect={() => void refresh()}
-					>
-						<ThemeIcon role="refresh" class="size-4" />{m.engagement_refresh()}
-					</DropdownMenu.Item>
-					<DropdownMenu.Item class="min-h-11">
-						{#snippet child({ props })}
-							<a {...props} href="/grow">
-								<ThemeIcon role="users" class="size-4" />{m.grow_find_people()}
-							</a>
-						{/snippet}
-					</DropdownMenu.Item>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
-		</div>
+		<InboxActions
+			issues={collectionIssues}
+			issuesDescription={m.engagement_collection_issues_description()}
+			refreshLabel={m.engagement_refresh()}
+			refreshTestId="engagement-refresh"
+			refreshing={refreshState.busy}
+			refreshDisabled={!workspaceId || engagementAllDisabled}
+			onrefresh={() => void refresh()}
+			onshortcuts={() => (shortcutsOpen = true)}
+			onmarkall={matchingTotal > 0 && canEdit ? () => void markAllMatchingRead() : undefined}
+			{markingAll}
+		/>
 	{/snippet}
 
 	{#snippet navigation()}
+		<CommunicationsNavigation active={feed?.id ?? 'all'} />
+	{/snippet}
+
+	{#snippet tools()}
 		<InboxToolbar
+			searchLabel={m.engagement_search_placeholder()}
 			{accounts}
 			{platformOptions}
 			{filters}
 			onchange={changeFilters}
 			followUp={{ active: followUpOnly, onchange: selectView }}
-			active={feed?.id ?? 'all'}
 			postFiltered={Boolean(publicationFilter)}
 			labelFiltered={Boolean(triageFilter)}
 		>
@@ -1124,12 +1123,18 @@
 				/>
 			</div>
 			{#if includesComments && (triageEnabled || triageFilter)}
-				<CommentLabelFilter value={triageFilter} onchange={(filter) => (selectedLabel = filter)} />
+				<CommentLabelFilter
+					value={triageFilter}
+					onchange={(filter) => {
+						resetView();
+						selectedLabel = filter;
+					}}
+				/>
 			{/if}
 		</InboxToolbar>
 	{/snippet}
 
-	<div class="space-y-4">
+	<div class="flex min-h-0 flex-1 flex-col gap-3">
 		<InboxUpdates {workspaceId} view="comments" viewKey={engagementViewKey()} />
 		{#if backgroundError}
 			<InboxRetryNotice message={backgroundError} onretry={retryReads} />
@@ -1144,20 +1149,90 @@
 		{/if}
 		{#if error && !engagementAllDisabled}
 			<InboxRetryNotice message={error} onretry={() => void engagementQuery.refetch()} />
-		{:else if engagementEmptyIsFeatureDisabled}
+		{:else if engagementEmptyIsFeatureDisabled && !active}
 			<InboxFeatureDisabled
 				testId="engagement"
 				reason={engagementReason}
 				empty={{ title: m.engagement_feature_disabled_title(), iconRole: 'communications' }}
 			/>
-		{:else if engagementQuery.data && items.length === 0 && !error}
+		{:else if engagementQuery.data && items.length === 0 && nextCursor && !pageError}
+			<p class="py-10 text-center text-sm text-muted-foreground" role="status">
+				{m.common_loading()}
+			</p>
+		{:else if engagementQuery.data && (items.length > 0 || active)}
+			<InboxPanes
+				wide={selection.wide}
+				open={Boolean(selection.id)}
+				label={m.common_inbox()}
+				conversationLabel={active
+					? m.inbox_conversation_with({ name: authorLabel(active) })
+					: m.common_loading()}
+				busy={loading || loadingMore}
+			>
+				{#snippet list()}
+					<ul class="max-md:divide-y md:space-y-0.5">
+						{#each items as item (item.id)}
+							<InboxRow
+								id={item.id}
+								name={authorLabel(item)}
+								platform={item.platform}
+								avatarUrl={item.author_avatar_url}
+								preview={rowPreview(item)}
+								stars={item.subject?.review?.stars}
+								time={item.remote_created_at || item.created_at}
+								now={clock.ms}
+								unread={!hasTimestamp(item.read_at)}
+								followUp={hasTimestamp(item.follow_up_at)}
+								replied={hasTimestamp(item.replied_at) || sentReplies.has(item.id)}
+								selected={selection.wide && selection.id === item.id}
+								onopen={(keyboard) => openItem(item.id, keyboard)}
+								ondone={canEdit && !engagementAllDisabled && !hasTimestamp(item.read_at)
+									? () => finish(item)
+									: undefined}
+								onfollowup={canEdit && !engagementAllDisabled
+									? () => toggleFollowUp(item)
+									: undefined}
+							/>
+						{/each}
+					</ul>
+					{#if pageError}
+						<InboxRetryNotice message={pageError} onretry={() => void loadMoreEngagement()} />
+					{:else if nextCursor}
+						<div class="flex justify-center py-3">
+							<Button
+								variant="outline"
+								disabled={loadingMore}
+								onclick={() => void loadMoreEngagement()}
+							>
+								{loadingMore ? m.common_loading() : m.engagement_load_older()}
+							</Button>
+						</div>
+					{/if}
+				{/snippet}
+				{#snippet notice()}
+					<UndoNotice message={undo.message} onundo={undo.run} />
+				{/snippet}
+				{#snippet conversation()}
+					{#if active}
+						{#key active.id}{@render openConversation(active)}{/key}
+					{:else if detailQuery.isError}
+						<div class="p-4">
+							<InboxRetryNotice
+								message={toUserMessage(detailQuery.error, m.engagement_load_failed())}
+								onretry={() => void detailQuery.refetch()}
+							/>
+						</div>
+					{/if}
+				{/snippet}
+			</InboxPanes>
+		{:else if engagementQuery.data}
 			{#if accounts.length === 0}
 				<EmptyState
 					themeIconRole="communications"
 					title={m.engagement_empty_title()}
 					actionLabel={m.common_connect_an_account()}
 					actionHref="/settings?tab=accounts"
-					variant="muted"
+					size="lg"
 				/>
 			{:else if searchQuery}
 				<EmptyState
@@ -1165,7 +1240,7 @@
 					title={m.engagement_search_empty_title({ query: searchQuery })}
 					actionLabel={m.posts_clear_search()}
 					onAction={() => changeFilters({ ...filters, search: '' })}
-					variant="muted"
+					size="lg"
 				/>
 			{:else if triageFilter}
 				<EmptyState
@@ -1173,7 +1248,7 @@
 					title={m.engagement_triage_empty()}
 					actionLabel={m.engagement_triage_clear()}
 					onAction={() => (selectedLabel = undefined)}
-					variant="muted"
+					size="lg"
 				/>
 			{:else if followUpOnly}
 				<EmptyState
@@ -1182,492 +1257,116 @@
 					description={m.engagement_follow_up_empty_description()}
 					actionLabel={m.engagement_follow_up_show_all()}
 					onAction={() => selectView('all')}
-					variant="muted"
+					size="lg"
 				/>
 			{:else if unreadOnly}
 				<EmptyState
-					themeIconRole="communications"
+					themeIconRole="check"
 					title={m.common_you_re_all_caught_up()}
+					description={cleared === 1
+						? m.inbox_cleared_one()
+						: cleared > 1
+							? m.inbox_cleared({ count: cleared })
+							: undefined}
 					actionLabel={m.engagement_empty_show_all()}
 					onAction={() => changeFilters({ ...filters, unreadOnly: false })}
-					variant="muted"
+					size="lg"
 				/>
 			{:else}
-				<EmptyState themeIconRole="communications" title={emptyTitle} variant="muted" />
-			{/if}
-		{:else if items.length > 0}
-			<div class="space-y-3" aria-busy={loading || loadingMore}>
-				{#each groupedItems as group (group.key)}
-					{@const main = group.threads[0].items[0]}
-					{@const title =
-						main.publication_title ||
-						main.publication_excerpt ||
-						(main.kind === 'review'
-							? m.engagement_review_context()
-							: main.kind === 'mention'
-								? m.engagement_mention_context()
-								: m.common_untitled_post())}
-					{@const multiple = group.threads.length > 1}
-					<section class="divide-y overflow-hidden rounded-lg border bg-card" aria-label={title}>
-						{#if multiple}
-							<h2 class="px-3 py-3 text-sm font-semibold break-words sm:px-4">
-								<bdi>{title}</bdi>
-							</h2>
-						{/if}
-						{#each group.threads as thread (thread.key)}
-							{@const firstItem = thread.items[0]}
-							{@const groupAccount = accountFor(firstItem)}
-							<div>
-								<header class="flex items-center gap-3 border-b px-3 py-2 sm:px-4">
-									<SocialAccountAvatar
-										name={groupAccount
-											? accountName(groupAccount)
-											: getPlatformName(firstItem.platform)}
-										platform={firstItem.platform}
-										avatarUrl={groupAccount?.account_avatar_url}
-										size="sm"
-										class="shrink-0"
-									/>
-									<div class="min-w-0 flex-1">
-										{#if !multiple}
-											<h2 class="truncate text-sm font-semibold"><bdi>{title}</bdi></h2>
-										{/if}
-										<p
-											class={multiple
-												? 'text-sm font-medium text-balance break-words'
-												: 'text-xs break-words text-muted-foreground'}
-										>
-											<bdi>{groupMeta(firstItem, thread.items.length)}</bdi>
-										</p>
-									</div>
-									{#if firstItem.provider_post_url}
-										<Button
-											href={firstItem.provider_post_url}
-											target="_blank"
-											rel="noreferrer"
-											variant="ghost"
-											size="icon-sm"
-											aria-label={m.engagement_open_provider({
-												platform: getPlatformName(firstItem.platform)
-											})}
-										>
-											<ThemeIcon role="external-link" class="size-4" />
-										</Button>
-									{/if}
-								</header>
-								<div class="divide-y">
-									{#each thread.items as item (item.id)}
-										{@render engagementRow(item, thread.items)}
-									{/each}
-								</div>
-							</div>
-						{/each}
-					</section>
-				{/each}
-			</div>
-			{#if pageError}
-				<InboxRetryNotice message={pageError} onretry={() => void loadMoreEngagement()} />
-			{:else if nextCursor}
-				<div class="flex justify-center pt-2">
-					<Button
-						variant="outline"
-						disabled={loadingMore}
-						onclick={() => void loadMoreEngagement()}
-					>
-						{loadingMore ? m.common_loading() : m.engagement_load_older()}
-					</Button>
-				</div>
+				<EmptyState themeIconRole="communications" title={emptyTitle} size="lg" />
 			{/if}
 		{/if}
 	</div>
 </PageContainer>
 
-{#snippet engagementRow(item: EngagementItem, siblings: EngagementItem[])}
-	{@const isRead = hasTimestamp(item.read_at)}
-	{@const readAction = isRead ? m.engagement_mark_unread() : m.notifications_mark_read()}
-	{@const isDeleted = hasTimestamp(item.deleted_at)}
-	{@const isActive = activeItemId === item.id}
-	{@const isChild = siblings.some((candidate) => candidate.remote_id === item.parent_remote_id)}
-	{@const attachments = item.attachments ?? []}
-	{@const sentReply = sentReplies.get(item.id)}
-	{@const replied = hasTimestamp(item.replied_at)}
-	{@const followUp = hasTimestamp(item.follow_up_at)}
-	{@const time = item.remote_created_at || item.created_at}
-	{@const limit = replyItemId === item.id ? replyLimit(item) : undefined}
-	<article
-		data-engagement-id={item.id}
-		data-unread={!isRead}
-		data-active={isActive}
-		tabindex="-1"
-		aria-label={`${authorLabel(item)}${isRead ? '' : `, ${m.notifications_status_unread()}`}`}
-		class={[
-			'group relative flex min-w-0 gap-3 px-3 py-2.5 transition-colors outline-none sm:px-4',
-			'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-			isActive ? 'bg-muted/50' : 'hover:bg-muted/30',
-			isChild && 'ms-5 border-s sm:ms-10'
-		]}
-		onfocusin={() => (activeItemId = item.id)}
+{#if items.length === 0 && !active}
+	<div
+		class="fixed inset-x-3 bottom-[calc(var(--mobile-bottom-nav-clearance,0px)+0.75rem)] z-30 mx-auto max-w-sm"
 	>
-		<div class="relative mt-0.5 shrink-0">
-			<div
-				class="flex size-8 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold"
-				aria-hidden="true"
+		<UndoNotice message={undo.message} onundo={undo.run} />
+	</div>
+{/if}
+
+{#each sentReplies as [id, sent] (id)}
+	{#if sent.jobId && sent.state === 'sending'}
+		<ReplyWatch {workspaceId} jobId={sent.jobId} onsettled={(done) => settleReply(id, done)} />
+	{/if}
+{/each}
+
+{#snippet openConversation(item: EngagementItem)}
+	<EngagementConversation
+		{item}
+		{detail}
+		author={authorLabel}
+		account={replyingAs(item)}
+		now={clock.ms}
+		archived={hasTimestamp(item.archived_at)}
+		{canEdit}
+		isAdmin={workspaceCtx.currentWorkspace?.role === 'admin'}
+		paused={engagementAllDisabled}
+		busy={busy.has(item.id)}
+		savingReference={savingReferenceID === item.id}
+		sent={sentReplies.get(item.id)}
+		issue={collectionIssues.find((issue) => issue.accountId === item.social_account_id)}
+		onback={selection.wide ? undefined : () => leaveConversation(item.id)}
+		ondone={() => finish(item)}
+		onreopen={() => reopen(item)}
+		onfollowup={() => toggleFollowUp(item)}
+		onarchive={() => toggleArchived(item)}
+		onlike={() => void queueAction(item, item.liked ? 'unlike' : 'like')}
+		onfilterpost={item.publication_id && publicationFilter !== item.publication_id
+			? () => showPost(item)
+			: undefined}
+		onclearspam={() => void dismissLabel(item, 'spam')}
+		ondismisslabels={() => void dismissLabel(item, 'labels')}
+		onsavereference={() => void saveCommentReference(item)}
+		onprovider={(action) => requestProviderAction(item, action)}
+	>
+		{#snippet reply()}
+			{@const measured = measureReply(item, draftFor(item))}
+			<ReplyBar
+				bind:value={() => draftFor(item), (value) => drafts.set(item.id, value)}
+				placeholder={m.engagement_reply_placeholder()}
+				sendLabel={m.engagement_send_reply()}
+				replyingAs={replyingAs(item)}
+				count={measured.count}
+				over={measured.over}
+				canSend={Boolean(draftFor(item).trim()) &&
+					!measured.over &&
+					draftFor(item) !== item.subject?.review?.owner_reply?.text}
+				sending={busy.has(item.id)}
+				error={sendErrors.get(item.id)}
+				blocked={replyBlocked(item)}
+				onsend={() => void queueAction(item, 'reply')}
+				onescape={() => leaveConversation(item.id)}
 			>
-				{#if item.author_avatar_url}
-					<img src={item.author_avatar_url} alt="" class="size-full object-cover" loading="lazy" />
-				{:else}
-					{authorLabel(item).slice(0, 1).toUpperCase()}
-				{/if}
-			</div>
-			{#if !isRead}
-				<span
-					class="absolute -start-0.5 -top-0.5 size-2.5 rounded-full border-2 border-card bg-primary"
-					aria-hidden="true"
-				></span>
-			{/if}
-		</div>
-		<div class="min-w-0 flex-1">
-			<div class="grid min-w-0 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-2">
-				<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:min-h-8 sm:flex-nowrap">
-					<h3
-						class={[
-							'min-w-0 truncate text-sm max-sm:flex-auto',
-							isRead ? 'font-medium' : 'font-semibold'
-						]}
-					>
-						{authorLabel(item)}
-					</h3>
-					{#if item.author_handle && item.author_handle !== authorLabel(item)}
-						<span class="hidden truncate text-xs text-muted-foreground sm:inline">
-							{item.author_handle}
-						</span>
-					{/if}
-					<Tip label={formatFullTimestamp(time)}>
-						{#snippet trigger(tipProps)}
-							<time
-								{...tipProps}
-								tabindex="-1"
-								datetime={time}
-								class="shrink-0 text-xs text-muted-foreground"
-							>
-								{formatActivityTime(time, clock.ms)}
-							</time>
-						{/snippet}
-					</Tip>
-					{#if hasTimestamp(item.edited_at) && !isDeleted}
-						<span class="shrink-0 text-xs text-muted-foreground">{m.engagement_edited()}</span>
-					{/if}
-					{#if followUp}
-						<span
-							class="shrink-0 rounded-sm bg-primary/10 px-1.5 text-xs font-medium text-primary"
-							data-testid="engagement-follow-up-badge">{m.engagement_follow_up_filter()}</span
-						>
-					{/if}
-				</div>
-				<!-- Row actions stay visible so touch and keyboard users never need hover to find them. -->
-				<div
-					class="flex flex-wrap items-center gap-0.5 max-sm:row-start-3 sm:col-start-2 sm:row-start-1 sm:flex-nowrap"
-				>
-					{#if item.can_reply && !isDeleted}
+				{#snippet blockedAction()}
+					{#if item.provider_post_url && !hasTimestamp(item.deleted_at)}
 						<Button
-							variant="ghost"
+							href={item.provider_post_url}
+							target="_blank"
+							rel="noreferrer"
+							variant="outline"
 							size="sm"
-							class="max-sm:min-w-11"
-							aria-keyshortcuts="r"
-							aria-label={m.engagement_reply()}
-							aria-expanded={replyItemId === item.id}
-							onclick={() => openReply(item)}
 						>
-							<ThemeIcon role="reply" class="size-4" /><span class="hidden sm:inline"
-								>{m.engagement_reply()}</span
-							>
+							<ThemeIcon role="external-link" class="size-4" />
+							{m.engagement_open_provider({ platform: getPlatformName(item.platform) })}
 						</Button>
 					{/if}
-
-					<Tip label={readAction}>
-						{#snippet trigger(tipProps)}
-							<Button
-								{...tipProps}
-								variant="ghost"
-								size="icon-sm"
-								aria-label={readAction}
-								disabled={engagementAllDisabled || actionInFlight === item.id}
-								data-testid={`engagement-mark-read-${item.id}`}
-								onclick={() => void setState(item, { read: !isRead })}
-							>
-								<ThemeIcon role={isRead ? 'mail' : 'check'} class="size-4" />
-							</Button>
-						{/snippet}
-					</Tip>
-					<Tip label={followUp ? m.engagement_follow_up_clear() : m.engagement_follow_up_flag()}>
-						{#snippet trigger(tipProps)}
-							<Button
-								{...tipProps}
-								variant="ghost"
-								size="icon-sm"
-								aria-label={followUp
-									? m.engagement_follow_up_clear()
-									: m.engagement_follow_up_flag()}
-								disabled={engagementAllDisabled ||
-									actionInFlight === item.id ||
-									!workspaceCtx.currentWorkspace?.can_edit}
-								data-testid={`engagement-follow-up-${item.id}`}
-								onclick={(event) => {
-									if (!followUp) pop(event.currentTarget.firstElementChild);
-									void setState(item, { follow_up: !followUp });
-								}}
-							>
-								<ThemeIcon role="time" class={followUp ? 'size-4 text-primary' : 'size-4'} />
-							</Button>
-						{/snippet}
-					</Tip>
-					{#if (item.can_like && !item.liked) || (item.can_unlike && item.liked)}
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							aria-pressed={item.liked}
-							aria-label={item.liked ? m.engagement_unlike() : m.engagement_like()}
-							disabled={actionInFlight === item.id}
-							onclick={(event) => {
-								if (!item.liked) pop(event.currentTarget.firstElementChild);
-								void queueAction(item, item.liked ? 'unlike' : 'like');
-							}}
-						>
-							<ThemeIcon
-								role="favorite"
-								class={item.liked ? 'size-4 fill-current text-primary' : 'size-4'}
-							/>
-						</Button>
-					{/if}
-					<DropdownMenu.Root>
-						<DropdownMenu.Trigger>
-							{#snippet child({ props })}
-								<Button
-									{...props}
-									variant="ghost"
-									size="icon-sm"
-									aria-label={m.engagement_more_item_actions({ author: authorLabel(item) })}
-								>
-									<ThemeIcon role="more-horizontal" class="size-4" />
-								</Button>
-							{/snippet}
-						</DropdownMenu.Trigger>
-						<DropdownMenu.Content align="end" class="w-56">
-							<DropdownMenu.Item
-								class="min-h-9"
-								disabled={actionInFlight === item.id}
-								onSelect={() => void setState(item, { archived: !archived })}
-							>
-								<ThemeIcon role={archived ? 'inbox' : 'archive'} class="size-4" />
-								{archived ? m.common_restore() : m.engagement_archive()}
-								<DropdownMenu.Shortcut>E</DropdownMenu.Shortcut>
-							</DropdownMenu.Item>
-							{#if workspaceCtx.currentWorkspace?.can_edit && item.triage && !item.triage.suspected_spam && (item.triage.needs_reply || (item.triage.intent && item.triage.intent !== 'other'))}
-								<DropdownMenu.Item
-									disabled={Boolean(actionInFlight)}
-									reason={actionInFlight ? m.common_saving() : undefined}
-									onSelect={() => void dismissLabel(item, 'labels')}
-								>
-									<ThemeIcon role="tag" class="size-4" />{m.engagement_triage_dismiss()}
-								</DropdownMenu.Item>
-							{/if}
-							{#if workspaceCtx.currentWorkspace?.can_edit && commentReference(workspaceId, item)}
-								<DropdownMenu.Item
-									class="min-h-9"
-									disabled={savingReferenceID === item.id}
-									reason={savingReferenceID === item.id ? m.common_saving() : undefined}
-									onSelect={() => void saveCommentReference(item)}
-									data-testid={`engagement-save-reference-${item.id}`}
-								>
-									<ThemeIcon role="idea" class="size-4" />{savingReferenceID === item.id
-										? m.common_saving()
-										: m.create_follow_save_comment()}
-								</DropdownMenu.Item>
-							{/if}
-							{#if item.can_hide && !item.hidden && !isDeleted}
-								<DropdownMenu.Item
-									class="min-h-9"
-									disabled={actionInFlight === item.id}
-									onSelect={() => requestProviderAction(item, 'hide')}
-								>
-									<ThemeIcon role="eye-off" class="size-4" />{m.common_hide()}
-								</DropdownMenu.Item>
-							{/if}
-							{#if canAutomateComment(item) && workspaceCtx.currentWorkspace?.role === 'admin'}
-								<DropdownMenu.Item class="min-h-9">
-									{#snippet child({ props })}
-										<a {...props} href={commentAutomationLink(item)}>
-											<ThemeIcon role="repeat" class="size-4" />{m.workflows_comment_automate()}
-										</a>
-									{/snippet}
-								</DropdownMenu.Item>
-							{/if}
-							{#if (item.can_delete_reply && !isDeleted) || (item.can_delete && !isDeleted)}
-								<DropdownMenu.Separator />
-							{/if}
-							{#if item.can_delete_reply && !isDeleted}
-								<DropdownMenu.Item
-									variant="destructive"
-									class="min-h-9"
-									disabled={item.reply_operation_state === 'active' || actionInFlight === item.id}
-									onSelect={() => requestProviderAction(item, 'delete_reply')}
-								>
-									{m.engagement_remove_owner_reply()}
-								</DropdownMenu.Item>
-							{/if}
-							{#if item.can_delete && !isDeleted}
-								<DropdownMenu.Item
-									variant="destructive"
-									class="min-h-9"
-									onSelect={() => requestProviderAction(item, 'delete')}
-								>
-									<ThemeIcon role="delete" class="size-4" />{m.engagement_delete({
-										platform: getPlatformName(item.platform)
-									})}
-								</DropdownMenu.Item>
-							{/if}
-						</DropdownMenu.Content>
-					</DropdownMenu.Root>
-				</div>
-				<div class="col-span-full min-w-0">
-					{#if isDeleted}
-						<p class="text-sm text-muted-foreground italic">{m.engagement_deleted_item()}</p>
-					{:else}
-						{#if item.body.trim()}
-							<p
-								dir="auto"
-								class={[
-									'max-w-3xl text-sm leading-6 break-words whitespace-pre-wrap',
-									!isActive && 'line-clamp-3',
-									'text-foreground'
-								]}
-							>
-								{item.body}
-							</p>
-						{:else if attachments.length === 0}
-							<p class="text-sm text-muted-foreground">
-								{item.kind === 'review'
-									? m.engagement_rating_only()
-									: m.engagement_empty_reply_content()}
-							</p>
-						{/if}
-						{#if item.triage}
-							<CommentLabels
-								triage={item.triage}
-								busy={Boolean(actionInFlight)}
-								onclear={workspaceCtx.currentWorkspace?.can_edit
-									? () => void dismissLabel(item, 'spam')
-									: undefined}
-							/>
-						{/if}
-						{#if attachments.length}
-							<div class="mt-2 flex flex-wrap gap-2">
-								{#each attachments as attachment, index (`${attachment.url}:${index}`)}
-									<Button
-										href={attachment.url || attachment.thumbnail}
-										target="_blank"
-										rel="noreferrer"
-										variant="outline"
-										size="sm"
-									>
-										<ThemeIcon role="external-link" class="size-4" />
-										{attachment.name || m.engagement_open_attachment()}
-									</Button>
-								{/each}
-							</div>
-						{/if}
-					{/if}
-				</div>
-			</div>
-
-			{#if replied || sentReply}
-				<div class="mt-2 border-s-2 border-primary/40 ps-3" data-testid="engagement-reply-state">
-					<p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-						<ThemeIcon role={replied ? 'check' : 'reply'} class="size-3.5" />
-						{#if replied}
-							<span>{m.engagement_replied()}</span>
-							<Tip label={formatFullTimestamp(item.replied_at)}>
-								{#snippet trigger(tipProps)}
-									<time {...tipProps} tabindex="-1" datetime={item.replied_at}
-										>{formatActivityTime(item.replied_at, clock.ms)}</time
-									>
-								{/snippet}
-							</Tip>
-						{:else}
-							<span role="status">{m.engagement_reply_sending({ account: replyingAs(item) })}</span>
-						{/if}
-					</p>
-					{#if sentReply}
-						<p
-							dir="auto"
-							class="mt-1 line-clamp-2 text-sm leading-5 whitespace-pre-wrap text-foreground/80"
-						>
-							{sentReply}
-						</p>
-					{/if}
-				</div>
-			{/if}
-
-			{#if item.kind === 'comment'}<EngagementAutomation {item} />{/if}
-			{#if item.kind === 'review'}
-				<EngagementReview {item} />
-				{#if item.reply_operation_state === 'active'}<p class="mt-2 text-sm text-muted-foreground">
-						{m.engagement_review_reply_busy()}
-					</p>{/if}
-			{/if}
-
-			{#if replyItemId === item.id}
-				<form
-					class="mt-2 grid scroll-mb-20 gap-2 sm:scroll-mb-2"
-					onsubmit={(event) => {
-						event.preventDefault();
-						if (replyCanSend(item)) void queueAction(item, 'reply');
-					}}
-				>
-					<Textarea
-						bind:value={replyBody}
-						placeholder={m.engagement_reply_placeholder()}
-						aria-label={m.engagement_reply_placeholder()}
-						rows={3}
-						required
-						onkeydown={(event) => handleReplyKeydown(event, item)}
-					/>
-					<div class="flex flex-wrap items-center justify-between gap-2">
-						<p class="text-xs text-muted-foreground">
-							{m.engagement_replying_as({ account: replyingAs(item) })}
-							{#if limit !== undefined}
-								<span class={replyLength(item) > limit ? 'text-destructive' : ''}>
-									· {replyLength(item)}/{limit}</span
-								>
-							{:else if item.kind === 'review'}
-								· {m.engagement_review_reply_bytes({ count: countUTF8Bytes(replyBody.trim()) })}
-							{/if}
-						</p>
-						<div class="flex items-center gap-2">
-							<Button
-								type="button"
-								variant="ghost"
-								size="sm"
-								onclick={() => {
-									replyItemId = '';
-									focusRow(item.id);
-								}}>{m.common_cancel()}</Button
-							>
-							<Button
-								type="submit"
-								size="sm"
-								aria-keyshortcuts="Meta+Enter Control+Enter"
-								disabled={!replyCanSend(item)}
-							>
-								{m.engagement_send_reply()}
-							</Button>
+				{/snippet}
+				{#snippet notice()}
+					{#if !selection.wide}
+						<div class="absolute inset-x-3 bottom-full mx-auto mb-3 max-w-sm">
+							<UndoNotice message={undo.message} onundo={undo.run} />
 						</div>
-					</div>
-				</form>
-			{/if}
-		</div>
-	</article>
+					{/if}
+				{/snippet}
+			</ReplyBar>
+		{/snippet}
+	</EngagementConversation>
 {/snippet}
+
+<InboxShortcuts bind:open={shortcutsOpen} followUp />
 
 <DestructiveConfirmDialog
 	bind:open={confirmDialogOpen}

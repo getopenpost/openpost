@@ -320,7 +320,7 @@ func TestReplyRejectsDroppedMediaAndMissingParent(t *testing.T) {
 	response := publicationApplicationRequest(t.Context(), t, server, http.MethodPost, "/api/v1/renditions/rendition-unpublished/reply",
 		map[string]any{"body": "With media", "parent_id": "external-1", "media": []map[string]any{{"media_id": "media-1"}}})
 	require.Equal(t, http.StatusBadRequest, response.Code, response.Body.String())
-	require.Contains(t, response.Body.String(), "reply media is not supported")
+	require.Contains(t, response.Body.String(), "replies can't include media here")
 
 	response = publicationApplicationRequest(t.Context(), t, server, http.MethodPost, "/api/v1/renditions/rendition-unpublished/reply",
 		map[string]any{"body": "No parent"})

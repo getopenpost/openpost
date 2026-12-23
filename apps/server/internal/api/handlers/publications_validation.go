@@ -203,8 +203,10 @@ func validateDynamicConstraints(rendition models.Rendition, segment RenditionSeg
 		issue.Parameters = map[string]any{"segment_position": position}
 		issues = append(issues, issue)
 	}
-	if limit, ok := dynamicInt(constraints["text_limit"]); ok && limit > 0 && providerlimits.TextLength(rendition.Platform, segment.Body) > limit {
-		appendIssue("dynamic_text_limit", fmt.Sprintf("Text is over the current %d character limit.", limit), "body")
+	if limit, ok := dynamicInt(constraints["text_limit"]); ok && limit > 0 {
+		if length := providerlimits.TextLength(rendition.Platform, segment.Body); length > limit {
+			appendIssue("dynamic_text_limit", capabilities.OverTextLimit("Text", length, limit), "body")
+		}
 	}
 	outputMedia := deliveredSegmentMedia(segment)
 	if limit, ok := dynamicInt(constraints["media_max_count"]); ok && limit > 0 && len(outputMedia) > limit {
@@ -671,7 +673,7 @@ func loadReadinessAccountsWithDB(
 		return nil, huma.Error500InternalServerError("failed to validate social accounts")
 	}
 	if len(accounts) != len(uniqueIDs) {
-		return nil, huma.Error400BadRequest("one or more social accounts are invalid, disconnected, or outside this workspace")
+		return nil, huma.Error400BadRequest("One of these accounts is disconnected or belongs to another workspace. Reconnect it or remove it from the post.")
 	}
 	result := make(map[string]models.SocialAccount, len(accounts))
 	for _, account := range accounts {

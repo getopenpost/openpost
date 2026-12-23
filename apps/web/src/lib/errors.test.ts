@@ -82,6 +82,10 @@ describe('toUserMessage with API problem responses', () => {
 		);
 	});
 
+	it('leaves out the framework summary of a malformed request', () => {
+		expect(toUserMessage({ status: 422, detail: 'validation failed' }, CONTEXT)).toBe(CONTEXT);
+	});
+
 	it('maps other statuses to a generic reason without leaking the detail', () => {
 		const problem = {
 			status: 500,

@@ -49,7 +49,7 @@ func (h *OAuthHandler) BlueskyLogin(api huma.API) {
 
 		adapter, ok := h.provider("bluesky")
 		if !ok {
-			return nil, huma.Error400BadRequest("bluesky not configured")
+			return nil, huma.Error400BadRequest("Bluesky is not set up on this server. Ask your OpenPost admin.")
 		}
 		if err := h.requireProviderConnection(ctx, "bluesky", "", intent); err != nil {
 			return nil, err
@@ -328,7 +328,7 @@ func (h *OAuthHandler) savePeerTubeLogin(
 		return nil, huma.Error500InternalServerError("peertube channel listing failed")
 	}
 	if len(channels) == 0 {
-		return nil, huma.Error400BadRequest("this PeerTube account owns no channels")
+		return nil, huma.Error400BadRequest("This PeerTube account has no channels. Create one there, then connect again.")
 	}
 	if requestedChannel != "" {
 		for _, channel := range channels {
@@ -469,7 +469,7 @@ func (h *OAuthHandler) DiscordWebhookLogin(api huma.API) {
 			adapter, ok = legacyAdapter.(*platform.DiscordAdapter)
 		}
 		if !ok {
-			return nil, huma.Error400BadRequest("discord webhooks are not configured")
+			return nil, huma.Error400BadRequest("Discord is not set up on this server. Ask your OpenPost admin.")
 		}
 		if err := h.requireProviderConnection(ctx, "discord", "", intent); err != nil {
 			return nil, err

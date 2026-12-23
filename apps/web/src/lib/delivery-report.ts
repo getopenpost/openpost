@@ -12,6 +12,33 @@ export function mediaFailureDetails(media: components['schemas']['ProviderMediaF
 	return details.join(' ');
 }
 
+/** What went wrong in an earlier attempt, from its kind. The code stays under Delivery details. */
+export function pastFailureMessage(kind: string | undefined, platform: string) {
+	if (kind === 'billing_required') return m.publication_failure_plan();
+	if (!platform) return m.activity_unknown_failure();
+	switch (kind) {
+		case 'validation':
+			return m.publication_failure_rejected({ platform });
+		case 'auth_expired':
+		case 'reconnect_required':
+			return m.publication_failure_connection({ platform });
+		case 'permission':
+			return m.publication_failure_permission({ platform });
+		case 'duplicate_content':
+			return m.publication_failure_duplicate({ platform });
+		case 'rate_limited':
+			return m.publication_failure_limited({ platform });
+		case 'network':
+			return m.publication_failure_unreachable({ platform });
+		case 'provider_server':
+			return m.publication_failure_network_problem({ platform });
+		case 'provider_processing':
+			return m.publication_failure_media({ platform });
+		default:
+			return m.activity_unknown_failure();
+	}
+}
+
 export function buildDeliveryReport(
 	post: {
 		id: string;

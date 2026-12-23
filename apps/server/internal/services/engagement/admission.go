@@ -19,7 +19,7 @@ import (
 	"github.com/uptrace/bun"
 )
 
-var ErrOperationConflict = errors.New("client operation ID was already used for another comment action")
+var ErrOperationConflict = errors.New("this reply was already sent. Reload the inbox to see it")
 
 func (s *Service) QueueEngagementActionReceipt(ctx context.Context, actor Actor, itemID, action, message, operationID string) (string, error) {
 	var item models.EngagementItem
@@ -32,7 +32,7 @@ func (s *Service) QueueEngagementActionReceipt(ctx context.Context, actor Actor,
 		return "", err
 	}
 	if !s.isEngagementEnabled(ctx, item.SocialAccountID) {
-		return "", fmt.Errorf("engagement is disabled for this account")
+		return "", ErrEngagementOff
 	}
 	operationID = strings.TrimSpace(operationID)
 	if len(operationID) > 128 {
@@ -187,7 +187,7 @@ func (s *Service) requireEngagementFeature(ctx context.Context, tx bun.Tx, accou
 			return err
 		}
 		if !enabled {
-			return fmt.Errorf("engagement is disabled for this account")
+			return ErrEngagementOff
 		}
 	}
 	return nil

@@ -321,7 +321,7 @@ func TestTextOnlyFormatExplainsUnsupportedMedia(t *testing.T) {
 		media MediaItem
 		want  string
 	}{
-		{video, "dev/null does not support video. Remove it for this destination."},
+		{video, "dev/null does not support video. Remove it for this account."},
 		{image, "This format is text only. Remove the media or choose a format that supports it."},
 	} {
 		issues := Validate(ProviderDevNull, models.ContentProfileShortText, "Ship it", "", "", []MediaItem{tc.media}, nil)

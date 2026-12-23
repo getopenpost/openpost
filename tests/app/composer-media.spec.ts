@@ -33,11 +33,11 @@ test.describe("account media", () => {
     await authenticatePage(page, auth.token);
     await page.goto("/");
     await page.getByTestId("composer-account-control").click();
-    await page.getByRole("checkbox", { name: /studio, TikTok via Zernio/ }).check();
+    await page.getByRole("checkbox", { name: /studio, TikTok/ }).check();
     await page.keyboard.press("Escape");
     await page.locator(`#composer-destination-${id}`).click();
     await openComposerPlatformSettings(page);
-    const settings = page.getByRole("dialog", { name: "TikTok via Zernio settings" });
+    const settings = page.getByRole("dialog", { name: "TikTok settings" });
     await expect(settings).toContainText("Needs media");
     await settings.getByRole("button", { name: "Add media" }).click();
     await page

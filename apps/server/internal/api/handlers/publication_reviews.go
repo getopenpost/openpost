@@ -356,7 +356,7 @@ func (h *PublicationHandler) preparePublicationReviewTx(ctx context.Context, tx 
 		return models.PublicationReview{}, h.publicationRevisionConflict(ctx, tx, post, input.Body.ExpectedRevision)
 	}
 	if post.Status != models.PublicationStatusDraft {
-		return models.PublicationReview{}, huma.Error409Conflict("cancel the schedule before sending this post for review")
+		return models.PublicationReview{}, huma.Error409Conflict("This post is scheduled. Cancel the schedule before you send it for review.")
 	}
 	reviewer := strings.TrimSpace(input.Body.ReviewerID)
 	valid, err := tx.NewSelect().Model((*models.WorkspaceMember)(nil)).Where("workspace_id = ? AND user_id = ? AND role = ? AND status = ?", post.WorkspaceID, reviewer, models.WorkspaceRoleApprover, models.WorkspaceMemberStatusActive).Exists(ctx)

@@ -402,7 +402,7 @@ func (h *PublicationHandler) loadAccounts(ctx context.Context, workspaceID strin
 		return nil, huma.Error500InternalServerError("failed to validate social accounts")
 	}
 	if len(accounts) != len(uniqueIDs) {
-		return nil, huma.Error400BadRequest("one or more social accounts are invalid, disconnected, or outside this workspace")
+		return nil, huma.Error400BadRequest("One of these accounts is disconnected or belongs to another workspace. Reconnect it or remove it from the post.")
 	}
 	if err := requireExternalAccountGrants(ctx, h.db, workspaceID, socialAccountIDs(accounts)); err != nil {
 		return nil, err
@@ -503,7 +503,7 @@ func (h *PublicationHandler) validateMediaBelongsToWorkspace(ctx context.Context
 		return huma.Error500InternalServerError("failed to validate media attachments")
 	}
 	if count != int64(len(uniqueIDs)) {
-		return huma.Error400BadRequest("one or more media attachments are invalid or outside this workspace")
+		return huma.Error400BadRequest("One of the attached files is missing or belongs to another workspace. Remove it and add it again.")
 	}
 	return nil
 }

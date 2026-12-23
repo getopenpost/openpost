@@ -25,7 +25,8 @@ const (
 )
 
 var (
-	ErrOperationConflict = errors.New("client operation ID was already used for another message")
+	ErrOperationConflict = errors.New("this message was already sent. Reload the conversation to see it")
+	ErrMessagingOff      = errors.New("messages are off for this account. Turn them on in the account's settings")
 	ErrAccessDenied      = errors.New("workspace access denied")
 	ErrNotFound          = errors.New("messaging resource not found")
 )

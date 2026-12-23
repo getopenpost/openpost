@@ -107,3 +107,39 @@ it('keeps visible revisions and retries the failed page of older changes', async
 	await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
 	expect(requests.mock.calls.map(([, , { cursor }]) => cursor)).toEqual(['', 'older', 'older']);
 });
+
+it('says what went wrong in an earlier attempt and keeps the code under Delivery details', async () => {
+	vi.spyOn(schedulingQueryAPI, 'listPublicationEvents').mockResolvedValue({
+		items: [
+			{
+				id: 'failed',
+				created_at: '2026-03-02T10:00:00Z',
+				workspace_id: 'workspace',
+				publication_id: 'post',
+				type: 'failed',
+				status: 'failed',
+				summary: 'Could not publish to Instagram',
+				platform: 'instagram',
+				actor: { kind: 'system' as const },
+				superseded: true,
+				error: {
+					kind: 'provider_processing',
+					code: 'meta:media_download_failed:1:2207052',
+					retryable: false
+				}
+			}
+		],
+		nextCursor: ''
+	});
+	render(
+		PublicationHistory,
+		{ workspaceId: 'workspace', publicationId: 'post' },
+		{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
+	);
+
+	await expect.element(page.getByText('Instagram could not process the media.')).toBeVisible();
+	const code = page.getByText('meta:media_download_failed:1:2207052');
+	await expect.element(code).not.toBeVisible();
+	await page.getByText('Delivery details', { exact: true }).click();
+	await expect.element(code).toBeVisible();
+});

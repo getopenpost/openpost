@@ -172,7 +172,7 @@ func TestConfirmFirstWorkspacePurchaseCreatesAndResumesOneBoundAttempt(t *testin
 	mismatch["workspace_name"] = "A different workspace"
 	rejected := srv.postJSON(t, "/api/v1/billing/welcome", mismatch)
 	require.Equal(t, http.StatusConflict, rejected.Code, rejected.Body.String())
-	require.Contains(t, rejected.Body.String(), "confirmed welcome details")
+	require.Contains(t, rejected.Body.String(), "details changed since this checkout started")
 }
 
 func newBillingAPITestServerWithPaddleConfig(t *testing.T, client *billingPaddleClient, cfg billing.PaddleConfig) *billingTestServer {

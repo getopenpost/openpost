@@ -273,7 +273,7 @@ func publicationModelFromCreate(input CreatePublicationBody, userID, creationSou
 		ID:                    uuid.NewString(),
 		WorkspaceID:           input.WorkspaceID,
 		CreatedByID:           userID,
-		Title:                 publicationFirstNonEmpty(input.Title, firstContentLine(input.SourceText), "Untitled publication"),
+		Title:                 publicationFirstNonEmpty(input.Title, firstContentLine(input.SourceText), "Untitled post"),
 		Intent:                input.Intent,
 		CreationPreset:        input.CreationPreset,
 		CreationSource:        creationSource,

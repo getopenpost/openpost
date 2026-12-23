@@ -111,11 +111,6 @@
 		{#if reason}
 			<p class="mt-1.5 text-sm text-destructive">{reason}</p>
 		{/if}
-		{#if rendition.target_key}
-			<p class="mt-1 font-mono text-xs break-all text-muted-foreground">
-				{m.publication_delivery_target({ target: rendition.target_key })}
-			</p>
-		{/if}
 		{#if delivery?.last_reconciled_at}
 			<p class="mt-1 text-xs text-muted-foreground">
 				{m.publication_delivery_reconciled({ date: formatAttempt(delivery.last_reconciled_at) })}

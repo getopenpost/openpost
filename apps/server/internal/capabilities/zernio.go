@@ -1,6 +1,7 @@
 package capabilities
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -332,6 +333,7 @@ func ResolveZernio(provider string, input ResolveInput) ResolvedCapability {
 		resolved.Issues = append(resolved.Issues, ZernioSettingsIssues(resolved.Capability, segment.Settings)...)
 	}
 	for _, segment := range destinationSegments(input.Segments, resolved.SegmentStrategy) {
+		resolved.Issues = append(resolved.Issues, zernioTextIssues(resolved.Capability, segment.Body)...)
 		resolved.Issues = append(resolved.Issues, zernioMediaIssues(provider, segment.Media)...)
 	}
 	resolved.Compatible = resolved.Compatible && !hasErrorIssues(resolved.Issues)
@@ -339,7 +341,7 @@ func ResolveZernio(provider string, input ResolveInput) ResolvedCapability {
 }
 
 func unsupportedZernioFormat(provider string) ValidationIssue {
-	return validationIssue("unsupported_destination", "This format is unavailable through Zernio.", provider, "", "output_profile")
+	return validationIssue("unsupported_destination", fmt.Sprintf("OpenPost can't publish this format to this %s account. Choose another one.", ProviderDisplayName(provider)), provider, "", "output_profile")
 }
 
 func ValidateZernioSegment(rendition models.Rendition, count int, body, title, description string, media []MediaItem, settings map[string]any) []ValidationIssue {
@@ -348,6 +350,7 @@ func ValidateZernioSegment(rendition models.Rendition, count int, body, title, d
 		return []ValidationIssue{unsupportedZernioFormat(rendition.Platform)}
 	}
 	issues := validateCapability(c, body, title, description, media, settings)
+	issues = append(issues, zernioTextIssues(c, body)...)
 	issues = append(issues, zernioMediaIssues(c.Provider, media)...)
 	return append(issues, ZernioSettingsIssues(c, settings)...)
 }
@@ -369,7 +372,7 @@ func ZernioSettingsIssues(c Capability, settings map[string]any) []ValidationIss
 		if slices.ContainsFunc(c.Settings, func(f SettingDefinition) bool { return f.Key == key }) {
 			continue
 		}
-		issues = append(issues, validationIssue("unsupported_setting", "This setting is unavailable through Zernio.", c.Provider, c.Profile, key))
+		issues = append(issues, validationIssue("unsupported_setting", unsupportedSettingMessage(c.Provider, key), c.Provider, c.Profile, key))
 	}
 	if board := settingx.String(settings, "board_id"); board != "" && !zernioBoardID.MatchString(board) {
 		issues = append(issues, validationIssue("invalid_setting", "Choose a Pinterest board this account can publish to.", c.Provider, c.Profile, "board_id"))
@@ -378,6 +381,18 @@ func ZernioSettingsIssues(c Capability, settings map[string]any) []ValidationIss
 		issues = append(issues, validationIssue("invalid_setting", tiktokBrandedContentPrivateReason, c.Provider, c.Profile, "privacy_level"))
 	}
 	return issues
+}
+
+// Zernio does not say whether an X account pays for Premium, so a long post is a
+// warning: blocking it would stop the accounts that may publish it.
+func zernioTextIssues(c Capability, body string) []ValidationIssue {
+	length := providerlimits.TextLength(c.Provider, body)
+	if c.Provider != ProviderX || length <= providerlimits.XStandardTextLimit || length > c.TextLimit {
+		return nil
+	}
+	issue := validationIssue("premium_length", fmt.Sprintf("X publishes more than %d characters only for Premium accounts. This post has %s.", providerlimits.XStandardTextLimit, groupThousands(length)), c.Provider, c.Profile, "body")
+	issue.Severity = "warning"
+	return []ValidationIssue{issue}
 }
 
 func zernioMediaIssues(provider string, media []MediaItem) []ValidationIssue {

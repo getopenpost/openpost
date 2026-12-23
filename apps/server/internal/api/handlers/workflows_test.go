@@ -80,7 +80,7 @@ func TestWorkflowNativeDraftRequiresADestination(t *testing.T) {
 		}
 		input := workflows.EffectRequest{Kind: workflows.KindDraft, Inputs: inputs, Authority: workspaceaccess.StoredAuthority{UserID: "user-1", WorkspaceID: "ws-1", OrganizationID: "organization-1", AssuredAt: time.Now().UTC()}, RunID: "run-" + name, StepID: "draft", ExpiresAt: time.Now().Add(time.Hour)}
 		_, err := actions.Execute(t.Context(), input)
-		require.ErrorContains(t, err, "Select at least one destination", name)
+		require.ErrorContains(t, err, "Choose at least one account", name)
 	}
 	count, err := srv.db.NewSelect().Model((*models.Publication)(nil)).Where("workspace_id = ?", "ws-1").Count(t.Context())
 	require.NoError(t, err)

@@ -136,7 +136,7 @@ func (h *CommentHandler) listRenditionComments(api huma.API) {
 		if h.featureGate != nil {
 			enabled, gateErr := h.featureGate.IsEffectiveEnabled(ctx, account.ID, "engagement")
 			if gateErr != nil || !enabled {
-				return nil, huma.Error403Forbidden("engagement is disabled for this account")
+				return nil, huma.Error403Forbidden(engagementservice.ErrEngagementOff.Error())
 			}
 		}
 		commenter, accessToken, err := h.commentAdapter(ctx, account)
@@ -186,7 +186,7 @@ func (h *CommentHandler) replyToComment(api huma.API) {
 		if h.featureGate != nil {
 			enabled, gateErr := h.featureGate.IsEffectiveEnabled(ctx, account.ID, "engagement")
 			if gateErr != nil || !enabled {
-				return nil, huma.Error403Forbidden("engagement is disabled for this account")
+				return nil, huma.Error403Forbidden(engagementservice.ErrEngagementOff.Error())
 			}
 		}
 		if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
@@ -230,7 +230,7 @@ func (h *CommentHandler) hideComment(api huma.API) {
 		if h.featureGate != nil {
 			enabled, gateErr := h.featureGate.IsEffectiveEnabled(ctx, account.ID, "engagement")
 			if gateErr != nil || !enabled {
-				return nil, huma.Error403Forbidden("engagement is disabled for this account")
+				return nil, huma.Error403Forbidden(engagementservice.ErrEngagementOff.Error())
 			}
 		}
 		if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
@@ -273,7 +273,7 @@ func (h *CommentHandler) deleteComment(api huma.API) {
 		if h.featureGate != nil {
 			enabled, gateErr := h.featureGate.IsEffectiveEnabled(ctx, account.ID, "engagement")
 			if gateErr != nil || !enabled {
-				return nil, huma.Error403Forbidden("engagement is disabled for this account")
+				return nil, huma.Error403Forbidden(engagementservice.ErrEngagementOff.Error())
 			}
 		}
 		if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {

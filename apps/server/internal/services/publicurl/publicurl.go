@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-const MediaURLConfigurationError = "Provider publishing needs a public HTTPS media URL. Ask an OpenPost administrator to configure OPENPOST_MEDIA_URL."
+const MediaURLConfigurationError = "Networks can only fetch media from a public web address. Ask your OpenPost admin to set OPENPOST_MEDIA_URL."
 
 type Result struct {
 	Ready      bool

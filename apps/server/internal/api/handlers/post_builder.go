@@ -309,7 +309,7 @@ func (h *PostBuilderHandler) loadDestinations(ctx context.Context, workspaceID s
 		accountID = strings.TrimSpace(accountID)
 		account, ok := byID[accountID]
 		if accountID == "" || !ok {
-			return nil, huma.Error400BadRequest("one or more destinations are unavailable in this workspace")
+			return nil, huma.Error400BadRequest("One of these accounts is not available in this workspace. Reconnect it or remove it.")
 		}
 		if _, duplicate := seen[accountID]; duplicate {
 			return nil, huma.Error400BadRequest("destinations must be unique")

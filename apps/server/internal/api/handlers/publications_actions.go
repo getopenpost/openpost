@@ -476,7 +476,7 @@ func (h *PublicationHandler) queueRenditionReplyCommand(
 	// Provider replies send text only. Reject media rather than authorize a
 	// reply whose uploads would be silently dropped.
 	if replyMediaPresent(media) {
-		return "", huma.Error400BadRequest("reply media is not supported; send the reply without media")
+		return "", huma.Error400BadRequest("replies can't include media here. Send the reply without it")
 	}
 	confirmedAt := time.Now().UTC()
 	runAt = runAt.UTC()
@@ -564,7 +564,7 @@ func lockReplyTargetTx(ctx context.Context, tx bun.Tx, publicationID, renditionI
 		return err
 	}
 	if strings.TrimSpace(parentID) == "" && strings.TrimSpace(current.ExternalID) == "" {
-		return huma.Error409Conflict("this destination has no published post to reply to; publish it first or choose a parent_id")
+		return huma.Error409Conflict("this account has no published post to reply to. Publish the post first")
 	}
 	return nil
 }

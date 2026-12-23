@@ -16,7 +16,7 @@ import (
 	"github.com/uptrace/bun"
 )
 
-var ErrRetryUnsafe = errors.New("check this message on the provider before sending it again")
+var ErrRetryUnsafe = errors.New("this message may have been delivered. Check the network before you send it again")
 
 func (s *Service) RetryMessage(ctx context.Context, actor Actor, workspaceID, conversationID, messageID string) (*models.DirectMessage, error) {
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit); err != nil {

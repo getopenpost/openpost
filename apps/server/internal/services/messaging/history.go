@@ -32,7 +32,7 @@ func (s *Service) QueueHistory(ctx context.Context, actor Actor, workspaceID, co
 		return nil
 	}
 	if !s.isMessagingEnabled(ctx, account.ID) {
-		return errors.New("messaging is disabled for this account")
+		return ErrMessagingOff
 	}
 	payload, _ := json.Marshal(subjectJob{ID: account.ID, ConversationID: c.ID})
 	_, err := s.enqueue(ctx, workspaceID, JobTypeMessagesSync, string(payload), s.now())
@@ -45,7 +45,7 @@ func (s *Service) syncHistory(ctx context.Context, accountID, conversationID str
 		return err
 	}
 	if !s.isMessagingEnabled(ctx, account.ID) {
-		return errors.New("messaging is disabled for this account")
+		return ErrMessagingOff
 	}
 	provider, ok := s.provider(account).(platform.MessageHistoryAdapter)
 	if !ok {

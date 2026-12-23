@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { Tip } from '@openpost/ui/components/tooltip';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { page } from '$app/state';
 	import { onMount, tick, untrack } from 'svelte';
-	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -11,19 +10,10 @@
 	import type { components } from '#lib/api/types.js';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocaleTag } from '#lib/i18n.ts';
-	import {
-		isKnownNotificationTopic,
-		notificationTopicIcon,
-		notificationTopicLabel,
-		notificationTopicTone
-	} from '#lib/notification-topics.ts';
 	import { runNotificationAction as runAction } from '#lib/notification-actions.ts';
-	import { formatActivityTime, formatFullTimestamp } from '#lib/relative-time.ts';
-	import {
-		presentNotification,
-		isSafeLocalNotificationHref
-	} from '#lib/notification-presentation.ts';
+	import { notificationHref } from '#lib/notification-presentation.ts';
+	import { groupNotificationsByDay } from '#lib/notification-groups.ts';
+	import NotificationRow from '#lib/components/notification-row.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -36,12 +26,6 @@
 
 	type NotificationAction = NonNullable<Notification['actions']>[number];
 	type ReadFilter = 'all' | 'unread' | 'read';
-
-	interface NotificationGroup {
-		key: string;
-		label: string;
-		items: Notification[];
-	}
 
 	let toast = $state('');
 	let toastTone = $state<'success' | 'error'>('success');
@@ -67,7 +51,9 @@
 			return true;
 		})
 	);
-	const notificationGroups = $derived(groupNotifications(filteredNotifications));
+	const notificationGroups = $derived(
+		groupNotificationsByDay(filteredNotifications, new Date(clock.ms))
+	);
 
 	onMount(() => {
 		void workspaceCtx.initialize();
@@ -149,9 +135,8 @@
 		const requestedWorkspace = workspaceId;
 		if (!notification.read_at && !(await markNotificationRead(notification))) return;
 		if (workspaceId !== requestedWorkspace) return;
-		if (isSafeLocalNotificationHref(notification.href)) {
-			await goto(resolveAppPath(notification.href));
-		}
+		const href = notificationHref(notification);
+		if (href) await goto(resolveAppPath(href));
 	}
 
 	async function loadMore() {
@@ -190,41 +175,6 @@
 	function announce(message: string) {
 		toast = '';
 		statusMessage = message;
-	}
-
-	function groupNotifications(notifications: Notification[]): NotificationGroup[] {
-		const groups: NotificationGroup[] = [];
-		for (const notification of notifications) {
-			const date = new Date(notification.created_at);
-			const key = dateGroupKey(date);
-			const existing = groups.find((group) => group.key === key);
-			if (existing) existing.items.push(notification);
-			else groups.push({ key, label: dateGroupLabel(date), items: [notification] });
-		}
-		return groups;
-	}
-
-	function dateGroupKey(date: Date): string {
-		if (Number.isNaN(date.getTime())) return 'unknown';
-		const difference = calendarDayDifference(date);
-		if (difference === 0) return 'today';
-		if (difference === 1) return 'yesterday';
-		return `date-${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-	}
-
-	function dateGroupLabel(date: Date): string {
-		if (Number.isNaN(date.getTime())) return m.common_notifications();
-		const difference = calendarDayDifference(date);
-		if (difference === 0) return m.common_today();
-		if (difference === 1) return m.notifications_group_yesterday();
-		return new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'full' }).format(date);
-	}
-
-	function calendarDayDifference(date: Date): number {
-		const now = new Date();
-		const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-		const target = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-		return Math.round((today - target) / 86_400_000);
 	}
 </script>
 
@@ -316,11 +266,13 @@
 				<Button
 					variant="ghost"
 					size="sm"
-					class="text-destructive"
+					class="text-muted-foreground hover:text-destructive"
 					disabled={bulkActionPending !== ''}
 					onclick={() => (deleteDialogOpen = true)}
 				>
-					<ThemeIcon role="delete" class="size-4" />{m.notifications_delete_all()}
+					<ThemeIcon role="delete" class="size-4" /><span class="max-sm:sr-only"
+						>{m.notifications_delete_all()}</span
+					>
 				</Button>
 			</div>
 
@@ -339,131 +291,20 @@
 						<section aria-labelledby={`notification-group-${group.key}`}>
 							<h2
 								id={`notification-group-${group.key}`}
-								class="mb-2 text-sm font-semibold text-foreground"
+								class="border-b px-3 pb-2 text-sm font-semibold text-foreground"
 							>
 								{group.label}
 							</h2>
-							<div class="divide-y rounded-lg border bg-card">
+							<div class="divide-y">
 								{#each group.items as notification (notification.id)}
-									{@const presentation = presentNotification(notification)}
-									{@const typeIcon = notificationTopicIcon(notification.type)}
-									{@const tone = notificationTopicTone(notification.type)}
-									{@const typeLabel = isKnownNotificationTopic(notification.type)
-										? notificationTopicLabel(notification.type)
-										: ''}
-									{@const fullTime = formatFullTimestamp(notification.created_at)}
-									{@const unread = !notification.read_at}
-									{@const canOpen = isSafeLocalNotificationHref(notification.href)}
-									<article
-										class="group flex w-full items-start gap-3 px-3 py-3 sm:px-4"
-										aria-label={m.notifications_item_label({
-											type: typeLabel || m.common_notifications(),
-											status: unread
-												? m.notifications_status_unread()
-												: m.notifications_status_read(),
-											title: presentation.title,
-											time: fullTime
-										})}
-										data-notification-id={notification.id}
-										data-unread={unread}
-									>
-										<span
-											class={[
-												'relative mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md',
-												tone === 'error'
-													? 'bg-destructive/10 text-destructive'
-													: tone === 'warning'
-														? 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
-														: 'bg-muted text-muted-foreground'
-											]}
-											aria-hidden="true"
-										>
-											{#if typeIcon.kind === 'protected'}
-												<ProtectedIcon icon={typeIcon.role} class="size-4" />
-											{:else}
-												<ThemeIcon role={typeIcon.role} class="size-4" />
-											{/if}
-										</span>
-										<div class="min-w-0 flex-1">
-											<div class="flex min-w-0 items-start gap-2">
-												{#if canOpen}
-													<button
-														type="button"
-														class={[
-															'min-w-0 flex-1 rounded-sm text-start text-sm break-words hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-															unread ? 'font-semibold' : 'font-medium'
-														]}
-														disabled={readPending === notification.id}
-														onclick={() => void openNotification(notification)}
-													>
-														{presentation.title}
-													</button>
-												{:else}
-													<h3
-														class={[
-															'min-w-0 flex-1 text-sm break-words',
-															unread ? 'font-semibold' : 'font-medium'
-														]}
-													>
-														{presentation.title}
-													</h3>
-												{/if}
-												<Tip label={fullTime}>
-													{#snippet trigger(tipProps)}
-														<time
-															{...tipProps}
-															tabindex="-1"
-															datetime={notification.created_at}
-															class="shrink-0 pt-0.5 text-xs text-muted-foreground"
-														>
-															{formatActivityTime(notification.created_at, clock.ms)}
-														</time>
-													{/snippet}
-												</Tip>
-												{#if unread}
-													<span
-														class="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
-														aria-hidden="true"
-													></span>
-												{/if}
-											</div>
-											{#if presentation.body}
-												<p
-													class="mt-0.5 max-w-3xl text-sm leading-5 break-words text-muted-foreground"
-												>
-													{presentation.body}
-												</p>
-											{/if}
-											{#if presentation.actions.length || unread}
-												<div class="mt-2 flex flex-wrap items-center gap-2">
-													{#each presentation.actions as action (`${action.label}:${action.href}:${action.operation}`)}
-														<Button
-															variant="outline"
-															size="sm"
-															disabled={actionPending !== ''}
-															onclick={() => void runNotificationAction(notification, action)}
-														>
-															{action.label}
-														</Button>
-													{/each}
-													{#if unread}
-														<Button
-															variant="ghost"
-															size="sm"
-															class={[
-																'text-muted-foreground',
-																presentation.actions.length === 0 && '-ms-2.5'
-															]}
-															disabled={readPending !== ''}
-															onclick={() => void markNotificationRead(notification)}
-														>
-															<ThemeIcon role="check" class="size-4" />{m.notifications_mark_read()}
-														</Button>
-													{/if}
-												</div>
-											{/if}
-										</div>
-									</article>
+									<NotificationRow
+										{notification}
+										disabled={readPending !== '' || actionPending !== ''}
+										now={clock.ms}
+										onOpen={(item) => void openNotification(item)}
+										onAction={(item, action) => void runNotificationAction(item, action)}
+										onMarkRead={(item) => void markNotificationRead(item)}
+									/>
 								{/each}
 							</div>
 						</section>

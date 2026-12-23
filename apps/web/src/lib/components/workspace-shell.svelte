@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { untrack, type Snippet } from 'svelte';
+	import { onDestroy, untrack, type Snippet } from 'svelte';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
+	import { ShellScroll } from '#lib/shell-scroll.ts';
 	import * as Sidebar from '@openpost/ui/components/sidebar';
 	import SidebarLeft from './sidebar-left.svelte';
 	import MobileBottomNav from './mobile-bottom-nav.svelte';
@@ -21,6 +23,18 @@
 
 	let { children }: { children: Snippet } = $props();
 	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
+
+	let scroller = $state<HTMLDivElement | null>(null);
+	const scroll = new ShellScroll();
+	beforeNavigate(({ from, shallow }) => {
+		if (scroller && from && !shallow) scroll.remember(from.url.href, scroller);
+	});
+	afterNavigate(({ type, from, to, shallow }) => {
+		if (!scroller || !from || !to || shallow) return;
+		if (type === 'popstate') scroll.restore(to.url.href, scroller);
+		else if (from.url.pathname !== to.url.pathname) scroll.reset(scroller);
+	});
+	onDestroy(() => scroll.destroy());
 
 	$effect(() => trackOnScreenKeyboard());
 	$effect(() => releases.watch($auth.user?.id));
@@ -63,7 +77,7 @@
 		{#if !confined}
 			<BillingRecoveryNotice workspaceID={workspaceCtx.currentWorkspace?.id ?? ''} />
 		{/if}
-		<div class="flex min-h-0 flex-1 flex-col md:overflow-auto">
+		<div bind:this={scroller} class="flex min-h-0 flex-1 flex-col md:overflow-auto">
 			{@render children()}
 		</div>
 		<MobileBottomNav />

@@ -341,7 +341,7 @@
 {#if drafts.length > 0 || draftsError}
 	<!-- Fits the header and one whole draft row before the sidebar scrolls. -->
 	<div class="flex min-h-24 flex-1 flex-col overflow-hidden" data-testid="desktop-sidebar-planner">
-		<section class="flex min-h-0 flex-1 flex-col pt-2">
+		<section class="flex min-h-0 flex-1 flex-col">
 			<div class="mb-1 flex h-7 shrink-0 items-center justify-between px-2">
 				<div class="flex items-center gap-1.5">
 					<span
@@ -381,87 +381,89 @@
 			{/if}
 
 			{#if drafts.length > 0}
-				<ul
-					class="sidebar-planner-scrollbar min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain pe-1"
-					data-testid="sidebar-draft-list"
-				>
-					{#each drafts as draft (draft.id)}
-						{@const activeDraft = openPath === draft.href}
-						<li class="group/draft-row relative">
-							<ContextMenu.Root>
-								<ContextMenu.Trigger>
-									{#snippet child({ props })}
-										<a
-											{...props}
-											href={resolve(draft.href as '/')}
-											class={[
-												'group/draft flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-1 text-start hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none [@media(pointer:coarse)]:pe-12',
-												activeDraft && 'bg-sidebar-accent/60'
-											]}
-											onpointerenter={() => prefetchDraftComposerData(draft.id, workspaceId)}
-											onpointerdown={() => prefetchDraftComposerData(draft.id, workspaceId)}
-											onfocus={() => prefetchDraftComposerData(draft.id, workspaceId)}
-											onkeydown={(event) => openDraftMenuFromKeyboard(event, draft)}
-											draggable={canPlanDrafts ? 'true' : undefined}
-											ondragstart={(event) => startDraftDrag(event, draft)}
-											ondragend={endDraftDrag}
-											aria-label={m.sidebar_resume_draft({ title: draft.title })}
-											aria-current={activeDraft ? 'page' : undefined}
-										>
-											<span class="min-w-0 flex-1">
-												<TruncatedText
-													text={draft.title}
-													side="right"
-													class="text-xs leading-5 font-medium text-sidebar-foreground/88"
-												/>
-												<span
-													class="flex items-center gap-1 text-xs leading-4 text-sidebar-foreground/70"
-												>
-													{#if draft.scheduledAt}
-														<ThemeIcon role="calendar" class="size-3 shrink-0" />
-														<time datetime={draft.scheduledAt}
-															>{new Date(draft.scheduledAt).toLocaleString(getLocaleTag(), {
-																month: 'short',
-																day: 'numeric',
-																hour: 'numeric',
-																minute: '2-digit',
-																timeZone: planTimeZone
-															})}</time
-														>
-													{:else}<span>{formatRelativeTime(draft.createdAt)}</span>{/if}
-													{#if draft.isThread}
-														<span aria-hidden="true">·</span>
-														<span>{m.sidebar_thread_count({ count: draft.postCount })}</span>
-													{/if}
+				<div class="draft-frame min-h-0 flex-1">
+					<ul
+						class="draft-list sidebar-planner-scrollbar snap-y snap-proximity space-y-0.5 overflow-y-auto overscroll-contain pe-1"
+						data-testid="sidebar-draft-list"
+					>
+						{#each drafts as draft (draft.id)}
+							{@const activeDraft = openPath === draft.href}
+							<li class="group/draft-row relative snap-start">
+								<ContextMenu.Root>
+									<ContextMenu.Trigger>
+										{#snippet child({ props })}
+											<a
+												{...props}
+												href={resolve(draft.href as '/')}
+												class={[
+													'group/draft flex h-11 w-full items-center gap-2 rounded-md px-2 py-1 text-start hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none [@media(pointer:coarse)]:pe-12',
+													activeDraft && 'bg-sidebar-accent/60'
+												]}
+												onpointerenter={() => prefetchDraftComposerData(draft.id, workspaceId)}
+												onpointerdown={() => prefetchDraftComposerData(draft.id, workspaceId)}
+												onfocus={() => prefetchDraftComposerData(draft.id, workspaceId)}
+												onkeydown={(event) => openDraftMenuFromKeyboard(event, draft)}
+												draggable={canPlanDrafts ? 'true' : undefined}
+												ondragstart={(event) => startDraftDrag(event, draft)}
+												ondragend={endDraftDrag}
+												aria-label={m.sidebar_resume_draft({ title: draft.title })}
+												aria-current={activeDraft ? 'page' : undefined}
+											>
+												<span class="min-w-0 flex-1">
+													<TruncatedText
+														text={draft.title}
+														side="right"
+														class="text-xs leading-5 font-medium text-sidebar-foreground/88"
+													/>
+													<span
+														class="flex items-center gap-1 text-xs leading-4 text-sidebar-foreground/70"
+													>
+														{#if draft.scheduledAt}
+															<ThemeIcon role="calendar" class="size-3 shrink-0" />
+															<time datetime={draft.scheduledAt}
+																>{new Date(draft.scheduledAt).toLocaleString(getLocaleTag(), {
+																	month: 'short',
+																	day: 'numeric',
+																	hour: 'numeric',
+																	minute: '2-digit',
+																	timeZone: planTimeZone
+																})}</time
+															>
+														{:else}<span>{formatRelativeTime(draft.createdAt)}</span>{/if}
+														{#if draft.isThread}
+															<span aria-hidden="true">·</span>
+															<span>{m.sidebar_thread_count({ count: draft.postCount })}</span>
+														{/if}
+													</span>
 												</span>
-											</span>
-											{#if draft.hasMedia}
-												<ThemeIcon
-													role="image"
-													class="size-3 shrink-0 text-sidebar-foreground/38"
-													aria-label={m.sidebar_has_media()}
-												/>
-											{/if}
-										</a>
-									{/snippet}
-								</ContextMenu.Trigger>
-								<ContextMenu.Content class="min-w-48">
-									<ObjectMenuEntries kind="context" entries={draftMenuEntries(draft)} />
-								</ContextMenu.Content>
-							</ContextMenu.Root>
-							<ObjectActionsMenu
-								label={m.sidebar_draft_actions({ title: draft.title })}
-								entries={draftMenuEntries(draft)}
-								bind:open={
-									() => draftMenuOpenId === draft.id,
-									(next) => (draftMenuOpenId = next ? draft.id : '')
-								}
-								contentClass="min-w-48"
-								class="absolute end-1 top-1/2 size-8 -translate-y-1/2 bg-sidebar-accent text-sidebar-foreground/70 opacity-0 group-focus-within/draft-row:opacity-100 group-hover/draft-row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:opacity-100"
-							/>
-						</li>
-					{/each}
-				</ul>
+												{#if draft.hasMedia}
+													<ThemeIcon
+														role="image"
+														class="size-3 shrink-0 text-sidebar-foreground/38"
+														aria-label={m.sidebar_has_media()}
+													/>
+												{/if}
+											</a>
+										{/snippet}
+									</ContextMenu.Trigger>
+									<ContextMenu.Content class="min-w-48">
+										<ObjectMenuEntries kind="context" entries={draftMenuEntries(draft)} />
+									</ContextMenu.Content>
+								</ContextMenu.Root>
+								<ObjectActionsMenu
+									label={m.sidebar_draft_actions({ title: draft.title })}
+									entries={draftMenuEntries(draft)}
+									bind:open={
+										() => draftMenuOpenId === draft.id,
+										(next) => (draftMenuOpenId = next ? draft.id : '')
+									}
+									contentClass="min-w-48"
+									class="absolute end-1 top-1/2 size-8 -translate-y-1/2 bg-sidebar-accent text-sidebar-foreground/70 opacity-0 group-focus-within/draft-row:opacity-100 group-hover/draft-row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:opacity-100"
+								/>
+							</li>
+						{/each}
+					</ul>
+				</div>
 			{/if}
 		</section>
 	</div>
@@ -477,6 +479,15 @@
 />
 
 <style>
+	/* Only whole rows: a row is 2.75rem with a 0.125rem gap, and the last one has no gap. */
+	.draft-frame {
+		container-type: size;
+	}
+
+	.draft-list {
+		max-height: calc(round(down, 100cqh + 0.125rem, 2.875rem) - 0.125rem);
+	}
+
 	.sidebar-planner-scrollbar {
 		scrollbar-width: thin;
 		scrollbar-color: color-mix(in oklch, var(--sidebar-foreground) 22%, transparent) transparent;

@@ -11,7 +11,7 @@ export type PalettePost = Pick<
 	| 'scheduled_at'
 	| 'created_at'
 	| 'updated_at'
->;
+> & { revision?: number };
 
 const postLabelLimit = 80;
 
@@ -46,6 +46,9 @@ export interface PostItemOptions {
 	statusLabel: (status: string) => string;
 	formatDate: (value: string) => string;
 	open: (href: string) => void;
+	/** Runs instead of opening the post, such as planning a draft. */
+	choose?: (post: PalettePost) => void;
+	enterLabel?: string;
 	/** The text the server matched on; keeps the palette filter from hiding the row. */
 	query?: string;
 }
@@ -61,7 +64,11 @@ export function postPaletteItem(post: PalettePost, options: PostItemOptions): Co
 		context: [options.statusLabel(post.status), date ? options.formatDate(date) : '']
 			.filter(Boolean)
 			.join(' · '),
-		run: () => options.open(`/publications/${encodeURIComponent(post.id)}`)
+		enterLabel: options.enterLabel,
+		run: () =>
+			options.choose
+				? options.choose(post)
+				: options.open(`/publications/${encodeURIComponent(post.id)}`)
 	};
 }
 

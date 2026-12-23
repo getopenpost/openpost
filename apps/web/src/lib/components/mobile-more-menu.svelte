@@ -17,19 +17,22 @@
 	import AccountPreferencesMenu from './account-preferences-menu.svelte';
 	import { commandPalette } from './command-palette/palette-store.svelte';
 	const destinations = $derived(
-		primaryNavigation.filter(
-			(item) =>
-				[
-					'analytics',
-					'links',
-					'ideate',
-					'studio',
-					'media',
-					'workflows',
-					'accounts',
-					'settings'
-				].includes(item.id) && isNavigationItemAvailable(item, workspaceCtx.currentWorkspace)
-		)
+		// Create is the one here people open daily.
+		[...primaryNavigation]
+			.sort((a, b) => Number(b.id === 'ideate') - Number(a.id === 'ideate'))
+			.filter(
+				(item) =>
+					[
+						'analytics',
+						'links',
+						'ideate',
+						'studio',
+						'media',
+						'workflows',
+						'accounts',
+						'settings'
+					].includes(item.id) && isNavigationItemAvailable(item, workspaceCtx.currentWorkspace)
+			)
 	);
 	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
 	let { onNavigate }: { onNavigate: () => void } = $props();

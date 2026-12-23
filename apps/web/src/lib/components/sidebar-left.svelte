@@ -19,8 +19,8 @@
 		canReviewInWorkspace,
 		isConfinedApprover,
 		isNavigationItemAvailable,
-		makeNavigation,
-		overviewNavigation,
+		dailyNavigation,
+		otherNavigation,
 		primaryNavigation,
 		type PrimaryNavigationItem
 	} from '#lib/app-navigation.ts';
@@ -75,13 +75,13 @@
 		label: navigationLabel(item.id),
 		icon: navigationIcon(item.id)
 	});
-	// One list: separate unlabeled groups read as an arbitrary split.
-	const workspaceItems = $derived(
-		[...overviewNavigation, ...makeNavigation]
+	const available = (items: readonly PrimaryNavigationItem[]) =>
+		items
 			.filter((item) => item.id !== 'ideate' || workspaceCtx.currentWorkspace?.can_edit)
 			.filter((item) => isNavigationItemAvailable(item, workspaceCtx.currentWorkspace))
-			.map(withPresentation)
-	);
+			.map(withPresentation);
+	const dailyItems = $derived(available(dailyNavigation));
+	const otherItems = $derived(available(otherNavigation));
 	const footerItems = $derived(
 		primaryNavigation
 			.filter((item) => item.id === 'accounts' || item.id === 'settings')
@@ -233,57 +233,56 @@
 	<span class="text-background/70 tabular-nums">{commandPaletteShortcut}</span>
 {/snippet}
 
-{#snippet navigationList(items: ReturnType<typeof withPresentation>[], testId: string)}
-	<Sidebar.Group class="shrink-0 p-0">
-		<Sidebar.GroupContent>
-			<Sidebar.Menu class="gap-0.5" data-testid={testId}>
-				{#each items as item (item.id)}
-					<Sidebar.MenuItem>
-						{@const active = isSidebarNavigationItemActive(item)}
-						{@const badge = navigationBadge(item.id)}
-						{@const label =
-							badge === 0
-								? item.label
-								: item.id === 'review'
-									? m.nav_waiting_label({ label: item.label, count: badge })
-									: m.nav_unread_label({ label: item.label, count: badge })}
-						<Sidebar.MenuButton
-							isActive={active}
-							class="h-9 text-sm [@media(pointer:coarse)]:h-11"
-							tooltipContent={label}
-							onclick={(event) => handleNavigationClick(event, item.href)}
-						>
-							{#snippet child({ props })}
-								<a
-									{...props}
-									href={navigationHref(item.href)}
-									aria-current={active ? 'page' : undefined}
-									aria-label={badge > 0 ? label : undefined}
-								>
-									<span class="relative inline-flex">
-										<ThemeIcon role={item.icon} class="size-4" />
-										{#if badge > 0}
-											<span
-												class="absolute -end-0.5 -top-0.5 hidden size-1.5 rounded-full bg-primary group-data-[collapsible=icon]:block"
-												aria-hidden="true"
-											></span>
-										{/if}
-									</span>
-									<span>{item.label}</span>
-								</a>
-							{/snippet}
-						</Sidebar.MenuButton>
-						{#if badge > 0}
-							<Sidebar.MenuBadge
-								class="top-2 rounded-full bg-primary text-[10px] font-semibold text-primary-foreground peer-hover/menu-button:text-primary-foreground peer-data-active/menu-button:text-primary-foreground [@media(pointer:coarse)]:top-3"
-								aria-hidden="true">{formatUnreadBadge(badge)}</Sidebar.MenuBadge
-							>
-						{/if}
-					</Sidebar.MenuItem>
-				{/each}
-			</Sidebar.Menu>
-		</Sidebar.GroupContent>
-	</Sidebar.Group>
+{#snippet navigationRows(items: ReturnType<typeof withPresentation>[], quiet: boolean)}
+	{#each items as item (item.id)}
+		<Sidebar.MenuItem>
+			{@const active = isSidebarNavigationItemActive(item)}
+			{@const badge = navigationBadge(item.id)}
+			{@const label =
+				badge === 0
+					? item.label
+					: item.id === 'review'
+						? m.nav_waiting_label({ label: item.label, count: badge })
+						: m.nav_unread_label({ label: item.label, count: badge })}
+			<Sidebar.MenuButton
+				isActive={active}
+				class={[
+					'text-sm [@media(pointer:coarse)]:h-11',
+					quiet
+						? 'h-8 font-normal text-sidebar-foreground/75 data-active:text-sidebar-accent-foreground'
+						: 'h-9 font-medium'
+				]}
+				tooltipContent={label}
+				onclick={(event) => handleNavigationClick(event, item.href)}
+			>
+				{#snippet child({ props })}
+					<a
+						{...props}
+						href={navigationHref(item.href)}
+						aria-current={active ? 'page' : undefined}
+						aria-label={badge > 0 ? label : undefined}
+					>
+						<span class="relative inline-flex">
+							<ThemeIcon role={item.icon} class="size-4" />
+							{#if badge > 0}
+								<span
+									class="absolute -end-0.5 -top-0.5 hidden size-1.5 rounded-full bg-primary group-data-[collapsible=icon]:block"
+									aria-hidden="true"
+								></span>
+							{/if}
+						</span>
+						<span>{item.label}</span>
+					</a>
+				{/snippet}
+			</Sidebar.MenuButton>
+			{#if badge > 0}
+				<Sidebar.MenuBadge
+					class="end-2 text-sidebar-foreground/70 peer-data-[size=default]/menu-button:top-2 [@media(pointer:coarse)]:top-3"
+					aria-hidden="true">{formatUnreadBadge(badge)}</Sidebar.MenuBadge
+				>
+			{/if}
+		</Sidebar.MenuItem>
+	{/each}
 {/snippet}
 
 <Sidebar.Root collapsible="icon" class="pt-[env(safe-area-inset-top)]">
@@ -400,14 +399,24 @@
 			</Sidebar.Menu>{/if}
 	</Sidebar.Header>
 
-	<Sidebar.Content class="gap-4 overflow-y-auto px-2 py-2">
-		{@render navigationList(workspaceItems, 'sidebar-workspace-navigation')}
-		{#if showPlanner}<SidebarUpNext onNavigate={navigate} />{/if}
+	<Sidebar.Content class="gap-3 overflow-y-auto px-2 py-2">
+		<Sidebar.Group class="shrink-0 p-0">
+			<Sidebar.GroupContent>
+				<Sidebar.Menu class="gap-0.5" data-testid="sidebar-workspace-navigation">
+					{@render navigationRows(dailyItems, false)}
+					{#if otherItems.length > 0}<li class="h-2.5" aria-hidden="true"></li>{/if}
+					{@render navigationRows(otherItems, true)}
+				</Sidebar.Menu>
+			</Sidebar.GroupContent>
+		</Sidebar.Group>
+		{#if showPlanner}<SidebarUpNext compact={showDrafts} onNavigate={navigate} />{/if}
 		{#if showDrafts}<SidebarPlanner onNavigate={navigate} />{/if}
 	</Sidebar.Content>
 
 	<Sidebar.Footer class="p-2" data-testid="sidebar-workspace-footer">
-		{@render navigationList(footerItems, 'sidebar-footer-navigation')}
+		<Sidebar.Menu class="gap-0.5" data-testid="sidebar-footer-navigation">
+			{@render navigationRows(footerItems, true)}
+		</Sidebar.Menu>
 		<ReleaseNotice collapsed={sidebar.state === 'collapsed'} />
 		<Sidebar.Menu data-testid="sidebar-secondary-navigation">
 			<Sidebar.MenuItem>

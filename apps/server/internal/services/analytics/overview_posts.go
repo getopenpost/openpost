@@ -78,16 +78,9 @@ func (s *Service) loadPeriodTotals(
 		Engagement: PeriodTotal{Value: trendTotal(trends.Engagement)},
 	}
 	previousStart := start.Add(-end.Sub(start))
-	query := s.db.NewSelect().Table("analytics_rendition_snapshots").ColumnExpr("1").
-		Where("workspace_id = ?", workspaceID).
-		Where("platform <> 'youtube'").
-		Where("captured_at <= ?", previousStart)
-	if len(accountIDs) > 0 {
-		query = query.Where("social_account_id IN (?)", bun.List(accountIDs))
-	}
-	covered, err := query.Exists(ctx)
+	covered, err := s.measuredBefore(ctx, workspaceID, previousStart, accountIDs)
 	if err != nil {
-		return totals, fmt.Errorf("check previous analytics period: %w", err)
+		return totals, err
 	}
 	if !covered {
 		return totals, nil
@@ -106,6 +99,23 @@ func (s *Service) loadPeriodTotals(
 		totals.Engagement.Previous = &previous
 	}
 	return totals, nil
+}
+
+// measuredBefore says whether stored measurements reach back to a moment, so a
+// period starting there can be compared at all.
+func (s *Service) measuredBefore(ctx context.Context, workspaceID string, at time.Time, accountIDs []string) (bool, error) {
+	query := s.db.NewSelect().Table("analytics_rendition_snapshots").ColumnExpr("1").
+		Where("workspace_id = ?", workspaceID).
+		Where("platform <> 'youtube'").
+		Where("captured_at <= ?", at)
+	if len(accountIDs) > 0 {
+		query = query.Where("social_account_id IN (?)", bun.List(accountIDs))
+	}
+	covered, err := query.Exists(ctx)
+	if err != nil {
+		return false, fmt.Errorf("check previous analytics period: %w", err)
+	}
+	return covered, nil
 }
 
 // loadTimelinePosts lists every post behind the range's results, oldest first.

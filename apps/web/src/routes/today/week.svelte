@@ -27,11 +27,18 @@
 <section aria-labelledby="today-week" data-testid="today-week">
 	<div class="mb-3 flex min-h-9 items-center justify-between gap-3">
 		<h2 id="today-week" class="text-base font-semibold">{m.provider_health_week()}</h2>
-		<a
-			href={resolveAppPath('/analytics?range=7d')}
-			class="flex min-h-9 items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-			>{m.common_analytics()}<ThemeIcon role="chevron-right" class="size-4" /></a
-		>
+		<div class="flex items-center gap-4">
+			<a
+				href={resolveAppPath('/analytics/week')}
+				class="flex min-h-9 items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
+				>{m.week_title()}</a
+			>
+			<a
+				href={resolveAppPath('/analytics?range=7d')}
+				class="flex min-h-9 items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
+				>{m.common_analytics()}<ThemeIcon role="chevron-right" class="size-4" /></a
+			>
+		</div>
 	</div>
 	<div class="week">
 		{#each measures as { id, label, count, color } (id)}

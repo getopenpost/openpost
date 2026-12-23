@@ -6477,6 +6477,30 @@
 				"required": ["date", "value", "items"],
 				"type": "object"
 			},
+			"DayCount": {
+				"additionalProperties": false,
+				"properties": {
+					"daily": {
+						"description": "One number per local day, oldest first",
+						"items": {
+							"format": "int64",
+							"type": "integer"
+						},
+						"type": "array"
+					},
+					"previous": {
+						"description": "The same span one week earlier. Omitted when there is nothing to compare with.",
+						"format": "int64",
+						"type": "integer"
+					},
+					"value": {
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["value", "daily"],
+				"type": "object"
+			},
 			"DecideReviewLinkInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -8848,6 +8872,84 @@
 					}
 				},
 				"required": ["workspace_id", "server_name", "instance_url", "code"],
+				"type": "object"
+			},
+			"ExportWeekCardInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ExportWeekCardInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"alt_text": {
+						"description": "Alt text saved with the image",
+						"maxLength": 1500,
+						"type": "string"
+					},
+					"appearance": {
+						"enum": ["light", "dark"],
+						"type": "string"
+					},
+					"date": {
+						"description": "Any local day of the week, as YYYY-MM-DD. Defaults to the last whole week.",
+						"type": "string"
+					},
+					"hide_change": {
+						"description": "Leave out the comparison with the week before",
+						"type": "boolean"
+					},
+					"hide_followers": {
+						"type": "boolean"
+					},
+					"hide_mark": {
+						"description": "Leave out the OpenPost mark",
+						"type": "boolean"
+					},
+					"hide_names": {
+						"description": "Leave out the Workspace name and logo",
+						"type": "boolean"
+					},
+					"labels": {
+						"$ref": "#/components/schemas/WeekCardLabels",
+						"description": "The words on the picture, in the reader's language"
+					},
+					"locale": {
+						"description": "BCP 47 locale of the numbers. Defaults to English.",
+						"maxLength": 35,
+						"type": "string"
+					},
+					"shape": {
+						"description": "1:1, 4:5 or 16:9",
+						"enum": ["square", "portrait", "landscape"],
+						"type": "string"
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "shape", "appearance", "labels"],
+				"type": "object"
+			},
+			"ExportWeekCardOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ExportWeekCardOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"media_id": {
+						"description": "The picture in the Media library",
+						"type": "string"
+					}
+				},
+				"required": ["media_id"],
 				"type": "object"
 			},
 			"ExternalApplicationResponse": {
@@ -15204,6 +15306,30 @@
 				"required": ["provider", "kind", "id"],
 				"type": "object"
 			},
+			"NetworkGrowth": {
+				"additionalProperties": false,
+				"properties": {
+					"followers": {
+						"description": "Followers at the end of the span",
+						"format": "int64",
+						"type": "integer"
+					},
+					"gained": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"platform": {
+						"type": "string"
+					},
+					"previous": {
+						"description": "The gain over the same span one week earlier. Omitted when it was not measured.",
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["platform", "gained", "followers"],
+				"type": "object"
+			},
 			"NextAvailableSlotOutputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -17807,6 +17933,46 @@
 					}
 				},
 				"required": ["images"],
+				"type": "object"
+			},
+			"PreviewWeekCardOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PreviewWeekCardOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"change": {
+						"description": "How the first fact compares with the week before",
+						"type": "string"
+					},
+					"data_base64": {
+						"description": "Base64-encoded PNG at its publishing size. Exports hold the same pixels.",
+						"type": "string"
+					},
+					"facts": {
+						"description": "What the picture says, largest first, such as: 1,204 post views",
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"height": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"mime_type": {
+						"type": "string"
+					},
+					"width": {
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["mime_type", "data_base64", "width", "height", "facts"],
 				"type": "object"
 			},
 			"Profile": {
@@ -30804,6 +30970,273 @@
 				"required": ["sentences", "person", "emoji", "exclamation", "examples"],
 				"type": "object"
 			},
+			"Week": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/Week.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"answered": {
+						"$ref": "#/components/schemas/DayCount",
+						"description": "Comments, mentions and reviews answered. Omitted when none ever arrived."
+					},
+					"best": {
+						"$ref": "#/components/schemas/WeekBest",
+						"description": "The post that gained most in the week. It may have gone out earlier."
+					},
+					"days": {
+						"description": "Days of the week that have begun. Below 7 the week is still going, and it is compared with the same days one week earlier.",
+						"format": "int64",
+						"maximum": 7,
+						"minimum": 1,
+						"type": "integer"
+					},
+					"earliest": {
+						"description": "Start of the week the first post went out. Omitted before that.",
+						"format": "date",
+						"type": "string"
+					},
+					"end": {
+						"description": "Last local day of the week",
+						"format": "date",
+						"type": "string"
+					},
+					"growth": {
+						"$ref": "#/components/schemas/WeekGrowth",
+						"description": "Followers gained, by network"
+					},
+					"latest": {
+						"description": "Start of the current week",
+						"format": "date",
+						"type": "string"
+					},
+					"seen": {
+						"$ref": "#/components/schemas/DayCount",
+						"description": "Times posts were seen, as the networks count it. Repeat views count, so it is not a number of people."
+					},
+					"sent": {
+						"$ref": "#/components/schemas/DayCount",
+						"description": "Posts that went out"
+					},
+					"start": {
+						"description": "First local day of the week",
+						"format": "date",
+						"type": "string"
+					},
+					"streak": {
+						"$ref": "#/components/schemas/WeekStreak"
+					},
+					"timezone": {
+						"description": "IANA time zone of the local days",
+						"type": "string"
+					}
+				},
+				"required": ["start", "end", "timezone", "days", "latest", "sent", "streak"],
+				"type": "object"
+			},
+			"WeekBest": {
+				"additionalProperties": false,
+				"properties": {
+					"gained": {
+						"description": "What this post gained in the week",
+						"format": "int64",
+						"type": "integer"
+					},
+					"kind": {
+						"enum": ["views", "engagements"],
+						"type": "string"
+					},
+					"platform": {
+						"type": "string"
+					},
+					"publication_id": {
+						"type": "string"
+					},
+					"published_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"rendition_id": {
+						"description": "The output that gained most",
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"total": {
+						"description": "What all posts gained in the week, in the same kind",
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": [
+					"publication_id",
+					"rendition_id",
+					"platform",
+					"title",
+					"published_at",
+					"kind",
+					"gained",
+					"total"
+				],
+				"type": "object"
+			},
+			"WeekCardLabels": {
+				"additionalProperties": false,
+				"properties": {
+					"answered": {
+						"maxLength": 80,
+						"minLength": 1,
+						"type": "string"
+					},
+					"days": {
+						"description": "Short names of the days, first day of the week first",
+						"items": {
+							"type": "string"
+						},
+						"maxItems": 7,
+						"minItems": 7,
+						"type": "array"
+					},
+					"followers": {
+						"maxLength": 80,
+						"minLength": 1,
+						"type": "string"
+					},
+					"period": {
+						"description": "The dates of the week",
+						"maxLength": 60,
+						"minLength": 1,
+						"type": "string"
+					},
+					"seen": {
+						"maxLength": 80,
+						"minLength": 1,
+						"type": "string"
+					},
+					"sent": {
+						"maxLength": 80,
+						"minLength": 1,
+						"type": "string"
+					},
+					"streak": {
+						"maxLength": 80,
+						"minLength": 1,
+						"type": "string"
+					},
+					"versus": {
+						"description": "Follows the percent change, such as: on the week before",
+						"maxLength": 80,
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["period", "seen", "sent", "followers", "streak", "answered", "versus", "days"],
+				"type": "object"
+			},
+			"WeekCardOptions": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/WeekCardOptions.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"appearance": {
+						"enum": ["light", "dark"],
+						"type": "string"
+					},
+					"date": {
+						"description": "Any local day of the week, as YYYY-MM-DD. Defaults to the last whole week.",
+						"type": "string"
+					},
+					"hide_change": {
+						"description": "Leave out the comparison with the week before",
+						"type": "boolean"
+					},
+					"hide_followers": {
+						"type": "boolean"
+					},
+					"hide_mark": {
+						"description": "Leave out the OpenPost mark",
+						"type": "boolean"
+					},
+					"hide_names": {
+						"description": "Leave out the Workspace name and logo",
+						"type": "boolean"
+					},
+					"labels": {
+						"$ref": "#/components/schemas/WeekCardLabels",
+						"description": "The words on the picture, in the reader's language"
+					},
+					"locale": {
+						"description": "BCP 47 locale of the numbers. Defaults to English.",
+						"maxLength": 35,
+						"type": "string"
+					},
+					"shape": {
+						"description": "1:1, 4:5 or 16:9",
+						"enum": ["square", "portrait", "landscape"],
+						"type": "string"
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "shape", "appearance", "labels"],
+				"type": "object"
+			},
+			"WeekGrowth": {
+				"additionalProperties": false,
+				"properties": {
+					"gained": {
+						"description": "Net followers gained over every measured network",
+						"format": "int64",
+						"type": "integer"
+					},
+					"networks": {
+						"description": "Largest gain first",
+						"items": {
+							"$ref": "#/components/schemas/NetworkGrowth"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["gained", "networks"],
+				"type": "object"
+			},
+			"WeekStreak": {
+				"additionalProperties": false,
+				"properties": {
+					"longest": {
+						"description": "The longest run up to this week",
+						"format": "int64",
+						"type": "integer"
+					},
+					"recent": {
+						"description": "Posts per week, oldest first, ending with this week",
+						"items": {
+							"format": "int64",
+							"type": "integer"
+						},
+						"type": "array"
+					},
+					"weeks": {
+						"description": "Weeks in a row with a post, up to this one. A current week without a post yet does not break it.",
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["weeks", "longest", "recent"],
+				"type": "object"
+			},
 			"Workflow": {
 				"additionalProperties": false,
 				"properties": {
@@ -38516,6 +38949,300 @@
 					}
 				},
 				"summary": "Check published wording before repurposing",
+				"tags": ["Analytics"]
+			}
+		},
+		"/analytics/week": {
+			"get": {
+				"operationId": "get-analytics-week",
+				"parameters": [
+					{
+						"description": "Workspace ID",
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"description": "Workspace ID",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Any local day of the week, as YYYY-MM-DD. Defaults to the last whole week.",
+						"explode": false,
+						"in": "query",
+						"name": "date",
+						"schema": {
+							"description": "Any local day of the week, as YYYY-MM-DD. Defaults to the last whole week.",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Week"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Read one week of a workspace",
+				"tags": ["Analytics"],
+				"x-openpost-automation": {
+					"access": "read",
+					"effect": "query",
+					"exposure": "disabled",
+					"idempotency": "none",
+					"retry": "transient"
+				}
+			}
+		},
+		"/analytics/week/card": {
+			"post": {
+				"operationId": "preview-week-card",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/WeekCardOptions"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PreviewWeekCardOutputBody"
+								}
+							}
+						},
+						"description": "OK",
+						"headers": {
+							"Cache-Control": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Draw a week as a picture",
+				"tags": ["Analytics"]
+			}
+		},
+		"/analytics/week/card/exports": {
+			"post": {
+				"operationId": "export-week-card",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ExportWeekCardInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ExportWeekCardOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Save the picture of a week to Media",
 				"tags": ["Analytics"]
 			}
 		},

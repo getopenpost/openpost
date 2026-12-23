@@ -99,6 +99,8 @@ export function mediaSourceLabel(value: string): string {
 			return m.common_templates();
 		case 'meme_generator':
 			return m.common_meme();
+		case 'week_card':
+			return m.week_title();
 		default:
 			return m.media_uploads();
 	}

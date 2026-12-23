@@ -260,18 +260,16 @@ func (h *TodayHandler) failed(ctx context.Context, workspaceID string) (TodayFai
 // before them, so a morning is never measured against whole days.
 func (h *TodayHandler) week(ctx context.Context, workspaceID string, now time.Time) (TodayWeek, error) {
 	start := time.Date(now.Year(), now.Month(), now.Day()-todayWeekDays+1, 0, 0, 0, 0, now.Location())
-	sent, err := h.countDaily(ctx, start, now, h.db.NewSelect().Table("publications").
-		ColumnExpr("COALESCE(actual_run_at, scheduled_at, updated_at) AS at").
-		Where("workspace_id = ? AND status = ?", workspaceID, models.PublicationStatusPublished))
+	sent, err := analyticsservice.CountWeek(ctx, h.db, start, now, analyticsservice.SentMoments(h.db, workspaceID))
 	if err != nil {
 		return TodayWeek{}, huma.Error500InternalServerError("failed to count sent posts")
 	}
-	answered, err := h.countDaily(ctx, start, now, h.db.NewSelect().Table("engagement_items").
-		ColumnExpr("replied_at AS at").Where("workspace_id = ? AND NOT is_ours AND replied_at IS NOT NULL", workspaceID))
+	answered, err := analyticsservice.CountWeek(ctx, h.db, start, now, analyticsservice.AnsweredMoments(h.db, workspaceID))
 	if err != nil {
 		return TodayWeek{}, huma.Error500InternalServerError("failed to count replies")
 	}
-	week := TodayWeek{Sent: sent, Answered: &answered}
+	answeredCount := TodayCount(answered)
+	week := TodayWeek{Sent: TodayCount(sent), Answered: &answeredCount}
 	if h.analytics == nil {
 		return week, nil
 	}
@@ -317,40 +315,6 @@ func bestPost(overview analyticsservice.Overview) *TodayBestPost {
 		}
 	}
 	return best
-}
-
-// countDaily counts the moments a query lists per local day since start, and
-// in the equally long span before start.
-func (h *TodayHandler) countDaily(ctx context.Context, start, now time.Time, moments *bun.SelectQuery) (TodayCount, error) {
-	previousStart := start.Add(-now.Sub(start))
-	count := TodayCount{Daily: make([]int64, todayWeekDays)}
-	var rows []struct {
-		Day   string `bun:"day"`
-		Count int64  `bun:"count"`
-	}
-	err := h.db.NewSelect().TableExpr("(?) AS moment", moments).
-		ColumnExpr("CASE WHEN moment.at < ? THEN '' ELSE to_char(moment.at AT TIME ZONE ?, 'YYYY-MM-DD') END AS day", start, now.Location().String()).
-		ColumnExpr("count(*) AS count").
-		Where("moment.at >= ? AND moment.at <= ?", previousStart, now).
-		GroupExpr("1").Scan(ctx, &rows)
-	if err != nil {
-		return count, err
-	}
-	previous := int64(0)
-	for _, row := range rows {
-		if row.Day == "" {
-			previous = row.Count
-			continue
-		}
-		count.Value += row.Count
-		for day := range todayWeekDays {
-			if start.AddDate(0, 0, day).Format(time.DateOnly) == row.Day {
-				count.Daily[day] = row.Count
-			}
-		}
-	}
-	count.Previous = &previous
-	return count, nil
 }
 
 // repeats returns the older posts with the best stored results.

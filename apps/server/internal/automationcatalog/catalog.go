@@ -212,6 +212,7 @@ var operations = []Operation{
 	withSelectors(read("get-next-available-slot", ExposureAlpha), workspaceSelector()),
 	readDisabled("list-free-posting-times"),
 	readDisabled("get-today"),
+	readDisabled("get-analytics-week"),
 	readResult("get-job", ExposureAlpha, ResultExtraction{IDPath: "$.id"}),
 	readDisabled("get-notification-preferences"),
 

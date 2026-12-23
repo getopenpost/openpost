@@ -1116,6 +1116,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analytics/week": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one week of a workspace */
+        get: operations["get-analytics-week"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/week/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Draw a week as a picture */
+        post: operations["preview-week-card"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/week/card/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save the picture of a week to Media */
+        post: operations["export-week-card"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api-tokens": {
         parameters: {
             query?: never;
@@ -10624,6 +10675,17 @@ export interface components {
             /** Format: int64 */
             value: number;
         };
+        DayCount: {
+            /** @description One number per local day, oldest first */
+            daily: number[];
+            /**
+             * Format: int64
+             * @description The same span one week earlier. Omitted when there is nothing to compare with.
+             */
+            previous?: number;
+            /** Format: int64 */
+            value: number;
+        };
         DecideReviewLinkInputBody: {
             /**
              * Format: uri
@@ -11616,6 +11678,47 @@ export interface components {
             server_name: string;
             /** @description Workspace ID */
             workspace_id: string;
+        };
+        ExportWeekCardInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ExportWeekCardInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Alt text saved with the image */
+            alt_text?: string;
+            /** @enum {string} */
+            appearance: "light" | "dark";
+            /** @description Any local day of the week, as YYYY-MM-DD. Defaults to the last whole week. */
+            date?: string;
+            /** @description Leave out the comparison with the week before */
+            hide_change?: boolean;
+            hide_followers?: boolean;
+            /** @description Leave out the OpenPost mark */
+            hide_mark?: boolean;
+            /** @description Leave out the Workspace name and logo */
+            hide_names?: boolean;
+            /** @description The words on the picture, in the reader's language */
+            labels: components["schemas"]["WeekCardLabels"];
+            /** @description BCP 47 locale of the numbers. Defaults to English. */
+            locale?: string;
+            /**
+             * @description 1:1, 4:5 or 16:9
+             * @enum {string}
+             */
+            shape: "square" | "portrait" | "landscape";
+            workspace_id: string;
+        };
+        ExportWeekCardOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ExportWeekCardOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The picture in the Media library */
+            media_id: string;
         };
         ExternalApplicationResponse: {
             allowed_scopes: string;
@@ -14290,6 +14393,21 @@ export interface components {
             /** @enum {string} */
             provider: "bluesky" | "mastodon" | "linkedin";
         };
+        NetworkGrowth: {
+            /**
+             * Format: int64
+             * @description Followers at the end of the span
+             */
+            followers: number;
+            /** Format: int64 */
+            gained: number;
+            platform: string;
+            /**
+             * Format: int64
+             * @description The gain over the same span one week earlier. Omitted when it was not measured.
+             */
+            previous?: number;
+        };
         NextAvailableSlotOutputBody: {
             /**
              * Format: uri
@@ -15380,6 +15498,25 @@ export interface components {
              */
             readonly $schema?: string;
             images: components["schemas"]["TextCardPreviewImage"][] | null;
+        };
+        PreviewWeekCardOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PreviewWeekCardOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description How the first fact compares with the week before */
+            change?: string;
+            /** @description Base64-encoded PNG at its publishing size. Exports hold the same pixels. */
+            data_base64: string;
+            /** @description What the picture says, largest first, such as: 1,204 post views */
+            facts: string[];
+            /** Format: int64 */
+            height: number;
+            mime_type: string;
+            /** Format: int64 */
+            width: number;
         };
         Profile: {
             description: string;
@@ -20679,6 +20816,138 @@ export interface components {
             /** @description One sentence about how the site writes */
             summary?: string;
         };
+        Week: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/Week.json
+             */
+            readonly $schema?: string;
+            /** @description Comments, mentions and reviews answered. Omitted when none ever arrived. */
+            answered?: components["schemas"]["DayCount"];
+            /** @description The post that gained most in the week. It may have gone out earlier. */
+            best?: components["schemas"]["WeekBest"];
+            /**
+             * Format: int64
+             * @description Days of the week that have begun. Below 7 the week is still going, and it is compared with the same days one week earlier.
+             */
+            days: number;
+            /**
+             * Format: date
+             * @description Start of the week the first post went out. Omitted before that.
+             */
+            earliest?: string;
+            /**
+             * Format: date
+             * @description Last local day of the week
+             */
+            end: string;
+            /** @description Followers gained, by network */
+            growth?: components["schemas"]["WeekGrowth"];
+            /**
+             * Format: date
+             * @description Start of the current week
+             */
+            latest: string;
+            /** @description Times posts were seen, as the networks count it. Repeat views count, so it is not a number of people. */
+            seen?: components["schemas"]["DayCount"];
+            /** @description Posts that went out */
+            sent: components["schemas"]["DayCount"];
+            /**
+             * Format: date
+             * @description First local day of the week
+             */
+            start: string;
+            streak: components["schemas"]["WeekStreak"];
+            /** @description IANA time zone of the local days */
+            timezone: string;
+        };
+        WeekBest: {
+            /**
+             * Format: int64
+             * @description What this post gained in the week
+             */
+            gained: number;
+            /** @enum {string} */
+            kind: "views" | "engagements";
+            platform: string;
+            publication_id: string;
+            /** Format: date-time */
+            published_at: string;
+            /** @description The output that gained most */
+            rendition_id: string;
+            title: string;
+            /**
+             * Format: int64
+             * @description What all posts gained in the week, in the same kind
+             */
+            total: number;
+        };
+        WeekCardLabels: {
+            answered: string;
+            /** @description Short names of the days, first day of the week first */
+            days: string[];
+            followers: string;
+            /** @description The dates of the week */
+            period: string;
+            seen: string;
+            sent: string;
+            streak: string;
+            /** @description Follows the percent change, such as: on the week before */
+            versus: string;
+        };
+        WeekCardOptions: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/WeekCardOptions.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            appearance: "light" | "dark";
+            /** @description Any local day of the week, as YYYY-MM-DD. Defaults to the last whole week. */
+            date?: string;
+            /** @description Leave out the comparison with the week before */
+            hide_change?: boolean;
+            hide_followers?: boolean;
+            /** @description Leave out the OpenPost mark */
+            hide_mark?: boolean;
+            /** @description Leave out the Workspace name and logo */
+            hide_names?: boolean;
+            /** @description The words on the picture, in the reader's language */
+            labels: components["schemas"]["WeekCardLabels"];
+            /** @description BCP 47 locale of the numbers. Defaults to English. */
+            locale?: string;
+            /**
+             * @description 1:1, 4:5 or 16:9
+             * @enum {string}
+             */
+            shape: "square" | "portrait" | "landscape";
+            workspace_id: string;
+        };
+        WeekGrowth: {
+            /**
+             * Format: int64
+             * @description Net followers gained over every measured network
+             */
+            gained: number;
+            /** @description Largest gain first */
+            networks: components["schemas"]["NetworkGrowth"][];
+        };
+        WeekStreak: {
+            /**
+             * Format: int64
+             * @description The longest run up to this week
+             */
+            longest: number;
+            /** @description Posts per week, oldest first, ending with this week */
+            recent: number[];
+            /**
+             * Format: int64
+             * @description Weeks in a row with a post, up to this one. A current week without a post yet does not break it.
+             */
+            weeks: number;
+        };
         Workflow: {
             /**
              * Format: uri
@@ -25699,6 +25968,242 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-analytics-week": {
+        parameters: {
+            query: {
+                /** @description Workspace ID */
+                workspace_id: string;
+                /** @description Any local day of the week, as YYYY-MM-DD. Defaults to the last whole week. */
+                date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Week"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "preview-week-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeekCardOptions"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewWeekCardOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "export-week-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportWeekCardInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportWeekCardOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -68,6 +68,11 @@ type Access struct {
 	Accounts map[string]struct{}
 }
 
+func (access Access) allows(accountID string) bool {
+	_, granted := access.Accounts[accountID]
+	return granted || access.Accounts == nil
+}
+
 type Query struct {
 	WorkspaceID string
 	Text        string

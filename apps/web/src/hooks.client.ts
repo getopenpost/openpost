@@ -4,6 +4,7 @@ import { captureXMessagingCallback } from '#lib/auth/x-messaging.ts';
 
 import { installMaintainerDiagnosticsCapture } from '#lib/diagnostics-report.ts';
 import { installCryptoRandomUUID } from '#lib/crypto-random-uuid.ts';
+import { hasStartWriting } from '#lib/start-writing.ts';
 import { configureProfiling } from '#lib/performance/profiling.ts';
 import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -22,7 +23,8 @@ function createAppChunkRecovery() {
 		// unsaved changes, chunk failures fall back to the error boundary's
 		// explicit retry instead of an automatic reload.
 		canAutoReload: () =>
-			typeof document === 'undefined' || document.documentElement.dataset.unsavedChanges !== '1',
+			typeof document === 'undefined' ||
+			(document.documentElement.dataset.unsavedChanges !== '1' && !hasStartWriting()),
 		scheduleReload: (delayMs) => {
 			window.setTimeout(() => {
 				const doReload = () => window.location.reload();

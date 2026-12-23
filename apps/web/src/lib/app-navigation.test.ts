@@ -58,14 +58,16 @@ const everythingButReview = [
 ];
 
 describe('where the app opens', () => {
-	it('opens on Today unless someone chose Posts', () => {
+	it('opens away from the composer on Today unless someone chose Posts', () => {
 		expect(appEntryPath(admin, 'today')).toBe('/today');
 		expect(appEntryPath(viewer, 'today')).toBe('/today');
+		expect(appEntryPath(viewer, 'compose')).toBe('/today');
 		expect(appEntryPath(admin, 'posts')).toBe('/publications');
 	});
 
 	it('opens on Review for someone who approves', () => {
 		expect(appEntryPath(approver, 'today')).toBe('/review');
+		expect(appEntryPath(approver, 'compose')).toBe('/review');
 		expect(appEntryPath(confinedApprover, 'posts')).toBe('/review');
 	});
 });

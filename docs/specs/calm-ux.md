@@ -78,7 +78,7 @@ From two letters the palette also shows what the workspace holds, below the comm
 
 Find people lives under Inbox. Reposts lives under Automations. Posting schedule lives with the queue. Editors, Templates, Voice profiles, and Prompts live in Studio.
 
-`/` stays the composer URL. App entry at `/` without parameters follows the device landing preference: Today by default, Posts for people who chose it, New post for writing-first users, who also get Drafts in the sidebar. Every composer entry goes through `ui.startNewPost()`.
+`/` stays the composer URL. App entry at `/` without parameters follows the device landing preference: New post by default, Today or Posts for people who chose it. Approvers open on Review, and members who cannot write open on Today. Writing-first users also get Drafts in the sidebar. Every composer entry goes through `ui.startNewPost()`.
 
 Today (`routes/today`) answers one question: what does this day need from me? Its order is fixed: the sky with the greeting, the day line, Needs you, the last seven days, one idea. `GET /today` reads all of it from stored state in one request; it never calls a network. The rules that keep it useful:
 

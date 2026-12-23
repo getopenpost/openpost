@@ -35,6 +35,31 @@
 				}
 			}
 
+			// What this browser remembers decides how it starts. lib/start-writing.ts takes over from here.
+			let startWorkspace;
+			let startsInComposer = false;
+			try {
+				startWorkspace = JSON.parse(localStorage.getItem('openpost_current_workspace'));
+				const landing = localStorage.getItem('openpost-landing');
+				startsInComposer =
+					location.pathname === '/' &&
+					Boolean(startWorkspace?.can_edit) &&
+					!startWorkspace.review_only_access &&
+					!new URLSearchParams(location.search).has('tool_draft') &&
+					(location.search !== '' ||
+						(landing !== 'today' && landing !== 'posts') ||
+						sessionStorage.getItem('openpost-composer-open') === 'true');
+			} catch {}
+			// The app's first read runs beside its downloads instead of after them.
+			if (startWorkspace?.id && location.pathname !== '/preview') {
+				const response = fetch(
+					'/api/v1/app/bootstrap?preferred_workspace_id=' + encodeURIComponent(startWorkspace.id),
+					{ credentials: 'include' }
+				);
+				response.catch(() => {});
+				window.openPostBootstrap = { workspace: startWorkspace.id, response };
+			}
+
 			// The client-only app cannot inject ModeWatcher's head script before first paint.
 			let preference;
 			try {
@@ -72,12 +97,100 @@
 					background: light-dark(oklch(0.985 0.002 80), oklch(0.145 0.008 55));
 				}
 			}
+			#openpost-start-writing {
+				position: fixed;
+				z-index: 1;
+				top: 142px;
+				left: max(264px, calc(50% - 368px));
+				width: 624px;
+				min-height: 168px;
+				max-height: calc(100dvh - 160px);
+				box-sizing: border-box;
+				margin: 0;
+				padding: 12px 16px 12px 0;
+				border: 0;
+				outline: 0;
+				resize: none;
+				field-sizing: content;
+				color: var(--foreground, CanvasText);
+				background: var(--background, light-dark(oklch(0.985 0.002 80), oklch(0.145 0.008 55)));
+				font:
+					16px/28px system-ui,
+					sans-serif;
+			}
+			#openpost-start-writing[hidden] {
+				display: none;
+			}
+			#openpost-start-writing::placeholder {
+				color: var(--muted-foreground, GrayText);
+				opacity: 1;
+			}
+			/* The text box is the start screen. The loading mark would only compete with it. */
+			[data-start-writing] [data-slot='app-loading'] {
+				opacity: 0;
+			}
 		</style>
-
-		%sveltekit.head%
 	</head>
 
 	<body data-sveltekit-preload-data="hover">
+		<script>
+			// Words typed before the app is here go into a real text box, so the browser handles
+			// input methods, pasting and shortcuts as usual. On touch it would open the keyboard.
+			if (startsInComposer && matchMedia('(pointer: fine)').matches) {
+				const field = document.createElement('textarea');
+				field.id = 'openpost-start-writing';
+				field.autocomplete = 'off';
+				field.dir = 'auto';
+				field.className = 'ph-no-capture';
+				try {
+					const place = JSON.parse(localStorage.getItem('openpost-start-editor'));
+					field.placeholder = place.placeholder;
+					field.setAttribute('aria-label', place.placeholder);
+					if (place.window === innerWidth) Object.assign(field.style, place.style);
+				} catch {}
+				window.openPostStart = { composing: false, files: [] };
+				field.addEventListener('compositionstart', () => {
+					window.openPostStart.composing = true;
+				});
+				field.addEventListener('compositionend', () => {
+					window.openPostStart.composing = false;
+				});
+				field.addEventListener('paste', (event) => {
+					if (!event.clipboardData.files.length) return;
+					event.preventDefault();
+					window.openPostStart.files.push(...event.clipboardData.files);
+				});
+				document.documentElement.dataset.startWriting = '';
+				document.body.append(field);
+				field.focus({ preventScroll: true });
+			}
+		</script>
+		<!-- Stylesheets hold back what follows them, so they come after the text box. -->
+		%sveltekit.head%
+
+		<!-- scripts/start-files.mjs lists what a signed-in start needs next to the entry files. -->
+		<script type="application/json" id="openpost-start-files">
+			[]
+		</script>
+		<script>
+			{
+				const list = document.getElementById('openpost-start-files');
+				const wanted =
+					list.dataset.page !== 'composer' ||
+					startsInComposer ||
+					location.pathname.startsWith('/publications/');
+				if (startWorkspace && wanted)
+					for (const file of JSON.parse(list.textContent)) {
+						const link = document.createElement('link');
+						link.href = '/_app/immutable/' + file;
+						if (file.endsWith('.css')) {
+							link.rel = 'preload';
+							link.as = 'style';
+						} else link.rel = 'modulepreload';
+						document.head.append(link);
+					}
+			}
+		</script>
 		<template id="startup-error">
 			<main
 				data-testid="app-startup-error"
@@ -129,7 +242,9 @@
 					if (title) heading.textContent = title;
 					if (label) retry.textContent = label;
 					retry.addEventListener('click', () => location.reload());
-					document.body.replaceChildren(main);
+					// Words typed meanwhile stay readable until the person chooses to reload.
+					const written = document.getElementById('openpost-start-writing');
+					document.body.replaceChildren(main, ...(written?.value ? [written] : []));
 					retry.focus();
 				};
 				// A dropped download is usually over in a moment, so the page tries again by
@@ -147,7 +262,8 @@
 					settled = true;
 					try {
 						const tries = Number(sessionStorage.getItem(triesKey)) || 0;
-						if (navigator.onLine && tries < 2) {
+						const written = document.getElementById('openpost-start-writing')?.value;
+						if (navigator.onLine && tries < 2 && !written) {
 							sessionStorage.setItem(triesKey, String(tries + 1));
 							setTimeout(() => location.reload(), 300 + tries * 1200);
 							return;

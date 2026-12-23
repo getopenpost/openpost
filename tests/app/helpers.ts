@@ -144,19 +144,15 @@ export async function createPublication(
 }
 
 export async function authenticatePage(page: Page, token: string) {
-  await Promise.all([
-    page.context().addCookies([
-      {
-        name: "openpost_session",
-        value: token,
-        domain: "127.0.0.1",
-        path: "/",
-        httpOnly: true,
-        sameSite: "Lax",
-      },
-    ]),
-    // Most suites exercise the composer at `/`. Posts entry has its own coverage.
-    page.addInitScript(() => localStorage.setItem("openpost-landing", "compose")),
+  await page.context().addCookies([
+    {
+      name: "openpost_session",
+      value: token,
+      domain: "127.0.0.1",
+      path: "/",
+      httpOnly: true,
+      sameSite: "Lax",
+    },
   ]);
 }
 

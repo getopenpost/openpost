@@ -166,10 +166,10 @@ function removeItemsOnTrackInterval(
 ): RipplePropagationResult {
 	const affectedIds: string[] = [];
 	const removedIds: string[] = [];
-	const overlapping = timelineStore.items
+	const trackItems = timelineStore.itemsByTrackId.get(trackId) ?? [];
+	const overlapping = trackItems
 		.filter(
 			(item) =>
-				item.trackId === trackId &&
 				!followsSource(item, captionMode) &&
 				item.from < interval.end &&
 				item.from + item.durationInFrames > interval.start
@@ -210,10 +210,8 @@ function shiftTrackItems(
 	captionMode: CaptionRippleMode = 'track'
 ): string[] {
 	if (delta === 0) return [];
-	const updates = timelineStore.items
-		.filter(
-			(item) => item.trackId === trackId && !followsSource(item, captionMode) && predicate(item)
-		)
+	const updates = (timelineStore.itemsByTrackId.get(trackId) ?? [])
+		.filter((item) => !followsSource(item, captionMode) && predicate(item))
 		.map((item) => ({ id: item.id, from: Math.max(0, item.from + delta) }));
 	if (updates.length > 0) timelineStore._moveItems(updates);
 	return updates.map((update) => update.id);
@@ -231,37 +229,45 @@ export function propagateRemovedIntervalsToSyncLockedTracks(params: {
 		timelineStore.tracks,
 		params.editedTrackIds
 	);
+	if (candidateTrackIds.length === 0) return { affectedIds: [], removedIds: [] };
 	const affectedIds: string[] = [];
 	const removedIds: string[] = [];
 	const preservedLinkedGroups = linkedGroupsWithinTracks(candidateTrackIds);
+	const captionMode = params.captionMode ?? 'track';
 
-	for (const trackId of candidateTrackIds) {
-		let removedFrames = 0;
-		for (const interval of intervals) {
-			const currentInterval = {
-				start: interval.start - removedFrames,
-				end: interval.end - removedFrames
-			};
-			const intervalLength = currentInterval.end - currentInterval.start;
-			if (intervalLength <= 0) continue;
+	// Apply per-interval overlaps and batch the downstream shifts across all
+	// sync-locked tracks into one store publish per interval instead of one per track.
+	let removedFrames = 0;
+	for (const interval of intervals) {
+		const currentInterval = {
+			start: interval.start - removedFrames,
+			end: interval.end - removedFrames
+		};
+		const intervalLength = currentInterval.end - currentInterval.start;
+		if (intervalLength <= 0) continue;
+		for (const trackId of candidateTrackIds) {
 			const overlapResult = removeItemsOnTrackInterval(
 				trackId,
 				currentInterval,
-				params.captionMode ?? 'track',
+				captionMode,
 				preservedLinkedGroups
 			);
 			affectedIds.push(...overlapResult.affectedIds);
 			removedIds.push(...overlapResult.removedIds);
-			affectedIds.push(
-				...shiftTrackItems(
-					trackId,
-					(item) => item.from >= currentInterval.end,
-					-intervalLength,
-					params.captionMode ?? 'track'
-				)
-			);
-			removedFrames += intervalLength;
 		}
+		const batchedMoves: Array<{ id: string; from: number }> = [];
+		for (const trackId of candidateTrackIds) {
+			const trackItems = timelineStore.itemsByTrackId.get(trackId);
+			if (!trackItems) continue;
+			for (let i = 0; i < trackItems.length; i++) {
+				const item = trackItems[i]!;
+				if (followsSource(item, captionMode) || item.from < currentInterval.end) continue;
+				batchedMoves.push({ id: item.id, from: Math.max(0, item.from - intervalLength) });
+				affectedIds.push(item.id);
+			}
+		}
+		if (batchedMoves.length > 0) timelineStore._moveItems(batchedMoves);
+		removedFrames += intervalLength;
 	}
 	return {
 		affectedIds: uniqueIds(affectedIds),

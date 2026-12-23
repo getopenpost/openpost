@@ -229,7 +229,16 @@ export function computeFilmstripTiles(
 		);
 		if (visibleEnd <= visibleStart) return [];
 
-		const sortedFrames = [...frames].toSorted((left, right) => left.index - right.index);
+		let isSorted = true;
+		for (let i = 1; i < frames.length; i++) {
+			if (frames[i]!.index < frames[i - 1]!.index) {
+				isSorted = false;
+				break;
+			}
+		}
+		const sortedFrames = isSorted
+			? frames
+			: [...frames].toSorted((left, right) => left.index - right.index);
 		const firstSlot = Math.floor(visibleStart / tileWidth);
 		const lastSlot = Math.ceil(visibleEnd / tileWidth);
 		const tiles: FilmstripTile[] = [];

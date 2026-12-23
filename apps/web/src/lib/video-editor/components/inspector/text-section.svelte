@@ -340,18 +340,23 @@
 		{/if}
 		{#if single && !primary.timer}
 			{#key `${primary.id}:${activeSpan}`}
-				<Textarea
-					disabled={locked}
-					class="mt-1 mb-1.5 min-h-14 w-full resize-none text-xs leading-relaxed"
-					value={span ? span.text : (primary.text ?? '')}
-					aria-label={span ? spanLabel(activeSpan, spans.length) : m.video_editor_tool_text()}
-					onchange={(event) => {
-						const value = event.currentTarget.value;
-						if (span) {
-							if (updateTextSpan(primary.id, activeSpan, { text: value })) onedit();
-						} else if (setTextContent(primary.id, value)) onedit();
-					}}
-				></Textarea>
+				<!-- No paint containment: it would clip the focus ring. -->
+				<div class="mt-1 mb-1.5 h-20 w-full" style:contain="size layout style">
+					<Textarea
+						disabled={locked}
+						class="h-full w-full resize-none overflow-y-auto text-xs leading-relaxed"
+						style="field-sizing:fixed"
+						value={span ? span.text : (primary.text ?? '')}
+						aria-label={span ? spanLabel(activeSpan, spans.length) : m.video_editor_tool_text()}
+						oninput={() => editorSession.markUserActivity()}
+						onchange={(event) => {
+							const value = event.currentTarget.value;
+							if (span) {
+								if (updateTextSpan(primary.id, activeSpan, { text: value })) onedit();
+							} else if (setTextContent(primary.id, value)) onedit();
+						}}
+					></Textarea>
+				</div>
 			{/key}
 		{/if}
 		{#if fieldTarget}

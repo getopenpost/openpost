@@ -14,6 +14,7 @@
  * audio that plays (a linked audio companion stands in for its video).
  */
 import type { TimelineItem, TimelineItemKind } from '../project/types';
+import { getLinkedItems } from '../timeline/utils/linked-items';
 
 export type InspectorTier = 'essential' | 'more' | 'advanced';
 
@@ -210,7 +211,7 @@ function linkedAudioCompanion(
 	item: TimelineItem,
 	sequenceItems: readonly TimelineItem[]
 ): TimelineItem | undefined {
-	if (!item.linkedGroupId) return undefined;
+	if (!item.linkedGroupId || sequenceItems.length === 0) return undefined;
 	const sameSource =
 		item.type === 'video' && item.mediaId
 			? (candidate: TimelineItem) => candidate.mediaId === item.mediaId
@@ -218,7 +219,9 @@ function linkedAudioCompanion(
 				? (candidate: TimelineItem) => candidate.compositionId === item.compositionId
 				: undefined;
 	if (!sameSource) return undefined;
-	return sequenceItems.find(
+	const linked = getLinkedItems(sequenceItems, item.id);
+	const candidates = linked.length > 0 ? linked : sequenceItems;
+	return candidates.find(
 		(candidate) =>
 			candidate.type === 'audio' &&
 			candidate.linkedGroupId === item.linkedGroupId &&

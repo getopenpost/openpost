@@ -657,67 +657,130 @@ export function rippleDeleteItems(
 	const deletableIds = deletableItemIds(ids, expandLinked);
 	if (deletableIds.length === 0) return { removed: [], syncLockCuts: [] };
 	const idsToDelete = new Set(deletableIds);
-	const removedItems = items.filter((item) => idsToDelete.has(item.id));
-	const remainingItems = items.filter((item) => !idsToDelete.has(item.id));
-	const editedTrackIds = new Set(removedItems.map((item) => item.trackId));
-	const removedIntervals = removedItems.map((item) => ({
-		start: item.from,
-		end: item.from + item.durationInFrames
-	}));
+	const removedItems: TimelineItem[] = [];
+	const remainingItems: TimelineItem[] = [];
+	const removedByTrack = new Map<string, Array<{ end: number; duration: number }>>();
+	const editedTrackIds = new Set<string>();
+	const removedIntervals: Array<{ start: number; end: number }> = [];
+	for (let i = 0; i < items.length; i++) {
+		const item = items[i]!;
+		if (idsToDelete.has(item.id)) {
+			removedItems.push(item);
+			editedTrackIds.add(item.trackId);
+			const end = item.from + item.durationInFrames;
+			removedIntervals.push({ start: item.from, end });
+			const list = removedByTrack.get(item.trackId);
+			if (list) list.push({ end, duration: item.durationInFrames });
+			else removedByTrack.set(item.trackId, [{ end, duration: item.durationInFrames }]);
+		} else {
+			remainingItems.push(item);
+		}
+	}
 
 	const baseShiftByItemId = new Map<string, number>();
-	for (const item of remainingItems) {
-		const shift = removedItems
-			.filter(
-				(removed) =>
-					removed.trackId === item.trackId && removed.from + removed.durationInFrames <= item.from
-			)
-			.reduce((sum, removed) => sum + removed.durationInFrames, 0);
+	for (let i = 0; i < remainingItems.length; i++) {
+		const item = remainingItems[i]!;
+		const removedOnTrack = removedByTrack.get(item.trackId);
+		if (!removedOnTrack) continue;
+		let shift = 0;
+		for (let r = 0; r < removedOnTrack.length; r++) {
+			const rem = removedOnTrack[r]!;
+			if (rem.end <= item.from) shift += rem.duration;
+		}
 		if (shift > 0) baseShiftByItemId.set(item.id, shift);
 	}
 
 	const trackById = new Map(
 		effectiveMediaTracks(timelineStore.tracks).map((track) => [track.id, track])
 	);
-	const remainingById = new Map(remainingItems.map((item) => [item.id, item]));
+	const remainingById = new Map<string, TimelineItem>();
+	const remainingByGroup = new Map<string, TimelineItem[]>();
+	for (let i = 0; i < remainingItems.length; i++) {
+		const item = remainingItems[i]!;
+		remainingById.set(item.id, item);
+		if (expandLinked && item.linkedGroupId) {
+			const group = remainingByGroup.get(item.linkedGroupId);
+			if (group) group.push(item);
+			else remainingByGroup.set(item.linkedGroupId, [item]);
+		}
+	}
 	const shiftByItemId = new Map<string, number>();
 	for (const [itemId, shift] of baseShiftByItemId) {
-		const relatedIds = expandLinked
-			? expandSelectionWithLinkedItems(remainingItems, [itemId])
-			: [itemId];
-		for (const relatedId of relatedIds) {
-			const related = remainingById.get(relatedId);
-			if (!related || trackById.get(related.trackId)?.locked) continue;
+		const anchor = remainingById.get(itemId);
+		if (!anchor) continue;
+		const relatedList =
+			expandLinked && anchor.linkedGroupId
+				? (remainingByGroup.get(anchor.linkedGroupId) ?? [anchor])
+				: [anchor];
+		for (let r = 0; r < relatedList.length; r++) {
+			const related = relatedList[r]!;
+			const track = trackById.get(related.trackId);
+			if (track?.locked) continue;
 			const handledBySyncLock =
-				!editedTrackIds.has(related.trackId) &&
-				isTrackSyncLockEnabled(trackById.get(related.trackId));
+				!editedTrackIds.has(related.trackId) && isTrackSyncLockEnabled(track);
 			if (handledBySyncLock) continue;
-			shiftByItemId.set(relatedId, Math.max(shiftByItemId.get(relatedId) ?? 0, shift));
+			const prev = shiftByItemId.get(related.id) ?? 0;
+			if (shift > prev) shiftByItemId.set(related.id, shift);
 		}
 	}
 
-	const updates = remainingItems.flatMap((item) => {
+	const updates: Array<{ id: string; from: number }> = [];
+	const shiftedByTrack = new Map<string, Array<{ start: number; end: number }>>();
+	const shiftedFromById = new Map<string, number>();
+	for (let i = 0; i < remainingItems.length; i++) {
+		const item = remainingItems[i]!;
 		const shift = shiftByItemId.get(item.id) ?? 0;
-		return shift > 0 ? [{ id: item.id, from: Math.max(0, item.from - shift) }] : [];
-	});
-	const shiftedFromById = new Map(updates.map((update) => [update.id, update.from]));
-	const coveredIds: string[] = [];
-	for (const item of remainingItems) {
-		if (shiftedFromById.has(item.id)) continue;
-		const itemEnd = item.from + item.durationInFrames;
-		for (const shifted of remainingItems) {
-			const newFrom = shiftedFromById.get(shifted.id);
-			if (newFrom === undefined || shifted.trackId !== item.trackId) continue;
-			if (newFrom < itemEnd && newFrom + shifted.durationInFrames > item.from) {
-				coveredIds.push(item.id);
-				break;
+		if (shift <= 0) continue;
+		const newFrom = Math.max(0, item.from - shift);
+		updates.push({ id: item.id, from: newFrom });
+		shiftedFromById.set(item.id, newFrom);
+		const range = { start: newFrom, end: newFrom + item.durationInFrames };
+		const list = shiftedByTrack.get(item.trackId);
+		if (list) list.push(range);
+		else shiftedByTrack.set(item.trackId, [range]);
+	}
+
+	// Merge shifted intervals per track so coverage checks run in O(log N) instead of O(N^2).
+	const mergedShiftedByTrack = new Map<string, Array<{ start: number; end: number }>>();
+	for (const [trackId, ranges] of shiftedByTrack) {
+		ranges.sort((a, b) => a.start - b.start);
+		const merged: Array<{ start: number; end: number }> = [ranges[0]!];
+		for (let i = 1; i < ranges.length; i++) {
+			const cur = ranges[i]!;
+			const prev = merged[merged.length - 1]!;
+			if (cur.start <= prev.end) {
+				if (cur.end > prev.end) prev.end = cur.end;
+			} else {
+				merged.push(cur);
 			}
 		}
+		mergedShiftedByTrack.set(trackId, merged);
 	}
-	const coveredExpanded = deletableItemIds(coveredIds, expandLinked);
+
+	const coveredIds: string[] = [];
+	for (let i = 0; i < remainingItems.length; i++) {
+		const item = remainingItems[i]!;
+		if (shiftedFromById.has(item.id)) continue;
+		const merged = mergedShiftedByTrack.get(item.trackId);
+		if (!merged) continue;
+		const itemEnd = item.from + item.durationInFrames;
+		// Binary search for first interval with end > item.from
+		let lo = 0;
+		let hi = merged.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >>> 1;
+			if (merged[mid]!.end <= item.from) lo = mid + 1;
+			else hi = mid;
+		}
+		if (lo < merged.length && merged[lo]!.start < itemEnd) {
+			coveredIds.push(item.id);
+		}
+	}
+	const coveredExpanded = coveredIds.length > 0 ? deletableItemIds(coveredIds, expandLinked) : [];
 	const coveredSet = new Set(coveredExpanded);
-	const directRemoveIds = [...new Set([...deletableIds, ...coveredExpanded])];
-	const safeUpdates = updates.filter((update) => !coveredSet.has(update.id));
+	const directRemoveIds =
+		coveredExpanded.length > 0 ? [...new Set([...deletableIds, ...coveredExpanded])] : deletableIds;
+	const directRemoveSet = new Set(directRemoveIds);
 	const syncLockCuts = syncLockCutsForRemovedIntervals({
 		items,
 		tracks: timelineStore.tracks,
@@ -726,14 +789,25 @@ export function rippleDeleteItems(
 	});
 
 	const removed = execute('RIPPLE_DELETE', () => {
-		timelineStore._removeItems(directRemoveIds);
-		if (safeUpdates.length > 0) timelineStore._moveItems(safeUpdates);
+		// Apply direct removals and direct shifts in a single store publish.
+		const nextItems: TimelineItem[] = [];
+		for (let i = 0; i < items.length; i++) {
+			const item = items[i]!;
+			if (directRemoveSet.has(item.id)) continue;
+			const newFrom = !coveredSet.has(item.id) ? shiftedFromById.get(item.id) : undefined;
+			nextItems.push(
+				newFrom !== undefined && newFrom !== item.from ? { ...item, from: newFrom } : item
+			);
+		}
+		timelineStore._setItems(nextItems);
 		const syncLockResult = propagateRemovedIntervalsToSyncLockedTracks({
 			editedTrackIds,
 			intervals: removedIntervals
 		});
 		pruneInvalidTransitions();
-		return [...new Set([...directRemoveIds, ...syncLockResult.removedIds])];
+		return syncLockResult.removedIds.length > 0
+			? [...new Set([...directRemoveIds, ...syncLockResult.removedIds])]
+			: directRemoveIds;
 	});
 	return { removed, syncLockCuts: removed.length > 0 ? syncLockCuts : [] };
 }

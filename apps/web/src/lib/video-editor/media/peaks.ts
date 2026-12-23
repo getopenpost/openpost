@@ -6,52 +6,114 @@
 import type { WaveformData } from './waveform-client';
 
 const PEAK_BLOCK_SIZE = 64;
+const PEAK_SUPERBLOCK_BLOCKS = 64;
+const PEAK_SUPERBLOCK_SIZE = PEAK_BLOCK_SIZE * PEAK_SUPERBLOCK_BLOCKS; // 4096 samples
 
 interface PeakBlockIndex {
 	blocks: Float32Array;
+	superBlocks: Float32Array;
 	indexedSamples: number;
 }
 
 const peakBlockIndexes = new WeakMap<Float32Array, PeakBlockIndex>();
 
-function blockIndex(waveform: WaveformData): Float32Array {
-	let index = peakBlockIndexes.get(waveform.peaks);
+function blockIndex(waveform: WaveformData): PeakBlockIndex {
+	const peaks = waveform.peaks;
+	let index = peakBlockIndexes.get(peaks);
 	if (!index) {
+		const blockCount = Math.ceil(peaks.length / PEAK_BLOCK_SIZE);
 		index = {
-			blocks: new Float32Array(Math.ceil(waveform.peaks.length / PEAK_BLOCK_SIZE)),
+			blocks: new Float32Array(blockCount),
+			superBlocks: new Float32Array(Math.ceil(blockCount / PEAK_SUPERBLOCK_BLOCKS)),
 			indexedSamples: 0
 		};
-		peakBlockIndexes.set(waveform.peaks, index);
+		peakBlockIndexes.set(peaks, index);
 	}
-	const loadedSamples = Math.min(waveform.peaks.length, waveform.loadedSamples);
-	for (let sample = index.indexedSamples; sample < loadedSamples; sample += 1) {
-		const block = Math.floor(sample / PEAK_BLOCK_SIZE);
-		const value = waveform.peaks[sample] ?? 0;
-		if (value > (index.blocks[block] ?? 0)) index.blocks[block] = value;
+	const loadedSamples = Math.min(peaks.length, waveform.loadedSamples);
+	if (index.indexedSamples < loadedSamples) {
+		const blocks = index.blocks;
+		const superBlocks = index.superBlocks;
+		let sample = index.indexedSamples;
+		// Finish any partial block left by incremental streaming chunks.
+		const partialOffset = sample & (PEAK_BLOCK_SIZE - 1);
+		if (partialOffset !== 0) {
+			const block = sample >>> 6;
+			const end = Math.min(loadedSamples, (block + 1) << 6);
+			let max = blocks[block]!;
+			for (; sample < end; sample++) {
+				const v = peaks[sample]!;
+				if (v > max) max = v;
+			}
+			blocks[block] = max;
+			const sb = block >>> 6;
+			if (max > superBlocks[sb]!) superBlocks[sb] = max;
+		}
+		// Fast path over aligned 64-sample blocks.
+		const fullEnd = loadedSamples & ~(PEAK_BLOCK_SIZE - 1);
+		while (sample < fullEnd) {
+			const block = sample >>> 6;
+			let max = 0;
+			const end = sample + PEAK_BLOCK_SIZE;
+			for (; sample < end; sample++) {
+				const v = peaks[sample]!;
+				if (v > max) max = v;
+			}
+			blocks[block] = max;
+			const sb = block >>> 6;
+			if (max > superBlocks[sb]!) superBlocks[sb] = max;
+		}
+		// Remaining tail samples.
+		if (sample < loadedSamples) {
+			const block = sample >>> 6;
+			let max = blocks[block]!;
+			for (; sample < loadedSamples; sample++) {
+				const v = peaks[sample]!;
+				if (v > max) max = v;
+			}
+			blocks[block] = max;
+			const sb = block >>> 6;
+			if (max > superBlocks[sb]!) superBlocks[sb] = max;
+		}
+		index.indexedSamples = loadedSamples;
 	}
-	index.indexedSamples = Math.max(index.indexedSamples, loadedSamples);
-	return index.blocks;
+	return index;
 }
 
 function maxPeakInRange(
 	peaks: Float32Array,
-	blocks: Float32Array,
+	index: PeakBlockIndex,
 	firstBucket: number,
 	lastBucket: number
 ): number {
-	let from = Math.max(0, firstBucket);
-	const to = Math.min(peaks.length - 1, lastBucket);
+	let from = firstBucket < 0 ? 0 : firstBucket;
+	const to = lastBucket >= peaks.length ? peaks.length - 1 : lastBucket;
+	if (from > to) return 0;
+	const blocks = index.blocks;
+	const superBlocks = index.superBlocks;
 	let max = 0;
-	while (from <= to && from % PEAK_BLOCK_SIZE !== 0) {
-		max = Math.max(max, peaks[from] ?? 0);
+	while (from <= to && (from & (PEAK_BLOCK_SIZE - 1)) !== 0) {
+		const v = peaks[from]!;
+		if (v > max) max = v;
 		from += 1;
 	}
+	while (from + PEAK_BLOCK_SIZE - 1 <= to && (from & (PEAK_SUPERBLOCK_SIZE - 1)) !== 0) {
+		const v = blocks[from >>> 6]!;
+		if (v > max) max = v;
+		from += PEAK_BLOCK_SIZE;
+	}
+	while (from + PEAK_SUPERBLOCK_SIZE - 1 <= to) {
+		const v = superBlocks[from >>> 12]!;
+		if (v > max) max = v;
+		from += PEAK_SUPERBLOCK_SIZE;
+	}
 	while (from + PEAK_BLOCK_SIZE - 1 <= to) {
-		max = Math.max(max, blocks[Math.floor(from / PEAK_BLOCK_SIZE)] ?? 0);
+		const v = blocks[from >>> 6]!;
+		if (v > max) max = v;
 		from += PEAK_BLOCK_SIZE;
 	}
 	while (from <= to) {
-		max = Math.max(max, peaks[from] ?? 0);
+		const v = peaks[from]!;
+		if (v > max) max = v;
 		from += 1;
 	}
 	return max;
@@ -67,15 +129,17 @@ export function peaksForWindow(
 	const columns = Math.max(1, Math.floor(widthPx));
 	const output = new Float32Array(columns * 2);
 	const sourceDurationFrames = Math.max(1, endSourceFrame - startSourceFrame);
-	const blocks = blockIndex(waveform);
+	const index = blockIndex(waveform);
+	const peaks = waveform.peaks;
+	const peaksLast = peaks.length - 1;
+	const scale = waveform.samplesPerSecond / fps;
+	const stepFrames = sourceDurationFrames / columns;
 	for (let column = 0; column < columns; column++) {
-		const windowStart = (startSourceFrame + (column / columns) * sourceDurationFrames) / fps;
-		const windowEnd = (startSourceFrame + ((column + 1) / columns) * sourceDurationFrames) / fps;
-		const firstBucket = Math.floor(windowStart * waveform.samplesPerSecond);
-		const lastBucket = Math.ceil(windowEnd * waveform.samplesPerSecond) - 1;
+		const firstBucket = Math.floor((startSourceFrame + column * stepFrames) * scale);
+		const lastBucket = Math.ceil((startSourceFrame + (column + 1) * stepFrames) * scale) - 1;
 		let max = 0;
-		if (lastBucket >= 0 && firstBucket <= waveform.peaks.length - 1) {
-			max = maxPeakInRange(waveform.peaks, blocks, firstBucket, lastBucket);
+		if (lastBucket >= 0 && firstBucket <= peaksLast) {
+			max = maxPeakInRange(peaks, index, firstBucket, lastBucket);
 		}
 		output[column * 2] = -max;
 		output[column * 2 + 1] = max;
@@ -93,17 +157,20 @@ export function peaksForMappedWindow(
 	const output = new Float32Array(columns * 2);
 	if (columns === 0 || !(fps > 0)) return output;
 
-	const blocks = blockIndex(waveform);
+	const index = blockIndex(waveform);
+	const peaks = waveform.peaks;
+	const peaksLast = peaks.length - 1;
+	const scale = waveform.samplesPerSecond / fps;
 	for (let column = 0; column < columns; column += 1) {
 		const firstFrame = sourceFrameBoundaries[column] ?? 0;
 		const secondFrame = sourceFrameBoundaries[column + 1] ?? firstFrame;
-		const windowStart = Math.min(firstFrame, secondFrame) / fps;
-		const windowEnd = Math.max(firstFrame, secondFrame) / fps;
-		const firstBucket = Math.floor(windowStart * waveform.samplesPerSecond);
-		const lastBucket = Math.max(firstBucket, Math.ceil(windowEnd * waveform.samplesPerSecond) - 1);
+		const lowFrame = firstFrame < secondFrame ? firstFrame : secondFrame;
+		const highFrame = firstFrame < secondFrame ? secondFrame : firstFrame;
+		const firstBucket = Math.floor(lowFrame * scale);
+		const lastBucket = Math.max(firstBucket, Math.ceil(highFrame * scale) - 1);
 		let max = 0;
-		if (lastBucket >= 0 && firstBucket <= waveform.peaks.length - 1) {
-			max = maxPeakInRange(waveform.peaks, blocks, firstBucket, lastBucket);
+		if (lastBucket >= 0 && firstBucket <= peaksLast) {
+			max = maxPeakInRange(peaks, index, firstBucket, lastBucket);
 		}
 		output[column * 2] = -max;
 		output[column * 2 + 1] = max;

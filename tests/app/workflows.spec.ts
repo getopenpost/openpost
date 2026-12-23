@@ -123,9 +123,12 @@ test.describe("workflows", () => {
       "Release announcement",
     );
     await page.getByRole("button", { name: "Publish workflow", exact: true }).click();
-    await page.getByRole("button", { name: "Pause new runs", exact: true }).click();
+    await page.getByRole("switch", { name: "Active", exact: true }).click();
     await page.getByRole("link", { name: "All workflows", exact: true }).click();
-    await page.getByRole("button", { name: "Delete: Release announcement", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Actions for Release announcement", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
     await expect(page.getByRole("link", { name: /Release announcement/ })).toHaveCount(0);
     await page.goto("/publications?tab=drafts");

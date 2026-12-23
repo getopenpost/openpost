@@ -41,6 +41,7 @@
 			initial={workflowQuery.data}
 			accounts={accountsQuery.data ?? []}
 			connections={connectionsQuery.data ?? []}
+			startInRuns={page.url.searchParams.get('view') === 'runs'}
 		/>{/key}
 {:else}<PageContainer title={m.nav_automations()} themeIconRole="repeat" loading={loading && !error}
 		>{#if error}<InlineNotice tone="error" message={String(error)} />{/if}<Button

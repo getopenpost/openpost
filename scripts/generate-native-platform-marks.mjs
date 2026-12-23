@@ -23,6 +23,7 @@ const platforms = [
   "slack",
   "telegram",
   "discord",
+  "googlebusiness",
 ];
 const marks = Object.fromEntries(
   await Promise.all(

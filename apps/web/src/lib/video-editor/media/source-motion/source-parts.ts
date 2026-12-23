@@ -13,7 +13,7 @@ export const LOOK_ROWS = 9;
 export interface MotionLook {
 	/** Share of each cell that changed since the sample before. */
 	activity: Float32Array;
-	/** Mean brightness of each cell, from 0 to 1. */
+	/** Mean brightness of each cell, where the middle cell is 0.5. */
 	picture: Float32Array;
 }
 
@@ -157,6 +157,41 @@ export class ActivitySplitter {
 		);
 		return starts.length === 0 ? [from, to] : [from + starts[0]!, from + starts.at(-1)! + run];
 	}
+}
+
+/** Someone standing ready still stops moving; the exercise starts after it. */
+const READY_SECONDS = 5;
+
+/** A clip of `seconds` inside the part, from where the activity gets going. Shorter if the part is. */
+export function clipIn(part: SourcePart, seconds: number): TimeRange {
+	const { settled } = part;
+	const ready = part.pauses.find(
+		(pause) => pause.end > settled.start && pause.start < settled.start + READY_SECONDS
+	);
+	const starts = [ready?.end ?? settled.start, settled.start];
+	// Too little time after settling: begin a little early rather than run into the end.
+	const start =
+		starts.find((candidate) => settled.end - candidate >= seconds) ??
+		Math.max(part.start, settled.end - seconds);
+	return { start, end: Math.min(part.end, start + seconds) };
+}
+
+/** A blip this short, such as a change of light, does not end an empty stretch. */
+const BLIP_SECONDS = 3.5;
+
+/** Stretches of at least `minSeconds` where nobody moves. */
+export function stillStretches(parts: readonly SourcePart[], minSeconds: number): TimeRange[] {
+	const stretches: TimeRange[] = [];
+	let blip = false;
+	for (const { kind, start, end } of parts) {
+		const last = stretches.at(-1);
+		if (kind === 'still') {
+			if (last && (last.end === start || blip)) last.end = end;
+			else stretches.push({ start, end });
+			blip = false;
+		} else blip = !blip && last?.end === start && end - start <= BLIP_SECONDS;
+	}
+	return stretches.filter(({ start, end }) => end - start >= minSeconds);
 }
 
 /**

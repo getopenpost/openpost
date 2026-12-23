@@ -2,43 +2,56 @@
  * Splits a rendered video into segments that several workers compose and encode at once. Each
  * segment starts on a key frame of its own encoder, so the packets join into one stream.
  */
+import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { VideoCodec } from 'mediabunny';
 import { abortError } from '@openpost/editor-shared/abort';
 import { decoderConfigKey } from '../export/instant-sources';
 import type { ExportContainer } from '../export/container-formats';
 import type { ExportPiece, SpliceGroup, SpliceStretch } from '../export/splice-plan';
 import type { Project } from '../project/types';
+import {
+	HD_PIXELS,
+	planEncodedPieces,
+	WARM_UP_FRAMES,
+	WARM_UP_FRAMES_AFTER_COPY,
+	type SegmentPlanContext
+} from './segment-plan';
 
 /** Seconds between key frames. Segments start on one, so joining them keeps the cadence. */
 export const KEY_FRAME_SECONDS = 2;
 const MIN_SEGMENT_SECONDS = 4;
 const MAX_SEGMENT_SECONDS = 10;
-const MAX_WORKERS = 6;
-/** One worker keeps about two cores busy with a software encoder; the rest stays free for the page. */
-const CORES_PER_WORKER = 2.5;
+/**
+ * With in-memory drawing each 1080p software worker keeps roughly 2 cores busy (decode + draw +
+ * encode). Chrome's OpenH264 pool tops out around 8 busy threads on a 16-thread CPU.
+ */
+const CORES_PER_SOFTWARE_WORKER = 2;
+const CORES_PER_HARDWARE_WORKER = 2;
+const MAX_SOFTWARE_WORKERS = 10;
+/** Hardware encoders expose few concurrent sessions and share one media engine. */
+const MAX_HARDWARE_WORKERS = 4;
+const VERY_LOW_MEMORY_GB = 2;
 const LOW_MEMORY_GB = 4;
+/** Browsers without deviceMemory count as this much, and Chromium caps reported values here. */
+const USUAL_MEMORY_GB = 8;
+/** Measured RSS per 1080p render worker (V8 isolate, decoder/encoder buffers, planar frames). */
+const HD_WORKER_MEMORY_MB = 250;
 /** Copying pictures keeps one core busy, so more of these workers fit. Every fourth core stays free. */
 const SPLICING_CORE_SHARE = 0.75;
 const MAX_SPLICING_WORKERS = 12;
 /** Each keeps the decoded and parsed pictures of a group: 250 MB with its code, 2 GB together. */
 const MAX_SPLICING_WORKERS_LESS_MEMORY = 8;
-/** Browsers without this value count as this much, and many report no more than it. */
-const USUAL_MEMORY_GB = 8;
 const SPLICE_SEGMENT_SECONDS = 4;
 /** Finished segments beyond the one each worker has open. Bounds what waits in memory. */
 const EXTRA_LOOKAHEAD = 4;
-/**
- * An encoder's first frames look a little worse while it finds its settings. A segment that
- * continues another encoded one therefore starts this many frames early, so nothing shows where
- * they meet. After copied pictures the coding changes anyway, and only the very first frame would
- * stand out.
- */
-const WARM_UP_FRAMES = 15;
-const WARM_UP_FRAMES_AFTER_COPY = 3;
+/** Hard byte ceiling on compressed packets waiting in memory for earlier segments. */
+const MAX_FINISHED_BYTES = 192 * 1024 * 1024;
 /** A shorter rest joins the segment before it. */
 const MIN_REST_SECONDS = 1;
 /** The streams could not be joined after all. The export starts again without copied pictures. */
 export const SPLICE_FAILED = 'SPLICE_FAILED:';
+
+export type { SegmentPlanContext };
 
 export interface VideoSegment {
 	index: number;
@@ -87,8 +100,17 @@ export interface VideoSegmentJob {
 	totalFrames: number;
 	/** What is copied and what is encoded. Everything is encoded without it. */
 	pieces?: readonly ExportPiece[];
+	/** Probed media metadata (keyframe timestamps, dimensions) for decode-aware segment cuts. */
+	media?: readonly MediaMetadata[];
 	signal?: AbortSignal;
 	onProgress: (framesDone: number) => void;
+}
+
+export interface SegmentWorkerOptions {
+	width?: number;
+	height?: number;
+	/** True when the browser offers hardware-accelerated encoding for this export. */
+	hardware?: boolean;
 }
 
 export interface SegmentWorkerLimits {
@@ -96,6 +118,8 @@ export interface SegmentWorkerLimits {
 	total: number;
 	/** How many of them may encode at the same time. */
 	encoding: number;
+	/** Relative core slot weight of one encoding worker against one copying worker. */
+	encodingWeight?: number;
 }
 
 /** Encodes a video away from the page and yields its segments in order. */
@@ -118,33 +142,66 @@ export type OpenSegmentWorker = (
 	onEvent: (event: SegmentWorkerEvent) => void
 ) => SegmentWorker;
 
-const isLowMemory = (memoryGb: number | undefined): boolean =>
-	memoryGb !== undefined && memoryGb <= LOW_MEMORY_GB;
+const pixelScale = (width?: number, height?: number): number => {
+	const pixels = width && height && width > 0 && height > 0 ? width * height : HD_PIXELS;
+	return Math.max(1, pixels / HD_PIXELS);
+};
 
-/** How many workers may encode at once. */
-export function segmentWorkerCount(cores: number, memoryGb: number | undefined): number {
-	const limit = isLowMemory(memoryGb) ? 2 : MAX_WORKERS;
-	return Math.max(1, Math.min(limit, Math.floor(cores / CORES_PER_WORKER)));
+/** Encoder reference pools grow slightly faster than pixels (~250 MB at 1080p, ~1.4 GB at 4K). */
+function encodingWorkerMemoryMb(width?: number, height?: number): number {
+	return HD_WORKER_MEMORY_MB * Math.pow(pixelScale(width, height), 1.25);
+}
+
+/** Tab memory budget reserved for segment workers across reported deviceMemory tiers. */
+function workerMemoryBudgetMb(memoryGb: number | undefined): number {
+	if (memoryGb !== undefined && memoryGb <= VERY_LOW_MEMORY_GB) return 300;
+	if (memoryGb !== undefined && memoryGb <= LOW_MEMORY_GB) return 600;
+	if (memoryGb === undefined || memoryGb <= USUAL_MEMORY_GB) return 2900;
+	return Math.min(6000, memoryGb * 360);
+}
+
+/** How many workers may encode at once, bounded by CPU threads, encoder scaling, and RAM. */
+export function segmentWorkerCount(
+	cores: number,
+	memoryGb: number | undefined,
+	options: SegmentWorkerOptions = {}
+): number {
+	const safeCores = Math.max(1, Math.floor(Number.isFinite(cores) ? cores : 1));
+	const hardware = options.hardware === true;
+	const perWorkerCores = hardware ? CORES_PER_HARDWARE_WORKER : CORES_PER_SOFTWARE_WORKER;
+	const maxByCodec = hardware ? MAX_HARDWARE_WORKERS : MAX_SOFTWARE_WORKERS;
+	const byCores = Math.min(maxByCodec, Math.floor(safeCores / perWorkerCores));
+	const byMemory = Math.floor(
+		workerMemoryBudgetMb(memoryGb) / encodingWorkerMemoryMb(options.width, options.height)
+	);
+	return Math.max(1, Math.min(byCores, byMemory));
 }
 
 /** More workers than encoders when some of them copy pictures. */
 export function segmentWorkerLimits(
 	cores: number,
 	memoryGb: number | undefined,
-	copies: boolean
+	copies: boolean,
+	options: SegmentWorkerOptions = {}
 ): SegmentWorkerLimits {
-	const encoding = segmentWorkerCount(cores, memoryGb);
-	if (!copies) return { total: encoding, encoding };
-	const usual =
+	const hardware = options.hardware === true;
+	const encoding = segmentWorkerCount(cores, memoryGb, options);
+	const encodingWeight = hardware ? 1 : CORES_PER_SOFTWARE_WORKER;
+	if (!copies) return { total: encoding, encoding, encodingWeight };
+	const safeCores = Math.max(1, Math.floor(Number.isFinite(cores) ? cores : 1));
+	const scale = pixelScale(options.width, options.height);
+	const copyMemoryMb = HD_WORKER_MEMORY_MB * scale;
+	const capByMemory = Math.floor(workerMemoryBudgetMb(memoryGb) / copyMemoryMb);
+	const usualCap =
 		(memoryGb ?? USUAL_MEMORY_GB) > USUAL_MEMORY_GB
 			? MAX_SPLICING_WORKERS
 			: MAX_SPLICING_WORKERS_LESS_MEMORY;
-	const limit = isLowMemory(memoryGb) ? 2 : usual;
-	const copying = Math.min(limit, Math.floor(cores * SPLICING_CORE_SHARE));
-	return { total: Math.max(encoding, copying), encoding };
+	const limit = Math.max(1, Math.min(usualCap, capByMemory));
+	const copying = Math.min(limit, Math.floor(safeCores * SPLICING_CORE_SHARE));
+	return { total: Math.max(encoding, copying), encoding, encodingWeight };
 }
 
-/** Whole key-frame intervals. Short videos get shorter segments, so every worker has some to do. */
+/** Whole key-frame intervals used when no timeline context is available. */
 function encodedSegmentSeconds(seconds: number, workers: number): number {
 	if (workers === 1) return MAX_SEGMENT_SECONDS;
 	const share = Math.ceil(seconds / (workers * 2) / KEY_FRAME_SECONDS) * KEY_FRAME_SECONDS;
@@ -171,38 +228,95 @@ function cutSplice(
 	return cuts.map(({ groups, ...frames }) => ({ ...frames, splice: { ...splice, groups } }));
 }
 
-/** Cut what is encoded at key-frame times, and what is copied at the source's key frames. */
-export function planVideoSegments(
+interface PlannedVideoSegments {
+	segments: VideoSegment[];
+	workCosts: number[];
+}
+
+function buildPlanWithCosts(
 	pieces: readonly ExportPiece[],
 	fps: number,
-	encodingWorkers: number
-): VideoSegment[] {
+	encodingWorkers: number,
+	context?: SegmentPlanContext
+): PlannedVideoSegments {
+	const encodedByPiece = context
+		? planEncodedPieces(pieces, encodingWorkers, KEY_FRAME_SECONDS, context)
+		: null;
 	const encodedFrames = pieces.reduce(
 		(total, piece) => total + (piece.splice ? 0 : piece.frameCount),
 		0
 	);
-	const seconds = encodedSegmentSeconds(encodedFrames / fps, encodingWorkers);
-	const segments: Array<Omit<VideoSegment, 'index'>> = [];
-	for (const { splice, ...piece } of pieces) {
-		if (splice) {
-			segments.push(...cutSplice({ ...piece, splice }, fps));
+	const fallbackSeconds = encodedSegmentSeconds(encodedFrames / fps, encodingWorkers);
+	const maxWarmUp = Math.max(0, Math.floor(KEY_FRAME_SECONDS * fps) - 1);
+
+	const segments: VideoSegment[] = [];
+	const workCosts: number[] = [];
+
+	for (const piece of pieces) {
+		if (piece.frameCount <= 0) continue;
+		if (piece.splice) {
+			for (const slice of cutSplice({ ...piece, splice: piece.splice }, fps)) {
+				segments.push({ index: segments.length, ...slice });
+				// Copying is much faster than encoding, so give it lower scheduling weight.
+				workCosts.push(slice.frameCount * 0.1);
+			}
+			continue;
+		}
+		const planned = encodedByPiece?.get(piece);
+		if (planned) {
+			for (const entry of planned) {
+				segments.push({
+					index: segments.length,
+					firstFrame: entry.firstFrame,
+					frameCount: entry.frameCount,
+					warmUpFrames: entry.warmUpFrames
+				});
+				workCosts.push(entry.workCost);
+			}
 			continue;
 		}
 		const end = piece.firstFrame + piece.frameCount;
 		let firstFrame = piece.firstFrame;
 		for (let cut = 1; firstFrame < end; cut++) {
 			// The first frame at or after a key-frame time, also when the rate is fractional.
-			let next = piece.firstFrame + Math.ceil(cut * seconds * fps - 1e-6);
+			let next = piece.firstFrame + Math.ceil(cut * fallbackSeconds * fps - 1e-6);
 			if (next + MIN_REST_SECONDS * fps > end) next = end;
-			segments.push({
+			const warmUp = Math.min(
 				firstFrame,
-				frameCount: next - firstFrame,
-				warmUpFrames: Math.min(firstFrame, cut === 1 ? WARM_UP_FRAMES_AFTER_COPY : WARM_UP_FRAMES)
+				maxWarmUp,
+				cut === 1 ? WARM_UP_FRAMES_AFTER_COPY : WARM_UP_FRAMES
+			);
+			const frameCount = next - firstFrame;
+			segments.push({
+				index: segments.length,
+				firstFrame,
+				frameCount,
+				warmUpFrames: warmUp
 			});
+			workCosts.push(frameCount + warmUp);
 			firstFrame = next;
 		}
 	}
-	return segments.map((segment, index) => ({ index, ...segment }));
+	return { segments, workCosts };
+}
+
+/**
+ * Cut encoded pieces at low-waste boundaries (clip cuts and source key frames when timeline
+ * context is given, otherwise key-frame intervals) and copied pieces at source key frames.
+ */
+export function planVideoSegments(
+	pieces: readonly ExportPiece[],
+	fps: number,
+	encodingWorkers: number,
+	context?: SegmentPlanContext
+): VideoSegment[] {
+	return buildPlanWithCosts(pieces, fps, encodingWorkers, context).segments;
+}
+
+function segmentPacketBytes(segment: EncodedVideoSegment): number {
+	let bytes = 0;
+	for (const packet of segment.packets) bytes += packet.data.byteLength;
+	return bytes;
 }
 
 /**
@@ -214,10 +328,23 @@ export async function* encodeSegmentsInWorkers(
 	limits: SegmentWorkerLimits,
 	openWorker: OpenSegmentWorker
 ): AsyncGenerator<EncodedVideoSegment> {
-	const segments = planVideoSegments(
+	const hasTimeline = Boolean(job.project.timeline?.items?.length);
+	const context: SegmentPlanContext | undefined =
+		hasTimeline || job.media?.length
+			? {
+					project: job.project,
+					media: job.media,
+					startFrame: job.settings.startFrame,
+					width: job.settings.width,
+					height: job.settings.height,
+					bitrate: job.settings.bitrate
+				}
+			: undefined;
+	const { segments, workCosts } = buildPlanWithCosts(
 		job.pieces ?? [{ firstFrame: 0, frameCount: job.totalFrames }],
 		job.project.metadata.fps,
-		limits.encoding
+		limits.encoding,
+		context
 	);
 	const workerCount = Math.min(limits.total, segments.length);
 	const waiting = [...segments];
@@ -226,8 +353,10 @@ export async function* encodeSegmentsInWorkers(
 	const ready = new Set<SegmentWorker>();
 	// Finished segments wait in memory for the ones before them.
 	const lookahead = workerCount + Math.min(workerCount, EXTRA_LOOKAHEAD);
-	const capacity = Math.max(limits.total, limits.encoding * CORES_PER_WORKER);
+	const encodingWeight = limits.encodingWeight ?? CORES_PER_SOFTWARE_WORKER;
+	const capacity = Math.max(limits.total, limits.encoding * encodingWeight);
 	let written = 0;
+	let finishedBytes = 0;
 	let framesDone = 0;
 	let reported = 0;
 	let failure: Error | null = null;
@@ -237,7 +366,11 @@ export async function* encodeSegmentsInWorkers(
 		failure ??= error;
 		wake();
 	};
-	/** The next segment the computer has room for. An encoder takes the place of several copiers. */
+	/**
+	 * Next segment the computer has room for. Keeps the head-of-line segment moving so memory
+	 * drains steadily, and otherwise starts the most expensive waiting segment first to balance
+	 * the finish.
+	 */
 	const takeNext = (): VideoSegment | null => {
 		let encoding = 0;
 		let copying = 0;
@@ -247,10 +380,38 @@ export async function* encodeSegmentsInWorkers(
 		}
 		const fits = ({ splice }: VideoSegment): boolean =>
 			splice
-				? encoding * CORES_PER_WORKER + copying + 1 <= capacity
-				: encoding < limits.encoding && (encoding + 1) * CORES_PER_WORKER + copying <= capacity;
-		const at = waiting.findIndex((segment) => segment.index < written + lookahead && fits(segment));
-		return at < 0 ? null : waiting.splice(at, 1)[0]!;
+				? encoding * encodingWeight + copying + 1 <= capacity
+				: encoding < limits.encoding && (encoding + 1) * encodingWeight + copying <= capacity;
+		const bytePressure = finishedBytes >= MAX_FINISHED_BYTES;
+		const queuePressure = finished.size >= Math.max(1, lookahead - workerCount);
+		let bestPos = -1;
+		let bestCost = -1;
+		for (let i = 0; i < waiting.length; i++) {
+			const segment = waiting[i]!;
+			if (segment.index >= written + lookahead) continue;
+			if (bytePressure && segment.index !== written) continue;
+			if (!fits(segment)) continue;
+			// Head-of-line always goes first so finished segments can yield promptly.
+			if (segment.index === written) {
+				bestPos = i;
+				break;
+			}
+			// When the lookahead buffer is filling up, clear the earliest gap first.
+			if (queuePressure) {
+				if (bestPos < 0 || segment.index < waiting[bestPos]!.index) bestPos = i;
+				continue;
+			}
+			const cost = workCosts[segment.index] ?? segment.frameCount;
+			if (
+				bestPos < 0 ||
+				cost > bestCost ||
+				(cost === bestCost && segment.index < waiting[bestPos]!.index)
+			) {
+				bestPos = i;
+				bestCost = cost;
+			}
+		}
+		return bestPos < 0 ? null : waiting.splice(bestPos, 1)[0]!;
 	};
 	const assign = (): void => {
 		for (const worker of ready) {
@@ -296,6 +457,7 @@ export async function* encodeSegmentsInWorkers(
 		}
 		if (event.type === 'segment-encoded') {
 			finished.set(event.segment.index, event.segment);
+			finishedBytes += segmentPacketBytes(event.segment);
 			workers.set(worker, { segment: null, frames: 0 });
 		}
 		ready.add(worker);
@@ -320,6 +482,7 @@ export async function* encodeSegmentsInWorkers(
 			if (failure) throw failure;
 			const segment = finished.get(index)!;
 			finished.delete(index);
+			finishedBytes -= segmentPacketBytes(segment);
 			// One header describes the whole file, so encoders that disagree cannot share it.
 			const config = decoderConfigKey(segment.decoderConfig);
 			stream ??= config;

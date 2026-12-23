@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Project } from '../project/types';
+import type { MediaMetadata } from '@openpost/editor-shared/media';
+import type { ExportPiece, SpliceGroup } from '../export/splice-plan';
+import type { Project, TimelineItem, TimelineTrack, TimelineTransition } from '../project/types';
+import { frameToSourceSeconds } from './render-plan';
 import {
 	encodeSegmentsInWorkers,
+	KEY_FRAME_SECONDS,
 	planVideoSegments,
 	segmentWorkerCount,
 	segmentWorkerLimits,
@@ -11,6 +15,11 @@ import {
 	type VideoSegment,
 	type VideoSegmentJob
 } from './render-segments';
+import {
+	WARM_UP_FRAMES,
+	WARM_UP_FRAMES_AFTER_COPY,
+	WARM_UP_FRAMES_AFTER_CUT
+} from './segment-plan';
 
 class FakeWorker {
 	asked: VideoSegment[] = [];
@@ -22,14 +31,144 @@ class FakeWorker {
 	terminate(): void {
 		this.terminated = true;
 	}
-	finish(codec = 'avc1'): void {
+	finish(codec = 'avc1', packetBytes = 0): void {
 		const { index } = this.asked.at(-1)!;
-		this.emit({ type: 'segment-encoded', segment: encoded(index, codec) });
+		this.emit({ type: 'segment-encoded', segment: encoded(index, codec, packetBytes) });
 	}
 }
 
-function encoded(index: number, codec = 'avc1'): EncodedVideoSegment {
-	return { index, encodedFrames: 0, decoderConfig: { codec }, packets: [] };
+function encoded(index: number, codec = 'avc1', packetBytes = 0): EncodedVideoSegment {
+	return {
+		index,
+		encodedFrames: 0,
+		decoderConfig: { codec },
+		packets:
+			packetBytes > 0
+				? [{ data: new Uint8Array(packetBytes), type: 'key', timestamp: index, duration: 1 }]
+				: []
+	};
+}
+
+function makeTrack(id: string, order: number, visible = true): TimelineTrack {
+	return {
+		id,
+		name: id,
+		kind: 'video',
+		order,
+		height: 80,
+		visible,
+		locked: false,
+		muted: false,
+		solo: false
+	};
+}
+
+function makeMedia(
+	id: string,
+	{
+		width = 1920,
+		height = 1080,
+		fps = 30,
+		duration = 120,
+		keyframeTimestamps,
+		gopInterval
+	}: {
+		width?: number;
+		height?: number;
+		fps?: number;
+		duration?: number;
+		keyframeTimestamps?: number[];
+		gopInterval?: number;
+	} = {}
+): MediaMetadata {
+	return {
+		id,
+		storageType: 'cloud',
+		fileName: `${id}.mp4`,
+		fileSize: 1_000_000,
+		mimeType: 'video/mp4',
+		duration,
+		width,
+		height,
+		fps,
+		bitrate: 10_000_000,
+		codec: 'avc',
+		keyframeTimestamps,
+		gopInterval,
+		tags: ['video']
+	};
+}
+
+function makeProject({
+	fps = 30,
+	width = 1920,
+	height = 1080,
+	duration = 40,
+	tracks = [makeTrack('v0', 0)],
+	items = [],
+	transitions = []
+}: {
+	fps?: number;
+	width?: number;
+	height?: number;
+	duration?: number;
+	tracks?: TimelineTrack[];
+	items?: TimelineItem[];
+	transitions?: TimelineTransition[];
+}): Project {
+	return {
+		id: 'p',
+		name: 'Project',
+		description: '',
+		createdAt: 0,
+		updatedAt: 0,
+		duration,
+		metadata: { width, height, fps },
+		timeline: { tracks, items, transitions }
+	};
+}
+
+function makeVideoItem(
+	id: string,
+	{
+		trackId = 'v0',
+		mediaId = 'm0',
+		from,
+		durationInFrames,
+		sourceStart = 0,
+		sourceFps = 30,
+		sourceWidth = 1920,
+		sourceHeight = 1080,
+		speed,
+		isReversed
+	}: {
+		trackId?: string;
+		mediaId?: string;
+		from: number;
+		durationInFrames: number;
+		sourceStart?: number;
+		sourceFps?: number;
+		sourceWidth?: number;
+		sourceHeight?: number;
+		speed?: number;
+		isReversed?: boolean;
+	}
+): TimelineItem {
+	return {
+		id,
+		type: 'video',
+		trackId,
+		mediaId,
+		from,
+		durationInFrames,
+		label: id,
+		sourceStart,
+		sourceFps,
+		sourceWidth,
+		sourceHeight,
+		speed,
+		isReversed
+	};
 }
 
 function start(seconds: number, workerCount: number, signal?: AbortSignal) {
@@ -80,6 +219,17 @@ function start(seconds: number, workerCount: number, signal?: AbortSignal) {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** Deterministic Mulberry32 PRNG for reproducible random timeline coverage tests. */
+function mulberry32(seed: number): () => number {
+	let state = seed >>> 0;
+	return () => {
+		state = (state + 0x6d2b79f5) >>> 0;
+		let t = Math.imul(state ^ (state >>> 15), 1 | state);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
 describe('video segments', () => {
 	it.each([
 		{ frames: 450, fps: 30, workers: 4 },
@@ -103,16 +253,402 @@ describe('video segments', () => {
 		expect(planVideoSegments([{ firstFrame: 0, frameCount: 15 * 30 }], 30, 4)).toHaveLength(4);
 	});
 
-	it('leaves cores and memory free on small computers', () => {
-		expect(segmentWorkerCount(4, 8)).toBe(1);
+	it('scales worker counts across core counts, encoder type, memory tiers, and 4K', () => {
+		// Software 1080p across 4, 8, 12, 16, 24, 32 threads on 8 GB / unknown memory.
+		expect(segmentWorkerCount(4, 8)).toBe(2);
+		expect(segmentWorkerCount(8, 8)).toBe(4);
+		expect(segmentWorkerCount(12, 8)).toBe(6);
+		expect(segmentWorkerCount(16, 8)).toBe(8);
+		expect(segmentWorkerCount(24, 8)).toBe(10);
+		expect(segmentWorkerCount(32, undefined)).toBe(10);
+
+		// Low memory bounds workers regardless of core count.
 		expect(segmentWorkerCount(16, 4)).toBe(2);
-		expect(segmentWorkerCount(8, 8)).toBe(3);
-		expect(segmentWorkerCount(32, undefined)).toBe(6);
+		expect(segmentWorkerCount(16, 2)).toBe(1);
+
+		// Hardware encoders cap concurrent sessions even on many-core CPUs.
+		expect(segmentWorkerCount(4, 8, { hardware: true })).toBe(2);
+		expect(segmentWorkerCount(8, 8, { hardware: true })).toBe(4);
+		expect(segmentWorkerCount(16, 8, { hardware: true })).toBe(4);
+		expect(segmentWorkerCount(32, 16, { hardware: true })).toBe(4);
+
+		// 4K output (~1.4 GB per worker) stays bounded by RAM on 4/8/16 GB machines.
+		const uhd = { width: 3840, height: 2160 };
+		expect(segmentWorkerCount(16, 4, uhd)).toBe(1);
+		expect(segmentWorkerCount(16, 8, uhd)).toBe(2);
+		expect(segmentWorkerCount(16, 16, uhd)).toBe(4);
+		expect(segmentWorkerCount(16, 8, { ...uhd, hardware: true })).toBe(2);
 	});
 
-	it('opens copying workers for the memory there is', () => {
+	it('opens copying workers for the memory and resolution there is', () => {
 		const copying = (memoryGb?: number) => segmentWorkerLimits(16, memoryGb, true).total;
-		expect([4, 8, undefined, 16].map(copying)).toEqual([2, 8, 8, 12]);
+		expect([2, 4, 8, undefined, 16].map(copying)).toEqual([1, 2, 8, 8, 12]);
+
+		// Hardware encoding leaves CPU slots for concurrent copying workers.
+		const hwMixed = segmentWorkerLimits(16, 8, true, { hardware: true });
+		expect(hwMixed.encoding).toBe(4);
+		expect(hwMixed.total).toBe(8);
+		expect(hwMixed.encodingWeight).toBe(1);
+
+		// 4K copying also respects memory limits.
+		const uhdMixed = segmentWorkerLimits(16, 8, true, { width: 3840, height: 2160 });
+		expect(uhdMixed.encoding).toBe(2);
+		expect(uhdMixed.total).toBeLessThanOrEqual(3);
+	});
+
+	it('prefers clip cuts with zero warm-up and aligns mid-clip cuts to source key frames', () => {
+		const fps = 30;
+		const keyframes = Array.from({ length: 30 }, (_, i) => i * 2);
+		const media = [makeMedia('m0', { fps, keyframeTimestamps: keyframes })];
+		// Four 10-second clips, each starting off a keyframe.
+		const items = [0, 1, 2, 3].map((i) =>
+			makeVideoItem(`c${i}`, {
+				from: i * 300,
+				durationInFrames: 300,
+				sourceStart: Math.round((1.3 + i * 13) * fps),
+				sourceFps: fps
+			})
+		);
+		const project = makeProject({ fps, duration: 40, items });
+		const segments = planVideoSegments([{ firstFrame: 0, frameCount: 1200 }], fps, 8, {
+			project,
+			media,
+			startFrame: 0,
+			bitrate: 12_000_000
+		});
+
+		expect(segments).toHaveLength(8);
+		const starts = segments.map((s) => s.firstFrame);
+		// Every clip boundary (300, 600, 900) is chosen as a segment start with zero warm-up.
+		for (const cut of [300, 600, 900]) {
+			const seg = segments.find((s) => s.firstFrame === cut);
+			expect(seg).toBeDefined();
+			expect(seg!.warmUpFrames).toBe(WARM_UP_FRAMES_AFTER_CUT);
+		}
+		// Every mid-clip segment starts decoding at or right after a source key frame.
+		for (const seg of segments) {
+			if (seg.firstFrame === 0 || [300, 600, 900].includes(seg.firstFrame)) continue;
+			expect(seg.warmUpFrames).toBe(WARM_UP_FRAMES);
+			const decodeStart = seg.firstFrame - seg.warmUpFrames!;
+			const clip = items.find(
+				(item) => decodeStart >= item.from && decodeStart < item.from + item.durationInFrames
+			)!;
+			const srcTime = frameToSourceSeconds(clip, decodeStart, fps);
+			const prevKf = keyframes.filter((t) => t <= srcTime + 1e-6).at(-1)!;
+			expect(srcTime - prevKf).toBeLessThan(1 / fps + 1e-6);
+		}
+		expect(starts[0]).toBe(0);
+	});
+
+	it('keeps warm-up across transitions and mid-clip boundaries after copied stretches', () => {
+		const fps = 30;
+		const keyframes = Array.from({ length: 30 }, (_, i) => i * 2);
+		const media = [makeMedia('m0', { fps, keyframeTimestamps: keyframes })];
+		const items = [
+			makeVideoItem('a', { from: 0, durationInFrames: 240, sourceStart: 0 }),
+			makeVideoItem('b', { from: 240, durationInFrames: 240, sourceStart: 300 })
+		];
+		const transitions: TimelineTransition[] = [
+			{ id: 't1', type: 'crossfade', fromItemId: 'a', toItemId: 'b', durationInFrames: 18 }
+		];
+		const project = makeProject({ fps, duration: 16, items, transitions });
+
+		// A dissolve spans frame 240, so starting an encoded piece there must keep warm-up.
+		const withDissolve = planVideoSegments(
+			[
+				{
+					firstFrame: 0,
+					frameCount: 240,
+					splice: {
+						itemId: 'a',
+						mediaId: 'm0',
+						input: 1,
+						groups: [{ start: 0, advances: Array(240).fill(true) }]
+					}
+				},
+				{ firstFrame: 240, frameCount: 240 }
+			],
+			fps,
+			2,
+			{ project, media, startFrame: 0 }
+		);
+		const afterCopy = withDissolve.find((s) => s.firstFrame === 240)!;
+		expect(afterCopy.warmUpFrames).toBe(WARM_UP_FRAMES_AFTER_COPY);
+
+		// Mid-clip encoded piece after a copied stretch also keeps WARM_UP_FRAMES_AFTER_COPY.
+		const singleClipProject = makeProject({
+			fps,
+			duration: 10,
+			items: [makeVideoItem('only', { from: 0, durationInFrames: 300, sourceStart: 0 })]
+		});
+		const midCopy = planVideoSegments(
+			[
+				{
+					firstFrame: 0,
+					frameCount: 120,
+					splice: {
+						itemId: 'only',
+						mediaId: 'm0',
+						input: 1,
+						groups: [{ start: 0, advances: Array(120).fill(true) }]
+					}
+				},
+				{ firstFrame: 120, frameCount: 180 }
+			],
+			fps,
+			2,
+			{ project: singleClipProject, media, startFrame: 0 }
+		);
+		expect(midCopy.find((s) => s.firstFrame === 120)!.warmUpFrames).toBe(WARM_UP_FRAMES_AFTER_COPY);
+	});
+
+	it('weighs stacked clips by pixel count so a 1440p long-GOP layer drives keyframe alignment', () => {
+		const fps = 30;
+		const screenKfs = Array.from({ length: 12 }, (_, i) => i * 4); // 4s GOP, 2560x1440
+		const camKfs = Array.from({ length: 60 }, (_, i) => i * 1.02); // ~1s GOP, 1920x1080
+		const media = [
+			makeMedia('screen', { width: 2560, height: 1440, fps, keyframeTimestamps: screenKfs }),
+			makeMedia('cam', { width: 1920, height: 1080, fps, keyframeTimestamps: camKfs })
+		];
+		const items = [
+			makeVideoItem('screen', {
+				trackId: 'v1',
+				mediaId: 'screen',
+				from: 0,
+				durationInFrames: 1140,
+				sourceStart: 6,
+				sourceWidth: 2560,
+				sourceHeight: 1440
+			}),
+			makeVideoItem('cam', {
+				trackId: 'v0',
+				mediaId: 'cam',
+				from: 0,
+				durationInFrames: 1140,
+				sourceStart: 600,
+				sourceWidth: 1920,
+				sourceHeight: 1080
+			})
+		];
+		const project = makeProject({
+			fps,
+			duration: 38,
+			tracks: [makeTrack('v0', 0), makeTrack('v1', 1)],
+			items
+		});
+		const segments = planVideoSegments([{ firstFrame: 0, frameCount: 1140 }], fps, 8, {
+			project,
+			media,
+			startFrame: 0,
+			bitrate: 10_000_000
+		});
+		// Every interior split stays within a couple of frames of a 4s 1440p keyframe (shifting
+		// slightly only when doing so also lands on a 1080p keyframe and cuts combined seek waste).
+		expect(segments.length).toBeGreaterThanOrEqual(5);
+		let totalScreenSeekFrames = 0;
+		for (const seg of segments.slice(1)) {
+			const decodeStart = seg.firstFrame - (seg.warmUpFrames ?? 0);
+			const srcTime = frameToSourceSeconds(items[0]!, decodeStart, fps);
+			const prevKf = screenKfs.filter((t) => t <= srcTime + 1e-6).at(-1)!;
+			const gapFrames = (srcTime - prevKf) * fps;
+			expect(gapFrames).toBeLessThan(8);
+			totalScreenSeekFrames += gapFrames;
+		}
+		// Unaligned 4s splits would waste >900 1440p frames; pixel-weighted alignment wastes almost none.
+		expect(totalScreenSeekFrames).toBeLessThan(30);
+	});
+
+	it('falls back cleanly when keyframe metadata is missing or sparse and cuts long tails smaller', () => {
+		const fps = 30;
+		// Sparse keyframes (30s apart) on a 180s timeline.
+		const media = [makeMedia('sparse', { fps, duration: 200, keyframeTimestamps: [0, 30, 60] })];
+		const items = [
+			makeVideoItem('long', { mediaId: 'sparse', from: 0, durationInFrames: 180 * fps })
+		];
+		const project = makeProject({ fps, duration: 180, items });
+		const segments = planVideoSegments([{ firstFrame: 0, frameCount: 180 * fps }], fps, 8, {
+			project,
+			media,
+			startFrame: 0,
+			bitrate: 16_000_000
+		});
+		// Long body runs keep split count low while tail segments shrink for a balanced finish.
+		expect(segments.length).toBeLessThan(20);
+		const firstDuration = segments[0]!.frameCount / fps;
+		const lastDuration = segments.at(-1)!.frameCount / fps;
+		expect(firstDuration).toBeGreaterThan(10);
+		expect(lastDuration).toBeLessThan(firstDuration);
+	});
+
+	it('covers every frame exactly once in order across 120 random timelines', () => {
+		const rng = mulberry32(0x5eed1234);
+		const fpsChoices = [24, 25, 30_000 / 1001, 30, 50, 60];
+
+		for (let trial = 0; trial < 120; trial++) {
+			const fps = fpsChoices[Math.floor(rng() * fpsChoices.length)]!;
+			const totalFrames = 1 + Math.floor(rng() * Math.round(fps * 120));
+			const startFrame = Math.floor(rng() * 120);
+			const workers = 1 + Math.floor(rng() * 10);
+			const trackCount = 1 + Math.floor(rng() * 3);
+			const tracks = Array.from({ length: trackCount }, (_, order) =>
+				makeTrack(`v${order}`, order, order === 0 || rng() > 0.15)
+			);
+
+			const mediaCount = 1 + Math.floor(rng() * 4);
+			const media: MediaMetadata[] = [];
+			for (let m = 0; m < mediaCount; m++) {
+				const kfMode = Math.floor(rng() * 4);
+				let kfs: number[] | undefined;
+				if (kfMode === 0) {
+					const gop = 0.5 + rng() * 6;
+					kfs = Array.from({ length: Math.ceil(300 / gop) }, (_, i) => i * gop);
+				} else if (kfMode === 1) {
+					kfs = undefined; // missing metadata
+				} else if (kfMode === 2) {
+					kfs = [0, 45]; // sparse metadata
+				} else {
+					kfs = [10, 0, 5, Number.NaN, -1, 5]; // messy unsorted metadata
+				}
+				const is4k = rng() < 0.25;
+				media.push(
+					makeMedia(`m${m}`, {
+						width: is4k ? 3840 : 1920,
+						height: is4k ? 2160 : 1080,
+						fps: rng() < 0.3 ? 353 / 12 : fps,
+						duration: 300,
+						keyframeTimestamps: kfs
+					})
+				);
+			}
+
+			const items: TimelineItem[] = [];
+			const transitions: TimelineTransition[] = [];
+			for (let t = 0; t < trackCount; t++) {
+				let cursor = startFrame;
+				const endLimit = startFrame + totalFrames;
+				let prevItem: TimelineItem | null = null;
+				while (cursor < endLimit) {
+					if (rng() < 0.15) {
+						cursor += 1 + Math.floor(rng() * Math.round(fps * 2));
+						prevItem = null;
+						continue;
+					}
+					const dur = Math.min(endLimit - cursor, 1 + Math.floor(rng() * Math.round(fps * 18)));
+					const kind = rng();
+					let item: TimelineItem;
+					if (kind < 0.7) {
+						const mId = `m${Math.floor(rng() * mediaCount)}`;
+						const m = media.find((x) => x.id === mId)!;
+						item = makeVideoItem(`it-${t}-${items.length}`, {
+							trackId: `v${t}`,
+							mediaId: mId,
+							from: cursor,
+							durationInFrames: dur,
+							sourceStart: Math.floor(rng() * 600),
+							sourceFps: m.fps,
+							sourceWidth: m.width,
+							sourceHeight: m.height,
+							speed: rng() < 0.15 ? 0.5 + rng() * 1.5 : 1,
+							isReversed: rng() < 0.1
+						});
+					} else if (kind < 0.85) {
+						item = {
+							id: `it-${t}-${items.length}`,
+							type: 'image',
+							trackId: `v${t}`,
+							mediaId: 'img',
+							from: cursor,
+							durationInFrames: dur,
+							label: 'img'
+						};
+					} else {
+						item = {
+							id: `it-${t}-${items.length}`,
+							type: 'text',
+							trackId: `v${t}`,
+							from: cursor,
+							durationInFrames: dur,
+							label: 'txt',
+							text: 'caption'
+						};
+					}
+					items.push(item);
+					if (prevItem && prevItem.type === 'video' && item.type === 'video' && rng() < 0.2) {
+						transitions.push({
+							id: `tr-${transitions.length}`,
+							type: 'crossfade',
+							fromItemId: prevItem.id,
+							toItemId: item.id,
+							durationInFrames: Math.min(
+								18,
+								Math.floor(dur / 2),
+								Math.floor(prevItem.durationInFrames / 2)
+							)
+						});
+					}
+					prevItem = item;
+					cursor += dur;
+				}
+			}
+
+			// Build random mixed copy + encode pieces covering [0, totalFrames).
+			const pieces: ExportPiece[] = [];
+			let pos = 0;
+			while (pos < totalFrames) {
+				const rem = totalFrames - pos;
+				const len = rem <= 30 ? rem : Math.min(rem, 1 + Math.floor(rng() * Math.round(fps * 25)));
+				if (rng() < 0.3 && len >= 30) {
+					const groups: SpliceGroup[] = [];
+					let left = len;
+					let g = 0;
+					while (left > 0) {
+						const gLen = Math.min(left, 30);
+						groups.push({ start: g++, advances: Array(gLen).fill(true) });
+						left -= gLen;
+					}
+					pieces.push({
+						firstFrame: pos,
+						frameCount: len,
+						splice: { itemId: 's', mediaId: 'm0', input: 1, groups }
+					});
+				} else {
+					pieces.push({ firstFrame: pos, frameCount: len });
+				}
+				pos += len;
+			}
+
+			const project = makeProject({
+				fps,
+				duration: (startFrame + totalFrames) / fps,
+				tracks,
+				items,
+				transitions
+			});
+			const segments = planVideoSegments(pieces, fps, workers, {
+				project,
+				media,
+				startFrame,
+				bitrate: 10_000_000
+			});
+
+			let expectedNext = 0;
+			for (let idx = 0; idx < segments.length; idx++) {
+				const seg = segments[idx]!;
+				expect(seg.index).toBe(idx);
+				expect(seg.firstFrame).toBe(expectedNext);
+				expect(seg.frameCount).toBeGreaterThan(0);
+				expect(Number.isInteger(seg.firstFrame)).toBe(true);
+				expect(Number.isInteger(seg.frameCount)).toBe(true);
+				if (!seg.splice) {
+					const wu = seg.warmUpFrames ?? 0;
+					expect(wu).toBeGreaterThanOrEqual(0);
+					expect(wu).toBeLessThanOrEqual(seg.firstFrame);
+					expect(wu).toBeLessThan(KEY_FRAME_SECONDS * fps);
+				}
+				expectedNext += seg.frameCount;
+			}
+			expect(expectedNext).toBe(totalFrames);
+		}
 	});
 
 	it('writes segments in order and does not run far ahead of an unfinished one', async () => {
@@ -138,6 +674,101 @@ describe('video segments', () => {
 		await done;
 		expect(written).toEqual([...Array(20).keys()]);
 		expect(workers.every((worker) => worker.terminated)).toBe(true);
+	});
+
+	it('dispatches long expensive segments before short ones while keeping head-of-line moving', async () => {
+		const fps = 30;
+		const project = makeProject({
+			fps,
+			duration: 24,
+			items: [
+				makeVideoItem('short0', { from: 0, durationInFrames: 60 }),
+				makeVideoItem('short1', { from: 60, durationInFrames: 60 }),
+				makeVideoItem('long2', { from: 120, durationInFrames: 300 }),
+				makeVideoItem('long3', { from: 420, durationInFrames: 300 })
+			]
+		});
+		const pieces: ExportPiece[] = [
+			{ firstFrame: 0, frameCount: 60 },
+			{ firstFrame: 60, frameCount: 60 },
+			{ firstFrame: 120, frameCount: 300 },
+			{ firstFrame: 420, frameCount: 300 }
+		];
+		const workers: FakeWorker[] = [];
+		const openWorker: OpenSegmentWorker = (_job, emit) => {
+			const worker = new FakeWorker(emit);
+			workers.push(worker);
+			return worker;
+		};
+		const job: VideoSegmentJob = {
+			project,
+			settings: {
+				format: 'mp4',
+				codec: 'avc',
+				bitrate: 10_000_000,
+				width: 1920,
+				height: 1080,
+				startFrame: 0,
+				burnSubtitles: false
+			},
+			pieces,
+			totalFrames: 720,
+			onProgress: vi.fn()
+		};
+		const written: number[] = [];
+		const done = (async () => {
+			for await (const seg of encodeSegmentsInWorkers(
+				job,
+				{ total: 2, encoding: 2, encodingWeight: 2 },
+				openWorker
+			)) {
+				written.push(seg.index);
+			}
+		})();
+
+		for (const worker of workers) worker.emit({ type: 'segment-ready' });
+		// Worker 0 takes head-of-line segment 0; worker 1 skips short segment 1 to start long segment 2 first.
+		expect(workers[0]!.asked[0]!.index).toBe(0);
+		expect(workers[1]!.asked[0]!.frameCount).toBeGreaterThan(60);
+
+		for (let step = 0; step < 20; step++) {
+			let progressed = false;
+			for (const worker of workers) {
+				const last = worker.asked.at(-1);
+				if (last && !written.includes(last.index)) {
+					worker.finish();
+					progressed = true;
+				}
+			}
+			await settle();
+			if (!progressed) break;
+		}
+		await done;
+		expect(written.length).toBeGreaterThanOrEqual(4);
+		expect(written).toEqual([...Array(written.length).keys()]);
+	});
+
+	it('pauses lookahead when finished packets reach the memory ceiling', async () => {
+		const { workers, written, done } = start(200, 2);
+		for (const worker of workers) worker.emit({ type: 'segment-ready' });
+		// Worker 0 stalls on segment 0 while worker 1 returns a huge 200 MB segment 1.
+		workers[1]!.finish('avc1', 200 * 1024 * 1024);
+		await settle();
+		// Byte ceiling prevents worker 1 from queueing segment 2 until segment 0 drains.
+		expect(workers[1]!.asked.map((s) => s.index)).toEqual([1]);
+		workers[0]!.finish('avc1', 1024);
+		await settle();
+		expect(written).toEqual([0, 1]);
+		expect(workers[1]!.asked.length).toBeGreaterThan(1);
+		for (let round = 0; round < 30 && written.length < 20; round++) {
+			for (const worker of workers) {
+				const last = worker.asked.at(-1);
+				if (last && !written.includes(last.index)) worker.finish();
+			}
+			await settle();
+		}
+		await done;
+		expect(written).toEqual([...Array(20).keys()]);
 	});
 
 	it('gives the segment of a failed worker to the others without moving progress back', async () => {

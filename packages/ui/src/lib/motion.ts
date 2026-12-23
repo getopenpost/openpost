@@ -117,23 +117,44 @@ export function shakeInvalid(form: HTMLElement): void {
 const CHOSEN =
   ':is([aria-pressed="true"], [aria-current="page"], [data-state="active"], label:has([data-state="checked"]))';
 
+/** Where the thumb of a named track last stood, and when that track left the page. */
+const lastStood = new Map<
+  string,
+  { track: HTMLElement; thumb: [name: string, value: string][]; left: number }
+>();
+
 /**
  * Moves one thumb between the options of a segmented control. Put it on the track with the
  * `segments` class; the options themselves stay transparent. The thumb is a CSS transition, so a
- * second press redirects it mid-way.
+ * second press redirects it mid-way. A control that every page of a set draws again, such as List,
+ * Grid and Calendar, takes a shared `data-segments` name: its thumb then glides on from the page
+ * before.
  */
 export const segments: Attachment<HTMLElement> = (track) => {
   let ready = 0;
+  const name = track.dataset.segments;
+  const before = name ? lastStood.get(name) : undefined;
+  if (before && before.track !== track && performance.now() - before.left < 500) {
+    for (const [property, value] of before.thumb) track.style.setProperty(property, value);
+    track.setAttribute("data-chosen", "");
+    // Drawn once where it stood, so the first placement is a move.
+    void track.offsetWidth;
+    track.setAttribute("data-ready", "");
+  }
   const place = () => {
     const option = track.querySelector<HTMLElement>(CHOSEN);
     track.toggleAttribute("data-chosen", Boolean(option));
     if (!option) return;
-    track.style.setProperty("--thumb-x", `${option.offsetLeft}px`);
-    track.style.setProperty("--thumb-y", `${option.offsetTop}px`);
-    track.style.setProperty("--thumb-width", `${option.offsetWidth}px`);
-    track.style.setProperty("--thumb-height", `${option.offsetHeight}px`);
-    // Themes give buttons their own corners.
-    track.style.setProperty("--thumb-radius", getComputedStyle(option).borderRadius);
+    const thumb: [string, string][] = [
+      ["--thumb-x", `${option.offsetLeft}px`],
+      ["--thumb-y", `${option.offsetTop}px`],
+      ["--thumb-width", `${option.offsetWidth}px`],
+      ["--thumb-height", `${option.offsetHeight}px`],
+      // Themes give buttons their own corners.
+      ["--thumb-radius", getComputedStyle(option).borderRadius],
+    ];
+    for (const [property, value] of thumb) track.style.setProperty(property, value);
+    if (name) lastStood.set(name, { track, thumb, left: Infinity });
   };
   const changes = new MutationObserver(place);
   changes.observe(track, {
@@ -154,6 +175,8 @@ export const segments: Attachment<HTMLElement> = (track) => {
     changes.disconnect();
     size.disconnect();
     cancelAnimationFrame(ready);
+    const mine = name ? lastStood.get(name) : undefined;
+    if (mine?.track === track) mine.left = performance.now();
   };
 };
 

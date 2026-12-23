@@ -27,6 +27,7 @@
 <nav
 	aria-label={m.publication_view_label()}
 	class="segments inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5"
+	data-segments="publication-view"
 	{@attach segments}
 >
 	<Button

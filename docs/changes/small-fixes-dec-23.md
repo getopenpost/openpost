@@ -16,3 +16,4 @@
 - The diagnostics preview in Send feedback no longer slides under the buttons.
 - Search (⌘K) shows only what matches the current words. Changing the words could leave an old post on top, and Enter opened it.
 - In Analytics, "Save as inspiration" works for posts published outside OpenPost.
+- The browser tab keeps the name of the page after you change the app name or logo, and Find people has its own tab name.

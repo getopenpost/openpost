@@ -107,6 +107,24 @@ it('stays centred while content loads, then grows downwards once it is in use', 
 	expect((await placedBox()).height).toBeCloseTo(640, 0);
 });
 
+it('never cuts off a picture that loads after the content was swapped', async () => {
+	await page.viewport(1440, 900);
+	const view = await render(Placement, { rows: 6 });
+	const full = await placedBox();
+	const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"/>';
+	const source = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+	await view.rerender({ rows: 0, picture: source });
+	const content = document.querySelector<HTMLElement>('[data-testid="placed-dialog"]')!;
+	const picture = content.querySelector('img')!;
+	await picture.decode();
+	// Halfway through the ease the dialog heads for the loaded picture, not for the empty slot.
+	const [ease] = content.getAnimations();
+	ease?.pause();
+	if (ease) ease.currentTime = 219;
+	expect(content.offsetHeight).toBeGreaterThan(full.height);
+	URL.revokeObjectURL(source);
+});
+
 it('gives a wide task room without touching the window edges', async () => {
 	await page.viewport(1440, 900);
 	const view = await render(Placement, { size: 'wide' });

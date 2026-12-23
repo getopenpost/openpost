@@ -242,7 +242,7 @@
 	}
 </script>
 
-<section class="space-y-4 border-t pt-6">
+<section id="notification-mutes" class="scroll-mt-24 space-y-4 border-t pt-6">
 	<SectionHeader title={m.notifications_mutes_heading()} />
 	{#if queryStatus === 'local' && initialError}
 		<InlineNotice tone="error" message={initialError}>

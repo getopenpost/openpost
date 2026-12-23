@@ -56,6 +56,7 @@ interface SettingsDestinationDefinition {
 	loadingVariant: SettingsLoadingVariant;
 	access: SettingsDestinationAccess;
 	aliases?: readonly string[];
+	wide?: boolean;
 	/** Only the hosted edition offers this destination. */
 	hostedOnly?: boolean;
 	/**
@@ -114,8 +115,9 @@ const settingsDestinationDefinitions = [
 	{
 		id: 'appearance',
 		group: 'workspace',
-		label: m.common_appearance,
+		label: m.video_editor_lottie_theme,
 		loadingVariant: 'cards',
+		wide: true,
 		access: 'workspace-theme'
 	},
 	{
@@ -143,7 +145,7 @@ const settingsDestinationDefinitions = [
 	{
 		id: 'people',
 		group: 'organization',
-		label: m.settings_people,
+		label: m.settings_all_members,
 		loadingVariant: 'cards',
 		access: 'organization-admin'
 	},
@@ -188,8 +190,9 @@ const settingsDestinationDefinitions = [
 	{
 		id: 'instance',
 		group: 'instance',
-		label: m.settings_instance,
+		label: m.settings_instance_status_tab,
 		loadingVariant: 'list',
+		wide: true,
 		access: 'instance-admin'
 	},
 	{
@@ -197,6 +200,7 @@ const settingsDestinationDefinitions = [
 		group: 'instance',
 		label: m.settings_configuration,
 		loadingVariant: 'list',
+		wide: true,
 		access: 'instance-admin'
 	},
 	{
@@ -204,6 +208,7 @@ const settingsDestinationDefinitions = [
 		group: 'instance',
 		label: m.settings_ai_prompts,
 		loadingVariant: 'form',
+		wide: true,
 		access: 'instance-admin'
 	},
 	{
@@ -211,6 +216,7 @@ const settingsDestinationDefinitions = [
 		group: 'instance',
 		label: m.settings_instance_users,
 		loadingVariant: 'list',
+		wide: true,
 		access: 'instance-admin'
 	},
 	{
@@ -250,6 +256,8 @@ export interface SettingsDestination {
 	group: SettingsDestinationGroup;
 	label: string;
 	loadingVariant: SettingsLoadingVariant;
+	/** Grids and tables use the whole width. Forms keep a readable column. */
+	wide: boolean;
 }
 
 function meetsAccess(access: SettingsDestinationAccess, context: SettingsAccess): boolean {
@@ -372,7 +380,8 @@ function resolveSettingsDestination(destination: DeclaredSettingsDestination): S
 		id: destination.id,
 		group: destination.group,
 		label,
-		loadingVariant: destination.loadingVariant
+		loadingVariant: destination.loadingVariant,
+		wide: 'wide' in destination && destination.wide
 	};
 }
 

@@ -3,12 +3,13 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { Input } from '@openpost/ui/components/input';
-	import * as Collapsible from '@openpost/ui/components/collapsible';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import FieldFeedback from '#lib/components/field-feedback.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';
+	import SettingGroup from '#lib/components/setting-group.svelte';
+	import SettingRow from '#lib/components/setting-row.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getSettingsAutosave } from '#lib/settings-autosave.svelte.ts';
 	import { onDestroy } from 'svelte';
@@ -524,7 +525,7 @@
 {/if}
 <!-- A disabled fieldset makes every control read-only for non-admins; it keeps
 the parent's section rhythm because display: contents would drop it. -->
-<fieldset disabled={!isAdmin} class="m-0 min-w-0 space-y-6 border-0 p-0">
+<fieldset disabled={!isAdmin} class="@container m-0 min-w-0 space-y-10 border-0 p-0">
 	<section id="posting-schedule" class="@container/schedule scroll-mt-24">
 		<SectionHeader
 			title={m.settings_weekly_times()}
@@ -726,94 +727,71 @@ the parent's section rhythm because display: contents would drop it. -->
 		{/if}
 	</section>
 
-	<Collapsible.Root class="rounded-lg border">
-		<Collapsible.Trigger
-			class="group flex min-h-14 w-full items-center gap-3 rounded-lg px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-		>
-			<span class="min-w-0 flex-1 text-sm font-medium">
-				{m.settings_schedule_more_options_help()}
-			</span>
-			<ThemeIcon
-				role="chevron-down"
-				class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
-			/>
-		</Collapsible.Trigger>
-		<Collapsible.Content class="@container space-y-5 border-t p-4">
-			<div class="grid gap-2">
-				<label class="text-sm font-medium" for="random-delay">{m.settings_time_variation()}</label>
+	<SettingGroup>
+		<SettingRow for="random-delay" label={m.settings_time_variation()}>
+			<Select.Root
+				type="single"
+				value={String(workspaceCtx.settings.random_delay_minutes)}
+				onValueChange={(v: string) => {
+					workspaceCtx.settings.random_delay_minutes = Number(v);
+					scheduleSave();
+				}}
+			>
+				<Select.Trigger id="random-delay" class="w-full">
+					{delayLabel(workspaceCtx.settings.random_delay_minutes)}
+				</Select.Trigger>
+				<Select.Content>
+					{#each [0, 5, 10, 15, 30, 45, 60] as delay (delay)}
+						<Select.Item value={String(delay)}>{delayLabel(delay)}</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
+		</SettingRow>
+	</SettingGroup>
+
+	<SettingGroup id="time-picker-range" title={m.settings_time_picker_range()}>
+		{#each hourFields as { key, id, label } (key)}
+			<SettingRow for={id} {label}>
 				<Select.Root
-					type="single"
-					value={String(workspaceCtx.settings.random_delay_minutes)}
+					value={String(workspaceCtx.settings[key])}
 					onValueChange={(v: string) => {
-						workspaceCtx.settings.random_delay_minutes = Number(v);
+						workspaceCtx.settings[key] = Number(v);
 						scheduleSave();
 					}}
 				>
-					<Select.Trigger id="random-delay" class="w-full sm:w-64">
-						{delayLabel(workspaceCtx.settings.random_delay_minutes)}
+					<Select.Trigger
+						{id}
+						class="w-full"
+						aria-invalid={timeRangeInvalid}
+						aria-describedby="time-range-error"
+					>
+						{String(workspaceCtx.settings[key]).padStart(2, '0')}:00
 					</Select.Trigger>
-					<Select.Content>
-						{#each [0, 5, 10, 15, 30, 45, 60] as delay (delay)}
-							<Select.Item value={String(delay)}>{delayLabel(delay)}</Select.Item>
+					<Select.Content class="max-h-60 overflow-y-auto">
+						{#each Array.from({ length: 24 }, (_, i) => i) as hour (hour)}
+							<Select.Item value={String(hour)}>{String(hour).padStart(2, '0')}:00</Select.Item>
 						{/each}
 					</Select.Content>
 				</Select.Root>
-			</div>
-
-			<div class="space-y-3">
-				<h3 class="text-sm font-semibold">{m.settings_time_picker_range()}</h3>
-				<div class="grid grid-cols-2 items-start gap-3 @min-[29rem]:grid-cols-3">
-					{#each hourFields as { key, id, label } (key)}
-						<div class="grid gap-2">
-							<label class="text-sm font-medium" for={id}>{label}</label>
-							<Select.Root
-								value={String(workspaceCtx.settings[key])}
-								onValueChange={(v: string) => {
-									workspaceCtx.settings[key] = Number(v);
-									scheduleSave();
-								}}
-							>
-								<Select.Trigger
-									{id}
-									class="w-full"
-									aria-invalid={timeRangeInvalid}
-									aria-describedby="time-range-error"
-								>
-									{String(workspaceCtx.settings[key]).padStart(2, '0')}:00
-								</Select.Trigger>
-								<Select.Content class="max-h-60 overflow-y-auto">
-									{#each Array.from({ length: 24 }, (_, i) => i) as hour (hour)}
-										<Select.Item value={String(hour)}
-											>{String(hour).padStart(2, '0')}:00</Select.Item
-										>
-									{/each}
-								</Select.Content>
-							</Select.Root>
-						</div>
-					{/each}
-					<div class="col-span-full grid gap-2 @min-[29rem]:col-span-1">
-						<label class="text-sm font-medium" for="interval">{m.settings_interval()}</label>
-						<Input
-							id="interval"
-							type="text"
-							value={intervalInput}
-							oninput={(e) => handleIntervalChange((e.target as HTMLInputElement).value)}
-							placeholder={m.settings_interval_placeholder()}
-							class={intervalError ? 'border-destructive' : ''}
-							aria-invalid={Boolean(intervalError)}
-							aria-describedby="interval-error"
-						/>
-						<FieldFeedback id="interval-error" error={intervalError} touched={true} />
-					</div>
-				</div>
-				<FieldFeedback
-					id="time-range-error"
-					error={timeRangeInvalid ? m.settings_time_range_invalid() : ''}
-					touched={true}
-				/>
-			</div>
-		</Collapsible.Content>
-	</Collapsible.Root>
+			</SettingRow>
+		{/each}
+		<SettingRow for="interval" label={m.settings_interval()} error={intervalError}>
+			<Input
+				id="interval"
+				type="text"
+				value={intervalInput}
+				oninput={(e) => handleIntervalChange((e.target as HTMLInputElement).value)}
+				placeholder={m.settings_interval_placeholder()}
+				aria-invalid={Boolean(intervalError)}
+				aria-describedby="interval-error"
+			/>
+		</SettingRow>
+	</SettingGroup>
+	<FieldFeedback
+		id="time-range-error"
+		error={timeRangeInvalid ? m.settings_time_range_invalid() : ''}
+		touched={true}
+	/>
 </fieldset>
 
 <DestructiveConfirmDialog

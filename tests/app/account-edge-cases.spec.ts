@@ -94,11 +94,12 @@ for (const [size, width, height, colorScheme] of [
       await authenticatePage(page, token);
       await page.goto("/settings?tab=security");
       const nav = page.getByTestId("settings-navigation");
-      const active =
-        size === "compact"
-          ? nav.getByLabel("Settings", { exact: true })
-          : nav.getByRole("link", { name: "Security" });
-      await expect(active).toHaveText("Security");
+      const active = nav.getByRole("link", {
+        name: size === "compact" ? "Settings" : "Security",
+        exact: true,
+      });
+      await expect(active).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Security", level: 1 })).toBeVisible();
       const email = page.getByTestId("email-change-card");
       await checkLayout(
         page,

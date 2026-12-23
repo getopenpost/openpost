@@ -319,7 +319,7 @@
 				onAction={() => void preferencesQuery.refetch()}
 			/>
 		{/if}
-		<section class="space-y-4">
+		<section id="notification-delivery" class="scroll-mt-24 space-y-4">
 			<SectionHeader
 				title={m.notifications_delivery_heading()}
 				description={emailAvailable
@@ -431,7 +431,7 @@
 <!-- Queue reminders load on their own, so a preferences failure never hides them or holds the
 	settings page skeleton open. -->
 {#if workspaceID && workspaceCtx.currentWorkspace?.can_edit}
-	<div class="mt-8 border-t pt-6" hidden={loading}>
+	<div id="notification-queue" class="mt-8 scroll-mt-24 border-t pt-6" hidden={loading}>
 		<QueueReminderSettings
 			{workspaceID}
 			{workspaceName}

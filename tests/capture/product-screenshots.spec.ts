@@ -410,20 +410,20 @@ test.describe("product screenshot capture", () => {
       await expect(page.getByTestId("analytics-tile-followers")).toContainText("6.9K");
       const dailyViewsChart = page.getByRole("group", { name: "Visibility", exact: true });
       await expect(dailyViewsChart).toBeVisible();
-      await expect(page.getByTestId("analytics-network-profile")).toBeVisible();
+      await expect(page.getByTestId("analytics-highlight").first()).toBeVisible();
       await capture(page, `analytics-${captureScheme}.png`, [
-        page.getByRole("heading", { name: "Audience by network" }),
+        page.getByRole("heading", { name: "What worked" }),
         dailyViewsChart,
       ]);
 
       await captureDetail(dailyViewsChart, `analytics-detail-${captureScheme}.png`);
       for (const width of [1440, 390, 320]) {
         await page.setViewportSize({ width, height: captureViewport.height });
-        const audience = page.getByRole("region", { name: "Audience by network", exact: true });
-        await expect(audience.getByTestId("analytics-composition-chart")).toBeVisible();
+        const networks = page.getByRole("region", { name: "By network", exact: true });
+        await expect(networks.getByTestId("analytics-account-performance").first()).toBeVisible();
         await page.mouse.move(0, 0);
-        await audience.screenshot({
-          path: `.impeccable/review/dither-migration/audience-${width}-${captureScheme}.png`,
+        await networks.screenshot({
+          path: `.impeccable/review/dither-migration/networks-${width}-${captureScheme}.png`,
           animations: "disabled",
         });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(

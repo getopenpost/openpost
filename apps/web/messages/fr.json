@@ -7449,7 +7449,6 @@
 	"command_palette_description": "Recherchez une page ou une action, puis appuyez sur Entrée pour l'ouvrir.",
 	"command_palette_placeholder": "Rechercher des pages, des actions et des publications…",
 	"command_palette_open": "Rechercher ou aller à…",
-	"command_palette_empty": "Aucune page ni action ne correspond à votre recherche.",
 	"command_palette_group_recent": "Récents",
 	"command_palette_group_navigation": "Aller à",
 	"command_palette_posts_calendar": "Calendrier des publications",

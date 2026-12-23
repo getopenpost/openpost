@@ -7449,7 +7449,6 @@
 	"command_palette_description": "Найдите страницу или действие и нажмите Enter, чтобы открыть.",
 	"command_palette_placeholder": "Поиск страниц, действий и публикаций…",
 	"command_palette_open": "Поиск и переход…",
-	"command_palette_empty": "Нет страниц или действий, подходящих под запрос.",
 	"command_palette_group_recent": "Недавние",
 	"command_palette_group_navigation": "Перейти",
 	"command_palette_posts_calendar": "Календарь публикаций",

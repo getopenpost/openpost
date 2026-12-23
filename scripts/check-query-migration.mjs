@@ -30,7 +30,7 @@ function aliasReferencePattern(fileAliases) {
 
 const imperativeReadAllowlist = [
   {
-    file: "apps/web/src/lib/components/analytics-export-dialog.svelte",
+    file: "apps/web/src/routes/analytics/export-menu.svelte",
     endpoint: "/analytics/export",
     count: 1,
     reason: "user-triggered analytics file download, not render-path state",

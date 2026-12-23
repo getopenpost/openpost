@@ -7449,7 +7449,6 @@
 	"command_palette_description": "Bir sayfa veya eylem arayın, ardından açmak için Enter'a basın.",
 	"command_palette_placeholder": "Sayfa, eylem ve gönderi ara…",
 	"command_palette_open": "Ara veya git…",
-	"command_palette_empty": "Aramanızla eşleşen sayfa veya eylem yok.",
 	"command_palette_group_recent": "Son kullanılanlar",
 	"command_palette_group_navigation": "Git",
 	"command_palette_posts_calendar": "Gönderi takvimi",

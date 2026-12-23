@@ -1,0 +1,251 @@
+package analytics
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
+	"github.com/uptrace/bun"
+)
+
+const (
+	// usualWindow is how far back an account's other posts count toward its usual result.
+	usualWindow = 90 * 24 * time.Hour
+	// usualMinimumPosts keeps a usual result from resting on a handful of posts.
+	usualMinimumPosts = 5
+	// timelineTitleRunes bounds the words each post adds to the overview.
+	timelineTitleRunes = 160
+)
+
+// PeriodTotal is what every measured post gained inside the range, the same
+// amount the daily trend adds up to. Previous is the same total for the
+// equally long period before it, and is absent when stored measurements do
+// not reach back that far.
+type PeriodTotal struct {
+	Value    int64  `json:"value"`
+	Previous *int64 `json:"previous,omitempty"`
+}
+
+type PeriodTotals struct {
+	Visibility PeriodTotal `json:"visibility"`
+	Engagement PeriodTotal `json:"engagement"`
+}
+
+// TimelinePost is a post published in the range, or an older one whose
+// measurements changed in it. The list is complete, independent of Content's
+// pagination.
+type TimelinePost struct {
+	PublicationID string    `json:"publication_id"`
+	Title         string    `json:"title"`
+	PublishedAt   time.Time `json:"published_at"`
+	Platforms     []string  `json:"platforms"`
+	MediaID       string    `json:"media_id,omitempty"`
+	MediaType     string    `json:"media_type,omitempty" enum:"image,video"`
+}
+
+// UsualResult compares a post with the median of the same account's other
+// measured posts. It is absent when there are too few posts to compare.
+type UsualResult struct {
+	Value int64 `json:"value"`
+	Posts int   `json:"posts"`
+}
+
+func trendTotal(points []DailyBreakdownPoint) int64 {
+	var total int64
+	for _, point := range points {
+		total += point.Value
+	}
+	return total
+}
+
+// loadPeriodTotals adds up the range's trends and those of the period before it.
+func (s *Service) loadPeriodTotals(
+	ctx context.Context,
+	workspaceID string,
+	start, end time.Time,
+	accountIDs []string,
+	location *time.Location,
+	trends TrendSeries,
+) (PeriodTotals, error) {
+	totals := PeriodTotals{
+		Visibility: PeriodTotal{Value: trendTotal(trends.Visibility)},
+		Engagement: PeriodTotal{Value: trendTotal(trends.Engagement)},
+	}
+	previousStart := start.Add(-end.Sub(start))
+	query := s.db.NewSelect().Table("analytics_rendition_snapshots").ColumnExpr("1").
+		Where("workspace_id = ?", workspaceID).
+		Where("platform <> 'youtube'").
+		Where("captured_at <= ?", previousStart)
+	if len(accountIDs) > 0 {
+		query = query.Where("social_account_id IN (?)", bun.List(accountIDs))
+	}
+	covered, err := query.Exists(ctx)
+	if err != nil {
+		return totals, fmt.Errorf("check previous analytics period: %w", err)
+	}
+	if !covered {
+		return totals, nil
+	}
+	engagement, _, visibility, err := s.loadDailyContentTrends(ctx, workspaceID, previousStart, start, accountIDs, location)
+	if err != nil {
+		return totals, err
+	}
+	// A period without comparable measurements is unknown, not zero.
+	if len(visibility) > 0 {
+		previous := trendTotal(visibility)
+		totals.Visibility.Previous = &previous
+	}
+	if len(engagement) > 0 {
+		previous := trendTotal(engagement)
+		totals.Engagement.Previous = &previous
+	}
+	return totals, nil
+}
+
+// loadTimelinePosts lists every post behind the range's results, oldest first.
+func (s *Service) loadTimelinePosts(
+	ctx context.Context,
+	workspaceID string,
+	content []ContentOverview,
+	trends TrendSeries,
+) ([]TimelinePost, error) {
+	seen := map[string]struct{}{}
+	for _, item := range content {
+		seen[item.PublicationID] = struct{}{}
+	}
+	for _, series := range [][]DailyBreakdownPoint{trends.Visibility, trends.Engagement} {
+		for _, point := range series {
+			for _, item := range point.Items {
+				seen[item.PublicationID] = struct{}{}
+			}
+		}
+	}
+	delete(seen, "")
+	posts := []TimelinePost{}
+	if len(seen) == 0 {
+		return posts, nil
+	}
+	ids := make([]string, 0, len(seen))
+	for id := range seen {
+		ids = append(ids, id)
+	}
+	var rows []struct {
+		ID          string    `bun:"id"`
+		Title       string    `bun:"title"`
+		PublishedAt time.Time `bun:"published_at"`
+		Platforms   []string  `bun:"platforms,array"`
+		MediaID     string    `bun:"media_id"`
+		MimeType    string    `bun:"mime_type"`
+	}
+	err := s.db.NewRaw(`
+SELECT p.id, CASE WHEN starts_with(p.source_text, p.title) AND p.source_text <> '' THEN p.source_text
+		ELSE COALESCE(NULLIF(p.title, ''), p.source_content, '') END AS title,
+	COALESCE(p.actual_run_at, p.updated_at) AS published_at,
+	ARRAY(SELECT r.platform FROM renditions AS r
+		WHERE r.publication_id = p.id AND r.status = ?published
+		GROUP BY r.platform ORDER BY min(r.position), r.platform) AS platforms,
+	COALESCE(media.id, '') AS media_id, COALESCE(media.mime_type, '') AS mime_type
+FROM publications AS p
+LEFT JOIN LATERAL (
+	SELECT m.id, m.mime_type
+	FROM publication_segments AS segment
+	JOIN publication_segment_media AS attached ON attached.segment_id = segment.id
+	JOIN media_attachments AS m ON m.id = attached.media_id
+	WHERE segment.publication_id = p.id AND (m.mime_type LIKE 'image/%' OR m.mime_type LIKE 'video/%')
+	ORDER BY segment.position, attached.display_order, m.id
+	LIMIT 1
+) AS media ON true
+WHERE p.workspace_id = ?workspace AND p.id = ANY(?ids::text[])
+ORDER BY published_at, p.id`, &struct {
+		Workspace string   `bun:"workspace"`
+		Published string   `bun:"published"`
+		IDs       []string `bun:"ids,array"`
+	}{workspaceID, string(models.RenditionStatusPublished), ids}).Scan(ctx, &rows)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("list analytics timeline posts: %w", err)
+	}
+	for _, row := range rows {
+		kind, _, _ := strings.Cut(row.MimeType, "/")
+		posts = append(posts, TimelinePost{
+			PublicationID: row.ID, Title: shortTitle(row.Title), PublishedAt: row.PublishedAt,
+			Platforms: row.Platforms, MediaID: row.MediaID, MediaType: kind,
+		})
+	}
+	return posts, nil
+}
+
+func shortTitle(title string) string {
+	runes := []rune(strings.TrimSpace(title))
+	if len(runes) <= timelineTitleRunes {
+		return string(runes)
+	}
+	return strings.TrimSpace(string(runes[:timelineTitleRunes-1])) + "…"
+}
+
+// addUsualResults sets what each highlighted post's account usually gets, in
+// the metric the highlights are ranked by.
+func (s *Service) addUsualResults(
+	ctx context.Context,
+	workspaceID string,
+	highlights []ContentOverview,
+	order string,
+	end time.Time,
+	accountByID map[string]models.SocialAccount,
+	now time.Time,
+) error {
+	if len(highlights) == 0 || (order != "visibility" && order != "engagement") {
+		return nil
+	}
+	accountIDs := []string{}
+	for _, item := range highlights {
+		if !slices.Contains(accountIDs, item.AccountID) {
+			accountIDs = append(accountIDs, item.AccountID)
+		}
+	}
+	population, err := s.loadManagedContent(ctx, workspaceID, end.Add(-usualWindow), end, accountIDs, accountByID, now)
+	if err != nil {
+		return err
+	}
+	projectContentVisibility(population)
+	for i := range highlights {
+		highlights[i].Usual = usualResult(highlights[i], population, order)
+	}
+	return nil
+}
+
+func usualResult(post ContentOverview, population []ContentOverview, order string) *UsualResult {
+	values := []int64{}
+	for _, other := range population {
+		if other.AccountID != post.AccountID || other.RenditionID == post.RenditionID {
+			continue
+		}
+		if order == "engagement" {
+			compatible := compatibleContentValues(other.Metrics, other.MetricMetadata)
+			if platform.HasEngagementMetric(compatible) {
+				values = append(values, other.Engagement)
+			}
+			continue
+		}
+		// Impressions and views are different counts, so only the same one compares.
+		if post.Visibility != nil && other.Visibility != nil &&
+			other.Visibility.Metric == post.Visibility.Metric && other.Visibility.Basis == post.Visibility.Basis {
+			values = append(values, other.Visibility.Value)
+		}
+	}
+	if len(values) < usualMinimumPosts {
+		return nil
+	}
+	slices.Sort(values)
+	middle := len(values) / 2
+	median := values[middle]
+	if len(values)%2 == 0 {
+		median = (values[middle-1] + values[middle]) / 2
+	}
+	return &UsualResult{Value: median, Posts: len(values)}
+}

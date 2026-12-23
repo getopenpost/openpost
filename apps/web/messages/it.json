@@ -7449,7 +7449,6 @@
 	"command_palette_description": "Cerca una pagina o un'azione, poi premi Invio per aprirla.",
 	"command_palette_placeholder": "Cerca pagine, azioni e post…",
 	"command_palette_open": "Cerca o vai a…",
-	"command_palette_empty": "Nessuna pagina o azione corrisponde alla ricerca.",
 	"command_palette_group_recent": "Recenti",
 	"command_palette_group_navigation": "Vai a",
 	"command_palette_posts_calendar": "Calendario dei post",

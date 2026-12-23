@@ -7449,7 +7449,6 @@
 	"command_palette_description": "搜索页面或操作，然后按 Enter 打开。",
 	"command_palette_placeholder": "搜索页面、操作和帖子…",
 	"command_palette_open": "搜索或跳转到…",
-	"command_palette_empty": "没有与搜索匹配的页面或操作。",
 	"command_palette_group_recent": "最近",
 	"command_palette_group_navigation": "前往",
 	"command_palette_posts_calendar": "帖子日历",

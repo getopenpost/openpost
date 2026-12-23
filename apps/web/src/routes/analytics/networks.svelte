@@ -1,0 +1,187 @@
+<script lang="ts">
+	import { Sparkline } from '@openpost/ui/components/dither';
+	import { measureColor, type AnalyticsMeasure } from '#lib/analytics-chart.ts';
+	import type { components } from '#lib/api/types.js';
+	import SectionHeading from '#lib/components/section-heading.svelte';
+	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
+
+	type Schemas = components['schemas'];
+	let {
+		performance,
+		accounts,
+		values,
+		measure,
+		measureLabel,
+		onselect,
+		formatValue
+	}: {
+		performance: Schemas['AccountPerformance'][];
+		accounts: Schemas['AccountOverview'][];
+		/** Each measured account's values on the days of the chart above. */
+		values: Map<string, number[]>;
+		measure: AnalyticsMeasure;
+		measureLabel: string;
+		onselect: (id: string) => void;
+		formatValue: (value: number) => string;
+	} = $props();
+
+	const accountById = $derived(new Map(accounts.map((account) => [account.id, account])));
+
+	/** Why an account has no number, and whether the owner can fix it. */
+	function absence(item: Schemas['AccountPerformance']) {
+		const account = accountById.get(item.account_id);
+		if (account?.error_code === 'feature_disabled')
+			return { text: m.analytics_account_off(), fix: true };
+		if (item.status === 'permission_required')
+			return { text: m.common_reconnect_required(), fix: true };
+		if (item.status === 'failed') return { text: m.analytics_collection_failed(), fix: true };
+		if (item.status === 'rate_limited') return { text: m.analytics_rate_limited(), fix: false };
+		if (item.platform === 'youtube') return { text: m.analytics_account_separate(), fix: false };
+		if (measure !== 'followers' && item.published === 0)
+			return { text: m.analytics_account_no_posts(), fix: false };
+		if (item.status === 'pending') return { text: m.posts_not_measured(), fix: false };
+		return {
+			text: m.analytics_account_unreported({
+				measure: measureLabel.toLocaleLowerCase(getLocaleTag())
+			}),
+			fix: false
+		};
+	}
+
+	const rows = $derived(
+		performance
+			.map((item) => {
+				const series = item.platform === 'youtube' ? undefined : values.get(item.account_id);
+				const value =
+					measure === 'followers'
+						? (item.followers ?? null)
+						: series
+							? series.reduce((sum, entry) => sum + entry, 0)
+							: null;
+				return { item, series, value, ranked: item.platform !== 'youtube' && value !== null };
+			})
+			// Accounts without a comparable number come last instead of counting as zero.
+			.toSorted(
+				(left, right) =>
+					Number(right.ranked) - Number(left.ranked) || (right.value ?? 0) - (left.value ?? 0)
+			)
+	);
+	/**
+	 * Each line has its own scale, so a small network still shows its shape. Below 1% of the
+	 * busiest account's best day the scale stops shrinking, and a flat network looks flat.
+	 */
+	const floor = $derived(Math.max(1, ...[...values.values()].flat()) / 100);
+	const name = (item: Schemas['AccountPerformance']) =>
+		formatSocialAccountName(item.username, item.platform) || getPlatformName(item.platform);
+</script>
+
+{#if rows.length > 0}
+	<section
+		id="analytics-networks"
+		class="networks scroll-mt-20"
+		aria-labelledby="analytics-networks-heading"
+	>
+		<div class="flex items-baseline justify-between gap-3">
+			<SectionHeading id="analytics-networks-heading">{m.analytics_by_network()}</SectionHeading>
+			<span class="text-xs text-muted-foreground">{measureLabel}</span>
+		</div>
+		<ul class="mt-2 divide-y divide-border">
+			{#each rows as { item, series, value } (item.account_id)}
+				{@const missing = value === null || item.platform === 'youtube' ? absence(item) : null}
+				<li class="network" data-testid="analytics-account-performance">
+					<button
+						type="button"
+						class="min-w-0 rounded-md text-start hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+						aria-label={m.analytics_only_account({
+							account: `${name(item)}, ${getPlatformName(item.platform)}`
+						})}
+						onclick={() => onselect(item.account_id)}
+					>
+						<SocialAccountIdentity
+							name={item.status === 'inactive'
+								? `${name(item)} · ${m.settings_member_status_inactive()}`
+								: name(item)}
+							platform={item.platform}
+							avatarUrl={item.avatar_url}
+						/>
+					</button>
+					{#if series && value !== null}
+						<Sparkline
+							data={series}
+							domain={[0, Math.max(1, floor, ...series)]}
+							label={name(item)}
+							height={28}
+							color={measureColor[measure]}
+							format={formatValue}
+							locale={getLocaleTag()}
+							dot={false}
+						/>
+					{:else if missing}
+						<span class="note text-xs text-muted-foreground">
+							{missing.text}
+							{#if missing.fix}
+								<a
+									href="/settings?tab=accounts"
+									class="ms-1 text-foreground underline underline-offset-2"
+									>{m.common_manage_accounts()}</a
+								>
+							{/if}
+						</span>
+					{/if}
+					<span class="value text-sm font-medium tabular-nums">
+						{value === null ? '-' : formatValue(value)}
+						{#if measure === 'followers' && item.follower_delta}
+							<span class="ms-1 text-xs font-normal text-muted-foreground"
+								>{item.follower_delta > 0 ? '+' : '−'}{formatValue(
+									Math.abs(item.follower_delta)
+								)}</span
+							>
+						{/if}
+					</span>
+				</li>
+			{/each}
+		</ul>
+		{#if performance.some((item) => item.platform === 'youtube')}
+			<p class="mt-2 text-xs text-muted-foreground">{m.analytics_youtube_separate()}</p>
+		{/if}
+	</section>
+{/if}
+
+<style>
+	.networks {
+		container-type: inline-size;
+	}
+	.network {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) clamp(3.5rem, 22cqi, 6.5rem) minmax(3.25rem, auto);
+		align-items: center;
+		gap: 0.75rem;
+		min-height: 3.5rem;
+		padding-block: 0.375rem;
+	}
+	.value {
+		grid-column: 3;
+		text-align: end;
+	}
+	/* A reason needs more room than a sparkline, so a phone gives it its own line. */
+	.note {
+		grid-column: 1 / -1;
+		grid-row: 2;
+		padding-inline-start: 2.625rem;
+		padding-block-end: 0.25rem;
+	}
+	@container (min-width: 40rem) {
+		.network {
+			grid-template-columns: minmax(0, 16rem) minmax(0, 1fr) minmax(5.5rem, auto);
+			gap: 1.5rem;
+		}
+		.note {
+			grid-column: 2;
+			grid-row: auto;
+			padding: 0;
+		}
+	}
+</style>

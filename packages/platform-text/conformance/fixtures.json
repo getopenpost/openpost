@@ -153,6 +153,31 @@
       "expected": 35
     },
     {
+      "platform": "mastodon",
+      "text": "👨‍👩‍👧‍👦",
+      "expected": 1
+    },
+    {
+      "platform": "mastodon",
+      "text": "👍🏽",
+      "expected": 1
+    },
+    {
+      "platform": "mastodon",
+      "text": "🇵🇹",
+      "expected": 1
+    },
+    {
+      "platform": "mastodon",
+      "text": "café",
+      "expected": 4
+    },
+    {
+      "platform": "mastodon",
+      "text": "@alice@example.social 👨‍👩‍👧‍👦 https://example.com/path",
+      "expected": 32
+    },
+    {
       "platform": "bluesky",
       "text": "Hello, world!",
       "expected": 13

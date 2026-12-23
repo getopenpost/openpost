@@ -107,7 +107,14 @@
 					<li class="flex items-center justify-between gap-3">
 						<span class="flex min-w-0 items-center gap-2">
 							<PlatformIcon platform={row.key} class="size-3.5 shrink-0" />
-							<span class="truncate">{row.platform}</span>
+							<span class="min-w-0">
+								<span class="block truncate">{row.platform}</span>
+								{#if row.contentWarning}
+									<span class="block text-xs text-muted-foreground"
+										>{m.compose_limit_content_warning({ count: row.contentWarning })}</span
+									>
+								{/if}
+							</span>
 						</span>
 						<span
 							class={[

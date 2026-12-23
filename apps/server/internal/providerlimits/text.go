@@ -57,8 +57,8 @@ var (
 // X normalizes text to NFC, shortens every URL to 23 characters, weights
 // selected Unicode ranges as one character, and weights the rest as two.
 // Bluesky counts grapheme clusters, the unit its 300-character post limit
-// uses, Mastodon counts every link as 23 characters and every remote mention
-// as its username. Threads counts each grapheme as one character, except a
+// uses. Mastodon counts grapheme clusters too, with every link as 23 characters
+// and every remote mention as its username. Threads counts each grapheme as one character, except a
 // grapheme that is an emoji (see isThreadsEmoji), which
 // counts as its UTF-8 byte length. YouTube descriptions count UTF-8 bytes.
 // TikTok trims surrounding whitespace and counts UTF-16 code units.
@@ -69,7 +69,7 @@ func TextLength(provider, text string) int {
 	case "bluesky":
 		return uniseg.GraphemeClusterCount(text)
 	case "mastodon":
-		return utf8.RuneCountInString(mastodonCountableText(text))
+		return uniseg.GraphemeClusterCount(mastodonCountableText(text))
 	case "youtube":
 		return len(strings.TrimSpace(text))
 	case "threads":

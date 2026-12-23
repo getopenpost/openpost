@@ -22,6 +22,7 @@
 		dailyValues,
 		networkProfiles,
 		profileAxes,
+		signedValue,
 		type AnalyticsMeasure
 	} from '#lib/analytics-chart.ts';
 	import { client } from '#lib/api/client.ts';
@@ -216,6 +217,8 @@
 		notation: 'compact',
 		maximumFractionDigits: 1
 	}).format;
+	/** Followers are read as change. The audience itself is one plain number beside it. */
+	const formatChange = (value: number) => signedValue(value, formatNumber);
 	const timezone = $derived(workspaceCtx.settings.timezone || 'UTC');
 	const chartDates = $derived(overview && chartRange(overview, rangeFrom, rangeTo, timezone));
 	const chartPeriod = $derived(
@@ -231,12 +234,10 @@
 		timeZone: 'UTC'
 	});
 	const daysOf = (key: AnalyticsMeasure) =>
-		dailyValues(key, overview?.trends, overview?.follower_series, (date) =>
-			axisDate.format(new Date(`${date}T00:00:00Z`))
-		);
+		dailyValues(key, overview?.trends, (date) => axisDate.format(new Date(`${date}T00:00:00Z`)));
 	const days = $derived(daysOf(measure));
 	const valuesOf = (key: AnalyticsMeasure, on = daysOf(key)) =>
-		accountDays(key, overview?.trends, scopedAccounts, on);
+		accountDays(key, overview?.trends, on);
 	const accountValues = $derived(valuesOf(measure, days));
 	const audience = $derived(audienceByNetwork(scopedAccounts, m.analytics_other_networks()));
 	/** A shape needs three sides, so a network with fewer numbers cannot be compared. */
@@ -768,7 +769,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 							{coverage}
 							range={chartDates ? formatDayRange(chartDates.from, chartDates.to) : rangeLabel}
 							filename={`openpost-${measure === 'visibility' ? 'views' : measure}-${chartPeriod}.png`}
-							formatValue={formatNumber}
+							formatValue={measure === 'followers' ? formatChange : formatNumber}
 						/>
 					</div>
 				</div>

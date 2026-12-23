@@ -2,7 +2,12 @@
 <script lang="ts">
 	import { StatCard } from '@openpost/ui/components/dither';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import { dailyValues, measureColor, type AnalyticsMeasure } from '#lib/analytics-chart.ts';
+	import {
+		dailyValues,
+		measureColor,
+		signedValue,
+		type AnalyticsMeasure
+	} from '#lib/analytics-chart.ts';
 	import type { components } from '#lib/api/types.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -23,22 +28,27 @@
 	const locale = getLocaleTag();
 	const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
 	const times = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-	const signed = (value: number, text: string) =>
-		`${value > 0 ? '+' : value < 0 ? '−' : ''}${text}`;
+	const signedPercent = (value: number) => signedValue(value, (size) => percent.format(size));
 
 	type Change = { delta: number; text: string; label?: string };
 
 	/** The change against the period before, only when that period was measured. */
 	function changeOf(key: AnalyticsMeasure): Change | null {
 		if (key === 'followers') {
-			const delta = overview.summary.followers.delta;
-			return delta === undefined
-				? null
-				: {
-						delta,
-						text: signed(delta, formatValue(Math.abs(delta))),
-						label: m.analytics_this_period()
-					};
+			const change = overview.period_totals?.followers;
+			// Nothing to compare with: the audience itself says more than an empty line.
+			if (change?.previous === undefined)
+				return {
+					delta: 0,
+					text: m.analytics_followers_now({ count: formatValue(overview.summary.followers.value) })
+				};
+			// Changes can be small or negative, so their difference stays a count, never a share.
+			const delta = change.value - change.previous;
+			return {
+				delta,
+				text: signedValue(delta, formatValue),
+				label: m.analytics_vs_period_before()
+			};
 		}
 		const totals = overview.period_totals?.[key];
 		if (!totals?.previous || totals.previous <= 0) return null;
@@ -51,7 +61,7 @@
 				label
 			};
 		const share = Math.abs(ratio - 1) < 0.005 ? 0 : ratio - 1;
-		return { delta: share, text: signed(share, percent.format(Math.abs(share))), label };
+		return { delta: share, text: signedPercent(share), label };
 	}
 
 	const cards = $derived(
@@ -62,19 +72,22 @@
 				['followers', m.analytics_summary_followers(), 'users']
 			] as const
 		).map(([key, label, icon]) => {
+			const total = overview.period_totals?.[key];
 			const summary = overview.summary[key];
-			const measured =
-				key === 'followers' ? summary.measured > 0 : (overview.trends[key]?.length ?? 0) > 0;
-			const gained = key === 'followers' ? undefined : overview.period_totals?.[key];
+			const measured = (overview.trends[key]?.length ?? 0) > 0;
+			const reported = measured || (key === 'followers' && summary.measured > 0);
+			const value = total?.value ?? (key === 'followers' ? summary.delta : summary.value) ?? 0;
 			return {
 				key,
 				label,
 				icon,
-				value: measured ? (gained?.value ?? summary.value) : null,
-				change: measured ? changeOf(key) : { delta: 0, text: m.analytics_not_reported() },
-				trend: dailyValues(key, overview.trends, overview.follower_series, String).map(
-					({ value }) => value
-				)
+				value: !measured
+					? null
+					: key === 'followers'
+						? signedValue(value, formatValue)
+						: formatValue(value),
+				change: reported ? changeOf(key) : { delta: 0, text: m.analytics_not_reported() },
+				trend: dailyValues(key, overview.trends, String).map(({ value }) => value)
 			};
 		})
 	);
@@ -123,7 +136,7 @@
 	{#each cards as card (card.key)}
 		<StatCard
 			label={card.label}
-			value={card.value === null ? '-' : formatValue(card.value)}
+			value={card.value ?? '-'}
 			delta={card.change?.delta}
 			deltaText={card.change?.text}
 			deltaLabel={card.change?.label}

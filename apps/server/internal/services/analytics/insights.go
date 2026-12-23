@@ -307,7 +307,7 @@ func buildFollowerDeclineInsight(accounts []AccountOverview, start, end time.Tim
 	var candidates []AccountOverview
 	for _, account := range accounts {
 		comparisonSample++
-		if len(account.FollowerSeries) < 2 || account.FollowerDelta == nil {
+		if account.FollowerDelta == nil {
 			continue
 		}
 		measuredCount++
@@ -338,7 +338,8 @@ func buildFollowerDeclineInsight(accounts []AccountOverview, start, end time.Tim
 		return candidates[i].ID < candidates[j].ID
 	})
 	winner := candidates[0]
-	first, last := winner.FollowerSeries[0], winner.FollowerSeries[len(winner.FollowerSeries)-1]
+	readings := followerReadings(winner)
+	first, last := readings[0], readings[len(readings)-1]
 	measurementStart, startErr := time.Parse("2006-01-02", first.Date)
 	measurementEnd, endErr := time.Parse("2006-01-02", last.Date)
 	if startErr == nil {
@@ -359,11 +360,10 @@ func followerDeclinesSharePeriod(accounts []AccountOverview) bool {
 	if len(accounts) < 2 {
 		return true
 	}
-	firstStart := accounts[0].FollowerSeries[0].Date
-	firstEnd := accounts[0].FollowerSeries[len(accounts[0].FollowerSeries)-1].Date
+	first := followerReadings(accounts[0])
 	for _, account := range accounts[1:] {
-		if account.FollowerSeries[0].Date != firstStart ||
-			account.FollowerSeries[len(account.FollowerSeries)-1].Date != firstEnd {
+		readings := followerReadings(account)
+		if readings[0].Date != first[0].Date || readings[len(readings)-1].Date != first[len(first)-1].Date {
 			return false
 		}
 	}

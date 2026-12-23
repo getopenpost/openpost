@@ -8650,7 +8650,6 @@
 	"analytics_usual_too_few": "Too few posts yet to say what is usual for you.",
 	"analytics_show_all_posts": "Show all {count} posts",
 	"analytics_show_top_posts": "Show top posts",
-	"analytics_by_network": "By network",
 	"analytics_only_account": "Show only {account}",
 	"analytics_account_off": "Analytics is off",
 	"analytics_account_no_posts": "No posts in this period",
@@ -8914,7 +8913,6 @@
 	"analytics_change_times_short": "{times}×",
 	"analytics_not_reported": "Not reported",
 	"analytics_by_account": "By account",
-	"analytics_split_label": "Split the chart",
 	"analytics_split_total": "Total",
 	"analytics_audience_by_network": "Audience by network",
 	"analytics_network_profile": "Network profile",
@@ -9260,5 +9258,9 @@
 	"links_state_changes": "Changes {date}",
 	"links_state_expires": "Expires {date}",
 	"links_in_one_post": "In 1 post",
-	"links_in_posts": "In {count} posts"
+	"links_in_posts": "In {count} posts",
+	"analytics_since": "since {date}",
+	"analytics_followers_now": "{count} now",
+	"analytics_followers_gained": "Followers gained",
+	"analytics_followers_first": "No change measured yet"
 }

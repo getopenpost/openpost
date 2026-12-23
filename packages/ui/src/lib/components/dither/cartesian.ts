@@ -61,6 +61,18 @@ export const snapToDevice = (px: number, dpr: number) => Math.max(1, Math.round(
 export const quantizeLevel = (level: number) =>
   Math.round(Math.min(1, Math.max(0, level)) * 16) / 16;
 
+/** Where each stacked value starts and ends. Losses stack down from zero, away from the gains. */
+export const stackSpans = (values: readonly number[]) => {
+  let up = 0;
+  let down = 0;
+  return values.map((value) => {
+    const from = value < 0 ? down : up;
+    if (value < 0) down += value;
+    else up += value;
+    return { from, to: from + value };
+  });
+};
+
 const NICE_STEPS = [1, 2, 2.5, 5, 10];
 
 export interface Scale {
@@ -88,6 +100,14 @@ export const niceScale = (
   for (let tick = min; tick <= max + step / 2; tick += step)
     ticks.push(Number(tick.toPrecision(12)));
   return { max, min, ticks };
+};
+
+/** A y domain for stacked gains and losses. A loss far smaller than the gains takes only its own room. */
+export const stackScale = (gains: readonly number[], losses: readonly number[]): Scale => {
+  const scale = niceScale(gains);
+  const low = Math.min(0, ...losses);
+  const step = (scale.ticks[1] ?? scale.max) - (scale.ticks[0] ?? 0);
+  return -low < step / 2 ? { ...scale, min: low } : niceScale([...gains, ...losses]);
 };
 
 export interface Point {
@@ -183,6 +203,14 @@ export interface ReadoutRow {
   label: string;
   color: DitherColor;
   value: string;
+}
+
+/** What a readout says beyond each series' plain value. */
+export interface ReadoutDetail {
+  /** Replaces each series' formatted value, in series order. */
+  values?: readonly string[];
+  /** A last row for the series together. */
+  total?: { label: string; value: string };
 }
 
 const AXIS_FONT_WIDTH = 6.1;

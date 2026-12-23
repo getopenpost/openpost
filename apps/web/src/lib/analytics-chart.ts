@@ -25,44 +25,47 @@ export type Mover = {
 	platforms: string[];
 	publicationId: string;
 	value: number;
+	/** The reading this change starts from, when days without one lie between. */
+	since?: string;
 };
 
 type Trends = Partial<Pick<Schemas['TrendSeries'], AnalyticsMeasure>>;
-type FollowerPoint = Schemas['SeriesPoint'];
 
 const DAY = 86_400_000;
 const dayTime = (date: string) => Date.parse(`${date}T00:00:00Z`);
 
-/** Every day from the first measurement to the last, so the axis keeps true distances. */
+/**
+ * Every day from the first measurement to the last, so the axis keeps true distances. Followers
+ * are the net change since the reading before. A day without a reading stays at 0, unmeasured.
+ */
 export function dailyValues(
 	measure: AnalyticsMeasure,
 	trends: Trends | undefined,
-	followers: FollowerPoint[] | null | undefined,
 	formatDate: (date: string) => string
 ): DailyValue[] {
-	const points = (measure === 'followers' ? followers : trends?.[measure]) ?? [];
+	const points = trends?.[measure] ?? [];
 	const first = points[0];
 	const last = points.at(-1);
 	if (!first || !last) return [];
 	const known = new Map(points.map(({ date, value }) => [date, value]));
 	const days: DailyValue[] = [];
-	let carried = first.value;
 	for (let time = dayTime(first.date); time <= dayTime(last.date); time += DAY) {
 		const date = new Date(time).toISOString().slice(0, 10);
 		const value = known.get(date);
-		// An audience does not vanish on a day without a reading; gained views do not appear.
-		if (measure === 'followers') carried = value ?? carried;
 		days.push({
 			date,
 			label: formatDate(date),
-			value: value ?? (measure === 'followers' ? carried : 0),
+			value: value ?? 0,
 			measured: value !== undefined
 		});
 	}
 	return days;
 }
 
-/** The posts or accounts that raised a measure between two days, largest first. */
+/**
+ * What moved a measure between two days, largest first. Posts count only what they added; accounts
+ * also show what they lost.
+ */
 export function moversOf(
 	measure: AnalyticsMeasure,
 	trends: Trends | undefined,
@@ -82,36 +85,58 @@ export function moversOf(
 				value: 0
 			};
 			mover.value += item.value;
+			mover.since = earliest(mover.since, sinceBefore(item, from));
 			if (!mover.platforms.includes(item.platform)) mover.platforms.push(item.platform);
 			movers.set(key, mover);
 		}
 	}
 	return [...movers.values()]
-		.filter((mover) => mover.value > 0)
-		.toSorted((left, right) => right.value - left.value);
+		.filter((mover) => (measure === 'followers' ? mover.value !== 0 : mover.value > 0))
+		.toSorted((left, right) => Math.abs(right.value) - Math.abs(left.value));
+}
+
+const earliest = (left: string | undefined, right: string | undefined) =>
+	left && right ? (left < right ? left : right) : (left ?? right);
+
+/** Where a change starts, when that is earlier than the day before `from`. */
+const sinceBefore = ({ since }: Schemas['DailyBreakdownItem'], from: string) =>
+	since && dayTime(since) < dayTime(from) - DAY ? since : undefined;
+
+/**
+ * Whether one network was read between two days, and where its change starts when that is earlier.
+ * An empty platform stands for every network not in `named`.
+ */
+export function networkReading(
+	points: Schemas['DailyBreakdownPoint'][] | null | undefined,
+	platform: string,
+	named: string[],
+	from: string,
+	to: string
+): { since?: string } | null {
+	const items = (points ?? [])
+		.filter(({ date }) => date >= from && date <= to)
+		.flatMap((point) => point.items ?? [])
+		.filter((item) => {
+			const key = getPlatformKey(item.platform);
+			return platform ? key === platform : !named.includes(key);
+		});
+	if (items.length === 0) return null;
+	return {
+		since: items.reduce<string | undefined>(
+			(since, item) => earliest(since, sinceBefore(item, from)),
+			undefined
+		)
+	};
 }
 
 /** Each account's own values on the chart's days. Accounts without a measurement are absent. */
 export function accountDays(
 	measure: AnalyticsMeasure,
 	trends: Trends | undefined,
-	accounts: Pick<Schemas['AccountOverview'], 'id' | 'follower_series'>[],
 	days: DailyValue[]
 ): Map<string, number[]> {
 	const result = new Map<string, number[]>();
 	const indexOf = new Map(days.map(({ date }, index) => [date, index]));
-	if (measure === 'followers') {
-		for (const { id, follower_series } of accounts) {
-			if (!follower_series?.length) continue;
-			const known = new Map(follower_series.map(({ date, value }) => [date, value]));
-			let carried = follower_series[0]!.value;
-			result.set(
-				id,
-				days.map(({ date }) => (carried = known.get(date) ?? carried))
-			);
-		}
-		return result;
-	}
 	for (const point of trends?.[measure] ?? []) {
 		const index = indexOf.get(point.date);
 		if (index === undefined) continue;
@@ -161,14 +186,18 @@ export type NetworkChart = { series: NetworkValue[]; bars: NetworkBar[] };
 
 /** The chart's days split between networks, joined into runs of `step` days. */
 export function networkChart(
-	measure: AnalyticsMeasure,
 	days: DailyValue[],
 	accounts: Map<string, number[]>,
 	platformOf: (accountId: string) => string | undefined,
-	step: number,
-	formatRange: (from: string, to: string) => string,
-	otherLabel: string
+	options: {
+		step: number;
+		formatRange: (from: string, to: string) => string;
+		otherLabel: string;
+		/** Draws the days whole when nothing says which network they belong to. */
+		whole: Omit<NetworkValue, 'platform'>;
+	}
 ): NetworkChart {
+	const { step, formatRange, otherLabel, whole } = options;
 	const networks = new Map<string, { platform: string; total: number; values: number[] }>();
 	for (const [id, values] of accounts) {
 		const platform = getPlatformKey(platformOf(id) ?? '');
@@ -177,12 +206,12 @@ export function networkChart(
 		for (const [index, value] of values.entries()) network.values[index]! += value;
 		networks.set(platform, network);
 	}
+	// A network that lost followers is as worth naming as one that gained them.
 	for (const network of networks.values())
-		network.total =
-			measure === 'followers'
-				? (network.values.at(-1) ?? 0)
-				: network.values.reduce((sum, value) => sum + value, 0);
-	const named = nameNetworks([...networks.values()], otherLabel);
+		network.total = network.values.reduce((sum, value) => sum + Math.abs(value), 0);
+	const named = networks.size
+		? nameNetworks([...networks.values()], otherLabel)
+		: [{ entry: { platform: '', ...whole }, members: [{ values: days.map((day) => day.value) }] }];
 	const bars: NetworkBar[] = [];
 	for (let start = 0; start < days.length; start += step) {
 		const end = Math.min(days.length, start + step) - 1;
@@ -193,11 +222,11 @@ export function networkChart(
 			to: to.date,
 			label: start === end ? from.label : formatRange(from.date, to.date),
 			values: named.map(({ members }) =>
-				members.reduce((sum, { values }) => {
-					// An audience is a level, so a run of days ends on its last one.
-					if (measure === 'followers') return sum + values[end]!;
-					return sum + values.slice(start, end + 1).reduce((total, value) => total + value, 0);
-				}, 0)
+				members.reduce(
+					(sum, { values }) =>
+						sum + values.slice(start, end + 1).reduce((total, value) => total + value, 0),
+					0
+				)
 			)
 		});
 	}
@@ -206,33 +235,38 @@ export function networkChart(
 
 /** Followers per network, largest first. Networks that report none are absent. */
 export function audienceByNetwork(
-	accounts: Pick<Schemas['AccountOverview'], 'platform' | 'metrics'>[],
+	accounts: Pick<Schemas['AccountOverview'], 'platform' | 'metrics' | 'follower_delta'>[],
 	otherLabel: string
-): (NetworkValue & { followers: number; accounts: number })[] {
-	const networks = new Map<string, { platform: string; total: number; accounts: number }>();
-	for (const { platform, metrics } of accounts) {
+): (NetworkValue & { followers: number; gained: number | null; accounts: number })[] {
+	const networks = new Map<
+		string,
+		{ platform: string; total: number; gained: number | null; accounts: number }
+	>();
+	for (const { platform, metrics, follower_delta } of accounts) {
 		const followers = metrics?.followers;
 		const key = getPlatformKey(platform);
 		if (key === 'youtube' || !Number.isFinite(followers) || followers! <= 0) continue;
-		const network = networks.get(key) ?? { platform: key, total: 0, accounts: 0 };
+		const network = networks.get(key) ?? { platform: key, total: 0, gained: null, accounts: 0 };
 		network.total += followers!;
+		if (follower_delta != null) network.gained = (network.gained ?? 0) + follower_delta;
 		network.accounts += 1;
 		networks.set(key, network);
 	}
 	return nameNetworks([...networks.values()], otherLabel).map(({ entry, members }) => ({
 		...entry,
 		followers: members.reduce((sum, { total }) => sum + total, 0),
+		gained: members.reduce<number | null>(
+			(sum, { gained }) => (gained === null ? sum : (sum ?? 0) + gained),
+			null
+		),
 		accounts: members.reduce((sum, network) => sum + network.accounts, 0)
 	}));
 }
 
-export const profileAxes = ['visibility', 'engagement', 'rate', 'growth', 'followers'] as const;
+export const profileAxes = ['visibility', 'engagement', 'rate', 'gained', 'growth'] as const;
 export type ProfileAxis = (typeof profileAxes)[number];
 /** What one network did on every axis. A number nobody measured is null, never zero. */
-export type NetworkProfile = { platform: string; gained: number | null } & Record<
-	ProfileAxis,
-	number | null
->;
+export type NetworkProfile = { platform: string } & Record<ProfileAxis, number | null>;
 
 export function networkProfiles(
 	performance: Pick<
@@ -258,9 +292,8 @@ export function networkProfiles(
 				visibility: null,
 				engagement: null,
 				rate: null,
-				growth: null,
-				followers: null,
-				gained: null
+				gained: null,
+				growth: null
 			},
 			views: 0,
 			actions: 0,
@@ -272,7 +305,6 @@ export function networkProfiles(
 		const actions = totalOf(engagement.get(item.account_id));
 		profile.visibility = add(profile.visibility, views);
 		profile.engagement = add(profile.engagement, actions);
-		profile.followers = add(profile.followers, item.followers);
 		profile.gained = add(profile.gained, item.follower_delta);
 		// Rates only pair numbers one account measured together, so two accounts cannot make one up.
 		if (views !== undefined && actions !== undefined) {
@@ -310,6 +342,10 @@ export function profileShares(chosen: NetworkProfile[], axes: readonly ProfileAx
 		)
 	);
 }
+
+/** A change as it reads: "+12", "−3" or "0". */
+export const signedValue = (value: number, format: (value: number) => string) =>
+	`${value > 0 ? '+' : value < 0 ? '−' : ''}${format(Math.abs(value))}`;
 
 /** Posts by the Workspace day they were published on. */
 export function postsByDay(posts: TimelinePost[], timezone: string): Map<string, TimelinePost[]> {

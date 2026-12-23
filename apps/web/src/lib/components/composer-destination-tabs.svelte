@@ -34,14 +34,7 @@
 		const account = accounts.find((account) => account.id === activeAccountId);
 		return account ? isCustomFor(account) : false;
 	});
-	// Names show while every account fits. Otherwise only the open account keeps its name, so the
-	// whole audience stays in view instead of running off the edge.
-	let namesFit = $state(true);
-	let namedWidth = 0;
-	/** Below this the open account's own name would push another account out of view. */
-	const SMALLEST_NAME = 88;
-	let openNameFits = $state(true);
-	const picturesOnly = $derived(composerPreferences.compactDestinationTabs);
+	const compact = $derived(composerPreferences.compactDestinationTabs);
 	const fadeMask = $derived.by(() => {
 		if (!overflowStart && !overflowEnd) return undefined;
 		const [left, right] = rightToLeft ? [overflowEnd, overflowStart] : [overflowStart, overflowEnd];
@@ -52,17 +45,6 @@
 
 	function activate(value: string) {
 		onActivate(value === 'all' ? null : value);
-	}
-
-	function measureNames() {
-		const tabs = tabsElement;
-		if (!tabs || picturesOnly) return;
-		if (namesFit) {
-			namedWidth = tabs.scrollWidth;
-			if (tabs.scrollWidth > tabs.clientWidth + 1) namesFit = false;
-		} else if (tabs.clientWidth >= namedWidth) namesFit = true;
-		const picture = 48;
-		openNameFits = tabs.clientWidth - (accounts.length + 1) * picture >= SMALLEST_NAME - picture;
 	}
 
 	function measureOverflow() {
@@ -83,34 +65,23 @@
 	}
 
 	function observeTabs(node: HTMLElement) {
-		const observer = new ResizeObserver(() => {
-			measureNames();
-			void tick().then(measureOverflow);
-		});
+		const observer = new ResizeObserver(measureOverflow);
 		observer.observe(node);
 		return () => observer.disconnect();
 	}
 
-	// Marks and names change the width, so each new set of tabs is measured with its names showing.
-	const measuredTabs = $derived(
+	// Names and marks change how far the row reaches without resizing it.
+	const drawnTabs = $derived(
 		accounts
 			.map((account) =>
-				[
-					account.id,
-					accountLabel(account),
-					isCustomFor(account),
-					issuesFor(account).length > 0
-				].join()
+				[accountLabel(account), isCustomFor(account), issuesFor(account).length > 0].join()
 			)
 			.join('|')
 	);
 	$effect(() => {
-		void measuredTabs;
-		namesFit = true;
-		void tick().then(() => {
-			measureNames();
-			void tick().then(measureOverflow);
-		});
+		void drawnTabs;
+		void compact;
+		void tick().then(measureOverflow);
 	});
 
 	$effect(() => {
@@ -165,8 +136,6 @@
 			{#each accounts as account (account.id)}
 				{@const issues = issuesFor(account)}
 				{@const custom = isCustomFor(account)}
-				{@const compact =
-					picturesOnly || (!namesFit && (account.id !== activeAccountId || !openNameFits))}
 				<!-- Only what the tab cannot show: the account behind a compact avatar, problems to fix, and what the customized dot means. -->
 				<Tip
 					label={compact
@@ -192,9 +161,8 @@
 							id="composer-destination-{account.id}"
 							value={account.id}
 							class={[
-								'gap-1.5 [@media(pointer:coarse)]:min-w-11',
-								compact ? 'flex-none px-2' : 'px-3',
-								!compact && (namesFit ? 'max-w-full flex-none' : 'min-w-24 flex-initial')
+								'max-w-full flex-none gap-1.5 [@media(pointer:coarse)]:min-w-11',
+								compact ? 'px-2' : 'px-3'
 							]}
 							aria-label={[
 								// The network follows as its own part, so the visible disambiguation is not repeated.

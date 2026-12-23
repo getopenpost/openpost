@@ -27,8 +27,8 @@ it('ranks only comparable accounts and explains the rest on a phone', async () =
 		],
 		accounts: [],
 		values: new Map([
-			['bluesky', [20, 24]],
-			['threads', [300, 310]]
+			['bluesky', [2, 2]],
+			['threads', [12, -2]]
 		]),
 		measure: 'followers',
 		measureLabel: 'Followers',
@@ -37,8 +37,9 @@ it('ranks only comparable accounts and explains the rest on a phone', async () =
 	});
 	const rows = screen.getByTestId('analytics-account-performance').elements();
 	expect(rows).toHaveLength(4);
-	expect(rows[0].textContent).toContain('310');
-	expect(rows[1].textContent).toContain('24');
+	// The change leads. The audience stays beside it as a plain number.
+	expect(rows[0].textContent).toMatch(/\+10\s*310 now/);
+	expect(rows[1].textContent).toMatch(/\+4\s*24 now/);
 	// A YouTube count stays visible but never ranks against the other networks.
 	const youtube = rows.findIndex((row) => row.textContent?.includes('1050'));
 	expect(youtube).toBeGreaterThan(1);

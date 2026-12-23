@@ -18,20 +18,6 @@ type decodedAnalyticsSnapshot struct {
 	metadata map[string]platform.AnalyticsMetricMetadata
 }
 
-func dailyFollowerTrend(accounts []AccountOverview) []DailyBreakdownPoint {
-	byDate := map[string][]DailyBreakdownItem{}
-	for _, account := range accounts {
-		for index := 1; index < len(account.FollowerSeries); index++ {
-			current := account.FollowerSeries[index]
-			delta := current.Value - account.FollowerSeries[index-1].Value
-			byDate[current.Date] = append(byDate[current.Date], DailyBreakdownItem{
-				AccountID: account.ID, Key: account.ID, Label: account.Username, Platform: account.Platform, Value: delta,
-			})
-		}
-	}
-	return orderedDailyBreakdown(byDate)
-}
-
 // renditionTrendRow is one stored content measurement reduced in SQL: either
 // the last measurement before the range (the baseline) or the last
 // measurement of one Workspace-local day inside it.

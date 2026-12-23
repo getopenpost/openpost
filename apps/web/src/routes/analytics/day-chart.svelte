@@ -1,4 +1,4 @@
-<!-- One measure over the period, in total or split by network, with the posts behind any day. -->
+<!-- One measure over the period by network, with the posts behind any day. -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -7,15 +7,16 @@
 		measureColor,
 		moversOf,
 		networkChart,
+		networkReading,
 		postsByDay,
 		type AnalyticsMeasure,
 		type DailyValue,
-		type Mover
+		type Mover,
+		type NetworkBar
 	} from '#lib/analytics-chart.ts';
 	import type { components } from '#lib/api/types.js';
 	import AnalyticsChartShare from '#lib/components/analytics-chart-share.svelte';
 	import AnalyticsPerformanceChart from '#lib/components/analytics-performance-chart.svelte';
-	import FilterSwitch from '#lib/components/filter-switch.svelte';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
@@ -77,34 +78,52 @@
 		])
 	);
 
-	let view = $state<'total' | 'network'>('total');
 	let width = $state(0);
 	/** Bars need a few pixels each. Long ranges join days into weeks, then months. */
 	const step = $derived([1, 7, 30].find((size) => (width - 60) / (days.length / size) >= 5) ?? 90);
-	const split = $derived(
-		networkChart(
-			measure,
-			days,
-			values,
-			(id) => platformById.get(id),
+	const networks = $derived(
+		networkChart(days, values, (id) => platformById.get(id), {
 			step,
-			(from, to) => axisDate.formatRange(at(from), at(to)),
-			m.analytics_other_networks()
-		)
+			formatRange: (from, to) => axisDate.formatRange(at(from), at(to)),
+			otherLabel: m.analytics_other_networks(),
+			whole: { label, color: measureColor[measure] }
+		})
 	);
-	const canSplit = $derived(split.series.length > 1);
-	const networks = $derived(view === 'network' && canSplit ? split : undefined);
 	/** What one position on the chart stands for: a day, or a run of days. */
 	const spots = $derived(
-		networks
-			? networks.bars.map(({ from, to, values: parts }) => ({
-					from,
-					to,
-					value: parts.reduce((sum, value) => sum + value, 0),
-					measured: days.some((day) => day.measured && day.date >= from && day.date <= to)
-				}))
-			: days.map(({ date, value, measured }) => ({ from: date, to: date, value, measured }))
+		networks.bars.map(({ from, to }) => {
+			const within = days.filter(({ date }) => date >= from && date <= to);
+			return {
+				from,
+				to,
+				value: within.reduce((sum, day) => sum + day.value, 0),
+				measured: within.some((day) => day.measured)
+			};
+		})
 	);
+	const since = (date: string) => m.analytics_since({ date: axisDate.format(at(date)) });
+	/** The tooltip adds the day's total, and never calls a day without a reading zero. */
+	function detail({ from, to, values: parts }: NetworkBar) {
+		const named = networks.series.map(({ platform }) => platform);
+		const spot = spots.find((candidate) => candidate.from === from);
+		return {
+			values: parts.map((value, index) => {
+				if (!spot?.measured) return '-';
+				if (measure !== 'followers') return formatValue(value);
+				const points = overview.trends.followers;
+				const reading = networkReading(points, named[index]!, named, from, to);
+				if (!reading) return '-';
+				return reading.since ? `${formatValue(value)} ${since(reading.since)}` : formatValue(value);
+			}),
+			total:
+				parts.length > 1
+					? {
+							label: m.analytics_split_total(),
+							value: spot?.measured ? formatValue(spot.value) : '-'
+						}
+					: undefined
+		};
+	}
 
 	let scrubbed = $state<number | null>(null);
 	let pinnedDate = $state('');
@@ -152,16 +171,17 @@
 		return count;
 	}
 
-	function detail(mover: Mover) {
+	function moverDetail(mover: Mover) {
 		const post = postById.get(mover.publicationId);
-		const networks = mover.platforms.map(getPlatformName).join(', ');
-		if (!post) return networks;
+		const names = mover.platforms.map(getPlatformName).join(', ');
+		if (mover.since) return `${names} · ${since(mover.since)}`;
+		if (!post) return names;
 		const date = new Intl.DateTimeFormat(locale, {
 			month: 'short',
 			day: 'numeric',
 			timeZone: timezone
 		}).format(new Date(post.published_at));
-		return `${networks} · ${m.analytics_published_on({ date })}`;
+		return `${names} · ${m.analytics_published_on({ date })}`;
 	}
 </script>
 
@@ -201,11 +221,13 @@
 				? formatSocialAccountName(mover.label, mover.platforms[0] ?? '')
 				: post?.title || mover.label || m.common_untitled_post()}</span
 		>
-		<span class="block truncate text-xs text-muted-foreground">{detail(mover)}</span>
+		<span class="block truncate text-xs text-muted-foreground">{moverDetail(mover)}</span>
 	</span>
 	<span class="shrink-0 text-end text-sm tabular-nums">
-		<span class="block font-medium">+{formatValue(mover.value)}</span>
-		{#if total > 0 && mover.value <= total}
+		<span class="block font-medium"
+			>{measure === 'followers' ? '' : '+'}{formatValue(mover.value)}</span
+		>
+		{#if total > 0 && movers.every(({ value }) => value > 0)}
 			<span class="block text-xs text-muted-foreground"
 				>{percent.format(mover.value / total)}<span class="sr-only">
 					{m.analytics_share_of_total({ share: '' })}</span
@@ -216,15 +238,13 @@
 {/snippet}
 
 <section aria-labelledby="analytics-chart-heading" style:--measure={measureColor[measure]}>
-	<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-		<div
-			class="flex min-w-0 basis-full flex-wrap items-baseline gap-x-2.5 sm:min-h-8 sm:flex-1 sm:basis-0 sm:items-center"
-		>
+	<div class="flex items-center justify-between gap-3">
+		<div class="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-2.5">
 			<SectionHeading id="analytics-chart-heading">{label}</SectionHeading>
 			<p class="text-sm text-muted-foreground" data-testid="analytics-readout">
 				{#if spot}
 					<span class="font-medium text-foreground tabular-nums"
-						>{spot.measured || measure === 'followers' ? formatValue(spot.value) : '-'}</span
+						>{spot.measured ? formatValue(spot.value) : '-'}</span
 					>
 					{when(spot.from, spot.to, fullDate)}
 				{:else if coverage}
@@ -232,29 +252,11 @@
 				{/if}
 			</p>
 		</div>
-		{#if canSplit}
-			<FilterSwitch
-				label={m.analytics_split_label()}
-				testId="analytics-split"
-				value={view}
-				options={[
-					{ value: 'total', label: m.analytics_split_total() },
-					{ value: 'network', label: m.analytics_by_network() }
-				]}
-				onchange={(value) => (view = value)}
-			/>
-		{/if}
 		{#if days.length > 1}
 			<AnalyticsChartShare
-				{days}
 				{networks}
 				title={label}
-				color={measureColor[measure]}
-				value={formatValue(
-					measure === 'followers'
-						? (days.at(-1)?.value ?? 0)
-						: days.reduce((sum, day) => sum + day.value, 0)
-				)}
+				value={formatValue(days.reduce((sum, day) => sum + day.value, 0))}
 				{range}
 				{filename}
 				{formatValue}
@@ -274,11 +276,10 @@
 	>
 		{#if days.length > 1}
 			<AnalyticsPerformanceChart
-				{days}
 				{networks}
 				{label}
-				color={measureColor[measure]}
 				{formatValue}
+				{detail}
 				height={width < 640 ? 210 : 280}
 				overlay={marks}
 				{onscrub}

@@ -1225,7 +1225,6 @@
 	"purchase_choice_unavailable": "تعذّر على OpenPost تأكيد اختيار هذه الخطة. حاول مرة أخرى أو اختر خطة من جديد.",
 	"purchase_choice_choose_again": "اختيار خطة مرة أخرى",
 	"purchase_choice_loading": "جارٍ تأكيد اختيار الخطة…",
-	"auth_confirm_password": "تأكيد كلمة المرور",
 	"auth_register_legal_prefix": "أوافق على",
 	"auth_register_legal_join": "وأقر بالاطلاع على",
 	"auth_register_legal_required": "يجب قبول شروط الخدمة والإقرار بالاطلاع على سياسة الخصوصية.",

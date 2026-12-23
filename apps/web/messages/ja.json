@@ -1193,7 +1193,6 @@
 	"purchase_choice_unavailable": "OpenPostはこのプランの選択を確認できませんでした。もう一度お試しいただくか、プランを選び直してください。",
 	"purchase_choice_choose_again": "プランを選び直す",
 	"purchase_choice_loading": "プランの選択を確認しています…",
-	"auth_confirm_password": "パスワードの確認",
 	"auth_register_legal_prefix": "以下に同意します:",
 	"auth_register_legal_join": "および",
 	"auth_register_legal_required": "利用規約への同意とプライバシーポリシーの確認が必要です。",

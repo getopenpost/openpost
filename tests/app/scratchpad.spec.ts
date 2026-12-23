@@ -1214,7 +1214,7 @@ test("a note saves from another page without leaving it", async ({ page, request
   await authenticatePage(page, auth.token);
   await page.goto("/media");
   await expect(page.getByRole("heading", { name: "Media", exact: true })).toBeVisible();
-  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.press("Control+k");
   await page.getByTestId("command-palette-input").fill("New note");
   await page.keyboard.press("Enter");
   const field = page.getByTestId("quick-note").getByRole("textbox");

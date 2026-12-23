@@ -1210,7 +1210,6 @@
 	"purchase_choice_unavailable": "OpenPost не удалось подтвердить выбранный тариф. Попробуйте ещё раз или выберите тариф заново.",
 	"purchase_choice_choose_again": "Выбрать тариф заново",
 	"purchase_choice_loading": "Подтверждение выбранного тарифа…",
-	"auth_confirm_password": "Подтверждение пароля",
 	"auth_register_legal_prefix": "Я принимаю",
 	"auth_register_legal_join": "и подтверждаю ознакомление с документом",
 	"auth_register_legal_required": "Необходимо принять Условия использования и ознакомиться с Политикой конфиденциальности.",

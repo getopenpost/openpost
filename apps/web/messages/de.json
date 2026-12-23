@@ -1193,7 +1193,6 @@
 	"purchase_choice_unavailable": "OpenPost konnte diese Tarif­wahl nicht bestätigen. Versuche es erneut oder wähle den Tarif erneut.",
 	"purchase_choice_choose_again": "Tarif erneut wählen",
 	"purchase_choice_loading": "Tarif­wahl wird bestätigt …",
-	"auth_confirm_password": "Passwort bestätigen",
 	"auth_register_legal_prefix": "Ich stimme den",
 	"auth_register_legal_join": "zu und nehme die",
 	"auth_register_legal_required": "Du musst den Nutzungs­bedingungen zustimmen und die Daten­schutz­erklärung zur Kenntnis nehmen.",

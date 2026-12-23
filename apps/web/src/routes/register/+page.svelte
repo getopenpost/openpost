@@ -57,7 +57,6 @@
 			(invitationToken && configuration && !configuration.waitlist_enabled)
 		);
 	let password = $state('');
-	let confirmPassword = $state('');
 	let error = $state('');
 	let isLoading = $state(false);
 	let acceptedLegal = $state(false);
@@ -88,7 +87,6 @@
 	let showPasswordErrors = $state(false);
 	const passwordTooLong = $derived(passwordLength > PASSWORD_MAX_CHARACTERS);
 	const validLength = $derived(passwordLength >= PASSWORD_MIN_CHARACTERS && !passwordTooLong);
-	const passwordsMatch = $derived(confirmPassword.length > 0 && confirmPassword === password);
 
 	async function loadConfiguration() {
 		const configurationOptions = authConfigurationQueryOptions(authQueryAPI);
@@ -261,10 +259,8 @@
 		}
 
 		showPasswordErrors = true;
-		if (!validLength || !passwordsMatch) {
-			const field = e.currentTarget.elements.namedItem(
-				validLength ? 'confirmPassword' : 'password'
-			);
+		if (!validLength) {
+			const field = e.currentTarget.elements.namedItem('password');
 			if (field instanceof HTMLInputElement) field.focus();
 			return;
 		}
@@ -440,27 +436,6 @@
 						{m.auth_password_rule_minimum()}
 					{/if}
 				</p>
-			</div>
-
-			<div>
-				<PasswordField
-					id="confirmPassword"
-					label={m.auth_confirm_password()}
-					bind:value={confirmPassword}
-					required
-					autocomplete="new-password"
-					describedby="password-match"
-				/>
-				<div id="password-match" class="text-xs" aria-live="polite">
-					{#if passwordsMatch}
-						<p class="mt-1.5 flex items-center gap-1.5 text-muted-foreground">
-							<ThemeIcon role="check" class="size-4 shrink-0 text-success-foreground" />
-							{m.auth_password_rule_match()}
-						</p>
-					{:else if showPasswordErrors && confirmPassword}
-						<p class="mt-1.5 text-destructive">{m.auth_register_password_mismatch()}</p>
-					{/if}
-				</div>
 			</div>
 
 			{#if authConfiguration?.legal_acceptance_required}

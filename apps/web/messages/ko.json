@@ -1193,7 +1193,6 @@
 	"purchase_choice_unavailable": "이 요금제 선택을 확인하지 못했습니다. 다시 시도하거나 요금제를 다시 선택하세요.",
 	"purchase_choice_choose_again": "요금제 다시 선택",
 	"purchase_choice_loading": "요금제 선택을 확인하는 중…",
-	"auth_confirm_password": "비밀번호 확인",
 	"auth_register_legal_prefix": "다음에 동의합니다:",
 	"auth_register_legal_join": "및 다음을 확인합니다:",
 	"auth_register_legal_required": "서비스 약관에 동의하고 개인정보처리방침을 확인해야 합니다.",

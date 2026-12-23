@@ -1193,7 +1193,6 @@
 	"purchase_choice_unavailable": "OpenPost n’a pas pu confirmer ce choix d’offre. Réessayez ou choisissez à nouveau une offre.",
 	"purchase_choice_choose_again": "Choisir à nouveau une offre",
 	"purchase_choice_loading": "Confirmation de votre choix d’offre…",
-	"auth_confirm_password": "Confirmer le mot de passe",
 	"auth_register_legal_prefix": "J’accepte les",
 	"auth_register_legal_join": "et reconnais la",
 	"auth_register_legal_required": "Vous devez accepter les conditions d’utilisation et reconnaître la politique de confidentialité.",

@@ -1225,7 +1225,6 @@
 	"purchase_choice_unavailable": "O OpenPost não conseguiu confirmar esta escolha de plano. Tente de novo ou escolha um plano de novo.",
 	"purchase_choice_choose_again": "Escolher um plano de novo",
 	"purchase_choice_loading": "Confirmando sua escolha de plano…",
-	"auth_confirm_password": "Confirmar senha",
 	"auth_register_legal_prefix": "Concordo com os",
 	"auth_register_legal_join": "e reconheço a",
 	"auth_register_legal_required": "Você precisa aceitar os Termos de Serviço e reconhecer a Política de Privacidade.",

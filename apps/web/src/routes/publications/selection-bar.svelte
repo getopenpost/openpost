@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button } from '@openpost/ui/components/button';
-	import BatchScheduleDialog from '#lib/components/batch-schedule-dialog.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { canSendForReview, reviewPostLabel } from './batch-review';
@@ -38,7 +38,7 @@
 		>{m.common_selected({ count: selection.ids.length })}</span
 	>
 	<Button variant="ghost" size="sm" onclick={selection.clear}>{m.common_cancel()}</Button>
-	<div class="flex gap-2 max-sm:w-full max-sm:pe-2 max-sm:[&>button]:flex-1">
+	<div class="flex gap-2 max-sm:w-full max-sm:pe-2 max-sm:*:flex-1">
 		{#if workspaceCtx.currentWorkspace?.client_reviews_enabled}
 			<BatchReviewDialog
 				{workspaceId}
@@ -48,6 +48,8 @@
 				onSent={selection.clear}
 			/>
 		{/if}
-		<BatchScheduleDialog {workspaceId} publicationIds={selection.ids} />
+		<Button size="sm" href={resolveAppPath(`/calendar?plan=${selection.ids.join(',')}`)}
+			>{m.calendar_plan_draft_action()}</Button
+		>
 	</div>
 </div>

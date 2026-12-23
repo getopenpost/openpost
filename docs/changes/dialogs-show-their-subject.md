@@ -1,6 +1,6 @@
 ### Added
 
-- Dialogs now draw what you are making. Connecting an account joins OpenPost to the network as you fill in the details, a new short link shows its route, and scheduling drafts together shows the days they land on. [Watch the demo](https://openpo.st/changelog-clips/spread-drafts.mp4)
+- Dialogs now draw what you are making. Connecting an account joins OpenPost to the network as you fill in the details, and a new short link shows its route.
 
 ### Changed
 

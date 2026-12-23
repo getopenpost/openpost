@@ -17,6 +17,7 @@
 		canManage,
 		refreshing,
 		stacked,
+		fixed = false,
 		onmode,
 		onpage,
 		ontoday,
@@ -31,6 +32,8 @@
 		refreshing: boolean;
 		/** On phones the period and the menu take a row of their own. */
 		stacked: boolean;
+		/** The view cannot change now, as while a phone lists the days of a plan. */
+		fixed?: boolean;
 		onmode: (mode: CalendarMode) => void;
 		onpage: (delta: number) => void;
 		ontoday: () => void;
@@ -117,25 +120,26 @@
 		</Button>
 		{#if stacked}{@render menu()}{/if}
 	</div>
-	<div
-		class="segments inline-flex gap-0.5 rounded-lg bg-muted p-0.5"
-		{@attach segments}
-		role="group"
-		aria-label={m.common_calendar()}
-	>
-		{#each modes as { value, label } (value)}
-			<Button
-				variant="ghost"
-				size="sm"
-				class={[
-					stacked ? 'px-2.5' : 'px-3',
-					mode === value ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'
-				]}
-				aria-pressed={mode === value}
-				onclick={() => onmode(value)}>{label}</Button
-			>
-		{/each}
-	</div>
+	{#if !fixed}<div
+			class="segments inline-flex gap-0.5 rounded-lg bg-muted p-0.5"
+			{@attach segments}
+			role="group"
+			aria-label={m.common_calendar()}
+		>
+			{#each modes as { value, label } (value)}
+				<Button
+					variant="ghost"
+					size="sm"
+					class={[
+						stacked ? 'px-2.5' : 'px-3',
+						mode === value ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'
+					]}
+					aria-pressed={mode === value}
+					onclick={() => onmode(value)}>{label}</Button
+				>
+			{/each}
+		</div>
+	{/if}
 	{@render children()}
 	{#if !stacked}{@render menu()}{/if}
 </div>

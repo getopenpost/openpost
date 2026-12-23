@@ -14,7 +14,8 @@ export interface SlotDraft {
 	missing: string;
 }
 
-function missing(publication: Publication): string {
+/** What a draft still needs before anything else can be checked. */
+export function draftMissing(publication: Publication): string {
 	const hasWords = Boolean(
 		publication.source_text.trim() || publication.segments?.some((segment) => segment.body.trim())
 	);
@@ -35,7 +36,7 @@ export function slotDrafts(publications: readonly Publication[]): SlotDraft[] {
 			publication,
 			words: publicationPreviewText(publication).slice(0, 160) || m.common_untitled_post(),
 			platforms: [...new Set((publication.renditions ?? []).map(({ platform }) => platform))],
-			missing: missing(publication)
+			missing: draftMissing(publication)
 		}))
 		.sort(
 			(a, b) =>

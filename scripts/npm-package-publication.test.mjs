@@ -10,6 +10,7 @@ import {
   assessRegistryVersion,
   assessVersionChange,
   splitPackageSpec,
+  verifyPublishedPackage,
 } from "./npm-package-publication.mjs";
 
 test("version policy allows initial release, requires higher stable versions, and ignores non-publishable changes", () => {
@@ -173,3 +174,44 @@ echo "$((elapsed + $1))" > "$REGISTRY_FIXTURE/elapsed"
     }
   });
 }
+
+test("a new version whose signatures are not readable yet is checked again until they are", async () => {
+  const fixture = mkdtempSync(path.join(os.tmpdir(), "openpost-registry-signatures-"));
+  const searchPath = process.env.PATH;
+  try {
+    writeFileSync(path.join(fixture, "elapsed"), "0");
+    writeFileSync(
+      path.join(fixture, "npm"),
+      `#!/bin/sh
+case "$1" in
+  install) mkdir -p node_modules/late && echo '{"version":"1.2.3"}' > node_modules/late/package.json ;;
+  audit) [ "$(cat "${fixture}/elapsed")" -ge 60 ] ;;
+  view) echo '"sha512-late"' ;;
+  *) exit 99 ;;
+esac
+`,
+      { mode: 0o700 },
+    );
+    writeFileSync(
+      path.join(fixture, "sleep"),
+      `#!/bin/sh
+echo "$(($(cat "${fixture}/elapsed") + $1))" > "${fixture}/elapsed"
+`,
+      { mode: 0o700 },
+    );
+    process.env.PATH = `${fixture}${path.delimiter}${searchPath}`;
+    const verify = (propagation) =>
+      verifyPublishedPackage({
+        packageSpec: "late@1.2.3",
+        expectedIntegrity: "sha512-late",
+        smoke: () => {},
+        propagation,
+      });
+    await assert.rejects(verify({ timeoutSeconds: 20, intervalSeconds: 5 }), /audit signatures/u);
+    await verify();
+    assert.equal(readFileSync(path.join(fixture, "elapsed"), "utf8").trim(), "60");
+  } finally {
+    process.env.PATH = searchPath;
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});

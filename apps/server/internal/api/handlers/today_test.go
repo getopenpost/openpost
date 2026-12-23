@@ -10,6 +10,7 @@ import (
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/services/entitlements"
+	messagingservice "github.com/openpost/backend/internal/services/messaging"
 	"github.com/stretchr/testify/require"
 )
 
@@ -20,7 +21,7 @@ func newTodayServer(t *testing.T, role string, now time.Time) *workspaceTestServ
 	_, err := srv.db.NewUpdate().Model((*models.Workspace)(nil)).Set("timezone = ?", "America/New_York").Where("id = ?", "ws-1").Exec(t.Context())
 	require.NoError(t, err)
 	handler := NewTodayHandler(srv.db, testAuthenticator{}, NewPublicationHandler(srv.db, testAuthenticator{}, nil),
-		analyticsservice.NewService(srv.db, nil), engagementservice.NewService(srv.db, nil, nil))
+		analyticsservice.NewService(srv.db, nil), engagementservice.NewService(srv.db, nil, nil), messagingservice.NewService(srv.db, nil, nil))
 	handler.now = func() time.Time { return now }
 	handler.RegisterRoutes(srv.api)
 	return srv
@@ -82,6 +83,46 @@ func TestTodayPlacesPostsOnTheWorkspacesOwnDays(t *testing.T) {
 	require.EqualValues(t, 2, body.Week.Sent.Value)
 	require.Equal(t, []int64{0, 0, 0, 0, 0, 1, 1}, body.Week.Sent.Daily)
 	require.EqualValues(t, 0, *body.Week.Sent.Previous)
+}
+
+func TestTodayListsConversationsWithoutAnAnswer(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC().Truncate(time.Second)
+	for role, sees := range map[string]bool{models.WorkspaceRoleEditor: true, models.WorkspaceRoleViewer: false} {
+		srv := newTodayServer(t, role, now)
+		_, err := srv.db.NewInsert().Model(&models.SocialAccount{ID: "acc-1", WorkspaceID: "ws-1", Platform: "instagram", AccountID: "1", IsActive: true, AccessTokenEnc: []byte("token"), CreatedAt: now}).Exec(t.Context())
+		require.NoError(t, err)
+		seed := func(id string, hoursAgo int, conversation models.Conversation, directions ...string) {
+			conversation.ID, conversation.WorkspaceID, conversation.SocialAccountID, conversation.Platform, conversation.RemoteConversationID = id, "ws-1", "acc-1", "instagram", id
+			conversation.LastMessageAt = now.Add(-time.Duration(hoursAgo) * time.Hour)
+			_, err := srv.db.NewInsert().Model(&conversation).Exec(t.Context())
+			require.NoError(t, err)
+			for index, direction := range directions {
+				message := models.DirectMessage{ID: id + direction, WorkspaceID: "ws-1", ConversationID: id, RemoteMessageID: id + direction, Direction: direction, AttachmentsJSON: "[]", SendStatus: "received", RemoteCreatedAt: conversation.LastMessageAt.Add(time.Duration(index) * time.Minute)}
+				_, err := srv.db.NewInsert().Model(&message).Exec(t.Context())
+				require.NoError(t, err)
+			}
+		}
+		seed("newer", 2, models.Conversation{UnreadCount: 1}, "inbound")
+		seed("older", 20, models.Conversation{UnreadCount: 1}, "inbound")
+		seed("flagged", 1, models.Conversation{FollowUpAt: now}, "inbound")
+		seed("read", 5, models.Conversation{}, "inbound")
+		seed("answered", 5, models.Conversation{FollowUpAt: now}, "inbound", "outbound")
+		seed("archived", 5, models.Conversation{UnreadCount: 1, ArchivedAt: now}, "inbound")
+		seed("closed", 30, models.Conversation{UnreadCount: 1, MessagingWindowExpiresAt: now.Add(-time.Hour)}, "inbound")
+
+		body := readToday(t, srv)
+		if !sees {
+			require.Nil(t, body.Chats)
+			continue
+		}
+		ids := []string{}
+		for _, conversation := range body.Chats.Items {
+			ids = append(ids, conversation.ID)
+		}
+		require.Equal(t, []string{"flagged", "older", "newer"}, ids)
+		require.Equal(t, 3, body.Chats.Total)
+	}
 }
 
 func TestTodayListsPeopleWithoutAnAnswerByWorthThenAge(t *testing.T) {

@@ -711,7 +711,7 @@ func reconcileOwnEngagementComment(
 	now time.Time,
 ) error {
 	if comment.ParentID != "" {
-		if _, err := tx.NewUpdate().Model((*models.EngagementItem)(nil)).Set("automation_stopped_at = ?, replied_at = ?", now, now).Where("social_account_id = ? AND remote_id = ?", account.ID, comment.ParentID).Where("NOT EXISTS (SELECT 1 FROM engagement_automation_replies a WHERE a.item_id = engagement_item.id AND a.state IN ('sending','acknowledging','sent') AND a.body = ?)", strings.TrimSpace(comment.Text)).Exec(ctx); err != nil {
+		if _, err := tx.NewUpdate().Model((*models.EngagementItem)(nil)).Set("automation_stopped_at = ?, replied_at = ?", now, now).Set("reply_text = COALESCE(NULLIF(?, ''), reply_text)", ownAnswer(account.Platform, comment.Text)).Where("social_account_id = ? AND remote_id = ?", account.ID, comment.ParentID).Where("NOT EXISTS (SELECT 1 FROM engagement_automation_replies a WHERE a.item_id = engagement_item.id AND a.state IN ('sending','acknowledging','sent') AND a.body = ?)", strings.TrimSpace(comment.Text)).Exec(ctx); err != nil {
 			return err
 		}
 	}
@@ -1157,7 +1157,7 @@ func (s *Service) executeEngagementAction(
 	if err != nil {
 		return err
 	}
-	return s.commitEngagementActionReceipt(ctx, item, input.Action, input.AutomationID)
+	return s.commitEngagementActionReceipt(ctx, item, input.Action, input.Message, input.AutomationID)
 }
 
 func sendEngagementAction(
@@ -1680,8 +1680,8 @@ func engagementFilters(query *bun.SelectQuery, input Query) *bun.SelectQuery {
 		query = query.Where("rendition_id IN (SELECT id FROM renditions WHERE publication_id = ?)", input.PublicationID)
 	}
 	if search := strings.TrimSpace(input.Search); search != "" {
-		pattern := textsearch.ContainsPattern(search)
-		query = query.Where("("+textsearch.Matches("body")+" OR "+textsearch.Contains("author_name")+" OR "+textsearch.Contains("author_handle")+")", search, pattern, pattern)
+		matches, args := textsearch.Person(textsearch.CommentText, search, "author_name", "author_handle")
+		query = query.Where(matches, args...)
 	}
 	if input.UnreadOnly {
 		query = query.Where("read_at IS NULL")

@@ -13,25 +13,28 @@
 		handle,
 		platform,
 		avatarUrl,
-		waiting,
+		waiting = false,
 		disabled = false,
 		onback,
 		ondone,
 		onreopen,
-		actions
+		actions,
+		primary
 	}: {
 		name: string;
 		handle?: string;
 		platform: string;
 		avatarUrl?: string;
 		/** Still in the queue. Done takes it out, and the same place puts it back. */
-		waiting: boolean;
+		waiting?: boolean;
 		disabled?: boolean;
 		/** Only where the conversation covers the list. */
 		onback?: () => void;
-		ondone: () => void;
-		onreopen: () => void;
+		ondone?: () => void;
+		onreopen?: () => void;
 		actions?: Snippet;
+		/** Takes the place of Done, where there is no queue. */
+		primary?: Snippet;
 	} = $props();
 </script>
 
@@ -56,7 +59,9 @@
 	</div>
 	<div class="flex shrink-0 items-center gap-1">
 		{@render actions?.()}
-		{#if waiting}
+		{#if primary}
+			{@render primary()}
+		{:else if waiting}
 			<Tip label={m.common_done()} shortcut={formatShortcut('e')}>
 				{#snippet trigger(props)}
 					<Button

@@ -85,6 +85,12 @@
 		updateInfinitePages,
 		type InboxView
 	} from '../inbox-shared.svelte.ts';
+	import { inboxPerson } from '../people/inbox-person.svelte.ts';
+	import { remembersPeople } from '../people/person-text.ts';
+	import PersonAside from '../people/person-aside.svelte';
+	import PersonDrawer from '../people/person-drawer.svelte';
+	import { personNotes } from '../people/person-notes.svelte.ts';
+	import PersonStrip from '../people/person-strip.svelte';
 	import InboxFeatureDisabled from '../inbox-feature-disabled.svelte';
 	import InboxRetryNotice from '../inbox-retry-notice.svelte';
 
@@ -207,6 +213,26 @@
 		detailQuery.data?.item?.id === selection.id ? detailQuery.data : undefined
 	);
 	const active = $derived(selection.item ?? detail?.item);
+	const people = inboxPerson({
+		workspaceId: () => workspaceId,
+		source: () =>
+			active?.author_remote_id && !active.is_ours && remembersPeople(active.platform)
+				? { itemId: active.id }
+				: undefined,
+		open: (moment) => {
+			if (moment.conversation_id) return false;
+			selection.open(moment.id);
+			return true;
+		}
+	});
+	const notes = personNotes(untrack(() => workspaceId));
+	const noteLabel = $derived(
+		canEdit && people.person
+			? people.person.note
+				? m.scratchpad_edit()
+				: m.people_note_add()
+			: undefined
+	);
 	/** The last reply here when it did not go out, on any computer. */
 	const unresolved = $derived(
 		selection.id && !sentReplies.has(selection.id) ? detail?.unresolved_reply : undefined
@@ -1032,7 +1058,8 @@
 			return;
 		}
 		event.preventDefault();
-		if (command === 'reply') {
+		if (command === 'history') people.toggle();
+		else if (command === 'reply') {
 			selection.open(item.id, item);
 			void tick().then(focusReply);
 		} else if (command === 'follow-up') toggleFollowUp(item);
@@ -1295,6 +1322,7 @@
 					? m.inbox_conversation_with({ name: authorLabel(active) })
 					: m.common_loading()}
 				busy={loading || loadingMore}
+				aside={people.aside ? personAside : undefined}
 			>
 				{#snippet list()}
 					<ul class="md:space-y-0.5 max-md:divide-y">
@@ -1461,6 +1489,9 @@
 		onedit={unresolved && !replyBlocked(item)
 			? () => void editUnresolved(item, unresolved)
 			: undefined}
+		{noteLabel}
+		onnote={() => people.person && notes.begin(people.person)}
+		person={personStrip}
 	>
 		{#snippet reply()}
 			{@const measured = measureReply(item, draftFor(item))}
@@ -1516,6 +1547,41 @@
 		{/snippet}
 	</EngagementConversation>
 {/snippet}
+
+{#snippet personStrip()}
+	<PersonStrip
+		person={people.person}
+		pending={people.pending}
+		{notes}
+		{canEdit}
+		now={clock.ms}
+		shown={people.shown}
+		onhistory={people.toggle}
+	/>
+{/snippet}
+
+{#snippet personAside()}
+	{#if people.aside}
+		<PersonAside
+			{workspaceId}
+			person={people.aside}
+			current={people.current}
+			leaving={people.leaving}
+			now={clock.ms}
+			onopen={people.openMoment}
+			onclose={people.close}
+		/>
+	{/if}
+{/snippet}
+
+<PersonDrawer
+	{workspaceId}
+	person={people.drawer}
+	current={people.current}
+	now={clock.ms}
+	onopen={people.openMoment}
+	onclose={people.close}
+/>
 
 <InboxShortcuts bind:open={shortcutsOpen} followUp />
 

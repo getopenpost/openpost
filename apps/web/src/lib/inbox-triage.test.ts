@@ -19,12 +19,13 @@ describe('triageCommand', () => {
 	}
 
 	it('moves, replies, finishes and undoes from single keys', () => {
-		expect(['j', 'k', 'r', 'e', 'f', 'u', 'Escape'].map((key) => press(key))).toEqual([
+		expect(['j', 'k', 'r', 'e', 'f', 'h', 'u', 'Escape'].map((key) => press(key))).toEqual([
 			'next',
 			'previous',
 			'reply',
 			'done',
 			'follow-up',
+			'history',
 			'undo',
 			'back'
 		]);
@@ -34,6 +35,7 @@ describe('triageCommand', () => {
 	it('leaves the arrows to a conversation that scrolls', () => {
 		expect(press('ArrowDown')).toBe('next');
 		expect(press('ArrowDown', {}, ['data-inbox-conversation'])).toBeNull();
+		expect(press('ArrowDown', {}, ['data-inbox-history'])).toBeNull();
 		expect(press('j', {}, ['data-inbox-conversation'])).toBe('next');
 	});
 

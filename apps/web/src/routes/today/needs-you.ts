@@ -5,6 +5,8 @@ import { postItem, type PostItem, type Publication } from '../publications/post-
 
 export type WaitingPerson = NonNullable<NonNullable<Today['waiting']>['items']>[number];
 
+export type WaitingConversation = NonNullable<NonNullable<Today['chats']>['items']>[number];
+
 /** Why a post for today cannot go out as it is. */
 export type BlockReason = 'approval' | 'changes' | 'schedule';
 
@@ -13,7 +15,8 @@ export type Need =
 	| { kind: 'account'; key: string; account: SocialAccount; next?: Publication }
 	| { kind: 'blocked'; key: string; post: PostItem; reason: BlockReason }
 	| { kind: 'review'; key: string; review: PublicationReview }
-	| { kind: 'reply'; key: string; person: WaitingPerson };
+	| { kind: 'reply'; key: string; person: WaitingPerson }
+	| { kind: 'message'; key: string; conversation: WaitingConversation };
 
 const DAY = 86_400_000;
 
@@ -93,6 +96,11 @@ export function needs(input: {
 			kind: 'reply',
 			key: `reply:${person.id}`,
 			person
+		})),
+		...(today.chats?.items ?? []).map((conversation): Need => ({
+			kind: 'message',
+			key: `message:${conversation.id}`,
+			conversation
 		})),
 		...failed.filter((need) => !recent(need))
 	];

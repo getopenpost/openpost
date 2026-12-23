@@ -63,6 +63,9 @@
 		onprovider,
 		onretry,
 		onedit,
+		noteLabel,
+		onnote,
+		person,
 		reply
 	}: {
 		item: EngagementItem;
@@ -99,6 +102,11 @@
 		/** Absent while this conversation cannot be answered. */
 		onretry?: () => void;
 		onedit?: () => void;
+		/** Absent when nobody can be told apart here, or this person only reads. */
+		noteLabel?: string;
+		onnote: () => void;
+		/** Who they are to the workspace, above what they wrote. */
+		person: Snippet;
 		reply: Snippet;
 	} = $props();
 
@@ -189,6 +197,11 @@
 						<ThemeIcon role="tag" class="size-4" />{m.engagement_triage_dismiss()}
 					</DropdownMenu.Item>
 				{/if}
+				{#if noteLabel}
+					<DropdownMenu.Item onSelect={onnote}>
+						<ThemeIcon role="edit" class="size-4" />{noteLabel}
+					</DropdownMenu.Item>
+				{/if}
 				{#if canEdit && commentReference(item.workspace_id, item)}
 					<DropdownMenu.Item
 						disabled={savingReference}
@@ -236,6 +249,7 @@
 		</DropdownMenu.Root>
 	{/snippet}
 </ConversationHeader>
+{@render person()}
 
 <div
 	class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 md:px-4"

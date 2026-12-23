@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
+	messagingservice "github.com/openpost/backend/internal/services/messaging"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -44,6 +45,7 @@ type Today struct {
 	Drafts   *[]PublicationResponse `json:"drafts,omitempty" doc:"Undated drafts, most recently changed first. Omitted for people who cannot edit."`
 	Failed   TodayFailed            `json:"failed"`
 	Waiting  *TodayWaiting          `json:"waiting,omitempty" doc:"People without an answer. Omitted for people who cannot reply."`
+	Chats    *TodayChats            `json:"chats,omitempty" doc:"Direct conversations without an answer. Omitted for people who cannot reply."`
 	Week     TodayWeek              `json:"week"`
 	Notes    *[]TodayNote           `json:"notes,omitempty" doc:"Scratchpad notes that are not posts yet. Omitted for people who cannot edit."`
 	Repeats  *[]PublicationResponse `json:"repeats,omitempty" doc:"Older posts that did best, by stored results. Omitted for people who cannot edit."`
@@ -65,6 +67,11 @@ type TodayFailed struct {
 type TodayWaiting struct {
 	Items []models.EngagementItem `json:"items" doc:"The most valuable first, then the oldest"`
 	Total int                     `json:"total"`
+}
+
+type TodayChats struct {
+	Items []models.Conversation `json:"items" doc:"What someone chose to come back to first, then the oldest"`
+	Total int                   `json:"total"`
 }
 
 type TodayCount struct {
@@ -104,11 +111,12 @@ type TodayHandler struct {
 	publications *PublicationHandler
 	analytics    *analyticsservice.Service
 	engagement   *engagementservice.Service
+	messaging    *messagingservice.Service
 	now          func() time.Time
 }
 
-func NewTodayHandler(db *bun.DB, auth middleware.Authenticator, publications *PublicationHandler, analytics *analyticsservice.Service, engagement *engagementservice.Service) *TodayHandler {
-	return &TodayHandler{db: db, auth: auth, publications: publications, analytics: analytics, engagement: engagement, now: time.Now}
+func NewTodayHandler(db *bun.DB, auth middleware.Authenticator, publications *PublicationHandler, analytics *analyticsservice.Service, engagement *engagementservice.Service, messaging *messagingservice.Service) *TodayHandler {
+	return &TodayHandler{db: db, auth: auth, publications: publications, analytics: analytics, engagement: engagement, messaging: messaging, now: time.Now}
 }
 
 func (h *TodayHandler) RegisterRoutes(api huma.API) {
@@ -159,6 +167,13 @@ func (h *TodayHandler) get(ctx context.Context, input *GetTodayInput) (*GetToday
 			return nil, huma.Error500InternalServerError("failed to load waiting replies")
 		}
 		body.Waiting = &TodayWaiting{Items: items, Total: total}
+	}
+	if h.messaging != nil {
+		items, total, err := h.messaging.ListWaiting(ctx, workspaceActor(ctx, userID), workspaceID, todayWaitingLimit)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to load waiting messages")
+		}
+		body.Chats = &TodayChats{Items: items, Total: total}
 	}
 	drafts, err := h.posts(ctx, workspaceID, func(q *bun.SelectQuery) *bun.SelectQuery {
 		return publicationActivityBucketQuery(q, "draft").Where("publication.scheduled_at IS NULL").

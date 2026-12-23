@@ -21,7 +21,6 @@
 	import { publicationInvalidationForWorkspace } from '#lib/publication-invalidation.ts';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { queryClient } from '#lib/query/client.ts';
-	import { inboxUnreadQueryOptions } from '#lib/query/inbox.ts';
 	import { publicationReviewQueryAPI } from '#lib/query/publication-reviews.ts';
 	import { todayQueryAPI } from '#lib/query/today.ts';
 	import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
@@ -67,7 +66,6 @@
 		...publicationReviewInboxQueryOptions(publicationReviewQueryAPI, workspaceId),
 		enabled: Boolean(workspace?.client_reviews_enabled) && canReviewInWorkspace(workspace)
 	}));
-	const inboxQuery = createQuery(() => inboxUnreadQueryOptions(workspaceId));
 
 	const firstStepsMemory = new FirstStepsMemory();
 	const setupQuery = createQuery(() => {
@@ -218,7 +216,6 @@
 						{today}
 						{accounts}
 						reviews={reviewQuery.data?.items ?? []}
-						unreadMessages={inboxQuery.data?.unread_conversations ?? 0}
 						{commands}
 						canManageAccounts={commands.canEdit}
 						requiresReview={workspaceCtx.settings.require_client_review}

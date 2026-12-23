@@ -34,6 +34,9 @@ type EngagementItem struct {
 	RepliedAt           time.Time      `bun:"replied_at,nullzero" json:"replied_at,omitempty,omitzero"`
 	bun.BaseModel       `bun:"table:engagement_items"`
 
+	// ReplyText is what was last answered, kept after the job that sent it is gone.
+	ReplyText string `bun:"reply_text,notnull,default:''" json:"-"`
+
 	ID                   string                 `bun:",pk" json:"id"`
 	WorkspaceID          string                 `bun:"workspace_id,notnull" json:"workspace_id"`
 	RenditionID          string                 `bun:"rendition_id,nullzero" json:"rendition_id,omitempty"`

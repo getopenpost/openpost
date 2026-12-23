@@ -52,10 +52,9 @@ func (q ConversationQuery) filter(query *bun.SelectQuery) *bun.SelectQuery {
 		query = query.Where("social_account_id = ?", q.AccountID)
 	}
 	if search := strings.TrimSpace(q.Search); search != "" {
-		pattern := textsearch.ContainsPattern(search)
-		query = query.Where("("+textsearch.Contains("counterpart_name")+" OR "+textsearch.Contains("counterpart_handle")+" OR "+textsearch.Matches("last_message_preview")+
-			" OR EXISTS (SELECT 1 FROM direct_messages AS searched WHERE searched.conversation_id = conversation.id AND searched.deleted_at IS NULL AND "+textsearch.Matches("searched.body")+"))",
-			pattern, pattern, search, search)
+		matches, args := textsearch.Person(textsearch.ConversationText, search, "counterpart_name", "counterpart_handle")
+		query = query.Where("("+matches+" OR EXISTS (SELECT 1 FROM direct_messages AS searched WHERE searched.conversation_id = conversation.id AND searched.deleted_at IS NULL AND "+textsearch.Matches("searched.body")+"))",
+			append(args, search)...)
 	}
 	if q.UnreadOnly {
 		query = query.Where("unread_count > 0")

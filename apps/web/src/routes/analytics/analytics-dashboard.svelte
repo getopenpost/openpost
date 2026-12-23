@@ -634,6 +634,9 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 {#snippet actions()}
 	{#if accounts.length > 0}
 		<div class="flex min-w-0 flex-1 items-center gap-2 sm:justify-end">
+			<Button href={resolveAppPath('/analytics/week')} variant="outline" class="shrink-0"
+				>{m.week_title()}</Button
+			>
 			<div class="min-w-0">
 				<SocialSetControl
 					mode="filter"

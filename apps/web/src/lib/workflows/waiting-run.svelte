@@ -10,6 +10,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import RunApproval from './run-approval.svelte';
+	import SectionLoading from '#lib/components/section-loading.svelte';
 
 	let {
 		workspaceID,
@@ -52,5 +53,5 @@
 {:else if isReply || detail.data}
 	<Button variant="outline" size="sm" onclick={onopen}>{m.nav_review()}</Button>
 {:else}
-	<p class="text-sm text-muted-foreground" role="status">{m.common_loading()}</p>
+	<SectionLoading rows={1} height="h-24" />
 {/if}

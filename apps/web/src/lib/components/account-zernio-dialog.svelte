@@ -9,6 +9,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
@@ -192,7 +193,7 @@
 		interactOutsideBehavior={pending === 'save' ? 'ignore' : 'close'}
 	>
 		<Dialog.Header>
-			<Dialog.Title class="flex items-center gap-2 pe-9">
+			<Dialog.Title class="flex items-center gap-2">
 				<ZernioMark />
 				{m.accounts_zernio_available()}
 			</Dialog.Title>
@@ -390,7 +391,14 @@
 				{/snippet}
 			</InlineNotice>
 		{:else}
-			<p role="status">{m.common_loading()}</p>
+			<!-- The height of the loaded form, so the dialog opens at its final size. -->
+			<div class="min-w-0 space-y-4" role="status">
+				<span class="sr-only">{m.common_loading()}</span>
+				<Skeleton class={serverKey ? 'h-5 w-2/3' : 'h-16'} />
+				<Skeleton class="h-5 w-1/2" />
+				<Skeleton class="h-84" />
+				<Skeleton class="ms-auto h-9 w-36" />
+			</div>
 		{/if}
 		<DestructiveConfirmDialog
 			bind:open={confirmRemoval}

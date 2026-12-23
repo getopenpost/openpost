@@ -26,7 +26,6 @@
 	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { triageCommand } from '#lib/inbox-triage.ts';
@@ -91,6 +90,7 @@
 	import PersonStrip from '../people/person-strip.svelte';
 	import InboxFeatureDisabled from '../inbox-feature-disabled.svelte';
 	import InboxRetryNotice from '../inbox-retry-notice.svelte';
+	import { formatDateTime } from '#lib/relative-time.ts';
 
 	type Conversation = components['schemas']['Conversation'];
 	type DirectMessage = components['schemas']['DirectMessage'];
@@ -925,17 +925,6 @@
 		}
 	}
 
-	function dateLabel(value: string) {
-		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return '';
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			month: 'short',
-			day: 'numeric',
-			hour: 'numeric',
-			minute: '2-digit'
-		}).format(date);
-	}
-
 	function attachments(message: DirectMessage): Attachment[] {
 		try {
 			const parsed: AttachmentJSONValue = JSON.parse(message.attachments_json);
@@ -1407,7 +1396,7 @@
 		placeholder={m.messages_reply_placeholder()}
 		sendLabel={uncertain.has(conversation.id) ? m.common_retry() : m.messages_send()}
 		note={replyWindowEnds
-			? m.messages_window_until({ date: dateLabel(replyWindowEnds) })
+			? m.messages_window_until({ date: formatDateTime(replyWindowEnds) })
 			: undefined}
 		canSend={Boolean(draft.trim())}
 		sending={sending.has(conversation.id)}

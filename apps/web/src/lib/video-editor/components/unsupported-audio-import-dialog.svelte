@@ -49,7 +49,7 @@
 		<Dialog.Footer class="mt-5">
 			<Button
 				type="button"
-				variant="ghost"
+				variant="outline"
 				class="h-[44px] min-h-[44px]"
 				onclick={() => decide('cancel')}
 			>

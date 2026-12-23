@@ -4,13 +4,13 @@
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Input } from '@openpost/ui/components/input';
-	import { formatPlannedDay } from '#lib/calendar/calendar-format.ts';
 	import { workspaceClock } from '#lib/components/compose/schedule-timezone.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
 	import { moveNotes } from './client.ts';
+	import { formatDate } from '#lib/relative-time.ts';
 
 	let {
 		open = $bindable(false),
@@ -46,7 +46,7 @@
 			open = false;
 			showToast(
 				planned_date
-					? m.scratchpad_single_plan({ date: formatPlannedDay(planned_date, 'UTC') })
+					? m.scratchpad_single_plan({ date: formatDate(planned_date, 'UTC') })
 					: m.scratchpad_date_removed(),
 				'success',
 				saved && {
@@ -66,7 +66,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-sm">
+	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{m.scratchpad_add_date()}</Dialog.Title>
 			<Dialog.Description class="line-clamp-2 wrap-anywhere" dir="auto">{title}</Dialog.Description>
@@ -97,6 +97,9 @@
 						onclick={() => save('')}>{m.scratchpad_unplan()}</Button
 					>
 				{/if}
+				<Button type="button" variant="outline" disabled={busy} onclick={() => (open = false)}
+					>{m.common_cancel()}</Button
+				>
 				<Button type="submit" disabled={busy || !date || date < today}>{m.common_plan()}</Button>
 			</Dialog.Footer>
 		</form>

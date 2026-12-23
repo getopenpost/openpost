@@ -2,7 +2,8 @@
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
-	import * as Dialog from '@openpost/ui/components/dialog';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import { Input } from '@openpost/ui/components/input';
 	import * as Select from '@openpost/ui/components/select';
 	import { m } from '#lib/paraglide/messages.js';
@@ -136,8 +137,8 @@
 		}
 	}
 
-	async function removeResource() {
-		if (!actions.remove || !deleteCandidate || busy) return;
+	async function removeResource(): Promise<DestructiveActionOutcome> {
+		if (!actions.remove || !deleteCandidate || busy) return { ok: false };
 		onPendingChange('remove-resource');
 		onError('');
 		try {
@@ -146,12 +147,16 @@
 				structuredClone($state.snapshot(theme))
 			);
 			onAdopt(result, m.theme_editor_resource_removed({ resource: deleteCandidate.label }));
-			deleteDialogOpen = false;
-			deleteCandidate = null;
+			return { ok: true };
 		} catch (error) {
-			onError(
-				parseThemeExternalErrorMessage(error, m.theme_editor_resource_remove_failed(), locale)
-			);
+			return {
+				ok: false,
+				message: parseThemeExternalErrorMessage(
+					error,
+					m.theme_editor_resource_remove_failed(),
+					locale
+				)
+			};
 		} finally {
 			onPendingChange(null);
 		}
@@ -333,23 +338,12 @@
 	</div>
 </div>
 
-<Dialog.Root bind:open={deleteDialogOpen}>
-	<Dialog.Content showCloseButton={false} class="sm:max-w-md" aria-busy={busy}>
-		<Dialog.Header>
-			<Dialog.Title>
-				{deleteCandidate
-					? m.theme_editor_remove_resource_title({ resource: deleteCandidate.label })
-					: m.theme_editor_remove_resource_fallback_title()}
-			</Dialog.Title>
-			<Dialog.Description>{m.theme_editor_remove_resource_description()}</Dialog.Description>
-		</Dialog.Header>
-		<Dialog.Footer>
-			<Button intent="quiet" disabled={busy} onclick={() => (deleteDialogOpen = false)}
-				>{m.theme_editor_keep_resource()}</Button
-			>
-			<Button intent="destructive" disabled={busy} onclick={() => void removeResource()}>
-				{busy ? m.common_removing() : m.theme_editor_remove_resource()}
-			</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+<DestructiveConfirmDialog
+	bind:open={deleteDialogOpen}
+	title={deleteCandidate
+		? m.theme_editor_remove_resource_title({ resource: deleteCandidate.label })
+		: m.theme_editor_remove_resource_fallback_title()}
+	description={m.theme_editor_remove_resource_description()}
+	confirmLabel={m.theme_editor_remove_resource()}
+	onConfirm={removeResource}
+/>

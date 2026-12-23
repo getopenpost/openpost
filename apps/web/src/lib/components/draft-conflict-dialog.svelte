@@ -53,6 +53,9 @@
 			{/if}
 		</p>
 		<Dialog.Footer class="sm:grid sm:grid-cols-2">
+			<Button variant="outline" disabled={Boolean(pendingAction)} onclick={() => (open = false)}>
+				{m.common_keep_editing()}
+			</Button>
 			<Button
 				variant="outline"
 				disabled={Boolean(pendingAction)}
@@ -81,9 +84,6 @@
 						class="size-4 animate-spin motion-reduce:animate-none"
 					/>{/if}
 				{m.draft_conflict_overwrite()}
-			</Button>
-			<Button variant="ghost" disabled={Boolean(pendingAction)} onclick={() => (open = false)}>
-				{m.common_keep_editing()}
 			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

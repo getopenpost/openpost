@@ -19,6 +19,7 @@
 		type LinkRow
 	} from './link-tracking.svelte';
 	import type { ComposerTrackedLink } from './tracked-links';
+	import SectionLoading from '#lib/components/section-loading.svelte';
 
 	let {
 		tracking,
@@ -239,7 +240,7 @@
 					{/snippet}
 				</InlineNotice>
 			{:else if !tracking.library}
-				<p class="text-sm text-muted-foreground" role="status">{m.common_loading()}</p>
+				<SectionLoading rows={2} />
 			{:else if tracking.domains.length === 0}
 				<InlineNotice
 					size="compact"
@@ -372,7 +373,7 @@
 				<InlineNotice tone="error" size="compact" message={tracking.error} />
 			{/if}
 		</div>
-		<Dialog.Footer class="items-center gap-3 sm:justify-between">
+		<Dialog.Footer class="justify-between gap-3">
 			<label class="flex min-h-11 items-center gap-3 text-sm md:min-h-8">
 				<Checkbox bind:checked={tracking.askOnPaste} />
 				{m.compose_links_ask_on_paste()}

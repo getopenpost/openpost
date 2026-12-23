@@ -6,7 +6,7 @@
 	import { goto } from '$app/navigation';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { isAbortError, toUserMessage } from '#lib/errors.ts';
-	import { formatRelativeTime } from '#lib/format-relative-time.ts';
+	import { formatRelativeTime } from '#lib/relative-time.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -18,6 +18,7 @@
 		setRepostPolicyEnabled,
 		type Workflow
 	} from './api';
+	import ItemList from '#lib/components/item-list.svelte';
 	import AutomationRow, { type AutomationStatus } from './automation-row.svelte';
 	import GraphPreview from './graph-preview.svelte';
 	import { workflowSentence } from './sentence';
@@ -190,7 +191,7 @@
 	}
 </script>
 
-<ul class="divide-y border-b" aria-label={m.workflows_title()}>
+<ItemList aria-label={m.workflows_title()}>
 	{#each workflows as listed (listed.id)}
 		{@const workflow = latest(listed)}
 		<AutomationRow
@@ -222,11 +223,11 @@
 				>{/snippet}
 		</AutomationRow>
 	{/each}
-</ul>
+</ItemList>
 
 <DestructiveConfirmDialog
 	bind:open={deleteOpen}
-	title={`${m.common_delete()}: ${deleting?.name ?? ''}`}
+	title={m.theme_library_delete_title({ name: deleting?.name ?? '' })}
 	description={m.workflows_delete_help()}
 	onConfirm={async () => {
 		if (!deleting) return { ok: false };

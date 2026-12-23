@@ -13,7 +13,8 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryAPI } from '#lib/query/api.ts';
-	import { formatCount, formatShare } from './week-story.ts';
+	import { formatShare } from './week-story.ts';
+	import { formatCount } from '#lib/format-number.ts';
 
 	let {
 		best,

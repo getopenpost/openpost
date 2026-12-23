@@ -78,6 +78,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { readCanvasPositions, writeCanvasPositions, type CanvasPositions } from './view-storage';
 	import { DraftSaveSession } from './draft-save-session.svelte.ts';
+	import { formatDateTime } from '#lib/relative-time.ts';
 	let {
 		initial,
 		accounts,
@@ -991,7 +992,7 @@
 									<span>·</span>
 									<span>{m.workflows_run_revision({ revision: run.workflow_revision })}</span>
 								</span><span class="block text-xs text-muted-foreground"
-									>{new Date(run.created_at).toLocaleString()}</span
+									>{formatDateTime(run.created_at)}</span
 								>{#if run.state === 'failed' && run.error}<span
 										class="mt-1 line-clamp-2 block text-xs text-destructive"
 										>{describeRunError(run.error).message}</span
@@ -1201,7 +1202,7 @@
 						</li>{/each}
 				</ul>
 				<Dialog.Footer>
-					<Button variant="ghost" onclick={() => (readinessConfirm = null)}
+					<Button variant="outline" onclick={() => (readinessConfirm = null)}
 						>{m.common_cancel()}</Button
 					><Button
 						variant="outline"

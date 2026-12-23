@@ -6,6 +6,7 @@
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryAPI } from '#lib/query/api.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	/** The raw job records behind failures, for reports. They read after everything else. */
 	let { workspaceId }: { workspaceId: string } = $props();
@@ -28,7 +29,7 @@
 </script>
 
 {#if query.isError}
-	<p role="alert" class="mt-6 text-sm text-destructive">{m.activity_failed_jobs()}</p>
+	<InlineNotice tone="error" class="mt-6" message={m.activity_failed_jobs()} />
 {:else if jobs.length}
 	<Disclosure
 		summary={m.activity_technical_details({ count: total })}

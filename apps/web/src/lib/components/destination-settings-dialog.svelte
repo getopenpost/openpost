@@ -1150,16 +1150,14 @@
 											</code>
 										{/if}
 									{:else if setting.type === 'boolean'}
-										<label class="flex min-h-11 items-center gap-3 text-sm">
-											<Checkbox
-												class="size-5"
-												checked={valueAsBoolean(setting.key, scopedValues)}
-												disabled={Boolean(setting.unavailable_reason)}
-												onCheckedChange={(checked) =>
-													onMediaChange?.(item.id, setting.key, checked)}
-											/>
-											<span>{settingLabel(setting)}</span>
-										</label>
+										<SettingSwitch
+											id="destination-media-{item.id}-{setting.key}"
+											class="min-h-9 py-1"
+											label={settingLabel(setting)}
+											checked={valueAsBoolean(setting.key, scopedValues)}
+											disabled={Boolean(setting.unavailable_reason)}
+											onCheckedChange={(checked) => onMediaChange?.(item.id, setting.key, checked)}
+										/>
 									{:else}
 										<label
 											class="text-sm font-medium"
@@ -1463,19 +1461,15 @@
 			{#if onRemove}
 				<Button
 					type="button"
-					variant="destructive"
-					class="h-11 sm:me-auto sm:h-9"
+					variant="ghost"
+					class="text-destructive sm:me-auto"
 					onclick={onRemove}
 				>
+					<ThemeIcon role="delete" class="size-4" />
 					{m.compose_delete_destination()}
 				</Button>
 			{/if}
-			<Button
-				type="button"
-				class="h-11 sm:h-9"
-				onclick={finish}
-				disabled={Boolean(uploadingSettingKey)}
-			>
+			<Button type="button" onclick={finish} disabled={Boolean(uploadingSettingKey)}>
 				{m.common_done()}
 			</Button>
 		</Panel.Footer>

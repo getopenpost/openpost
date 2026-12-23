@@ -5,16 +5,11 @@
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { formatCompactCount } from '#lib/format-number.ts';
 
 	let { week }: { week: Today['week'] } = $props();
 
-	const format = (value: number) =>
-		new Intl.NumberFormat(getLocaleTag(), {
-			notation: value >= 10_000 ? 'compact' : 'standard',
-			maximumFractionDigits: 1
-		}).format(value);
 	const measures = $derived(
 		[
 			{ id: 'sent', label: m.today_posts_sent(), count: week.sent, color: 'blue' as const },
@@ -43,12 +38,12 @@
 	<div class="week">
 		{#each measures as { id, label, count, color } (id)}
 			<div class="measure">
-				<p class="text-[0.8125rem] text-muted-foreground">{label}</p>
-				<p class="text-2xl font-semibold tabular-nums">{format(count?.value ?? 0)}</p>
+				<p class="text-xs text-muted-foreground">{label}</p>
+				<p class="text-2xl font-semibold tabular-nums">{formatCompactCount(count?.value ?? 0)}</p>
 				<Sparkline data={count?.daily ?? []} {label} height={36} {color} />
 				{#if count?.previous !== undefined}
-					<p class="text-[0.8125rem] text-muted-foreground tabular-nums">
-						{m.today_week_before({ count: format(count.previous) })}
+					<p class="text-xs text-muted-foreground tabular-nums">
+						{m.today_week_before({ count: formatCompactCount(count.previous) })}
 					</p>
 				{/if}
 			</div>
@@ -58,7 +53,7 @@
 				href={resolveAppPath(`/publications/${encodeURIComponent(week.best.publication_id)}`)}
 				class="measure best"
 			>
-				<span class="text-[0.8125rem] text-muted-foreground">{m.today_best_post()}</span>
+				<span class="text-xs text-muted-foreground">{m.today_best_post()}</span>
 				<span class="flex min-w-0 items-start gap-3">
 					{#if week.best.media_id && week.best.media_type === 'image'}
 						<span class="size-14 shrink-0 overflow-hidden rounded-md bg-muted">
@@ -73,8 +68,8 @@
 						>{week.best.title || m.common_untitled_post()}</span
 					>
 				</span>
-				<span class="mt-auto text-[0.8125rem] text-muted-foreground tabular-nums"
-					>{m.today_reached()} {format(week.best.reached)}</span
+				<span class="mt-auto text-xs text-muted-foreground tabular-nums"
+					>{m.today_reached()} {formatCompactCount(week.best.reached)}</span
 				>
 			</a>
 		{/if}

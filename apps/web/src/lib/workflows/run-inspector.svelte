@@ -17,9 +17,14 @@
 	import { correctableText, failedOnBadInput, jsonProblem } from './run-correction';
 	import { canRetryRun, runFinished } from './run-facts';
 	import NodeIcon from './node-icon.svelte';
+	import RunMark from './run-mark.svelte';
 	import RunApproval from './run-approval.svelte';
-	import { formatClockTime, formatFullTimestamp } from '#lib/relative-time.ts';
-	import { formatRelativeTime } from '#lib/format-relative-time.ts';
+	import {
+		formatClockTime,
+		formatFullTimestamp,
+		formatRelativeTime,
+		formatDateTime
+	} from '#lib/relative-time.ts';
 	import { describeRunError } from './readiness';
 	import DataView from './data-view.svelte';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -249,7 +254,7 @@
 					>{/snippet}</InlineNotice
 			>{:else if runError}<InlineNotice tone="error" message={runError.message} />{/if}
 		{#if run.wake_at}<p class="text-sm text-muted-foreground">
-				{m.common_waiting()}: {new Date(run.wake_at).toLocaleString()}
+				{m.common_waiting()}: {formatDateTime(run.wake_at)}
 			</p>{/if}
 		{#if comment.data}<EngagementAutomation item={comment.data.item} />{/if}
 		{#if publicationID}
@@ -292,13 +297,9 @@
 									class="inline-flex items-center gap-1 text-xs font-normal {step.state === 'failed'
 										? 'text-destructive'
 										: 'text-muted-foreground'}"
-									>{#if step.state === 'failed'}<ProtectedIcon
-											icon="warning"
-											class="size-3.5"
-										/>{:else if step.state === 'succeeded'}<ThemeIcon
-											role="check"
-											class="size-3.5 text-success-foreground"
-										/>{/if}{runStateLabel(step.state)}{#if step.completed_at}<time
+									><RunMark state={step.state} class="size-3.5" />{runStateLabel(
+										step.state
+									)}{#if step.completed_at}<time
 											class="hidden text-muted-foreground tabular-nums sm:inline"
 											datetime={step.completed_at}
 											title={formatFullTimestamp(step.completed_at)}

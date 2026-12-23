@@ -8,17 +8,6 @@ export function formatDay(date: CalendarDate, options: Intl.DateTimeFormatOption
 	);
 }
 
-/** The day of a planned date, short. The year only appears when it is not obvious. */
-export function formatPlannedDay(at: string, timeZone: string, now = Date.now()): string {
-	const far = Math.abs(Date.parse(at) - now) > 300 * 24 * 60 * 60 * 1000;
-	return new Date(at).toLocaleDateString(getLocaleTag(), {
-		month: 'short',
-		day: 'numeric',
-		year: far ? 'numeric' : undefined,
-		timeZone
-	});
-}
-
 /** A week as the locale writes it. The year only appears when the week is outside this year. */
 export function formatDayRange(
 	first: CalendarDate,

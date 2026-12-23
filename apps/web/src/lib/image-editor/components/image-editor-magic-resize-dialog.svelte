@@ -157,13 +157,13 @@
 				</p>
 			{/if}
 		</div>
-		<Dialog.Footer class="shrink-0 sm:items-center">
+		<Dialog.Footer class="shrink-0">
 			{#if progress}
 				<p class="text-sm text-muted-foreground tabular-nums sm:me-auto" aria-live="polite">
 					{progress}
 				</p>
 			{/if}
-			<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
+			<Button variant="outline" disabled={busy} onclick={() => (open = false)}>
 				{m.common_cancel()}
 			</Button>
 			<Button disabled={busy || selected.length === 0} onclick={createCopies}>

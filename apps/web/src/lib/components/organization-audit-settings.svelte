@@ -32,6 +32,7 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
+	import { formatRecordTime } from '#lib/relative-time.ts';
 
 	type AuditEvent = components['schemas']['AuditEvent'];
 	type Organization = components['schemas']['OrganizationResponse'];
@@ -474,12 +475,6 @@
 			URL.revokeObjectURL(href);
 		}
 	}
-	function formatDate(value: string) {
-		return new Intl.DateTimeFormat(undefined, {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
-	}
 	function actionLabel(value: string) {
 		return value.replace(/[._]+/g, ' ').trim();
 	}
@@ -711,7 +706,7 @@
 							{/if}
 							<time
 								class="shrink-0 text-xs text-muted-foreground tabular-nums"
-								datetime={event.occurred_at}>{formatDate(event.occurred_at)}</time
+								datetime={event.occurred_at}>{formatRecordTime(event.occurred_at)}</time
 							>
 							<ThemeIcon
 								role="chevron-down"

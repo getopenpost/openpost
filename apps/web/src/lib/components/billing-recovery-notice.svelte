@@ -9,7 +9,6 @@
 		requiresBillingRecovery,
 		type BillingRecoveryStatus
 	} from '#lib/billing-recovery.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
@@ -20,6 +19,7 @@
 	import { billingQueryAPI, invalidateBillingDependencies } from '#lib/query/billing.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { auth } from '#lib/stores/auth.ts';
+	import { formatRecordTime } from '#lib/relative-time.ts';
 
 	interface Props {
 		workspaceID: string;
@@ -57,7 +57,7 @@
 		return parsed?.workspace_id === workspaceID ? parsed : null;
 	});
 
-	const recoveryDate = $derived(formatRecoveryDate(status?.past_due_since));
+	const recoveryDate = $derived(formatRecordTime(status?.past_due_since));
 
 	$effect(() => {
 		if (workspaceID !== activeWorkspaceID) {
@@ -136,16 +136,6 @@
 		} finally {
 			if (isCurrentRequest()) recoveryBusy = false;
 		}
-	}
-
-	function formatRecoveryDate(value: string | undefined) {
-		if (!value) return '';
-		const parsed = new Date(value);
-		if (Number.isNaN(parsed.getTime())) return '';
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(parsed);
 	}
 </script>
 

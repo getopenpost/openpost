@@ -369,12 +369,12 @@
 	{:else}
 		<section class="grid gap-2" aria-labelledby="voice-list-heading">
 			<h2 id="voice-list-heading" class="sr-only">{m.ideate_voice_profiles()}</h2>
-			<ul class="divide-y rounded-xl border">
+			<ul class="-mx-3 divide-y">
 				{#each voices as profile (profile.id)}
 					<li>
 						<button
 							type="button"
-							class="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-start hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+							class="flex min-h-12 w-full items-center gap-3 rounded-md px-3 py-3 text-start hover:bg-foreground/4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
 							onclick={() => openEditor(profile.id)}
 						>
 							<span class="grid min-w-0 flex-1 gap-0.5">

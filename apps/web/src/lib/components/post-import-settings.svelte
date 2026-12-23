@@ -12,6 +12,8 @@
 	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { formatDate } from '#lib/relative-time.ts';
+	import SectionLoading from '#lib/components/section-loading.svelte';
 
 	let {
 		workspaceID,
@@ -127,7 +129,7 @@
 						<p class="line-clamp-2 text-sm font-medium">{post.title || post.text}</p>
 					{/if}
 					<p class="text-xs text-muted-foreground">
-						{new Date(post.published_at).toLocaleDateString()}
+						{formatDate(post.published_at)}
 					</p>
 				</li>
 			{/each}
@@ -187,7 +189,7 @@
 		</h3>
 	</div>
 	{#if imports.isPending}
-		<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
+		<SectionLoading rows={1} height="h-16" />
 	{:else if imports.error}
 		<InlineNotice
 			tone="error"

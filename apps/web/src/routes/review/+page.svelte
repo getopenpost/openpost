@@ -27,11 +27,11 @@
 	import PublicationReviewPreview from '#lib/components/publication-review-preview.svelte';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import ReviewLinkRow from '#lib/components/review-link-row.svelte';
 	import ReviewDecision from './review-decision.svelte';
 	import { approveReviews, reviewsByDate, type ReviewAnswer } from './review-inbox.ts';
+	import { formatDateTime } from '#lib/relative-time.ts';
 
 	// A notification link names its Workspace; select it through the context owner first.
 	const requestedWorkspaceID = $derived(page.url.searchParams.get('workspace_id') ?? '');
@@ -140,14 +140,7 @@
 	}
 
 	function sentLine(review: PublicationReview) {
-		const sent = new Date(review.created_at);
-		const date = sent.toLocaleString(getLocaleTag(), {
-			month: 'short',
-			day: 'numeric',
-			year: sent.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
-			hour: 'numeric',
-			minute: '2-digit'
-		});
+		const date = formatDateTime(review.created_at);
 		const name = review.requested_by_name;
 		return name ? m.review_inbox_sent_by({ name, date }) : m.review_inbox_sent_at({ date });
 	}

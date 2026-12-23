@@ -10,7 +10,6 @@ import { isEditorRoute } from '#lib/app-navigation.ts';
 import { activityPublicationsQueryOptions } from '@openpost/query-catalog';
 import { resolveAppPath } from '#lib/app-path.ts';
 import { publicationStatusLabel } from '#lib/publication-status.ts';
-import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { queryAPI } from '#lib/query/api.ts';
 import { createQuery } from '@tanstack/svelte-query';
@@ -22,6 +21,7 @@ import {
 	postPaletteItem,
 	type PalettePost
 } from './post-commands';
+import { formatDateTime } from '#lib/relative-time.ts';
 
 const searchMinLength = 2;
 const searchDebounceMs = 200;
@@ -30,15 +30,8 @@ const planLimit = 8;
 // The Posts list does not promise an order, so read a few extra drafts and sort them here.
 const draftFetchLimit = 10;
 
-function formatDate(value: string): string {
-	return new Date(value).toLocaleString(getLocaleTag(), {
-		month: 'short',
-		day: 'numeric',
-		hour: 'numeric',
-		minute: '2-digit',
-		timeZone: workspaceCtx.settings.timezone || 'UTC'
-	});
-}
+const formatDate = (value: string) =>
+	formatDateTime(value, workspaceCtx.settings.timezone || 'UTC');
 
 export interface DraftCommandsState {
 	/** Drafts to plan are still being searched for the current text. */

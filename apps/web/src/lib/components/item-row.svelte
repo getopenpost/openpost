@@ -1,6 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { HTMLLiAttributes } from 'svelte/elements';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
+	import ObjectActionsMenu from './object-actions-menu.svelte';
+	import ObjectMenuEntries, { type ObjectMenuEntry } from './object-menu-entries.svelte';
 
 	interface Props extends Omit<HTMLLiAttributes, 'onclick' | 'title' | 'children'> {
 		/** Opens the item. The link covers the row; actions stay on top of it. */
@@ -9,6 +12,8 @@
 		onclick?: (event: MouseEvent) => void;
 		/** Checkbox, avatar, thumbnail or icon. */
 		leading?: Snippet;
+		/** Hides the leading part and its gap on phones. */
+		leadingFromSm?: boolean;
 		title: Snippet;
 		/** One quiet line under the title. */
 		detail?: Snippet;
@@ -16,8 +21,16 @@
 		actions?: Snippet;
 		/** Status, date or number. Digits line up between rows. */
 		trailing?: Snippet;
-		/** Controls that never hide, such as the "…" menu. */
+		/** Controls that never hide, such as a copy button. They sit before the "…" menu. */
 		menu?: Snippet;
+		/** One list for the "…" button and the right-click menu. */
+		entries?: () => ObjectMenuEntry[];
+		/** Names the "…" button. */
+		menuLabel?: string;
+		/** Set on the link or button that opens the item, for returning focus to it. */
+		targetId?: string;
+		/** Names what opening does, when the title alone does not. */
+		targetLabel?: string;
 		selected?: boolean;
 		busy?: boolean;
 	}
@@ -26,52 +39,87 @@
 		href,
 		onclick,
 		leading,
+		leadingFromSm = false,
 		title,
 		detail,
 		actions,
 		trailing,
 		menu,
+		entries,
+		menuLabel = '',
+		targetId,
+		targetLabel,
 		selected = false,
 		busy = false,
 		class: className,
 		...rest
 	}: Props = $props();
+	const listed = $derived(entries?.() ?? []);
 </script>
 
-<li
-	{...rest}
-	data-slot="item-row"
-	class={['item-row', className]}
-	data-selected={selected || undefined}
-	aria-busy={busy}
->
-	{#if leading}<div class="item-control flex shrink-0 items-center">{@render leading()}</div>{/if}
-	<div class="min-w-0 flex-1">
-		<!-- eslint-disable svelte/no-navigation-without-resolve -- callers pass resolved paths -->
-		{#if href}
-			<a {href} {onclick} class="item-target">{@render title()}</a>
-		{:else if onclick}
-			<button type="button" {onclick} class="item-target">{@render title()}</button>
-		{:else}
-			<div class="item-title">{@render title()}</div>
-		{/if}
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-		{#if detail}
-			<p class="mt-0.5 truncate text-xs text-muted-foreground">{@render detail()}</p>
-		{/if}
-	</div>
-	{#if actions}
-		<div class="item-control item-actions flex shrink-0 items-center gap-1">
-			{@render actions()}
+{#snippet row(trigger: Record<string, unknown>)}
+	<li
+		{...rest}
+		{...trigger}
+		data-slot="item-row"
+		class={['item-row', className]}
+		data-selected={selected || undefined}
+		aria-busy={busy}
+	>
+		{#if leading}<div
+				class={['item-control flex shrink-0 items-center', leadingFromSm && 'max-sm:hidden']}
+			>
+				{@render leading()}
+			</div>{/if}
+		<div class="min-w-0 flex-1">
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- callers pass resolved paths -->
+			{#if href}
+				<a {href} {onclick} id={targetId} aria-label={targetLabel} class="item-target"
+					>{@render title()}</a
+				>
+			{:else if onclick}
+				<button type="button" {onclick} id={targetId} aria-label={targetLabel} class="item-target"
+					>{@render title()}</button
+				>
+			{:else}
+				<div class="item-title">{@render title()}</div>
+			{/if}
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{#if detail}
+				<p class="mt-0.5 truncate text-xs text-muted-foreground">{@render detail()}</p>
+			{/if}
 		</div>
-	{/if}
-	{#if trailing}
-		<div class="flex shrink-0 items-center gap-2 text-sm text-muted-foreground tabular-nums">
-			{@render trailing()}
-		</div>
-	{/if}
-	{#if menu}<div class="item-control -me-2 flex shrink-0 items-center">{@render menu()}</div>{/if}
-</li>
+		{#if actions}
+			<div class="item-control item-actions flex shrink-0 items-center gap-1">
+				{@render actions()}
+			</div>
+		{/if}
+		{#if trailing}
+			<div class="flex shrink-0 items-center gap-2 text-sm text-muted-foreground tabular-nums">
+				{@render trailing()}
+			</div>
+		{/if}
+		{#if menu || listed.length}
+			<div class="item-control -me-2 flex shrink-0 items-center">
+				{@render menu?.()}
+				{#if listed.length}<ObjectActionsMenu label={menuLabel} entries={listed} />{/if}
+			</div>
+		{/if}
+	</li>
+{/snippet}
+
+{#if listed.length}
+	<ContextMenu.Root>
+		<ContextMenu.Trigger>
+			{#snippet child({ props })}{@render row(props)}{/snippet}
+		</ContextMenu.Trigger>
+		<ContextMenu.Content class="min-w-52">
+			<ObjectMenuEntries kind="context" entries={listed} />
+		</ContextMenu.Content>
+	</ContextMenu.Root>
+{:else}
+	{@render row({})}
+{/if}
 
 <style>
 	/* The fill reaches past the text, so titles share the page's edge at rest. */

@@ -30,6 +30,7 @@
 		type BatchReviewPost,
 		type BatchReviewAnswer
 	} from './batch-review';
+	import SectionLoading from '#lib/components/section-loading.svelte';
 
 	let {
 		workspaceId,
@@ -214,7 +215,7 @@
 			>
 				<div class="min-w-0 space-y-3 overflow-y-auto overscroll-contain">
 					{#if team.isPending}
-						<p role="status" class="text-sm">{m.common_loading()}</p>
+						<SectionLoading rows={2} />
 					{:else}
 						{#if team.error}<InlineNotice tone="error" message={m.review_failed()} />{/if}
 						{#if clients.length || linksAllowed}
@@ -282,8 +283,8 @@
 					{/if}
 				</div>
 				{#if clients.length || linksAllowed}
-					<Dialog.Footer class="shrink-0 flex-row flex-wrap justify-end">
-						<Button type="button" variant="ghost" onclick={() => (open = false)} disabled={busy}
+					<Dialog.Footer class="shrink-0">
+						<Button type="button" variant="outline" onclick={() => (open = false)} disabled={busy}
 							>{m.common_cancel()}</Button
 						>
 						<Button type="submit" disabled={busy || !canSend}>

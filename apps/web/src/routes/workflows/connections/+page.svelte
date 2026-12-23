@@ -13,6 +13,8 @@
 		type Connection
 	} from '#lib/workflows/api.ts';
 	import PageContainer from '#lib/components/page-container.svelte';
+	import ItemList from '#lib/components/item-list.svelte';
+	import ItemRow from '#lib/components/item-row.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import AutomationsNavigation from '#lib/workflows/automations-navigation.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
@@ -150,41 +152,35 @@
 			themeIconRole="link"
 			title={m.workflows_no_connections()}
 			description={canAdmin ? m.workflows_connections_empty_help() : m.tip_admins_only()}
-		/>{:else}<div class="divide-y rounded-lg border">
-			{#each connections as connection (connection.id)}<div
-					class="flex flex-wrap items-center gap-3 p-4"
-				>
-					<ThemeIcon
+		/>{:else}<ItemList>
+			{#each connections as connection (connection.id)}
+				{#snippet leading()}<ThemeIcon
 						role={connection.kind === 'github' ? 'github' : 'link'}
 						class="size-5 shrink-0"
-					/>
-					<div class="min-w-0 flex-[1_1_12rem]">
-						<h2 class="truncate text-sm font-medium">{connection.name}</h2>
-						<p class="mt-1 text-xs wrap-anywhere text-muted-foreground">
-							{connection.kind} · {connection.host || 'api.github.com'}
-						</p>
-					</div>
-					{#if canAdmin}
-						<div class="ms-auto flex items-center gap-1">
-							<Button size="sm" variant="ghost" onclick={() => openConnection(connection)}
-								>{m.workflows_rotate_secret()}</Button
-							><Button
-								size="icon-sm"
-								variant="ghost"
-								aria-label={`${m.common_delete()}: ${connection.name}`}
-								onclick={() => {
-									deleting = connection;
-									deleteOpen = true;
-								}}><ThemeIcon role="delete" class="size-4" /></Button
-							>
-						</div>
-					{/if}
-				</div>{/each}{#if query.isSuccess && !connections.length}<p
-					class="p-6 text-sm text-muted-foreground"
-				>
-					{m.workflows_no_match()}
-				</p>{/if}
-		</div>{/if}
+					/>{/snippet}
+				{#snippet title()}<h2 class="truncate">{connection.name}</h2>{/snippet}
+				{#snippet detail()}{connection.kind} · {connection.host || 'api.github.com'}{/snippet}
+				{#snippet actions()}
+					<Button size="sm" variant="ghost" onclick={() => openConnection(connection)}
+						>{m.workflows_rotate_secret()}</Button
+					><Button
+						size="icon-sm"
+						variant="ghost"
+						aria-label={`${m.common_delete()}: ${connection.name}`}
+						onclick={() => {
+							deleting = connection;
+							deleteOpen = true;
+						}}><ThemeIcon role="delete" class="size-4" /></Button
+					>
+				{/snippet}
+				<ItemRow {leading} {title} {detail} actions={canAdmin ? actions : undefined} />
+			{/each}
+		</ItemList>
+		{#if query.isSuccess && !connections.length}<EmptyState
+				size="sm"
+				themeIconRole="search"
+				title={m.workflows_no_match()}
+			/>{/if}{/if}
 </PageContainer>
 <Dialog.Root
 	bind:open={adding}
@@ -213,8 +209,8 @@
 			)?.focus();
 		}}
 	>
-		<Dialog.Header class="pe-10 text-start">
-			<Dialog.Title class="text-base font-semibold wrap-anywhere"
+		<Dialog.Header>
+			<Dialog.Title class="wrap-anywhere"
 				>{rotating
 					? `${m.workflows_rotate_secret()}: ${rotating.name}`
 					: m.workflows_connection_add()}</Dialog.Title
@@ -227,7 +223,7 @@
 
 <DestructiveConfirmDialog
 	bind:open={deleteOpen}
-	title={`${m.common_delete()}: ${deleting?.name ?? ''}`}
+	title={m.theme_library_delete_title({ name: deleting?.name ?? '' })}
 	description={m.workflows_delete_credential_help()}
 	onConfirm={async () => {
 		if (!canAdmin || !deleting) return { ok: false };
@@ -326,13 +322,13 @@
 			{:else if kind === 'basic'}<p id="connection-auth-help" class="text-xs text-muted-foreground">
 					{m.workflows_connection_basic_help()}
 				</p>{/if}
-			<Dialog.Description class="leading-5">{m.workflows_connections_help()}</Dialog.Description>
+			<Dialog.Description>{m.workflows_connections_help()}</Dialog.Description>
 		</div>
-		<Dialog.Footer class="flex-row flex-wrap justify-end pt-1">
+		<Dialog.Footer>
 			<Button
 				type="button"
 				disabled={busy}
-				variant="ghost"
+				variant="outline"
 				onclick={() => {
 					adding = false;
 					error = '';

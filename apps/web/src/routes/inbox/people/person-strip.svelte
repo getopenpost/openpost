@@ -55,7 +55,7 @@
 							data-person-facts
 							aria-keyshortcuts="h"
 							aria-expanded={shown}
-							class="flex min-h-7 min-w-0 items-center gap-1 rounded-sm text-start text-[0.8125rem] leading-5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+							class="flex min-h-7 min-w-0 items-center gap-1 rounded-sm text-start text-xs leading-5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
 							onclick={onhistory}
 						>
 							<span class="min-w-0">{line}</span>
@@ -64,7 +64,7 @@
 					{/snippet}
 				</Tip>
 			{:else}
-				<p class="min-w-0 text-[0.8125rem] leading-5 text-muted-foreground">{line}</p>
+				<p class="min-w-0 text-xs leading-5 text-muted-foreground">{line}</p>
 			{/if}
 		{/if}
 		<PersonNote {person} {notes} {canEdit} />

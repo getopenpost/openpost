@@ -13,7 +13,6 @@
 	} from '@openpost/query-catalog';
 	import { developerQueryAPI } from '#lib/query/developer.ts';
 	import { queryClient } from '#lib/query/client.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { writeClipboardText } from '#lib/clipboard.ts';
@@ -47,6 +46,7 @@
 	} from '#lib/settings-initial-load.svelte.ts';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import ConnectedApplicationsSettings from './ConnectedApplicationsSettings.svelte';
+	import { formatRecordTime } from '#lib/relative-time.ts';
 
 	const authState = $derived($auth);
 	const unsavedChanges = getOptionalUnsavedChanges();
@@ -437,13 +437,6 @@
 		);
 	}
 
-	function formatDateTime(value: string): string {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
-	}
-
 	const apiTokenScopeOptions = $derived(
 		apiTokenScopes.map((value) => ({
 			value,
@@ -638,7 +631,7 @@
 			<Panel.Footer>
 				<Panel.Close>
 					{#snippet child({ props })}
-						<Button {...props} variant="ghost">{m.common_cancel()}</Button>
+						<Button {...props} variant="outline">{m.common_cancel()}</Button>
 					{/snippet}
 				</Panel.Close>
 				<Button
@@ -755,14 +748,14 @@
 							{m.settings_token_prefix()} <span class="font-mono">{token.token_prefix}</span>
 						</p>
 						<p>
-							{m.settings_token_created({ date: formatDateTime(token.created_at) })} ·
+							{m.settings_token_created({ date: formatRecordTime(token.created_at) })} ·
 							{#if token.expires_at}
-								{m.settings_expires()} {formatDateTime(token.expires_at)}
+								{m.settings_expires()} {formatRecordTime(token.expires_at)}
 							{:else}
 								{m.settings_token_no_expiration()}
 							{/if}
 							· {token.last_used_at
-								? m.settings_token_last_used({ date: formatDateTime(token.last_used_at) })
+								? m.settings_token_last_used({ date: formatRecordTime(token.last_used_at) })
 								: m.settings_token_never_used()}
 						</p>
 					</div>
@@ -829,7 +822,7 @@
 						</Badge>
 					</div>
 					<p>
-						{formatDateTime(call.created_at)} · {call.duration_ms} ms
+						{formatRecordTime(call.created_at)} · {call.duration_ms} ms
 						{#if call.workspace_id}
 							· {workspaceLabel(call.workspace_id)}
 						{/if}

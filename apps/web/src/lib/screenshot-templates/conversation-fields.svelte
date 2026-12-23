@@ -1,11 +1,11 @@
 <script lang="ts">
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { tick } from 'svelte';
 	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { Button, buttonVariants } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import { Label } from '@openpost/ui/components/label';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import ReorderList from '#lib/components/reorder-list.svelte';
@@ -109,13 +109,12 @@
 			>{m.templates_conversation_settings()}</summary
 		>
 		<div class="mt-4 space-y-4">
-			<div class="flex items-center justify-between">
-				<Label for="{prefix}-header">{m.templates_show_header()}</Label><Checkbox
-					id="{prefix}-header"
-					checked={value.show_header}
-					onCheckedChange={(show_header) => patch({ show_header })}
-				/>
-			</div>
+			<SettingSwitch
+				id="{prefix}-header"
+				label={m.templates_show_header()}
+				checked={value.show_header}
+				onCheckedChange={(show_header) => patch({ show_header })}
+			/>
 			<TextField
 				label={m.common_date_and_time()}
 				value={value.timestamp}

@@ -15,6 +15,7 @@
 	import { stepDisplayName } from './catalog';
 	import { locateStep } from './operations';
 	import { describeRunError } from './readiness';
+	import SectionLoading from '#lib/components/section-loading.svelte';
 
 	let {
 		workspaceID,
@@ -74,9 +75,7 @@
 <section class="space-y-4">
 	<h3 class="sr-only">{m.workflows_approval()}</h3>
 	{#if post.data}<ApprovalContent publication={post.data} {accounts} />
-	{:else if !post.error}<p class="text-sm text-muted-foreground" role="status">
-			{m.common_loading()}
-		</p>{/if}
+	{:else if !post.error}<SectionLoading rows={1} height="h-24" />{/if}
 	{#if failure}<InlineNotice tone="error" message={failure}
 			>{#snippet actions()}<Button variant="outline" size="sm" disabled={busy} onclick={refresh}
 					>{m.common_refresh()}</Button

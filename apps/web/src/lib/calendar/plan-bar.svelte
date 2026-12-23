@@ -7,6 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ProblemGroup } from './plan-choices.ts';
 	import type { WeekPlan } from './week-plan.svelte.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	let {
 		plan,
@@ -150,9 +151,9 @@
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
 			{/if}
-			{#if plan.error}<p class="basis-full text-sm text-destructive" role="alert">
-					{plan.error}
-				</p>{/if}
+			{#if plan.error}<InlineNotice tone="error" size="compact" class="basis-full"
+					>{plan.error}</InlineNotice
+				>{/if}
 		{/if}
 	</div>
 	<div class="actions">

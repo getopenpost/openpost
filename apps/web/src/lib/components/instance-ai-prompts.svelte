@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { onDestroy } from 'svelte';
@@ -13,7 +14,6 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Label } from '@openpost/ui/components/label';
 	import { Textarea } from '@openpost/ui/components/textarea';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
@@ -30,6 +30,7 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
+	import { formatRecordTime } from '#lib/relative-time.ts';
 
 	type Prompt = components['schemas']['AIPromptResponse'];
 	type PromptsResponse = components['schemas']['AIPromptsResponse'];
@@ -124,13 +125,6 @@
 		return m.settings_ai_prompts_platform_description({
 			platform: promptLabel(prompt)
 		});
-	}
-
-	function formatDate(value: string) {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
 	}
 
 	async function load() {
@@ -324,14 +318,14 @@
 						class="min-h-11 w-full bg-background"
 					/>
 				</div>
-				<div class="hidden space-y-1 lg:block">
+				<div class="segments hidden space-y-1 lg:block" {@attach segments}>
 					{#each prompts as prompt (prompt.key)}
 						<button
 							type="button"
 							class={[
 								'flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-start text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
 								selectedKey === prompt.key
-									? 'bg-background font-medium text-foreground shadow-xs'
+									? 'font-medium text-foreground'
 									: 'text-muted-foreground hover:bg-background/70 hover:text-foreground'
 							]}
 							onclick={() => (selectedKey = prompt.key)}
@@ -398,7 +392,7 @@
 						<p class="text-xs text-muted-foreground">
 							{m.settings_ai_prompts_updated({
 								name: selected.updated_by || m.settings_ai_prompts_customized(),
-								date: formatDate(selected.updated_at)
+								date: formatRecordTime(selected.updated_at)
 							})}
 						</p>
 					{/if}

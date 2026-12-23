@@ -4,6 +4,7 @@
 	completion toasts. The shell owns saving and status announcements.
 -->
 <script lang="ts" generics="MutationView">
+	import { segments } from '@openpost/ui/motion';
 	import { onDestroy, untrack } from 'svelte';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { goto } from '$app/navigation';
@@ -917,7 +918,8 @@
 						<div class="grid gap-1.5 text-sm">
 							<span class="font-medium">{m.common_scale()}</span>
 							<div
-								class="grid h-10 grid-cols-2 gap-1 rounded-md border bg-muted/30 p-1 [@media(pointer:coarse)]:h-auto"
+								{@attach segments}
+								class="segments grid h-10 grid-cols-2 gap-1 rounded-md bg-muted p-1 [@media(pointer:coarse)]:h-auto"
 								role="group"
 								aria-label={m.common_scale()}
 							>
@@ -926,7 +928,7 @@
 										type="button"
 										class="rounded text-sm font-medium tabular-nums transition-colors {exportScale ===
 										scaleOption
-											? 'bg-background text-foreground shadow-xs'
+											? 'text-foreground'
 											: 'text-muted-foreground hover:text-foreground'}"
 										aria-pressed={exportScale === scaleOption}
 										onclick={() => {
@@ -1008,13 +1010,13 @@
 				{/if}
 			</div>
 		</div>
-		<Dialog.Footer class="shrink-0 border-t pt-3 sm:items-center">
+		<Dialog.Footer class="shrink-0 border-t pt-3">
 			{#if exportStatus}
 				<p class="text-sm text-muted-foreground tabular-nums sm:me-auto" aria-live="polite">
 					{exportStatus}
 				</p>
 			{/if}
-			<Button variant="ghost" onclick={() => (exportBusy ? cancelExport() : (open = false))}>
+			<Button variant="outline" onclick={() => (exportBusy ? cancelExport() : (open = false))}>
 				{m.common_cancel()}
 			</Button>
 			<Button

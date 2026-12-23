@@ -24,6 +24,7 @@
 	import * as Select from '@openpost/ui/components/select';
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
 
 	type NotificationMute = components['schemas']['Mute'];
 	interface MuteMutationView {
@@ -130,7 +131,7 @@
 	}
 
 	function muteEndLabel(endsAt: string) {
-		return new Intl.DateTimeFormat(undefined, {
+		return new Intl.DateTimeFormat(getLocaleTag(), {
 			year: 'numeric',
 			month: 'short',
 			day: 'numeric',

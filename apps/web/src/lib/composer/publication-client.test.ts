@@ -50,11 +50,15 @@ describe('composer publication query cache', () => {
 			response: new Response(null, { status: 201 })
 		});
 
-		await createComposerPublicationClient('workspace-1').create('workspace-1', {
-			title: 'Current title',
-			content_profile: '',
-			source_text: 'We shipped it.'
-		});
+		await createComposerPublicationClient('workspace-1').create(
+			'workspace-1',
+			{
+				title: 'Current title',
+				content_profile: '',
+				source_text: 'We shipped it.'
+			},
+			'first-save'
+		);
 		resolveList([stale]);
 		await pendingList;
 
@@ -80,11 +84,15 @@ describe('composer publication query cache', () => {
 					resolveCreate = resolve;
 				})
 		);
-		const request = createComposerPublicationClient('workspace-1').create('workspace-1', {
-			title: 'Old actor draft',
-			content_profile: '',
-			source_text: 'Do not restore me.'
-		});
+		const request = createComposerPublicationClient('workspace-1').create(
+			'workspace-1',
+			{
+				title: 'Old actor draft',
+				content_profile: '',
+				source_text: 'Do not restore me.'
+			},
+			'first-save'
+		);
 		await vi.waitFor(() => expect(mocks.post).toHaveBeenCalledOnce());
 
 		activeIdentity = { userID: 'user-new', epoch: 2 };
@@ -149,11 +157,15 @@ describe('composer publication query cache', () => {
 		});
 
 		await expect(
-			createComposerPublicationClient('workspace-1').create('workspace-1', {
-				title: 'Wrong Workspace',
-				content_profile: '',
-				source_text: 'Wrong response.'
-			})
+			createComposerPublicationClient('workspace-1').create(
+				'workspace-1',
+				{
+					title: 'Wrong Workspace',
+					content_profile: '',
+					source_text: 'Wrong response.'
+				},
+				'first-save'
+			)
 		).rejects.toEqual(
 			expect.objectContaining<Partial<ComposerClientError>>({
 				category: 'not_found'

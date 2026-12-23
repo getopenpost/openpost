@@ -854,7 +854,7 @@ func ResolveCatalog(provider string, catalog []Capability, input ResolveInput) R
 		formatSelectionRequired = false
 	}
 	if selected == nil {
-		message := fmt.Sprintf("%s does not expose a publishing format", provider)
+		message := fmt.Sprintf("OpenPost can't publish this kind of post to %s", ProviderDisplayName(provider))
 		issues = append(issues, validationIssue("unsupported_destination", message, provider, "", "output_profile"))
 		return ResolvedCapability{
 			Capability: Capability{
@@ -877,7 +877,7 @@ func ResolveCatalog(provider string, catalog []Capability, input ResolveInput) R
 
 	intent := firstCapabilityIntent(*selected)
 	if formatSelectionRequired {
-		message := fmt.Sprintf("Choose how this content should be published on %s", ProviderDisplayName(provider))
+		message := fmt.Sprintf("Choose a format for %s", ProviderDisplayName(provider))
 		issues = append(issues, validationIssue("format_selection_required", message, provider, selected.Profile, "output_profile"))
 	}
 	segmentStrategy := destinationSegmentStrategy(*selected, len(input.Segments))
@@ -1233,9 +1233,16 @@ func destinationFormatSelectionRequired(catalog []Capability, provider string, i
 		return false
 	}
 
+	presetStory := normalizeIntent(textutil.FirstNonEmpty(input.CreationPreset, input.Intent)) == IntentStory
 	profiles := map[string]struct{}{}
 	for _, candidate := range catalog {
 		if candidate.Provider != provider || !slices.Contains(candidate.MediaShapes, shape) {
+			continue
+		}
+		// One photo is a feed post unless someone chooses otherwise: a Story
+		// disappears after a day and a carousel is for several items.
+		if shape == MediaShapeSingleImage && !presetStory &&
+			(candidate.Profile == models.ContentProfileStory || candidate.Profile == models.ContentProfileCarousel) {
 			continue
 		}
 		profiles[candidate.OutputProfile] = struct{}{}
@@ -1432,8 +1439,8 @@ func validateAccountConstraintSegment(resolved ResolvedCapability, segment Resol
 				segmentIssues = append(segmentIssues, ValidationIssue{
 					Severity:        "error",
 					Code:            "media_size",
-					Message:         "Video file is too large for this account",
-					FallbackMessage: "Video file is too large for this account",
+					Message:         "This video is too large for this account. Use a smaller file.",
+					FallbackMessage: "This video is too large for this account. Use a smaller file.",
 					Provider:        resolved.Provider,
 					Profile:         resolved.Profile,
 					OutputProfile:   resolved.OutputProfile,
@@ -1653,7 +1660,7 @@ func DestinationTitle(provider, postName string, titles ...string) string {
 func Validate(provider, profile, body, title, description string, media []MediaItem, settings map[string]any) []ValidationIssue {
 	capability, ok := Find(provider, profile)
 	if !ok {
-		message := fmt.Sprintf("%s does not support %s", provider, profile)
+		message := fmt.Sprintf("%s doesn't support this format. Choose another one.", ProviderDisplayName(provider))
 		return []ValidationIssue{validationIssue("unsupported_profile", message, provider, profile, "profile")}
 	}
 	return validateCapability(capability, body, title, description, media, settings)
@@ -2061,7 +2068,7 @@ func validateCapability(capability Capability, body, title, description string, 
 	if capability.Media.VideoExclusive && len(media) > 1 {
 		for _, item := range media {
 			if strings.HasPrefix(item.MimeType, "video/") {
-				issues = append(issues, ValidationIssue{Severity: "error", Code: "video_exclusive", Message: "A video must be the only attachment in this segment.", Provider: provider, Profile: profile, Field: "media", MediaID: item.ID})
+				issues = append(issues, ValidationIssue{Severity: "error", Code: "video_exclusive", Message: "A video must be the only attachment in its post.", Provider: provider, Profile: profile, Field: "media", MediaID: item.ID})
 				break
 			}
 		}
@@ -2104,13 +2111,16 @@ func validateCapability(capability Capability, body, title, description string, 
 	return issues
 }
 
-func missingMediaMessage(capability Capability) string {
-	hasImage := false
-	hasVideo := false
+func acceptedMediaKinds(capability Capability) (hasImage, hasVideo bool) {
 	for _, mimeType := range capability.Media.AllowedMIMEs {
 		hasImage = hasImage || strings.HasPrefix(mimeType, "image/")
 		hasVideo = hasVideo || strings.HasPrefix(mimeType, "video/")
 	}
+	return hasImage, hasVideo
+}
+
+func missingMediaMessage(capability Capability) string {
+	hasImage, hasVideo := acceptedMediaKinds(capability)
 	switch {
 	case hasVideo && !hasImage && capability.Media.MinCount == 1:
 		return "Add a video."
@@ -2119,13 +2129,39 @@ func missingMediaMessage(capability Capability) string {
 	case hasImage && hasVideo && capability.Media.MinCount == 1:
 		return "Add an image or video."
 	default:
-		return fmt.Sprintf("Add at least %d media item(s).", capability.Media.MinCount)
+		return fmt.Sprintf("Add at least %d images or videos.", capability.Media.MinCount)
 	}
+}
+
+// mediaTypeName is the short name people know a file type by, such as WEBP.
+func mediaTypeName(mimeType string) string {
+	_, name, found := strings.Cut(strings.TrimSpace(mimeType), "/")
+	if !found || name == "" {
+		return "these"
+	}
+	name = strings.TrimPrefix(name, "x-")
+	switch name {
+	case "quicktime":
+		name = "mov"
+	case "svg+xml":
+		name = "svg"
+	}
+	return strings.ToUpper(name)
 }
 
 func mediaCountMessage(capability Capability, media []MediaItem) string {
 	if capability.Media.MaxCount > 0 {
-		return fmt.Sprintf("Remove media until this destination has no more than %d item(s).", capability.Media.MaxCount)
+		one, many := "image or video", "images or videos"
+		if hasImage, hasVideo := acceptedMediaKinds(capability); hasImage && !hasVideo {
+			one, many = "image", "images"
+		} else if hasVideo && !hasImage {
+			one, many = "video", "videos"
+		}
+		name := ProviderDisplayName(capability.Provider)
+		if capability.Media.MaxCount == 1 {
+			return fmt.Sprintf("%s takes one %s here. Remove the others.", name, one)
+		}
+		return fmt.Sprintf("%s takes up to %d %s here. Remove the extra ones.", name, capability.Media.MaxCount, many)
 	}
 	// Name the gap only when the built-in catalog proves no format of this
 	// provider accepts the media. Connector catalogs are not known here.
@@ -2144,7 +2180,7 @@ func mediaCountMessage(capability Capability, media []MediaItem) string {
 	if slices.ContainsFunc(media, func(item MediaItem) bool { return strings.HasPrefix(item.MimeType, "video/") }) {
 		kind = "video"
 	}
-	return fmt.Sprintf("%s does not support %s. Remove it for this destination.", ProviderDisplayName(capability.Provider), kind)
+	return fmt.Sprintf("%s does not support %s. Remove it for this account.", ProviderDisplayName(capability.Provider), kind)
 }
 
 //nolint:gocyclo
@@ -2155,12 +2191,12 @@ func validateSettingDefinition(capability Capability, field SettingDefinition, s
 	}
 	for _, dependency := range field.Dependencies {
 		if !settingConditionMatches(dependency, settings, mediaCount) {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_dependency", fmt.Sprintf("%s requires %s", field.Label, dependency.Key)))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_dependency", fmt.Sprintf("%s needs %s first", field.Label, settingLabel(dependency.Key))))
 		}
 	}
 	for _, conflict := range field.Conflicts {
 		if settingConditionMatches(conflict, settings, mediaCount) {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_conflict", fmt.Sprintf("%s conflicts with %s", field.Label, conflict.Key)))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_conflict", fmt.Sprintf("%s can't be combined with %s. Remove one of them", field.Label, settingLabel(conflict.Key))))
 		}
 	}
 	issues = append(issues, validateSettingRules(capability, field, settings, mediaCount)...)
@@ -2169,7 +2205,7 @@ func validateSettingDefinition(capability Capability, field SettingDefinition, s
 		return validateMediaTagsSetting(capability, field, value)
 	}
 	if len(field.Options) > 0 && !slices.Contains(field.Options, value) {
-		issues = append(issues, settingValidationIssue(capability, field, "setting_option_invalid", fmt.Sprintf("%s is not a supported choice", field.Label)))
+		issues = append(issues, settingValidationIssue(capability, field, "setting_option_invalid", fmt.Sprintf("Choose another option for %s", field.Label)))
 	}
 	if field.Control == "poll" || field.Type == "tags" {
 		items := splitSettingItems(value)
@@ -2180,18 +2216,18 @@ func validateSettingDefinition(capability Capability, field SettingDefinition, s
 			}
 		}
 		if field.Constraints.MinItems > 0 && len(items) < field.Constraints.MinItems {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_min_items", fmt.Sprintf("%s requires at least %d values", field.Label, field.Constraints.MinItems)))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_min_items", fmt.Sprintf("%s needs at least %d entries", field.Label, field.Constraints.MinItems)))
 		}
 		if field.Constraints.MaxItems > 0 && len(items) > field.Constraints.MaxItems {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_max_items", fmt.Sprintf("%s supports at most %d values", field.Label, field.Constraints.MaxItems)))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_max_items", fmt.Sprintf("%s can have at most %d entries", field.Label, field.Constraints.MaxItems)))
 		}
 		for _, item := range items {
 			if field.Constraints.MinLength > 0 && len([]rune(item)) < field.Constraints.MinLength {
-				issues = append(issues, settingValidationIssue(capability, field, "setting_item_too_short", fmt.Sprintf("%s contains a value that is too short", field.Label)))
+				issues = append(issues, settingValidationIssue(capability, field, "setting_item_too_short", fmt.Sprintf("An entry in %s is too short", field.Label)))
 				break
 			}
 			if field.Constraints.MaxLength > 0 && len([]rune(item)) > field.Constraints.MaxLength {
-				issues = append(issues, settingValidationIssue(capability, field, "setting_item_too_long", fmt.Sprintf("%s contains a value that is too long", field.Label)))
+				issues = append(issues, settingValidationIssue(capability, field, "setting_item_too_long", fmt.Sprintf("An entry in %s is too long", field.Label)))
 				break
 			}
 		}
@@ -2222,25 +2258,25 @@ func validateSettingDefinition(capability Capability, field SettingDefinition, s
 		if field.Type == "url" {
 			parsed, err := url.Parse(value)
 			if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-				issues = append(issues, settingValidationIssue(capability, field, "setting_url_invalid", fmt.Sprintf("%s must be a valid URL", field.Label)))
+				issues = append(issues, settingValidationIssue(capability, field, "setting_url_invalid", fmt.Sprintf("Enter a full web address for %s, starting with https://", field.Label)))
 			}
 		}
 	} else if field.Type == "url" {
 		parsed, err := url.Parse(value)
 		if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_url_invalid", fmt.Sprintf("%s must be a valid URL", field.Label)))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_url_invalid", fmt.Sprintf("Enter a full web address for %s, starting with https://", field.Label)))
 		}
 	}
 	if field.Constraints.LocalDateTime {
 		if strings.ContainsAny(value, "Zz+") {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_local_datetime_invalid", fmt.Sprintf("%s must be a local date and time without a timezone", field.Label)))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_local_datetime_invalid", fmt.Sprintf("Choose a date and time for %s", field.Label)))
 		} else if _, err := time.Parse("2006-01-02T15:04", value); err != nil {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_local_datetime_invalid", fmt.Sprintf("%s must use YYYY-MM-DDTHH:MM", field.Label)))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_local_datetime_invalid", fmt.Sprintf("Choose a date and time for %s", field.Label)))
 		}
 	}
 	if field.Constraints.DateTime {
 		if _, err := time.Parse(time.RFC3339, value); err != nil {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_datetime_invalid", fmt.Sprintf("%s must be an RFC 3339 time with a timezone", field.Label)))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_datetime_invalid", fmt.Sprintf("Choose a date and time for %s", field.Label)))
 		}
 	}
 	return issues
@@ -2274,7 +2310,7 @@ func ValidateDefaultSettings(capability Capability, scope string, values, contex
 		}
 		field, ok := fields[key]
 		if !ok || field.Scope != scope {
-			issues = append(issues, ValidationIssue{Severity: "error", Code: "unsupported_setting", Field: key, Message: key + " is not supported by this account or scope"})
+			issues = append(issues, ValidationIssue{Severity: "error", Code: "unsupported_setting", Field: key, Message: settingLabel(key) + " can't be a default for this account"})
 			continue
 		}
 		if field.PostOnly {
@@ -2282,14 +2318,14 @@ func ValidateDefaultSettings(capability Capability, scope string, values, contex
 			continue
 		}
 		if attachmentDependentDefault(field) {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_requires_post_media", "Choose media-specific settings on the post."))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_requires_post_media", "Choose settings for media on the post."))
 			continue
 		}
 		if text, ok := value.(string); ok && text == "" {
 			continue
 		}
 		if !validDefaultSettingType(field, value) {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_type_invalid", field.Label+" has an invalid value"))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_type_invalid", "Choose another value for "+field.Label))
 			continue
 		}
 		validated := field
@@ -2367,13 +2403,13 @@ func validateTextConstraint(capability Capability, field, value string, constrai
 		return []ValidationIssue{{Severity: "error", Code: field + "_required", Message: capabilityFieldLabel(field) + " is required", Provider: capability.Provider, Profile: capability.Profile, Field: field}}
 	}
 	if constraint.MinLength > 0 && length < constraint.MinLength {
-		return []ValidationIssue{{Severity: "error", Code: field + "_too_short", Message: fmt.Sprintf("%s must contain at least %d characters", capabilityFieldLabel(field), constraint.MinLength), Provider: capability.Provider, Profile: capability.Profile, Field: field}}
+		return []ValidationIssue{{Severity: "error", Code: field + "_too_short", Message: fmt.Sprintf("%s needs at least %d characters", capabilityFieldLabel(field), constraint.MinLength), Provider: capability.Provider, Profile: capability.Profile, Field: field}}
 	}
 	if constraint.MaxLength > 0 && length > constraint.MaxLength {
 		return []ValidationIssue{{Severity: "error", Code: field + "_too_long", Message: fmt.Sprintf("%s is over the %d character limit", capabilityFieldLabel(field), constraint.MaxLength), Provider: capability.Provider, Profile: capability.Profile, Field: field}}
 	}
 	if constraint.RecommendedMaxLength > 0 && length > constraint.RecommendedMaxLength {
-		return []ValidationIssue{{Severity: "warning", Code: field + "_recommended_length", Message: fmt.Sprintf("Keep %s at %d characters or fewer when possible", field, constraint.RecommendedMaxLength), Provider: capability.Provider, Profile: capability.Profile, Field: field}}
+		return []ValidationIssue{{Severity: "warning", Code: field + "_recommended_length", Message: fmt.Sprintf("%s works best at %d characters or fewer", capabilityFieldLabel(field), constraint.RecommendedMaxLength), Provider: capability.Provider, Profile: capability.Profile, Field: field}}
 	}
 	return nil
 }
@@ -2386,35 +2422,61 @@ func capabilityFieldLabel(field string) string {
 	return strings.ToUpper(field[:1]) + field[1:]
 }
 
+// settingLabels names every setting key in the catalog the way the composer
+// does. The first label in catalog order wins when networks word it differently.
+var settingLabels = sync.OnceValue(func() map[string]string {
+	labels := map[string]string{}
+	for _, capability := range All() {
+		for _, field := range capability.Settings {
+			if labels[field.Key] == "" {
+				labels[field.Key] = field.Label
+			}
+		}
+	}
+	return labels
+})
+
+// settingLabel turns a stored setting key into the words people see for it.
+func settingLabel(key string) string {
+	if label := settingLabels()[key]; label != "" {
+		return label
+	}
+	return capabilityFieldLabel(key)
+}
+
+func unsupportedSettingMessage(provider, key string) string {
+	return fmt.Sprintf("%s isn't available for this %s post. Remove it to continue.", settingLabel(key), ProviderDisplayName(provider))
+}
+
 func validateMediaTagsSetting(capability Capability, field SettingDefinition, value string) []ValidationIssue {
 	var tags []map[string]interface{}
 	if err := json.Unmarshal([]byte(value), &tags); err != nil {
-		return []ValidationIssue{settingValidationIssue(capability, field, "setting_json_invalid", fmt.Sprintf("%s must contain valid structured tags", field.Label))}
+		return []ValidationIssue{settingValidationIssue(capability, field, "setting_json_invalid", fmt.Sprintf("Add the tags for %s again", field.Label))}
 	}
 	if field.Constraints.MaxItems > 0 && len(tags) > field.Constraints.MaxItems {
-		return []ValidationIssue{settingValidationIssue(capability, field, "setting_max_items", fmt.Sprintf("%s supports at most %d values", field.Label, field.Constraints.MaxItems))}
+		return []ValidationIssue{settingValidationIssue(capability, field, "setting_max_items", fmt.Sprintf("%s can have at most %d entries", field.Label, field.Constraints.MaxItems))}
 	}
-	requiredKey := "username"
+	requiredKey, requiredName := "username", "a username"
 	if field.Key == "product_tags" {
-		requiredKey = "product_id"
+		requiredKey, requiredName = "product_id", "a product"
 	}
 	issues := []ValidationIssue{}
 	for _, tag := range tags {
 		if strings.TrimSpace(fmt.Sprint(tag[requiredKey])) == "" {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_tag_value_required", fmt.Sprintf("%s requires %s", field.Label, requiredKey)))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_tag_value_required", fmt.Sprintf("Every tag in %s needs %s", field.Label, requiredName)))
 			break
 		}
 		for _, coordinate := range []string{"x", "y"} {
 			raw, exists := tag[coordinate]
 			if !exists {
 				if field.Key == "user_tags" {
-					issues = append(issues, settingValidationIssue(capability, field, "setting_tag_coordinate_required", fmt.Sprintf("%s requires %s coordinates for images", field.Label, coordinate)))
+					issues = append(issues, settingValidationIssue(capability, field, "setting_tag_coordinate_required", fmt.Sprintf("Place every tag in %s on the image", field.Label)))
 				}
 				continue
 			}
 			value, ok := raw.(float64)
 			if !ok || value < 0 || value > 1 {
-				issues = append(issues, settingValidationIssue(capability, field, "setting_tag_coordinate_invalid", fmt.Sprintf("%s %s must be between 0 and 1", field.Label, coordinate)))
+				issues = append(issues, settingValidationIssue(capability, field, "setting_tag_coordinate_invalid", fmt.Sprintf("Move every tag in %s inside the image", field.Label)))
 			}
 		}
 	}
@@ -2491,7 +2553,11 @@ func validateSettingRules(capability Capability, field SettingDefinition, settin
 		if !satisfied {
 			message := field.RequiresAnyOfMessage
 			if message == "" {
-				message = fmt.Sprintf("%s requires at least one of %s", field.Label, strings.Join(field.RequiresAnyOf, ", "))
+				labels := make([]string, 0, len(field.RequiresAnyOf))
+				for _, key := range field.RequiresAnyOf {
+					labels = append(labels, settingLabel(key))
+				}
+				message = fmt.Sprintf("%s needs one of these: %s", field.Label, strings.Join(labels, ", "))
 			}
 			issues = append(issues, settingValidationIssue(capability, field, "setting_requires_any_of", message))
 		}
@@ -2568,7 +2634,7 @@ func validateUnsupportedSettings(capability Capability, settings map[string]any)
 		issues = append(issues, ValidationIssue{
 			Severity: "error",
 			Code:     "unsupported_setting",
-			Message:  fmt.Sprintf("%s is not supported for %s", key, capability.Label),
+			Message:  unsupportedSettingMessage(capability.Provider, key),
 			Provider: capability.Provider,
 			Profile:  capability.Profile,
 			Field:    key,
@@ -2792,10 +2858,10 @@ func validateMastodonSettings(profile string, mediaCount int, settings map[strin
 func validateMediaItem(capability Capability, item MediaItem) []ValidationIssue {
 	issues := []ValidationIssue{}
 	if len(capability.Media.AllowedMIMEs) > 0 && !mimeAllowed(item.MimeType, capability.Media.AllowedMIMEs) {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_mime", Message: fmt.Sprintf("%s is not accepted for %s", item.MimeType, capability.Label), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_mime", Message: fmt.Sprintf("%s doesn't accept %s files here. Use another format.", ProviderDisplayName(capability.Provider), mediaTypeName(item.MimeType)), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	if capability.Media.MaxSizeBytes > 0 && item.Size > capability.Media.MaxSizeBytes {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_size", Message: "Media file is too large", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_size", Message: fmt.Sprintf("This file is too large for %s. Use a smaller one.", ProviderDisplayName(capability.Provider)), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	isBlueskyGIF := capability.Provider == ProviderBluesky && strings.EqualFold(strings.TrimSpace(item.MimeType), "image/gif")
 	if strings.HasPrefix(item.MimeType, "image/") && !isBlueskyGIF && capability.Media.MaxImageSizeBytes > 0 && item.Size > capability.Media.MaxImageSizeBytes {
@@ -2807,7 +2873,7 @@ func validateMediaItem(capability Capability, item MediaItem) []ValidationIssue 
 		})
 	}
 	if strings.HasPrefix(item.MimeType, "image/") && capability.Media.MaxPixels > 0 && item.Width > 0 && item.Height > 0 && int64(item.Width) > capability.Media.MaxPixels/int64(item.Height) {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_pixels_max", Message: fmt.Sprintf("Image exceeds the destination limit of %d pixels", capability.Media.MaxPixels), Parameters: map[string]any{"max_pixels": capability.Media.MaxPixels}, Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_pixels_max", Message: fmt.Sprintf("This image has too many pixels for %s. Resize it to %.0f megapixels or less.", ProviderDisplayName(capability.Provider), math.Floor(float64(capability.Media.MaxPixels)/1_000_000)), Parameters: map[string]any{"max_pixels": capability.Media.MaxPixels}, Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	for _, boundary := range []struct {
 		invalid bool
@@ -2825,19 +2891,19 @@ func validateMediaItem(capability Capability, item MediaItem) []ValidationIssue 
 		}
 	}
 	if len(capability.Media.AllowedVideoCodecs) > 0 && !stringSliceContainsFold(capability.Media.AllowedVideoCodecs, item.VideoCodec) {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_video_codec", Message: "Video codec is not supported", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_video_codec", Message: fmt.Sprintf("%s can't play this video format. Export it as an H.264 MP4.", ProviderDisplayName(capability.Provider)), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	if len(capability.Media.AllowedAudioCodecs) > 0 && item.AudioCodec != "" && !stringSliceContainsFold(capability.Media.AllowedAudioCodecs, item.AudioCodec) {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_audio_codec", Message: "Audio codec is not supported", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_audio_codec", Message: fmt.Sprintf("%s can't play this video's sound. Export it with AAC audio.", ProviderDisplayName(capability.Provider)), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	if capability.Media.MaxFrameRate > 0 && item.FrameRate > capability.Media.MaxFrameRate {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_frame_rate", Message: fmt.Sprintf("Video frame rate must be %.2f fps or lower", capability.Media.MaxFrameRate), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_frame_rate", Message: fmt.Sprintf("Export this video at %.4g frames per second or lower", capability.Media.MaxFrameRate), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	if capability.Media.AudioPolicy == "required" && item.AudioChannels == 0 {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_audio_required", Message: "Video must include audio", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_audio_required", Message: "This video needs sound", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	if capability.Media.AudioPolicy == "forbidden" && item.AudioChannels > 0 {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_audio_forbidden", Message: "Video must not include audio", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_audio_forbidden", Message: "Remove the sound from this video", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	// Meta accepts alt_text on image containers only, so alt text on a
 	// video carousel child is never projected to Instagram and stays
@@ -2849,10 +2915,10 @@ func validateMediaItem(capability Capability, item MediaItem) []ValidationIssue 
 		}
 	}
 	if strings.HasPrefix(item.MimeType, "video/") && item.AnalysisStatus != "" && item.AnalysisStatus != "ready" && item.AnalysisStatus != "failed" {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_analysis_pending", Message: "Video analysis must finish before scheduling or publishing", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_analysis_pending", Message: "OpenPost is still checking this video. You can schedule it in a moment.", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	if strings.HasPrefix(item.MimeType, "video/") && item.AnalysisStatus == "failed" {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_analysis_failed", Message: textutil.FirstNonEmpty(item.AnalysisError, "Video analysis failed"), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_analysis_failed", Message: textutil.FirstNonEmpty(item.AnalysisError, "OpenPost could not read this video. Upload it again or use another file."), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	if capability.Media.MaxDurationSeconds > 0 && item.DurationMS > int64(capability.Media.MaxDurationSeconds)*1000 {
 		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_duration", Message: fmt.Sprintf("Video must be %d seconds or less", capability.Media.MaxDurationSeconds), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
@@ -2862,14 +2928,14 @@ func validateMediaItem(capability Capability, item MediaItem) []ValidationIssue 
 			issues = append(issues, ValidationIssue{Severity: "error", Code: "media_aspect", Message: "Use a 9:16 JPEG for a Snapchat Story.", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 		}
 	} else if len(capability.Media.AspectRatios) > 0 && item.Width > 0 && item.Height > 0 && !ratioAllowed(item.Width, item.Height, capability.Media.AspectRatios) {
-		issues = append(issues, ValidationIssue{Severity: "warning", Code: "media_aspect", Message: "Media should be vertical or square for this profile", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		issues = append(issues, ValidationIssue{Severity: "warning", Code: "media_aspect", Message: "Vertical or square media looks best here", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	if strings.HasPrefix(item.MimeType, "video/") && videoAspectRatioConstrained(capability.Media) {
 		switch {
 		case item.Width <= 0 || item.Height <= 0:
 			issues = append(issues, ValidationIssue{
 				Severity: "error", Code: "media_video_dimensions_missing",
-				Message:  "Video dimensions are required to validate the aspect ratio",
+				Message:  "OpenPost could not read this video's size. Upload it again.",
 				Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID,
 			})
 		case !videoAspectRatioAllowed(item.Width, item.Height, capability.Media):
@@ -2881,11 +2947,11 @@ func validateMediaItem(capability Capability, item MediaItem) []ValidationIssue 
 		}
 	}
 	if capability.Media.RequiresPublicURL && !item.PublicURLReady {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "public_url_unreachable", Message: textutil.FirstNonEmpty(item.PublicURLError, "Media publishing to this account requires a public HTTPS media URL. Ask an OpenPost administrator to configure OPENPOST_MEDIA_URL."), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "public_url_unreachable", Message: textutil.FirstNonEmpty(item.PublicURLError, "This account can only fetch media from a public web address. Ask your OpenPost admin to set OPENPOST_MEDIA_URL."), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	} else if !capability.Media.RequiresPublicURL && capability.Media.RequiresHTTPSFetchable && item.URL != "" {
 		parsed, err := url.Parse(item.URL)
 		if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
-			issues = append(issues, ValidationIssue{Severity: "error", Code: "https_media_required", Message: "Public media URL must be HTTPS", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+			issues = append(issues, ValidationIssue{Severity: "error", Code: "https_media_required", Message: "This file's web address must start with https://", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 		}
 	}
 	return issues

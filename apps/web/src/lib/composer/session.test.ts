@@ -92,6 +92,59 @@ function cleanSwitch(fromWorkspaceId = 'workspace-1'): ComposerWorkspaceSwitchRe
 }
 
 describe('ComposerSession', () => {
+	it('keeps one draft when the answer to its first save is lost', async () => {
+		const stored = new Map<string, PublicationDraft>();
+		let online = false;
+		let latest = '';
+		const session = sessionWith({
+			async create(workspaceId, input, key) {
+				// The same key with the same words answers with the draft it already made.
+				if (!stored.has(key)) stored.set(key, structuredClone(input));
+				expect(input).toEqual(stored.get(key));
+				if (!online) throw new TypeError('Failed to fetch');
+				return { ...publication(1, workspaceId), draft: stored.get(key) };
+			},
+			async update(id, expectedRevision, input) {
+				expect(expectedRevision).toBe(1);
+				latest = input.source_text ?? '';
+				return { ...publication(2), id };
+			}
+		});
+
+		session.edit(draft('First words'));
+		await expect(session.save()).rejects.toThrow('Failed to fetch');
+		session.edit(draft('First words, and more'));
+		online = true;
+		await session.save();
+
+		expect(stored.size).toBe(1);
+		expect(latest).toBe('First words, and more');
+		expect(session.snapshot).toMatchObject({
+			publicationId: 'publication-1',
+			revision: 2,
+			dirty: false,
+			error: null
+		});
+	});
+
+	it('starts over after the server refuses a first save', async () => {
+		const keys: string[] = [];
+		const session = sessionWith({
+			async create(workspaceId, _input, key) {
+				keys.push(key);
+				if (keys.length === 1) throw new ComposerClientError('invalid', 'Too long');
+				return publication(1, workspaceId);
+			}
+		});
+
+		session.edit(draft('Too long'));
+		await expect(session.save()).rejects.toThrow('Too long');
+		session.edit(draft('Short'));
+		await session.save();
+
+		expect(new Set(keys).size).toBe(2);
+	});
+
 	it('owns a dirty Workspace switch until the user stays', async () => {
 		const resumed: string[] = [];
 		const session = sessionWith();

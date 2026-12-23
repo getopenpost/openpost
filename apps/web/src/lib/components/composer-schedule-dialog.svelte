@@ -56,6 +56,8 @@
 		note?: string;
 		/** Opens account connection when that is what is missing. */
 		onConnect?: () => void;
+		/** Leads to the field that fixes what the note names. */
+		onFix?: () => void;
 		randomDelayOverride?: string;
 		randomDelayOptions?: number[];
 		defaultRandomDelayMinutes?: number;
@@ -86,6 +88,7 @@
 		mode = 'schedule',
 		note = '',
 		onConnect,
+		onFix,
 		randomDelayOverride = $bindable('default'),
 		randomDelayOptions = [],
 		defaultRandomDelayMinutes = 0,
@@ -111,6 +114,7 @@
 	const busy = $derived(submitting || confirming);
 	let pickerOpen = $state(false);
 	let content = $state<HTMLElement | null>(null);
+	let leaving: (() => void) | undefined;
 	let visibleMonth = $state<DateValue>(
 		untrack(() => {
 			const today = workspaceClock(timezone).date;
@@ -403,6 +407,22 @@
 	</Button>
 {/snippet}
 
+<!-- Leaves to fix something and keeps the time chosen so far. -->
+{#snippet leaveFor(label: string, action: () => void)}
+	<button
+		type="button"
+		class="rounded-sm font-medium text-foreground underline underline-offset-4 pointer-coarse:py-2"
+		onclick={() => {
+			if (instant && !problem) {
+				selectedDate = choice.date;
+				selectedTime = choice.time ?? null;
+			}
+			leaving = action;
+			open = false;
+		}}>{label}</button
+	>
+{/snippet}
+
 <Dialog.Root bind:open>
 	<Dialog.Content
 		bind:ref={content}
@@ -410,6 +430,14 @@
 		size="wide"
 		mobileLayout="sheet"
 		onOpenAutoFocus={focusOnOpen}
+		onCloseAutoFocus={(event) => {
+			if (!leaving) return;
+			// The next place takes the focus, not the button that opened this.
+			event.preventDefault();
+			const action = leaving;
+			leaving = undefined;
+			action();
+		}}
 		class="flex flex-col gap-0 overflow-hidden p-0 text-sm max-sm:h-[min(47rem,calc(100dvh-0.75rem))]"
 	>
 		<Dialog.Header
@@ -655,18 +683,9 @@
 					<p class="text-xs text-muted-foreground">
 						{note}
 						{#if onConnect}
-							<button
-								type="button"
-								class="rounded-sm font-medium text-foreground underline underline-offset-4 pointer-coarse:py-2"
-								onclick={() => {
-									if (instant && !problem) {
-										selectedDate = choice.date;
-										selectedTime = choice.time ?? null;
-									}
-									open = false;
-									onConnect();
-								}}>{m.common_connect()}</button
-							>
+							{@render leaveFor(m.common_connect(), onConnect)}
+						{:else if onFix}
+							{@render leaveFor(m.compose_go_to_issue(), onFix)}
 						{/if}
 					</p>
 				{/if}

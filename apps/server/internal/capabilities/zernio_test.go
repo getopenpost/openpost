@@ -25,7 +25,8 @@ func TestZernioInstagramFeedLimits(t *testing.T) {
 		compatible bool
 		wantOutput string
 	}{
-		{"private photo needs format choice", "", []MediaItem{photo}, nil, false, "instagram.feed"},
+		{"one photo is a feed post", "", []MediaItem{photo}, nil, true, "instagram.feed"},
+		{"one video needs a format choice", "", []MediaItem{video}, nil, false, "instagram.reel"},
 		{"private feed photo", "instagram.feed", []MediaItem{photo}, nil, true, "instagram.feed"},
 		{"private story photo", "instagram.story", []MediaItem{photo}, nil, true, "instagram.story"},
 		{"private story video", "instagram.story", []MediaItem{video}, nil, true, "instagram.story"},
@@ -81,9 +82,14 @@ func TestZernioNetworkFormats(t *testing.T) {
 		require.True(t, text.Compatible, "%+v", text.Issues)
 		require.False(t, text.FormatSelectionRequired)
 
-		ambiguousPhoto := ResolveZernio("facebook", ResolveInput{Segments: []ResolveSegment{{Body: "Orchard", Media: []MediaItem{photo}}}})
-		require.False(t, ambiguousPhoto.Compatible)
-		require.True(t, ambiguousPhoto.FormatSelectionRequired)
+		onePhoto := ResolveZernio("facebook", ResolveInput{Segments: []ResolveSegment{{Body: "Orchard", Media: []MediaItem{photo}}}})
+		require.True(t, onePhoto.Compatible, "%+v", onePhoto.Issues)
+		require.False(t, onePhoto.FormatSelectionRequired)
+		require.Equal(t, "facebook.photo", onePhoto.OutputProfile)
+
+		ambiguousVideo := ResolveZernio("facebook", ResolveInput{Segments: []ResolveSegment{{Body: "Orchard", Media: []MediaItem{video}}}})
+		require.False(t, ambiguousVideo.Compatible)
+		require.True(t, ambiguousVideo.FormatSelectionRequired)
 
 		for _, tc := range []struct {
 			output string

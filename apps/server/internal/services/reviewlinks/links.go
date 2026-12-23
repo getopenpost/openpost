@@ -310,8 +310,18 @@ func (l Link) Reviews(ctx context.Context, db bun.IDB) ([]Review, error) {
 // control characters and no direction overrides that could reorder the words
 // around it. It is empty when nothing readable is left.
 func CleanName(value string) string {
-	name := []rune(strings.Join(strings.Fields(CleanNote(value)), " "))
-	return strings.TrimSpace(string(name[:min(len(name), MaxName)]))
+	visible := strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) {
+			return -1
+		}
+		return r
+	}, CleanNote(value))
+	name := []rune(strings.Join(strings.Fields(visible), " "))
+	cleaned := strings.TrimSpace(string(name[:min(len(name), MaxName)]))
+	if !strings.ContainsFunc(cleaned, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) {
+		return ""
+	}
+	return cleaned
 }
 
 func CleanNote(value string) string {

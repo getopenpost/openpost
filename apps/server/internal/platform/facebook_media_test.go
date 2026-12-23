@@ -54,7 +54,7 @@ func TestFacebookDirectGraphMedia(t *testing.T) {
 					if tc.profile == "facebook.video" {
 						require.Equal(t, "graph-video.facebook.com", r.URL.Host)
 						require.True(t, strings.HasSuffix(r.URL.Path, "/page/videos"))
-						require.Equal(t, "Title", r.FormValue("title"))
+						require.NotContains(t, r.PostForm, "title", "the name inside OpenPost stays private")
 						require.Equal(t, "Description", r.FormValue("description"))
 						return jsonResponse(r, `{"id":"video","post_id":"post"}`), nil
 					}

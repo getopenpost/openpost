@@ -286,6 +286,27 @@ func TestReadWritesFromQuotedLinesInTwoCalls(t *testing.T) {
 	require.Equal(t, int64(15), *calls[1].TotalTokens)
 }
 
+func TestReadAddsWhatTheSiteSaysAboutItself(t *testing.T) {
+	t.Parallel()
+	const story = "My grandfather kept the first of these logbooks in pencil in 1961."
+	front := bytes.Replace(fixture(t, "harbourlog.html"), []byte("</footer>"), []byte(`<a href="https://elsewhere.example/about">About</a><a href="/our-story?from=footer">The whole story</a></footer>`), 1)
+	require.Contains(t, string(front), "/our-story")
+	about := []byte("<html><body><nav>Pricing and plans for you</nav><p>" + story + "</p></body></html>")
+	for name, page := range map[string]servedFile{
+		"read":   {contentType: "text/html", body: about},
+		"broken": {err: sourcecontext.ErrTimeout},
+	} {
+		generator := &scriptedGenerator{answers: []string{voiceAnswer}}
+		site := siteFetcher{"https://harbourlog.example": {contentType: "text/html", body: front}, "https://harbourlog.example/our-story": page}
+		found, err := read(t, New(usageDatabase(t), site, generator, "cheap-model"), "https://harbourlog.example")
+		require.NoError(t, err, name)
+		require.Equal(t, "Harbourlog", found.page.Name, name)
+		require.Len(t, found.posts, 3, name)
+		require.Contains(t, generator.requests[1].UserPrompt, "wet paper book", name)
+		require.Equal(t, name == "read", strings.Contains(generator.requests[1].UserPrompt, story), name)
+	}
+}
+
 func TestReadStopsWritingAtTheDailyLimit(t *testing.T) {
 	t.Parallel()
 	db := usageDatabase(t)

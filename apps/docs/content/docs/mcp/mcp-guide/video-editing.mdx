@@ -184,13 +184,13 @@ Ask: "Show me the frame at 10 seconds, then export the video and attach it to a 
 
 ### What export_preflight tells you
 
-| Field                           | Meaning                                                                                                                                        |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Field                           | Meaning                                                                                                                                                                                                                 |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `render_path`                   | `instant` copies source packets without re-encoding. `instant-video` copies the video and re-encodes only audio. `render` re-encodes where the picture changes. A finished export says how much in `reencoded_seconds`. |
-| `blockers`                      | Typed reasons an instant export is not possible, with `item_ids` and `frame`.                                                                  |
-| `audio_reencoded_because`       | Why the audio needed re-encoding.                                                                                                              |
-| `can_export`, `estimated_bytes` | Whether the export can run, and its expected size.                                                                                             |
-| `fixes`                         | A command to run, or `export_options` to pass to `export_start`.                                                                               |
+| `blockers`                      | Typed reasons an instant export is not possible, with `item_ids` and `frame`.                                                                                                                                           |
+| `audio_reencoded_because`       | Why the audio needed re-encoding.                                                                                                                                                                                       |
+| `can_export`, `estimated_bytes` | Whether the export can run, and its expected size.                                                                                                                                                                      |
+| `fixes`                         | A command to run, or `export_options` to pass to `export_start`.                                                                                                                                                        |
 
 A fix is either `snap_cuts` (runs `cuts.snapToKeyframes` and reports `delta_seconds`), `close_gap` (runs `gap.close`), or options such as a different codec. Apply fixes, then call `export_preflight` again before `export_start`.
 

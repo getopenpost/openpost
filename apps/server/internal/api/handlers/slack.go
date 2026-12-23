@@ -72,5 +72,5 @@ func (h *OAuthHandler) connectSlack(ctx context.Context, input *SlackChannelInpu
 	if err != nil {
 		return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
 	}
-	return &SlackChannelOutput{Body: h.normalizedAccountConnectionResponse(workspace, []*models.SocialAccount{saved}, saved.ClaimedFirst)}, nil
+	return &SlackChannelOutput{Body: h.accountsConnected(ctx, workspace, []*models.SocialAccount{saved})}, nil
 }

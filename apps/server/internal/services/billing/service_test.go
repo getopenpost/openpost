@@ -137,7 +137,7 @@ func TestConsumeCheckoutReturnRequiresExactUserAndConsumesPathOnce(t *testing.T)
 	require.NoError(t, err)
 	require.Equal(t, CheckoutReturnResult{
 		Status: "success", ReturnPath: "/compose?draft=launch", WorkspaceID: "ws-1",
-		PlanID: "founder", BillingPeriod: "monthly", Consumed: true, NewlyConsumed: true,
+		PlanID: "founder", BillingPeriod: "monthly", Consumed: true,
 	}, first)
 	second, err := service.ConsumeCheckoutReturn(context.Background(), "chkat_return", "user-1")
 	require.NoError(t, err)

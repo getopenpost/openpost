@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -73,7 +74,7 @@ func (a *directOAuthTestAdapter) Publish(context.Context, string, string, *platf
 func TestInstagramOAuthCallbackExplainsMissingPageLinkedAccount(t *testing.T) {
 	t.Parallel()
 
-	e, state, _ := newOAuthCallbackRedirectTestServer(t, "instagram", &selectionTestAdapter{
+	e, state, _, _ := newOAuthCallbackRedirectTestServer(t, "instagram", &selectionTestAdapter{
 		listErr: platform.ErrNoInstagramProfessionalAccount,
 	})
 	rec := oauthSelectionRequest(t, e, http.MethodGet, "/api/v1/accounts/instagram/callback?code=provider-code&state="+url.QueryEscape(state), nil, true)
@@ -90,7 +91,7 @@ func TestInstagramOAuthCallbackExplainsMissingPageLinkedAccount(t *testing.T) {
 func TestOAuthCallbackReauthorizationOfInactiveDestinationReturnsToAccounts(t *testing.T) {
 	t.Parallel()
 
-	e, state, db := newOAuthCallbackRedirectTestServer(t, "threads", &directOAuthTestAdapter{})
+	e, state, db, _ := newOAuthCallbackRedirectTestServer(t, "threads", &directOAuthTestAdapter{})
 	_, err := db.NewInsert().Model(&models.SocialAccount{
 		ID:             "inactive-destination",
 		WorkspaceID:    "ws-1",
@@ -118,13 +119,17 @@ func TestOAuthCallbackReauthorizationOfInactiveDestinationReturnsToAccounts(t *t
 func TestOAuthCallbackProviderCancellationPreservesWorkspaceScope(t *testing.T) {
 	t.Parallel()
 
-	e, state, _ := newOAuthCallbackRedirectTestServer(t, "threads", &directOAuthTestAdapter{})
+	e, state, _, recorder := newOAuthCallbackRedirectTestServer(t, "threads", &directOAuthTestAdapter{})
 	rec := oauthSelectionRequest(t, e, http.MethodGet, "/api/v1/accounts/threads/callback?error=access_denied&state="+url.QueryEscape(state), nil, false)
 	result := rec.Result()
 	t.Cleanup(func() { _ = result.Body.Close() })
 
 	require.Equal(t, http.StatusTemporaryRedirect, result.StatusCode)
 	require.Equal(t, "https://app.openpost.test/settings?oauth_status=cancelled&tab=accounts&workspace_id=ws-1", result.Header.Get("Location"))
+	require.Len(t, recorder.Events, 1)
+	require.Equal(t, telemetry.EventDestinationConnectionFailed, recorder.Events[0].Name)
+	require.Equal(t, "ws-1", recorder.Events[0].WorkspaceID)
+	require.Equal(t, map[string]any{"platform": "threads", "reason": "cancelled"}, recorder.Events[0].Properties)
 }
 
 func TestXOAuthCallbackDenialPreservesWorkspaceScope(t *testing.T) {
@@ -159,7 +164,7 @@ func TestXOAuthCallbackDenialPreservesWorkspaceScope(t *testing.T) {
 	require.Equal(t, "https://app.openpost.test/settings?oauth_status=cancelled&tab=accounts&workspace_id=ws-1", result.Header.Get("Location"))
 }
 
-func newOAuthCallbackRedirectTestServer(t *testing.T, providerName string, adapter platform.Adapter, modes ...string) (*echo.Echo, string, *bun.DB) {
+func newOAuthCallbackRedirectTestServer(t *testing.T, providerName string, adapter platform.Adapter, modes ...string) (*echo.Echo, string, *bun.DB, *telemetry.MemoryRecorder) {
 	t.Helper()
 
 	ctx := context.Background()
@@ -201,6 +206,8 @@ func newOAuthCallbackRedirectTestServer(t *testing.T, providerName string, adapt
 		&oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled, approved: true},
 		providerConfig,
 	))
+	recorder := &telemetry.MemoryRecorder{}
+	handler.SetTelemetry(recorder)
 	handler.GetAuthURL(api)
 	handler.Callback(api)
 
@@ -215,7 +222,7 @@ func newOAuthCallbackRedirectTestServer(t *testing.T, providerName string, adapt
 	state := parsedAuthURL.Query().Get("state")
 	require.NotEmpty(t, state)
 
-	return e, state, db
+	return e, state, db, recorder
 }
 
 func seedOAuthTestWorkspace(t *testing.T, db *bun.DB) {

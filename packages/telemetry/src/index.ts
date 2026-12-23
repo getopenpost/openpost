@@ -52,6 +52,7 @@ interface BrowserSDK {
   opt_out_capturing(): unknown;
   get_distinct_id?(): string;
   get_session_id?(): string;
+  get_property?(name: string): unknown;
 }
 
 export interface TelemetryPreferenceStore {
@@ -71,6 +72,9 @@ type PendingException = { error: Error; properties: Record<string, unknown> };
 type BrowserCaptureEvent = {
   event: string;
   properties?: Record<string, unknown>;
+  // The SDK sends person properties beside the event properties, not in them.
+  $set?: Record<string, unknown>;
+  $set_once?: Record<string, unknown>;
   [key: string]: unknown;
 };
 
@@ -344,10 +348,14 @@ export class BrowserTelemetry {
     const fallbackPath = this.currentPagePath ?? "/unknown";
     const currentPath = routeTemplateForEvent(event.properties, this.routeTemplates, fallbackPath);
     const previousPath = event.event === "$pageview" ? this.previousPagePath : this.currentPagePath;
+    const sanitize = (properties: Record<string, unknown>) =>
+      sanitizeSDKProperties(properties, currentPath, previousPath, this.routeTemplates);
     return {
       ...event,
+      ...(event.$set ? { $set: sanitize(event.$set) } : {}),
+      ...(event.$set_once ? { $set_once: sanitize(event.$set_once) } : {}),
       properties: {
-        ...sanitizeSDKProperties(event.properties, currentPath, previousPath, this.routeTemplates),
+        ...sanitize(event.properties),
         client: "web",
         audience: this.pendingUserID ? "authenticated" : "anonymous",
         $internal_or_test_user: this.config?.edition === "cloud" && this.pendingInstanceAdmin,
@@ -402,11 +410,12 @@ export class BrowserTelemetry {
   }
 
   resetIdentity(): void {
+    const signedOut = this.activeUserID !== null || !this.isAnonymousVisitor();
     this.clearPendingCapture();
     this.pendingUserID = null;
     this.pendingInstanceAdmin = false;
     this.activeUserID = null;
-    if (this.configured) {
+    if (this.configured && signedOut) {
       try {
         this.sdk.reset();
       } catch {
@@ -415,6 +424,12 @@ export class BrowserTelemetry {
       }
     }
     this.restoreDeploymentProperties();
+  }
+
+  // The app clears identity on every visit without a session. Someone who never
+  // signed in keeps the ID the public site gave them, or their source is lost.
+  private isAnonymousVisitor(): boolean {
+    return this.configured && this.loadedSDK?.get_property?.("$user_state") === "anonymous";
   }
 
   private deploymentProperties(
@@ -801,12 +816,16 @@ function sanitizeSDKProperties(
     // every nesting level: $set/$set_once containers, arrays, and nested
     // event-property objects all traverse this same sanitizer.
     if (clickIdentifierDenylist.includes(key)) continue;
-    if (
-      key === "$current_url" ||
-      key === "$initial_current_url" ||
-      key === "$session_entry_url" ||
-      key === "navigationURL"
-    ) {
+    if (key === "$initial_current_url") {
+      const visit = firstVisit(value, routeTemplates);
+      sanitized[key] = `${visit.origin}${visit.path}`;
+      continue;
+    }
+    if (key === "$initial_pathname") {
+      sanitized[key] = firstVisit(properties.$initial_current_url ?? value, routeTemplates).path;
+      continue;
+    }
+    if (key === "$current_url" || key === "$session_entry_url" || key === "navigationURL") {
       sanitized[key] = safeCurrentURL(value, currentPath, routeTemplates);
       continue;
     }
@@ -814,7 +833,7 @@ function sanitizeSDKProperties(
       sanitized[key] = currentPath;
       continue;
     }
-    if (key === "$initial_pathname" || key === "$session_entry_pathname") {
+    if (key === "$session_entry_pathname") {
       sanitized[key] = routeTemplateForPath(value, routeTemplates, currentPath);
       continue;
     }
@@ -935,6 +954,29 @@ function safeCurrentURL(
     }
   }
   return `${window.location.origin}${fallbackPath}`;
+}
+
+// A first visit can be on another OpenPost surface or in an earlier page load,
+// so its route may be unknown here. Only plain public-site paths are kept as is.
+function firstVisit(
+  value: unknown,
+  routeTemplates: ReadonlyMap<string, string>,
+): { origin: string; path: string } {
+  const unknown = { origin: window.location.origin, path: "/unknown" };
+  if (typeof value !== "string") return unknown;
+  try {
+    const url = new URL(value, window.location.origin);
+    const publicPath =
+      url.origin === "https://openpo.st" && /^\/[a-z0-9/-]*$/.test(url.pathname)
+        ? url.pathname
+        : undefined;
+    return {
+      origin: url.origin,
+      path: routeTemplates.get(url.pathname) ?? publicPath ?? unknown.path,
+    };
+  } catch {
+    return unknown;
+  }
 }
 
 function safeReferrerOrigin(value: unknown): string {

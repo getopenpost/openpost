@@ -195,6 +195,13 @@
 	[data-state='failed'] .meta {
 		color: var(--destructive);
 	}
+	[data-state='retrying'] {
+		border-color: color-mix(in oklch, var(--warning-foreground) 35%, transparent);
+		background: color-mix(in oklch, var(--warning) 55%, var(--card));
+	}
+	[data-state='retrying'] .meta {
+		color: var(--warning-foreground);
+	}
 
 	:global(button:hover) > .chip {
 		border-color: color-mix(in oklch, var(--foreground) 28%, var(--border));

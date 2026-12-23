@@ -37,6 +37,7 @@
 		detail,
 		author,
 		account,
+		postLinked,
 		now,
 		archived,
 		canEdit,
@@ -64,6 +65,8 @@
 		detail?: components['schemas']['EngagementDetail'];
 		author: (item: EngagementItem) => string;
 		account: string;
+		/** Whether the post keeps its own way out to the network. */
+		postLinked: boolean;
 		now: number;
 		archived: boolean;
 		canEdit: boolean;
@@ -244,7 +247,7 @@
 				{/snippet}
 			</InlineNotice>
 		{/if}
-		<PostContext {item} {account} onfilter={onfilterpost} />
+		<PostContext {item} {account} linked={postLinked} onfilter={onfilterpost} />
 		{#each parents as parent (parent.id)}
 			<ThreadBubble
 				ours={parent.is_ours}

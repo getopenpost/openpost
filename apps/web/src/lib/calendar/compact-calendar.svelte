@@ -215,6 +215,10 @@
 		border: 1px solid var(--muted-foreground);
 		background: transparent;
 	}
+	.marks [data-state='retrying'] {
+		width: 0.625rem;
+		background: var(--warning-foreground);
+	}
 	.marks [data-state='failed'] {
 		width: 0.625rem;
 		background: var(--destructive);

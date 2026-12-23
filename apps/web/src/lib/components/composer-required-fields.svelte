@@ -5,6 +5,7 @@
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import AppSelect from './app-select.svelte';
 	import SocialAccountAvatar from './social-account-avatar.svelte';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
@@ -232,7 +233,12 @@
 		{#if mediaAccounts.length > 0}
 			<div class="flex min-h-11 items-center justify-between gap-3">
 				<p class="min-w-0">
-					<span class="font-medium">{m.compose_media_required()}</span>
+					<span class="flex items-center gap-1.5 font-medium text-action-destructive-foreground"
+						><ProtectedIcon
+							icon="warning"
+							class="size-4 shrink-0"
+						/>{m.compose_media_required()}</span
+					>
 					<span class="block truncate text-xs text-muted-foreground"
 						>{mediaAccounts.map(accountContextLabel).join(', ')}</span
 					>

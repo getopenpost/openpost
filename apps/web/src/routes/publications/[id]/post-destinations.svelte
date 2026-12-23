@@ -150,9 +150,15 @@
 							<Badge tone="neutral">{m.analytics_evidence_unavailable()}</Badge>
 						{:else}
 							<span aria-hidden="true">·</span>
-							<span class={state === 'failed' ? 'text-destructive' : undefined}
-								>{deliveryStateLabel(destination.delivery?.state || destination.status)}</span
-							>
+							{#if retryAt}
+								<span class="flex items-center gap-1 text-warning-foreground"
+									><ThemeIcon role="time" class="size-3.5" />{m.posts_will_retry()}</span
+								>
+							{:else}
+								<span class={state === 'failed' ? 'text-destructive' : undefined}
+									>{deliveryStateLabel(destination.delivery?.state || destination.status)}</span
+								>
+							{/if}
 						{/if}
 						{#if compared}
 							<span aria-hidden="true">·</span>

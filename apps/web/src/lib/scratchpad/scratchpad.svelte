@@ -11,6 +11,7 @@
 		voiceProfilesQueryOptions,
 		type ScratchpadItem
 	} from '@openpost/query-catalog';
+	import FilterSwitch from '#lib/components/filter-switch.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
@@ -642,24 +643,12 @@
 			{/if}
 		{/if}
 		<div class="flex min-w-0 flex-wrap items-center gap-2">
-			<div
-				role="group"
-				aria-label={m.scratchpad_board_view()}
-				class="flex items-center gap-0.5 rounded-lg border bg-card p-0.5 max-sm:w-full"
-			>
-				{#each tabs as tab (tab.key)}
-					<Button
-						variant="ghost"
-						size="sm"
-						class={[
-							'px-3 max-sm:flex-1',
-							picked === tab.key ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
-						]}
-						aria-pressed={picked === tab.key}
-						onclick={() => pick(tab.key)}>{tab.label}</Button
-					>
-				{/each}
-			</div>
+			<FilterSwitch
+				options={tabs.map((tab) => ({ value: tab.key, label: tab.label }))}
+				value={picked}
+				label={m.scratchpad_board_view()}
+				onchange={pick}
+			/>
 			{#if available || ideate.status !== 'idle'}<Button size="sm" variant="ghost" onclick={builder}
 					>{ideate.status === 'working'
 						? m.ideate_generating()

@@ -8,11 +8,14 @@
 	let {
 		item,
 		account,
+		linked = true,
 		onfilter
 	}: {
 		item: components['schemas']['EngagementItem'];
 		/** The account that received it. */
 		account: string;
+		/** False when the same link stands where the reply would be. */
+		linked?: boolean;
 		/** Narrows the list to this post. */
 		onfilter?: () => void;
 	} = $props();
@@ -56,7 +59,7 @@
 			{/if}
 		</p>
 	</div>
-	{#if item.provider_post_url}
+	{#if linked && item.provider_post_url}
 		<Button
 			href={item.provider_post_url}
 			target="_blank"

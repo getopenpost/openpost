@@ -18,6 +18,7 @@
 		time,
 		now,
 		unread,
+		mixed = true,
 		followUp = false,
 		replied = false,
 		notSent = false,
@@ -35,6 +36,8 @@
 		time: string;
 		now: number;
 		unread: boolean;
+		/** False when the filter shows unread items only, so a dot on each says nothing. */
+		mixed?: boolean;
 		followUp?: boolean;
 		replied?: boolean;
 		/** The last answer from here did not go out; its text waits in the reply field. */
@@ -130,7 +133,7 @@
 						<span class="sr-only">{m.engagement_replied()}</span>
 					{/if}
 					{#if unread}
-						<span class="size-2 rounded-full bg-primary"></span>
+						{#if mixed}<span class="size-2 rounded-full bg-primary"></span>{/if}
 						<span class="sr-only">{m.notifications_status_unread()}</span>
 					{/if}
 				</span>

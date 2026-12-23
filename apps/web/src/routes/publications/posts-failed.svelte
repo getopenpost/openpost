@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '@openpost/ui/components/button';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -112,8 +113,12 @@
 							<span class="flex items-start gap-2">
 								<PostNetworks networks={[{ ...network, destinations: [destination] }]} />
 								<span class="line-clamp-8 min-w-0 pt-0.5 [overflow-wrap:anywhere] sm:line-clamp-2">
-									<span class="text-destructive"
-										>{destination.error_message || m.activity_unknown_failure()}</span
+									<!-- OpenPost sends this one again by itself, so red would ask for a fix nobody owes. -->
+									<span class={retry ? 'text-warning-foreground' : 'text-destructive'}
+										>{#if retry}<ThemeIcon
+												role="time"
+												class="me-1 inline size-3.5 align-[-0.15em]"
+											/>{/if}{destination.error_message || m.activity_unknown_failure()}</span
 									>
 									{#if network.destinations.length > 1 && destination.target_key}
 										<span>· {destination.target_key}</span>

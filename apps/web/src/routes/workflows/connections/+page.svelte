@@ -127,6 +127,7 @@
 		{#if canAdmin}
 			<Button
 				id="workflow-add-connection"
+				variant="outline"
 				aria-label={m.workflows_connection_add()}
 				onclick={() => openConnection()}
 			>

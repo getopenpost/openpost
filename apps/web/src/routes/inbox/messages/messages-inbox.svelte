@@ -52,7 +52,11 @@
 	import type { CollectionIssue } from '#lib/components/inbox-collection-issues.svelte';
 	import { showToast as notify } from '#lib/toast.ts';
 	import { Button } from '@openpost/ui/components/button';
-	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
+	import {
+		accountToReconnect,
+		allFeatureEffectiveDisabled,
+		collectiveDisabledReason
+	} from '#lib/feature-disabled.ts';
 	import {
 		adjustUnread,
 		captureScrollAnchor,
@@ -62,6 +66,7 @@
 		hasTimestamp,
 		inboxAccounts,
 		accountName,
+		reconnectToReply,
 		inboxRefresh,
 		inboxSelection,
 		inboxUndo,
@@ -242,12 +247,14 @@
 					title: state.error_message || m.messages_sync_attention(),
 					action:
 						state.status === 'permission_required'
-							? { label: m.feature_disabled_open_details(), href: '/settings?tab=accounts' }
+							? {
+									label: m.common_reconnect_account(),
+									href: `/settings?tab=accounts&account_id=${encodeURIComponent(state.social_account_id)}`
+								}
 							: { label: m.messaging_refresh(), onclick: refresh, disabled: refreshState.busy }
 				};
 			})
 	);
-	/** With nobody to hear from, tabs and filters have nothing behind them. */
 	const noAccounts = $derived(Boolean(accountsQuery.data) && accounts.length === 0);
 	const initialLoading = $derived(
 		Boolean(workspaceId) &&
@@ -262,6 +269,10 @@
 	const hasConversationFilters = $derived(
 		Boolean(platformFilter || accountFilter || archived || unreadOnly || search || followUpOnly)
 	);
+	const messagingReconnect = $derived.by(() => {
+		const account = accountToReconnect(accounts, messagingFeatures, 'messaging');
+		return account && { id: account.id, message: reconnectToReply(account) };
+	});
 	const messagingReason = $derived(
 		collectiveDisabledReason(messagingFeatures, 'messaging', {
 			includeGeneric: false
@@ -934,8 +945,8 @@
 
 <PageContainer
 	title={m.common_inbox()}
-	navigation={noAccounts ? undefined : navigation}
-	tools={noAccounts ? undefined : tools}
+	{navigation}
+	{tools}
 	loading={initialLoading}
 	loadingLayout="list"
 	loadingItems={6}
@@ -944,18 +955,16 @@
 	headerActionLayout="inline"
 >
 	{#snippet actions()}
-		{#if !noAccounts}
-			<InboxActions
-				issues={collectionIssues}
-				issuesDescription={m.messages_collection_issues_description()}
-				refreshLabel={m.messaging_refresh()}
-				refreshTestId="messages-refresh"
-				refreshing={refreshState.busy}
-				refreshDisabled={!workspaceId || messagingAllDisabled}
-				onrefresh={() => void refresh()}
-				onshortcuts={() => (shortcutsOpen = true)}
-			/>
-		{/if}
+		<InboxActions
+			issues={collectionIssues}
+			issuesDescription={m.messages_collection_issues_description()}
+			refreshLabel={m.messaging_refresh()}
+			refreshTestId="messages-refresh"
+			refreshing={refreshState.busy}
+			refreshDisabled={!workspaceId || messagingAllDisabled}
+			onrefresh={() => void refresh()}
+			onshortcuts={() => (shortcutsOpen = true)}
+		/>
 	{/snippet}
 
 	<div class="flex min-h-0 flex-1 flex-col gap-3">
@@ -973,6 +982,7 @@
 			<InboxFeatureDisabled
 				testId="messages"
 				reason={messagingReason}
+				reconnect={messagingReconnect}
 				notice={m.messages_feature_disabled_notice()}
 			/>
 		{/if}
@@ -983,6 +993,7 @@
 			<InboxFeatureDisabled
 				testId="messages"
 				reason={messagingReason}
+				reconnect={messagingReconnect}
 				empty={{ title: m.messages_feature_disabled_title(), iconRole: 'inbox' }}
 			/>
 		{:else if conversationsQuery.data && conversations.length === 0 && nextCursor && !pageError}
@@ -1011,6 +1022,7 @@
 								time={conversation.last_message_at || conversation.created_at}
 								now={clock.ms}
 								unread={conversation.unread_count > 0}
+								mixed={!filters.unreadOnly}
 								followUp={hasTimestamp(conversation.follow_up_at)}
 								notSent={sendErrors.has(conversation.id)}
 								selected={selection.wide && selectedId === conversation.id}
@@ -1348,7 +1360,9 @@
 		blocked={!canEdit
 			? m.inbox_reply_role()
 			: messagingAllDisabled
-				? m.messages_feature_disabled_notice()
+				? messagingReconnect
+					? messagingReconnect.message
+					: m.messages_feature_disabled_notice()
 				: replyWindowClosed
 					? m.messages_window_closed()
 					: undefined}

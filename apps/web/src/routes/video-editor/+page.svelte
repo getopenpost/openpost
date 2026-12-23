@@ -639,7 +639,7 @@
 			<Button href="/video-editor/new?preset=quick-trim" variant="outline">
 				{m.video_editor_quick_trim_title()}
 			</Button>
-			<Button onclick={() => openNewVideo(null)}>
+			<Button variant="outline" onclick={() => openNewVideo(null)}>
 				<ThemeIcon role="add" class="size-4" />
 				{m.common_new_video()}
 			</Button>

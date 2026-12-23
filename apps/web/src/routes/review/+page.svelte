@@ -108,9 +108,6 @@
 		const [name] = names;
 		return names.size === 1 && name ? m.review_done_named({ name }) : m.review_done();
 	});
-	const sentDate = $derived(
-		new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'medium', timeStyle: 'short' })
-	);
 	const sharedRequest = $derived.by(() => {
 		const first = items[0];
 		if (items.length < 2 || !first?.note) return;
@@ -132,7 +129,14 @@
 	}
 
 	function sentLine(review: PublicationReview) {
-		const date = sentDate.format(new Date(review.created_at));
+		const sent = new Date(review.created_at);
+		const date = sent.toLocaleString(getLocaleTag(), {
+			month: 'short',
+			day: 'numeric',
+			year: sent.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+			hour: 'numeric',
+			minute: '2-digit'
+		});
 		const name = review.requested_by_name;
 		return name ? m.review_inbox_sent_by({ name, date }) : m.review_inbox_sent_at({ date });
 	}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FilterSwitch from '#lib/components/filter-switch.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -736,22 +737,15 @@
 						{#if typeFilters.length > 1}
 							<div class="space-y-1.5">
 								<p class="text-sm font-medium">{m.media_type()}</p>
-								<div class="flex flex-wrap gap-1" role="group" aria-label={m.media_type()}>
-									{#each [{ value: 'all' as const, label: m.media_all_types() }, ...typeFilters] as typeFilter (typeFilter.value)}
-										<Button
-											variant={mediaType === typeFilter.value ? 'secondary' : 'ghost'}
-											size="sm"
-											class="min-w-11 shrink-0 rounded-full"
-											aria-pressed={mediaType === typeFilter.value}
-											onclick={() => {
-												mediaType = typeFilter.value;
-												void loadMedia();
-											}}
-										>
-											{typeFilter.label}
-										</Button>
-									{/each}
-								</div>
+								<FilterSwitch
+									options={[{ value: 'all' as const, label: m.media_all_types() }, ...typeFilters]}
+									value={mediaType}
+									label={m.media_type()}
+									onchange={(value) => {
+										mediaType = value;
+										void loadMedia();
+									}}
+								/>
 							</div>
 						{/if}
 						<div class="space-y-1.5">

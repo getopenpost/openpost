@@ -46,7 +46,7 @@
 	import { linkReportQuery } from '#lib/query/tracked-links.ts';
 	import { analyticsQueryAPI } from '#lib/query/analytics.ts';
 	import { PostCommands } from '../post-commands.svelte.ts';
-	import { destinationState, postItem } from '../post-item.ts';
+	import { destinationState, failureRetryAt, postItem } from '../post-item.ts';
 	import { momentLabel } from '../post-time.ts';
 	import PostComments from './post-comments.svelte';
 	import PostDestinations from './post-destinations.svelte';
@@ -162,6 +162,9 @@
 		if (publication.status !== 'failed') return publicationStatusLabel(publication.status);
 		const destinations = publication.renditions ?? [];
 		const live = destinations.filter((item) => destinationState(item) === 'live').length;
+		const failed = destinations.filter((item) => destinationState(item) === 'failed');
+		if (!live && failed.length && failed.every((item) => failureRetryAt(item, now)))
+			return m.posts_will_retry();
 		return live
 			? m.post_outcome_partial({ count: live, total: destinations.length })
 			: m.post_outcome_failed();

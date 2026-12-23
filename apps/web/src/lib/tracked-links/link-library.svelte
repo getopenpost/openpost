@@ -11,7 +11,7 @@
 	import CopyButton from '#lib/components/copy-button.svelte';
 	import EmptyPicture from '#lib/components/empty-picture.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
-	import { filterChip } from '#lib/components/filter-chip.ts';
+	import FilterSwitch from '#lib/components/filter-switch.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import ItemList from '#lib/components/item-list.svelte';
 	import ItemRow from '#lib/components/item-row.svelte';
@@ -238,7 +238,7 @@
 				{#snippet items()}<ObjectMenuEntries kind="dropdown" entries={pageEntries} />{/snippet}
 			</OverflowMenu>
 			{#if canEdit && hasDomain}
-				<Button intent="primary" onclick={() => edit()}>
+				<Button variant="outline" onclick={() => edit()}>
 					<ThemeIcon role="add" class="size-4" />
 					{m.links_new()}
 				</Button>
@@ -282,21 +282,12 @@
 	{#if library}
 		{#if hasLinks}
 			<div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-				<div
-					class="flex min-w-0 flex-wrap items-center gap-1.5"
-					role="group"
-					aria-label={m.links_library_view()}
-				>
-					{#each VIEWS as option (option.value)}
-						<button
-							type="button"
-							class={['min-h-11 sm:min-h-8', filterChip(view === option.value)]}
-							aria-pressed={view === option.value}
-							onclick={() => view !== option.value && show(applied, 0, option.value)}
-							>{option.label()}</button
-						>
-					{/each}
-				</div>
+				<FilterSwitch
+					options={VIEWS.map((option) => ({ value: option.value, label: option.label() }))}
+					value={view}
+					label={m.links_library_view()}
+					onchange={(next) => view !== next && show(applied, 0, next)}
+				/>
 				{#if library.links.length}
 					<p class="ms-auto text-xs text-muted-foreground" aria-hidden="true">
 						{m.links_clicks_window()}
@@ -319,7 +310,13 @@
 								{#if view === 'all' && link.origin === 'post'}<Badge>{m.common_post()}</Badge>{/if}
 							{/snippet}
 							{#snippet detail()}
-								<bdi>{link.title ? shortLabel(link) : destinationLabel(link.destination)}</bdi>
+								{#if link.title}
+									{@const [domain, ...path] = shortLabel(link).split('/')}
+									<!-- Every link shares the domain, so a narrow row keeps the part that differs. -->
+									<bdi><span class="max-sm:hidden">{domain}</span>/{path.join('/')}</bdi>
+								{:else}
+									<bdi>{destinationLabel(link.destination)}</bdi>
+								{/if}
 								{#if link.campaign}· <bdi>{link.campaign}</bdi>{/if}
 								{#if link.tags.length}
 									<span class="hidden sm:inline">· <bdi>{link.tags.join(', ')}</bdi></span>

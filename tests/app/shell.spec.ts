@@ -341,12 +341,12 @@ test.describe("notifications read state", () => {
     const inbox = page.getByRole("region", { name: "Notifications", exact: true });
     const bell = page.getByTestId("app-sidebar").getByTestId("sidebar-notifications");
     const row = page.locator(`[data-notification-id="${notificationID}"]`);
-    const filters = inbox.getByRole("tablist", { name: "Filter notifications by read status" });
+    const filters = inbox.getByRole("group", { name: "Filter notifications by read status" });
     // The Unread tab carries the unread count and is the default filter.
-    const unreadTab = filters.getByRole("tab", { name: /^Unread/ });
+    const unreadTab = filters.getByRole("button", { name: /^Unread/ });
     await expect(row).toBeVisible();
     await expect(unreadTab).toHaveAccessibleName("Unread 1");
-    await expect(unreadTab).toHaveAttribute("aria-selected", "true");
+    await expect(unreadTab).toHaveAttribute("aria-pressed", "true");
     await expect(bell).toHaveAccessibleName("Notifications, 1 unread");
     await expect(row).toHaveAttribute("data-unread", "true");
     await row.getByRole("button", { name: "Mark as read", exact: true }).focus();
@@ -359,7 +359,7 @@ test.describe("notifications read state", () => {
     await expect(
       page.getByRole("heading", { name: "No notifications match this filter" }),
     ).toBeVisible();
-    await filters.getByRole("tab", { name: "Read", exact: true }).click();
+    await filters.getByRole("button", { name: "Read", exact: true }).click();
     await expect(row).toHaveAttribute("data-unread", "false");
 
     await page.evaluate((value) => localStorage.setItem("mode-watcher-mode", value), "light");
@@ -367,13 +367,13 @@ test.describe("notifications read state", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.reload();
     await expect(page.locator("html")).not.toHaveClass(/dark/);
-    await expect(unreadTab).toHaveAttribute("aria-selected", "true");
+    await expect(unreadTab).toHaveAttribute("aria-pressed", "true");
     await expect(row).toBeHidden();
     await expect(unreadTab).toHaveAccessibleName("Unread");
     await expect(bell).toHaveAccessibleName("Notifications, 0 unread");
-    await filters.getByRole("tab", { name: "Read", exact: true }).click();
+    await filters.getByRole("button", { name: "Read", exact: true }).click();
     await expect(row).toBeVisible();
-    await filters.getByRole("tab", { name: "All", exact: true }).click();
+    await filters.getByRole("button", { name: "All", exact: true }).click();
     await expect(row).toHaveAttribute("data-unread", "false");
     expect(errors).toEqual([]);
   });

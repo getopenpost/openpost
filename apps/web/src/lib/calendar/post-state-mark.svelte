@@ -14,6 +14,8 @@
 	<ThemeIcon role="send" class={className} />
 {:else if state === 'published'}
 	<ThemeIcon role="check" class={className} />
+{:else if state === 'retrying'}
+	<ThemeIcon role="refresh" class={className} />
 {:else}
 	<ProtectedIcon icon="error" class={className} />
 {/if}

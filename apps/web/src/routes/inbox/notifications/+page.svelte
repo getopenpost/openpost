@@ -22,7 +22,7 @@
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { relativeClock } from '../inbox-shared.svelte.ts';
-	import * as Tabs from '@openpost/ui/components/tabs';
+	import FilterSwitch from '#lib/components/filter-switch.svelte';
 
 	type NotificationAction = NonNullable<Notification['actions']>[number];
 	type ReadFilter = 'all' | 'unread' | 'read';
@@ -104,10 +104,9 @@
 				? (notificationList.querySelector<HTMLElement>(
 						'[data-notification-id] button:not(:disabled)'
 					) ??
-					// The read filter is a tab list now; its active tab replaces the
-					// pressed-state button this fallback used to target.
+					// Nothing left to act on, so focus lands on the filter in use.
 					notificationList.querySelector<HTMLElement>(
-						'[data-slot="tabs-trigger"][data-state="active"]'
+						'[data-testid="notification-filter"] [aria-pressed="true"]'
 					) ??
 					notificationList)
 				: focused;
@@ -246,19 +245,21 @@
 	{:else if inbox.items.length > 0}
 		<section bind:this={notificationList} tabindex="-1" aria-label={m.common_notifications()}>
 			<div class="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-				<Tabs.Root value={readFilter} onValueChange={(next) => (readFilter = next as ReadFilter)}>
-					<Tabs.List aria-label={m.notifications_filter_label()}>
-						<Tabs.Trigger value="unread">
-							{m.notifications_filter_unread()}
-							{#if inbox.unreadCount > 0}<span
-									class="ms-1.5 min-w-5 rounded-full bg-muted px-1.5 text-xs text-foreground tabular-nums"
-									>{inbox.unreadCount}</span
-								>{/if}
-						</Tabs.Trigger>
-						<Tabs.Trigger value="read">{m.notifications_filter_read()}</Tabs.Trigger>
-						<Tabs.Trigger value="all">{m.common_all()}</Tabs.Trigger>
-					</Tabs.List>
-				</Tabs.Root>
+				<FilterSwitch
+					options={[
+						{
+							value: 'unread',
+							label: m.notifications_filter_unread(),
+							count: inbox.unreadCount
+						},
+						{ value: 'read', label: m.notifications_filter_read() },
+						{ value: 'all', label: m.common_all() }
+					]}
+					value={readFilter}
+					label={m.notifications_filter_label()}
+					testId="notification-filter"
+					onchange={(next) => (readFilter = next)}
+				/>
 				<Button
 					variant="ghost"
 					size="sm"
@@ -296,6 +297,7 @@
 									<NotificationRow
 										{stack}
 										disabled={readPending !== '' || actionPending !== ''}
+										mixed={readFilter === 'all'}
 										now={clock.ms}
 										onOpen={(item) => void openNotification(item)}
 										onAction={(item, action) => void runNotificationAction(item, action)}

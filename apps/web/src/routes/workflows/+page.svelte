@@ -2,7 +2,7 @@
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { afterNavigate, goto } from '$app/navigation';
 	import AutomationsNavigation from '#lib/workflows/automations-navigation.svelte';
-	import Choice from '#lib/workflows/choice.svelte';
+	import FilterSwitch from '#lib/components/filter-switch.svelte';
 	import { page } from '$app/state';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { isAbortError, toUserMessage } from '#lib/errors.ts';
@@ -445,18 +445,16 @@
 				/>{/if}
 		{:else}
 			{#if runsQuery.data?.length}
-				<div class="w-full sm:w-48">
-					<Choice
-						label={m.workflows_run_filter()}
-						value={runFilter}
-						options={[
-							{ value: 'all', label: m.workflows_run_filter_all() },
-							{ value: 'failed', label: m.workflows_run_filter_failed() },
-							{ value: 'awaiting_approval', label: m.workflows_run_filter_review() }
-						]}
-						onchange={(value) => (runFilter = value as typeof runFilter)}
-					/>
-				</div>
+				<FilterSwitch
+					label={m.workflows_run_filter()}
+					value={runFilter}
+					options={[
+						{ value: 'all', label: m.workflows_run_filter_all() },
+						{ value: 'failed', label: m.workflows_run_filter_failed() },
+						{ value: 'awaiting_approval', label: m.workflows_run_filter_review() }
+					]}
+					onchange={(value) => (runFilter = value)}
+				/>
 			{/if}
 			<div
 				bind:this={runList}

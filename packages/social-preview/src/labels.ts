@@ -111,8 +111,6 @@ export const defaultPreviewLabels = {
   votes: "Votes",
 
   // Engagement lines and channel chrome.
-  engagementFacebook: "0 comments · 0 shares",
-  engagementLinkedIn: "0 comments · 0 reposts",
   zeroViews: "0 views",
   noComments: "No comments.",
   sortBy: "Sort by",

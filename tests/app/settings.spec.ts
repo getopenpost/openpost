@@ -118,10 +118,7 @@ test.describe("integration settings", () => {
       });
     });
     await page.goto("/accounts");
-    const slack = page
-      .getByRole("listitem")
-      .filter({ has: page.getByRole("heading", { name: "Slack", exact: true }) });
-    await slack.getByRole("button", { name: "Connect", exact: true }).click();
+    await page.getByRole("button", { name: "Connect Slack", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Connect a Slack channel" });
     await dialog.getByLabel("Channel ID").fill("C0123456789");
     await dialog.getByLabel("Slack bot token").fill("offline-placeholder");
@@ -315,7 +312,7 @@ test.describe("app branding", () => {
     await expect(brand).toHaveAccessibleName("Studio Social home");
     // The calm sidebar shows the logo only; the brand name lives in the
     // accessible name and the document title.
-    await expect(page).toHaveTitle("Branding · Settings - Studio Social");
+    await expect(page).toHaveTitle("App name and logo · Settings - Studio Social");
     const logo = brand.locator("img");
     await expect(logo).toBeVisible();
     await expect(logo).toHaveAttribute("src", /\/app-branding\//);

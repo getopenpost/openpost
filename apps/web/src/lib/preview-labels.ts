@@ -98,8 +98,6 @@ export function previewLabels(): PreviewLabels {
 		addComment: m.preview_add_comment(),
 		comments: m.common_comments(),
 		votes: m.preview_votes(),
-		engagementFacebook: m.preview_engagement_facebook(),
-		engagementLinkedIn: m.preview_engagement_linked_in(),
 		zeroViews: m.preview_zero_views(),
 		noComments: m.preview_no_comments(),
 		sortBy: m.common_sort_by(),

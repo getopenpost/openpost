@@ -28,8 +28,6 @@
 	"preview_document_password_error": "This document needs a password. Upload an unlocked PDF to preview it.",
 	"preview_document_preview": "Document preview",
 	"preview_downvote": "Downvote",
-	"preview_engagement_facebook": "0 comments · 0 shares",
-	"preview_engagement_linked_in": "0 comments · 0 reposts",
 	"preview_explore": "Explore",
 	"preview_feeds": "Feeds",
 	"preview_file_attachment": "File attachment",

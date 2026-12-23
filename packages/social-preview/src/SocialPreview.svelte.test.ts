@@ -48,7 +48,6 @@ describe("SocialPreview destination presentations", () => {
     const english = await render(SocialPreview, { model });
     await expect.element(english.getByText("Your name", { exact: true })).toBeVisible();
     await expect.element(english.getByText("Now ·")).toBeVisible();
-    await expect.element(english.getByText("0 comments · 0 shares")).toBeVisible();
     await expect.element(english.getByText("Comment", { exact: true })).toBeVisible();
     english.unmount();
 
@@ -57,7 +56,6 @@ describe("SocialPreview destination presentations", () => {
       labels: {
         yourName: "Dein Name",
         now: "Jetzt",
-        engagementFacebook: "0 Kommentare · 0 Mal geteilt",
         comment: "Kommentieren",
         previewOf: "{platform} {format}-Vorschau",
         formatPost: "Beitrag",
@@ -65,7 +63,6 @@ describe("SocialPreview destination presentations", () => {
     });
     await expect.element(german.getByText("Dein Name", { exact: true })).toBeVisible();
     await expect.element(german.getByText("Jetzt ·")).toBeVisible();
-    await expect.element(german.getByText("0 Kommentare · 0 Mal geteilt")).toBeVisible();
     await expect.element(german.getByText("Kommentieren", { exact: true })).toBeVisible();
     await expect.element(german.getByLabelText("Facebook Beitrag-Vorschau")).toBeVisible();
     // A label the host leaves out stays English.
@@ -276,7 +273,7 @@ describe("SocialPreview destination presentations", () => {
       });
       await expect.element(screen.getByText("Save", { exact: true })).toBeVisible();
       await expect.element(screen.getByText("Follow")).toBeVisible();
-      await expect.element(screen.getByText("0 Comments")).toBeVisible();
+      await expect.element(screen.getByText("Comments", { exact: true })).toBeVisible();
       const image = host.querySelector<HTMLElement>(".pin-image")?.getBoundingClientRect();
       const details = host.querySelector<HTMLElement>(".pin-details")?.getBoundingClientRect();
       expect(image?.right).toBeLessThanOrEqual((details?.left ?? 0) + 2);

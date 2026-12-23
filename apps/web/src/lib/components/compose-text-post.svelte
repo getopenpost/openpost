@@ -6698,8 +6698,9 @@
 					/>
 				</div>
 			</aside>
-		{:else if wideLayout.current && sidePreviewVisible && sidePreviewAccount}
-			<!-- An account tab is its own preview. Holding the column keeps the tabs in place. -->
+		{:else if wideLayout.current && sidePreviewVisible && (sidePreviewAccount || accountControlLoading)}
+			<!-- An account tab is its own preview, and accounts can still be loading. Holding the
+			     column keeps the editor in place. -->
 			<div class="w-[22rem] shrink-0" aria-hidden="true"></div>
 		{/if}
 	</div>

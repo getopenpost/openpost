@@ -529,7 +529,7 @@ test("public comments and performance rows save as sources without overlapping r
     await route.fulfill({ json: data });
   });
   await page.goto("/analytics");
-  const row = page.getByTestId("analytics-content-row");
+  const row = page.getByTestId("analytics-highlight");
   const actions = row.getByRole("button", { name: /^Actions for/ });
   await expect(actions).toBeVisible();
   for (const width of [1340, 975, 390]) {

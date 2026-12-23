@@ -78,6 +78,10 @@
 		width: auto;
 		justify-content: flex-end;
 	}
+	/* The switch stays beside the title, so it holds its place from one view to the next. */
+	.page-header-inline .page-header-views {
+		margin-inline: 0.5rem auto;
+	}
 
 	@container (min-width: 44rem) {
 		.page-header {

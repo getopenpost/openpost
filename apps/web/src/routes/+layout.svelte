@@ -284,12 +284,23 @@
 		void import('#lib/components/command-palette/command-palette-host.svelte')
 			.then((module) => {
 				CommandPaletteHost = module.default;
+				if (commandPaletteAsked) module.commandPalette.open();
 			})
 			.catch((error) => {
 				commandPaletteRequested = false;
 				captureClientException(error, { error_boundary: 'command_palette' });
 			});
 	});
+	// Until the palette's own listener is here, Ctrl+K would jump to the browser's address bar.
+	let commandPaletteAsked = false;
+	function askForCommandPalette(event: KeyboardEvent) {
+		if (CommandPaletteHost || !commandPaletteAvailable || event.defaultPrevented || event.repeat)
+			return;
+		if (event.key.toLowerCase() !== 'k' || event.altKey || event.shiftKey) return;
+		if (event.metaKey === event.ctrlKey) return;
+		event.preventDefault();
+		commandPaletteAsked = true;
+	}
 	let PublicHome = $state<typeof import('./_components/PublicHome.svelte').default | null>(null);
 	let publicHomeFailed = $state(false);
 	let publicHomeRequested = false;
@@ -748,7 +759,7 @@
 	});
 </script>
 
-<svelte:window onbeforeunload={warnBeforeUnload} />
+<svelte:window onbeforeunload={warnBeforeUnload} onkeydown={askForCommandPalette} />
 <svelte:head><title>{appBranding.profile.display_name}</title></svelte:head>
 
 {#snippet standaloneLanguageSwitcher()}

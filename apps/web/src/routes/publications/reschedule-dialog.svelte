@@ -59,6 +59,7 @@
 	timezone={timeZone}
 	weekStartsOn={workspaceCtx.weekStartsOn}
 	defaultRandomDelayMinutes={post.publication.random_delay_minutes}
+	scheduled
 	submitLabel={m.compose_reschedule()}
 	onSchedule={save}
 	onClear={() => void movePostToDrafts(post.publication, timeZone)}

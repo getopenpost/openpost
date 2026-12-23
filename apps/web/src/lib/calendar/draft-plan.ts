@@ -78,6 +78,16 @@ export function canDropDraft(
 	);
 }
 
+/** Enough of a draft's first line to recognise it in a message. */
+export function shortDraftTitle(title: string, limit = 32): string {
+	const line = title.trim().split('\n', 1)[0].trim();
+	const letters = [...new Intl.Segmenter().segment(line)].map(({ segment }) => segment);
+	if (letters.length <= limit) return line;
+	const cut = letters.slice(0, limit).join('');
+	const space = `${cut}${letters[limit]}`.lastIndexOf(' ');
+	return `${(space > cut.length / 2 ? cut.slice(0, space) : cut).replace(/[\s.,;:!?]+$/u, '')}…`;
+}
+
 function clockMinutes(value: string): number {
 	const [hour, minute] = value.split(':').map(Number);
 	return (hour || 0) * 60 + (minute || 0);

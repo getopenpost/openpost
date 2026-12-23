@@ -11,11 +11,8 @@ async function noteAction(page: Page, note: Locator, action: string) {
   await note.getByRole("button", { name: /^Actions for/ }).click();
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
-/** Opens the capture field's text as a draft and asks for a rewrite there. */
-async function writeLikeMe(page: Page) {
-  await page.locator("form").getByRole("button", { name: "Write post", exact: true }).click();
-  await page.getByRole("button", { name: "Write like me", exact: true }).click();
-}
+/** The composer, where every note is written into a post. */
+const composer = (page: Page) => page.getByRole("textbox", { name: "Post text", exact: true });
 
 test("capture, plan, and turn a note into one draft without publishing a saved reference", async ({
   page,
@@ -61,12 +58,10 @@ test("capture, plan, and turn a note into one draft without publishing a saved r
     .filter({ hasText: "Mia Lane" })
     .getByRole("button", { name: "Write post", exact: true })
     .click();
-  await page.getByRole("button", { name: "The seventh glaze test worked.", exact: true }).click();
-  const brief = page.getByRole("textbox", { name: "Draft text", exact: true });
-  await expect(brief).toHaveValue("The seventh glaze test worked.");
-  await expect(page.getByRole("region", { name: "Draft text" })).toContainText("six months");
-  await expect(brief).not.toHaveValue(/six months|chair/);
-  await brief.press("Escape");
+  const take = page.getByRole("textbox", { name: "Add your take", exact: true });
+  await expect(page.getByRole("region", { name: "Write post" })).toContainText("six months");
+  await expect(take).toHaveValue("");
+  await take.press("Escape");
   await noteAction(page, note, "Plan");
   const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
   const dates = page.getByRole("dialog", { name: "Choose date" });
@@ -90,22 +85,18 @@ test("capture, plan, and turn a note into one draft without publishing a saved r
   );
   await expect(page.getByText("Visible to workspace editors")).toBeVisible();
   await note.getByRole("button", { name: "Write post" }).click();
-  await expect(page.getByRole("textbox", { name: "Draft text", exact: true })).toBeVisible();
-  await page
-    .getByRole("textbox", { name: "Draft text", exact: true })
-    .fill("Here are the first six attempts.");
-  await page.getByRole("button", { name: "Create draft", exact: true }).click();
   await expect(page).toHaveURL(/\/publications\/[0-9a-f-]+$/);
+  await expect(composer(page)).toContainText("The seventh glaze test worked.");
   const posts = await request.get(
     "/api/v1/publications?workspace_id=" + workspace.id + "&status=draft",
     { headers: { Authorization: "Bearer " + auth.token } },
   );
   expect(await posts.json()).toMatchObject([
-    { source_text: "Here are the first six attempts.", status: "draft" },
+    { source_text: "The seventh glaze test worked.", status: "draft" },
   ]);
   await page.goto("/ideas");
   await expect(page.getByRole("link", { name: "example.org" })).toBeVisible();
-  const made = page.locator("article").filter({ hasText: "Here are the first six attempts." });
+  const made = page.locator("article").filter({ hasText: "The seventh glaze test worked." });
   await expect(made).toHaveCount(0);
   await page.getByRole("button", { name: "Drafts", exact: true }).click();
   await expect(made).toHaveCount(1);
@@ -143,7 +134,7 @@ test("Calendar puts an undated idea on a day and opens the same note in Create",
   await page.keyboard.press("Escape");
   await link.click();
   await expect(page).toHaveURL(new RegExp(`#scratch-${id}$`));
-  await expect(page.getByRole("textbox", { name: "Draft text", exact: true })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "Working note", exact: true })).toHaveValue(
     "Friday launch notes",
   );
   const posts = await request.get("/api/v1/publications?workspace_id=" + workspace.id, { headers });
@@ -212,9 +203,8 @@ test("working copy survives immediate refresh without turning a private note int
   const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
   await input.fill("Something I learned writing docs");
   await input.press("Enter");
-  const start = page.getByRole("article").getByRole("button", { name: "Write post", exact: true });
-  await start.click();
-  const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
+  await noteAction(page, page.locator("article:not([aria-busy])"), "Edit note");
+  const draft = page.getByRole("textbox", { name: "Working note", exact: true });
   const text = "Our customers found the old help page first.";
   await draft.fill(text);
   await page.reload();
@@ -229,130 +219,13 @@ test("working copy survives immediate refresh without turning a private note int
               headers: { Authorization: "Bearer " + auth.token },
             })
           ).json()
-        ).items[0].draft_text,
+        ).items[0].text,
     )
     .toBe(text);
   const posts = await request.get("/api/v1/publications?workspace_id=" + workspace.id, {
     headers: { Authorization: "Bearer " + auth.token },
   });
   expect(await posts.json()).toEqual([]);
-});
-
-test("write before connecting an account, compare suggestions, keep or undo without posting", async ({
-  page,
-  request,
-}) => {
-  const auth = await registerUser(request, `author-${randomUUID()}@example.com`);
-  const workspace = await createWorkspace(request, auth.token, "Notes");
-  await authenticatePage(page, auth.token);
-  const sent: unknown[] = [];
-  await page.route("**/api/v1/scratchpad/suggest", async (route) => {
-    sent.push(route.request().postDataJSON());
-    await route.fulfill({
-      json: { text: "Two runs. 41 seconds before, 19 seconds after.", example_count: 0 },
-    });
-  });
-  await page.goto("/ideas");
-  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
-  const original = "I timed the same export twice. 41s before and 19s after.";
-  await input.fill(original);
-  await writeLikeMe(page);
-  const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
-  await expect(page.getByText("Suggested edit", { exact: true })).toBeVisible();
-  await expect(draft).toHaveValue(original);
-  expect(sent).toMatchObject([{ mode: "write", text: original, workspace_id: workspace.id }]);
-  await page.getByRole("button", { name: "Keep edit", exact: true }).click();
-  await expect(draft).toHaveValue("Two runs. 41 seconds before, 19 seconds after.");
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(draft).toHaveValue(original);
-  await page.getByRole("button", { name: "Shorten", exact: true }).click();
-  await page.getByRole("button", { name: "Dismiss", exact: true }).click();
-  await expect(draft).toHaveValue(original);
-});
-
-test("teach the default voice from a sample and a reviewed rewrite in Create", async ({
-  page,
-  request,
-}) => {
-  const auth = await registerUser(request, `teach-${randomUUID()}@example.com`);
-  const workspace = await createWorkspace(request, auth.token, "Studio");
-  const headers = { Authorization: "Bearer " + auth.token };
-  const profiles = async () =>
-    (await request.get("/api/v1/voice-profiles?workspace_id=" + workspace.id, { headers })).json();
-  const [original] = await profiles();
-  expect(original.is_default).toBe(true);
-  await authenticatePage(page, auth.token);
-  await page.goto("/voice-profiles");
-  const sample = "I spent Tuesday timing our exports. The bottleneck was a single query.";
-  await page.getByLabel("Your post", { exact: true }).fill(sample);
-  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
-  await click("Save to voice");
-  await expect(page.getByText("1 example", { exact: true })).toBeVisible();
-  const generated = "Exports are now twice as fast.";
-  await page.route("**/api/v1/scratchpad/suggest", (route) =>
-    route.fulfill({
-      json: {
-        text: generated,
-        voice_profile_id: original.id,
-        voice_name: original.name,
-        example_count: 1,
-      },
-    }),
-  );
-  await page.goto("/ideas");
-  await page.getByRole("textbox", { name: "Add to Scratchpad" }).fill("It took 20s, now 10s");
-  await writeLikeMe(page);
-  await click("Keep edit");
-  const preferred = "Exports took 20 seconds. Today they take 10.";
-  await page.getByRole("textbox", { name: "Draft text", exact: true }).fill(preferred);
-  await click("Remember this edit");
-  await click("Save to voice");
-  await expect.poll(profiles).toMatchObject([
-    {
-      id: original.id,
-      is_default: true,
-      assigned_account_ids: original.assigned_account_ids,
-      definition: {
-        examples: [{ text: sample }],
-        corrections: [{ original: generated, preferred }],
-      },
-    },
-  ]);
-});
-
-test("typing during a slow suggestion leaves the newer draft in place", async ({
-  page,
-  request,
-}) => {
-  const auth = await registerUser(request, `typing-${randomUUID()}@example.com`);
-  await createWorkspace(request, auth.token, "Studio");
-  await authenticatePage(page, auth.token);
-  let release!: () => void;
-  const response = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/api/v1/scratchpad/suggest", async (route) => {
-    await response;
-    await route.fulfill({ json: { text: "An outdated suggestion", example_count: 0 } });
-  });
-  await page.goto("/ideas");
-  await page.getByRole("textbox", { name: "Add to Scratchpad" }).fill("Today's release");
-  const pending = page.waitForRequest((r) => r.url().endsWith("/scratchpad/suggest"));
-  await writeLikeMe(page);
-  await pending;
-  const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
-  try {
-    await expect(draft).toBeEditable();
-    await draft.fill("The export now takes 19 seconds.");
-  } finally {
-    release();
-  }
-  await expect(page.getByRole("button", { name: "Shorten", exact: true })).toBeEnabled();
-  await expect(page.getByText("An outdated suggestion")).toHaveCount(0);
-  await expect(draft).toHaveValue("The export now takes 19 seconds.");
-  await draft.clear();
-  await expect(page.getByRole("button", { name: "Write like me", exact: true })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Shorten", exact: true })).toBeDisabled();
 });
 
 test("public comments and performance rows save as sources without overlapping results", async ({
@@ -500,12 +373,8 @@ test("opening a linked post waits for edits to save and stays on a failed save",
   const open = await make("Still editing");
   await authenticatePage(page, auth.token);
   await page.goto("/ideas");
-  await page
-    .locator("article")
-    .filter({ hasText: "Still editing" })
-    .getByRole("button", { name: "Write post", exact: true })
-    .click();
-  const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
+  await noteAction(page, page.locator("article").filter({ hasText: "Still editing" }), "Edit note");
+  const draft = page.getByRole("textbox", { name: "Working note", exact: true });
   const link = page.getByRole("link", { name: "Posts", exact: true });
   await expect(link).toBeVisible();
   const url = "**/api/v1/scratchpad/" + open.id;
@@ -525,7 +394,7 @@ test("opening a linked post waits for edits to save and stays on a failed save",
         await request.get("/api/v1/scratchpad?workspace_id=" + workspace.id, { headers })
       ).json()
     ).items,
-  ).toContainEqual(expect.objectContaining({ id: open.id, draft_text: "Keep my new text" }));
+  ).toContainEqual(expect.objectContaining({ id: open.id, text: "Keep my new text" }));
 });
 
 test("a note changed on another device keeps whichever version you choose", async ({
@@ -537,7 +406,7 @@ test("a note changed on another device keeps whichever version you choose", asyn
   const headers = { Authorization: "Bearer " + auth.token };
   const created = await request.post("/api/v1/scratchpad", {
     headers,
-    data: { workspace_id: workspace.id, text: "Kiln notes", draft_text: "Kiln notes" },
+    data: { workspace_id: workspace.id, text: "Kiln notes" },
   });
   expect(created.ok()).toBeTruthy();
   const note = await created.json();
@@ -550,8 +419,7 @@ test("a note changed on another device keeps whichever version you choose", asyn
       headers,
       data: {
         workspace_id: workspace.id,
-        text: "Kiln notes",
-        draft_text: text,
+        text,
         expected_revision: (await saved()).revision,
       },
     });
@@ -559,67 +427,22 @@ test("a note changed on another device keeps whichever version you choose", asyn
   };
   await authenticatePage(page, auth.token);
   await page.goto("/ideas");
-  await page.getByRole("button", { name: "Write post", exact: true }).click();
-  const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
+  await noteAction(page, page.locator("article"), "Edit note");
+  const draft = page.getByRole("textbox", { name: "Working note", exact: true });
   await expect(draft).toHaveValue("Kiln notes");
 
   await writeElsewhere("From my phone");
   await draft.fill("From my desk");
   await page.getByRole("button", { name: "Keep mine" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  expect((await saved()).draft_text).toBe("From my desk");
+  expect((await saved()).text).toBe("From my desk");
 
   await writeElsewhere("From my phone again");
   await draft.fill("Never mind this one");
   await page.getByRole("button", { name: "Use the other version" }).click();
-  await page.getByRole("button", { name: "Write post", exact: true }).click();
+  await noteAction(page, page.locator("article"), "Edit note");
   await expect(draft).toHaveValue("From my phone again");
-  expect((await saved()).draft_text).toBe("From my phone again");
-});
-
-test("saving a draft locks suggested edits until the handoff finishes", async ({
-  page,
-  request,
-}) => {
-  const auth = await registerUser(request, `handoff-${randomUUID()}@example.com`);
-  await createWorkspace(request, auth.token, "Studio");
-  await authenticatePage(page, auth.token);
-  await page.route("**/api/v1/scratchpad/suggest", (route) =>
-    route.fulfill({ json: { text: "One small change.", example_count: 0 } }),
-  );
-  await page.goto("/ideas");
-  await page.getByRole("textbox", { name: "Add to Scratchpad" }).fill("I made one change.");
-  await writeLikeMe(page);
-  const keep = page.getByRole("button", { name: "Keep edit", exact: true });
-  const undo = page.getByRole("button", { name: "Undo", exact: true });
-  await expect(keep).toBeVisible();
-  for (const action of [keep, undo]) {
-    let release!: () => void;
-    const response = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route(
-      "**/api/v1/publications",
-      async (route) => {
-        await response;
-        await route.fulfill({ status: 409, json: { detail: "Try saving again." } });
-      },
-      { times: 1 },
-    );
-    const pending = page.waitForRequest(
-      (r) => r.url().endsWith("/publications") && r.method() === "POST",
-    );
-    await page.getByRole("button", { name: "Create draft", exact: true }).click();
-    await pending;
-    try {
-      await expect(action).toBeDisabled({ timeout: 1500 });
-      await page.getByRole("link", { name: "Posts", exact: true }).click();
-    } finally {
-      release();
-    }
-    await expect(action).toBeEnabled();
-    await action.click();
-  }
+  expect((await saved()).text).toBe("From my phone again");
 });
 
 test("an invalid local URL cannot trap a saved note in the editor", async ({ page, request }) => {
@@ -637,142 +460,6 @@ test("an invalid local URL cannot trap a saved note in the editor", async ({ pag
   await click("Delete");
   await expect(page.getByText("Delete this idea", { exact: true })).toHaveCount(0);
   await expect(input).toBeVisible();
-});
-
-test("a slow capture never replaces the writer opened afterwards", async ({ page, request }) => {
-  const auth = await registerUser(request, `capture-${randomUUID()}@example.com`);
-  const workspace = await createWorkspace(request, auth.token, "Studio");
-  await request.post("/api/v1/scratchpad", {
-    headers: { Authorization: "Bearer " + auth.token },
-    data: { workspace_id: workspace.id, text: "Existing note" },
-  });
-  await authenticatePage(page, auth.token);
-  await page.goto("/ideas");
-  const start = page.getByRole("article").getByRole("button", { name: "Write post", exact: true });
-  await expect(start).toBeVisible();
-  let release!: () => void;
-  const wait = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/api/v1/scratchpad", async (route) => {
-    await wait;
-    await route.continue();
-  });
-  const pending = page.waitForRequest(
-    (r) => r.url().endsWith("/scratchpad") && r.method() === "POST",
-  );
-  await page.getByRole("textbox", { name: "Add to Scratchpad" }).fill("Slow note");
-  await page.locator("form").getByRole("button", { name: "Write post", exact: true }).click();
-  await pending;
-  const editor = page.getByRole("textbox", { name: "Draft text", exact: true });
-  try {
-    await start.click();
-    await editor.fill("Keep editing this one");
-  } finally {
-    release();
-  }
-  await expect(page.getByRole("button", { name: "Resume draft", exact: true })).toBeVisible();
-  await expect(editor).toHaveValue("Keep editing this one");
-});
-
-test("quick voice setup keeps a pending example after saving in the full editor", async ({
-  page,
-  request,
-}) => {
-  const auth = await registerUser(request, `voice-resume-${randomUUID()}@example.com`);
-  const workspace = await createWorkspace(request, auth.token, "Studio");
-  const profiles = async () =>
-    (
-      await request.get("/api/v1/voice-profiles?workspace_id=" + workspace.id, {
-        headers: { Authorization: "Bearer " + auth.token },
-      })
-    ).json();
-  const [original] = await profiles();
-  await authenticatePage(page, auth.token);
-  await page.goto("/voice-profiles");
-  const pending = "I spent the morning fixing our exports.";
-  const detailed = "Three clicks became one.";
-  const field = page.getByLabel("Your post", { exact: true });
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await field.fill(pending);
-  await button("Set up in detail").click();
-  await button("Add an example").click();
-  await page.getByLabel("Example 1", { exact: true }).fill(detailed);
-  await button("Save").click();
-  await expect(field).toHaveValue(pending);
-  await expect
-    .poll(profiles)
-    .toMatchObject([{ id: original.id, definition: { examples: [{ text: detailed }] } }]);
-  await button("Save to voice").click();
-  await expect
-    .poll(profiles)
-    .toMatchObject([
-      { id: original.id, definition: { examples: [{ text: detailed }, { text: pending }] } },
-    ]);
-  await expect(field).toBeHidden();
-});
-
-test("quick voice setup can be dismissed after creating a separate voice", async ({
-  page,
-  request,
-}) => {
-  const auth = await registerUser(request, `voice-cancel-${randomUUID()}@example.com`);
-  await createWorkspace(request, auth.token, "Studio");
-  await authenticatePage(page, auth.token);
-  await page.goto("/voice-profiles");
-  const field = page.getByLabel("Your post", { exact: true });
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await field.fill("Work in progress");
-  await button("New voice").click();
-  await page
-    .getByRole("dialog")
-    .getByRole("textbox", { name: "Name", exact: true })
-    .fill("Personal");
-  await button("Create voice").click();
-  await expect(page.getByRole("dialog")).toBeHidden();
-  await expect(field).toHaveValue("Work in progress");
-  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveAttribute(
-    "placeholder",
-    "Studio",
-  );
-  await button("Cancel").click();
-  await expect(field).toBeHidden();
-  await expect(page.getByRole("button", { name: /Personal/ })).toBeVisible();
-});
-
-test("quick voice setup preserves another writer's example on retry", async ({ page, request }) => {
-  const auth = await registerUser(request, `voice-conflict-${randomUUID()}@example.com`);
-  const workspace = await createWorkspace(request, auth.token, "Atelier");
-  const headers = { Authorization: "Bearer " + auth.token };
-  const profiles = async () =>
-    (await request.get("/api/v1/voice-profiles?workspace_id=" + workspace.id, { headers })).json();
-  const [original] = await profiles();
-  await authenticatePage(page, auth.token);
-  await page.goto("/voice-profiles");
-  const field = page.getByLabel("Your post", { exact: true });
-  const mine = "I spent Tuesday timing our exports.";
-  const theirs = "It started with a customer question.";
-  await field.fill(mine);
-  const update = await request.put("/api/v1/voice-profiles/" + original.id, {
-    headers,
-    data: {
-      workspace_id: workspace.id,
-      name: original.name,
-      expected_revision: original.revision,
-      definition: { ...original.definition, examples: [{ text: theirs, why_it_fits: "" }] },
-    },
-  });
-  expect(update.ok()).toBe(true);
-  const save = page.getByRole("button", { name: "Save to voice", exact: true });
-  await save.click();
-  await expect(page.getByText(/This voice changed elsewhere/)).toBeVisible();
-  await expect(field).toHaveValue(mine);
-  await save.click();
-  await expect
-    .poll(profiles)
-    .toMatchObject([
-      { id: original.id, definition: { examples: [{ text: theirs }, { text: mine }] } },
-    ]);
 });
 
 test("an adaptation saves an excerpt before focus leaves the field", async ({ page, request }) => {
@@ -802,7 +489,7 @@ test("an adaptation saves an excerpt before focus leaves the field", async ({ pa
   await expect(field).toBeFocused();
 });
 
-test("a link clicked during draft handoff opens after the draft is saved", async ({
+test("leaving while a note becomes a post keeps both the draft and the page you chose", async ({
   page,
   request,
 }) => {
@@ -813,7 +500,6 @@ test("a link clicked during draft handoff opens after the draft is saved", async
   const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
   await input.fill("Keep the writing");
   await input.press("Enter");
-  await page.getByRole("article").getByRole("button", { name: "Write post", exact: true }).click();
   let release!: () => void;
   const wait = new Promise<void>((resolve) => {
     release = resolve;
@@ -825,19 +511,23 @@ test("a link clicked during draft handoff opens after the draft is saved", async
   const pending = page.waitForRequest(
     (r) => r.url().endsWith("/publications") && r.method() === "POST",
   );
-  await page.getByRole("button", { name: "Create draft", exact: true }).click();
+  await page.getByRole("article").getByRole("button", { name: "Write post", exact: true }).click();
   await pending;
   try {
     await page.getByRole("link", { name: "Posts", exact: true }).click();
-    await expect(page).toHaveURL(/\/ideate$/);
+    await expect(page).toHaveURL(/\/publications$/);
   } finally {
     release();
   }
+  await expect
+    .poll(async () => {
+      const posts = await request.get("/api/v1/publications?workspace_id=" + workspace.id, {
+        headers: { Authorization: "Bearer " + auth.token },
+      });
+      return posts.json();
+    })
+    .toMatchObject([{ source_text: "Keep the writing", status: "draft" }]);
   await expect(page).toHaveURL(/\/publications$/);
-  const posts = await request.get("/api/v1/publications?workspace_id=" + workspace.id, {
-    headers: { Authorization: "Bearer " + auth.token },
-  });
-  expect(await posts.json()).toMatchObject([{ source_text: "Keep the writing", status: "draft" }]);
 });
 
 test("Back from a dirty writer preserves Forward history", async ({ page, request }) => {
@@ -850,8 +540,8 @@ test("Back from a dirty writer preserves Forward history", async ({ page, reques
   const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
   await input.fill("Initial idea");
   await input.press("Enter");
-  await page.getByRole("article").getByRole("button", { name: "Write post", exact: true }).click();
-  const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
+  await noteAction(page, page.locator("article:not([aria-busy])"), "Edit note");
+  const draft = page.getByRole("textbox", { name: "Working note", exact: true });
   await draft.fill("Newer words");
   await page.evaluate(() => history.back());
   await expect(page).toHaveURL(/\/publications$/);
@@ -860,97 +550,11 @@ test("Back from a dirty writer preserves Forward history", async ({ page, reques
   const notes = await request.get("/api/v1/scratchpad?workspace_id=" + workspace.id, {
     headers: { Authorization: "Bearer " + auth.token },
   });
-  expect((await notes.json()).items).toMatchObject([{ draft_text: "Newer words" }]);
+  expect((await notes.json()).items).toMatchObject([{ text: "Newer words" }]);
   await page.evaluate(() => history.forward());
   await expect(page).toHaveURL(/\/ideate$/);
   await expect(draft).toHaveValue("Newer words");
 });
-
-for (const conflict of ["full", "deleted"] as const) {
-  test("quick voice setup recovers when the voice is " + conflict, async ({ page, request }) => {
-    const auth = await registerUser(request, `voice-${conflict}-${randomUUID()}@example.com`);
-    const workspace = await createWorkspace(request, auth.token, "Atelier");
-    const headers = { Authorization: "Bearer " + auth.token };
-    const path = "/api/v1/voice-profiles";
-    const profiles = async () =>
-      (await request.get(path + "?workspace_id=" + workspace.id, { headers })).json();
-    const [original] = await profiles();
-    await authenticatePage(page, auth.token);
-    await page.goto("/voice-profiles");
-    const field = page.getByLabel("Your post", { exact: true });
-    const mine = "We improved our exports.";
-    await field.fill(mine);
-    const save = page.getByRole("button", { name: "Save to voice", exact: true });
-    const examples = Array.from({ length: 20 }, (_, i) => ({ text: "Example number " + (i + 1) }));
-    if (conflict === "full") {
-      const update = await request.put(path + "/" + original.id, {
-        headers,
-        data: {
-          workspace_id: workspace.id,
-          name: original.name,
-          expected_revision: original.revision,
-          definition: { ...original.definition, examples },
-        },
-      });
-      expect(update.ok()).toBe(true);
-      await save.click();
-      await expect(page.getByText(/already has 20 examples/)).toBeVisible();
-      await expect(save).toBeDisabled();
-      await expect(field).toHaveValue(mine);
-      await page.getByRole("button", { name: "Manage examples" }).click();
-      await page.getByRole("button", { name: "Remove example 1", exact: true }).click();
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-    } else {
-      await page.getByRole("textbox", { name: "Name", exact: true }).fill("Personal voice");
-      const created = await request.post(path, {
-        headers,
-        data: {
-          workspace_id: workspace.id,
-          name: "Studio voice",
-          is_default: true,
-          definition: {},
-        },
-      });
-      expect(created.ok()).toBe(true);
-      const current = (await profiles()).find((v: { id: string }) => v.id === original.id);
-      // Remove the original after the stale save conflicts but before the recovery read.
-      await page.route(
-        "**/api/v1/voice-profiles?*",
-        async (route) => {
-          const removed = await request.delete(path + "/" + original.id, {
-            headers,
-            params: {
-              workspace_id: workspace.id,
-              expected_revision: current.revision,
-              confirm: true,
-            },
-          });
-          expect(removed.ok()).toBe(true);
-          await route.continue();
-        },
-        { times: 1 },
-      );
-      const conflictResult = page.waitForResponse(
-        (response) => response.url().includes(path) && response.request().method() === "PUT",
-      );
-      await save.click();
-      expect((await conflictResult).status()).toBe(409);
-      await expect(page.getByText(/voice was deleted/)).toBeVisible();
-      await expect(field).toHaveValue(mine);
-      await page.getByRole("button", { name: "Use Studio voice", exact: true }).click();
-    }
-    await expect(field).toHaveValue(mine);
-    await save.click();
-    await expect.poll(profiles).toMatchObject([
-      {
-        name: conflict === "full" ? original.name : "Studio voice",
-        definition: {
-          examples: [...(conflict === "full" ? examples.slice(1) : []), { text: mine }],
-        },
-      },
-    ]);
-  });
-}
 
 test("View note survives a failed Scratchpad load", async ({ page, request }) => {
   const auth = await registerUser(request, `view-${randomUUID()}@example.com`);

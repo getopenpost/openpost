@@ -23,13 +23,18 @@
 		item,
 		plan,
 		open,
+		write,
+		starting,
 		inspire,
 		remove,
 		draft
 	}: {
 		item: ScratchpadItem;
 		plan: () => void;
-		open: (action: 'note' | 'adapt' | 'draft') => void;
+		open: (action: 'note' | 'adapt') => void;
+		/** Opens the note as a new post. */
+		write: () => void;
+		starting: boolean;
 		/** Keeps the note as someone else's words, for reference only. */
 		inspire: () => void;
 		remove: () => void;
@@ -183,8 +188,11 @@
 						variant="ghost"
 						size="sm"
 						class="static px-2 after:absolute after:inset-0 after:rounded-xl"
+						disabled={starting}
 						onclick={() => {
-							if (!linked) open(reference ? 'adapt' : 'draft');
+							if (linked) return;
+							if (reference) open('adapt');
+							else write();
 						}}
 					>
 						{linked ? m.common_open_post() : m.scratchpad_start()}

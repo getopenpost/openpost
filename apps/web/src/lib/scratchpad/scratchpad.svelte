@@ -6,18 +6,13 @@
 	import { tick, onMount, onDestroy, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { createQuery } from '@tanstack/svelte-query';
-	import {
-		workspaceAccountsQueryOptions,
-		voiceProfilesQueryOptions,
-		type ScratchpadItem
-	} from '@openpost/query-catalog';
+	import { workspaceAccountsQueryOptions, type ScratchpadItem } from '@openpost/query-catalog';
 	import FilterSwitch from '#lib/components/filter-switch.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
-	import AppToast from '#lib/components/app-toast.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import EmptyPicture from '#lib/components/empty-picture.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
@@ -34,8 +29,7 @@
 	import { publicationBuilderConfigQuery } from '#lib/query/publication-builds.ts';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { createCollection } from './collection.svelte.ts';
-	import { voiceProfileQueryAPI } from '#lib/query/voice-profiles.ts';
-	import { captureNote, editInput, removeNote, saveNote } from './client.ts';
+	import { captureNote, editInput, removeNote, saveNote, startPost } from './client.ts';
 	import { isInspiration, splitCapture } from './plan.ts';
 	import NoteDateDialog from './note-date-dialog.svelte';
 	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
@@ -60,7 +54,6 @@
 			)
 		].slice(0, 32)
 	);
-	const profiles = createQuery(() => voiceProfilesQueryOptions(voiceProfileQueryAPI, workspaceId));
 	const config = createQuery(() => publicationBuilderConfigQuery());
 	const available = $derived(config.data?.available === true);
 	let capture = $state(''),
@@ -69,15 +62,12 @@
 	// The component is keyed by both identities. Recover unfinished local text
 	// only for its owner. Moving an older Ideas prompt into the workspace is explicit.
 	const owner = untrack(() => `${$auth.user?.id ?? ''}:${workspaceId}`);
-	type Editor = { note: ScratchpadItem; mode: 'draft' | 'adapt' | 'note' };
+	type Editor = { note: ScratchpadItem; mode: 'adapt' | 'note' };
 	let current = $state.raw<Editor>();
 	let editorVersion = 0;
-	let interrupted = $state('');
-	/** Dismissing hides the offer. Forgetting the note here would leave its action nothing to open. */
-	let resumeHidden = $state(false);
-	const savedDraft = $derived(
-		interrupted && notes.find((note) => note.id === interrupted && !note.publication_id)
-	);
+	/** The note turning into a post, and one key per version so a second press cannot make two. */
+	let starting = $state('');
+	const attempts = new Map<string, string>();
 	let writer = $state<Writer>();
 	let field = $state<HTMLTextAreaElement | null>(null);
 	const finePointer = new MediaQuery('(pointer: fine)', true);
@@ -99,7 +89,6 @@
 	}
 	function open(note: ScratchpadItem, mode: Editor['mode']) {
 		editorVersion++;
-		if (interrupted === note.id) interrupted = '';
 		current = { note, mode };
 		try {
 			sessionStorage.setItem(resumeKey, JSON.stringify({ id: note.id, mode }));
@@ -219,7 +208,7 @@
 			const note = notes.find((n) => n.id === previous?.id);
 			if (
 				note &&
-				['draft', 'note', 'adapt'].includes(previous.mode) &&
+				['note', 'adapt'].includes(previous.mode) &&
 				(previous.mode === 'note' || !note.publication_id)
 			)
 				open(note, previous.mode);
@@ -242,7 +231,7 @@
 		focused = target;
 		filter = n && !n.publication_id ? 'notes' : 'drafts';
 		if (n && !n.publication_id) {
-			void select(n, isInspiration(n) ? 'adapt' : 'draft');
+			void select(n, isInspiration(n) ? 'adapt' : 'note');
 			return;
 		}
 		void tick().then(() => document.getElementById(target)?.focus());
@@ -293,16 +282,31 @@
 				rememberRun('');
 			} else {
 				if (capture === text) capture = '';
-				if (startedAt === editorVersion) open(saved, 'draft');
-				else {
-					interrupted = saved.id;
-					resumeHidden = false;
-				}
+				if (startedAt === editorVersion) await write(saved);
 			}
 		} catch (cause) {
 			failure = toUserMessage(cause, m.scratchpad_failed());
 		} finally {
 			busy = false;
+		}
+	}
+	/** Turns a note into a draft and opens it in the composer, the one place posts are written. */
+	async function write(note: ScratchpadItem) {
+		if (starting) return;
+		const version = note.id + ':' + note.revision;
+		const key = attempts.get(version) ?? crypto.randomUUID();
+		attempts.set(version, key);
+		starting = note.id;
+		try {
+			const post = await startPost(note, key);
+			if (controller.signal.aborted) return;
+			if (!post.linked) showToast(m.scratchpad_link_failed(), 'warning');
+			await goto(resolveAppPath('/publications/' + encodeURIComponent(post.id)));
+		} catch (cause) {
+			if (!controller.signal.aborted)
+				showToast(toUserMessage(cause, m.scratchpad_failed()), 'error');
+		} finally {
+			starting = '';
 		}
 	}
 	async function inspire(note: ScratchpadItem) {
@@ -402,6 +406,8 @@
 		<Item
 			item={n}
 			open={(mode) => select(n, mode)}
+			write={() => write(n)}
+			starting={starting === n.id}
 			draft={publicationTitles.get(n.publication_id ?? '')}
 			plan={() => planNote(n)}
 			inspire={() => inspire(n)}
@@ -445,31 +451,10 @@
 				>{/snippet}
 		</InlineNotice>
 	{/if}
-	{#if savedDraft && !resumeHidden}
-		{@const draft = savedDraft}
-		<AppToast
-			message={m.scratchpad_saved_draft()}
-			persistent
-			onDismiss={() => (resumeHidden = true)}
-			actionLabel={m.sidebar_resume_draft_action()}
-			onAction={() => void select(draft, 'draft')}
-		/>
-	{/if}
 	{#if current}
 		{@const doc = current}
 		{#key doc}
-			<Writer
-				bind:this={writer}
-				item={doc.note}
-				mode={doc.mode}
-				{owner}
-				{notes}
-				{available}
-				accounts={accounts.data ?? []}
-				voices={profiles.data ?? []}
-				{close}
-				{open}
-			/>
+			<Writer bind:this={writer} item={doc.note} mode={doc.mode} {owner} {close} {write} />
 		{/key}
 	{:else}
 		<form

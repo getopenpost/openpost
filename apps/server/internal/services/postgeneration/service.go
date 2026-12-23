@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/services/aiprompts"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/contentreview"
 	"github.com/rivo/uniseg"
 )
@@ -35,7 +36,7 @@ var (
 
 type Builder interface {
 	Build(context.Context, Input) (Result, error)
-	Shorten(context.Context, ShortenInput) (ShortenResult, error)
+	Rewrite(context.Context, RewriteInput) (RewriteResult, error)
 	Suggest(context.Context, SuggestInput) (SuggestResult, error)
 }
 
@@ -68,6 +69,7 @@ type Service struct {
 	generator ai.Generator
 	model     string
 	prompts   aiprompts.Resolver
+	usage     *aiusage.Service
 }
 
 type promptDestination struct {

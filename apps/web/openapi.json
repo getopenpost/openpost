@@ -16998,6 +16998,24 @@
 				"required": ["status", "expires_in", "interval"],
 				"type": "object"
 			},
+			"PostBuilderStatusOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PostBuilderStatusOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"rewrite": {
+						"description": "Whether this server can rewrite selected text",
+						"type": "boolean"
+					}
+				},
+				"required": ["rewrite"],
+				"type": "object"
+			},
 			"PostImportOverviewResponse": {
 				"additionalProperties": false,
 				"properties": {
@@ -23094,6 +23112,140 @@
 				"required": ["revoked"],
 				"type": "object"
 			},
+			"RewriteLimitDTO": {
+				"additionalProperties": false,
+				"properties": {
+					"max_characters": {
+						"description": "Characters it accepts for the whole post",
+						"format": "int64",
+						"maximum": 100000,
+						"minimum": 1,
+						"type": "integer"
+					},
+					"platform": {
+						"description": "Network that counts the text",
+						"maxLength": 64,
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["platform", "max_characters"],
+				"type": "object"
+			},
+			"RewritePostTextInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/RewritePostTextInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"after": {
+						"description": "Post text after the selection",
+						"maxLength": 12000,
+						"type": "string"
+					},
+					"before": {
+						"description": "Post text before the selection",
+						"maxLength": 12000,
+						"type": "string"
+					},
+					"instruction": {
+						"description": "One line from the author. Required for instruction and not allowed otherwise.",
+						"maxLength": 300,
+						"type": "string"
+					},
+					"intent": {
+						"description": "What to do with the selected text. instruction follows the instruction field; fit shortens until the whole post is inside every limit.",
+						"enum": ["shorter", "clearer", "punchier", "spelling", "instruction", "fit"],
+						"type": "string"
+					},
+					"limits": {
+						"description": "Networks this text goes to. Required for fit.",
+						"items": {
+							"$ref": "#/components/schemas/RewriteLimitDTO"
+						},
+						"maxItems": 12,
+						"type": ["array", "null"]
+					},
+					"mentions": {
+						"description": "Selected mentions whose text must survive exactly. Links, handles and hashtags are found in the text.",
+						"items": {
+							"type": "string"
+						},
+						"maxItems": 50,
+						"type": ["array", "null"]
+					},
+					"selection": {
+						"description": "Text to replace",
+						"maxLength": 12000,
+						"minLength": 1,
+						"type": "string"
+					},
+					"social_account_ids": {
+						"description": "Accounts this text goes to. One voice shared by all of them is used; otherwise the Workspace default.",
+						"items": {
+							"type": "string"
+						},
+						"maxItems": 100,
+						"type": ["array", "null"],
+						"uniqueItems": true
+					},
+					"voice_profile_id": {
+						"description": "Voice chosen for this post",
+						"type": "string"
+					},
+					"workspace_id": {
+						"description": "Workspace ID",
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "intent", "selection"],
+				"type": "object"
+			},
+			"RewriteResult": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/RewriteResult.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"model": {
+						"description": "Model that wrote the versions",
+						"type": "string"
+					},
+					"versions": {
+						"description": "Up to three versions, best first. Empty when the selected text needs no change.",
+						"items": {
+							"$ref": "#/components/schemas/RewriteVersion"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["versions", "model"],
+				"type": "object"
+			},
+			"RewriteVersion": {
+				"additionalProperties": false,
+				"properties": {
+					"fits": {
+						"description": "Whether the whole post is inside every limit with this version in place",
+						"type": "boolean"
+					},
+					"text": {
+						"description": "Replacement for the selected text",
+						"type": "string"
+					}
+				},
+				"required": ["text", "fits"],
+				"type": "object"
+			},
 			"RollbackThemeInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -25049,66 +25201,6 @@
 					}
 				},
 				"required": ["challenge_id", "manual_entry_key", "otpauth_url", "qr_code_data_url"],
-				"type": "object"
-			},
-			"ShortenPostInputBody": {
-				"additionalProperties": false,
-				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/ShortenPostInputBody.json"],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
-					"max_characters": {
-						"description": "Character limit the text must fit",
-						"format": "int64",
-						"maximum": 100000,
-						"minimum": 1,
-						"type": "integer"
-					},
-					"platform": {
-						"description": "Destination platform that counts the text",
-						"maxLength": 64,
-						"minLength": 1,
-						"type": "string"
-					},
-					"text": {
-						"description": "Post text to shorten",
-						"maxLength": 12000,
-						"minLength": 1,
-						"type": "string"
-					},
-					"workspace_id": {
-						"description": "Workspace ID",
-						"type": "string"
-					}
-				},
-				"required": ["workspace_id", "text", "platform", "max_characters"],
-				"type": "object"
-			},
-			"ShortenResult": {
-				"additionalProperties": false,
-				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/ShortenResult.json"],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
-					"model": {
-						"type": "string"
-					},
-					"text": {
-						"type": "string"
-					},
-					"truncated": {
-						"type": "boolean"
-					}
-				},
-				"required": ["text", "truncated", "model"],
 				"type": "object"
 			},
 			"SignMediaUploadPartsInputBody": {
@@ -57924,15 +58016,15 @@
 				"tags": ["Publications"]
 			}
 		},
-		"/post-builder/shorten": {
+		"/post-builder/rewrite": {
 			"post": {
-				"description": "Returns lightly edited copy that fits the limit, or truncated copy when meaning cannot be kept. It does not save anything.",
-				"operationId": "shorten-post",
+				"description": "Returns up to three replacements for the selected text, in the Workspace's voice. Links, mentions and hashtags are kept, and nothing is saved.",
+				"operationId": "rewrite-post-text",
 				"requestBody": {
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/ShortenPostInputBody"
+								"$ref": "#/components/schemas/RewritePostTextInputBody"
 							}
 						}
 					},
@@ -57943,7 +58035,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ShortenResult"
+									"$ref": "#/components/schemas/RewriteResult"
 								}
 							}
 						},
@@ -58020,7 +58112,46 @@
 						"description": "Service Unavailable"
 					}
 				},
-				"summary": "Shorten post text to fit a character limit",
+				"summary": "Rewrite selected post text",
+				"tags": ["Publications"]
+			}
+		},
+		"/post-builder/status": {
+			"get": {
+				"operationId": "get-post-builder-status",
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PostBuilderStatusOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"401": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Check which writing help is available",
 				"tags": ["Publications"]
 			}
 		},

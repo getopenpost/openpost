@@ -22,6 +22,7 @@ const publicationActivityKey = (workspaceId: string, bucket: ActivityPublication
 export const openPostQueryKeys = {
   all: rootKey,
   capabilities: () => [...rootKey, "capabilities"] as const,
+  postBuilder: () => [...rootKey, "post-builder"] as const,
   publications: {
     all: (workspaceId: string) => [...openPostWorkspaceKey(workspaceId), "publications"] as const,
     list: (workspaceId: string) =>

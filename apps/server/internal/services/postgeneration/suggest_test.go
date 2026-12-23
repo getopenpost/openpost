@@ -9,7 +9,7 @@ import (
 )
 
 func TestSuggestSendsVoiceAndKeepsSourcesSeparateFromAuthorFacts(t *testing.T) {
-	service, generator := newShortenService(t, `{"text":"Exportações levam 3 segundos — agora."}`)
+	service, generator := newScriptedService(t, `{"text":"Exportações levam 3 segundos — agora."}`)
 	voice := &Voice{Name: "Founder", Language: "pt-BR", Guidance: "Prefer \"works\" instead of \"flawless\"", Examples: []VoiceExample{{Text: "Lançamos em um dia."}}}
 	result, err := service.Suggest(t.Context(), SuggestInput{
 		Mode: SuggestAdapt, Notes: "Exportações agora levam 3 segundos.", Draft: "Exportações mais rápidas",
@@ -30,7 +30,7 @@ func TestSuggestSendsVoiceAndKeepsSourcesSeparateFromAuthorFacts(t *testing.T) {
 }
 
 func TestSuggestRejectsEmptyWorkAndAdaptWithoutPrimaryExcerpt(t *testing.T) {
-	service, generator := newShortenService(t)
+	service, generator := newScriptedService(t)
 	_, err := service.Suggest(t.Context(), SuggestInput{Mode: SuggestWrite})
 	require.ErrorIs(t, err, ErrInvalidInput)
 	_, err = service.Suggest(t.Context(), SuggestInput{Mode: SuggestShorten, Notes: "Only notes"})
@@ -41,7 +41,7 @@ func TestSuggestRejectsEmptyWorkAndAdaptWithoutPrimaryExcerpt(t *testing.T) {
 }
 
 func TestBuildSendsEachDestinationVoice(t *testing.T) {
-	service, generator := newShortenService(t, `{"source_text":"Shipped","renditions":[{"target":"target_1","body":"Shipped"}]}`)
+	service, generator := newScriptedService(t, `{"source_text":"Shipped","renditions":[{"target":"target_1","body":"Shipped"}]}`)
 	_, err := service.Build(t.Context(), Input{Idea: "Shipped exports", Destinations: []Destination{{AccountID: "a", Platform: "x", Voice: &Voice{ID: "v1", Name: "Founder"}}}})
 	require.NoError(t, err)
 	var prompt map[string]any
@@ -51,7 +51,7 @@ func TestBuildSendsEachDestinationVoice(t *testing.T) {
 }
 
 func TestSuggestCountsCharactersAndLimitsReferenceText(t *testing.T) {
-	service, generator := newShortenService(t, `{"text":"Exportações"}`)
+	service, generator := newScriptedService(t, `{"text":"Exportações"}`)
 	draft := strings.Repeat("ã", 12000)
 	_, err := service.Suggest(t.Context(), SuggestInput{
 		Mode: SuggestAdapt, Draft: draft, Sources: []SuggestSource{{Primary: true, Excerpt: strings.Repeat("世", 50000)}},
@@ -67,7 +67,7 @@ func TestSuggestCountsCharactersAndLimitsReferenceText(t *testing.T) {
 }
 
 func TestSuggestPreservesDashesInLinks(t *testing.T) {
-	service, _ := newShortenService(t, `{"text":"Read this — https://example.com/a–b?name=x—y"}`)
+	service, _ := newScriptedService(t, `{"text":"Read this — https://example.com/a–b?name=x—y"}`)
 	result, err := service.Suggest(t.Context(), SuggestInput{Mode: SuggestShorten, Draft: "Read this post at https://example.com/a–b?name=x—y"})
 	require.NoError(t, err)
 	require.Equal(t, "Read this, https://example.com/a–b?name=x—y", result.Text)

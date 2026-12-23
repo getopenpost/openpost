@@ -777,6 +777,7 @@ func main() {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize AI post builder: %v", err)
 		}
 		posts.SetContentReview(contentChecks)
+		posts.SetUsage(aiusage.NewService(db))
 		postBuilder = posts
 		log.Printf(
 			"AI post builder enabled with model %s provider %s zero_data_retention=%t",

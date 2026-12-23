@@ -29,7 +29,7 @@ func TestSuggestionChecksOnlyApplicableDefects(t *testing.T) {
 		{"no references", "", "", notes, "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			service, generator := newShortenService(t, `{"text":"`+tc.generated+`"}`, `{"text":"Our release is ready."}`)
+			service, generator := newScriptedService(t, `{"text":"`+tc.generated+`"}`, `{"text":"Our release is ready."}`)
 			checks := 0
 			service.SetContentReview(contentreview.Checker{Model: "judge", Evaluator: suggestionEvaluator(func(_ context.Context, req ai.EvaluationRequest) (ai.EvaluationResult, error) {
 				checks++
@@ -69,7 +69,7 @@ func TestSuggestAbstainsOnRefusalOrUnavailableAndPropagatesCancellation(t *testi
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			service, generator := newShortenService(t, `{"text":"Original."}`, `{"text":""}`)
+			service, generator := newScriptedService(t, `{"text":"Original."}`, `{"text":""}`)
 			checks := 0
 			service.SetContentReview(contentreview.Checker{Model: "judge", Evaluator: suggestionEvaluator(func(context.Context, ai.EvaluationRequest) (ai.EvaluationResult, error) {
 				checks++

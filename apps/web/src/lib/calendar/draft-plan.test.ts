@@ -1,6 +1,6 @@
 import { parseDate } from '@internationalized/date';
 import { describe, expect, it } from 'vitest';
-import { canDropDraft, defaultDraftTime, draftScheduleAt } from './draft-plan';
+import { canDropDraft, defaultDraftTime, draftScheduleAt, shortDraftTitle } from './draft-plan';
 
 describe('defaultDraftTime', () => {
 	it('uses 09:00 for an undated draft dropped on a future day', () => {
@@ -22,6 +22,18 @@ describe('defaultDraftTime', () => {
 
 	it('returns no time when today has no slot left', () => {
 		expect(defaultDraftTime('2026-12-13', '2026-12-13', 23 * 60 + 50)).toBe('');
+	});
+});
+
+describe('shortDraftTitle', () => {
+	it.each([
+		['Glaze test', 'Glaze test'],
+		['Gift cards are back. Any amount, sent by email.', 'Gift cards are back. Any amount…'],
+		['Start with the rent.\n\nThe rest is clay.', 'Start with the rent.'],
+		['粘土'.repeat(20), `${'粘土'.repeat(16)}…`],
+		['👩‍🎨'.repeat(40), `${'👩‍🎨'.repeat(32)}…`]
+	])('shortens %s', (title, short) => {
+		expect(shortDraftTitle(title)).toBe(short);
 	});
 });
 

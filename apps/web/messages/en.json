@@ -1524,7 +1524,6 @@
 	"calendar_past_date": "Choose today or a future date.",
 	"calendar_rescheduled": "Moved {title} to {date}",
 	"calendar_status_draft": "Draft, not scheduled",
-	"calendar_draft_planned": "Planned {title} for {date}. It stays a draft.",
 	"calendar_plan_draft_action": "Plan on calendar",
 	"calendar_plan_draft_title": "Plan draft",
 	"calendar_plan_draft_hint": "It stays a draft. Schedule it from the editor to publish.",
@@ -8944,5 +8943,7 @@
 	"accounts_network_unavailable_ask": "Whoever runs this server can fix this.",
 	"accounts_network_refused": "It refused this server’s app. Check the app’s keys and callback address.",
 	"accounts_network_not_set_up": "It is not set up on this server.",
-	"accounts_setup_guide": "Setup guide"
+	"accounts_setup_guide": "Setup guide",
+	"calendar_planned_draft": "Planned for {date}. “{title}”",
+	"compose_clear_date": "Clear date"
 }

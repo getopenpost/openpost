@@ -11,6 +11,7 @@
 	import type { createCollection } from './collection.svelte.ts';
 	import { isInspiration } from './plan.ts';
 	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
+	import { formatPlannedDay } from '#lib/calendar/calendar-format.ts';
 	import type { PlannableDraft } from '#lib/calendar/draft-plan.ts';
 	import { moveNotes } from './client.ts';
 
@@ -35,16 +36,33 @@
 	let draft = $state<PlannableDraft | null>(null);
 	let dialogOpen = $state(false);
 	let suggestedDate = $state('');
+	// What still needs a date comes first; dated drafts follow in the order they are planned.
 	const choices = $derived([
 		...collection.planning
 			.filter((n) => !n.publication_id && !n.planned_date && !isInspiration(n))
-			.map((n) => ({ id: n.id, label: collection.title(n), revision: n.revision, post: null })),
-		...collection.allDrafts.map((post) => ({
-			id: post.id,
-			label: collection.publicationTitles.get(post.id) ?? m.common_untitled_post(),
-			revision: post.revision,
-			post
-		}))
+			.map((n) => ({
+				id: n.id,
+				label: collection.title(n),
+				revision: n.revision,
+				post: null,
+				at: '',
+				day: ''
+			})),
+		...collection.allDrafts
+			.map((post) => {
+				const idea = collection.planning.find((n) => n.publication_id === post.id)?.planned_date;
+				const at = post.scheduled_at ?? idea ?? '';
+				return {
+					id: post.id,
+					label: collection.publicationTitles.get(post.id) ?? m.common_untitled_post(),
+					revision: post.revision,
+					post,
+					at,
+					// An idea's date is a day without a time zone.
+					day: at && formatPlannedDay(at, post.scheduled_at ? timeZone : 'UTC')
+				};
+			})
+			.sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0))
 	]);
 	function choose(item: (typeof choices)[number]) {
 		const { post } = item;
@@ -65,6 +83,7 @@
 		open = false;
 		dialogOpen = true;
 	}
+	const undatedCount = $derived(choices.filter((c) => !c.at).length);
 	let selected = $state<(typeof choices)[number]>();
 	function reset() {
 		search = '';
@@ -80,7 +99,7 @@
 			const { id, revision } = selected;
 			await moveNotes(workspaceId, [{ id, expected_revision: revision, planned_date: date }]);
 			open = false;
-			showToast(m.scratchpad_single_plan({ date: date }), 'success');
+			showToast(m.scratchpad_single_plan({ date: formatPlannedDay(date, 'UTC') }), 'success');
 		} catch (cause) {
 			error = toUserMessage(cause, m.scratchpad_failed());
 		} finally {
@@ -99,8 +118,8 @@
 		{#snippet child({ props })}
 			<Button {...props} variant="ghost" size="sm" disabled={busy}>
 				<ThemeIcon role="file" class="size-4" />{m.scratchpad_undated()}
-				{#if choices.length}<span class="text-xs text-muted-foreground tabular-nums"
-						>{choices.length}</span
+				{#if undatedCount}<span class="text-xs text-muted-foreground tabular-nums"
+						>{undatedCount}</span
 					>{/if}
 			</Button>
 		{/snippet}
@@ -157,7 +176,10 @@
 							dir="auto"
 							class="truncate">{item.label}</span
 						>
-						{#if item.post}<span class="ms-auto text-xs text-muted-foreground"
+						{#if item.day}<time
+								datetime={item.at}
+								class="ms-auto shrink-0 text-xs text-muted-foreground tabular-nums">{item.day}</time
+							>{:else if item.post}<span class="ms-auto shrink-0 text-xs text-muted-foreground"
 								>{m.activity_status_draft()}</span
 							>{/if}
 					</Button>

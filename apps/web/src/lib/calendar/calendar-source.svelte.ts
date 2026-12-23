@@ -27,7 +27,7 @@ import { untrack } from 'svelte';
 import type { CalendarItem, Publication } from './calendar-item.ts';
 import type { calendarRequestRange } from './calendar-range.ts';
 import type { PlannableDraft } from './draft-plan.ts';
-import { planDraft } from './plan-draft.ts';
+import { announcePlan, planDraft } from './plan-draft.ts';
 
 type Range = ReturnType<typeof calendarRequestRange>;
 
@@ -247,14 +247,7 @@ export class CalendarSource {
 			if (!planned) return;
 			if (key === this.#options.key() && !this.#replace(planned))
 				this.publications = [...this.publications, planned];
-			showToast(
-				m.calendar_draft_planned({
-					title: draft.title,
-					date: this.#options.formatInstant(at)
-				}),
-				'neutral',
-				{ id: 'calendar-move' }
-			);
+			announcePlan(draft, planned, at, this.#options.timeZone());
 		} catch (cause) {
 			showToast(toUserMessage(cause, m.calendar_plan_draft_failed()), 'error');
 		} finally {

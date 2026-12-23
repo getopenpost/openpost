@@ -4,13 +4,17 @@ import { openPostQueryKeys, seedPublicationDetail } from '@openpost/query-catalo
 import { queryClient } from '#lib/query/client.ts';
 import {
 	captureQueryMutationSession,
+	queryMutationSessionIsCurrent,
 	settleQueryMutationSession
 } from '#lib/query/authorization-boundary.ts';
 import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+import { toUserMessage } from '#lib/errors.ts';
+import { showToast } from '#lib/toast.ts';
 import { ui } from '#lib/stores/ui.svelte.ts';
 import { workspaceDateKeyFromISO } from '#lib/components/compose/schedule-timezone.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { PlannableDraft } from './draft-plan.ts';
+import { formatPlannedDay } from './calendar-format.ts';
+import { shortDraftTitle, type PlannableDraft } from './draft-plan.ts';
 
 type Publication = components['schemas']['PublicationResponse'];
 
@@ -50,4 +54,33 @@ export async function planDraft(
 			.filter((value): value is string => Boolean(value))
 	});
 	return data;
+}
+
+/** Says when a draft is planned for. Undo gives back the date it had, unless that has passed. */
+export function announcePlan(
+	draft: PlannableDraft,
+	planned: Publication,
+	scheduledAt: string,
+	timeZone: string
+) {
+	const session = captureQueryMutationSession();
+	const previous = draft.scheduledAt;
+	const canUndo = !previous || Date.parse(previous) > Date.now();
+	showToast(
+		m.calendar_planned_draft({
+			date: formatPlannedDay(scheduledAt, timeZone),
+			title: shortDraftTitle(draft.title)
+		}),
+		'neutral',
+		{
+			id: 'calendar-move',
+			actionLabel: canUndo ? m.common_undo() : undefined,
+			onAction: () => {
+				if (!queryMutationSessionIsCurrent(session)) return;
+				planDraft({ ...draft, revision: planned.revision, scheduledAt }, previous, timeZone).catch(
+					(cause) => showToast(toUserMessage(cause, m.calendar_plan_draft_failed()), 'error')
+				);
+			}
+		}
+	);
 }

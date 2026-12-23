@@ -8,12 +8,11 @@
 	} from '#lib/components/compose/schedule-timezone.ts';
 	import ComposerScheduleDialog from '#lib/components/composer-schedule-dialog.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { defaultDraftTime, draftScheduleAt, type PlannableDraft } from './draft-plan.ts';
-	import { planDraft } from './plan-draft.ts';
+	import { announcePlan, planDraft } from './plan-draft.ts';
 
 	/** The schedule dialog for a draft that only needs a date. It is never queued from here. */
 	let {
@@ -55,21 +54,11 @@
 				? m.compose_invalid_timezone_time()
 				: m.calendar_past_date();
 		try {
-			if (!(await planDraft(draft, resolved.scheduledAt, timeZone))) return '';
+			const planned = await planDraft(draft, resolved.scheduledAt, timeZone);
+			if (planned) announcePlan(draft, planned, resolved.scheduledAt, timeZone);
 		} catch (cause) {
 			return toUserMessage(cause, m.calendar_plan_draft_failed());
 		}
-		showToast(
-			m.calendar_draft_planned({
-				title: draft.title,
-				date: new Date(resolved.scheduledAt).toLocaleString(getLocaleTag(), {
-					timeZone,
-					dateStyle: 'medium',
-					timeStyle: 'short'
-				})
-			}),
-			'success'
-		);
 		return '';
 	}
 
@@ -95,6 +84,7 @@
 			timezone={timeZone}
 			weekStartsOn={workspaceCtx.weekStartsOn}
 			mode="plan"
+			subject={draft.title}
 			note={m.calendar_plan_draft_hint()}
 			onSchedule={save}
 			onPlan={save}

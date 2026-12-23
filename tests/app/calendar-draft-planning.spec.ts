@@ -95,11 +95,18 @@ test.describe("calendar draft planning", () => {
     await dialog.getByLabel("Schedule time", { exact: true }).fill("2054-10-09T11:15");
     await dialog.getByRole("button", { name: "Save planned date" }).click();
     await expect(dialog).toBeHidden();
+    // The message leads with the new date, and Undo gives back the earlier one.
+    const message = page.locator("[data-sonner-toast]", { hasText: "Planned for Oct 9." });
+    await expect(message).toContainText("“Dated plan”");
     const keyboardPlanned = await readPublication(request, auth.token, dated.id);
     expect(keyboardPlanned.status).toBe("draft");
     expect(new Date(keyboardPlanned.scheduled_at ?? "").toISOString()).toBe(
       "2054-10-09T11:15:00.000Z",
     );
+    await message.getByRole("button", { name: "Undo" }).click();
+    await expect
+      .poll(async () => (await readPublication(request, auth.token, dated.id)).scheduled_at)
+      .toMatch(/^2054-10-05T10:00/);
   });
 
   test("Calendar plans linked drafts with a time without duplicating an idea", async ({
@@ -142,8 +149,10 @@ test.describe("calendar draft planning", () => {
     expect(saved.scheduled_at).toMatch(/^2054-09-10T14:30/);
     await page.reload();
     await choose.click();
-    await page.getByRole("button", { name: /^Launch party/ }).click();
+    await page.getByRole("button", { name: /^Launch party.*Sep 10$/ }).click();
     await expect(dialog.getByLabel("Publish time")).toHaveValue("14:30");
+    await expect(dialog.getByText("Launch party", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Clear date" })).toBeVisible();
   });
 
   test("Posts drafts plan a timed date on a phone and stay drafts", async ({ page, request }) => {

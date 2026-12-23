@@ -159,3 +159,11 @@ it('leads to the problem with the chosen time kept', async () => {
 	expect(saved()).toBe('2099-07-22 09:00');
 	await expect.element(page.getByTestId('schedule-dialog-shell')).not.toBeInTheDocument();
 });
+
+it.each([
+	[false, 'Clear date'],
+	[true, 'Clear schedule']
+])('names what clearing takes away when scheduled is %s', async (scheduled, label) => {
+	open({ scheduled, selectedDate: july21, selectedTime: '09:00', onClear: () => {} });
+	await expect.element(page.getByRole('button', { name: /^Clear/ })).toHaveTextContent(label);
+});

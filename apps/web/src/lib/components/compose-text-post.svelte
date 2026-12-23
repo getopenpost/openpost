@@ -2887,6 +2887,8 @@
 				if (pending) workspaceChangeNotice = pending;
 			}
 			await editorHandoff.restoreImageEditorReturn();
+			const dropped = initialPublication ? [] : ui.takePendingComposerFiles();
+			if (dropped.length) composerMedia.addFiles(dropped, 0);
 			await ai.restoreActivePublicationBuild();
 		})();
 		return () => {

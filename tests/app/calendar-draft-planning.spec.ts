@@ -1,5 +1,6 @@
 import { execute } from "./database";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
 
@@ -188,6 +189,40 @@ test.describe("calendar draft planning", () => {
     await expect
       .poll(async () => (await readPublication(request, auth.token, draft.id)).scheduled_at)
       .toMatch(/^2054-10-09T16:30/);
+
+  test("a picture dropped on a day starts that day's post", async ({ page, request }) => {
+    await page.clock.setFixedTime(new Date("2054-09-30T12:00:00Z"));
+    const auth = await registerUser(request, `calendar-drop-${randomUUID()}@example.com`);
+    await createWorkspace(request, auth.token, "Drop planning");
+    await authenticatePage(page, auth.token);
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto("/calendar");
+    const day = page.locator('[data-calendar-day="2054-10-07"]');
+    await expect(day).toBeVisible();
+    const picture = (await readFile("assets/brand/apple-touch-icon.png")).toString("base64");
+    const drag = (type: string) =>
+      day.evaluate(
+        (cell, { type, picture }) => {
+          const data = new DataTransfer();
+          const bytes = Uint8Array.from(atob(picture), (c) => c.charCodeAt(0));
+          data.items.add(new File([bytes], "bowl.png", { type: "image/png" }));
+          cell.dispatchEvent(
+            new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }),
+          );
+        },
+        { type, picture },
+      );
+    await drag("dragover");
+    await expect(page.getByTestId("file-drop-overlay")).toContainText("Wed, Oct 7");
+    await drag("drop");
+    await expect(page).toHaveURL(/\/\?date=2054-10-07$/);
+    await expect(page.getByTestId("file-drop-overlay")).toHaveCount(0);
+    await expect(
+      page
+        .getByTestId("text-thread-composer-content")
+        .getByRole("button", { name: "Edit image", exact: true }),
+    ).toBeVisible();
+  });
     expect((await readPublication(request, auth.token, draft.id)).status).toBe("draft");
   });
 });

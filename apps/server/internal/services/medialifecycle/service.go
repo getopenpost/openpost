@@ -54,6 +54,7 @@ type Service struct {
 
 type protectionSnapshot struct {
 	referenced map[string]struct{}
+	originals  map[string]struct{}
 	organized  map[string]struct{}
 	legacyJSON []jsonReferenceRow
 }
@@ -154,7 +155,9 @@ func TrashManualInTx(ctx context.Context, tx bun.Tx, mediaID, workspaceID string
 	if err != nil {
 		return false, err
 	}
-	if snapshot.isReferenced(mediaID) {
+	// A copy fitted for a network is its own file, so it never holds its original
+	// in the library. The original stays in Trash, restorable, until its copies go.
+	if snapshot.isUsed(mediaID) {
 		return false, nil
 	}
 	return markTrashed(ctx, tx, []string{mediaID}, TrashReasonManual, time.Now().UTC())
@@ -628,6 +631,7 @@ func loadProtectionSnapshot(ctx context.Context, tx bun.Tx, workspaceID string, 
 	candidateIDs = uniqueIDs(candidateIDs)
 	snapshot := &protectionSnapshot{
 		referenced: make(map[string]struct{}, len(candidateIDs)),
+		originals:  make(map[string]struct{}, len(candidateIDs)),
 		organized:  make(map[string]struct{}, len(candidateIDs)),
 	}
 	if len(candidateIDs) == 0 {
@@ -744,7 +748,7 @@ func (snapshot *protectionSnapshot) loadNormalized(
 			WHERE project.workspace_id = (SELECT workspace_id FROM batch_scope)
 
 			UNION
-			SELECT 'reference', child.parent_media_id
+			SELECT 'original', child.parent_media_id
 			FROM media_attachments child
 			JOIN candidate_media candidate ON candidate.media_id = child.parent_media_id
 			WHERE child.workspace_id = (SELECT workspace_id FROM batch_scope) AND child.parent_media_id <> ''
@@ -802,6 +806,8 @@ func (snapshot *protectionSnapshot) loadNormalized(
 			snapshot.organized[row.MediaID] = struct{}{}
 		case "reference":
 			snapshot.referenced[row.MediaID] = struct{}{}
+		case "original":
+			snapshot.originals[row.MediaID] = struct{}{}
 		default:
 			return fmt.Errorf("load normalized media protection set: unknown kind %q", row.Kind)
 		}
@@ -927,9 +933,16 @@ func walkSettingMedia(node any, visit func(string)) error {
 	return nil
 }
 
-func (snapshot *protectionSnapshot) isReferenced(mediaID string) bool {
+// isUsed reports whether a post, design, template, brand kit or project holds the media.
+func (snapshot *protectionSnapshot) isUsed(mediaID string) bool {
 	_, ok := snapshot.referenced[mediaID]
 	return ok
+}
+
+// isReferenced also counts files made from the media, which keep it from being purged.
+func (snapshot *protectionSnapshot) isReferenced(mediaID string) bool {
+	_, original := snapshot.originals[mediaID]
+	return original || snapshot.isUsed(mediaID)
 }
 
 func (snapshot *protectionSnapshot) isOrganized(mediaID string) bool {

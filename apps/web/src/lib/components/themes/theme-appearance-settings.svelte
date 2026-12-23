@@ -19,6 +19,8 @@
 	import type { ThemeLibraryItem } from './theme-library-types';
 	import type { ThemeReference } from './theme-library-model';
 	import type { components } from '#lib/api/types.js';
+	import { themeTryOn } from '#lib/themes/try-on.svelte.ts';
+	import type { ThemeManifest } from '@openpost/ui/themes/index';
 
 	type ThemeSettings = components['schemas']['ThemeSettings'];
 
@@ -81,15 +83,43 @@
 	);
 	const failedPreviewCount = $derived(previews.filter((preview) => preview.isError).length);
 
-	let pendingMutations = $state(0);
-	let busy = $derived(!settingsData || pendingMutations > 0);
+	// Uploaded fonts and images are read through the published revision that owns them.
+	function wearable(manifest: ThemeManifest): ThemeManifest {
+		const summary = publishedThemes.find((item) => item.reference.id === manifest.id);
+		if (!summary) return manifest;
+		const query = new URLSearchParams({
+			workspace_id: workspaceID,
+			theme_id: manifest.id,
+			revision: String(summary.published_revision)
+		});
+		const resource = <T extends { id: string; sourceUrl: string }>(item: T): T => ({
+			...item,
+			sourceUrl: `/api/v1/theme-assets/${encodeURIComponent(item.id)}/content?${query}`
+		});
+		return {
+			...manifest,
+			revision: String(summary.published_revision),
+			fonts: manifest.fonts.map(resource),
+			assets: manifest.assets.map(resource)
+		};
+	}
 
-	async function assign(reference: ThemeReference | null) {
-		pendingMutations += 1;
+	function tryOn(manifest: ThemeManifest | null) {
+		if (manifest) themeTryOn.show(workspaceID, wearable(manifest));
+		else themeTryOn.clear();
+	}
+
+	async function assign(reference: ThemeReference | null, manifest: ThemeManifest) {
+		const target = workspaceID;
+		const worn = wearable(manifest);
+		themeTryOn.show(target, worn);
 		try {
-			await assignWorkspaceTheme({ workspaceID, organizationID }, workspaceID, reference);
-		} finally {
-			pendingMutations -= 1;
+			await assignWorkspaceTheme({ workspaceID: target, organizationID }, target, reference);
+			// A newer choice may already be on the page.
+			if (themeTryOn.current?.manifest.id === worn.id) themeTryOn.keep(target, worn);
+		} catch (error) {
+			themeTryOn.clear();
+			throw error;
 		}
 	}
 </script>
@@ -135,9 +165,11 @@
 			workspaceSelectionLocked={settingsData.assignments_locked ?? false}
 			{scheme}
 			{canManageWorkspace}
-			{busy}
-			onSelect={canManageWorkspace ? (reference) => assign(reference) : undefined}
-			onInherit={canManageWorkspace ? () => assign(null) : undefined}
+			createHref={settingsData.can_manage_organization
+				? resolveAppPath('/themes?new=1')
+				: undefined}
+			onSelect={canManageWorkspace ? assign : undefined}
+			onTry={tryOn}
 		/>
 	{/key}
 {/if}

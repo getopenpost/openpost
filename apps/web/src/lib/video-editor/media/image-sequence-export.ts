@@ -250,6 +250,7 @@ export async function* renderImageSequenceFrames(
 		backgroundColor: preserveAlpha ? null : (project.metadata.backgroundColor ?? '#000000'),
 		burnSubtitles: true
 	});
+	renderer.expectUntil(startFrame + totalFrames - 1);
 
 	try {
 		report(options, 'rendering', 0, totalFrames);

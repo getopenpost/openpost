@@ -1,0 +1,160 @@
+/**
+ * Loops over the planes of pictures as a WebAssembly module, built from `assembly/` by
+ * `bun run --cwd apps/web generate:planar-kernel`. Addresses are byte offsets in the memory the
+ * instance was made with. Loads may read up to 32 bytes past the end of a block.
+ */
+import { PLANAR_KERNEL } from './kernel-binary.ts';
+
+/** A type, not an interface, so that `WebAssembly.Exports` can be narrowed to it. */
+export type PlanarKernel = {
+	resample(
+		source: number,
+		sourceStride: number,
+		sourceHeight: number,
+		target: number,
+		targetStride: number,
+		width: number,
+		height: number,
+		columnStarts: number,
+		columnWeights: number,
+		columnTaps: number,
+		rowStarts: number,
+		rowWeights: number,
+		rowTaps: number,
+		scratch: number
+	): void;
+	/** Half the size each way. `width` and `height` are the target's. */
+	halvePlane(
+		source: number,
+		sourceStride: number,
+		target: number,
+		targetStride: number,
+		width: number,
+		height: number
+	): void;
+	fillPlane(target: number, stride: number, width: number, height: number, value: number): void;
+	copyPlane(
+		source: number,
+		sourceStride: number,
+		target: number,
+		targetStride: number,
+		width: number,
+		height: number
+	): void;
+	/** NV12's chroma into U and V. `width` counts the samples of each. */
+	splitPlane(
+		source: number,
+		sourceStride: number,
+		first: number,
+		second: number,
+		stride: number,
+		width: number,
+		height: number
+	): void;
+	/** Clockwise, in quarters. `width` and `height` are the source's. */
+	turnPlane(
+		source: number,
+		sourceStride: number,
+		width: number,
+		height: number,
+		target: number,
+		targetStride: number,
+		turns: number
+	): void;
+	/** `alpha` is of 256. `mask` is 0 or a plane of opacities of 255. */
+	blendPlane(
+		source: number,
+		sourceStride: number,
+		target: number,
+		targetStride: number,
+		mask: number,
+		maskStride: number,
+		width: number,
+		height: number,
+		alpha: number
+	): void;
+	/** See PicturePatch: values with 8 fraction bits, already multiplied by their opacity. */
+	coverPlane(
+		values: number,
+		alphas: number,
+		target: number,
+		targetStride: number,
+		width: number,
+		height: number
+	): void;
+	/**
+	 * Changes colours in place. `shares` is the address of eight 16-bit values: of luma its own
+	 * share, U's, V's and an offset of 64ths; of U its own share and V's; of V its own and U's.
+	 * Shares are of 32768 and come on top of the value itself.
+	 */
+	recolourPlanes(
+		luma: number,
+		lumaStride: number,
+		u: number,
+		v: number,
+		stride: number,
+		width: number,
+		height: number,
+		shares: number
+	): void;
+	/**
+	 * Fill the table of `applyLook` from RGBA pixels of `steps` cubed colours, for planes with these
+	 * luma weights, offset and scales.
+	 */
+	bakeLattice(
+		pixels: number,
+		steps: number,
+		scratch: number,
+		table: number,
+		red: number,
+		green: number,
+		blue: number,
+		lumaOffset: number,
+		lumaScale: number,
+		chromaScale: number
+	): void;
+	/** Look an even area up in a table. The target may be the source. */
+	applyLook(
+		table: number,
+		sourceLuma: number,
+		sourceU: number,
+		sourceV: number,
+		sourceStride: number,
+		sourceChromaStride: number,
+		luma: number,
+		u: number,
+		v: number,
+		stride: number,
+		chromaStride: number,
+		x: number,
+		y: number,
+		width: number,
+		height: number
+	): void;
+	/** Opaque RGBA of even size into tight planes. */
+	convertPixels(
+		source: number,
+		sourceStride: number,
+		luma: number,
+		u: number,
+		v: number,
+		width: number,
+		height: number
+	): void;
+};
+
+let compiled: WebAssembly.Module | undefined;
+
+function binary(): Uint8Array<ArrayBuffer> {
+	const text = atob(PLANAR_KERNEL);
+	const bytes = new Uint8Array(text.length);
+	for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+	return bytes;
+}
+
+/** Small enough to compile at once, also on a page. Throws where SIMD is missing. */
+export function planarKernel(memory: WebAssembly.Memory): PlanarKernel {
+	compiled ??= new WebAssembly.Module(binary());
+	// SAFETY: the exports are those of assembly/index.as, which the type describes.
+	return new WebAssembly.Instance(compiled, { env: { memory } }).exports as PlanarKernel;
+}

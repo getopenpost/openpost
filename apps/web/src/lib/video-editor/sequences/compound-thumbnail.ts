@@ -147,7 +147,9 @@ class CompoundThumbnailService {
 		const size = compoundThumbnailSize(composition.width, composition.height);
 		const renderer = new TimelineFrameRenderer(thumbnailProject(composition, timeline), size);
 		try {
-			await renderer.render(compoundThumbnailFrame(composition.durationInFrames));
+			const frame = compoundThumbnailFrame(composition.durationInFrames);
+			renderer.expectUntil(frame);
+			await renderer.render(frame);
 			const blob = await renderer.canvas.convertToBlob({
 				type: 'image/jpeg',
 				quality: 0.82

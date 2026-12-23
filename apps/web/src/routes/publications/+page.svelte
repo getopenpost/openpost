@@ -359,7 +359,7 @@
 					class="gap-1.5"
 					href={resolve('settings') + '?tab=schedule#posting-schedule'}
 				>
-					<ThemeIcon role="calendar" class="size-4" /><span class="max-sm:sr-only"
+					<ThemeIcon role="time" class="size-4" /><span class="max-sm:sr-only"
 						>{m.settings_posting_schedule()}</span
 					>
 				</Button>

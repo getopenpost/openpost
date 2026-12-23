@@ -28,6 +28,30 @@ test("cancelling a native file drag clears the upload highlight without a final 
   await expect(zone).toHaveCSS("background-color", idle);
 });
 
+async function uploadPixel(
+  request: APIRequestContext,
+  token: string,
+  workspaceId: string,
+  name: string,
+) {
+  const upload = await request.post("/api/v1/media/upload", {
+    headers: { Authorization: `Bearer ${token}` },
+    multipart: {
+      workspace_id: workspaceId,
+      file: {
+        name,
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAEElEQVR4nGL6//8/IAAA//8GBgMAt2YRIQAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      },
+    },
+  });
+  expect(upload.ok(), await upload.text()).toBe(true);
+  return upload.json();
+}
+
 test.describe("media corrupt upload", () => {
   test("Media upload reports corrupt PNG failure without a ready library asset", async ({
     page,
@@ -102,7 +126,10 @@ test.describe("media history", () => {
   }) => {
     const auth = await registerUser(request, `media-scope-${randomUUID()}@example.com`);
     const first = await createWorkspace(request, auth.token, "History first");
-    await createWorkspace(request, auth.token, "History second");
+    const second = await createWorkspace(request, auth.token, "History second");
+    // An empty library has nothing to search, so each workspace starts with one picture.
+    for (const workspace of [first, second])
+      await uploadPixel(request, auth.token, workspace.id, `${workspace.id}.png`);
     await authenticatePage(page, auth.token);
     await page.goto("/media");
     const search = page.getByRole("searchbox", {
@@ -158,22 +185,7 @@ test.describe("media trash", () => {
     const workspace = await createWorkspace(request, auth.token, "Recoverable media");
     const headers = { Authorization: `Bearer ${auth.token}` };
     const name = `recoverable-${randomUUID()}.png`;
-    const upload = await request.post("/api/v1/media/upload", {
-      headers,
-      multipart: {
-        workspace_id: workspace.id,
-        file: {
-          name,
-          mimeType: "image/png",
-          buffer: Buffer.from(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAEElEQVR4nGL6//8/IAAA//8GBgMAt2YRIQAAAABJRU5ErkJggg==",
-            "base64",
-          ),
-        },
-      },
-    });
-    expect(upload.ok(), await upload.text()).toBe(true);
-    const media = await upload.json();
+    const media = await uploadPixel(request, auth.token, workspace.id, name);
     if (referenced)
       await createPublication(request, auth.token, workspace.id, "Owned media reference", {
         contentProfile: "image_post",

@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { assignBuiltInTheme, authenticatePage, createWorkspace, registerUser } from "./helpers";
 
 for (const scenario of [
   { name: "system dark", system: "dark", saved: null, expected: "dark" },
@@ -68,4 +70,46 @@ test("saved dark appearance stays dark while the app starts", async ({ page }) =
     expect(schemes.length).toBeGreaterThan(0);
     expect([...new Set(schemes)]).toEqual(["dark"]);
   }
+});
+
+test("a reload paints the workspace's own theme before the app downloads", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `start-theme-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Green room");
+  await assignBuiltInTheme(request, auth.token, workspace.id, "soft-green");
+  await page.emulateMedia({ colorScheme: "light" });
+  await authenticatePage(page, auth.token);
+  const root = page.locator("html");
+  const look = () =>
+    root.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        tabs: element.getAttribute("data-theme-tabs"),
+        focal: style.getPropertyValue("--action-focal").trim(),
+        background: style.backgroundColor,
+      };
+    });
+
+  await page.goto("/publications");
+  await expect(root).toHaveAttribute("data-theme-id", "soft-green");
+  const applied = await look();
+  expect(applied.tabs).toBe("pill");
+
+  // Withhold everything the page downloads: only the document itself can paint.
+  const documentOnly = "**/*";
+  await page.route(documentOnly, (route) =>
+    route.request().resourceType() === "document" ? route.continue() : route.abort(),
+  );
+  await page.reload({ waitUntil: "commit" });
+  await expect(root).toHaveAttribute("data-theme-id", "soft-green");
+  expect(await look()).toMatchObject({ tabs: applied.tabs, focal: applied.focal });
+
+  // Once the app runs, its own theme takes over.
+  await page.unroute(documentOnly);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Posts", level: 1 })).toBeVisible();
+  await expect(page.locator("style#openpost-start-theme")).toHaveCount(0);
+  expect(await look()).toEqual(applied);
 });

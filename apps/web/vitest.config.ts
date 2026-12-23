@@ -7,6 +7,7 @@ import type { CDPSession, Page } from 'playwright';
 import type { Plugin, PluginOption } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { releaseHighlights } from '../../scripts/release-highlights.ts';
+import { ownLanguagePlugin } from './src/lib/build/own-language.ts';
 import { paraglideTestMaps } from './scripts/paraglide-test-maps.mjs';
 
 const localNodeWorkers = Math.min(4, Math.max(2, Math.floor(os.cpus().length / 2)));
@@ -178,6 +179,7 @@ export default defineConfig({
 						project: './project.inlang',
 						outputStructure: 'locale-modules'
 					}) as PluginOption,
+					ownLanguagePlugin({ everyLanguage: [] }),
 					serverWatcherPlugin
 				],
 				define: {

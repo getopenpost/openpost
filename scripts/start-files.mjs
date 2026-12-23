@@ -32,15 +32,29 @@ export function startFiles(manifest, entries) {
 }
 
 /** Lists the files a signed-in start needs that the page does not already name. */
-export function withStartFiles(html, files, page) {
+export function withStartFiles(html, files, page, languages = {}) {
   const missing = files
     .filter((file) => file.startsWith(appPrefix) && !html.includes(file))
     .map((file) => file.slice(appPrefix.length));
+  const attributes = [
+    page && ` data-page="${page}"`,
+    Object.keys(languages).length > 0 && ` data-languages='${JSON.stringify(languages)}'`,
+  ].filter(Boolean);
   if (!list.test(html)) throw new Error("The page has no place for its start files");
   return html.replace(
     list,
     () =>
-      `<script type="application/json" id="openpost-start-files"${page ? ` data-page="${page}"` : ""}>${JSON.stringify(missing)}</script>`,
+      `<script type="application/json" id="openpost-start-files"${attributes.join("")}>${JSON.stringify(missing)}</script>`,
+  );
+}
+
+/** The file of each language besides English, from apps/web/src/lib/build/own-language.ts. */
+export function languageFiles(manifest) {
+  const prefix = "virtual:openpost-language/";
+  return Object.fromEntries(
+    Object.entries(manifest)
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, chunk]) => [key.slice(prefix.length), chunk.file.slice(appPrefix.length)]),
   );
 }
 
@@ -51,6 +65,8 @@ async function run() {
   );
   const shellFiles = startFiles(manifest, [shell]);
   const composerFiles = startFiles(manifest, [...composer, shell]);
+  const languages = languageFiles(manifest);
+  if (Object.keys(languages).length === 0) throw new Error("The build has no language files");
   const pages = (await readdir(build, { recursive: true }))
     .map((file) => file.split(path.sep).join("/"))
     .filter((file) => file === "index.html" || shellPages.test(file))
@@ -61,8 +77,8 @@ async function run() {
       const html = await readFile(pathname, "utf8");
       const next =
         file === "index.html"
-          ? withStartFiles(html, composerFiles, "composer")
-          : withStartFiles(html, shellFiles);
+          ? withStartFiles(html, composerFiles, "composer", languages)
+          : withStartFiles(html, shellFiles, undefined, languages);
       await writeFile(pathname, next);
     }),
   );

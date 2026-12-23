@@ -18,7 +18,7 @@
 	import AccountPickerList from './account-picker/list.svelte';
 	import { matchesAccountSearch } from './account-picker/search';
 	import AccountPickerSelectAll from './account-picker/select-all.svelte';
-	import SocialSetPanel from './social-set-panel.svelte';
+	import { OnDemand } from '#lib/on-demand.svelte.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import * as Popover from '@openpost/ui/components/popover';
@@ -28,6 +28,7 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { accountCountLabel } from '#lib/calendar/account-count.ts';
+	import SectionLoading from '#lib/components/section-loading.svelte';
 
 	type SocialAccount = Pick<
 		ConnectedAccount,
@@ -85,6 +86,11 @@
 	let loading = $state(false);
 	let loadError = $state('');
 	let manageOpen = $state(false);
+	const panelPart = new OnDemand(
+		() => import('./social-set-panel.svelte'),
+		() => manageOpen,
+		() => (manageOpen = false)
+	);
 	let loadedWorkspaceId = '';
 	let pickerOpen = $state(false);
 	let pickerSearch = $state('');
@@ -299,9 +305,7 @@
 						</p>
 					</div>
 				</div>
-				{#if loading}<p class="text-xs text-muted-foreground" role="status">
-						{m.common_loading()}
-					</p>{/if}
+				{#if loading}<SectionLoading rows={2} />{/if}
 				{#if accounts.length + sets.length >= 8 || pickerSearch}
 					<Input
 						type="search"
@@ -464,8 +468,8 @@
 	onConfirm={confirmCustomAccountRemoval}
 />
 
-{#if mode !== 'filter'}
-	<SocialSetPanel
+{#if mode !== 'filter' && panelPart.component}
+	<panelPart.component
 		bind:open={manageOpen}
 		{workspaceId}
 		{accounts}

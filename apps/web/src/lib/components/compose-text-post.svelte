@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Tip } from '@openpost/ui/components/tooltip';
-	import { formatWallClockTime } from '#lib/relative-time.ts';
+	import { formatWallClockTime, formatDateTime } from '#lib/relative-time.ts';
 	import { readLocalStorage, writeLocalStorage } from '#lib/safe-storage.ts';
 	import {
 		accountMentionMinimumQueryLength,
@@ -103,7 +103,6 @@
 		type QueryMutationSession
 	} from '#lib/query/authorization-boundary.ts';
 	import type { components } from '#lib/api/types.js';
-	import AIMemeRecommendation from '#lib/components/post-builder/ai-meme-recommendation.svelte';
 	import {
 		MAX_COMPOSER_DRAFT_MEDIA,
 		mediaCapabilityItemsFromIds,
@@ -214,9 +213,7 @@
 		parseComposerSettingValue
 	} from './compose/publication-codec';
 	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
-	import DepartureView from '#lib/departures/departure-view.svelte';
 	import { departures } from '#lib/departures/departures.svelte.ts';
-	import ScheduleLanding from '#lib/departures/schedule-landing.svelte';
 	import { requestDestructiveAction } from '#lib/destructive-action.ts';
 	import AppToast from './app-toast.svelte';
 	import AppSelect from './app-select.svelte';
@@ -225,7 +222,6 @@
 	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import DraftConflictDialog from './draft-conflict-dialog.svelte';
-	import MediaPicker from './media-picker.svelte';
 	import { clearEditorHandoff, type ComposerRecoverySnapshot } from '#lib/editor-handoff.ts';
 	import {
 		parseComposerHandoffPayload,
@@ -249,6 +245,7 @@
 		utf8MentionsToPreviewRanges
 	} from '#lib/compose-preview.ts';
 	import ComposerPreview from '#lib/components/composer-preview.svelte';
+	import { OnDemand } from '#lib/on-demand.svelte.ts';
 	import { openPreviewWindow, type PreviewWindowSession } from '#lib/preview-window.ts';
 	import { uploadMediaFile } from '#lib/media-upload-client.ts';
 	import { composerURLs, firstComposerURL } from './compose/composer-links';
@@ -275,8 +272,6 @@
 	import { ComposerMedia } from './compose/media.svelte';
 	import { ComposerEditorHandoff } from './compose/editor-handoff.svelte';
 	import { ComposerCapabilityResolver } from './compose/capability-resolver.svelte';
-	import ComposerAIWorkspace from './compose/composer-ai-workspace.svelte';
-	import ComposerSettingsSheet from './compose/composer-settings-sheet.svelte';
 	import * as Sheet from '@openpost/ui/components/sheet';
 	import WorkspaceSwitchDialog from './compose/workspace-switch-dialog.svelte';
 	import { ComposerDestinationAction } from './compose/destination-action.svelte';
@@ -573,6 +568,15 @@
 	let deliveryPublicationID = $state('');
 	/** When the finished post goes out; empty when it was sent right away. */
 	let deliveryScheduledAt = $state('');
+	// The post is already on its way here, so a failed download only leaves the picture out.
+	const departurePart = new OnDemand(
+		() => import('#lib/departures/departure-view.svelte'),
+		() => Boolean(deliveryPublicationID && !deliveryScheduledAt)
+	);
+	const landingPart = new OnDemand(
+		() => import('#lib/departures/schedule-landing.svelte'),
+		() => Boolean(deliveryPublicationID && deliveryScheduledAt)
+	);
 	// Provider notices for destinations that were just published, kept with the
 	// result so later edits cannot change them.
 	let publishedNotices = $state.raw<DestinationNotice[]>([]);
@@ -611,6 +615,11 @@
 	/** A prompt opened from Prompts, shown above the editor until dismissed. */
 	let writingPrompt = $state.raw<PendingPrompt | null>(null);
 	let composerSettingsOpen = $state(false);
+	const settingsSheetPart = new OnDemand(
+		() => import('./compose/composer-settings-sheet.svelte'),
+		() => composerSettingsOpen,
+		() => (composerSettingsOpen = false)
+	);
 	let pollEditorPostKey = $state<string | null>(null);
 	const sidePreviewStorageKey = 'openpost-composer-side-preview';
 	// The side preview is remembered per device; wide containers show it by default.
@@ -692,6 +701,11 @@
 	let repostOverride = $state<components['schemas']['Override']>({ mode: 'inherit' });
 
 	const ai = new ComposerAIBuilder(composer);
+	const aiWorkspacePart = new OnDemand(
+		() => import('./compose/composer-ai-workspace.svelte'),
+		() => ai.aiWorkspaceOpen,
+		() => (ai.aiWorkspaceOpen = false)
+	);
 	let appliedRepurposeHandoffID = '';
 	let toolDraftApplied = false;
 
@@ -728,6 +742,11 @@
 	let segmentSettingsByPost = $state<Record<string, Record<string, ComposerSettings>>>({});
 	let mediaSettingsByAccount = $state<Record<string, Record<string, ComposerSettings>>>({});
 	let mediaPickerOpen = $state(false);
+	const mediaPickerPart = new OnDemand(
+		() => import('./media-picker.svelte'),
+		() => mediaPickerOpen,
+		() => (mediaPickerOpen = false)
+	);
 	let mediaPickerPostIndex = $state(0);
 	let mediaPickerInitialFiles = $state.raw<File[]>([]);
 	let mediaPickerInitialMode = $state<'upload' | 'meme'>('upload');
@@ -6141,38 +6160,48 @@
 	<div class="flex min-h-0 flex-1 overflow-hidden">
 		<!-- Compose Column -->
 		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto" bind:this={writingArea}>
+			{#snippet afterDelivery()}
+				<Button class="pointer-coarse:h-11" onclick={resetAfterDeliveryFeedback}
+					>{m.common_new_post()}</Button
+				>
+				{#if !isEditMode}
+					<Button variant="outline" class="pointer-coarse:h-11" onclick={writeForNextSlot}
+						>{m.departure_next_slot()}</Button
+					>
+				{/if}
+			{/snippet}
 			{#if deliveryPublicationID}
 				<div class="w-full px-3 py-6 md:px-6 md:py-10">
 					{#if deliveryScheduledAt}
-						<ScheduleLanding
-							publicationID={deliveryPublicationID}
-							workspaceId={selectedWorkspaceId}
-							scheduledAt={deliveryScheduledAt}
-							timeZone={scheduleTimezoneLabel}
-							weekStartsOn={workspaceCtx.weekStartsOn}
-							platforms={selectedAccounts.map((account) => account.platform)}
-							words={posts.find((post) => post.content.trim())?.content.trim() ?? ''}
-							onanother={writeForNextSlot}
-						/>
-					{:else}
-						<DepartureView
+						{#if landingPart.component}
+							<landingPart.component
+								publicationID={deliveryPublicationID}
+								workspaceId={selectedWorkspaceId}
+								scheduledAt={deliveryScheduledAt}
+								timeZone={scheduleTimezoneLabel}
+								weekStartsOn={workspaceCtx.weekStartsOn}
+								platforms={selectedAccounts.map((account) => account.platform)}
+								words={posts.find((post) => post.content.trim())?.content.trim() ?? ''}
+								onanother={writeForNextSlot}
+							/>
+						{/if}
+					{:else if departurePart.component}
+						<departurePart.component
 							publicationID={deliveryPublicationID}
 							workspaceId={selectedWorkspaceId}
 							{accounts}
 							timeZone={scheduleTimezoneLabel}
 							canEdit
-						>
-							{#snippet next()}
-								<Button class="pointer-coarse:h-11" onclick={resetAfterDeliveryFeedback}
-									>{m.common_new_post()}</Button
-								>
-								{#if !isEditMode}
-									<Button variant="outline" class="pointer-coarse:h-11" onclick={writeForNextSlot}
-										>{m.departure_next_slot()}</Button
-									>
-								{/if}
-							{/snippet}
-						</DepartureView>
+							next={afterDelivery}
+						/>
+					{/if}
+					{#if (deliveryScheduledAt ? landingPart : departurePart).failed}
+						<div class="mx-auto flex max-w-[58rem] flex-wrap items-center gap-2">
+							<p class="me-auto font-medium" role="status">
+								{deliveryScheduledAt ? m.calendar_status_scheduled() : m.departure_posting()}
+							</p>
+							{@render afterDelivery()}
+						</div>
 					{/if}
 					<div class="mx-auto mt-6 max-w-[58rem] space-y-3 empty:hidden">
 						<DestinationNoticeList
@@ -6208,7 +6237,7 @@
 						{#if requestedChanges.decided_at}<time
 								class="text-xs opacity-80"
 								datetime={requestedChanges.decided_at}
-								>{new Date(requestedChanges.decided_at).toLocaleString()}</time
+								>{formatDateTime(requestedChanges.decided_at)}</time
 							>{/if}
 						{#snippet actions()}
 							<Button variant="ghost" size="sm" onclick={openClientReview}>{m.review_send()}</Button
@@ -6800,15 +6829,17 @@
 												</div>
 												{#if ai.aiMemeCandidates.length > 0 || ai.aiMemeError}
 													<div class="border-t py-4">
-														<AIMemeRecommendation
-															candidates={ai.aiMemeCandidates}
-															copy={ai.aiMemeCopy}
-															bind:selectedCandidateId={ai.aiMemeSelectedID}
-															error={ai.aiMemeError}
-															onUse={ai.useAIMeme}
-															onEdit={ai.editAIMeme}
-															onRetry={ai.previewAIMemeCandidate}
-														/>
+														{#await import('#lib/components/post-builder/ai-meme-recommendation.svelte') then { default: AIMemeRecommendation }}
+															<AIMemeRecommendation
+																candidates={ai.aiMemeCandidates}
+																copy={ai.aiMemeCopy}
+																bind:selectedCandidateId={ai.aiMemeSelectedID}
+																error={ai.aiMemeError}
+																onUse={ai.useAIMeme}
+																onEdit={ai.editAIMeme}
+																onRetry={ai.previewAIMemeCandidate}
+															/>
+														{/await}
 													</div>
 												{/if}
 											{/if}
@@ -7009,7 +7040,9 @@
 	</Sheet.Root>
 {/if}
 
-<ComposerAIWorkspace {ai} accounts={selectedAccounts} workspaceId={selectedWorkspaceId} />
+{#if aiWorkspacePart.component}
+	<aiWorkspacePart.component {ai} accounts={selectedAccounts} workspaceId={selectedWorkspaceId} />
+{/if}
 
 <DestinationActionDialog
 	action={destinationActions}
@@ -7019,85 +7052,89 @@
 	{accountLabel}
 />
 
-<ComposerSettingsSheet
-	bind:open={composerSettingsOpen}
-	workspaceId={selectedWorkspaceId}
-	{publicationId}
-	{reviewState}
-	prepareReview={prepareClientReview}
-	onReviewChanged={applyClientReview}
-	bind:reviewRequested={clientReviewRequested}
-	sourcePlatforms={[
-		...new Set(selectedAccounts.map((account) => getPlatformKey(account.platform)))
-	]}
-	bind:repostOverride
-	busy={isSaving || isSubmitting}
-	onRepostChange={scheduleAutoSave}
-	{onOpenVersionHistory}
-	{onCopyAsDraft}
-	{copyingDraft}
-/>
+{#if settingsSheetPart.component}
+	<settingsSheetPart.component
+		bind:open={composerSettingsOpen}
+		workspaceId={selectedWorkspaceId}
+		{publicationId}
+		{reviewState}
+		prepareReview={prepareClientReview}
+		onReviewChanged={applyClientReview}
+		bind:reviewRequested={clientReviewRequested}
+		sourcePlatforms={[
+			...new Set(selectedAccounts.map((account) => getPlatformKey(account.platform)))
+		]}
+		bind:repostOverride
+		busy={isSaving || isSubmitting}
+		onRepostChange={scheduleAutoSave}
+		{onOpenVersionHistory}
+		{onCopyAsDraft}
+		{copyingDraft}
+	/>
+{/if}
 
-<MediaPicker
-	bind:open={mediaPickerOpen}
-	workspaceId={selectedWorkspaceId}
-	currentSelection={mediaPickerInitialMode === 'meme'
-		? []
-		: posts[mediaPickerPostIndex]
-			? getEditorMediaIdsForPost(posts[mediaPickerPostIndex])
-			: []}
-	currentMediaMimeTypes={Object.fromEntries(composerMedia.mediaMimeTypes)}
-	maxSelection={composerMediaLimit}
-	multiple={composerMediaLimit > 1}
-	purpose={isThread ? 'thread_segment' : 'post_media'}
-	loadMemeEditor={() => import('./meme-generator.svelte')}
-	compactNavigation
-	autoConfirmUploads
-	initialMode={mediaPickerInitialMode}
-	memeInitialIdea={ai.mediaPickerMemeIdea}
-	memeInitialCandidate={ai.mediaPickerMemeCandidate}
-	memeInitialPreview={ai.mediaPickerMemePreview}
-	initialFiles={mediaPickerInitialFiles}
-	onInitialFilesConsumed={() => (mediaPickerInitialFiles = [])}
-	onConfirm={async (ids) => {
-		const postContext = posts[mediaPickerPostIndex]
-			? getEditorContentForPost(posts[mediaPickerPostIndex])
-			: '';
-		const previousIds = posts[mediaPickerPostIndex]
-			? getEditorMediaIdsForPost(posts[mediaPickerPostIndex])
-			: [];
-		if (mediaPickerInitialMode === 'meme' && ai.mediaPickerMemeCandidate) {
-			if (!(await ai.confirmPickerMeme(ids))) return false;
-			mediaPickerInitialMode = 'upload';
-			return true;
-		}
-		const addedIds = ids.filter((id) => !previousIds.includes(id));
-		const post = posts[mediaPickerPostIndex];
-		if (!post) return false;
-		const target = composerMedia.pasteMediaTargetForPost(post);
-		if (!target) return false;
-		const authoredContext = composerMedia.imagePreparationContext;
-		const preparedAdded = await composerMedia.prepareNewImageIds(addedIds, target.workspaceId);
-		if (
-			!preparedAdded ||
-			authoredContext !== composerMedia.imagePreparationContext ||
-			!arraysEqual(composerMedia.mediaIdsForPasteTarget(target), previousIds)
-		)
-			return false;
-		const preparedIds = ids.map((id) => {
-			const index = addedIds.indexOf(id);
-			return index < 0 ? id : preparedAdded[index];
-		});
-		composerMedia.setPasteTargetMediaIds(target, preparedIds);
-		void composerMedia.generateMissingMediaAltText(
-			preparedIds.filter((id) => !previousIds.includes(id)),
-			postContext
-		);
-	}}
-	onCreate={editorHandoff.openImageEditorFromComposer}
-	onCreateTemplate={editorHandoff.openTemplateEditorFromComposer}
-	onCreateVideo={editorHandoff.openVideoEditorFromComposer}
-/>
+{#if mediaPickerPart.component}
+	<mediaPickerPart.component
+		bind:open={mediaPickerOpen}
+		workspaceId={selectedWorkspaceId}
+		currentSelection={mediaPickerInitialMode === 'meme'
+			? []
+			: posts[mediaPickerPostIndex]
+				? getEditorMediaIdsForPost(posts[mediaPickerPostIndex])
+				: []}
+		currentMediaMimeTypes={Object.fromEntries(composerMedia.mediaMimeTypes)}
+		maxSelection={composerMediaLimit}
+		multiple={composerMediaLimit > 1}
+		purpose={isThread ? 'thread_segment' : 'post_media'}
+		loadMemeEditor={() => import('./meme-generator.svelte')}
+		compactNavigation
+		autoConfirmUploads
+		initialMode={mediaPickerInitialMode}
+		memeInitialIdea={ai.mediaPickerMemeIdea}
+		memeInitialCandidate={ai.mediaPickerMemeCandidate}
+		memeInitialPreview={ai.mediaPickerMemePreview}
+		initialFiles={mediaPickerInitialFiles}
+		onInitialFilesConsumed={() => (mediaPickerInitialFiles = [])}
+		onConfirm={async (ids) => {
+			const postContext = posts[mediaPickerPostIndex]
+				? getEditorContentForPost(posts[mediaPickerPostIndex])
+				: '';
+			const previousIds = posts[mediaPickerPostIndex]
+				? getEditorMediaIdsForPost(posts[mediaPickerPostIndex])
+				: [];
+			if (mediaPickerInitialMode === 'meme' && ai.mediaPickerMemeCandidate) {
+				if (!(await ai.confirmPickerMeme(ids))) return false;
+				mediaPickerInitialMode = 'upload';
+				return true;
+			}
+			const addedIds = ids.filter((id) => !previousIds.includes(id));
+			const post = posts[mediaPickerPostIndex];
+			if (!post) return false;
+			const target = composerMedia.pasteMediaTargetForPost(post);
+			if (!target) return false;
+			const authoredContext = composerMedia.imagePreparationContext;
+			const preparedAdded = await composerMedia.prepareNewImageIds(addedIds, target.workspaceId);
+			if (
+				!preparedAdded ||
+				authoredContext !== composerMedia.imagePreparationContext ||
+				!arraysEqual(composerMedia.mediaIdsForPasteTarget(target), previousIds)
+			)
+				return false;
+			const preparedIds = ids.map((id) => {
+				const index = addedIds.indexOf(id);
+				return index < 0 ? id : preparedAdded[index];
+			});
+			composerMedia.setPasteTargetMediaIds(target, preparedIds);
+			void composerMedia.generateMissingMediaAltText(
+				preparedIds.filter((id) => !previousIds.includes(id)),
+				postContext
+			);
+		}}
+		onCreate={editorHandoff.openImageEditorFromComposer}
+		onCreateTemplate={editorHandoff.openTemplateEditorFromComposer}
+		onCreateVideo={editorHandoff.openVideoEditorFromComposer}
+	/>
+{/if}
 
 {#if settingsDialogOpen}
 	{#await import('./destination-settings-dialog.svelte') then { default: DestinationSettingsDialog }}

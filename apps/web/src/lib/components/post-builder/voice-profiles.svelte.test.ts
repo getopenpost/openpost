@@ -77,7 +77,7 @@ it('keeps unsaved edits in a second voice when the first save finishes', async (
 	}));
 	await editFounder();
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await page.getByRole('button', { name: 'All voices' }).click();
+	await page.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.getByRole('button', { name: /Team/ }).click();
 	const name = page.getByLabelText('Name', { exact: true });
 	await name.fill('Team draft');

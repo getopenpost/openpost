@@ -72,6 +72,8 @@
 	let current = $state.raw<Editor>();
 	let editorVersion = 0;
 	let interrupted = $state('');
+	/** Dismissing hides the offer. Forgetting the note here would leave its action nothing to open. */
+	let resumeHidden = $state(false);
 	const savedDraft = $derived(
 		interrupted && notes.find((note) => note.id === interrupted && !note.publication_id)
 	);
@@ -302,7 +304,10 @@
 			} else {
 				if (capture === text) capture = '';
 				if (startedAt === editorVersion) open(saved, 'draft');
-				else interrupted = saved.id;
+				else {
+					interrupted = saved.id;
+					resumeHidden = false;
+				}
 			}
 		} catch (cause) {
 			failure = toUserMessage(cause, m.scratchpad_failed());
@@ -449,12 +454,12 @@
 				>{/snippet}
 		</InlineNotice>
 	{/if}
-	{#if savedDraft}
+	{#if savedDraft && !resumeHidden}
 		{@const draft = savedDraft}
 		<AppToast
 			message={m.scratchpad_saved_draft()}
 			persistent
-			onDismiss={() => (interrupted = '')}
+			onDismiss={() => (resumeHidden = true)}
 			actionLabel={m.sidebar_resume_draft_action()}
 			onAction={() => void select(draft, 'draft')}
 		/>

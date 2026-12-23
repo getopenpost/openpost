@@ -56,6 +56,7 @@ test("Workspace comment labels stay optional and suspected spam can be restored"
  INSERT INTO engagement_comment_triage(workspace_id,engagement_item_id,content_fingerprint,intent,needs_reply,suspected_spam) VALUES
  ('${ws}','${lead}','a','lead',true,false),('${ws}','${spam}','b','other',false,true);
  `);
+  await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/inbox/engagement");
   const row = (id: string) => page.locator(`[data-inbox-row="${id}"]`);
   const conversation = page.locator("[data-inbox-conversation]");

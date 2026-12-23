@@ -61,10 +61,22 @@ test.describe("inbox bulk read", () => {
     await authenticatePage(page, token);
     let read = false;
     let attempts = 0;
+    const comment = {
+      id: randomUUID(),
+      workspace_id: workspace.id,
+      social_account_id: randomUUID(),
+      platform: "bluesky",
+      kind: "comment",
+      body: "One of 137",
+      author_name: "Marta",
+      last_seen_at: "2026-10-01T09:00:00Z",
+    };
     await page.route("**/api/v1/accounts?**", (route) => route.fulfill({ json: [] }));
     await page.route("**/api/v1/account-features?**", (route) => route.fulfill({ json: [] }));
     await page.route("**/api/v1/engagement?**", (route) =>
-      route.fulfill({ json: { items: [], total: read ? 0 : 137, sync_states: [] } }),
+      route.fulfill({
+        json: { items: read ? [] : [comment], total: read ? 0 : 137, sync_states: [] },
+      }),
     );
     await page.route("**/api/v1/engagement/read", async (route) => {
       expect(route.request().postDataJSON()).toMatchObject({
@@ -101,6 +113,38 @@ test.describe("inbox bulk read", () => {
     expect(attempts).toBe(2);
     expect(errors).toEqual([]);
   });
+});
+
+test("a reply that was not sent keeps its words after a reload", async ({ page, request }) => {
+  const { token } = await registerUser(request, `kept-reply-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, "Kept replies");
+  const account = randomUUID();
+  const comment = randomUUID();
+  execute(`
+    INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES('${account}','${workspace.id}','${account}','bluesky','did:plc:kept','studio.bsky.social','\\x00',true);
+    INSERT INTO account_features(social_account_id,workspace_id,feature,enabled,decided_at) VALUES('${account}','${workspace.id}','engagement',true,CURRENT_TIMESTAMP);
+    INSERT INTO engagement_items(id,workspace_id,social_account_id,platform,remote_id,kind,body,author_name,can_reply,last_seen_at) VALUES('${comment}','${workspace.id}','${account}','bluesky','${comment}','comment','Can I reserve the green one?','Clara',true,CURRENT_TIMESTAMP);
+  `);
+  await authenticatePage(page, token);
+  await page.route("**/api/v1/engagement/refresh", (route) =>
+    route.fulfill({ json: { status: "queued", queued: 0, job_ids: [] } }),
+  );
+  await page.route(`**/api/v1/engagement/${comment}/actions`, (route) =>
+    route.fulfill({ status: 503, json: { detail: "Unavailable" } }),
+  );
+  await page.goto("/inbox/engagement");
+  const row = page.locator(`[data-inbox-row="${comment}"]`);
+  const reply = page
+    .locator("[data-inbox-conversation]")
+    .getByRole("textbox", { name: "Write a reply…", exact: true });
+  await row.click();
+  await reply.fill("Yes, it is yours until Friday.");
+  await page.getByRole("button", { name: "Send reply", exact: true }).click();
+  await expect(row).toContainText("Not sent");
+  await page.reload();
+  await expect(row).toContainText("Not sent");
+  await row.click();
+  await expect(reply).toHaveValue("Yes, it is yours until Friday.");
 });
 
 test.describe("inbox mentions and reviews", () => {
@@ -160,7 +204,7 @@ test.describe("inbox mentions and reviews", () => {
     await reviewRow.click();
     await expect(conversation.getByRole("heading", { name: "Anonymous reviewer" })).toBeVisible();
     await expect(conversation.getByText("Rating without written feedback")).toBeVisible();
-    await expect(conversation.getByText("Rating: 5/5")).toBeAttached();
+    await expect(conversation.getByRole("img", { name: "Rating: 5/5" })).toBeVisible();
     await expect(conversation.getByText("Google moderation: Pending review")).toBeVisible();
     const navigation = page.getByTestId("communications-navigation");
     const mentions = navigation.getByRole("link", { name: "Mentions", exact: true });

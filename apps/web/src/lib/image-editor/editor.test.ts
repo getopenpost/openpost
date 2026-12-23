@@ -178,6 +178,61 @@ describe('OpenPost Image Editor editor layer interactions', () => {
 		]);
 	});
 
+	it('toggles bold across text layers as one undo step and leaves locked text alone', () => {
+		const editor = new ImageEditorController();
+		editor.load(response());
+		const first = editor.addText('First');
+		const second = editor.addText('Second');
+		const locked = editor.addText('Locked');
+		editor.updateLayer(locked, { locked: true });
+		const weights = () =>
+			[first, second, locked].map(
+				(id) => editor.activePage!.layers.find((item) => item.id === id)!.text!.font_weight
+			);
+		expect(weights()).toEqual([700, 700, 700]);
+
+		editor.selectedLayerIDs = [first, second, locked];
+		editor.toggleTextStyle('bold');
+		expect(weights()).toEqual([400, 400, 700]);
+		editor.undo();
+		expect(weights()).toEqual([700, 700, 700]);
+	});
+
+	it('styles only the selected words', () => {
+		const editor = new ImageEditorController();
+		editor.load(response());
+		const id = editor.addText('Winter sale');
+		editor.selectedLayerIDs = [id];
+		editor.setTextRange(id, 7, 11);
+		editor.toggleTextStyle('italic');
+		const text = editor.activePage!.layers.find((item) => item.id === id)!.text!;
+		expect(text.font_style).toBe('normal');
+		expect(text.runs).toEqual([
+			expect.objectContaining({ start: 7, end: 11, font_style: 'italic' })
+		]);
+		// The headline is bold already, so Bold makes the selected words regular.
+		editor.toggleTextStyle('bold');
+		expect(editor.activePage!.layers.find((item) => item.id === id)!.text!.runs).toEqual([
+			{ start: 7, end: 11, font_style: 'italic', font_weight: 400 }
+		]);
+	});
+
+	it('steps zoom through round levels and stops at the limits', () => {
+		const editor = new ImageEditorController();
+		editor.load(response());
+		editor.zoom = 0.68;
+		editor.stepZoom(1);
+		expect(editor.zoom).toBe(0.75);
+		editor.stepZoom(-1);
+		expect(editor.zoom).toBe(0.67);
+		editor.zoom = 4;
+		editor.stepZoom(1);
+		expect(editor.zoom).toBe(4);
+		editor.zoom = 0.1;
+		editor.stepZoom(-1);
+		expect(editor.zoom).toBe(0.1);
+	});
+
 	it('aligns one layer to the page and several layers to their shared bounds', () => {
 		const editor = new ImageEditorController();
 		editor.load(response());

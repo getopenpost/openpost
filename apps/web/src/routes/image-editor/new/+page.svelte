@@ -331,6 +331,30 @@
 </svelte:head>
 
 <div class="image-editor-theme min-h-dvh bg-background">
+	{#snippet savedDesigns()}
+		{#if recentDesigns.length > 0}
+			<section class="mt-10" aria-labelledby="recent-designs-heading">
+				<SectionHeading level={2} size="section" id="recent-designs-heading" class="mb-3">
+					{m.common_your_designs()}
+				</SectionHeading>
+				<div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+					{#each recentDesigns as design (design.id)}
+						<ImageEditorDesignCard
+							href={designPath(design.id)}
+							title={design.title}
+							storage="cloud"
+							pageCount={design.page_count}
+							width={design.width_px}
+							height={design.height_px}
+							updatedAt={design.updated_at}
+							previewMediaID={design.cover_preview_media_id}
+						/>
+					{/each}
+				</div>
+			</section>
+		{/if}
+	{/snippet}
+
 	<EditorStart title={m.editor_start_image_title()}>
 		{#snippet back()}
 			<Button variant="ghost" size="sm" class="text-foreground" onclick={goBack}>
@@ -416,32 +440,11 @@
 				/>
 			{/if}
 
-			{#if recentDesigns.length > 0}
-				<section class="mb-10" aria-labelledby="recent-designs-heading">
-					<SectionHeading level={2} size="section" id="recent-designs-heading" class="mb-3">
-						{m.common_your_designs()}
-					</SectionHeading>
-					<div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-						{#each recentDesigns as design (design.id)}
-							<ImageEditorDesignCard
-								href={designPath(design.id)}
-								title={design.title}
-								storage="cloud"
-								pageCount={design.page_count}
-								width={design.width_px}
-								height={design.height_px}
-								updatedAt={design.updated_at}
-								previewMediaID={design.cover_preview_media_id}
-							/>
-						{/each}
-					</div>
-				</section>
-			{/if}
-
 			<ImageEditorStartSections
 				{presets}
 				templates={starterTemplates}
 				{workspaceTemplates}
+				recent={savedDesigns}
 				{creating}
 				onPreset={(preset) => void createPreset(preset.key)}
 				onCustom={(width, height) => void createPreset('custom', width, height)}

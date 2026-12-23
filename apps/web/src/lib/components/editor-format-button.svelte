@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type { HTMLButtonAttributes } from 'svelte/elements';
 	let {
 		label,
 		width,
@@ -12,7 +13,8 @@
 		custom = false,
 		disabled = false,
 		busy = false,
-		onclick
+		onclick,
+		...rest
 	}: {
 		label: string;
 		width: number;
@@ -22,8 +24,11 @@
 		custom?: boolean;
 		disabled?: boolean;
 		busy?: boolean;
-		onclick: () => void;
-	} = $props();
+		onclick?: HTMLButtonAttributes['onclick'];
+	} & Pick<
+		HTMLButtonAttributes,
+		'id' | 'aria-expanded' | 'aria-haspopup' | 'aria-controls'
+	> = $props();
 
 	function greatestCommonDivisor(left: number, right: number): number {
 		return right === 0 ? left : greatestCommonDivisor(right, left % right);
@@ -40,6 +45,7 @@
 </script>
 
 <button
+	{...rest}
 	type="button"
 	{onclick}
 	{disabled}

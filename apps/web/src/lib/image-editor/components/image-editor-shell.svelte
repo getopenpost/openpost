@@ -124,6 +124,7 @@
 	import {
 		imageEditorCommand,
 		imageEditorCommandForKeyboardEvent,
+		isImageEditorTextCommand,
 		imageEditorCommandsForCategory,
 		imageEditorCommandsForCompactMenu,
 		imageEditorCommandsForMobileGroup,
@@ -1723,7 +1724,17 @@
 	}
 
 	function handleShortcut(event: KeyboardEvent): void {
-		if (event.defaultPrevented || overlayWasOpen || editableTarget(event.target)) return;
+		if (event.defaultPrevented || overlayWasOpen) return;
+		if (editableTarget(event.target)) {
+			// Bold, italic and underline belong to the text being typed; other fields keep their keys.
+			if (!(event.target instanceof HTMLTextAreaElement)) return;
+			const textCommand = imageEditorCommandForKeyboardEvent(event);
+			if (!textCommand || !isImageEditorTextCommand(textCommand) || !commandEnabled(textCommand))
+				return;
+			event.preventDefault();
+			executeEditorCommand(textCommand);
+			return;
+		}
 		const key = event.key.toLowerCase();
 		if (
 			editor.pixelSelection &&
@@ -1830,6 +1841,11 @@
 			else if (editor.pixelSelection) pixelSelectionActions?.delete();
 			else editor.deleteSelected();
 		},
+		text_bold: () => editor.toggleTextStyle('bold'),
+		text_italic: () => editor.toggleTextStyle('italic'),
+		text_underline: () => editor.toggleTextStyle('underline'),
+		zoom_in: () => editor.stepZoom(1),
+		zoom_out: () => editor.stepZoom(-1),
 		fit_canvas: () => editor.fitZoom(),
 		zoom_100: () => (editor.zoom = 1),
 		focus_canvas: () => (focusedCanvas = !focusedCanvas),
@@ -1941,6 +1957,11 @@
 			);
 		}
 		if (availability === 'image_selection') return Boolean(selectedImage);
+		if (availability === 'text_selection')
+			return (
+				editor.canEdit &&
+				editor.selectedLayers.some((layer) => layer.text && !editor.isLayerLocked(layer.id))
+			);
 		if (availability === 'project_idle') return !projectBusy;
 		if (availability === 'guides') {
 			return Boolean(
@@ -1974,6 +1995,7 @@
 		if (availability === 'clipboard') return m.image_editor_clipboard_empty();
 		if (availability === 'crop_target') return m.image_editor_crop_requires_image();
 		if (availability === 'image_selection') return m.image_editor_command_requires_image_layer();
+		if (availability === 'text_selection') return m.image_editor_command_requires_text_layer();
 		if (availability === 'project_idle') return m.image_editor_project_busy_explanation();
 		if (availability === 'guides') return m.image_editor_no_guides_to_clear();
 		if (!editor.canEdit) return readOnlyReason || m.image_editor_read_only();
@@ -2049,6 +2071,11 @@
 		cut: m.common_cut,
 		paste: m.common_paste,
 		delete: m.common_delete,
+		text_bold: m.common_bold,
+		text_italic: m.common_italic,
+		text_underline: m.video_editor_text_underline,
+		zoom_in: m.common_zoom_in,
+		zoom_out: m.common_zoom_out,
 		fit_canvas: m.image_editor_fit_canvas,
 		zoom_100: m.common_zoom_to_100,
 		focus_canvas: m.image_editor_focused_canvas,
@@ -3278,7 +3305,7 @@
 					variant="ghost"
 					size="icon-xs"
 					class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
-					onclick={() => (editor.zoom = Math.max(0.1, editor.zoom - 0.1))}
+					onclick={() => editor.stepZoom(-1)}
 					aria-label={m.common_zoom_out()}><ThemeIcon role="remove" /></Button
 				>
 				<Button
@@ -3294,7 +3321,7 @@
 					variant="ghost"
 					size="icon-xs"
 					class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
-					onclick={() => (editor.zoom = Math.min(4, editor.zoom + 0.1))}
+					onclick={() => editor.stepZoom(1)}
 					aria-label={m.common_zoom_in()}><ThemeIcon role="add" /></Button
 				>
 			</div>

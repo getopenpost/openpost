@@ -2617,7 +2617,6 @@
 	"compose_image_fit_failed": "تعذرت ملاءمة هذه الصورة ضمن حدود الشبكة. اختر صورة أخرى أو عدّلها أولًا.",
 	"common_preparing_image": "جارٍ تجهيز الصورة…",
 	"compose_image_fit_success": "تمت ملاءمة الصورة لهذا الحساب. تم الاحتفاظ بالأصل.",
-	"compose_image_optimized": "تم تحسين الصورة دون فقدان الجودة. تم الاحتفاظ بالأصل.",
 	"compose_image_original": "استخدام الصورة الأصلية {number}",
 	"compose_image_size_limit": "حجم الصورة {size}؛ والحد الأقصى {limit}. غيّر حجمها أو استبدلها لهذا الحساب.",
 	"compose_edit_media": "تعديل الوسائط",

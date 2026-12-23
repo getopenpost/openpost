@@ -2611,7 +2611,6 @@
 	"compose_image_fit_failed": "Impossibile adattare questa immagine ai limiti della rete. Scegli un’altra immagine o modificala prima.",
 	"common_preparing_image": "Preparazione dell’immagine…",
 	"compose_image_fit_success": "Immagine adattata per questo account. Originale conservato.",
-	"compose_image_optimized": "Immagine ottimizzata senza perdita di qualità. Originale conservato.",
 	"compose_image_original": "Usa immagine originale {number}",
 	"compose_image_size_limit": "L’immagine occupa {size}; il massimo è {limit}. Ridimensionala o sostituiscila per questo account.",
 	"compose_edit_media": "Modifica contenuti multimediali",

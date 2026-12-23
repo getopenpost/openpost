@@ -67,11 +67,38 @@ beforeEach(() => {
 it('forgets the image preparation notice when the composer clears its media', () => {
 	const cleanup = $effect.root(() => {
 		const media = new ComposerMedia({} as Host);
-		media.imagePreparationNotice = 'Image optimized without quality loss. Original kept.';
+		media.imagePreparationNotice = 'Image fitted for this account. Original kept.';
 		media.clearMetadata();
 		expect(media.imagePreparationNotice).toBe('');
 	});
 	cleanup();
+});
+
+it('mentions a prepared image only when its quality changed', async () => {
+	const optimized = { data: { optimized: true, media: { id: 'same', size: 1000 } } };
+	const fitted = { data: { media: { id: 'smaller', size: 900 } } };
+	post.mockImplementation((path: string) =>
+		Promise.resolve({
+			...(path.endsWith('/optimize-image') ? optimized : fitted),
+			response: new Response()
+		} as never)
+	);
+	const { host, media } = setup();
+	media.mediaMimeTypes = new Map([['big', 'image/png']]);
+
+	expect(await media.prepareNewImageIds(['big'], 'ws')).toEqual(['same']);
+	expect(media.imagePreparationNotice).toBe('');
+
+	await media.autoFitNext();
+	expect(host.getVariantMediaIds('bsky', 'p1')).toEqual(['same']);
+	expect(media.imagePreparationNotice).toBe('');
+
+	const second = setup();
+	second.media.mediaMimeTypes = new Map([['big', 'image/png']]);
+	second.resolvedCapabilities.bsky.media = { max_image_size_bytes: 950 };
+	await second.media.autoFitNext();
+	expect(second.host.getVariantMediaIds('bsky', 'p1')).toEqual(['smaller']);
+	expect(second.media.imagePreparationNotice).not.toBe('');
 });
 
 it('fits an oversized image for its account once, without user interaction', async () => {

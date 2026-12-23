@@ -3,6 +3,7 @@ import type {
 	PCMChunk,
 	TranscriptionQuantization
 } from '@openpost/editor-shared/transcript';
+import { DETECT_LANGUAGE } from '@openpost/editor-shared/transcript';
 import { installTranscriptionWorker, postMain } from './transcription-worker';
 
 import {
@@ -12,7 +13,8 @@ import {
 import { joinTranscriptWords } from '../transcript-text';
 import { resolveWhisperWordTimings, type RawWhisperWord } from '../lib/whisper-word-timings';
 import { getWhisperWebGpuBatchSize } from '../lib/whisper-runtime-options';
-import { env, pipeline } from '@huggingface/transformers';
+import { likeliestLanguage } from '../lib/spoken-language';
+import { env, pipeline, Tensor } from '@huggingface/transformers';
 
 const logger = console;
 
@@ -38,10 +40,18 @@ type WhisperPipelineResult = {
 	chunks?: RawWhisperWord[];
 };
 
-type ASRPipeline = (
+type ASRPipeline = ((
 	input: Float32Array,
 	options: WhisperPipelineOptions
-) => Promise<WhisperPipelineResult>;
+) => Promise<WhisperPipelineResult>) & {
+	processor: (samples: Float32Array) => Promise<{ input_features: Tensor }>;
+	model: ((inputs: {
+		input_features: Tensor;
+		decoder_input_ids: Tensor;
+	}) => Promise<{ logits: Tensor }>) & {
+		generation_config: { decoder_start_token_id: number; lang_to_id: Record<string, number> };
+	};
+};
 
 interface ProgressInfo {
 	status?: string;
@@ -192,7 +202,7 @@ async function initPipeline(
 					sampling_rate: 16_000,
 					task: WHISPER_TASK
 				};
-				if (language) {
+				if (language && language !== DETECT_LANGUAGE) {
 					warmupOptions.language = language;
 				}
 				await asrPipeline(new Float32Array(1_600), warmupOptions);
@@ -207,8 +217,26 @@ async function initPipeline(
 	}
 }
 
+/** Asks the model which language the first half minute is in. */
+async function detectLanguage(asr: ASRPipeline, samples: Float32Array): Promise<string> {
+	const { input_features } = await asr.processor(
+		samples.subarray(0, WHISPER_CHUNK_SECONDS * 16_000)
+	);
+	const { decoder_start_token_id: start, lang_to_id } = asr.model.generation_config;
+	const { logits } = await asr.model({
+		input_features,
+		decoder_input_ids: new Tensor('int64', [BigInt(start)], [1, 1])
+	});
+	// SAFETY: this model's logits are float32, the only type its ONNX files export.
+	return likeliestLanguage(logits.data as Float32Array, lang_to_id, navigator.languages);
+}
+
 async function transcribeChunk(chunk: PCMChunk): Promise<EngineTranscriptWord[]> {
 	if (!asrPipeline) throw new Error('Whisper is not ready');
+	if (language === DETECT_LANGUAGE) {
+		language = await detectLanguage(asrPipeline, chunk.samples);
+		postMain({ type: 'runtime', info: { language } });
+	}
 	const pipelineOptions: WhisperPipelineOptions = {
 		sampling_rate: 16_000,
 		return_timestamps: 'word',

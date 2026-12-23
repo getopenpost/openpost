@@ -40,7 +40,12 @@ export interface TranscribeProgress {
 export interface TranscribeRuntimeInfo {
 	backend?: 'webgpu' | 'wasm';
 	estimatedBytes?: number;
+	/** The language heard, when the caller asked for `DETECT_LANGUAGE`. */
+	language?: string;
 }
+
+/** Listen for the language first. Without a language, Whisper assumes English. */
+export const DETECT_LANGUAGE = 'detect';
 
 export interface TranscribeOptions {
 	model?: TranscriptionModel;

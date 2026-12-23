@@ -120,7 +120,9 @@ async function run(
 		port.postMessage(chunk, [chunk.samples.buffer]);
 	}, duration);
 
-	if (isAc3AudioCodec(audioTrack.codec)) {
+	// MediaBunny reads PCM by itself, so a WAV file works in browsers without WebCodecs.
+	const plainPcm = !globalThis.AudioDecoder && audioTrack.codec?.startsWith('pcm-');
+	if (plainPcm || isAc3AudioCodec(audioTrack.codec)) {
 		try {
 			await ensureAc3DecoderForCodec(audioTrack.codec);
 			let lastDecodePct = -1;

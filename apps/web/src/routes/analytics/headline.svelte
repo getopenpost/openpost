@@ -59,7 +59,7 @@
 	const measures = $derived(
 		(
 			[
-				['visibility', m.analytics_visibility(), overview.summary.visibility],
+				['visibility', m.analytics_views(), overview.summary.visibility],
 				['engagement', m.analytics_summary_engagement(), overview.summary.engagement],
 				['followers', m.analytics_summary_followers(), overview.summary.followers]
 			] as const

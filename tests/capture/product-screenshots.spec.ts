@@ -408,7 +408,7 @@ test.describe("product screenshot capture", () => {
       await page.goto(`/analytics?workspace=${workspace.id}`);
       await expect(page.getByRole("heading", { name: "Analytics", level: 1 })).toBeVisible();
       await expect(page.getByTestId("analytics-tile-followers")).toContainText("6.9K");
-      const dailyViewsChart = page.getByRole("group", { name: "Visibility", exact: true });
+      const dailyViewsChart = page.getByRole("group", { name: "Views", exact: true });
       await expect(dailyViewsChart).toBeVisible();
       await expect(page.getByTestId("analytics-highlight").first()).toBeVisible();
       await capture(page, `analytics-${captureScheme}.png`, [

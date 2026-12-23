@@ -238,7 +238,7 @@ export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy
 			thisPeriod: m.analytics_this_period({}, options),
 			metrics: [
 				{
-					label: m.analytics_visibility({}, options),
+					label: m.analytics_views({}, options),
 					value: localizedCompactNumber(locale, 12_500),
 					trend: [12, 14, 11, 18, 16, 22, 19, 28, 24, 31, 26, 38, 30, 42]
 				},

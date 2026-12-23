@@ -203,7 +203,7 @@ export async function renderComposedStoryboard(
 			height: layout.cellHeight,
 			burnSubtitles: true
 		});
-	await loadTextFonts(project.timeline?.items ?? []);
+	await loadTextFonts(project);
 	const failed: Array<{ frame: number; reason: string }> = [];
 	let renderer = createRenderer();
 	try {

@@ -13,31 +13,21 @@ import type {
 } from './render-export';
 import { saveRenderedExportArtifact } from './persist-rendered-export';
 import { planExport } from '../export/export-plan';
+import { pageFontFaces } from '../typography/text-fonts.svelte';
+import {
+	encodeSegmentsInWorkers,
+	segmentWorkerCount,
+	type OpenSegmentWorker,
+	type VideoSegmentEncoder
+} from './render-segments';
 import type {
 	RenderExportWorkerRequest,
 	RenderExportWorkerResponse,
-	WorkerAudioExportOptions,
 	WorkerImageSequenceExportOptions,
-	WorkerVideoExportOptions
+	WorkerRenderStartBase
 } from './render-export-worker.types';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { ImageSequenceExportOptions, ImageSequenceResult } from './image-sequence-export';
-
-interface RenderExecutionOutcome {
-	artifact: RenderedExportArtifact;
-	thread: 'worker' | 'main-thread';
-	/** Why the export left the worker. The artifact says which export path ran. */
-	threadFallbackReason?: string;
-}
-
-interface RenderExecutionJob {
-	mode: 'video' | 'audio';
-	project: Project;
-	videoOptions?: WorkerVideoExportOptions;
-	audioOptions?: WorkerAudioExportOptions;
-	signal?: AbortSignal;
-	onProgress?: (progress: RenderExportProgress) => void;
-}
 
 export interface ImageSequenceExecutionJob {
 	project: Project;
@@ -65,14 +55,6 @@ export interface RenderExecutionDependencies {
 		projectId: string
 	) => FileSystemDirectoryHandle | null | Promise<FileSystemDirectoryHandle | null>;
 	media: () => MediaMetadata[];
-	renderVideoMain: (
-		project: Project,
-		options?: RenderExportOptions
-	) => Promise<RenderedExportArtifact>;
-	renderAudioMain: (
-		project: Project,
-		options: AudioExportOptions
-	) => Promise<RenderedExportArtifact>;
 	renderImageSequenceMain: (
 		project: Project,
 		options: ImageSequenceExportOptions
@@ -85,10 +67,6 @@ const defaultDependencies: RenderExecutionDependencies = {
 		new Worker(new URL('./render-export.worker.ts', import.meta.url), { type: 'module' }),
 	workspaceRoot: exportStorageRoot,
 	media: () => mediaPool.mediaList,
-	renderVideoMain: async (project, options) =>
-		(await import('./render-export')).renderMultiTrackVideoArtifact(project, options),
-	renderAudioMain: async (project, options) =>
-		(await import('./render-export')).renderTimelineAudioArtifact(project, options),
 	renderImageSequenceMain: async (project, options) => {
 		const { renderImageSequenceToWorkspace } = await import('./image-sequence-export');
 		return renderImageSequenceToWorkspace(project, options);
@@ -114,147 +92,89 @@ function fallbackReason(error: Error | string): string | null {
 		: null;
 }
 
-async function renderInWorker(
-	job: RenderExecutionJob,
+function startMessage(
+	requestId: string,
+	project: Project,
+	workspaceRoot: FileSystemDirectoryHandle,
 	dependencies: RenderExecutionDependencies
-): Promise<RenderedExportArtifact> {
-	if (!dependencies.workerAvailable()) {
-		return Promise.reject(new Error('WORKER_UNAVAILABLE:worker-api'));
-	}
-	const workspaceRoot = await dependencies.workspaceRoot(job.project.id);
-	if (!workspaceRoot) {
-		return Promise.reject(new Error('WORKER_UNAVAILABLE:workspace-root'));
-	}
-	if (job.signal?.aborted) return Promise.reject(abortError('Render cancelled'));
+): WorkerRenderStartBase {
+	return {
+		type: 'start',
+		requestId,
+		project,
+		media: dependencies.media().map(cloneMedia),
+		fonts: pageFontFaces(),
+		workspaceRoot,
+		profiling: isProfilingEnabled()
+	};
+}
 
-	return new Promise<RenderedExportArtifact>((resolve, reject) => {
-		let worker: RenderWorkerPort;
-		try {
-			worker = dependencies.createWorker();
-		} catch (error) {
-			reject(new Error(`WORKER_UNAVAILABLE:create:${String(error)}`));
-			return;
-		}
+function createRenderWorker(dependencies: RenderExecutionDependencies): RenderWorkerPort {
+	try {
+		return dependencies.createWorker();
+	} catch (error) {
+		throw new Error(`WORKER_UNAVAILABLE:create:${String(error)}`);
+	}
+}
+
+function segmentWorkerOpener(
+	workspaceRoot: FileSystemDirectoryHandle,
+	dependencies: RenderExecutionDependencies
+): OpenSegmentWorker {
+	return (job, onEvent) => {
+		const worker = createRenderWorker(dependencies);
 		const requestId = crypto.randomUUID();
-		let settled = false;
-		const cleanup = (): void => {
-			job.signal?.removeEventListener('abort', onAbort);
-			worker.removeEventListener('message', onMessage);
-			worker.removeEventListener('messageerror', onMessageError);
-			worker.removeEventListener('error', onError);
-			worker.terminate();
-		};
-		const finish = (fn: () => void): void => {
-			if (settled) return;
-			settled = true;
-			cleanup();
-			fn();
-		};
-		const onAbort = (): void => {
-			try {
-				worker.postMessage({ type: 'cancel', requestId } satisfies RenderExportWorkerRequest);
-			} catch {
-				// Termination below is the authoritative cancellation path.
-			} finally {
-				finish(() => reject(abortError('Render cancelled')));
-			}
-		};
-		const onMessage = (event: Event): void => {
+		const fail = (error: string): void => onEvent({ type: 'error', error });
+		worker.addEventListener('message', (event) => {
 			if (!(event instanceof MessageEvent)) return;
 			const response: RenderExportWorkerResponse = event.data;
 			if (response.requestId !== requestId) return;
 			switch (response.type) {
-				case 'progress':
-					job.onProgress?.(response.progress);
-					break;
-				case 'complete':
-					finish(() => resolve(response.artifact));
-					break;
-				case 'cancelled':
-					finish(() => reject(abortError('Render cancelled')));
-					break;
+				case 'segment-ready':
+				case 'segment-frame':
+				case 'segment-encoded':
 				case 'error':
-					finish(() => reject(new Error(response.error)));
-					break;
+					onEvent(response);
 			}
-		};
-		const onError = (event: Event): void => {
-			const message = event instanceof ErrorEvent ? event.message : 'unknown worker error';
-			finish(() => reject(new Error(`WORKER_RUNTIME_ERROR:${message}`)));
-		};
-		const onMessageError = (): void => {
-			finish(() => reject(new Error('WORKER_RUNTIME_ERROR:message-deserialization')));
-		};
-		worker.addEventListener('message', onMessage);
-		worker.addEventListener('messageerror', onMessageError);
-		worker.addEventListener('error', onError);
-		job.signal?.addEventListener('abort', onAbort, { once: true });
-
-		const common = {
-			type: 'start' as const,
-			requestId,
-			project: job.project,
-			media: dependencies.media().map(cloneMedia),
-			workspaceRoot,
-			profiling: isProfilingEnabled()
-		};
-		const request: RenderExportWorkerRequest =
-			job.mode === 'video'
-				? { ...common, mode: 'video', options: job.videoOptions ?? {} }
-				: {
-						...common,
-						mode: 'audio',
-						options: job.audioOptions ?? { format: 'wav' }
-					};
+		});
+		worker.addEventListener('messageerror', () =>
+			fail('WORKER_RUNTIME_ERROR:message-deserialization')
+		);
+		worker.addEventListener('error', (event) =>
+			fail(
+				`WORKER_RUNTIME_ERROR:${event instanceof ErrorEvent ? event.message : 'unknown worker error'}`
+			)
+		);
 		try {
-			worker.postMessage(request);
-		} catch (error) {
-			finish(() => reject(new Error(`WORKER_MESSAGE_ERROR:${String(error)}`)));
-		}
-	});
-}
-
-function renderOnMainThread(
-	job: RenderExecutionJob,
-	dependencies: RenderExecutionDependencies
-): Promise<RenderedExportArtifact> {
-	return job.mode === 'video'
-		? dependencies.renderVideoMain(job.project, {
-				...(job.videoOptions ?? {}),
-				signal: job.signal,
-				onProgress: job.onProgress
-			})
-		: dependencies.renderAudioMain(job.project, {
-				...(job.audioOptions ?? { format: 'wav' }),
-				signal: job.signal,
-				onProgress: job.onProgress
+			worker.postMessage({
+				...startMessage(requestId, job.project, workspaceRoot, dependencies),
+				mode: 'video-segments',
+				settings: job.settings
 			});
+		} catch (error) {
+			worker.terminate();
+			throw new Error(`WORKER_MESSAGE_ERROR:${String(error)}`);
+		}
+		return {
+			encode: (segment) => worker.postMessage({ type: 'encode-segment', requestId, segment }),
+			terminate: () => worker.terminate()
+		};
+	};
 }
 
-async function renderExportArtifact(
-	job: RenderExecutionJob,
-	dependencies: RenderExecutionDependencies = defaultDependencies
-): Promise<RenderExecutionOutcome> {
-	const finishProfile = startProfileSpan('Export', job.mode);
-	const plan = job.mode === 'video' ? job.videoOptions?.plan : job.audioOptions?.plan;
-	try {
-		if (plan && plan.kind !== 'render') {
-			// Packet copy is I/O-bound and finishes before a worker has loaded the renderer,
-			// and instant video mixes its audio with OfflineAudioContext, which workers lack.
-			return { artifact: await renderOnMainThread(job, dependencies), thread: 'main-thread' };
-		}
-		return { artifact: await renderInWorker(job, dependencies), thread: 'worker' };
-	} catch (cause) {
-		const error = cause instanceof Error ? cause : String(cause);
-		if (isAbortError(error)) throw error;
-		const reason = fallbackReason(error);
-		if (!reason) throw error;
-		if (job.signal?.aborted) throw abortError('Render cancelled');
-		const artifact = await renderOnMainThread(job, dependencies);
-		return { artifact, thread: 'main-thread', threadFallbackReason: reason };
-	} finally {
-		finishProfile?.();
-	}
+/** Several workers when the computer has the cores for them, so the page itself stays free. */
+async function workerSegmentEncoder(
+	projectId: string,
+	dependencies: RenderExecutionDependencies
+): Promise<VideoSegmentEncoder> {
+	if (!dependencies.workerAvailable()) throw new Error('WORKER_UNAVAILABLE:worker-api');
+	const workspaceRoot = await dependencies.workspaceRoot(projectId);
+	if (!workspaceRoot) throw new Error('WORKER_UNAVAILABLE:workspace-root');
+	// SAFETY: Chromium reports deviceMemory; elsewhere it is missing and only the cores count.
+	const { deviceMemory } = navigator as Navigator & { deviceMemory?: number };
+	const workers = segmentWorkerCount(navigator.hardwareConcurrency, deviceMemory);
+	const openWorker = segmentWorkerOpener(workspaceRoot, dependencies);
+	return (job) => encodeSegmentsInWorkers(job, workers, openWorker);
 }
 
 /** Render or copy the timeline as the export plan says. Callers without a plan get the preflight's. */
@@ -262,55 +182,68 @@ export async function renderVideoExport(
 	project: Project,
 	options: RenderExportOptions = {}
 ): Promise<RenderExportResult> {
-	const { signal, onProgress, ...videoOptions } = options;
+	const { signal } = options;
 	const plan =
-		videoOptions.plan ??
+		options.plan ??
 		(await planExport(
 			project,
 			{
-				format: videoOptions.format ?? 'webm',
-				codec: videoOptions.codec,
-				width: videoOptions.width,
-				height: videoOptions.height,
-				range: videoOptions.range,
-				subtitleMode:
-					videoOptions.subtitleMode ?? (videoOptions.burnSubtitles === false ? 'none' : 'burn')
+				format: options.format ?? 'webm',
+				codec: options.codec,
+				width: options.width,
+				height: options.height,
+				range: options.range,
+				subtitleMode: options.subtitleMode ?? (options.burnSubtitles === false ? 'none' : 'burn')
 			},
 			mediaPool.mediaList,
 			signal
 		));
-	const outcome = await renderExportArtifact({
-		mode: 'video',
-		project,
-		videoOptions: { ...videoOptions, plan },
-		signal,
-		onProgress
-	});
-	const saved = await saveRenderedExportArtifact(project.id, outcome.artifact);
-	return { ...saved, threadFallbackReason: outcome.threadFallbackReason };
+	const finishProfile = startProfileSpan('Export', 'video');
+	try {
+		const { renderMultiTrackVideoArtifact } = await import('./render-export');
+		const render = (encodeSegments?: VideoSegmentEncoder) =>
+			renderMultiTrackVideoArtifact(project, { ...options, plan, encodeSegments });
+		let artifact: RenderedExportArtifact;
+		let threadFallbackReason: string | undefined;
+		try {
+			// The page mixes the sound and writes the file; workers draw and encode the picture.
+			artifact = await render(await workerSegmentEncoder(project.id, defaultDependencies));
+		} catch (cause) {
+			const error = cause instanceof Error ? cause : String(cause);
+			const reason = isAbortError(error) ? null : fallbackReason(error);
+			if (!reason) throw cause;
+			throwIfAborted(signal, 'Render cancelled');
+			threadFallbackReason = reason;
+			artifact = await render();
+		}
+		const saved = await saveRenderedExportArtifact(project.id, artifact);
+		return { ...saved, threadFallbackReason };
+	} finally {
+		finishProfile?.();
+	}
 }
 
 export async function renderAudioExport(
 	project: Project,
 	options: AudioExportOptions
 ): Promise<RenderExportResult> {
-	const { signal, onProgress, ...audioOptions } = options;
 	const plan =
-		audioOptions.plan ??
+		options.plan ??
 		(await planExport(
 			project,
-			{ format: audioOptions.format, range: audioOptions.range },
+			{ format: options.format, range: options.range },
 			mediaPool.mediaList,
-			signal
+			options.signal
 		));
-	const outcome = await renderExportArtifact({
-		mode: 'audio',
-		project,
-		audioOptions: { ...audioOptions, plan },
-		signal,
-		onProgress
-	});
-	return saveRenderedExportArtifact(project.id, outcome.artifact);
+	const finishProfile = startProfileSpan('Export', 'audio');
+	try {
+		// Mixing needs OfflineAudioContext, which workers lack.
+		const { renderTimelineAudioArtifact } = await import('./render-export');
+		const artifact = await renderTimelineAudioArtifact(project, { ...options, plan });
+		return await saveRenderedExportArtifact(project.id, artifact);
+	} finally {
+		finishProfile?.();
+	}
 }
 
 export interface ImageSequenceExecutionOutcome {
@@ -334,12 +267,7 @@ async function renderImageSequenceInWorker(
 	const directoryDestination = isDirectoryDestination(job.destination) ? job.destination : null;
 	const isDirectoryHandle = directoryDestination !== null;
 	const useWorkspace = !isDirectoryHandle && job.destination !== 'zip';
-	let worker: RenderWorkerPort;
-	try {
-		worker = dependencies.createWorker();
-	} catch (error) {
-		throw new Error(`WORKER_UNAVAILABLE:create:${String(error)}`);
-	}
+	const worker = createRenderWorker(dependencies);
 	const imageSequence = await import('./image-sequence-export');
 	let workspaceAllocation: { dirName: string; dirSegments: string[] } | null = null;
 	let externalAllocation: {
@@ -528,9 +456,6 @@ async function renderImageSequenceInWorker(
 							failWithCleanup(error instanceof Error ? error : new Error(String(error)));
 						});
 					break;
-				case 'complete':
-					failWithCleanup(new Error('Unexpected complete for image sequence'));
-					break;
 				case 'cancelled':
 					failWithCleanup(abortError('Render cancelled'));
 					break;
@@ -551,13 +476,8 @@ async function renderImageSequenceInWorker(
 		worker.addEventListener('error', onError);
 		job.signal?.addEventListener('abort', onAbort, { once: true });
 		const request: RenderExportWorkerRequest = {
-			type: 'start',
-			requestId,
+			...startMessage(requestId, job.project, workspaceRoot, dependencies),
 			mode: 'image-sequence',
-			project: job.project,
-			media: dependencies.media().map(cloneMedia),
-			workspaceRoot,
-			profiling: isProfilingEnabled(),
 			options: job.options
 		};
 		if (job.signal?.aborted) {

@@ -1,10 +1,14 @@
 import { isAbortError } from '@openpost/editor-shared/abort';
 import { configureProfiling } from '#lib/performance/profiling.ts';
-import type { RenderExportProgress } from './render-export';
 import type {
 	RenderExportWorkerRequest,
-	RenderExportWorkerResponse
+	RenderExportWorkerResponse,
+	WorkerImageSequenceRenderStart,
+	WorkerRenderStartBase,
+	WorkerSequenceBatchFrame,
+	WorkerVideoSegmentsStart
 } from './render-export-worker.types';
+import type { VideoSegment } from './render-segments';
 
 type WorkerGlobalWithWindow = typeof globalThis & { window?: typeof globalThis };
 // SAFETY: dedicated-worker globalThis accepts the optional compatibility alias declared above.
@@ -18,6 +22,7 @@ if (workerGlobal.window === undefined) {
 
 const activeRequests = new Map<string, AbortController>();
 const sequenceBatchAcks = new Map<string, () => void>();
+const segmentEncoders = new Map<string, (segment: VideoSegment) => void>();
 
 function sequenceBatchKey(requestId: string, batchId: number): string {
 	return `${requestId}:${batchId}`;
@@ -44,8 +49,8 @@ function waitForSequenceBatchAck(
 	});
 }
 
-function respond(message: RenderExportWorkerResponse): void {
-	self.postMessage(message);
+function respond(message: RenderExportWorkerResponse, transfer: Transferable[] = []): void {
+	self.postMessage(message, { transfer });
 }
 
 function fallbackError(error: Error | string): string {
@@ -59,6 +64,90 @@ function fallbackError(error: Error | string): string {
 	return message;
 }
 
+function respondError(requestId: string, cause: unknown): void {
+	const error = cause instanceof Error ? cause : String(cause);
+	respond(
+		isAbortError(error)
+			? { type: 'cancelled', requestId }
+			: { type: 'error', requestId, error: fallbackError(error) }
+	);
+}
+
+async function openProject(message: WorkerRenderStartBase): Promise<void> {
+	const { setWorkspaceRoot } = await import('@openpost/editor-shared/workspace');
+	const { mediaPool } = await import('./pool.svelte');
+	const { loadTextFonts, registerFontFaces } = await import('../typography/text-fonts.svelte');
+	setWorkspaceRoot(message.workspaceRoot);
+	mediaPool.loadAll(message.media);
+	registerFontFaces(message.fonts);
+	await loadTextFonts(message.project);
+}
+
+async function renderSequence(
+	message: WorkerImageSequenceRenderStart,
+	signal: AbortSignal
+): Promise<void> {
+	const { IMAGE_SEQUENCE_BATCH_SIZE, renderImageSequenceFrames } =
+		await import('./image-sequence-export');
+	const { requestId } = message;
+	let batch: WorkerSequenceBatchFrame[] = [];
+	let batchId = 0;
+	let totalBytes = 0;
+	let frameCount = 0;
+	const send = async (): Promise<void> => {
+		respond({ type: 'sequence-batch', requestId, batchId, frames: batch });
+		await waitForSequenceBatchAck(requestId, batchId, signal);
+		batchId += 1;
+		batch = [];
+	};
+	for await (const frame of renderImageSequenceFrames(message.project, {
+		...message.options,
+		signal,
+		onProgress: (progress) => respond({ type: 'progress', requestId, progress })
+	})) {
+		batch.push(frame);
+		totalBytes += frame.blob.size;
+		frameCount += 1;
+		if (batch.length >= IMAGE_SEQUENCE_BATCH_SIZE) await send();
+	}
+	if (batch.length > 0) await send();
+	respond({ type: 'sequence-complete', requestId, frameCount, totalBytes });
+}
+
+/** Encode the segments the page asks for, one at a time, until it ends this worker. */
+async function serveSegments(message: WorkerVideoSegmentsStart): Promise<void> {
+	const { TimelineSegmentRenderer } = await import('./render-export');
+	const { requestId } = message;
+	const renderer = new TimelineSegmentRenderer(message.project, message.settings);
+	segmentEncoders.set(requestId, (segment) => {
+		void renderer
+			.encode(segment, () => respond({ type: 'segment-frame', requestId }))
+			.then(
+				(encoded) =>
+					respond(
+						{ type: 'segment-encoded', requestId, segment: encoded },
+						encoded.packets.map((packet) => packet.data.buffer)
+					),
+				(error) => respondError(requestId, error)
+			);
+	});
+	respond({ type: 'segment-ready', requestId });
+}
+
+async function closeProject(requestId: string): Promise<void> {
+	for (const key of sequenceBatchAcks.keys()) {
+		if (key.startsWith(`${requestId}:`)) sequenceBatchAcks.delete(key);
+	}
+	try {
+		const { setWorkspaceRoot } = await import('@openpost/editor-shared/workspace');
+		const { mediaPool } = await import('./pool.svelte');
+		mediaPool.clear();
+		setWorkspaceRoot(null);
+	} catch {
+		// A failed module load left no worker-owned workspace state to clear.
+	}
+}
+
 self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 	const message = event.data;
 	// oxlint-disable-next-line anti-slop/no-runtime-typeof -- Worker messages cross a structured-clone boundary.
@@ -70,6 +159,10 @@ self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 		if (typeof acknowledge === 'function') acknowledge();
 		return;
 	}
+	if (message.type === 'encode-segment') {
+		segmentEncoders.get(message.requestId)?.(message.segment);
+		return;
+	}
 	if (message.type === 'cancel') {
 		activeRequests.get(message.requestId)?.abort();
 		return;
@@ -77,122 +170,25 @@ self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 	if (message.type !== 'start') return;
 
 	configureProfiling({ enabled: message.profiling === true });
+	if (message.mode === 'video-segments') {
+		try {
+			await openProject(message);
+			await serveSegments(message);
+		} catch (error) {
+			respondError(message.requestId, error);
+		}
+		return;
+	}
 	const controller = new AbortController();
 	activeRequests.set(message.requestId, controller);
 	try {
-		const { setWorkspaceRoot } = await import('@openpost/editor-shared/workspace');
-		const { mediaPool } = await import('./pool.svelte');
-		setWorkspaceRoot(message.workspaceRoot);
-		mediaPool.loadAll(message.media);
-
-		const { planNestedMixdown } = await import('./render-plan');
-		const timeline = message.project.timeline;
-		const mediaWithAudio = new Set(
-			message.media
-				.filter(
-					(media) =>
-						media.audioCodecSupported !== false &&
-						(Boolean(media.audioCodec) || media.tags.includes('audio'))
-				)
-				.map((media) => media.id)
-		);
-		const plannedAudio = planNestedMixdown(
-			timeline?.items ?? [],
-			timeline?.tracks ?? [],
-			message.project.metadata.fps,
-			timeline?.transitions ?? [],
-			timeline?.compositions ?? [],
-			new Set(),
-			timeline?.busAudioEq
-		);
-		const hasAudio =
-			message.mode === 'audio' || plannedAudio.some((entry) => mediaWithAudio.has(entry.mediaId));
-		if (hasAudio && !('OfflineAudioContext' in globalThis)) {
-			throw new Error('WORKER_REQUIRES_MAIN_THREAD:audio-context');
-		}
-
-		const onProgress = (progress: RenderExportProgress): void => {
-			respond({ type: 'progress', requestId: message.requestId, progress });
-		};
-		if (message.mode === 'image-sequence') {
-			const { IMAGE_SEQUENCE_BATCH_SIZE, renderImageSequenceFrames } =
-				await import('./image-sequence-export');
-			let batch: import('./render-export-worker.types').WorkerSequenceBatchFrame[] = [];
-			let batchId = 0;
-			let totalBytes = 0;
-			let frameCount = 0;
-			for await (const frame of renderImageSequenceFrames(message.project, {
-				...message.options,
-				signal: controller.signal,
-				onProgress
-			})) {
-				batch.push(frame);
-				totalBytes += frame.blob.size;
-				frameCount += 1;
-				if (batch.length >= IMAGE_SEQUENCE_BATCH_SIZE) {
-					respond({
-						type: 'sequence-batch',
-						requestId: message.requestId,
-						batchId,
-						frames: batch
-					});
-					await waitForSequenceBatchAck(message.requestId, batchId, controller.signal);
-					batchId += 1;
-					batch = [];
-				}
-			}
-			if (batch.length > 0) {
-				respond({
-					type: 'sequence-batch',
-					requestId: message.requestId,
-					batchId,
-					frames: batch
-				});
-				await waitForSequenceBatchAck(message.requestId, batchId, controller.signal);
-			}
-			respond({
-				type: 'sequence-complete',
-				requestId: message.requestId,
-				frameCount,
-				totalBytes
-			});
-			return;
-		}
-		const { renderMultiTrackVideoArtifact, renderTimelineAudioArtifact } =
-			await import('./render-export');
-		const artifact =
-			message.mode === 'video'
-				? await renderMultiTrackVideoArtifact(message.project, {
-						...message.options,
-						signal: controller.signal,
-						onProgress
-					})
-				: await renderTimelineAudioArtifact(message.project, {
-						...message.options,
-						signal: controller.signal,
-						onProgress
-					});
-		respond({ type: 'complete', requestId: message.requestId, artifact });
-	} catch (cause) {
-		const error = cause instanceof Error ? cause : String(cause);
-		respond(
-			isAbortError(error)
-				? { type: 'cancelled', requestId: message.requestId }
-				: { type: 'error', requestId: message.requestId, error: fallbackError(error) }
-		);
+		await openProject(message);
+		await renderSequence(message, controller.signal);
+	} catch (error) {
+		respondError(message.requestId, error);
 	} finally {
 		activeRequests.delete(message.requestId);
-		for (const key of sequenceBatchAcks.keys()) {
-			if (key.startsWith(`${message.requestId}:`)) sequenceBatchAcks.delete(key);
-		}
-		try {
-			const { setWorkspaceRoot } = await import('@openpost/editor-shared/workspace');
-			const { mediaPool } = await import('./pool.svelte');
-			mediaPool.clear();
-			setWorkspaceRoot(null);
-		} catch {
-			// A failed module load left no worker-owned workspace state to clear.
-		}
+		await closeProject(message.requestId);
 	}
 };
 

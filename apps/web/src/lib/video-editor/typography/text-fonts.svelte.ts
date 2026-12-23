@@ -4,7 +4,8 @@
  * clip. Painters request their fonts here and repaint when `textFontRevision` changes; export
  * awaits `loadTextFonts` before its first frame, so preview and output match.
  */
-import type { TimelineItem } from '../project/types';
+import { registeredEditorFontSources } from '#lib/editor-fonts.ts';
+import type { Project, TimelineItem } from '../project/types';
 import { resolveSpanStyles, type TextStyleInput } from './text-style';
 
 let revision = $state(0);
@@ -51,14 +52,103 @@ export function requestTextFonts(item: TextStyleInput): void {
 	}
 }
 
-/** Load every font the items draw with. A font that fails to load falls back, as in preview. */
-export async function loadTextFonts(items: readonly TimelineItem[]): Promise<void> {
+/** Everything the item can draw. Font files are split by script, and only used ones load. */
+function drawnText(item: TimelineItem): string {
+	return [
+		' ',
+		item.text ?? '',
+		...(item.textSpans ?? []).map((span) => span.text),
+		...(item.cues ?? []).map((cue) => cue.text)
+	].join('');
+}
+
+/**
+ * Load every font the project draws with, inside nested sequences too. A font that fails to load
+ * falls back, as in preview.
+ */
+export async function loadTextFonts(project: Pick<Project, 'timeline'>): Promise<void> {
 	const fonts = fontSet();
 	if (!fonts) return;
-	const specs = new Set(
+	const items = [
+		...(project.timeline?.items ?? []),
+		...(project.timeline?.compositions ?? []).flatMap((composition) => composition.items)
+	];
+	await Promise.all(
 		items
 			.filter((item) => item.type === 'text' || item.type === 'subtitle')
-			.flatMap((item) => fontSpecs(item))
+			.flatMap((item) => {
+				const text = drawnText(item);
+				return fontSpecs(item).map((spec) => fonts.load(spec, text).catch(() => []));
+			})
 	);
-	await Promise.all([...specs].map((spec) => fonts.load(spec).catch(() => [])));
+}
+
+/** A font face a worker can register for itself. */
+export interface TextFontFace {
+	family: string;
+	/** A CSS `src` list with absolute addresses, or an uploaded font file. */
+	source: string | Blob;
+	descriptors: FontFaceDescriptors;
+}
+
+function familyName(value: string): string {
+	return value.trim().replace(/^(['"])(.*)\1$/, '$2');
+}
+
+function faceFromRule(rule: CSSFontFaceRule, base: string): TextFontFace {
+	const value = (name: string): string => rule.style.getPropertyValue(name).trim();
+	const descriptors: FontFaceDescriptors = {
+		style: value('font-style') || 'normal',
+		weight: value('font-weight') || 'normal'
+	};
+	if (value('unicode-range')) descriptors.unicodeRange = value('unicode-range');
+	if (value('font-stretch')) descriptors.stretch = value('font-stretch');
+	return {
+		family: familyName(value('font-family')),
+		source: value('src').replace(
+			/url\((['"]?)([^'")]+)\1\)/g,
+			(_, _quote, url: string) => `url("${new URL(url, base).href}")`
+		),
+		descriptors
+	};
+}
+
+function facesFromRules(rules: CSSRuleList, base: string): TextFontFace[] {
+	return [...rules].flatMap((rule) => {
+		if (rule instanceof CSSFontFaceRule) return [faceFromRule(rule, base)];
+		if (rule instanceof CSSImportRule)
+			return rule.styleSheet ? facesFromSheet(rule.styleSheet) : [];
+		return rule instanceof CSSGroupingRule ? facesFromRules(rule.cssRules, base) : [];
+	});
+}
+
+function facesFromSheet(sheet: CSSStyleSheet): TextFontFace[] {
+	try {
+		return facesFromRules(sheet.cssRules, sheet.href ?? document.baseURI);
+	} catch {
+		// Browsers hide the rules of styles another site serves; the editor's fonts are its own.
+		return [];
+	}
+}
+
+/** The page's font faces, for `registerFontFaces` in a worker, which starts without any. */
+export function pageFontFaces(): TextFontFace[] {
+	return [
+		...[...document.styleSheets].flatMap(facesFromSheet),
+		...registeredEditorFontSources().map(({ family, weight, style, source }) => ({
+			family,
+			source: source instanceof Blob ? source : `url("${new URL(source, document.baseURI).href}")`,
+			descriptors: { weight, style }
+		}))
+	];
+}
+
+/** Add faces to this thread. A file loads only once `loadTextFonts` asks for its text. */
+export function registerFontFaces(faces: readonly TextFontFace[]): void {
+	const fonts = fontSet();
+	if (!fonts) return;
+	for (const { family, source, descriptors } of faces) {
+		const src = source instanceof Blob ? `url("${URL.createObjectURL(source)}")` : source;
+		fonts.add(new FontFace(family, src, descriptors));
+	}
 }

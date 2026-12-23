@@ -4,8 +4,8 @@
  *
  * Ported from FreeCut (MIT) - features/export/utils/canvas-render-orchestrator.ts,
  * client-renderer.ts, and canvas-audio.ts - retargeted to OpenPost's
- * TimelineItem model with a worker-safe render loop, explicit main-thread
- * fallback, persistent chunked audio DSP, and OPFS-backed output streaming.
+ * TimelineItem model with a worker-safe render loop, optional parallel segment
+ * encoding, persistent chunked audio DSP, and OPFS-backed output streaming.
  */
 
 import { startProfileSpan } from '#lib/performance/profiling.ts';
@@ -16,6 +16,9 @@ import {
 	AudioSampleSource,
 	BlobSource,
 	BufferTarget,
+	EncodedPacket,
+	EncodedVideoPacketSource,
+	NullTarget,
 	VideoSampleSink,
 	canEncodeVideo,
 	getFirstEncodableVideoCodec,
@@ -32,6 +35,7 @@ import {
 	TextSubtitleSource,
 	VideoSample,
 	VideoSampleSource,
+	type VideoEncodingConfig,
 	WavOutputFormat,
 	WebMOutputFormat
 } from 'mediabunny';
@@ -103,6 +107,14 @@ import { RenderDisposalGate } from './render-disposal';
 import { ResilientVideoFrameDecoder } from './render-video-decoder';
 import { isAbortError } from '@openpost/editor-shared/abort';
 import { loadTextFonts } from '../typography/text-fonts.svelte';
+import {
+	KEY_FRAME_SECONDS,
+	type EncodedVideoSegment,
+	type VideoSegment,
+	type VideoSegmentEncoder,
+	type VideoSegmentJob,
+	type VideoSegmentSettings
+} from './render-segments';
 
 export interface RenderExportProgress {
 	phase: 'preparing' | 'mixing' | 'rendering' | 'encoding' | 'finalizing' | 'uploading';
@@ -122,6 +134,8 @@ export interface RenderExportOptions {
 	subtitleMode?: 'none' | 'burn' | 'sidecar' | 'embedded';
 	/** The preflight's plan. Instant plans copy packets; render plans and fallbacks render. */
 	plan?: InstantPlan;
+	/** Composes and encodes the video elsewhere. Without it this thread does. */
+	encodeSegments?: VideoSegmentEncoder;
 	signal?: AbortSignal;
 	onProgress?: (progress: RenderExportProgress) => void;
 }
@@ -854,6 +868,140 @@ export async function renderTimelineFrame(
 	}
 }
 
+function videoEncoding(codec: VideoCodec, bitrate: number): VideoEncodingConfig {
+	return { codec, bitrate, keyFrameInterval: KEY_FRAME_SECONDS, latencyMode: 'quality' };
+}
+
+/** Compose one output frame and hand it to the encoder, waiting while the encoder is full. */
+async function encodeFrame(
+	renderer: TimelineFrameRenderer,
+	destination: VideoSampleSource,
+	startFrame: number,
+	outputFrame: number,
+	fps: number
+): Promise<void> {
+	const canvas = await renderer.render(startFrame + outputFrame);
+	const sample = new VideoSample(canvas, { timestamp: outputFrame / fps, duration: 1 / fps });
+	const finishEncode = startProfileSpan('Video encode', 'Submit frame');
+	try {
+		await destination.add(sample);
+	} finally {
+		sample.close();
+		finishEncode?.();
+	}
+}
+
+/** Composes and encodes segments of one video. Open sources stay open between segments. */
+export class TimelineSegmentRenderer {
+	private readonly renderer: TimelineFrameRenderer;
+	private readonly fps: number;
+
+	constructor(
+		project: Project,
+		private readonly settings: VideoSegmentSettings
+	) {
+		this.fps = project.metadata.fps;
+		this.renderer = new TimelineFrameRenderer(project, settings);
+	}
+
+	async encode(segment: VideoSegment, onFrame: () => void): Promise<EncodedVideoSegment> {
+		const { format, codec, bitrate, startFrame } = this.settings;
+		const packets: EncodedVideoSegment['packets'] = [];
+		let decoderConfig: VideoDecoderConfig | undefined;
+		// The packets are what matters; the container around them is written once, by the caller.
+		const output = new Output({ format: createOutputFormat(format), target: new NullTarget() });
+		const source = new VideoSampleSource({
+			...videoEncoding(codec, bitrate),
+			onEncodedPacket: (packet, meta) => {
+				decoderConfig ??= meta?.decoderConfig;
+				packets.push({
+					data: packet.data.slice(),
+					type: packet.type,
+					timestamp: packet.timestamp,
+					duration: packet.duration
+				});
+			}
+		});
+		output.addVideoTrack(source, { frameRate: this.fps });
+		await output.start();
+		try {
+			const end = segment.firstFrame + segment.frameCount;
+			for (let frame = segment.firstFrame; frame < end; frame++) {
+				await encodeFrame(this.renderer, source, startFrame, frame, this.fps);
+				onFrame();
+			}
+			await output.finalize();
+		} catch (error) {
+			await output.cancel().catch(() => undefined);
+			throw error;
+		}
+		if (!decoderConfig) throw new Error('The video encoder produced no stream settings.');
+		return { index: segment.index, decoderConfig, packets };
+	}
+
+	dispose(): void {
+		this.renderer.dispose();
+	}
+}
+
+/** Compose and encode every frame here, in one pass of one encoder. */
+async function renderFrames(job: VideoSegmentJob, destination: VideoSampleSource): Promise<void> {
+	// Canvas text never loads CSS fonts itself; the first frame must not use the fallback.
+	await loadTextFonts(job.project);
+	const renderer = new TimelineFrameRenderer(job.project, job.settings);
+	try {
+		for (let frame = 0; frame < job.totalFrames; frame++) {
+			throwIfAborted(job.signal);
+			await encodeFrame(
+				renderer,
+				destination,
+				job.settings.startFrame,
+				frame,
+				job.project.metadata.fps
+			);
+			job.onProgress(frame + 1);
+		}
+	} finally {
+		renderer.dispose();
+	}
+}
+
+/** Write segments encoded elsewhere as one stream. */
+async function writeSegments(
+	segments: AsyncIterable<EncodedVideoSegment>,
+	destination: EncodedVideoPacketSource
+): Promise<void> {
+	let sequence = 0;
+	for await (const { packets, decoderConfig } of segments) {
+		for (const { data, type, timestamp, duration } of packets) {
+			await destination.add(
+				new EncodedPacket(data, type, timestamp, duration, sequence),
+				sequence === 0 ? { decoderConfig } : undefined
+			);
+			sequence++;
+		}
+	}
+}
+
+interface VideoTrackWriter {
+	source: VideoSampleSource | EncodedVideoPacketSource;
+	/** Fills the track. The file must have started. */
+	write: () => Promise<void>;
+}
+
+function createVideoTrack(
+	job: VideoSegmentJob,
+	encodeSegments: VideoSegmentEncoder | undefined
+): VideoTrackWriter {
+	const { codec, bitrate } = job.settings;
+	if (encodeSegments) {
+		const source = new EncodedVideoPacketSource(codec);
+		return { source, write: () => writeSegments(encodeSegments(job), source) };
+	}
+	const source = new VideoSampleSource(videoEncoding(codec, bitrate));
+	return { source, write: () => renderFrames(job, source) };
+}
+
 /** Render the full timeline without choosing where the resulting bytes are stored. */
 export async function renderMultiTrackVideoArtifact(
 	project: Project,
@@ -885,8 +1033,6 @@ export async function renderMultiTrackVideoArtifact(
 		}
 	}
 
-	// Canvas text never loads CSS fonts itself; the first frame must not use the fallback.
-	await loadTextFonts(items);
 	const mixEntries = timelineMixEntries(project, startFrame, endFrame);
 	report(options, 'mixing', 0, totalFrames);
 	// Mixing is now streaming via bounded windows; report mixing as we feed windows during encoding.
@@ -927,16 +1073,28 @@ export async function renderMultiTrackVideoArtifact(
 		format: outputFormat,
 		target: artifactTarget.target
 	});
-	const videoSource = new VideoSampleSource({
-		codec,
-		bitrate,
-		keyFrameInterval: 2,
-		latencyMode: 'quality'
-	});
-	output.addVideoTrack(videoSource, { frameRate: fps });
 	const requestedSubtitleMode =
 		options.subtitleMode ?? (options.burnSubtitles === false ? 'none' : 'burn');
 	const subtitleMode = resolveSubtitleMode(requestedSubtitleMode, format);
+	const videoTrack = createVideoTrack(
+		{
+			project,
+			settings: {
+				format,
+				codec,
+				bitrate,
+				width,
+				height,
+				startFrame,
+				burnSubtitles: subtitleMode === 'burn'
+			},
+			totalFrames,
+			signal: options.signal,
+			onProgress: (framesDone) => report(options, 'rendering', framesDone, totalFrames)
+		},
+		options.encodeSegments
+	);
+	output.addVideoTrack(videoTrack.source, { frameRate: fps });
 	let subtitleSource: TextSubtitleSource | null = null;
 	if (subtitleMode === 'embedded') {
 		subtitleSource = new TextSubtitleSource('webvtt');
@@ -991,34 +1149,9 @@ export async function renderMultiTrackVideoArtifact(
 	const feedTask = runFeed().finally(finishAudio);
 	feedTask.catch(() => undefined);
 
-	const frameRenderer = new TimelineFrameRenderer(project, {
-		width,
-		height,
-		burnSubtitles: subtitleMode === 'burn'
-	});
-
 	try {
-		for (let outputFrame = 0; outputFrame < totalFrames; outputFrame++) {
-			throwIfAborted(options.signal);
-			const frame = startFrame + outputFrame;
-			const canvas = await frameRenderer.render(frame);
-
-			const sample = new VideoSample(canvas, {
-				timestamp: outputFrame / fps,
-				duration: 1 / fps
-			});
-			const finishEncode = startProfileSpan('Video encode', 'Submit frame');
-			try {
-				await videoSource.add(sample);
-			} finally {
-				sample.close();
-				finishEncode?.();
-			}
-
-			report(options, 'rendering', outputFrame + 1, totalFrames);
-		}
-
-		videoSource.close();
+		await videoTrack.write();
+		videoTrack.source.close();
 		report(options, 'encoding', totalFrames, totalFrames);
 		await feedTask;
 		report(options, 'finalizing', totalFrames, totalFrames);
@@ -1032,8 +1165,6 @@ export async function renderMultiTrackVideoArtifact(
 		}
 		await artifactTarget.discard();
 		throw error;
-	} finally {
-		frameRenderer.dispose();
 	}
 
 	const blob = await artifactTarget.finish();

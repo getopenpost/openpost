@@ -288,7 +288,6 @@
 			media: mediaPool.mediaList,
 			hasRenderableBackground: selectedSequence?.hasRenderableBackground,
 			workerAvailable: typeof Worker !== 'undefined',
-			offlineAudioContextAvailable: 'OfflineAudioContext' in globalThis,
 			plan,
 			streamingOutputAvailable: Boolean(globalThis.navigator?.storage?.getDirectory)
 		})

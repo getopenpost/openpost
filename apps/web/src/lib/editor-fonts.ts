@@ -22,10 +22,12 @@ interface EditorFontSource {
 // SVG images cannot inherit the document FontFaceSet, so retain each loaded face's exact source.
 const registeredSources = new WeakMap<FontFace, EditorFontSource>();
 
-export function registeredEditorFontSources(family: string): EditorFontSource[] {
+/** Fonts loaded from files: those of one family, or all of them. */
+export function registeredEditorFontSources(family?: string): EditorFontSource[] {
 	if (!globalThis.document?.fonts) return [];
 	return [...document.fonts].flatMap((face) => {
-		if (normalizedFamily(face.family) !== normalizedFamily(family)) return [];
+		if (family !== undefined && normalizedFamily(face.family) !== normalizedFamily(family))
+			return [];
 		const source = registeredSources.get(face);
 		return source ? [source] : [];
 	});

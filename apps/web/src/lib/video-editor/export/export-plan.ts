@@ -128,7 +128,6 @@ export async function preflightExport(
 			media: options.media,
 			hasRenderableBackground: options.hasRenderableBackground,
 			workerAvailable: typeof Worker !== 'undefined',
-			offlineAudioContextAvailable: 'OfflineAudioContext' in globalThis,
 			streamingOutputAvailable: Boolean(globalThis.navigator?.storage?.getDirectory),
 			plan
 		}),

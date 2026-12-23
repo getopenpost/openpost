@@ -69,7 +69,8 @@ const style = {
       secondary: { border_radius: "8px", border_width: "1px", font_size: "14px", height: "40px" },
     },
     globals: {
-      font_family: "Arial, Helvetica Neue, HelveticaNeue, Helvetica, sans-serif",
+      // Paddle writes its own notes in Lato whatever this says, so one font needs Lato.
+      font_family: "Lato, Helvetica Neue, HelveticaNeue, Helvetica, Arial, sans-serif",
       use_container_padding: false,
     },
     inputs: {

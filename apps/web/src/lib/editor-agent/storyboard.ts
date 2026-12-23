@@ -108,8 +108,8 @@ export function storyboardSamples(request: SampleRequest): number[] {
 		value >= 0 &&
 		(!integer || Number.isSafeInteger(value));
 	if (explicit !== undefined) {
-		if (request.start !== undefined || request.end !== undefined || request.samples !== undefined)
-			invalid(`Use either ${names.explicit} or ${names.start}, ${names.end} and samples`);
+		if (request.start !== undefined || request.end !== undefined)
+			invalid(`Use either ${names.explicit} or ${names.start} and ${names.end}`);
 		const times = Array.isArray(explicit) ? explicit.filter(valid) : [];
 		if (
 			!Array.isArray(explicit) ||
@@ -130,10 +130,10 @@ export function storyboardSamples(request: SampleRequest): number[] {
 	if (
 		typeof samples !== 'number' ||
 		!Number.isSafeInteger(samples) ||
-		samples < 2 ||
+		samples < 1 ||
 		samples > MAX_STORYBOARD_SAMPLES
 	)
-		invalid(`samples must be from 2 to ${MAX_STORYBOARD_SAMPLES}`);
+		invalid(`samples must be from 1 to ${MAX_STORYBOARD_SAMPLES}`);
 	const times = Array.from({ length: samples }, (_, index) => {
 		const time = start + ((end - start) * (index + 0.5)) / samples;
 		return integer ? Math.floor(time) : time;

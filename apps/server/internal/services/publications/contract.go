@@ -105,11 +105,11 @@ type PublicationUpdateBody struct {
 type ListPublicationsInput struct {
 	WorkspaceID    string `query:"workspace_id" required:"true" doc:"Workspace ID"`
 	Status         string `query:"status" doc:"Optional status filter"`
-	ActivityBucket string `query:"activity_bucket" enum:"scheduled,published,failed,draft" doc:"Optional Publication activity bucket filter"`
+	ActivityBucket string `query:"activity_bucket" enum:"scheduled,published,failed,draft" doc:"Optional Publication activity bucket filter. The scheduled bucket lists posts in the order they go out"`
 	ContentProfile string `query:"content_profile" doc:"Optional content profile filter"`
 	Platform       string `query:"platform" doc:"Optional destination platform filter"`
 	Search         string `query:"search" doc:"Case-insensitive title or source-text search"`
-	Cursor         string `query:"cursor" doc:"Opaque cursor for stable newest-first pagination"`
+	Cursor         string `query:"cursor" doc:"Opaque cursor for stable pagination in the order of the list"`
 	CreatedFrom    string `query:"created_from" doc:"Include publications created at or after this RFC3339 timestamp"`
 	CreatedBefore  string `query:"created_before" doc:"Include publications created before this RFC3339 timestamp"`
 	CalendarOrder  bool   `query:"calendar_order" doc:"List dated calendar occurrences earliest first without requiring date bounds. Uses offset pagination."`

@@ -34,11 +34,12 @@
 	import DayPopover from '#lib/calendar/day-popover.svelte';
 	import { draftDrag } from '#lib/calendar/draft-drag.svelte.ts';
 	import { canDropDraft, defaultDraftTime, DRAFT_DRAG_TYPE } from '#lib/calendar/draft-plan.ts';
+	import { createFreeTimes } from '#lib/calendar/free-times.svelte.ts';
 	import MonthGrid from '#lib/calendar/month-grid.svelte';
 	import MoveCard from '#lib/calendar/move-card.svelte';
+	import SlotMenu from '#lib/calendar/slot-menu.svelte';
 	import WeekGrid from '#lib/calendar/week-grid.svelte';
 	import AppToast from '#lib/components/app-toast.svelte';
-	import { freePostingTimes, postingTimesForDay } from '#lib/components/compose/schedule-slots.ts';
 	import {
 		isFutureSchedule,
 		workspaceClock,
@@ -53,16 +54,13 @@
 	import PublicationViewSwitch from '#lib/components/publication-view-switch.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import { formatClockTime } from '#lib/relative-time.ts';
 	import { createCollection } from '#lib/scratchpad/collection.svelte.ts';
 	import Undated from '#lib/scratchpad/undated.svelte';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { workspaceColor } from '#lib/workspace-color.ts';
-	import { postingSchedulesQueryOptions } from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
-	import { createQuery } from '@tanstack/svelte-query';
 	import { onDestroy, tick } from 'svelte';
 
 	/** Below this the grid gives way to a date picker with the day under it. */
@@ -210,32 +208,16 @@
 	);
 	const collection = createCollection(() => (canPlan ? workspaceId : ''));
 
-	const schedules = createQuery(() => ({
-		...postingSchedulesQueryOptions(schedulingQueryAPI, workspaceId),
-		enabled: canPlan && Boolean(workspaceId)
-	}));
-	const freeSlots = $derived.by(() => {
-		const slots = new Map<string, string[]>();
-		if (!schedules.data || !canPlan || !settingsLoaded) return slots;
-		const inherited = workspaceCtx.settings.random_delay_minutes;
-		const occupied = source.publications
-			.filter((post) => post.status === 'scheduled' && post.workspace_id === workspaceId)
-			.map((post) => ({
-				at: post.scheduled_at ?? '',
-				randomDelayMinutes: post.random_delay_minutes ?? inherited
-			}));
-		for (const day of days)
-			if (!day.past)
-				slots.set(
-					day.key,
-					freePostingTimes(postingTimesForDay(schedules.data, day.date), day.date, occupied, {
-						timezone: timeZone,
-						randomDelayMinutes: inherited,
-						now
-					})
-				);
-		return slots;
-	});
+	const freeTimes = createFreeTimes(
+		() => ({
+			workspaceId,
+			from: days[0].key,
+			to: days[days.length - 1].key,
+			enabled: canPlan && settingsLoaded
+		}),
+		() => now
+	);
+	let slotMenu = $state<SlotMenu>();
 
 	const clockTime = (minutes: number) =>
 		`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
@@ -412,7 +394,7 @@
 		itemsOn: (day) => itemsByDay.get(day) ?? [],
 		notesOn: (day) => (canPlan && !filters.narrowsPosts ? (collection.byDay.get(day) ?? []) : []),
 		noteTitle: collection.title,
-		slotsOn: (day) => freeSlots.get(day.key) ?? [],
+		slotsOn: (day) => (canPlan ? freeTimes.on(day.key) : []),
 		time: (item) => formatClockTime(item.occursAt, timeZone),
 		describe: (item) =>
 			[
@@ -436,6 +418,7 @@
 			void goto(resolveAppPath(item.href));
 		},
 		create,
+		fill: (day, time, anchor) => slotMenu?.show({ date: day.date, time, anchor }),
 		openDay: (day, anchor) => {
 			openedDay = day.key;
 			dayAnchor = anchor;
@@ -631,6 +614,16 @@
 </div>
 
 <MoveCard {drag} time={drag.card ? view.time(drag.card.item) : ''} />
+<SlotMenu
+	bind:this={slotMenu}
+	{workspaceId}
+	{timeZone}
+	enabled={canPlan}
+	oncreate={({ date, time }) => {
+		const day = days.find(({ key }) => key === date.toString());
+		if (day) create(day, time);
+	}}
+/>
 <DayPopover
 	{view}
 	day={days.find((day) => day.key === openedDay)}

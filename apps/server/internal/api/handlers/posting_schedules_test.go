@@ -102,10 +102,10 @@ func TestSuggestedScheduleFillsChosenDaysWithoutDuplicatesAndReplacesOnRequest(t
 }
 
 // ---------------------------------------------------------------------------
-// findNextConfiguredScheduleSlotTime tests
+// next free posting time
 // ---------------------------------------------------------------------------
 
-func TestFindNextConfiguredScheduleSlotTime_WindowBlocksNearbyScheduleWithDelay(t *testing.T) {
+func TestNextFreePostingTime_WindowBlocksNearbyScheduleWithDelay(t *testing.T) {
 	t.Parallel()
 	loc := time.UTC
 	now := time.Date(2026, time.May, 4, 8, 0, 0, 0, loc)
@@ -116,7 +116,7 @@ func TestFindNextConfiguredScheduleSlotTime_WindowBlocksNearbyScheduleWithDelay(
 	scheduledPublications := []models.Publication{
 		{ScheduledAt: time.Date(2026, time.May, 4, 9, 10, 0, 0, time.UTC), RandomDelayExplicit: true, RandomDelayMinutes: 5},
 	}
-	slot, _ := findNextConfiguredScheduleSlotTime(now, loc, schedules, scheduledPublications, 15)
+	slot, _ := postingPlan{loc: loc, schedules: schedules, publications: scheduledPublications, delayMinutes: 15}.next(now)
 	if slot == nil {
 		t.Fatal("expected a slot")
 	}
@@ -125,7 +125,7 @@ func TestFindNextConfiguredScheduleSlotTime_WindowBlocksNearbyScheduleWithDelay(
 	}
 }
 
-func TestFindNextConfiguredScheduleSlotTime_SkipsSlotTheRandomDelayCouldMoveIntoThePast(t *testing.T) {
+func TestNextFreePostingTime_SkipsSlotTheRandomDelayCouldMoveIntoThePast(t *testing.T) {
 	t.Parallel()
 	loc := time.UTC
 	now := time.Date(2026, time.May, 4, 9, 50, 0, 0, loc)
@@ -134,13 +134,13 @@ func TestFindNextConfiguredScheduleSlotTime_SkipsSlotTheRandomDelayCouldMoveInto
 		{ID: "two", DayOfWeek: int(time.Monday), UTCHour: 14, UTCMinute: 0},
 	}
 
-	slot, when := findNextConfiguredScheduleSlotTime(now, loc, schedules, nil, 15)
+	slot, when := postingPlan{loc: loc, schedules: schedules, delayMinutes: 15}.next(now)
 	require.NotNil(t, slot)
 	require.Equal(t, "two", slot.ID, "10:00 with a 15 minute delay could run at 09:45, before now")
 	_, err := resolveFuturePostRunAt(when, 15, now)
 	require.NoError(t, err, "the suggested slot must be accepted when scheduled")
 
-	slot, _ = findNextConfiguredScheduleSlotTime(now, loc, schedules, nil, 5)
+	slot, _ = postingPlan{loc: loc, schedules: schedules, delayMinutes: 5}.next(now)
 	require.NotNil(t, slot)
 	require.Equal(t, "ten", slot.ID, "10:00 with a 5 minute delay runs no earlier than 09:55")
 }

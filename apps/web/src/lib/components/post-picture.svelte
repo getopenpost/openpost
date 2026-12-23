@@ -1,11 +1,20 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+	import type { components } from '#lib/api/types.js';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { publicationPreviewMedia } from '#lib/publication-preview.ts';
-	import type { Publication } from './post-item.ts';
 
-	let { publication, class: className = 'size-10' }: { publication: Publication; class?: string } =
-		$props();
+	let {
+		publication,
+		class: className = 'size-10',
+		children
+	}: {
+		publication: components['schemas']['PublicationResponse'];
+		class?: string;
+		/** Shown when the post has no picture. */
+		children?: Snippet;
+	} = $props();
 
 	const media = $derived(publicationPreviewMedia(publication));
 	let missing = $state('');
@@ -33,4 +42,4 @@
 			/>
 		{/if}
 	</span>
-{/if}
+{:else}{@render children?.()}{/if}

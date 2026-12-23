@@ -44,8 +44,6 @@
 	type ActivityTab = 'scheduled' | 'published' | 'failed' | 'drafts';
 
 	const PAGE_SIZE = 40;
-	/** Enough for a full plan. The server lists by creation, so days need every page. */
-	const PLAN_LIMIT = PAGE_SIZE * 5;
 	// In the order Posts looks for something to open on.
 	const listTabs = ['scheduled', 'drafts', 'failed', 'published'] as const;
 	const bucketForTab = (tab: ActivityTab): ActivityPublicationBucket =>
@@ -188,12 +186,11 @@
 			: posts.toSorted((a, b) => Date.parse(postMoment(b)) - Date.parse(postMoment(a)))
 	);
 	const total = $derived(postsQuery.data?.pages[0]?.total ?? 0);
-	const complete = $derived(!postsQuery.hasNextPage && !searchTerm);
-
-	$effect(() => {
-		if (activeTab !== 'scheduled' || !postsQuery.hasNextPage || postsQuery.isFetching) return;
-		if (postsQuery.isError || loaded.length >= PLAN_LIMIT) return;
-		void untrack(() => postsQuery.fetchNextPage());
+	/** The server lists the queue in the order it goes out, so it is known up to the last post here. */
+	const knownUntil = $derived.by(() => {
+		if (searchTerm) return -Infinity;
+		const last = postsQuery.hasNextPage ? postsQuery.data?.pages.at(-1)?.items.at(-1) : undefined;
+		return last ? Date.parse(last.scheduled_at ?? '') || -Infinity : Infinity;
 	});
 
 	const initialLoading = $derived(landing || postsQuery.isPending);
@@ -278,7 +275,7 @@
 	{:else}
 		<div data-testid="publication-list">
 			{#if activeTab === 'scheduled'}
-				<PostsScheduled {posts} {accounts} {commands} {now} {complete} goingOut={showGoingOut} />
+				<PostsScheduled {posts} {accounts} {commands} {now} {knownUntil} goingOut={showGoingOut} />
 			{:else if activeTab === 'published'}
 				<PostsPublished {posts} {accounts} {commands} {now} />
 			{:else if activeTab === 'failed'}
@@ -353,7 +350,7 @@
 			<div bind:this={listRoot}>
 				<TabsContent value={activeTab}>{@render list()}</TabsContent>
 			</div>
-			{#if postsQuery.hasNextPage && !(activeTab === 'scheduled' && postsQuery.isFetching)}
+			{#if postsQuery.hasNextPage}
 				<div class="mt-4 flex items-center justify-between gap-3 border-t pt-4">
 					<span class="text-xs text-muted-foreground tabular-nums" aria-live="polite">
 						{m.posts_results_count({ shown: loaded.length, total })}

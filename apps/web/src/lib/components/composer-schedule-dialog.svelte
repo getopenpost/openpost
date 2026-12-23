@@ -4,7 +4,6 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		nextPostingSlotQueryOptions,
-		postingSchedulesQueryOptions,
 		schedulingPublicationsQueryOptions
 	} from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
@@ -15,6 +14,7 @@
 	import * as Select from '@openpost/ui/components/select';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { createFreeTimes } from '#lib/calendar/free-times.svelte.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -25,12 +25,7 @@
 	} from '#lib/publication-calendar.ts';
 	import { formatClockTime, formatWallClockTime } from '#lib/relative-time.ts';
 	import { parseNaturalScheduleInput } from './compose/schedule-language';
-	import {
-		freePostingTimes,
-		nextSlotChoice,
-		postingTimesForDay,
-		type ScheduleChoice
-	} from './compose/schedule-slots';
+	import { nextSlotChoice, type ScheduleChoice } from './compose/schedule-slots';
 	import {
 		isSchedulableInstant,
 		workspaceClock,
@@ -108,7 +103,7 @@
 		untrack(() => ({ date: selectedDate, time: selectedTime ?? undefined }))
 	);
 	let delayOverride = $state(untrack(() => randomDelayOverride));
-	const hadSchedule = untrack(() => Boolean(selectedDate));
+	const hadSchedule = untrack(() => Boolean(selectedDate && onClear));
 	let text = $state('');
 	let submitError = $state('');
 	let findingSlot = $state(false);
@@ -148,10 +143,20 @@
 		...schedulingPublicationsQueryOptions(schedulingQueryAPI, workspaceId, range),
 		enabled: open && Boolean(workspaceId && range.calendarFrom && range.calendarBefore)
 	}));
-	const schedulesQuery = createQuery(() => ({
-		...postingSchedulesQueryOptions(schedulingQueryAPI, workspaceId),
-		enabled: open && Boolean(workspaceId)
-	}));
+	const freeTimes = createFreeTimes(
+		() => {
+			const start = new CalendarDate(visibleMonth.year, visibleMonth.month, 1);
+			return {
+				workspaceId,
+				from: start.subtract({ days: 6 }).toString(),
+				to: start.add({ months: 1, days: 7 }).toString(),
+				publicationId,
+				randomDelayMinutes: delayMinutes,
+				enabled: open
+			};
+		},
+		() => now
+	);
 	const nextSlotQuery = createQuery(() => ({
 		...nextPostingSlotQueryOptions(schedulingQueryAPI, workspaceId),
 		enabled: open && Boolean(workspaceId)
@@ -170,24 +175,12 @@
 						at,
 						day: workspaceDateKeyFromISO(at, timezone),
 						draft: Boolean(planned),
-						scheduled: post.status === 'scheduled',
-						randomDelayMinutes: post.random_delay_minutes ?? defaultRandomDelayMinutes,
 						title: post.title || post.source_text || m.common_untitled_post()
 					}
 				];
 			})
 			.sort((left, right) => Date.parse(left.at) - Date.parse(right.at))
 	);
-	const occupied = $derived(posts.filter((post) => post.scheduled));
-
-	function freeTimes(date: CalendarDate) {
-		if (!postsQuery.data || !schedulesQuery.data) return [];
-		return freePostingTimes(postingTimesForDay(schedulesQuery.data, date), date, occupied, {
-			timezone,
-			randomDelayMinutes: delayMinutes,
-			now
-		});
-	}
 
 	function isNextSlotPhrase(value: string) {
 		const phrase = value.trim().toLowerCase();
@@ -236,7 +229,7 @@
 		}[] = posts
 			.filter((post) => post.day === key)
 			.map((post) => ({ key: post.id, time: '', at: post.at, post }));
-		const times = new Set(freeTimes(day));
+		const times = new Set(freeTimes.on(key));
 		const chosen = choice.date && choice.date.compare(day) === 0 ? choice.time : undefined;
 		if (chosen) times.add(chosen);
 		for (const time of times) {
@@ -317,7 +310,7 @@
 			const at = time && workspaceScheduleToISO(date, time, timezone);
 			return Boolean(at && isSchedulableInstant(at, delayMinutes, now));
 		};
-		const time = [choice.time, freeTimes(date)[0], '09:00'].find(fits);
+		const time = [choice.time, freeTimes.on(date.toString())[0], '09:00'].find(fits);
 		pick({ date, time });
 	}
 
@@ -577,7 +570,7 @@
 								>{m.common_retry()}</Button
 							>
 						</div>
-					{:else if postsQuery.data && schedulesQuery.data && rows.length === 0}
+					{:else if postsQuery.data && freeTimes.ready && rows.length === 0}
 						<p class="px-2 py-2 text-muted-foreground">{m.compose_schedule_empty_day()}</p>
 					{/if}
 					<ul>

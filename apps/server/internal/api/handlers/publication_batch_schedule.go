@@ -269,12 +269,12 @@ func (h *PublicationHandler) batchScheduleConflict(ctx context.Context, db bun.I
 	dayStart := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
 	dayEnd := dayStart.AddDate(0, 0, 1)
 	var posts []models.Publication
-	if err := db.NewSelect().Model(&posts).Column("id", "metadata_json", "scheduled_at").Where("workspace_id = ? AND id != ? AND scheduled_at >= ? AND scheduled_at < ?", workspaceID, publicationID, dayStart, dayEnd).Scan(ctx); err != nil {
+	if err := db.NewSelect().Model(&posts).Column("id", "status", "metadata_json", "scheduled_at").Where("workspace_id = ? AND id != ? AND scheduled_at >= ? AND scheduled_at < ?", workspaceID, publicationID, dayStart, dayEnd).Scan(ctx); err != nil {
 		return false, err
 	}
 	series := batchSeriesID(source.MetadataJSON)
 	for _, post := range posts {
-		if post.ScheduledAt.Equal(at) || (series != "" && batchSeriesID(post.MetadataJSON) == series) {
+		if (post.ScheduledAt.Equal(at) && slices.Contains(timeHoldingStatuses, post.Status)) || (series != "" && batchSeriesID(post.MetadataJSON) == series) {
 			return true, nil
 		}
 	}

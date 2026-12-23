@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { CalendarDate } from '@internationalized/date';
 	import ComposerScheduleDialog from '#lib/components/composer-schedule-dialog.svelte';
+	import { pickerTimes } from '#lib/components/compose/schedule-slots.ts';
 	import {
-		workspaceClock,
 		workspaceScheduleFromISO,
 		workspaceScheduleToISO
 	} from '#lib/components/compose/schedule-timezone.ts';
@@ -23,21 +22,6 @@
 	let open = $state(true);
 	let date = $state.raw(current?.date);
 	let time = $state<string | null>(current?.time ?? null);
-
-	/** Every step of the workspace's posting hours that is still ahead on a date. */
-	function pickerTimes(day: CalendarDate): string[] {
-		const { slot_start_hour, slot_end_hour, slot_interval_minutes: step } = workspaceCtx.settings;
-		if (!Number.isInteger(step) || step < 1) return [];
-		const clock = workspaceClock(timeZone);
-		const today = day.compare(clock.date) === 0;
-		const times: string[] = [];
-		for (let minutes = slot_start_hour * 60; minutes <= slot_end_hour * 60; minutes += step) {
-			if (minutes >= 24 * 60 || (today && minutes <= clock.minutes)) continue;
-			const value = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-			if (workspaceScheduleToISO(day, value, timeZone)) times.push(value);
-		}
-		return times;
-	}
 
 	async function save(): Promise<string> {
 		const at = date && time ? workspaceScheduleToISO(date, time, timeZone) : undefined;
@@ -71,7 +55,7 @@
 	bind:selectedTime={time}
 	workspaceId={post.publication.workspace_id}
 	publicationId={post.id}
-	{pickerTimes}
+	pickerTimes={(day) => pickerTimes(day, workspaceCtx.settings, timeZone)}
 	timezone={timeZone}
 	weekStartsOn={workspaceCtx.weekStartsOn}
 	defaultRandomDelayMinutes={post.publication.random_delay_minutes}

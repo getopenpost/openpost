@@ -210,6 +210,7 @@ var operations = []Operation{
 	read("get-prompt-categories", ExposureAlpha),
 	readDisabled("list-posting-schedules"),
 	withSelectors(read("get-next-available-slot", ExposureAlpha), workspaceSelector()),
+	readDisabled("list-free-posting-times"),
 	readResult("get-job", ExposureAlpha, ResultExtraction{IDPath: "$.id"}),
 	readDisabled("get-notification-preferences"),
 

@@ -33,7 +33,8 @@ export interface SourceMotionAnalysis {
 /** Samples further apart than this miss short events. */
 export const SPARSE_SAMPLE_SECONDS = 4;
 
-const CHANGED_GREY = 18;
+/** A pixel whose grey level moves more than this has changed. */
+export const CHANGED_GREY = 18;
 /** Darker pixels say little about how much brighter the camera made the picture. */
 const DARK_GREY = 24;
 const MIDDLE_GREY = 0.5;
@@ -185,7 +186,7 @@ export function describeMotion(
  * How much brighter the camera made the whole picture, as a factor. Someone moving changes a
  * part of the picture; a camera that adjusts its exposure changes most of it alike.
  */
-function exposureChange(previous: Uint8Array, current: Uint8Array): number {
+export function exposureChange(previous: Uint8Array, current: Uint8Array): number {
 	const counts = new Uint32Array(EXPOSURE_STEPS * 4);
 	let total = 0;
 	for (let pixel = 0; pixel < current.length; pixel++) {
@@ -199,6 +200,13 @@ function exposureChange(previous: Uint8Array, current: Uint8Array): number {
 	let seen = 0;
 	const middle = counts.findIndex((count) => (seen += count) > total / 2);
 	return middle < 0 ? 1 : middle / EXPOSURE_STEPS;
+}
+
+/** Grey levels of RGBA pixels, written into `grey`. */
+export function greyLevels(rgba: Uint8ClampedArray, grey: Uint8Array): Uint8Array {
+	for (let pixel = 0, at = 0; pixel < grey.length; pixel++, at += 4)
+		grey[pixel] = (rgba[at]! * 77 + rgba[at + 1]! * 150 + rgba[at + 2]! * 29) >> 8;
+	return grey;
 }
 
 /** Compares each RGBA frame with the one before it. */
@@ -220,8 +228,7 @@ export class MotionMeter {
 	/** Times ascend from the start of the range. */
 	push(time: number, rgba: Uint8ClampedArray): void {
 		const { previous, current } = this;
-		for (let pixel = 0, at = 0; pixel < current.length; pixel++, at += 4)
-			current[pixel] = (rgba[at]! * 77 + rgba[at + 1]! * 150 + rgba[at + 2]! * 29) >> 8;
+		greyLevels(rgba, current);
 		if (this.lastTime !== null) {
 			const exposure = exposureChange(previous, current);
 			for (let pixel = 0; pixel < previous.length; pixel++)

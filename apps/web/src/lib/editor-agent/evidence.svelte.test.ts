@@ -53,7 +53,8 @@ function twoTakes(keyFrameInterval: number): Promise<Blob> {
 		context.fillRect(0, 0, 320, 180);
 		const swaying = (second >= 10 && second < 30) || second >= 40;
 		context.fillStyle = '#909090';
-		context.fillRect(swaying && second % 2 === 0 ? 40 : 10, 40, 40, 100);
+		// A rhythm of three: samples two seconds apart must not always meet the same pose.
+		context.fillRect(swaying ? 10 + (second % 3) * 15 : 10, 40, 40, 100);
 	});
 }
 
@@ -76,21 +77,34 @@ function storedMedia(id: string, blob: Blob, duration: number, mimeType: string)
 	};
 }
 
-/** The dominant channel at the centre of each cell. */
-async function cellColours(sheet: Record<string, unknown>, cells: number): Promise<string[]> {
+async function sheetPixels(sheet: Record<string, unknown>): Promise<ImageData> {
 	const bytes = Uint8Array.from(atob(String(sheet.image_base64)), (char) => char.charCodeAt(0));
 	const image = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
-	const canvas = new OffscreenCanvas(image.width, image.height);
-	const context = canvas.getContext('2d')!;
+	const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
 	context.drawImage(image, 0, 0);
+	return context.getImageData(0, 0, image.width, image.height);
+}
+
+/** The dominant channel in the lower right of each cell, where nobody stands. */
+async function cellColours(sheet: Record<string, unknown>, cells: number): Promise<string[]> {
+	const { data, width, height } = await sheetPixels(sheet);
 	const columns = Number(sheet.columns);
 	const rows = Math.ceil(cells / columns);
 	return Array.from({ length: cells }, (_, index) => {
-		const x = ((index % columns) + 0.5) * (image.width / columns);
-		const y = (Math.floor(index / columns) + 0.5) * (image.height / rows);
-		const [red = 0, green = 0, blue = 0] = context.getImageData(x, y, 1, 1).data;
+		const x = Math.floor(((index % columns) + 0.92) * (width / columns));
+		const y = Math.floor((Math.floor(index / columns) + 0.92) * (height / rows));
+		const [red = 0, green = 0, blue = 0] = data.slice((y * width + x) * 4);
 		return red > green && red > blue ? 'red' : green > blue ? 'green' : 'blue';
 	});
+}
+
+/** How much of the sheet the grey figure of `twoTakes` fills. */
+async function figureShare(sheet: Record<string, unknown>): Promise<number> {
+	const { data } = await sheetPixels(sheet);
+	let grey = 0;
+	for (let at = 0; at < data.length; at += 4)
+		if (Math.abs(data[at]! - 144) < 20 && Math.abs(data[at + 2]! - 144) < 20) grey++;
+	return grey / (data.length / 4);
 }
 
 afterEach(() => mediaPool.clear());
@@ -204,10 +218,22 @@ describe('agent evidence in the browser', () => {
 				...Array.from({ length: 6 }, () => 'red'),
 				...Array.from({ length: 6 }, () => 'blue')
 			]);
+			// The figure is 7% of the picture.
+			expect(await figureShare(result)).toBeGreaterThan(0.2);
 			await expect(mediaPartsForAgent(media, { clip_seconds: 12, page: 2 })).rejects.toThrow(
 				'page must be a whole number from 1 to 1'
 			);
 		}
+	});
+
+	it('zooms a storyboard into what moves only when asked', async () => {
+		const media = storedMedia('zoom', await twoTakes(1), 60, 'video/mp4');
+		const samples = { start_seconds: 10, end_seconds: 30, samples: 5 };
+		const wide = await figureShare(await renderSourceStoryboard(media, samples));
+		expect(wide).toBeCloseTo(0.07, 1);
+		const zoomed = await renderSourceStoryboard(media, { ...samples, zoom: true });
+		expect(zoomed.times_seconds).toHaveLength(5);
+		expect(await figureShare(zoomed)).toBeGreaterThan(0.2);
 	});
 
 	it('refuses motion of a source without video', async () => {

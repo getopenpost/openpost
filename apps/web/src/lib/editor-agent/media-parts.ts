@@ -24,6 +24,8 @@ const MAX_CLIP_SECONDS = 600;
 /** A part this much shorter than the clip is still shown: she may start a little early. */
 const SHORTEST_CLIP = 0.85;
 const MIN_STILL_SECONDS = 8;
+/** More rows would make hands and small objects unreadable. */
+const ROWS_PER_PAGE = 6;
 
 function wholeNumber(
 	value: unknown,
@@ -61,10 +63,9 @@ async function mediaPartsRecord(
 			clip: clipSeconds === null ? part.settled : clipIn(part, clipSeconds)
 		})
 	);
-	const rowsPerPage = media.height > media.width ? 5 : 10;
-	const pages = Math.max(1, Math.ceil(numbered.length / rowsPerPage));
+	const pages = Math.max(1, Math.ceil(numbered.length / ROWS_PER_PAGE));
 	const page = wholeNumber(args.page, 'page', 1, 1, pages);
-	const shown = numbered.slice((page - 1) * rowsPerPage, page * rowsPerPage);
+	const shown = numbered.slice((page - 1) * ROWS_PER_PAGE, page * ROWS_PER_PAGE);
 	return {
 		range_seconds: [round(range.start, 1), round(range.end, 1)],
 		page,

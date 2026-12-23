@@ -1,11 +1,17 @@
 import { m } from '#lib/paraglide/messages.js';
-import type { AnalyticsQueryAPI, NormalizedAnalyticsFilters } from '@openpost/query-catalog';
+import type {
+	AnalyticsQueryAPI,
+	NormalizedAnalyticsFilters,
+	PostResultsQueryAPI
+} from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
 
 type QueryTransport = Pick<typeof client, 'GET'>;
 
-export function createAnalyticsQueryAPI(transport: QueryTransport): AnalyticsQueryAPI {
+export function createAnalyticsQueryAPI(
+	transport: QueryTransport
+): AnalyticsQueryAPI & PostResultsQueryAPI {
 	return {
 		async getAnalyticsOverview(workspaceId, filters, cursor, signal) {
 			const { data } = await queryGET({
@@ -18,6 +24,21 @@ export function createAnalyticsQueryAPI(transport: QueryTransport): AnalyticsQue
 					})
 			});
 			return data;
+		},
+		async getPostResults(workspaceId, publicationId, signal) {
+			const { data } = await queryGET({
+				signal,
+				fallback: m.load_failed_analytics(),
+				request: (requestSignal) =>
+					transport.GET('/analytics/posts/{publication_id}', {
+						params: {
+							path: { publication_id: publicationId },
+							query: { workspace_id: workspaceId }
+						},
+						signal: requestSignal
+					})
+			});
+			return data.items;
 		}
 	};
 }

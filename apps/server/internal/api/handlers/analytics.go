@@ -48,6 +48,17 @@ type GetAnalyticsOverviewOutput struct {
 	Body analyticsservice.Overview
 }
 
+type GetPostResultsInput struct {
+	PublicationID string `path:"publication_id" doc:"Publication ID"`
+	WorkspaceID   string `query:"workspace_id" required:"true" doc:"Workspace ID"`
+}
+
+type GetPostResultsOutput struct {
+	Body struct {
+		Items []analyticsservice.ContentOverview `json:"items" nullable:"false"`
+	}
+}
+
 type RefreshAnalyticsInput struct {
 	Body struct {
 		WorkspaceID string `json:"workspace_id" required:"true" doc:"Workspace ID"`
@@ -119,6 +130,28 @@ func (h *AnalyticsHandler) RegisterRoutes(api huma.API) {
 			return nil, huma.Error500InternalServerError("failed to load analytics")
 		}
 		return &GetAnalyticsOverviewOutput{Body: overview}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-post-results",
+		Method:      http.MethodGet,
+		Path:        "/analytics/posts/{publication_id}",
+		Summary:     "Get the stored results of one post",
+		Description: "Returns each published output's stored metrics beside its account's usual result. Never contacts a provider.",
+		Tags:        []string{tagAnalytics},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
+		Errors:      []int{400, 403, 500},
+	}, func(ctx context.Context, input *GetPostResultsInput) (*GetPostResultsOutput, error) {
+		if err := h.requireWorkspaceAccess(ctx, input.WorkspaceID, false); err != nil {
+			return nil, err
+		}
+		items, err := h.service.PostResults(ctx, input.WorkspaceID, input.PublicationID)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to load post results")
+		}
+		output := &GetPostResultsOutput{}
+		output.Body.Items = items
+		return output, nil
 	})
 
 	huma.Register(api, huma.Operation{

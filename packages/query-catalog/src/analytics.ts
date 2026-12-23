@@ -4,6 +4,7 @@ import { openPostWorkspaceKey } from "./keys";
 import { openPostQueryPolicy, queryStaleTime } from "./policies";
 
 export type AnalyticsOverview = components["schemas"]["Overview"];
+export type AnalyticsPostResult = components["schemas"]["ContentOverview"];
 export type AnalyticsRangeDays = 0 | 7 | 30 | 90 | 365;
 export type AnalyticsSort = "engagement" | "views" | "visibility" | "newest";
 
@@ -40,11 +41,37 @@ export interface AnalyticsQueryAPI {
   ): Promise<AnalyticsOverview>;
 }
 
+export interface PostResultsQueryAPI {
+  getPostResults(
+    workspaceId: string,
+    publicationId: string,
+    signal: AbortSignal,
+  ): Promise<AnalyticsPostResult[]>;
+}
+
 export const analyticsQueryKeys = {
   all: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "analytics"),
   overview: (workspaceId: string, filters: AnalyticsFilters) =>
     openPostWorkspaceKey(workspaceId, "analytics", "overview", normalizeAnalyticsFilters(filters)),
+  post: (workspaceId: string, publicationId: string) =>
+    openPostWorkspaceKey(workspaceId, "analytics", "post", publicationId),
 };
+
+/** Stored results of one post, each beside its account's usual. */
+export function postResultsQueryOptions(
+  api: PostResultsQueryAPI,
+  workspaceId: string,
+  publicationId: string,
+) {
+  const queryKey = analyticsQueryKeys.post(workspaceId, publicationId);
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    enabled: Boolean(workspaceId && publicationId),
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
+      api.getPostResults(workspaceId, publicationId, signal),
+  };
+}
 
 export function analyticsOverviewQueryOptions(
   api: Pick<AnalyticsQueryAPI, "getAnalyticsOverview">,

@@ -4,6 +4,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import type { AnalyticsMeasure, TimelinePost } from '#lib/analytics-chart.ts';
+	import { comparedWithUsual } from '#lib/analytics-comparison.ts';
 	import { analyticsMetricLabel } from '#lib/analytics-metric-label.ts';
 	import type { components } from '#lib/api/types.js';
 	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
@@ -63,8 +64,6 @@
 	const date = $derived(
 		new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: timezone })
 	);
-	const times = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-	const wholeTimes = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
 	const postById = $derived(new Map(posts.map((post) => [post.publication_id, post])));
 	const usualById = $derived(new Map(highlights.map((item) => [item.rendition_id, item.usual])));
 	const rows = $derived(showAll || highlights.length === 0 ? content : highlights);
@@ -79,12 +78,7 @@
 	}
 	function comparison(item: Content) {
 		const usual = usualById.get(item.rendition_id);
-		if (!usual || usual.value <= 0) return '';
-		const value = byEngagement ? item.engagement : (item.visibility?.value ?? 0);
-		const ratio = value / usual.value;
-		if (ratio >= 1.25)
-			return m.analytics_times_usual({ times: (ratio >= 10 ? wholeTimes : times).format(ratio) });
-		return ratio >= 0.8 ? m.analytics_near_usual() : m.analytics_below_usual();
+		return comparedWithUsual(byEngagement ? item.engagement : (item.visibility?.value ?? 0), usual);
 	}
 	function freshness(item: Content) {
 		switch (item.freshness?.freshness) {
@@ -135,7 +129,7 @@
 		<SectionHeading id="analytics-posts-heading">{m.analytics_what_worked()}</SectionHeading>
 		<span class="text-xs text-muted-foreground"
 			>{m.analytics_since_published({
-				measure: byEngagement ? m.analytics_summary_engagement() : m.analytics_visibility()
+				measure: byEngagement ? m.analytics_summary_engagement() : m.analytics_views()
 			})}</span
 		>
 	</div>

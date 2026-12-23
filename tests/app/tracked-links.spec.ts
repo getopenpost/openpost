@@ -199,8 +199,7 @@ test("create a short link, inspect its results and open a historical post", asyn
       path: "tmp/links-ux-mockups/report-mobile.png",
     });
   await page.goto(`/publications/${publication.id}?workspace_id=${workspace.id}`);
-  await expect(page.getByText("Network stats", { exact: true })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "23", exact: true })).toBeVisible();
+  await expect(page.getByTestId("post-destinations").getByRole("listitem")).toContainText("23");
   await expect(
     page.getByText("Publishing time will be chosen later.", { exact: true }),
   ).toHaveCount(0);

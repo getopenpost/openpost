@@ -198,7 +198,7 @@ test.describe("billing recovery", () => {
         },
       });
     });
-    await page.route("**/api/v1/app/bootstrap?*", async (route) => {
+    await page.route(/\/api\/v1\/app\/bootstrap/, async (route) => {
       const response = await route.fetch();
       const body = await response.json();
       for (const item of body.workspaces) item.plan_required = !paid;
@@ -215,6 +215,7 @@ test.describe("billing recovery", () => {
           plan_id,
           billing_period,
           provider_price_id: `pri_${plan_id}_${billing_period}`,
+          trial_ends_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
           customer_email: `checkout-choice-${unique}@example.com`,
           environment: "sandbox",
           client_token: "test_token",

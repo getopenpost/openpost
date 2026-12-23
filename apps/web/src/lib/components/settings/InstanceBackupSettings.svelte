@@ -219,7 +219,7 @@
 	}
 </script>
 
-<div class="@container space-y-4" data-testid="instance-backup">
+<div id="instance-backup" class="@container scroll-mt-24 space-y-4" data-testid="instance-backup">
 	<SectionHeader title={m.settings_backup_title()} />
 
 	{#if loadError}

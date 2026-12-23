@@ -232,23 +232,21 @@
 	}
 </script>
 
-<section class="overflow-hidden rounded-lg border">
-	<div class="p-4">
-		<h3 class="font-medium">{m.settings_account_data()}</h3>
-	</div>
+<section class="border-t pt-6">
+	<h3 class="text-base font-semibold">{m.settings_account_data()}</h3>
 
 	{#if notice}
-		<div class="px-4 pb-4">
+		<div class="pt-3">
 			<InlineNotice tone={noticeTone} message={notice} />
 		</div>
 	{/if}
 
-	<div class="divide-y border-t">
+	<div class="mt-1.5 divide-y">
 		<Collapsible.Root bind:open={passwordOpen}>
 			<Collapsible.Trigger
-				class="group flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+				id="account-password"
+				class="group flex min-h-14 w-full items-center gap-3 rounded-md py-3 text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 			>
-				<ThemeIcon role="key" class="size-4 shrink-0 text-muted-foreground" />
 				<span class="min-w-0 flex-1">
 					<span class="block text-sm font-medium">
 						{hasPassword ? m.settings_change_password() : m.settings_set_password()}
@@ -260,10 +258,7 @@
 				/>
 			</Collapsible.Trigger>
 			<Collapsible.Content>
-				<form
-					onsubmit={changePassword}
-					class="grid gap-3 border-t bg-muted/10 p-4 sm:grid-cols-2 xl:grid-cols-3"
-				>
+				<form onsubmit={changePassword} class="grid gap-3 pt-1 pb-5 sm:grid-cols-2">
 					{#if hasPassword}
 						<div class="space-y-2">
 							<Label for="account-current-password">{m.settings_current_password()}</Label>
@@ -302,7 +297,7 @@
 							required
 						/>
 					</div>
-					<div class="sm:col-span-2 xl:col-span-3">
+					<div class="sm:col-span-2">
 						<Button type="submit" disabled={passwordBusy}>
 							{#if passwordBusy}<ProtectedIcon
 									icon="loading"
@@ -317,9 +312,9 @@
 
 		<Collapsible.Root bind:open={exportOpen}>
 			<Collapsible.Trigger
-				class="group flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+				id="account-export"
+				class="group flex min-h-14 w-full items-center gap-3 rounded-md py-3 text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 			>
-				<ThemeIcon role="download" class="size-4 shrink-0 text-muted-foreground" />
 				<span class="min-w-0 flex-1">
 					<span class="block text-sm font-medium">{m.settings_export_data()}</span>
 				</span>
@@ -331,7 +326,7 @@
 			<Collapsible.Content>
 				<form
 					onsubmit={exportData}
-					class="grid gap-3 border-t bg-muted/10 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+					class="grid gap-3 pt-1 pb-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
 				>
 					{#if hasPassword}
 						<div class="space-y-2">
@@ -360,13 +355,14 @@
 			</Collapsible.Content>
 		</Collapsible.Root>
 
-		<div class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+		<div
+			id="account-delete"
+			data-slot="setting-row"
+			class="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+		>
 			<div class="min-w-0">
-				<h4 class="flex items-center gap-2 text-sm font-medium text-destructive">
-					<ThemeIcon role="delete" class="size-4" />
-					{m.settings_delete_account()}
-				</h4>
-				<p class="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
+				<h4 class="text-sm font-medium">{m.settings_delete_account()}</h4>
+				<p class="mt-1 max-w-prose text-sm text-muted-foreground">
 					{m.settings_delete_account_body()}
 				</p>
 			</div>

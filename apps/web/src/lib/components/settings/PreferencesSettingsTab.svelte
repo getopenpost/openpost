@@ -6,7 +6,7 @@
 	const autosave = getSettingsAutosave();
 </script>
 
-<div class="max-w-md space-y-4">
+<div class="space-y-2">
 	<p class="text-sm text-muted-foreground">{m.personal_preferences_scope()}</p>
 	<PersonalPreferencesFields onChange={() => autosave?.markSaved()} />
 </div>

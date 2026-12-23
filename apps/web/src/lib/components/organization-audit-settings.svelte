@@ -7,9 +7,11 @@
 		organizationAuditQueryOptions,
 		organizationQueryKeys,
 		organizationsQueryOptions,
+		organizationTeamQueryOptions,
 		type InstanceAuditPage,
 		type OrganizationAuditPage
 	} from '@openpost/query-catalog';
+	import { createQuery } from '@tanstack/svelte-query';
 	import { organizationQueryAPI } from '#lib/query/organizations.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import type { components, operations } from '#lib/api/types.js';
@@ -17,7 +19,8 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import * as Card from '@openpost/ui/components/card';
+	import { Badge } from '@openpost/ui/components/badge';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import * as Popover from '@openpost/ui/components/popover';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { Input } from '@openpost/ui/components/input';
@@ -480,6 +483,35 @@
 	function actionLabel(value: string) {
 		return value.replaceAll('.', ' · ').replaceAll('_', ' ');
 	}
+	// Names make the log readable. Without them each event still shows its ids.
+	const team = createQuery(
+		() => ({
+			...organizationTeamQueryOptions(
+				organizationQueryAPI,
+				instanceWide ? '' : selectedOrganizationID
+			),
+			enabled: active && !instanceWide && Boolean(selectedOrganizationID)
+		}),
+		() => queryClient
+	);
+	const peopleOptions = $derived([
+		{ value: '', label: m.accounts_zernio_audience_everyone() },
+		...(team.data?.members ?? []).map((member) => ({
+			value: member.user_id,
+			label: member.display_name || member.email
+		}))
+	]);
+	function personName(id: string | undefined) {
+		if (!id) return m.settings_audit_system_actor();
+		return peopleOptions.find((person) => person.value === id)?.label ?? id;
+	}
+	function workspaceName(id: string | undefined) {
+		if (!id) return '';
+		return workspaceCtx.workspaces.find((workspace) => workspace.id === id)?.name ?? id;
+	}
+	function resultLabel(value: string) {
+		return resultOptions.find((option) => option.value === value)?.label ?? value;
+	}
 	function changedFieldLabel(event: AuditEvent) {
 		return (event.changed_fields ?? [])
 			.map((field) =>
@@ -512,11 +544,37 @@
 		</div>
 	{/if}
 
-	<div class="flex flex-wrap items-center gap-2">
+	<div class="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
+		{#if !instanceWide}
+			<AppSelect
+				id="audit-actor"
+				class="w-full sm:w-auto sm:max-w-44"
+				ariaLabel={m.settings_audit_actor()}
+				bind:value={actorUserID}
+				options={peopleOptions}
+				onValueChange={applyFilters}
+			/>
+		{/if}
+		<AppSelect
+			id="audit-resource"
+			class="w-full sm:w-auto sm:max-w-44"
+			ariaLabel={m.settings_audit_resource()}
+			bind:value={resourceType}
+			options={resourceOptions}
+			onValueChange={applyFilters}
+		/>
+		<AppSelect
+			id="audit-result-filter"
+			class="w-full sm:w-auto sm:max-w-44"
+			ariaLabel={m.settings_audit_result()}
+			bind:value={resultFilter}
+			options={resultOptions}
+			onValueChange={applyFilters}
+		/>
 		<Popover.Root bind:open={filtersOpen}>
 			<Popover.Trigger>
 				{#snippet child({ props })}
-					<Button {...props} variant="outline" size="sm">
+					<Button {...props} variant="outline">
 						<ThemeIcon role="filter" class="size-4" />
 						{m.settings_audit_filters()}
 						{#if activeFilterCount > 0}
@@ -538,13 +596,15 @@
 							placeholder={m.settings_audit_action_placeholder()}
 						/>
 					</div>
-					<div class="space-y-2">
-						<Label for="audit-actor">{m.settings_audit_actor()}</Label><Input
-							id="audit-actor"
-							bind:value={actorUserID}
-							placeholder={m.settings_audit_actor_hint()}
-						/>
-					</div>
+					{#if instanceWide}
+						<div class="space-y-2">
+							<Label for="audit-actor">{m.settings_audit_actor()}</Label><Input
+								id="audit-actor"
+								bind:value={actorUserID}
+								placeholder={m.settings_audit_actor_hint()}
+							/>
+						</div>
+					{/if}
 					{#if !instanceWide}
 						<div class="space-y-2">
 							<Label for="audit-workspace">{m.settings_audit_workspace()}</Label><AppSelect
@@ -562,20 +622,6 @@
 							/>
 						</div>
 					{/if}
-					<div class="space-y-2">
-						<Label for="audit-resource">{m.settings_audit_resource()}</Label><AppSelect
-							id="audit-resource"
-							bind:value={resourceType}
-							options={resourceOptions}
-						/>
-					</div>
-					<div class="space-y-2">
-						<Label for="audit-result-filter">{m.settings_audit_result()}</Label><AppSelect
-							id="audit-result-filter"
-							bind:value={resultFilter}
-							options={resultOptions}
-						/>
-					</div>
 					<div class="space-y-2">
 						<Label for="audit-from">{m.common_from()}</Label><Input
 							id="audit-from"
@@ -599,24 +645,29 @@
 				</div>
 			</Popover.Content>
 		</Popover.Root>
-		<div class="ms-auto flex flex-wrap gap-2">
-			<Button
-				variant="ghost"
-				size="sm"
-				disabled={(!instanceWide && !selectedOrganizationID) || Boolean(exporting)}
-				onclick={() => void exportAudit('json')}
-				data-testid="audit-export-json"
-				><ThemeIcon role="download" class="size-4" />{m.settings_audit_export_json()}</Button
-			>
-			<Button
-				variant="ghost"
-				size="sm"
-				disabled={(!instanceWide && !selectedOrganizationID) || Boolean(exporting)}
-				onclick={() => void exportAudit('csv')}
-				data-testid="audit-export-csv"
-				><ThemeIcon role="download" class="size-4" />{m.settings_audit_export_csv()}</Button
-			>
-		</div>
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						variant="ghost"
+						class="max-sm:col-span-2 max-sm:justify-self-end sm:ms-auto"
+						disabled={(!instanceWide && !selectedOrganizationID) || Boolean(exporting)}
+					>
+						<ThemeIcon role="download" class="size-4" />
+						{m.common_export()}
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end">
+				<DropdownMenu.Item onSelect={() => void exportAudit('csv')} data-testid="audit-export-csv"
+					>{m.settings_audit_export_csv()}</DropdownMenu.Item
+				>
+				<DropdownMenu.Item onSelect={() => void exportAudit('json')} data-testid="audit-export-json"
+					>{m.settings_audit_export_json()}</DropdownMenu.Item
+				>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
 	</div>
 
 	{#if error}
@@ -635,68 +686,70 @@
 			{m.settings_audit_empty()}
 		</p>
 	{:else if itemsReady}
-		<div class="space-y-3" aria-live="polite" data-testid={scope.eventsTestID}>
+		<ul class="divide-y border-y" data-testid={scope.eventsTestID}>
 			{#each items as event (event.source + event.id)}
-				<Card.Root
-					><Card.Content class="space-y-3 p-4">
-						<div class="flex flex-wrap items-start justify-between gap-2">
-							<div class="min-w-0">
-								<p class="font-medium capitalize">
-									{actionLabel(event.action)}
-								</p>
-								<p class="text-sm break-all text-muted-foreground">
-									{event.resource.type}{event.resource.id ? ` · ${event.resource.id}` : ''}
-								</p>
-							</div>
-							<time class="text-xs text-muted-foreground" datetime={event.occurred_at}
-								>{formatDate(event.occurred_at)}</time
-							>
-						</div>
-						<dl class="grid gap-2 text-sm sm:grid-cols-2">
-							{#if instanceWide && event.resource.organization_id}<div>
-									<dt class="text-xs text-muted-foreground">
-										{m.settings_audit_organization()}
-									</dt>
-									<dd class="break-all">{event.resource.organization_id}</dd>
-								</div>{/if}
-							<div>
-								<dt class="text-xs text-muted-foreground">
-									{m.settings_audit_actor()}
-								</dt>
-								<dd class="break-all">
-									{event.actor_user_id || m.settings_audit_system_actor()}
-								</dd>
-							</div>
-							<div>
-								<dt class="text-xs text-muted-foreground">
-									{m.settings_audit_result()}
-								</dt>
-								<dd>{event.result}</dd>
-							</div>
-							{#if event.effective_actor_user_id && event.effective_actor_user_id !== event.actor_user_id}<div
+				<li>
+					<details class="group">
+						<summary
+							class="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-md py-2 select-none focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
+						>
+							<span class="min-w-0 flex-1">
+								<span
+									class="block text-sm leading-5 font-medium wrap-anywhere first-letter:uppercase"
+									>{actionLabel(event.action)}</span
 								>
-									<dt class="text-xs text-muted-foreground">
-										{m.settings_audit_effective_actor()}
-									</dt>
-									<dd class="break-all">{event.effective_actor_user_id}</dd>
-								</div>{/if}
-							{#if event.resource.workspace_id}<div>
-									<dt class="text-xs text-muted-foreground">
-										{m.settings_audit_workspace()}
-									</dt>
-									<dd class="break-all">{event.resource.workspace_id}</dd>
-								</div>{/if}
-							{#if changedFieldLabel(event)}<div>
-									<dt class="text-xs text-muted-foreground">
-										{m.settings_audit_changes()}
-									</dt>
-									<dd>{changedFieldLabel(event)}</dd>
-								</div>{/if}
+								<span class="block truncate text-xs text-muted-foreground"
+									>{[personName(event.actor_user_id), workspaceName(event.resource.workspace_id)]
+										.filter(Boolean)
+										.join(' · ')}</span
+								>
+							</span>
+							{#if event.result !== 'succeeded'}
+								<Badge tone={event.result === 'failed' ? 'destructive' : 'neutral'}
+									>{resultLabel(event.result)}</Badge
+								>
+							{/if}
+							<time
+								class="shrink-0 text-xs text-muted-foreground tabular-nums"
+								datetime={event.occurred_at}>{formatDate(event.occurred_at)}</time
+							>
+							<ThemeIcon
+								role="chevron-down"
+								class="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
+							/>
+						</summary>
+						<dl
+							class="grid gap-x-6 gap-y-1.5 pt-1 pb-4 text-xs sm:grid-cols-[max-content_minmax(0,1fr)] [&_dd]:wrap-anywhere [&_dt]:text-muted-foreground"
+						>
+							<dt>{m.settings_audit_resource()}</dt>
+							<dd>
+								{event.resource.type}{event.resource.id ? ` · ${event.resource.id}` : ''}
+							</dd>
+							<dt>{m.settings_audit_actor()}</dt>
+							<dd>{event.actor_user_id || m.settings_audit_system_actor()}</dd>
+							{#if event.effective_actor_user_id && event.effective_actor_user_id !== event.actor_user_id}
+								<dt>{m.settings_audit_effective_actor()}</dt>
+								<dd>{event.effective_actor_user_id}</dd>
+							{/if}
+							<dt>{m.settings_audit_result()}</dt>
+							<dd>{resultLabel(event.result)}</dd>
+							{#if event.resource.workspace_id}
+								<dt>{m.settings_audit_workspace()}</dt>
+								<dd>{event.resource.workspace_id}</dd>
+							{/if}
+							{#if instanceWide && event.resource.organization_id}
+								<dt>{m.settings_audit_organization()}</dt>
+								<dd>{event.resource.organization_id}</dd>
+							{/if}
+							{#if changedFieldLabel(event)}
+								<dt>{m.settings_audit_changes()}</dt>
+								<dd>{changedFieldLabel(event)}</dd>
+							{/if}
 						</dl>
-					</Card.Content></Card.Root
-				>
+					</details>
+				</li>
 			{/each}
-		</div>
+		</ul>
 		{#if nextCursor}<Button
 				variant="outline"
 				disabled={loadingMore}

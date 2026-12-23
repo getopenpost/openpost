@@ -6,8 +6,8 @@
 </script>
 
 <Dialog.Root bind:open={ui.isPreferencesOpen}>
-	<Dialog.Content class="sm:max-w-md">
+	<Dialog.Content class="sm:max-w-xl">
 		<Dialog.Header><Dialog.Title>{m.common_preferences()}</Dialog.Title></Dialog.Header>
-		<div class="py-2"><PersonalPreferencesFields /></div>
+		<div class="@container"><PersonalPreferencesFields /></div>
 	</Dialog.Content>
 </Dialog.Root>

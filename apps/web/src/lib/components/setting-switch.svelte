@@ -41,7 +41,10 @@
 	}
 </script>
 
-<div class={cn('flex min-h-11 items-center justify-between gap-6 py-2.5', className)}>
+<div
+	data-slot="setting-row"
+	class={cn('flex min-h-11 items-center justify-between gap-6 py-2.5', className)}
+>
 	<Label
 		for={id}
 		class="block min-w-0 flex-1 cursor-pointer text-sm leading-5 has-[+:disabled]:cursor-default"

@@ -28,6 +28,7 @@
 	import AppSelect from '#lib/components/app-select.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
+	import * as Panel from '@openpost/ui/components/panel';
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
 	import FieldFeedback from '#lib/components/field-feedback.svelte';
@@ -62,6 +63,7 @@
 	let busy = $state('');
 	let error = $state('');
 	let notice = $state('');
+	let providerPanelOpen = $state(false);
 	let loadedKey = $state('');
 	let loadSequence = 0;
 	let mutationSequence = 0;
@@ -245,6 +247,7 @@
 			auditEvents = [];
 			policy = null;
 			resetProviderForm();
+			providerPanelOpen = false;
 			domainProviderID = '';
 			pendingDNS = null;
 			loadedKey = '';
@@ -458,6 +461,7 @@
 			) {
 				notice = m.settings_sso_provider_saved();
 				resetProviderForm();
+				providerPanelOpen = false;
 			}
 			await refreshOrganizationQueries(targetOrganizationID, actorID, sequence);
 			await refreshWorkspaceAccess(targetOrganizationID, actorID, sequence);
@@ -665,11 +669,27 @@
 			<InlineNotice tone="success" message={notice} />
 		{/if}
 
-		<section>
-			<SectionHeader title={m.settings_sso_providers()} class="mb-4" />
-			<div class="mb-5 space-y-3 empty:hidden">
+		<section id="sso-providers" class="scroll-mt-24">
+			<SectionHeader title={m.settings_sso_providers()} class="mb-2">
+				{#snippet actions()}
+					<Button
+						size="sm"
+						variant="outline"
+						onclick={() => {
+							resetProviderForm();
+							providerPanelOpen = true;
+						}}
+					>
+						{m.settings_sso_add_provider()}
+					</Button>
+				{/snippet}
+			</SectionHeader>
+			{#if providers.length === 0}
+				<p class="text-sm text-muted-foreground">{m.settings_sso_none()}</p>
+			{/if}
+			<div class="divide-y empty:hidden">
 				{#each providers as provider (provider.id)}
-					<div class="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center">
+					<div class="flex flex-col gap-3 py-4 sm:flex-row sm:items-start">
 						<div class="min-w-0 flex-1">
 							<p class="font-medium">{provider.name}</p>
 							<p class="truncate text-sm text-muted-foreground">
@@ -700,7 +720,10 @@
 								type="button"
 								size="sm"
 								variant="outline"
-								onclick={() => editProvider(provider)}
+								onclick={() => {
+									editProvider(provider);
+									providerPanelOpen = true;
+								}}
 							>
 								{m.common_edit()}
 							</Button>
@@ -717,94 +740,9 @@
 					</div>
 				{/each}
 			</div>
-
-			<form onsubmit={saveProvider} novalidate class="space-y-4 rounded-xl border p-4 sm:p-5">
-				<div class="flex items-center justify-between gap-3">
-					<h3 class="font-semibold">
-						{providerID ? m.settings_sso_edit_provider() : m.settings_sso_add_provider()}
-					</h3>
-					{#if providerID}
-						<Button type="button" variant="ghost" size="sm" onclick={resetProviderForm}>
-							{m.common_cancel()}
-						</Button>
-					{/if}
-				</div>
-				<div class="grid gap-4 sm:grid-cols-2">
-					<div class="space-y-2">
-						<Label for="sso-provider-name">{m.settings_display_name()}</Label>
-						<Input id="sso-provider-name" bind:value={providerName} />
-					</div>
-					<div class="space-y-2">
-						<Label for="sso-issuer">{m.settings_sso_issuer()}</Label>
-						<Input
-							id="sso-issuer"
-							type="url"
-							bind:value={issuer}
-							placeholder="https://login.example.com"
-						/>
-					</div>
-					<div class="space-y-2">
-						<Label for="sso-client-id">{m.settings_sso_client_id()}</Label>
-						<Input id="sso-client-id" bind:value={clientID} />
-					</div>
-					<div class="space-y-2">
-						<Label for="sso-client-secret">{m.settings_sso_client_secret()}</Label>
-						<Input
-							id="sso-client-secret"
-							type="password"
-							bind:value={clientSecret}
-							placeholder={providerID ? m.settings_configuration_secret_keep() : ''}
-							autocomplete="new-password"
-						/>
-					</div>
-					<div class="space-y-2 sm:col-span-2">
-						<Label for="sso-scopes">{m.settings_sso_scopes()}</Label>
-						<Input id="sso-scopes" bind:value={scopes} />
-					</div>
-					<div class="space-y-2">
-						<Label for="sso-email-claim">{m.settings_sso_email_claim()}</Label>
-						<Input id="sso-email-claim" bind:value={emailClaim} />
-					</div>
-					<div class="space-y-2">
-						<Label for="sso-name-claim">{m.settings_sso_name_claim()}</Label>
-						<Input id="sso-name-claim" bind:value={nameClaim} />
-					</div>
-					<div class="space-y-2">
-						<Label for="sso-picture-claim">{m.settings_sso_picture_claim()}</Label>
-						<Input id="sso-picture-claim" bind:value={pictureClaim} />
-					</div>
-				</div>
-				<div class="divide-y">
-					<SettingSwitch id="sso-jit" label={m.settings_sso_jit()} bind:checked={jitEnabled} />
-					<SettingSwitch
-						id="sso-verified-email"
-						label={m.settings_sso_verified_email()}
-						bind:checked={requireVerifiedEmail}
-					/>
-					<SettingSwitch
-						id="sso-userinfo"
-						label={m.settings_sso_userinfo()}
-						bind:checked={useUserInfo}
-					/>
-				</div>
-				<FieldFeedback id="sso-provider-error" error={providerError} touched={providerTouched} />
-				<Button
-					type="submit"
-					variant="outline"
-					disabled={busy === 'provider'}
-					aria-describedby="sso-provider-error"
-					class="gap-2"
-				>
-					{#if busy === 'provider'}<ProtectedIcon
-							icon="loading"
-							class="size-4 animate-spin motion-reduce:animate-none"
-						/>{/if}
-					{providerID ? m.settings_sso_save_provider() : m.settings_sso_add_provider()}
-				</Button>
-			</form>
 		</section>
 
-		<section>
+		<section id="sso-policy" class="scroll-mt-24">
 			<SectionHeader title={m.settings_sso_policy()} class="mb-4" />
 			<form onsubmit={savePolicy} novalidate class="space-y-5">
 				<div class="grid gap-4 sm:grid-cols-2">
@@ -893,7 +831,7 @@
 			</form>
 		</section>
 
-		<section>
+		<section id="sso-domains" class="scroll-mt-24">
 			<SectionHeader title={m.settings_sso_domains()} class="mb-4" />
 			<form
 				onsubmit={createDomain}
@@ -1007,3 +945,94 @@
 		</section>
 	</div>
 {/if}
+
+<Panel.Root bind:open={providerPanelOpen} onBeforeClose={() => busy !== 'provider'}>
+	<Panel.Content>
+		<Panel.Header
+			title={providerID ? m.settings_sso_edit_provider() : m.settings_sso_add_provider()}
+		/>
+		<form onsubmit={saveProvider} novalidate class="contents">
+			<Panel.Body class="space-y-4">
+				<div class="grid gap-4 sm:grid-cols-2">
+					<div class="space-y-2">
+						<Label for="sso-provider-name">{m.settings_display_name()}</Label>
+						<Input id="sso-provider-name" bind:value={providerName} />
+					</div>
+					<div class="space-y-2">
+						<Label for="sso-issuer">{m.settings_sso_issuer()}</Label>
+						<Input
+							id="sso-issuer"
+							type="url"
+							bind:value={issuer}
+							placeholder="https://login.example.com"
+						/>
+					</div>
+					<div class="space-y-2">
+						<Label for="sso-client-id">{m.settings_sso_client_id()}</Label>
+						<Input id="sso-client-id" bind:value={clientID} />
+					</div>
+					<div class="space-y-2">
+						<Label for="sso-client-secret">{m.settings_sso_client_secret()}</Label>
+						<Input
+							id="sso-client-secret"
+							type="password"
+							bind:value={clientSecret}
+							placeholder={providerID ? m.settings_configuration_secret_keep() : ''}
+							autocomplete="new-password"
+						/>
+					</div>
+					<div class="space-y-2 sm:col-span-2">
+						<Label for="sso-scopes">{m.settings_sso_scopes()}</Label>
+						<Input id="sso-scopes" bind:value={scopes} />
+					</div>
+					<div class="space-y-2">
+						<Label for="sso-email-claim">{m.settings_sso_email_claim()}</Label>
+						<Input id="sso-email-claim" bind:value={emailClaim} />
+					</div>
+					<div class="space-y-2">
+						<Label for="sso-name-claim">{m.settings_sso_name_claim()}</Label>
+						<Input id="sso-name-claim" bind:value={nameClaim} />
+					</div>
+					<div class="space-y-2">
+						<Label for="sso-picture-claim">{m.settings_sso_picture_claim()}</Label>
+						<Input id="sso-picture-claim" bind:value={pictureClaim} />
+					</div>
+				</div>
+				<div class="divide-y">
+					<SettingSwitch id="sso-jit" label={m.settings_sso_jit()} bind:checked={jitEnabled} />
+					<SettingSwitch
+						id="sso-verified-email"
+						label={m.settings_sso_verified_email()}
+						bind:checked={requireVerifiedEmail}
+					/>
+					<SettingSwitch
+						id="sso-userinfo"
+						label={m.settings_sso_userinfo()}
+						bind:checked={useUserInfo}
+					/>
+				</div>
+				<FieldFeedback id="sso-provider-error" error={providerError} touched={providerTouched} />
+				{#if error}<InlineNotice tone="error" message={error} />{/if}
+			</Panel.Body>
+			<Panel.Footer>
+				<Panel.Close>
+					{#snippet child({ props })}
+						<Button {...props} variant="ghost">{m.common_cancel()}</Button>
+					{/snippet}
+				</Panel.Close>
+				<Button
+					type="submit"
+					disabled={busy === 'provider'}
+					aria-describedby="sso-provider-error"
+					class="gap-2"
+				>
+					{#if busy === 'provider'}<ProtectedIcon
+							icon="loading"
+							class="size-4 animate-spin motion-reduce:animate-none"
+						/>{/if}
+					{providerID ? m.settings_sso_save_provider() : m.settings_sso_add_provider()}
+				</Button>
+			</Panel.Footer>
+		</form>
+	</Panel.Content>
+</Panel.Root>

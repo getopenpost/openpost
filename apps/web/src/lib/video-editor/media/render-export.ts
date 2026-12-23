@@ -44,6 +44,7 @@ import {
 	type AnimatedItemMotionContext
 } from '../timeline/animated-properties';
 import { scaleItemForCanvas } from './render-geometry';
+import { hasVariableSpeed } from '../timeline/source-time-map';
 import { demoFrame } from '../demo/demo-frame.ts';
 import { ItemRasterizer } from './item-rasterizer';
 import { animatedFrameIndexForItem, isAnimatedImageMedia } from './animated-image-plan';
@@ -75,7 +76,8 @@ import {
 	transitionBlendsAtFrame,
 	prepareTransitionBlends,
 	type PreparedTransition,
-	type MixEntry
+	type MixEntry,
+	type TransitionBlend
 } from './render-plan';
 import { shapeMasksForTrack } from '../shapes/masks';
 import { LottieFrameProvider, mapTimelineFrameToLottieFrame } from '../lottie/frame-provider';
@@ -101,8 +103,10 @@ import {
 	encodesFromMemory,
 	VideoPictureComposer,
 	type PictureLayer,
-	type PictureLayerSource
+	type PictureLayerSource,
+	type PictureStep
 } from './video-picture-composer';
+import { hidesPicture } from './planar-placement';
 import { ResilientVideoFrameDecoder } from './render-video-decoder';
 import { isAbortError } from '@openpost/editor-shared/abort';
 import { loadTextFonts } from '../typography/text-fonts.svelte';
@@ -200,6 +204,12 @@ export interface TimelineFrameRenderOptions {
 	opaque?: boolean;
 }
 
+/** The layer with a frame the canvas can draw. */
+async function drawable(layer: PictureLayer): Promise<PictureLayer> {
+	const source = layer.source?.drawable;
+	return source ? { ...layer, source: await source() } : layer;
+}
+
 /** Shared full-resolution compositor used by export and still-frame capture. */
 export class TimelineFrameRenderer {
 	readonly canvas: OffscreenCanvas;
@@ -218,11 +228,14 @@ export class TimelineFrameRenderer {
 	private readonly videoTracks = new Map<string, Promise<InputVideoTrack | null>>();
 	private readonly decoders = new Map<string, ResilientVideoFrameDecoder>();
 	private readonly activeDecoders = new Set<string>();
+	private readonly decoding: Map<string, { key: string; end: number }>;
 	private readonly imageCache = new Map<string, Promise<ImageBitmap>>();
 	private readonly inputs: Input[] = [];
 	private stackCompositor: CanvasStackCompositor | null = null;
 	private readonly itemRasterizer: ItemRasterizer;
 	private readonly nestedRenderers = new Map<string, TimelineFrameRenderer>();
+	/** Pictures of nested sequences in the current frame. */
+	private nestedPictures: VideoFrame[] = [];
 	private readonly activeNestedRenderers = new Set<string>();
 	private readonly lottieProvider = new LottieFrameProvider();
 	private readonly lottieBlobs = new Map<string, Blob>();
@@ -231,6 +244,7 @@ export class TimelineFrameRenderer {
 	private pictureComposer: VideoPictureComposer | null = null;
 	private renderTail: Promise<void> = Promise.resolve();
 	private pendingRenders = 0;
+	private lastExpectedFrame = Infinity;
 
 	constructor(
 		private readonly project: Project,
@@ -285,6 +299,7 @@ export class TimelineFrameRenderer {
 		);
 		this.itemsById = new Map(this.orderedItems.map((item) => [item.id, item]));
 		this.transitions = prepareTransitionBlends(project.timeline?.transitions ?? [], this.itemsById);
+		this.decoding = this.planDecoding();
 	}
 
 	private async openVideoTrack(
@@ -322,12 +337,12 @@ export class TimelineFrameRenderer {
 	private async getDecoder(item: TimelineItem): Promise<ResilientVideoFrameDecoder | null> {
 		const mediaId = item.mediaId;
 		if (!mediaId) return null;
-		this.activeDecoders.add(item.id);
+		const { key } = this.decoding.get(item.id)!;
+		this.activeDecoders.add(key);
 		const videoTrack = await this.trackOf(mediaId, item.videoStreamIndex);
 		if (!videoTrack) return null;
-		const existing = this.decoders.get(item.id);
+		const existing = this.decoders.get(key);
 		if (existing) return existing;
-		// Clips sharing a source can play different times simultaneously, including in a transition.
 		const decoder = new ResilientVideoFrameDecoder(
 			(hardwareAcceleration) => new VideoSampleSink(videoTrack, { hardwareAcceleration }),
 			{
@@ -337,8 +352,51 @@ export class TimelineFrameRenderer {
 				reverse: item.isReversed
 			}
 		);
-		this.decoders.set(item.id, decoder);
+		this.decoders.set(key, decoder);
 		return decoder;
+	}
+
+	/**
+	 * Which decoder each clip uses, and until which frame it goes on without a pause. Clips can
+	 * show different times of a source at once. Those that show the same times, like the parts of
+	 * a clip that was split or a blurred copy behind it, share one.
+	 */
+	private planDecoding(): Map<string, { key: string; end: number }> {
+		const sharing = new Map<string, TimelineItem[]>();
+		for (const item of this.orderedItems) {
+			if (item.type !== 'video') continue;
+			const key = this.decoderKey(item);
+			const others = sharing.get(key);
+			if (others) others.push(item);
+			else sharing.set(key, [item]);
+		}
+		const ends = new Map<string, number>();
+		for (const { transition, window } of this.transitions)
+			ends.set(transition.fromItemId, window.endFrame);
+		const planned = new Map<string, { key: string; end: number }>();
+		for (const [key, items] of sharing) {
+			let run = { key, end: -Infinity };
+			for (const item of items.sort((left, right) => left.from - right.from)) {
+				if (item.from > run.end) run = { key, end: -Infinity };
+				const end = Math.max(item.from + item.durationInFrames, ends.get(item.id) ?? 0);
+				run.end = Math.max(run.end, end);
+				planned.set(item.id, run);
+			}
+		}
+		return planned;
+	}
+
+	private decoderKey(item: TimelineItem): string {
+		if (item.isReversed || hasVariableSpeed(item)) return item.id;
+		// Constant speed: one time and the speed say all.
+		const start = frameToSourceSeconds(item, 0, this.fps);
+		return JSON.stringify([
+			item.mediaId,
+			item.videoStreamIndex,
+			item.demo?.role === 'screen',
+			Math.round(start * 1e6),
+			item.speed ?? 1
+		]);
 	}
 
 	private async getLottieBlob(mediaId: string): Promise<Blob | null> {
@@ -415,17 +473,24 @@ export class TimelineFrameRenderer {
 		return { source: bitmap, width: resolved.width, height: resolved.height };
 	}
 
+	/** The last frame that will be asked for in order, so no decoder works beyond it. */
+	expectUntil(frame: number): void {
+		this.lastExpectedFrame = frame;
+	}
+
 	private *sourceTimestampsAfter(item: TimelineItem, frame: number): Generator<number> {
-		for (let nextFrame = frame + 1; nextFrame < item.from + item.durationInFrames; nextFrame++) {
-			yield frameToSourceSeconds(item, nextFrame, this.fps);
-		}
+		const { end } = this.decoding.get(item.id)!;
+		// The last expected frame can change while a decoder is working through this.
+		for (let next = frame + 1; next < end && next <= this.lastExpectedFrame; next++)
+			yield frameToSourceSeconds(item, next, this.fps);
 	}
 
 	private async sourceForItem(
 		resolvedItem: TimelineItem,
 		originalItem: TimelineItem,
 		frame: number,
-		animatedFrames: Map<string, Promise<AnimatedImageLease>>
+		animatedFrames: Map<string, Promise<AnimatedImageLease>>,
+		asDecoded: boolean
 	): Promise<PictureLayerSource | null> {
 		if (resolvedItem.type === 'background') return null;
 		if (
@@ -493,8 +558,14 @@ export class TimelineFrameRenderer {
 						(originalItem.sourceFps ?? composition.fps)
 				)
 			);
+			const { width, height } = composition;
+			if (asDecoded && width % 2 === 0 && height % 2 === 0 && renderer.backgroundColor !== null) {
+				const picture = await renderer.renderActiveFrame(nestedFrame, renderer.composer());
+				if (picture) this.nestedPictures.push(picture);
+				return { source: picture ?? renderer.canvas, width, height, opaque: picture !== null };
+			}
 			const source = await renderer.render(nestedFrame);
-			return { source, width: composition.width, height: composition.height };
+			return { source, width, height };
 		}
 		if (!resolvedItem.mediaId) return null;
 		if (resolvedItem.type === 'lottie') {
@@ -544,18 +615,14 @@ export class TimelineFrameRenderer {
 		if (resolvedItem.type === 'video') {
 			const decoder = await this.getDecoder(originalItem);
 			if (!decoder) return null;
-			const wrapped = await decoder.getFrame(
-				frameToSourceSeconds(originalItem, frame, this.fps),
-				originalItem.isReversed ? this.sourceTimestampsAfter(originalItem, frame) : undefined
-			);
-			return wrapped
-				? {
-						source: wrapped.source,
-						width: wrapped.width,
-						height: wrapped.height,
-						referenceSize: wrapped.referenceSize
-					}
-				: null;
+			const read = (decoded: boolean): Promise<PictureLayerSource | null> =>
+				decoder.getFrame(
+					frameToSourceSeconds(originalItem, frame, this.fps),
+					() => this.sourceTimestampsAfter(originalItem, frame),
+					decoded
+				);
+			const source = await read(asDecoded);
+			return source?.turns === undefined ? source : { ...source, drawable: () => read(false) };
 		}
 		if (resolvedItem.mediaId) {
 			const animated = await this.animatedImageSource(
@@ -623,7 +690,9 @@ export class TimelineFrameRenderer {
 	}
 
 	private composer(): VideoPictureComposer {
-		this.pictureComposer ??= new VideoPictureComposer(this.canvas.width, this.canvas.height);
+		this.pictureComposer ??= new VideoPictureComposer(this.canvas.width, this.canvas.height, () =>
+			this.stack()
+		);
 		return this.pictureComposer;
 	}
 
@@ -680,7 +749,7 @@ export class TimelineFrameRenderer {
 			for (const item of this.orderedItems.slice(clip + 1)) {
 				if ((item.type === 'shape' && item.isMask === true) || !isVisibleAtFrame(item, frame))
 					continue;
-				const layer = await this.resolveLayer(item, frame, masks, animatedFrames);
+				const layer = await this.resolveLayer(item, frame, masks, animatedFrames, false);
 				if (layer && layer.alpha > 0) layers.push(layer);
 			}
 			const patches = composer.coverPatches(layers, frame);
@@ -713,7 +782,8 @@ export class TimelineFrameRenderer {
 		item: TimelineItem,
 		frame: number,
 		activeMasks: TimelineItem[],
-		animatedFrames: Map<string, Promise<AnimatedImageLease>>
+		animatedFrames: Map<string, Promise<AnimatedImageLease>>,
+		asDecoded: boolean
 	): Promise<PictureLayer | null> {
 		const animatedItem = resolveAnimatedItemAt(item, frame, this.motionContext);
 		const scaled = scaleItemForCanvas(
@@ -743,7 +813,7 @@ export class TimelineFrameRenderer {
 					this.height / this.project.metadata.height
 				)
 		});
-		const source = await this.sourceForItem(resolvedItem, item, frame, animatedFrames);
+		const source = await this.sourceForItem(resolvedItem, item, frame, animatedFrames, asDecoded);
 		if (!source && resolvedItem.type !== 'background') return null;
 		return {
 			source,
@@ -758,6 +828,60 @@ export class TimelineFrameRenderer {
 		};
 	}
 
+	/**
+	 * What shows in this frame, bottom first. `asDecoded` gives the frames of video as their
+	 * decoders made them.
+	 */
+	private async resolveSteps(
+		frame: number,
+		animatedFrames: Map<string, Promise<AnimatedImageLease>>,
+		asDecoded: boolean
+	): Promise<PictureStep[]> {
+		const masks = this.masksAtFrame(frame);
+		const blends = transitionBlendsAtFrame(this.transitions, frame);
+		const shown = new Set<TimelineItem | TransitionBlend>();
+		for (const item of this.orderedItems) {
+			if (item.type === 'shape' && item.isMask === true) continue;
+			const blend = blends.get(item.id);
+			if (blend) shown.add(blend);
+			else if (isVisibleAtFrame(item, frame)) shown.add(item);
+		}
+		const resolve = (item: TimelineItem | undefined): Promise<PictureLayer | null> | null =>
+			item ? this.resolveLayer(item, frame, masks, animatedFrames, asDecoded) : null;
+		const keep = (item: TimelineItem | undefined): void => {
+			if (item?.type === 'video') this.activeDecoders.add(this.decoding.get(item.id)!.key);
+		};
+		const steps: PictureStep[] = [];
+		let hidden = false;
+		// The top one first: what it hides needs no decoding, only its decoder kept where it is.
+		for (const entry of [...shown].reverse()) {
+			if ('transition' in entry) {
+				const participants = [entry.outgoingId, entry.incomingId];
+				if (hidden) {
+					for (const id of participants) keep(this.itemsById.get(id));
+					continue;
+				}
+				const [outgoing, incoming] = await Promise.all(
+					participants.map((id) => resolve(this.itemsById.get(id)))
+				);
+				if (outgoing && incoming)
+					steps.push({
+						transition: entry.transition,
+						progress: entry.progress,
+						outgoing,
+						incoming
+					});
+			} else if (hidden) keep(entry);
+			else {
+				const layer = await resolve(entry);
+				if (!layer || layer.alpha <= 0) continue;
+				steps.push(layer);
+				hidden = hidesPicture(layer, this.width, this.height);
+			}
+		}
+		return steps.reverse();
+	}
+
 	private async renderFrame(
 		frame: number,
 		animatedFrames: Map<string, Promise<AnimatedImageLease>>,
@@ -765,26 +889,11 @@ export class TimelineFrameRenderer {
 	): Promise<VideoFrame | null> {
 		this.activeDecoders.clear();
 		this.activeNestedRenderers.clear();
-		const activeMasks = this.masksAtFrame(frame);
-		const blends = transitionBlendsAtFrame(this.transitions, frame);
-		const resolveParticipant = (item: TimelineItem): Promise<PictureLayer | null> =>
-			this.resolveLayer(item, frame, activeMasks, animatedFrames);
 		const outputEffects = sequenceColorGradeEffectsAtFrame(this.adjustmentLayers, frame);
-		let layers: PictureLayer[] | null = null;
-		if (
-			composer &&
-			blends.size === 0 &&
-			this.compositionCanvas === this.canvas &&
-			!outputEffects?.some((effect) => effect.enabled)
-		) {
-			layers = [];
-			for (const item of this.orderedItems) {
-				if ((item.type === 'shape' && item.isMask === true) || !isVisibleAtFrame(item, frame))
-					continue;
-				const layer = await resolveParticipant(item);
-				if (layer && layer.alpha > 0) layers.push(layer);
-			}
-			const picture = await composer.compose(layers, frame);
+		const inMemory = composer !== undefined && this.compositionCanvas === this.canvas;
+		const steps = await this.resolveSteps(frame, animatedFrames, inMemory);
+		if (inMemory) {
+			const picture = await composer.compose(steps, frame, this.backgroundColor, outputEffects);
 			if (picture) {
 				this.itemRasterizer.release();
 				this.releaseInactiveSources();
@@ -793,50 +902,17 @@ export class TimelineFrameRenderer {
 		}
 		const stack = this.stack();
 		stack.beginFrame(this.width, this.height, this.backgroundColor);
-		for (const { source, item, alpha, masks } of layers ?? [])
-			stack.compositeLayer(source, item, alpha, frame / this.fps, masks);
-		const renderedTransitions = new Set<string>();
-		for (const item of layers ? [] : this.orderedItems) {
-			if (item.type === 'shape' && item.isMask === true) continue;
-			const blend = blends.get(item.id);
-			if (!isVisibleAtFrame(item, frame) && !blend) continue;
-			if (blend) {
-				if (renderedTransitions.has(blend.transition.id)) continue;
-				const outgoingItem = this.itemsById.get(blend.outgoingId);
-				const incomingItem = this.itemsById.get(blend.incomingId);
-				if (!outgoingItem || !incomingItem) continue;
-				const [outgoing, incoming] = await Promise.all([
-					resolveParticipant(outgoingItem),
-					resolveParticipant(incomingItem)
-				]);
-				if (!outgoing || !incoming) {
-					this.itemRasterizer.release();
-					continue;
-				}
-				stack.compositeTransition(
-					outgoing,
-					incoming,
-					blend.transition,
-					blend.progress,
-					frame / this.fps
-				);
-				this.itemRasterizer.release();
-				renderedTransitions.add(blend.transition.id);
+		const time = frame / this.fps;
+		for (const step of steps) {
+			if ('transition' in step) {
+				const { transition, progress } = step;
+				const outgoing = await drawable(step.outgoing);
+				const incoming = await drawable(step.incoming);
+				stack.compositeTransition(outgoing, incoming, transition, progress, time);
 				continue;
 			}
-			const participant = await resolveParticipant(item);
-			if (!participant || participant.alpha <= 0) {
-				this.itemRasterizer.release();
-				continue;
-			}
-			stack.compositeLayer(
-				participant.source,
-				participant.item,
-				participant.alpha,
-				frame / this.fps,
-				participant.masks
-			);
-			this.itemRasterizer.release();
+			const { source, item, alpha, masks } = await drawable(step);
+			stack.compositeLayer(source, item, alpha, time, masks);
 		}
 		this.itemRasterizer.release();
 		stack.applyOutputEffects(outputEffects, frame / this.fps);
@@ -860,6 +936,7 @@ export class TimelineFrameRenderer {
 	}
 
 	private releaseInactiveSources(): void {
+		this.closeNestedPictures();
 		for (const [id, decoder] of this.decoders) {
 			if (this.activeDecoders.has(id)) continue;
 			decoder.dispose();
@@ -872,11 +949,17 @@ export class TimelineFrameRenderer {
 		}
 	}
 
+	private closeNestedPictures(): void {
+		for (const picture of this.nestedPictures) picture.close();
+		this.nestedPictures = [];
+	}
+
 	dispose(): void {
 		this.disposal.dispose();
 	}
 
 	private disposeResources(): void {
+		this.closeNestedPictures();
 		for (const decoder of this.decoders.values()) decoder.dispose();
 		this.decoders.clear();
 		for (const input of this.inputs) input.dispose?.();
@@ -906,7 +989,9 @@ export async function renderTimelineFrame(
 ): Promise<Blob> {
 	const renderer = new TimelineFrameRenderer(project, options);
 	try {
-		await renderer.render(Math.max(0, Math.round(frame)));
+		const only = Math.max(0, Math.round(frame));
+		renderer.expectUntil(only);
+		await renderer.render(only);
 		return await renderer.canvas.convertToBlob({ type: 'image/png' });
 	} finally {
 		renderer.dispose();
@@ -1066,6 +1151,7 @@ export class TimelineSegmentRenderer {
 		});
 		try {
 			const fromMemory = await this.fromMemory;
+			this.renderer.expectUntil(this.settings.startFrame + firstFrame + frameCount - 1);
 			for (let frame = -(segment.warmUpFrames ?? 0); frame < frameCount; frame++) {
 				await encodeFrame(
 					this.renderer,
@@ -1122,6 +1208,7 @@ async function renderFrames(job: VideoSegmentJob, destination: VideoSampleSource
 	await loadTextFonts(job.project);
 	const fromMemory = await encodesFromMemory(job.settings);
 	const renderer = new TimelineFrameRenderer(job.project, { ...job.settings, opaque: true });
+	renderer.expectUntil(job.settings.startFrame + job.totalFrames - 1);
 	try {
 		for (let frame = 0; frame < job.totalFrames; frame++) {
 			throwIfAborted(job.signal);

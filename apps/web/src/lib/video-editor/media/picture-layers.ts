@@ -13,11 +13,13 @@ const COVER_TYPES: ReadonlySet<TimelineItem['type']> = new Set([
 /** Drawn as it is: no effect, shadow, pin or blend that involves its surroundings. */
 export function isPlainItem(item: TimelineItem): boolean {
 	return (
-		!item.effects?.some((effect) => effect.enabled) &&
-		!item.clipShadow &&
-		!isNonNormalBlend(item.blendMode ?? 'normal') &&
-		!hasCornerPin(item.cornerPin)
+		!item.effects?.some((effect) => effect.enabled) && !item.clipShadow && isPlainlyPlaced(item)
 	);
+}
+
+/** Its own pixels go where it is, whatever effects do to them and whatever is around it. */
+export function isPlainlyPlaced(item: TimelineItem): boolean {
+	return !isNonNormalBlend(item.blendMode ?? 'normal') && !hasCornerPin(item.cornerPin);
 }
 
 /** Usually hides only part of the picture, so the rest of it can stay as it is. */

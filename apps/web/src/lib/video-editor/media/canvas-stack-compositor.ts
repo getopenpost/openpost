@@ -130,6 +130,10 @@ export function itemOpacity(item: TimelineItem): number {
 	return Math.min(1, Math.max(0, item.transform?.opacity ?? 1));
 }
 
+export function transitionPresentation({ presentation, type }: TimelineTransition): string {
+	return presentation ?? (type === 'fade-black' ? 'dipToColorDissolve' : 'fade');
+}
+
 export function drawTransformedLayer(
 	context: StackContext,
 	image: CanvasImageSource,
@@ -186,7 +190,8 @@ export function drawTransformedLayer(
 	context.restore();
 }
 
-function applyLayerTransform(
+/** Moves the origin to the anchor of a layer, turned and scaled like it. */
+export function applyLayerTransform(
 	context: StackContext,
 	transform: NonNullable<TimelineItem['transform']>,
 	geometry: MediaDrawGeometry,
@@ -521,7 +526,8 @@ export class CanvasStackCompositor {
 		);
 	}
 
-	private backgroundStackSource(item: TimelineItem, time: number): StackLayerSource | null {
+	/** The picture of a background item. Valid until the next one is painted. */
+	paintBackground(item: TimelineItem, time: number): StackLayerSource | null {
 		if (item.type !== 'background' || !item.background) return null;
 		const bg = clampBackground(item.background);
 		const transform = item.transform ?? {};
@@ -641,6 +647,18 @@ export class CanvasStackCompositor {
 		return { image: this.sharedGpu.canvas, width: renderWidth, height: renderHeight };
 	}
 
+	/** The same pixels after effects that need neither their place nor the time. */
+	runEffects(effects: readonly GpuRenderEffect[], pixels: ImageData): Uint8ClampedArray | null {
+		const { width, height } = pixels;
+		if (!this.sharedGpu?.compositor.render(pixels, width, height, effects, { time: 0 }))
+			return null;
+		const context = new OffscreenCanvas(width, height).getContext('2d', {
+			willReadFrequently: true
+		})!;
+		context.drawImage(this.sharedGpu.canvas, 0, 0);
+		return context.getImageData(0, 0, width, height).data;
+	}
+
 	/** Apply sequence-owned effects to the fully composited frame. */
 	applyOutputEffects(effects: TimelineItem['effects'], time: number): void {
 		if (effects?.some((effect) => effect.enabled && effect.type !== 'gpu')) {
@@ -746,7 +764,7 @@ export class CanvasStackCompositor {
 		time: number,
 		masks: readonly TimelineItem[] = []
 	): void {
-		const bgSource = this.backgroundStackSource(item, time);
+		const bgSource = this.paintBackground(item, time);
 		const effectiveSource = bgSource ?? source;
 		if (!effectiveSource) return;
 		this.hasPaintedLayers = true;
@@ -870,8 +888,7 @@ export class CanvasStackCompositor {
 			this.recordExactRenderFailure('Transition branches unavailable');
 			return false;
 		}
-		const presentation =
-			transition.presentation ?? (transition.type === 'fade-black' ? 'dipToColorDissolve' : 'fade');
+		const presentation = transitionPresentation(transition);
 		const rendererEntry = transitionRegistry.getRenderer(presentation);
 		const renderer = rendererEntry?.renderCanvas;
 		if (!renderer) {

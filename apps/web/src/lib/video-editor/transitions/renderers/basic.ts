@@ -18,12 +18,12 @@ function clamp01(value: number): number {
 // Mirrors the export path's legacy fade (canvas-transitions.ts) so registering
 // this renderer does not change export output; the dip-through-black look
 // lives on as the `dipToColorDissolve` preset.
-function fadeWeight(progress: number, isOutgoing: boolean): number {
+export function fadeWeight(progress: number, isOutgoing: boolean): number {
 	const c = Math.cos((progress * Math.PI) / 2);
 	return isOutgoing ? c * c : 1 - c * c;
 }
 
-function fadeScale(progress: number, isOutgoing: boolean): number {
+export function fadeScale(progress: number, isOutgoing: boolean): number {
 	if (isOutgoing) {
 		return 1 - 0.04 * progress;
 	}

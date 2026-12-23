@@ -310,12 +310,12 @@ describe('timeline rendering', () => {
 			// first clip. The renderer must release the inactive decoder before its own
 			// dispose, while the still-active source keeps rendering real frames.
 			const disposesBeforeRelease = dispose.mock.calls.length;
-			const closesBeforeRelease = close.mock.calls.length;
 			await renderer.render(32);
 			await vi.waitFor(() =>
 				expect(dispose.mock.calls.length).toBeGreaterThan(disposesBeforeRelease)
 			);
-			await vi.waitFor(() => expect(close.mock.calls.length).toBeGreaterThan(closesBeforeRelease));
+			// Possibly before the release: a decoder closes itself after the last frame of its clip.
+			await vi.waitFor(() => expect(close).toHaveBeenCalled());
 			const activeFrame = (await renderer.render(33)).getContext('2d')!;
 			expect(Math.abs(activeFrame.getImageData(8, 32, 1, 1).data[0]! - 33 * 4)).toBeLessThan(5);
 			renderer.dispose();
@@ -463,6 +463,8 @@ describe('timeline rendering', () => {
 		}
 	);
 });
+
+type AnyIterable<Value> = Iterable<Value> | AsyncIterable<Value>;
 
 const SIZE = 64;
 
@@ -699,7 +701,9 @@ describe('pictures for a software encoder', () => {
 			context.fillRect((index % 2) * 27, index < 2 ? 0 : 19, 27, 19);
 		}
 		const convert = async () => {
-			const composer = new VideoPictureComposer(canvas.width, canvas.height);
+			const composer = new VideoPictureComposer(canvas.width, canvas.height, () => {
+				throw new Error('Nothing to paint here');
+			});
 			const picture = composer.fromCanvas(canvas);
 			composer.dispose();
 			const planes = await planesOf(picture);
@@ -784,13 +788,16 @@ describe('ResilientVideoFrameDecoder', () => {
 	it('retries WebCodecs decoding failures with software decoding', async () => {
 		const preferences: string[] = [];
 		const sample = sampleAt(0, 1);
+		const samplesAtTimestamps = vi.fn();
 		const hardwareSink = {
+			samplesAtTimestamps,
 			samples: vi.fn(async function* () {
 				await Promise.reject(new Error('Decoding error'));
 				yield sample;
 			})
 		};
 		const softwareSink = {
+			samplesAtTimestamps,
 			samples: vi.fn(async function* () {
 				yield sample;
 			})
@@ -799,14 +806,13 @@ describe('ResilientVideoFrameDecoder', () => {
 		const decoder = new ResilientVideoFrameDecoder(
 			(hardwareAcceleration) => {
 				preferences.push(hardwareAcceleration);
-				const sink = hardwareAcceleration === 'prefer-software' ? softwareSink : hardwareSink;
-				return { ...sink, samplesAtTimestamps: sink.samples };
+				return hardwareAcceleration === 'prefer-software' ? softwareSink : hardwareSink;
 			},
 			{ width: 1, height: 1 }
 		);
 
 		try {
-			const rendered = await decoder.getFrame(0);
+			const rendered = await decoder.getFrame(0, () => [1]);
 			expect(rendered?.source.displayWidth).toBe(1);
 			expect(await decoder.getFrame(1)).toBe(rendered);
 			expect(preferences).toEqual(['no-preference', 'prefer-software']);
@@ -840,11 +846,7 @@ describe('ResilientVideoFrameDecoder', () => {
 			}),
 			{ width: 2, height: 2, reverse: true }
 		);
-		const upcoming = (function* () {
-			yield 0.5;
-			yield 0.25;
-			yield 0;
-		})();
+		const upcoming = () => [0.5, 0.25, 0];
 		try {
 			const first = await decoder.getFrame(0.75, upcoming);
 			expect(first?.timestamp).toBe(0.75);
@@ -862,32 +864,60 @@ describe('ResilientVideoFrameDecoder', () => {
 		}
 	});
 
+	/** Two seconds with a frame every quarter, and the ones that were decoded. */
+	function quarterSink() {
+		const decoded: VideoSample[] = [];
+		const samples = vi.fn(async function* (start = 0, end = Infinity) {
+			for (let at = Math.floor(start * 4) / 4; at < Math.min(end, 2); at += 0.25) {
+				const sample = sampleAt(at);
+				decoded.push(sample);
+				yield sample;
+			}
+		});
+		return { decoded, samples, samplesAtTimestamps: vi.fn() };
+	}
+
 	it('closes skipped and replaced samples while retaining the final frame until disposal', async () => {
-		const samples = [0, 0.25, 0.5].map((timestamp) => sampleAt(timestamp));
-		const decoder = new ResilientVideoFrameDecoder(
-			() => ({
-				samplesAtTimestamps: vi.fn(),
-				samples: async function* () {
-					yield* samples;
-				}
-			}),
-			{ width: 2, height: 2 }
-		);
+		const sink = quarterSink();
+		const decoder = new ResilientVideoFrameDecoder(() => sink, { width: 2, height: 2 });
 		try {
-			const first = (await decoder.getFrame(0))!;
+			const first = (await decoder.getFrame(0, () => [0.25, 0.5, 0.6]))!;
 			expect(first.source.displayWidth).toBe(2);
 			const last = (await decoder.getFrame(0.5))!;
 			expect(first.source.displayWidth).toBe(0);
-			for (const skipped of samples.slice(0, 2))
+			for (const skipped of sink.decoded.slice(0, 2))
 				expect(() => skipped.toVideoFrame()).toThrow(/closed/i);
 			expect(await decoder.getFrame(0.6)).toBe(last);
 			expect(last.source.displayWidth).toBe(2);
+			expect(sink.samples).toHaveBeenCalledOnce();
 			decoder.dispose();
 			expect(last.source.displayWidth).toBe(0);
-			expect(() => samples[2]!.toVideoFrame()).toThrow(/closed/i);
+			for (const sample of sink.decoded) expect(() => sample.toVideoFrame()).toThrow(/closed/i);
 		} finally {
 			decoder.dispose();
-			for (const sample of samples) sample.close();
+			for (const sample of sink.decoded) sample.close();
+		}
+	});
+
+	it('decodes no more than was announced, and starts again for later and earlier times', async () => {
+		const sink = quarterSink();
+		const decoder = new ResilientVideoFrameDecoder(() => sink, { width: 2, height: 2 });
+		try {
+			const read = async (timestamp: number, upcoming: number[] = []) =>
+				(await decoder.getFrame(timestamp, () => upcoming))?.timestamp;
+			expect(await read(0, [0.25, 0.5])).toBe(0);
+			expect(await read(0.25)).toBe(0.25);
+			expect(await read(0.5)).toBe(0.5);
+			expect(sink.decoded.map(({ timestamp }) => timestamp)).toEqual([0, 0.25, 0.5]);
+			expect(await read(0.75, [1, 1.25])).toBe(0.75);
+			expect(await read(1.1)).toBe(1);
+			expect(await read(0.25)).toBe(0.25);
+			// The last frame stays after the end.
+			expect(await read(1.9, [2.1, 2.5])).toBe(1.75);
+			expect(await read(2.5)).toBe(1.75);
+		} finally {
+			decoder.dispose();
+			for (const sample of sink.decoded) sample.close();
 		}
 	});
 });

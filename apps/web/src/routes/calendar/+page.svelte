@@ -537,6 +537,7 @@
 		contentLayout="fill"
 		width="full"
 		title={m.common_posts()}
+		headerActionLayout={oneRow ? 'responsive' : 'inline'}
 		actions={oneRow ? toolbar : undefined}
 		navigation={oneRow ? undefined : toolbar}
 	>

@@ -1,3 +1,7 @@
+<script lang="ts" module>
+	export { commandPalette } from './palette-store.svelte';
+</script>
+
 <script lang="ts">
 	import { captureClientException } from '@openpost/telemetry';
 	import { isApplePlatform } from '#lib/shortcuts.ts';

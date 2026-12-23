@@ -155,7 +155,9 @@
 	}
 
 	function providerCostName(provider: string) {
-		return provider === 'x' ? 'X API' : provider;
+		return provider === 'x_activity'
+			? m.settings_provider_costs_messages()
+			: m.settings_provider_costs();
 	}
 
 	function providerCostOperationLabel(operation: string) {
@@ -165,6 +167,7 @@
 		if (operation === 'post_create_with_url') {
 			return m.settings_provider_cost_post_create_with_url();
 		}
+		if (operation === 'dm_received') return m.settings_provider_cost_dm_received();
 		return operation;
 	}
 
@@ -358,7 +361,12 @@
 	const currentBillingPlan = $derived(
 		billingPlans.find((plan) => plan.id === billingStatus?.plan_id) ?? null
 	);
-	const providerCosts = $derived(billingStatus?.provider_costs ?? []);
+	// A limit of nothing that nothing was spent from says nothing.
+	const providerCosts = $derived(
+		(billingStatus?.provider_costs ?? []).filter(
+			(cost) => cost.budget_microusd > 0 || providerCostExposure(cost) > 0
+		)
+	);
 	const hasActiveBillingPlan = $derived(
 		Boolean(
 			billingStatus?.plan_id &&
@@ -533,6 +541,7 @@
 						<Button
 							variant={other === 'annual' ? 'outline' : 'ghost'}
 							size="sm"
+							class={other === 'annual' ? undefined : '-ms-2.5 sm:ms-0'}
 							onclick={() => void choosePlan(currentBillingPlan.id, other)}
 						>
 							{planChangeLabel(currentBillingPlan.id, other)}
@@ -605,10 +614,17 @@
 					>
 						{m.settings_update_billing_details()}
 					</Button>
+					{#if billingStatus.status === 'trialing' && !billingStatus.cancel_at_period_end && billingStatus.current_period_end}
+						<p class="text-sm text-muted-foreground">
+							{m.checkout_cancel_before({
+								date: formatRecordDate(billingStatus.current_period_end)
+							})}
+						</p>
+					{/if}
 					<Button
 						variant="ghost"
 						size="sm"
-						class="text-destructive hover:text-destructive sm:ms-auto"
+						class="-ms-2.5 text-destructive hover:text-destructive sm:ms-auto"
 						onclick={() => void openBillingPortal('cancel_subscription')}
 						disabled={billingPortalBusy}
 					>
@@ -624,17 +640,17 @@
 	{/if}
 
 	{#if providerCosts.length}
-		<div class="mb-4 rounded-lg border bg-background p-4" data-testid="provider-cost-usage">
+		<div
+			class="mb-4 space-y-6 rounded-lg border bg-background p-4"
+			data-testid="provider-cost-usage"
+		>
 			{#each providerCosts as providerCost (providerCost.provider)}
 				<div class="min-w-0">
 					<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 						<div class="max-w-2xl">
-							<h3 class="font-semibold">{m.settings_provider_costs()}</h3>
+							<h3 class="font-semibold">{providerCostName(providerCost.provider)}</h3>
 						</div>
 						<div class="shrink-0 text-start sm:text-end">
-							<p class="font-medium">
-								{providerCostName(providerCost.provider)}
-							</p>
 							<p class="text-sm text-muted-foreground">
 								{providerCostBudgetLabel(providerCost)}
 							</p>

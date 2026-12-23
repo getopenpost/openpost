@@ -88,7 +88,11 @@ export interface RecorderStartOptions {
 	cameraFacingMode?: RecorderCameraFacingMode;
 	noiseSuppression?: boolean;
 	autoGainControl?: boolean;
+	/** Live streams from a preview. The recorder takes them over and stops them when it ends. */
+	streams?: RecorderPreviewStreams;
 }
+
+export type RecorderPreviewStreams = Partial<Record<RecorderKind, MediaStream | null>>;
 
 export type {
 	RecorderCameraFacingMode,
@@ -243,7 +247,7 @@ const VIDEO_RESOLUTION_SIZE = {
 	'2160p': { width: 3840, height: 2160 }
 } as const satisfies Record<RecorderVideoResolution, { width: number; height: number }>;
 
-function preferredVideoConstraints(
+export function preferredVideoConstraints(
 	options: RecorderStartOptions
 ): Pick<MediaTrackConstraints, 'width' | 'height' | 'frameRate'> {
 	const resolution = options.videoResolution;
@@ -259,6 +263,49 @@ function preferredVideoConstraints(
 			max: options.videoFrameRate
 		};
 	return result;
+}
+
+/** Opens the browser's picker for a screen, window or tab. Needs a click. */
+export function requestScreenStream(
+	options: RecorderStartOptions,
+	capabilities: RecordingCapabilities = detectRecordingCapabilities()
+): Promise<MediaStream> {
+	const video: DisplayCaptureConstraints = { ...preferredVideoConstraints(options) };
+	const cursor = resolveCursorConstraint(options.cursorMode ?? 'always', capabilities);
+	if (cursor) video.cursor = cursor;
+	return navigator.mediaDevices.getDisplayMedia({
+		video,
+		audio: options.includeSystemAudio !== false
+	});
+}
+
+export function requestCameraStream(
+	options: RecorderStartOptions
+): Promise<UserMediaRequestResult> {
+	const facingMode = options.cameraFacingMode ?? 'default';
+	return requestUserMediaWithDeviceFallback(options.cameraDeviceId ?? null, (deviceId) => {
+		const video: MediaTrackConstraints = preferredVideoConstraints(options);
+		if (deviceId) video.deviceId = { exact: deviceId };
+		else if (facingMode !== 'default') video.facingMode = { ideal: facingMode };
+		return { video, audio: false };
+	});
+}
+
+export function requestMicrophoneStream(
+	options: RecorderStartOptions
+): Promise<UserMediaRequestResult> {
+	return requestUserMediaWithDeviceFallback(options.microphoneDeviceId ?? null, (deviceId) => ({
+		audio: microphoneConstraints({
+			deviceId: deviceId ?? undefined,
+			noiseSuppression: options.noiseSuppression,
+			autoGainControl: options.autoGainControl
+		}),
+		video: false
+	}));
+}
+
+function liveStream(stream: MediaStream | null | undefined): MediaStream | null {
+	return stream?.getTracks().some((track) => track.readyState === 'live') ? stream : null;
 }
 
 function mediaRecorderOptions(
@@ -355,7 +402,6 @@ export class ScreenCaptureRecorder {
 		this.captureTruth = null;
 		const capabilities = detectRecordingCapabilities();
 		const cursorRequested: CursorMode = options.cursorMode ?? 'always';
-		const cursorResolved = resolveCursorConstraint(cursorRequested, capabilities);
 		const systemAudioRequested = options.includeSystemAudio !== false;
 		let captureTruth: ScreenCaptureTruth | null = null;
 
@@ -375,14 +421,8 @@ export class ScreenCaptureRecorder {
 
 		try {
 			if (selection.screen) {
-				const baseVideo = preferredVideoConstraints(options);
-				const video: DisplayCaptureConstraints = { ...baseVideo };
-				if (cursorResolved) video.cursor = cursorResolved;
-				const constraints: DisplayMediaStreamOptions = {
-					video,
-					audio: systemAudioRequested
-				};
-				screenStream = await navigator.mediaDevices.getDisplayMedia(constraints);
+				screenStream =
+					liveStream(options.streams?.screen) ?? (await requestScreenStream(options, capabilities));
 				trackAcquired(screenStream);
 				if (generation !== this.generation) {
 					cleanupStartStreams();
@@ -395,14 +435,10 @@ export class ScreenCaptureRecorder {
 				});
 			}
 			if (selection.camera) {
-				const deviceId = options.cameraDeviceId ?? null;
-				const facingMode = options.cameraFacingMode ?? 'default';
-				const cameraRequest = await requestUserMediaWithDeviceFallback(deviceId, (requestedId) => {
-					const video: MediaTrackConstraints = preferredVideoConstraints(options);
-					if (requestedId) video.deviceId = { exact: requestedId };
-					else if (facingMode !== 'default') video.facingMode = { ideal: facingMode };
-					return { video, audio: false };
-				});
+				const held = liveStream(options.streams?.camera);
+				const cameraRequest = held
+					? { stream: held, usedDeviceFallback: false }
+					: await requestCameraStream(options);
 				cameraStream = cameraRequest.stream;
 				trackAcquired(cameraStream);
 				if (generation !== this.generation) {
@@ -412,18 +448,10 @@ export class ScreenCaptureRecorder {
 				if (cameraRequest.usedDeviceFallback) notifyDeviceFallback(options, 'camera');
 			}
 			if (selection.microphone) {
-				const deviceId = options.microphoneDeviceId ?? null;
-				const microphoneRequest = await requestUserMediaWithDeviceFallback(
-					deviceId,
-					(requestedId) => ({
-						audio: microphoneConstraints({
-							deviceId: requestedId ?? undefined,
-							noiseSuppression: options.noiseSuppression,
-							autoGainControl: options.autoGainControl
-						}),
-						video: false
-					})
-				);
+				const held = liveStream(options.streams?.microphone);
+				const microphoneRequest = held
+					? { stream: held, usedDeviceFallback: false }
+					: await requestMicrophoneStream(options);
 				micStream = microphoneRequest.stream;
 				trackAcquired(micStream);
 				if (generation !== this.generation) {

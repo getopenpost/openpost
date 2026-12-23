@@ -9,6 +9,7 @@
 		mediaId,
 		label,
 		avatar = false,
+		compact = false,
 		accept = ['image/png', 'image/jpeg', 'image/webp'],
 		onchange
 	}: {
@@ -16,6 +17,8 @@
 		mediaId?: string;
 		label: string;
 		avatar?: boolean;
+		/** Only the icon while no image is chosen. */
+		compact?: boolean;
 		accept?: string[];
 		onchange: (id: string | undefined) => void;
 	} = $props();
@@ -30,18 +33,26 @@
 			class:rounded-full={avatar}
 			class:rounded-md={!avatar}
 		/>{/if}
-	<Button
-		multiline
-		variant="outline"
-		size="sm"
-		class="h-auto min-h-8 min-w-0 flex-1 py-2 whitespace-normal"
-		onclick={() => (open = true)}
-		aria-label={label}
-	>
-		<ThemeIcon role="image" class="size-4 shrink-0" /><span class="min-w-0 [overflow-wrap:anywhere]"
-			>{label}</span
+	{#if compact && !mediaId}<Button
+			variant="ghost"
+			size="icon-sm"
+			aria-label={label}
+			title={label}
+			onclick={() => (open = true)}><ThemeIcon role="image-add" class="size-3.5" /></Button
+		>{:else}
+		<Button
+			multiline
+			variant="outline"
+			size="sm"
+			class="h-auto min-h-8 min-w-0 flex-1 py-2 whitespace-normal"
+			onclick={() => (open = true)}
+			aria-label={label}
 		>
-	</Button>
+			<ThemeIcon role="image" class="size-4 shrink-0" /><span
+				class="min-w-0 [overflow-wrap:anywhere]">{label}</span
+			>
+		</Button>
+	{/if}
 	{#if mediaId}<Button
 			variant="ghost"
 			size="icon-sm"

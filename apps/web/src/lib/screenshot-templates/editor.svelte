@@ -5,12 +5,14 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { cn } from '#lib/utils.ts';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
-	import { Label } from '@openpost/ui/components/label';
 	import EditorHeader from '#lib/components/editor-header.svelte';
 	import { ToolbarGroup } from '#lib/components/editor-density/index.ts';
-	import AppSelect from '#lib/components/app-select.svelte';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
@@ -73,8 +75,10 @@
 	let error = $state('');
 	let retryAction: () => Promise<void> = save;
 	let conflict = $state(false);
-	let tab = $state<'content' | 'appearance'>('content');
-	let mobileView = $state<'edit' | 'preview'>('edit');
+	let fields = $state<HTMLElement | null>(null);
+	let stage = $state<HTMLElement | null>(null);
+	/** The bubble or row whose field has focus, outlined in the picture. */
+	let activeRegion = $state('');
 	const narrowScreen = new MediaQuery('(max-width: 1023px)');
 	const viewportIsNarrow = $derived(narrowScreen.current);
 	let historyVersion = $state(0);
@@ -154,9 +158,7 @@
 			controller.abort();
 		};
 	});
-	const exportUnavailable = $derived(
-		!!doc.meme && (memePreviewLoading || !!memePreviewError || !memePreview)
-	);
+	const exportUnavailable = $derived(!!doc.meme && (!!memePreviewError || !memePreview));
 
 	function update(next: ScreenshotDocument, key?: string) {
 		if (!canEdit || busy) return;
@@ -381,14 +383,34 @@
 		return m.common_edit();
 	}
 	async function focusField(id: string) {
-		mobileView = 'edit';
-		tab = 'content';
-		await tick();
 		const field = document.getElementById(`field-${id}`);
 		const control = field?.querySelector<HTMLTextAreaElement | HTMLInputElement>('textarea,input');
 		control?.focus();
 		control?.scrollIntoView({ block: 'center', behavior: 'instant' });
 	}
+	function fieldFocused(event: FocusEvent) {
+		const target = event.target;
+		activeRegion =
+			target instanceof Element
+				? (target.closest('[id^="field-"]')?.id.slice('field-'.length) ?? '')
+				: '';
+	}
+	// Keep what is being written in view when the picture is taller than its stage.
+	$effect(() => {
+		const region = preview.current?.regions.find((candidate) => candidate.id === activeRegion);
+		if (!region) return;
+		stage?.querySelector(`[data-region="${CSS.escape(region.id)}"]`)?.scrollIntoView({
+			block: 'nearest',
+			behavior: 'instant'
+		});
+	});
+	// A fresh design opens on its first words, selected, so typing replaces the example.
+	onMount(() => {
+		if (!canEdit || revision !== 1 || !matchMedia('(pointer: fine)').matches) return;
+		const first = fields?.querySelector<HTMLTextAreaElement>('textarea');
+		first?.focus({ preventScroll: true });
+		first?.select();
+	});
 	function keyboard(event: KeyboardEvent) {
 		if (!(event.metaKey || event.ctrlKey)) return;
 		if (event.key.toLowerCase() === 's') {
@@ -418,6 +440,37 @@
 </script>
 
 <svelte:window onkeydown={keyboard} />
+
+{#snippet shape(ratio: string, fit = false)}
+	<span
+		class={['block w-3 rounded-[2px] border border-current', fit && 'border-dashed']}
+		style:aspect-ratio={ratio}
+	></span>
+{/snippet}
+{#snippet natural()}{@render shape('4 / 5', true)}{/snippet}
+{#snippet square()}{@render shape('1')}{/snippet}
+{#snippet portrait()}{@render shape('4 / 5')}{/snippet}
+{#snippet light()}<span class="block size-3 rounded-full border border-current"></span>{/snippet}
+{#snippet dark()}<span class="block size-3 rounded-full bg-current"></span>{/snippet}
+{#snippet small()}<span class="text-[10px] leading-none">A</span>{/snippet}
+{#snippet normal()}<span class="text-[13px] leading-none">A</span>{/snippet}
+{#snippet large()}<span class="text-[16px] leading-none">A</span>{/snippet}
+
+{#snippet nameField(className: string)}
+	<Input
+		class={cn(
+			'min-w-0 truncate border-transparent bg-transparent px-2 font-medium shadow-none hover:border-field-border',
+			className
+		)}
+		aria-label={m.templates_design_name()}
+		value={doc.title}
+		maxlength={150}
+		dir="auto"
+		disabled={!canEdit || busy}
+		oninput={(event) => update({ ...doc, title: event.currentTarget.value }, 'title')}
+	/>
+{/snippet}
+
 <div
 	class="template-editor editor-density flex min-h-0 flex-1 flex-col"
 	class:embedded={!!onAttach}
@@ -434,46 +487,35 @@
 						}
 					: undefined}
 				variant="ghost"
-				size="icon-sm"
-				aria-label={m.common_back()}><ThemeIcon role="arrow-left" class="size-4" /></Button
-			><span class="truncate text-sm font-medium">{m.common_templates()}</span>{/snippet}
-		{#snippet workspaces()}<span class="hidden text-xs text-muted-foreground sm:inline"
-				>{templateName(doc.template_id)}</span
+				size={viewportIsNarrow ? 'icon-sm' : 'sm'}
+				aria-label={m.common_back()}
+				><ThemeIcon role="arrow-left" class="size-4" />{#if !viewportIsNarrow}<span
+						>{m.common_templates()}</span
+					>{/if}</Button
 			>{/snippet}
-		{#snippet actions()}<span class="max-w-24 truncate" role="status"
+		{#snippet workspaces()}{#if !viewportIsNarrow}{@render nameField(
+					'h-8 w-auto field-sizing-content max-w-72 text-center'
+				)}{/if}{/snippet}
+		{#snippet actions()}<span
+				class={viewportIsNarrow ? 'sr-only' : 'me-1 max-w-24 truncate'}
+				role="status"
 				>{saving ? m.common_saving() : dirty ? m.templates_unsaved() : m.image_editor_saved()}</span
-			><ToolbarGroup ariaLabel={m.templates_history()}
-				><Button
-					size="icon-sm"
-					variant="ghost"
-					disabled={!canUndo || busy || !canEdit}
-					onclick={undo}
-					aria-label={m.common_undo()}><ThemeIcon role="undo" class="size-3.5" /></Button
-				><Button
-					size="icon-sm"
-					variant="ghost"
-					disabled={!canRedo || busy || !canEdit}
-					onclick={redo}
-					aria-label={m.common_redo()}><ThemeIcon role="redo" class="size-3.5" /></Button
-				></ToolbarGroup
-			>{/snippet}
-	</EditorHeader>
-	<div class="flex flex-wrap items-center justify-between gap-2 border-b bg-card px-3 py-2">
-		<div class="flex gap-1 lg:hidden">
-			<Button
-				variant={mobileView === 'edit' ? 'secondary' : 'ghost'}
-				size="sm"
-				onclick={() => (mobileView = 'edit')}
-				aria-pressed={mobileView === 'edit'}>{m.common_edit()}</Button
-			><Button
-				variant={mobileView === 'preview' ? 'secondary' : 'ghost'}
-				size="sm"
-				onclick={() => (mobileView = 'preview')}
-				aria-pressed={mobileView === 'preview'}>{m.compose_preview()}</Button
-			>
-		</div>
-		<div class="hidden text-xs text-muted-foreground lg:block">{m.templates_editor_hint()}</div>
-		<div class="flex items-center gap-2">
+			>{#if canEdit}<ToolbarGroup ariaLabel={m.templates_history()}
+					><Button
+						size="icon-sm"
+						variant="ghost"
+						disabled={!canUndo || busy}
+						onclick={undo}
+						aria-label={m.common_undo()}><ThemeIcon role="undo" class="size-3.5" /></Button
+					><Button
+						size="icon-sm"
+						variant="ghost"
+						class="max-[359px]:hidden"
+						disabled={!canRedo || busy}
+						onclick={redo}
+						aria-label={m.common_redo()}><ThemeIcon role="redo" class="size-3.5" /></Button
+					></ToolbarGroup
+				>{/if}
 			{#if (!viewportIsNarrow || !canEdit) && (!doc.meme || canEdit)}
 				<Button
 					variant="outline"
@@ -490,22 +532,13 @@
 						size="sm"
 						disabled={busy || exportUnavailable || previewRejected}
 						onclick={() => exportImage('media')}>{m.common_save_to_media()}</Button
-					>{/if}
-				<Button
-					size="sm"
-					disabled={busy || exportUnavailable || previewRejected}
-					onclick={() => exportImage('publication')}
-				>
-					{returnToken ? m.templates_return_publication() : m.templates_add_publication()}
-				</Button>
-
-				{#if viewportIsNarrow}
+					>{:else}
 					<DropdownMenu.Root bind:open={exportMenuOpen}>
 						<DropdownMenu.Trigger>
 							{#snippet child({ props })}
 								<Button
 									{...props}
-									variant="outline"
+									variant="ghost"
 									size="icon-sm"
 									aria-label={m.common_more_actions()}
 								>
@@ -528,9 +561,19 @@
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
 				{/if}
-			{/if}
-		</div>
-	</div>
+				<Button
+					size="sm"
+					disabled={busy || exportUnavailable || previewRejected}
+					onclick={() => exportImage('publication')}
+				>
+					{returnToken
+						? m.templates_return_publication()
+						: onAttach
+							? m.templates_add_publication()
+							: m.video_editor_use_in_post()}
+				</Button>
+			{/if}{/snippet}
+	</EditorHeader>
 	{#if error}<div class="p-3">
 			<InlineNotice tone="error" message={conflict ? m.templates_conflict() : error}
 				>{#snippet actions()}<Button
@@ -554,94 +597,131 @@
 			>
 		</div>{/if}
 	<div class="editor-body min-h-0 flex-1">
-		<aside
-			class:hidden-mobile={mobileView !== 'edit'}
-			inert={mobileView !== 'edit' && viewportIsNarrow}
-			class="fields-panel min-w-0 overflow-y-auto border-e bg-card"
-			aria-label={m.settings_instance_content()}
+		<section
+			class="preview-panel flex min-h-0 min-w-0 flex-col bg-muted/40"
+			aria-label={m.compose_preview()}
 		>
-			{#if !doc.meme}<div class="sticky top-0 z-10 flex border-b bg-card px-3 py-2">
-					<Button
-						variant={tab === 'content' ? 'secondary' : 'ghost'}
-						size="sm"
-						aria-pressed={tab === 'content'}
-						onclick={() => (tab = 'content')}>{m.settings_instance_content()}</Button
-					><Button
-						variant={tab === 'appearance' ? 'secondary' : 'ghost'}
-						size="sm"
-						aria-pressed={tab === 'appearance'}
-						onclick={() => (tab = 'appearance')}>{m.common_appearance()}</Button
-					>
+			{#if !doc.meme}
+				<div class="flex items-center justify-center gap-1 p-2 sm:gap-2 lg:gap-3 lg:p-3">
+					<SegmentedControl
+						fill={false}
+						class="h-8 shrink-0 [&_button]:w-9 [&_button]:min-w-0!"
+						label={m.common_appearance()}
+						value={doc.appearance === 'dark' ? 'dark' : 'light'}
+						disabled={!canEdit || busy}
+						options={[
+							{ value: 'light', label: m.image_editor_light(), icon: light },
+							{ value: 'dark', label: m.common_dark(), icon: dark }
+						]}
+						onchange={(appearance) => update({ ...doc, appearance })}
+					/>
+					<SegmentedControl
+						fill={false}
+						class="h-8 shrink-0 [&_button]:w-9 [&_button]:min-w-0!"
+						label={m.templates_frame()}
+						value={doc.frame}
+						disabled={!canEdit || busy}
+						options={[
+							{ value: 'natural', label: m.templates_natural(), icon: natural },
+							{ value: 'square', label: m.common_square_1_1(), icon: square },
+							{ value: 'portrait', label: m.common_portrait_4_5(), icon: portrait }
+						]}
+						onchange={(frame) => update({ ...doc, frame })}
+					/>
+					<SegmentedControl
+						fill={false}
+						class="h-8 shrink-0 [&_button]:w-9 [&_button]:min-w-0!"
+						label={m.templates_text_size()}
+						value={doc.text_size}
+						disabled={!canEdit || busy}
+						options={[
+							{ value: 'small', label: m.templates_small(), icon: small },
+							{ value: 'normal', label: m.templates_normal(), icon: normal },
+							{ value: 'large', label: m.templates_large(), icon: large }
+						]}
+						onchange={(text_size) => update({ ...doc, text_size })}
+					/>
 				</div>
 			{/if}
+			<div bind:this={stage} class="min-h-0 flex-1 overflow-y-auto">
+				{#if doc.meme}
+					<div
+						class="flex h-full flex-col items-center justify-center gap-3 p-3 lg:p-6"
+						aria-busy={memePreviewLoading}
+					>
+						{#if memePreviewError}<InlineNotice tone="error" message={memePreviewError}
+								>{#snippet actions()}<Button variant="outline" onclick={() => previewRetry++}
+										>{m.common_retry()}</Button
+									>{/snippet}</InlineNotice
+							>{/if}
+						{#if memePreview}<img
+								src={memePreview}
+								alt={doc.meme.alt_text || doc.title}
+								class={[
+									'min-h-0 max-w-full object-contain transition-opacity duration-150',
+									memePreviewLoading && 'opacity-70 delay-300'
+								]}
+							/>{:else if !memePreviewError}<Skeleton class="aspect-square h-full max-h-96" />{/if}
+					</div>
+				{:else}
+					<div bind:clientWidth={viewportWidth} class="flex flex-col items-center pb-5">
+						{#if preview.current}<div
+								class="relative shrink-0"
+								style:width="{TEMPLATE_WIDTH * scale}px"
+								style:height="{previewHeight * scale}px"
+								dir="ltr"
+							>
+								<div
+									class="absolute start-0 top-0 origin-top-left"
+									style:transform="scale({scale})"
+								>
+									<ServerPreview
+										image={preview.current}
+										alt={doc.title}
+										onselect={focusField}
+										label={regionLabel}
+										pending={preview.pending}
+										active={activeRegion}
+									/>
+								</div>
+							</div>
+							<p class="mt-3 text-xs text-muted-foreground tabular-nums">
+								{preview.current.width} × {preview.current.height} px
+							</p>{/if}
+					</div>
+				{/if}
+			</div>
+		</section>
+		<aside
+			bind:this={fields}
+			class="fields-panel min-w-0 overflow-y-auto border-s bg-card"
+			aria-label={m.settings_instance_content()}
+			onfocusin={fieldFocused}
+			onfocusout={() => (activeRegion = '')}
+		>
 			<fieldset disabled={!canEdit || busy} class="min-w-0 space-y-5 p-4">
-				{#if tab === 'content' || doc.meme}
+				{#if doc.meme}<MemeFields
+						workspaceId={design.workspace_id}
+						value={doc.meme}
+						onchange={(meme, key) => update({ ...doc, meme }, key)}
+					/>{:else if doc.conversation}<ConversationFields
+						workspaceId={design.workspace_id}
+						value={doc.conversation}
+						onchange={(conversation, key) => update({ ...doc, conversation }, key)}
+					/>{:else if doc.receipt}<ReceiptFields
+						value={doc.receipt}
+						onchange={(receipt, key) => update({ ...doc, receipt }, key)}
+					/>{:else if doc.status_page}<StatusFields
+						value={doc.status_page}
+						onchange={(status_page, key) => update({ ...doc, status_page }, key)}
+					/>{/if}
+				{#if viewportIsNarrow}
 					<TextField
 						label={m.templates_design_name()}
 						value={doc.title}
 						maxlength={150}
 						oninput={(title) => update({ ...doc, title }, 'title')}
 					/>
-					{#if doc.meme}<MemeFields
-							workspaceId={design.workspace_id}
-							value={doc.meme}
-							onchange={(meme, key) => update({ ...doc, meme }, key)}
-						/>{:else if doc.conversation}<ConversationFields
-							workspaceId={design.workspace_id}
-							value={doc.conversation}
-							onchange={(conversation, key) => update({ ...doc, conversation }, key)}
-						/>{:else if doc.receipt}<ReceiptFields
-							value={doc.receipt}
-							onchange={(receipt, key) => update({ ...doc, receipt }, key)}
-						/>{:else if doc.status_page}<StatusFields
-							value={doc.status_page}
-							onchange={(status_page, key) => update({ ...doc, status_page }, key)}
-						/>{/if}
-				{:else}
-					<div class="space-y-1.5">
-						<Label for="template-appearance">{m.common_appearance()}</Label><AppSelect
-							id="template-appearance"
-							value={doc.appearance}
-							options={[
-								{ value: 'light', label: m.sidebar_appearance_light() },
-								{ value: 'dark', label: m.common_dark() }
-							]}
-							onValueChange={(appearance) => {
-								if (appearance === 'light' || appearance === 'dark') update({ ...doc, appearance });
-							}}
-						/>
-					</div>
-					<div class="space-y-1.5">
-						<Label for="template-frame">{m.templates_frame()}</Label><AppSelect
-							id="template-frame"
-							value={doc.frame}
-							options={[
-								{ value: 'natural', label: m.templates_natural() },
-								{ value: 'square', label: m.common_square_1_1() },
-								{ value: 'portrait', label: m.common_portrait_4_5() }
-							]}
-							onValueChange={(frame) => {
-								if (frame === 'natural' || frame === 'square' || frame === 'portrait')
-									update({ ...doc, frame });
-							}}
-						/>
-						<p class="text-xs text-muted-foreground">{m.templates_frame_help()}</p>
-					</div>
-					<div class="space-y-1.5">
-						<Label for="template-text-size">{m.templates_text_size()}</Label><AppSelect
-							id="template-text-size"
-							value={doc.text_size}
-							options={[
-								{ value: 'small', label: m.templates_small() },
-								{ value: 'normal', label: m.templates_normal() },
-								{ value: 'large', label: m.templates_large() }
-							]}
-							onValueChange={(text_size) => {
-								if (text_size === 'small' || text_size === 'normal' || text_size === 'large')
-									update({ ...doc, text_size });
-							}}
-						/>
-					</div>
 				{/if}
 			</fieldset>
 			{#if returnToken}<div class="border-t p-4">
@@ -653,67 +733,12 @@
 					>
 				</div>{/if}
 		</aside>
-		<section
-			class:hidden-mobile={mobileView !== 'preview'}
-			inert={mobileView !== 'preview' && viewportIsNarrow}
-			class="preview-panel min-w-0 overflow-y-auto bg-muted/40"
-			aria-label={m.compose_preview()}
-		>
-			{#if doc.meme}
-				<div
-					class="flex min-h-full flex-col items-center justify-center gap-3 p-5"
-					aria-busy={memePreviewLoading}
-				>
-					{#if memePreviewLoading}<p role="status" class="text-sm text-muted-foreground">
-							{m.meme_generator_preview_loading()}
-						</p>{/if}
-					{#if memePreviewError}<InlineNotice tone="error" message={memePreviewError}
-							>{#snippet actions()}<Button variant="outline" onclick={() => previewRetry++}
-									>{m.common_retry()}</Button
-								>{/snippet}</InlineNotice
-						>{/if}
-					{#if memePreview}<img
-							src={memePreview}
-							alt={doc.meme.alt_text || doc.title}
-							class="max-h-[75dvh] max-w-full object-contain"
-							class:opacity-50={memePreviewLoading}
-						/>{/if}
-				</div>
-			{:else}
-				<div bind:clientWidth={viewportWidth} class="flex min-h-full flex-col items-center py-5">
-					<div
-						class="mb-4 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground"
-					>
-						<span>{m.compose_preview()}</span><span>·</span><span
-							>{preview.current
-								? `${preview.current.width} × ${preview.current.height} px`
-								: ''}</span
-						>
-					</div>
-					{#if preview.current}<div
-							class="relative shrink-0"
-							style:width="{TEMPLATE_WIDTH * scale}px"
-							style:height="{previewHeight * scale}px"
-						>
-							<div class="absolute start-0 top-0 origin-top-left" style:transform="scale({scale})">
-								<ServerPreview
-									image={preview.current}
-									alt={doc.title}
-									onselect={focusField}
-									label={regionLabel}
-									pending={preview.pending}
-								/>
-							</div>
-						</div>{/if}
-				</div>
-			{/if}
-		</section>
 	</div>
 </div>
 
 <style>
 	.template-editor {
-		height: calc(100dvh - 64px);
+		height: 100dvh;
 		min-height: 440px;
 	}
 	.template-editor.embedded {
@@ -722,25 +747,26 @@
 	}
 	.editor-body {
 		display: grid;
-		grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
 	}
+	/* The picture stays in sight above its fields while people type. */
 	@media (max-width: 1023px) {
 		.editor-body {
 			grid-template-columns: minmax(0, 1fr);
-		}
-		.hidden-mobile {
-			position: absolute !important;
-			opacity: 0;
-			pointer-events: none;
-			width: calc(100% - 32px);
-			height: 0;
-			overflow: hidden !important;
+			grid-template-rows: minmax(0, 44%) minmax(0, 1fr);
 		}
 		.fields-panel {
-			border-right: 0;
+			border-inline-start: 0;
+			border-top: 1px solid var(--border);
 		}
-		.template-editor {
-			min-height: calc(100dvh - 64px);
+	}
+	@media (max-width: 767px) {
+		/* The workspace header and tab bar take their own height on phones. */
+		.template-editor:not(.embedded) {
+			flex: none;
+			height: calc(
+				100dvh - 3rem - env(safe-area-inset-top) - var(--mobile-bottom-nav-clearance, 0px)
+			);
 		}
 	}
 </style>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { Button, buttonVariants } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
@@ -31,9 +33,44 @@
 	function patch(update: Partial<Conversation>, key?: string) {
 		onchange({ ...value, ...update }, key);
 	}
-	function addMessage() {
+	/** In a chat between two people the next message usually comes from the other one. */
+	function addMessage(after = messages.length - 1) {
+		const previous = messages[after]?.sender_id ?? value.self_id;
+		const other = people.find((person) => person.id !== previous);
+		const id = crypto.randomUUID();
 		patch({
-			messages: [...messages, { id: crypto.randomUUID(), sender_id: value.self_id, text: '' }]
+			messages: [
+				...messages.slice(0, after + 1),
+				{ id, sender_id: people.length === 2 && other ? other.id : previous, text: '' },
+				...messages.slice(after + 1)
+			]
+		});
+		void focusMessage(id);
+	}
+	async function focusMessage(id: string) {
+		await tick();
+		document.getElementById(`field-${id}`)?.querySelector('textarea')?.focus();
+	}
+	function typing(event: KeyboardEvent, index: number) {
+		const message = messages[index];
+		if (!message || event.isComposing) return;
+		if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+			event.preventDefault();
+			if (messages.length < 80) addMessage(index);
+		} else if (
+			event.key === 'Backspace' &&
+			!message.text &&
+			!message.image_media_id &&
+			messages.length > 1
+		) {
+			event.preventDefault();
+			patch({ messages: messages.filter((candidate) => candidate.id !== message.id) });
+			void focusMessage((messages[index - 1] ?? messages[index + 1]).id);
+		}
+	}
+	function setSender(id: string, sender_id: string) {
+		patch({
+			messages: messages.map((message) => (message.id === id ? { ...message, sender_id } : message))
 		});
 	}
 	function importMessages() {
@@ -46,6 +83,19 @@
 		}
 	}
 </script>
+
+{#snippet photo(message: { id: string; image_media_id?: string }, index: number, compact = false)}
+	<ImageField
+		{compact}
+		{workspaceId}
+		mediaId={message.image_media_id}
+		label={m.templates_message_photo({ number: index + 1 })}
+		onchange={(image_media_id) =>
+			patch({
+				messages: messages.map((msg) => (msg.id === message.id ? { ...msg, image_media_id } : msg))
+			})}
+	/>
+{/snippet}
 
 <div class="space-y-5">
 	<TextField
@@ -156,7 +206,9 @@
 	<div class="space-y-3">
 		<div class="flex items-center justify-between">
 			<h2 class="text-sm font-medium">{m.common_messages()}</h2>
-			<span class="text-xs text-muted-foreground">{messages.length}/80</span>
+			<span class="text-xs text-muted-foreground"
+				>{messages.length < 70 ? m.templates_enter_hint() : `${messages.length}/80`}</span
+			>
 		</div>
 		<ReorderList
 			items={reorderMessages}
@@ -165,7 +217,7 @@
 			onReorder={(items) => patch({ messages: items.map(({ key: _key, ...message }) => message) })}
 			>{#snippet item(message, index, handle)}<div
 					id="field-{message.id}"
-					class="mb-3 space-y-2 rounded-md border bg-card p-3"
+					class="border-t bg-card py-2.5"
 				>
 					<div class="flex items-center justify-between gap-1">
 						<button
@@ -175,21 +227,31 @@
 							aria-label={`${m.video_editor_composition_timeline_reorder()} ${m.templates_message_number({ number: index + 1 })}`}
 							><ThemeIcon role="drag" class="size-3.5" /></button
 						>
-						<AppSelect
-							ariaLabel={m.templates_sender()}
-							value={message.sender_id}
-							options={people.map((person) => ({
-								value: person.id,
-								label: person.name || m.templates_participant()
-							}))}
-							class="h-8 min-w-0 flex-1"
-							onValueChange={(sender_id) =>
-								patch({
-									messages: messages.map((msg) =>
-										msg.id === message.id ? { ...msg, sender_id } : msg
-									)
-								})}
-						/><RowActions
+						{#if people.length === 2}
+							<SegmentedControl
+								class="h-7 min-w-0 flex-1"
+								label={m.templates_sender()}
+								value={message.sender_id}
+								options={people.map((person) => ({
+									value: person.id,
+									label: person.name || m.templates_participant()
+								}))}
+								onchange={(sender_id) => setSender(message.id, sender_id)}
+							/>
+						{:else}
+							<AppSelect
+								ariaLabel={m.templates_sender()}
+								value={message.sender_id}
+								options={people.map((person) => ({
+									value: person.id,
+									label: person.name || m.templates_participant()
+								}))}
+								class="h-8 min-w-0 flex-1"
+								onValueChange={(sender_id) => setSender(message.id, sender_id)}
+							/>
+						{/if}
+						{#if !message.image_media_id}{@render photo(message, index, true)}{/if}
+						<RowActions
 							{index}
 							count={messages.length}
 							maximum={80}
@@ -207,8 +269,10 @@
 					<Textarea
 						aria-label={m.templates_message_number({ number: index + 1 })}
 						value={message.text}
-						rows={3}
+						rows={1}
 						maxlength={2000}
+						class="mt-1.5 field-sizing-content min-h-9 resize-none"
+						onkeydown={(event) => typing(event, index)}
 						oninput={(event) =>
 							patch(
 								{
@@ -219,20 +283,14 @@
 								message.id
 							)}
 					/>
-					<ImageField
-						{workspaceId}
-						mediaId={message.image_media_id}
-						label={m.templates_message_photo({ number: index + 1 })}
-						onchange={(image_media_id) =>
-							patch({
-								messages: messages.map((msg) =>
-									msg.id === message.id ? { ...msg, image_media_id } : msg
-								)
-							})}
-					/>
+					{#if message.image_media_id}<div class="mt-1.5">{@render photo(message, index)}</div>{/if}
 				</div>{/snippet}</ReorderList
 		>
-		<Button variant="outline" class="w-full" disabled={messages.length >= 80} onclick={addMessage}
+		<Button
+			variant="outline"
+			class="w-full"
+			disabled={messages.length >= 80}
+			onclick={() => addMessage()}
 			><ThemeIcon role="add" class="size-4" />{m.templates_add_message()}</Button
 		>
 	</div>

@@ -616,8 +616,8 @@ for (const action of ["deletion", "adaptation"] as const) {
       });
       const pending = page.waitForRequest((r) => r.url().includes(path) && r.method() === method);
       if (deleting) {
-        await button("Delete note").click();
         await field("Working note").fill("Recent edits");
+        await button("Delete note").click();
         await button("Delete").click();
       } else {
         await field("Add your take").fill("My version");
@@ -630,6 +630,7 @@ for (const action of ["deletion", "adaptation"] as const) {
       } finally {
         release();
       }
+      if (deleting) await button("Cancel").click();
       await expect(field("Saved excerpt")).toBeEditable();
       await expect(button("Get link preview")).toBeEnabled();
       if (deleting) {

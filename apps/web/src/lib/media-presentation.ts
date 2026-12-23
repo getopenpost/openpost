@@ -2,6 +2,7 @@ import type { components } from '#lib/api/types.js';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocaleTag } from './i18n';
 import { formatBytes as formatByteSize } from './byte-size';
+import { NO_VALUE } from '#lib/format-number.ts';
 
 export type MediaListResponseItem = components['schemas']['MediaListItem'];
 export type MediaUsageResponseItem = components['schemas']['MediaUsageItem'];
@@ -42,7 +43,7 @@ export function errorMessage(cause: unknown, fallback: string): string {
  * Binary-base (1024) byte display for the media library and inspector.
  * One-line call to the shared byte-size owner (issue #376); the signature
  * stays `(bytes) => string` because message-arg callers pass the result
- * directly. Non-finite input renders as an em dash, matching
+ * directly. Non-finite input renders as the shared no-value mark, matching
  * `formatVideoDuration` in this module.
  */
 export function formatSize(
@@ -54,12 +55,12 @@ export function formatSize(
 			locale: opts?.locale ?? getLocaleTag(),
 			maximumFractionDigits: opts?.maximumFractionDigits,
 			base: 'iec'
-		}) ?? '—'
+		}) ?? NO_VALUE
 	);
 }
 
 export function formatVideoDuration(milliseconds: number): string {
-	if (!Number.isFinite(milliseconds) || milliseconds <= 0) return '—';
+	if (!Number.isFinite(milliseconds) || milliseconds <= 0) return NO_VALUE;
 	const totalSeconds = Math.round(milliseconds / 1000);
 	const hours = Math.floor(totalSeconds / 3600);
 	const minutes = Math.floor((totalSeconds % 3600) / 60);

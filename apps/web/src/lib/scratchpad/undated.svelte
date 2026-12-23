@@ -11,9 +11,10 @@
 	import type { createCollection } from './collection.svelte.ts';
 	import { isInspiration } from './plan.ts';
 	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
-	import { formatPlannedDay } from '#lib/calendar/calendar-format.ts';
 	import type { PlannableDraft } from '#lib/calendar/draft-plan.ts';
 	import { moveNotes } from './client.ts';
+	import { formatDate } from '#lib/relative-time.ts';
+	import SectionLoading from '#lib/components/section-loading.svelte';
 
 	let {
 		collection,
@@ -59,7 +60,7 @@
 					post,
 					at,
 					// An idea's date is a day without a time zone.
-					day: at && formatPlannedDay(at, post.scheduled_at ? timeZone : 'UTC')
+					day: at && formatDate(at, post.scheduled_at ? timeZone : 'UTC')
 				};
 			})
 			.sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0))
@@ -99,7 +100,7 @@
 			const { id, revision } = selected;
 			await moveNotes(workspaceId, [{ id, expected_revision: revision, planned_date: date }]);
 			open = false;
-			showToast(m.scratchpad_single_plan({ date: formatPlannedDay(date, 'UTC') }), 'success');
+			showToast(m.scratchpad_single_plan({ date: formatDate(date, 'UTC') }), 'success');
 		} catch (cause) {
 			error = toUserMessage(cause, m.scratchpad_failed());
 		} finally {
@@ -153,7 +154,7 @@
 					>{m.common_plan()}</Button
 				>
 			</div>
-		{:else if collection.pending}<p class="text-sm">{m.common_loading()}</p>
+		{:else if collection.pending}<SectionLoading rows={3} height="h-9" />
 		{:else if choices.length}
 			<p class="text-sm text-muted-foreground">{m.scratchpad_tentative_help()}</p>
 			<Input

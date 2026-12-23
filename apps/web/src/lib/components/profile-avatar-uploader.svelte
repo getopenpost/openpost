@@ -231,7 +231,7 @@
 <Dialog.Root bind:open onOpenChange={handleOpenChange}>
 	<Dialog.Content
 		mobileLayout="fullscreen"
-		class="flex flex-col gap-0 overflow-hidden p-0 sm:max-h-[min(760px,calc(100dvh-2rem))] sm:max-w-2xl"
+		class="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
 	>
 		<Dialog.Header class="border-b px-5 py-4 pe-14">
 			<Dialog.Title>{m.avatar_upload_title()}</Dialog.Title>
@@ -356,7 +356,7 @@
 		</div>
 
 		<Dialog.Footer class="border-t px-4 py-3 sm:px-5">
-			<Button variant="ghost" onclick={() => (open = false)} disabled={uploading}
+			<Button variant="outline" onclick={() => (open = false)} disabled={uploading}
 				>{m.common_cancel()}</Button
 			>
 			<Button onclick={upload} disabled={!file || uploading}>

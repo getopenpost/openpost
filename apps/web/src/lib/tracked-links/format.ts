@@ -1,30 +1,15 @@
 import { m } from '#lib/paraglide/messages.js';
-import { getLocaleTag } from '#lib/i18n.ts';
 import type { TrackedLink, TrackedLinkLibrary } from '#lib/query/tracked-links.ts';
+import { formatDate, formatDateTime } from '#lib/relative-time.ts';
+import { formatCount } from '#lib/format-number.ts';
 
-export function formatClicks(value: number): string {
-	return new Intl.NumberFormat(getLocaleTag()).format(value);
-}
+export const formatClicks = formatCount;
 
 export function formatDay(day: string): string {
-	const date = new Date(day.length === 10 ? `${day}T00:00:00Z` : day);
-	if (!Number.isFinite(date.getTime())) return day;
-	return new Intl.DateTimeFormat(getLocaleTag(), {
-		month: 'short',
-		day: 'numeric',
-		timeZone: 'UTC'
-	}).format(date);
+	return formatDate(day, 'UTC') || day;
 }
 
-export function formatMoment(value: string): string {
-	const date = new Date(value);
-	// Go sends the zero time when nothing has been processed yet.
-	if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() < 2000) return '';
-	return new Intl.DateTimeFormat(getLocaleTag(), {
-		dateStyle: 'medium',
-		timeStyle: 'short'
-	}).format(date);
-}
+export const formatMoment = (value: string) => formatDateTime(value);
 
 /** The short URL as people read it, without the protocol. */
 export const shortLabel = (link: Pick<TrackedLink, 'short_url'>) =>
@@ -47,12 +32,6 @@ export const currentDestination = (
 		? link.next_destination
 		: link.destination;
 
-function formatLocalDay(value: string): string {
-	return new Intl.DateTimeFormat(getLocaleTag(), { month: 'short', day: 'numeric' }).format(
-		new Date(value)
-	);
-}
-
 /** What is unusual about a link, most urgent first. An ordinary link has nothing to say. */
 export function linkNotes(link: TrackedLink): string[] {
 	const state = linkStateLabel(link);
@@ -61,8 +40,8 @@ export function linkNotes(link: TrackedLink): string[] {
 	if (link.targets && link.targets.length > 1)
 		notes.push(m.links_state_split({ count: formatClicks(link.targets.length) }));
 	if (link.next_destination && link.switch_at && Date.parse(link.switch_at) > Date.now())
-		notes.push(m.links_state_changes({ date: formatLocalDay(link.switch_at) }));
-	if (link.expires_at) notes.push(m.links_state_expires({ date: formatLocalDay(link.expires_at) }));
+		notes.push(m.links_state_changes({ date: formatDate(link.switch_at) }));
+	if (link.expires_at) notes.push(m.links_state_expires({ date: formatDate(link.expires_at) }));
 	return notes;
 }
 

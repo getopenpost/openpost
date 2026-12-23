@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '@openpost/ui/components/button';
 	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
@@ -19,18 +20,22 @@
 	import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { toUserMessage } from '#lib/errors.ts';
+	import SectionLoading from '#lib/components/section-loading.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	let { workspaceId }: { workspaceId: string } = $props();
 	const settings = createQuery(() =>
 		commentTriageQueryOptions(workspaceSettingsQueryAPI, workspaceId)
 	);
 	let pending = $state<boolean>();
+	let announcement = $state('');
 	const saving = $derived(pending !== undefined);
 	async function change(enabled: boolean) {
 		if (saving) return;
 		const session = captureQueryMutationSession();
 		const id = workspaceId;
 		pending = enabled;
+		announcement = '';
 		try {
 			const { error, response } = await client.PUT('/engagement/triage', {
 				body: { workspace_id: id, enabled }
@@ -45,7 +50,7 @@
 					invalidate: affected
 				})
 			)
-				showToast(m.settings_saved());
+				announcement = m.settings_saved();
 		} catch (cause) {
 			if (queryMutationSessionIsCurrent(session))
 				showToast(toUserMessage(cause, m.workspace_settings_save_failed()), 'error');
@@ -55,6 +60,8 @@
 	}
 </script>
 
+<!-- The switch shows the result, so only screen readers are told. -->
+<p class="sr-only" role="status">{announcement}</p>
 <SettingGroup title={m.common_inbox()}>
 	{#if settings.data}
 		{@const disabled = !settings.data.enabled && !settings.data.available}
@@ -71,8 +78,14 @@
 			}
 		/>
 	{:else if settings.isError}
-		<p class="py-3 text-sm text-muted-foreground">{m.settings_workspace_load_failed()}</p>
+		<InlineNotice tone="error" class="my-3" message={m.settings_workspace_load_failed()}>
+			{#snippet actions()}<Button
+					variant="outline"
+					size="sm"
+					onclick={() => void settings.refetch()}>{m.common_retry()}</Button
+				>{/snippet}
+		</InlineNotice>
 	{:else}
-		<p class="py-3 text-sm text-muted-foreground">{m.common_loading()}</p>
+		<SectionLoading rows={1} class="py-3" />
 	{/if}
 </SettingGroup>

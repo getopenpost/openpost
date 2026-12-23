@@ -88,17 +88,11 @@
 		</div>
 		{#if failure}<InlineNotice tone="error" message={failure} />{/if}
 		<Dialog.Footer>
-			<Button
-				variant="outline"
-				class="w-full sm:w-auto"
-				disabled={pending}
-				onclick={() => (open = false)}
-			>
+			<Button variant="outline" disabled={pending} onclick={() => (open = false)}>
 				{cancelLabel}
 			</Button>
 			<Button
 				variant="destructive"
-				class="w-full sm:w-auto"
 				disabled={pending}
 				onclick={confirm}
 				onpointerenter={() => (hovered = true)}

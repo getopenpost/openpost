@@ -25,7 +25,6 @@
 	import MediaOrganizationDialog from '#lib/components/media-organization-dialog.svelte';
 	import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { isImage, isVideo, type MediaItem } from '#lib/media-presentation.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { MediaLibrary, type MediaDiscoverySnapshot } from './media-library.svelte';
@@ -38,6 +37,7 @@
 	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
 	import MediaTile from './media-tile.svelte';
 	import MediaTable from './media-table.svelte';
+	import { formatDate as formatShortDate } from '#lib/relative-time.ts';
 
 	const actorID = $derived($auth.user?.id ?? '');
 	const library = new MediaLibrary(() => ({
@@ -135,13 +135,7 @@
 		}
 	};
 
-	function formatDate(value: string): string {
-		return new Date(value).toLocaleDateString(getLocaleTag(), {
-			month: 'short',
-			day: 'numeric',
-			timeZone
-		});
-	}
+	const formatDate = (value: string) => formatShortDate(value, timeZone);
 
 	function openDetails(media: MediaItem): void {
 		deletionBlocked = false;

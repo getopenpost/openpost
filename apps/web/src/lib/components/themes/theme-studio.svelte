@@ -394,6 +394,7 @@
 											<DropdownMenu.Item
 												variant="destructive"
 												disabled={Boolean(guard)}
+												reason={guard || undefined}
 												onclick={() => {
 													deleteCandidate = summary;
 													deleteOpen = true;
@@ -401,9 +402,6 @@
 											>
 												<ThemeIcon role="delete" class="size-4" />{m.common_delete()}
 											</DropdownMenu.Item>
-											{#if guard}
-												<p class="px-2 pb-1.5 text-xs text-muted-foreground">{guard}</p>
-											{/if}
 										</DropdownMenu.Content>
 									</DropdownMenu.Root>
 								</div>

@@ -241,7 +241,7 @@
 
 {#snippet problem(key: string)}
 	{#if problems.has(key)}
-		<p class="text-[0.8125rem] text-destructive" role="alert">{problems.get(key)}</p>
+		<p class="text-xs text-destructive" role="alert">{problems.get(key)}</p>
 	{/if}
 {/snippet}
 
@@ -254,7 +254,7 @@
 			dir="auto">{post.words || m.common_untitled_post()}</a
 		>
 		<p class="line-clamp-2 text-sm [overflow-wrap:anywhere] {tone}">{detail}</p>
-		{#if time}<p class="text-[0.8125rem] text-muted-foreground tabular-nums">{time}</p>{/if}
+		{#if time}<p class="text-xs text-muted-foreground tabular-nums">{time}</p>{/if}
 	</div>
 {/snippet}
 

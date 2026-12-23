@@ -14,7 +14,7 @@
 		notificationTopicTone
 	} from '#lib/notification-topics.ts';
 	import { notificationHref, presentNotification } from '#lib/notification-presentation.ts';
-	import { formatActivityTime, formatClockTime, formatFullTimestamp } from '#lib/relative-time.ts';
+	import { formatRelativeTime, formatClockTime, formatFullTimestamp } from '#lib/relative-time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	type NotificationAction = NonNullable<Notification['actions']>[number];
@@ -67,7 +67,7 @@
 	const shownTime = $derived.by(() => {
 		const arrived = new Date(notification.created_at);
 		return (now ?? Date.now()) - arrived.getTime() < 86_400_000
-			? formatActivityTime(notification.created_at, now)
+			? formatRelativeTime(notification.created_at, now)
 			: formatClockTime(arrived);
 	});
 	// The row already opens its item, so only a fix or a different place earns a button.
@@ -84,7 +84,7 @@
 <article
 	class={[
 		'group @container relative flex w-full items-start gap-3 px-3 py-2.5',
-		href && 'hover:bg-accent/60'
+		href && 'hover:bg-foreground/4'
 	]}
 	aria-label={m.notifications_item_label({
 		type: isKnownNotificationTopic(notification.type)

@@ -18,6 +18,8 @@
 		isInformative,
 		type ReportDays
 	} from './report-labels.ts';
+	import { formatRatio, NO_VALUE } from '#lib/format-number.ts';
+	import { signedValue } from '#lib/analytics-chart.ts';
 
 	interface Props {
 		report?: TrackedLinkReport;
@@ -54,16 +56,12 @@
 			undefined
 		)
 	);
-	const percent = new Intl.NumberFormat(getLocaleTag(), {
-		style: 'percent',
-		maximumFractionDigits: 0
-	});
 	const average = $derived(new Intl.NumberFormat(getLocaleTag(), { maximumFractionDigits: 1 }));
 	const updated = $derived(report ? formatMoment(report.updated_at) : '');
 	// A partial zero means "not counted yet", never "nobody clicked".
 	const total = $derived(
 		!report || report.days !== days || !attributable || (report.partial && report.clicks === 0)
-			? '-'
+			? NO_VALUE
 			: formatClicks(report.clicks)
 	);
 	/** The change against the period before, only when that period was measured. */
@@ -73,10 +71,10 @@
 		if (ratio >= 3)
 			return { up: true, text: m.analytics_change_times_short({ times: average.format(ratio) }) };
 		const share = Math.round((ratio - 1) * 100) / 100;
-		if (share === 0) return { up: null, text: percent.format(0) };
+		if (share === 0) return { up: null, text: formatRatio(0) };
 		return {
 			up: share > 0,
-			text: `${share > 0 ? '+' : '−'}${percent.format(Math.abs(share))}`
+			text: signedValue(share, formatRatio)
 		};
 	});
 	let width = $state(0);

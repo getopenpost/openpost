@@ -37,7 +37,6 @@
 	import { Label } from '@openpost/ui/components/label';
 	import * as Pagination from '@openpost/ui/components/pagination';
 	import * as Table from '@openpost/ui/components/table';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { writeClipboardText } from '#lib/clipboard.ts';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -55,6 +54,8 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
+	import { formatRecordTime } from '#lib/relative-time.ts';
+	import { formatCount } from '#lib/format-number.ts';
 
 	type InstanceUser = components['schemas']['InstanceUserResponse'];
 	type InstanceUserSort =
@@ -420,22 +421,6 @@
 		return error?.detail?.trim() || fallback;
 	}
 
-	function formatNumber(value: number) {
-		return new Intl.NumberFormat(getLocaleTag()).format(value);
-	}
-
-	function formatDateTime(value: string) {
-		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return '—';
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			year: 'numeric',
-			month: 'short',
-			day: 'numeric',
-			hour: 'numeric',
-			minute: '2-digit'
-		}).format(date);
-	}
-
 	function columnLabel(columnID: string) {
 		if (columnID === 'plan_ids') return m.common_plan();
 		if (columnID === 'role') return m.settings_role();
@@ -590,9 +575,9 @@
 			<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 				<p class="text-sm text-muted-foreground" aria-live="polite">
 					{m.settings_instance_users_range({
-						start: formatNumber(firstVisibleUser),
-						end: formatNumber(lastVisibleUser),
-						total: formatNumber(users.total)
+						start: formatCount(firstVisibleUser),
+						end: formatCount(lastVisibleUser),
+						total: formatCount(users.total)
 					})}
 				</p>
 				{#if users.total_pages > 1}
@@ -623,7 +608,7 @@
 												page={paginationPage}
 												isActive={currentPage === paginationPage.value}
 												ariaLabel={m.settings_instance_go_to_user_page({
-													page: formatNumber(paginationPage.value)
+													page: formatCount(paginationPage.value)
 												})}
 											>
 												{paginationPage.value}
@@ -679,7 +664,7 @@
 						/>
 						<Button variant="outline" onclick={copyImpersonationLink}>
 							{#if impersonationCopied}
-								<ThemeIcon role="check" class="text-emerald-600 dark:text-emerald-400" />
+								<ThemeIcon role="check" class="text-success" />
 								{m.common_copied()}
 							{:else}
 								<ThemeIcon role="copy" />
@@ -693,7 +678,7 @@
 				</p>
 				<p class="text-xs text-muted-foreground">
 					{m.settings_instance_impersonation_expires({
-						time: formatDateTime(impersonationExpiresAt)
+						time: formatRecordTime(impersonationExpiresAt)
 					})}
 				</p>
 				{#if impersonationError}

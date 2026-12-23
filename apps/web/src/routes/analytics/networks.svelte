@@ -7,6 +7,7 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
+	import { NO_VALUE } from '#lib/format-number.ts';
 
 	type Schemas = components['schemas'];
 	let {
@@ -131,7 +132,7 @@
 						</span>
 					{/if}
 					<span class="value text-sm font-medium tabular-nums">
-						{value === null ? '-' : format(value)}
+						{value === null ? NO_VALUE : format(value)}
 						{#if measure === 'followers' && item.followers != null}
 							<span class="block text-xs font-normal text-muted-foreground"
 								>{m.analytics_followers_now({ count: formatValue(item.followers) })}</span

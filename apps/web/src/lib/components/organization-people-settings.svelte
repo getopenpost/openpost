@@ -173,7 +173,7 @@
 			);
 			pending = null;
 			password = '';
-			showToast(m.settings_org_people_role_changed());
+			showToast(m.settings_org_people_role_changed(), 'success');
 		} catch (cause) {
 			if (mutationIsCurrent()) {
 				actionError = toUserMessage(cause, m.settings_org_people_change_failed());

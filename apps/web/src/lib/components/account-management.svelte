@@ -12,7 +12,11 @@
 	import * as Panel from '@openpost/ui/components/panel';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
-	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
+	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
+	import ObjectMenuEntries, {
+		type ObjectMenuEntry
+	} from '#lib/components/object-menu-entries.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
@@ -98,6 +102,7 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
+	import SectionLoading from '#lib/components/section-loading.svelte';
 
 	type ProviderEntry = ProviderInfo;
 	let {
@@ -522,6 +527,43 @@
 	}
 
 	let actionsOpenFor = $state('');
+	/** The same list behind "…" and a right-click. */
+	function accountEntries(account: SocialAccount): ObjectMenuEntry[] {
+		const open = () => openEditAccount(account);
+		return [
+			...(hasXMessaging(account)
+				? [
+						{
+							kind: 'item' as const,
+							id: 'messages',
+							label: m.x_messaging_manage(),
+							icon: 'mail' as const,
+							run: open
+						}
+					]
+				: []),
+			{
+				kind: 'item',
+				id: 'details',
+				label: m.accounts_details(),
+				icon: 'settings',
+				run: open
+			},
+			...(canRemoveAccount(account)
+				? [
+						{ kind: 'separator' as const, id: 'remove' },
+						...accountRemovalKinds(account).map((kind) => ({
+							kind: 'item' as const,
+							id: `remove-${kind}`,
+							label: accountRemovalActionLabel(account, kind),
+							icon: 'delete' as const,
+							destructive: true,
+							run: () => requestAccountRemoval(account, kind)
+						}))
+					]
+				: [])
+		];
+	}
 	const scheduledPostsQuery = createQuery(
 		() => ({
 			...schedulingPublicationsQueryOptions(schedulingQueryAPI, selectedWorkspaceId, {
@@ -1814,125 +1856,116 @@
 								{@const canOpen =
 									canEditWorkspace || (canConnectWorkspace && hasXMessaging(account))}
 								{@const attention = needsAttention(account)}
-								<article
-									data-testid={`account-card-${account.id}`}
-									class={[
-										'relative flex min-w-0 flex-col gap-2 rounded-xl p-3 transition-colors',
-										arrivedAccountIds.includes(account.id)
-											? 'bg-primary/10'
-											: attention
-												? 'bg-warning/60'
-												: canOpen && 'hover:bg-muted/50'
-									]}
-								>
-									<div class="flex items-center gap-3">
-										<SocialAccountAvatar
-											name={accountDisplayName(account)}
-											platform={account.platform}
-											avatarUrl={account.account_avatar_url}
-											size="lg"
-											class="size-12! shrink-0"
-										/>
-										<div class="min-w-0 flex-1">
-											<h3 class="min-w-0 text-sm font-medium">
-												{#if canOpen}
-													<button
-														type="button"
-														class="block max-w-full truncate text-ui-start outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
-														dir="auto"
-														title={accountDisplayName(account)}
-														onclick={() => openEditAccount(account)}
-													>
-														{accountDisplayName(account)}
-													</button>
-												{:else}
-													<span
-														class="block truncate text-ui-start"
-														dir="auto"
-														title={accountDisplayName(account)}>{accountDisplayName(account)}</span
-													>
-												{/if}
-											</h3>
-											<p class="truncate text-xs text-muted-foreground">
-												{[
-													accountPlatformName(account, providerEntries),
-													accountServer(account),
-													isConnectorAccount(account) ? m.accounts_custom_connector() : '',
-													accountFeaturesQuery.data?.has(account.id)
-														? m.accounts_analytics_off()
-														: ''
-												]
-													.filter(Boolean)
-													.join(' · ')}
-											</p>
-											{#if !account.is_active}
-												<p class="text-xs text-warning-foreground">
-													{m.accounts_connection_paused()}
-												</p>
-											{/if}
-										</div>
-										{#if canOpen}<DropdownMenu.Root
-												onOpenChange={(next) => (actionsOpenFor = next ? account.id : '')}
-											>
-												<DropdownMenu.Trigger>
-													{#snippet child({ props })}
-														<Button
-															{...props}
-															variant="ghost"
-															size="icon-sm"
-															class="relative z-10 min-h-11 min-w-11 text-muted-foreground sm:min-h-9 sm:min-w-9"
-															aria-label={m.accounts_actions_for({
-																account: accountContextLabel(account, providerEntries)
-															})}
+								{#snippet card(trigger: Record<string, unknown>)}
+									<article
+										{...trigger}
+										data-testid={`account-card-${account.id}`}
+										class={[
+											'relative flex min-w-0 flex-col gap-2 rounded-xl p-3',
+											arrivedAccountIds.includes(account.id)
+												? 'bg-primary/10'
+												: attention
+													? 'bg-warning/60'
+													: canOpen && 'hover:bg-foreground/4'
+										]}
+									>
+										<div class="flex items-center gap-3">
+											<SocialAccountAvatar
+												name={accountDisplayName(account)}
+												platform={account.platform}
+												avatarUrl={account.account_avatar_url}
+												size="lg"
+												class="size-12! shrink-0"
+											/>
+											<div class="min-w-0 flex-1">
+												<h3 class="min-w-0 text-sm font-medium">
+													{#if canOpen}
+														<button
+															type="button"
+															class="block max-w-full truncate text-ui-start outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+															dir="auto"
+															title={accountDisplayName(account)}
+															onclick={() => openEditAccount(account)}
 														>
-															<ThemeIcon role="more-horizontal" class="size-4" />
-														</Button>
-													{/snippet}
-												</DropdownMenu.Trigger>
-												<DropdownMenu.Content align="end" class="w-64">
-													{#if hasXMessaging(account)}
-														<DropdownMenu.Item onclick={() => openEditAccount(account)}
-															>{m.x_messaging_manage()}</DropdownMenu.Item
+															{accountDisplayName(account)}
+														</button>
+													{:else}
+														<span
+															class="block truncate text-ui-start"
+															dir="auto"
+															title={accountDisplayName(account)}
+															>{accountDisplayName(account)}</span
 														>
 													{/if}
-													<DropdownMenu.Item onclick={() => openEditAccount(account)}
-														>{m.accounts_details()}</DropdownMenu.Item
-													>
-													{#if canRemoveAccount(account)}<DropdownMenu.Separator />
-														{#each accountRemovalKinds(account) as kind (kind)}
-															<DropdownMenu.Item
-																variant="destructive"
-																onclick={() => requestAccountRemoval(account, kind)}
-															>
-																{accountRemovalActionLabel(account, kind)}
-															</DropdownMenu.Item>
-														{/each}{/if}
-												</DropdownMenu.Content>
-											</DropdownMenu.Root>{/if}
-									</div>
-									{#if account.is_active && account.publishing_backend === 'zernio' && !account.zernio_managed && !account.capability_checked_at}
-										<div class="relative z-10 ps-15">
-											<p role="status" class="text-xs text-warning-foreground">
-												{canConnectWorkspace && zernioAdminProvider
-													? m.accounts_zernio_check_connection()
-													: m.accounts_zernio_ask_admin()}
-											</p>
-											{#if canConnectWorkspace && zernioAdminProvider}
-												<Button
-													variant="outline"
-													size="sm"
-													class="mt-2 min-h-11 sm:min-h-9"
-													href="#zernio-settings"
-												>
-													{m.common_reconnect_account()}
-												</Button>
-											{/if}
+												</h3>
+												<p class="truncate text-xs text-muted-foreground">
+													{[
+														accountPlatformName(account, providerEntries),
+														accountServer(account),
+														isConnectorAccount(account) ? m.accounts_custom_connector() : '',
+														accountFeaturesQuery.data?.has(account.id)
+															? m.accounts_analytics_off()
+															: ''
+													]
+														.filter(Boolean)
+														.join(' · ')}
+												</p>
+												{#if !account.is_active}
+													<p class="text-xs text-warning-foreground">
+														{m.accounts_connection_paused()}
+													</p>
+												{/if}
+											</div>
+											{#if canOpen}<ObjectActionsMenu
+													bind:open={
+														() => actionsOpenFor === account.id,
+														(next) => (actionsOpenFor = next ? account.id : '')
+													}
+													class="relative z-10 min-h-11 min-w-11 text-muted-foreground sm:min-h-9 sm:min-w-9"
+													label={m.accounts_actions_for({
+														account: accountContextLabel(account, providerEntries)
+													})}
+													entries={accountEntries(account)}
+												/>{/if}
 										</div>
-									{/if}
-									<div class="relative z-10 ps-15 empty:hidden">
-										{@render publishingIssue(account)}
-									</div>
-								</article>
+										{#if account.is_active && account.publishing_backend === 'zernio' && !account.zernio_managed && !account.capability_checked_at}
+											<div class="relative z-10 ps-15">
+												<p role="status" class="text-xs text-warning-foreground">
+													{canConnectWorkspace && zernioAdminProvider
+														? m.accounts_zernio_check_connection()
+														: m.accounts_zernio_ask_admin()}
+												</p>
+												{#if canConnectWorkspace && zernioAdminProvider}
+													<Button
+														variant="outline"
+														size="sm"
+														class="mt-2 min-h-11 sm:min-h-9"
+														href="#zernio-settings"
+													>
+														{m.common_reconnect_account()}
+													</Button>
+												{/if}
+											</div>
+										{/if}
+										<div class="relative z-10 ps-15 empty:hidden">
+											{@render publishingIssue(account)}
+										</div>
+									</article>
+								{/snippet}
+								{#if canOpen}
+									<ContextMenu.Root
+										onOpenChange={(next) => (actionsOpenFor = next ? `${account.id}:menu` : '')}
+									>
+										<ContextMenu.Trigger>
+											{#snippet child({ props })}{@render card(props)}{/snippet}
+										</ContextMenu.Trigger>
+										<ContextMenu.Content class="min-w-52">
+											<ObjectMenuEntries kind="context" entries={accountEntries(account)} />
+										</ContextMenu.Content>
+									</ContextMenu.Root>
+								{:else}
+									{@render card({})}
+								{/if}
 							{/each}
 						</div>
 					{/if}
@@ -1963,7 +1996,7 @@
 									<button
 										type="button"
 										data-testid={`social-set-${set.id}`}
-										class="flex min-h-14 w-full min-w-0 items-center gap-4 rounded-lg px-3 text-start outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+										class="flex min-h-14 w-full min-w-0 items-center gap-4 rounded-lg px-3 text-start outline-none hover:bg-foreground/4 focus-visible:ring-2 focus-visible:ring-ring"
 										onclick={() => openSocialSet(set.id)}
 									>
 										<span class="flex min-w-0 flex-1 items-baseline gap-2">
@@ -2582,9 +2615,7 @@
 						{/key}
 					{/if}
 					{#if editFeaturesLoading && !editFeaturesReady}
-						<div class="rounded-lg border p-3 text-sm text-muted-foreground">
-							{m.common_loading()}
-						</div>
+						<SectionLoading rows={3} />
 					{:else}
 						{#if editFeaturesError}
 							<InlineNotice
@@ -2644,7 +2675,6 @@
 								<Label for="account-slug">{m.accounts_shortcut()}</Label>
 								<Input
 									id="account-slug"
-									class="min-h-11 sm:min-h-9"
 									bind:value={editAccountSlug}
 									placeholder="main-x"
 									pattern={accountSlugPattern}
@@ -2670,13 +2700,12 @@
 				<Panel.Footer data-testid="account-settings-footer">
 					<Panel.Close>
 						{#snippet child({ props })}
-							<Button {...props} class="min-h-11 sm:min-h-9" variant="outline" type="button">
+							<Button {...props} variant="outline" type="button">
 								{m.common_cancel()}
 							</Button>
 						{/snippet}
 					</Panel.Close>
 					<Button
-						class="min-h-11 sm:min-h-9"
 						type="submit"
 						disabled={editAccountLoading || accountMetadataRefreshing || !editAccountSlug.trim()}
 					>

@@ -1,6 +1,10 @@
 <script lang="ts">
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { untrack } from 'svelte';
 	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
@@ -44,6 +48,7 @@
 	let profiles = $state<MentionProfile[]>([]);
 	let entries = $state<SavedMention[]>([]);
 	let busy = $state(false);
+	let deleteOpen = $state(false);
 	let error = $state('');
 	let loading = $state(true);
 	const rows = $derived.by(() => {
@@ -132,17 +137,17 @@
 			busy = false;
 		}
 	}
-	async function remove() {
-		if (!editingID) return;
-		busy = true;
-		error = '';
+	async function remove(): Promise<DestructiveActionOutcome> {
 		const id = editingID;
+		if (!id) return { ok: false };
+		busy = true;
 		try {
 			await deleteSavedMention(workspaceId, id);
 			entries = entries.filter((entry) => entry.id !== id);
 			edit();
+			return { ok: true, returnFocus: document.getElementById(nameID) };
 		} catch {
-			error = m.saved_mentions_save_failed();
+			return { ok: false };
 		} finally {
 			busy = false;
 		}
@@ -176,16 +181,16 @@
 		if (!open) onclose();
 	}}
 >
-	<Dialog.Content class="flex max-h-[85dvh] max-w-lg flex-col">
+	<Dialog.Content class="flex flex-col sm:max-w-lg">
 		<Dialog.Header
 			><Dialog.Title>{m.saved_mentions_title()}</Dialog.Title><Dialog.Description
 				>{m.saved_mentions_description()}</Dialog.Description
 			></Dialog.Header
 		>
 		<div class="min-h-0 space-y-4 overflow-y-auto pe-1">
-			{#if loading}<p class="text-sm text-muted-foreground" role="status">
-					{m.editor_searching()}
-				</p>{/if}
+			{#if loading}<div role="status">
+					<span class="sr-only">{m.common_loading()}</span><Skeleton class="h-8" />
+				</div>{/if}
 			{#if entries.length}
 				<div class="flex flex-wrap gap-1" aria-label={m.saved_mentions_title()}>
 					{#each entries as entry (entry.id)}<Button
@@ -225,16 +230,23 @@
 				</fieldset>
 			{/key}
 			{#if error}<InlineNotice tone="error" message={error} />{/if}
-			{#if editingID}<p class="text-xs text-muted-foreground">
-					{m.saved_mentions_delete_hint()}
-				</p>{/if}
 		</div>
-		<Dialog.Footer class="shrink-0 flex-row flex-wrap justify-end">
-			{#if editingID}<Button variant="destructive" disabled={busy} onclick={remove}
-					>{m.common_delete()}</Button
+		<Dialog.Footer class="shrink-0">
+			{#if editingID}<Button
+					variant="ghost"
+					class="text-destructive sm:me-auto"
+					disabled={busy}
+					onclick={() => (deleteOpen = true)}
+					><ThemeIcon role="delete" class="size-4" />{m.common_delete()}</Button
 				>{/if}
-			<Button variant="ghost" disabled={busy} onclick={onclose}>{m.common_cancel()}</Button>
+			<Button variant="outline" disabled={busy} onclick={onclose}>{m.common_cancel()}</Button>
 			<Button disabled={busy || !canSave} onclick={save}>{m.saved_mentions_save_insert()}</Button>
 		</Dialog.Footer>
+		<DestructiveConfirmDialog
+			bind:open={deleteOpen}
+			title={m.theme_library_delete_title({ name })}
+			description={m.saved_mentions_delete_hint()}
+			onConfirm={remove}
+		/>
 	</Dialog.Content>
 </Dialog.Root>

@@ -1,21 +1,28 @@
 <script lang="ts">
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { isAbortError, toUserMessage } from '#lib/errors.ts';
-	import { formatRelativeTime } from '#lib/format-relative-time.ts';
-	import { formatActivityTime, formatClockTime, formatFullTimestamp } from '#lib/relative-time.ts';
+	import {
+		formatDateTime,
+		formatClockTime,
+		formatFullTimestamp,
+		formatRelativeTime,
+		formatWeekday
+	} from '#lib/relative-time.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { Button } from '@openpost/ui/components/button';
-	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { retryRun } from './api';
 	import { findStep, runModeLabel, runStateLabel, stepDisplayName } from './catalog';
 	import { describeRunError } from './readiness';
 	import { canRetryRun, runResult } from './run-facts';
 	import { failedOnBadInput } from './run-correction';
+	import RunMark from './run-mark.svelte';
 	import WaitingRun from './waiting-run.svelte';
+	import ItemList from '#lib/components/item-list.svelte';
+	import ItemRow from '#lib/components/item-row.svelte';
 
 	type RunSummary = components['schemas']['WorkflowRunSummary'];
 	let {
@@ -45,12 +52,7 @@
 		if (day.toDateString() === today.toDateString()) return m.common_today();
 		const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
 		if (day.toDateString() === yesterday.toDateString()) return m.notifications_group_yesterday();
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			weekday: 'short',
-			day: 'numeric',
-			month: 'short',
-			year: day.getFullYear() === today.getFullYear() ? undefined : 'numeric'
-		}).format(day);
+		return formatWeekday(day);
 	}
 
 	function outcome(run: RunSummary): string {
@@ -62,7 +64,7 @@
 		}
 		if (run.state === 'succeeded' && run.mode === 'live') return runResult(run);
 		if (run.state === 'waiting' && run.wake_at)
-			return `${m.common_waiting()}: ${formatActivityTime(run.wake_at)}`;
+			return `${m.common_waiting()}: ${formatDateTime(run.wake_at)}`;
 		return runStateLabel(run.state);
 	}
 	let retrying = $state('');
@@ -109,66 +111,67 @@
 	{#each days as { day, label, items } (day)}
 		<section aria-labelledby={`runs-${day}`}>
 			<h2 id={`runs-${day}`} class="pb-2 text-sm font-medium text-muted-foreground">{label}</h2>
-			<ul class="divide-y border-y">
+			<ItemList>
 				{#each items as run (run.id)}
 					{@const fix =
 						run.state === 'failed' && run.error ? describeRunError(run.error).fix : undefined}
-					<li
-						class="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-2 py-3 transition-colors hover:bg-muted/50 sm:flex-nowrap"
-					>
-						<span class="w-16 shrink-0 text-xs text-muted-foreground tabular-nums"
-							><time datetime={run.created_at} title={formatFullTimestamp(run.created_at)}
-								>{formatClockTime(run.created_at)}</time
-							></span
-						>
-						<span class="flex size-5 shrink-0 items-center justify-center" aria-hidden="true">
-							{#if run.state === 'failed'}<ProtectedIcon
-									icon="warning"
-									class="size-4 text-destructive"
-								/>
-							{:else if run.state === 'succeeded'}<ThemeIcon
-									role="check"
-									class="size-4 text-success-foreground"
-								/>
-							{:else}<ThemeIcon role="time" class="size-4 text-muted-foreground" />{/if}
-						</span>
-						<button
-							id={`workflow-run-${run.id}`}
-							type="button"
-							class="min-w-0 flex-1 text-start after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
-							onclick={() => onopen(run.id)}
-						>
-							<span class="block text-sm font-medium break-words">{run.workflow_name}</span>
-							<span
-								class="mt-0.5 line-clamp-2 block text-sm break-words {run.state === 'failed'
-									? 'text-destructive'
-									: 'text-muted-foreground'}"
-								>{outcome(run)}{#if run.mode !== 'live'}
-									· {runModeLabel(run.mode)}{/if}</span
+					{@const retryable =
+						run.state === 'failed' && !failedOnBadInput(run) && canRetryRun(run, role)}
+					{#snippet leading()}
+						<div class="flex items-center gap-3">
+							<time
+								class="w-[4.75rem] shrink-0 text-sm text-muted-foreground tabular-nums max-sm:hidden"
+								datetime={run.created_at}
+								title={formatFullTimestamp(run.created_at)}>{formatClockTime(run.created_at)}</time
 							>
-						</button>
-						<!-- On phones the action takes its own line, so the message keeps its width. -->
+							<RunMark state={run.state} />
+						</div>
+					{/snippet}
+					{#snippet title()}
+						<span class="flex min-w-0 flex-col">
+							<span class="text-xs font-normal text-muted-foreground tabular-nums sm:hidden"
+								>{formatClockTime(run.created_at)}</span
+							>
+							<span class="wrap-anywhere">{run.workflow_name}</span>
+						</span>
+					{/snippet}
+					{#snippet detail()}
 						<span
-							class="pointer-events-none relative z-10 flex justify-end *:pointer-events-auto empty:hidden max-sm:basis-full"
-							>{#if fix}<Button
-									size="sm"
-									variant="outline"
-									href={fix.href}
-									target={fix.external ? '_blank' : undefined}
-									rel={fix.external ? 'noopener noreferrer' : undefined}>{fix.label}</Button
-								>
-							{:else if run.state === 'failed' && !failedOnBadInput(run) && canRetryRun(run, role)}<Button
-									size="sm"
-									variant="outline"
-									disabled={Boolean(retrying)}
-									aria-describedby={`workflow-run-${run.id}`}
-									onclick={() => retry(run)}
-									><ThemeIcon role="refresh" class="size-4" />{m.workflows_retry_failed()}</Button
-								>{/if}</span
+							class={[
+								'line-clamp-2 wrap-anywhere whitespace-normal',
+								run.state === 'failed' && 'text-destructive'
+							]}>{outcome(run)}{run.mode === 'live' ? '' : ` · ${runModeLabel(run.mode)}`}</span
 						>
-					</li>
+					{/snippet}
+					{#snippet action()}
+						{#if fix}<Button
+								size="sm"
+								variant="outline"
+								class="relative z-10"
+								href={fix.href}
+								target={fix.external ? '_blank' : undefined}
+								rel={fix.external ? 'noopener noreferrer' : undefined}>{fix.label}</Button
+							>
+						{:else}<Button
+								size="sm"
+								variant="outline"
+								class="relative z-10"
+								disabled={Boolean(retrying)}
+								aria-describedby={`workflow-run-${run.id}`}
+								onclick={() => retry(run)}
+								><ThemeIcon role="refresh" class="size-4" />{m.workflows_retry_failed()}</Button
+							>{/if}
+					{/snippet}
+					<ItemRow
+						targetId={`workflow-run-${run.id}`}
+						onclick={() => onopen(run.id)}
+						{leading}
+						{title}
+						{detail}
+						trailing={fix || retryable ? action : undefined}
+					/>
 				{/each}
-			</ul>
+			</ItemList>
 		</section>
 	{/each}
 </div>

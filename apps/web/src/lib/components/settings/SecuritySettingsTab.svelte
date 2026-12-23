@@ -25,7 +25,6 @@
 	import { acquireReauthGrant, startOIDCIdentityLink } from '#lib/auth/reauth.ts';
 	import { copyAuthenticatorSetupKey, isAuthenticatorCodeReady } from '#lib/authenticator-setup.ts';
 	import { writeClipboardText } from '#lib/clipboard.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { Button } from '@openpost/ui/components/button';
@@ -52,6 +51,7 @@
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { formatRecordDate, formatRecordTime } from '#lib/relative-time.ts';
 
 	type RecoveryCodeFlow = 'setup' | 'regenerate';
 	type SecurityDestructiveAction =
@@ -1252,17 +1252,6 @@
 		newPasskeyName = '';
 	}
 
-	function formatDate(value: string): string {
-		return new Intl.DateTimeFormat(getLocaleTag()).format(new Date(value));
-	}
-
-	function formatDateTime(value: string): string {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
-	}
-
 	function formatSessionUserAgent(value: string): string {
 		const trimmed = value.trim();
 		if (!trimmed) return m.settings_unknown_browser();
@@ -1295,7 +1284,7 @@
 
 	function formatSessionTime(value: string): string {
 		if (!value || value.startsWith('0001-01-01')) return m.settings_never();
-		return formatDateTime(value);
+		return formatRecordTime(value);
 	}
 
 	$effect(() => {
@@ -1695,11 +1684,11 @@
 													</p>
 													<p class="mt-0.5 text-xs text-muted-foreground">
 														{m.settings_identity_linked_on({
-															date: formatDate(identity.created_at)
+															date: formatRecordDate(identity.created_at)
 														})}
 														{#if identity.last_login_at}
 															· {m.settings_token_last_used({
-																date: formatDateTime(identity.last_login_at)
+																date: formatRecordTime(identity.last_login_at)
 															})}
 														{/if}
 													</p>
@@ -2037,11 +2026,11 @@
 										<p class="text-xs text-muted-foreground">
 											{#if passkey.last_used_at && passkey.last_used_at !== '0001-01-01T00:00:00Z'}
 												{m.settings_token_last_used({
-													date: formatDateTime(passkey.last_used_at)
+													date: formatRecordTime(passkey.last_used_at)
 												})}
 											{:else}
 												{m.settings_passkey_added_on({
-													date: formatDateTime(passkey.created_at)
+													date: formatRecordTime(passkey.created_at)
 												})}
 											{/if}
 										</p>

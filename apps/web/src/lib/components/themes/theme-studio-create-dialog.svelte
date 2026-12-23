@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Panel from '@openpost/ui/components/panel';
 	import { Input } from '@openpost/ui/components/input';
@@ -173,14 +174,13 @@
 						{brandInvalid ? m.theme_studio_hex_invalid() : m.theme_studio_brand_color_optional()}
 					</span>
 				</div>
-
-				{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
 			</Panel.Body>
 			<Panel.Footer>
-				<Button type="button" intent="quiet" disabled={busy} onclick={() => (open = false)}
+				{#if error}<InlineNotice class="basis-full" tone="error" message={error} />{/if}
+				<Button type="button" variant="outline" disabled={busy} onclick={() => (open = false)}
 					>{m.common_cancel()}</Button
 				>
-				<Button type="submit" intent="focal" disabled={busy || !valid}>
+				<Button type="submit" intent="primary" disabled={busy || !valid}>
 					{busy ? m.theme_library_creating() : m.theme_studio_create_and_edit()}
 				</Button>
 			</Panel.Footer>

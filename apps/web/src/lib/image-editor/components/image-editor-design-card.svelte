@@ -4,7 +4,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import ProjectStorageStatus from '#lib/components/project-storage-status.svelte';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
-	import { formatRelativeTime } from '#lib/format-relative-time.ts';
+	import { formatRelativeTime } from '#lib/relative-time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import TemplatePreview from './template-preview.svelte';

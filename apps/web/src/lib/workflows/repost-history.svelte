@@ -8,6 +8,7 @@
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
+	import { formatDateTime } from '#lib/relative-time.ts';
 	let { workspaceID }: { workspaceID: string } = $props();
 	const query = createQuery(() => ({
 		...repostAutomationQueryOptions(schedulingQueryAPI, workspaceID),
@@ -45,11 +46,11 @@
 		title={m.workflows_no_runs()}
 	/>
 {:else}
-	<div class="divide-y rounded-lg border bg-card">
+	<div class="divide-y">
 		{#each query.data.executions as run (run.id)}
 			{@const reason = freshnessReason(run.error_code)}
 			<Disclosure
-				class="p-4"
+				class="py-3"
 				description={reason}
 				summary={run.policy_name || m.composer_repost_custom()}
 			>
@@ -57,29 +58,29 @@
 					<span class="flex flex-col items-end text-xs font-normal text-muted-foreground">
 						<span>{status(run.status)} · {run.current_stage}/{run.total_stages}</span>
 						<time class="hidden sm:block" datetime={run.created_at}
-							>{new Date(run.created_at).toLocaleString()}</time
+							>{formatDateTime(run.created_at)}</time
 						>
 					</span>
 				{/snippet}
 				<div class="mt-3 space-y-3 text-sm">
 					<time class="block text-xs text-muted-foreground sm:hidden" datetime={run.created_at}
-						>{new Date(run.created_at).toLocaleString()}</time
+						>{formatDateTime(run.created_at)}</time
 					>
 					<p>
 						{query.data.accounts?.find((account) => account.id === run.target_account_id)
 							?.username || run.target_account_id}
 					</p>
 					{#if run.next_check_at && (run.status === 'pending' || run.status === 'ready')}<p>
-							{m.common_waiting()}: {new Date(run.next_check_at).toLocaleString()}
+							{m.common_waiting()}: {formatDateTime(run.next_check_at)}
 						</p>{/if}
 					{#if run.error && !reason}<InlineNotice
 							tone={run.status === 'failed' ? 'error' : 'info'}
 							message={run.error}
 						/>{/if}
 					{#each run.history ?? [] as stage}<p>
-							{stage.stage}/{run.total_stages} · {new Date(
+							{stage.stage}/{run.total_stages} · {formatDateTime(
 								stage.executed_at
-							).toLocaleString()}{#if stage.external_url}
+							)}{#if stage.external_url}
 								· <a
 									class="underline underline-offset-4"
 									href={stage.external_url}

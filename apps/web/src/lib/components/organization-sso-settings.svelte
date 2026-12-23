@@ -43,6 +43,7 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
+	import { formatRecordTime } from '#lib/relative-time.ts';
 
 	type Provider = components['schemas']['OIDCProviderAdminResponse'];
 	type Policy = components['schemas']['Policy'];
@@ -933,7 +934,7 @@
 								</p>{/if}
 						</div>
 						<time class="text-xs text-muted-foreground" datetime={event.created_at}>
-							{new Date(event.created_at).toLocaleString()}
+							{formatRecordTime(event.created_at)}
 						</time>
 					</div>
 				{:else}
@@ -1017,7 +1018,7 @@
 			<Panel.Footer>
 				<Panel.Close>
 					{#snippet child({ props })}
-						<Button {...props} variant="ghost">{m.common_cancel()}</Button>
+						<Button {...props} variant="outline">{m.common_cancel()}</Button>
 					{/snippet}
 				</Panel.Close>
 				<Button

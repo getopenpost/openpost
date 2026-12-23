@@ -1,6 +1,6 @@
 import type { components } from '#lib/api/types.js';
 import { getLocaleTag } from '#lib/i18n.ts';
-import { formatClockTime } from '#lib/relative-time.ts';
+import { formatClockTime, formatDateTime } from '#lib/relative-time.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { findStep } from './catalog';
 import type { Run, Step } from './api';
@@ -37,7 +37,7 @@ export function runResult(run: Pick<RunSummary, 'definition' | 'steps'>): string
 		.map((step) => findStep(run.definition.steps, step.step_id)?.kind);
 	if (done.includes('schedule')) return m.workflows_result_scheduled();
 	if (done.includes('create_draft') || done.includes('build_draft'))
-		return m.workflows_result_drafted();
+		return m.publication_draft_created();
 	if (
 		done.includes('reply') ||
 		done.includes('comment_reply') ||
@@ -52,12 +52,7 @@ export function formatStepTime(value: string | null | undefined): string {
 	const date = new Date(value ?? '');
 	if (Number.isNaN(date.getTime())) return '';
 	if (date.toDateString() === new Date().toDateString()) return formatClockTime(date);
-	return new Intl.DateTimeFormat(getLocaleTag(), {
-		month: 'short',
-		day: 'numeric',
-		hour: 'numeric',
-		minute: '2-digit'
-	}).format(date);
+	return formatDateTime(date);
 }
 
 /** How long a step took, or nothing when the run did not record it. */

@@ -58,7 +58,7 @@
 		});
 		if (!current) return;
 		version++;
-		showToast(m.app_branding_saved());
+		showToast(m.app_branding_saved(), 'success');
 	}
 </script>
 

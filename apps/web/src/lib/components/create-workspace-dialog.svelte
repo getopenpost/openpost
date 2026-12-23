@@ -112,7 +112,7 @@
 		aria-busy={pending}
 		showCloseButton={false}
 		mobileLayout="sheet"
-		class="max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]"
+		class="max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md"
 	>
 		<WorkspaceStage {name} {pending} />
 		<form onsubmit={createWorkspace} class="min-w-0 space-y-4 wrap-anywhere">
@@ -148,23 +148,11 @@
 				<InlineNotice tone="error" size="compact" message={error} />
 			{/if}
 
-			<Dialog.Footer class="flex-row flex-wrap justify-end">
-				<Button
-					type="button"
-					multiline
-					class="min-h-11 max-w-full py-2 md:min-h-[var(--theme-control-height)]"
-					variant="ghost"
-					disabled={pending}
-					onclick={close}
-				>
+			<Dialog.Footer>
+				<Button type="button" variant="outline" disabled={pending} onclick={close}>
 					{m.common_cancel()}
 				</Button>
-				<Button
-					type="submit"
-					multiline
-					class="min-h-11 max-w-full gap-2 py-2 max-sm:grow md:min-h-[var(--theme-control-height)]"
-					disabled={!canCreate}
-				>
+				<Button type="submit" disabled={!canCreate}>
 					{#if pending}<ProtectedIcon
 							icon="loading"
 							class="size-4 animate-spin motion-reduce:animate-none"

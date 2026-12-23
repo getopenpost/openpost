@@ -10,7 +10,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { publicationMasonry } from '#lib/publication-masonry.ts';
 	import { publicationPreviewMedia } from '#lib/publication-preview.ts';
-	import { formatActivityTime } from '#lib/relative-time.ts';
+	import { formatRelativeTime } from '#lib/relative-time.ts';
 	import type { DraftSelection } from './draft-selection.svelte.ts';
 	import type { PostCommands } from './post-commands.svelte.ts';
 	import PostDraftState from './post-draft-state.svelte';
@@ -143,7 +143,7 @@
 							<span class="min-w-0 flex-1 truncate tabular-nums">
 								{#if bucket === 'draft'}
 									{m.image_editor_design_edited({
-										time: formatActivityTime(publication.updated_at || publication.created_at, now)
+										time: formatRelativeTime(publication.updated_at || publication.created_at, now)
 									})}
 								{:else}
 									{momentLabel(postMoment(post), commands.timeZone, now)}

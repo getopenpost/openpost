@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { client } from '#lib/api/client.ts';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Switch } from '@openpost/ui/components/switch';
+	import ItemList from '#lib/components/item-list.svelte';
+	import ItemRow from '#lib/components/item-row.svelte';
 	import { Label } from '@openpost/ui/components/label';
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -361,7 +363,7 @@
 					class="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium"
 					for="show-examples"
 				>
-					<Checkbox id="show-examples" bind:checked={showExamples} />
+					<Switch id="show-examples" bind:checked={showExamples} />
 					{m.prompts_show_examples()}
 				</Label>
 				<Button
@@ -457,54 +459,45 @@
 			{#each groups as [category, categoryPrompts] (category)}
 				<section>
 					<SectionHeading class="mb-2">{categoryLabel(category)}</SectionHeading>
-					<div class="divide-y rounded-lg border bg-card">
+					<ItemList>
 						{#each categoryPrompts as prompt (prompt.id)}
-							<article class="flex items-center gap-1 first:rounded-t-lg last:rounded-b-lg">
-								<button
-									type="button"
-									class="group flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-[inherit] px-4 py-3 text-start hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
-									onclick={() => usePrompt(prompt)}
-									aria-label={m.prompts_write_from({ prompt: prompt.text })}
-									title={m.common_new_post()}
+							{#snippet title()}
+								<span class="min-w-0 flex-1 font-normal wrap-anywhere">
+									<span dir="auto" class="block whitespace-pre-wrap">{prompt.text}</span>
+									{#if prompt.example && (showExamples || (query && !matchesPrompt(prompt)))}
+										<span
+											class="mt-2 block border-s-2 ps-3 whitespace-pre-wrap text-muted-foreground"
+											dir="auto">{prompt.example}</span
+										>
+									{/if}
+								</span>
+							{/snippet}
+							{#snippet actions()}
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									onclick={(event) => openPromptEditor(prompt, event)}
+									aria-label={m.prompts_edit_title()}
 								>
-									<span class="min-w-0 flex-1 text-sm leading-6 wrap-anywhere">
-										<span dir="auto" class="block whitespace-pre-wrap">{prompt.text}</span>
-										{#if prompt.example && (showExamples || (query && !matchesPrompt(prompt)))}
-											<span
-												class="mt-2 block border-s-2 ps-3 whitespace-pre-wrap text-muted-foreground"
-												dir="auto">{prompt.example}</span
-											>
-										{/if}
-									</span>
-									<ThemeIcon
-										role="arrow-right"
-										class="size-4 shrink-0 text-muted-foreground group-hover:text-foreground group-focus-visible:text-foreground"
-									/>
-								</button>
-								{#if canEditPrompt(prompt)}
-									<div class="flex items-center gap-1 pe-2">
-										<Button
-											variant="ghost"
-											size="icon-sm"
-											onclick={(event) => openPromptEditor(prompt, event)}
-											aria-label={m.prompts_edit_title()}
-										>
-											<ThemeIcon role="edit" class="size-4" />
-										</Button>
-										<Button
-											variant="ghost"
-											size="icon-sm"
-											class="text-muted-foreground hover:text-destructive"
-											onclick={() => requestDeletePrompt(prompt)}
-											aria-label={m.prompts_delete()}
-										>
-											<ThemeIcon role="delete" class="size-4" />
-										</Button>
-									</div>
-								{/if}
-							</article>
+									<ThemeIcon role="edit" class="size-4" />
+								</Button>
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									onclick={() => requestDeletePrompt(prompt)}
+									aria-label={m.prompts_delete()}
+								>
+									<ThemeIcon role="delete" class="size-4" />
+								</Button>
+							{/snippet}
+							<ItemRow
+								{title}
+								actions={canEditPrompt(prompt) ? actions : undefined}
+								onclick={() => usePrompt(prompt)}
+								targetLabel={m.prompts_write_from({ prompt: prompt.text })}
+							/>
 						{/each}
-					</div>
+					</ItemList>
 				</section>
 			{/each}
 		{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageLoading from '#lib/components/page-loading.svelte';
 	import { z } from 'zod';
 	import { countPlatformText, countUTF8Bytes, PLATFORM_LIMITS } from '@openpost/platform-text';
 	import { page } from '$app/state';
@@ -1315,9 +1316,7 @@
 				empty={{ title: m.engagement_feature_disabled_title(), iconRole: 'communications' }}
 			/>
 		{:else if engagementQuery.data && items.length === 0 && nextCursor && !pageError}
-			<p class="py-10 text-center text-sm text-muted-foreground" role="status">
-				{m.common_loading()}
-			</p>
+			<PageLoading items={5} />
 		{:else if engagementQuery.data && (items.length > 0 || active)}
 			<InboxPanes
 				wide={selection.wide}

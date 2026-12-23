@@ -3,11 +3,11 @@
 	import type { components } from '#lib/api/types.js';
 	import { Badge } from '@openpost/ui/components/badge';
 	import { Button } from '@openpost/ui/components/button';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { deliveryRecoveryAction, deliveryStateLabel } from '#lib/delivery-presentation.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { formatDateTime } from '#lib/relative-time.ts';
 
 	type ApiRendition = components['schemas']['RenditionResponse'];
 	type Rendition = Pick<
@@ -76,13 +76,6 @@
 		}
 		return 'neutral' as const;
 	});
-
-	function formatAttempt(value: string) {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
-	}
 </script>
 
 <article
@@ -113,12 +106,12 @@
 		{/if}
 		{#if delivery?.last_reconciled_at}
 			<p class="mt-1 text-xs text-muted-foreground">
-				{m.publication_delivery_reconciled({ date: formatAttempt(delivery.last_reconciled_at) })}
+				{m.publication_delivery_reconciled({ date: formatDateTime(delivery.last_reconciled_at) })}
 			</p>
 		{:else if delivery?.next_reconciliation_at}
 			<p class="mt-1 text-xs text-muted-foreground">
 				{m.publication_delivery_reconciliation_due({
-					date: formatAttempt(delivery.next_reconciliation_at)
+					date: formatDateTime(delivery.next_reconciliation_at)
 				})}
 			</p>
 		{/if}

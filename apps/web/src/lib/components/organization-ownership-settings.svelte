@@ -31,6 +31,7 @@
 	} from '#lib/settings-initial-load.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { formatRecordTime } from '#lib/relative-time.ts';
 
 	type Member = components['schemas']['OrganizationMemberResponse'];
 	type Organization = components['schemas']['OrganizationResponse'];
@@ -499,7 +500,7 @@
 							<p class="text-sm text-muted-foreground">
 								{m.settings_ownership_pending_body({
 									email: transfer.nominee_email,
-									date: new Date(transfer.expires_at).toLocaleString()
+									date: formatRecordTime(transfer.expires_at)
 								})}
 							</p>
 							<Button variant="outline" disabled={busy} onclick={() => void revoke()}

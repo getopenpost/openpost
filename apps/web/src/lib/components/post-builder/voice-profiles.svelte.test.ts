@@ -93,7 +93,7 @@ it('retries from the saved revision if setting the default fails', async () => {
 		.mockRejectedValueOnce(new Error('Offline'))
 		.mockResolvedValue({ data: { ...saved, is_default: true }, response: new Response() });
 	await editFounder();
-	await page.getByRole('checkbox').click();
+	await page.getByRole('switch').click();
 	const submit = page.getByRole('button', { name: 'Save', exact: true });
 	vi.spyOn(console, 'error').mockImplementationOnce(() => {});
 	await submit.click();

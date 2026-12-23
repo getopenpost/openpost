@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import type { Snippet } from 'svelte';
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -9,7 +10,6 @@
 	import { accountName, type InboxFilters } from './inbox-shared.svelte.ts';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import * as Popover from '@openpost/ui/components/popover';
 	import * as Select from '@openpost/ui/components/select';
 
@@ -153,16 +153,13 @@
 					</div>
 
 					{@render children?.()}
-					<label
-						tabindex="-1"
-						class="flex min-h-11 items-center gap-2 border-t pt-2 text-sm sm:min-h-9"
-					>
-						<Checkbox
-							checked={filters.archived}
-							onCheckedChange={(archived) => update({ archived })}
-						/>
-						{m.engagement_archived()}
-					</label>
+					<SettingSwitch
+						id="inbox-filter-archived"
+						class="border-t"
+						label={m.engagement_archived()}
+						checked={filters.archived}
+						onCheckedChange={(archived) => update({ archived })}
+					/>
 				</div>
 			</Popover.Content>
 		</Popover.Root>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		activityPublicationsQueryOptions,
@@ -10,7 +11,6 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import Choice from './choice.svelte';
@@ -233,11 +233,11 @@
 				oninput={(event) => onchange({ ...source, priority: Number(event.currentTarget.value) })}
 			/>
 		</div>
-		<label class="flex min-h-11 items-center gap-2 text-sm"
-			><Checkbox
-				checked={source.top_level_only ?? true}
-				onCheckedChange={(checked) => onchange({ ...source, top_level_only: checked })}
-			/>{m.workflows_comment_top_level()}</label
-		>
+		<SettingSwitch
+			id="comment-top-level"
+			label={m.workflows_comment_top_level()}
+			checked={source.top_level_only ?? true}
+			onCheckedChange={(top_level_only) => onchange({ ...source, top_level_only })}
+		/>
 	</Disclosure>
 </div>

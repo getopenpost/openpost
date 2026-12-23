@@ -22,6 +22,7 @@
 	import { publicProfileQueryAPI } from '#lib/query/public-profiles.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
+	import { formatCompactCount } from '#lib/format-number.ts';
 
 	const username = $derived(page.params.username ?? '');
 	const authConfigurationQuery = createQuery(() => authConfigurationQueryOptions(authQueryAPI));
@@ -85,22 +86,16 @@
 	});
 	let avatarFailed = $state(false);
 
-	function formatNumber(value: number): string {
-		return new Intl.NumberFormat(getLocaleTag(), {
-			notation: value >= 10_000 ? 'compact' : 'standard'
-		}).format(value);
-	}
-
 	function postsLabel(count: number): string {
 		return count === 1
 			? m.common_1_post()
-			: m.calendar_day_posts_summary({ count: formatNumber(count) });
+			: m.calendar_day_posts_summary({ count: formatCompactCount(count) });
 	}
 
 	function daysLabel(count: number): string {
 		return count === 1
 			? m.public_profile_days_one()
-			: m.public_profile_days_many({ count: formatNumber(count) });
+			: m.public_profile_days_many({ count: formatCompactCount(count) });
 	}
 
 	function formatJoined(value: string): string {
@@ -265,7 +260,7 @@
 					<dl class="profile-stats grid grid-cols-2 sm:grid-cols-5">
 						<div>
 							<dt>{m.public_profile_lifetime_posts()}</dt>
-							<dd>{formatNumber(profile.lifetime_posts ?? 0)}</dd>
+							<dd>{formatCompactCount(profile.lifetime_posts ?? 0)}</dd>
 						</div>
 						<div>
 							<dt>{m.public_profile_peak_posts()}</dt>
@@ -273,7 +268,7 @@
 						</div>
 						<div>
 							<dt>{m.public_profile_active_days()}</dt>
-							<dd>{formatNumber(profile.active_days ?? 0)}</dd>
+							<dd>{formatCompactCount(profile.active_days ?? 0)}</dd>
 						</div>
 						<div>
 							<dt>{m.public_profile_current_streak()}</dt>
@@ -305,7 +300,7 @@
 						locale={getLocaleTag()}
 						formatValue={postsLabel}
 						summary={m.public_profile_activity_summary({
-							count: formatNumber(profile.active_days ?? 0)
+							count: formatCompactCount(profile.active_days ?? 0)
 						})}
 						testId="public-profile-activity"
 					/>

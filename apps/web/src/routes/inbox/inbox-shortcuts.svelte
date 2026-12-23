@@ -20,7 +20,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-sm">
+	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{m.common_keyboard_shortcuts()}</Dialog.Title>
 		</Dialog.Header>

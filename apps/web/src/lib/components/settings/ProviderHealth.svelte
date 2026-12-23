@@ -9,7 +9,7 @@
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatActivityTime, formatFullTimestamp } from '#lib/relative-time.ts';
+	import { formatRelativeTime, formatFullTimestamp } from '#lib/relative-time.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 
 	let { userID }: { userID: string } = $props();
@@ -77,7 +77,7 @@
 			datetime={value}
 			title={formatFullTimestamp(value)}
 			aria-label={formatFullTimestamp(value)}
-			>{formatActivityTime(value, Date.parse(report?.as_of ?? ''))}</time
+			>{formatRelativeTime(value, Date.parse(report?.as_of ?? ''))}</time
 		>
 	{:else}
 		{m.links_unknown()}
@@ -205,7 +205,7 @@
 					)}
 					{#if lane.oldest_due}
 						· {m.provider_health_oldest({
-							time: formatActivityTime(lane.oldest_due, Date.parse(report.as_of))
+							time: formatRelativeTime(lane.oldest_due, Date.parse(report.as_of))
 						})}{/if}
 				</p>
 			{:else}

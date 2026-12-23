@@ -87,7 +87,7 @@
 	>
 		<ConnectStage {platform} {progress} busy={loading} broken={Boolean(error)} />
 		<Dialog.Header class="wrap-anywhere">
-			<Dialog.Title class="pe-9">{title}</Dialog.Title>
+			<Dialog.Title>{title}</Dialog.Title>
 			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
 		</Dialog.Header>
 		<form
@@ -168,10 +168,10 @@
 					onDismiss={() => onErrorDismiss()}
 				/>
 			{/if}
-			<Dialog.Footer class="flex-row flex-wrap justify-end">
+			<Dialog.Footer>
 				<Dialog.Close>
 					{#snippet child({ props })}
-						<Button {...props} variant="ghost" type="button">{m.common_cancel()}</Button>
+						<Button {...props} variant="outline" type="button">{m.common_cancel()}</Button>
 					{/snippet}
 				</Dialog.Close>
 				{@render actions?.()}

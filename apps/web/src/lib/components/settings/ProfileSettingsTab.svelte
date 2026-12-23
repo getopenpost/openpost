@@ -31,6 +31,7 @@
 	import { authQueryAPI } from '#lib/query/auth.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import SectionLoading from '#lib/components/section-loading.svelte';
 
 	const publicProfileFields = {
 		display_name: m.settings_display_name,
@@ -551,9 +552,7 @@
 			{/if}
 		</section>
 	{:else if !publicProfilesError}
-		<p class="text-sm text-muted-foreground" aria-live="polite">
-			{m.common_loading()}
-		</p>
+		<SectionLoading rows={2} />
 	{/if}
 
 	{#if profileError}<InlineNotice tone="error" message={profileError} />{/if}

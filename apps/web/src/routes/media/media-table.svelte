@@ -25,6 +25,7 @@
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { cn } from '#lib/utils.ts';
 	import type { MediaSort } from './media-library.svelte';
+	import { NO_VALUE } from '#lib/format-number.ts';
 
 	let {
 		items,
@@ -213,7 +214,7 @@
 										? media.usage_count === 1
 											? m.media_used_in_one()
 											: m.media_used_in_many({ count: media.usage_count })
-										: '-'}
+										: NO_VALUE}
 								</td>
 								<td class="truncate px-2 text-muted-foreground">
 									<bdi

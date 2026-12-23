@@ -13,6 +13,7 @@
 	import { linkReportQuery, type TrackedLinkPlacement } from '#lib/query/tracked-links.ts';
 	import { formatClicks, shortLabel } from './format.ts';
 	import type { ReportDays } from './report-labels.ts';
+	import { NO_VALUE } from '#lib/format-number.ts';
 
 	interface Props {
 		workspaceId: string;
@@ -95,7 +96,7 @@
 							{:else}
 								<span class="text-sm font-medium tabular-nums"
 									>{report?.partial && placement.clicks === 0
-										? '-'
+										? NO_VALUE
 										: formatClicks(placement.clicks)}</span
 								>
 							{/if}

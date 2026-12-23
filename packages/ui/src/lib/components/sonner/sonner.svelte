@@ -35,10 +35,14 @@
 			box-shadow 200ms;
 	}
 
+	/* Custom messages are not styled below, so the font is set for all of them here. */
+	:global([data-sonner-toaster][data-x-position]) {
+		font-family: inherit;
+	}
+
 	/* One quiet surface for every message. The icon carries the tone. */
 	:global([data-sonner-toast][data-styled='true']) {
 		padding: 0.625rem 0.75rem;
-		font-family: inherit;
 		box-shadow: var(--shadow-md);
 	}
 

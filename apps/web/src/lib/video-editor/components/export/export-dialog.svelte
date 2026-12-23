@@ -685,7 +685,7 @@
 								{m.video_editor_audio_eq_preset()}
 							</h3>
 							<div
-								class="mt-2 grid grid-cols-2 gap-2"
+								class="mt-2 grid grid-cols-1 gap-2 min-[22.5rem]:grid-cols-2"
 								role="radiogroup"
 								aria-labelledby="export-outcome-label"
 							>
@@ -697,7 +697,7 @@
 										data-export-outcome={outcome}
 										class={[
 											'flex min-h-9 items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-start text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]',
-											outcome === 'source' && 'col-span-2',
+											outcome === 'source' && 'min-[22.5rem]:col-span-2',
 											activeOutcome === outcome
 												? 'border-[var(--video-editor-focus-border)] bg-[var(--video-editor-accent-faint)] text-[var(--video-editor-text)]'
 												: 'border-[var(--video-editor-border)] text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)]'
@@ -880,8 +880,9 @@
 			<Tip label={canPost ? '' : m.video_editor_export_post_unavailable()}>
 				{#snippet trigger(props)}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					<span {...props} class="inline-flex" tabindex={canPost ? undefined : 0}>
+					<span {...props} class="flex sm:inline-flex" tabindex={canPost ? undefined : 0}>
 						<Button
+							class="flex-1 sm:flex-none"
 							variant={intent === 'post' ? 'default' : 'outline'}
 							disabled={!canPost || !preflight.canExport}
 							data-export-post

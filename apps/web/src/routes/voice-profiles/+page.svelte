@@ -15,7 +15,7 @@
 	<title>{appBranding.title(m.ideate_voice_profiles())}</title>
 </svelte:head>
 
-<PageContainer title={m.ideate_voice_profiles()} themeIconRole="user" headerActionLayout="inline">
+<PageContainer title={m.ideate_voice_profiles()} headerActionLayout="inline">
 	{#snippet actions()}
 		{#if workspaceCtx.currentWorkspace?.can_edit}
 			<Button variant="outline" onclick={() => voices?.newVoice()}>

@@ -43,7 +43,7 @@
 			connections={connectionsQuery.data ?? []}
 			startInRuns={page.url.searchParams.get('view') === 'runs'}
 		/>{/key}
-{:else}<PageContainer title={m.nav_automations()} themeIconRole="repeat" loading={loading && !error}
+{:else}<PageContainer title={m.nav_automations()} loading={loading && !error}
 		>{#if error}<InlineNotice tone="error" message={String(error)} />{/if}<Button
 			variant="outline"
 			href="/workflows">{m.workflows_back()}</Button

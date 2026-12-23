@@ -187,7 +187,6 @@
 
 <PageContainer
 	title={m.common_notifications()}
-	themeIconRole="notification"
 	headerActionLayout="inline"
 	loading={initialLoading}
 	loadingLayout="list"

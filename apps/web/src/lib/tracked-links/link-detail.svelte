@@ -105,7 +105,6 @@
 
 <PageContainer
 	{title}
-	themeIconRole="link"
 	loading={Boolean(workspaceId) && query.isPending}
 	headerActionLayout="inline"
 >

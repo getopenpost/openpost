@@ -916,7 +916,6 @@
 
 <PageContainer
 	title={m.common_inbox()}
-	themeIconRole="communications"
 	loading={initialLoading}
 	loadingLayout="list"
 	loadingItems={6}

@@ -294,7 +294,6 @@
 	<PageContainer
 		title={m.common_posts()}
 		headerActionLayout="inline"
-		themeIconRole="publications"
 		loading={initialLoading && !problem}
 		loadingLayout={view === 'grid' ? 'grid' : 'list'}
 		loadingMessage={offline ? m.app_offline_title() : m.common_loading()}

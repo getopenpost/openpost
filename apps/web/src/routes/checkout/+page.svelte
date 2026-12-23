@@ -82,6 +82,8 @@
 	let stopped = false;
 	/** Bounds how often the page picks itself up after a server that stopped answering. */
 	let restartsLeft = 5;
+	/** The checkout in the address, until it loads or another plan is chosen. */
+	let savedAttemptID = '';
 	// Once Paddle has the payment, opening checkout again would start a second subscription.
 	let paymentSubmitted = $state(false);
 	let paddlePromise: Promise<Paddle | undefined> | null = null;
@@ -330,6 +332,7 @@
 	}
 
 	async function createCheckout() {
+		savedAttemptID = '';
 		const workspaceID = workspaceCtx.currentWorkspace?.id ?? '';
 		const organizationID = workspaceCtx.currentWorkspace?.organization_id ?? '';
 		const identity = auth.captureIdentity();
@@ -419,6 +422,7 @@
 			checkoutOrganizationID = organizationIDForWorkspace(checkoutWorkspaceID);
 			billingPeriod = period;
 			await showCheckout(data, sequence);
+			savedAttemptID = '';
 		} catch (caught) {
 			if (sequence !== requestSequence || stopped) return;
 			await failLoading(caught, sequence);
@@ -553,7 +557,7 @@
 		if (paymentSubmitted) return confirmSubscription();
 		// The form is drawn again from the start, because the last one may have failed half way.
 		closeFrame();
-		return createCheckout();
+		return savedAttemptID ? loadBoundCheckout(savedAttemptID) : createCheckout();
 	}
 
 	async function loadCheckoutReturn(attemptID: string) {
@@ -633,12 +637,12 @@
 			};
 		}
 
-		const boundAttemptID = page.url.searchParams.get('attempt')?.trim() ?? '';
+		savedAttemptID = page.url.searchParams.get('attempt')?.trim() ?? '';
 		const chosenInAddress = chooseFrom(
 			hostedPlanFromSearchParams(page.url.searchParams),
 			billingPeriodFromSearchParams(page.url.searchParams)
 		);
-		choiceKnown = chosenInAddress || Boolean(boundAttemptID);
+		choiceKnown = chosenInAddress || Boolean(savedAttemptID);
 		const workspaceReady = workspaceCtx.currentWorkspace?.id
 			? Promise.resolve()
 			: workspaceCtx.initialize();
@@ -665,8 +669,8 @@
 					checkoutState = 'member';
 					return;
 				}
-				if (boundAttemptID) {
-					void loadBoundCheckout(boundAttemptID);
+				if (savedAttemptID) {
+					void loadBoundCheckout(savedAttemptID);
 					return;
 				}
 				if (!choiceKnown) await recallChoice(workspaceCtx.currentWorkspace.id);

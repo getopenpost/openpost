@@ -7902,6 +7902,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace_id}/links/icons/{host}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the stored icon of a site your links point to */
+        get: operations["get-link-site-icon"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspace_id}/links/report": {
         parameters: {
             query?: never;
@@ -10771,6 +10788,8 @@ export interface components {
             label: string;
             platform: string;
             publication_id?: string;
+            /** @description Date of the reading this change starts from, when days without a reading lie between */
+            since?: string;
             /** Format: int64 */
             value: number;
         };
@@ -15263,6 +15282,8 @@ export interface components {
         };
         PeriodTotals: {
             engagement: components["schemas"]["PeriodTotal"];
+            /** @description Net follower change. Omitted when no account has two readings to compare. */
+            followers?: components["schemas"]["PeriodTotal"];
             visibility: components["schemas"]["PeriodTotal"];
         };
         Person: {
@@ -20143,6 +20164,8 @@ export interface components {
             domain: string;
             /** Format: date-time */
             expires_at?: string;
+            /** @description Path of the destination site's icon on this server, for signed-in members. Omitted until one is stored */
+            icon_url?: string;
             id: string;
             /** @description A reviewed or published post uses this link, so its destinations are frozen */
             locked: boolean;
@@ -20152,6 +20175,13 @@ export interface components {
              * @enum {string}
              */
             origin: "standalone" | "post";
+            /** @description Networks those posts went to. Only in the link list */
+            platforms?: string[];
+            /**
+             * Format: int64
+             * @description Published posts that carry this link. Only in the link list
+             */
+            posts?: number;
             /** Format: int64 */
             revision: number;
             short_url: string;
@@ -20163,6 +20193,8 @@ export interface components {
             tags: string[];
             targets?: components["schemas"]["TrackedLinkTarget"][];
             title: string;
+            /** @description Stored clicks per Workspace day for the last 30 days, oldest first. Only in the link list, and omitted without clicks */
+            trend?: number[];
         };
         TrackedLinkCreateInputBody: {
             /**
@@ -20271,6 +20303,8 @@ export interface components {
             network: components["schemas"]["LinkNetworkResult"][];
             partial: boolean;
             placements: components["schemas"]["LinkPlacement"][];
+            /** Format: int64 */
+            previous_clicks?: number;
             /** Format: date-time */
             updated_at: string;
             versions?: components["schemas"]["LinkVersion"][];
@@ -56162,6 +56196,72 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-link-site-icon": {
+        parameters: {
+            query?: {
+                /** @description Version from icon_url. A matching version is cached for a year */
+                v?: string;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                /** @description Destination host of a link in this Workspace */
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PNG site icon */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Content-Type"?: string;
+                    "X-Content-Type-Options"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

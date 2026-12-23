@@ -59,6 +59,18 @@ type TrackedLinkQROutput struct {
 	}
 }
 
+type LinkSiteIconInput struct {
+	WorkspaceID string `path:"workspace_id"`
+	Host        string `path:"host" maxLength:"253" doc:"Destination host of a link in this Workspace"`
+	Version     string `query:"v" maxLength:"64" doc:"Version from icon_url. A matching version is cached for a year"`
+}
+type LinkSiteIconOutput struct {
+	ContentType         string `header:"Content-Type"`
+	CacheControl        string `header:"Cache-Control"`
+	XContentTypeOptions string `header:"X-Content-Type-Options"`
+	Body                []byte
+}
+
 type trackedLinkHandler struct {
 	db      *bun.DB
 	service *trackedlinks.Service
@@ -74,6 +86,7 @@ func RegisterTrackedLinkRoutes(api huma.API, db *bun.DB, auth middleware.Authent
 	huma.Register(api, huma.Operation{OperationID: "update-tracked-link", Method: http.MethodPatch, Path: path + "/{id}", Summary: "Update a tracked link", Description: "Replaces every editable field. A locked link keeps its destinations, but its details, expiry and status can change.", Tags: tags, Middlewares: middlewares, MaxBodyBytes: 128 * 1024, Errors: []int{400, 403, 404, 409, 500}}, h.update)
 	huma.Register(api, huma.Operation{OperationID: "manage-link-domain", Method: http.MethodPost, Path: path + "/domains", Summary: "Add, verify, choose or disable a link domain", Description: "Requires Workspace admin access. Verification checks the TXT record, the CNAME record and HTTPS. Disabling a domain stops its links immediately.", Tags: tags, Middlewares: middlewares, MaxBodyBytes: 4 * 1024, Errors: []int{400, 402, 403, 404, 409, 500}}, h.manageDomain)
 	huma.Register(api, huma.Operation{OperationID: "get-tracked-link-qr", Method: http.MethodGet, Path: path + "/{id}/qr", Summary: "Get a QR code for a tracked link", Tags: tags, Middlewares: middlewares, Errors: []int{400, 403, 404, 500}}, h.qr)
+	huma.Register(api, huma.Operation{OperationID: "get-link-site-icon", Method: http.MethodGet, Path: path + "/icons/{host}", Summary: "Read the stored icon of a site your links point to", Responses: map[string]*huma.Response{"200": {Description: "PNG site icon", Content: map[string]*huma.MediaType{"image/png": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}}}, Tags: tags, Middlewares: middlewares, Errors: []int{403, 404, 500}}, h.siteIcon)
 }
 
 func (h trackedLinkHandler) access(ctx context.Context, workspaceID string, level workspaceaccess.Level) error {
@@ -143,6 +156,21 @@ func (h trackedLinkHandler) manageDomain(ctx context.Context, input *LinkDomainM
 		return nil, trackedLinkError(err, "could not update this domain")
 	}
 	return &LinkDomainOutput{Body: domain}, nil
+}
+
+func (h trackedLinkHandler) siteIcon(ctx context.Context, input *LinkSiteIconInput) (*LinkSiteIconOutput, error) {
+	if err := h.access(ctx, input.WorkspaceID, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
+	icon, err := h.service.SiteIcon(ctx, input.WorkspaceID, input.Host)
+	if err != nil {
+		return nil, trackedLinkError(err, "could not load this icon")
+	}
+	cache := "private, max-age=3600"
+	if input.Version == icon.Digest {
+		cache = "private, max-age=31536000, immutable"
+	}
+	return &LinkSiteIconOutput{ContentType: "image/png", CacheControl: cache, XContentTypeOptions: "nosniff", Body: icon.PNG}, nil
 }
 
 func (h trackedLinkHandler) qr(ctx context.Context, input *TrackedLinkQRInput) (*TrackedLinkQROutput, error) {

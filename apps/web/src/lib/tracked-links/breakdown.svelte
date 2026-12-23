@@ -9,9 +9,11 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { clientMark, hasMarks } from './client-marks.ts';
 	import { formatClicks } from './format.ts';
+	import SiteIcon from './site-icon.svelte';
 	import {
 		breakdownLabel,
 		breakdownRows,
+		CLICKS_COLOR,
 		dimensionLabel,
 		type BreakdownDimension
 	} from './report-labels.ts';
@@ -58,7 +60,7 @@
 		<BarChart
 			data={hourly}
 			x="label"
-			series={[{ label: m.common_clicks(), value: 'clicks', color: 'ink' }]}
+			series={[{ label: m.common_clicks(), value: 'clicks', color: CLICKS_COLOR }]}
 			highlight="none"
 			height={154}
 			format={formatClicks}
@@ -73,7 +75,8 @@
 				{@const share = report.clicks > 0 ? row.clicks / report.clicks : 0}
 				<li class="relative flex min-h-9 items-center gap-2 rounded-sm px-2.5 text-sm">
 					<span
-						class="absolute inset-y-0 start-0 rounded-sm bg-primary/10"
+						class="absolute inset-y-0 start-0 rounded-sm"
+						style:background={`color-mix(in oklab, ${CLICKS_COLOR} 13%, transparent)`}
 						style:width={Math.min(100, share * 100) + '%'}
 						aria-hidden="true"
 					></span>
@@ -94,6 +97,7 @@
 						</span>
 					{/if}
 					{#if link}
+						<span class="relative flex"><SiteIcon {link} size="sm" /></span>
 						<a
 							class="relative min-w-0 flex-1 truncate font-medium underline-offset-4 hover:underline"
 							title={label}

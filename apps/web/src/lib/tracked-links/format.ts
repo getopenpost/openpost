@@ -39,6 +39,33 @@ export function linkStateLabel(link: TrackedLink): string {
 	return isExpired(link) ? m.settings_token_status_expired() : '';
 }
 
+/** Where visitors go right now. A scheduled change takes over by itself. */
+export const currentDestination = (
+	link: Pick<TrackedLink, 'destination' | 'next_destination' | 'switch_at'>
+) =>
+	link.next_destination && link.switch_at && Date.parse(link.switch_at) <= Date.now()
+		? link.next_destination
+		: link.destination;
+
+function formatLocalDay(value: string): string {
+	return new Intl.DateTimeFormat(getLocaleTag(), { month: 'short', day: 'numeric' }).format(
+		new Date(value)
+	);
+}
+
+/** What is unusual about a link, most urgent first. An ordinary link has nothing to say. */
+export function linkNotes(link: TrackedLink): string[] {
+	const state = linkStateLabel(link);
+	if (state) return [state];
+	const notes: string[] = [];
+	if (link.targets && link.targets.length > 1)
+		notes.push(m.links_state_split({ count: formatClicks(link.targets.length) }));
+	if (link.next_destination && link.switch_at && Date.parse(link.switch_at) > Date.now())
+		notes.push(m.links_state_changes({ date: formatLocalDay(link.switch_at) }));
+	if (link.expires_at) notes.push(m.links_state_expires({ date: formatLocalDay(link.expires_at) }));
+	return notes;
+}
+
 export interface DomainChoice {
 	hostname: string;
 	/** The managed host generates its own endings. */

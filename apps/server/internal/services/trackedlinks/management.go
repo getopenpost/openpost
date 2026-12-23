@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/sourcecontext"
 	"github.com/uptrace/bun"
 )
 
@@ -40,12 +41,17 @@ type Service struct {
 	cfg      Config
 	now      func() time.Time
 	verifier domainVerifier
+	sites    siteFetcher
 }
 
 func NewService(db *bun.DB, cfg Config) *Service {
 	cfg.SharedHost, _ = normalizeHost(cfg.SharedHost)
 	cfg.CNAME, _ = normalizeHost(cfg.CNAME)
-	return &Service{db: db, cfg: cfg, now: time.Now, verifier: newNetworkVerifier()}
+	service := &Service{db: db, cfg: cfg, now: time.Now, verifier: newNetworkVerifier()}
+	if loader, err := sourcecontext.New(sourcecontext.Config{Timeout: iconTimeout}); err == nil {
+		service.sites = loader
+	}
+	return service
 }
 
 func (s *Service) monthlyLimit() int {
@@ -95,7 +101,11 @@ func (s *Service) Library(ctx context.Context, workspaceID string, options ListO
 	if err != nil {
 		return TrackedLinkLibrary{}, err
 	}
-	return TrackedLinkLibrary{Links: viewLinks(rows), Domains: domains, DefaultDomain: defaultDomain, CanAdminister: administer, Total: int(total), Used: used, Limit: s.monthlyLimit(), DomainLimit: s.domainLimit(), CNAME: s.cfg.CNAME}, nil
+	links := viewLinks(rows)
+	if err = addActivity(ctx, s.db, links); err != nil {
+		return TrackedLinkLibrary{}, err
+	}
+	return TrackedLinkLibrary{Links: links, Domains: domains, DefaultDomain: defaultDomain, CanAdminister: administer, Total: int(total), Used: used, Limit: s.monthlyLimit(), DomainLimit: s.domainLimit(), CNAME: s.cfg.CNAME}, nil
 }
 
 // Get returns one link in the Workspace.
@@ -142,6 +152,9 @@ func (s *Service) Create(ctx context.Context, workspaceID, userID, requestID str
 			if ids[index], err = s.createOne(ctx, db, workspaceID, userID, input, now); err != nil {
 				return atLink(err, index, len(inputs))
 			}
+		}
+		if err = queueSiteIcons(ctx, db, ids); err != nil {
+			return err
 		}
 		receipt = models.TrackedLinkRequest{WorkspaceID: workspaceID, RequestID: requestID, PayloadHash: hash, LinkIDs: ids, CreatedAt: now}
 		if _, err = db.NewInsert().Model(&receipt).Exec(ctx); err != nil {
@@ -317,6 +330,9 @@ func (s *Service) Update(ctx context.Context, workspaceID, id string, input Trac
 			WherePK().Exec(ctx); err != nil {
 			return fmt.Errorf("update tracked link: %w", err)
 		}
+		if err = queueSiteIcons(ctx, tx, []string{id}); err != nil {
+			return err
+		}
 		links, err := loadLinks(ctx, tx, workspaceID, []string{id})
 		if err == nil {
 			updated = links[0]
@@ -421,10 +437,55 @@ func (s *Service) validateRouting(ctx context.Context, db bun.IDB, route routing
 	return nil
 }
 
-// selectLinks reads links with their stored 30-day click totals.
+// addActivity fills the daily clicks and the posts of one page of links in a
+// single read, so a list never asks once per link.
+func addActivity(ctx context.Context, db bun.IDB, links []TrackedLink) error {
+	if len(links) == 0 {
+		return nil
+	}
+	positions := make(map[string]int, len(links))
+	ids := make([]string, len(links))
+	for index, link := range links {
+		positions[link.ID], ids[index] = index, link.ID
+	}
+	var rows []struct {
+		LinkID    string
+		Trend     []int64  `bun:",array"`
+		Posts     int      `bun:"posts"`
+		Platforms []string `bun:",array"`
+	}
+	err := db.NewRaw(`WITH chosen AS (
+  SELECT l.id, (CURRENT_TIMESTAMP AT TIME ZONE COALESCE(NULLIF(w.timezone,''),'UTC'))::date AS today
+  FROM tracked_links l JOIN workspaces w ON w.id = l.workspace_id WHERE l.id IN ?
+ ), daily AS (
+  SELECT r.link_id, r.day, sum(r.clicks)::bigint AS clicks FROM tracked_link_rollups r JOIN chosen ON chosen.id = r.link_id
+  WHERE r.dimension = 'total' AND r.day BETWEEN chosen.today - 29 AND chosen.today GROUP BY 1, 2
+ ), used AS (
+  SELECT link_id, count(DISTINCT publication_id) AS posts, array_agg(DISTINCT platform) AS platforms
+  FROM tracked_link_placements WHERE link_id IN ? AND publication_id IS NOT NULL GROUP BY 1
+ )
+ SELECT chosen.id AS link_id,
+  CASE WHEN EXISTS (SELECT FROM daily WHERE link_id = chosen.id) THEN
+   ARRAY(SELECT coalesce(daily.clicks, 0) FROM generate_series(29, 0, -1) AS ago
+    LEFT JOIN daily ON daily.link_id = chosen.id AND daily.day = chosen.today - ago ORDER BY ago DESC)
+  ELSE '{}'::bigint[] END AS trend,
+  coalesce(used.posts, 0) AS posts, coalesce(used.platforms, '{}'::text[]) AS platforms
+ FROM chosen LEFT JOIN used ON used.link_id = chosen.id`, bun.Tuple(ids), bun.Tuple(ids)).Scan(ctx, &rows)
+	if err != nil {
+		return fmt.Errorf("read link activity: %w", err)
+	}
+	for _, row := range rows {
+		link := &links[positions[row.LinkID]]
+		link.Trend, link.Posts, link.Platforms = row.Trend, row.Posts, row.Platforms
+	}
+	return nil
+}
+
+// selectLinks reads links with their stored 30-day click totals and site icon.
 func selectLinks(db bun.IDB, rows *[]models.TrackedLink) *bun.SelectQuery {
 	return db.NewSelect().Model(rows).ColumnExpr("link.*").
-		ColumnExpr("coalesce((SELECT totals.clicks FROM tracked_link_totals AS totals WHERE totals.link_id = link.id), 0) AS clicks")
+		ColumnExpr("coalesce((SELECT totals.clicks FROM tracked_link_totals AS totals WHERE totals.link_id = link.id), 0) AS clicks").
+		ColumnExpr("coalesce((SELECT icon.digest FROM link_site_icons AS icon WHERE icon.host = link.destination_host), '') AS icon_digest")
 }
 
 // loadLinks returns every requested link in the requested order.

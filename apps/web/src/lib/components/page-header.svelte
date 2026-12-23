@@ -8,11 +8,13 @@
 	interface Props {
 		title: string;
 		icon?: IconComponent;
-		/** Semantic icon role resolved from the active organization theme (preferred over icon) */
+		/** Drawn beside an eyebrow only. A title stands alone; the sidebar already shows its icon. */
 		themeIconRole?: ThemeIconRole;
 		eyebrow?: string;
 		description?: string;
 		meta?: Snippet;
+		/** Switch between representations of the same data. */
+		views?: Snippet;
 		actions?: Snippet;
 		actionLayout?: 'responsive' | 'inline';
 		contentClass?: string;
@@ -27,6 +29,7 @@
 		eyebrow,
 		description,
 		meta,
+		views,
 		actions,
 		actionLayout = 'responsive',
 		contentClass,
@@ -56,13 +59,8 @@
 				<span>{eyebrow}</span>
 			</div>
 		{/if}
-		<h1 data-theme-type="title" data-app-title class="flex items-center gap-2.5">
-			{#if themeIconRole && !eyebrow}
-				<ThemeIcon role={themeIconRole} class="size-5 shrink-0 text-primary" />
-			{:else if Icon && !eyebrow}
-				<Icon class="size-5 shrink-0 text-primary" />
-			{/if}
-			<span class={cn('min-w-0 break-words', titleClass)}>{title}</span>
+		<h1 data-theme-type="title" data-app-title class={cn('min-w-0 break-words', titleClass)}>
+			{title}
 		</h1>
 		{#if description}
 			<p data-theme-type="body" class="mt-1 max-w-2xl text-muted-foreground">{description}</p>
@@ -77,6 +75,9 @@
 		{/if}
 	</div>
 
+	{#if views}
+		<div data-slot="page-header-views" class="page-header-views min-w-0">{@render views()}</div>
+	{/if}
 	{#if actions}
 		<div
 			data-slot="page-header-actions"
@@ -108,6 +109,20 @@
 		.page-header-actions {
 			width: auto;
 			justify-content: flex-end;
+		}
+
+		.page-header-views {
+			margin-inline: 0.5rem auto;
+		}
+	}
+
+	/* Everything on the title row is one height, whatever size the page asked for. */
+	@media (min-width: 48rem) and (pointer: fine) {
+		.page-header-actions :global(:is([data-slot='button'], [data-slot='select-trigger'])) {
+			height: var(--theme-control-height);
+		}
+		.page-header-actions :global([data-slot='button'][class*='md:size-']) {
+			width: var(--theme-control-height);
 		}
 	}
 </style>

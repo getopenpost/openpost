@@ -8798,5 +8798,8 @@
 	"compose_schedule_from_now": "{schedule}, {time}",
 	"command_palette_searching_posts": "Searching posts…",
 	"command_palette_posts_failed": "Posts could not be searched. Try again.",
-	"compose_schedule_planned": "Planned for {date}. It stays a draft."
+	"compose_schedule_planned": "Planned for {date}. It stays a draft.",
+	"calendar_moved": "Moved to {date}",
+	"calendar_move_hint": "Hold Alt and press the arrow keys to move this post.",
+	"calendar_move_target": "Moving to {date}. Enter to drop, Escape to cancel."
 }

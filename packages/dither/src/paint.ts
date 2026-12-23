@@ -16,6 +16,8 @@ export interface GradientOptions {
   direction?: DitherDirection;
   intensity?: number;
   kind?: "button" | "surface";
+  /** Where a button's ramp begins, from 0 at its light edge. Later starts keep the label clear. */
+  start?: number;
 }
 
 /** One native-resolution Bayer strip. Repeating across the gradient keeps every cell square. */
@@ -24,6 +26,7 @@ export function gradientSvg({
   direction = "down",
   intensity = 0,
   kind = "surface",
+  start = 0.15,
   ink = "white",
 }: GradientOptions & { ink?: string } = {}): string {
   const horizontal = direction === "left" || direction === "right";
@@ -35,7 +38,7 @@ export function gradientSvg({
     const position = reverse ? 1 - fraction : fraction;
     // Solid endpoints frame the dithered transition, including during interaction.
     const density =
-      kind === "button" ? Math.max(0, Math.min(1, (position - 0.15) / 0.7)) : position;
+      kind === "button" ? Math.max(0, Math.min(1, (position - start) / (0.85 - start))) : position;
     for (let column = 0; column < PERIOD; column++) {
       const x = horizontal ? row : column;
       const y = horizontal ? column : row;

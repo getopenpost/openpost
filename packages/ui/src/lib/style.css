@@ -228,8 +228,9 @@ svg[data-mirror-rtl]:dir(rtl) {
   }
 
   [data-app-title] {
-    font-size: min(var(--theme-type-title-size), 1.25rem);
-    line-height: 1.4;
+    font-size: 1.5rem;
+    line-height: 1.25;
+    text-wrap: balance;
   }
 
   [data-theme-type="label"] {
@@ -520,6 +521,50 @@ svg[data-mirror-rtl]:dir(rtl) {
     box-shadow: none;
   }
 
+  /* The app only: public pages set the button recipe without the decoration recipe.
+     Ordinary buttons rest plain and show the texture as feedback. */
+
+  [data-theme-button="dither"][data-theme-decoration="dither"]
+    [data-dither-button]:is([data-action-intent="focal"], [data-action-intent="primary"]):not(
+      :disabled,
+      [aria-disabled="true"]
+    ) {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.14),
+      0 1px 2px rgb(0 0 0 / 0.12);
+  }
+
+  [data-theme-button="dither"][data-theme-decoration="dither"]
+    [data-dither-button][data-action-intent="ordinary"] {
+    --dither-button-opacity: 0;
+  }
+
+  [data-theme-button="dither"][data-theme-decoration="dither"]
+    [data-dither-button][data-action-intent="ordinary"]:not(:disabled, [aria-disabled="true"]) {
+    box-shadow: var(--ordinary-button-shadow, 0 1px 2px rgb(0 0 0 / 0.06));
+  }
+
+  [data-theme-scheme="dark"][data-theme-button="dither"][data-theme-decoration="dither"] {
+    --ordinary-button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  }
+
+  [data-theme-button="dither"][data-theme-decoration="dither"]
+    [data-dither-button][data-action-intent="ordinary"]::before {
+    transition: opacity var(--theme-motion-hover-duration, 160ms) var(--theme-easing, ease-out);
+  }
+
+  @media (hover: hover) {
+    [data-theme-button="dither"][data-theme-decoration="dither"]
+      [data-dither-button][data-action-intent="ordinary"]:hover {
+      --dither-button-opacity: 0.1;
+    }
+  }
+
+  [data-theme-button="dither"][data-theme-decoration="dither"]
+    [data-dither-button][data-action-intent="ordinary"]:active {
+    --dither-button-opacity: 0.16;
+  }
+
   [data-theme-card="dither"] [data-slot="card"] {
     position: relative;
     isolation: isolate;
@@ -559,8 +604,8 @@ svg[data-mirror-rtl]:dir(rtl) {
   }
 
   [data-theme-decoration="dither"] [data-slot="empty-state-symbol"] {
-    --theme-empty-symbol-width: 7.5rem;
-    --theme-empty-symbol-height: 4rem;
+    --theme-empty-symbol-width: 11rem;
+    --theme-empty-symbol-height: 5.5rem;
     --theme-empty-symbol-background: transparent;
   }
 
@@ -949,6 +994,18 @@ svg[data-mirror-rtl]:dir(rtl) {
     max-width: var(--theme-content-max-width);
     margin-inline: auto;
     padding-inline: var(--theme-page-gutter);
+  }
+
+  [data-theme-content][data-width="narrow"] {
+    max-width: calc(42.5rem + 2 * var(--theme-page-gutter));
+  }
+
+  [data-theme-content][data-width="wide"] {
+    max-width: max(var(--theme-content-max-width), 80rem);
+  }
+
+  [data-theme-content][data-width="full"] {
+    max-width: none;
   }
 }
 

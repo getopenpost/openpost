@@ -17,8 +17,14 @@
 		actions?: Snippet;
 		/** Keep a single compact action beside the title at phone widths. */
 		headerActionLayout?: 'responsive' | 'inline';
-		/** Navigation and filters that remain usable while content loads. */
+		/** Switch between representations of the same data, on the title row. */
+		views?: Snippet;
+		/** Tabs. They remain usable while content loads. */
 		navigation?: Snippet;
+		/** Search and filters. They share the navigation row when it is wide enough. */
+		tools?: Snippet;
+		/** `narrow` for forms and reading, `wide` for grids and boards, `full` for canvases. */
+		width?: 'narrow' | 'default' | 'wide' | 'full';
 		loading?: boolean;
 		loadingMessage?: string;
 		loadingLayout?: PageLoadingProps['layout'];
@@ -40,7 +46,10 @@
 		description,
 		actions,
 		headerActionLayout = 'responsive',
+		views,
 		navigation,
+		tools,
+		width = 'default',
 		loading = false,
 		loadingMessage = m.common_loading(),
 		loadingLayout = 'list',
@@ -56,7 +65,19 @@
 </script>
 
 {#snippet pageBody()}
-	{#if navigation}
+	{#if tools}
+		<div
+			data-slot="page-bar"
+			data-theme-type="body"
+			class="page-bar"
+			class:page-bar-tabs={navigation}
+		>
+			{#if navigation}
+				<div data-slot="page-navigation" class="min-w-0 flex-1">{@render navigation()}</div>
+			{/if}
+			<div data-slot="page-tools" class="page-tools">{@render tools()}</div>
+		</div>
+	{:else if navigation}
 		<div data-slot="page-navigation" data-theme-type="body" class="min-w-0 empty:hidden">
 			{@render navigation()}
 		</div>
@@ -87,6 +108,7 @@
 	<div
 		data-slot="page-container"
 		data-content-layout={contentLayout}
+		data-width={width}
 		data-theme-content
 		style="container-type: inline-size;"
 	>
@@ -95,9 +117,46 @@
 			icon={Icon}
 			{themeIconRole}
 			{description}
+			{views}
 			{actions}
 			actionLayout={headerActionLayout}
 		/>
 		{@render pageBody()}
 	</div>
 {/if}
+
+<style>
+	.page-bar {
+		display: flex;
+		min-width: 0;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+	.page-tools {
+		display: flex;
+		min-width: 0;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	/* One row: the tabs' hairline carries on under the tools. */
+	@container (min-width: 48rem) {
+		.page-bar {
+			flex-direction: row;
+			align-items: stretch;
+			gap: 0;
+		}
+		.page-bar-tabs .page-tools {
+			flex: 0 1 auto;
+			justify-content: flex-end;
+			padding-inline-start: 1rem;
+		}
+		.page-bar:not(.page-bar-tabs) .page-tools {
+			flex: 1;
+		}
+		:global([data-theme-tabs='underline']) .page-bar-tabs .page-tools {
+			box-shadow: inset 0 -1px 0 var(--border);
+			padding-block-end: 0.375rem;
+		}
+	}
+</style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { IconComponent } from '#lib/component-types.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import DitherField from '#lib/components/dither/dither-field.svelte';
@@ -28,9 +29,11 @@
 		onAction?: () => void;
 		/** Optional href for the action button (instead of onAction) */
 		actionHref?: string;
-		/** Variant for the container style */
+		/** A small drawing of what will be here, in place of the icon. Decorative. */
+		picture?: Snippet;
+		/** `dashed` marks a place that takes a drop. The others sit straight on the page. */
 		variant?: 'default' | 'dashed' | 'muted';
-		/** Additional padding size */
+		/** `sm` for panels and popovers, `lg` when nothing else is on the page */
 		size?: 'sm' | 'md' | 'lg';
 		/** Heading level within the surrounding page hierarchy */
 		headingLevel?: 2 | 3 | 4;
@@ -44,70 +47,75 @@
 		actionLabel,
 		onAction,
 		actionHref,
+		picture,
 		variant = 'default',
 		size = 'md',
 		headingLevel = 2
 	}: Props = $props();
 
-	const variantClasses = {
-		default: 'border bg-card',
-		dashed: 'border border-dashed',
-		muted: 'border border-dashed bg-muted/30'
-	};
-
-	const sizeClasses = {
-		sm: 'py-6',
-		md: 'py-8',
-		lg: 'py-10'
+	const paddingClasses = {
+		sm: 'gap-3 py-6',
+		md: 'gap-5 py-14',
+		lg: 'gap-5 py-20'
 	};
 </script>
 
 <div
 	data-slot="empty-state"
-	class="empty-state flex flex-col items-start gap-4 rounded-lg px-4 text-start {variantClasses[
-		variant
-	]} {sizeClasses[size]}"
+	class={[
+		'empty-state flex flex-col items-center rounded-lg px-4 text-center',
+		variant === 'dashed' && 'border border-dashed',
+		paddingClasses[size]
+	]}
 >
-	<div
-		data-slot="empty-state-symbol"
-		class="relative flex h-[var(--theme-empty-symbol-height,2.5rem)] w-[var(--theme-empty-symbol-width,2.5rem)] shrink-0 items-center justify-center rounded-md bg-[var(--theme-empty-symbol-background,var(--muted))]"
-	>
-		<DitherField />
-		<span class="relative flex size-10 items-center justify-center rounded-md bg-muted">
-			{#if themeIconRole}
-				<ThemeIcon role={themeIconRole} class="size-5 text-muted-foreground" />
-			{:else if Icon}
-				<Icon class="size-5 text-muted-foreground" />
-			{/if}
-		</span>
-	</div>
-	<div class="min-w-0 flex-1">
-		{#if headingLevel === 3}
-			<h3 class="text-sm font-semibold">{title}</h3>
-		{:else if headingLevel === 4}
-			<h4 class="text-sm font-semibold">{title}</h4>
-		{:else}
-			<h2 class="text-sm font-semibold">{title}</h2>
-		{/if}
-		{#if description}
-			<p class="mt-1 max-w-2xl text-sm leading-5 text-muted-foreground">
-				{description}
-			</p>
-		{/if}
-	</div>
-	{#if actionLabel}
-		<div class="empty-state-action w-full shrink-0">
-			{#if actionHref}
-				<Button href={actionHref} size="sm" variant="outline" class="w-full">{actionLabel}</Button>
-			{:else if onAction}
-				<Button onclick={onAction} size="sm" variant="outline" class="w-full">{actionLabel}</Button>
-			{/if}
+	{#if picture}
+		<div class="empty-state-picture max-w-full" aria-hidden="true">{@render picture()}</div>
+	{:else}
+		<div
+			data-slot="empty-state-symbol"
+			class={[
+				'empty-state-picture relative flex h-[var(--theme-empty-symbol-height,3rem)] w-[var(--theme-empty-symbol-width,3rem)] max-w-full shrink-0 items-center justify-center rounded-md bg-[var(--theme-empty-symbol-background,var(--muted))]',
+				size === 'sm' && 'empty-state-symbol-sm'
+			]}
+		>
+			<DitherField />
+			<span class="relative flex size-11 items-center justify-center rounded-lg border bg-card">
+				{#if themeIconRole}
+					<ThemeIcon role={themeIconRole} class="size-5 text-foreground" />
+				{:else if Icon}
+					<Icon class="size-5 text-foreground" />
+				{/if}
+			</span>
 		</div>
+	{/if}
+	<div class="max-w-sm min-w-0">
+		<svelte:element
+			this={`h${headingLevel}`}
+			class={['font-semibold text-balance', size === 'sm' ? 'text-sm' : 'text-base leading-6']}
+		>
+			{title}
+		</svelte:element>
+		{#if description}
+			<p class="mt-1 text-sm leading-5 text-pretty text-muted-foreground">{description}</p>
+		{/if}
+	</div>
+	{#if actionLabel && actionHref}
+		<Button href={actionHref} size={size === 'sm' ? 'sm' : 'default'} variant="outline"
+			>{actionLabel}</Button
+		>
+	{:else if actionLabel && onAction}
+		<Button onclick={onAction} size={size === 'sm' ? 'sm' : 'default'} variant="outline"
+			>{actionLabel}</Button
+		>
 	{/if}
 </div>
 
 <style>
-	.empty-state [data-slot='empty-state-symbol'] {
+	:global([data-theme-decoration='dither']) .empty-state-symbol-sm {
+		--theme-empty-symbol-width: 7.5rem;
+		--theme-empty-symbol-height: 4rem;
+	}
+	.empty-state-picture {
 		transition:
 			opacity 240ms,
 			translate 320ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -117,22 +125,10 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.empty-state [data-slot='empty-state-symbol'] {
+		.empty-state-picture {
 			@starting-style {
 				translate: none;
 			}
-		}
-	}
-
-	@container (min-width: 36rem) {
-		.empty-state {
-			flex-direction: row;
-			align-items: center;
-		}
-
-		.empty-state-action,
-		.empty-state-action :global([data-slot='button']) {
-			width: auto;
 		}
 	}
 </style>

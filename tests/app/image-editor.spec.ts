@@ -196,7 +196,8 @@ test.describe("image editor", () => {
     await authenticatePage(page, auth.token);
     const sourceURL = `/image-editor/new?workspace=${workspace.id}&source_media=${media.id}&source_name=reuse.png&width=1080&height=1080`;
     await page.goto(sourceURL);
-    await expect(page).toHaveURL(/\/image-editor\/[a-f0-9-]+(?:\?.*)?$/);
+    // The editor drops the source from its address once it has opened the design.
+    await expect(page).toHaveURL(/\/image-editor\/[a-f0-9-]+$/);
     const firstURL = page.url();
     await page.goto(sourceURL);
     await expect(page).toHaveURL(firstURL);

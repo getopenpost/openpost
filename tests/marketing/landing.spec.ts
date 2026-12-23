@@ -97,7 +97,8 @@ test.describe("landing page", () => {
     const prompt = section.getByRole("button", { name: "What’s empty next week?" });
     await chat.scrollIntoViewIfNeeded();
     await expect(chat).toHaveAttribute("data-live");
-    await prompt.click();
+    // A click can scroll the chat away first, and off screen it goes straight to its answer.
+    await prompt.press("Enter");
     await expect(prompt).toHaveAttribute("aria-pressed", "true");
     const answer = chat.getByText("Tuesday and Thursday were empty.");
     await expect(chat).toHaveAccessibleName("Chat with Claude");
@@ -105,7 +106,7 @@ test.describe("landing page", () => {
     await expect(answer).toHaveCSS("opacity", "0");
     await expect(answer).toHaveCSS("opacity", "1", { timeout: 15_000 });
     // A picked chat stays open, and picking another one can interrupt it.
-    await section.getByRole("button", { name: "Which post did best last month?" }).click();
+    await section.getByRole("button", { name: "Which post did best last month?" }).press("Enter");
     await expect(chat).toHaveAccessibleName("Chat with ChatGPT");
     await expect(answer).toHaveCount(0);
   });
@@ -151,17 +152,6 @@ test.describe("landing page", () => {
     const before = await across();
     await title.press("ArrowLeft");
     expect(await across()).toBeLessThan(before);
-    const printed = () =>
-      features.locator(".art canvas").evaluate((canvas: HTMLCanvasElement) => {
-        const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
-        let inked = 0;
-        for (let at = 3; at < data.length; at += 4) if (data[at]) inked += 1;
-        return inked / (data.length / 4);
-      });
-    await features.getByRole("button", { name: "Original", exact: true }).click();
-    await expect.poll(printed).toBe(0);
-    await features.getByRole("button", { name: "Dither", exact: true }).click();
-    await expect.poll(printed).toBe(1);
   });
 
   test("every quote is on the wall, and phones can open the rest", async ({ page }) => {

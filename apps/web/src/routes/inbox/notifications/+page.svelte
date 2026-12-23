@@ -12,7 +12,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { runNotificationAction as runAction } from '#lib/notification-actions.ts';
 	import { notificationHref } from '#lib/notification-presentation.ts';
-	import { groupNotificationsByDay } from '#lib/notification-groups.ts';
+	import { groupNotificationsByDay, type NotificationStack } from '#lib/notification-groups.ts';
 	import NotificationRow from '#lib/components/notification-row.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
@@ -76,18 +76,17 @@
 		bulkActionPending = '';
 	}
 
-	async function markNotificationRead(notification: Notification): Promise<boolean> {
+	async function markNotificationRead(stack: NotificationStack): Promise<boolean> {
 		const requestedWorkspace = workspaceId;
 		if (!requestedWorkspace || readPending) return false;
 		const focused = notificationList?.ownerDocument.activeElement;
 		const restoreFocus =
 			focused instanceof HTMLElement &&
-			focused.closest('[data-notification-id]')?.getAttribute('data-notification-id') ===
-				notification.id;
+			focused.closest('[data-notification-id]')?.getAttribute('data-notification-id') === stack.id;
 		if (restoreFocus) notificationList?.focus();
-		readPending = notification.id;
+		readPending = stack.id;
 		const result = await notificationInbox.markRead(requestedWorkspace, {
-			ids: [notification.id]
+			ids: stack.all.map(({ id }) => id)
 		});
 		if (workspaceId === requestedWorkspace) {
 			if (result.ok) announce(m.notifications_mark_read_success());
@@ -131,11 +130,10 @@
 		};
 	}
 
-	async function openNotification(notification: Notification) {
+	async function openNotification(stack: NotificationStack, href = notificationHref(stack.newest)) {
 		const requestedWorkspace = workspaceId;
-		if (!notification.read_at && !(await markNotificationRead(notification))) return;
+		if (!stack.newest.read_at && !(await markNotificationRead(stack))) return;
 		if (workspaceId !== requestedWorkspace) return;
-		const href = notificationHref(notification);
 		if (href) await goto(resolveAppPath(href));
 	}
 
@@ -149,19 +147,18 @@
 		if (loadedCount > 0) announce(m.notifications_more_loaded({ count: loadedCount }));
 	}
 
-	async function runNotificationAction(notification: Notification, action: NotificationAction) {
+	async function runNotificationAction(stack: NotificationStack, action: NotificationAction) {
 		const requestedWorkspace = workspaceId;
-		const actionKey = `${notification.id}:${action.label}`;
+		const actionKey = `${stack.id}:${action.label}`;
 		actionPending = actionKey;
 		try {
-			const result = await runAction(requestedWorkspace, notification, action);
+			const result = await runAction(requestedWorkspace, stack.newest, action);
 			if (workspaceId !== requestedWorkspace) return;
 			if (result.kind === 'failed') showToast(result.message, 'error');
 			else if (result.kind === 'retried') {
 				showToast(result.message, 'success');
-				if (!notification.read_at) await markNotificationRead(notification);
-			} else if (result.kind === 'open')
-				await openNotification({ ...notification, href: result.href });
+				if (!stack.newest.read_at) await markNotificationRead(stack);
+			} else if (result.kind === 'open') await openNotification(stack, result.href);
 		} finally {
 			if (actionPending === actionKey) actionPending = '';
 		}
@@ -296,9 +293,9 @@
 								{group.label}
 							</h2>
 							<div class="divide-y">
-								{#each group.items as notification (notification.id)}
+								{#each group.items as stack (stack.id)}
 									<NotificationRow
-										{notification}
+										{stack}
 										disabled={readPending !== '' || actionPending !== ''}
 										now={clock.ms}
 										onOpen={(item) => void openNotification(item)}

@@ -215,6 +215,6 @@ func TestEngagementOutcomesRetainMissingOptionalContext(t *testing.T) {
 	require.NoError(t, db.NewSelect().Model(&rows).Order("title ASC").Scan(t.Context()))
 	require.Len(t, rows, 3)
 	titles := []string{rows[0].Title, rows[1].Title, rows[2].Title}
-	require.Contains(t, titles, "New mention")
-	require.Contains(t, titles, "New review")
+	require.Contains(t, titles, "New mention on Bluesky")
+	require.Contains(t, titles, "New review on Bluesky")
 }

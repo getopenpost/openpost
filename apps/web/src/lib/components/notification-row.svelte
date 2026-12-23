@@ -3,6 +3,10 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { Notification } from '#lib/stores/notifications.svelte.ts';
+	import type { NotificationStack } from '#lib/notification-groups.ts';
+	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
+	import { getPlatformKey, getPlatformName } from '#lib/utils.ts';
 	import {
 		isKnownNotificationTopic,
 		notificationTopicIcon,
@@ -16,19 +20,36 @@
 	type NotificationAction = NonNullable<Notification['actions']>[number];
 
 	interface Props {
-		notification: Notification;
+		stack: NotificationStack;
 		disabled?: boolean;
 		now?: number;
-		onOpen: (notification: Notification) => void;
-		onAction: (notification: Notification, action: NotificationAction) => void;
-		onMarkRead: (notification: Notification) => void;
+		onOpen: (stack: NotificationStack) => void;
+		onAction: (stack: NotificationStack, action: NotificationAction) => void;
+		onMarkRead: (stack: NotificationStack) => void;
 	}
 
-	let { notification, disabled = false, now, onOpen, onAction, onMarkRead }: Props = $props();
+	let { stack, disabled = false, now, onOpen, onAction, onMarkRead }: Props = $props();
 
-	const presentation = $derived(presentNotification(notification));
+	const notification = $derived(stack.newest);
+	const presentation = $derived(presentNotification(notification, stack.all));
+	const subject = $derived(notification.subject);
+	let missingPicture = $state('');
+	const picture = $derived(
+		subject?.post_media_id && subject.post_media_id !== missingPicture ? subject.post_media_id : ''
+	);
 	const icon = $derived(notificationTopicIcon(notification.type));
 	const tone = $derived(notificationTopicTone(notification.type));
+	const toneClass = $derived(
+		tone === 'error'
+			? 'text-destructive'
+			: tone === 'warning'
+				? 'text-amber-700 dark:text-amber-400'
+				: 'text-muted-foreground'
+	);
+	// The badge on the picture names the network; YouTube's mark is too fine for one.
+	const networkName = $derived(
+		subject?.person && subject.platform ? getPlatformName(subject.platform) : ''
+	);
 	const unread = $derived(!notification.read_at);
 	const href = $derived(notificationHref(notification));
 	const fullTime = $derived(formatFullTimestamp(notification.created_at));
@@ -44,7 +65,6 @@
 		presentation.actions.filter(
 			(action) =>
 				Boolean(action.operation) ||
-				tone === 'error' ||
 				tone === 'warning' ||
 				(action.href ?? notification.href) !== href
 		)
@@ -52,7 +72,10 @@
 </script>
 
 <article
-	class={['group relative flex w-full items-start gap-3 px-3 py-2.5', href && 'hover:bg-accent/60']}
+	class={[
+		'group @container relative flex w-full items-start gap-3 px-3 py-2.5',
+		href && 'hover:bg-accent/60'
+	]}
 	aria-label={m.notifications_item_label({
 		type: isKnownNotificationTopic(notification.type)
 			? notificationTopicLabel(notification.type)
@@ -64,70 +87,100 @@
 	data-notification-id={notification.id}
 	data-unread={unread}
 >
-	<span
-		class={[
-			'mt-0.5 flex size-4 shrink-0 items-center justify-center',
-			tone === 'error'
-				? 'text-destructive'
-				: tone === 'warning'
-					? 'text-amber-700 dark:text-amber-400'
-					: 'text-muted-foreground'
-		]}
-		aria-hidden="true"
-	>
+	{#snippet topicIcon(size: string)}
 		{#if icon.kind === 'protected'}
-			<ProtectedIcon icon={icon.role} class="size-4" />
+			<ProtectedIcon icon={icon.role} class={size} />
 		{:else}
-			<ThemeIcon role={icon.role} class="size-4" />
+			<ThemeIcon role={icon.role} class={size} />
 		{/if}
-	</span>
-	<div class="min-w-0 flex-1">
-		<div class="flex min-w-0 items-baseline gap-2">
-			{#if href}
-				<!-- The whole row opens it; the buttons sit above this layer. -->
-				<button
-					type="button"
-					class={[
-						'min-h-0! min-w-0 flex-1 text-start text-sm/5 break-words outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset',
-						unread ? 'font-medium' : 'text-muted-foreground'
-					]}
-					{disabled}
-					onclick={() => onOpen(notification)}
+	{/snippet}
+	{#if subject?.person && subject.platform}
+		<SocialAccountAvatar
+			name={subject.person}
+			platform={subject.platform}
+			avatarUrl={subject.person_avatar_url}
+			class="mt-0.5"
+		/>
+	{:else}
+		<span
+			class={[
+				'relative mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-muted/60',
+				toneClass
+			]}
+			aria-hidden="true"
+		>
+			{#if picture}
+				<MediaPreviewImage
+					mediaId={picture}
+					alt=""
+					thumbnailSize="sm"
+					class="size-full rounded-md object-cover"
+					onMissing={() => (missingPicture = picture)}
+				/>
+				<span
+					class="absolute -end-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-background"
+					>{@render topicIcon('size-3.5')}</span
 				>
-					{presentation.title}
-				</button>
 			{:else}
-				<h3
-					class={[
-						'min-w-0 flex-1 text-sm/5 break-words',
-						unread ? 'font-medium' : 'font-normal text-muted-foreground'
-					]}
-				>
-					{presentation.title}
-				</h3>
+				{@render topicIcon('size-4')}
 			{/if}
-			<Tip label={fullTime}>
-				{#snippet trigger(tipProps)}
-					<time
-						{...tipProps}
-						tabindex="-1"
-						datetime={notification.created_at}
-						class="relative shrink-0 text-xs text-muted-foreground tabular-nums">{shownTime}</time
-					>
-				{/snippet}
-			</Tip>
-		</div>
+		</span>
+	{/if}
+	<!-- Where the row is narrow the title keeps the whole line and the time follows the text. -->
+	<div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+		{#if href}
+			<!-- The whole row opens it; the buttons sit above this layer. -->
+			<button
+				type="button"
+				class={[
+					'min-h-0! min-w-0 grow basis-full text-start text-sm/5 break-words outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset @lg:basis-0',
+					unread ? 'font-medium' : 'text-muted-foreground'
+				]}
+				{disabled}
+				onclick={() => onOpen(stack)}
+			>
+				{presentation.title}
+			</button>
+		{:else}
+			<h3
+				class={[
+					'min-w-0 grow basis-full text-sm/5 break-words @lg:basis-0',
+					unread ? 'font-medium' : 'font-normal text-muted-foreground'
+				]}
+			>
+				{presentation.title}
+			</h3>
+		{/if}
+		<Tip label={fullTime}>
+			{#snippet trigger(tipProps)}
+				<time
+					{...tipProps}
+					tabindex="-1"
+					datetime={notification.created_at}
+					class="relative order-2 shrink-0 text-xs/5 text-muted-foreground tabular-nums @lg:order-none"
+					>{shownTime}</time
+				>
+			{/snippet}
+		</Tip>
 		{#if presentation.body}
-			<p class="line-clamp-2 text-sm/5 break-words text-muted-foreground">{presentation.body}</p>
+			<p class="order-1 line-clamp-2 basis-full text-sm/5 break-words text-muted-foreground">
+				<bdi>{presentation.body}</bdi>
+			</p>
+		{/if}
+		{#if networkName}
+			<p
+				class={getPlatformKey(subject?.platform ?? '') === 'youtube'
+					? 'order-1 basis-full text-xs text-muted-foreground'
+					: 'sr-only'}
+			>
+				{networkName}
+			</p>
 		{/if}
 		{#if actions.length > 0}
-			<div class="relative mt-2 flex w-fit flex-wrap gap-2">
+			<div class="relative order-3 mt-1.5 flex basis-full flex-wrap gap-2">
 				{#each actions as action (`${action.label}:${action.href}:${action.operation}`)}
-					<Button
-						variant="outline"
-						size="sm"
-						{disabled}
-						onclick={() => onAction(notification, action)}>{action.label}</Button
+					<Button variant="outline" size="sm" {disabled} onclick={() => onAction(stack, action)}
+						>{action.label}</Button
 					>
 				{/each}
 			</div>
@@ -144,7 +197,7 @@
 						class="group/read relative -my-1 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:-my-3 [@media(pointer:coarse)]:size-11"
 						aria-label={m.notifications_mark_read()}
 						{disabled}
-						onclick={() => onMarkRead(notification)}
+						onclick={() => onMarkRead(stack)}
 					>
 						<span
 							class="size-2 rounded-full bg-primary group-hover:hidden group-focus-visible/read:hidden"

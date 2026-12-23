@@ -4,6 +4,273 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.27.0] - 2026-12-23
+
+### Fixed
+
+- Posts built from one of your own pictures no longer fail Instagram and Facebook checks because of an internal label left in the media settings.
+- An open automation run has its own address, so Back returns to the list and reload keeps the run open.
+- Zoom controls no longer sit under the test bar on the phone workflow canvas.
+- Failed posts stay on their planned day in the calendar.
+- Account pictures with a network badge show one letter, so the badge no longer cuts the second.
+- The search shortcut in the sidebar is easier to read.
+- Inbox keeps its search, filters and refresh when no account is connected but earlier messages are still there.
+- A conversation offers one link to the original post instead of two.
+- Links on phones give the whole row to the name instead of cutting it for the short address.
+- Arabic and Hebrew notes start on the right.
+- A draft that could not be saved says "Not saved. Try again" and keeps trying until the connection is back.
+- Scheduling and publishing become available again by themselves after a lost connection.
+- Opening the account list on a phone no longer brings up the keyboard.
+- When a note was changed on another device, choose **Keep mine** or **Use the other version** instead of getting stuck on an error.
+- Error messages with buttons stay readable on phones.
+- Tooltips no longer open by themselves after a tap or when a dialog closes.
+- Recent work in Studio shows saved screenshots and memes as they look now.
+- You can delete an image after OpenPost made a smaller copy of it for a network. It used to refuse and blame a scheduled post.
+- Video exports no longer show their progress jumping backwards while the sound is encoded.
+- A connected agent's next edit is no longer rejected as out of date just because the editor saved the project in between.
+- A Facebook video no longer publishes with the name the post has inside OpenPost as its title. It gets a title only when you write one under **Video title**.
+- A reply that was not sent now stays in its conversation on every computer, with the reason and buttons to try again or edit it. When a network never confirms a reply, OpenPost says so and asks you to check there first.
+- Deleting a scheduled post asks about the scheduled post and names the day it will not go out, instead of calling it a draft. Holding Shift no longer skips that question.
+- Instagram's daily post limit and other reasons it names only in its error subcode are now recognised.
+- Free posting times come from one place, so a time held by a planned draft is no longer offered to another post.
+- In the Image Editor, one color drag is one undo step, a picked stroke color shows at once, clearing a number no longer sets it to zero, and a photo holds its place while it loads.
+- Undo in the inbox puts the keyboard back on the conversation it returns, even when the list refreshed in between.
+- Finishing a conversation again right after an undo keeps it gone on slow connections, and the keyboard moves on to the next one.
+- The composer, analytics and posts pages download about half as much. They carried every text of the app in every language.
+- Pages that need many files no longer fail to open with "OpenPost could not show this page" in the installed app or on a repeat visit.
+- When a download drops while OpenPost opens, the page tries again by itself before it asks you to.
+- Mastodon posts count characters the way Mastodon does. A family or flag emoji takes one character instead of up to seven, and a content warning uses part of the limit.
+- Dialogs and side panels no longer darken the page twice.
+- Removing a picture no longer stretches the post you are writing.
+- Posts hold still when the calendar opens or turns to another month. They only make room for a post you are moving.
+- A Queue button that cannot be used yet no longer turns black when pressed.
+- When a network refuses the server's app or is not set up, OpenPost says so and who can fix it instead of asking you to try again.
+- "Schedule it" in the first steps opens the date chooser for your latest draft.
+- Accounts, voices and hints in the Write with AI window open above it instead of behind it.
+- The Write with AI window no longer reopens by itself over a new post. What you typed is there when you open it again.
+- Edit and retry on a partly failed post opens a draft for only the networks that refused it, with their reasons and links to where the post is already live. It can no longer post twice where the post is live or may be.
+- The schedule dialog stays open with the reason when a post could not be scheduled, and saving a draft no longer clears that message.
+- A direct message the network never confirmed says so instead of looking sent, a sent message appears in the conversation right away, and a reply that did not send is marked in the list.
+- Every notification about a post now opens that post, including the ones you already have. Account notices open the account to reconnect.
+- The publish button stays above the tabs on long posts, with no empty strip under it while the keyboard is open.
+- The schedule calendar stays put when you pick a day on a phone.
+- Opening Accounts on a phone no longer starts in its search field.
+- When an account has lost a permission, the inbox names it and offers Reconnect account instead of saying replies are paused.
+- Version history says why an earlier attempt failed. The error code moved under Delivery details.
+- Typing "next Thursday" on a Wednesday chooses the Thursday of next week, not tomorrow.
+- A draft with a planned date offers **Clear date** instead of **Clear schedule**, because nothing is scheduled.
+- The LinkedIn formatter and the thread splitter keep links with a question mark whole.
+- The character counter counts a link as one word.
+- The handle checker says when an account does not exist and when a server could not be checked, and it accepts profile links.
+- The video and audio tools stop saying "Reading media…" after a file fails, and name the files they can read.
+- The background remover says how much it downloads before it starts.
+- Documentation search puts guides ahead of server setup and developer pages, and shows words instead of component code.
+- A recording is saved when you press the browser's own Stop sharing button.
+- Leaving Recorder, or choosing Discard, asks first while a recording is running.
+- Cancelling the schedule dialog no longer changes the draft's date.
+- Search shows when posts are still being searched instead of saying nothing matches.
+- A problem reported twice for the same account counts once.
+- Losing the connection no longer blanks the app or sends you to setup. OpenPost keeps trying and continues where you were.
+- Going back returns to where you had scrolled on desktop.
+- Analytics no longer fails to open when a measured post was made outside OpenPost.
+- Links in older emails open the post they name.
+- Notification settings hide the email column on servers that cannot send email.
+- Create no longer stacks its notes on top of each other for a moment while it opens.
+- The composer stays in place while its accounts load.
+- Pressing ⌘K or Ctrl+K right after opening OpenPost opens the search instead of the browser's address bar.
+- Posts keeps its view switch in one place across List, Grid and Calendar on phones.
+- Analytics says plainly that your numbers have not arrived yet, instead of showing an empty chart.
+- Calendar opens on the workspace you are in. Choose All workspaces in Filters to see the others.
+- X posts over 280 characters now warn that only Premium accounts can publish them when the account connects through Zernio.
+- A scheduled post keeps its full date in view in the composer on phones.
+- Page titles and buttons stay whole with larger text on small screens, and the open tab is always in view.
+- Long names keep their beginning when OpenPost is in Arabic.
+- The diagnostics preview in Send feedback no longer slides under the buttons.
+- Search (⌘K) shows only what matches the current words. Changing the words could leave an old post on top, and Enter opened it.
+- In Analytics, "Save as inspiration" works for posts published outside OpenPost.
+- The browser tab keeps the name of the page after you change the app name or logo, and Find people has its own tab name.
+- A reload opens in your workspace's own theme straight away, instead of flashing the default one first.
+- MP4 exports with sound work in browsers without an AAC encoder, such as Chrome on Linux. The editor loads its own encoder when it is needed.
+- Exports no longer leave a second copy of every finished video in browser storage until the next day. Copies left by earlier versions are deleted when the next export starts.
+- Exports no longer drop a few hundredths of a second of sound every five seconds when a clip plays an MP3 or another compressed file, and compressed clips no longer start with a short dropout.
+- Import media works in cloud Video Editor projects in browsers without a system file picker, such as Safari and Firefox.
+- Timeline buttons no longer move when the pointer passes the edge of a clip.
+- A countdown without a finish hold no longer flashes 0 on its last frame, and timers at 29.97 fps start on the right second.
+- The Video Editor no longer refuses exports estimated above 2 GB, such as a long video at high quality. The file is written to disk while it renders, so its size does not depend on memory.
+- Exports without sound, and image sequences, use the same fonts as the preview. They could fall back to a system font for titles and captions.
+- Titles inside a nested sequence wait for their font before the first exported frame.
+- The preview no longer shows an empty frame at the edges of a transition.
+- Transitions between video clips no longer dip toward black. Exports drew the outgoing or incoming clip as invisible on its far side of the cut.
+
+### Changed
+
+- Accounts shows each connected account as itself, with problems first and the fix beside them, and Social Sets have a place on the page. Networks are offered most-used first, and the whole tile connects.
+- Social Sets open in a side panel where you can put accounts in order by dragging or with the keyboard, and closing it asks before dropping changes.
+- Disconnecting an account says how many scheduled posts include it.
+- Analytics opens with views, engagement and followers side by side, each with its change from the period before. Choose one to see it day by day, in total or by network, with the posts behind each day. Your best posts are compared with each account's usual result.
+- See how your audience splits between networks, what each network is good at, and which hours of the week do best. Choose an hour to start a post for it.
+- Automations read as sentences beside the flow they run, with the last result in plain words and a switch to turn each one on or off in the list. Runs are grouped by day, failed runs can be retried from their row, and posts waiting for approval can be approved without opening the run.
+- Choosing an automation template asks for the feed, repository, instructions or accounts it needs before creating the workflow.
+- The calendar fits a whole month on screen, and each post shows its time, words, picture, networks and state. A day opens beside the grid with its free posting times, and a moved post can be undone.
+- Pages have clearer titles, plain buttons that show their texture only when you hover or press them, and centered empty states.
+- Links are an open list with search beside the tabs. Copy appears when you point at a link, and stays visible on touch screens.
+- Point at a theme, or reach it with the arrow keys, to see it on the whole app before choosing. The check mark and the small pages follow what you point at. Moving away or pressing Escape puts yours back.
+- Theme cards draw the Posts page in each theme's own colors, type and shapes.
+- Theme Studio opens one group of choices at a time, keeps readability in view, and can fix unreadable colors in one step.
+- The app name and logo change in the sidebar and tab title as you edit them, before you save.
+- Clients answer each post with **Approve** or **Ask for a change** right beside it, see how many are left, and get a clear end. Posts are listed in the order they go out.
+- **Client review** on a post now says who answered and what they said, and copies the review link in one click.
+- A post OpenPost will retry by itself shows in amber, in the list, on its page and on the calendar. Red is left for the ones that need you.
+- Inbox, Create, Links, notifications and automation runs share one filter control.
+- Page actions such as Add media and New link are outlined, so New post is the one solid button.
+- Inbox and notifications drop the unread dots while only unread items show.
+- Changing the workspace theme offers Undo.
+- In the composer, Media required carries the same red mark as the issue count.
+- One photo on Instagram or Facebook is a feed post. You no longer choose a format first, and you can still pick a Story in the account's settings.
+- When a post cannot be scheduled yet, the schedule dialog names the problem and takes you to it.
+- Each account's settings now open beside the post from its own button. What the network requires and what you change most comes first, the rest waits under More options, and values from your Social Set are labelled and can be restored.
+- The check before publishing separates what you must fix from what is worth a look, lists each problem once and takes you to the place to fix it.
+- **Write with less in the way.** The composer shows every account at once, keeps the limit quiet until it matters, and marks the exact text a network would refuse. Pictures are smaller tiles you can drag into order.
+- Buttons, tabs, checkboxes and view switches respond as you press them, and the marker slides to the option you choose.
+- Create is a wall of notes. Type, paste a link or drop pictures and each note saves behind you. **Write post** opens a note in the composer with its pictures and your default accounts, so there is one place to write. **New note** in the command palette (⌥⌘N) saves a thought from any page.
+- In dark mode, view switches, hovers, message bubbles, avatars and empty pictures stand out from the page instead of sinking into it.
+- Switches, checkboxes and radio buttons fill with the theme's color when they are on.
+- Delete is solid red in confirmations, so it no longer looks quieter than Cancel.
+- OpenPost no longer calls a post published before the network has accepted it.
+- Tags are chips you can rename or remove in place, and a new tag appears in the list while you type it.
+- Deleting an account or workspace shows how much of the name is left to type.
+- `media_storyboard` shows up to 48 readable frames, or the exact moments in `times_seconds`, and stays quick on hour-long files. `zoom` crops them to where things move, so hands and small objects are readable in a wide shot. It now returns `times_seconds` instead of one object per frame.
+- Editor tools reply with the request's id, status, and result or error only. They no longer repeat the arguments.
+- Beat detection finds the song's tempo more reliably instead of half or two-thirds of it.
+- Connected agents no longer need to pass session, project or revision ids while one editor is open, so simpler models can edit and export too.
+- Agent exports of a project on this device now save to its exports folder unless the agent asks to upload them. Exports are checked before they start and report the time left.
+- Empty Media, Links, Create and Automations pages show what belongs there. Automations offers three templates to start from.
+- When Instagram refuses a picture for its shape, the failed post now says which picture is too wide or too tall and the shapes Instagram takes. When a network gives no clear reason, OpenPost says so and points at the likeliest cause it can see.
+- A failed automation run starts with what to do next. If it was given broken or cut-off JSON, you can correct the text there and run it again. Step data waits under Details.
+- The Video Editor timeline stays smooth in long projects with many clips. Opening a project, zooming, scrolling, trimming, undo and autosave all take a fraction of the time they did.
+- Search in Posts, Inbox, Create and Media ignores accents and matches the start of words, in every language. Media also still finds letters inside a file name.
+- Self-hosted: this version builds search indexes on posts, comments, messages, notes, links and media when it starts. On a large database the first start takes longer.
+- Creating a workspace now asks for a name and, if you have one, something you already wrote. Your text opens as your first draft, and your timezone is set for you.
+- A new workspace shows three steps to a first post on Posts. They tick as you go and disappear when you finish or hide them.
+- Empty Posts, Inbox and Analytics pages say what will appear there, without filters that have nothing behind them.
+- Signing up asks for your password once.
+- Planning a draft uses the same dialog as scheduling, with typed times, the day's posts and free times. A planned date can be taken off again.
+- Posts loads the schedule in the order it goes out, so long schedules open faster and stay in order.
+- Google Business accounts show their own mark instead of a plug.
+- The Image Editor starts with formats, keeps the main text controls in view, and shows the export preview beside its options. ⌘B, ⌘I and ⌘U style text, and ⌘+ and ⌘- zoom the canvas.
+- The Inbox is one list beside the open conversation, with the post, the thread and a reply field that is always ready. Reply or mark it done and the next one opens. Undo replaces confirmations, and everything works from the keyboard. On phones, swipe a row to mark it done or flag it for follow-up.
+- A reply that could not be sent keeps its words and its "Not sent" mark after the page reloads.
+- An account that cannot reply says so before you write to it, even when your other accounts can.
+- OpenPost says a picture is too wide or too tall for Instagram while you write, instead of after Instagram refuses it.
+- Creating or editing a short link opens beside your links instead of over them. It starts with the destination and a title; add tags, tracking, an expiration, a later destination or a traffic split when you need one. On phones it is a drawer you can drag away, and it asks before dropping unsaved edits.
+- Dialogs stay within a comfortable height on large screens and keep their title still when a section opens.
+- Media is a wall of pictures. Dropped or pasted files appear on it at once with their progress, and a failed one keeps its place with the reason and a retry. Opening an item shows it large, with its name, tags, alt text and the posts that use it beside it, and the arrow keys move to the next one. Type, tags and sort sit next to search, and several files can be restored from Trash together.
+- Side panels such as Post settings can be closed while they are still opening, and leave from where they are.
+- Post settings is a small card instead of a full-height panel.
+- Toasts and their Undo arrive faster.
+- Sidebar rows and the composer's tools answer a press.
+- The List, Grid and Calendar switch glides from one page to the next instead of jumping.
+- Networks that are not set up on your server are listed by name, with the reason once, instead of behind "Admin setup required".
+- The Zernio settings say what Zernio is for.
+- The composer's Ideas button is now called Write with AI. With no account connected, its window offers to connect one.
+- A draft with a date that cannot be scheduled yet reads "Planned · Tomorrow 9:00 AM" in the composer. Choose it to change the date.
+- After you schedule or publish, one sentence says when and where the post goes. Accounts are listed only when one needs your attention.
+- The Inbox tab for comments, mentions and reviews is now called Public, because messages were never part of it.
+- Notifications say which post, which network and why, or who wrote and what they said. Several replies to one post, or messages from one person, share a row for the day.
+- A paper plane leaves your post when it is live on every network. It replaces the confetti, stops when you press anything and stays off with reduced motion.
+- Today shows each direct message that waits for an answer and opens its conversation, instead of only counting them.
+- On phones, Back closes the open sheet, panel, dialog or More menu instead of leaving the page.
+- Bottom sheets follow your finger, and a flick or a pull down closes them.
+- A phone held sideways keeps the phone layout with its tabs.
+- Warnings and errors name the setting, account or file in plain words and say what to do next.
+- Network names in the composer, previews and warnings no longer mention Zernio. Accounts still shows how each one is connected.
+- Plan a date in the calendar shows the date a draft already has and lists drafts without one first. The dialog names the draft, and the message afterwards is short, with Undo.
+- Scheduling several drafts now happens on the calendar. **Plan on calendar** in Posts replaces the Schedule drafts dialog, and **Plan my week** replaces the Week view in Create.
+- A sent post now opens on what happened: each account with its live link, its numbers and how they compare with what that account usually gets, or the reason it failed with the fix beside it. The post appears next to that as each network shows it, comments lead to Inbox, and version history moved to the post menu. A post still going out updates on its own, and Back returns to the page you came from.
+- Analytics counts **Views** instead of "Visibility", the same word as everywhere else.
+- Posts shows the schedule day by day with the next post first and empty days ready to fill, one measured result for each published post with its live links, and a plain reason with the fix on each failed one. A post going out updates network by network without a reload. Rescheduling and moving to drafts take effect at once and can be undone.
+- LinkedIn and Facebook previews no longer invent a row of zero reactions and comments, and a shortened LinkedIn text ends in one "more".
+- Recorder shows your screen, camera and microphone level before you start, counts down, and tells you what to change when the browser blocks a device.
+- The screenshot and meme editors keep the picture in view next to its fields. Press Enter in a conversation to write the next message.
+- Your saved screenshots and memes show what they look like, above the templates.
+- **Shorten with AI** shows the cut in your text before you keep it, and says how far over the post still is instead of cutting the end off.
+- `POST /api/v1/post-builder/rewrite` replaces `POST /api/v1/post-builder/shorten`. `GET /api/v1/post-builder/status` tells whether AI rewriting is available.
+- The schedule dialog shows the chosen day in order, with its planned posts, free posting times and where this post will go. Type "tomorrow 9" or "24 December 14:30" and press Enter to schedule.
+- Posts opens on the first tab that has something when the last used tab is empty, and shows how many posts are scheduled, failed or in drafts.
+- Setup opens the composer unless you choose to start on Posts, and a new post on desktop starts with the cursor in the editor.
+- Settings has a search that jumps to the exact setting. On phones it opens on a list of pages instead of a menu.
+- The audit log is a compact list with people and workspaces by name. Filter it by person, resource and result without opening anything.
+- The command palette finds single settings too, so "timezone" lands on the time zone.
+- Creating an API token, an identity provider or a theme opens a side panel, and settings pages use one plain column.
+- Settings that are on or off use switches with the label first.
+- The sidebar puts Posts, Inbox and Create first, with calmer counts and whole rows in Up next and Drafts.
+- Search (⌘K) finds people from your inbox, opens with recent commands and drafts, and can plan a draft without leaving the page.
+- Notifications are grouped by day, open from anywhere on the row, and keep a button only where something needs fixing.
+- Automations in the sidebar shows how many runs wait for your approval.
+- Studio shows what each tool makes, your recent designs and videos from OpenPost and this device, and your templates, voice, prompts and brand at a glance. Drop an image or a video anywhere on it to start editing.
+- Templates are larger, and a new workspace can start from one in Studio. Voice profiles open in a panel beside the list and ask before discarding changes.
+- The first steps of a new workspace moved from Posts to Today.
+- Video Editor exports are written straight into the project's folder. A long export no longer waits at the end while a second copy is made, and it needs half the free space. A cancelled or failed export leaves no file behind.
+- The Video Editor mixes and encodes the sound of an export in the background, several times faster than before. The editor stays responsive while it does.
+- Exporting sound as AAC is much faster in browsers without a built-in AAC encoder. Parts of AAC clips that nothing changes, such as the video sound between timer beeps, are copied as they are and lose no quality.
+- An empty Video Editor project now offers Choose files and Record in the frame, and puts the clips you choose on the timeline in order.
+- Drop files anywhere in the Video Editor to add them to the project.
+- Files appear in Media as soon as you choose them, with their upload progress. If one fails, its card says so and the rest continue.
+- Adding clips one after another from Media lines them up on the timeline. A second clip no longer covers the first.
+- Quick trim shows upload progress and says to mark in and out before you keep or remove a part.
+- The Video Editor exports faster on computers with several processor cores. Up to six workers draw and encode parts of the video at the same time, and the editor stays usable while they do.
+- The Video Editor preview keeps up when you jump and scrub. Dragging the playhead now shows pictures as you go, and long jumps land several times faster.
+- Playback with color looks, timers, captions and blur transitions needs less of the processor.
+- Video Editor exports are faster when the footage only has text, a timer, captions or an image on top. H.264 recordings that fill the frame keep their original picture, and only the part under the overlay is made again. Quality outside the overlay is untouched. The black and white preview clips of an assembled edit are faster too. Transitions, fades and other effects are still rendered, and so is everything with the "Small file" preset.
+- A workflow step shows everything at once: what earlier steps give on one side, the settings in the middle and the result on the other. Press a value to add it to a setting, or drag it exactly where you want it. Test the step with Cmd or Ctrl+Enter, and move to the steps before and after without going back to the canvas.
+- Test data is part of the trigger, and every step keeps its last result while you test the others.
+- A step that uses values from an untested step says which one to test first.
+- A step opens with what it received and gave in the last run, and the trigger with the data that started it.
+- Last 7 days on Today now compares with the same days one week earlier.
+
+### Added
+
+- Clearing a draft's date in the composer can be undone.
+- Clients can approve posts without an account. Choose **A link** in **Send to client**, copy it, and send it yourself. They see each post as every network will show it, approve it or ask for a change, and type their name once.
+- **Review links** lists each link with who made it, when it was last opened and the last answer. **Stop** ends one at once.
+- When every post needs client review, approval through a link counts only after an admin turns on **Accept approval through a link**. It is off by default.
+- Split a post at the cursor with Ctrl or Cmd and Enter, or join it to the one above with Backspace. Splitting, joining and removing a post or picture can be undone.
+- Drop or paste images anywhere in the composer. They appear right away and upload in place.
+- After **Publish now** you see the post reach each network: waiting, uploading, posting, live, or refused with the reason and its fix. Live posts open from the same line.
+- Leave while a post is going out and a small counter keeps the score, such as "2 of 4 live". It stays when a network needs you.
+- After scheduling, the post lands in its week next to what is already planned. **Write for the next free slot** starts the next one with its time filled in.
+- Dialogs now draw what you are making. Connecting an account joins OpenPost to the network as you fill in the details, and a new short link shows its route.
+- Drop a picture or video on Posts, Calendar, Inbox, Analytics or Create to start a post with it. On the calendar, the day you drop it on becomes the post's day.
+- Agents connected to the Video Editor can check a whole edit in one image. `preview_storyboard` renders up to 48 frames of the finished sequence, with effects, text and transitions, and labels each with its time.
+- `audio_analyze` lets agents measure a recording's tempo, loudness, silences and interval timer beeps. It groups evenly spaced beeps into intervals and names the ones that were not heard, so a workout can be cut by its timer.
+- `editor_reference` has a guide for inspecting long footage.
+- Agents connected to the Video Editor can split a long fixed-camera recording into its takes. `media_parts` numbers every part where the movement changes, such as one exercise after another, and gives a clip of the length you ask for in each, with a row of its frames cropped to where things move.
+- **⌘K** or **Ctrl+K** now finds everything in your workspace: posts and each network's version, replies and messages, notes, links, media and accounts. Half a word is enough, and accents do not matter. A result opens where the words are.
+- A search page with filters by kind, network and period. Published posts show their best number, with **Write a follow-up** and **Post again** in their menu.
+- Phones have the search beside the bell.
+- `openpost search` in the CLI, `search_workspace` for agents and `GET /api/v1/search` find the same things.
+- Choose a free posting time in the calendar, the week or Posts to fill it with a new post or one of your drafts. A draft goes out at that time with one click and Undo, and one that is not ready opens with the reason.
+- Scheduling a post marks the times of that day whose posts did well before.
+- The profile menu has a Help entry that opens the guides, and search finds it for "help", "docs", "guide" and "support".
+- Direct messages can be flagged for follow-up, like comments, with the clock button, a swipe or F.
+- On Bluesky, Mastodon and the other fediverse networks, the Inbox says who you are answering. A line under the person's name shows how often they wrote, since when and when you last answered, or that it is their first time. Choose it or press H to see everything you said to each other.
+- Keep a one-line note about a person there. It stays in your workspace.
+- Regulars, a new view in the Inbox, lists the people there who write to you on the most days and who among them still waits. It stays off for the other networks, because several of them do not allow keeping records about a person.
+- **Plan my week** puts your drafts on free times right on the calendar, by your posting schedule and the hours that did well before. Drag them around, leave some out, shuffle, then schedule them all at once. Undo puts everything back. [Watch the demo](https://openpo.st/changelog-clips/plan-my-week.mp4)
+- After you schedule a week, free times on the calendar offer a note or an older post worth repeating.
+- **⌘Z** or **Ctrl+Z** takes back a move on the calendar, and adding **Shift** makes it again.
+- **Rewrite words where they are.** Select text in the composer, or press Ctrl or Cmd and J, to make it shorter, clearer or punchier, fix the spelling, or say what you want. The change shows in your text first: Tab keeps it, Escape puts the old words back, and the arrows show other versions. It follows your voice and keeps links, mentions, hashtags and numbers.
+- **Say it.** Press the microphone in a note, in Create or in the composer, talk, and press Stop. Your words appear where the cursor was, selected, without the ums and with a new paragraph after a long pause. Ctrl or Cmd, Alt and V starts it from any page. The writing happens in your browser, so your voice never leaves the device. The first time it downloads a speech model and tells you the size. A recording survives a reload or a failed download until its text is saved. With AI set up, a quick note you spoke can become drafts in one press.
+- A draft can keep a planned date before an account is connected or its issues are fixed.
+- Start from your website. Add its address when you create a workspace, or in Brand settings, and OpenPost finds your logo, colors, fonts and voice, and prepares three posts from your own words, with your About page included. Change or remove anything before it is saved. The posts stay drafts.
+- Today opens first: your posts on a line through the day, everything that needs you in one list, last week's results and one idea to write next. Drag a post along the line to change its time, or drag a draft onto it. Reply, retry, approve or schedule without leaving the page. If you chose Posts or New post as your start page, that stays.
+- Connected agents can build a whole Video Editor edit from one list of segments: cuts, black and white previews, countdowns, titles, transitions and music. The result is ordinary clips you can keep editing, and one undo removes it.
+- Connected agents can find and add files from the folder of a project on this device. Large recordings stay where they are and are not copied.
+- A **Disc** timer in the Video Editor for workout intervals: a colored ring, large sporty digits and a knob that moves like a second hand. It can beep in the last three seconds.
+- Connected agents can add and restyle Video Editor timers in one step, with size, corner, colors and beeps.
+- **Bokeh blur**, a quick lens-defocus transition between clips.
+- Your week, one fact at a time: posts sent, times seen, your best post, the network that grew, comments answered and your run of weeks, each next to the week before. The last panel puts the week on one image in your theme, square, portrait or wide, ready to post, download or copy. Open it from Analytics or Today.
+
 ## [9.26.0] - 2026-12-22
 
 ### Changed

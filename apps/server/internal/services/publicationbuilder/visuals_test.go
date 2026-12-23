@@ -58,9 +58,11 @@ func TestCommitRendersPlannedVisualWithoutAClient(t *testing.T) {
 	_, err := app.CommitOption(t.Context(), "user-1", build.ID, "option-1", build.Revision, nil, nil, publications)
 	require.NoError(t, err)
 	require.Equal(t, 1, renders)
+	source := publications.command.Segments[0]
+	require.Len(t, source.Media, 1)
+	require.Equal(t, "rendered-meme", source.Media[0].MediaID)
 	segment := publications.command.Renditions[0].Segments[0]
-	require.Len(t, segment.Media, 1)
-	require.Equal(t, "rendered-meme", segment.Media[0].MediaID)
+	require.Equal(t, new(true), segment.MediaInherited, "the account shows the post's own picture")
 	require.Nil(t, segment.Settings, "a rendered visual leaves no image requirement")
 }
 

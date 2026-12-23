@@ -255,7 +255,7 @@ export function hasTimestamp(value: string | undefined): value is string {
 	return Boolean(value && !value.startsWith('0001-01-01'));
 }
 
-export function rowElement(id: string) {
+function rowElement(id: string) {
 	return document.querySelector<HTMLElement>(`[data-inbox-row="${CSS.escape(id)}"]`);
 }
 

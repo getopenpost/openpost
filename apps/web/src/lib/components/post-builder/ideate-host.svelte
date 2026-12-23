@@ -19,7 +19,6 @@
 	const entrySchema = z.object({
 		contextKey: z.string(),
 		buildId: z.string().optional(),
-		open: z.boolean(),
 		scratchpad: z
 			.object({ item_id: z.string(), expected_revision: z.number().int().positive() })
 			.optional()
@@ -40,13 +39,13 @@
 						JSON.parse(sessionStorage.getItem(`openpost:ideate:last:${next}`) ?? '{}')
 					);
 					if (parsed.success && !ideate.entry) {
-						ideate.show({
+						// Kept words and running builds come back; the dialog waits to be asked for.
+						ideate.select({
 							workspaceId: workspaceCtx.currentWorkspace.id,
 							contextKey: parsed.data.contextKey,
 							buildId: parsed.data.buildId,
 							scratchpad: parsed.data.scratchpad
 						});
-						ideate.open = parsed.data.open;
 						load();
 					}
 				} catch {
@@ -58,7 +57,6 @@
 	});
 	$effect(() => {
 		const entry = ideate.entry,
-			open = ideate.open,
 			key = identity;
 		if (!entry || entry.workspaceId !== workspaceCtx.currentWorkspace?.id) return;
 		try {
@@ -67,8 +65,7 @@
 				JSON.stringify({
 					contextKey: entry.contextKey,
 					buildId: entry.buildId,
-					scratchpad: entry.scratchpad,
-					open
+					scratchpad: entry.scratchpad
 				})
 			);
 		} catch {
@@ -112,7 +109,7 @@
 {#if !ideate.open && ideate.status !== 'idle' && !onIdeasPage}
 	<div class="fixed end-4 bottom-[calc(var(--mobile-bottom-nav-clearance,0px)+1rem)] z-30">
 		<Button variant="secondary" onclick={() => ideate.show()}
-			>{m.common_ideas()} · {ideate.status === 'working'
+			>{m.compose_write_with_ai()} · {ideate.status === 'working'
 				? m.ideate_generating()
 				: m.ideate_resume()}</Button
 		>

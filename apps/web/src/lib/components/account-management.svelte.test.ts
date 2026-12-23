@@ -895,3 +895,94 @@ it('connects one Slack channel without reflecting errors containing a bot token'
 	);
 	await vi.waitFor(() => expect(onConnected).toHaveBeenCalledWith(['channel-1']));
 });
+
+it.each([
+	{
+		name: 'tells the person who runs the server what X refused',
+		admin: true,
+		code: 'provider_app_refused',
+		says: /Check the app’s keys and callback address/,
+		action: 'Setup guide'
+	},
+	{
+		name: 'tells everyone else who can fix a network',
+		admin: false,
+		code: 'provider_app_refused',
+		says: 'Whoever runs this server can fix this.',
+		action: null
+	},
+	{
+		name: 'offers another try when the failure can pass',
+		admin: false,
+		code: 'bad_request',
+		says: /Try again in a moment/,
+		action: 'Try again'
+	}
+])('$name', async ({ admin, code, says, action }) => {
+	const workspace = setupWorkspace(admin);
+	const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
+		const response = new Response();
+		if (path === '/accounts') return { data: [], response };
+		if (path === '/accounts/{platform}/auth-url') {
+			return {
+				error: {
+					status: code === 'bad_request' ? 400 : 409,
+					code,
+					detail: 'X did not start the sign-in. Try again in a moment.'
+				},
+				response
+			};
+		}
+		if (path !== '/accounts/providers') throw new Error('Unexpected request');
+		const network = { auth_mode: 'oauth', status: 'available', configured: true };
+		return {
+			data: [
+				{
+					...network,
+					platform: 'x',
+					display_name: 'X (Twitter)',
+					readiness: { state: 'healthy', connectable: true }
+				},
+				{
+					...network,
+					platform: 'instagram',
+					display_name: 'Instagram',
+					configured: false,
+					readiness: { state: 'needs_configuration', connectable: false }
+				}
+			],
+			response
+		};
+	});
+	render(Toaster);
+	render(AccountManagement, {
+		workspace,
+		workspaces: [workspace],
+		links,
+		onContinue: vi.fn(),
+		onAccountsChanged: vi.fn(),
+		connectOnly: true
+	});
+
+	const unavailable = page.getByTestId('unavailable-networks');
+	await expect.element(unavailable.getByRole('listitem')).toHaveTextContent('Instagram');
+	expect(unavailable.getByRole('button').query()).toBeNull();
+
+	await page.getByRole('button', { name: 'Connect X (Twitter)' }).click();
+	await expect.element(page.getByText(says)).toBeVisible();
+	if (action !== 'Try again')
+		await expect.element(page.getByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+	if (!action) {
+		await expect.element(page.getByRole('button', { name: 'Setup guide' })).not.toBeInTheDocument();
+		return;
+	}
+	await expect.element(page.getByRole('button', { name: action })).toBeVisible();
+	if (action === 'Try again') return;
+	await page.getByRole('button', { name: action }).click();
+	expect(opened).toHaveBeenCalledWith(
+		'https://openpo.st/docs/self-hosting/integrations/x',
+		'_blank',
+		expect.any(String)
+	);
+});

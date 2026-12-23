@@ -1357,6 +1357,12 @@ test.describe("schedule dialog", () => {
     await dialog.getByLabel("Schedule time").fill("2099-07-21T09:00");
     await dialog.getByLabel("Schedule time").press("Enter");
     await expect(page.getByText(/^Planned for .* It stays a draft\.$/)).toBeVisible();
+    const planned = page.getByRole("button", { name: /^Planned · .*9:00/ });
+    await expect(planned).toHaveAccessibleDescription("Connect an account first.");
+    await planned.click();
+    await expect(dialog.getByRole("button", { name: "Connect", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
     await page.goto("/publications");
     await expect(page.getByRole("tab", { name: "Drafts", exact: true })).toHaveAttribute(
       "aria-selected",

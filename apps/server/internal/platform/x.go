@@ -55,6 +55,7 @@ const (
 	XPremiumVideoDurationSeconds     = providerlimits.XPremiumPostVideoMaxDurationSeconds
 	XStandardVideoSizeBytes          = providerlimits.XPostVideoMaxBytes
 	XOAuthRequestLifetime            = 10 * time.Minute
+	xSignInTimeout                   = 20 * time.Second
 	XPremiumVideoSizeBytes           = providerlimits.XPremiumPostVideoMaxBytes
 	XCapabilityStateFreshness        = 24 * time.Hour
 	xAccountCapabilityRevision       = "x-subscription-type.2026-07-26"
@@ -168,8 +169,17 @@ func (x *XAdapter) GenerateAuthURLWithIntent(userID, workspaceID, executionInten
 		},
 	}
 
+	recorder := &statusRecorder{}
+	if x.httpClient != nil {
+		recorder.base = x.httpClient.Transport
+	}
+	config.HTTPClient = &http.Client{Transport: recorder, Timeout: xSignInTimeout}
+
 	requestToken, requestSecret, err := config.RequestToken()
 	if err != nil {
+		if refusesApp(recorder.status) {
+			return "", fmt.Errorf("x oauth1 request token failed: %w: %w", ErrAppRefused, err)
+		}
 		return "", fmt.Errorf("x oauth1 request token failed: %w", err)
 	}
 	meta := XRequestMeta{

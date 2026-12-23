@@ -537,6 +537,7 @@
 			composerMedia.generateMissingMediaAltText(mediaIds, postContext),
 		saveDraft,
 		scheduleAutoSave,
+		includeConnectedAccounts,
 		flushPendingDraft: flushPendingTextDraft,
 		resolveCapabilities: () => capabilityResolver.resolveCapabilities(),
 		scheduleCapabilityResolve: () => capabilityResolver.scheduleCapabilityResolve(),
@@ -774,12 +775,16 @@
 	}
 
 	// A new account joins the draft's destinations; typing and selection stay as they were.
-	async function handleAccountsConnected(accountIDs: string[]) {
+	async function includeConnectedAccounts(accountIDs: string[]) {
 		if (!selectedWorkspaceId) return;
 		const selection = [...new Set([...selectedAccountIds, ...accountIDs])];
 		await loadAccounts(selectedWorkspaceId, selection, true);
 		scheduleAutoSave();
 		capabilityResolver.scheduleCapabilityResolve();
+	}
+
+	async function handleAccountsConnected(accountIDs: string[]) {
+		await includeConnectedAccounts(accountIDs);
 		composerContentElement
 			?.querySelector<HTMLElement>('[contenteditable="true"], textarea')
 			?.focus();
@@ -5712,7 +5717,11 @@
 						label: hasSchedule
 							? m.compose_schedule_selected_time({ schedule: scheduleLabel })
 							: queueLabel,
-						busy: suggestingSlot,
+						plannedLabel:
+							hasSchedule && schedulePlan.mode === 'plan'
+								? m.compose_planned_time({ schedule: scheduleLabel })
+								: undefined,
+						busy: suggestingSlot || isSubmitting,
 						enabled: canQuickSchedule,
 						disabledReason: scheduleDisabledReason,
 						blockedReasons: scheduled.reasons,
@@ -6502,7 +6511,7 @@
 															hasText={Boolean(posts[0]?.content.trim())}
 															building={ai.buildingPost}
 															disabled={!canBuildPost}
-															ideateLabel={m.common_ideas()}
+															ideateLabel={m.compose_write_with_ai()}
 															buildLabel={ai.generationUndo
 																? m.compose_ai_build_again()
 																: m.compose_ai_build()}

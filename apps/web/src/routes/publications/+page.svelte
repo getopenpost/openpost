@@ -240,6 +240,10 @@
 		if (ui.startNewPost()) void goto(resolve('/'));
 	}
 
+	async function scheduleFirstPost() {
+		if (!(await commands.planNewestDraft())) startPost();
+	}
+
 	function refresh() {
 		void postsQuery.refetch();
 		void accountsQuery.refetch();
@@ -291,7 +295,11 @@
 {/snippet}
 {#snippet firstSteps()}
 	{#if setupQuery.data}
-		<FirstSteps setup={setupQuery.data} onhide={() => firstStepsMemory.hide(workspaceId)} />
+		<FirstSteps
+			setup={setupQuery.data}
+			onhide={() => firstStepsMemory.hide(workspaceId)}
+			onschedule={() => void scheduleFirstPost()}
+		/>
 	{/if}
 {/snippet}
 

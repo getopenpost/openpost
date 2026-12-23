@@ -24,6 +24,7 @@
 	import {
 		accountBadge,
 		calendarItem,
+		asSentences,
 		platformLabel,
 		postStateLabel,
 		type CalendarAccount,
@@ -693,7 +694,7 @@
 		useOffer,
 		time: (item) => formatClockTime(item.occursAt, timeZone),
 		describe: (item) =>
-			[
+			asSentences([
 				formatClockTime(item.occursAt, timeZone),
 				item.plan ? item.plan.reason : postStateLabel(item.state),
 				item.plan?.problem ?? '',
@@ -702,9 +703,7 @@
 					? (workspaces.find(({ id }) => id === item.workspaceId)?.name ?? '')
 					: '',
 				item.movable ? (item.plan ? m.plan_ghost_hint() : m.calendar_move_hint()) : ''
-			]
-				.filter(Boolean)
-				.join('. '),
+			]),
 		workspaceColor: (item) => {
 			const workspace = workspaces.find(({ id }) => id === item.workspaceId);
 			return mixedWorkspaces && workspace ? workspaceColor(workspace) : '';

@@ -156,10 +156,14 @@ func (h *PublicationHandler) refreshDestinationCapabilities(ctx context.Context,
 func dynamicSettingIssues(rendition models.Rendition, segmentID string, settings map[string]any, result platform.AccountCapabilityResult) []capabilities.ValidationIssue {
 	var issues []capabilities.ValidationIssue
 	removed := func(code, key string) {
-		message := fmt.Sprintf("%s is no longer available for this account.", key)
+		message := fmt.Sprintf("“%s” is no longer available for this account. Choose something else in the post's settings.", settingName(rendition.Platform, key))
 		issues = append(issues, dynamicSegmentIssue(rendition, segmentID, code, message, key))
 	}
 	for key, available := range result.AvailableFeatures {
+		// Options the account still allows, such as mentioning nobody, are checked below.
+		if len(result.SettingOptions[key]) > 0 {
+			continue
+		}
 		if !available && publicationSettingEnabled(settings[key]) {
 			removed("account_capability_removed", key)
 		}
@@ -355,6 +359,11 @@ func validatePublicationSnapshot(snapshot publicationValidationSnapshot) []capab
 		destination := &snapshot.destinations[i]
 		rendition, account, segments := destination.rendition, destination.account, destination.segments
 		segmentMedia, destinationMedia := renditionSegmentMedia(segments, destination.media)
+		if len(destinationMedia) == 0 && !slices.ContainsFunc(segments, func(segment RenditionSegmentResponse) bool {
+			return segmentSaysSomething(segment, destination.settings)
+		}) {
+			issues = append(issues, dynamicPublicationIssue(rendition, "content_required", "Add text or media", "body"))
+		}
 		for segmentIndex, segment := range segments {
 			issues = append(issues, validatePublicationPoll(rendition, segment, canonicalSegments, len(segments))...)
 			issues = append(issues, validatePublicationMentions(rendition, account, segment, canonicalSegments, len(segments))...)
@@ -692,6 +701,7 @@ func (h *PublicationHandler) validateRepostOverride(ctx context.Context, workspa
 // workers that cannot make a separate interactive validation request.
 func publicationValidationError(issues []capabilities.ValidationIssue) error {
 	var messages []string
+	networks := map[string][]string{}
 	for _, issue := range issues {
 		if issue.Severity != "error" {
 			continue
@@ -700,17 +710,26 @@ func publicationValidationError(issues []capabilities.ValidationIssue) error {
 		if message == "" {
 			message = issue.Message
 		}
-		if issue.Provider != "" {
-			message = capabilities.ProviderDisplayName(issue.Provider) + ": " + message
-		}
 		if !slices.Contains(messages, message) {
 			messages = append(messages, message)
+		}
+		if network := capabilities.ProviderDisplayName(issue.Provider); network != "" && !slices.Contains(networks[message], network) {
+			networks[message] = append(networks[message], network)
 		}
 	}
 	if len(messages) == 0 {
 		return nil
 	}
-	return publicationBlockedError(strings.Join(messages, "; "))
+	for index, message := range messages {
+		if named := networks[message]; len(named) > 0 {
+			messages[index] = strings.Join(named, ", ") + ": " + message
+		}
+		// A reason on its own reads as a label; several read as sentences.
+		if len(messages) > 1 && !strings.HasSuffix(messages[index], ".") {
+			messages[index] += "."
+		}
+	}
+	return publicationBlockedError(strings.Join(messages, " "))
 }
 
 // publicationBlockedError says what stops a post. It
@@ -721,6 +740,16 @@ func (e publicationBlockedError) Error() string { return string(e) }
 
 func (e publicationBlockedError) Is(target error) bool {
 	return target == errPublicationValidationBlocked
+}
+
+// segmentSaysSomething ignores the title: the composer names every wordless
+// draft, so a title alone is not a post.
+func segmentSaysSomething(segment RenditionSegmentResponse, destinationSettings map[string]any) bool {
+	if strings.TrimSpace(segment.Body+segment.URL+segment.Description) != "" {
+		return true
+	}
+	settings := mergePublicationSettings(destinationSettings, segment.Settings)
+	return strings.TrimSpace(settingx.String(settings, "poll_options")) != "" || settings["poll"] != nil
 }
 
 func hasBlockingIssues(issues []capabilities.ValidationIssue) bool {
@@ -764,15 +793,20 @@ func unavailableSettingOptionMessage(provider, key string) string {
 	if provider == capabilities.ProviderDiscord && key == "mention_policy" {
 		return "That Discord mention setting is not allowed by the bot's permissions in this channel."
 	}
+	return fmt.Sprintf("“%s” is not available for this account.", settingName(provider, key))
+}
+
+// settingName is what the post's settings call a setting, never its stored key.
+func settingName(provider, key string) string {
 	for _, capability := range capabilities.All() {
 		if capability.Provider != provider {
 			continue
 		}
 		for _, setting := range capability.Settings {
 			if setting.Key == key && strings.TrimSpace(setting.Label) != "" {
-				return fmt.Sprintf("%s is not available for this account.", setting.Label)
+				return setting.Label
 			}
 		}
 	}
-	return fmt.Sprintf("%s is not available for this account.", key)
+	return strings.ReplaceAll(key, "_", " ")
 }

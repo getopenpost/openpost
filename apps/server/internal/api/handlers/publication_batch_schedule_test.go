@@ -40,6 +40,26 @@ func TestBatchSchedulePreviewExplainsMissingProviderSetup(t *testing.T) {
 	require.NotContains(t, item.Error, "reconnect")
 }
 
+func TestBatchSchedulePreviewRefusesAnEmptyDraft(t *testing.T) {
+	t.Parallel()
+	srv := newMCPTestServer(t)
+	h := srv.handler.publicationHandler()
+	ctx := t.Context()
+	// The composer titles a draft without words "Post", so the title is no sign of content.
+	draft, err := h.publicationApplication().Create(ctx, "user-1", CreatePublicationBody{
+		WorkspaceID: "ws-1", Title: "Post", SocialAccountIDs: []string{"account-1"},
+	})
+	require.NoError(t, err)
+	post, err := h.loadPublicationForEdit(ctx, draft.ID, "user-1")
+	require.NoError(t, err)
+	tomorrow := time.Now().UTC().AddDate(0, 0, 1)
+	item, err := h.previewBatchScheduleItem(ctx, post, "user-1", &batchScheduleSelection{
+		dates: []time.Time{tomorrow}, start: tomorrow.Format(time.DateOnly), end: tomorrow.Format(time.DateOnly), location: time.UTC,
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, item.Error)
+}
+
 func TestBatchScheduleKeepsSeriesApartAndCommitsOnlyCurrentItems(t *testing.T) {
 	t.Parallel()
 	srv := newMCPTestServer(t)

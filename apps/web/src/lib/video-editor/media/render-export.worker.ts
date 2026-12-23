@@ -3,6 +3,7 @@ import { configureProfiling } from '#lib/performance/profiling.ts';
 import type {
 	RenderExportWorkerRequest,
 	RenderExportWorkerResponse,
+	WorkerAudioStart,
 	WorkerImageSequenceRenderStart,
 	WorkerRenderStartBase,
 	WorkerSequenceBatchFrame,
@@ -21,28 +22,24 @@ if (workerGlobal.window === undefined) {
 }
 
 const activeRequests = new Map<string, AbortController>();
-const sequenceBatchAcks = new Map<string, () => void>();
+const batchAcks = new Map<string, () => void>();
 const segmentEncoders = new Map<string, (segment: VideoSegment) => void>();
 
-function sequenceBatchKey(requestId: string, batchId: number): string {
+function batchKey(requestId: string, batchId: number): string {
 	return `${requestId}:${batchId}`;
 }
 
-function waitForSequenceBatchAck(
-	requestId: string,
-	batchId: number,
-	signal: AbortSignal
-): Promise<void> {
+function waitForBatchAck(requestId: string, batchId: number, signal: AbortSignal): Promise<void> {
 	if (signal.aborted) return Promise.reject(new DOMException('Export cancelled.', 'AbortError'));
 	return new Promise<void>((resolve, reject) => {
-		const key = sequenceBatchKey(requestId, batchId);
+		const key = batchKey(requestId, batchId);
 		const onAbort = (): void => {
-			sequenceBatchAcks.delete(key);
+			batchAcks.delete(key);
 			reject(new DOMException('Export cancelled.', 'AbortError'));
 		};
-		sequenceBatchAcks.set(key, () => {
+		batchAcks.set(key, () => {
 			signal.removeEventListener('abort', onAbort);
-			sequenceBatchAcks.delete(key);
+			batchAcks.delete(key);
 			resolve();
 		});
 		signal.addEventListener('abort', onAbort, { once: true });
@@ -73,12 +70,16 @@ function respondError(requestId: string, cause: unknown): void {
 	);
 }
 
-async function openProject(message: WorkerRenderStartBase): Promise<void> {
+async function openMedia(message: WorkerRenderStartBase): Promise<void> {
 	const { setWorkspaceRoot } = await import('@openpost/editor-shared/workspace');
 	const { mediaPool } = await import('./pool.svelte');
-	const { loadTextFonts, registerFontFaces } = await import('../typography/text-fonts.svelte');
 	setWorkspaceRoot(message.workspaceRoot);
 	mediaPool.loadAll(message.media);
+}
+
+async function openProject(message: WorkerRenderStartBase): Promise<void> {
+	await openMedia(message);
+	const { loadTextFonts, registerFontFaces } = await import('../typography/text-fonts.svelte');
 	registerFontFaces(message.fonts);
 	await loadTextFonts(message.project);
 }
@@ -96,7 +97,7 @@ async function renderSequence(
 	let frameCount = 0;
 	const send = async (): Promise<void> => {
 		respond({ type: 'sequence-batch', requestId, batchId, frames: batch });
-		await waitForSequenceBatchAck(requestId, batchId, signal);
+		await waitForBatchAck(requestId, batchId, signal);
 		batchId += 1;
 		batch = [];
 	};
@@ -134,9 +135,28 @@ async function serveSegments(message: WorkerVideoSegmentsStart): Promise<void> {
 	respond({ type: 'segment-ready', requestId });
 }
 
+/** Mix and encode the sound, one part ahead of what the page has written, until it is done. */
+async function encodeAudio({ requestId, job }: WorkerAudioStart): Promise<void> {
+	const { encodeMixedAudio } = await import('./export-audio');
+	const { signal } = new AbortController();
+	let batchId = 0;
+	let written = Promise.resolve();
+	for await (const part of encodeMixedAudio(job)) {
+		await written;
+		written = waitForBatchAck(requestId, batchId, signal);
+		respond(
+			{ type: 'audio-part', requestId, batchId, part },
+			part.packets.map((packet) => packet.data.buffer)
+		);
+		batchId += 1;
+	}
+	await written;
+	respond({ type: 'audio-complete', requestId });
+}
+
 async function closeProject(requestId: string): Promise<void> {
-	for (const key of sequenceBatchAcks.keys()) {
-		if (key.startsWith(`${requestId}:`)) sequenceBatchAcks.delete(key);
+	for (const key of batchAcks.keys()) {
+		if (key.startsWith(`${requestId}:`)) batchAcks.delete(key);
 	}
 	try {
 		const { setWorkspaceRoot } = await import('@openpost/editor-shared/workspace');
@@ -152,9 +172,9 @@ self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 	const message = event.data;
 	// oxlint-disable-next-line anti-slop/no-runtime-typeof -- Worker messages cross a structured-clone boundary.
 	if (!message || typeof message.requestId !== 'string') return;
-	if (message.type === 'sequence-batch-ack') {
+	if (message.type === 'batch-ack') {
 		if (!Number.isSafeInteger(message.batchId)) return;
-		const acknowledge = sequenceBatchAcks.get(sequenceBatchKey(message.requestId, message.batchId));
+		const acknowledge = batchAcks.get(batchKey(message.requestId, message.batchId));
 		// oxlint-disable-next-line anti-slop/no-runtime-typeof -- Validate the callback selected by a worker message before calling it.
 		if (typeof acknowledge === 'function') acknowledge();
 		return;
@@ -174,6 +194,15 @@ self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 		try {
 			await openProject(message);
 			await serveSegments(message);
+		} catch (error) {
+			respondError(message.requestId, error);
+		}
+		return;
+	}
+	if (message.mode === 'audio') {
+		try {
+			await openMedia(message);
+			await encodeAudio(message);
 		} catch (error) {
 			respondError(message.requestId, error);
 		}

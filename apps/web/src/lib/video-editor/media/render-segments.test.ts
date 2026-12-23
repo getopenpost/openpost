@@ -4,6 +4,7 @@ import {
 	encodeSegmentsInWorkers,
 	planVideoSegments,
 	segmentWorkerCount,
+	segmentWorkerLimits,
 	type EncodedVideoSegment,
 	type OpenSegmentWorker,
 	type SegmentWorkerEvent,
@@ -28,7 +29,7 @@ class FakeWorker {
 }
 
 function encoded(index: number, codec = 'avc1'): EncodedVideoSegment {
-	return { index, decoderConfig: { codec }, packets: [] };
+	return { index, encodedFrames: 0, decoderConfig: { codec }, packets: [] };
 }
 
 function start(seconds: number, workerCount: number, signal?: AbortSignal) {
@@ -65,7 +66,11 @@ function start(seconds: number, workerCount: number, signal?: AbortSignal) {
 	};
 	const written: number[] = [];
 	const done = (async () => {
-		for await (const segment of encodeSegmentsInWorkers(job, workerCount, openWorker))
+		for await (const segment of encodeSegmentsInWorkers(
+			job,
+			{ total: workerCount, encoding: workerCount },
+			openWorker
+		))
 			written.push(segment.index);
 	})();
 	// Failures are asserted later in each test; this keeps an early one from being unhandled.
@@ -82,7 +87,7 @@ describe('video segments', () => {
 		{ frames: 1799, fps: 30_000 / 1001, workers: 3 },
 		{ frames: 7, fps: 25, workers: 4 }
 	])('covers $frames frames once and cuts only on key frames', ({ frames, fps, workers }) => {
-		const segments = planVideoSegments(frames, fps, workers);
+		const segments = planVideoSegments([{ firstFrame: 0, frameCount: frames }], fps, workers);
 		let next = 0;
 		for (const segment of segments) {
 			expect(segment.firstFrame).toBe(next);
@@ -95,7 +100,7 @@ describe('video segments', () => {
 	});
 
 	it('gives every worker part of a short video', () => {
-		expect(planVideoSegments(15 * 30, 30, 4)).toHaveLength(4);
+		expect(planVideoSegments([{ firstFrame: 0, frameCount: 15 * 30 }], 30, 4)).toHaveLength(4);
 	});
 
 	it('leaves cores and memory free on small computers', () => {
@@ -103,6 +108,11 @@ describe('video segments', () => {
 		expect(segmentWorkerCount(16, 4)).toBe(2);
 		expect(segmentWorkerCount(8, 8)).toBe(3);
 		expect(segmentWorkerCount(32, undefined)).toBe(6);
+	});
+
+	it('opens copying workers for the memory there is', () => {
+		const copying = (memoryGb?: number) => segmentWorkerLimits(16, memoryGb, true).total;
+		expect([4, 8, undefined, 16].map(copying)).toEqual([2, 8, 8, 12]);
 	});
 
 	it('writes segments in order and does not run far ahead of an unfinished one', async () => {

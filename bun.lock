@@ -19,6 +19,7 @@
         "@playwright/test": "1.61.1",
         "@posthog/rollup-plugin": "1.4.7",
         "@typescript/native": "npm:typescript@7.0.2",
+        "assemblyscript": "0.28.21",
         "braces": "3.0.3",
         "fallow": "3.49.0",
         "gifuct-js": "2.1.2",
@@ -131,7 +132,6 @@
         "@iconify-json/fluent-emoji-flat": "1.2.6",
         "@imgly/background-removal": "1.7.0",
         "@lottiefiles/dotlottie-web": "0.76.0",
-        "@mediabunny/aac-encoder": "1.54.0",
         "@mediabunny/ac3": "1.54.0",
         "@mediabunny/prores": "1.54.0",
         "@noble/hashes": "1.8.0",
@@ -412,6 +412,7 @@
     "@vitest/browser-playwright": "4.1.12",
     "adm-zip": "0.6.1",
     "axios": "1.21.0",
+    "binaryen": "130.0.0",
     "cross-spawn": "7.1.2",
     "devalue": "5.9.4",
     "dompurify": "3.5.0",
@@ -1942,6 +1943,8 @@
     "arraybuffer.prototype.slice": ["arraybuffer.prototype.slice@1.0.4", "", { "dependencies": { "array-buffer-byte-length": "1.0.2", "call-bind": "1.0.9", "define-properties": "1.2.1", "es-abstract": "1.24.2", "es-errors": "1.3.0", "get-intrinsic": "1.3.0", "is-array-buffer": "3.0.5" } }, "sha512-BNoCY6SXXPQ7gF2opIP4GBE+Xw7U+pHMYKuzjgCN3GwiaIR09UUeKfheyIry77QtrCBlC0KK0q5/TER/tYh3PQ=="],
 
     "asn1": ["asn1@0.2.6", "", { "dependencies": { "safer-buffer": "~2.1.0" } }, "sha512-ix/FxPn0MDjeyJ7i/yoHGFt/EX6LyNbxSEhPPXODPL+KB0VPk86UYfL0lMdy+KCnv+fmvIzySwaK5COwqVbWTQ=="],
+
+    "assemblyscript": ["assemblyscript@0.28.21", "", { "dependencies": { "binaryen": "131.0.0-nightly.20260721", "long": "^5.2.4" }, "bin": { "asc": "bin/asc.js", "asinit": "bin/asinit.js" } }, "sha512-dlMfJ2Z0RQ+/DkQU4tR1uYulkp+sQkJt6IjjSTwdxs+XGkSfU8jmCihEP7z0Ckg3Wad9X9cmP2uSDeB62vnrnw=="],
 
     "assert": ["assert@2.1.0", "", { "dependencies": { "call-bind": "^1.0.2", "is-nan": "^1.3.2", "object-is": "^1.1.5", "object.assign": "^4.1.4", "util": "^0.12.5" } }, "sha512-eLHpSK/Y4nhMJ07gDaAzoX/XAKS8PSaojml3M0DM4JpV1LAi5JOJ/p6H/XWrl8L+DzVEvVCW1z3vWAaB9oTsQw=="],
 

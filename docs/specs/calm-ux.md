@@ -78,7 +78,7 @@ Find people lives under Inbox. Reposts lives under Automations. Posting schedule
 
 ## Surfaces
 
-- **Onboarding**: one question about what you want to see when you open the app, each choice explained in one line, connect one account inline, write the first post. Keep the draft through connection. No plan card, no feedback box.
+- **Onboarding**: one question about what you want to see when you open the app, each choice explained in one line, connect one account inline, write the first post. Keep the draft through connection. No plan card, no feedback box. An optional website address opens one page that reads the site in front of the person: each finding appears when the server has it, never on a timer. Stopping keeps what was found, everything can be changed or removed, and nothing is saved before **Looks right**.
 - **Composer**: spacious canvas, live preview beside it on wide screens by default, one primary action. Disabled actions explain themselves.
 - **Posts**: one header row, single-line rows, about ten per screen, no zero counters.
 - Calendar shows sidebar drafts by default on desktop unless the user has hidden them. Dropping a draft sets a tentative time. Scheduling remains explicit. The draft menu offers the same action without dragging.

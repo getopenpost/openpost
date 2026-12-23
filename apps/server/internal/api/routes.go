@@ -94,6 +94,7 @@ type RouteDeps struct {
 	MemeProvider                 memes.Provider
 	MemeSuggester                memegeneration.Suggester
 	PostBuilder                  postgeneration.Builder
+	WebsiteReader                handlers.WebsiteReader
 	EditorAgentGenerator         ai.Generator
 	EditorAgentModel             string
 	ContentBuilderEnabled        bool
@@ -346,6 +347,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	handlers.NewThemeHandler(deps.DB, deps.Authenticator, deps.MediaStorage).RegisterRoutes(api)
 	handlers.NewAppBrandingHandler(deps.DB, deps.Authenticator, deps.MediaStorage).RegisterRoutes(api)
 	handlers.NewPostBuilderHandler(deps.DB, deps.Authenticator, deps.PostBuilder).RegisterRoutes(api)
+	handlers.NewWebsiteStartHandler(deps.DB, deps.Authenticator, deps.WebsiteReader, ratelimit.NewShared(deps.DB)).RegisterRoutes(api)
 	socialSetHandler := handlers.NewSocialSetHandler(deps.DB, deps.Authenticator)
 	socialSetHandler.SetCapabilityResolver(capabilityResolverHandler)
 	socialSetHandler.RegisterRoutes(api)

@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { websiteStartPath } from '#lib/website-start/address.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { Button } from '@openpost/ui/components/button';
@@ -44,6 +47,10 @@
 {:else if kit}
 	<div class="max-w-3xl space-y-6 wrap-anywhere">
 		{#if kit.can_edit}
+			<Button variant="outline" href={resolveAppPath(websiteStartPath('', 'brand'))}>
+				<ThemeIcon role="link" class="size-4" />
+				{m.website_start_settings_action()}
+			</Button>
 			{#key kit.workspace_id}
 				<BrandKitEditor
 					{kit}

@@ -103,6 +103,8 @@
     "apps/web/static/image-editor-models/**",
     // Ignored reference checkouts used for audits, not shipped code.
     "docs/references/**",
+    // Go test fixtures, such as saved web pages.
+    "**/testdata/**",
     // Test scaffolding mirrors config/knip.jsonc project exclusions.
     "**/*.fixture.svelte",
     "**/test-fixtures/**",

@@ -1,0 +1,224 @@
+package websitestart
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/PuerkitoBio/goquery"
+	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/services/aiusage"
+	"github.com/openpost/backend/internal/services/sourcecontext"
+	"github.com/uptrace/bun"
+)
+
+const (
+	readTimeout          = 90 * time.Second
+	maxPageBytes         = int64(5 << 20)
+	maxStylesheetBytes   = int64(1 << 20)
+	maxStylesheets       = 6
+	maxWrittenReadsDaily = 10
+)
+
+type Service struct {
+	db        *bun.DB
+	fetcher   Fetcher
+	generator ai.Generator
+	model     string
+	usage     *aiusage.Service
+}
+
+// New returns a reader. Without a generator it proposes the site's own words.
+func New(db *bun.DB, fetcher Fetcher, generator ai.Generator, model string) *Service {
+	model = strings.TrimSpace(model)
+	if model == "" {
+		generator = nil
+	}
+	return &Service{db: db, fetcher: fetcher, generator: generator, model: model, usage: aiusage.NewService(db)}
+}
+
+type Input struct {
+	WorkspaceID string
+	UserID      string
+	URL         string
+}
+
+// Read reports each finding through emit as soon as it is known, then returns.
+// It stores nothing except the accounting of its model calls, at most two.
+func (service *Service) Read(ctx context.Context, input Input, emit func(Event)) error {
+	ctx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+	resource, document, err := service.openPage(ctx, input.URL)
+	if err != nil {
+		return err
+	}
+	site, err := readPage(document, resource.URL)
+	if err != nil {
+		return readFailure(err)
+	}
+	var lock sync.Mutex
+	report := func(event Event) {
+		lock.Lock()
+		defer lock.Unlock()
+		emit(event)
+	}
+	found := site.WebsitePage
+	report(Event{Type: EventPage, Page: &found})
+
+	var parts sync.WaitGroup
+	parts.Go(func() {
+		report(Event{Type: EventLogo, Logo: service.readLogo(ctx, document, resource.URL)})
+	})
+	parts.Go(func() {
+		colors, fonts := readStyles(document, service.loadStylesheets(ctx, document, resource.URL))
+		report(Event{Type: EventColors, Colors: colors})
+		report(Event{Type: EventFonts, Fonts: fonts})
+	})
+	parts.Go(func() {
+		voice, posts := service.write(ctx, site, input, report)
+		if voice == nil {
+			report(Event{Type: EventVoice})
+		}
+		report(Event{Type: EventPosts, Posts: posts})
+	})
+	parts.Wait()
+	return ctx.Err()
+}
+
+func (service *Service) openPage(ctx context.Context, rawURL string) (sourcecontext.Resource, *goquery.Document, error) {
+	resource, err := service.fetcher.Fetch(ctx, normalizeAddress(rawURL), sourcecontext.FetchOptions{
+		Accept: "text/html", MediaTypes: []string{"text/html", "application/xhtml+xml"}, MaxBytes: maxPageBytes,
+	})
+	if err != nil {
+		return resource, nil, readFailure(err)
+	}
+	decoded, err := resource.Text()
+	if err != nil {
+		return resource, nil, readFailure(err)
+	}
+	document, err := goquery.NewDocumentFromReader(bytes.NewReader(decoded))
+	if err != nil {
+		return resource, nil, readFailure(err)
+	}
+	if challengePage(document) {
+		return resource, nil, &ReadError{Code: FailureBlocked}
+	}
+	return resource, document, nil
+}
+
+// normalizeAddress accepts an address the way people type it.
+func normalizeAddress(address string) string {
+	address = strings.TrimSpace(address)
+	if address != "" && !strings.Contains(address, "://") {
+		return "https://" + address
+	}
+	return address
+}
+
+func challengePage(document *goquery.Document) bool {
+	title := strings.ToLower(strings.TrimSpace(document.Find("title").First().Text()))
+	return strings.HasPrefix(title, "just a moment") || strings.HasPrefix(title, "attention required! | cloudflare")
+}
+
+func readFailure(err error) error {
+	var status *sourcecontext.StatusError
+	code := FailureUnavailable
+	switch {
+	case errors.Is(err, context.Canceled):
+		return err
+	case errors.As(err, &status):
+		switch status.Code {
+		case http.StatusNotFound, http.StatusGone:
+			code = FailureNotFound
+		case http.StatusUnauthorized:
+			code = FailureLogin
+		case http.StatusForbidden, http.StatusTooManyRequests, http.StatusServiceUnavailable:
+			code = FailureBlocked
+		}
+	case errors.Is(err, errLoginPage):
+		code = FailureLogin
+	case errors.Is(err, sourcecontext.ErrResponseTooLarge):
+		code = FailureTooLarge
+	case errors.Is(err, sourcecontext.ErrUnsupportedContentType), errors.Is(err, sourcecontext.ErrUnreadable):
+		code = FailureNotAPage
+	case errors.Is(err, sourcecontext.ErrTimeout), errors.Is(err, context.DeadlineExceeded):
+		code = FailureTimeout
+	case errors.Is(err, sourcecontext.ErrURLNotPublic), errors.Is(err, sourcecontext.ErrCredentialsNotAllowed), errors.Is(err, sourcecontext.ErrCustomPortNotAllowed):
+		code = FailureNotPublic
+	case errors.Is(err, sourcecontext.ErrInvalidURL):
+		code = FailureInvalidURL
+	}
+	return &ReadError{Code: code, cause: err}
+}
+
+func (service *Service) loadStylesheets(ctx context.Context, document *goquery.Document, pageURL *url.URL) []string {
+	var links []string
+	document.Find(`link[rel~="stylesheet"][href]`).Each(func(_ int, selection *goquery.Selection) {
+		media, _ := selection.Attr("media")
+		href, _ := selection.Attr("href")
+		if source := resolveReference(pageURL, href); source != "" && media != "print" && len(links) < maxStylesheets {
+			links = append(links, source)
+		}
+	})
+	stylesheets := make([]string, len(links))
+	var loads sync.WaitGroup
+	for index, link := range links {
+		loads.Go(func() {
+			resource, err := service.fetcher.Fetch(ctx, link, sourcecontext.FetchOptions{
+				Accept: "text/css", MediaTypes: []string{"text/css"}, MaxBytes: maxStylesheetBytes,
+			})
+			if err == nil {
+				stylesheets[index] = string(resource.Body)
+			}
+		})
+	}
+	loads.Wait()
+	document.Find("style").Each(func(_ int, selection *goquery.Selection) {
+		stylesheets = append(stylesheets, selection.Text())
+	})
+	return stylesheets
+}
+
+// write reports the voice as soon as it is known, then returns the posts.
+func (service *Service) write(ctx context.Context, site page, input Input, report func(Event)) (*WebsiteVoice, []WebsitePost) {
+	if site.words < minReadableWords {
+		return nil, nil
+	}
+	voice, starters := measureVoice(site), starterPosts(site)
+	identity := aiusage.EditorIdentity{WorkspaceID: input.WorkspaceID, UserID: input.UserID, RunID: "website:" + uuid.NewString()}
+	canWrite := service.canWrite(ctx, input.WorkspaceID)
+	if canWrite {
+		described, err := service.describeVoice(ctx, site, voice, identity)
+		if err != nil {
+			log.Printf("website voice could not be described (%T)", err)
+		}
+		voice = described
+	}
+	report(Event{Type: EventVoice, Voice: &voice})
+	if !canWrite || ctx.Err() != nil {
+		return &voice, starters
+	}
+	written, err := service.writePosts(ctx, site, voice, identity)
+	if err != nil {
+		log.Printf("website posts could not be written (%T)", err)
+	}
+	return &voice, completePosts(written, starters)
+}
+
+// canWrite bounds what one Workspace can spend by reading sites again and again.
+func (service *Service) canWrite(ctx context.Context, workspaceID string) bool {
+	if service.generator == nil {
+		return false
+	}
+	reads, err := service.db.NewSelect().Model((*aiusage.EditorCall)(nil)).
+		Where("workspace_id = ? AND operation = ? AND step = 0", workspaceID, usageOperation).
+		Where("created_at > ?", time.Now().UTC().Add(-24*time.Hour)).Count(ctx)
+	return err == nil && reads < maxWrittenReadsDaily
+}

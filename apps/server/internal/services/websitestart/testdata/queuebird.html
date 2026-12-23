@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Queuebird | Support queues for two-person teams</title>
+    <meta
+      property="og:description"
+      content="Queuebird sorts support email for teams of two. It shows you who has waited longest, and nothing else."
+    />
+    <style>
+      @layer theme {
+        :root {
+          --color-indigo-600: oklch(51.1% .262 276.966);
+          --color-slate-900: oklch(20.8% .042 265.755);
+          --color-red-500: oklch(63.7% .237 25.331);
+        }
+      }
+      @layer utilities {
+        .bg-indigo-600 {
+          background-color: var(--color-indigo-600);
+        }
+        .text-slate-900 {
+          color: var(--color-slate-900);
+        }
+        .bg-red-500 {
+          background-color: var(--color-red-500);
+        }
+        .font-sans {
+          font-family: "__Inter_36bd41", "__Inter_Fallback_36bd41";
+        }
+        .text-white {
+          color: #fff;
+        }
+      }
+    </style>
+  </head>
+  <body class="font-sans text-slate-900">
+    <header>
+      <a href="/" aria-label="Queuebird"
+        ><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+          <path d="M4 12h16" stroke="#4f39f6" stroke-width="3" />
+          <circle cx="12" cy="12" r="4" fill="#4f39f6" /></svg
+      ></a>
+    </header>
+    <div class="hero">
+      <h1>See who has waited longest</h1>
+      <div>
+        Queuebird sorts support email for teams of two. It shows you who has waited longest, and
+        nothing else.
+      </div>
+      <button class="bg-indigo-600 text-white">Connect your inbox</button>
+      <a class="bg-indigo-600 text-white" href="/start">Start with one inbox today</a>
+    </div>
+    <section>
+      <h2>No dashboards</h2>
+      <div>
+        We removed the charts because two people who share a desk already know how the week is
+        going.
+      </div>
+      <div>
+        Answered mail leaves the queue. Unanswered mail moves up. The oldest message always sits at
+        the top of the screen.
+      </div>
+    </section>
+  </body>
+</html>

@@ -2,16 +2,9 @@ import type { components } from '#lib/api/types.js';
 import { m } from '#lib/paraglide/messages.js';
 
 type SettingDefinition = components['schemas']['SettingDefinition'];
-type MessageFunction = () => string;
 
-function asGeneratedMessageRegistry<Module extends object>(module: Module) {
-	// SAFETY: Paraglide generates callable exports. Destination setting message keys identify the
-	// zero-input publishing-setting subset, but arrive as server metadata rather than static keys.
-	return module as Module & Record<string, MessageFunction | undefined>;
-}
-
-const messageRegistry = asGeneratedMessageRegistry(m);
-
+// Name each message. Looking one up in `m` by key puts every message of the app, in every language,
+// into the pages that call this.
 export function settingLabel(setting: SettingDefinition): string {
 	switch (setting.message_key) {
 		case 'publishing.setting.paid.partnership':
@@ -22,6 +15,12 @@ export function settingLabel(setting: SettingDefinition): string {
 			return m.publishing_setting_localizations();
 		case 'publishing.setting.caption.tracks':
 			return m.publishing_setting_caption_tracks();
+		case 'publishing.setting.first.comment':
+			return m.publishing_setting_first_comment();
+		case 'publishing.setting.link.title':
+			return m.publishing_setting_link_title();
+		case 'publishing.setting.link.description':
+			return m.publishing_setting_link_description();
 		case 'publishing.setting.channel.id':
 			return m.accounts_fediverse_channel();
 		case 'publishing.setting.category.id':
@@ -30,9 +29,9 @@ export function settingLabel(setting: SettingDefinition): string {
 			return m.common_description();
 		case 'publishing.setting.tags':
 			return m.common_tags();
+		default:
+			return setting.label;
 	}
-	const messageKey = setting.message_key.replaceAll('.', '_');
-	return messageRegistry[messageKey]?.() ?? setting.label;
 }
 
 function staticAudienceLabel(setting: SettingDefinition, option: string): string | undefined {

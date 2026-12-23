@@ -132,20 +132,41 @@
 					document.body.replaceChildren(main);
 					retry.focus();
 				};
+				// A dropped download is usually over in a moment, so the page tries again by
+				// itself twice. The count outlives the reload and clears once the app starts.
+				const triesKey = 'openpost:startup-tries';
+				let settled = false;
 				const onFailure = (event) => {
 					const message = event.reason?.message;
-					if (typeof message !== 'string') return;
+					if (typeof message !== 'string' || settled) return;
 					if (
-						message.includes('/_app/immutable/entry/') ||
-						message.includes('Importing a module script failed')
-					) {
-						show();
+						!message.includes('/_app/immutable/entry/') &&
+						!message.includes('Importing a module script failed')
+					)
+						return;
+					settled = true;
+					try {
+						const tries = Number(sessionStorage.getItem(triesKey)) || 0;
+						if (navigator.onLine && tries < 2) {
+							sessionStorage.setItem(triesKey, String(tries + 1));
+							setTimeout(() => location.reload(), 300 + tries * 1200);
+							return;
+						}
+						sessionStorage.removeItem(triesKey);
+					} catch {
+						// Without storage a reload could repeat forever, so the person decides.
 					}
+					show();
 				};
 				window.addEventListener('unhandledrejection', onFailure);
 				window.openPostStartup = {
 					show,
-					disconnect: () => window.removeEventListener('unhandledrejection', onFailure)
+					disconnect: () => {
+						window.removeEventListener('unhandledrejection', onFailure);
+						try {
+							sessionStorage.removeItem(triesKey);
+						} catch {}
+					}
 				};
 			}
 		</script>

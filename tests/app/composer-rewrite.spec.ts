@@ -35,7 +35,8 @@ test("rewrites a paragraph in place, keeps it as one undo step and puts it back"
   await editor.fill(before);
   await expect(page).toHaveURL(/\/publications\//);
   await editor.press("ControlOrMeta+End");
-  await editor.press("ControlOrMeta+j");
+  // The test browser reports Windows, whose shortcuts use Control.
+  await editor.press("Control+j");
   await expect(bar.getByRole("button", { name: "Shorter", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect.poll(() => asked.length).toBe(1);
@@ -57,7 +58,7 @@ test("rewrites a paragraph in place, keeps it as one undo step and puts it back"
   await expectPostText(editor, before);
 
   await editor.press("ControlOrMeta+End");
-  await editor.press("ControlOrMeta+j");
+  await editor.press("Control+j");
   await page.keyboard.press("Enter");
   await expect.poll(() => asked.length).toBe(2);
   answer();

@@ -14613,6 +14613,7 @@ export interface components {
             last_synced_at?: string;
             performance: components["schemas"]["AccountPerformance"][] | null;
             period_totals: components["schemas"]["PeriodTotals"];
+            posting_times: components["schemas"]["PostingTimes"];
             posts: components["schemas"]["TimelinePost"][] | null;
             publication_next_cursor?: string;
             /** Format: int64 */
@@ -14820,6 +14821,17 @@ export interface components {
             cid: string;
             uri: string;
         };
+        PostingDay: {
+            /** Format: double */
+            of_usual: number;
+            /** Format: int64 */
+            posts: number;
+            /**
+             * Format: int64
+             * @description Workspace-local day, 0=Sunday to 6=Saturday
+             */
+            weekday: number;
+        };
         PostingScheduleResponse: {
             /**
              * Format: uri
@@ -14867,6 +14879,49 @@ export interface components {
             utc_minute: number;
             /** @description Workspace ID */
             workspace_id: string;
+        };
+        PostingTime: {
+            /**
+             * Format: int64
+             * @description Workspace-local hour
+             */
+            hour: number;
+            /**
+             * Format: double
+             * @description Median of each post's result divided by what its account usually gets. 1 is the usual result.
+             */
+            of_usual: number;
+            /**
+             * Format: int64
+             * @description Comparable posts published in this hour
+             */
+            posts: number;
+            /**
+             * Format: int64
+             * @description Median result of those posts, adding each post's destinations together
+             */
+            typical: number;
+            /**
+             * Format: int64
+             * @description Workspace-local day, 0=Sunday to 6=Saturday
+             */
+            weekday: number;
+        };
+        PostingTimes: {
+            /** @description Weekdays with enough posts to compare, best first */
+            days: components["schemas"]["PostingDay"][] | null;
+            /**
+             * Format: int64
+             * @description Posts in the range that can be compared with their account's usual result
+             */
+            posts: number;
+            /**
+             * Format: int64
+             * @description Comparable posts needed before times are returned
+             */
+            required: number;
+            /** @description Hours with at least one comparable post. Empty when there are too few posts. */
+            times: components["schemas"]["PostingTime"][] | null;
         };
         Preference: {
             /**

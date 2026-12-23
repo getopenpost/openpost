@@ -165,6 +165,7 @@ type Overview struct {
 	Trends              TrendSeries           `json:"trends"`
 	PeriodTotals        PeriodTotals          `json:"period_totals"`
 	Posts               []TimelinePost        `json:"posts"`
+	PostingTimes        PostingTimes          `json:"posting_times"`
 	Publications        []PublicationOverview `json:"publications"`
 	Content             []ContentOverview     `json:"content"`
 	// ContentMetricKeys covers the complete filtered population, independent of pagination.
@@ -311,9 +312,12 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	// Account recovery notices use sync status, including YouTube connection failures.
 	result.Takeaways = buildTakeaways(insightContent, selectedAccounts)
 	result.Highlights = buildHighlights(comparableContent, options.Sort)
-	if err := s.addUsualResults(ctx, workspaceID, result.Highlights, options.Sort, end, accountByID, now); err != nil {
+	usualPopulation, err := s.loadUsualPopulation(ctx, workspaceID, comparableContent, end, accountByID, now)
+	if err != nil {
 		return Overview{}, err
 	}
+	addUsualResults(result.Highlights, usualPopulation, options.Sort)
+	result.PostingTimes = buildPostingTimes(comparableContent, usualPopulation, options.Sort, location)
 	result.ContentMetricKeys = measuredContentMetrics(allContent)
 	result.ContentTotal = len(allContent)
 	result.PublicationTotal = uniquePublicationCount(allContent)

@@ -17,8 +17,11 @@
 	import { page } from '$app/state';
 	import {
 		accountDays,
+		audienceByNetwork,
 		chartRange,
 		dailyValues,
+		networkProfiles,
+		profileAxes,
 		type AnalyticsMeasure
 	} from '#lib/analytics-chart.ts';
 	import { client } from '#lib/api/client.ts';
@@ -55,10 +58,14 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
+	import Audience from './audience.svelte';
 	import BestPosts from './best-posts.svelte';
 	import ExportMenu from './export-menu.svelte';
-	import Headline from './headline.svelte';
+	import DayChart from './day-chart.svelte';
+	import MeasureCards from './measure-cards.svelte';
+	import NetworkProfile from './network-profile.svelte';
 	import Networks from './networks.svelte';
+	import PostingTimes from './posting-times.svelte';
 
 	type AnalyticsOverview = components['schemas']['Overview'];
 	type AnalyticsAccount = components['schemas']['AccountOverview'];
@@ -218,10 +225,36 @@
 				? 'all-time'
 				: `last-${rangeDays}-days`
 	);
-	const days = $derived(
-		dailyValues(measure, overview?.trends, overview?.follower_series, (date) => date)
-	);
-	const accountValues = $derived(accountDays(measure, overview?.trends, scopedAccounts, days));
+	const axisDate = new Intl.DateTimeFormat(getLocaleTag(), {
+		month: 'short',
+		day: 'numeric',
+		timeZone: 'UTC'
+	});
+	const daysOf = (key: AnalyticsMeasure) =>
+		dailyValues(key, overview?.trends, overview?.follower_series, (date) =>
+			axisDate.format(new Date(`${date}T00:00:00Z`))
+		);
+	const days = $derived(daysOf(measure));
+	const valuesOf = (key: AnalyticsMeasure, on = daysOf(key)) =>
+		accountDays(key, overview?.trends, scopedAccounts, on);
+	const accountValues = $derived(valuesOf(measure, days));
+	const audience = $derived(audienceByNetwork(scopedAccounts, m.analytics_other_networks()));
+	/** A shape needs three sides, so a network with fewer numbers cannot be compared. */
+	const profiles = $derived.by(() => {
+		const measured = (network: ReturnType<typeof networkProfiles>[number]) =>
+			profileAxes.filter((axis) => network[axis] !== null).length;
+		return networkProfiles(
+			overview?.performance ?? [],
+			valuesOf('visibility'),
+			valuesOf('engagement')
+		)
+			.filter((network) => measured(network) >= 3)
+			.toSorted(
+				(left, right) =>
+					measured(right) - measured(left) ||
+					(right.visibility ?? right.engagement ?? 0) - (left.visibility ?? left.engagement ?? 0)
+			);
+	});
 	const measureLabel = $derived(
 		measure === 'followers'
 			? m.analytics_summary_followers()
@@ -587,10 +620,10 @@
 </script>
 
 <!--
-THESIS: Analytics answers "is it working?" with one number, then shows the posts and networks behind it.
-OWN-WORLD: The number is the headline of its own dithered chart, and scrubbing the chart rewrites it.
-STORY: Read the number, follow a spike to its post, reuse what worked, see which network carried it.
-FIRST VIEWPORT: Three measures, one headline, one full-width chart and the posts that moved it.
+THESIS: Analytics answers "is it working?", then where, when and with what.
+OWN-WORLD: Each measure owns a colour, and choosing its card floods the chart below with it.
+STORY: Read the totals, follow a spike to its post, see what each network is good at, post at a time that works.
+FIRST VIEWPORT: Three measures with their trends, one full-width chart and the posts that moved it.
 FORM: Totals, the previous period, rankings and usual results come from the server over the full range.
 -->
 
@@ -702,7 +735,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 				onAction={retryReads}
 			/>
 		{/if}
-		<div class="space-y-10" aria-busy={loading}>
+		<div class="frame space-y-10" aria-busy={loading}>
 			{#if showAnalyticsDisabledNotice}
 				<InlineNotice tone="warning" message={m.analytics_feature_disabled_notice()}>
 					{#snippet actions()}
@@ -714,15 +747,51 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 			{/if}
 
 			{#if hasMeasurements}
-				<Headline
-					{overview}
-					bind:measure
-					{timezone}
-					{coverage}
-					range={chartDates ? formatDayRange(chartDates.from, chartDates.to) : rangeLabel}
-					filename={`openpost-${measure === 'visibility' ? 'views' : measure}-${chartPeriod}.png`}
-					formatValue={formatNumber}
-				/>
+				<div class="space-y-6">
+					<MeasureCards
+						{overview}
+						bind:measure
+						panelId="analytics-chart"
+						formatValue={formatNumber}
+					/>
+					<div id="analytics-chart" role="tabpanel" aria-labelledby="analytics-tab-{measure}">
+						<DayChart
+							{overview}
+							{days}
+							values={accountValues}
+							{measure}
+							label={measureLabel}
+							{timezone}
+							{coverage}
+							range={chartDates ? formatDayRange(chartDates.from, chartDates.to) : rangeLabel}
+							filename={`openpost-${measure === 'visibility' ? 'views' : measure}-${chartPeriod}.png`}
+							formatValue={formatNumber}
+						/>
+					</div>
+				</div>
+				{#if audience.length > 1 || profiles.length > 1}
+					<div class={['pair', audience.length > 1 && profiles.length > 1 && 'pair-two']}>
+						{#if audience.length > 1}
+							<Audience networks={audience} formatValue={formatNumber} />
+						{/if}
+						{#if profiles.length > 1}
+							<NetworkProfile networks={profiles} formatValue={formatNumber} />
+						{/if}
+					</div>
+				{/if}
+				{#if overview.posting_times && contentItems.length > 0}
+					<PostingTimes
+						times={overview.posting_times}
+						measure={sortMode}
+						workspaceId={currentWorkspaceID}
+						{timezone}
+						weekStart={workspaceCtx.settings.week_start === 0 ? 0 : 1}
+						{canEdit}
+						canPlan={workspaceCtx.currentWorkspace?.role === 'admin'}
+						{loading}
+						formatValue={formatNumber}
+					/>
+				{/if}
 			{:else}
 				<EmptyState
 					themeIconRole="analytics"
@@ -794,6 +863,27 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 </PageContainer>
 
 <style>
+	.pair {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1rem;
+	}
+	/* Sections that hold one picture each sit in a frame, so their edges line up with the cards. */
+	.pair :global(.panel),
+	.frame :global(.panel) {
+		display: flex;
+		min-width: 0;
+		flex-direction: column;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-xl, 0.75rem);
+		background: var(--card);
+		padding: 1.25rem;
+	}
+	@container (min-width: 52rem) {
+		.pair-two {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
 	.results {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);

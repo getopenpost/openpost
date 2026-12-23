@@ -7,6 +7,7 @@
 	import { cssColor, ditherMaskStyle, styleString } from '@openpost/dither/engine';
 	import type { Bloom, DitherColor, DitherMatrix, FillVariant } from '@openpost/dither/engine';
 	import type { Snippet } from 'svelte';
+	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import BloomGroup from './bloom-group.svelte';
 	import { DitherMeasure, round1, svgId, themeFill } from './dither-context.svelte.js';
 	import FillPattern from './fill-pattern.svelte';
@@ -32,6 +33,7 @@
 		icon,
 		pressed,
 		onclick,
+		tab,
 		class: className = '',
 		testId
 	}: {
@@ -58,6 +60,11 @@
 		/** With `onclick`, the card is a toggle button. */
 		pressed?: boolean;
 		onclick?: () => void;
+		/** Attributes that make a row of cards one tab list. Use with `onclick`, in place of `pressed`. */
+		tab?: Pick<
+			HTMLButtonAttributes,
+			'id' | 'aria-selected' | 'aria-controls' | 'tabindex' | 'disabled' | 'onkeydown'
+		>;
 		class?: string;
 		testId?: string;
 	} = $props();
@@ -141,7 +148,9 @@
 </script>
 
 {#snippet body()}
-	<span class="stat-surface" aria-hidden="true"><span style={surface}></span></span>
+	{#if fill !== 'solid'}
+		<span class="stat-surface" aria-hidden="true"><span style={surface}></span></span>
+	{/if}
 	<span class="stat-copy" class:with-trend={hasTrend}>
 		<span class="stat-label">
 			{#if icon}{@render icon()}{/if}
@@ -209,9 +218,11 @@
 		type="button"
 		class="stat-card interactive {className}"
 		style:--stat-color={cssColor(color)}
-		aria-pressed={pressed}
+		role={tab ? 'tab' : undefined}
+		aria-pressed={tab ? undefined : pressed}
 		data-testid={testId}
-		{onclick}>{@render body()}</button
+		{onclick}
+		{...tab}>{@render body()}</button
 	>
 {:else}
 	<div class="stat-card {className}" data-testid={testId}>{@render body()}</div>
@@ -230,6 +241,7 @@
 		background: var(--card);
 		color: var(--card-foreground);
 		text-align: start;
+		container-type: inline-size;
 	}
 	.interactive {
 		cursor: pointer;
@@ -238,7 +250,12 @@
 	.interactive:hover {
 		border-color: color-mix(in oklch, var(--foreground) 22%, var(--border));
 	}
-	.interactive[aria-pressed='true'] {
+	.interactive:disabled {
+		cursor: default;
+		border-color: var(--border);
+	}
+	.interactive[aria-pressed='true'],
+	.interactive[aria-selected='true'] {
 		border-color: var(--stat-color);
 		box-shadow: inset 0 0 0 1px var(--stat-color);
 	}
@@ -253,6 +270,9 @@
 		opacity: 0.6;
 		mask-image: radial-gradient(80% 70% at 100% 0%, black, transparent 75%);
 		pointer-events: none;
+	}
+	:global([dir='rtl']) .stat-surface {
+		transform: scaleX(-1);
 	}
 	.stat-surface > span {
 		position: absolute;
@@ -312,6 +332,44 @@
 	}
 	.muted {
 		color: var(--muted-foreground);
+	}
+	.stat-label > span {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	/* Three across a phone: the number, its change and the trend, without the words around them. */
+	@container (max-width: 11rem) {
+		.stat-copy,
+		.stat-copy.with-trend {
+			gap: 0.125rem;
+			padding: 0.625rem 0.625rem 0.25rem;
+		}
+		.stat-label {
+			font-size: 0.75rem;
+		}
+		.stat-label :global(svg) {
+			display: none;
+		}
+		.stat-value {
+			font-size: 1.25rem;
+			line-height: 1.5rem;
+		}
+		.stat-delta {
+			margin-top: 0;
+			font-size: 0.75rem;
+		}
+		.stat-delta > .muted {
+			display: none;
+		}
+		.stat-trend {
+			height: 40px;
+		}
+		.stat-trend svg {
+			top: auto;
+			bottom: 0;
+		}
 	}
 	/* Cards in a row stretch to the tallest; the trend stays on the bottom edge. */
 	.stat-trend {

@@ -19281,6 +19281,10 @@
 					"enabled": {
 						"type": "boolean"
 					},
+					"includes_sender": {
+						"description": "Whether the recipient sees the sender's name, email and workspace",
+						"type": "boolean"
+					},
 					"max_message_characters": {
 						"format": "int64",
 						"type": "integer"
@@ -19301,7 +19305,8 @@
 					"app_version",
 					"max_message_characters",
 					"max_screenshot_bytes",
-					"diagnostic_categories"
+					"diagnostic_categories",
+					"includes_sender"
 				],
 				"type": "object"
 			},
@@ -26809,6 +26814,11 @@
 					"screenshot": {
 						"$ref": "#/components/schemas/Screenshot",
 						"description": "Optional user-approved PNG or JPEG screenshot"
+					},
+					"workspace_id": {
+						"description": "Workspace the sender is in. Its name goes along only when they are a member.",
+						"maxLength": 96,
+						"type": "string"
 					}
 				},
 				"required": ["category", "message"],
@@ -49398,7 +49408,7 @@
 		},
 		"/feedback": {
 			"post": {
-				"description": "Only the message and optional screenshot and diagnostics selected by the user are queued.",
+				"description": "Queues the message and the optional screenshot and diagnostics the user selected. When includes_sender is true in the feedback settings, the recipient also sees the sender's name, email and workspace.",
 				"operationId": "submit-feedback",
 				"requestBody": {
 					"content": {

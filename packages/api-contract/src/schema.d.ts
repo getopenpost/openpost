@@ -3276,7 +3276,7 @@ export interface paths {
         put?: never;
         /**
          * Queue a user-approved feedback report
-         * @description Only the message and optional screenshot and diagnostics selected by the user are queued.
+         * @description Queues the message and the optional screenshot and diagnostics the user selected. When includes_sender is true in the feedback settings, the recipient also sees the sender's name, email and workspace.
          */
         post: operations["submit-feedback"];
         delete?: never;
@@ -16218,6 +16218,8 @@ export interface components {
             app_version: string;
             diagnostic_categories: string[] | null;
             enabled: boolean;
+            /** @description Whether the recipient sees the sender's name, email and workspace */
+            includes_sender: boolean;
             /** Format: int64 */
             max_message_characters: number;
             /** Format: int64 */
@@ -19351,6 +19353,8 @@ export interface components {
             recipient?: string;
             /** @description Optional user-approved PNG or JPEG screenshot */
             screenshot?: components["schemas"]["Screenshot"];
+            /** @description Workspace the sender is in. Its name goes along only when they are a member. */
+            workspace_id?: string;
         };
         SubmitFeedbackOutputBody: {
             /**

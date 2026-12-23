@@ -42,6 +42,7 @@
 	<div class="relative">
 		<Input
 			type={visible ? 'text' : 'password'}
+			data-feedback-redact
 			{id}
 			bind:value
 			{required}

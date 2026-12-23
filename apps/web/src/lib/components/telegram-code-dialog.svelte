@@ -96,7 +96,9 @@
 					class="ph-no-capture flex min-w-0 items-center justify-between gap-2 rounded-md border p-3"
 				>
 					<div class="min-w-0 space-y-1">
-						<code class="font-medium break-all select-all" dir="ltr">{challenge.code}</code>
+						<code class="font-medium break-all select-all" dir="ltr" data-feedback-redact
+							>{challenge.code}</code
+						>
 						<p class="text-xs text-muted-foreground">
 							{m.accounts_telegram_expires()}
 							<time datetime={challenge.expires_at}>{formatClockTime(expiry)}</time>

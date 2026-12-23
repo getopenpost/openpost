@@ -20,7 +20,7 @@ const receiverURL = "https://app.openpo.st/api/v1/feedback/ingest"
 
 type openPostDestination struct{ client *http.Client }
 
-// RelayReport excludes instance-local account IDs, job metadata and routing.
+// RelayReport excludes the sender, their workspace, job metadata and routing.
 type RelayReport struct {
 	Category    string       `json:"category" enum:"bug,idea,question"`
 	Message     string       `json:"message" minLength:"1" maxLength:"4000"`

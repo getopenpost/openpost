@@ -26,6 +26,7 @@
 	} from '#lib/feedback-capture.ts';
 	import { isFeedbackShortcut } from '#lib/shortcuts.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -196,6 +197,8 @@
 				recipient: config.recipient,
 				message: message.trim()
 			};
+			const workspaceID = workspaceCtx.currentWorkspace?.id;
+			if (config.includes_sender && workspaceID) body.workspace_id = workspaceID;
 			if (encodedScreenshot) {
 				body.screenshot = { mime_type: 'image/jpeg', data: encodedScreenshot };
 			}
@@ -258,7 +261,9 @@
 			<Dialog.Title>{m.feedback_open()}</Dialog.Title>
 			{#if config?.enabled && config.recipient && !sentTo}
 				<Dialog.Description class="wrap-anywhere">
-					{m.feedback_recipient({ recipient: config.recipient })}
+					{config.includes_sender
+						? m.feedback_recipient_with_sender({ recipient: config.recipient })
+						: m.feedback_recipient({ recipient: config.recipient })}
 				</Dialog.Description>
 			{/if}
 		</Dialog.Header>

@@ -3,6 +3,7 @@ package feedback
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/jobregistry"
+	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
 )
 
@@ -68,6 +70,7 @@ type PublicConfig struct {
 	MaxMessageCharacters int      `json:"max_message_characters"`
 	MaxScreenshotBytes   int      `json:"max_screenshot_bytes"`
 	DiagnosticCategories []string `json:"diagnostic_categories"`
+	IncludesSender       bool     `json:"includes_sender" doc:"Whether the recipient sees the sender's name, email and workspace"`
 }
 
 type Viewport struct {
@@ -110,10 +113,18 @@ type Report struct {
 	Category    string       `json:"category"`
 	Message     string       `json:"message"`
 	UserID      string       `json:"user_id"`
+	WorkspaceID string       `json:"workspace_id,omitempty"`
 	AppVersion  string       `json:"app_version"`
 	Diagnostics *Diagnostics `json:"diagnostics,omitempty"`
 	Screenshot  *Screenshot  `json:"screenshot,omitempty"`
 	CreatedAt   string       `json:"created_at"`
+
+	// Read when the report is delivered, so queued jobs hold no name or email.
+	sender sender
+}
+
+type sender struct {
+	name, email, workspace string
 }
 
 type Destination interface {
@@ -204,6 +215,7 @@ func (s *Service) PublicConfig() PublicConfig {
 		MaxMessageCharacters: maxMessageRunes,
 		MaxScreenshotBytes:   maxScreenshotBytes,
 		DiagnosticCategories: diagnosticCategories(),
+		IncludesSender:       s.config.Enabled && !s.toOpenPost,
 	}
 }
 
@@ -225,6 +237,7 @@ func (s *Service) Enqueue(ctx context.Context, report Report) (string, error) {
 	report.ToOpenPost = s.toOpenPost
 	if report.ToOpenPost {
 		report.UserID = ""
+		report.WorkspaceID = ""
 	}
 	report.CreatedAt = time.Now().UTC().Format(time.RFC3339)
 	if err := SanitizeReport(&report); err != nil {
@@ -259,7 +272,45 @@ func (s *Service) HandleDeliveryJob(ctx context.Context, payload string) error {
 	}
 	deliverCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
+	sender, err := s.readSender(deliverCtx, report)
+	if err != nil {
+		return err
+	}
+	report.sender = sender
 	return s.destination.Deliver(deliverCtx, report)
+}
+
+// readSender finds who to write back to. The workspace counts only while the
+// person is an active member of it.
+func (s *Service) readSender(ctx context.Context, report Report) (sender, error) {
+	if report.UserID == "" || s.db == nil {
+		return sender{}, nil
+	}
+	user := new(models.User)
+	err := s.db.NewSelect().Model(user).Column("email", "username", "display_name").
+		Where("id = ?", report.UserID).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return sender{}, nil
+	}
+	if err != nil {
+		return sender{}, errors.New("failed to read feedback sender")
+	}
+	found := sender{name: strings.TrimSpace(user.DisplayName), email: user.Email}
+	if found.name == "" {
+		found.name = user.Username
+	}
+	if report.WorkspaceID == "" {
+		return found, nil
+	}
+	err = s.db.NewSelect().Model((*models.Workspace)(nil)).Column("workspace.name").
+		Join("JOIN workspace_members AS member ON member.workspace_id = workspace.id").
+		Where("workspace.id = ? AND member.user_id = ? AND member.status = ?",
+			report.WorkspaceID, report.UserID, models.WorkspaceMemberStatusActive).
+		Scan(ctx, &found.workspace)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return sender{}, errors.New("failed to read feedback workspace")
+	}
+	return found, nil
 }
 
 func SanitizeReport(report *Report) error {
@@ -276,6 +327,7 @@ func SanitizeReport(report *Report) error {
 	}
 	report.Message = sanitizeUserMessage(report.Message)
 	report.UserID = boundedPlainText(report.UserID, 96)
+	report.WorkspaceID = boundedPlainText(report.WorkspaceID, 96)
 	report.AppVersion = boundedPlainText(report.AppVersion, 64)
 	if report.Diagnostics != nil {
 		sanitizeDiagnostics(report.Diagnostics)

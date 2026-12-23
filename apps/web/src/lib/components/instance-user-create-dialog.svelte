@@ -136,6 +136,7 @@
 					<Label for="created-account-password">{m.common_password()}</Label>
 					<Input
 						id="created-account-password"
+						data-feedback-redact
 						value={created.password}
 						readonly
 						class="font-mono text-sm"

@@ -42,10 +42,10 @@ export async function renderSourceStoryboard(
 	if (!media.mimeType.startsWith('video/'))
 		throw new EditorAgentOperationError('unsupported', 'Storyboards require a video source');
 	if (args.ranges !== undefined) {
-		if (['start_seconds', 'end_seconds', 'samples', 'times_seconds'].some((name) => name in args))
+		if (['start_seconds', 'end_seconds', 'times_seconds'].some((name) => name in args))
 			throw new EditorAgentOperationError(
 				'invalid_operation',
-				'Use ranges alone, or start_seconds, end_seconds and samples, or times_seconds'
+				'Use ranges, or start_seconds and end_seconds, or times_seconds'
 			);
 		return {
 			media_id: media.id,

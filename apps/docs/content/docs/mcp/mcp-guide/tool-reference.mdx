@@ -1186,7 +1186,7 @@ Access: Read.
 
 ### video_edit
 
-**Edit video in the open browser.** Apply up to 50 edits to the open Video Editor atomically, as one history entry. Each action runs an editor command, \{kind: "captions.style", args: \{...\}\} (list commands and their argument schemas with editor_reference kind command), or an original action kind with target_id and value (kind action). Later actions use earlier results through "$1.id", "$2.itemIds[0]" or a ref name. Exact stable IDs and the expected authored revision are required; commands never fall back to the user's selection. The receipt lists the result of every action and every changed id. Returns structured operation data in the structured result.
+**Edit video in the open browser.** Apply up to 50 edits to the open Video Editor atomically, as one history entry. Each action runs an editor command, \{kind: "captions.style", args: \{...\}\} (list commands and their argument schemas with editor_reference kind command), or an original action kind with target_id and value (kind action). Later actions use earlier results through "$1.id", "$2.itemIds[0]" or a ref name. Name items by their exact stable IDs; commands never fall back to the user's selection. expected_revision is optional and rejects the batch when someone edited since you looked. The receipt lists the result of every action and every changed id. Returns structured operation data in the structured result.
 
 Access: Full.
 
@@ -1220,16 +1220,16 @@ Access: Read.
 
 Access: Read.
 
-| Argument            | Type      | Description                                                                         |
-| ------------------- | --------- | ----------------------------------------------------------------------------------- |
-| `end_frame`         | integer   | Exclusive. Defaults to the end of the active sequence.                              |
-| `expected_revision` | string    | Optional with one open editor.                                                      |
-| `frames`            | integer[] | Exact active-sequence frames to show instead of start_frame, end_frame and samples. |
-| `project_id`        | string    | Optional with one open editor.                                                      |
-| `samples`           | integer   | Frames spread evenly over the range. Use 48 to check a long edit.                   |
-| `session_id`        | string    | Optional with one open editor.                                                      |
-| `start_frame`       | integer   |                                                                                     |
-| `workspace_id`      | string    | Optional with one open editor.                                                      |
+| Argument            | Type      | Description                                                                                   |
+| ------------------- | --------- | --------------------------------------------------------------------------------------------- |
+| `end_frame`         | integer   | Exclusive. Defaults to the end of the active sequence.                                        |
+| `expected_revision` | string    | Optional with one open editor.                                                                |
+| `frames`            | integer[] | A list of exact active-sequence frames to show instead of start_frame, end_frame and samples. |
+| `project_id`        | string    | Optional with one open editor.                                                                |
+| `samples`           | integer   | Frames spread evenly over the range. Use 48 to check a long edit.                             |
+| `session_id`        | string    | Optional with one open editor.                                                                |
+| `start_frame`       | integer   |                                                                                               |
+| `workspace_id`      | string    | Optional with one open editor.                                                                |
 
 ### preview_audio
 

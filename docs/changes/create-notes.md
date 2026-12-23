@@ -1,6 +1,6 @@
 ### Changed
 
-- Create is a wall of notes. Type, paste a link or drop pictures and each note saves behind you. **Write post** turns a note into a post: your accounts at the top, one place to write and one row of tools. Your note and sources sit beside it only when they say something different. **New note** in the command palette (⌥⌘N) saves a thought from any page.
+- Create is a wall of notes. Type, paste a link or drop pictures and each note saves behind you. **Write post** opens a note in the composer with its pictures and your default accounts, so there is one place to write. **New note** in the command palette (⌥⌘N) saves a thought from any page.
 
 ### Fixed
 

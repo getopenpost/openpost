@@ -1,5 +1,12 @@
 import type { components } from '@openpost/api-contract';
-import { openPostQueryKeys, scratchpadKey, type ScratchpadItem } from '@openpost/query-catalog';
+import {
+	openPostQueryKeys,
+	scratchpadKey,
+	workspaceAccountsQueryOptions,
+	workspaceSocialSetsQueryOptions,
+	type ScratchpadItem
+} from '@openpost/query-catalog';
+import { queryAPI } from '#lib/query/api.ts';
 import { client } from '#lib/api/client.ts';
 import { apiProblem } from '#lib/errors.ts';
 import { notesQuery } from '#lib/query/scratchpad.ts';
@@ -135,6 +142,25 @@ export async function createDraft(item: ScratchpadItem, accountIds: string[], ke
 		linked = false;
 	}
 	return { id: post.id, linked };
+}
+/** Starts a post from a note on the default Social Set. The composer takes it from there. */
+export async function startPost(note: ScratchpadItem, key: string) {
+	const { workspace_id } = note;
+	const [sets, accounts] = await Promise.all([
+		queryClient.fetchQuery(workspaceSocialSetsQueryOptions(queryAPI, workspace_id)),
+		queryClient.fetchQuery(workspaceAccountsQueryOptions(queryAPI, workspace_id))
+	]);
+	const usable = new Set(
+		accounts
+			.filter((account) => account.is_active && account.platform !== 'whatsapp')
+			.map((account) => account.id)
+	);
+	const members = sets.find((set) => set.is_default)?.accounts ?? [];
+	return createDraft(
+		{ ...note, draft_text: note.draft_text || note.text },
+		members.map((member) => member.social_account_id).filter((id) => usable.has(id)),
+		key
+	);
 }
 export function removeNote(item: ScratchpadItem) {
 	const { id, workspace_id, revision } = item;

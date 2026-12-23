@@ -16,7 +16,7 @@
 	import { queryClient } from '#lib/query/client.ts';
 	import { notesQuery } from '#lib/query/scratchpad.ts';
 	import { formatWallClockTime } from '#lib/relative-time.ts';
-	import { createDraft } from '#lib/scratchpad/client.ts';
+	import { startPost } from '#lib/scratchpad/client.ts';
 	import { publicationPreviewText } from '#lib/publication-preview.ts';
 	import { headlineLabel } from '../publications/post-time.ts';
 	import { ideas, type Idea } from './ideas.ts';
@@ -62,12 +62,7 @@
 			void goto(resolveAppPath('/ideate'));
 			return '';
 		}
-		const draft = await createDraft(
-			{ ...note, draft_text: note.draft_text || note.text },
-			[],
-			attempt(chosen.key)
-		);
-		return draft.id;
+		return (await startPost(note, attempt(chosen.key))).id;
 	}
 
 	async function write(chosen: Idea) {

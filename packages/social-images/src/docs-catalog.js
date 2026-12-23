@@ -583,6 +583,22 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "guides/today.mdx",
+    "title": "See what today needs",
+    "description": "Follow today's posts, settle what waits for you, and check last week's results on one page.",
+    "route": "/guides/today",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "user-guide"
+    }
+  },
+  {
     "page": "guides/tracked-links.mdx",
     "title": "Track link clicks",
     "description": "See which posts bring people to your site, share a branded short URL, or make a QR code for a flyer.",

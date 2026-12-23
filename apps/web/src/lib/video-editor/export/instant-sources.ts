@@ -22,6 +22,26 @@ export interface InstantProbeOptions {
 	signal?: AbortSignal;
 }
 
+/** What the probe learns beyond the planner's needs, for exports that change copied pictures. */
+export interface ProbedVideoStream extends InstantVideoStream {
+	/** Presentation time of every packet, in decoding order. */
+	packetTimes: readonly number[];
+	/** Bytes of all packets together. */
+	byteLength: number;
+	/** Decoder description bytes (avcC and the like), when the container keeps them. */
+	description: Uint8Array | null;
+}
+
+export interface ProbedSourceInfo extends InstantSourceInfo {
+	video: ProbedVideoStream | null;
+}
+
+function descriptionBytes(description: AllowSharedBufferSource): Uint8Array {
+	return ArrayBuffer.isView(description)
+		? new Uint8Array(description.buffer, description.byteOffset, description.byteLength)
+		: new Uint8Array(description);
+}
+
 /** A stable key for decoder configs: equal keys can share one sample description. */
 export function decoderConfigKey(
 	config: { codec: string; description?: AllowSharedBufferSource } | null
@@ -30,10 +50,7 @@ export function decoderConfigKey(
 	const description = config.description;
 	let bytes = '';
 	if (description) {
-		const view = ArrayBuffer.isView(description)
-			? new Uint8Array(description.buffer, description.byteOffset, description.byteLength)
-			: new Uint8Array(description);
-		for (const byte of view) bytes += byte.toString(16).padStart(2, '0');
+		for (const byte of descriptionBytes(description)) bytes += byte.toString(16).padStart(2, '0');
 	}
 	return `${config.codec}|${bytes}`;
 }
@@ -71,7 +88,7 @@ async function probeVideo(
 	tracks: InputVideoTrack[],
 	track: InputVideoTrack,
 	signal?: AbortSignal
-): Promise<InstantVideoStream | null> {
+): Promise<ProbedVideoStream | null> {
 	const codec = await track.getCodec();
 	const config = await track.getDecoderConfig();
 	if (!codec || !config) return null;
@@ -79,6 +96,7 @@ async function probeVideo(
 	const timestamps: number[] = [];
 	const keyframes: number[] = [];
 	let end = 0;
+	let byteLength = 0;
 	for await (const packet of new EncodedPacketSink(track).packets(undefined, undefined, {
 		metadataOnly: true
 	})) {
@@ -86,6 +104,7 @@ async function probeVideo(
 		timestamps.push(packet.timestamp);
 		if (packet.type === 'key') keyframes.push(packet.timestamp);
 		end = Math.max(end, packet.timestamp + packet.duration);
+		byteLength += packet.byteLength;
 	}
 	if (timestamps.length === 0) return null;
 	const sorted = [...timestamps].sort((left, right) => left - right);
@@ -107,7 +126,10 @@ async function probeVideo(
 		configKey: decoderConfigKey(config),
 		keyframes: keyframes.sort((left, right) => left - right),
 		closedCuts: closedCutPoints(timestamps),
-		duration: end
+		duration: end,
+		packetTimes: timestamps,
+		byteLength,
+		description: config.description ? descriptionBytes(config.description).slice() : null
 	};
 }
 
@@ -134,7 +156,7 @@ export async function probeInstantSourceFile(
 	mediaId: string,
 	source: Source,
 	options: InstantProbeOptions = {}
-): Promise<InstantSourceInfo> {
+): Promise<ProbedSourceInfo> {
 	const input = new Input({ formats: ALL_FORMATS, source });
 	try {
 		const videoTracks = await input.getVideoTracks();
@@ -164,7 +186,7 @@ export async function probeInstantSourceFile(
 	}
 }
 
-const cache = new Map<string, Promise<InstantSourceInfo>>();
+const cache = new Map<string, Promise<ProbedSourceInfo>>();
 
 function cacheKey(media: MediaMetadata): string {
 	return [
@@ -188,7 +210,7 @@ async function mediaSource(media: MediaMetadata, signal?: AbortSignal): Promise<
 export function probeInstantSource(
 	media: MediaMetadata,
 	signal?: AbortSignal
-): Promise<InstantSourceInfo> {
+): Promise<ProbedSourceInfo> {
 	const key = cacheKey(media);
 	const cached = cache.get(key);
 	if (cached) return cached;

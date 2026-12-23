@@ -106,6 +106,42 @@ test.describe("screenshot templates", () => {
     expect(errors).toEqual([]);
   });
 
+  test("a conversation is written from the keyboard and saved work shows its own picture", async ({
+    page,
+  }) => {
+    await openTemplates(page);
+    await page.getByRole("button", { name: "Messages", exact: true }).click();
+    const first = page.getByRole("textbox", { name: "Message 1", exact: true });
+    await expect(first).toBeFocused();
+    await page.keyboard.type("Is the kiln cool?");
+    await page.keyboard.press("Enter");
+    const second = page.getByRole("textbox", { name: "Message 2", exact: true });
+    await expect(second).toBeFocused();
+    await page.keyboard.type("Give it an hour.");
+    await expect(page.getByRole("textbox", { name: "Message 5", exact: true })).toBeVisible();
+    // The reply comes from the other person.
+    await expect(
+      page.locator('[id^="field-"]').nth(1).getByRole("radio", { name: "Alex", exact: true }),
+    ).toBeChecked();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("textbox", { name: "Message 6", exact: true })).toBeVisible();
+    await page.keyboard.press("Backspace");
+    await expect(page.getByRole("textbox", { name: "Message 6", exact: true })).toHaveCount(0);
+    await expect(second).toBeFocused();
+    await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+
+    const rendered = page.waitForRequest(
+      (request) =>
+        request.url().endsWith("/screenshot-templates/previews") &&
+        (request.postData() ?? "").includes("Give it an hour."),
+    );
+    await page.goto("/templates?type=screenshots");
+    await rendered;
+    await expect(
+      page.getByRole("region", { name: "Your designs" }).getByRole("link").first().locator("img"),
+    ).toBeVisible();
+  });
+
   test("composer round trip preserves text and attaches the template export", async ({ page }) => {
     await openTemplates(page);
     await page.goto("/");
@@ -176,9 +212,7 @@ test.describe("screenshot templates", () => {
     await page
       .getByRole("textbox", { name: "Message 1", exact: true })
       .fill("A long conversation. ".repeat(60));
-    await page.getByRole("button", { name: "Appearance", exact: true }).click();
-    await page.getByRole("button", { name: "Image shape", exact: true }).click();
-    await page.getByRole("option", { name: "Square · 1:1", exact: true }).click();
+    await page.getByRole("radio", { name: "Square · 1:1", exact: true }).click();
     await expect(
       page.getByText(
         "This content does not fit the selected shape. Choose Fit content, smaller text, or shorten the content.",
@@ -186,8 +220,7 @@ test.describe("screenshot templates", () => {
       ),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Download", exact: true })).toBeDisabled();
-    await page.getByRole("button", { name: "Image shape", exact: true }).click();
-    await page.getByRole("option", { name: "Fit content", exact: true }).click();
+    await page.getByRole("radio", { name: "Fit content", exact: true }).click();
     await expect(page.getByRole("button", { name: "Download", exact: true })).toBeEnabled();
   });
 
@@ -350,7 +383,7 @@ test.describe("screenshot templates", () => {
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
     await page.reload();
     await expect(caption).toHaveValue("Ship the shared editor", { timeout: 30000 });
-    await expect(page.getByRole("button", { name: "Appearance", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("radiogroup", { name: "Appearance", exact: true })).toHaveCount(0);
     await page.route("**/api/v1/memes/preview", (route) =>
       route.fulfill({
         status: 500,

@@ -108,6 +108,8 @@ export function startMicLevelMeter(
 	const update = () => {
 		if (stopped) return;
 		animationFrame = requestAnimationFrame(update);
+		// A suspended context reads as silence, which is not the same as a quiet microphone.
+		if (context.state !== 'running') return;
 		const now = performance.now();
 		if (now - lastSampleAt < METER_SAMPLE_INTERVAL_MS) return;
 		lastSampleAt = now;
@@ -116,9 +118,14 @@ export function startMicLevelMeter(
 		for (const sample of samples) energy += sample * sample;
 		onLevel(Math.min(1, Math.sqrt(energy / samples.length) * 3));
 	};
+	// Browsers can hold audio back until the first press on a freshly loaded page.
+	const resume = () => void context.resume().catch(() => undefined);
+	resume();
+	globalThis.addEventListener('pointerdown', resume, { once: true });
 	update();
 	return () => {
 		stopped = true;
+		globalThis.removeEventListener('pointerdown', resume);
 		if (animationFrame !== null) cancelAnimationFrame(animationFrame);
 		source.disconnect();
 		analyser.disconnect();

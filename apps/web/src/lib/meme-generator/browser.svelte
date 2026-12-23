@@ -110,6 +110,7 @@
 	});
 
 	onDestroy(() => {
+		clearTimeout(searchTimer);
 		templateController?.abort();
 		suggestionController?.abort();
 		candidatePreviewController?.abort();
@@ -169,7 +170,17 @@
 		}
 	}
 
+	let searchTimer: ReturnType<typeof setTimeout> | undefined;
+	function searchSoon(): void {
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(() => {
+			if (templateSearch.trim() !== searchedFor)
+				void loadTemplates(templateSearch, TEMPLATE_PAGE_SIZE);
+		}, 250);
+	}
+
 	function submitTemplateSearch(event: SubmitEvent): void {
+		clearTimeout(searchTimer);
 		event.preventDefault();
 		void loadTemplates(templateSearch, TEMPLATE_PAGE_SIZE);
 	}
@@ -386,7 +397,7 @@
 			aria-label={m.meme_generator_templates_heading()}
 		>
 			<Tabs.Root bind:value={mode}>
-				<Tabs.List class="grid w-full grid-cols-2">
+				<Tabs.List class="w-full justify-start">
 					<Tabs.Trigger value="ideas">
 						<ThemeIcon role="sparkles" />
 						{m.common_ideas()}
@@ -583,8 +594,8 @@
 				</Tabs.Content>
 
 				<Tabs.Content value="templates" class="mt-4 space-y-4">
-					<form class="flex items-end gap-2" onsubmit={submitTemplateSearch}>
-						<div class="min-w-0 flex-1 space-y-1.5">
+					<form onsubmit={submitTemplateSearch}>
+						<div class="space-y-1.5">
 							<Label for={`${uid}-search`}>{m.common_search_templates()}</Label>
 							<div class="relative">
 								<ThemeIcon
@@ -597,18 +608,10 @@
 									class="ps-9"
 									maxlength={120}
 									placeholder={m.meme_generator_search_placeholder()}
-									disabled={templatesLoading}
+									oninput={searchSoon}
 								/>
 							</div>
 						</div>
-						<Button type="submit" variant="outline" disabled={templatesLoading}>
-							{#if templatesLoading}
-								<ProtectedIcon icon="loading" class="animate-spin motion-reduce:animate-none" />
-							{:else}
-								<ThemeIcon role="search" />
-							{/if}
-							{m.common_search()}
-						</Button>
 					</form>
 
 					{#if templatesError}
@@ -635,7 +638,7 @@
 						{/if}
 					</div>
 
-					{#if templatesLoading}
+					{#if templatesLoading && templates.length === 0}
 						<div class="template-grid" role="status" aria-label={m.common_loading()}>
 							{#each ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'] as key (key)}
 								<div class="overflow-hidden rounded-lg border border-border bg-card p-2">
@@ -645,7 +648,13 @@
 							{/each}
 						</div>
 					{:else if templates.length > 0}
-						<div class="template-grid">
+						<div
+							class={[
+								'template-grid',
+								templatesLoading && 'opacity-60 transition-opacity delay-200'
+							]}
+							aria-busy={templatesLoading}
+						>
 							{#each templates as template (template.id)}
 								<Button
 									multiline

@@ -46,7 +46,9 @@ async function fakePaddle(page: Page, options: { completesOnOpen?: boolean } = {
   );
 }
 
-function paddleState(page: Page): Promise<{ opens: number; price: string }> {
+async function paddleState(page: Page): Promise<{ opens: number; price: string }> {
+  // The checkout page loads Paddle itself, after the order summary shows.
+  await page.waitForFunction(() => Reflect.has(window, "fakePaddle"));
   return page.evaluate(() => {
     const { opens, price } = Reflect.get(window, "fakePaddle");
     return { opens, price };

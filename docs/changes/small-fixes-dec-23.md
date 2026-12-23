@@ -15,3 +15,4 @@
 - Long names keep their beginning when OpenPost is in Arabic.
 - The diagnostics preview in Send feedback no longer slides under the buttons.
 - Search (⌘K) shows only what matches the current words. Changing the words could leave an old post on top, and Enter opened it.
+- In Analytics, "Save as inspiration" works for posts published outside OpenPost.

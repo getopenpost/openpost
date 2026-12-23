@@ -484,17 +484,19 @@
 		}
 	}
 
-	let savingInspirationID = $state('');
+	let savingInspirationKey = $state('');
 
 	/** Keeps the post as Scratchpad inspiration for a follow-up, beside Repurpose. */
 	const saveReference = referenceSaver();
-	async function saveInspiration(item: AnalyticsContent, id: string) {
+	async function saveInspiration(item: AnalyticsContent) {
+		// Posts from outside OpenPost have no rendition, so the reference tells them apart.
+		const key = item.rendition_id || JSON.stringify(item.reference);
 		const requestedWorkspaceID = currentWorkspaceID;
 		const body = postReference(requestedWorkspaceID, item);
 		if (!canEdit || !body) return;
-		savingInspirationID = id;
+		savingInspirationKey = key;
 		try {
-			const note = await saveReference(`analytics:${id}`, body);
+			const note = await saveReference(`analytics:${key}`, body);
 			if (currentWorkspaceID !== requestedWorkspaceID) return;
 			showToast(m.create_follow_saved(), 'success', {
 				actionLabel: m.create_follow_view(),
@@ -506,7 +508,7 @@
 			toastTone = 'error';
 			toastMessage = toUserMessage(cause, m.create_follow_failed());
 		} finally {
-			if (savingInspirationID === id) savingInspirationID = '';
+			if (savingInspirationKey === key) savingInspirationKey = '';
 		}
 	}
 
@@ -566,9 +568,9 @@
 				id: 'inspiration',
 				label: m.scratchpad_save_inspiration(),
 				icon: 'idea',
-				disabled: savingInspirationID === id,
+				disabled: savingInspirationKey === (item.rendition_id || JSON.stringify(item.reference)),
 				reason: m.common_saving(),
-				run: () => void saveInspiration(item, id)
+				run: () => void saveInspiration(item)
 			});
 		if (item.reference.publication_id && id && !item.freshness)
 			entries.push({

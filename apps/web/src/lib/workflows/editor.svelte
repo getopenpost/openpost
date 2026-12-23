@@ -65,6 +65,7 @@
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import * as Tabs from '@openpost/ui/components/tabs';
 	import { Input } from '@openpost/ui/components/input';
+	import { Switch } from '@openpost/ui/components/switch';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import { Label } from '@openpost/ui/components/label';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -74,8 +75,15 @@
 	let {
 		initial,
 		accounts,
-		connections
-	}: { initial: Workflow; accounts: SocialAccount[]; connections: Connection[] } = $props();
+		connections,
+		startInRuns = false
+	}: {
+		initial: Workflow;
+		accounts: SocialAccount[];
+		connections: Connection[];
+		/** Opens on the run history, for links that ask for it. */
+		startInRuns?: boolean;
+	} = $props();
 
 	type ParsedSample = { value: WorkflowData[string]; error: string };
 	let record = $state.raw(untrack(() => initial));
@@ -105,7 +113,9 @@
 		addPort = $state<Port>('after');
 	let dataTab = $state<'input' | 'configure' | 'output'>('configure');
 	let selectedID = $state('source'),
-		panel = $state<'configure' | 'test' | 'runs'>('configure');
+		panel = $state<'configure' | 'test' | 'runs'>(
+			untrack(() => (startInRuns ? 'runs' : 'configure'))
+		);
 	let error = $state(''),
 		busy = $state(false);
 	let positions = $state.raw<CanvasPositions>(
@@ -235,19 +245,14 @@
 		...issues,
 		...readiness.map((item) => ({ node: item.node, field: '', message: item.message }))
 	]);
-	const published = $derived(
-		record.enabled && record.revision === record.published_revision && !dirty && !saving
+	// Pausing counts as one revision of its own, so only a larger gap holds unpublished edits.
+	const unpublishedEdits = $derived(
+		dirty || saving || record.revision - (record.published_revision ?? 0) > (record.enabled ? 0 : 1)
 	);
 	const adminOnlyReason = $derived(canAdmin ? '' : m.tip_admins_only());
 	// Why Publish is off, for its tooltip. Busy and saving are momentary, so they stay silent.
 	const publishBlockedReason = $derived(
-		!canAdmin
-			? m.tip_admins_only()
-			: !doc.name.trim()
-				? m.tip_workflow_name_first()
-				: published
-					? m.workflows_no_unpublished_changes()
-					: ''
+		!canAdmin ? m.tip_admins_only() : !doc.name.trim() ? m.tip_workflow_name_first() : ''
 	);
 	let readinessConfirm = $state<'publish' | 'live' | null>(null);
 	function nodeName(id: string) {
@@ -656,7 +661,7 @@
 					? m.common_saving()
 					: dirty
 						? m.common_unsaved_changes()
-						: record.enabled && record.revision !== record.published_revision
+						: record.published_revision && unpublishedEdits
 							? m.workflows_saved_unpublished()
 							: m.image_editor_saved()}</span
 			>{/if}
@@ -687,19 +692,34 @@
 						busy
 					)}
 				{/if}
-				{#if record.enabled}<Button
-						size="sm"
-						variant="outline"
-						disabled={!canAdmin || busy}
-						onclick={() => action('pause')}>{m.workflows_pause()}</Button
-					>{/if}
-				{@render guardedAction(
-					record.enabled ? m.workflows_publish_changes() : m.workflows_publish(),
-					publishBlockedReason,
-					() => action('publish'),
-					'default',
-					busy || saving
-				)}
+				{#if record.published_revision}
+					<Tip label={adminOnlyReason}>
+						{#snippet trigger(tipProps)}
+							<label
+								{...tipProps}
+								class="flex min-h-8 items-center gap-2 px-1 text-sm [@media(pointer:coarse)]:min-h-11"
+							>
+								<Switch
+									disabled={!canAdmin || busy}
+									aria-label={m.workflows_active()}
+									bind:checked={() => record.enabled, (on) => void action(on ? 'publish' : 'pause')}
+								/>
+								<span class={record.enabled ? '' : 'text-muted-foreground'} aria-hidden="true"
+									>{record.enabled ? m.workflows_active() : m.workflows_paused()}</span
+								>
+							</label>
+						{/snippet}
+					</Tip>
+				{/if}
+				{#if !record.published_revision || unpublishedEdits}
+					{@render guardedAction(
+						record.published_revision ? m.workflows_publish_changes() : m.workflows_publish(),
+						publishBlockedReason,
+						() => action('publish'),
+						'default',
+						busy || saving
+					)}
+				{/if}
 			</div>
 		</div>
 	</header>

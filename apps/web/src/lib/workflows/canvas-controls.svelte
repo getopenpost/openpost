@@ -7,7 +7,8 @@
 	const flow = useSvelteFlow();
 </script>
 
-<Panel position="bottom-left">
+<!-- On phones the run bar takes the bottom edge, so zoom sits above it. -->
+<Panel position="bottom-left" class="max-sm:mb-20!">
 	<div
 		class="inline-flex items-center gap-0.5 rounded-lg border bg-card/95 p-0.5 shadow-xs backdrop-blur-sm"
 		role="group"

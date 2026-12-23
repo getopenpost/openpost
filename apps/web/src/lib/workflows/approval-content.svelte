@@ -69,12 +69,13 @@
 
 <div class="space-y-4">
 	{#if publication.renditions?.length}
-		<h4 class="text-xs font-medium text-muted-foreground">
-			{m.common_destinations()}
-		</h4>
+		{@const several = publication.renditions.length > 1}
+		{#if several}<h4 class="text-xs font-medium text-muted-foreground">
+				{m.common_destinations()}
+			</h4>{/if}
 		{#each publication.renditions as rendition (rendition.id)}
 			{@const account = accounts.find((account) => account.id === rendition.social_account_id)}
-			<article class="space-y-3 border-t pt-3">
+			<article class="space-y-3 {several ? 'border-t pt-3' : ''}">
 				<h5 class="flex items-center gap-2 text-sm font-medium">
 					<SocialAccountAvatar
 						name={rendition.account?.display_name ??

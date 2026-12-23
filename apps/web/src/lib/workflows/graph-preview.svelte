@@ -2,13 +2,27 @@
 	import { workflowGraph, type GraphRun } from './graph';
 	import type { Definition } from './api';
 	import NodeIcon from './node-icon.svelte';
-	let { definition, run }: { definition: Definition; run?: GraphRun } = $props();
-	const NODE_SIZE = 36;
-	const COLUMN_GAP = 58;
+	let {
+		definition,
+		run,
+		compact = false
+	}: {
+		definition: Definition;
+		run?: GraphRun;
+		/** Draws the bare flow for a list row instead of a framed picture. */
+		compact?: boolean;
+	} = $props();
+	const NODE_SIZE = $derived(compact ? 32 : 36);
+	const COLUMN_GAP = $derived(compact ? 44 : 58);
 	let width = $state(240);
 	// Compact previews display structure and status, without validation badges.
 	const graph = $derived(workflowGraph(definition, run, []));
-	const columns = $derived(Math.max(1, Math.floor((width - 32 - NODE_SIZE) / COLUMN_GAP) + 1));
+	const total = $derived(Math.max(...graph.nodes.map((node) => node.x / 300)) + 1);
+	const columns = $derived.by(() => {
+		const fit = Math.floor((width - (compact ? 0 : 32) - NODE_SIZE) / COLUMN_GAP) + 1;
+		// A compact flow gives its last place to the count of hidden steps.
+		return Math.max(1, compact && total > fit ? fit - 1 : fit);
+	});
 	const nodes = $derived(graph.nodes.filter((node) => node.x / 300 < columns));
 	const hiddenCount = $derived(graph.nodes.length - nodes.length);
 	const top = $derived(Math.min(0, ...nodes.map((node) => node.y)));
@@ -16,12 +30,17 @@
 	const graphWidth = $derived(
 		Math.max(0, ...nodes.map((node) => node.x / 300)) * COLUMN_GAP + NODE_SIZE
 	);
-	const left = $derived((width - graphWidth) / 2);
+	const left = $derived(compact ? 0 : (width - graphWidth) / 2);
+	const height = $derived(!compact ? 112 : top === bottom ? NODE_SIZE : 84);
+	const inset = $derived(compact ? 0 : 12);
 	const preview = $derived(
 		nodes.map((node) => ({
 			...node,
 			x: left + (node.x / 300) * COLUMN_GAP,
-			y: top === bottom ? 38 : 12 + ((node.y - top) / (bottom - top)) * 52
+			y:
+				top === bottom
+					? (height - NODE_SIZE) / 2
+					: inset + ((node.y - top) / (bottom - top)) * (height - NODE_SIZE - inset * 2)
 		}))
 	);
 	const edges = $derived(
@@ -35,7 +54,9 @@
 
 <div
 	bind:clientWidth={width}
-	class="relative h-28 w-full overflow-hidden rounded-lg bg-muted/40"
+	class="relative w-full overflow-hidden {compact ? '' : 'rounded-lg bg-muted/40'}"
+	style:height={`${height}px`}
+	dir="ltr"
 	aria-hidden="true"
 >
 	<svg class="h-full w-full">
@@ -51,7 +72,7 @@
 			<g transform={`translate(${node.x} ${node.y})`}>
 				<foreignObject width={NODE_SIZE} height={NODE_SIZE}>
 					<div class="flex h-full items-center justify-center">
-						<NodeIcon icon={node.icon} category={node.category} />
+						<NodeIcon icon={node.icon} category={node.category} size={compact ? 'sm' : 'md'} />
 					</div>
 				</foreignObject>
 				<rect
@@ -63,14 +84,18 @@
 						? 'var(--destructive)'
 						: node.state === 'succeeded'
 							? 'var(--success)'
-							: 'none'}
+							: node.state === 'awaiting_approval'
+								? 'var(--primary)'
+								: 'none'}
 					stroke-width="1.5"
 				/>
 			</g>
 		{/each}
 	</svg>
 	{#if hiddenCount}<span
-			class="absolute end-2 top-2 rounded-md border bg-card px-1.5 py-0.5 text-xs text-muted-foreground"
-			>+{hiddenCount}</span
+			class={compact
+				? 'absolute inset-y-0 flex items-center text-xs text-muted-foreground tabular-nums'
+				: 'absolute end-2 top-2 rounded-md border bg-card px-1.5 py-0.5 text-xs text-muted-foreground'}
+			style:left={compact ? `${graphWidth + 10}px` : undefined}>+{hiddenCount}</span
 		>{/if}
 </div>

@@ -9287,5 +9287,8 @@
 	"settings_plan_change_failed": "Your plan could not be changed.",
 	"settings_plan_changed_yearly": "You are on {plan}, paid yearly",
 	"settings_plan_changed_monthly": "You are on {plan}, paid monthly",
-	"settings_plan_change_balance": "{amount} of credit you already had is used."
+	"settings_plan_change_balance": "{amount} of credit you already had is used.",
+	"checkout_cancel_before": "Cancel before {date} and you pay nothing.",
+	"settings_provider_costs_messages": "X direct messages",
+	"settings_provider_cost_dm_received": "Messages received"
 }

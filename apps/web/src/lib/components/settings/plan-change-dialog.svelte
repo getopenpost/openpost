@@ -137,6 +137,11 @@
 		{#if error}<InlineNotice tone={preview || loading ? 'warning' : 'error'} message={error} />{/if}
 		{#if preview}
 			<Dialog.Description class="space-y-2 text-sm text-foreground" data-testid="plan-change-facts">
+				<span class="block font-medium">
+					{preview.due_now === '0'
+						? m.settings_plan_change_due_nothing()
+						: m.settings_plan_change_due({ amount: money(preview.due_now) })}
+				</span>
 				{#if preview.trialing}
 					<span class="block">
 						{yearly
@@ -144,11 +149,6 @@
 							: m.settings_plan_change_trial_monthly({ date: nextDate, amount: recurring })}
 					</span>
 				{:else}
-					<span class="block font-medium">
-						{preview.due_now === '0'
-							? m.settings_plan_change_due_nothing()
-							: m.settings_plan_change_due({ amount: money(preview.due_now) })}
-					</span>
 					{#if preview.credit_to_balance !== '0'}
 						<span class="block">
 							{m.settings_plan_change_credit({ amount: money(preview.credit_to_balance) })}

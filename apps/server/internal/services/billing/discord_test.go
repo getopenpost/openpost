@@ -159,6 +159,13 @@ func TestEachPlanChangeSendsOneMessage(t *testing.T) {
 	require.NoError(t, channel.event("subscription.created", "sub_1"))
 	channel.take()
 
+	channel.change(func(s *paddle.Subscription) { s.Items[0].Price.ID = "pri_founder_year" }, "subscription.updated")
+	duringTrial := channel.take()
+	require.Len(t, duringTrial, 1)
+	require.Equal(t, "**Owner Example** moved from Solo, monthly. They pay $290 a year from 6 January.", duringTrial[0].Description)
+	channel.change(func(s *paddle.Subscription) { s.Items[0].Price.ID = "pri_founder_month" }, "subscription.updated")
+	channel.take()
+
 	steps := []struct {
 		title  string
 		apply  func(*paddle.Subscription)

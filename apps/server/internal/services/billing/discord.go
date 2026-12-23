@@ -210,7 +210,11 @@ func (s *Service) subscriptionNews(before, after announcedSubscription, stored m
 	case before.Canceling && !after.Canceling:
 		return discordEmbed{Title: "Staying: " + plan, Description: who + " took back the cancellation.", Color: discordGood}
 	default:
-		return discordEmbed{Title: "Plan changed: " + plan, Description: sentences(who+" moved from "+s.planLabel(before.PriceID, "")+".", ifSet(price, "They pay "+price+" now.")), Color: discordNeutral}
+		starts := " now."
+		if status == paddle.SubscriptionStatusTrialing && until != "" {
+			starts = " from " + until + "."
+		}
+		return discordEmbed{Title: "Plan changed: " + plan, Description: sentences(who+" moved from "+s.planLabel(before.PriceID, "")+".", ifSet(price, "They pay "+price+starts)), Color: discordNeutral}
 	}
 }
 

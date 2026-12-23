@@ -49,6 +49,8 @@ test.describe("cookie consent", () => {
 test.describe("telemetry pages", () => {
   for (const path of ["/"]) {
     test(`analytics records a direct visit and reload of ${path}`, async ({ page }) => {
+      // Two full page loads, each followed by a wait for the deferred analytics.
+      test.setTimeout(60_000);
       // PostHog filters automation. Exercise a consenting human visitor while
       // keeping the production bot filter enabled.
       await page.addInitScript(() => {

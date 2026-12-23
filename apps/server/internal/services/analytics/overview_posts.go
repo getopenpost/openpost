@@ -35,6 +35,8 @@ type PeriodTotal struct {
 type PeriodTotals struct {
 	Visibility PeriodTotal `json:"visibility"`
 	Engagement PeriodTotal `json:"engagement"`
+	// Followers is the net change of every account with two readings to compare.
+	Followers *PeriodTotal `json:"followers,omitempty" doc:"Net follower change. Omitted when no account has two readings to compare."`
 }
 
 // TimelinePost is a post published in the range, or an older one whose

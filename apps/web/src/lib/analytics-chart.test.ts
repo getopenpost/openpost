@@ -8,6 +8,7 @@ import {
 	moversOf,
 	networkChart,
 	networkProfiles,
+	networkReading,
 	postsByDay,
 	profileShares
 } from './analytics-chart.ts';
@@ -38,22 +39,61 @@ const trends = {
 };
 
 it('keeps a day between measurements on the axis without calling it a measured zero', () => {
-	expect(dailyValues('visibility', trends, [], String)).toEqual([
+	expect(dailyValues('visibility', trends, String)).toEqual([
 		{ date: first, label: first, value: 60, measured: true },
 		{ date: '2026-03-29', label: '2026-03-29', value: 0, measured: false },
 		{ date: last, label: last, value: 27, measured: true }
 	]);
 });
 
-it('carries the audience over a day without a reading', () => {
-	const followers = [
-		{ date: first, value: 104 },
-		{ date: last, value: 99 }
-	];
-	expect(dailyValues('followers', trends, followers, String).map((day) => day.value)).toEqual([
-		104, 104, 99
+const change = (account_id: string, platform: string, value: number, since?: string) => ({
+	key: account_id,
+	label: account_id,
+	account_id,
+	platform,
+	value,
+	since
+});
+// Nobody read the 29th. Bluesky was last read long before the 30th, X on the 28th.
+const followerTrends = {
+	followers: [
+		{ date: first, value: 3, items: [change('a', 'x', 5), change('b', 'threads', -2)] },
+		{
+			date: last,
+			value: 11,
+			items: [change('a', 'x', 12, first), change('c', 'bluesky', -1, '2026-03-20')]
+		}
+	]
+};
+
+it('keeps a day without a follower reading empty and says what the next change covers', () => {
+	const days = dailyValues('followers', followerTrends, String);
+	expect(days.map(({ value, measured }) => [value, measured])).toEqual([
+		[3, true],
+		[0, false],
+		[11, true]
 	]);
-	expect(dailyValues('followers', undefined, null, String)).toEqual([]);
+	expect(dailyValues('followers', undefined, String)).toEqual([]);
+
+	const reading = (platform: string, from: string, to: string) =>
+		networkReading(followerTrends.followers, platform, ['x', 'threads'], from, to);
+	expect(reading('x', '2026-03-29', '2026-03-29')).toBeNull();
+	expect(reading('x', last, last)).toEqual({ since: first });
+	expect(reading('threads', last, last)).toBeNull();
+	// The named networks leave Bluesky to the rest.
+	expect(reading('', last, last)).toEqual({ since: '2026-03-20' });
+	// A run of days that holds the whole gap has nothing to add.
+	expect(reading('x', first, last)).toEqual({ since: undefined });
+});
+
+it('names the accounts that lost followers beside the ones that gained them', () => {
+	expect(
+		moversOf('followers', followerTrends, first).map(({ key, value }) => [key, value])
+	).toEqual([
+		['a', 5],
+		['b', -2]
+	]);
+	expect(moversOf('followers', followerTrends, last)[0]).toMatchObject({ key: 'a', since: first });
 });
 
 it('names the post behind a day and behind the whole range, adding its networks together', () => {
@@ -66,8 +106,8 @@ it('names the post behind a day and behind the whole range, adding its networks 
 });
 
 it('splits the same total between accounts and leaves unmeasured accounts out', () => {
-	const days = dailyValues('visibility', trends, [], String);
-	const accounts = accountDays('visibility', trends, [], days);
+	const days = dailyValues('visibility', trends, String);
+	const accounts = accountDays('visibility', trends, days);
 	expect([...accounts]).toEqual([
 		['a', [45, 0, 27]],
 		['b', [15, 0, 0]]
@@ -104,28 +144,33 @@ const threeDays = [first, '2026-03-29', last].map((date) => ({
 }));
 const runs = (from: string, to: string) => `${from} to ${to}`;
 
-it('stacks each network, adding results over a run of days and ending an audience on its last', () => {
+it('stacks each network and adds its results over a run of days, losses included', () => {
 	const accounts = new Map([
 		['a', [1, 2, 4]],
 		['b', [10, 20, 40]],
-		['c', [100, 100, 100]]
+		['c', [-100, 100, 100]]
 	]);
 	const platforms = new Map([
 		['a', 'x'],
 		['b', 'x'],
 		['c', 'linkedin']
 	]);
-	const chart = (measure: 'visibility' | 'followers') =>
-		networkChart(measure, threeDays, accounts, (id) => platforms.get(id), 2, runs, 'Other');
-	expect(chart('visibility').series.map(({ platform }) => platform)).toEqual(['linkedin', 'x']);
-	expect(chart('visibility').bars.map(({ label, values }) => [label, values])).toEqual([
-		[`${first} to 2026-03-29`, [200, 33]],
+	const chart = (values: Map<string, number[]>) =>
+		networkChart(
+			threeDays.map((day, index) => ({ ...day, value: index + 1 })),
+			values,
+			(id) => platforms.get(id),
+			{ step: 2, formatRange: runs, otherLabel: 'Other', whole: { label: 'Views', color: 'ink' } }
+		);
+	expect(chart(accounts).series.map(({ platform }) => platform)).toEqual(['linkedin', 'x']);
+	expect(chart(accounts).bars.map(({ label, values }) => [label, values])).toEqual([
+		[`${first} to 2026-03-29`, [0, 33]],
 		[last, [100, 44]]
 	]);
-	expect(chart('followers').bars.map(({ values }) => values)).toEqual([
-		[100, 22],
-		[100, 44]
-	]);
+	// Results that name no account still draw, as one series under the measure's own name.
+	const whole = chart(new Map());
+	expect(whole.series).toEqual([{ platform: '', label: 'Views', color: 'ink' }]);
+	expect(whole.bars.map(({ values }) => values)).toEqual([[3], [3]]);
 });
 
 it('groups small networks under one name without losing anyone', () => {
@@ -133,12 +178,21 @@ it('groups small networks under one name without losing anyone', () => {
 		audienceByNetwork(
 			['x', 'linkedin', 'threads', 'instagram', 'bluesky', 'mastodon', 'tiktok']
 				.slice(0, count)
-				.map((platform, index) => ({ platform, metrics: { followers: 100 - index } })),
+				.map((platform, index) => ({
+					platform,
+					metrics: { followers: 100 - index },
+					follower_delta: index
+				})),
 			'Other'
 		);
 	expect(audience(6).map(({ platform }) => platform)).toContain('mastodon');
 	expect(audience(7)).toHaveLength(6);
-	expect(audience(7).at(-1)).toMatchObject({ label: 'Other', followers: 95 + 94, accounts: 2 });
+	expect(audience(7).at(-1)).toMatchObject({
+		label: 'Other',
+		followers: 95 + 94,
+		gained: 5 + 6,
+		accounts: 2
+	});
 	expect(audienceByNetwork([{ platform: 'x', metrics: {} }], 'Other')).toEqual([]);
 });
 
@@ -168,15 +222,15 @@ it('keeps unmeasured numbers out of a profile instead of calling them zero', () 
 	);
 	// One X account reported views, the other engagement. That is not a rate.
 	expect(x).toMatchObject({ visibility: 1000, engagement: 30, rate: null, growth: 0.1 });
-	expect(bluesky).toMatchObject({ visibility: null, rate: null, growth: 0, followers: 50 });
+	expect(bluesky).toMatchObject({ visibility: null, rate: null, growth: 0, gained: 0 });
 	expect(linkedin).toMatchObject({ rate: 0.1, growth: 0.1 });
 
 	expect(comparableAxes([x!, linkedin!])).toMatchObject({ missing: ['rate'], without: [x] });
 	expect(comparableAxes([bluesky!, linkedin!])).toMatchObject({
-		shared: ['engagement', 'growth', 'followers'],
+		shared: ['engagement', 'gained', 'growth'],
 		without: [bluesky]
 	});
-	expect(profileShares([x!, linkedin!], ['visibility', 'followers'])).toEqual([
+	expect(profileShares([x!, linkedin!], ['visibility', 'gained'])).toEqual([
 		[1, 0.5],
 		[0.5, 1]
 	]);

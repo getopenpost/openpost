@@ -18,6 +18,7 @@
 		type ChartContext,
 		type ChartSeries,
 		type NonEmpty,
+		type ReadoutDetail,
 		type ReadoutRow,
 		type Scale,
 		type ScrubPoint
@@ -47,6 +48,7 @@
 		formatValue,
 		formatTick = formatValue,
 		readout,
+		total,
 		swatch,
 		scrub: scrubKind,
 		pointsAt,
@@ -74,6 +76,8 @@
 		formatValue: (value: number) => string;
 		formatTick?: (value: number) => string;
 		readout?: ((datum: T) => readonly ReadoutRow[]) | undefined;
+		/** The row under the series in the readout and the table. */
+		total?: ((datum: T) => ReadoutDetail['total']) | undefined;
 		swatch: Snippet<[number, DitherColor]>;
 		scrub: 'line' | 'column';
 		pointsAt: (index: number, context: ChartContext) => readonly ScrubPoint[];
@@ -186,8 +190,9 @@
 			value: formatValue(readValue(datum, entry.value))
 		}));
 	const tableRows = $derived(
-		data.map((datum) => ({ label: readLabel(datum, x), values: rowsFor(datum) }))
+		data.map((datum) => ({ label: readLabel(datum, x), total: total?.(datum), values: rowsFor(datum) }))
 	);
+	const totalLabel = $derived(tableRows.find((row) => row.total)?.total?.label);
 	const labels = $derived(series.map((entry) => entry.label));
 
 	const view = $derived.by(() => {
@@ -438,6 +443,12 @@
 								<span class="dither-readout-value">{value.value}</span>
 							</div>
 						{/each}
+						{#if view.activeRow.total}
+							<div class="dither-readout-row total">
+								<span class="dither-readout-name">{view.activeRow.total.label}</span>
+								<span class="dither-readout-value">{view.activeRow.total.value}</span>
+							</div>
+						{/if}
 					</div>
 				{/if}
 			</div>
@@ -479,7 +490,7 @@
 		<p id="{uid}-keys" class="dither-sr-only">{messages.chart_keyboard_help()}</p>
 		<div aria-live="polite" aria-atomic="true" class="dither-sr-only">
 			{scrubbing && view.activeRow
-				? `${view.activeRow.label}: ${view.activeRow.values.map((value) => `${value.label} ${value.value}`).join(', ')}`
+				? `${view.activeRow.label}: ${[...view.activeRow.values, ...(view.activeRow.total ? [view.activeRow.total] : [])].map((value) => `${value.label} ${value.value}`).join(', ')}`
 				: ''}
 		</div>
 	{/if}
@@ -490,6 +501,7 @@
 				<tr>
 					<th scope="col">{messages.chart_category()}</th>
 					{#each series as entry (entry.label)}<th scope="col">{entry.label}</th>{/each}
+					{#if totalLabel}<th scope="col">{totalLabel}</th>{/if}
 				</tr>
 			</thead>
 			<tbody>
@@ -497,6 +509,7 @@
 					<tr>
 						<th scope="row">{row.label}</th>
 						{#each row.values as value (value.label)}<td>{value.value}</td>{/each}
+						{#if totalLabel}<td>{row.total?.value}</td>{/if}
 					</tr>
 				{/each}
 			</tbody>
@@ -508,6 +521,11 @@
 	.cartesian {
 		position: relative;
 		width: 100%;
+	}
+	.dither-readout-row.total {
+		margin-top: 0.25rem;
+		border-top: 1px solid var(--border);
+		padding-top: 0.25rem;
 	}
 	.cartesian-root {
 		position: relative;

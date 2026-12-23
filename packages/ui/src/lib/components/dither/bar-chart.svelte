@@ -10,11 +10,14 @@
 		niceScale,
 		readValue,
 		seriesColor,
+		stackScale,
+		stackSpans,
 		toFormatter,
 		type Accessor,
 		type ChartContext,
 		type ChartSeries,
 		type NonEmpty,
+		type ReadoutDetail,
 		type Scale,
 		type ValueFormat
 	} from './cartesian.js';
@@ -49,6 +52,7 @@
 		animate = false,
 		format,
 		locale,
+		detail,
 		summary: summaryText,
 		ariaLabel,
 		overlay,
@@ -77,6 +81,8 @@
 		animate?: boolean;
 		format?: ValueFormat;
 		locale?: string;
+		/** What the readout says for a datum beyond the plain values. Not for `percent`. */
+		detail?: (datum: T) => ReadoutDetail;
 		/** Screen-reader summary. Default generated from the series and range. */
 		summary?: string;
 		ariaLabel?: string;
@@ -104,12 +110,13 @@
 	const computed = $derived.by(() => {
 		const raw = data.map((datum) => series.map((entry) => readValue(datum, entry.value)));
 		const sums = raw.map((row) => row.reduce((sum, value) => sum + Math.max(0, value), 0));
+		const losses = raw.map((row) => row.reduce((sum, value) => sum + Math.min(0, value), 0));
 		const shown =
 			layout === 'percent'
 				? raw.map((row, index) => row.map((value) => (Math.max(0, value) / (sums[index] || 1)) * 100))
 				: raw;
 		let range: Scale = PERCENT_SCALE;
-		if (layout === 'stacked') range = niceScale(sums);
+		if (layout === 'stacked') range = stackScale(sums, losses);
 		else if (layout === 'grouped') range = niceScale(raw.flat());
 		return { scale: range, totals: sums, values: shown };
 	});
@@ -125,7 +132,15 @@
 	);
 	const readout = $derived(
 		layout !== 'percent'
-			? undefined
+			? detail &&
+				((datum: T) => {
+					const { values } = detail(datum);
+					return series.map((entry, seriesIndex) => ({
+						color: seriesColor(entry.color, seriesIndex, colors),
+						label: entry.label,
+						value: values?.[seriesIndex] ?? formatValue(readValue(datum, entry.value))
+					}));
+				})
 			: (datum: T) => {
 					const index = data.indexOf(datum);
 					return series.map((entry, seriesIndex) => ({
@@ -141,7 +156,7 @@
 		return layout === 'grouped' ? Math.max(...(computed.values[index] ?? [0])) : (computed.totals[index] ?? 0);
 	};
 
-	type Bar = { key: string; seriesIndex: number; x: number; y: number; width: number; height: number };
+	type Bar = { key: string; seriesIndex: number; x: number; y: number; width: number; height: number; loss: boolean };
 
 	const barsAt = (index: number, { band, xAt, yAt }: Pick<ChartContext, 'band' | 'xAt' | 'yAt'>): Bar[] => {
 		const row = computed.values[index] ?? [];
@@ -149,17 +164,15 @@
 		if (stacked) {
 			const width = Math.max(2, Math.round(Math.min(MAX_BAR, band * 0.6)));
 			const left = Math.round(xAt(index) - width / 2);
-			let top = zero;
-			let running = 0;
-			return row.flatMap((value, seriesIndex) => {
-				if (value <= 0) return [];
-				running += value;
-				const next = Math.round(yAt(running));
-				// Every segment above the first leaves a surface gap below it.
-				const bottom = top === zero ? Math.round(zero) : top - GAP;
-				const bar = { height: Math.max(0, bottom - next), key: `${index}-${seriesIndex}`, seriesIndex, width, x: left, y: next };
-				top = next;
-				return bar.height > 0 ? [bar] : [];
+			return stackSpans(row).flatMap(({ from, to }, seriesIndex) => {
+				const loss = to < from;
+				// Every segment past the first leaves a surface gap before it.
+				const near = Math.round(yAt(from)) + (from === 0 ? 0 : loss ? GAP : -GAP);
+				const far = Math.round(yAt(to));
+				const height = loss ? far - near : near - far;
+				return height > 0
+					? [{ height, key: `${index}-${seriesIndex}`, loss, seriesIndex, width, x: left, y: Math.min(near, far) }]
+					: [];
 			});
 		}
 		const count = row.length;
@@ -169,7 +182,7 @@
 		return row.map((value, seriesIndex) => {
 			const end = Math.round(yAt(value));
 			const base = Math.round(zero);
-			return { height: Math.abs(base - end), key: `${index}-${seriesIndex}`, seriesIndex, width, x: left + seriesIndex * (width + GAP), y: Math.min(base, end) };
+			return { height: Math.abs(base - end), key: `${index}-${seriesIndex}`, loss: value < 0, seriesIndex, width, x: left + seriesIndex * (width + GAP), y: Math.min(base, end) };
 		});
 	};
 
@@ -262,7 +275,7 @@
 						/>
 						<rect
 							x={bar.x}
-							y={bar.y}
+							y={bar.loss ? bar.y + bar.height - Math.min(CAP, bar.height) : bar.y}
 							width={bar.width}
 							height={Math.min(CAP, bar.height)}
 							fill={cssColor(context.colorOf(bar.seriesIndex))}
@@ -316,6 +329,7 @@
 	{formatValue}
 	formatTick={layout === 'percent' ? formatPercent : formatValue}
 	{readout}
+	total={detail && layout !== 'percent' ? (datum) => detail(datum).total : undefined}
 	{swatch}
 	scrub="column"
 	pointsAt={(index, context) => barsAt(index, context).map((bar) => ({ seriesIndex: bar.seriesIndex, y: bar.y }))}

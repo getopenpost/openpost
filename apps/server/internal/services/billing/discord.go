@@ -62,6 +62,9 @@ type discordEmbedFooter struct {
 	Text string `json:"text"`
 }
 
+// Paddle creates a customer when someone opens the checkout, before any payment.
+const eventCustomerCreated = "customer.created"
+
 type paddleBillingNotification struct {
 	event          paddleEvent
 	transaction    *paddle.Transaction
@@ -193,6 +196,11 @@ func (s *Service) applyBillingNotificationUser(ctx context.Context, notification
 		notification.name = textutil.FirstNonEmpty(user.DisplayName, user.Username, notification.name)
 		notification.avatarURL = s.publicAvatarURL(user.AvatarURL)
 	}
+	if attempt.PlanID == "" && user != nil && notification.event.EventType == eventCustomerCreated {
+		if notification.checkout, err = s.latestCheckoutAttempt(ctx, user.ID); err != nil {
+			return err
+		}
+	}
 	notification.email = textutil.FirstNonEmpty(notification.email, "Unavailable")
 	notification.name = textutil.FirstNonEmpty(notification.name, "Unavailable")
 	return nil
@@ -231,7 +239,11 @@ func (n paddleBillingNotification) discordPayload() discordWebhookPayload {
 	if n.organization != nil {
 		fields = appendOptionalField(fields, "Organization", n.organization.Name)
 	}
-	embed := discordEmbed{Title: "Paddle " + humanizeBillingEvent(n.event.EventType), Description: "A billing event was received by OpenPost.", Color: n.color, Timestamp: n.event.OccurredAt, Fields: fields, Footer: discordEmbedFooter{Text: "Paddle event " + n.event.EventID}}
+	title, description := "Paddle "+humanizeBillingEvent(n.event.EventType), "A billing event was received by OpenPost."
+	if n.event.EventType == eventCustomerCreated {
+		title, description = "Checkout Opened", "Someone opened the checkout for the first time. They have not paid."
+	}
+	embed := discordEmbed{Title: title, Description: description, Color: n.color, Timestamp: n.event.OccurredAt, Fields: fields, Footer: discordEmbedFooter{Text: "Paddle event " + n.event.EventID}}
 	if n.avatarURL != "" {
 		embed.Thumbnail = &discordEmbedThumbnail{URL: n.avatarURL}
 	}
@@ -275,6 +287,16 @@ func (s *Service) billingNotificationCheckout(ctx context.Context, notification 
 		return attempt, err
 	}
 	return s.checkoutAttemptForSubscription(ctx, notification.subscriptionID)
+}
+
+// latestCheckoutAttempt is the checkout behind a new Paddle customer, whose event names none.
+func (s *Service) latestCheckoutAttempt(ctx context.Context, userID string) (models.BillingCheckoutAttempt, error) {
+	var attempt models.BillingCheckoutAttempt
+	err := s.db.NewSelect().Model(&attempt).Where("provider = ?", ProviderPaddle).Where("user_id = ?", userID).OrderExpr("created_at DESC").Limit(1).Scan(ctx)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return models.BillingCheckoutAttempt{}, fmt.Errorf("loading latest checkout for Discord notification: %w", err)
+	}
+	return attempt, nil
 }
 
 func (s *Service) billingNotificationOrganizationID(ctx context.Context, organizationID, subscriptionID string) (string, error) {

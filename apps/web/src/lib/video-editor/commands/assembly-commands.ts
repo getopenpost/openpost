@@ -371,7 +371,7 @@ const assembleCommand = defineEditorCommand({
 	label: m.video_editor_command_assemble,
 	scope: 'timeline',
 	description:
-		'Build a whole edit from an ordered list of segments in one step: clips cut from sources (in + seconds) or slates, each with an optional preview (the opening of the clip shown first in black and white with its own countdown), timer, text and transition, plus music that repeats until its range is full. Named segments become chapters. All problems are reported together and nothing changes until the list is valid.',
+		'Build a whole edit from an ordered list of segments in one step: clips cut from sources (in + seconds) or slates, each with an optional preview (the opening of the clip shown first in black and white with its own countdown), timer, text and transition, plus music that repeats until its range is full. Named segments become chapters. The reply lists every segment with its start, and clipSound says whether the recordings themselves are heard. All problems are reported together and nothing changes until the list is valid.',
 	args: assembleArgs,
 	enabled: (_ctx, args) =>
 		args.mode === 'replace' ||

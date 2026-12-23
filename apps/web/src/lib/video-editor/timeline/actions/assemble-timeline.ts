@@ -107,6 +107,8 @@ export interface AssemblyPlan {
 export interface AssemblyReceipt {
 	durationSeconds: number;
 	segments: { name: string; start: number; seconds: number; clip: string }[];
+	/** Whether the sound of the clips themselves is heard next to the music and beeps. */
+	clipSound: 'off' | 'on' | 'in some clips';
 	warnings: string[];
 }
 
@@ -420,9 +422,16 @@ export function assembleTimeline(plan: AssemblyPlan): AssemblyReceipt {
 				seconds: segment.seconds,
 				clip: clips[index]!.clip.id
 			})),
+			clipSound: clipSoundOf(plan.segments),
 			warnings
 		};
 	});
+}
+
+function clipSoundOf(segments: readonly AssemblySegment[]): AssemblyReceipt['clipSound'] {
+	const heard = segments.flatMap(({ source, sound }) => ('media' in source ? [sound > 0] : []));
+	if (!heard.includes(true)) return 'off';
+	return heard.includes(false) ? 'in some clips' : 'on';
 }
 
 /** Plays the songs in order, repeating the list until the range is full. */

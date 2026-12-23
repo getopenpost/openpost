@@ -21,6 +21,7 @@ const service = createProjectPosterService({
 		// SAFETY: the editor only requests posters for complete projects.
 		const renderer = new TimelineFrameRenderer(source as Project, size);
 		try {
+			renderer.expectUntil(frame);
 			await renderer.render(frame);
 			return await renderer.canvas.convertToBlob({
 				type: 'image/jpeg',

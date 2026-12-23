@@ -3,6 +3,8 @@ import type { VideoSample, VideoSampleSink, VideoSinkDecoderOptions } from 'medi
 
 type HardwareAcceleration = NonNullable<VideoSinkDecoderOptions['hardwareAcceleration']>;
 type SampleSink = Pick<VideoSampleSink, 'samples' | 'samplesAtTimestamps'>;
+/** Asked again when decoding has to start over. */
+type UpcomingTimes = () => Iterable<number>;
 
 interface RenderedVideoFrame {
 	source: VideoFrame;
@@ -10,12 +12,26 @@ interface RenderedVideoFrame {
 	height: number;
 	referenceSize: { width: number; height: number };
 	timestamp: number;
+	/** Known to have no see-through parts. */
+	opaque: boolean;
+	/** Quarters clockwise the frame still has to be turned. Only on decoded frames. */
+	turns?: number;
 }
 
 // Scrubbing across a gap should seek, not decode every skipped frame.
 const MAX_SEQUENTIAL_DECODE_SECONDS = 1;
 const REVERSE_CACHE_BYTES = 64 * 1024 * 1024;
 const MAX_REVERSE_CACHE_FRAMES = 30;
+/** Clips that share a decoder work out the same time with different rounding. */
+const SAME_TIME = 1e-7;
+const OPAQUE_FORMATS: ReadonlySet<string | null> = new Set([
+	'I420',
+	'I420P10',
+	'I420P12',
+	'I422',
+	'I444',
+	'NV12'
+]);
 
 interface DecoderOptions {
 	width: number;
@@ -54,11 +70,14 @@ export class ResilientVideoFrameDecoder {
 	private sink: SampleSink;
 	private software = false;
 	private stream: ReturnType<VideoSampleSink['samples']> | null = null;
+	/** The last time the stream has a frame for. */
+	private streamEnd = -Infinity;
 	private current: VideoSample | null = null;
 	private next: VideoSample | null = null;
 	private rendered: RenderedVideoFrame | null = null;
+	private decoded: RenderedVideoFrame | null = null;
 	private lastTimestamp = -Infinity;
-	private ended = false;
+	private reading: Promise<unknown> = Promise.resolve();
 	private readonly reverseFrames = new Map<number, RenderedVideoFrame | null>();
 	private reverseStream: ReturnType<VideoSampleSink['samplesAtTimestamps']> | null = null;
 	private readonly reverseCapacity: number;
@@ -83,31 +102,37 @@ export class ResilientVideoFrameDecoder {
 		this.sink = createSink('no-preference');
 	}
 
-	/** The returned frame is borrowed until the next read or disposal. Upcoming times bound reverse prefetch. */
+	/**
+	 * The returned frame is borrowed until the next read or disposal. `upcoming` gives the times that
+	 * will be read next: nothing after them is decoded. `asDecoded` gives the decoder's own frame
+	 * at its own size, not turned, together with the size it would be drawn from otherwise.
+	 * Reversed clips do not have it.
+	 */
 	async getFrame(
 		timestamp: number,
-		upcomingTimestamps: Iterable<number> = []
+		upcoming: UpcomingTimes = () => [],
+		asDecoded = false
 	): Promise<RenderedVideoFrame | null> {
-		const reverseTimestamps = [timestamp];
-		if (this.reverseCapacity > 0 && !this.reverseFrames.has(timestamp)) {
-			for (const upcoming of upcomingTimestamps) {
-				if (
-					reverseTimestamps.length >= this.reverseCapacity ||
-					Math.abs(upcoming - timestamp) > MAX_SEQUENTIAL_DECODE_SECONDS
-				)
-					break;
-				reverseTimestamps.push(upcoming);
-			}
-		}
+		// Clips that share a decoder can ask at once.
+		const result = this.reading.then(() => this.readWithRetry(timestamp, upcoming, asDecoded));
+		this.reading = result.catch(() => undefined);
+		return result;
+	}
+
+	private async readWithRetry(
+		timestamp: number,
+		upcoming: UpcomingTimes,
+		asDecoded: boolean
+	): Promise<RenderedVideoFrame | null> {
 		const finishProfile = startProfileSpan('Video decode', 'Frame');
 		try {
-			return await this.read(timestamp, reverseTimestamps);
+			return await this.read(timestamp, upcoming, asDecoded);
 		} catch (error) {
 			if (this.software || !isWebCodecsDecodingError(error)) throw error;
 			await this.reset();
 			this.software = true;
 			this.sink = this.createSink('prefer-software');
-			return await this.read(timestamp, reverseTimestamps);
+			return await this.read(timestamp, upcoming, asDecoded);
 		} finally {
 			finishProfile?.();
 		}
@@ -115,44 +140,68 @@ export class ResilientVideoFrameDecoder {
 
 	private async read(
 		timestamp: number,
-		reverseTimestamps: readonly number[]
+		upcoming: UpcomingTimes,
+		asDecoded: boolean
 	): Promise<RenderedVideoFrame | null> {
-		if (this.reverseCapacity > 0) return this.readReverse(timestamp, reverseTimestamps);
-		if (
-			timestamp < this.lastTimestamp ||
-			timestamp - this.lastTimestamp > MAX_SEQUENTIAL_DECODE_SECONDS
-		) {
-			await this.reset();
-		}
-		this.lastTimestamp = timestamp;
-		this.stream ??= this.sink.samples(timestamp);
-		while (!this.ended) {
-			if (!this.next) {
-				const result = await this.stream.next();
-				this.ended = result.done === true;
-				this.next = result.value ?? null;
-			}
-			if (!this.next || this.next.timestamp > timestamp + 1e-10) break;
-			this.current?.close();
-			this.rendered?.source.close();
-			this.rendered = null;
-			this.current = this.next;
-			this.next = null;
-		}
+		if (this.reverseCapacity > 0) return this.readReverse(timestamp, upcoming);
+		if (!this.stream || Math.abs(timestamp - this.lastTimestamp) > SAME_TIME)
+			await this.advance(timestamp, upcoming);
 		if (!this.current) return null;
+		if (asDecoded) {
+			this.decoded ??= {
+				...this.drawnSize(this.current),
+				source: this.current.toVideoFrame(),
+				turns: this.current.rotation / 90
+			};
+			return this.decoded;
+		}
 		this.rendered ??= await this.renderSample(this.current);
 		return this.rendered;
 	}
 
+	private async advance(timestamp: number, upcoming: UpcomingTimes): Promise<void> {
+		if (
+			timestamp < this.lastTimestamp ||
+			timestamp - this.lastTimestamp > MAX_SEQUENTIAL_DECODE_SECONDS ||
+			timestamp > this.streamEnd + SAME_TIME
+		)
+			await this.reset();
+		this.lastTimestamp = timestamp;
+		if (!this.stream) {
+			this.streamEnd = timestamp;
+			for (const next of upcoming()) this.streamEnd = Math.max(this.streamEnd, next);
+			// In file order. Asking for each time makes some containers read a large part of the file
+			// again for every frame.
+			this.stream = this.sink.samples(timestamp, this.streamEnd + 2 * SAME_TIME);
+		}
+		while (true) {
+			this.next ??= (await this.stream.next()).value ?? null;
+			if (!this.next || this.next.timestamp > timestamp + SAME_TIME) return;
+			this.closeRendered();
+			this.current?.close();
+			this.current = this.next;
+			this.next = null;
+		}
+	}
+
 	private async readReverse(
 		timestamp: number,
-		requestedTimestamps: readonly number[]
+		upcoming: UpcomingTimes
 	): Promise<RenderedVideoFrame | null> {
 		if (this.reverseFrames.has(timestamp)) return this.reverseFrames.get(timestamp)!;
 		await this.reset();
+		const requested = [timestamp];
+		for (const next of upcoming()) {
+			if (
+				requested.length >= this.reverseCapacity ||
+				Math.abs(next - timestamp) > MAX_SEQUENTIAL_DECODE_SECONDS
+			)
+				break;
+			requested.push(next);
+		}
 		// Sorting lets the decoder visit each packet once. Cache by requested time, because
 		// variable frame rates and speed ramps need not land on source frame boundaries.
-		const timestamps = [...new Set(requestedTimestamps)].sort((a, b) => a - b);
+		const timestamps = [...new Set(requested)].sort((a, b) => a - b);
 		const stream = this.sink.samplesAtTimestamps(timestamps);
 		this.reverseStream = stream;
 		try {
@@ -174,7 +223,14 @@ export class ResilientVideoFrameDecoder {
 		return this.reverseFrames.get(timestamp) ?? null;
 	}
 
-	private async renderSample(sample: VideoSample): Promise<RenderedVideoFrame> {
+	private closeRendered(): void {
+		this.rendered?.source.close();
+		this.decoded?.source.close();
+		this.rendered = null;
+		this.decoded = null;
+	}
+
+	private drawnSize(sample: VideoSample): Omit<RenderedVideoFrame, 'source'> {
 		// Decode a bounded source image, not a project-sized letterboxed canvas. The compositor
 		// owns placement and crop; padding here would be stretched into the clip's transform.
 		const scale = this.options.preserveSource
@@ -187,12 +243,21 @@ export class ResilientVideoFrameDecoder {
 		const width = Math.max(1, Math.round(sample.displayWidth * scale));
 		const height = Math.max(1, Math.round(sample.displayHeight * scale));
 		return {
-			source:
-				this.unscaledFrame(sample, width, height) ?? (await scaledFrame(sample, width, height)),
 			width,
 			height,
 			referenceSize: { width: sample.displayWidth, height: sample.displayHeight },
-			timestamp: sample.timestamp
+			timestamp: sample.timestamp,
+			opaque: OPAQUE_FORMATS.has(sample.format)
+		};
+	}
+
+	private async renderSample(sample: VideoSample): Promise<RenderedVideoFrame> {
+		const size = this.drawnSize(sample);
+		const { width, height } = size;
+		return {
+			...size,
+			source:
+				this.unscaledFrame(sample, width, height) ?? (await scaledFrame(sample, width, height))
 		};
 	}
 
@@ -211,13 +276,12 @@ export class ResilientVideoFrameDecoder {
 		const reverseStream = this.reverseStream;
 		this.stream = null;
 		this.reverseStream = null;
+		this.streamEnd = -Infinity;
 		this.current?.close();
 		this.next?.close();
-		this.rendered?.source.close();
-		this.rendered = null;
-		this.current = null;
 		this.next = null;
-		this.ended = false;
+		this.closeRendered();
+		this.current = null;
 		for (const frame of this.reverseFrames.values()) frame?.source.close();
 		this.reverseFrames.clear();
 		await stream?.return();

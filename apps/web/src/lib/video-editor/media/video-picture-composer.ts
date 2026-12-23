@@ -9,18 +9,27 @@
 import { canEncodeVideo, type VideoCodec } from 'mediabunny';
 import {
 	drawTransformedLayer,
+	transitionPresentation,
+	applyLayerTransform,
 	type StackLayerSource,
 	type StackTransitionParticipant
 } from './canvas-stack-compositor';
-import { hasCropFeather } from './crop-layout';
 import { isPlainItem, isSmallCover } from './picture-layers';
+import { frameOf } from '../demo/demo-frame';
+import { drawCursor } from '../demo/cursor-render';
 import { mediaDrawGeometry } from './render-geometry';
 import { PlanarCanvasReader } from './planar-canvas-reader';
+import { canReadFrame } from './planar-frame-reader';
+import { PlanarCompositor, type PlanarPlacement, type RunEffects } from './planar-compositor';
+import { planarEffects } from './planar-effects';
+import { blurHalvings } from './planar-kernel/resample-filters';
+import { hidesPicture, planarPlacement, showsWholeSource } from './planar-placement';
+import { fadeScale, fadeWeight } from '../transitions/renderers/basic';
+import type { TimelineItem, TimelineTransition } from '../project/types';
 import {
 	blendPicturePatch,
 	createPicturePatch,
 	PatchMemory,
-	planarByteLength,
 	repaintPicturePatch,
 	updatePicturePatch,
 	VIDEO_COLOR_SPACE,
@@ -29,6 +38,14 @@ import {
 } from './planar-picture';
 
 export interface PictureLayerSource extends StackLayerSource {
+	/** Known to have no see-through parts. */
+	opaque?: boolean;
+	/**
+	 * Set on a frame just as the decoder gave it: the quarters clockwise it has to be turned. Its
+	 * own size may differ from the layer's. `drawable` gives the one for the canvas.
+	 */
+	turns?: number;
+	drawable?: () => Promise<PictureLayerSource | null>;
 	/** Changes with the pixels when the source object stays the same. */
 	revision?: number;
 	/** Set when only this part differs from an earlier revision. */
@@ -39,8 +56,25 @@ export interface PictureLayer extends StackTransitionParticipant {
 	source: PictureLayerSource | null;
 }
 
+export interface PictureTransition {
+	transition: TimelineTransition;
+	progress: number;
+	outgoing: PictureLayer;
+	incoming: PictureLayer;
+}
+
+/** What a picture is made of. */
+export type PictureStep = PictureLayer | PictureTransition;
+
+/** Does what only the canvas and the GPU can. */
+export interface PicturePainter {
+	paintBackground: (item: TimelineItem, time: number) => StackLayerSource | null;
+	runEffects: RunEffects;
+}
+
 interface CachedPatch {
-	source: CanvasImageSource;
+	/** Null for a shadow. */
+	source: CanvasImageSource | null;
 	revision: number | undefined;
 	placement: string;
 	frame: number;
@@ -58,6 +92,11 @@ interface CoverPicture {
 /** Above this share of the picture, a cover that keeps changing is cheaper to draw. */
 const MAX_CHANGING_COVER = 0.25;
 const PLACEMENT_TOLERANCE = 1e-3;
+const MIN_IMAGE_SIZE = 16;
+/** How far a shadow shows, in parts of its blur. */
+const SHADOW_REACH = 1.5;
+/** How far the drawing of a pointer goes from its place, in parts of its size. */
+const POINTER_REACH = 1.6;
 
 const sameRect = (left: PixelRect, right: PixelRect): boolean =>
 	left.x === right.x &&
@@ -67,6 +106,11 @@ const sameRect = (left: PixelRect, right: PixelRect): boolean =>
 
 const near = (value: number, expected: number): boolean =>
 	Math.abs(value - expected) < PLACEMENT_TOLERANCE;
+
+function isOpaque(pixels: Uint8ClampedArray): boolean {
+	for (let at = 3; at < pixels.length; at += 4) if (pixels[at] !== 255) return false;
+	return true;
+}
 
 /**
  * Whether frames for this encoder are best made in memory. A hardware encoder takes canvas frames
@@ -92,74 +136,11 @@ export async function encodesFromMemory(settings: {
 const isPlainLayer = ({ item, masks }: PictureLayer): boolean =>
 	isPlainItem(item) && !masks?.length;
 
-function isPlanarVideoFrame(
-	source: CanvasImageSource,
-	width: number,
-	height: number
-): source is VideoFrame {
-	if (!(source instanceof VideoFrame)) return false;
-	const { colorSpace, visibleRect } = source;
-	return (
-		(source.format === 'I420' || source.format === 'NV12') &&
-		visibleRect?.width === width &&
-		visibleRect.height === height &&
-		source.displayWidth === width &&
-		source.displayHeight === height &&
-		colorSpace.primaries === VIDEO_COLOR_SPACE.primaries &&
-		colorSpace.transfer === VIDEO_COLOR_SPACE.transfer &&
-		colorSpace.matrix === VIDEO_COLOR_SPACE.matrix &&
-		colorSpace.fullRange === VIDEO_COLOR_SPACE.fullRange
-	);
-}
-
-/**
- * Where a layer's own pixels land in the picture when each fills exactly `drawWidth` by
- * `drawHeight`, opaque. Null when they are scaled, turned or cut.
- */
-function placedAsItIs(
-	layer: PictureLayer,
-	width: number,
-	height: number,
-	drawWidth: number,
-	drawHeight: number
-): { x: number; y: number } | null {
-	const { source, item, alpha } = layer;
-	if (!source || alpha !== 1) return null;
-	const transform = item.transform ?? {};
-	if (
-		(transform.rotation ?? 0) % 360 !== 0 ||
-		transform.flipHorizontal ||
-		transform.flipVertical ||
-		(transform.scaleX ?? 1) !== 1 ||
-		(transform.scaleY ?? 1) !== 1 ||
-		(transform.cornerRadius ?? 0) > 0
-	)
-		return null;
-	const geometry = mediaDrawGeometry(item, source.width, source.height, width, height);
-	const covers = (rect: PixelRect): boolean =>
-		near(rect.x, 0) &&
-		near(rect.y, 0) &&
-		near(rect.width, drawWidth) &&
-		near(rect.height, drawHeight);
-	const x = Math.round(geometry.centerX - geometry.anchorX);
-	const y = Math.round(geometry.centerY - geometry.anchorY);
-	if (
-		geometry.pointer ||
-		hasCropFeather(geometry.featherPixels) ||
-		!near(geometry.centerX - geometry.anchorX, x) ||
-		!near(geometry.centerY - geometry.anchorY, y) ||
-		!near(geometry.drawWidth, drawWidth) ||
-		!near(geometry.drawHeight, drawHeight) ||
-		!covers(geometry.mediaRect) ||
-		!covers(geometry.viewportRect) ||
-		geometry.sourceX !== 0 ||
-		geometry.sourceY !== 0 ||
-		geometry.sourceWidth !== source.width ||
-		geometry.sourceHeight !== source.height
-	)
-		return null;
-	return { x, y };
-}
+const hasPictureColours = ({ colorSpace }: VideoFrame): boolean =>
+	colorSpace.primaries === VIDEO_COLOR_SPACE.primaries &&
+	colorSpace.transfer === VIDEO_COLOR_SPACE.transfer &&
+	colorSpace.matrix === VIDEO_COLOR_SPACE.matrix &&
+	colorSpace.fullRange === VIDEO_COLOR_SPACE.fullRange;
 
 /** The decoded frame of a layer that shows exactly that frame and hides everything below it. */
 export function untouchedVideoFrame(
@@ -167,11 +148,47 @@ export function untouchedVideoFrame(
 	width: number,
 	height: number
 ): VideoFrame | null {
-	const { source, item } = layer;
-	if (item.type !== 'video' || !source || !isPlainLayer(layer)) return null;
-	const place = placedAsItIs(layer, width, height, width, height);
-	if (place?.x !== 0 || place.y !== 0) return null;
-	return isPlanarVideoFrame(source.source, width, height) ? source.source : null;
+	const { source } = layer;
+	if (layer.item.type !== 'video' || !source || source.turns || frameOf(layer.item)?.pointer)
+		return null;
+	const frame = source.source;
+	if (
+		!(frame instanceof VideoFrame) ||
+		(frame.format !== 'I420' && frame.format !== 'NV12') ||
+		frame.visibleRect?.width !== width ||
+		frame.visibleRect.height !== height ||
+		frame.displayWidth !== width ||
+		frame.displayHeight !== height ||
+		!hasPictureColours(frame)
+	)
+		return null;
+	const placement = planarPlacement(layer, width, height);
+	return placement && showsWholeSource(placement, width, height) ? frame : null;
+}
+
+/** The corner of a layer whose own pixels land on whole ones of the picture, unscaled. */
+function pixelForPixel(
+	layer: PictureLayer,
+	width: number,
+	height: number
+): { x: number; y: number } | null {
+	const placement = planarPlacement(layer, width, height);
+	if (!placement || placement.alpha !== 1 || placement.radius > 0) return null;
+	const own = {
+		x: Math.round(placement.media.x),
+		y: Math.round(placement.media.y),
+		width: layer.source!.width,
+		height: layer.source!.height
+	};
+	const same = ({ media, clip, box }: PlanarPlacement): boolean =>
+		[media, clip, box].every(
+			(rect) =>
+				near(rect.x, own.x) &&
+				near(rect.y, own.y) &&
+				near(rect.width, own.width) &&
+				near(rect.height, own.height)
+		);
+	return same(placement) ? own : null;
 }
 
 /** The even-sized part of the picture a layer can paint, or null when only the canvas can tell. */
@@ -216,15 +233,24 @@ export class VideoPictureComposer {
 	private planes: Uint8Array<ArrayBuffer> | null = null;
 	/** Undefined until a drawn canvas needs it: it takes a GPU context. */
 	private reader: PlanarCanvasReader | null | undefined;
-	private coverContext: OffscreenCanvasRenderingContext2D | null = null;
+	/** Undefined until a picture is drawn in memory. */
+	private compositor: PlanarCompositor | null = null;
+	private readonly images = new Map<
+		string,
+		{ image: ImageBitmap; width: number; height: number }
+	>();
+	private readonly opaqueImages = new WeakMap<ImageBitmap, boolean>();
+	private scratchContext: OffscreenCanvasRenderingContext2D | null = null;
 	private readonly patches = new Map<string, CachedPatch>();
 	private readonly memory = new PatchMemory();
 	/** Patches of the last composed picture. */
 	private composed: readonly PicturePatch[] = [];
 
+	/** `painter` is only asked for when a picture needs it. */
 	constructor(
 		private readonly width: number,
-		private readonly height: number
+		private readonly height: number,
+		private readonly painter: () => PicturePainter
 	) {}
 
 	private pictureBytes(): Uint8Array<ArrayBuffer> {
@@ -232,46 +258,271 @@ export class VideoPictureComposer {
 	}
 
 	/**
-	 * The finished picture of these layers, bottom first, or null when they need the canvas.
-	 * The caller owns the returned frame.
+	 * The finished picture of these steps, bottom first, with `effects` over all of it, or null when
+	 * they need the canvas. The caller owns the returned frame.
 	 */
-	async compose(layers: readonly PictureLayer[], frame: number): Promise<VideoFrame | null> {
-		let base: VideoFrame | null = null;
-		let first = layers.length;
-		while (!base && first > 0) {
-			first--;
-			base = untouchedVideoFrame(layers[first]!, this.width, this.height);
+	async compose(
+		steps: readonly PictureStep[],
+		frame: number,
+		background: string | null,
+		effects?: TimelineItem['effects']
+	): Promise<VideoFrame | null> {
+		this.forgetPatches(frame);
+		const grade = planarEffects(effects);
+		if (!grade || grade.blur) return null;
+		const [first, ...others] = steps;
+		if (first && !('transition' in first) && others.length === 0 && !grade.look) {
+			const frame = untouchedVideoFrame(first, this.width, this.height);
+			if (frame) return frame.clone();
 		}
-		if (!base) return null;
-		const patches = this.coverPatches(layers.slice(first + 1), frame);
-		if (!patches) return null;
+		if (steps.some((step) => this.needsCanvas(step))) return null;
+
+		this.compositor ??= new PlanarCompositor(this.width, this.height, (effects, pixels) =>
+			this.painter().runEffects(effects, pixels)
+		);
+		const { compositor } = this;
+		const patches: PicturePatch[] = [];
+		const draw = (layer: PictureLayer): Promise<boolean> => this.drawLayer(layer, frame, patches);
+		const filled =
+			first && !('transition' in first) && hidesPicture(first, this.width, this.height);
+		if (!filled && !compositor.begin(background)) return null;
+		for (const step of steps) {
+			if (!('transition' in step)) {
+				if (!(await draw(step))) return null;
+				continue;
+			}
+			const { progress, outgoing, incoming } = step;
+			compositor.split();
+			if (!(await draw(outgoing))) return null;
+			compositor.swap();
+			if (!(await draw(incoming))) return null;
+			compositor.dissolve(
+				fadeScale(progress, false),
+				fadeScale(progress, true),
+				fadeWeight(progress, true)
+			);
+		}
+		if (grade.look && !compositor.grade(grade.look)) return null;
 		this.recycle(this.composed);
 		this.composed = patches;
-		if (patches.length === 0) return base.clone();
+		return this.frameFromPlanes(compositor.finish());
+	}
 
-		const format = base.format === 'NV12' ? 'NV12' : 'I420';
-		const lumaSize = this.width * this.height;
-		await base.copyTo(this.pictureBytes(), {
-			layout:
-				format === 'NV12'
-					? [
-							{ offset: 0, stride: this.width },
-							{ offset: lumaSize, stride: this.width }
-						]
-					: [
-							{ offset: 0, stride: this.width },
-							{ offset: lumaSize, stride: this.width / 2 },
-							{ offset: (lumaSize * 5) / 4, stride: this.width / 2 }
-						]
+	/** Whether that shows before anything is drawn. */
+	private needsCanvas(step: PictureStep): boolean {
+		if ('transition' in step)
+			return (
+				transitionPresentation(step.transition) !== 'fade' ||
+				this.needsCanvas(step.outgoing) ||
+				this.needsCanvas(step.incoming)
+			);
+		const { item, source } = step;
+		if (item.type === 'background') return item.background?.kind === 'shader';
+		const picture = source?.source;
+		if (picture instanceof VideoFrame && !canReadFrame(picture)) return true;
+		return (
+			!(isSmallCover(item) && isPlainLayer(step)) && !planarPlacement(step, this.width, this.height)
+		);
+	}
+
+	/** False when it needs the canvas. */
+	private async drawLayer(
+		layer: PictureLayer,
+		frame: number,
+		patches: PicturePatch[]
+	): Promise<boolean> {
+		const { item, source } = layer;
+		const picture = source?.source;
+		const cover = (patch: PicturePatch | null | undefined): boolean => {
+			if (patch) {
+				patches.push(patch);
+				this.compositor!.cover(patch);
+			}
+			return patch !== undefined;
+		};
+		if (item.type === 'background') return this.drawBackground(layer);
+		const placement =
+			picture instanceof VideoFrame || picture instanceof ImageBitmap
+				? planarPlacement(layer, this.width, this.height)
+				: null;
+		if (!placement) return cover(this.coverPatch(layer, frame));
+		if (item.clipShadow && !cover(this.shadowPatch(item, placement, frame))) return false;
+		if (picture instanceof VideoFrame) {
+			const { compositor } = this;
+			if (!(await compositor!.drawFrame(item.id, picture, source!.turns ?? 0, placement)))
+				return false;
+		} else if (
+			picture instanceof ImageBitmap &&
+			!this.drawImage(item.id, picture, source!.width, placement)
+		)
+			return !item.clipShadow && cover(this.coverPatch(layer, frame));
+		return cover(this.pointerPatch(layer, placement));
+	}
+
+	/** False for those that move. */
+	private drawBackground(layer: PictureLayer): boolean {
+		const { item } = layer;
+		const { background, transform = {} } = item;
+		if (!background || background.kind === 'shader') return false;
+		const width = Math.ceil(Math.max(1, transform.width ?? this.width) / 2) * 2;
+		const height = Math.ceil(Math.max(1, transform.height ?? this.height) / 2) * 2;
+		const source = { width, height };
+		const placement = planarPlacement({ ...layer, source }, this.width, this.height);
+		if (!placement || width < MIN_IMAGE_SIZE || height < MIN_IMAGE_SIZE) return false;
+		const key = JSON.stringify([background, width, height]);
+		this.compositor!.loadPixels(item.id, key, width, height, 1, () => {
+			const context = this.scratch(width, height);
+			context.drawImage(this.painter().paintBackground(item, 0)!.source, 0, 0, width, height);
+			return context.getImageData(0, 0, width, height).data;
 		});
-		const picture = {
-			format,
-			width: this.width,
-			height: this.height,
-			data: this.pictureBytes()
-		} as const;
-		for (const patch of patches) blendPicturePatch(picture, patch);
-		return this.frameFromPlanes(format);
+		return this.compositor!.drawPixels(item.id, placement);
+	}
+
+	/** What a layer throws on those below it, kept while it is the same. Undefined to use the canvas. */
+	private shadowPatch(
+		{ id, clipShadow }: TimelineItem,
+		{ box, clip, radius, alpha }: PlanarPlacement,
+		frame: number
+	): PicturePatch | null | undefined {
+		const left = Math.max(box.x, clip.x);
+		const top = Math.max(box.y, clip.y);
+		const width = Math.min(box.x + box.width, clip.x + clip.width) - left;
+		const height = Math.min(box.y + box.height, clip.y + clip.height) - top;
+		if (width <= 0 || height <= 0) return null;
+		if (radius > 0 && !(near(width, box.width) && near(height, box.height))) return undefined;
+		const { color, blur, offsetX, offsetY } = clipShadow!;
+		const reach = blur * SHADOW_REACH;
+		const area = this.evenArea(
+			left + offsetX - reach,
+			top + offsetY - reach,
+			left + offsetX + width + reach,
+			top + offsetY + height + reach
+		);
+		const placement = JSON.stringify([left, top, width, height, radius, alpha, clipShadow]);
+		return this.keptPatch(
+			`${id} shadow`,
+			{ source: null, revision: 0, placement, frame },
+			area,
+			() => {
+				const context = this.scratch(area.width, area.height);
+				// The shape itself stays outside, so only its shadow is drawn.
+				const away = this.width * 2;
+				context.translate(-area.x - away, -area.y);
+				context.globalAlpha = alpha;
+				context.shadowColor = color;
+				context.shadowBlur = blur;
+				context.shadowOffsetX = offsetX + away;
+				context.shadowOffsetY = offsetY;
+				context.beginPath();
+				context.roundRect(left, top, width, height, radius);
+				context.fill();
+				const { data } = context.getImageData(0, 0, area.width, area.height);
+				return { area, patch: createPicturePatch(data, area, this.memory) };
+			}
+		);
+	}
+
+	/** The pointer of a screen recording. */
+	private pointerPatch(
+		{ source, item, alpha }: PictureLayer,
+		{ box, clip, radius }: PlanarPlacement
+	): PicturePatch | null {
+		const pointer = frameOf(item)?.pointer;
+		if (!pointer) return null;
+		const { transform = {} } = item;
+		const geometry = mediaDrawGeometry(
+			item,
+			source!.width,
+			source!.height,
+			this.width,
+			this.height
+		);
+		const reach = pointer.size * POINTER_REACH;
+		const spots = [pointer, pointer.ring ?? pointer];
+		const mirrorX = (transform.flipHorizontal ? -1 : 1) * (transform.scaleX ?? 1);
+		const mirrorY = (transform.flipVertical ? -1 : 1) * (transform.scaleY ?? 1);
+		const across = spots.map(({ x }) => geometry.centerX + (x - geometry.anchorX) * mirrorX);
+		const down = spots.map(({ y }) => geometry.centerY + (y - geometry.anchorY) * mirrorY);
+		const reachX = reach * Math.abs(mirrorX);
+		const reachY = reach * Math.abs(mirrorY);
+		const area = this.evenArea(
+			Math.max(box.x, clip.x, Math.min(...across) - reachX),
+			Math.max(box.y, clip.y, Math.min(...down) - reachY),
+			Math.min(box.x + box.width, clip.x + clip.width, Math.max(...across) + reachX),
+			Math.min(box.y + box.height, clip.y + clip.height, Math.max(...down) + reachY)
+		);
+		if (area.width === 0 || area.height === 0) return null;
+		const context = this.scratch(area.width, area.height);
+		context.translate(-area.x, -area.y);
+		context.beginPath();
+		context.roundRect(box.x, box.y, box.width, box.height, radius);
+		context.clip();
+		context.beginPath();
+		context.rect(clip.x, clip.y, clip.width, clip.height);
+		context.clip();
+		applyLayerTransform(context, transform, geometry, alpha);
+		context.translate(-geometry.anchorX, -geometry.anchorY);
+		drawCursor(context, pointer);
+		const { data } = context.getImageData(0, 0, area.width, area.height);
+		return createPicturePatch(data, area, this.memory);
+	}
+
+	/** On whole chroma samples and inside the picture. */
+	private evenArea(left: number, top: number, right: number, bottom: number): PixelRect {
+		const x = Math.max(0, Math.floor(left / 2) * 2);
+		const y = Math.max(0, Math.floor(top / 2) * 2);
+		return {
+			x,
+			y,
+			width: Math.max(0, Math.min(this.width, Math.ceil(right / 2) * 2) - x),
+			height: Math.max(0, Math.min(this.height, Math.ceil(bottom / 2) * 2) - y)
+		};
+	}
+
+	/** False for images with see-through parts. `ownWidth` is that of the image before it was read. */
+	private drawImage(
+		slot: string,
+		image: ImageBitmap,
+		ownWidth: number,
+		placement: PlanarPlacement
+	): boolean {
+		if (this.opaqueImages.get(image) === false) return false;
+		const { media, blur } = placement;
+		// Smaller already when it is drawn at less than half its size.
+		let { width, height } = image;
+		const enough = blur ? 2 ** blurHalvings(blur) : 1;
+		while (
+			(width >= 2 * Math.abs(media.width) && height >= 2 * Math.abs(media.height)) ||
+			ownWidth / width < enough
+		) {
+			width /= 2;
+			height /= 2;
+		}
+		width = Math.round(width / 2) * 2;
+		height = Math.round(height / 2) * 2;
+		if (width < MIN_IMAGE_SIZE || height < MIN_IMAGE_SIZE) return false;
+		const known = this.images.get(slot);
+		const same = known?.image === image && known.width === width && known.height === height;
+		const key = same ? known : { image, width, height };
+		const read = (): Uint8ClampedArray => {
+			const context = this.scratch(width, height);
+			context.drawImage(image, 0, 0, width, height);
+			return context.getImageData(0, 0, width, height).data;
+		};
+		let pixels: Uint8ClampedArray | undefined;
+		if (!this.opaqueImages.has(image)) {
+			pixels = read();
+			this.opaqueImages.set(image, isOpaque(pixels));
+			if (!isOpaque(pixels)) return false;
+		}
+		this.images.set(slot, key);
+		this.compositor!.loadPixels(slot, key, width, height, ownWidth / width, () => pixels ?? read());
+		return this.compositor!.drawPixels(slot, placement);
+	}
+
+	private forgetPatches(frame: number): void {
+		for (const [id, cached] of this.patches)
+			if (Math.abs(cached.frame - frame) > 1) this.patches.delete(id);
 	}
 
 	/**
@@ -279,8 +530,7 @@ export class VideoPictureComposer {
 	 * A layer that looks the same in the next frame gives the same patch object.
 	 */
 	coverPatches(covers: readonly PictureLayer[], frame: number): PicturePatch[] | null {
-		for (const [id, cached] of this.patches)
-			if (Math.abs(cached.frame - frame) > 1) this.patches.delete(id);
+		this.forgetPatches(frame);
 		const patches: PicturePatch[] = [];
 		for (const layer of covers) {
 			const patch = this.coverPatch(layer, frame);
@@ -309,21 +559,18 @@ export class VideoPictureComposer {
 				.fill(128, area.width * area.height);
 			if (patch) blendPicturePatch({ format: 'I420', ...area, data: this.pictureBytes() }, patch);
 		}
-		return this.frameFromPlanes('I420');
+		return this.frameFromPlanes(this.pictureBytes());
 	}
 
 	/** Copies the planes, so the next picture can reuse them at once. */
-	private frameFromPlanes(format: 'I420' | 'NV12'): VideoFrame {
-		return new VideoFrame(
-			this.pictureBytes().subarray(0, planarByteLength(this.width, this.height)),
-			{
-				format,
-				codedWidth: this.width,
-				codedHeight: this.height,
-				timestamp: 0,
-				colorSpace: VIDEO_COLOR_SPACE
-			}
-		);
+	private frameFromPlanes(planes: Uint8Array<ArrayBuffer>): VideoFrame {
+		return new VideoFrame(planes, {
+			format: 'I420',
+			codedWidth: this.width,
+			codedHeight: this.height,
+			timestamp: 0,
+			colorSpace: VIDEO_COLOR_SPACE
+		});
 	}
 
 	/** The layer's own pixels, kept for as long as it looks the same. Undefined to use the canvas. */
@@ -333,22 +580,34 @@ export class VideoPictureComposer {
 		const { item, alpha } = layer;
 		const { source, revision, width, height } = layer.source!;
 		const placement = JSON.stringify([item.transform, item.crop, alpha, width, height]);
-		const known = this.patches.get(item.id);
+		return this.keptPatch(item.id, { source, revision, placement, frame }, area, (known) => {
+			const last = known && known.placement === placement ? known : undefined;
+			return this.partlyChanged(layer, area, last) ?? this.wholeCover(layer, area, last?.picture);
+		});
+	}
+
+	/** Undefined when it is large and keeps changing. `draw` gets the one of the last frame. */
+	private keptPatch(
+		id: string,
+		wanted: CachedPatch,
+		area: PixelRect,
+		draw: (known: CachedPatch | undefined) => CoverPicture
+	): PicturePatch | null | undefined {
+		const known = this.patches.get(id);
 		const same =
-			known?.source === source && known.revision === revision && known.placement === placement;
+			known?.source === wanted.source &&
+			known.revision === wanted.revision &&
+			known.placement === wanted.placement;
 		if (same && known.picture) {
-			known.frame = frame;
+			known.frame = wanted.frame;
 			return known.picture.patch;
 		}
-		const cached: CachedPatch = { source, revision, placement, frame };
-		this.patches.set(item.id, cached);
+		this.patches.set(id, wanted);
 		if (area.width === 0 || area.height === 0) return null;
 		const share = (area.width * area.height) / (this.width * this.height);
 		if (known && !same && share > MAX_CHANGING_COVER) return undefined;
-		const last = known && known.placement === placement ? known : undefined;
-		cached.picture =
-			this.partlyChanged(layer, area, last) ?? this.wholeCover(layer, area, last?.picture);
-		return cached.picture.patch;
+		wanted.picture = draw(known);
+		return wanted.picture.patch;
 	}
 
 	/** The last picture with only the reported change read again, or null when that is not enough. */
@@ -358,7 +617,7 @@ export class VideoPictureComposer {
 		last: CachedPatch | undefined
 	): CoverPicture | null {
 		const patch = last?.picture?.patch;
-		const { change, source: canvas, width, height } = layer.source!;
+		const { change, source: canvas } = layer.source!;
 		if (
 			!patch ||
 			!change ||
@@ -367,7 +626,7 @@ export class VideoPictureComposer {
 			!(canvas instanceof OffscreenCanvas)
 		)
 			return null;
-		const place = placedAsItIs(layer, this.width, this.height, width, height);
+		const place = pixelForPixel(layer, this.width, this.height);
 		const context = place && canvas.getContext('2d');
 		if (!context) return null;
 		const left = Math.max(patch.x, (place.x + change.area.x) & ~1);
@@ -402,16 +661,7 @@ export class VideoPictureComposer {
 	/** Draws only the layer's own part of the picture, in memory. */
 	private coverPixels({ source, item, alpha }: PictureLayer, area: PixelRect): Uint8ClampedArray {
 		const { x, y, width, height } = area;
-		let context = this.coverContext;
-		if (!context) {
-			context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
-			this.coverContext = context;
-		}
-		const { canvas } = context;
-		if (canvas.width < width) canvas.width = width;
-		if (canvas.height < height) canvas.height = height;
-		context.reset();
-		context.imageSmoothingQuality = 'high';
+		const context = this.scratch(width, height);
 		context.translate(-x, -y);
 		const layer = source!;
 		drawTransformedLayer(
@@ -427,9 +677,25 @@ export class VideoPictureComposer {
 		return context.getImageData(0, 0, width, height).data;
 	}
 
+	/** An empty canvas in memory of at least this size. */
+	private scratch(width: number, height: number): OffscreenCanvasRenderingContext2D {
+		this.scratchContext ??= new OffscreenCanvas(width, height).getContext('2d', {
+			willReadFrequently: true
+		})!;
+		const context = this.scratchContext;
+		const { canvas } = context;
+		if (canvas.width < width) canvas.width = width;
+		if (canvas.height < height) canvas.height = height;
+		context.reset();
+		context.imageSmoothingQuality = 'high';
+		return context;
+	}
+
 	dispose(): void {
 		this.reader?.dispose();
-		this.coverContext = null;
+		this.scratchContext = null;
+		this.compositor = null;
+		this.images.clear();
 		this.patches.clear();
 	}
 }

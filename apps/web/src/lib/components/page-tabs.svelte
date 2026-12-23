@@ -11,6 +11,8 @@
 		label: string;
 		/** Unread or pending items, shown as a badge when above zero. */
 		count?: number;
+		/** Says what the count is, when it is not unread items. */
+		countLabel?: string;
 	}
 
 	interface Props {
@@ -36,7 +38,7 @@
 	data-testid={testId}
 	data-slot="tabs-list"
 	class="flex w-fit max-w-full min-w-0 gap-1 overflow-x-auto rounded-lg bg-navigation-hover p-[3px]"
-	{@attach glide({ within: '[data-theme-tabs="underline"]' })}
+	{@attach glide({ within: '[data-theme-tabs="underline"]', name: label })}
 >
 	{#each tabs as tab (tab.id)}
 		<a
@@ -48,7 +50,7 @@
 			class="relative inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-[state=active]:bg-card data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-sm max-sm:px-1.5! md:min-h-8"
 			aria-current={active === tab.id ? 'page' : undefined}
 			aria-label={tab.count
-				? m.nav_unread_label({ label: tab.label, count: tab.count })
+				? (tab.countLabel ?? m.nav_unread_label({ label: tab.label, count: tab.count }))
 				: undefined}
 		>
 			{tab.label}

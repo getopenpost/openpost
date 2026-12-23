@@ -3,10 +3,20 @@
 </script>
 
 <script lang="ts">
+	import { workflowRunSummariesQueryOptions } from '@openpost/query-catalog';
+	import { createQuery } from '@tanstack/svelte-query';
 	import PageTabs from '#lib/components/page-tabs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { runsWaitingForApproval, workflowQueryAPI } from '#lib/query/workflows.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 	let { active }: { active: AutomationsTab } = $props();
+
+	const runs = createQuery(() => ({
+		...workflowRunSummariesQueryOptions(workflowQueryAPI, workspaceCtx.currentWorkspace?.id ?? ''),
+		enabled: Boolean(workspaceCtx.currentWorkspace?.id)
+	}));
+	const waiting = $derived(runsWaitingForApproval(runs.data));
 
 	const tabs: { id: AutomationsTab; href: string; label: () => string }[] = [
 		{ id: 'workflows', href: '/workflows', label: m.workflows_title },
@@ -20,6 +30,14 @@
 	<PageTabs
 		{active}
 		label={m.nav_automations()}
-		tabs={tabs.map((tab) => ({ id: tab.id, href: tab.href, label: tab.label() }))}
+		tabs={tabs.map((tab) => ({
+			id: tab.id,
+			href: tab.href,
+			label: tab.label(),
+			...(tab.id === 'runs' && {
+				count: waiting,
+				countLabel: m.nav_waiting_label({ label: tab.label(), count: waiting })
+			})
+		}))}
 	/>
 </div>

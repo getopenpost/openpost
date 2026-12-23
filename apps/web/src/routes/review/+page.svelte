@@ -259,7 +259,7 @@
 			{@const answer = answers.get(review.id)}
 			{@const canDecide = canApprove(review)}
 			<li
-				class="grid min-w-0 gap-4 py-7 wrap-anywhere first:pt-3 @3xl:grid-cols-[minmax(0,1fr)_18rem] @3xl:gap-x-10"
+				class="grid min-w-0 gap-4 py-7 wrap-anywhere first:pt-3 @3xl:grid-cols-[minmax(0,37.5rem)_18rem] @3xl:gap-x-10"
 			>
 				<div class="min-w-0">
 					<PublicationReviewPreview publication={review.snapshot} accounts={accounts.data ?? []} />
@@ -299,7 +299,7 @@
 			>
 		{/if}
 	{/snippet}
-	<div class="grid w-full max-w-5xl gap-3">
+	<div class="grid w-full max-w-[58rem] gap-3">
 		{#if !inbox.error && items.length}
 			<p class="-mt-2 text-sm text-muted-foreground">{m.review_inbox_description()}</p>
 		{/if}

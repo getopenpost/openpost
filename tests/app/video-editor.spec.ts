@@ -228,6 +228,22 @@ test.describe("video editor", () => {
     await expect(page.getByRole("button", { name: `Download ${projectName}.mp4` })).toBeEnabled();
   });
 
+  test("an export started on a phone keeps running after its dialog closes", async ({ page }) => {
+    test.setTimeout(90_000);
+    await createProject(page, "Phone export proof");
+    await addTextItem(page);
+    await expect(page.locator("[data-timeline-item-id]")).toHaveCount(1);
+    // On phones, closing a dialog takes its history entry with it.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openExportDialog(page);
+    const dialog = page.getByRole("dialog", { name: "Export", exact: true });
+    await dialog.locator("[data-export-submit]").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator("[data-export-done-toast]")).toContainText("Phone export proof", {
+      timeout: 45_000,
+    });
+  });
+
   test("Video Editor sends a rendered export into a new composer", async ({ page, request }) => {
     test.setTimeout(90_000);
     const unique = Date.now().toString(36);

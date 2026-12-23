@@ -26,6 +26,15 @@
 </SonnerToaster>
 
 <style>
+	/* Undo has to be there while the hand is still near. */
+	:global([data-sonner-toaster] [data-sonner-toast]) {
+		transition:
+			transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+			opacity 240ms cubic-bezier(0.16, 1, 0.3, 1),
+			height 240ms cubic-bezier(0.16, 1, 0.3, 1),
+			box-shadow 200ms;
+	}
+
 	/* One quiet surface for every message. The icon carries the tone. */
 	:global([data-sonner-toast][data-styled='true']) {
 		padding: 0.625rem 0.75rem;

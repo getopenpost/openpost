@@ -1,10 +1,29 @@
 import type { Attachment } from "svelte/attachments";
+import { cubicOut } from "svelte/easing";
 
 /** Strong ease-out for things that arrive, matching the themes' own entry curve. */
 export const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
 
 export function reducedMotion(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * For `animate:` in lists whose items change size. Svelte's own `flip` scales an item to its old
+ * size, which stretches the words in it. This one only moves it, and stays still when it did not move.
+ */
+export function shift(
+  _node: Element,
+  { from, to }: { from: DOMRect; to: DOMRect },
+  { duration = 180 }: { duration?: number } = {},
+) {
+  const x = from.left - to.left;
+  const y = from.top - to.top;
+  return {
+    duration: (x || y) && !reducedMotion() ? duration : 0,
+    easing: cubicOut,
+    css: (_t: number, left: number) => `transform: translate(${x * left}px, ${y * left}px)`,
+  };
 }
 
 /** The selected item of a tab strip, route nav or segmented control. */
@@ -29,6 +48,7 @@ export function glide({
 }: GlideOptions = {}): Attachment<HTMLElement> {
   return (list) => {
     let selected = list.querySelector<HTMLElement>(SELECTED);
+    let moving: Animation | undefined;
     // On a narrow screen the row scrolls, and the open tab can start past its edge.
     const reveal = (item: HTMLElement) => {
       const row = list.getBoundingClientRect();
@@ -47,14 +67,21 @@ export function glide({
       reveal(next);
       if (!previous?.isConnected || reducedMotion() || (within && !list.closest(within))) return;
       const from = previous.getBoundingClientRect();
+      // A second press halfway: leave from where the mark is, not from the tab it was heading to.
+      const midway =
+        moving?.playState === "running"
+          ? new DOMMatrixReadOnly(getComputedStyle(previous, indicator).transform)
+          : undefined;
+      const left = from.left + (midway?.e ?? 0);
+      const width = from.width * (midway?.a ?? 1);
       const to = next.getBoundingClientRect();
       if (!from.width || !to.width || Math.abs(from.top - to.top) > 1) return;
-      next.animate(
+      moving = next.animate(
         [
           {
             opacity: 1,
             transformOrigin: "0 0",
-            transform: `translateX(${from.left - to.left}px) scaleX(${from.width / to.width})`,
+            transform: `translateX(${left - to.left}px) scaleX(${width / to.width})`,
           },
           { opacity: 1, transformOrigin: "0 0", transform: "none" },
         ],

@@ -1,8 +1,7 @@
 <script lang="ts" generics="T extends { key: string }">
 	import { onDestroy, tick, type Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
-	import { flip } from 'svelte/animate';
-	import { prefersReducedMotion } from 'svelte/motion';
+	import { shift } from '@openpost/ui/motion';
 	import { m } from '#lib/paraglide/messages.js';
 	let {
 		items,
@@ -191,7 +190,7 @@
 		const currentIndex = order.indexOf(session.key);
 		if (currentIndex < 0) return;
 		// Use offsetTop / offsetHeight relative to root rather than getBoundingClientRect
-		// so in-flight animate:flip transforms on neighbors never trigger false swaps,
+		// so in-flight animate:shift transforms on neighbors never trigger false swaps,
 		// and compare the dragged row's leading edges against neighbor midpoints so
 		// variable-height rows can swap smoothly without oscillating.
 		const rootTop = root.getBoundingClientRect().top;
@@ -319,7 +318,7 @@
 			class:grabbed={isGrabbed}
 			class:pointer-grabbed={isPointerGrabbed}
 			style:transform={isPointerGrabbed ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined}
-			animate:flip={{ duration: prefersReducedMotion.current || isPointerGrabbed ? 0 : 180 }}
+			animate:shift={{ duration: isPointerGrabbed ? 0 : 180 }}
 		>
 			{@render item(entry, index, handleProps(entry, index))}
 		</div>

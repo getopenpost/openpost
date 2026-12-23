@@ -6413,7 +6413,7 @@
 														>
 															<button
 																type="button"
-																class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:size-8 [@media(pointer:coarse)]:size-11"
+																class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,transform] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 md:size-8 [@media(pointer:coarse)]:size-11"
 																disabled={!!addMediaBlockedReason}
 																aria-busy={pendingMediaUploads.length > 0}
 																onclick={() => openMediaPicker(i)}
@@ -6446,7 +6446,7 @@
 															>
 																<button
 																	type="button"
-																	class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 md:size-8 [@media(pointer:coarse)]:size-11"
+																	class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,transform] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.96] disabled:pointer-events-none disabled:opacity-50 md:size-8 [@media(pointer:coarse)]:size-11"
 																	disabled={pollDisabled}
 																	aria-busy={accountControlLoading}
 																	onclick={() => {
@@ -6470,7 +6470,7 @@
 
 												<button
 													type="button"
-													class="flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-8 [@media(pointer:coarse)]:min-h-11"
+													class="flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap text-muted-foreground transition-[color,background-color,transform] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.96] md:min-h-8 [@media(pointer:coarse)]:min-h-11"
 													onclick={addPost}
 													aria-keyshortcuts="Control+Enter Meta+Enter"
 												>

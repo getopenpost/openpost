@@ -10,6 +10,7 @@ import { page } from '$app/state';
 import { isEditorRoute } from '#lib/app-navigation.ts';
 import {
 	activityPublicationsQueryOptions,
+	conversationsQueryOptions,
 	type ActivityPublicationBucket
 } from '@openpost/query-catalog';
 import { resolveAppPath } from '#lib/app-path.ts';
@@ -17,7 +18,8 @@ import { publicationStatusLabel } from '#lib/publication-status.ts';
 import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { queryAPI } from '#lib/query/api.ts';
-import { createQueries } from '@tanstack/svelte-query';
+import { inboxQueryAPI } from '#lib/query/inbox.ts';
+import { createInfiniteQuery, createQueries } from '@tanstack/svelte-query';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import { commandPalette, registerCommandProvider } from './palette-store.svelte';
 import {
@@ -39,6 +41,8 @@ const searchBuckets: readonly ActivityPublicationBucket[] = [
 const searchResultLimit = 8;
 const searchBucketLimit = 5;
 const draftLimit = 5;
+const planLimit = 8;
+const peopleLimit = 4;
 // The Posts list does not promise an order, so read a few extra drafts and sort them here.
 const draftFetchLimit = 10;
 
@@ -67,7 +71,7 @@ export interface PostCommandsState {
 	readonly failed: boolean;
 }
 
-export function registerPostCommands(): PostCommandsState {
+export function registerPostCommands(planDraft: (post: PalettePost) => void): PostCommandsState {
 	// The search text the post queries answer; it trails typing by the debounce.
 	let settledQuery = $state('');
 	$effect(() => {
@@ -94,7 +98,11 @@ export function registerPostCommands(): PostCommandsState {
 
 	const pages = createQueries(() => {
 		const { active, term, searching, workspaceId } = request;
-		const buckets = !active ? [] : searching ? searchBuckets : (['draft'] as const);
+		const buckets = !active
+			? []
+			: searching && !commandPalette.planningDraft
+				? searchBuckets
+				: (['draft'] as const);
 		return {
 			queries: buckets.map((bucket) =>
 				activityPublicationsQueryOptions(queryAPI, workspaceId, bucket, {
@@ -102,6 +110,18 @@ export function registerPostCommands(): PostCommandsState {
 					search: searching ? term : ''
 				})
 			)
+		};
+	});
+
+	// People are the conversations they started; opening one answers them.
+	const people = createInfiniteQuery(() => {
+		const { active, searching, term, workspaceId } = request;
+		return {
+			...conversationsQueryOptions(inboxQueryAPI, workspaceId, {
+				search: term,
+				limit: peopleLimit
+			}),
+			enabled: active && searching && !commandPalette.planningDraft
 		};
 	});
 
@@ -115,7 +135,7 @@ export function registerPostCommands(): PostCommandsState {
 			pages
 				.flatMap((result) => result.data?.items ?? [])
 				.filter((post) => !searching || postMatchesSearch(post, term)),
-			searching ? searchResultLimit : draftLimit
+			searching ? searchResultLimit : commandPalette.planningDraft ? planLimit : draftLimit
 		);
 		return { query, posts };
 	});
@@ -132,6 +152,10 @@ export function registerPostCommands(): PostCommandsState {
 					statusLabel,
 					formatDate,
 					open: (href) => void goto(resolveAppPath(href)),
+					enterLabel: commandPalette.planningDraft
+						? m.calendar_plan_draft_action()
+						: m.video_editor_export_open(),
+					choose: commandPalette.planningDraft ? planDraft : undefined,
 					query: term || undefined
 				};
 				return [
@@ -143,6 +167,39 @@ export function registerPostCommands(): PostCommandsState {
 				];
 			},
 			{ order: 10 }
+		)
+	);
+
+	$effect(() =>
+		registerCommandProvider(
+			'people',
+			() => {
+				const { query, searching, term } = request;
+				if (!searching || query !== commandPalette.query || commandPalette.planningDraft) return [];
+				const conversations = people.data?.pages[0]?.items ?? [];
+				if (conversations.length === 0) return [];
+				return [
+					{
+						id: 'people',
+						heading: m.settings_people(),
+						items: conversations.slice(0, peopleLimit).map((conversation) => ({
+							id: `conversation:${conversation.id}`,
+							label: conversation.counterpart_name || conversation.counterpart_handle,
+							icon: 'communications' as const,
+							context: m.common_inbox(),
+							keywords: [term],
+							enterLabel: m.video_editor_export_open(),
+							run: () =>
+								goto(
+									resolveAppPath(
+										`/inbox/messages?conversation=${encodeURIComponent(conversation.id)}`
+									)
+								)
+						}))
+					}
+				];
+			},
+			{ order: 5 }
 		)
 	);
 

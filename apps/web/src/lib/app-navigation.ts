@@ -142,22 +142,17 @@ export const primaryNavigation: PrimaryNavigationItem[] = [
 	}
 ];
 
-const overviewNavigationIds = [
-	'publications',
-	'review',
-	'communications',
-	'analytics',
-	'links'
-] as const;
-const makeNavigationIds = ['ideate', 'studio', 'media', 'workflows'] as const;
+// What a founder opens every day comes first; the rest is visited for a reason.
+const dailyNavigationIds = ['publications', 'review', 'communications', 'ideate'] as const;
+const otherNavigationIds = ['analytics', 'links', 'studio', 'media', 'workflows'] as const;
 const mobileNavigationOrder = ['publications', 'new', 'communications'] as const;
 
 function navigationItems(ids: readonly PrimaryNavigationItem['id'][]) {
 	return ids.map((id) => primaryNavigation.find((item) => item.id === id)!);
 }
 
-export const overviewNavigation = navigationItems(overviewNavigationIds);
-export const makeNavigation = navigationItems(makeNavigationIds);
+export const dailyNavigation = navigationItems(dailyNavigationIds);
+export const otherNavigation = navigationItems(otherNavigationIds);
 export const mobileNavigation = navigationItems(mobileNavigationOrder);
 
 /**

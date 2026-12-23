@@ -8780,5 +8780,8 @@
 	"command_palette_plan_draft": "Plan a draft…",
 	"command_palette_plan_draft_search": "Search drafts to plan…",
 	"command_palette_no_drafts": "No drafts match.",
-	"compose_setting_from_set": "From {set}"
+	"compose_setting_from_set": "From {set}",
+	"compose_checks_blocking": "Fix before publishing",
+	"compose_checks_optional": "Worth a look",
+	"media_retry_upload": "Try {name} again"
 }

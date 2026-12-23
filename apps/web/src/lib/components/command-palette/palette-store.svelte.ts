@@ -45,6 +45,12 @@ export interface CommandPaletteItem {
 	disabled?: boolean;
 	/** Why a disabled item cannot run, phrased as what to do about it. */
 	reason?: string;
+	/** What Enter does, when the label alone does not say it. */
+	enterLabel?: string;
+	/** Found by searching, but left out of the list the palette opens with. */
+	searchOnly?: boolean;
+	/** Runs without closing the palette, for a command that asks for one more choice in it. */
+	keepsOpen?: boolean;
 	run(): void | Promise<void>;
 }
 
@@ -88,6 +94,8 @@ export class CommandPaletteState {
 	isOpen = $state(false);
 	/** The search text. Every close clears it so the next open starts fresh. */
 	query = $state('');
+	/** The draft picker that "Plan a draft…" opens inside the palette. */
+	planningDraft = $state(false);
 	#providers = $state.raw<readonly RegisteredProvider[]>([]);
 	#recentIds = $state.raw<readonly string[]>([]);
 	#sequence = 0;
@@ -105,6 +113,7 @@ export class CommandPaletteState {
 	close() {
 		this.isOpen = false;
 		this.query = '';
+		this.planningDraft = false;
 	}
 
 	toggle() {
@@ -165,7 +174,8 @@ export class CommandPaletteState {
 	/** Closes the palette, remembers the item and runs it. */
 	async run(item: CommandPaletteItem): Promise<void> {
 		if (item.disabled) return;
-		this.close();
+		if (item.keepsOpen) this.query = '';
+		else this.close();
 		this.remember(item.id);
 		await item.run();
 	}

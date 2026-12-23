@@ -7,6 +7,7 @@ import {
 	settleQueryUnauthorized
 } from '#lib/query/authorization-boundary.ts';
 import { applyTelemetryRequestHeaders } from '@openpost/telemetry';
+import { isGatewayFailure, serverConnection } from '#lib/server-connection.svelte.ts';
 
 // Re-export schema types for convenience
 export type User = components['schemas']['UserProfile'];
@@ -37,7 +38,12 @@ function createApiClient(baseUrl = '/api/v1', fetchImpl?: typeof fetch) {
 		},
 		async onResponse({ request, response }) {
 			feedbackDiagnostics.recordResponse(request, response);
+			if (isGatewayFailure(response)) serverConnection.suspect();
 			return response;
+		},
+		onError({ error }) {
+			// Fetch rejects with a TypeError when nothing answered; an abort is the caller's choice.
+			if (error instanceof TypeError) serverConnection.suspect();
 		}
 	});
 	return c;

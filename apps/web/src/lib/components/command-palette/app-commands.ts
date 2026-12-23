@@ -15,6 +15,7 @@ import {
 import { workflowDraftCreation } from '#lib/workflows/api.ts';
 import type { Workspace } from '#lib/api/client.ts';
 import type { UnsavedChangesContext } from '#lib/unsaved-changes.svelte.ts';
+import { commandPalette } from './palette-store.svelte';
 import type {
 	CommandPaletteGroup,
 	CommandPaletteItem,
@@ -85,6 +86,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			{
 				id: 'nav:posts-list',
+				searchOnly: true,
 				label: m.command_palette_posts_list(),
 				icon: 'publications',
 				context: m.common_posts(),
@@ -101,6 +103,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			{
 				id: 'nav:notifications',
+				searchOnly: true,
 				label: m.common_notifications(),
 				icon: 'notification',
 				run: open('/inbox/notifications')
@@ -119,6 +122,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			{
 				id: 'nav:link-clicks',
+				searchOnly: true,
 				label: m.common_clicks(),
 				icon: 'analytics',
 				context: linksLabel,
@@ -148,6 +152,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			{
 				id: 'nav:video-editor',
+				searchOnly: true,
 				label: m.editor_start_video_title(),
 				icon: 'video',
 				context: studioLabel,
@@ -155,6 +160,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			{
 				id: 'nav:image-editor',
+				searchOnly: true,
 				label: m.editor_start_image_title(),
 				icon: 'image',
 				context: studioLabel,
@@ -162,6 +168,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			{
 				id: 'nav:recorder',
+				searchOnly: true,
 				label: m.record_title(),
 				icon: 'camera',
 				context: studioLabel,
@@ -169,6 +176,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			{
 				id: 'nav:templates',
+				searchOnly: true,
 				label: m.common_templates(),
 				icon: 'media',
 				context: studioLabel,
@@ -176,6 +184,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			{
 				id: 'nav:voice-profiles',
+				searchOnly: true,
 				label: m.ideate_voice_profiles(),
 				icon: 'edit',
 				context: studioLabel,
@@ -183,6 +192,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			{
 				id: 'nav:prompts',
+				searchOnly: true,
 				label: m.sidebar_prompts(),
 				icon: 'sparkles',
 				context: studioLabel,
@@ -220,6 +230,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				ownsAnyOrganization: ownsAnyOrganization(workspaceCtx.workspaces)
 			}).map((destination): CommandPaletteItem => ({
 				id: `nav:settings:${destination.id}`,
+				searchOnly: true,
 				label: destination.label,
 				icon: settingsDestinationIcons[destination.id],
 				context: settingsLabel,
@@ -237,13 +248,23 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 						run: newPost
 					},
 					{
+						id: 'create:plan-draft',
+						label: m.command_palette_plan_draft(),
+						icon: 'calendar',
+						keywords: [m.compose_schedule()],
+						keepsOpen: true,
+						run: () => void (commandPalette.planningDraft = true)
+					},
+					{
 						id: 'create:video',
+						searchOnly: true,
 						label: m.common_new_video(),
 						icon: 'video',
 						run: open('/video-editor/new')
 					},
 					{
 						id: 'create:quick-trim',
+						searchOnly: true,
 						label: m.video_editor_quick_trim_title(),
 						icon: 'editors',
 						context: studioLabel,
@@ -251,12 +272,14 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 					},
 					{
 						id: 'create:image',
+						searchOnly: true,
 						label: m.command_palette_new_image(),
 						icon: 'image',
 						run: open('/image-editor/new')
 					},
 					{
 						id: 'create:workflow',
+						searchOnly: true,
 						label: m.workflows_new(),
 						icon: 'repeat',
 						keywords: [m.nav_automations()],
@@ -277,6 +300,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				})),
 			{
 				id: 'workspace:settings',
+				searchOnly: true,
 				label: m.common_workspace_settings(),
 				icon: 'settings',
 				run: open('/settings?tab=general')
@@ -298,6 +322,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			{
 				id: 'preferences:system',
+				searchOnly: true,
 				label: m.command_palette_theme_system(),
 				icon: 'appearance',
 				run: () => setMode('system')
@@ -322,12 +347,12 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 		];
 
 		const groups: CommandPaletteGroup[] = [
+			{ id: 'create', heading: m.common_create(), items: create },
 			{
 				id: 'navigation',
 				heading: m.command_palette_group_navigation(),
-				items: navigation
+				items: navigation.map((item) => ({ ...item, enterLabel: m.video_editor_export_open() }))
 			},
-			{ id: 'create', heading: m.common_create(), items: create },
 			{ id: 'workspace', heading: m.settings_workspace(), items: workspaces },
 			{
 				id: 'preferences',

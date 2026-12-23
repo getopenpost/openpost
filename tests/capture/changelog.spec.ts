@@ -258,11 +258,14 @@ test("review-feedback", async ({ page, request }) => {
   await authenticatePage(page, recipient.token);
   await page.goto("/review?workspace_id=" + workspace);
   await page.getByRole("button", { name: "Toggle sidebar", exact: true }).press("Enter");
-  const feedback = page.getByRole("textbox", { name: "Feedback" }).first();
-  await expect(feedback).toBeVisible();
+  const ask = page.getByRole("button", { name: "Ask for a change", exact: true }).first();
+  await expect(ask).toBeVisible();
   await record(page, async () => {
-    await feedback.pressSequentially("Can we add a link to the shop?", { delay: 85 });
-    const changes = page.getByRole("button", { name: "Request changes", exact: true }).first();
+    await ask.click();
+    await page
+      .getByRole("textbox", { name: "What would you like to change?" })
+      .pressSequentially("Can we add a link to the shop?", { delay: 85 });
+    const changes = page.getByRole("button", { name: "Send", exact: true }).first();
     await expect(changes).toBeEnabled();
     await changes.hover();
     await page.waitForTimeout(650);

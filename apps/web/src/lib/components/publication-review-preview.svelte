@@ -106,8 +106,13 @@
 	}
 	function scheduledTime(value: string) {
 		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'long'
+			weekday: 'short',
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric',
+			hour: 'numeric',
+			minute: '2-digit',
+			timeZoneName: 'short'
 		}).format(new Date(value));
 	}
 </script>
@@ -179,7 +184,9 @@
 					class="grid gap-2 text-sm"
 					aria-label={(rendition.segments?.length ?? 0) > 1 ? String(index + 1) : undefined}
 				>
-					{#if title && !only}<div class="grid min-w-0 gap-1">
+					{#if title && !only && titledNetworks.has(getPlatformKey(rendition.platform))}<div
+							class="grid min-w-0 gap-1"
+						>
 							<dt class="font-medium">{m.workflows_sample_title()}</dt>
 							<dd class="break-words whitespace-pre-wrap">{title}</dd>
 						</div>{/if}

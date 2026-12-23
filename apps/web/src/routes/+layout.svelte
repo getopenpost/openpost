@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isHostedEdition } from '#lib/edition.ts';
 	import AppBrandingRuntime from '#lib/components/app-branding-runtime.svelte';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import './layout.css';
@@ -553,8 +554,7 @@
 
 	onMount(() => {
 		if (isPreviewRoute) return;
-		isManagedEdition =
-			document.querySelector<HTMLMetaElement>('meta[name="openpost-edition"]')?.content === 'cloud';
+		isManagedEdition = isHostedEdition();
 		captureWebReauthGrant();
 		feedbackDiagnostics.initialize();
 		soundPreferences.initialize();

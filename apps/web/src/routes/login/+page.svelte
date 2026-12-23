@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isHostedEdition } from '#lib/edition.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { auth } from '#lib/stores/auth.ts';
@@ -54,9 +55,7 @@
 			readQueryErrorMessage(oidcProvidersQuery.error) ??
 			''
 	);
-	const hostedEdition =
-		typeof document !== 'undefined' &&
-		document.querySelector('meta[name="openpost-edition"]')?.getAttribute('content') === 'cloud';
+	const hostedEdition = isHostedEdition();
 
 	const hostedLinks = $derived([
 		{ path: 'pricing', label: m.public_home_full_pricing() },

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isHostedEdition } from '#lib/edition.ts';
 	import { UserFacingError, toUserMessage } from '#lib/errors.ts';
 	import YouTubeBrand from './youtube-brand.svelte';
 	import XMessagingSettings from '#lib/components/x-messaging-settings.svelte';
@@ -317,7 +318,7 @@
 	let lastFailedMessage = $state('');
 	let lastFailedNeedsPlan = $state(false);
 	/** Who can fix the last failure when trying again cannot. Null when it may pass by itself. */
-	let lastFailedSetup = $state.raw<{ platform: string; note: string } | null>(null);
+	let lastFailedSetup = $state.raw<{ platform: string; note?: string } | null>(null);
 	let connectingProviderKey = $state('');
 
 	let blueskyModalOpen = $state(false);
@@ -475,7 +476,9 @@
 		lastFailedSetup = {
 			platform,
 			note: !canFixServer
-				? m.accounts_network_unavailable_ask()
+				? askServerOwner
+					? m.accounts_network_unavailable_ask()
+					: undefined
 				: problem.code === 'provider_app_refused'
 					? m.accounts_network_refused()
 					: m.accounts_network_not_set_up()
@@ -515,6 +518,8 @@
 	);
 	let hasConnectionFailure = $derived(Boolean(lastFailedMessage || providersLoadError));
 	const canFixServer = $derived(Boolean($auth.user?.is_admin));
+	// A Hosted customer has nobody to ask: we run the server.
+	const askServerOwner = !isHostedEdition();
 
 	function hasXMessaging(account: SocialAccount) {
 		return account.platform === 'x' && account.publishing_backend !== 'zernio';
@@ -2126,9 +2131,11 @@
 							<h3 id="unavailable-networks" class="text-sm font-medium text-muted-foreground">
 								{m.accounts_unavailable_title()}
 							</h3>
-							<p class="mt-0.5 text-sm text-muted-foreground">
-								{canFixServer ? m.accounts_unavailable_setup() : m.accounts_unavailable_ask()}
-							</p>
+							{#if canFixServer || askServerOwner}
+								<p class="mt-0.5 text-sm text-muted-foreground">
+									{canFixServer ? m.accounts_unavailable_setup() : m.accounts_unavailable_ask()}
+								</p>
+							{/if}
 						</div>
 						{#if canFixServer}
 							<Button

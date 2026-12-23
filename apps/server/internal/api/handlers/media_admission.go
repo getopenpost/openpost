@@ -501,7 +501,7 @@ func normalizeMediaProvenance(source, assetKind string) (string, string, error) 
 	source = defaultMediaSource(source)
 	switch source {
 	case "upload", "media_copy", "image_optimization", "image_fit", "camera", "image_editor_export", "image_editor_edit", "background_removal", "image_generation",
-		"video_editor_source", "video_editor_export", "stock_import", "meme_generator", "screenshot_template":
+		"video_editor_source", "video_editor_export", "stock_import", "meme_generator", "screenshot_template", weekCardSource:
 	default:
 		return "", "", errors.New("invalid media source")
 	}

@@ -123,6 +123,8 @@ const MAX_TABLES = 4;
 /** The filters cover steps up to 2; a little more only softens. */
 const MAX_STEP = 2.05;
 const EDGE_TOLERANCE = 1e-3;
+/** How far from its place a sample may be copied, in samples. */
+const COPY_TOLERANCE = 1 / 64;
 /** Of a blur, in samples. */
 const MIN_DEVIATION = 0.8;
 
@@ -240,6 +242,8 @@ export class PlanarCompositor {
 			!blur &&
 			!shown.cut &&
 			shown.alpha === 256 &&
+			visible.width === this.width &&
+			visible.height === this.height &&
 			partWidth === this.width &&
 			partHeight === this.height &&
 			near(place.x, 0) &&
@@ -489,6 +493,9 @@ export class PlanarCompositor {
 				near(stepY, 1) &&
 				near(columns.origin, firstColumn) &&
 				near(rows.origin, firstRow) &&
+				// A step that is only close to 1 can be some pixels off at the far end.
+				Math.abs(stepX - 1) * columns.count < COPY_TOLERANCE &&
+				Math.abs(stepY - 1) * rows.count < COPY_TOLERANCE &&
 				firstColumn >= 0 &&
 				firstRow >= 0 &&
 				firstColumn + columns.count <= width &&

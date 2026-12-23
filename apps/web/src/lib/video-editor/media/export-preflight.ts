@@ -32,8 +32,6 @@ export type ExportPreflightCheckId =
 	| 'worker-render'
 	| 'worker-unavailable-fallback'
 	| 'worker-animated-image-fallback'
-	| 'worker-audio-context-fallback'
-	| 'main-thread-render'
 	| 'long-render'
 	| 'output-too-large'
 	| 'audio-past-picture';
@@ -92,7 +90,6 @@ export interface ExportPreflightInput {
 	media?: readonly MediaMetadata[];
 	hasRenderableBackground?: boolean;
 	workerAvailable?: boolean;
-	offlineAudioContextAvailable?: boolean;
 	/** Set when the dialog auto-switched codecs so the switch is announced, never silent. */
 	codecFallback?: { from: VideoCodec; to: VideoCodec };
 	/** The instant export plan for these settings; `undefined` while sources are probed. */
@@ -355,17 +352,15 @@ export function assessExportPreflight(input: ExportPreflightInput): ExportPrefli
 	else if (plan?.kind === 'instant-video') checks.push({ id: 'instant-video', severity: 'info' });
 
 	let predictedRenderPath: 'worker' | 'main-thread';
-	if (instant) {
+	if (instant || audioFormat) {
+		// Packet copy is disk-bound, and workers cannot mix sound.
 		predictedRenderPath = 'main-thread';
 	} else if (input.workerAvailable === false) {
 		predictedRenderPath = 'main-thread';
 		checks.push({ id: 'worker-unavailable-fallback', severity: 'info' });
-	} else if (!audioFormat && !imageSequence && hasAnimatedImageContent(input.items, input.media)) {
+	} else if (!imageSequence && hasAnimatedImageContent(input.items, input.media)) {
 		predictedRenderPath = 'main-thread';
 		checks.push({ id: 'worker-animated-image-fallback', severity: 'warning' });
-	} else if (audible && input.offlineAudioContextAvailable === false) {
-		predictedRenderPath = 'main-thread';
-		checks.push({ id: 'worker-audio-context-fallback', severity: 'info' });
 	} else {
 		predictedRenderPath = 'worker';
 		checks.push({ id: 'worker-render', severity: 'ok' });

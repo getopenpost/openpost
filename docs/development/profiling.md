@@ -9,6 +9,8 @@
 
 The tracks cover video decoding, frame composition, encoder submission and backpressure, export finalization, proxy generation, filmstrip loading, and the Image Editor's load, canvas, save, preview, background removal, and export metrics. Video export workers inherit the page's profiling choice. Worker entries appear on their own thread in the recording.
 
+The page mixes the sound and writes the file. Up to four workers each compose and encode a segment of the picture (`render-segments.ts`), so expect overlapping composition and encoder spans on several threads. One browser-wide export shows how they compare: measure throughput end to end, not per worker.
+
 Composition includes its decode waits. Encoder submission includes both native encoder and output-writer backpressure. These overlapping durations are not additive, and they are not measurements of GPU kernel time. Use the browser's main-thread, worker, GPU, and network tracks to investigate the remaining time. The Video Editor also has an existing **Toggle performance overlay** command for preview frame rate and dropped frames.
 
 Remove `profile=1` and reload to disable tracing. Normal use creates no profiling spans. Enabled spans use fixed operation names and contain no project names, media paths, or user content. They stay local and are cleared from the Performance Timeline after delivery to DevTools and PerformanceObserver, so a long export does not accumulate entries in app memory. Browser recordings themselves can contain URLs and screenshots; inspect them before sharing.

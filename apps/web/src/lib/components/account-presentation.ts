@@ -180,24 +180,6 @@ export function providerStatusLabel(provider: ProviderEntry): string {
 	}
 }
 
-export function providerStatusClass(provider: ProviderEntry): string {
-	if (isConnectorProvider(provider)) {
-		return 'border-border bg-muted text-muted-foreground';
-	}
-	if (provider.status === 'planned') {
-		return 'border-blue-500/20 bg-blue-500/10 text-blue-700 dark:text-blue-300';
-	}
-	switch (providerReadiness(provider).tone) {
-		case 'warning':
-			return 'border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-300';
-		case 'error':
-			return 'border-destructive/20 bg-destructive/10 text-destructive';
-		case 'neutral':
-		default:
-			return 'border-blue-500/20 bg-blue-500/10 text-blue-700 dark:text-blue-300';
-	}
-}
-
 export function readinessStateMessage(state: string, platform: string): string {
 	switch (state) {
 		case 'unsupported':
@@ -248,4 +230,52 @@ export function providerNeedsAdminSetup(provider: ProviderEntry): boolean {
 	if (provider.status === 'planned') return true;
 	const action = providerReadiness(provider).action;
 	return action === 'configure' || action === 'contact_admin';
+}
+
+/** Networks most people come for, in the order they are offered. */
+const POPULAR_PLATFORMS = [
+	'instagram',
+	'linkedin',
+	'x',
+	'tiktok',
+	'youtube',
+	'threads',
+	'facebook',
+	'bluesky',
+	'pinterest'
+];
+
+export function splitPopularProviders(providers: ProviderEntry[]) {
+	const rank = (provider: ProviderEntry) =>
+		isConnectorProvider(provider) ? -1 : POPULAR_PLATFORMS.indexOf(provider.platform);
+	return {
+		popular: providers.filter((p) => rank(p) >= 0).sort((a, b) => rank(a) - rank(b)),
+		more: providers.filter((p) => rank(p) < 0)
+	};
+}
+
+/** How a person signs in to this network, or nothing when OpenPost has no plain name for it. */
+export function providerConnectionMethod(provider: ProviderEntry): string {
+	if (!providerHasNativeConnection(provider)) {
+		if (!provider.zernio_available) return '';
+		return provider.zernio_managed ? m.common_sign_in() : m.accounts_method_zernio();
+	}
+	switch (provider.auth_mode) {
+		case 'oauth':
+			return m.common_sign_in();
+		case 'oauth_oob':
+			return m.accounts_method_server();
+		case 'app_password':
+			return provider.platform === 'bluesky'
+				? m.accounts_app_password()
+				: m.accounts_method_password();
+		case 'ssh_signature':
+			return m.accounts_devnull_private_key();
+		case 'webhook':
+			return m.accounts_method_webhook();
+		case 'bot':
+			return m.accounts_method_bot();
+		default:
+			return '';
+	}
 }

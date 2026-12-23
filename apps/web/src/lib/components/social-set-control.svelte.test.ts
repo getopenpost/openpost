@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { tick } from 'svelte';
 import '../../routes/layout.css';
 import type { components } from '#lib/api/types.js';
@@ -286,6 +286,36 @@ describe('Social Set request ownership', () => {
 		} finally {
 			await page.viewport(1280, 900);
 		}
+	});
+
+	it('saves accounts in the order the keyboard put them', async () => {
+		const existing = socialSet('workspace-a');
+		existing.accounts = ['first', 'second'].map((social_account_id, display_order) => ({
+			social_account_id,
+			display_order,
+			platform: 'x'
+		}));
+		queryClient.setQueryData(openPostQueryKeys.socialSets('workspace-a'), [existing]);
+		installResolvedReads();
+		putMock.mockImplementation(() => new Promise(() => {}));
+		const screen = await render(SocialSetControl, {
+			workspaceId: 'workspace-a',
+			accounts: [socialAccount('first', 'x', 'first'), socialAccount('second', 'x', 'second')],
+			selectedSetId: existing.id,
+			onApply: vi.fn()
+		});
+		await openManager(screen);
+		const handle = screen.getByRole('button', { name: 'Reorder @second' });
+		(handle.element() as HTMLElement).focus();
+		await userEvent.keyboard('{Control>}{ArrowUp}{/Control}');
+		await screen.getByRole('button', { name: 'Save' }).click();
+		expect(putMock).toHaveBeenCalledTimes(1);
+		const [, request] = putMock.mock.calls[0]!;
+		expect(
+			request.body.accounts.map(
+				(account: { social_account_id: string }) => account.social_account_id
+			)
+		).toEqual(['second', 'first']);
 	});
 
 	it('ignores late settings for an account removed from a new set', async () => {

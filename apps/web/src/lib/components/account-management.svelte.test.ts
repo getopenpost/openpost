@@ -136,7 +136,7 @@ it.each([
 
 	await page
 		.getByTestId(`provider-card-${provider.platform}`)
-		.getByRole('button', { name: 'Connect', exact: true })
+		.getByRole('button', { name: `Connect ${provider.display_name}`, exact: true })
 		.click();
 	// Only a network with something to know first asks before handing over to its own sign-in.
 	if (provider.description) {
@@ -215,7 +215,7 @@ async function openNetwork({
 	});
 	await page
 		.getByTestId(`provider-card-${platform}`)
-		.getByRole('button', { name: 'Connect', exact: true })
+		.getByRole('button', { name: /^Connect / })
 		.click();
 	return { workspace, onContinue, onConnected };
 }
@@ -628,7 +628,8 @@ async function renderZernioAccount(
 	platform = 'instagram',
 	verified = true,
 	managed = false,
-	role: Workspace['role'] = 'admin'
+	role: Workspace['role'] = 'admin',
+	scheduledFor: string[] = []
 ) {
 	const workspace = { ...setupWorkspace(instanceAdmin), role };
 	const account = {
@@ -645,34 +646,41 @@ async function renderZernioAccount(
 	const get = vi.spyOn(client, 'GET').mockImplementation(async (path) => ({
 		response: new Response(),
 		data:
-			path === '/accounts/zernio'
-				? { configured: true, platforms: [platform], enabled_platforms: [platform] }
-				: path === '/accounts'
-					? [account]
-					: path === '/account-features'
-						? [
-								{
-									feature: 'analytics',
-									social_account_id: account.id,
-									supported: true,
-									availability: 'available',
-									stored_exists: false,
-									effective_enabled: false
-								}
-							]
-						: [
-								{
-									platform,
-									display_name: platform,
-									auth_mode: managed ? 'zernio' : 'oauth',
-									status: 'available',
-									configured: true,
-									zernio_configured: instanceAdmin,
-									zernio_managed: managed,
-									zernio_available: true,
-									zernio_manage: instanceAdmin
-								}
-							]
+			path === '/publications'
+				? scheduledFor.map((id, index) => ({
+						id: `post-${index}`,
+						workspace_id: workspace.id,
+						status: 'scheduled',
+						renditions: [{ id: `rendition-${index}`, social_account_id: id }]
+					}))
+				: path === '/accounts/zernio'
+					? { configured: true, platforms: [platform], enabled_platforms: [platform] }
+					: path === '/accounts'
+						? [account]
+						: path === '/account-features'
+							? [
+									{
+										feature: 'analytics',
+										social_account_id: account.id,
+										supported: true,
+										availability: 'available',
+										stored_exists: false,
+										effective_enabled: false
+									}
+								]
+							: [
+									{
+										platform,
+										display_name: platform,
+										auth_mode: managed ? 'zernio' : 'oauth',
+										status: 'available',
+										configured: true,
+										zernio_configured: instanceAdmin,
+										zernio_managed: managed,
+										zernio_available: true,
+										zernio_manage: instanceAdmin
+									}
+								]
 	}));
 	const remove = vi.spyOn(client, 'DELETE').mockResolvedValue({
 		response: new Response(null, { status: 204 }),
@@ -766,6 +774,20 @@ it('lets a workspace admin disconnect a Zernio account when the instance hides k
 	});
 });
 
+it('says how many scheduled posts an account leaves behind before disconnecting it', async () => {
+	const { actions, card } = await renderZernioAccount(false, 'instagram', true, false, 'admin', [
+		'local',
+		'another-account',
+		'local'
+	]);
+	await expect.element(card).toHaveTextContent(/Analytics off/);
+	await actions.click();
+	await page.getByRole('menuitem', { name: 'Disconnect this destination' }).click();
+	await expect
+		.element(page.getByRole('dialog', { name: /Disconnect/ }))
+		.toHaveTextContent(/2 scheduled posts include this account/);
+});
+
 it('lets a member inspect a Zernio account without disconnecting it', async () => {
 	const { actions } = await renderZernioAccount(false, 'instagram', true, false, 'editor');
 	await actions.click();
@@ -853,7 +875,7 @@ it('connects one Slack channel without reflecting errors containing a bot token'
 	});
 	await page
 		.getByTestId('provider-card-slack')
-		.getByRole('button', { name: 'Connect', exact: true })
+		.getByRole('button', { name: /^Connect / })
 		.click();
 	await page.getByLabelText('Channel ID').fill('C0123456789');
 	const token = page.getByLabelText('Slack bot token');

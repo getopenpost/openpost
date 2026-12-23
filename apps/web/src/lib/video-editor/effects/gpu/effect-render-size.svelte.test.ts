@@ -115,15 +115,12 @@ it('grades a large recording at the size of the video', () => {
 	expect(render.mock.calls.map(([, width, height]) => [width, height])).toEqual([[320, 180]]);
 });
 
-it('keeps fine lines smooth when a graded recording is drawn very small', () => {
+it('never grades below half the size of a recording, so fine lines survive a very small one', () => {
 	const source = picture();
 	const effectIds = ['gpu-grayscale', 'gpu-curves'];
 	const small = { width: 100, height: 56 };
 	const expected = shrunkAfterwards(source, effectIds, small);
-	const graded = exportFrame(source, clip(effectIds), small);
-	const worst = graded.reduce(
-		(most, value, at) => Math.max(most, Math.abs(value - expected[at]!)),
-		0
-	);
-	expect(worst).toBeLessThan(16);
+	const render = vi.spyOn(GpuCompositor.prototype, 'render');
+	expect(meanDifference(exportFrame(source, clip(effectIds), small), expected)).toBeLessThan(2);
+	expect(render.mock.calls.map(([, width, height]) => [width, height])).toEqual([[320, 180]]);
 });

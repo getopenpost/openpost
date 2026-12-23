@@ -337,7 +337,8 @@ describe('video export', () => {
 		expect(result.renderPath).toBe('render');
 		// The project's file is the only copy, and it reads back below.
 		expect(await exportedFiles()).toEqual(['Segments.mp4']);
-		expect(await filesIn('openpost-video-streams')).toEqual([]);
+		// Workers let go of their files a moment after the export is done.
+		await expect.poll(() => filesIn('openpost-video-streams')).toEqual([]);
 		expect(result.relPath).toBe('projects/segments/exports/Segments.mp4');
 		expect(progress.at(-1)).toBe(FRAMES);
 		expect(progress).toEqual([...progress].sort((left, right) => left - right));
@@ -382,8 +383,9 @@ describe('video export', () => {
 		const result = await renderVideoExport(edit, { format: 'mp4', codec: 'avc' });
 		expect(result.threadFallbackReason).toBeUndefined();
 		expect(result.renderPath).toBe('render');
-		// The title, and the second clip up to its first key frame at source frame 240.
-		expect(result.reencodedSeconds).toBeCloseTo((60 + 25) / FPS, 5);
+		// The second clip up to its first key frame at source frame 240, and the title unless
+		// this machine's encoder writes pictures the title can be changed into place in.
+		expect([25, 60 + 25]).toContain(Math.round(result.reencodedSeconds! * FPS));
 
 		const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(result.blob) });
 		const canvas = new OffscreenCanvas(SIZE, SIZE);

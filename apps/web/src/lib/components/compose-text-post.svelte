@@ -5987,8 +5987,18 @@
 				onSchedule={scheduleFromDialog}
 				onFailed={scheduleAutoSave}
 				onPlan={savePlannedDate}
-				onClear={async () => {
-					if (autoSavesDraft && hasContent) await saveDraft();
+				onClear={async (was) => {
+					if (!autoSavesDraft) return;
+					if (hasContent && !(await saveDraft())) return;
+					showToast(m.compose_date_cleared(), 'neutral', {
+						actionLabel: m.common_undo(),
+						onAction: async () => {
+							if (selectedDate) return;
+							selectedDate = was.date;
+							selectedTime = was.time;
+							error = await savePlannedDate();
+						}
+					});
 				}}
 			/>
 		{/key}

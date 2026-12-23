@@ -76,7 +76,8 @@
 		onPlan?: () => ScheduleOutcome;
 		/** The bound values are back to what they were, because the choice was not kept. */
 		onFailed?: () => void;
-		onClear?: () => void | Promise<void>;
+		/** Runs after the date is gone, with what it was. */
+		onClear?: (was: { date?: CalendarDate; time: string | null }) => void | Promise<void>;
 	}
 
 	let {
@@ -382,10 +383,11 @@
 	}
 
 	async function clear() {
+		const was = { date: selectedDate, time: selectedTime };
 		selectedDate = undefined;
 		selectedTime = null;
 		open = false;
-		await onClear?.();
+		await onClear?.(was);
 	}
 
 	// On touch, opening straight into the keyboard would hide the calendar.

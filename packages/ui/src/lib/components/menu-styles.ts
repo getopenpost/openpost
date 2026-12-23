@@ -23,8 +23,9 @@ export const menuContentClass = {
 /**
  * A phone menu that rises from the bottom edge as a sheet. It keeps the menu
  * surface and rows; only placement and motion change.
+ * It moves with transitions, never keyframes, so a finger can catch it halfway.
  */
-export const menuSheetContentClass = `${surface} fixed inset-x-0 bottom-0 max-h-[min(85dvh,40rem)] rounded-none rounded-t-xl border-x-0 border-b-0 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg data-open:zoom-in-100 data-open:slide-in-from-bottom-10 data-closed:zoom-out-100 data-closed:slide-out-to-bottom-10`;
+export const menuSheetContentClass = `${surface} fixed inset-x-0 bottom-0 max-h-[min(85dvh,40rem)] rounded-none rounded-t-xl border-x-0 border-b-0 px-2 pt-5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg data-open:animate-none data-closed:animate-none transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] data-closed:pointer-events-none data-closed:duration-200 motion-safe:starting:transform-[translateY(100%)] motion-safe:data-closed:transform-[translateY(100%)] motion-reduce:starting:opacity-0 motion-reduce:data-closed:opacity-0`;
 
 /** Sub-content height is capped by the same measured space as its parent. */
 export const menuSubContentClass = {

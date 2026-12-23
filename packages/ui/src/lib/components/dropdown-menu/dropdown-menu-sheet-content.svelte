@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { keepMenuContentId } from '../menu-content-id.svelte.js';
+	import { closeOnBack } from '../../back-to-close.svelte.js';
+	import DragHandle from '../drag-handle.svelte';
+	import { getLayerContext, getLayerDismiss } from '../layer-context.js';
+	import { dragToDismiss } from '../panel/drag.js';
 	import { menuSheetContentClass } from '../menu-styles.js';
 	import { preserveOpeningFocus } from '../opening-focus';
 	import { cn, type WithoutChildrenOrChild } from '../../utils.js';
 	import DropdownMenuPortal from './dropdown-menu-portal.svelte';
 	import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
-	import type { ComponentProps } from 'svelte';
+	import type { ComponentProps, Snippet } from 'svelte';
 
 	// A dropdown menu laid out as a bottom sheet for phones. It keeps menu semantics,
 	// typeahead and keyboard handling; a scrim marks the page as inactive behind it.
@@ -17,8 +21,10 @@
 		onOpenAutoFocus,
 		onCloseAutoFocus,
 		class: className,
+		children,
 		...restProps
-	}: DropdownMenuPrimitive.ContentStaticProps & {
+	}: WithoutChildrenOrChild<DropdownMenuPrimitive.ContentStaticProps> & {
+		children?: Snippet;
 		portalProps?: WithoutChildrenOrChild<ComponentProps<typeof DropdownMenuPortal>>;
 	} = $props();
 
@@ -26,6 +32,17 @@
 		() => ref,
 		() => id
 	);
+
+	const dismiss = getLayerDismiss();
+	const isOpen = getLayerContext();
+	closeOnBack(isOpen);
+
+	let scrim = $state<HTMLElement | null>(null);
+	const drag = dragToDismiss({ enabled: () => true, overlay: () => scrim, requestClose: dismiss });
+
+	// Bits waits before it listens for the click that ends an outside tap, so a quick tap could
+	// miss. The scrim answers its own taps, except the tail of the one that opened the menu.
+	let pressedScrim = false;
 
 	// Touch opens menus on pointerup, and the sheet then covers the trigger, so the same tap's
 	// click lands on a row. A click only counts once a press has started inside the sheet.
@@ -51,10 +68,17 @@
 
 <DropdownMenuPortal {...portalProps}>
 	<!-- The portal stays mounted while the menu is closed, so the scrim shows only beside open content. -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div
+		bind:this={scrim}
 		aria-hidden="true"
 		data-slot="dropdown-menu-sheet-scrim"
-		class="fixed inset-0 z-50 hidden bg-black/40 animate-in fade-in-0 [&:has(+[data-state=open])]:block"
+		class="pointer-events-none fixed inset-0 z-50 touch-none bg-black/40 opacity-0 transition-opacity duration-200 [&:has(+[data-state=open])]:pointer-events-auto [&:has(+[data-state=open])]:opacity-100"
+		onpointerdown={() => (pressedScrim = true)}
+		onclick={() => {
+			if (pressedScrim && isOpen()) dismiss();
+			pressedScrim = false;
+		}}
 	></div>
 	<DropdownMenuPrimitive.ContentStatic
 		bind:ref
@@ -71,5 +95,12 @@
 		onclickcapture={ignoreOpeningClick}
 		class={cn(menuSheetContentClass, className)}
 		{...restProps}
-	/>
+	>
+		{#snippet child({ props })}
+			<div {...props} {@attach drag}>
+				<DragHandle />
+				{@render children?.()}
+			</div>
+		{/snippet}
+	</DropdownMenuPrimitive.ContentStatic>
 </DropdownMenuPortal>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Dialog as PanelPrimitive } from 'bits-ui';
+	import { closeOnBack } from '../../back-to-close.svelte.js';
 	import { setPanelContext } from './context.js';
 
 	let {
@@ -46,6 +47,8 @@
 			return !open;
 		}
 	});
+
+	closeOnBack(() => open);
 </script>
 
 <PanelPrimitive.Root bind:open={() => open, change} {...restProps} />

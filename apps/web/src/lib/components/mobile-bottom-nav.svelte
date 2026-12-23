@@ -51,20 +51,6 @@
 	}
 	const pathname = $derived(String(page.url.pathname));
 
-	// Not in TypeScript's DOM library yet.
-	type CloseWatcherWindow = Window & {
-		CloseWatcher?: new () => { onclose: (() => void) | null; destroy(): void };
-	};
-
-	// Android's Back closes the sheet before it leaves the page.
-	$effect(() => {
-		const { CloseWatcher } = window as CloseWatcherWindow;
-		if (!moreMenuOpen || !CloseWatcher) return;
-		const watcher = new CloseWatcher();
-		watcher.onclose = () => (moreMenuOpen = false);
-		return () => watcher.destroy();
-	});
-
 	function iconFor(id: (typeof items)[number]['id']): ThemeIconRole {
 		switch (id) {
 			case 'analytics':

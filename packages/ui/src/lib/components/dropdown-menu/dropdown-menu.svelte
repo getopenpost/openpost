@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { closeOnStoppedOutsidePress } from '../stopped-outside-press.svelte.js';
+	import { setLayerContext } from '../layer-context.js';
 	import { documentDirection } from '../menu-styles.js';
 	import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
 
@@ -9,6 +10,7 @@
 		...restProps
 	}: DropdownMenuPrimitive.RootProps = $props();
 
+	setLayerContext(() => open);
 	closeOnStoppedOutsidePress(
 		() => open,
 		() => {

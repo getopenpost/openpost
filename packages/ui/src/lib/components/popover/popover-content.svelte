@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Popover as PopoverPrimitive } from 'bits-ui';
-	import { preserveOpeningFocus } from '../opening-focus';
+	import { initialWithoutKeyboard, preserveOpeningFocus } from '../opening-focus';
 	import { cn } from '../../utils.js';
 
 	let {
@@ -13,7 +13,9 @@
 		...restProps
 	}: PopoverPrimitive.ContentProps = $props();
 	function handleOpenAutoFocus(event: Event) {
-		preserveOpeningFocus(event, () => ref, onOpenAutoFocus);
+		preserveOpeningFocus(event, () => ref, onOpenAutoFocus, {
+			initial: initialWithoutKeyboard
+		});
 	}
 </script>
 

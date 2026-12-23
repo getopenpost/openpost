@@ -66,6 +66,7 @@
 		adjustUnread,
 		fetchKeepingScroll,
 		focusReply,
+		focusReturningRow,
 		focusRow,
 		hasTimestamp,
 		inboxAccounts,
@@ -654,12 +655,12 @@
 		if (finished || !fitsView(changed)) advanceFrom(item, list);
 		undo.offer(message, () => {
 			if (finished) cleared -= 1;
-			void setState(changed, reverse).then(async (done) => {
+			const returned = setState(changed, reverse).then(async (done) => {
 				if (done && !items.some((entry) => entry.id === item.id)) await engagementQuery.refetch();
 			});
 			const wasOnList = !selection.wide && !selection.id;
 			if (!wasOnList) selection.open(item.id, { ...changed, ...patchFor(changed, reverse) });
-			void tick().then(() => focusRow(item.id));
+			void focusReturningRow(item.id, returned);
 		});
 	}
 

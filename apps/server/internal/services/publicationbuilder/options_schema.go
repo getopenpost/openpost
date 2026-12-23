@@ -40,8 +40,9 @@ func optionPlansSchema(build *optionBuild) *ai.JSONSchema {
 }
 
 // optionDraftSchema asks one writer for the words and only the extra fields its
-// plan and accounts need.
-func optionDraftSchema(build *optionBuild, plan optionPlan, templates []memes.Template) *ai.JSONSchema {
+// plan and accounts need. A replacement also names itself, because it leaves its
+// plan behind.
+func optionDraftSchema(build *optionBuild, plan optionPlan, templates []memes.Template, replacement bool) *ai.JSONSchema {
 	accounts := build.context.Accounts
 	names := make([]string, 0, len(accounts))
 	parts := 1
@@ -54,6 +55,9 @@ func optionDraftSchema(build *optionBuild, plan optionPlan, templates []memes.Te
 	}
 	version := map[string]any{"account": enum(names...), "parts": schemaArray(schemaString(0, maxCanonicalCharacters), 1, parts)}
 	draft := map[string]any{"text": schemaString(0, maxCanonicalCharacters)}
+	if replacement {
+		draft["label"], draft["point"] = schemaString(1, 100), schemaString(1, 600)
+	}
 	if titled {
 		draft["title"], version["title"] = schemaString(1, 300), schemaString(0, 300)
 	}

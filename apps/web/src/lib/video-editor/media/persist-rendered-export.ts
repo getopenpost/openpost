@@ -1,4 +1,5 @@
-import { saveExportFile } from '../workspace-fs/exports';
+import { projectExportFilePath } from '@openpost/editor-shared/workspace';
+import { readExportFile, saveExportFile } from '../workspace-fs/exports';
 import type { InstantPlanKind } from '../export/instant-plan';
 
 /** Which path produced an export, so the dialog, queue and agents can say so. */
@@ -21,23 +22,34 @@ export interface RenderExportResult extends ExportPathReport {
 export interface RenderedExportArtifact extends ExportPathReport {
 	fileName: string;
 	blob: Blob;
+	/** Deletes the temporary file behind `blob`, which cannot be read afterwards. */
+	discardScratch(): Promise<void>;
 	sidecar?: { fileName: string; blob: Blob };
 }
 
-/** Save one completed in-memory artifact exactly once on the main thread. */
+/**
+ * Save one finished artifact into the project exactly once, then read it from there. The temporary
+ * copy goes away either way: a long export is gigabytes that nobody can see or delete.
+ */
 export async function saveRenderedExportArtifact(
 	projectId: string,
 	rendered: RenderedExportArtifact
 ): Promise<RenderExportResult> {
-	const saved = await saveExportFile(projectId, rendered.fileName, rendered.blob);
-	if (rendered.sidecar) {
-		await saveExportFile(projectId, rendered.sidecar.fileName, rendered.sidecar.blob);
+	try {
+		const saved = await saveExportFile(projectId, rendered.fileName, rendered.blob);
+		const file = await readExportFile(projectExportFilePath(projectId, saved.fileName));
+		if (!file) throw new Error('The saved export cannot be read back.');
+		if (rendered.sidecar) {
+			await saveExportFile(projectId, rendered.sidecar.fileName, rendered.sidecar.blob);
+		}
+		return {
+			...saved,
+			blob: file.slice(0, file.size, rendered.blob.type),
+			renderPath: rendered.renderPath,
+			fallbackReason: rendered.fallbackReason,
+			reencodedSeconds: rendered.reencodedSeconds
+		};
+	} finally {
+		await rendered.discardScratch();
 	}
-	return {
-		...saved,
-		blob: rendered.blob,
-		renderPath: rendered.renderPath,
-		fallbackReason: rendered.fallbackReason,
-		reencodedSeconds: rendered.reencodedSeconds
-	};
 }

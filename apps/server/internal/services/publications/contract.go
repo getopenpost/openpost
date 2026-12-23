@@ -150,6 +150,13 @@ type PublicationResponse struct {
 	Segments             []PublicationSegmentResponse `json:"segments"`
 	Media                []MediaSummary               `json:"media"`
 	RepostOverride       repostservice.Override       `json:"repost_override"`
+	HeadlineMetric       *PublicationHeadlineMetric   `json:"headline_metric,omitempty" doc:"Stored result of a published post, on signed-in list reads only. Omitted until a network reports a number."`
+}
+
+// PublicationHeadlineMetric is one stored number across a post's destinations.
+type PublicationHeadlineMetric struct {
+	Kind  string `json:"kind" enum:"views,engagements" doc:"Engagements stand in when no destination reports views"`
+	Value int64  `json:"value"`
 }
 
 type PublicationSegmentResponse struct {

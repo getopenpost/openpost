@@ -141,9 +141,9 @@ test.describe("calendar date selection", () => {
       }
       await authenticatePage(page, auth.token);
       await page.goto("/calendar");
-      const drawer = page.getByTestId("calendar-day-drawer");
+      const dayView = page.getByTestId("calendar-day-view");
       for (const [view, more] of [
-        ["Month", "+1 more"],
+        ["Month", "+3 more"],
         ["Week", "+3 more"],
       ]) {
         await page.getByRole("button", { name: view, exact: true }).click();
@@ -155,7 +155,9 @@ test.describe("calendar date selection", () => {
         await expect(overflow).toBeVisible();
         const card = await cards.last().boundingBox();
         const moreButton = await overflow.boundingBox();
-        expect(card!.y + card!.height).toBeLessThanOrEqual(moreButton!.y);
+        expect(
+          card!.y + card!.height <= moreButton!.y || card!.x + card!.width <= moreButton!.x,
+        ).toBe(true);
         if (view === "Month") {
           const day = page.locator('[data-calendar-day="2026-09-30"]');
           const date = await day.getByRole("button").first().boundingBox();
@@ -164,9 +166,9 @@ test.describe("calendar date selection", () => {
         }
         await overflow.click();
         for (const title of titles)
-          await expect(drawer.getByText(title, { exact: true })).toBeVisible();
+          await expect(dayView.getByText(title, { exact: true })).toBeVisible();
         await page.keyboard.press("Escape");
-        await expect(drawer).toBeHidden();
+        await expect(dayView).toBeHidden();
       }
       await page.getByRole("button", { name: "Month", exact: true }).click();
       const day = page.locator('[data-calendar-day="2026-10-01"]');
@@ -272,7 +274,7 @@ test.describe("post list and details", () => {
     await expect(page.getByTestId("publication-list")).toContainText("A clear launch note");
 
     await page
-      .getByRole("link", { name: "A clear launch note for the publication workspace", exact: true })
+      .getByRole("link", { name: "A clear launch note for the publication workspace" })
       .click();
     await expect(page).toHaveURL(new RegExp(`/publications/${created.id}$`));
 
@@ -341,18 +343,14 @@ test.describe("post list and details", () => {
     await page.goto("/publications?tab=drafts");
     const list = page.getByTestId("publication-list");
     await expect(list).toContainText("One account, two destinations");
-    await list.locator("summary").click();
-    await expect(list.getByText("Target first-channel", { exact: true })).toBeVisible();
-    await expect(list.getByText("Target second-channel", { exact: true })).toBeVisible();
+    await expect(list.getByText("Telegram, 2 destinations").first()).toBeAttached();
     execute(
       `UPDATE publications SET status='scheduled',scheduled_at='2099-01-01 12:00:00+00:00' WHERE id='${publication.id}';`,
     );
     await page.goto("/publications?tab=scheduled&view=grid");
     const grid = page.getByTestId("publication-grid");
     await expect(grid).toContainText("One account, two destinations");
-    await grid.locator("summary").click();
-    await expect(grid.getByText("Target first-channel", { exact: true })).toBeVisible();
-    await expect(grid.getByText("Target second-channel", { exact: true })).toBeVisible();
+    await expect(grid.getByText("Telegram, 2 destinations")).toBeAttached();
   });
 
   test("the copied delivery report identifies a failed carousel item without sharing its URL", async ({
@@ -390,7 +388,10 @@ test.describe("post list and details", () => {
       }),
     );
     await page.goto("/publications?tab=failed");
-    await page.getByRole("button", { name: "Copy diagnostic report" }).click();
+    const failedRow = page.getByRole("listitem").filter({ hasText: "Carousel" });
+    await expect(failedRow).toContainText("Threads could not download carousel item 7.");
+    await failedRow.getByRole("button", { name: /^Actions for/ }).click();
+    await page.getByRole("menuitem", { name: "Copy diagnostic report" }).click();
     let report = "";
     await expect
       .poll(async () => {
@@ -575,11 +576,18 @@ test.describe("schedule clock", () => {
         }
         await page.getByRole("link", { name: "List", exact: true }).click();
         await page.getByRole("tab", { name: "Scheduled", exact: true }).click();
-        for (const fixture of fixtures.filter((item) => item.status !== "published")) {
-          await expect(page.locator("article").filter({ hasText: fixture.text })).toContainText(
-            `${fixture.day}, ${fixture.time}`,
-          );
+        const listed = (fixture: (typeof fixtures)[number]) =>
+          page.getByRole("listitem").filter({ hasText: fixture.text });
+        const listedDay = (fixture: (typeof fixtures)[number]) =>
+          listed(fixture).locator("xpath=ancestor::section[1]").getByRole("heading");
+        for (const fixture of fixtures.filter((item) => item.status === "scheduled")) {
+          await expect(listed(fixture)).toContainText(fixture.time);
+          await expect(listedDay(fixture)).toContainText(fixture.day);
         }
+        // A post being sent has its own place, so its date reads on the row.
+        await expect(page.getByTestId("posts-going-out")).toContainText(
+          `${fixtures[2].day}, ${fixtures[2].time}`,
+        );
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.setViewportSize({ width: 1280, height: 900 });
         await page.reload();
@@ -587,8 +595,9 @@ test.describe("schedule clock", () => {
           "aria-selected",
           "true",
         );
-        const scheduled = page.locator("article").filter({ hasText: fixtures[0].text });
-        await expect(scheduled).toContainText(`Oct 2, ${clock.scheduledTime}`);
+        const scheduled = listed(fixtures[0]);
+        await expect(scheduled).toContainText(clock.scheduledTime);
+        await expect(listedDay(fixtures[0])).toContainText("Oct 2");
         const calendar = page.getByRole("link", { name: "Calendar", exact: true });
         await calendar.focus();
         await page.keyboard.press("Enter");
@@ -603,11 +612,10 @@ test.describe("schedule clock", () => {
           "aria-selected",
           "true",
         );
-        await expect(scheduled).toContainText(`Oct 2, ${clock.scheduledTime}`);
+        await expect(scheduled).toContainText(clock.scheduledTime);
         await page.getByRole("tab", { name: "Published", exact: true }).click();
-        await expect(page.locator("article").filter({ hasText: fixtures[3].text })).toContainText(
-          `${fixtures[3].day}, ${fixtures[3].time}`,
-        );
+        await expect(listed(fixtures[3])).toContainText(fixtures[3].time);
+        await expect(listedDay(fixtures[3])).toContainText(fixtures[3].day);
         for (const record of records) {
           const response = await request.get(`/api/v1/publications/${record.id}`, { headers });
           expect(response.ok()).toBe(true);

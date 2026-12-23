@@ -1,0 +1,294 @@
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { goto } from '$app/navigation';
+import { openPostQueryKeys } from '@openpost/query-catalog';
+import { client } from '#lib/api/client.ts';
+import { resolveAppPath } from '#lib/app-path.ts';
+import type { PlannableDraft } from '#lib/calendar/draft-plan.ts';
+import { writeClipboardText } from '#lib/clipboard.ts';
+import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
+import { createComposerPublicationClient } from '#lib/composer/publication-client.ts';
+import { buildDeliveryReport } from '#lib/delivery-report.ts';
+import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+import { requestDestructiveAction } from '#lib/destructive-action.ts';
+import { toUserMessage } from '#lib/errors.ts';
+import { m } from '#lib/paraglide/messages.js';
+import {
+	copyPublicationLink,
+	duplicatePublicationAsDraft
+} from '#lib/publications/post-actions.ts';
+import { publicationDeleteKind, publicationMenuEntries } from '#lib/publications/post-menu.ts';
+import {
+	captureQueryMutationSession,
+	queryMutationSessionIsCurrent
+} from '#lib/query/authorization-boundary.ts';
+import { queryClient } from '#lib/query/client.ts';
+import { ui } from '#lib/stores/ui.svelte.ts';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+import { showToast } from '#lib/toast.ts';
+import { getPlatformKey, getPlatformName } from '#lib/utils.ts';
+import {
+	destinationUrl,
+	liveDestinations,
+	type Destination,
+	type PostItem,
+	type Publication
+} from './post-item.ts';
+import { dismissFailure, movePostToDrafts } from './post-moves.ts';
+
+const postPath = (id: string) => resolveAppPath(`/publications/${encodeURIComponent(id)}`);
+
+/** Everything that can be done to a post in the list, and the questions still open about it. */
+export class PostCommands {
+	repeating = $state.raw<Publication | null>(null);
+	rescheduling = $state.raw<PostItem | null>(null);
+	planning = $state.raw<PlannableDraft | null>(null);
+	planOpen = $state(false);
+	deleting = $state.raw<Publication | null>(null);
+	deleteOpen = $state(false);
+	/** Posts with a retry on its way to the server. */
+	readonly retrying = new SvelteSet<string>();
+	#duplicating = $state('');
+	/** One key per post, so a second tap cannot make a second copy. */
+	readonly #copyKeys = new SvelteMap<string, string>();
+	readonly #onRetry: (post: PostItem) => void;
+
+	readonly canEdit = $derived(Boolean(workspaceCtx.currentWorkspace?.can_edit));
+	readonly #settingsReady = $derived(
+		workspaceCtx.settingsWorkspaceID === (workspaceCtx.currentWorkspace?.id ?? '')
+	);
+	readonly timeZone = $derived(
+		this.#settingsReady ? workspaceCtx.settings.timezone || 'UTC' : 'UTC'
+	);
+	/** Dates need the workspace's own time zone, so they wait for its settings. */
+	readonly canSchedule = $derived(this.canEdit && this.#settingsReady);
+
+	constructor(onRetry: (post: PostItem) => void) {
+		this.#onRetry = onRetry;
+	}
+
+	/** Drops open questions about posts of a workspace that is no longer shown. */
+	reset() {
+		this.repeating = null;
+		this.rescheduling = null;
+		this.planOpen = false;
+		this.deleteOpen = false;
+	}
+
+	canReschedule = ({ publication }: PostItem) =>
+		this.canSchedule && publication.status === 'scheduled';
+
+	/** The one list behind the "..." button and right-click. */
+	menu(post: PostItem): ObjectMenuEntry[] {
+		const { publication } = post;
+		return publicationMenuEntries(publication, {
+			canEdit: this.canEdit,
+			onOpen: () => void goto(postPath(post.id)),
+			onRepeat: () => (this.repeating = publication),
+			onDuplicate: () => void this.#duplicate(publication),
+			duplicating: this.#duplicating === publication.id,
+			onCopyLink: () => void copyPublicationLink(publication),
+			onDelete: (event) => this.#requestDelete(event, publication),
+			extra: this.#extras(post)
+		});
+	}
+
+	#extras(post: PostItem): ObjectMenuEntry[] {
+		const { publication } = post;
+		const entries: ObjectMenuEntry[] = [];
+		const add = (entry: Omit<Extract<ObjectMenuEntry, { kind: 'item' }>, 'kind'>) =>
+			entries.push({ kind: 'item', ...entry });
+		for (const destination of liveDestinations(post)) {
+			const url = destinationUrl(destination);
+			if (!url) continue;
+			add({
+				id: `view-${destination.id}`,
+				label: m.publication_view_on_platform({ platform: getPlatformName(destination.platform) }),
+				icon: 'external-link',
+				run: () => void window.open(url, '_blank', 'noopener,noreferrer')
+			});
+		}
+		if (this.canReschedule(post)) {
+			add({
+				id: 'reschedule',
+				label: m.compose_reschedule(),
+				icon: 'time',
+				run: () => (this.rescheduling = post)
+			});
+			add({
+				id: 'to-drafts',
+				label: m.compose_move_to_drafts(),
+				icon: 'file',
+				run: () => void movePostToDrafts(publication, this.timeZone)
+			});
+		}
+		if (this.canSchedule && publication.status === 'draft') {
+			add({
+				id: 'plan',
+				label: m.calendar_plan_draft_action(),
+				icon: 'calendar',
+				run: () => this.#plan(publication)
+			});
+		}
+		if (publication.status === 'failed') {
+			add({
+				id: 'report',
+				label: m.activity_copy_report(),
+				icon: 'copy',
+				run: () => void copyReport(post)
+			});
+			if (this.canEdit) {
+				add({
+					id: 'dismiss',
+					label: m.common_dismiss(),
+					icon: 'eye-off',
+					run: () => void dismissFailure(publication)
+				});
+			}
+		}
+		return entries;
+	}
+
+	#plan(publication: Publication) {
+		this.planning = {
+			id: publication.id,
+			workspaceId: publication.workspace_id,
+			revision: publication.revision,
+			title: publication.title.trim() || m.common_untitled_post(),
+			scheduledAt: publication.scheduled_at ?? ''
+		};
+		this.planOpen = true;
+	}
+
+	#copyKey(id: string) {
+		const key = this.#copyKeys.get(id) ?? crypto.randomUUID();
+		this.#copyKeys.set(id, key);
+		return key;
+	}
+
+	async #duplicate(publication: Publication) {
+		if (this.#duplicating) return;
+		const session = captureQueryMutationSession();
+		this.#duplicating = publication.id;
+		try {
+			const outcome = await duplicatePublicationAsDraft(publication, {
+				idempotencyKey: this.#copyKey(publication.id),
+				isCurrent: () => queryMutationSessionIsCurrent(session)
+			});
+			if (outcome.status === 'failed') showToast(outcome.message, 'error');
+			if (outcome.status !== 'created') return;
+			this.#copyKeys.delete(publication.id);
+			showToast(m.publication_draft_created(), 'success', {
+				actionLabel: m.common_open_draft(),
+				onAction: () => void goto(postPath(outcome.draft.id))
+			});
+		} finally {
+			this.#duplicating = '';
+		}
+	}
+
+	/** A post the network refused cannot succeed unchanged: opens a copy to correct. */
+	async editCopy({ publication }: PostItem) {
+		if (this.retrying.has(publication.id)) return;
+		const session = captureQueryMutationSession();
+		this.retrying.add(publication.id);
+		try {
+			const outcome = await duplicatePublicationAsDraft(publication, {
+				idempotencyKey: this.#copyKey(publication.id),
+				isCurrent: () => queryMutationSessionIsCurrent(session),
+				failureMessage: m.publication_edit_retry_failed()
+			});
+			if (outcome.status === 'failed') showToast(outcome.message, 'error');
+			if (outcome.status === 'created') await goto(postPath(outcome.draft.id));
+		} finally {
+			this.retrying.delete(publication.id);
+		}
+	}
+
+	async retry(post: PostItem, destinations: readonly Destination[]) {
+		if (this.retrying.has(post.id)) return;
+		const { id, workspace_id: workspaceId } = post.publication;
+		const session = captureQueryMutationSession();
+		let sent = false;
+		this.retrying.add(post.id);
+		try {
+			for (const destination of destinations) {
+				const { error } = await client.POST('/publications/{id}/renditions/{account_id}/retry', {
+					params: {
+						path: { id, account_id: destination.social_account_id },
+						query: { target_key: destination.target_key }
+					}
+				});
+				if (error) throw error;
+				sent = true;
+			}
+		} catch (cause) {
+			if (queryMutationSessionIsCurrent(session)) {
+				showToast(toUserMessage(cause, m.activity_delivery_failed()), 'error');
+			}
+		} finally {
+			this.retrying.delete(post.id);
+		}
+		if (!sent || !queryMutationSessionIsCurrent(session)) return;
+		await queryClient.invalidateQueries({
+			queryKey: openPostQueryKeys.publications.detail(workspaceId, id),
+			exact: true
+		});
+		this.#onRetry(post);
+		showToast(m.activity_retry_queued(), 'success');
+		ui.invalidatePublications(
+			{ workspaceId, scopes: ['activity', 'calendar'] },
+			{ immediate: true }
+		);
+	}
+
+	#requestDelete(event: MouseEvent, publication: Publication) {
+		this.deleting = publication;
+		// Shift skips the question for drafts, as everywhere else.
+		void requestDestructiveAction(
+			{ shiftKey: event.shiftKey && publication.status === 'draft' },
+			() => (this.deleteOpen = true),
+			this.delete
+		);
+	}
+
+	/** The server keeps nothing of a deleted post, so this one asks first. */
+	delete = async (): Promise<DestructiveActionOutcome> => {
+		const target = this.deleting;
+		if (!target) return { ok: false };
+		const kind = publicationDeleteKind(target, this.canEdit);
+		try {
+			await createComposerPublicationClient(target.workspace_id).delete(target.id, target.revision);
+		} catch (cause) {
+			return { ok: false, message: toUserMessage(cause, m.day_posts_delete_failed()) };
+		}
+		ui.invalidatePublications(
+			{ workspaceId: target.workspace_id, scopes: ['activity', 'calendar', 'drafts'] },
+			{ immediate: true }
+		);
+		this.deleting = null;
+		return {
+			ok: true,
+			successMessage: kind === 'remove' ? m.publication_remove_success() : m.common_post_deleted()
+		};
+	};
+}
+
+async function copyReport(post: PostItem) {
+	const { created_at, scheduled_at } = post.publication;
+	const report = buildDeliveryReport(
+		{ id: post.id, created_at, scheduled_at, destinations: post.destinations },
+		(destination) =>
+			[
+				destination.account?.display_name || getPlatformKey(destination.platform),
+				destination.target_key
+			]
+				.filter(Boolean)
+				.join(' · ')
+	);
+	try {
+		await writeClipboardText(report);
+		showToast(m.activity_report_copied(), 'success');
+	} catch {
+		showToast(m.activity_report_copy_failed(), 'error');
+	}
+}

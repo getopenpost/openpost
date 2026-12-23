@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { HTMLLiAttributes } from 'svelte/elements';
 
-	interface Props {
+	interface Props extends Omit<HTMLLiAttributes, 'onclick' | 'title' | 'children'> {
 		/** Opens the item. The link covers the row; actions stay on top of it. */
 		href?: string;
 		/** Opens the item without a page of its own. */
@@ -31,11 +32,19 @@
 		trailing,
 		menu,
 		selected = false,
-		busy = false
+		busy = false,
+		class: className,
+		...rest
 	}: Props = $props();
 </script>
 
-<li data-slot="item-row" class="item-row" data-selected={selected || undefined} aria-busy={busy}>
+<li
+	{...rest}
+	data-slot="item-row"
+	class={['item-row', className]}
+	data-selected={selected || undefined}
+	aria-busy={busy}
+>
 	{#if leading}<div class="item-control flex shrink-0 items-center">{@render leading()}</div>{/if}
 	<div class="min-w-0 flex-1">
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- callers pass resolved paths -->

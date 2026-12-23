@@ -7,7 +7,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/models"
+	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
 )
@@ -92,6 +94,30 @@ func (h *PublicationHandler) listPublicationsPage(ctx context.Context, input *Li
 		HasMore:    hasMore,
 		Body:       body,
 	}, nil
+}
+
+// attachHeadlineMetrics adds stored results to the published posts of one page
+// with a single primary-key read bounded by the page's destinations.
+func attachHeadlineMetrics(ctx context.Context, db bun.IDB, workspaceID string, page []PublicationResponse) error {
+	publicationByRendition := map[string]string{}
+	for index := range page {
+		if page[index].Status != models.PublicationStatusPublished {
+			continue
+		}
+		for _, rendition := range page[index].Renditions {
+			publicationByRendition[rendition.ID] = page[index].ID
+		}
+	}
+	headlines, err := analyticsservice.LoadHeadlines(ctx, db, workspaceID, publicationByRendition)
+	if err != nil {
+		return huma.Error500InternalServerError("failed to load publication results")
+	}
+	for index := range page {
+		if headline, ok := headlines[page[index].ID]; ok {
+			page[index].HeadlineMetric = &publicationservice.PublicationHeadlineMetric{Kind: headline.Kind, Value: headline.Value}
+		}
+	}
+	return nil
 }
 
 func validatePublicationListInput(input *ListPublicationsInput) (int, *timestampIDCursor, publicationListRange, error) {

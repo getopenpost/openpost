@@ -11187,6 +11187,7 @@ export interface components {
             readonly $schema?: string;
             item: components["schemas"]["EngagementItem"];
             parents: components["schemas"]["EngagementItem"][] | null;
+            replies: components["schemas"]["EngagementItem"][] | null;
         };
         EngagementItem: {
             account_username?: string;
@@ -11229,6 +11230,7 @@ export interface components {
             provider_post_url?: string;
             publication_excerpt?: string;
             publication_id?: string;
+            publication_thumbnail_url?: string;
             publication_title?: string;
             /** Format: date-time */
             read_at?: string;
@@ -15488,6 +15490,15 @@ export interface components {
             updated_at: string;
             workspace_id: string;
         };
+        PublicationHeadlineMetric: {
+            /**
+             * @description Engagements stand in when no destination reports views
+             * @enum {string}
+             */
+            kind: "views" | "engagements";
+            /** Format: int64 */
+            value: number;
+        };
         PublicationLifecycleActor: {
             /** @enum {string} */
             kind: "user" | "automation" | "system";
@@ -15612,6 +15623,8 @@ export interface components {
             creation_source: "web" | "api" | "sdk" | "mcp" | "cli" | "autopost" | "unknown";
             failure_dismissed_at?: string;
             goal?: string;
+            /** @description Stored result of a published post, on signed-in list reads only. Omitted until a network reports a number. */
+            headline_metric?: components["schemas"]["PublicationHeadlineMetric"];
             id: string;
             intent: string;
             media: components["schemas"]["MediaSummary"][] | null;

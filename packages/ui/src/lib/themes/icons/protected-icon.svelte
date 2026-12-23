@@ -25,6 +25,12 @@
 	import AlignStartHorizontalIcon from '@lucide/svelte/icons/align-start-horizontal';
 	import AlignStartVerticalIcon from '@lucide/svelte/icons/align-start-vertical';
 	import AlignVerticalDistributeCenterIcon from '@lucide/svelte/icons/align-vertical-distribute-center';
+	import TextAlignStartIcon from '@lucide/svelte/icons/text-align-start';
+	import TextAlignCenterIcon from '@lucide/svelte/icons/text-align-center';
+	import TextAlignEndIcon from '@lucide/svelte/icons/text-align-end';
+	import ItalicIcon from '@lucide/svelte/icons/italic';
+	import UnderlineIcon from '@lucide/svelte/icons/underline';
+	import StrikethroughIcon from '@lucide/svelte/icons/strikethrough';
 	import BetweenHorizontalStartIcon from '@lucide/svelte/icons/between-horizontal-start';
 	import BlendIcon from '@lucide/svelte/icons/blend';
 	import BringToFrontIcon from '@lucide/svelte/icons/bring-to-front';
@@ -136,6 +142,12 @@
 			'editor-skip-back': SkipBackIcon,
 			'editor-skip-forward': SkipForwardIcon,
 			'editor-upscale': ScanLineIcon,
+			'editor-text-align-left': TextAlignStartIcon,
+			'editor-text-align-center': TextAlignCenterIcon,
+			'editor-text-align-right': TextAlignEndIcon,
+			'editor-text-italic': ItalicIcon,
+			'editor-text-underline': UnderlineIcon,
+			'editor-text-strikethrough': StrikethroughIcon,
 			'editor-align-top': AlignStartHorizontalIcon,
 			'editor-align-bottom': AlignEndHorizontalIcon,
 			'editor-align-left': AlignStartVerticalIcon,

@@ -9,6 +9,8 @@
 	import type { Snippet } from 'svelte';
 	import { hasRegisteredImageEditorTextFont } from '../fonts';
 	import { useImageEditor } from '../editor.svelte';
+	import { imageEditorCommand, imageEditorShortcutLabel } from '../commands';
+	import IconTooltip from './icon-tooltip.svelte';
 	import { textGraphemeOffset, textRunStyleAt, type ImageEditorTextEdit } from '../text-runs';
 	import { ProtectedIcon, type ProtectedIconRole } from '@openpost/ui/themes/icons/index';
 
@@ -70,17 +72,19 @@
 		return options;
 	});
 
-	function alignmentLabel(alignment: string): string {
-		if (alignment === 'left') return m.video_editor_align_left();
-		if (alignment === 'center') return m.video_editor_align_center();
-		return m.video_editor_align_right();
-	}
+	const alignments = [
+		{ value: 'left', icon: 'editor-text-align-left', label: m.video_editor_align_left },
+		{ value: 'center', icon: 'editor-text-align-center', label: m.video_editor_align_center },
+		{ value: 'right', icon: 'editor-text-align-right', label: m.video_editor_align_right }
+	] as const;
+	let italic = $derived((selectedStyle?.font_style ?? layer?.text?.font_style) === 'italic');
+	let underline = $derived(Boolean(selectedStyle?.underline ?? layer?.text?.underline));
 
 	function numberValue(event: Event, fallback: number): number {
-		const value =
-			event.currentTarget instanceof HTMLInputElement
-				? Number(event.currentTarget.value)
-				: Number.NaN;
+		// An emptied field is someone about to type a new number, not a zero.
+		const typed =
+			event.currentTarget instanceof HTMLInputElement ? event.currentTarget.value.trim() : '';
+		const value = typed === '' ? Number.NaN : Number(typed);
 		return Number.isFinite(value) ? value : fallback;
 	}
 
@@ -107,6 +111,31 @@
 		);
 	}
 </script>
+
+{#snippet toggle(
+	label: string,
+	icon: ProtectedIconRole,
+	pressed: boolean,
+	onclick: () => void,
+	shortcut = ''
+)}
+	<IconTooltip {label} {shortcut}>
+		{#snippet trigger(props)}
+			<Button
+				{...props}
+				variant={pressed ? 'secondary' : 'ghost'}
+				size="icon-xs"
+				class="size-7 rounded-sm [@media(pointer:coarse)]:size-11"
+				aria-label={label}
+				aria-pressed={pressed}
+				disabled={!editor.canEdit || layerLocked}
+				{onclick}
+			>
+				<ProtectedIcon {icon} class="size-3.5" />
+			</Button>
+		{/snippet}
+	</IconTooltip>
+{/snippet}
 
 {#if layer?.type === 'text' && layer.text}
 	<section class="space-y-3">
@@ -244,7 +273,7 @@
 							{
 								text: {
 									...layer.text!,
-									font_size: numberValue(event, layer.text!.font_size)
+									font_size: Math.max(1, numberValue(event, layer.text!.font_size))
 								}
 							},
 							`font-size:${layer.id}`
@@ -276,32 +305,47 @@
 				onCommit={(value) => editor.rememberColor(value)}
 			/>
 		</label>
-		<div class="grid gap-1 text-xs">
-			<span class="font-medium text-muted-foreground">{m.common_alignment()}</span>
+		<div class="flex items-center justify-between gap-2">
 			<div
-				class="inline-flex w-fit items-center rounded-md border bg-background p-0.5"
+				class="inline-flex items-center rounded-md border bg-background p-0.5"
 				role="group"
 				aria-label={m.common_alignment()}
 			>
-				{#each [['left', 'editor-align-left'], ['center', 'editor-align-center-horizontal'], ['right', 'editor-align-right']] as [alignment, icon] (alignment)}
-					<Button
-						variant={layer.text?.align === alignment ? 'secondary' : 'ghost'}
-						size="icon-xs"
-						class="size-7 rounded-sm"
-						aria-pressed={layer.text?.align === alignment}
-						aria-label={alignmentLabel(alignment)}
-						disabled={!editor.canEdit || layerLocked}
-						onclick={() =>
-							editor.updateLayer(layer.id, {
-								text: {
-									...layer.text!,
-									align: alignment as 'left' | 'center' | 'right'
-								}
-							})}
-					>
-						<ProtectedIcon icon={icon as ProtectedIconRole} class="size-3.5" />
-					</Button>
+				{#each alignments as alignment (alignment.value)}
+					{@render toggle(
+						alignment.label(),
+						alignment.icon,
+						layer.text?.align === alignment.value,
+						() => editor.updateLayer(layer.id, { text: { ...layer.text!, align: alignment.value } })
+					)}
 				{/each}
+			</div>
+			<div
+				class="inline-flex items-center rounded-md border bg-background p-0.5"
+				role="group"
+				aria-label={m.brand_font_style()}
+			>
+				{@render toggle(
+					m.common_italic(),
+					'editor-text-italic',
+					italic,
+					() => editor.updateTextStyle(layer.id, 'font_style', italic ? 'normal' : 'italic'),
+					imageEditorShortcutLabel(imageEditorCommand('text_italic'))
+				)}
+				{@render toggle(
+					m.video_editor_text_underline(),
+					'editor-text-underline',
+					underline,
+					() => editor.updateTextStyle(layer.id, 'underline', !underline),
+					imageEditorShortcutLabel(imageEditorCommand('text_underline'))
+				)}
+				{@render toggle(
+					m.image_editor_strikethrough(),
+					'editor-text-strikethrough',
+					Boolean(layer.text.strike),
+					() =>
+						editor.updateLayer(layer.id, { text: { ...layer.text!, strike: !layer.text!.strike } })
+				)}
 			</div>
 		</div>
 		{@render children?.()}

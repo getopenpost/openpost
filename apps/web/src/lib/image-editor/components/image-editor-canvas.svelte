@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import IconTooltip from './icon-tooltip.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { inspectImageEditorMediaAnimation } from '../media-ingestion';
@@ -169,6 +170,20 @@
 	let eyedropperKeyboardCursor = $state.raw<SelectionPoint | null>(null);
 	let brushPreview = $state.raw<SelectionPoint | null>(null);
 	let cursorPoint = $state.raw<SelectionPoint | null>(null);
+	let imageLoadingTimer: ReturnType<typeof setTimeout> | undefined;
+	let loadingImageID = $state('');
+	const loadingImage = $derived(
+		editor.activePage?.layers.find((layer) => layer.id === loadingImageID && layer.image) ?? null
+	);
+	/**
+	 * The Add panel already loaded this small copy. It is the photo's centre square, so fitting it
+	 * inside the frame puts it exactly where the original will draw. Cropped photos get the frame only.
+	 */
+	const loadingThumbnail = $derived.by(() => {
+		const image = loadingImage?.image;
+		if (!image || image.crop.width < 1 || image.crop.height < 1) return undefined;
+		return getAuthenticatedMediaURL(`/media/${image.media_id}/thumb/sm`);
+	});
 	let guideGesture = $state.raw<{
 		pointerID: number;
 		axis: 'horizontal' | 'vertical';
@@ -292,6 +307,12 @@
 				onMissingMedia(mediaID, layerID) {
 					onMissingMedia?.(mediaID, layerID);
 				},
+				onImageLoading(layerID) {
+					clearTimeout(imageLoadingTimer);
+					if (!layerID) loadingImageID = '';
+					// Cached pictures draw at once; only a wait worth explaining gets a stand-in.
+					else imageLoadingTimer = setTimeout(() => (loadingImageID = layerID), 120);
+				},
 				onRender(source, itemId) {
 					scheduleScope(source, itemId);
 				},
@@ -300,6 +321,9 @@
 				}
 			});
 			mountedAdapter = next;
+			// Fit first: photos can take seconds, and the page should not wait for them oversized.
+			editor.setViewportSize(viewportElement.clientWidth, viewportElement.clientHeight);
+			editor.fitZoom();
 			try {
 				await next.mount();
 				if (disposed) {
@@ -3038,6 +3062,21 @@
 								canvasAnnouncement = message;
 							}}
 						/>
+						{#if loadingImage?.image && loadingImage.visible}
+							<!-- Holds the picture's place until the original arrives. -->
+							<div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+								<div
+									class="absolute origin-top-left bg-[color-mix(in_oklch,var(--canvas-selection)_12%,transparent)] bg-contain bg-center bg-no-repeat outline outline-[var(--canvas-selection)]"
+									data-testid="image-editor-loading-image"
+									style:left={`${loadingImage.transform.x * editor.zoom}px`}
+									style:top={`${loadingImage.transform.y * editor.zoom}px`}
+									style:width={`${loadingImage.transform.width * editor.zoom}px`}
+									style:height={`${loadingImage.transform.height * editor.zoom}px`}
+									style:transform={`rotate(${loadingImage.transform.rotation}deg)`}
+									style:background-image={loadingThumbnail && `url("${loadingThumbnail}")`}
+								></div>
+							</div>
+						{/if}
 						{#if editor.activeTool === 'crop' && crop.preview}
 							<div class="pointer-events-none absolute inset-0 z-25 overflow-hidden">
 								<div
@@ -3261,7 +3300,7 @@
 				}}>{m.common_retry()}</Button
 			>
 		</div>
-	{:else if !ready}
+	{:else if !ready && !loadingImage}
 		<div
 			class="absolute inset-0 flex items-center justify-center text-sm text-[var(--editor-muted)]"
 		>

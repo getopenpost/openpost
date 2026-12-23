@@ -23,7 +23,7 @@
 	import MediaPicker from '#lib/components/media-picker.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
-	import PageLoading from '#lib/components/page-loading.svelte';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import MediaThumbnail from '#lib/components/media-thumbnail.svelte';
 	import CameraCapture from '#lib/components/camera-capture.svelte';
 	import StockMediaBrowser from '#lib/components/stock-media-browser.svelte';
@@ -642,7 +642,15 @@
 		{/if}
 
 		{#if (!guestMode || guestSource === 'library') && loading && media.length === 0}
-			<PageLoading layout="gallery" label={m.common_loading()} items={6} />
+			<div
+				class="grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-2 pt-6"
+				role="status"
+				aria-label={m.common_loading()}
+			>
+				{#each Array.from({ length: 6 }, (_, index) => index) as index (index)}
+					<Skeleton class="h-[10.375rem] rounded-md" />
+				{/each}
+			</div>
 		{:else if !guestMode || guestSource === 'library'}
 			<section>
 				<h3 class="mb-2 text-xs font-semibold">{m.common_all_media()}</h3>
@@ -655,7 +663,7 @@
 										<button
 											{...props}
 											type="button"
-											class="group overflow-hidden rounded-md border bg-muted text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+											class="overflow-hidden rounded-md border bg-muted text-start transition-colors hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 											onclick={() => addMedia(item)}
 											draggable={editor.canEdit}
 											ondragstart={(event) =>
@@ -676,7 +684,7 @@
 											<MediaThumbnail
 												{item}
 												fallbackAlt={item.original_filename}
-												class="aspect-square w-full object-cover transition-transform group-hover:scale-[1.02]"
+												class="aspect-square w-full object-cover"
 											/>
 											<span class="block truncate border-t px-1.5 py-1 text-xs"
 												>{item.original_filename}</span

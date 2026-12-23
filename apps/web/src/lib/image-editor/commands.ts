@@ -26,6 +26,7 @@ export type ImageEditorCommandAvailability =
 	| 'clipboard'
 	| 'crop_target'
 	| 'image_selection'
+	| 'text_selection'
 	| 'project_idle'
 	| 'guides';
 export type ImageEditorCommandMobileGroup = 'select' | 'draw' | 'retouch';
@@ -356,11 +357,52 @@ const commands = [
 		menuOrder: 60
 	},
 	{
+		id: 'text_bold',
+		category: 'edit',
+		shortcuts: [{ key: 'b', primary: true }],
+		availability: 'text_selection',
+		separatorBefore: true,
+		menuOrder: 80
+	},
+	{
+		id: 'text_italic',
+		category: 'edit',
+		shortcuts: [{ key: 'i', primary: true }],
+		availability: 'text_selection',
+		menuOrder: 81
+	},
+	{
+		id: 'text_underline',
+		category: 'edit',
+		shortcuts: [{ key: 'u', primary: true }],
+		availability: 'text_selection',
+		menuOrder: 82
+	},
+	{
+		id: 'zoom_in',
+		category: 'view',
+		// Layouts type "+" with or without Shift, and "=" is the unshifted US key.
+		shortcuts: [
+			{ key: '+', primary: true },
+			{ key: '+', primary: true, shift: true },
+			{ key: '=', primary: true }
+		],
+		availability: 'always',
+		separatorBefore: true,
+		menuOrder: 92
+	},
+	{
+		id: 'zoom_out',
+		category: 'view',
+		shortcuts: [{ key: '-', primary: true }],
+		availability: 'always',
+		menuOrder: 94
+	},
+	{
 		id: 'fit_canvas',
 		category: 'view',
 		shortcuts: [{ key: '0', primary: true }],
 		availability: 'always',
-		separatorBefore: true,
 		menuOrder: 100
 	},
 	{
@@ -523,6 +565,13 @@ export function imageEditorCommandsForMobileGroup(
 	return IMAGE_EDITOR_COMMANDS.filter((command) => command.mobileGroup === group).sort(
 		(left, right) => (left.menuOrder ?? 0) - (right.menuOrder ?? 0)
 	);
+}
+
+/** Commands that also run while the text itself is being typed. */
+export function isImageEditorTextCommand(
+	id: ImageEditorCommandID
+): id is 'text_bold' | 'text_italic' | 'text_underline' {
+	return id === 'text_bold' || id === 'text_italic' || id === 'text_underline';
 }
 
 export const IMAGE_EDITOR_COMPACT_MENU_CATEGORIES = [

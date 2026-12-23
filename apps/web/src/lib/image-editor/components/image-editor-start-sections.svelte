@@ -6,7 +6,8 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import Disclosure from '#lib/components/disclosure.svelte';
+	import * as Popover from '@openpost/ui/components/popover';
+	import type { Snippet } from 'svelte';
 	import EditorFormatButton from '#lib/components/editor-format-button.svelte';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import ImageEditorTemplateCard from './image-editor-template-card.svelte';
@@ -27,7 +28,8 @@
 		onPreset,
 		onCustom,
 		onTemplate,
-		onRetryWorkspaceTemplates
+		onRetryWorkspaceTemplates,
+		recent
 	}: {
 		presets: ImageEditorPreset[];
 		/** Built-in starter templates. */
@@ -42,6 +44,8 @@
 		onCustom: (width: number, height: number) => void;
 		onTemplate: (template: ImageEditorTemplate) => void;
 		onRetryWorkspaceTemplates?: () => void;
+		/** Saved designs, shown between the formats and the templates. */
+		recent?: Snippet;
 	} = $props();
 
 	const featuredTemplateIDs = [
@@ -55,6 +59,7 @@
 		'builtin-youtube-focus'
 	];
 
+	let customOpen = $state(false);
 	let customWidth = $state(1080);
 	let customHeight = $state(1080);
 	let templateSearch = $state('');
@@ -84,7 +89,10 @@
 	<SectionHeading level={2} size="section" id="formats-heading" class="mb-3">
 		{m.common_choose_a_format()}
 	</SectionHeading>
-	<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<!-- One swipeable row on phones, so saved designs stay close to the top. -->
+	<div
+		class="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 py-1 *:w-60 *:shrink-0 *:snap-start sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:py-0 sm:*:w-auto lg:grid-cols-4"
+	>
 		{#each presets as preset (preset.key)}
 			<EditorFormatButton
 				label={imageEditorPresetName(preset)}
@@ -95,31 +103,60 @@
 				onclick={() => onPreset(preset)}
 			/>
 		{/each}
+		<Popover.Root bind:open={customOpen}>
+			<Popover.Trigger disabled={Boolean(creating)}>
+				{#snippet child({ props })}
+					<EditorFormatButton
+						{...props}
+						label={m.common_custom_size()}
+						width={1}
+						height={1}
+						detail={m.image_editor_custom_size_range()}
+						custom
+						busy={creating === 'custom'}
+						disabled={Boolean(creating)}
+					/>
+				{/snippet}
+			</Popover.Trigger>
+			<Popover.Content class="w-72 p-3" align="end">
+				<form
+					class="grid grid-cols-2 gap-3"
+					onsubmit={(event) => {
+						event.preventDefault();
+						customOpen = false;
+						onCustom(customWidth, customHeight);
+					}}
+				>
+					<label class="grid gap-1.5 text-sm">
+						<span class="font-medium">{m.image_editor_width()}</span>
+						<Input
+							type="number"
+							min="64"
+							max="4096"
+							required
+							class="tabular-nums"
+							bind:value={customWidth}
+						/>
+					</label>
+					<label class="grid gap-1.5 text-sm">
+						<span class="font-medium">{m.common_height()}</span>
+						<Input
+							type="number"
+							min="64"
+							max="4096"
+							required
+							class="tabular-nums"
+							bind:value={customHeight}
+						/>
+					</label>
+					<Button type="submit" class="col-span-2">{m.image_editor_create_custom()}</Button>
+				</form>
+			</Popover.Content>
+		</Popover.Root>
 	</div>
 </section>
 
-<Disclosure summary={m.common_custom_size()} class="mt-4 border-b pb-4">
-	<div class="pt-1.5">
-		<div class="grid max-w-xl gap-3 sm:grid-cols-[1fr_1fr_auto]">
-			<label class="grid gap-1.5 text-sm">
-				<span class="font-medium text-muted-foreground">{m.image_editor_width()}</span>
-				<Input type="number" min="64" max="4096" class="tabular-nums" bind:value={customWidth} />
-			</label>
-			<label class="grid gap-1.5 text-sm">
-				<span class="font-medium text-muted-foreground">{m.common_height()}</span>
-				<Input type="number" min="64" max="4096" class="tabular-nums" bind:value={customHeight} />
-			</label>
-			<Button
-				variant="outline"
-				class="self-end sm:w-auto"
-				onclick={() => onCustom(customWidth, customHeight)}
-				disabled={Boolean(creating)}
-			>
-				{m.image_editor_create_custom()}
-			</Button>
-		</div>
-	</div>
-</Disclosure>
+{@render recent?.()}
 
 <section class="mt-12 space-y-8" aria-labelledby="templates-heading">
 	<div class="flex flex-wrap items-end justify-between gap-3">

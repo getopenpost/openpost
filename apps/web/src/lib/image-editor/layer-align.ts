@@ -26,7 +26,7 @@ export const IMAGE_EDITOR_ALIGN_ACTIONS: readonly ImageEditorAlignAction[] = [
 	},
 	{
 		id: 'center_x',
-		icon: 'editor-align-center-horizontal',
+		icon: 'editor-align-center-vertical',
 		label: () => m.image_editor_align_layers_center()
 	},
 	{
@@ -41,7 +41,7 @@ export const IMAGE_EDITOR_ALIGN_ACTIONS: readonly ImageEditorAlignAction[] = [
 	},
 	{
 		id: 'center_y',
-		icon: 'editor-align-center-vertical',
+		icon: 'editor-align-center-horizontal',
 		label: () => m.image_editor_align_layers_middle()
 	},
 	{

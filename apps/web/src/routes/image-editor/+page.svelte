@@ -384,65 +384,9 @@
 </svelte:head>
 
 <div class="image-editor-theme min-h-dvh bg-background text-foreground">
-	<EditorStart title={m.editor_start_image_title()} bind:heading={pageHeading}>
-		{#snippet back()}
-			{#if authState.isAuthenticated}<Button
-					href={resolveAppPath('/studio')}
-					variant="ghost"
-					size="sm"
-					class="text-foreground"
-				>
-					<ThemeIcon role="chevron-left" class="size-4" />
-					<span class="hidden sm:inline">{m.editor_back_to_studio()}</span>
-					<span class="sr-only sm:hidden">{m.editor_back_to_studio()}</span>
-				</Button>{:else}<Button href="/login?redirect=%2Fimage-editor" variant="ghost" size="sm"
-					>{m.common_sign_in()}</Button
-				>{/if}
-		{/snippet}
-		{#snippet actions()}
-			{#if workspaceID}<AppSelect
-					value={storageMode}
-					ariaLabel={m.editor_storage_destination()}
-					onValueChange={(value) => (storageChoice = value as 'cloud' | 'local')}
-					options={[
-						{ value: 'cloud', label: m.common_openpost_cloud() },
-						{ value: 'local', label: m.common_this_device() }
-					]}
-					class="w-40 text-sm"
-				/>{/if}
-			<Button
-				onclick={() => blankPreset && startPreset(blankPreset)}
-				disabled={Boolean(creating) || !enabled || !blankPreset}
-			>
-				{#if creating === blankPreset?.key}<ProtectedIcon
-						icon="loading"
-						class="animate-spin motion-reduce:animate-none"
-					/>{:else}<ThemeIcon role="add" />{/if}
-				{m.common_new_design()}
-			</Button>
-			<Button
-				variant="outline"
-				onclick={() => fileInput?.click()}
-				disabled={Boolean(creating) || !enabled}
-			>
-				<ThemeIcon role="image-add" />{m.image_editor_public_open_image()}
-			</Button>
-			<Input
-				bind:ref={fileInput}
-				type="file"
-				accept="image/png,image/jpeg,image/webp,image/gif"
-				aria-label={m.image_editor_public_open_image()}
-				class="hidden"
-				onchange={() => void openImage()}
-			/>
-		{/snippet}
-
-		{#if error}
-			<InlineNotice tone="error" message={error} class="mt-6 max-w-3xl" />
-		{/if}
-
+	{#snippet savedDesigns()}
 		{#if recentDesigns.length > 0 || workspaceID || localLoading || localLoadError}
-			<section class="mt-8 mb-10" aria-labelledby="recent-designs-heading">
+			<section class="mt-10" aria-labelledby="recent-designs-heading">
 				<div class="mb-3 flex items-end justify-between gap-4">
 					<div>
 						<h2
@@ -529,22 +473,83 @@
 					>{/if}
 			</section>
 		{/if}
+	{/snippet}
+
+	<EditorStart title={m.editor_start_image_title()} bind:heading={pageHeading}>
+		{#snippet back()}
+			{#if authState.isAuthenticated}<Button
+					href={resolveAppPath('/studio')}
+					variant="ghost"
+					size="sm"
+					class="text-foreground"
+				>
+					<ThemeIcon role="chevron-left" class="size-4" />
+					<span class="hidden sm:inline">{m.editor_back_to_studio()}</span>
+					<span class="sr-only sm:hidden">{m.editor_back_to_studio()}</span>
+				</Button>{:else}<Button href="/login?redirect=%2Fimage-editor" variant="ghost" size="sm"
+					>{m.common_sign_in()}</Button
+				>{/if}
+		{/snippet}
+		{#snippet actions()}
+			{#if workspaceID}<AppSelect
+					value={storageMode}
+					ariaLabel={m.editor_storage_destination()}
+					onValueChange={(value) => (storageChoice = value as 'cloud' | 'local')}
+					options={[
+						{ value: 'cloud', label: m.common_openpost_cloud() },
+						{ value: 'local', label: m.common_this_device() }
+					]}
+					class="w-40 text-sm"
+				/>{/if}
+			<Button
+				onclick={() => blankPreset && startPreset(blankPreset)}
+				disabled={Boolean(creating) || !enabled || !blankPreset}
+			>
+				{#if creating === blankPreset?.key}<ProtectedIcon
+						icon="loading"
+						class="animate-spin motion-reduce:animate-none"
+					/>{:else}<ThemeIcon role="add" />{/if}
+				{m.common_new_design()}
+			</Button>
+			<Button
+				variant="outline"
+				onclick={() => fileInput?.click()}
+				disabled={Boolean(creating) || !enabled}
+			>
+				<ThemeIcon role="image-add" />{m.image_editor_public_open_image()}
+			</Button>
+			<Input
+				bind:ref={fileInput}
+				type="file"
+				accept="image/png,image/jpeg,image/webp,image/gif"
+				aria-label={m.image_editor_public_open_image()}
+				class="hidden"
+				onchange={() => void openImage()}
+			/>
+		{/snippet}
+
+		{#if error}
+			<InlineNotice tone="error" message={error} class="mt-6 max-w-3xl" />
+		{/if}
 
 		{#if loading}
-			<div class="mt-10">
+			<div>
 				<PageLoading layout="gallery" label={m.image_editor_load()} items={8} />
 			</div>
+			{@render savedDesigns()}
 		{:else if loadError}
 			<InlineNotice tone="error" message={loadError} class="mt-10 max-w-3xl">
 				{#snippet actions()}
 					<Button size="sm" onclick={() => void retryLoad()}>{m.common_retry()}</Button>
 				{/snippet}
 			</InlineNotice>
+			{@render savedDesigns()}
 		{:else if !enabled}
 			<div class="mt-10 max-w-xl rounded-xl border bg-card p-6">
 				<ThemeIcon role="appearance" class="size-7 text-muted-foreground" />
 				<h2 class="mt-4 text-lg font-semibold">{m.image_editor_not_enabled()}</h2>
 			</div>
+			{@render savedDesigns()}
 		{:else}
 			{#if backgroundLoadError}
 				<InlineNotice tone="warning" message={backgroundLoadError} class="mt-10 max-w-3xl">
@@ -557,6 +562,7 @@
 			{/if}
 			<ImageEditorStartSections
 				bind:formatsSection
+				recent={savedDesigns}
 				{presets}
 				{templates}
 				{workspaceTemplates}

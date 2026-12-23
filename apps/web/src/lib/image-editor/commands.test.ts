@@ -85,6 +85,15 @@ describe('OpenPost Image Editor command registry', () => {
 		).toBe('send_to_back');
 	});
 
+	it('zooms the canvas from every way a layout types plus and minus', () => {
+		expect(imageEditorCommandForKeyboardEvent(key('=', { metaKey: true }))).toBe('zoom_in');
+		expect(imageEditorCommandForKeyboardEvent(key('+', { ctrlKey: true }))).toBe('zoom_in');
+		expect(imageEditorCommandForKeyboardEvent(key('+', { metaKey: true, shiftKey: true }))).toBe(
+			'zoom_in'
+		);
+		expect(imageEditorCommandForKeyboardEvent(key('-', { metaKey: true }))).toBe('zoom_out');
+	});
+
 	it('never dispatches commands while an IME composition is active', () => {
 		expect(imageEditorCommandForKeyboardEvent(key('t', { isComposing: true }))).toBeNull();
 		expect(

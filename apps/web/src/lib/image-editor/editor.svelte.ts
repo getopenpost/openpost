@@ -32,7 +32,12 @@ import {
 } from './collective-transform';
 import { EditorHistory } from '#lib/editor-history.ts';
 import { scaleImageEditorText } from './resize';
-import { editTextWithRuns, styleTextRange, type ImageEditorTextEdit } from './text-runs';
+import {
+	editTextWithRuns,
+	styleTextRange,
+	textRunStyleAt,
+	type ImageEditorTextEdit
+} from './text-runs';
 import {
 	rasterPlanIsCurrent,
 	rasterResultLayer,
@@ -2018,6 +2023,42 @@ export class ImageEditorController {
 		this.updateLayer(id, { text }, coalesceKey);
 	}
 
+	/** Flip one style on the selected text range, or on every selected text layer. */
+	toggleTextStyle(style: 'bold' | 'italic' | 'underline'): void {
+		const targets = this.selectedLayers.filter(
+			(layer) => layer.text && !this.isLayerLocked(layer.id)
+		);
+		const first = targets[0];
+		if (!first?.text) return;
+		const range =
+			this.textRange?.pageID === this.activePageID && this.textRange.layerID === first.id
+				? this.textRange
+				: null;
+		// A run stores only what it overrides, so the layer's own style fills the rest.
+		const current = range
+			? { ...first.text, ...textRunStyleAt(first.text, range.start) }
+			: first.text;
+		// One key keeps a change to several layers a single undo step.
+		const gesture = `text-style-${style}:${Date.now()}`;
+		for (const layer of targets) {
+			if (style === 'bold')
+				this.updateTextStyle(
+					layer.id,
+					'font_weight',
+					current.font_weight >= 600 ? 400 : 700,
+					gesture
+				);
+			else if (style === 'italic')
+				this.updateTextStyle(
+					layer.id,
+					'font_style',
+					current.font_style === 'italic' ? 'normal' : 'italic',
+					gesture
+				);
+			else this.updateTextStyle(layer.id, 'underline', !current.underline, gesture);
+		}
+	}
+
 	applyImageCrop(id: string, window: ImageEditorCropWindow): void {
 		const layer = this.activePage?.layers.find((candidate) => candidate.id === id);
 		if (!layer?.image || this.isLayerLocked(id)) return;
@@ -2628,6 +2669,15 @@ export class ImageEditorController {
 		);
 		this.panX = 0;
 		this.panY = 0;
+	}
+
+	/** Steps grow with the zoom level, so each press changes the view by a similar amount. */
+	stepZoom(direction: 1 | -1): void {
+		const steps = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+		this.zoom =
+			direction > 0
+				? (steps.find((step) => step > this.zoom + 0.01) ?? 4)
+				: (steps.findLast((step) => step < this.zoom - 0.01) ?? 0.1);
 	}
 
 	/** Distinct solid colors used in the design (text, shapes, page fills), most used first. */

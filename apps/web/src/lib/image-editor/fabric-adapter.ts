@@ -207,6 +207,8 @@ interface FabricCallbacks {
 	onTextEditingChange?(editing: boolean): void;
 	onImageDimensions?(id: string, width: number, height: number): void;
 	onMissingMedia?(mediaID: string, layerID?: string): void;
+	/** The image layer whose picture is being fetched, or null once the page is drawn. */
+	onImageLoading?(layerID: string | null): void;
 	onRenderError?(layerID: string): void;
 	onRender?(canvas: HTMLCanvasElement, pageID: string): void;
 }
@@ -695,6 +697,7 @@ export class OpenPostFabricAdapter {
 					this.requiresObjectRebuild(previous, layer)
 				) {
 					if (object) this.removeLayerObjects(layer.id, object);
+					if (layer.type === 'image') this.callbacks.onImageLoading?.(layer.id);
 					const replacement = await this.createObject(layer);
 					if (sequence !== this.renderSequence) {
 						if (replacement) this.releaseObjectURL(replacement);
@@ -728,7 +731,10 @@ export class OpenPostFabricAdapter {
 			if (this.staticMode) this.canvas.renderAll();
 			else this.canvas.requestRenderAll();
 		} finally {
-			if (sequence === this.renderSequence) this.syncing = false;
+			if (sequence === this.renderSequence) {
+				this.syncing = false;
+				this.callbacks.onImageLoading?.(null);
+			}
 		}
 	}
 

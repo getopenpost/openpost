@@ -8272,9 +8272,15 @@
 							"$ref": "#/components/schemas/EngagementItem"
 						},
 						"type": ["array", "null"]
+					},
+					"replies": {
+						"items": {
+							"$ref": "#/components/schemas/EngagementItem"
+						},
+						"type": ["array", "null"]
 					}
 				},
-				"required": ["item", "parents"],
+				"required": ["item", "parents", "replies"],
 				"type": "object"
 			},
 			"EngagementItem": {
@@ -8387,6 +8393,9 @@
 						"type": "string"
 					},
 					"publication_id": {
+						"type": "string"
+					},
+					"publication_thumbnail_url": {
 						"type": "string"
 					},
 					"publication_title": {
@@ -18482,6 +18491,22 @@
 				"required": ["id", "workspace_id", "state", "revision", "created_at", "updated_at"],
 				"type": "object"
 			},
+			"PublicationHeadlineMetric": {
+				"additionalProperties": false,
+				"properties": {
+					"kind": {
+						"description": "Engagements stand in when no destination reports views",
+						"enum": ["views", "engagements"],
+						"type": "string"
+					},
+					"value": {
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["kind", "value"],
+				"type": "object"
+			},
 			"PublicationLifecycleActor": {
 				"additionalProperties": false,
 				"properties": {
@@ -18800,6 +18825,10 @@
 					},
 					"goal": {
 						"type": "string"
+					},
+					"headline_metric": {
+						"$ref": "#/components/schemas/PublicationHeadlineMetric",
+						"description": "Stored result of a published post, on signed-in list reads only. Omitted until a network reports a number."
 					},
 					"id": {
 						"type": "string"

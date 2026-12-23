@@ -14,6 +14,7 @@ vi.mock('$app/navigation', () => ({ goto }));
 // oxlint-disable-next-line anti-slop/no-module-mocking
 vi.mock('$app/state', () => ({ page: { url: new URL('https://app.example/today') } }));
 
+// SAFETY: The bar reads only the fields listed here.
 const workspace = {
 	id: 'workspace-counts',
 	name: 'Tejo',

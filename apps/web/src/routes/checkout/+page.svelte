@@ -380,6 +380,7 @@
 
 	// Someone about to pay must not meet a dead end because OpenPost restarted at that
 	// moment: the page keeps loading and goes on by itself once the server answers.
+	// oxlint-disable-next-line anti-slop/no-unknown-parameters -- caught exceptions are untyped; toUserMessage narrows them.
 	async function failLoading(caught: unknown, sequence: number) {
 		if (wasUnanswered(caught) && restartsLeft > 0) {
 			restartsLeft -= 1;

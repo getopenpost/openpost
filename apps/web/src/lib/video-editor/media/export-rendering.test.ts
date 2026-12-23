@@ -339,6 +339,23 @@ describe('eligibility for export', () => {
 			});
 		});
 
+		it('limits the size of a render only when the browser cannot stream it to disk', () => {
+			const hour = 60 * 60 * 30;
+			const input = {
+				...ready,
+				settings: { ...baseSettings, range: { startFrame: 0, endFrame: hour } },
+				items: [{ ...video, durationInFrames: hour }]
+			} satisfies ExportPreflightInput;
+			const inMemory = assessExportPreflight(input);
+			expect(inMemory.estimatedFileSizeBytes).toBeGreaterThan(2 * 1024 ** 3);
+			expect(inMemory.checks).toContainEqual(
+				expect.objectContaining({ id: 'output-too-large', severity: 'error' })
+			);
+			const streamed = assessExportPreflight({ ...input, streamingOutputAvailable: true });
+			expect(streamed.estimatedFileSizeBytes).toBe(inMemory.estimatedFileSizeBytes);
+			expect(streamed.canExport).toBe(true);
+		});
+
 		it('estimates a render at the source bitrate instead of the preset ceiling', () => {
 			const source: MediaMetadata = {
 				id: 'media-video',

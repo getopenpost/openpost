@@ -111,7 +111,7 @@
 		}}
 	>
 		<Dialog.Content
-			class="gap-2 p-3 sm:max-w-[min(90vw,70rem)]"
+			class="gap-2 p-3 sm:max-h-[calc(100dvh-2rem)] sm:max-w-[min(90vw,70rem)]"
 			onkeydown={handleKey}
 			onCloseAutoFocus={(event) => {
 				if (!opener?.isConnected) return;

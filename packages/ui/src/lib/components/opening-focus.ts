@@ -4,7 +4,14 @@ export function preserveOpeningFocus(
   event: Event,
   getContent: () => HTMLElement | null,
   onOpenAutoFocus?: (event: Event) => void,
-  { trapFocus = false }: { trapFocus?: boolean } = {},
+  {
+    trapFocus = false,
+    initial,
+  }: {
+    trapFocus?: boolean;
+    /** Where focus starts when it is not the first control. */
+    initial?: (content: HTMLElement) => HTMLElement | null | undefined;
+  } = {},
 ) {
   onOpenAutoFocus?.(event);
   if (event.defaultPrevented) return;
@@ -18,11 +25,14 @@ export function preserveOpeningFocus(
     if (getContent() !== content || !content.isConnected || content.dataset.state !== "open")
       return;
     const active = content.ownerDocument.activeElement;
-    if (content.contains(active)) return;
+    const first = tabbable(content, { includeContainer: false, getShadowRoot: true })[0];
+    const start = initial?.(content) ?? first;
+    // The focus trap sends focus that slipped out to the first control. That is not a choice.
+    const pulledBack = active === first && start !== first;
+    if (content.contains(active) && !pulledBack) return;
     // Closing a menu can restore outside focus while its dialog opens.
     // Trapped surfaces must still move focus inside after that restoration.
     if (!trapFocus && active !== previousFocus) return;
-    const first = tabbable(content, { includeContainer: false, getShadowRoot: true })[0];
-    (first ?? content).focus();
+    (start ?? content).focus();
   });
 }

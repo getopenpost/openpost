@@ -391,7 +391,9 @@
 										<ProtectedIcon icon="editor-zoom-in" class="size-4" />
 									</span>
 								</Dialog.Trigger>
-								<Dialog.Content class="gap-2 p-3 sm:max-w-[min(90vw,70rem)]">
+								<Dialog.Content
+									class="gap-2 p-3 sm:max-h-[calc(100dvh-2rem)] sm:max-w-[min(90vw,70rem)]"
+								>
 									<Dialog.Header class="min-h-8 justify-center">
 										<Dialog.Title class="pe-10 text-sm">{m.compose_image_preview()}</Dialog.Title>
 									</Dialog.Header>

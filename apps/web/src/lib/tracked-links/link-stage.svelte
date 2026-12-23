@@ -1,5 +1,5 @@
 <script lang="ts">
-	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as Panel from '@openpost/ui/components/panel';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { destinationLabel, parseDestination } from './utm.ts';
 
@@ -28,7 +28,7 @@
 		weight && total ? `${Math.round((weight / total) * 100)}%` : '';
 </script>
 
-<Dialog.Stage class="px-4">
+<Panel.Stage class="px-4">
 	<div class="route">
 		<div class="short" dir="ltr">
 			<span class="domain">{domain}</span>
@@ -63,7 +63,7 @@
 		</div>
 		{#if tagged}<span class="utm" dir="ltr">?utm</span>{/if}
 	</div>
-</Dialog.Stage>
+</Panel.Stage>
 
 <style>
 	.route {

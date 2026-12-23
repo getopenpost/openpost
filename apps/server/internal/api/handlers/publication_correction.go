@@ -37,30 +37,9 @@ func (command publicationApplication) prepareCorrectionTx(
 	if original.WorkspaceID != publication.WorkspaceID {
 		return existing, false, errPublicationNotFound
 	}
-	correctable, err := lifecycle.CorrectableTargets(ctx, tx, originalID, prepared.now)
+	remaining, existingID, err := uncorrectedRenditionsTx(ctx, tx, originalID, prepared)
 	if err != nil {
 		return existing, false, err
-	}
-	corrected, err := lifecycle.CorrectedTargets(ctx, tx, originalID)
-	if err != nil {
-		return existing, false, err
-	}
-	existingID := ""
-	remaining := make([]RenditionInput, 0, len(prepared.input.Renditions))
-	for _, input := range prepared.input.Renditions {
-		key, err := normalizeRenditionTargetKey(prepared.accounts[input.SocialAccountID], input.TargetKey, input.Settings)
-		if err != nil {
-			return existing, false, publicationservice.NewError(publicationservice.ErrorInvalidInput, err)
-		}
-		target := lifecycle.Target{SocialAccountID: input.SocialAccountID, TargetKey: key}
-		if correctionID, ok := corrected[target]; ok {
-			existingID = correctionID
-			continue
-		}
-		if !correctable[target] {
-			return existing, false, publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, errCorrectionSent)
-		}
-		remaining = append(remaining, input)
 	}
 	if len(remaining) > 0 {
 		prepared.input.Renditions = remaining
@@ -81,6 +60,41 @@ func (command publicationApplication) prepareCorrectionTx(
 		return existing, false, errors.New("failed to load corrected publication")
 	}
 	return responses[0], true, nil
+}
+
+// uncorrectedRenditionsTx returns the requested destinations no other copy covers yet,
+// and the copy that covers the rest. It refuses a destination the original reached.
+func uncorrectedRenditionsTx(
+	ctx context.Context,
+	tx bun.Tx,
+	originalID string,
+	prepared *preparedPublicationCreate,
+) (remaining []RenditionInput, existingID string, err error) {
+	correctable, err := lifecycle.CorrectableTargets(ctx, tx, originalID, prepared.now)
+	if err != nil {
+		return nil, "", err
+	}
+	corrected, err := lifecycle.CorrectedTargets(ctx, tx, originalID)
+	if err != nil {
+		return nil, "", err
+	}
+	remaining = make([]RenditionInput, 0, len(prepared.input.Renditions))
+	for _, input := range prepared.input.Renditions {
+		key, err := normalizeRenditionTargetKey(prepared.accounts[input.SocialAccountID], input.TargetKey, input.Settings)
+		if err != nil {
+			return nil, "", publicationservice.NewError(publicationservice.ErrorInvalidInput, err)
+		}
+		target := lifecycle.Target{SocialAccountID: input.SocialAccountID, TargetKey: key}
+		if correctionID, ok := corrected[target]; ok {
+			existingID = correctionID
+			continue
+		}
+		if !correctable[target] {
+			return nil, "", publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, errCorrectionSent)
+		}
+		remaining = append(remaining, input)
+	}
+	return remaining, existingID, nil
 }
 
 // requireCorrectionUnsentTx keeps a corrected copy away from every destination the

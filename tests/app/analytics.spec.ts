@@ -215,10 +215,7 @@ test.describe("analytics layout", () => {
   });
 });
 
-test("repurpose opens the composer even for someone who starts on Today", async ({
-  page,
-  request,
-}) => {
+test("repurpose opens Write with AI and saves nothing", async ({ page, request }) => {
   const { token } = await registerUser(request, `repurpose-posts-${randomUUID()}@example.com`);
   const workspace = await createWorkspace(request, token, "Launch studio");
   await page.context().addCookies([
@@ -231,7 +228,6 @@ test("repurpose opens the composer even for someone who starts on Today", async 
       sameSite: "Lax",
     },
   ]);
-  await page.addInitScript(() => localStorage.setItem("openpost-landing", "today"));
   const source = "A guide to our launch in Lisbon";
   await page.route("**/api/v1/analytics/repurpose", (route) =>
     route.fulfill({
@@ -249,6 +245,11 @@ test("repurpose opens the composer even for someone who starts on Today", async 
       },
     }),
   );
+  const written: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.method() === "POST" && /\/api\/v1\/publications(\?|$)/.test(sent.url()))
+      written.push(sent.url());
+  });
   const query = new URLSearchParams({
     workspace: workspace.id,
     repurpose_type: "openpost",
@@ -256,9 +257,12 @@ test("repurpose opens the composer even for someone who starts on Today", async 
     repurpose_rendition_id: randomUUID(),
   });
   await page.goto(`/analytics?${query}`);
-  await expect(page.getByRole("textbox", { name: "Post text", exact: true }).first()).toContainText(
-    source,
-  );
+  const dialog = page.getByRole("dialog", { name: "Write with AI" });
+  await expect(
+    dialog.getByRole("textbox", { name: "What do you want to post about?" }),
+  ).toHaveValue(source);
+  await expect(page).toHaveURL(/\/analytics/);
+  expect(written).toEqual([]);
 });
 
 test("all accounts shows the full count in the phone filter", async ({ page, request }) => {
@@ -348,8 +352,10 @@ test("freshness warnings keep manual repurposing available", async ({ page, requ
   }
   await actions.click();
   await page.getByRole("menuitem", { name: "Repurpose", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "Post text", exact: true }).first()).toContainText(
-    title,
-  );
+  await expect(
+    page
+      .getByRole("dialog", { name: "Write with AI" })
+      .getByRole("textbox", { name: "What do you want to post about?" }),
+  ).toHaveValue(title);
   expect(errors).toEqual([]);
 });

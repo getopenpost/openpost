@@ -2,8 +2,8 @@ package publicationdiscovery
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -16,12 +16,13 @@ const (
 	defaultTimeout           = 3 * time.Minute
 	defaultResultLimit       = 6
 	maxOutputTokens          = 10_000
+	maxAttempts              = 2
 	webSearchMaxResults      = 8
 	webSearchMaxUses         = 1
 	webSearchMaxTotalResults = webSearchMaxResults * webSearchMaxUses
 	webSearchMaxCharacters   = 1_200
-	maxCitationLoads         = 4
-	citationTimeout          = 30 * time.Second
+	// A page that has not answered by now is left out of the idea citing it.
+	defaultPageTimeout = 5 * time.Second
 )
 
 type Config struct {
@@ -31,22 +32,12 @@ type Config struct {
 }
 
 type Service struct {
-	generator ai.Generator
-	model     string
-	timeout   time.Duration
-	now       func() time.Time
-	sources   sourcecontext.Loader
-}
-
-type citationLoad struct {
-	url         string
-	sourceIndex int
-	document    sourcecontext.Document
-}
-
-type citationFailure struct {
-	err         error
-	sourceIndex int
+	generator   ai.Generator
+	model       string
+	timeout     time.Duration
+	pageTimeout time.Duration
+	now         func() time.Time
+	sources     sourcecontext.Loader
 }
 
 func New(generator ai.Generator, config Config) (*Service, error) {
@@ -65,14 +56,18 @@ func New(generator ai.Generator, config Config) (*Service, error) {
 		timeout = defaultTimeout
 	}
 	return &Service{
-		generator: generator,
-		model:     model,
-		timeout:   timeout,
-		now:       func() time.Time { return time.Now().UTC() },
-		sources:   config.SourceLoader,
+		generator:   generator,
+		model:       model,
+		timeout:     timeout,
+		pageTimeout: defaultPageTimeout,
+		now:         func() time.Time { return time.Now().UTC() },
+		sources:     config.SourceLoader,
 	}, nil
 }
 
+// Discover asks two questions at once: what the person can say from their own
+// work, and what is new on the web. Either answer alone is a useful result, so
+// a search that finds nothing never costs the ideas that need no search.
 func (service *Service) Discover(ctx context.Context, input Input) (Result, error) {
 	if service == nil || service.generator == nil || service.now == nil {
 		return Result{}, ErrUnavailable
@@ -82,28 +77,76 @@ func (service *Service) Discover(ctx context.Context, input Input) (Result, erro
 	if err != nil {
 		return Result{}, err
 	}
-	prompt, err := discoveryPrompt(normalized, now)
-	if err != nil {
-		return Result{}, fmt.Errorf("%w: could not encode discovery context", ErrInvalidInput)
-	}
-
-	provider, ok := service.generator.(interface{ SupportsWebSearch() bool })
-	webSearch := ok && provider.SupportsWebSearch()
-	instructions := planningInstructions
-	if webSearch {
-		instructions = researchInstructions
-	}
 	requestCtx, cancel := context.WithTimeout(ctx, service.timeout)
 	defer cancel()
-	generated, err := service.generator.Generate(requestCtx, ai.GenerateRequest{
+
+	questions := service.questions(normalized.Limit)
+	for range maxAttempts {
+		var workers sync.WaitGroup
+		for _, question := range questions {
+			workers.Go(func() { service.ask(requestCtx, question, normalized, now) })
+		}
+		workers.Wait()
+		if err := requestCtx.Err(); err != nil {
+			return Result{}, err
+		}
+		if opportunities := mergeOpportunities(questions); len(opportunities) > 0 {
+			return Result{GeneratedAt: now, Model: service.model, Opportunities: opportunities}, nil
+		}
+		for _, question := range questions {
+			if question.err != nil {
+				return Result{}, fmt.Errorf("discover publication opportunities: %w", question.err)
+			}
+		}
+	}
+	return Result{}, invalidOutput("no opportunity could be verified")
+}
+
+// question is one request for ideas and what came back from its last try.
+type question struct {
+	webSearch bool
+	limit     int
+	found     []Opportunity
+	dropped   []dropReason
+	err       error
+}
+
+func (service *Service) questions(limit int) []*question {
+	provider, ok := service.generator.(interface{ SupportsWebSearch() bool })
+	timely := 0
+	if ok && provider.SupportsWebSearch() {
+		timely = limit / 2
+	}
+	questions := []*question{{limit: limit - timely}}
+	if timely > 0 {
+		questions = append(questions, &question{webSearch: true, limit: timely})
+	}
+	return questions
+}
+
+func (service *Service) ask(ctx context.Context, question *question, input Input, now time.Time) {
+	input.Limit = question.limit
+	prompt, err := discoveryPrompt(input, now)
+	if err != nil {
+		question.err = fmt.Errorf("%w: could not encode discovery context", ErrInvalidInput)
+		return
+	}
+	if len(question.dropped) > 0 {
+		prompt += "\n" + repairInstructions(question.dropped, question.webSearch)
+	}
+	instructions := ownWorkInstructions
+	if question.webSearch {
+		instructions = researchInstructions
+	}
+	generated, err := service.generator.Generate(ctx, ai.GenerateRequest{
 		Model:           service.model,
 		SystemPrompt:    instructions + "\n" + discoverySystemPrompt,
 		UserPrompt:      prompt,
-		ResponseSchema:  discoveryResponseSchema(normalized, webSearch),
+		ResponseSchema:  discoveryResponseSchema(input, question.webSearch),
 		MaxOutputTokens: maxOutputTokens,
-		ReasoningEffort: ai.ReasoningEffortMedium,
+		ReasoningEffort: ai.ReasoningEffortLow,
 		WebSearch: ai.WebSearchConfig{
-			Enabled:                webSearch,
+			Enabled:                question.webSearch,
 			MaxResults:             webSearchMaxResults,
 			MaxUses:                webSearchMaxUses,
 			MaxTotalResults:        webSearchMaxTotalResults,
@@ -111,119 +154,98 @@ func (service *Service) Discover(ctx context.Context, input Input) (Result, erro
 			Context:                ai.WebSearchContextLow,
 		},
 	})
+	question.err = err
 	if err != nil {
-		return Result{}, fmt.Errorf("discover publication opportunities: %w", err)
+		slog.WarnContext(ctx, "A search for publication ideas failed", "web_search", question.webSearch, "error", err)
+		return
 	}
-
-	var output generatedResult
-	if err := decodeStrictOutput(generated.Text, &output); err != nil {
-		return Result{}, fmt.Errorf("%w: structured response was rejected", ErrInvalidOutput)
+	question.found, question.dropped = service.usableOpportunities(ctx, generated.Text, input, now, question.webSearch)
+	if len(question.dropped) > 0 {
+		slog.InfoContext(ctx, "Publication ideas were left out",
+			"web_search", question.webSearch, "kept", len(question.found), "reasons", question.dropped)
 	}
-	opportunities, err := validateAndNormalizeOutput(output, normalized, now, webSearch)
-	if err != nil {
-		return Result{}, err
-	}
-	if err := service.loadCitationSources(requestCtx, opportunities); err != nil {
-		return Result{}, err
-	}
-	model := strings.TrimSpace(generated.Model)
-	if model == "" {
-		model = service.model
-	}
-	return Result{GeneratedAt: now, Model: model, Opportunities: opportunities}, nil
 }
 
-func (service *Service) loadCitationSources(ctx context.Context, opportunities []Opportunity) error {
-	loads := uniqueCitationLoads(opportunities)
-	loadContext, cancel := context.WithTimeout(ctx, citationTimeout)
-	defer cancel()
-	if err := service.loadCitationDocuments(ctx, loadContext, cancel, loads); err != nil {
-		return err
-	}
-	applyCitationTitles(opportunities, loads)
-	return nil
-}
-
-func uniqueCitationLoads(opportunities []Opportunity) []citationLoad {
-	loads := make([]citationLoad, 0)
-	loadByURL := make(map[string]struct{})
-	for opportunityIndex := range opportunities {
-		for sourceIndex := range opportunities[opportunityIndex].Sources {
-			url := opportunities[opportunityIndex].Sources[sourceIndex].URL
-			if _, exists := loadByURL[url]; exists {
+// mergeOpportunities puts the person's own ideas first and names each one.
+func mergeOpportunities(questions []*question) []Opportunity {
+	seen := make(map[string]struct{})
+	merged := make([]Opportunity, 0)
+	for _, question := range questions {
+		for _, opportunity := range question.found {
+			key := strings.ToLower(opportunity.Title)
+			if _, duplicate := seen[key]; duplicate {
 				continue
 			}
-			loadByURL[url] = struct{}{}
-			loads = append(loads, citationLoad{url: url, sourceIndex: sourceIndex})
+			seen[key] = struct{}{}
+			opportunity.ID = fmt.Sprintf("opportunity-%d", len(merged)+1)
+			merged = append(merged, opportunity)
 		}
 	}
-	return loads
+	return merged
 }
 
-func (service *Service) loadCitationDocuments(
-	ctx context.Context,
-	loadContext context.Context,
-	cancel context.CancelFunc,
-	loads []citationLoad,
-) error {
-	jobs := make(chan int)
-	var workers sync.WaitGroup
-	var failureLock sync.Mutex
-	var failure *citationFailure
-	for range min(maxCitationLoads, len(loads)) {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
-			for index := range jobs {
-				document, err := service.sources.Load(loadContext, loads[index].url)
-				loads[index].document = document
-				if err == nil {
-					continue
-				}
-				failureLock.Lock()
-				if failure == nil {
-					failure = &citationFailure{err: err, sourceIndex: loads[index].sourceIndex}
-					cancel()
-				}
-				failureLock.Unlock()
+// usableOpportunities keeps every idea that holds up on its own. Each idea or
+// source left out adds one reason code, never any of its content.
+func (service *Service) usableOpportunities(ctx context.Context, text string, input Input, now time.Time, webSearch bool) ([]Opportunity, []dropReason) {
+	candidates, dropped := parseOpportunities(text, input, now, webSearch)
+	if !webSearch {
+		return candidates, dropped
+	}
+	titles := service.loadCitedPages(ctx, candidates)
+	kept := make([]Opportunity, 0, len(candidates))
+	for _, candidate := range candidates {
+		loaded := make([]SourceCitation, 0, len(candidate.Sources))
+		for _, source := range candidate.Sources {
+			title, ok := titles[source.URL]
+			if !ok {
+				dropped = append(dropped, dropPageUnavailable)
+				continue
 			}
-		}()
-	}
-	for index := range loads {
-		jobs <- index
-	}
-	close(jobs)
-	workers.Wait()
-
-	if failure == nil {
-		return nil
-	}
-	return citationFailureError(ctx, loadContext, *failure)
-}
-
-func applyCitationTitles(opportunities []Opportunity, loads []citationLoad) {
-	documents := make(map[string]sourcecontext.Document, len(loads))
-	for _, load := range loads {
-		documents[load.url] = load.document
-	}
-	for opportunityIndex := range opportunities {
-		for sourceIndex := range opportunities[opportunityIndex].Sources {
-			source := &opportunities[opportunityIndex].Sources[sourceIndex]
-			if title, titleErr := requiredText(documents[source.URL].Title, maxSourceTitle); titleErr == nil {
+			if title, err := requiredText(title, maxSourceTitle); err == nil {
 				source.Title = title
 			}
+			loaded = append(loaded, source)
 		}
+		if !hasRecentSource(loaded, now) {
+			dropped = append(dropped, dropNoRecentSource)
+			continue
+		}
+		candidate.Sources = loaded
+		kept = append(kept, candidate)
 	}
+	return kept, dropped
 }
 
-func citationFailureError(ctx, loadContext context.Context, failure citationFailure) error {
-	if errors.Is(failure.err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(loadContext.Err(), context.DeadlineExceeded) {
-		return context.DeadlineExceeded
+// loadCitedPages opens every cited page once and returns the titles of those
+// that answered in time. The search budget bounds how many there can be.
+func (service *Service) loadCitedPages(ctx context.Context, opportunities []Opportunity) map[string]string {
+	var (
+		lock    sync.Mutex
+		workers sync.WaitGroup
+		titles  = make(map[string]string)
+		asked   = make(map[string]struct{})
+	)
+	for _, opportunity := range opportunities {
+		for _, source := range opportunity.Sources {
+			if _, duplicate := asked[source.URL]; duplicate {
+				continue
+			}
+			asked[source.URL] = struct{}{}
+			workers.Go(func() {
+				pageCtx, cancel := context.WithTimeout(ctx, service.pageTimeout)
+				defer cancel()
+				document, err := service.sources.Load(pageCtx, source.URL)
+				if err != nil {
+					return
+				}
+				lock.Lock()
+				defer lock.Unlock()
+				titles[source.URL] = document.Title
+			})
+		}
 	}
-	if errors.Is(failure.err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
-		return context.Canceled
-	}
-	return fmt.Errorf("%w: cited source %d could not be loaded", ErrInvalidOutput, failure.sourceIndex+1)
+	workers.Wait()
+	return titles
 }
 
 var _ Discoverer = (*Service)(nil)

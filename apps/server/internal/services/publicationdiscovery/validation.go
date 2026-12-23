@@ -29,16 +29,11 @@ const (
 	maxOpportunityTitle        = 160
 	maxOpportunityReason       = 600
 	maxHookCharacters          = 280
-	minAngles                  = 3
-	maxAngles                  = 5
-	maxAngleLabel              = 100
-	maxAngleText               = 500
 	maxSources                 = 5
 	maxSourceTitle             = 240
 	maxSourcePublisher         = 160
 	maxSourceSupport           = 500
 	maxSourceURL               = 2_048
-	maxTreatmentText           = 500
 	maxSignalAgeDays           = 30
 )
 
@@ -163,180 +158,164 @@ func decodeStrictOutput(text string, target any) error {
 	return nil
 }
 
-//nolint:gocyclo // Every opportunity is untrusted model output with independent structural checks.
-func validateAndNormalizeOutput(output generatedResult, input Input, now time.Time, webSearch bool) ([]Opportunity, error) {
-	if len(output.Opportunities) == 0 || len(output.Opportunities) > input.Limit {
-		return nil, invalidOutput("opportunities must contain 1 to the requested limit")
-	}
-	wantedPlatforms := make(map[string]struct{}, len(input.Platforms))
-	for _, platform := range input.Platforms {
-		wantedPlatforms[platform] = struct{}{}
-	}
-	seenTitles := make(map[string]struct{}, len(output.Opportunities))
-	seenSourceURLs := make(map[string]struct{}, webSearchMaxTotalResults)
-	opportunities := make([]Opportunity, 0, len(output.Opportunities))
-	for opportunityIndex, generated := range output.Opportunities {
-		title, err := requiredText(generated.Title, maxOpportunityTitle)
-		if err != nil {
-			return nil, invalidOutput("opportunity title is missing or too long")
-		}
-		titleKey := strings.ToLower(title)
-		if _, duplicate := seenTitles[titleKey]; duplicate {
-			return nil, invalidOutput("opportunity titles must be unique")
-		}
-		seenTitles[titleKey] = struct{}{}
-		whyItFits, err := requiredText(generated.WhyItFits, maxOpportunityReason)
-		if err != nil {
-			return nil, invalidOutput("opportunity why_it_fits is missing or too long")
-		}
-		whyNow, err := requiredText(generated.WhyNow, maxOpportunityReason)
-		if err != nil {
-			return nil, invalidOutput("opportunity why_now is missing or too long")
-		}
-		hook, err := requiredText(generated.Hook, maxHookCharacters)
-		if err != nil {
-			return nil, invalidOutput("opportunity hook is missing or too long")
-		}
-		angles, err := normalizeAngles(generated.Angles)
-		if err != nil {
-			return nil, err
-		}
-		signalDate, sources, err := opportunityEvidence(generated, now, webSearch)
-		if err != nil {
-			return nil, err
-		}
-		for _, source := range sources {
-			seenSourceURLs[source.URL] = struct{}{}
-		}
-		if len(seenSourceURLs) > webSearchMaxTotalResults {
-			return nil, invalidOutput("opportunities cite more sources than the bounded search returned")
-		}
-		treatments, err := normalizeTreatments(generated.PlatformTreatments, input.Platforms, wantedPlatforms)
-		if err != nil {
-			return nil, err
-		}
-		opportunities = append(opportunities, Opportunity{
-			ID: fmt.Sprintf("opportunity-%d", opportunityIndex+1), Title: title,
-			WhyItFits: whyItFits, WhyNow: whyNow, SignalDate: signalDate, Hook: hook,
-			Angles: angles, Sources: sources, PlatformTreatments: treatments,
-		})
-	}
-	return opportunities, nil
+// dropReason says why an idea or one of its sources was left out. Codes are
+// safe to log; they never carry generated or fetched text.
+type dropReason string
+
+const (
+	dropUnreadableReply  dropReason = "unreadable_reply"
+	dropUnreadableIdea   dropReason = "unreadable_idea"
+	dropOverLimit        dropReason = "over_limit"
+	dropText             dropReason = "missing_or_long_text"
+	dropRepeatedTitle    dropReason = "repeated_title"
+	dropStaleSignal      dropReason = "signal_not_current"
+	dropUnaskedEvidence  dropReason = "evidence_without_search"
+	dropSourceText       dropReason = "source_missing_text"
+	dropSourceURL        dropReason = "source_unsafe_url"
+	dropSourceDate       dropReason = "source_odd_date"
+	dropSourceOverBudget dropReason = "source_not_from_search"
+	dropPageUnavailable  dropReason = "source_page_unavailable"
+	dropNoRecentSource   dropReason = "no_recent_source"
+)
+
+type opportunityParser struct {
+	input      Input
+	now        time.Time
+	webSearch  bool
+	titles     map[string]struct{}
+	sourceURLs map[string]struct{}
+	dropped    []dropReason
 }
 
-func opportunityEvidence(generated generatedOpportunity, now time.Time, webSearch bool) (string, []SourceCitation, error) {
-	if !webSearch {
+// parseOpportunities checks each idea on its own, so one flawed idea never
+// costs the others. Cited pages still have to be loaded afterwards.
+func parseOpportunities(text string, input Input, now time.Time, webSearch bool) ([]Opportunity, []dropReason) {
+	var reply struct {
+		Opportunities []json.RawMessage `json:"opportunities"`
+	}
+	if err := decodeStrictOutput(text, &reply); err != nil || len(reply.Opportunities) == 0 {
+		return nil, []dropReason{dropUnreadableReply}
+	}
+	parser := opportunityParser{
+		input: input, now: now, webSearch: webSearch,
+		titles: make(map[string]struct{}), sourceURLs: make(map[string]struct{}),
+	}
+	opportunities := make([]Opportunity, 0, len(reply.Opportunities))
+	for _, raw := range reply.Opportunities {
+		if len(opportunities) == input.Limit {
+			parser.drop(dropOverLimit)
+			break
+		}
+		var generated generatedOpportunity
+		if err := decodeStrictOutput(string(raw), &generated); err != nil {
+			parser.drop(dropUnreadableIdea)
+			continue
+		}
+		opportunity, reason := parser.opportunity(generated)
+		if reason != "" {
+			parser.drop(reason)
+			continue
+		}
+		opportunities = append(opportunities, opportunity)
+	}
+	return opportunities, parser.dropped
+}
+
+func (parser *opportunityParser) drop(reason dropReason) {
+	parser.dropped = append(parser.dropped, reason)
+}
+
+func (parser *opportunityParser) opportunity(generated generatedOpportunity) (Opportunity, dropReason) {
+	title, titleErr := requiredText(generated.Title, maxOpportunityTitle)
+	whyItFits, fitsErr := requiredText(generated.WhyItFits, maxOpportunityReason)
+	whyNow, nowErr := requiredText(generated.WhyNow, maxOpportunityReason)
+	hook, hookErr := requiredText(generated.Hook, maxHookCharacters)
+	if errors.Join(titleErr, fitsErr, nowErr, hookErr) != nil {
+		return Opportunity{}, dropText
+	}
+	titleKey := strings.ToLower(title)
+	if _, duplicate := parser.titles[titleKey]; duplicate {
+		return Opportunity{}, dropRepeatedTitle
+	}
+	signalDate, sources, reason := parser.evidence(generated)
+	if reason != "" {
+		return Opportunity{}, reason
+	}
+	parser.titles[titleKey] = struct{}{}
+	return Opportunity{
+		Title: title, WhyItFits: whyItFits, WhyNow: whyNow, SignalDate: signalDate, Hook: hook, Sources: sources,
+	}, ""
+}
+
+func (parser *opportunityParser) evidence(generated generatedOpportunity) (string, []SourceCitation, dropReason) {
+	if !parser.webSearch {
 		if generated.SignalDate != "" || len(generated.Sources) != 0 {
-			return "", nil, invalidOutput("context-only ideas cannot claim research evidence")
+			return "", nil, dropUnaskedEvidence
 		}
-		return "", nil, nil
+		return "", nil, ""
 	}
-	date, err := currentDate(generated.SignalDate, now)
+	date, err := currentDate(generated.SignalDate, parser.now)
 	if err != nil {
-		return "", nil, invalidOutput("opportunity signal_date is outside the current window")
+		return "", nil, dropStaleSignal
 	}
-	sources, err := normalizeSources(generated.Sources, now)
-	return date, sources, err
+	seen := make(map[string]struct{}, len(generated.Sources))
+	sources := make([]SourceCitation, 0, len(generated.Sources))
+	for _, candidate := range generated.Sources {
+		if len(sources) == maxSources {
+			break
+		}
+		source, reason := parser.source(candidate)
+		if reason != "" {
+			parser.drop(reason)
+			continue
+		}
+		if _, duplicate := seen[source.URL]; duplicate {
+			continue
+		}
+		seen[source.URL] = struct{}{}
+		sources = append(sources, source)
+	}
+	if !hasRecentSource(sources, parser.now) {
+		return "", nil, dropNoRecentSource
+	}
+	return date, sources, ""
 }
 
-func normalizeAngles(generated []generatedAngle) ([]Angle, error) {
-	if len(generated) < minAngles || len(generated) > maxAngles {
-		return nil, invalidOutput("every opportunity requires 3 to 5 angles")
+func (parser *opportunityParser) source(source SourceCitation) (SourceCitation, dropReason) {
+	title, titleErr := requiredText(source.Title, maxSourceTitle)
+	publisher, publisherErr := requiredText(source.Publisher, maxSourcePublisher)
+	supports, supportsErr := requiredText(source.Supports, maxSourceSupport)
+	if errors.Join(titleErr, publisherErr, supportsErr) != nil {
+		return SourceCitation{}, dropSourceText
 	}
-	seen := make(map[string]struct{}, len(generated))
-	angles := make([]Angle, 0, len(generated))
-	for index, generatedAngle := range generated {
-		label, labelErr := requiredText(generatedAngle.Label, maxAngleLabel)
-		thesis, thesisErr := requiredText(generatedAngle.Thesis, maxAngleText)
-		approach, approachErr := requiredText(generatedAngle.Approach, maxAngleText)
-		if labelErr != nil || thesisErr != nil || approachErr != nil {
-			return nil, invalidOutput("angle fields are missing or too long")
-		}
-		key := strings.ToLower(label)
-		if _, duplicate := seen[key]; duplicate {
-			return nil, invalidOutput("angle labels must be unique")
-		}
-		seen[key] = struct{}{}
-		angles = append(angles, Angle{ID: fmt.Sprintf("angle-%d", index+1), Label: label, Thesis: thesis, Approach: approach})
+	sourceURL, err := normalizeCitationURL(source.URL)
+	if err != nil {
+		return SourceCitation{}, dropSourceURL
 	}
-	return angles, nil
+	publishedAt, err := parseDate(source.PublishedAt)
+	if err != nil || publishedAt.After(startOfDay(parser.now)) {
+		return SourceCitation{}, dropSourceDate
+	}
+	// The search returned a bounded number of pages, so any beyond that were made up.
+	if _, known := parser.sourceURLs[sourceURL]; !known && len(parser.sourceURLs) == webSearchMaxTotalResults {
+		return SourceCitation{}, dropSourceOverBudget
+	}
+	parser.sourceURLs[sourceURL] = struct{}{}
+	return SourceCitation{
+		Title: title, URL: sourceURL, Publisher: publisher,
+		PublishedAt: publishedAt.Format(time.DateOnly), Supports: supports, Primary: source.Primary,
+	}, ""
 }
 
-func normalizeSources(generated []SourceCitation, now time.Time) ([]SourceCitation, error) {
-	if len(generated) == 0 || len(generated) > maxSources {
-		return nil, invalidOutput("every opportunity requires 1 to 5 source citations")
-	}
-	seen := make(map[string]struct{}, len(generated))
-	sources := make([]SourceCitation, 0, len(generated))
-	hasRecentPrimary := false
-	for _, source := range generated {
-		title, titleErr := requiredText(source.Title, maxSourceTitle)
-		publisher, publisherErr := requiredText(source.Publisher, maxSourcePublisher)
-		supports, supportsErr := requiredText(source.Supports, maxSourceSupport)
-		if titleErr != nil || publisherErr != nil || supportsErr != nil {
-			return nil, invalidOutput("source citation fields are missing or too long")
-		}
-		sourceURL, err := normalizeCitationURL(source.URL)
-		if err != nil {
-			return nil, invalidOutput("source citation URL must be a safe absolute HTTP or HTTPS URL")
-		}
-		if _, duplicate := seen[sourceURL]; duplicate {
-			return nil, invalidOutput("source citation URLs must be unique")
-		}
-		seen[sourceURL] = struct{}{}
-		publishedAt, err := parseDate(source.PublishedAt)
-		if err != nil || publishedAt.After(startOfDay(now)) {
-			return nil, invalidOutput("source citation published_at must be a valid date")
-		}
-		if source.Primary && !publishedAt.Before(startOfDay(now).AddDate(0, 0, -maxSignalAgeDays)) {
-			hasRecentPrimary = true
-		}
-		sources = append(sources, SourceCitation{
-			Title: title, URL: sourceURL, Publisher: publisher,
-			PublishedAt: publishedAt.Format(time.DateOnly), Supports: supports, Primary: source.Primary,
-		})
-	}
-	if !hasRecentPrimary {
-		return nil, invalidOutput("every opportunity requires a recent primary source")
-	}
-	return sources, nil
-}
-
-func normalizeTreatments(
-	generated []PlatformTreatment,
-	platformOrder []string,
-	wanted map[string]struct{},
-) ([]PlatformTreatment, error) {
-	if len(generated) != len(wanted) {
-		return nil, invalidOutput("every selected platform requires one treatment")
-	}
-	seen := make(map[string]struct{}, len(generated))
-	treatmentByPlatform := make(map[string]PlatformTreatment, len(generated))
-	for _, treatment := range generated {
-		platform := strings.ToLower(strings.TrimSpace(treatment.Platform))
-		if _, allowed := wanted[platform]; !allowed {
-			return nil, invalidOutput("platform treatment selected an unsupported platform")
-		}
-		if _, duplicate := seen[platform]; duplicate {
-			return nil, invalidOutput("platform treatments must be unique")
-		}
-		seen[platform] = struct{}{}
-		objective, objectiveErr := requiredText(treatment.Objective, maxAngleLabel)
-		format, formatErr := requiredText(treatment.Format, maxAngleLabel)
-		rationale, rationaleErr := requiredText(treatment.Rationale, maxTreatmentText)
-		media, mediaErr := requiredText(treatment.Media, maxTreatmentText)
-		if objectiveErr != nil || formatErr != nil || rationaleErr != nil || mediaErr != nil {
-			return nil, invalidOutput("platform treatment fields are missing or too long")
-		}
-		treatmentByPlatform[platform] = PlatformTreatment{
-			Platform: platform, Objective: objective, Format: format, Rationale: rationale, Media: media,
+// hasRecentSource reports whether a current page backs the idea. A recent
+// report counts too: Primary keeps saying whether it comes from the source itself.
+func hasRecentSource(sources []SourceCitation, now time.Time) bool {
+	for _, source := range sources {
+		if _, err := currentDate(source.PublishedAt, now); err == nil {
+			return true
 		}
 	}
-	treatments := make([]PlatformTreatment, 0, len(platformOrder))
-	for _, platform := range platformOrder {
-		treatments = append(treatments, treatmentByPlatform[platform])
-	}
-	return treatments, nil
+	return false
 }
 
 func currentDate(raw string, now time.Time) (string, error) {

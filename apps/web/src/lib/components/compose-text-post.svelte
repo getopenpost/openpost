@@ -145,7 +145,7 @@
 	import { formatSocialAccountName, getPlatformKey } from '#lib/utils.ts';
 	import { CalendarDate } from '@internationalized/date';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import { ui, type PendingPrompt, type RepurposeHandoff } from '#lib/stores/ui.svelte.ts';
+	import { ui, type PendingPrompt } from '#lib/stores/ui.svelte.ts';
 	import ReorderList from '#lib/components/reorder-list.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
@@ -700,12 +700,11 @@
 	let repostOverride = $state<components['schemas']['Override']>({ mode: 'inherit' });
 
 	const ai = new ComposerAIBuilder(composer);
-	const aiWorkspacePart = new OnDemand(
-		() => import('./compose/composer-ai-workspace.svelte'),
-		() => ai.aiWorkspaceOpen,
-		() => (ai.aiWorkspaceOpen = false)
+	const requirementReviewPart = new OnDemand(
+		() => import('./compose/composer-requirement-review.svelte'),
+		() => Boolean(ai.requirementReviewId),
+		() => (ai.requirementReviewId = '')
 	);
-	let appliedRepurposeHandoffID = '';
 	let toolDraftApplied = false;
 
 	let variants = $state<Map<string, Record<string, VariantPost>>>(new Map());
@@ -878,7 +877,6 @@
 			!activeVariantAccountId &&
 			!isSubmitting &&
 			!isSaving &&
-			!ai.buildingPost &&
 			!hasPendingPasteMediaUploads
 	);
 	const totalChars = $derived(posts.reduce((sum, p) => sum + p.content.length, 0));
@@ -1393,31 +1391,6 @@
 		await applyInitialScheduleDate(dateParam, timeParam);
 	}
 
-	async function applyRepurposeHandoff(handoff: RepurposeHandoff) {
-		appliedRepurposeHandoffID = handoff.handoff_id;
-		try {
-			await applyInitialComposerContext(
-				null,
-				null,
-				handoff.workspace_id,
-				handoff.destination_account_ids ?? []
-			);
-			if (selectedWorkspaceId !== handoff.workspace_id) {
-				throw new UserFacingError(m.analytics_repurpose_failed());
-			}
-			const content = handoff.source_text.trim();
-			posts = [{ ...makeEmptyPost(), content }];
-			activePostIndex = 0;
-			linkUrl = firstComposerURL(content);
-			variants = new Map();
-			activeVariantAccountId = null;
-			ai.beginRepurposeReview(handoff, content);
-			ui.consumeRepurposeHandoff(handoff.handoff_id);
-		} catch (cause) {
-			ui.consumeRepurposeHandoff(handoff.handoff_id);
-			error = toUserMessage(cause, m.analytics_repurpose_failed());
-		}
-	}
 	function sanitizeSelectedAccounts(validAccounts: SocialAccount[]) {
 		const validIds = new Set(validAccounts.map((account) => account.id));
 		const nextSelectedIds = selectedAccountIds.filter((id) => validIds.has(id));
@@ -2759,7 +2732,7 @@
 				initialAccountIds.length > 0
 			);
 			if (resolveAfter) await capabilityResolver.resolveCapabilities();
-			if (!initialToolDraft && !ui.pendingRepurposeHandoff && initialMediaIds.length === 0) {
+			if (!initialToolDraft && initialMediaIds.length === 0) {
 				await restoreUnsavedDraft(selectedWorkspaceId, '');
 			}
 		}
@@ -2987,7 +2960,6 @@
 				const written = takeFirstPost(selectedWorkspaceId);
 				if (written) setEditorContent(0, written);
 			}
-			await ai.restoreActivePublicationBuild();
 		})();
 		return () => {
 			document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -3069,18 +3041,6 @@
 		const accountParams = initialAccountIds;
 		if (!loadingWorkspaces && !isEditMode) {
 			void applyInitialComposerContext(dateParam, timeParam, workspaceParam, accountParams);
-		}
-	});
-
-	$effect(() => {
-		const handoff = ui.pendingRepurposeHandoff;
-		if (
-			handoff &&
-			!initialPublication &&
-			!loadingWorkspaces &&
-			handoff.handoff_id !== appliedRepurposeHandoffID
-		) {
-			void applyRepurposeHandoff(handoff);
 		}
 	});
 
@@ -4416,7 +4376,7 @@
 
 	function splitPostAt(index: number, offset: number) {
 		const post = posts[index];
-		if (!post || activeVariantAccountId || isSubmitting || ai.buildingPost) return;
+		if (!post || activeVariantAccountId || isSubmitting) return;
 		if (!post.content.slice(0, offset).trim() || !post.content.slice(offset).trim()) {
 			activePostIndex = index;
 			addPost();
@@ -5391,7 +5351,7 @@
 			return selectedWorkspaceId;
 		},
 		get enabled() {
-			return canRewrite && !isSubmitting && !ai.buildingPost && !deliveryPublicationID;
+			return canRewrite && !isSubmitting && !deliveryPublicationID;
 		},
 		source: rewriteSource
 	});
@@ -5456,7 +5416,7 @@
 	}
 	// Another tab, a sent post or another Workspace takes the text away from under a rewrite.
 	$effect(() => {
-		void [activeVariantAccountId, selectedWorkspaceId, isSubmitting, ai.buildingPost];
+		void [activeVariantAccountId, selectedWorkspaceId, isSubmitting];
 		untrack(rewrite.close);
 	});
 	/** Shortens the text an account sends, on the tab that shows it. */
@@ -5547,8 +5507,6 @@
 		ai.aiAppliedResult = null;
 		ai.aiAppliedStrategies = [];
 		ai.aiAttachmentRequirements = {};
-		ai.repurposePrivateContextNotes = '';
-		ai.repurposeReviewActive = false;
 		ai.postBuilderError = '';
 		selectedDate = undefined;
 		selectedTime = null;
@@ -5579,7 +5537,7 @@
 		<TrackedLinksDialog
 			tracking={linkTracking}
 			accountLabel={accountContextLabel}
-			disabled={isSubmitting || ai.buildingPost}
+			disabled={isSubmitting}
 		/>
 	{/await}
 {/if}
@@ -5717,7 +5675,7 @@
 					onselect={(range) => rewrite.selected(post.key, range)}
 					onmarkslost={rewrite.close}
 					placeholder={m.compose_ai_idea_placeholder()}
-					disabled={isSubmitting || ai.buildingPost}
+					disabled={isSubmitting}
 					class="native-post-input w-full rounded-sm border-0 bg-transparent p-0 shadow-none outline-none"
 					style="min-height:44px; font:inherit; color:inherit; line-height:inherit;"
 				/>
@@ -5755,7 +5713,7 @@
 			value={String(settingsForAccount(activeVariantAccount)[definition.key] ?? '')}
 			placeholder={title}
 			maxlength={definition.constraints?.max_length}
-			disabled={isSubmitting || ai.buildingPost}
+			disabled={isSubmitting}
 			oninput={(event) =>
 				updateAccountSetting(activeVariantAccount!, definition.key, event.currentTarget.value)}
 			class="w-full border-transparent bg-transparent px-0 shadow-none"
@@ -5768,7 +5726,7 @@
 	{@const post = posts.find((item) => item.key === segment.id) ?? posts[0]}
 	{#if post && activeVariantAccount}
 		<PreviewLinkEditor
-			disabled={isSubmitting || ai.buildingPost}
+			disabled={isSubmitting}
 			{card}
 			{display}
 			provider={getPlatformKey(activeVariantAccount.platform)}
@@ -5794,7 +5752,7 @@
 			{display}
 			destination={pollDestinationFor(post, activeVariantAccount)}
 			settings={pollProjection(post, activeVariantAccount).settings}
-			disabled={isSubmitting || ai.buildingPost}
+			disabled={isSubmitting}
 			onChange={(poll) => updateSharedPoll(post, poll)}
 			onLegacyChange={(changes) => updatePreviewSettings(activeVariantAccount!, index, changes)}
 			onCustomizeText={() => customizePollText(post, activeVariantAccount!, index)}
@@ -5810,7 +5768,7 @@
 	<VoiceNote
 		name="composer"
 		saved={draftIsSaved}
-		disabled={isSubmitting || ai.buildingPost}
+		disabled={isSubmitting}
 		insert={(text) => insertSpoken(post, text)}
 	/>
 {/snippet}
@@ -6423,7 +6381,7 @@
 									{@render microphone(post)}
 									<TrackedLinksButton
 										rows={linkTracking.rows(post.key, linkScope(post))}
-										disabled={isSubmitting || ai.buildingPost}
+										disabled={isSubmitting}
 										onclick={() => linkTracking.open(post.key, linkScope(post))}
 									/>
 									<div class="ms-auto">
@@ -6600,7 +6558,6 @@
 															? '56px'
 															: '168px'};"
 														disabled={isSubmitting ||
-															ai.buildingPost ||
 															(!!activeVariantAccountId && !activeVariantIsUnsynced)}
 													/>
 												{/key}
@@ -6722,7 +6679,7 @@
 												{#if activePostIndex === i}{@render microphone(post)}{/if}
 												<TrackedLinksButton
 													rows={linkTracking.rows(post.key, linkScope(post))}
-													disabled={isSubmitting || ai.buildingPost}
+													disabled={isSubmitting}
 													onclick={() => linkTracking.open(post.key, linkScope(post))}
 												/>
 
@@ -6756,14 +6713,8 @@
 															onChange={(id) => (ai.aiVoiceProfileID = id)}
 														/>
 														<ComposerAIActionButton
-															hasText={Boolean(posts[0]?.content.trim())}
-															building={ai.buildingPost}
 															disabled={!canBuildPost}
-															ideateLabel={m.compose_write_with_ai()}
-															buildLabel={ai.generationUndo
-																? m.compose_ai_build_again()
-																: m.compose_ai_build()}
-															buildingLabel={m.compose_ai_building()}
+															label={m.compose_write_with_ai()}
 															onclick={ai.buildPostWithAI}
 														/>
 													{/if}
@@ -7028,8 +6979,8 @@
 	</Sheet.Root>
 {/if}
 
-{#if aiWorkspacePart.component}
-	<aiWorkspacePart.component {ai} accounts={selectedAccounts} workspaceId={selectedWorkspaceId} />
+{#if requirementReviewPart.component}
+	<requirementReviewPart.component {ai} />
 {/if}
 
 <DestinationActionDialog

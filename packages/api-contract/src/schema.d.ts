@@ -5606,7 +5606,7 @@ export interface paths {
         put?: never;
         /**
          * Discover current content opportunities
-         * @description Starts a background search for tailored idea cards with selectable angles and platform treatments and returns at once. Poll GET /publication-opportunities/discover/{id} until it is ready. It never drafts or publishes a post.
+         * @description Starts a background search for post ideas that fit the voice and platforms and returns at once. Poll GET /publication-opportunities/discover/{id} until it is ready. It never drafts or publishes a post.
          */
         post: operations["discover-publication-opportunities"];
         delete?: never;
@@ -8627,12 +8627,6 @@ export interface components {
             source?: string;
             /** @enum {string} */
             unit: "count" | "milliseconds" | "basis_points";
-        };
-        Angle: {
-            approach: string;
-            id: string;
-            label: string;
-            thesis: string;
         };
         AngleOption: {
             approach: string;
@@ -15028,10 +15022,8 @@ export interface components {
             reauth_grant: string;
         };
         Opportunity: {
-            angles: components["schemas"]["Angle"][] | null;
             hook: string;
             id: string;
-            platform_treatments: components["schemas"]["PlatformTreatment"][] | null;
             signal_date: string;
             title: string;
             why_it_fits: string;
@@ -15484,13 +15476,6 @@ export interface components {
             readonly $schema?: string;
             items: components["schemas"]["ScratchpadPlanChange"][] | null;
             workspace_id: string;
-        };
-        PlatformTreatment: {
-            format: string;
-            media: string;
-            objective: string;
-            platform: string;
-            rationale: string;
         };
         Policy: {
             /**

@@ -263,19 +263,10 @@ func publicationDiscoveryHandlerResult() publicationdiscovery.Result {
 			ID: "opportunity-1", Title: "A current technical change", WhyItFits: "It matches the voice.",
 			WhyNow: "An official source was published today.", SignalDate: "2026-08-23",
 			Hook: "One technical change worth a closer look.",
-			Angles: []publicationdiscovery.Angle{
-				{ID: "angle-1", Label: "Practical", Thesis: "Explain the tradeoff.", Approach: "Use evidence."},
-				{ID: "angle-2", Label: "Contrarian", Thesis: "Question the default.", Approach: "Compare constraints."},
-				{ID: "angle-3", Label: "Technical", Thesis: "Show the mechanism.", Approach: "Use the source."},
-			},
 			Sources: []publicationdiscovery.SourceCitation{{
 				Title: "Official update", URL: "https://example.com/update", Publisher: "Example",
 				PublishedAt: "2026-08-23", Supports: "The current change.", Primary: true,
 			}},
-			PlatformTreatments: []publicationdiscovery.PlatformTreatment{
-				{Platform: "linkedin", Objective: "authority", Format: "analysis", Rationale: "Add context.", Media: "Source excerpt."},
-				{Platform: "x", Objective: "conversation", Format: "short take", Rationale: "Use one tradeoff.", Media: "None."},
-			},
 		}},
 	}
 }

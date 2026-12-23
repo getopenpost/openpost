@@ -194,6 +194,11 @@ func (h *PublicationHandler) queuePublicationWithRunAtTx(
 	if err := h.markPublicationQueuedTx(ctx, tx, publication, runAt, now); err != nil {
 		return publicationEnqueueResult{}, err
 	}
+	if publication.CorrectsPublicationID != "" {
+		if err := lifecycle.SettleCorrectedFailure(ctx, tx, publication.ID, now); err != nil {
+			return publicationEnqueueResult{}, err
+		}
+	}
 	result.Renditions, err = h.loadRenditionActionOutcomes(ctx, tx, publicationID)
 	if err != nil {
 		return publicationEnqueueResult{}, err
@@ -371,6 +376,11 @@ func (h *PublicationHandler) replacePublicationJobsTx(
 	var publication models.Publication
 	if err := tx.NewSelect().Model(&publication).Where("id = ?", publicationID).Scan(ctx); err != nil {
 		return "", err
+	}
+	if publication.CorrectsPublicationID != "" {
+		if err := requireCorrectionUnsentTx(ctx, tx, publicationID); err != nil {
+			return "", err
+		}
 	}
 	if err := medialifecycle.KeepPublicationMedia(ctx, tx, &publication); err != nil {
 		return "", err

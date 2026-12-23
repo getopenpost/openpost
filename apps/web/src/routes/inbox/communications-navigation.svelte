@@ -16,7 +16,7 @@
 	const summary = createQuery(() =>
 		inboxUnreadQueryOptions(workspaceCtx.currentWorkspace?.id ?? '')
 	);
-	// The summary counts unread engagement across kinds, so it badges All, not Comments.
+	// The summary counts unread engagement across kinds, so it badges Public, not Comments.
 	function count(tab: InboxTab) {
 		if (tab === 'all') return summary.data?.unread_comments ?? 0;
 		if (tab === 'messages') return summary.data?.unread_conversations ?? 0;
@@ -24,7 +24,7 @@
 	}
 
 	const tabs: { id: InboxTab; href: string; label: () => string }[] = [
-		{ id: 'all', href: '/inbox/engagement', label: m.common_all },
+		{ id: 'all', href: '/inbox/engagement', label: m.preview_public },
 		{
 			id: 'comments',
 			href: '/inbox/engagement?kind=comment',

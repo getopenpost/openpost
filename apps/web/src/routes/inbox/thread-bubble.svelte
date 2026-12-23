@@ -25,6 +25,7 @@
 		now,
 		status,
 		failed = false,
+		unconfirmed = false,
 		children
 	}: {
 		/** What this workspace said sits at the end, like in any chat. */
@@ -41,6 +42,8 @@
 		now: number;
 		status?: string;
 		failed?: boolean;
+		/** On its way, or never confirmed: an outline instead of a solid bubble. */
+		unconfirmed?: boolean;
 		/** Labels and actions that belong to these words. */
 		children?: Snippet;
 	} = $props();
@@ -96,7 +99,12 @@
 			dir="auto"
 			class={[
 				'max-w-[min(38rem,88%)] rounded-2xl px-3.5 py-2 text-sm leading-6 wrap-anywhere whitespace-pre-wrap',
-				ours ? 'rounded-ee-md bg-primary/10' : 'rounded-es-md bg-muted',
+				ours ? 'rounded-ee-md' : 'rounded-es-md',
+				unconfirmed
+					? 'border border-dashed border-muted-foreground/60'
+					: ours
+						? 'bg-primary/10'
+						: 'bg-muted',
 				quiet && 'text-muted-foreground'
 			]}
 		>
@@ -111,6 +119,7 @@
 				<p
 					class={[
 						'flex max-w-full flex-wrap items-center gap-x-1.5 px-1 text-xs',
+						ours && 'justify-end text-end',
 						failed ? 'text-destructive' : 'text-muted-foreground'
 					]}
 				>

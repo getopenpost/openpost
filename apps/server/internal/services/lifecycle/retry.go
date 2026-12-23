@@ -19,6 +19,7 @@ var (
 	ErrRetryNeedsRecovery  = errors.New("this delivery outcome must be reconciled or resolved manually before another send")
 	ErrRetryNoSafeOutcome  = errors.New("this destination has no confirmed safe delivery outcome to retry")
 	ErrRetryOutcomeChanged = errors.New("the delivery outcome changed; review it before another send")
+	ErrRetryCorrected      = errors.New("a corrected copy of this post took over this destination; finish or delete that copy instead")
 )
 
 // retryDecision applies the rule to a destination and its delivery
@@ -52,7 +53,17 @@ func RetryableDelivery(ctx context.Context, db bun.IDB, rendition models.Renditi
 	if err != nil {
 		return models.ProviderDelivery{}, fmt.Errorf("load destination delivery outcome: %w", err)
 	}
-	return delivery, retryDecision(rendition, &delivery)
+	if err := retryDecision(rendition, &delivery); err != nil {
+		return delivery, err
+	}
+	corrected, err := CorrectedTargets(ctx, db, rendition.PublicationID)
+	if err != nil {
+		return models.ProviderDelivery{}, err
+	}
+	if _, ok := corrected[Target{rendition.SocialAccountID, rendition.TargetKey}]; ok {
+		return delivery, ErrRetryCorrected
+	}
+	return delivery, nil
 }
 
 // RequireUnchangedRetry fences a retry inside its transaction: the delivery
@@ -90,8 +101,15 @@ func RetryableFailedRenditions(ctx context.Context, db bun.IDB, publicationID st
 	for index := range deliveries {
 		byTarget[[2]string{deliveries[index].RenditionID, deliveries[index].TargetKey}] = &deliveries[index]
 	}
+	corrected, err := CorrectedTargets(ctx, db, publicationID)
+	if err != nil {
+		return nil, err
+	}
 	retryable := make([]models.Rendition, 0, len(failed))
 	for _, rendition := range failed {
+		if _, ok := corrected[Target{rendition.SocialAccountID, rendition.TargetKey}]; ok {
+			continue
+		}
 		if retryDecision(rendition, byTarget[[2]string{rendition.ID, rendition.TargetKey}]) == nil {
 			retryable = append(retryable, rendition)
 		}

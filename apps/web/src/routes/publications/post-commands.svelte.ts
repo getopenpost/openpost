@@ -84,8 +84,9 @@ export class PostCommands {
 			canEdit: this.canEdit,
 			onOpen: () => void goto(postPath(post.id)),
 			onRepeat: () => (this.repeating = publication),
-			onDuplicate: () => void this.#duplicate(publication),
-			duplicating: this.#duplicating === publication.id,
+			onDuplicate: () =>
+				void (publication.status === 'failed' ? this.editCopy(post) : this.#duplicate(publication)),
+			duplicating: this.#duplicating === publication.id || this.retrying.has(publication.id),
 			onCopyLink: () => void copyPublicationLink(publication),
 			onDelete: (event) => this.#requestDelete(event, publication),
 			extra: this.#extras(post)
@@ -186,7 +187,7 @@ export class PostCommands {
 		}
 	}
 
-	/** A post the network refused cannot succeed unchanged: opens a copy to correct. */
+	/** A post the network refused cannot succeed unchanged: opens its corrected draft. */
 	async editCopy({ publication }: PostItem) {
 		if (this.retrying.has(publication.id)) return;
 		const session = captureQueryMutationSession();

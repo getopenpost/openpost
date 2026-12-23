@@ -11,7 +11,9 @@
 	import { createInfiniteQuery, type InfiniteData } from '@tanstack/svelte-query';
 	import { tick } from 'svelte';
 	import type { Attachment as SvelteAttachment } from 'svelte/attachments';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page as appPage } from '$app/state';
 	import { inboxSendOperation } from '#lib/inbox-send-operation.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { client } from '#lib/api/client.ts';
@@ -96,6 +98,9 @@
 
 	// The page remounts this view for each Workspace, so its state starts clean.
 	const loadedWorkspace = workspaceCtx.currentWorkspace?.id ?? '';
+	// The follow-up view lives in the address, so it survives a reload, like in Public.
+	const FOLLOW_UP_VIEW = 'follow-up';
+	const followUpOnly = $derived(appPage.url.searchParams.get('view') === FOLLOW_UP_VIEW);
 	let appliedMessageScope = '';
 	let appliedMessageData: InfiniteData<MessagePage> | undefined;
 	let messageViewport = $state<HTMLElement>();
@@ -107,12 +112,16 @@
 	const sending = new SvelteSet<string>();
 	const drafts = new SvelteMap<string, string>();
 	const sendErrors = new SvelteMap<string, string>();
+	/** What was just sent, shown in the thread until the server answers. */
+	const outgoing = new SvelteMap<string, { body: string; at: string }>();
 	const uncertain = new SvelteSet<string>();
 	/** Conversations finished here. They leave the list once they no longer fit the view. */
 	const touched = new SvelteSet<string>();
 	let cleared = $state(0);
 	let shortcutsOpen = $state(false);
-	let filters = $state.raw(initialInboxFilters);
+	let mainFilters = $state.raw(initialInboxFilters);
+	// Follow-ups include what was read already.
+	const filters = $derived(followUpOnly ? { ...mainFilters, unreadOnly: false } : mainFilters);
 	const {
 		platform: platformFilter,
 		accountId: accountFilter,
@@ -128,6 +137,7 @@
 	const canEdit = $derived(Boolean(workspaceCtx.currentWorkspace?.can_edit));
 	const conversationFilters = $derived({
 		...(loadedWorkspace === workspaceId ? filters : { ...initialInboxFilters, unreadOnly: false }),
+		followUpOnly,
 		limit: 100
 	});
 	const conversationsQuery = createInfiniteQuery(() =>
@@ -244,7 +254,7 @@
 		accounts.length > 0 && allFeatureEffectiveDisabled(messagingFeatures, 'messaging')
 	);
 	const hasConversationFilters = $derived(
-		Boolean(platformFilter || accountFilter || archived || unreadOnly || search)
+		Boolean(platformFilter || accountFilter || archived || unreadOnly || search || followUpOnly)
 	);
 	const messagingReason = $derived(
 		collectiveDisabledReason(messagingFeatures, 'messaging', {
@@ -319,13 +329,25 @@
 
 	function fitsView(conversation: Conversation) {
 		if (hasTimestamp(conversation.archived_at) !== archived) return false;
+		if (followUpOnly) return hasTimestamp(conversation.follow_up_at);
 		return !unreadOnly || conversation.unread_count > 0;
 	}
 
 	function changeFilters(next: InboxFilters) {
-		filters = next;
+		mainFilters = followUpOnly ? { ...next, unreadOnly: mainFilters.unreadOnly } : next;
 		touched.clear();
 		selection.close();
+	}
+
+	function selectView(view: 'unread' | 'all' | 'follow-up') {
+		if (view !== 'follow-up') mainFilters = { ...mainFilters, unreadOnly: view === 'unread' };
+		touched.clear();
+		if (followUpOnly === (view === 'follow-up')) return selection.close();
+		const url = new URL(appPage.url.href);
+		if (view === 'follow-up') url.searchParams.set('view', FOLLOW_UP_VIEW);
+		else url.searchParams.delete('view');
+		url.searchParams.delete('conversation');
+		void goto(url, { replace: true, reset: false }).then(() => selection.reset());
 	}
 
 	async function loadOlderMessages() {
@@ -365,7 +387,7 @@
 		return () => observer.disconnect();
 	};
 
-	type StateChange = { read?: boolean; archived?: boolean };
+	type StateChange = { read?: boolean; archived?: boolean; follow_up?: boolean };
 	/** Requests for one conversation run in order, so an undo never overtakes what it undoes. */
 	const requests = new Map<string, Promise<unknown>>();
 
@@ -375,6 +397,10 @@
 			patch.unread_count = state.read ? 0 : Math.max(1, conversation.unread_count);
 		if (state.archived !== undefined)
 			patch.archived_at = state.archived ? new Date().toISOString() : undefined;
+		if (state.follow_up !== undefined)
+			patch.follow_up_at = state.follow_up
+				? conversation.follow_up_at || new Date().toISOString()
+				: undefined;
 		return patch;
 	}
 
@@ -387,7 +413,8 @@
 		const view = captureConversationMutationView(conversation.id);
 		const before = {
 			unread_count: conversation.unread_count,
-			archived_at: conversation.archived_at
+			archived_at: conversation.archived_at,
+			follow_up_at: conversation.follow_up_at
 		};
 		const patch = patchFor(conversation, state);
 		const counted = Number(waits({ ...before, ...patch })) - Number(waits(before));
@@ -438,6 +465,7 @@
 		const reverse: StateChange = {};
 		if (state.read !== undefined) reverse.read = conversation.unread_count === 0;
 		if (state.archived !== undefined) reverse.archived = hasTimestamp(conversation.archived_at);
+		if (state.follow_up !== undefined) reverse.follow_up = hasTimestamp(conversation.follow_up_at);
 		const finished = Boolean(state.read) || state.archived !== undefined;
 		const list = conversations;
 		const changed = { ...conversation, ...patchFor(conversation, state) };
@@ -463,22 +491,31 @@
 
 	function finish(conversation: Conversation) {
 		// Answered already: it only has to leave.
-		if (!conversation.unread_count) {
+		if (!conversation.unread_count && !followUpOnly) {
 			touched.add(conversation.id);
 			advanceFrom(conversation, conversations);
 			return;
 		}
 		change(
 			conversation,
-			{ read: true },
+			followUpOnly ? { read: true, follow_up: false } : { read: true },
 			m.inbox_done_notice({ name: counterpartLabel(conversation) })
+		);
+	}
+
+	function toggleFollowUp(conversation: Conversation) {
+		const flagged = hasTimestamp(conversation.follow_up_at);
+		change(
+			conversation,
+			{ follow_up: !flagged },
+			flagged ? m.engagement_follow_up_cleared() : m.engagement_follow_up_flagged()
 		);
 	}
 
 	/** The next conversation that still waits, from the list as it was before the change. */
 	function advanceFrom(conversation: Conversation, list: Conversation[]) {
 		if (selection.id !== conversation.id) return;
-		const mixed = !unreadOnly && !archived;
+		const mixed = !unreadOnly && !archived && !followUpOnly;
 		const next = neighbour(list, conversation.id, (entry) => !mixed || entry.unread_count > 0);
 		const fromKeys = document.activeElement?.closest(
 			'[data-inbox-list], [data-inbox-conversation]'
@@ -512,7 +549,7 @@
 			event,
 			(selector) => target instanceof Element && Boolean(target.closest(selector))
 		);
-		if (!command || command === 'follow-up' || shortcutsOpen) return;
+		if (!command || shortcutsOpen) return;
 		if (command === 'help' || command === 'undo') {
 			event.preventDefault();
 			if (command === 'help') shortcutsOpen = true;
@@ -548,7 +585,8 @@
 		if (command === 'reply') {
 			selection.open(conversation.id, conversation);
 			void tick().then(focusReply);
-		} else finish(conversation);
+		} else if (command === 'follow-up') toggleFollowUp(conversation);
+		else finish(conversation);
 	}
 
 	async function sendMessage() {
@@ -570,6 +608,11 @@
 		sendErrors.delete(conversation.id);
 		uncertain.delete(conversation.id);
 		const body = submittedDraft.trim();
+		// It moves from the field into the thread at once, and comes back if it did not go out.
+		outgoing.set(conversation.id, { body, at: new Date().toISOString() });
+		drafts.delete(conversation.id);
+		let sent = false;
+		void scrollToLatestMessage(`${workspaceId}:${conversation.id}`);
 		try {
 			const operation = await inboxSendOperation(
 				identity.userID,
@@ -591,6 +634,7 @@
 				body: { workspace_id: view.workspaceID, message: body, client_operation_id: operation.id }
 			});
 			if (!settleQueryMutationSession(view.session, response)) return;
+			sent = !problem && Boolean(data);
 			if (problem || !data) {
 				if (viewGuard.isCurrent(view)) {
 					const unsure = response.status >= 500 || response.status === 408;
@@ -609,14 +653,15 @@
 			const queryKey = inboxQueryKeys.messages(view.workspaceID, view.conversationID, {
 				limit: 200
 			});
-			if (!(await reconcileSentMessage(view, queryKey, data, pendingOlderPage))) return;
+			const listed = await reconcileSentMessage(view, queryKey, data, pendingOlderPage);
+			outgoing.delete(conversation.id);
+			if (!listed) return;
 			await reconcileQueryMutation(queryClient, view.session, {
 				invalidate: [
 					{ queryKey: inboxQueryKeys.conversationsRoot(view.workspaceID), refetchType: 'none' }
 				]
 			});
 			if (!viewGuard.isCurrent(view)) return;
-			if (drafts.get(conversation.id) === submittedDraft) drafts.delete(conversation.id);
 			// The conversation stays open: a chat often takes more than one message.
 			const current = conversations.find((entry) => entry.id === conversation.id) ?? conversation;
 			if (current.unread_count > 0 && canEdit) {
@@ -626,9 +671,11 @@
 		} catch {
 			if (viewGuard.isCurrent(view)) {
 				uncertain.add(conversation.id);
-				sendErrors.set(conversation.id, m.messages_send_uncertain());
+				if (!sent) sendErrors.set(conversation.id, m.messages_send_uncertain());
 			}
 		} finally {
+			if (!sent) drafts.set(conversation.id, submittedDraft);
+			outgoing.delete(conversation.id);
 			sending.delete(conversation.id);
 		}
 	}
@@ -796,7 +843,7 @@
 		);
 	}
 
-	function sendStatus(message: DirectMessage) {
+	function sendStatus(message: DirectMessage, platform: string) {
 		switch (message.send_status) {
 			case 'queued':
 				return m.common_queued();
@@ -805,7 +852,9 @@
 			case 'sent':
 				return m.messages_sent_status();
 			case 'failed':
-				return m.activity_status_failed();
+				return m.messages_not_sent();
+			case 'ambiguous':
+				return m.messages_not_confirmed({ platform: getPlatformName(platform) });
 			default:
 				return undefined;
 		}
@@ -896,6 +945,7 @@
 			{platformOptions}
 			{filters}
 			onchange={changeFilters}
+			followUp={{ active: followUpOnly, onchange: selectView }}
 		/>
 	{/snippet}
 
@@ -952,11 +1002,14 @@
 								time={conversation.last_message_at || conversation.created_at}
 								now={clock.ms}
 								unread={conversation.unread_count > 0}
+								followUp={hasTimestamp(conversation.follow_up_at)}
+								notSent={sendErrors.has(conversation.id)}
 								selected={selection.wide && selectedId === conversation.id}
 								onopen={(keyboard) => openConversation(conversation.id, keyboard)}
 								ondone={canEdit && conversation.unread_count > 0
 									? () => finish(conversation)
 									: undefined}
+								onfollowup={canEdit ? () => toggleFollowUp(conversation) : undefined}
 							/>
 						{/each}
 					</ul>
@@ -1007,6 +1060,15 @@
 					onAction={() => changeFilters({ ...filters, unreadOnly: false })}
 					size="lg"
 				/>
+			{:else if accounts.length > 0 && followUpOnly && !platformFilter && !accountFilter && !archived && !search}
+				<EmptyState
+					themeIconRole="time"
+					title={m.engagement_follow_up_empty_title()}
+					description={m.messages_follow_up_empty_description()}
+					actionLabel={m.messages_empty_show_all()}
+					onAction={() => selectView('all')}
+					size="lg"
+				/>
 			{:else if accounts.length > 0 && hasConversationFilters}
 				<EmptyState
 					themeIconRole="inbox"
@@ -1050,13 +1112,31 @@
 		handle={conversation.counterpart_handle}
 		platform={conversation.platform}
 		avatarUrl={conversation.counterpart_avatar_url}
-		waiting={conversation.unread_count > 0 || (unreadOnly && !touched.has(conversation.id))}
+		waiting={conversation.unread_count > 0 ||
+			((unreadOnly || followUpOnly) && !touched.has(conversation.id))}
 		disabled={!canEdit}
 		onback={selection.wide ? undefined : () => leaveConversation(conversation.id)}
 		ondone={() => finish(conversation)}
 		onreopen={() => change(conversation, { read: false }, m.engagement_unread_success())}
 	>
 		{#snippet actions()}
+			{@const flagged = hasTimestamp(conversation.follow_up_at)}
+			{@const followUpLabel = flagged
+				? m.engagement_follow_up_clear()
+				: m.engagement_follow_up_flag()}
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				class="max-md:hidden"
+				aria-label={followUpLabel}
+				aria-keyshortcuts="f"
+				aria-pressed={flagged}
+				title={followUpLabel}
+				disabled={!canEdit}
+				onclick={() => toggleFollowUp(conversation)}
+			>
+				<ThemeIcon role="time" class={flagged ? 'size-4 text-primary' : 'size-4'} />
+			</Button>
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
@@ -1074,6 +1154,14 @@
 					{/snippet}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end" class="w-56">
+					<!-- On a phone the name needs the room; a swipe on the row does this too. -->
+					<DropdownMenu.Item
+						class="md:hidden"
+						disabled={!canEdit}
+						onSelect={() => toggleFollowUp(conversation)}
+					>
+						<ThemeIcon role="time" class="size-4" />{followUpLabel}
+					</DropdownMenu.Item>
 					<DropdownMenu.Item
 						disabled={!canEdit}
 						onSelect={() => {
@@ -1182,8 +1270,9 @@
 							now={clock.ms}
 							status={message.send_status === 'sent' && index < messages.length - 1
 								? undefined
-								: sendStatus(message)}
-							failed={message.send_status === 'failed'}
+								: sendStatus(message, conversation.platform)}
+							failed={message.send_status === 'failed' || message.send_status === 'ambiguous'}
+							unconfirmed={message.send_status === 'ambiguous'}
 						>
 							{#if message.send_status === 'failed'}
 								<div class="flex max-w-[88%] flex-wrap items-center justify-end gap-2">
@@ -1203,6 +1292,17 @@
 						</ThreadBubble>
 					</div>
 				{/each}
+				{#if outgoing.has(conversation.id)}
+					{@const waiting = outgoing.get(conversation.id)!}
+					<ThreadBubble
+						ours
+						body={waiting.body}
+						time={waiting.at}
+						now={clock.ms}
+						status={m.messages_sending_status()}
+						unconfirmed
+					/>
+				{/if}
 			</div>
 		{:else}
 			<!-- Most threads arrive before this is worth reading. -->
@@ -1256,4 +1356,4 @@
 	</ReplyBar>
 {/snippet}
 
-<InboxShortcuts bind:open={shortcutsOpen} />
+<InboxShortcuts bind:open={shortcutsOpen} followUp />

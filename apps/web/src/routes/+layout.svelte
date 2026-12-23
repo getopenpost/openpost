@@ -199,6 +199,7 @@
 		'/connect',
 		'/draft-import',
 		'/onboarding',
+		'/onboarding/website',
 		'/checkout',
 		'/verify-email',
 		'/legal-acceptance',

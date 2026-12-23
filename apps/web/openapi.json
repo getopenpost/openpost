@@ -20196,6 +20196,31 @@
 				"required": ["low_runway_enabled", "queue_emptied_enabled", "runway_days"],
 				"type": "object"
 			},
+			"ReadWebsiteInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ReadWebsiteInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"url": {
+						"description": "Public website address. https:// is added when missing",
+						"maxLength": 2000,
+						"minLength": 3,
+						"type": "string"
+					},
+					"workspace_id": {
+						"description": "Workspace the reading is for",
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "url"],
+				"type": "object"
+			},
 			"Readiness": {
 				"additionalProperties": false,
 				"properties": {
@@ -30349,6 +30374,119 @@
 					}
 				},
 				"required": ["definition"],
+				"type": "object"
+			},
+			"WebsiteColor": {
+				"additionalProperties": false,
+				"properties": {
+					"name": {
+						"description": "The site's own name for the color, when it has one",
+						"type": "string"
+					},
+					"role": {
+						"enum": ["main", "accent", "background", "text"],
+						"type": "string"
+					},
+					"value": {
+						"description": "Hexadecimal color",
+						"type": "string"
+					}
+				},
+				"required": ["role", "value"],
+				"type": "object"
+			},
+			"WebsiteLogo": {
+				"additionalProperties": false,
+				"properties": {
+					"data_url": {
+						"type": "string"
+					},
+					"filename": {
+						"type": "string"
+					}
+				},
+				"required": ["data_url", "filename"],
+				"type": "object"
+			},
+			"WebsitePage": {
+				"additionalProperties": false,
+				"properties": {
+					"description": {
+						"type": "string"
+					},
+					"headline": {
+						"type": "string"
+					},
+					"host": {
+						"type": "string"
+					},
+					"language": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"url": {
+						"type": "string"
+					}
+				},
+				"required": ["url", "host", "name"],
+				"type": "object"
+			},
+			"WebsitePost": {
+				"additionalProperties": false,
+				"properties": {
+					"purpose": {
+						"enum": ["what", "detail", "question"],
+						"type": "string"
+					},
+					"source": {
+						"description": "The exact line of the site the post comes from",
+						"type": "string"
+					},
+					"starter": {
+						"description": "The text is the site's own words, ready to be rewritten",
+						"type": "boolean"
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": ["purpose", "text", "source"],
+				"type": "object"
+			},
+			"WebsiteVoice": {
+				"additionalProperties": false,
+				"properties": {
+					"emoji": {
+						"type": "boolean"
+					},
+					"examples": {
+						"description": "The site's own sentences",
+						"items": {
+							"type": "string"
+						},
+						"type": ["array", "null"]
+					},
+					"exclamation": {
+						"type": "boolean"
+					},
+					"person": {
+						"description": "Who the site speaks as",
+						"enum": ["we", "i", "none"],
+						"type": "string"
+					},
+					"sentences": {
+						"description": "Measured sentence length",
+						"enum": ["short", "medium", "long"],
+						"type": "string"
+					},
+					"summary": {
+						"description": "One sentence about how the site writes",
+						"type": "string"
+					}
+				},
+				"required": ["sentences", "person", "emoji", "exclamation", "examples"],
 				"type": "object"
 			},
 			"Workflow": {
@@ -71851,6 +71989,174 @@
 				},
 				"summary": "Set the Workspace default Voice Profile",
 				"tags": ["Voice Profiles"]
+			}
+		},
+		"/website-start/read": {
+			"post": {
+				"description": "Streams newline-delimited JSON events as each finding is known, ending with one done or error event. Nothing is saved: keep a finding through the brand kit, Voice Profile and Publication operations.",
+				"operationId": "read-website",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReadWebsiteInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/x-ndjson": {
+								"schema": {
+									"additionalProperties": false,
+									"properties": {
+										"code": {
+											"description": "Why the site could not be read, on error events",
+											"enum": [
+												"invalid_url",
+												"not_public",
+												"blocked",
+												"not_found",
+												"login",
+												"too_large",
+												"not_a_page",
+												"timeout",
+												"unavailable"
+											],
+											"type": "string"
+										},
+										"colors": {
+											"description": "Colors found, strongest first, on colors events",
+											"items": {
+												"$ref": "#/components/schemas/WebsiteColor"
+											},
+											"type": ["array", "null"]
+										},
+										"fonts": {
+											"description": "Font families by name, headings first, on fonts events",
+											"items": {
+												"type": "string"
+											},
+											"type": ["array", "null"]
+										},
+										"logo": {
+											"$ref": "#/components/schemas/WebsiteLogo",
+											"description": "Logo found, on logo events"
+										},
+										"page": {
+											"$ref": "#/components/schemas/WebsitePage",
+											"description": "What the page says about itself, on page events"
+										},
+										"posts": {
+											"description": "First posts, on posts events",
+											"items": {
+												"$ref": "#/components/schemas/WebsitePost"
+											},
+											"type": ["array", "null"]
+										},
+										"type": {
+											"description": "Event kind",
+											"enum": [
+												"started",
+												"heartbeat",
+												"page",
+												"logo",
+												"colors",
+												"fonts",
+												"voice",
+												"posts",
+												"done",
+												"error"
+											],
+											"type": "string"
+										},
+										"voice": {
+											"$ref": "#/components/schemas/WebsiteVoice",
+											"description": "How the site writes, on voice events"
+										}
+									},
+									"required": ["type"],
+									"type": "object"
+								}
+							}
+						},
+						"description": "NDJSON stream of findings, one JSON object per line"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"401": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Read a website for a starting brand, voice and first posts",
+				"tags": ["Workspaces"]
 			}
 		},
 		"/workflow-connections": {

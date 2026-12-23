@@ -2,7 +2,10 @@ package sourcecontext
 
 import (
 	"context"
+	"io"
 	"net"
+	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -62,4 +65,62 @@ func TestLoadRejectsDialTimeDNSRebinding(t *testing.T) {
 	_, err = loader.Load(t.Context(), "http://rebind.example/article")
 	require.ErrorIs(t, err, ErrFetchFailed)
 	require.GreaterOrEqual(t, lookups, 2)
+}
+
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (function roundTripperFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	return function(request)
+}
+
+func TestFetchKeepsLoaderLimits(t *testing.T) {
+	t.Parallel()
+
+	public := resolverFunc(func(_ context.Context, host string) ([]net.IPAddr, error) {
+		if address := net.ParseIP(host); address != nil {
+			return []net.IPAddr{{IP: address}}, nil
+		}
+		return []net.IPAddr{{IP: net.ParseIP("93.184.216.34")}}, nil
+	})
+	loader, err := newURLLoader(Config{}, public, roundTripperFunc(func(request *http.Request) (*http.Response, error) {
+		respond := func(status int, contentType, body string) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: status, Header: http.Header{"Content-Type": {contentType}},
+				Body: io.NopCloser(strings.NewReader(body)), ContentLength: -1, Request: request,
+			}, nil
+		}
+		switch request.URL.Path {
+		case "/to-private":
+			response, respondErr := respond(http.StatusFound, "text/html", "")
+			response.Header.Set("Location", "http://169.254.169.254/latest/meta-data")
+			return response, respondErr
+		case "/blocked":
+			return respond(http.StatusForbidden, "text/html", "no")
+		case "/large.css":
+			return respond(http.StatusOK, "text/css", strings.Repeat("a", 65))
+		default:
+			return respond(http.StatusOK, "text/css; charset=utf-8", "a{color:red}")
+		}
+	}))
+	require.NoError(t, err)
+	css := FetchOptions{Accept: "text/css", MediaTypes: []string{"text/css"}, MaxBytes: 64}
+
+	resource, err := loader.Fetch(t.Context(), "https://studio.example/site.css", css)
+	require.NoError(t, err)
+	require.Equal(t, "a{color:red}", string(resource.Body))
+
+	_, err = loader.Fetch(t.Context(), "https://studio.example/to-private", css)
+	require.ErrorIs(t, err, ErrURLNotPublic)
+
+	_, err = loader.Fetch(t.Context(), "https://studio.example/large.css", css)
+	require.ErrorIs(t, err, ErrResponseTooLarge)
+
+	_, err = loader.Fetch(t.Context(), "https://studio.example/site.css", FetchOptions{MediaTypes: []string{"image/"}})
+	require.ErrorIs(t, err, ErrUnsupportedContentType)
+
+	_, err = loader.Fetch(t.Context(), "https://studio.example/blocked", css)
+	var status *StatusError
+	require.ErrorAs(t, err, &status)
+	require.Equal(t, http.StatusForbidden, status.Code)
+	require.ErrorIs(t, err, ErrHTTPStatus)
 }

@@ -112,6 +112,7 @@ import (
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/services/videoprocessing"
 	"github.com/openpost/backend/internal/services/waitlist"
+	"github.com/openpost/backend/internal/services/websitestart"
 	"github.com/openpost/backend/internal/services/workflows"
 	"github.com/openpost/backend/internal/services/workspaceteam"
 	"github.com/openpost/backend/internal/services/youtubeprofile"
@@ -785,6 +786,12 @@ func main() {
 		)
 	}
 
+	websiteLoader, err := sourcecontext.New(sourcecontext.Config{})
+	if err != nil {
+		fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize website loader: %v", err)
+	}
+	websiteReader := websitestart.New(db, websiteLoader, contentGenerator, cfg.TextGenerationModel)
+
 	repurposeSuggestions := repurpose.New(db, contentGenerator, cfg.TextGenerationModel)
 	var imageProvider ai.ImageProvider
 	if cfg.FalAPIKey != "" {
@@ -1115,6 +1122,7 @@ func main() {
 			MemeProvider:              memeProvider,
 			MemeSuggester:             memeSuggester,
 			PostBuilder:               postBuilder,
+			WebsiteReader:             websiteReader,
 			EditorAgentGenerator:      contentGenerator,
 			EditorAgentModel:          cfg.EditorAgentModel,
 			ContentBuilderEnabled:     publicationBuilderApplication != nil,

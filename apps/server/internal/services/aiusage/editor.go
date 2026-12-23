@@ -38,13 +38,15 @@ type EditorCall struct {
 type EditorIdentity struct {
 	WorkspaceID, UserID, ProjectID, RunID string
 	Step                                  int
+	// Operation names the feature that made the call. Empty keeps the editor assistant.
+	Operation string
 }
 type Service struct{ db *bun.DB }
 
 func NewService(db *bun.DB) *Service { return &Service{db: db} }
 
 func (s *Service) Generate(ctx context.Context, identity EditorIdentity, generator ai.Generator, request ai.GenerateRequest) (ai.GenerateResult, error) {
-	call := EditorCall{ID: uuid.NewString(), WorkspaceID: identity.WorkspaceID, UserID: identity.UserID, ProjectID: identity.ProjectID, RunID: identity.RunID, Step: identity.Step, RequestedModel: request.Model, State: "dispatched", CreatedAt: time.Now().UTC()}
+	call := EditorCall{ID: uuid.NewString(), WorkspaceID: identity.WorkspaceID, UserID: identity.UserID, ProjectID: identity.ProjectID, RunID: identity.RunID, Step: identity.Step, Operation: identity.Operation, RequestedModel: request.Model, State: "dispatched", CreatedAt: time.Now().UTC()}
 	if err := s.db.NewSelect().Table("workspaces").Column("organization_id").Where("id = ?", identity.WorkspaceID).Scan(ctx, &call.OrganizationID); err != nil {
 		return ai.GenerateResult{}, err
 	}

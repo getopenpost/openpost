@@ -8604,6 +8604,7 @@
 	"links_unsaved_edit": "Your edits to this link have not been saved.",
 	"links_switch_add": "Change destination later",
 	"compose_schedule_free_slot": "Free slot",
+	"compose_schedule_good_time": "Did well before",
 	"compose_schedule_this_post": "This post",
 	"compose_schedule_save_plan": "Save planned date",
 	"compose_plan_until_connected": "This stays a draft until an account is connected.",

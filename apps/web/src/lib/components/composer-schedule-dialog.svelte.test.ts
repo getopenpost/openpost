@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
 import { queryClient } from '#lib/query/client.ts';
+import { analyticsQueryAPI } from '#lib/query/analytics.ts';
 import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 import ComposerScheduleDialog from './composer-schedule-dialog.svelte';
 
@@ -14,7 +15,11 @@ const july21 = new CalendarDate(2099, 7, 21);
 const scheduled = (id: string, scheduled_at: string, title: string) =>
 	({ id, workspace_id: 'schedule', status: 'scheduled', scheduled_at, title }) as never;
 
+const results = (times: { weekday: number; hour: number; posts: number; of_usual: number }[]) =>
+	({ posting_times: { times } }) as never;
+
 beforeEach(() => {
+	vi.spyOn(analyticsQueryAPI, 'getAnalyticsOverview').mockResolvedValue(results([]));
 	vi.spyOn(schedulingQueryAPI, 'listPublications').mockResolvedValue([]);
 	vi.spyOn(schedulingQueryAPI, 'listFreePostingTimes').mockResolvedValue([]);
 	vi.spyOn(schedulingQueryAPI, 'getNextPostingSlot').mockResolvedValue({
@@ -117,6 +122,37 @@ it('places the post among the planned posts and free slots of the day', async ()
 	expect(saved()).toBe('2099-07-21 09:00');
 	await page.getByRole('button', { name: 'Schedule', exact: true }).click();
 	expect(saved()).toBe('2099-07-21 18:00');
+});
+
+it('marks the free slots and hours of the day whose posts did well before', async () => {
+	const tuesday = { weekday: 2, posts: 3 };
+	vi.mocked(analyticsQueryAPI.getAnalyticsOverview).mockResolvedValue(
+		results([
+			{ ...tuesday, hour: 12, of_usual: 2.4 },
+			{ ...tuesday, hour: 18, of_usual: 1.8 },
+			{ ...tuesday, hour: 20, of_usual: 1.5 },
+			{ ...tuesday, hour: 21, of_usual: 1.1 },
+			{ weekday: 2, posts: 1, hour: 8, of_usual: 5 },
+			{ weekday: 3, posts: 3, hour: 9, of_usual: 3 }
+		])
+	);
+	vi.mocked(schedulingQueryAPI.listPublications).mockResolvedValue([
+		scheduled('taken', '2099-07-21T16:00:00Z', 'Kiln news')
+	]);
+	vi.mocked(schedulingQueryAPI.listFreePostingTimes).mockResolvedValue([
+		{ at: '2099-07-21T12:00:00Z', date: '2099-07-21', time: '08:00' },
+		{ at: '2099-07-21T22:00:00Z', date: '2099-07-21', time: '18:00' }
+	]);
+	open({ selectedDate: july21 });
+	const rows = page.getByTestId('schedule-dialog-agenda').getByRole('listitem');
+	await expect
+		.poll(() => rows.elements().map((row) => row.textContent.replace(/\s+/g, ' ').trim()))
+		.toEqual([
+			'8:00 AM Free slot',
+			'12:00 PM Kiln news',
+			'6:00 PM Did well before',
+			'8:00 PM Did well before'
+		]);
 });
 
 it('saves a planned date and offers a connection when the post cannot be scheduled', async () => {

@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { CalendarDate, type DateValue } from '@internationalized/date';
-	import { createQuery } from '@tanstack/svelte-query';
+	import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
 	import {
+		analyticsOverviewQueryOptions,
 		nextPostingSlotQueryOptions,
 		schedulingPublicationsQueryOptions
 	} from '@openpost/query-catalog';
@@ -15,9 +16,12 @@
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { createFreeTimes } from '#lib/calendar/free-times.svelte.ts';
+	import { dayOfWeek } from '#lib/calendar/calendar-days.ts';
+	import { goodTimes } from '#lib/calendar/plan-week.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { analyticsQueryAPI } from '#lib/query/analytics.ts';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import {
 		publicationCalendarOccurrence,
@@ -172,6 +176,14 @@
 		...nextPostingSlotQueryOptions(schedulingQueryAPI, workspaceId),
 		enabled: open && Boolean(workspaceId)
 	}));
+	const resultsQuery = createInfiniteQuery(() => ({
+		...analyticsOverviewQueryOptions(analyticsQueryAPI, workspaceId, {
+			days: 90,
+			sort: 'visibility',
+			limit: 1
+		}),
+		enabled: open && Boolean(workspaceId)
+	}));
 	const nextSlot = $derived(nextSlotChoice(nextSlotQuery.data, timezone, now));
 
 	const posts = $derived(
@@ -229,6 +241,12 @@
 		Boolean(instant) && !problem && mode !== 'blocked' && !busy && !findingSlot
 	);
 
+	/** Times of the shown weekday that did well before. Nothing until there are results to go by. */
+	const wentWell = $derived(
+		goodTimes(resultsQuery.data?.pages[0]?.posting_times?.times ?? [], dayOfWeek(day))
+	);
+	/** Good times outside the posting schedule offered for one day. */
+	const GOOD_TIMES = 2;
 	const rows = $derived.by(() => {
 		const key = day.toString();
 		const items: {
@@ -237,15 +255,24 @@
 			at: string;
 			post?: (typeof posts)[number];
 			chosen?: boolean;
+			well?: boolean;
 		}[] = posts
 			.filter((post) => post.day === key)
 			.map((post) => ({ key: post.id, time: '', at: post.at, post }));
-		const times = new Set(freeTimes.on(key));
+		const taken = new Set(items.map(({ at }) => Date.parse(at)));
+		const isOpen = (time: string) => {
+			const at = Date.parse(workspaceScheduleToISO(day, time, timezone) ?? '');
+			return at > now && !taken.has(at);
+		};
+		const free = freeTimes.on(key);
+		const good = wentWell.filter((time) => !free.includes(time) && isOpen(time));
+		const times = new Set([...free, ...good.slice(0, GOOD_TIMES)]);
 		const chosen = choice.date && choice.date.compare(day) === 0 ? choice.time : undefined;
 		if (chosen) times.add(chosen);
 		for (const time of times) {
 			const at = workspaceScheduleToISO(day, time, timezone);
-			if (at) items.push({ key: time, time, at, chosen: time === chosen });
+			const well = wentWell.some((hour) => hour.slice(0, 2) === time.slice(0, 2));
+			if (at) items.push({ key: time, time, at, chosen: time === chosen, well });
 		}
 		return items.sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
 	});
@@ -628,7 +655,7 @@
 								{:else}
 									<button
 										type="button"
-										class="day-row slot"
+										class={['day-row slot', row.well && !row.chosen && 'well']}
 										aria-pressed={row.chosen}
 										onclick={() => pickTime(row.time)}
 									>
@@ -638,9 +665,15 @@
 										<span class="min-w-0 truncate"
 											>{row.chosen
 												? m.compose_schedule_this_post()
-												: m.compose_schedule_free_slot()}</span
+												: row.well
+													? m.compose_schedule_good_time()
+													: m.compose_schedule_free_slot()}</span
 										>
-										{#if row.chosen}<ThemeIcon role="check" class="ms-auto size-4 shrink-0" />{/if}
+										{#if row.chosen}<ThemeIcon role="check" class="ms-auto size-4 shrink-0" />
+										{:else if row.well}<ThemeIcon
+												role="analytics"
+												class="ms-auto size-4 shrink-0 text-primary"
+											/>{/if}
 									</button>
 								{/if}
 							</li>
@@ -766,7 +799,8 @@
 		color: var(--muted-foreground);
 		cursor: pointer;
 	}
-	.slot time {
+	.slot time,
+	.slot.well {
 		color: var(--foreground);
 	}
 	.slot:hover {

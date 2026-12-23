@@ -193,6 +193,17 @@ export interface HourResult {
 
 /** One post is luck; an hour counts from the second. */
 const HOUR_MINIMUM_POSTS = 2;
+const counts = ({ posts }: HourResult) => posts >= HOUR_MINIMUM_POSTS;
+
+const onTheHour = ({ hour }: HourResult) => `${String(hour).padStart(2, '0')}:00`;
+
+/** The times of a weekday, as "HH:MM", whose posts did better than the account's usual, best first. */
+export function goodTimes(hours: readonly HourResult[], weekday: number): string[] {
+	return hours
+		.filter((hour) => hour.weekday === weekday && counts(hour) && hour.of_usual >= DID_WELL)
+		.sort((left, right) => right.of_usual - left.of_usual)
+		.map(onTheHour);
+}
 
 /**
  * Every time a plan may use: the free posting times, then the hours that did well before. `days`
@@ -213,7 +224,7 @@ export function planTimes({
 	instant: (day: string, time: string) => string | undefined;
 	earliest: number;
 }): PlanTime[] {
-	const known = hours.filter(({ posts }) => posts >= HOUR_MINIMUM_POSTS);
+	const known = hours.filter(counts);
 	const top = Math.max(0, ...known.map(({ of_usual }) => of_usual));
 	const times: PlanTime[] = [];
 	for (const { key, weekday } of days) {
@@ -221,10 +232,9 @@ export function planTimes({
 		const usual = (time: string) =>
 			results.find(({ hour }) => hour === Number(time.slice(0, 2)))?.of_usual ?? 0;
 		const free = slots(key);
-		const good = results
-			.filter(({ of_usual }) => of_usual >= DID_WELL)
-			.map(({ hour }) => `${String(hour).padStart(2, '0')}:00`)
-			.filter((time) => !free.includes(time));
+		const good = goodTimes(hours, weekday)
+			.filter((time) => !free.includes(time))
+			.sort();
 		for (const time of [...free, ...good]) {
 			const at = instant(key, time);
 			if (!at || Date.parse(at) <= earliest) continue;

@@ -35,6 +35,19 @@ export async function getMediaObjectUrl(media: MediaMetadata): Promise<string> {
 	return entry.promise;
 }
 
+/**
+ * Makes the next request read the source again, after its file moved. The old URL
+ * stays valid until its holder passes it to `releaseStaleMediaObjectUrl`.
+ */
+export function refreshMediaObjectUrl(mediaId: string): void {
+	urlCache.delete(mediaId);
+}
+
+/** Revokes a URL its holder stopped using, unless it is still the current one. */
+export function releaseStaleMediaObjectUrl(mediaId: string, url: string): void {
+	if (urlCache.get(mediaId)?.url !== url) URL.revokeObjectURL(url);
+}
+
 export function revokeMediaObjectUrl(mediaId: string): void {
 	const entry = urlCache.get(mediaId);
 	if (!entry) return;

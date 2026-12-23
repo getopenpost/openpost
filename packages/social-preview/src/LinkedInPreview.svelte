@@ -38,7 +38,7 @@
 
 {#snippet postText(segment: PreviewSegment)}
   <div class="post-text">
-    {#if editing()?.text}{@render editing()!.text(segment)}{:else}<PreviewText text={segment.text || t().yourPost} lines={2} buttonLabel={`… ${t().moreLower}`} platform="linkedin" mentions={segment.text ? segment.mentions : undefined} />{/if}
+    {#if editing()?.text}{@render editing()!.text(segment)}{:else}<PreviewText text={segment.text || t().yourPost} lines={2} buttonLabel={t().moreLower} platform="linkedin" mentions={segment.text ? segment.mentions : undefined} />{/if}
   </div>
 {/snippet}
 
@@ -94,11 +94,6 @@
     </div>
   {/if}
 
-  <div class="engagement" aria-hidden="true">
-    <span class="reaction-cluster"><i>👍</i><i>♥</i><i>👏</i></span>
-    <span>0</span>
-    <span class="right">{t().engagementLinkedIn}</span>
-  </div>
   <div class="action-row">
     <div class="actions"><PreviewActions platform="linkedin" {compact} /></div>
   </div>
@@ -279,48 +274,6 @@
     color: var(--native-muted);
     font-size: 0.7rem;
     font-weight: 700;
-  }
-
-  .reaction-cluster {
-    display: flex;
-  }
-
-  .reaction-cluster i {
-    display: grid;
-    width: 1.125rem;
-    height: 1.125rem;
-    place-items: center;
-    margin-right: -0.25rem;
-    border: 2px solid var(--native-surface);
-    border-radius: 50%;
-    background: #378fe9;
-    color: white;
-    font-size: 0.55rem;
-    font-style: normal;
-  }
-
-  .reaction-cluster i:nth-child(2) {
-    background: #df704d;
-  }
-
-  .reaction-cluster i:nth-child(3) {
-    background: #6dae4f;
-  }
-
-  .engagement {
-    display: flex;
-    min-height: 2.2rem;
-    align-items: center;
-    gap: 0.35rem;
-    margin-inline: 1rem;
-    padding: 0.1rem 0 0.3rem;
-    border-bottom: 1px solid var(--native-border);
-    color: var(--native-muted);
-    font-size: 0.78rem;
-  }
-
-  .engagement .right {
-    margin-left: auto;
   }
 
   .action-row {

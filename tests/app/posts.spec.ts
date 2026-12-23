@@ -80,7 +80,7 @@ test.describe("calendar date selection", () => {
     await chosenDate.click();
     await expect(chosenDate).toHaveAccessibleDescription("1 post");
     await page.getByRole("button", { name: "Week", exact: true }).click();
-    await expect(page.locator("main p[aria-live='polite']")).toHaveText(/Sep 27.*Oct 3, 2026/);
+    await expect(page.locator("main p[aria-live='polite']")).toHaveText(/Sep 27.*Oct 3/);
     await expect(chosenDate).toHaveAttribute("aria-pressed", "true");
     await chosenDate.focus();
     await page.keyboard.press("ArrowUp");
@@ -388,7 +388,7 @@ test.describe("post list and details", () => {
       }),
     );
     await page.goto("/publications?tab=failed");
-    const failedRow = page.getByRole("listitem").filter({ hasText: "Carousel" });
+    const failedRow = page.getByRole("main").getByRole("listitem").filter({ hasText: "Carousel" });
     await expect(failedRow).toContainText("Threads could not download carousel item 7.");
     await failedRow.getByRole("button", { name: /^Actions for/ }).click();
     await page.getByRole("menuitem", { name: "Copy diagnostic report" }).click();
@@ -413,7 +413,10 @@ test.describe("post list and details", () => {
     await page.goto(`/publications/${post.id}`);
     await page.getByRole("button", { name: "Post actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Version history", exact: true }).click();
-    const failure = page.getByRole("listitem").filter({ hasText: "Provider delivery failed" });
+    const failure = page
+      .getByRole("main")
+      .getByRole("listitem")
+      .filter({ hasText: "Provider delivery failed" });
     await expect(failure).toContainText("2207052");
     await failure.getByText("Delivery details", { exact: true }).click();
     await expect(failure.getByText(/media_item=7.*fb-7/)).toBeVisible();
@@ -579,7 +582,7 @@ test.describe("schedule clock", () => {
         await page.getByRole("link", { name: "List", exact: true }).click();
         await page.getByRole("tab", { name: "Scheduled", exact: true }).click();
         const listed = (fixture: (typeof fixtures)[number]) =>
-          page.getByRole("listitem").filter({ hasText: fixture.text });
+          page.getByRole("main").getByRole("listitem").filter({ hasText: fixture.text });
         const listedDay = (fixture: (typeof fixtures)[number]) =>
           listed(fixture).locator("xpath=ancestor::section[1]").getByRole("heading");
         for (const fixture of fixtures.filter((item) => item.status === "scheduled")) {

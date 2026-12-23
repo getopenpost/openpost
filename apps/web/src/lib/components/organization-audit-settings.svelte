@@ -481,7 +481,7 @@
 		}).format(new Date(value));
 	}
 	function actionLabel(value: string) {
-		return value.replaceAll('.', ' · ').replaceAll('_', ' ');
+		return value.replace(/[._]+/g, ' ').trim();
 	}
 	// Names make the log readable. Without them each event still shows its ids.
 	const team = createQuery(

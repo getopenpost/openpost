@@ -59,11 +59,6 @@
       <PreviewMedia media={[]} layout="single" emptyLabel={t().videoPreview} />
     {/if}
 
-    <div class="engagement">
-      <span class="reactions" aria-hidden="true"><i>👍</i><i>♥</i></span>
-      <span>0</span>
-      <span class="right">{t().engagementFacebook}</span>
-    </div>
     <div class="action-row">
       <PreviewActions platform="facebook" {compact} />
     </div>
@@ -142,44 +137,6 @@
     line-height: 1.3333;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
-  }
-
-  .engagement {
-    display: flex;
-    min-height: 2.5rem;
-    align-items: center;
-    gap: 0.6rem;
-    padding-block: 0.5rem;
-    margin-inline: 1rem;
-    border-bottom: 1px solid var(--native-border);
-    color: var(--native-muted);
-    font-size: 0.9375rem;
-  }
-
-  .reactions {
-    display: flex;
-  }
-
-  .reactions i {
-    display: grid;
-    width: 1.25rem;
-    height: 1.25rem;
-    place-items: center;
-    margin-right: -0.25rem;
-    border: 2px solid var(--native-surface);
-    border-radius: 50%;
-    background: var(--openpost-preview-accent-facebook);
-    color: white;
-    font-size: 0.625rem;
-    font-style: normal;
-  }
-
-  .reactions i:last-child {
-    background: #f3425f;
-  }
-
-  .engagement .right {
-    margin-left: auto;
   }
 
   .action-row {

@@ -12,9 +12,9 @@ import type { Project } from '../project/types';
 export const KEY_FRAME_SECONDS = 2;
 const MIN_SEGMENT_SECONDS = 4;
 const MAX_SEGMENT_SECONDS = 10;
-const MAX_WORKERS = 4;
-/** Decoder, compositor and encoder of one pipeline keep about this many cores busy. */
-const CORES_PER_WORKER = 3;
+const MAX_WORKERS = 6;
+/** One worker keeps about two cores busy with a software encoder; the rest stays free for the page. */
+const CORES_PER_WORKER = 2.5;
 const LOW_MEMORY_GB = 4;
 
 export interface VideoSegment {

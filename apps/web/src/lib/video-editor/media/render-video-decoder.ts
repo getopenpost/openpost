@@ -36,6 +36,19 @@ function isWebCodecsDecodingError(error: unknown): boolean {
 	);
 }
 
+async function scaledFrame(
+	sample: VideoSample,
+	width: number,
+	height: number
+): Promise<VideoFrame> {
+	const transformed = await sample.transform({ width, height, fit: 'fill' });
+	try {
+		return transformed.toVideoFrame();
+	} finally {
+		transformed.close();
+	}
+}
+
 /** Keeps sequential reads on one bounded decoder, with a software retry on decode failure. */
 export class ResilientVideoFrameDecoder {
 	private sink: SampleSink;
@@ -173,22 +186,24 @@ export class ResilientVideoFrameDecoder {
 				);
 		const width = Math.max(1, Math.round(sample.displayWidth * scale));
 		const height = Math.max(1, Math.round(sample.displayHeight * scale));
-		const transformed = await sample.transform({
+		return {
+			source:
+				this.unscaledFrame(sample, width, height) ?? (await scaledFrame(sample, width, height)),
 			width,
 			height,
-			fit: 'fill'
-		});
-		try {
-			return {
-				source: transformed.toVideoFrame(),
-				width,
-				height,
-				referenceSize: { width: sample.displayWidth, height: sample.displayHeight },
-				timestamp: sample.timestamp
-			};
-		} finally {
-			transformed.close();
-		}
+			referenceSize: { width: sample.displayWidth, height: sample.displayHeight },
+			timestamp: sample.timestamp
+		};
+	}
+
+	/** The decoded frame itself when it already has its final size, which saves a full redraw. */
+	private unscaledFrame(sample: VideoSample, width: number, height: number): VideoFrame | null {
+		// Reverse reads keep many frames, and holding the decoder's own would stall it.
+		if (this.reverseCapacity > 0 || sample.rotation !== 0) return null;
+		const frame = sample.toVideoFrame();
+		if (frame.displayWidth === width && frame.displayHeight === height) return frame;
+		frame.close();
+		return null;
 	}
 
 	private async reset(): Promise<void> {

@@ -98,10 +98,11 @@ describe('video segments', () => {
 		expect(planVideoSegments(15 * 30, 30, 4)).toHaveLength(4);
 	});
 
-	it('keeps small computers to one or two workers', () => {
+	it('leaves cores and memory free on small computers', () => {
 		expect(segmentWorkerCount(4, 8)).toBe(1);
 		expect(segmentWorkerCount(16, 4)).toBe(2);
-		expect(segmentWorkerCount(16, undefined)).toBe(4);
+		expect(segmentWorkerCount(8, 8)).toBe(3);
+		expect(segmentWorkerCount(32, undefined)).toBe(6);
 	});
 
 	it('writes segments in order and does not run far ahead of an unfinished one', async () => {

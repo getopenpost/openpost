@@ -29,11 +29,17 @@ const require = createRequire(import.meta.url);
 const vitest = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
 
 function collectTests(directory) {
-	return readdirSync(directory, { recursive: true })
-		.map((file) => String(file).split(sep).join('/'))
-		.filter((file) => /\.svelte\.(?:test|spec)\.(?:js|ts)$/.test(file))
-		.sort()
-		.map((file) => `src/${file}`);
+	return (
+		readdirSync(directory, { recursive: true })
+			.map((file) => String(file).split(sep).join('/'))
+			// A failed screenshot leaves a folder named after its test file.
+			.filter(
+				(file) =>
+					!file.includes('__screenshots__/') && /\.svelte\.(?:test|spec)\.(?:js|ts)$/.test(file)
+			)
+			.sort()
+			.map((file) => `src/${file}`)
+	);
 }
 
 function selectShard(files, value) {

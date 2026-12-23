@@ -236,7 +236,7 @@ afterEach(() => {
 async function openSample() {
 	const screen = await renderEditor();
 	await screen.getByRole('button', { name: 'Test data', exact: true }).click();
-	return page.getByRole('dialog');
+	return page.getByRole('dialog', { name: 'Test data', exact: true });
 }
 
 it.each([{ width: 320, scheme: 'dark' }])(
@@ -281,7 +281,7 @@ async function openNodeSample(workflow = initial) {
 	await screen.getByRole('button', { name: /^Parse sample / }).click();
 	await page.getByRole('button', { name: 'Back to canvas', exact: true }).click();
 	await screen.getByRole('button', { name: 'Test data', exact: true }).click();
-	return page.getByRole('dialog');
+	return page.getByRole('region', { name: 'Test data', exact: true });
 }
 
 it('blocks malformed node-test sample data and recovers without substituting an empty source', async () => {
@@ -513,7 +513,7 @@ it.each(['test', 'preview'] as const)(
 		await screen.getByRole('button', { name: /^Parse sample / }).click();
 		if (mode === 'test')
 			await page
-				.getByRole('dialog')
+				.getByRole('region', { name: 'Parse sample', exact: true })
 				.getByRole('button', { name: 'Test this step', exact: true })
 				.click();
 		else {
@@ -521,6 +521,7 @@ it.each(['test', 'preview'] as const)(
 			await screen.getByRole('button', { name: 'Run preview', exact: true }).click();
 			await screen.getByRole('tab', { name: 'Editor', exact: true }).click();
 			await screen.getByRole('button', { name: /^Parse sample / }).click();
+			await page.getByRole('button', { name: 'Data Completed', exact: true }).click();
 		}
 		const output = page.getByRole('region', { name: 'Output', exact: true });
 		await output.getByRole('tab', { name: 'JSON', exact: true }).click();
@@ -669,4 +670,119 @@ it('explains skipped routes from the immutable history snapshot', async () => {
 	await screen.getByRole('button', { name: /^Completed/ }).click();
 	for (const text of ['Customer support', '54%', '8%', 'Too close to the next route', 'Skipped'])
 		await expect.element(screen.getByText(text, { exact: true }).first()).toBeVisible();
+});
+
+const twoSteps: Workflow = {
+	...initial,
+	definition: {
+		schema: 1,
+		source: { kind: 'manual' },
+		steps: [
+			{
+				id: 'parse',
+				name: 'Parse sample',
+				kind: 'parse_json',
+				inputs: { text: { literal: '{"value":1}' } }
+			},
+			{ id: 'pause', name: 'Cool off', kind: 'wait', inputs: { minutes: { literal: 5 } } }
+		]
+	}
+};
+const stepButton = (id: string) =>
+	document.querySelector<HTMLElement>(`.svelte-flow__node[data-id="${id}"] button`)!;
+const settings = (name: string) => page.getByRole('region', { name, exact: true });
+
+it('sets up a step beside a live canvas and swaps to the next one in place', async () => {
+	await page.viewport(1280, 900);
+	const { screen } = await openLayout(twoSteps);
+	await screen.getByRole('button', { name: /^Parse sample / }).click();
+	await expect.element(settings('Parse sample')).toBeVisible();
+	expect(page.getByRole('dialog').query()).toBeNull();
+	// A single click leaves the keyboard on the canvas.
+	const panel = settings('Parse sample').element();
+	expect(panel.contains(document.activeElement)).toBe(false);
+	await screen.getByRole('button', { name: /^Cool off / }).click();
+	await expect.element(settings('Cool off')).toBeVisible();
+	expect(settings('Cool off').element()).toBe(panel);
+	await expect
+		.element(page.getByRole('textbox', { name: 'Step name', exact: true }))
+		.toHaveValue('Cool off');
+	// The step is not left under the panel that describes it.
+	await expect
+		.poll(
+			() => stepButton('pause').getBoundingClientRect().right <= panel.getBoundingClientRect().left
+		)
+		.toBe(true);
+	await userEvent.click(document.querySelector('.svelte-flow__pane')!, {
+		position: { x: 20, y: 700 }
+	});
+	await expect.element(settings('Cool off')).not.toBeInTheDocument();
+});
+
+it('moves the keyboard into the settings on Enter and double click, and back on Escape', async () => {
+	await page.viewport(1280, 900);
+	await openLayout(twoSteps);
+	stepButton('pause').focus();
+	await userEvent.keyboard('{Enter}');
+	await expect.element(settings('Cool off')).toBeVisible();
+	const inPanel = (name: string) => settings(name).element().contains(document.activeElement);
+	await expect.poll(() => inPanel('Cool off')).toBe(true);
+	await userEvent.keyboard('{Escape}');
+	await expect.element(settings('Cool off')).not.toBeInTheDocument();
+	expect(document.activeElement).toBe(stepButton('pause'));
+	await userEvent.dblClick(stepButton('parse'));
+	await expect.element(settings('Parse sample')).toBeVisible();
+	await expect.poll(() => inPanel('Parse sample')).toBe(true);
+	// Typing in a field is never a canvas shortcut.
+	const name = page.getByRole('textbox', { name: 'Step name', exact: true });
+	await name.fill('Read it');
+	await userEvent.keyboard('{Backspace}{Delete}');
+	await expect.element(name).toHaveValue('Read i');
+	expect(stepButton('parse')).not.toBeNull();
+});
+
+it('keeps data folded until asked, and remembers the choice on this device', async () => {
+	await page.viewport(1280, 900);
+	const { screen } = await openLayout(twoSteps);
+	await screen.getByRole('button', { name: /^Parse sample / }).click();
+	const data = page.getByRole('button', { name: 'Data', exact: true });
+	await expect.element(data).toHaveAttribute('aria-expanded', 'false');
+	await data.click();
+	await expect.element(page.getByRole('region', { name: 'Input', exact: true })).toBeVisible();
+	await screen.unmount();
+	const reopened = await openLayout(twoSteps);
+	await reopened.screen.getByRole('button', { name: /^Cool off / }).click();
+	await expect.element(page.getByRole('region', { name: 'Input', exact: true })).toBeVisible();
+});
+
+it('expands a step that needs room and returns to its panel, then to the step', async () => {
+	await page.viewport(1280, 900);
+	await openLayout({
+		...initial,
+		definition: {
+			schema: 1,
+			source: { kind: 'manual' },
+			steps: [
+				{
+					id: 'parse',
+					name: 'Shape items',
+					kind: 'code',
+					inputs: { data: { literal: [] }, code: { literal: 'return input;' } }
+				}
+			]
+		}
+	});
+	stepButton('parse').focus();
+	await userEvent.keyboard('{Enter}');
+	const expand = settings('Shape items').getByRole('button', { name: 'Expand', exact: true });
+	await expand.click();
+	const wide = page.getByRole('dialog');
+	await expect.element(wide.getByRole('region', { name: 'Input', exact: true })).toBeVisible();
+	await expect.element(wide.getByRole('region', { name: 'Output', exact: true })).toBeVisible();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(wide).not.toBeInTheDocument();
+	await expect.element(expand).toHaveFocus();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(settings('Shape items')).not.toBeInTheDocument();
+	expect(document.activeElement).toBe(stepButton('parse'));
 });

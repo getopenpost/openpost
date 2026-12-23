@@ -136,7 +136,11 @@ test.describe("product screenshot capture", () => {
       });
       await page.getByRole("button", { name: "Create draft Social Set", exact: true }).click();
       await expect(page.getByLabel("Post text", { exact: true })).toBeVisible();
-      await captureDetail(page.getByRole("dialog"), `workflows-node-${captureScheme}.png`, 0);
+      await captureDetail(
+        page.locator("[data-workflow-inspector]"),
+        `workflows-node-${captureScheme}.png`,
+        0,
+      );
 
       const created = await page.request.post(`/api/v1/workflows?workspace_id=${workspace.id}`, {
         headers: { Authorization: `Bearer ${auth.token}` },

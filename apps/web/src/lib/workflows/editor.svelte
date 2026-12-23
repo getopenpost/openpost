@@ -3,6 +3,7 @@
 	import { stringify } from 'safe-stable-stringify';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
@@ -28,6 +29,7 @@
 		type Run
 	} from './api';
 	import {
+		actions,
 		availableReferences,
 		exampleSource,
 		findStep,
@@ -35,6 +37,7 @@
 		runModeLabel,
 		runStateLabel,
 		sourceLabel,
+		sources,
 		stepDisplayName
 	} from './catalog';
 	import Disclosure from '#lib/components/disclosure.svelte';
@@ -46,6 +49,9 @@
 	import RunInspector from './run-inspector.svelte';
 	import NodePicker from './node-picker.svelte';
 	import DataView from './data-view.svelte';
+	import StepData from './step-data.svelte';
+	import StepPanel from './step-panel.svelte';
+	import type { OpenedStep } from './reveal-step.svelte';
 	import BuildInspection from './build-inspection.svelte';
 	import GraphPreview from './graph-preview.svelte';
 	import { workflowIssues } from './validation';
@@ -63,6 +69,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Tip } from '@openpost/ui/components/tooltip';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import * as Tabs from '@openpost/ui/components/tabs';
 	import { Input } from '@openpost/ui/components/input';
 	import { Switch } from '@openpost/ui/components/switch';
@@ -135,6 +142,15 @@
 	let canvas = $state<Canvas>();
 	let inspectorOrigin: HTMLElement | null = null;
 	let inspectorElement = $state<HTMLDivElement | null>(null);
+	// Settings sit beside the canvas. Run history and steps that need room use the wide layout.
+	const drawer = new MediaQuery('(max-width: 639px)');
+	let expanded = $state(false);
+	const wide = $derived(panel === 'runs' || expanded);
+	let stepPanel = $state<HTMLElement | null>(null);
+	let testDataButton = $state<HTMLElement | null>(null);
+	let instantPanel = $state(false);
+	let opened = $state.raw<OpenedStep>();
+	let awaited = $state.raw<{ run: string; step: string }>();
 	let runContexts = $state.raw<Record<string, { definition: Definition; data: WorkflowData }>>({});
 	const canAdmin = $derived(workspaceCtx.currentWorkspace?.role === 'admin');
 	const dirty = $derived(draftSave.dirty);
@@ -213,6 +229,14 @@
 		}
 		return data;
 	});
+	// A failed result, or the one this step was just run for, opens the data under its settings.
+	const arrivedResult = $derived.by(() => {
+		if (panel === 'runs' || !inspectedRun) return '';
+		const key = `${inspectedRun.id}:${selectedID}`;
+		if (selectedResult?.state === 'failed') return key;
+		if (awaited?.run !== inspectedRun.id || awaited.step !== selectedID) return '';
+		return ['queued', 'running'].includes(selectedResult?.state ?? inspectedRun.state) ? '' : key;
+	});
 	const outputOutdated = $derived.by(() => {
 		if (panel === 'runs' || !selectedResult || !inspectedRun) return false;
 		const context = runContexts[inspectedRun.id];
@@ -267,6 +291,71 @@
 			? selectedResult.output
 			: undefined
 	);
+	const output = $derived({
+		label: m.workflows_output(),
+		caption:
+			selectedResult && inspectedRun
+				? m.workflows_run_revision({ revision: inspectedRun.workflow_revision })
+				: '',
+		notice: outputOutdated ? m.workflows_output_outdated() : '',
+		empty:
+			inspectedStep?.kind === 'wait' && !selectedResult
+				? m.workflows_no_preview_output()
+				: m.workflows_no_output(),
+		value:
+			selectedID === 'source'
+				? inputData.source
+				: selectedResult?.state === 'running'
+					? undefined
+					: selectedResult?.output,
+		status: selectedResult ? runStateLabel(selectedResult.state) : '',
+		error: selectedError?.message ?? '',
+		fix: selectedError?.fix,
+		actions: selectedBuildID && !buildTestOutput ? inspectBuildAction : undefined,
+		preview: buildTestOutput
+			? buildTestPreview
+			: selectedResult?.kind === 'ai_router' && selectedResult.state === 'succeeded'
+				? routerPreview
+				: undefined
+	});
+	const saveStatus = $derived(
+		saving
+			? m.common_saving()
+			: dirty
+				? m.common_unsaved_changes()
+				: record.published_revision && unpublishedEdits
+					? m.workflows_saved_unpublished()
+					: m.image_editor_saved()
+	);
+	const panelIcon = $derived.by(() => {
+		if (panel === 'test') return undefined;
+		if (step) return { role: actions[step.kind].icon, category: actions[step.kind].category };
+		return { role: sources[sourceKind].icon, category: 'triggers' as const };
+	});
+	const panelKind = $derived.by(() => {
+		if (panel === 'test') return '';
+		if (!step) return m.workflows_trigger();
+		const kind = actions[step.kind].label();
+		return kind === stepDisplayName(step) ? '' : kind;
+	});
+	const canTestNode = $derived(
+		step &&
+			!['create_draft', 'approval', 'schedule', 'reply', 'wait', 'metrics'].includes(step.kind)
+	);
+	const needsRoom = $derived(
+		step && ['code', 'http_request', 'ai_text', 'ai_decision', 'ai_router'].includes(step.kind)
+	);
+	const panelWidth = $derived(
+		panel === 'test' ||
+			(step &&
+				(['create_draft', 'build_draft'].includes(step.kind) ||
+					stepFields(step.kind, step.inputs).some((field) => field.multiline || field.json)))
+			? 520
+			: 420
+	);
+	const covered = $derived(inspector && !wide && !drawer.current ? panelWidth : 0);
+	// The panel then carries this action itself, next to where its result appears.
+	const panelRunsPreview = $derived(covered > 0 && (panel === 'test' || !canTestNode));
 	const references = $derived(
 		availableReferences(
 			doc.definition.steps ?? [],
@@ -288,7 +377,7 @@
 		selectedID = restored.selectedID;
 		if (selectedID !== 'source' && !findStep(doc.definition.steps, selectedID)) {
 			selectedID = 'source';
-			inspector = false;
+			leaveInspector();
 		}
 	}
 	function remember(previous: string) {
@@ -343,7 +432,7 @@
 		}
 		// Text editors own their history, including an empty undo stack.
 		if (
-			panel !== 'configure' ||
+			panel === 'runs' ||
 			target.isContentEditable ||
 			target.closest('input, textarea, select, [role="textbox"]')
 		)
@@ -360,17 +449,85 @@
 			if (target) edit(target);
 		});
 	}
-	function configure(id: string) {
+	function configure(id: string, focus = true) {
+		if (!inspector) instantPanel = focus;
 		selectedID = id;
 		picker = false;
+		expanded = false;
 		inspector = true;
-		panel = 'configure';
+		if (panel !== 'configure') panel = 'configure';
+		opened = { id, animate: !focus };
+		if (focus) void focusPanel();
+	}
+	/** A drawer takes focus by itself. */
+	async function focusPanel() {
+		await tick();
+		if (drawer.current || !stepPanel) return;
+		(
+			stepPanel.querySelector<HTMLElement>(
+				'[data-slot="panel-body"] :is(input, textarea, select, button, [contenteditable="true"]):not(:disabled)'
+			) ?? stepPanel
+		).focus({ preventScroll: true });
+	}
+	function openTestData() {
+		instantPanel = false;
+		panel = 'test';
+		expanded = false;
+		inspector = true;
+		void focusPanel();
+	}
+	function returnFocus() {
+		const origin =
+			panel === 'test'
+				? testDataButton
+				: document.querySelector<HTMLElement>(
+						`.svelte-flow__node[data-id="${CSS.escape(selectedID)}"] button`
+					);
+		(origin ?? document.getElementById('workflow-name'))?.focus({ preventScroll: true });
+	}
+	function closeInspector(instant = false) {
+		const active = document.activeElement;
+		const held = !active || active === document.body || stepPanel?.contains(active);
+		instantPanel = instant;
+		inspector = false;
+		if (held && !drawer.current) void tick().then(returnFocus);
+	}
+	/** Its step went away or another surface takes over, so there is nothing to slide out. */
+	function leaveInspector() {
+		instantPanel = true;
+		inspector = false;
+	}
+	async function collapse() {
+		instantPanel = true;
+		expanded = false;
+		await tick();
+		stepPanel?.querySelector<HTMLElement>('[data-expand-step]')?.focus();
+	}
+	const FLOATING =
+		'[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-popover-content]';
+	let floatingOnEscape = false;
+	function escapeFromCanvas(event: KeyboardEvent) {
+		if (event.key !== 'Escape') return;
+		floatingOnEscape = document.querySelector(FLOATING) !== null;
+		if (!covered || floatingOnEscape || event.isComposing) return;
+		// The canvas would drop its selection on Escape, and the step should keep it.
+		if (event.target instanceof Element && event.target.closest('.workflow-canvas')) {
+			event.preventDefault();
+			event.stopPropagation();
+			closeInspector(true);
+		}
+	}
+	function escapeFromPanel(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+		if (!covered || floatingOnEscape) return;
+		if (event.target === document.body || stepPanel?.contains(event.target as Node))
+			closeInspector(true);
 	}
 	function openPicker(id: string, port: Port) {
 		selectedID = id;
 		addPort = port;
 		picker = true;
-		inspector = false;
+		leaveInspector();
 	}
 	function insertSteps(steps: Step[]) {
 		const added = steps[0];
@@ -404,7 +561,7 @@
 			if (target) target.siblings.splice(target.index, 1);
 		});
 		selectedID = 'source';
-		inspector = false;
+		leaveInspector();
 	}
 	function duplicate(id: string) {
 		change((next) => {
@@ -481,14 +638,12 @@
 			busy = false;
 		}
 	}
-	const canTestNode = $derived(
-		step &&
-			!['create_draft', 'approval', 'schedule', 'reply', 'wait', 'metrics'].includes(step.kind)
-	);
 	async function showSampleError(message: string) {
 		sampleRejected = true;
 		error = message;
+		if (!inspector) instantPanel = true;
 		panel = 'test';
+		expanded = false;
 		inspector = true;
 		await tick();
 		document.getElementById('workflow-sample-json')?.focus();
@@ -524,6 +679,7 @@
 			const run = await testNode(initial.workspace_id, initial.id, record.revision, step.id, data);
 			runContexts = { ...runContexts, [run.id]: { definition, data } };
 			selectedRun = run.id;
+			awaited = { run: run.id, step: step.id };
 			dataTab = 'output';
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : m.workflows_operation_failed();
@@ -589,6 +745,10 @@
 				);
 				runContexts = { ...runContexts, [run.id]: { definition, data: { source: parsed.data } } };
 				selectedRun = run.id;
+				if (kind === 'preview' && inspector && panel === 'configure') {
+					awaited = { run: run.id, step: selectedID };
+					return;
+				}
 				inspector = false;
 				panel = 'runs';
 			}
@@ -621,6 +781,30 @@
 	</Tip>
 {/snippet}
 
+{#snippet errorNotice()}
+	<div id="workflow-inspector-error" class="border-b p-2">
+		<InlineNotice tone="error" message={error}
+			>{#snippet actions()}{#if draftSave.failed}<Button
+						size="sm"
+						variant="outline"
+						onclick={() => void save().catch(() => {})}>{m.workflows_retry_save()}</Button
+					><Button size="sm" variant="ghost" onclick={reloadSaved}
+						>{m.workflows_reload_saved()}</Button
+					>{/if}{/snippet}</InlineNotice
+		>
+	</div>
+{/snippet}
+
+{#snippet runStep()}
+	{@render guardedAction(
+		canTestNode ? m.workflows_test_node() : m.workflows_run_preview(),
+		adminOnlyReason,
+		() => (canTestNode ? executeNode() : action('preview')),
+		'outline',
+		busy
+	)}
+{/snippet}
+
 {#snippet historyButton(label: string, disabled: boolean, run: () => void, icon: 'undo' | 'redo')}
 	<Button
 		variant="ghost"
@@ -635,7 +819,13 @@
 	>
 {/snippet}
 
-<svelte:window onkeydown={shortcut} />
+<svelte:window
+	onkeydowncapture={escapeFromCanvas}
+	onkeydown={(event) => {
+		shortcut(event);
+		escapeFromPanel(event);
+	}}
+/>
 <div
 	class="flex h-dvh min-h-0 flex-col overflow-hidden bg-background text-foreground"
 	data-workflow-editor
@@ -657,13 +847,7 @@
 			oninput={(event) => change((next) => (next.name = event.currentTarget.value))}
 		/>
 		{#if !inspector}<span class="shrink-0 text-xs text-muted-foreground" aria-live="polite"
-				>{saving
-					? m.common_saving()
-					: dirty
-						? m.common_unsaved_changes()
-						: record.published_revision && unpublishedEdits
-							? m.workflows_saved_unpublished()
-							: m.image_editor_saved()}</span
+				>{saveStatus}</span
 			>{/if}
 		<div class="col-span-3 flex flex-wrap items-center justify-between gap-2 sm:contents">
 			<div class="flex items-center gap-1 sm:ms-auto">
@@ -726,19 +910,9 @@
 	{#if record.source_error}<div class="border-b p-2">
 			<InlineNotice tone="error" message={record.source_error} />
 		</div>{/if}
-	{#if error && !inspector}<div class="border-b p-2">
-			<InlineNotice tone="error" message={error}
-				>{#snippet actions()}{#if draftSave.failed}<Button
-							size="sm"
-							variant="outline"
-							onclick={() => void save().catch(() => {})}>{m.workflows_retry_save()}</Button
-						><Button size="sm" variant="ghost" onclick={reloadSaved}
-							>{m.workflows_reload_saved()}</Button
-						>{/if}{/snippet}</InlineNotice
-			>
-		</div>{/if}
+	{#if error && !inspector}{@render errorNotice()}{/if}
 	<main class="relative min-h-0 flex-1">
-		<div class="contents" inert={inspector}>
+		<div class="contents" inert={inspector && wide}>
 			{#if panel === 'runs'}
 				<div class="grid h-full min-h-0 grid-cols-1 md:grid-cols-[280px_minmax(0,1fr)]">
 					<aside
@@ -801,6 +975,7 @@
 										readonly
 										onselect={(id) => {
 											selectedID = id;
+											dataTab = 'output';
 											inspector = true;
 										}}
 									/>{/each}
@@ -829,11 +1004,15 @@
 					onselection={(id) => (selectedID = id)}
 					readonly={!canAdmin}
 					onselect={configure}
+					onbackground={() => covered && closeInspector()}
+					{covered}
+					{opened}
 					onadd={openPicker}
 					onconnect={connect}
 				/>
 				<div
-					class="absolute start-3 top-3 flex max-w-[calc(100%-76px)] flex-wrap items-center gap-2"
+					class="absolute start-3 top-3 flex max-w-[calc(100%-76px-var(--covered))] flex-wrap items-center gap-2"
+					style:--covered={`${covered}px`}
 				>
 					<Button variant="outline" size="sm" onclick={() => canvas?.organize()}>
 						<ThemeIcon role="layout" class="size-4" />{m.workflows_organize()}
@@ -862,6 +1041,7 @@
 						<span {...tipProps} tabindex={!canAdmin ? 0 : undefined} class="inline-flex">
 							<Button
 								class="absolute end-3 top-3"
+								style={`margin-inline-end:${covered}px`}
 								variant="outline"
 								size="icon"
 								disabled={!canAdmin}
@@ -873,29 +1053,57 @@
 					{/snippet}
 				</Tip>
 				<div
-					class="absolute end-3 bottom-3 flex items-center gap-2 rounded-lg border bg-card p-2 shadow-sm"
+					class="absolute end-3 bottom-3 flex items-center gap-2 rounded-lg border bg-card p-2 shadow-sm {covered
+						? 'max-lg:hidden'
+						: ''}"
+					style:margin-inline-end={`${covered}px`}
 				>
-					<Button
-						variant="ghost"
-						size="sm"
-						onclick={() => {
-							panel = 'test';
-							inspector = true;
-						}}>{m.workflows_test_data()}</Button
-					><Button
-						size="sm"
-						variant="outline"
-						disabled={busy || saving || !canAdmin}
-						onclick={() => action('preview')}
-					>
-						<ThemeIcon role="eye" class="size-4" />{m.workflows_run_preview()}
-					</Button>
+					<Button bind:ref={testDataButton} variant="ghost" size="sm" onclick={openTestData}
+						>{m.workflows_test_data()}</Button
+					>{#if !panelRunsPreview}<Button
+							size="sm"
+							variant="outline"
+							disabled={busy || saving || !canAdmin}
+							onclick={() => action('preview')}
+						>
+							<ThemeIcon role="eye" class="size-4" />{m.workflows_run_preview()}
+						</Button>{/if}
 				</div>
 				{#if !doc.definition.steps?.length}<div
 						class="pointer-events-none absolute inset-x-0 bottom-20 text-center text-sm text-muted-foreground"
 					>
 						{m.workflows_connect_help()}
 					</div>{/if}
+				<StepPanel
+					bind:element={stepPanel}
+					open={inspector && !expanded}
+					drawer={drawer.current}
+					width={panelWidth}
+					instant={instantPanel}
+					title={inspectorTitle ?? ''}
+					icon={panelIcon}
+					kind={panelKind}
+					status={saveStatus}
+					onrename={panel === 'configure' && step && canAdmin
+						? (name) => editStep((target) => (target.name = name))
+						: undefined}
+					onclose={() => closeInspector()}
+					onclosed={() => !picker && !expanded && returnFocus()}
+					onexpand={panel === 'configure' && needsRoom && !drawer.current
+						? () => (expanded = true)
+						: undefined}
+					menu={panel === 'configure' && step && canAdmin ? stepMenu : undefined}
+					notice={error ? errorNotice : undefined}
+					children={stepSettings}
+				>
+					{#snippet data()}<StepData
+							input={selectedID === 'source' ? undefined : inputData}
+							{output}
+							failed={selectedResult?.state === 'failed'}
+							arrived={arrivedResult}
+							action={panel === 'configure' || canTestNode ? runStep : undefined}
+						/>{/snippet}
+				</StepPanel>
 			{/if}
 		</div>
 
@@ -917,7 +1125,14 @@
 					configure('source');
 				}}
 			/>{/if}
-		<Dialog.Root bind:open={inspector}>
+		<Dialog.Root
+			open={inspector && wide}
+			onOpenChange={(open) => {
+				if (open) return;
+				if (expanded) void collapse();
+				else inspector = false;
+			}}
+		>
 			<Dialog.Content
 				bind:ref={inspectorElement}
 				data-workflow-inspector
@@ -939,6 +1154,7 @@
 				}}
 				onCloseAutoFocus={(event) => {
 					event.preventDefault();
+					if (panel !== 'runs') return;
 					(inspectorOrigin?.isConnected
 						? inspectorOrigin
 						: document.getElementById('workflow-name')
@@ -965,34 +1181,22 @@
 
 						{#if panel !== 'runs'}<span
 								class="shrink-0 px-2 text-xs text-muted-foreground sm:px-0"
-								aria-live="polite"
-							>
-								{saving
-									? m.common_saving()
-									: dirty
-										? m.common_unsaved_changes()
-										: m.image_editor_saved()}
-							</span>{/if}
+								aria-live="polite">{saveStatus}</span
+							>{/if}
 					</div>
-					{#if panel === 'configure' || (panel === 'test' && canTestNode)}
-						{@render guardedAction(
-							canTestNode ? m.workflows_test_node() : m.workflows_run_preview(),
-							adminOnlyReason,
-							() => (canTestNode ? executeNode() : action('preview')),
-							'outline',
-							busy
-						)}
-					{/if}
+					{#if panel === 'configure'}{@render runStep()}{/if}
 					<Button
 						variant="ghost"
 						size="icon-sm"
-						aria-label={m.workflows_close_node()}
-						onclick={() => (inspector = false)}><ThemeIcon role="close" class="size-4" /></Button
+						aria-label={expanded ? m.workflows_collapse_step() : m.workflows_close_node()}
+						onclick={() => (expanded ? void collapse() : (inspector = false))}
+						>{#if expanded}<ProtectedIcon
+								icon="editor-exit-fullscreen"
+								class="size-4"
+							/>{:else}<ThemeIcon role="close" class="size-4" />{/if}</Button
 					>
 				</header>
-				{#if error}<div id="workflow-inspector-error" class="border-b p-3">
-						<InlineNotice tone="error" message={error} />
-					</div>{/if}
+				{#if error}{@render errorNotice()}{/if}
 				<Tabs.Root
 					value={dataTab}
 					onValueChange={(next) => (dataTab = next as typeof dataTab)}
@@ -1024,123 +1228,19 @@
 							? 'block'
 							: 'hidden lg:block'}"
 					>
-						{#if panel === 'test'}<div class="space-y-4">
-								<p class="text-sm leading-6 text-muted-foreground">{m.workflows_preview_help()}</p>
-								<Label for="workflow-sample-json">{m.workflows_sample_json()}</Label><Textarea
-									id="workflow-sample-json"
-									rows={14}
-									bind:value={sample}
-									aria-invalid={Boolean(parsedSample.error) || sampleRejected}
-									aria-describedby={sampleRejected ? 'workflow-inspector-error' : undefined}
-									oninput={() => {
-										error = '';
-										sampleRejected = false;
-									}}
-								/>
-								<div class="flex flex-wrap gap-2">
-									{#if doc.definition.source.kind !== 'manual'}<Button
-											variant="outline"
-											disabled={busy}
-											onclick={() => action('sample')}>{m.workflows_fetch_sample()}</Button
-										>{/if}<Button
-										disabled={!canAdmin || busy || saving}
-										onclick={() => action('preview')}>{m.workflows_run_preview()}</Button
-									>
-								</div>
-								<Disclosure summary={m.workflows_live()} class="border-t pt-4">
-									<p class="my-3 text-sm leading-6 text-muted-foreground">
-										{m.workflows_live_help()}
-									</p>
-									<Button
-										variant="outline"
-										disabled={!canAdmin || busy || saving}
-										onclick={() => action('live')}>{m.workflows_run_live()}</Button
-									>
-								</Disclosure>
-							</div>
-						{:else if panel === 'runs'}<DataView
+						{#if panel === 'runs'}<DataView
 								label={m.workflows_configure()}
 								value={selectedID === 'source'
 									? inspectedRun?.definition.source
 									: selectedResult?.inputs}
-							/>{:else}<fieldset disabled={!canAdmin} class="min-w-0 space-y-5">
-								{#if selectedID === 'source'}<SourceFields
-										source={doc.definition.source}
-										{connections}
-										{accounts}
-										onchange={(source) => change((next) => (next.definition.source = source))}
-									/>
-								{:else if step}{#each stepReadiness as item (item.message)}<InlineNotice
-											tone="warning"
-											message={item.message}
-											>{#snippet actions()}<Button
-													size="sm"
-													variant="outline"
-													href={item.fix.href}
-													target={item.fix.external ? '_blank' : undefined}
-													rel={item.fix.external ? 'noopener noreferrer' : undefined}
-													>{item.fix.label}</Button
-												>{/snippet}</InlineNotice
-										>{/each}{#key step.id}
-										<StepFields
-											workspaceID={initial.workspace_id}
-											{step}
-											{references}
-											readonly={!canAdmin}
-											data={inputData}
-											oninputs={(inputs) =>
-												editStep((target) => (target.inputs = { ...target.inputs, ...inputs }))}
-											{accounts}
-											{connections}
-										/>
-										{#if step.kind === 'ai_router'}<RouterFields
-												{step}
-												comment={doc.definition.source.kind === 'comment_received'}
-												onchange={editStep}
-											/>{/if}
-									{/key}
-
-									<div class="flex flex-wrap gap-2 border-t pt-4">
-										<Button
-											variant="outline"
-											size="sm"
-											onclick={() => openPicker(selectedID, 'after')}
-											>{m.workflows_add_after()}</Button
-										><Button variant="ghost" size="sm" onclick={() => remove(selectedID)}
-											>{m.workflows_remove_step()}</Button
-										>
-									</div>{/if}
-							</fieldset>{/if}
+							/>{:else}{@render stepSettings()}{/if}
 					</div>
 					<div
 						class="min-h-0 overflow-hidden bg-muted/20 {dataTab === 'output'
 							? 'block'
 							: 'hidden lg:block'}"
 					>
-						<DataView
-							label={m.workflows_output()}
-							caption={selectedResult && inspectedRun
-								? m.workflows_run_revision({ revision: inspectedRun.workflow_revision })
-								: ''}
-							notice={outputOutdated ? m.workflows_output_outdated() : ''}
-							empty={inspectedStep?.kind === 'wait' && !selectedResult
-								? m.workflows_no_preview_output()
-								: m.workflows_no_output()}
-							value={selectedID === 'source'
-								? inputData.source
-								: selectedResult?.state === 'running'
-									? undefined
-									: selectedResult?.output}
-							status={selectedResult ? runStateLabel(selectedResult.state) : ''}
-							error={selectedError?.message ?? ''}
-							fix={selectedError?.fix}
-							actions={selectedBuildID && !buildTestOutput ? inspectBuildAction : undefined}
-							preview={buildTestOutput
-								? buildTestPreview
-								: selectedResult?.kind === 'ai_router' && selectedResult.state === 'succeeded'
-									? routerPreview
-									: undefined}
-						/>
+						<DataView {...output} />
 					</div>
 				</div>
 			</Dialog.Content>
@@ -1209,4 +1309,89 @@
 			workspaceID={initial.workspace_id}
 			buildID={selectedBuildID}
 		/>{/key}
+{/snippet}
+
+{#snippet stepSettings()}
+	{#if panel === 'test'}<div class="space-y-4">
+			<p class="text-sm leading-6 text-muted-foreground">{m.workflows_preview_help()}</p>
+			<Label for="workflow-sample-json">{m.workflows_sample_json()}</Label><Textarea
+				id="workflow-sample-json"
+				rows={14}
+				bind:value={sample}
+				aria-invalid={Boolean(parsedSample.error) || sampleRejected}
+				aria-describedby={sampleRejected ? 'workflow-inspector-error' : undefined}
+				oninput={() => {
+					error = '';
+					sampleRejected = false;
+				}}
+			/>
+			<div class="flex flex-wrap gap-2">
+				{#if doc.definition.source.kind !== 'manual'}<Button
+						variant="outline"
+						disabled={busy}
+						onclick={() => action('sample')}>{m.workflows_fetch_sample()}</Button
+					>{/if}<Button disabled={!canAdmin || busy || saving} onclick={() => action('preview')}
+					>{m.workflows_run_preview()}</Button
+				>
+			</div>
+			<Disclosure summary={m.workflows_live()} class="border-t pt-4">
+				<p class="my-3 text-sm leading-6 text-muted-foreground">
+					{m.workflows_live_help()}
+				</p>
+				<Button
+					variant="outline"
+					disabled={!canAdmin || busy || saving}
+					onclick={() => action('live')}>{m.workflows_run_live()}</Button
+				>
+			</Disclosure>
+		</div>
+	{:else}<fieldset disabled={!canAdmin} class="min-w-0 space-y-5">
+			{#if selectedID === 'source'}<SourceFields
+					source={doc.definition.source}
+					{connections}
+					{accounts}
+					onchange={(source) => change((next) => (next.definition.source = source))}
+				/>
+			{:else if step}{#each stepReadiness as item (item.message)}<InlineNotice
+						tone="warning"
+						message={item.message}
+						>{#snippet actions()}<Button
+								size="sm"
+								variant="outline"
+								href={item.fix.href}
+								target={item.fix.external ? '_blank' : undefined}
+								rel={item.fix.external ? 'noopener noreferrer' : undefined}>{item.fix.label}</Button
+							>{/snippet}</InlineNotice
+					>{/each}{#key step.id}
+					<StepFields
+						workspaceID={initial.workspace_id}
+						{step}
+						{references}
+						readonly={!canAdmin}
+						data={inputData}
+						oninputs={(inputs) =>
+							editStep((target) => (target.inputs = { ...target.inputs, ...inputs }))}
+						{accounts}
+						{connections}
+					/>
+					{#if step.kind === 'ai_router'}<RouterFields
+							{step}
+							comment={doc.definition.source.kind === 'comment_received'}
+							onchange={editStep}
+						/>{/if}
+				{/key}{/if}
+		</fieldset>{/if}
+{/snippet}
+
+{#snippet stepMenu()}
+	<DropdownMenu.Item onSelect={() => openPicker(selectedID, 'after')}
+		><ThemeIcon role="add" class="size-4" />{m.workflows_add_after()}</DropdownMenu.Item
+	>
+	<DropdownMenu.Item onSelect={() => duplicate(selectedID)}
+		><ThemeIcon role="copy" class="size-4" />{m.common_duplicate()}</DropdownMenu.Item
+	>
+	<DropdownMenu.Separator />
+	<DropdownMenu.Item variant="destructive" onSelect={() => remove(selectedID)}
+		><ThemeIcon role="delete" class="size-4" />{m.workflows_remove_step()}</DropdownMenu.Item
+	>
 {/snippet}

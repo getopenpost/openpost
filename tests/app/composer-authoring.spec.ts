@@ -1363,8 +1363,12 @@ test.describe("schedule dialog", () => {
     await expect(planned).toHaveAccessibleDescription("Connect an account first.");
     await planned.click();
     await expect(dialog.getByRole("button", { name: "Connect", exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
+    await dialog.getByRole("button", { name: "Clear date", exact: true }).click();
     await expect(dialog).toBeHidden();
+    await expect(planned).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(page.getByText(/^Planned for .* It stays a draft\.$/)).toBeVisible();
+    await expect(planned).toBeVisible();
     await page.goto("/publications");
     await expect(page.getByRole("tab", { name: "Drafts", exact: true })).toHaveAttribute(
       "aria-selected",

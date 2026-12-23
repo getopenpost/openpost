@@ -8903,6 +8903,7 @@
 	"accounts_setup_guide": "Setup guide",
 	"calendar_planned_draft": "Planned for {date}. “{title}”",
 	"compose_clear_date": "Clear date",
+	"compose_date_cleared": "Date cleared",
 	"inbox_reply_refused": "{platform} refused this reply.",
 	"inbox_reply_not_started": "This reply stopped before it reached {platform}.",
 	"inbox_reply_signed_out": "{platform} no longer accepts this account’s sign-in. Reconnect it, then try again.",

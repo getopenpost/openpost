@@ -1,8 +1,8 @@
 import type { ScratchpadItem } from '@openpost/query-catalog';
 import { untrack } from 'svelte';
 import { m } from '#lib/paraglide/messages.js';
-import { toUserMessage } from '#lib/errors.ts';
-import { editInput, removeNote, saveNote, type Input } from './client.ts';
+import { ApiProblem, toUserMessage } from '#lib/errors.ts';
+import { editInput, removeNote, saveNote, savedNote, type Input } from './client.ts';
 
 // Persist only the author’s work in this tab. The saved revision travels
 // with it. A remote edit can never silently inherit an older tab's copy.
@@ -13,6 +13,8 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 	let dirty = $state(false);
 	let saving = $state(false);
 	let error = $state('');
+	// The saved note moved on without these edits. Only the author picks which stays.
+	let conflicted = $state(false);
 	let protectedLocally = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let deleting = false;
@@ -66,6 +68,7 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 				}
 				dirty = true;
 				protectedLocally = true;
+				conflicted = true;
 				error = m.create_work_conflict();
 			} else changed();
 		} catch {
@@ -77,6 +80,7 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 	async function drain() {
 		saving = true;
 		error = '';
+		conflicted = false;
 		try {
 			while (dirty && !closed && !deleting) {
 				const version = sequence;
@@ -88,7 +92,8 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 				else protect();
 			}
 		} catch (cause) {
-			error = toUserMessage(cause, m.scratchpad_failed());
+			conflicted = cause instanceof ApiProblem && cause.status === 409;
+			error = conflicted ? m.create_work_conflict() : toUserMessage(cause, m.scratchpad_failed());
 		} finally {
 			saving = false;
 		}
@@ -114,6 +119,9 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 		get error() {
 			return error;
 		},
+		get conflicted() {
+			return conflicted;
+		},
 		get saving() {
 			return saving;
 		},
@@ -122,6 +130,22 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 		},
 		changed,
 		flush,
+		/** Saves these edits over the version that got there first. */
+		async keep() {
+			saving = true;
+			try {
+				const latest = await savedNote(initial.workspace_id, initial.id);
+				form.expected_revision = latest.revision;
+				dirty = true;
+				protect();
+			} catch (cause) {
+				error = toUserMessage(cause, m.scratchpad_failed());
+				return;
+			} finally {
+				saving = false;
+			}
+			await flush();
+		},
 		async remove() {
 			const pending = timer !== undefined;
 			deleting = true;
@@ -144,6 +168,7 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 			clearTimeout(timer);
 			clear();
 			dirty = false;
+			conflicted = false;
 			error = '';
 		}
 	};

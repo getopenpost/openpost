@@ -116,6 +116,7 @@ const assembleArgs = z.strictObject({
 	defaults: z
 		.strictObject({
 			media: mediaRef.optional(),
+			seconds: seconds.optional(),
 			preview: z.union([z.number().positive().max(600), preview]).optional(),
 			timer: timer.optional(),
 			transition: transition.optional(),
@@ -218,14 +219,15 @@ function buildSegments(args: AssembleArgs, problems: PlanProblems): AssemblySegm
 
 		if (entry.slate) {
 			if (entry.media) problems.add(where, 'use media or slate, not both');
-			if (entry.seconds === undefined) {
+			const length = entry.seconds ?? defaults.seconds;
+			if (length === undefined) {
 				problems.add(where, 'a slate needs seconds');
 				return;
 			}
 			planned.push({
 				name,
 				source: { color: entry.slate },
-				seconds: entry.seconds,
+				seconds: length,
 				look: { grayscale: false },
 				sound: 0,
 				timer: timerPlan(entry.timer, WORK_RING),
@@ -247,7 +249,7 @@ function buildSegments(args: AssembleArgs, problems: PlanProblems): AssemblySegm
 		if (!media) return;
 		const inSeconds = entry.in ?? 0;
 		const length =
-			entry.seconds ?? (entry.out === undefined ? undefined : entry.out - inSeconds) ?? 0;
+			entry.seconds ?? (entry.out === undefined ? defaults.seconds : entry.out - inSeconds) ?? 0;
 		if (length <= 0) {
 			problems.add(where, 'needs seconds, or out later than in');
 			return;

@@ -98,18 +98,18 @@ test.describe("workflows", () => {
     await page.getByRole("button", { name: "Test data", exact: true }).click();
     await page.getByText("Live", { exact: true }).click();
     await page.getByRole("button", { name: "Run live", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: "Approve shown revision", exact: true }),
-    ).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible({
+      timeout: 30000,
+    });
     // Step outputs repeat the text; the approval card must show the revision it approves.
     const approval = page.locator("section").filter({
-      has: page.getByRole("heading", { name: "Review post", exact: true }),
+      has: page.getByRole("button", { name: "Approve", exact: true }),
     });
     await expect(
       approval.getByText("Shipping version 2: Smaller daily tasks.", { exact: true }),
     ).toBeVisible();
     await expect(completedRun).toHaveCount(0);
-    await page.getByRole("button", { name: "Approve shown revision", exact: true }).click();
+    await page.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(completedRun).toBeVisible({
       timeout: 30000,
     });

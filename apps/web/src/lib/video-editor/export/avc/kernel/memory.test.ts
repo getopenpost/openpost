@@ -205,13 +205,13 @@ describe('memory reuse across splicers', () => {
 		};
 
 		// Warm up across a full size range, then verify 100 more varying captions add zero bytes.
-		for (let i = 0; i < 20; i++) {
+		for (let i = 0; i < 60; i++) {
 			const w = 16 + (((i * 14 + 6) % 118) & ~1);
 			const h = 16 + (((i * 10 + 4) % 46) & ~1);
 			runGroup(w, h);
 		}
 		const settledHeap = memory.buffer.byteLength;
-		for (let i = 20; i < 120; i++) {
+		for (let i = 60; i < 160; i++) {
 			const w = 16 + (((i * 14 + 6) % 118) & ~1);
 			const h = 16 + (((i * 10 + 4) % 46) & ~1);
 			runGroup(w, h);

@@ -1,5 +1,6 @@
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 import { openPostWorkspaceKey } from "./keys";
+import { peopleQueryKeys } from "./people";
 import { inboxQueryKeys, type ConversationPage, type MessagePage } from "./inbox";
 
 export type InboxView = "chats" | "comments" | "conversation" | "away";
@@ -219,8 +220,10 @@ export function reconcileInboxChanges(
   }
   // List filters can depend on server-side message search, account permission,
   // and unread state. The server remains authoritative for their membership.
-  if (page.reset || conversationsChanged || engagementChanged)
+  if (page.reset || conversationsChanged || engagementChanged) {
     void client.invalidateQueries({ queryKey: inboxQueryKeys.summary(workspaceId) });
+    void client.invalidateQueries({ queryKey: peopleQueryKeys.all(workspaceId) });
+  }
   if (conversationsChanged && !page.reset)
     void client.invalidateQueries({ queryKey: inboxQueryKeys.conversationsRoot(workspaceId) });
   if (engagementChanged)

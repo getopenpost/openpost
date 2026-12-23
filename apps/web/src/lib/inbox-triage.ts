@@ -5,6 +5,7 @@ export type TriageCommand =
 	| 'reply'
 	| 'done'
 	| 'follow-up'
+	| 'history'
 	| 'undo'
 	| 'back'
 	| 'help';
@@ -17,6 +18,7 @@ const COMMANDS = new Map<string, TriageCommand>([
 	['r', 'reply'],
 	['e', 'done'],
 	['f', 'follow-up'],
+	['h', 'history'],
 	['u', 'undo'],
 	['Escape', 'back'],
 	['?', 'help']
@@ -26,8 +28,8 @@ const COMMANDS = new Map<string, TriageCommand>([
 const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 const OWNS_KEYS =
 	'[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"]';
-/** The open conversation scrolls with the arrows. */
-const OWNS_ARROWS = '[data-inbox-conversation]';
+/** The open conversation and the history beside it scroll with the arrows. */
+const OWNS_ARROWS = '[data-inbox-conversation], [data-inbox-history]';
 
 /**
  * The triage command for a key press, or null when the key belongs to

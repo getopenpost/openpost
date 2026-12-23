@@ -6,7 +6,6 @@
 	import NotificationBell from './notification-bell.svelte';
 	import MobileWorkspaceSwitcher from './mobile-workspace-switcher.svelte';
 	import BillingRecoveryNotice from './billing-recovery-notice.svelte';
-	import DayPostsModal from './day-posts-modal.svelte';
 	import ReleaseNotice from './release-notice.svelte';
 	import ReleaseDialog from './release-dialog.svelte';
 	import { auth } from '#lib/stores/auth.ts';
@@ -68,7 +67,6 @@
 			{@render children()}
 		</div>
 		<MobileBottomNav />
-		<DayPostsModal />
 		<FeedbackDialog />
 		<ReleaseDialog />
 		<PersonalPreferencesDialog />

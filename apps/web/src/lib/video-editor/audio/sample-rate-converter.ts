@@ -43,7 +43,8 @@ export class AbsolutePhaseResampler {
 			this.targetRate
 		);
 		const output = new Float32Array(Math.max(0, desiredTotalOutput - this.totalOutputEmitted));
-		let outputFrames = 0;
+		let outputFrames = this.interpolate(output, desiredTotalOutput);
+		// What is left lies at the edges of the pending input.
 		while (this.totalOutputEmitted < desiredTotalOutput) {
 			const srcPos = (this.totalOutputEmitted * this.sourceRate) / this.targetRate;
 			const left = Math.floor(srcPos);
@@ -92,6 +93,24 @@ export class AbsolutePhaseResampler {
 			}
 		}
 		return outputFrames === output.length ? output : output.slice(0, outputFrames);
+	}
+
+	/** Fill the output while both neighbouring input samples are there. Returns the frames written. */
+	private interpolate(output: Float32Array, desiredTotalOutput: number): number {
+		const { pending, pendingStartInputIndex, sourceRate, targetRate } = this;
+		const last = pending.length - 1;
+		let emitted = this.totalOutputEmitted;
+		let frames = 0;
+		for (; emitted < desiredTotalOutput; emitted++) {
+			const position = (emitted * sourceRate) / targetRate;
+			const left = Math.floor(position);
+			const index = left - pendingStartInputIndex;
+			if (index < 0 || index >= last) break;
+			const fraction = position - left;
+			output[frames++] = pending[index]! * (1 - fraction) + pending[index + 1]! * fraction;
+		}
+		this.totalOutputEmitted = emitted;
+		return frames;
 	}
 
 	flush(): Float32Array {

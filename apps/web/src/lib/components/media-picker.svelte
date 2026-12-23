@@ -18,6 +18,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import MediaAcquisitionPanel from './media-acquisition-panel.svelte';
 	import MediaThumbnail from './media-thumbnail.svelte';
+	import { formatVideoDuration } from '#lib/media-presentation.ts';
 	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
 	import type { MediaPickerVideoSelection } from '#lib/media-picker.ts';
 	import { queryLibraryMedia, type LibraryMediaItem } from '#lib/query/media.ts';
@@ -798,10 +799,10 @@
 					{#each media as item (item.id)}
 						<button
 							type="button"
-							class="group relative aspect-square overflow-hidden rounded-lg border bg-muted text-start focus-visible:ring-2 focus-visible:ring-ring {selectedIDs.includes(
+							class="relative aspect-square overflow-hidden rounded-lg bg-muted text-start outline-none focus-visible:ring-2 focus-visible:ring-ring {selectedIDs.includes(
 								item.id
 							)
-								? 'ring-2 ring-primary'
+								? 'ring-3 ring-primary ring-offset-1 ring-offset-background'
 								: ''}"
 							onclick={() => toggleMedia(item.id)}
 							aria-pressed={selectedIDs.includes(item.id)}
@@ -814,7 +815,7 @@
 									still={item.mime_type.startsWith('image/')
 										? `/media/${item.id}/thumb/md`
 										: undefined}
-									class="size-full object-cover transition-transform group-hover:scale-[1.02]"
+									class="size-full object-cover"
 								>
 									{#snippet noStill()}
 										<div class="flex size-full items-center justify-center">
@@ -829,13 +830,13 @@
 										</div>
 									{/snippet}
 								</MediaThumbnail>
-								{#if item.mime_type.startsWith('video/')}
+								{#if item.mime_type.startsWith('video/') && item.duration_ms > 0}
 									<span
-										class="absolute start-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-background/90 shadow-sm"
-										aria-hidden="true"
+										class="absolute end-1.5 bottom-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums"
+										><span class="sr-only">{m.common_duration()} </span>{formatVideoDuration(
+											item.duration_ms
+										)}</span
 									>
-										<ThemeIcon role="video" class="size-3.5" />
-									</span>
 								{/if}
 							{:else}
 								<div class="flex size-full flex-col items-center justify-center gap-2 p-2">
@@ -847,14 +848,13 @@
 							{/if}
 							{#if selectedIDs.includes(item.id)}
 								<span
-									class="absolute end-2 top-2 flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground shadow"
+									class="absolute start-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground tabular-nums shadow-sm"
 								>
-									<ThemeIcon role="check" class="size-4" />
-								</span>
-								<span
-									class="absolute end-2 bottom-2 rounded bg-background/90 px-2 py-1 text-xs font-medium"
-								>
-									{selectedIDs.indexOf(item.id) + 1}
+									{#if multiple && maxSelection > 1}
+										{selectedIDs.indexOf(item.id) + 1}
+									{:else}
+										<ThemeIcon role="check" class="size-3.5" />
+									{/if}
 								</span>
 							{/if}
 						</button>

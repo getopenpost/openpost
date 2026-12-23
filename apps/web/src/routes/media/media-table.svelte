@@ -78,7 +78,7 @@
 	}
 
 	function activate(media: MediaItem, event: MouseEvent): void {
-		if ((selecting || event.shiftKey || event.metaKey || event.ctrlKey) && canEdit && !trash) {
+		if ((selecting || event.shiftKey || event.metaKey || event.ctrlKey) && canEdit) {
 			onSelect(media, event.shiftKey);
 			return;
 		}

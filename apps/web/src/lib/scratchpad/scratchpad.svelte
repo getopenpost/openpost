@@ -36,6 +36,8 @@
 	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
 	import type { PlannableDraft } from '#lib/calendar/draft-plan.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { insertIntoField } from '#lib/voice-note/insert-text.ts';
+	import VoiceNote from '#lib/voice-note/voice-note.svelte';
 	import Item from './item.svelte';
 	import Writer from './writer.svelte';
 
@@ -528,6 +530,12 @@
 					aria-label={m.scratchpad_attach()}
 					onclick={() => files?.click()}><ThemeIcon role="image-add" class="size-4" /></Button
 				>
+				<VoiceNote
+					name="capture"
+					saved={!capture}
+					held
+					insert={(text) => insertIntoField(field, text)}
+				/>
 				{#if available && destinations.length && !splitCapture(capture).source_url}
 					<Button
 						type="button"

@@ -105,7 +105,9 @@ const svelteKitPlugins = (
 							options: {
 								cacheName: 'openpost-app-assets-1',
 								expiration: {
-									maxEntries: 400,
+									// Several builds' worth. A page that needs more files than this evicts
+									// ones it is still reading, and the browser reports them as failed.
+									maxEntries: 4000,
 									maxAgeSeconds: 30 * 24 * 60 * 60
 								},
 								cacheableResponse: { statuses: [200] }

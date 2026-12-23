@@ -3,6 +3,7 @@ import {
 	workspaceClock,
 	workspaceScheduleFromISO
 } from '#lib/components/compose/schedule-timezone.ts';
+import { dueAt } from '#lib/departures/departure.ts';
 import { publicationActivityOccurrence } from '#lib/publication-calendar.ts';
 import type { PostItem } from './post-item.ts';
 
@@ -89,8 +90,6 @@ export function nextToGo(posts: readonly PostItem[], now: number): string {
 
 /** A post stops being a plan once its time has come, whatever the queue has done so far. */
 export function isGoingOut(post: PostItem, now: number): boolean {
-	const { status, scheduled_at: at } = post.publication;
-	return (
-		status === 'publishing' || (status === 'scheduled' && Boolean(at) && Date.parse(at!) <= now)
-	);
+	const { status } = post.publication;
+	return status === 'publishing' || (status === 'scheduled' && dueAt(post.publication) <= now);
 }

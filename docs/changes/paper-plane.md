@@ -1,3 +1,3 @@
 ### Changed
 
-- A paper plane leaves the button when you schedule or publish a post. It replaces the confetti and stays off with reduced motion.
+- A paper plane leaves your post when it is live on every network. It replaces the confetti, stops when you press anything and stays off with reduced motion.

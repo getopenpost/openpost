@@ -48,6 +48,10 @@
 	import { PostCommands } from '../post-commands.svelte.ts';
 	import { destinationState, failureRetryAt, postItem } from '../post-item.ts';
 	import { momentLabel } from '../post-time.ts';
+	import { departurePhase, dueAt } from '#lib/departures/departure.ts';
+	import { departureHeading } from '#lib/departures/departure-heading.ts';
+	import DepartureView from '#lib/departures/departure-view.svelte';
+	import { departureQueryOptions, departures } from '#lib/departures/departures.svelte.ts';
 	import PostComments from './post-comments.svelte';
 	import PostDestinations from './post-destinations.svelte';
 	import PostPreview from './post-preview.svelte';
@@ -85,11 +89,19 @@
 		initialWorkspaceId || workspaceCtx.currentWorkspace?.id || ''
 	);
 	const initialMediaIds = $derived(page.url.searchParams.getAll('media_id'));
+	let now = $state(Date.now());
+	/** Just sent and waiting for a worker. A post that is long overdue stays editable. */
+	const leaving = $derived(
+		publication?.status === 'scheduled' &&
+			departurePhase(publication, now) === 'going' &&
+			now - dueAt(publication) < 120_000
+	);
 	const readOnlyPublication = $derived(
 		!workspaceCtx.currentWorkspace?.can_edit ||
 			publication?.status === 'published' ||
 			publication?.status === 'publishing' ||
 			publication?.status === 'failed' ||
+			leaving ||
 			publication?.renditions?.some((rendition) => rendition.delivery !== undefined)
 	);
 
@@ -150,7 +162,6 @@
 		enabled: resultsAvailable
 	}));
 
-	let now = $state(Date.now());
 	const timeZone = $derived(
 		workspaceCtx.settingsWorkspaceID === workspaceCtx.currentWorkspace?.id
 			? workspaceCtx.settings.timezone || 'UTC'
@@ -159,6 +170,7 @@
 	/** The outcome in a few words. The preview already shows what was written. */
 	const headline = $derived.by(() => {
 		if (!publication) return m.publication_detail_title();
+		if (departing) return departureHeading(publication, now);
 		if (publication.status !== 'failed') return publicationStatusLabel(publication.status);
 		const destinations = publication.renditions ?? [];
 		const live = destinations.filter((item) => destinationState(item) === 'live').length;
@@ -190,31 +202,31 @@
 			: ''
 	);
 	const previewReady = $derived(!canEdit || accountsQuery.isSuccess || accountsQuery.isError);
-	const goingOut = $derived(
-		publication?.status === 'publishing' ||
-			(publication?.status !== 'scheduled' &&
-				publication?.status !== 'draft' &&
-				Boolean(
-					publication?.renditions?.some((item) =>
-						['queued', 'sending'].includes(destinationState(item))
-					)
-				))
-	);
+	/** A post seen on its way out keeps that view for the rest of the visit, result included. */
+	let departed = $state('');
+	const departing = $derived(Boolean(publication) && departed === publication?.id);
+	$effect(() => {
+		if (!publication || !readOnlyPublication || publication.status === 'draft') return;
+		if (!['going', 'retrying'].includes(departurePhase(publication, now))) {
+			// Its page is open and says how it ended, so the shell's counter is done.
+			if (departed !== publication.id) departures.forget(publication.id);
+			return;
+		}
+		departed = publication.id;
+		departures.follow(publication.id);
+	});
+	const departureQuery = createQuery(() => ({
+		...departureQueryOptions(publicationWorkspaceId, departed),
+		enabled: departing && departed === publicationId
+	}));
+	$effect(() => {
+		const fresh = departureQuery.data;
+		if (fresh && departing && fresh.id === publicationId) publication = fresh;
+	});
 	$effect(() => {
 		const clock = setInterval(() => (now = Date.now()), 15_000);
 		return () => clearInterval(clock);
 	});
-	// Follow a post that is being sent, so its result arrives without a reload.
-	$effect(() => {
-		if (!goingOut || !publicationId || !publicationWorkspaceId) return;
-		const id = publicationId;
-		const workspaceId = publicationWorkspaceId;
-		const timer = setInterval(() => {
-			if (document.visibilityState === 'visible') void loadPublication(id, workspaceId, true);
-		}, 4_000);
-		return () => clearInterval(timer);
-	});
-
 	// Back returns to the page this one was opened from, at the same tab and scroll position.
 	let cameFrom = $state('');
 	afterNavigate(({ from, shallow, type }) => {
@@ -587,80 +599,100 @@
 				{#if copyError}
 					<InlineNotice tone="error" message={copyError} />
 				{/if}
-				<div class="post-columns">
-					<div class="min-w-0 space-y-8">
-						{#if publication.renditions?.length}
-							<PostDestinations
-								destinations={publication.renditions}
-								measured={results.data ?? []}
-								reported={report.data?.network ?? []}
-								label={renditionLabel}
-								avatarUrl={(rendition) => renditionAccount(rendition)?.account_avatar_url}
-								{canEdit}
-								{timeZone}
-								{now}
-								busy={copying || commands.retrying.has(publication.id)}
-								onretry={(destination) => post && void commands.retry(post, [destination])}
-								onedit={() => post && void commands.editCopy(post)}
-							/>
-						{/if}
-						{#if resultsAvailable}
-							{#key publication.id}
-								<PostComments
-									workspaceId={publication.workspace_id}
-									publicationId={publication.id}
-								/>
-							{/key}
-						{/if}
-					</div>
-					{#if publication.renditions?.length}
-						{#if previewReady}
-							<div class="post-shown min-w-0">
-								<PostPreview
-									{publication}
-									accounts={accountsQuery.data ?? []}
+				{#if departing}
+					<DepartureView
+						publicationID={publication.id}
+						workspaceId={publication.workspace_id}
+						initial={publication}
+						accounts={accountsQuery.data ?? []}
+						{timeZone}
+						{canEdit}
+						titled
+					>
+						{#snippet next()}
+							{#if canEdit}
+								<Button class="pointer-coarse:h-11" href={resolve('/')}
+									>{m.common_new_post()}</Button
+								>
+							{/if}
+						{/snippet}
+					</DepartureView>
+				{:else}
+					<div class="post-columns">
+						<div class="min-w-0 space-y-8">
+							{#if publication.renditions?.length}
+								<PostDestinations
+									destinations={publication.renditions}
+									measured={results.data ?? []}
+									reported={report.data?.network ?? []}
 									label={renditionLabel}
-									time={previewTime}
+									avatarUrl={(rendition) => renditionAccount(rendition)?.account_avatar_url}
+									{canEdit}
+									{timeZone}
+									{now}
+									busy={copying || commands.retrying.has(publication.id)}
+									onretry={(destination) => post && void commands.retry(post, [destination])}
+									onedit={() => post && void commands.editCopy(post)}
 								/>
+							{/if}
+							{#if resultsAvailable}
+								{#key publication.id}
+									<PostComments
+										workspaceId={publication.workspace_id}
+										publicationId={publication.id}
+									/>
+								{/key}
+							{/if}
+						</div>
+						{#if publication.renditions?.length}
+							{#if previewReady}
+								<div class="post-shown min-w-0">
+									<PostPreview
+										{publication}
+										accounts={accountsQuery.data ?? []}
+										label={renditionLabel}
+										time={previewTime}
+									/>
+								</div>
+							{/if}
+						{:else}
+							<div class="post-shown space-y-4">
+								{#each postBlocks as block, index (block.id)}
+									<div class={['max-w-prose', index > 0 && 'border-t pt-4']}>
+										{#if block.title && block.title !== publication.title}<h2 class="font-semibold">
+												{block.title}
+											</h2>{/if}
+										{#if block.body}<p
+												class="leading-7 [overflow-wrap:anywhere] whitespace-pre-wrap"
+												dir="auto"
+											>
+												{block.body}
+											</p>{/if}
+									</div>
+								{/each}
 							</div>
 						{/if}
-					{:else}
-						<div class="post-shown space-y-4">
-							{#each postBlocks as block, index (block.id)}
-								<div class={['max-w-prose', index > 0 && 'border-t pt-4']}>
-									{#if block.title && block.title !== publication.title}<h2 class="font-semibold">
-											{block.title}
-										</h2>{/if}
-									{#if block.body}<p
-											class="leading-7 [overflow-wrap:anywhere] whitespace-pre-wrap"
-											dir="auto"
-										>
-											{block.body}
-										</p>{/if}
-								</div>
-							{/each}
-						</div>
-					{/if}
-					{#if resultsAvailable}
-						<div class="post-clicks min-w-0 space-y-8 empty:hidden">
-							{#key publication.id}
-								<PublicationResults
-									workspaceId={publication.workspace_id}
-									publicationId={publication.id}
-									hasLinks={hasPublishedLinks}
-									accountLabel={(accountId) => {
-										const rendition = publication?.renditions?.find(
-											(item) => item.social_account_id === accountId
-										);
-										return rendition && renditionLabel(rendition);
-									}}
-									onreuse={canEdit ? copyAsDraft : undefined}
-									reusing={copying}
-								/>
-							{/key}
-						</div>
-					{/if}
-				</div>
+						{#if resultsAvailable}
+							<div class="post-clicks min-w-0 space-y-8 empty:hidden">
+								{#key publication.id}
+									<PublicationResults
+										workspaceId={publication.workspace_id}
+										publicationId={publication.id}
+										hasLinks={hasPublishedLinks}
+										accountLabel={(accountId) => {
+											const rendition = publication?.renditions?.find(
+												(item) => item.social_account_id === accountId
+											);
+											return rendition && renditionLabel(rendition);
+										}}
+										onreuse={canEdit ? copyAsDraft : undefined}
+										reusing={copying}
+									/>
+								{/key}
+							</div>
+						{/if}
+					</div>
+				{/if}
 			</div>
 		{/if}
 	</PageContainer>

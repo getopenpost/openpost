@@ -1,23 +1,13 @@
 import { createQueries } from '@tanstack/svelte-query';
-import { publicationDetailQueryOptions } from '@openpost/query-catalog';
 import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
-import { queryAPI } from '#lib/query/api.ts';
-import { ui } from '#lib/stores/ui.svelte.ts';
+import {
+	departureQueryOptions,
+	departures,
+	FOLLOW_LIMIT
+} from '#lib/departures/departures.svelte.ts';
 import { postItem, type PostItem, type Publication } from './post-item.ts';
 import { isGoingOut } from './post-timeline.ts';
-
-/** Following more than this at once would cost more than it tells. */
-const FOLLOW_LIMIT = 10;
-const LATE = 10 * 60_000;
-
-/** How soon to look again. Quick while it is being sent, slower the longer it waits. */
-export function followInterval(publication: Publication, now: number): number | false {
-	if (!isGoingOut(postItem(publication), now)) return false;
-	const late = now - Date.parse(publication.scheduled_at ?? '') > LATE;
-	if (publication.status === 'publishing') return late ? 15_000 : 2_500;
-	return late ? 60_000 : 10_000;
-}
 
 /**
  * Follows posts from the moment they are due until every network has answered. A post stays
@@ -25,7 +15,6 @@ export function followInterval(publication: Publication, now: number): number | 
  */
 export class GoingOut {
 	readonly #followed = new SvelteMap<string, PostItem>();
-	readonly #settled = new Set<string>();
 	readonly #queries: readonly { readonly data?: Publication }[];
 
 	constructor(workspaceId: () => string, posts: () => readonly PostItem[], now: () => number) {
@@ -35,34 +24,16 @@ export class GoingOut {
 		});
 		$effect(() => {
 			void workspaceId();
-			untrack(() => {
-				this.#followed.clear();
-				this.#settled.clear();
-			});
+			untrack(() => this.#followed.clear());
+		});
+		// While they are listed here, the shell has nothing to add.
+		$effect(() => {
+			const hide = [...this.#followed.keys()].map((id) => untrack(() => departures.show(id)));
+			return () => hide.forEach((stop) => stop());
 		});
 		this.#queries = createQueries(() => ({
-			queries: [...this.#followed.keys()].map((id) => ({
-				...publicationDetailQueryOptions(queryAPI, workspaceId(), id, 'live'),
-				refetchInterval: (query: { state: { data?: Publication } }) =>
-					query.state.data ? followInterval(query.state.data, Date.now()) : 5_000
-			}))
+			queries: [...this.#followed.keys()].map((id) => departureQueryOptions(workspaceId(), id))
 		}));
-		$effect(() => {
-			for (const { publication } of this.posts) {
-				if (isGoingOut(postItem(publication), now())) {
-					this.#settled.delete(publication.id);
-					continue;
-				}
-				if (this.#settled.has(publication.id)) continue;
-				this.#settled.add(publication.id);
-				untrack(() =>
-					ui.invalidatePublications(
-						{ workspaceId: publication.workspace_id, scopes: ['activity', 'calendar'] },
-						{ immediate: true }
-					)
-				);
-			}
-		});
 	}
 
 	readonly posts = $derived.by(() =>
@@ -73,7 +44,7 @@ export class GoingOut {
 	);
 
 	follow(post: PostItem) {
-		this.#settled.delete(post.id);
+		departures.follow(post.id);
 		if (this.#followed.has(post.id) || this.#followed.size >= FOLLOW_LIMIT) return;
 		this.#followed.set(post.id, post);
 	}

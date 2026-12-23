@@ -3,15 +3,18 @@ import type { SocialAccount } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
 import { activityBucketForStatus } from '#lib/publication-invalidation.ts';
 import { publicationPreviewText } from '#lib/publication-preview.ts';
+import {
+	destinationState,
+	destinationUrl,
+	type Destination,
+	type SendState
+} from '#lib/publications/destination-state.ts';
 import { getPlatformKey } from '#lib/utils.ts';
 
 export { failureFix, failureRetryAt, type FailureFix } from '#lib/publications/failure-fix.ts';
+export { destinationState, destinationUrl, type Destination, type SendState };
 
 export type Publication = components['schemas']['PublicationResponse'];
-export type Destination = NonNullable<Publication['renditions']>[number];
-
-/** Where one destination stands, in the words a person would use. */
-export type SendState = 'draft' | 'queued' | 'sending' | 'live' | 'failed';
 
 export interface PostItem {
 	id: string;
@@ -35,36 +38,6 @@ export function postItem(publication: Publication): PostItem {
 
 export function postBucket(publication: Publication): ActivityPublicationBucket {
 	return activityBucketForStatus(publication.status, publication.scheduled_at);
-}
-
-export function destinationUrl(destination: Destination): string {
-	if (destination.remote_unavailable_at) return '';
-	return destination.delivery?.external_url || destination.external_url || '';
-}
-
-export function destinationState(destination: Destination): SendState {
-	switch (destination.delivery?.state || destination.status) {
-		case 'live':
-		case 'published':
-		case 'success':
-			return 'live';
-		case 'failed':
-		case 'rejected':
-		case 'ambiguous':
-		case 'manual_resolution':
-			return 'failed';
-		case 'publishing':
-		case 'submitted':
-		case 'processing':
-		case 'awaiting_user':
-			return 'sending';
-		case 'queued':
-		case 'scheduled':
-		case 'provider_scheduled':
-			return 'queued';
-		default:
-			return 'draft';
-	}
 }
 
 export interface PostNetwork {

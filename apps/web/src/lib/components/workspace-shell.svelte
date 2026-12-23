@@ -14,6 +14,7 @@
 	import { releases } from '#lib/stores/releases.svelte.ts';
 	import FeedbackDialog from './feedback-dialog.svelte';
 	import StartPostDrop from './start-post-drop.svelte';
+	import DepartureChip from '#lib/departures/departure-chip.svelte';
 	import IdeateHost from './post-builder/ideate-host.svelte';
 	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -83,6 +84,6 @@
 		<MobileBottomNav />
 		<FeedbackDialog />
 		<ReleaseDialog />
-		{#if !confined}<IdeateHost /><StartPostDrop />{/if}
+		{#if !confined}<IdeateHost /><StartPostDrop /><DepartureChip />{/if}
 	</Sidebar.Inset>
 </Sidebar.Provider>

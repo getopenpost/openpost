@@ -1,7 +1,6 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { goto } from '$app/navigation';
-import { activityPublicationsQueryOptions, openPostQueryKeys } from '@openpost/query-catalog';
-import { client } from '#lib/api/client.ts';
+import { activityPublicationsQueryOptions } from '@openpost/query-catalog';
 import { resolveAppPath } from '#lib/app-path.ts';
 import type { PlannableDraft } from '#lib/calendar/draft-plan.ts';
 import { writeClipboardText } from '#lib/clipboard.ts';
@@ -17,6 +16,7 @@ import {
 	copyPublicationLink,
 	duplicatePublicationAsDraft
 } from '#lib/publications/post-actions.ts';
+import { retryDestinations } from '#lib/publications/post-retry.ts';
 import { publicationDeleteKind, publicationMenuEntries } from '#lib/publications/post-menu.ts';
 import {
 	captureQueryMutationSession,
@@ -230,39 +230,13 @@ export class PostCommands {
 
 	async retry(post: PostItem, destinations: readonly Destination[]) {
 		if (this.retrying.has(post.id)) return;
-		const { id, workspace_id: workspaceId } = post.publication;
-		const session = captureQueryMutationSession();
-		let sent = false;
 		this.retrying.add(post.id);
-		try {
-			for (const destination of destinations) {
-				const { error } = await client.POST('/publications/{id}/renditions/{account_id}/retry', {
-					params: {
-						path: { id, account_id: destination.social_account_id },
-						query: { target_key: destination.target_key }
-					}
-				});
-				if (error) throw error;
-				sent = true;
-			}
-		} catch (cause) {
-			if (queryMutationSessionIsCurrent(session)) {
-				showToast(toUserMessage(cause, m.activity_delivery_failed()), 'error');
-			}
-		} finally {
-			this.retrying.delete(post.id);
-		}
-		if (!sent || !queryMutationSessionIsCurrent(session)) return;
-		await queryClient.invalidateQueries({
-			queryKey: openPostQueryKeys.publications.detail(workspaceId, id),
-			exact: true
-		});
+		const sent = await retryDestinations(post.publication, destinations).finally(() =>
+			this.retrying.delete(post.id)
+		);
+		if (!sent) return;
 		this.#onRetry(post);
 		showToast(m.activity_retry_queued(), 'success');
-		ui.invalidatePublications(
-			{ workspaceId, scopes: ['activity', 'calendar'] },
-			{ immediate: true }
-		);
 	}
 
 	#requestDelete(event: MouseEvent, publication: Publication) {

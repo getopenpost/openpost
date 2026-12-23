@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page as appPage } from '$app/state';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import {
@@ -42,6 +43,7 @@
 	import AppToast from '#lib/components/app-toast.svelte';
 	import {
 		isFutureSchedule,
+		parseScheduleDateParam,
 		workspaceClock,
 		workspaceScheduleFromISO,
 		workspaceScheduleMoveToDate,
@@ -103,7 +105,9 @@
 		const key = workspaceCtx.settingsReady ? `${workspaceId}|${timeZone}` : '';
 		if (!key || key === initialized) return;
 		initialized = key;
-		cursor = workspaceClock(timeZone).date;
+		// "See it in Calendar" names the day; anything else starts at today.
+		cursor =
+			parseScheduleDateParam(appPage.url.searchParams.get('date')) ?? workspaceClock(timeZone).date;
 	});
 
 	const days = $derived(

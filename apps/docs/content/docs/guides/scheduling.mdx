@@ -42,7 +42,25 @@ If the post cannot be scheduled yet, for example because no account is connected
 
 **Clear date** removes a planned date and keeps the draft.
 
-To publish immediately instead, choose **Publish now** from the same menu.
+When the post is scheduled, OpenPost shows it in its week, next to what is already planned. Choose **See it in Calendar** to open that week, or **Write for the next free slot** to start another post with its time already filled in.
+
+## Publish now
+
+Choose **Publish now** from the same menu to send the post immediately. The composer makes way for the post and a line to each account:
+
+| State                                                | What it means                                                            |
+| ---------------------------------------------------- | ------------------------------------------------------------------------ |
+| **Waiting**                                          | Its turn has not come yet.                                               |
+| **Uploading the picture** or **Uploading the video** | OpenPost is sending the media.                                           |
+| **Posting**                                          | OpenPost asked the network to publish and waits for the answer.          |
+| **Processing on the network**                        | The network has the post and is still working on it.                     |
+| **Live**                                             | The network published it. **Open** goes to the live post.                |
+| **Will retry**                                       | The network refused it for now. The line says when OpenPost tries again. |
+| **Needs attention**                                  | The network refused it. The reason and the fix are on the same line.     |
+
+One refused account never stops the others.
+
+You can leave at any time. A small counter at the bottom of the app keeps the score, such as **2 of 4 live**, and opens the post again when you select it. It disappears when every account is live and stays when one needs you. Several posts at once share one counter.
 
 ## Set your posting times
 

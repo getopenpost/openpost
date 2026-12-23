@@ -115,7 +115,6 @@
 	import ComposerAIActionButton from './composer-ai-action-button.svelte';
 	import ComposerVoiceChip from './compose/composer-voice-chip.svelte';
 	import ComposerPromptNote from './compose/composer-prompt-note.svelte';
-	import ComposerDeliveryFeedback from './composer-delivery-feedback.svelte';
 	import CorrectionNotice from './compose/correction-notice.svelte';
 	import ComposerDestinationTabs from './composer-destination-tabs.svelte';
 	import ComposerVariantToolbar from './composer-variant-toolbar.svelte';
@@ -211,7 +210,9 @@
 		parseComposerSettingValue
 	} from './compose/publication-codec';
 	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
-	import { launchPlane } from '#lib/launch-plane.ts';
+	import DepartureView from '#lib/departures/departure-view.svelte';
+	import { departures } from '#lib/departures/departures.svelte.ts';
+	import ScheduleLanding from '#lib/departures/schedule-landing.svelte';
 	import { requestDestructiveAction } from '#lib/destructive-action.ts';
 	import AppToast from './app-toast.svelte';
 	import AppSelect from './app-select.svelte';
@@ -277,7 +278,6 @@
 	import type {
 		Capability,
 		ComposerHost,
-		DeliveryOutcome,
 		ProviderSettingValue,
 		Publication,
 		SettingDefinition,
@@ -565,9 +565,8 @@
 	let deliveryPublicationID = $state('');
 	/** When the finished post goes out; empty when it was sent right away. */
 	let deliveryScheduledAt = $state('');
-	let deliveryFeedback = $state.raw<DeliveryOutcome[]>([]);
 	// Provider notices for destinations that were just published, kept with the
-	// delivery feedback so later edits cannot change them.
+	// result so later edits cannot change them.
 	let publishedNotices = $state.raw<DestinationNotice[]>([]);
 	let undoReorderIDs = $state<string[] | null>(null);
 	let reorderScope = $state('');
@@ -584,7 +583,6 @@
 		)
 			undoReorderIDs = null;
 	});
-	let retryingDeliveryRenditionID = $state('');
 	let isDeleting = $state(false);
 	let showDeleteConfirm = $state(false);
 	let error = $state('');
@@ -3987,7 +3985,6 @@
 	}
 
 	async function saveEditedPost(navigateOnSuccess = true): Promise<boolean> {
-		const launchpad = document.activeElement?.getBoundingClientRect();
 		if (!publicationId || !initialPublication) return false;
 		error = submissionError();
 		success = '';
@@ -4041,9 +4038,8 @@
 			}
 
 			lastSavedSnapshot = getSaveSnapshot();
-			success = m.compose_changes_saved();
+			if (!scheduledAt || !navigateOnSuccess) success = m.compose_changes_saved();
 			soundPreferences.play('success');
-			if (scheduledAt) launchPlane(launchpad);
 			ui.invalidatePublications(
 				{
 					workspaceId: selectedWorkspaceId,
@@ -4053,7 +4049,10 @@
 				{ immediate: true }
 			);
 
-			if (navigateOnSuccess && onSuccess) {
+			if (navigateOnSuccess && scheduledAt) {
+				deliveryScheduledAt = scheduledAt;
+				deliveryPublicationID = targetPublicationID;
+			} else if (navigateOnSuccess && onSuccess) {
 				scheduleUiTimeout(() => onSuccess(), 500);
 			}
 			return true;
@@ -4068,12 +4067,10 @@
 	}
 
 	async function publish(publishNow: boolean = false, fromDialog = false) {
-		const launchpad = document.activeElement?.getBoundingClientRect();
 		// Publishing can stop before it saves, so a failed save still tries again.
 		clearAutoSaveTimer(true);
 		error = submissionError();
 		success = '';
-		deliveryFeedback = [];
 		publishedNotices = [];
 		deliveryPublicationID = '';
 
@@ -4174,7 +4171,6 @@
 				activationPublicationID = action.activation_publication_id;
 			}
 			deliveryPublicationID = action?.publication_id || targetPublicationID;
-			deliveryFeedback = action?.renditions ?? [];
 			publishedNotices = publishNow
 				? destinationNotices(
 						selectedAccountIds,
@@ -4196,8 +4192,9 @@
 				});
 			}
 			deliveryScheduledAt = publishNow ? '' : (scheduledAt ?? '');
-			soundPreferences.play('success');
-			launchPlane(launchpad);
+			// A published post is only a success once the networks say so.
+			if (publishNow) departures.follow(deliveryPublicationID);
+			else soundPreferences.play('success');
 			ui.invalidatePublications(
 				{
 					workspaceId: selectedWorkspaceId,
@@ -4222,26 +4219,7 @@
 		}
 	}
 
-	async function retryDeliveryRendition(renditionID: string) {
-		const rendition = deliveryFeedback.find((item) => item.id === renditionID);
-		if (!deliveryPublicationID || !rendition) return;
-		retryingDeliveryRenditionID = renditionID;
-		error = '';
-		try {
-			const action = await (
-				await sessionFor(selectedWorkspaceId, deliveryPublicationID)
-			).retry(rendition.social_account_id, rendition.target_key);
-			deliveryFeedback = action.renditions ?? [];
-			success = m.publication_delivery_retry_queued();
-		} catch (cause: unknown) {
-			error = toUserMessage(cause, m.publication_delivery_retry_failed());
-		} finally {
-			retryingDeliveryRenditionID = '';
-		}
-	}
-
 	function resetAfterDeliveryFeedback() {
-		deliveryFeedback = [];
 		publishedNotices = [];
 		deliveryPublicationID = '';
 		activationPublicationID = '';
@@ -4250,6 +4228,16 @@
 			return;
 		}
 		resetAfterSuccessfulPublication();
+	}
+
+	/** An empty composer with its time already chosen. */
+	async function writeForNextSlot() {
+		const stays = !isEditMode;
+		resetAfterDeliveryFeedback();
+		if (!stays) return;
+		await fillNextSlot(true);
+		await tick();
+		document.getElementById('post-textarea-0')?.focus();
 	}
 
 	function addPost() {
@@ -5795,7 +5783,10 @@
 		/>
 	{/if}
 	<div
-		class="flex items-center gap-1 border-b md:flex-wrap md:justify-between md:gap-2 md:px-4 md:py-3 max-md:px-3 max-md:py-1.5"
+		class={[
+			'flex items-center gap-1 border-b md:flex-wrap md:justify-between md:gap-2 md:px-4 md:py-3 max-md:px-3 max-md:py-1.5',
+			deliveryPublicationID && 'hidden'
+		]}
 		data-testid={!phoneLayout.current ? 'desktop-composer-controls' : 'mobile-composer-controls'}
 		data-keyboard-collapse={!phoneLayout.current ? undefined : ''}
 	>
@@ -5859,7 +5850,7 @@
 				>
 					<ThemeIcon role="eye" class="size-4" />
 				</Button>
-				{#if !deliveryPublicationID}{@render deliveryActions()}{/if}
+				{@render deliveryActions()}
 			{/if}
 		</div>
 		{#if !phoneLayout.current}
@@ -5961,27 +5952,52 @@
 		<!-- Compose Column -->
 		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
 			{#if deliveryPublicationID}
-				<ComposerDeliveryFeedback
-					publicationID={deliveryPublicationID}
-					scheduledAt={deliveryScheduledAt}
-					timeZone={scheduleTimezoneLabel}
-					platforms={selectedAccounts.map((account) => account.platform)}
-					renditions={deliveryFeedback}
-					notices={publishedNotices}
-					accountLabels={deliveryAccountLabels}
-					workspaceActivated={Boolean(activationPublicationID)}
-					retryingRenditionID={retryingDeliveryRenditionID}
-					onRetry={retryDeliveryRendition}
-					onManualResolution={(renditionID) => {
-						const accountID = deliveryFeedback.find(
-							(rendition) => rendition.id === renditionID
-						)?.social_account_id;
-						return goto(resolveAppPath(accountRecoveryHref(accountID)));
-					}}
-					onCreateAnother={resetAfterDeliveryFeedback}
-				/>
+				<div class="w-full px-3 py-6 md:px-6 md:py-10">
+					{#if deliveryScheduledAt}
+						<ScheduleLanding
+							publicationID={deliveryPublicationID}
+							workspaceId={selectedWorkspaceId}
+							scheduledAt={deliveryScheduledAt}
+							timeZone={scheduleTimezoneLabel}
+							weekStartsOn={workspaceCtx.weekStartsOn}
+							platforms={selectedAccounts.map((account) => account.platform)}
+							words={posts.find((post) => post.content.trim())?.content.trim() ?? ''}
+							onanother={writeForNextSlot}
+						/>
+					{:else}
+						<DepartureView
+							publicationID={deliveryPublicationID}
+							workspaceId={selectedWorkspaceId}
+							{accounts}
+							timeZone={scheduleTimezoneLabel}
+							canEdit
+						>
+							{#snippet next()}
+								<Button class="pointer-coarse:h-11" onclick={resetAfterDeliveryFeedback}
+									>{m.common_new_post()}</Button
+								>
+								{#if !isEditMode}
+									<Button variant="outline" class="pointer-coarse:h-11" onclick={writeForNextSlot}
+										>{m.departure_next_slot()}</Button
+									>
+								{/if}
+							{/snippet}
+						</DepartureView>
+					{/if}
+					<div class="mx-auto mt-6 max-w-[58rem] space-y-3 empty:hidden">
+						<DestinationNoticeList
+							notices={publishedNotices}
+							accountLabels={deliveryAccountLabels}
+						/>
+						{#if activationPublicationID}
+							<InlineNotice tone="success" message={m.workspace_activation_heading()}>
+								<p class="mt-0.5">{m.workspace_activation_description()}</p>
+							</InlineNotice>
+						{/if}
+					</div>
+				</div>
 			{/if}
-			<!-- The post is on its way; what was written is one press away in View post. -->
+			<!-- The post is on its way; the view above shows it. -->
 			<div
 				class={[
 					'mx-auto w-full max-w-2xl px-3 py-4 md:px-6 md:py-6',
@@ -6699,7 +6715,9 @@
 				</div>
 			</div>
 		</div>
-		{#if wideLayout.current && sidePreviewVisible && sidePreviewAccount && !activeVariantAccount}
+		{#if deliveryPublicationID}
+			<!-- The view shows the post itself. -->
+		{:else if wideLayout.current && sidePreviewVisible && sidePreviewAccount && !activeVariantAccount}
 			{@const sidePreviewModel = previewForAccount(sidePreviewAccount)}
 			<aside
 				class="flex w-[22rem] shrink-0 flex-col border-s bg-muted/20"

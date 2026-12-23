@@ -7,7 +7,7 @@ import { publicationActivityOccurrence } from '#lib/publication-calendar.ts';
 import type { PostItem } from './post-item.ts';
 
 /** How far ahead an empty day is worth showing. */
-const GAP_DAYS = 7;
+export const GAP_DAYS = 7;
 
 export interface TimelineDay {
 	key: string;
@@ -41,18 +41,26 @@ export function postMoment(post: PostItem): string {
 }
 
 /**
- * Scheduled posts by day, earliest first. `gaps` adds the empty days of the coming week, so it
- * must stay off while part of the schedule is still unknown.
+ * Scheduled posts by day, earliest first, with the empty days of the coming week. The server lists
+ * posts in the order they go out, so every day before `knownUntil` is complete. A day beyond it
+ * may only look empty and is left out.
  */
 export function scheduleTimeline(
 	posts: readonly PostItem[],
 	timeZone: string,
 	now: number,
-	gaps: boolean
+	knownUntil: number
 ): TimelineDay[] {
+	// A post that was just moved keeps its old place in the list until the next read.
 	const ordered = posts.toSorted((left, right) => moment(left) - moment(right));
 	const { today, day, days } = placeByDay(ordered, timeZone, now);
-	if (gaps) for (let offset = 0; offset < GAP_DAYS; offset++) day(today.add({ days: offset }));
+	const horizon = Number.isFinite(knownUntil)
+		? workspaceClock(timeZone, new Date(knownUntil)).date
+		: undefined;
+	for (let offset = 0; offset < GAP_DAYS; offset++) {
+		const date = today.add({ days: offset });
+		if (horizon ? date.compare(horizon) < 0 : knownUntil > 0) day(date);
+	}
 	return [...days.values()].sort((left, right) => left.date.compare(right.date));
 }
 

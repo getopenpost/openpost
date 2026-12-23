@@ -10,7 +10,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PostItem } from './post-item.ts';
-	import PostPicture from './post-picture.svelte';
+	import PostPicture from '#lib/components/post-picture.svelte';
 
 	interface Props {
 		post: PostItem;

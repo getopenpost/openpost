@@ -99,6 +99,26 @@ export function createSchedulingQueryAPI(transport: QueryTransport): SchedulingQ
 			});
 			return data;
 		},
+		async listFreePostingTimes(workspaceId, input, signal) {
+			const { data } = await queryGET({
+				signal,
+				fallback: m.compose_next_free_slot_failed(),
+				request: (requestSignal) =>
+					transport.GET('/posting-schedules/free-times', {
+						params: {
+							query: {
+								workspace_id: workspaceId,
+								from: input.from,
+								to: input.to,
+								publication_id: input.publicationId || undefined,
+								random_delay_minutes: input.randomDelayMinutes
+							}
+						},
+						signal: requestSignal
+					})
+			});
+			return data.times ?? [];
+		},
 		async getRepostAutomation(workspaceId, signal) {
 			const { data } = await queryGET({
 				signal,

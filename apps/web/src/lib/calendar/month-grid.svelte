@@ -136,8 +136,10 @@
 						type="button"
 						class="gap"
 						class:open={thisWeek.has(day.key)}
+						aria-haspopup={slot ? 'menu' : undefined}
 						aria-label={`${m.common_create_post()} ${dayName}`}
-						onclick={() => view.create(day, slot)}
+						onclick={(event) =>
+							slot ? view.fill(day, slot, event.currentTarget) : view.create(day)}
 						><ThemeIcon role="add" class="size-3.5" />{slot
 							? formatWallClockTime(slot)
 							: m.common_create_post()}</button

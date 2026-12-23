@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sort"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -398,28 +397,6 @@ func postingScheduleResponseFromModel(schedule models.PostingSchedule) PostingSc
 	}
 }
 
-type scheduleCandidate struct {
-	schedule models.PostingSchedule
-	when     time.Time
-}
-
-func isSlotOccupied(scheduledPublications []models.Publication, slotTime time.Time, workspaceDelayMinutes int) bool {
-	for _, publication := range scheduledPublications {
-		if sameMinute(publication.ScheduledAt, slotTime) {
-			return true
-		}
-		existingDelay := workspaceDelayMinutes
-		if publication.RandomDelayExplicit {
-			existingDelay = publication.RandomDelayMinutes
-		}
-		window := time.Duration(existingDelay+workspaceDelayMinutes) * time.Minute
-		if window > 0 && absDuration(publication.ScheduledAt.Sub(slotTime)) < window {
-			return true
-		}
-	}
-	return false
-}
-
 func absDuration(d time.Duration) time.Duration {
 	if d < 0 {
 		return -d
@@ -427,50 +404,8 @@ func absDuration(d time.Duration) time.Duration {
 	return d
 }
 
-func findNextConfiguredScheduleSlotTime(
-	now time.Time,
-	loc *time.Location,
-	schedules []models.PostingSchedule,
-	scheduledPublications []models.Publication,
-	workspaceDelayMinutes int,
-) (*models.PostingSchedule, time.Time) {
-	if len(schedules) == 0 {
-		return nil, time.Time{}
-	}
-
-	for dayOffset := 0; dayOffset < 30; dayOffset++ {
-		dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, dayOffset)
-
-		candidates := make([]scheduleCandidate, 0)
-
-		for _, schedule := range schedules {
-			if schedule.DayOfWeek != int(dayStart.Weekday()) {
-				continue
-			}
-			slotTime := time.Date(dayStart.Year(), dayStart.Month(), dayStart.Day(), schedule.UTCHour, schedule.UTCMinute, 0, 0, loc)
-			// Scheduling rejects a slot whose random delay could run it before now.
-			if !slotTime.Add(-time.Duration(max(workspaceDelayMinutes, 0)) * time.Minute).After(now) {
-				continue
-			}
-			if isSlotOccupied(scheduledPublications, slotTime, workspaceDelayMinutes) {
-				continue
-			}
-			candidates = append(candidates, scheduleCandidate{schedule: schedule, when: slotTime})
-		}
-
-		sort.Slice(candidates, func(i, j int) bool { return candidates[i].when.Before(candidates[j].when) })
-		if len(candidates) > 0 {
-			return &candidates[0].schedule, candidates[0].when
-		}
-	}
-
-	return nil, time.Time{}
-}
-
-// loadWorkspaceNextSlot loads a workspace's active posting schedules and
-// upcoming scheduled publications, then computes the next open slot. When no
-// active schedule exists, built-in daily suggestions are used so a first post
-// can still be queued.
+// loadWorkspaceNextSlot finds the first free posting time after now, and says
+// whether it came from the suggested times of a workspace without a schedule.
 func loadWorkspaceNextSlot(
 	ctx context.Context,
 	db bun.IDB,
@@ -479,33 +414,12 @@ func loadWorkspaceNextSlot(
 	loc *time.Location,
 	randomDelayMinutes int,
 ) (*models.PostingSchedule, time.Time, bool, error) {
-	var schedules []models.PostingSchedule
-	if err := db.NewSelect().
-		Model(&schedules).
-		Where("workspace_id = ?", workspaceID).
-		Where("is_active = ?", true).
-		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, time.Time{}, false, errors.New("failed to fetch schedules")
+	plan, err := loadPostingPlan(ctx, db, workspaceID, now, loc, randomDelayMinutes)
+	if err != nil {
+		return nil, time.Time{}, plan.suggested, err
 	}
-
-	suggested := len(schedules) == 0
-	if suggested {
-		schedules = suggestedPostingSchedules(workspaceID)
-	}
-
-	var scheduledPublications []models.Publication
-	if err := db.NewSelect().
-		Model(&scheduledPublications).
-		Where("workspace_id = ?", workspaceID).
-		Where("status = ?", models.PublicationStatusScheduled).
-		Where("scheduled_at >= ?", now.UTC().Add(-24*time.Hour)).
-		Order("scheduled_at ASC").
-		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, time.Time{}, suggested, errors.New("failed to fetch scheduled publications")
-	}
-
-	nextSlot, nextSlotTime := findNextConfiguredScheduleSlotTime(now, loc, schedules, scheduledPublications, randomDelayMinutes)
-	return nextSlot, nextSlotTime, suggested, nil
+	slot, when := plan.next(now)
+	return slot, when, plan.suggested, nil
 }
 
 func (h *PostingScheduleHandler) SuggestSchedule(api huma.API) {

@@ -66,6 +66,10 @@
 		view.create(day, `${String(hour).padStart(2, '0')}:${String(quarter * 15).padStart(2, '0')}`);
 	}
 
+	function fill(event: MouseEvent, day: CalendarDay, slot: string) {
+		if (event.currentTarget instanceof HTMLElement) view.fill(day, slot, event.currentTarget);
+	}
+
 	function openDay(event: MouseEvent, day: CalendarDay) {
 		if (event.currentTarget instanceof HTMLElement) view.openDay(day, event.currentTarget);
 	}
@@ -156,8 +160,9 @@
 									class="slot"
 									style:top={`${top}px`}
 									style:height={`${slotHeight}px`}
-									aria-label={`${m.common_create_post()} ${longDay(day)} ${formatWallClockTime(slot)}`}
-									onclick={() => view.create(day, slot)}
+									aria-haspopup="menu"
+									aria-label={`${m.compose_schedule_free_slot()} ${longDay(day)} ${formatWallClockTime(slot)}`}
+									onclick={(event) => fill(event, day, slot)}
 									><ThemeIcon role="add" class="size-3" /><span>{formatWallClockTime(slot)}</span
 									></button
 								>

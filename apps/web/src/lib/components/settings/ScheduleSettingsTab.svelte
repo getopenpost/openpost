@@ -115,7 +115,10 @@
 		const queryKey = schedulingQueryKeys.postingSchedules(view.workspaceID);
 		return reconcileQueryMutation(queryClient, view.session, {
 			cancel: [{ queryKey, exact: true }],
-			invalidate: [{ queryKey, exact: true, refetchType: 'none' }]
+			invalidate: [
+				{ queryKey, exact: true, refetchType: 'none' },
+				{ queryKey: schedulingQueryKeys.freePostingTimesRoot(view.workspaceID) }
+			]
 		});
 	}
 

@@ -107,14 +107,25 @@ describe('scheduleTimeline', () => {
 	it('groups by workspace day and shows the empty days of the coming week', () => {
 		// 23:30 UTC on the 24th is already the 25th in Madrid.
 		const posts = [post('late', '2026-12-24T23:30:00Z'), post('early', '2026-12-24T08:00:00Z')];
-		const days = scheduleTimeline(posts, 'Europe/Madrid', NOW, true);
+		const days = scheduleTimeline(posts, 'Europe/Madrid', NOW, Infinity);
 		expect(days).toHaveLength(7);
 		expect(days.map((day) => [day.key, day.posts.map((item) => item.id)]).slice(0, 3)).toEqual([
 			['2026-12-23', []],
 			['2026-12-24', ['early']],
 			['2026-12-25', ['late']]
 		]);
-		expect(scheduleTimeline(posts, 'Europe/Madrid', NOW, false)).toHaveLength(2);
+		expect(scheduleTimeline(posts, 'Europe/Madrid', NOW, -Infinity)).toHaveLength(2);
+	});
+
+	it('leaves out a day that only looks empty because the rest is not loaded', () => {
+		const posts = [post('early', '2026-12-24T08:00:00Z'), post('last', '2026-12-26T08:00:00Z')];
+		const known = Date.parse('2026-12-26T08:00:00Z');
+		expect(scheduleTimeline(posts, 'Europe/Madrid', NOW, known).map((day) => day.key)).toEqual([
+			'2026-12-23',
+			'2026-12-24',
+			'2026-12-25',
+			'2026-12-26'
+		]);
 	});
 
 	it('counts down to the first post still ahead', () => {

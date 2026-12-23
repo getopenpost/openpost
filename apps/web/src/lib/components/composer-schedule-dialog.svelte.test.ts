@@ -16,7 +16,7 @@ const scheduled = (id: string, scheduled_at: string, title: string) =>
 
 beforeEach(() => {
 	vi.spyOn(schedulingQueryAPI, 'listPublications').mockResolvedValue([]);
-	vi.spyOn(schedulingQueryAPI, 'listPostingSchedules').mockResolvedValue([]);
+	vi.spyOn(schedulingQueryAPI, 'listFreePostingTimes').mockResolvedValue([]);
 	vi.spyOn(schedulingQueryAPI, 'getNextPostingSlot').mockResolvedValue({
 		slot_time: '2099-07-21T11:30:00-04:00',
 		message: ''
@@ -100,6 +100,11 @@ it('places the post among the planned posts and free slots of the day', async ()
 	vi.mocked(schedulingQueryAPI.listPublications).mockResolvedValue([
 		scheduled('taken', '2099-07-21T16:00:00Z', 'Kiln news'),
 		scheduled('self', '2099-07-21T22:00:00Z', 'The post being moved')
+	]);
+	vi.mocked(schedulingQueryAPI.listFreePostingTimes).mockResolvedValue([
+		{ at: '2099-07-21T12:00:00Z', date: '2099-07-21', time: '08:00' },
+		{ at: '2099-07-21T22:00:00Z', date: '2099-07-21', time: '18:00' },
+		{ at: '2099-07-22T12:00:00Z', date: '2099-07-22', time: '08:00' }
 	]);
 	const { saved } = open({ selectedDate: july21, selectedTime: '09:00', publicationId: 'self' });
 	const agenda = page.getByTestId('schedule-dialog-agenda');

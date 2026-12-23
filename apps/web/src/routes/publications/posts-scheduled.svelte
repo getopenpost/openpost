@@ -3,15 +3,20 @@
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import { createFreeTimes } from '#lib/calendar/free-times.svelte.ts';
+	import SlotMenu from '#lib/calendar/slot-menu.svelte';
+	import { workspaceClock } from '#lib/components/compose/schedule-timezone.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatClockTime } from '#lib/relative-time.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { goto } from '$app/navigation';
+	import { formatClockTime, formatWallClockTime } from '#lib/relative-time.ts';
 	import type { PostCommands } from './post-commands.svelte.ts';
 	import PostDays from './post-days.svelte';
 	import { postNetworks, type PostItem } from './post-item.ts';
 	import PostNetworks from './post-networks.svelte';
 	import PostReview from './post-review.svelte';
 	import PostRow from './post-row.svelte';
-	import { nextToGo, postMoment, scheduleTimeline } from './post-timeline.ts';
+	import { GAP_DAYS, nextToGo, postMoment, scheduleTimeline } from './post-timeline.ts';
 	import { dayDate, timeUntil } from './post-time.ts';
 
 	let {
@@ -19,25 +24,38 @@
 		accounts,
 		commands,
 		now,
-		complete,
+		knownUntil,
 		goingOut
 	}: {
 		posts: PostItem[];
 		accounts: SocialAccount[];
 		commands: PostCommands;
 		now: number;
-		/** Every scheduled post is here, so an empty day really is empty. */
-		complete: boolean;
+		/** Up to when the schedule is loaded without gaps, so an empty day before it really is empty. */
+		knownUntil: number;
 		/** Something is on its way, so today is not empty even with nothing left to plan. */
 		goingOut: boolean;
 	} = $props();
 
 	const days = $derived(
-		scheduleTimeline(posts, commands.timeZone, now, complete).filter(
+		scheduleTimeline(posts, commands.timeZone, now, knownUntil).filter(
 			(day) => day.posts.length > 0 || day.distance > 0 || !goingOut
 		)
 	);
-	const next = $derived(complete ? nextToGo(posts, now) : '');
+	const next = $derived(knownUntil > 0 ? nextToGo(posts, now) : '');
+
+	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
+	const today = $derived(workspaceClock(commands.timeZone, new Date(now)).date);
+	const freeTimes = createFreeTimes(
+		() => ({
+			workspaceId,
+			from: today.toString(),
+			to: today.add({ days: GAP_DAYS - 1 }).toString(),
+			enabled: commands.canSchedule && days.some((day) => !day.posts.length)
+		}),
+		() => now
+	);
+	let slotMenu = $state<SlotMenu>();
 </script>
 
 <PostDays {days} {now}>
@@ -75,13 +93,26 @@
 		</PostRow>
 	{/snippet}
 	{#snippet empty(day)}
-		<div class="flex min-h-11 items-center gap-3 text-sm text-muted-foreground">
-			<span class="flex-1 sm:flex-none">{m.posts_day_empty()}</span>
-			{#if commands.canEdit}
+		{@const slot = freeTimes.on(day.key)[0]}
+		<div class="relative flex min-h-11 items-center gap-3 text-sm text-muted-foreground">
+			<span class={commands.canEdit ? 'max-sm:sr-only' : ''}>{m.posts_day_empty()}</span>
+			{#if commands.canEdit && slot}
 				<Button
 					variant="ghost"
 					size="sm"
-					class="gap-1.5 text-muted-foreground hover:text-foreground"
+					class="ms-auto gap-1.5 text-muted-foreground tabular-nums hover:text-foreground sm:ms-0"
+					aria-haspopup="menu"
+					aria-label={`${m.compose_add_post()}, ${dayDate(day.date, now)}, ${formatWallClockTime(slot)}`}
+					onclick={(event) =>
+						slotMenu?.show({ date: day.date, time: slot, anchor: event.currentTarget })}
+				>
+					<ThemeIcon role="add" class="size-3.5" />{formatWallClockTime(slot)}
+				</Button>
+			{:else if commands.canEdit}
+				<Button
+					variant="ghost"
+					size="sm"
+					class="ms-auto gap-1.5 text-muted-foreground hover:text-foreground sm:ms-0"
 					href={resolveAppPath(`/?date=${day.key}`)}
 					aria-label={`${m.compose_add_post()}, ${dayDate(day.date, now)}`}
 				>
@@ -91,3 +122,11 @@
 		</div>
 	{/snippet}
 </PostDays>
+
+<SlotMenu
+	bind:this={slotMenu}
+	{workspaceId}
+	timeZone={commands.timeZone}
+	enabled={commands.canSchedule}
+	oncreate={({ date, time }) => void goto(resolveAppPath(`/?date=${date}&time=${time}`))}
+/>

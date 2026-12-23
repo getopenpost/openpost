@@ -20,6 +20,17 @@ const publicationCalendarOccurrenceSQL = `CASE
 	ELSE publication.scheduled_at
 END`
 
+// The queue lists posts in the order they go out. A post without a date is
+// already on its way and keeps the time it was created.
+const publicationQueueTimeSQL = "COALESCE(publication.scheduled_at, publication.created_at)"
+
+func publicationQueueTime(publication models.Publication) time.Time {
+	if publication.ScheduledAt.IsZero() {
+		return publication.CreatedAt
+	}
+	return publication.ScheduledAt
+}
+
 type publicationListRange struct {
 	createdFrom    time.Time
 	createdBefore  time.Time
@@ -43,9 +54,16 @@ func (h *PublicationHandler) listPublicationsPage(ctx context.Context, input *Li
 
 	var publications []models.Publication
 	query := publicationListQuery(h.db, &publications, input, ranges, reviewerID)
-	if ranges.calendarOrder {
+	queueOrder := !ranges.calendarOrder && input.ActivityBucket == "scheduled"
+	switch {
+	case ranges.calendarOrder:
 		query = query.OrderExpr(publicationCalendarOccurrenceSQL + " ASC").Order("publication.id ASC")
-	} else {
+	case queueOrder:
+		query = query.OrderExpr(publicationQueueTimeSQL + " ASC").Order("publication.id ASC")
+		if pageCursor != nil {
+			query = query.Where("("+publicationQueueTimeSQL+", publication.id) > (?, ?)", pageCursor.Timestamp, pageCursor.ID)
+		}
+	default:
 		query = query.Order("publication.created_at DESC", "publication.id DESC")
 		if pageCursor != nil {
 			query = query.Where(
@@ -83,7 +101,11 @@ func (h *PublicationHandler) listPublicationsPage(ctx context.Context, input *Li
 	nextCursor := ""
 	if !ranges.calendarOrder && hasMore && len(publications) > 0 {
 		last := publications[len(publications)-1]
-		nextCursor = encodeTimestampIDCursor(last.CreatedAt, last.ID)
+		position := last.CreatedAt
+		if queueOrder {
+			position = publicationQueueTime(last)
+		}
+		nextCursor = encodeTimestampIDCursor(position, last.ID)
 	}
 	return &PublicationListOutput{
 		TotalCount: int(total),

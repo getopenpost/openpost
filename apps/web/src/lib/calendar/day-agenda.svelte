@@ -22,6 +22,7 @@
 		if (view.canCreate)
 			for (const slot of view.slotsOn(day)) {
 				const minutes = Number(slot.slice(0, 2)) * 60 + Number(slot.slice(3));
+				if (items.some((item) => item.minutes === minutes)) continue;
 				list.push({ key: slot, minutes, slot });
 			}
 		return list.sort((a, b) => a.minutes - b.minutes);
@@ -73,7 +74,12 @@
 						/>{/if}
 				</button>
 			{:else if slot}
-				<button type="button" class="row free" onclick={() => view.create(day, slot)}>
+				<button
+					type="button"
+					class="row free"
+					aria-haspopup="menu"
+					onclick={(event) => view.fill(day, slot, event.currentTarget)}
+				>
 					<time>{formatWallClockTime(slot)}</time>
 					<span class="flex-1">{m.compose_schedule_free_slot()}</span>
 					<ThemeIcon role="add" class="size-4 shrink-0" />

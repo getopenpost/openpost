@@ -92,9 +92,8 @@ test.describe("calendar draft planning", () => {
     await page.getByRole("button", { name: "Actions for draft: Dated plan" }).click();
     await page.getByRole("menuitem", { name: "Plan on calendar" }).click();
     const dialog = page.getByRole("dialog", { name: "Plan draft" });
-    await dialog.getByLabel("Date").fill("2054-10-09");
-    await dialog.getByLabel("Time").fill("11:15");
-    await dialog.getByRole("button", { name: "Plan", exact: true }).click();
+    await dialog.getByLabel("Schedule time", { exact: true }).fill("2054-10-09T11:15");
+    await dialog.getByRole("button", { name: "Save planned date" }).click();
     await expect(dialog).toBeHidden();
     const keyboardPlanned = await readPublication(request, auth.token, dated.id);
     expect(keyboardPlanned.status).toBe("draft");
@@ -127,9 +126,9 @@ test.describe("calendar draft planning", () => {
     await choose.click();
     await page.getByRole("button", { name: /^Launch party/ }).click();
     const dialog = page.getByRole("dialog", { name: "Plan draft" });
-    await expect(dialog.getByLabel("Date")).toHaveValue("2054-09-10");
-    await dialog.getByLabel("Time").fill("14:30");
-    await dialog.getByRole("button", { name: "Plan", exact: true }).click();
+    await expect(dialog.getByTestId("schedule-readback")).toContainText("September 10");
+    await dialog.getByLabel("Publish time").fill("14:30");
+    await dialog.getByRole("button", { name: "Save planned date" }).click();
     await expect(dialog).toBeHidden();
     const agenda = page.locator('[data-calendar-agenda-day="2054-09-10"]');
     await expect(
@@ -144,7 +143,7 @@ test.describe("calendar draft planning", () => {
     await page.reload();
     await choose.click();
     await page.getByRole("button", { name: /^Launch party/ }).click();
-    await expect(dialog.getByLabel("Time")).toHaveValue("14:30");
+    await expect(dialog.getByLabel("Publish time")).toHaveValue("14:30");
   });
 
   test("Posts drafts plan a timed date on a phone and stay drafts", async ({ page, request }) => {
@@ -169,9 +168,8 @@ test.describe("calendar draft planning", () => {
     await page.getByRole("button", { name: /^Actions for Phone plan/ }).click();
     await page.getByRole("menuitem", { name: "Plan on calendar" }).click();
     const dialog = page.getByRole("dialog", { name: "Plan draft" });
-    await dialog.getByLabel("Date").fill("2054-10-09");
-    await dialog.getByLabel("Time").fill("11:15");
-    await dialog.getByRole("button", { name: "Plan", exact: true }).click();
+    await dialog.getByLabel("Schedule time", { exact: true }).fill("2054-10-09T11:15");
+    await dialog.getByRole("button", { name: "Save planned date" }).click();
     await expect(dialog).toBeHidden();
 
     // 11:15 in the workspace timezone (EDT, UTC-4), and the post is still a draft.
@@ -182,13 +180,15 @@ test.describe("calendar draft planning", () => {
     // The list refetches the new revision, so a second plan is not a conflict.
     await page.getByRole("button", { name: /^Actions for Phone plan/ }).click();
     await page.getByRole("menuitem", { name: "Plan on calendar" }).click();
-    await expect(dialog.getByLabel("Time")).toHaveValue("11:15");
-    await dialog.getByLabel("Time").fill("12:30");
-    await dialog.getByRole("button", { name: "Plan", exact: true }).click();
+    await expect(dialog.getByLabel("Publish time")).toHaveValue("11:15");
+    await dialog.getByLabel("Publish time").fill("12:30");
+    await dialog.getByRole("button", { name: "Save planned date" }).click();
     await expect(dialog).toBeHidden();
     await expect
       .poll(async () => (await readPublication(request, auth.token, draft.id)).scheduled_at)
       .toMatch(/^2054-10-09T16:30/);
+    expect((await readPublication(request, auth.token, draft.id)).status).toBe("draft");
+  });
 
   test("a picture dropped on a day starts that day's post", async ({ page, request }) => {
     await page.clock.setFixedTime(new Date("2054-09-30T12:00:00Z"));
@@ -222,7 +222,5 @@ test.describe("calendar draft planning", () => {
         .getByTestId("text-thread-composer-content")
         .getByRole("button", { name: "Edit image", exact: true }),
     ).toBeVisible();
-  });
-    expect((await readPublication(request, auth.token, draft.id)).status).toBe("draft");
   });
 });

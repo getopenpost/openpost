@@ -5018,6 +5018,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/posting-schedules/free-times": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List posting times that no post holds yet */
+        get: operations["list-free-posting-times"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/posting-schedules/next-slot": {
         parameters: {
             query?: never;
@@ -11657,6 +11674,20 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        FreePostingTime: {
+            /**
+             * Format: date-time
+             * @description The instant, in UTC
+             */
+            at: string;
+            /**
+             * Format: date
+             * @description Workspace-local day
+             */
+            date: string;
+            /** @description Workspace-local clock time (HH:MM) */
+            time: string;
+        };
         GenerateMediaAltTextInputBody: {
             /**
              * Format: uri
@@ -13253,6 +13284,18 @@ export interface components {
             /** Format: date-time */
             switch_at?: string;
             targets?: components["schemas"]["TrackedLinkTarget"][] | null;
+        };
+        ListFreePostingTimesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ListFreePostingTimesOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Free posting times, earliest first */
+            times: components["schemas"]["FreePostingTime"][] | null;
+            /** @description IANA time zone of the local days and times */
+            timezone: string;
         };
         ListImageEditorDesignsOutputBody: {
             /**
@@ -40359,6 +40402,73 @@ export interface operations {
             };
         };
     };
+    "list-free-posting-times": {
+        parameters: {
+            query: {
+                /** @description Workspace ID */
+                workspace_id: string;
+                /** @description First workspace-local day (YYYY-MM-DD) */
+                from: string;
+                /** @description Last workspace-local day, included. At most 62 days after the first */
+                to: string;
+                /** @description The post being placed. Its own saved time counts as free */
+                publication_id?: string;
+                /** @description Random delay the post will use, in minutes (±N). -1 uses the Workspace setting */
+                random_delay_minutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListFreePostingTimesOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "get-next-available-slot": {
         parameters: {
             query?: {
@@ -42417,7 +42527,7 @@ export interface operations {
                 workspace_id: string;
                 /** @description Optional status filter */
                 status?: string;
-                /** @description Optional Publication activity bucket filter */
+                /** @description Optional Publication activity bucket filter. The scheduled bucket lists posts in the order they go out */
                 activity_bucket?: "scheduled" | "published" | "failed" | "draft";
                 /** @description Optional content profile filter */
                 content_profile?: string;
@@ -42425,7 +42535,7 @@ export interface operations {
                 platform?: string;
                 /** @description Case-insensitive title or source-text search */
                 search?: string;
-                /** @description Opaque cursor for stable newest-first pagination */
+                /** @description Opaque cursor for stable pagination in the order of the list */
                 cursor?: string;
                 /** @description Include publications created at or after this RFC3339 timestamp */
                 created_from?: string;

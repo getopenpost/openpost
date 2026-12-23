@@ -5,7 +5,7 @@
 	export type BadgeTone = 'neutral' | 'info' | 'success' | 'warning' | 'destructive';
 
 	export const badgeToneClasses: Record<BadgeTone, string> = {
-		neutral: 'border-border bg-muted text-foreground',
+		neutral: 'border-border bg-muted text-muted-foreground',
 		info: 'border-info-foreground/20 bg-info text-info-foreground',
 		success: 'border-success-foreground/20 bg-success text-success-foreground',
 		warning: 'border-warning-foreground/25 bg-warning text-warning-foreground',
@@ -35,7 +35,7 @@
 	data-slot="badge"
 	data-tone={tone}
 	class={cn(
-		'inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium',
+		'inline-flex items-center shrink-0 rounded-md border px-1.5 text-xs leading-5 font-medium whitespace-nowrap',
 		badgeToneClasses[tone],
 		className
 	)}

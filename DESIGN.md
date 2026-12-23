@@ -33,9 +33,9 @@ typography:
     letterSpacing: "-0.025em"
   app-title:
     fontFamily: "Geist Variable, Geist, system-ui, sans-serif"
-    fontSize: "1.25rem"
+    fontSize: "1.5rem"
     fontWeight: 600
-    lineHeight: 1.4
+    lineHeight: 1.25
     letterSpacing: "-0.025em"
   body:
     fontFamily: "Geist Variable, Geist, system-ui, sans-serif"
@@ -96,7 +96,7 @@ components:
 
 `docs/specs/calm-ux.md` is the binding contract for shared grammar and navigation. Where this document and that contract differ, the contract wins.
 
-OpenPost is a calm working environment for solo founders and creators who do not want to waste time, and it must still work for small teams and agencies. Each screen answers one question. Organizations without saved theme settings start with Workshop: warm paper or charcoal, Geist, soft dividers, and one dithered orange signal. Dither is the signature material that ties the product together, on focal, primary, and ordinary actions, charts, progress, skeletons, empty states, and brand moments. Saved organization and workspace choices take precedence. The built-in themes (Workshop, Moss, Studio, Iris, and Graphite) share one recipe and differ only in palette, so every built-in keeps the same structure and dither treatment. Organizations that need a different structure create their own theme. Marketing preserves its green, blue, and lilac public palette, with Dither as a restrained visual effect. Workshop is also the complete fallback and documentation reference.
+OpenPost is a calm working environment for solo founders and creators who do not want to waste time, and it must still work for small teams and agencies. Each screen answers one question. Organizations without saved theme settings start with Workshop: warm paper or charcoal, Geist, soft dividers, and one dithered orange signal. Dither is the signature material that ties the product together, on focal and primary actions, charts, progress, skeletons, empty states, and brand moments. Saved organization and workspace choices take precedence. The built-in themes (Workshop, Moss, Studio, Iris, and Graphite) share one recipe and differ only in palette, so every built-in keeps the same structure and dither treatment. Organizations that need a different structure create their own theme. Marketing preserves its green, blue, and lilac public palette, with Dither as a restrained visual effect. Workshop is also the complete fallback and documentation reference.
 
 The authenticated app stays focused and predictable. Marketing keeps its spacious public layout, colorful authored panels, shared neutral controls, and sparse Dither texture. Documentation uses Fumadocs with separate Guides, Self-hosting, and API reference navigation, sharing the product palette, assets, and direct voice. Every built-in family supports its declared schemes completely. When a family does not support the effective scheme, the complete Workshop scheme renders instead. Themes never mix token fragments.
 
@@ -271,13 +271,13 @@ The Dithered style uses an 8px base corner, 6px controls, 12px cards, and 12px p
 
 Dither is OpenPost's signature and the one texture across the product. Never remove it from the surfaces below without an explicit brand decision.
 
-The Dithered style applies it to focal, primary, and ordinary buttons, chart fills, progress, skeletons, empty-state halos, and brand moments. Ordinary buttons keep their outline and surface fill, so the texture reads as a soft edge rather than a disabled state. Quiet buttons and tool buttons inside editors stay plain. The Orange focal accent is `oklch(0.5 0.165 45)` in light and `oklch(0.72 0.155 45)` in dark, which keeps text at 4.5:1 over the texture.
+The Dithered style applies it to focal and primary buttons, chart fills, progress, skeletons, empty-state halos, and brand moments. In the app, ordinary buttons rest plain and show the texture on hover and press, and `--dither-button-start` in `apps/web/src/routes/layout.css` keeps every button ramp under its label. Marketing, docs, and native keep the texture on ordinary buttons. Quiet buttons and tool buttons inside editors stay plain. The Orange focal accent is `oklch(0.5 0.165 45)` in light and `oklch(0.72 0.155 45)` in dark, which keeps text at 4.5:1 over the texture.
 
 Ordered Bayer textures sit behind button labels, along card bottoms, inside chart bars, and over shared skeletons and progress fills. Text, focus rings, and chart value boundaries stay solid. Charts retain semantic series colors, labels, and keyboard interaction. Forced-colors mode removes visible decoration. Native clients use the same palette and shape tokens with the shared Bayer renderer.
 
 Use one dither motif per focal area. The homepage has one, where its landscape dissolves into the page. Account screens use rings around the OpenPost mark, and What’s New uses a sunset over a perspective grid. Keep decoration clear of labels and custom logos. On working surfaces, use texture to show state, such as a file entering the upload area. Use static masks when motion adds no information.
 
-Shared empty states place a static dithered halo in a 120px by 64px symbol area behind a solid 40px icon tile. The field is decorative and hidden from assistive technology. Progress meters use the theme's small corner radius, while loading previews use the real Skeleton and ProgressMeter components. Existing reduced-motion behavior stays intact.
+Shared empty states place a static dithered halo in a 176px by 88px symbol area (120px by 64px at `sm`) behind a 44px icon tile. The field is decorative and hidden from assistive technology. Progress meters use the theme's small corner radius, while loading previews use the real Skeleton and ProgressMeter components. Existing reduced-motion behavior stays intact.
 
 `@openpost/dither` owns the Bayer thresholds, native-resolution SVG masks, and DOM lifecycle for Svelte and React. Every surface uses 2 CSS pixel cells. Buttons raise density on hover, keyboard focus, and press while keeping their two colors fixed; animation stops when settled and snaps with reduced motion. Preserve the Dither Kit source attribution in the package `NOTICE.md`. Marketing panels and the documentation app link share this renderer while retaining their palettes. Native filled actions and icon buttons use the DOM-free `@openpost/dither/paint` renderer, with 2-point Bayer cells, 160ms interaction transitions, and no idle animation. Native material endpoints stay between 1.18:1 and 1.8:1, with labels at 4.5:1 across rest and press.
 
@@ -326,7 +326,7 @@ The marketing desktop header uses the shared Shadcn-svelte `NavigationMenu` for 
 
 ### Shared Page Chrome
 
-Authenticated routes use `PageContainer`, `PageHeader`, `SectionHeader`, and content-shaped `PageLoading` recipes. Page titles equal their navigation label, and descriptions appear only to report state. Tabs have one idiom: shared `Tabs` for in-page views and `PageTabs` for route tabs, both on the theme recipe and on their own full-width row. A segmented switch is only for two or three representations of the same data, such as List, Grid, and Calendar. `Disclosure` owns expandable sections. Refresh is icon-only with a tooltip. `InlineNotice` replaces content that could not load or sits with its own form; every other message, including failed refreshes and connection state, is a toast, so nothing pushes the page down. Empty, notice, toast, error, and destructive-confirmation states use the shared primitives so hierarchy and feedback do not drift between routes.
+Authenticated routes use `PageContainer`, `PageHeader`, `SectionHeader`, and content-shaped `PageLoading` recipes. Page titles equal their navigation label, and descriptions appear only to report state. Tabs have one idiom: shared `Tabs` for in-page views and `PageTabs` for route tabs, both on the theme recipe and on one full-width row that search and filters may join. A segmented switch is only for two or three representations of the same data, such as List, Grid, and Calendar. `Disclosure` owns expandable sections. Refresh is icon-only with a tooltip. `InlineNotice` replaces content that could not load or sits with its own form; every other message, including failed refreshes and connection state, is a toast, so nothing pushes the page down. Empty, notice, toast, error, and destructive-confirmation states use the shared primitives so hierarchy and feedback do not drift between routes.
 
 ### Recovery states
 
@@ -354,7 +354,7 @@ Use the shared recovery layout and semantic action roles across framework and st
 
 Documentation uses neutral white and charcoal reading surfaces with muted blue links. Orange stays in the product mark.
 
-App page titles use the theme’s typeface, weight, and tracking with `data-app-title`, capped at 1.25rem and a 1.4 line height. List and Calendar share the Posts header and view switch in page navigation. Narrow Calendar layouts keep a compact month or week date picker with the selected day's posts below it; List owns status tabs, search, and recovery. Calendar's secondary workspace, platform, and status filters sit behind Filters. Public profiles use the viewer’s saved Workspace theme after direct navigation or reload, and Calm for anonymous visits. Activity intensity derives from the active primary color.
+App page titles use the theme’s typeface, weight, and tracking with `data-app-title`, at 1.5rem and a 1.25 line height, without an icon. List and Calendar share the Posts header and view switch in page navigation. Narrow Calendar layouts keep a compact month or week date picker with the selected day's posts below it; List owns status tabs, search, and recovery. Calendar's secondary workspace, platform, and status filters sit behind Filters. Public profiles use the viewer’s saved Workspace theme after direct navigation or reload, and Calm for anonymous visits. Activity intensity derives from the active primary color.
 
 ### Social sharing images
 

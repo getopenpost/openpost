@@ -8,6 +8,7 @@ export interface SurfaceOptions extends Pick<GradientOptions, "direction" | "kin
 export function ditherSurface(node: HTMLElement | SVGElement, initial: SurfaceOptions = {}) {
   let options = initial;
   let length = 0;
+  let start = 0.15;
   let intensity = 0;
   let target = 0;
   let frame = 0;
@@ -20,7 +21,7 @@ export function ditherSurface(node: HTMLElement | SVGElement, initial: SurfaceOp
   const disabled = () => node.matches(':disabled, [aria-disabled="true"]');
   const paint = () => {
     if (!length) return;
-    node.style.setProperty("--dither-mask", gradientMask({ ...options, length, intensity }));
+    node.style.setProperty("--dither-mask", gradientMask({ ...options, length, intensity, start }));
   };
   const tick = (time: number) => {
     const elapsed = previousTime ? Math.min(time - previousTime, 64) : 16;
@@ -57,6 +58,10 @@ export function ditherSurface(node: HTMLElement | SVGElement, initial: SurfaceOp
     const horizontal = options.direction === "left" || options.direction === "right";
     length = Math.ceil(horizontal ? box.width : box.height);
     const extent = Math.ceil(length / DITHER_CELL_SIZE) * DITHER_CELL_SIZE;
+    if (options.kind === "button") {
+      const authored = parseFloat(getComputedStyle(node).getPropertyValue("--dither-button-start"));
+      start = authored >= 0 && authored < 0.85 ? authored : 0.15;
+    }
     const transform =
       node instanceof SVGGraphicsElement && node.ownerSVGElement ? node.getScreenCTM() : null;
     const scaleX = transform ? Math.hypot(transform.a, transform.b) || 1 : 1;

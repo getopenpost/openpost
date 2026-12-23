@@ -12,6 +12,8 @@
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { filterChip } from '#lib/components/filter-chip.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import ItemList from '#lib/components/item-list.svelte';
+	import ItemRow from '#lib/components/item-row.svelte';
 	import ListSearch from '#lib/components/list-search.svelte';
 	import ObjectMenuEntries, {
 		type ObjectMenuEntry
@@ -247,6 +249,20 @@
 		{/if}
 	{/snippet}
 	{#snippet navigation()}<LinksNavigation active="links" />{/snippet}
+	{#snippet tools()}
+		{#if library && hasLinks}
+			<ListSearch
+				class="w-full min-w-0 @3xl:w-72"
+				label={m.links_search()}
+				bind:value={search}
+				onclear={() => {
+					search = '';
+					show('', 0);
+				}}
+				clearLabel={m.posts_clear_search()}
+			/>
+		{/if}
+	{/snippet}
 
 	{#if query.isError}
 		<InlineNotice
@@ -264,7 +280,7 @@
 
 	{#if library}
 		{#if hasLinks}
-			<div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+			<div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 				<div
 					class="flex min-w-0 flex-wrap items-center gap-1.5"
 					role="group"
@@ -280,100 +296,100 @@
 						>
 					{/each}
 				</div>
-				<ListSearch
-					class="min-w-0 flex-1 basis-64"
-					label={m.links_search()}
-					bind:value={search}
-					onclear={() => {
-						search = '';
-						show('', 0);
-					}}
-					clearLabel={m.posts_clear_search()}
-				/>
-				{#if library.limit > 0}
-					<p class="text-sm text-muted-foreground tabular-nums">
-						{m.links_usage({
-							used: formatClicks(library.used),
-							limit: formatClicks(library.limit)
-						})}
+				{#if library.links.length}
+					<p class="ms-auto text-xs text-muted-foreground" aria-hidden="true">
+						{m.links_clicks_window()}
 					</p>
 				{/if}
 			</div>
-			<p class="flex justify-end py-2 text-xs text-muted-foreground" aria-hidden="true">
-				{m.links_clicks_window()}
-			</p>
-			<ul class="divide-y border-y" aria-busy={query.isPlaceholderData} data-testid="link-library">
-				{#each library.links as link (link.id)}
-					{@const stateLabel = linkStateLabel(link)}
-					<li class="flex items-center gap-2 py-2.5 sm:gap-3" aria-busy={changing === link.id}>
-						<a
-							class="flex min-w-0 flex-1 items-center gap-3 rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+			{#if library.links.length}
+				<ItemList aria-busy={query.isPlaceholderData} data-testid="link-library">
+					{#each library.links as link (link.id)}
+						{@const stateLabel = linkStateLabel(link)}
+						<ItemRow
 							href={resolveAppPath(`/analytics/links/${link.id}`)}
+							busy={changing === link.id}
 						>
-							<span class="min-w-0 flex-1">
-								<span class="flex min-w-0 items-center gap-2">
-									<span
-										class={['truncate text-sm font-medium', stateLabel && 'text-muted-foreground']}
-										><bdi>{link.title || shortLabel(link)}</bdi></span
-									>
-									{#if stateLabel}<Badge>{stateLabel}</Badge>{/if}
-									{#if view === 'all' && link.origin === 'post'}<Badge>{m.common_post()}</Badge
-										>{/if}
-								</span>
-								<span class="mt-0.5 block truncate text-xs text-muted-foreground">
-									<bdi>{link.title ? shortLabel(link) : destinationLabel(link.destination)}</bdi>
-									{#if link.campaign}· <bdi>{link.campaign}</bdi>{/if}
-									{#if link.tags.length}
-										<span class="hidden sm:inline">· <bdi>{link.tags.join(', ')}</bdi></span>
-									{/if}
-								</span>
-							</span>
-							<span
-								class="min-w-[4ch] shrink-0 text-end text-sm font-medium tabular-nums"
-								aria-label={m.links_clicks_in_window({ count: formatClicks(link.clicks) })}
-								>{formatClicks(link.clicks)}</span
-							>
-						</a>
-						<CopyButton
-							class="shrink-0"
-							value={link.short_url}
-							scopeKey={link.id}
-							errorMessage={m.interaction_copy_failed()}
-							variant="outline"
-							size="sm"
-						/>
-						<OverflowMenu label={m.common_actions_for({ name: shortLabel(link) })}>
-							{#snippet items()}
-								<ObjectMenuEntries
-									kind="dropdown"
-									entries={linkMenuEntries(link, {
-										canEdit,
-										busy: changing === link.id,
-										onEdit: () => edit(link),
-										onQR: () => {
-											qrLink = link;
-											qrOpen = true;
-										},
-										onStatus: (status) => void setStatus(link, status)
-									})}
+							{#snippet title()}
+								<span class={['truncate', stateLabel && 'text-muted-foreground']}
+									><bdi>{link.title || shortLabel(link)}</bdi></span
+								>
+								{#if stateLabel}<Badge>{stateLabel}</Badge>{/if}
+								{#if view === 'all' && link.origin === 'post'}<Badge>{m.common_post()}</Badge>{/if}
+							{/snippet}
+							{#snippet detail()}
+								<bdi>{link.title ? shortLabel(link) : destinationLabel(link.destination)}</bdi>
+								{#if link.campaign}· <bdi>{link.campaign}</bdi>{/if}
+								{#if link.tags.length}
+									<span class="hidden sm:inline">· <bdi>{link.tags.join(', ')}</bdi></span>
+								{/if}
+							{/snippet}
+							{#snippet actions()}
+								<CopyButton
+									value={link.short_url}
+									scopeKey={link.id}
+									errorMessage={m.interaction_copy_failed()}
+									variant="outline"
+									size="sm"
+									compact
 								/>
 							{/snippet}
-						</OverflowMenu>
-					</li>
-				{:else}
-					<li class="py-10 text-center text-sm text-muted-foreground">
-						{#if applied || offset}
-							{m.links_no_matches()}
-						{:else if view === 'post'}
-							<p class="font-medium text-foreground">{m.links_library_post_empty()}</p>
-							<p class="mt-1">{m.links_library_post_empty_body()}</p>
-						{:else}
-							<p class="font-medium text-foreground">{m.links_library_standalone_empty()}</p>
-							<p class="mt-1">{m.links_library_standalone_empty_body()}</p>
-						{/if}
-					</li>
-				{/each}
-			</ul>
+							{#snippet trailing()}
+								<span
+									class={['min-w-[5ch] text-end', link.clicks > 0 && 'font-medium text-foreground']}
+									aria-label={m.links_clicks_in_window({ count: formatClicks(link.clicks) })}
+									role="img">{formatClicks(link.clicks)}</span
+								>
+							{/snippet}
+							{#snippet menu()}
+								<OverflowMenu label={m.common_actions_for({ name: shortLabel(link) })}>
+									{#snippet items()}
+										<ObjectMenuEntries
+											kind="dropdown"
+											entries={linkMenuEntries(link, {
+												canEdit,
+												busy: changing === link.id,
+												onEdit: () => edit(link),
+												onQR: () => {
+													qrLink = link;
+													qrOpen = true;
+												},
+												onStatus: (status) => void setStatus(link, status)
+											})}
+										/>
+									{/snippet}
+								</OverflowMenu>
+							{/snippet}
+						</ItemRow>
+					{/each}
+				</ItemList>
+			{:else}
+				<div data-testid="link-library" aria-busy={query.isPlaceholderData}>
+					{#if applied || offset}
+						<EmptyState themeIconRole="search" title={m.links_no_matches()} />
+					{:else if view === 'post'}
+						<EmptyState
+							themeIconRole="link"
+							title={m.links_library_post_empty()}
+							description={m.links_library_post_empty_body()}
+						/>
+					{:else}
+						<EmptyState
+							themeIconRole="link"
+							title={m.links_library_standalone_empty()}
+							description={m.links_library_standalone_empty_body()}
+						/>
+					{/if}
+				</div>
+			{/if}
+			{#if library.limit > 0}
+				<p class="mt-4 text-xs text-muted-foreground tabular-nums">
+					{m.links_usage({
+						used: formatClicks(library.used),
+						limit: formatClicks(library.limit)
+					})}
+				</p>
+			{/if}
 			{#if library.total > PAGE_SIZE || offset > 0}
 				<nav class="mt-4 flex items-center justify-between gap-3" aria-label={m.links_pages()}>
 					<Button
@@ -401,6 +417,7 @@
 		{:else if !hasDomain}
 			<EmptyState
 				themeIconRole="link"
+				size="lg"
 				title={m.links_connect_domain()}
 				description={!library.cname
 					? m.links_domain_unavailable()
@@ -415,6 +432,7 @@
 		{:else}
 			<EmptyState
 				themeIconRole="link"
+				size="lg"
 				title={m.links_empty()}
 				description={m.links_empty_body()}
 				actionLabel={canEdit ? m.links_new() : undefined}

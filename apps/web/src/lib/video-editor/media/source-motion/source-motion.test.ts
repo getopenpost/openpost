@@ -214,7 +214,8 @@ describe('describing the motion of a source', () => {
 			start,
 			end,
 			settled: { start: start + 1, end: end - 1 },
-			pauses: []
+			pauses: [],
+			drift: []
 		});
 		expect(
 			joinShortParts(
@@ -304,22 +305,26 @@ describe('clips and empty stretches', () => {
 		end: 160,
 		settled: { start: 104, end: 155 },
 		pauses: [],
+		drift: driftIn(100, 160, () => 0.1),
 		...patch
 	});
+	function driftIn(start: number, end: number, amount: (time: number) => number) {
+		return Array.from({ length: end - start }, (_, offset) => ({
+			time: start + offset,
+			amount: amount(start + offset)
+		}));
+	}
 
-	it('starts a clip where the activity gets going', () => {
+	it('takes the clip where the activity is most the same', () => {
 		expect(clipIn(part(), 40)).toEqual({ start: 104, end: 144 });
-		// She stands ready for two seconds first.
-		expect(clipIn(part({ pauses: [{ start: 106, end: 108 }] }), 40)).toEqual({
-			start: 108,
-			end: 148
-		});
-		// A pause later on belongs to the exercise.
-		expect(clipIn(part({ pauses: [{ start: 120, end: 122 }] }), 40).start).toBe(104);
+		// She stands ready until 108, and slows down again from 151.
+		const drift = driftIn(100, 160, (time) => (time < 108 || time >= 151 ? 0.6 : 0.1));
+		expect(clipIn(part({ drift }), 40)).toEqual({ start: 108, end: 148 });
+		// Too long to avoid both: the one that takes the least of them.
+		expect(clipIn(part({ drift }), 45)).toEqual({ start: 106, end: 151 });
 	});
 
 	it('uses the seconds before settling only when the clip needs them', () => {
-		expect(clipIn(part({ pauses: [{ start: 106, end: 118 }] }), 40).start).toBe(104);
 		expect(clipIn(part(), 53)).toEqual({ start: 102, end: 155 });
 		expect(clipIn(part(), 58)).toEqual({ start: 100, end: 158 });
 		expect(clipIn(part(), 70)).toEqual({ start: 100, end: 160 });

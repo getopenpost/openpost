@@ -23,6 +23,16 @@ export interface SourcePart extends TimeRange {
 	settled: TimeRange;
 	/** Moments inside it where movement nearly stops. */
 	pauses: TimeRange[];
+	/** How different each sample is from the middle of the part: 0 is the same movement, 1 none of it. */
+	drift: Array<{ time: number; amount: number }>;
+}
+
+/** The middle of a piece and where it holds. Positions are sample indexes, `to` exclusive. */
+export interface SettledPiece {
+	from: number;
+	to: number;
+	/** One value per sample of the whole piece. */
+	drift: number[];
 }
 
 /** Movement on each side of a moment that is compared to find a change of activity. */
@@ -124,9 +134,10 @@ export class ActivitySplitter {
 	}
 
 	/** From the first to the last moment that looks like the middle of the piece. */
-	settle(from: number, to: number): [number, number] {
+	settle(from: number, to: number): SettledPiece {
 		const length = to - from;
-		if (length < this.samplesIn(MIN_SETTLE_SECONDS)) return [from, to];
+		if (length < this.samplesIn(MIN_SETTLE_SECONDS))
+			return { from, to, drift: Array.from({ length }, () => 0) };
 		const edge = Math.floor(length / 5);
 		const around = Array.from({ length }, (_, offset) =>
 			this.activity.of(from + offset - 3, from + offset + 4)
@@ -138,10 +149,8 @@ export class ActivitySplitter {
 			const limit = Math.max(least, middle * SETTLED_MARGIN);
 			return distances.map((distance) => distance < limit);
 		};
-		const sameActivity = within(
-			around.map((look) => activityDistance(look, usualActivity)),
-			SETTLED_ACTIVITY
-		);
+		const drift = around.map((look) => activityDistance(look, usualActivity));
+		const sameActivity = within(drift, SETTLED_ACTIVITY);
 		const samePicture = within(
 			around.map((_, offset) =>
 				pictureDistance(this.picture.of(from + offset - 1, from + offset + 2), usualPicture)
@@ -155,24 +164,30 @@ export class ActivitySplitter {
 				.slice(start, start + run)
 				.every((same, offset) => same && samePicture[start + offset])
 		);
-		return starts.length === 0 ? [from, to] : [from + starts[0]!, from + starts.at(-1)! + run];
+		return starts.length === 0
+			? { from, to, drift }
+			: { from: from + starts[0]!, to: from + starts.at(-1)! + run, drift };
 	}
 }
 
-/** Someone standing ready still stops moving; the exercise starts after it. */
-const READY_SECONDS = 5;
-
-/** A clip of `seconds` inside the part, from where the activity gets going. Shorter if the part is. */
+/**
+ * The clip of `seconds` where the activity is most the same, so standing ready and stopping fall
+ * outside when the part has room. A part that is too short gives all it has.
+ */
 export function clipIn(part: SourcePart, seconds: number): TimeRange {
 	const { settled } = part;
-	const ready = part.pauses.find(
-		(pause) => pause.end > settled.start && pause.start < settled.start + READY_SECONDS
-	);
-	const starts = [ready?.end ?? settled.start, settled.start];
 	// Too little time after settling: begin a little early rather than run into the end.
-	const start =
-		starts.find((candidate) => settled.end - candidate >= seconds) ??
-		Math.max(part.start, settled.end - seconds);
+	let start = Math.max(part.start, Math.min(settled.start, settled.end - seconds));
+	let least = Number.POSITIVE_INFINITY;
+	for (const { time } of part.drift) {
+		if (time < start || time + seconds > settled.end) continue;
+		const inside = part.drift.filter((at) => at.time >= time && at.time < time + seconds);
+		const drift = inside.reduce((sum, { amount }) => sum + amount, 0) / inside.length;
+		if (drift < least) {
+			least = drift;
+			start = time;
+		}
+	}
 	return { start, end: Math.min(part.end, start + seconds) };
 }
 
@@ -209,7 +224,8 @@ export function joinShortParts(parts: readonly SourcePart[], minSeconds: number)
 				start: last.part.start,
 				end: part.end,
 				settled: { start: last.part.settled.start, end: part.settled.end },
-				pauses: [...last.part.pauses, ...part.pauses]
+				pauses: [...last.part.pauses, ...part.pauses],
+				drift: [...last.part.drift, ...part.drift]
 			};
 		} else joined.push({ part, short });
 	}

@@ -164,13 +164,14 @@ export function describeMotion(
 		Math.min(MAX_LARGE_PERCENT, Math.max(MIN_LARGE_PERCENT, median(moving) * LARGE_OVER_STEADY));
 	const activities = new ActivitySplitter(steps, sampleSeconds);
 	const part = (kind: MotionKind, from: number, to: number): SourcePart => {
-		const [first, last] = kind === 'steady' ? activities.settle(from, to) : [from, to];
+		const piece = kind === 'steady' ? activities.settle(from, to) : { from, to, drift: [] };
 		return {
 			kind,
 			start: steps[from]!.start,
 			end: steps[to - 1]!.end,
-			settled: { start: steps[first]!.start, end: steps[last - 1]!.end },
-			pauses: kind === 'steady' ? pausesIn(steps.slice(from, to), floor) : []
+			settled: { start: steps[piece.from]!.start, end: steps[piece.to - 1]!.end },
+			pauses: kind === 'steady' ? pausesIn(steps.slice(from, to), floor) : [],
+			drift: piece.drift.map((amount, offset) => ({ time: steps[from + offset]!.start, amount }))
 		};
 	};
 	const parts = runsOf(classify(steps, sampleSeconds, stillBelow, largeFrom)).flatMap((run) => {

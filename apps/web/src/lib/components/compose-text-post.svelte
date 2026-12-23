@@ -171,6 +171,7 @@
 	} from './compose/required-destination-fields';
 	import { accountNeedsSegmentCopy } from './compose/segment-overrides';
 	import {
+		type LocalBlocker,
 		composerIssues,
 		isAccountSpecificIssue,
 		issueMatchesProvider,
@@ -967,20 +968,36 @@
 		}
 		return values;
 	});
-	const settingsDialogEmptyHint = $derived.by(() => {
-		if (!settingsAccount || settingsDialogFields.length || settingsDialogMedia.length) return '';
-		if (settingsAccount.publishing_backend === 'zernio') {
-			const requirement = mediaRequirement(settingsAccount);
+	const settingsDialogEmptyHint = $derived(
+		settingsAccount && !settingsDialogFields.length && !settingsDialogMedia.length
+			? settingsMediaHint(settingsAccount)
+			: ''
+	);
+	function settingsMediaHint(account: SocialAccount): string {
+		if (account.publishing_backend === 'zernio') {
+			const requirement = mediaRequirement(account);
 			return requirement ? mediaRequirementMessages[requirement]() : '';
 		}
 		return capabilityResolver.capabilityReadinessCurrent &&
-			getPlatformKey(settingsAccount.platform) === 'youtube' &&
-			capabilityResolver.resolvedCapabilities[settingsAccount.id]?.issues?.some(
+			getPlatformKey(account.platform) === 'youtube' &&
+			capabilityResolver.resolvedCapabilities[account.id]?.issues?.some(
 				(issue) => issue.code === 'media_required'
 			)
 			? m.compose_settings_add_video_hint({ all: m.compose_all() })
 			: '';
-	});
+	}
+	// Some networks have nothing to choose for a post. Their tab offers no settings.
+	function hasDestinationSettings(account: SocialAccount): boolean {
+		const hasMedia = activePost
+			? (getVariantMediaIds(account.id, activePost.key) ?? activePost.mediaIds).length > 0
+			: false;
+		return (
+			visibleSettings(account).some((setting) => setting.scope !== 'media_item' || hasMedia) ||
+			(accountUsesManualFormat(account) && destinationFormatOptions(account).length > 1) ||
+			Boolean(settingsMediaHint(account))
+		);
+	}
+
 	const localBlockers = $derived(globalFormBlockers());
 	const validationDestinations = $derived(
 		selectedAccounts.map((account) => ({
@@ -1082,7 +1099,7 @@
 	// Use the same readiness decision for the action and its explanation.
 	function deliveryState(operation: DeliveryOperation) {
 		if (!capabilityResolver.capabilityReadinessKnown) return { enabled: false, reasons: [] };
-		const reasons = [...localBlockers];
+		const reasons = localBlockers.map((blocker) => blocker.message);
 		let enabled = !hasPendingPasteMediaUploads && localBlockers.length === 0;
 		for (const { account, blockers } of deliveryAccounts) {
 			const readiness = accountReadiness(account, operation);
@@ -1991,24 +2008,25 @@
 		return '';
 	}
 
-	function globalFormBlockers(): string[] {
-		const blockers: string[] = [];
-		if (!selectedWorkspaceId) blockers.push(m.compose_choose_workspace_blocker());
-		if (selectedAccountIds.length === 0) blockers.push(m.compose_choose_account_blocker());
-		if (!hasContent) blockers.push(m.compose_please_enter_content());
+	function globalFormBlockers(): LocalBlocker[] {
+		const blockers: LocalBlocker[] = [];
+		if (!selectedWorkspaceId) blockers.push({ message: m.compose_choose_workspace_blocker() });
+		if (selectedAccountIds.length === 0)
+			blockers.push({ message: m.compose_choose_account_blocker(), place: 'accounts' });
+		if (!hasContent) blockers.push({ message: m.compose_please_enter_content(), place: 'text' });
 		if (
 			isThread &&
 			posts.filter((post) => post.content.trim() || post.mediaIds.length > 0 || post.poll).length <
 				2
 		) {
-			blockers.push(m.compose_thread_minimum());
+			blockers.push({ message: m.compose_thread_minimum(), place: 'text' });
 		}
 		const pasteUploadIssue = composerMedia.pasteMediaUploadIssue();
-		if (pasteUploadIssue) blockers.push(pasteUploadIssue);
+		if (pasteUploadIssue) blockers.push({ message: pasteUploadIssue });
 		if (capabilityResolver.capabilityResolveError)
-			blockers.push(capabilityResolver.capabilityResolveError);
-		if (composerMedia.fittingImageId) blockers.push(m.common_preparing_image());
-		return uniqueIssueMessages(blockers);
+			blockers.push({ message: capabilityResolver.capabilityResolveError });
+		if (composerMedia.fittingImageId) blockers.push({ message: m.common_preparing_image() });
+		return blockers;
 	}
 
 	function accountBlockers(
@@ -2280,6 +2298,12 @@
 			target = document.getElementById(`post-textarea-${postIndex}`);
 		} else if (account) {
 			target = document.getElementById(`composer-destination-${account.id}`);
+		} else if (issue.place === 'accounts') {
+			target = document.querySelector<HTMLElement>('[data-testid="composer-account-control"]');
+			target?.click();
+			return;
+		} else if (issue.place === 'text') {
+			target = document.getElementById(`post-textarea-${activePostIndex}`);
 		}
 		focusIssueTarget(target);
 	}
@@ -5927,8 +5951,9 @@
 									multiAccount={selectedAccounts.length > 1}
 									onPreview={() => showPreview(activeVariantAccount!)}
 									onUseOriginalImage={composerMedia.restoreOriginalImage}
-									onSettings={() =>
-										capabilityResolver.openDestinationSettings(activeVariantAccount!)}
+									onSettings={hasDestinationSettings(activeVariantAccount)
+										? () => capabilityResolver.openDestinationSettings(activeVariantAccount!)
+										: undefined}
 									onResetField={(field) => resetNativeField(activeVariantAccount!, field)}
 									onToggleSync={() => {
 										const account = activeVariantAccount!;

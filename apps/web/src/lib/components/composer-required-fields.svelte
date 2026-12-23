@@ -10,7 +10,7 @@
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import { destinationAccountLabel as accountContextLabel } from './account-presentation';
 	import { m } from '#lib/paraglide/messages.js';
-	import { settingLabel, staticAudienceLabel } from '#lib/setting-label.ts';
+	import { optionLabel, settingLabel } from '#lib/setting-label.ts';
 	import type { ComposerSettings, ComposerSettingValue } from '#lib/components/compose/modes.ts';
 	import {
 		activeRequiredDestinationFields,
@@ -104,7 +104,7 @@
 		}
 		return (setting.options ?? []).map((option) => ({
 			value: option,
-			label: staticAudienceLabel(setting, option) ?? option
+			label: optionLabel(setting, option)
 		}));
 	}
 </script>
@@ -187,7 +187,7 @@
 								<AppSelect
 									value={valueAsString(account.id, setting.key)}
 									options={optionsFor(account.id, setting)}
-									placeholder={m.compose_choose_value({ field: settingLabel(setting) })}
+									placeholder={m.preview_choose_one()}
 									ariaLabel={label}
 									class={controlClass}
 									disabled={setting.control === 'remote_picker' &&

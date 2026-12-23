@@ -4,19 +4,19 @@
 	import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
-	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as Panel from '@openpost/ui/components/panel';
 	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import { countPlatformText, YOUTUBE_DESCRIPTION_MAX_BYTES } from '@openpost/platform-text';
 	import AppSelect from './app-select.svelte';
 	import DestinationOptionCombobox from './destination-option-combobox.svelte';
-	import SocialAccountIdentity from './social-account-identity.svelte';
+	import SocialAccountAvatar from './social-account-avatar.svelte';
 	import { destinationPlatformName } from './account-presentation';
 	import { formatSocialAccountName } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import InlineNotice from './inline-notice.svelte';
 	import SocialSetDefaultFormat from './social-set-default-format.svelte';
 	import YoutubeLanguages from './compose/youtube-languages.svelte';
@@ -28,8 +28,11 @@
 	} from './video-cover-frame-picker.svelte';
 	import type { ComposerSettingValue } from '#lib/components/compose/modes.ts';
 	import { requiredFieldIsMissing } from './compose/required-destination-fields';
-	import { settingLabel, staticAudienceLabel } from '#lib/setting-label.ts';
-	import { showToast } from '#lib/toast.ts';
+	import { optionLabel, settingLabel } from '#lib/setting-label.ts';
+	import { loadWorkspaceSocialSets } from '#lib/api/performance-cache.ts';
+	import { parseComposerSettingsRecord } from './compose/publication-codec';
+	import { splitSettings } from './compose/setting-priority';
+	import SettingSwitch from './setting-switch.svelte';
 	import DiscordEmbedEditor from './discord-embed-editor.svelte';
 	import type { TextCardResult } from '#lib/text-cards.ts';
 	import { textCardDefaultsFrom } from '#lib/text-cards.ts';
@@ -176,6 +179,7 @@
 						setting.group === group &&
 						dependenciesMet(setting, values) &&
 						parentAllows(setting) &&
+						hasCoverSource(setting) &&
 						(!setting.legacy || hasVisibleValue(setting, values)) &&
 						(!setting.unavailable_reason ||
 							isAlwaysRequired(setting) ||
@@ -261,6 +265,14 @@
 		}
 	}
 
+	// A cover comes from the attached media, so there is nothing to choose before it is there.
+	function hasCoverSource(setting: SettingDefinition): boolean {
+		if (setting.required || hasVisibleValue(setting, values)) return true;
+		const control = controlFor(setting);
+		if (control === 'cover_frame') return Boolean(videoMediaItem);
+		return control !== 'cover_index' || mediaItems.length > 0;
+	}
+
 	function dependenciesMet(setting: SettingDefinition, scopedValues: DestinationSettings): boolean {
 		return conditionsMet(setting.dependencies, scopedValues);
 	}
@@ -292,6 +304,93 @@
 	}
 
 	const visibleSettings = $derived(groupedSettings.flatMap((entry) => entry.settings));
+
+	// Placement follows the values the panel opened with, so a field never moves while it is edited.
+	let openingValues = $state.raw<DestinationSettings>({});
+	let openingMediaValues = $state.raw<Record<string, DestinationSettings>>({});
+	let moreOpen = $state(false);
+	const split = $derived(
+		splitSettings(visibleSettings, settings, (setting) => hasVisibleValue(setting, openingValues))
+	);
+	const moreSettings = $derived(split.more);
+	let openedFor = '';
+	$effect.pre(() => {
+		// A refreshed account or a saved value is not a new opening.
+		const opening = open ? (account?.id ?? 'none') : '';
+		if (opening === openedFor) return;
+		openedFor = opening;
+		if (!opening) return;
+		untrack(() => {
+			openingValues = $state.snapshot(values);
+			openingMediaValues = $state.snapshot(mediaValues);
+			moreOpen = moreSettings.some((setting) => setting.key === initialSetting);
+		});
+	});
+	const moreGroups = $derived(
+		groupedSettings
+			.map((entry) => ({
+				...entry,
+				settings: entry.settings.filter((setting) => moreSettings.includes(setting))
+			}))
+			.filter((entry) => entry.settings.length > 0)
+	);
+	const hasMediaSettings = $derived(
+		mediaSettings.length > 0 && mediaItems.length > 0 && Boolean(onMediaChange)
+	);
+	// Settings for single files repeat for each of them, so they wait too unless the post uses them.
+	const mediaInMore = $derived(
+		hasMediaSettings &&
+			split.shown.length > 0 &&
+			!mediaSettings.some(
+				(setting) =>
+					isAlwaysRequired(setting) ||
+					mediaItems.some((item) => hasVisibleValue(setting, openingMediaValues[item.id] ?? {}))
+			)
+	);
+	const moreSummary = $derived(
+		[
+			...new Set([
+				...moreSettings.filter((setting) => !setting.parent).map(settingLabel),
+				...(mediaInMore ? mediaSettings.map(settingLabel) : [])
+			])
+		].join(', ')
+	);
+
+	// Values this post started with, copied from the active Social Set.
+	let setDefaults = $state.raw<{ name: string; values: DestinationSettings }>();
+	$effect(() => {
+		const target = socialSet;
+		const accountId = account?.id;
+		setDefaults = undefined;
+		if (!open || !target || !accountId) return;
+		let current = true;
+		void loadWorkspaceSocialSets(target.workspaceId)
+			.then((sets) => {
+				const set = sets.find((candidate) => candidate.id === target.id);
+				const membership = set?.accounts?.find((item) => item.social_account_id === accountId);
+				if (!current || !set || !membership) return;
+				setDefaults = {
+					name: set.name,
+					values: {
+						...parseComposerSettingsRecord(membership.default_settings ?? {}),
+						...parseComposerSettingsRecord(membership.default_segment_settings ?? {})
+					}
+				};
+			})
+			// The labels are a courtesy; the settings work without them.
+			.catch(() => undefined);
+		return () => (current = false);
+	});
+
+	function setDefault(setting: SettingDefinition): ComposerSettingValue | undefined {
+		const value = setDefaults?.values[setting.key];
+		return value === null || value === '' ? undefined : value;
+	}
+
+	function isMissing(setting: SettingDefinition): boolean {
+		if (!setting.required || setting.type === 'boolean') return false;
+		return requiredFieldIsMissing(setting, values);
+	}
 	const visibleSettingNotices = $derived(visibleNotices(notices, 'setting', values));
 
 	function noticesAfter(key: string): SettingNotice[] {
@@ -373,7 +472,9 @@
 					]
 				: [];
 		return [
-			...(setting.required || defaultOption ? [] : [{ value: '__none__', label: m.common_none() }]),
+			...(setting.required || defaultOption
+				? []
+				: [{ value: '__none__', label: m.common_not_specified() }]),
 			...unavailableSaved,
 			...withOptionRules(
 				setting,
@@ -383,27 +484,6 @@
 				}))
 			)
 		];
-	}
-
-	function optionLabel(setting: SettingDefinition, option: string): string {
-		const audience = staticAudienceLabel(setting, option);
-		if (audience) return audience;
-		if (setting.key === 'mention_policy') {
-			if (option === 'none') return m.compose_setting_mention_none();
-			if (option === 'everyone') return m.compose_setting_mention_everyone();
-			return m.compose_setting_mention_selected();
-		}
-		if (setting.key === 'graduation_strategy' && option === 'SS_PERFORMANCE') {
-			return m.compose_setting_graduation_performance();
-		}
-		if (setting.key === 'license' && option === 'creativeCommon') {
-			return m.compose_setting_license_creative_commons();
-		}
-		const words = option
-			.replace(/([a-z])([A-Z])/g, '$1 $2')
-			.replaceAll('_', ' ')
-			.toLowerCase();
-		return words.charAt(0).toUpperCase() + words.slice(1);
 	}
 
 	function selectedChoices(key: string, scopedValues = values): string[] {
@@ -450,10 +530,7 @@
 				: visibleSettings.find((setting) => requiresAnyOfUnmet(setting, values));
 			if (unmet) {
 				// The inline message under the group already explains the rule.
-				showToast(requiresMessage(unmet), 'error', { position: 'top-right' });
-				requestAnimationFrame(() =>
-					document.getElementById(`destination-setting-${unmet.key}`)?.focus()
-				);
+				revealSetting(unmet.key);
 				return;
 			}
 			if (!missing) {
@@ -477,14 +554,15 @@
 				validationMessage += ` ${m.compose_no_provider_options({ setting: settingLabel(missing) })}`;
 			}
 		}
-		showToast(validationMessage, 'error', { position: 'top-right' });
+		revealSetting(validationKey);
+	}
+
+	function revealSetting(key: string): void {
+		if (moreSettings.some((setting) => setting.key === key)) moreOpen = true;
 		requestAnimationFrame(() => {
-			const target = document.getElementById(
-				validationKey === '__format__'
-					? 'destination-format'
-					: `destination-setting-${validationKey}`
-			);
-			target?.focus();
+			document
+				.getElementById(key === '__format__' ? 'destination-format' : `destination-setting-${key}`)
+				?.focus();
 		});
 	}
 
@@ -502,6 +580,17 @@
 			validationMessage = '';
 		}
 	});
+
+	/** Short answers sit beside their label; anything written or picked from pictures gets the width. */
+	function isRow(setting: SettingDefinition): boolean {
+		const control = controlFor(setting);
+		if (setting.unavailable_reason || setting.type === 'textarea') return false;
+		if (['cover_index', 'optional_boolean'].includes(control)) return true;
+		if (control === 'remote_picker') return !isMultipleRemotePicker(setting);
+		return setting.type === 'select' || setting.type === 'number' || control === 'language'
+			? !['cover_frame', 'chips'].includes(control)
+			: false;
+	}
 
 	function inputType(setting: SettingDefinition): 'number' | 'url' | 'text' {
 		if (setting.type === 'number') return 'number';
@@ -570,8 +659,626 @@
 	});
 </script>
 
-<Dialog.Root bind:open>
-	<Dialog.Content
+{#snippet settingName(setting: SettingDefinition)}
+	{@const control = controlFor(setting)}
+	{@const inherited = setDefault(setting)}
+	{@const fromSet = inherited !== undefined && valueAsString(setting.key) === String(inherited)}
+	<div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+		{#if control === 'cover_frame' || control === 'structured_editor'}
+			<p class="text-sm font-medium">{settingLabel(setting)}</p>
+		{:else}
+			<label class="text-sm font-medium" for="destination-setting-{setting.key}">
+				{settingLabel(setting)}
+			</label>
+		{/if}
+		{#if isMissing(setting)}
+			<span class="text-xs text-destructive">{m.settings_sso_mode_required()}</span>
+		{:else if fromSet && setDefaults}
+			<span class="text-xs text-muted-foreground">
+				{m.compose_setting_from_set({ set: setDefaults.name })}
+			</span>
+		{:else if inherited !== undefined}
+			<Button
+				type="button"
+				variant="link"
+				size="sm"
+				class="h-auto p-0 text-xs text-muted-foreground [@media(pointer:coarse)]:min-h-11"
+				aria-label={m.editor_control_reset({ name: settingLabel(setting) })}
+				onclick={() => onChange(setting.key, inherited)}
+			>
+				{m.common_reset()}
+			</Button>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet settingField(setting: SettingDefinition)}
+	{@const remoteOptions = dynamicOptions(setting)}
+	{@const control = controlFor(setting)}
+	{@const row = isRow(setting)}
+	<div
+		class={[
+			setting.parent && 'ms-6',
+			row &&
+				'grid items-center gap-x-4 gap-y-1.5 min-[22rem]:grid-cols-[minmax(0,1fr)_minmax(0,13rem)] [&>p]:col-span-full'
+		]}
+	>
+		{#if setting.unavailable_reason}
+			<p
+				id="destination-setting-{setting.key}"
+				tabindex="-1"
+				class="text-sm font-medium text-foreground"
+			>
+				{settingLabel(setting)}
+			</p>
+			<p class="mt-1 text-xs text-muted-foreground">
+				{setting.unavailable_reason}
+			</p>
+			{#if setting.key === 'privacy_level' && account?.publishing_backend === 'zernio' && onRetry}
+				<Button
+					type="button"
+					class="mt-2"
+					variant="outline"
+					size="sm"
+					onclick={onRetry}
+					disabled={optionsLoading}
+				>
+					<ThemeIcon role="refresh" class="size-3.5" />
+					{m.common_retry()}
+				</Button>
+			{/if}
+			{#if hasVisibleValue(setting, values)}
+				<code class="mt-2 block rounded-md bg-muted px-2 py-1 text-xs break-all">
+					{valueAsString(setting.key)}
+				</code>
+			{/if}
+		{:else if control === 'optional_boolean'}
+			{@render settingName(setting)}
+			<AppSelect
+				id="destination-setting-{setting.key}"
+				ariaLabel={settingLabel(setting)}
+				class="h-9 w-full [@media(pointer:coarse)]:h-11"
+				value={valueAsString(setting.key) || 'inherit'}
+				options={[
+					{ value: 'inherit', label: m.common_not_specified() },
+					{ value: 'true', label: m.common_yes() },
+					{ value: 'false', label: m.common_no() }
+				]}
+				onValueChange={(value) =>
+					onChange(setting.key, value === 'inherit' ? null : value === 'true')}
+			/>
+		{:else if setting.type === 'boolean'}
+			{@const blocked = settingIsDisabled(setting, values)}
+			{#if setting.required}
+				<label class="flex min-h-11 items-center gap-3 text-sm">
+					<Checkbox
+						id="destination-setting-{setting.key}"
+						class="size-5"
+						checked={booleanOn(setting.key)}
+						disabled={blocked && !booleanOn(setting.key)}
+						aria-describedby={blocked ? `destination-setting-${setting.key}-disabled` : undefined}
+						onCheckedChange={(checked) => changeBoolean(setting, checked)}
+					/>
+					<span>{settingLabel(setting)}</span>
+				</label>
+			{:else}
+				<SettingSwitch
+					id="destination-setting-{setting.key}"
+					class="min-h-9 py-1"
+					label={settingLabel(setting)}
+					checked={booleanOn(setting.key)}
+					disabled={blocked && !booleanOn(setting.key)}
+					control={blocked
+						? { 'aria-describedby': `destination-setting-${setting.key}-disabled` }
+						: undefined}
+					onCheckedChange={(checked) => changeBoolean(setting, checked)}
+				/>
+			{/if}
+			{#if blocked}
+				<p
+					id="destination-setting-{setting.key}-disabled"
+					class="mt-1 text-xs text-muted-foreground"
+				>
+					{settingDisabledReason(setting, values) || m.compose_setting_blocked()}
+				</p>
+			{/if}
+		{:else}
+			{@render settingName(setting)}
+
+			{#if control === 'poll'}
+				<div class="mt-2">
+					<PollBuilder
+						id="destination-setting-{setting.key}"
+						value={valueAsString(setting.key)}
+						constraints={setting.constraints}
+						onChange={(value) => onChange(setting.key, value)}
+					/>
+				</div>
+			{:else if setting.key === 'localizations' || setting.key === 'caption_tracks'}
+				{#key account?.id}
+					<YoutubeLanguages
+						field={setting.key}
+						{values}
+						{onChange}
+						{onCaptionUpload}
+						onUploading={(active) => (uploadingSettingKey = active ? setting.key : '')}
+					/>
+				{/key}
+			{:else if control === 'structured_editor' && setting.key === 'embed'}
+				<DiscordEmbedEditor
+					id="destination-setting-{setting.key}"
+					value={valueAsString(setting.key)}
+					onChange={(value) => onChange(setting.key, value)}
+				/>
+			{:else if control === 'cover_index'}
+				{#if mediaItems.length > 0}
+					<AppSelect
+						id="destination-setting-{setting.key}"
+						value={valueAsString(setting.key) || '__none__'}
+						ariaLabel={settingLabel(setting)}
+						options={[
+							{ value: '__none__', label: m.common_none() },
+							...mediaItems.map((item, index) => ({
+								value: String(index),
+								label: item.label
+							}))
+						]}
+						onValueChange={(value) =>
+							onChange(setting.key, value === '__none__' ? '' : Number(value))}
+						class="h-9 w-full [@media(pointer:coarse)]:h-11"
+					/>
+				{:else}
+					<p class="mt-1 text-xs text-muted-foreground">{m.compose_add_media()}</p>
+				{/if}
+			{:else if control === 'remote_picker'}
+				<div class={row ? 'min-w-0' : 'mt-1.5'}>
+					{#if isMultipleRemotePicker(setting) && selectedChoices(setting.key).length > 0}
+						<div class="mb-2 flex flex-wrap gap-2">
+							{#each selectedChoices(setting.key) as selected (selected)}
+								{@const selectedLabel =
+									(optionGroups[setting.options_source ?? ''] ?? []).find(
+										(option) => option.value === selected
+									)?.label ?? selected}
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									class="min-h-11"
+									aria-label={m.compose_remove_tag({ tag: selectedLabel })}
+									onclick={() => removeRemoteChoice(setting, selected)}
+								>
+									{selectedLabel}
+									<ThemeIcon role="remove" class="ms-1 size-3" />
+								</Button>
+							{/each}
+						</div>
+					{/if}
+					<DestinationOptionCombobox
+						id="destination-setting-{setting.key}"
+						value={isMultipleRemotePicker(setting)
+							? ''
+							: valueAsString(setting.key) || (setting.required ? '' : '__none__')}
+						label={settingLabel(setting)}
+						placeholder={m.preview_choose_one()}
+						searchPlaceholder={m.compose_search_options()}
+						emptyLabel={m.compose_no_provider_options({
+							setting: settingLabel(setting)
+						})}
+						loadingLabel={m.compose_loading_provider_options()}
+						disabled={Boolean(setting.unavailable_reason)}
+						loading={optionsLoading}
+						onValueChange={(value) => changeRemotePicker(setting, value)}
+						onSearch={(search) => updateOptionSearch(setting, search)}
+						options={[
+							...(setting.required || isMultipleRemotePicker(setting)
+								? []
+								: [{ value: '__none__', label: m.common_none() }]),
+							...withOptionRules(
+								setting,
+								remoteOptions.map((option) => ({
+									value: option.value,
+									label: option.label
+								}))
+							)
+						]}
+						class="w-full"
+					/>
+					{#if setting.options_source && optionNextCursors[setting.options_source]}
+						<Button
+							class="mt-2 min-h-11 w-full"
+							variant="outline"
+							disabled={optionsLoading}
+							onclick={() => onOptionLoadMore?.(setting)}
+						>
+							{m.compose_load_more_provider_options()}
+						</Button>
+					{/if}
+				</div>
+			{:else if setting.type === 'select' && !setting.options?.length && !setting.options_source}
+				<p class="mt-1 text-xs text-muted-foreground">
+					{m.compose_no_provider_options({ setting: settingLabel(setting) })}
+				</p>
+			{:else if setting.type === 'select'}
+				{@const authoredSelectValue = valueAsString(setting.key)}
+				{@const defaultOption = defaultSelectOption(setting)}
+				{@const effectiveSelectValue =
+					authoredSelectValue || defaultOption || (setting.required ? '' : '__none__')}
+				<AppSelect
+					id="destination-setting-{setting.key}"
+					ariaLabel={settingLabel(setting)}
+					value={effectiveSelectValue}
+					placeholder={m.preview_choose_one()}
+					disabled={Boolean(setting.unavailable_reason)}
+					onValueChange={(value) => onChange(setting.key, value === '__none__' ? '' : value)}
+					options={selectOptionsFor(setting, authoredSelectValue)}
+					class="h-9 w-full [@media(pointer:coarse)]:h-11"
+				/>
+			{:else if control === 'chips' && setting.options?.length}
+				<div
+					class="mt-2 flex flex-wrap gap-x-4 gap-y-1"
+					role="group"
+					aria-label={settingLabel(setting)}
+				>
+					{#each setting.options as choice (choice)}
+						<label class="flex min-h-11 items-center gap-2 text-sm">
+							<Checkbox
+								checked={selectedChoices(setting.key).includes(choice)}
+								onCheckedChange={(checked) => toggleChoice(setting, choice, checked)}
+							/>
+							{optionLabel(setting, choice)}
+						</label>
+					{/each}
+				</div>
+			{:else if control === 'language' && (setting.key === 'language' || (setting.type === 'text' && ['default_language', 'caption_language'].includes(setting.key)))}
+				<Input
+					id="destination-setting-{setting.key}"
+					class="h-9 [@media(pointer:coarse)]:h-11"
+					value={valueAsString(setting.key)}
+					placeholder="en"
+					oninput={(event) => onChange(setting.key, event.currentTarget.value)}
+				/>
+			{:else if ['tags', 'language', 'user_picker', 'media_tags'].includes(control)}
+				{@const lookup =
+					setting.options_source === 'instagram_professional_accounts' && onOptionSearch}
+				<TagInput
+					id="destination-setting-{setting.key}"
+					value={valueAsString(setting.key)}
+					placeholder={lookup ? m.compose_instagram_lookup_placeholder() : undefined}
+					usernameLookup={lookup
+						? {
+								search: (query) => updateOptionSearch(setting, query),
+								match: remoteOptions[0],
+								loading: Boolean(searchTimers[setting.key]) || optionsLoading,
+								error: Boolean(optionsError)
+							}
+						: undefined}
+					onChange={(value) => onChange(setting.key, value)}
+				/>
+			{:else if control === 'cover_frame' && videoMediaItem}
+				{#key videoMediaItem.id}
+					<VideoCoverFramePicker
+						mediaId={videoMediaItem.id}
+						value={values[setting.key]}
+						mode="timestamp"
+						label={settingLabel(setting)}
+						onTimestampChange={(timestampMs) => onChange(setting.key, timestampMs)}
+					/>
+				{/key}
+			{:else if ['media_picker', 'captions_file'].includes(control) && onFileChange}
+				<Input
+					id="destination-setting-{setting.key}"
+					class="mt-1.5 h-9 file:me-3 [@media(pointer:coarse)]:h-11"
+					type="file"
+					accept={acceptsFor(setting)}
+					disabled={Boolean(uploadingSettingKey)}
+					onchange={(event) => {
+						const file = event.currentTarget.files?.[0];
+						if (file) void uploadSelectedFile(setting, file);
+						if (supportsGeneratedCover(setting)) event.currentTarget.value = '';
+					}}
+				/>
+				{#if uploadingSettingKey === setting.key}
+					<p class="mt-1 text-xs text-muted-foreground" aria-live="polite">
+						{m.compose_destination_file_uploading()}
+					</p>
+				{:else if uploadErrorBySetting[setting.key]}
+					<p class="mt-1 text-xs text-destructive" role="alert">
+						{uploadErrorBySetting[setting.key]}
+					</p>
+				{/if}
+				{#if setting.key === 'caption_media_id' && values.caption_media_id}
+					<Button
+						type="button"
+						class="min-h-11"
+						variant="ghost"
+						onclick={() => {
+							onChange('caption_media_id', '');
+						}}>{m.common_remove()}</Button
+					>
+				{/if}
+				{#if supportsGeneratedCover(setting)}
+					{#if account?.platform === 'facebook'}
+						<p class="mt-1 text-xs text-muted-foreground">
+							{m.compose_facebook_cover_hint()}
+						</p>
+					{/if}
+					{@const choices = coverImages.filter((item) =>
+						coverAccepted(setting, item.mimeType, item.size)
+					)}
+					{#if choices.length || values[setting.key]}
+						<div class="mt-2 flex flex-wrap items-center gap-2">
+							{#each choices as item, index (item.id)}
+								<Button
+									type="button"
+									class="size-14 min-h-14 overflow-hidden p-0 aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2"
+									variant="outline"
+									aria-pressed={item.id === values[setting.key]}
+									aria-label={m.compose_cover_from_post({ number: index + 1 })}
+									disabled={Boolean(uploadingSettingKey)}
+									onclick={() => chooseCover(setting.key, item.id)}
+								>
+									<img
+										src={getAuthenticatedMediaByID(item.id)}
+										class="size-full object-cover"
+										alt=""
+									/>
+								</Button>
+							{/each}
+							{#if values[setting.key]}
+								<Button
+									type="button"
+									class="min-h-11"
+									variant="ghost"
+									disabled={Boolean(uploadingSettingKey)}
+									onclick={() => chooseCover(setting.key, '')}>{m.common_remove()}</Button
+								>
+							{/if}
+						</div>
+					{/if}
+				{/if}
+				{#if supportsGeneratedCover(setting) && videoMediaItem}
+					{#key [videoMediaItem.id, values[setting.key]].join(':')}
+						<VideoCoverFramePicker
+							mediaId={videoMediaItem.id}
+							value={values[setting.key]}
+							mode="image"
+							label={settingLabel(setting)}
+							onFileChange={(file, metadata) => onFileChange?.(setting, file, metadata)}
+							onEditFrame={onEditCover
+								? (file, metadata) => onEditCover!(setting, file, metadata)
+								: undefined}
+						/>
+					{/key}
+				{/if}
+			{:else if setting.type === 'textarea' || control === 'follow_up'}
+				<Textarea
+					id="destination-setting-{setting.key}"
+					class={account?.platform === 'youtube' && setting.key === 'description'
+						? 'mt-1.5 max-h-48 min-h-24 overflow-y-auto'
+						: 'mt-1.5 min-h-16'}
+					value={valueAsString(setting.key)}
+					aria-invalid={youtubeDescriptionInvalid(setting)}
+					aria-describedby={account?.platform === 'youtube' && setting.key === 'description'
+						? /[<>]/.test(valueAsString(setting.key))
+							? 'youtube-description-usage youtube-description-character-error'
+							: 'youtube-description-usage'
+						: undefined}
+					disabled={Boolean(setting.unavailable_reason)}
+					oninput={(event) => onChange(setting.key, event.currentTarget.value)}
+				/>
+				{#if account?.platform === 'youtube' && setting.key === 'description'}
+					<p
+						id="youtube-description-usage"
+						class="mt-1 text-xs"
+						class:text-destructive={youtubeDescriptionInvalid(setting)}
+						class:text-muted-foreground={!youtubeDescriptionInvalid(setting)}
+					>
+						{m.compose_description_bytes({
+							count: countPlatformText('youtube', valueAsString(setting.key)),
+							limit: YOUTUBE_DESCRIPTION_MAX_BYTES
+						})}
+					</p>
+					{#if /[<>]/.test(valueAsString(setting.key))}
+						<p id="youtube-description-character-error" class="mt-1 text-xs text-destructive">
+							{m.compose_description_angle_brackets()}
+						</p>
+					{/if}
+				{/if}
+			{:else}
+				<Input
+					id="destination-setting-{setting.key}"
+					class={[!row && 'mt-1.5', 'h-9 [@media(pointer:coarse)]:h-11']}
+					type={inputType(setting)}
+					value={valueAsString(setting.key)}
+					min={setting.constraints?.minimum}
+					max={setting.constraints?.maximum}
+					maxlength={setting.constraints?.max_length}
+					disabled={Boolean(setting.unavailable_reason)}
+					oninput={(event) => onChange(setting.key, event.currentTarget.value)}
+				/>
+			{/if}
+		{/if}
+
+		{#if !setting.unavailable_reason && setting.help}
+			<p class="mt-1 text-xs text-muted-foreground">{setting.help}</p>
+		{/if}
+	</div>
+	{#each unmetRequirementsAfter(setting.key) as parent (parent.key)}
+		<InlineNotice tone="error" size="compact" message={requiresMessage(parent)} />
+	{/each}
+	{#each noticesAfter(setting.key) as notice (notice.key)}
+		<InlineNotice tone="info" size="compact">
+			<p><SettingNoticeText {notice} /></p>
+		</InlineNotice>
+	{/each}
+{/snippet}
+
+{#snippet mediaItemSettings()}
+	<section class="space-y-3" aria-labelledby="setting-group-media-items">
+		<h3 id="setting-group-media-items" class="text-sm font-semibold text-foreground">
+			{m.compose_setting_group_media_accessibility()}
+		</h3>
+
+		<div class="space-y-3">
+			{#each mediaItems as item, mediaIndex (item.id)}
+				{@const scopedValues = mediaValues[item.id] ?? {}}
+				{@const applicableSettings = mediaSettings.filter(
+					(setting) =>
+						dependenciesMet(setting, scopedValues) &&
+						(!setting.unavailable_reason ||
+							isAlwaysRequired(setting) ||
+							hasVisibleValue(setting, scopedValues))
+				)}
+				{#if applicableSettings.length > 0}
+					<fieldset class="space-y-3 rounded-md border p-3">
+						<legend class="max-w-full truncate px-1 text-xs font-semibold text-foreground">
+							{mediaIndex + 1}. {item.label}
+						</legend>
+						<div class="grid gap-4">
+							{#each applicableSettings as setting (setting.key)}
+								{@const remoteOptions = dynamicOptions(setting)}
+								{@const control = controlFor(setting)}
+								<div>
+									{#if setting.unavailable_reason}
+										<p class="text-sm font-medium text-foreground">{settingLabel(setting)}</p>
+										<p class="mt-1 text-xs text-muted-foreground">
+											{setting.unavailable_reason}
+										</p>
+										{#if hasVisibleValue(setting, scopedValues)}
+											<code class="mt-2 block rounded-md bg-muted px-2 py-1 text-xs break-all">
+												{valueAsString(setting.key, scopedValues)}
+											</code>
+										{/if}
+									{:else if setting.type === 'boolean'}
+										<label class="flex min-h-11 items-center gap-3 text-sm">
+											<Checkbox
+												class="size-5"
+												checked={valueAsBoolean(setting.key, scopedValues)}
+												disabled={Boolean(setting.unavailable_reason)}
+												onCheckedChange={(checked) =>
+													onMediaChange?.(item.id, setting.key, checked)}
+											/>
+											<span>{settingLabel(setting)}</span>
+										</label>
+									{:else}
+										<label
+											class="text-sm font-medium"
+											for="destination-media-{item.id}-{setting.key}"
+										>
+											{settingLabel(setting)}
+											{#if setting.required}
+												<span class="text-destructive" aria-hidden="true">*</span>
+											{/if}
+										</label>
+
+										{#if control === 'remote_picker'}
+											<DestinationOptionCombobox
+												id="destination-media-{item.id}-{setting.key}"
+												value={valueAsString(setting.key, scopedValues) ||
+													(setting.required ? '' : '__none__')}
+												label={settingLabel(setting)}
+												placeholder={m.preview_choose_one()}
+												searchPlaceholder={m.compose_search_options()}
+												emptyLabel={m.compose_no_provider_options({
+													setting: settingLabel(setting)
+												})}
+												loadingLabel={m.compose_loading_provider_options()}
+												disabled={Boolean(setting.unavailable_reason)}
+												loading={optionsLoading}
+												onValueChange={(value) =>
+													onMediaChange?.(item.id, setting.key, value === '__none__' ? '' : value)}
+												onSearch={(search) => updateOptionSearch(setting, search)}
+												options={[
+													...(setting.required
+														? []
+														: [{ value: '__none__', label: m.common_none() }]),
+													...remoteOptions.map((option) => ({
+														value: option.value,
+														label: option.label
+													}))
+												]}
+												class="mt-1 w-full"
+											/>
+										{:else if setting.type === 'select'}
+											{@const mediaDefaultOption = defaultSelectOption(setting)}
+											<AppSelect
+												id="destination-media-{item.id}-{setting.key}"
+												ariaLabel={settingLabel(setting)}
+												value={valueAsString(setting.key, scopedValues) ||
+													mediaDefaultOption ||
+													(setting.required ? '' : '__none__')}
+												placeholder={m.preview_choose_one()}
+												disabled={Boolean(setting.unavailable_reason)}
+												onValueChange={(value) =>
+													onMediaChange?.(item.id, setting.key, value === '__none__' ? '' : value)}
+												options={[
+													...(setting.required || mediaDefaultOption
+														? []
+														: [{ value: '__none__', label: m.common_none() }]),
+													...(setting.options ?? []).map((option) => ({
+														value: option,
+														label: optionLabel(setting, option)
+													}))
+												]}
+												class="mt-1 h-11 w-full"
+											/>
+										{:else if control === 'media_tags'}
+											<MediaTagEditor
+												id="destination-media-{item.id}-{setting.key}"
+												value={valueAsString(setting.key, scopedValues)}
+												valueKey={setting.key === 'product_tags' ? 'product_id' : 'username'}
+												maximum={setting.constraints?.max_items ?? 20}
+												coordinatesRequired={setting.key === 'user_tags'}
+												disabled={Boolean(setting.unavailable_reason)}
+												onChange={(value) => onMediaChange?.(item.id, setting.key, value)}
+											/>
+										{:else if ['tags', 'language', 'chips', 'user_picker'].includes(control)}
+											<TagInput
+												id="destination-media-{item.id}-{setting.key}"
+												value={valueAsString(setting.key, scopedValues)}
+												onChange={(value) => onMediaChange?.(item.id, setting.key, value)}
+											/>
+										{:else if setting.type === 'textarea'}
+											<Textarea
+												id="destination-media-{item.id}-{setting.key}"
+												class="mt-1 min-h-24"
+												value={valueAsString(setting.key, scopedValues)}
+												maxlength={setting.constraints?.max_length}
+												disabled={Boolean(setting.unavailable_reason)}
+												oninput={(event) =>
+													onMediaChange?.(item.id, setting.key, event.currentTarget.value)}
+											/>
+										{:else}
+											<Input
+												id="destination-media-{item.id}-{setting.key}"
+												class="mt-1 h-11"
+												type={inputType(setting)}
+												value={valueAsString(setting.key, scopedValues)}
+												min={setting.constraints?.minimum}
+												max={setting.constraints?.maximum}
+												maxlength={setting.constraints?.max_length}
+												disabled={Boolean(setting.unavailable_reason)}
+												oninput={(event) =>
+													onMediaChange?.(item.id, setting.key, event.currentTarget.value)}
+											/>
+										{/if}
+									{/if}
+
+									{#if !setting.unavailable_reason && setting.help}
+										<p class="mt-1 text-xs text-muted-foreground">{setting.help}</p>
+									{/if}
+								</div>
+							{/each}
+						</div>
+					</fieldset>
+				{/if}
+			{/each}
+		</div>
+	</section>
+{/snippet}
+
+<Panel.Root bind:open>
+	<Panel.Content
 		onOpenAutoFocus={(event) => {
 			if (!initialSetting) return;
 			const field = document.getElementById(`destination-setting-${initialSetting}`);
@@ -585,40 +1292,33 @@
 					: 'smooth'
 			});
 		}}
-		mobileLayout="fullscreen"
-		class="flex flex-col gap-0 overflow-clip p-0 sm:max-h-[85vh] sm:max-w-xl sm:rounded-lg"
 	>
-		<Dialog.Header class="shrink-0 border-b px-5 py-4 text-start">
-			<Dialog.Title>
-				{account
-					? m.compose_account_settings({ platform: destinationPlatformName(account) })
-					: m.compose_platform_settings()}
-			</Dialog.Title>
-			{#if account}
-				<SocialAccountIdentity
-					class="mt-2"
-					name={accountName}
-					platform={account.platform}
-					platformLabel={destinationPlatformName(account)}
-					avatarUrl={account.account_avatar_url}
-				/>
-				{#if postingAs}
-					<p class="mt-1 text-xs text-muted-foreground">
-						{m.compose_posting_to({ name: postingAs })}
-					</p>
+		<Panel.Header
+			title={account
+				? m.compose_account_settings({ platform: destinationPlatformName(account) })
+				: m.compose_platform_settings()}
+		>
+			{#snippet description()}
+				{#if account}
+					<span class="mt-1 flex min-w-0 items-center gap-2">
+						<SocialAccountAvatar
+							name={accountName}
+							platform={account.platform}
+							avatarUrl={account.account_avatar_url}
+							size="sm"
+						/>
+						<span class="min-w-0 truncate text-foreground">{accountName}</span>
+					</span>
 				{/if}
-			{/if}
-			{#if account || scopeLabel}
-				<Dialog.Description>
-					{#if account}{m.compose_account_settings_scope()}{/if}
-					{#if scopeLabel}
-						<span class="block font-medium text-foreground">{scopeLabel}</span>
-					{/if}
-				</Dialog.Description>
-			{/if}
-		</Dialog.Header>
-
-		<div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+				{#if postingAs}
+					<span class="block">{m.compose_posting_to({ name: postingAs })}</span>
+				{/if}
+				{#if scopeLabel}
+					<span class="block font-medium text-foreground">{scopeLabel}</span>
+				{/if}
+			{/snippet}
+		</Panel.Header>
+		<Panel.Body class="content-start gap-5">
 			{#if emptySettingsHint}
 				<InlineNotice tone="info" message={emptySettingsHint}>
 					{#snippet actions()}
@@ -626,18 +1326,6 @@
 							<Button type="button" variant="outline" size="sm" onclick={onAddMedia}>
 								<ThemeIcon role="image" class="size-3.5" />
 								{m.media_picker_add_media()}
-							</Button>
-						{/if}
-					{/snippet}
-				</InlineNotice>
-			{/if}
-			{#if validationMessage}
-				<InlineNotice tone="error" message={validationMessage}>
-					{#snippet actions()}
-						{#if onRetry && settings.some((setting) => setting.key === validationKey && setting.options_source && !optionGroups[setting.options_source]?.length)}
-							<Button type="button" variant="outline" size="sm" onclick={onRetry}>
-								<ThemeIcon role="refresh" class="size-3.5" />
-								{m.common_retry()}
 							</Button>
 						{/if}
 					{/snippet}
@@ -668,7 +1356,7 @@
 						options={formatOptions}
 						placeholder={m.common_choose_a_format()}
 						ariaLabel={m.compose_destination_format()}
-						class="h-11"
+						class="h-9 [@media(pointer:coarse)]:h-11"
 						onValueChange={(value) => {
 							validationKey = '';
 							validationMessage = '';
@@ -701,652 +1389,51 @@
 			{#if needsBurnedInCaptions}
 				<p class="text-xs text-muted-foreground">{m.compose_captions_burn_in()}</p>
 			{/if}
-			{#each groupedSettings as entry (entry.group)}
-				<section class="space-y-3" aria-labelledby="setting-group-{entry.group}">
-					<h3
-						id="setting-group-{entry.group}"
-						class="border-b pb-2 text-sm font-semibold text-foreground"
-					>
-						{groupLabel(entry.group)}
-					</h3>
+			{#if split.shown.length > 0}
+				<div class="grid gap-4">
+					{#each split.shown as setting (setting.key)}
+						{@render settingField(setting)}
+					{/each}
+				</div>
+			{/if}
 
-					<div class="grid gap-4 sm:grid-cols-2">
-						{#each entry.settings as setting (setting.key)}
-							{@const remoteOptions = dynamicOptions(setting)}
-							{@const control = controlFor(setting)}
-							<div
-								class={control === 'poll' ||
-								setting.type === 'textarea' ||
-								setting.type === 'tags' ||
-								control === 'structured_editor' ||
-								control === 'chips' ||
-								control === 'follow_up' ||
-								control === 'cover_frame' ||
-								isMultipleRemotePicker(setting) ||
-								supportsGeneratedCover(setting) ||
-								setting.parent ||
-								hasChildren(setting.key)
-									? ['sm:col-span-2', setting.parent && 'ms-8']
-									: ''}
-							>
-								{#if setting.unavailable_reason}
-									<p
-										id="destination-setting-{setting.key}"
-										tabindex="-1"
-										class="text-sm font-medium text-foreground"
-									>
-										{settingLabel(setting)}
-									</p>
-									<p class="mt-1 text-xs text-muted-foreground">
-										{setting.unavailable_reason}
-									</p>
-									{#if setting.key === 'privacy_level' && account?.publishing_backend === 'zernio' && onRetry}
-										<Button
-											type="button"
-											class="mt-2"
-											variant="outline"
-											size="sm"
-											onclick={onRetry}
-											disabled={optionsLoading}
-										>
-											<ThemeIcon role="refresh" class="size-3.5" />
-											{m.common_retry()}
-										</Button>
-									{/if}
-									{#if hasVisibleValue(setting, values)}
-										<code class="mt-2 block rounded-md bg-muted px-2 py-1 text-xs break-all">
-											{valueAsString(setting.key)}
-										</code>
-									{/if}
-								{:else if control === 'optional_boolean'}
-									<label class="text-sm font-medium" for="destination-setting-{setting.key}">
-										{settingLabel(setting)}
-									</label>
-									<AppSelect
-										id="destination-setting-{setting.key}"
-										ariaLabel={settingLabel(setting)}
-										class="mt-1 h-11 w-full"
-										value={valueAsString(setting.key) || 'inherit'}
-										options={[
-											{ value: 'inherit', label: m.common_not_specified() },
-											{ value: 'true', label: m.common_yes() },
-											{ value: 'false', label: m.common_no() }
-										]}
-										onValueChange={(value) =>
-											onChange(setting.key, value === 'inherit' ? null : value === 'true')}
-									/>
-								{:else if setting.type === 'boolean'}
-									{@const blocked = settingIsDisabled(setting, values)}
-									<label class="flex min-h-11 items-center gap-3 text-sm">
-										<Checkbox
-											id="destination-setting-{setting.key}"
-											class="size-5"
-											checked={booleanOn(setting.key)}
-											disabled={blocked && !booleanOn(setting.key)}
-											aria-describedby={blocked
-												? `destination-setting-${setting.key}-disabled`
-												: undefined}
-											onCheckedChange={(checked) => changeBoolean(setting, checked)}
-										/>
-										<span>{settingLabel(setting)}</span>
-									</label>
-									{#if blocked}
-										<p
-											id="destination-setting-{setting.key}-disabled"
-											class="mt-1 text-xs text-muted-foreground"
-										>
-											{settingDisabledReason(setting, values) || m.compose_setting_blocked()}
-										</p>
-									{/if}
-								{:else}
-									{#if control === 'cover_frame' || control === 'structured_editor'}
-										<p class="text-sm font-medium">{settingLabel(setting)}</p>
-									{:else}
-										<label class="text-sm font-medium" for="destination-setting-{setting.key}">
-											{settingLabel(setting)}
-											{#if setting.required}
-												<span class="text-destructive" aria-hidden="true">*</span>
-											{/if}
-										</label>
-									{/if}
+			{#if hasMediaSettings && !mediaInMore}
+				{@render mediaItemSettings()}
+			{/if}
 
-									{#if control === 'poll'}
-										<div class="mt-2">
-											<PollBuilder
-												id="destination-setting-{setting.key}"
-												value={valueAsString(setting.key)}
-												constraints={setting.constraints}
-												onChange={(value) => onChange(setting.key, value)}
-											/>
-										</div>
-									{:else if setting.key === 'localizations' || setting.key === 'caption_tracks'}
-										{#key account?.id}
-											<YoutubeLanguages
-												field={setting.key}
-												{values}
-												{onChange}
-												{onCaptionUpload}
-												onUploading={(active) => (uploadingSettingKey = active ? setting.key : '')}
-											/>
-										{/key}
-									{:else if control === 'structured_editor' && setting.key === 'embed'}
-										<DiscordEmbedEditor
-											id="destination-setting-{setting.key}"
-											value={valueAsString(setting.key)}
-											onChange={(value) => onChange(setting.key, value)}
-										/>
-									{:else if control === 'cover_index'}
-										{#if mediaItems.length > 0}
-											<AppSelect
-												id="destination-setting-{setting.key}"
-												value={valueAsString(setting.key) || '__none__'}
-												ariaLabel={settingLabel(setting)}
-												options={[
-													{ value: '__none__', label: m.common_none() },
-													...mediaItems.map((item, index) => ({
-														value: String(index),
-														label: item.label
-													}))
-												]}
-												onValueChange={(value) =>
-													onChange(setting.key, value === '__none__' ? '' : Number(value))}
-												class="mt-1 h-11 w-full"
-											/>
-										{:else}
-											<p class="mt-1 text-xs text-muted-foreground">{m.compose_add_media()}</p>
-										{/if}
-									{:else if control === 'remote_picker'}
-										<div class="mt-1">
-											{#if isMultipleRemotePicker(setting) && selectedChoices(setting.key).length > 0}
-												<div class="mb-2 flex flex-wrap gap-2">
-													{#each selectedChoices(setting.key) as selected (selected)}
-														{@const selectedLabel =
-															(optionGroups[setting.options_source ?? ''] ?? []).find(
-																(option) => option.value === selected
-															)?.label ?? selected}
-														<Button
-															type="button"
-															variant="outline"
-															size="sm"
-															class="min-h-11"
-															aria-label={m.compose_remove_tag({ tag: selectedLabel })}
-															onclick={() => removeRemoteChoice(setting, selected)}
-														>
-															{selectedLabel}
-															<ThemeIcon role="remove" class="ms-1 size-3" />
-														</Button>
-													{/each}
-												</div>
-											{/if}
-											<DestinationOptionCombobox
-												id="destination-setting-{setting.key}"
-												value={isMultipleRemotePicker(setting)
-													? ''
-													: valueAsString(setting.key) || (setting.required ? '' : '__none__')}
-												label={settingLabel(setting)}
-												placeholder={m.compose_choose_setting({ setting: settingLabel(setting) })}
-												searchPlaceholder={m.compose_search_options()}
-												emptyLabel={m.compose_no_provider_options({
-													setting: settingLabel(setting)
-												})}
-												loadingLabel={m.compose_loading_provider_options()}
-												disabled={Boolean(setting.unavailable_reason)}
-												loading={optionsLoading}
-												onValueChange={(value) => changeRemotePicker(setting, value)}
-												onSearch={(search) => updateOptionSearch(setting, search)}
-												options={[
-													...(setting.required || isMultipleRemotePicker(setting)
-														? []
-														: [{ value: '__none__', label: m.common_none() }]),
-													...withOptionRules(
-														setting,
-														remoteOptions.map((option) => ({
-															value: option.value,
-															label: option.label
-														}))
-													)
-												]}
-												class="w-full"
-											/>
-											{#if setting.options_source && optionNextCursors[setting.options_source]}
-												<Button
-													class="mt-2 min-h-11 w-full"
-													variant="outline"
-													disabled={optionsLoading}
-													onclick={() => onOptionLoadMore?.(setting)}
-												>
-													{m.compose_load_more_provider_options()}
-												</Button>
-											{/if}
-										</div>
-									{:else if setting.type === 'select' && !setting.options?.length && !setting.options_source}
-										<p class="mt-1 text-xs text-muted-foreground">
-											{m.compose_no_provider_options({ setting: settingLabel(setting) })}
-										</p>
-									{:else if setting.type === 'select'}
-										{@const authoredSelectValue = valueAsString(setting.key)}
-										{@const defaultOption = defaultSelectOption(setting)}
-										{@const effectiveSelectValue =
-											authoredSelectValue || defaultOption || (setting.required ? '' : '__none__')}
-										<AppSelect
-											id="destination-setting-{setting.key}"
-											ariaLabel={settingLabel(setting)}
-											value={effectiveSelectValue}
-											placeholder={setting.key === 'privacy_level'
-												? m.preview_choose_one()
-												: m.compose_choose_setting({ setting: settingLabel(setting) })}
-											disabled={Boolean(setting.unavailable_reason)}
-											onValueChange={(value) =>
-												onChange(setting.key, value === '__none__' ? '' : value)}
-											options={selectOptionsFor(setting, authoredSelectValue)}
-											class="mt-1 h-11 w-full"
-										/>
-									{:else if control === 'chips' && setting.options?.length}
-										<div
-											class="mt-2 flex flex-wrap gap-x-4 gap-y-1"
-											role="group"
-											aria-label={settingLabel(setting)}
-										>
-											{#each setting.options as choice (choice)}
-												<label class="flex min-h-11 items-center gap-2 text-sm">
-													<Checkbox
-														checked={selectedChoices(setting.key).includes(choice)}
-														onCheckedChange={(checked) => toggleChoice(setting, choice, checked)}
-													/>
-													{optionLabel(setting, choice)}
-												</label>
-											{/each}
-										</div>
-									{:else if control === 'language' && (setting.key === 'language' || (setting.type === 'text' && ['default_language', 'caption_language'].includes(setting.key)))}
-										<Input
-											id="destination-setting-{setting.key}"
-											class="mt-1 h-11"
-											value={valueAsString(setting.key)}
-											placeholder="en"
-											oninput={(event) => onChange(setting.key, event.currentTarget.value)}
-										/>
-									{:else if ['tags', 'language', 'user_picker', 'media_tags'].includes(control)}
-										{@const lookup =
-											setting.options_source === 'instagram_professional_accounts' &&
-											onOptionSearch}
-										<TagInput
-											id="destination-setting-{setting.key}"
-											value={valueAsString(setting.key)}
-											placeholder={lookup ? m.compose_instagram_lookup_placeholder() : undefined}
-											usernameLookup={lookup
-												? {
-														search: (query) => updateOptionSearch(setting, query),
-														match: remoteOptions[0],
-														loading: Boolean(searchTimers[setting.key]) || optionsLoading,
-														error: Boolean(optionsError)
-													}
-												: undefined}
-											onChange={(value) => onChange(setting.key, value)}
-										/>
-									{:else if control === 'cover_frame' && videoMediaItem}
-										{#key videoMediaItem.id}
-											<VideoCoverFramePicker
-												mediaId={videoMediaItem.id}
-												value={values[setting.key]}
-												mode="timestamp"
-												label={settingLabel(setting)}
-												onTimestampChange={(timestampMs) => onChange(setting.key, timestampMs)}
-											/>
-										{/key}
-									{:else if ['media_picker', 'captions_file'].includes(control) && onFileChange}
-										<Input
-											id="destination-setting-{setting.key}"
-											class="mt-1 h-11 file:me-3"
-											type="file"
-											accept={acceptsFor(setting)}
-											disabled={Boolean(uploadingSettingKey)}
-											onchange={(event) => {
-												const file = event.currentTarget.files?.[0];
-												if (file) void uploadSelectedFile(setting, file);
-												if (supportsGeneratedCover(setting)) event.currentTarget.value = '';
-											}}
-										/>
-										{#if uploadingSettingKey === setting.key}
-											<p class="mt-1 text-xs text-muted-foreground" aria-live="polite">
-												{m.compose_destination_file_uploading()}
-											</p>
-										{:else if uploadErrorBySetting[setting.key]}
-											<p class="mt-1 text-xs text-destructive" role="alert">
-												{uploadErrorBySetting[setting.key]}
-											</p>
-										{/if}
-										{#if setting.key === 'caption_media_id' && values.caption_media_id}
-											<Button
-												type="button"
-												class="min-h-11"
-												variant="ghost"
-												onclick={() => {
-													onChange('caption_media_id', '');
-												}}>{m.common_remove()}</Button
-											>
-										{/if}
-										{#if supportsGeneratedCover(setting)}
-											{#if account?.platform === 'facebook'}
-												<p class="mt-1 text-xs text-muted-foreground">
-													{m.compose_facebook_cover_hint()}
-												</p>
-											{/if}
-											{@const choices = coverImages.filter((item) =>
-												coverAccepted(setting, item.mimeType, item.size)
-											)}
-											{#if choices.length || values[setting.key]}
-												<div class="mt-2 flex flex-wrap items-center gap-2">
-													{#each choices as item, index (item.id)}
-														<Button
-															type="button"
-															class="size-14 min-h-14 overflow-hidden p-0 aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2"
-															variant="outline"
-															aria-pressed={item.id === values[setting.key]}
-															aria-label={m.compose_cover_from_post({ number: index + 1 })}
-															disabled={Boolean(uploadingSettingKey)}
-															onclick={() => chooseCover(setting.key, item.id)}
-														>
-															<img
-																src={getAuthenticatedMediaByID(item.id)}
-																class="size-full object-cover"
-																alt=""
-															/>
-														</Button>
-													{/each}
-													{#if values[setting.key]}
-														<Button
-															type="button"
-															class="min-h-11"
-															variant="ghost"
-															disabled={Boolean(uploadingSettingKey)}
-															onclick={() => chooseCover(setting.key, '')}
-															>{m.common_remove()}</Button
-														>
-													{/if}
-												</div>
-											{/if}
-										{/if}
-										{#if supportsGeneratedCover(setting) && videoMediaItem}
-											{#key [videoMediaItem.id, values[setting.key]].join(':')}
-												<VideoCoverFramePicker
-													mediaId={videoMediaItem.id}
-													value={values[setting.key]}
-													mode="image"
-													label={settingLabel(setting)}
-													onFileChange={(file, metadata) => onFileChange?.(setting, file, metadata)}
-													onEditFrame={onEditCover
-														? (file, metadata) => onEditCover!(setting, file, metadata)
-														: undefined}
-												/>
-											{/key}
-										{/if}
-									{:else if setting.type === 'textarea' || control === 'follow_up'}
-										<Textarea
-											id="destination-setting-{setting.key}"
-											class={account?.platform === 'youtube' && setting.key === 'description'
-												? 'mt-1 max-h-48 min-h-24 overflow-y-auto'
-												: 'mt-1 min-h-24'}
-											value={valueAsString(setting.key)}
-											aria-invalid={youtubeDescriptionInvalid(setting)}
-											aria-describedby={account?.platform === 'youtube' &&
-											setting.key === 'description'
-												? /[<>]/.test(valueAsString(setting.key))
-													? 'youtube-description-usage youtube-description-character-error'
-													: 'youtube-description-usage'
-												: undefined}
-											disabled={Boolean(setting.unavailable_reason)}
-											oninput={(event) => onChange(setting.key, event.currentTarget.value)}
-										/>
-										{#if account?.platform === 'youtube' && setting.key === 'description'}
-											<p
-												id="youtube-description-usage"
-												class="mt-1 text-xs"
-												class:text-destructive={youtubeDescriptionInvalid(setting)}
-												class:text-muted-foreground={!youtubeDescriptionInvalid(setting)}
-											>
-												{m.compose_description_bytes({
-													count: countPlatformText('youtube', valueAsString(setting.key)),
-													limit: YOUTUBE_DESCRIPTION_MAX_BYTES
-												})}
-											</p>
-											{#if /[<>]/.test(valueAsString(setting.key))}
-												<p
-													id="youtube-description-character-error"
-													class="mt-1 text-xs text-destructive"
-												>
-													{m.compose_description_angle_brackets()}
-												</p>
-											{/if}
-										{/if}
-									{:else}
-										<Input
-											id="destination-setting-{setting.key}"
-											class="mt-1 h-11"
-											type={inputType(setting)}
-											value={valueAsString(setting.key)}
-											min={setting.constraints?.minimum}
-											max={setting.constraints?.maximum}
-											maxlength={setting.constraints?.max_length}
-											disabled={Boolean(setting.unavailable_reason)}
-											oninput={(event) => onChange(setting.key, event.currentTarget.value)}
-										/>
-									{/if}
-								{/if}
-
-								{#if !setting.unavailable_reason && setting.help}
-									<p class="mt-1 text-xs text-muted-foreground">{setting.help}</p>
-								{/if}
-							</div>
-							{#each unmetRequirementsAfter(setting.key) as parent (parent.key)}
-								<InlineNotice
-									tone="error"
-									size="compact"
-									class="sm:col-span-2"
-									message={requiresMessage(parent)}
-								/>
-							{/each}
-							{#each noticesAfter(setting.key) as notice (notice.key)}
-								<InlineNotice tone="info" size="compact" class="sm:col-span-2">
-									<p><SettingNoticeText {notice} /></p>
-								</InlineNotice>
-							{/each}
+			{#if moreGroups.length > 0 || mediaInMore}
+				<Disclosure
+					bind:open={moreOpen}
+					summary={m.common_more_options()}
+					description={moreOpen ? '' : moreSummary}
+					summaryClass="items-start [&>svg]:mt-1"
+					class="border-t pt-1"
+				>
+					<div class="grid gap-6 pb-1">
+						{#each moreGroups as entry (entry.group)}
+							<section class="grid gap-4" aria-labelledby="setting-group-{entry.group}">
+								<h3
+									id="setting-group-{entry.group}"
+									class="text-xs font-medium text-muted-foreground"
+								>
+									{groupLabel(entry.group)}
+								</h3>
+								{#each entry.settings as setting (setting.key)}
+									{@render settingField(setting)}
+								{/each}
+							</section>
 						{/each}
+						{#if mediaInMore}
+							{@render mediaItemSettings()}
+						{/if}
 					</div>
-				</section>
-			{/each}
-
-			{#if mediaSettings.length > 0 && mediaItems.length > 0 && onMediaChange}
-				<section class="space-y-3" aria-labelledby="setting-group-media-items">
-					<h3
-						id="setting-group-media-items"
-						class="border-b pb-2 text-sm font-semibold text-foreground"
-					>
-						{m.compose_setting_group_media_accessibility()}
-					</h3>
-
-					<div class="space-y-3">
-						{#each mediaItems as item, mediaIndex (item.id)}
-							{@const scopedValues = mediaValues[item.id] ?? {}}
-							{@const applicableSettings = mediaSettings.filter(
-								(setting) =>
-									dependenciesMet(setting, scopedValues) &&
-									(!setting.unavailable_reason ||
-										isAlwaysRequired(setting) ||
-										hasVisibleValue(setting, scopedValues))
-							)}
-							{#if applicableSettings.length > 0}
-								<fieldset class="space-y-3 rounded-md border p-3">
-									<legend class="max-w-full truncate px-1 text-xs font-semibold text-foreground">
-										{mediaIndex + 1}. {item.label}
-									</legend>
-									<div class="grid gap-4 sm:grid-cols-2">
-										{#each applicableSettings as setting (setting.key)}
-											{@const remoteOptions = dynamicOptions(setting)}
-											{@const control = controlFor(setting)}
-											<div
-												class={setting.type === 'textarea' ||
-												setting.type === 'tags' ||
-												['media_tags', 'chips', 'user_picker'].includes(control)
-													? 'sm:col-span-2'
-													: ''}
-											>
-												{#if setting.unavailable_reason}
-													<p class="text-sm font-medium text-foreground">{settingLabel(setting)}</p>
-													<p class="mt-1 text-xs text-muted-foreground">
-														{setting.unavailable_reason}
-													</p>
-													{#if hasVisibleValue(setting, scopedValues)}
-														<code
-															class="mt-2 block rounded-md bg-muted px-2 py-1 text-xs break-all"
-														>
-															{valueAsString(setting.key, scopedValues)}
-														</code>
-													{/if}
-												{:else if setting.type === 'boolean'}
-													<label class="flex min-h-11 items-center gap-3 text-sm">
-														<Checkbox
-															class="size-5"
-															checked={valueAsBoolean(setting.key, scopedValues)}
-															disabled={Boolean(setting.unavailable_reason)}
-															onCheckedChange={(checked) =>
-																onMediaChange?.(item.id, setting.key, checked)}
-														/>
-														<span>{settingLabel(setting)}</span>
-													</label>
-												{:else}
-													<label
-														class="text-sm font-medium"
-														for="destination-media-{item.id}-{setting.key}"
-													>
-														{settingLabel(setting)}
-														{#if setting.required}
-															<span class="text-destructive" aria-hidden="true">*</span>
-														{/if}
-													</label>
-
-													{#if control === 'remote_picker'}
-														<DestinationOptionCombobox
-															id="destination-media-{item.id}-{setting.key}"
-															value={valueAsString(setting.key, scopedValues) ||
-																(setting.required ? '' : '__none__')}
-															label={settingLabel(setting)}
-															placeholder={m.compose_choose_setting({
-																setting: settingLabel(setting)
-															})}
-															searchPlaceholder={m.compose_search_options()}
-															emptyLabel={m.compose_no_provider_options({
-																setting: settingLabel(setting)
-															})}
-															loadingLabel={m.compose_loading_provider_options()}
-															disabled={Boolean(setting.unavailable_reason)}
-															loading={optionsLoading}
-															onValueChange={(value) =>
-																onMediaChange?.(
-																	item.id,
-																	setting.key,
-																	value === '__none__' ? '' : value
-																)}
-															onSearch={(search) => updateOptionSearch(setting, search)}
-															options={[
-																...(setting.required
-																	? []
-																	: [{ value: '__none__', label: m.common_none() }]),
-																...remoteOptions.map((option) => ({
-																	value: option.value,
-																	label: option.label
-																}))
-															]}
-															class="mt-1 w-full"
-														/>
-													{:else if setting.type === 'select'}
-														{@const mediaDefaultOption = defaultSelectOption(setting)}
-														<AppSelect
-															id="destination-media-{item.id}-{setting.key}"
-															ariaLabel={settingLabel(setting)}
-															value={valueAsString(setting.key, scopedValues) ||
-																mediaDefaultOption ||
-																(setting.required ? '' : '__none__')}
-															placeholder={m.compose_choose_setting({
-																setting: settingLabel(setting)
-															})}
-															disabled={Boolean(setting.unavailable_reason)}
-															onValueChange={(value) =>
-																onMediaChange?.(
-																	item.id,
-																	setting.key,
-																	value === '__none__' ? '' : value
-																)}
-															options={[
-																...(setting.required || mediaDefaultOption
-																	? []
-																	: [{ value: '__none__', label: m.common_none() }]),
-																...(setting.options ?? []).map((option) => ({
-																	value: option,
-																	label: option
-																}))
-															]}
-															class="mt-1 h-11 w-full"
-														/>
-													{:else if control === 'media_tags'}
-														<MediaTagEditor
-															id="destination-media-{item.id}-{setting.key}"
-															value={valueAsString(setting.key, scopedValues)}
-															valueKey={setting.key === 'product_tags' ? 'product_id' : 'username'}
-															maximum={setting.constraints?.max_items ?? 20}
-															coordinatesRequired={setting.key === 'user_tags'}
-															disabled={Boolean(setting.unavailable_reason)}
-															onChange={(value) => onMediaChange?.(item.id, setting.key, value)}
-														/>
-													{:else if ['tags', 'language', 'chips', 'user_picker'].includes(control)}
-														<TagInput
-															id="destination-media-{item.id}-{setting.key}"
-															value={valueAsString(setting.key, scopedValues)}
-															onChange={(value) => onMediaChange?.(item.id, setting.key, value)}
-														/>
-													{:else if setting.type === 'textarea'}
-														<Textarea
-															id="destination-media-{item.id}-{setting.key}"
-															class="mt-1 min-h-24"
-															value={valueAsString(setting.key, scopedValues)}
-															maxlength={setting.constraints?.max_length}
-															disabled={Boolean(setting.unavailable_reason)}
-															oninput={(event) =>
-																onMediaChange?.(item.id, setting.key, event.currentTarget.value)}
-														/>
-													{:else}
-														<Input
-															id="destination-media-{item.id}-{setting.key}"
-															class="mt-1 h-11"
-															type={inputType(setting)}
-															value={valueAsString(setting.key, scopedValues)}
-															min={setting.constraints?.minimum}
-															max={setting.constraints?.maximum}
-															maxlength={setting.constraints?.max_length}
-															disabled={Boolean(setting.unavailable_reason)}
-															oninput={(event) =>
-																onMediaChange?.(item.id, setting.key, event.currentTarget.value)}
-														/>
-													{/if}
-												{/if}
-
-												{#if !setting.unavailable_reason && setting.help}
-													<p class="mt-1 text-xs text-muted-foreground">{setting.help}</p>
-												{/if}
-											</div>
-										{/each}
-									</div>
-								</fieldset>
-							{/if}
-						{/each}
-					</div>
-				</section>
+				</Disclosure>
 			{/if}
 
 			{#if unavailableSettings.length > 0}
 				<Disclosure
 					summary={`${m.accounts_provider_unavailable()} (${unavailableSettings.length})`}
 					summaryClass="text-muted-foreground"
-					class="border-t pt-3"
 				>
 					<ul class="space-y-3 pb-2">
 						{#each unavailableSettings as setting (setting.key)}
@@ -1358,9 +1445,21 @@
 					</ul>
 				</Disclosure>
 			{/if}
-		</div>
+		</Panel.Body>
 
-		<Dialog.Footer class="shrink-0 border-t px-5 py-4">
+		<Panel.Footer>
+			{#if validationMessage}
+				<InlineNotice tone="error" class="w-full flex-none! text-start" message={validationMessage}>
+					{#snippet actions()}
+						{#if onRetry && settings.some((setting) => setting.key === validationKey && setting.options_source && !optionGroups[setting.options_source]?.length)}
+							<Button type="button" variant="outline" size="sm" onclick={onRetry}>
+								<ThemeIcon role="refresh" class="size-3.5" />
+								{m.common_retry()}
+							</Button>
+						{/if}
+					{/snippet}
+				</InlineNotice>
+			{/if}
 			{#if onRemove}
 				<Button
 					type="button"
@@ -1379,6 +1478,6 @@
 			>
 				{m.common_done()}
 			</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+		</Panel.Footer>
+	</Panel.Content>
+</Panel.Root>

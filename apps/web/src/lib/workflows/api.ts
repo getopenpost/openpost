@@ -8,7 +8,7 @@ import {
 	settleQueryMutationSession
 } from '#lib/query/authorization-boundary.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-import { workflowQueryKeys } from '@openpost/query-catalog';
+import { schedulingQueryKeys, workflowQueryKeys } from '@openpost/query-catalog';
 import { m } from '#lib/paraglide/messages.js';
 export type Workflow = components['schemas']['Workflow'];
 export type Definition = components['schemas']['WorkflowDefinition'];
@@ -154,6 +154,35 @@ export function createConnection(
 		})
 	);
 }
+
+type RepostSettings = components['schemas']['SettingsResponse'];
+/** Repost rules save as one revision, so switching one sends the others back unchanged. */
+export async function setRepostPolicyEnabled(
+	ws: string,
+	settings: RepostSettings,
+	id: string,
+	enabled: boolean
+) {
+	const next = await mutation(ws, () =>
+		client.PUT('/repost-automation', {
+			body: {
+				workspace_id: ws,
+				expected_revision: settings.revision,
+				policies: (settings.policies ?? []).map((policy) => ({
+					id: policy.id,
+					name: policy.name,
+					enabled: policy.id === id ? enabled : policy.enabled,
+					source_account_ids: policy.source_account_ids,
+					target_account_ids: policy.target_account_ids,
+					rule: policy.rule
+				}))
+			}
+		})
+	);
+	queryClient.setQueryData(schedulingQueryKeys.repostAutomation(ws), next);
+	return next;
+}
+
 export function deleteWorkflow(ws: string, id: string) {
 	return mutation(ws, () =>
 		client.DELETE('/workflows/{id}', { params: { query: { workspace_id: ws }, path: { id } } })

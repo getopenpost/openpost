@@ -93,14 +93,9 @@ test.describe("workflow review recovery", () => {
       has: page.getByRole("heading", { name: "Review post", exact: true }),
     });
     await expect(approval).toContainText("Review duplicate 東京");
-    const before = await (
-      await request.get(`/api/v1/publications/${fixture.publication.id}`, {
-        headers: fixture.headers,
-      })
-    ).json();
     execute(`UPDATE publications SET revision=revision+1 WHERE id=${sql(fixture.publication.id)};`);
     const approve = approval.getByRole("button", {
-      name: "Approve shown revision",
+      name: "Approve",
       exact: true,
     });
     await approve.focus();
@@ -117,7 +112,6 @@ test.describe("workflow review recovery", () => {
     });
     await refresh.focus();
     await refresh.press("Enter");
-    await expect(approval).toContainText(`Post revision ${before.revision + 1}`);
     await expect(
       page.getByText(
         "The post changed; refresh the post and review its current revision before approving.",

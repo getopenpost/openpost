@@ -3,25 +3,24 @@
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import { untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
-	import {
-		workflowRunQueryOptions,
-		publicationDetailQueryOptions,
-		openPostQueryKeys
-	} from '@openpost/query-catalog';
+	import { workflowRunQueryOptions, openPostQueryKeys } from '@openpost/query-catalog';
 	import { queryClient } from '#lib/query/client.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { workflowQueryAPI } from '#lib/query/workflows.ts';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
-	import { queryAPI } from '#lib/query/api.ts';
-	import { approveRun, cancelRun, retryRun, type Step } from './api';
+	import { cancelRun, retryRun } from './api';
+	import { canRetryRun, runFinished } from './run-facts';
+	import NodeIcon from './node-icon.svelte';
+	import RunApproval from './run-approval.svelte';
+	import { formatClockTime, formatFullTimestamp } from '#lib/relative-time.ts';
+	import { formatRelativeTime } from '#lib/format-relative-time.ts';
 	import { describeRunError } from './readiness';
 	import DataView from './data-view.svelte';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import RouterResult from './router-result.svelte';
-	import { stepLocations } from './operations';
-	import { findStep, runModeLabel, runStateLabel, stepDisplayName } from './catalog';
+	import { locateStep } from './operations';
+	import { actions, findStep, runModeLabel, runStateLabel, stepDisplayName } from './catalog';
 	import { Button } from '@openpost/ui/components/button';
-	import ApprovalContent from './approval-content.svelte';
 	import EngagementAutomation from '#lib/components/engagement-automation.svelte';
 	import { engagementDetailQueryOptions } from '@openpost/query-catalog';
 	import { inboxQueryAPI } from '#lib/query/inbox.ts';
@@ -34,24 +33,23 @@
 		workspaceID,
 		runID,
 		accounts,
+		linked = false,
 		onrun
 	}: {
 		workspaceID: string;
 		runID: string;
 		accounts: SocialAccount[];
+		/** Links the title to the workflow, where the run is shown away from it. */
+		linked?: boolean;
 		/** Opens a run this inspector started by retrying. */
 		onrun?: (id: string) => void;
 	} = $props();
-	const terminalRunStates: ReadonlySet<string> = new Set(['succeeded', 'failed', 'cancelled']);
-	const isTerminalRunState = (state: string) => terminalRunStates.has(state);
 	const usageSchema = z.object({ total_tokens: z.number(), cost_usd: z.number().nullish() });
 	const canAdmin = $derived(workspaceCtx.currentWorkspace?.role === 'admin');
-	const canApprove = $derived(workspaceCtx.currentWorkspace?.can_approve ?? false);
-	const canEdit = $derived(['admin', 'editor'].includes(workspaceCtx.currentWorkspace?.role ?? ''));
 	const runQuery = createQuery(() => ({
 		...workflowRunQueryOptions(workflowQueryAPI, workspaceID, runID),
 		refetchInterval: (query) =>
-			query.state.data && isTerminalRunState(query.state.data.state) ? false : 3000
+			query.state.data && runFinished(query.state.data.state) ? false : 3000
 	}));
 	const run = $derived(runQuery.data);
 	let refreshedRun = '';
@@ -87,60 +85,25 @@
 	const publicationID = $derived(
 		run?.state === 'awaiting_approval' ? String(approval?.inputs?.publication_id ?? '') : ''
 	);
-	const publicationQuery = createQuery(() =>
-		publicationDetailQueryOptions(queryAPI, workspaceID, publicationID, 'live')
-	);
 	let busy = $state(false),
-		refreshing = $state(false),
 		error = $state('');
-	async function refreshPost() {
-		const selectedRun = runID,
-			selectedPost = publicationID,
-			selectedWorkspace = workspaceID;
-		if (!selectedPost || workspaceCtx.currentWorkspace?.id !== selectedWorkspace) return;
-		refreshing = true;
-		try {
-			const result = await publicationQuery.refetch();
-			if (
-				runID !== selectedRun ||
-				publicationID !== selectedPost ||
-				workspaceID !== selectedWorkspace ||
-				workspaceCtx.currentWorkspace?.id !== selectedWorkspace
-			)
-				return;
-			error = result.error ? String(result.error) : '';
-		} finally {
-			refreshing = false;
-		}
-	}
-	const finished = $derived(Boolean(run && isTerminalRunState(run.state)));
-	// Comment replies hold one claim per comment, so only their original run may answer it.
-	const retryable = $derived(
-		Boolean(
-			run &&
-			finished &&
-			run.mode !== 'test' &&
-			run.definition.source.kind !== 'comment_received' &&
-			!hasCommentAction(run.definition.steps ?? []) &&
-			(run.mode === 'preview' ? canEdit : canAdmin)
-		)
-	);
+	const retryable = $derived(Boolean(run && canRetryRun(run, workspaceCtx.currentWorkspace?.role)));
+	// A stopped run leaves the steps after it untouched. Say so instead of ending the list early.
+	const unreached = $derived.by(() => {
+		if (!run || !['failed', 'awaiting_approval', 'waiting', 'cancelled'].includes(run.state))
+			return [];
+		const last = run.steps?.at(-1);
+		const here = last && locateStep(run.definition.steps, last.step_id);
+		return here ? here.siblings.slice(here.index + 1) : [];
+	});
 	const runError = $derived(run?.error ? describeRunError(run.error) : undefined);
-	function hasCommentAction(steps: Step[] | null | undefined): boolean {
-		for (const { step } of stepLocations(steps))
-			if (['comment_reply', 'private_comment_reply', 'comment_handoff'].includes(step.kind))
-				return true;
-		return false;
-	}
-	async function act(action: 'approve' | 'cancel' | 'failed_step' | 'start') {
+	async function act(action: 'cancel' | 'failed_step' | 'start') {
 		if (!run) return;
 		busy = true;
 		error = '';
 		try {
-			if (action === 'approve' && publicationQuery.data)
-				await approveRun(workspaceID, run, publicationQuery.data.revision);
-			else if (action === 'cancel') await cancelRun(workspaceID, run);
-			else if (action === 'failed_step' || action === 'start') {
+			if (action === 'cancel') await cancelRun(workspaceID, run);
+			else {
 				const next = await retryRun(workspaceID, run, action);
 				onrun?.(next.id);
 			}
@@ -173,7 +136,23 @@
 	{#if run}
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<div>
-				<p class="font-medium">{runStateLabel(run.state)}</p>
+				<h2 class="text-lg font-semibold break-words">
+					{#if linked}<a
+							href={`/workflows/${run.workflow_id}`}
+							class="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+							>{run.workflow_name}</a
+						>{:else}{run.workflow_name}{/if}
+				</h2>
+				<p class="mt-1 text-sm">
+					<span class={run.state === 'failed' ? 'text-destructive' : ''}
+						>{runStateLabel(run.state)}</span
+					>
+					<span class="text-muted-foreground"
+						>· <time datetime={run.created_at} title={formatFullTimestamp(run.created_at)}
+							>{formatRelativeTime(run.created_at)}</time
+						></span
+					>
+				</p>
 				<p class="mt-1 text-xs text-muted-foreground">
 					{[m.workflows_run_revision({ revision: run.workflow_revision }), runModeLabel(run.mode)]
 						.filter(Boolean)
@@ -220,106 +199,111 @@
 			</p>{/if}
 		{#if comment.data}<EngagementAutomation item={comment.data.item} />{/if}
 		{#if publicationID}
-			<section class="space-y-3 rounded-lg border bg-card p-4">
-				<h3 class="text-sm font-medium">{m.workflows_approval()}</h3>
-				{#if publicationQuery.error}<InlineNotice
-						tone="error"
-						message={readQueryErrorMessage(publicationQuery.error) || m.workflows_load_failed()}
-					/>{/if}
-				{#if publicationQuery.data}
-					<p class="text-xs text-muted-foreground">
-						{m.workflows_post_revision_label({ revision: publicationQuery.data.revision })}
-					</p>
-					<ApprovalContent publication={publicationQuery.data} {accounts} />
-					<div class="flex flex-wrap gap-2">
-						<Button variant="outline" disabled={busy || refreshing} onclick={refreshPost}
-							>{m.common_refresh()}</Button
-						>
-						<Button variant="outline" href={`/publications/${publicationID}`}
-							>{m.workflows_edit()}</Button
-						><Button
-							disabled={!canApprove ||
-								busy ||
-								refreshing ||
-								publicationQuery.data.status !== 'draft'}
-							onclick={() => act('approve')}>{m.workflows_approve()}</Button
-						>
-					</div>
-				{/if}
-			</section>
+			<div class="rounded-lg border bg-card p-4 sm:p-5">
+				<RunApproval {workspaceID} {run} {publicationID} {accounts} />
+			</div>
 		{/if}
-		{#each run.steps ?? [] as step (step.step_id)}
-			{@const usage = usageSchema.safeParse(step.output?.usage)}
-			{@const postID =
-				run.mode === 'live'
-					? z
-							.string()
-							.catch('')
-							.parse(
-								step.kind === 'schedule'
-									? step.inputs?.publication_id
-									: step.kind === 'create_draft' || step.kind === 'build_draft'
-										? step.output?.id
-										: undefined
-							)
-					: ''}
-			<Disclosure
-				summary={stepDisplayName(step)}
-				boxed
-				class="bg-card"
-				summaryClass="px-3 py-2"
-				open={step.kind === 'ai_router' ||
-					step.state === 'failed' ||
-					step.state === 'awaiting_approval'}
-			>
-				{#snippet summaryEnd()}
-					<span
-						class="inline-flex items-center gap-1 text-xs font-normal {step.state === 'failed'
-							? 'text-destructive'
-							: 'text-muted-foreground'}"
-						>{#if step.state === 'failed'}<ProtectedIcon
-								icon="warning"
-								class="size-3.5"
-							/>{:else if step.state === 'succeeded'}<ThemeIcon
-								role="check"
-								class="size-3.5 text-success-foreground"
-							/>{/if}{runStateLabel(step.state)}</span
-					>
-				{/snippet}
-				<div class="px-3 pb-3">
-					{#if step.kind === 'ai_router' && step.state === 'succeeded'}<RouterResult
-							step={findStep(run.definition.steps, step.step_id)}
-							output={step.output}
-						/>{/if}
-					{#if usage.success}<p class="mt-2 text-xs text-muted-foreground">
-							{m.workflows_usage_tokens({
-								count: usage.data.total_tokens
-							})}{#if usage.data.cost_usd != null}
-								· {m.workflows_usage_cost({ amount: usage.data.cost_usd.toFixed(6) })}{/if}
-						</p>{/if}
-					{#if step.error && step.error !== run.error}<p class="mt-3 text-sm text-destructive">
-							{describeRunError(step.error).message}
-						</p>{/if}
-					{#if postID}<Button
-							class="mt-3"
-							size="sm"
-							variant="outline"
-							href={`/publications/${encodeURIComponent(postID)}`}>{m.workflows_edit()}</Button
-						>{/if}
-					<div class="mt-3 grid gap-3 lg:grid-cols-2">
-						{#each [{ label: m.workflows_inputs(), data: step.inputs }, { label: m.workflows_outputs(), data: step.output }] as item (item.label)}<div
-								class="h-72 overflow-hidden rounded-md border bg-muted/20"
-							>
-								<DataView
-									label={item.label}
-									value={Object.keys(item.data ?? {}).length ? item.data : undefined}
-								/>
-							</div>{/each}
+		{#if run.steps?.length}<div class="divide-y border-y">
+				{#each run.steps as step (step.step_id)}
+					{@const entry = actions[step.kind as keyof typeof actions]}
+					{@const usage = usageSchema.safeParse(step.output?.usage)}
+					{@const postID =
+						run.mode === 'live'
+							? z
+									.string()
+									.catch('')
+									.parse(
+										step.kind === 'schedule'
+											? step.inputs?.publication_id
+											: step.kind === 'create_draft' || step.kind === 'build_draft'
+												? step.output?.id
+												: undefined
+									)
+							: ''}
+					<div class="flex gap-3 py-2">
+						<span class="mt-1.5"
+							><NodeIcon
+								size="sm"
+								icon={entry?.icon ?? 'settings'}
+								category={entry?.category ?? 'data'}
+							/></span
+						>
+						<Disclosure
+							summary={stepDisplayName(step)}
+							class="min-w-0 flex-1"
+							open={step.kind === 'ai_router' || step.state === 'failed'}
+						>
+							{#snippet summaryEnd()}
+								<span
+									class="inline-flex items-center gap-1 text-xs font-normal {step.state === 'failed'
+										? 'text-destructive'
+										: 'text-muted-foreground'}"
+									>{#if step.state === 'failed'}<ProtectedIcon
+											icon="warning"
+											class="size-3.5"
+										/>{:else if step.state === 'succeeded'}<ThemeIcon
+											role="check"
+											class="size-3.5 text-success-foreground"
+										/>{/if}{runStateLabel(step.state)}{#if step.completed_at}<time
+											class="hidden text-muted-foreground tabular-nums sm:inline"
+											datetime={step.completed_at}
+											title={formatFullTimestamp(step.completed_at)}
+											>· {formatClockTime(step.completed_at)}</time
+										>{/if}</span
+								>
+							{/snippet}
+							<div class="pb-3">
+								{#if step.kind === 'ai_router' && step.state === 'succeeded'}<RouterResult
+										step={findStep(run.definition.steps, step.step_id)}
+										output={step.output}
+									/>{/if}
+								{#if usage.success}<p class="mt-2 text-xs text-muted-foreground">
+										{m.workflows_usage_tokens({
+											count: usage.data.total_tokens
+										})}{#if usage.data.cost_usd != null}
+											· {m.workflows_usage_cost({ amount: usage.data.cost_usd.toFixed(6) })}{/if}
+									</p>{/if}
+								{#if step.error && step.error !== run.error}<p
+										class="mt-3 text-sm text-destructive"
+									>
+										{describeRunError(step.error).message}
+									</p>{/if}
+								{#if postID}<Button
+										class="mt-3"
+										size="sm"
+										variant="outline"
+										href={`/publications/${encodeURIComponent(postID)}`}
+										>{m.workflows_edit()}</Button
+									>{/if}
+								<div class="mt-3 grid gap-3 lg:grid-cols-2">
+									{#each [{ label: m.workflows_inputs(), data: step.inputs }, { label: m.workflows_outputs(), data: step.output }].filter((item, index) => index === 0 || step.state !== 'failed' || Object.keys(item.data ?? {}).length) as item (item.label)}<div
+											class="h-72 overflow-hidden rounded-md border bg-muted/20"
+										>
+											<DataView
+												label={item.label}
+												value={Object.keys(item.data ?? {}).length ? item.data : undefined}
+											/>
+										</div>{/each}
+								</div>
+							</div>
+						</Disclosure>
 					</div>
-				</div>
-			</Disclosure>
-		{/each}
-		{#if !run.steps?.length}<p class="text-sm text-muted-foreground">
+				{/each}
+				{#each unreached as step (step.id)}
+					<div class="flex min-h-15 items-center gap-3 py-2 text-sm text-muted-foreground">
+						<span class="opacity-50"
+							><NodeIcon
+								size="sm"
+								icon={actions[step.kind].icon}
+								category={actions[step.kind].category}
+							/></span
+						>
+						<span class="min-w-0 flex-1 truncate">{stepDisplayName(step)}</span>
+						<span class="text-xs">{m.workflows_not_reached()}</span>
+					</div>
+				{/each}
+			</div>
+		{:else}<p class="text-sm text-muted-foreground">
 				{run.state === 'queued' ? m.workflows_queued_help() : m.workflows_no_step_data()}
 			</p>{/if}
 	{/if}

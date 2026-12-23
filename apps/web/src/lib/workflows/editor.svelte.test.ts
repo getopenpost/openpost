@@ -429,7 +429,11 @@ it('explains retained child states under a cancelled run', async () => {
 		);
 	await vi.waitFor(() =>
 		expect(stepSummaries()).toEqual(
-			expect.arrayContaining(['Parse sample Completed', 'Wait Waiting'])
+			expect.arrayContaining([
+				// A finished step also says when it finished.
+				expect.stringMatching(/^Parse sample Completed· \d{1,2}:\d{2}/),
+				'Wait Waiting'
+			])
 		)
 	);
 	Array.from(document.querySelectorAll('summary'))

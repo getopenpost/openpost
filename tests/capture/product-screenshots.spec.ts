@@ -98,11 +98,8 @@ test.describe("product screenshot capture", () => {
       // Open templates directly: the other color scheme's capture may already have saved
       // workflows, which replaces the empty-state template button.
       await page.goto("/workflows?tab=templates");
-      await page
-        .getByRole("heading", { name: "Announce a GitHub release", exact: true })
-        .locator("../..")
-        .getByRole("button", { name: "Use template", exact: true })
-        .click();
+      await page.getByRole("button", { name: "Announce a GitHub release", exact: true }).click();
+      await page.getByRole("button", { name: "Create workflow", exact: true }).click();
       await page.getByLabel("Workflow name", { exact: true }).fill("Release announcements");
       await page.getByRole("button", { name: /^Needs attention/ }).click();
       await page.getByLabel("GitHub repository", { exact: true }).fill("getopenpost/openpost");

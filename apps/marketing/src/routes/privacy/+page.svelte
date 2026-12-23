@@ -244,7 +244,8 @@
 			</li>
 			<li>
 				<strong>The disclosed feedback recipient</strong> when you choose to send the in-app report, including
-				its text, optional screenshot, and the diagnostics shown before submission.
+				its text, optional screenshot, and the diagnostics shown before submission. Your name, email address,
+				and workspace name go with it so the recipient can reply.
 			</li>
 			<li>
 				<strong>Authorities or other parties</strong> when reasonably necessary to comply with law, protect

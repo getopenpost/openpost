@@ -105,6 +105,7 @@ func TestFeedbackSelfHostedDelivery(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, sender.PublicConfig().Enabled)
 	require.Equal(t, "the OpenPost team on Discord", sender.PublicConfig().Recipient)
+	require.False(t, sender.PublicConfig().IncludesSender)
 	require.False(t, sender.ReceivesFeedback())
 
 	const hook = "https://discord.test/api/webhooks/test"
@@ -140,7 +141,7 @@ func TestFeedbackSelfHostedDelivery(t *testing.T) {
 	})
 
 	id, err := sender.Enqueue(t.Context(), feedback.Report{
-		UserID: "private-user", Category: "bug", Message: "Please fix this",
+		UserID: "private-user", WorkspaceID: "private-user-workspace", Category: "bug", Message: "Please fix this",
 		Diagnostics: &feedback.Diagnostics{RoutePath: "/posts?access_token=private-token"},
 		Screenshot:  &feedback.Screenshot{MIMEType: "image/png", Data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a41cAAAAASUVORK5CYII="},
 	})

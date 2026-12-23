@@ -83,6 +83,7 @@
 					<Label for="telegram-command">{m.accounts_telegram_command()}</Label>
 					<Input
 						id="telegram-command"
+						data-feedback-redact
 						value={command.code}
 						readonly
 						autocomplete="off"

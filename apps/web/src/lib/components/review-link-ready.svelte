@@ -12,6 +12,7 @@
 	<div class="flex min-w-0 items-start gap-2">
 		<Input
 			readonly
+			data-feedback-redact
 			value={url}
 			dir="ltr"
 			class="min-w-0 flex-1 text-xs"

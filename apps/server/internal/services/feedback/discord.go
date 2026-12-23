@@ -19,8 +19,14 @@ type DiscordDestination struct {
 }
 
 type discordWebhookPayload struct {
-	Username string         `json:"username,omitempty"`
-	Embeds   []discordEmbed `json:"embeds"`
+	Username        string          `json:"username,omitempty"`
+	AllowedMentions discordMentions `json:"allowed_mentions"`
+	Embeds          []discordEmbed  `json:"embeds"`
+}
+
+// An empty list lets nothing in a report ping the channel.
+type discordMentions struct {
+	Parse []string `json:"parse"`
 }
 
 type discordEmbed struct {
@@ -36,20 +42,16 @@ type discordEmbedField struct {
 }
 
 func (d *DiscordDestination) Deliver(ctx context.Context, report Report) error {
-	source := discordEmbedField{Name: "User", Value: report.UserID, Inline: true}
-	if report.UserID == "" {
-		source = discordEmbedField{Name: "Source", Value: "Self-hosted", Inline: true}
-	}
 	payload := discordWebhookPayload{
-		Username: "OpenPost feedback",
+		Username:        "OpenPost feedback",
+		AllowedMentions: discordMentions{Parse: []string{}},
 		Embeds: []discordEmbed{{
 			Title:       strings.ToUpper(report.Category[:1]) + report.Category[1:] + " report",
 			Description: report.Message,
-			Fields: []discordEmbedField{
-				{Name: "OpenPost version", Value: report.AppVersion, Inline: true},
-				source,
-				{Name: "Received", Value: report.CreatedAt, Inline: true},
-			},
+			Fields: append(senderFields(report),
+				discordEmbedField{Name: "OpenPost version", Value: report.AppVersion, Inline: true},
+				discordEmbedField{Name: "Received", Value: report.CreatedAt, Inline: true},
+			),
 		}},
 	}
 	if report.Diagnostics != nil {
@@ -98,4 +100,28 @@ func (d *DiscordDestination) Deliver(ctx context.Context, report Report) error {
 	// Multipart uploads keep their own body shape; the POST, bounded drain,
 	// and status check still go through the shared sender.
 	return discordwebhook.SendBody(ctx, d.client, d.webhookURL, &multipartBody, writer.FormDataContentType())
+}
+
+// senderFields says who wrote the report. Reports relayed from self-hosted
+// installations never name anyone.
+func senderFields(report Report) []discordEmbedField {
+	if report.UserID == "" {
+		return []discordEmbedField{{Name: "Source", Value: "Self-hosted", Inline: true}}
+	}
+	if report.sender.email == "" {
+		// The account was deleted before delivery.
+		return []discordEmbedField{{Name: "User", Value: report.UserID, Inline: true}}
+	}
+	var fields []discordEmbedField
+	for _, field := range []discordEmbedField{
+		{Name: "From", Value: discordwebhook.PlainText(report.sender.name), Inline: true},
+		{Name: "Email", Value: discordwebhook.CodeText(report.sender.email), Inline: true},
+		{Name: "Workspace", Value: discordwebhook.PlainText(report.sender.workspace), Inline: true},
+	} {
+		// Discord rejects a field without a value.
+		if field.Value != "" {
+			fields = append(fields, field)
+		}
+	}
+	return fields
 }

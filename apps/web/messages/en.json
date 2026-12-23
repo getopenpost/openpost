@@ -1487,7 +1487,6 @@
 	"feedback_screenshot_failed": "The screenshot could not be captured. You can still send the report.",
 	"feedback_screenshot_remove": "Remove screenshot",
 	"feedback_screenshot_skip": "Skip screenshot",
-	"feedback_screenshot_privacy": "Excludes fields, editors, videos and external images.",
 	"feedback_mark_label": "Mark the part you mean",
 	"feedback_mark_hint": "Drag to highlight part of the screenshot",
 	"feedback_mark_whole_page": "Whole page",
@@ -9261,5 +9260,7 @@
 	"media_lifecycle_temporary_body": "Files move to Trash after 14 days without use, and videos once their last post is out. Pictures stay while a post shows them.",
 	"scratchpad_delete_title": "Delete this note?",
 	"settings_instance_remove_plan_title": "Remove the plan from {user}?",
-	"settings_instance_remove_plan_help": "They have no plan until you assign one."
+	"settings_instance_remove_plan_help": "They have no plan until you assign one.",
+	"feedback_screenshot_privacy": "Leaves out passwords, codes and videos.",
+	"feedback_recipient_with_sender": "Your report goes to {recipient} with your name, email and workspace, so they can reply."
 }

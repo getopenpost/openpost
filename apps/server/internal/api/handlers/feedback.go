@@ -37,6 +37,7 @@ type FeedbackConfigOutput struct {
 type SubmitFeedbackInput struct {
 	Body struct {
 		Recipient   string                `json:"recipient,omitempty" doc:"Recipient shown to the sender. A change requires confirmation before resubmitting."`
+		WorkspaceID string                `json:"workspace_id,omitempty" maxLength:"96" doc:"Workspace the sender is in. Its name goes along only when they are a member."`
 		Category    string                `json:"category" enum:"bug,idea,question" doc:"Report category"`
 		Message     string                `json:"message" minLength:"1" maxLength:"4000" doc:"User-written report"`
 		Screenshot  *feedback.Screenshot  `json:"screenshot,omitempty" doc:"Optional user-approved PNG or JPEG screenshot"`
@@ -70,7 +71,7 @@ func (h *FeedbackHandler) RegisterRoutes(api huma.API) {
 		Method:       http.MethodPost,
 		Path:         "/feedback",
 		Summary:      "Queue a user-approved feedback report",
-		Description:  "Only the message and optional screenshot and diagnostics selected by the user are queued.",
+		Description:  "Queues the message and the optional screenshot and diagnostics the user selected. When includes_sender is true in the feedback settings, the recipient also sees the sender's name, email and workspace.",
 		Tags:         []string{"Feedback"},
 		MaxBodyBytes: maxFeedbackRequestBytes,
 		Middlewares:  huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
@@ -95,6 +96,7 @@ func (h *FeedbackHandler) RegisterRoutes(api huma.API) {
 			Category:    input.Body.Category,
 			Message:     input.Body.Message,
 			UserID:      userID,
+			WorkspaceID: input.Body.WorkspaceID,
 			Diagnostics: input.Body.Diagnostics,
 			Screenshot:  input.Body.Screenshot,
 		})

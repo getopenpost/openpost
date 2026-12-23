@@ -195,7 +195,7 @@
       "role": "independent_service_provider",
       "use": "feedback_triggered",
       "purpose": "Receives feedback sent through the in-app form, plus private notices to the operator about sign-up requests, payments, and service errors.",
-      "data": "For feedback: the report text, optional screenshot, category, app version, route, workspace-safe diagnostics, and delivery metadata that the user chooses to submit. For sign-up and payment notices: email address, and for payments also name, avatar, plan, amount, and Paddle identifiers. No card details or post content.",
+      "data": "For feedback: the sender's name, email address and workspace name so the operator can reply, the report text, optional screenshot, category, app version, route, workspace-safe diagnostics, and delivery metadata that the user chooses to submit. For sign-up and payment notices: email address, and for payments also name, avatar, plan, amount, and Paddle identifiers. No card details or post content.",
       "location": "Provider-controlled infrastructure; Discord identifies its EEA controller in the Netherlands and also operates in the United States.",
       "transfer": "Discord's privacy policy describes its international processing. OpenPost does not claim a separate Discord DPA for these messages.",
       "source_urls": ["https://discord.com/privacy"]

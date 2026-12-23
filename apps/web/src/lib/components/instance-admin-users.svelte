@@ -658,6 +658,7 @@
 					<div class="flex gap-2">
 						<Input
 							id="instance-impersonation-link"
+							data-feedback-redact
 							value={impersonationURL}
 							readonly
 							class="font-mono text-xs"

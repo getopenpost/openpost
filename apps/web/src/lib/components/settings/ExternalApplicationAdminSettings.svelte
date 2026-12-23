@@ -133,7 +133,7 @@
 		<InlineNotice tone="warning" class="mb-4">
 			<p class="font-medium">{m.settings_external_apps_copy_secret()}</p>
 			<p class="mt-2 font-mono text-xs break-all">{createdClientID}</p>
-			<p class="mt-1 font-mono text-xs break-all">{revealedSecret}</p>
+			<p class="mt-1 font-mono text-xs break-all" data-feedback-redact>{revealedSecret}</p>
 		</InlineNotice>
 	{/if}
 

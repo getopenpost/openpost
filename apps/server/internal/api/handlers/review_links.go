@@ -105,7 +105,7 @@ func (h *PublicationHandler) registerReviewLinks(api huma.API) {
 		return huma.Operation{OperationID: id, Method: method, Path: "/review-links" + path, Summary: summary, Tags: []string{tagPublications}, MaxBodyBytes: 32768, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, Errors: []int{400, 403, 404, 409, 410, 503}}
 	}
 	public := func(id, path, summary string) huma.Operation {
-		return huma.Operation{OperationID: id, Method: http.MethodPost, Path: "/review-links" + path, Summary: summary, Tags: []string{tagPublications}, MaxBodyBytes: 32768, Security: []map[string][]string{}, Description: "Requires a review link. Signed-in credentials are ignored, and the link grants nothing else.", Errors: []int{400, 410, 429}}
+		return huma.Operation{OperationID: id, Method: http.MethodPost, Path: "/review-links" + path, Summary: summary, Tags: []string{tagPublications}, MaxBodyBytes: 32768, Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()}, Security: []map[string][]string{}, Description: "Requires a review link. Signed-in credentials are ignored, and the link grants nothing else.", Errors: []int{400, 410, 429}}
 	}
 	huma.Register(api, team("create-review-link", http.MethodPost, "", "Send posts for approval through a link"), h.createReviewLink)
 	huma.Register(api, team("list-review-links", http.MethodGet, "", "List recent review links"), h.listReviewLinks)
@@ -348,7 +348,7 @@ func (h *PublicationHandler) decideReviewLinkTx(ctx context.Context, tx bun.Tx, 
 		}
 	}
 	if len(items) > 1 {
-		if err := h.notifyBatchApprovalsTx(ctx, tx, name, link.WorkspaceID, approvedByAuthor); err != nil {
+		if err := h.notifyBatchApprovalsTx(ctx, tx, decider, name, link.WorkspaceID, approvedByAuthor); err != nil {
 			return nil, err
 		}
 	}

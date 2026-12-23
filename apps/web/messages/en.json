@@ -9019,7 +9019,7 @@
 	"review_link_outdated": "Edited since the link was sent",
 	"review_link_next": "Your client answers on the link you shared. No account needed.",
 	"settings_allow_review_links": "Accept approval through a link",
-	"settings_allow_review_links_description": "Anyone who has the link can approve, without an account.",
+	"settings_allow_review_links_description": "Anyone who has the link can approve, including the person who made it.",
 	"approve_title": "{workspace} asks for your approval",
 	"approve_page_title": "Approve posts",
 	"approve_goes_out": "Goes out {date}",

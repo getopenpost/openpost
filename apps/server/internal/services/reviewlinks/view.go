@@ -34,10 +34,11 @@ func PublicSnapshot(snapshotJSON string) (publications.PublicationResponse, erro
 		if titledNetworks[strings.ToLower(rendition.Platform)] {
 			title = textutil.FirstNonEmpty(rendition.Title, stored.Title)
 		}
+		allowed := publicSettingKeys(rendition.Platform, rendition.OutputProfile)
 		shown := publications.RenditionResponse{
 			ID: rendition.ID, Account: rendition.Account, Platform: rendition.Platform, Profile: rendition.Profile, OutputProfile: rendition.OutputProfile,
 			ScheduleOverride: rendition.ScheduleOverride, Body: rendition.Body, Title: title, Description: rendition.Description,
-			Settings: rendition.Settings, Segments: []publications.RenditionSegmentResponse{}, Media: publicMedia(rendition.Media),
+			Settings: publicSettings(rendition.Settings, allowed), Segments: []publications.RenditionSegmentResponse{}, Media: publicMedia(rendition.Media, allowed),
 		}
 		for _, segment := range rendition.Segments {
 			segmentTitle := ""
@@ -46,7 +47,7 @@ func PublicSnapshot(snapshotJSON string) (publications.PublicationResponse, erro
 			}
 			shown.Segments = append(shown.Segments, publications.RenditionSegmentResponse{
 				ID: segment.ID, Position: segment.Position, Body: segment.Body, Title: segmentTitle, Description: segment.Description, URL: segment.URL,
-				Settings: segment.Settings, Media: publicMedia(segment.Media), OutputMedia: publicMedia(segment.OutputMedia),
+				Settings: publicSettings(segment.Settings, allowed), Media: publicMedia(segment.Media, allowed), OutputMedia: publicMedia(segment.OutputMedia, allowed),
 			})
 		}
 		public.Renditions = append(public.Renditions, shown)
@@ -54,10 +55,38 @@ func PublicSnapshot(snapshotJSON string) (publications.PublicationResponse, erro
 	return public, nil
 }
 
-func publicMedia(items []publications.MediaSummary) []publications.MediaSummary {
+// coverKeys name the files a version uses as its cover.
+var coverKeys = []string{"cover_media_id", "thumbnail_media_id"}
+
+// publicSettingKeys are the choices the network acts on. Anything else stored
+// with them, such as who a mention points to, is the team's own record.
+func publicSettingKeys(platform, outputProfile string) map[string]bool {
+	keys := map[string]bool{"first_comment": true}
+	for _, key := range coverKeys {
+		keys[key] = true
+	}
+	if capability, found := capabilities.FindOutput(platform, outputProfile); found {
+		for _, setting := range capability.Settings {
+			keys[setting.Key] = true
+		}
+	}
+	return keys
+}
+
+func publicSettings(settings map[string]any, allowed map[string]bool) map[string]any {
+	shown := map[string]any{}
+	for key, value := range settings {
+		if allowed[key] {
+			shown[key] = value
+		}
+	}
+	return shown
+}
+
+func publicMedia(items []publications.MediaSummary, allowed map[string]bool) []publications.MediaSummary {
 	shown := make([]publications.MediaSummary, 0, len(items))
 	for _, item := range items {
-		shown = append(shown, publications.MediaSummary{ID: item.ID, MimeType: item.MimeType, Width: item.Width, Height: item.Height, DurationMS: item.DurationMS, AspectRatio: item.AspectRatio, Role: item.Role, DisplayOrder: item.DisplayOrder, AltText: item.AltText, Settings: item.Settings})
+		shown = append(shown, publications.MediaSummary{ID: item.ID, MimeType: item.MimeType, Width: item.Width, Height: item.Height, DurationMS: item.DurationMS, AspectRatio: item.AspectRatio, Role: item.Role, DisplayOrder: item.DisplayOrder, AltText: item.AltText, Settings: publicSettings(item.Settings, allowed)})
 	}
 	return shown
 }
@@ -85,7 +114,7 @@ func snapshotMediaIDs(post publications.PublicationResponse) []string {
 
 func coverIDs(settings map[string]any) []string {
 	ids := []string{}
-	for _, key := range []string{"cover_media_id", "thumbnail_media_id"} {
+	for _, key := range coverKeys {
 		if id, _ := settings[key].(string); id != "" && !strings.Contains(id, "/") {
 			ids = append(ids, id)
 		}

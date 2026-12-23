@@ -153,7 +153,7 @@ func (h *PublicationHandler) approvePublicationReviews(ctx context.Context, inpu
 				return err
 			}
 			name := cmp.Or(strings.TrimSpace(client.DisplayName), strings.TrimSpace(client.Username))
-			if err := h.notifyBatchApprovalsTx(ctx, tx, name, workspaceID, approvedByAuthor); err != nil {
+			if err := h.notifyBatchApprovalsTx(ctx, tx, reviewDecider{UserID: userID}, name, workspaceID, approvedByAuthor); err != nil {
 				return err
 			}
 		}
@@ -234,7 +234,7 @@ func reviewApprovalOutcome(err error) (string, bool) {
 	return "", false
 }
 
-func (h *PublicationHandler) notifyBatchApprovalsTx(ctx context.Context, tx bun.Tx, name, workspaceID string, approvedByAuthor map[string][]string) error {
+func (h *PublicationHandler) notifyBatchApprovalsTx(ctx context.Context, tx bun.Tx, decider reviewDecider, name, workspaceID string, approvedByAuthor map[string][]string) error {
 	if h.notifications == nil || len(approvedByAuthor) == 0 {
 		return nil
 	}
@@ -244,7 +244,7 @@ func (h *PublicationHandler) notifyBatchApprovalsTx(ctx context.Context, tx bun.
 	}
 	slices.Sort(authors)
 	for _, author := range authors {
-		outcome, err := notifications.NewPostReviewBatchOutcome(notifications.PostReviewBatchFacts{RecipientUserID: author, WorkspaceID: workspaceID, State: "approved", ReviewIDs: approvedByAuthor[author], ActorName: name})
+		outcome, err := notifications.NewPostReviewBatchOutcome(notifications.PostReviewBatchFacts{RecipientUserID: author, WorkspaceID: workspaceID, State: "approved", ReviewIDs: approvedByAuthor[author], ActorName: name, ThroughLink: decider.LinkID != ""})
 		if err != nil {
 			return err
 		}

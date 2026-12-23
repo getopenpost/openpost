@@ -108,7 +108,7 @@ func (h *PublicationHandler) requestPublicationReviewTx(ctx context.Context, tx 
 	if err != nil {
 		return PublicationReviewResponse{}, false, err
 	}
-	prior, err := replayPublicationReviewTx(ctx, tx, post, userID, input)
+	prior, err := replayPublicationReviewTx(ctx, tx, post, userID, linkID, input)
 	if err != nil {
 		return PublicationReviewResponse{}, false, err
 	}
@@ -351,9 +351,10 @@ func (h *PublicationHandler) notifyPublicationReview(ctx context.Context, tx bun
 	return h.notifications.RecordWithDB(ctx, tx, outcome)
 }
 
-func replayPublicationReviewTx(ctx context.Context, tx bun.Tx, post *models.Publication, userID string, input *PublicationReviewInput) (*PublicationReviewResponse, error) {
+func replayPublicationReviewTx(ctx context.Context, tx bun.Tx, post *models.Publication, userID, linkID string, input *PublicationReviewInput) (*PublicationReviewResponse, error) {
 	// Replay a lost submission response only for this exact submitted
-	// version, author, reviewer and note. A later edit cannot reuse it.
+	// version, author, reviewer, link and note. A later edit cannot reuse it,
+	// and neither can a new link, which would then hold no post at all.
 	if post.ReviewID != "" && post.Revision == input.Body.ExpectedRevision+1 && post.ReviewState == "pending" {
 		var previous models.PublicationReview
 		if err := tx.NewSelect().Model(&previous).Where("id = ?", post.ReviewID).Scan(ctx); err != nil {
@@ -363,7 +364,7 @@ func replayPublicationReviewTx(ctx context.Context, tx bun.Tx, post *models.Publ
 		if err != nil {
 			return nil, err
 		}
-		if previous.RequestedBy == userID && previous.ReviewerID == strings.TrimSpace(input.Body.ReviewerID) && previous.Note == strings.TrimSpace(input.Body.Note) && prior.Snapshot.Revision == input.Body.ExpectedRevision && prior.Current {
+		if previous.RequestedBy == userID && previous.LinkID == linkID && previous.ReviewerID == strings.TrimSpace(input.Body.ReviewerID) && previous.Note == strings.TrimSpace(input.Body.Note) && prior.Snapshot.Revision == input.Body.ExpectedRevision && prior.Current {
 			return &prior, nil
 		}
 	}

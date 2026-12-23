@@ -73,7 +73,8 @@ func (h *MediaHandler) serveReviewLinkMedia(c echo.Context) error {
 	if !visible || !media.TrashedAt.IsZero() {
 		return missing()
 	}
-	contentType := setMediaResponseHeaders(header, media.MimeType, media.OriginalFilename)
+	// The file's own name is the team's, and can say more than the post does.
+	contentType := setMediaResponseHeaders(header, media.MimeType, "file"+filepath.Ext(media.FilePath))
 	return h.serveStoredObject(c, filepath.Base(media.FilePath), contentType, media.CreatedAt, "media file not found")
 }
 

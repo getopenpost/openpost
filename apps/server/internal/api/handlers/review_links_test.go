@@ -84,10 +84,16 @@ func (f *reviewLinkFixture) create(t *testing.T, posts ...PublicationResponse) (
 // guest calls a public route the way the client's page does: no credentials.
 func (f *reviewLinkFixture) guest(t *testing.T, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
+	return f.guestAt(t, "192.0.2.1:1234", path, body)
+}
+
+func (f *reviewLinkFixture) guestAt(t *testing.T, address, path string, body any) *httptest.ResponseRecorder {
+	t.Helper()
 	var payload bytes.Buffer
 	require.NoError(t, json.NewEncoder(&payload).Encode(body))
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/review-links/"+path, &payload)
 	request.Header.Set("Content-Type", "application/json")
+	request.RemoteAddr = address
 	response := httptest.NewRecorder()
 	f.browser.ServeHTTP(response, request)
 	return response
@@ -159,7 +165,7 @@ func TestReviewLinkApprovesWithoutAnAccountAndFinishes(t *testing.T) {
 
 	require.Equal(t, 2, f.count(t, (*models.PublicationReview)(nil), "link_id = ? AND decision = 'approved' AND decided_by_name = 'Marta' AND reviewer_id = ''", linkID))
 	require.Equal(t, 2, f.count(t, (*reviewlinks.Event)(nil), "link_id = ? AND action = 'approved' AND typed_name = 'Marta'", linkID))
-	require.Equal(t, 1, f.count(t, (*models.UserNotification)(nil), "user_id = 'user-1' AND title LIKE '%Marta%'"), "one notification for the batch")
+	require.Equal(t, 1, f.count(t, (*models.UserNotification)(nil), "user_id = 'user-1' AND title LIKE '%Marta%' AND body LIKE 'Approved through a review link%'"), "one notification for the batch, and it says who typed the name")
 }
 
 func TestReviewLinkNeverApprovesAVersionTheClientDidNotSee(t *testing.T) {
@@ -349,4 +355,26 @@ func TestReviewLinkLimitsRepeatedTries(t *testing.T) {
 		}
 	}
 	require.Equal(t, 6, limited)
+	_, token := f.create(t, f.createPost(t, "Another client's post"))
+	require.Equal(t, http.StatusOK, f.guestAt(t, "198.51.100.7:1234", "open", map[string]any{"token": token}).Code, "one address must not lock out every other client")
+}
+
+func TestReviewLinkRequestSentTwiceNeverLeavesAnEmptyLink(t *testing.T) {
+	f := newReviewLinkFixture(t)
+	body := f.posts(t, f.createPost(t, "Sent twice"))
+	send := func(path string, body map[string]any) *httptest.ResponseRecorder {
+		return publicationApplicationRequest(t.Context(), t, f.browser, http.MethodPost, "/api/v1/review-links"+path, body)
+	}
+	require.Equal(t, http.StatusOK, send("", body).Code)
+	require.Equal(t, http.StatusConflict, send("", body).Code)
+	require.Equal(t, 1, f.count(t, (*reviewlinks.Link)(nil), "workspace_id = 'ws-1'"))
+}
+
+func TestReviewLinkApprovalOutlivesItsAuthor(t *testing.T) {
+	f := newReviewLinkFixture(t)
+	_, token := f.create(t, f.createPost(t, "Written before leaving"))
+	page := f.open(t, token)
+	_, err := f.srv.db.NewUpdate().Model((*models.PublicationReview)(nil)).Set("requested_by = 'deleted-user'").Where("id = ?", page.Items[0].ReviewID).Exec(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, []string{"recorded"}, f.decide(t, token, "approved", "", page.Items...))
 }

@@ -447,7 +447,8 @@ func (s *Service) createWithDB(ctx context.Context, db bun.IDB, input createInpu
 }
 
 // workspaceAdmitsRecipient locks the notification's workspace, when it has one,
-// and reports whether the recipient may hear about this topic there. Producers
+// and reports whether the recipient may hear about this topic there. An account
+// deleted since it asked for a review hears nothing. Producers
 // address every member of a workspace. A review-only approver gets no
 // notification or email about what they cannot read.
 func workspaceAdmitsRecipient(ctx context.Context, db bun.IDB, input createInput) (bool, error) {
@@ -459,7 +460,7 @@ func workspaceAdmitsRecipient(ctx context.Context, db bun.IDB, input createInput
 		return false, err
 	}
 	if reviewOnlyApproverTopics[input.Type] {
-		return true, nil
+		return db.NewSelect().Model((*models.User)(nil)).Where("id = ?", input.UserID).Exists(ctx)
 	}
 	confined, err := workspaceaccess.ConfinedToReview(ctx, db, workspaceID, input.UserID)
 	if err != nil {

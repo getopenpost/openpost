@@ -4,6 +4,7 @@
 - Post settings is a small card instead of a full-height panel.
 - Toasts and their Undo arrive faster.
 - Sidebar rows and the composer's tools answer a press.
+- The List, Grid and Calendar switch glides from one page to the next instead of jumping.
 
 ### Fixed
 

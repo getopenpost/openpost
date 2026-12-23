@@ -26,14 +26,14 @@
 
 <nav
 	aria-label={m.publication_view_label()}
-	class="segments inline-flex w-full items-center gap-1 rounded-lg bg-muted p-1 sm:w-auto"
+	class="segments inline-flex w-full items-center gap-0.5 rounded-lg bg-muted p-0.5 sm:w-auto"
 	{@attach segments}
 >
 	<Button
 		href={viewHref('list')}
 		variant="ghost"
 		size="sm"
-		class={`min-h-11 flex-1 gap-1.5 px-2 sm:min-h-9 sm:gap-2 sm:px-4 ${view === 'list' ? 'text-foreground hover:bg-transparent' : ''}`}
+		class={`min-h-11 flex-1 gap-1.5 px-2 sm:min-h-8 sm:px-3 [@media(pointer:coarse)]:min-h-11 ${view === 'list' ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'}`}
 		aria-current={view === 'list' ? 'page' : undefined}
 		><ThemeIcon role="publications" class="size-4" />{m.common_list()}</Button
 	>
@@ -41,16 +41,15 @@
 		href={viewHref('grid')}
 		variant="ghost"
 		size="sm"
-		class={`min-h-11 flex-1 gap-1.5 px-2 sm:min-h-9 sm:gap-2 sm:px-4 ${view === 'grid' ? 'text-foreground hover:bg-transparent' : ''}`}
+		class={`min-h-11 flex-1 gap-1.5 px-2 sm:min-h-8 sm:px-3 [@media(pointer:coarse)]:min-h-11 ${view === 'grid' ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'}`}
 		aria-current={view === 'grid' ? 'page' : undefined}
 		><ThemeIcon role="layout" class="size-4" />{m.publication_view_grid()}</Button
 	>
-
 	<Button
 		href={viewHref('calendar')}
 		variant="ghost"
 		size="sm"
-		class={`min-h-11 flex-1 gap-1.5 px-2 sm:min-h-9 sm:gap-2 sm:px-4 ${view === 'calendar' ? 'text-foreground hover:bg-transparent' : ''}`}
+		class={`min-h-11 flex-1 gap-1.5 px-2 sm:min-h-8 sm:px-3 [@media(pointer:coarse)]:min-h-11 ${view === 'calendar' ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'}`}
 		aria-current={view === 'calendar' ? 'page' : undefined}
 		><ThemeIcon role="calendar" class="size-4" />{m.common_calendar()}</Button
 	>

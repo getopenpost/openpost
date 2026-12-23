@@ -17,15 +17,16 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 - Type: Geist. `text-sm` (14px) for controls and body; `text-xs` is 13px and the minimum outside editors. Editors set `data-density="editor"` and keep 12px. Never use arbitrary sizes under 13px outside editors.
 - Sentence case. No uppercase tracking labels.
 - Separate regions with spacing and one soft border, never nested cards. Cards are for groups that act as one object.
-- Dither is the OpenPost signature and ties the product together: focal, primary, and ordinary buttons, charts, progress, skeletons, empty states, and brand moments. Ordinary buttons keep their outline and surface fill so they never look disabled. Quiet buttons stay plain.
+- Dither is the OpenPost signature: focal and primary buttons, charts, progress, skeletons, empty states, and brand moments. In the app, ordinary buttons rest plain, with a hairline and a faint shadow, and show the texture only while hovered or pressed. A focal or primary ramp stays under its label. Quiet buttons stay plain; disabled ones only fade. Public pages keep the texture on ordinary buttons.
+- Page titles are 24px and stand alone, without an icon. Section headings are 16px, row titles 14px medium, metadata 13px muted. Do not add steps between them. Numbers that line up use `tabular-nums`.
 - Motion is short and purposeful: 160ms to 240ms ease-out, respecting reduced motion, no idle animation. It answers a press, shows where something went, or explains a change. Sidebar navigation, the command palette, triage and shortcuts stay instant.
 - Scheduling or publishing a post is the one big moment: a paper plane leaves the button (`launch-plane.ts`). Do not add a second celebration.
 - Touch targets stay 44px on coarse pointers. Keep visible focus in both schemes.
 
 ## Shared grammar
 
-- `PageContainer`: title equals the navigation label. `description` only when it reports state. Default to none.
-- One tab idiom: underline `Tabs` for peer views, or `PageTabs` when each tab is a route. Both share the theme recipe and sit on their own full-width row. Use a segmented view switch only for two or three representations of the same data, such as List and Calendar. Tabs never clip; phones scroll them or use a select.
+- `PageContainer`: title equals the navigation label. `description` only when it reports state. Default to none. Compose the top in at most two rows: `views` (a view switch) and `actions` share the title row, and `tools` (search, filters) share the `navigation` row with the tabs. `width` is `narrow` for forms and reading, `wide` for grids and boards, `full` for canvases.
+- One tab idiom: underline `Tabs` for peer views, or `PageTabs` when each tab is a route. Both share the theme recipe and one full-width row, which `tools` may join at its end. Use a segmented view switch only for two or three representations of the same data, such as List and Calendar. Tabs never clip; phones scroll them or use a select.
 - Pick a surface from the task, using the table in [Overlays](#overlays).
 - Dialogs show the thing they are about. When a dialog makes, joins, sends or spreads something, `Dialog.Stage` draws it above the title and redraws it as the form changes: the line to a network, the route of a short link, the days a batch lands on. The drawing repeats what the form says, never adds a fact, and leaves on short screens. A dialog with one answer uses `HeadlineInput` instead of a labelled field. Skip both when there is nothing to show; a plain dialog is better than a decorative one.
 - Destructive questions carry a `RemoveMark`: `trash` for deletions, `stop` for access and settings.
@@ -35,8 +36,8 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 - `InlineNotice`: an error that stands in for content that could not load, or that belongs to the form or dialog around it.
 - `AppToast` and `showToast`: everything else. Confirmations, failed refreshes over content that is still visible, connection state, and billing state never push the page down. Errors and warnings stay until used, dismissed or out of date; the rest leave on their own. Skip the toast when the screen already shows the result, such as a post dropped on a calendar day, and announce it to screen readers instead. Never nest a page-level notice above working content.
 - Composer: account questions, limits and other notes sit below the editor, so the text being written never moves. Ask for a missing field once, in place, and do not repeat it as an error.
-- `EmptyState`: one short title, at most one line of help, and an action when one exists.
-- Rows: one line, title first, status as a quiet badge, metadata in muted text. Hide zero counts.
+- `EmptyState`: centered on the page without a box: one short title, at most one line of help, and an action when one exists. `picture` replaces the icon with a small drawing of what will be there. `dashed` is only for a place that takes a drop.
+- Lists: `ItemList` with `ItemRow`. Hairlines part the rows and nothing boxes them. Title first, status as a quiet badge, one line of muted `detail`, numbers and dates in `trailing`. `actions` appear on hover or keyboard focus and stay visible on touch; `menu` never hides. The links library is the reference. Hide zero counts.
 - Tooltips are rare. A pointer moving across a page should almost never raise one. Use the shared `Tip` (`@openpost/ui/components/tooltip`) and never a native `title` for a user-facing hint. One provider in the root layout opens the first tooltip after a 700 ms pause and its neighbours at once.
   - Judge each one as a user would: a control someone clicks often, or whose icon they already know, never gets one. Having a shortcut is not a reason; shortcuts live in the shortcuts dialog.
   - Editor tools whose icon names a specialist idea (ripple trim, linked selection, mark in and out, corner pin, white point): its name, shortcut and one short sentence as `hint`.

@@ -21,9 +21,9 @@
 				ordinary:
 					'border-action-ordinary-border bg-action-ordinary text-action-ordinary-foreground hover:bg-action-ordinary-hover active:bg-action-ordinary-active active:[transform:translateY(var(--theme-press-distance))_scale(0.98)] aria-expanded:bg-action-ordinary-hover',
 				ghost:
-					'bg-action-quiet text-action-quiet-foreground hover:bg-action-quiet-hover active:bg-action-quiet-active active:[transform:scale(0.97)] aria-expanded:bg-action-quiet-hover',
+					'disabled:bg-transparent bg-action-quiet text-action-quiet-foreground hover:bg-action-quiet-hover active:bg-action-quiet-active active:[transform:scale(0.97)] aria-expanded:bg-action-quiet-hover',
 				quiet:
-					'bg-action-quiet text-action-quiet-foreground hover:bg-action-quiet-hover active:bg-action-quiet-active active:[transform:scale(0.97)] aria-expanded:bg-action-quiet-hover',
+					'disabled:bg-transparent bg-action-quiet text-action-quiet-foreground hover:bg-action-quiet-hover active:bg-action-quiet-active active:[transform:scale(0.97)] aria-expanded:bg-action-quiet-hover',
 				destructive:
 					'border-transparent bg-action-destructive text-action-destructive-foreground hover:bg-action-destructive-hover active:bg-action-destructive-active active:[transform:scale(0.97)] focus-visible:border-destructive focus-visible:ring-destructive/25',
 				link: 'text-action-link underline-offset-4 hover:text-action-link-hover hover:underline'

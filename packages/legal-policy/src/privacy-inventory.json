@@ -1512,6 +1512,42 @@
       "source_refs": ["apps/web/src/lib/components/command-palette/palette-store.svelte.ts"]
     },
     {
+      "id": "local-start-theme",
+      "technology": "localStorage",
+      "owner": "OpenPost app theme",
+      "identifier_kind": "exact",
+      "identifier": "openpost-start-theme",
+      "purpose": "Keeps the workspace's theme colors so a reload opens in them.",
+      "scope": "Application origin for the current browser profile.",
+      "duration": "Until the workspace theme changes or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/themes/start-theme.ts", "apps/web/src/app.html"]
+    },
+    {
+      "id": "local-create-accounts",
+      "technology": "localStorage",
+      "owner": "OpenPost Create",
+      "identifier_kind": "prefix",
+      "identifier": "openpost:create:accounts:",
+      "purpose": "Remembers the accounts you last wrote for in Create.",
+      "scope": "Application origin, separated by signed-in user and workspace.",
+      "duration": "Until you choose other accounts or clear site data.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/scratchpad/writer.svelte"]
+    },
+    {
+      "id": "local-workflow-step-data",
+      "technology": "localStorage",
+      "owner": "OpenPost Automations",
+      "identifier_kind": "exact",
+      "identifier": "openpost-workflow-step-data",
+      "purpose": "Remembers whether the data under an automation step is open.",
+      "scope": "Application origin for the current browser profile.",
+      "duration": "Until you open or close it again, or clear site data.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/workflows/view-storage.ts"]
+    },
+    {
       "id": "local-publication-view",
       "technology": "localStorage",
       "owner": "OpenPost application navigation",

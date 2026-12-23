@@ -33,6 +33,7 @@ const (
 )
 
 var (
+	ErrPlanActive                = errors.New("this workspace already has a plan. Change it in Settings")
 	ErrFirstWorkspaceExists      = errors.New("your first workspace already exists. Reload the page to open it")
 	ErrOrganizationMemberExists  = errors.New("only the organization's owner can start this plan")
 	ErrWelcomeConfirmationReplay = errors.New("your details changed since this checkout started. Start it again")
@@ -188,6 +189,8 @@ type CheckoutResult struct {
 	Environment     string
 	CustomerEmail   string
 	WorkspaceID     string
+	// Created is false when an open attempt for the same choice was picked up again.
+	Created bool
 }
 
 type BrowserCheckoutConfig struct {
@@ -332,7 +335,11 @@ func (s *Service) CreateCheckoutWithDB(ctx context.Context, db bun.IDB, input Cr
 
 	now := s.now().UTC()
 	attemptID := "chkat_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	created := true
 	if db != nil {
+		if err := ensureNoPaidPlan(ctx, db, organizationID); err != nil {
+			return CheckoutResult{}, err
+		}
 		attempt := &models.BillingCheckoutAttempt{
 			CheckoutAttemptID: attemptID,
 			OrganizationID:    organizationID,
@@ -348,7 +355,13 @@ func (s *Service) CreateCheckoutWithDB(ctx context.Context, db bun.IDB, input Cr
 			CreatedAt:         now,
 			UpdatedAt:         now,
 		}
-		if _, err := db.NewInsert().Model(attempt).Exec(ctx); err != nil {
+		open, err := reopenCheckoutAttempt(ctx, db, attempt)
+		if err != nil {
+			return CheckoutResult{}, err
+		}
+		if open != "" {
+			attemptID, created = open, false
+		} else if _, err := db.NewInsert().Model(attempt).Exec(ctx); err != nil {
 			return CheckoutResult{}, fmt.Errorf("recording checkout attempt: %w", err)
 		}
 	}
@@ -366,7 +379,71 @@ func (s *Service) CreateCheckoutWithDB(ctx context.Context, db bun.IDB, input Cr
 		Environment:     browserConfig.Environment,
 		CustomerEmail:   email,
 		WorkspaceID:     strings.TrimSpace(input.WorkspaceID),
+		Created:         created,
 	}, nil
+}
+
+// ensureNoPaidPlan stops a second subscription for an Organization that
+// already pays for one. Its plan changes in Settings instead.
+func ensureNoPaidPlan(ctx context.Context, db bun.IDB, organizationID string) error {
+	paying, err := db.NewSelect().Model((*models.BillingSubscription)(nil)).
+		Where("organization_id = ? AND provider = ?", organizationID, ProviderPaddle).
+		Where("LOWER(status) IN (?)", bun.List([]string{"active", "trialing", "past_due"})).
+		Exists(ctx)
+	if err != nil {
+		return fmt.Errorf("checking the current plan: %w", err)
+	}
+	if paying {
+		return ErrPlanActive
+	}
+	return nil
+}
+
+// LastCheckoutChoice is the plan and period this person last picked without
+// paying. Coming back to the checkout continues with it.
+func (s *Service) LastCheckoutChoice(ctx context.Context, userID, organizationID string) (planID, period string, err error) {
+	var attempt models.BillingCheckoutAttempt
+	err = s.db.NewSelect().Model(&attempt).
+		Column("plan_id", "billing_period").
+		Where("user_id = ? AND organization_id = ? AND provider = ?", userID, organizationID, ProviderPaddle).
+		Where("COALESCE(provider_subscription_id, '') = ''").
+		OrderExpr("updated_at DESC").Limit(1).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("loading the last checkout choice: %w", err)
+	}
+	return attempt.PlanID, attempt.BillingPeriod, nil
+}
+
+// reopenCheckoutAttempt picks up the person's unpaid attempt for the same
+// choice, so going back and forth between plans does not record a new attempt
+// each time. First-Workspace confirmations keep their own attempt.
+func reopenCheckoutAttempt(ctx context.Context, db bun.IDB, wanted *models.BillingCheckoutAttempt) (string, error) {
+	if wanted.ConfirmationKey != "" || wanted.UserID == "" {
+		return "", nil
+	}
+	var attempt models.BillingCheckoutAttempt
+	err := db.NewSelect().Model(&attempt).
+		Where("user_id = ? AND organization_id = ? AND workspace_id = ?", wanted.UserID, wanted.OrganizationID, wanted.WorkspaceID).
+		Where("provider = ? AND provider_price_id = ? AND plan_id = ? AND billing_period = ?", wanted.Provider, wanted.ProviderPriceID, wanted.PlanID, wanted.BillingPeriod).
+		Where("status = ? AND COALESCE(provider_subscription_id, '') = ''", wanted.Status).
+		OrderExpr("updated_at DESC").Limit(1).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("loading the open checkout attempt: %w", err)
+	}
+	if _, err := db.NewUpdate().Model((*models.BillingCheckoutAttempt)(nil)).
+		Set("updated_at = ?", wanted.UpdatedAt).
+		Set("return_path = ?", wanted.ReturnPath).
+		Where("checkout_attempt_id = ?", attempt.CheckoutAttemptID).
+		Exec(ctx); err != nil {
+		return "", fmt.Errorf("reopening the checkout attempt: %w", err)
+	}
+	return attempt.CheckoutAttemptID, nil
 }
 
 func (s *Service) ResumeCheckout(ctx context.Context, db bun.IDB, attemptID, userID, customerEmail string) (CheckoutResult, models.BillingCheckoutAttempt, error) {
@@ -399,7 +476,7 @@ func (s *Service) ResumeCheckout(ctx context.Context, db bun.IDB, attemptID, use
 		PriceIDs:        s.priceIDsForPeriod(attempt.BillingPeriod),
 		PlanID:          attempt.PlanID,
 		BillingPeriod:   attempt.BillingPeriod,
-		TrialEndsAt:     attempt.CreatedAt.UTC().AddDate(0, 0, TrialDays),
+		TrialEndsAt:     s.now().UTC().AddDate(0, 0, TrialDays),
 		ReturnURL:       s.returnURL(attempt.CheckoutAttemptID),
 		ClientToken:     browserConfig.ClientToken,
 		Environment:     browserConfig.Environment,

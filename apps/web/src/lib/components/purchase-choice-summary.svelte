@@ -1,76 +1,27 @@
 <script lang="ts">
-	import { page } from '$app/state';
 	import type { PurchaseChoice } from '#lib/purchase-choice.ts';
-	import { purchaseChoiceChangeHref } from '#lib/purchase-choice.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
+	import { formatMoney } from '#lib/format-number.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
-	let {
-		choice,
-		changeHref
-	}: {
-		choice: PurchaseChoice;
-		changeHref?: string;
-	} = $props();
-
-	let resolvedChangeHref = $derived(changeHref ?? purchaseChoiceChangeHref(page.url));
-
-	const price = $derived(
-		new Intl.NumberFormat(getLocaleTag(), {
-			style: 'currency',
-			currency: 'USD',
-			maximumFractionDigits: 0
-		}).format(choice.list_price_usd)
-	);
-	const dueToday = $derived(
-		new Intl.NumberFormat(getLocaleTag(), {
-			style: 'currency',
-			currency: 'USD',
-			maximumFractionDigits: 0
-		}).format(choice.due_today_usd)
-	);
-	const period = $derived(
-		choice.billing_period === 'annual' ? m.purchase_choice_per_year() : m.settings_price_per_month()
-	);
-
-	function externalHref(href: string) {
-		return { href } as const;
-	}
+	let { choice }: { choice: PurchaseChoice } = $props();
 </script>
 
-<section class="rounded-lg border bg-muted/20 p-4" aria-labelledby="purchase-choice-title">
-	<div class="flex items-start justify-between gap-4">
-		<div>
-			<p id="purchase-choice-title" class="text-xs font-medium text-muted-foreground">
-				{m.purchase_choice_heading()}
-			</p>
-			<p class="mt-1 font-semibold">OpenPost {choice.plan_name}</p>
-			<p class="text-sm text-muted-foreground">{price}{period}</p>
-		</div>
-		<a
-			class="text-sm font-medium text-primary underline-offset-4 hover:underline"
-			{...externalHref(resolvedChangeHref)}
+<section
+	class="rounded-lg border bg-muted/20 px-4 py-3"
+	aria-label={m.purchase_choice_heading()}
+	data-testid="purchase-choice"
+>
+	<p class="flex flex-wrap items-baseline justify-between gap-x-4 text-sm font-medium">
+		<span>OpenPost {choice.plan_name}</span>
+		<span class="tabular-nums"
+			>{formatMoney(choice.list_price_usd)}{choice.billing_period === 'annual'
+				? m.purchase_choice_per_year()
+				: m.settings_price_per_month()}</span
 		>
-			{m.purchase_choice_change()}
-		</a>
-	</div>
-	<ul class="mt-4 grid gap-2 text-sm text-muted-foreground">
-		<li class="flex items-start gap-2">
-			<ThemeIcon role="check" class="mt-0.5 size-4 shrink-0 text-primary" />
-			<span>{m.purchase_choice_trial({ days: choice.trial_days })}</span>
-		</li>
-		<li class="flex items-start gap-2">
-			<ThemeIcon role="check" class="mt-0.5 size-4 shrink-0 text-primary" />
-			<span>
-				{choice.card_required
-					? m.purchase_choice_payment_expectation({ amount: dueToday })
-					: m.purchase_choice_payment_expectation_no_card({ amount: dueToday })}
-			</span>
-		</li>
-		<li class="flex items-start gap-2">
-			<ThemeIcon role="check" class="mt-0.5 size-4 shrink-0 text-primary" />
-			<span>{m.purchase_choice_after_trial({ price, period })}</span>
-		</li>
-	</ul>
+	</p>
+	<p class="mt-1 text-sm text-pretty text-muted-foreground">
+		{choice.card_required
+			? m.purchase_choice_trial_card({ days: choice.trial_days })
+			: m.purchase_choice_trial({ days: choice.trial_days })}
+	</p>
 </section>

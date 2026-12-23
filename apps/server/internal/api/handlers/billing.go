@@ -383,6 +383,8 @@ type BillingStatusResponse struct {
 	PastDueSince        string                      `json:"past_due_since,omitempty" doc:"Canonical Paddle time when the current past-due state began"`
 	PlanID              string                      `json:"plan_id,omitempty" doc:"Plan ID"`
 	BillingPeriod       string                      `json:"billing_period,omitempty" enum:"monthly,annual" doc:"How often the plan is paid. Absent when the subscription's price is not in the catalogue"`
+	ChosenPlanID        string                      `json:"chosen_plan_id,omitempty" doc:"Without a plan: the plan the current user last chose at checkout and did not pay for"`
+	ChosenBillingPeriod string                      `json:"chosen_billing_period,omitempty" enum:"monthly,annual" doc:"Without a plan: the billing period that goes with chosen_plan_id"`
 	CurrentPeriodEnd    string                      `json:"current_period_end,omitempty" doc:"Current billing period end"`
 	CancelAtPeriodEnd   bool                        `json:"cancel_at_period_end" doc:"Whether the subscription cancels at period end"`
 	Limits              map[string]int64            `json:"limits,omitempty" doc:"Entitlement limits from the local subscription snapshot"`
@@ -463,11 +465,18 @@ func (h *BillingHandler) billingStatusForOrganization(
 			Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).
 			Scan(ctx)
 	}
-	if err == sql.ErrNoRows {
-		return &BillingStatusOutput{Body: response}, nil
-	}
-	if err != nil {
+	hasPlanRecord := !errors.Is(err, sql.ErrNoRows)
+	if err != nil && hasPlanRecord {
 		return nil, huma.Error500InternalServerError("failed to load billing subscription")
+	}
+	if status := strings.ToLower(sub.Status); status == "" || status == "canceled" || status == "paused" {
+		response.ChosenPlanID, response.ChosenBillingPeriod, err = h.billing.LastCheckoutChoice(ctx, userID, organizationID)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to load the last checkout choice")
+		}
+	}
+	if !hasPlanRecord {
+		return &BillingStatusOutput{Body: response}, nil
 	}
 
 	response.Provider = sub.Provider
@@ -698,7 +707,9 @@ func (h *BillingHandler) createCheckout(ctx context.Context, input *CreateBillin
 	if err != nil {
 		return nil, billingAPIError(err)
 	}
-	h.captureCheckoutCreated(ctx, userID, organizationID, workspaceID, result)
+	if result.Created {
+		h.captureCheckoutCreated(ctx, userID, organizationID, workspaceID, result)
+	}
 	return &BillingURLOutput{Body: checkoutResponse(result)}, nil
 }
 
@@ -804,7 +815,9 @@ func (h *BillingHandler) createOrganizationCheckout(ctx context.Context, input *
 	if err != nil {
 		return nil, billingAPIError(err)
 	}
-	h.captureCheckoutCreated(ctx, userID, input.PathID, "", result)
+	if result.Created {
+		h.captureCheckoutCreated(ctx, userID, input.PathID, "", result)
+	}
 	return &BillingURLOutput{Body: checkoutResponse(result)}, nil
 }
 
@@ -890,6 +903,9 @@ func portalResponse(result billing.CustomerPortalResult) BillingURLResponse {
 const billingNotConfiguredDetail = "Billing isn't configured on this server."
 
 func billingAPIError(err error) error {
+	if errors.Is(err, billing.ErrPlanActive) {
+		return newProblem(http.StatusConflict, problemPlanActive, "This workspace already has a plan. Change it in Settings.")
+	}
 	if billing.IsConfigurationError(err) {
 		// The missing setting names operator configuration; it stays in the log.
 		log.Printf("billing: %v", err)

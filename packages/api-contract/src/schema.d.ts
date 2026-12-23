@@ -9248,6 +9248,13 @@ export interface components {
             can_manage_billing: boolean;
             /** @description Whether the subscription cancels at period end */
             cancel_at_period_end: boolean;
+            /**
+             * @description Without a plan: the billing period that goes with chosen_plan_id
+             * @enum {string}
+             */
+            chosen_billing_period?: "monthly" | "annual";
+            /** @description Without a plan: the plan the current user last chose at checkout and did not pay for */
+            chosen_plan_id?: string;
             /** @description Current billing period end */
             current_period_end?: string;
             /** @description Entitlement limits from the local subscription snapshot */

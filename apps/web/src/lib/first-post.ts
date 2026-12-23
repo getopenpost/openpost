@@ -4,11 +4,11 @@ import {
 	writeSessionStorage
 } from '#lib/safe-storage.ts';
 
-// Text pasted while creating a workspace. It waits in this tab, through checkout if there is
-// one, until that workspace's composer opens and turns it into the first draft.
+// Text picked outside the composer, such as a line found on the founder's website. It waits in
+// this tab until that workspace's composer opens and turns it into a draft.
 const keyFor = (workspaceId: string) => `openpost-first-post:${workspaceId}`;
 
-/** Covers browsers that block storage. Only a full page load, such as checkout, needs the other. */
+/** Covers browsers that block storage. Only a full page load needs the other. */
 const waiting = new Map<string, string>();
 
 export function keepFirstPost(workspaceId: string, text: string): void {

@@ -21,6 +21,7 @@
 	import AppLoading from '#lib/components/app-loading.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
+	import AccountBar from '#lib/components/account-bar.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { provideUiMessages } from '@openpost/ui/messages';
@@ -41,8 +42,10 @@
 	import {
 		confinedApproverRedirect,
 		isConfinedApprover,
+		isAppRouteInFamily,
 		isEditorRoute,
-		isOrganizationOwnershipSettingsRoute
+		isOrganizationOwnershipSettingsRoute,
+		isPlanRequired
 	} from '#lib/app-navigation.ts';
 	import TelemetryConsent from '@openpost/ui/components/telemetry-consent';
 	import { onlineManager, QueryClientProvider } from '@tanstack/svelte-query';
@@ -384,7 +387,8 @@
 			workspace?.sso_required ? 'required' : 'optional',
 			workspace?.sso_authenticated ? 'authenticated' : 'unauthenticated',
 			workspace?.sso_identity_linked ? 'linked' : 'unlinked',
-			workspace?.sso_provider_id ?? ''
+			workspace?.sso_provider_id ?? '',
+			workspace?.plan_required ? 'unpaid' : 'paid'
 		].join('\u0000');
 	});
 
@@ -422,6 +426,22 @@
 	function legalAcceptanceTarget() {
 		const redirect = `${currentPath}${page.url.search}`;
 		return `/legal-acceptance?redirect=${encodeURIComponent(redirect)}`;
+	}
+
+	const planRequired = $derived(isPlanRequired(workspaceCtx.currentWorkspace));
+	/** Pages for an account, a link someone was sent, or local work do not wait for a plan. */
+	const opensWithoutPlan = $derived(
+		routeSkipsWorkspaceBootstrap ||
+			isPublicImageEditorRoute ||
+			isPublicLocalEditorRoute ||
+			isAppRouteInFamily(currentPath, 'settings') ||
+			publicRoutes.some((route) => currentPath.startsWith(route))
+	);
+	function checkoutTarget() {
+		const destination = `${currentPath}${page.url.search}`;
+		return destination === '/'
+			? '/checkout'
+			: `/checkout?redirect=${encodeURIComponent(destination)}`;
 	}
 
 	let pendingRedirect = $derived.by(() => {
@@ -478,6 +498,7 @@
 		if (currentPath === '/login' || currentPath === '/register') {
 			return authenticatedPublicTarget();
 		}
+		if (planRequired && !opensWithoutPlan) return checkoutTarget();
 
 		return confinedApproverRedirect(
 			workspaceCtx.currentWorkspace,
@@ -492,6 +513,7 @@
 			!isErrorRoute &&
 			!pendingRedirect &&
 			!isConfinedApprover(workspaceCtx.currentWorkspace) &&
+			!planRequired &&
 			(!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor || isThemeStudio)
 	);
 	const loadingApp = $derived(
@@ -835,7 +857,7 @@
 			{:else if loadingApp}
 				<AppLoading label={m.common_loading()} />
 			{:else if !authState.isAuthenticated}
-				{#if !isPublicProfileRoute && !(currentPath === '/' && isManagedEdition) && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
+				{#if !isPublicProfileRoute && currentPath !== '/checkout' && !(currentPath === '/' && isManagedEdition) && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
 					{@render standaloneLanguageSwitcher()}
 				{/if}
 				{#if currentPath === '/' && isManagedEdition && !publicHomeFailed}
@@ -859,10 +881,22 @@
 					{@render children()}
 				{/if}
 			{:else if isStandaloneRoute}
-				{#if !isWorkflowEditor && !isThemeStudio && !isPublicProfileRoute && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
+				{#if !isWorkflowEditor && !isThemeStudio && !isPublicProfileRoute && currentPath !== '/checkout' && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
 					{@render standaloneLanguageSwitcher()}
 				{/if}
 				{@render children()}
+			{:else if planRequired}
+				<!-- Settings on their own: the rest of the app waits for a plan. -->
+				<div class="min-h-dvh bg-background">
+					<AccountBar>
+						{#snippet actions()}
+							<Button size="sm" class="[@media(pointer:coarse)]:h-11" href={resolve('checkout')}
+								>{m.settings_choose_plan()}</Button
+							>
+						{/snippet}
+					</AccountBar>
+					<div id="main-content" class="mx-auto w-full max-w-5xl">{@render children()}</div>
+				</div>
 			{:else}
 				{#if WorkspaceShell}
 					<WorkspaceShell {children} />

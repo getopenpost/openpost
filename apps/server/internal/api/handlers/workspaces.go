@@ -44,7 +44,6 @@ type WorkspaceHandler struct {
 	audit                *auditprojection.Service
 	deletion             *workspacedeletion.Service
 	organizationDeletion *organizationdeletion.Service
-	hosted               bool
 	frontendURL          string
 	inviteLimiter        *ratelimit.Limiter
 }
@@ -58,13 +57,11 @@ func NewWorkspaceHandler(db *bun.DB, authenticator middleware.Authenticator, ent
 	if len(entitlement) > 0 && entitlement[0] != nil {
 		entitlementService = entitlement[0]
 	}
-	_, hosted := entitlementService.(*entitlements.SubscriptionService)
 	return &WorkspaceHandler{
 		db: db, auth: authenticator, entitlement: entitlementService,
 		team:          workspaceteam.NewService(db, entitlementService, nil),
 		setup:         setupprojection.NewService(db),
 		audit:         auditprojection.NewService(db),
-		hosted:        hosted,
 		inviteLimiter: ratelimit.New(),
 	}
 }
@@ -119,6 +116,7 @@ type WorkspaceResponse struct {
 	ClientReviewsEnabled bool   `json:"client_reviews_enabled,omitempty" doc:"Whether this deployment accepts new client review requests"`
 	CanApprove           bool   `json:"can_approve" doc:"Whether the current user can decide an assigned publication review"`
 	ReviewOnlyAccess     bool   `json:"review_only_access" doc:"Whether the current user is an approver limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused."`
+	PlanRequired         bool   `json:"plan_required,omitempty" doc:"Hosted only: this workspace has no plan, so its owner chooses one before anyone works in it"`
 	SSORequired          bool   `json:"sso_required" doc:"Whether this workspace requires organization SSO"`
 	SSOAuthenticated     bool   `json:"sso_authenticated" doc:"Whether the current credential satisfies organization SSO"`
 	SSOProviderID        string `json:"sso_provider_id,omitempty" doc:"Identity provider required for this workspace"`
@@ -131,7 +129,7 @@ type ListWorkspacesOutput struct {
 }
 
 type WorkspaceSetupStepResponse struct {
-	ID        string `json:"id" enum:"workspace,subscription,destination,composition,publication" doc:"Setup step derived from Workspace state"`
+	ID        string `json:"id" enum:"workspace,destination,composition,publication" doc:"Setup step derived from Workspace state"`
 	Completed bool   `json:"completed" doc:"Whether the authoritative product state completes this step"`
 }
 
@@ -140,8 +138,8 @@ type WorkspaceSetupResponse struct {
 	Activated      bool                         `json:"activated" doc:"Whether the Workspace has a connected destination and a scheduled or submitted Publication"`
 	CompletedSteps int                          `json:"completed_steps" doc:"Number of completed setup steps"`
 	TotalSteps     int                          `json:"total_steps" doc:"Number of applicable setup steps"`
-	NextStep       string                       `json:"next_step,omitempty" enum:"workspace,subscription,destination,composition,publication" doc:"First incomplete setup step available to the current user"`
-	NextAction     string                       `json:"next_action,omitempty" enum:"name_workspace,resume_checkout,connect_destination,create_publication" doc:"Authorized action for the next setup step"`
+	NextStep       string                       `json:"next_step,omitempty" enum:"workspace,destination,composition,publication" doc:"First incomplete setup step available to the current user"`
+	NextAction     string                       `json:"next_action,omitempty" enum:"name_workspace,connect_destination,create_publication" doc:"Authorized action for the next setup step"`
 	ActionHref     string                       `json:"action_href,omitempty" doc:"Safe same-origin application route for the next setup action"`
 	Steps          []WorkspaceSetupStepResponse `json:"steps" doc:"Ordered authoritative setup progress applicable to the current user's role and deployment"`
 }
@@ -1196,7 +1194,7 @@ func (h *WorkspaceHandler) GetWorkspaceSetup(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        "/workspaces/{id}/setup",
 		Summary:     "Get workspace setup progress",
-		Description: "Projects role- and deployment-applicable setup progress from the Workspace, subscription, connected-destination, and Publication state without storing a separate onboarding step index.",
+		Description: "Projects role- and deployment-applicable setup progress from the Workspace, connected-destination, and Publication state without storing a separate onboarding step index.",
 		Tags:        []string{tagWorkspaces},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{403, 404},
@@ -1214,7 +1212,7 @@ func (h *WorkspaceHandler) GetWorkspaceSetup(api huma.API) {
 			return nil, huma.Error500InternalServerError(errValidateWorkspaceAccess)
 		}
 		projection, err := h.setup.Project(ctx, setupprojection.Input{
-			WorkspaceID: input.PathID, UserID: userID, CanEdit: canEdit, CanManageWorkspace: canManageWorkspace, Hosted: h.hosted,
+			WorkspaceID: input.PathID, UserID: userID, CanEdit: canEdit, CanManageWorkspace: canManageWorkspace,
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, huma.Error404NotFound("workspace not found")

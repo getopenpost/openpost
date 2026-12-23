@@ -657,6 +657,8 @@ export interface Workspace {
   can_approve?: boolean;
   review_only_access?: boolean;
   client_reviews_enabled?: boolean;
+  /** True while a Hosted workspace has no plan, so it can be read but not used. */
+  plan_required?: boolean;
   sso_required?: boolean;
   sso_authenticated?: boolean;
   sso_identity_linked?: boolean;

@@ -3,12 +3,18 @@
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import { untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { workflowRunQueryOptions, openPostQueryKeys } from '@openpost/query-catalog';
+	import {
+		workflowQueryOptions,
+		workflowRunQueryOptions,
+		openPostQueryKeys
+	} from '@openpost/query-catalog';
 	import { queryClient } from '#lib/query/client.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { workflowQueryAPI } from '#lib/query/workflows.ts';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
-	import { cancelRun, retryRun } from './api';
+	import { cancelRun, retryRun, startRun } from './api';
+	import type { Run } from './api';
+	import { correctableText, failedOnBadInput, jsonProblem } from './run-correction';
 	import { canRetryRun, runFinished } from './run-facts';
 	import NodeIcon from './node-icon.svelte';
 	import RunApproval from './run-approval.svelte';
@@ -20,6 +26,8 @@
 	import RouterResult from './router-result.svelte';
 	import { locateStep } from './operations';
 	import { actions, findStep, runModeLabel, runStateLabel, stepDisplayName } from './catalog';
+	import { Label } from '@openpost/ui/components/label';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import { Button } from '@openpost/ui/components/button';
 	import EngagementAutomation from '#lib/components/engagement-automation.svelte';
 	import { engagementDetailQueryOptions } from '@openpost/query-catalog';
@@ -96,17 +104,61 @@
 		const here = last && locateStep(run.definition.steps, last.step_id);
 		return here ? here.siblings.slice(here.index + 1) : [];
 	});
-	const runError = $derived(run?.error ? describeRunError(run.error) : undefined);
+	const badInput = $derived(Boolean(run && failedOnBadInput(run)));
+	const startedWith = $derived(run && retryable ? correctableText(run) : undefined);
+	let correction = $state.raw({ run: '', text: '', problem: '' });
+	const corrected = $derived(correction.run === run?.id ? correction.text : (startedWith ?? ''));
+	const problem = $derived(correction.run === run?.id ? correction.problem : '');
+	const failedStep = $derived(run?.steps?.find((step) => step.state === 'failed'));
+	const runError = $derived.by(() => {
+		if (!run?.error) return undefined;
+		if (startedWith !== undefined) return { message: jsonProblem(startedWith) };
+		if (badInput && retryable) return { message: m.workflows_error_json_source() };
+		const described = describeRunError(run.error);
+		if (described.fix || badInput || !retryable || !failedStep) return described;
+		const next = m.workflows_error_retry({ step: stepDisplayName(failedStep) });
+		return { message: `${described.message} ${next}` };
+	});
+	async function runCorrected() {
+		if (!run) return;
+		const text = corrected;
+		const problem = jsonProblem(text);
+		correction = { run: run.id, text, problem };
+		if (problem) {
+			document.getElementById('workflow-run-text')?.focus();
+			return;
+		}
+		const { workflow_id, mode, source } = run;
+		await attempt(async () => {
+			const workflow = await queryClient.fetchQuery({
+				...workflowQueryOptions(workflowQueryAPI, workspaceID, workflow_id),
+				staleTime: 0
+			});
+			const next = await startRun(
+				workspaceID,
+				workflow_id,
+				workflow.revision,
+				mode === 'live' ? 'live' : 'preview',
+				{ ...source, body: text }
+			);
+			onrun?.(next.id);
+		});
+	}
 	async function act(action: 'cancel' | 'failed_step' | 'start') {
 		if (!run) return;
+		const target = run;
+		await attempt(async () => {
+			if (action === 'cancel') return void (await cancelRun(workspaceID, target));
+			const next = await retryRun(workspaceID, target, action);
+			onrun?.(next.id);
+		});
+	}
+	async function attempt(work: () => Promise<void>) {
+		if (busy) return;
 		busy = true;
 		error = '';
 		try {
-			if (action === 'cancel') await cancelRun(workspaceID, run);
-			else {
-				const next = await retryRun(workspaceID, run, action);
-				onrun?.(next.id);
-			}
+			await work();
 		} catch (cause) {
 			error =
 				cause instanceof Error
@@ -165,14 +217,16 @@
 						disabled={!canAdmin || busy}
 						onclick={() => act('cancel')}>{m.workflows_cancel_run()}</Button
 					>{/if}
-				{#if retryable && run.state === 'failed'}<Button
+				{#if retryable && run.state === 'failed' && !badInput}<Button
 						variant="outline"
 						disabled={busy}
 						onclick={() => act('failed_step')}
 						><ThemeIcon role="refresh" class="size-4" />{m.workflows_retry_failed()}</Button
 					>{/if}
-				{#if retryable}<Button variant="ghost" disabled={busy} onclick={() => act('start')}
-						>{m.workflows_run_again()}</Button
+				{#if retryable && startedWith === undefined}<Button
+						variant={badInput ? 'outline' : 'ghost'}
+						disabled={busy}
+						onclick={() => act('start')}>{m.workflows_run_again()}</Button
 					>{/if}
 			</div>
 		</div>
@@ -253,6 +307,7 @@
 								>
 							{/snippet}
 							<div class="pb-3">
+								{#if step === failedStep && startedWith !== undefined}{@render correctText()}{/if}
 								{#if step.kind === 'ai_router' && step.state === 'succeeded'}<RouterResult
 										step={findStep(run.definition.steps, step.step_id)}
 										output={step.output}
@@ -275,16 +330,9 @@
 										href={`/publications/${encodeURIComponent(postID)}`}
 										>{m.workflows_edit()}</Button
 									>{/if}
-								<div class="mt-3 grid gap-3 lg:grid-cols-2">
-									{#each [{ label: m.workflows_inputs(), data: step.inputs }, { label: m.workflows_outputs(), data: step.output }].filter((item, index) => index === 0 || step.state !== 'failed' || Object.keys(item.data ?? {}).length) as item (item.label)}<div
-											class="h-72 overflow-hidden rounded-md border bg-muted/20"
-										>
-											<DataView
-												label={item.label}
-												value={Object.keys(item.data ?? {}).length ? item.data : undefined}
-											/>
-										</div>{/each}
-								</div>
+								{#if run.state === 'failed' && step.state === 'failed'}<Disclosure
+										summary={m.common_details()}>{@render stepValues(step)}</Disclosure
+									>{:else}{@render stepValues(step)}{/if}
 							</div>
 						</Disclosure>
 					</div>
@@ -308,3 +356,46 @@
 			</p>{/if}
 	{/if}
 </div>
+
+{#snippet stepValues(step: NonNullable<Run['steps']>[number])}
+	<div class="mt-3 grid gap-3 lg:grid-cols-2">
+		{#each [{ label: m.workflows_inputs(), data: step.inputs }, { label: m.workflows_outputs(), data: step.output }].filter((item, index) => index === 0 || step.state !== 'failed' || Object.keys(item.data ?? {}).length) as item (item.label)}<div
+				class="h-72 overflow-hidden rounded-md border bg-muted/20"
+			>
+				<DataView
+					label={item.label}
+					value={Object.keys(item.data ?? {}).length ? item.data : undefined}
+				/>
+			</div>{/each}
+	</div>
+{/snippet}
+
+{#snippet correctText()}
+	<form
+		class="max-w-2xl space-y-3 pt-1 pb-2"
+		onsubmit={(event) => {
+			event.preventDefault();
+			void runCorrected();
+		}}
+	>
+		<div class="space-y-2">
+			<Label for="workflow-run-text">{m.workflows_run_text()}</Label>
+			<Textarea
+				id="workflow-run-text"
+				rows={3}
+				dir="auto"
+				spellcheck={false}
+				class="font-mono text-sm"
+				value={corrected}
+				aria-invalid={Boolean(problem)}
+				aria-describedby={problem ? 'workflow-run-text-problem' : undefined}
+				oninput={(event) =>
+					(correction = { run: run?.id ?? '', text: event.currentTarget.value, problem: '' })}
+			/>
+			{#if problem}<p id="workflow-run-text-problem" class="text-sm text-destructive">
+					{problem}
+				</p>{/if}
+		</div>
+		<Button type="submit" size="sm" disabled={busy}>{m.workflows_run_again()}</Button>
+	</form>
+{/snippet}

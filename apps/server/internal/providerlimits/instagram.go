@@ -12,6 +12,31 @@ const (
 	InstagramCaptionMaxCharacters = 2200
 )
 
+// Feed images and carousel items must stay between these width-to-height
+// ratios. Stories are exempt. Meta rejects others with code 36003, subcode
+// 2207009. Verified 2026-12-23 against Meta's error reference:
+// https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/error-codes
+const (
+	InstagramTallestImage      = "4:5"
+	InstagramWidestImage       = "1.91:1"
+	instagramTallestImageRatio = 4.0 / 5
+	instagramWidestImageRatio  = 1.91
+	// Whole pixels cannot always hit a ratio exactly.
+	instagramImageRatioSlack = 0.01
+)
+
+// InstagramImageTooWide and InstagramImageTooTall report a feed image outside
+// the accepted shapes. Unknown dimensions are neither.
+func InstagramImageTooWide(width, height int) bool {
+	return width > 0 && height > 0 &&
+		float64(width)/float64(height) > instagramWidestImageRatio+instagramImageRatioSlack
+}
+
+func InstagramImageTooTall(width, height int) bool {
+	return width > 0 && height > 0 &&
+		float64(width)/float64(height) < instagramTallestImageRatio-instagramImageRatioSlack
+}
+
 // InstagramAltTextMaxCharacters is the alt_text maximum Meta documents for
 // image containers. Verified 2026-10-31 against Meta's IG User Media
 // reference ("Alternative text, up to 1000 character, for an image. Only

@@ -14,6 +14,7 @@
 	import { findStep, runModeLabel, runStateLabel, stepDisplayName } from './catalog';
 	import { describeRunError } from './readiness';
 	import { canRetryRun, runResult } from './run-facts';
+	import { failedOnBadInput } from './run-correction';
 	import WaitingRun from './waiting-run.svelte';
 
 	type RunSummary = components['schemas']['WorkflowRunSummary'];
@@ -156,7 +157,7 @@
 									target={fix.external ? '_blank' : undefined}
 									rel={fix.external ? 'noopener noreferrer' : undefined}>{fix.label}</Button
 								>
-							{:else if run.state === 'failed' && canRetryRun(run, role)}<Button
+							{:else if run.state === 'failed' && !failedOnBadInput(run) && canRetryRun(run, role)}<Button
 									size="sm"
 									variant="outline"
 									disabled={Boolean(retrying)}

@@ -196,6 +196,7 @@
 		workspaceScheduleToISO,
 		parseScheduleDateParam
 	} from './compose/schedule-timezone';
+	import { scheduledDeleteQuestion } from '#lib/publications/delete-question.ts';
 	import {
 		parseComposerSettingOptionalString,
 		type ComposerModeKey,
@@ -3883,8 +3884,23 @@
 	}
 
 	function requestDraftDelete(event: MouseEvent) {
-		void requestDestructiveAction(event, () => (showDeleteConfirm = true), deleteDraft);
+		// Shift skips the question for drafts only. A scheduled post always asks.
+		void requestDestructiveAction(
+			{ shiftKey: event.shiftKey && autoSavesDraft },
+			() => (showDeleteConfirm = true),
+			deleteDraft
+		);
 	}
+
+	const scheduledDelete = $derived(
+		scheduledDeleteQuestion(
+			initialPublication && {
+				status: initialPublication.status,
+				scheduled_at: lastSavedScheduleAt
+			},
+			scheduleTimezoneLabel
+		)
+	);
 
 	let composerContentElement: HTMLDivElement | null = $state(null);
 
@@ -5863,6 +5879,7 @@
 				timezone={scheduleTimezoneLabel}
 				weekStartsOn={workspaceCtx.weekStartsOn}
 				submitting={isSubmitting}
+				scheduled={!autoSavesDraft}
 				mode={schedulePlan.mode}
 				note={schedulePlan.note}
 				onConnect={hasNoAccounts && canConnectAccounts ? connectFromSchedule : undefined}
@@ -5879,7 +5896,6 @@
 				onClear={async () => {
 					if (autoSavesDraft && hasContent) await saveDraft();
 				}}
-				scheduled={!autoSavesDraft}
 			/>
 		{/key}
 	{/if}
@@ -6981,8 +6997,8 @@
 
 <DestructiveConfirmDialog
 	bind:open={showDeleteConfirm}
-	title={m.common_delete_this_draft()}
-	description={m.compose_delete_draft_body()}
+	title={scheduledDelete?.title ?? m.common_delete_this_draft()}
+	description={scheduledDelete?.description ?? m.compose_delete_draft_body()}
 	onConfirm={deleteDraft}
 />
 

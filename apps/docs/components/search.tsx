@@ -4,7 +4,7 @@ import { staticClient } from "fumadocs-core/search/client/orama-static";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { documentationSections } from "@/lib/sections";
-import { rankSearchResults, type SearchResult } from "@/lib/search-ranking";
+import { rankSearchResults, searchTerm, type SearchResult } from "@/lib/search-ranking";
 import { docsPath } from "@openpost/social-images";
 import { captureTelemetryEvent } from "@openpost/telemetry";
 import {
@@ -38,8 +38,21 @@ const popularResults: SearchResult[] = popularPages.map(({ url, title }) => ({
 
 export default function Search(props: SharedProps) {
   const [tag, setTag] = useState<string>();
+  const client = useMemo(() => {
+    // Search deep, so a guide that mentions the subject once can still be
+    // ranked, and leave the words that carry no meaning out of the lookup.
+    const documentation = staticClient({
+      tag,
+      from: docsPath("/api/search"),
+      search: { limit: 300, groupBy: { properties: ["page_id"], maxResult: 4 } },
+    });
+    return {
+      ...documentation,
+      search: (term: string) => documentation.search(searchTerm(term)),
+    };
+  }, [tag]);
   const { search, setSearch, query } = useDocsSearch({
-    client: staticClient({ tag, from: docsPath("/api/search") }),
+    client,
   });
   const lastMeasured = useRef<string | null>(null);
   useEffect(() => {

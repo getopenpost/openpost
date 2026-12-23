@@ -35,6 +35,13 @@
 	let { tool }: { tool: MediaConversionTool } = $props();
 	const audioOnly = $derived(tool.mode === 'audio' || tool.mode === 'extract');
 	const inspectOnly = $derived(tool.mode === 'inspect');
+	const readableFile = $derived(
+		tool.input
+			? `another ${tool.input.toUpperCase()} file`
+			: tool.mode === 'audio'
+				? 'an MP3, M4A, WAV, OGG or FLAC file'
+				: 'an MP4, MOV, WebM, MP3 or WAV file'
+	);
 	let picker = $state<HTMLInputElement | null>(null);
 	let dragging = $state(false);
 	let source: MediaInput | null = null;
@@ -116,7 +123,9 @@
 		let candidate: MediaInput | null = null;
 		try {
 			candidate = openLocalMedia(next);
-			const metadata = await inspectLocalMedia(candidate);
+			const metadata = await inspectLocalMedia(candidate).catch(() => {
+				throw new Error(`This file could not be read. Try ${readableFile}.`);
+			});
 			if (current !== version) {
 				candidate.dispose();
 				return;
@@ -472,7 +481,7 @@
 		>
 	{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
-	<p class="status" role="status">{phase}</p>
+	<p class="status" role="status">{error ? '' : phase}</p>
 </div>
 
 <style>

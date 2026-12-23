@@ -42,7 +42,7 @@ function publish(publicationId: string, link: Link, accounts: string[]) {
 }
 
 function clickTotal(page: Page) {
-  return page.getByTestId("click-report").locator("p[aria-live=polite]");
+  return page.getByTestId("click-report").locator("[aria-live=polite]");
 }
 
 test("a link shared by one post's accounts counts toward that post but not across posts", async ({

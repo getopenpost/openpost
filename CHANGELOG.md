@@ -4,6 +4,58 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.29.0] - 2026-12-23
+
+### Added
+
+- Change plan or switch between monthly and yearly in Settings, Plan and usage. OpenPost shows what you pay today, what happens to unused time and when the next payment is before you confirm. During a trial nothing is charged until the trial ends.
+- Links shows the icon of the site each link goes to. OpenPost fetches it once and serves its own copy, so your browser never contacts that site.
+- Paste an address at the top of Links and press Enter to shorten it.
+- On phones, the bottom bar shows unread Inbox messages and posts waiting for review. More shows automation runs waiting for your approval, and Automations there opens those runs.
+- Automations shows how many runs wait for your approval on its Runs tab. The number in the sidebar now opens those runs.
+
+### Changed
+
+- Plan and usage shows the price of your plan and when it renews or the trial ends.
+- Billing notifications on Discord send one message for each thing that happens: a new trial, a first payment, a plan change, a failed payment or a cancellation. Someone who opens the checkout and does not pay within an hour gets one message too. Each message names the person, their email and their workspace.
+- Dialogs, confirmations and menus look and read the same everywhere: Cancel comes first, the action comes last, on or off settings use switches, and short confirmations share one style.
+- On phones, dialog buttons share one row like the ones in side panels.
+- Deleting a saved mention asks first.
+- Lists in Posts, Links, Automations, Prompts and Connections share one row: the same spacing, hover, keyboard focus and actions.
+- Right-click a link, an automation or an account for the same actions as its "…" menu.
+- "All" comes first in every filter.
+- Dates, times and counts read the same everywhere. Analytics shows every digit up to 9,999.
+- Small sections keep their place while they load.
+- Removing a plan from a user asks first.
+- Feedback sent from Hosted or to your own webhook now includes your name, email and workspace, so the team can reply. The form says so before you send. Reports a self-hosted server sends to the OpenPost team still name nobody.
+- The Analytics chart always shows each network in its own color, with the day's total in the tooltip. The separate Total view is gone.
+- Followers in Analytics show what you gained and lost, per day and for the period, instead of a flat running total. Days without a reading no longer look like zero.
+- Every account keeps its name on the composer tabs. The row scrolls when they do not all fit.
+- OpenPost opens on a new post with the cursor in the text. Words you type while it is still loading are kept. To open on Today or Posts instead, change **Start page** in Settings.
+- OpenPost opens faster. Every page downloads less, and only in your language.
+- Each link shows its destination, its clicks over the last 30 days and the networks it went out on. A note appears when it is split, about to change or set to expire.
+- Links, Clicks and each link's own page use the same charts and date control as Analytics, and compare clicks with the period before.
+- The composer no longer mentions an image it made smaller without changing a pixel. It still says so when an image had to be fitted for a network.
+- Signing up for Hosted takes fewer steps: create your account, name your workspace, start your trial. You no longer paste something you wrote before.
+- Choose your plan and monthly or yearly billing on the payment page itself, with what you pay today and later next to the card form. The card form is part of the page, so there is no payment window to close or lose.
+- A Hosted workspace opens once it has a plan. Until then you can start the trial, change your account settings, export your data or delete your account.
+
+### Fixed
+
+- The Zernio, client connection and client review dialogs open at their full size instead of growing while they load.
+- Renaming a file in Media starts from its current name.
+- A workspace without client connection links no longer shows an error.
+- Rows on phones line up with the edge of the page.
+- The client review dialog keeps its size while it loads.
+- Feedback screenshots now show profile pictures, post images and the text you are writing. Passwords, codes and videos stay out, and a profile picture that cannot be read shows its initials.
+- An earlier unsaved post no longer replaces what you started typing. It becomes its own draft.
+- Settings sections, switches in the editors and every other set of tabs now move their mark the same way in every theme. Choosing one from the keyboard is instant.
+- Pictures no longer disappear from Calendar and Posts after a post is published. OpenPost used to move the copy it made for posting to Trash. Pictures still in Trash come back on their own.
+- Dialogs no longer open cut in half while a picture or list inside them loads.
+- Tabs that lead to separate pages, such as Automations, Links and Inbox, slide from one to the next like every other tab.
+- Checkout goes on by itself when OpenPost restarts at that moment, instead of stopping with an error.
+- Switching between monthly and yearly quickly while signing up now keeps your last choice, also when you close the page and come back.
+
 ## [9.28.0] - 2026-12-23
 
 ### Added

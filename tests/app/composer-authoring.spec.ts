@@ -1296,8 +1296,30 @@ test.describe("schedule dialog", () => {
     await clickComposerDeliveryAction(page, "Schedule");
     const dialog = page.getByTestId("schedule-dialog-shell");
     const time = dialog.getByLabel("Publish time", { exact: true });
-    await expect(time).toHaveAccessibleDescription("Select a date and time.");
+    const readback = dialog.getByTestId("schedule-readback");
+    await expect(readback).toHaveText("Select a date and time.");
     await time.fill("23:59");
-    await expect(dialog.getByText("Select a date and time.", { exact: true })).toHaveCount(0);
+    await expect(readback).toContainText("11:59 PM");
+  });
+
+  test("keeps a planned date on a draft that has no account yet", async ({ page, request }) => {
+    const auth = await registerUser(request, `schedule-plan-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Planned draft");
+    await authenticatePage(page, auth.token);
+    await page.goto(`/?workspace_id=${workspace.id}`);
+    await page.getByRole("textbox", { name: "Post text" }).fill("Launch day is coming.");
+    await clickComposerDeliveryAction(page, "Schedule");
+    const dialog = page.getByTestId("schedule-dialog-shell");
+    await expect(dialog.getByRole("button", { name: "Connect", exact: true })).toBeVisible();
+    await dialog.getByLabel("Schedule time").fill("2099-07-21T09:00");
+    await dialog.getByLabel("Schedule time").press("Enter");
+    await expect(page.getByText(/^Planned for .* It stays a draft\.$/)).toBeVisible();
+    await page.goto("/publications");
+    await expect(page.getByRole("tab", { name: "Drafts", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await page.getByRole("tab", { name: "Scheduled", exact: true }).click();
+    await expect(page.getByText("Nothing scheduled", { exact: true })).toBeVisible();
   });
 });

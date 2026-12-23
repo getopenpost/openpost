@@ -66,9 +66,15 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { dismissToast, showToast } from '#lib/toast.ts';
 	import { formatSocialAccountName } from '#lib/utils.ts';
-	import { createInfiniteQuery, createQuery, type InfiniteData } from '@tanstack/svelte-query';
+	import {
+		createInfiniteQuery,
+		createQueries,
+		createQuery,
+		type InfiniteData
+	} from '@tanstack/svelte-query';
 	import {
 		activityPublicationsInfiniteQueryOptions,
+		activityPublicationsQueryOptions,
 		failedJobsInfiniteQueryOptions,
 		openPostQueryKeys,
 		seedPublicationDetail,
@@ -140,18 +146,29 @@
 	const missingRowMedia = new SvelteSet<string>();
 	const inventoryView = $derived(page.url.searchParams.get('view') === 'grid' ? 'grid' : 'list');
 	const requestedTab = page.url.searchParams.get('tab');
+	const requestedTabIsExplicit = $derived(isPublicationListTab(page.url.searchParams.get('tab')));
+	// In the order Posts looks for something to open on.
+	const listTabs = ['scheduled', 'drafts', 'failed', 'published'] as const;
 	let activeTab = $state<ActivityTab>(
 		isPublicationListTab(requestedTab) ? requestedTab : publicationView.listTab
 	);
 	$effect(() => {
 		if (page.route.id !== '/publications') return;
 		const tab = page.url.searchParams.get('tab');
-		const selectedTab = isPublicationListTab(tab) ? tab : untrack(() => publicationView.listTab);
-		activeTab = selectedTab;
-		publicationView.rememberListTab(selectedTab);
+		if (!isPublicationListTab(tab)) {
+			activeTab = landingTab ?? untrack(() => publicationView.listTab);
+			return;
+		}
+		activeTab = tab;
+		publicationView.rememberListTab(tab);
 	});
+	// Someone who picked a tab during this visit stays on it, even when it is empty.
+	let tabChosen = $state(false);
+	let landingTab = $state<ActivityTab>();
 	function selectActivityTab(value: string) {
 		if (!isPublicationListTab(value)) return;
+		tabChosen = true;
+		landingTab = undefined;
 		activeTab = value;
 		publicationView.rememberListTab(value);
 		if (page.route.id !== '/publications') return;
@@ -178,6 +195,34 @@
 		...failedJobsInfiniteQueryOptions(queryAPI, currentWorkspaceID, { limit: jobPageSize }),
 		enabled: Boolean(currentWorkspaceID && activeActivityBucket === 'failed')
 	}));
+	const tabCountQueries = createQueries(() => ({
+		queries: listTabs.map((tab) =>
+			activityPublicationsQueryOptions(queryAPI, currentWorkspaceID, activityBucketForTab(tab), {
+				limit: 1
+			})
+		)
+	}));
+	const tabCounts = $derived(
+		Object.fromEntries(
+			listTabs.map((tab, index) => [tab, tabCountQueries[index]?.data?.total])
+		) as Record<ActivityTab, number | undefined>
+	);
+	// Posts opens on the remembered tab. When that one is empty it opens on the first tab with
+	// posts instead, so new work never looks lost. This is decided once per visit: the open
+	// tab never changes under someone because its last post moved on.
+	$effect(() => {
+		if (landingTab || tabChosen || requestedTabIsExplicit || !currentWorkspaceID) return;
+		const remembered = untrack(() => publicationView.listTab);
+		if (tabCounts[remembered] === 0 && tabCountQueries.some((query) => query.isPending)) return;
+		if (tabCounts[remembered] === undefined && !tabCountQueries.some((query) => query.isError))
+			return;
+		landingTab = tabCounts[remembered]
+			? remembered
+			: (listTabs.find((tab) => tabCounts[tab]) ?? remembered);
+	});
+	const landingPending = $derived(
+		Boolean(currentWorkspaceID) && !landingTab && !tabChosen && !requestedTabIsExplicit
+	);
 	// Pages stay in the Query cache under the workspace+bucket+search key, so revisits
 	// and tab switches reuse fetched pages instead of refetching page one.
 	const posts = $derived.by(() => {
@@ -328,7 +373,8 @@
 			initialQueriesSettled
 	);
 	const initialLoading = $derived(
-		!currentViewLoaded && !visibleError && (loading || Boolean(currentWorkspaceID))
+		!visibleError &&
+			(landingPending || (!currentViewLoaded && (loading || Boolean(currentWorkspaceID))))
 	);
 	// Queries pause instead of erroring when the device is offline. Surface the
 	// waiting state in the page copy so a cold offline load does not look stuck.
@@ -364,6 +410,8 @@
 			successMessage = '';
 			if (workspaceChanged) {
 				accounts = [];
+				tabChosen = false;
+				landingTab = undefined;
 			}
 		});
 	});
@@ -1412,6 +1460,16 @@
 	{/if}
 {/snippet}
 
+{#snippet listTab(value: ActivityTab, label: string)}
+	{@const count = tabCounts[value]}
+	<TabsTrigger {value} aria-label={label}>
+		{label}
+		{#if count && value !== 'published'}
+			<span class="font-normal text-muted-foreground tabular-nums" aria-hidden="true">{count}</span>
+		{/if}
+	</TabsTrigger>
+{/snippet}
+
 <svelte:head>
 	<title>{m.common_posts()} — {appBranding.profile.display_name}</title>
 </svelte:head>
@@ -1438,10 +1496,10 @@
 					/>
 				</div>
 				<TabsList class="no-scrollbar">
-					<TabsTrigger value="scheduled">{m.activity_tab_scheduled()}</TabsTrigger>
-					<TabsTrigger value="published">{m.activity_tab_published()}</TabsTrigger>
-					<TabsTrigger value="failed">{m.activity_tab_failed()}</TabsTrigger>
-					<TabsTrigger value="drafts">{m.common_drafts()}</TabsTrigger>
+					{@render listTab('scheduled', m.activity_tab_scheduled())}
+					{@render listTab('published', m.activity_tab_published())}
+					{@render listTab('failed', m.activity_tab_failed())}
+					{@render listTab('drafts', m.common_drafts())}
 				</TabsList>
 			</div>
 		{/snippet}

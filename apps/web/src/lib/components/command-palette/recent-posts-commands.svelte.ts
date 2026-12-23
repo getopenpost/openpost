@@ -60,7 +60,14 @@ interface PostResults {
 	posts: readonly PalettePost[];
 }
 
-export function registerPostCommands(): void {
+export interface PostCommandsState {
+	/** Posts are still being searched for the current text. */
+	readonly searching: boolean;
+	/** The post search failed, so an empty list does not mean there is no match. */
+	readonly failed: boolean;
+}
+
+export function registerPostCommands(): PostCommandsState {
 	// The search text the post queries answer; it trails typing by the debounce.
 	let settledQuery = $state('');
 	$effect(() => {
@@ -138,4 +145,21 @@ export function registerPostCommands(): void {
 			{ order: 10 }
 		)
 	);
+
+	const wantsPosts = $derived(
+		commandPalette.query.trim().length >= searchMinLength &&
+			Boolean(workspaceCtx.currentWorkspace?.id) &&
+			!isEditorRoute(page.url.pathname)
+	);
+	return {
+		get searching() {
+			return (
+				wantsPosts &&
+				(settledQuery !== commandPalette.query || pages.some((result) => result.isPending))
+			);
+		},
+		get failed() {
+			return wantsPosts && pages.some((result) => result.isError);
+		}
+	};
 }

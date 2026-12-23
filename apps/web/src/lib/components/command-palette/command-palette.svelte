@@ -34,7 +34,7 @@
 		unsavedChanges
 	});
 	$effect(() => registerCommandProvider('app', appCommands));
-	registerPostCommands();
+	const postSearch = registerPostCommands();
 
 	const compact = new MediaQuery('max-width: 24rem');
 	const placeholder = $derived(
@@ -142,7 +142,11 @@
 				{#snippet child({ props })}
 					<CommandPrimitive.Viewport {...props}>
 						<Command.Empty class="py-8 text-sm text-muted-foreground">
-							{m.command_palette_empty()}
+							{postSearch.searching
+								? m.command_palette_searching_posts()
+								: postSearch.failed
+									? m.command_palette_posts_failed()
+									: m.command_palette_empty()}
 						</Command.Empty>
 						{#if recent.length > 0}
 							<Command.Group heading={m.command_palette_group_recent()} value="recent">

@@ -23,6 +23,7 @@
 	import { executeQueryCachePlan } from '#lib/query/cache-plan.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
 	import { validateWorkspaceName } from '#lib/workspace-name.ts';
 	import FormField from '#lib/components/form-field.svelte';
 	import { Button } from '@openpost/ui/components/button';
@@ -71,6 +72,8 @@
 	let choiceErrorCode = $state<PurchaseChoiceErrorCode | null>(null);
 	let purchaseChoiceRequired = $state(true);
 	let timezone = $state(browserTimezone());
+	// Leaving the question alone opens the composer, so the first screen is somewhere to write.
+	let workStyle = $state<'' | 'compose' | 'home'>('compose');
 	let onboardingLoadSequence = 0;
 	let onboardingSubmissionSequence = 0;
 	let purchaseChoiceRequestSequence = 0;
@@ -275,6 +278,7 @@
 		if (isSubmitting || (purchaseChoiceRequired && !purchaseChoice) || nameError) return;
 		isSubmitting = true;
 		submitError = '';
+		if (workStyle === 'compose') sidebarPreferences.applyWritingFirstDefaults();
 		const actorID = get(auth).user?.id ?? '';
 		const submissionSequence = ++onboardingSubmissionSequence;
 		const isCurrentSubmission = () =>
@@ -398,8 +402,6 @@
 			<PurchaseChoiceError code={choiceErrorCode} />
 		{:else if purchaseChoiceRequired ? purchaseChoice : true}
 			<form class="space-y-6" onsubmit={confirmWelcome}>
-				<WorkStyleChoice />
-
 				<FormField
 					id="workspace-name"
 					label={m.common_workspace_name()}
@@ -424,6 +426,8 @@
 					<Label for="onboarding-timezone">{m.common_timezone()}</Label>
 					<TimezoneSelect id="onboarding-timezone" bind:value={timezone} />
 				</div>
+
+				<WorkStyleChoice bind:value={workStyle} />
 
 				{#if purchaseChoiceRequired}
 					<div id="welcome-plan" class="space-y-3">

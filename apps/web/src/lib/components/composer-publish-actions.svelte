@@ -34,6 +34,8 @@
 		publishDisabledReason: string;
 		class?: string;
 		onSchedule: () => void;
+		/** The menu opened; load what its items open. */
+		onMenuOpen?: () => void;
 		onPublish: () => Promise<void>;
 		onDelete?: (event: MouseEvent) => void;
 	}
@@ -48,6 +50,7 @@
 		publishDisabledReason,
 		class: className = '',
 		onSchedule,
+		onMenuOpen,
 		onPublish,
 		onDelete
 	}: Props = $props();
@@ -150,7 +153,7 @@
 </div>
 
 {#snippet deliveryMenu()}
-	<DropdownMenu.Root>
+	<DropdownMenu.Root onOpenChange={(opened) => opened && onMenuOpen?.()}>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
 				<Button
@@ -180,7 +183,15 @@
 			{/if}
 			<DropdownMenu.Item disabled={!canPublish} reason={publishDisabledReason} onSelect={onPublish}>
 				<ThemeIcon role="send" class="size-4" />
-				{m.compose_publish_now()}
+				<span class="min-w-0">
+					{m.compose_publish_now()}
+					<!-- Menus explain a disabled row on hover, which touch does not have. -->
+					{#if !canPublish && publishDisabledReason}<span
+							aria-hidden="true"
+							class="hidden text-xs text-balance text-foreground pointer-coarse:block"
+							>{publishDisabledReason}</span
+						>{/if}
+				</span>
 			</DropdownMenu.Item>
 			{#if primary.kind === 'edit' && primary.onMoveToDrafts}
 				<DropdownMenu.Item onclick={primary.onMoveToDrafts} data-testid="composer-move-to-drafts">

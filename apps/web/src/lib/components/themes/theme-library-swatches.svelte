@@ -7,13 +7,16 @@
 		id: string;
 		title: string;
 		options: (ThemeChoice & { id: string; swatch: string; ink?: string })[];
-		selected: string | undefined;
+		/** Saved for the workspace. */
+		chosen: string | undefined;
+		/** On the page right now, chosen or only tried. */
+		worn: string | undefined;
 		disabled?: boolean;
 		onApply: (choice: ThemeChoice, event: MouseEvent) => void;
 		onTry: (choice: ThemeChoice | null) => void;
 	}
 
-	let { id, title, options, selected, disabled = false, onApply, onTry }: Props = $props();
+	let { id, title, options, chosen, worn, disabled = false, onApply, onTry }: Props = $props();
 </script>
 
 <div class="space-y-3">
@@ -24,12 +27,12 @@
 		aria-labelledby={`theme-library-${id}-heading`}
 	>
 		{#each options as option (option.id)}
-			{@const current = option.id === selected}
+			{@const current = option.id === worn}
 			<button
 				type="button"
 				role="radio"
-				aria-checked={current}
-				tabindex={current ? 0 : -1}
+				aria-checked={option.id === chosen}
+				tabindex={option.id === chosen ? 0 : -1}
 				data-theme-choice={option.id}
 				{disabled}
 				onclick={(event) => onApply(option, event)}
@@ -37,9 +40,8 @@
 				{...themeChoiceTryOn(option, onTry)}
 				class={[
 					'flex h-11 items-center gap-2 rounded-full border bg-card ps-1.5 pe-3.5 text-sm transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
-					current
-						? 'border-foreground/70 ring-1 ring-foreground/70'
-						: 'border-border enabled:hover:border-foreground/30'
+					current && 'border-foreground/70 ring-1 ring-foreground/70',
+					!current && (option.id === chosen ? 'border-foreground/40' : 'border-border')
 				]}
 			>
 				<span

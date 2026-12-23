@@ -112,7 +112,11 @@ test.describe("theme management", () => {
 
     await page.getByRole("radio", { name: "Soft", exact: true }).hover();
     await expect(root).toHaveAttribute("data-theme-id", "soft-orange");
+    // The saved theme is still the checked one, and says so while the mark is on the tried card.
     await expect(page.getByRole("radio", { name: "Dithered", exact: true })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "Dithered", exact: true })).toContainText(
+      "Current",
+    );
     expect(await startTheme()).toEqual(["dither-orange"]);
     await page.keyboard.press("Escape");
     await expect(root).toHaveAttribute("data-theme-id", "dither-orange");

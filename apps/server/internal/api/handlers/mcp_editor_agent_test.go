@@ -324,9 +324,10 @@ func TestStoryboardAndAudioToolsReachTheConnectedEditor(t *testing.T) {
 	if reply["result"].(map[string]any)["bpm"] != 140.0 {
 		t.Fatalf("audio reply = %v", reply)
 	}
-	arguments, reply, content = callEditorToolAsBrowser(t, "media_parts", map[string]any{"media_id": "take", "min_seconds": float64(35)},
-		`{"status":"completed","parts":[{"part":1,"in_seconds":1954}],"image_base64":"`+jpeg+`"}`, `{}`)
-	if arguments["min_seconds"] != float64(35) || len(content) != 2 || reply["result"].(map[string]any)["parts"].([]any)[0].(map[string]any)["in_seconds"] != 1954.0 {
+	arguments, reply, content = callEditorToolAsBrowser(t, "media_parts", map[string]any{"media_id": "take", "clip_seconds": float64(40)},
+		`{"status":"completed","parts":[{"part":1,"clip":[1954,1994]}],"image_base64":"`+jpeg+`"}`, `{}`)
+	clip := reply["result"].(map[string]any)["parts"].([]any)[0].(map[string]any)["clip"].([]any)
+	if arguments["clip_seconds"] != float64(40) || len(content) != 2 || clip[0] != 1954.0 {
 		t.Fatalf("parts arguments = %v, reply = %v, content = %v", arguments, reply, content)
 	}
 

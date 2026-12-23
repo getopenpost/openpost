@@ -128,9 +128,9 @@ func editorReferenceGuides(kind string) []map[string]any {
 			"V1 is the bottom video track and numbers grow upward; A1 is the first audio track",
 		}},
 		map[string]any{"name": "long_footage", "rules": []string{
-			"Fixed camera, such as a workout: media_parts {media_id, min_seconds} first. It returns numbered parts with a row of frames each; read every page, name what each part shows, then use in_seconds as the in of a clip",
+			"Fixed camera, such as a workout: media_parts {media_id, clip_seconds} first. It returns numbered parts with a clip of that length in each and a row of frames of the clip; read every page, name what each part shows, and use clip as the in and out",
 			"Anything else: media_storyboard {media_id, samples: 48} covers an hour in one sheet; then narrow start_seconds and end_seconds",
-			"Before building, check the chosen clips with media_storyboard {media_id, ranges: [[start, end], ...]}: every frame of a row must show the activity",
+			"Before building, check clips you moved or chose yourself with media_storyboard {media_id, ranges: [[start, end], ...]}: every frame of a row must show the activity",
 			"audio_analyze {media_id} finds interval timer beeps and groups them in intervals: each run gives the work and rest rhythm of a recording, so cut on start_seconds + n * period_seconds and check missing before trusting a gap",
 			"A bpm can be half or double the real tempo: compare bpm_alternatives with what the music style suggests, and align cuts from first_downbeat_seconds",
 			"A reply with status running or leased is not a failure: repeat audio_analyze or media_parts with the same arguments, or read editor_work_status with the request id",

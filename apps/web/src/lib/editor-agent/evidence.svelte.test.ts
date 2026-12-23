@@ -177,7 +177,7 @@ describe('agent evidence in the browser', () => {
 		for (const keyFrameInterval of [1, 10]) {
 			const video = await twoTakes(keyFrameInterval);
 			const media = storedMedia(`room-${keyFrameInterval}`, video, 60, 'video/mp4');
-			const result = await mediaPartsForAgent(media, { min_seconds: 15 });
+			const result = await mediaPartsForAgent(media, { clip_seconds: 12 });
 			expect(result).toMatchObject({
 				status: 'completed',
 				page: 1,
@@ -186,15 +186,25 @@ describe('agent evidence in the browser', () => {
 				columns: 6
 			});
 			// SAFETY: media_parts returns parts in this shape.
-			const parts = result.parts as Array<{ part: number; start_seconds: number }>;
+			const parts = result.parts as Array<{
+				part: number;
+				start_seconds: number;
+				end_seconds: number;
+				clip: [number, number];
+			}>;
 			expect(parts.map((part) => part.part)).toEqual([1, 2]);
 			expect(Math.abs(parts[0]!.start_seconds - 10)).toBeLessThanOrEqual(1);
 			expect(Math.abs(parts[1]!.start_seconds - 40)).toBeLessThanOrEqual(1);
+			for (const { clip, start_seconds, end_seconds } of parts) {
+				expect(clip[1] - clip[0]).toBeCloseTo(12, 1);
+				expect(clip[0]).toBeGreaterThanOrEqual(start_seconds);
+				expect(clip[1]).toBeLessThanOrEqual(end_seconds);
+			}
 			expect(await cellColours(result, 12)).toEqual([
 				...Array.from({ length: 6 }, () => 'red'),
 				...Array.from({ length: 6 }, () => 'blue')
 			]);
-			await expect(mediaPartsForAgent(media, { min_seconds: 15, page: 2 })).rejects.toThrow(
+			await expect(mediaPartsForAgent(media, { clip_seconds: 12, page: 2 })).rejects.toThrow(
 				'page must be a whole number from 1 to 1'
 			);
 		}

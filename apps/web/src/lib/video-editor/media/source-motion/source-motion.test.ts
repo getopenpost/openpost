@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { MotionMeter, describeMotion, type MotionStep } from './source-motion';
-import { LOOK_COLUMNS, LOOK_ROWS, joinShortParts } from './source-parts';
+import {
+	LOOK_COLUMNS,
+	LOOK_ROWS,
+	clipIn,
+	joinShortParts,
+	stillStretches,
+	type SourcePart
+} from './source-parts';
 
 /** Repeatable values between 0 and 1, so a threshold change cannot pass or fail by luck. */
 function random(seed: number): () => number {
@@ -263,6 +270,23 @@ describe('comparing frames', () => {
 		});
 	});
 
+	it('does not take a change of exposure for someone passing the camera', () => {
+		const meter = new MotionMeter(WIDTH, HEIGHT, { start: 0, end: 20 });
+		for (let second = 0; second < 20; second++) {
+			const light = second < 10 ? 1 : 1.4;
+			// A bright window that clips to white, a wall, and someone moving in front of it.
+			meter.push(
+				second,
+				frame((x, y) => {
+					if (y < 15) return Math.min(255, 220 * light);
+					const moves = x > 40 && x < 56 && y > 25 && y < 45 && second % 2 === 1;
+					return (moves ? 40 : 80 + x / 2) * light;
+				})
+			);
+		}
+		expect(meter.finish().parts.map((part) => part.kind)).toEqual(['steady']);
+	});
+
 	it('needs two frames', () => {
 		const meter = new MotionMeter(WIDTH, HEIGHT, { start: 0, end: 1 });
 		meter.push(
@@ -270,5 +294,57 @@ describe('comparing frames', () => {
 			frame(() => 100)
 		);
 		expect(() => meter.finish()).toThrow('too few video frames');
+	});
+});
+
+describe('clips and empty stretches', () => {
+	const part = (patch: Partial<SourcePart> = {}): SourcePart => ({
+		kind: 'steady',
+		start: 100,
+		end: 160,
+		settled: { start: 104, end: 155 },
+		pauses: [],
+		...patch
+	});
+
+	it('starts a clip where the activity gets going', () => {
+		expect(clipIn(part(), 40)).toEqual({ start: 104, end: 144 });
+		// She stands ready for two seconds first.
+		expect(clipIn(part({ pauses: [{ start: 106, end: 108 }] }), 40)).toEqual({
+			start: 108,
+			end: 148
+		});
+		// A pause later on belongs to the exercise.
+		expect(clipIn(part({ pauses: [{ start: 120, end: 122 }] }), 40).start).toBe(104);
+	});
+
+	it('uses the seconds before settling only when the clip needs them', () => {
+		expect(clipIn(part({ pauses: [{ start: 106, end: 118 }] }), 40).start).toBe(104);
+		expect(clipIn(part(), 53)).toEqual({ start: 102, end: 155 });
+		expect(clipIn(part(), 58)).toEqual({ start: 100, end: 158 });
+		expect(clipIn(part(), 70)).toEqual({ start: 100, end: 160 });
+	});
+
+	it('joins an empty room across a blip but not across someone moving', () => {
+		const run = (kind: SourcePart['kind'], start: number, end: number) =>
+			part({ kind, start, end, settled: { start, end } });
+		expect(
+			stillStretches(
+				[
+					run('still', 0, 10),
+					run('large', 10, 11),
+					run('still', 11, 20),
+					run('steady', 20, 60),
+					run('still', 60, 70),
+					run('large', 70, 76),
+					run('still', 76, 80),
+					run('steady', 80, 90)
+				],
+				8
+			)
+		).toEqual([
+			{ start: 0, end: 20 },
+			{ start: 60, end: 70 }
+		]);
 	});
 });

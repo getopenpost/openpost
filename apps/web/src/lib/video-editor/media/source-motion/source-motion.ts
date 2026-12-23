@@ -34,6 +34,11 @@ export interface SourceMotionAnalysis {
 export const SPARSE_SAMPLE_SECONDS = 4;
 
 const CHANGED_GREY = 18;
+/** Darker pixels say little about how much brighter the camera made the picture. */
+const DARK_GREY = 24;
+const MIDDLE_GREY = 0.5;
+/** Brightness factors are counted in steps of 1/64. */
+const EXPOSURE_STEPS = 64;
 const TILES_X = 4;
 const TILES_Y = 3;
 
@@ -175,6 +180,26 @@ export function describeMotion(
 	return { range, sampleSeconds, parts };
 }
 
+/**
+ * How much brighter the camera made the whole picture, as a factor. Someone moving changes a
+ * part of the picture; a camera that adjusts its exposure changes most of it alike.
+ */
+function exposureChange(previous: Uint8Array, current: Uint8Array): number {
+	const counts = new Uint32Array(EXPOSURE_STEPS * 4);
+	let total = 0;
+	for (let pixel = 0; pixel < current.length; pixel++) {
+		const before = previous[pixel]!;
+		// White stays white, so a blown-out window hides the change.
+		if (before < DARK_GREY || current[pixel] === 255) continue;
+		const factor = Math.round((current[pixel]! / before) * EXPOSURE_STEPS);
+		counts[Math.min(counts.length - 1, factor)]!++;
+		total++;
+	}
+	let seen = 0;
+	const middle = counts.findIndex((count) => (seen += count) > total / 2);
+	return middle < 0 ? 1 : middle / EXPOSURE_STEPS;
+}
+
 /** Compares each RGBA frame with the one before it. */
 export class MotionMeter {
 	private readonly steps: MotionStep[] = [];
@@ -196,13 +221,17 @@ export class MotionMeter {
 		const { previous, current } = this;
 		for (let pixel = 0, at = 0; pixel < current.length; pixel++, at += 4)
 			current[pixel] = (rgba[at]! * 77 + rgba[at + 1]! * 150 + rgba[at + 2]! * 29) >> 8;
-		if (this.lastTime !== null)
+		if (this.lastTime !== null) {
+			const exposure = exposureChange(previous, current);
+			for (let pixel = 0; pixel < previous.length; pixel++)
+				previous[pixel] = Math.min(255, previous[pixel]! * exposure);
 			this.steps.push({
 				start: this.steps.length === 0 ? this.range.start : this.lastTime,
 				end: time,
 				...this.compare(),
 				...this.look()
 			});
+		}
 		this.lastTime = time;
 		this.previous = current;
 		this.current = previous;
@@ -250,6 +279,9 @@ export class MotionMeter {
 			activity[cell]! /= count;
 			picture[cell]! /= count;
 		}
+		// Relative to the middle cell, so a brighter exposure does not look like another place.
+		const middle = Math.max(0.05, median([...picture]));
+		for (let cell = 0; cell < cells; cell++) picture[cell]! *= MIDDLE_GREY / middle;
 		return { activity, picture };
 	}
 

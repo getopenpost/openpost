@@ -172,7 +172,7 @@
 		<button
 			type="button"
 			class={[
-				'flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]',
+				'flex h-7 items-center gap-1.5 rounded-full border px-2 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)] sm:px-2.5',
 				unseenFailure && !rendering
 					? 'border-destructive/40 text-destructive'
 					: 'border-[var(--video-editor-border)] text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)]'
@@ -183,7 +183,7 @@
 		>
 			{#if rendering}
 				<span
-					class="relative h-1.5 w-10 overflow-hidden rounded-full bg-[var(--video-editor-border)]"
+					class="relative h-1.5 w-6 overflow-hidden rounded-full bg-[var(--video-editor-border)] sm:w-10"
 					aria-hidden="true"
 				>
 					<span
@@ -191,17 +191,18 @@
 						style:width={`${Math.round(rendering.progress * 100)}%`}
 					></span>
 				</span>
-				<span
+				<span class="hidden sm:inline"
 					>{m.video_editor_export_pill_progress({
 						percent: Math.round(rendering.progress * 100)
 					})}</span
 				>
 			{:else if waiting > 0}
 				<ProtectedIcon icon="pending" class="size-3.5" />
-				<span>{m.video_editor_export_pill_queued({ count: waiting })}</span>
+				<span class="hidden sm:inline">{m.video_editor_export_pill_queued({ count: waiting })}</span
+				>
 			{:else}
 				<ProtectedIcon icon="error" class="size-3.5" />
-				<span>{m.video_editor_export_pill_failed()}</span>
+				<span class="hidden sm:inline">{m.video_editor_export_pill_failed()}</span>
 			{/if}
 		</button>
 	{/if}

@@ -1,6 +1,7 @@
 import type { NotificationPage, NotificationQueryAPI } from '@openpost/query-catalog';
 import { QueryClient } from '@tanstack/query-core';
 import { describe, expect, it, vi } from 'vitest';
+import { client } from '#lib/api/client.ts';
 import {
 	captureQueryMutationSession,
 	registerQueryAuthorizationBoundary
@@ -62,6 +63,44 @@ describe('notifications after an Inbox read or reply', () => {
 		await store.reconcileInboxRead({ workspaceID: 'a', session: captureQueryMutationSession() });
 		expect(store.snapshot('a')).toMatchObject({ items: [read, failure], unreadCount: 1 });
 		expect(store.mayHaveUnreadMessage('a', 'conversation')).toBe(false);
+	});
+
+	it('reads only the notices about the writing on screen, a series with all its posts', async () => {
+		const { store, listNotifications } = bell();
+		const notice = (id: string, payload: Record<string, string>, fields = {}) => ({
+			id,
+			workspace_id: 'a',
+			user_id: 'user',
+			type: 'ai_work_finished',
+			title: 'Your posts are ready',
+			body: '',
+			created_at: '2026-01-01T10:00:00Z',
+			href: '/ideate',
+			payload_json: JSON.stringify(payload),
+			...fields
+		});
+		listNotifications.mockResolvedValue({
+			items: [
+				notice('plan', { work_id: 'series' }),
+				notice('post', { work_id: 'child', series_id: 'series' }),
+				notice('other', { work_id: 'another' }),
+				notice('before', { work_id: 'series' }, { read_at: '2026-01-01T10:01:00Z' })
+			],
+			unread_count: 3
+		});
+		const post = vi.spyOn(client, 'POST').mockResolvedValue({
+			data: undefined,
+			response: new Response()
+		});
+		await store.readAIWork('a', 'series');
+		expect(post.mock.calls).toEqual([
+			[
+				'/notifications/read',
+				{ body: { workspace_id: 'a', ids: ['plan', 'post'], all: undefined } }
+			]
+		]);
+		expect(store.snapshot('a').unreadCount).toBe(1);
+		post.mockRestore();
 	});
 
 	it('leaves the active Workspace subscribed when an older Workspace finishes', async () => {

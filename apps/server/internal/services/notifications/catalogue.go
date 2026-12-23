@@ -35,6 +35,7 @@ var topicCatalogue = []topicPolicy{
 	newOptionalTopic(TypePublishFailed, "publishing", inAppRequired, EmailFrequencyImmediate, materializePublicationOutcome),
 	newOptionalTopic(TypeAccountNeedsAttention, "publishing", inAppRequired, EmailFrequencyOff, materializeAccountAttentionOutcome),
 	newOptionalTopic(TypeWorkflowApproval, "publishing", inAppDefaultOn, EmailFrequencyOff, materializeWorkflowApproval),
+	newOptionalTopic(TypeAIWorkFinished, "publishing", inAppDefaultOn, EmailFrequencyOff, materializeAIWork),
 	newOptionalTopic(TypeNewEngagement, "conversations", inAppDefaultOn, EmailFrequencyOff, materializeEngagementOutcome),
 	newOptionalTopic(TypeNewMessage, "conversations", inAppDefaultOn, EmailFrequencyOff, materializeMessageOutcome),
 	newOptionalTopic(TypeReplyFailed, "conversations", inAppRequired, EmailFrequencyImmediate, materializeReplyFailedOutcome),

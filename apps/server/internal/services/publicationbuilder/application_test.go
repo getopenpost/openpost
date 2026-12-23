@@ -10,6 +10,7 @@ import (
 
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/notifications"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/sourcecontext"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -183,6 +184,98 @@ func TestApplicationRetryRequeuesFailedBuildAndClearsPreviousWorkerOwnership(t *
 	rows, err := oldWorkerFence.RowsAffected()
 	require.NoError(t, err)
 	require.Zero(t, rows, "the old worker no longer owns the requeued job")
+}
+
+func TestApplicationTellsTheAuthorOnlyWhenASlowBuildReallyEnds(t *testing.T) {
+	base := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	type run struct {
+		application *Application
+		payload     string
+		buildID     string
+		db          *bun.DB
+	}
+	for _, tt := range []struct {
+		name    string
+		took    time.Duration
+		plain   bool
+		key     string
+		failure error
+		during  func(*testing.T, run)
+		after   func(*testing.T, run)
+		want    []string
+	}{
+		{name: "slow build", took: 21 * time.Second, want: []string{"Your posts are ready"}},
+		{name: "handled twice", took: 21 * time.Second, want: []string{"Your posts are ready"}, after: func(t *testing.T, r run) {
+			require.NoError(t, r.application.HandleJob(t.Context(), jobregistry.TypePublicationBuild, r.payload))
+			require.NoError(t, r.application.MarkTerminalJobFailure(t.Context(), r.db, r.payload))
+		}},
+		{name: "fast build", took: 20 * time.Second},
+		{name: "plain API build", took: time.Minute, plain: true},
+		{name: "workflow build", took: time.Minute, key: WorkflowBuildKey("run-1", "step-1")},
+		{name: "cancelled build", took: time.Minute, during: func(t *testing.T, r run) {
+			_, err := r.application.Cancel(t.Context(), "user-1", r.buildID)
+			require.NoError(t, err)
+		}, after: func(t *testing.T, r run) {
+			require.NoError(t, r.application.MarkTerminalJobFailure(t.Context(), r.db, r.payload))
+		}},
+		{name: "lost lease", took: time.Minute, during: func(t *testing.T, r run) {
+			_, err := r.db.NewUpdate().Model((*BuildRecord)(nil)).Set("lease_token = 'new-owner'").Where("id = ?", r.buildID).Exec(t.Context())
+			require.NoError(t, err)
+		}},
+		{name: "failed attempt that will be retried", took: time.Minute, failure: errors.New("provider down")},
+		{name: "failed for good", took: time.Minute, failure: errors.New("provider down"), want: []string{"Your posts could not be written"}, after: func(t *testing.T, r run) {
+			require.NoError(t, r.application.MarkTerminalJobFailure(t.Context(), r.db, r.payload))
+			require.NoError(t, r.application.MarkTerminalJobFailure(t.Context(), r.db, r.payload))
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			db := newBuilderApplicationTestDB(t)
+			_, err := db.NewInsert().Model(&models.Organization{ID: "organization-1", Name: "Test"}).Exec(t.Context())
+			require.NoError(t, err)
+			_, err = db.NewUpdate().Model((*models.Workspace)(nil)).Set("organization_id = 'organization-1'").Where("id = 'workspace-1'").Exec(t.Context())
+			require.NoError(t, err)
+			now := base
+			current := run{db: db}
+			current.application, err = NewApplication(db, packageBuilderFunc(func(context.Context, BuildInput) (BuildResult, error) {
+				now = base.Add(tt.took)
+				if tt.during != nil {
+					tt.during(t, current)
+				}
+				return BuildResult{CanonicalText: "Written."}, tt.failure
+			}), ApplicationConfig{
+				Now: func() time.Time { return now }, Notifier: notifications.NewService(db),
+				AuthorizeStored: func(context.Context, workspaceaccess.StoredAuthority) error { return nil },
+			})
+			require.NoError(t, err)
+			key := tt.key
+			if key == "" {
+				key = "slow-build-key"
+			}
+			request := testBuildRequest(base, key)
+			if !tt.plain {
+				request.Input.OptionCount = 4
+			}
+			build, _, err := current.application.Enqueue(t.Context(), request)
+			require.NoError(t, err)
+			current.buildID = build.ID
+			current.payload, err = EncodeBuildJobPayload(build.ID)
+			require.NoError(t, err)
+			err = current.application.HandleJob(t.Context(), jobregistry.TypePublicationBuild, current.payload)
+			require.Equal(t, tt.failure != nil, err != nil)
+			if tt.after != nil {
+				tt.after(t, current)
+			}
+
+			var notices []models.UserNotification
+			require.NoError(t, db.NewSelect().Model(&notices).Scan(t.Context()))
+			require.Len(t, notices, len(tt.want))
+			for index, notice := range notices {
+				require.Equal(t, tt.want[index], notice.Title)
+				require.Equal(t, "user-1", notice.UserID)
+				require.Equal(t, "/ideate?build="+build.ID, notice.Href)
+			}
+		})
+	}
 }
 
 func newBuilderApplicationTestDB(t *testing.T) *bun.DB {

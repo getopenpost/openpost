@@ -1,6 +1,6 @@
 ### Changed
 
-- The Video Editor exports faster on computers with several processor cores. Up to four workers draw and encode parts of the video at the same time, and the editor stays usable while they do.
+- The Video Editor exports faster on computers with several processor cores. Up to six workers draw and encode parts of the video at the same time, and the editor stays usable while they do.
 
 ### Fixed
 

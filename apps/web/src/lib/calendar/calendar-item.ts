@@ -8,7 +8,7 @@ import {
 } from '#lib/publication-calendar.ts';
 import { publicationPreviewMedia } from '#lib/publication-preview.ts';
 import { failureRetryAt } from '#lib/publications/failure-fix.ts';
-import { formatSocialAccountName } from '#lib/utils.ts';
+import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 import { accountCountLabel } from './account-count.ts';
 import type { PlanReason } from './plan-week.ts';
 import { calendarReviewMarker, type CalendarReviewMarker } from './review-marker.ts';
@@ -178,22 +178,17 @@ function destinationAccounts(
 	return [...byId.values()];
 }
 
-const platformNames = new Map([
-	['x', 'X'],
-	['twitter', 'X'],
-	['mastodon', 'Mastodon'],
-	['bluesky', 'Bluesky'],
-	['devnull', 'dev/null'],
-	['linkedin', 'LinkedIn'],
-	['threads', 'Threads'],
-	['facebook', 'Facebook'],
-	['instagram', 'Instagram'],
-	['tiktok', 'TikTok'],
-	['youtube', 'YouTube']
-]);
+export const platformLabel = getPlatformName;
 
-export function platformLabel(platform: string): string {
-	return platformNames.get(platform) ?? platform;
+/** Joins what is said about a post, whether or not a part already ends as a sentence. */
+export function asSentences(parts: readonly string[]): string {
+	return parts
+		.map((part) => part.trim())
+		.filter(Boolean)
+		.map((part, index, all) =>
+			index === all.length - 1 || /[.!?…。！？؟]$/u.test(part) ? part : `${part}.`
+		)
+		.join(' ');
 }
 
 function firstLine(text: string): string {

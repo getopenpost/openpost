@@ -757,11 +757,20 @@ function corpusLinks(markdown, page, artifactsByCanonical) {
   );
 }
 
+/** Authored tables are padded for people reading the source. Agents pay for every space. */
+function compactTables(source) {
+  return mapOutsideFences(source, (line) => {
+    if (!line.startsWith("|")) return line;
+    if (/^[|:\s-]+$/u.test(line)) return line.replace(/-{4,}/gu, "---");
+    return line.replace(/ {2,}\|/gu, " |");
+  });
+}
+
 function corpusPageBody(page, artifactsByCanonical) {
   const headingStart = page.markdown.search(/^# /mu);
   if (headingStart < 0) throw new Error(`${page.canonical}: corpus source has no page heading`);
   const body = page.markdown.slice(headingStart).replace(/^# .+(?:\n+|$)/u, "");
-  return corpusLinks(demoteCorpusHeadings(body), page, artifactsByCanonical).trim();
+  return compactTables(corpusLinks(demoteCorpusHeadings(body), page, artifactsByCanonical)).trim();
 }
 
 function corpusDocument(corpus, generatedPages) {

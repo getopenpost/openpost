@@ -183,6 +183,11 @@ async function listHandlesByKind(kind: HandleKind): Promise<HandleRecord[]> {
 	>;
 }
 
+/** List every linked media file handle stored in this browser's handle registry. */
+export async function listMediaHandles(): Promise<HandleRecord[]> {
+	return listHandlesByKind('media');
+}
+
 /* ───────────────────────────── Workspace shortcut ─────────────────────── */
 
 const WORKSPACE_ID = 'current';

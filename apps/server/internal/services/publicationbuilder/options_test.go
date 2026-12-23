@@ -88,7 +88,7 @@ func TestFourPostBuildRewritesOnlyTheBrokenPost(t *testing.T) {
 		label, prompt, _ := strings.Cut(request.UserPrompt, "\n")
 		if label != "The preference" {
 			assert.Empty(t, request.Images)
-			return optionDraft{Text: label + ": 15,000 fewer lines, more product."}
+			return optionDraft{Text: label + "."}
 		}
 		assert.NotEmpty(t, request.Images, "the writer must see the picture it captions")
 		if attempt == 1 {

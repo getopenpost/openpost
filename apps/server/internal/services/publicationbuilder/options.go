@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/capabilities"
@@ -42,6 +44,9 @@ Do not explain why the point matters. Let it land and stop.
 text goes to every account in candidate_destinations and fits shortest_text_limit. Add an entry to versions only for an account that needs different words, because of its own voice, language or limit, or because the plan is longer than the shortest limit and this account has the room. Usually versions is empty. parts holds one post; more than one only for a planned thread, up to that account's max_thread_parts.
 Do not hint at something the post never says. When the plan has a picture, the picture does the talking and text is a short line or empty. When an account cannot take pictures, text has to work alone.`
 
+const optionReplacementPrompt = `
+Your first post told the same thing as another one in posts_already_written. Ignore plan and write a post the author would not find among them. They already tell the facts, so name only what a reader needs to follow and spend the post on what they leave out: what the author makes of it, what it asks of them now, a rule someone else could use, or a question to the reader. Open with other words and use another build. label: two to four words that name this post. point: one sentence on what it says that the others do not.`
+
 // optionPlan is one of four directions before anyone writes it.
 type optionPlan struct {
 	Label   string      `json:"label"`
@@ -65,6 +70,8 @@ type optionPlans struct {
 // optionDraft is what one writer returns. Everything the author did not need a
 // model for, such as formats and account bookkeeping, is filled in afterwards.
 type optionDraft struct {
+	Label       string          `json:"label"`
+	Point       string          `json:"point"`
 	Text        string          `json:"text"`
 	Title       string          `json:"title"`
 	Versions    []optionVersion `json:"versions"`
@@ -160,7 +167,57 @@ func (service *Service) buildOptions(ctx context.Context, input BuildInput, repo
 	if err := writers.Wait(); err != nil {
 		return BuildResult{}, err
 	}
+	if err := build.replaceRetold(ctx, options, plans); err != nil {
+		return BuildResult{}, err
+	}
 	return BuildResult{Options: options, Sources: resolvedSourceIndex(input)}, nil
+}
+
+// replaceRetold writes a post again when it came out as another post in other
+// words, which happens when an idea holds a single fact. Two similar posts beat
+// no posts, so a second try that fails leaves the first one in place.
+func (build *optionBuild) replaceRetold(ctx context.Context, options []PostOption, plans []optionPlan) error {
+	written := make([]string, len(options))
+	for index, option := range options {
+		written[index] = option.CanonicalText
+	}
+	var writers errgroup.Group
+	for index := range options {
+		if plans[index].Image.Kind != "none" || !slices.ContainsFunc(written[:index], func(text string) bool { return retells(written[index], text) }) {
+			continue
+		}
+		writers.Go(func() error {
+			option, err := build.write(ctx, index, plans, written...)
+			if err != nil {
+				slog.WarnContext(ctx, "A post that repeats another could not be replaced", "error", err)
+				return ctx.Err()
+			}
+			option.Skipped = options[index].Skipped
+			options[index] = option
+			return nil
+		})
+	}
+	return writers.Wait()
+}
+
+// retells says whether two posts share most of their words.
+func retells(left, right string) bool {
+	first, second := wordSet(left), wordSet(right)
+	shared := 0
+	for word := range first {
+		if _, both := second[word]; both {
+			shared++
+		}
+	}
+	return shared*2 >= len(first)+len(second)-shared && shared > 0
+}
+
+func wordSet(text string) map[string]struct{} {
+	words := map[string]struct{}{}
+	for _, word := range strings.FieldsFunc(strings.ToLower(text), func(char rune) bool { return !unicode.IsLetter(char) && !unicode.IsNumber(char) }) {
+		words[word] = struct{}{}
+	}
+	return words
 }
 
 func optionContextFor(input BuildInput) optionContext {
@@ -303,7 +360,9 @@ func (plan optionPlan) media() MediaPlan {
 
 var textOnlyMedia = MediaPlan{Treatment: "none", Role: "none", Brief: "Text only."}
 
-func (build *optionBuild) write(ctx context.Context, index int, plans []optionPlan) (PostOption, error) {
+// write turns one plan into a post. When written holds the finished posts, this
+// post repeated one of them and its plan gives way to something they do not say.
+func (build *optionBuild) write(ctx context.Context, index int, plans []optionPlan, written ...string) (PostOption, error) {
 	plan := plans[index]
 	input := build.input
 	templates, images, err := build.selectedMeme(ctx, plan)
@@ -321,16 +380,24 @@ func (build *optionBuild) write(ctx context.Context, index int, plans []optionPl
 		Plan     optionPlan       `json:"plan"`
 		Others   []string         `json:"points_of_the_other_posts"`
 		Template []memes.Template `json:"meme_template,omitempty"`
-	}{build.context, plan, others, templates})
+		Written  []string         `json:"posts_already_written,omitempty"`
+	}{build.context, plan, others, templates, written})
 	if err != nil {
 		return PostOption{}, err
 	}
+	system := optionWritingPrompt + optionVisualPrompt(plan, build.context.Accounts)
+	if len(written) > 0 {
+		system += optionReplacementPrompt
+	}
 	var option PostOption
 	_, err = generateValidated(ctx, build.service, "options_writer", "", ai.GenerateRequest{
-		SystemPrompt: optionWritingPrompt + optionVisualPrompt(plan, build.context.Accounts), UserPrompt: prompt, ResponseSchema: optionDraftSchema(build, plan, templates),
+		SystemPrompt: system, UserPrompt: prompt, ResponseSchema: optionDraftSchema(build, plan, templates, len(written) > 0),
 		Parts: input.Parts, Images: append(slices.Clone(input.Images), images...), Files: input.Files, Audio: input.Audio, Videos: input.Videos,
 		MaxOutputTokens: 12_000, ReasoningEffort: ai.ReasoningEffortLow,
 	}, func(draft *optionDraft) error {
+		if len(written) > 0 {
+			plan.Label, plan.Point = draft.Label, draft.Point
+		}
 		assembled, err := build.assemble(index, plan, *draft, templates)
 		if err != nil {
 			return err

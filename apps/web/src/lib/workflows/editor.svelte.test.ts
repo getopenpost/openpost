@@ -866,6 +866,44 @@ it('keeps what each step gave and feeds it to the next one', async () => {
 	await expect.element(output.getByText('Bowl', { exact: true })).toBeVisible();
 });
 
+it('opens a step with what it received and gave in the last run', async () => {
+	await page.viewport(1280, 900);
+	run = {
+		...run,
+		mode: 'live',
+		source: { id: '7', title: 'Kiln news', body: '{"piece":"Vase"}', url: '', published_at: '' },
+		steps: [
+			{
+				step_id: 'parse',
+				kind: 'parse_json',
+				name: 'Parse sample',
+				state: 'succeeded',
+				started_at: '2026-10-02T00:00:00.000Z',
+				completed_at: '2026-10-02T00:00:00.240Z',
+				inputs: {},
+				output: { data: { piece: 'Vase' } }
+			}
+		]
+	};
+	// SAFETY: The summary list and the run detail both accept this complete Run fixture.
+	vi.mocked(client.GET).mockImplementation(
+		async (path) =>
+			({
+				data: path === '/workflow-run-summaries' ? [run] : run,
+				response: new Response()
+			}) as never
+	);
+	await openLayout();
+	await userEvent.click(stepButton('parse'));
+	await expect.element(workspaceFor('Parse sample')).toBeVisible();
+	await expect
+		.element(page.getByRole('region', { name: 'Input', exact: true }).getByText('Kiln news'))
+		.toBeVisible();
+	await expect
+		.element(page.getByRole('region', { name: 'Output', exact: true }).getByText('Vase'))
+		.toBeVisible();
+});
+
 it('remembers the pane widths, and shows one pane at a time on a phone', async () => {
 	await page.viewport(1280, 900);
 	const { screen } = await openLayout(twoSteps);

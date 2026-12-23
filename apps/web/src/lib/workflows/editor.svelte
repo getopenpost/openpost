@@ -49,8 +49,8 @@
 	import DataView, { type DataGroup } from './data-view.svelte';
 	import StepWorkspace, { type StepPane } from './step-workspace.svelte';
 	import TestData from './test-data.svelte';
-	import { formatDuration } from './run-facts';
-	import { formatClockTime } from '#lib/relative-time.ts';
+	import { formatDuration, formatStepTime } from './run-facts';
+	import { lastSource, readLastRuns } from './last-results';
 	import { provideVariableFields, VariableFields } from './variable-fields.svelte.ts';
 	import { referenceParts, referenceTokens } from './reference-path';
 	import BuildInspection from './build-inspection.svelte';
@@ -195,14 +195,24 @@
 	type StepResult = { run: Run; result: NonNullable<Run['steps']>[number] };
 	/** The last result of every step, so testing one step keeps what the others gave. */
 	let results = $state.raw<Record<string, StepResult>>({});
+	function withResults(run: Run, known: Record<string, StepResult>): Record<string, StepResult> {
+		const found = (run.steps ?? []).map((result) => [result.step_id, { run, result }]);
+		// A test covers one step. A preview or live run replaces the whole picture.
+		return { ...(run.mode === 'test' ? known : {}), ...Object.fromEntries(found) };
+	}
 	$effect(() => {
 		const run = inspectedRun;
-		if (!run) return;
-		untrack(() => {
-			const found = (run.steps ?? []).map((result) => [result.step_id, { run, result }]);
-			// A test covers one step. A preview or live run replaces the whole picture.
-			results = { ...(run.mode === 'test' ? results : {}), ...Object.fromEntries(found) };
-		});
+		if (run) untrack(() => (results = withResults(run, results)));
+	});
+	// Steps open with what they gave last time, so there are real values to work with at once.
+	onMount(async () => {
+		const example = sample;
+		const runs = await readLastRuns(initial.workspace_id, initial.id).catch(() => []);
+		// Whatever was run or typed in the meantime is newer.
+		if (selectedRun || sample !== example) return;
+		results = runs.reduce((known, run) => withResults(run, known), results);
+		const source = lastSource(runs.toReversed(), sourceKind);
+		if (source) sample = JSON.stringify(source, null, 2);
 	});
 	const shownResult = $derived.by((): StepResult | undefined => {
 		if (panel !== 'runs') return results[selectedID];
@@ -334,7 +344,7 @@
 	const outputCaption = $derived(
 		selectedResult && resultRun && !resultPending
 			? [
-					selectedResult.completed_at ? formatClockTime(selectedResult.completed_at) : '',
+					formatStepTime(selectedResult.completed_at),
 					formatDuration(selectedResult),
 					m.workflows_run_revision({ revision: resultRun.workflow_revision })
 				]

@@ -83,8 +83,9 @@ func (i *inbox) comment(t *testing.T, account, author string, at time.Time, chan
 	return item.ID
 }
 
-func (i *inbox) conversation(t *testing.T, id, account, counterpart string, unread int, messages ...models.DirectMessage) {
+func (i *inbox) conversation(t *testing.T, account, counterpart string, unread int, messages ...models.DirectMessage) {
 	t.Helper()
+	const id = "dm"
 	insert(t, i.db, &models.Conversation{ID: id, WorkspaceID: "w", SocialAccountID: account, Platform: "bluesky", RemoteConversationID: id, CounterpartRemoteID: counterpart, CounterpartName: counterpart, UnreadCount: unread})
 	for index := range messages {
 		message := messages[index]
@@ -124,7 +125,7 @@ func TestPersonCountsWhatIsStillThere(t *testing.T) {
 	in.comment(t, "shop", "marta", daysAgo(90), func(item *models.EngagementItem) { item.Hidden = true })
 	in.comment(t, "shop", "marta", daysAgo(80), func(item *models.EngagementItem) { item.DeletedAt = now })
 	in.comment(t, "theirs", "marta", daysAgo(200), nil)
-	in.conversation(t, "dm", "shop", "marta", 1, received(daysAgo(20)), sent(daysAgo(19), "sent"), sent(daysAgo(2), "failed"), received(daysAgo(10)))
+	in.conversation(t, "shop", "marta", 1, received(daysAgo(20)), sent(daysAgo(19), "sent"), sent(daysAgo(2), "failed"), received(daysAgo(10)))
 	latest := in.comment(t, "shop", "marta", daysAgo(1), func(item *models.EngagementItem) { item.AuthorHandle, item.AuthorName = "marta.new", "Marta New" })
 
 	person := in.who(t, latest)
@@ -147,7 +148,7 @@ func TestMessagesAreNotCountedWhileOlderOnesMayExist(t *testing.T) {
 	t.Parallel()
 	in := newInbox(t)
 	in.readsHistory = func(models.SocialAccount) bool { return true }
-	in.conversation(t, "dm", "shop", "marta", 1, received(daysAgo(3)))
+	in.conversation(t, "shop", "marta", 1, received(daysAgo(3)))
 	person, err := in.Of(t.Context(), as("viewer"), "w", "", "dm")
 	require.NoError(t, err)
 	require.Zero(t, person.Messages)
@@ -185,7 +186,7 @@ func TestFirstTimeNeedsAnAccountThatWasAlreadyListening(t *testing.T) {
 		}, false},
 		"we wrote to them before": {func(t *testing.T, in *inbox) {
 			in.comment(t, "shop", "someone", daysAgo(31), nil)
-			in.conversation(t, "dm", "shop", "new", 0, sent(daysAgo(5), "sent"))
+			in.conversation(t, "shop", "new", 0, sent(daysAgo(5), "sent"))
 		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -230,12 +231,12 @@ func TestHistoryPlacesAnswersWithWhatTheyAnswer(t *testing.T) {
 		item.IsOurs, item.ParentRemoteID, item.Body = true, "remote-04", "Thank you!"
 	})
 	in.comment(t, "theirs", "marta", daysAgo(1), nil)
-	in.conversation(t, "dm", "shop", "marta", 0, received(daysAgo(3)), sent(daysAgo(2), "sent"), sent(daysAgo(1), "failed"))
+	in.conversation(t, "shop", "marta", 0, received(daysAgo(3)), sent(daysAgo(2), "sent"), sent(daysAgo(1), "failed"))
 
 	person := in.who(t, oldest)
 	history, err := in.History(t.Context(), as("viewer"), "w", person.ID, "")
 	require.NoError(t, err)
-	ids := []string{}
+	ids := make([]string, 0, len(history.Items))
 	for _, moment := range history.Items {
 		ids = append(ids, moment.ID)
 	}
@@ -289,7 +290,7 @@ func TestRegularsCountDaysNotWords(t *testing.T) {
 	in.comment(t, "shop", "marta", daysAgo(200), func(item *models.EngagementItem) { item.ReadAt = now })
 	waiting := in.comment(t, "shop", "rui", daysAgo(5), nil)
 	in.comment(t, "shop", "rui", daysAgo(4), nil)
-	in.conversation(t, "dm", "studio", "leonor", 1, received(daysAgo(6)), received(daysAgo(1)))
+	in.conversation(t, "studio", "leonor", 1, received(daysAgo(6)), received(daysAgo(1)))
 	in.comment(t, "shop", "gone", daysAgo(5), func(item *models.EngagementItem) { item.DeletedAt = now })
 	in.comment(t, "shop", "gone", daysAgo(4), nil)
 	// 23:30 and 00:30 in Lisbon are two days there, and one day in UTC.
@@ -303,7 +304,7 @@ func TestRegularsCountDaysNotWords(t *testing.T) {
 		days    int
 		waiting *Waiting
 	}
-	lines := []line{}
+	lines := make([]line, 0, len(regulars))
 	for _, regular := range regulars {
 		lines = append(lines, line{regular.Name, regular.Days, regular.Waiting})
 	}

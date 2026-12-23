@@ -103,39 +103,16 @@ func (s *Service) describePosts(ctx context.Context, access Access, rows []postR
 	if err != nil {
 		return nil, err
 	}
-	allowed := func(part partRow) bool {
-		if access.Accounts == nil {
-			return true
-		}
-		_, granted := access.Accounts[part.AccountID]
-		return granted
-	}
 	posts := make([]candidate, 0, len(rows))
 	for _, row := range rows {
-		post := candidate{Finding: Finding{Kind: KindPost, ID: row.ID, Status: row.Status, OccurredAt: row.At, renditions: map[string]string{}}}
-		main := row.SourceText
-		for index, part := range parts[row.ID] {
-			if index == 0 {
-				main = part.Body
-				post.fields = append(post.fields, field{text: part.Description, place: PlaceText, weight: 0.9})
-				continue
-			}
-			post.fields = append(post.fields, field{text: join(part.Title, part.Body, part.Description), place: PlaceThread, part: index + 1, weight: 0.97})
-		}
-		post.fields = append([]field{{text: main, place: PlaceText}}, post.fields...)
-		if strings.TrimSpace(row.SourceText) != strings.TrimSpace(main) {
-			post.fields = append(post.fields, field{text: row.SourceText, place: PlaceText, weight: 0.97})
-		}
-		if !strings.HasPrefix(strings.TrimSpace(main), strings.TrimRight(strings.TrimSpace(row.Title), "…. ")) {
-			post.fields = append(post.fields, field{text: row.Title, place: PlaceTitle})
-		}
+		post := describePost(row, parts[row.ID])
 		for _, part := range versions[row.ID] {
-			if allowed(part) {
+			if access.allows(part.AccountID) {
 				post.fields = append(post.fields, field{text: join(part.Title, part.Body, part.Description), place: PlaceVersion, version: part.Platform, weight: 0.95})
 			}
 		}
 		for _, part := range networks[row.ID] {
-			if !allowed(part) {
+			if !access.allows(part.AccountID) {
 				continue
 			}
 			post.renditions[part.RenditionID] = row.ID
@@ -146,10 +123,32 @@ func (s *Service) describePosts(ctx context.Context, access Access, rows []postR
 		for _, picture := range pictures[row.ID] {
 			post.MediaID, post.MediaType = picture.MediaID, picture.MediaType
 		}
-		post.Title = cmp.Or(firstLine(main), firstLine(row.Title))
 		posts = append(posts, post)
 	}
 	return posts, nil
+}
+
+// describePost reads the words a post shares across its networks.
+func describePost(row postRow, parts []partRow) candidate {
+	post := candidate{Finding: Finding{Kind: KindPost, ID: row.ID, Status: row.Status, OccurredAt: row.At, renditions: map[string]string{}}}
+	main := row.SourceText
+	for index, part := range parts {
+		if index == 0 {
+			main = part.Body
+			post.fields = append(post.fields, field{text: part.Description, place: PlaceText, weight: 0.9})
+			continue
+		}
+		post.fields = append(post.fields, field{text: join(part.Title, part.Body, part.Description), place: PlaceThread, part: index + 1, weight: 0.97})
+	}
+	post.fields = append([]field{{text: main, place: PlaceText}}, post.fields...)
+	if strings.TrimSpace(row.SourceText) != strings.TrimSpace(main) {
+		post.fields = append(post.fields, field{text: row.SourceText, place: PlaceText, weight: 0.97})
+	}
+	if !strings.HasPrefix(strings.TrimSpace(main), strings.TrimRight(strings.TrimSpace(row.Title), "…. ")) {
+		post.fields = append(post.fields, field{text: row.Title, place: PlaceTitle})
+	}
+	post.Title = cmp.Or(firstLine(main), firstLine(row.Title))
+	return post
 }
 
 func (s *Service) postParts(ctx context.Context, query string, ids []string) (map[string][]partRow, error) {
@@ -178,21 +177,19 @@ type messageRow struct {
 	At             time.Time `bun:"at"`
 }
 
-const inboxTimeSQL = "COALESCE(%s.remote_created_at, %s.created_at)"
-
-func inboxTime(table string) string { return strings.ReplaceAll(inboxTimeSQL, "%s", table) }
+const inboxTime = "COALESCE(item.remote_created_at, item.created_at)"
 
 func (s *Service) messages(ctx context.Context, access Access, query Query) ([]candidate, error) {
 	byAuthor, authorArgs := textsearch.Person(textsearch.CommentText, query.Text, "author_name", "author_handle")
 	byPerson, personArgs := textsearch.Person(textsearch.ConversationText, query.Text, "counterpart_name", "counterpart_handle")
 	comments := s.db.NewSelect().TableExpr("engagement_items AS item").
-		ColumnExpr("item.id, item.kind AS type, item.platform, item.social_account_id, '' AS conversation_id, item.author_name AS name, item.author_handle AS handle, item.author_avatar_url AS avatar_url, item.body, item.is_ours AS own, "+inboxTime("item")+" AS at").
+		ColumnExpr("item.id, item.kind AS type, item.platform, item.social_account_id, '' AS conversation_id, item.author_name AS name, item.author_handle AS handle, item.author_avatar_url AS avatar_url, item.body, item.is_ours AS own, "+inboxTime+" AS at").
 		Where("item.workspace_id = ? AND item.deleted_at IS NULL", query.WorkspaceID).
 		Where("(item.platform <> 'youtube' OR item.last_seen_at > ?)", s.now().Add(-dataretention.YouTubeCacheAge)).
 		Where(byAuthor, authorArgs...)
 	direct := s.db.NewSelect().TableExpr("(SELECT * FROM direct_messages WHERE workspace_id = ? AND deleted_at IS NULL AND "+textsearch.Matches(textsearch.MessageText)+") AS item", query.WorkspaceID, query.Text).
 		Join("JOIN conversations AS conversation ON conversation.id = item.conversation_id AND conversation.workspace_id = ?", query.WorkspaceID).
-		ColumnExpr("item.id, 'direct' AS type, conversation.platform, conversation.social_account_id, conversation.id AS conversation_id, conversation.counterpart_name AS name, conversation.counterpart_handle AS handle, conversation.counterpart_avatar_url AS avatar_url, item.body, item.direction = 'outbound' AS own, " + inboxTime("item") + " AS at")
+		ColumnExpr("item.id, 'direct' AS type, conversation.platform, conversation.social_account_id, conversation.id AS conversation_id, conversation.counterpart_name AS name, conversation.counterpart_handle AS handle, conversation.counterpart_avatar_url AS avatar_url, item.body, item.direction = 'outbound' AS own, " + inboxTime + " AS at")
 	people := s.db.NewSelect().TableExpr("conversations AS item").
 		ColumnExpr("item.id, 'direct' AS type, item.platform, item.social_account_id, item.id AS conversation_id, item.counterpart_name AS name, item.counterpart_handle AS handle, item.counterpart_avatar_url AS avatar_url, item.last_message_preview AS body, false AS own, COALESCE(item.last_message_at, item.created_at) AS at").
 		Where("item.workspace_id = ?", query.WorkspaceID).
@@ -206,8 +203,8 @@ func (s *Service) messages(ctx context.Context, access Access, query Query) ([]c
 		platform string
 		account  string
 	}{
-		{comments, inboxTime("item"), "item.platform", "item.social_account_id"},
-		{direct, inboxTime("item"), "conversation.platform", "conversation.social_account_id"},
+		{comments, inboxTime, "item.platform", "item.social_account_id"},
+		{direct, inboxTime, "conversation.platform", "conversation.social_account_id"},
 		{people, "COALESCE(item.last_message_at, item.created_at)", "item.platform", "item.social_account_id"},
 	} {
 		q := source.query

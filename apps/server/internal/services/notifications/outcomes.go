@@ -382,29 +382,30 @@ func baseOutcomeInput(value semanticOutcome) createInput {
 func materializePublicationOutcome(value semanticOutcome) (createInput, error) {
 	input := baseOutcomeInput(value)
 	publicationID, _ := value.payload["publication_id"].(string)
-	input.Href = "/publications?publication=" + url.QueryEscape(publicationID)
+	input.Href = postHref(publicationID, value.workspaceID)
 	input.DedupKey = "publication:" + value.eventID + ":" + value.topic
 	if value.topic == TypePostPublished {
-		input.Title = "Publication completed"
-		input.Body = "Your publication finished on every selected destination."
+		input.Title = "Post published"
+		input.Body = "It is live on " + destinationList(value.payload["successful_destinations"]) + "."
 	} else {
-		input.Title = "Publication needs attention"
-		input.Body = "One or more destinations could not publish."
+		input.Title = "Post failed on " + destinationList(value.payload["failed_destinations"])
+		input.Body = "Open the post to see why and fix it."
 	}
-	input.Actions = []models.NotificationAction{{Label: "View results", Href: input.Href, Kind: "primary"}}
+	input.Actions = []models.NotificationAction{{Label: "View post", Href: input.Href, Kind: "primary"}}
 	return input, nil
 }
 
 func materializeAccountAttentionOutcome(value semanticOutcome) (createInput, error) {
 	input := baseOutcomeInput(value)
 	if scheduledAtRisk, _ := value.payload["scheduled_at_risk"].(bool); scheduledAtRisk {
-		input.Title = "Scheduled publication at risk"
-		input.Body = "Reconnect this account before the next scheduled publication."
+		input.Title = "Scheduled post at risk"
+		input.Body = "Reconnect this account before the post is due."
 	} else {
 		input.Title = "Connected account needs attention"
 		input.Body = "Publishing is paused until the account is reconnected."
 	}
-	input.Href = "/settings?tab=accounts"
+	accountID, _ := value.payload["account_id"].(string)
+	input.Href = accountHref(accountID, value.workspaceID)
 	input.Actions = []models.NotificationAction{{Label: "Reconnect account", Href: input.Href, Kind: "primary"}}
 	return input, nil
 }
@@ -412,14 +413,15 @@ func materializeAccountAttentionOutcome(value semanticOutcome) (createInput, err
 func materializeEngagementOutcome(value semanticOutcome) (createInput, error) {
 	input := baseOutcomeInput(value)
 	engagementID, _ := value.payload["engagement_id"].(string)
-	input.Title = "New engagement"
-	input.Body = "Someone replied to your post."
+	event := "New reply"
 	switch value.payload["activity_kind"] {
 	case "mention":
-		input.Title, input.Body = "New mention", "Someone mentioned your account."
+		event = "New mention"
 	case "review":
-		input.Title, input.Body = "New review", "Your business received a review."
+		event = "New review"
 	}
+	input.Title = event + onNetwork(value.payload)
+	input.Body = "Open it in your inbox to read and answer."
 	input.Href = "/inbox/engagement?item=" + url.QueryEscape(engagementID)
 	input.Actions = []models.NotificationAction{{Label: "Open reply", Href: input.Href, Kind: "primary"}}
 	if value.payload["activity_kind"] == "mention" || value.payload["activity_kind"] == "review" {
@@ -431,8 +433,8 @@ func materializeEngagementOutcome(value semanticOutcome) (createInput, error) {
 func materializeMessageOutcome(value semanticOutcome) (createInput, error) {
 	input := baseOutcomeInput(value)
 	conversationID, _ := value.payload["conversation_id"].(string)
-	input.Title = "New message"
-	input.Body = "A connected inbox received a new message."
+	input.Title = "New message" + onNetwork(value.payload)
+	input.Body = "Open the conversation to read and answer."
 	input.Href = "/inbox/messages?conversation=" + url.QueryEscape(conversationID)
 	input.Actions = []models.NotificationAction{{Label: "Open conversation", Href: input.Href, Kind: "primary"}}
 	return input, nil
@@ -441,15 +443,15 @@ func materializeMessageOutcome(value semanticOutcome) (createInput, error) {
 func materializeReplyFailedOutcome(value semanticOutcome) (createInput, error) {
 	input := baseOutcomeInput(value)
 	if conversationID, ok := value.payload["conversation_id"].(string); ok {
-		input.Title = "Message failed"
-		input.Body = "OpenPost could not send a direct message."
+		input.Title = "Message failed" + onNetwork(value.payload)
+		input.Body = "OpenPost could not send your message."
 		input.Href = "/inbox/messages?conversation=" + url.QueryEscape(conversationID)
 		input.Actions = []models.NotificationAction{{Label: "Review message", Href: input.Href, Kind: "primary"}}
 		return input, nil
 	}
 	engagementID, _ := value.payload["engagement_id"].(string)
-	input.Title = "Reply failed"
-	input.Body = "OpenPost could not send a reply or engagement action."
+	input.Title = "Reply failed" + onNetwork(value.payload)
+	input.Body = "OpenPost could not send your reply or action."
 	input.Href = "/inbox/engagement?item=" + url.QueryEscape(engagementID)
 	input.Actions = []models.NotificationAction{{Label: "Review reply", Href: input.Href, Kind: "primary"}}
 	return input, nil

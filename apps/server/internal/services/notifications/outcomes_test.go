@@ -35,7 +35,7 @@ func TestAccountCredentialFailureOutcomeIsAccountScopedByGeneration(t *testing.T
 	require.Equal(t, "account_needs_attention:account-1:3", input.DedupKey)
 	require.Equal(t, "Connected account needs attention", input.Title)
 	require.Equal(t, "Publishing is paused until the account is reconnected.", input.Body)
-	require.Equal(t, "/settings?tab=accounts", input.Href)
+	require.Equal(t, "/accounts?account_id=account-1&workspace_id=workspace-1", input.Href)
 	require.Equal(t, []models.NotificationAction{{Label: "Reconnect account", Href: input.Href, Kind: "primary"}}, input.Actions)
 
 	// The per-publication warning stays publication-scoped, so the two

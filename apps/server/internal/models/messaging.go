@@ -209,6 +209,7 @@ type UserNotification struct {
 	ReadAt      time.Time            `bun:"read_at,nullzero" json:"read_at,omitempty,omitzero"`
 	CreatedAt   time.Time            `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 	Actions     []NotificationAction `bun:"-" json:"actions,omitempty"`
+	Subject     *NotificationSubject `bun:"-" json:"subject,omitempty"`
 }
 
 // NotificationAction is a safe in-app action. Only local application paths are

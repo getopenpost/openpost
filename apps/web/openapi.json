@@ -15082,6 +15082,30 @@
 				"required": ["label"],
 				"type": "object"
 			},
+			"NotificationDestination": {
+				"additionalProperties": false,
+				"properties": {
+					"account": {
+						"type": "string"
+					},
+					"action": {
+						"description": "What fixes it, such as retry, edit or reconnect",
+						"type": "string"
+					},
+					"platform": {
+						"type": "string"
+					},
+					"reason": {
+						"type": "string"
+					},
+					"status": {
+						"enum": ["published", "failed"],
+						"type": "string"
+					}
+				},
+				"required": ["platform", "status"],
+				"type": "object"
+			},
 			"NotificationPage": {
 				"additionalProperties": false,
 				"properties": {
@@ -15107,6 +15131,53 @@
 					}
 				},
 				"required": ["items", "unread_count"],
+				"type": "object"
+			},
+			"NotificationSubject": {
+				"additionalProperties": false,
+				"properties": {
+					"account": {
+						"description": "Username of the connected account",
+						"type": "string"
+					},
+					"destinations": {
+						"items": {
+							"$ref": "#/components/schemas/NotificationDestination"
+						},
+						"type": ["array", "null"]
+					},
+					"excerpt": {
+						"description": "The first words the person, or for a failed message the sender, wrote",
+						"type": "string"
+					},
+					"kind": {
+						"description": "comment, mention, review or message",
+						"type": "string"
+					},
+					"person": {
+						"type": "string"
+					},
+					"person_avatar_url": {
+						"type": "string"
+					},
+					"platform": {
+						"type": "string"
+					},
+					"post_id": {
+						"type": "string"
+					},
+					"post_media_id": {
+						"description": "The post's first attachment",
+						"type": "string"
+					},
+					"post_status": {
+						"type": "string"
+					},
+					"post_text": {
+						"description": "The first words of the post",
+						"type": "string"
+					}
+				},
 				"type": "object"
 			},
 			"OIDCAuthenticatedStartInputBody": {
@@ -28846,6 +28917,9 @@
 					"read_at": {
 						"format": "date-time",
 						"type": "string"
+					},
+					"subject": {
+						"$ref": "#/components/schemas/NotificationSubject"
 					},
 					"title": {
 						"type": "string"

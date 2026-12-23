@@ -9,7 +9,7 @@
 	import { runNotificationAction } from '#lib/notification-actions.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { notificationHref } from '#lib/notification-presentation.ts';
-	import { groupNotificationsByDay } from '#lib/notification-groups.ts';
+	import { groupNotificationsByDay, type NotificationStack } from '#lib/notification-groups.ts';
 	import NotificationRow from './notification-row.svelte';
 	import * as Popover from '@openpost/ui/components/popover';
 	import { Button } from '@openpost/ui/components/button';
@@ -68,31 +68,33 @@
 		return result.ok;
 	}
 
-	async function openNotification(notification: Notification) {
+	const idsOf = (stack: NotificationStack) => stack.all.map(({ id }) => id);
+
+	async function openNotification(stack: NotificationStack) {
 		const requestedWorkspace = workspaceId;
-		const href = notificationHref(notification);
-		if (!href || !(await markRead({ ids: [notification.id] }))) return;
+		const href = notificationHref(stack.newest);
+		if (!href || !(await markRead({ ids: idsOf(stack) }))) return;
 		if (workspaceId !== requestedWorkspace) return;
 		open = false;
 		await goto(resolveAppPath(href));
 	}
 
 	async function runAction(
-		notification: Notification,
+		stack: NotificationStack,
 		action: NonNullable<Notification['actions']>[number]
 	) {
 		const requestedWorkspace = workspaceId;
 		if (!requestedWorkspace || pending) return;
-		pending = notification.id;
-		const result = await runNotificationAction(requestedWorkspace, notification, action);
+		pending = stack.id;
+		const result = await runNotificationAction(requestedWorkspace, stack.newest, action);
 		pending = '';
 		if (workspaceId !== requestedWorkspace) return;
 		if (result.kind === 'failed') error = result.message;
 		else if (result.kind === 'retried') {
 			showToast(result.message, 'success');
-			await markRead({ ids: [notification.id] });
+			await markRead({ ids: idsOf(stack) });
 		} else if (result.kind === 'open') {
-			if (!(await markRead({ ids: [notification.id] }))) return;
+			if (!(await markRead({ ids: idsOf(stack) }))) return;
 			open = false;
 			await goto(resolveAppPath(result.href));
 		}
@@ -181,13 +183,13 @@
 				{#each days as day (day.key)}
 					<section aria-label={day.label}>
 						<h3 class="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">{day.label}</h3>
-						{#each day.items as notification (notification.id)}
+						{#each day.items as stack (stack.id)}
 							<NotificationRow
-								{notification}
+								{stack}
 								disabled={pending !== ''}
 								onOpen={(item) => void openNotification(item)}
 								onAction={(item, action) => void runAction(item, action)}
-								onMarkRead={(item) => void markRead({ ids: [item.id] })}
+								onMarkRead={(item) => void markRead({ ids: idsOf(item) })}
 							/>
 						{/each}
 					</section>

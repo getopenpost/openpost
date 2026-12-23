@@ -40,6 +40,24 @@
 			document.documentElement.classList.toggle('dark', dark);
 			document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
 			document.querySelector('meta[name="theme-color"]').content = dark ? '#251f1c' : '#faf9f7';
+			// Reopen in the workspace's own theme. lib/themes/start-theme.ts keeps it.
+			try {
+				const kept = JSON.parse(localStorage.getItem('openpost-start-theme'));
+				const workspace = JSON.parse(localStorage.getItem('openpost_current_workspace'));
+				const start = kept?.workspace === workspace?.id && kept?.schemes[dark ? 'dark' : 'light'];
+				if (start) {
+					const style = document.createElement('style');
+					style.id = 'openpost-start-theme';
+					document.head.append(style);
+					style.sheet.insertRule('html:root:root { background: var(--background) }');
+					for (const [name, value] of Object.entries(start.variables))
+						style.sheet.cssRules[0].style.setProperty(name, value);
+					for (const [name, value] of Object.entries(start.attributes))
+						document.documentElement.setAttribute(name, value);
+					document.querySelector('meta[name="theme-color"]').content =
+						start.variables['--browser-chrome'];
+				}
+			} catch {}
 		</script>
 		<style>
 			/* Paint the canvas even while the app stylesheet is still downloading. */

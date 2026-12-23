@@ -459,7 +459,7 @@ func (h *SocialSetHandler) validateSocialSetAccounts(ctx context.Context, worksp
 		return nil, huma.Error500InternalServerError("failed to validate Social Set accounts")
 	}
 	if len(rows) != len(ids) {
-		return nil, huma.Error400BadRequest("one or more accounts are disconnected or outside this workspace")
+		return nil, huma.Error400BadRequest("One of these accounts is disconnected or belongs to another workspace. Reconnect it or remove it.")
 	}
 	for _, account := range rows {
 		if accountMessagingOnly(account.Platform) {

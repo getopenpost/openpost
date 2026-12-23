@@ -10,7 +10,11 @@
 	import InlineNotice from './inline-notice.svelte';
 	import SocialAccountAvatar from './social-account-avatar.svelte';
 	import AccountPickerRow from './account-picker/row.svelte';
-	import { destinationAccountLabel, destinationPlatformName } from './account-presentation';
+	import {
+		connectionPlatformName,
+		destinationAccountLabel,
+		destinationPlatformName
+	} from './account-presentation';
 	import AccountPickerList from './account-picker/list.svelte';
 	import { matchesAccountSearch } from './account-picker/search';
 	import AccountPickerSelectAll from './account-picker/select-all.svelte';
@@ -99,6 +103,16 @@
 			.filter((account): account is SocialAccount => Boolean(account))
 	);
 	const selectedSet = $derived(sets.find((set) => set.id === selectedSetId) ?? null);
+	// The connection is named only when two accounts would otherwise read the same.
+	function pickerPlatformName(account: SocialAccount) {
+		const twin = accounts.some(
+			(other) =>
+				other.id !== account.id &&
+				other.platform === account.platform &&
+				accountLabel(other) === accountLabel(account)
+		);
+		return twin ? connectionPlatformName(account) : destinationPlatformName(account);
+	}
 	const destinationLabel = $derived.by(() => {
 		if (selectedSet) return selectedSet.name;
 		if (selectedAccountIds.length === 0)
@@ -113,7 +127,7 @@
 		if (selectedSet) return selectedSet.name;
 		if (selectedAccounts.length === 0) return m.social_set_select();
 		return selectedAccounts
-			.map((account) => `${accountLabel(account)}, ${destinationPlatformName(account)}`)
+			.map((account) => `${accountLabel(account)}, ${pickerPlatformName(account)}`)
 			.join('; ');
 	});
 
@@ -396,14 +410,14 @@
 						showSearch={false}
 						bounded={false}
 						searchText={(account) =>
-							`${accountLabel(account)} ${account.account_username} ${destinationPlatformName(account)}`}
+							`${accountLabel(account)} ${account.account_username} ${pickerPlatformName(account)}`}
 					>
 						{#snippet children(account)}
 							{@const issues = accountIssues[account.id] ?? []}
 							<AccountPickerRow
 								name={accountLabel(account)}
 								platform={account.platform}
-								platformLabel={destinationPlatformName(account)}
+								platformLabel={pickerPlatformName(account)}
 								avatarUrl={account.account_avatar_url}
 								detail={issues.length === 0
 									? ''

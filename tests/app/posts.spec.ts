@@ -416,10 +416,10 @@ test.describe("post list and details", () => {
     const failure = page
       .getByRole("dialog")
       .getByRole("listitem")
-      .filter({ hasText: "Provider delivery failed" });
-    await expect(failure).toContainText("2207052");
+      .filter({ hasText: "Could not publish" });
+    await expect(failure.getByText(/2207052/)).toBeHidden();
     await failure.getByText("Delivery details", { exact: true }).click();
-    await expect(failure.getByText(/media_item=7.*fb-7/)).toBeVisible();
+    await expect(failure.getByText(/2207052.*media_item=7.*fb-7/s)).toBeVisible();
   });
 
   test("published records show a confirmed local removal action", async ({ page, request }) => {

@@ -150,7 +150,7 @@ func classifyLocalFailure(err error) (Failure, bool) {
 			Kind:    KindUnknown,
 			Code:    "publication_panic",
 			Action:  ActionEdit,
-			Message: "OpenPost could not finish publishing this destination.",
+			Message: "OpenPost had a problem while publishing this. Check the post, then publish again.",
 		}, true
 	}
 	return Failure{}, false
@@ -159,11 +159,11 @@ func classifyLocalFailure(err error) (Failure, bool) {
 func classifyAmbiguousWrite(err error) Failure {
 	if retryAfter, retryable := providerwrite.IsRetryable(err); retryable {
 		failure := failureForKind(KindProviderProcessing, "idempotent_provider_retry", 0, retryAfter)
-		failure.Message = "The provider result was interrupted. OpenPost will retry with the same provider idempotency key."
+		failure.Message = "The connection to the provider dropped. OpenPost will try again without posting twice."
 		return failure
 	}
 	failure := failureForKind(KindUnknown, "ambiguous_provider_write", 0, 0)
-	failure.Message = "The provider may have accepted this publish. OpenPost did not send it again. Check the provider before retrying manually."
+	failure.Message = "This may already be live. OpenPost did not send it again. Check the provider before you publish again."
 	failure.Action = ActionProvider
 	failure.Retryable = false
 	return failure
@@ -403,42 +403,42 @@ func failureForKind(kind, code string, status int, retryAfter time.Duration) Fai
 	}
 	switch kind {
 	case KindValidation:
-		failure.Message = "The provider rejected this post. Edit the text, media or destination settings, then publish again."
+		failure.Message = "The provider rejected this post. Edit the text, media or account settings, then publish again."
 		failure.Action = ActionEdit
 	case KindAuthExpired:
-		failure.Message = "The provider session expired. Reconnect this account, then publish again."
+		failure.Message = "The connection to the provider expired. Reconnect this account, then publish again."
 		failure.Action = ActionReconnect
 	case KindReconnectRequired:
 		failure.Message = "Reconnect this account, then publish again."
 		failure.Action = ActionReconnect
 	case KindPermission:
-		failure.Message = "The provider refused this publish. Reconnect the account and approve every permission it asks for, then publish again."
+		failure.Message = "OpenPost is missing a permission on the provider. Reconnect the account, approve every permission it asks for, then publish again."
 		failure.Action = ActionProvider
 	case KindBillingRequired:
-		failure.Message = "Your current plan does not allow this publish. Open Billing to upgrade or add capacity, then publish again."
+		failure.Message = "Your plan does not cover this post. Upgrade in Billing, then publish again."
 		failure.Action = ActionBilling
 	case KindDuplicateContent:
-		failure.Message = "The provider rejected this as duplicate content. Change the text or media so it differs from a recent post, then publish again."
+		failure.Message = "The provider rejected this as a repeat of a recent post. Change the text or media, then publish again."
 		failure.Action = ActionEdit
 	case KindRateLimited:
-		failure.Message = "The provider is rate limiting this account. OpenPost will retry."
+		failure.Message = "The provider is limiting how often this account can post. OpenPost will try again."
 		failure.Action = ActionRetry
 		failure.Retryable = true
 	case KindNetwork:
-		failure.Message = "OpenPost could not reach the provider. It will retry automatically. If this keeps failing, check the provider status page."
+		failure.Message = "OpenPost could not reach the provider. It will try again by itself."
 		failure.Action = ActionRetry
 		failure.Retryable = true
 	case KindProviderServer:
-		failure.Message = "The provider is temporarily unavailable. OpenPost will retry."
+		failure.Message = "The provider is having problems. OpenPost will try again."
 		failure.Action = ActionRetry
 		failure.Retryable = true
 	case KindProviderProcessing:
-		failure.Message = "The provider did not finish processing the media. OpenPost will retry."
+		failure.Message = "The provider did not finish processing the media. OpenPost will try again."
 		failure.Action = ActionRetry
 		failure.Retryable = true
 	default:
 		failure.Kind = KindUnknown
-		failure.Message = "The provider could not publish this destination and gave no usable reason. Review the text and media against the provider limits, then publish again. If it keeps failing, reconnect the account."
+		failure.Message = "The provider did not publish this and gave no clear reason. Check the text and media, then publish again. If it keeps failing, reconnect the account."
 		failure.Action = ActionEdit
 	}
 	return failure
@@ -466,7 +466,7 @@ func RetryDelay(attempt int, retryAfter time.Duration, jitterFraction float64) t
 
 func pendingProviderFailure(err error, retryAfter time.Duration) Failure {
 	failure := failureForKind(KindProviderProcessing, "provider_submission_pending", 0, retryAfter)
-	failure.Message = "The provider is still processing this publish. OpenPost will check its status without sending it again."
+	failure.Message = "The provider is still processing this post. OpenPost is checking and will not send it twice."
 	var outcome *providerwrite.OutcomeError
 	if errors.As(err, &outcome) && outcome.ProviderState == "inbox_delivered" {
 		failure.Code = "tiktok_inbox_delivered"
@@ -484,7 +484,7 @@ func classifyMediaUploadFailure(err error, retryClass platform.MediaRetryClassif
 	}
 	failure := failureForKind(KindProviderProcessing, "", 0, 0)
 	if retryClass == platform.MediaRetryTerminal {
-		failure.Message = "The provider rejected or could not process this media. Replace the media before publishing again."
+		failure.Message = "The provider could not use this media. Replace it, then publish again."
 		failure.Retryable = false
 		failure.Action = ActionEdit
 	}

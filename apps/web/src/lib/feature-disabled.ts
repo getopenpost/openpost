@@ -34,14 +34,25 @@ export function allFeatureEffectiveDisabled(
 	return subset.every((f) => !f.effective_enabled);
 }
 
+/** The account to reconnect before this feature works again, when a missing permission is why it stopped. */
+export function accountToReconnect<T extends { id: string }>(
+	accounts: readonly T[],
+	features: readonly FeatureState[],
+	feature: FeatureKey
+): T | undefined {
+	const blocked = features.find(
+		(f) => f.feature === feature && !f.effective_enabled && f.availability === 'missing_scope'
+	);
+	return blocked && accounts.find((account) => account.id === blocked.social_account_id);
+}
+
 export function hasAnyEffectiveEnabled(features: FeatureState[], feature: FeatureKey): boolean {
 	return features.some((f) => f.feature === feature && f.effective_enabled);
 }
 
 export function featureReason(feature: FeatureState): string {
 	if (feature.availability === 'missing_scope') {
-		const scopes = (feature.missing_scopes ?? feature.required_scopes ?? []).join(', ');
-		return m.feature_disabled_reason_missing_scope({ scopes });
+		return m.account_setup_reconnect_for_permissions();
 	}
 	if (feature.availability === 'plan_restricted') {
 		return m.feature_disabled_reason_plan_restricted();
@@ -59,11 +70,8 @@ export function collectiveDisabledReason(
 ): string | null {
 	const subset = features.filter((f) => f.feature === feature && !f.effective_enabled);
 	if (subset.length === 0) return null;
-	const hasMissing = subset.find((f) => f.availability === 'missing_scope');
-	if (hasMissing) {
-		const scopes = (hasMissing.missing_scopes ?? hasMissing.required_scopes ?? []).join(', ');
-		return m.feature_disabled_reason_missing_scope({ scopes });
-	}
+	if (subset.some((f) => f.availability === 'missing_scope'))
+		return m.account_setup_reconnect_for_permissions();
 	const hasPlan = subset.find((f) => f.availability === 'plan_restricted');
 	if (hasPlan) return m.feature_disabled_reason_plan_restricted();
 	// Off and not-yet-decided add nothing to an empty state that already says
@@ -115,9 +123,7 @@ export function disabledEmptyDescription(feature: FeatureKey): string {
 
 export function staleGrowReasonDetail(feature: FeatureState): string {
 	if (feature.availability === 'missing_scope') {
-		const scopes = (feature.missing_scopes ?? feature.required_scopes ?? []).join(', ');
-		if (!scopes) return m.feature_disabled_reason_missing_scope({ scopes: '' });
-		return m.grow_feature_missing_scope_description({ scopes });
+		return m.grow_feature_reconnect_description();
 	}
 	if (feature.availability === 'plan_restricted') {
 		return m.grow_feature_plan_restricted_description();

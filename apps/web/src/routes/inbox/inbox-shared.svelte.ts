@@ -6,7 +6,7 @@ import {
 } from '@openpost/query-catalog';
 import { client, type SocialAccount } from '#lib/api/client.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { formatSocialAccountName } from '#lib/utils.ts';
+import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 import { onDestroy, tick, untrack } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
@@ -40,6 +40,14 @@ export function accountName(account: SocialAccount): string {
 		account.account_id ||
 		account.platform
 	);
+}
+
+/** Names the network too, because one handle is often used on several. */
+export function reconnectToReply(account: SocialAccount): string {
+	return m.inbox_reconnect_to_reply({
+		account: accountName(account),
+		platform: getPlatformName(account.platform)
+	});
 }
 
 export function inboxAccounts(workspaceId: () => string) {

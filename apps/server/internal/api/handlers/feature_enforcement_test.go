@@ -177,7 +177,7 @@ func TestFeatureGateUnknownMissingFailClosed(t *testing.T) {
 	_, err = db.NewInsert().Model(&models.Conversation{ID: "conv-unk", WorkspaceID: "ws-1", SocialAccountID: "acc-unk", Platform: "facebook", RemoteConversationID: "remote-conv-unk", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = msgSvc.QueueMessage(ctx, workspaceAccessActor(), "conv-unk", "no preference")
-	require.ErrorContains(t, err, "messaging is disabled")
+	require.ErrorIs(t, err, messagingservice.ErrMessagingOff)
 	// Save unknown feature should be rejected by BatchSave (already tested) but check IsEffectiveEnabled for unknown returns false with typed error
 	enabled, err := af.IsEffectiveEnabled(ctx, "acc-unk", "unknown_feature")
 	require.Error(t, err)
@@ -220,7 +220,7 @@ func TestFeatureGateUnknownMissingFailClosed(t *testing.T) {
 	require.Zero(t, msgProvider.FetchCount(), "revoked scope before execution must not contact provider")
 	requireMessagingSyncState(t, db, "acc-unk", "disabled", "feature_disabled")
 	_, err = msgSvc2.QueueMessage(ctx, workspaceAccessActor(), "conv-unk", "missing scope")
-	require.ErrorContains(t, err, "messaging is disabled")
+	require.ErrorIs(t, err, messagingservice.ErrMessagingOff)
 	require.Zero(t, msgProvider.SendCount())
 }
 

@@ -125,25 +125,25 @@ func (h *DestinationOptionsHandler) RegisterRoutes(api huma.API) {
 
 		adapter := h.adapterForDestinationAccount(account)
 		if adapter == nil {
-			return nil, huma.Error400BadRequest("provider is not configured")
+			return nil, huma.Error400BadRequest("This network is not set up on this server. Ask your OpenPost admin.")
 		}
 		optionProvider, ok := adapter.(platform.DestinationOptionsProvider)
 		if !ok {
-			return nil, huma.Error400BadRequest("provider does not expose account-specific publishing options")
+			return nil, huma.Error400BadRequest("This account has no options to choose from here.")
 		}
 		if h.tokenSource == nil {
-			return nil, huma.Error502BadGateway("provider access token service is unavailable")
+			return nil, huma.Error502BadGateway("OpenPost could not sign in to this account. Try again in a moment.")
 		}
 		accessToken, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
 		if err != nil {
-			return nil, huma.Error502BadGateway("failed to authorize provider options")
+			return nil, huma.Error502BadGateway("OpenPost could not sign in to this account. Reconnect it, then try again.")
 		}
 		options, err := optionProvider.ListDestinationOptions(ctx, accessToken, platform.DestinationOptionsInput{
 			RegionCode: input.RegionCode,
 			Language:   input.Language,
 		})
 		if err != nil {
-			return nil, huma.Error502BadGateway("failed to load provider publishing options")
+			return nil, huma.Error502BadGateway("The network did not send its options. Try again in a moment.")
 		}
 
 		output := &DestinationOptionsOutput{}
@@ -194,20 +194,20 @@ func (h *DestinationOptionsHandler) searchPublishingOptions(ctx context.Context,
 	}
 	adapter := h.adapterForDestinationAccount(account)
 	if adapter == nil {
-		return nil, huma.Error400BadRequest("provider is not configured")
+		return nil, huma.Error400BadRequest("This network is not set up on this server. Ask your OpenPost admin.")
 	}
 	if input.Source == "threads_locations" && strings.TrimSpace(input.Search) == "" {
 		return &PublishingOptionsOutput{}, nil
 	}
 	if requiredScope := publishingOptionsRequiredScope(account.Platform, input.Source); requiredScope != "" && !accountHasGrantedScope(account, requiredScope) {
-		return nil, huma.Error403Forbidden("Reconnect this Threads account to grant threads_location_tagging and enable location search")
+		return nil, huma.Error403Forbidden("Reconnect this Threads account and allow locations to search for places.")
 	}
 	if h.tokenSource == nil {
-		return nil, huma.Error502BadGateway("provider access token service is unavailable")
+		return nil, huma.Error502BadGateway("OpenPost could not sign in to this account. Try again in a moment.")
 	}
 	accessToken, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
 	if err != nil {
-		return nil, huma.Error502BadGateway("failed to authorize provider options")
+		return nil, huma.Error502BadGateway("OpenPost could not sign in to this account. Reconnect it, then try again.")
 	}
 	limit := publishingOptionsPageLimit(input.Limit)
 
@@ -232,7 +232,7 @@ func (h *DestinationOptionsHandler) searchPublishingOptions(ctx context.Context,
 			page = paginatePublishingOptions(groups[input.Source], input.Search, input.Cursor, limit)
 		}
 	} else {
-		return nil, huma.Error400BadRequest("provider does not expose account-specific publishing options")
+		return nil, huma.Error400BadRequest("This account has no options to choose from here.")
 	}
 	if err != nil {
 		return nil, publishingOptionsError(account, input.Source, err)
@@ -254,7 +254,7 @@ func publishingOptionsError(account models.SocialAccount, source string, err err
 		}
 	}
 	log.Printf("failed to load provider publishing options account=%s provider=%s source=%s: %v", account.ID, account.Platform, source, err)
-	return huma.Error502BadGateway("failed to load provider publishing options")
+	return huma.Error502BadGateway("The network did not send its options. Try again in a moment.")
 }
 
 func (h *DestinationOptionsHandler) telegramPublishingOptions(ctx context.Context, account models.SocialAccount, input *PublishingOptionsInput) (*PublishingOptionsOutput, error) {
@@ -275,16 +275,16 @@ func (h *DestinationOptionsHandler) telegramPublishingOptions(ctx context.Contex
 
 func (h *DestinationOptionsHandler) connectionPublishingOptions(ctx context.Context, account models.SocialAccount, input *PublishingOptionsInput) (*PublishingOptionsOutput, error) {
 	if h.ConnectionOptions == nil {
-		return nil, huma.Error400BadRequest("provider does not expose account-specific publishing options")
+		return nil, huma.Error400BadRequest("This account has no options to choose from here.")
 	}
 	provider, err := h.ConnectionOptions(ctx, account)
 	if err != nil {
-		return nil, huma.Error502BadGateway("failed to authorize provider options")
+		return nil, huma.Error502BadGateway("OpenPost could not sign in to this account. Reconnect it, then try again.")
 	}
 	groups, err := provider.ListDestinationOptions(ctx, "", platform.DestinationOptionsInput{RegionCode: input.Region, Language: localeLanguage(input.Locale)})
 	if err != nil {
 		log.Printf("failed to load connection publishing options account=%s provider=%s source=%s: %v", account.ID, account.Platform, input.Source, err)
-		return nil, huma.Error502BadGateway("failed to load provider publishing options")
+		return nil, huma.Error502BadGateway("The network did not send its options. Try again in a moment.")
 	}
 	page := paginatePublishingOptions(groups[input.Source], input.Search, input.Cursor, publishingOptionsPageLimit(input.Limit))
 	output := &PublishingOptionsOutput{}

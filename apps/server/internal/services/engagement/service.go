@@ -45,8 +45,9 @@ const (
 )
 
 var (
-	ErrAccessDenied = errors.New("workspace access denied")
-	ErrNotFound     = errors.New("engagement item not found")
+	ErrEngagementOff = errors.New("comments and replies are off for this account. Turn them on in the account's settings")
+	ErrAccessDenied  = errors.New("workspace access denied")
+	ErrNotFound      = errors.New("engagement item not found")
 )
 
 type Actor = workspaceaccess.ActorFacts
@@ -930,19 +931,19 @@ func validateEngagementAction(item models.EngagementItem, action, message string
 		return validateCommentReplyAction(item, action, message)
 	case "hide":
 		if !item.CanHide {
-			return "", fmt.Errorf("this provider does not allow this item to be hidden")
+			return "", fmt.Errorf("this can't be hidden from OpenPost. Hide it on the network instead")
 		}
 	case "delete":
 		if !item.CanDelete {
-			return "", fmt.Errorf("this item cannot be deleted by the connected account")
+			return "", fmt.Errorf("your account can't delete this")
 		}
 	case "like":
 		if !item.CanLike || item.Liked {
-			return "", fmt.Errorf("this provider does not allow this item to be liked")
+			return "", fmt.Errorf("this can't be liked from OpenPost")
 		}
 	case "unlike":
 		if !item.CanUnlike || !item.Liked {
-			return "", fmt.Errorf("this provider does not allow this item's like to be removed")
+			return "", fmt.Errorf("this like can't be removed from OpenPost")
 		}
 	default:
 		return "", fmt.Errorf("unsupported engagement action %q", action)
@@ -970,11 +971,11 @@ func QueueProviderCommentAction(ctx context.Context, db *bun.DB, gate FeatureGat
 		return "", fmt.Errorf("provider comment action ownership is required")
 	}
 	if gate == nil {
-		return "", fmt.Errorf("engagement is disabled for this account")
+		return "", ErrEngagementOff
 	}
 	enabled, err := gate.IsEffectiveEnabled(ctx, input.SocialAccountID, "engagement")
 	if err != nil || !enabled {
-		return "", fmt.Errorf("engagement is disabled for this account")
+		return "", ErrEngagementOff
 	}
 	switch input.Action {
 	case "reply":
@@ -1056,7 +1057,7 @@ func (s *Service) performEngagementAction(ctx context.Context, input engagementA
 	}
 	decodeEngagementSubject(&item)
 	if !s.isEngagementEnabled(ctx, item.SocialAccountID) {
-		return fmt.Errorf("engagement is disabled for this account")
+		return ErrEngagementOff
 	}
 	var account models.SocialAccount
 	if err := s.db.NewSelect().Model(&account).Where("id = ?", item.SocialAccountID).Scan(ctx); err != nil {
@@ -1206,7 +1207,7 @@ func (s *Service) performProviderCommentAction(ctx context.Context, input engage
 		return err
 	}
 	if !s.isEngagementEnabled(ctx, input.SocialAccountID) {
-		return fmt.Errorf("engagement is disabled for this account")
+		return ErrEngagementOff
 	}
 	execution, hasExecution := providerwrite.JobExecutionFromContext(ctx)
 	if hasExecution && execution.ID != input.JobID {
@@ -2270,7 +2271,7 @@ func validatePrivateCommentAction(item models.EngagementItem, message string) (s
 func sendPrivateCommentReply(ctx context.Context, commenter platform.CommentAdapter, token string, account models.SocialAccount, item *models.EngagementItem, input engagementActionJob) (platform.PublishResult, error) {
 	adapter, ok := commenter.(platform.PrivateCommentReplyAdapter)
 	if !ok {
-		return platform.PublishResult{}, fmt.Errorf("this provider does not support private comment replies")
+		return platform.PublishResult{}, fmt.Errorf("this network does not support private replies to comments")
 	}
 	id, err := adapter.ReplyPrivatelyToComment(ctx, token, account.AccountID, item.RemoteID, input.Message)
 	if err != nil {
@@ -2306,7 +2307,7 @@ func validateCommentReplyAction(item models.EngagementItem, action, message stri
 		return validatePrivateCommentAction(item, message)
 	}
 	if !item.CanReply {
-		return "", fmt.Errorf("this provider does not allow a reply to this item")
+		return "", fmt.Errorf("this can't be answered from OpenPost. Reply on the network instead")
 	}
 	if message == "" {
 		return "", fmt.Errorf("reply message is required")

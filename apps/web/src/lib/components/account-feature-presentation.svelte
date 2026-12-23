@@ -64,9 +64,7 @@
 
 	function availabilityNote(f: Feature): string {
 		if (f.availability === 'missing_scope') {
-			const scopes = (f.missing_scopes ?? f.required_scopes ?? []).join(', ');
-			if (!scopes) return m.account_setup_reconnect_for_permissions();
-			return m.account_setup_availability_missing_scope({ scopes });
+			return m.account_setup_reconnect_for_permissions();
 		}
 		if (f.availability === 'plan_restricted') {
 			return m.account_setup_availability_plan_restricted();

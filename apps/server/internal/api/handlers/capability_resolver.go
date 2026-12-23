@@ -645,7 +645,7 @@ func (h *CapabilityResolverHandler) loadResolveAccounts(ctx context.Context, acc
 		return nil, "", huma.Error500InternalServerError("failed to load connected accounts")
 	}
 	if len(accounts) != len(ids) {
-		return nil, "", huma.Error404NotFound("one or more connected accounts were not found")
+		return nil, "", huma.Error404NotFound("One of these accounts is no longer connected. Remove it from the post.")
 	}
 	byID := make(map[string]models.SocialAccount, len(accounts))
 	workspaceID := accounts[0].WorkspaceID
@@ -688,7 +688,7 @@ func (h *CapabilityResolverHandler) resolveSegments(
 			return nil, huma.Error500InternalServerError("failed to load media for capability resolution")
 		}
 		if len(media) != len(ids) {
-			return nil, huma.Error400BadRequest("one or more media attachments are invalid or outside this workspace")
+			return nil, huma.Error400BadRequest("One of the attached files is missing or belongs to another workspace. Remove it and add it again.")
 		}
 		for index := range media {
 			if err := refreshPublicMediaState(ctx, h.db, h.publicMedia, &media[index]); err != nil {

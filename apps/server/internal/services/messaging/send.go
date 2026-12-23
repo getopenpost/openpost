@@ -129,14 +129,14 @@ func (s *Service) queueMessageWithDB(ctx context.Context, db bun.IDB, conversati
 		return nil, err
 	}
 	if !s.isMessagingEnabledWithDB(ctx, db, account.ID) {
-		return nil, fmt.Errorf("messaging is disabled for this account")
+		return nil, ErrMessagingOff
 	}
 	provider := s.provider(account)
 	if provider == nil || !provider.MessagingSupport().CanSend {
-		return nil, fmt.Errorf("sending messages is unsupported for this provider")
+		return nil, fmt.Errorf("messages can't be sent to this network from OpenPost")
 	}
 	if replyWindowClosed(provider.MessagingSupport(), conversation.MessagingWindowExpiresAt, s.now()) {
-		return nil, fmt.Errorf("the provider reply window has closed")
+		return nil, fmt.Errorf("the reply window for this conversation has closed. Reply in the network's own app")
 	}
 	now := s.now()
 	message := &models.DirectMessage{
@@ -195,12 +195,12 @@ func (s *Service) sendMessage(ctx context.Context, messageID string) error {
 		return err
 	}
 	if !s.isMessagingEnabled(ctx, account.ID) {
-		s.recordSendFailure(ctx, message, conversation, account, fmt.Errorf("messaging is disabled for this account"))
-		return fmt.Errorf("messaging is disabled for this account")
+		s.recordSendFailure(ctx, message, conversation, account, ErrMessagingOff)
+		return ErrMessagingOff
 	}
 	provider := s.provider(account)
 	if provider == nil || !provider.MessagingSupport().CanSend {
-		sendErr := fmt.Errorf("sending messages is unsupported for this provider")
+		sendErr := fmt.Errorf("messages can't be sent to this network from OpenPost")
 		s.recordSendFailure(ctx, message, conversation, account, sendErr)
 		return sendErr
 	}
@@ -210,7 +210,7 @@ func (s *Service) sendMessage(ctx context.Context, messageID string) error {
 		return err
 	}
 	if replyWindowClosed(provider.MessagingSupport(), conversation.MessagingWindowExpiresAt, s.now()) {
-		sendErr := errors.New("the provider reply window has closed")
+		sendErr := errors.New("the reply window for this conversation has closed. Reply in the network's own app")
 		s.recordSendFailure(ctx, message, conversation, account, sendErr)
 		return sendErr
 	}

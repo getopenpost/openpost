@@ -70,15 +70,15 @@ it('keeps every account in view on a phone by naming only the open one', async (
 	await expect.element(screen.getByText('@long-studio-name-x', { exact: true })).toBeVisible();
 });
 
-it('identifies a YouTube account via Zernio once in both the visible and accessible tab label', async () => {
+it('names the network once, without how the account is connected', async () => {
 	await page.viewport(1280, 800);
 	const screen = await renderTabs([
 		{ ...account('video', 'youtube', 'orchard'), publishing_backend: 'zernio' }
 	]);
-	const tab = screen.getByRole('tab', { name: '@orchard, YouTube via Zernio', exact: true });
+	const tab = screen.getByRole('tab', { name: '@orchard, YouTube', exact: true });
 	await expect.element(tab).toBeVisible();
 	expect(tab.element().textContent?.match(/YouTube/g)).toHaveLength(1);
-	await expect.element(tab).toHaveTextContent('YouTube via Zernio');
+	await expect.element(tab).not.toHaveTextContent('Zernio');
 });
 
 it('shows only pictures when compact tabs are chosen, naming the network once on hover', async () => {

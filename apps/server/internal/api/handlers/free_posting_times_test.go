@@ -121,9 +121,9 @@ func TestScheduledListFollowsTheOrderPostsGoOut(t *testing.T) {
 
 func TestPublicationValidationError_LeadsWithTheReason(t *testing.T) {
 	err := publicationValidationError([]capabilities.ValidationIssue{
-		{Severity: "error", Provider: "bluesky", Message: "Text is over the 300 character limit"},
+		{Severity: "error", Provider: "bluesky", Message: "Text is 12 characters over the limit of 300"},
 		{Severity: "warning", Provider: "x", Message: "Links shorten"},
 	})
 	require.ErrorIs(t, err, errPublicationValidationBlocked)
-	require.Equal(t, "Bluesky: Text is over the 300 character limit", err.Error())
+	require.Equal(t, "Bluesky: Text is 12 characters over the limit of 300", err.Error())
 }

@@ -169,7 +169,7 @@ func TestDeferredUploadVerification(t *testing.T) {
 		require.Equal(t, 1, runVerifyJobs(t, srv, mediaID))
 		complete := completeUpload(t, srv, mediaID, true)
 		require.Equal(t, http.StatusBadRequest, complete.Code, complete.Body.String())
-		require.Contains(t, complete.Body.String(), "uploaded media size does not match upload session")
+		require.Contains(t, complete.Body.String(), "The file changed while it was uploading")
 		row := loadUploadRow(t, srv, mediaID)
 		require.Equal(t, mediaFailedStatus, row.ProcessingStatus)
 		require.True(t, strings.HasPrefix(row.FileHash, "pending:"))

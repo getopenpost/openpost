@@ -209,8 +209,10 @@ function ownProblemDetail(error: unknown): string | undefined {
 	if (typeof status !== 'number' || !USER_DETAIL_STATUSES.has(status)) return undefined;
 	if (typeof detail !== 'string' || detail.trim() === '') return undefined;
 	const sentence = detail.trim();
+	// The framework's own summary of a malformed request explains nothing to a person.
+	if (sentence.toLowerCase() === 'validation failed') return undefined;
 	// Server details start lowercase ("username can use…"); show them as sentences.
-	return sentence.charAt(0).toLocaleUpperCase() + sentence.slice(1);
+	return asSentence(sentence.charAt(0).toLocaleUpperCase() + sentence.slice(1));
 }
 
 function problemDetail(error: unknown): string | undefined {

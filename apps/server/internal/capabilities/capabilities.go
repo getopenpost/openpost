@@ -1995,8 +1995,8 @@ func ValidateTextContent(capability Capability, body, title, description string,
 		if err := providerlimits.ValidateYouTubeDescription(value); err != nil {
 			issues = append(issues, ValidationIssue{Severity: "error", Code: "description_invalid", Message: err.Error(), Provider: provider, Profile: profile, Field: field})
 		}
-	} else if capability.TextLimit > 0 && providerlimits.TextLength(provider, body) > capability.TextLimit {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "text_too_long", Message: fmt.Sprintf("Text is over the %d character limit", capability.TextLimit), Provider: provider, Profile: profile, Field: "body"})
+	} else if length := providerlimits.TextLength(provider, body); capability.TextLimit > 0 && length > capability.TextLimit {
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "text_too_long", Message: OverTextLimit("Text", length, capability.TextLimit), Provider: provider, Profile: profile, Field: "body"})
 	}
 	if capability.TitleRequired && strings.TrimSpace(title) == "" {
 		issues = append(issues, ValidationIssue{Severity: "error", Code: "title_required", Message: "Title is required", Provider: provider, Profile: profile, Field: "title"})
@@ -2318,7 +2318,7 @@ func ValidateDefaultSettings(capability Capability, scope string, values, contex
 			continue
 		}
 		if attachmentDependentDefault(field) {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_requires_post_media", "Choose settings for media on the post."))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_requires_post_media", "Choose media-specific settings on the post."))
 			continue
 		}
 		if text, ok := value.(string); ok && text == "" {
@@ -2406,12 +2406,29 @@ func validateTextConstraint(capability Capability, field, value string, constrai
 		return []ValidationIssue{{Severity: "error", Code: field + "_too_short", Message: fmt.Sprintf("%s needs at least %d characters", capabilityFieldLabel(field), constraint.MinLength), Provider: capability.Provider, Profile: capability.Profile, Field: field}}
 	}
 	if constraint.MaxLength > 0 && length > constraint.MaxLength {
-		return []ValidationIssue{{Severity: "error", Code: field + "_too_long", Message: fmt.Sprintf("%s is over the %d character limit", capabilityFieldLabel(field), constraint.MaxLength), Provider: capability.Provider, Profile: capability.Profile, Field: field}}
+		return []ValidationIssue{{Severity: "error", Code: field + "_too_long", Message: OverTextLimit(capabilityFieldLabel(field), length, constraint.MaxLength), Provider: capability.Provider, Profile: capability.Profile, Field: field}}
 	}
 	if constraint.RecommendedMaxLength > 0 && length > constraint.RecommendedMaxLength {
 		return []ValidationIssue{{Severity: "warning", Code: field + "_recommended_length", Message: fmt.Sprintf("%s works best at %d characters or fewer", capabilityFieldLabel(field), constraint.RecommendedMaxLength), Provider: capability.Provider, Profile: capability.Profile, Field: field}}
 	}
 	return nil
+}
+
+// OverTextLimit says how much to cut, not only that something has to go.
+func OverTextLimit(label string, length, limit int) string {
+	unit := "characters"
+	if length-limit == 1 {
+		unit = "character"
+	}
+	return fmt.Sprintf("%s is %s %s over the limit of %s", label, groupThousands(length-limit), unit, groupThousands(limit))
+}
+
+func groupThousands(value int) string {
+	digits := strconv.Itoa(value)
+	for i := len(digits) - 3; i > 0; i -= 3 {
+		digits = digits[:i] + "," + digits[i:]
+	}
+	return digits
 }
 
 func capabilityFieldLabel(field string) string {

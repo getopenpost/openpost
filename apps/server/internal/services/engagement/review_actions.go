@@ -20,7 +20,7 @@ import (
 	"github.com/uptrace/bun"
 )
 
-var ErrReviewReplyBusy = errors.New("a reply operation is still in progress for this review; inspect its job before replacing it")
+var ErrReviewReplyBusy = errors.New("your last reply to this review is still being sent. Wait for it to finish, then try again")
 
 func validateReviewAction(item models.EngagementItem, action, message string) (string, error) {
 	decodeEngagementSubject(&item)
@@ -30,7 +30,7 @@ func validateReviewAction(item models.EngagementItem, action, message string) (s
 	switch action {
 	case "reply":
 		if !utf8.ValidString(message) || strings.TrimSpace(message) == "" || len(message) > 4096 {
-			return "", fmt.Errorf("review replies must contain between 1 and 4096 UTF-8 bytes")
+			return "", fmt.Errorf("this reply is empty or too long. Shorten it, then try again")
 		}
 	case "delete_reply":
 		if !item.CanDeleteReply {

@@ -1,6 +1,10 @@
+<!--
+	How full the post is. A quiet ring until the tightest network gets close, then the number that
+	is left, then the networks that would refuse it. Press it for every limit and ways to fit.
+-->
 <script lang="ts">
 	import { Button } from '@openpost/ui/components/button';
-	import * as Tooltip from '@openpost/ui/components/tooltip';
+	import * as Popover from '@openpost/ui/components/popover';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -11,120 +15,142 @@
 	} from '#lib/platform-limits.ts';
 
 	interface Props {
+		/** The text that is sent, with shortened links in place. */
 		content: string;
 		limits: PlatformLimit[];
 		shortening?: boolean;
 		onShorten?: (limit: PlatformLimit) => void;
+		/** Moves the text that does not fit into a new post below. */
+		onContinue?: () => void;
 	}
 
-	let { content, limits, shortening = false, onShorten }: Props = $props();
+	let { content, limits, shortening = false, onShorten, onContinue }: Props = $props();
+	const CLOSE = 0.8;
+	const CIRCUMFERENCE = 50.27;
 
-	const exceededLimit = $derived(
-		limits
-			.filter((limit) => platformTextLength(limit.key, content) > limit.limit)
-			.sort((a, b) => a.limit - b.limit)[0]
+	let open = $state(false);
+	const rows = $derived(
+		limits.map((limit) => {
+			const count = platformTextLength(limit.key, content);
+			return { ...limit, count, over: count > limit.limit };
+		})
 	);
-
-	function editorCharacterUsage(value: string): { count: number; limit: number } {
-		const usage = mostConstrainedCharacterUsage(value, limits);
-		if (usage.limit === null) {
-			throw new Error('Editor character usage requires at least one destination limit');
-		}
-		return usage;
-	}
-
-	function getCharCounterColor(count: number, max: number): string {
-		const pct = count / max;
-		if (pct >= 1) return 'text-red-500';
-		if (pct >= 0.8) return 'text-amber-500';
-		return 'text-muted-foreground';
-	}
-
-	function getCharCounterStrokeColor(count: number, max: number): string {
-		const pct = count / max;
-		if (pct >= 1) return '#ef4444';
-		if (pct >= 0.8) return '#f59e0b';
-		return 'currentColor';
-	}
+	const exceeded = $derived(rows.filter((row) => row.over).sort((a, b) => a.limit - b.limit));
+	const usage = $derived.by(() => {
+		const { count, limit } = mostConstrainedCharacterUsage(content, limits);
+		return { count, limit: limit ?? 1 };
+	});
+	const left = $derived(usage.limit - usage.count);
+	const fill = $derived(Math.min(1, usage.count / usage.limit));
+	const tone = $derived(
+		left < 0
+			? 'text-destructive'
+			: fill >= CLOSE
+				? 'text-warning-foreground'
+				: 'text-muted-foreground'
+	);
 </script>
 
 {#if limits.length > 0}
-	<Tooltip.Root>
-		<Tooltip.Trigger>
+	<Popover.Root bind:open>
+		<Popover.Trigger>
 			{#snippet child({ props })}
-				{@const editorUsage = editorCharacterUsage(content)}
 				<button
 					{...props}
 					type="button"
-					class="flex cursor-default items-center gap-1.5 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
-					aria-label={`${m.compose_character_limits()}: ${editorUsage.count}/${editorUsage.limit}`}
+					class={[
+						'flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium tabular-nums transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-8 md:min-w-8 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
+						tone
+					]}
+					aria-label={[
+						`${m.compose_character_limits()}: ${usage.count}/${usage.limit}`,
+						exceeded.length
+							? m.compose_limit_too_long_for({
+									networks: exceeded.map((row) => row.platform).join(', ')
+								})
+							: ''
+					]
+						.filter(Boolean)
+						.join('. ')}
+					data-testid="composer-counter"
 				>
-					<svg
-						class="h-4 w-4 {getCharCounterColor(editorUsage.count, editorUsage.limit)}"
-						viewBox="0 0 20 20"
-						aria-hidden="true"
-					>
-						<circle
-							cx="10"
-							cy="10"
-							r="8"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2.5"
-							opacity="0.15"
-						/>
-						<circle
-							cx="10"
-							cy="10"
-							r="8"
-							fill="none"
-							stroke={getCharCounterStrokeColor(editorUsage.count, editorUsage.limit)}
-							stroke-width="2.5"
-							stroke-linecap="round"
-							stroke-dasharray={50.27}
-							stroke-dashoffset={50.27 * Math.max(0, 1 - editorUsage.count / editorUsage.limit)}
-							transform="rotate(-90 10 10)"
-						/>
+					{#each exceeded.slice(0, 4) as row (`${row.key}:${row.limit}`)}
+						<PlatformIcon platform={row.key} class="size-3.5" />
+					{/each}
+					{#if left < 0 || fill >= CLOSE}<span>{left}</span>{/if}
+					<svg class="size-4.5 -rotate-90" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+						<circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="2.5" opacity="0.2" />
+						{#if fill > 0}
+							<circle
+								cx="10"
+								cy="10"
+								r="8"
+								stroke="currentColor"
+								stroke-width="2.5"
+								stroke-linecap="round"
+								stroke-dasharray={CIRCUMFERENCE}
+								stroke-dashoffset={CIRCUMFERENCE * (1 - fill)}
+							/>
+						{/if}
 					</svg>
-					<span class="text-xs text-muted-foreground tabular-nums"
-						>{editorUsage.count}/{editorUsage.limit}</span
-					>
 				</button>
 			{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content>
-			<div class="space-y-1">
-				<p class="text-xs font-medium text-background/70">
-					{m.compose_character_limits()}
-				</p>
-				{#each limits as pl (pl.key)}
-					{@const platformCount = platformTextLength(pl.key, content)}
-					<div class="flex items-center justify-between gap-2 text-xs">
-						<div class="flex items-center gap-1.5">
-							<PlatformIcon platform={pl.key} class="h-3 w-3" /><span>{pl.platform}</span>
-						</div>
+		</Popover.Trigger>
+		<Popover.Content
+			align="end"
+			class="w-64 p-3"
+			aria-label={m.compose_character_limits()}
+			data-testid="composer-limits"
+		>
+			<ul class="space-y-2 text-sm">
+				{#each rows as row (`${row.key}:${row.limit}`)}
+					<li class="flex items-center justify-between gap-3">
+						<span class="flex min-w-0 items-center gap-2">
+							<PlatformIcon platform={row.key} class="size-3.5 shrink-0" />
+							<span class="truncate">{row.platform}</span>
+						</span>
 						<span
-							class="tabular-nums {platformCount > pl.limit
-								? 'text-red-500'
-								: 'text-background/70'}">{platformCount}/{pl.limit}</span
+							class={[
+								'tabular-nums',
+								row.over ? 'font-medium text-destructive' : 'text-muted-foreground'
+							]}>{row.count}/{row.limit}</span
 						>
-					</div>
+					</li>
 				{/each}
-				{#if exceededLimit && onShorten}
-					<Button
-						type="button"
-						variant="secondary"
-						size="sm"
-						class="mt-1 w-full"
-						disabled={shortening}
-						aria-busy={shortening}
-						onclick={() => onShorten(exceededLimit)}
-					>
-						<ThemeIcon role="sparkles" class="size-3.5" />
-						{shortening ? m.compose_shortening() : m.compose_shorten_with_ai()}
-					</Button>
-				{/if}
-			</div>
-		</Tooltip.Content>
-	</Tooltip.Root>
+			</ul>
+			{#if exceeded.length && (onContinue || onShorten)}
+				<div class="mt-3 grid gap-1.5 border-t pt-3">
+					{#if onContinue}
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							class="w-full"
+							onclick={() => {
+								open = false;
+								onContinue();
+							}}
+						>
+							<ThemeIcon role="add" class="size-3.5" />
+							{m.compose_continue_in_new_post()}
+						</Button>
+					{/if}
+					{#if onShorten}
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							class="w-full"
+							disabled={shortening}
+							aria-busy={shortening}
+							onclick={() => onShorten(exceeded[0])}
+						>
+							<ThemeIcon role="sparkles" class="size-3.5" />
+							{shortening ? m.compose_shortening() : m.compose_shorten_with_ai()}
+						</Button>
+					{/if}
+				</div>
+			{/if}
+		</Popover.Content>
+	</Popover.Root>
 {/if}

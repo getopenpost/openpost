@@ -21,13 +21,33 @@
 	import type { PreviewModel, PreviewEditing } from '@openpost/social-preview';
 	import { createQueries } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
 
 	import { previewCardURLs, withLinkMetadata, type LinkMetadata } from '#lib/compose-preview.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { previewLabels } from '#lib/preview-labels.ts';
 	import { linkPreviewQuery } from '#lib/query/link-previews.ts';
 
-	let { model, editor }: { model: PreviewModel; editor?: PreviewEditing } = $props();
+	let {
+		model,
+		editor,
+		activeSegmentId
+	}: {
+		model: PreviewModel;
+		editor?: PreviewEditing;
+		/** The post being written; its place in a thread preview is kept in view. */
+		activeSegmentId?: string;
+	} = $props();
+	let section: HTMLElement;
+	$effect(() => {
+		if (!activeSegmentId || !previewModule) return;
+		section
+			.querySelector(`[data-preview-segment="${CSS.escape(activeSegmentId)}"]`)
+			?.scrollIntoView({
+				block: 'nearest',
+				behavior: prefersReducedMotion.current ? 'instant' : 'smooth'
+			});
+	});
 	const labels = $derived(previewLabels());
 	let failed = $state(false);
 	onMount(() => {
@@ -53,7 +73,12 @@
 	});
 </script>
 
-<section class="min-w-0" aria-label={m.compose_preview()} data-testid="composer-account-preview">
+<section
+	bind:this={section}
+	class="min-w-0"
+	aria-label={m.compose_preview()}
+	data-testid="composer-account-preview"
+>
 	{#if previewModule}
 		<previewModule.SocialPreview model={previewModel} {editor} {labels} />
 	{:else if failed}

@@ -1,5 +1,6 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import {
+	type ClipboardFileItem,
 	type PasteMediaUploadItem,
 	ComposerSessionMediaQueue,
 	firstFailedPasteMediaUpload,
@@ -11,6 +12,7 @@ import {
 } from '#lib/composer/media-queue.ts';
 import { type MediaUploadResult, uploadMediaFile } from '#lib/media-upload-client.ts';
 import { optimizeStoredImage, fitStoredImage } from '#lib/media/image-preparation.ts';
+import { dismissToast, showToast } from '#lib/toast.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	generateImageAltText,
@@ -81,6 +83,8 @@ export class ComposerMedia {
 	private readonly host: MediaHost;
 
 	isDraggingFile = $state(false);
+	/** The post that receives the file being dragged. */
+	dropPostIndex = $state(0);
 
 	mediaAltTexts = $state<Map<string, string>>(new Map());
 
@@ -201,6 +205,8 @@ export class ComposerMedia {
 	editingAltMediaId = $state<string | null>(null);
 
 	previewMediaOpen = $state(false);
+
+	private removalToast: string | number | undefined;
 
 	readonly imagePreparationContext = $derived.by(() =>
 		JSON.stringify({
@@ -954,14 +960,15 @@ export class ComposerMedia {
 	};
 
 	handlePaste = (e: ClipboardEvent, postIndex: number = this.host.activePostIndex) => {
-		const items = e.clipboardData?.items;
-		const post = this.host.posts[postIndex];
-		if (!items || !post || !this.host.selectedWorkspaceId || this.host.isSubmitting) {
-			return;
-		}
+		if (this.queueImages(Array.from(e.clipboardData?.items ?? []), postIndex)) e.preventDefault();
+	};
 
+	/** Uploads images in place, below the text. Returns whether any was accepted. */
+	private queueImages = (items: ClipboardFileItem[], postIndex: number): boolean => {
+		const post = this.host.posts[postIndex];
+		if (!post || !this.host.selectedWorkspaceId || this.host.isSubmitting) return false;
 		const target = this.pasteMediaTargetForPost(post);
-		if (!target) return;
+		if (!target) return false;
 		const targetUploads = this.pasteMediaUploadsForTarget(target);
 		const capacity = availablePasteMediaSlots(
 			this.mediaIdsForPasteTarget(target).length,
@@ -969,7 +976,7 @@ export class ComposerMedia {
 			this.host.composerMediaLimit
 		);
 		const selection = selectPastedImageFiles(
-			Array.from(items),
+			items,
 			capacity,
 			targetUploads.map((upload) => mediaFileSignature(upload.file))
 		);
@@ -988,9 +995,8 @@ export class ComposerMedia {
 		) {
 			this.pasteMediaFeedback = null;
 		}
-		if (selection.accepted.length === 0) return;
+		if (selection.accepted.length === 0) return false;
 
-		e.preventDefault();
 		this.host.error = '';
 		this.pasteMediaAnnouncement = '';
 		if (target.variantAccountId) {
@@ -999,25 +1005,38 @@ export class ComposerMedia {
 			]);
 		}
 		this.pasteMediaUploadQueue.enqueue(selection.accepted, target);
+		return true;
 	};
 
-	handleDragOver = (e: DragEvent) => {
+	/** Accepts files anywhere on the composer. Dragged text stays with the editor. */
+	handleDragOver = (e: DragEvent, postIndex: number = this.host.activePostIndex) => {
+		if (!e.dataTransfer?.types.includes('Files')) return;
 		e.preventDefault();
+		e.stopPropagation();
 		this.isDraggingFile = true;
+		this.dropPostIndex = postIndex;
 	};
 
 	handleDragLeave = (e: DragEvent) => {
-		e.preventDefault();
+		const area = e.currentTarget;
+		if (area instanceof Node && e.relatedTarget instanceof Node && area.contains(e.relatedTarget))
+			return;
 		this.isDraggingFile = false;
 	};
 
 	handleDrop = (e: DragEvent, postIndex: number = this.host.activePostIndex) => {
-		e.preventDefault();
 		this.isDraggingFile = false;
-		const files = e.dataTransfer?.files;
-		if (files && files.length > 0) {
-			this.queueMediaFiles(files, postIndex);
-		}
+		const files = Array.from(e.dataTransfer?.files ?? []);
+		if (!files.length) return;
+		e.preventDefault();
+		e.stopPropagation();
+		// Images need no choices, so they upload in place. Video and documents open the picker.
+		if (files.every((file) => file.type.startsWith('image/')))
+			this.queueImages(
+				files.map((file) => ({ kind: 'file', type: file.type, getAsFile: () => file })),
+				postIndex
+			);
+		else this.queueMediaFiles(files, postIndex);
 	};
 
 	removeMedia = (postIndex: number, mediaIndex: number) => {
@@ -1025,6 +1044,8 @@ export class ComposerMedia {
 		if (!post) return;
 		const mediaIds = this.host.getEditorMediaIdsForPost(post);
 		const mediaId = mediaIds[mediaIndex];
+		if (!mediaId) return;
+		const undo = this.removalUndo(post.key, mediaId, mediaIndex);
 		if (this.host.activeVariantAccountId) {
 			this.setVariantMediaIds(
 				this.host.activeVariantAccountId,
@@ -1066,7 +1087,59 @@ export class ComposerMedia {
 		this.host.validationIssues = [];
 		this.host.scheduleAutoSave();
 		this.host.scheduleCapabilityResolve();
+		undo();
 	};
+
+	/** Captured before a removal; call it afterwards to offer putting the item back in its place. */
+	private removalUndo(postKey: string, mediaId: string, mediaIndex: number): () => void {
+		const accountId = this.host.activeVariantAccountId;
+		const workspaceId = this.host.selectedWorkspaceId;
+		const record = accountId ? this.host.variants.get(accountId) : undefined;
+		const [alt, mime, size] = [
+			this.mediaAltTexts.get(mediaId),
+			this.mediaMimeTypes.get(mediaId),
+			this.mediaSizes.get(mediaId)
+		];
+		return () => {
+			const removedRecord = accountId ? this.host.variants.get(accountId) : undefined;
+			if (this.removalToast !== undefined) dismissToast(this.removalToast);
+			this.removalToast = showToast(m.compose_media_removed(), 'neutral', {
+				actionLabel: m.common_undo(),
+				duration: 8000,
+				onAction: () => {
+					const postIndex = this.host.posts.findIndex((item) => item.key === postKey);
+					const post = this.host.posts[postIndex];
+					if (this.host.composerDestroyed || this.host.selectedWorkspaceId !== workspaceId || !post)
+						return;
+					if (alt !== undefined)
+						this.mediaAltTexts = new SvelteMap(this.mediaAltTexts).set(mediaId, alt);
+					if (mime) this.mediaMimeTypes = new SvelteMap(this.mediaMimeTypes).set(mediaId, mime);
+					if (size) this.mediaSizes = new SvelteMap(this.mediaSizes).set(mediaId, size);
+					if (accountId && this.host.variants.get(accountId) === removedRecord) {
+						// Nothing changed since, so inheritance from All comes back too.
+						const variants = new SvelteMap(this.host.variants);
+						if (record) variants.set(accountId, record);
+						else variants.delete(accountId);
+						this.host.variants = variants;
+					} else {
+						const current = accountId
+							? (this.host.getVariantMediaIds(accountId, postKey) ?? post.mediaIds)
+							: post.mediaIds;
+						if (current.includes(mediaId) || current.length >= this.host.composerMediaLimit) return;
+						const next = [...current.slice(0, mediaIndex), mediaId, ...current.slice(mediaIndex)];
+						if (accountId) this.setVariantMediaIds(accountId, postIndex, next);
+						else
+							this.host.posts = this.host.posts.map((item) =>
+								item.key === postKey ? { ...item, mediaIds: next } : item
+							);
+					}
+					this.host.validationIssues = [];
+					this.host.scheduleAutoSave();
+					this.host.scheduleCapabilityResolve();
+				}
+			});
+		};
+	}
 
 	private addMediaToPost = (postIndex: number, mediaId: string) => {
 		const post = this.host.posts[postIndex];
@@ -1201,6 +1274,7 @@ export class ComposerMedia {
 	dispose = () => {
 		for (const controller of this.imagePreparationRequests) controller.abort();
 		for (const controller of this.captionRequests.values()) controller.abort();
+		if (this.removalToast !== undefined) dismissToast(this.removalToast);
 		this.captionRequests.clear();
 		this.pendingCaptionResults.clear();
 		this.captionPostContexts.clear();

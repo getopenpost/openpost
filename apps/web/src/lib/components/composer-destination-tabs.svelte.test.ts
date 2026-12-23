@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import '../../routes/layout.css';
@@ -39,16 +39,35 @@ function renderTabs(accounts: SocialAccount[] = destinations) {
 
 afterEach(() => composerPreferences.setCompactDestinationTabs(false));
 
-it('shows each destination account name beside its avatar by default', async () => {
+it('names every account while the names fit, with its network for assistive technology', async () => {
 	await page.viewport(1280, 800);
 	const screen = await renderTabs();
 
-	// Both accounts share a handle, so each name carries its network.
-	for (const name of ['@rodrgds · Threads', '@rodrgds · X']) {
-		const text = screen.getByText(name, { exact: true });
+	for (const [index, network] of ['Threads', 'X'].entries()) {
+		await expect
+			.element(screen.getByRole('tab', { name: `@rodrgds, ${network}`, exact: true }))
+			.toBeVisible();
+		const text = screen.getByText('@rodrgds', { exact: true }).nth(index);
 		await expect.element(text).toBeVisible();
 		expect(text.element().getBoundingClientRect().width).toBeGreaterThan(20);
 	}
+});
+
+it('keeps every account in view on a phone by naming only the open one', async () => {
+	await page.viewport(320, 700);
+	const accounts = ['threads', 'x', 'bluesky', 'linkedin', 'instagram'].map((platform) =>
+		account(platform, platform, `long-studio-name-${platform}`)
+	);
+	const screen = await renderTabs(accounts);
+	await vi.waitFor(() => {
+		const list = screen.getByRole('tablist').element().getBoundingClientRect();
+		const tabs = screen.getByRole('tab').elements();
+		expect(tabs).toHaveLength(6);
+		for (const tab of tabs)
+			expect(tab.getBoundingClientRect().right).toBeLessThanOrEqual(list.right + 1);
+	});
+	await page.viewport(1280, 800);
+	await expect.element(screen.getByText('@long-studio-name-x', { exact: true })).toBeVisible();
 });
 
 it('identifies a YouTube account via Zernio once in both the visible and accessible tab label', async () => {

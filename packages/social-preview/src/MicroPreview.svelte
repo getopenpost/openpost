@@ -123,7 +123,7 @@
   ]}
 >
   {#each isThread ? model.segments : model.segments.slice(0, 1) as segment, index (segment.id)}
-    <section class="micro-post">
+    <section class="micro-post" data-preview-segment={segment.id}>
       <div class="avatar-column">
         <PreviewAvatar
           identity={model.identity}

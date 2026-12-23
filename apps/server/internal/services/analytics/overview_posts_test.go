@@ -85,6 +85,15 @@ func TestOverviewExplainsAPeriodWithItsPostsUsualResultAndPreviousPeriod(t *test
 	require.Equal(t, "winner", week.Highlights[0].PublicationID)
 	require.Equal(t, &UsualResult{Value: 50, Posts: 5}, week.Highlights[0].Usual, "median of 10, 30, 50, 70 and 90")
 
+	results, err := service.PostResults(t.Context(), account.WorkspaceID, "winner")
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	require.EqualValues(t, 900, results[0].Visibility.Value)
+	require.Equal(t, week.Highlights[0].Usual, results[0].Usual, "the post's own page and Analytics must agree")
+	elsewhere, err := service.PostResults(t.Context(), "another-workspace", "winner")
+	require.NoError(t, err)
+	require.Empty(t, elsewhere)
+
 	// Measurements start 19 days ago, so a 30 day range has nothing to compare with.
 	month, err := service.OverviewWithOptions(t.Context(), account.WorkspaceID, 30, options)
 	require.NoError(t, err)

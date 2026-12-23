@@ -226,7 +226,7 @@
 			? m.analytics_summary_followers()
 			: measure === 'engagement'
 				? m.analytics_summary_engagement()
-				: m.analytics_visibility()
+				: m.analytics_views()
 	);
 	/** Said only when the number leaves accounts out. The rows below say why for each. */
 	const coverage = $derived.by(() => {

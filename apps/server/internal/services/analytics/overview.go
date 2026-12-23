@@ -107,7 +107,7 @@ type ContentMeasurement struct {
 type ContentOverview struct {
 	Freshness          *contentfreshness.ContentFreshness          `json:"freshness,omitempty"`
 	Visibility         *ContentVisibility                          `json:"visibility,omitempty"`
-	Usual              *UsualResult                                `json:"usual,omitempty" doc:"Median result of the same account's other recent posts. Set on highlights only."`
+	Usual              *UsualResult                                `json:"usual,omitempty" doc:"Median result of the same account's other recent posts. Set on highlights and on one post's results."`
 	Reference          ContentReference                            `json:"reference"`
 	PublicationID      string                                      `json:"publication_id,omitempty"`
 	RenditionID        string                                      `json:"rendition_id,omitempty"`

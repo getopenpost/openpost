@@ -2,6 +2,7 @@
 	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { scheduledDeleteQuestion } from '#lib/publications/delete-question.ts';
 	import { publicationDeleteKind } from '#lib/publications/post-menu.ts';
 	import RepeatPostDialog from '#lib/workflows/repeat-post-dialog.svelte';
 	import type { PostCommands } from './post-commands.svelte.ts';
@@ -14,6 +15,7 @@
 			? publicationDeleteKind(commands.deleting, commands.canEdit) === 'remove'
 			: false
 	);
+	const scheduled = $derived(scheduledDeleteQuestion(commands.deleting, commands.timeZone));
 </script>
 
 <PlanDraftDialog
@@ -36,8 +38,12 @@
 
 <DestructiveConfirmDialog
 	bind:open={commands.deleteOpen}
-	title={removing ? m.common_remove_from_openpost() : m.day_posts_delete_confirm()}
-	description={removing ? m.publication_remove_description() : m.day_posts_delete_body()}
+	title={removing
+		? m.common_remove_from_openpost()
+		: (scheduled?.title ?? m.day_posts_delete_confirm())}
+	description={removing
+		? m.publication_remove_description()
+		: (scheduled?.description ?? m.day_posts_delete_body())}
 	confirmLabel={removing ? m.common_remove_from_openpost() : undefined}
 	onConfirm={commands.delete}
 />

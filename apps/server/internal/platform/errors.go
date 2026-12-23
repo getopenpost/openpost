@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/providerlimits"
 )
 
 var safeProviderCode = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,96}$`)
@@ -198,6 +200,11 @@ func normalizeMetaPublishError(err error) error {
 		applyMetaMapping(providerErr, mapping)
 		return err
 	}
+	if !isMetaTerminalMediaCode(code) && isMetaTerminalMediaCode(subcode) && !isMetaServerStatus(providerErr.StatusCode) {
+		// Meta often sends a generic code and names the cause in the subcode,
+		// such as 9 with 2207042 for the daily limit.
+		code = subcode
+	}
 	if isMetaTerminalMediaCode(code) {
 		// Other known Instagram container/media rejections from Postiz
 		// handleErrors. Terminal: the media or request must change.
@@ -375,18 +382,21 @@ var metaFailureMessages = map[string]string{
 	"meta:media_url_blocked_by_robots":       "Meta's media crawler was blocked by robots.txt when fetching your media URL. Allow meta-externalfetcher on your public media host (for example, disable Cloudflare managed AI crawler blocking on the media path), then try again.",
 }
 
+const instagramImageShapeMessage = "Instagram rejected the shape of a picture. It takes shapes from " +
+	providerlimits.InstagramTallestImage + " to " + providerlimits.InstagramWidestImage + ". Crop the picture, then publish again."
+
 var metaMediaRejectedMessages = map[string]string{
 	"2207001": "Instagram flagged this post as spam. Try again with different content.",
-	"2207005": "Unsupported image format.",
-	"2207009": "Aspect ratio not supported, must be between 4:5 and 1.91:1.",
-	"2207023": "Unknown media type.",
+	"2207005": "Instagram does not take this image format. Replace the image, then publish again.",
+	"2207009": instagramImageShapeMessage,
+	"2207023": "Instagram does not take this type of file. Replace it, then publish again.",
 	"2207027": "Instagram could not process the media. Try again later or contact support.",
-	"2207042": "You have reached the maximum of 25 posts per day for this account.",
-	"2207051": "Instagram blocked this request.",
+	"2207042": "Instagram has reached its daily post limit for this account. Publish again tomorrow.",
+	"2207051": "Instagram blocked this post and gave no other reason. Check the account in Instagram, then publish again.",
 	"2207053": "Instagram rejected this video because it exceeded one or more video limits. Check the file size, resolution, bitrate, and format, then try again.",
-	"2207077": "Instagram video download failed.",
-	"36001":   "Invalid Instagram image resolution, max 1920x1080px.",
-	"36003":   "Aspect ratio not supported, must be between 4:5 and 1.91:1.",
+	"2207077": "Instagram could not download the video. Publish again.",
+	"36001":   "Instagram rejected the image's resolution. Use one up to 1920 x 1080 pixels, then publish again.",
+	"36003":   instagramImageShapeMessage,
 }
 
 func parseRetryAfter(value string, now time.Time) time.Duration {

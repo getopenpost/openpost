@@ -141,6 +141,8 @@ func TestNormalizeMetaPublishErrorLeavesOtherMappingsUnchanged(t *testing.T) {
 		{"rate limit with forbidden status", http.StatusForbidden, `{"error":{"code":17}}`, http.StatusTooManyRequests, "meta:rate_limit:17"},
 		{"exact code and subcode", http.StatusBadRequest, `{"error":{"code":368,"error_subcode":1390008}}`, http.StatusTooManyRequests, "meta:rate_limit:368:1390008"},
 		{"terminal Instagram media code", http.StatusBadRequest, `{"error":{"code":2207001}}`, http.StatusBadRequest, "meta:media_rejected:2207001"},
+		{"terminal Instagram media subcode", http.StatusBadRequest, `{"error":{"code":9,"error_subcode":2207042}}`, http.StatusBadRequest, "meta:media_rejected:2207042"},
+		{"media subcode after a server error", http.StatusInternalServerError, `{"error":{"code":-1,"error_subcode":2207001}}`, http.StatusInternalServerError, "meta:-1"},
 		{"unmapped numeric code", http.StatusInternalServerError, `{"error":{"code":99}}`, http.StatusInternalServerError, "meta:99"},
 		{"outage page without a code", http.StatusBadGateway, `<html>Sorry, something went wrong</html>`, http.StatusBadGateway, "meta:transient"},
 	} {

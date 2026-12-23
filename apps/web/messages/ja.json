@@ -1347,7 +1347,6 @@
 	"activity_empty_published_title": "公開済みの投稿はまだありません",
 	"activity_empty_failed_title": "失敗した投稿はありません",
 	"activity_thread_post_one": "{count}件の投稿",
-	"activity_view_details": "詳細を表示する",
 	"activity_destination_skipped": "未試行",
 	"activity_delivery_details": "配信の詳細",
 	"activity_retry_destination": "アカウントを再試行する",

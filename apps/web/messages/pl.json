@@ -1405,7 +1405,6 @@
 	"activity_empty_published_title": "Brak opublikowanych postów",
 	"activity_empty_failed_title": "Brak nieudanych postów",
 	"activity_thread_post_one": "{count} post",
-	"activity_view_details": "Pokaż szczegóły",
 	"activity_destination_skipped": "Nie podjęto próby",
 	"activity_delivery_details": "Szczegóły dostarczenia",
 	"activity_retry_destination": "Ponów dla konta",

@@ -1347,7 +1347,6 @@
 	"activity_empty_published_title": "暂无已发布帖子",
 	"activity_empty_failed_title": "没有失败的帖子",
 	"activity_thread_post_one": "{count} 篇帖子",
-	"activity_view_details": "查看详情",
 	"activity_destination_skipped": "未尝试",
 	"activity_delivery_details": "投递详情",
 	"activity_retry_destination": "重试账号",

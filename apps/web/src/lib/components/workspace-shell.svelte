@@ -13,7 +13,6 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { releases } from '#lib/stores/releases.svelte.ts';
 	import FeedbackDialog from './feedback-dialog.svelte';
-	import PersonalPreferencesDialog from './personal-preferences-dialog.svelte';
 	import IdeateHost from './post-builder/ideate-host.svelte';
 	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -83,7 +82,6 @@
 		<MobileBottomNav />
 		<FeedbackDialog />
 		<ReleaseDialog />
-		<PersonalPreferencesDialog />
 		{#if !confined}<IdeateHost />{/if}
 	</Sidebar.Inset>
 </Sidebar.Provider>

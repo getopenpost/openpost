@@ -25,10 +25,10 @@
 	}: Props = $props();
 
 	const showBadge = $derived(getPlatformKey(platform) !== 'youtube');
-	// At the small size the corner badge covers a second letter, so keep only the first.
+	// Below the large size the corner badge covers a second letter, so keep only the first.
 	const fallback = $derived.by(() => {
 		const monogram = monogramFor(name, handle);
-		return size === 'sm' && showBadge ? (Array.from(monogram)[0] ?? monogram) : monogram;
+		return size !== 'lg' && showBadge ? (Array.from(monogram)[0] ?? monogram) : monogram;
 	});
 
 	let loadedAvatarUrl = $state('');
@@ -66,7 +66,11 @@
 					onerror={handleAvatarError}
 				/>
 			{/if}
-			<Avatar.Fallback class={avatarLoaded ? 'invisible' : ''}>{fallback}</Avatar.Fallback>
+			<!-- A badged letter sits slightly up and back, clear of the badge's ring. -->
+			<Avatar.Fallback
+				class={[size !== 'lg' && showBadge && 'pe-1 pb-1', avatarLoaded && 'invisible']}
+				>{fallback}</Avatar.Fallback
+			>
 			<!-- YouTube attribution belongs in the adjacent provider label, never a tiny badge. -->
 			{#if showBadge}
 				<span

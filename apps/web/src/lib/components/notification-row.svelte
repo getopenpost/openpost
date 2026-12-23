@@ -22,13 +22,23 @@
 	interface Props {
 		stack: NotificationStack;
 		disabled?: boolean;
+		/** False when only unread items show, so a dot on each would say nothing. */
+		mixed?: boolean;
 		now?: number;
 		onOpen: (stack: NotificationStack) => void;
 		onAction: (stack: NotificationStack, action: NotificationAction) => void;
 		onMarkRead: (stack: NotificationStack) => void;
 	}
 
-	let { stack, disabled = false, now, onOpen, onAction, onMarkRead }: Props = $props();
+	let {
+		stack,
+		disabled = false,
+		mixed = true,
+		now,
+		onOpen,
+		onAction,
+		onMarkRead
+	}: Props = $props();
 
 	const notification = $derived(stack.newest);
 	const presentation = $derived(presentNotification(notification, stack.all));
@@ -199,14 +209,21 @@
 						{disabled}
 						onclick={() => onMarkRead(stack)}
 					>
-						<span
-							class="size-2 rounded-full bg-primary group-hover:hidden group-focus-visible/read:hidden"
-							aria-hidden="true"
-						></span>
-						<ThemeIcon
-							role="check"
-							class="hidden size-4 group-hover:block group-focus-visible/read:block"
-						/>
+						{#if mixed}
+							<span
+								class="size-2 rounded-full bg-primary group-hover:hidden group-focus-visible/read:hidden"
+								aria-hidden="true"
+							></span>
+							<ThemeIcon
+								role="check"
+								class="hidden size-4 group-hover:block group-focus-visible/read:block"
+							/>
+						{:else}
+							<ThemeIcon
+								role="check"
+								class="size-4 opacity-0 group-hover:opacity-100 group-focus-visible/read:opacity-100 [@media(pointer:coarse)]:opacity-100"
+							/>
+						{/if}
 					</button>
 				{/snippet}
 			</Tip>

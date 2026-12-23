@@ -131,7 +131,7 @@
 				<div class="grid min-w-0 gap-3 p-4 pb-2">
 					{#if words}
 						<p
-							class="line-clamp-8 text-[0.9375rem]/relaxed wrap-anywhere whitespace-pre-wrap"
+							class="line-clamp-8 text-[0.9375rem]/relaxed wrap-anywhere whitespace-pre-wrap [unicode-bidi:plaintext]"
 							dir="auto"
 						>
 							{words}
@@ -143,7 +143,7 @@
 									{sourceTitle}
 								</p>{/if}
 							{#if sourceText}<p
-									class="line-clamp-4 wrap-anywhere whitespace-pre-line text-muted-foreground"
+									class="line-clamp-4 wrap-anywhere whitespace-pre-line text-muted-foreground [unicode-bidi:plaintext]"
 									dir="auto"
 								>
 									{sourceText}

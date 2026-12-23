@@ -310,7 +310,7 @@
 >
 	{#snippet actions()}
 		{#if workspaceCtx.currentWorkspace?.can_edit}
-			<Button onclick={(event) => openPromptEditor(null, event)} class="gap-2">
+			<Button variant="outline" onclick={(event) => openPromptEditor(null, event)} class="gap-2">
 				<ThemeIcon role="add" class="size-4" />
 				{m.prompts_add()}
 			</Button>

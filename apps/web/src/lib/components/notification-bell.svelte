@@ -186,6 +186,7 @@
 						{#each day.items as stack (stack.id)}
 							<NotificationRow
 								{stack}
+								mixed={false}
 								disabled={pending !== ''}
 								onOpen={(item) => void openNotification(item)}
 								onAction={(item, action) => void runAction(item, action)}

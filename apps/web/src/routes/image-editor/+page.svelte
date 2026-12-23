@@ -502,6 +502,7 @@
 					class="w-40 text-sm"
 				/>{/if}
 			<Button
+				variant="outline"
 				onclick={() => blankPreset && startPreset(blankPreset)}
 				disabled={Boolean(creating) || !enabled || !blankPreset}
 			>

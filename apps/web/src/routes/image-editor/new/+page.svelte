@@ -369,6 +369,7 @@
 		{/snippet}
 		{#snippet actions()}
 			<Button
+				variant="outline"
 				onclick={() => void createPreset('instagram-square')}
 				disabled={Boolean(creating) || loading || !enabled || !workspaceID}
 			>

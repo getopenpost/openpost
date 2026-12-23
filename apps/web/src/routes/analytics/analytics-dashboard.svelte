@@ -714,7 +714,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 				{timezone}
 				{coverage}
 				range={chartDates ? formatDayRange(chartDates.from, chartDates.to) : rangeLabel}
-				filename={`openpost-${measure}-${chartPeriod}.png`}
+				filename={`openpost-${measure === 'visibility' ? 'views' : measure}-${chartPeriod}.png`}
 				formatValue={formatNumber}
 			/>
 			<div class="results">

@@ -38,6 +38,7 @@
 	import InboxActions from '../inbox-actions.svelte';
 	import InboxPanes from '../inbox-panes.svelte';
 	import InboxRow from '../inbox-row.svelte';
+	import { isText, KeptMap } from '../kept-map.svelte.ts';
 	import InboxShortcuts from '../inbox-shortcuts.svelte';
 	import InboxToolbar from '../inbox-toolbar.svelte';
 	import ReplyBar from '../reply-bar.svelte';
@@ -110,8 +111,10 @@
 	let updateAnchor: ScrollAnchor | null = null;
 	/** Per conversation, so a slow send never holds up the next one. */
 	const sending = new SvelteSet<string>();
-	const drafts = new SvelteMap<string, string>();
-	const sendErrors = new SvelteMap<string, string>();
+	const drafts = new KeptMap(loadedWorkspace, 'messages:drafts', isText, (text) =>
+		Boolean(text.trim())
+	);
+	const sendErrors = new KeptMap(loadedWorkspace, 'messages:not-sent', isText);
 	/** What was just sent, shown in the thread until the server answers. */
 	const outgoing = new SvelteMap<string, { body: string; at: string }>();
 	const uncertain = new SvelteSet<string>();
@@ -991,7 +994,7 @@
 				busy={loading || loadingMore}
 			>
 				{#snippet list()}
-					<ul class="max-md:divide-y md:space-y-0.5">
+					<ul class="md:space-y-0.5 max-md:divide-y">
 						{#each conversations as conversation (conversation.id)}
 							<InboxRow
 								id={conversation.id}

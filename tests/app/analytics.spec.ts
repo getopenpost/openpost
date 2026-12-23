@@ -104,7 +104,7 @@ test.describe("analytics date range", () => {
       const download = page.waitForEvent("download");
       await dialog.getByRole("button", { name: "Download PNG" }).click();
       const file = await download;
-      expect(file.suggestedFilename()).toBe("openpost-visibility-2026-07-21_2026-07-22.png");
+      expect(file.suggestedFilename()).toBe("openpost-views-2026-07-21_2026-07-22.png");
       const bytes = await readFile(await file.path());
       expect(bytes.subarray(0, 8)).toEqual(Buffer.from("89504e470d0a1a0a", "hex"));
       // Check the downloaded plot itself. The second day has triple the first day's value,
@@ -126,7 +126,8 @@ test.describe("analytics date range", () => {
           let inked = 0;
           for (let i = 0; i < data.length; i += 4) {
             const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-            if (Math.max(r, g, b) < 110) inked++;
+            // Text and grid lines are grey. The plot is the theme's colour.
+            if (Math.max(r, g, b) - Math.min(r, g, b) > 60) inked++;
           }
           return inked;
         });
@@ -336,8 +337,9 @@ test("freshness warnings keep manual repurposing available", async ({ page, requ
       colorScheme: width === 390 ? "dark" : "light",
       reducedMotion: "reduce",
     });
+    // The menu button hangs 8px into the gutter so its dots line up with the page edge.
     expect(await highlight.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
-      1,
+      8,
     );
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,

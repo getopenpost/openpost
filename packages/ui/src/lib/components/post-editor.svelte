@@ -38,6 +38,7 @@
 		onfocus,
 		minimumQueryLength = 2,
 		oncreate,
+		onbackspaceatstart,
 		highlight
 	}: {
 		id: string;
@@ -59,8 +60,15 @@
 		onfocus?: () => void;
 		minimumQueryLength?: number;
 		oncreate?: (query: string, complete: (candidate: MentionCandidate) => void) => void;
-		/** Character ranges of the plain text to decorate with a class, such as linked URLs. */
-		highlight?: (text: string) => { start: number; end: number; class: string }[];
+		/** Backspace with the caret before the first character. Return true when it was handled. */
+		onbackspaceatstart?: () => boolean;
+		/**
+		 * Character ranges of the plain text to decorate with a class, such as linked URLs.
+		 * `acrossBreaks` decorates every part of a range that spans lines or mentions.
+		 */
+		highlight?: (
+			text: string
+		) => { start: number; end: number; class: string; acrossBreaks?: boolean }[];
 	} = $props();
 	const messages = getUiMessages();
 	const componentID = $props.id();
@@ -115,6 +123,19 @@
 		const ranges = highlight(text);
 		shownHighlights = JSON.stringify(ranges);
 		for (const range of ranges) {
+			if (range.acrossBreaks) {
+				let runStart: number | undefined;
+				for (let index = range.start; index <= range.end; index += 1) {
+					const position = index < range.end ? positions[index] : undefined;
+					const previous = index > range.start ? positions[index - 1] : undefined;
+					if (runStart !== undefined && previous !== undefined && position !== previous + 1) {
+						decorations.push(Decoration.inline(runStart, previous + 1, { class: range.class }));
+						runStart = undefined;
+					}
+					if (runStart === undefined) runStart = position;
+				}
+				continue;
+			}
 			const from = positions[range.start];
 			const last = positions[range.end - 1];
 			if (from === undefined || last === undefined || last - from !== range.end - 1 - range.start)
@@ -408,7 +429,11 @@
 					}
 					return false;
 				},
-				handleKeyDown(_view, event) {
+				handleKeyDown(view, event) {
+					if (event.key === 'Backspace' && !event.isComposing && onbackspaceatstart) {
+						const { empty, from } = view.state.selection;
+						if (empty && from === 1 && onbackspaceatstart()) return true;
+					}
 					if (event.key === 'Enter' && !event.isComposing && !currentSuggestion) {
 						instance.commands.setHardBreak();
 						return true;
@@ -471,6 +496,31 @@
 	});
 	export function focus() {
 		editor?.commands.focus();
+	}
+	/** The caret as a string offset in the plain text. */
+	export function caretOffset(): number {
+		if (!editor) return 0;
+		const { state, view } = editor;
+		// The editor hears about a moved caret a moment later, so a fast shortcut asks the page.
+		const shown = getSelection();
+		const position =
+			shown?.focusNode && view.dom.contains(shown.focusNode) && shown.isCollapsed
+				? view.posAtDOM(shown.focusNode, shown.focusOffset)
+				: state.selection.from;
+		return postTextValue(state.doc.cut(0, position).toJSON()).body.length;
+	}
+	/** Focuses the text with the caret at a string offset. */
+	export function focusAt(offset: number) {
+		if (!editor) return;
+		const { doc } = editor.state;
+		let position = 1;
+		let last = doc.content.size - 1;
+		while (position < last) {
+			const middle = (position + last) >> 1;
+			if (postTextValue(doc.cut(0, middle).toJSON()).body.length < offset) position = middle + 1;
+			else last = middle;
+		}
+		editor.commands.focus(position);
 	}
 	export function insertText(text: string) {
 		editor?.commands.insertContent(

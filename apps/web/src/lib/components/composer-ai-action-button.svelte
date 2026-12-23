@@ -22,7 +22,7 @@
 	type="button"
 	variant="secondary"
 	size="sm"
-	class="ms-auto min-h-11 md:min-h-8"
+	class="min-h-11 md:min-h-8 [@media(pointer:coarse)]:min-h-11"
 	disabled={disabled || building}
 	{title}
 	onclick={() => void onclick()}

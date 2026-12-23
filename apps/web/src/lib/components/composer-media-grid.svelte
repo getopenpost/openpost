@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { flip } from 'svelte/animate';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
@@ -7,6 +9,7 @@
 	import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
 	import type { ComposerEditorHandoff } from './compose/editor-handoff.svelte';
 	import ZoomableImage from './zoomable-image.svelte';
+	import { MediaReorder } from './compose/media-reorder.svelte';
 	import ComposerMediaTile from './composer-media-tile.svelte';
 	import PasteUploadList from './paste-upload-list.svelte';
 	import {
@@ -28,6 +31,7 @@
 		queue: ComposerSessionMediaQueue<MediaUploadResult>;
 		isVideoMedia: (mediaId: string) => boolean;
 		onRemoveMedia: (mediaIndex: number) => void;
+		onReorder: (mediaIds: string[]) => void;
 		onAltText: (mediaId: string, alt: string) => void;
 		onRetryCaption: (mediaId: string) => void;
 	}
@@ -46,9 +50,16 @@
 		queue,
 		isVideoMedia,
 		onRemoveMedia,
+		onReorder,
 		onAltText,
 		onRetryCaption
 	}: Props = $props();
+	const reorder = new MediaReorder({
+		ids: () => mediaIds,
+		onReorder: (ids) => onReorder(ids),
+		onGrab: () => (editingAltMediaId = null)
+	});
+	const hintId = $props.id();
 
 	let selected = $state('');
 	let opener: HTMLButtonElement | undefined;
@@ -70,38 +81,90 @@
 	}
 </script>
 
+<svelte:window
+	onpointermove={reorder.pointerMove}
+	onpointerup={reorder.pointerUp}
+	onpointercancel={reorder.pointerCancel}
+	onkeydowncapture={reorder.escape}
+/>
+
 {#if mediaCount > 0}
-	<div class="mb-3 {mediaCount === 1 ? '' : 'grid grid-cols-2 gap-1.5'}">
-		{#each mediaIds as mediaId, mi (mediaId)}
-			<ComposerMediaTile
-				{mediaId}
-				onPreview={(button) => {
-					opener = button;
-					show(mediaId);
-				}}
-				onEdit={editor.canEditImage(mediaId)
-					? () => editor.editImage(postIndex, mediaId)
+	<span class="sr-only" role="status" aria-live="polite" aria-atomic="true"
+		>{reorder.announcement}</span
+	>
+	<span id={hintId} class="sr-only">{m.interaction_reorder_hint()}</span>
+	<div
+		{@attach reorder.attach}
+		class={[
+			'relative mb-3',
+			mediaCount > 1 && 'grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-2 gap-y-1',
+			reorder.dragging && 'select-none [&_*]:cursor-grabbing!'
+		]}
+		data-testid="composer-media-strip"
+	>
+		{#each reorder.displayed as mediaId (mediaId)}
+			{@const grabbed = reorder.grabbedId === mediaId}
+			{@const lifted = grabbed && reorder.dragging}
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				data-media-tile={mediaId}
+				class={[
+					'min-w-0 self-start rounded-lg',
+					mediaCount > 1 && editingAltMediaId === mediaId && 'col-span-2',
+					lifted
+						? 'z-20'
+						: 'transition-transform duration-200 ease-out motion-reduce:transition-none',
+					grabbed && !lifted && 'ring-2 ring-ring ring-offset-2 ring-offset-background'
+				]}
+				style:transform={lifted
+					? `translate3d(${reorder.offset.x}px, ${reorder.offset.y}px, 0)`
 					: undefined}
-				editBusy={editor.editingMediaId === mediaId}
-				mediaIndex={mi}
-				{mediaCount}
-				isFirstOfThree={mediaCount === 3 && mi === 0}
-				{altTexts}
-				{altTextMaxLength}
-				{captioningIds}
-				{failedCaptionIds}
-				editing={editingAltMediaId === mediaId}
-				{isVideoMedia}
-				{onRemoveMedia}
-				{onAltText}
-				{onRetryCaption}
-				onToggleAlt={() => {
-					editingAltMediaId = editingAltMediaId === mediaId ? null : mediaId;
-				}}
-				onDoneAlt={() => (editingAltMediaId = null)}
-			/>
+				onpointerdown={(event) => reorder.pointerDown(event, mediaId)}
+				onclickcapture={reorder.clickCapture}
+				animate:flip={{ duration: prefersReducedMotion.current || lifted ? 0 : 200 }}
+			>
+				<ComposerMediaTile
+					{mediaId}
+					onPreview={(button) => {
+						opener = button;
+						show(mediaId);
+					}}
+					onEdit={editor.canEditImage(mediaId)
+						? () => editor.editImage(postIndex, mediaId)
+						: undefined}
+					editBusy={editor.editingMediaId === mediaId}
+					mediaIndex={mediaIds.indexOf(mediaId)}
+					{mediaCount}
+					{lifted}
+					handle={mediaIds.length > 1
+						? {
+								'aria-describedby': hintId,
+								'aria-pressed': grabbed,
+								onkeydown: (event) => reorder.handleKey(event, mediaId),
+								onblur: (event) => reorder.handleBlur(event, mediaId),
+								onpointerdown: (event) => {
+									event.stopPropagation();
+									reorder.pointerDown(event, mediaId, true);
+								}
+							}
+						: undefined}
+					{altTexts}
+					{altTextMaxLength}
+					{captioningIds}
+					{failedCaptionIds}
+					editing={editingAltMediaId === mediaId}
+					{isVideoMedia}
+					{onRemoveMedia}
+					{onAltText}
+					{onRetryCaption}
+					onToggleAlt={() => {
+						editingAltMediaId = editingAltMediaId === mediaId ? null : mediaId;
+					}}
+					onDoneAlt={() => (editingAltMediaId = null)}
+				/>
+			</div>
 		{/each}
-		<PasteUploadList uploads={pendingUploads} {mediaCount} baseCount={mediaIds.length} {queue} />
+		<PasteUploadList uploads={pendingUploads} {mediaCount} {queue} />
 	</div>
 
 	<Dialog.Root

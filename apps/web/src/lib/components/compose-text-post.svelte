@@ -10,7 +10,16 @@
 	} from '@openpost/platform-text/mentions';
 	import { searchSavedMentions, savedMentionCandidate } from '#lib/query/saved-mentions.ts';
 	import type { SavedMention } from '@openpost/query-catalog';
+	import {
+		breakBefore,
+		mergeIntoPrevious,
+		overflowStart,
+		sameThread,
+		splitPost,
+		type ThreadEdit
+	} from './compose/thread-edits';
 	import PostEditor from '@openpost/ui/components/post-editor';
+	import { dismissToast, showToast } from '#lib/toast.ts';
 	import { lookupComposerMentions } from '#lib/query/mentions.ts';
 	import {
 		readMentionMetadata,
@@ -3779,7 +3788,14 @@
 		event.preventDefault();
 		event.stopPropagation();
 		if (!event.shiftKey) {
-			if (!activeVariantAccountId && !isSubmitting) addPost();
+			if (activeVariantAccountId || isSubmitting) return;
+			const post = activePost;
+			const caret =
+				post && target.id === `post-textarea-${activePostIndex}`
+					? editors[post.key]?.caretOffset()
+					: undefined;
+			if (caret === undefined) addPost();
+			else splitPostAt(activePostIndex, caret);
 			return;
 		}
 		if (isSubmitting || isSaving) return;
@@ -4127,7 +4143,9 @@
 
 	function removePost(index: number) {
 		if (posts.length <= 1) return;
-		const removedPostKey = posts[index]?.key;
+		const before = { posts, variants, index, caret: posts[index]?.content.length ?? 0 };
+		const removed = posts[index];
+		const removedPostKey = removed?.key;
 		if (removedPostKey) {
 			composerMedia.pasteMediaUploadQueue.discardWhere(
 				(upload) => upload.target.postKey === removedPostKey
@@ -4140,6 +4158,140 @@
 		}
 		onThreadStateChange?.(posts.length > 1);
 		scheduleAutoSave();
+		if (!removed?.content && !removed?.mediaIds.length && !removed?.poll) return;
+		if (threadUndo) dismissToast(threadUndo.toastId);
+		threadUndo = {
+			before,
+			after: posts,
+			toastId: showToast(m.compose_post_removed(), 'neutral', {
+				actionLabel: m.common_undo(),
+				onAction: undoThreadEdit,
+				duration: 8000
+			})
+		};
+	}
+
+	const editors: Record<string, PostEditor | undefined> = {};
+	/** Removing a post clears its reference after the list has moved on, which can name a post that stays. */
+	function registerEditor(key: string, editor: PostEditor | null | undefined) {
+		if (editor) editors[key] = editor;
+	}
+	/** The thread before the last split or join, offered until the thread changes. */
+	let threadUndo: { before: ThreadEdit; after: PostItem[]; toastId: string | number } | null = null;
+
+	function applyThreadEdit(edit: ThreadEdit, message: string) {
+		const before = { posts, variants, index: activePostIndex, caret: 0 };
+		if (threadUndo) dismissToast(threadUndo.toastId);
+		showThreadEdit(edit);
+		threadUndo = {
+			before,
+			after: posts,
+			toastId: showToast(message, 'neutral', {
+				actionLabel: m.common_undo(),
+				onAction: undoThreadEdit,
+				duration: 8000
+			})
+		};
+	}
+
+	function showThreadEdit(edit: ThreadEdit) {
+		for (const post of posts) {
+			const next = edit.posts.find((item) => item.key === post.key);
+			if (next) linkTracking.textChanged(post.key, null, post.content, next.content);
+		}
+		posts = edit.posts.map((post) =>
+			post.link || !firstComposerURL(post.content)
+				? post
+				: { ...post, link: initialLinkDraft(post) }
+		);
+		variants = normalizeVariantsMap(edit.variants, posts);
+		activePostIndex = edit.index;
+		linkUrl = firstComposerURL(posts[0].content);
+		validationIssues = [];
+		onThreadStateChange?.(posts.length > 1);
+		scheduleAutoSave();
+		capabilityResolver.scheduleCapabilityResolve();
+		const key = posts[edit.index].key;
+		void tick().then(() => editors[key]?.focusAt(edit.caret));
+	}
+
+	function undoThreadEdit() {
+		const undo = threadUndo;
+		threadUndo = null;
+		if (!undo) return;
+		dismissToast(undo.toastId);
+		// Text written since then wins over the undo.
+		if (sameThread(posts, undo.after)) showThreadEdit(undo.before);
+	}
+
+	// The editor's own history cannot see text that moved between posts.
+	function handleThreadUndoShortcut(event: KeyboardEvent) {
+		if (!threadUndo || event.shiftKey || event.altKey || !(event.metaKey || event.ctrlKey)) return;
+		if (event.key.toLowerCase() !== 'z' || activeVariantAccountId || isSubmitting) return;
+		if (!sameThread(posts, threadUndo.after)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		undoThreadEdit();
+	}
+
+	function splitPostAt(index: number, offset: number) {
+		const post = posts[index];
+		if (!post || activeVariantAccountId || isSubmitting || ai.buildingPost) return;
+		if (!post.content.slice(0, offset).trim() || !post.content.slice(offset).trim()) {
+			activePostIndex = index;
+			addPost();
+			return;
+		}
+		applyThreadEdit(
+			splitPost(posts, variants, index, offset, makeEmptyPost().key),
+			m.compose_post_split()
+		);
+	}
+
+	/** Backspace at the start of a post joins it to the one above, unless something would be lost. */
+	function joinPostAbove(index: number): boolean {
+		const post = posts[index];
+		if (!post || index === 0 || activeVariantAccountId || isSubmitting) return false;
+		if (
+			composerMedia.pasteMediaUploads.some((upload) => upload.target.postKey === post.key) ||
+			Object.values(segmentSettingsByPost[post.key] ?? {}).some(
+				(settings) => Object.keys(settings).length > 0
+			)
+		)
+			return false;
+		const joined = mergeIntoPrevious(posts, variants, index, composerMediaLimit);
+		if (!joined) return false;
+		if (post.content || post.mediaIds.length) applyThreadEdit(joined, m.compose_posts_joined());
+		else showThreadEdit(joined);
+		return true;
+	}
+
+	function overflowHighlights(text: string, sent: string) {
+		const start = overflowStart(text, editorPlatformLimits, sent);
+		return start === null
+			? []
+			: [
+					{
+						start,
+						end: text.length,
+						class: 'bg-destructive/15 text-destructive',
+						acrossBreaks: true
+					}
+				];
+	}
+
+	function continueInNewPost(index: number) {
+		const post = posts[index];
+		const start = post && overflowStart(post.content, editorPlatformLimits, countedText(post));
+		if (start) splitPostAt(index, breakBefore(post.content, start));
+	}
+
+	function pasteAnywhere(event: ClipboardEvent) {
+		const target = event.target;
+		if (event.defaultPrevented || !(target instanceof HTMLElement)) return;
+		if (target.isContentEditable || target.closest('input, textarea, [role="dialog"]')) return;
+		if (document.querySelector('[role="dialog"]')) return;
+		composerMedia.handlePaste(event);
 	}
 
 	function handleReorder(newItems: PostItem[]) {
@@ -4231,6 +4383,8 @@
 
 	function activateVariantTab(accountId: string | null) {
 		activeVariantAccountId = accountId;
+		// Back on All, the preview stays with the account just edited.
+		if (accountId) sidePreviewAccountId = accountId;
 		composerMedia.previewMediaOpen = false;
 		previewPollEditingKeys.clear();
 	}
@@ -4561,15 +4715,15 @@
 		// The open slot changes as time passes, so the label follows it.
 		refetchInterval: 60_000,
 		enabled:
-			!isEditMode &&
+			autoSavesDraft &&
 			Boolean(selectedWorkspaceId) &&
 			workspaceCtx.settingsReady &&
 			workspaceCtx.currentWorkspace?.id === selectedWorkspaceId
 	}));
 	const queueSlotLabel = $derived.by(() => {
-		const slot = isEditMode
-			? undefined
-			: nextSlotChoice(queueSlotQuery.data, scheduleTimezoneLabel);
+		const slot = autoSavesDraft
+			? nextSlotChoice(queueSlotQuery.data, scheduleTimezoneLabel)
+			: undefined;
 		return slot ? formatScheduleLabel(slot.date, slot.time) : '';
 	});
 
@@ -5235,8 +5389,7 @@
 			role="region"
 			aria-label={m.compose_drop_zone({ number: index + 1 })}
 			onfocusin={() => setActivePost(index)}
-			ondragover={composerMedia.handleDragOver}
-			ondragleave={composerMedia.handleDragLeave}
+			ondragover={(event) => composerMedia.handleDragOver(event, index)}
 			ondrop={(event) => composerMedia.handleDrop(event, index)}
 		>
 			{#key `${post.key}:${activeVariantAccountId ?? 'shared'}`}
@@ -5250,7 +5403,8 @@
 						...(activeVariantAccount
 							? previewTextHighlighter(activeVariantAccount.platform)(text)
 							: []),
-						...trackedHighlights(post, text)
+						...trackedHighlights(post, text),
+						...(sourcePosts.length === 1 ? overflowHighlights(text, segment.text) : [])
 					]}
 					minimumQueryLength={mentionMinimumQueryLength}
 					oncreate={activeVariantAccountId ? undefined : createSavedMention}
@@ -5394,7 +5548,7 @@
 		<SaveIndicator
 			saving={isSaving}
 			saved={savedIndicatorVisible || draftIsSaved}
-			iconOnly={!isSaving && !savedIndicatorVisible}
+			iconOnly={!desktopComposerControls.current && !isSaving && !savedIndicatorVisible}
 			savingLabel={m.common_saving()}
 			savedLabel={m.image_editor_saved()}
 			testId="composer-save-indicator"
@@ -5470,14 +5624,20 @@
 	ononline={scheduleAutoSave}
 	onkeydowncapture={(event) => {
 		textShortening.handleShortenUndoShortcut(event);
+		if (!event.defaultPrevented) handleThreadUndoShortcut(event);
 		handleComposerShortcut(event);
 	}}
+	onpaste={pasteAnywhere}
 />
 
 <div
 	class="flex min-h-0 flex-1 flex-col overflow-hidden"
 	data-testid="text-thread-composer-content"
+	role="group"
 	bind:this={composerContentElement}
+	ondragover={(event) => composerMedia.handleDragOver(event)}
+	ondragleave={composerMedia.handleDragLeave}
+	ondrop={(event) => composerMedia.handleDrop(event)}
 >
 	{#if selectedWorkspaceId}
 		<WorkspaceSetupGuide
@@ -5884,10 +6044,15 @@
 										disabled={isSubmitting || ai.buildingPost}
 										onclick={() => linkTracking.open(post.key, linkScope(post))}
 									/>
-									<ComposerCharCounter
-										content={accountPreview.segments[0]?.text ?? ''}
-										limits={editorPlatformLimits}
-									/>
+									<div class="ms-auto">
+										<ComposerCharCounter
+											content={(
+												accountPreview.segments.find((segment) => segment.id === post.key) ??
+												accountPreview.segments[0]
+											)?.text ?? ''}
+											limits={editorPlatformLimits}
+										/>
+									</div>
 								</div>
 								{#if composerMedia.previewMediaOpen}
 									<div data-testid="composer-media-editor">
@@ -5913,6 +6078,7 @@
 													{isVideoMedia}
 													onRemoveMedia={(mediaIndex) =>
 														composerMedia.removeMedia(index, mediaIndex)}
+													onReorder={(ids) => setEditorMediaIds(index, ids)}
 													onAltText={composerMedia.setMediaAltText}
 													onRetryCaption={composerMedia.retryMediaAltText}
 												/>
@@ -5923,7 +6089,6 @@
 									<PasteUploadList
 										uploads={pendingMediaUploads}
 										mediaCount={getEditorMediaIdsForPost(post).length + pendingMediaUploads.length}
-										baseCount={getEditorMediaIdsForPost(post).length}
 										queue={composerMedia.pasteMediaUploadQueue}
 									/>
 								{/if}
@@ -5975,14 +6140,16 @@
 												? m.tip_customize_to_change_media()
 												: ''}
 								<div
-									class="group/post relative {composerMedia.isDraggingFile && activePostIndex === i
-										? 'bg-primary/5'
-										: ''}"
+									class={[
+										'group/post relative rounded-lg',
+										composerMedia.isDraggingFile &&
+											composerMedia.dropPostIndex === i &&
+											'bg-primary/5 outline-2 outline-offset-8 outline-primary/60 outline-dashed'
+									]}
 									role="region"
 									aria-label={m.compose_drop_zone({ number: i + 1 })}
 									onfocusin={() => setActivePost(i)}
-									ondragover={composerMedia.handleDragOver}
-									ondragleave={composerMedia.handleDragLeave}
+									ondragover={(e) => composerMedia.handleDragOver(e, i)}
 									ondrop={(e) => composerMedia.handleDrop(e, i)}
 								>
 									{#if isThread && i < posts.length - 1}
@@ -6013,6 +6180,9 @@
 											<div class="relative">
 												{#key `${post.key}:${activeVariantAccountId ?? 'shared'}`}
 													<PostEditor
+														bind:this={
+															() => editors[post.key], (editor) => registerEditor(post.key, editor)
+														}
 														id="post-textarea-{i}"
 														label={editorTextIsYouTubeDescription
 															? m.common_description()
@@ -6025,7 +6195,11 @@
 														onpaste={(event) => composerMedia.handlePaste(event, i)}
 														onpasted={({ start, end }) =>
 															void linkTracking.pasted(post.key, linkScope(post), start, end)}
-														highlight={(text) => trackedHighlights(post, text)}
+														highlight={(text) => [
+															...trackedHighlights(post, text),
+															...overflowHighlights(text, countedText(post))
+														]}
+														onbackspaceatstart={() => joinPostAbove(i)}
 														onfocus={() => setActivePost(i)}
 														placeholder={i === 0
 															? editorTextIsYouTubeDescription
@@ -6037,7 +6211,9 @@
 														class="relative z-10 w-full border-0 bg-transparent py-2 {isThread
 															? 'pe-12'
 															: 'pe-3 md:pe-4'} text-base leading-7 text-foreground md:py-3 md:text-lg md:leading-8"
-														style="min-height: {i === 0 ? '120px' : '56px'};"
+														style="min-height: {isThread || editorMediaCount > 0
+															? '56px'
+															: '168px'};"
 														disabled={isSubmitting ||
 															ai.buildingPost ||
 															(!!activeVariantAccountId && !activeVariantIsUnsynced)}
@@ -6082,20 +6258,23 @@
 												queue={composerMedia.pasteMediaUploadQueue}
 												{isVideoMedia}
 												onRemoveMedia={(mi) => composerMedia.removeMedia(i, mi)}
+												onReorder={(ids) => setEditorMediaIds(i, ids)}
 												onAltText={composerMedia.setMediaAltText}
 												onRetryCaption={composerMedia.retryMediaAltText}
 											/>
 
 											{@render sharedPollControl(post, i, 'summary')}
 
-											<!-- Bottom bar -->
+											<!-- What goes into the post at the start, how it is doing at the end. -->
 											<div
-												class="flex flex-wrap items-center gap-2 pb-2 transition-opacity {activePostIndex ===
-												i
-													? 'opacity-100'
-													: 'pointer-events-none opacity-0'}"
+												class={[
+													'-ms-2 flex min-h-11 flex-wrap items-center gap-x-0.5 pb-1 transition-opacity duration-150 md:min-h-9',
+													activePostIndex !== i && 'pointer-events-none opacity-0'
+												]}
+												role="group"
+												aria-label={m.compose_post_tools()}
 											>
-												<Tip label={addMediaBlockedReason}>
+												<Tip label={addMediaBlockedReason || m.media_picker_add_media()}>
 													{#snippet trigger(tipProps)}
 														<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 														<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -6106,13 +6285,13 @@
 														>
 															<button
 																type="button"
-																class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 md:size-7"
+																class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:size-8 [@media(pointer:coarse)]:size-11"
 																disabled={!!addMediaBlockedReason}
 																aria-busy={pendingMediaUploads.length > 0}
 																onclick={() => openMediaPicker(i)}
 																aria-label={m.media_picker_add_media()}
 															>
-																<ThemeIcon role="image" class="h-3.5 w-3.5" />
+																<ThemeIcon role="image" class="size-4.5" />
 															</button>
 														</span>
 													{/snippet}
@@ -6128,7 +6307,7 @@
 													<Tip
 														label={!accountControlLoading && !anyDestinationSupportsPolls
 															? m.compose_poll_unavailable()
-															: ''}
+															: m.compose_add_poll()}
 													>
 														{#snippet trigger(tipProps)}
 															<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -6139,7 +6318,7 @@
 															>
 																<button
 																	type="button"
-																	class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 md:size-7"
+																	class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 md:size-8 [@media(pointer:coarse)]:size-11"
 																	disabled={pollDisabled}
 																	aria-busy={accountControlLoading}
 																	onclick={() => {
@@ -6148,19 +6327,12 @@
 																	}}
 																	aria-label={m.compose_add_poll()}
 																>
-																	<ThemeIcon role="poll" class="h-3.5 w-3.5" />
+																	<ThemeIcon role="poll" class="size-4.5" />
 																</button>
 															</span>
 														{/snippet}
 													</Tip>
 												{/if}
-
-												<ComposerCharCounter
-													content={countedText(post)}
-													limits={editorPlatformLimits}
-													shortening={textShortening.shorteningKey === 'counter'}
-													onShorten={(limit) => textShortening.shortenFromCounter(i, limit)}
-												/>
 
 												<TrackedLinksButton
 													rows={linkTracking.rows(post.key, linkScope(post))}
@@ -6170,36 +6342,47 @@
 
 												<button
 													type="button"
-													class="-mx-2 flex min-h-11 items-center gap-1.5 px-2 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground md:mx-0 md:min-h-7 md:px-0"
+													class="flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-8 [@media(pointer:coarse)]:min-h-11"
 													onclick={addPost}
 													aria-keyshortcuts="Control+Enter Meta+Enter"
 												>
-													<ThemeIcon role="add" class="h-3 w-3" />{m.compose_add_post()}
+													<ThemeIcon role="add" class="size-4" />{m.compose_add_post()}
 												</button>
 
-												{#if i === 0 && !activeVariantAccountId && !isThread}
-													<ComposerVoiceChip
-														workspaceId={selectedWorkspaceId}
-														voiceProfileId={ai.aiVoiceProfileID}
-														accounts={selectedAccounts.map((account) => ({
-															id: account.id,
-															label: accountLabel(account)
-														}))}
-														bind:voiceName={ai.aiVoiceName}
-														onChange={(id) => (ai.aiVoiceProfileID = id)}
+												<div class="ms-auto flex items-center gap-1">
+													<ComposerCharCounter
+														content={countedText(post)}
+														limits={editorPlatformLimits}
+														shortening={textShortening.shorteningKey === 'counter'}
+														onShorten={(limit) => textShortening.shortenFromCounter(i, limit)}
+														onContinue={activeVariantAccountId
+															? undefined
+															: () => continueInNewPost(i)}
 													/>
-													<ComposerAIActionButton
-														hasText={Boolean(posts[0]?.content.trim())}
-														building={ai.buildingPost}
-														disabled={!canBuildPost}
-														ideateLabel={m.common_ideas()}
-														buildLabel={ai.generationUndo
-															? m.compose_ai_build_again()
-															: m.compose_ai_build()}
-														buildingLabel={m.compose_ai_building()}
-														onclick={ai.buildPostWithAI}
-													/>
-												{/if}
+													{#if i === 0 && !activeVariantAccountId && !isThread}
+														<ComposerVoiceChip
+															workspaceId={selectedWorkspaceId}
+															voiceProfileId={ai.aiVoiceProfileID}
+															accounts={selectedAccounts.map((account) => ({
+																id: account.id,
+																label: accountLabel(account)
+															}))}
+															bind:voiceName={ai.aiVoiceName}
+															onChange={(id) => (ai.aiVoiceProfileID = id)}
+														/>
+														<ComposerAIActionButton
+															hasText={Boolean(posts[0]?.content.trim())}
+															building={ai.buildingPost}
+															disabled={!canBuildPost}
+															ideateLabel={m.common_ideas()}
+															buildLabel={ai.generationUndo
+																? m.compose_ai_build_again()
+																: m.compose_ai_build()}
+															buildingLabel={m.compose_ai_building()}
+															onclick={ai.buildPostWithAI}
+														/>
+													{/if}
+												</div>
 											</div>
 
 											{#if i === 0 && !activeVariantAccountId && !isThread && ai.postBuilderError}
@@ -6381,7 +6564,10 @@
 					</Button>
 				</div>
 				<div class="min-h-0 flex-1 overflow-y-auto">
-					<ComposerPreview model={sidePreviewModel} />
+					<ComposerPreview
+						model={sidePreviewModel}
+						activeSegmentId={isThread ? activePost?.key : undefined}
+					/>
 				</div>
 			</aside>
 		{:else if wideLayout.current && sidePreviewVisible && sidePreviewAccount}
@@ -6436,7 +6622,10 @@
 				{@render previewHeading(sidePreviewAccount)}
 			</Sheet.Header>
 			<div class="min-h-0 flex-1 overflow-y-auto">
-				<ComposerPreview model={previewForAccount(sidePreviewAccount)} />
+				<ComposerPreview
+					model={previewForAccount(sidePreviewAccount)}
+					activeSegmentId={isThread ? activePost?.key : undefined}
+				/>
 			</div>
 		</Sheet.Content>
 	</Sheet.Root>

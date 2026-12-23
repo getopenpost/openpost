@@ -916,7 +916,7 @@ test("documentation full corpus groups selected pages with provenance and no rep
   const excludedSource = path.join(directory, "notices.md.source");
   await writeFile(
     includedSource,
-    "# Accounts\n\nConnect a destination. See [Review](https://openpo.st/docs/usage/accounts#review) or [watch a video](https://youtu.be/example).\n\n![Dashboard](https://openpo.st/docs/assets/screenshots/main-dark.png)\n\n## Review\n\nCheck access.\n",
+    "# Accounts\n\nConnect a destination. See [Review](https://openpo.st/docs/usage/accounts#review) or [watch a video](https://youtu.be/example).\n\n![Dashboard](https://openpo.st/docs/assets/screenshots/main-dark.png)\n\n## Review\n\nCheck access.\n\n| Role       | Access     |\n| ---------- | :--------: |\n| Owner      | Everything |\n\n```text\n| kept   |\n```\n",
   );
   await writeFile(excludedSource, "# Notices\n\nLegal notice body must stay separate.\n");
   const page = (overrides) => ({
@@ -979,6 +979,8 @@ test("documentation full corpus groups selected pages with provenance and no rep
   );
   assert.doesNotMatch(corpus, /youtu\.be/u);
   assert.match(corpus, /^#### Review$/m);
+  assert.ok(corpus.includes("| Role | Access |\n| --- | :---: |\n| Owner | Everything |"));
+  assert.ok(corpus.includes("| kept   |"));
   assert.doesNotMatch(
     corpus,
     /Notices|Legal notice body|Generated from|^Title:|^Description:|^Canonical:/m,

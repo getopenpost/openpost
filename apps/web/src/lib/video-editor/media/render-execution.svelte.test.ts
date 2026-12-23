@@ -235,7 +235,11 @@ async function loudness(track: InputAudioTrack): Promise<number[]> {
 let style: HTMLStyleElement;
 
 beforeEach(async () => {
-	setWorkspaceRoot(await navigator.storage.getDirectory());
+	const root = await navigator.storage.getDirectory();
+	setWorkspaceRoot(root);
+	// Test files share this storage, and an export outside a project keeps its file here.
+	await root.getDirectoryHandle('openpost-video-streams', { create: true });
+	await root.removeEntry('openpost-video-streams', { recursive: true });
 	// A wide face under a made-up name: any other font draws this text much narrower.
 	style = document.createElement('style');
 	style.textContent = `@font-face { font-family: 'Segment test font'; src: local('Courier New'), local('Liberation Mono'), local('DejaVu Sans Mono'); }`;

@@ -46,8 +46,10 @@ it('draws written text and leaves secrets out', async () => {
 		<input id="code" autocomplete="one-time-code" style="${field};top:150px">
 		<input id="token" data-feedback-redact style="${field};top:200px">
 		<p id="secret" data-feedback-redact style="${field};top:250px;margin:0">op_secret</p>`);
-	for (const id of ['note', 'password', 'code', 'token']) {
-		(document.getElementById(id) as HTMLInputElement).value = 'HHHHHHHH';
+	for (const field of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+		'textarea, input'
+	)) {
+		field.value = 'HHHHHHHH';
 	}
 	const shot = (await captureViewport())!;
 	expect(count(shot, 'editor', dark)).toBeGreaterThan(50);

@@ -260,13 +260,14 @@
       "category": "Comments, engagement, inbox, messages, and notifications",
       "owner": "Managed OpenPost service",
       "purpose": "Provide opted-in engagement and inbox views, send authorized replies, and notify users about relevant workspace activity.",
-      "includes": "Normalized engagement items, attachments, opted-in conversations and direct messages, sync state, in-app notifications, actions, and delivery preferences.",
-      "duration": "Fetched YouTube comment data, including copied author names in notifications, expires after 22 days and is cleared on disconnect or revocation. Other communication data has no general age-based purge. User notifications remain until the user deletes them or the account is deleted. Normalized engagement, conversation, message, and sync records remain until the related social account, workspace, or account is deleted; provider-deleted engagement remains as a deletion-marked record.",
+      "includes": "Normalized engagement items, the text of replies sent to them, attachments, one-line notes workspace members write about a person who contacted them, opted-in conversations and direct messages, sync state, in-app notifications, actions, and delivery preferences.",
+      "duration": "Fetched YouTube comment data, including copied author names in notifications, expires after 22 days and is cleared on disconnect or revocation. Other communication data has no general age-based purge. User notifications remain until the user deletes them or the account is deleted. Normalized engagement, conversation, message, and sync records remain until the related social account, workspace, or account is deleted; notes about a person remain until a member clears them or the workspace is deleted; provider-deleted engagement remains as a deletion-marked record.",
       "deletion_trigger": "Notification deletion removes selected notifications. Social-account, workspace, or completed account deletion removes related communication records. Provider synchronization can mark an engagement item deleted without removing its stored row.",
       "exceptions": "Disabling inbox collection stops future reads but does not by itself delete records already stored. Page requests read stored data and do not call provider APIs. Provider copies of comments and messages remain under the provider's controls.",
       "evidence": [
         "apps/server/internal/services/engagement/service.go",
         "apps/server/internal/services/messaging/service.go",
+        "apps/server/internal/services/people/note.go",
         "apps/server/internal/services/notifications/service.go",
         "apps/server/internal/models/models.go"
       ]
@@ -393,6 +394,81 @@
     }
   ],
   "browser_storage": [
+    {
+      "id": "voice-note-recordings",
+      "technology": "IndexedDB",
+      "owner": "OpenPost dictation",
+      "identifier_kind": "exact",
+      "identifier": "openpost-voice-notes",
+      "purpose": "Keeps a recording you made with Say it until its text is saved, so a reload, a crash or a failed download does not lose it. The sound never leaves the browser.",
+      "scope": "Application origin and browser profile; each recording is kept for one signed-in user and Workspace.",
+      "duration": "Each recording is removed once its text is saved or you discard it, on sign-out, or when site data is cleared.",
+      "necessity": "strictly_necessary",
+      "source_refs": [
+        "apps/web/src/lib/voice-note/recordings.ts",
+        "apps/web/src/lib/voice-note/device-data.ts"
+      ]
+    },
+    {
+      "id": "voice-note-recordings-store",
+      "technology": "IndexedDB",
+      "owner": "OpenPost dictation",
+      "identifier_kind": "exact",
+      "identifier": "recordings",
+      "purpose": "Holds the start time, length and unsaved text of each waiting recording inside the openpost-voice-notes database.",
+      "scope": "Application origin and browser profile; each recording is kept for one signed-in user and Workspace.",
+      "duration": "Removed with the recording.",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/voice-note/recordings.ts"]
+    },
+    {
+      "id": "voice-note-chunks-store",
+      "technology": "IndexedDB",
+      "owner": "OpenPost dictation",
+      "identifier_kind": "exact",
+      "identifier": "chunks",
+      "purpose": "Holds the sound of each waiting recording inside the openpost-voice-notes database.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Removed with the recording.",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/voice-note/recordings.ts"]
+    },
+    {
+      "id": "local-voice-notes-waiting",
+      "technology": "localStorage",
+      "owner": "OpenPost dictation",
+      "identifier_kind": "exact",
+      "identifier": "openpost:voice-notes",
+      "purpose": "Marks that a recording is waiting to become text. It holds no sound or text.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until no recording waits, on sign-out, or when site data is cleared.",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/voice-note/device-data.ts"]
+    },
+    {
+      "id": "session-search-recent",
+      "technology": "sessionStorage",
+      "owner": "OpenPost search",
+      "identifier_kind": "prefix",
+      "identifier": "openpost:search:",
+      "purpose": "Keeps the last six results you opened from a search, so they are offered again.",
+      "scope": "Application origin and browser tab, separated by signed-in user and Workspace.",
+      "duration": "Until the tab closes or site data is cleared.",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/search/recent-findings.svelte.ts"]
+    },
+    {
+      "id": "session-inbox-unsent",
+      "technology": "sessionStorage",
+      "owner": "OpenPost Inbox",
+      "identifier_kind": "prefix",
+      "identifier": "openpost:inbox:",
+      "purpose": "Keeps replies and notes about a person that you have not sent or saved, so a reload does not lose them.",
+      "scope": "Application origin and browser tab, separated by signed-in user and Workspace.",
+      "duration": "Until they are sent, saved or erased, or the tab closes.",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/routes/inbox/kept-map.svelte.ts"]
+    },
     {
       "id": "local-video-project-outbox",
       "technology": "IndexedDB",

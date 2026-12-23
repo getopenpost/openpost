@@ -124,18 +124,8 @@ func applyListMediaLifecycleFilter(query *bun.SelectQuery, input *ListMediaInput
 
 func applyListMediaTextFilter(query *bun.SelectQuery, input *ListMediaInput) *bun.SelectQuery {
 	if search := strings.TrimSpace(input.Search); search != "" {
-		pattern := textsearch.ContainsPattern(search)
-		query = query.WhereGroup(" AND ", func(group *bun.SelectQuery) *bun.SelectQuery {
-			return group.
-				Where(textsearch.Contains("original_filename"), pattern).
-				WhereOr(textsearch.Matches("alt_text"), search).
-				WhereOr(`id IN (
-						SELECT assignment.media_id
-						FROM media_tag_assignments assignment
-						JOIN media_tags tag ON tag.id = assignment.tag_id
-						WHERE `+textsearch.Contains("tag.name")+`
-					)`, pattern)
-		})
+		predicate, args := textsearch.Library("id", input.WorkspaceID, search)
+		query = query.Where(predicate, args...)
 	}
 	if mediaType := strings.TrimSpace(input.Type); mediaType != "" && mediaType != "all" {
 		query = query.Where("dominant_type = ?", mediaType)

@@ -51,8 +51,7 @@ func (s *Service) ListPlanned(ctx context.Context, actor workspaceaccess.ActorFa
 	}
 	q := items(s.db, workspaceID)
 	if term := strings.TrimSpace(search); term != "" {
-		pattern := textsearch.ContainsPattern(term)
-		q = q.Where("("+textsearch.Matches("s.text || ' ' || s.draft_text || ' ' || s.source_excerpt")+" OR "+textsearch.Contains("s.source_url")+" OR "+textsearch.Contains("s.source_author")+")", term, pattern, pattern)
+		q = q.Where(textsearch.Matches(textsearch.NoteText), term)
 	}
 	if from != "" {
 		q = q.Where("s.planned_date >= ?", from)

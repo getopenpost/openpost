@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import type { Snapshot } from '@sveltejs/kit';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -60,6 +60,18 @@
 	let inspectedID = $derived.by(() => {
 		void library.scopeKey;
 		return '';
+	});
+	/** A file someone opened from a search. Its name brings it onto the first page. */
+	let linked = $state.raw<{ id: string; name: string } | null>(null);
+	$effect(() => {
+		if (!linked || !library.workspaceID || !actorID) return;
+		const { id, name } = linked;
+		if (untrack(() => library.discovery.appliedSearch) !== name) {
+			untrack(() => library.update({ searchInput: name, appliedSearch: name }));
+		} else if (library.items.some((item) => item.id === id)) {
+			inspectedID = id;
+			linked = null;
+		}
 	});
 	let deletionBlocked = $state(false);
 	const inspected = $derived(library.items.find((item) => item.id === inspectedID) ?? null);
@@ -388,9 +400,11 @@
 			void goto(resolveAppPath('/settings?tab=brand'), { replaceState: true });
 			return undefined;
 		}
-		if (requestedView) {
+		const item = page.url.searchParams.get('item');
+		if (item) linked = { id: item, name: page.url.searchParams.get('name') ?? '' };
+		if (requestedView || item) {
 			const next = new URL(page.url.href);
-			next.searchParams.delete('view');
+			for (const used of ['view', 'item', 'name']) next.searchParams.delete(used);
 			// SAFETY: The path comes from the current same-origin SvelteKit URL.
 			goto(resolve(`${next.pathname}${next.search}` as '/'), { shallow: true, replace: true });
 		}

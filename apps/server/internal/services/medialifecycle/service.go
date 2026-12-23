@@ -48,6 +48,12 @@ var settingMediaKeys = map[string]struct{}{
 	"thumbnail_media_id": {},
 }
 
+// InLibrary selects the files the Media page lists: kept, not in the trash, and
+// not a render, a draft copy or a reservation retired after an upload failed.
+const InLibrary = "COALESCE(retention_class, '') IN ('', '" + RetentionLibrary + "') AND trashed_at IS NULL" +
+	" AND COALESCE(asset_kind, '') IN ('', 'library')" +
+	" AND NOT (COALESCE(file_hash, '') LIKE 'pending:%' AND COALESCE(processing_status, '') = 'failed')"
+
 type Service struct {
 	db *bun.DB
 }

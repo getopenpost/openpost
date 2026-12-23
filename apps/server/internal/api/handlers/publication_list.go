@@ -255,7 +255,7 @@ func publicationListQuery(
 		query = query.Where("EXISTS (SELECT 1 FROM renditions AS rendition WHERE rendition.publication_id = publication.id AND rendition.platform = ?)", platform)
 	}
 	if search := strings.TrimSpace(input.Search); search != "" {
-		query = query.Where(textsearch.Matches("publication.title || ' ' || publication.source_text"), search)
+		query = query.Where(textsearch.Posts("publication.id"), input.WorkspaceID, search, search, search)
 	}
 	if !ranges.createdFrom.IsZero() {
 		query = query.Where("publication.created_at >= ?", ranges.createdFrom)

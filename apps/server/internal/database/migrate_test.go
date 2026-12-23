@@ -22,8 +22,8 @@ import (
 // management tables (0084), four analytics tables and the totals view (0085),
 // decision_ai_calls (0090), two comment triage tables (0091),
 // content_freshness_assessments (0092), account_connection_links (0095), review_links and
-// review_link_events (0102).
-const v8Tables = 234
+// review_link_events (0102), person_notes (0104).
+const v8Tables = 235
 
 func appliedSchemaVersions(t *testing.T, db *bun.DB) []int64 {
 	t.Helper()

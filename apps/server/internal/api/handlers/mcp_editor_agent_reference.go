@@ -169,7 +169,7 @@ func editorReferenceRecipes(kind string) []map[string]any {
 		map[string]any{"name": "Build a whole edit from long recordings", "steps": []string{
 			"media.listFolder and media.importFolder add files of a project on this device; media.importWorkspace adds Workspace Media",
 			"media_parts (fixed camera) or media_storyboard, and audio_analyze, to choose the source second and length of every clip",
-			"sequence.create (alone in its batch) for a new version, then one timeline.assemble action: segments [{name, in, seconds}] in order, defaults for what they share (media, preview, timer, transition), music [{media, in, from, to, volume}]",
+			"sequence.create (alone in its batch) for a new version, then one timeline.assemble action: segments [{name, in, seconds}] in order, defaults for what they share (media, seconds, preview, timer, transition), music [{media, in, from, to, volume}]",
 			"preview_storyboard {samples: 48}, then frames around anything that looks wrong",
 			"Correct by sending the full list again with mode replace, unless a person edited the sequence since: then use small commands",
 			"export_start, then export_status with wait_seconds until it completes",

@@ -111,6 +111,25 @@ it('puts a black and white preview of the same moment before each exercise', asy
 	expect(store.items).toHaveLength(0);
 });
 
+it('gives every segment the shared length unless it has its own', async () => {
+	await assemble({
+		defaults: { media: 'take', seconds: 40, preview: 20 },
+		segments: [
+			{ name: 'Warm-up', in: 10, out: 25, preview: false },
+			{ name: 'Squat', in: 100 },
+			{ name: 'Round 2', slate: '#000000', seconds: 30 },
+			{ name: 'Lunge', in: 200, seconds: 30 }
+		]
+	});
+	expect(ofType('video').map((clip) => [clip.sourceStart, clip.durationInFrames])).toEqual([
+		[300, 450],
+		[3000, 600],
+		[3000, 1200],
+		[6000, 600],
+		[6000, 900]
+	]);
+});
+
 it('repeats the countdown over one uncut take', async () => {
 	await assemble({
 		segments: [{ media: 'take', in: 60, seconds: 100, timer: { every: 45 } }]

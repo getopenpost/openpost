@@ -17,7 +17,7 @@
 	data-slot="checkbox"
 	data-cuelume-toggle="toggle"
 	class={cn(
-		'peer relative flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-field-border bg-field text-transparent shadow-xs transition-[background-color,border-color,box-shadow,color] outline-none not-data-unchecked:border-navigation-active not-data-unchecked:bg-navigation-active not-data-unchecked:text-navigation-active-foreground group-has-disabled/field:opacity-50 after:absolute after:-inset-x-3 after:-inset-y-2 hover:border-ring/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-field-border aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 aria-invalid:aria-checked:border-navigation-active dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
+		'peer relative flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-field-border bg-field text-transparent shadow-xs transition-[background-color,border-color,box-shadow,color] outline-none not-data-unchecked:border-brand not-data-unchecked:bg-brand not-data-unchecked:text-brand-foreground group-has-disabled/field:opacity-50 after:absolute after:-inset-x-3 after:-inset-y-2 hover:border-ring/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-field-border aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 aria-invalid:aria-checked:border-brand dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
 		className
 	)}
 	bind:checked

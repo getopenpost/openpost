@@ -96,16 +96,17 @@ export function neutralColors(neutrals: ThemeNeutrals, appearance: ThemeScheme):
       ? ok(neutrals.surface, nc, nh)
       : "oklch(1 0 0)";
   const raised = dark ? ok(darkCanvas + 0.065, nc * 3, nh) : surface;
-  // Sunken fills and hover tints step down from the canvas so they read on every paper.
+  // Quiet fills and hover tints step down from paper. After dark there is no room below the
+  // canvas, so they step up instead, far enough to show on cards and dialogs too.
   const sunken = dark
-    ? ok(darkCanvas - 0.025, nc * 2.5, nh)
+    ? ok(darkCanvas + 0.09, nc * 3, nh)
     : ok(Math.min(neutrals.canvas, neutrals.surface ?? 1) - 0.03, nc * 1.5, nh);
   const ink = dark ? ok(0.94, nc, nh) : ok(0.2, nc * 4, nh);
   const mutedInk = dark ? ok(0.72, nc * 2.5, nh) : ok(0.5, nc * 5, nh);
   const border = dark ? ok(borderDark, nc * 3.5, nh) : ok(borderLight, nc * 2, nh);
   const fieldBorder = dark ? ok(fieldDark, nc * 3.5, nh) : ok(fieldLight, nc * 2.5, nh);
   const primary = dark ? ok(0.9, nc * 1.5, nh) : ok(0.24, nc * 5, nh);
-  const dangerFill = dark ? "oklch(0.35 0.1 25)" : "oklch(0.53 0.19 25)";
+  const danger = dark ? "oklch(0.66 0.19 25)" : "oklch(0.53 0.19 25)";
   const accent = BUILT_IN_COLORS.find((color) => color.id === DEFAULT_THEME_COLOR)!.schemes[
     appearance
   ];
@@ -136,11 +137,11 @@ export function neutralColors(neutrals: ThemeNeutrals, appearance: ThemeScheme):
     actionOrdinaryActive: dark
       ? ok(darkCanvas + 0.1, nc * 3, nh)
       : ok(Math.min(neutrals.canvas, neutrals.surface ?? 1) - 0.065, nc * 2, nh),
-    danger: dark ? "oklch(0.66 0.19 25)" : "oklch(0.53 0.19 25)",
+    danger,
     dangerInk: dark ? "oklch(0.12 0.01 50)" : "oklch(0.99 0 0)",
-    actionDestructive: `color-mix(in oklch, ${dangerFill} 12%, transparent)`,
-    actionDestructiveHover: `color-mix(in oklch, ${dangerFill} 20%, transparent)`,
-    actionDestructiveActive: `color-mix(in oklch, ${dangerFill} 28%, transparent)`,
+    actionDestructive: `color-mix(in oklch, ${danger} ${dark ? 16 : 12}%, transparent)`,
+    actionDestructiveHover: `color-mix(in oklch, ${danger} ${dark ? 21 : 20}%, transparent)`,
+    actionDestructiveActive: `color-mix(in oklch, ${danger} ${dark ? 26 : 28}%, transparent)`,
     actionDestructiveInk: dark ? "oklch(0.83 0.12 25)" : "oklch(0.43 0.18 25)",
     success: dark ? "oklch(0.27 0.05 155)" : "oklch(0.95 0.03 155)",
     successInk: dark ? "oklch(0.82 0.11 155)" : "oklch(0.37 0.09 155)",
@@ -148,7 +149,9 @@ export function neutralColors(neutrals: ThemeNeutrals, appearance: ThemeScheme):
     warningInk: dark ? "oklch(0.86 0.11 85)" : "oklch(0.42 0.09 75)",
     info: dark ? "oklch(0.27 0.05 255)" : "oklch(0.95 0.025 255)",
     infoInk: dark ? "oklch(0.83 0.1 255)" : "oklch(0.42 0.13 255)",
-    sidebar: dark ? sunken : ok(Math.min(neutrals.canvas, 0.975), nc * 1.5, nh),
+    sidebar: dark
+      ? ok(darkCanvas - 0.025, nc * 2.5, nh)
+      : ok(Math.min(neutrals.canvas, 0.975), nc * 1.5, nh),
     sidebarInk: ink,
     navigationHover: dark
       ? ok(darkCanvas + 0.06, nc * 3, nh)

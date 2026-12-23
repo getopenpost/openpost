@@ -25,7 +25,7 @@
 				quiet:
 					'disabled:bg-transparent bg-action-quiet text-action-quiet-foreground hover:bg-action-quiet-hover active:bg-action-quiet-active active:[transform:scale(0.97)] aria-expanded:bg-action-quiet-hover',
 				destructive:
-					'border-transparent bg-action-destructive text-action-destructive-foreground hover:bg-action-destructive-hover active:bg-action-destructive-active active:[transform:scale(0.97)] focus-visible:border-destructive focus-visible:ring-destructive/25',
+					'border-transparent bg-action-destructive text-action-destructive-foreground hover:bg-action-destructive-hover active:bg-action-destructive-active active:[transform:scale(0.97)] focus-visible:border-destructive focus-visible:ring-destructive/25 in-data-[slot=dialog-footer]:bg-destructive in-data-[slot=dialog-footer]:text-destructive-foreground in-data-[slot=dialog-footer]:hover:bg-destructive/90 in-data-[slot=dialog-footer]:active:bg-destructive/80 in-data-[slot=dialog-footer]:disabled:bg-disabled in-data-[slot=dialog-footer]:disabled:text-disabled-foreground',
 				link: 'text-action-link underline-offset-4 hover:text-action-link-hover hover:underline'
 			},
 			size: {

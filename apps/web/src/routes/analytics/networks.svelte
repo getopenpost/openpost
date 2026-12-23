@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Sparkline } from '@openpost/ui/components/dither';
-	import { measureColor, type AnalyticsMeasure } from '#lib/analytics-chart.ts';
+	import { measureColor, signedValue, type AnalyticsMeasure } from '#lib/analytics-chart.ts';
 	import type { components } from '#lib/api/types.js';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
@@ -42,6 +42,8 @@
 		if (item.platform === 'youtube') return { text: m.analytics_account_separate(), fix: false };
 		if (measure !== 'followers' && item.published === 0)
 			return { text: m.analytics_account_no_posts(), fix: false };
+		if (measure === 'followers' && item.followers != null)
+			return { text: m.analytics_followers_first(), fix: false };
 		if (item.status === 'pending') return { text: m.posts_not_measured(), fix: false };
 		return {
 			text: m.analytics_account_unreported({
@@ -55,12 +57,7 @@
 		performance
 			.map((item) => {
 				const series = item.platform === 'youtube' ? undefined : values.get(item.account_id);
-				const value =
-					measure === 'followers'
-						? (item.followers ?? null)
-						: series
-							? series.reduce((sum, entry) => sum + entry, 0)
-							: null;
+				const value = series ? series.reduce((sum, entry) => sum + entry, 0) : null;
 				return { item, series, value, ranked: item.platform !== 'youtube' && value !== null };
 			})
 			// Accounts without a comparable number come last instead of counting as zero.
@@ -73,7 +70,9 @@
 	 * Each line has its own scale, so a small network still shows its shape. Below 1% of the
 	 * busiest account's best day the scale stops shrinking, and a flat network looks flat.
 	 */
-	const floor = $derived(Math.max(1, ...[...values.values()].flat()) / 100);
+	const floor = $derived(Math.max(1, ...[...values.values()].flat().map(Math.abs)) / 100);
+	const format = (value: number) =>
+		measure === 'followers' ? signedValue(value, formatValue) : formatValue(value);
 	const name = (item: Schemas['AccountPerformance']) =>
 		formatSocialAccountName(item.username, item.platform) || getPlatformName(item.platform);
 </script>
@@ -111,11 +110,11 @@
 					{#if series && value !== null}
 						<Sparkline
 							data={series}
-							domain={[0, Math.max(1, floor, ...series)]}
+							domain={[Math.min(0, ...series), Math.max(1, floor, ...series)]}
 							label={name(item)}
 							height={28}
 							color={measureColor[measure]}
-							format={formatValue}
+							{format}
 							locale={getLocaleTag()}
 							dot={false}
 						/>
@@ -132,12 +131,10 @@
 						</span>
 					{/if}
 					<span class="value text-sm font-medium tabular-nums">
-						{value === null ? '-' : formatValue(value)}
-						{#if measure === 'followers' && item.follower_delta}
-							<span class="ms-1 text-xs font-normal text-muted-foreground"
-								>{item.follower_delta > 0 ? '+' : '−'}{formatValue(
-									Math.abs(item.follower_delta)
-								)}</span
+						{value === null ? '-' : format(value)}
+						{#if measure === 'followers' && item.followers != null}
+							<span class="block text-xs font-normal text-muted-foreground"
+								>{m.analytics_followers_now({ count: formatValue(item.followers) })}</span
 							>
 						{/if}
 					</span>

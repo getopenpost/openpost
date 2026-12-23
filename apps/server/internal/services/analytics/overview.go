@@ -55,6 +55,7 @@ type DailyBreakdownItem struct {
 	Platform      string `json:"platform"`
 	PublicationID string `json:"publication_id,omitempty"`
 	Value         int64  `json:"value"`
+	Since         string `json:"since,omitempty" doc:"Date of the reading this change starts from, when days without a reading lie between"`
 }
 
 type DailyBreakdownPoint struct {
@@ -89,6 +90,10 @@ type AccountOverview struct {
 	LastSyncedAt         time.Time                                   `json:"last_synced_at,omitempty"`
 	NextSyncAt           time.Time                                   `json:"next_sync_at,omitempty"`
 	Stale                bool                                        `json:"stale"`
+
+	// followerBaseline is the reading just before the range. Without one, the
+	// range's first reading has no known change.
+	followerBaseline *SeriesPoint
 }
 
 type ContentReference struct {
@@ -284,7 +289,13 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 		return Overview{}, err
 	}
 
-	result.Accounts = s.buildAccountOverviews(activeAccounts, stateByID, history)
+	previousStart := start.Add(-end.Sub(start))
+	earlier, err := s.loadFollowerHistory(ctx, workspaceID, previousStart.AddDate(0, 0, -1), start, location)
+	if err != nil {
+		return Overview{}, err
+	}
+
+	result.Accounts = s.buildAccountOverviews(activeAccounts, stateByID, history, followerBaselines(earlier, start, location))
 	selectedAccounts := filterOverviewAccounts(result.Accounts, options.AccountIDs)
 	// YouTube API Services policies III.E.2 and III.E.4(h) restrict aggregation
 	// and derived metrics. Preserve provider values on their source rows only.
@@ -299,6 +310,7 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	if err != nil {
 		return Overview{}, err
 	}
+	result.PeriodTotals.Followers = followerPeriodTotal(comparableAccounts, earlier, previousStart, location)
 	allContent, err := s.loadManagedContent(ctx, workspaceID, start, end, options.AccountIDs, accountByID, now)
 	if err != nil {
 		return Overview{}, err
@@ -518,6 +530,7 @@ func (s *Service) buildAccountOverviews(
 	accounts []models.SocialAccount,
 	stateByID map[string]models.AnalyticsSyncState,
 	history map[string][]SeriesPoint,
+	baselines map[string]*SeriesPoint,
 ) []AccountOverview {
 	overviews := make([]AccountOverview, 0, len(accounts))
 	for _, account := range accounts {
@@ -525,7 +538,9 @@ func (s *Service) buildAccountOverviews(
 		if account.Platform == "youtube" {
 			overview.FollowerSeries = append(overview.FollowerSeries, history[account.ID]...)
 		} else {
-			overview.FollowerSeries, overview.FollowerDelta = followerSeriesDelta(history[account.ID])
+			overview.FollowerSeries = append(overview.FollowerSeries, history[account.ID]...)
+			overview.followerBaseline = baselines[account.ID]
+			overview.FollowerDelta = followerDelta(overview)
 		}
 		overviews = append(overviews, overview)
 	}
@@ -822,17 +837,6 @@ func combinedFollowerSeries(accounts []AccountOverview) []SeriesPoint {
 		}
 	}
 	return series
-}
-
-func followerSeriesDelta(points []SeriesPoint) ([]SeriesPoint, *int64) {
-	if points == nil {
-		points = []SeriesPoint{}
-	}
-	if len(points) < 2 {
-		return points, nil
-	}
-	delta := points[len(points)-1].Value - points[0].Value
-	return points, &delta
 }
 
 func decodeAnalyticsValues(raw string) platform.AnalyticsValues {

@@ -1,7 +1,7 @@
 <!-- Where the followers are. Shown only when there is more than one network to divide them between. -->
 <script lang="ts">
 	import { DonutChart, type DonutSlice } from '@openpost/ui/components/dither';
-	import type { audienceByNetwork } from '#lib/analytics-chart.ts';
+	import { signedValue, type audienceByNetwork } from '#lib/analytics-chart.ts';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
@@ -16,10 +16,11 @@
 	} = $props();
 
 	const slices = $derived(
-		networks.map(({ platform, label, color, followers, accounts }) => ({
+		networks.map(({ platform, label, color, followers, gained, accounts }) => ({
 			key: platform || 'other',
 			platform,
 			accounts,
+			gained,
 			label,
 			color,
 			value: followers
@@ -51,6 +52,9 @@
 					<span class="truncate">{slice.label}</span>
 					{#if slice.accounts > 1}<span class="shrink-0 text-xs text-muted-foreground"
 							>{m.analytics_account_total({ count: slice.accounts })}</span
+						>{/if}
+					{#if slice.gained}<span class="shrink-0 text-xs text-muted-foreground tabular-nums"
+							>{signedValue(slice.gained, formatValue)}</span
 						>{/if}
 				</span>
 			{/snippet}

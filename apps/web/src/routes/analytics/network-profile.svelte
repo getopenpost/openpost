@@ -5,6 +5,7 @@
 		comparableAxes,
 		profileAxes,
 		profileShares,
+		signedValue,
 		type NetworkProfile,
 		type ProfileAxis
 	} from '#lib/analytics-chart.ts';
@@ -32,8 +33,8 @@
 		visibility: m.analytics_views,
 		engagement: m.analytics_summary_engagement,
 		rate: m.analytics_engagement_rate,
-		growth: m.analytics_follower_growth,
-		followers: m.analytics_summary_followers
+		gained: m.analytics_followers_gained,
+		growth: m.analytics_follower_growth
 	} satisfies Record<ProfileAxis, () => string>;
 
 	let picked = $state<string[]>([]);
@@ -54,10 +55,8 @@
 	function text(network: NetworkProfile, axis: ProfileAxis) {
 		const value = network[axis] ?? 0;
 		if (axis === 'rate') return percent.format(value);
-		if (axis !== 'growth') return formatValue(value);
-		const gained = network.gained ?? 0;
-		const sign = gained > 0 ? '+' : gained < 0 ? '−' : '';
-		return `${sign}${formatValue(Math.abs(gained))} · ${percent.format(value)}`;
+		if (axis === 'growth') return signedValue(value, (size) => percent.format(size));
+		return axis === 'gained' ? signedValue(value, formatValue) : formatValue(value);
 	}
 	const series = $derived.by(() => {
 		const shares = profileShares(chosen, axes.shared);

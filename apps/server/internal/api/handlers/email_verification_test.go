@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/services/emailverification"
 	"github.com/openpost/backend/internal/services/passwordmail"
 	"github.com/openpost/backend/internal/services/sessions"
+	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
@@ -43,6 +44,8 @@ func TestEmailRegistrationRequiresCodeBeforeIssuingSession(t *testing.T) {
 	handler := NewAuthHandler(db, authService, nil, nil, nil, false)
 	handler.SetSessionService(sessions.NewService(db))
 	handler.SetEmailVerification(verification, sender, true)
+	recorder := &telemetry.MemoryRecorder{}
+	handler.SetTelemetry(recorder)
 
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
@@ -97,4 +100,10 @@ func TestEmailRegistrationRequiresCodeBeforeIssuingSession(t *testing.T) {
 		"code":         sender.verificationMessages[0].Code,
 	}, "")
 	require.Equal(t, http.StatusBadRequest, replay.Code, replay.Body.String())
+	steps := make([]string, 0, len(recorder.Events))
+	for _, event := range recorder.Events {
+		require.Equal(t, authenticated.Body.User.ID, event.DistinctID)
+		steps = append(steps, event.Name)
+	}
+	require.Equal(t, []string{telemetry.EventSignupCompleted, telemetry.EventEmailVerified}, steps)
 }

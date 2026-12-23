@@ -131,3 +131,18 @@ func TestTelemetryObserverCapturesHuma500(t *testing.T) {
 	require.Contains(t, string(payload), `"http_method":"GET"`)
 	require.Len(t, recorder.Exceptions, 1, "PostHog must also observe unexpected API 500 responses")
 }
+
+func TestRequestsAProgramRepeatsAreNotCountedAsWrites(t *testing.T) {
+	recorder := &telemetry.MemoryRecorder{}
+	e := echo.New()
+	for _, route := range []string{"/api/v1/diagnostics/ingest", "/api/v1/cli/auth/poll", "/api/v1/publications"} {
+		e.POST(route, func(c echo.Context) error {
+			err := c.NoContent(http.StatusOK)
+			captureAPIMutation(recorder, c)
+			return err
+		})
+		e.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodPost, route, nil))
+	}
+	require.Len(t, recorder.Events, 1)
+	require.Equal(t, "/api/v1/publications", recorder.Events[0].Properties["route"])
+}

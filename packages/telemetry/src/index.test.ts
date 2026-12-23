@@ -9,7 +9,12 @@ import {
 } from "./index";
 
 type Properties = Record<string, unknown>;
-type SDKEvent = { event: string; properties: Properties };
+type SDKEvent = {
+  event: string;
+  properties: Properties;
+  $set?: Properties;
+  $set_once?: Properties;
+};
 
 function fakeSDK() {
   return {
@@ -22,6 +27,7 @@ function fakeSDK() {
     opt_out_capturing: vi.fn(),
     get_distinct_id: vi.fn(() => "browser-user-1"),
     get_session_id: vi.fn(() => "session-1"),
+    get_property: vi.fn<(name: string) => unknown>(),
   };
 }
 
@@ -127,10 +133,7 @@ describe("BrowserTelemetry", () => {
     const { sdk, subject, finish } = loadingTelemetry();
     subject.configure(configuredApp);
     subject.identify("actor-a");
-    subject.capture("publication publish requested", {
-      account_count: 1,
-      is_thread: false,
-    });
+    subject.capture("media uploaded", { count: 1, source: "upload" });
     subject.captureException(new Error("actor-a failure"));
     subject.resetIdentity();
     subject.identify("actor-b");
@@ -458,6 +461,12 @@ describe("BrowserTelemetry", () => {
       billing_period: "monthly",
       plan_id: "private draft",
     });
+    subject.capture("billing checkout failed", {
+      billing_period: "monthly",
+      plan_id: "founder",
+      // SAFETY: Paddle's own words must not get through where a kind is expected.
+      error_kind: "Card ending 4242 was declined" as "payment_declined",
+    });
     expect(sdk.capture).not.toHaveBeenCalled();
     subject.capture("growth recommendation shown", { ...recommendation });
     expect(sdk.capture.mock.calls).toEqual([["growth recommendation shown", recommendation]]);
@@ -678,6 +687,44 @@ describe("BrowserTelemetry", () => {
     });
   });
 
+  it("cleans the person properties the SDK sends beside the event", () => {
+    vi.stubGlobal("window", {
+      location: { origin: "https://app.openpo.st", pathname: "/onboarding" },
+    });
+    const { sdk } = configuredTelemetry();
+    const identify = (firstVisit: string) =>
+      settings(sdk).before_send({
+        event: "$identify",
+        properties: { distinct_id: "user-1" },
+        $set: { $internal_or_test_user: false },
+        $set_once: {
+          $initial_current_url: firstVisit,
+          $initial_pathname: new URL(firstVisit).pathname,
+          $initial_referrer: "https://www.google.com/search?q=private",
+          $initial_referring_domain: "www.google.com",
+          $initial_utm_source: "newsletter",
+          $initial_gclid: "ad-click-id",
+        },
+      });
+
+    const fromApp = identify(
+      "https://app.openpo.st/verify-email?challenge=secret-id&email=person%40example.com",
+    );
+    expect(fromApp?.$set).toEqual({ $internal_or_test_user: false });
+    expect(fromApp?.$set_once).toEqual({
+      $initial_current_url: "https://app.openpo.st/unknown",
+      $initial_pathname: "/unknown",
+      $initial_referrer: "https://www.google.com",
+      $initial_referring_domain: "www.google.com",
+      $initial_utm_source: "newsletter",
+    });
+
+    // The public page that brought someone here is worth keeping, without its query.
+    expect(identify("https://openpo.st/pricing?ref=person%40example.com")?.$set_once).toMatchObject(
+      { $initial_current_url: "https://openpo.st/pricing", $initial_pathname: "/pricing" },
+    );
+  });
+
   it("passes click identifiers to the SDK property denylist", () => {
     const { sdk } = configuredTelemetry();
     expect(settings(sdk).property_denylist).toEqual(expect.arrayContaining(clickIDs));
@@ -732,6 +779,24 @@ describe("installGlobalErrorCapture", () => {
     dispatch("Unhandled canvas failure");
     expect(globalSDK.captureException).toHaveBeenCalledOnce();
     expect(globalSDK.captureException.mock.calls[0]?.[0].message).toBe("Unhandled canvas failure");
+  });
+});
+
+describe("anonymous identity", () => {
+  it("keeps the visitor from the public site until somebody signs out", () => {
+    const { sdk, subject } = configuredTelemetry();
+    sdk.get_property.mockReturnValue("anonymous");
+    subject.resetIdentity();
+    expect(sdk.reset).not.toHaveBeenCalled();
+
+    subject.identify("user-1");
+    subject.resetIdentity();
+    expect(sdk.reset).toHaveBeenCalledOnce();
+
+    // A session that ended while this page was closed left its user behind.
+    sdk.get_property.mockReturnValue("identified");
+    subject.resetIdentity();
+    expect(sdk.reset).toHaveBeenCalledTimes(2);
   });
 });
 

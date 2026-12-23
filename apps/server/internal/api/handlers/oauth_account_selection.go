@@ -19,7 +19,6 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	account_saver "github.com/openpost/backend/internal/services/account_saver"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
-	"github.com/openpost/backend/internal/telemetry"
 	"github.com/uptrace/bun"
 )
 
@@ -40,31 +39,31 @@ func (h *OAuthHandler) saveAccountSelectionAndRedirect(
 	selector platform.AccountSelectionAdapter,
 ) (*huma.StreamResponse, error) {
 	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelConnect); err != nil {
-		return h.redirectWithOAuthFailure(platformName, "workspace_access_denied", err, workspaceID)
+		return h.redirectWithOAuthFailure(ctx, platformName, "workspace_access_denied", err, workspaceID)
 	}
 	if err := h.requireProviderConnectionCompletion(
 		ctx, platformName, instanceURL, executionIntent, userID,
 	); err != nil {
-		return h.redirectWithOAuthFailure(platformName, "connection_unavailable", err, workspaceID)
+		return h.redirectWithOAuthFailure(ctx, platformName, "connection_unavailable", err, workspaceID)
 	}
 
 	options, err := selector.ListAccountSelections(ctx, tokenResp)
 	if err != nil {
 		if errors.Is(err, platform.ErrNoFacebookPages) {
-			return h.redirectWithOAuthFailure(platformName, oauthFailureReasonFacebookNoPages, err, workspaceID)
+			return h.redirectWithOAuthFailure(ctx, platformName, oauthFailureReasonFacebookNoPages, err, workspaceID)
 		}
 		if errors.Is(err, platform.ErrNoInstagramProfessionalAccount) {
-			return h.redirectWithOAuthFailure(platformName, oauthFailureReasonInstagramNoPageLinkedAccount, err, workspaceID)
+			return h.redirectWithOAuthFailure(ctx, platformName, oauthFailureReasonInstagramNoPageLinkedAccount, err, workspaceID)
 		}
-		return h.redirectWithOAuthFailure(platformName, "account_selection_failed", err, workspaceID)
+		return h.redirectWithOAuthFailure(ctx, platformName, "account_selection_failed", err, workspaceID)
 	}
 	if len(options) == 0 {
-		return h.redirectWithOAuthFailure(platformName, "account_selection_failed", nil, workspaceID)
+		return h.redirectWithOAuthFailure(ctx, platformName, "account_selection_failed", nil, workspaceID)
 	}
 	if err := h.requireProviderConnectionCompletion(
 		ctx, platformName, instanceURL, executionIntent, userID,
 	); err != nil {
-		return h.redirectWithOAuthFailure(platformName, "connection_unavailable", err, workspaceID)
+		return h.redirectWithOAuthFailure(ctx, platformName, "connection_unavailable", err, workspaceID)
 	}
 
 	pending, err := h.createPendingAccountSelection(
@@ -72,7 +71,7 @@ func (h *OAuthHandler) saveAccountSelectionAndRedirect(
 		executionIntent, tokenResp, options,
 	)
 	if err != nil {
-		return h.redirectWithOAuthFailure(platformName, "account_save_failed", err, workspaceID)
+		return h.redirectWithOAuthFailure(ctx, platformName, "account_save_failed", err, workspaceID)
 	}
 
 	log.Printf("[Callback] Pending account selection created: ID=%s platform=%s", pending.ID, platformName)
@@ -359,23 +358,6 @@ func (h *OAuthHandler) persistAccountSelection(ctx context.Context, userID strin
 		AccountIDs:        accountIDs,
 		OpenFreshComposer: firstConnection,
 	}}, nil
-}
-
-func (h *OAuthHandler) captureDestinationConnected(
-	ctx context.Context,
-	userID, workspaceID, platformName string,
-	accountCount int,
-	firstConnection bool,
-) {
-	if !firstConnection || h.telemetry == nil {
-		return
-	}
-	if err := h.telemetry.Capture(ctx, telemetry.Event{
-		Name: telemetry.EventDestinationConnected, DistinctID: userID, WorkspaceID: workspaceID,
-		Properties: map[string]any{"platform": platformName, "account_count": accountCount},
-	}); err != nil {
-		log.Printf("Failed to enqueue destination connection telemetry: %v", err)
-	}
 }
 
 func (h *OAuthHandler) reservePendingAccountSelection(ctx context.Context, selectionID string) error {

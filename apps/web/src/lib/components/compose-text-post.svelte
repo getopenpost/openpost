@@ -70,7 +70,6 @@
 		writeUnsavedDraft,
 		type UnsavedDraft
 	} from '#lib/composer/unsaved-draft-storage.ts';
-	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { page } from '$app/state';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -4260,17 +4259,6 @@
 					)
 				: [];
 
-			if (publishNow) {
-				captureTelemetryEvent('publication publish requested', {
-					account_count: selectedAccountIds.length,
-					is_thread: isThread
-				});
-			} else {
-				captureTelemetryEvent('publication schedule requested', {
-					account_count: selectedAccountIds.length,
-					is_thread: isThread
-				});
-			}
 			deliveryScheduledAt = publishNow ? '' : (scheduledAt ?? '');
 			// A published post is only a success once the networks say so.
 			if (publishNow) departures.follow(deliveryPublicationID);

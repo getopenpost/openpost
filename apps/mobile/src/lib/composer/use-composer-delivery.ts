@@ -10,7 +10,6 @@ import {
   requireCurrentQueryActor,
   requireCurrentQuerySession,
 } from "@/lib/query-session";
-import { nativeTelemetry } from "@/lib/telemetry";
 import { httpError, type PersistComposer } from "./persist-composer";
 import { workspaceScopeIsCurrent, type EditorMutationScope } from "./scope";
 import type { ComposerDraft } from "./use-composer-draft";
@@ -76,7 +75,7 @@ export function useComposerDelivery({
     scope: EditorMutationScope,
     requestApi: Api,
   ) {
-    const { snapshot, scheduledAt, markEditorDirty, setScheduledAt } = draft;
+    const { scheduledAt, markEditorDirty, setScheduledAt } = draft;
     if (action === "schedule" && !scheduledAt) throw new Error("Pick a time first");
     let slot: Date | undefined;
     if (action === "queue") {
@@ -89,15 +88,6 @@ export function useComposerDelivery({
     }
     const { publication, mediaIds } = await persist(scope, requestApi, slot);
     await readiness.requireDeliveryReadiness(scope, requestApi, mediaIds, publication);
-    if (action !== "queue") {
-      nativeTelemetry.capture(
-        action === "publish" ? "publication publish requested" : "publication schedule requested",
-        {
-          account_count: snapshot.renditions?.length ?? 0,
-          is_thread: (snapshot.segments?.length ?? 0) > 1,
-        },
-      );
-    }
     const { error, response } = await requestApi.POST(
       action === "publish" ? "/publications/{id}/publish-now" : "/publications/{id}/schedule",
       {

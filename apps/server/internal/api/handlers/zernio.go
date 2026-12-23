@@ -124,17 +124,22 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 		func(ctx context.Context, in *ZernioConnectInput) (*ZernioConnectOutput, error) {
 			launch, err := service.Start(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), in.Body.WorkspaceID, in.Body.Platform, in.Body.LoginMethod, h.frontendURL)
 			if err != nil {
+				h.captureZernioFailure(ctx, in.Body.WorkspaceID, in.Body.Platform, err)
 				return nil, zernioError(err)
 			}
 			return &ZernioConnectOutput{NoStore: "no-store", Body: ZernioConnectOutputBody(launch)}, nil
 		})
 	huma.Register(api, operation("complete-zernio", http.MethodPost, "/complete", "Verify the result of a Zernio sign-in", memberConnectionAccess),
 		func(ctx context.Context, in *ZernioCompleteInput) (*ExchangeCodeOutput, error) {
-			accounts, err := service.Complete(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), in.Body.State)
+			actor := workspaceActor(ctx, middleware.GetUserID(ctx))
+			accounts, err := service.Complete(ctx, actor, in.Body.State)
 			if err != nil {
+				if workspaceID, network := service.Attempt(ctx, actor, in.Body.State); network != "" {
+					h.captureZernioFailure(ctx, workspaceID, network, err)
+				}
 				return nil, zernioError(err)
 			}
-			return &ExchangeCodeOutput{Body: h.normalizedAccountConnectionResponse(accounts[0].WorkspaceID, accounts, accounts[0].ClaimedFirst)}, nil
+			return &ExchangeCodeOutput{Body: h.accountsConnected(ctx, accounts[0].WorkspaceID, accounts)}, nil
 		})
 }
 

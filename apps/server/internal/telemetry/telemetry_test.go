@@ -4,9 +4,20 @@ import (
 	"context"
 	"testing"
 
+	"github.com/openpost/backend/internal/capabilities"
 	posthog "github.com/posthog/posthog-go"
 	"github.com/stretchr/testify/require"
 )
+
+func TestTelemetryAcceptsEveryCatalogueNetwork(t *testing.T) {
+	require.NotEmpty(t, capabilities.All())
+	for _, capability := range capabilities.All() {
+		require.NoError(t, ValidateEvent(Event{
+			Name:       EventDestinationConnected,
+			Properties: map[string]any{"platform": capability.Provider, "account_count": 1, "first_connection": true},
+		}), capability.Provider)
+	}
+}
 
 func TestTelemetryRejectsUnknownProvidersAndSensitiveValues(t *testing.T) {
 	recorder := &MemoryRecorder{}
@@ -88,9 +99,9 @@ func TestTelemetryContractRejectsSensitiveAllowedValues(t *testing.T) {
 		},
 	}))
 	for name, event := range map[string]Event{
-		"authored content":        {Name: EventPlanConfirmed, Properties: map[string]any{"plan_id": "private draft", "billing_period": "monthly"}},
+		"authored content":        {Name: EventTrialStarted, Properties: map[string]any{"plan_id": "private draft", "billing_period": "monthly"}},
 		"identity":                {Name: EventDestinationConnected, Properties: map[string]any{"platform": "person@example.com", "account_count": 1}},
-		"token":                   {Name: EventPlanConfirmed, Properties: map[string]any{"plan_id": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.signature", "billing_period": "monthly"}},
+		"token":                   {Name: EventTrialStarted, Properties: map[string]any{"plan_id": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.signature", "billing_period": "monthly"}},
 		"raw provider identifier": {Name: EventDestinationConnected, Properties: map[string]any{"platform": "provider-user-123", "account_count": 1}},
 	} {
 		t.Run(name, func(t *testing.T) {

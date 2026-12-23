@@ -27,10 +27,16 @@ const (
 	EventWorkflowRunFinished           = "workflow run finished"
 	EventHostedWaitlistJoined          = "hosted waitlist joined"
 	EventSignupCompleted               = "signup completed"
-	EventPlanConfirmed                 = "plan confirmed"
+	EventEmailVerified                 = "email verified"
 	EventWorkspaceCreated              = "workspace created"
-	EventCheckoutCompleted             = "checkout completed"
+	EventTrialStarted                  = "trial started"
+	EventSubscriptionStarted           = "subscription started"
+	EventSubscriptionPlanChanged       = "subscription plan changed"
+	EventSubscriptionPastDue           = "subscription past due"
+	EventSubscriptionCancelRequested   = "subscription cancellation requested"
+	EventSubscriptionCanceled          = "subscription canceled"
 	EventDestinationConnected          = "destination connected"
+	EventDestinationConnectionFailed   = "destination connection failed"
 	EventFirstCompositionStarted       = "first composition started"
 	EventWorkspaceActivated            = "workspace activated"
 	EventGrowthRefreshRequested        = "growth refresh requested"
@@ -54,10 +60,16 @@ var eventPropertyAllowlists = map[string]map[string]struct{}{
 	EventWorkflowRunFinished:           propertySet("workflow_id", "run_id", "mode", "outcome", "step_count"),
 	EventHostedWaitlistJoined:          propertySet(),
 	EventSignupCompleted:               propertySet(),
-	EventPlanConfirmed:                 propertySet("plan_id", "billing_period"),
+	EventEmailVerified:                 propertySet(),
 	EventWorkspaceCreated:              propertySet(),
-	EventCheckoutCompleted:             propertySet("plan_id", "billing_period"),
-	EventDestinationConnected:          propertySet("platform", "account_count"),
+	EventTrialStarted:                  propertySet("plan_id", "billing_period"),
+	EventSubscriptionStarted:           propertySet("plan_id", "billing_period", "after_trial"),
+	EventSubscriptionPlanChanged:       propertySet("plan_id", "billing_period", "previous_plan_id", "previous_billing_period"),
+	EventSubscriptionPastDue:           propertySet("plan_id", "billing_period"),
+	EventSubscriptionCancelRequested:   propertySet("plan_id", "billing_period", "during_trial"),
+	EventSubscriptionCanceled:          propertySet("plan_id", "billing_period", "during_trial"),
+	EventDestinationConnected:          propertySet("platform", "account_count", "first_connection"),
+	EventDestinationConnectionFailed:   propertySet("platform", "reason"),
 	EventFirstCompositionStarted:       propertySet("signal"),
 	EventWorkspaceActivated:            propertySet(),
 	EventGrowthRefreshRequested:        propertySet("platform"),
@@ -69,23 +81,34 @@ var eventPropertyAllowlists = map[string]map[string]struct{}{
 }
 
 // eventPropertyValues constrains low-cardinality analytics properties to
-// their known value sets. The platform set must stay in parity with the
-// canonical public-provider catalogue (see the parity test); reddit is not
-// a supported provider and must stay rejected.
+// their known value sets. The platform set must cover every network in the
+// capability catalogue, or that network's events are rejected.
 var eventPropertyValues = map[string]map[string]struct{}{
-	"response_class":      propertySet("2xx", "3xx", "4xx", "5xx"),
-	"mode":                propertySet("live", "preview", "test"),
-	"outcome":             propertySet("succeeded", "failed"),
-	"signal":              propertySet("text", "media", "content_mode"),
-	"plan_id":             propertySet("founder", "team", "agency"),
-	"billing_period":      propertySet("monthly", "annual"),
-	"provider":            propertySet("paddle"),
-	"mutual_count_bucket": propertySet("0", "1", "2-3", "4-6", "7+"),
-	"rank_bucket":         propertySet("1-3", "4-6", "7-10", "11+"),
+	"response_class":          propertySet("2xx", "3xx", "4xx", "5xx"),
+	"mode":                    propertySet("live", "preview", "test"),
+	"outcome":                 propertySet("succeeded", "failed"),
+	"signal":                  propertySet("text", "media", "content_mode"),
+	"plan_id":                 propertySet("founder", "team", "agency"),
+	"previous_plan_id":        propertySet("founder", "team", "agency"),
+	"billing_period":          propertySet("monthly", "annual"),
+	"previous_billing_period": propertySet("monthly", "annual"),
+	"provider":                propertySet("paddle"),
+	"mutual_count_bucket":     propertySet("0", "1", "2-3", "4-6", "7+"),
+	"rank_bucket":             propertySet("1-3", "4-6", "7-10", "11+"),
+	// Why connecting an account failed. The reasons are the ones the account
+	// page explains, plus those of sign-ins that never leave OpenPost.
+	"reason": propertySet(
+		"account_limit", "account_save_failed", "account_selection_failed", "authorization_failed",
+		"cancelled", "connection_unavailable", "connection_unverified", "facebook_no_pages",
+		"identity_mismatch", "instagram_no_page_linked_account", "invalid_state", "login_failed",
+		"missing_code", "other", "plan_required", "profile_fetch_failed", "provider_unavailable",
+		"session_mismatch", "token_exchange_failed", "workspace_access_denied",
+		"youtube_channel_suspended", "youtube_no_channel",
+	),
 	"platform": propertySet(
-		"bluesky", "devnull", "discord", "facebook", "instagram", "lemmy", "linkedin",
-		"mastodon", "peertube", "piefed", "pinterest", "pixelfed", "telegram",
-		"threads", "tiktok", "x", "youtube",
+		"bluesky", "devnull", "discord", "facebook", "googlebusiness", "instagram", "lemmy",
+		"linkedin", "mastodon", "peertube", "piefed", "pinterest", "pixelfed", "slack",
+		"snapchat", "telegram", "threads", "tiktok", "whatsapp", "x", "youtube",
 	),
 }
 

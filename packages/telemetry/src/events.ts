@@ -24,14 +24,6 @@ export interface TelemetryEventMap {
     follows_viewer: boolean;
   };
   "signup started": Record<string, never>;
-  "publication publish requested": {
-    account_count: number;
-    is_thread: boolean;
-  };
-  "publication schedule requested": {
-    account_count: number;
-    is_thread: boolean;
-  };
   "media uploaded": {
     count: number;
     source: "upload" | "camera" | "stock_import";
@@ -41,6 +33,17 @@ export interface TelemetryEventMap {
   };
   "image design exported": { mode: string; pages: number };
   "billing checkout opened": { billing_period: string; plan_id: string };
+  "billing checkout payment submitted": { billing_period: string; plan_id: string };
+  "billing checkout failed": {
+    billing_period: string;
+    plan_id: string;
+    error_kind:
+      | "confirmation_delayed"
+      | "form_error"
+      | "load_failed"
+      | "payment_declined"
+      | "payment_error";
+  };
   "video project created": {
     source: "openpost_media" | "files" | "blank" | "recording" | "stock" | "unknown";
     editing_mode?: string;
@@ -83,12 +86,12 @@ export const eventPropertyAllowlists: Record<TelemetryEventName, readonly string
   ],
   "growth profile opened": ["platform", "rank_bucket", "mutual_count_bucket", "follows_viewer"],
   "signup started": [],
-  "publication publish requested": ["account_count", "is_thread"],
-  "publication schedule requested": ["account_count", "is_thread"],
   "media uploaded": ["count", "source"],
   "image design created": ["source"],
   "image design exported": ["mode", "pages"],
   "billing checkout opened": ["billing_period", "plan_id"],
+  "billing checkout payment submitted": ["billing_period", "plan_id"],
+  "billing checkout failed": ["billing_period", "plan_id", "error_kind"],
   "video project created": ["source", "editing_mode", "file_count", "storage"],
   "video export completed": ["format", "variant_count", "editor", "render_path"],
   "public editor opened": ["editor", "source"],
@@ -103,8 +106,24 @@ export const eventPropertyAllowlists: Record<TelemetryEventName, readonly string
   "docs code copied": ["language"],
   "docs page rated": ["helpful", "page"],
 };
-const planIDs = new Set(["founder", "team", "agency"]);
-const billingPeriods = new Set(["monthly", "annual"]);
+const checkoutChoice = {
+  plan_id: new Set(["founder", "team", "agency"]),
+  billing_period: new Set(["monthly", "annual"]),
+};
+const closedPropertyValues: Partial<Record<TelemetryEventName, Record<string, Set<string>>>> = {
+  "billing checkout opened": checkoutChoice,
+  "billing checkout payment submitted": checkoutChoice,
+  "billing checkout failed": {
+    ...checkoutChoice,
+    error_kind: new Set([
+      "confirmation_delayed",
+      "form_error",
+      "load_failed",
+      "payment_declined",
+      "payment_error",
+    ]),
+  },
+};
 
 export function allowlistedEventProperties(
   name: TelemetryEventName,
@@ -117,12 +136,8 @@ export function allowlistedEventProperties(
     return null;
   }
   if (Object.values(properties).some(containsSensitiveValue)) return null;
-  if (
-    name === "billing checkout opened" &&
-    (!planIDs.has(String(properties.plan_id)) ||
-      !billingPeriods.has(String(properties.billing_period)))
-  ) {
-    return null;
+  for (const [key, values] of Object.entries(closedPropertyValues[name] ?? {})) {
+    if (!values.has(String(properties[key]))) return null;
   }
   const result = Object.fromEntries(
     allowlist.filter((key) => properties[key] !== undefined).map((key) => [key, properties[key]]),

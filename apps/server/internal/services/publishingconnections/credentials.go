@@ -28,6 +28,7 @@ var (
 	ErrState      = errors.New("invalid or expired sign-in")
 	ErrPending    = errors.New("waiting for Zernio to confirm sign-in")
 	ErrLogin      = errors.New("not allowed to connect this network")
+	ErrPlan       = errors.New("this workspace needs a plan before it can connect accounts")
 	ErrDiscovery  = errors.New("could not verify Zernio access")
 )
 

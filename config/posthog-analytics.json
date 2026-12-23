@@ -1290,6 +1290,558 @@
         }
       },
       "id": 6516595
+    },
+    {
+      "name": "Visitor to account",
+      "description": "Site visitors who saw the sign-up page and created an account within 14 days. Pricing is optional, so people who skip it still count. Only people who allowed analytics can be followed from the site to the app, so read this as a rate, not as totals. Registration was closed until 23 December 2026.",
+      "dashboards": [1242370],
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "FunnelsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "$pageview",
+              "custom_name": "Visited the site",
+              "properties": [
+                {
+                  "type": "event",
+                  "key": "surface",
+                  "operator": "exact",
+                  "value": ["marketing"]
+                }
+              ]
+            },
+            {
+              "kind": "EventsNode",
+              "event": "$pageview",
+              "custom_name": "Looked at pricing",
+              "properties": [
+                {
+                  "type": "event",
+                  "key": "surface",
+                  "operator": "exact",
+                  "value": ["marketing"]
+                },
+                {
+                  "type": "event",
+                  "key": "path",
+                  "operator": "exact",
+                  "value": ["/pricing"]
+                }
+              ],
+              "optionalInFunnel": true
+            },
+            {
+              "kind": "EventsNode",
+              "event": "$pageview",
+              "custom_name": "Saw the sign-up page",
+              "properties": [
+                {
+                  "type": "event",
+                  "key": "surface",
+                  "operator": "exact",
+                  "value": ["app"]
+                },
+                {
+                  "type": "event",
+                  "key": "path",
+                  "operator": "exact",
+                  "value": ["/register"]
+                }
+              ]
+            },
+            {
+              "kind": "EventsNode",
+              "event": "signup completed",
+              "custom_name": "Created an account"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-90d"
+          },
+          "properties": [
+            {
+              "type": "event",
+              "key": "environment",
+              "operator": "exact",
+              "value": ["production"]
+            },
+            {
+              "type": "event",
+              "key": "openpost_smoke",
+              "operator": "is_not_set"
+            },
+            {
+              "type": "event",
+              "key": "$internal_or_test_user",
+              "operator": "is_not",
+              "value": [true]
+            }
+          ],
+          "filterTestAccounts": true,
+          "funnelsFilter": {
+            "funnelVizType": "steps",
+            "funnelOrderType": "ordered",
+            "funnelWindowInterval": 14,
+            "funnelWindowIntervalUnit": "day"
+          }
+        }
+      },
+      "id": 8539142
+    },
+    {
+      "name": "Where new accounts come from",
+      "description": "First outside source of each person who created an account: campaign source, else the site that linked to us. Direct means no source was given. Unknown means they did not allow analytics.",
+      "dashboards": [1242370],
+      "query": {
+        "kind": "DataTableNode",
+        "showDateRange": true,
+        "showPropertyFilter": true,
+        "showTestAccountFilters": true,
+        "source": {
+          "kind": "HogQLQuery",
+          "filters": {
+            "dateRange": {
+              "date_from": "-90d"
+            },
+            "properties": [
+              {
+                "type": "event",
+                "key": "environment",
+                "operator": "exact",
+                "value": ["production"]
+              },
+              {
+                "type": "event",
+                "key": "openpost_smoke",
+                "operator": "is_not_set"
+              },
+              {
+                "type": "event",
+                "key": "$internal_or_test_user",
+                "operator": "is_not",
+                "value": [true]
+              }
+            ],
+            "filterTestAccounts": true
+          },
+          "query": "SELECT multiIf(first_visit.known = 0, 'Unknown', coalesce(first_visit.source, '') = '', 'Direct', first_visit.source) AS source, uniq(signup.person_id) AS accounts\nFROM (SELECT DISTINCT person_id FROM events WHERE event = 'signup completed' AND {filters}) AS signup\nLEFT JOIN (\n SELECT person_id, 1 AS known, argMinIf(origin, timestamp, origin != '') AS source\n FROM (\n SELECT person_id, timestamp, multiIf(\n coalesce(toString(properties.utm_source), '') != '', toString(properties.utm_source),\n coalesce(toString(properties.$referring_domain), '') IN ('', '$direct', 'openpo.st', 'app.openpo.st', 'accounts.google.com'), '',\n toString(properties.$referring_domain)) AS origin\n FROM events WHERE event = '$pageview' AND timestamp > now() - INTERVAL 180 DAY\n ) GROUP BY person_id\n) AS first_visit ON signup.person_id = first_visit.person_id\nGROUP BY source ORDER BY accounts DESC"
+        }
+      },
+      "id": 8539143
+    },
+    {
+      "name": "Account to trial",
+      "description": "Server-confirmed steps within 14 days of creating an account. Confirming the email is optional here because people who sign up with Google skip it. Email and trial steps exist from the release that added them.",
+      "dashboards": [1242370],
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "FunnelsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "signup completed",
+              "custom_name": "Created an account"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "email verified",
+              "custom_name": "Confirmed the email",
+              "optionalInFunnel": true
+            },
+            {
+              "kind": "EventsNode",
+              "event": "workspace created",
+              "custom_name": "Named the workspace"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "billing checkout created",
+              "custom_name": "Reached the checkout"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "trial started",
+              "custom_name": "Started the trial"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-90d"
+          },
+          "properties": [
+            {
+              "type": "event",
+              "key": "environment",
+              "operator": "exact",
+              "value": ["production"]
+            },
+            {
+              "type": "event",
+              "key": "openpost_smoke",
+              "operator": "is_not_set"
+            },
+            {
+              "type": "event",
+              "key": "$internal_or_test_user",
+              "operator": "is_not",
+              "value": [true]
+            }
+          ],
+          "filterTestAccounts": true,
+          "funnelsFilter": {
+            "funnelVizType": "steps",
+            "funnelOrderType": "ordered",
+            "funnelWindowInterval": 14,
+            "funnelWindowIntervalUnit": "day"
+          }
+        }
+      },
+      "id": 8539144
+    },
+    {
+      "name": "What happens on the checkout page",
+      "description": "Card form shown, payments sent and what went wrong, by kind. From browsers that allowed analytics only, so compare the rows with each other and not with the trial count.",
+      "dashboards": [1242370],
+      "query": {
+        "kind": "DataTableNode",
+        "showDateRange": true,
+        "showPropertyFilter": true,
+        "showTestAccountFilters": true,
+        "source": {
+          "kind": "HogQLQuery",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            },
+            "properties": [
+              {
+                "type": "event",
+                "key": "environment",
+                "operator": "exact",
+                "value": ["production"]
+              },
+              {
+                "type": "event",
+                "key": "openpost_smoke",
+                "operator": "is_not_set"
+              },
+              {
+                "type": "event",
+                "key": "$internal_or_test_user",
+                "operator": "is_not",
+                "value": [true]
+              }
+            ],
+            "filterTestAccounts": true
+          },
+          "query": "SELECT multiIf(event = 'billing checkout opened', '1. Card form shown', event = 'billing checkout payment submitted', '2. Payment sent', concat('3. Failed: ', replaceAll(toString(properties.error_kind), '_', ' '))) AS step, uniq(person_id) AS people, count() AS times\nFROM events\nWHERE event IN ('billing checkout opened', 'billing checkout payment submitted', 'billing checkout failed') AND {filters}\nGROUP BY step ORDER BY step"
+        }
+      },
+      "id": 8539145
+    },
+    {
+      "name": "Activation",
+      "description": "New workspaces that connected a network and then published a post within 30 days, with the time each step took. Counted per workspace, so a teammate can take the next step.",
+      "dashboards": [1242370],
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "FunnelsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "workspace created",
+              "custom_name": "Named the workspace"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "destination connected",
+              "custom_name": "Connected a network"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "rendition published",
+              "custom_name": "Published a post"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-90d"
+          },
+          "properties": [
+            {
+              "type": "event",
+              "key": "environment",
+              "operator": "exact",
+              "value": ["production"]
+            },
+            {
+              "type": "event",
+              "key": "openpost_smoke",
+              "operator": "is_not_set"
+            },
+            {
+              "type": "event",
+              "key": "$internal_or_test_user",
+              "operator": "is_not",
+              "value": [true]
+            }
+          ],
+          "filterTestAccounts": true,
+          "funnelsFilter": {
+            "funnelVizType": "steps",
+            "funnelOrderType": "ordered",
+            "funnelWindowInterval": 30,
+            "funnelWindowIntervalUnit": "day",
+            "funnelAggregateByHogQL": "properties.workspace_id"
+          }
+        }
+      },
+      "id": 8539146
+    },
+    {
+      "name": "Trial to paid",
+      "description": "Trials that turned into a first payment. The trial lasts 14 days, so recent trials are still open.",
+      "dashboards": [1242370],
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "FunnelsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "trial started",
+              "custom_name": "Started the trial"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "subscription started",
+              "custom_name": "First payment"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-90d"
+          },
+          "properties": [
+            {
+              "type": "event",
+              "key": "environment",
+              "operator": "exact",
+              "value": ["production"]
+            },
+            {
+              "type": "event",
+              "key": "openpost_smoke",
+              "operator": "is_not_set"
+            },
+            {
+              "type": "event",
+              "key": "$internal_or_test_user",
+              "operator": "is_not",
+              "value": [true]
+            }
+          ],
+          "filterTestAccounts": true,
+          "funnelsFilter": {
+            "funnelVizType": "steps",
+            "funnelOrderType": "ordered",
+            "funnelWindowInterval": 30,
+            "funnelWindowIntervalUnit": "day"
+          }
+        }
+      },
+      "id": 8539147
+    },
+    {
+      "name": "Subscription changes by week",
+      "description": "Trials, first payments, plan changes, late payments and cancellations, as Paddle confirmed them.",
+      "dashboards": [1242370],
+      "query": {
+        "kind": "InsightVizNode",
+        "source": {
+          "kind": "TrendsQuery",
+          "series": [
+            {
+              "kind": "EventsNode",
+              "event": "trial started",
+              "custom_name": "Trial started",
+              "math": "total"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "subscription started",
+              "custom_name": "First payment",
+              "math": "total"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "subscription plan changed",
+              "custom_name": "Plan changed",
+              "math": "total"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "subscription past due",
+              "custom_name": "Payment late",
+              "math": "total"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "subscription cancellation requested",
+              "custom_name": "Asked to cancel",
+              "math": "total"
+            },
+            {
+              "kind": "EventsNode",
+              "event": "subscription canceled",
+              "custom_name": "Canceled",
+              "math": "total"
+            }
+          ],
+          "dateRange": {
+            "date_from": "-90d"
+          },
+          "interval": "week",
+          "properties": [
+            {
+              "type": "event",
+              "key": "environment",
+              "operator": "exact",
+              "value": ["production"]
+            },
+            {
+              "type": "event",
+              "key": "openpost_smoke",
+              "operator": "is_not_set"
+            },
+            {
+              "type": "event",
+              "key": "$internal_or_test_user",
+              "operator": "is_not",
+              "value": [true]
+            }
+          ],
+          "filterTestAccounts": true,
+          "trendsFilter": {
+            "display": "ActionsBar",
+            "showLegend": true
+          }
+        }
+      },
+      "id": 8539148
+    },
+    {
+      "name": "Weekly active workspaces",
+      "description": "Workspaces that scheduled or published a post, built a draft with AI or ran a workflow that week. Our own workspaces are in a separate column.",
+      "dashboards": [1242370],
+      "query": {
+        "kind": "DataTableNode",
+        "showDateRange": true,
+        "showPropertyFilter": true,
+        "showTestAccountFilters": true,
+        "source": {
+          "kind": "HogQLQuery",
+          "filters": {
+            "dateRange": {
+              "date_from": "-90d"
+            },
+            "properties": [
+              {
+                "type": "event",
+                "key": "environment",
+                "operator": "exact",
+                "value": ["production"]
+              },
+              {
+                "type": "event",
+                "key": "openpost_smoke",
+                "operator": "is_not_set"
+              }
+            ],
+            "filterTestAccounts": false
+          },
+          "query": "SELECT toStartOfWeek(timestamp, 1) AS week,\n uniqIf(properties.workspace_id, NOT ours) AS customer_workspaces,\n uniqIf(properties.publication_id, event = 'rendition published' AND NOT ours) AS customer_posts,\n uniqIf(properties.workspace_id, ours) AS our_workspaces,\n uniqIf(properties.publication_id, event = 'rendition published' AND ours) AS our_posts\nFROM (SELECT timestamp, event, properties, coalesce(person.properties.$internal_or_test_user, false) = true AS ours FROM events\n WHERE event IN ('publication queued', 'publication scheduled', 'rendition published', 'publication build queued', 'workflow run finished')\n AND properties.workspace_id IS NOT NULL AND {filters})\nGROUP BY week ORDER BY week DESC"
+        }
+      },
+      "id": 8539149
+    },
+    {
+      "name": "Failures by network",
+      "description": "Publishing and connection failures for each network with their kinds. Includes our own workspaces, because a broken network breaks for everybody. Connection failures exist from the release that added them.",
+      "dashboards": [1242370],
+      "query": {
+        "kind": "DataTableNode",
+        "showDateRange": true,
+        "showPropertyFilter": true,
+        "showTestAccountFilters": true,
+        "source": {
+          "kind": "HogQLQuery",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            },
+            "properties": [
+              {
+                "type": "event",
+                "key": "environment",
+                "operator": "exact",
+                "value": ["production"]
+              },
+              {
+                "type": "event",
+                "key": "openpost_smoke",
+                "operator": "is_not_set"
+              }
+            ],
+            "filterTestAccounts": false
+          },
+          "query": "SELECT properties.platform AS network,\n countIf(event = 'rendition published') AS published,\n countIf(event = 'rendition failed') AS publish_failures,\n arrayStringConcat(arraySort(groupUniqArrayIf(toString(properties.error_kind), event = 'rendition failed')), ', ') AS publish_reasons,\n countIf(event = 'destination connected') AS connected,\n countIf(event = 'destination connection failed') AS connection_failures,\n arrayStringConcat(arraySort(groupUniqArrayIf(toString(properties.reason), event = 'destination connection failed')), ', ') AS connection_reasons\nFROM events\nWHERE event IN ('rendition published', 'rendition failed', 'destination connected', 'destination connection failed') AND properties.platform != 'devnull' AND {filters}\nGROUP BY network ORDER BY publish_failures + connection_failures DESC, published DESC"
+        }
+      },
+      "id": 8539150
+    },
+    {
+      "name": "What people use",
+      "description": "People per feature. Pages count signed-in people who allowed analytics; the image and video editors also count visitors without an account. AI drafts, workflow runs and posts by where they came from (web, native, CLI, MCP, API) are complete.",
+      "dashboards": [1242370],
+      "query": {
+        "kind": "DataTableNode",
+        "showDateRange": true,
+        "showPropertyFilter": true,
+        "showTestAccountFilters": true,
+        "source": {
+          "kind": "HogQLQuery",
+          "filters": {
+            "dateRange": {
+              "date_from": "-30d"
+            },
+            "properties": [
+              {
+                "type": "event",
+                "key": "environment",
+                "operator": "exact",
+                "value": ["production"]
+              },
+              {
+                "type": "event",
+                "key": "openpost_smoke",
+                "operator": "is_not_set"
+              },
+              {
+                "type": "event",
+                "key": "$internal_or_test_user",
+                "operator": "is_not",
+                "value": [true]
+              }
+            ],
+            "filterTestAccounts": true
+          },
+          "query": "SELECT feature, uniq(person_id) AS people, count() AS uses\nFROM (\n SELECT person_id, multiIf(\n event = 'publication build queued', 'AI drafts',\n event = 'workflow run finished', 'Workflow runs',\n event IN ('publication queued', 'publication scheduled'), concat('Posts from ', coalesce(nullIf(toString(properties.client), ''), 'unknown')),\n startsWith(page, '/image-editor'), 'Image editor',\n startsWith(page, '/video-editor') OR startsWith(page, '/quick-cut'), 'Video editor',\n NOT signed_in, '',\n page IN ('/', '/compose'), 'Composer',\n startsWith(page, '/posts') OR startsWith(page, '/publications') OR startsWith(page, '/calendar'), 'Posts and calendar',\n startsWith(page, '/analytics/links'), 'Links',\n startsWith(page, '/analytics'), 'Analytics',\n startsWith(page, '/inbox'), 'Inbox',\n startsWith(page, '/workflows') OR startsWith(page, '/automations'), 'Workflows',\n startsWith(page, '/record'), 'Recorder',\n startsWith(page, '/media'), 'Media',\n startsWith(page, '/today'), 'Today',\n '') AS feature\n FROM (\n SELECT person_id, event, properties, toString(properties.path) AS page, properties.$is_identified = true AS signed_in FROM events\n WHERE (event IN ('publication build queued', 'workflow run finished', 'publication queued', 'publication scheduled') OR (event = '$pageview' AND properties.surface = 'app')) AND {filters}\n )\n)\nWHERE feature != ''\nGROUP BY feature ORDER BY people DESC, uses DESC"
+        }
+      },
+      "id": 8539151
     }
   ]
 }

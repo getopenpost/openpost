@@ -163,7 +163,6 @@ func TestConfirmFirstWorkspacePurchaseCreatesAndResumesOneBoundAttempt(t *testin
 	require.Equal(t, 1, workspaceCount)
 	require.Equal(t, 1, attemptCount)
 	require.Equal(t, []string{
-		telemetry.EventPlanConfirmed,
 		telemetry.EventWorkspaceCreated,
 		telemetry.EventBillingCheckoutCreated,
 	}, telemetryEventNames(srv.recorder.Events))

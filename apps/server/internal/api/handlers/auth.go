@@ -489,6 +489,17 @@ func (h *AuthHandler) captureSignupCompleted(ctx context.Context, userID string,
 	}
 }
 
+func (h *AuthHandler) captureEmailVerified(ctx context.Context, userID string) {
+	if h.telemetry == nil {
+		return
+	}
+	if err := h.telemetry.Capture(ctx, telemetry.Event{
+		Name: telemetry.EventEmailVerified, DistinctID: userID,
+	}); err != nil {
+		log.Printf("Failed to enqueue email verification telemetry: %v", err)
+	}
+}
+
 // checkRegistrationAdmission lets an invitee through and holds everyone else to
 // the waitlist and the purchase choice. An invitee joins someone else's
 // workspace, so neither applies. The transaction re-checks admission.

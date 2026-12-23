@@ -65,6 +65,7 @@ func (h *OAuthHandler) BlueskyLogin(api huma.API) {
 		if err != nil {
 			// Transport errors name internal hosts, so only the log carries the detail.
 			log.Printf("[BlueskyLogin] Session creation failed: %v", err)
+			h.captureDestinationConnectionFailed(ctx, "bluesky", "login_failed", input.Body.WorkspaceID)
 			return nil, huma.Error500InternalServerError("bluesky login failed")
 		}
 		if resolvedDID != "" && did != resolvedDID {
@@ -125,7 +126,7 @@ func (h *OAuthHandler) BlueskyLogin(api huma.API) {
 			return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
 		}
 
-		resp := h.normalizedAccountConnectionResponse(input.Body.WorkspaceID, []*models.SocialAccount{account}, account.ClaimedFirst)
+		resp := h.accountsConnected(ctx, input.Body.WorkspaceID, []*models.SocialAccount{account})
 		return &BlueskyLoginOutput{Body: resp}, nil
 	})
 }
@@ -204,7 +205,7 @@ func (h *OAuthHandler) DevNullLogin(api huma.API) {
 			log.Printf("[DevNullLogin] Failed to save account: %v", err)
 			return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
 		}
-		resp := h.normalizedAccountConnectionResponse(input.Body.WorkspaceID, []*models.SocialAccount{account}, account.ClaimedFirst)
+		resp := h.accountsConnected(ctx, input.Body.WorkspaceID, []*models.SocialAccount{account})
 		return &DevNullLoginOutput{Body: resp}, nil
 	})
 }
@@ -269,6 +270,7 @@ func (h *OAuthHandler) fediverseLogin(ctx context.Context, provider string, body
 	tokenResp, profile, err := fediverseInstanceLogin(ctx, adapter, strings.TrimSpace(body.Body.Username), body.Body.Password)
 	if err != nil {
 		log.Printf("[FediverseLogin] Login failed: provider=%s instance=%s error=%v", provider, instanceURL, err)
+		h.captureDestinationConnectionFailed(ctx, provider, "login_failed", body.Body.WorkspaceID)
 		return nil, huma.Error500InternalServerError(provider + " login failed")
 	}
 	if err := h.requireProviderConnectionCompletion(ctx, provider, instanceURL, string(intent), userID); err != nil {
@@ -296,7 +298,7 @@ func (h *OAuthHandler) fediverseLogin(ctx context.Context, provider string, body
 		log.Printf("[FediverseLogin] Failed to save account: %v", err)
 		return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
 	}
-	resp := h.normalizedAccountConnectionResponse(body.Body.WorkspaceID, []*models.SocialAccount{account}, account.ClaimedFirst)
+	resp := h.accountsConnected(ctx, body.Body.WorkspaceID, []*models.SocialAccount{account})
 	return &FediverseLoginOutput{Body: FediverseLoginResponse{AccountConnectionResponse: resp}}, nil
 }
 
@@ -386,7 +388,7 @@ func (h *OAuthHandler) saveSelectedPeerTubeChannel(
 		log.Printf("[FediverseLogin] Failed to save account: %v", err)
 		return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
 	}
-	resp := h.normalizedAccountConnectionResponse(workspaceID, []*models.SocialAccount{account}, account.ClaimedFirst)
+	resp := h.accountsConnected(ctx, workspaceID, []*models.SocialAccount{account})
 	return &FediverseLoginOutput{Body: FediverseLoginResponse{AccountConnectionResponse: resp}}, nil
 }
 
@@ -477,6 +479,7 @@ func (h *OAuthHandler) DiscordWebhookLogin(api huma.API) {
 		webhookURL := strings.TrimSpace(input.Body.WebhookURL)
 		profile, err := adapter.GetProfile(ctx, webhookURL)
 		if err != nil {
+			h.captureDestinationConnectionFailed(ctx, "discord", "login_failed", input.Body.WorkspaceID)
 			return nil, huma.Error400BadRequest(err.Error())
 		}
 		if err := h.requireProviderConnectionCompletion(
@@ -504,7 +507,7 @@ func (h *OAuthHandler) DiscordWebhookLogin(api huma.API) {
 			logAccountConnectionError("discord", "account_save_failed", err)
 			return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
 		}
-		resp := h.normalizedAccountConnectionResponse(input.Body.WorkspaceID, []*models.SocialAccount{account}, account.ClaimedFirst)
+		resp := h.accountsConnected(ctx, input.Body.WorkspaceID, []*models.SocialAccount{account})
 		return &DiscordWebhookLoginOutput{Body: resp}, nil
 	})
 }

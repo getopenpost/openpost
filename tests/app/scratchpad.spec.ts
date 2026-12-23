@@ -703,3 +703,48 @@ test("a note saves from another page without leaving it", async ({ page, request
   });
   expect((await list.json()).items).toMatchObject([{ text: "Thought of this in Media" }]);
 });
+
+test("the notice about finished ideas opens them on a device that never asked for them", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `ideas-notice-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Studio");
+  await authenticatePage(page, auth.token);
+  await page.route("**/api/v1/publication-opportunities/discover/run-7", (route) =>
+    route.fulfill({
+      json: {
+        id: "run-7",
+        workspace_id: workspace.id,
+        state: "ready",
+        revision: 2,
+        result: {
+          model: "test",
+          generated_at: "2026-12-23T20:00:00Z",
+          opportunities: [
+            {
+              id: "opportunity-1",
+              title: "The second chair",
+              why_it_fits: "Your own work",
+              why_now: "Any day",
+              hook: "The first chair took six months.",
+            },
+          ],
+        },
+        created_at: "2026-12-23T20:00:00Z",
+        updated_at: "2026-12-23T20:00:27Z",
+      },
+    }),
+  );
+  await page.goto("/ideate?ideas=run-7");
+  const ideas = page.getByRole("region", { name: "Suggested ideas" });
+  await expect(ideas).toContainText("The first chair took six months.");
+  await expect(page).toHaveURL(/\/ideate$/);
+  await page.reload();
+  await expect(ideas).toContainText("The second chair");
+  await ideas.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(ideas).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Add to Scratchpad" })).toBeVisible();
+  await expect(ideas).toHaveCount(0);
+});

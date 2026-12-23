@@ -105,7 +105,7 @@ func TestSlowRunTellsTheRequesterOnceItEnds(t *testing.T) {
 				}
 				return Outcome{Result: "ideas"}, tt.failure
 			}, "failed")
-			_, err := service.Create(ctx, actor, "ws-1", KindDiscovery, "", map[string]string{"focus": "tools"})
+			run, err := service.Create(ctx, actor, "ws-1", KindDiscovery, "", map[string]string{"focus": "tools"})
 			require.NoError(t, err)
 			var job models.Job
 			require.NoError(t, db.NewSelect().Model(&job).Where("type = ?", jobregistry.TypePlanningRun).Scan(ctx))
@@ -120,7 +120,7 @@ func TestSlowRunTellsTheRequesterOnceItEnds(t *testing.T) {
 			}
 
 			var titles []string
-			require.NoError(t, db.NewSelect().Model((*models.UserNotification)(nil)).Column("title").Where("user_id = 'user-1' AND href = '/ideate'").Scan(ctx, &titles))
+			require.NoError(t, db.NewSelect().Model((*models.UserNotification)(nil)).Column("title").Where("user_id = 'user-1' AND href = ?", "/ideate?ideas="+run.ID).Scan(ctx, &titles))
 			require.Equal(t, tt.want, titles)
 		})
 	}

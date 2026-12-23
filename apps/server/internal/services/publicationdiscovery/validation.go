@@ -37,14 +37,11 @@ const (
 	maxSignalAgeDays           = 30
 )
 
-// Discovery plans content for the same destinations as publishing. DevNull is
-// an operator test sink, not a content audience.
+// Discovery plans content for the same destinations as publishing.
 var nativePlatforms = func() map[string]struct{} {
 	platforms := make(map[string]struct{})
 	for _, capability := range capabilities.All() {
-		if capability.Provider != capabilities.ProviderDevNull {
-			platforms[capability.Provider] = struct{}{}
-		}
+		platforms[capability.Provider] = struct{}{}
 	}
 	return platforms
 }()

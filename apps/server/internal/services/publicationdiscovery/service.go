@@ -23,6 +23,10 @@ const (
 	webSearchMaxCharacters   = 1_200
 	// A page that has not answered by now is left out of the idea citing it.
 	defaultPageTimeout = 5 * time.Second
+
+	// The person's own ideas take a few seconds. Once they are in, the news gets
+	// until this long after the start, so nobody waits for a slow search.
+	defaultNewsTimeout = 16 * time.Second
 )
 
 type Config struct {
@@ -36,6 +40,7 @@ type Service struct {
 	model       string
 	timeout     time.Duration
 	pageTimeout time.Duration
+	newsTimeout time.Duration
 	now         func() time.Time
 	sources     sourcecontext.Loader
 }
@@ -60,6 +65,7 @@ func New(generator ai.Generator, config Config) (*Service, error) {
 		model:       model,
 		timeout:     timeout,
 		pageTimeout: defaultPageTimeout,
+		newsTimeout: defaultNewsTimeout,
 		now:         func() time.Time { return time.Now().UTC() },
 		sources:     config.SourceLoader,
 	}, nil
@@ -82,11 +88,7 @@ func (service *Service) Discover(ctx context.Context, input Input) (Result, erro
 
 	questions := service.questions(normalized.Limit)
 	for range maxAttempts {
-		var workers sync.WaitGroup
-		for _, question := range questions {
-			workers.Go(func() { service.ask(requestCtx, question, normalized, now) })
-		}
-		workers.Wait()
+		service.askAll(requestCtx, questions, normalized, now)
 		if err := requestCtx.Err(); err != nil {
 			return Result{}, err
 		}
@@ -100,6 +102,28 @@ func (service *Service) Discover(ctx context.Context, input Input) (Result, erro
 		}
 	}
 	return Result{}, invalidOutput("no opportunity could be verified")
+}
+
+// askAll asks every question side by side. Ideas that are already in hand end a
+// news search that runs late; without them the search keeps its full time.
+func (service *Service) askAll(ctx context.Context, questions []*question, input Input, now time.Time) {
+	newsCtx, stopNews := context.WithCancel(ctx)
+	defer stopNews()
+	late := time.Now().Add(service.newsTimeout)
+	var workers sync.WaitGroup
+	for _, question := range questions {
+		workers.Go(func() {
+			if question.webSearch {
+				service.ask(newsCtx, question, input, now)
+				return
+			}
+			service.ask(ctx, question, input, now)
+			if len(question.found) > 0 {
+				time.AfterFunc(time.Until(late), stopNews)
+			}
+		})
+	}
+	workers.Wait()
 }
 
 // question is one request for ideas and what came back from its last try.

@@ -61,6 +61,18 @@ const imperativeReadAllowlist = [
     reason: "current revision read immediately before Undo takes a post out of the queue",
   },
   {
+    file: "apps/web/src/lib/calendar/week-plan.svelte.ts",
+    endpoint: "/publications/{id}",
+    count: 1,
+    reason: "current revision read immediately before Undo takes a planned week back",
+  },
+  {
+    file: "apps/web/src/lib/calendar/slot-offers.svelte.ts",
+    endpoint: "/publications/{id}",
+    count: 1,
+    reason: "the draft just created from an idea, read once for the revision its new time needs",
+  },
+  {
     file: "apps/web/src/lib/server-connection.svelte.ts",
     endpoint: "/health",
     count: 1,

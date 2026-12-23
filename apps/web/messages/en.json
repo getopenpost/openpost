@@ -8874,5 +8874,17 @@
 	"notifications_someone": "Someone",
 	"compose_drop_new_post": "Drop to start a post",
 	"compose_drop_new_post_day": "Drop to start a post for {day}",
+	"onboarding_first_post_label": "Something you already wrote",
+	"onboarding_first_post_hint": "Optional. It becomes your first draft.",
+	"onboarding_first_post_placeholder": "Paste a post, an email or a note…",
+	"onboarding_timezone_note": "Posts are scheduled in {timezone} time. Change it in Settings.",
+	"first_steps_title": "Get your first post out",
+	"first_steps_schedule": "Schedule it",
+	"first_steps_done": "Done: {step}",
+	"posts_empty_title": "Your posts live here",
+	"posts_empty_body": "Drafts, what is scheduled and what went out.",
+	"engagement_empty_body": "Comments, mentions and reviews from your accounts arrive here.",
+	"messages_empty_body": "Private messages from your accounts arrive here.",
+	"analytics_empty_body": "See which posts worked, once an account is connected.",
 	"calendar_schedule_draft_failed": "Could not schedule this draft. Try again."
 }

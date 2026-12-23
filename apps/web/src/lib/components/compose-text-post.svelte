@@ -73,9 +73,10 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import { takeFirstPost } from '#lib/first-post.ts';
 	import { MediaQuery, SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { client, type SocialAccount, type Workspace } from '#lib/api/client.ts';
 	import { IsMobile } from '@openpost/ui/hooks/is-mobile.svelte';
+	import { client, type SocialAccount, type Workspace } from '#lib/api/client.ts';
 	import {
 		loadCapabilityCatalog,
 		loadWorkspaceAccounts,
@@ -2890,6 +2891,10 @@
 			await editorHandoff.restoreImageEditorReturn();
 			const dropped = initialPublication ? [] : ui.takePendingComposerFiles();
 			if (dropped.length) composerMedia.addFiles(dropped, 0);
+			if (!initialPublication && posts.length === 1 && !posts[0].content) {
+				const written = takeFirstPost(selectedWorkspaceId);
+				if (written) setEditorContent(0, written);
+			}
 			await ai.restoreActivePublicationBuild();
 		})();
 		return () => {

@@ -215,7 +215,7 @@ test.describe("analytics layout", () => {
   });
 });
 
-test("repurpose opens the composer even when Posts is the default landing page", async ({
+test("repurpose opens the composer even when Today is the default landing page", async ({
   page,
   request,
 }) => {

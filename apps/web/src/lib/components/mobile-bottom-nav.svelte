@@ -57,6 +57,8 @@
 				return 'analytics';
 			case 'communications':
 				return 'communications';
+			case 'today':
+				return 'home';
 			case 'publications':
 				return 'publications';
 			case 'review':
@@ -74,6 +76,8 @@
 				return m.sidebar_new();
 			case 'communications':
 				return m.common_inbox();
+			case 'today':
+				return m.common_today();
 			case 'publications':
 				return m.common_posts();
 			case 'review':

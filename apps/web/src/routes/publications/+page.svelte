@@ -8,7 +8,6 @@
 		activityPublicationsInfiniteQueryOptions,
 		activityPublicationsQueryOptions,
 		workspaceAccountsQueryOptions,
-		workspaceSetupQueryOptions,
 		type ActivityPublicationBucket
 	} from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
@@ -23,14 +22,11 @@
 	import PublicationViewSwitch from '#lib/components/publication-view-switch.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryAPI } from '#lib/query/api.ts';
-	import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
 	import { isPublicationListTab, publicationView } from '#lib/stores/publication-view.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { DraftSelection } from './draft-selection.svelte.ts';
 	import EmptyPicture from '#lib/components/empty-picture.svelte';
-	import FirstSteps from './first-steps.svelte';
-	import { FirstStepsMemory } from './first-steps.svelte.ts';
 	import FailedJobs from './failed-jobs.svelte';
 	import { GoingOut } from './going-out.svelte.ts';
 	import { PostCommands } from './post-commands.svelte.ts';
@@ -146,19 +142,6 @@
 	});
 	const accounts = $derived(accountsQuery.data ?? []);
 
-	const firstStepsMemory = new FirstStepsMemory();
-	const setupQuery = createQuery(() => {
-		const options = workspaceSetupQueryOptions(workspaceSettingsQueryAPI, workspaceId);
-		return firstStepsMemory.hidden(workspaceId) ? { ...options, enabled: false } : options;
-	});
-	const showFirstSteps = $derived(
-		Boolean(setupQuery.data?.visible) && commands.canEdit && !firstStepsMemory.hidden(workspaceId)
-	);
-	$effect(() => {
-		// A first post went out: the steps are over for good.
-		if (setupQuery.data?.activated) untrack(() => firstStepsMemory.hide(workspaceId));
-	});
-
 	// Posts opens on the remembered tab. When that one is empty it opens on the first tab with
 	// posts instead, so new work never looks lost. This is decided once per visit: the open
 	// tab never changes under someone because its last post moved on.
@@ -216,8 +199,7 @@
 		return last ? Date.parse(last.scheduled_at ?? '') || -Infinity : Infinity;
 	});
 
-	// The steps sit above the list, so wait for them instead of pushing the posts down later.
-	const initialLoading = $derived(landing || postsQuery.isPending || setupQuery.isLoading);
+	const initialLoading = $derived(landing || postsQuery.isPending);
 	const problem = $derived(
 		postsQuery.isError
 			? m.activity_failed_posts()
@@ -238,10 +220,6 @@
 
 	function startPost() {
 		if (ui.startNewPost()) void goto(resolve('/'));
-	}
-
-	async function scheduleFirstPost() {
-		if (!(await commands.planNewestDraft())) startPost();
 	}
 
 	function refresh() {
@@ -292,15 +270,6 @@
 		clearLabel={m.posts_clear_search()}
 		class="min-w-0 flex-1 sm:w-56"
 	/>
-{/snippet}
-{#snippet firstSteps()}
-	{#if setupQuery.data}
-		<FirstSteps
-			setup={setupQuery.data}
-			onhide={() => firstStepsMemory.hide(workspaceId)}
-			onschedule={() => void scheduleFirstPost()}
-		/>
-	{/if}
 {/snippet}
 
 {#snippet listTab(value: ActivityTab, label: string)}
@@ -393,16 +362,14 @@
 					themeIconRole="publications"
 					title={m.posts_empty_title()}
 					description={m.posts_empty_body()}
-					actionLabel={commands.canEdit && !showFirstSteps ? m.common_new_post() : undefined}
+					actionLabel={commands.canEdit ? m.common_new_post() : undefined}
 					onAction={startPost}
 				>
 					{#snippet picture()}<EmptyPicture of="posts" />{/snippet}
 				</EmptyState>
-				{#if showFirstSteps}{@render firstSteps()}{/if}
 			</div>
 			{#if activeTab === 'failed'}<FailedJobs {workspaceId} />{/if}
 		{:else if postsQuery.data}
-			{#if showFirstSteps && !searchTerm}{@render firstSteps()}{/if}
 			{#if searchTerm && posts.length > 0}
 				<p role="status" class="mb-1 text-xs text-muted-foreground">
 					{m.posts_results_count({ shown: posts.length, total })}

@@ -6,7 +6,7 @@
 		icon,
 		category,
 		size = 'md'
-	}: { icon: ThemeIconRole; category: NodeCategory; size?: 'sm' | 'md' | 'lg' } = $props();
+	}: { icon: ThemeIconRole; category: NodeCategory; size?: 'xs' | 'sm' | 'md' | 'lg' } = $props();
 	const colors = {
 		triggers: 'var(--chart-1)',
 		content: 'var(--chart-2)',
@@ -22,10 +22,12 @@
 		? 'size-10'
 		: size === 'sm'
 			? 'size-8'
-			: 'size-9'}"
+			: size === 'xs'
+				? 'size-6 rounded-md'
+				: 'size-9'}"
 	style:--node-color={colors[category]}
 >
-	<ThemeIcon role={icon} class={size === 'sm' ? 'size-4' : 'size-5'} />
+	<ThemeIcon role={icon} class={size === 'xs' ? 'size-3.5' : size === 'sm' ? 'size-4' : 'size-5'} />
 </span>
 
 <style>

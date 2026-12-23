@@ -6428,7 +6428,6 @@
 	"workflows_invalid_variable": "Esta variável não está disponível: {reference}",
 	"workflows_invalid_syntax": "Dentro das chavetas, separe o nome do passo e o campo com um ponto.",
 	"workflows_no_output": "Execute ou teste este nó para ver o resultado.",
-	"workflows_input_help": "Arraste um campo para uma caixa de texto ou escolha Inserir variável.",
 	"workflows_no_match": "Nenhum nó corresponde à pesquisa. Experimente outro termo.",
 	"workflows_flow_group": "Fluxo",
 	"workflows_data": "Dados",

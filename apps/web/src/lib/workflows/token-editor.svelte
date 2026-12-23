@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Tip } from '@openpost/ui/components/tooltip';
-	import { referenceTokens } from './reference-path';
-	import { onMount } from 'svelte';
+	import { referenceLabel, referenceTokens } from './reference-path';
+	import { onMount, untrack } from 'svelte';
 	import { EditorState, Compartment } from '@codemirror/state';
 	import {
 		EditorView,
@@ -9,6 +9,7 @@
 		WidgetType,
 		ViewPlugin,
 		MatchDecorator,
+		dropCursor,
 		keymap,
 		placeholder as editorPlaceholder
 	} from '@codemirror/view';
@@ -17,6 +18,7 @@
 	import { javascript } from '@codemirror/lang-javascript';
 	import { referenceExists } from './validation';
 	import type { Reference } from './fields';
+	import { REFERENCE_TYPE, variableFields } from './variable-fields.svelte.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Popover from '@openpost/ui/components/popover';
 	import * as Command from '@openpost/ui/components/command';
@@ -52,6 +54,12 @@
 	let syntax = $state(false);
 	let variablesOpen = $state(false);
 	let returnToEditor = false;
+	/** A field nobody typed in yet has no caret, so variables go to its end. */
+	let entered = false;
+	let over = $state(false);
+	const fields = variableFields();
+	const accepts = $derived(!code && !readonly);
+	const offered = $derived(accepts && Boolean(fields?.dragging));
 	const configuration = new Compartment();
 	class Token extends WidgetType {
 		reference: string;
@@ -71,6 +79,10 @@
 				this.valid === other.valid
 			);
 		}
+		/** A variable dropped on another one still lands beside it. */
+		ignoreEvent(event: Event) {
+			return !event.type.startsWith('drag') && event.type !== 'drop';
+		}
 		toDOM() {
 			const span = document.createElement('span');
 			span.className = `workflow-token ${this.valid ? '' : 'workflow-token-invalid'}`;
@@ -88,7 +100,7 @@
 				Decoration.replace({
 					widget: new Token(
 						match[1],
-						refs.find((ref) => ref.value === match[1])?.label ?? match[1],
+						referenceLabel(match[1], refs),
 						referenceExists(match[1], refs)
 					)
 				})
@@ -165,29 +177,32 @@
 					history(),
 					keymap.of([...defaultKeymap, ...historyKeymap]),
 					EditorView.lineWrapping,
+					dropCursor(),
 					configuration.of(extensions()),
 					EditorView.updateListener.of((update) => {
 						if (update.docChanged) onchange(update.state.doc.toString());
 					}),
 					EditorView.domEventHandlers({
+						focus() {
+							entered = true;
+							if (accepts) fields?.use(id);
+						},
 						drop(event, editor) {
-							const ref = event.dataTransfer?.getData('application/openpost-workflow-reference');
-							if (!ref || readonly || code) return false;
+							const ref = event.dataTransfer?.getData(REFERENCE_TYPE);
+							if (!ref || !accepts) return false;
 							event.preventDefault();
-							const pos =
-								editor.posAtCoords({ x: event.clientX, y: event.clientY }) ??
-								editor.state.selection.main.head;
-							editor.dispatch({
-								changes: { from: pos, insert: `{{${ref}}}` },
-								selection: { anchor: pos + ref.length + 4 }
-							});
-							editor.focus();
+							place(ref, editor.posAtCoords({ x: event.clientX, y: event.clientY }, false));
 							return true;
 						}
 					})
 				]
 			})
 		});
+		// Escape that closed the suggestions must not also close the dialog around the field.
+		const keepEscape = (event: KeyboardEvent) => {
+			if (event.key === 'Escape' && event.defaultPrevented) event.stopPropagation();
+		};
+		element.addEventListener('keydown', keepEscape);
 		return () => {
 			view?.destroy();
 			view = undefined;
@@ -202,17 +217,35 @@
 		const updated = extensions();
 		if (view) view.dispatch({ effects: configuration.reconfigure(updated) });
 	});
-	function insert(reference: string) {
-		if (!view || readonly) return;
+	$effect(() => {
+		if (!fields || !accepts) return;
+		return fields.add({ id, label, insert: (reference) => place(reference) });
+	});
+	$effect(() => {
+		if (!offered) untrack(() => (over = false));
+	});
+	/** Puts a variable where it was dropped, at the caret, or at the end of an untouched field. */
+	function place(reference: string, at?: number) {
+		if (!view || !accepts) return;
+		const { doc, selection } = view.state;
 		const token = `{{${reference}}}`;
-		view.dispatch(
-			variableInsertion === 'replace'
-				? {
-						changes: { from: 0, to: view.state.doc.length, insert: token },
-						selection: { anchor: token.length }
-					}
-				: view.state.replaceSelection(token)
-		);
+		let { from, to } = selection.main;
+		let insert = token;
+		if (variableInsertion === 'replace') [from, to] = [0, doc.length];
+		else if (at !== undefined) from = to = at;
+		else if (!entered) {
+			from = to = doc.length;
+			if (/\S$/.test(doc.toString())) insert = ` ${token}`;
+		}
+		view.dispatch({
+			changes: { from, to, insert },
+			selection: { anchor: from + insert.length },
+			scrollIntoView: true
+		});
+		view.focus();
+	}
+	function insert(reference: string) {
+		place(reference);
 		returnToEditor = true;
 		variablesOpen = false;
 	}
@@ -221,9 +254,34 @@
 <div
 	class="workflow-token-editor {multiline
 		? ''
-		: 'workflow-token-single'} overflow-hidden rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring {invalid
-		? 'border-destructive'
-		: 'border-input'}"
+		: 'workflow-token-single'} overflow-hidden rounded-md border bg-background transition-shadow focus-within:ring-2 focus-within:ring-ring {offered
+		? over
+			? 'border-primary ring-2 ring-primary'
+			: 'border-primary/60 ring-2 ring-primary/25'
+		: invalid
+			? 'border-destructive'
+			: 'border-input'}"
+	role="presentation"
+	data-takes-variable={offered || undefined}
+	ondragover={(event) => {
+		if (!offered) return;
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+		over = true;
+	}}
+	ondragleave={(event) => {
+		if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
+			return;
+		over = false;
+	}}
+	ondrop={(event) => {
+		// The text itself takes a drop at its exact place; the rest of the field adds to the end.
+		const reference = event.dataTransfer?.getData(REFERENCE_TYPE);
+		if (event.defaultPrevented || !reference || !accepts) return;
+		event.preventDefault();
+		entered = false;
+		place(reference);
+	}}
 >
 	<div bind:this={element} class="text-sm"></div>
 	{#if !code && !readonly}<div class="flex items-center justify-between gap-2 border-t px-2 py-1">
@@ -330,6 +388,9 @@
 	.workflow-token-editor :global(.workflow-token-invalid) {
 		color: var(--destructive);
 		text-decoration: underline wavy;
+	}
+	.workflow-token-editor :global(.cm-dropCursor) {
+		border-left: 2px solid var(--primary);
 	}
 	.workflow-token-editor :global(.cm-placeholder) {
 		color: var(--muted-foreground);

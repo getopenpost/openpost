@@ -207,3 +207,47 @@ export function connectionWouldLoop(definition: Definition, source: string, targ
 	const moving = findStep(definition.steps, target);
 	return Boolean(moving && findStep([moving], source));
 }
+
+/** A step next to another one. Without an id, nothing follows on that path yet. */
+export type Neighbour = {
+	id?: string;
+	port: Port;
+	/** The choice that leads there, when the step branches. */
+	choice?: string;
+	label: string;
+	icon?: ThemeIconRole;
+	category?: NodeCategory;
+};
+
+type Surroundings = { previous: Neighbour[]; next: Neighbour[] };
+
+/** What comes right before and after a step, with one entry for each choice of a branch. */
+export function neighbours(definition: Definition, id: string): Surroundings {
+	const { nodes, edges } = workflowGraph(definition, undefined, []);
+	const byID = new Map(nodes.map((node) => [node.id, node]));
+	const node = byID.get(id);
+	if (!node) return { previous: [], next: [] };
+	const beside = (nodeID: string, port: Port, choice?: string): Neighbour => {
+		const { label = '', icon, category } = byID.get(nodeID) ?? {};
+		return { id: nodeID, port, choice, label, icon, category };
+	};
+	type Path = { port: Port; label?: string };
+	const paths: Path[] =
+		node.routes ??
+		(node.branch
+			? [
+					{ port: 'then', label: m.common_yes() },
+					{ port: 'else', label: m.common_no() }
+				]
+			: [{ port: 'after' }]);
+	return {
+		// Two empty choices can both lead on to the same step.
+		previous: [
+			...new Set(edges.filter((edge) => edge.target === id).map((edge) => edge.source))
+		].map((source) => beside(source, 'after')),
+		next: paths.map(({ port, label }) => {
+			const edge = edges.find((edge) => edge.source === id && edge.port === port);
+			return edge ? beside(edge.target, port, label) : { port, choice: label, label: '' };
+		})
+	};
+}

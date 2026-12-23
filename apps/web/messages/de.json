@@ -6426,7 +6426,6 @@
 	"workflows_invalid_variable": "Diese Variable ist nicht verfügbar: {reference}",
 	"workflows_invalid_syntax": "Schreibe den Schrittnamen und das Feld durch einen Punkt getrennt in die Variablenklammern.",
 	"workflows_no_output": "Führe diesen Knoten aus oder teste ihn, um seine Ausgabe zu sehen.",
-	"workflows_input_help": "Ziehe ein Feld in ein Textfeld oder wähle „Variable einfügen“.",
 	"workflows_no_match": "Keine passenden Knoten. Versuche einen anderen Suchbegriff.",
 	"workflows_flow_group": "Ablauf",
 	"workflows_data": "Daten",

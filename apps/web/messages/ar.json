@@ -6490,7 +6490,6 @@
 	"workflows_invalid_variable": "هذا المتغير غير متاح: {reference}",
 	"workflows_invalid_syntax": "استخدم اسم الخطوة والحقل مفصولين بنقطة داخل أقواس المتغير.",
 	"workflows_no_output": "شغّل هذه العقدة أو اختبرها لعرض مخرجاتها.",
-	"workflows_input_help": "اسحب حقلًا إلى مدخل نصي، أو اختر «إدراج متغير».",
 	"workflows_no_match": "لا توجد عقد مطابقة. جرّب بحثًا آخر.",
 	"workflows_flow_group": "التدفق",
 	"workflows_data": "البيانات",

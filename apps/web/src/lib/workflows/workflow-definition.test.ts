@@ -1,8 +1,9 @@
 import { newStep, repeatPostDefinition, templates } from './catalog';
 import { describe, expect, it } from 'vitest';
 import type { Definition, Step } from './api';
-import { workflowGraph, type GraphRun } from './graph';
+import { neighbours, workflowGraph, type GraphRun } from './graph';
 import { duplicateStep } from './operations';
+import { referenceLabel } from './reference-path';
 import { workflowIssues } from './validation';
 import type { SocialAccount } from '#lib/api/client.ts';
 import { AI_SETUP_URL, describeRunError, workflowReadiness } from './readiness';
@@ -354,4 +355,43 @@ it('projects stable router ports and keeps fallback steps out of the normal cont
 			.map((t) => t.definition.source.kind)
 			.sort()
 	).toEqual(['comment_received', 'github_release', 'rss']);
+});
+
+it('names the steps around a branch, with a free place where a choice leads nowhere', () => {
+	const named = (id: string, kind: Step['kind']): Step => ({ id, name: id, kind, inputs: {} });
+	const choice = { ...named('choice', 'condition'), then: [named('yes', 'text')], else: [] };
+	const definition: Definition = { schema: 1, source: { kind: 'manual' }, steps: [choice] };
+	const around = (id: string) => {
+		const { previous, next } = neighbours(definition, id);
+		return {
+			previous: previous.map((item) => item.id),
+			next: next.map((item) => [item.choice, item.port, item.id])
+		};
+	};
+	expect(around('source')).toEqual({
+		previous: [],
+		next: [[undefined, 'after', 'choice']]
+	});
+	expect(around('choice')).toEqual({
+		previous: ['source'],
+		next: [
+			['Yes', 'then', 'yes'],
+			['No', 'else', undefined]
+		]
+	});
+	definition.steps!.push(named('end', 'text'));
+	expect(around('choice').next[1]).toEqual(['No', 'else', 'end']);
+	expect(around('end').previous.sort()).toEqual(['choice', 'yes']);
+});
+
+it('labels a value below a step output by its step and path', () => {
+	const references = [
+		{ value: 'source.title', label: 'Source: title' },
+		{ value: 'order.data', label: 'Read the order: data', dynamic: true },
+		{ value: 'order', label: 'Read the order', dynamic: true }
+	];
+	expect(referenceLabel('source.title', references)).toBe('Source: title');
+	expect(referenceLabel('order.data.piece', references)).toBe('Read the order: data.piece');
+	expect(referenceLabel('order.other', references)).toBe('Read the order: other');
+	expect(referenceLabel('orders.data', references)).toBe('orders.data');
 });

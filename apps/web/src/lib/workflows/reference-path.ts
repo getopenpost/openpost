@@ -44,3 +44,26 @@ export function referenceParts(reference: string): string[] | undefined {
 	}
 	return parts.length <= 8 ? parts : undefined;
 }
+
+/** What a variable is called in a field: its step, then the path below it. */
+export function referenceLabel(
+	reference: string,
+	references: { value: string; label: string; dynamic?: boolean }[]
+): string {
+	const exact = references.find((item) => item.value === reference);
+	if (exact) return exact.label;
+	const parent = references
+		.filter(
+			(item) =>
+				item.dynamic &&
+				reference.startsWith(item.value) &&
+				/^[.[]/.test(reference.slice(item.value.length))
+		)
+		.reduce<{ value: string; label: string } | undefined>(
+			(longest, item) => (longest && longest.value.length > item.value.length ? longest : item),
+			undefined
+		);
+	if (!parent) return reference;
+	const rest = reference.slice(parent.value.length);
+	return parent.value.includes('.') ? parent.label + rest : `${parent.label}: ${rest.slice(1)}`;
+}

@@ -6426,7 +6426,6 @@
 	"workflows_invalid_variable": "この変数は使用できません：{reference}",
 	"workflows_invalid_syntax": "変数を囲む波括弧の中に、ステップ名とフィールド名をドットで区切って入力してください。",
 	"workflows_no_output": "このノードを実行またはテストすると、出力が表示されます。",
-	"workflows_input_help": "フィールドをテキスト入力欄にドラッグするか、「変数を挿入」を選んでください。",
 	"workflows_no_match": "一致するノードがありません。別の語句で検索してください。",
 	"workflows_flow_group": "フロー",
 	"workflows_data": "データ",

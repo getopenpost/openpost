@@ -6426,7 +6426,6 @@
 	"workflows_invalid_variable": "Bu değişken kullanılamıyor: {reference}",
 	"workflows_invalid_syntax": "Değişken parantezlerinin içine adım adını ve alanı noktayla ayırarak yazın.",
 	"workflows_no_output": "Çıktısını görmek için bu düğümü çalıştırın veya test edin.",
-	"workflows_input_help": "Bir alanı metin girişine sürükleyin veya Değişken ekle’yi seçin.",
 	"workflows_no_match": "Eşleşen düğüm yok. Başka bir arama deneyin.",
 	"workflows_flow_group": "Akış",
 	"workflows_data": "Veri",

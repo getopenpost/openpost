@@ -11,11 +11,10 @@
 	import '@xyflow/svelte/dist/style.css';
 	import { mode } from 'mode-watcher';
 	import { untrack } from 'svelte';
-	import type { Attachment } from 'svelte/attachments';
 	import { MediaQuery } from 'svelte/reactivity';
 	const narrow = new MediaQuery('(max-width: 639px)');
 	import WorkflowNode, { type WorkflowNodeData } from './node.svelte';
-	import RevealStep, { type OpenedStep } from './reveal-step.svelte';
+	import RevealStep from './reveal-step.svelte';
 	import CanvasControls from './canvas-controls.svelte';
 	import { routeHeight, workflowGraph, connectionWouldLoop, type Port } from './graph';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -29,9 +28,6 @@
 		selectedID,
 		onselect,
 		onselection,
-		onbackground,
-		covered = 0,
-		opened,
 		onadd,
 		onconnect,
 		onduplicate,
@@ -44,13 +40,7 @@
 		positions?: Record<string, { x: number; y: number }>;
 		onlayout?: (positions: Record<string, { x: number; y: number }>) => void;
 		selectedID: string;
-		onselect: (id: string, focus: boolean) => void;
-		/** A press on the empty canvas. */
-		onbackground?: () => void;
-		/** Pixels at the inline end that sit under a panel. */
-		covered?: number;
-		/** The step whose settings just opened; it moves out from under the panel. */
-		opened?: OpenedStep;
+		onselect: (id: string) => void;
 		onselection?: (id: string) => void;
 		onadd?: (id: string, port: Port) => void;
 		onduplicate?: (id: string) => void;
@@ -65,6 +55,10 @@
 	let revealID = $state('');
 	let previousIDs: Set<string> | undefined;
 	let connectionWarning = $state(false);
+	/** Brings a step into view, for when the workspace over the canvas has moved to another one. */
+	export function reveal(id: string) {
+		revealID = id;
+	}
 	export function organize() {
 		onlayout?.({});
 		layoutVersion++;
@@ -95,7 +89,7 @@
 			data: {
 				...node,
 				readonly,
-				onselect: (focus) => onselect(node.id, focus),
+				onselect: () => onselect(node.id),
 				onduplicate:
 					!readonly && !node.source && onduplicate ? () => onduplicate(node.id) : undefined,
 				onremove: !readonly && !node.source && onremove ? () => onremove(node.id) : undefined,
@@ -148,35 +142,6 @@
 		)
 			onadd?.(state.fromNode.id, outputPort(state.fromHandle.id));
 	};
-	/**
-	 * The first click opens a step and can move it, so the second click of a double click may land on
-	 * anything. It still belongs to that step: it moves the keyboard into the settings.
-	 */
-	const doubleClick: Attachment<HTMLElement> = (element) => {
-		let pressed = '';
-		const click = (event: MouseEvent) => {
-			if (event.detail > 1) {
-				if (pressed) event.stopPropagation();
-				return;
-			}
-			const target = event.target;
-			pressed =
-				target instanceof Element && !target.closest('.nodrag, .svelte-flow__handle')
-					? (target.closest<HTMLElement>('.svelte-flow__node')?.dataset.id ?? '')
-					: '';
-		};
-		const open = (event: MouseEvent) => {
-			if (!pressed) return;
-			event.stopPropagation();
-			onselect(pressed, true);
-		};
-		element.addEventListener('click', click, true);
-		element.addEventListener('dblclick', open, true);
-		return () => {
-			element.removeEventListener('click', click, true);
-			element.removeEventListener('dblclick', open, true);
-		};
-	};
 	function connect(connection: Connection) {
 		if (validConnection(connection))
 			onconnect?.(connection.source, connection.target, outputPort(connection.sourceHandle));
@@ -188,7 +153,6 @@
 	dir="ltr"
 	class="workflow-canvas relative h-full min-h-0 bg-background"
 	aria-label={m.workflows_canvas()}
-	{@attach doubleClick}
 >
 	{#if connectionWarning}
 		<div class="absolute start-3 end-3 top-16 z-10 max-w-xl">
@@ -218,9 +182,8 @@
 					(target instanceof Element && target.closest('.nodrag, .svelte-flow__handle'))
 				)
 					return;
-				onselect(node.id, event instanceof MouseEvent && event.detail === 0);
+				onselect(node.id);
 			}}
-			onpaneclick={() => onbackground?.()}
 			onkeydown={(event) => {
 				if (readonly || !event.defaultPrevented || !event.key.startsWith('Arrow')) return;
 				const target = event.target;
@@ -282,8 +245,6 @@
 		>
 			<RevealStep
 				id={!readonly && selectedID === revealID ? revealID : ''}
-				{covered}
-				{opened}
 				canvas={canvasElement}
 				onreveal={(id) => {
 					if (revealID === id) revealID = '';
@@ -313,11 +274,6 @@
 	/* Edges only show step order; the insert buttons drawn over them must receive the click. */
 	.workflow-canvas :global(.svelte-flow__edge) {
 		pointer-events: none;
-	}
-	/* The canvas stays left to right, but its zoom keeps clear of a panel at the inline end. */
-	:global([dir='rtl']) .workflow-canvas :global(.svelte-flow__panel.left) {
-		right: 0;
-		left: auto;
 	}
 	.workflow-canvas :global(.svelte-flow__controls-button:focus-visible) {
 		outline: 2px solid var(--ring);

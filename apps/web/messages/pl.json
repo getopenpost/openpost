@@ -6620,7 +6620,6 @@
 	"workflows_invalid_variable": "Ta zmienna jest niedostępna: {reference}",
 	"workflows_invalid_syntax": "W nawiasach klamrowych zmiennej użyj nazwy kroku i pola oddzielonych kropką.",
 	"workflows_no_output": "Uruchom lub przetestuj ten węzeł, aby zobaczyć jego wynik.",
-	"workflows_input_help": "Przeciągnij pole do pola tekstowego lub wybierz „Wstaw zmienną”.",
 	"workflows_no_match": "Brak pasujących węzłów. Spróbuj innego wyszukiwania.",
 	"workflows_flow_group": "Przepływ",
 	"workflows_data": "Dane",

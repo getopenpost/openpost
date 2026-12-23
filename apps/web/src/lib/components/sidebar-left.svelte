@@ -47,8 +47,12 @@
 		inboxUnreadQueryOptions,
 		inboxUnreadTotal
 	} from '#lib/query/inbox.ts';
-	import { publicationReviewInboxQueryOptions } from '@openpost/query-catalog';
+	import {
+		publicationReviewInboxQueryOptions,
+		workflowRunSummariesQueryOptions
+	} from '@openpost/query-catalog';
 	import { publicationReviewQueryAPI } from '#lib/query/publication-reviews.ts';
+	import { workflowQueryAPI } from '#lib/query/workflows.ts';
 
 	let authState = $derived($auth);
 	let createWorkspaceOpen = $state(false);
@@ -105,8 +109,18 @@
 			canReviewInWorkspace(workspaceCtx.currentWorkspace)
 	}));
 	const reviewsWaiting = $derived(reviewInbox.data?.items.length ?? 0);
+	// Automation runs that stopped to ask for approval, from the list Automations shows.
+	const automationRuns = createQuery(() => ({
+		...workflowRunSummariesQueryOptions(workflowQueryAPI, workspaceCtx.currentWorkspace?.id ?? ''),
+		enabled: Boolean(workspaceCtx.currentWorkspace?.id) && !confined,
+		refetchInterval: 60_000
+	}));
+	const approvalsWaiting = $derived(
+		automationRuns.data?.filter((run) => run.state === 'awaiting_approval').length ?? 0
+	);
 	function navigationBadge(id: PrimaryNavigationItem['id']) {
 		if (id === 'review') return reviewsWaiting;
+		if (id === 'workflows') return approvalsWaiting;
 		return id === 'communications' ? inboxUnread : 0;
 	}
 	const showPlanner = $derived(!confined && !sidebar.isMobile && sidebar.state === 'expanded');
@@ -241,7 +255,7 @@
 			{@const label =
 				badge === 0
 					? item.label
-					: item.id === 'review'
+					: item.id === 'review' || item.id === 'workflows'
 						? m.nav_waiting_label({ label: item.label, count: badge })
 						: m.nav_unread_label({ label: item.label, count: badge })}
 			<Sidebar.MenuButton
@@ -277,7 +291,12 @@
 			</Sidebar.MenuButton>
 			{#if badge > 0}
 				<Sidebar.MenuBadge
-					class="end-2 text-sidebar-foreground/70 peer-data-[size=default]/menu-button:top-2 [@media(pointer:coarse)]:top-3"
+					class={[
+						'end-2 text-sidebar-foreground/70 [@media(pointer:coarse)]:top-3',
+						quiet
+							? 'peer-data-[size=default]/menu-button:top-1.5'
+							: 'peer-data-[size=default]/menu-button:top-2'
+					]}
 					aria-hidden="true">{formatUnreadBadge(badge)}</Sidebar.MenuBadge
 				>
 			{/if}

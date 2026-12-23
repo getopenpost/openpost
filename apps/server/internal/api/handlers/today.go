@@ -158,20 +158,28 @@ func (h *TodayHandler) get(ctx context.Context, input *GetTodayInput) (*GetToday
 	if body.Week, err = h.week(ctx, workspaceID, now); err != nil {
 		return nil, err
 	}
-	if !canEdit {
-		return &GetTodayOutput{Body: body}, nil
+	if canEdit {
+		if err := h.work(ctx, workspaceID, userID, now, &body); err != nil {
+			return nil, err
+		}
 	}
+	return &GetTodayOutput{Body: body}, nil
+}
+
+// work adds what only people who can edit see: who waits for an answer, and
+// the drafts, repeats and notes to continue.
+func (h *TodayHandler) work(ctx context.Context, workspaceID, userID string, now time.Time, body *Today) error {
 	if h.engagement != nil {
 		items, total, err := h.engagement.ListWaiting(ctx, workspaceActor(ctx, userID), workspaceID, todayWaitingLimit)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("failed to load waiting replies")
+			return huma.Error500InternalServerError("failed to load waiting replies")
 		}
 		body.Waiting = &TodayWaiting{Items: items, Total: total}
 	}
 	if h.messaging != nil {
 		items, total, err := h.messaging.ListWaiting(ctx, workspaceActor(ctx, userID), workspaceID, todayWaitingLimit)
 		if err != nil {
-			return nil, huma.Error500InternalServerError("failed to load waiting messages")
+			return huma.Error500InternalServerError("failed to load waiting messages")
 		}
 		body.Chats = &TodayChats{Items: items, Total: total}
 	}
@@ -180,18 +188,18 @@ func (h *TodayHandler) get(ctx context.Context, input *GetTodayInput) (*GetToday
 			Order("publication.updated_at DESC", "publication.id DESC").Limit(todayDraftLimit)
 	}, false)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	repeats, err := h.repeats(ctx, workspaceID, now)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	notes, err := h.notes(ctx, workspaceID, now)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	body.Drafts, body.Repeats, body.Notes = &drafts, &repeats, &notes
-	return &GetTodayOutput{Body: body}, nil
+	return nil
 }
 
 // posts loads the publications a query selects as the lists return them, with

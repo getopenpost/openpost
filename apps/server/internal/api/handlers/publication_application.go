@@ -12,6 +12,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/jobregistry"
@@ -153,6 +154,12 @@ func (commands publicationApplication) List(
 	page, err := commands.handler.listPublicationsPage(ctx, &input, reviewerID)
 	if err != nil {
 		return publicationservice.ListPage{}, err
+	}
+	// Results belong to analytics, so delegated and token reads of posts never carry them.
+	if !reviewOnly && middleware.GetSessionID(ctx) != "" {
+		if err := attachHeadlineMetrics(ctx, commands.handler.db, input.WorkspaceID, page.Body); err != nil {
+			return publicationservice.ListPage{}, err
+		}
 	}
 	return publicationservice.ListPage{
 		TotalCount: page.TotalCount, Limit: page.Limit, Offset: page.Offset,

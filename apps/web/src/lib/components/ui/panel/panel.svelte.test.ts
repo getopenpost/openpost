@@ -152,7 +152,9 @@ it('sits at the inline end beside the page and keeps its footer in view', async 
 	document.documentElement.dir = 'rtl';
 	await openPanel({ rows: 30 });
 	const box = panel().getBoundingClientRect();
-	expect(Math.round(box.left)).toBe(12);
+	// On Linux and Windows a scrollbar takes its room from this side of the window.
+	const edge = document.documentElement.getBoundingClientRect().left;
+	expect(Math.round(box.left - edge)).toBe(12);
 	expect(Math.round(box.width)).toBe(480);
 	expect(Math.round(box.top)).toBe(12);
 	const footer = part('panel-footer')!.getBoundingClientRect();

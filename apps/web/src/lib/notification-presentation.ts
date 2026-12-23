@@ -66,3 +66,11 @@ function parseSemanticPayload(raw: string): SemanticNotificationPayload {
 export function isSafeLocalNotificationHref(href: string | undefined): href is string {
 	return Boolean(href?.startsWith('/') && !href.startsWith('//') && !href.includes('\\'));
 }
+
+/** Where opening the notification goes: its own link, or else its first link action. */
+export function notificationHref(notification: Notification): string | undefined {
+	const href =
+		notification.href ||
+		(notification.actions ?? []).find((action) => !action.operation && action.href)?.href;
+	return isSafeLocalNotificationHref(href) ? href : undefined;
+}

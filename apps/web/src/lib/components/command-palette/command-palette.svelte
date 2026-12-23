@@ -10,6 +10,10 @@
 	import { createAppCommandProvider } from './app-commands';
 	import { registerPostCommands } from './recent-posts-commands.svelte';
 	import { paletteScore } from './palette-score';
+	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
+	import type { PlannableDraft } from '#lib/calendar/draft-plan.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { postLabel } from './post-commands';
 	import {
 		commandPalette,
 		registerCommandProvider,
@@ -34,14 +38,46 @@
 		unsavedChanges
 	});
 	$effect(() => registerCommandProvider('app', appCommands));
-	const postSearch = registerPostCommands();
+	let planOpen = $state(false);
+	let draftToPlan = $state<PlannableDraft | null>(null);
+	const postSearch = registerPostCommands((post) => {
+		draftToPlan = {
+			id: post.id,
+			workspaceId: workspaceCtx.currentWorkspace?.id ?? '',
+			revision: post.revision ?? 0,
+			title: postLabel(post, m.common_untitled_post()),
+			scheduledAt: post.scheduled_at ?? ''
+		};
+		planOpen = true;
+	});
 
 	const compact = new MediaQuery('max-width: 24rem');
 	const placeholder = $derived(
-		compact.current ? m.command_palette_compact() : m.command_palette_placeholder()
+		commandPalette.planningDraft
+			? m.command_palette_plan_draft_search()
+			: compact.current
+				? m.command_palette_compact()
+				: m.command_palette_placeholder()
 	);
-	const groups = $derived(commandPalette.isOpen ? commandPalette.groups() : []);
-	const recent = $derived(commandPalette.query.trim() ? [] : commandPalette.recentItems(groups));
+	const allGroups = $derived(commandPalette.isOpen ? commandPalette.groups() : []);
+	const searching = $derived(Boolean(commandPalette.query.trim()));
+	const recent = $derived(
+		searching || commandPalette.planningDraft ? [] : commandPalette.recentItems(allGroups)
+	);
+	const openingOrder = (id: string) => (id === 'create' ? 0 : id === 'posts' ? 1 : 2);
+	// It opens short: recent commands, the main ones, then drafts. Searching reaches everything.
+	const groups = $derived.by(() => {
+		if (commandPalette.planningDraft) return allGroups.filter((group) => group.id === 'posts');
+		if (searching) return allGroups;
+		const shown = new Set(recent.map((item) => item.id));
+		return allGroups
+			.map((group) => ({
+				...group,
+				items: group.items.filter((item) => !item.searchOnly && !shown.has(item.id))
+			}))
+			.filter((group) => group.items.length > 0)
+			.sort((a, b) => openingOrder(a.id) - openingOrder(b.id));
+	});
 
 	function searchTerms(item: CommandPaletteItem): string[] {
 		return [item.label, item.context ?? '', ...(item.keywords ?? [])].filter(Boolean);
@@ -57,6 +93,17 @@
 	}
 
 	let input = $state<HTMLInputElement | null>(null);
+
+	function leaveDraftPicker(event: Event) {
+		event.preventDefault();
+		commandPalette.planningDraft = false;
+		commandPalette.query = '';
+	}
+
+	function onInputKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Backspace' || commandPalette.query || !commandPalette.planningDraft) return;
+		leaveDraftPicker(event);
+	}
 
 	// Focus the search at once so keys typed right after ⌘K land in it.
 	function focusSearch(event: Event) {
@@ -106,7 +153,7 @@
 			<kbd
 				aria-hidden="true"
 				class="hidden shrink-0 rounded border border-foreground/15 bg-background px-1.5 font-sans text-xs font-normal text-muted-foreground sm:group-data-selected/command-item:inline-block"
-				>{formatShortcut('enter')}</kbd
+				>{item.enterLabel ? `${item.enterLabel} ` : ''}{formatShortcut('enter')}</kbd
 			>
 		{/if}
 	</Command.Item>
@@ -115,8 +162,11 @@
 <Dialog.Root bind:open={commandPalette.isOpen} {onOpenChange}>
 	<Dialog.Content
 		onOpenAutoFocus={focusSearch}
-		overlayProps={{ class: 'bg-black/40 motion-reduce:animate-none' }}
-		class="top-4 w-[min(36rem,calc(100vw-1rem))] max-w-none translate-y-0 gap-0 overflow-hidden bg-popover p-0 shadow-xl motion-reduce:animate-none sm:top-[max(1rem,12dvh)] sm:w-[min(36rem,calc(100vw-2rem))] sm:max-w-none sm:[&_[data-slot=dialog-close]]:top-3"
+		onEscapeKeydown={(event) => {
+			if (commandPalette.planningDraft) leaveDraftPicker(event);
+		}}
+		overlayProps={{ class: 'bg-black/40 animate-none! transition-none!' }}
+		class="top-4 w-[min(36rem,calc(100vw-1rem))] max-w-none translate-y-0 animate-none! gap-0 overflow-hidden bg-popover p-0 shadow-xl transition-none! sm:top-[max(1rem,12dvh)] sm:w-[min(36rem,calc(100vw-2rem))] sm:max-w-none sm:[&_[data-slot=dialog-close]]:top-3"
 		data-testid="command-palette"
 	>
 		<Dialog.Title class="sr-only">{m.command_palette_title()}</Dialog.Title>
@@ -131,6 +181,7 @@
 				bind:value={commandPalette.query}
 				bind:ref={input}
 				{placeholder}
+				onkeydown={onInputKeydown}
 				class="text-sm"
 				data-testid="command-palette-input"
 			/>
@@ -144,9 +195,11 @@
 						<Command.Empty class="py-8 text-sm text-muted-foreground">
 							{postSearch.searching
 								? m.command_palette_searching_posts()
-								: postSearch.failed
-									? m.command_palette_posts_failed()
-									: m.command_palette_empty()}
+								: commandPalette.planningDraft
+									? m.command_palette_no_drafts()
+									: postSearch.failed
+										? m.command_palette_posts_failed()
+										: m.scratchpad_no_results()}
 						</Command.Empty>
 						{#if recent.length > 0}
 							<Command.Group heading={m.command_palette_group_recent()} value="recent">
@@ -168,3 +221,9 @@
 		</Command.Root>
 	</Dialog.Content>
 </Dialog.Root>
+
+<PlanDraftDialog
+	bind:open={planOpen}
+	draft={draftToPlan}
+	timeZone={workspaceCtx.settings.timezone || 'UTC'}
+/>

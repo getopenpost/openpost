@@ -28,6 +28,8 @@
 	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
 	import { feedbackDiagnostics } from '#lib/feedback-diagnostics.ts';
 	import ConnectivityNotice from '#lib/components/connectivity-notice.svelte';
+	import ConnectionWaiting from '#lib/components/connection-waiting.svelte';
+	import { serverConnection } from '#lib/server-connection.svelte.ts';
 	import { captureWebReauthGrant } from '#lib/auth/reauth.ts';
 	import { client } from '#lib/api/client.ts';
 	import { Toaster } from '@openpost/ui/components/sonner';
@@ -40,7 +42,7 @@
 		isOrganizationOwnershipSettingsRoute
 	} from '#lib/app-navigation.ts';
 	import TelemetryConsent from '@openpost/ui/components/telemetry-consent';
-	import { QueryClientProvider } from '@tanstack/svelte-query';
+	import { onlineManager, QueryClientProvider } from '@tanstack/svelte-query';
 	import { queryClient } from '#lib/query/client.ts';
 	import ThemeAppShell from '#lib/components/themes/theme-app-shell.svelte';
 	import { createPublicationQueryInvalidationBridge } from '#lib/query/publication-invalidation.ts';
@@ -470,6 +472,52 @@
 			!isConfinedApprover(workspaceCtx.currentWorkspace) &&
 			(!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor || isThemeStudio)
 	);
+	const loadingApp = $derived(
+		authState.isLoading ||
+			Boolean(pendingRedirect) ||
+			ssoChallengeInFlight ||
+			(!isPublicProfileRoute &&
+				!routeSkipsWorkspaceBootstrap &&
+				authState.isAuthenticated &&
+				!authState.user?.legal_acceptance_required &&
+				(!onboardingChecked || onboardingCheckedActorID !== (authState.user?.id ?? '')))
+	);
+	// Local editors open without a server, so they never wait for one.
+	const waitsForServer = $derived(
+		!isPreviewRoute && !isErrorRoute && !isPublicLocalEditorRoute && !isPublicImageEditorRoute
+	);
+	const startFailed = $derived(Boolean(authState.initializationError));
+	const blockedByConnection = $derived(
+		waitsForServer && (startFailed || (loadingApp && serverConnection.status !== 'online'))
+	);
+
+	// Paused reads keep what is on screen and continue by themselves once OpenPost answers.
+	$effect(() => {
+		onlineManager.setOnline(!waitsForServer || serverConnection.status === 'online');
+	});
+	onMount(() => serverConnection.watch());
+
+	function startSession() {
+		return auth.initialize({
+			optional: isPublicRoute,
+			preferredWorkspaceID: workspaceCtx.preferredWorkspaceID()
+		});
+	}
+
+	// The first read gave up before the outage was confirmed, or OpenPost answered with an error.
+	$effect(() => {
+		if (!startFailed || serverConnection.status !== 'online') return;
+		const timer = setTimeout(() => void startSession(), startRetryDelay);
+		startRetryDelay = Math.min(startRetryDelay * 2, 15_000);
+		return () => clearTimeout(timer);
+	});
+	let startRetryDelay = 1_000;
+
+	async function retryConnection() {
+		await serverConnection.check();
+		if (startFailed && serverConnection.status === 'online') await startSession();
+	}
+
 	let showPublicHome = $derived(
 		currentPath === '/' && isManagedEdition && !authState.isLoading && !authState.isAuthenticated
 	);
@@ -482,10 +530,7 @@
 		feedbackDiagnostics.initialize();
 		soundPreferences.initialize();
 		void initializeAppTelemetry();
-		auth.initialize({
-			optional: isPublicRoute,
-			preferredWorkspaceID: workspaceCtx.preferredWorkspaceID()
-		});
+		void startSession();
 	});
 
 	$effect(() => {
@@ -541,8 +586,8 @@
 			}
 		} catch {
 			if (!isCurrentRequest()) return;
-			// Fail safe: if we cannot verify workspace state, keep user in onboarding flow.
-			nextNeedsOnboarding = true;
+			// Without an answer, only someone this browser has never seen in a workspace is new.
+			nextNeedsOnboarding = !workspaceCtx.currentWorkspace;
 		} finally {
 			if (
 				requestSequence === onboardingCheckRequestSequence &&
@@ -751,34 +796,14 @@
 			privacyHref="https://openpo.st/privacy"
 			closeLabel={m.common_close()}
 		/>
-		{#if !isPreviewRoute && !isErrorRoute}<ConnectivityNotice />{/if}
+		{#if !isPreviewRoute && !isErrorRoute && !blockedByConnection}<ConnectivityNotice />{/if}
 		{#key authState.user?.id ?? 'anonymous'}
 			{#if isPreviewRoute}
 				{@render children()}
-			{:else if authState.isLoading || pendingRedirect || ssoChallengeInFlight || (!isPublicProfileRoute && !routeSkipsWorkspaceBootstrap && authState.isAuthenticated && !authState.user?.legal_acceptance_required && (!onboardingChecked || onboardingCheckedActorID !== (authState.user?.id ?? '')))}
+			{:else if blockedByConnection}
+				<ConnectionWaiting onRetry={() => void retryConnection()} />
+			{:else if loadingApp}
 				<AppLoading label={m.common_loading()} />
-			{:else if authState.initializationError}
-				<div class="flex min-h-dvh items-center justify-center px-4 py-12">
-					<InlineNotice
-						tone="error"
-						message={authState.initializationError}
-						class="w-full max-w-lg"
-					>
-						{#snippet actions()}
-							<Button
-								variant="outline"
-								size="sm"
-								onclick={() =>
-									void auth.initialize({
-										optional: isPublicRoute,
-										preferredWorkspaceID: workspaceCtx.preferredWorkspaceID()
-									})}
-							>
-								{m.common_retry()}
-							</Button>
-						{/snippet}
-					</InlineNotice>
-				</div>
 			{:else if !authState.isAuthenticated}
 				{#if !isPublicProfileRoute && !(currentPath === '/' && isManagedEdition) && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
 					{@render standaloneLanguageSwitcher()}

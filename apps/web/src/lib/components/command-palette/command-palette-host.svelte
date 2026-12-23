@@ -17,8 +17,15 @@
 		typeof document !== 'undefined' &&
 		document.querySelector('meta[name="openpost-edition"]')?.getAttribute('content') === 'cloud';
 
+	// Downloaded once the page has settled, so the first ⌘K opens at once and keeps the first keys.
+	let settled = $state(false);
 	$effect(() => {
-		if (!commandPalette.isOpen || loadRequested) return;
+		const timer = setTimeout(() => (settled = true), 2_500);
+		return () => clearTimeout(timer);
+	});
+
+	$effect(() => {
+		if ((!commandPalette.isOpen && !settled) || loadRequested) return;
 		loadRequested = true;
 		void import('./command-palette.svelte')
 			.then((module) => (Palette = module.default))

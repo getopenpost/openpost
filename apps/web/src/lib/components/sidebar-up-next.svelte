@@ -13,7 +13,14 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { formatClockTime } from '#lib/relative-time.ts';
 
-	let { onNavigate }: { onNavigate: (href: string) => void } = $props();
+	let {
+		onNavigate,
+		compact = false
+	}: {
+		onNavigate: (href: string) => void;
+		/** Drafts share the sidebar, so short windows show fewer posts rather than half of one. */
+		compact?: boolean;
+	} = $props();
 
 	const visibleCount = 3;
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
@@ -64,16 +71,19 @@
 </script>
 
 {#if scheduled.length > 0}
-	<section class="shrink-0" aria-labelledby="sidebar-up-next-heading" data-testid="sidebar-up-next">
+	<section
+		class={['shrink-0', compact && '[@media(max-height:49rem)]:hidden']}
+		aria-labelledby="sidebar-up-next-heading"
+		data-testid="sidebar-up-next"
+	>
 		<div class="mb-1 flex h-7 items-center justify-between px-2">
 			<span
 				id="sidebar-up-next-heading"
 				class="flex items-center gap-1.5 text-xs font-medium text-sidebar-foreground/70"
 			>
 				{m.sidebar_up_next()}
-				<span
-					class="rounded-full bg-sidebar-accent px-1.5 text-xs leading-5 text-sidebar-foreground tabular-nums"
-					aria-label={m.sidebar_scheduled_count({ count })}>{count}</span
+				<span class="font-normal tabular-nums" aria-label={m.sidebar_scheduled_count({ count })}
+					>{count}</span
 				>
 			</span>
 			<button
@@ -85,9 +95,14 @@
 			</button>
 		</div>
 		<ul class="space-y-0.5">
-			{#each scheduled as publication (publication.id)}
+			{#each scheduled as publication, index (publication.id)}
 				{@const href = `/publications/${encodeURIComponent(publication.id)}`}
-				<li>
+				<li
+					class={[
+						compact && index === 2 && '[@media(max-height:55rem)]:hidden',
+						compact && index === 1 && '[@media(max-height:52rem)]:hidden'
+					]}
+				>
 					<a
 						href={resolve(href as '/')}
 						class={[

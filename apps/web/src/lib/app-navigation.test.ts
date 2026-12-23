@@ -5,7 +5,7 @@ import {
 	isMoreNavigationRoute,
 	isNavigationItemActive,
 	isNavigationItemAvailable,
-	overviewNavigation,
+	otherNavigation,
 	primaryNavigation
 } from './app-navigation.ts';
 
@@ -147,7 +147,7 @@ describe('Links destination', () => {
 	}
 
 	it('sits directly below Analytics on the desktop sidebar', () => {
-		const ids = overviewNavigation.map((item) => item.id);
+		const ids = otherNavigation.map((item) => item.id);
 		expect(ids.indexOf('links')).toBe(ids.indexOf('analytics') + 1);
 	});
 

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '@openpost/ui/components/tooltip';
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -7,13 +6,11 @@
 	import { notificationInbox, type Notification } from '#lib/stores/notifications.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatActivityTime, formatFullTimestamp } from '#lib/relative-time.ts';
 	import { runNotificationAction } from '#lib/notification-actions.ts';
 	import { showToast } from '#lib/toast.ts';
-	import {
-		presentNotification,
-		isSafeLocalNotificationHref
-	} from '#lib/notification-presentation.ts';
+	import { notificationHref } from '#lib/notification-presentation.ts';
+	import { groupNotificationsByDay } from '#lib/notification-groups.ts';
+	import NotificationRow from './notification-row.svelte';
 	import * as Popover from '@openpost/ui/components/popover';
 	import { Button } from '@openpost/ui/components/button';
 	import EmptyState from './empty-state.svelte';
@@ -29,6 +26,7 @@
 	const inbox = $derived(notificationInbox.snapshot(workspaceId));
 	const unreadCount = $derived(inbox.unreadCount);
 	const unreadItems = $derived(inbox.items.filter((item) => !item.read_at));
+	const days = $derived(open ? groupNotificationsByDay(unreadItems) : []);
 
 	$effect(() => {
 		const currentWorkspace = workspaceId;
@@ -70,17 +68,9 @@
 		return result.ok;
 	}
 
-	function localHref(notification: Notification): string | undefined {
-		const href =
-			notification.href ||
-			presentNotification(notification).actions.find((action) => !action.operation && action.href)
-				?.href;
-		return isSafeLocalNotificationHref(href) ? href : undefined;
-	}
-
 	async function openNotification(notification: Notification) {
 		const requestedWorkspace = workspaceId;
-		const href = localHref(notification);
+		const href = notificationHref(notification);
 		if (!href || !(await markRead({ ids: [notification.id] }))) return;
 		if (workspaceId !== requestedWorkspace) return;
 		open = false;
@@ -115,11 +105,18 @@
 		aria-label={m.notifications_bell_label({ count: unreadCount })}
 		data-testid="sidebar-notifications"
 	>
-		<ThemeIcon role="notification" class="size-4" />
+		<span class="relative inline-flex">
+			<ThemeIcon role="notification" class="size-4" />
+			{#if unreadCount > 0}
+				<span
+					class="absolute -end-0.5 -top-0.5 size-2 rounded-full border-2 border-background bg-primary"
+					aria-hidden="true"
+				></span>
+			{/if}
+		</span>
 		{#if unreadCount > 0}
-			<span
-				class="ms-1 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] font-semibold text-primary-foreground"
-				aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span
+			<span class="ms-1.5 text-xs font-medium tabular-nums" aria-hidden="true"
+				>{unreadCount > 99 ? '99+' : unreadCount}</span
 			>
 		{/if}
 	</Popover.Trigger>
@@ -181,66 +178,20 @@
 					/>
 				</div>
 			{:else}
-				<div class="divide-y">
-					{#each unreadItems as notification (notification.id)}
-						{@const presentation = presentNotification(notification)}
-						<article class="p-3" data-notification-id={notification.id}>
-							{#if localHref(notification)}
-								<button
-									type="button"
-									class="block min-h-11 w-full rounded-md text-start hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
-									disabled={pending !== ''}
-									onclick={() => void openNotification(notification)}
-								>
-									<span class="block text-sm font-medium break-words">{presentation.title}</span>
-									{#if presentation.body}<span
-											class="mt-1 block text-sm leading-5 break-words text-muted-foreground"
-											>{presentation.body}</span
-										>{/if}
-								</button>
-							{:else}
-								<p class="text-sm font-medium break-words">{presentation.title}</p>
-								{#if presentation.body}<p
-										class="mt-1 text-sm leading-5 break-words text-muted-foreground"
-									>
-										{presentation.body}
-									</p>{/if}
-							{/if}
-							{#if presentation.actions.length}
-								<div class="mt-2 flex flex-wrap gap-2">
-									{#each presentation.actions as action (`${action.label}:${action.href}:${action.operation}`)}
-										<Button
-											variant="outline"
-											size="sm"
-											disabled={pending !== ''}
-											onclick={() => void runAction(notification, action)}>{action.label}</Button
-										>
-									{/each}
-								</div>
-							{/if}
-							<div class="mt-2 flex items-center justify-between gap-2">
-								<Tip label={formatFullTimestamp(notification.created_at)}>
-									{#snippet trigger(tipProps)}
-										<time
-											{...tipProps}
-											tabindex="-1"
-											datetime={notification.created_at}
-											class="text-xs text-muted-foreground"
-											>{formatActivityTime(notification.created_at)}</time
-										>
-									{/snippet}
-								</Tip>
-								<Button
-									variant="ghost"
-									size="sm"
-									disabled={pending !== ''}
-									onclick={() => void markRead({ ids: [notification.id] })}
-									>{m.notifications_mark_read()}</Button
-								>
-							</div>
-						</article>
-					{/each}
-				</div>
+				{#each days as day (day.key)}
+					<section aria-label={day.label}>
+						<h3 class="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">{day.label}</h3>
+						{#each day.items as notification (notification.id)}
+							<NotificationRow
+								{notification}
+								disabled={pending !== ''}
+								onOpen={(item) => void openNotification(item)}
+								onAction={(item, action) => void runAction(item, action)}
+								onMarkRead={(item) => void markRead({ ids: [item.id] })}
+							/>
+						{/each}
+					</section>
+				{/each}
 			{/if}
 			{#if inbox.nextCursor}
 				<div class="p-3">

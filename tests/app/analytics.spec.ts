@@ -121,7 +121,7 @@ test.describe("analytics date range", () => {
             bitmap.width * x,
             bitmap.height * 0.25,
             bitmap.width * 0.4,
-            bitmap.height * 0.45,
+            bitmap.height * 0.6,
           );
           let inked = 0;
           for (let i = 0; i < data.length; i += 4) {

@@ -28,10 +28,6 @@
 	let form: HTMLFormElement;
 	let saving = $state(false);
 	let error = $state('');
-	let mounted = true;
-	$effect(() => () => {
-		mounted = false;
-	});
 	let request = { id: '', destination: '' };
 	const full = $derived(linksRemaining(library) === 0);
 	const message = $derived(full ? m.links_limit_reached() : error);
@@ -47,9 +43,12 @@
 		}
 		// The same address again after a lost answer is a retry, not a second link.
 		if (request.destination !== destination) request = { id: crypto.randomUUID(), destination };
+		// The first link swaps the empty page for the list, and this form with it, before the answer is
+		// handled here. Only another workspace makes the answer stale.
+		const startedIn = workspaceId;
 		await runScopedMutation({
 			context: m.links_create_failed(),
-			isCurrent: () => mounted,
+			isCurrent: () => workspaceId === startedIn,
 			setBusy: (busy) => (saving = busy),
 			setError: (next) => (error = next),
 			run: async () => {

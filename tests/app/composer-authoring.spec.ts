@@ -12,6 +12,9 @@ import { randomUUID } from "node:crypto";
 import { execute } from "./database";
 import AxeBuilder from "@axe-core/playwright";
 
+// A service worker that takes over mid-load carries requests past Playwright's routes.
+test.use({ serviceWorkers: "block" });
+
 test.describe("sidebar drafts", () => {
   test("deleting the open draft right after an autosave returns to a new post", async ({
     page,

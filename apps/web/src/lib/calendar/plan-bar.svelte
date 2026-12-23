@@ -251,17 +251,22 @@
 	}
 	.about {
 		display: flex;
-		flex: 1;
+		flex: 1 0 auto;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.125rem 0.25rem;
-		min-width: 0;
+		max-width: 100%;
+	}
+	.about > p {
+		white-space: nowrap;
 	}
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
+		justify-content: flex-end;
 		gap: 0.25rem;
+		margin-inline-start: auto;
 	}
 	.pace {
 		display: flex;
@@ -285,6 +290,7 @@
 			align-items: center;
 			min-height: 2.5rem;
 			margin: 0;
+			white-space: normal;
 		}
 		.about :global(button) {
 			margin-inline-start: -0.625rem;

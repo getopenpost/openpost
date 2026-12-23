@@ -114,6 +114,12 @@ export function isVisibleAtFrame(item: TimelineItem, frame: number): boolean {
 	return !item.disabled && frame >= item.from && frame < item.from + item.durationInFrames;
 }
 
+/**
+ * Seconds a picture may start after the time asked for and still be the one to show. Rounding of
+ * times differs by less. Copied and rendered stretches must agree on it.
+ */
+export const SAME_TIME = 1e-7;
+
 /** Source-media seconds shown by a timeline item at an absolute timeline frame. */
 export function frameToSourceSeconds(item: TimelineItem, frame: number, fps: number): number {
 	if (hasVariableSpeed(item)) {

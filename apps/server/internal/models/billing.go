@@ -99,8 +99,11 @@ type BillingSubscription struct {
 	ProviderUpdatedAt      time.Time `bun:",nullzero" json:"provider_updated_at"`
 	PastDueSince           time.Time `bun:",nullzero" json:"past_due_since"`
 	RawPayload             string    `bun:",notnull,default:'{}'" json:"raw_payload"`
-	CreatedAt              time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt              time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+	// Announced is what the billing channel was last told about this
+	// subscription. services/billing owns its shape.
+	Announced string    `bun:"announced,type:jsonb,nullzero,notnull,default:'{}'" json:"-"`
+	CreatedAt time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	UpdatedAt time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }
 
 type BillingWebhookEvent struct {

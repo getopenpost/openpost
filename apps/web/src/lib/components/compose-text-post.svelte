@@ -173,6 +173,7 @@
 		composerDestinationSettings,
 		invalidateDependentDestinationSettings
 	} from './compose/destination-options';
+	import { nextSlotChoice } from './compose/schedule-slots';
 	import {
 		isSchedulableInstant,
 		workspaceClock,
@@ -648,7 +649,10 @@
 	let selectedTime = $state<string | null>(null);
 	let suggestingSlot = $state(false);
 	let showScheduleDialog = $state(false);
-	let scheduleInputError = $state('');
+	let scheduleDialogSession = $state(0);
+	let ScheduleDialog = $state<typeof import('./composer-schedule-dialog.svelte').default | null>(
+		null
+	);
 	let randomDelayOverride = $state<string>('default');
 	let repostOverride = $state<components['schemas']['Override']>({ mode: 'inherit' });
 
@@ -820,8 +824,6 @@
 		return slots;
 	});
 
-	const timeSlots = $derived(selectedDate ? slotsForDate(selectedDate) : allTimeSlots);
-
 	function slotsForDate(date: CalendarDate): string[] {
 		const validSlots = allTimeSlots.filter((slot) =>
 			Boolean(workspaceScheduleToISO(date, slot, scheduleTimezoneLabel))
@@ -856,6 +858,8 @@
 			((hasContent || Boolean(lastSavedSnapshot)) && getSaveSnapshot() !== lastSavedSnapshot) ||
 			Boolean(draftConflict)
 	);
+	// A quiet check stays after "Saved" fades, until the next change.
+	const draftIsSaved = $derived(Boolean(publicationId) && !composerWorkspaceStateDirty);
 
 	$effect(() => {
 		unsavedChanges?.set(
@@ -1086,10 +1090,14 @@
 		return { enabled, reasons: uniqueIssueMessages(reasons) };
 	}
 
+	const hasNoAccounts = $derived(
+		!accountControlLoading && !accountLoadError && accounts.length === 0
+	);
 	const immediate = $derived(deliveryState('publish_immediate'));
 	const scheduled = $derived(deliveryState('publish_scheduled'));
 	const canQuickSchedule = $derived(scheduled.enabled && selectedWorkspaceSettingsReady);
 	const publishDisabledReason = $derived.by(() => {
+		if (hasNoAccounts) return m.compose_needs_connected_account();
 		if (selectedAccounts.length === 0) return m.compose_publish_needs_destination();
 		if (!capabilityResolver.capabilityReadinessKnown) return m.common_loading();
 		if (immediate.reasons.length === 1) return immediate.reasons[0];
@@ -1097,17 +1105,27 @@
 			return m.compose_fix_issues_to_publish({ count: immediate.reasons.length });
 		return m.compose_publishing_issues();
 	});
-	const scheduleDisabledReason = $derived(
-		selectedAccounts.length === 0
-			? m.compose_schedule_needs_destination()
-			: scheduled.enabled
-				? m.common_loading()
-				: scheduled.reasons.length === 1
-					? scheduled.reasons[0]
-					: scheduled.reasons.length > 1
-						? m.compose_fix_issues_to_schedule({ count: scheduled.reasons.length })
-						: m.compose_publishing_issues()
-	);
+	const scheduleDisabledReason = $derived.by(() => {
+		if (hasNoAccounts) return m.compose_needs_connected_account();
+		if (selectedAccounts.length === 0) return m.compose_schedule_needs_destination();
+		if (scheduled.enabled || !capabilityResolver.capabilityReadinessKnown)
+			return m.common_loading();
+		if (scheduled.reasons.length === 1) return scheduled.reasons[0];
+		if (scheduled.reasons.length > 1)
+			return m.compose_fix_issues_to_schedule({ count: scheduled.reasons.length });
+		return m.compose_publishing_issues();
+	});
+	// A draft that cannot be scheduled yet can still keep the date someone picked for it.
+	const schedulePlan = $derived.by(() => {
+		if (scheduled.enabled) return { mode: 'schedule' as const, note: '' };
+		if (!autoSavesDraft) return { mode: 'blocked' as const, note: scheduleDisabledReason };
+		if (hasNoAccounts) return { mode: 'plan' as const, note: m.compose_plan_until_connected() };
+		if (selectedAccounts.length === 0)
+			return { mode: 'plan' as const, note: m.compose_plan_until_account() };
+		if (!capabilityResolver.capabilityReadinessKnown)
+			return { mode: 'blocked' as const, note: m.common_loading() };
+		return { mode: 'plan' as const, note: m.compose_plan_until_fixed() };
+	});
 
 	const canSaveEditedPost = $derived(
 		hasContent &&
@@ -1215,7 +1233,6 @@
 			timeParam && /^([01]\d|2[0-3]):[0-5]\d$/.test(timeParam)
 				? timeParam
 				: (slotsForDate(date)[0] ?? allTimeSlots[0] ?? '09:00');
-		scheduleInputError = '';
 	}
 
 	async function ensureComposerWorkspace(workspaceId: string) {
@@ -2178,6 +2195,23 @@
 		});
 		target?.focus({ preventScroll: true });
 	}
+
+	// A new post is for writing, so on desktop the cursor is already in the editor. Touch keeps
+	// the keyboard closed, and anyone already typing elsewhere keeps their place.
+	$effect(() => {
+		const key = posts[0]?.key;
+		if (!key || loadingWorkspaces || isEditMode || !window.matchMedia('(pointer: fine)').matches)
+			return;
+		untrack(() => {
+			if (hasContent || publicationId) return;
+			void tick().then(() => {
+				const active = document.activeElement;
+				if (active && active !== document.body && !active.matches('a, button')) return;
+				if (document.querySelector('[role="dialog"]')) return;
+				document.getElementById('post-textarea-0')?.focus({ preventScroll: true });
+			});
+		});
+	});
 
 	// A destination preview loads asynchronously. Its editor can mount after the tab switch.
 	function focusMountedText(node: HTMLElement, key: string) {
@@ -3143,7 +3177,6 @@
 		selectedDate = undefined;
 		selectedTime = null;
 		showScheduleDialog = false;
-		scheduleInputError = '';
 		randomDelayOverride = 'default';
 		posts = [makeEmptyPost()];
 		activePostIndex = 0;
@@ -4339,8 +4372,40 @@
 			workspaceSettingsError = error;
 			return;
 		}
-		scheduleInputError = '';
+		scheduleDialogSession++;
 		showScheduleDialog = true;
+		void loadScheduleDialog();
+	}
+
+	async function loadScheduleDialog() {
+		try {
+			ScheduleDialog ??= (await import('./composer-schedule-dialog.svelte')).default;
+		} catch (cause) {
+			if (!showScheduleDialog) return;
+			showScheduleDialog = false;
+			error = toUserMessage(cause, m.compose_load_composer_failed());
+		}
+	}
+
+	function connectFromSchedule() {
+		scheduleAutoSave();
+		void openConnectDialog();
+	}
+
+	// A planned date belongs to the draft, so it is saved the moment it is chosen.
+	async function savePlannedDate() {
+		if (!hasContent) return;
+		clearAutoSaveTimer();
+		if (!(await saveDraft())) return;
+		success = m.compose_schedule_planned({ date: formatScheduledDisplay() });
+		scheduleUiTimeout(() => (success = ''), 3000);
+	}
+
+	// A disabled action has no tooltip on touch, so a tap leads to what is missing.
+	function resolveDeliveryBlocker() {
+		if (hasNoAccounts && canConnectAccounts) void openConnectDialog();
+		else if (selectedAccounts.length === 0) scheduleNotice = scheduleDisabledReason;
+		else focusFirstBlocker();
 	}
 
 	async function fillNextSlot(showComposerError = false): Promise<boolean> {
@@ -4368,51 +4433,23 @@
 				return false;
 			}
 			if (err) throw err;
-			if (data?.slot_time) {
-				// Parse date directly from ISO string to avoid timezone conversion issues
-				const iso = data.slot_time;
-				const [datePart, timePart] = iso.split('T');
-				const [year, month, day] = datePart.split('-').map(Number);
-				const rawHours = parseInt(timePart.split(':')[0], 10);
-				const rawMinutes = parseInt(timePart.split(':')[1], 10);
-
-				selectedDate = new CalendarDate(year, month, day);
-				selectedTime = `${rawHours.toString().padStart(2, '0')}:${rawMinutes.toString().padStart(2, '0')}`;
-
-				// Guard: if the slot is in the past, advance by one day
-				const slotInstant = workspaceScheduleToISO(selectedDate, selectedTime, timeZone);
-				if (!slotInstant) {
-					scheduleInputError = m.compose_invalid_timezone_time();
-					if (showComposerError) error = scheduleInputError;
-					return false;
-				}
-				if (slotInstant && new Date(slotInstant).getTime() <= Date.now()) {
-					selectedDate = selectedDate.add({ days: 1 });
-				}
-				scheduleInputError = '';
+			const slot = nextSlotChoice(data, timeZone);
+			if (slot) {
+				selectedDate = slot.date;
+				selectedTime = slot.time;
 				return true;
 			}
-			scheduleInputError = m.compose_no_free_slot();
-			if (showComposerError) {
-				error = scheduleInputError;
-			}
+			if (showComposerError) error = m.compose_no_free_slot();
 		} catch (e) {
 			if (requestSequence !== nextSlotRequestSequence || selectedWorkspaceId !== workspaceId) {
 				return false;
 			}
 			console.error('Failed to get next available slot:', e);
-			scheduleInputError = m.compose_next_free_slot_failed();
-			if (showComposerError) {
-				error = scheduleInputError;
-			}
+			if (showComposerError) error = m.compose_next_free_slot_failed();
 		} finally {
 			if (requestSequence === nextSlotRequestSequence) suggestingSlot = false;
 		}
 		return false;
-	}
-
-	async function suggestNextSlot() {
-		await fillNextSlot(false);
 	}
 
 	function selectedScheduleIsReachable(): boolean {
@@ -4530,16 +4567,10 @@
 			workspaceCtx.currentWorkspace?.id === selectedWorkspaceId
 	}));
 	const queueSlotLabel = $derived.by(() => {
-		const slot = isEditMode ? '' : (queueSlotQuery.data?.slot_time ?? '');
-		if (!slot) return '';
-		const [datePart, timePart = ''] = slot.split('T');
-		const [year, month, day] = datePart.split('-').map(Number);
-		const time = timePart.slice(0, 5);
-		if (!year || !month || !day || !/^\d{2}:\d{2}$/.test(time)) return '';
-		let date = new CalendarDate(year, month, day);
-		const instant = workspaceScheduleToISO(date, time, scheduleTimezoneLabel);
-		if (instant && new Date(instant).getTime() <= Date.now()) date = date.add({ days: 1 });
-		return formatScheduleLabel(date, time);
+		const slot = isEditMode
+			? undefined
+			: nextSlotChoice(queueSlotQuery.data, scheduleTimezoneLabel);
+		return slot ? formatScheduleLabel(slot.date, slot.time) : '';
 	});
 
 	function nativePreviewTitle(account: SocialAccount): string | undefined {
@@ -5362,7 +5393,8 @@
 	{#if autoSavesDraft}
 		<SaveIndicator
 			saving={isSaving}
-			saved={savedIndicatorVisible}
+			saved={savedIndicatorVisible || draftIsSaved}
+			iconOnly={!isSaving && !savedIndicatorVisible}
 			savingLabel={m.common_saving()}
 			savedLabel={m.image_editor_saved()}
 			testId="composer-save-indicator"
@@ -5400,6 +5432,7 @@
 			canPublish={immediate.enabled}
 			{publishDisabledReason}
 			onSchedule={openScheduleDialog}
+			onMenuOpen={() => void loadScheduleDialog()}
 			onPublish={() => publish(true)}
 			onDelete={!autoSavesDraft || publicationId ? requestDraftDelete : undefined}
 			primary={autoSavesDraft
@@ -5412,7 +5445,7 @@
 						enabled: canQuickSchedule,
 						disabledReason: scheduleDisabledReason,
 						blockedReasons: scheduled.reasons,
-						onBlocked: focusFirstBlocker,
+						onBlocked: resolveDeliveryBlocker,
 						onQuickSchedule: quickSchedule
 					}
 				: {
@@ -5533,33 +5566,35 @@
 		{/if}
 	</div>
 
-	{#if showScheduleDialog}
-		{#await import('./composer-schedule-dialog.svelte') then { default: ComposerScheduleDialog }}
-			<ComposerScheduleDialog
+	{#if ScheduleDialog && scheduleDialogSession > 0}
+		{#key scheduleDialogSession}
+			<ScheduleDialog
 				workspaceId={selectedWorkspaceId}
+				{publicationId}
 				bind:open={showScheduleDialog}
 				bind:selectedDate
 				bind:selectedTime
-				{timeSlots}
+				pickerTimes={slotsForDate}
 				timezone={scheduleTimezoneLabel}
 				weekStartsOn={workspaceCtx.weekStartsOn}
-				externalError={scheduleInputError}
-				suggesting={suggestingSlot}
 				submitting={isSubmitting}
-				canSchedule={scheduled.enabled}
-				blockedReason={scheduled.enabled ? '' : scheduleDisabledReason}
+				mode={schedulePlan.mode}
+				note={schedulePlan.note}
+				onConnect={hasNoAccounts && canConnectAccounts ? connectFromSchedule : undefined}
 				bind:randomDelayOverride
 				randomDelayOptions={randomDelaySelectOptions}
 				defaultRandomDelayMinutes={workspaceCtx.settings.random_delay_minutes}
-				onSuggest={suggestNextSlot}
 				submitLabel={!autoSavesDraft ? m.compose_reschedule() : undefined}
 				onSchedule={async () => {
 					if (!autoSavesDraft) await saveEditedPost(false);
 					else await publish(false);
 				}}
-				onClear={() => (scheduleInputError = '')}
+				onPlan={savePlannedDate}
+				onClear={async () => {
+					if (autoSavesDraft && hasContent) await saveDraft();
+				}}
 			/>
-		{/await}
+		{/key}
 	{/if}
 
 	{#if workspaceLoadError}

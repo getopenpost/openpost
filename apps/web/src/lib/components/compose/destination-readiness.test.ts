@@ -447,6 +447,20 @@ describe('composer issue summaries', () => {
 			]);
 		});
 
+		it('counts a problem reported twice for one account once, at its exact place', () => {
+			const report = {
+				message: 'Add an image.',
+				severity: 'error' as const,
+				accountId: 'instagram-1',
+				targetLabel: 'Studio · Instagram'
+			};
+			const first = { ...report, id: 'first', field: 'media', segmentId: 'one' };
+			const second = { ...report, id: 'second', field: 'media', segmentId: 'two' };
+			const vague = { ...report, id: 'vague' };
+			const ids = composerIssues([], [], [], [vague, first, second]).map((entry) => entry.id);
+			expect(ids).toEqual(['first', 'second']);
+		});
+
 		it('keeps the same provider failure attached to each affected destination', () => {
 			const providerIssue = issue({
 				provider: 'x',

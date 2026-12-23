@@ -1,11 +1,27 @@
 import { CalendarDate } from '@internationalized/date';
 import { QueryClientProvider } from '@tanstack/svelte-query';
-import { afterEach, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import type { ComponentProps } from 'svelte';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
 import { queryClient } from '#lib/query/client.ts';
 import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 import ComposerScheduleDialog from './composer-schedule-dialog.svelte';
+
+type Props = ComponentProps<typeof ComposerScheduleDialog>;
+
+const july21 = new CalendarDate(2099, 7, 21);
+const scheduled = (id: string, scheduled_at: string, title: string) =>
+	({ id, workspace_id: 'schedule', status: 'scheduled', scheduled_at, title }) as never;
+
+beforeEach(() => {
+	vi.spyOn(schedulingQueryAPI, 'listPublications').mockResolvedValue([]);
+	vi.spyOn(schedulingQueryAPI, 'listPostingSchedules').mockResolvedValue([]);
+	vi.spyOn(schedulingQueryAPI, 'getNextPostingSlot').mockResolvedValue({
+		slot_time: '2099-07-21T11:30:00-04:00',
+		message: ''
+	});
+});
 
 afterEach(() => {
 	cleanup();
@@ -13,30 +29,97 @@ afterEach(() => {
 	queryClient.clear();
 });
 
-it('replaces a typed schedule when the next free slot arrives', async () => {
-	vi.spyOn(schedulingQueryAPI, 'listPublications').mockResolvedValue([]);
-	const screen = render(
+function open(props: Partial<Props> = {}) {
+	const bound = $state<{ selectedDate?: CalendarDate; selectedTime: string | null }>({
+		selectedDate: props.selectedDate,
+		selectedTime: props.selectedTime ?? null
+	});
+	const onSchedule = vi.fn(() => {});
+	const onPlan = vi.fn(() => {});
+	render(
 		ComposerScheduleDialog,
 		{
 			open: true,
 			workspaceId: 'schedule',
 			timezone: 'America/New_York',
 			weekStartsOn: 1,
-			timeSlots: [],
-			onSuggest: async () => {
-				await screen.rerender({
-					selectedDate: new CalendarDate(2099, 7, 21),
-					selectedTime: '11:30'
-				});
+			pickerTimes: () => [],
+			onSchedule,
+			onPlan,
+			...props,
+			get selectedDate() {
+				return bound.selectedDate;
 			},
-			onSchedule: vi.fn()
+			set selectedDate(value) {
+				bound.selectedDate = value;
+			},
+			get selectedTime() {
+				return bound.selectedTime;
+			},
+			set selectedTime(value) {
+				bound.selectedTime = value;
+			}
 		},
 		{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
 	);
+	const saved = () => `${bound.selectedDate?.toString()} ${bound.selectedTime}`;
+	return { onSchedule, onPlan, saved };
+}
 
-	const typed = page.getByLabelText('Schedule time', { exact: true });
+const typed = page.getByLabelText('Schedule time', { exact: true });
+const time = page.getByLabelText('Publish time', { exact: true });
+const readback = page.getByTestId('schedule-readback');
+
+it('resolves typed text live and schedules it with Enter', async () => {
+	const { onSchedule, saved } = open();
+	await typed.fill('21 july 2099 14:30');
+	await expect.element(readback).toHaveTextContent('Tuesday, July 21, 2099, 2:30 PM');
+	await expect.element(page.getByRole('button', { name: /2:30 PM This post/ })).toBeVisible();
+	await userEvent.keyboard('{Enter}');
+	expect(onSchedule).toHaveBeenCalledOnce();
+	expect(saved()).toBe('2099-07-21 14:30');
+});
+
+it('schedules nothing while the text cannot be read', async () => {
+	const { onSchedule } = open({ selectedDate: july21, selectedTime: '09:00' });
+	await typed.fill('someday');
+	await userEvent.keyboard('{Enter}');
+	await expect.element(readback).toHaveTextContent('Enter a time like');
+	expect(onSchedule).not.toHaveBeenCalled();
+});
+
+it('replaces typed text with the next free slot', async () => {
+	open();
 	await typed.fill('2099-07-22T09:00');
 	await page.getByRole('button', { name: 'Next free slot' }).click();
-	await expect.element(page.getByLabelText('Publish time', { exact: true })).toHaveValue('11:30');
+	await expect.element(time).toHaveValue('11:30');
 	await expect.element(typed).toHaveValue('');
+});
+
+it('places the post among the planned posts and free slots of the day', async () => {
+	vi.mocked(schedulingQueryAPI.listPublications).mockResolvedValue([
+		scheduled('taken', '2099-07-21T16:00:00Z', 'Kiln news'),
+		scheduled('self', '2099-07-21T22:00:00Z', 'The post being moved')
+	]);
+	const { saved } = open({ selectedDate: july21, selectedTime: '09:00', publicationId: 'self' });
+	const agenda = page.getByTestId('schedule-dialog-agenda');
+	await expect.element(agenda.getByText('Kiln news')).toBeVisible();
+	const rows = agenda.getByRole('listitem');
+	await expect
+		.poll(() => rows.elements().map((row) => row.textContent.replace(/\s+/g, ' ').trim()))
+		.toEqual(['8:00 AM Free slot', '9:00 AM This post', '12:00 PM Kiln news', '6:00 PM Free slot']);
+	await agenda.getByRole('button', { name: /6:00 PM/ }).click();
+	expect(saved()).toBe('2099-07-21 09:00');
+	await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+	expect(saved()).toBe('2099-07-21 18:00');
+});
+
+it('saves a planned date and offers a connection when the post cannot be scheduled', async () => {
+	const onConnect = vi.fn(() => {});
+	const { onSchedule, onPlan } = open({ mode: 'plan', note: 'Still a draft.', onConnect });
+	await expect.element(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible();
+	await typed.fill('2099-07-22T09:00');
+	await page.getByRole('button', { name: 'Save planned date' }).click();
+	expect(onPlan).toHaveBeenCalledOnce();
+	expect(onSchedule).not.toHaveBeenCalled();
 });

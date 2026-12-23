@@ -1,5 +1,6 @@
 import { startProfileSpan } from '#lib/performance/profiling.ts';
 import type { VideoSample, VideoSampleSink, VideoSinkDecoderOptions } from 'mediabunny';
+import { SAME_TIME } from './render-plan';
 
 type HardwareAcceleration = NonNullable<VideoSinkDecoderOptions['hardwareAcceleration']>;
 type SampleSink = Pick<VideoSampleSink, 'samples' | 'samplesAtTimestamps'>;
@@ -22,8 +23,6 @@ interface RenderedVideoFrame {
 const MAX_SEQUENTIAL_DECODE_SECONDS = 1;
 const REVERSE_CACHE_BYTES = 64 * 1024 * 1024;
 const MAX_REVERSE_CACHE_FRAMES = 30;
-/** Clips that share a decoder work out the same time with different rounding. */
-const SAME_TIME = 1e-7;
 const OPAQUE_FORMATS: ReadonlySet<string | null> = new Set([
 	'I420',
 	'I420P10',

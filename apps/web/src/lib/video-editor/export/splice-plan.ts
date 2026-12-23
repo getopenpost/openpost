@@ -17,6 +17,7 @@ import { visualClipFadeOpacityAtFrame } from '../media/clip-fades';
 import { isPlainItem, isSmallCover } from '../media/picture-layers';
 import {
 	frameToSourceSeconds,
+	SAME_TIME,
 	isVisibleAtFrame,
 	paintOrder,
 	prepareTransitionBlends,
@@ -299,7 +300,7 @@ function placeGroups(
 	};
 	for (let frame = from; frame < to; frame++) {
 		// The same rounding as the decoder of a rendered clip.
-		const time = frameToSourceSeconds(item, frame, fps) + 1e-10;
+		const time = frameToSourceSeconds(item, frame, fps) + SAME_TIME;
 		while (picture + 1 < displayTimes.length && displayTimes[picture + 1]! <= time) picture++;
 		const lastKey = key;
 		while (key + 1 < closedKeys.length && closedKeys[key + 1]!.time <= time) key++;

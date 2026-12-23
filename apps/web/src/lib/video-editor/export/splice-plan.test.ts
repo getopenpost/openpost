@@ -144,6 +144,12 @@ describe('planSplices', () => {
 		expect(pieces[1]!.splice!.groups[0]!.start).toBe(3);
 	});
 
+	it('shows a picture that is due within rounding, like the decoder of a rendered clip', () => {
+		// 0.05 microseconds before the key frame of the first second.
+		const pieces = plan([clip({ sourceStart: FPS * (1 - 5e-8) })]);
+		expect(summary(pieces)).toBe('splice 0-299');
+	});
+
 	it('counts from the start of an exported range', () => {
 		const pieces = plan([clip()], { startFrame: 100, totalFrames: 100 });
 		expect(summary(pieces)).toBe('render 0-19, splice 20-99');

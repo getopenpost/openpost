@@ -568,6 +568,26 @@ describe('pictures for a software encoder', () => {
 		});
 	});
 
+	it('draws two clips of one recording that are a fraction of a microsecond apart', async () => {
+		await withCamera(async (project) => {
+			const { items, tracks } = project.timeline!;
+			tracks.unshift({ ...tracks[0]!, id: 'above', order: -1 });
+			items.push({
+				...items[0]!,
+				id: 'copy',
+				trackId: 'above',
+				sourceStart: 0.4e-6 * FPS,
+				transform: { width: 32, height: 32 }
+			});
+			const renderer = new TimelineFrameRenderer(project);
+			try {
+				for (let frame = 2; frame < 6; frame++) await renderer.render(frame);
+			} finally {
+				renderer.dispose();
+			}
+		});
+	});
+
 	it('changes only the pixels under a cover, and follows it when it changes', async () => {
 		await withCamera(async (project, source) => {
 			project.timeline!.tracks.push({ ...project.timeline!.tracks[0]!, id: 'top', order: -1 });

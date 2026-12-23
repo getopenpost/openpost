@@ -66,6 +66,7 @@ import {
 import { exportCaptionFile } from '../transcript/caption-files';
 import {
 	frameToSourceSeconds,
+	SAME_TIME,
 	applyMixEntryGain,
 	isVisibleAtFrame,
 	masterBusGain,
@@ -394,7 +395,8 @@ export class TimelineFrameRenderer {
 			item.mediaId,
 			item.videoStreamIndex,
 			item.demo?.role === 'screen',
-			Math.round(start * 1e6),
+			// Any further apart, the earlier one would start the decoder over and close the other's frame.
+			Math.round(start / SAME_TIME),
 			item.speed ?? 1
 		]);
 	}

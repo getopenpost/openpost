@@ -2959,6 +2959,13 @@ func validateMediaItem(capability Capability, item MediaItem) []ValidationIssue 
 	} else if len(capability.Media.AspectRatios) > 0 && item.Width > 0 && item.Height > 0 && !ratioAllowed(item.Width, item.Height, capability.Media.AspectRatios) {
 		issues = append(issues, ValidationIssue{Severity: "warning", Code: "media_aspect", Message: "Vertical or square media looks best here", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
+	if shape := instagramFeedImageShape(capability, item); shape != "" {
+		issues = append(issues, ValidationIssue{
+			Severity: "error", Code: "media_image_aspect_range",
+			Message:  fmt.Sprintf("This picture is too %s for Instagram. Crop it to a shape from %s to %s.", shape, providerlimits.InstagramTallestImage, providerlimits.InstagramWidestImage),
+			Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID,
+		})
+	}
 	if strings.HasPrefix(item.MimeType, "video/") && videoAspectRatioConstrained(capability.Media) {
 		switch {
 		case item.Width <= 0 || item.Height <= 0:
@@ -3063,6 +3070,22 @@ func ratioAllowed(width, height int, ratios []string) bool {
 		}
 	}
 	return false
+}
+
+// instagramFeedImageShape says how a feed or carousel picture misses the shapes
+// Instagram takes, or nothing when it fits. Stories take any shape.
+func instagramFeedImageShape(capability Capability, item MediaItem) string {
+	feed := capability.Profile == models.ContentProfileImagePost || capability.Profile == models.ContentProfileCarousel
+	if capability.Provider != ProviderInstagram || !feed || !strings.HasPrefix(item.MimeType, "image/") {
+		return ""
+	}
+	switch {
+	case providerlimits.InstagramImageTooWide(item.Width, item.Height):
+		return "wide"
+	case providerlimits.InstagramImageTooTall(item.Width, item.Height):
+		return "tall"
+	}
+	return ""
 }
 
 func videoAspectRatioAllowed(width, height int, constraint MediaConstraint) bool {

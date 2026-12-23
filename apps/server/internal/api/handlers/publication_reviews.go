@@ -166,6 +166,15 @@ type reviewDecider struct {
 	UserID, LinkID, LinkWorkspaceID, TypedName string
 }
 
+// holds reports whether this review was sent to the decider. approver says
+// whether a signed-in decider is a client of the workspace.
+func (d reviewDecider) holds(review models.PublicationReview, approver bool) bool {
+	if d.LinkID != "" {
+		return review.LinkID == d.LinkID
+	}
+	return approver && review.LinkID == "" && review.ReviewerID == d.UserID
+}
+
 type publicationReviewDecision struct {
 	PublicationID, ReviewID, WorkspaceID string
 	ExpectedEpoch                        int
@@ -406,7 +415,7 @@ func (h *PublicationHandler) preparePublicationReviewTx(ctx context.Context, tx 
 }
 
 func (h *PublicationHandler) loadAssignedPublicationReviewTx(ctx context.Context, tx bun.Tx, decider reviewDecider, input publicationReviewDecision) (*models.Publication, models.PublicationReview, error) {
-	assigned := false
+	approver := false
 	post, err := h.loadAuthorizedPublicationForMutationTx(ctx, tx, input.PublicationID, func(workspaceID string) error {
 		if input.WorkspaceID != "" && workspaceID != input.WorkspaceID {
 			return errReviewAccessDenied
@@ -424,7 +433,7 @@ func (h *PublicationHandler) loadAssignedPublicationReviewTx(ctx context.Context
 		if !decision.Allowed {
 			return errReviewAccessDenied
 		}
-		assigned = decision.Role == models.WorkspaceRoleApprover
+		approver = decision.Role == models.WorkspaceRoleApprover
 		return nil
 	})
 	if err != nil {
@@ -439,12 +448,7 @@ func (h *PublicationHandler) loadAssignedPublicationReviewTx(ctx context.Context
 		}
 		return nil, models.PublicationReview{}, err
 	}
-	if decider.LinkID != "" {
-		assigned = review.LinkID == decider.LinkID
-	} else {
-		assigned = assigned && review.LinkID == "" && review.ReviewerID == decider.UserID
-	}
-	if !assigned {
+	if !decider.holds(review, approver) {
 		return nil, models.PublicationReview{}, errReviewNotAssigned
 	}
 	if post.ReviewID != input.ReviewID || post.ReviewEpoch != input.ExpectedEpoch {

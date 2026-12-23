@@ -59,7 +59,7 @@ func newReviewLinkFixture(t *testing.T) *reviewLinkFixture {
 
 func (f *reviewLinkFixture) posts(t *testing.T, posts ...PublicationResponse) map[string]any {
 	t.Helper()
-	items := []map[string]any{}
+	items := make([]map[string]any, 0, len(posts))
 	for _, post := range posts {
 		items = append(items, map[string]any{"id": post.ID, "expected_revision": f.revision(t, post.ID)})
 	}
@@ -111,7 +111,7 @@ func (f *reviewLinkFixture) decide(t *testing.T, token, decision, feedback strin
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	var body struct{ Results []ReviewLinkDecisionResult }
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body))
-	outcomes := []string{}
+	outcomes := make([]string, 0, len(body.Results))
 	for _, result := range body.Results {
 		outcomes = append(outcomes, result.Outcome)
 	}
@@ -119,7 +119,7 @@ func (f *reviewLinkFixture) decide(t *testing.T, token, decision, feedback strin
 }
 
 func decideBody(token, decision, feedback string, items ...reviewlinks.ReviewLinkItem) map[string]any {
-	decided := []map[string]any{}
+	decided := make([]map[string]any, 0, len(items))
 	for _, item := range items {
 		decided = append(decided, map[string]any{"review_id": item.ReviewID, "epoch": item.Epoch})
 	}

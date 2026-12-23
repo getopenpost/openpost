@@ -35,10 +35,7 @@ export function settingLabel(setting: SettingDefinition): string {
 	return messageRegistry[messageKey]?.() ?? setting.label;
 }
 
-export function staticAudienceLabel(
-	setting: SettingDefinition,
-	option: string
-): string | undefined {
+function staticAudienceLabel(setting: SettingDefinition, option: string): string | undefined {
 	if (setting.key !== 'privacy_level' || setting.options_source) return;
 	switch (option) {
 		case 'PUBLIC_TO_EVERYONE':
@@ -50,4 +47,26 @@ export function staticAudienceLabel(
 		case 'SELF_ONLY':
 			return m.accounts_zernio_audience_self();
 	}
+}
+
+/** A provider's option value in words people read. */
+export function optionLabel(setting: SettingDefinition, option: string): string {
+	const audience = staticAudienceLabel(setting, option);
+	if (audience) return audience;
+	if (setting.key === 'mention_policy') {
+		if (option === 'none') return m.compose_setting_mention_none();
+		if (option === 'everyone') return m.compose_setting_mention_everyone();
+		return m.compose_setting_mention_selected();
+	}
+	if (setting.key === 'graduation_strategy' && option === 'SS_PERFORMANCE') {
+		return m.compose_setting_graduation_performance();
+	}
+	if (setting.key === 'license' && option === 'creativeCommon') {
+		return m.compose_setting_license_creative_commons();
+	}
+	const words = option
+		.replace(/([a-z])([A-Z])/g, '$1 $2')
+		.replaceAll('_', ' ')
+		.toLowerCase();
+	return words.charAt(0).toUpperCase() + words.slice(1);
 }

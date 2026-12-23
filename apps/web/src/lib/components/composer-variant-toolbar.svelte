@@ -16,7 +16,8 @@
 		restorablePending?: boolean;
 		onPreview: () => void;
 		onToggleSync: () => void;
-		onSettings: () => void;
+		/** Absent when the network has nothing to choose for this post. */
+		onSettings?: () => void;
 		onResetField: (field: 'content' | 'media') => void;
 		onResync: () => void;
 		onDestinationAction: (action: 'copy' | 'media') => void;
@@ -43,7 +44,6 @@
 	const syncDescriptionId = $props.id();
 	const contentSynced = $derived(!hasContentOverride && !hasMediaOverride);
 	const hasOverrideActions = $derived(hasContentOverride || hasMediaOverride || isUnsynced);
-	// Platform settings is always there; the menu only earns its place when something else joins it.
 	const hasExtraActions = $derived(
 		hasOverrideActions || restorableImages.length > 0 || multiAccount
 	);
@@ -85,6 +85,19 @@
 	>
 		<ThemeIcon role="eye" class="size-4" />
 	</Button>
+	{#if onSettings}
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon"
+			class="size-11 md:size-9"
+			aria-label={m.compose_platform_settings()}
+			data-testid="composer-destination-settings"
+			onclick={onSettings}
+		>
+			<ThemeIcon role="settings" class="size-4" />
+		</Button>
+	{/if}
 	{#if hasExtraActions}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
@@ -102,9 +115,7 @@
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content class="w-56" align="end">
-				<DropdownMenu.Item onSelect={onSettings}>{m.compose_platform_settings()}</DropdownMenu.Item>
 				{#if hasOverrideActions}
-					<DropdownMenu.Separator />
 					{#if hasContentOverride}
 						<DropdownMenu.Item onSelect={() => onResetField('content')}>
 							{resetTextLabel ?? m.compose_reset_field()}
@@ -122,7 +133,7 @@
 					{/if}
 				{/if}
 				{#if restorableImages.length > 0}
-					<DropdownMenu.Separator />
+					{#if hasOverrideActions}<DropdownMenu.Separator />{/if}
 					{#each restorableImages as image (image.id)}
 						<DropdownMenu.Item
 							disabled={restorablePending}
@@ -133,7 +144,7 @@
 					{/each}
 				{/if}
 				{#if multiAccount}
-					<DropdownMenu.Separator />
+					{#if hasOverrideActions || restorableImages.length > 0}<DropdownMenu.Separator />{/if}
 					<DropdownMenu.Item
 						disabled={uploadsPending}
 						onSelect={() => onDestinationAction('media')}
@@ -146,16 +157,5 @@
 				{/if}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
-	{:else}
-		<Button
-			type="button"
-			variant="ghost"
-			size="icon"
-			class="size-11 md:size-9"
-			aria-label={m.compose_platform_settings()}
-			onclick={onSettings}
-		>
-			<ThemeIcon role="settings" class="size-4" />
-		</Button>
 	{/if}
 </div>

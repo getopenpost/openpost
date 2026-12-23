@@ -29,7 +29,7 @@ func TestEngagementDetailShowsTheThreadAndThePostPicture(t *testing.T) {
 		require.NoError(t, err)
 	}
 	ids := func(items []models.EngagementItem) []string {
-		result := []string{}
+		result := make([]string, 0, len(items))
 		for _, item := range items {
 			result = append(result, item.ID)
 		}

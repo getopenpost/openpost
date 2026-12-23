@@ -72,7 +72,7 @@ func TestOverviewExplainsAPeriodWithItsPostsUsualResultAndPreviousPeriod(t *test
 	require.Nil(t, week.PeriodTotals.Engagement.Previous, "nothing measured is unknown, not zero")
 
 	require.Len(t, week.Content, 1)
-	ids := []string{}
+	ids := make([]string, 0, len(week.Posts))
 	for _, item := range week.Posts {
 		ids = append(ids, item.PublicationID)
 	}
@@ -106,7 +106,7 @@ func TestUsualResultNeedsEnoughComparablePosts(t *testing.T) {
 		return ContentOverview{RenditionID: id, AccountID: "account", Visibility: &ContentVisibility{Value: value, Metric: metric, Basis: basis}}
 	}
 	best := viewed("best", 100, "views", "content_views")
-	population := []ContentOverview{best}
+	population := append(make([]ContentOverview, 0, 7), best)
 	for index := range 4 {
 		population = append(population, viewed(fmt.Sprint(index), 10, "views", "content_views"))
 	}

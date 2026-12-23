@@ -12,6 +12,8 @@ declare global {
 		};
 		openPostConnection?: { state?: string; token?: string };
 		openPostReviewLink?: string;
+		openPostStart?: { composing: boolean; files: File[] };
+		openPostBootstrap?: { workspace: string; response: Promise<Response> };
 	}
 
 	namespace App {

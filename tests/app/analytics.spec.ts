@@ -215,7 +215,7 @@ test.describe("analytics layout", () => {
   });
 });
 
-test("repurpose opens the composer even when Today is the default landing page", async ({
+test("repurpose opens the composer even for someone who starts on Today", async ({
   page,
   request,
 }) => {
@@ -231,6 +231,7 @@ test("repurpose opens the composer even when Today is the default landing page",
       sameSite: "Lax",
     },
   ]);
+  await page.addInitScript(() => localStorage.setItem("openpost-landing", "today"));
   const source = "A guide to our launch in Lisbon";
   await page.route("**/api/v1/analytics/repurpose", (route) =>
     route.fulfill({

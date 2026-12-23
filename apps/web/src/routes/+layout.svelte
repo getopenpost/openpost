@@ -31,6 +31,7 @@
 	import ConnectivityNotice from '#lib/components/connectivity-notice.svelte';
 	import ConnectionWaiting from '#lib/components/connection-waiting.svelte';
 	import { serverConnection } from '#lib/server-connection.svelte.ts';
+	import { dropStartWriting, setStartWritingHidden } from '#lib/start-writing.ts';
 	import { captureWebReauthGrant } from '#lib/auth/reauth.ts';
 	import { client } from '#lib/api/client.ts';
 	import { Toaster } from '@openpost/ui/components/sonner';
@@ -248,6 +249,8 @@
 	$effect(() => {
 		if (!authState.isAuthenticated || isStandaloneRoute || shellLoadRequested) return;
 		shellLoadRequested = true;
+		// The page asks for its composer only once the shell shows it. Both download together.
+		if (currentPath === '/') void import('#lib/components/compose-shell.svelte').catch(() => {});
 		void import('#lib/components/workspace-shell.svelte')
 			.then((module) => {
 				WorkspaceShell = module.default;
@@ -508,6 +511,14 @@
 	const blockedByConnection = $derived(
 		waitsForServer && (startFailed || (loadingApp && serverConnection.status !== 'online'))
 	);
+
+	// Words typed before the app was here belong to the composer and to no other page.
+	$effect(() => {
+		if (authState.isLoading) return;
+		if (!authState.isAuthenticated || pendingRedirect || currentPath !== '/' || isErrorRoute)
+			dropStartWriting();
+	});
+	$effect(() => setStartWritingHidden(blockedByConnection || shellLoadFailed));
 
 	// Paused reads keep what is on screen and continue by themselves once OpenPost answers.
 	$effect(() => {

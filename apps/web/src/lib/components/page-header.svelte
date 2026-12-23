@@ -111,10 +111,15 @@
 
 	/* Everything on the title row is one height, whatever size the page asked for. */
 	@media (min-width: 48rem) and (pointer: fine) {
-		.page-header-actions :global(:is([data-slot='button'], [data-slot='select-trigger'])) {
+		/* A button that opens a menu carries the trigger's slot instead of its own. */
+		.page-header-actions
+			:global(
+				:is([data-slot='button'], [data-slot='dropdown-menu-trigger'], [data-slot='select-trigger'])
+			) {
 			height: var(--theme-control-height);
 		}
-		.page-header-actions :global([data-slot='button'][class*='md:size-']) {
+		.page-header-actions
+			:global(:is([data-slot='button'], [data-slot='dropdown-menu-trigger'])[class*='md:size-']) {
 			width: var(--theme-control-height);
 		}
 	}

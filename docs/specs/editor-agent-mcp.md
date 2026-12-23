@@ -90,7 +90,7 @@ Media insertion uses a Project Asset already available to the open project; `med
 
 `media_storyboard` and `preview_storyboard` share sample selection, layout and labels (`storyboard.ts`). Both take up to 48 samples, spread over a range or given exactly (`times_seconds`, `frames`), and return one JPEG within the 768 KiB relay limit, up to 1,560 pixels on its long edge. A full sheet has 6 columns, or 8 for vertical video. Labels read `m:ss`, `h:mm:ss` past an hour, and gain tenths when samples are less than a second apart. Replies list the times or frames in reading order and name failures separately.
 
-Source samples more than 3 seconds apart show the nearest keyframe, which decodes one frame per sample at any file size, and report `keyframe_snapped`. A sample keeps its exact time when the nearest keyframe is more than half the spacing away. Explicit times always decode exactly. `preview_storyboard` renders through `TimelineFrameRenderer`, the compositor `preview_render` uses, with one renderer for the sheet. It checks the revision before every frame and fails with `stale_revision` when the editor changes.
+Source samples more than 3 seconds apart show the nearest keyframe, which decodes one frame per sample at any file size, and report `keyframe_snapped`. A sample keeps its exact time when the nearest keyframe is more than half the spacing away. Explicit times always decode exactly. `zoom` crops the sheet to where the frames differ (`movement-crop.ts`). `preview_storyboard` renders through `TimelineFrameRenderer`, the compositor `preview_render` uses, with one renderer for the sheet. It checks the revision before every frame and fails with `stale_revision` when the editor changes.
 
 `audio_analyze` streams the source through one worker (`audio/source-analysis/`) in one-second blocks, so memory does not grow with length. It answers in the same request when it finishes within eight seconds. Otherwise it returns `status: "running"` with progress, and the same call returns the result later; `cancel: true` stops it. Results are cached in the tab by media ID, file size, content hash or modification time, and range.
 
@@ -108,7 +108,9 @@ Source samples more than 3 seconds apart show the nearest keyframe, which decode
 - With `clip_seconds`, a part with room for two or more clips is shown as one row per clip, and the later rows carry `continues`. A slow change inside a long part, such as putting the weights down to stretch, would otherwise stay outside the picture.
 - Pieces too short for a clip that follow each other are joined, because an activity that moves around the room breaks into short pieces. Other parts shorter than 85% of `clip_seconds` are left out, or than 20 seconds without it.
 - `pauses` are at least 2 seconds inside the clip where motion falls below 40% of the part's median. `still` lists every stretch of 8 seconds or more without movement, whatever `clip_seconds` is.
-- The picture has 10 rows per page, or 5 for portrait video, with 6 frames each, from the first to the last second of the clip. Frame labels are source seconds, as in `media_storyboard`, so an agent can copy them into an edit.
+- The picture has 6 rows per page with 6 frames each, from the first to the last second of the clip. It stays near 1.15 million pixels, because smaller vision models shrink larger images. The rows of `media_storyboard` `ranges` are drawn the same way.
+- Each row is cropped to where its frames differ. Someone across a room fills a fifth of the picture, and what they hold in their hands is a few pixels: small models mixed up exercises with weights and stretches without them. A pixel counts from 40% of the strongest change, so daylight on a wall does not widen the crop. A row where everything moves shows the whole picture.
+- Frame labels are source seconds, as in `media_storyboard`, so an agent can copy them into an edit.
 
 ### Reply shape
 

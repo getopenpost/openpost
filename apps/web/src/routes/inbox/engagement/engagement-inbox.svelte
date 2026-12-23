@@ -33,6 +33,7 @@
 	import CommentLabelFilter from './comment-label-filter.svelte';
 	import EngagementConversation, { type SentReply } from './engagement-conversation.svelte';
 	import ReplyWatch from './reply-watch.svelte';
+	import { unresolvedReplyReason, type UnresolvedReply } from './unresolved-reply.ts';
 	import CommunicationsNavigation from '../communications-navigation.svelte';
 	import InboxActions from '../inbox-actions.svelte';
 	import InboxPanes from '../inbox-panes.svelte';
@@ -155,6 +156,8 @@
 	const sentReplies = keptMap('sending', isSentReply, (reply) => reply.state === 'sending');
 	const answered = new Map<string, EngagementItem>();
 	const sendErrors = keptMap('not-sent', isText);
+	/** The unsent reply, by job, whose words went back to the field. The thread leaves it out meanwhile. */
+	const recovered = keptMap('recovered', isText);
 	/** Items changed here. They leave the list once they no longer fit the view. */
 	const touched = new SvelteSet<string>();
 	let cleared = $state(0);
@@ -199,6 +202,15 @@
 		detailQuery.data?.item?.id === selection.id ? detailQuery.data : undefined
 	);
 	const active = $derived(selection.item ?? detail?.item);
+	/** The last reply here when it did not go out, on any computer. */
+	const unresolved = $derived(
+		selection.id && !sentReplies.has(selection.id) ? detail?.unresolved_reply : undefined
+	);
+	const unresolvedInField = $derived.by(() => {
+		const draft = selection.id ? drafts.get(selection.id)?.trim() : '';
+		if (!unresolved || !draft) return false;
+		return draft === unresolved.body.trim() || recovered.get(selection.id) === unresolved.job_id;
+	});
 	const undo = inboxUndo();
 	// Another tab or view is another queue: it starts at its own first conversation.
 	const viewName = $derived(`${kindFilter}|${followUpOnly}|${unreadOnly}`);
@@ -694,13 +706,18 @@
 		else if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
 	}
 
-	async function queueAction(item: EngagementItem, action: ProviderAction, announce = true) {
+	async function queueAction(
+		item: EngagementItem,
+		action: ProviderAction,
+		announce = true,
+		retried?: UnresolvedReply
+	) {
 		if (!workspaceId || engagementAllDisabled || busy.has(item.id)) return false;
 		if (item.kind === 'review' && item.reply_operation_state === 'active') return false;
 		const identity = auth.captureIdentity();
 		if (!identity) return false;
 		const scope = captureEngagementMutationView(item.id);
-		const submittedReply = action === 'reply' ? draftFor(item) : '';
+		const submittedReply = action === 'reply' ? (retried?.body ?? draftFor(item)) : '';
 		busy.add(item.id);
 		if (action === 'reply') sendErrors.delete(item.id);
 		try {
@@ -720,7 +737,8 @@
 				body: {
 					workspace_id: scope.workspaceID,
 					action,
-					client_operation_id: operation.id,
+					// One retry per unsent reply, however many tabs or clicks ask for it.
+					client_operation_id: retried ? `retry:${retried.job_id}` : operation.id,
 					message: action === 'reply' ? submittedReply.trim() : undefined
 				}
 			});
@@ -755,9 +773,11 @@
 					sentReplies.set(item.id, {
 						text: submittedReply.trim(),
 						jobId: data?.job_id,
+						platform: item.platform,
 						state: 'sending'
 					});
 				if (drafts.get(item.id) === submittedReply || !drafts.has(item.id)) drafts.delete(item.id);
+				recovered.delete(item.id);
 			}
 			if (action === 'like' || action === 'unlike') {
 				const liked = action === 'like';
@@ -799,8 +819,12 @@
 		}
 	}
 
-	/** The network answers later. A refusal brings the conversation back with its words. */
-	function settleReply(id: string, sent: boolean) {
+	/**
+	 * The network answers later. A refusal brings the conversation back with its words
+	 * in the field. A reply it never confirmed may be public, so that one stays in the
+	 * thread and nothing here is ready to send it twice.
+	 */
+	async function settleReply(id: string, sent: boolean) {
 		const reply = sentReplies.get(id);
 		if (!reply) return;
 		if (sent) {
@@ -808,15 +832,35 @@
 			void queryClient.invalidateQueries({ queryKey: inboxQueryKeys.engagementRoot(workspaceId) });
 			return;
 		}
+		const outcome = await queryClient
+			.fetchQuery({ ...engagementDetailQueryOptions(inboxQueryAPI, workspaceId, id), staleTime: 0 })
+			.then((fresh) => fresh.unresolved_reply)
+			.catch(() => undefined);
+		if (sentReplies.get(id)?.jobId !== reply.jobId) return;
 		sentReplies.delete(id);
-		if (!drafts.get(id)?.trim()) drafts.set(id, reply.text);
-		sendErrors.set(id, m.inbox_reply_not_sent());
+		const known = outcome?.job_id === reply.jobId ? outcome : undefined;
+		const unconfirmed = known?.state === 'unconfirmed';
+		if (!unconfirmed) {
+			if (!drafts.get(id)?.trim()) {
+				drafts.set(id, reply.text);
+				if (reply.jobId) recovered.set(id, reply.jobId);
+			}
+			sendErrors.set(
+				id,
+				known && reply.platform
+					? unresolvedReplyReason(known, reply.platform)
+					: m.inbox_reply_not_sent()
+			);
+		}
 		const item = items.find((entry) => entry.id === id) ?? answered.get(id);
 		if (!item) return;
 		cleared = Math.max(0, cleared - 1);
 		void setState({ ...item, read_at: item.read_at || new Date().toISOString() }, { read: false });
 		if (selection.id === id) return;
-		notify(m.inbox_reply_to_not_sent({ name: authorLabel(item) }), 'error', {
+		const notice = unconfirmed
+			? m.inbox_reply_to_not_confirmed({ name: authorLabel(item) })
+			: m.inbox_reply_to_not_sent({ name: authorLabel(item) });
+		notify(notice, 'error', {
 			position: 'top-center',
 			actionLabel: m.inbox_open_conversation(),
 			onAction: () => selection.open(id, { ...item, read_at: undefined })
@@ -916,6 +960,21 @@
 
 	function draftFor(item: EngagementItem) {
 		return drafts.get(item.id) ?? item.subject?.review?.owner_reply?.text ?? '';
+	}
+
+	function writeDraft(id: string, value: string) {
+		drafts.set(id, value);
+		// An emptied field gives the unsent words back to the thread.
+		if (!value.trim()) recovered.delete(id);
+	}
+
+	/** Puts an unsent reply back in the field, after anything already written there. */
+	async function editUnresolved(item: EngagementItem, reply: UnresolvedReply) {
+		const draft = drafts.get(item.id)?.trimEnd();
+		drafts.set(item.id, draft ? `${draft}\n\n${reply.body}` : reply.body);
+		recovered.set(item.id, reply.job_id);
+		await tick();
+		focusReply();
 	}
 
 	function openItem(id: string, keyboard: boolean) {
@@ -1356,7 +1415,7 @@
 
 {#each sentReplies as [id, sent] (id)}
 	{#if sent.jobId && sent.state === 'sending'}
-		<ReplyWatch {workspaceId} jobId={sent.jobId} onsettled={(done) => settleReply(id, done)} />
+		<ReplyWatch {workspaceId} jobId={sent.jobId} onsettled={(done) => void settleReply(id, done)} />
 	{/if}
 {/each}
 
@@ -1375,6 +1434,7 @@
 		postLinked={!replyBlocked(item)}
 		savingReference={savingReferenceID === item.id}
 		sent={sentReplies.get(item.id)}
+		unresolved={unresolvedInField ? undefined : unresolved}
 		issue={collectionIssues.find((issue) => issue.accountId === item.social_account_id)}
 		onback={selection.wide ? undefined : () => leaveConversation(item.id)}
 		ondone={() => finish(item)}
@@ -1389,11 +1449,17 @@
 		ondismisslabels={() => void dismissLabel(item, 'labels')}
 		onsavereference={() => void saveCommentReference(item)}
 		onprovider={(action) => requestProviderAction(item, action)}
+		onretry={unresolved && !replyBlocked(item)
+			? () => void queueAction(item, 'reply', true, unresolved)
+			: undefined}
+		onedit={unresolved && !replyBlocked(item)
+			? () => void editUnresolved(item, unresolved)
+			: undefined}
 	>
 		{#snippet reply()}
 			{@const measured = measureReply(item, draftFor(item))}
 			<ReplyBar
-				bind:value={() => draftFor(item), (value) => drafts.set(item.id, value)}
+				bind:value={() => draftFor(item), (value) => writeDraft(item.id, value)}
 				placeholder={m.engagement_reply_placeholder()}
 				sendLabel={m.engagement_send_reply()}
 				replyingAs={replyingAs(item)}
@@ -1403,7 +1469,10 @@
 					!measured.over &&
 					draftFor(item) !== item.subject?.review?.owner_reply?.text}
 				sending={busy.has(item.id)}
-				error={sendErrors.get(item.id)}
+				error={sendErrors.get(item.id) ??
+					(unresolved && unresolvedInField
+						? unresolvedReplyReason(unresolved, item.platform)
+						: undefined)}
 				blocked={replyBlocked(item)}
 				onsend={() => void queueAction(item, 'reply')}
 				onescape={() => leaveConversation(item.id)}

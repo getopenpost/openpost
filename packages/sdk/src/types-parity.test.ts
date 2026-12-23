@@ -35,6 +35,7 @@ const SDK_TYPES = [
   { sdk: "PostReference", schema: "PostReference" },
   { sdk: "EngagementPage", schema: "EngagementPage" },
   { sdk: "EngagementDetail", schema: "EngagementDetail" },
+  { sdk: "UnresolvedReply", schema: "UnresolvedReply" },
   { sdk: "EngagementSyncState", schema: "EngagementSyncState" },
   { sdk: "RefreshCapabilityOutcome", schema: "RefreshCapabilityOutcome" },
 

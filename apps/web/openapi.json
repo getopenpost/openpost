@@ -8289,6 +8289,10 @@
 							"$ref": "#/components/schemas/EngagementItem"
 						},
 						"type": ["array", "null"]
+					},
+					"unresolved_reply": {
+						"$ref": "#/components/schemas/UnresolvedReply",
+						"description": "The latest reply that was not sent, or that the network never confirmed. Only people who may reply see it."
 					}
 				},
 				"required": ["item", "parents", "replies"],
@@ -28064,6 +28068,32 @@
 					}
 				},
 				"required": ["visibility", "followers", "engagement", "views"],
+				"type": "object"
+			},
+			"UnresolvedReply": {
+				"additionalProperties": false,
+				"properties": {
+					"attempted_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"body": {
+						"type": "string"
+					},
+					"job_id": {
+						"type": "string"
+					},
+					"reason": {
+						"enum": ["not_started", "sign_in", "rate_limited", "rejected", "unknown"],
+						"type": "string"
+					},
+					"state": {
+						"description": "An unconfirmed reply may already be on the network. Check there before sending it again.",
+						"enum": ["not_sent", "unconfirmed"],
+						"type": "string"
+					}
+				},
+				"required": ["job_id", "body", "state", "reason", "attempted_at"],
 				"type": "object"
 			},
 			"UpdateAccountInputBody": {

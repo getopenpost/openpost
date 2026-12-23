@@ -225,14 +225,12 @@ test.describe("auth onboarding", () => {
     );
     await expect(page).toHaveURL(/\/publications\/[^/]+$/);
 
-    await page.goto("/publications");
+    await page.goto("/today");
     const steps = page.getByTestId("first-steps");
     await expect(steps.getByText("Done: Write a post")).toBeAttached();
     await expect(steps.getByRole("link", { name: "Connect an account" })).toBeVisible();
-    await expect(page.getByTestId("publication-list")).toContainText("We shipped offline mode");
+    await expect(page.getByTestId("today-drafts")).toBeVisible();
 
-    // The step opens the date chooser even when Drafts is already the open tab.
-    await page.getByRole("tab", { name: "Drafts" }).click();
     await steps.getByRole("button", { name: "Schedule it" }).click();
     await expect(page.getByRole("dialog").getByText("It stays a draft")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -241,8 +239,13 @@ test.describe("auth onboarding", () => {
     await steps.getByRole("button", { name: "Hide" }).click();
     await expect(steps).toBeHidden();
     await page.reload();
-    await expect(page.getByTestId("publication-list")).toBeVisible();
+    await expect(page.getByTestId("today-line")).toBeVisible();
     await expect(steps).toBeHidden();
+
+    // The steps live on Today alone.
+    await page.goto("/publications");
+    await expect(page.getByTestId("publication-list")).toContainText("We shipped offline mode");
+    await expect(steps).toHaveCount(0);
   });
 
   test("an empty workspace starts a post from Posts", async ({ page, request }) => {
@@ -252,7 +255,6 @@ test.describe("auth onboarding", () => {
     await page.goto("/publications");
     await expect(page.getByRole("heading", { name: "Your posts live here" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Drafts" })).toHaveCount(0);
-    await page.getByTestId("first-steps").getByRole("button", { name: "Hide" }).click();
     await page.getByRole("main").getByRole("button", { name: "New post" }).click();
     await expect(page.getByRole("textbox", { name: "Post text" })).toBeVisible();
   });
@@ -277,7 +279,7 @@ test.describe("auth onboarding", () => {
     await page.goto(`/login?redirect=${encodeURIComponent("https://example.com/steal")}`);
     await expect(page).toHaveURL(/\/login\?redirect=/);
     await submitPassword(page, email);
-    await expect(page).toHaveURL(/\/publications$/);
+    await expect(page).toHaveURL(/\/today$/);
     expect(new URL(page.url()).origin).not.toBe("https://example.com");
   });
 });

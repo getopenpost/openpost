@@ -12,7 +12,7 @@
 		value = next;
 		// Writing-first also shows Drafts in the sidebar; the overview choice keeps the defaults.
 		if (next === 'compose') sidebarPreferences.applyWritingFirstDefaults();
-		else sidebarPreferences.setLanding('posts');
+		else sidebarPreferences.setLanding('today');
 	}
 
 	const options = $derived([

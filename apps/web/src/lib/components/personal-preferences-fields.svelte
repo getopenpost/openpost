@@ -84,6 +84,7 @@
 			class="w-full"
 			value={sidebarPreferences.landing}
 			options={[
+				{ value: 'today', label: m.common_today() },
 				{ value: 'posts', label: m.common_posts() },
 				{ value: 'compose', label: m.common_new_post() }
 			]}

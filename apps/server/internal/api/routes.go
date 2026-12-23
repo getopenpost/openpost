@@ -364,6 +364,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	analyticsHandler.RegisterRoutes(api)
 	engagementMessagingHandler := handlers.NewEngagementMessagingHandler(deps.Authenticator, deps.MessagingService, deps.EngagementService)
 	engagementMessagingHandler.RegisterRoutes(api)
+	handlers.NewTodayHandler(deps.DB, deps.Authenticator, publications.publication, deps.AnalyticsService, deps.EngagementService).RegisterRoutes(api)
 	handlers.NewXMessagingHandler(deps.Authenticator, deps.XMessagingService).RegisterRoutes(api)
 	handlers.NewNotificationHandler(deps.DB, deps.Authenticator, deps.NotificationService).RegisterRoutes(api)
 	growthHandler := handlers.NewGrowthHandler(deps.GrowthService, deps.Authenticator)

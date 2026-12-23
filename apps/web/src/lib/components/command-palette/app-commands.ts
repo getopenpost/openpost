@@ -79,6 +79,12 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 
 		const navigation: CommandPaletteItem[] = [
 			{
+				id: 'nav:today',
+				label: m.common_today(),
+				icon: 'home',
+				run: open('/today')
+			},
+			{
 				id: 'nav:posts',
 				label: m.common_posts(),
 				icon: 'publications',

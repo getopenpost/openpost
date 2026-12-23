@@ -50,6 +50,7 @@ test.describe("navigation organization", () => {
     await page.goto("/publications");
     const workNavigation = page.getByTestId("sidebar-workspace-navigation");
     for (const name of [
+      "Today",
       "Posts",
       "Inbox",
       "Analytics",

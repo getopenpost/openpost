@@ -8,11 +8,11 @@ type Schemas = components['schemas'];
 export type AnalyticsMeasure = 'visibility' | 'engagement' | 'followers';
 
 /** Each measure keeps one theme chart colour on its tab, chart and network lines. */
-export const measureColor: Record<AnalyticsMeasure, string> = {
+export const measureColor = {
 	visibility: 'var(--chart-1)',
 	engagement: 'var(--chart-2)',
 	followers: 'var(--chart-3)'
-};
+} satisfies Record<AnalyticsMeasure, string>;
 export type TimelinePost = Schemas['TimelinePost'];
 
 /** One Workspace day of a measure. A day the networks did not report stays at 0, unmeasured. */

@@ -145,23 +145,27 @@
 			measure: measureName
 		})}. ${comparedWithUsual(time.of_usual, { value: 1 })}`;
 	}
-	function choose(event: MouseEvent, line: number, column: number) {
+	function choose(
+		event: MouseEvent & { currentTarget: HTMLElement },
+		line: number,
+		column: number
+	) {
 		cursor = { line, column };
 		chosen = slotAt(line, column);
-		anchor = event.currentTarget as HTMLElement;
+		anchor = event.currentTarget;
 		open = true;
 	}
-	function onkeydown(event: KeyboardEvent) {
-		const side = getComputedStyle(event.currentTarget as HTMLElement).direction === 'rtl' ? -1 : 1;
-		const moves: Record<string, [number, number]> = {
-			ArrowUp: [-1, 0],
-			ArrowDown: [1, 0],
-			ArrowLeft: [0, -side],
-			ArrowRight: [0, side],
-			Home: [0, -across],
-			End: [0, across]
-		};
-		const move = moves[event.key];
+	function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }) {
+		const side = getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1;
+		const moves = new Map([
+			['ArrowUp', [-1, 0]],
+			['ArrowDown', [1, 0]],
+			['ArrowLeft', [0, -side]],
+			['ArrowRight', [0, side]],
+			['Home', [0, -across]],
+			['End', [0, across]]
+		]);
+		const move = moves.get(event.key);
 		if (!move) return;
 		event.preventDefault();
 		cursor = {

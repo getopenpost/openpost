@@ -33,8 +33,7 @@
 	function text(child: unknown): string {
 		return typeof child === 'string' ? child || '""' : (JSON.stringify(child) ?? '');
 	}
-	function size(child: object): string {
-		const count = Object.keys(child).length;
+	function size(count: number): string {
 		return count === 1 ? m.workflows_item_count_one() : m.scratchpad_day_more({ count });
 	}
 </script>
@@ -85,7 +84,7 @@
 		<span class="font-medium break-words" class:text-muted-foreground={list} dir="auto">{key}</span>
 		{#if nested}
 			{#if !open}<span class="text-muted-foreground"
-					>{Object.keys(nested).length ? size(nested) : text(child)}</span
+					>{Object.keys(nested).length ? size(Object.keys(nested).length) : text(child)}</span
 				>{/if}
 		{:else}<span
 				class="{references

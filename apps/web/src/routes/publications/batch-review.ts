@@ -17,6 +17,7 @@ export function batchReviewSendable(count: number) {
 
 /** The parts of a rejected batch review response that name the post behind the rejection. */
 export type BatchReviewProblem = { detail?: string; conflict?: { aggregate_id?: string } };
+export type BatchReviewAnswer = { error?: BatchReviewProblem; status: number };
 
 /**
  * Returns the selected post that blocked an all-or-nothing batch, read from a

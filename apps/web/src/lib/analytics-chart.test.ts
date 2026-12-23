@@ -110,9 +110,13 @@ it('stacks each network, adding results over a run of days and ending an audienc
 		['b', [10, 20, 40]],
 		['c', [100, 100, 100]]
 	]);
-	const platforms: Record<string, string> = { a: 'x', b: 'x', c: 'linkedin' };
+	const platforms = new Map([
+		['a', 'x'],
+		['b', 'x'],
+		['c', 'linkedin']
+	]);
 	const chart = (measure: 'visibility' | 'followers') =>
-		networkChart(measure, threeDays, accounts, (id) => platforms[id], 2, runs, 'Other');
+		networkChart(measure, threeDays, accounts, (id) => platforms.get(id), 2, runs, 'Other');
 	expect(chart('visibility').series.map(({ platform }) => platform)).toEqual(['linkedin', 'x']);
 	expect(chart('visibility').bars.map(({ label, values }) => [label, values])).toEqual([
 		[`${first} to 2026-03-29`, [200, 33]],

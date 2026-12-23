@@ -25,10 +25,11 @@ export function formatDayRange(
 	last: CalendarDate,
 	today: CalendarDate
 ): string {
+	const thisYear = first.year === today.year || last.year === today.year;
 	return new Intl.DateTimeFormat(getLocaleTag(), {
 		month: 'short',
 		day: 'numeric',
-		...(first.year === today.year || last.year === today.year ? {} : { year: 'numeric' }),
+		year: thisYear ? undefined : 'numeric',
 		timeZone: 'UTC'
 	}).formatRange(first.toDate('UTC'), last.toDate('UTC'));
 }

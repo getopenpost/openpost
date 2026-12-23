@@ -194,11 +194,13 @@
 	);
 	type StepResult = { run: Run; result: NonNullable<Run['steps']>[number] };
 	/** The last result of every step, so testing one step keeps what the others gave. */
-	let results = $state.raw<Record<string, StepResult>>({});
-	function withResults(run: Run, known: Record<string, StepResult>): Record<string, StepResult> {
-		const found = (run.steps ?? []).map((result) => [result.step_id, { run, result }]);
+	type StepResults = Record<string, StepResult>;
+	let results = $state.raw<StepResults>({});
+	function withResults(run: Run, known: StepResults): StepResults {
 		// A test covers one step. A preview or live run replaces the whole picture.
-		return { ...(run.mode === 'test' ? known : {}), ...Object.fromEntries(found) };
+		const next = new Map(run.mode === 'test' ? Object.entries(known) : []);
+		for (const result of run.steps ?? []) next.set(result.step_id, { run, result });
+		return Object.fromEntries(next);
 	}
 	$effect(() => {
 		const run = inspectedRun;

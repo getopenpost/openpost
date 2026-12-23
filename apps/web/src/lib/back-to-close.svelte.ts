@@ -11,6 +11,7 @@ type HistoryIndex = { currentEntry: { index: number } | null; entries(): unknown
 
 /** Where this entry sits in the tab's history, in browsers that tell. */
 function historyPosition(): { index: number; last: number } | undefined {
+	// SAFETY: `navigation` is a documented Window field that not every browser has; it is read as optional.
 	const api = (window as Window & { navigation?: HistoryIndex }).navigation;
 	const index = api?.currentEntry?.index;
 	return api && index !== undefined ? { index, last: api.entries().length - 1 } : undefined;

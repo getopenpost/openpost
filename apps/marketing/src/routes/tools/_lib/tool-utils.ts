@@ -384,14 +384,16 @@ export type LookupFailure =
 	| { reason: 'status'; status: number }
 	| { reason: 'mismatch' | 'timeout' | 'unreachable' };
 
+export interface LookupOutcome {
+	status: 'missing' | 'unconfirmed';
+	message: string;
+}
+
 /**
  * Says what a failed live check proves. Only the server's own "no such account"
  * answer means the account is missing. Bluesky answers 400 for those.
  */
-export function describeLookupFailure(
-	handle: ParsedHandle,
-	failure: LookupFailure
-): { status: 'missing' | 'unconfirmed'; message: string } {
+export function describeLookupFailure(handle: ParsedHandle, failure: LookupFailure): LookupOutcome {
 	const server = handle.type === 'bluesky' ? 'Bluesky' : (handle.host ?? 'The server');
 	if (failure.reason === 'status') {
 		const missing =

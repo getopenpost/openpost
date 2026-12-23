@@ -140,8 +140,8 @@ it('starts in the first field on desktop and gives focus back to its trigger', a
 it('still starts in the first field when a closing menu takes focus back for a moment', async () => {
 	await page.viewport(1280, 800);
 	await render(Fixture);
-	const trigger = page.getByRole('button', { name: 'Edit link' }).element() as HTMLElement;
-	trigger.click();
+	const trigger = page.getByRole('button', { name: 'Edit link' }).element();
+	trigger.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 	await tick();
 	trigger.focus();
 	await expect.element(page.getByLabelText('Destination')).toHaveFocus();

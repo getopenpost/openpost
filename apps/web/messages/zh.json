@@ -4014,7 +4014,6 @@
 	"media_lifecycle_temporary": "临时",
 	"common_trash": "回收站",
 	"media_lifecycle_navigation": "媒体生命周期",
-	"media_lifecycle_temporary_body": "帖子专用媒体在最后使用它的帖子发布成功后，或 14 天未使用后移到回收站。",
 	"media_lifecycle_trash_body": "已删除媒体在此保留 7 天后永久移除。",
 	"media_trash_restored": "媒体已恢复。",
 	"media_trash_restore_failed": "无法恢复此媒体。",

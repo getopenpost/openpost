@@ -10,6 +10,7 @@ export type SchedulingPublication = components["schemas"]["PublicationResponse"]
 export type PublicationHistoryEvent = components["schemas"]["PublicationLifecycleEventResponse"];
 export type PostingSchedule = components["schemas"]["PostingScheduleResponse"];
 export type NextPostingSlot = components["schemas"]["NextAvailableSlotOutputBody"];
+export type FreePostingTime = components["schemas"]["FreePostingTime"];
 export type RepostAutomationSettings = components["schemas"]["SettingsResponse"];
 export type PublishingOptions = components["schemas"]["PublishingOptionsOutputBody"];
 
@@ -24,6 +25,16 @@ export interface PublicationFilters {
   readonly calendarBefore?: string;
   readonly limit?: number;
   readonly allPages?: boolean;
+}
+
+export interface FreePostingTimesInput {
+  /** First and last workspace-local day, as YYYY-MM-DD. */
+  readonly from: string;
+  readonly to: string;
+  /** The post being placed; its own saved time counts as free. */
+  readonly publicationId?: string;
+  /** Leave out to use the Workspace setting. */
+  readonly randomDelayMinutes?: number;
 }
 
 export interface PublicationHistoryPage {
@@ -66,6 +77,11 @@ export interface SchedulingQueryAPI {
   ): Promise<PublicationHistoryPageResult>;
   listPostingSchedules(workspaceId: string, signal: AbortSignal): Promise<PostingSchedule[]>;
   getNextPostingSlot(workspaceId: string, signal: AbortSignal): Promise<NextPostingSlot>;
+  listFreePostingTimes(
+    workspaceId: string,
+    input: FreePostingTimesInput,
+    signal: AbortSignal,
+  ): Promise<FreePostingTime[]>;
   getRepostAutomation(workspaceId: string, signal: AbortSignal): Promise<RepostAutomationSettings>;
   getPublishingOptions(
     workspaceId: string,
@@ -101,6 +117,16 @@ export const schedulingQueryKeys = {
   postingSchedules: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "posting-schedules"),
   nextPostingSlot: (workspaceId: string) =>
     openPostWorkspaceKey(workspaceId, "posting-schedules", "next-slot"),
+  // Every change to a post or its date can take or free a time, so these live with the post lists.
+  freePostingTimesRoot: (workspaceId: string) =>
+    openPostWorkspaceKey(workspaceId, "publications", "list", "free-times"),
+  freePostingTimes: (workspaceId: string, input: FreePostingTimesInput) =>
+    openPostWorkspaceKey(workspaceId, "publications", "list", "free-times", {
+      from: input.from,
+      to: input.to,
+      publicationId: input.publicationId ?? "",
+      randomDelayMinutes: input.randomDelayMinutes ?? null,
+    }),
   repostAutomation: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "repost-automation"),
   publishingOptions: (workspaceId: string, input: PublishingOptionsInput) =>
     openPostWorkspaceKey(workspaceId, "publishing-options", normalizePublishingOptionsInput(input)),
@@ -193,6 +219,21 @@ export function nextPostingSlotQueryOptions(
     enabled: Boolean(workspaceId),
     queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
       api.getNextPostingSlot(workspaceId, signal),
+  };
+}
+
+export function freePostingTimesQueryOptions(
+  api: Pick<SchedulingQueryAPI, "listFreePostingTimes">,
+  workspaceId: string,
+  input: FreePostingTimesInput,
+) {
+  const queryKey = schedulingQueryKeys.freePostingTimes(workspaceId, input);
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    enabled: Boolean(workspaceId && input.from && input.to),
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
+      api.listFreePostingTimes(workspaceId, input, signal),
   };
 }
 

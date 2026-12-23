@@ -22,6 +22,8 @@ export interface CalendarView {
 	saving: (item: CalendarItem) => boolean;
 	open: (item: CalendarItem) => void;
 	create: (day: CalendarDay, time?: string) => void;
+	/** Offers what can go into a free posting time. */
+	fill: (day: CalendarDay, time: string, anchor: HTMLElement) => void;
 	openDay: (day: CalendarDay, anchor: HTMLElement) => void;
 }
 

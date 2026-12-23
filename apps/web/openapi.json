@@ -9340,6 +9340,27 @@
 				"required": ["id", "follow_state", "updated_at", "generation_id"],
 				"type": "object"
 			},
+			"FreePostingTime": {
+				"additionalProperties": false,
+				"properties": {
+					"at": {
+						"description": "The instant, in UTC",
+						"format": "date-time",
+						"type": "string"
+					},
+					"date": {
+						"description": "Workspace-local day",
+						"format": "date",
+						"type": "string"
+					},
+					"time": {
+						"description": "Workspace-local clock time (HH:MM)",
+						"type": "string"
+					}
+				},
+				"required": ["at", "date", "time"],
+				"type": "object"
+			},
 			"GenerateMediaAltTextInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -13300,6 +13321,31 @@
 					}
 				},
 				"required": ["revision", "changed_at", "destination", "status"],
+				"type": "object"
+			},
+			"ListFreePostingTimesOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ListFreePostingTimesOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"times": {
+						"description": "Free posting times, earliest first",
+						"items": {
+							"$ref": "#/components/schemas/FreePostingTime"
+						},
+						"type": ["array", "null"]
+					},
+					"timezone": {
+						"description": "IANA time zone of the local days and times",
+						"type": "string"
+					}
+				},
+				"required": ["timezone", "times"],
 				"type": "object"
 			},
 			"ListImageEditorDesignsOutputBody": {
@@ -57265,6 +57311,133 @@
 				"tags": ["Posting Schedules"]
 			}
 		},
+		"/posting-schedules/free-times": {
+			"get": {
+				"operationId": "list-free-posting-times",
+				"parameters": [
+					{
+						"description": "Workspace ID",
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"description": "Workspace ID",
+							"type": "string"
+						}
+					},
+					{
+						"description": "First workspace-local day (YYYY-MM-DD)",
+						"explode": false,
+						"in": "query",
+						"name": "from",
+						"required": true,
+						"schema": {
+							"description": "First workspace-local day (YYYY-MM-DD)",
+							"format": "date",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Last workspace-local day, included. At most 62 days after the first",
+						"explode": false,
+						"in": "query",
+						"name": "to",
+						"required": true,
+						"schema": {
+							"description": "Last workspace-local day, included. At most 62 days after the first",
+							"format": "date",
+							"type": "string"
+						}
+					},
+					{
+						"description": "The post being placed. Its own saved time counts as free",
+						"explode": false,
+						"in": "query",
+						"name": "publication_id",
+						"schema": {
+							"description": "The post being placed. Its own saved time counts as free",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Random delay the post will use, in minutes (±N). -1 uses the Workspace setting",
+						"explode": false,
+						"in": "query",
+						"name": "random_delay_minutes",
+						"schema": {
+							"default": -1,
+							"description": "Random delay the post will use, in minutes (±N). -1 uses the Workspace setting",
+							"format": "int64",
+							"maximum": 60,
+							"minimum": -1,
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ListFreePostingTimesOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "List posting times that no post holds yet",
+				"tags": ["Posting Schedules"],
+				"x-openpost-automation": {
+					"access": "read",
+					"effect": "query",
+					"exposure": "disabled",
+					"idempotency": "none",
+					"retry": "transient"
+				}
+			}
+		},
 		"/posting-schedules/next-slot": {
 			"get": {
 				"operationId": "get-next-available-slot",
@@ -59884,12 +60057,12 @@
 						}
 					},
 					{
-						"description": "Optional Publication activity bucket filter",
+						"description": "Optional Publication activity bucket filter. The scheduled bucket lists posts in the order they go out",
 						"explode": false,
 						"in": "query",
 						"name": "activity_bucket",
 						"schema": {
-							"description": "Optional Publication activity bucket filter",
+							"description": "Optional Publication activity bucket filter. The scheduled bucket lists posts in the order they go out",
 							"enum": ["scheduled", "published", "failed", "draft"],
 							"type": "string"
 						}
@@ -59925,12 +60098,12 @@
 						}
 					},
 					{
-						"description": "Opaque cursor for stable newest-first pagination",
+						"description": "Opaque cursor for stable pagination in the order of the list",
 						"explode": false,
 						"in": "query",
 						"name": "cursor",
 						"schema": {
-							"description": "Opaque cursor for stable newest-first pagination",
+							"description": "Opaque cursor for stable pagination in the order of the list",
 							"type": "string"
 						}
 					},

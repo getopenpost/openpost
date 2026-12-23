@@ -14,7 +14,8 @@
 	} from '#lib/video-editor/media/media-drag.ts';
 	import {
 		insertMediaAtPlayhead,
-		insertMediaAtSequenceEnd
+		insertMediaAtSequenceEnd,
+		insertMediaInOrder
 	} from '#lib/video-editor/timeline/actions/insert-media.ts';
 	import { mediaPlacement } from '#lib/video-editor/media/media-placement.svelte.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
@@ -59,6 +60,7 @@
 	import { importMediaFromUrl } from '#lib/video-editor/media/import-url.ts';
 	import MediaInfoPopover from './media-info-popover.svelte';
 	import MediaCardMenu, { type MediaMenuEntry } from './media-card-menu.svelte';
+	import ProgressBar from './progress-bar.svelte';
 	import MediaWaveformThumbnail from './media-waveform-thumbnail.svelte';
 	import RenameDialog from './gallery/rename-dialog.svelte';
 	import { renameMedia } from '#lib/video-editor/media/rename-media.ts';
@@ -422,24 +424,29 @@
 		);
 	}
 
-	function addMedia(media: MediaMetadata, destination: 'playhead' | 'end'): void {
+	const placeAt = {
+		playhead: insertMediaAtPlayhead,
+		end: insertMediaAtSequenceEnd,
+		next: insertMediaInOrder
+	};
+
+	function addMedia(media: MediaMetadata, destination: keyof typeof placeAt): void {
 		mediaPlacement.cancel();
 		editorSession.pausePlayback();
-		const placedId =
-			destination === 'end' ? insertMediaAtSequenceEnd(media) : insertMediaAtPlayhead(media);
-		editorSelection.selectItem(placedId);
+		editorSelection.selectItem(placeAt[destination](media));
 		editorSession.syncTimelineClock();
 		editorSession.scheduleAutosave();
 	}
 
 	/**
-	 * "+" places at the playhead on the targeted track at once. From the
+	 * "+" places on the targeted track at once: at the playhead, or after the
+	 * last clip when one already starts there. From the
 	 * keyboard (a click with no pointer) it starts placement mode instead, so
 	 * the arrows choose the spot before Enter.
 	 */
 	function placeMedia(event: MouseEvent, media: MediaMetadata): void {
 		if (event.detail === 0) mediaPlacement.begin(mediaDragData('media', media.id, media.fileName));
-		else addMedia(media, 'playhead');
+		else addMedia(media, 'next');
 	}
 
 	let infoMediaId = $state<string | null>(null);
@@ -469,13 +476,6 @@
 		if (!renameTargetId) return;
 		await renameMedia(renameTargetId, name, renameCloudMedia);
 		editorSession.scheduleAutosave();
-	}
-
-	/** Import failures in plain words; the raw decoder text never reaches the card. */
-	function importFailureLabel(error: string | undefined): string {
-		return error && /unsupported|unrecogni[sz]able|not supported/i.test(error)
-			? m.video_editor_media_import_unsupported()
-			: m.video_editor_media_import_failed();
 	}
 
 	/** The one action list behind a media card's "..." button and its right-click menu. */
@@ -1748,6 +1748,11 @@
 													icon="loading"
 													class="size-4 animate-spin motion-reduce:animate-none"
 												/>
+												<ProgressBar
+													value={mediaTasks.get(mediaTaskId('import', id))?.progress ?? 0}
+													label={media.fileName}
+													class="absolute inset-x-0 bottom-0 h-1"
+												/>
 											{:else if failed}
 												<ProtectedIcon icon="warning" class="size-4 text-warning-foreground" />
 											{:else if media.tags.includes('audio')}
@@ -1775,8 +1780,8 @@
 												side="top"
 											/>
 											{#if failed}
-												<span class="block truncate text-xs text-warning-foreground" role="alert">
-													{importFailureLabel(entry?.error)}
+												<span class="line-clamp-2 text-xs text-warning-foreground" role="alert">
+													{entry?.error ?? m.video_editor_media_import_failed()}
 												</span>
 											{:else if issue}
 												<span class="flex items-center gap-1 text-xs text-warning-foreground">

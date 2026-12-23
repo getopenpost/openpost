@@ -33,6 +33,7 @@
 </script>
 
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { isAbortError } from '#lib/errors.ts';
 	import EditorColorMagnifier from '@openpost/ui/components/editor-color-magnifier';
 	import { onDestroy, untrack } from 'svelte';
@@ -188,13 +189,16 @@
 		selectedItemIds = $bindable([]),
 		showTransformControls = true,
 		ondeselect = () => undefined,
-		onedit
+		onedit,
+		start
 	}: {
 		selectedItemId?: string | null;
 		selectedItemIds?: string[];
 		showTransformControls?: boolean;
 		ondeselect?: () => void;
 		onedit: () => void;
+		/** Fills the frame while the timeline holds nothing at all. */
+		start?: Snippet;
 	} = $props();
 	const project = $derived(editorSession.project);
 	const canvasWidth = $derived(sequenceStore.activeWidth);
@@ -1709,7 +1713,9 @@
 							frame={displayFrame}
 						/>
 					{/if}
-					{#if activeItems.length === 0}
+					{#if start && timelineStore.items.length === 0}
+						{@render start()}
+					{:else if activeItems.length === 0}
 						<div
 							class="flex size-full items-center justify-center"
 							role="img"

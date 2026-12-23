@@ -9,7 +9,6 @@
  * Adapted from FreeCut (MIT) media-library import, trimmed to v1.
  */
 
-import { CAPTION_FILE_EXTENSIONS, captionFileFormat } from '../transcript/srt';
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { requireWorkspaceRoot } from '@openpost/editor-shared/workspace';
 import { writeBlob, writeJsonAtomic } from '@openpost/editor-shared/workspace';
@@ -27,6 +26,7 @@ import type {
 	ProjectAssetImporter
 } from '@openpost/editor-shared/media';
 import { probeMediaFile } from './probe-client';
+import { mediaImportFailureMessage } from './import-failure';
 import { mediaPool } from './pool.svelte';
 import { reconcileSystemAudioWithProbe } from './recording-capture-schema';
 import { isLottieFile, parseLottieFileBytes } from '../lottie/metadata';
@@ -58,8 +58,6 @@ export interface ImportOptions {
 	attribution?: MediaAttribution;
 	tags?: string[];
 	onUnsupportedAudio?: (request: UnsupportedAudioImportRequest) => Promise<'import' | 'cancel'>;
-	/** SRT and WebVTT files are captions, not media: the picker hands them here instead. */
-	onCaptionFile?: (file: File) => Promise<void>;
 }
 
 export interface UnsupportedAudioImportRequest {
@@ -252,7 +250,11 @@ export async function importFile(
 			throw error;
 		}
 		logger.error(`importFile(${handle.name}) failed`, error);
-		mediaPool.setStatus(id, 'failed', error instanceof Error ? error.message : String(error));
+		mediaPool.setStatus(
+			id,
+			'failed',
+			mediaImportFailureMessage(error instanceof Error ? error : new Error(String(error)))
+		);
 		throw error;
 	} finally {
 		mediaTasks.finish(taskId, taskRevision);
@@ -587,39 +589,4 @@ export async function importRecordedAudio(
 		logger.warn('Could not probe recorded audio; using decoded capture duration', error);
 	}
 	return importWorkspaceAudio(file, { ...options, duration }, ['recorded'], probe);
-}
-
-/** Open the platform file picker and import every selection. */
-export async function importFromPicker(options: ImportOptions): Promise<string[]> {
-	const handles = await window.showOpenFilePicker?.({
-		multiple: true,
-		types: [
-			{
-				description: m.common_media(),
-				accept: {
-					'video/*': ['.mp4', '.webm', '.mov', '.mkv', '.m4v'],
-					'audio/*': ['.mp3', '.wav', '.m4a', '.aac', '.ogg'],
-					'image/*': ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'],
-					'application/json': ['.json'],
-					'application/zip': ['.lottie'],
-					...(options.onCaptionFile && { 'text/plain': [...CAPTION_FILE_EXTENSIONS] })
-				}
-			}
-		]
-	});
-	if (!handles || handles.length === 0) return [];
-	const ids: string[] = [];
-	for (const handle of handles) {
-		if (options.onCaptionFile && captionFileFormat(handle.name)) {
-			await options.onCaptionFile(await handle.getFile());
-			continue;
-		}
-		try {
-			ids.push(await importFile(handle, options));
-		} catch (error) {
-			if (error instanceof MediaImportCancelledError) continue;
-			// Per-file failure already surfaced via pool status; keep going.
-		}
-	}
-	return ids;
 }

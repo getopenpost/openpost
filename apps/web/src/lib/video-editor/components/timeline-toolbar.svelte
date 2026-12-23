@@ -230,23 +230,6 @@
 		</DropdownMenu.Root>
 	</div>
 
-	{#if chipText}
-		<p
-			class="ms-1 flex h-6 min-w-0 shrink items-center gap-1.5 truncate rounded bg-[var(--video-editor-accent-soft)] px-2 text-xs text-[var(--video-editor-text)]"
-			role="status"
-			aria-live="polite"
-			data-timeline-hint
-		>
-			<span class="truncate">{chipText}</span>
-			{#if !hint && toolHintText}
-				<kbd
-					class="shrink-0 rounded border border-[var(--video-editor-border)] px-1 font-sans text-[10px] text-[var(--video-editor-muted)]"
-					>{escapeLabel}</kbd
-				>
-			{/if}
-		</p>
-	{/if}
-
 	<span class={separator} aria-hidden="true"></span>
 	<Tip label={m.video_editor_split()} shortcut={shortcut('SPLIT_AT_PLAYHEAD_ALT')}>
 		{#snippet trigger(props)}
@@ -361,6 +344,24 @@
 	</Tip>
 	<MarkerListPopover {onedit} onselect={onselectmarker} />
 
+	<!-- Last on this side: a hint comes and goes with the pointer, and no button may move for it. -->
+	{#if chipText}
+		<p
+			class="ms-1 flex h-6 min-w-0 shrink items-center gap-1.5 truncate rounded bg-[var(--video-editor-accent-soft)] px-2 text-xs text-[var(--video-editor-text)]"
+			role="status"
+			aria-live="polite"
+			data-timeline-hint
+		>
+			<span class="truncate">{chipText}</span>
+			{#if !hint && toolHintText}
+				<kbd
+					class="shrink-0 rounded border border-[var(--video-editor-border)] px-1 font-sans text-[10px] text-[var(--video-editor-muted)]"
+					>{escapeLabel}</kbd
+				>
+			{/if}
+		</p>
+	{/if}
+
 	<div class="ms-auto flex shrink-0 items-center gap-0.5">
 		<Tip label={m.video_editor_mixer()} hint={m.video_editor_mixer_toggle_hint()}>
 			{#snippet trigger(props)}
@@ -401,14 +402,19 @@
 		</Tip>
 
 		<span class={separator} aria-hidden="true"></span>
-		<button
-			type="button"
-			class={iconButton}
-			aria-label={m.common_zoom_out()}
-			onclick={() => run('timeline.zoomOut')}
-		>
-			<ProtectedIcon icon="editor-zoom-out" class="size-3.5" />
-		</button>
+		<Tip label={m.common_zoom_out()} shortcut={shortcut('ZOOM_OUT')}>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class={iconButton}
+					aria-label={m.common_zoom_out()}
+					onclick={() => run('timeline.zoomOut')}
+				>
+					<ProtectedIcon icon="editor-zoom-out" class="size-3.5" />
+				</button>
+			{/snippet}
+		</Tip>
 		<EditorSlider
 			tip
 			class="w-24 shrink-0"
@@ -421,22 +427,32 @@
 			oninput={onzoomslider}
 			oncommit={onzoomslider}
 		/>
-		<button
-			type="button"
-			class={iconButton}
-			aria-label={m.common_zoom_in()}
-			onclick={() => run('timeline.zoomIn')}
-		>
-			<ProtectedIcon icon="editor-zoom-in" class="size-3.5" />
-		</button>
-		<button
-			type="button"
-			class="h-7 shrink-0 rounded px-1.5 text-xs font-medium text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
-			aria-label={m.video_editor_zoom_fit()}
-			onclick={onfit}
-		>
-			{m.video_editor_preview_zoom_fit()}
-		</button>
+		<Tip label={m.common_zoom_in()} shortcut={shortcut('ZOOM_IN')}>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class={iconButton}
+					aria-label={m.common_zoom_in()}
+					onclick={() => run('timeline.zoomIn')}
+				>
+					<ProtectedIcon icon="editor-zoom-in" class="size-3.5" />
+				</button>
+			{/snippet}
+		</Tip>
+		<Tip label={m.video_editor_zoom_fit()} shortcut={shortcut('ZOOM_TO_FIT')}>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class="h-7 shrink-0 rounded px-1.5 text-xs font-medium text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+					aria-label={m.video_editor_zoom_fit()}
+					onclick={onfit}
+				>
+					{m.video_editor_preview_zoom_fit()}
+				</button>
+			{/snippet}
+		</Tip>
 
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>

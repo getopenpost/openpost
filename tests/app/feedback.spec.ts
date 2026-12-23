@@ -106,6 +106,8 @@ test("send feedback marks part of the page before the form opens", async ({ page
 
   await form.getByRole("checkbox", { name: /Include diagnostics/ }).click();
   await form.getByText("Preview diagnostics").click();
+  // The preview slides open, so its words are readable a moment after the click.
+  await expect.poll(() => form.locator("pre").innerText()).toContain("failed_requests");
   const preview = JSON.parse(await form.locator("pre").innerText());
   const send = form.getByRole("button", { name: "Send report" });
   await expect(send).toBeInViewport({ ratio: 1 });

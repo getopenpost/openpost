@@ -4,27 +4,22 @@
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import type { DailyValue, NetworkChart } from '#lib/analytics-chart.ts';
+	import type { NetworkChart } from '#lib/analytics-chart.ts';
 	import { isAbortError } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import AnalyticsPerformanceChart from './analytics-performance-chart.svelte';
 	import InlineNotice from './inline-notice.svelte';
 
 	let {
-		days,
 		networks,
 		title,
-		color,
 		value,
 		range,
 		filename,
 		formatValue
 	}: {
-		days: DailyValue[];
-		/** Set while the page shows the split, so the image shows it too. */
-		networks?: NetworkChart;
+		networks: NetworkChart;
 		title: string;
-		color: string;
 		/** The headline number, so the image says what the page says. */
 		value: string;
 		range: string;
@@ -34,6 +29,8 @@
 
 	let open = $state(false);
 	let card = $state<HTMLDivElement>();
+	/** The dialog opens at the height the image will have. */
+	let cardHeight = $state(0);
 	let image = $state<{ file: File; url: string }>();
 	let error = $state('');
 	let retry = $state(0);
@@ -118,21 +115,28 @@
 				{/snippet}
 			</InlineNotice>
 		{/if}
-		{#if image}
-			{@const file = image.file}
-			<img class="w-full rounded-md border" src={image.url} alt="{title} · {range}" />
+		{#if image || !error}
+			{@const file = image?.file}
+			<div
+				class="w-full overflow-hidden rounded-md border"
+				style:aspect-ratio={cardHeight ? `600 / ${cardHeight}` : '16 / 9'}
+			>
+				{#if image}
+					<img class="size-full" src={image.url} alt="{title} · {range}" />
+				{:else}
+					<Skeleton class="size-full rounded-none" />
+				{/if}
+			</div>
 			<Dialog.Footer>
-				{#if navigator.canShare?.({ files: [file] })}
+				{#if file && navigator.canShare?.({ files: [file] })}
 					<Button variant="outline" onclick={() => share(file)}>
 						<ThemeIcon role="share" class="size-4" />{m.preview_share()}
 					</Button>
 				{/if}
-				<Button onclick={() => downloadBlob(file, file.name)}>
+				<Button disabled={!file} onclick={() => file && downloadBlob(file, file.name)}>
 					<ThemeIcon role="download" class="size-4" />{m.links_download_format({ format: 'PNG' })}
 				</Button>
 			</Dialog.Footer>
-		{:else if !error}
-			<Skeleton class="aspect-video w-full" />
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
@@ -142,6 +146,7 @@
 	<div class="pointer-events-none fixed inset-0 size-0 overflow-hidden" aria-hidden="true" inert>
 		<div
 			bind:this={card}
+			bind:offsetHeight={cardHeight}
 			class="w-[600px] bg-card p-6 text-card-foreground"
 			style="font-family: system-ui, sans-serif; --dither-chart-font: system-ui, sans-serif"
 		>
@@ -152,14 +157,7 @@
 				</div>
 				<span class="text-sm text-muted-foreground">{range}</span>
 			</div>
-			<AnalyticsPerformanceChart
-				{days}
-				{networks}
-				label={title}
-				{color}
-				{formatValue}
-				interactive={false}
-			/>
+			<AnalyticsPerformanceChart {networks} label={title} {formatValue} interactive={false} />
 		</div>
 	</div>
 {/if}

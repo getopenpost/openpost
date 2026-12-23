@@ -3,20 +3,14 @@
  * across most of the picture. Runs inside `source-motion.worker.ts`; it keeps
  * one small grey frame and a few numbers per sample, whatever the length.
  */
-type MotionKind = 'still' | 'steady' | 'large';
-
-interface MotionRange {
-	kind: MotionKind;
-	start: number;
-	end: number;
-	/** Median share of the picture that changes between samples. */
-	motionPercent: number;
-}
-
-interface TimeRange {
-	start: number;
-	end: number;
-}
+import { median, quantile, type MotionKind, type TimeRange } from './motion-statistics';
+import {
+	ActivitySplitter,
+	LOOK_COLUMNS,
+	LOOK_ROWS,
+	type MotionLook,
+	type SourcePart
+} from './source-parts';
 
 interface PictureChange {
 	/** Percent of pixels that changed. */
@@ -26,17 +20,14 @@ interface PictureChange {
 }
 
 /** The change between two neighbouring samples. */
-export interface MotionStep extends TimeRange, PictureChange {}
+export interface MotionStep extends TimeRange, PictureChange, MotionLook {}
 
 export interface SourceMotionAnalysis {
 	range: TimeRange;
 	/** Median time between compared frames. */
 	sampleSeconds: number;
-	stillBelowPercent: number;
-	largeFromPercent: number;
-	ranges: MotionRange[];
-	pauses: TimeRange[];
-	levels: { windowSeconds: number; percent: number[] };
+	/** The whole range in order, split where the kind of movement changes. */
+	parts: SourcePart[];
 }
 
 /** Samples further apart than this miss short events. */
@@ -45,7 +36,6 @@ export const SPARSE_SAMPLE_SECONDS = 4;
 const CHANGED_GREY = 18;
 const TILES_X = 4;
 const TILES_Y = 3;
-const MAX_LEVELS = 120;
 
 /** An empty room under a fixed camera stays below 0.3; a quiet talking head starts near 0.5. */
 const STILL_PERCENT = 0.4;
@@ -63,19 +53,6 @@ const MIN_PAUSE_SECONDS = 2;
 const PAUSE_BELOW_TYPICAL = 0.4;
 /** Keyframes are rarely spaced at whole seconds. */
 const TIME_TOLERANCE = 0.1;
-
-function quantile(values: readonly number[], share: number): number {
-	if (values.length === 0) return 0;
-	const sorted = [...values].sort((left, right) => left - right);
-	const position = (sorted.length - 1) * share;
-	const low = Math.floor(position);
-	const high = Math.min(sorted.length - 1, low + 1);
-	return sorted[low]! + (sorted[high]! - sorted[low]!) * (position - low);
-}
-
-export function median(values: readonly number[]): number {
-	return quantile(values, 0.5);
-}
 
 /**
  * Noise changes pixels all over the picture and by a similar amount every time.
@@ -153,11 +130,12 @@ function classify(
 }
 
 /** Moments inside steady movement that are much calmer than the rest of it. */
-function pausesIn(steps: readonly MotionStep[], typical: number, floor: number): TimeRange[] {
+function pausesIn(steps: readonly MotionStep[], floor: number): TimeRange[] {
+	const typical = median(steps.map((step) => step.motion));
 	const calmBelow = floor + (typical - floor) * PAUSE_BELOW_TYPICAL;
 	return runsOf(steps.map((step) => step.motion < calmBelow)).flatMap(({ value, from, to }) => {
 		const pause = { start: steps[from]!.start, end: steps[to - 1]!.end };
-		// At the edges the range itself already says where movement stops.
+		// At the edges the part itself already says where movement stops.
 		return value &&
 			from > 0 &&
 			to < steps.length &&
@@ -165,27 +143,6 @@ function pausesIn(steps: readonly MotionStep[], typical: number, floor: number):
 			? [pause]
 			: [];
 	});
-}
-
-/** Average motion in equal windows from the start of the range. */
-function motionLevels(steps: readonly MotionStep[], range: TimeRange, sampleSeconds: number) {
-	const length = range.end - range.start;
-	// A whole tenth, so times counted from the reported window do not drift.
-	const windowSeconds = Math.ceil(Math.max(sampleSeconds, length / MAX_LEVELS) * 10 - 1e-6) / 10;
-	const percent: number[] = [];
-	let first = 0;
-	for (let index = 0; index * windowSeconds < length - 1e-6; index++) {
-		const start = range.start + index * windowSeconds;
-		const end = Math.min(range.end, start + windowSeconds);
-		while (first < steps.length - 1 && steps[first]!.end <= start) first++;
-		let sum = 0;
-		for (let at = first; at < steps.length && steps[at]!.start < end; at++) {
-			const step = steps[at]!;
-			sum += step.motion * Math.max(0, Math.min(end, step.end) - Math.max(start, step.start));
-		}
-		percent.push(sum / (end - start));
-	}
-	return { windowSeconds, percent };
 }
 
 /** `steps` follow each other without gaps and cover `range`. */
@@ -200,30 +157,22 @@ export function describeMotion(
 	const largeFrom =
 		floor +
 		Math.min(MAX_LARGE_PERCENT, Math.max(MIN_LARGE_PERCENT, median(moving) * LARGE_OVER_STEADY));
-	const ranges: MotionRange[] = [];
-	const pauses: TimeRange[] = [];
-	for (const run of runsOf(classify(steps, sampleSeconds, stillBelow, largeFrom))) {
-		const inside = steps.slice(run.from, run.to);
-		// Calm samples joined into a large change would hide how large it was.
-		const own = inside.filter((step) => run.value !== 'large' || step.motion >= largeFrom);
-		const motionPercent = median(own.map((step) => step.motion));
-		ranges.push({
-			kind: run.value,
-			start: inside[0]!.start,
-			end: inside.at(-1)!.end,
-			motionPercent
-		});
-		if (run.value === 'steady') pauses.push(...pausesIn(inside, motionPercent, floor));
-	}
-	return {
-		range,
-		sampleSeconds,
-		stillBelowPercent: stillBelow,
-		largeFromPercent: largeFrom,
-		ranges,
-		pauses,
-		levels: motionLevels(steps, range, sampleSeconds)
+	const activities = new ActivitySplitter(steps, sampleSeconds);
+	const part = (kind: MotionKind, from: number, to: number): SourcePart => {
+		const [first, last] = kind === 'steady' ? activities.settle(from, to) : [from, to];
+		return {
+			kind,
+			start: steps[from]!.start,
+			end: steps[to - 1]!.end,
+			settled: { start: steps[first]!.start, end: steps[last - 1]!.end },
+			pauses: kind === 'steady' ? pausesIn(steps.slice(from, to), floor) : []
+		};
 	};
+	const parts = runsOf(classify(steps, sampleSeconds, stillBelow, largeFrom)).flatMap((run) => {
+		const cuts = run.value === 'steady' ? activities.changes(run.from, run.to) : [];
+		return [run.from, ...cuts].map((from, index) => part(run.value, from, cuts[index] ?? run.to));
+	});
+	return { range, sampleSeconds, parts };
 }
 
 /** Compares each RGBA frame with the one before it. */
@@ -251,7 +200,8 @@ export class MotionMeter {
 			this.steps.push({
 				start: this.steps.length === 0 ? this.range.start : this.lastTime,
 				end: time,
-				...this.compare()
+				...this.compare(),
+				...this.look()
 			});
 		this.lastTime = time;
 		this.previous = current;
@@ -277,6 +227,30 @@ export class MotionMeter {
 			motion: (changed.reduce((sum, count) => sum + count, 0) / current.length) * 100,
 			background: (calm.reduce((sum, share) => sum + share, 0) / calm.length) * 100
 		};
+	}
+
+	private look(): MotionLook {
+		const { width, height, previous, current } = this;
+		const cells = LOOK_COLUMNS * LOOK_ROWS;
+		const activity = new Float32Array(cells);
+		const picture = new Float32Array(cells);
+		const pixels = new Uint32Array(cells);
+		for (let y = 0; y < height; y++)
+			for (let x = 0; x < width; x++) {
+				const cell =
+					Math.floor((y * LOOK_ROWS) / height) * LOOK_COLUMNS +
+					Math.floor((x * LOOK_COLUMNS) / width);
+				const pixel = y * width + x;
+				pixels[cell]!++;
+				picture[cell]! += current[pixel]! / 255;
+				if (Math.abs(current[pixel]! - previous[pixel]!) > CHANGED_GREY) activity[cell]!++;
+			}
+		for (let cell = 0; cell < cells; cell++) {
+			const count = Math.max(1, pixels[cell]!);
+			activity[cell]! /= count;
+			picture[cell]! /= count;
+		}
+		return { activity, picture };
 	}
 
 	finish(): SourceMotionAnalysis {

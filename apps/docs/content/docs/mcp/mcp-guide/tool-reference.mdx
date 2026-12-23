@@ -1331,9 +1331,9 @@ Transcribe and analyze source footage so an agent can find the right moment.
 | [`media_analysis_status`](#media_analysis_status) | Read   | Read the connected Video Editor's transcription job state, analysis version, and word count.                                                                                                                                                                                                                                                                                                              |
 | [`media_analysis_cancel`](#media_analysis_cancel) | Full   | Cancel the running source transcription for this media in the connected Video Editor.                                                                                                                                                                                                                                                                                                                     |
 | [`media_frame`](#media_frame)                     | Read   | Decode one bounded JPEG frame from source media before timeline effects and composition.                                                                                                                                                                                                                                                                                                                  |
-| [`media_storyboard`](#media_storyboard)           | Read   | Decode up to 48 frames of one video source into a contact sheet, each frame labelled with its time.                                                                                                                                                                                                                                                                                                       |
+| [`media_storyboard`](#media_storyboard)           | Read   | Decode up to 48 frames of one video source into a contact sheet, each frame labelled with its source second.                                                                                                                                                                                                                                                                                              |
 | [`audio_analyze`](#audio_analyze)                 | Read   | Measure the sound of one source in the connected browser: tempo (bpm, bpm_alternatives when half, double or related tempos also fit, first_downbeat_seconds), loudness (integrated LUFS and a coarse level curve), interval timer beeps, intervals (runs of evenly spaced beeps with period_seconds, start_seconds, end_seconds, count and missing times), and silences and sounds as [start, end] pairs. |
-| [`motion_analyze`](#motion_analyze)               | Read   | Find when something moves in a video source: ranges are still, steady (a person exercising, demonstrating or talking) or large (someone walks past the camera, the camera moves, a hard cut).                                                                                                                                                                                                             |
+| [`media_parts`](#media_parts)                     | Read   | Start here with a long recording from a fixed camera, such as a workout or a demonstration.                                                                                                                                                                                                                                                                                                               |
 | [`scene_analyze`](#scene_analyze)                 | Full   | Start the Video Editor's existing cancellable, device-local scene detection and captioning job for a named video or image source.                                                                                                                                                                                                                                                                         |
 | [`scene_analysis_status`](#scene_analysis_status) | Read   | Read source-scene analysis progress, version, scene count, caption coverage, and errors for one project source.                                                                                                                                                                                                                                                                                           |
 | [`scene_analysis_cancel`](#scene_analysis_cancel) | Full   | Cancel the running source-scene analysis on the connected device.                                                                                                                                                                                                                                                                                                                                         |
@@ -1433,19 +1433,20 @@ Access: Read.
 
 ### media_storyboard
 
-**Sample source video frames.** Decode up to 48 frames of one video source into a contact sheet, each frame labelled with its time. Returns times_seconds in reading order and failed_times_seconds only when frames could not be decoded. Samples more than 3 seconds apart show the nearest keyframe (keyframe_snapped), which keeps hour-long files quick; times_seconds always shows exact frames. This is source evidence: what happens between samples and in the edited composition stays unverified.
+**Sample source video frames.** Decode up to 48 frames of one video source into a contact sheet, each frame labelled with its source second. Pass ranges to check that chosen clips are clean from start to end. Returns times_seconds in reading order and failed_times_seconds only when frames could not be decoded. Samples more than 3 seconds apart show the nearest keyframe (keyframe_snapped), which keeps hour-long files quick; times_seconds always shows exact frames. This is source evidence: what happens between samples and in the edited composition stays unverified.
 
 Access: Read.
 
-| Argument              | Type     | Description                                                                                 |
-| --------------------- | -------- | ------------------------------------------------------------------------------------------- |
-| `media_id` (required) | string   |                                                                                             |
-| `end_seconds`         | number   |                                                                                             |
-| `samples`             | integer  | Frames spread evenly over the range. Use 48 to survey a long recording.                     |
-| `session_id`          | string   | Optional with one open editor.                                                              |
-| `start_seconds`       | number   |                                                                                             |
-| `times_seconds`       | number[] | Exact moments to show instead of start_seconds, end_seconds and samples, for a close check. |
-| `workspace_id`        | string   | Optional with one open editor.                                                              |
+| Argument              | Type       | Description                                                                                                                                                       |
+| --------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `media_id` (required) | string     |                                                                                                                                                                   |
+| `end_seconds`         | number     |                                                                                                                                                                   |
+| `ranges`              | number[][] | Check up to 10 clips in one picture, instead of the other arguments: [start, end] in source seconds, one row of 6 frames each, from the first to the last second. |
+| `samples`             | integer    | Frames spread evenly over the range. Use 48 to survey a long recording.                                                                                           |
+| `session_id`          | string     | Optional with one open editor.                                                                                                                                    |
+| `start_seconds`       | number     |                                                                                                                                                                   |
+| `times_seconds`       | number[]   | Exact moments to show instead of start_seconds, end_seconds and samples, for a close check.                                                                       |
+| `workspace_id`        | string     | Optional with one open editor.                                                                                                                                    |
 
 ### audio_analyze
 
@@ -1462,20 +1463,22 @@ Access: Read.
 | `start_seconds`       | number  |                                                 |
 | `workspace_id`        | string  | Optional with one open editor.                  |
 
-### motion_analyze
+### media_parts
 
-**Measure source motion.** Find when something moves in a video source: ranges are still, steady (a person exercising, demonstrating or talking) or large (someone walks past the camera, the camera moves, a hard cut). Use it to find takes in a long fixed-camera recording, then look at each range with media_storyboard. motion_percent is the share of the picture that changes between samples, about one second apart. pauses are [start, end] moments inside steady ranges where movement nearly stops, such as between two exercises. levels_percent has one average per window_seconds from the start of the range; a narrower range gives finer levels. ranges and pauses keep the 60 longest; ranges_total and pauses_total appear when there are more, so ask again for a narrower range. All times are source seconds. Long files return status running with progress: call again with the same arguments for the result. Motion does not say what moves.
+**Split a recording into parts.** Start here with a long recording from a fixed camera, such as a workout or a demonstration. Splits one video source where the movement changes, for example between two exercises, and shows it: one numbered row of 6 frames per part, each frame labelled with its source second, 10 parts per page. Read every page. Each part has start_seconds and end_seconds (all of it), in_seconds and out_seconds (settled: without getting into position or walking off) and usable_seconds between those two; in_seconds is a good in for timeline.assemble. pauses are [start, end] moments inside a part where movement nearly stops. still lists [start, end] ranges with no movement, such as an empty room. Parts that touch can be one activity, and a part can hold a failed attempt, so look at the frames and check a chosen clip with media_storyboard. All times are source seconds. A long file takes a few minutes the first time and returns status running: call again with the same arguments. Later pages answer at once.
 
 Access: Read.
 
-| Argument              | Type    | Description                                     |
-| --------------------- | ------- | ----------------------------------------------- |
-| `media_id` (required) | string  |                                                 |
-| `cancel`              | boolean | Stop the running analysis with these arguments. |
-| `end_seconds`         | number  |                                                 |
-| `session_id`          | string  | Optional with one open editor.                  |
-| `start_seconds`       | number  |                                                 |
-| `workspace_id`        | string  | Optional with one open editor.                  |
+| Argument              | Type    | Description                                                                                          |
+| --------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `media_id` (required) | string  |                                                                                                      |
+| `cancel`              | boolean | Stop the running analysis with these arguments.                                                      |
+| `end_seconds`         | number  |                                                                                                      |
+| `min_seconds`         | integer | Shortest part to list. Use a little less than the clip you need, such as 35 for 40 second exercises. |
+| `page`                | integer |                                                                                                      |
+| `session_id`          | string  | Optional with one open editor.                                                                       |
+| `start_seconds`       | number  |                                                                                                      |
+| `workspace_id`        | string  | Optional with one open editor.                                                                       |
 
 ### scene_analyze
 

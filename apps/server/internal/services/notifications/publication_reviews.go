@@ -39,6 +39,8 @@ type PostReviewBatchFacts struct {
 	ReviewIDs                           []string
 	// ActorName names the client in an approval; empty falls back to generic copy.
 	ActorName string
+	// ThroughLink says the name was typed by whoever held a review link.
+	ThroughLink bool
 }
 
 func NewPostReviewBatchOutcome(facts PostReviewBatchFacts) (Outcome, error) {
@@ -51,6 +53,9 @@ func NewPostReviewBatchOutcome(facts PostReviewBatchFacts) (Outcome, error) {
 	payload := map[string]any{"review_ids": ids, "state": facts.State}
 	if name := boundedActorName(facts.ActorName); name != "" {
 		payload["actor_name"] = name
+	}
+	if facts.ThroughLink {
+		payload["through_link"] = true
 	}
 	return newOutcome(semanticOutcome{recipientID: facts.RecipientUserID, workspaceID: facts.WorkspaceID, topic: TypePostReview, eventID: "batch:" + hex.EncodeToString(digest[:16]) + ":" + facts.State, payload: payload})
 }
@@ -107,6 +112,9 @@ func materializePostReviewBatch(value semanticOutcome, count int) createInput {
 		}
 		input.Title = actor + " approved " + posts
 		input.Body = "You can now schedule or publish the approved versions."
+		if throughLink, _ := value.payload["through_link"].(bool); throughLink {
+			input.Body = "Approved through a review link. You can now schedule or publish them."
+		}
 		input.Href = "/publications?workspace_id=" + url.QueryEscape(value.workspaceID)
 		input.Actions = []models.NotificationAction{{Label: "View posts", Href: input.Href, Kind: "primary"}}
 		return input

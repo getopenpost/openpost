@@ -1,5 +1,8 @@
 import type { PublicationBuildRequest, PublicationPostOption } from './client';
 
+/** A post with nothing in it has no identity yet, so every blank post shares one unfinished idea. */
+export const blankPostContext = 'composer:blank';
+
 export interface IdeateEntry {
 	workspaceId: string;
 	contextKey: string;
@@ -7,6 +10,8 @@ export interface IdeateEntry {
 	input?: PublicationBuildRequest;
 	scratchpad?: { item_id: string; expected_revision: number };
 	apply?: (option: PublicationPostOption, media: Record<string, string[]>) => Promise<void>;
+	/** Accounts were connected from the dialog, so the composer behind it takes them too. */
+	onAccountsConnected?: (accountIds: string[]) => Promise<void>;
 }
 
 // The shell owns the dialog lifetime. Callers supply context, never generation state.

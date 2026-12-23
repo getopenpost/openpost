@@ -9,8 +9,14 @@
 
 	let {
 		setup,
-		onhide
-	}: { setup: components['schemas']['WorkspaceSetupResponse']; onhide: () => void } = $props();
+		onhide,
+		onschedule
+	}: {
+		setup: components['schemas']['WorkspaceSetupResponse'];
+		onhide: () => void;
+		/** Opens the date chooser for the draft that is waiting for a day. */
+		onschedule: () => void;
+	} = $props();
 
 	const steps = $derived.by(() => {
 		const done = new Map((setup.steps ?? []).map((step) => [step.id, step.completed]));
@@ -39,11 +45,15 @@
 				id: 'publication',
 				label: m.first_steps_schedule(),
 				done: done.get('publication') ?? false,
-				href: written ? '/publications?tab=drafts' : undefined
+				run: written ? onschedule : undefined
 			}
 		];
 	});
 	const next = $derived(steps.find((step) => !step.done)?.id);
+	const rowClass = $derived((id: string) => [
+		'flex min-h-11 w-full items-center gap-2.5 rounded-md px-2 text-start text-sm hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+		id === next && 'font-medium'
+	]);
 </script>
 
 <section
@@ -60,7 +70,7 @@
 	<ol class="grid gap-1 p-2 pt-1 @xl:auto-cols-fr @xl:grid-flow-col">
 		{#each steps as step, index (step.id)}
 			<li class="min-w-0">
-				{#if step.done || !step.href}
+				{#if step.done || !(step.href || step.run)}
 					<span class="flex min-h-11 items-center gap-2.5 px-2 text-sm text-muted-foreground">
 						{@render mark(step, index)}
 						{#if step.done}
@@ -70,26 +80,31 @@
 							{step.label}
 						{/if}
 					</span>
+				{:else if step.run}
+					<button type="button" class={rowClass(step.id)} onclick={step.run}>
+						{@render action(step, index)}
+					</button>
 				{:else}
 					<a
-						href={resolveAppPath(step.href)}
-						class={[
-							'flex min-h-11 items-center gap-2.5 rounded-md px-2 text-sm hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-							step.id === next && 'font-medium'
-						]}
+						href={resolveAppPath(step.href ?? '/')}
+						class={rowClass(step.id)}
 						onclick={(event) => {
 							if (step.id === 'composition' && !ui.startNewPost()) event.preventDefault();
 						}}
 					>
-						{@render mark(step, index)}
-						<span class="min-w-0 flex-1">{step.label}</span>
-						<ThemeIcon role="chevron-right" class="size-4 shrink-0 text-muted-foreground" />
+						{@render action(step, index)}
 					</a>
 				{/if}
 			</li>
 		{/each}
 	</ol>
 </section>
+
+{#snippet action(step: { id: string; label: string; done: boolean }, index: number)}
+	{@render mark(step, index)}
+	<span class="min-w-0 flex-1">{step.label}</span>
+	<ThemeIcon role="chevron-right" class="size-4 shrink-0 text-muted-foreground" />
+{/snippet}
 
 {#snippet mark(step: { id: string; done: boolean }, index: number)}
 	<span

@@ -382,4 +382,41 @@ test.describe("custom prompts", () => {
       foreign,
     );
   });
+
+  test("opens account choices above the dialog and stays closed after a reload", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `write-ai-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Write with AI");
+    await page.route("**/api/v1/publication-builds/config", (route) =>
+      route.fulfill({ json: { available: true } }),
+    );
+    await authenticatePage(page, auth.token);
+    await page.goto(`/?workspace_id=${workspace.id}`);
+    const open = page.getByRole("button", { name: "Write with AI", exact: true });
+    const dialog = page.getByTestId("ideate-dialog");
+    const idea = dialog.getByLabel("What do you want to post about?");
+    await open.click();
+    await dialog.getByTestId("ideate-connect-account").click();
+    await expect(page.getByTestId("composer-connect-dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("composer-connect-dialog")).toBeHidden();
+    await idea.fill("Glaze day");
+
+    const accountID = randomUUID();
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','write-ai','bluesky','${accountID}','kiln-account','\\x00',true);`,
+    );
+    await page.reload();
+    await expect(open).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await open.click();
+    await expect(idea).toHaveValue("Glaze day");
+    await dialog.getByTestId("composer-account-control").click();
+    // A real click fails when the dialog covers the list.
+    const account = page.getByTestId("composer-account-row").filter({ hasText: "kiln-account" });
+    await account.click();
+    await expect(dialog.getByTestId("composer-account-control")).toContainText("kiln-account");
+  });
 });

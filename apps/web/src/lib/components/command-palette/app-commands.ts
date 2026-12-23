@@ -4,6 +4,7 @@ import { showToast } from '#lib/toast.ts';
 import { resolveAppPath } from '#lib/app-path.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { ui } from '#lib/stores/ui.svelte.ts';
+import { openDocs } from '#lib/docs-links.ts';
 import { FEEDBACK_SHORTCUT, QUICK_NOTE_SHORTCUT } from '#lib/shortcuts.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import { publicationView } from '#lib/stores/publication-view.svelte.ts';
@@ -350,6 +351,13 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				label: m.command_palette_theme_system(),
 				icon: 'appearance',
 				run: () => setMode('system')
+			},
+			{
+				id: 'preferences:help',
+				label: m.common_help(),
+				icon: 'help',
+				keywords: [m.app_error_documentation(), 'docs guides support'],
+				run: () => openDocs()
 			},
 			...(context.shellDialogs()
 				? ([

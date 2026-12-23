@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"log/slog"
@@ -106,7 +107,41 @@ func (h *OAuthHandler) requireProviderConnection(
 		"configuration", string(decision.Facts.Configuration),
 		"blockers", readinessBlockerCodes(decision.Blockers),
 	)
+	if needsServerSetup(decision.State) {
+		return providerSetupProblem()
+	}
 	return huma.Error409Conflict((&providerreadiness.NotReadyError{Decision: decision}).Error())
+}
+
+// needsServerSetup reports whether only the people who run this server can
+// make the provider connectable.
+func needsServerSetup(state providerreadiness.EffectiveState) bool {
+	switch state {
+	case providerreadiness.EffectiveStateNeedsConfiguration,
+		providerreadiness.EffectiveStateDisabled,
+		providerreadiness.EffectiveStateApprovalRequired,
+		providerreadiness.EffectiveStateTrialOnly:
+		return true
+	default:
+		return false
+	}
+}
+
+func providerSetupProblem() error {
+	return newProblem(http.StatusConflict, problemProviderSetupRequired,
+		"This network is not set up on this server. The people who run the server can turn it on.")
+}
+
+// missingProviderProblem separates a known network without credentials here
+// from a platform OpenPost does not have.
+func (h *OAuthHandler) missingProviderProblem(ctx context.Context, provider, mode string, cause error) error {
+	if h.readiness != nil {
+		decision := h.readiness.DecideConnection(ctx, provider, mode, providerreadiness.ExecutionIntentProduction)
+		if needsServerSetup(decision.State) {
+			return providerSetupProblem()
+		}
+	}
+	return huma.Error400BadRequest(cause.Error())
 }
 
 func (h *OAuthHandler) GetAuthURL(api huma.API) {
@@ -157,7 +192,7 @@ func (h *OAuthHandler) authURLProvider(
 		return nil, "", huma.Error400BadRequest("connection_mode is only supported for Instagram")
 	}
 	if input.Platform == "instagram" {
-		return h.instagramAuthURLProvider(input)
+		return h.instagramAuthURLProvider(ctx, input)
 	}
 	if isCompatOAuthProvider(input.Platform) {
 		if input.ServerName == "" && input.InstanceURL == "" {
@@ -171,7 +206,7 @@ func (h *OAuthHandler) authURLProvider(
 	}
 	adapter, err := h.getProvider(input.Platform, input.ServerName)
 	if err != nil {
-		return nil, "", huma.Error400BadRequest(err.Error())
+		return nil, "", h.missingProviderProblem(ctx, input.Platform, "", err)
 	}
 	if input.Platform == "discord" {
 		return adapter, platform.ConnectionModeBot, nil
@@ -179,7 +214,7 @@ func (h *OAuthHandler) authURLProvider(
 	return adapter, "", nil
 }
 
-func (h *OAuthHandler) instagramAuthURLProvider(input *GetAuthURLInput) (platform.Adapter, string, error) {
+func (h *OAuthHandler) instagramAuthURLProvider(ctx context.Context, input *GetAuthURLInput) (platform.Adapter, string, error) {
 	if input.ConnectionMode != "" && input.ConnectionMode != platform.ConnectionModeOAuth && input.ConnectionMode != platform.ConnectionModeInstagramLogin {
 		return nil, "", huma.Error400BadRequest("unsupported Instagram connection mode")
 	}
@@ -189,7 +224,7 @@ func (h *OAuthHandler) instagramAuthURLProvider(input *GetAuthURLInput) (platfor
 	}
 	adapter, err := h.getProvider(input.Platform, mode)
 	if err != nil {
-		return nil, "", huma.Error400BadRequest(err.Error())
+		return nil, "", h.missingProviderProblem(ctx, input.Platform, mode, err)
 	}
 	return adapter, mode, nil
 }
@@ -238,6 +273,10 @@ func (h *OAuthHandler) generateXAuthURL(
 	authURL, err := xAdapter.GenerateAuthURLWithIntent(userID, input.WorkspaceID, string(intent))
 	if err != nil {
 		log.Printf("[X OAuth] auth url generation failed: %v", err)
+		if errors.Is(err, platform.ErrAppRefused) {
+			return nil, newProblem(http.StatusConflict, problemProviderAppRefused,
+				"X refused this server's app. The people who run the server need to check its keys and callback address.")
+		}
 		return nil, huma.Error400BadRequest("X did not start the sign-in. Try again in a moment.")
 	}
 	resp := &GetAuthURLOutput{}

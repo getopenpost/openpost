@@ -60,6 +60,7 @@
 		providerTitle,
 		splitPopularProviders
 	} from './account-presentation';
+	import { networkSetupGuide, openDocs } from '#lib/docs-links.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import AccountFeaturePresentation from '#lib/components/account-feature-presentation.svelte';
 	import PostImportSettings from '#lib/components/post-import-settings.svelte';
@@ -105,7 +106,6 @@
 		workspaces,
 		links,
 		loading = false,
-		showInstanceSettings = false,
 		feedback = null,
 		onFeedbackDismiss = () => undefined,
 		onContinue,
@@ -311,7 +311,8 @@
 	let lastFailedProvider = $state.raw<ProviderEntry | null>(null);
 	let lastFailedMessage = $state('');
 	let lastFailedNeedsPlan = $state(false);
-	let setupRequiredOpen = $state(false);
+	/** Who can fix the last failure when trying again cannot. Null when it may pass by itself. */
+	let lastFailedSetup = $state.raw<{ platform: string; note: string } | null>(null);
 	let connectingProviderKey = $state('');
 
 	let blueskyModalOpen = $state(false);
@@ -448,12 +449,38 @@
 		const canOpenPlan = organizationRole === 'owner' || organizationRole === 'admin';
 		lastFailedProvider = provider ?? lastFailedProvider;
 		clearToast();
+		lastFailedSetup = null;
 		lastFailedNeedsPlan = needsBilling && canOpenPlan;
 		lastFailedMessage = message;
 	}
 
+	/** The server says when only the people who run it can make a network work. */
+	function setupProblem(problem: components['schemas']['ErrorModel']) {
+		return problem.code === 'provider_app_refused' || problem.code === 'provider_setup_required';
+	}
+
+	function unavailableMessage(platform: string) {
+		return m.accounts_network_unavailable({ network: getPlatformName(platform) });
+	}
+
+	function showSetupProblem(platform: string, problem: components['schemas']['ErrorModel']) {
+		clearToast();
+		lastFailedProvider = null;
+		lastFailedNeedsPlan = false;
+		lastFailedSetup = {
+			platform,
+			note: !canFixServer
+				? m.accounts_network_unavailable_ask()
+				: problem.code === 'provider_app_refused'
+					? m.accounts_network_refused()
+					: m.accounts_network_not_set_up()
+		};
+		lastFailedMessage = unavailableMessage(platform);
+	}
+
 	function clearConnectionFailure() {
 		lastFailedProvider = null;
+		lastFailedSetup = null;
 		lastFailedMessage = '';
 	}
 
@@ -482,7 +509,7 @@
 			?.configured_connection_modes?.includes('bot') ?? false
 	);
 	let hasConnectionFailure = $derived(Boolean(lastFailedMessage || providersLoadError));
-	let viewerIsInstanceAdmin = $derived(showInstanceSettings);
+	const canFixServer = $derived(Boolean($auth.user?.is_admin));
 
 	function hasXMessaging(account: SocialAccount) {
 		return account.platform === 'x' && account.publishing_backend !== 'zernio';
@@ -1008,6 +1035,7 @@
 				}
 			});
 			if (!isCurrentConnectionRequest(request)) return;
+			if (err && setupProblem(err)) return showSetupProblem('x', err);
 			if (err) throw new Error(m.accounts_x_connection_start_failed(), { cause: err });
 			if (!data?.url) throw new UserFacingError(m.accounts_x_connection_start_failed());
 			clearConnectionFailure();
@@ -1052,6 +1080,7 @@
 			}
 		});
 		if (!isCurrentConnectionRequest(request)) return;
+		if (err && setupProblem(err)) throw new UserFacingError(unavailableMessage(provider));
 		if (err) throw new Error(m.accounts_connect_failed(), { cause: err });
 		if (!data?.url) throw new UserFacingError(m.accounts_connect_failed());
 		onContinue({
@@ -1347,6 +1376,7 @@
 				}
 			});
 			if (!isCurrentConnectionRequest(request)) return;
+			if (err && setupProblem(err)) return showSetupProblem(platform, err);
 			if (err) throw new Error(m.accounts_connect_failed(), { cause: err });
 			if (!data?.url) throw new UserFacingError(m.accounts_connect_failed());
 			clearConnectionFailure();
@@ -1374,20 +1404,11 @@
 		return provider.installation_id || provider.platform;
 	}
 
+	// Networks that need this server's setup are listed apart, so a tile connects or checks again.
 	function providerActionEnabled(provider: ProviderEntry): boolean {
-		if (
+		return (
 			connectingProviderKey !== providerKey(provider) &&
 			(providerCanConnect(provider) || providerReadiness(provider).action === 'retry')
-		) {
-			return true;
-		}
-		// Instance admins can set up gated providers themselves in instance
-		// settings, so keep the action reachable instead of disabled.
-		return (
-			viewerIsInstanceAdmin &&
-			provider.status !== 'planned' &&
-			(providerReadiness(provider).action === 'configure' ||
-				providerReadiness(provider).action === 'contact_admin')
 		);
 	}
 
@@ -1396,19 +1417,10 @@
 			return m.common_connecting();
 		}
 		if (providerCanConnect(provider)) return m.common_connect();
-		if (provider.status === 'planned') return m.accounts_provider_planned();
-		switch (providerReadiness(provider).action) {
-			case 'retry':
-				return m.accounts_provider_retry_readiness();
-			case 'reconnect':
-				return m.common_reconnect_account();
-			case 'configure':
-			case 'contact_admin':
-			default:
-				return viewerIsInstanceAdmin
-					? m.accounts_provider_admin_configure()
-					: m.accounts_provider_ask_admin();
-		}
+		const { action } = providerReadiness(provider);
+		if (action === 'retry') return m.accounts_provider_retry_readiness();
+		if (action === 'reconnect') return m.common_reconnect_account();
+		return m.accounts_provider_unavailable();
 	}
 
 	function handleProviderAction(provider: ProviderEntry) {
@@ -1416,15 +1428,9 @@
 			connectProvider(provider);
 			return;
 		}
-		const action = providerReadiness(provider).action;
-		if (viewerIsInstanceAdmin && (action === 'configure' || action === 'contact_admin')) {
-			void goto(resolveAppPath('/settings?tab=configuration'));
-			return;
-		}
-		if (action === 'retry') {
-			clearConnectionFailure();
-			void loadProviders();
-		}
+		if (providerReadiness(provider).action !== 'retry') return;
+		clearConnectionFailure();
+		void loadProviders();
 	}
 
 	function isCustomCompatProvider(provider: ProviderEntry): boolean {
@@ -1509,6 +1515,9 @@
 				params: { path: { platform: compatModalProvider }, query }
 			});
 			if (!isCurrentConnectionRequest(request)) return;
+			if (err && setupProblem(err)) {
+				throw new UserFacingError(unavailableMessage(compatModalProvider));
+			}
 			if (err) {
 				throw new Error(
 					compatModalProvider === 'pixelfed'
@@ -1557,6 +1566,10 @@
 			return;
 		}
 		beginProviderConnection(provider);
+	}
+
+	function openSetupGuide() {
+		if (lastFailedSetup) openDocs(networkSetupGuide(lastFailedSetup.platform));
 	}
 
 	function retryConnection() {
@@ -2023,11 +2036,18 @@
 		{#if lastFailedMessage}
 			<AppToast
 				message={lastFailedMessage}
-				tone="error"
+				description={lastFailedSetup?.note}
+				tone={lastFailedSetup ? 'warning' : 'error'}
 				onDismiss={() => (lastFailedMessage = '')}
-				actionLabel={lastFailedNeedsPlan ? m.common_open_billing() : m.common_retry()}
+				actionLabel={lastFailedSetup
+					? canFixServer
+						? m.accounts_setup_guide()
+						: undefined
+					: lastFailedNeedsPlan
+						? m.common_open_billing()
+						: m.common_retry()}
 				actionHref={lastFailedNeedsPlan ? links.billingHref : undefined}
-				onAction={retryConnection}
+				onAction={lastFailedSetup ? openSetupGuide : retryConnection}
 			/>
 		{/if}
 		{#if providersLoading && !providersReady}
@@ -2063,56 +2083,43 @@
 				</div>
 			{/if}
 			{#if setupRequiredProviders.length > 0}
-				<Disclosure
-					summary={`${m.accounts_provider_admin_required()} · ${setupRequiredProviders.length}`}
-					bind:open={setupRequiredOpen}
-					boxed
-					class="mt-4 bg-muted/10"
+				<section
+					class="mt-6"
+					aria-labelledby="unavailable-networks"
+					data-testid="unavailable-networks"
 				>
-					{#snippet summaryEnd()}
-						<span class="text-xs font-normal text-muted-foreground"
-							>{setupRequiredOpen ? m.common_hide() : m.image_editor_show()}</span
-						>
-					{/snippet}
-					<div class="border-t px-3 py-3">
-						<p class="mb-3 text-xs text-muted-foreground">
-							{viewerIsInstanceAdmin
-								? m.accounts_provider_admin_enable_self()
-								: m.accounts_provider_admin_enable()}
-						</p>
-						<ul class="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-							{#each setupRequiredProviders as provider (providerKey(provider))}
-								<li
-									data-testid={`provider-card-${providerTestID(provider)}`}
-									class="flex min-w-0 items-start gap-2"
-								>
-									{@render providerIcon(provider.platform)}
-									<div class="min-w-0 flex-1">
-										<h3 class="text-sm font-medium">{providerTitle(provider)}</h3>
-										<p
-											data-testid={`provider-readiness-${providerTestID(provider)}`}
-											class="text-xs leading-5 text-muted-foreground"
-										>
-											{provider.status === 'planned'
-												? providerStatusLabel(provider)
-												: providerReadinessMessage(provider)}
-										</p>
-										{#if providerActionEnabled(provider)}
-											<Button
-												variant="outline"
-												size="sm"
-												class="mt-2 min-h-11 sm:min-h-9"
-												onclick={() => handleProviderAction(provider)}
-											>
-												{providerActionLabel(provider)}
-											</Button>
-										{/if}
-									</div>
-								</li>
-							{/each}
-						</ul>
+					<div class="flex items-start justify-between gap-4">
+						<div class="min-w-0">
+							<h3 id="unavailable-networks" class="text-sm font-medium text-muted-foreground">
+								{m.accounts_unavailable_title()}
+							</h3>
+							<p class="mt-0.5 text-sm text-muted-foreground">
+								{canFixServer ? m.accounts_unavailable_setup() : m.accounts_unavailable_ask()}
+							</p>
+						</div>
+						{#if canFixServer}
+							<Button
+								href="/settings?tab=configuration"
+								variant="outline"
+								size="sm"
+								class="min-h-11 shrink-0 sm:min-h-9">{m.accounts_provider_admin_configure()}</Button
+							>
+						{/if}
 					</div>
-				</Disclosure>
+					<ul class="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+						{#each setupRequiredProviders as provider (providerKey(provider))}
+							<li
+								data-testid={`provider-card-${providerTestID(provider)}`}
+								class="flex min-w-0 items-baseline gap-1.5 text-sm"
+							>
+								<span class="min-w-0 break-words">{providerTitle(provider)}</span>
+								{#if provider.status === 'planned'}
+									<span class="text-xs text-muted-foreground">{m.accounts_provider_planned()}</span>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
 			{/if}
 		{/if}
 		{#if !connectOnly && canEditWorkspace && selectedWorkspaceId}
@@ -2292,7 +2299,7 @@
 		oauthConfirmOpen = false;
 		void loadProviders();
 	}}
-	canConfigure={viewerIsInstanceAdmin || Boolean($auth.user?.is_admin)}
+	canConfigure={canFixServer}
 />
 
 {#if slackRequest && canConnectWorkspace && $auth.user?.id === slackRequest.identity.userID}

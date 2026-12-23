@@ -73,6 +73,7 @@ test.describe("navigation organization", () => {
       page.getByRole("menuitem", { name: "Profile & security", exact: true }),
     ).toHaveCount(0);
     await expect(page.getByRole("menuitem", { name: "Preferences", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Help", exact: true })).toBeVisible();
     // The visible shortcut is part of the menu item's accessible name.
     await expect(page.getByRole("menuitem", { name: /^Send feedback\b/ })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Editors", exact: true })).toHaveCount(0);

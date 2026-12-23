@@ -42,6 +42,14 @@ export function readIdeateDraft(key: string): IdeateDraft | undefined {
 	}
 }
 
+export function removeIdeateDraft(key: string): void {
+	try {
+		sessionStorage.removeItem(key);
+	} catch {
+		// Without a device store there is nothing kept to remove.
+	}
+}
+
 export function writeIdeateDraft(key: string, value: IdeateDraft): boolean {
 	try {
 		sessionStorage.setItem(key, JSON.stringify(value));

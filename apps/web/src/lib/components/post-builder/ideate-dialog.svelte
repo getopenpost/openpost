@@ -5,11 +5,12 @@
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { ideate } from '#lib/post-builder/ideate.svelte.ts';
+	import { blankPostContext, ideate } from '#lib/post-builder/ideate.svelte.ts';
 	import { moveInto } from '#lib/actions/move-into.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import {
 		readIdeateDraft,
+		removeIdeateDraft,
 		writeIdeateDraft,
 		type IdeateDraft
 	} from '#lib/post-builder/ideate-storage.ts';
@@ -80,6 +81,14 @@
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const accounts = createQuery(() => workspaceAccountsQueryOptions(queryAPI, workspaceId));
 	const voices = createQuery(() => voiceProfilesQueryOptions(voiceProfileQueryAPI, workspaceId));
+	const noAccounts = $derived(
+		accounts.isSuccess && !accounts.data.some((account) => account.platform !== 'whatsapp')
+	);
+	const canConnect = $derived(workspaceCtx.currentWorkspace?.can_connect ?? false);
+	let ConnectDialog = $state<
+		typeof import('#lib/components/compose/composer-connect-dialog.svelte').default | null
+	>(null);
+	let connectDialogOpen = $state(false);
 	let editingIdea = $state(true);
 	let seriesMode = $state(false);
 	let seriesWorking = $state(false);
@@ -383,7 +392,10 @@
 					})
 				);
 				await ideate.entry.apply(option, media);
-				if (current()) ideate.open = false;
+				if (current()) {
+					ideate.open = false;
+					finishBlankPost();
+				}
 			} else {
 				const origin = ideate.entry?.scratchpad;
 				const draft = await commitPublicationOption(buildId, option.id, rendered, option, revision);
@@ -397,6 +409,7 @@
 				}
 				if (current()) {
 					ideate.open = false;
+					finishBlankPost();
 					await goto(resolveAppPath(draft.href));
 				}
 			}
@@ -409,6 +422,27 @@
 		} finally {
 			if (current()) using = false;
 		}
+	}
+	/** A used idea stays resumable under its own key, so the next blank post starts empty. */
+	function finishBlankPost() {
+		if (ideate.entry?.contextKey !== blankPostContext) return;
+		removeIdeateDraft(storageKey);
+		ideate.entry = { ...ideate.entry, contextKey: `composer:${crypto.randomUUID()}` };
+		persist();
+	}
+	async function openConnectDialog() {
+		try {
+			ConnectDialog ??= (await import('#lib/components/compose/composer-connect-dialog.svelte'))
+				.default;
+			connectDialogOpen = true;
+		} catch (cause) {
+			error = toUserMessage(cause, m.accounts_load_failed());
+		}
+	}
+	async function useConnectedAccounts(ids: string[]) {
+		setId = '';
+		accountIds = [...new Set([...accountIds, ...ids])];
+		await Promise.all([accounts.refetch(), ideate.entry?.onAccountsConnected?.(ids)]);
 	}
 	async function retry() {
 		if (!build || busy) return;
@@ -876,32 +910,46 @@
 					{/if}
 					<div class="grid min-w-0 gap-2">
 						<p class="text-sm font-medium">{m.common_accounts()}</p>
-						<SocialSetControl
-							{workspaceId}
-							accounts={accounts.data ?? []}
-							selectedAccountIds={accountIds}
-							bind:selectedSetId={setId}
-							disabled={active || using}
-							autoApplyDefault={!build && !ideate.entry?.buildId && !ideate.entry?.input}
-							onApply={(set) =>
-								(accountIds = (set?.accounts ?? []).map((item) => item.social_account_id))}
-							onToggle={(account) => {
-								setId = '';
-								accountIds = accountIds.includes(account.id)
-									? accountIds.filter((id) => id !== account.id)
-									: [...accountIds, account.id];
-							}}
-							onSelectAll={() => {
-								setId = '';
-								accountIds = (accounts.data ?? []).map((account) => account.id);
-							}}
-							onClearAll={() => {
-								setId = '';
-								accountIds = [];
-							}}
-						/>
+						{#if noAccounts && canConnect}
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								class="h-11 justify-self-start md:h-9"
+								disabled={active || using}
+								onclick={() => void openConnectDialog()}
+								data-testid="ideate-connect-account"
+							>
+								<ThemeIcon role="add" class="size-4" />{m.common_connect_an_account()}
+							</Button>
+						{:else if noAccounts}
+							<p class="text-sm text-muted-foreground">{m.compose_needs_connected_account()}</p>
+						{:else}<SocialSetControl
+								{workspaceId}
+								accounts={accounts.data ?? []}
+								selectedAccountIds={accountIds}
+								bind:selectedSetId={setId}
+								disabled={active || using}
+								autoApplyDefault={!build && !ideate.entry?.buildId && !ideate.entry?.input}
+								onApply={(set) =>
+									(accountIds = (set?.accounts ?? []).map((item) => item.social_account_id))}
+								onToggle={(account) => {
+									setId = '';
+									accountIds = accountIds.includes(account.id)
+										? accountIds.filter((id) => id !== account.id)
+										: [...accountIds, account.id];
+								}}
+								onSelectAll={() => {
+									setId = '';
+									accountIds = (accounts.data ?? []).map((account) => account.id);
+								}}
+								onClearAll={() => {
+									setId = '';
+									accountIds = [];
+								}}
+							/>{/if}
 					</div>
-					{#if !accountIds.length && !accounts.isPending && !accounts.error}
+					{#if !accountIds.length && !noAccounts && !accounts.isPending && !accounts.error}
 						<p class="text-sm text-muted-foreground">{m.compose_select_account()}</p>
 					{/if}
 					<Disclosure
@@ -1093,16 +1141,8 @@
 	</div>
 {/snippet}
 
-<!-- Rendered once and moved, never re-rendered: series generation lives in the
-     content's children, so switching between page and dialog must keep them. -->
-<div class="min-w-0" use:moveInto={variant === 'page' ? pageSlot : dialogBody}>
-	{@render content()}
-</div>
-
-{#if variant === 'page'}
-	<div bind:this={pageSlot} data-testid="ideate-page" class="min-w-0"></div>
-{/if}
-
+<!-- The dialog comes first: layers stack in the order they mount, so every picker, list and
+     tooltip inside the content below opens above it. -->
 <Dialog.Root bind:open={ideate.open}>
 	<Dialog.Content
 		forceMount
@@ -1114,7 +1154,7 @@
 		data-testid="ideate-dialog"
 	>
 		<Dialog.Header class="shrink-0 border-b px-4 py-4 pe-14 sm:px-6">
-			<Dialog.Title>{m.common_ideas()}</Dialog.Title>
+			<Dialog.Title>{m.compose_write_with_ai()}</Dialog.Title>
 			{#if !builderUnavailable && !active && (editingIdea || !hasResults)}
 				<Dialog.Description class="mt-1 text-sm text-muted-foreground">
 					{seriesMode ? m.series_description() : m.ideate_description()}
@@ -1127,6 +1167,16 @@
 		></div>
 	</Dialog.Content>
 </Dialog.Root>
+
+<!-- Rendered once and moved, never re-rendered: series generation lives in the
+     content's children, so switching between page and dialog must keep them. -->
+<div class="min-w-0" use:moveInto={variant === 'page' ? pageSlot : dialogBody}>
+	{@render content()}
+</div>
+
+{#if variant === 'page'}
+	<div bind:this={pageSlot} data-testid="ideate-page" class="min-w-0"></div>
+{/if}
 
 <MediaPicker
 	bind:open={mediaPickerOpen}
@@ -1155,3 +1205,10 @@
 		);
 	}}
 />
+
+{#if ConnectDialog}
+	<ConnectDialog
+		bind:open={connectDialogOpen}
+		onConnected={(ids) => void useConnectedAccounts(ids)}
+	/>
+{/if}

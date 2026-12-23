@@ -145,6 +145,8 @@ export interface ComposerHost {
 		allowEmpty?: boolean;
 	}) => Promise<string | null>;
 	readonly scheduleAutoSave: () => void;
+	/** Adds newly connected accounts to the draft's destinations. */
+	readonly includeConnectedAccounts: (accountIds: string[]) => Promise<void>;
 	/** Stops the autosave timer, waits for saves in flight and saves pending edits; true when nothing is left unsaved. */
 	readonly flushPendingDraft: () => Promise<boolean>;
 	readonly resolveCapabilities: () => Promise<void>;

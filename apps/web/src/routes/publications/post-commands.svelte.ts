@@ -1,11 +1,12 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { goto } from '$app/navigation';
-import { openPostQueryKeys } from '@openpost/query-catalog';
+import { activityPublicationsQueryOptions, openPostQueryKeys } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { resolveAppPath } from '#lib/app-path.ts';
 import type { PlannableDraft } from '#lib/calendar/draft-plan.ts';
 import { writeClipboardText } from '#lib/clipboard.ts';
 import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
+import { mostRecentlyUpdated } from '#lib/components/command-palette/post-commands.ts';
 import { createComposerPublicationClient } from '#lib/composer/publication-client.ts';
 import { buildDeliveryReport } from '#lib/delivery-report.ts';
 import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
@@ -21,6 +22,7 @@ import {
 	captureQueryMutationSession,
 	queryMutationSessionIsCurrent
 } from '#lib/query/authorization-boundary.ts';
+import { queryAPI } from '#lib/query/api.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { ui } from '#lib/stores/ui.svelte.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -147,6 +149,27 @@ export class PostCommands {
 			}
 		}
 		return entries;
+	}
+
+	/** Opens the date chooser for the draft someone worked on last. False when there is none. */
+	async planNewestDraft(): Promise<boolean> {
+		const workspaceId = workspaceCtx.currentWorkspace?.id;
+		if (!workspaceId || !this.canSchedule) return true;
+		const session = captureQueryMutationSession();
+		try {
+			// The list does not promise an order, so read a few and pick the newest here.
+			const { items } = await queryClient.fetchQuery(
+				activityPublicationsQueryOptions(queryAPI, workspaceId, 'draft', { limit: 10 })
+			);
+			if (!queryMutationSessionIsCurrent(session)) return true;
+			const [newest] = mostRecentlyUpdated(items, 1);
+			if (newest) this.#plan(newest);
+			return Boolean(newest);
+		} catch (cause) {
+			if (queryMutationSessionIsCurrent(session))
+				showToast(toUserMessage(cause, m.activity_failed_posts()), 'error');
+			return true;
+		}
 	}
 
 	#plan(publication: Publication) {

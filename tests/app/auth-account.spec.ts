@@ -231,6 +231,13 @@ test.describe("auth onboarding", () => {
     await expect(steps.getByRole("link", { name: "Connect an account" })).toBeVisible();
     await expect(page.getByTestId("publication-list")).toContainText("We shipped offline mode");
 
+    // The step opens the date chooser even when Drafts is already the open tab.
+    await page.getByRole("tab", { name: "Drafts" }).click();
+    await steps.getByRole("button", { name: "Schedule it" }).click();
+    await expect(page.getByRole("dialog").getByText("It stays a draft")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
     await steps.getByRole("button", { name: "Hide" }).click();
     await expect(steps).toBeHidden();
     await page.reload();

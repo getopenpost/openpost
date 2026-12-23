@@ -19,6 +19,8 @@
 			| {
 					kind: 'schedule';
 					label: string;
+					/** The draft keeps a date it cannot be queued for yet. */
+					plannedLabel?: string;
 					busy: boolean;
 					enabled: boolean;
 					disabledReason: string;
@@ -102,6 +104,29 @@
 				/>{/if}
 			<span>{primary.saving ? m.common_saving() : m.common_save_changes()}</span>
 		</Button>
+	{:else if primary.plannedLabel}
+		<Tooltip.Root>
+			<Tooltip.Trigger>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						type="button"
+						variant="outline"
+						size="sm"
+						class="h-11 min-w-0 flex-1 gap-1.5 px-3 md:h-8 md:flex-none"
+						disabled={primary.busy || deleting || !canOpenSchedule}
+						aria-describedby={blockedReasons.length ? blockedDescriptionId : undefined}
+						onclick={onSchedule}
+						data-testid="composer-planned-date"
+					>
+						<ThemeIcon role="calendar" class="size-3.5" />
+						<span class="truncate">{primary.plannedLabel}</span>
+					</Button>
+				{/snippet}
+			</Tooltip.Trigger>
+			{@render blockedTooltip()}
+		</Tooltip.Root>
+		{@render blockedDescription()}
 	{:else if blockedReasons.length}
 		{@const { label, onBlocked } = primary}
 		<Tooltip.Root>
@@ -122,13 +147,9 @@
 					</Button>
 				{/snippet}
 			</Tooltip.Trigger>
-			<Tooltip.Content class="max-w-xs">
-				<ul class="space-y-1 text-sm">
-					{#each blockedReasons as reason (reason)}<li>{reason}</li>{/each}
-				</ul>
-			</Tooltip.Content>
+			{@render blockedTooltip()}
 		</Tooltip.Root>
-		<span id={blockedDescriptionId} class="sr-only">{blockedReasons.join(' ')}</span>
+		{@render blockedDescription()}
 	{:else}
 		{@const schedule = primary}
 		<Tooltip.Tip label={schedule.enabled ? '' : schedule.disabledReason}>
@@ -158,6 +179,20 @@
 	{/if}
 	{@render deliveryMenu()}
 </div>
+
+{#snippet blockedTooltip()}
+	{#if blockedReasons.length}
+		<Tooltip.Content class="max-w-xs">
+			<ul class="space-y-1 text-sm">
+				{#each blockedReasons as reason (reason)}<li>{reason}</li>{/each}
+			</ul>
+		</Tooltip.Content>
+	{/if}
+{/snippet}
+
+{#snippet blockedDescription()}
+	<span id={blockedDescriptionId} class="sr-only">{blockedReasons.join(' ')}</span>
+{/snippet}
 
 {#snippet deliveryMenu()}
 	<DropdownMenu.Root onOpenChange={(opened) => opened && onMenuOpen?.()}>

@@ -32,7 +32,7 @@ import { type RepurposeHandoff } from '#lib/stores/ui.svelte.ts';
 import { composerBuildFingerprint } from '#lib/post-builder/composer-state.ts';
 import { getPlatformKey, getPlatformName } from '#lib/utils.ts';
 import { queryVoiceProfiles } from '#lib/query/voice-profiles.ts';
-import { ideate } from '#lib/post-builder/ideate.svelte.ts';
+import { blankPostContext, ideate } from '#lib/post-builder/ideate.svelte.ts';
 import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
 import { savePostVisual } from '#lib/post-builder/visuals.ts';
 import { SvelteMap } from 'svelte/reactivity';
@@ -125,6 +125,7 @@ type AIBuilderHost = Pick<
 	| 'generateMissingMediaAltText'
 	| 'saveDraft'
 	| 'scheduleAutoSave'
+	| 'includeConnectedAccounts'
 	| 'resolveCapabilities'
 	| 'startFirstComposition'
 >;
@@ -611,8 +612,9 @@ export class ComposerAIBuilder {
 		if (!sourcePost || !this.host.selectedWorkspaceId) return;
 		const workspaceID = this.host.selectedWorkspaceId;
 		const targetID = this.host.publicationId;
-		const baseline = this.composerAISnapshot();
+		let baseline = this.composerAISnapshot();
 		const request = this.publicationBuildRequest(sourcePost.content.trim());
+		const blank = !targetID && !request.idea && !sourcePost.mediaIds.length;
 		this.modalApply = async (option, media) => {
 			if (
 				this.host.composerDestroyed ||
@@ -630,9 +632,15 @@ export class ComposerAIBuilder {
 		};
 		ideate.show({
 			workspaceId: workspaceID,
-			contextKey: `composer:${targetID || sourcePost.key}`,
+			contextKey: blank ? blankPostContext : `composer:${targetID || sourcePost.key}`,
 			input: request,
-			apply: this.modalApply
+			apply: this.modalApply,
+			onAccountsConnected: async (accountIDs) => {
+				if (this.host.composerDestroyed || workspaceID !== this.host.selectedWorkspaceId) return;
+				const untouched = this.composerAISnapshot() === baseline;
+				await this.host.includeConnectedAccounts(accountIDs);
+				if (untouched) baseline = this.composerAISnapshot();
+			}
 		});
 	};
 
@@ -1407,7 +1415,7 @@ export class ComposerAIBuilder {
 	/** Releases timers, requests, and the shared builder's apply callback when the composer unmounts. */
 	dispose = () => {
 		if (ideate.entry?.apply === this.modalApply && ideate.entry)
-			ideate.entry = { ...ideate.entry, apply: undefined };
+			ideate.entry = { ...ideate.entry, apply: undefined, onAccountsConnected: undefined };
 		if (this.aiPollTimer) clearTimeout(this.aiPollTimer);
 		if (this.aiOpportunitySlowTimer) clearTimeout(this.aiOpportunitySlowTimer);
 		this.aiRequestController?.abort();

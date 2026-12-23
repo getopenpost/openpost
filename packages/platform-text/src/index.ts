@@ -165,7 +165,7 @@ export function countPlatformText(platformKey: string, text: string): number {
   if (platformKey === "threads") return countThreadsText(text);
   if (platformKey === "tiktok") return text.trim().length;
   if (platformKey === "bluesky") return graphemeSegments(text).length;
-  if (platformKey === "mastodon") return Array.from(mastodonCountableText(text)).length;
+  if (platformKey === "mastodon") return graphemeSegments(mastodonCountableText(text)).length;
   if (platformKey !== "x") return Array.from(text).length;
   const normalized = text.normalize("NFC");
 
@@ -204,8 +204,9 @@ function isThreadsEmoji(cluster: string): boolean {
   );
 }
 
-// Mastodon measures a status after counting each http(s) link as 23
-// characters and each @user@domain mention as @user.
+// Mastodon counts the graphemes of a status after counting each http(s) link as
+// 23 characters and each @user@domain mention as @user (countable_length in
+// app/validators/status_length_validator.rb).
 function mastodonCountableText(text: string): string {
   return text
     .replace(MASTODON_URL_PATTERN, (match) => {

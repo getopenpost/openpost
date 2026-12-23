@@ -13,7 +13,6 @@ import (
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
-	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationtracking"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
@@ -204,8 +203,8 @@ func validateDynamicConstraints(rendition models.Rendition, segment RenditionSeg
 		issues = append(issues, issue)
 	}
 	if limit, ok := dynamicInt(constraints["text_limit"]); ok && limit > 0 {
-		if length := providerlimits.TextLength(rendition.Platform, segment.Body); length > limit {
-			appendIssue("dynamic_text_limit", capabilities.OverTextLimit("Text", length, limit), "body")
+		if label, length := capabilities.PostTextLength(rendition.Platform, segment.Body, settings); length > limit {
+			appendIssue("dynamic_text_limit", capabilities.OverTextLimit(label, length, limit), "body")
 		}
 	}
 	outputMedia := deliveredSegmentMedia(segment)

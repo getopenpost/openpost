@@ -8683,6 +8683,7 @@
 	"posts_undo_failed": "Could not undo. Open the post to schedule it again.",
 	"posts_failed_together": "{count} posts failed on {network} for the same reason",
 	"posts_network_targets": "{network}, {count} destinations",
+	"compose_limit_content_warning": "Content warning uses {count}",
 	"compose_limit_too_long_for": "Too long for {networks}",
 	"compose_continue_in_new_post": "Continue in a new post",
 	"compose_post_split": "Post split in two.",

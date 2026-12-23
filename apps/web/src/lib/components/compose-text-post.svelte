@@ -1237,7 +1237,11 @@
 		return selectedAccounts.filter((account) => !variants.has(account.id));
 	});
 	const editorPlatformLimits = $derived(
-		uniquePlatformLimits(editorTargetAccounts, capabilityResolver.resolvedCapabilities)
+		uniquePlatformLimits(
+			editorTargetAccounts,
+			capabilityResolver.resolvedCapabilities,
+			settingsByAccount
+		)
 	);
 
 	const effectiveRandomDelayMinutes = $derived.by(() => {

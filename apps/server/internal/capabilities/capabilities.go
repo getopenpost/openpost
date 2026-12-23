@@ -1995,8 +1995,8 @@ func ValidateTextContent(capability Capability, body, title, description string,
 		if err := providerlimits.ValidateYouTubeDescription(value); err != nil {
 			issues = append(issues, ValidationIssue{Severity: "error", Code: "description_invalid", Message: err.Error(), Provider: provider, Profile: profile, Field: field})
 		}
-	} else if length := providerlimits.TextLength(provider, body); capability.TextLimit > 0 && length > capability.TextLimit {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "text_too_long", Message: OverTextLimit("Text", length, capability.TextLimit), Provider: provider, Profile: profile, Field: "body"})
+	} else if label, length := PostTextLength(provider, body, settings); capability.TextLimit > 0 && length > capability.TextLimit {
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "text_too_long", Message: OverTextLimit(label, length, capability.TextLimit), Provider: provider, Profile: profile, Field: "body"})
 	}
 	if capability.TitleRequired && strings.TrimSpace(title) == "" {
 		issues = append(issues, ValidationIssue{Severity: "error", Code: "title_required", Message: "Title is required", Provider: provider, Profile: profile, Field: "title"})
@@ -2412,6 +2412,18 @@ func validateTextConstraint(capability Capability, field, value string, constrai
 		return []ValidationIssue{{Severity: "warning", Code: field + "_recommended_length", Message: fmt.Sprintf("%s works best at %d characters or fewer", capabilityFieldLabel(field), constraint.RecommendedMaxLength), Provider: capability.Provider, Profile: capability.Profile, Field: field}}
 	}
 	return nil
+}
+
+// PostTextLength is what counts against the network's text limit, with the name
+// a message gives it. Mastodon measures the content warning together with the text.
+func PostTextLength(provider, body string, settings map[string]any) (string, int) {
+	length := providerlimits.TextLength(provider, body)
+	if provider == ProviderMastodon {
+		if warning := settingsValue(settings, "spoiler_text"); warning != "" {
+			return "Text with its content warning", length + providerlimits.TextLength(provider, warning)
+		}
+	}
+	return "Text", length
 }
 
 // OverTextLimit says how much to cut, not only that something has to go.

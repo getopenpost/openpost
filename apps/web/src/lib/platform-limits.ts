@@ -35,6 +35,8 @@ export interface PlatformLimit {
 	limit: number;
 	profile?: AccountLimitProfile;
 	note?: string;
+	/** Characters of the network's limit that the content warning takes; `limit` is what is left. */
+	contentWarning?: number;
 }
 
 export type CharacterUsage = { count: number; limit: number } | { count: number; limit: null };
@@ -77,15 +79,23 @@ function accountCharacterLimit(
 	return platformCharacterLimit(account.platform, accountLimitProfile(account));
 }
 
+// Mastodon measures the content warning together with the text.
+function contentWarningLength(key: string, settings?: Record<string, unknown>): number {
+	const warning = key === 'mastodon' ? settings?.spoiler_text : undefined;
+	return typeof warning === 'string' ? countPlatformText(key, warning.trim()) : 0;
+}
+
 export function uniquePlatformLimits(
 	accounts: Array<AccountLimitTarget>,
-	resolvedAccounts: ResolvedAccountLimits = {}
+	resolvedAccounts: ResolvedAccountLimits = {},
+	settingsByAccount: Record<string, Record<string, unknown>> = {}
 ): PlatformLimit[] {
 	const seen = new Set<string>();
 	return accounts
 		.map((account) => {
 			const key = getPlatformKey(account.platform);
-			const limit = accountCharacterLimit(account, resolvedAccounts);
+			const contentWarning = contentWarningLength(key, settingsByAccount[account.id ?? '']);
+			const limit = Math.max(1, accountCharacterLimit(account, resolvedAccounts) - contentWarning);
 			const profile =
 				key === 'x' && limit > X_STANDARD_CHAR_LIMIT
 					? ('x-premium' as const)
@@ -95,7 +105,8 @@ export function uniquePlatformLimits(
 				key,
 				profile,
 				limit,
-				note: platformLimitDefinition(key)?.note
+				note: platformLimitDefinition(key)?.note,
+				...(contentWarning && { contentWarning })
 			};
 		})
 		.filter((item) => {

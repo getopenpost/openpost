@@ -19,7 +19,7 @@ describe('public text tools', () => {
 		expect(platformTextCount('example.com', 'x')).toBe(23);
 		expect(platformTextCount('https://example.com.', 'x')).toBe(24);
 		expect(platformTextCount('👨‍👩‍👧‍👦', 'bluesky')).toBe(1);
-		expect(platformTextCount('👨‍👩‍👧‍👦', 'mastodon')).toBe(7);
+		expect(platformTextCount('👨‍👩‍👧‍👦', 'mastodon')).toBe(1);
 	});
 
 	it('splits Threads text without exceeding the platform limit', () => {

@@ -29,6 +29,7 @@ type TextShorteningHost = Pick<
 	| 'activeVariantAccountId'
 	| 'selectedAccounts'
 	| 'resolvedCapabilities'
+	| 'settingsByAccount'
 	| 'getVariantContent'
 	| 'getVariantPost'
 	| 'handleVariantChange'
@@ -177,7 +178,11 @@ export class ComposerTextShortening {
 				(candidate) => getPlatformKey(candidate.platform) === getPlatformKey(issue.provider ?? '')
 			);
 		const limit = account
-			? uniquePlatformLimits([account], this.host.resolvedCapabilities)[0]
+			? uniquePlatformLimits(
+					[account],
+					this.host.resolvedCapabilities,
+					this.host.settingsByAccount
+				)[0]
 			: undefined;
 		if (!account || !limit) {
 			showToast(m.compose_shorten_failed(), 'error');

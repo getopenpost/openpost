@@ -359,7 +359,7 @@ test.describe("product screenshot capture", () => {
         .getByRole("textbox", { name: "Caption 2", exact: true })
         .fill("One draft. Every channel.");
       await previewResponse;
-      await expect(mediaPicker.getByText("Updating preview", { exact: true })).toHaveCount(0);
+      await expect(mediaPicker.locator('[aria-busy="true"]')).toHaveCount(0);
       await expect
         .poll(() =>
           memePreview.evaluate(

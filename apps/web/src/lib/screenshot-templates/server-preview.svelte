@@ -8,7 +8,8 @@
 		alt = '',
 		onselect,
 		label = () => m.common_edit(),
-		pending = false
+		pending = false,
+		active = ''
 	}: {
 		image: ScreenshotPreviewImage;
 		alt?: string;
@@ -16,6 +17,8 @@
 		/** Accessible name for a selectable region, usually its content. */
 		label?: (id: string) => string;
 		pending?: boolean;
+		/** The region whose field has focus. */
+		active?: string;
 	} = $props();
 	const height = $derived(image.height / image.scale);
 </script>
@@ -35,7 +38,11 @@
 		{#each image.regions as region (region.id)}
 			<button
 				type="button"
-				class="absolute rounded-sm bg-transparent hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+				class={[
+					'absolute rounded-sm bg-transparent hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
+					active === region.id && 'outline-2 outline-offset-1 outline-ring/60'
+				]}
+				data-region={region.id}
 				style:left="{region.x}px"
 				style:top="{region.y}px"
 				style:width="{region.width}px"

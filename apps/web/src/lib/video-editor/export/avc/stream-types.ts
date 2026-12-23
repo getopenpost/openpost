@@ -23,6 +23,8 @@ export interface SequenceParameters {
 	colour?: { fullRange: boolean; primaries: number; transfer: number; matrix: number };
 	/** Frames the stream may reorder; undefined when the VUI does not say. */
 	maxReorderFrames?: number;
+	/** Decoded picture buffer size from the VUI; undefined when not coded. */
+	maxDecFrameBuffering?: number;
 }
 
 export interface PictureParameters {
@@ -32,6 +34,7 @@ export interface PictureParameters {
 	/** bottom_field_pic_order_in_frame_present_flag. */
 	picOrderPresent: boolean;
 	numRefIdxDefault: number;
+	numRefIdxL1Default: number;
 	weightedPred: boolean;
 	weightedBipredIdc: number;
 	initQp: number;
@@ -43,12 +46,26 @@ export interface PictureParameters {
 	transform8x8Mode: boolean;
 }
 
+export interface PredWeightEntry {
+	/** [luma_weight, luma_offset], omitted when luma_weight_flag is 0. */
+	luma?: [number, number];
+	/** [cb_weight, cb_offset, cr_weight, cr_offset], omitted when chroma_weight_flag is 0. */
+	chroma?: [number, number, number, number];
+}
+
+export interface PredWeightTable {
+	lumaLog2WeightDenom: number;
+	chromaLog2WeightDenom: number;
+	l0: PredWeightEntry[];
+	l1: PredWeightEntry[];
+}
+
 export interface SliceHeader {
 	nalType: 1 | 5;
 	nalRefIdc: number;
 	firstMb: number;
-	/** 0 P, 2 I (the "all slices" values 5 and 7 are folded onto them). */
-	type: 0 | 2;
+	/** 0 P, 1 B, 2 I (the "all slices" values 5..7 are folded onto them). */
+	type: 0 | 1 | 2;
 	ppsId: number;
 	frameNum: number;
 	idrPicId: number;
@@ -57,10 +74,18 @@ export interface SliceHeader {
 	deltaPoc0: number;
 	deltaPoc1: number;
 	redundantPicCnt: number;
+	/** B slices only. */
+	directSpatialMvPred?: boolean;
 	/** Active list 0 size; 0 for I slices. */
 	numRefIdx: number;
-	/** Raw (modification_of_pic_nums_idc, value) pairs without the final 3; empty when absent. */
+	/** Active list 1 size; 0 for I and P slices. */
+	numRefIdxL1?: number;
+	/** Raw (modification_of_pic_nums_idc, value) pairs for list 0 without the final 3. */
 	refListModifications: Array<[number, number]>;
+	/** Raw (modification_of_pic_nums_idc, value) pairs for list 1 (B slices only). */
+	refListModificationsL1?: Array<[number, number]>;
+	/** Explicit weights, present for P slices with weightedPred or B slices with weightedBipredIdc 1. */
+	predWeightTable?: PredWeightTable;
 	/** IDR only. */
 	noOutputOfPriorPics: boolean;
 	longTermReference: boolean;

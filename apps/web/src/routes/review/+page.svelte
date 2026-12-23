@@ -293,7 +293,6 @@
 <PageContainer
 	title={m.nav_review()}
 	headerActionLayout="inline"
-	themeIconRole="check"
 	loading={!workspaceId || inbox.isPending}
 	loadingLayout="list"
 >

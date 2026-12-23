@@ -1,7 +1,5 @@
 <script lang="ts">
 	import type { ComponentProps, Snippet } from 'svelte';
-	import type { IconComponent } from '#lib/component-types.ts';
-	import type { ThemeIconRole } from '@openpost/ui/themes/index';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { createDelayedVisibility } from '#lib/query/presentation.svelte.ts';
@@ -11,8 +9,6 @@
 
 	interface Props {
 		title: string;
-		icon?: IconComponent;
-		themeIconRole?: ThemeIconRole;
 		description?: string;
 		actions?: Snippet;
 		/** Keep a single compact action beside the title at phone widths. */
@@ -41,8 +37,6 @@
 
 	let {
 		title,
-		icon: Icon,
-		themeIconRole,
 		description,
 		actions,
 		headerActionLayout = 'responsive',
@@ -112,15 +106,7 @@
 		data-theme-content
 		style="container-type: inline-size;"
 	>
-		<PageHeader
-			{title}
-			icon={Icon}
-			{themeIconRole}
-			{description}
-			{views}
-			{actions}
-			actionLayout={headerActionLayout}
-		/>
+		<PageHeader {title} {description} {views} {actions} actionLayout={headerActionLayout} />
 		{@render pageBody()}
 	</div>
 {/if}

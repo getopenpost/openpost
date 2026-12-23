@@ -226,7 +226,6 @@
 
 <PageContainer
 	title={m.compose_ai_context_links()}
-	themeIconRole="link"
 	headerActionLayout="inline"
 	loading={initialLoading}
 	loadingItems={6}

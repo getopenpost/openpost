@@ -434,7 +434,6 @@
 
 <PageContainer
 	title={m.common_media()}
-	themeIconRole="image"
 	width="wide"
 	loading={workspaceLoading || library.initialLoading}
 	loadingMessage={m.common_loading()}

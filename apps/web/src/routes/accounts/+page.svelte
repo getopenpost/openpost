@@ -186,7 +186,6 @@
 
 <PageContainer
 	title={m.common_accounts()}
-	themeIconRole="users"
 	loading={accountsLoading}
 	loadingMessage={m.common_loading()}
 	loadingLayout="sections"

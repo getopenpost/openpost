@@ -1,51 +1,28 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { z } from 'zod';
-	import { client, type SocialAccount as ConnectedAccount } from '#lib/api/client.ts';
+	import type { SocialAccount as ConnectedAccount } from '#lib/api/client.ts';
 	import { loadWorkspaceSocialSets } from '#lib/api/performance-cache.ts';
 	import { openPostQueryKeys } from '@openpost/query-catalog';
-	import { CreationAttempt } from '#lib/query/creation-attempt.ts';
 	import { queryClient } from '#lib/query/client.ts';
-	import {
-		captureQueryMutationSession,
-		queryMutationSessionIsCurrent,
-		settleQueryMutationSession,
-		type QueryMutationSession
-	} from '#lib/query/authorization-boundary.ts';
-	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 	import type { components } from '#lib/api/types.js';
-	import { publishingOptionsQueryOptions } from '@openpost/query-catalog';
-	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
-	import {
-		invalidateDependentDestinationSettings,
-		loadableDestinationOptionSources,
-		mergeDestinationOptions
-	} from './compose/destination-options';
-	import type { ComposerSettingValue, ComposerSettings } from './compose/modes';
-	import DestinationSettingsDialog from './destination-settings-dialog.svelte';
-	import AppSelect from './app-select.svelte';
 	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import InlineNotice from './inline-notice.svelte';
 	import SocialAccountAvatar from './social-account-avatar.svelte';
-	import SocialAccountIdentity from './social-account-identity.svelte';
 	import AccountPickerRow from './account-picker/row.svelte';
 	import { destinationAccountLabel, destinationPlatformName } from './account-presentation';
 	import AccountPickerList from './account-picker/list.svelte';
 	import { matchesAccountSearch } from './account-picker/search';
 	import AccountPickerSelectAll from './account-picker/select-all.svelte';
+	import SocialSetPanel from './social-set-panel.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
-	import * as Dialog from '@openpost/ui/components/dialog';
 	import * as Popover from '@openpost/ui/components/popover';
 	import { Input } from '@openpost/ui/components/input';
-	import { Label } from '@openpost/ui/components/label';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import { formatSocialAccountName, getPlatformKey, getPlatformName } from '#lib/utils.ts';
+	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { accountCountLabel } from '#lib/calendar/account-count.ts';
-	import { supportsTextCards } from '#lib/text-cards.ts';
 
 	type SocialAccount = Pick<
 		ConnectedAccount,
@@ -59,24 +36,7 @@
 		| 'alias'
 	>;
 	type SocialSet = components['schemas']['SocialSetResponse'];
-	type SocialSetAccountInput = components['schemas']['SocialSetAccountInput'];
 	type Capability = components['schemas']['Capability'];
-	type ResolvedSocialSetSettings = components['schemas']['ResolveSocialSetSettingsOutputBody'];
-	type SettingDefinition = components['schemas']['SettingDefinition'];
-	type DestinationOption = components['schemas']['DestinationOption'];
-	type DefaultSettings = NonNullable<SocialSetAccountInput['default_settings']>;
-	const defaultSettingSchema = z.union([
-		z.string(),
-		z.number(),
-		z.boolean(),
-		z.null(),
-		z.json().transform((value) => JSON.stringify(value))
-	]);
-	const defaultSettingsSchema = z.record(z.string(), defaultSettingSchema);
-
-	function parseDefaultSettings(values?: DefaultSettings): ComposerSettings {
-		return defaultSettingsSchema.parse(values ?? {});
-	}
 
 	interface Props {
 		mode?: 'destinations' | 'filter';
@@ -118,34 +78,8 @@
 	const accounts = $derived(providedAccounts.filter((account) => account.platform !== 'whatsapp'));
 	let sets = $state<SocialSet[]>([]);
 	let loading = $state(false);
-	let error = $state('');
 	let loadError = $state('');
 	let manageOpen = $state(false);
-	let editorId = $state('');
-	let editorName = $state('');
-	let editorDefault = $state(false);
-	let editorAccountIds = $state<string[]>([]);
-	let editorOutputProfiles = $state<Record<string, string>>({});
-	let editorSettings = $state<Record<string, DefaultSettings>>({});
-	let editorSegmentSettings = $state<Record<string, DefaultSettings>>({});
-	let editorFormatDrafts = $state<
-		Record<string, Record<string, { destination: DefaultSettings; segment: DefaultSettings }>>
-	>({});
-	let settingsEditorAccountId = $state('');
-	let settingsEditorOpen = $state(false);
-	let settingsResolved = $state<ResolvedSocialSetSettings | null>(null);
-	let settingsResolveLoading = $state(false);
-	let settingsResolveError = $state('');
-	let settingsResolveInfo = $state('');
-	let settingsResolveSequence = 0;
-	let settingsOptions = $state<Record<string, DestinationOption[]>>({});
-	let settingsOptionCursors = $state<Record<string, string>>({});
-	let settingsOptionsLoading = $state(false);
-	let settingsOptionsError = $state('');
-	let settingsOptionsSequence = 0;
-	let saving = $state(false);
-	let deleting = $state(false);
-	let deleteOpen = $state(false);
 	let loadedWorkspaceId = '';
 	let pickerOpen = $state(false);
 	let pickerSearch = $state('');
@@ -157,15 +91,6 @@
 	let pendingCustomAccount = $state<SocialAccount | null>(null);
 	let customAccountConfirmOpen = $state(false);
 	let loadSequence = 0;
-	let mutationSequence = 0;
-	let mutationWorkspaceId = '';
-
-	interface SocialSetMutationView {
-		readonly session: QueryMutationSession;
-		readonly sequence: number;
-		readonly workspaceId: string;
-		readonly editorId: string;
-	}
 
 	const selectedAccounts = $derived(
 		selectedAccountIds
@@ -173,27 +98,6 @@
 			.filter((account): account is SocialAccount => Boolean(account))
 	);
 	const selectedSet = $derived(sets.find((set) => set.id === selectedSetId) ?? null);
-	// Read-only filter identities have no publishing configuration to edit.
-	function isConnectedAccount(account: SocialAccount): account is ConnectedAccount {
-		return 'is_active' in account;
-	}
-	const settingsEditorAccount = $derived(
-		accounts.find(
-			(account): account is ConnectedAccount =>
-				account.id === settingsEditorAccountId && isConnectedAccount(account)
-		) ?? null
-	);
-	const settingsEditorFields = $derived(
-		settingsResolved?.account_id === settingsEditorAccountId
-			? (settingsResolved.settings ?? []).filter(reusableDefaultField)
-			: []
-	);
-	const settingsEditorValues = $derived(
-		parseDefaultSettings({
-			...(editorSettings[settingsEditorAccountId] ?? {}),
-			...(editorSegmentSettings[settingsEditorAccountId] ?? {})
-		})
-	);
 	const destinationLabel = $derived.by(() => {
 		if (selectedSet) return selectedSet.name;
 		if (selectedAccountIds.length === 0)
@@ -220,45 +124,6 @@
 		if (workspaceId && workspaceId !== loadedWorkspaceId) void loadSets();
 	});
 
-	$effect(() => {
-		if (workspaceId === mutationWorkspaceId) return;
-		mutationWorkspaceId = workspaceId;
-		creation.reset();
-		mutationSequence += 1;
-		manageOpen = false;
-		editorId = '';
-		editorName = '';
-		editorDefault = false;
-		editorAccountIds = [];
-		editorOutputProfiles = {};
-		editorSettings = {};
-		editorSegmentSettings = {};
-		editorFormatDrafts = {};
-		resetSettingsEditor();
-		saving = false;
-		deleting = false;
-		deleteOpen = false;
-		error = '';
-		loadError = '';
-	});
-
-	function captureSocialSetMutationView(): SocialSetMutationView {
-		return {
-			session: captureQueryMutationSession(),
-			sequence: ++mutationSequence,
-			workspaceId,
-			editorId
-		};
-	}
-
-	function socialSetMutationViewIsCurrent(view: SocialSetMutationView): boolean {
-		return (
-			view.sequence === mutationSequence &&
-			view.workspaceId === workspaceId &&
-			queryMutationSessionIsCurrent(view.session)
-		);
-	}
-
 	async function loadSets(force = false) {
 		const requestedWorkspace = workspaceId;
 		if (!requestedWorkspace) return;
@@ -269,7 +134,6 @@
 		}
 		loadedWorkspaceId = requestedWorkspace;
 		loading = true;
-		error = '';
 		loadError = '';
 		try {
 			const loadedSets = await loadWorkspaceSocialSets(requestedWorkspace, force);
@@ -279,7 +143,6 @@
 			if (requestSequence !== loadSequence || workspaceId !== requestedWorkspace) return;
 			loadError =
 				cause instanceof Error && cause.message ? cause.message : m.social_set_load_failed();
-			error = loadError;
 			return;
 		} finally {
 			if (requestSequence === loadSequence && workspaceId === requestedWorkspace) loading = false;
@@ -307,400 +170,6 @@
 		pickerOpen = false;
 	}
 
-	const creation = new CreationAttempt<{ locale: string; region: string }>();
-
-	function startNewSet() {
-		creation.reset();
-		resetSettingsEditor();
-		editorId = '';
-		editorName = '';
-		editorDefault = sets.length === 0;
-		editorAccountIds = accounts.map((account) => account.id);
-		editorOutputProfiles = {};
-		editorSettings = {};
-		editorSegmentSettings = {};
-		editorFormatDrafts = {};
-	}
-
-	function startEditing(set: SocialSet) {
-		resetSettingsEditor();
-		editorId = set.id;
-		editorName = set.name;
-		editorDefault = set.is_default;
-		editorAccountIds = (set.accounts ?? []).map((account) => account.social_account_id);
-		editorOutputProfiles = Object.fromEntries(
-			(set.accounts ?? []).map((account) => [
-				account.social_account_id,
-				account.default_output_profile ?? ''
-			])
-		);
-		editorSettings = Object.fromEntries(
-			(set.accounts ?? []).map((account) => [
-				account.social_account_id,
-				{ ...(account.default_settings ?? {}) }
-			])
-		);
-		editorSegmentSettings = Object.fromEntries(
-			(set.accounts ?? []).map((account) => [
-				account.social_account_id,
-				{ ...(account.default_segment_settings ?? {}) }
-			])
-		);
-		editorFormatDrafts = {};
-	}
-
-	function resetSettingsEditor() {
-		settingsEditorOpen = false;
-		settingsEditorAccountId = '';
-		settingsResolved = null;
-		settingsResolveSequence += 1;
-		settingsResolveLoading = false;
-		settingsResolveError = '';
-		settingsResolveInfo = '';
-		settingsOptionsSequence += 1;
-		settingsOptions = {};
-		settingsOptionCursors = {};
-		settingsOptionsError = '';
-	}
-
-	function needsSettingsFormat(account: SocialAccount) {
-		return !editorOutputProfiles[account.id] && !supportsTextCards(account.platform);
-	}
-	function toggleEditorAccount(accountId: string) {
-		if (accountId === settingsEditorAccountId) resetSettingsEditor();
-		editorAccountIds = editorAccountIds.includes(accountId)
-			? editorAccountIds.filter((id) => id !== accountId)
-			: [...editorAccountIds, accountId];
-	}
-
-	function editorAccounts(): SocialSetAccountInput[] {
-		return editorAccountIds.map((accountId) => ({
-			social_account_id: accountId,
-			default_output_profile: editorOutputProfiles[accountId] || undefined,
-			default_settings: editorSettings[accountId] ?? {},
-			default_segment_settings: editorSegmentSettings[accountId] ?? {}
-		}));
-	}
-
-	function accountFormats(account: SocialAccount) {
-		const seen = new Set<string>();
-		const formats = [
-			{ value: '__auto__', label: m.social_set_format_auto() },
-			...capabilities
-				.filter((capability) => {
-					if (capability.provider !== getPlatformKey(account.platform)) return false;
-					if (seen.has(capability.output_profile)) return false;
-					seen.add(capability.output_profile);
-					return true;
-				})
-				.map((capability) => ({
-					value: capability.output_profile,
-					label: capability.label
-				}))
-		];
-		const current = editorOutputProfiles[account.id];
-		if (current && !formats.some((format) => format.value === current)) {
-			formats.push({ value: current, label: current });
-		}
-		return formats;
-	}
-
-	function selectEditorOutputProfile(accountId: string, profile: string) {
-		const previous = editorOutputProfiles[accountId] ?? '';
-		if (previous === profile) return;
-		const drafts = {
-			...(editorFormatDrafts[accountId] ?? {}),
-			[previous || '__auto__']: {
-				destination: { ...(editorSettings[accountId] ?? {}) },
-				segment: { ...(editorSegmentSettings[accountId] ?? {}) }
-			}
-		};
-		const restored = drafts[profile || '__auto__'];
-		editorFormatDrafts = { ...editorFormatDrafts, [accountId]: drafts };
-		editorSettings = {
-			...editorSettings,
-			[accountId]: { ...(restored?.destination ?? {}) }
-		};
-		editorSegmentSettings = {
-			...editorSegmentSettings,
-			[accountId]: { ...(restored?.segment ?? {}) }
-		};
-		editorOutputProfiles = { ...editorOutputProfiles, [accountId]: profile };
-		resetSettingsEditor();
-	}
-
-	function reusableDefaultField(field: SettingDefinition): boolean {
-		if (field.post_only) return false;
-		if (field.scope === 'media_item' || field.type === 'media') return false;
-		if (field.key.endsWith('_media_id')) return false;
-		if (
-			['media_picker', 'captions_file', 'cover_frame', 'cover_index', 'video_thumbnail'].includes(
-				field.control ?? ''
-			)
-		)
-			return false;
-		return !(field.dependencies ?? []).some((dependency) => dependency.key.endsWith('_media_id'));
-	}
-
-	function updateEditorSetting(key: string, value: ComposerSettingValue) {
-		const account = settingsEditorAccount;
-		if (!account) return;
-		const field = settingsEditorFields.find((candidate) => candidate.key === key);
-		if (!field) return;
-		const segment = field.scope === 'segment';
-		const current = parseDefaultSettings(
-			segment ? (editorSegmentSettings[account.id] ?? {}) : (editorSettings[account.id] ?? {})
-		);
-		const invalidated = invalidateDependentDestinationSettings(
-			settingsEditorFields.filter((candidate) => candidate.scope === field.scope),
-			current,
-			key,
-			value
-		);
-		if (segment)
-			editorSegmentSettings = {
-				...editorSegmentSettings,
-				[account.id]: invalidated.values
-			};
-		else editorSettings = { ...editorSettings, [account.id]: invalidated.values };
-		for (const source of invalidated.optionSources) {
-			const nextOptions = { ...settingsOptions };
-			delete nextOptions[source];
-			settingsOptions = nextOptions;
-			const nextCursors = { ...settingsOptionCursors };
-			delete nextCursors[source];
-			settingsOptionCursors = nextCursors;
-		}
-		void loadSettingsOptions(account, true);
-	}
-
-	async function openSettingsEditor(account: SocialAccount) {
-		settingsEditorAccountId = account.id;
-		settingsEditorOpen = false;
-		settingsResolved = null;
-		settingsOptionsSequence += 1;
-		settingsOptions = {};
-		settingsOptionCursors = {};
-		settingsOptionsError = '';
-		settingsResolveError = '';
-		settingsResolveInfo = '';
-		const sequence = ++settingsResolveSequence;
-		settingsResolveLoading = true;
-		const locale = getLocaleTag();
-		const [, region = 'US'] = locale.split('-');
-		const profile = editorOutputProfiles[account.id] ?? '';
-		const values = {
-			...(editorSettings[account.id] ?? {}),
-			...(editorSegmentSettings[account.id] ?? {})
-		};
-		try {
-			const { data, error: resolveError } = await client.POST('/social-sets/resolve-settings', {
-				body: {
-					social_account_id: account.id,
-					default_output_profile: profile,
-					settings: values,
-					locale,
-					region
-				}
-			});
-			if (sequence !== settingsResolveSequence || settingsEditorAccountId !== account.id) return;
-			if (resolveError)
-				throw new Error(resolveError.detail || m.compose_load_capabilities_failed());
-			settingsResolved = data ?? null;
-			if (!settingsResolved) throw new Error(m.compose_load_capabilities_failed());
-			const allowed = (settingsResolved.settings ?? []).filter(reusableDefaultField);
-			const destinationKeys = new Set(
-				allowed.filter((field) => field.scope === 'destination').map((field) => field.key)
-			);
-			const segmentKeys = new Set(
-				allowed.filter((field) => field.scope === 'segment').map((field) => field.key)
-			);
-			editorSettings = {
-				...editorSettings,
-				[account.id]: Object.fromEntries(
-					Object.entries(editorSettings[account.id] ?? {}).filter(([key]) =>
-						destinationKeys.has(key)
-					)
-				)
-			};
-			editorSegmentSettings = {
-				...editorSegmentSettings,
-				[account.id]: Object.fromEntries(
-					Object.entries(editorSegmentSettings[account.id] ?? {}).filter(([key]) =>
-						segmentKeys.has(key)
-					)
-				)
-			};
-			if (allowed.length === 0) {
-				settingsResolveInfo = m.social_set_no_reusable_settings();
-				return;
-			}
-			settingsEditorOpen = true;
-			void loadSettingsOptions(account);
-		} catch (cause) {
-			if (sequence === settingsResolveSequence)
-				settingsResolveError =
-					cause instanceof Error ? cause.message : m.compose_load_capabilities_failed();
-		} finally {
-			if (sequence === settingsResolveSequence) settingsResolveLoading = false;
-		}
-	}
-
-	async function loadSettingsOptions(
-		account: SocialAccount,
-		force = false,
-		onlySource = '',
-		search = '',
-		append = false
-	) {
-		const values = {
-			...(editorSettings[account.id] ?? {}),
-			...(editorSegmentSettings[account.id] ?? {})
-		};
-		let sources = loadableDestinationOptionSources(settingsEditorFields, onlySource, values);
-		if (!force && !search)
-			sources = sources.filter((source) => settingsOptions[source] === undefined);
-		if (sources.length === 0) return;
-		const sequence = ++settingsOptionsSequence;
-		settingsOptionsLoading = true;
-		settingsOptionsError = '';
-		const locale = getLocaleTag();
-		const [, region = 'US'] = locale.split('-');
-		try {
-			for (const source of sources) {
-				const data = await queryClient.query(
-					publishingOptionsQueryOptions(schedulingQueryAPI, workspaceId, {
-						accountId: account.id,
-						source,
-						region,
-						locale,
-						limit: 25,
-						search,
-						cursor: append ? (settingsOptionCursors[source] ?? '') : '',
-						context: JSON.stringify(values)
-					})
-				);
-				if (sequence !== settingsOptionsSequence || settingsEditorAccountId !== account.id) return;
-				settingsOptions = {
-					...settingsOptions,
-					[source]: append
-						? mergeDestinationOptions(settingsOptions[source] ?? [], data.options ?? [])
-						: (data.options ?? [])
-				};
-				settingsOptionCursors = {
-					...settingsOptionCursors,
-					[source]: data.next_cursor ?? ''
-				};
-			}
-		} catch (cause) {
-			if (sequence === settingsOptionsSequence)
-				settingsOptionsError =
-					cause instanceof Error ? cause.message : m.compose_load_provider_options_failed();
-		} finally {
-			if (sequence === settingsOptionsSequence) settingsOptionsLoading = false;
-		}
-	}
-
-	async function saveSet() {
-		if (!editorName.trim() || saving) return;
-		const view = captureSocialSetMutationView();
-		const creating = !view.editorId;
-		const name = editorName.trim();
-		const isDefault = editorDefault;
-		const accounts = editorAccounts();
-		const locale = getLocaleTag();
-		const [, region = 'US'] = locale.split('-');
-		saving = true;
-		error = '';
-		try {
-			let savedID = view.editorId;
-			if (view.editorId) {
-				const { error: saveError, response } = await client.PUT('/social-sets/{id}', {
-					params: { path: { id: view.editorId } },
-					body: {
-						name,
-						is_default: isDefault,
-						locale,
-						region,
-						accounts
-					}
-				});
-				settleQueryMutationSession(view.session, response);
-				if (saveError) throw new Error(saveError.detail || m.social_set_save_failed());
-			} else {
-				const input = { workspace_id: view.workspaceId, name, is_default: isDefault, accounts };
-				const { key, defaults } = creation.begin(input, { locale, region });
-				const {
-					data,
-					error: saveError,
-					response
-				} = await client.POST('/social-sets', {
-					params: { header: { 'Idempotency-Key': key } },
-					body: { ...input, ...defaults }
-				});
-				settleQueryMutationSession(view.session, response);
-				if (saveError || !data) throw new Error(saveError?.detail || m.social_set_save_failed());
-				if (data.workspace_id !== view.workspaceId) throw new Error(m.social_set_save_failed());
-				creation.reset(key);
-				savedID = data.id;
-			}
-			const queryKey = openPostQueryKeys.socialSets(view.workspaceId);
-			const reconciled = await reconcileQueryMutation(queryClient, view.session, {
-				cancel: [{ queryKey, exact: true }],
-				invalidate: [{ queryKey, exact: true, refetchType: 'none' }]
-			});
-			if (!reconciled || !socialSetMutationViewIsCurrent(view)) return;
-			editorId = savedID;
-			if (creating) selectedSetId = savedID;
-			await loadSets();
-			if (!socialSetMutationViewIsCurrent(view)) return;
-			const saved = sets.find((set) => set.id === savedID) ?? null;
-			if (creating && saved) onApply(saved);
-		} catch (cause) {
-			if (!socialSetMutationViewIsCurrent(view)) return;
-			error = cause instanceof Error ? cause.message : m.social_set_save_failed();
-		} finally {
-			if (view.sequence === mutationSequence) saving = false;
-		}
-	}
-
-	async function deleteSet(): Promise<DestructiveActionOutcome> {
-		if (!editorId || deleting) return { ok: false };
-		const view = captureSocialSetMutationView();
-		deleting = true;
-		error = '';
-		try {
-			const { error: deleteError, response } = await client.DELETE('/social-sets/{id}', {
-				params: { path: { id: view.editorId }, query: { confirm: true } }
-			});
-			settleQueryMutationSession(view.session, response);
-			if (deleteError) throw new Error(deleteError.detail || m.social_set_delete_failed());
-			const queryKey = openPostQueryKeys.socialSets(view.workspaceId);
-			const reconciled = await reconcileQueryMutation(queryClient, view.session, {
-				cancel: [{ queryKey, exact: true }],
-				invalidate: [{ queryKey, exact: true, refetchType: 'none' }]
-			});
-			if (!reconciled || !socialSetMutationViewIsCurrent(view)) return { ok: false };
-			if (selectedSetId === view.editorId) {
-				selectedSetId = '';
-				onApply(null);
-			}
-			deleteOpen = false;
-			startNewSet();
-			await loadSets();
-			if (!socialSetMutationViewIsCurrent(view)) return { ok: false };
-			return { ok: true };
-		} catch (cause) {
-			if (!socialSetMutationViewIsCurrent(view)) return { ok: false };
-			return {
-				ok: false,
-				message: cause instanceof Error ? cause.message : m.social_set_delete_failed()
-			};
-		} finally {
-			if (view.sequence === mutationSequence) deleting = false;
-		}
-	}
-
 	function accountLabel(account: SocialAccount) {
 		return (
 			formatSocialAccountName(account.account_username, account.platform, account.alias) ||
@@ -710,23 +179,12 @@
 		);
 	}
 
-	function handleManageOpenChange(next: boolean) {
-		manageOpen = next;
-		if (!next) {
-			resetSettingsEditor();
-			return;
-		}
+	function openManager() {
 		// The composer can save a set's default format, so edit the latest cached sets.
 		const cached = queryClient.getQueryData<SocialSet[]>(openPostQueryKeys.socialSets(workspaceId));
 		if (cached) sets = cached;
-		if (selectedSetId) {
-			const selected = sets.find((set) => set.id === selectedSetId);
-			if (selected) {
-				startEditing(selected);
-				return;
-			}
-		}
-		startNewSet();
+		pickerOpen = false;
+		manageOpen = true;
 	}
 
 	function requestAccountToggle(account: SocialAccount) {
@@ -965,205 +423,14 @@
 					type="button"
 					{disabled}
 					class="flex min-h-11 w-full shrink-0 items-center rounded-md border-t px-2 text-start text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-					onclick={() => {
-						pickerOpen = false;
-						handleManageOpenChange(true);
-					}}
+					onclick={openManager}
 				>
 					{m.social_set_manage()}
 				</button>
 			{/if}
 		</Popover.Content>
 	</Popover.Root>
-
-	<Dialog.Root bind:open={manageOpen} onOpenChange={handleManageOpenChange}>
-		<Dialog.Content
-			mobileLayout="fullscreen"
-			class="flex flex-col overflow-hidden sm:max-h-[min(44rem,90dvh)] sm:max-w-2xl"
-		>
-			<Dialog.Header class="pe-9">
-				<Dialog.Title>{m.social_set_manage()}</Dialog.Title>
-				<Dialog.Description class="sr-only">{m.social_set_description()}</Dialog.Description>
-			</Dialog.Header>
-
-			<div class="-m-1 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-1">
-				{#if error}
-					<InlineNotice tone="error" message={error} />
-				{/if}
-
-				<div
-					class="grid grid-cols-1 items-end gap-3 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none"
-				>
-					{#if sets.length}
-						<AppSelect
-							class="w-full min-w-0"
-							contentClass="max-w-[calc(100vw-2rem)] [overflow-wrap:anywhere]"
-							ariaLabel={m.workflows_summary_set()}
-							value={editorId || '__new__'}
-							options={[
-								{ value: '__new__', label: m.social_set_new() },
-								...sets.map((set) => ({
-									value: set.id,
-									label: set.is_default ? `${set.name} · ${m.social_set_default()}` : set.name
-								}))
-							]}
-							onValueChange={(id) => {
-								if (id === (editorId || '__new__')) return;
-								const set = sets.find((item) => item.id === id);
-								if (set) startEditing(set);
-								else if (id === '__new__') startNewSet();
-							}}
-						/>
-					{/if}
-					<div class="min-w-0 space-y-1.5">
-						<Label for="social-set-name">{m.social_set_name()}</Label>
-						<Input id="social-set-name" bind:value={editorName} maxlength={80} required />
-					</div>
-				</div>
-				<label class="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm">
-					<Checkbox bind:checked={editorDefault} />
-					<span>
-						{m.social_set_use_default()}
-						{#if editorDefault && sets.some((set) => set.is_default && set.id !== editorId)}
-							<span class="block text-xs text-muted-foreground"
-								>{m.social_set_use_default_hint()}</span
-							>
-						{/if}
-					</span>
-				</label>
-
-				<fieldset class="min-w-0 space-y-2">
-					<legend class="text-sm font-medium">{m.common_accounts()}</legend>
-					<p class="text-xs text-muted-foreground">
-						{#if accounts.some((account) => editorAccountIds.includes(account.id) && account.publishing_backend !== 'zernio' && needsSettingsFormat(account))}
-							<span id="social-set-format-help">{m.social_set_default_format_hint()}</span>
-						{/if}
-						{m.social_set_media_settings_on_post()}
-					</p>
-					<AccountPickerList
-						{accounts}
-						bounded={false}
-						columns="single"
-						searchText={(account) =>
-							`${accountLabel(account)} ${account.account_username} ${destinationPlatformName(account)}`}
-					>
-						{#snippet children(account)}
-							{@const selected = editorAccountIds.includes(account.id)}
-							{@const needsFormat = needsSettingsFormat(account)}
-							{@const resolving = settingsResolveLoading && settingsEditorAccountId === account.id}
-							<div class="border-t py-2">
-								<div
-									class="grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,55%)] sm:gap-3"
-								>
-									<label class="flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 text-sm">
-										<Checkbox
-											checked={selected}
-											onCheckedChange={() => toggleEditorAccount(account.id)}
-										/>
-										<SocialAccountIdentity
-											class="min-w-0 flex-1"
-											name={accountLabel(account)}
-											platform={account.platform}
-											platformLabel={destinationPlatformName(account)}
-											avatarUrl={account.account_avatar_url}
-										/>
-									</label>
-									{#if selected && account.publishing_backend !== 'zernio'}
-										<div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2">
-											<div class="min-w-0 space-y-1">
-												<Label for="social-set-format-{account.id}"
-													>{m.social_set_default_format_label()}</Label
-												>
-												<AppSelect
-													id="social-set-format-{account.id}"
-													ariaLabel={`${m.social_set_default_format_label()}: ${accountLabel(account)}`}
-													value={editorOutputProfiles[account.id] || '__auto__'}
-													options={accountFormats(account)}
-													onValueChange={(value) =>
-														selectEditorOutputProfile(
-															account.id,
-															value === '__auto__' ? '' : value
-														)}
-												/>
-											</div>
-											<Button
-												type="button"
-												variant="outline"
-												class="max-sm:size-11 max-sm:p-0"
-												disabled={needsFormat || resolving}
-												aria-describedby={needsFormat ? 'social-set-format-help' : undefined}
-												onclick={() => openSettingsEditor(account)}
-											>
-												<ThemeIcon role="settings" class="size-4 sm:hidden" />
-												<span class="max-sm:sr-only"
-													>{resolving ? m.common_loading() : m.social_set_edit_settings()}</span
-												>
-											</Button>
-										</div>
-									{/if}
-								</div>
-								{#if settingsEditorAccountId === account.id}
-									{#if settingsResolveError}
-										<InlineNotice tone="error" message={settingsResolveError} />
-									{:else if settingsResolveInfo}
-										<InlineNotice tone="info" message={settingsResolveInfo} />
-									{/if}
-								{/if}
-							</div>
-						{/snippet}
-					</AccountPickerList>
-				</fieldset>
-			</div>
-
-			<Dialog.Footer class="shrink-0 flex-row items-center gap-2 border-t pt-3">
-				{#if editorId}
-					<Button
-						type="button"
-						variant="ghost"
-						class="gap-2 text-destructive"
-						onclick={() => (deleteOpen = true)}
-					>
-						<ThemeIcon role="delete" class="size-4" />
-						{m.common_delete()}
-					</Button>
-				{/if}
-				<Button
-					type="button"
-					class="ms-auto max-sm:flex-1"
-					disabled={!editorName.trim() || saving}
-					onclick={saveSet}
-				>
-					{saving ? m.common_saving() : m.common_save()}
-				</Button>
-			</Dialog.Footer>
-		</Dialog.Content>
-	</Dialog.Root>
 </div>
-
-<DestinationSettingsDialog
-	bind:open={settingsEditorOpen}
-	formatValue={editorOutputProfiles[settingsEditorAccountId] ?? ''}
-	account={settingsEditorAccount}
-	settings={settingsEditorFields}
-	values={settingsEditorValues}
-	optionGroups={settingsOptions}
-	optionNextCursors={settingsOptionCursors}
-	optionsLoading={settingsOptionsLoading}
-	optionsError={settingsOptionsError}
-	scopeLabel={editorName.trim()}
-	onChange={updateEditorSetting}
-	onOptionSearch={(setting, search) => {
-		if (settingsEditorAccount)
-			void loadSettingsOptions(settingsEditorAccount, true, setting.options_source ?? '', search);
-	}}
-	onOptionLoadMore={(setting) => {
-		if (settingsEditorAccount)
-			void loadSettingsOptions(settingsEditorAccount, true, setting.options_source ?? '', '', true);
-	}}
-	onRetry={() => {
-		if (settingsEditorAccount) void loadSettingsOptions(settingsEditorAccount, true);
-	}}
-/>
 
 <DestructiveConfirmDialog
 	bind:open={customAccountConfirmOpen}
@@ -1175,13 +442,26 @@
 	onConfirm={confirmCustomAccountRemoval}
 />
 
-<DestructiveConfirmDialog
-	bind:open={deleteOpen}
-	title={m.social_set_delete_title()}
-	description={m.social_set_delete_description()}
-	confirmLabel={m.common_delete()}
-	onConfirm={deleteSet}
-/>
+{#if mode !== 'filter'}
+	<SocialSetPanel
+		bind:open={manageOpen}
+		{workspaceId}
+		{accounts}
+		{capabilities}
+		{sets}
+		setId={selectedSetId}
+		switcher
+		{loadError}
+		reload={() => loadSets()}
+		onCreated={(id) => (selectedSetId = id)}
+		onSaved={(set) => onApply(set)}
+		onDeleted={(id) => {
+			if (selectedSetId !== id) return;
+			selectedSetId = '';
+			onApply(null);
+		}}
+	/>
+{/if}
 
 <style>
 	@media (max-height: 28rem) {

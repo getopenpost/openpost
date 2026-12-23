@@ -391,7 +391,7 @@
 						<span class="min-w-0 flex-1 truncate">{m.command_palette_open()}</span>
 						<kbd
 							dir="ltr"
-							class="ms-auto shrink-0 font-sans text-xs text-sidebar-foreground/55 group-data-[collapsible=icon]:hidden"
+							class="ms-auto shrink-0 font-sans text-xs text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden"
 							>{commandPaletteShortcut}</kbd
 						>
 					</Sidebar.MenuButton>

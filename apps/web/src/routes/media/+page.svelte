@@ -452,7 +452,7 @@
 			</Button>
 		{/if}
 		{#if canUpload && !bare}
-			<Button class="gap-2" onclick={() => (uploadOpen = true)}>
+			<Button variant="outline" class="gap-2" onclick={() => (uploadOpen = true)}>
 				<ThemeIcon role="add" class="size-4" />
 				{m.media_picker_add_media()}
 			</Button>

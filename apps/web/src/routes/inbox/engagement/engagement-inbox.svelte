@@ -253,8 +253,19 @@
 			? toUserMessage(publicationQuery.error, m.engagement_publications_failed())
 			: ''
 	);
-	/** With nobody to hear from, tabs and filters have nothing behind them. */
-	const noAccounts = $derived(Boolean(accountsQuery.data) && accounts.length === 0);
+	/**
+	 * With nobody to hear from, tabs and filters have nothing behind them. What
+	 * arrived before the last account left still does, and so does a view in use.
+	 */
+	const nothingHere = $derived(
+		Boolean(accountsQuery.data && engagementQuery.data) &&
+			accounts.length === 0 &&
+			items.length === 0 &&
+			!feed &&
+			!publicationFilter &&
+			!triageFilter &&
+			JSON.stringify(filters) === JSON.stringify(initialInboxFilters)
+	);
 	const initialLoading = $derived(
 		Boolean(workspaceId) &&
 			((engagementQuery.isPending && !engagementQuery.data) ||
@@ -1159,8 +1170,8 @@
 
 <PageContainer
 	title={m.common_inbox()}
-	navigation={noAccounts ? undefined : navigation}
-	tools={noAccounts ? undefined : tools}
+	navigation={nothingHere ? undefined : navigation}
+	tools={nothingHere ? undefined : tools}
 	headerActionLayout="inline"
 	width="wide"
 	contentLayout="fill"
@@ -1169,7 +1180,7 @@
 	loadingItems={6}
 >
 	{#snippet actions()}
-		{#if !noAccounts}
+		{#if !nothingHere}
 			<InboxActions
 				issues={collectionIssues}
 				issuesDescription={m.engagement_collection_issues_description()}
@@ -1235,6 +1246,7 @@
 								time={item.remote_created_at || item.created_at}
 								now={clock.ms}
 								unread={!hasTimestamp(item.read_at)}
+								mixed={!unreadOnly}
 								followUp={hasTimestamp(item.follow_up_at)}
 								replied={hasTimestamp(item.replied_at) || sentReplies.has(item.id)}
 								notSent={sendErrors.has(item.id)}
@@ -1362,6 +1374,7 @@
 		isAdmin={workspaceCtx.currentWorkspace?.role === 'admin'}
 		paused={engagementAllDisabled}
 		busy={busy.has(item.id)}
+		postLinked={!replyBlocked(item)}
 		savingReference={savingReferenceID === item.id}
 		sent={sentReplies.get(item.id)}
 		issue={collectionIssues.find((issue) => issue.accountId === item.social_account_id)}

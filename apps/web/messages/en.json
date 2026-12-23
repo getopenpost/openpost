@@ -8934,5 +8934,7 @@
 	"analytics_waiting_title": "No numbers yet",
 	"theme_library_trying": "Trying {name}. Select it to keep it.",
 	"theme_library_make_own": "Make your own",
-	"theme_studio_fix_colors": "Fix colors"
+	"theme_studio_fix_colors": "Fix colors",
+	"posts_will_retry": "Will retry",
+	"theme_library_changed": "Theme changed to {theme}"
 }

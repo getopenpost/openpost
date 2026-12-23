@@ -7,6 +7,7 @@ import {
 	publicationTentativeOccurrence
 } from '#lib/publication-calendar.ts';
 import { publicationPreviewMedia } from '#lib/publication-preview.ts';
+import { failureRetryAt } from '#lib/publications/failure-fix.ts';
 import { formatSocialAccountName } from '#lib/utils.ts';
 import { accountCountLabel } from './account-count.ts';
 import { calendarReviewMarker, type CalendarReviewMarker } from './review-marker.ts';
@@ -14,7 +15,8 @@ import { calendarReviewMarker, type CalendarReviewMarker } from './review-marker
 export type Publication = components['schemas']['PublicationResponse'];
 
 /** `draft` has an authored date and nothing else. The calendar never queues or publishes it. */
-export type PostState = 'draft' | 'scheduled' | 'sending' | 'published' | 'failed';
+/** `retrying` failed, but OpenPost sends it again by itself. Nobody owes a fix. */
+export type PostState = 'draft' | 'scheduled' | 'sending' | 'published' | 'retrying' | 'failed';
 
 export interface CalendarAccount {
 	id: string;
@@ -53,7 +55,7 @@ export function calendarItem(
 	publication: Publication,
 	{ timeZone, accounts, canEdit, requiresReview }: CalendarItemContext
 ): CalendarItem | null {
-	const state = postState(publication.status);
+	const state = postState(publication);
 	const occursAt =
 		publicationCalendarOccurrence(publication) ?? publicationTentativeOccurrence(publication);
 	const local = occursAt ? workspaceScheduleFromISO(occursAt, timeZone) : undefined;
@@ -80,7 +82,7 @@ export function calendarItem(
 	};
 }
 
-function postState(status: string): PostState {
+function postState({ status, renditions }: Publication): PostState {
 	switch (status) {
 		case 'scheduled':
 			return 'scheduled';
@@ -88,8 +90,13 @@ function postState(status: string): PostState {
 			return 'sending';
 		case 'published':
 			return 'published';
-		case 'failed':
-			return 'failed';
+		case 'failed': {
+			const failed = (renditions ?? []).filter((item) => item.status === 'failed');
+			const now = Date.now();
+			return failed.length && failed.every((item) => failureRetryAt(item, now))
+				? 'retrying'
+				: 'failed';
+		}
 		default:
 			return 'draft';
 	}
@@ -105,6 +112,8 @@ export function postStateLabel(state: PostState): string {
 			return m.activity_status_publishing();
 		case 'published':
 			return m.calendar_status_published();
+		case 'retrying':
+			return m.posts_will_retry();
 		case 'failed':
 			return m.activity_status_failed();
 	}

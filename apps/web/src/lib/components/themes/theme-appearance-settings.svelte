@@ -20,6 +20,8 @@
 	import type { ThemeReference } from './theme-library-model';
 	import type { components } from '#lib/api/types.js';
 	import { themeTryOn } from '#lib/themes/try-on.svelte.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import type { ThemeManifest } from '@openpost/ui/themes/index';
 
 	type ThemeSettings = components['schemas']['ThemeSettings'];
@@ -111,16 +113,29 @@
 
 	async function assign(reference: ThemeReference | null, manifest: ThemeManifest) {
 		const target = workspaceID;
+		const scope = { workspaceID: target, organizationID };
+		const before = settingsData?.workspace_selection ?? null;
 		const worn = wearable(manifest);
 		themeTryOn.show(target, worn);
 		try {
-			await assignWorkspaceTheme({ workspaceID: target, organizationID }, target, reference);
+			await assignWorkspaceTheme(scope, target, reference);
 			// A newer choice may already be on the page.
 			if (themeTryOn.current?.manifest.id === worn.id) themeTryOn.keep(target, worn);
 		} catch (error) {
 			themeTryOn.clear();
 			throw error;
 		}
+		showToast(m.theme_library_changed({ theme: manifest.name }), 'success', {
+			actionLabel: m.common_undo(),
+			onAction: async () => {
+				try {
+					await assignWorkspaceTheme(scope, target, before);
+					themeTryOn.clear();
+				} catch (error) {
+					showToast(toUserMessage(error, m.theme_library_workspace_change_failed()), 'error');
+				}
+			}
+		});
 	}
 </script>
 

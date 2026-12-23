@@ -48,7 +48,7 @@
 					<span class="min-w-0 flex-1">
 						<span class="line-clamp-2 font-medium wrap-anywhere" dir="auto">{item.title}</span>
 						<span class="about">
-							<span class={['state', item.state === 'failed' && 'failed']}>
+							<span class={['state', item.state]}>
 								<PostStateMark state={item.state} class="size-3 shrink-0" />{postStateLabel(
 									item.state
 								)}</span
@@ -138,6 +138,9 @@
 	.failed {
 		color: var(--destructive);
 		font-weight: 500;
+	}
+	.retrying {
+		color: var(--warning-foreground);
 	}
 	@media (pointer: coarse) {
 		.row {

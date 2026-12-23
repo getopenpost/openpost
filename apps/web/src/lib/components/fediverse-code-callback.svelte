@@ -178,6 +178,7 @@
 				<Input
 					type="text"
 					id="code"
+					data-feedback-redact
 					bind:value={code}
 					placeholder={copy.codePlaceholder}
 					class="font-mono"

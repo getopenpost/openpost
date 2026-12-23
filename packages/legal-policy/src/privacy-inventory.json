@@ -309,7 +309,7 @@
       "category": "Support and in-app feedback",
       "owner": "Managed OpenPost service and the disclosed feedback recipient",
       "purpose": "Deliver a user-requested report with the exact optional evidence shown before submission and prevent feedback abuse.",
-      "includes": "User-written report text, optional approved screenshot, allowlisted diagnostics, recipient, delivery status, and a database rate-limit window.",
+      "includes": "User-written report text, the sender's name, email address and workspace name read at delivery, optional approved screenshot, allowlisted diagnostics, recipient, delivery status, and a database rate-limit window.",
       "duration": "The feedback rate-limit window is removed after it is more than 24 hours behind a later accepted submission. Delivered or failed feedback job payloads have no general age-based purge and can remain until account deletion or operator maintenance.",
       "deletion_trigger": "Account deletion removes jobs that contain the user reference when detectable. The operator can delete retained delivery history after support, security, and legal needs end.",
       "exceptions": "The configured feedback recipient receives a separate copy and controls that copy under its own policy. Sensitive-looking values and private paths are sanitized before queueing.",

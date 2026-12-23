@@ -1361,6 +1361,7 @@
 			class="grid gap-2 rounded-md border bg-background p-3 @lg:grid-cols-2"
 			aria-label={m.settings_recovery_codes_list_label()}
 			data-testid="recovery-code-list"
+			data-feedback-redact
 		>
 			{#each recoveryCodes as code, index (code)}
 				<li class="flex min-w-0 items-center gap-2 font-mono text-sm">

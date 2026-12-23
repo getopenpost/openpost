@@ -85,6 +85,7 @@
 		<p class="max-w-64 text-xs text-destructive" role="alert">{errorMessage}</p>
 		{#if fallbackLabel}<Textarea
 				readonly
+				data-feedback-redact
 				{value}
 				aria-label={fallbackLabel}
 				rows={4}

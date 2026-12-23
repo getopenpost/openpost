@@ -1,8 +1,9 @@
 /**
  * The page as the person sees it, for a feedback report: captured before the
- * dialog opens, kept in the browser, and sent only if they keep it. Inputs,
- * editors, media, cross-origin images and `[data-feedback-redact]` content are
- * left out; `[data-feedback-ignore]` marks the feedback flow's own layers.
+ * dialog opens, kept in the browser, and sent only if they keep it. Pictures
+ * and written text are drawn; passwords, one-time codes, card numbers, videos,
+ * frames and `[data-feedback-redact]` content are left out.
+ * `[data-feedback-ignore]` marks the feedback flow's own layers.
  */
 
 /** A rectangle in CSS pixels of the viewport the shot was taken from. */
@@ -28,6 +29,10 @@ const LONGEST_SIDE = 2400;
 const CAPTURE_TIMEOUT_MS = 10_000;
 // A font or image that does not load in this time is left out of the picture.
 const RESOURCE_TIMEOUT_MS = 3000;
+// Pictures on other servers are asked for again, so one slow server is not waited for.
+const REMOTE_PICTURE_TIMEOUT_MS = 2000;
+// Copying a larger drawing surface could take more memory than the page itself.
+const LARGEST_CANVAS_PIXELS = 16_000_000;
 
 /** The rectangle between two pointer positions, clamped to the viewport. */
 export function areaBetween(
@@ -58,31 +63,10 @@ export async function captureViewport(): Promise<FeedbackShot | null> {
 	const ratio = Math.min(window.devicePixelRatio || 1, 2, LONGEST_SIDE / Math.max(width, height));
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
-		const { domToCanvas } = await import('modern-screenshot');
-		const style: Partial<CSSStyleDeclaration> = { overflow: 'hidden' };
-		if (window.scrollX || window.scrollY) {
-			style.transform = `translate(${-window.scrollX}px, ${-window.scrollY}px)`;
-			style.transformOrigin = 'top left';
-		}
-		const drawing = domToCanvas(document.documentElement, {
-			width,
-			height,
-			scale: ratio,
-			style,
-			backgroundColor: getComputedStyle(document.documentElement).backgroundColor || '#ffffff',
-			includeStyleProperties: plainStyleProperties(),
-			filter: drawnFilter(width, height),
-			// Scrolled panels are drawn where the person left them.
-			features: { restoreScrollPosition: true },
-			fetch: {
-				placeholderImage: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='
-			},
-			timeout: RESOURCE_TIMEOUT_MS
-		});
 		const late = new Promise<null>((resolve) => {
 			timer = setTimeout(() => resolve(null), CAPTURE_TIMEOUT_MS);
 		});
-		const canvas = await Promise.race([drawing, late]);
+		const canvas = await Promise.race([drawViewport(width, height, ratio), late]);
 		if (!canvas) return null;
 		return { canvas, url: canvas.toDataURL('image/jpeg', 0.9), width, height };
 	} catch {
@@ -90,6 +74,147 @@ export async function captureViewport(): Promise<FeedbackShot | null> {
 	} finally {
 		clearTimeout(timer);
 	}
+}
+
+async function drawViewport(width: number, height: number, ratio: number) {
+	const filter = drawnFilter(width, height);
+	const [{ domToCanvas }, pictures] = await Promise.all([
+		import('modern-screenshot'),
+		readPictures(width, height, ratio)
+	]);
+	const style: Partial<CSSStyleDeclaration> = { overflow: 'hidden' };
+	if (window.scrollX || window.scrollY) {
+		style.transform = `translate(${-window.scrollX}px, ${-window.scrollY}px)`;
+		style.transformOrigin = 'top left';
+	}
+	return domToCanvas(document.documentElement, {
+		width,
+		height,
+		scale: ratio,
+		style,
+		backgroundColor: getComputedStyle(document.documentElement).backgroundColor || '#ffffff',
+		includeStyleProperties: plainStyleProperties(),
+		filter,
+		// Scrolled panels are drawn where the person left them.
+		features: { restoreScrollPosition: true },
+		fetch: { placeholderImage: EMPTY_PICTURE },
+		fetchFn: async (url) => pictures.get(url) ?? false,
+		onCloneEachNode: (clone) => finishClone(clone, pictures),
+		timeout: RESOURCE_TIMEOUT_MS
+	});
+}
+
+const EMPTY_PICTURE = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+
+/**
+ * The pictures in view as data URLs, by address, no larger than they are shown.
+ * Pictures from this server are copied from the page. Another server's picture
+ * can only be copied if that server allows it (CORS); the others are missing.
+ */
+async function readPictures(width: number, height: number, ratio: number) {
+	const shown = new Map<string, { image: HTMLImageElement; box: DOMRect }>();
+	for (const image of document.images) {
+		const address = image.currentSrc;
+		if (!address || address.startsWith('data:') || !image.complete || !image.naturalWidth) continue;
+		const box = image.getBoundingClientRect();
+		if (!box.width || !box.height || !overlaps(box, width, height)) continue;
+		if (image.closest('[data-feedback-ignore],[data-feedback-redact]')) continue;
+		const known = shown.get(address);
+		if (!known || known.box.width * known.box.height < box.width * box.height) {
+			shown.set(address, { image, box });
+		}
+	}
+	const pictures = new Map<string, string>();
+	await Promise.all(
+		Array.from(shown, async ([address, { image, box }]) => {
+			try {
+				const picture = isRemote(address)
+					? await fetchPicture(address, box, ratio)
+					: copyPicture(image, box, ratio);
+				if (picture) pictures.set(address, picture);
+			} catch {
+				// Not readable: the avatar shows its letters, other pictures stay blank.
+			}
+		})
+	);
+	return pictures;
+}
+
+function isRemote(address: string) {
+	const url = new URL(address, window.location.href);
+	return url.protocol.startsWith('http') && url.origin !== window.location.origin;
+}
+
+async function fetchPicture(address: string, box: DOMRect, ratio: number) {
+	const response = await fetch(address, {
+		mode: 'cors',
+		credentials: 'omit',
+		referrerPolicy: 'no-referrer',
+		// The copy the page loaded may be cached without its CORS header.
+		cache: 'reload',
+		signal: AbortSignal.timeout(REMOTE_PICTURE_TIMEOUT_MS)
+	});
+	if (!response.ok) return null;
+	const local = URL.createObjectURL(await response.blob());
+	try {
+		const image = new Image();
+		image.src = local;
+		await image.decode();
+		return copyPicture(image, box, ratio);
+	} finally {
+		URL.revokeObjectURL(local);
+	}
+}
+
+function copyPicture(image: HTMLImageElement, box: DOMRect, ratio: number) {
+	const { naturalWidth, naturalHeight } = image;
+	const scale = Math.min(
+		1,
+		Math.max((box.width * ratio) / naturalWidth, (box.height * ratio) / naturalHeight)
+	);
+	const copy = document.createElement('canvas');
+	copy.width = Math.max(1, Math.round(naturalWidth * scale));
+	copy.height = Math.max(1, Math.round(naturalHeight * scale));
+	const context = copy.getContext('2d');
+	if (!context) return null;
+	context.imageSmoothingQuality = 'high';
+	context.drawImage(image, 0, 0, copy.width, copy.height);
+	return copy.toDataURL('image/webp', 0.9);
+}
+
+/** Fixes what a copied element loses: typed text, choices and missing avatars. */
+function finishClone(clone: Node, pictures: Map<string, string>) {
+	if (clone instanceof HTMLInputElement) {
+		if (isSecretField(clone)) clone.setAttribute('value', '');
+		clone.toggleAttribute('checked', clone.checked);
+	} else if (clone instanceof HTMLTextAreaElement) {
+		clone.textContent = isSecretField(clone) ? '' : clone.getAttribute('value');
+	} else if (clone instanceof HTMLSelectElement) {
+		const value = clone.getAttribute('value');
+		for (const option of clone.options) option.toggleAttribute('selected', option.value === value);
+	} else if (clone instanceof HTMLElement && clone.dataset.slot === 'avatar') {
+		const image = clone.querySelector('img');
+		const letters = clone.querySelector<HTMLElement>('[data-slot="avatar-fallback"]');
+		if (!image || !letters || image.src.startsWith('data:') || pictures.has(image.src)) return;
+		image.remove();
+		letters.style.visibility = 'visible';
+		if (letters.style.display === 'none') letters.style.display = 'flex';
+	}
+}
+
+/** Drawn as an empty field, so the form around it keeps its shape. */
+function isSecretField(field: HTMLInputElement | HTMLTextAreaElement) {
+	return (
+		field.type === 'password' ||
+		field.hasAttribute('data-feedback-redact') ||
+		/one-time-code|current-password|new-password|(^|\s)cc-/.test(
+			field.getAttribute('autocomplete') ?? ''
+		)
+	);
+}
+
+function overlaps(box: DOMRect, width: number, height: number) {
+	return box.bottom > 0 && box.right > 0 && box.top < height && box.left < width;
 }
 
 /**
@@ -117,9 +242,7 @@ function drawnFilter(width: number, height: number) {
 		let answer = visible.get(element);
 		if (answer === undefined) {
 			const box = element.getBoundingClientRect();
-			answer =
-				(box.width === 0 && box.height === 0) ||
-				(box.bottom > 0 && box.right > 0 && box.top < height && box.left < width);
+			answer = (box.width === 0 && box.height === 0) || overlaps(box, width, height);
 			visible.set(element, answer);
 		}
 		return answer;
@@ -194,33 +317,10 @@ function highlightColor() {
 
 function includeFeedbackNode(node: Node) {
 	if (!(node instanceof Element)) return true;
-	if (
-		node.closest(
-			'[data-feedback-ignore],[data-feedback-redact],[contenteditable="true"],[contenteditable=""]'
-		)
-	) {
-		return false;
-	}
-	if (
-		node instanceof HTMLInputElement ||
-		node instanceof HTMLTextAreaElement ||
-		node instanceof HTMLSelectElement ||
-		node instanceof HTMLVideoElement ||
-		node instanceof HTMLCanvasElement ||
-		node instanceof HTMLIFrameElement ||
-		node.getAttribute('contenteditable') === 'true'
-	) {
-		return false;
-	}
-	if (node instanceof HTMLImageElement && node.currentSrc) {
-		try {
-			const source = new URL(node.currentSrc, window.location.href);
-			if (source.protocol.startsWith('http') && source.origin !== window.location.origin) {
-				return false;
-			}
-		} catch {
-			return false;
-		}
-	}
-	return true;
+	if (node.closest('[data-feedback-ignore]')) return false;
+	const redacted = node.closest('[data-feedback-redact]');
+	const isField = node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement;
+	if (redacted && !(redacted === node && isField)) return false;
+	if (node instanceof HTMLVideoElement || node instanceof HTMLIFrameElement) return false;
+	return !(node instanceof HTMLCanvasElement && node.width * node.height > LARGEST_CANVAS_PIXELS);
 }

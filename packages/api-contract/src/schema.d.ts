@@ -11234,6 +11234,8 @@ export interface components {
             item: components["schemas"]["EngagementItem"];
             parents: components["schemas"]["EngagementItem"][] | null;
             replies: components["schemas"]["EngagementItem"][] | null;
+            /** @description The latest reply that was not sent, or that the network never confirmed. Only people who may reply see it. */
+            unresolved_reply?: components["schemas"]["UnresolvedReply"];
         };
         EngagementItem: {
             account_username?: string;
@@ -19304,6 +19306,19 @@ export interface components {
             followers: components["schemas"]["DailyBreakdownPoint"][] | null;
             views: components["schemas"]["DailyBreakdownPoint"][] | null;
             visibility: components["schemas"]["DailyBreakdownPoint"][] | null;
+        };
+        UnresolvedReply: {
+            /** Format: date-time */
+            attempted_at: string;
+            body: string;
+            job_id: string;
+            /** @enum {string} */
+            reason: "not_started" | "sign_in" | "rate_limited" | "rejected" | "unknown";
+            /**
+             * @description An unconfirmed reply may already be on the network. Check there before sending it again.
+             * @enum {string}
+             */
+            state: "not_sent" | "unconfirmed";
         };
         UpdateAccountInputBody: {
             /**

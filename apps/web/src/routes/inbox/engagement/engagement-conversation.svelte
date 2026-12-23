@@ -2,6 +2,7 @@
 	export interface SentReply {
 		text: string;
 		jobId?: string;
+		platform?: string;
 		state: 'sending' | 'sent' | 'failed';
 	}
 </script>
@@ -29,6 +30,7 @@
 	import ReviewStars from '../review-stars.svelte';
 	import ThreadBubble from '../thread-bubble.svelte';
 	import { hasTimestamp } from '../inbox-shared.svelte.ts';
+	import { unresolvedReplyReason, type UnresolvedReply } from './unresolved-reply.ts';
 
 	type EngagementItem = components['schemas']['EngagementItem'];
 
@@ -46,6 +48,7 @@
 		busy,
 		savingReference,
 		sent,
+		unresolved,
 		issue,
 		onback,
 		ondone,
@@ -58,6 +61,8 @@
 		ondismisslabels,
 		onsavereference,
 		onprovider,
+		onretry,
+		onedit,
 		reply
 	}: {
 		item: EngagementItem;
@@ -76,6 +81,8 @@
 		busy: boolean;
 		savingReference: boolean;
 		sent?: SentReply;
+		/** The last reply, when it did not go out or was never confirmed. */
+		unresolved?: UnresolvedReply;
 		/** This account has stopped collecting, so the thread may be behind. */
 		issue?: CollectionIssue;
 		onback?: () => void;
@@ -89,6 +96,9 @@
 		ondismisslabels: () => void;
 		onsavereference: () => void;
 		onprovider: (action: 'hide' | 'delete' | 'delete_reply') => void;
+		/** Absent while this conversation cannot be answered. */
+		onretry?: () => void;
+		onedit?: () => void;
 		reply: Snippet;
 	} = $props();
 
@@ -336,6 +346,49 @@
 							? m.engagement_reply_sending({ account })
 							: m.engagement_replied()}
 				/>
+			</div>
+		{/if}
+		{#if unresolved}
+			{@const unconfirmed = unresolved.state === 'unconfirmed'}
+			{@const reason = unresolvedReplyReason(unresolved, item.platform)}
+			<div data-testid="engagement-unresolved-reply">
+				<ThreadBubble
+					ours
+					body={unresolved.body}
+					time={unresolved.attempted_at}
+					{now}
+					failed
+					{unconfirmed}
+					status={unconfirmed ? reason : m.messages_not_sent()}
+				>
+					<div class={['flex w-full flex-wrap justify-end gap-2', unconfirmed && 'mt-2']}>
+						{#if !unconfirmed}
+							<p class="w-full px-1 text-end text-xs text-muted-foreground">{reason}</p>
+						{/if}
+						{#if unconfirmed && item.provider_post_url}
+							<Button
+								href={item.provider_post_url}
+								target="_blank"
+								rel="noreferrer"
+								variant="outline"
+								size="sm"
+							>
+								<ThemeIcon role="external-link" class="size-4" />
+								{m.engagement_open_provider({ platform: getPlatformName(item.platform) })}
+							</Button>
+						{/if}
+						{#if onedit}
+							<Button variant="outline" size="sm" disabled={busy} onclick={onedit}
+								>{m.common_edit()}</Button
+							>
+						{/if}
+						{#if onretry && !unconfirmed}
+							<Button variant="outline" size="sm" disabled={busy} onclick={onretry}
+								>{m.common_retry()}</Button
+							>
+						{/if}
+					</div>
+				</ThreadBubble>
 			</div>
 		{/if}
 	</div>

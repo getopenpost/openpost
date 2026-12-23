@@ -778,6 +778,19 @@ export interface EngagementPage {
 export interface EngagementDetail {
   item: EngagementItem;
   parents: EngagementItem[] | null;
+  /** Direct answers to the item, oldest first. */
+  replies: EngagementItem[] | null;
+  /** The latest reply that did not go out. Only people who may reply see it. */
+  unresolved_reply?: UnresolvedReply;
+}
+/** A reply the network refused, never received, or never confirmed. */
+export interface UnresolvedReply {
+  job_id: string;
+  body: string;
+  /** An `unconfirmed` reply may already be public. Check there before sending it again. */
+  state: "not_sent" | "unconfirmed";
+  reason: "not_started" | "sign_in" | "rate_limited" | "rejected" | "unknown";
+  attempted_at: string;
 }
 /** Collection state for an Inbox source. */
 export interface EngagementSyncState {

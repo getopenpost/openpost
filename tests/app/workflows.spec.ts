@@ -54,7 +54,7 @@ test.describe("workflows", () => {
       `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','x-workflow-founder','x','${accountID}','workflow-founder','\\x00',true);`,
     );
     await page.reload();
-    const completedRun = page.getByRole("paragraph").filter({ hasText: /^Completed$/ });
+    const completedRun = page.getByRole("paragraph").filter({ hasText: /^Completed ·/ });
     await page.getByRole("button", { name: "New workflow", exact: true }).click();
     await page.getByLabel("Workflow name", { exact: true }).fill("Release announcement");
     await addStep(page, "Create draft");

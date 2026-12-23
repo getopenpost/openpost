@@ -282,7 +282,7 @@
 	<Select.Root
 		type="single"
 		value={preference.email_frequency}
-		disabled={!emailAvailable || !definition.email_mutable}
+		disabled={!definition.email_mutable}
 		onValueChange={(value) => updateEmailFrequency(definition.id, value)}
 	>
 		<Select.Trigger
@@ -334,7 +334,7 @@
 					{m.notifications_in_app()} · {m.notifications_in_app_required()}
 				</p>
 			{/if}
-			{#each eventGroups as group (group.id)}
+			{#each eventGroups as group, index (group.id)}
 				<table
 					class="w-full table-fixed text-sm wrap-anywhere hyphens-auto"
 					aria-label={group.label}
@@ -348,15 +348,16 @@
 								scope="col"
 								class="w-14 px-1 py-2 text-center text-xs font-medium text-muted-foreground sm:w-36"
 							>
-								{m.notifications_in_app()}
+								<span class={{ 'sr-only': index > 0 }}>{m.notifications_in_app()}</span>
 							</th>
-							<th
-								scope="col"
-								class="w-29 py-2 text-start text-xs font-medium text-muted-foreground sm:w-40"
-							>
-								<span class="sm:hidden">{m.common_email()}</span>
-								<span class="hidden sm:inline">{m.notifications_email_frequency()}</span>
-							</th>
+							{#if emailAvailable}
+								<th
+									scope="col"
+									class="w-29 py-2 text-start text-xs font-medium text-muted-foreground sm:w-40"
+								>
+									<span class={{ 'sr-only': index > 0 }}>{m.common_email()}</span>
+								</th>
+							{/if}
 						</tr>
 					</thead>
 					<tbody class="divide-y">
@@ -364,7 +365,7 @@
 							{@const eventType = definition.id}
 							{@const preference = preferenceFor(definition)}
 							<tr>
-								<th scope="row" class="py-2 text-start font-normal sm:pe-2">
+								<th scope="row" class="py-2.5 text-start font-normal sm:pe-2">
 									{notificationTopicLabel(eventType)}
 								</th>
 								<td class="px-1 py-1 text-center">
@@ -384,9 +385,11 @@
 										</span>
 									{/if}
 								</td>
-								<td class="py-1.5 sm:py-2">
-									{@render emailFrequencyControl(definition, preference)}
-								</td>
+								{#if emailAvailable}
+									<td class="py-1.5 sm:py-2">
+										{@render emailFrequencyControl(definition, preference)}
+									</td>
+								{/if}
 							</tr>
 						{/each}
 					</tbody>

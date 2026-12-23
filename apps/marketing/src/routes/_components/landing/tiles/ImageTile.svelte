@@ -17,7 +17,7 @@
 		sticker: { x: 79, y: 83 }
 	} satisfies Record<Layer, Spot>;
 	const loose = {
-		title: { x: 41, y: 38 },
+		title: { x: 36, y: 27 },
 		sticker: { x: 30, y: 72 }
 	} satisfies Record<Layer, Spot>;
 	/** How close, in percent, a layer has to be to the middle to snap to it. */

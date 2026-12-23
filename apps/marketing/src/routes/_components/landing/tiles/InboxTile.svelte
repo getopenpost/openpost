@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
-	import { flip } from 'svelte/animate';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import { live } from '../../motion/live';
@@ -78,6 +77,15 @@
 		sent = false;
 		wait(type, 500);
 	}
+	/** Rows only move up. They change height too, and scaling them to match squashes the words. */
+	function climb(_row: Element, { from, to }: { from: DOMRect; to: DOMRect }) {
+		const distance = from.top - to.top;
+		return {
+			duration: 460,
+			easing: cubicOut,
+			css: (_t: number, u: number) => `transform: translateY(${u * distance}px)`
+		};
+	}
 	function play(visible: boolean) {
 		clearTimeout(timer);
 		if (visible) wait(sent ? advance : type, 900);
@@ -92,7 +100,7 @@
 			class="row"
 			class:front={position === 0}
 			role="presentation"
-			animate:flip={{ duration: 460, easing: cubicOut }}
+			animate:climb
 			in:fade={{ duration: 260, delay: 160 }}
 			out:fly={{ x: 90, duration: 300 }}
 			onclick={() => pick(item)}

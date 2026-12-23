@@ -33,7 +33,13 @@ export function accountSoftwareName(account: SocialAccount): string {
 	return getPlatformName(software);
 }
 
-export function destinationPlatformName(
+/** The network an account posts to, the way people name it everywhere they write and read posts. */
+export function destinationPlatformName(account: Pick<SocialAccount, 'platform'>): string {
+	return getPlatformName(account.platform);
+}
+
+/** The network and how it is connected, for the places that manage or tell apart connections. */
+export function connectionPlatformName(
 	account: Pick<SocialAccount, 'platform' | 'publishing_backend' | 'zernio_managed'>
 ): string {
 	const platform = getPlatformName(account.platform);
@@ -43,15 +49,7 @@ export function destinationPlatformName(
 }
 
 export function destinationAccountLabel(
-	account: Pick<
-		SocialAccount,
-		| 'account_username'
-		| 'platform'
-		| 'slug'
-		| 'account_id'
-		| 'publishing_backend'
-		| 'zernio_managed'
-	>
+	account: Pick<SocialAccount, 'account_username' | 'platform' | 'slug' | 'account_id'>
 ): string {
 	return formatAccountPlatformLabel(
 		formatSocialAccountName(account.account_username, account.platform) ||
@@ -63,7 +61,7 @@ export function destinationAccountLabel(
 }
 
 export function accountPlatformName(account: SocialAccount, entries: ProviderEntry[]): string {
-	if (account.publishing_backend === 'zernio') return destinationPlatformName(account);
+	if (account.publishing_backend === 'zernio') return connectionPlatformName(account);
 	const softwareName = accountSoftwareName(account);
 	if (softwareName) return softwareName;
 	const provider = entries.find(

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/drafts"
 	"github.com/openpost/backend/internal/services/lifecycle"
@@ -289,7 +290,7 @@ func sanitizedLifecycleEvent(
 		RenditionID:   event.RenditionID,
 		Type:          eventType,
 		Status:        status,
-		Summary:       historyEventSummary(eventType, authorization.PolicyMode, metadata),
+		Summary:       historyEventSummary(eventType, authorization.PolicyMode, rendition.Platform, metadata),
 		Actor:         actor,
 		Platform: publicationFirstNonEmpty(
 			historyMetadataString(metadata, "platform"),
@@ -360,15 +361,38 @@ func historyDestinationLabel(account models.SocialAccount, rendition models.Rend
 
 // historyEventSummary separates media the provider downloads itself from
 // media OpenPost uploads, which share the upload_started event type.
-func historyEventSummary(eventType, policyMode string, metadata map[string]any) string {
+func historyEventSummary(eventType, policyMode, provider string, metadata map[string]any) string {
 	if eventType == lifecycle.EventUploadStarted && historyMetadataString(metadata, "media_delivery") == lifecycle.MediaDeliveryProviderFetch {
-		return "Media link prepared"
+		return "Media ready to send"
+	}
+	network := capabilities.ProviderDisplayName(publicationFirstNonEmpty(
+		provider,
+		historyMetadataString(metadata, "platform"),
+		historyMetadataString(metadata, "provider"),
+	))
+	if network != "" {
+		switch eventType {
+		case lifecycle.EventProviderProcessing:
+			return "Sent to " + network
+		case lifecycle.EventPublished:
+			return "Published to " + network
+		case lifecycle.EventFailed:
+			return "Could not publish to " + network
+		}
 	}
 	return lifecycleSummary(eventType, policyMode)
 }
 
 func lifecycleSummary(eventType, policyMode string) string {
 	switch eventType {
+	case lifecycle.EventScheduled:
+		return "Scheduled"
+	case lifecycle.EventScheduleChanged:
+		return "Schedule updated"
+	case lifecycle.EventPublishQueued:
+		return "Queued to publish"
+	case lifecycle.EventCancelled:
+		return "Schedule cancelled"
 	case lifecycle.EventUploadStarted:
 		return "Media upload started"
 	case lifecycle.EventUploadResumed:
@@ -376,13 +400,13 @@ func lifecycleSummary(eventType, policyMode string) string {
 	case lifecycle.EventVideoCoverFailed:
 		return "Video published without the custom cover"
 	case lifecycle.EventProviderProcessing:
-		return "Provider delivery started"
+		return "Sent to the network"
 	case lifecycle.EventPublished:
-		return "Published to provider"
+		return "Published"
 	case lifecycle.EventFailed:
-		return "Provider delivery failed"
+		return "Could not publish"
 	case lifecycle.EventRetried:
-		return "Delivery retry started"
+		return "Trying again"
 	case lifecycle.EventAuthorizationConfirmed:
 		return confirmationSummary(policyMode)
 	case lifecycle.EventCommentActionSucceeded:
@@ -392,11 +416,11 @@ func lifecycleSummary(eventType, policyMode string) string {
 	case "repost":
 		return "Repost activity"
 	case "archived":
-		return "Publication archived"
+		return "Post archived"
 	case "deleted":
-		return "Publication deleted"
+		return "Post deleted"
 	default:
-		return "Publication activity"
+		return "Post activity"
 	}
 }
 
@@ -407,7 +431,7 @@ func confirmationSummary(policyMode string) string {
 	case "retry":
 		return "Retry confirmed"
 	default:
-		return "Publish action confirmed"
+		return "Publishing confirmed"
 	}
 }
 

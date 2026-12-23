@@ -56,7 +56,11 @@
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import DestinationOptionCombobox from '#lib/components/destination-option-combobox.svelte';
-	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
+	import {
+		accountToReconnect,
+		allFeatureEffectiveDisabled,
+		collectiveDisabledReason
+	} from '#lib/feature-disabled.ts';
 	import {
 		adjustUnread,
 		fetchKeepingScroll,
@@ -65,6 +69,7 @@
 		hasTimestamp,
 		inboxAccounts,
 		accountName,
+		reconnectToReply,
 		inboxRefresh,
 		inboxSelection,
 		inboxUndo,
@@ -260,6 +265,10 @@
 	const engagementAllDisabled = $derived(
 		accounts.length > 0 && allFeatureEffectiveDisabled(engagementFeatures, 'engagement')
 	);
+	const engagementReconnect = $derived.by(() => {
+		const account = accountToReconnect(accounts, engagementFeatures, 'engagement');
+		return account && { id: account.id, message: reconnectToReply(account) };
+	});
 	const engagementReason = $derived(
 		collectiveDisabledReason(engagementFeatures, 'engagement', {
 			includeGeneric: false
@@ -337,7 +346,10 @@
 					detail: group.kind === 'reconnect' ? undefined : syncStateMessage(state),
 					action:
 						group.kind === 'reconnect'
-							? { label: m.common_manage_accounts(), href: '/settings?tab=accounts' }
+							? {
+									label: m.common_reconnect_account(),
+									href: `/settings?tab=accounts&account_id=${encodeURIComponent(state.social_account_id)}`
+								}
 							: group.kind === 'retry' || group.kind === 'investigate'
 								? { label: m.engagement_refresh(), onclick: refresh, disabled: refreshState.busy }
 								: undefined
@@ -982,10 +994,23 @@
 		return { count: `${length}/${limit}`, over: length > limit };
 	}
 
+	function replyReconnect(item: EngagementItem) {
+		const account = accountFor(item);
+		return account && canEdit && !hasTimestamp(item.deleted_at)
+			? accountToReconnect([account], featuresOf(account.id), 'engagement')
+			: undefined;
+	}
+
+	function featuresOf(accountId: string) {
+		return engagementFeatures.filter((feature) => feature.social_account_id === accountId);
+	}
+
 	/** Why this one cannot be answered, or nothing when it can. */
 	function replyBlocked(item: EngagementItem) {
 		if (hasTimestamp(item.deleted_at)) return m.engagement_deleted_item();
 		if (!canEdit) return m.inbox_reply_role();
+		const reconnect = replyReconnect(item);
+		if (reconnect) return reconnectToReply(reconnect);
 		if (engagementAllDisabled) return m.engagement_feature_disabled_notice();
 		if (item.reply_operation_state === 'active') return m.engagement_review_reply_busy();
 		if (!item.can_reply)
@@ -1170,6 +1195,7 @@
 			<InboxFeatureDisabled
 				testId="engagement"
 				reason={engagementReason}
+				reconnect={engagementReconnect}
 				notice={m.engagement_feature_disabled_notice()}
 			/>
 		{/if}
@@ -1179,6 +1205,7 @@
 			<InboxFeatureDisabled
 				testId="engagement"
 				reason={engagementReason}
+				reconnect={engagementReconnect}
 				empty={{ title: m.engagement_feature_disabled_title(), iconRole: 'communications' }}
 			/>
 		{:else if engagementQuery.data && items.length === 0 && nextCursor && !pageError}
@@ -1371,6 +1398,14 @@
 				onescape={() => leaveConversation(item.id)}
 			>
 				{#snippet blockedAction()}
+					{@const reconnect = replyReconnect(item)}
+					{#if reconnect}
+						<Button
+							href="/settings?tab=accounts&account_id={encodeURIComponent(reconnect.id)}"
+							variant="outline"
+							size="sm">{m.common_reconnect_account()}</Button
+						>
+					{/if}
 					{#if item.provider_post_url && !hasTimestamp(item.deleted_at)}
 						<Button
 							href={item.provider_post_url}

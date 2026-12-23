@@ -32,9 +32,9 @@ const (
 )
 
 var (
-	ErrFirstWorkspaceExists      = errors.New("the first Workspace has already been created")
-	ErrOrganizationMemberExists  = errors.New("only an eligible new Organization Owner can confirm a first Workspace purchase")
-	ErrWelcomeConfirmationReplay = errors.New("confirmed welcome details do not match the existing checkout attempt")
+	ErrFirstWorkspaceExists      = errors.New("your first workspace already exists. Reload the page to open it")
+	ErrOrganizationMemberExists  = errors.New("only the organization's owner can start this plan")
+	ErrWelcomeConfirmationReplay = errors.New("your details changed since this checkout started. Start it again")
 )
 
 var errConfiguration = errors.New("billing provider is not configured")
@@ -323,7 +323,7 @@ func (s *Service) CreateCheckoutWithDB(ctx context.Context, db bun.IDB, input Cr
 	}
 	email := strings.TrimSpace(input.CustomerEmail)
 	if email == "" {
-		return CheckoutResult{}, fmt.Errorf("customer email is required")
+		return CheckoutResult{}, fmt.Errorf("add an email address before you pay")
 	}
 
 	now := s.now().UTC()
@@ -378,7 +378,7 @@ func (s *Service) ResumeCheckout(ctx context.Context, db bun.IDB, attemptID, use
 		return CheckoutResult{}, attempt, err
 	}
 	if attempt.Status != "created" || attempt.ProviderSubscriptionID != "" {
-		return CheckoutResult{}, attempt, fmt.Errorf("checkout attempt is no longer available")
+		return CheckoutResult{}, attempt, fmt.Errorf("this checkout has expired. Start it again")
 	}
 	providerPriceID, err := s.planFor(attempt.PlanID, attempt.BillingPeriod)
 	if err != nil || providerPriceID != attempt.ProviderPriceID {
@@ -469,12 +469,12 @@ func (s *Service) CreateCustomerPortalSession(ctx context.Context, input CreateC
 	var subscription models.BillingSubscription
 	if err := s.db.NewSelect().Model(&subscription).Where("organization_id = ?", organizationID).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return CustomerPortalResult{}, fmt.Errorf("no subscription found for this organization")
+			return CustomerPortalResult{}, fmt.Errorf("this organization has no subscription yet. Choose a plan first")
 		}
 		return CustomerPortalResult{}, fmt.Errorf("loading billing subscription: %w", err)
 	}
 	if subscription.Provider != ProviderPaddle || strings.TrimSpace(subscription.ProviderCustomerID) == "" || strings.TrimSpace(subscription.ProviderSubscriptionID) == "" {
-		return CustomerPortalResult{}, fmt.Errorf("paddle customer portal is not ready for this subscription")
+		return CustomerPortalResult{}, fmt.Errorf("billing is still being set up for this subscription. Try again in a minute")
 	}
 	session, err := s.api.CreateCustomerPortalSession(ctx, &paddle.CreateCustomerPortalSessionRequest{
 		CustomerID:      subscription.ProviderCustomerID,

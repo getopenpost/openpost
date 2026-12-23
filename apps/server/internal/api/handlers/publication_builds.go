@@ -479,7 +479,7 @@ func (h *PublicationBuildHandler) preparePublicationBuildSource(
 		return preparedPublicationBuildSource{}, err
 	}
 	if len(contextURLs)+len(assets) > maxPublicationBuildReferences {
-		return preparedPublicationBuildSource{}, huma.Error400BadRequest("A publication build can use at most 10 URL and media references")
+		return preparedPublicationBuildSource{}, huma.Error400BadRequest("Use at most 10 links and files.")
 	}
 	if idea == "" && contextNotes == "" && len(contextURLs) == 0 && len(assets) == 0 {
 		return preparedPublicationBuildSource{}, huma.Error400BadRequest("Add an idea, public URL, or Workspace media source")
@@ -532,7 +532,7 @@ func (h *PublicationBuildHandler) preparePublicationBuildDestinations(
 		account := accounts[accountID]
 		profiles := h.publicationBuildOutputProfiles(ctx, account, snapshot.DefaultOutputProfiles[accountID])
 		if len(profiles) == 0 {
-			return nil, huma.Error400BadRequest("One or more selected accounts has no usable Builder output format")
+			return nil, huma.Error400BadRequest("AI can't write for one of these accounts yet. Remove it and try again.")
 		}
 		voice, ok := voiceByAccount[accountID]
 		if !ok {
@@ -705,7 +705,7 @@ func (h *PublicationBuildHandler) resolvePublicationBuildCandidates(
 
 func directPublicationBuildCandidates(accountIDs []string) (publicationBuildCandidateSnapshot, error) {
 	if len(accountIDs) == 0 {
-		return publicationBuildCandidateSnapshot{}, huma.Error400BadRequest("Select at least one destination")
+		return publicationBuildCandidateSnapshot{}, huma.Error400BadRequest("Choose at least one account")
 	}
 	return publicationBuildCandidateSnapshot{
 		AccountIDs: accountIDs, DefaultOutputProfiles: map[string]string{},
@@ -735,7 +735,7 @@ func (h *PublicationBuildHandler) loadPublicationBuildSocialSetCandidates(
 		return publicationBuildCandidateSnapshot{}, huma.Error503ServiceUnavailable("Social Set destinations could not be loaded")
 	}
 	if len(rows) == 0 {
-		return publicationBuildCandidateSnapshot{}, huma.Error400BadRequest("The selected Social Set has no destinations")
+		return publicationBuildCandidateSnapshot{}, huma.Error400BadRequest("This Social Set has no accounts. Add one first.")
 	}
 	return filterPublicationBuildSocialSet(rows, selectedAccountIDs)
 }
@@ -785,7 +785,7 @@ func (h *PublicationBuildHandler) loadPublicationBuildAccounts(
 		return nil, huma.Error503ServiceUnavailable("Selected destinations could not be loaded")
 	}
 	if len(rows) != len(accountIDs) {
-		return nil, huma.Error400BadRequest("One or more destinations is disconnected or outside this Workspace")
+		return nil, huma.Error400BadRequest("One of these accounts is disconnected or belongs to another workspace. Reconnect it or remove it.")
 	}
 	accounts := make(map[string]models.SocialAccount, len(rows))
 	for _, account := range rows {
@@ -801,7 +801,7 @@ func (h *PublicationBuildHandler) normalizePublicationBuildAssets(
 	input []publicationbuilder.BuildAsset,
 ) ([]publicationbuilder.BuildAsset, error) {
 	if len(input) > maxPublicationBuildReferences {
-		return nil, huma.Error400BadRequest("A publication build can use at most 10 media references")
+		return nil, huma.Error400BadRequest("Use at most 10 files.")
 	}
 	assets := make([]publicationbuilder.BuildAsset, 0, len(input))
 	mediaIDs := make([]string, 0, len(input))
@@ -840,7 +840,7 @@ func (h *PublicationBuildHandler) normalizePublicationBuildAssets(
 		return nil, huma.Error503ServiceUnavailable("Selected media sources could not be checked")
 	}
 	if count != int64(len(mediaIDs)) {
-		return nil, huma.Error400BadRequest("One or more media sources is unavailable in this Workspace")
+		return nil, huma.Error400BadRequest("One of the files is no longer in this workspace. Remove it and try again.")
 	}
 	return assets, nil
 }
@@ -1004,18 +1004,18 @@ func normalizePublicationBuildDirection(
 
 func normalizePublicationBuildURLs(values []string) ([]string, error) {
 	if len(values) > maxPublicationBuildReferences {
-		return nil, huma.Error400BadRequest("A publication build can use at most 10 public URLs")
+		return nil, huma.Error400BadRequest("Use at most 10 links.")
 	}
 	result := make([]string, 0, len(values))
 	seen := make(map[string]struct{}, len(values))
 	for _, value := range values {
 		value = strings.TrimSpace(value)
 		if value == "" || utf8.RuneCountInString(value) > maxPublicationBuildURLCharacters || containsControl(value, false) {
-			return nil, huma.Error400BadRequest("Every context URL must be a safe absolute HTTP or HTTPS URL")
+			return nil, huma.Error400BadRequest("One of the links is not a public web address. Check it starts with https://.")
 		}
 		remote, err := url.Parse(value)
 		if err != nil || !remote.IsAbs() || remote.Opaque != "" || remote.Hostname() == "" || remote.User != nil {
-			return nil, huma.Error400BadRequest("Every context URL must be a safe absolute HTTP or HTTPS URL")
+			return nil, huma.Error400BadRequest("One of the links is not a public web address. Check it starts with https://.")
 		}
 		remote.Scheme = strings.ToLower(remote.Scheme)
 		if remote.Scheme != "http" && remote.Scheme != "https" {
@@ -1099,17 +1099,17 @@ func publicationBuildVoiceError(err error) error {
 func publicationBuildError(err error) error {
 	switch {
 	case errors.Is(err, publicationbuilder.ErrInvalidOption):
-		return huma.Error400BadRequest("Post edits are invalid for the selected destination or visual template")
+		return huma.Error400BadRequest("This edit does not fit the selected account or template. Shorten it, or choose another one.")
 	case errors.Is(err, publicationbuilder.ErrBuildNotFound):
 		return huma.Error404NotFound("Publication build not found")
 	case errors.Is(err, publicationbuilder.ErrIdempotencyConflict):
 		return huma.Error409Conflict("Idempotency-Key was already used for a different build request")
 	case errors.Is(err, publicationbuilder.ErrBuildNotRetryable):
-		return huma.Error409Conflict("Only failed publication builds can be retried")
+		return huma.Error409Conflict("This draft did not fail, so there is nothing to retry.")
 	case errors.Is(err, publicationbuilder.ErrTooManyActiveBuilds):
 		return huma.Error429TooManyRequests("Finish or cancel an active publication build before starting another")
 	case errors.Is(err, publicationbuilder.ErrBuildNotReady):
-		return huma.Error409Conflict("Only ready publication builds can be sent to the composer")
+		return huma.Error409Conflict("This draft is not ready yet. Wait for it to finish.")
 	case errors.Is(err, publicationbuilder.ErrBuildSourceUnavailable):
 		return huma.Error409Conflict("A selected source is no longer available. Restore it or rebuild the post")
 	default:

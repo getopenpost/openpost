@@ -7,6 +7,7 @@
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
+	import { accountCountLabel } from '#lib/calendar/account-count.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Disclosure from '../disclosure.svelte';
 	import type { ComposerAIBuilder } from './ai-builder.svelte';
@@ -32,9 +33,7 @@
 	selectedAngleId={ai.aiSelectedAngleID}
 	generationPhases={ai.aiGenerationPhases}
 	generationMessage={ai.aiGenerationMessage}
-	destinationSummary={accounts.length === 1
-		? m.compose_ai_destination_summary_one({ count: accounts.length })
-		: m.compose_ai_destination_summary_many({ count: accounts.length })}
+	destinationSummary={accountCountLabel(accounts.length)}
 	voiceSummary={m.compose_ai_writing_as({ voice: ai.aiVoiceName })}
 	loadingOpportunities={ai.aiOpportunityLoading}
 	opportunityLoadingMessage={ai.aiOpportunitySlow

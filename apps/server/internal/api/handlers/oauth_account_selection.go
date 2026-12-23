@@ -255,7 +255,7 @@ func normalizeAccountSelectionIDs(input *CompleteAccountSelectionInput) ([]strin
 		normalizedSelections = append(normalizedSelections, selectionID)
 	}
 	if len(normalizedSelections) == 0 {
-		return nil, huma.Error400BadRequest("selection_ids must include at least one account")
+		return nil, huma.Error400BadRequest("Choose at least one account")
 	}
 	return normalizedSelections, nil
 }
@@ -281,7 +281,7 @@ func (h *OAuthHandler) collectAccountSaveInputs(ctx context.Context, pending *mo
 	}
 
 	if pending.Platform != "linkedin" && len(normalizedSelections) > 1 {
-		return nil, huma.Error400BadRequest("this provider supports one account per connection")
+		return nil, huma.Error400BadRequest("Connect one account at a time for this network.")
 	}
 	saveInputs := make([]account_saver.SaveAccountInput, 0, len(normalizedSelections))
 	for _, selectionID := range normalizedSelections {
@@ -295,7 +295,7 @@ func (h *OAuthHandler) collectAccountSaveInputs(ctx context.Context, pending *mo
 			return nil, huma.Error400BadRequest(err.Error())
 		}
 		if selected == nil {
-			return nil, huma.Error400BadRequest("selected account was not found")
+			return nil, huma.Error400BadRequest("That account is no longer offered. Start connecting again.")
 		}
 		if selected.Token == nil {
 			selected.Token = tokenResp

@@ -238,7 +238,7 @@ func (h *OAuthHandler) generateXAuthURL(
 	authURL, err := xAdapter.GenerateAuthURLWithIntent(userID, input.WorkspaceID, string(intent))
 	if err != nil {
 		log.Printf("[X OAuth] auth url generation failed: %v", err)
-		return nil, huma.Error400BadRequest("X authorization could not be started")
+		return nil, huma.Error400BadRequest("X did not start the sign-in. Try again in a moment.")
 	}
 	resp := &GetAuthURLOutput{}
 	resp.Body.URL = authURL

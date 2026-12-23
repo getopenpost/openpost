@@ -10,31 +10,39 @@
 		testId,
 		reason,
 		notice,
-		empty
+		empty,
+		reconnect
 	}: {
 		testId: string;
 		reason?: string | null;
 		notice?: string;
 		empty?: { title: string; iconRole: ThemeIconRole };
+		/** The account whose lost permission is the reason, instead of someone's choice. */
+		reconnect?: { id: string; message: string };
 	} = $props();
+	const href = $derived(
+		reconnect
+			? `/settings?tab=accounts&account_id=${encodeURIComponent(reconnect.id)}`
+			: '/settings?tab=accounts'
+	);
+	const action = $derived(
+		reconnect ? m.common_reconnect_account() : m.feature_disabled_open_details()
+	);
 </script>
 
 {#if notice}
 	<div data-testid="{testId}-disabled-notice">
 		<InlineNotice
 			tone="warning"
-			message={notice}
+			message={reconnect ? reconnect.message : notice}
 			class="flex-col items-stretch sm:flex-row sm:items-center"
 		>
 			{#snippet actions()}
-				<Button
-					href="/settings?tab=accounts"
-					variant="outline"
-					size="sm"
-					data-testid="{testId}-disabled-recovery">{m.feature_disabled_open_details()}</Button
+				<Button {href} variant="outline" size="sm" data-testid="{testId}-disabled-recovery"
+					>{action}</Button
 				>
 			{/snippet}
-			{#if reason}
+			{#if reason && !reconnect}
 				<p class="mt-1 text-xs leading-5" data-testid="{testId}-disabled-reason">{reason}</p>
 			{/if}
 		</InlineNotice>
@@ -42,12 +50,12 @@
 {:else if empty}
 	<EmptyState
 		themeIconRole={empty.iconRole}
-		title={empty.title}
-		actionLabel={m.feature_disabled_open_details()}
-		actionHref="/settings?tab=accounts"
+		title={reconnect ? reconnect.message : empty.title}
+		actionLabel={action}
+		actionHref={href}
 		variant="muted"
 	/>
-	{#if reason}
+	{#if reason && !reconnect}
 		<p class="mt-3 text-xs leading-5 text-muted-foreground" data-testid="{testId}-disabled-reason">
 			{reason}
 		</p>

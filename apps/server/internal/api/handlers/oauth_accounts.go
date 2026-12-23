@@ -187,7 +187,7 @@ func (h *OAuthHandler) RefreshAccountMetadata(api huma.API) {
 			return nil, err
 		}
 		if account.PublishingConnectionID != "" {
-			return nil, huma.Error409Conflict("Refresh this account through its publishing connection.")
+			return nil, huma.Error409Conflict("Refresh this account from its connection in Accounts.")
 		}
 		if h.tokenSource == nil {
 			return nil, huma.Error501NotImplemented("account metadata refresh is unavailable")
@@ -235,7 +235,7 @@ func (h *OAuthHandler) refreshAccountProfile(ctx context.Context, account models
 		return models.SocialAccount{}, huma.Error502BadGateway("the provider returned an invalid account profile")
 	}
 	if strings.TrimSpace(profile.ID) != strings.TrimSpace(account.AccountID) {
-		return models.SocialAccount{}, huma.Error409Conflict("the provider returned a different account identity; reconnect this account instead")
+		return models.SocialAccount{}, huma.Error409Conflict("The network answered for a different account. Reconnect this account instead.")
 	}
 	cachedAvatarURL := ""
 	if h.accountAvatars != nil && strings.TrimSpace(profile.AvatarURL) != "" {
@@ -265,10 +265,10 @@ func (h *OAuthHandler) refreshYouTubeAccountProfile(ctx context.Context, account
 	service := youtubeprofile.NewService(h.db, h.tokenSource, h.accountAvatars)
 	if err := service.Refresh(ctx, account, adapter, accessToken); err != nil {
 		if errors.Is(err, youtubeprofile.ErrIdentityChanged) {
-			return models.SocialAccount{}, huma.Error409Conflict("the provider returned a different account identity; reconnect this account instead")
+			return models.SocialAccount{}, huma.Error409Conflict("The network answered for a different account. Reconnect this account instead.")
 		}
 		if errors.Is(err, youtubeprofile.ErrAccountChanged) {
-			return models.SocialAccount{}, huma.Error409Conflict("the account changed while its profile was refreshing; try again")
+			return models.SocialAccount{}, huma.Error409Conflict("This account changed while it was refreshing. Try again.")
 		}
 		if errors.Is(err, platform.ErrAccountMetadataRefreshUnsupported) {
 			return models.SocialAccount{}, huma.Error501NotImplemented("profile refresh is unavailable for this account type")
@@ -321,7 +321,7 @@ func (h *OAuthHandler) updateAccountProfileMetadata(ctx context.Context, account
 			return huma.Error500InternalServerError("failed to verify account metadata update")
 		}
 		if updated != 1 {
-			return huma.Error409Conflict("the account changed while its profile was refreshing; try again")
+			return huma.Error409Conflict("This account changed while it was refreshing. Try again.")
 		}
 		return nil
 	})
@@ -340,7 +340,7 @@ func refreshProviderAccountMetadata(ctx context.Context, adapter platform.Adapte
 
 func validateAccountSlug(slug string) error {
 	if !accountSlugPattern.MatchString(slug) || strings.Contains(slug, "--") {
-		return huma.Error400BadRequest("slug must be 1-63 lowercase letters, numbers, and single hyphens")
+		return huma.Error400BadRequest("Use up to 63 lowercase letters, numbers and single hyphens for the short name.")
 	}
 	return nil
 }
@@ -402,7 +402,7 @@ func (h *OAuthHandler) ensureSlugAvailable(ctx context.Context, workspaceID, acc
 	var existing models.SocialAccount
 	err := h.db.NewSelect().Model(&existing).Where("workspace_id = ?", workspaceID).Where("slug = ?", slug).Where("id != ?", accountID).Where("is_active = ?", true).Scan(ctx)
 	if err == nil {
-		return huma.Error409Conflict("slug is already used by another active account in this workspace")
+		return huma.Error409Conflict("Another account in this workspace already uses this short name. Choose a different one.")
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return huma.Error500InternalServerError("failed to check slug uniqueness")

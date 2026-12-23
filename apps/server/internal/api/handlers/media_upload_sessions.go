@@ -650,7 +650,7 @@ func (h *MediaHandler) loadDirectMediaUpload(ctx context.Context, userID, worksp
 		return media, huma.Error400BadRequest("This upload already finished or expired. Start the upload again.")
 	}
 	if media.StorageType != h.storage.Driver() {
-		return media, huma.Error400BadRequest("media upload session belongs to a different storage driver")
+		return media, huma.Error400BadRequest("The server's storage changed during this upload. Start the upload again.")
 	}
 	return media, nil
 }
@@ -723,7 +723,7 @@ func directUploadVerificationError(err error, sizeLimit int64) error {
 	case mediauploadverify.CodeTooLarge:
 		return huma.Error400BadRequest(mediaUploadSizeError(sizeLimit))
 	default:
-		return huma.Error400BadRequest("uploaded media size does not match upload session")
+		return huma.Error400BadRequest("The file changed while it was uploading. Upload it again.")
 	}
 }
 
@@ -910,7 +910,7 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 		return writeProblem(c, http.StatusBadRequest, "", mediaUploadSizeError(sizeLimit))
 	}
 	if contentLength := c.Request().ContentLength; contentLength >= 0 && contentLength != media.Size {
-		return writeProblem(c, http.StatusBadRequest, "", "uploaded media size does not match upload session")
+		return writeProblem(c, http.StatusBadRequest, "", "The file changed while it was uploading. Upload it again.")
 	}
 	ctx := c.Request().Context()
 	claimResult, err := h.db.NewUpdate().
@@ -975,7 +975,7 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 		if cleanupErr := cleanupFailedUpload(); cleanupErr != nil {
 			log.Printf("failed to roll back media upload session %s: %v", media.ID, cleanupErr)
 		}
-		return writeProblem(c, http.StatusBadRequest, "", "uploaded media size does not match upload session")
+		return writeProblem(c, http.StatusBadRequest, "", "The file changed while it was uploading. Upload it again.")
 	}
 	updateResult, err := h.db.NewUpdate().
 		Model(&media).

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { SocialAccount } from '#lib/api/client.ts';
-	import { accountContextLabel } from '#lib/components/account-presentation.ts';
+	import { destinationAccountLabel } from '#lib/components/account-presentation.ts';
 	import type { components } from '#lib/api/types.js';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
@@ -87,7 +87,7 @@
 					/><span class="min-w-0 break-words"
 						>{rendition.account?.display_name ??
 							(account
-								? accountContextLabel(account, [])
+								? destinationAccountLabel(account)
 								: getPlatformName(rendition.platform))}</span
 					>
 				</h5>

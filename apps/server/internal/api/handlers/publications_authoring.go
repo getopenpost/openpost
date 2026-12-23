@@ -624,7 +624,7 @@ func (h *PublicationHandler) insertRenditions(
 		}
 		account, ok := accounts[input.SocialAccountID]
 		if !ok {
-			return huma.Error400BadRequest("one or more social accounts are invalid, disconnected, or outside this workspace")
+			return huma.Error400BadRequest("One of these accounts is disconnected or belongs to another workspace. Reconnect it or remove it from the post.")
 		}
 		if accountMessagingOnly(account.Platform) {
 			return huma.Error400BadRequest("WhatsApp is available for messages only.")
@@ -635,7 +635,7 @@ func (h *PublicationHandler) insertRenditions(
 		}
 		identity := renditionservice.NewTargetIdentity(input.SocialAccountID, targetKey)
 		if _, duplicate := seenTargets[identity]; duplicate {
-			return huma.Error400BadRequest("A destination account is selected more than once. Remove the duplicate.")
+			return huma.Error400BadRequest("The same account is selected twice. Remove one.")
 		}
 		seenTargets[identity] = struct{}{}
 		if assigned, exists := positions[identity]; exists {
@@ -662,7 +662,7 @@ func (h *PublicationHandler) insertRenditions(
 		_, effectiveTitle := renditionTextOverride(nil, input.Title, firstCanonical.Title)
 		_, effectiveDescription := renditionTextOverride(nil, input.Description, firstCanonical.Description)
 		if input.ScheduleOverride != nil && input.ScheduleOverride.Before(time.Now().UTC()) {
-			return huma.Error400BadRequest("The custom schedule time for this destination is in the past. Pick a time in the future.")
+			return huma.Error400BadRequest("One account has its own time, and it is in the past. Pick a later time.")
 		}
 		rendition := &models.Rendition{
 			ID:              uuid.New().String(),

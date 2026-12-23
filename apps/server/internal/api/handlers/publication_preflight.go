@@ -102,7 +102,7 @@ func (h *PublicationHandler) savedPreflightContext(ctx context.Context, input *P
 			return "", nil, huma.Error404NotFound("publication not found")
 		}
 		if post.Revision != body.ExpectedRevision {
-			return "", nil, huma.Error409Conflict("publication revision changed")
+			return "", nil, huma.Error409Conflict("This post changed somewhere else. Reload it before you continue.")
 		}
 		var metadata struct {
 			Builder struct {

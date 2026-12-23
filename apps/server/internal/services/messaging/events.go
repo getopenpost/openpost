@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
@@ -22,7 +21,7 @@ func (s *Service) ApplyProviderEvents(ctx context.Context, accountID string, bat
 		return err
 	}
 	if !s.isMessagingEnabled(ctx, account.ID) {
-		return fmt.Errorf("messaging is disabled for this account")
+		return ErrMessagingOff
 	}
 	var received []receivedMessage
 	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {

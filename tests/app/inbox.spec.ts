@@ -299,7 +299,7 @@ test.describe("inbox Meta recovery", () => {
     await trigger.focus();
     await trigger.press("Enter");
     const popup = page.locator('[data-slot="popover-content"]');
-    const links = popup.getByRole("link", { name: "Manage accounts", exact: true });
+    const links = popup.getByRole("link", { name: "Reconnect account", exact: true });
     await expect(links).toHaveCount(3);
     await expect(popup.getByRole("button", { name: "Refresh activity", exact: true })).toHaveCount(
       0,

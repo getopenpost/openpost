@@ -20,7 +20,9 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 - Dither is the OpenPost signature: focal and primary buttons, charts, progress, skeletons, empty states, and brand moments. In the app, ordinary buttons rest plain, with a hairline and a faint shadow, and show the texture only while hovered or pressed. A focal or primary ramp stays under its label. Quiet buttons stay plain; disabled ones only fade. Public pages keep the texture on ordinary buttons.
 - Page titles are 24px and stand alone, without an icon. Section headings are 16px, row titles 14px medium, metadata 13px muted. Do not add steps between them. Numbers that line up use `tabular-nums`.
 - Motion is short and purposeful: 160ms to 240ms ease-out, respecting reduced motion, no idle animation. It answers a press, shows where something went, or explains a change. Sidebar navigation, the command palette, triage and shortcuts stay instant.
-- Scheduling or publishing a post is the one big moment: a paper plane leaves the button (`launch-plane.ts`). Do not add a second celebration.
+- Going live is the one big moment. After Publish now the composer makes way for the departure view (`lib/departures/`): the post, and a line to each network that fills with dither in the network's color when that network has it. When the last one is live, a paper plane leaves the post (`launch-plane.ts`); any press or key ends it. Nothing says live before the network does. Do not add a second celebration.
+- A post on its way out is one cached read (`departureQueryOptions`), shared by the composer, the post page, Posts and the shell's counter. The counter hides while the post's own view is on screen, leaves when all is live and stays when something failed. Several posts share one counter.
+- Scheduling is quiet: the post lands on its day in a week strip among its neighbours.
 - Touch targets stay 44px on coarse pointers. Keep visible focus in both schemes.
 
 ## Shared grammar

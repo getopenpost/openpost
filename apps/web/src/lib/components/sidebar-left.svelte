@@ -135,6 +135,8 @@
 		switch (id) {
 			case 'new':
 				return 'compose';
+			case 'today':
+				return 'home';
 			case 'publications':
 				return 'publications';
 			case 'review':
@@ -164,6 +166,8 @@
 		switch (id) {
 			case 'new':
 				return m.common_new_post();
+			case 'today':
+				return m.common_today();
 			case 'publications':
 				return m.common_posts();
 			case 'review':
@@ -308,7 +312,7 @@
 	<Sidebar.Header class="gap-2 p-2" data-testid="app-sidebar">
 		<div class="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
 			<a
-				href={resolve('publications')}
+				href={resolveAppPath(confined ? '/publications' : '/today')}
 				class="flex size-9 shrink-0 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none"
 				aria-label={m.app_branding_home({ name: appBranding.profile.display_name })}
 				data-testid="sidebar-home-brand"
@@ -428,7 +432,11 @@
 				</Sidebar.Menu>
 			</Sidebar.GroupContent>
 		</Sidebar.Group>
-		{#if showPlanner}<SidebarUpNext compact={showDrafts} onNavigate={navigate} />{/if}
+		<!-- Today already draws the queue. -->
+		{#if showPlanner && currentPath !== '/today'}<SidebarUpNext
+				compact={showDrafts}
+				onNavigate={navigate}
+			/>{/if}
 		{#if showDrafts}<SidebarPlanner onNavigate={navigate} />{/if}
 	</Sidebar.Content>
 

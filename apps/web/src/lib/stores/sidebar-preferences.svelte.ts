@@ -7,19 +7,23 @@ import {
 	writeSessionStorage
 } from '#lib/safe-storage.ts';
 
-export type LandingPreference = 'posts' | 'compose';
+export type LandingPreference = 'today' | 'posts' | 'compose';
 
 const draftsStorageKey = 'openpost-sidebar-drafts';
 const landingStorageKey = 'openpost-landing';
 const composerSessionKey = 'openpost-composer-open';
 
+/** Today opens first until someone chooses. An earlier choice stays theirs. */
+function savedLanding(): LandingPreference {
+	const saved = browser ? readLocalStorage(landingStorageKey) : null;
+	return saved === 'posts' || saved === 'compose' ? saved : 'today';
+}
+
 class SidebarPreferences {
 	#draftChoice = $state(browser ? readLocalStorage(draftsStorageKey) : null);
 	draftsVisible = $derived(this.#draftChoice === 'true');
 	draftsOnCalendar = $derived(this.#draftChoice !== 'false');
-	landing = $state<LandingPreference>(
-		browser && readLocalStorage(landingStorageKey) === 'compose' ? 'compose' : 'posts'
-	);
+	landing = $state<LandingPreference>(savedLanding());
 	#composerRequested = false;
 
 	setDraftsVisible(visible: boolean) {

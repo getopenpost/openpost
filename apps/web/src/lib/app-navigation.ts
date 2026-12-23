@@ -1,7 +1,10 @@
 import type { ReadonlyURL } from '$app/state';
+import type { LandingPreference } from '#lib/stores/sidebar-preferences.svelte.ts';
+
 export type PrimaryNavigationItem = {
 	id:
 		| 'new'
+		| 'today'
 		| 'publications'
 		| 'review'
 		| 'communications'
@@ -22,6 +25,7 @@ export type PrimaryNavigationItem = {
 export type AppRouteFamily =
 	| 'ideate'
 	| 'root'
+	| 'today'
 	| 'publications'
 	| 'review'
 	| 'communications'
@@ -37,6 +41,7 @@ export type AppRouteFamily =
 
 const appRouteFamilies = {
 	root: ['/'],
+	today: ['/today'],
 	publications: ['/publications', '/calendar'],
 	review: ['/review'],
 	communications: ['/inbox', '/grow'],
@@ -63,6 +68,7 @@ const appRouteFamilies = {
 
 export const primaryNavigation: PrimaryNavigationItem[] = [
 	{ id: 'new', label: 'New post', href: '/', family: 'root', mobile: true },
+	{ id: 'today', label: 'Today', href: '/today', family: 'today', mobile: true },
 	{
 		id: 'publications',
 		label: 'Posts',
@@ -143,9 +149,9 @@ export const primaryNavigation: PrimaryNavigationItem[] = [
 ];
 
 // What a founder opens every day comes first; the rest is visited for a reason.
-const dailyNavigationIds = ['publications', 'review', 'communications', 'ideate'] as const;
+const dailyNavigationIds = ['today', 'publications', 'review', 'communications', 'ideate'] as const;
 const otherNavigationIds = ['analytics', 'links', 'studio', 'media', 'workflows'] as const;
-const mobileNavigationOrder = ['publications', 'new', 'communications'] as const;
+const mobileNavigationOrder = ['today', 'publications', 'new', 'communications'] as const;
 
 function navigationItems(ids: readonly PrimaryNavigationItem['id'][]) {
 	return ids.map((id) => primaryNavigation.find((item) => item.id === id)!);
@@ -252,9 +258,11 @@ export function confinedApproverRedirect(
 
 /** Where opening the app lands when the composer is not requested. */
 export function appEntryPath(
-	workspace: { role: string } | null | undefined
-): '/review' | '/publications' {
-	return workspace?.role === 'approver' ? '/review' : '/publications';
+	workspace: { role: string } | null | undefined,
+	landing: LandingPreference
+): '/review' | '/publications' | '/today' {
+	if (workspace?.role === 'approver') return '/review';
+	return landing === 'posts' ? '/publications' : '/today';
 }
 
 export function isNavigationItemActive(item: PrimaryNavigationItem, pathname: string): boolean {

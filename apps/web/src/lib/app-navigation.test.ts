@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	appEntryPath,
 	confinedApproverRedirect,
 	isConfinedApprover,
 	isMoreNavigationRoute,
@@ -43,6 +44,7 @@ function availableIDs(workspace: typeof admin) {
 
 const everythingButReview = [
 	'new',
+	'today',
 	'publications',
 	'communications',
 	'analytics',
@@ -54,6 +56,19 @@ const everythingButReview = [
 	'accounts',
 	'settings'
 ];
+
+describe('where the app opens', () => {
+	it('opens on Today unless someone chose Posts', () => {
+		expect(appEntryPath(admin, 'today')).toBe('/today');
+		expect(appEntryPath(viewer, 'today')).toBe('/today');
+		expect(appEntryPath(admin, 'posts')).toBe('/publications');
+	});
+
+	it('opens on Review for someone who approves', () => {
+		expect(appEntryPath(approver, 'today')).toBe('/review');
+		expect(appEntryPath(confinedApprover, 'posts')).toBe('/review');
+	});
+});
 
 describe('review-only approver access', () => {
 	it('confines only an approver whose workspace turned it on', () => {
@@ -73,9 +88,10 @@ describe('review-only approver access', () => {
 		expect(availableIDs(viewer)).toEqual(everythingButReview);
 		expect(availableIDs(approver)).toEqual([
 			'new',
+			'today',
 			'publications',
 			'review',
-			...everythingButReview.slice(2)
+			...everythingButReview.slice(3)
 		]);
 	});
 
@@ -102,6 +118,7 @@ describe('review-only approver access', () => {
 	it('sends a confined approver from every other workspace route to review', () => {
 		for (const [path, tab] of [
 			['/', null],
+			['/today', null],
 			['/calendar', null],
 			['/inbox/engagement', null],
 			['/inbox/messages', null],

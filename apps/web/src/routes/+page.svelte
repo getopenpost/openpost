@@ -19,7 +19,9 @@
 	$effect(() => {
 		const workspace = workspaceCtx.currentWorkspace;
 		if (!openComposer || (workspace && !workspace.can_edit))
-			void goto(resolveAppPath(appEntryPath(workspace)), { replaceState: true });
+			void goto(resolveAppPath(appEntryPath(workspace, sidebarPreferences.landing)), {
+				replaceState: true
+			});
 	});
 </script>
 

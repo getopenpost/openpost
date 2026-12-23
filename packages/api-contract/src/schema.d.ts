@@ -6714,6 +6714,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read today and tomorrow, what needs attention, and the last seven days */
+        get: operations["get-today"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/version": {
         parameters: {
             query?: never;
@@ -19430,6 +19447,97 @@ export interface components {
             /** Format: date-time */
             published_at: string;
             title: string;
+        };
+        Today: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/Today.json
+             */
+            readonly $schema?: string;
+            /** @description Today and tomorrow, in that order */
+            days: components["schemas"]["TodayDay"][] | null;
+            /** @description Undated drafts, most recently changed first. Omitted for people who cannot edit. */
+            drafts?: components["schemas"]["PublicationResponse"][];
+            failed: components["schemas"]["TodayFailed"];
+            /** @description Scratchpad notes that are not posts yet. Omitted for people who cannot edit. */
+            notes?: components["schemas"]["TodayNote"][];
+            /** @description Older posts that did best, by stored results. Omitted for people who cannot edit. */
+            repeats?: components["schemas"]["PublicationResponse"][];
+            /** @description IANA time zone of the local days and times */
+            timezone: string;
+            /** @description People without an answer. Omitted for people who cannot reply. */
+            waiting?: components["schemas"]["TodayWaiting"];
+            week: components["schemas"]["TodayWeek"];
+        };
+        TodayBestPost: {
+            media_id?: string;
+            /** @enum {string} */
+            media_type?: "image" | "video";
+            platforms: string[] | null;
+            publication_id: string;
+            /** Format: int64 */
+            reached: number;
+            title: string;
+        };
+        TodayCount: {
+            /** @description One number per local day, oldest first */
+            daily: number[] | null;
+            /**
+             * Format: int64
+             * @description The same span before. Omitted when it was not measured.
+             */
+            previous?: number;
+            /** Format: int64 */
+            value: number;
+        };
+        TodayDay: {
+            /**
+             * Format: date
+             * @description Workspace-local day
+             */
+            date: string;
+            /**
+             * Format: date-time
+             * @description The next local midnight, in UTC
+             */
+            ends_at: string;
+            /** @description Posting times still ahead that no post holds */
+            free_times: components["schemas"]["FreePostingTime"][] | null;
+            /** @description Posts of the day at the time they went or will go out, earliest first */
+            posts: components["schemas"]["PublicationResponse"][] | null;
+            /**
+             * Format: date-time
+             * @description Local midnight, in UTC
+             */
+            starts_at: string;
+        };
+        TodayFailed: {
+            /** @description Failed posts nobody dismissed, newest first */
+            posts: components["schemas"]["PublicationResponse"][] | null;
+            /** Format: int64 */
+            total: number;
+        };
+        TodayNote: {
+            /** Format: date-time */
+            created_at: string;
+            id: string;
+            /** Format: date */
+            planned_date?: string;
+            text: string;
+        };
+        TodayWaiting: {
+            /** @description The most valuable first, then the oldest */
+            items: components["schemas"]["EngagementItem"][] | null;
+            /** Format: int64 */
+            total: number;
+        };
+        TodayWeek: {
+            answered?: components["schemas"]["TodayCount"];
+            best?: components["schemas"]["TodayBestPost"];
+            /** @description Times posts were seen. Omitted when nothing was measured. */
+            reached?: components["schemas"]["TodayCount"];
+            sent: components["schemas"]["TodayCount"];
         };
         ToggleImageEditorDesignFavoriteOutputBody: {
             /**
@@ -49352,6 +49460,56 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-today": {
+        parameters: {
+            query: {
+                /** @description Workspace ID */
+                workspace_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Today"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

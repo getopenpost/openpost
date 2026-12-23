@@ -265,6 +265,19 @@ export function focusRow(id: string) {
 	row?.scrollIntoView({ block: 'nearest' });
 }
 
+/**
+ * Keyboard focus for a row an undo brings back. A list that was read again in between has let
+ * the row go, so it takes the focus once it returns, unless the person moved on.
+ */
+export async function focusReturningRow(id: string, returned: Promise<unknown>) {
+	await tick();
+	focusRow(id);
+	const left = document.activeElement;
+	await returned;
+	await tick();
+	if (document.activeElement === left || document.activeElement === document.body) focusRow(id);
+}
+
 export function focusReply() {
 	document.querySelector<HTMLTextAreaElement>('[data-inbox-reply]')?.focus();
 }

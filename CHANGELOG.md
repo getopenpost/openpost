@@ -4,6 +4,30 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.30.0] - 2026-12-23
+
+### Added
+
+- Close Write with AI while it works. When posts, ideas or AI images take longer than 20 seconds, OpenPost tells you when they are ready, with a link back. Choose in-app or email under "AI work finished" in your notification settings.
+
+### Fixed
+
+- The Write with AI button in the corner goes away once you pick a post.
+- Brainstorm and Find topic ideas keep every good idea when a web page will not open or the web search fails. Before, one bad page threw away the whole list.
+- When no ideas are found, Brainstorm says so in one sentence instead of talking about a post.
+- Plan my week no longer blocks Discord posts that mention nobody when the bot is not allowed to mention people.
+- Plan my week and Schedule name settings and networks properly, and say a shared problem once for all networks it affects.
+- A draft without text or media can no longer be scheduled.
+- A draft from Write with AI is named after its own words, and your accounts follow the shared text again. Editing the post changes every account that uses the same words.
+- **Build draft with AI** in an automation no longer fails on very long text, such as big release notes. It reads the start and keeps the link at the end.
+
+### Changed
+
+- **Repurpose** on a post in Analytics opens Write with AI with that post as the idea. No draft is created until you pick one of the posts it writes.
+- Brainstorm and Find topic ideas answer in about ten seconds. Ideas from your own work come first, then news that fits you.
+- Write with AI finishes in seconds instead of close to two minutes. It gives you four different posts, such as a one-liner, a lesson and a question, instead of four wordings of one.
+- AI sounds more like you from the first try. Until you add examples to your voice, it learns from posts you already published yourself.
+
 ## [9.29.0] - 2026-12-23
 
 ### Added

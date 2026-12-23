@@ -15,17 +15,22 @@ import (
 )
 
 // scriptedModel answers the web search from replies, in order, and the request
-// for the person's own ideas with own.
+// for the person's own ideas with own. With slowNews the search never answers.
 type scriptedModel struct {
 	own      string
 	replies  []string
+	slowNews bool
 	lock     sync.Mutex
 	requests []ai.GenerateRequest
 }
 
 func (*scriptedModel) SupportsWebSearch() bool { return true }
 
-func (model *scriptedModel) Generate(_ context.Context, request ai.GenerateRequest) (ai.GenerateResult, error) {
+func (model *scriptedModel) Generate(ctx context.Context, request ai.GenerateRequest) (ai.GenerateResult, error) {
+	if request.WebSearch.Enabled && model.slowNews {
+		<-ctx.Done()
+		return ai.GenerateResult{}, ctx.Err()
+	}
 	model.lock.Lock()
 	defer model.lock.Unlock()
 	if !request.WebSearch.Enabled {
@@ -82,9 +87,9 @@ func discover(t *testing.T, model *scriptedModel, web pages) (Result, error) {
 	t.Helper()
 	service, err := New(model, Config{Model: "test", SourceLoader: web})
 	require.NoError(t, err)
-	service.pageTimeout = 50 * time.Millisecond
+	service.pageTimeout, service.newsTimeout = 50*time.Millisecond, 50*time.Millisecond
 	service.now = func() time.Time { return time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC) }
-	return service.Discover(t.Context(), Input{Voice: VoiceContext{Name: "Editor"}, Platforms: []string{"linkedin"}, Limit: 8})
+	return service.Discover(t.Context(), Input{Voice: VoiceContext{Name: "Editor"}, Platforms: []string{"linkedin", "devnull"}, Limit: 8})
 }
 
 func titles(result Result) []string {
@@ -195,4 +200,15 @@ func TestOwnIdeasComeBeforeNews(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"What I stopped doing", "Release"}, titles(result))
 	require.Equal(t, "opportunity-2", result.Opportunities[1].ID)
+}
+
+func TestASlowNewsSearchDoesNotHoldBackOwnIdeas(t *testing.T) {
+	own := fields{"title": "What I stopped doing", "why_it_fits": "Fits", "why_now": "Any day", "hook": "I stopped doing this."}
+	started := time.Now()
+
+	result, err := discover(t, &scriptedModel{own: reply(t, own), slowNews: true}, pages{})
+
+	require.NoError(t, err)
+	require.Equal(t, []string{"What I stopped doing"}, titles(result))
+	require.Less(t, time.Since(started), 5*time.Second)
 }

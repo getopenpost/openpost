@@ -16,7 +16,8 @@ const INLINE_COLOR_EFFECT_KINDS = new Map<string, number>([
 	['gpu-sepia', 10],
 	['gpu-vibrance', 11],
 	['gpu-posterize', 12],
-	['gpu-threshold', 13]
+	['gpu-threshold', 13],
+	['gpu-curves', 14]
 ]);
 
 export interface ColorBatchEffect {
@@ -25,7 +26,7 @@ export interface ColorBatchEffect {
 }
 
 export type PlannedEffectPass<T extends ColorBatchEffect = ColorBatchEffect> =
-	| { kind: 'color-batch'; effects: readonly T[] }
+	| { kind: 'color-batch'; effects: readonly T[]; curvesEffect?: T }
 	| { kind: 'single'; effect: T };
 
 export function planEffectPasses<T extends ColorBatchEffect>(
@@ -44,15 +45,21 @@ export function planEffectPasses<T extends ColorBatchEffect>(
 		}
 
 		const start = index;
+		let curvesEffect: T | undefined;
 		while (
 			index < effects.length &&
 			index - start < MAX_INLINE_COLOR_EFFECTS &&
 			INLINE_COLOR_EFFECT_KINDS.has(effects[index]!.effectId)
 		) {
+			const candidate = effects[index]!;
+			if (candidate.effectId === 'gpu-curves') {
+				if (curvesEffect) break;
+				curvesEffect = candidate;
+			}
 			index++;
 		}
 		const batch = effects.slice(start, index);
-		if (batch.length > 1) passes.push({ kind: 'color-batch', effects: batch });
+		if (batch.length > 1) passes.push({ kind: 'color-batch', effects: batch, curvesEffect });
 		else passes.push({ kind: 'single', effect: batch[0]! });
 	}
 	return passes;
@@ -136,10 +143,16 @@ function operationValues(effectId: string, values: GpuUniformValues): readonly n
 }
 
 export const COLOR_BATCH_FRAGMENT_SOURCE = /* glsl */ `
+uniform sampler2D uDataTex;
 uniform int uOpCount;
 uniform int uKinds[${MAX_INLINE_COLOR_EFFECTS}];
 uniform vec4 uValues0[${MAX_INLINE_COLOR_EFFECTS}];
 uniform vec4 uValues1[${MAX_INLINE_COLOR_EFFECTS}];
+
+vec3 sampleBatchCurveLut(float value) {
+  float u = (clamp(value, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
+  return texture(uDataTex, vec2(u, 0.5)).rgb;
+}
 
 vec4 colorBatchFragment(vec2 vUv) {
   vec4 sampled = texture(uInputTex, vUv);
@@ -196,6 +209,12 @@ vec4 colorBatchFragment(vec2 vUv) {
       color = floor(color * levels) / (levels - 1.0);
     } else if (kind == 13) {
       color = vec3(luminance(color) > values0.x ? 1.0 : 0.0);
+    } else if (kind == 14) {
+      color = vec3(
+        sampleBatchCurveLut(color.r).r,
+        sampleBatchCurveLut(color.g).g,
+        sampleBatchCurveLut(color.b).b
+      );
     }
     color = round(clamp(color, vec3(0.0), vec3(1.0)) * 255.0) / 255.0;
   }

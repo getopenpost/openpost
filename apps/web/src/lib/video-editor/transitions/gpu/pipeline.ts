@@ -346,6 +346,8 @@ export class TransitionPipeline {
 		direction?: string,
 		properties?: Record<string, unknown>
 	): OffscreenCanvas | null {
+		// Destroyed, for example after the graphics device was lost: the caller draws without it.
+		if (!this.initialized) return null;
 		if (!this.ensureTransitionPipeline(transitionId)) return null;
 		if (width < 2 || height < 2) return null;
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { onDestroy, untrack } from 'svelte';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
@@ -385,9 +386,11 @@
 		: 'mt-2 rounded-lg border border-[var(--video-editor-border)] p-2'}"
 >
 	<div
-		class={compact
-			? 'flex w-20 shrink-0 flex-col gap-1'
-			: 'mb-2 grid grid-cols-4 items-center gap-1'}
+		class={[
+			'segments [--thumb-fill:var(--video-editor-selection)] [--thumb-shadow:none]',
+			compact ? 'flex w-20 shrink-0 flex-col gap-1' : 'mb-2 grid grid-cols-4 items-center gap-1'
+		]}
+		{@attach segments}
 	>
 		<span class="sr-only">
 			{m.video_editor_curves_channel()}
@@ -395,7 +398,7 @@
 		{#each CURVE_CHANNELS as channel (channel)}
 			<button
 				type="button"
-				class={`${compact ? 'h-7 w-full truncate px-2 text-start text-xs' : 'min-h-11 min-w-11 px-2 text-xs'} rounded font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--video-editor-focus)] ${activeChannel === channel ? 'bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]' : 'text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)]'}`}
+				class={`${compact ? 'h-7 w-full truncate px-2 text-start text-xs' : 'min-h-11 min-w-11 px-2 text-xs'} rounded font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--video-editor-focus)] ${activeChannel === channel ? 'text-[var(--video-editor-selection-text)]' : 'text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)]'}`}
 				disabled={!gpuEffect.enabled || drag !== null}
 				aria-label={channelLabels[channel]}
 				title={channelLabels[channel]}

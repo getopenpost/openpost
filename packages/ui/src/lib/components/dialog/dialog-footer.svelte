@@ -6,6 +6,7 @@
 	import { getUiMessages } from '../../messages.js';
 	const m = getUiMessages();
 
+	/** Laid out like the panel footer: Cancel first, the main action last, sharing the row on phones. */
 	let {
 		ref = $bindable(null),
 		class: className,
@@ -20,7 +21,7 @@
 <div
 	bind:this={ref}
 	data-slot="dialog-footer"
-	class={cn('flex flex-col-reverse gap-2 gap-2 sm:flex-row sm:justify-end', className)}
+	class={cn('flex flex-wrap items-center justify-end gap-2 max-sm:*:data-[slot=button]:flex-1', className)}
 	{...restProps}
 >
 	{@render children?.()}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
@@ -285,13 +286,14 @@
 
 		<div class="flex min-h-0 flex-1 flex-col sm:flex-row">
 			<nav
-				class="flex shrink-0 gap-1 overflow-x-auto border-b border-border p-2 sm:w-44 sm:flex-col sm:border-e sm:border-b-0"
+				class="segments flex shrink-0 gap-1 overflow-x-auto border-b border-border p-2 [--thumb-fill:var(--selection)] [--thumb-shadow:none] sm:w-44 sm:flex-col sm:border-e sm:border-b-0"
+				{@attach segments}
 				aria-label={m.video_editor_settings_sections()}
 			>
 				{#each sections as item (item.id)}
 					<button
 						type="button"
-						class="flex min-h-8 shrink-0 items-center gap-2 rounded-md px-3 text-start text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring data-[active=true]:bg-selection data-[active=true]:text-selection-foreground [@media(pointer:coarse)]:min-h-11"
+						class="flex min-h-8 shrink-0 items-center gap-2 rounded-md px-3 text-start text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring data-[active=true]:text-selection-foreground data-[active=true]:hover:bg-transparent [@media(pointer:coarse)]:min-h-11"
 						data-active={section === item.id}
 						aria-current={section === item.id ? 'page' : undefined}
 						data-cuelume-toggle="select"

@@ -10,6 +10,7 @@
 		type PreviewScheme
 	} from '@openpost/social-preview';
 	import { Button } from '@openpost/ui/components/button';
+	import FilterSwitch from '#lib/components/filter-switch.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { previewLabels } from '#lib/preview-labels.ts';
 	import { channelName } from '#lib/preview-window.ts';
@@ -77,27 +78,25 @@
 	>
 		<strong class="text-sm">{pageTitle}</strong>
 		<div class="flex flex-wrap items-center gap-3">
-			<div class="flex flex-wrap gap-1" role="group" aria-label={m.preview_width()}>
-				{#each [null, 320, 390, 768, 1200] as width (width)}
-					<Button
-						variant={previewWidth === width ? 'secondary' : 'ghost'}
-						size="sm"
-						aria-pressed={previewWidth === width}
-						onclick={() => (previewWidth = width)}
-						>{width === null ? m.preview_fit() : `${width}px`}</Button
-					>
-				{/each}
-			</div>
-			<div class="flex gap-1" role="group" aria-label={m.common_appearance()}>
-				{#each [{ value: 'system', label: m.sidebar_appearance_system() }, { value: 'light', label: m.sidebar_appearance_light() }, { value: 'dark', label: m.common_dark() }] as option (option.value)}
-					<Button
-						variant={scheme === option.value ? 'secondary' : 'ghost'}
-						size="sm"
-						aria-pressed={scheme === option.value}
-						onclick={() => (scheme = option.value as PreviewScheme)}>{option.label}</Button
-					>
-				{/each}
-			</div>
+			<FilterSwitch
+				label={m.preview_width()}
+				value={String(previewWidth ?? 'fit')}
+				options={[
+					{ value: 'fit', label: m.preview_fit() },
+					...[320, 390, 768, 1200].map((width) => ({ value: String(width), label: `${width}px` }))
+				]}
+				onchange={(value) => (previewWidth = value === 'fit' ? null : Number(value))}
+			/>
+			<FilterSwitch
+				label={m.common_appearance()}
+				value={scheme}
+				options={[
+					{ value: 'system', label: m.sidebar_appearance_system() },
+					{ value: 'light', label: m.sidebar_appearance_light() },
+					{ value: 'dark', label: m.common_dark() }
+				] as const}
+				onchange={(value) => (scheme = value)}
+			/>
 		</div>
 	</div>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users can focus this scroll region to pan a preview wider than the window.) -->

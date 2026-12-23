@@ -3,6 +3,7 @@
 	ships with the editor; every other gallery loads when it is first opened.
 -->
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { inspectorView } from '#lib/video-editor/inspector/inspector-view.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
@@ -313,7 +314,8 @@
 				</div>
 			{/if}
 			<div
-				class="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--video-editor-border)] p-1 lg:hidden"
+				class="segments flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--video-editor-border)] p-1 [--thumb-fill:var(--navigation-active)] [--thumb-shadow:none] lg:hidden"
+				{@attach segments}
 				aria-label={m.video_editor_assets()}
 				aria-orientation="horizontal"
 				role="tablist"
@@ -322,7 +324,7 @@
 					<button
 						type="button"
 						class:active={activeGroup === option.value}
-						class="relative flex min-h-8 shrink-0 items-center gap-1.5 rounded px-2 text-xs text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:bg-navigation-active [&.active]:text-navigation-active-foreground [@media(pointer:coarse)]:min-h-11"
+						class="relative flex min-h-8 shrink-0 items-center gap-1.5 rounded px-2 text-xs text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:text-navigation-active-foreground [@media(pointer:coarse)]:min-h-11"
 						data-left-panel-tab={option.value}
 						data-tab-orientation="horizontal"
 						role="tab"

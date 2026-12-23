@@ -1113,6 +1113,8 @@ svg[data-mirror-rtl]:dir(rtl) {
 
   &::before {
     position: absolute;
+    /* Under the labels, whether or not the options are positioned. */
+    z-index: -1;
     top: 0;
     left: 0;
     width: var(--thumb-width);
@@ -1120,9 +1122,9 @@ svg[data-mirror-rtl]:dir(rtl) {
     /* Visible in forced colors, which drop the fill. */
     border: 1px solid transparent;
     border-radius: var(--thumb-radius);
-    background: var(--background);
+    background: var(--thumb-fill, var(--background));
     background-clip: border-box;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
+    box-shadow: var(--thumb-shadow, 0 1px 2px rgb(0 0 0 / 10%));
     content: "";
     opacity: 0;
     translate: var(--thumb-x) var(--thumb-y);
@@ -1131,7 +1133,7 @@ svg[data-mirror-rtl]:dir(rtl) {
   /* On paper the thumb is the page showing through. After dark it has to be the lighter one. */
   @variant dark {
     &::before {
-      background: color-mix(in oklch, var(--foreground) 14%, var(--muted));
+      background: var(--thumb-fill, color-mix(in oklch, var(--foreground) 14%, var(--muted)));
     }
   }
 
@@ -1143,6 +1145,7 @@ svg[data-mirror-rtl]:dir(rtl) {
     transition:
       translate 220ms cubic-bezier(0.16, 1, 0.3, 1),
       width 220ms cubic-bezier(0.16, 1, 0.3, 1),
+      height 220ms cubic-bezier(0.16, 1, 0.3, 1),
       opacity 120ms;
   }
 
@@ -1296,6 +1299,27 @@ textarea[data-fabric="textarea"] {
   [data-theme-tabs="pill"] [data-slot="tabs-list"],
   [data-theme-tabs="pill"] [data-slot="tabs-trigger"] {
     border-radius: var(--theme-radius-pill);
+  }
+
+  /* The mark is one thumb that moves between the tabs, not a fill on each of them. */
+  :is([data-theme-tabs="pill"], [data-theme-tabs="segmented"]) [data-slot="tabs-list"] {
+    --thumb-fill: var(--card);
+
+    @variant dark {
+      --thumb-fill: color-mix(in oklch, var(--foreground) 14%, var(--muted));
+    }
+  }
+
+  :is([data-theme-tabs="pill"], [data-theme-tabs="segmented"])
+    [data-slot="tabs-list"]
+    > [data-slot="tabs-trigger"][data-state="active"] {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  [data-theme-tabs="underline"] [data-slot="tabs-list"]::before {
+    display: none;
   }
 
   [data-theme-tabs="segmented"] [data-slot="tabs-list"] {

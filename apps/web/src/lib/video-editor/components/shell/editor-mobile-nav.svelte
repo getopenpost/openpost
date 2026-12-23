@@ -1,5 +1,6 @@
 <!-- Phone pane switcher for the Edit workspace, hidden from the lg breakpoint. -->
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		ProtectedIcon,
@@ -19,11 +20,12 @@
 		{ group: 'effects', icon: 'editor-effects', label: m.common_effects }
 	];
 	const buttonClass =
-		'flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded px-1 text-[10px] text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:bg-navigation-active [&.active]:text-navigation-active-foreground';
+		'flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded px-1 text-[10px] text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:text-navigation-active-foreground';
 </script>
 
 <nav
-	class="relative z-30 flex shrink-0 items-stretch gap-0.5 border-t border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-1 pt-1 lg:hidden"
+	{@attach segments}
+	class="segments z-30 flex shrink-0 items-stretch gap-0.5 border-t border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-1 pt-1 [--thumb-fill:var(--navigation-active)] [--thumb-shadow:none] lg:hidden"
 	aria-label={m.video_editor_mobile_panels()}
 >
 	{#each groups as entry (entry.group)}

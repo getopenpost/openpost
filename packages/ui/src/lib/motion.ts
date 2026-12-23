@@ -8,6 +8,20 @@ export function reducedMotion(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+let byKeyboard = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("keydown", () => (byKeyboard = true), { capture: true, passive: true });
+  window.addEventListener("pointerdown", () => (byKeyboard = false), {
+    capture: true,
+    passive: true,
+  });
+}
+
+/** A selection made from the keyboard, or under reduced motion, lands at once. */
+function instant(): boolean {
+  return byKeyboard || reducedMotion();
+}
+
 /**
  * For `animate:` in lists whose items change size. Svelte's own `flip` scales an item to its old
  * size, which stretches the words in it. This one only moves it, and stays still when it did not move.
@@ -27,7 +41,9 @@ export function shift(
 }
 
 /** The selected item of a tab strip, route nav or segmented control. */
-const SELECTED = ':is([data-state="active"], [aria-current="page"], [aria-pressed="true"])';
+const SELECTED =
+  ':is([data-state="active"], [aria-current="page"], [aria-pressed="true"], [aria-selected="true"])';
+const STATES = ["data-state", "aria-current", "aria-pressed", "aria-selected", "aria-checked"];
 
 export interface GlideOptions {
   /** The part of an item that marks the selection. */
@@ -85,7 +101,7 @@ export function glide({
         { duration, easing: EASE_OUT, pseudoElement: indicator },
       );
     };
-    const allowed = () => !reducedMotion() && (!within || Boolean(list.closest(within)));
+    const allowed = () => !instant() && (!within || Boolean(list.closest(within)));
     const opening = requestAnimationFrame(() => {
       const before = name ? lastMark.get(name) : undefined;
       if (selected) {
@@ -119,7 +135,7 @@ export function glide({
     };
     const observer = new MutationObserver(follow);
     observer.observe(list, {
-      attributeFilter: ["data-state", "aria-current", "aria-pressed"],
+      attributeFilter: STATES,
       childList: true,
       subtree: true,
     });
@@ -149,7 +165,7 @@ export function shakeInvalid(form: HTMLElement): void {
 }
 
 const CHOSEN =
-  ':is([aria-pressed="true"], [aria-current="page"], [data-state="active"], label:has([data-state="checked"]))';
+  ':is([aria-pressed="true"], [aria-current="page"], [aria-selected="true"], [aria-checked="true"], [data-state="active"], label:has([data-state="checked"]))';
 
 /** Where the thumb of a named track last stood, and when that track left the page. */
 const lastStood = new Map<
@@ -162,13 +178,13 @@ const lastStood = new Map<
  * `segments` class; the options themselves stay transparent. The thumb is a CSS transition, so a
  * second press redirects it mid-way. A control that every page of a set draws again, such as List,
  * Grid and Calendar, takes a shared `data-segments` name: its thumb then glides on from the page
- * before.
+ * before. `--thumb-fill` and `--thumb-shadow` dress the thumb for surfaces with their own colours.
  */
 export const segments: Attachment<HTMLElement> = (track) => {
   let ready = 0;
   const name = track.dataset.segments;
   const before = name ? lastStood.get(name) : undefined;
-  if (before && before.track !== track && performance.now() - before.left < 500) {
+  if (before && before.track !== track && performance.now() - before.left < 500 && !instant()) {
     for (const [property, value] of before.thumb) track.style.setProperty(property, value);
     track.setAttribute("data-chosen", "");
     // Drawn once where it stood, so the first placement is a move.
@@ -179,6 +195,8 @@ export const segments: Attachment<HTMLElement> = (track) => {
     const option = track.querySelector<HTMLElement>(CHOSEN);
     track.toggleAttribute("data-chosen", Boolean(option));
     if (!option) return;
+    const jump = instant() && track.hasAttribute("data-ready");
+    if (jump) track.removeAttribute("data-ready");
     const thumb: [string, string][] = [
       ["--thumb-x", `${option.offsetLeft}px`],
       ["--thumb-y", `${option.offsetTop}px`],
@@ -188,11 +206,16 @@ export const segments: Attachment<HTMLElement> = (track) => {
       ["--thumb-radius", getComputedStyle(option).borderRadius],
     ];
     for (const [property, value] of thumb) track.style.setProperty(property, value);
+    if (jump) {
+      // Drawn once in its new place, so there is no way there to play.
+      void track.offsetWidth;
+      track.setAttribute("data-ready", "");
+    }
     if (name) lastStood.set(name, { track, thumb, left: Infinity });
   };
   const changes = new MutationObserver(place);
   changes.observe(track, {
-    attributeFilter: ["data-state", "aria-current", "aria-pressed"],
+    attributeFilter: STATES,
     childList: true,
     subtree: true,
   });

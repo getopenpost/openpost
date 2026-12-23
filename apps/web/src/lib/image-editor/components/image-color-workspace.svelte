@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import EditorColorWheel from '#lib/components/editor-color-wheel.svelte';
 	import EditorColorCurves from '#lib/components/editor-color-curves.svelte';
@@ -315,15 +316,19 @@
 	>
 		<div class="space-y-1.5">
 			<div
-				class="grid grid-cols-2 overflow-hidden rounded-md border"
+				class="segments grid grid-cols-2 rounded-md bg-muted p-0.5"
+				{@attach segments}
 				role="group"
 				aria-label={m.image_editor_color()}
 			>
 				<Button
 					type="button"
-					variant={scope === 'layer' ? 'secondary' : 'ghost'}
+					variant="ghost"
 					size="sm"
-					class="h-8 rounded-none text-xs font-medium [@media(pointer:coarse)]:h-11"
+					class={[
+						'h-7 text-xs [@media(pointer:coarse)]:h-11',
+						scope === 'layer' ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'
+					]}
 					aria-pressed={scope === 'layer'}
 					onclick={() => setScope('layer')}
 				>
@@ -331,9 +336,12 @@
 				</Button>
 				<Button
 					type="button"
-					variant={scope === 'page' ? 'secondary' : 'ghost'}
+					variant="ghost"
 					size="sm"
-					class="h-8 rounded-none border-s text-xs font-medium [@media(pointer:coarse)]:h-11"
+					class={[
+						'h-7 text-xs [@media(pointer:coarse)]:h-11',
+						scope === 'page' ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'
+					]}
 					aria-pressed={scope === 'page'}
 					onclick={() => setScope('page')}
 				>

@@ -4963,7 +4963,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/post-builder/shorten": {
+    "/post-builder/rewrite": {
         parameters: {
             query?: never;
             header?: never;
@@ -4973,10 +4973,27 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Shorten post text to fit a character limit
-         * @description Returns lightly edited copy that fits the limit, or truncated copy when meaning cannot be kept. It does not save anything.
+         * Rewrite selected post text
+         * @description Returns up to three replacements for the selected text, in the Workspace's voice. Links, mentions and hashtags are kept, and nothing is saved.
          */
-        post: operations["shorten-post"];
+        post: operations["rewrite-post-text"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/post-builder/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check which writing help is available */
+        get: operations["get-post-builder-status"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -14974,6 +14991,16 @@ export interface components {
             status: string;
             token?: string;
         };
+        PostBuilderStatusOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PostBuilderStatusOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Whether this server can rewrite selected text */
+            rewrite: boolean;
+        };
         PostImportOverviewResponse: {
             /**
              * Format: uri
@@ -17622,6 +17649,64 @@ export interface components {
             readonly $schema?: string;
             revoked: boolean;
         };
+        RewriteLimitDTO: {
+            /**
+             * Format: int64
+             * @description Characters it accepts for the whole post
+             */
+            max_characters: number;
+            /** @description Network that counts the text */
+            platform: string;
+        };
+        RewritePostTextInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/RewritePostTextInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Post text after the selection */
+            after?: string;
+            /** @description Post text before the selection */
+            before?: string;
+            /** @description One line from the author. Required for instruction and not allowed otherwise. */
+            instruction?: string;
+            /**
+             * @description What to do with the selected text. instruction follows the instruction field; fit shortens until the whole post is inside every limit.
+             * @enum {string}
+             */
+            intent: "shorter" | "clearer" | "punchier" | "spelling" | "instruction" | "fit";
+            /** @description Networks this text goes to. Required for fit. */
+            limits?: components["schemas"]["RewriteLimitDTO"][] | null;
+            /** @description Selected mentions whose text must survive exactly. Links, handles and hashtags are found in the text. */
+            mentions?: string[] | null;
+            /** @description Text to replace */
+            selection: string;
+            /** @description Accounts this text goes to. One voice shared by all of them is used; otherwise the Workspace default. */
+            social_account_ids?: string[] | null;
+            /** @description Voice chosen for this post */
+            voice_profile_id?: string;
+            /** @description Workspace ID */
+            workspace_id: string;
+        };
+        RewriteResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/RewriteResult.json
+             */
+            readonly $schema?: string;
+            /** @description Model that wrote the versions */
+            model: string;
+            /** @description Up to three versions, best first. Empty when the selected text needs no change. */
+            versions: components["schemas"]["RewriteVersion"][];
+        };
+        RewriteVersion: {
+            /** @description Whether the whole post is inside every limit with this version in place */
+            fits: boolean;
+            /** @description Replacement for the selected text */
+            text: string;
+        };
         RollbackThemeInputBody: {
             /**
              * Format: uri
@@ -18373,36 +18458,6 @@ export interface components {
             manual_entry_key: string;
             otpauth_url: string;
             qr_code_data_url: string;
-        };
-        ShortenPostInputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/ShortenPostInputBody.json
-             */
-            readonly $schema?: string;
-            /**
-             * Format: int64
-             * @description Character limit the text must fit
-             */
-            max_characters: number;
-            /** @description Destination platform that counts the text */
-            platform: string;
-            /** @description Post text to shorten */
-            text: string;
-            /** @description Workspace ID */
-            workspace_id: string;
-        };
-        ShortenResult: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/ShortenResult.json
-             */
-            readonly $schema?: string;
-            model: string;
-            text: string;
-            truncated: boolean;
         };
         SignMediaUploadPartsInputBody: {
             /**
@@ -40686,7 +40741,7 @@ export interface operations {
             };
         };
     };
-    "shorten-post": {
+    "rewrite-post-text": {
         parameters: {
             query?: never;
             header?: never;
@@ -40695,7 +40750,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ShortenPostInputBody"];
+                "application/json": components["schemas"]["RewritePostTextInputBody"];
             };
         };
         responses: {
@@ -40705,7 +40760,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ShortenResult"];
+                    "application/json": components["schemas"]["RewriteResult"];
                 };
             };
             /** @description Bad Request */
@@ -40764,6 +40819,44 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-post-builder-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostBuilderStatusOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

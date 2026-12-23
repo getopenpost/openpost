@@ -18,17 +18,19 @@
 		/** The text that is sent, with shortened links in place. */
 		content: string;
 		limits: PlatformLimit[];
-		shortening?: boolean;
-		onShorten?: (limit: PlatformLimit) => void;
+		/** Shortens the text where it stands until every network takes it. */
+		onShorten?: () => void;
 		/** Moves the text that does not fit into a new post below. */
 		onContinue?: () => void;
 	}
 
-	let { content, limits, shortening = false, onShorten, onContinue }: Props = $props();
+	let { content, limits, onShorten, onContinue }: Props = $props();
 	const CLOSE = 0.8;
 	const CIRCUMFERENCE = 50.27;
 
 	let open = $state(false);
+	/** The text takes the focus next, so the counter must not take it back. */
+	let leaving = false;
 	const rows = $derived(
 		limits.map((limit) => {
 			const count = platformTextLength(limit.key, content);
@@ -101,6 +103,10 @@
 			class="w-64 p-3"
 			aria-label={m.compose_character_limits()}
 			data-testid="composer-limits"
+			onCloseAutoFocus={(event) => {
+				if (leaving) event.preventDefault();
+				leaving = false;
+			}}
 		>
 			<ul class="space-y-2 text-sm">
 				{#each rows as row (`${row.key}:${row.limit}`)}
@@ -148,12 +154,14 @@
 							variant="ghost"
 							size="sm"
 							class="w-full"
-							disabled={shortening}
-							aria-busy={shortening}
-							onclick={() => onShorten(exceeded[0])}
+							onclick={() => {
+								leaving = true;
+								open = false;
+								onShorten();
+							}}
 						>
 							<ThemeIcon role="sparkles" class="size-3.5" />
-							{shortening ? m.compose_shortening() : m.compose_shorten_with_ai()}
+							{m.compose_shorten_with_ai()}
 						</Button>
 					{/if}
 				</div>

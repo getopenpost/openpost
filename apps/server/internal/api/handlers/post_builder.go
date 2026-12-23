@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,17 +46,34 @@ type GeneratePostOutput struct {
 	}
 }
 
-type ShortenPostInput struct {
+type PostBuilderStatusOutput struct {
 	Body struct {
-		WorkspaceID   string `json:"workspace_id" required:"true" doc:"Workspace ID"`
-		Text          string `json:"text" required:"true" minLength:"1" maxLength:"12000" doc:"Post text to shorten"`
-		Platform      string `json:"platform" required:"true" minLength:"1" maxLength:"64" doc:"Destination platform that counts the text"`
-		MaxCharacters int    `json:"max_characters" required:"true" minimum:"1" maximum:"100000" doc:"Character limit the text must fit"`
+		Rewrite bool `json:"rewrite" doc:"Whether this server can rewrite selected text"`
 	}
 }
 
-type ShortenPostOutput struct {
-	Body postgeneration.ShortenResult
+type RewritePostTextInput struct {
+	Body struct {
+		WorkspaceID      string            `json:"workspace_id" required:"true" minLength:"1" doc:"Workspace ID"`
+		Intent           string            `json:"intent" required:"true" enum:"shorter,clearer,punchier,spelling,instruction,fit" doc:"What to do with the selected text. instruction follows the instruction field; fit shortens until the whole post is inside every limit."`
+		Instruction      string            `json:"instruction,omitempty" maxLength:"300" doc:"One line from the author. Required for instruction and not allowed otherwise."`
+		Before           string            `json:"before,omitempty" maxLength:"12000" doc:"Post text before the selection"`
+		Selection        string            `json:"selection" required:"true" minLength:"1" maxLength:"12000" doc:"Text to replace"`
+		After            string            `json:"after,omitempty" maxLength:"12000" doc:"Post text after the selection"`
+		Mentions         []string          `json:"mentions,omitempty" maxItems:"50" doc:"Selected mentions whose text must survive exactly. Links, handles and hashtags are found in the text."`
+		Limits           []RewriteLimitDTO `json:"limits,omitempty" maxItems:"12" doc:"Networks this text goes to. Required for fit."`
+		SocialAccountIDs []string          `json:"social_account_ids,omitempty" maxItems:"100" uniqueItems:"true" doc:"Accounts this text goes to. One voice shared by all of them is used; otherwise the Workspace default."`
+		VoiceProfileID   string            `json:"voice_profile_id,omitempty" doc:"Voice chosen for this post"`
+	}
+}
+
+type RewriteLimitDTO struct {
+	Platform      string `json:"platform" minLength:"1" maxLength:"64" doc:"Network that counts the text"`
+	MaxCharacters int    `json:"max_characters" minimum:"1" maximum:"100000" doc:"Characters it accepts for the whole post"`
+}
+
+type RewritePostTextOutput struct {
+	Body postgeneration.RewriteResult
 }
 
 type SuggestScratchpadDraftInput struct {
@@ -94,15 +112,24 @@ func (h *PostBuilderHandler) RegisterRoutes(api huma.API) {
 		Errors:      []int{400, 403, 429, 502, 503},
 	}, h.generate)
 	huma.Register(api, huma.Operation{
-		OperationID: "shorten-post",
-		Method:      http.MethodPost,
-		Path:        "/post-builder/shorten",
-		Summary:     "Shorten post text to fit a character limit",
-		Description: "Returns lightly edited copy that fits the limit, or truncated copy when meaning cannot be kept. It does not save anything.",
+		OperationID: "get-post-builder-status",
+		Method:      http.MethodGet,
+		Path:        "/post-builder/status",
+		Summary:     "Check which writing help is available",
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 429, 502, 503},
-	}, h.shorten)
+		Errors:      []int{401},
+	}, h.status)
+	huma.Register(api, huma.Operation{
+		OperationID: "rewrite-post-text",
+		Method:      http.MethodPost,
+		Path:        "/post-builder/rewrite",
+		Summary:     "Rewrite selected post text",
+		Description: "Returns up to three replacements for the selected text, in the Workspace's voice. Links, mentions and hashtags are kept, and nothing is saved.",
+		Tags:        []string{tagPublications},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
+		Errors:      []int{400, 403, 422, 429, 502, 503},
+	}, h.rewrite)
 	huma.Register(api, huma.Operation{
 		OperationID: "suggest-scratchpad-draft",
 		Method:      http.MethodPost,
@@ -225,31 +252,81 @@ func (h *PostBuilderHandler) assignVoices(ctx context.Context, workspaceID strin
 	}
 }
 
-func (h *PostBuilderHandler) shorten(ctx context.Context, input *ShortenPostInput) (*ShortenPostOutput, error) {
+func (h *PostBuilderHandler) status(context.Context, *struct{}) (*PostBuilderStatusOutput, error) {
+	output := &PostBuilderStatusOutput{}
+	output.Body.Rewrite = h.db != nil && h.builder != nil
+	return output, nil
+}
+
+func (h *PostBuilderHandler) rewrite(ctx context.Context, input *RewritePostTextInput) (*RewritePostTextOutput, error) {
 	if h.db == nil {
 		return nil, huma.Error503ServiceUnavailable("post builder is unavailable")
 	}
-	workspaceID := strings.TrimSpace(input.Body.WorkspaceID)
+	body := input.Body
+	workspaceID := strings.TrimSpace(body.WorkspaceID)
 	userID := middleware.GetUserID(ctx)
 	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
 	if h.builder == nil {
-		return nil, huma.Error503ServiceUnavailable("AI post building is not configured")
+		return nil, huma.Error503ServiceUnavailable("AI writing help is not set up on this server")
 	}
 	if !h.limiter.Allow("post-builder:"+userID, postBuilderRequestsPerMinute, time.Minute) {
-		return nil, huma.Error429TooManyRequests("AI post building limit reached; try again in one minute")
+		return nil, huma.Error429TooManyRequests("Too many rewrites in a row. Try again in a minute.")
 	}
-	result, err := h.builder.Shorten(ctx, postgeneration.ShortenInput{
-		Text:          input.Body.Text,
-		Platform:      input.Body.Platform,
-		MaxCharacters: input.Body.MaxCharacters,
+	limits := make([]postgeneration.TextLimit, 0, len(body.Limits))
+	for _, limit := range body.Limits {
+		limits = append(limits, postgeneration.TextLimit{Platform: limit.Platform, MaxCharacters: limit.MaxCharacters})
+	}
+	result, err := h.builder.Rewrite(ctx, postgeneration.RewriteInput{
+		WorkspaceID: workspaceID, UserID: userID,
+		Intent: postgeneration.RewriteIntent(body.Intent), Instruction: body.Instruction,
+		Before: body.Before, Selection: body.Selection, After: body.After,
+		Keep: body.Mentions, Limits: limits,
+		Voice: h.rewriteVoice(ctx, workspaceID, body.VoiceProfileID, body.SocialAccountIDs),
 	})
 	if err != nil {
-		log.Printf("AI post shortening failed for workspace %s (%T)", workspaceID, err)
-		return nil, postBuilderError(err)
+		log.Printf("AI rewrite failed for workspace %s (%T)", workspaceID, err)
+		return nil, rewriteError(err)
 	}
-	return &ShortenPostOutput{Body: result}, nil
+	return &RewritePostTextOutput{Body: result}, nil
+}
+
+// rewriteVoice picks the one voice the edited text is written in: the post's own choice,
+// the voice every account shares, or the Workspace default. Rewriting works without one.
+func (h *PostBuilderHandler) rewriteVoice(ctx context.Context, workspaceID, voiceID string, accountIDs []string) *postgeneration.Voice {
+	voices := voiceprofiles.New(h.db)
+	if voiceID = strings.TrimSpace(voiceID); voiceID != "" {
+		if profile, err := voices.Get(ctx, workspaceID, voiceID); err == nil {
+			return writingVoice(profile)
+		}
+	}
+	if len(accountIDs) > 0 {
+		resolved, err := voices.Resolve(ctx, voiceprofiles.ResolveInput{WorkspaceID: workspaceID, AccountIDs: accountIDs})
+		if err == nil && len(resolved) > 0 {
+			shared := resolved[0].Profile
+			if !slices.ContainsFunc(resolved, func(other voiceprofiles.EffectiveProfile) bool { return other.Profile.ID != shared.ID }) {
+				return writingVoice(shared)
+			}
+		}
+	}
+	profile, err := voices.Default(ctx, workspaceID)
+	if err != nil {
+		log.Printf("Voice resolution failed for a rewrite in workspace %s (%T)", workspaceID, err)
+		return nil
+	}
+	return writingVoice(profile)
+}
+
+func rewriteError(err error) error {
+	switch {
+	case errors.Is(err, postgeneration.ErrInvalidInput):
+		return huma.Error400BadRequest("Select fewer words.")
+	case errors.Is(err, postgeneration.ErrInvalidResponse):
+		return huma.Error422UnprocessableEntity("No version kept your links and facts.")
+	default:
+		return postBuilderError(err)
+	}
 }
 
 func (h *PostBuilderHandler) generate(ctx context.Context, input *GeneratePostInput) (*GeneratePostOutput, error) {

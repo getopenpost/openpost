@@ -31,6 +31,7 @@ func (f postBuilderFunc) Build(ctx context.Context, input postgeneration.Input) 
 type recordingPostBuilder struct {
 	built     []postgeneration.Input
 	suggested []postgeneration.SuggestInput
+	rewritten []postgeneration.RewriteInput
 }
 
 func (b *recordingPostBuilder) Build(_ context.Context, input postgeneration.Input) (postgeneration.Result, error) {
@@ -42,8 +43,9 @@ func (b *recordingPostBuilder) Build(_ context.Context, input postgeneration.Inp
 	return postgeneration.Result{SourceText: "Shipped", Renditions: renditions, Model: "test"}, nil
 }
 
-func (*recordingPostBuilder) Shorten(context.Context, postgeneration.ShortenInput) (postgeneration.ShortenResult, error) {
-	return postgeneration.ShortenResult{}, nil
+func (b *recordingPostBuilder) Rewrite(_ context.Context, input postgeneration.RewriteInput) (postgeneration.RewriteResult, error) {
+	b.rewritten = append(b.rewritten, input)
+	return postgeneration.RewriteResult{Versions: []postgeneration.RewriteVersion{{Text: "Exports are fast.", Fits: true}}, Model: "test"}, nil
 }
 
 func (b *recordingPostBuilder) Suggest(_ context.Context, input postgeneration.SuggestInput) (postgeneration.SuggestResult, error) {
@@ -142,8 +144,8 @@ type postBuilderTestServer struct {
 	db   *bun.DB
 }
 
-func (f postBuilderFunc) Shorten(context.Context, postgeneration.ShortenInput) (postgeneration.ShortenResult, error) {
-	return postgeneration.ShortenResult{}, nil
+func (f postBuilderFunc) Rewrite(context.Context, postgeneration.RewriteInput) (postgeneration.RewriteResult, error) {
+	return postgeneration.RewriteResult{}, nil
 }
 
 func (f postBuilderFunc) Suggest(context.Context, postgeneration.SuggestInput) (postgeneration.SuggestResult, error) {

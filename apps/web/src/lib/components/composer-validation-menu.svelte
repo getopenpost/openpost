@@ -15,19 +15,10 @@
 		onCheck?: () => Promise<void>;
 		class?: string;
 		onSelect?: (issue: ComposerIssue) => void;
-		onShorten?: (issue: ComposerIssue) => void | Promise<void>;
-		shorteningIssueId?: string | null;
+		onShorten?: (issue: ComposerIssue) => void;
 	}
 
-	let {
-		issues,
-		check,
-		onCheck,
-		class: className = '',
-		onSelect,
-		onShorten,
-		shorteningIssueId = null
-	}: Props = $props();
+	let { issues, check, onCheck, class: className = '', onSelect, onShorten }: Props = $props();
 	let open = $state(false);
 	let selectingIssue = $state(false);
 	const menuId = $props.id();
@@ -60,10 +51,11 @@
 		);
 	}
 
-	function selectIssue(issue: ComposerIssue) {
+	/** The post takes the focus next, so the menu must not take it back. */
+	function leaveFor(issue: ComposerIssue, action?: (issue: ComposerIssue) => void) {
 		selectingIssue = true;
 		open = false;
-		onSelect?.(issue);
+		action?.(issue);
 	}
 </script>
 
@@ -201,7 +193,7 @@
 											<button
 												type="button"
 												class={rowClass}
-												onclick={() => selectIssue(issue)}
+												onclick={() => leaveFor(issue, onSelect)}
 												aria-label={`${m.common_edit()}: ${issue.targetLabel ? `${issue.targetLabel}: ` : ''}${issue.message}`}
 											>
 												{@render issueContent()}
@@ -216,14 +208,10 @@
 													variant="secondary"
 													size="sm"
 													class="min-h-11 md:min-h-8"
-													disabled={shorteningIssueId !== null}
-													aria-busy={shorteningIssueId === issue.id}
-													onclick={() => void onShorten(issue)}
+													onclick={() => leaveFor(issue, onShorten)}
 												>
 													<ThemeIcon role="sparkles" class="size-3.5" />
-													{shorteningIssueId === issue.id
-														? m.compose_shortening()
-														: m.compose_shorten_with_ai()}
+													{m.compose_shorten_with_ai()}
 												</Button>
 											</div>
 										{/if}

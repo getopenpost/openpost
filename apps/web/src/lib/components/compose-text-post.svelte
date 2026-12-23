@@ -60,6 +60,7 @@
 		type SharedPoll
 	} from './compose/polls';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { isApplePlatform } from '#lib/shortcuts.ts';
 	import { get } from 'svelte/store';
 	import { auth } from '#lib/stores/auth.ts';
 	import { onSaveRecovery } from '#lib/save-recovery.ts';
@@ -85,6 +86,7 @@
 	import {
 		nextPostingSlotQueryOptions,
 		publicationDetailQueryOptions,
+		postBuilderStatusQueryOptions,
 		publicationReviewsQueryOptions,
 		schedulingQueryKeys
 	} from '@openpost/query-catalog';
@@ -158,7 +160,7 @@
 		normalizeVariantRecord,
 		variantRecordEquals
 	} from './compose/draft-utils';
-	import { uniquePlatformLimits } from '#lib/platform-limits.ts';
+	import { platformTextLength, uniquePlatformLimits } from '#lib/platform-limits.ts';
 	import {
 		destinationAccountLabel as accountContextLabel,
 		destinationPlatformName,
@@ -254,7 +256,9 @@
 		type ProviderReadinessPresentation
 	} from '#lib/provider-readiness.ts';
 	import { hasUnsettledPasteMediaUploads } from '#lib/composer/media-queue.ts';
-	import { ComposerTextShortening } from './compose/text-shortening.svelte';
+	import { ComposerRewrite, type RewriteSource } from './compose/rewrite/composer-rewrite.svelte';
+	import RewriteBar from './compose/rewrite/rewrite-bar.svelte';
+	import { postBuilderQueryAPI } from '#lib/query/post-builder.ts';
 	import { ComposerLinkTracking } from './compose/link-tracking.svelte';
 	import TrackedLinksButton from './compose/tracked-links-button.svelte';
 	import {
@@ -3905,6 +3909,7 @@
 	);
 
 	let composerContentElement: HTMLDivElement | null = $state(null);
+	let writingArea = $state<HTMLDivElement>();
 
 	// Mod+Enter adds a post to the thread; Mod+Shift+Enter runs the primary action.
 	function handleComposerShortcut(event: KeyboardEvent) {
@@ -5316,7 +5321,91 @@
 			outputs[0] ?? text
 		);
 	}
-	const textShortening = new ComposerTextShortening(composer);
+	const writingHelp = createQuery(() => postBuilderStatusQueryOptions(postBuilderQueryAPI));
+	const canRewrite = $derived(writingHelp.data?.rewrite === true);
+	const rewrite = new ComposerRewrite({
+		get workspaceId() {
+			return selectedWorkspaceId;
+		},
+		get enabled() {
+			return canRewrite && !isSubmitting && !ai.buildingPost && !deliveryPublicationID;
+		},
+		source: rewriteSource
+	});
+	/** The open editor of a post. On an account's tab that is the account's own text. */
+	function rewriteSource(postKey: string): RewriteSource | undefined {
+		const post = posts.find((item) => item.key === postKey);
+		const editor = editors[postKey];
+		if (!post || !editor?.editable()) return undefined;
+		const value = editorValue(post, Boolean(activeVariantAccount));
+		const sent = activeVariantAccount
+			? projectTrackedLinks({ body: value.body }, post.trackedLinks, activeVariantAccount.id).body
+			: countedText(post);
+		return {
+			editor,
+			value,
+			// A short link takes less room than the address it stands for.
+			limits: editorPlatformLimits.map((limit) => ({
+				...limit,
+				limit:
+					limit.limit +
+					platformTextLength(limit.key, value.body) -
+					platformTextLength(limit.key, sent)
+			})),
+			accountIds: editorTargetAccounts.map((account) => account.id),
+			voiceProfileId: ai.aiVoiceProfileID
+		};
+	}
+	function editedPostKey(target: EventTarget | null): string | undefined {
+		const text = target instanceof Element ? target.closest('[id^="post-textarea-"]') : null;
+		return text ? posts[Number(text.id.slice('post-textarea-'.length))]?.key : undefined;
+	}
+	function handleRewriteKey(event: KeyboardEvent) {
+		const target = event.target;
+		if (!(target instanceof HTMLElement) || !composerContentElement?.contains(target)) return;
+		const postKey = editedPostKey(target);
+		const opens =
+			event.key.toLowerCase() === 'j' &&
+			(isApplePlatform() ? event.metaKey : event.ctrlKey) &&
+			!event.shiftKey &&
+			!event.altKey;
+		const inBar = Boolean(target.closest('[data-testid="composer-rewrite"]'));
+		if (!postKey && !inBar) return;
+		if (opens && postKey ? !rewrite.open(postKey) : !rewrite.key(event, Boolean(postKey))) return;
+		event.preventDefault();
+		event.stopPropagation();
+	}
+	// Another tab, a sent post or another Workspace takes the text away from under a rewrite.
+	$effect(() => {
+		void [activeVariantAccountId, selectedWorkspaceId, isSubmitting, ai.buildingPost];
+		untrack(rewrite.close);
+	});
+	/** Shortens the text an account sends, on the tab that shows it. */
+	async function shortenForIssue(issue: ComposerIssue) {
+		const account =
+			selectedAccounts.find((candidate) => candidate.id === issue.accountId) ??
+			selectedAccounts.find(
+				(candidate) => getPlatformKey(candidate.platform) === getPlatformKey(issue.provider ?? '')
+			);
+		if (!account) return;
+		const own = variants.has(account.id) || nativeHasCaptionOverride(account);
+		activateVariantTab(own ? account.id : null);
+		await tick();
+		const [limit] = uniquePlatformLimits(
+			[account],
+			capabilityResolver.resolvedCapabilities,
+			settingsByAccount
+		);
+		const named = composerIssuePostIndex(issue);
+		const longest = posts.findIndex(
+			(post) => limit && platformTextLength(limit.key, getEditorContentForPost(post)) > limit.limit
+		);
+		const post = posts[named >= 0 ? named : Math.max(longest, 0)];
+		// The account's preview loads the first time its tab opens.
+		for (let wait = 0; wait < 60 && !editors[post.key]?.editable(); wait += 1)
+			await new Promise(requestAnimationFrame);
+		if (activeVariantAccountId === (own ? account.id : null)) rewrite.fit(post.key);
+	}
 
 	function setActivePost(index: number) {
 		activePostIndex = index;
@@ -5521,6 +5610,7 @@
 		>
 			{#key `${post.key}:${activeVariantAccountId ?? 'shared'}`}
 				<PostEditor
+					bind:this={() => editors[post.key], (editor) => registerEditor(post.key, editor)}
 					id="post-textarea-{index}"
 					label={editorTextIsYouTubeDescription ? m.common_description() : m.common_post_text()}
 					value={editorValue(post, true)}
@@ -5545,6 +5635,8 @@
 					onpasted={({ start, end }) =>
 						void linkTracking.pasted(post.key, linkScope(post), start, end)}
 					onfocus={() => setActivePost(index)}
+					onselect={(range) => rewrite.selected(post.key, range)}
+					onmarkslost={rewrite.close}
 					placeholder={m.compose_ai_idea_placeholder()}
 					disabled={isSubmitting || ai.buildingPost}
 					class="native-post-input w-full rounded-sm border-0 bg-transparent p-0 shadow-none outline-none"
@@ -5693,8 +5785,7 @@
 			check={draftCheck}
 			onCheck={hasContent && selectedAccounts.length ? checkDraft : undefined}
 			onSelect={focusComposerIssue}
-			onShorten={textShortening.shortenFromIssue}
-			shorteningIssueId={textShortening.shorteningKey}
+			onShorten={canRewrite ? (issue) => void shortenForIssue(issue) : undefined}
 		/>
 	{/if}
 {/snippet}
@@ -5757,10 +5848,18 @@
 <svelte:window
 	ononline={scheduleAutoSave}
 	onkeydowncapture={(event) => {
-		textShortening.handleShortenUndoShortcut(event);
-		if (!event.defaultPrevented) handleThreadUndoShortcut(event);
+		handleRewriteKey(event);
+		if (event.defaultPrevented) return;
+		handleThreadUndoShortcut(event);
 		handleComposerShortcut(event);
 	}}
+	onpointerdowncapture={(event) => {
+		const inBar =
+			event.target instanceof Element && event.target.closest('[data-testid="composer-rewrite"]');
+		if (!inBar) rewrite.pressed(editedPostKey(event.target));
+	}}
+	onpointerup={rewrite.released}
+	onpointercancel={rewrite.released}
 	onpaste={pasteAnywhere}
 />
 
@@ -5950,7 +6049,7 @@
 
 	<div class="flex min-h-0 flex-1 overflow-hidden">
 		<!-- Compose Column -->
-		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto" bind:this={writingArea}>
 			{#if deliveryPublicationID}
 				<div class="w-full px-3 py-6 md:px-6 md:py-10">
 					{#if deliveryScheduledAt}
@@ -6225,6 +6324,7 @@
 												accountPreview.segments[0]
 											)?.text ?? ''}
 											limits={editorPlatformLimits}
+											onShorten={canRewrite ? () => rewrite.fit(post.key) : undefined}
 										/>
 									</div>
 								</div>
@@ -6375,6 +6475,8 @@
 														]}
 														onbackspaceatstart={() => joinPostAbove(i)}
 														onfocus={() => setActivePost(i)}
+														onselect={(range) => rewrite.selected(post.key, range)}
+														onmarkslost={rewrite.close}
 														placeholder={i === 0
 															? editorTextIsYouTubeDescription
 																? m.compose_describe_video()
@@ -6527,8 +6629,7 @@
 													<ComposerCharCounter
 														content={countedText(post)}
 														limits={editorPlatformLimits}
-														shortening={textShortening.shorteningKey === 'counter'}
-														onShorten={(limit) => textShortening.shortenFromCounter(i, limit)}
+														onShorten={canRewrite ? () => rewrite.fit(post.key) : undefined}
 														onContinue={activeVariantAccountId
 															? undefined
 															: () => continueInNewPost(i)}
@@ -6765,6 +6866,13 @@
 			/>
 			{@render deliveryActions('w-full')}
 		</div>
+	{/if}
+	{#if canRewrite}
+		<RewriteBar
+			{rewrite}
+			phone={phoneLayout.current}
+			area={() => writingArea?.getBoundingClientRect()}
+		/>
 	{/if}
 </div>
 

@@ -92,6 +92,20 @@ func TestPublicationListSearchIsWorkspaceScopedAndCursorPaged(t *testing.T) {
 	require.NotContains(t, seen, "other-workspace")
 }
 
+func TestCalendarKeepsFailedPostsOnTheirPlannedDay(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	seedFKWorkspace(t, db, "studio", "", "author")
+	day := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+	_, err := db.NewInsert().Model(&models.Publication{ID: "failed", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusFailed, ScheduledAt: day.Add(9 * time.Hour), ActualRunAt: day.AddDate(0, 0, 1), CreatedAt: day, UpdatedAt: day}).Exec(t.Context())
+	require.NoError(t, err)
+	h := &PublicationHandler{db: db}
+	posts, err := h.listPublicationsPage(t.Context(), &ListPublicationsInput{WorkspaceID: "studio", CalendarFrom: day.Format(time.RFC3339), CalendarBefore: day.AddDate(0, 0, 1).Format(time.RFC3339)}, "")
+	require.NoError(t, err)
+	require.Len(t, posts.Body, 1)
+	require.Equal(t, "failed", posts.Body[0].ID)
+}
+
 func TestCalendarIncludesOnlyDatedDraftsWithinRangeAndReviewScope(t *testing.T) {
 	t.Parallel()
 	db := testdb.New(t)

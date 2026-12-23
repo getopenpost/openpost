@@ -41,7 +41,7 @@ test.describe("calendar draft planning", () => {
     // An authored date on a draft shows as tentative, not as a scheduled post.
     const datedChip = page.locator('[data-calendar-day="2054-10-05"] [data-calendar-tentative]');
     await expect(datedChip).toContainText("Dated plan");
-    await expect(datedChip).toHaveAttribute("title", /Draft, not scheduled/);
+    await expect(datedChip).toHaveAccessibleDescription(/Draft, not scheduled/);
 
     // Drag a sidebar draft onto a month day.
     const sidebarDraft = page.getByRole("link", {

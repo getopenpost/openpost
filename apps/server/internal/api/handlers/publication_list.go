@@ -217,6 +217,7 @@ func publicationListQuery(
 				models.PublicationStatusScheduled,
 				models.PublicationStatusPublishing,
 				models.PublicationStatusPublished,
+				models.PublicationStatusFailed,
 			})).
 			Where("(publication.status <> ? OR publication.scheduled_at IS NOT NULL)", models.PublicationStatusDraft)
 		if ranges.calendarFrom.IsZero() {

@@ -116,7 +116,7 @@ test("Calendar puts an undated idea on a day and opens the same note in Create",
   await expect(page.getByRole("button", { name: "Plan", exact: true })).toBeHidden();
   await cell.getByRole("button").first().click();
   await expect(
-    page.getByTestId("calendar-day-drawer").getByRole("link", { name: /Tentative/ }),
+    page.getByTestId("calendar-day-view").getByRole("link", { name: /Tentative/ }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await link.click();

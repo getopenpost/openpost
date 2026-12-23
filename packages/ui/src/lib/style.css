@@ -191,7 +191,7 @@ svg[data-mirror-rtl]:dir(rtl) {
   /* A section that opens inside a dialog or panel pushes what follows instead of replacing it. */
   @supports (interpolate-size: allow-keywords) {
     @media (prefers-reduced-motion: no-preference) {
-      :is([data-slot="dialog-content"], [data-slot="panel-content"]) details {
+      :is([data-slot="dialog-content"], [data-slot="panel-content"]) {
         interpolate-size: allow-keywords;
       }
 

@@ -12,9 +12,11 @@ import ComposerScheduleDialog from './composer-schedule-dialog.svelte';
 type Props = ComponentProps<typeof ComposerScheduleDialog>;
 
 const july21 = new CalendarDate(2099, 7, 21);
+// SAFETY: the dialog reads only the fields set here.
 const scheduled = (id: string, scheduled_at: string, title: string) =>
 	({ id, workspace_id: 'schedule', status: 'scheduled', scheduled_at, title }) as never;
 
+// SAFETY: the dialog reads only posting times from the results.
 const results = (times: { weekday: number; hour: number; posts: number; of_usual: number }[]) =>
 	({ posting_times: { times } }) as never;
 

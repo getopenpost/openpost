@@ -79,16 +79,18 @@ function accountCharacterLimit(
 	return platformCharacterLimit(account.platform, accountLimitProfile(account));
 }
 
+type ContentWarningSettings = { spoiler_text?: unknown };
+
 // Mastodon measures the content warning together with the text.
-function contentWarningLength(key: string, settings?: Record<string, unknown>): number {
-	const warning = key === 'mastodon' ? settings?.spoiler_text : undefined;
-	return typeof warning === 'string' ? countPlatformText(key, warning.trim()) : 0;
+function contentWarningLength(key: string, settings?: ContentWarningSettings): number {
+	if (key !== 'mastodon') return 0;
+	return countPlatformText(key, String(settings?.spoiler_text ?? '').trim());
 }
 
 export function uniquePlatformLimits(
 	accounts: Array<AccountLimitTarget>,
 	resolvedAccounts: ResolvedAccountLimits = {},
-	settingsByAccount: Record<string, Record<string, unknown>> = {}
+	settingsByAccount: Record<string, ContentWarningSettings> = {}
 ): PlatformLimit[] {
 	const seen = new Set<string>();
 	return accounts

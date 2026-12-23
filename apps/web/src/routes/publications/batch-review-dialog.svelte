@@ -28,7 +28,7 @@
 		batchReviewBlockingPost,
 		batchReviewSendable,
 		type BatchReviewPost,
-		type BatchReviewProblem
+		type BatchReviewAnswer
 	} from './batch-review';
 
 	let {
@@ -103,7 +103,7 @@
 		blockedId = '';
 		try {
 			let url = '';
-			let result: { error?: BatchReviewProblem; status: number };
+			let result: BatchReviewAnswer;
 			if (through === 'link') {
 				const link = await createReviewLink(workspaceId, batch, note, days);
 				({ url } = link);

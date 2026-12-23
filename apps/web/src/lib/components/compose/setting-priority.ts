@@ -56,6 +56,11 @@ function rootSetting(
 	return owner ? rootSetting(owner, byKey, seen) : setting;
 }
 
+export interface SplitSettings {
+	shown: SettingDefinition[];
+	more: SettingDefinition[];
+}
+
 /**
  * Splits visible settings into the ones to show and the ones to tuck away. `wasUsed` must describe
  * the values from when the panel opened, so nothing moves while someone is editing.
@@ -64,7 +69,7 @@ export function splitSettings(
 	visible: SettingDefinition[],
 	all: SettingDefinition[],
 	wasUsed: (setting: SettingDefinition) => boolean
-): { shown: SettingDefinition[]; more: SettingDefinition[] } {
+): SplitSettings {
 	const byKey = new Map(all.map((setting) => [setting.key, setting]));
 	const usedRoots = new Set(all.filter(wasUsed).map((setting) => rootSetting(setting, byKey).key));
 	const rank = (setting: SettingDefinition): number => {

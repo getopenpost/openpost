@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { z } from 'zod';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { auth } from '#lib/stores/auth.ts';
@@ -130,11 +131,11 @@
 	let sequence = 0;
 	try {
 		capture = sessionStorage.getItem(localKey) ?? '';
-		const unsent: unknown = JSON.parse(sessionStorage.getItem(localKey + ':unsent') ?? '[]');
-		if (Array.isArray(unsent))
-			pending = unsent
-				.filter((text): text is string => typeof text === 'string')
-				.map((text) => ({ key: sequence++, text, files: [], error: m.scratchpad_failed() }));
+		pending = z
+			.array(z.string())
+			.catch([])
+			.parse(JSON.parse(sessionStorage.getItem(localKey + ':unsent') ?? '[]'))
+			.map((text) => ({ key: sequence++, text, files: [], error: m.scratchpad_failed() }));
 		const old = readIdeateDraft('openpost:ideate:' + owner + ':navigation');
 		if (old && !old.buildId && !sessionStorage.getItem(localKey + ':imported'))
 			earlier = old.idea.trim();
@@ -264,11 +265,9 @@
 		busy = true;
 		failure = '';
 		try {
-			const saved = await saveNote({
-				workspace_id: workspaceId,
-				...splitCapture(text),
-				...(kind === 'write' ? { text, source_url: '', draft_text: text } : {})
-			});
+			const parts =
+				kind === 'write' ? { text, source_url: '', draft_text: text } : splitCapture(text);
+			const saved = await saveNote({ workspace_id: workspaceId, ...parts });
 			if (controller.signal.aborted) return;
 			if (kind === 'import') {
 				earlier = '';

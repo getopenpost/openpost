@@ -95,7 +95,7 @@ it('refuses to join when a poll or too many attachments would be lost', () => {
 	expect(
 		mergeIntoPrevious([above, { key: 'b', content: 'x', mediaIds: ['3'] }], new Map(), 1, 2)
 	).toBeNull();
-	const poll = { options: [], destinations: {} } as unknown as PostItem['poll'];
+	const poll = { question: '', options: [], duration_seconds: 86400, destinations: {} };
 	expect(
 		mergeIntoPrevious([above, { key: 'b', content: 'x', mediaIds: [], poll }], new Map(), 1, 20)
 	).toBeNull();

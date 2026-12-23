@@ -84,7 +84,7 @@
 		switcher?: boolean;
 		loadError?: string;
 		/** Reads the saved sets again. `sets` must hold the answer once it settles. */
-		reload: () => Promise<unknown>;
+		reload: () => Promise<void>;
 		onCreated?: (id: string) => void;
 		onSaved?: (set: SocialSet) => void;
 		onDeleted?: (id: string) => void;

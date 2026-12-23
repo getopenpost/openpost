@@ -87,11 +87,11 @@
 	});
 
 	let list = $state<HTMLDivElement>();
-	function onkeydown(event: KeyboardEvent) {
+	function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }) {
 		const usable = cards.filter(({ value }) => value !== null);
 		const at = usable.findIndex(({ key }) => key === measure);
 		if (at < 0) return;
-		const forward = getComputedStyle(event.currentTarget as HTMLElement).direction !== 'rtl';
+		const forward = getComputedStyle(event.currentTarget).direction !== 'rtl';
 		const step =
 			event.key === 'ArrowDown' || event.key === (forward ? 'ArrowRight' : 'ArrowLeft')
 				? 1

@@ -56,7 +56,7 @@
 
 	function focusResult(step: number, from?: EventTarget | null) {
 		const links = [...(searchRoot?.querySelectorAll<HTMLElement>('[data-settings-result]') ?? [])];
-		const next = links.indexOf(from as HTMLElement) + step;
+		const next = links.findIndex((link) => link === from) + step;
 		if (next < 0) searchRoot?.querySelector('input')?.focus();
 		else links[Math.min(next, links.length - 1)]?.focus();
 	}

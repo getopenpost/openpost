@@ -4,11 +4,10 @@ import { cleanup, render } from 'vitest-browser-svelte';
 import { client } from '#lib/api/client.ts';
 import { queryAPI } from '#lib/query/api.ts';
 import { queryClient } from '#lib/query/client.ts';
+import type { Publication } from './calendar-item.ts';
 import Fixture from './slot-menu.fixture.svelte';
 
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-
-const draft = (id: string, source_text: string, extra: object = {}) => ({
+const draft = (id: string, source_text: string, extra: Partial<Publication> = {}) => ({
 	id,
 	workspace_id: 'slots',
 	status: 'draft',
@@ -23,7 +22,8 @@ const draft = (id: string, source_text: string, extra: object = {}) => ({
 	...extra
 });
 
-function drafts(items: object[]) {
+function drafts(items: ReturnType<typeof draft>[]) {
+	// SAFETY: the menu reads only the fields each draft sets here.
 	vi.spyOn(queryAPI, 'listActivityPublications').mockResolvedValue({
 		items,
 		total: items.length,
@@ -45,6 +45,7 @@ it('schedules a chosen draft for the free time from the keyboard', async () => {
 		draft('ready', 'Kiln news'),
 		draft('dated', 'Already planned', { scheduled_at: '2099-08-01T09:00:00Z' })
 	]);
+	// SAFETY: the menu reads only the outcome of each item.
 	const post = vi
 		.spyOn(client, 'POST')
 		.mockResolvedValue({ data: [{ publication_id: 'ready', state: 'scheduled' }] } as never);

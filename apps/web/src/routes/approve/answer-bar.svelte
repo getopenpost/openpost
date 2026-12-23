@@ -63,13 +63,13 @@
 		if (answering === 'name') cancel();
 		else onAnswer(answering);
 	}
-	function keys(event: KeyboardEvent) {
+	function keys(event: KeyboardEvent & { currentTarget: HTMLFormElement }) {
 		if (event.key === 'Escape' && !busy) {
 			event.preventDefault();
 			cancel();
 		} else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
 			event.preventDefault();
-			(event.currentTarget as HTMLFormElement).requestSubmit();
+			event.currentTarget.requestSubmit();
 		}
 	}
 </script>

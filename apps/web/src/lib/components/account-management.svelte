@@ -2696,6 +2696,6 @@
 		capabilities={capabilitiesQuery.data?.capabilities ?? []}
 		sets={socialSets}
 		setId={socialSetId}
-		reload={() => socialSetsQuery.refetch()}
+		reload={async () => void (await socialSetsQuery.refetch())}
 	/>
 {/if}

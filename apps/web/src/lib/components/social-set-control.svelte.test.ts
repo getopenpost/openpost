@@ -306,7 +306,7 @@ describe('Social Set request ownership', () => {
 		});
 		await openManager(screen);
 		const handle = screen.getByRole('button', { name: 'Reorder @second' });
-		(handle.element() as HTMLElement).focus();
+		handle.element().focus();
 		await userEvent.keyboard('{Control>}{ArrowUp}{/Control}');
 		await screen.getByRole('button', { name: 'Save' }).click();
 		expect(putMock).toHaveBeenCalledTimes(1);

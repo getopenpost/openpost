@@ -62,7 +62,7 @@ export class RecorderPreflight {
 	/** True once the microphone has been open for a while without picking anything up. */
 	micSilent = $state(false);
 
-	#requests: Record<RecorderKind, number> = { screen: 0, camera: 0, microphone: 0 };
+	#requests = { screen: 0, camera: 0, microphone: 0 } satisfies Record<RecorderKind, number>;
 	#stopMeter: (() => void) | null = null;
 	#silenceTimer: ReturnType<typeof setTimeout> | null = null;
 

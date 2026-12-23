@@ -209,16 +209,16 @@ export function singleSettings(destinations: readonly SettingsDestination[]) {
 }
 
 /** Words that find a whole page. */
-const pageWords: Partial<Record<SettingsDestinationID, string>> = {
-	appearance: 'appearance colors font',
-	brand: 'colors logos fonts brand kit',
-	plan: 'billing invoice card subscription upgrade price usage limits',
-	members: 'team invite people roles',
-	branding: 'white label',
-	configuration: 'environment smtp email provider keys',
-	audit: 'history events',
-	'instance-audit': 'history events'
-};
+const pageWords = new Map<SettingsDestinationID, string>([
+	['appearance', 'appearance colors font'],
+	['brand', 'colors logos fonts brand kit'],
+	['plan', 'billing invoice card subscription upgrade price usage limits'],
+	['members', 'team invite people roles'],
+	['branding', 'white label'],
+	['configuration', 'environment smtp email provider keys'],
+	['audit', 'history events'],
+	['instance-audit', 'history events']
+]);
 
 /** Lower case without accents, so "fuso horario" finds "Fuso horário". */
 function fold(value: string): string {
@@ -259,7 +259,7 @@ export function searchSettings(
 				page: groupLabels[destination.group] ?? '',
 				href
 			},
-			pageWords[destination.id] ?? ''
+			pageWords.get(destination.id) ?? ''
 		);
 		for (const { tab, target, label, words: related } of definitions) {
 			if (tab !== destination.id) continue;

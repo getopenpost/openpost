@@ -222,7 +222,7 @@
 									date: formatDate(media.purge_after || media.trashed_at || media.created_at)
 								})}
 							{:else}
-								{#if length}<bdi>{length}</bdi>{' · '}{/if}<bdi>{formatSize(media.size)}</bdi> ·
+								{#if length}<bdi>{length}</bdi> ·&nbsp;{/if}<bdi>{formatSize(media.size)}</bdi> ·
 								<bdi>{formatDate(media.created_at)}</bdi>
 							{/if}
 						</p>

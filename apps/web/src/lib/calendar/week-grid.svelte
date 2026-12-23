@@ -39,12 +39,14 @@
 	const longDay = (day: CalendarDay) =>
 		formatDay(day.date, { weekday: 'long', month: 'short', day: 'numeric' });
 
-	/** Opens at the working day, or an earlier first post, and moves on when now would be out of view. */
+	/** Opens at the working day or an early post, never the middle of the night, and follows now. */
 	function showWorkingHours(node: HTMLElement) {
 		untrack(() => {
 			const first = Math.min(
 				8 * 60,
-				...days.flatMap((day) => view.itemsOn(day.key).map((item) => item.minutes))
+				...days
+					.flatMap((day) => view.itemsOn(day.key).map((item) => item.minutes))
+					.filter((minutes) => minutes >= 5 * 60)
 			);
 			const visible = (node.clientHeight / HOUR) * 60;
 			const now = days.some((day) => day.today) ? view.nowMinutes : 0;

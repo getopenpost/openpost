@@ -9,14 +9,19 @@
 // first two characters of the single word, uppercased. A blank display name
 // falls back to the handle; a blank handle falls back to "?".
 
+// Counts code points so an emoji or rare script is never cut in half.
+function leading(value: string, count: number): string {
+  return Array.from(value).slice(0, count).join("");
+}
+
 function initialsOf(value: string): string | null {
   const normalized = value.trim().replace(/^@+/, "");
   if (!normalized) return null;
   const words = normalized.split(/\s+/).filter(Boolean);
   if (words.length > 1) {
-    return `${words[0][0]}${words.at(-1)?.[0] ?? ""}`.toUpperCase();
+    return `${leading(words[0], 1)}${leading(words.at(-1) ?? "", 1)}`.toUpperCase();
   }
-  return normalized.slice(0, 2).toUpperCase();
+  return leading(normalized, 2).toUpperCase();
 }
 
 export function monogramFor(displayName: string, handle?: string | null): string {

@@ -9,7 +9,11 @@ test("Workspace comment labels stay optional and suspected spam can be restored"
 }) => {
   test.setTimeout(120000);
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error) => {
+    // Leaving a page aborts its in-flight route imports; the next page shows it recovered.
+    if (error.message.includes("Failed to fetch dynamically imported module")) return;
+    errors.push(error.message);
+  });
   const auth = await registerUser(request, `triage-${randomUUID()}@example.com`);
   const { id: ws } = await createWorkspace(request, auth.token, "Studio inbox");
   const account = randomUUID(),

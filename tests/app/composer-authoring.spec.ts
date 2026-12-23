@@ -845,7 +845,7 @@ test.describe("polls", () => {
       await composerDestinations(page)
         .getByRole("tab", { name: /@pollx,/ })
         .click();
-      await expect(poll.getByText(/does not support the selected voting options/)).toBeVisible();
+      await expect(poll.getByText(/doesn.t support the selected voting options/)).toBeVisible();
       await poll.getByRole("button", { name: "Edit poll", exact: true }).click();
       await poll
         .getByRole("checkbox", {
@@ -863,7 +863,7 @@ test.describe("polls", () => {
         .getByTestId("preview-poll-editor")
         .getByRole("button", { name: "Save", exact: true })
         .click();
-      await expect(poll.getByText(/does not support the selected voting options/)).toHaveCount(0);
+      await expect(poll.getByText(/doesn.t support the selected voting options/)).toHaveCount(0);
       await expect
         .poll(async () => {
           const detail = await (
@@ -892,7 +892,9 @@ test.describe("polls", () => {
       await poll.getByRole("button", { name: "Remove poll", exact: true }).click();
       const unavailablePoll = page.getByRole("button", { name: "Add poll", exact: true });
       await expect(unavailablePoll).toBeDisabled();
-      await unavailablePoll.locator("xpath=..").focus();
+      await page.getByRole("button", { name: "Add media", exact: true }).focus();
+      await page.keyboard.press("Tab");
+      await expect(unavailablePoll.locator("xpath=..")).toBeFocused();
       await expect(
         page.getByText("This account cannot publish a native poll.", { exact: false }),
       ).toBeVisible();

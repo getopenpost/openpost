@@ -21,7 +21,7 @@ Keep the backup private and off the server. Test a restore before relying on it.
 
 ## Back up from the web app
 
-Instance administrators can use **Settings → Instance → Backup and restore** with bundled or external PostgreSQL. This requires local media storage and the default `all` role. For restores, set a restart policy such as `unless-stopped`.
+Instance administrators can use **Settings → Instance → Status and backups** with bundled or external PostgreSQL. This requires local media storage and the default `all` role. For restores, set a restart policy such as `unless-stopped`.
 
 - **Download backup** creates a ZIP of the database and uploaded media while the server keeps running. Record the OpenPost release with the ZIP.
 - **Restore this backup** checks the ZIP before you type `restore` to confirm. The server then restarts and replaces its data.

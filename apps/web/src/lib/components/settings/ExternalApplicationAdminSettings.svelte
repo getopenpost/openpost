@@ -125,7 +125,7 @@
 	}
 </script>
 
-<div class="border-t pt-6">
+<div id="external-applications" class="scroll-mt-24 border-t pt-6">
 	<SectionHeader title={m.settings_external_apps()} class="mb-4" />
 
 	{#if error}<InlineNotice tone="error" message={error} class="mb-4" />{/if}

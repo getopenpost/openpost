@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { get } from 'svelte/store';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -16,7 +17,6 @@
 		getSettingsDestination,
 		normalizeSettingsTab,
 		ownsAnyOrganization,
-		settingsDestinationIcons,
 		settingsTabRedirect,
 		type SettingsAccess,
 		type SettingsTabID
@@ -80,12 +80,13 @@
 		workspaceLoading: workspaceCtx.loading,
 		ownsAnyOrganization: ownsAnyOrganization(workspaceCtx.workspaces)
 	});
-	const activeSettingsTab = $derived(
-		normalizeSettingsTab(
-			page.url.searchParams.get('tab') || page.url.hash.replace(/^#/, '') || null,
-			settingsAccess
-		)
+	const requestedTab = $derived(
+		page.url.searchParams.get('tab') || page.url.hash.replace(/^#/, '') || null
 	);
+	const activeSettingsTab = $derived(normalizeSettingsTab(requestedTab, settingsAccess));
+	// With no room for the rail, Settings opens on its list and each panel leads back to it.
+	const railFits = new MediaQuery('min-width: 80rem', true);
+	const showIndex = $derived(!railFits.current && !requestedTab);
 	// Accounts and Reposts live outside Settings now; old links redirect.
 	const activeTabRedirect = $derived(settingsTabRedirect(activeSettingsTab, page.url));
 	$effect(() => {
@@ -95,7 +96,7 @@
 
 	$effect(() => {
 		const tab = activeSettingsTab;
-		if (activeTabRedirect) return;
+		if (activeTabRedirect || showIndex) return;
 		for (const entry of [tab]) {
 			if (panels[entry] || pendingPanels.has(entry) || panelError) continue;
 			pendingPanels.add(entry);
@@ -145,11 +146,45 @@
 			(!workspaceCtx.currentWorkspace || workspaceCtx.settingsLoading)
 	);
 	const settingsLoading = $derived(
-		!panelError &&
+		!showIndex &&
+			!panelError &&
 			(!panels[activeSettingsTab] || workspaceSettingsInitialLoading || settingsInitialLoad.loading)
 	);
 
 	$effect.pre(() => settingsInitialLoad.activate(settingsInitialLoadPlan));
+
+	// A search result or a deep link names its setting in the hash. Its panel may
+	// still be reading, so keep looking for a moment.
+	let landedURL: unknown;
+	$effect(() => {
+		const url = page.url;
+		const id = page.url.searchParams.has('tab') ? decodeURIComponent(url.hash.slice(1)) : '';
+		if (!id || settingsLoading || landedURL === url) return;
+		landedURL = url;
+		let tries = 0;
+		let timer: ReturnType<typeof setTimeout>;
+		let found: HTMLElement | null = null;
+		const look = () => {
+			const target = document.getElementById(id);
+			if (!target) {
+				if (++tries < 20) timer = setTimeout(look, 100);
+				return;
+			}
+			const block = target.matches('h2, h3, h4') ? target.closest<HTMLElement>('div') : null;
+			found =
+				target.closest<HTMLElement>('[data-slot="setting-row"]') ??
+				(block && block.closest('section') === target.closest('section') ? block : target);
+			found.scrollIntoView({ block: 'center' });
+			if (target.matches('input, button, a, [tabindex]')) target.focus({ preventScroll: true });
+			found.dataset.settingFound = '';
+			timer = setTimeout(() => delete found?.dataset.settingFound, 1600);
+		};
+		timer = setTimeout(look);
+		return () => {
+			clearTimeout(timer);
+			delete found?.dataset.settingFound;
+		};
+	});
 
 	async function refreshMembershipBootstrap() {
 		const actorID = authState.user?.id ?? '';
@@ -194,15 +229,16 @@
 <svelte:head>
 	<title
 		>{appBranding.title(
-			m.settings_section_page_title({ section: activeSettingsDestination.label })
+			showIndex
+				? m.common_settings()
+				: m.settings_section_page_title({ section: activeSettingsDestination.label })
 		)}</title
 	>
 </svelte:head>
 
-<div class="settings-page">
+<div class="settings-page" data-index={showIndex || undefined}>
 	<PageContainer
-		title={activeSettingsDestination.label}
-		themeIconRole={settingsDestinationIcons[activeSettingsTab]}
+		title={showIndex ? m.common_settings() : activeSettingsDestination.label}
 		loading={settingsLoading}
 		loadingMessage={workspaceSettingsInitialLoading
 			? m.settings_loading_workspace()
@@ -223,10 +259,16 @@
 			/>
 		{/snippet}
 		{#snippet navigation()}
-			<SettingsNavigation active={activeSettingsTab} access={settingsAccess} />
+			<SettingsNavigation
+				active={activeSettingsTab}
+				access={settingsAccess}
+				layout={railFits.current ? 'rail' : showIndex ? 'index' : 'back'}
+			/>
 		{/snippet}
 		<div class="min-w-0 space-y-8">
-			{#if panelError}
+			{#if showIndex}
+				<!-- The navigation above is the page. -->
+			{:else if panelError}
 				<InlineNotice tone="error" message={panelError}>
 					{#snippet actions()}
 						<Button variant="outline" size="sm" onclick={() => window.location.reload()}
@@ -258,7 +300,7 @@
 						</InlineNotice>
 					{/if}
 
-					<div class="max-w-5xl min-w-0 space-y-6">
+					<div class={['min-w-0 space-y-6', !activeSettingsDestination.wide && 'max-w-[42.5rem]']}>
 						{#if activeSettingsTab === 'profile'}
 							{#if panels['profile']}
 								{@const ProfileSettingsTab = panels['profile'].default}
@@ -409,6 +451,29 @@
 />
 
 <style>
+	/* Phones and tablets: the way back sits above the title. */
+	@media (max-width: 79.999rem) {
+		.settings-page:not([data-index]) :global([data-slot='page-navigation']) {
+			order: -1;
+			margin-block-end: calc(var(--theme-space) * -3);
+		}
+	}
+
+	/* The setting a search result opened, marked once so the eye finds it. */
+	.settings-page :global([data-setting-found]) {
+		margin-inline: -0.625rem;
+		padding-inline: 0.625rem;
+		border-radius: var(--theme-radius-sm);
+		animation: setting-found 1.6s ease-out;
+	}
+
+	@keyframes -global-setting-found {
+		from,
+		40% {
+			background: color-mix(in oklab, var(--primary) 9%, transparent);
+		}
+	}
+
 	/* Desktop: a left rail beside the panel. The rail stays mounted outside the
 	   content loading boundary, so it remains usable while a panel loads. The
 	   breakpoint matches the navigation's rail switch: below it the app sidebar
@@ -416,7 +481,7 @@
 	@media (min-width: 80rem) {
 		.settings-page :global([data-slot='page-container']) {
 			display: grid;
-			grid-template-columns: 14rem minmax(0, 1fr);
+			grid-template-columns: 13.5rem minmax(0, 1fr);
 			grid-template-rows: auto 1fr;
 			grid-template-areas:
 				'nav header'

@@ -7,7 +7,7 @@
 		workspaceSettingsQueryKeys
 	} from '@openpost/query-catalog';
 	import { client } from '#lib/api/client.ts';
-	import SectionHeader from '#lib/components/section-header.svelte';
+	import SettingGroup from '#lib/components/setting-group.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryClient } from '#lib/query/client.ts';
 	import {
@@ -55,8 +55,7 @@
 	}
 </script>
 
-<section class="mt-10 space-y-4">
-	<SectionHeader title={m.common_inbox()} />
+<SettingGroup title={m.common_inbox()}>
 	{#if settings.data}
 		{@const disabled = !settings.data.enabled && !settings.data.available}
 		<SettingSwitch
@@ -72,8 +71,8 @@
 			}
 		/>
 	{:else if settings.isError}
-		<p class="text-sm text-muted-foreground">{m.settings_workspace_load_failed()}</p>
+		<p class="py-3 text-sm text-muted-foreground">{m.settings_workspace_load_failed()}</p>
 	{:else}
-		<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
+		<p class="py-3 text-sm text-muted-foreground">{m.common_loading()}</p>
 	{/if}
-</section>
+</SettingGroup>

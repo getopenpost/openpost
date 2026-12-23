@@ -9,7 +9,7 @@
 	} from '@openpost/telemetry';
 	import { Button } from '@openpost/ui/components/button';
 	import SettingSwitch from '#lib/components/setting-switch.svelte';
-	import { Label } from '@openpost/ui/components/label';
+	import SettingRow from '#lib/components/setting-row.svelte';
 	import AppSelect from './app-select.svelte';
 	import { getCurrentLocale, localeLabels, switchLocale } from '#lib/i18n.ts';
 	import { locales, type Locale } from '#lib/paraglide/runtime.js';
@@ -45,19 +45,19 @@
 	}
 </script>
 
-<div class="grid gap-5">
-	<div class="grid gap-2">
-		<span id="preferences-appearance" class="text-sm font-medium">{m.common_appearance()}</span>
+<div class="divide-y">
+	<SettingRow labelId="preferences-appearance-label" label={m.common_appearance()}>
 		<div
+			id="preferences-appearance"
 			role="group"
-			aria-labelledby="preferences-appearance"
-			class="segments flex max-w-md gap-1 rounded-md bg-muted p-1"
+			aria-labelledby="preferences-appearance-label"
+			class="segments flex gap-1 rounded-md bg-muted p-1"
 			{@attach segments}
 		>
 			{#each modes as mode (mode.value)}
 				<Button
 					class={[
-						'min-h-11 flex-1',
+						'min-h-8 flex-1 px-2 [@media(pointer:coarse)]:min-h-11',
 						userPrefersMode.current === mode.value
 							? 'text-foreground hover:bg-transparent'
 							: 'text-muted-foreground'
@@ -68,22 +68,20 @@
 				>
 			{/each}
 		</div>
-	</div>
-	<div class="grid max-w-md gap-2">
-		<Label for="preferences-language">{m.common_language()}</Label>
+	</SettingRow>
+	<SettingRow for="preferences-language" label={m.common_language()}>
 		<AppSelect
 			id="preferences-language"
-			class="min-h-11 w-full"
+			class="w-full"
 			value={getCurrentLocale()}
 			options={locales.map((value) => ({ value, label: localeLabels[value] }))}
 			onValueChange={(value) => changed(() => switchLocale(value as Locale))}
 		/>
-	</div>
-	<div class="grid max-w-md gap-2">
-		<Label for="preferences-landing">{m.personal_landing()}</Label>
+	</SettingRow>
+	<SettingRow for="preferences-landing" label={m.personal_landing()}>
 		<AppSelect
 			id="preferences-landing"
-			class="min-h-11 w-full"
+			class="w-full"
 			value={sidebarPreferences.landing}
 			options={[
 				{ value: 'posts', label: m.common_posts() },
@@ -92,41 +90,42 @@
 			onValueChange={(value) =>
 				changed(() => sidebarPreferences.setLanding(value as LandingPreference))}
 		/>
-	</div>
-	<div class="max-w-md divide-y">
-		<SettingSwitch
-			id="preferences-sidebar-drafts"
-			label={m.personal_sidebar_drafts()}
-			checked={sidebarPreferences.draftsVisible}
-			onCheckedChange={(checked) => changed(() => sidebarPreferences.setDraftsVisible(checked))}
-		/>
-		<SettingSwitch
-			id="preferences-compact-destination-tabs"
-			label={m.personal_composer_compact_tabs()}
-			checked={composerPreferences.compactDestinationTabs}
-			onCheckedChange={(checked) =>
-				changed(() => composerPreferences.setCompactDestinationTabs(checked))}
-		/>
-		<SettingSwitch
-			id="preferences-sounds"
-			label={m.common_interface_sounds()}
-			control={{ 'data-cuelume-toggle': undefined }}
-			checked={soundPreferences.enabled}
-			onCheckedChange={(checked) => changed(() => soundPreferences.setEnabled(checked))}
-		/>
-	</div>
-	<div class="grid max-w-md gap-2 border-t pt-4">
-		<span class="text-sm font-medium">{m.personal_usage_data()}</span>
-		<p class="text-xs leading-relaxed text-muted-foreground">
-			{preference === 'unavailable'
-				? m.personal_usage_unavailable()
-				: m.telemetry_consent_description()}
-		</p>
+	</SettingRow>
+	<SettingSwitch
+		id="preferences-sidebar-drafts"
+		class="min-h-14"
+		label={m.personal_sidebar_drafts()}
+		checked={sidebarPreferences.draftsVisible}
+		onCheckedChange={(checked) => changed(() => sidebarPreferences.setDraftsVisible(checked))}
+	/>
+	<SettingSwitch
+		id="preferences-compact-destination-tabs"
+		class="min-h-14"
+		label={m.personal_composer_compact_tabs()}
+		checked={composerPreferences.compactDestinationTabs}
+		onCheckedChange={(checked) =>
+			changed(() => composerPreferences.setCompactDestinationTabs(checked))}
+	/>
+	<SettingSwitch
+		id="preferences-sounds"
+		class="min-h-14"
+		label={m.common_interface_sounds()}
+		control={{ 'data-cuelume-toggle': undefined }}
+		checked={soundPreferences.enabled}
+		onCheckedChange={(checked) => changed(() => soundPreferences.setEnabled(checked))}
+	/>
+	<SettingRow
+		id="preferences-telemetry-row"
+		label={m.personal_usage_data()}
+		description={preference === 'unavailable'
+			? m.personal_usage_unavailable()
+			: m.telemetry_consent_description()}
+	>
 		{#if preference !== 'unavailable'}
 			<AppSelect
 				id="preferences-telemetry"
 				ariaLabel={m.personal_usage_data()}
-				class="min-h-11 w-full"
+				class="w-full"
 				value={preference}
 				placeholder={m.personal_usage_data()}
 				options={[
@@ -140,5 +139,5 @@
 				}}
 			/>
 		{/if}
-	</div>
+	</SettingRow>
 </div>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import * as Select from '@openpost/ui/components/select';
+	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
@@ -12,49 +12,74 @@
 		type SettingsDestinationID,
 		type SettingsDestinationGroup
 	} from '#lib/settings-navigation.ts';
+	import { searchSettings, type SettingsSearchResult } from '#lib/settings-search.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 	interface Props {
 		active: SettingsDestinationID;
 		access: SettingsAccess;
+		/** `rail` stays beside the panel, `index` is the whole page, `back` leads to the index. */
+		layout: 'rail' | 'index' | 'back';
 	}
 
-	let { active, access }: Props = $props();
+	let { active, access, layout }: Props = $props();
+
+	let query = $state('');
+	let searchRoot = $state<HTMLElement>();
 
 	const allDestinations = $derived(getSettingsDestinations(access));
-	const activeDestination = $derived(
-		allDestinations.find((destination) => destination.id === active) ?? allDestinations[0]
-	);
-	const activeLabel = $derived(activeDestination?.label ?? m.common_general());
+	const groupLabels: Record<SettingsDestinationGroup, string> = $derived({
+		you: m.settings_group_you(),
+		workspace: workspaceCtx.currentWorkspace?.name || m.settings_workspace(),
+		organization: m.settings_audit_organization(),
+		instance: m.settings_instance()
+	});
 	const visibleGroups = $derived(
-		(
-			[
-				{ id: 'you', label: m.settings_group_you() },
-				{
-					id: 'workspace',
-					label: workspaceCtx.currentWorkspace?.name || m.settings_workspace()
-				},
-				{ id: 'organization', label: m.settings_audit_organization() },
-				{ id: 'instance', label: m.settings_instance() }
-			] as const
-		)
-			.map((group) => ({
-				...group,
-				destinations: destinationsInGroup(group.id)
+		(['you', 'workspace', 'organization', 'instance'] as const)
+			.map((id) => ({
+				id,
+				label: groupLabels[id],
+				destinations: allDestinations.filter((destination) => destination.group === id)
 			}))
 			.filter((group) => group.destinations.length > 0)
 	);
-
-	function destinationsInGroup(group: SettingsDestinationGroup) {
-		return allDestinations.filter((destination) => destination.group === group);
-	}
+	const results = $derived(searchSettings(query, allDestinations, groupLabels));
 
 	function destinationHref(destination: SettingsDestinationID): string {
 		return `/settings?tab=${destination}`;
 	}
 
-	function openDestination(destination: SettingsDestinationID) {
-		void goto(resolveAppPath(destinationHref(destination)));
+	function openResult(result: SettingsSearchResult) {
+		query = '';
+		void goto(resolveAppPath(result.href));
+	}
+
+	function focusResult(step: number, from?: EventTarget | null) {
+		const links = [...(searchRoot?.querySelectorAll<HTMLElement>('[data-settings-result]') ?? [])];
+		const next = links.indexOf(from as HTMLElement) + step;
+		if (next < 0) searchRoot?.querySelector('input')?.focus();
+		else links[Math.min(next, links.length - 1)]?.focus();
+	}
+
+	function searchKeydown(event: KeyboardEvent) {
+		if (event.isComposing) return;
+		if (event.key === 'Enter' && results[0]) openResult(results[0]);
+		else if (event.key === 'ArrowDown') focusResult(1);
+		else if (event.key === 'Escape' && query) query = '';
+		else return;
+		event.preventDefault();
+		event.stopPropagation();
+	}
+
+	function resultKeydown(event: KeyboardEvent) {
+		if (event.key === 'ArrowDown') focusResult(1, event.currentTarget);
+		else if (event.key === 'ArrowUp') focusResult(-1, event.currentTarget);
+		else if (event.key === 'Escape') {
+			query = '';
+			searchRoot?.querySelector('input')?.focus();
+		} else return;
+		event.preventDefault();
+		event.stopPropagation();
 	}
 </script>
 
@@ -64,55 +89,110 @@
 		data-settings-tab={destination.id}
 		data-cuelume-toggle="toggle"
 		class={[
-			'flex min-h-9 items-center gap-2.5 rounded-md px-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11',
-			active === destination.id
-				? 'bg-navigation-active font-medium text-navigation-active-foreground'
-				: 'text-muted-foreground hover:bg-navigation-hover/50 hover:text-foreground'
+			'flex items-center gap-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+			layout === 'index'
+				? 'min-h-12 gap-3 font-medium focus-visible:ring-inset active:bg-navigation-hover/50'
+				: 'min-h-8 rounded-md px-2.5 [@media(pointer:coarse)]:min-h-11',
+			layout === 'rail' &&
+				(active === destination.id
+					? 'bg-navigation-active font-medium text-navigation-active-foreground'
+					: 'text-muted-foreground hover:bg-navigation-hover/50 hover:text-foreground')
 		]}
-		aria-current={active === destination.id ? 'page' : undefined}
+		aria-current={layout === 'rail' && active === destination.id ? 'page' : undefined}
 	>
-		<ThemeIcon role={settingsDestinationIcons[destination.id]} class="size-4 shrink-0" />
-		<span class="min-w-0 truncate">{destination.label}</span>
+		<ThemeIcon
+			role={settingsDestinationIcons[destination.id]}
+			class={['size-4 shrink-0', layout === 'index' && 'text-muted-foreground']}
+		/>
+		<span class="min-w-0 flex-1 truncate">{destination.label}</span>
+		{#if layout === 'index'}
+			<ThemeIcon role="chevron-right" class="size-4 shrink-0 text-muted-foreground" />
+		{/if}
 	</a>
 {/snippet}
 
 <div class="min-w-0" data-testid="settings-navigation">
-	<div class="xl:hidden">
-		<Select.Root
-			type="single"
-			value={active}
-			onValueChange={(value) => value && openDestination(value as SettingsDestinationID)}
+	{#if layout === 'back'}
+		<a
+			href={resolveAppPath('/settings')}
+			class="-ms-1 inline-flex min-h-11 items-center gap-1 rounded-md pe-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 		>
-			<Select.Trigger class="min-h-11 w-full" aria-label={m.common_settings()}>
-				{activeLabel}
-			</Select.Trigger>
-			<Select.Content>
-				{#each visibleGroups as group, index (group.id)}
-					{#if index > 0}<Select.Separator />{/if}
-					<Select.Group>
-						<Select.GroupHeading>{group.label}</Select.GroupHeading>
-						{#each group.destinations as destination (destination.id)}
-							<Select.Item value={destination.id}>{destination.label}</Select.Item>
-						{/each}
-					</Select.Group>
-				{/each}
-			</Select.Content>
-		</Select.Root>
-	</div>
-
-	<nav class="hidden xl:block" aria-label={m.settings_groups_label()}>
-		<p class="mt-3.5 mb-4 px-2.5 text-sm font-semibold">{m.common_settings()}</p>
-		{#each visibleGroups as group, index (group.id)}
-			<div class={index > 0 ? 'mt-4 border-t pt-4' : ''}>
-				<p class="mb-1 truncate px-2.5 text-xs font-medium text-muted-foreground/80">
-					{group.label}
-				</p>
-				<div class="space-y-0.5">
-					{#each group.destinations as destination (destination.id)}
-						{@render destinationLink(destination)}
-					{/each}
-				</div>
+			<ThemeIcon role="chevron-left" class="size-4" />
+			{m.common_settings()}
+		</a>
+	{:else}
+		<div bind:this={searchRoot}>
+			<div role="search" class={['relative', layout === 'rail' ? 'mb-4' : 'mb-5']}>
+				<ThemeIcon
+					role="search"
+					class="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+				/>
+				<Input
+					type="search"
+					class={['ps-8.5', layout === 'index' && 'min-h-11']}
+					bind:value={query}
+					onkeydown={searchKeydown}
+					aria-label={m.settings_search()}
+					placeholder={m.settings_search()}
+					autocomplete="off"
+				/>
 			</div>
-		{/each}
-	</nav>
+
+			{#if query.trim()}
+				<p class="sr-only" role="status">
+					{results.length ? '' : m.settings_search_empty({ query: query.trim() })}
+				</p>
+				{#if results.length}
+					<ul class="space-y-0.5" aria-label={m.settings_search()}>
+						{#each results as result (result.key)}
+							<li>
+								<a
+									href={resolveAppPath(result.href)}
+									data-settings-result
+									onclick={() => (query = '')}
+									onkeydown={resultKeydown}
+									class={[
+										'block rounded-md py-1.5 text-sm hover:bg-navigation-hover/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11',
+										layout === 'rail' && 'px-2.5'
+									]}
+								>
+									<span class="block wrap-anywhere">{result.label}</span>
+									{#if result.page}
+										<span class="block truncate text-xs text-muted-foreground">{result.page}</span>
+									{/if}
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class={['py-1.5 text-sm text-muted-foreground', layout === 'rail' && 'px-2.5']}>
+						{m.settings_search_empty({ query: query.trim() })}
+					</p>
+				{/if}
+			{:else}
+				<nav
+					aria-label={m.settings_groups_label()}
+					class={layout === 'rail' ? 'space-y-4' : 'space-y-6'}
+				>
+					{#each visibleGroups as group (group.id)}
+						<div>
+							<p
+								class={[
+									'mb-1 truncate text-xs font-medium text-muted-foreground',
+									layout === 'rail' && 'px-2.5'
+								]}
+							>
+								{group.label}
+							</p>
+							<div class={layout === 'rail' ? 'space-y-0.5' : 'divide-y'}>
+								{#each group.destinations as destination (destination.id)}
+									{@render destinationLink(destination)}
+								{/each}
+							</div>
+						</div>
+					{/each}
+				</nav>
+			{/if}
+		</div>
+	{/if}
 </div>

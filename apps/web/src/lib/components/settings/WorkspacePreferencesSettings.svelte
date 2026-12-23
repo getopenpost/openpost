@@ -3,13 +3,12 @@
 	import * as Select from '@openpost/ui/components/select';
 	import { Button } from '@openpost/ui/components/button';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import { Label } from '@openpost/ui/components/label';
 	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { Input } from '@openpost/ui/components/input';
-	import FormField from '#lib/components/form-field.svelte';
 	import ColorPicker from '@openpost/ui/components/color-picker';
 	import MediaPicker from '#lib/components/media-picker.svelte';
-	import SectionHeader from '#lib/components/section-header.svelte';
+	import SettingGroup from '#lib/components/setting-group.svelte';
+	import SettingRow from '#lib/components/setting-row.svelte';
 	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -25,7 +24,6 @@
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import CommentTriageSettings from './CommentTriageSettings.svelte';
 	import TimezoneSelect from '#lib/components/timezone-select.svelte';
 
@@ -150,7 +148,7 @@
 {/if}
 
 <form
-	class="space-y-10"
+	class="@container"
 	novalidate
 	onsubmit={(event) => {
 		event.preventDefault();
@@ -158,133 +156,111 @@
 	}}
 >
 	{#if !isAdmin}
-		<InlineNotice tone="info" message={m.settings_workspace_admin_only()} />
+		<InlineNotice tone="info" message={m.settings_workspace_admin_only()} class="mb-6" />
 	{/if}
 	<!-- A disabled fieldset makes every control read-only for non-admins. -->
-	<fieldset disabled={!isAdmin} class="m-0 min-w-0 space-y-8 border-0 p-0">
-		<section id="workspace" class="scroll-mt-24 space-y-5">
-			<div class="flex items-center gap-3 sm:gap-4">
-				<Avatar.Root class="size-16">
+	<fieldset disabled={!isAdmin} class="m-0 min-w-0 space-y-10 border-0 p-0">
+		<SettingGroup id="workspace">
+			<SettingRow id="workspace-image" label={m.settings_workspace_image_url()}>
+				<div class="flex items-center gap-2">
+					<Avatar.Root class="size-10">
+						{#if workspaceCtx.settings.avatar_url}
+							<Avatar.Image
+								src={getAuthenticatedMediaURL(workspaceCtx.settings.avatar_url)}
+								alt={workspaceCtx.currentWorkspace?.name || m.settings_workspace()}
+							/>
+						{/if}
+						<Avatar.Fallback class="text-sm font-semibold">
+							{workspaceInitials(workspaceCtx.settings.name)}
+						</Avatar.Fallback>
+					</Avatar.Root>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						multiline
+						onclick={() => (imagePickerOpen = true)}
+					>
+						{m.settings_change_workspace_image()}
+					</Button>
 					{#if workspaceCtx.settings.avatar_url}
-						<Avatar.Image
-							src={getAuthenticatedMediaURL(workspaceCtx.settings.avatar_url)}
-							alt={workspaceCtx.currentWorkspace?.name || m.settings_workspace()}
-						/>
-					{/if}
-					<Avatar.Fallback class="text-lg font-semibold">
-						{workspaceInitials(workspaceCtx.settings.name)}
-					</Avatar.Fallback>
-				</Avatar.Root>
-				<div class="min-w-0 flex-1 space-y-2">
-					<p class="text-xs font-medium">{m.settings_workspace_image_url()}</p>
-					<div class="flex flex-wrap gap-2">
 						<Button
 							type="button"
-							variant="outline"
-							multiline
-							class="min-h-9 max-w-full py-1.5"
-							onclick={() => (imagePickerOpen = true)}
+							variant="ghost"
+							size="sm"
+							onclick={() => (workspaceCtx.settings.avatar_url = '')}
 						>
-							<ThemeIcon role="image" class="size-4" />
-							{m.settings_change_workspace_image()}
+							{m.common_remove()}
 						</Button>
-						{#if workspaceCtx.settings.avatar_url}
-							<Button
-								type="button"
-								variant="ghost"
-								class="px-2 text-destructive hover:text-destructive"
-								onclick={() => (workspaceCtx.settings.avatar_url = '')}
-							>
-								<ThemeIcon role="delete" class="size-4" />
-								<span class="sr-only sm:not-sr-only">{m.common_remove()}</span>
-							</Button>
-						{/if}
-					</div>
+					{/if}
 				</div>
-			</div>
-			<div class="grid gap-4 sm:grid-cols-2">
-				<FormField
+			</SettingRow>
+			<SettingRow
+				for="workspace-name-input"
+				label={m.common_workspace_name()}
+				error={nameTouched ? nameError : ''}
+			>
+				<Input
 					id="workspace-name-input"
-					label={m.common_workspace_name()}
 					required
-					error={nameError}
-					touched={nameTouched}
+					aria-describedby={nameTouched && nameError ? 'workspace-name-input-error' : undefined}
+					aria-invalid={nameTouched && nameError ? true : undefined}
+					bind:value={workspaceCtx.settings.name}
+					oninput={() => (nameTouched = true)}
+					onblur={() => (nameTouched = true)}
+				/>
+			</SettingRow>
+			<SettingRow for="workspace-color" label={m.settings_workspace_color()}>
+				<ColorPicker
+					id="workspace-color"
+					label={m.settings_workspace_color()}
+					value={workspaceCtx.settings.color}
+					disabled={!isAdmin}
+					{brandColors}
+					onChange={(color) => (workspaceCtx.settings.color = color)}
+				/>
+			</SettingRow>
+			<SettingRow for="timezone-select" label={m.common_timezone()}>
+				<TimezoneSelect
+					id="timezone-select"
+					triggerClass="min-h-fit w-full text-start whitespace-normal"
+					bind:value={workspaceCtx.settings.timezone}
+					disabled={!isAdmin}
+				/>
+			</SettingRow>
+			<SettingRow for="week-start-select" label={m.settings_week_starts()}>
+				<Select.Root
+					type="single"
+					disabled={!isAdmin}
+					value={String(workspaceCtx.settings.week_start)}
+					onValueChange={(value) => (workspaceCtx.settings.week_start = Number(value))}
 				>
-					{#snippet children({ id, describedBy, invalid })}
-						<Input
-							{id}
-							aria-describedby={describedBy}
-							aria-invalid={invalid}
-							bind:value={workspaceCtx.settings.name}
-							oninput={() => (nameTouched = true)}
-							onblur={() => (nameTouched = true)}
-						/>
-					{/snippet}
-				</FormField>
-				<div class="space-y-2">
-					<Label for="workspace-color">{m.settings_workspace_color()}</Label>
-					<ColorPicker
-						id="workspace-color"
-						label={m.settings_workspace_color()}
-						value={workspaceCtx.settings.color}
-						disabled={!isAdmin}
-						{brandColors}
-						onChange={(color) => (workspaceCtx.settings.color = color)}
-					/>
-				</div>
-			</div>
-		</section>
-
-		<section id="date-time" class="scroll-mt-24 space-y-4">
-			<SectionHeader title={m.common_date_and_time()} />
-			<div class="grid gap-4 sm:grid-cols-2">
-				<div class="space-y-2">
-					<Label for="timezone-select">{m.common_timezone()}</Label>
-					<TimezoneSelect
-						id="timezone-select"
-						triggerClass="min-h-fit w-full text-start whitespace-normal"
-						bind:value={workspaceCtx.settings.timezone}
-						disabled={!isAdmin}
-					/>
-				</div>
-				<div class="space-y-2">
-					<Label for="week-start-select">{m.settings_week_starts()}</Label>
-					<Select.Root
-						type="single"
-						disabled={!isAdmin}
-						value={String(workspaceCtx.settings.week_start)}
-						onValueChange={(value) => (workspaceCtx.settings.week_start = Number(value))}
-					>
-						<Select.Trigger id="week-start-select" class="w-full">
-							{workspaceCtx.settings.week_start === 0 ? m.settings_sunday() : m.settings_monday()}
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Item value="0">{m.settings_sunday()}</Select.Item>
-							<Select.Item value="1">{m.settings_monday()}</Select.Item>
-						</Select.Content>
-					</Select.Root>
-				</div>
-			</div>
-		</section>
+					<Select.Trigger id="week-start-select" class="w-full">
+						{workspaceCtx.settings.week_start === 0 ? m.settings_sunday() : m.settings_monday()}
+					</Select.Trigger>
+					<Select.Content>
+						<Select.Item value="0">{m.settings_sunday()}</Select.Item>
+						<Select.Item value="1">{m.settings_monday()}</Select.Item>
+					</Select.Content>
+				</Select.Root>
+			</SettingRow>
+		</SettingGroup>
 
 		{#if isAdmin && (workspaceCtx.currentWorkspace?.client_reviews_enabled || workspaceCtx.savedSettings.require_client_review || workspaceCtx.savedSettings.approver_review_only)}
-			<section id="client-review" class="scroll-mt-24 space-y-4">
-				<SectionHeader title={m.common_client_review()} />
-				<div class="divide-y">
-					<SettingSwitch
-						id="require-client-review"
-						label={m.settings_require_client_review()}
-						description={m.settings_require_client_review_description()}
-						bind:checked={workspaceCtx.settings.require_client_review}
-					/>
-					<SettingSwitch
-						id="approver-review-only"
-						label={m.settings_approver_review_only()}
-						description={m.settings_approver_review_only_description()}
-						bind:checked={workspaceCtx.settings.approver_review_only}
-					/>
-				</div>
-			</section>
+			<SettingGroup id="client-review" title={m.common_client_review()}>
+				<SettingSwitch
+					id="require-client-review"
+					label={m.settings_require_client_review()}
+					description={m.settings_require_client_review_description()}
+					bind:checked={workspaceCtx.settings.require_client_review}
+				/>
+				<SettingSwitch
+					id="approver-review-only"
+					label={m.settings_approver_review_only()}
+					description={m.settings_approver_review_only_description()}
+					bind:checked={workspaceCtx.settings.approver_review_only}
+				/>
+			</SettingGroup>
 		{/if}
 	</fieldset>
 
@@ -299,28 +275,28 @@
 	{/if}
 </form>
 
-<section
-	id="link-domains"
-	class="mt-8 flex scroll-mt-24 flex-wrap items-center justify-between gap-3"
->
-	<div id="link-domains-title"><SectionHeader title={m.links_domains()} /></div>
-	<Button
-		id="manage-domains"
-		aria-labelledby="manage-domains link-domains-title"
-		variant="outline"
-		size="sm"
-		href={resolveAppPath('/analytics/links?domains')}
-	>
-		{m.links_manage()}
-	</Button>
-</section>
-
-{#if isAdmin}
-	{#if workspaceCtx.currentWorkspace}
+<div class="mt-10 space-y-10">
+	{#if isAdmin && workspaceCtx.currentWorkspace}
 		{#key workspaceCtx.currentWorkspace.id}
 			<CommentTriageSettings workspaceId={workspaceCtx.currentWorkspace.id} />
 		{/key}
 	{/if}
+	<SettingGroup id="link-domains">
+		<SettingRow labelId="link-domains-title" label={m.links_domains()} inline>
+			<Button
+				id="manage-domains"
+				aria-labelledby="manage-domains link-domains-title"
+				variant="outline"
+				size="sm"
+				href={resolveAppPath('/analytics/links?domains')}
+			>
+				{m.links_manage()}
+			</Button>
+		</SettingRow>
+	</SettingGroup>
+</div>
+
+{#if isAdmin}
 	<section
 		id="workspace-danger"
 		class="mt-10 scroll-mt-24 border-t pt-6 sm:pt-8"

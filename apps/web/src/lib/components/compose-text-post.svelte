@@ -5879,6 +5879,7 @@
 				onClear={async () => {
 					if (autoSavesDraft && hasContent) await saveDraft();
 				}}
+				scheduled={!autoSavesDraft}
 			/>
 		{/key}
 	{/if}

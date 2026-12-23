@@ -40,6 +40,10 @@
 		selectedDate?: CalendarDate;
 		selectedTime?: string | null;
 		workspaceId: string;
+		/** The post's words, when the page behind does not show which post this is. */
+		subject?: string;
+		/** The post is in the queue, so clearing takes it out. Otherwise only a date goes. */
+		scheduled?: boolean;
 		/** The post being scheduled; the day shows it as "This post" instead of as a second entry. */
 		publicationId?: string;
 		/** Every time of the workspace's time picker that is still possible on a date. */
@@ -81,6 +85,8 @@
 		selectedTime = $bindable<string | null>(null),
 		workspaceId,
 		publicationId = '',
+		subject = '',
+		scheduled = false,
 		pickerTimes,
 		timezone,
 		weekStartsOn,
@@ -449,6 +455,9 @@
 			<Dialog.Description class="text-sm wrap-anywhere text-muted-foreground">
 				{m.compose_schedule_timezone({ timezone })}
 			</Dialog.Description>
+			{#if subject}
+				<p dir="auto" class="mt-0.5 basis-full truncate text-ui-start text-sm">{subject}</p>
+			{/if}
 		</Dialog.Header>
 
 		<div class="flex shrink-0 flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pb-4">
@@ -697,7 +706,8 @@
 						variant="ghost"
 						class="pointer-coarse:h-11"
 						disabled={busy}
-						onclick={clear}>{m.compose_clear_schedule()}</Button
+						onclick={clear}
+						>{scheduled ? m.compose_clear_schedule() : m.compose_clear_date()}</Button
 					>
 				{/if}
 				<Button

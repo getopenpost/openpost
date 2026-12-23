@@ -154,6 +154,8 @@ function nextWeekday(
 		const candidate = applyTime(base, time, 9, useUTC);
 		if (forceNext || candidate.getTime() <= base.getTime())
 			daysUntil = daysUntil === 0 ? 7 : daysUntil;
+		// Nobody says "next Thursday" on a Wednesday and means tomorrow.
+		if (forceNext && daysUntil <= 2) daysUntil += 7;
 	}
 	const next = new Date(base);
 	if (useUTC) next.setUTCDate(base.getUTCDate() + daysUntil);

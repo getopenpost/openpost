@@ -67,7 +67,7 @@
 			class:page-bar-tabs={navigation}
 		>
 			{#if navigation}
-				<div data-slot="page-navigation" class="min-w-0 flex-1">{@render navigation()}</div>
+				<div data-slot="page-navigation" class="page-navigation">{@render navigation()}</div>
 			{/if}
 			<div data-slot="page-tools" class="page-tools">{@render tools()}</div>
 		</div>
@@ -125,20 +125,26 @@
 		gap: 0.5rem;
 	}
 
-	/* One row: the tabs' hairline carries on under the tools. */
-	@container (min-width: 48rem) {
-		.page-bar {
+	.page-navigation {
+		min-width: 0;
+	}
+
+	/* One row once every tab fits beside the tools, which give way first. The tabs'
+	   hairline carries on under them. */
+	@container (min-width: 60rem) {
+		.page-bar-tabs {
 			flex-direction: row;
 			align-items: stretch;
 			gap: 0;
+		}
+		.page-bar-tabs .page-navigation {
+			flex: 1 0 auto;
+			max-width: 100%;
 		}
 		.page-bar-tabs .page-tools {
 			flex: 0 1 auto;
 			justify-content: flex-end;
 			padding-inline-start: 1rem;
-		}
-		.page-bar:not(.page-bar-tabs) .page-tools {
-			flex: 1;
 		}
 		:global([data-theme-tabs='underline']) .page-bar-tabs .page-tools {
 			box-shadow: inset 0 -1px 0 var(--border);

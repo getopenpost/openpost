@@ -85,7 +85,7 @@
 		aria-labelledby="analytics-networks-heading"
 	>
 		<div class="flex items-baseline justify-between gap-3">
-			<SectionHeading id="analytics-networks-heading">{m.analytics_by_network()}</SectionHeading>
+			<SectionHeading id="analytics-networks-heading">{m.analytics_by_account()}</SectionHeading>
 			<span class="text-xs text-muted-foreground">{measureLabel}</span>
 		</div>
 		<ul class="mt-2 divide-y divide-border">

@@ -1,20 +1,23 @@
+<!-- One measure over the period, in total or split by network, with the posts behind any day. -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { ChartContext } from '@openpost/ui/components/dither';
-	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
-		dailyValues,
 		measureColor,
 		moversOf,
+		networkChart,
 		postsByDay,
 		type AnalyticsMeasure,
+		type DailyValue,
 		type Mover
 	} from '#lib/analytics-chart.ts';
 	import type { components } from '#lib/api/types.js';
 	import AnalyticsChartShare from '#lib/components/analytics-chart-share.svelte';
 	import AnalyticsPerformanceChart from '#lib/components/analytics-performance-chart.svelte';
+	import FilterSwitch from '#lib/components/filter-switch.svelte';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import SectionHeading from '#lib/components/section-heading.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
@@ -22,7 +25,10 @@
 
 	let {
 		overview,
-		measure = $bindable(),
+		days,
+		values,
+		measure,
+		label,
 		timezone,
 		range,
 		filename,
@@ -30,7 +36,12 @@
 		formatValue
 	}: {
 		overview: components['schemas']['Overview'];
+		days: DailyValue[];
+		/** Each measured account's values on those days. */
+		values: Map<string, number[]>;
 		measure: AnalyticsMeasure;
+		/** The measure's name. */
+		label: string;
 		timezone: string;
 		/** The dates on the shared image. */
 		range: string;
@@ -53,39 +64,54 @@
 		timeZone: 'UTC'
 	});
 	const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
-	const times = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
 	const at = (date: string) => new Date(`${date}T00:00:00Z`);
 
-	const measures = $derived(
-		(
-			[
-				['visibility', m.analytics_views(), overview.summary.visibility],
-				['engagement', m.analytics_summary_engagement(), overview.summary.engagement],
-				['followers', m.analytics_summary_followers(), overview.summary.followers]
-			] as const
-		).map(([key, label, summary]) => {
-			const gained = key === 'followers' ? undefined : overview.period_totals?.[key];
-			const measured =
-				key === 'followers' ? summary.measured > 0 : (overview.trends[key]?.length ?? 0) > 0;
-			return { key, label, value: measured ? (gained?.value ?? summary.value) : null };
-		})
-	);
-	const current = $derived(measures.find(({ key }) => key === measure) ?? measures[0]!);
-	const days = $derived(
-		dailyValues(measure, overview.trends, overview.follower_series, (date) =>
-			axisDate.format(at(date))
-		)
-	);
 	const published = $derived(postsByDay(overview.posts ?? [], timezone));
 	const postById = $derived(
 		new Map((overview.posts ?? []).map((post) => [post.publication_id, post]))
 	);
+	const platformById = $derived(
+		new Map([
+			...(overview.performance ?? []).map((item) => [item.account_id, item.platform] as const),
+			...(overview.accounts ?? []).map((account) => [account.id, account.platform] as const)
+		])
+	);
+
+	let view = $state<'total' | 'network'>('total');
+	let width = $state(0);
+	/** Bars need a few pixels each. Long ranges join days into weeks, then months. */
+	const step = $derived([1, 7, 30].find((size) => (width - 60) / (days.length / size) >= 5) ?? 90);
+	const split = $derived(
+		networkChart(
+			measure,
+			days,
+			values,
+			(id) => platformById.get(id),
+			step,
+			(from, to) => axisDate.formatRange(at(from), at(to)),
+			m.analytics_other_networks()
+		)
+	);
+	const canSplit = $derived(split.series.length > 1);
+	const networks = $derived(view === 'network' && canSplit ? split : undefined);
+	/** What one position on the chart stands for: a day, or a run of days. */
+	const spots = $derived(
+		networks
+			? networks.bars.map(({ from, to, values: parts }) => ({
+					from,
+					to,
+					value: parts.reduce((sum, value) => sum + value, 0),
+					measured: days.some((day) => day.measured && day.date >= from && day.date <= to)
+				}))
+			: days.map(({ date, value, measured }) => ({ from: date, to: date, value, measured }))
+	);
 
 	let scrubbed = $state<number | null>(null);
 	let pinnedDate = $state('');
-	let width = $state(0);
-	const pinned = $derived(pinnedDate ? days.findIndex(({ date }) => date === pinnedDate) : -1);
-	const day = $derived(days[scrubbed ?? pinned]);
+	const pinned = $derived(
+		pinnedDate ? spots.findIndex(({ from, to }) => from <= pinnedDate && pinnedDate <= to) : -1
+	);
+	const spot = $derived(spots[scrubbed ?? pinned]);
 	/** At rest the page explains the tallest day, the first thing a reader asks about. */
 	const bestDate = $derived(
 		(overview.trends[measure] ?? []).reduce<{ date: string; value: number } | null>(
@@ -93,59 +119,37 @@
 			null
 		)?.date ?? ''
 	);
-	const explained = $derived(day?.date ?? bestDate);
-	const movers = $derived(explained ? moversOf(measure, overview.trends, explained) : []);
+	const explained = $derived(spot ?? (bestDate ? { from: bestDate, to: bestDate } : undefined));
+	const movers = $derived(
+		explained ? moversOf(measure, overview.trends, explained.from, explained.to) : []
+	);
 	const total = $derived(movers.reduce((sum, mover) => sum + mover.value, 0));
-
-	/** The change against the period before, only when that period was measured. */
-	const change = $derived.by(() => {
-		if (measure === 'followers') {
-			const delta = overview.summary.followers.delta;
-			if (delta === undefined) return null;
-			const sign = delta > 0 ? '+' : delta < 0 ? '−' : '';
-			return {
-				direction: Math.sign(delta),
-				text: m.analytics_followers_change({ change: sign + formatValue(Math.abs(delta)) })
-			};
-		}
-		const totals = overview.period_totals?.[measure];
-		if (!totals || current.value === null || !totals.previous || totals.previous <= 0) return null;
-		const ratio = totals.value / totals.previous;
-		const share = percent.format(Math.abs(ratio - 1));
-		if (ratio >= 3)
-			return {
-				direction: 1,
-				text: m.analytics_change_times({ times: times.format(ratio) })
-			};
-		if (Math.abs(ratio - 1) < 0.005) return { direction: 0, text: m.analytics_change_same() };
-		return ratio > 1
-			? { direction: 1, text: m.analytics_change_up({ change: share }) }
-			: { direction: -1, text: m.analytics_change_down({ change: share }) };
-	});
-
-	// Bluesky reports no visibility. Start such a selection on a number it does have.
-	$effect(() => {
-		if (current.value !== null) return;
-		const reported = measures.find(({ value }) => value !== null);
-		if (reported) measure = reported.key;
-	});
+	const when = (from: string, to: string, format = axisDate) =>
+		from === to ? format.format(at(from)) : axisDate.formatRange(at(from), at(to));
 
 	// Lifting a finger ends the scrub, so touch keeps the day it chose. A mouse keeps it on click.
 	let touching = false;
 	function onscrub(index: number | null) {
-		if (index === null && touching && scrubbed !== null) pinnedDate = days[scrubbed]?.date ?? '';
+		if (index === null && touching && scrubbed !== null) pinnedDate = spots[scrubbed]?.from ?? '';
 		scrubbed = index;
 	}
 	function pin() {
-		const date = scrubbed === null ? '' : (days[scrubbed]?.date ?? '');
-		if (date) pinnedDate = pinnedDate === date && !touching ? '' : date;
+		const date = scrubbed === null ? '' : (spots[scrubbed]?.from ?? '');
+		if (date) pinnedDate = pinned === scrubbed && !touching ? '' : date;
 	}
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') pinnedDate = '';
 		const id = movers[0]?.publicationId;
-		if (event.key !== 'Enter' || !day || !id) return;
+		// Enter on the legend keeps a network lit. Only the plot opens the day's post.
+		if (event.key !== 'Enter' || !spot || !id || event.target instanceof HTMLButtonElement) return;
 		event.preventDefault();
 		void goto(resolve('/publications/[id]', { id }));
+	}
+	function postsIn(from: string, to: string) {
+		if (from === to) return published.get(from)?.length ?? 0;
+		let count = 0;
+		for (const [date, posts] of published) if (date >= from && date <= to) count += posts.length;
+		return count;
 	}
 
 	function detail(mover: Mover) {
@@ -166,14 +170,14 @@
 		{@const x = Math.round(xAt(pinned)) + 0.5}
 		<line x1={x} x2={x} y1={plot.top} y2={plot.bottom} class="pinned" />
 	{/if}
-	{#each days as { date }, index (date)}
-		{@const posts = published.get(date)}
+	{#each spots as { from, to }, index (from)}
+		{@const posts = postsIn(from, to)}
 		{#if posts}
 			<g
 				class={['mark', index === (scrubbed ?? pinned) && 'mark-on']}
 				transform="translate({xAt(index)} {plot.bottom})"
 			>
-				<circle r={posts.length > 1 ? 4.5 : 3.5} />
+				<circle r={posts > 1 ? 4.5 : 3.5} />
 			</g>
 		{/if}
 	{/each}
@@ -211,85 +215,46 @@
 	</span>
 {/snippet}
 
-<section
-	aria-label={current.label}
-	style:--measure={measureColor[measure]}
-	data-testid="analytics-summary"
->
-	<div class="flex items-center justify-between gap-3 border-b border-border">
+<section aria-labelledby="analytics-chart-heading" style:--measure={measureColor[measure]}>
+	<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
 		<div
-			class="-mb-px flex min-w-0 gap-4 overflow-x-auto sm:gap-7"
-			role="group"
-			aria-label={m.analytics_chart_metric_label()}
+			class="flex min-w-0 basis-full flex-wrap items-baseline gap-x-2.5 sm:min-h-8 sm:flex-1 sm:basis-0 sm:items-center"
 		>
-			{#each measures as item (item.key)}
-				<button
-					type="button"
-					class="measure"
-					aria-pressed={item.key === measure}
-					data-testid="analytics-tile-{item.key}"
-					disabled={item.value === null && item.key !== measure}
-					title={item.value === null
-						? m.analytics_account_unreported({ measure: item.label.toLocaleLowerCase(locale) })
-						: undefined}
-					onclick={() => (measure = item.key)}
-				>
-					{item.label}
-					<span class="value">{item.value === null ? '-' : formatValue(item.value)}</span>
-				</button>
-			{/each}
-		</div>
-	</div>
-
-	<div class="mt-5 flex items-start justify-between gap-3">
-		<div class="min-w-0">
-			<p
-				class="text-5xl leading-none font-semibold tracking-tight tabular-nums sm:text-6xl"
-				data-testid="analytics-headline"
-			>
-				{day
-					? day.measured || measure === 'followers'
-						? formatValue(day.value)
-						: '-'
-					: current.value === null
-						? '-'
-						: formatValue(current.value)}
-			</p>
-			<p
-				class="mt-2.5 flex min-h-5 flex-wrap items-center gap-x-2 text-sm text-muted-foreground [@media(pointer:coarse)]:min-h-11"
-			>
-				{#if day}
-					<span class="text-foreground">{fullDate.format(at(day.date))}</span>
-					{#if !day.measured}<span>{m.analytics_day_unmeasured()}</span>{/if}
-				{:else}
-					{#if change}
-						<span class="inline-flex items-center gap-1.5 text-foreground">
-							{#if change.direction}
-								<svg
-									viewBox="0 0 8 7"
-									class={[
-										'h-1.5 w-2',
-										change.direction > 0 ? 'text-success-foreground' : 'rotate-180 text-destructive'
-									]}
-									aria-hidden="true"><path d="M4 0l4 7H0z" fill="currentColor" /></svg
-								>
-							{/if}
-							{change.text}
-						</span>
-					{/if}
-					{#if coverage}<a
-							href="#analytics-networks"
-							class="inline-flex items-center hover:text-foreground hover:underline">{coverage}</a
-						>{/if}
+			<SectionHeading id="analytics-chart-heading">{label}</SectionHeading>
+			<p class="text-sm text-muted-foreground" data-testid="analytics-readout">
+				{#if spot}
+					<span class="font-medium text-foreground tabular-nums"
+						>{spot.measured || measure === 'followers' ? formatValue(spot.value) : '-'}</span
+					>
+					{when(spot.from, spot.to, fullDate)}
+				{:else if coverage}
+					<a href="#analytics-networks" class="hover:text-foreground hover:underline">{coverage}</a>
 				{/if}
 			</p>
 		</div>
+		{#if canSplit}
+			<FilterSwitch
+				label={m.analytics_split_label()}
+				testId="analytics-split"
+				value={view}
+				options={[
+					{ value: 'total', label: m.analytics_split_total() },
+					{ value: 'network', label: m.analytics_by_network() }
+				]}
+				onchange={(value) => (view = value)}
+			/>
+		{/if}
 		{#if days.length > 1}
 			<AnalyticsChartShare
 				{days}
-				title={current.label}
+				{networks}
+				title={label}
 				color={measureColor[measure]}
-				value={current.value === null ? '-' : formatValue(current.value)}
+				value={formatValue(
+					measure === 'followers'
+						? (days.at(-1)?.value ?? 0)
+						: days.reduce((sum, day) => sum + day.value, 0)
+				)}
 				{range}
 				{filename}
 				{formatValue}
@@ -300,7 +265,7 @@
 	<!-- The chart inside is the focusable control. This wrapper only keeps the day it chose. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 	<div
-		class="mt-4 min-w-0"
+		class="mt-3 min-w-0"
 		data-testid="analytics-performance-chart"
 		bind:clientWidth={width}
 		onpointerdowncapture={(event) => (touching = event.pointerType !== 'mouse')}
@@ -310,10 +275,11 @@
 		{#if days.length > 1}
 			<AnalyticsPerformanceChart
 				{days}
-				label={current.label}
+				{networks}
+				{label}
 				color={measureColor[measure]}
 				{formatValue}
-				height={width < 640 ? 210 : 300}
+				height={width < 640 ? 210 : 280}
 				overlay={marks}
 				{onscrub}
 			/>
@@ -328,10 +294,10 @@
 		<!-- Two rows' height is reserved, so nothing below moves while scrubbing. -->
 		<div class="movers mt-3" data-testid="analytics-movers">
 			<h2 class="text-xs text-muted-foreground">
-				{#if day}
-					{m.analytics_behind_day({ date: axisDate.format(at(day.date)) })}
+				{#if spot}
+					{m.analytics_behind_day({ date: when(spot.from, spot.to) })}
 				{:else if explained}
-					{m.analytics_behind_best_day({ date: axisDate.format(at(explained)) })}
+					{m.analytics_behind_best_day({ date: when(explained.from, explained.to) })}
 				{/if}
 			</h2>
 			<ul class="mt-1 grid gap-x-8 sm:grid-cols-2">
@@ -359,36 +325,6 @@
 </section>
 
 <style>
-	.measure {
-		display: flex;
-		min-height: 2.75rem;
-		flex-shrink: 0;
-		flex-direction: column;
-		padding-block: 0.5rem;
-		border-block-end: 2px solid transparent;
-		color: var(--muted-foreground);
-		font-size: 0.875rem;
-		line-height: 1.25rem;
-		text-align: start;
-		white-space: nowrap;
-	}
-	.measure .value {
-		font-variant-numeric: tabular-nums;
-	}
-	.measure[aria-pressed='true'] {
-		border-color: var(--measure);
-		color: var(--foreground);
-		font-weight: 500;
-	}
-	.measure:focus-visible {
-		outline: 2px solid var(--ring);
-		outline-offset: -2px;
-	}
-	@media (hover: hover) {
-		.measure:enabled:hover {
-			color: var(--foreground);
-		}
-	}
 	.mover {
 		display: flex;
 		min-width: 0;
@@ -405,11 +341,6 @@
 		min-height: 9rem;
 	}
 	@media (min-width: 40rem) {
-		.measure {
-			flex-direction: row;
-			gap: 0.5rem;
-			padding-block: 0.75rem;
-		}
 		.movers {
 			min-height: 5.25rem;
 		}

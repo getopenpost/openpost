@@ -655,6 +655,8 @@ function analyticsFixture() {
     segmentsByDay.map((segments, index) => {
       const items = segments.map(([postIndex, value]) => ({
         ...posts[postIndex],
+        account_id: connectedAccounts.find(({ platform }) => platform === posts[postIndex].platform)
+          ?.id,
         value,
       }));
       return {
@@ -720,6 +722,36 @@ function analyticsFixture() {
       follower_series: index === 0 ? followerSeries : [],
       last_synced_at: "2026-08-20T14:18:00Z",
     })),
+    // Sample hours: weekday, hour, posts, typical views, and the ratio to the account's usual.
+    posting_times: {
+      posts: 24,
+      required: 10,
+      times: [
+        [1, 9, 3, 410, 1.4],
+        [2, 9, 2, 520, 1.7],
+        [2, 17, 2, 260, 0.9],
+        [3, 8, 2, 300, 1],
+        [3, 12, 3, 190, 0.7],
+        [4, 9, 4, 690, 2.1],
+        [4, 17, 2, 430, 1.4],
+        [5, 11, 3, 240, 0.8],
+        [6, 10, 2, 330, 1.1],
+        [0, 18, 1, 210, 0.7],
+      ].map(([weekday, hour, posts, typical, of_usual]) => ({
+        weekday,
+        hour,
+        posts,
+        typical,
+        of_usual,
+      })),
+      days: [
+        { weekday: 4, posts: 6, of_usual: 1.8 },
+        { weekday: 2, posts: 4, of_usual: 1.2 },
+        { weekday: 1, posts: 3, of_usual: 1.4 },
+        { weekday: 3, posts: 5, of_usual: 0.8 },
+        { weekday: 5, posts: 3, of_usual: 0.8 },
+      ].toSorted((left, right) => right.of_usual - left.of_usual),
+    },
     // Sample per-account results, so the network profile and account rows have data to compare.
     performance: connectedAccounts.map((account, index) => ({
       account_id: account.id,

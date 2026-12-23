@@ -1,5 +1,16 @@
 import { expect, it } from 'vitest';
-import { accountDays, chartRange, dailyValues, moversOf, postsByDay } from './analytics-chart.ts';
+import {
+	accountDays,
+	audienceByNetwork,
+	chartRange,
+	comparableAxes,
+	dailyValues,
+	moversOf,
+	networkChart,
+	networkProfiles,
+	postsByDay,
+	profileShares
+} from './analytics-chart.ts';
 
 const first = '2026-03-28';
 const last = '2026-03-30';
@@ -49,7 +60,7 @@ it('names the post behind a day and behind the whole range, adding its networks 
 	expect(moversOf('visibility', trends, last).map(({ key, value }) => [key, value])).toEqual([
 		['tip', 30]
 	]);
-	const [top, second] = moversOf('visibility', trends, null);
+	const [top, second] = moversOf('visibility', trends, first, last);
 	expect(top).toMatchObject({ key: 'launch', value: 52, platforms: ['x', 'linkedin'] });
 	expect(second).toMatchObject({ key: 'tip', value: 35 });
 });
@@ -83,4 +94,86 @@ it('keeps inclusive custom dates and labels presets with Workspace days across D
 		from: first,
 		to: first
 	});
+});
+
+const threeDays = [first, '2026-03-29', last].map((date) => ({
+	date,
+	label: date,
+	value: 0,
+	measured: true
+}));
+const runs = (from: string, to: string) => `${from} to ${to}`;
+
+it('stacks each network, adding results over a run of days and ending an audience on its last', () => {
+	const accounts = new Map([
+		['a', [1, 2, 4]],
+		['b', [10, 20, 40]],
+		['c', [100, 100, 100]]
+	]);
+	const platforms: Record<string, string> = { a: 'x', b: 'x', c: 'linkedin' };
+	const chart = (measure: 'visibility' | 'followers') =>
+		networkChart(measure, threeDays, accounts, (id) => platforms[id], 2, runs, 'Other');
+	expect(chart('visibility').series.map(({ platform }) => platform)).toEqual(['linkedin', 'x']);
+	expect(chart('visibility').bars.map(({ label, values }) => [label, values])).toEqual([
+		[`${first} to 2026-03-29`, [200, 33]],
+		[last, [100, 44]]
+	]);
+	expect(chart('followers').bars.map(({ values }) => values)).toEqual([
+		[100, 22],
+		[100, 44]
+	]);
+});
+
+it('groups small networks under one name without losing anyone', () => {
+	const audience = (count: number) =>
+		audienceByNetwork(
+			['x', 'linkedin', 'threads', 'instagram', 'bluesky', 'mastodon', 'tiktok']
+				.slice(0, count)
+				.map((platform, index) => ({ platform, metrics: { followers: 100 - index } })),
+			'Other'
+		);
+	expect(audience(6).map(({ platform }) => platform)).toContain('mastodon');
+	expect(audience(7)).toHaveLength(6);
+	expect(audience(7).at(-1)).toMatchObject({ label: 'Other', followers: 95 + 94, accounts: 2 });
+	expect(audienceByNetwork([{ platform: 'x', metrics: {} }], 'Other')).toEqual([]);
+});
+
+it('keeps unmeasured numbers out of a profile instead of calling them zero', () => {
+	const account = (account_id: string, platform: string, followers?: number, delta?: number) => ({
+		account_id,
+		platform,
+		followers,
+		follower_delta: delta
+	});
+	const [x, bluesky, linkedin] = networkProfiles(
+		[
+			account('x-views', 'x', 110, 10),
+			account('x-likes', 'x'),
+			account('sky', 'bluesky', 50, 0),
+			account('page', 'linkedin', 220, 20)
+		],
+		new Map([
+			['x-views', [600, 400]],
+			['page', [500]]
+		]),
+		new Map([
+			['x-likes', [30]],
+			['sky', [5]],
+			['page', [50]]
+		])
+	);
+	// One X account reported views, the other engagement. That is not a rate.
+	expect(x).toMatchObject({ visibility: 1000, engagement: 30, rate: null, growth: 0.1 });
+	expect(bluesky).toMatchObject({ visibility: null, rate: null, growth: 0, followers: 50 });
+	expect(linkedin).toMatchObject({ rate: 0.1, growth: 0.1 });
+
+	expect(comparableAxes([x!, linkedin!])).toMatchObject({ missing: ['rate'], without: [x] });
+	expect(comparableAxes([bluesky!, linkedin!])).toMatchObject({
+		shared: ['engagement', 'growth', 'followers'],
+		without: [bluesky]
+	});
+	expect(profileShares([x!, linkedin!], ['visibility', 'followers'])).toEqual([
+		[1, 0.5],
+		[0.5, 1]
+	]);
 });

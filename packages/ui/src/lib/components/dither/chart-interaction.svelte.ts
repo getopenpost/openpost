@@ -75,10 +75,15 @@ export class ChartSpotlight {
   hovered = $state<number | null>(null);
   locked = $state<number | null>(null);
   #interactive: () => boolean;
-  readonly focus = $derived.by(() => (this.#interactive() ? (this.hovered ?? this.locked) : null));
+  #outside: () => number | null;
+  readonly focus = $derived.by(() =>
+    this.#interactive() ? (this.hovered ?? this.locked ?? this.#outside()) : null,
+  );
 
-  constructor(interactive: () => boolean) {
+  /** `outside` is a series lit from the page, such as by a control that lists the series. */
+  constructor(interactive: () => boolean, outside: () => number | null = () => null) {
     this.#interactive = interactive;
+    this.#outside = outside;
   }
 
   /** Whether `index` is dimmed because another series is in focus. */

@@ -344,7 +344,7 @@
 						<span class="truncate">{active?.label ?? label}</span>
 					</span>
 					<span class="centre-value" style:font-size="{valueSize}px">{valueText}</span>
-					<span class="centre-share">{active === undefined ? '100%' : percent.format(active.share)}</span>
+					{#if active}<span class="centre-share">{percent.format(active.share)}</span>{/if}
 				</div>
 			</div>
 		{/if}
@@ -443,6 +443,7 @@
 		text-align: center;
 	}
 	.centre-stack {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -479,6 +480,9 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.centre-share {
+		/* Outside the stack, so naming a slice does not move the number. */
+		position: absolute;
+		inset-block-start: calc(100% + 0.375rem);
 		color: var(--muted-foreground);
 		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
 		font-size: var(--dither-chart-label-size, 11px);

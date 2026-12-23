@@ -188,35 +188,42 @@ func shortTitle(title string) string {
 	return strings.TrimSpace(string(runes[:timelineTitleRunes-1])) + "…"
 }
 
-// addUsualResults sets what each highlighted post's account usually gets, in
-// the metric the highlights are ranked by.
-func (s *Service) addUsualResults(
+// loadUsualPopulation lists the recent posts that the content's accounts are
+// compared with.
+func (s *Service) loadUsualPopulation(
 	ctx context.Context,
 	workspaceID string,
-	highlights []ContentOverview,
-	order string,
+	content []ContentOverview,
 	end time.Time,
 	accountByID map[string]models.SocialAccount,
 	now time.Time,
-) error {
-	if len(highlights) == 0 || (order != "visibility" && order != "engagement") {
-		return nil
-	}
+) ([]ContentOverview, error) {
 	accountIDs := []string{}
-	for _, item := range highlights {
+	for _, item := range content {
 		if !slices.Contains(accountIDs, item.AccountID) {
 			accountIDs = append(accountIDs, item.AccountID)
 		}
 	}
+	if len(accountIDs) == 0 {
+		return nil, nil
+	}
 	population, err := s.loadManagedContent(ctx, workspaceID, end.Add(-usualWindow), end, accountIDs, accountByID, now)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	projectContentVisibility(population)
+	return population, nil
+}
+
+// addUsualResults sets what each highlighted post's account usually gets, in
+// the metric the highlights are ranked by.
+func addUsualResults(highlights, population []ContentOverview, order string) {
+	if order != "visibility" && order != "engagement" {
+		return
+	}
 	for i := range highlights {
 		highlights[i].Usual = usualResult(highlights[i], population, order)
 	}
-	return nil
 }
 
 func usualResult(post ContentOverview, population []ContentOverview, order string) *UsualResult {

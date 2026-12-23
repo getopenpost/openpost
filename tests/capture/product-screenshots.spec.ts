@@ -417,10 +417,11 @@ test.describe("product screenshot capture", () => {
         dailyViewsChart,
       ]);
 
+      await page.getByTestId("analytics-split").getByRole("button", { name: "By network" }).click();
       await captureDetail(dailyViewsChart, `analytics-detail-${captureScheme}.png`);
       for (const width of [1440, 390, 320]) {
         await page.setViewportSize({ width, height: captureViewport.height });
-        const networks = page.getByRole("region", { name: "By network", exact: true });
+        const networks = page.getByRole("region", { name: "By account", exact: true });
         await expect(networks.getByTestId("analytics-account-performance").first()).toBeVisible();
         await page.mouse.move(0, 0);
         await networks.screenshot({

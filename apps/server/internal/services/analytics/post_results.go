@@ -44,6 +44,10 @@ func (s *Service) PostResults(ctx context.Context, workspaceID, publicationID st
 	}
 	results = slices.DeleteFunc(results, func(item ContentOverview) bool { return item.PublicationID != publicationID })
 	projectContentVisibility(results)
+	population, err := s.loadUsualPopulation(ctx, workspaceID, results, now, accountByID, now)
+	if err != nil {
+		return nil, err
+	}
 	for _, order := range []string{"visibility", "engagement"} {
 		compared := []ContentOverview{}
 		for _, item := range results {
@@ -51,9 +55,7 @@ func (s *Service) PostResults(ctx context.Context, workspaceID, publicationID st
 				compared = append(compared, item)
 			}
 		}
-		if err := s.addUsualResults(ctx, workspaceID, compared, order, now, accountByID, now); err != nil {
-			return nil, err
-		}
+		addUsualResults(compared, population, order)
 		for _, item := range compared {
 			index := slices.IndexFunc(results, func(result ContentOverview) bool { return result.RenditionID == item.RenditionID })
 			results[index].Usual = item.Usual

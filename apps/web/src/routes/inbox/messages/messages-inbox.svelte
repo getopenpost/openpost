@@ -606,6 +606,19 @@
 		else finish(conversation);
 	}
 
+	/** Why this conversation cannot be answered, or nothing when it can. */
+	function replyBlocked(conversation: Conversation) {
+		if (!canEdit) return m.inbox_reply_role();
+		const accountId = conversation.social_account_id;
+		const features = messagingFeatures.filter((feature) => feature.social_account_id === accountId);
+		if (allFeatureEffectiveDisabled(features, 'messaging')) {
+			const account = inboxAccountState.find(accountId);
+			const reconnect = account && accountToReconnect([account], features, 'messaging');
+			return reconnect ? reconnectToReply(reconnect) : m.messages_feature_disabled_notice();
+		}
+		return replyWindowClosed ? m.messages_window_closed() : undefined;
+	}
+
 	async function sendMessage() {
 		const conversation = selected;
 		const submittedDraft = drafts.get(selectedId) ?? '';
@@ -614,8 +627,7 @@
 			!conversation ||
 			sending.has(conversation.id) ||
 			!submittedDraft.trim() ||
-			replyWindowClosed ||
-			messagingAllDisabled
+			replyBlocked(conversation)
 		)
 			return;
 		const identity = auth.captureIdentity();
@@ -1357,15 +1369,7 @@
 		canSend={Boolean(draft.trim())}
 		sending={sending.has(conversation.id)}
 		error={sendErrors.get(conversation.id)}
-		blocked={!canEdit
-			? m.inbox_reply_role()
-			: messagingAllDisabled
-				? messagingReconnect
-					? messagingReconnect.message
-					: m.messages_feature_disabled_notice()
-				: replyWindowClosed
-					? m.messages_window_closed()
-					: undefined}
+		blocked={replyBlocked(conversation)}
 		enterSends
 		onsend={() => void sendMessage()}
 		onescape={() => leaveConversation(conversation.id)}

@@ -255,6 +255,19 @@ test.describe("inbox mentions and reviews", () => {
     await page.route("**/api/v1/engagement/refresh", (route) =>
       route.fulfill({ json: { status: "queued", queued: 0, job_ids: [] } }),
     );
+    // The test server has no Google credentials, so it cannot call this account supported.
+    await page.route("**/api/v1/account-features?**", async (route) => {
+      const response = await route.fetch();
+      const features = (await response.json()) as { social_account_id: string; feature: string }[];
+      return route.fulfill({
+        response,
+        json: features.map((feature) =>
+          feature.social_account_id === account && feature.feature === "engagement"
+            ? { ...feature, supported: true, effective_enabled: true }
+            : feature,
+        ),
+      });
+    });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/inbox/engagement");
     await page.reload();

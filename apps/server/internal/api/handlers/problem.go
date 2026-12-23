@@ -47,6 +47,9 @@ const (
 	problemWorkspaceOutsideScope     = "workspace_outside_token_scope"
 	problemAccountNotGranted         = "account_not_granted"
 	problemAccountGrantsUnverified   = "account_grants_unverified"
+	// The network cannot start its sign-in until someone changes this server's setup.
+	problemProviderSetupRequired = "provider_setup_required"
+	problemProviderAppRefused    = "provider_app_refused"
 )
 
 var statusProblemCodes = map[int]string{

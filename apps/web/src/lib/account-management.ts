@@ -32,7 +32,6 @@ export interface AccountManagementProps {
 	workspaces: Workspace[];
 	links: AccountManagementLinks;
 	loading?: boolean;
-	showInstanceSettings?: boolean;
 	feedback?: AccountManagementFeedback | null;
 	onFeedbackDismiss?: () => void;
 	onContinue: (continuation: AccountManagementContinuation) => void;

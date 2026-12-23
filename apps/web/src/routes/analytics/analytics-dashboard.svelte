@@ -27,6 +27,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import AnalyticsDateRange from '#lib/components/analytics-date-range.svelte';
 	import AppToast from '#lib/components/app-toast.svelte';
+	import EmptyPicture from '#lib/components/empty-picture.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
@@ -682,10 +683,13 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 		<EmptyState
 			themeIconRole="users"
 			title={m.analytics_no_accounts_title()}
+			description={m.analytics_empty_body()}
 			actionLabel={m.common_connect_an_account()}
 			actionHref="/settings?tab=accounts"
 			size="lg"
-		/>
+		>
+			{#snippet picture()}<EmptyPicture of="analytics" />{/snippet}
+		</EmptyState>
 	{:else}
 		{#if backgroundError}
 			<AppToast

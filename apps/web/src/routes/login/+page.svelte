@@ -449,7 +449,7 @@
 					id="email"
 					bind:value={email}
 					required
-					autocomplete="email"
+					autocomplete="username"
 					placeholder={m.auth_email_placeholder()}
 				/>
 			</div>

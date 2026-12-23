@@ -46,6 +46,7 @@
 	import UndoNotice from '../undo-notice.svelte';
 	import InboxUpdates from '#lib/components/inbox-updates.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
+	import EmptyPicture from '#lib/components/empty-picture.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import type { CollectionIssue } from '#lib/components/inbox-collection-issues.svelte';
@@ -246,6 +247,8 @@
 				};
 			})
 	);
+	/** With nobody to hear from, tabs and filters have nothing behind them. */
+	const noAccounts = $derived(Boolean(accountsQuery.data) && accounts.length === 0);
 	const initialLoading = $derived(
 		Boolean(workspaceId) &&
 			((conversationsQuery.isPending && !conversationsQuery.data) ||
@@ -914,8 +917,25 @@
 
 <svelte:window onkeydown={handleTriageKey} />
 
+{#snippet navigation()}
+	<CommunicationsNavigation active="messages" />
+{/snippet}
+
+{#snippet tools()}
+	<InboxToolbar
+		searchLabel={m.messages_search()}
+		{accounts}
+		{platformOptions}
+		{filters}
+		onchange={changeFilters}
+		followUp={{ active: followUpOnly, onchange: selectView }}
+	/>
+{/snippet}
+
 <PageContainer
 	title={m.common_inbox()}
+	navigation={noAccounts ? undefined : navigation}
+	tools={noAccounts ? undefined : tools}
 	loading={initialLoading}
 	loadingLayout="list"
 	loadingItems={6}
@@ -924,31 +944,18 @@
 	headerActionLayout="inline"
 >
 	{#snippet actions()}
-		<InboxActions
-			issues={collectionIssues}
-			issuesDescription={m.messages_collection_issues_description()}
-			refreshLabel={m.messaging_refresh()}
-			refreshTestId="messages-refresh"
-			refreshing={refreshState.busy}
-			refreshDisabled={!workspaceId || messagingAllDisabled}
-			onrefresh={() => void refresh()}
-			onshortcuts={() => (shortcutsOpen = true)}
-		/>
-	{/snippet}
-
-	{#snippet navigation()}
-		<CommunicationsNavigation active="messages" />
-	{/snippet}
-
-	{#snippet tools()}
-		<InboxToolbar
-			searchLabel={m.messages_search()}
-			{accounts}
-			{platformOptions}
-			{filters}
-			onchange={changeFilters}
-			followUp={{ active: followUpOnly, onchange: selectView }}
-		/>
+		{#if !noAccounts}
+			<InboxActions
+				issues={collectionIssues}
+				issuesDescription={m.messages_collection_issues_description()}
+				refreshLabel={m.messaging_refresh()}
+				refreshTestId="messages-refresh"
+				refreshing={refreshState.busy}
+				refreshDisabled={!workspaceId || messagingAllDisabled}
+				onrefresh={() => void refresh()}
+				onshortcuts={() => (shortcutsOpen = true)}
+			/>
+		{/if}
 	{/snippet}
 
 	<div class="flex min-h-0 flex-1 flex-col gap-3">
@@ -1079,6 +1086,17 @@
 					onAction={() => changeFilters({ ...initialInboxFilters, unreadOnly: false })}
 					size="lg"
 				/>
+			{:else if noAccounts}
+				<EmptyState
+					themeIconRole="inbox"
+					title={m.messages_empty_title()}
+					description={m.messages_empty_body()}
+					actionLabel={m.common_connect_an_account()}
+					actionHref="/settings?tab=accounts"
+					size="lg"
+				>
+					{#snippet picture()}<EmptyPicture of="inbox" />{/snippet}
+				</EmptyState>
 			{:else}
 				<EmptyState
 					themeIconRole="inbox"

@@ -8,6 +8,7 @@
 		activityPublicationsInfiniteQueryOptions,
 		activityPublicationsQueryOptions,
 		workspaceAccountsQueryOptions,
+		workspaceSetupQueryOptions,
 		type ActivityPublicationBucket
 	} from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
@@ -22,10 +23,14 @@
 	import PublicationViewSwitch from '#lib/components/publication-view-switch.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryAPI } from '#lib/query/api.ts';
+	import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
 	import { isPublicationListTab, publicationView } from '#lib/stores/publication-view.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { DraftSelection } from './draft-selection.svelte.ts';
+	import EmptyPicture from '#lib/components/empty-picture.svelte';
+	import FirstSteps from './first-steps.svelte';
+	import { FirstStepsMemory } from './first-steps.svelte.ts';
 	import FailedJobs from './failed-jobs.svelte';
 	import { GoingOut } from './going-out.svelte.ts';
 	import { PostCommands } from './post-commands.svelte.ts';
@@ -141,6 +146,21 @@
 	});
 	const accounts = $derived(accountsQuery.data ?? []);
 
+	// Nothing written yet: the tabs and search have nothing behind them.
+	const noPosts = $derived(Object.values(tabCounts).every((count) => count === 0));
+	const firstStepsMemory = new FirstStepsMemory();
+	const setupQuery = createQuery(() => {
+		const options = workspaceSetupQueryOptions(workspaceSettingsQueryAPI, workspaceId);
+		return firstStepsMemory.hidden(workspaceId) ? { ...options, enabled: false } : options;
+	});
+	const showFirstSteps = $derived(
+		Boolean(setupQuery.data?.visible) && commands.canEdit && !firstStepsMemory.hidden(workspaceId)
+	);
+	$effect(() => {
+		// A first post went out: the steps are over for good.
+		if (setupQuery.data?.activated) untrack(() => firstStepsMemory.hide(workspaceId));
+	});
+
 	// Posts opens on the remembered tab. When that one is empty it opens on the first tab with
 	// posts instead, so new work never looks lost. This is decided once per visit: the open
 	// tab never changes under someone because its last post moved on.
@@ -193,7 +213,8 @@
 		return last ? Date.parse(last.scheduled_at ?? '') || -Infinity : Infinity;
 	});
 
-	const initialLoading = $derived(landing || postsQuery.isPending);
+	// The steps sit above the list, so wait for them instead of pushing the posts down later.
+	const initialLoading = $derived(landing || postsQuery.isPending || setupQuery.isLoading);
 	const problem = $derived(
 		postsQuery.isError
 			? m.activity_failed_posts()
@@ -211,6 +232,10 @@
 			drafts: m.activity_empty_drafts_title
 		}[activeTab]()
 	);
+
+	function startPost() {
+		if (ui.startNewPost()) void goto(resolve('/'));
+	}
 
 	function refresh() {
 		void postsQuery.refetch();
@@ -244,6 +269,29 @@
 </svelte:head>
 <svelte:window {onkeydown} />
 
+{#snippet navigation()}
+	<TabsList class="no-scrollbar">
+		{@render listTab('scheduled', m.activity_tab_scheduled())}
+		{@render listTab('published', m.activity_tab_published())}
+		{@render listTab('failed', m.activity_tab_failed())}
+		{@render listTab('drafts', m.common_drafts())}
+	</TabsList>
+{/snippet}
+{#snippet tools()}
+	<ListSearch
+		bind:value={searchQuery}
+		label={m.common_search_posts()}
+		onclear={() => (searchQuery = '')}
+		clearLabel={m.posts_clear_search()}
+		class="min-w-0 flex-1 sm:w-56"
+	/>
+{/snippet}
+{#snippet firstSteps()}
+	{#if setupQuery.data}
+		<FirstSteps setup={setupQuery.data} onhide={() => firstStepsMemory.hide(workspaceId)} />
+	{/if}
+{/snippet}
+
 {#snippet listTab(value: ActivityTab, label: string)}
 	{@const count = tabCounts[value]}
 	<TabsTrigger {value} aria-label={label}>
@@ -266,7 +314,7 @@
 				actionLabel={searchTerm || activeTab === 'failed' || !commands.canEdit
 					? undefined
 					: m.common_new_post()}
-				onAction={() => ui.startNewPost()}
+				onAction={startPost}
 				variant="muted"
 			/>
 		{/if}
@@ -290,31 +338,18 @@
 <Tabs value={activeTab} onValueChange={selectTab} class="min-w-0 flex-1">
 	<PageContainer
 		title={m.common_posts()}
+		navigation={noPosts ? undefined : navigation}
+		tools={noPosts ? undefined : tools}
 		headerActionLayout="inline"
 		loading={initialLoading && !problem}
 		loadingLayout={view === 'grid' ? 'grid' : 'list'}
 		loadingMessage={offline ? m.app_offline_title() : m.common_loading()}
 	>
 		{#snippet views()}<PublicationViewSwitch {view} />{/snippet}
-		{#snippet navigation()}
-			<TabsList class="no-scrollbar">
-				{@render listTab('scheduled', m.activity_tab_scheduled())}
-				{@render listTab('published', m.activity_tab_published())}
-				{@render listTab('failed', m.activity_tab_failed())}
-				{@render listTab('drafts', m.common_drafts())}
-			</TabsList>
-		{/snippet}
-		{#snippet tools()}
-			<ListSearch
-				bind:value={searchQuery}
-				label={m.common_search_posts()}
-				onclear={() => (searchQuery = '')}
-				clearLabel={m.posts_clear_search()}
-				class="min-w-0 flex-1 sm:w-56"
-			/>
-		{/snippet}
 		{#snippet actions()}
-			{#if activeTab === 'scheduled' && workspaceCtx.currentWorkspace?.role === 'admin'}
+			{#if noPosts}
+				<!-- Nothing to plan or select yet. -->
+			{:else if activeTab === 'scheduled' && workspaceCtx.currentWorkspace?.role === 'admin'}
 				<Button
 					variant="ghost"
 					size="sm"
@@ -341,7 +376,22 @@
 				{/snippet}
 			</InlineNotice>
 		{/if}
-		{#if postsQuery.data}
+		{#if postsQuery.data && noPosts}
+			<div class="mx-auto max-w-2xl">
+				<EmptyState
+					themeIconRole="publications"
+					title={m.posts_empty_title()}
+					description={m.posts_empty_body()}
+					actionLabel={commands.canEdit && !showFirstSteps ? m.common_new_post() : undefined}
+					onAction={startPost}
+				>
+					{#snippet picture()}<EmptyPicture of="posts" />{/snippet}
+				</EmptyState>
+				{#if showFirstSteps}{@render firstSteps()}{/if}
+			</div>
+			{#if activeTab === 'failed'}<FailedJobs {workspaceId} />{/if}
+		{:else if postsQuery.data}
+			{#if showFirstSteps && !searchTerm}{@render firstSteps()}{/if}
 			{#if searchTerm && posts.length > 0}
 				<p role="status" class="mb-1 text-xs text-muted-foreground">
 					{m.posts_results_count({ shown: posts.length, total })}

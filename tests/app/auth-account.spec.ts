@@ -210,6 +210,47 @@ test.describe("auth onboarding", () => {
     expect(confirmationAttempts).toBe(2);
   });
 
+  test("text pasted at sign-up becomes the first draft and ticks the first step", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `first-post-${Date.now()}@example.com`);
+    await authenticatePage(page, auth.token);
+    await page.goto("/onboarding");
+    await page.getByLabel("Workspace name").fill("First post E2E");
+    await page.getByLabel("Something you already wrote").fill("We shipped offline mode today.");
+    await page.getByRole("button", { name: "Create workspace" }).click();
+
+    await expect(page.getByRole("textbox", { name: "Post text" })).toHaveText(
+      "We shipped offline mode today.",
+    );
+    await expect(page).toHaveURL(/\/publications\/[^/]+$/);
+
+    await page.goto("/publications");
+    const steps = page.getByTestId("first-steps");
+    await expect(steps.getByText("Done: Write a post")).toBeAttached();
+    await expect(steps.getByRole("link", { name: "Connect an account" })).toBeVisible();
+    await expect(page.getByTestId("publication-list")).toContainText("We shipped offline mode");
+
+    await steps.getByRole("button", { name: "Hide" }).click();
+    await expect(steps).toBeHidden();
+    await page.reload();
+    await expect(page.getByTestId("publication-list")).toBeVisible();
+    await expect(steps).toBeHidden();
+  });
+
+  test("an empty workspace starts a post from Posts", async ({ page, request }) => {
+    const auth = await registerUser(request, `empty-posts-${Date.now()}@example.com`);
+    await createWorkspace(request, auth.token, "Empty posts E2E");
+    await authenticatePage(page, auth.token);
+    await page.goto("/publications");
+    await expect(page.getByRole("heading", { name: "Your posts live here" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Drafts" })).toHaveCount(0);
+    await page.getByTestId("first-steps").getByRole("button", { name: "Hide" }).click();
+    await page.getByRole("main").getByRole("button", { name: "New post" }).click();
+    await expect(page.getByRole("textbox", { name: "Post text" })).toBeVisible();
+  });
+
   test("protected navigation carries its exact destination through login", async ({
     page,
     request,

@@ -45,6 +45,7 @@
 	import InboxUpdates from '#lib/components/inbox-updates.svelte';
 	import type { CollectionIssue } from '#lib/components/inbox-collection-issues.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
+	import EmptyPicture from '#lib/components/empty-picture.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { showToast as notify } from '#lib/toast.ts';
 	import { goto } from '$app/navigation';
@@ -247,6 +248,8 @@
 			? toUserMessage(publicationQuery.error, m.engagement_publications_failed())
 			: ''
 	);
+	/** With nobody to hear from, tabs and filters have nothing behind them. */
+	const noAccounts = $derived(Boolean(accountsQuery.data) && accounts.length === 0);
 	const initialLoading = $derived(
 		Boolean(workspaceId) &&
 			((engagementQuery.isPending && !engagementQuery.data) ||
@@ -1077,8 +1080,62 @@
 
 <svelte:window onkeydown={handleTriageKey} />
 
+{#snippet navigation()}
+	<CommunicationsNavigation active={feed?.id ?? 'all'} />
+{/snippet}
+
+{#snippet tools()}
+	<InboxToolbar
+		searchLabel={m.engagement_search_placeholder()}
+		{accounts}
+		{platformOptions}
+		{filters}
+		onchange={changeFilters}
+		followUp={{ active: followUpOnly, onchange: selectView }}
+		postFiltered={Boolean(publicationFilter)}
+		labelFiltered={Boolean(triageFilter)}
+	>
+		<div class="grid gap-1.5">
+			<label for="engagement-publication-filter" class="text-xs font-medium text-muted-foreground"
+				>{m.common_post()}</label
+			>
+			<DestinationOptionCombobox
+				id="engagement-publication-filter"
+				value={publicationFilter}
+				label={m.common_all_posts()}
+				placeholder={m.common_all_posts()}
+				searchPlaceholder={m.common_search_posts()}
+				emptyLabel={m.engagement_no_posts_found()}
+				loadingLabel={m.common_loading()}
+				options={publicationOptions}
+				loading={publicationLoading}
+				hasMore={Boolean(publicationCursor)}
+				loadMoreLabel={m.engagement_load_older_posts()}
+				error={publicationError}
+				retryLabel={m.common_retry()}
+				class="h-11 w-full text-sm sm:h-9"
+				onValueChange={selectPublication}
+				onSearch={searchPublications}
+				onLoadMore={() => void publicationQuery.fetchNextPage()}
+				onRetry={() => void publicationQuery.refetch()}
+			/>
+		</div>
+		{#if includesComments && (triageEnabled || triageFilter)}
+			<CommentLabelFilter
+				value={triageFilter}
+				onchange={(filter) => {
+					resetView();
+					selectedLabel = filter;
+				}}
+			/>
+		{/if}
+	</InboxToolbar>
+{/snippet}
+
 <PageContainer
 	title={m.common_inbox()}
+	navigation={noAccounts ? undefined : navigation}
+	tools={noAccounts ? undefined : tools}
 	headerActionLayout="inline"
 	width="wide"
 	contentLayout="fill"
@@ -1087,70 +1144,20 @@
 	loadingItems={6}
 >
 	{#snippet actions()}
-		<InboxActions
-			issues={collectionIssues}
-			issuesDescription={m.engagement_collection_issues_description()}
-			refreshLabel={m.engagement_refresh()}
-			refreshTestId="engagement-refresh"
-			refreshing={refreshState.busy}
-			refreshDisabled={!workspaceId || engagementAllDisabled}
-			onrefresh={() => void refresh()}
-			onshortcuts={() => (shortcutsOpen = true)}
-			onmarkall={matchingTotal > 0 && canEdit ? () => void markAllMatchingRead() : undefined}
-			{markingAll}
-		/>
-	{/snippet}
-
-	{#snippet navigation()}
-		<CommunicationsNavigation active={feed?.id ?? 'all'} />
-	{/snippet}
-
-	{#snippet tools()}
-		<InboxToolbar
-			searchLabel={m.engagement_search_placeholder()}
-			{accounts}
-			{platformOptions}
-			{filters}
-			onchange={changeFilters}
-			followUp={{ active: followUpOnly, onchange: selectView }}
-			postFiltered={Boolean(publicationFilter)}
-			labelFiltered={Boolean(triageFilter)}
-		>
-			<div class="grid gap-1.5">
-				<label for="engagement-publication-filter" class="text-xs font-medium text-muted-foreground"
-					>{m.common_post()}</label
-				>
-				<DestinationOptionCombobox
-					id="engagement-publication-filter"
-					value={publicationFilter}
-					label={m.common_all_posts()}
-					placeholder={m.common_all_posts()}
-					searchPlaceholder={m.common_search_posts()}
-					emptyLabel={m.engagement_no_posts_found()}
-					loadingLabel={m.common_loading()}
-					options={publicationOptions}
-					loading={publicationLoading}
-					hasMore={Boolean(publicationCursor)}
-					loadMoreLabel={m.engagement_load_older_posts()}
-					error={publicationError}
-					retryLabel={m.common_retry()}
-					class="h-11 w-full text-sm sm:h-9"
-					onValueChange={selectPublication}
-					onSearch={searchPublications}
-					onLoadMore={() => void publicationQuery.fetchNextPage()}
-					onRetry={() => void publicationQuery.refetch()}
-				/>
-			</div>
-			{#if includesComments && (triageEnabled || triageFilter)}
-				<CommentLabelFilter
-					value={triageFilter}
-					onchange={(filter) => {
-						resetView();
-						selectedLabel = filter;
-					}}
-				/>
-			{/if}
-		</InboxToolbar>
+		{#if !noAccounts}
+			<InboxActions
+				issues={collectionIssues}
+				issuesDescription={m.engagement_collection_issues_description()}
+				refreshLabel={m.engagement_refresh()}
+				refreshTestId="engagement-refresh"
+				refreshing={refreshState.busy}
+				refreshDisabled={!workspaceId || engagementAllDisabled}
+				onrefresh={() => void refresh()}
+				onshortcuts={() => (shortcutsOpen = true)}
+				onmarkall={matchingTotal > 0 && canEdit ? () => void markAllMatchingRead() : undefined}
+				{markingAll}
+			/>
+		{/if}
 	{/snippet}
 
 	<div class="flex min-h-0 flex-1 flex-col gap-3">
@@ -1250,10 +1257,13 @@
 				<EmptyState
 					themeIconRole="communications"
 					title={m.engagement_empty_title()}
+					description={m.engagement_empty_body()}
 					actionLabel={m.common_connect_an_account()}
 					actionHref="/settings?tab=accounts"
 					size="lg"
-				/>
+				>
+					{#snippet picture()}<EmptyPicture of="inbox" />{/snippet}
+				</EmptyState>
 			{:else if searchQuery}
 				<EmptyState
 					themeIconRole="communications"

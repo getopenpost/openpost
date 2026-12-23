@@ -2,7 +2,7 @@
 	import { segments } from '@openpost/ui/motion';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
-	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { get } from 'svelte/store';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -24,14 +24,13 @@
 	import { queryClient } from '#lib/query/client.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
+	import { keepFirstPost } from '#lib/first-post.ts';
 	import { validateWorkspaceName } from '#lib/workspace-name.ts';
 	import FormField from '#lib/components/form-field.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import * as RadioGroup from '@openpost/ui/components/radio-group';
-	import { Label } from '@openpost/ui/components/label';
-	import TimezoneSelect from '#lib/components/timezone-select.svelte';
-	import WorkStyleChoice from '#lib/components/work-style-choice.svelte';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PurchaseChoiceError from '#lib/components/purchase-choice-error.svelte';
@@ -71,9 +70,8 @@
 	let purchaseChoice = $state.raw<PurchaseChoice | null>(null);
 	let choiceErrorCode = $state<PurchaseChoiceErrorCode | null>(null);
 	let purchaseChoiceRequired = $state(true);
-	let timezone = $state(browserTimezone());
-	// Leaving the question alone opens the composer, so the first screen is somewhere to write.
-	let workStyle = $state<'' | 'compose' | 'home'>('compose');
+	const timezone = browserTimezone();
+	let firstPost = $state('');
 	let onboardingLoadSequence = 0;
 	let onboardingSubmissionSequence = 0;
 	let purchaseChoiceRequestSequence = 0;
@@ -262,7 +260,7 @@
 		}
 	}
 
-	// New workspaces schedule in the browser's timezone unless the owner picks another.
+	// New workspaces schedule in the browser's timezone. Settings can change it later.
 	async function applyWorkspaceTimezone(isCurrent: () => boolean) {
 		if (!timezone || timezone === workspaceCtx.settings.timezone || !isCurrent()) return;
 		try {
@@ -278,7 +276,8 @@
 		if (isSubmitting || (purchaseChoiceRequired && !purchaseChoice) || nameError) return;
 		isSubmitting = true;
 		submitError = '';
-		if (workStyle === 'compose') sidebarPreferences.applyWritingFirstDefaults();
+		// The first screen is somewhere to write.
+		sidebarPreferences.applyWritingFirstDefaults();
 		const actorID = get(auth).user?.id ?? '';
 		const submissionSequence = ++onboardingSubmissionSequence;
 		const isCurrentSubmission = () =>
@@ -294,6 +293,7 @@
 					throw new Error(error?.detail || m.onboarding_create_failed());
 				}
 				if (!isSameActor()) return;
+				keepFirstPost(data.id, firstPost);
 				await invalidateWorkspaceInventory();
 				const projection = auth.captureUserProjection(actorID);
 				if (!projection) return;
@@ -324,6 +324,7 @@
 				throw new Error(error?.detail || m.onboarding_create_failed());
 			}
 			if (!isSameActor()) return;
+			keepFirstPost(data.workspace_id, firstPost);
 			await Promise.all([
 				invalidateWorkspaceInventory(),
 				invalidateWelcomeAudit(data.workspace_id)
@@ -345,6 +346,11 @@
 		} finally {
 			if (isCurrentSubmission()) isSubmitting = false;
 		}
+	}
+
+	/** Touch keyboards would cover the form, so only a pointer device starts in the field. */
+	function focusForTyping(field: HTMLElement) {
+		if (window.matchMedia('(pointer: fine)').matches) field.focus({ preventScroll: true });
 	}
 
 	function browserTimezone() {
@@ -369,8 +375,6 @@
 	loading={pageLoading}
 	loadingLabel={m.common_loading()}
 >
-	{#snippet icon()}<ThemeIcon role="launch" class="size-6" />{/snippet}
-
 	<div class="space-y-5">
 		{#if configurationBackgroundError}
 			<InlineNotice tone="warning" message={configurationBackgroundError}>
@@ -418,16 +422,27 @@
 							required
 							placeholder={m.onboarding_workspace_placeholder()}
 							autocomplete="organization"
+							{@attach focusForTyping}
 						/>
 					{/snippet}
 				</FormField>
 
-				<div class="space-y-2">
-					<Label for="onboarding-timezone">{m.common_timezone()}</Label>
-					<TimezoneSelect id="onboarding-timezone" bind:value={timezone} />
-				</div>
-
-				<WorkStyleChoice bind:value={workStyle} />
+				<FormField
+					id="first-post"
+					label={m.onboarding_first_post_label()}
+					description={m.onboarding_first_post_hint()}
+				>
+					{#snippet children({ id, describedBy })}
+						<Textarea
+							{id}
+							aria-describedby={describedBy}
+							bind:value={firstPost}
+							rows={4}
+							class="max-h-60 min-h-24 px-3 md:text-sm/6"
+							placeholder={m.onboarding_first_post_placeholder()}
+						/>
+					{/snippet}
+				</FormField>
 
 				{#if purchaseChoiceRequired}
 					<div id="welcome-plan" class="space-y-3">
@@ -515,6 +530,9 @@
 							? m.onboarding_submit()
 							: m.common_create_workspace()}
 				</Button>
+				<p class="text-center text-xs leading-5 text-balance text-muted-foreground">
+					{m.onboarding_timezone_note({ timezone: timezone.replaceAll('_', ' ') })}
+				</p>
 			</form>
 		{/if}
 	</div>

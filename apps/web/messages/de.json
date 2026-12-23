@@ -7449,7 +7449,6 @@
 	"command_palette_description": "Suche nach einer Seite oder Aktion und drücke die Eingabetaste, um sie zu öffnen.",
 	"command_palette_placeholder": "Seiten, Aktionen und Beiträge suchen…",
 	"command_palette_open": "Suchen oder springen zu…",
-	"command_palette_empty": "Keine Seiten oder Aktionen passen zu deiner Suche.",
 	"command_palette_group_recent": "Zuletzt verwendet",
 	"command_palette_group_navigation": "Gehe zu",
 	"command_palette_posts_calendar": "Beitragskalender",

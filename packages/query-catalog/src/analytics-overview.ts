@@ -1,7 +1,6 @@
 import type { components } from "@openpost/api-contract";
 
 type AnalyticsContent = components["schemas"]["ContentOverview"];
-type AnalyticsInsight = components["schemas"]["Insight"];
 type AnalyticsOverview = components["schemas"]["Overview"];
 export type AnalyticsSortMode = "engagement" | "views" | "visibility" | "newest";
 
@@ -16,12 +15,6 @@ export function hasEngagementMeasurement(item: Pick<AnalyticsContent, "platform"
 // visible while a missing provider column stays absent.
 export function measuredMetricKeys(metrics: Record<string, number>, candidates: string[]) {
   return candidates.filter((metric) => metric in metrics);
-}
-
-export function insightHasRanking(
-  insight: AnalyticsInsight,
-): insight is AnalyticsInsight & { value: number } {
-  return insight.status === "available" && insight.value !== undefined;
 }
 
 // Pagination extends only the content window. Every aggregate and insight is

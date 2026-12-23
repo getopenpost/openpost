@@ -9586,6 +9586,8 @@ export interface components {
             status: string;
             title: string;
             username: string;
+            /** @description Median result of the same account's other recent posts. Set on highlights only. */
+            usual?: components["schemas"]["UsualResult"];
             visibility?: components["schemas"]["ContentVisibility"];
         };
         ContentReference: {
@@ -14502,6 +14504,8 @@ export interface components {
             /** Format: date-time */
             last_synced_at?: string;
             performance: components["schemas"]["AccountPerformance"][] | null;
+            period_totals: components["schemas"]["PeriodTotals"];
+            posts: components["schemas"]["TimelinePost"][] | null;
             publication_next_cursor?: string;
             /** Format: int64 */
             publication_total: number;
@@ -14582,6 +14586,16 @@ export interface components {
             pending: boolean;
             /** @description Pending transfer when one exists */
             transfer?: components["schemas"]["OwnershipTransferResponse"];
+        };
+        PeriodTotal: {
+            /** Format: int64 */
+            previous?: number;
+            /** Format: int64 */
+            value: number;
+        };
+        PeriodTotals: {
+            engagement: components["schemas"]["PeriodTotal"];
+            visibility: components["schemas"]["PeriodTotal"];
         };
         PlanScratchpadInputBody: {
             /**
@@ -18928,6 +18942,16 @@ export interface components {
             metadata: components["schemas"]["ThemeTypographyRoleTokens"];
             title: components["schemas"]["ThemeTypographyRoleTokens"];
         };
+        TimelinePost: {
+            media_id?: string;
+            /** @enum {string} */
+            media_type?: "image" | "video";
+            platforms: string[] | null;
+            publication_id: string;
+            /** Format: date-time */
+            published_at: string;
+            title: string;
+        };
         ToggleImageEditorDesignFavoriteOutputBody: {
             /**
              * Format: uri
@@ -19716,6 +19740,12 @@ export interface components {
             last_used_at: string;
             /** @description Recorded user agent */
             user_agent: string;
+        };
+        UsualResult: {
+            /** Format: int64 */
+            posts: number;
+            /** Format: int64 */
+            value: number;
         };
         ValidationIssue: {
             code: string;

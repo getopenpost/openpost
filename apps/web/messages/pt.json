@@ -7451,7 +7451,6 @@
 	"command_palette_description": "Pesquise uma página ou ação e prima Enter para a abrir.",
 	"command_palette_placeholder": "Pesquisar páginas, ações e publicações…",
 	"command_palette_open": "Pesquisar ou ir para…",
-	"command_palette_empty": "Nenhuma página ou ação corresponde à sua pesquisa.",
 	"command_palette_group_recent": "Recentes",
 	"command_palette_group_navigation": "Ir para",
 	"command_palette_posts_calendar": "Calendário de publicações",

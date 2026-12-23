@@ -73,7 +73,6 @@ export async function exportDemo(page: Page, request: APIRequestContext, record:
   const dialog = page.getByRole("dialog", { name: "Export analytics" });
   const excel = dialog.getByRole("button", { name: "Excel (with charts)" });
   const grouping = dialog.getByLabel("Group rows by");
-  const linkedin = dialog.getByRole("checkbox", { name: /LinkedIn/ });
   await record(page, async () => {
     await open.click();
     await expect(excel).toBeVisible();
@@ -89,9 +88,6 @@ export async function exportDemo(page: Page, request: APIRequestContext, record:
     await week.click();
     await expect(grouping).toHaveText("Week");
     await page.waitForTimeout(650);
-    await linkedin.click();
-    await expect(linkedin).not.toBeChecked();
-    await page.waitForTimeout(800);
     const download = dialog.getByRole("button", { name: "Download", exact: true });
     await expect(download).toBeEnabled();
     await download.hover();

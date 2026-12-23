@@ -7449,7 +7449,6 @@
 	"command_palette_description": "ページや操作を検索し、Enter キーで開きます。",
 	"command_palette_placeholder": "ページ、操作、投稿を検索…",
 	"command_palette_open": "検索または移動…",
-	"command_palette_empty": "検索に一致するページや操作はありません。",
 	"command_palette_group_recent": "最近",
 	"command_palette_group_navigation": "移動",
 	"command_palette_posts_calendar": "投稿カレンダー",

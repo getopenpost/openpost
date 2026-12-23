@@ -7449,7 +7449,6 @@
 	"command_palette_description": "페이지나 작업을 검색한 뒤 Enter 키를 눌러 여세요.",
 	"command_palette_placeholder": "페이지, 작업 및 게시물 검색…",
 	"command_palette_open": "검색 또는 이동…",
-	"command_palette_empty": "검색과 일치하는 페이지나 작업이 없습니다.",
 	"command_palette_group_recent": "최근",
 	"command_palette_group_navigation": "이동",
 	"command_palette_posts_calendar": "게시물 캘린더",

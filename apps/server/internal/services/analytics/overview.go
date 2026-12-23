@@ -107,6 +107,7 @@ type ContentMeasurement struct {
 type ContentOverview struct {
 	Freshness          *contentfreshness.ContentFreshness          `json:"freshness,omitempty"`
 	Visibility         *ContentVisibility                          `json:"visibility,omitempty"`
+	Usual              *UsualResult                                `json:"usual,omitempty" doc:"Median result of the same account's other recent posts. Set on highlights only."`
 	Reference          ContentReference                            `json:"reference"`
 	PublicationID      string                                      `json:"publication_id,omitempty"`
 	RenditionID        string                                      `json:"rendition_id,omitempty"`
@@ -162,6 +163,8 @@ type Overview struct {
 	Accounts            []AccountOverview     `json:"accounts"`
 	FollowerSeries      []SeriesPoint         `json:"follower_series"`
 	Trends              TrendSeries           `json:"trends"`
+	PeriodTotals        PeriodTotals          `json:"period_totals"`
+	Posts               []TimelinePost        `json:"posts"`
 	Publications        []PublicationOverview `json:"publications"`
 	Content             []ContentOverview     `json:"content"`
 	// ContentMetricKeys covers the complete filtered population, independent of pagination.
@@ -283,7 +286,15 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	if err != nil {
 		return Overview{}, err
 	}
+	result.PeriodTotals, err = s.loadPeriodTotals(ctx, workspaceID, start, end, options.AccountIDs, location, result.Trends)
+	if err != nil {
+		return Overview{}, err
+	}
 	allContent, err := s.loadManagedContent(ctx, workspaceID, start, end, options.AccountIDs, accountByID, now)
+	if err != nil {
+		return Overview{}, err
+	}
+	result.Posts, err = s.loadTimelinePosts(ctx, workspaceID, allContent, result.Trends)
 	if err != nil {
 		return Overview{}, err
 	}
@@ -300,6 +311,9 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	// Account recovery notices use sync status, including YouTube connection failures.
 	result.Takeaways = buildTakeaways(insightContent, selectedAccounts)
 	result.Highlights = buildHighlights(comparableContent, options.Sort)
+	if err := s.addUsualResults(ctx, workspaceID, result.Highlights, options.Sort, end, accountByID, now); err != nil {
+		return Overview{}, err
+	}
 	result.ContentMetricKeys = measuredContentMetrics(allContent)
 	result.ContentTotal = len(allContent)
 	result.PublicationTotal = uniquePublicationCount(allContent)

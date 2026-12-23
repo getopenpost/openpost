@@ -79,7 +79,7 @@ export async function analyticsShare(
     await page.waitForTimeout(1200);
     await share.click();
     const dialog = page.getByRole("dialog", { name: "Share chart" });
-    await expect(dialog.getByRole("img", { name: /Daily engagement/ })).toBeVisible();
+    await expect(dialog.getByRole("img", { name: /Engagement/ })).toBeVisible();
     await page.waitForTimeout(2100);
     await dialog.getByRole("button", { name: "Download PNG" }).click();
   });

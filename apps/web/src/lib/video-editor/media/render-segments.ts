@@ -36,6 +36,10 @@ const LOW_MEMORY_GB = 4;
 const USUAL_MEMORY_GB = 8;
 /** Measured RSS per 1080p render worker (V8 isolate, decoder/encoder buffers, planar frames). */
 const HD_WORKER_MEMORY_MB = 250;
+/** Measured for each 1080p of a larger recording: up to 40 decoded pictures wait in every worker. */
+const DECODED_HD_MEMORY_MB = 180;
+/** Reached at 24 GB and more. */
+const MAX_WORKER_MEMORY_MB = 8000;
 /** Copying pictures keeps one core busy, so more of these workers fit. Every fourth core stays free. */
 const SPLICING_CORE_SHARE = 0.75;
 const MAX_SPLICING_WORKERS = 12;
@@ -111,6 +115,8 @@ export interface SegmentWorkerOptions {
 	height?: number;
 	/** True when the browser offers hardware-accelerated encoding for this export. */
 	hardware?: boolean;
+	/** Pixels in the largest recording, which a worker may have to decode. */
+	sourcePixels?: number;
 }
 
 export interface SegmentWorkerLimits {
@@ -118,8 +124,6 @@ export interface SegmentWorkerLimits {
 	total: number;
 	/** How many of them may encode at the same time. */
 	encoding: number;
-	/** Relative core slot weight of one encoding worker against one copying worker. */
-	encodingWeight?: number;
 }
 
 /** Encodes a video away from the page and yields its segments in order. */
@@ -147,9 +151,15 @@ const pixelScale = (width?: number, height?: number): number => {
 	return Math.max(1, pixels / HD_PIXELS);
 };
 
-/** Encoder reference pools grow slightly faster than pixels (~250 MB at 1080p, ~1.4 GB at 4K). */
-function encodingWorkerMemoryMb(width?: number, height?: number): number {
-	return HD_WORKER_MEMORY_MB * Math.pow(pixelScale(width, height), 1.25);
+/**
+ * Encoder reference pools grow slightly faster than pixels (~250 MB at 1080p, ~1.4 GB at 4K).
+ * Recordings above 1080p add their decoded pictures (~0.5 GB at 4K).
+ */
+function encodingWorkerMemoryMb({ width, height, sourcePixels = 0 }: SegmentWorkerOptions): number {
+	return (
+		HD_WORKER_MEMORY_MB * Math.pow(pixelScale(width, height), 1.25) +
+		DECODED_HD_MEMORY_MB * Math.max(0, sourcePixels / HD_PIXELS - 1)
+	);
 }
 
 /** Tab memory budget reserved for segment workers across reported deviceMemory tiers. */
@@ -157,7 +167,7 @@ function workerMemoryBudgetMb(memoryGb: number | undefined): number {
 	if (memoryGb !== undefined && memoryGb <= VERY_LOW_MEMORY_GB) return 300;
 	if (memoryGb !== undefined && memoryGb <= LOW_MEMORY_GB) return 600;
 	if (memoryGb === undefined || memoryGb <= USUAL_MEMORY_GB) return 2900;
-	return Math.min(6000, memoryGb * 360);
+	return Math.min(MAX_WORKER_MEMORY_MB, memoryGb * 360);
 }
 
 /** How many workers may encode at once, bounded by CPU threads, encoder scaling, and RAM. */
@@ -171,9 +181,7 @@ export function segmentWorkerCount(
 	const perWorkerCores = hardware ? CORES_PER_HARDWARE_WORKER : CORES_PER_SOFTWARE_WORKER;
 	const maxByCodec = hardware ? MAX_HARDWARE_WORKERS : MAX_SOFTWARE_WORKERS;
 	const byCores = Math.min(maxByCodec, Math.floor(safeCores / perWorkerCores));
-	const byMemory = Math.floor(
-		workerMemoryBudgetMb(memoryGb) / encodingWorkerMemoryMb(options.width, options.height)
-	);
+	const byMemory = Math.floor(workerMemoryBudgetMb(memoryGb) / encodingWorkerMemoryMb(options));
 	return Math.max(1, Math.min(byCores, byMemory));
 }
 
@@ -184,10 +192,8 @@ export function segmentWorkerLimits(
 	copies: boolean,
 	options: SegmentWorkerOptions = {}
 ): SegmentWorkerLimits {
-	const hardware = options.hardware === true;
 	const encoding = segmentWorkerCount(cores, memoryGb, options);
-	const encodingWeight = hardware ? 1 : CORES_PER_SOFTWARE_WORKER;
-	if (!copies) return { total: encoding, encoding, encodingWeight };
+	if (!copies) return { total: encoding, encoding };
 	const safeCores = Math.max(1, Math.floor(Number.isFinite(cores) ? cores : 1));
 	const scale = pixelScale(options.width, options.height);
 	const copyMemoryMb = HD_WORKER_MEMORY_MB * scale;
@@ -198,7 +204,7 @@ export function segmentWorkerLimits(
 			: MAX_SPLICING_WORKERS_LESS_MEMORY;
 	const limit = Math.max(1, Math.min(usualCap, capByMemory));
 	const copying = Math.min(limit, Math.floor(safeCores * SPLICING_CORE_SHARE));
-	return { total: Math.max(encoding, copying), encoding, encodingWeight };
+	return { total: Math.max(encoding, copying), encoding };
 }
 
 /** Whole key-frame intervals used when no timeline context is available. */
@@ -353,8 +359,6 @@ export async function* encodeSegmentsInWorkers(
 	const ready = new Set<SegmentWorker>();
 	// Finished segments wait in memory for the ones before them.
 	const lookahead = workerCount + Math.min(workerCount, EXTRA_LOOKAHEAD);
-	const encodingWeight = limits.encodingWeight ?? CORES_PER_SOFTWARE_WORKER;
-	const capacity = Math.max(limits.total, limits.encoding * encodingWeight);
 	let written = 0;
 	let finishedBytes = 0;
 	let framesDone = 0;
@@ -373,15 +377,11 @@ export async function* encodeSegmentsInWorkers(
 	 */
 	const takeNext = (): VideoSegment | null => {
 		let encoding = 0;
-		let copying = 0;
-		for (const { segment } of workers.values()) {
-			if (segment?.splice) copying++;
-			else if (segment) encoding++;
-		}
+		for (const { segment } of workers.values()) if (segment && !segment.splice) encoding++;
+		// Copying takes one core, and an encoding worker waits for its encoder most of the time. So
+		// both can run at once, and no long copy is left for the end.
 		const fits = ({ splice }: VideoSegment): boolean =>
-			splice
-				? encoding * encodingWeight + copying + 1 <= capacity
-				: encoding < limits.encoding && (encoding + 1) * encodingWeight + copying <= capacity;
+			splice !== undefined || encoding < limits.encoding;
 		const bytePressure = finishedBytes >= MAX_FINISHED_BYTES;
 		const queuePressure = finished.size >= Math.max(1, lookahead - workerCount);
 		let bestPos = -1;

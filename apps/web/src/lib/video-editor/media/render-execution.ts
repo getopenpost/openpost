@@ -293,12 +293,14 @@ function workerSegmentEncoder(
 			bitrate,
 			hardwareAcceleration: 'prefer-hardware'
 		}).catch(() => false);
+		const media = job.media ?? dependencies.media();
+		const videos = media.filter((entry) => entry.mimeType.startsWith('video/'));
 		const limits = segmentWorkerLimits(navigator.hardwareConcurrency, deviceMemory, splices, {
 			width,
 			height,
-			hardware
+			hardware,
+			sourcePixels: Math.max(0, ...videos.map((entry) => entry.width * entry.height))
 		});
-		const media = job.media ?? dependencies.media();
 		yield* encodeSegmentsInWorkers({ ...job, media }, limits, openWorker);
 	};
 }

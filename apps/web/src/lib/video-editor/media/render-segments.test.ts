@@ -171,7 +171,15 @@ function makeVideoItem(
 	};
 }
 
-function start(seconds: number, workerCount: number, signal?: AbortSignal) {
+function start(
+	seconds: number,
+	workerCount: number,
+	{
+		signal,
+		pieces,
+		encoding = workerCount
+	}: { signal?: AbortSignal; pieces?: ExportPiece[]; encoding?: number } = {}
+) {
 	const project: Project = {
 		id: 'p',
 		name: 'Project',
@@ -200,6 +208,7 @@ function start(seconds: number, workerCount: number, signal?: AbortSignal) {
 			burnSubtitles: false
 		},
 		totalFrames: seconds * 30,
+		pieces,
 		signal,
 		onProgress
 	};
@@ -207,7 +216,7 @@ function start(seconds: number, workerCount: number, signal?: AbortSignal) {
 	const done = (async () => {
 		for await (const segment of encodeSegmentsInWorkers(
 			job,
-			{ total: workerCount, encoding: workerCount },
+			{ total: workerCount, encoding },
 			openWorker
 		))
 			written.push(segment.index);
@@ -278,6 +287,14 @@ describe('video segments', () => {
 		expect(segmentWorkerCount(16, 8, uhd)).toBe(2);
 		expect(segmentWorkerCount(16, 16, uhd)).toBe(4);
 		expect(segmentWorkerCount(16, 8, { ...uhd, hardware: true })).toBe(2);
+
+		// 4K recordings hold decoded pictures too, whatever size comes out.
+		const sourcePixels = 3840 * 2160;
+		expect(segmentWorkerCount(16, 8, { sourcePixels })).toBe(3);
+		expect(segmentWorkerCount(16, 32, { sourcePixels })).toBe(8);
+		expect(segmentWorkerCount(16, 8, { ...uhd, sourcePixels })).toBe(1);
+		expect(segmentWorkerCount(16, 32, { ...uhd, sourcePixels })).toBe(4);
+		expect(segmentWorkerCount(16, 8, { sourcePixels: 1280 * 720 })).toBe(8);
 	});
 
 	it('opens copying workers for the memory and resolution there is', () => {
@@ -288,7 +305,6 @@ describe('video segments', () => {
 		const hwMixed = segmentWorkerLimits(16, 8, true, { hardware: true });
 		expect(hwMixed.encoding).toBe(4);
 		expect(hwMixed.total).toBe(8);
-		expect(hwMixed.encodingWeight).toBe(1);
 
 		// 4K copying also respects memory limits.
 		const uhdMixed = segmentWorkerLimits(16, 8, true, { width: 3840, height: 2160 });
@@ -676,6 +692,37 @@ describe('video segments', () => {
 		expect(workers.every((worker) => worker.terminated)).toBe(true);
 	});
 
+	it('copies beside the encoders instead of leaving copies for the end', async () => {
+		const copy = {
+			itemId: 'a',
+			mediaId: 'm',
+			input: 1,
+			groups: [{ start: 0, advances: Array(60).fill(true) }]
+		};
+		const pieces = [0, 60, 120, 180, 240].map((firstFrame) => ({
+			firstFrame,
+			frameCount: 60,
+			splice: firstFrame === 180 ? copy : undefined
+		}));
+		const controller = new AbortController();
+		const { workers, done } = start(10, 3, { pieces, encoding: 2, signal: controller.signal });
+		for (const worker of workers) worker.emit({ type: 'segment-ready' });
+		expect(workers.map(({ asked }) => asked.map(({ splice }) => splice !== undefined))).toEqual([
+			[false],
+			[false],
+			[true]
+		]);
+		// No third one encodes while two do.
+		workers[2]!.finish();
+		await settle();
+		expect(workers[2]!.asked).toHaveLength(1);
+		workers[0]!.finish();
+		await settle();
+		expect(workers.flatMap(({ asked }) => asked)).toHaveLength(4);
+		controller.abort();
+		await expect(done).rejects.toThrow();
+	});
+
 	it('dispatches long expensive segments before short ones while keeping head-of-line moving', async () => {
 		const fps = 30;
 		const project = makeProject({
@@ -717,11 +764,7 @@ describe('video segments', () => {
 		};
 		const written: number[] = [];
 		const done = (async () => {
-			for await (const seg of encodeSegmentsInWorkers(
-				job,
-				{ total: 2, encoding: 2, encodingWeight: 2 },
-				openWorker
-			)) {
+			for await (const seg of encodeSegmentsInWorkers(job, { total: 2, encoding: 2 }, openWorker)) {
 				written.push(seg.index);
 			}
 		})();
@@ -808,7 +851,7 @@ describe('video segments', () => {
 
 	it('stops every worker when the export is cancelled', async () => {
 		const controller = new AbortController();
-		const { workers, done } = start(60, 3, controller.signal);
+		const { workers, done } = start(60, 3, { signal: controller.signal });
 		for (const worker of workers) worker.emit({ type: 'segment-ready' });
 		controller.abort();
 		await expect(done).rejects.toMatchObject({ name: 'AbortError' });

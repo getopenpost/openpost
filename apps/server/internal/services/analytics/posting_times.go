@@ -54,35 +54,36 @@ func comparableResult(item ContentOverview, order string) (int64, string, bool) 
 	return item.Visibility.Value, item.Visibility.Metric + "/" + item.Visibility.Basis, true
 }
 
-// buildPostingTimes groups the range's posts by the hour of the week they went
-// out. Population is every post its accounts' usual results rest on.
-func buildPostingTimes(content, population []ContentOverview, order string, location *time.Location) PostingTimes {
-	result := PostingTimes{Required: postingTimesMinimumPosts, Times: []PostingTime{}, Days: []PostingDay{}}
-	if order != "engagement" {
-		order = "visibility"
-	}
-	type usualKey struct{ account, kind string }
-	accountResults := map[usualKey][]int64{}
+// usualKey keeps kinds of counts apart, because each has its own usual result.
+type usualKey struct{ account, kind string }
+
+func usualResults(population []ContentOverview, order string) map[usualKey]float64 {
+	results := map[usualKey][]int64{}
 	for _, item := range population {
 		if value, kind, ok := comparableResult(item, order); ok {
 			key := usualKey{item.AccountID, kind}
-			accountResults[key] = append(accountResults[key], value)
+			results[key] = append(results[key], value)
 		}
 	}
 	usual := map[usualKey]float64{}
-	for key, values := range accountResults {
+	for key, values := range results {
 		// The post itself is one of these, so ask for one more than the others need.
 		if len(values) > usualMinimumPosts {
 			usual[key] = medianOf(values)
 		}
 	}
+	return usual
+}
 
-	type post struct {
-		at     time.Time
-		total  int64
-		shares []float64
-	}
-	posts := map[string]*post{}
+// comparedPost is one post with every output's share of its account's usual result.
+type comparedPost struct {
+	at     time.Time
+	total  int64
+	shares []float64
+}
+
+func comparePosts(content []ContentOverview, usual map[usualKey]float64, order string, location *time.Location) map[string]*comparedPost {
+	posts := map[string]*comparedPost{}
 	for _, item := range content {
 		value, kind, ok := comparableResult(item, order)
 		base := usual[usualKey{item.AccountID, kind}]
@@ -91,12 +92,23 @@ func buildPostingTimes(content, population []ContentOverview, order string, loca
 		}
 		entry := posts[item.PublicationID]
 		if entry == nil {
-			entry = &post{at: item.PublishedAt.In(location)}
+			entry = &comparedPost{at: item.PublishedAt.In(location)}
 			posts[item.PublicationID] = entry
 		}
 		entry.total += value
 		entry.shares = append(entry.shares, float64(value)/base)
 	}
+	return posts
+}
+
+// buildPostingTimes groups the range's posts by the hour of the week they went
+// out. Population is every post its accounts' usual results rest on.
+func buildPostingTimes(content, population []ContentOverview, order string, location *time.Location) PostingTimes {
+	result := PostingTimes{Required: postingTimesMinimumPosts, Times: []PostingTime{}, Days: []PostingDay{}}
+	if order != "engagement" {
+		order = "visibility"
+	}
+	posts := comparePosts(content, usualResults(population, order), order, location)
 	result.Posts = len(posts)
 	if result.Posts < postingTimesMinimumPosts {
 		return result

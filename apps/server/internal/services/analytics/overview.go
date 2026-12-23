@@ -223,18 +223,26 @@ func contentForAggregation(allContent []ContentOverview) []ContentOverview {
 	return comparableContent
 }
 
+// overviewMoment is now, or the moment the first page was read at.
+func (s *Service) overviewMoment(workspaceID string, options OverviewOptions, days int) (time.Time, error) {
+	if options.Cursor == "" {
+		return s.now(), nil
+	}
+	cursor, err := s.decodeSignedOverviewCursor(workspaceID, options, days)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return cursor.RangeEnd.UTC(), nil
+}
+
 func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, days int, options OverviewOptions) (Overview, error) {
 	options = normalizeOverviewOptions(options)
 	if err := s.admitOverviewRead(ctx, workspaceID, days, options); err != nil {
 		return Overview{}, err
 	}
-	now := s.now()
-	if options.Cursor != "" {
-		cursor, err := s.decodeSignedOverviewCursor(workspaceID, options, days)
-		if err != nil {
-			return Overview{}, err
-		}
-		now = cursor.RangeEnd.UTC()
+	now, err := s.overviewMoment(workspaceID, options, days)
+	if err != nil {
+		return Overview{}, err
 	}
 	location, err := s.workspaceLocation(ctx, workspaceID)
 	if err != nil {
@@ -326,27 +334,44 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	result.Summary.Followers = selectedFollowerSummary(comparableAccounts)
 	result.Summary.FollowerScope = "account_wide"
 
-	if options.Unpaged {
-		result.Content = allContent
-		result.Publications = buildPublicationOverviews(allContent)
-		return result, nil
+	page := overviewPage{workspaceID: workspaceID, days: days, options: options, now: now, all: allContent, comparable: comparableContent}
+	if err := s.addContentPage(ctx, page, &result); err != nil {
+		return Overview{}, err
 	}
-	populationRevision := overviewPopulationRevision(allContent)
-	offset, err := s.decodeOverviewOffset(workspaceID, options, days, len(allContent), populationRevision)
+	return result, nil
+}
+
+// overviewPage is what one page of an overview's posts is cut from.
+type overviewPage struct {
+	workspaceID     string
+	days            int
+	options         OverviewOptions
+	now             time.Time
+	all, comparable []ContentOverview
+}
+
+func (s *Service) addContentPage(ctx context.Context, page overviewPage, result *Overview) error {
+	if page.options.Unpaged {
+		result.Content = page.all
+		result.Publications = buildPublicationOverviews(page.all)
+		return nil
+	}
+	populationRevision := overviewPopulationRevision(page.all)
+	offset, err := s.decodeOverviewOffset(page.workspaceID, page.options, page.days, len(page.all), populationRevision)
 	if err != nil {
-		return Overview{}, err
+		return err
 	}
-	endIndex := min(offset+options.Limit, len(allContent))
-	result.Content = allContent[offset:endIndex]
-	if err := s.addFreshness(ctx, workspaceID, &result, now); err != nil {
-		return Overview{}, err
+	endIndex := min(offset+page.options.Limit, len(page.all))
+	result.Content = page.all[offset:endIndex]
+	if err := s.addFreshness(ctx, page.workspaceID, result, page.now); err != nil {
+		return err
 	}
 	result.Publications = buildPublicationOverviews(result.Content)
-	applyPublicationVisibility(result.Publications, comparableContent)
-	nextCursor := s.encodeOverviewNextCursor(workspaceID, offset, len(result.Content), len(allContent), options, days, populationRevision, now)
+	applyPublicationVisibility(result.Publications, page.comparable)
+	nextCursor := s.encodeOverviewNextCursor(page.workspaceID, offset, len(result.Content), len(page.all), page.options, page.days, populationRevision, page.now)
 	result.ContentNextCursor = nextCursor
 	result.PublicationNextCursor = nextCursor
-	return result, nil
+	return nil
 }
 
 func (s *Service) addFreshness(ctx context.Context, workspaceID string, result *Overview, now time.Time) error {

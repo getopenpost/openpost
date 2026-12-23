@@ -28,7 +28,12 @@
 			}
 			if (!selected) return;
 			ideate.open = false;
-			ideate.select({ workspaceId: workspace, contextKey: selected, buildId: selected });
+			// `?build=new` is the builder before it has a build, with its own idea and choices.
+			ideate.select(
+				selected === 'new'
+					? { workspaceId: workspace, contextKey: 'navigation' }
+					: { workspaceId: workspace, contextKey: selected, buildId: selected }
+			);
 		});
 	});
 

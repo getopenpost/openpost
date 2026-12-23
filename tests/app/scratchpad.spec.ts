@@ -1,9 +1,22 @@
 import { execute } from "./database";
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
 
 test.use({ serviceWorkers: "block" });
+
+/** Opens a note's menu and picks an action, as the "…" on its card does. */
+async function noteAction(page: Page, note: Locator, action: string) {
+  await note.hover();
+  await note.getByRole("button", { name: /^Actions for/ }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+/** Opens the capture field's text as a draft and asks for a rewrite there. */
+async function writeLikeMe(page: Page) {
+  await page.locator("form").getByRole("button", { name: "Write post", exact: true }).click();
+  await page.getByRole("button", { name: "Write like me", exact: true }).click();
+}
+
 test("capture, plan, and turn a note into one draft without publishing a saved reference", async ({
   page,
   request,
@@ -27,7 +40,7 @@ test("capture, plan, and turn a note into one draft without publishing a saved r
   await input.fill("https://example.org/post/7");
   await input.press("Enter");
   await expect(page.getByRole("link", { name: "example.org" })).toBeVisible();
-  await page.getByRole("button", { name: "Edit note" }).click();
+  await noteAction(page, page.locator("article"), "Edit note");
   await page.getByRole("textbox", { name: "Original author" }).fill("Mia Lane");
   await page
     .getByRole("textbox", { name: "Saved excerpt" })
@@ -44,14 +57,18 @@ test("capture, plan, and turn a note into one draft without publishing a saved r
   await expect(input).toHaveValue("");
   await expect(input).toBeFocused();
 
-  await page.getByRole("button", { name: "Adapt", exact: true }).click();
-  await page.getByRole("button", { name: "The seventh glaze test worked." }).click();
+  await page
+    .locator("article")
+    .filter({ hasText: "Mia Lane" })
+    .getByRole("button", { name: "Write post", exact: true })
+    .click();
+  await page.getByRole("button", { name: "The seventh glaze test worked.", exact: true }).click();
   const brief = page.getByRole("textbox", { name: "Draft text", exact: true });
   await expect(brief).toHaveValue("The seventh glaze test worked.");
   await expect(page.getByRole("region", { name: "Draft text" })).toContainText("six months");
   await expect(brief).not.toHaveValue(/six months|chair/);
   await brief.press("Escape");
-  await note.getByRole("button", { name: "Plan", exact: true }).click();
+  await noteAction(page, note, "Plan");
   await page.locator("[data-scratch-day]").nth(2).click();
   await expect(page.locator("[data-scratch-day]").nth(2)).toContainText("The seventh");
   drafts = page.waitForResponse(
@@ -63,19 +80,19 @@ test("capture, plan, and turn a note into one draft without publishing a saved r
   await page.addInitScript(() => localStorage.setItem("mode-watcher-mode", "dark"));
   await page.reload();
   await expect(note).toBeVisible({ timeout: 15000 });
-  await page.getByRole("button", { name: "Gallery", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Gallery", exact: true })).toHaveAttribute(
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Notes", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await expect(page.getByText("Visible to workspace editors")).toBeVisible();
-  await note.getByRole("button", { name: "Start draft" }).click();
+  await note.getByRole("button", { name: "Write post" }).click();
   await expect(page.getByRole("textbox", { name: "Draft text", exact: true })).toBeVisible();
   await page
     .getByRole("textbox", { name: "Draft text", exact: true })
     .fill("Here are the first six attempts.");
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Open post", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Create draft", exact: true }).click();
+  await expect(page).toHaveURL(/\/publications\/[0-9a-f-]+$/);
   const posts = await request.get(
     "/api/v1/publications?workspace_id=" + workspace.id + "&status=draft",
     { headers: { Authorization: "Bearer " + auth.token } },
@@ -83,11 +100,13 @@ test("capture, plan, and turn a note into one draft without publishing a saved r
   expect(await posts.json()).toMatchObject([
     { source_text: "Here are the first six attempts.", status: "draft" },
   ]);
-  await page.reload();
-  await expect(
-    page.locator("article").getByText("Here are the first six attempts.", { exact: true }),
-  ).toHaveCount(1);
+  await page.goto("/ideas");
   await expect(page.getByRole("link", { name: "example.org" })).toBeVisible();
+  const made = page.locator("article").filter({ hasText: "Here are the first six attempts." });
+  await expect(made).toHaveCount(0);
+  await page.getByRole("button", { name: "Drafts", exact: true }).click();
+  await expect(made).toHaveCount(1);
+  await expect(made.getByRole("link", { name: "Open post", exact: true })).toBeVisible();
 });
 test("Calendar puts an undated idea on a day and opens the same note in Create", async ({
   page,
@@ -148,11 +167,15 @@ test("Weekly plan leaves Friday's scheduled post and saved excerpts alone", asyn
   }
   await authenticatePage(page, auth.token);
   await page.goto("/ideate");
-  await page.getByRole("button", { name: "Save as inspiration" }).click();
   const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
-  await page.getByRole("textbox", { name: "Original author" }).fill("Mia Lane");
   await input.fill("My first chair took six months.");
   await input.press("Enter");
+  const quoted = page.locator("article:not([aria-busy])").filter({ hasText: "My first chair" });
+  await noteAction(page, quoted, "Save as inspiration");
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await noteAction(page, quoted, "Edit note");
+  await page.getByRole("textbox", { name: "Original author" }).fill("Mia Lane");
+  await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText("Mia Lane")).toBeVisible();
   const notes = async () =>
     (
@@ -254,7 +277,7 @@ test("working copy survives immediate refresh without turning a private note int
   const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
   await input.fill("Something I learned writing docs");
   await input.press("Enter");
-  const start = page.getByRole("button", { name: "Start draft", exact: true });
+  const start = page.getByRole("article").getByRole("button", { name: "Write post", exact: true });
   await start.click();
   const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
   const text = "Our customers found the old help page first.";
@@ -298,7 +321,7 @@ test("write before connecting an account, compare suggestions, keep or undo with
   const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
   const original = "I timed the same export twice. 41s before and 19s after.";
   await input.fill(original);
-  await page.getByRole("button", { name: "Write like me", exact: true }).click();
+  await writeLikeMe(page);
   const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
   await expect(page.getByText("Suggested edit", { exact: true })).toBeVisible();
   await expect(draft).toHaveValue(original);
@@ -379,7 +402,7 @@ test("teach the default voice from a sample and a reviewed rewrite in Create", a
   );
   await page.goto("/ideas");
   await page.getByRole("textbox", { name: "Add to Scratchpad" }).fill("It took 20s, now 10s");
-  await click("Write like me");
+  await writeLikeMe(page);
   await click("Keep edit");
   const preferred = "Exports took 20 seconds. Today they take 10.";
   await page.getByRole("textbox", { name: "Draft text", exact: true }).fill(preferred);
@@ -416,7 +439,7 @@ test("typing during a slow suggestion leaves the newer draft in place", async ({
   await page.goto("/ideas");
   await page.getByRole("textbox", { name: "Add to Scratchpad" }).fill("Today's release");
   const pending = page.waitForRequest((r) => r.url().endsWith("/scratchpad/suggest"));
-  await page.getByRole("button", { name: "Write like me", exact: true }).click();
+  await writeLikeMe(page);
   await pending;
   const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
   try {
@@ -458,7 +481,7 @@ test("public comments and performance rows save as sources without overlapping r
   await page.getByRole("menuitem", { name: "Save as reference" }).click();
   await page.getByText("View note", { exact: true }).click();
   await expect(page.getByText("What’s your version?")).toBeVisible();
-  const adapt = page.getByRole("region", { name: "Adapt", exact: true });
+  const adapt = page.getByRole("region", { name: "Write post", exact: true });
   await expect(adapt).toContainText("How much time did this save?");
   const post = "Exports now finish in 19 seconds.";
   await page.route("**/api/v1/account-features?**", (route) => route.fulfill({ json: [] }));
@@ -546,10 +569,11 @@ test("a late link preview preserves an excerpt pasted while it was loading", asy
   });
   await page.goto("/ideas");
   const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  // The card asks for the page's title as soon as the link is saved.
+  const pending = page.waitForRequest((r) => r.url().includes("/link-previews?"));
   await input.fill("https://example.org/first");
   await input.press("Enter");
-  await page.getByRole("button", { name: "Edit note" }).click();
-  const pending = page.waitForRequest((r) => r.url().includes("/link-previews?"));
+  await noteAction(page, page.locator("article:not([aria-busy])"), "Edit note");
   await page.getByRole("button", { name: "Get link preview" }).click();
   await pending;
   const excerpt = page.getByRole("textbox", { name: "Saved excerpt" });
@@ -589,10 +613,10 @@ test("opening a linked post waits for edits to save and stays on a failed save",
   await page
     .locator("article")
     .filter({ hasText: "Still editing" })
-    .getByRole("button", { name: "Edit", exact: true })
+    .getByRole("button", { name: "Write post", exact: true })
     .click();
   const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
-  const link = page.getByRole("link", { name: "Open post", exact: true });
+  const link = page.getByRole("link", { name: "Posts", exact: true });
   await expect(link).toBeVisible();
   const url = "**/api/v1/scratchpad/" + open.id;
   await page.route(url, (route) =>
@@ -604,7 +628,7 @@ test("opening a linked post waits for edits to save and stays on a failed save",
   await expect(page.getByRole("button", { name: "Discard local edits" })).toBeVisible();
   await page.unroute(url);
   await link.click();
-  await expect(page).toHaveURL(/\/publications\//);
+  await expect(page).toHaveURL(/\/(publications|calendar)/);
   expect(
     (
       await (
@@ -626,7 +650,7 @@ test("saving a draft locks suggested edits until the handoff finishes", async ({
   );
   await page.goto("/ideas");
   await page.getByRole("textbox", { name: "Add to Scratchpad" }).fill("I made one change.");
-  await page.getByRole("button", { name: "Write like me", exact: true }).click();
+  await writeLikeMe(page);
   const keep = page.getByRole("button", { name: "Keep edit", exact: true });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await expect(keep).toBeVisible();
@@ -636,15 +660,17 @@ test("saving a draft locks suggested edits until the handoff finishes", async ({
       release = resolve;
     });
     await page.route(
-      "**/api/v1/scratchpad/*/draft",
+      "**/api/v1/publications",
       async (route) => {
         await response;
         await route.fulfill({ status: 409, json: { detail: "Try saving again." } });
       },
       { times: 1 },
     );
-    const pending = page.waitForRequest((r) => r.url().endsWith("/draft") && r.method() === "POST");
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    const pending = page.waitForRequest(
+      (r) => r.url().endsWith("/publications") && r.method() === "POST",
+    );
+    await page.getByRole("button", { name: "Create draft", exact: true }).click();
     await pending;
     try {
       await expect(action).toBeDisabled({ timeout: 1500 });
@@ -701,7 +727,7 @@ test("an invalid local URL cannot trap a saved note in the editor", async ({ pag
   await input.fill("Delete this idea");
   await input.press("Enter");
   const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
-  await click("Edit note");
+  await noteAction(page, page.locator("article:not([aria-busy])"), "Edit note");
   await page.getByRole("textbox", { name: "Saved link" }).fill("not-a-url");
   await click("Delete note");
   await click("Delete");
@@ -718,7 +744,7 @@ test("a slow capture never replaces the writer opened afterwards", async ({ page
   });
   await authenticatePage(page, auth.token);
   await page.goto("/ideas");
-  const start = page.getByRole("article").getByRole("button", { name: "Start draft", exact: true });
+  const start = page.getByRole("article").getByRole("button", { name: "Write post", exact: true });
   await expect(start).toBeVisible();
   let release!: () => void;
   const wait = new Promise<void>((resolve) => {
@@ -732,7 +758,7 @@ test("a slow capture never replaces the writer opened afterwards", async ({ page
     (r) => r.url().endsWith("/scratchpad") && r.method() === "POST",
   );
   await page.getByRole("textbox", { name: "Add to Scratchpad" }).fill("Slow note");
-  await page.getByRole("button", { name: "Write like me", exact: true }).click();
+  await page.locator("form").getByRole("button", { name: "Write post", exact: true }).click();
   await pending;
   const editor = page.getByRole("textbox", { name: "Draft text", exact: true });
   try {
@@ -741,7 +767,7 @@ test("a slow capture never replaces the writer opened afterwards", async ({ page
   } finally {
     release();
   }
-  await expect(page.locator("article").filter({ hasText: "Slow note" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resume draft", exact: true })).toBeVisible();
   await expect(editor).toHaveValue("Keep editing this one");
 });
 
@@ -852,7 +878,7 @@ test("an adaptation saves an excerpt before focus leaves the field", async ({ pa
   expect(saved.ok()).toBe(true);
   await authenticatePage(page, auth.token);
   await page.goto("/ideas");
-  await page.getByRole("button", { name: "Adapt", exact: true }).click();
+  await page.getByRole("article").getByRole("button", { name: "Write post", exact: true }).click();
   const field = page.getByRole("textbox", { name: "Saved excerpt" });
   await field.fill("Start with a story.");
   await expect
@@ -879,17 +905,19 @@ test("a link clicked during draft handoff opens after the draft is saved", async
   const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
   await input.fill("Keep the writing");
   await input.press("Enter");
-  await page.getByRole("button", { name: "Start draft", exact: true }).click();
+  await page.getByRole("article").getByRole("button", { name: "Write post", exact: true }).click();
   let release!: () => void;
   const wait = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/v1/scratchpad/*/draft", async (route) => {
+  await page.route("**/api/v1/publications", async (route) => {
     await wait;
     await route.continue();
   });
-  const pending = page.waitForRequest((r) => r.url().endsWith("/draft") && r.method() === "POST");
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  const pending = page.waitForRequest(
+    (r) => r.url().endsWith("/publications") && r.method() === "POST",
+  );
+  await page.getByRole("button", { name: "Create draft", exact: true }).click();
   await pending;
   try {
     await page.getByRole("link", { name: "Posts", exact: true }).click();
@@ -914,7 +942,7 @@ test("Back from a dirty writer preserves Forward history", async ({ page, reques
   const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
   await input.fill("Initial idea");
   await input.press("Enter");
-  await page.getByRole("button", { name: "Start draft", exact: true }).click();
+  await page.getByRole("article").getByRole("button", { name: "Write post", exact: true }).click();
   const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
   await draft.fill("Newer words");
   await page.evaluate(() => history.back());
@@ -1036,15 +1064,12 @@ test("View note survives a failed Scratchpad load", async ({ page, request }) =>
   await expect(retry).toBeVisible({ timeout: 15000 });
   await page.unroute(path);
   await retry.click();
-  await expect(page.getByRole("region", { name: "Adapt", exact: true })).toContainText(
+  await expect(page.getByRole("region", { name: "Write post", exact: true })).toContainText(
     "Saved example",
   );
 });
 
-test("switching to Board during capture offers to resume the requested rewrite", async ({
-  page,
-  request,
-}) => {
+test("switching to Week during capture offers to resume the draft", async ({ page, request }) => {
   const auth = await registerUser(request, `board-${randomUUID()}@example.com`);
   await createWorkspace(request, auth.token, "Studio");
   await authenticatePage(page, auth.token);
@@ -1057,26 +1082,25 @@ test("switching to Board during capture offers to resume the requested rewrite",
     await wait;
     await route.continue();
   });
-  await page.route("**/api/v1/scratchpad/suggest", (route) =>
-    route.fulfill({ json: { text: "Resumed suggestion", example_count: 0 } }),
-  );
   const pending = page.waitForRequest(
     (r) => r.url().endsWith("/scratchpad") && r.method() === "POST",
   );
   await page.getByRole("textbox", { name: "Add to Scratchpad" }).fill("Slow note");
-  await page.getByRole("button", { name: "Write like me", exact: true }).click();
+  await page.locator("form").getByRole("button", { name: "Write post", exact: true }).click();
   await pending;
-  const board = page.getByRole("button", { name: "Board", exact: true });
+  const week = page.getByRole("button", { name: "Week", exact: true });
   try {
-    await board.click();
+    await week.click();
   } finally {
     release();
   }
   const resume = page.getByRole("button", { name: "Resume draft", exact: true });
   await expect(resume).toBeVisible();
-  await expect(board).toHaveAttribute("aria-pressed", "true");
+  await expect(week).toHaveAttribute("aria-pressed", "true");
   await resume.click();
-  await expect(page.getByText("Resumed suggestion", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Draft text", exact: true })).toHaveValue(
+    "Slow note",
+  );
 });
 
 for (const action of ["deletion", "adaptation"] as const) {
@@ -1098,7 +1122,8 @@ for (const action of ["deletion", "adaptation"] as const) {
       const button = (name: string) => page.getByRole("button", { name, exact: true });
       const field = (name: string) => page.getByRole("textbox", { name, exact: true });
       const deleting = action === "deletion";
-      await button(deleting ? "Edit note" : "Adapt").click();
+      if (deleting) await noteAction(page, page.locator("article"), "Edit note");
+      else await page.locator("article").getByRole("button", { name: "Write post" }).click();
       let release!: () => void;
       const wait = new Promise<void>((resolve) => {
         release = resolve;
@@ -1118,7 +1143,7 @@ for (const action of ["deletion", "adaptation"] as const) {
         await button("Delete").click();
       } else {
         await field("Add your take").fill("My version");
-        await button("Start draft").click();
+        await button("Continue").click();
       }
       await pending;
       try {
@@ -1144,3 +1169,58 @@ for (const action of ["deletion", "adaptation"] as const) {
     },
   );
 }
+
+test("notes save in the order typed, keep failed ones to retry, and undo a delete", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `rapid-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Studio");
+  await authenticatePage(page, auth.token);
+  await page.goto("/ideas");
+  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  await page.route(
+    "**/api/v1/scratchpad",
+    (route) => route.fulfill({ status: 503, json: { detail: "Try later." } }),
+    { times: 1 },
+  );
+  await input.fill("Kept through a failure");
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await input.fill("Straight after");
+  await input.press("Enter");
+  const saved = page.locator("article:not([aria-busy])");
+  await expect(saved).toHaveCount(2);
+  await noteAction(page, saved.filter({ hasText: "Straight after" }), "Delete note");
+  await expect(saved).toHaveCount(1);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(saved).toHaveCount(2);
+  const list = await request.get("/api/v1/scratchpad?workspace_id=" + workspace.id, {
+    headers: { Authorization: "Bearer " + auth.token },
+  });
+  expect((await list.json()).items.map((n: { text: string }) => n.text).sort()).toEqual([
+    "Kept through a failure",
+    "Straight after",
+  ]);
+});
+
+test("a note saves from another page without leaving it", async ({ page, request }) => {
+  const auth = await registerUser(request, `quick-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Studio");
+  await authenticatePage(page, auth.token);
+  await page.goto("/media");
+  await expect(page.getByRole("heading", { name: "Media", exact: true })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByTestId("command-palette-input").fill("New note");
+  await page.keyboard.press("Enter");
+  const field = page.getByTestId("quick-note").getByRole("textbox");
+  await field.fill("Thought of this in Media");
+  await field.press("Enter");
+  await expect(page.getByTestId("quick-note")).toBeHidden();
+  await expect(page).toHaveURL(/\/media/);
+  const list = await request.get("/api/v1/scratchpad?workspace_id=" + workspace.id, {
+    headers: { Authorization: "Bearer " + auth.token },
+  });
+  expect((await list.json()).items).toMatchObject([{ text: "Thought of this in Media" }]);
+});

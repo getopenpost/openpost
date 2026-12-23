@@ -36,7 +36,7 @@ export interface DayContext {
 	now: number;
 }
 
-export const clockMinutes = (time: string) => {
+const clockMinutes = (time: string) => {
 	const [hour, minute] = time.split(':').map(Number);
 	return hour * 60 + minute;
 };

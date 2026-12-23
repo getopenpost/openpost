@@ -181,6 +181,26 @@ func TestCoordinateCapabilityRefreshReportsUnavailableIndependently(t *testing.T
 	require.Equal(t, "queued", result.Messaging.Status)
 }
 
+func TestPublicationValidationAcceptsNoMentionsWhereTheBotCannotMention(t *testing.T) {
+	t.Parallel()
+	rendition := models.Rendition{ID: "rendition-1", Platform: capabilities.ProviderDiscord}
+	result := platform.AccountCapabilityResult{
+		AvailableFeatures: map[string]bool{"mention_policy": false, "mention_role_ids": false},
+		SettingOptions:    map[string][]string{"mention_policy": {"none"}},
+	}
+
+	require.Empty(t, dynamicSettingIssues(rendition, "segment-1", map[string]any{"mention_policy": "none"}, result),
+		"mentioning nobody needs no permission")
+
+	issues := dynamicSettingIssues(rendition, "segment-1", map[string]any{"mention_policy": "everyone"}, result)
+	require.Len(t, issues, 1, "one setting is one problem")
+
+	issues = dynamicSettingIssues(rendition, "segment-1", map[string]any{"mention_role_ids": []string{"role-1"}}, result)
+	require.Len(t, issues, 1)
+	require.Contains(t, issues[0].Message, "Mention role")
+	require.NotContains(t, issues[0].Message, "mention_role_ids")
+}
+
 func TestPublicationValidationFlagsUnavailableDiscordMentionPolicy(t *testing.T) {
 	t.Parallel()
 	rendition := models.Rendition{ID: "rendition-1", Platform: capabilities.ProviderDiscord}

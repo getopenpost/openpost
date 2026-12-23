@@ -127,3 +127,12 @@ func TestPublicationValidationError_LeadsWithTheReason(t *testing.T) {
 	require.ErrorIs(t, err, errPublicationValidationBlocked)
 	require.Equal(t, "Bluesky: Text is 12 characters over the limit of 300", err.Error())
 }
+
+func TestPublicationValidationError_ReadsAsSentences(t *testing.T) {
+	err := publicationValidationError([]capabilities.ValidationIssue{
+		{Severity: "error", Provider: "discord", Message: "Reconnect it or remove it from the post."},
+		{Severity: "error", Provider: "threads", Message: "Text is too long"},
+		{Severity: "error", Provider: "x", Message: "Text is too long"},
+	})
+	require.Equal(t, "Discord: Reconnect it or remove it from the post. Threads, X: Text is too long.", err.Error())
+}

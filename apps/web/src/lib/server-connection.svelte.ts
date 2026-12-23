@@ -102,6 +102,7 @@ export class ServerConnection {
 export const serverConnection = new ServerConnection();
 
 /** Nothing answered, or only something in front of OpenPost, as while it restarts. */
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- Caught exceptions are untyped.
 export function wasUnanswered(error: unknown): boolean {
 	return error instanceof TypeError || [502, 503, 504].includes(errorStatus(error) ?? 0);
 }

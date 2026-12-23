@@ -35,6 +35,7 @@ it('moves the mark to a pressed option and places it at once from the keyboard',
 	await expect.poll(moves).toBe(0);
 
 	const all = screen.getByRole('button', { name: 'All' });
+	// SAFETY: A role query for a button returns an HTML element.
 	(all.element() as HTMLElement).focus();
 	await userEvent.keyboard('{Enter}');
 	await expect.element(all).toHaveAttribute('aria-pressed', 'true');

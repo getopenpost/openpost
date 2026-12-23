@@ -37,6 +37,7 @@
 	import { queryClient } from '#lib/query/client.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { apiProblem, errorStatus, toUserMessage } from '#lib/errors.ts';
+	import { serverConnection, wasUnanswered } from '#lib/server-connection.svelte.ts';
 
 	type BillingURL = components['schemas']['BillingURLResponse'];
 	type BrowserCheckoutConfig = components['schemas']['BillingCheckoutConfigResponse'];
@@ -62,6 +63,8 @@
 	let transactionID = $state('');
 	let requestSequence = 0;
 	let stopped = false;
+	/** Bounds how often the page picks itself up after a server that stopped answering. */
+	let restartsLeft = 5;
 	// Once Paddle has the payment, opening checkout again would start a second subscription.
 	let paymentSubmitted = false;
 	let paddlePromise: Promise<Paddle | undefined> | null = null;
@@ -222,7 +225,7 @@
 			openAttemptCheckout(instance, data);
 		} catch (caught) {
 			if (sequence !== requestSequence || stopped) return;
-			failCheckout(errorStatus(caught), toUserMessage(caught, m.checkout_load_failed()));
+			await failLoading(caught, sequence);
 		}
 	}
 
@@ -265,7 +268,7 @@
 			openAttemptCheckout(instance, data);
 		} catch (caught) {
 			if (sequence !== requestSequence || stopped) return;
-			failCheckout(errorStatus(caught), toUserMessage(caught, m.checkout_load_failed()));
+			await failLoading(caught, sequence);
 		}
 	}
 
@@ -343,7 +346,7 @@
 					});
 				}
 			}
-			failCheckout(errorStatus(caught), toUserMessage(caught, m.checkout_load_failed()));
+			await failLoading(caught, sequence);
 		}
 	}
 
@@ -373,6 +376,18 @@
 		}
 		checkoutConfigWarning = toUserMessage(cause, m.checkout_load_failed());
 		return authoritativeFailure;
+	}
+
+	// Someone about to pay must not meet a dead end because OpenPost restarted at that
+	// moment: the page keeps loading and goes on by itself once the server answers.
+	async function failLoading(caught: unknown, sequence: number) {
+		if (wasUnanswered(caught) && restartsLeft > 0) {
+			restartsLeft -= 1;
+			await serverConnection.whenReachable();
+			if (sequence === requestSequence && !stopped) await retryCheckout();
+			return;
+		}
+		failCheckout(errorStatus(caught), toUserMessage(caught, m.checkout_load_failed()));
 	}
 
 	// A server without a billing provider answers 501. That is how this server

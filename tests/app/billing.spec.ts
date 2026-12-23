@@ -125,7 +125,7 @@ test.describe("billing recovery", () => {
     expect(recoveryRequests).toHaveLength(1);
   });
 
-  test("retrying a slow confirmation checks access again without reopening payment", async ({
+  test("checkout outlives a server restart, and a slow confirmation never reopens payment", async ({
     page,
     request,
   }) => {
@@ -134,6 +134,7 @@ test.describe("billing recovery", () => {
     const workspace = await createWorkspace(request, auth.token, `Checkout retry ${unique}`);
     const attemptID = `chkat_${unique}`;
     let confirmed = false;
+    let restarting = true;
 
     // Paddle completes the payment as soon as its overlay opens.
     await page.route("https://cdn.paddle.com/paddle/v2/paddle.js", (route) =>
@@ -158,8 +159,12 @@ test.describe("billing recovery", () => {
         `,
       }),
     );
-    await page.route(`**/api/v1/billing/checkout/${attemptID}`, (route) =>
-      route.fulfill({
+    await page.route(`**/api/v1/billing/checkout/${attemptID}`, (route) => {
+      if (restarting) {
+        restarting = false;
+        return route.fulfill({ status: 502, contentType: "text/html", body: "Bad Gateway" });
+      }
+      return route.fulfill({
         json: {
           id: attemptID,
           url: "",
@@ -172,8 +177,8 @@ test.describe("billing recovery", () => {
           client_token: "test_token",
           return_url: `/checkout?status=success&attempt=${attemptID}`,
         },
-      }),
-    );
+      });
+    });
     await page.route(`**/api/v1/billing/checkout/${attemptID}/return`, (route) =>
       route.fulfill({
         json: {

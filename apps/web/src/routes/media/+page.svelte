@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '@openpost/ui/components/tooltip';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import type { Snapshot } from '@sveltejs/kit';
@@ -11,6 +10,8 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { Button } from '@openpost/ui/components/button';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { segments } from '@openpost/ui/motion';
 	import { Tabs, TabsList, TabsTrigger } from '@openpost/ui/components/tabs';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
@@ -20,17 +21,19 @@
 	import MediaUploadDialog from '#lib/components/media-upload-dialog.svelte';
 	import MediaInspectorDialog from '#lib/components/media-inspector-dialog.svelte';
 	import MediaOrganizationDialog from '#lib/components/media-organization-dialog.svelte';
-	import MediaTagPicker from '#lib/components/media-tag-picker.svelte';
 	import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { isImage, isVideo, type MediaItem } from '#lib/media-presentation.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { MediaLibrary, type MediaDiscoverySnapshot } from './media-library.svelte';
-	import { MediaActions, MEDIA_POST_LIMIT } from './media-actions.svelte';
+	import { MediaActions } from './media-actions.svelte';
 	import MediaToolbar from './media-toolbar.svelte';
-	import MediaFilterDialog from './media-filter-dialog.svelte';
+	import MediaSelectionBar from './media-selection-bar.svelte';
+	import MediaUploadTile from './media-upload-tile.svelte';
+	import { MEDIA_WALL_UPLOAD_LIMIT, mediaUploads } from './media-uploads.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
+	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
 	import MediaTile from './media-tile.svelte';
 	import MediaTable from './media-table.svelte';
 
@@ -45,9 +48,8 @@
 	let workspaceError = $state('');
 
 	let uploadOpen = $state(false);
-	let droppedFiles = $state.raw<File[]>([]);
-	let fileDragDepth = $state(0);
-	let filtersOpen = $state(false);
+	let draggingFiles = $state(false);
+	let dragExpiry: ReturnType<typeof setTimeout> | undefined;
 	let tagsOpen = $state(false);
 	let renameTarget = $state.raw<MediaItem | null>(null);
 	let renameOpen = $state(false);
@@ -62,25 +64,24 @@
 	const inspectedIndex = $derived(
 		inspected ? library.items.findIndex((item) => item.id === inspected.id) : -1
 	);
+	/** Files on their way in. They lead the first page until the list has them. */
+	const uploads = $derived(
+		mediaUploads
+			.forScope(library.scopeKey)
+			.filter((upload) => !library.items.some((item) => item.id === upload.mediaID))
+	);
 
 	const discovery = $derived(library.discovery);
+	let uploadStatus = $state('');
 	const trash = $derived(discovery.lifecycleView === 'trash');
 	const canEdit = $derived(
 		library.tagsQuery.data ? library.canEdit : Boolean(workspaceCtx.currentWorkspace?.can_edit)
 	);
 	const canUpload = $derived(canEdit && !trash);
+	const showUploads = $derived(
+		uploads.length > 0 && discovery.lifecycleView === 'library' && library.page === 0
+	);
 	const timeZone = $derived(workspaceCtx.settings.timezone || 'UTC');
-	const selectedItems = $derived(library.selectedItems());
-	const selectedTagState = $derived.by(() => {
-		const counts = new Map<string, number>();
-		for (const item of selectedItems) {
-			for (const id of item.tags) counts.set(id, (counts.get(id) ?? 0) + 1);
-		}
-		const all: string[] = [];
-		const some: string[] = [];
-		for (const [id, count] of counts) (count === selectedItems.length ? all : some).push(id);
-		return { all, some };
-	});
 	const listError = $derived(
 		library.list.isError ? toUserMessage(library.list.error, m.media_load_failed()) : ''
 	);
@@ -267,47 +268,81 @@
 		return entries;
 	}
 
-	function openUpload(files: File[] = []): void {
-		droppedFiles = files;
-		uploadOpen = true;
+	/** Files join the wall at once and upload from there. */
+	function addFiles(files: File[]): void {
+		if (files.length === 0 || !library.workspaceID) return;
+		if (discovery.lifecycleView !== 'library') library.setLifecycle('library');
+		else if (library.page > 0) library.goToPage(0);
+		mediaUploads.add(files, {
+			scopeKey: library.scopeKey,
+			workspaceID: library.workspaceID,
+			tagID: mediaActions.uploadTagID()
+		});
+		document.querySelector('main')?.scrollTo({ top: 0 });
+	}
+
+	/** Arriving tiles speak for themselves; a filter that hides them needs a word. */
+	function uploadsFinished(mediaIDs: string[]): void {
+		const message =
+			mediaIDs.length === 1
+				? m.media_uploaded_one()
+				: m.media_uploaded_many({ count: mediaIDs.length });
+		uploadStatus = message;
+		if (!mediaIDs.every((id) => library.items.some((item) => item.id === id))) {
+			showToast(message, 'success');
+		}
+		soundPreferences.play('success');
 	}
 
 	function isFileDrag(event: DragEvent): boolean {
 		return Array.from(event.dataTransfer?.types ?? []).includes('Files');
 	}
 
-	/** Files can be dropped anywhere on the page; the upload dialog takes over once open. */
-	function onWindowDragEnter(event: DragEvent): void {
-		if (!canUpload || uploadOpen || !isFileDrag(event)) return;
-		event.preventDefault();
-		fileDragDepth++;
+	function endFileDrag(): void {
+		clearTimeout(dragExpiry);
+		draggingFiles = false;
 	}
 
+	/** Files can be dropped anywhere on the page; the upload dialog takes over once open. */
 	function onWindowDragOver(event: DragEvent): void {
 		if (!isFileDrag(event)) return;
 		event.preventDefault();
-		if (event.dataTransfer)
-			event.dataTransfer.dropEffect = canUpload && !uploadOpen ? 'copy' : 'none';
-	}
-
-	function onWindowDragLeave(event: DragEvent): void {
-		if (!isFileDrag(event) || fileDragDepth === 0) return;
-		fileDragDepth = Math.max(0, fileDragDepth - 1);
+		const accepts = canUpload && !uploadOpen && !inspectedID;
+		if (event.dataTransfer) event.dataTransfer.dropEffect = accepts ? 'copy' : 'none';
+		if (!accepts) return;
+		draggingFiles = true;
+		// A cancelled native drag can stop sending dragover without a final dragleave.
+		clearTimeout(dragExpiry);
+		dragExpiry = setTimeout(endFileDrag, 1000);
 	}
 
 	function onWindowDrop(event: DragEvent): void {
 		if (!isFileDrag(event)) return;
 		event.preventDefault();
-		const wasDragging = fileDragDepth > 0;
-		fileDragDepth = 0;
-		if (!wasDragging || !canUpload || uploadOpen) return;
-		const files = Array.from(event.dataTransfer?.files ?? []);
-		if (files.length > 0) openUpload(files);
+		const accepted = draggingFiles;
+		endFileDrag();
+		if (accepted) addFiles(Array.from(event.dataTransfer?.files ?? []));
+	}
+
+	function onWindowPaste(event: ClipboardEvent): void {
+		if (event.defaultPrevented || !canUpload || uploadOpen || inspectedID) return;
+		const files = Array.from(event.clipboardData?.files ?? []);
+		if (files.length === 0) return;
+		event.preventDefault();
+		addFiles(files);
+	}
+
+	function onWindowDragLeave(event: DragEvent): void {
+		// Leaving the window has no element to go to; crossing elements inside it does.
+		if (!event.relatedTarget) endFileDrag();
+	}
+
+	function warnBeforeUnload(event: BeforeUnloadEvent): void {
+		if (mediaUploads.active) event.preventDefault();
 	}
 
 	function onWindowKeydown(event: KeyboardEvent): void {
-		if (!library.selecting || inspectedID || uploadOpen || filtersOpen || tagsOpen || renameOpen)
-			return;
+		if (!library.selecting || inspectedID || uploadOpen || tagsOpen || renameOpen) return;
 		const target = event.target instanceof Element ? event.target : null;
 		if (
 			target?.closest(
@@ -340,7 +375,7 @@
 		const requestedView = page.url.searchParams.get('view');
 		if (requestedView === 'brand') {
 			void goto(resolveAppPath('/settings?tab=brand'), { replaceState: true });
-			return;
+			return undefined;
 		}
 		if (requestedView) {
 			const next = new URL(page.url.href);
@@ -349,27 +384,40 @@
 			goto(resolve(`${next.pathname}${next.search}` as '/'), { shallow: true, replace: true });
 		}
 		void loadWorkspaces();
+		return mediaUploads.listen(uploadsFinished);
 	});
 
 	onDestroy(() => {
+		clearTimeout(dragExpiry);
 		library.dispose();
 		mediaActions.dispose();
 	});
 </script>
+
+{#snippet uploadTiles()}
+	{#each uploads as upload (upload.id)}
+		<MediaUploadTile
+			{upload}
+			onRetry={(id) => mediaUploads.retry(id)}
+			onRemove={(id) => mediaUploads.remove(id)}
+		/>
+	{/each}
+{/snippet}
 
 <svelte:head>
 	<title>{m.media_library_title()} - {appBranding.profile.display_name}</title>
 </svelte:head>
 
 <svelte:window
-	ondragenter={onWindowDragEnter}
 	ondragover={onWindowDragOver}
 	ondragleave={onWindowDragLeave}
 	ondrop={onWindowDrop}
+	onpaste={onWindowPaste}
+	onbeforeunload={warnBeforeUnload}
 	onkeydown={onWindowKeydown}
 />
 
-{#if fileDragDepth > 0}
+{#if draggingFiles}
 	<div
 		class="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6"
 		aria-hidden="true"
@@ -387,18 +435,60 @@
 <PageContainer
 	title={m.common_media()}
 	themeIconRole="image"
+	width="wide"
 	loading={workspaceLoading || library.initialLoading}
 	loadingMessage={m.common_loading()}
 	loadingLayout="gallery"
 	headerActionLayout="inline"
 >
 	{#snippet actions()}
+		{#if canEdit && library.items.length > 0 && !library.selecting}
+			<Button
+				variant="ghost"
+				size="sm"
+				class="gap-1.5 [@media(pointer:coarse)]:h-11"
+				onclick={() => library.startSelecting()}
+			>
+				<ThemeIcon role="check" class="size-4" /><span class="max-sm:sr-only"
+					>{m.image_editor_select()}</span
+				>
+			</Button>
+		{/if}
 		{#if canUpload}
-			<Button class="gap-2" onclick={() => openUpload()}>
+			<Button class="gap-2" onclick={() => (uploadOpen = true)}>
 				<ThemeIcon role="add" class="size-4" />
 				{m.media_picker_add_media()}
 			</Button>
 		{/if}
+	{/snippet}
+
+	{#snippet views()}
+		<div
+			role="group"
+			aria-label={m.media_layout()}
+			class="segments inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5 max-sm:hidden"
+			{@attach segments}
+		>
+			{#each [{ value: 'grid', icon: 'layout', label: m.media_grid_view() }, { value: 'list', icon: 'publications', label: m.common_list() }] as const as option (option.value)}
+				<Tip label={option.label}>
+					{#snippet trigger(tipProps)}
+						<Button
+							{...tipProps}
+							variant="ghost"
+							size="icon-sm"
+							class={discovery.layout === option.value
+								? 'text-foreground hover:bg-transparent'
+								: 'text-muted-foreground'}
+							aria-label={option.label}
+							aria-pressed={discovery.layout === option.value}
+							onclick={() => library.update({ layout: option.value })}
+						>
+							<ThemeIcon role={option.icon} class="size-4" />
+						</Button>
+					{/snippet}
+				</Tip>
+			{/each}
+		</div>
 	{/snippet}
 
 	{#snippet navigation()}
@@ -417,13 +507,7 @@
 				<TabsTrigger class="sm:px-3" value="trash">{m.common_trash()}</TabsTrigger>
 			</TabsList>
 		</Tabs>
-		<MediaToolbar
-			{library}
-			{canEdit}
-			canSelect={canEdit && !trash && library.items.length > 0}
-			onMoreFilters={() => (filtersOpen = true)}
-			onManageTags={() => (tagsOpen = true)}
-		/>
+		<MediaToolbar {library} {canEdit} onManageTags={() => (tagsOpen = true)} />
 	{/snippet}
 
 	{#if library.list.isFetching && !library.initialLoading}
@@ -454,112 +538,7 @@
 		</p>
 	{/if}
 
-	{#if library.selecting}
-		<div
-			class="fixed start-3 end-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl bg-popover p-2 text-popover-foreground shadow-lg ring-1 ring-border md:sticky md:start-auto md:end-auto md:top-2 md:bottom-auto md:mb-3"
-			role="toolbar"
-			aria-label={m.media_selection_actions()}
-		>
-			<div class="flex flex-wrap items-center gap-1">
-				<span class="min-w-0 flex-1 truncate px-2 text-sm font-semibold" role="status">
-					{library.selection.size === 1
-						? m.media_selected_one()
-						: m.common_selected({ count: library.selection.size })}
-				</span>
-				<Button variant="ghost" size="sm" onclick={() => library.toggleAll()}>
-					{library.allSelected ? m.media_deselect_all() : m.common_select_all()}
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					onclick={() => library.stopSelecting()}
-					aria-label={m.media_exit_selection()}
-				>
-					<ThemeIcon role="close" />
-				</Button>
-			</div>
-			<div class="no-scrollbar flex gap-1 overflow-x-auto">
-				<Tip
-					label={selectedItems.length === 0
-						? m.tip_select_media_first()
-						: selectedItems.length > MEDIA_POST_LIMIT
-							? m.media_use_in_post_limit({ count: MEDIA_POST_LIMIT })
-							: ''}
-				>
-					{#snippet trigger(tipProps)}
-						<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
-						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-						<span
-							{...tipProps}
-							tabindex={selectedItems.length === 0 || selectedItems.length > MEDIA_POST_LIMIT
-								? 0
-								: undefined}
-							class="inline-flex"
-						>
-							<Button
-								variant="ghost"
-								size="sm"
-								class="shrink-0"
-								disabled={selectedItems.length === 0 || selectedItems.length > MEDIA_POST_LIMIT}
-								onclick={() => mediaActions.useInPost(selectedItems.map((item) => item.id))}
-							>
-								<ThemeIcon role="compose" />
-								{m.media_use_in_post()}
-							</Button>
-						</span>
-					{/snippet}
-				</Tip>
-				{#if selectedItems.length > 0}
-					<MediaTagPicker
-						tags={library.tags}
-						selectedIds={selectedTagState.all}
-						mixedIds={selectedTagState.some}
-						canEdit
-						variant="ghost"
-						label={m.common_tags()}
-						class="h-8 shrink-0 rounded-md"
-						onToggle={(tagID, selected) =>
-							mediaActions.setTag(
-								selectedItems.map((item) => item.id),
-								tagID,
-								selected
-							)}
-						onCreate={(name) =>
-							mediaActions.createTag(
-								name,
-								selectedItems.map((item) => item.id)
-							)}
-					/>
-				{/if}
-				<Button
-					variant="ghost"
-					size="sm"
-					class="shrink-0"
-					disabled={selectedItems.length === 0}
-					onclick={() =>
-						mediaActions.setFavorite(
-							selectedItems.map((item) => item.id),
-							!selectedItems.every((item) => item.is_favorite)
-						)}
-				>
-					<ThemeIcon role="favorite" />
-					{selectedItems.length > 0 && selectedItems.every((item) => item.is_favorite)
-						? m.media_unfavorite()
-						: m.media_favorite()}
-				</Button>
-				<Button
-					variant="ghost"
-					size="sm"
-					class="shrink-0 text-destructive hover:text-destructive"
-					disabled={selectedItems.length === 0}
-					onclick={() => void trashItems(selectedItems)}
-				>
-					<ThemeIcon role="delete" />
-					{m.common_delete()}
-				</Button>
-			</div>
-		</div>
-	{/if}
+	<p class="sr-only" role="status">{uploadStatus}</p>
 
 	{#if listError && !library.list.data}
 		<InlineNotice tone="error" message={listError} class="my-2">
@@ -569,7 +548,7 @@
 				</Button>
 			{/snippet}
 		</InlineNotice>
-	{:else if library.items.length === 0 && library.list.data}
+	{:else if library.items.length === 0 && library.list.data && !showUploads}
 		{#if library.filtered}
 			<div
 				class="wrap-anywhere"
@@ -599,7 +578,7 @@
 				themeIconRole="image"
 				title={m.media_empty_title()}
 				actionLabel={canUpload ? m.common_upload() : undefined}
-				onAction={canUpload ? () => openUpload() : undefined}
+				onAction={canUpload ? () => (uploadOpen = true) : undefined}
 				variant="dashed"
 				size="lg"
 			/>
@@ -621,6 +600,9 @@
 			/>
 		{/if}
 		{#if discovery.layout === 'list'}
+			{#if showUploads}
+				<div class="media-wall mb-4">{@render uploadTiles()}</div>
+			{/if}
 			<MediaTable
 				items={library.items}
 				tags={library.tags}
@@ -637,26 +619,23 @@
 				onRestore={(media) => void mediaActions.restore([media.id])}
 			/>
 		{:else}
-			<div
-				data-testid="media-library-grid"
-				class="grid grid-cols-2 gap-3 @lg:grid-cols-3 @3xl:grid-cols-4 @5xl:grid-cols-5"
-			>
+			<div data-testid="media-library-grid" class="media-wall">
+				{#if showUploads}{@render uploadTiles()}{/if}
 				{#each library.items as media (media.id)}
 					<MediaTile
 						{media}
-						tags={library.tags}
 						{trash}
 						selecting={library.selecting}
 						selected={library.selection.has(media.id)}
 						{canEdit}
 						entries={menuEntries(media)}
+						placeholder={mediaUploads.previews.get(media.id)}
 						{formatDate}
 						onOpen={openDetails}
 						onSelect={(item, range) => library.toggleSelected(item.id, range)}
 						onFavorite={(item) => void mediaActions.toggleFavorite(item)}
 						onRestore={(item) => void mediaActions.restore([item.id])}
 						onRetry={(item) => void mediaActions.retryAnalysis(item)}
-						onFilterTag={(tagID) => library.toggleTag(tagID)}
 					/>
 				{/each}
 			</div>
@@ -692,17 +671,16 @@
 				</Button>
 			</nav>
 		{/if}
-		{#if library.selecting}<div class="h-28 md:hidden"></div>{/if}
+		{#if library.selecting}
+			<MediaSelectionBar
+				{library}
+				actions={mediaActions}
+				{trash}
+				onTrash={(items) => void trashItems(items)}
+			/>
+		{/if}
 	{/if}
 </PageContainer>
-
-{#if filtersOpen}
-	<MediaFilterDialog
-		bind:open={filtersOpen}
-		value={discovery}
-		onApply={(filters) => library.setAdvanced(filters)}
-	/>
-{/if}
 
 <MediaOrganizationDialog
 	bind:open={tagsOpen}
@@ -718,11 +696,13 @@
 <MediaUploadDialog
 	bind:open={uploadOpen}
 	workspaceId={library.workspaceID}
-	maxFiles={10}
+	maxFiles={MEDIA_WALL_UPLOAD_LIMIT}
 	retentionClass="library"
 	tagId={mediaActions.uploadTagID()}
-	initialFiles={droppedFiles}
-	onInitialFilesConsumed={() => (droppedFiles = [])}
+	onDeviceFiles={(files) => {
+		uploadOpen = false;
+		addFiles(files);
+	}}
 	onUploaded={(results) => mediaActions.uploaded(results.length)}
 />
 
@@ -740,10 +720,9 @@
 	{formatDate}
 	tags={library.tags}
 	position={inspected ? { index: inspectedIndex + 1, total: library.items.length } : null}
-	onPrevious={inspectedIndex > 0 ? () => openDetails(library.items[inspectedIndex - 1]) : undefined}
-	onNext={inspectedIndex >= 0 && inspectedIndex < library.items.length - 1
-		? () => openDetails(library.items[inspectedIndex + 1])
-		: undefined}
+	previous={library.items[inspectedIndex - 1]}
+	next={inspected ? library.items[inspectedIndex + 1] : undefined}
+	onStep={openDetails}
 	onUseInPost={(media) => mediaActions.useInPost([media.id])}
 	onRetryAnalysis={(media) => void mediaActions.retryAnalysis(media)}
 	onToggleTag={(mediaID, tagID, selected) => mediaActions.setTag([mediaID], tagID, selected)}
@@ -751,10 +730,7 @@
 	onSaveAlt={(media, altText) => mediaActions.saveAlt(media, altText)}
 	onEditImage={(media, action) => mediaActions.openInImageEditor(media, action)}
 	onEditVideo={(media) => mediaActions.openInVideoEditor(media)}
-	onRename={(media) => {
-		closeDetails();
-		requestRename(media);
-	}}
+	onRename={(media, name) => mediaActions.rename(media, name)}
 	onDuplicate={(media) => void mediaActions.duplicate(media)}
 	onReplace={replaceFile}
 	onDownload={(media) => void mediaActions.download(media)}
@@ -771,3 +747,41 @@
 		if (renameTarget) await mediaActions.rename(renameTarget, filename);
 	}}
 />
+
+<style>
+	/* Phones get even squares, two across. */
+	.media-wall {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.5rem;
+	}
+	.media-wall :global(.wall-tile) {
+		aspect-ratio: 1;
+	}
+	/* With room, a wall of whole pictures: each takes width in proportion to its
+	   shape, so a row shares one height. The last row keeps its natural size. */
+	@container (min-width: 36rem) {
+		.media-wall {
+			--row: 11rem;
+			display: flex;
+			flex-wrap: wrap;
+			align-items: flex-start;
+			gap: 0.75rem;
+		}
+		.media-wall::after {
+			content: '';
+			flex: 1000 1 0;
+		}
+		.media-wall :global(.wall-tile) {
+			flex: var(--ratio) 1 calc(var(--ratio) * var(--row));
+			aspect-ratio: var(--ratio);
+			min-width: 0;
+			max-width: 100%;
+		}
+	}
+	@container (min-width: 60rem) {
+		.media-wall {
+			--row: 13.5rem;
+		}
+	}
+</style>

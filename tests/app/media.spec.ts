@@ -66,6 +66,7 @@ test.describe("media corrupt upload", () => {
     // A rejected file retires its upload reservation.
     expect(await library()).toEqual([]);
     await remove.click();
+    await page.getByRole("button", { name: "Add media", exact: true }).click();
     await page.locator('input[type="file"]').setInputFiles({
       name: "valid.png",
       mimeType: "image/png",
@@ -147,7 +148,7 @@ test.describe("media history", () => {
     await expect(firstWorkspace).toBeVisible();
     await page.goBack();
     await expect(search).toHaveValue("");
-    await expect(page.getByRole("button", { name: "View options", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
   });
 });
 
@@ -228,7 +229,7 @@ test.describe("media trash", () => {
     const tabs = page.getByTestId("media-lifecycle-tabs");
     await tabs.getByRole("tab", { name: "Trash", exact: true }).click();
     await expect(page.getByText(name, { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Restore", exact: true }).click();
+    await page.getByRole("button", { name: `Restore ${name}`, exact: true }).click();
     await tabs.getByRole("tab", { name: "Library", exact: true }).click();
     await expect(details).toBeVisible();
     await page.reload();
@@ -258,7 +259,7 @@ test.describe("media trash", () => {
     ).toBeVisible();
     await inspector.getByRole("button", { name: "More actions", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Crop", exact: true })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Replace file", exact: true })).toHaveAttribute(
+    await expect(page.getByRole("menuitem", { name: /^Replace file/ })).toHaveAttribute(
       "aria-disabled",
       "true",
     );

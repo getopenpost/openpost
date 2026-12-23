@@ -28,6 +28,7 @@
 		showLibrary = false,
 		onOpenLibrary,
 		onInitialFilesConsumed,
+		onDeviceFiles,
 		onUploaded
 	}: {
 		open?: boolean;
@@ -42,6 +43,8 @@
 		showLibrary?: boolean;
 		onOpenLibrary?: () => void;
 		onInitialFilesConsumed?: () => void;
+		/** Takes chosen, dropped or pasted files instead of uploading them in the dialog. */
+		onDeviceFiles?: (files: File[]) => void;
 		onUploaded: (results: MediaUploadResult[]) => void | Promise<void>;
 	} = $props();
 
@@ -196,6 +199,7 @@
 						{videoConstraints}
 						{initialFiles}
 						{onInitialFilesConsumed}
+						{onDeviceFiles}
 						onUploaded={completeUpload}
 					/>
 				{:catch}

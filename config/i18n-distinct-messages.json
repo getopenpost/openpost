@@ -178,7 +178,7 @@
     "video_editor_record_countdown_off"
   ],
   "On": ["settings_configuration_enabled", "video_editor_shape_mask_on"],
-  "Original": ["image_editor_crop_original", "image_editor_look_original", "media_original"],
+  "Original": ["image_editor_crop_original", "image_editor_look_original"],
   "Other": ["video_editor_keyframe_sheet_group_other", "video_editor_media_filter_other"],
   "Out": [
     "video_editor_easing_filter_out",

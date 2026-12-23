@@ -1,13 +1,14 @@
 <!--
-	One Media Library grid tile. The preview opens details (or toggles selection),
-	"…" and right-click open the same actions, and Shift+F10 opens them from the
-	keyboard. Keyboard focus rings the whole card.
+	One picture on the Media wall. The picture opens the viewer (or toggles
+	selection); its name and facts appear on hover and keyboard focus. "…" and
+	right-click open the same actions, and Shift+F10 opens them from the keyboard.
+	Touch opens the viewer, which holds every action.
 -->
 <script lang="ts">
 	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import { Button } from '@openpost/ui/components/button';
 	import MediaThumbnail from '#lib/components/media-thumbnail.svelte';
-	import TruncatedText from '#lib/components/truncated-text.svelte';
+	import ProgressMeter from '#lib/components/progress-meter.svelte';
 	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
 	import ObjectMenuEntries, {
 		type ObjectMenuEntry
@@ -15,52 +16,71 @@
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import {
 		formatSize,
+		formatVideoDuration,
 		isAudio,
 		isImage,
 		isVideo,
 		type MediaItem
 	} from '#lib/media-presentation.ts';
-	import type { MediaTag } from '#lib/media-tags.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { cn } from '#lib/utils.ts';
+	import { wallRatio } from './wall-ratio.ts';
 
 	let {
 		media,
-		tags,
 		trash,
 		selecting,
 		selected,
 		canEdit,
 		entries,
+		placeholder = '',
 		formatDate,
 		onOpen,
 		onSelect,
 		onFavorite,
 		onRestore,
-		onRetry,
-		onFilterTag
+		onRetry
 	}: {
 		media: MediaItem;
-		tags: MediaTag[];
 		trash: boolean;
 		selecting: boolean;
 		selected: boolean;
 		canEdit: boolean;
 		entries: ObjectMenuEntry[];
+		/** Local preview of a file just uploaded, until its stored picture loads. */
+		placeholder?: string;
 		formatDate: (value: string) => string;
 		onOpen: (media: MediaItem) => void;
 		onSelect: (media: MediaItem, range: boolean) => void;
 		onFavorite: (media: MediaItem) => void;
 		onRestore: (media: MediaItem) => void;
 		onRetry: (media: MediaItem) => void;
-		onFilterTag?: (tagID: string) => void;
 	} = $props();
 
 	let menuOpen = $state(false);
 	const name = $derived(media.original_filename || media.alt_text || m.media_library_title());
-	const tileTags = $derived(media.tags.flatMap((id) => tags.find((tag) => tag.id === id) ?? []));
 	const showMenu = $derived(!selecting && entries.length > 0);
+	const pictured = $derived(isVideo(media.mime_type) || isImage(media.mime_type));
+	const length = $derived(
+		(isVideo(media.mime_type) || isAudio(media.mime_type)) && media.duration_ms > 0
+			? formatVideoDuration(media.duration_ms)
+			: ''
+	);
+	/** Medium thumbnails are 400px. A light original is sharper and costs about the same. */
+	const lightOriginal = $derived(
+		media.size <= 300 * 1024 &&
+			media.width <= 2400 &&
+			['image/jpeg', 'image/png', 'image/webp'].includes(media.mime_type)
+	);
+	const still = $derived.by(() => {
+		if (trash) {
+			if (isImage(media.mime_type)) return `/media/${media.id}/thumb/md?trash=1`;
+			return media.poster_thumbnail_url ? `${media.poster_thumbnail_url}?trash=1` : undefined;
+		}
+		if (!isImage(media.mime_type)) return undefined;
+		return lightOriginal ? media.url : `/media/${media.id}/thumb/md`;
+	});
 	const processing = $derived(
 		isVideo(media.mime_type) &&
 			(media.processing_status === 'processing' || media.analysis_status === 'pending')
@@ -69,13 +89,17 @@
 		media.processing_status === 'failed' ||
 			(isVideo(media.mime_type) && media.analysis_status === 'failed')
 	);
+	/** Without a picture, or on its way out, the name is what identifies a tile. */
+	const alwaysNamed = $derived(trash || !pictured);
+	const round =
+		'rounded-full bg-background/90 text-foreground shadow-sm hover:bg-background data-[state=open]:bg-background';
+	const onHover =
+		'opacity-0 group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 [@media(pointer:coarse)]:hidden';
 
 	function activate(event: MouseEvent): void {
-		if (selecting || event.shiftKey || event.metaKey || event.ctrlKey) {
-			if (canEdit && !trash) {
-				onSelect(media, event.shiftKey);
-				return;
-			}
+		if (canEdit && (selecting || event.shiftKey || event.metaKey || event.ctrlKey)) {
+			onSelect(media, event.shiftKey);
+			return;
 		}
 		onOpen(media);
 	}
@@ -96,235 +120,180 @@
 				data-library-kind="asset"
 				data-selected={selected || undefined}
 				class={cn(
-					'group/tile relative flex flex-col rounded-xl border bg-card transition-colors hover:border-foreground/20 has-focus-visible:ring-2 has-focus-visible:ring-ring',
-					selected && 'border-primary ring-2 ring-primary'
+					'wall-tile group/tile relative overflow-hidden rounded-lg bg-muted bg-cover bg-center',
+					'has-[.tile-open:focus-visible]:outline-2 has-[.tile-open:focus-visible]:outline-offset-2 has-[.tile-open:focus-visible]:outline-ring',
+					selected && 'ring-3 ring-primary ring-offset-2 ring-offset-background'
 				)}
+				style:--ratio={pictured ? wallRatio(media.width, media.height) : 1}
+				style:background-image={placeholder ? `url("${placeholder}")` : undefined}
 				onkeydown={openMenuFromKeyboard}
 			>
-				<div class="relative aspect-square overflow-hidden rounded-t-xl bg-muted/30">
-					{#if isVideo(media.mime_type) || isImage(media.mime_type)}
-						<MediaThumbnail
-							item={media}
-							still={isImage(media.mime_type)
-								? `/media/${media.id}/thumb/md${trash ? '?trash=1' : ''}`
-								: trash && media.poster_thumbnail_url
-									? `${media.poster_thumbnail_url}?trash=1`
-									: undefined}
-							fallbackAlt={name}
-							class={cn('size-full object-cover', trash && 'opacity-75')}
-						>
-							{#snippet noStill()}
-								{#if !trash && isVideo(media.mime_type) && media.processing_status === 'ready'}
-									<video
-										src={getAuthenticatedMediaURL(media.url)}
-										class="size-full object-cover"
-										muted
-										playsinline
-										preload="metadata"
-									></video>
-								{:else if trash}
-									<div
-										class="flex size-full flex-col items-center justify-center gap-2 text-muted-foreground"
-									>
-										<ThemeIcon role="delete" class="size-8" />
-									</div>
-								{/if}
-							{/snippet}
-						</MediaThumbnail>
-						{#if isVideo(media.mime_type)}
-							<span
-								class="pointer-events-none absolute start-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-background/85"
-								aria-hidden="true"
-							>
-								<ThemeIcon role="video" class="size-4 text-foreground" />
-							</span>
-						{/if}
-					{:else if isAudio(media.mime_type)}
-						<div class="flex size-full items-center justify-center">
-							<ProtectedIcon icon="media-audio" class="size-10 text-muted-foreground/50" />
-						</div>
-					{:else}
-						<div class="flex size-full items-center justify-center">
-							<ThemeIcon role="image" class="size-10 text-muted-foreground/40" />
-						</div>
-					{/if}
-
-					<button
-						type="button"
-						class="absolute inset-0 z-[1] outline-none"
-						onclick={activate}
-						aria-label={selecting
-							? selected
-								? m.media_deselect_item({ name })
-								: m.media_select_item({ name })
-							: m.media_open_details({ name })}
-						aria-pressed={selecting ? selected : undefined}
-					></button>
-
-					{#if processing}
-						<div
-							class="absolute inset-x-2 bottom-2 z-[2] space-y-1 rounded-lg bg-background/90 px-2 py-2 shadow-sm"
-							aria-live="polite"
-						>
-							<div class="flex items-center gap-2 text-xs font-medium">
-								<ProtectedIcon
-									icon="loading"
-									class="size-3.5 animate-spin motion-reduce:animate-none"
-								/>
-								{m.media_video_processing({ percent: Math.max(0, media.processing_progress ?? 0) })}
-							</div>
-							<div
-								class="h-1.5 overflow-hidden rounded-full bg-muted"
-								role="progressbar"
-								aria-label={name}
-								aria-valuemin={0}
-								aria-valuemax={100}
-								aria-valuenow={Math.max(0, media.processing_progress ?? 0)}
-							>
-								<div
-									class="h-full rounded-full bg-primary transition-[width]"
-									style:width={`${Math.min(100, Math.max(4, media.processing_progress ?? 0))}%`}
-								></div>
-							</div>
-						</div>
-					{:else if failed}
-						<div
-							class="absolute inset-x-2 bottom-2 z-[2] rounded-lg bg-destructive/90 px-2 py-2 text-xs text-destructive-foreground shadow-sm"
-						>
-							<p class="line-clamp-2">
-								{isVideo(media.mime_type)
-									? media.analysis_error || m.media_video_processing_failed()
-									: m.media_processing_failed()}
-							</p>
-							{#if canEdit && isVideo(media.mime_type)}
-								<Button
-									type="button"
-									variant="secondary"
-									size="sm"
-									class="relative z-10 mt-2 h-8"
-									onclick={() => onRetry(media)}
-								>
-									{m.common_retry()}
-								</Button>
+				{#if pictured}
+					<MediaThumbnail
+						item={media}
+						{still}
+						fallbackAlt={name}
+						class={cn('size-full object-cover', trash && 'opacity-75')}
+					>
+						{#snippet noStill()}
+							{#if !trash && isVideo(media.mime_type) && media.processing_status === 'ready'}
+								<video
+									src={getAuthenticatedMediaURL(media.url)}
+									class="size-full object-cover"
+									muted
+									playsinline
+									preload="metadata"
+								></video>
+							{:else if trash}
+								<div class="flex size-full items-center justify-center text-muted-foreground">
+									<ThemeIcon role="delete" class="size-8" />
+								</div>
 							{/if}
-						</div>
-					{/if}
+						{/snippet}
+					</MediaThumbnail>
+				{:else}
+					<div class="flex size-full items-center justify-center">
+						<ProtectedIcon
+							icon={isAudio(media.mime_type) ? 'media-audio' : 'media-image'}
+							class="size-10 text-muted-foreground/50"
+						/>
+					</div>
+				{/if}
 
-					{#if canEdit && !trash}
-						<button
-							type="button"
-							class={cn(
-								'media-tile-control absolute start-2 top-2 z-10 flex items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-								selecting || selected
-									? 'opacity-100'
-									: 'opacity-0 group-hover/tile:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:hidden'
-							)}
-							aria-label={selected
-								? m.media_deselect_item({ name })
-								: m.media_select_item({ name })}
-							aria-pressed={selected}
-							onclick={(event) => onSelect(media, event.shiftKey)}
-						>
-							<span
-								class={cn(
-									'flex size-5 items-center justify-center rounded-md border-2 shadow-sm',
-									selected
-										? 'border-primary bg-primary text-primary-foreground'
-										: 'border-background bg-background/80'
-								)}
-								aria-hidden="true"
+				<button
+					type="button"
+					class="tile-open absolute inset-0 z-[1] outline-none"
+					onclick={activate}
+					aria-label={selecting
+						? selected
+							? m.media_deselect_item({ name })
+							: m.media_select_item({ name })
+						: m.media_open_details({ name })}
+					aria-pressed={selecting ? selected : undefined}
+				></button>
+
+				{#if processing}
+					<div
+						class="absolute inset-x-2 bottom-2 z-[2] space-y-1.5 rounded-lg bg-background/90 p-2 text-xs font-medium shadow-sm"
+						aria-live="polite"
+					>
+						<p>
+							{m.media_video_processing({ percent: Math.max(0, media.processing_progress ?? 0) })}
+						</p>
+						<ProgressMeter fraction={(media.processing_progress ?? 0) / 100} label={name} />
+					</div>
+				{:else if failed}
+					<div
+						class="absolute inset-x-2 bottom-2 z-[2] rounded-lg bg-background/95 p-2 text-xs shadow-sm"
+					>
+						<p class="line-clamp-2 font-medium text-destructive">
+							{isVideo(media.mime_type)
+								? media.analysis_error || m.media_video_processing_failed()
+								: m.media_processing_failed()}
+						</p>
+						{#if canEdit && isVideo(media.mime_type)}
+							<Button
+								variant="outline"
+								size="sm"
+								class="relative z-10 mt-2 [@media(pointer:coarse)]:h-11"
+								onclick={() => onRetry(media)}
 							>
-								{#if selected}<ThemeIcon role="check" class="size-3.5" />{/if}
-							</span>
-						</button>
-					{/if}
-
-					{#if canEdit && !selecting && !trash}
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							class={cn(
-								'absolute end-2 top-2 z-10 rounded-full bg-background/85 hover:bg-background',
-								media.is_favorite
-									? 'opacity-100'
-									: 'opacity-0 group-hover/tile:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100'
-							)}
-							aria-label={media.is_favorite
-								? m.media_unfavorite_named({ name })
-								: m.common_favorite({ name })}
-							aria-pressed={media.is_favorite}
-							onclick={() => onFavorite(media)}
+								{m.common_retry()}
+							</Button>
+						{/if}
+					</div>
+				{:else}
+					{#if length && !alwaysNamed}
+						<span
+							class="pointer-events-none absolute end-2 bottom-2 z-[2] rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums group-hover/tile:opacity-0 group-has-focus-visible/tile:opacity-0 [@media(pointer:coarse)]:opacity-100!"
+							><span class="sr-only">{m.common_duration()} </span>{length}</span
 						>
-							<ThemeIcon
-								role="favorite"
-								class={media.is_favorite ? 'fill-primary text-primary' : ''}
-							/>
-						</Button>
 					{/if}
-				</div>
-
-				<div class="flex min-w-0 flex-1 items-start gap-1 p-2.5 pe-1.5">
-					<div class="min-w-0 flex-1">
-						<TruncatedText as="p" text={name} class="text-sm font-medium" />
-						<p class="mt-0.5 truncate text-xs text-muted-foreground">
+					<div
+						class={cn(
+							'tile-caption pointer-events-none absolute inset-x-0 bottom-0 z-[2] px-3 pt-8 pb-2.5 text-white',
+							!alwaysNamed && onHover
+						)}
+					>
+						<p class="truncate text-sm font-medium"><bdi>{name}</bdi></p>
+						<p class="line-clamp-2 text-xs text-white/85">
 							{#if trash}
 								{m.media_trash_purge_date({
 									date: formatDate(media.purge_after || media.trashed_at || media.created_at)
 								})}
 							{:else}
-								<bdi>{formatSize(media.size)}</bdi> · <bdi>{formatDate(media.created_at)}</bdi>
+								{#if length}<bdi>{length}</bdi>{' · '}{/if}<bdi>{formatSize(media.size)}</bdi> ·
+								<bdi>{formatDate(media.created_at)}</bdi>
 							{/if}
 						</p>
-						{#if tileTags.length > 0 && !trash}
-							<ul class="mt-1.5 flex min-w-0 flex-wrap gap-1" aria-label={m.common_tags()}>
-								{#each tileTags.slice(0, 2) as tag (tag.id)}
-									<li class="max-w-full min-w-0">
-										{#if onFilterTag && !selecting}
-											<button
-												type="button"
-												class="block max-w-full truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-												title={m.media_filter_by_tag()}
-												onclick={() => onFilterTag(tag.id)}
-											>
-												<bdi>{tag.name}</bdi>
-											</button>
-										{:else}
-											<span
-												class="block max-w-full truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-											>
-												<bdi>{tag.name}</bdi>
-											</span>
-										{/if}
-									</li>
-								{/each}
-								{#if tileTags.length > 2}
-									<li class="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-										+{tileTags.length - 2}
-									</li>
-								{/if}
-							</ul>
-						{/if}
-						{#if trash && canEdit}
+						{#if trash && canEdit && !selecting}
 							<Button
-								class="mt-2 w-full"
-								variant="outline"
+								class="pointer-events-auto mt-2 bg-background text-foreground hover:bg-background/90 [@media(pointer:coarse)]:h-11"
+								variant="secondary"
 								size="sm"
+								aria-label={m.media_restore_named({ name })}
 								onclick={() => onRestore(media)}
 							>
-								<ThemeIcon role="refresh" />
 								{m.common_restore()}
 							</Button>
 						{/if}
 					</div>
-					{#if showMenu}
-						<ObjectActionsMenu
-							label={m.common_actions_for({ name })}
-							{entries}
-							bind:open={menuOpen}
-							class="-mt-1 shrink-0 opacity-0 group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
-						/>
-					{/if}
-				</div>
+				{/if}
+
+				{#if canEdit}
+					<button
+						type="button"
+						class={cn(
+							'absolute start-0 top-0 z-10 flex size-10 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [@media(pointer:coarse)]:size-11',
+							!selecting && !selected && onHover
+						)}
+						aria-label={selected ? m.media_deselect_item({ name }) : m.media_select_item({ name })}
+						aria-pressed={selected}
+						onclick={(event) => onSelect(media, event.shiftKey)}
+					>
+						<span
+							class={cn(
+								'flex size-5 items-center justify-center rounded-md shadow-sm',
+								selected
+									? 'bg-primary text-primary-foreground'
+									: 'bg-background/90 ring-1 ring-foreground/25'
+							)}
+							aria-hidden="true"
+						>
+							{#if selected}<ThemeIcon role="check" class="size-3.5" />{/if}
+						</span>
+					</button>
+				{/if}
+
+				{#if !selecting && !trash}
+					<div class="absolute end-1.5 top-1.5 z-10 flex gap-1">
+						{#if showMenu}
+							<ObjectActionsMenu
+								label={m.common_actions_for({ name })}
+								{entries}
+								bind:open={menuOpen}
+								class={cn(round, onHover, 'data-[state=open]:opacity-100')}
+							/>
+						{/if}
+						{#if canEdit}
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								class={cn(round, !media.is_favorite && onHover)}
+								aria-label={media.is_favorite
+									? m.media_unfavorite_named({ name })
+									: m.common_favorite({ name })}
+								aria-pressed={media.is_favorite}
+								onclick={() => onFavorite(media)}
+							>
+								<ThemeIcon
+									role="favorite"
+									class={media.is_favorite ? 'fill-primary text-primary' : ''}
+								/>
+							</Button>
+						{/if}
+					</div>
+				{/if}
 			</article>
 		{/snippet}
 	</ContextMenu.Trigger>
@@ -336,8 +305,7 @@
 </ContextMenu.Root>
 
 <style>
-	.media-tile-control {
-		width: 2rem;
-		height: 2rem;
+	.tile-caption {
+		background: linear-gradient(to top, rgb(0 0 0 / 0.78), rgb(0 0 0 / 0.5) 60%, transparent);
 	}
 </style>

@@ -63,6 +63,7 @@
 		initialFiles = [],
 		autoUpload = true,
 		onInitialFilesConsumed,
+		onDeviceFiles,
 		onUploaded
 	}: {
 		mode: AcquisitionMode;
@@ -76,6 +77,8 @@
 		/** Start uploading device files as soon as they are added. */
 		autoUpload?: boolean;
 		onInitialFilesConsumed?: () => void;
+		/** Takes device files instead of queueing them here. */
+		onDeviceFiles?: (files: File[]) => void;
 		onUploaded: (
 			results: MediaUploadResult[],
 			outcome: { allSucceeded: boolean }
@@ -157,6 +160,10 @@
 
 	/** Queues device files and, unless the caller confirms first, starts uploading. */
 	function addDeviceFiles(files: File[]): void {
+		if (onDeviceFiles) {
+			if (files.length > 0) onDeviceFiles(files);
+			return;
+		}
 		const additions = addFiles(files, 'upload');
 		if (autoUpload && additions.some((item) => item.status === 'ready')) void uploadReady();
 	}

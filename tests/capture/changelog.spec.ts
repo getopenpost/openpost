@@ -394,7 +394,8 @@ test("command-search", async ({ page, request }) => {
 
 test("rename-tag", async ({ page, request }) => {
   await openStudioPage(page, request, "/media");
-  await page.getByRole("button", { name: "Manage tags" }).first().click();
+  await page.getByRole("button", { name: "Tags", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Manage tags" }).click();
   const dialog = page.getByRole("dialog", { name: "Manage tags" });
   const create = dialog.getByRole("textbox", { name: "New tag" });
   await create.fill("Events");
@@ -579,15 +580,13 @@ test("media-filters", async ({ page, request }) => {
   await expect(page.getByText("kit-team.png")).toBeVisible();
   await page.waitForFunction(() => Array.from(document.images).every((image) => image.complete));
   await record(page, async () => {
-    await page.getByRole("button", { name: "View options" }).click();
-    await page.waitForTimeout(900);
-    await page.getByRole("menuitem", { name: "More filters" }).click();
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
     await page.waitForTimeout(900);
     await page.getByLabel("Aspect ratio", { exact: true }).click();
     await page.waitForTimeout(800);
     await page.getByRole("option", { name: "Square" }).click();
     await page.waitForTimeout(900);
-    await page.getByRole("button", { name: "Apply filters" }).click();
+    await page.keyboard.press("Escape");
     await expect(page.getByText("kit-team.png")).toHaveCount(0);
     await page.mouse.move(790, 710);
   });

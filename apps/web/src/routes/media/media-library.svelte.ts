@@ -28,7 +28,7 @@ export type MediaLifecycleView = 'library' | 'temporary' | 'trash';
 export type MediaLayout = 'grid' | 'list';
 export type MediaSort = 'newest' | 'oldest' | 'name' | 'size' | 'recently_used';
 
-/** Filters set in the More filters dialog. Tags and favorites have their own controls. */
+/** Filters beyond tags and favorites. */
 export interface MediaAdvancedFilters {
 	usage: 'all' | 'unused';
 	mediaType: string;
@@ -92,7 +92,7 @@ function defaultMediaDiscovery(): MediaDiscovery {
 	};
 }
 
-/** How many More filters values differ from their defaults. */
+/** How many of these filters differ from their defaults. */
 function advancedFilterCount(filters: MediaAdvancedFilters): number {
 	const defaults = defaultAdvancedFilters();
 	return [
@@ -289,10 +289,6 @@ export class MediaLibrary {
 
 	setTagFilter(tagIDs: string[], untagged: boolean): void {
 		this.update({ tagIDs, untagged });
-	}
-
-	setAdvanced(filters: MediaAdvancedFilters): void {
-		this.update(filters);
 	}
 
 	resetFilters(): void {

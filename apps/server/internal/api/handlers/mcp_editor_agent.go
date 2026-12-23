@@ -132,7 +132,7 @@ func mcpMediaStoryboardTool() mcpOperationDefinition {
 	fields["media_id"] = map[string]any{"type": "string", "minLength": 1}
 	fields["start_seconds"] = map[string]any{"type": "number", "minimum": 0}
 	fields["end_seconds"] = map[string]any{"type": "number", "exclusiveMinimum": 0}
-	fields["samples"] = map[string]any{"type": "integer", "minimum": 2, "maximum": editorStoryboardMaxSamples, "default": 12, "description": "Frames spread evenly over the range. Use 48 to survey a long recording."}
+	fields["samples"] = map[string]any{"type": "integer", "minimum": 1, "maximum": editorStoryboardMaxSamples, "default": 12, "description": "Frames spread evenly over the range. Use 48 to survey a long recording."}
 	fields["times_seconds"] = map[string]any{"type": "array", "minItems": 1, "maxItems": editorStoryboardMaxSamples, "items": map[string]any{"type": "number", "minimum": 0}, "description": "Exact moments to show instead of start_seconds, end_seconds and samples, for a close check."}
 	fields["ranges"] = map[string]any{"type": "array", "minItems": 1, "maxItems": editorStoryboardMaxRanges, "items": map[string]any{"type": "array", "minItems": 2, "maxItems": 2, "items": map[string]any{"type": "number", "minimum": 0}}, "examples": []any{[]any{[]any{1954, 1994}, []any{2019, 2059}}}, "description": "Check up to 10 clips in one picture, instead of the other arguments: [start, end] in source seconds, one row of 6 frames each, from the first to the last second."}
 	return editorAgentTool("media_storyboard", "Sample source video frames",
@@ -256,7 +256,7 @@ func mcpEditorStoryboardPreviewTool() mcpOperationDefinition {
 	fields["expected_revision"] = map[string]any{"type": "string", "minLength": 1}
 	fields["start_frame"] = map[string]any{"type": "integer", "minimum": 0}
 	fields["end_frame"] = map[string]any{"type": "integer", "minimum": 1, "description": "Exclusive. Defaults to the end of the active sequence."}
-	fields["samples"] = map[string]any{"type": "integer", "minimum": 2, "maximum": editorStoryboardMaxSamples, "default": 12, "description": "Frames spread evenly over the range. Use 48 to check a long edit."}
+	fields["samples"] = map[string]any{"type": "integer", "minimum": 1, "maximum": editorStoryboardMaxSamples, "default": 12, "description": "Frames spread evenly over the range. Use 48 to check a long edit."}
 	fields["frames"] = map[string]any{"type": "array", "minItems": 1, "maxItems": editorStoryboardMaxSamples, "items": map[string]any{"type": "integer", "minimum": 0}, "description": "Exact active-sequence frames to show instead of start_frame, end_frame and samples."}
 	return editorAgentTool("preview_storyboard", "Sample the finished edit",
 		"Render up to 48 frames of the composed active sequence, with effects, text, timers, captions and transitions, into one contact sheet labelled with timeline time. Uses the same renderer as preview_render at the exact authored revision and does not move the playhead or selection. Returns frames in reading order. A long edit can take longer than one reply: poll editor_work_status with the returned id.",

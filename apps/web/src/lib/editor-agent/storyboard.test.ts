@@ -20,10 +20,14 @@ describe('storyboard samples', () => {
 		expect(times[0]).toBe(37.5);
 		expect(times.at(-1)).toBe(3562.5);
 		expect(storyboardSamples({ ...seconds, start: 10, end: 20, samples: 2 })).toEqual([12.5, 17.5]);
+		expect(storyboardSamples({ ...seconds, start: 10, end: 20, samples: 1 })).toEqual([15]);
 	});
 
 	it('keeps exact moments in order and once', () => {
-		expect(storyboardSamples({ ...seconds, explicit: [90, 44.5, 90] })).toEqual([44.5, 90]);
+		// How many is already clear from the list.
+		expect(storyboardSamples({ ...seconds, explicit: [90, 44.5, 90], samples: 3 })).toEqual([
+			44.5, 90
+		]);
 	});
 
 	it('uses whole frames for a sequence, also when it is shorter than the samples', () => {
@@ -36,7 +40,8 @@ describe('storyboard samples', () => {
 		['a range past the end', { start: 10, end: 3601 }],
 		['a time past the end', { explicit: [3600] }],
 		['too many times', { explicit: Array.from({ length: 49 }, (_, index) => index) }],
-		['both ways of choosing', { explicit: [1], samples: 4 }]
+		['no samples', { samples: 0 }],
+		['both ways of choosing', { explicit: [1], start: 4 }]
 	])('rejects %s', (_, request) => {
 		expect(() => storyboardSamples({ ...seconds, ...request })).toThrow();
 	});

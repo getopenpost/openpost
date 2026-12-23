@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isHostedEdition } from '#lib/edition.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -70,9 +71,7 @@
 	// server only renders the openpost-edition meta tag for cloud, so its
 	// absence means this is self-hosted and the Plan & usage tab stays hidden.
 	// Default to visible during SSR so hosted renders do not flash.
-	const showHostedBilling =
-		typeof document === 'undefined' ||
-		document.querySelector('meta[name="openpost-edition"]')?.getAttribute('content') === 'cloud';
+	const showHostedBilling = typeof document === 'undefined' || isHostedEdition();
 	const settingsAccess: SettingsAccess = $derived({
 		instanceAdmin: Boolean(authState.user?.is_admin),
 		hostedBilling: showHostedBilling,

@@ -12,6 +12,7 @@ import {
 	ownsAnyOrganization,
 	settingsDestinationIcons
 } from '#lib/settings-navigation.ts';
+import { singleSettings } from '#lib/settings-search.ts';
 import { quickNote } from '#lib/scratchpad/quick-note-state.svelte.ts';
 import { workflowDraftCreation } from '#lib/workflows/api.ts';
 import type { Workspace } from '#lib/api/client.ts';
@@ -24,7 +25,7 @@ import type {
 } from './palette-store.svelte';
 
 export interface AppCommandContext {
-	/** The signed-in shell renders Preferences and Feedback; editor routes do not. */
+	/** The signed-in shell renders Feedback and the quick note; editor routes do not. */
 	shellDialogs: () => boolean;
 	isInstanceAdmin: () => boolean;
 	showHostedBilling: boolean;
@@ -67,6 +68,13 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 		const settingsLabel = m.common_settings();
 		const studioLabel = m.nav_studio();
 		const linksLabel = m.compose_ai_context_links();
+		const settingsDestinations = getSettingsDestinations({
+			instanceAdmin: context.isInstanceAdmin(),
+			hostedBilling: context.showHostedBilling,
+			workspace,
+			workspaceLoading: workspaceCtx.loading,
+			ownsAnyOrganization: ownsAnyOrganization(workspaceCtx.workspaces)
+		});
 
 		const navigation: CommandPaletteItem[] = [
 			{
@@ -223,13 +231,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				icon: 'settings',
 				run: open('/settings')
 			},
-			...getSettingsDestinations({
-				instanceAdmin: context.isInstanceAdmin(),
-				hostedBilling: context.showHostedBilling,
-				workspace,
-				workspaceLoading: workspaceCtx.loading,
-				ownsAnyOrganization: ownsAnyOrganization(workspaceCtx.workspaces)
-			}).map((destination): CommandPaletteItem => ({
+			...settingsDestinations.map((destination): CommandPaletteItem => ({
 				id: `nav:settings:${destination.id}`,
 				searchOnly: true,
 				label: destination.label,
@@ -237,6 +239,15 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				context: settingsLabel,
 				keywords: [settingsLabel],
 				run: open(`/settings?tab=${destination.id}`)
+			})),
+			...singleSettings(settingsDestinations).map((setting): CommandPaletteItem => ({
+				id: `nav:setting:${setting.target}`,
+				searchOnly: true,
+				label: setting.label,
+				icon: settingsDestinationIcons[setting.destination.id],
+				context: setting.destination.label,
+				keywords: setting.words ? [settingsLabel, setting.words] : [settingsLabel],
+				run: open(setting.href)
 			}))
 		];
 
@@ -342,12 +353,6 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			...(context.shellDialogs()
 				? ([
-						{
-							id: 'preferences:open',
-							label: m.common_preferences(),
-							icon: 'controls',
-							run: () => void (ui.isPreferencesOpen = true)
-						},
 						{
 							id: 'preferences:feedback',
 							label: m.feedback_open(),

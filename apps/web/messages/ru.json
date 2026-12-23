@@ -1365,7 +1365,6 @@
 	"activity_empty_published_title": "Опубликованных постов пока нет",
 	"activity_empty_failed_title": "Нет постов с ошибками",
 	"activity_thread_post_one": "Постов: {count}",
-	"activity_view_details": "Подробнее",
 	"activity_destination_skipped": "Попыток не было",
 	"activity_delivery_details": "Сведения об отправке",
 	"activity_retry_destination": "Повторить для аккаунта",

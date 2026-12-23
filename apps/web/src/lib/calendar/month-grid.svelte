@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { formatWallClockTime } from '#lib/relative-time.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { reducedMotion } from '@openpost/ui/motion';
+	import { shift } from '@openpost/ui/motion';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import { flip } from 'svelte/animate';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { formatDay } from './calendar-format.ts';
 	import type { CalendarDay } from './calendar-days.ts';
@@ -45,7 +44,8 @@
 		const cell = cellOf(event);
 		if (cell) view.openDay(day, cell);
 	}
-	const settle = () => (reducedMotion() ? 0 : 160);
+	/** Posts make room for one that is being moved. Opening or turning the page moves nothing. */
+	const settle = () => (view.drag.card ? 160 : 0);
 </script>
 
 <section class="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={m.calendar_month_grid()}>
@@ -112,7 +112,7 @@
 				<div class="grid min-w-0 gap-0.5">
 					{#each shown as entry (entry.key)}
 						<div
-							animate:flip={{ duration: settle() }}
+							animate:shift={{ duration: settle() }}
 							class="relative z-1 min-w-0"
 							style:height={`${ROW_HEIGHT[fold.variant] - 2}px`}
 						>

@@ -67,13 +67,13 @@
 </script>
 
 <DropdownMenuPortal {...portalProps}>
-	<!-- The portal stays mounted while the menu is closed, so the scrim shows only beside open content. -->
+	<!-- The portal stays mounted while the menu is closed, and other open layers can land next to it, so the scrim shows only beside its own open sheet. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div
 		bind:this={scrim}
 		aria-hidden="true"
 		data-slot="dropdown-menu-sheet-scrim"
-		class="pointer-events-none fixed inset-0 z-50 touch-none bg-black/40 opacity-0 transition-opacity duration-200 [&:has(+[data-state=open])]:pointer-events-auto [&:has(+[data-state=open])]:opacity-100"
+		class="pointer-events-none fixed inset-0 z-50 touch-none bg-black/40 opacity-0 transition-opacity duration-200 [&:has(+[data-layout=sheet][data-state=open])]:pointer-events-auto [&:has(+[data-layout=sheet][data-state=open])]:opacity-100"
 		onpointerdown={() => (pressedScrim = true)}
 		onclick={() => {
 			if (pressedScrim && isOpen()) dismiss();

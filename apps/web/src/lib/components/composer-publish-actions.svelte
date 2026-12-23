@@ -111,7 +111,7 @@
 						{...props}
 						type="button"
 						size="sm"
-						class="h-11 min-w-0 flex-1 cursor-not-allowed gap-1.5 border-transparent bg-disabled px-3 text-disabled-foreground shadow-none hover:bg-disabled active:transform-none md:h-8 md:flex-none"
+						class="h-11 min-w-0 flex-1 cursor-not-allowed gap-1.5 border-transparent bg-disabled px-3 text-disabled-foreground shadow-none hover:bg-disabled active:transform-none active:bg-disabled md:h-8 md:flex-none"
 						aria-disabled="true"
 						aria-describedby={blockedDescriptionId}
 						onclick={onBlocked}

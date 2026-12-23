@@ -72,6 +72,7 @@
 	/* Where it came from stays marked until it is somewhere else. */
 	.moving {
 		opacity: 0.35;
+		cursor: grabbing;
 	}
 	.landing {
 		opacity: 0;

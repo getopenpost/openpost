@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPicturePatch, type PicturePatch } from '../../../media/planar-picture';
 import { annexBNals, joinNals, nalType } from '../bits.ts';
 import { GopSplicer, type SplicePicture } from '../gop-splicer.ts';
 import { buildAvcC } from '../parameter-sets.ts';
 import { createJoinState, StreamJoiner } from '../stream-joiner.ts';
 import { ToneTranscoder } from '../tone-transcoder.ts';
-import { allocate, blockSize, grow, heap, memory, memoryStats, release, trim } from './memory.ts';
+import { memory, memoryStats } from './memory.ts';
 
 function loadFixture(name: string) {
 	const url = new URL(`../../fixtures/avc-${name}.264`, import.meta.url);
@@ -50,97 +50,104 @@ const INVERTED = {
 };
 
 describe('kernel allocator', () => {
+	// Test files share modules, so others leave blocks behind. These addresses need an empty memory.
+	let fresh: typeof import('./memory.ts');
+	beforeEach(async () => {
+		vi.resetModules();
+		fresh = await import('./memory.ts');
+	});
+
 	it('keeps 64-byte alignment and zeroed 32-byte trailing slack', () => {
-		const before = memoryStats().liveBytes;
+		const before = fresh.memoryStats().liveBytes;
 		const sizes = [1, 17, 32, 33, 64, 100, 4096];
 		const blocks: Array<{ addr: number; bytes: number }> = [];
 		for (const bytes of sizes) {
-			const addr = allocate(bytes, true);
+			const addr = fresh.allocate(bytes, true);
 			expect(addr % 64).toBe(0);
-			const span = blockSize(bytes);
+			const span = fresh.blockSize(bytes);
 			expect(span).toBeGreaterThanOrEqual(bytes + 32);
 			expect(span % 64).toBe(0);
-			heap.fill(0x5a, addr, addr + span);
+			fresh.heap.fill(0x5a, addr, addr + span);
 			blocks.push({ addr, bytes });
 		}
-		for (const { addr, bytes } of blocks) release(addr, bytes);
-		expect(memoryStats().liveBytes).toBe(before);
+		for (const { addr, bytes } of blocks) fresh.release(addr, bytes);
+		expect(fresh.memoryStats().liveBytes).toBe(before);
 
 		// Reallocating with zero=false must still zero trailing slack past `bytes`.
-		const dirty = allocate(100, false);
-		const dirtySpan = blockSize(100);
-		for (let i = 100; i < dirtySpan; i++) expect(heap[dirty + i]).toBe(0);
-		release(dirty, 100);
+		const dirty = fresh.allocate(100, false);
+		const dirtySpan = fresh.blockSize(100);
+		for (let i = 100; i < dirtySpan; i++) expect(fresh.heap[dirty + i]).toBe(0);
+		fresh.release(dirty, 100);
 
 		// Reallocating with zero=true must zero recycled dirty bytes even after top retraction.
-		const clean = allocate(4096, true);
-		for (let i = 0; i < blockSize(4096); i++) expect(heap[clean + i]).toBe(0);
-		release(clean, 4096);
-		expect(memoryStats().liveBytes).toBe(before);
+		const clean = fresh.allocate(4096, true);
+		for (let i = 0; i < fresh.blockSize(4096); i++) expect(fresh.heap[clean + i]).toBe(0);
+		fresh.release(clean, 4096);
+		expect(fresh.memoryStats().liveBytes).toBe(before);
 	});
 
 	it('splits larger free blocks and merges neighbours on release', () => {
-		const before = memoryStats().liveBytes;
+		const before = fresh.memoryStats().liveBytes;
 		const bigBytes = 16384;
-		const big = allocate(bigBytes, false);
-		const guard = allocate(64, false);
-		release(big, bigBytes);
+		const big = fresh.allocate(bigBytes, false);
+		const guard = fresh.allocate(64, false);
+		fresh.release(big, bigBytes);
 
-		const a = allocate(2048, false);
-		const b = allocate(2048, false);
-		const c = allocate(2048, false);
+		const a = fresh.allocate(2048, false);
+		const b = fresh.allocate(2048, false);
+		const c = fresh.allocate(2048, false);
 		expect(a).toBe(big);
-		expect(b).toBe(a + blockSize(2048));
-		expect(c).toBe(b + blockSize(2048));
+		expect(b).toBe(a + fresh.blockSize(2048));
+		expect(c).toBe(b + fresh.blockSize(2048));
 
 		// Release outer two then middle: all three merge back with the tail into the original span.
-		release(a, 2048);
-		release(c, 2048);
-		release(b, 2048);
+		fresh.release(a, 2048);
+		fresh.release(c, 2048);
+		fresh.release(b, 2048);
 
-		const reused = allocate(bigBytes, false);
+		const reused = fresh.allocate(bigBytes, false);
 		expect(reused).toBe(big);
 
-		release(reused, bigBytes);
-		release(guard, 64);
-		expect(memoryStats().liveBytes).toBe(before);
+		fresh.release(reused, bigBytes);
+		fresh.release(guard, 64);
+		expect(fresh.memoryStats().liveBytes).toBe(before);
 	});
 
 	it('grows in place at top and into an adjacent free block, and trims back to the free list', () => {
-		const before = memoryStats().liveBytes;
+		const before = fresh.memoryStats().liveBytes;
 
-		// 1. Grow in place at top of heap.
-		const atTop = allocate(1024, false);
-		for (let i = 0; i < 1024; i++) heap[atTop + i] = i & 255;
-		const topGrown = grow(atTop, 1024, 4096, 1024, true);
+		// 1. Grow in place at top of the heap.
+		const atTop = fresh.allocate(1024, false);
+		for (let i = 0; i < 1024; i++) fresh.heap[atTop + i] = i & 255;
+		const topGrown = fresh.grow(atTop, 1024, 4096, 1024, true);
 		expect(topGrown).toBe(atTop);
-		for (let i = 0; i < 1024; i++) expect(heap[topGrown + i]).toBe(i & 255);
-		for (let i = 1024; i < blockSize(4096); i++) expect(heap[topGrown + i]).toBe(0);
+		for (let i = 0; i < 1024; i++) expect(fresh.heap[topGrown + i]).toBe(i & 255);
+		for (let i = 1024; i < fresh.blockSize(4096); i++) expect(fresh.heap[topGrown + i]).toBe(0);
 
 		// 2. Trim in place returns tail and zeroes new trailing slack.
-		heap.fill(0x77, topGrown + 500, topGrown + 4096);
-		trim(topGrown, 4096, 500);
-		for (let i = 500; i < blockSize(500); i++) expect(heap[topGrown + i]).toBe(0);
-		const tailSlot = allocate(1024, false);
-		expect(tailSlot).toBe(topGrown + blockSize(500));
+		fresh.heap.fill(0x77, topGrown + 500, topGrown + 4096);
+		fresh.trim(topGrown, 4096, 500);
+		for (let i = 500; i < fresh.blockSize(500); i++) expect(fresh.heap[topGrown + i]).toBe(0);
+		const tailSlot = fresh.allocate(1024, false);
+		expect(tailSlot).toBe(topGrown + fresh.blockSize(500));
 
 		// 3. Grow into an adjacent free block below a guard.
-		const guard = allocate(64, false);
-		release(tailSlot, 1024);
-		const merged = grow(topGrown, 500, 1200, 500, false);
+		const guard = fresh.allocate(64, false);
+		fresh.release(tailSlot, 1024);
+		const merged = fresh.grow(topGrown, 500, 1200, 500, false);
 		expect(merged).toBe(topGrown);
-		for (let i = 0; i < 500; i++) expect(heap[merged + i]).toBe(i & 255);
-		for (let i = 1200; i < blockSize(1200); i++) expect(heap[merged + i]).toBe(0);
+		for (let i = 0; i < 500; i++) expect(fresh.heap[merged + i]).toBe(i & 255);
+		for (let i = 1200; i < fresh.blockSize(1200); i++) expect(fresh.heap[merged + i]).toBe(0);
 
 		// 4. Blocked grow moves and preserves used bytes, releasing the old block.
-		const moved = grow(merged, 1200, 8192, 500, true);
+		const moved = fresh.grow(merged, 1200, 8192, 500, true);
 		expect(moved).not.toBe(merged);
-		for (let i = 0; i < 500; i++) expect(heap[moved + i]).toBe(i & 255);
-		for (let i = 500; i < blockSize(8192); i++) expect(heap[moved + i]).toBe(0);
+		for (let i = 0; i < 500; i++) expect(fresh.heap[moved + i]).toBe(i & 255);
+		for (let i = 500; i < fresh.blockSize(8192); i++) expect(fresh.heap[moved + i]).toBe(0);
 
-		release(moved, 8192);
-		release(guard, 64);
-		expect(memoryStats().liveBytes).toBe(before);
+		fresh.release(moved, 8192);
+		fresh.release(guard, 64);
+		expect(fresh.memoryStats().liveBytes).toBe(before);
 	});
 });
 

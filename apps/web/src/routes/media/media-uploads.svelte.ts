@@ -55,7 +55,7 @@ export interface WallUpload extends MediaUploadTarget {
 	mediaID: string;
 }
 
-export function mediaInputErrorMessage(
+function mediaInputErrorMessage(
 	name: string,
 	reason: MediaInputRejectionReason,
 	maximum: number

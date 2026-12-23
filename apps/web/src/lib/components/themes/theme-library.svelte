@@ -25,6 +25,7 @@
 		builtInThemeParts,
 		DEFAULT_THEME_REFERENCE,
 		sameThemeReference,
+		themeReferenceKey,
 		type ThemeChoice,
 		type ThemeReference
 	} from './theme-library-model';
@@ -82,6 +83,10 @@
 	const activeStyle = $derived(selectedParts?.style ?? DEFAULT_THEME_STYLE);
 	const activeColor = $derived(selectedParts?.color ?? DEFAULT_THEME_COLOR);
 	const activeTone = $derived(selectedParts?.tone);
+	// What the page wears right now: the theme being tried, or the chosen one. The check marks,
+	// the outlines and the small pages all follow it, so the picker never disagrees with the app.
+	const wornReference = $derived(trying?.reference ?? chosenReference);
+	const wornParts = $derived(builtInThemeParts(wornReference));
 	function builtInChoice(
 		label: string,
 		style: ThemeStyleId,
@@ -92,23 +97,40 @@
 		const item = builtInThemes.find((candidate) => candidate.manifest.id === id);
 		return item ? [{ label, reference: item.reference, manifest: item.manifest }] : [];
 	}
+	function builtInManifest(style: ThemeStyleId, color: ThemeColorId, tone?: ThemeToneId) {
+		const id = builtInThemeId(style, color, tone);
+		return builtInThemes.find((candidate) => candidate.manifest.id === id)?.manifest;
+	}
 	// Published organization themes sit beside the styles; drafts stay in Theme Studio.
 	const themeCards = $derived([
 		...BUILT_IN_STYLES.flatMap((style) => {
-			const current = selectedParts?.style === style.id;
-			const tone = current ? activeTone : undefined;
+			const chosen = selectedParts?.style === style.id;
+			const worn = wornParts?.style === style.id;
+			const tone = chosen ? activeTone : undefined;
+			// Pointing at a colour repaints every small page, but a card still offers the chosen colour.
+			const preview = builtInManifest(
+				style.id,
+				wornParts?.color ?? activeColor,
+				worn ? wornParts?.tone : tone
+			);
 			return builtInChoice(style.name, style.id, activeColor, tone).map((choice) => ({
 				...choice,
-				current
+				id: style.id,
+				preview: preview ?? choice.manifest,
+				chosen,
+				worn
 			}));
 		}),
 		...organizationThemes
 			.filter((item) => item.state !== 'draft')
 			.map((item) => ({
+				id: themeReferenceKey(item.reference),
 				label: item.manifest.name,
 				reference: item.reference,
 				manifest: item.manifest,
-				current: sameThemeReference(item.reference, chosenReference)
+				preview: item.manifest,
+				chosen: sameThemeReference(item.reference, chosenReference),
+				worn: sameThemeReference(item.reference, wornReference)
 			}))
 	]);
 	const colorOptions = $derived(
@@ -262,7 +284,8 @@
 				id="color"
 				title={m.theme_editor_panel_color()}
 				options={colorOptions}
-				selected={selectedParts.color}
+				chosen={selectedParts.color}
+				worn={wornParts?.color}
 				disabled={pickerDisabled}
 				onApply={pick}
 				onTry={tryOn}
@@ -274,7 +297,8 @@
 				id="tone"
 				title={m.common_background()}
 				options={toneOptions}
-				selected={activeTone}
+				chosen={activeTone}
+				worn={wornParts?.tone}
 				disabled={pickerDisabled}
 				onApply={pick}
 				onTry={tryOn}

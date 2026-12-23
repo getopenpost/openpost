@@ -6,15 +6,23 @@ import {
 	type SourceMotionAnalysis
 } from '#lib/video-editor/media/source-motion/source-motion.ts';
 import { analyzeSourceMotion } from '#lib/video-editor/media/source-motion/source-motion-client.ts';
-import { joinShortParts } from '#lib/video-editor/media/source-motion/source-parts.ts';
+import {
+	clipIn,
+	joinShortParts,
+	stillStretches
+} from '#lib/video-editor/media/source-motion/source-parts.ts';
 import { createAnalysisTool, rangePairs, round } from './analysis-jobs';
 import { EditorAgentOperationError } from './browser-relay';
 import { renderSourceRows } from './storyboard-render';
 
 /** Longer ranges use keyframes only: decoding every frame of an hour takes minutes. */
 const MAX_EXACT_SECONDS = 1200;
+/** Without a clip length, shorter parts are more noise than help. */
 const DEFAULT_MIN_SECONDS = 20;
-const MAX_MIN_SECONDS = 600;
+const MAX_CLIP_SECONDS = 600;
+/** A part this much shorter than the clip is still shown: she may start a little early. */
+const SHORTEST_CLIP = 0.85;
+const MIN_STILL_SECONDS = 8;
 
 function wholeNumber(
 	value: unknown,
@@ -37,19 +45,18 @@ async function mediaPartsRecord(
 	media: MediaMetadata,
 	args: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
-	const minSeconds = wholeNumber(
-		args.min_seconds,
-		'min_seconds',
-		DEFAULT_MIN_SECONDS,
-		5,
-		MAX_MIN_SECONDS
-	);
-	const long = joinShortParts(parts, minSeconds).filter(
-		(part) => part.end - part.start >= minSeconds
-	);
-	const numbered = long
-		.filter((part) => part.kind !== 'still')
-		.map((part, index) => ({ ...part, number: index + 1 }));
+	const clipSeconds =
+		args.clip_seconds === undefined
+			? null
+			: wholeNumber(args.clip_seconds, 'clip_seconds', 0, 5, MAX_CLIP_SECONDS);
+	const minSeconds = clipSeconds === null ? DEFAULT_MIN_SECONDS : clipSeconds * SHORTEST_CLIP;
+	const numbered = joinShortParts(parts, minSeconds)
+		.filter((part) => part.kind !== 'still' && part.end - part.start >= minSeconds)
+		.map((part, index) => ({
+			...part,
+			number: index + 1,
+			clip: clipSeconds === null ? part.settled : clipIn(part, clipSeconds)
+		}));
 	const rowsPerPage = media.height > media.width ? 5 : 10;
 	const pages = Math.max(1, Math.ceil(numbered.length / rowsPerPage));
 	const page = wholeNumber(args.page, 'page', 1, 1, pages);
@@ -59,22 +66,27 @@ async function mediaPartsRecord(
 		page,
 		pages,
 		parts_total: numbered.length,
-		parts: shown.map(({ number, kind, start, end, settled, pauses }) => ({
-			part: number,
-			...(kind === 'large' && { kind: 'large_change' }),
-			start_seconds: round(start, 1),
-			end_seconds: round(end, 1),
-			in_seconds: round(settled.start, 1),
-			out_seconds: round(settled.end, 1),
-			usable_seconds: Math.floor(settled.end - settled.start),
-			...(pauses.length > 0 && { pauses: rangePairs(pauses) })
-		})),
-		still: rangePairs(long.filter((part) => part.kind === 'still')),
+		parts: shown.map(({ number, kind, start, end, clip, pauses }) => {
+			const stops = pauses.filter((pause) => pause.end > clip.start && pause.start < clip.end);
+			return {
+				part: number,
+				...(kind === 'large' && { kind: 'large_change' }),
+				clip: [round(clip.start, 1), round(clip.end, 1)],
+				start_seconds: round(start, 1),
+				end_seconds: round(end, 1),
+				...(stops.length > 0 && { pauses: rangePairs(stops) })
+			};
+		}),
+		still: rangePairs(stillStretches(parts, MIN_STILL_SECONDS)),
 		...(sampleSeconds > SPARSE_SAMPLE_SECONDS && {
 			note: `Times are rough because this file has few keyframes. Ask for at most ${MAX_EXACT_SECONDS} seconds at a time for better ones`
 		}),
 		...(page < pages && { next: `Call again with page ${page + 1} to see the other parts` }),
-		...(shown.length > 0 && (await renderSourceRows(media, shown)))
+		...(shown.length > 0 &&
+			(await renderSourceRows(
+				media,
+				shown.map(({ number, clip }) => ({ number, ...clip }))
+			)))
 	};
 }
 

@@ -142,8 +142,8 @@ source-video frames into a labelled contact sheet, and `preview_storyboard`
 does the same for the composed sequence. None of them proves what happens
 between samples. `audio_analyze` measures one source's tempo, loudness, timer
 beeps, evenly spaced intervals and quiet ranges, and `media_parts` splits a
-long fixed-camera recording where the movement changes and shows a row of frames
-per part; repeat either call while it reports `running`. `preview_render` returns an actual
+long fixed-camera recording where the movement changes and shows a clip from
+each part; repeat either call while it reports `running`. `preview_render` returns an actual
 composited Video Editor frame or rendered Image Editor page as bounded JPEG
 image content. The preview requires the current revision and does not move the
 user's view. `editor_reveal` explicitly selects an item or layer or moves the

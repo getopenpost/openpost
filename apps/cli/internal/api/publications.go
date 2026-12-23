@@ -135,13 +135,22 @@ type Publication struct {
 	ReviewEpoch          int64                     `json:"review_epoch,omitempty"`
 	RepostOverride       *RepostOverride           `json:"repost_override,omitempty"`
 	FailureDismissedAt   string                    `json:"failure_dismissed_at,omitempty"`
-	ScheduledAt          string                    `json:"scheduled_at,omitempty"`
-	ActualRunAt          string                    `json:"actual_run_at,omitempty"`
-	CreatedAt            string                    `json:"created_at"`
-	UpdatedAt            string                    `json:"updated_at"`
-	Segments             []PublicationSegment      `json:"segments"`
-	Renditions           []Rendition               `json:"renditions"`
-	Media                []MediaSummary            `json:"media"`
+	// CorrectsPublicationID names the failed post this one corrects.
+	CorrectsPublicationID string               `json:"corrects_publication_id,omitempty"`
+	HeadlineMetric        *HeadlineMetric      `json:"headline_metric,omitempty"`
+	ScheduledAt           string               `json:"scheduled_at,omitempty"`
+	ActualRunAt           string               `json:"actual_run_at,omitempty"`
+	CreatedAt             string               `json:"created_at"`
+	UpdatedAt             string               `json:"updated_at"`
+	Segments              []PublicationSegment `json:"segments"`
+	Renditions            []Rendition          `json:"renditions"`
+	Media                 []MediaSummary       `json:"media"`
+}
+
+// HeadlineMetric is the best result a network has reported for a published post.
+type HeadlineMetric struct {
+	Kind  string `json:"kind"`
+	Value int64  `json:"value"`
 }
 
 // PublicationSegment is one authored content segment of a Publication

@@ -4678,7 +4678,7 @@
 					},
 					"usual": {
 						"$ref": "#/components/schemas/UsualResult",
-						"description": "Median result of the same account's other recent posts. Set on highlights only."
+						"description": "Median result of the same account's other recent posts. Set on highlights and on one post's results."
 					},
 					"visibility": {
 						"$ref": "#/components/schemas/ContentVisibility"
@@ -4803,6 +4803,10 @@
 						"format": "date-time",
 						"type": "string"
 					},
+					"follow_up_at": {
+						"format": "date-time",
+						"type": "string"
+					},
 					"id": {
 						"type": "string"
 					},
@@ -4855,7 +4859,6 @@
 					"counterpart_name",
 					"counterpart_handle",
 					"counterpart_avatar_url",
-					"last_message_at",
 					"last_message_preview",
 					"last_remote_message_id",
 					"unread_count",
@@ -5808,6 +5811,10 @@
 					},
 					"content_profile": {
 						"description": "Content profile",
+						"type": "string"
+					},
+					"corrects_publication_id": {
+						"description": "Failed Publication this draft corrects. Renditions may only name destinations that refused it. When a corrected draft already exists for them, it is returned instead of a second one.",
 						"type": "string"
 					},
 					"creation_preset": {
@@ -7295,6 +7302,7 @@
 						"type": "string"
 					},
 					"remote_created_at": {
+						"description": "When the network says it was sent. Absent until the network confirms it.",
 						"format": "date-time",
 						"type": "string"
 					},
@@ -7323,7 +7331,6 @@
 					"attachments_json",
 					"send_status",
 					"error_message",
-					"remote_created_at",
 					"created_at",
 					"updated_at"
 				],
@@ -9691,6 +9698,26 @@
 					}
 				},
 				"required": ["usage", "count"],
+				"type": "object"
+			},
+			"GetPostResultsOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/GetPostResultsOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"items": {
+						"items": {
+							"$ref": "#/components/schemas/ContentOverview"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["items"],
 				"type": "object"
 			},
 			"GetPromptCategoriesOutputBody": {
@@ -18849,6 +18876,10 @@
 					"content_profile": {
 						"type": "string"
 					},
+					"corrects_publication_id": {
+						"description": "Failed Publication this one corrects. It can never send to a destination that Publication already reached.",
+						"type": "string"
+					},
 					"created_at": {
 						"type": "string"
 					},
@@ -23876,6 +23907,10 @@
 						"type": "string"
 					},
 					"archived": {
+						"type": "boolean"
+					},
+					"follow_up": {
+						"description": "Flag or clear follow-up for the Workspace, independently of read and archive state",
 						"type": "boolean"
 					},
 					"read": {
@@ -36996,6 +37031,96 @@
 					}
 				},
 				"summary": "Export stored analytics as CSV, Excel, or JSON",
+				"tags": ["Analytics"],
+				"x-openpost-automation": {
+					"access": "read",
+					"effect": "query",
+					"exposure": "disabled",
+					"idempotency": "none",
+					"retry": "transient"
+				}
+			}
+		},
+		"/analytics/posts/{publication_id}": {
+			"get": {
+				"description": "Returns each published output's stored metrics beside its account's usual result. Never contacts a provider.",
+				"operationId": "get-post-results",
+				"parameters": [
+					{
+						"description": "Publication ID",
+						"in": "path",
+						"name": "publication_id",
+						"required": true,
+						"schema": {
+							"description": "Publication ID",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Workspace ID",
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"description": "Workspace ID",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GetPostResultsOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Get the stored results of one post",
 				"tags": ["Analytics"],
 				"x-openpost-automation": {
 					"access": "read",
@@ -53129,6 +53254,16 @@
 						}
 					},
 					{
+						"description": "Only conversations flagged for follow-up",
+						"explode": false,
+						"in": "query",
+						"name": "follow_up_only",
+						"schema": {
+							"description": "Only conversations flagged for follow-up",
+							"type": "boolean"
+						}
+					},
+					{
 						"explode": false,
 						"in": "query",
 						"name": "archived",
@@ -53544,7 +53679,7 @@
 						"description": "Error"
 					}
 				},
-				"summary": "Mark a conversation read or archived",
+				"summary": "Mark a conversation read, archived or for follow-up",
 				"tags": ["Messaging"]
 			}
 		},

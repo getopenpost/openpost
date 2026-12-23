@@ -1,6 +1,7 @@
 import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
 import type { components } from '#lib/api/types.js';
 import { m } from '#lib/paraglide/messages.js';
+import { destinationsToCorrect } from './failure-fix';
 
 type Publication = components['schemas']['PublicationResponse'];
 
@@ -39,7 +40,7 @@ export function publicationDeleteKind(
 }
 
 function publicationOpensReadOnly(publication: Pick<Publication, 'status'>): boolean {
-	return publication.status === 'published' || publication.status === 'publishing';
+	return ['published', 'publishing', 'failed'].includes(publication.status);
 }
 
 export type PublicationMenuOptions = {
@@ -72,13 +73,20 @@ export function publicationMenuEntries(
 		});
 	}
 	if (options.canEdit) {
+		// A copy of a failed post is the way to correct it, and only goes where it was refused.
+		const correcting = publication.status === 'failed';
+		const stuck = correcting && !destinationsToCorrect(publication).length;
 		entries.push({
 			kind: 'item',
 			id: 'duplicate',
-			label: m.publication_menu_duplicate(),
-			icon: 'copy',
-			disabled: options.duplicating,
-			reason: options.duplicating ? m.publication_menu_duplicating_reason() : undefined,
+			label: correcting ? m.publication_delivery_edit_retry() : m.publication_menu_duplicate(),
+			icon: correcting ? 'edit' : 'copy',
+			disabled: options.duplicating || stuck,
+			reason: options.duplicating
+				? m.publication_menu_duplicating_reason()
+				: stuck
+					? m.publication_edit_retry_unavailable()
+					: undefined,
 			run: options.onDuplicate
 		});
 		if (publication.status !== 'publishing') {

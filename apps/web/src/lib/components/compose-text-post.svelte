@@ -114,6 +114,7 @@
 	import ComposerVoiceChip from './compose/composer-voice-chip.svelte';
 	import ComposerPromptNote from './compose/composer-prompt-note.svelte';
 	import ComposerDeliveryFeedback from './composer-delivery-feedback.svelte';
+	import CorrectionNotice from './compose/correction-notice.svelte';
 	import ComposerDestinationTabs from './composer-destination-tabs.svelte';
 	import ComposerVariantToolbar from './composer-variant-toolbar.svelte';
 	import ComposerCharCounter from './composer-char-counter.svelte';
@@ -138,7 +139,6 @@
 		type TextCardResult
 	} from '#lib/text-cards.ts';
 	import WorkspaceSetupGuide from './workspace-setup-guide.svelte';
-	import WorkspaceActivationCompletion from './workspace-activation-completion.svelte';
 	import { formatSocialAccountName, getPlatformKey } from '#lib/utils.ts';
 	import { CalendarDate, isEqualDay } from '@internationalized/date';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -549,12 +549,16 @@
 	let posts = $state<PostItem[]>([makeEmptyPost()]);
 	let activePostIndex = $state(0);
 	let publicationId = $state('');
+	/** The failed post this draft corrects. */
+	let correctsPublicationID = $state('');
 	let revision = $state(1);
 	let reviewState = $state('');
 	let lastInitializedPublicationId = $state<string | null>(null);
 	let isSaving = $state(false);
 	let isSubmitting = $state(false);
 	let deliveryPublicationID = $state('');
+	/** When the finished post goes out; empty when it was sent right away. */
+	let deliveryScheduledAt = $state('');
 	let deliveryFeedback = $state.raw<DeliveryOutcome[]>([]);
 	// Provider notices for destinations that were just published, kept with the
 	// delivery feedback so later edits cannot change them.
@@ -578,6 +582,9 @@
 	let isDeleting = $state(false);
 	let showDeleteConfirm = $state(false);
 	let error = $state('');
+	// The last failed draft save. Only this error clears when a later save works; one about
+	// something the person asked for stays until they act on it.
+	let saveError = '';
 	let success = $state('');
 	let activationPublicationID = $state('');
 	let draftConflict = $state<DraftConflictProblem | null>(null);
@@ -2683,6 +2690,7 @@
 		ai.aiAppliedResult = null;
 		ai.postBuilderError = '';
 		publicationId = publication.id;
+		correctsPublicationID = publication.corrects_publication_id ?? '';
 		revision = publication.revision;
 		reviewState = publication.review_state ?? '';
 		lastInitializedPublicationId = publication.id;
@@ -3199,6 +3207,7 @@
 		nextSlotRequestSequence += 1;
 		suggestingSlot = false;
 		publicationId = '';
+		correctsPublicationID = '';
 		selectedSocialSetId = '';
 		requestedOutputProfiles = {};
 		formatLockedByAccount = {};
@@ -3495,7 +3504,7 @@
 		if (get(auth).sessionExpired) return null;
 		clearSavedIndicator();
 		isSaving = true;
-		error = '';
+		if (error === saveError) error = '';
 
 		try {
 			const proposedSchedule =
@@ -3552,7 +3561,7 @@
 				// The offline notice already explains it, and the text saves on reconnect.
 				navigator.onLine
 			) {
-				error = toUserMessage(cause, m.compose_save_draft_failed());
+				error = saveError = toUserMessage(cause, m.compose_save_draft_failed());
 			}
 			return null;
 		} finally {
@@ -3631,7 +3640,7 @@
 	function resumePendingSave() {
 		if (composerDestroyed || !autoSavesDraft || !hasContent || draftConflict) return;
 		if (getSaveSnapshot() === lastSavedSnapshot) {
-			if (error && !isSaving) error = '';
+			if (error === saveError && !isSaving) error = '';
 			return;
 		}
 		void saveDraft();
@@ -3953,6 +3962,7 @@
 			return true;
 		} catch (cause) {
 			error = toUserMessage(cause, m.compose_save_changes_failed());
+			saveError = '';
 			soundPreferences.play('error');
 			return false;
 		} finally {
@@ -3960,7 +3970,7 @@
 		}
 	}
 
-	async function publish(publishNow: boolean = false) {
+	async function publish(publishNow: boolean = false, fromDialog = false) {
 		const launchpad = document.activeElement?.getBoundingClientRect();
 		clearAutoSaveTimer();
 		error = submissionError();
@@ -3996,7 +4006,7 @@
 			if (!isSchedulableInstant(scheduledAt, effectiveRandomDelayMinutes)) {
 				// Moving to the next slot changes the time on the button; scheduling
 				// waits for another press so the post never goes out at an unseen time.
-				if (!(await advanceStaleSchedule())) error = scheduleTooSoonMessage();
+				if (fromDialog || !(await advanceStaleSchedule())) error = scheduleTooSoonMessage();
 				return;
 			}
 		}
@@ -4087,7 +4097,7 @@
 					is_thread: isThread
 				});
 			}
-			success = publishNow ? m.compose_publishing_now() : m.compose_scheduled_success();
+			deliveryScheduledAt = publishNow ? '' : (scheduledAt ?? '');
 			soundPreferences.play('success');
 			launchPlane(launchpad);
 			ui.invalidatePublications(
@@ -4100,22 +4110,14 @@
 				{ immediate: true }
 			);
 			ui.refreshWorkspaceSetup();
-
-			if (activationPublicationID || deliveryFeedback.length > 0) {
-				// Keep the completion actions available until the author chooses where to go next.
-			} else if (isEditMode && onSuccess) {
-				scheduleUiTimeout(() => onSuccess(), 800);
-			} else {
-				resetAfterSuccessfulPublication();
-				onSuccess?.();
-				scheduleUiTimeout(() => (success = ''), 3000);
-			}
 		} catch (cause) {
 			error = toUserMessage(cause, m.compose_publish_failed());
+			saveError = '';
 			soundPreferences.play('error');
 		} finally {
 			isSubmitting = false;
-			if (issueToFocusAfterSubmit) {
+			// The dialog still holds the focus and says what is wrong.
+			if (issueToFocusAfterSubmit && !(fromDialog && showScheduleDialog)) {
 				await tick();
 				await focusComposerIssue(issueToFocusAfterSubmit);
 			}
@@ -4312,7 +4314,7 @@
 
 	function pasteAnywhere(event: ClipboardEvent) {
 		const target = event.target;
-		if (event.defaultPrevented || !(target instanceof HTMLElement)) return;
+		if (deliveryPublicationID || event.defaultPrevented || !(target instanceof HTMLElement)) return;
 		if (target.isContentEditable || target.closest('input, textarea, [role="dialog"]')) return;
 		if (document.querySelector('[role="dialog"]')) return;
 		composerMedia.handlePaste(event);
@@ -4570,13 +4572,28 @@
 		void openConnectDialog();
 	}
 
+	/** Schedules what the dialog holds. Returns why it did not happen, for the dialog to show. */
+	async function scheduleFromDialog(): Promise<string> {
+		if (!autoSavesDraft) await saveEditedPost(false);
+		else await publish(false, true);
+		return showScheduleDialog ? takeDialogError() : '';
+	}
+
+	// The dialog shows the error itself, so it is not repeated in a toast behind it.
+	function takeDialogError(): string {
+		const message = error;
+		error = '';
+		return message;
+	}
+
 	// A planned date belongs to the draft, so it is saved the moment it is chosen.
-	async function savePlannedDate() {
-		if (!hasContent) return;
+	async function savePlannedDate(): Promise<string> {
+		if (!hasContent) return '';
 		clearAutoSaveTimer();
-		if (!(await saveDraft())) return;
+		if (!(await saveDraft())) return takeDialogError() || m.compose_save_draft_failed();
 		success = m.compose_schedule_planned({ date: formatScheduledDisplay() });
 		scheduleUiTimeout(() => (success = ''), 3000);
+		return '';
 	}
 
 	// A disabled action has no tooltip on touch, so a tap leads to what is missing.
@@ -4665,6 +4682,7 @@
 		if (!autoSavesDraft || !selectedDate || !selectedTime || !selectedWorkspaceSettingsReady) {
 			return;
 		}
+		if (deliveryPublicationID) return;
 		void effectiveRandomDelayMinutes;
 		const check = () =>
 			untrack(() => {
@@ -5599,7 +5617,7 @@
 	{@const queueLabel = queueSlotLabel
 		? m.compose_queue_at_slot({ schedule: queueSlotLabel })
 		: m.compose_queue_next_slot()}
-	{@const busy = isSubmitting || isSaving || (autoSavesDraft && deliveryFeedback.length > 0)}
+	{@const busy = isSubmitting || isSaving}
 	{#key autoSavesDraft}
 		<ComposerPublishActions
 			class={className}
@@ -5738,7 +5756,7 @@
 				>
 					<ThemeIcon role="eye" class="size-4" />
 				</Button>
-				{@render deliveryActions()}
+				{#if !deliveryPublicationID}{@render deliveryActions()}{/if}
 			{/if}
 		</div>
 		{#if desktopComposerControls.current}
@@ -5769,10 +5787,8 @@
 				randomDelayOptions={randomDelaySelectOptions}
 				defaultRandomDelayMinutes={workspaceCtx.settings.random_delay_minutes}
 				submitLabel={!autoSavesDraft ? m.compose_reschedule() : undefined}
-				onSchedule={async () => {
-					if (!autoSavesDraft) await saveEditedPost(false);
-					else await publish(false);
-				}}
+				onSchedule={scheduleFromDialog}
+				onFailed={scheduleAutoSave}
 				onPlan={savePlannedDate}
 				onClear={async () => {
 					if (autoSavesDraft && hasContent) await saveDraft();
@@ -5837,15 +5853,12 @@
 	<div class="flex min-h-0 flex-1 overflow-hidden">
 		<!-- Compose Column -->
 		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-			{#if activationPublicationID && deliveryFeedback.length === 0}
-				<WorkspaceActivationCompletion
-					publicationID={activationPublicationID}
-					onCreateAnother={resetAfterDeliveryFeedback}
-				/>
-			{/if}
-			{#if deliveryPublicationID && deliveryFeedback.length > 0}
+			{#if deliveryPublicationID}
 				<ComposerDeliveryFeedback
 					publicationID={deliveryPublicationID}
+					scheduledAt={deliveryScheduledAt}
+					timeZone={scheduleTimezoneLabel}
+					platforms={selectedAccounts.map((account) => account.platform)}
 					renditions={deliveryFeedback}
 					notices={publishedNotices}
 					accountLabels={deliveryAccountLabels}
@@ -5861,7 +5874,20 @@
 					onCreateAnother={resetAfterDeliveryFeedback}
 				/>
 			{/if}
-			<div class="mx-auto w-full max-w-2xl px-3 py-4 md:px-6 md:py-6">
+			<!-- The post is on its way; what was written is one press away in View post. -->
+			<div
+				class={[
+					'mx-auto w-full max-w-2xl px-3 py-4 md:px-6 md:py-6',
+					deliveryPublicationID && 'hidden'
+				]}
+			>
+				{#if correctsPublicationID && selectedWorkspaceId}
+					<CorrectionNotice
+						workspaceId={selectedWorkspaceId}
+						publicationId={correctsPublicationID}
+						accountIds={selectedAccountIds}
+					/>
+				{/if}
 				{#if requestedChanges}
 					<InlineNotice tone="warning" class="mb-3">
 						<p class="font-medium">{m.review_changes_requested()}</p>
@@ -6600,7 +6626,7 @@
 			<div class="w-[22rem] shrink-0" aria-hidden="true"></div>
 		{/if}
 	</div>
-	{#if !desktopComposerControls.current}
+	{#if !desktopComposerControls.current && !deliveryPublicationID}
 		<div
 			class="shrink-0 border-t bg-background/95 px-3 py-2 backdrop-blur-md"
 			data-slot="mobile-action-bar"

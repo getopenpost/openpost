@@ -28,10 +28,12 @@ type ConversationQuery struct {
 	AccountID   string
 	Search      string
 	UnreadOnly  bool
-	Archived    bool
-	Limit       int
-	Offset      int
-	Cursor      *ConversationCursor
+	// FollowUpOnly keeps conversations set aside for later; Archived still applies.
+	FollowUpOnly bool
+	Archived     bool
+	Limit        int
+	Offset       int
+	Cursor       *ConversationCursor
 }
 
 type ConversationPage struct {
@@ -64,6 +66,9 @@ func (s *Service) ListConversations(ctx context.Context, actor Actor, input Conv
 		}
 		if input.UnreadOnly {
 			query = query.Where("unread_count > 0")
+		}
+		if input.FollowUpOnly {
+			query = query.Where("follow_up_at IS NOT NULL")
 		}
 		if input.Archived {
 			return query.Where("archived_at IS NOT NULL")
@@ -193,7 +198,13 @@ func (s *Service) ListSyncStates(ctx context.Context, actor Actor, workspaceID s
 	return s.states.list(ctx, workspaceID)
 }
 
-func (s *Service) SetConversationState(ctx context.Context, actor Actor, workspaceID, conversationID string, read, archived *bool) error {
+// ConversationState changes only the fields that are set.
+type ConversationState struct {
+	Read, Archived, FollowUp *bool
+}
+
+func (s *Service) SetConversationState(ctx context.Context, actor Actor, workspaceID, conversationID string, change ConversationState) error {
+	read, archived := change.Read, change.Archived
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit); err != nil {
 		return err
 	}
@@ -222,6 +233,13 @@ func (s *Service) SetConversationState(ctx context.Context, actor Actor, workspa
 				query = query.Set("archived_at=?", now)
 			} else {
 				query = query.Set("archived_at=NULL")
+			}
+		}
+		if change.FollowUp != nil {
+			if *change.FollowUp {
+				query = query.Set("follow_up_at=COALESCE(follow_up_at, ?)", now)
+			} else {
+				query = query.Set("follow_up_at=NULL")
 			}
 		}
 		result, err := query.Set("updated_at=?", now).Exec(txCtx)

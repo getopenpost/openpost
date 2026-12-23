@@ -175,6 +175,7 @@ function conversationQuery(
 		archived: filters.archived,
 		search: filters.search || undefined,
 		unread_only: filters.unreadOnly,
+		follow_up_only: filters.followUpOnly || undefined,
 		limit: filters.limit,
 		cursor: cursor || undefined
 	};

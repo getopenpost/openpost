@@ -237,8 +237,14 @@ export function publicationDraft(publication: Publication): PublicationDraft {
 	return draft;
 }
 
-export function publicationDraftCopy(publication: Publication): CreatePublication {
-	const draft = publicationDraft(publication);
+export function publicationDraftCopy(
+	publication: Publication,
+	keep: (rendition: NonNullable<Publication['renditions']>[number]) => boolean = () => true
+): CreatePublication {
+	const draft = publicationDraft({
+		...publication,
+		renditions: publication.renditions?.filter(keep) ?? []
+	});
 	delete draft.scheduled_at;
 	delete draft.random_delay_minutes;
 

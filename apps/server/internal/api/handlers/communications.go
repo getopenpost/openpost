@@ -84,15 +84,16 @@ type EngagementActionInput struct {
 }
 
 type ListConversationsInput struct {
-	WorkspaceID string `query:"workspace_id" required:"true"`
-	Platform    string `query:"platform"`
-	AccountID   string `query:"account_id"`
-	Search      string `query:"search" maxLength:"200"`
-	UnreadOnly  bool   `query:"unread_only"`
-	Archived    bool   `query:"archived"`
-	Limit       int    `query:"limit" default:"50" minimum:"1" maximum:"100"`
-	Offset      int    `query:"offset" default:"0" minimum:"0"`
-	Cursor      string `query:"cursor" doc:"Opaque cursor for stable older-page pagination"`
+	WorkspaceID  string `query:"workspace_id" required:"true"`
+	Platform     string `query:"platform"`
+	AccountID    string `query:"account_id"`
+	Search       string `query:"search" maxLength:"200"`
+	UnreadOnly   bool   `query:"unread_only"`
+	FollowUpOnly bool   `query:"follow_up_only" doc:"Only conversations flagged for follow-up"`
+	Archived     bool   `query:"archived"`
+	Limit        int    `query:"limit" default:"50" minimum:"1" maximum:"100"`
+	Offset       int    `query:"offset" default:"0" minimum:"0"`
+	Cursor       string `query:"cursor" doc:"Opaque cursor for stable older-page pagination"`
 }
 
 type ConversationPage struct {
@@ -167,6 +168,7 @@ type SetConversationStateInput struct {
 		WorkspaceID string `json:"workspace_id" required:"true"`
 		Read        *bool  `json:"read,omitempty"`
 		Archived    *bool  `json:"archived,omitempty"`
+		FollowUp    *bool  `json:"follow_up,omitempty" doc:"Flag or clear follow-up for the Workspace, independently of read and archive state"`
 	}
 }
 
@@ -400,7 +402,7 @@ func (h *EngagementMessagingHandler) registerConversationRoutes(api huma.API) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "set-conversation-state",
-		Method:      http.MethodPost, Path: "/messages/{conversation_id}/state", Summary: "Mark a conversation read or archived",
+		Method:      http.MethodPost, Path: "/messages/{conversation_id}/state", Summary: "Mark a conversation read, archived or for follow-up",
 		Tags: []string{tagMessaging}, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, h.setConversationState)
 }
@@ -518,7 +520,7 @@ func (h *EngagementMessagingHandler) listConversations(ctx context.Context, inpu
 	}
 	page, err := h.messaging.ListConversations(ctx, messagingActor(ctx), messaging.ConversationQuery{
 		WorkspaceID: input.WorkspaceID, Platform: input.Platform, AccountID: input.AccountID,
-		Archived: input.Archived, Search: input.Search, UnreadOnly: input.UnreadOnly, Limit: input.Limit, Offset: input.Offset, Cursor: cursor,
+		Archived: input.Archived, Search: input.Search, UnreadOnly: input.UnreadOnly, FollowUpOnly: input.FollowUpOnly, Limit: input.Limit, Offset: input.Offset, Cursor: cursor,
 	})
 	if err != nil {
 		return nil, messagingHTTPError(err, "failed to load messages")
@@ -596,10 +598,10 @@ func (h *EngagementMessagingHandler) setConversationState(ctx context.Context, i
 	if h.messaging == nil {
 		return nil, huma.Error503ServiceUnavailable("messaging service is unavailable")
 	}
-	if input.Body.Read == nil && input.Body.Archived == nil {
-		return nil, huma.Error400BadRequest("read or archived is required")
+	if input.Body.Read == nil && input.Body.Archived == nil && input.Body.FollowUp == nil {
+		return nil, huma.Error400BadRequest("read, archived or follow_up is required")
 	}
-	if err := h.messaging.SetConversationState(ctx, messagingActor(ctx), input.Body.WorkspaceID, input.ConversationID, input.Body.Read, input.Body.Archived); err != nil {
+	if err := h.messaging.SetConversationState(ctx, messagingActor(ctx), input.Body.WorkspaceID, input.ConversationID, messaging.ConversationState{Read: input.Body.Read, Archived: input.Body.Archived, FollowUp: input.Body.FollowUp}); err != nil {
 		return nil, messagingHTTPError(err, "failed to update conversation")
 	}
 	return nil, nil

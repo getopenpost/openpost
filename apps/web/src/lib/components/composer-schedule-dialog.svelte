@@ -38,6 +38,8 @@
 		workspaceScheduleToISO
 	} from './compose/schedule-timezone';
 
+	type ScheduleOutcome = string | void | Promise<string | void>;
+
 	interface Props {
 		open?: boolean;
 		selectedDate?: CalendarDate;
@@ -64,9 +66,15 @@
 		defaultRandomDelayMinutes?: number;
 		/** Label of the confirm button; defaults to "Schedule". */
 		submitLabel?: string;
-		onSchedule: () => void | Promise<void>;
+		/**
+		 * The dialog stays open until this settles. Resolve with a message when it did not
+		 * happen; the dialog shows it and puts the bound values back.
+		 */
+		onSchedule: () => ScheduleOutcome;
 		/** Keeps the date on the draft without queueing it. */
-		onPlan?: () => void | Promise<void>;
+		onPlan?: () => ScheduleOutcome;
+		/** The bound values are back to what they were, because the choice was not kept. */
+		onFailed?: () => void;
 		onClear?: () => void | Promise<void>;
 	}
 
@@ -89,6 +97,7 @@
 		submitLabel,
 		onSchedule,
 		onPlan,
+		onFailed,
 		onClear
 	}: Props = $props();
 
@@ -103,6 +112,8 @@
 	let text = $state('');
 	let submitError = $state('');
 	let findingSlot = $state(false);
+	let confirming = $state(false);
+	const busy = $derived(submitting || confirming);
 	let pickerOpen = $state(false);
 	let content = $state<HTMLElement | null>(null);
 	let visibleMonth = $state<DateValue>(
@@ -211,7 +222,7 @@
 			: m.compose_schedule_future();
 	});
 	const canConfirm = $derived(
-		Boolean(instant) && !problem && mode !== 'blocked' && !submitting && !findingSlot
+		Boolean(instant) && !problem && mode !== 'blocked' && !busy && !findingSlot
 	);
 
 	const rows = $derived.by(() => {
@@ -346,11 +357,25 @@
 			return;
 		}
 		if (!canConfirm || !choice.date || !choice.time) return;
+		const before = { date: selectedDate, time: selectedTime, delay: randomDelayOverride };
 		selectedDate = choice.date;
 		selectedTime = choice.time;
 		randomDelayOverride = delayOverride;
-		open = false;
-		await (mode === 'plan' ? onPlan?.() : onSchedule());
+		submitError = '';
+		confirming = true;
+		try {
+			submitError = (await (mode === 'plan' ? onPlan?.() : onSchedule())) || '';
+		} finally {
+			confirming = false;
+		}
+		if (!submitError) {
+			open = false;
+			return;
+		}
+		selectedDate = before.date;
+		selectedTime = before.time;
+		randomDelayOverride = before.delay;
+		onFailed?.();
 	}
 
 	async function clear() {
@@ -655,8 +680,12 @@
 			</div>
 			<div class="flex shrink-0 items-center justify-end gap-2">
 				{#if hadSchedule}
-					<Button type="button" variant="ghost" class="pointer-coarse:h-11" onclick={clear}
-						>{m.compose_clear_schedule()}</Button
+					<Button
+						type="button"
+						variant="ghost"
+						class="pointer-coarse:h-11"
+						disabled={busy}
+						onclick={clear}>{m.compose_clear_schedule()}</Button
 					>
 				{/if}
 				<Button
@@ -671,7 +700,7 @@
 					class="max-sm:flex-1 pointer-coarse:h-11"
 					disabled={!canConfirm}
 				>
-					{#if submitting}<ProtectedIcon
+					{#if busy}<ProtectedIcon
 							icon="loading"
 							class="size-4 animate-spin motion-reduce:animate-none"
 						/>{/if}

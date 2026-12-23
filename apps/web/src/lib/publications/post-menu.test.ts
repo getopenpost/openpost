@@ -118,3 +118,28 @@ describe('publicationMenuEntries', () => {
 		expect(duplicate?.kind === 'item' && duplicate.disabled && duplicate.reason).toBeTruthy();
 	});
 });
+
+describe('a failed post', () => {
+	const failed = (state: string) =>
+		publicationMenuEntries(
+			{
+				status: 'failed',
+				// SAFETY: the menu reads only these fields of each destination.
+				renditions: [
+					{ id: 'live', status: 'published', delivery: { state: 'live' } },
+					{ id: 'x', status: 'failed', error_action: 'edit', delivery: { state } }
+				] as never
+			},
+			options
+		);
+	const copy = (state: string) => failed(state).find((entry) => entry.id === 'duplicate');
+
+	it('opens to read, and offers to correct what was refused instead of a full copy', () => {
+		expect(failed('rejected')[0]).toMatchObject({ label: 'View' });
+		expect(copy('rejected')).toMatchObject({ label: 'Edit and retry', disabled: false });
+	});
+
+	it('offers no correction where the post may already be live', () => {
+		expect(copy('ambiguous')).toMatchObject({ disabled: true });
+	});
+});

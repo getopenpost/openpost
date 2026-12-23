@@ -2,6 +2,7 @@ package messaging
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -132,8 +133,9 @@ func TestSendReconcilesEchoBeforeAcceptance(t *testing.T) {
 func TestUnreadAndArchiveSurviveIncomingCollection(t *testing.T) {
 	t.Parallel()
 	s, _, account, actor := messagingFixture(t)
-	read, archived := false, true
-	require.NoError(t, s.SetConversationState(t.Context(), actor, "workspace", "conversation", &read, &archived))
+	read, archived, followUp := false, true, true
+	require.NoError(t, s.SetConversationState(t.Context(), actor, "workspace", "conversation", ConversationState{FollowUp: &followUp}))
+	require.NoError(t, s.SetConversationState(t.Context(), actor, "workspace", "conversation", ConversationState{Read: &read, Archived: &archived}))
 	page, err := s.ListConversations(t.Context(), actor, ConversationQuery{WorkspaceID: "workspace", UnreadOnly: true, Archived: true})
 	require.NoError(t, err)
 	require.Len(t, page.Items, 1, "mark unread must restore an unread indicator")
@@ -142,6 +144,14 @@ func TestUnreadAndArchiveSurviveIncomingCollection(t *testing.T) {
 	page, err = s.ListConversations(t.Context(), actor, ConversationQuery{WorkspaceID: "workspace", UnreadOnly: true})
 	require.NoError(t, err)
 	require.Len(t, page.Items, 1, "new incoming messages must reopen archived chats")
+	page, err = s.ListConversations(t.Context(), actor, ConversationQuery{WorkspaceID: "workspace", FollowUpOnly: true})
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1, "a conversation set aside stays set aside")
+	followUp = false
+	require.NoError(t, s.SetConversationState(t.Context(), actor, "workspace", "conversation", ConversationState{FollowUp: &followUp}))
+	page, err = s.ListConversations(t.Context(), actor, ConversationQuery{WorkspaceID: "workspace", FollowUpOnly: true})
+	require.NoError(t, err)
+	require.Empty(t, page.Items)
 }
 
 func TestInboxEventsReplayDeleteAndAuthorization(t *testing.T) {
@@ -190,6 +200,9 @@ func TestRetryNeverReplaysAnAmbiguousProviderWrite(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, page.Items, 1)
 	require.Equal(t, "ambiguous", page.Items[0].SendStatus)
+	encoded, err := json.Marshal(page.Items[0])
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), "0001-01-01", "an unconfirmed message has no network time, not a year 1 time")
 	require.Equal(t, "keep this text", page.Items[0].Body)
 	_, err = s.RetryMessage(t.Context(), actor, "workspace", "conversation", message.ID)
 	require.ErrorIs(t, err, ErrRetryUnsafe)

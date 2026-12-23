@@ -33,7 +33,7 @@ func TestInboxMessageReadAndSendPreserveNewerNotificationsOnReplay(t *testing.T)
 	receive("conversation", "second")
 	check(3, 3)
 	read := true
-	require.NoError(t, s.SetConversationState(ctx, actor, account.WorkspaceID, "conversation", &read, nil))
+	require.NoError(t, s.SetConversationState(ctx, actor, account.WorkspaceID, "conversation", ConversationState{Read: &read}))
 	check(3, 1)
 
 	receive("conversation", "third")

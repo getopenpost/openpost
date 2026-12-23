@@ -31,7 +31,7 @@
 		platformOptions: string[];
 		postFiltered?: boolean;
 		labelFiltered?: boolean;
-		/** Engagement only: the view of items flagged for follow-up. */
+		/** The view of items flagged for follow-up. */
 		followUp?: { active: boolean; onchange: (view: 'unread' | 'all' | 'follow-up') => void };
 		children?: Snippet;
 	} = $props();

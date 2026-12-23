@@ -35,6 +35,7 @@
 		count?: string;
 		over?: boolean;
 		canSend: boolean;
+		/** Nothing can be typed meanwhile, so a refused text always has room to come back. */
 		sending: boolean;
 		/** The draft stays in the field. */
 		error?: string;
@@ -89,6 +90,7 @@
 		>
 			<Textarea
 				bind:value
+				readonly={sending}
 				data-inbox-reply
 				class="max-h-[min(40dvh,16rem)] min-h-11 overflow-y-auto px-3 py-2.5 leading-5 md:text-sm md:leading-5"
 				{placeholder}

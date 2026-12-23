@@ -93,7 +93,9 @@
 	// The follow-up view lives in the URL so it survives a reload. It shows read items too,
 	// since people usually flag a question while reading it.
 	const followUpOnly = $derived(page.url.searchParams.get('view') === FOLLOW_UP_VIEW);
-	let mainFilters = $state.raw(initialInboxFilters);
+	/** A post's own page links here for everything said about it, answered or not. */
+	const linkedPost = untrack(() => page.url.searchParams.get('post') ?? '');
+	let mainFilters = $state.raw({ ...initialInboxFilters, unreadOnly: !linkedPost });
 	const filters = $derived(followUpOnly ? { ...mainFilters, unreadOnly: false } : mainFilters);
 	const {
 		platform: platformFilter,
@@ -114,7 +116,7 @@
 	/** Names a filtered post the picker has not loaded. */
 	let filteredPostTitle = $state('');
 	let publicationQuerySearch = $state('');
-	let publicationFilter = $state('');
+	let publicationFilter = $state(linkedPost);
 	/** Requests in flight by item, so one slow answer never holds up the next conversation. */
 	const busy = new SvelteSet<string>();
 	let markingAll = $state(false);
@@ -1184,6 +1186,7 @@
 								unread={!hasTimestamp(item.read_at)}
 								followUp={hasTimestamp(item.follow_up_at)}
 								replied={hasTimestamp(item.replied_at) || sentReplies.has(item.id)}
+								notSent={sendErrors.has(item.id)}
 								selected={selection.wide && selection.id === item.id}
 								onopen={(keyboard) => openItem(item.id, keyboard)}
 								ondone={canEdit && !engagementAllDisabled && !hasTimestamp(item.read_at)

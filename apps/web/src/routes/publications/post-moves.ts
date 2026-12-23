@@ -78,7 +78,8 @@ export async function reschedulePost(
 	publication: Publication,
 	scheduledAt: string,
 	timeZone: string,
-	message: string
+	message: string,
+	onError: (problem: string) => void = (problem) => showToast(problem, 'error')
 ): Promise<void> {
 	const session = captureQueryMutationSession();
 	const previous = publication.scheduled_at ?? '';
@@ -96,7 +97,7 @@ export async function reschedulePost(
 			}
 		});
 	} catch (cause) {
-		showToast(toUserMessage(cause, m.calendar_reschedule_failed()), 'error');
+		onError(toUserMessage(cause, m.calendar_reschedule_failed()));
 	}
 }
 

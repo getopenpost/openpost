@@ -30,6 +30,8 @@ type Publication struct {
 	ReviewID       string `bun:"review_id,nullzero" json:"review_id,omitempty"`
 	ReviewEpoch    int    `bun:"review_epoch,notnull,default:0" json:"review_epoch,omitempty"`
 	ReviewState    string `bun:"review_state,notnull,default:''" json:"review_state,omitempty"`
+	// CorrectsPublicationID is the partly failed post this one replaces where it was refused.
+	CorrectsPublicationID string `bun:"corrects_publication_id,nullzero" json:"corrects_publication_id,omitempty"`
 
 	ScheduledAt         time.Time `bun:"scheduled_at,nullzero" json:"scheduled_at"`
 	ActualRunAt         time.Time `bun:"actual_run_at,nullzero" json:"actual_run_at"`

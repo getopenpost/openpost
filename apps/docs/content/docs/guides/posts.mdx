@@ -46,8 +46,9 @@ Check **Destinations** before retrying. The same post can succeed on one account
   </Step>
   <Step title="Fix the cause.">
     Choose **Reconnect account** for an expired sign-in, or **Edit and retry** to change the text or
-    media that the network refused. **Review destination** opens that account's version in the
-    composer.
+    media that the network refused. It opens a draft for the refused accounts only, so accounts
+    where the post is live are not posted to again. **Review destination** opens that account's
+    version in the composer.
   </Step>
   <Step title="Choose Retry account.">
     Look for **Destination retry queued.** OpenPost retries only the selected account.
@@ -63,7 +64,7 @@ When you need help, choose **Copy diagnostic report** and paste it into your sup
 Open the **⋯** menu on any post in the list:
 
 - **View** or **Edit** opens it.
-- **Duplicate as draft** copies the text, media, and accounts into a new draft.
+- **Duplicate as draft** copies the text, media, and accounts into a new draft. A failed post offers **Edit and retry** instead.
 - **Repeat this post** creates a [workflow draft](/workflows) for a post with destinations. Choose an interval, then review the workflow. Once an admin publishes it, each run makes a new copy and waits for approval. The copy is scheduled one hour after approval. If you edit or remove the original, new runs stop before making a copy.
 - **Copy link** copies the OpenPost link; **Copy post link** copies the live post's address on the network.
 - **Delete** removes a draft or scheduled post. For a published post, **Remove from OpenPost** deletes it from OpenPost only. The post stays on the networks; delete it there if you need to.

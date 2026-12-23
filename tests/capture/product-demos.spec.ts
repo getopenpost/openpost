@@ -220,7 +220,7 @@ for (const name of ["publishing", "image-editor", "video-editor"] as const) {
           run: async () => {
             const dialog = page.getByTestId("schedule-dialog-shell");
             await dialog.getByRole("button", { name: "Schedule", exact: true }).click();
-            await expect(page.getByText("Scheduled!", { exact: true })).toBeVisible();
+            await expect(page.getByRole("heading", { name: /^Scheduled for / })).toBeVisible();
           },
           hold: 2600,
         },

@@ -20,6 +20,7 @@
 		unread,
 		followUp = false,
 		replied = false,
+		notSent = false,
 		selected,
 		onopen,
 		ondone,
@@ -36,6 +37,8 @@
 		unread: boolean;
 		followUp?: boolean;
 		replied?: boolean;
+		/** The last answer from here did not go out; its text waits in the reply field. */
+		notSent?: boolean;
 		selected: boolean;
 		/** `keyboard` is true when Enter or Space opened it. */
 		onopen: (keyboard: boolean) => void;
@@ -114,6 +117,9 @@
 						<span class="sr-only" data-testid="engagement-follow-up-badge"
 							>{m.engagement_follow_up_filter()}</span
 						>
+					{/if}
+					{#if notSent}
+						<span class="text-xs font-medium text-destructive">{m.messages_not_sent()}</span>
 					{/if}
 					{#if replied}
 						<ThemeIcon role="reply" class="size-3.5" />

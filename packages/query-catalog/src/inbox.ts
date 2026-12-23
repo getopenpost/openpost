@@ -45,6 +45,7 @@ export interface EngagementFilters {
 export interface ConversationFilters {
   readonly search?: string;
   readonly unreadOnly?: boolean;
+  readonly followUpOnly?: boolean;
   readonly platform?: string;
   readonly accountId?: string;
   readonly archived?: boolean;
@@ -245,6 +246,7 @@ export function normalizeConversationFilters(filters: ConversationFilters) {
   return {
     search: filters.search?.trim() ?? "",
     unreadOnly: filters.unreadOnly ?? false,
+    followUpOnly: filters.followUpOnly ?? false,
     platform: filters.platform?.trim() ?? "",
     accountId: filters.accountId?.trim() ?? "",
     archived: filters.archived ?? false,

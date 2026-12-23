@@ -37,7 +37,7 @@ test("Inbox refresh recovers offline and ignores errors after leaving Messages",
   await started;
   await page
     .getByTestId("communications-navigation")
-    .getByRole("link", { name: "All", exact: true })
+    .getByRole("link", { name: "Public", exact: true })
     .click();
   await expect(page.getByRole("button", { name: "Refresh activity", exact: true })).toBeVisible();
   const failed = page.waitForEvent("requestfailed", (req) =>

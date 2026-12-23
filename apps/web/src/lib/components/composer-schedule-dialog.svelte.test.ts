@@ -34,8 +34,8 @@ function open(props: Partial<Props> = {}) {
 		selectedDate: props.selectedDate,
 		selectedTime: props.selectedTime ?? null
 	});
-	const onSchedule = vi.fn(() => {});
-	const onPlan = vi.fn(() => {});
+	const onSchedule = vi.fn(props.onSchedule ?? (() => {}));
+	const onPlan = vi.fn(props.onPlan ?? (() => {}));
 	render(
 		ComposerScheduleDialog,
 		{
@@ -44,9 +44,9 @@ function open(props: Partial<Props> = {}) {
 			timezone: 'America/New_York',
 			weekStartsOn: 1,
 			pickerTimes: () => [],
+			...props,
 			onSchedule,
 			onPlan,
-			...props,
 			get selectedDate() {
 				return bound.selectedDate;
 			},
@@ -122,4 +122,25 @@ it('saves a planned date and offers a connection when the post cannot be schedul
 	await page.getByRole('button', { name: 'Save planned date' }).click();
 	expect(onPlan).toHaveBeenCalledOnce();
 	expect(onSchedule).not.toHaveBeenCalled();
+});
+
+it('stays open with the reason until the post is scheduled, and puts the old time back', async () => {
+	const answer = Promise.withResolvers<string>();
+	const answers = [answer.promise, Promise.resolve('')];
+	const { saved } = open({
+		selectedDate: july21,
+		selectedTime: '09:00',
+		onSchedule: () => answers.shift()
+	});
+	await typed.fill('2099-07-22T10:00');
+	const confirm = page.getByRole('button', { name: 'Schedule', exact: true });
+	await confirm.click();
+	await expect.element(confirm).toBeDisabled();
+	answer.resolve('OpenPost could not reach the server.');
+	await expect.element(readback).toHaveTextContent('OpenPost could not reach the server.');
+	await expect.element(page.getByRole('dialog')).toBeVisible();
+	expect(saved()).toBe('2099-07-21 09:00');
+	await confirm.click();
+	await expect.poll(() => page.getByRole('dialog').elements()).toHaveLength(0);
+	expect(saved()).toBe('2099-07-22 10:00');
 });

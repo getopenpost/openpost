@@ -39,18 +39,23 @@
 		return times;
 	}
 
-	function save() {
+	async function save(): Promise<string> {
 		const at = date && time ? workspaceScheduleToISO(date, time, timeZone) : undefined;
-		if (!at || Date.parse(at) === Date.parse(post.publication.scheduled_at ?? '')) return;
-		void reschedulePost(
+		if (!at || Date.parse(at) === Date.parse(post.publication.scheduled_at ?? '')) return '';
+		let problem = '';
+		await reschedulePost(
 			post.publication,
 			at,
 			timeZone,
 			m.calendar_rescheduled({
 				title: post.words.slice(0, 48) || m.common_untitled_post(),
 				date: momentLabel(at, timeZone, Date.now())
-			})
+			}),
+			(message) => {
+				problem = message;
+			}
 		);
+		return problem;
 	}
 </script>
 

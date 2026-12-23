@@ -1016,7 +1016,7 @@ func (commands publicationApplication) RetryRendition(
 // retryEligibilityError presents the lifecycle retry rule's refusals as
 // lifecycle-state errors and its read failures as temporary ones.
 func retryEligibilityError(err error) error {
-	for _, refusal := range []error{lifecycle.ErrRetryNotFailed, lifecycle.ErrRetryNeedsRecovery, lifecycle.ErrRetryNoSafeOutcome, lifecycle.ErrRetryOutcomeChanged} {
+	for _, refusal := range []error{lifecycle.ErrRetryNotFailed, lifecycle.ErrRetryNeedsRecovery, lifecycle.ErrRetryNoSafeOutcome, lifecycle.ErrRetryOutcomeChanged, lifecycle.ErrRetryCorrected} {
 		if errors.Is(err, refusal) {
 			return publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, refusal)
 		}

@@ -68,6 +68,17 @@ const ofType = (type: TimelineItem['type']) =>
 	store.items.filter((item) => item.type === type).sort((a, b) => a.from - b.from);
 const timers = () => ofType('text').filter((item) => item.timer);
 
+it('says whether the clips themselves are heard', async () => {
+	const clip = { media: 'take.mp4', in: 10, seconds: 20 };
+	const slate = { slate: '#000000', seconds: 5 };
+	expect(await assemble({ segments: [{ ...clip, sound: 1 }, slate] })).toMatchObject({
+		clipSound: 'on'
+	});
+	expect(
+		await assemble({ mode: 'replace', segments: [{ ...clip, sound: 0.5 }, clip] })
+	).toMatchObject({ clipSound: 'in some clips' });
+});
+
 it('puts a black and white preview of the same moment before each exercise', async () => {
 	const result = await assemble({
 		defaults: { media: 'take.mp4', preview: 15 },
@@ -77,7 +88,12 @@ it('puts a black and white preview of the same moment before each exercise', asy
 			{ name: 'Lunge', in: 200, seconds: 45 }
 		]
 	});
-	expect(result).toMatchObject({ ok: true, durationSeconds: 130, warnings: [] });
+	expect(result).toMatchObject({
+		ok: true,
+		durationSeconds: 130,
+		clipSound: 'off',
+		warnings: []
+	});
 
 	const clips = ofType('video');
 	expect(clips.map((clip) => [clip.from, clip.durationInFrames, clip.sourceStart])).toEqual([

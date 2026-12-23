@@ -291,7 +291,9 @@ export class VideoPictureComposer {
 				if (!(await draw(step))) return null;
 				continue;
 			}
-			const { progress, outgoing, incoming } = step;
+			const { outgoing, incoming } = step;
+			// A timing curve can go past its ends. The canvas stops there too.
+			const progress = Math.max(0, Math.min(1, step.progress));
 			compositor.split();
 			if (!(await draw(outgoing))) return null;
 			compositor.swap();

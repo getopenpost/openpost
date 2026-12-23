@@ -82,7 +82,7 @@ test("tracking fields scroll clear of the create button", async ({ page, request
   await page.goto("/analytics/links");
   await page.getByRole("button", { name: "New link", exact: true }).first().click();
   await page.locator("#link-destination").fill("https://acorn.example/spring");
-  await page.getByText("Tracking (UTM)", { exact: true }).click();
+  await page.getByRole("button", { name: "Tracking (UTM)", exact: true }).click();
   await page.locator("#link-utm-source").fill("newsletter");
   const preview = page.getByText("https://acorn.example/spring?utm_source=newsletter", {
     exact: true,

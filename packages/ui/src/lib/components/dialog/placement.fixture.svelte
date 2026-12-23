@@ -1,18 +1,27 @@
 <script lang="ts">
 	import * as Dialog from './index';
-	import type { DialogMobileLayout } from './dialog-content.svelte';
+	import type { DialogMobileLayout, DialogSize } from './dialog-content.svelte';
 	let {
 		mobileLayout,
 		class: className,
-		title = 'Placed dialog'
-	}: { mobileLayout?: DialogMobileLayout; class?: string; title?: string } = $props();
+		title = 'Placed dialog',
+		size,
+		rows = 0
+	}: {
+		mobileLayout?: DialogMobileLayout;
+		class?: string;
+		title?: string;
+		size?: DialogSize;
+		rows?: number;
+	} = $props();
 </script>
 
 <Dialog.Root open>
-	<Dialog.Content {mobileLayout} class={className} data-testid="placed-dialog">
+	<Dialog.Content {mobileLayout} {size} class={className} data-testid="placed-dialog">
 		<Dialog.Header>
 			<Dialog.Title>{title}</Dialog.Title>
 			<Dialog.Description>Its box must stay on screen.</Dialog.Description>
 		</Dialog.Header>
+		{#if rows}<div style:height={`${rows * 40}px`}>Rows</div>{/if}
 	</Dialog.Content>
 </Dialog.Root>

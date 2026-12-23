@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	export type DialogMobileLayout = 'center' | 'fullscreen' | 'sheet';
+	export type DialogSize = 'default' | 'wide';
 </script>
 
 <script lang="ts">
@@ -14,6 +15,8 @@
 	import { getUiMessages } from '../../messages.js';
 	const m = getUiMessages();
 	import { ThemeIcon } from '../../themes/icons/index.js';
+	import { smoothHeight } from '../smooth-height.js';
+	import { SteadyTop } from './steady-top.svelte.js';
 
 	let {
 		ref = $bindable(null),
@@ -25,6 +28,7 @@
 		onOpenAutoFocus,
 		trapFocus = true,
 		mobileLayout = 'center',
+		size = 'default',
 		...restProps
 	}: WithoutChildrenOrChild<DialogPrimitive.ContentProps> & {
 		portalProps?: WithoutChildrenOrChild<ComponentProps<typeof DialogPortal>>;
@@ -37,17 +41,28 @@
 		 * and short forms). From `sm` up every layout is a centred card.
 		 */
 		mobileLayout?: DialogMobileLayout;
+		/** `wide` is for landscape tasks: a preview or picker beside its controls. */
+		size?: DialogSize;
 	} = $props();
 
+	// From `sm` up a dialog is at most 40rem tall. Longer forms belong in a Panel.
 	// Horizontal centring uses `inset-x-0 mx-auto` so it is direction-safe and a call site's
 	// width classes never have to undo a translate. Vertical placement is per layout.
 	const mobileLayouts = {
-		center: 'top-1/2 max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] -translate-y-1/2 rounded-xl',
+		center:
+			'top-1/2 max-h-[calc(100dvh-2rem)] sm:max-h-[min(40rem,calc(100dvh-2rem))] max-w-[calc(100%-2rem)] -translate-y-1/2 rounded-xl',
 		fullscreen:
-			'top-0 h-dvh max-h-dvh max-w-none rounded-none sm:top-1/2 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:-translate-y-1/2 sm:rounded-xl',
+			'top-0 h-dvh max-h-dvh max-w-none rounded-none sm:top-1/2 sm:h-auto sm:max-h-[min(40rem,calc(100dvh-2rem))] sm:-translate-y-1/2 sm:rounded-xl',
 		sheet:
-			'top-auto bottom-0 max-h-[calc(100dvh-0.75rem)] max-w-none rounded-t-xl rounded-b-none sm:top-1/2 sm:bottom-auto sm:max-h-[calc(100dvh-2rem)] sm:-translate-y-1/2 sm:rounded-xl'
+			'top-auto bottom-0 max-h-[calc(100dvh-0.75rem)] max-w-none rounded-t-xl rounded-b-none sm:top-1/2 sm:bottom-auto sm:max-h-[min(40rem,calc(100dvh-2rem))] sm:-translate-y-1/2 sm:rounded-xl'
 	} satisfies Record<DialogMobileLayout, string>;
+
+	const sizes = {
+		default: 'sm:max-w-sm',
+		wide: 'sm:max-w-[min(56rem,calc(100%-2rem))]'
+	} satisfies Record<DialogSize, string>;
+
+	const steady = new SteadyTop();
 
 	function handleOpenAutoFocus(event: Event) {
 		preserveOpeningFocus(event, () => ref, onOpenAutoFocus, { trapFocus });
@@ -68,13 +83,20 @@
 			'[--dialog-padding:1rem] [--dialog-transform:translateY(0.5rem)_scale(0.97)]',
 			mobileLayout !== 'center' && 'max-sm:[--dialog-transform:translateY(10%)]',
 			mobileLayouts[mobileLayout],
-			'sm:max-w-sm',
+			sizes[size],
 			className
 		)}
 		{...restProps}
 	>
 		{#snippet child({ props })}
-			<div {...props} data-has-close={showCloseButton || undefined}>
+			<div
+				{...props}
+				data-has-close={showCloseButton || undefined}
+				style:top={steady.top === undefined ? undefined : `${steady.top}px`}
+				style:translate={steady.top === undefined ? undefined : 'none'}
+				{@attach steady.attach}
+				{@attach smoothHeight}
+			>
 				{@render children?.()}
 				{#if showCloseButton}
 					<DialogPrimitive.Close data-slot="dialog-close">

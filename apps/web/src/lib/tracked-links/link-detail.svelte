@@ -23,7 +23,7 @@
 	import { linkReportQuery, type TrackedLink } from '#lib/query/tracked-links.ts';
 	import { formatMoment, linkStateLabel, shortLabel } from './format.ts';
 	import { changeLinkStatus, linkMenuEntries } from './link-actions.ts';
-	import LinkEditorDialog from './link-editor-dialog.svelte';
+	import LinkEditor from './link-editor.svelte';
 	import LinkQRDialog from './link-qr-dialog.svelte';
 
 	let { workspaceId, linkId }: { workspaceId: string; linkId: string } = $props();
@@ -273,7 +273,7 @@
 </PageContainer>
 
 {#if link}
-	<LinkEditorDialog
+	<LinkEditor
 		bind:open={editorOpen}
 		{workspaceId}
 		{link}

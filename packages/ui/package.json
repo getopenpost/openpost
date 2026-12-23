@@ -196,6 +196,11 @@
       "svelte": "./dist/components/select/index.js",
       "default": "./dist/components/select/index.js"
     },
+    "./components/panel": {
+      "types": "./dist/components/panel/index.d.ts",
+      "svelte": "./dist/components/panel/index.js",
+      "default": "./dist/components/panel/index.js"
+    },
     "./components/sheet": {
       "types": "./dist/components/sheet/index.d.ts",
       "svelte": "./dist/components/sheet/index.js",

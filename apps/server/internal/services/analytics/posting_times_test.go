@@ -52,7 +52,7 @@ func TestPostingTimesCompareEachPostWithItsOwnAccountInWorkspaceTime(t *testing.
 
 func TestPostingTimesSayWhatIsMissing(t *testing.T) {
 	t.Parallel()
-	content := []ContentOverview{}
+	content := make([]ContentOverview, 0, 10)
 	for index := range 9 {
 		content = append(content, ContentOverview{
 			PublicationID: fmt.Sprint(index), RenditionID: fmt.Sprint(index), AccountID: "account",

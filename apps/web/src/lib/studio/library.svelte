@@ -65,9 +65,11 @@
 {/snippet}
 
 {#snippet templateContent()}
-	<span class="flex gap-1.5" aria-hidden="true">
+	<span class="grid w-full max-w-62 grid-cols-4 gap-1.5" aria-hidden="true">
 		{#each templates.slice(0, 4) as template (template.id)}
-			<span class="block size-14 overflow-hidden rounded-md">{@render thumbnail(template)}</span>
+			<span class="block aspect-square overflow-hidden rounded-md"
+				>{@render thumbnail(template)}</span
+			>
 		{/each}
 	</span>
 {/snippet}

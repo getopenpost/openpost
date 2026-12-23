@@ -15,6 +15,7 @@
 	import { Tabs, TabsList, TabsTrigger } from '@openpost/ui/components/tabs';
 	import FileDropOverlay from '#lib/components/file-drop-overlay.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
+	import EmptyPicture from '#lib/components/empty-picture.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import AppToast from '#lib/components/app-toast.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -81,6 +82,15 @@
 	const canUpload = $derived(canEdit && !trash);
 	const showUploads = $derived(
 		uploads.length > 0 && discovery.lifecycleView === 'library' && library.page === 0
+	);
+	// Nothing uploaded yet: search, filters and layout have nothing to act on.
+	const bare = $derived(
+		library.items.length === 0 &&
+			Boolean(library.list.data) &&
+			!library.filtered &&
+			library.total === 0 &&
+			discovery.lifecycleView === 'library' &&
+			!showUploads
 	);
 	const timeZone = $derived(workspaceCtx.settings.timezone || 'UTC');
 	const listError = $derived(
@@ -441,7 +451,7 @@
 				>
 			</Button>
 		{/if}
-		{#if canUpload}
+		{#if canUpload && !bare}
 			<Button class="gap-2" onclick={() => (uploadOpen = true)}>
 				<ThemeIcon role="add" class="size-4" />
 				{m.media_picker_add_media()}
@@ -450,32 +460,34 @@
 	{/snippet}
 
 	{#snippet views()}
-		<div
-			role="group"
-			aria-label={m.media_layout()}
-			class="segments inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5 max-sm:hidden"
-			{@attach segments}
-		>
-			{#each [{ value: 'grid', icon: 'layout', label: m.media_grid_view() }, { value: 'list', icon: 'publications', label: m.common_list() }] as const as option (option.value)}
-				<Tip label={option.label}>
-					{#snippet trigger(tipProps)}
-						<Button
-							{...tipProps}
-							variant="ghost"
-							size="icon-sm"
-							class={discovery.layout === option.value
-								? 'text-foreground hover:bg-transparent'
-								: 'text-muted-foreground'}
-							aria-label={option.label}
-							aria-pressed={discovery.layout === option.value}
-							onclick={() => library.update({ layout: option.value })}
-						>
-							<ThemeIcon role={option.icon} class="size-4" />
-						</Button>
-					{/snippet}
-				</Tip>
-			{/each}
-		</div>
+		{#if !bare}
+			<div
+				role="group"
+				aria-label={m.media_layout()}
+				class="segments inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5 max-sm:hidden"
+				{@attach segments}
+			>
+				{#each [{ value: 'grid', icon: 'layout', label: m.media_grid_view() }, { value: 'list', icon: 'publications', label: m.common_list() }] as const as option (option.value)}
+					<Tip label={option.label}>
+						{#snippet trigger(tipProps)}
+							<Button
+								{...tipProps}
+								variant="ghost"
+								size="icon-sm"
+								class={discovery.layout === option.value
+									? 'text-foreground hover:bg-transparent'
+									: 'text-muted-foreground'}
+								aria-label={option.label}
+								aria-pressed={discovery.layout === option.value}
+								onclick={() => library.update({ layout: option.value })}
+							>
+								<ThemeIcon role={option.icon} class="size-4" />
+							</Button>
+						{/snippet}
+					</Tip>
+				{/each}
+			</div>
+		{/if}
 	{/snippet}
 
 	{#snippet navigation()}
@@ -494,7 +506,9 @@
 				<TabsTrigger class="sm:px-3" value="trash">{m.common_trash()}</TabsTrigger>
 			</TabsList>
 		</Tabs>
-		<MediaToolbar {library} {canEdit} onManageTags={() => (tagsOpen = true)} />
+		{#if !bare}
+			<MediaToolbar {library} {canEdit} onManageTags={() => (tagsOpen = true)} />
+		{/if}
 	{/snippet}
 
 	{#if library.list.isFetching && !library.initialLoading}
@@ -564,11 +578,14 @@
 			<EmptyState
 				themeIconRole="image"
 				title={m.media_empty_title()}
-				actionLabel={canUpload ? m.common_upload() : undefined}
+				description={canUpload ? m.media_empty_body() : undefined}
+				actionLabel={canUpload ? m.media_picker_add_media() : undefined}
 				onAction={canUpload ? () => (uploadOpen = true) : undefined}
 				variant="dashed"
 				size="lg"
-			/>
+			>
+				{#snippet picture()}<EmptyPicture of="media" />{/snippet}
+			</EmptyState>
 		{:else}
 			<EmptyState
 				themeIconRole={trash ? 'delete' : 'time'}

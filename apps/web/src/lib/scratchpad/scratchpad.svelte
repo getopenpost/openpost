@@ -18,6 +18,7 @@
 	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import AppToast from '#lib/components/app-toast.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import EmptyPicture from '#lib/components/empty-picture.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -405,6 +406,7 @@
 </script>
 
 {#snippet failed()}{#if failure}<InlineNotice tone="error" message={failure} />{/if}{/snippet}
+{#snippet notesPicture()}<EmptyPicture of="notes" />{/snippet}
 {#snippet card(row: (typeof cards)[number])}
 	{#if 'note' in row}
 		{@const n = row.note}
@@ -741,6 +743,7 @@
 								: filter === 'drafts' && view === 'notes'
 									? m.scratchpad_empty_drafts()
 									: m.scratchpad_empty()}
+						picture={search.trim() || filter === 'drafts' ? undefined : notesPicture}
 					/>
 				{/if}
 			</div>

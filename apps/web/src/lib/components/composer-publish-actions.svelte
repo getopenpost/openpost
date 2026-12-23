@@ -84,6 +84,7 @@
 			<span class="truncate">{scheduleLabel || m.compose_schedule()}</span>
 		</Button>
 		<Button
+			variant="focal"
 			size="sm"
 			class="h-11 shrink-0 gap-1.5 px-3 md:h-8"
 			onclick={primary.onSave}
@@ -135,6 +136,7 @@
 				>
 					<AsyncActionButton
 						type="button"
+						variant="focal"
 						size="sm"
 						class="h-11 min-w-0 flex-1 gap-1.5 px-3 md:h-8 md:flex-none"
 						disabled={!schedule.enabled}

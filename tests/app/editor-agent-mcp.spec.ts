@@ -974,3 +974,162 @@ test("MCP drives editor commands in batches and moves one tab across projects", 
     sessions.sessions.filter((entry: { id: string }) => entry.id === session!.id),
   ).toHaveLength(1);
 });
+
+test("MCP organises the connected folder, assembles from it and keeps moved clips playing", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const auth = await registerUser(request, `editor-agent-folder-${randomUUID()}@example.com`);
+  const workspace = (await createWorkspace(request, auth.token, "Video folder")) as { id: string };
+  const tokenResponse = await request.post("/api/v1/api-tokens", {
+    headers: { Authorization: `Bearer ${auth.token}` },
+    data: { name: "Editor agent", scope: "mcp:full", workspace_id: workspace.id },
+  });
+  expect(tokenResponse.ok()).toBeTruthy();
+  const token = ((await tokenResponse.json()) as { token: string }).token;
+  // The browser's private storage stands in for the folder a person picks.
+  await page.addInitScript(() => {
+    for (const name of ["queryPermission", "requestPermission"])
+      Object.defineProperty(FileSystemHandle.prototype, name, {
+        configurable: true,
+        value: async () => "granted",
+      });
+    Object.defineProperty(window, "showDirectoryPicker", {
+      configurable: true,
+      value: async () =>
+        (await navigator.storage.getDirectory()).getDirectoryHandle("footage", { create: true }),
+    });
+  });
+  await authenticatePage(page, auth.token);
+  await page.goto("/video-editor");
+  const video = (
+    await readFile(fileURLToPath(new URL("../../assets/demos/video-editor.mp4", import.meta.url)))
+  ).toString("base64");
+  await page.evaluate(async (encoded) => {
+    const footage = await (
+      await navigator.storage.getDirectory()
+    ).getDirectoryHandle("footage", { create: true });
+    for (const name of ["IMG_0001.mp4", "IMG_0002.mp4"]) {
+      const writable = await (await footage.getFileHandle(name, { create: true })).createWritable();
+      await writable.write(Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0)));
+      await writable.close();
+    }
+  }, video);
+  await page.getByRole("button", { name: "New video", exact: true }).click();
+  const newVideo = page.getByRole("dialog", { name: "New video" });
+  await newVideo.getByRole("radio", { name: "This device" }).check();
+  await newVideo.getByRole("button", { name: "Choose folder" }).click();
+  await newVideo.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.locator("[data-document-menu]")).toBeVisible({ timeout: 30_000 });
+
+  const editorReady = () =>
+    expect
+      .poll(
+        async () =>
+          (await mcpTool(request, token, "editor_sessions", { workspace_id: workspace.id }))
+            .sessions.length,
+        { timeout: 30_000 },
+      )
+      .toBeGreaterThan(0);
+  // With one open editor no call needs ids, so an agent sends only the command.
+  const command = async (kind: string, args: Record<string, unknown>) => {
+    const reply = await mcpTool(request, token, "video_edit", { actions: [{ kind, args }] });
+    expect(reply.request.status, JSON.stringify(reply.request.error)).toBe("completed");
+    return reply.request.result.results[0] as Record<string, any>;
+  };
+  await editorReady();
+
+  const help = await mcpTool(request, token, "editor_reference", {
+    query: "folder",
+    kind: "recipe",
+  });
+  expect(help.entries[0].name).toBe("Organise the connected folder");
+  const listed = await command("media.listFolder", {});
+  expect(listed.files.map((file: { path: string }) => file.path)).toEqual([
+    "IMG_0001.mp4",
+    "IMG_0002.mp4",
+  ]);
+  const organised = await command("media.organizeFolder", {
+    moves: [
+      { from: "IMG_0001.mp4", to: "day-1/opening.mp4" },
+      { from: "IMG_0002.mp4", to: "day-1/" },
+    ],
+  });
+  expect(organised.completed).toBe(true);
+  const imported = await command("media.importFolder", { path: "day-1" });
+  expect(imported.imported.map((file: { path: string }) => file.path)).toEqual([
+    "day-1/IMG_0002.mp4",
+    "day-1/opening.mp4",
+  ]);
+  await command("timeline.assemble", {
+    segments: [{ media: "day-1/opening.mp4", in: 0, seconds: 2 }],
+  });
+
+  // Move the file under the clip that is now on the timeline.
+  const programVideo = page.locator("[data-video-preview] video").first();
+  const playable = () =>
+    programVideo.evaluate(async (element: HTMLVideoElement) => {
+      const bytes = await fetch(element.src).then(
+        (response) => response.arrayBuffer().then((buffer) => buffer.byteLength),
+        () => 0,
+      );
+      return bytes > 0 && element.error === null && element.readyState >= 2;
+    });
+  await expect.poll(playable, { timeout: 30_000 }).toBe(true);
+  let moved: Record<string, any> = {};
+  await expect
+    .poll(
+      async () => {
+        const reply = await mcpTool(request, token, "video_edit", {
+          actions: [
+            {
+              kind: "media.organizeFolder",
+              args: { moves: [{ from: "day-1/opening.mp4", to: "final/title.mp4" }] },
+            },
+          ],
+        });
+        moved = reply.request.result?.results[0] ?? {};
+        return reply.request.error?.message ?? "moved";
+      },
+      { timeout: 60_000 },
+    )
+    .toBe("moved");
+  expect(moved.moved[0].media_ids).toHaveLength(1);
+  await expect.poll(playable, { timeout: 15_000 }).toBe(true);
+  await mcpPreview(request, token, { frame: 15 });
+
+  const context = (await mcpTool(request, token, "editor_context", {})).request.result;
+  const started = await mcpTool(request, token, "export_start", {
+    expected_revision: context.revision,
+    format: "mp4",
+    destination: "project",
+  });
+  expect(started.request.status, JSON.stringify(started.request.error)).toBe("completed");
+  await expect
+    .poll(
+      async () => {
+        const job = (
+          await mcpTool(request, token, "export_status", {
+            export_id: started.request.result.export_id,
+          })
+        ).request.result;
+        return job.error ?? job.status;
+      },
+      { timeout: 60_000 },
+    )
+    .toBe("completed");
+
+  await expect
+    .poll(
+      async () => (await mcpTool(request, token, "editor_context", {})).request.result.save_state,
+    )
+    .toBe("saved");
+  await page.reload();
+  await expect(page.locator("[data-document-menu]")).toBeVisible({ timeout: 30_000 });
+  await expect.poll(playable, { timeout: 30_000 }).toBe(true);
+  await page.getByRole("button", { name: "Play", exact: true }).first().click();
+  await expect
+    .poll(() => programVideo.evaluate((element: HTMLVideoElement) => element.currentTime))
+    .toBeGreaterThan(0.2);
+});

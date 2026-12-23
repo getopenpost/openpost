@@ -114,7 +114,7 @@ func mcpMediaLibraryTool() mcpOperationDefinition {
 	fields["offset"] = map[string]any{"type": "integer", "minimum": 0}
 	fields["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
 	return editorAgentTool("media_library", "Project media library",
-		"List all imported source media in the connected Video Project, including assets not yet on the timeline. Returns stable media IDs, metadata, preparation state, and active-sequence usage in bounded pages.",
+		"List all imported source media in the connected Video Project, including assets not yet on the timeline. Returns stable media IDs, metadata, preparation state, and active-sequence usage in bounded pages. Files in the user's connected folder that are not imported yet are listed by the video_edit command media.listFolder.",
 		mcpOperationQuery, fields)
 }
 
@@ -462,7 +462,7 @@ func mcpVideoEditTool() mcpOperationDefinition {
 	fields := editorAgentEditFields(nil, 50)
 	fields["actions"].(map[string]any)["items"] = videoAgentBatchAction()
 	return editorAgentTool("video_edit", "Edit video in the open browser",
-		"Apply up to 50 edits to the open Video Editor atomically, as one history entry. Each action runs an editor command, {kind: \"captions.style\", args: {...}} (list commands and their argument schemas with editor_reference kind command), or an original action kind with target_id and value (kind action). Later actions use earlier results through \"$1.id\", \"$2.itemIds[0]\" or a ref name. Name items by their exact stable IDs; commands never fall back to the user's selection. expected_revision is optional and rejects the batch when someone edited since you looked. The receipt lists the result of every action and every changed id.",
+		"Apply up to 50 edits to the open Video Editor atomically, as one history entry. Each action runs an editor command, {kind: \"captions.style\", args: {...}} (list commands and their argument schemas with editor_reference kind command), or an original action kind with target_id and value (kind action). Commands also list, sort and import files in the video folder the user connected (editor_reference query \"folder\"). Later actions use earlier results through \"$1.id\", \"$2.itemIds[0]\" or a ref name. Name items by their exact stable IDs; commands never fall back to the user's selection. expected_revision is optional and rejects the batch when someone edited since you looked. The receipt lists the result of every action and every changed id.",
 		mcpOperationExecute, fields, "actions")
 }
 

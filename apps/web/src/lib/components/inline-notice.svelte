@@ -58,6 +58,7 @@
 	data-slot="inline-notice"
 	class={cn(
 		'flex items-center gap-3 rounded-md border text-sm',
+		actions && 'flex-wrap',
 		onDismiss && !actions && '@container/notice flex-wrap',
 		size === 'compact' ? 'gap-2 px-2.5 py-1.5 text-xs' : 'px-3 py-2.5',
 		toneClass,
@@ -67,7 +68,13 @@
 	aria-live={tone === 'error' ? 'assertive' : 'polite'}
 	aria-label={label}
 >
-	<div class="flex min-w-0 flex-1 items-start gap-3 @max-[13rem]/notice:contents">
+	<div
+		class={[
+			'flex min-w-0 flex-1 items-start gap-3 @max-[13rem]/notice:contents',
+			// Buttons drop to their own line before they squeeze the words.
+			actions && (size === 'compact' ? 'basis-40' : 'basis-56')
+		]}
+	>
 		<ProtectedIcon icon={protectedIcon} class="mt-0.5 size-4 shrink-0" />
 		<div
 			class="min-w-0 flex-1 leading-5 wrap-anywhere @max-[13rem]/notice:order-last @max-[13rem]/notice:basis-full"
@@ -77,7 +84,9 @@
 		</div>
 	</div>
 	{#if actions}
-		<div class="flex shrink-0 flex-wrap items-center gap-2">{@render actions()}</div>
+		<div class="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+			{@render actions()}
+		</div>
 	{/if}
 	{#if onDismiss}
 		<Button

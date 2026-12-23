@@ -1,6 +1,7 @@
 import type { components } from '@openpost/api-contract';
 import { openPostQueryKeys, scratchpadKey, type ScratchpadItem } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
+import { apiProblem } from '#lib/errors.ts';
 import { notesQuery } from '#lib/query/scratchpad.ts';
 import { uploadMediaFile } from '#lib/media-upload-client.ts';
 import { splitCapture } from './plan.ts';
@@ -60,7 +61,7 @@ async function change<T>(
 	if (result.error || !result.response.ok) {
 		if (result.response.status === 409)
 			await queryClient.invalidateQueries({ queryKey: scratchpadKey(workspaceId) });
-		throw result.error ?? new Error(m.scratchpad_failed());
+		throw apiProblem(result);
 	}
 	const invalidate = [
 		{ queryKey: scratchpadKey(workspaceId) },
@@ -83,6 +84,13 @@ export async function saveNote(body: Input, id?: string) {
 	);
 	if (!item) throw new Error(m.scratchpad_failed());
 	return item;
+}
+/** The note as it is saved right now, past anything this tab still remembers. */
+export async function savedNote(workspaceId: string, id: string) {
+	const notes = await queryClient.fetchQuery({ ...notesQuery(workspaceId), staleTime: 0 });
+	const note = notes.find((candidate) => candidate.id === id);
+	if (!note) throw new Error(m.scratchpad_failed());
+	return note;
 }
 export function referenceSaver() {
 	return createReferenceSaver(saveNote, async (workspaceId, id) => {

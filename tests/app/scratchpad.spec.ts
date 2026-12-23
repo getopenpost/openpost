@@ -515,7 +515,7 @@ test("opening a linked post waits for edits to save and stays on a failed save",
   await draft.fill("Keep my new text");
   await link.click();
   await expect(draft).toHaveValue("Keep my new text");
-  await expect(page.getByRole("button", { name: "Discard local edits" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use the other version" })).toBeVisible();
   await page.unroute(url);
   await link.click();
   await expect(page).toHaveURL(/\/(publications|calendar)/);
@@ -526,6 +526,55 @@ test("opening a linked post waits for edits to save and stays on a failed save",
       ).json()
     ).items,
   ).toContainEqual(expect.objectContaining({ id: open.id, draft_text: "Keep my new text" }));
+});
+
+test("a note changed on another device keeps whichever version you choose", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `two-devices-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Studio");
+  const headers = { Authorization: "Bearer " + auth.token };
+  const created = await request.post("/api/v1/scratchpad", {
+    headers,
+    data: { workspace_id: workspace.id, text: "Kiln notes", draft_text: "Kiln notes" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const note = await created.json();
+  const saved = async () => {
+    const list = await request.get("/api/v1/scratchpad?workspace_id=" + workspace.id, { headers });
+    return (await list.json()).items.find((item: { id: string }) => item.id === note.id);
+  };
+  const writeElsewhere = async (text: string) => {
+    const response = await request.put("/api/v1/scratchpad/" + note.id, {
+      headers,
+      data: {
+        workspace_id: workspace.id,
+        text: "Kiln notes",
+        draft_text: text,
+        expected_revision: (await saved()).revision,
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+  };
+  await authenticatePage(page, auth.token);
+  await page.goto("/ideas");
+  await page.getByRole("button", { name: "Write post", exact: true }).click();
+  const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
+  await expect(draft).toHaveValue("Kiln notes");
+
+  await writeElsewhere("From my phone");
+  await draft.fill("From my desk");
+  await page.getByRole("button", { name: "Keep mine" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect((await saved()).draft_text).toBe("From my desk");
+
+  await writeElsewhere("From my phone again");
+  await draft.fill("Never mind this one");
+  await page.getByRole("button", { name: "Use the other version" }).click();
+  await page.getByRole("button", { name: "Write post", exact: true }).click();
+  await expect(draft).toHaveValue("From my phone again");
+  expect((await saved()).draft_text).toBe("From my phone again");
 });
 
 test("saving a draft locks suggested edits until the handoff finishes", async ({

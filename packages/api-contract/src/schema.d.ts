@@ -14066,6 +14066,15 @@ export interface components {
             operation?: string;
             target_id?: string;
         };
+        NotificationDestination: {
+            account?: string;
+            /** @description What fixes it, such as retry, edit or reconnect */
+            action?: string;
+            platform: string;
+            reason?: string;
+            /** @enum {string} */
+            status: "published" | "failed";
+        };
         NotificationPage: {
             /**
              * Format: uri
@@ -14077,6 +14086,24 @@ export interface components {
             next_cursor?: string;
             /** Format: int64 */
             unread_count: number;
+        };
+        NotificationSubject: {
+            /** @description Username of the connected account */
+            account?: string;
+            destinations?: components["schemas"]["NotificationDestination"][] | null;
+            /** @description The first words the person, or for a failed message the sender, wrote */
+            excerpt?: string;
+            /** @description comment, mention, review or message */
+            kind?: string;
+            person?: string;
+            person_avatar_url?: string;
+            platform?: string;
+            post_id?: string;
+            /** @description The post's first attachment */
+            post_media_id?: string;
+            post_status?: string;
+            /** @description The first words of the post */
+            post_text?: string;
         };
         OIDCAuthenticatedStartInputBody: {
             /**
@@ -19694,6 +19721,7 @@ export interface components {
             payload_json: string;
             /** Format: date-time */
             read_at?: string;
+            subject?: components["schemas"]["NotificationSubject"];
             title: string;
             type: string;
             user_id: string;

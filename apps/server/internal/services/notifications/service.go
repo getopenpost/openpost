@@ -837,7 +837,7 @@ func (s *Service) handleImmediateEmail(ctx context.Context, job emailDeliveryJob
 	}
 	actionURL := ""
 	if job.Href != "" && s.publicURL != "" {
-		actionURL = s.publicURL + job.Href
+		actionURL = s.publicURL + currentHref(job.Href)
 	}
 	preferencesURL := ""
 	if job.Classification != EmailClassificationRequired && s.publicURL != "" {
@@ -1025,7 +1025,7 @@ func renderDailyDigestBody(items []models.UserNotificationDigestItem, total int,
 		}
 		// Stored hrefs are validated local paths; keep each link on its item's line.
 		if href := strings.TrimSpace(item.Href); href != "" && publicURL != "" && isSafeLocalNotificationHref(href) {
-			line += " " + publicURL + href
+			line += " " + publicURL + currentHref(href)
 		}
 		if index > 0 {
 			line = "\n" + line
@@ -1107,13 +1107,16 @@ func (s *Service) List(ctx context.Context, userID, workspaceID, credentialWorks
 		return NotificationPage{}, err
 	}
 	for index := range items {
-		items[index].Actions = notificationActions(items[index].PayloadJSON)
+		restoreLinks(&items[index])
 	}
 	page := NotificationPage{Items: items}
 	if len(page.Items) > limit {
 		last := page.Items[limit-1]
 		page.NextCursor = last.CreatedAt.UTC().Format(time.RFC3339Nano) + "|" + last.ID
 		page.Items = page.Items[:limit]
+	}
+	if err := s.attachSubjects(ctx, userID, workspaceID, page.Items); err != nil {
+		return NotificationPage{}, err
 	}
 	unreadQuery := s.db.NewSelect().Model((*models.UserNotification)(nil)).
 		Where("user_id = ? AND read_at IS NULL", userID)

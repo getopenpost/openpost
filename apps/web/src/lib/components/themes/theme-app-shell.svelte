@@ -108,5 +108,11 @@
 </script>
 
 {#if active && ThemeApplicationBoundary}
-	<ThemeApplicationBoundary {active} scheme={effectiveScheme} {theme} />
+	<ThemeApplicationBoundary
+		{active}
+		scheme={effectiveScheme}
+		{theme}
+		workspaceId={authState.isAuthenticated && resolved.data ? workspaceID : ''}
+		pending={authState.isAuthenticated && resolved.isPending}
+	/>
 {/if}

@@ -3,16 +3,28 @@
 	import { WebThemeRuntime } from '@openpost/ui/themes/runtime';
 	import type { ThemeScheme, WebResolvedTheme } from '@openpost/ui/themes/contracts';
 	import { resolveDefaultTheme } from '@openpost/ui/themes/default-theme';
+	import {
+		forgetStartTheme,
+		releaseStartTheme,
+		rememberStartTheme,
+		startThemeShown
+	} from '#lib/themes/start-theme.ts';
 
 	let {
 		active,
 		scheme,
 		theme,
+		workspaceId = '',
+		pending = false,
 		runtime = new WebThemeRuntime()
 	}: {
 		active: boolean;
 		scheme: ThemeScheme;
 		theme: WebResolvedTheme | null;
+		/** The workspace the theme belongs to, or empty on public pages. */
+		workspaceId?: string;
+		/** The workspace's theme is still on its way. */
+		pending?: boolean;
 		runtime?: WebThemeRuntime;
 	} = $props();
 
@@ -21,9 +33,18 @@
 		const root = globalThis.document.documentElement;
 		if (!active) {
 			runtime.clear(root);
+			releaseStartTheme();
+			forgetStartTheme();
 			return;
 		}
-		void runtime.apply(theme ?? unavailableTheme(scheme), root);
+		// The first frame already wears this workspace's theme. Wait for the real one.
+		if (!theme && pending && startThemeShown()) return;
+		const workspace = theme && workspaceId;
+		void runtime.apply(theme ?? unavailableTheme(scheme), root).then((applied) => {
+			if (!applied) return;
+			releaseStartTheme();
+			if (workspace) rememberStartTheme(root, workspace, theme.scheme);
+		});
 	});
 
 	onDestroy(() => {

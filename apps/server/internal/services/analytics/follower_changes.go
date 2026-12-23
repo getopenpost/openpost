@@ -1,6 +1,26 @@
 package analytics
 
-import "time"
+import (
+	"context"
+	"time"
+)
+
+// followerPeriods are the readings of a range and of the one before it, which
+// starts a day early so its first change is known.
+type followerPeriods struct {
+	current, earlier map[string][]SeriesPoint
+	previousStart    time.Time
+}
+
+func (s *Service) loadFollowerPeriods(ctx context.Context, workspaceID string, start, end time.Time, location *time.Location) (followerPeriods, error) {
+	current, err := s.loadFollowerHistory(ctx, workspaceID, start, end, location)
+	if err != nil {
+		return followerPeriods{}, err
+	}
+	previousStart := start.Add(-end.Sub(start))
+	earlier, err := s.loadFollowerHistory(ctx, workspaceID, previousStart.AddDate(0, 0, -1), start, location)
+	return followerPeriods{current: current, earlier: earlier, previousStart: previousStart}, err
+}
 
 // followerBaselines picks each account's last reading before the range. Only a
 // reading from the day before, or from earlier on the first day, counts: an

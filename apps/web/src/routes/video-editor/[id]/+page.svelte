@@ -74,6 +74,7 @@
 
 	const projectId = $derived(page.params.id ?? '');
 	const cloudStorage = $derived(page.url.searchParams.get('storage') === 'cloud');
+	const requestedWorkspace = $derived(page.url.searchParams.get('workspace'));
 	const displayedProject = $derived(
 		!editorSession.loading && !editorSession.loadError && editorSession.project?.id === projectId
 			? editorSession.project
@@ -267,10 +268,12 @@
 		voiceoverRecorder.reconcileProject(projectId, shell.imports.projectAssetImporter);
 		const workspaceId = cloudStorage ? (workspaceCtx.currentWorkspace?.id ?? '') : '';
 		if (!projectId || (cloudStorage ? !workspaceId : gate.state !== 'ready')) return;
-		const requestedWorkspace = page.url.searchParams.get('workspace');
+		// Read the value, not the URL: closing a dialog on a phone replaces the URL object,
+		// and loading the project again would stop a running export.
+		const openEdit = requestedWorkspace === 'edit';
 		untrack(() => {
 			editorSelection.clear();
-			if (requestedWorkspace === 'edit') shell.changeWorkspace('edit');
+			if (openEdit) shell.changeWorkspace('edit');
 			void editorSession.load(projectId, workspaceId);
 		});
 		return () => {

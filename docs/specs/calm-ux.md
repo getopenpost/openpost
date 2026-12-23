@@ -26,6 +26,7 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 
 - `PageContainer`: title equals the navigation label. `description` only when it reports state. Default to none.
 - One tab idiom: underline `Tabs` for peer views, or `PageTabs` when each tab is a route. Both share the theme recipe and sit on their own full-width row. Use a segmented view switch only for two or three representations of the same data, such as List and Calendar. Tabs never clip; phones scroll them or use a select.
+- Pick a surface from the task, using the table in [Overlays](#overlays).
 - Dialogs show the thing they are about. When a dialog makes, joins, sends or spreads something, `Dialog.Stage` draws it above the title and redraws it as the form changes: the line to a network, the route of a short link, the days a batch lands on. The drawing repeats what the form says, never adds a fact, and leaves on short screens. A dialog with one answer uses `HeadlineInput` instead of a labelled field. Skip both when there is nothing to show; a plain dialog is better than a decorative one.
 - Destructive questions carry a `RemoveMark`: `trash` for deletions, `stop` for access and settings.
 - `SettingSwitch` for a setting that is on or off, with the words first and the switch at the end of the row. `Checkbox` for picking items and for agreeing to something.
@@ -43,6 +44,21 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
   - Glyphs that are the only place a fact appears: an account avatar with no name beside it, a relative time's full date, a warning or caveat icon.
   - Disabled controls: why, in a few words. Wrap a disabled button so the tooltip still opens. Show nothing while the control is enabled, and nothing that only says there is nothing to undo.
   - No tooltip on common icons (settings, preview, refresh, undo and redo, play and transport, zoom, fullscreen, mute, add, upload, download, copy, duplicate, delete, archive, reset, visibility, lock, alignment, shapes, panel collapse, close, more actions, search, edit, favorite, drag handles), on anything with a visible label (buttons, rows, cards, tiles, tabs, headings, inputs), on unread dots and other states a list already shows, on direct-manipulation handles, or as a second copy of visible text. Never hold information a task needs (touch users cannot hover; use `HintButton` in editor panels for that), and never put actions in a tooltip.
+
+## Overlays
+
+| Surface                | Use it for                                                                      | Limit                                          |
+| ---------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `Popover`              | One or two fields that belong to the control that opened them                   | Never a footer full of buttons                 |
+| `Dialog`               | One question, or up to about three fields: confirm, rename, connect             | About 480px tall at 1440x900                   |
+| `Dialog` `size="wide"` | A task with a preview or picker beside its controls                             | Two columns, 640px tall                        |
+| `Panel`                | Creating or editing one thing from a list, or any form with four or more fields | Full height; the page behind it stays readable |
+| `Sheet`                | A pane that is part of the screen: editor tools, filters, a list's own drill-in | Not for forms with a save button               |
+| Page                   | Anything with its own navigation, or where people spend minutes                 |                                                |
+
+A dialog never scrolls at 1440x900. Hide optional fields until someone asks for them, move the form to a `Panel`, or cut fields. `DialogContent` stops at 40rem. It stays centred while it loads and keeps its top edge still once someone is using it.
+
+`Panel` is a card at the inline end on desktop and a drawer that can be dragged away on phones. `Panel.Header` takes `title`, `description` and `actions`; `Panel.Body` scrolls; `Panel.Footer` stays in view, above the on-screen keyboard. Give a form inside it `class="contents"`. `onBeforeClose` on `Panel.Root` runs for Escape, an outside press, a drag and `Panel.Close`; return false, or the promise from `confirmDiscard`, to protect unsaved edits. Setting `open` after a save does not ask. Mark a custom drag surface inside the panel with `data-panel-no-drag`. The link editor (`tracked-links/link-editor.svelte`) is the reference.
 
 ## Navigation
 

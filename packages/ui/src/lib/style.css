@@ -178,6 +178,31 @@ svg[data-mirror-rtl]:dir(rtl) {
     overflow-wrap: anywhere;
   }
 
+  /* A section that opens inside a dialog or panel pushes what follows instead of replacing it. */
+  @supports (interpolate-size: allow-keywords) {
+    @media (prefers-reduced-motion: no-preference) {
+      :is([data-slot="dialog-content"], [data-slot="panel-content"]) details {
+        interpolate-size: allow-keywords;
+      }
+
+      :is([data-slot="dialog-content"], [data-slot="panel-content"]) details::details-content {
+        block-size: 0;
+        overflow-y: clip;
+        transition:
+          block-size var(--theme-motion-entry-duration) var(--theme-motion-entry-easing),
+          content-visibility var(--theme-motion-entry-duration) allow-discrete;
+      }
+
+      /* The extra edge keeps the focus ring of a last field from being clipped. */
+      :is([data-slot="dialog-content"], [data-slot="panel-content"])
+        details[open]::details-content {
+        block-size: auto;
+        margin-block-end: -0.25rem;
+        padding-block-end: 0.25rem;
+      }
+    }
+  }
+
   [data-theme-type="display"] {
     font-family: var(--theme-type-display-family);
     font-size: var(--theme-type-display-size);
@@ -676,6 +701,7 @@ svg[data-mirror-rtl]:dir(rtl) {
     :is(
       [data-theme-container-surface],
       [data-slot="dialog-content"],
+      [data-slot="panel-content"],
       [data-slot="popover-content"]
     ) {
     border: var(--theme-border-width) var(--theme-border-style) var(--border);
@@ -760,21 +786,21 @@ svg[data-mirror-rtl]:dir(rtl) {
     color: var(--foreground);
   }
 
-  [data-theme-dialog="flat"] [data-slot="dialog-content"],
+  [data-theme-dialog="flat"] :is([data-slot="dialog-content"], [data-slot="panel-content"]),
   [data-theme-popover="flat"] [data-slot="popover-content"],
   [data-theme-toast="flat"] [data-sonner-toast] {
     border-color: transparent;
     box-shadow: none;
   }
 
-  [data-theme-dialog="outlined"] [data-slot="dialog-content"],
+  [data-theme-dialog="outlined"] :is([data-slot="dialog-content"], [data-slot="panel-content"]),
   [data-theme-popover="outlined"] [data-slot="popover-content"],
   [data-theme-toast="outlined"] [data-sonner-toast] {
     border: var(--theme-border-width) var(--theme-border-style) var(--border);
     box-shadow: none;
   }
 
-  [data-theme-dialog="elevated"] [data-slot="dialog-content"] {
+  [data-theme-dialog="elevated"] :is([data-slot="dialog-content"], [data-slot="panel-content"]) {
     box-shadow: var(--theme-shadow-dialog);
   }
 

@@ -62,12 +62,17 @@ export class UnsavedChangesContext {
 	/**
 	 * Ask the user whether to drop unsaved changes. Resolves true when there is
 	 * nothing to lose or the user chose to discard; registered discard handlers
-	 * run before it resolves. Blocking work always resolves false.
+	 * run before it resolves. Blocking work always resolves false. Pass a key when
+	 * only that source is being closed, such as a panel over a page with its own edits.
 	 */
-	confirmDiscard(context: 'navigation' | 'workspace-switch' = 'navigation'): Promise<boolean> {
-		const sources = [...this.sources.values()].filter(
-			(source) => context !== 'workspace-switch' || source.guardWorkspaceSwitch
-		);
+	confirmDiscard(
+		context: 'navigation' | 'workspace-switch' = 'navigation',
+		key?: string
+	): Promise<boolean> {
+		const sources = [...this.sources]
+			.filter(([name]) => key === undefined || name === key)
+			.map(([, source]) => source)
+			.filter((source) => context !== 'workspace-switch' || source.guardWorkspaceSwitch);
 		if (sources.length === 0) return Promise.resolve(true);
 		this.pending?.resolve(false);
 		const blockingSource = sources.find((source) => !source.discardable);

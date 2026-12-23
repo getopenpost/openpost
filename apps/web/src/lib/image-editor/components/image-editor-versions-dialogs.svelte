@@ -334,7 +334,7 @@
 </script>
 
 <Dialog.Root open={historyOpen} onOpenChange={setHistoryDialogOpen}>
-	<Dialog.Content class="max-h-[90dvh] overflow-hidden sm:max-w-4xl">
+	<Dialog.Content class="max-h-[90dvh] overflow-hidden sm:max-h-[90dvh] sm:max-w-4xl">
 		<Dialog.Header>
 			<Dialog.Title>{m.common_version_history()}</Dialog.Title>
 		</Dialog.Header>

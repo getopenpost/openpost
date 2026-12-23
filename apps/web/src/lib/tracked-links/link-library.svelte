@@ -28,7 +28,7 @@
 	import { domainChoices, formatClicks, linkStateLabel, shortLabel } from './format.ts';
 	import { changeLinkStatus, copyShortLink, linkMenuEntries } from './link-actions.ts';
 	import LinkDomainsDialog from './link-domains-dialog.svelte';
-	import LinkEditorDialog from './link-editor-dialog.svelte';
+	import LinkEditor from './link-editor.svelte';
 	import LinkImportDialog from './link-import-dialog.svelte';
 	import LinkQRDialog from './link-qr-dialog.svelte';
 	import LinksNavigation from './links-navigation.svelte';
@@ -425,7 +425,7 @@
 </PageContainer>
 
 {#if library}
-	<LinkEditorDialog
+	<LinkEditor
 		bind:open={editorOpen}
 		{workspaceId}
 		{library}

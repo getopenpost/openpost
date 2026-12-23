@@ -82,6 +82,40 @@ it('centres a sheet as a card on a tablet', async () => {
 	expect(Math.round(box.top)).toBe(Math.round(1024 - box.bottom));
 });
 
+it('stays centred while content loads, then grows downwards once it is in use', async () => {
+	await page.viewport(1440, 900);
+	const view = await render(Placement, { rows: 1 });
+	await view.rerender({ rows: 2 });
+	await expect
+		.poll(async () => {
+			const box = await placedBox();
+			return Math.abs(box.top - (900 - box.bottom));
+		})
+		.toBeLessThanOrEqual(1);
+	const small = await placedBox();
+
+	document
+		.querySelector('[data-testid="placed-dialog"]')!
+		.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+	await view.rerender({ rows: 6 });
+	await expect.poll(async () => (await placedBox()).height).toBeCloseTo(small.height + 160, 0);
+	await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+	expect((await placedBox()).top).toBeCloseTo(small.top, 0);
+
+	await view.rerender({ rows: 40 });
+	await expect.poll(async () => (await placedBox()).bottom).toBeCloseTo(900 - 16, 0);
+	expect((await placedBox()).height).toBeCloseTo(640, 0);
+});
+
+it('gives a wide task room without touching the window edges', async () => {
+	await page.viewport(1440, 900);
+	const view = await render(Placement, { size: 'wide' });
+	expect((await placedBox()).width).toBe(896);
+	await page.viewport(800, 900);
+	await expect.poll(async () => (await placedBox()).width).toBe(768);
+	view.unmount();
+});
+
 it('allows an outside focus choice while a nontrapping dialog opens', async () => {
 	const outside = document.createElement('button');
 	outside.textContent = 'Continue outside';

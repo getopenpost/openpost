@@ -1,5 +1,6 @@
 import type { components } from '#lib/api/types.js';
 import type { CommandPaletteItem } from './palette-store.svelte';
+import { normalize } from './palette-score';
 
 export type PalettePost = Pick<
 	components['schemas']['PublicationResponse'],
@@ -30,15 +31,16 @@ export function postLabel(post: PalettePost, untitled: string, limit = postLabel
 	return line.length > limit ? `${line.slice(0, limit).trimEnd()}…` : line;
 }
 
-/** True when the post's text, any thread segment or its title contains the search text. */
+/** True when the post contains every word of the search, in any order, as the server matches it. */
 export function postMatchesSearch(post: PalettePost, search: string): boolean {
-	const needle = search.trim().toLocaleLowerCase();
-	if (!needle) return true;
-	return [
-		post.source_text,
-		post.title,
-		...(post.segments ?? []).map((segment) => segment.body)
-	].some((text) => text?.toLocaleLowerCase().includes(needle));
+	const text = normalize(
+		[post.source_text, post.title, ...(post.segments ?? []).map((segment) => segment.body)].join(
+			' '
+		)
+	);
+	return normalize(search)
+		.split(/\s+/)
+		.every((word) => text.includes(word));
 }
 
 export interface PostItemOptions {

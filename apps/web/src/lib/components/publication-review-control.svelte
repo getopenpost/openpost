@@ -6,7 +6,8 @@
 		publicationReviewKeys,
 		workspaceTeamQueryOptions,
 		workspaceAccountsQueryOptions,
-		type Publication
+		type Publication,
+		type PublicationReview
 	} from '@openpost/query-catalog';
 	import { publicationReviewQueryAPI } from '#lib/query/publication-reviews.ts';
 	import Disclosure from '#lib/components/disclosure.svelte';
@@ -18,6 +19,10 @@
 		queryMutationSessionIsCurrent
 	} from '#lib/query/authorization-boundary.ts';
 	import { client } from '#lib/api/client.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { writeClipboardText } from '#lib/clipboard.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { showToast } from '#lib/toast.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
@@ -49,7 +54,7 @@
 		error = $state(''),
 		reviewerId = $state(''),
 		note = $state(''),
-		feedback = $state('');
+		sendingAgain = $state(false);
 	let post = $state.raw<Publication>();
 	const team = createQuery(() => workspaceTeamQueryOptions(workspaceSettingsQueryAPI, workspaceId));
 	const accounts = createQuery(() => ({
@@ -84,6 +89,44 @@
 			latest.reviewer_id === $auth.user?.id &&
 			post?.review_state === 'pending'
 	);
+	const earlier = $derived((reviews.data ?? []).slice(1));
+	const reviewPath = $derived(
+		resolveAppPath(`/review?workspace_id=${encodeURIComponent(workspaceId)}`)
+	);
+	const canSend = $derived(
+		canEdit &&
+			Boolean(workspaceCtx.currentWorkspace?.client_reviews_enabled) &&
+			post?.status === 'draft'
+	);
+	// An answer that still stands needs no new request, so the form waits to be asked for.
+	const settled = $derived(post?.review_state === 'pending' || post?.review_state === 'approved');
+	const showForm = $derived(canSend && (!settled || sendingAgain));
+	const reviewer = $derived(clients.find((member) => member.user_id === reviewerId));
+	const when = $derived(
+		new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'medium', timeStyle: 'short' })
+	);
+	/** An open request carries a zero `decided_at`, so the decision says which date is real. */
+	function answeredAt(review: PublicationReview) {
+		const date = review.decision && review.decided_at ? review.decided_at : review.created_at;
+		return when.format(new Date(date));
+	}
+	function clientName(id: string) {
+		if (id === $auth.user?.id && $auth.user.display_name) return $auth.user.display_name;
+		const member = (team.data?.members ?? []).find((item) => item.user_id === id);
+		return member?.display_name || member?.email || m.review_client_fallback();
+	}
+	function headline(review: PublicationReview, state: string) {
+		const name = clientName(review.reviewer_id);
+		if (state === 'approved') return m.review_who_approved({ name });
+		if (state === 'changes_requested') return m.review_who_asked({ name });
+		if (state === 'needs_review') return m.review_who_outdated({ name });
+		return m.review_who_pending({ name });
+	}
+	function nextStep(state: string) {
+		if (state === 'pending') return m.review_next_pending();
+		if (state === 'approved' && post?.status === 'draft') return m.review_next_approved();
+		return state === 'needs_review' && canSend ? m.review_next_outdated() : '';
+	}
 	let destroyed = false;
 	onDestroy(() => {
 		destroyed = true;
@@ -102,6 +145,7 @@
 		const current = scope();
 		busy = true;
 		error = '';
+		sendingAgain = false;
 		open = true;
 		try {
 			const next = prepare
@@ -138,30 +182,22 @@
 			});
 			if (result.error) throw new Error(result.error.detail || m.review_failed());
 			await reconcile(target.id, current);
+			if (current()) {
+				note = '';
+				sendingAgain = false;
+			}
 		} catch (cause) {
 			if (current()) error = cause instanceof Error ? cause.message : m.review_failed();
 		} finally {
 			if (current()) busy = false;
 		}
 	}
-	async function decide(decision: 'approved' | 'changes_requested') {
-		if (!post || !latest || !canDecide || busy) return;
-		const target = post,
-			request = latest,
-			current = scope();
-		busy = true;
-		error = '';
+	async function copyLink() {
 		try {
-			const result = await client.PUT('/publications/{id}/reviews/{review_id}', {
-				params: { path: { id: target.id, review_id: request.id } },
-				body: { expected_epoch: request.epoch, decision, feedback }
-			});
-			if (result.error) throw new Error(result.error.detail || m.review_failed());
-			await reconcile(target.id, current);
-		} catch (cause) {
-			if (current()) error = cause instanceof Error ? cause.message : m.review_failed();
-		} finally {
-			if (current()) busy = false;
+			await writeClipboardText(new URL(reviewPath, window.location.origin).href);
+			showToast(m.publication_link_copied(), 'success');
+		} catch {
+			error = m.review_copy_failed();
 		}
 	}
 	$effect(() => {
@@ -186,96 +222,142 @@
 	>
 {/if}
 <Dialog.Root bind:open>
-	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-2xl">
-		<Dialog.Header
-			><Dialog.Title>{m.common_client_review()}</Dialog.Title><Dialog.Description
-				>{m.review_description()}</Dialog.Description
-			></Dialog.Header
-		>
-		<div class="min-h-0 space-y-5 overflow-y-auto">
-			{#if error || reviews.error}<InlineNotice
-					tone="error"
-					message={error || m.review_failed()}
-				/><Button
-					variant="outline"
-					onclick={() => {
-						void show();
-						void reviews.refetch();
+	<Dialog.Content class="flex flex-col gap-5 overflow-y-auto sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>{m.common_client_review()}</Dialog.Title>
+			{#if showForm}
+				<Dialog.Description>{m.review_inbox_description()}</Dialog.Description>
+			{/if}
+		</Dialog.Header>
+		{#if error || reviews.error}
+			<InlineNotice tone="error" message={error || m.review_failed()}>
+				{#snippet actions()}
+					<Button
+						variant="ghost"
+						size="sm"
+						onclick={() => {
+							void show();
+							void reviews.refetch();
+						}}
+						disabled={busy}>{m.common_retry()}</Button
+					>
+				{/snippet}
+			</InlineNotice>
+		{/if}
+		{#if !post || (reviews.isPending && post.review_state)}
+			{#if !error}<p role="status" class="text-sm text-muted-foreground">
+					{m.common_loading()}
+				</p>{/if}
+		{:else}
+			{#if latest && post.review_state}
+				{@const next = nextStep(post.review_state)}
+				<div class="grid gap-3">
+					<div class="grid gap-0.5" role="status">
+						<p class="font-medium wrap-anywhere">{headline(latest, post.review_state)}</p>
+						<p class="text-xs text-muted-foreground">
+							{answeredAt(latest)}
+						</p>
+					</div>
+					{#if latest.feedback && post.review_state !== 'pending'}
+						<blockquote
+							dir="auto"
+							class="max-h-40 overflow-y-auto border-s-2 border-primary ps-3 text-sm wrap-anywhere whitespace-pre-wrap"
+						>
+							{latest.feedback}
+						</blockquote>
+					{/if}
+					{#if next}<p class="text-sm text-muted-foreground">{next}</p>{/if}
+				</div>
+			{/if}
+			{#if showForm}
+				<form
+					class="grid gap-4"
+					onsubmit={(event) => {
+						event.preventDefault();
+						void send();
 					}}
-					disabled={busy}>{m.common_retry()}</Button
-				>{/if}
-			{#if busy && !post}<p role="status">{m.common_loading()}</p>{/if}
-			{#if post}
-				{#if post.review_state}<p class="font-medium" role="status">
-						{stateLabel(post.review_state)}
-					</p>{/if}
-				{#if latest}
-					{#if latest.note}<p class="text-sm whitespace-pre-wrap">{latest.note}</p>{/if}
-					{#if latest.feedback}<p class="text-sm whitespace-pre-wrap">{latest.feedback}</p>{/if}
-				{/if}
-				{#if canDecide}
-					<PublicationReviewPreview publication={latest!.snapshot} accounts={accounts.data ?? []} />
-					<label class="grid gap-2 text-sm"
-						>{m.review_feedback()}<Textarea
-							bind:value={feedback}
+				>
+					{#if clients.length === 1 && reviewer}
+						<div class="grid min-w-0 text-sm">
+							{#if reviewer.display_name}<bdi class="font-medium wrap-anywhere"
+									>{reviewer.display_name}</bdi
+								>{/if}
+							<bdi class="wrap-anywhere text-muted-foreground">{reviewer.email}</bdi>
+						</div>
+					{:else if clients.length}
+						<AppSelect
+							value={reviewerId}
+							options={clients.map((member) => ({
+								value: member.user_id,
+								label: member.display_name
+									? `${member.display_name} · ${member.email}`
+									: member.email
+							}))}
+							onValueChange={(value) => (reviewerId = value)}
+							ariaLabel={m.review_client()}
+							placeholder={m.review_client()}
+							disabled={busy}
+						/>
+					{:else if !team.isPending}
+						<p class="text-sm">{m.review_batch_no_clients()}</p>
+					{/if}
+					<label class="grid gap-1.5 text-sm font-medium">
+						{m.review_note()}
+						<Textarea
+							bind:value={note}
+							class="max-h-40 font-normal"
+							dir="auto"
+							placeholder={m.common_optional()}
 							maxlength={4000}
 							disabled={busy}
-						/></label
-					>
-					<div class="flex flex-wrap gap-2">
-						<Button
-							onclick={() => void decide('approved')}
-							disabled={busy || accounts.isPending || Boolean(accounts.error)}
-							>{m.review_approve()}</Button
-						><Button
-							variant="outline"
-							onclick={() => void decide('changes_requested')}
-							disabled={busy || !feedback.trim()}>{m.review_request_changes()}</Button
-						>
-					</div>
-				{:else if canEdit && workspaceCtx.currentWorkspace?.client_reviews_enabled && post.status === 'draft'}
-					<AppSelect
-						value={reviewerId}
-						options={clients.map((member) => ({ value: member.user_id, label: member.email }))}
-						onValueChange={(value) => (reviewerId = value)}
-						ariaLabel={m.review_client()}
-						placeholder={m.review_client()}
-						disabled={busy}
-					/>
-					<label class="grid gap-2 text-sm"
-						>{m.review_note()}<Textarea bind:value={note} maxlength={4000} disabled={busy} /></label
-					>
-					<PublicationReviewPreview publication={post} accounts={accounts.data ?? []} />
-					<Button onclick={() => void send()} disabled={busy || !reviewerId}
-						>{m.review_send()}</Button
-					>
-				{:else if canEdit && post.status === 'scheduled'}<p class="text-sm">
-						{m.review_cancel_schedule()}
-					</p>{/if}
-				{#if (reviews.data?.length ?? 0) > 0}<Disclosure summary={m.review_history()}>
-						<div class="mt-3 grid gap-4">
-							{#each reviews.data ?? [] as review (review.id)}<article
-									class="space-y-2 border-t pt-3"
-								>
-									<p class="text-sm">
-										{new Date(review.created_at).toLocaleString()} · {review.decision
-											? stateLabel(review.decision)
-											: m.review_pending()}
-									</p>
-									{#if !review.current}<p class="text-xs text-muted-foreground">
-											{m.review_previous_version()}
-										</p>{/if}
-									<p class="text-sm whitespace-pre-wrap">{review.feedback || review.note}</p>
-									<Disclosure summary={m.review_submitted_version()}>
-										<PublicationReviewPreview
-											publication={review.snapshot}
-											accounts={accounts.data ?? []}
-										/>
-									</Disclosure>
-								</article>{/each}
-						</div>
-					</Disclosure>{/if}
+						/>
+					</label>
+					<Dialog.Footer>
+						<Button type="submit" disabled={busy || !reviewer}>{m.review_send()}</Button>
+					</Dialog.Footer>
+				</form>
+			{:else if canEdit && post.status === 'scheduled'}
+				<p class="text-sm text-muted-foreground">{m.review_cancel_schedule()}</p>
 			{/if}
-		</div>
+			{#if !showForm && (canDecide || (canSend && settled))}
+				<Dialog.Footer>
+					{#if canDecide}
+						<Button href={reviewPath}>{m.review_answer_now()}</Button>
+					{:else}
+						<Button variant="ghost" onclick={() => (sendingAgain = true)} disabled={busy}
+							>{m.review_send_again()}</Button
+						>
+						{#if post.review_state === 'pending'}
+							<Button onclick={() => void copyLink()}>{m.common_copy_link()}</Button>
+						{/if}
+					{/if}
+				</Dialog.Footer>
+			{/if}
+			{#if earlier.length > 0}
+				<Disclosure summary={m.review_history()}>
+					<ul class="mt-2 grid gap-3">
+						{#each earlier as review (review.id)}
+							<li class="grid min-w-0 gap-1 border-t pt-3 text-sm">
+								<p class="wrap-anywhere">
+									{headline(review, review.decision || 'needs_review')}
+								</p>
+								<p class="text-xs text-muted-foreground">
+									{answeredAt(review)}
+								</p>
+								{#if review.feedback}
+									<p dir="auto" class="wrap-anywhere whitespace-pre-wrap">{review.feedback}</p>
+								{/if}
+								<Disclosure summary={m.review_submitted_version()}>
+									<PublicationReviewPreview
+										publication={review.snapshot}
+										accounts={accounts.data ?? []}
+									/>
+								</Disclosure>
+							</li>
+						{/each}
+					</ul>
+				</Disclosure>
+			{/if}
+		{/if}
 	</Dialog.Content>
 </Dialog.Root>

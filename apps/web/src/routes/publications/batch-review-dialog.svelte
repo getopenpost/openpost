@@ -174,14 +174,19 @@
 						>{m.review_batch_invite()}</Button
 					>
 				{:else if clients.length === 1 && reviewer}
-					<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-						<span class="text-muted-foreground">{m.review_only_approver()}</span>
-						<bdi class="font-medium wrap-anywhere">{reviewer.email}</bdi>
+					<div class="grid min-w-0 text-sm">
+						{#if reviewer.display_name}<bdi class="font-medium wrap-anywhere"
+								>{reviewer.display_name}</bdi
+							>{/if}
+						<bdi class="wrap-anywhere text-muted-foreground">{reviewer.email}</bdi>
 					</div>
 				{:else}
 					<AppSelect
 						value={reviewerId}
-						options={clients.map((member) => ({ value: member.user_id, label: member.email }))}
+						options={clients.map((member) => ({
+							value: member.user_id,
+							label: member.display_name ? `${member.display_name} · ${member.email}` : member.email
+						}))}
 						onValueChange={(value) => (reviewerId = value)}
 						ariaLabel={m.review_client()}
 						placeholder={m.review_client()}

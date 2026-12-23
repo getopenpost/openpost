@@ -8,7 +8,7 @@ const review = (n: number) => ({
 });
 
 describe('approveReviews', () => {
-	it('removes approved and settled items, keeps changed ones, and reports notices', async () => {
+	it('separates approved and settled items, keeps changed ones, and reports notices', async () => {
 		const outcomes = new Map<string, ApprovalResult['outcome']>([
 			['r1', 'approved'],
 			['r2', 'changed'],
@@ -30,10 +30,10 @@ describe('approveReviews', () => {
 			{ publication_id: 'p3', review_id: 'r3', expected_epoch: 3 },
 			{ publication_id: 'p4', review_id: 'r4', expected_epoch: 4 }
 		]);
-		expect([...result.removed].sort()).toEqual(['r1', 'r3', 'r4']);
+		expect([...result.approved]).toEqual(['r1']);
+		expect([...result.removed].sort()).toEqual(['r3', 'r4']);
 		expect([...result.changed]).toEqual(['r2']);
 		expect(result).toMatchObject({
-			approved: 1,
 			alreadyDecided: 1,
 			unavailable: 1,
 			failed: 0
@@ -50,7 +50,7 @@ describe('approveReviews', () => {
 			}
 		);
 		expect(sizes).toEqual([50, 50, 20]);
-		expect(result.removed.size).toBe(120);
+		expect(result.approved.size).toBe(120);
 	});
 
 	it('keeps items whose chunk failed or returned no result', async () => {
@@ -63,9 +63,9 @@ describe('approveReviews', () => {
 				return items.slice(1).map((item) => ({ ...item, outcome: 'approved' as const }));
 			}
 		);
-		expect(result.removed.size).toBe(49);
-		expect(result.removed.has('r0')).toBe(false);
-		expect(result.removed.has('r50')).toBe(false);
+		expect(result.approved.size).toBe(49);
+		expect(result.approved.has('r0')).toBe(false);
+		expect(result.approved.has('r50')).toBe(false);
 		expect(result.failed).toBe(2);
 	});
 });

@@ -36,6 +36,7 @@
 	import InboxActions from '../inbox-actions.svelte';
 	import InboxPanes from '../inbox-panes.svelte';
 	import InboxRow from '../inbox-row.svelte';
+	import { isText, KeptMap } from '../kept-map.svelte.ts';
 	import InboxShortcuts from '../inbox-shortcuts.svelte';
 	import InboxToolbar from '../inbox-toolbar.svelte';
 	import ReplyBar from '../reply-bar.svelte';
@@ -117,6 +118,21 @@
 	let filteredPostTitle = $state('');
 	let publicationQuerySearch = $state('');
 	let publicationFilter = $state(linkedPost);
+	function isSentReply(value: unknown): value is SentReply {
+		return Boolean(value) && typeof (value as SentReply).text === 'string';
+	}
+	function keptMap<Value>(
+		name: string,
+		isValue: (value: unknown) => value is Value,
+		keep?: (value: Value) => boolean
+	) {
+		return new KeptMap(
+			untrack(() => workspaceId),
+			`engagement:${name}`,
+			isValue,
+			keep
+		);
+	}
 	/** Requests in flight by item, so one slow answer never holds up the next conversation. */
 	const busy = new SvelteSet<string>();
 	let markingAll = $state(false);
@@ -126,11 +142,12 @@
 	let confirmDialogOpen = $state(false);
 	const clock = relativeClock();
 	const canEdit = $derived(Boolean(workspaceCtx.currentWorkspace?.can_edit));
-	/** Words not sent yet, kept per conversation while the person moves around. */
-	const drafts = new SvelteMap<string, string>();
-	const sentReplies = new SvelteMap<string, SentReply>();
+	/** Words not sent yet, kept per conversation while the person moves around or the tab reloads. */
+	const drafts = keptMap('replies', isText, (text) => Boolean(text.trim()));
+	/** A reply on its way is watched again after a reload, so a refusal still brings its words back. */
+	const sentReplies = keptMap('sending', isSentReply, (reply) => reply.state === 'sending');
 	const answered = new Map<string, EngagementItem>();
-	const sendErrors = new SvelteMap<string, string>();
+	const sendErrors = keptMap('not-sent', isText);
 	/** Items changed here. They leave the list once they no longer fit the view. */
 	const touched = new SvelteSet<string>();
 	let cleared = $state(0);
@@ -1172,7 +1189,7 @@
 				busy={loading || loadingMore}
 			>
 				{#snippet list()}
-					<ul class="max-md:divide-y md:space-y-0.5">
+					<ul class="md:space-y-0.5 max-md:divide-y">
 						{#each items as item (item.id)}
 							<InboxRow
 								id={item.id}

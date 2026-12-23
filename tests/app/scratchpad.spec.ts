@@ -139,7 +139,10 @@ test("Calendar puts an undated idea on a day and opens the same note in Create",
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await link.click();
-  await expect(page.locator("#scratch-" + id)).toContainText("Friday launch notes");
+  await expect(page).toHaveURL(new RegExp(`#scratch-${id}$`));
+  await expect(page.getByRole("textbox", { name: "Draft text", exact: true })).toHaveValue(
+    "Friday launch notes",
+  );
   const posts = await request.get("/api/v1/publications?workspace_id=" + workspace.id, { headers });
   expect(await posts.json()).toEqual([]);
 });
@@ -249,7 +252,11 @@ test("Voice examples keep multi-line published writing inside its row and select
   });
   await page.goto("/voice-profiles");
   await page.getByRole("button", { name: "New voice", exact: true }).click();
-  await page.getByRole("button", { name: "Choose from published posts" }).click();
+  // The page's own quick setup offers the same button behind the panel.
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Choose from published posts" })
+    .click();
   const first = page.getByRole("button", { name: /Studio update 0/ });
   await expect(first).toHaveCount(1);
   await expect(page.getByRole("button", { name: /A longer LinkedIn version/ })).toBeVisible();
@@ -523,24 +530,16 @@ test("public comments and performance rows save as sources without overlapping r
   });
   await page.goto("/analytics");
   const row = page.getByTestId("analytics-content-row");
-  const save = row.getByRole("button", { name: "Save as inspiration" });
-  await expect(save).toBeVisible();
+  const actions = row.getByRole("button", { name: /^Actions for/ });
+  await expect(actions).toBeVisible();
   for (const width of [1340, 975, 390]) {
     await page.setViewportSize({ width, height: 820 });
     await row.scrollIntoViewIfNeeded();
-    const overflow = await row.evaluate((el) => {
-      const controls = el.querySelector(".analytics-actions")!;
-      const box = controls.getBoundingClientRect();
-      return Math.max(
-        ...[...controls.children].flatMap((c) => {
-          const bounds = c.getBoundingClientRect();
-          return [box.left - bounds.left, bounds.right - box.right];
-        }),
-      );
-    });
-    expect.soft(overflow).toBeLessThanOrEqual(1);
+    // The menu button hangs 8px into the gutter so its dots line up with the page edge.
+    expect.soft(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(8);
   }
-  await save.click();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Save as inspiration", exact: true }).click();
   await page.getByText("View note", { exact: true }).click();
   await expect(page.getByText("What’s your version?")).toBeVisible();
   await expect(adapt).toContainText(post);
@@ -820,7 +819,10 @@ test("quick voice setup can be dismissed after creating a separate voice", async
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await field.fill("Work in progress");
   await button("New voice").click();
-  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Personal");
+  await page
+    .getByRole("dialog")
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("Personal");
   await button("Create voice").click();
   await expect(field).toHaveValue("Work in progress");
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveAttribute(

@@ -62,6 +62,7 @@
 		captureScrollAnchor,
 		fetchKeepingScroll,
 		focusReply,
+		focusReturningRow,
 		focusRow,
 		hasTimestamp,
 		inboxAccounts,
@@ -496,13 +497,13 @@
 		}
 		undo.offer(message, () => {
 			if (finished) cleared -= 1;
-			void setState(changed, reverse).then(async (done) => {
+			const returned = setState(changed, reverse).then(async (done) => {
 				if (done && !conversations.some((entry) => entry.id === conversation.id))
 					await conversationsQuery.refetch();
 			});
 			if (selection.wide || selection.id)
 				selection.open(conversation.id, { ...changed, ...patchFor(changed, reverse) });
-			void tick().then(() => focusRow(conversation.id));
+			void focusReturningRow(conversation.id, returned);
 		});
 	}
 

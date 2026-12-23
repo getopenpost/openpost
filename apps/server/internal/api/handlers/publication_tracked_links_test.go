@@ -145,7 +145,7 @@ func TestReviewPinsTrackedDestination(t *testing.T) {
 	require.NoError(t, err)
 	input := &PublicationReviewInput{PathID: post.ID}
 	input.Body.ReviewerID, input.Body.ExpectedRevision = "client-1", post.Revision
-	_, created, err := h.requestPublicationReviewTx(ctx, tx, "user-1", "ws-1", input, false)
+	_, created, err := h.requestPublicationReviewTx(ctx, tx, "user-1", "ws-1", "", input, false)
 	require.NoError(t, err)
 	require.True(t, created)
 	require.NoError(t, tx.Commit())

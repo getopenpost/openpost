@@ -31,12 +31,15 @@
 	let {
 		model,
 		editor,
-		activeSegmentId
+		activeSegmentId,
+		guest = false
 	}: {
 		model: PreviewModel;
 		editor?: PreviewEditing;
 		/** The post being written; its place in a thread preview is kept in view. */
 		activeSegmentId?: string;
+		/** Someone without an account is looking, so nothing here may call the signed-in API. */
+		guest?: boolean;
 	} = $props();
 	let section: HTMLElement;
 	$effect(() => {
@@ -55,7 +58,7 @@
 	});
 	// Link cards show the linked page's own title and image, as the network scrapes them.
 	// Settle on a URL before reading it, so typing one does not fetch every prefix.
-	const nextCardURLs = $derived(previewCardURLs(model));
+	const nextCardURLs = $derived(guest ? [] : previewCardURLs(model));
 	let cardURLs = $state<string[]>([]);
 	$effect(() => {
 		const next = nextCardURLs;

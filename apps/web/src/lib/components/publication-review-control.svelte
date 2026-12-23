@@ -4,6 +4,7 @@
 	import {
 		publicationReviewsQueryOptions,
 		publicationReviewKeys,
+		reviewLinksQueryOptions,
 		workspaceTeamQueryOptions,
 		workspaceAccountsQueryOptions,
 		type Publication,
@@ -29,9 +30,17 @@
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
-	import AppSelect from './app-select.svelte';
 	import InlineNotice from './inline-notice.svelte';
 	import PublicationReviewPreview from './publication-review-preview.svelte';
+	import ReviewAudience from './review-audience.svelte';
+	import ReviewLinkReady from './review-link-ready.svelte';
+	import ReviewLinkRow from './review-link-row.svelte';
+	import {
+		createReviewLink,
+		resendReviewLink,
+		reviewLinkExpiry,
+		reviewLinksAllowed
+	} from '#lib/review-links.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	let {
 		workspaceId,
@@ -54,7 +63,11 @@
 		error = $state(''),
 		reviewerId = $state(''),
 		note = $state(''),
-		sendingAgain = $state(false);
+		sendingAgain = $state(false),
+		chosen = $state<'person' | 'link'>(),
+		days = $state(14),
+		newLink = $state(false),
+		made = $state.raw<{ url: string; until: Date }>();
 	let post = $state.raw<Publication>();
 	const team = createQuery(() => workspaceTeamQueryOptions(workspaceSettingsQueryAPI, workspaceId));
 	const accounts = createQuery(() => ({
@@ -83,6 +96,17 @@
 		if (open && !reviewerId && clients.length === 1) reviewerId = clients[0].user_id;
 	});
 	const latest = $derived(reviews.data?.[0]);
+	const linksAllowed = $derived(reviewLinksAllowed(workspaceCtx.savedSettings));
+	const links = createQuery(() => ({
+		...reviewLinksQueryOptions(publicationReviewQueryAPI, workspaceId, post?.id ?? publicationId),
+		enabled: open && canEdit && Boolean(latest?.link_id)
+	}));
+	const openLink = $derived(links.data?.find((link) => link.status === 'open'));
+	// A new version goes back to whoever saw the last one, unless someone else is chosen.
+	const by = $derived(
+		!linksAllowed ? 'person' : (chosen ?? (latest?.link_id || !clients.length ? 'link' : 'person'))
+	);
+	const sameLink = $derived(by === 'link' && !newLink ? openLink : undefined);
 	const canDecide = $derived(
 		latest?.current &&
 			!latest.decision &&
@@ -116,6 +140,12 @@
 		return member?.display_name || member?.email || m.review_client_fallback();
 	}
 	function headline(review: PublicationReview, state: string) {
+		if (review.link_id) {
+			const name = review.decided_by_name || m.review_client_fallback();
+			if (state === 'approved') return m.review_link_approved({ name });
+			if (state === 'changes_requested') return m.review_link_asked({ name });
+			return state === 'needs_review' ? m.review_link_outdated() : m.review_link_waiting();
+		}
 		const name = clientName(review.reviewer_id);
 		if (state === 'approved') return m.review_who_approved({ name });
 		if (state === 'changes_requested') return m.review_who_asked({ name });
@@ -123,7 +153,8 @@
 		return m.review_who_pending({ name });
 	}
 	function nextStep(state: string) {
-		if (state === 'pending') return m.review_next_pending();
+		if (state === 'pending')
+			return latest?.link_id ? m.review_link_next() : m.review_next_pending();
 		if (state === 'approved' && post?.status === 'draft') return m.review_next_approved();
 		return state === 'needs_review' && canSend ? m.review_next_outdated() : '';
 	}
@@ -145,7 +176,8 @@
 		const current = scope();
 		busy = true;
 		error = '';
-		sendingAgain = false;
+		sendingAgain = newLink = false;
+		chosen = made = undefined;
 		open = true;
 		try {
 			const next = prepare
@@ -167,24 +199,40 @@
 			{ workspaceId, scopes: ['activity', 'calendar', 'drafts'] },
 			{ immediate: true }
 		);
-		await queryClient.invalidateQueries({ queryKey: publicationReviewKeys.list(workspaceId, id) });
+		await queryClient.invalidateQueries({ queryKey: publicationReviewKeys.all(workspaceId) });
+	}
+	/** Sends the post and says what went wrong, or returns the new link's address. */
+	async function deliver(target: Publication) {
+		const posts = [{ id: target.id, expected_revision: target.revision }];
+		if (by === 'person')
+			return client.POST('/publications/{id}/reviews', {
+				params: { path: { id: target.id } },
+				body: { expected_revision: target.revision, reviewer_id: reviewerId, note }
+			});
+		if (sameLink) return resendReviewLink(workspaceId, sameLink.id, posts, note);
+		const link = await createReviewLink(workspaceId, posts, note, days);
+		if (link.url) made = { url: link.url, until: reviewLinkExpiry(days) };
+		return link;
 	}
 	async function send() {
-		if (!post || busy || !reviewerId) return;
+		if (!post || busy || (by === 'person' && !reviewerId)) return;
 		const target = post,
 			current = scope();
 		busy = true;
 		error = '';
 		try {
-			const result = await client.POST('/publications/{id}/reviews', {
-				params: { path: { id: target.id } },
-				body: { expected_revision: target.revision, reviewer_id: reviewerId, note }
-			});
+			const result = await deliver(target);
 			if (result.error) throw new Error(result.error.detail || m.review_failed());
+			if (made && current())
+				// The link stays on screen when the browser refuses the copy.
+				await writeClipboardText(made.url).then(
+					() => showToast(m.publication_link_copied(), 'success'),
+					() => {}
+				);
 			await reconcile(target.id, current);
 			if (current()) {
 				note = '';
-				sendingAgain = false;
+				sendingAgain = newLink = false;
 			}
 		} catch (cause) {
 			if (current()) error = cause instanceof Error ? cause.message : m.review_failed();
@@ -216,7 +264,7 @@
 	}
 </script>
 
-{#if reviewState || (canEdit && workspaceCtx.currentWorkspace?.client_reviews_enabled && clients.length)}
+{#if reviewState || (canEdit && workspaceCtx.currentWorkspace?.client_reviews_enabled && (clients.length || linksAllowed))}
 	<Button type="button" variant="outline" size="sm" onclick={() => void show()}
 		>{reviewState ? stateLabel(reviewState) : m.review_send()}</Button
 	>
@@ -266,7 +314,14 @@
 							{latest.feedback}
 						</blockquote>
 					{/if}
-					{#if next}<p class="text-sm text-muted-foreground">{next}</p>{/if}
+					{#if made}
+						<ReviewLinkReady {...made} posts={1} />
+					{:else}
+						{#if next}<p class="text-sm text-muted-foreground">{next}</p>{/if}
+						{#if !showForm && openLink && latest.link_id === openLink.id}
+							<ReviewLinkRow {workspaceId} link={openLink} showPosts={false} />
+						{/if}
+					{/if}
 				</div>
 			{/if}
 			{#if showForm}
@@ -277,26 +332,17 @@
 						void send();
 					}}
 				>
-					{#if clients.length === 1 && reviewer}
-						<div class="grid min-w-0 text-sm">
-							{#if reviewer.display_name}<bdi class="font-medium wrap-anywhere"
-									>{reviewer.display_name}</bdi
-								>{/if}
-							<bdi class="wrap-anywhere text-muted-foreground">{reviewer.email}</bdi>
-						</div>
-					{:else if clients.length}
-						<AppSelect
-							value={reviewerId}
-							options={clients.map((member) => ({
-								value: member.user_id,
-								label: member.display_name
-									? `${member.display_name} · ${member.email}`
-									: member.email
-							}))}
-							onValueChange={(value) => (reviewerId = value)}
-							ariaLabel={m.review_client()}
-							placeholder={m.review_client()}
+					{#if clients.length || linksAllowed}
+						<ReviewAudience
+							{clients}
+							{linksAllowed}
+							posts={1}
+							existing={sameLink}
+							bind:by={() => by, (value) => (chosen = value)}
+							bind:reviewerId
+							bind:days
 							disabled={busy}
+							onNewLink={() => (newLink = true)}
 						/>
 					{:else if !team.isPending}
 						<p class="text-sm">{m.review_batch_no_clients()}</p>
@@ -313,7 +359,9 @@
 						/>
 					</label>
 					<Dialog.Footer>
-						<Button type="submit" disabled={busy || !reviewer}>{m.review_send()}</Button>
+						<Button type="submit" disabled={busy || (by === 'person' && !reviewer)}
+							>{by === 'link' && !sameLink ? m.common_copy_link() : m.review_send()}</Button
+						>
 					</Dialog.Footer>
 				</form>
 			{:else if canEdit && post.status === 'scheduled'}
@@ -327,7 +375,7 @@
 						<Button variant="ghost" onclick={() => (sendingAgain = true)} disabled={busy}
 							>{m.review_send_again()}</Button
 						>
-						{#if post.review_state === 'pending'}
+						{#if post.review_state === 'pending' && !latest?.link_id}
 							<Button onclick={() => void copyLink()}>{m.common_copy_link()}</Button>
 						{/if}
 					{/if}

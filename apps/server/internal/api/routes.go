@@ -702,6 +702,7 @@ func NewPublicationHandlers(deps RouteDeps) *PublicationHandlers {
 	publicationHandler.SetPreflight(deps.PublicationPreflight)
 	publicationHandler.SetTelemetry(deps.Telemetry)
 	publicationHandler.SetNotificationService(deps.NotificationService)
+	publicationHandler.SetReviewLinks(deps.MediaSigner, ratelimit.NewShared(deps.DB))
 	publicationBuildHandler := handlers.NewPublicationBuildHandler(deps.DB, deps.Authenticator, deps.PublicationBuilder)
 	publicationBuildHandler.SetPublicationApplication(publicationHandler.BuilderApplication())
 	publicationBuildHandler.SetCapabilityResolver(capabilityResolverHandler)

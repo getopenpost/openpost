@@ -27,5 +27,19 @@ export const publicationReviewQueryAPI: PublicationReviewQueryAPI = {
 				})
 		});
 		return data ?? { items: [], has_more: false };
+	},
+	async links(workspaceId, publicationId, signal) {
+		const { data } = await queryGET({
+			signal,
+			fallback: m.review_links_load_failed(),
+			request: (requestSignal) =>
+				client.GET('/review-links', {
+					params: {
+						query: { workspace_id: workspaceId, publication_id: publicationId || undefined }
+					},
+					signal: requestSignal
+				})
+		});
+		return data ?? [];
 	}
 };

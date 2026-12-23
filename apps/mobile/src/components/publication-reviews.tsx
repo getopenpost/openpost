@@ -5,6 +5,7 @@ import {
   appBootstrapQueryOptions,
   publicationReviewKeys,
   publicationReviewsQueryOptions,
+  type PublicationReview,
 } from "@openpost/query-catalog";
 import type { Publication } from "@/lib/query-cache";
 import { invalidatePublicationData } from "@/lib/query-cache";
@@ -24,6 +25,15 @@ import { useNativeTheme } from "@/theme";
 import { BodyText, Button, SectionHeader, TextField } from "./ui";
 import { QueryNotice } from "./query-state";
 import { ReviewAttachment } from "./review-attachment";
+
+function reviewHeadline(review: PublicationReview) {
+  const name = review.link_id ? review.decided_by_name || "Your client" : "";
+  if (review.decision === "approved")
+    return name ? `Approved by ${name}, through a link` : "Client approved";
+  if (review.decision === "changes_requested")
+    return name ? `${name} asked for a change, through a link` : "Changes requested";
+  return "Awaiting client review";
+}
 
 export function PublicationReviews({ publication }: { publication: Publication }) {
   const { spacing } = useNativeTheme().manifest;
@@ -125,12 +135,7 @@ export function PublicationReviews({ publication }: { publication: Publication }
         return (
           <View key={review.id} style={{ gap: spacing.small }}>
             <BodyText>
-              {review.decision === "approved"
-                ? "Client approved"
-                : review.decision === "changes_requested"
-                  ? "Changes requested"
-                  : "Awaiting client review"}{" "}
-              · {formatDateTime(review.created_at)}
+              {reviewHeadline(review)} · {formatDateTime(review.created_at)}
             </BodyText>
             {!review.current ? <BodyText>Previous version</BodyText> : null}
             {review.note ? <BodyText selectable>{review.note}</BodyText> : null}

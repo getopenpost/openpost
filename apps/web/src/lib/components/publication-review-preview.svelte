@@ -16,7 +16,8 @@
 		publication,
 		accounts,
 		only = '',
-		time: createdAtLabel
+		time: createdAtLabel,
+		link
 	}: {
 		publication: components['schemas']['PublicationResponse'];
 		accounts: SocialAccount[];
@@ -24,6 +25,8 @@
 		only?: string;
 		/** Printed where the network prints its timestamp. */
 		time?: string;
+		/** What a review link supplies, so its holder needs no signed-in read. */
+		link?: Pick<components['schemas']['ReviewLinkItem'], 'media' | 'outputs'>;
 	} = $props();
 	const renditions = $derived(
 		(publication.renditions ?? []).filter((rendition) => !only || rendition.id === only)
@@ -33,15 +36,26 @@
 
 	const scalarSchema = z.union([z.string(), z.number(), z.boolean()]);
 	const jsonSchema = z.json();
-	const catalog = createQuery(() => capabilityCatalogQueryOptions(queryAPI));
+	const catalog = createQuery(() => ({
+		...capabilityCatalogQueryOptions(queryAPI),
+		enabled: !link
+	}));
 	function settingRows(
 		rendition: components['schemas']['RenditionResponse'],
 		values: components['schemas']['RenditionResponse']['settings']
 	) {
 		const definitions =
-			catalog.data?.capabilities?.find(
-				(item) =>
-					item.provider === rendition.platform && item.output_profile === rendition.output_profile
+			(link
+				? link.outputs?.find(
+						(item) =>
+							item.platform === rendition.platform &&
+							item.output_profile === rendition.output_profile
+					)
+				: catalog.data?.capabilities?.find(
+						(item) =>
+							item.provider === rendition.platform &&
+							item.output_profile === rendition.output_profile
+					)
 			)?.settings ?? [];
 		return Object.entries(values).flatMap(([key, value]) => {
 			// The preview above already shows a text card as the image it becomes.
@@ -50,6 +64,8 @@
 			if (!parsed.success || parsed.data == null || parsed.data === '') return [];
 			const scalar = scalarSchema.safeParse(parsed.data);
 			const definition = definitions.find((item) => item.key === key);
+			// Internal records, such as mention spans, mean nothing to a client.
+			if (link && !definition && key !== 'first_comment') return [];
 			return [
 				{
 					key,
@@ -139,11 +155,13 @@
 			{/if}
 			{#if account}
 				<ComposerPreview
+					guest={Boolean(link)}
 					model={buildComposerPreview({
 						account,
 						mode: (rendition.segments?.length ?? 0) > 1 ? 'thread' : 'post',
 						outputProfile: rendition.output_profile,
 						createdAtLabel,
+						mediaURL: link && ((id) => link.media?.[id] ?? ''),
 						title: !titledNetworks.has(getPlatformKey(rendition.platform))
 							? undefined
 							: rendition.segments?.[0]?.title?.trim()

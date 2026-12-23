@@ -45,8 +45,7 @@ func RequireReview(ctx context.Context, db bun.IDB, publicationID string) error 
 	if err := db.NewSelect().Model(&review).Where("id = ? AND publication_id = ? AND epoch = ? AND decision = ?", post.ReviewID, post.ID, post.ReviewEpoch, "approved").Scan(ctx); err != nil {
 		return errors.Join(ErrReviewRequired, err)
 	}
-	// Removing or demoting the assigned client invalidates their publishing grant.
-	active, err := db.NewSelect().Model((*models.WorkspaceMember)(nil)).Where("workspace_id = ? AND user_id = ? AND status = ? AND role = ?", post.WorkspaceID, review.ReviewerID, models.WorkspaceMemberStatusActive, models.WorkspaceRoleApprover).Exists(ctx)
+	active, err := reviewerStillCounts(ctx, db, post.WorkspaceID, review)
 	if err != nil {
 		return err
 	}
@@ -70,6 +69,24 @@ func RequireReview(ctx context.Context, db bun.IDB, publicationID string) error 
 		return ErrReviewRequired
 	}
 	return nil
+}
+
+// reviewerStillCounts reports whether the approval's grant still stands.
+// Removing or demoting the assigned client ends theirs. An approval through a
+// link stands after the link ends, but not once the workspace asks for a named
+// approver.
+func reviewerStillCounts(ctx context.Context, db bun.IDB, workspaceID string, review models.PublicationReview) (bool, error) {
+	if review.LinkID != "" {
+		return ReviewLinksAllowed(ctx, db, workspaceID)
+	}
+	return db.NewSelect().Model((*models.WorkspaceMember)(nil)).Where("workspace_id = ? AND user_id = ? AND status = ? AND role = ?", workspaceID, review.ReviewerID, models.WorkspaceMemberStatusActive, models.WorkspaceRoleApprover).Exists(ctx)
+}
+
+// ReviewLinksAllowed reports whether a decision through a review link counts in
+// this workspace. A workspace that requires client review for every post means a
+// named approver unless an admin also allowed links.
+func ReviewLinksAllowed(ctx context.Context, db bun.IDB, workspaceID string) (bool, error) {
+	return db.NewSelect().Model((*models.Workspace)(nil)).Where("id = ? AND (NOT require_client_review OR allow_review_links)", workspaceID).Exists(ctx)
 }
 
 // Approval pins effective text, media defaults, destinations and provider

@@ -6,6 +6,7 @@ export function bootstrap(workspaceId = "workspace-1"): AppBootstrap {
     selected_workspace_id: workspaceId,
     selected_workspace_settings: {
       avatar_url: "",
+      allow_review_links: false,
       approver_review_only: false,
       color: "#000000",
       media_cleanup_days: 14,

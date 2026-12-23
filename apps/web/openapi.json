@@ -1633,6 +1633,10 @@
 			"AppBootstrapWorkspaceSettings": {
 				"additionalProperties": false,
 				"properties": {
+					"allow_review_links": {
+						"description": "Whether an approval through a review link counts when every post needs client review. Links are always available when it does not.",
+						"type": "boolean"
+					},
 					"approver_review_only": {
 						"description": "Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts",
 						"type": "boolean"
@@ -1694,7 +1698,8 @@
 					"slot_end_hour",
 					"slot_interval_minutes",
 					"require_client_review",
-					"approver_review_only"
+					"approver_review_only",
+					"allow_review_links"
 				],
 				"type": ["object", "null"]
 			},
@@ -6019,6 +6024,44 @@
 				"required": ["plan_id", "billing_period"],
 				"type": "object"
 			},
+			"CreateReviewLinkInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/CreateReviewLinkInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"days": {
+						"default": 14,
+						"description": "How long the link works",
+						"format": "int64",
+						"maximum": 30,
+						"minimum": 1,
+						"type": "integer"
+					},
+					"note": {
+						"maxLength": 4000,
+						"type": "string"
+					},
+					"publications": {
+						"items": {
+							"$ref": "#/components/schemas/PublicationReviewBatchItem"
+						},
+						"maxItems": 20,
+						"minItems": 1,
+						"type": ["array", "null"]
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "note", "publications"],
+				"type": "object"
+			},
 			"CreateScratchpadDraftInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -6363,6 +6406,31 @@
 				"required": ["id", "token"],
 				"type": "object"
 			},
+			"CreatedReviewLinkBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/CreatedReviewLinkBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"expires_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"token": {
+						"description": "Shown once. Share in the URL fragment only.",
+						"type": "string"
+					}
+				},
+				"required": ["id", "token", "expires_at"],
+				"type": "object"
+			},
 			"DailyBreakdownItem": {
 				"additionalProperties": false,
 				"properties": {
@@ -6407,6 +6475,66 @@
 					}
 				},
 				"required": ["date", "value", "items"],
+				"type": "object"
+			},
+			"DecideReviewLinkInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/DecideReviewLinkInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"decision": {
+						"enum": ["approved", "changes_requested"],
+						"type": "string"
+					},
+					"feedback": {
+						"maxLength": 4000,
+						"type": "string"
+					},
+					"items": {
+						"items": {
+							"$ref": "#/components/schemas/ReviewLinkDecisionItem"
+						},
+						"maxItems": 50,
+						"minItems": 1,
+						"type": ["array", "null"]
+					},
+					"name": {
+						"description": "Who is answering. Kept with the decision; never verified.",
+						"maxLength": 80,
+						"minLength": 1,
+						"type": "string"
+					},
+					"token": {
+						"pattern": "^[0-9a-f]{64}$",
+						"type": "string"
+					}
+				},
+				"required": ["name", "decision", "items", "token"],
+				"type": "object"
+			},
+			"DecideReviewLinkOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/DecideReviewLinkOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"results": {
+						"items": {
+							"$ref": "#/components/schemas/ReviewLinkDecisionResult"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["results"],
 				"type": "object"
 			},
 			"Decision": {
@@ -9776,6 +9904,10 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"allow_review_links": {
+						"description": "Whether an approval through a review link counts when every post needs client review. Links are always available when it does not.",
+						"type": "boolean"
+					},
 					"approver_review_only": {
 						"description": "Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts",
 						"type": "boolean"
@@ -9837,7 +9969,8 @@
 					"slot_end_hour",
 					"slot_interval_minutes",
 					"require_client_review",
-					"approver_review_only"
+					"approver_review_only",
+					"allow_review_links"
 				],
 				"type": "object"
 			},
@@ -19484,6 +19617,10 @@
 						"format": "date-time",
 						"type": "string"
 					},
+					"decided_by_name": {
+						"description": "Name typed by the person who decided through a review link. Not verified.",
+						"type": "string"
+					},
 					"decision": {
 						"type": "string"
 					},
@@ -19499,6 +19636,10 @@
 					},
 					"includes_schedule": {
 						"type": "boolean"
+					},
+					"link_id": {
+						"description": "Review link this version was sent through, instead of to a named approver",
+						"type": "string"
 					},
 					"note": {
 						"type": "string"
@@ -22536,6 +22677,281 @@
 				"required": ["field", "severity", "message"],
 				"type": "object"
 			},
+			"ReviewLinkDecision": {
+				"additionalProperties": false,
+				"properties": {
+					"at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"decision": {
+						"enum": ["approved", "changes_requested"],
+						"type": "string"
+					},
+					"name": {
+						"description": "Name typed by the person who decided. Not verified.",
+						"type": "string"
+					}
+				},
+				"required": ["name", "decision", "at"],
+				"type": "object"
+			},
+			"ReviewLinkDecisionItem": {
+				"additionalProperties": false,
+				"properties": {
+					"epoch": {
+						"description": "The version the person was shown",
+						"format": "int64",
+						"minimum": 1,
+						"type": "integer"
+					},
+					"review_id": {
+						"maxLength": 64,
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["review_id", "epoch"],
+				"type": "object"
+			},
+			"ReviewLinkDecisionResult": {
+				"additionalProperties": false,
+				"properties": {
+					"outcome": {
+						"description": "changed: the post is no longer the version that was shown, and nothing was recorded",
+						"enum": ["recorded", "changed", "already_decided", "unavailable"],
+						"type": "string"
+					},
+					"review_id": {
+						"type": "string"
+					}
+				},
+				"required": ["review_id", "outcome"],
+				"type": "object"
+			},
+			"ReviewLinkInfo": {
+				"additionalProperties": false,
+				"properties": {
+					"created_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"created_by_name": {
+						"description": "Display name of the team member who made it, or their username. Empty when they have set neither.",
+						"type": "string"
+					},
+					"expires_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"last_decision": {
+						"$ref": "#/components/schemas/ReviewLinkDecision"
+					},
+					"opened_at": {
+						"description": "When someone last opened it",
+						"format": "date-time",
+						"type": "string"
+					},
+					"posts": {
+						"items": {
+							"$ref": "#/components/schemas/ReviewLinkPost"
+						},
+						"type": "array"
+					},
+					"status": {
+						"description": "unavailable: its maker can no longer send posts for review, or the workspace stopped accepting links",
+						"enum": ["open", "finished", "stopped", "expired", "unavailable"],
+						"type": "string"
+					}
+				},
+				"required": ["id", "status", "created_by_name", "created_at", "expires_at", "posts"],
+				"type": "object"
+			},
+			"ReviewLinkItem": {
+				"additionalProperties": false,
+				"properties": {
+					"epoch": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"feedback": {
+						"type": "string"
+					},
+					"media": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"description": "Address of each file in this version, valid only while the link is",
+						"type": "object"
+					},
+					"note": {
+						"type": "string"
+					},
+					"outputs": {
+						"items": {
+							"$ref": "#/components/schemas/ReviewLinkOutputSettings"
+						},
+						"type": ["array", "null"]
+					},
+					"post": {
+						"$ref": "#/components/schemas/PublicationResponse",
+						"description": "The submitted version. Omitted while the author is changing the post."
+					},
+					"post_id": {
+						"type": "string"
+					},
+					"resent": {
+						"description": "An earlier version of this post was sent through the same link",
+						"type": "boolean"
+					},
+					"review_id": {
+						"type": "string"
+					},
+					"state": {
+						"enum": ["pending", "approved", "changes_requested", "updating"],
+						"type": "string"
+					}
+				},
+				"required": ["post_id", "review_id", "epoch", "state", "resent"],
+				"type": "object"
+			},
+			"ReviewLinkOutputSettings": {
+				"additionalProperties": false,
+				"properties": {
+					"output_profile": {
+						"type": "string"
+					},
+					"platform": {
+						"type": "string"
+					},
+					"settings": {
+						"items": {
+							"$ref": "#/components/schemas/SettingDefinition"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["platform", "output_profile", "settings"],
+				"type": "object"
+			},
+			"ReviewLinkPage": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ReviewLinkPage.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"expires_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"items": {
+						"description": "The posts sent through this link, in the order they go out. Empty unless the link is open.",
+						"items": {
+							"$ref": "#/components/schemas/ReviewLinkItem"
+						},
+						"type": "array"
+					},
+					"status": {
+						"enum": ["open", "finished", "stopped", "expired", "unavailable"],
+						"type": "string"
+					},
+					"workspace": {
+						"$ref": "#/components/schemas/ReviewLinkWorkspace",
+						"description": "Present while the link is open or finished"
+					}
+				},
+				"required": ["status", "items"],
+				"type": "object"
+			},
+			"ReviewLinkPost": {
+				"additionalProperties": false,
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"label": {
+						"description": "The post's title, or the start of its text",
+						"type": "string"
+					},
+					"state": {
+						"enum": ["pending", "approved", "changes_requested", "updating"],
+						"type": "string"
+					}
+				},
+				"required": ["id", "label", "state"],
+				"type": "object"
+			},
+			"ReviewLinkPosts": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ReviewLinkPosts.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"note": {
+						"maxLength": 4000,
+						"type": "string"
+					},
+					"publications": {
+						"items": {
+							"$ref": "#/components/schemas/PublicationReviewBatchItem"
+						},
+						"maxItems": 20,
+						"minItems": 1,
+						"type": ["array", "null"]
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "note", "publications"],
+				"type": "object"
+			},
+			"ReviewLinkToken": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ReviewLinkToken.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"token": {
+						"pattern": "^[0-9a-f]{64}$",
+						"type": "string"
+					}
+				},
+				"required": ["token"],
+				"type": "object"
+			},
+			"ReviewLinkWorkspace": {
+				"additionalProperties": false,
+				"properties": {
+					"avatar_url": {
+						"type": "string"
+					},
+					"color": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					}
+				},
+				"required": ["name", "color"],
+				"type": "object"
+			},
 			"ReviewReply": {
 				"additionalProperties": false,
 				"properties": {
@@ -25254,6 +25670,24 @@
 					}
 				},
 				"required": ["key", "name", "provider_url", "photos", "videos", "audio", "attribution"],
+				"type": "object"
+			},
+			"StopReviewLinkInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/StopReviewLinkInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id"],
 				"type": "object"
 			},
 			"Style": {
@@ -28822,6 +29256,10 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"allow_review_links": {
+						"description": "Let an approval through a review link count when every post needs client review. Enabling needs a signed-in browser session.",
+						"type": "boolean"
+					},
 					"approver_review_only": {
 						"description": "Limit members with the approver role to posts sent to them for review plus scheduled and published posts. They can no longer read other drafts or the media library, or connect accounts.",
 						"type": "boolean"
@@ -28888,6 +29326,10 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"allow_review_links": {
+						"description": "Whether an approval through a review link counts when every post needs client review. Links are always available when it does not.",
+						"type": "boolean"
+					},
 					"approver_review_only": {
 						"description": "Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts",
 						"type": "boolean"
@@ -28949,7 +29391,8 @@
 					"slot_end_hour",
 					"slot_interval_minutes",
 					"require_client_review",
-					"approver_review_only"
+					"approver_review_only",
+					"allow_review_links"
 				],
 				"type": "object"
 			},
@@ -63311,6 +63754,673 @@
 				},
 				"summary": "Retry a failed or cancelled clip suggestion revision",
 				"tags": ["Repurpose"]
+			}
+		},
+		"/review-links": {
+			"get": {
+				"operationId": "list-review-links",
+				"parameters": [
+					{
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"minLength": 1,
+							"type": "string"
+						}
+					},
+					{
+						"description": "Only links this post was last sent through",
+						"explode": false,
+						"in": "query",
+						"name": "publication_id",
+						"schema": {
+							"description": "Only links this post was last sent through",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/ReviewLinkInfo"
+									},
+									"type": ["array", "null"]
+								}
+							}
+						},
+						"description": "OK",
+						"headers": {
+							"Cache-Control": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"410": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Gone"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "List recent review links",
+				"tags": ["Publications"]
+			},
+			"post": {
+				"operationId": "create-review-link",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateReviewLinkInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CreatedReviewLinkBody"
+								}
+							}
+						},
+						"description": "OK",
+						"headers": {
+							"Cache-Control": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"410": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Gone"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Send posts for approval through a link",
+				"tags": ["Publications"]
+			}
+		},
+		"/review-links/decide": {
+			"post": {
+				"description": "Requires a review link. Signed-in credentials are ignored, and the link grants nothing else.",
+				"operationId": "decide-review-link",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DecideReviewLinkInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DecideReviewLinkOutputBody"
+								}
+							}
+						},
+						"description": "OK",
+						"headers": {
+							"Cache-Control": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"Referrer-Policy": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"X-Robots-Tag": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"410": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Gone"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"security": [],
+				"summary": "Approve posts or ask for changes through a review link",
+				"tags": ["Publications"]
+			}
+		},
+		"/review-links/open": {
+			"post": {
+				"description": "Requires a review link. Signed-in credentials are ignored, and the link grants nothing else.",
+				"operationId": "open-review-link",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReviewLinkToken"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ReviewLinkPage"
+								}
+							}
+						},
+						"description": "OK",
+						"headers": {
+							"Cache-Control": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"Referrer-Policy": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"X-Robots-Tag": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"410": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Gone"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"security": [],
+				"summary": "Show the posts sent through a review link",
+				"tags": ["Publications"]
+			}
+		},
+		"/review-links/{id}/posts": {
+			"post": {
+				"operationId": "resend-review-link",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"format": "uuid",
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReviewLinkPosts"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"410": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Gone"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Send new versions through an open review link",
+				"tags": ["Publications"]
+			}
+		},
+		"/review-links/{id}/stop": {
+			"post": {
+				"operationId": "stop-review-link",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"format": "uuid",
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StopReviewLinkInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"410": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Gone"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Stop a review link",
+				"tags": ["Publications"]
 			}
 		},
 		"/scratchpad": {

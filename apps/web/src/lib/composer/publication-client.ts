@@ -45,9 +45,10 @@ export function createComposerPublicationClient(workspaceId: string): ComposerPu
 			return { publication: data, draft: publicationDraft(data) };
 		},
 
-		async create(createWorkspaceId, draft) {
+		async create(createWorkspaceId, draft, idempotencyKey) {
 			const mutationSession = captureQueryMutationSession();
 			const { data, error, response } = await client.POST('/publications', {
+				params: { header: { 'Idempotency-Key': idempotencyKey } },
 				body: { ...draft, workspace_id: createWorkspaceId }
 			});
 			if (error || !data) throw clientError(error, response.status);

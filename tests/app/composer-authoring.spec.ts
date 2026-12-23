@@ -45,6 +45,47 @@ test.describe("sidebar drafts", () => {
   });
 });
 
+test("a draft that could not be saved says so and saves itself when the server is back", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `save-retry-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Patchy signal");
+  await authenticatePage(page, auth.token);
+  await page.goto("/");
+  const editor = page.getByRole("textbox", { name: "Post text", exact: true });
+  await expect(editor).toBeVisible();
+
+  let refused = 0;
+  await page.route("**/api/v1/publications", (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    refused++;
+    return route.fulfill({ status: 502, contentType: "text/plain", body: "bad gateway" });
+  });
+  await editor.fill("Two seats left on Saturday");
+  const retry = page.getByRole("button", { name: "Not saved. Try again", exact: true });
+  await expect(retry).toBeVisible();
+  // It tries again by itself, and pressing the message does not wait for that.
+  await expect.poll(() => refused).toBeGreaterThan(1);
+  await expect(retry).toBeVisible();
+  const before = refused;
+  await retry.click();
+  await expect.poll(() => refused).toBeGreaterThan(before);
+
+  await page.unroute("**/api/v1/publications");
+  await expect(page).toHaveURL(/\/publications\//, { timeout: 40_000 });
+  await expect(retry).toHaveCount(0);
+  const drafts = await (
+    await request.get(`/api/v1/publications?workspace_id=${workspace.id}`, {
+      headers: { Authorization: `Bearer ${auth.token}` },
+    })
+  ).json();
+  const saved = (Array.isArray(drafts) ? drafts : drafts.publications).map(
+    (post: { source_text: string }) => post.source_text,
+  );
+  expect(saved).toEqual(["Two seats left on Saturday"]);
+});
+
 test.describe("thread preservation", () => {
   test("an older open editor cannot delete a reply added by another editor", async ({
     page,

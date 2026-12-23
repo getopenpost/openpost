@@ -23,7 +23,12 @@ export interface ComposerPublicationClient {
 		publication: ComposerPublication;
 		draft: PublicationDraft;
 	}>;
-	create(workspaceId: string, draft: PublicationDraft): Promise<ComposerPublication>;
+	/** The same key with the same draft answers with the publication it already made. */
+	create(
+		workspaceId: string,
+		draft: PublicationDraft,
+		idempotencyKey: string
+	): Promise<ComposerPublication>;
 	update(
 		publicationId: string,
 		expectedRevision: number,
@@ -215,6 +220,8 @@ export class ComposerSession {
 	#pendingSaves = 0;
 	#active = true;
 	#generation = 0;
+	/** A create that got no answer. The server may already hold its draft. */
+	#unansweredCreate: { key: string; draft: PublicationDraft } | null = null;
 	#pendingWorkspaceSwitch: {
 		resolve: (allowed: boolean) => void;
 		adapters: ComposerWorkspaceSwitchAdapters;
@@ -571,6 +578,7 @@ export class ComposerSession {
 		}
 		this.#draft = null;
 		this.#draftVersion += 1;
+		this.#unansweredCreate = null;
 		this.#snapshot = {
 			workspaceId: this.workspaceId,
 			publicationId: null,
@@ -598,7 +606,7 @@ export class ComposerSession {
 			const creating = !publicationID || revision === null;
 			let publication: ComposerPublication;
 			if (creating) {
-				publication = await this.#client.create(this.workspaceId, draft);
+				publication = await this.#create(draft, generation);
 			} else {
 				publication = await this.#client.update(publicationID, revision, draft);
 			}
@@ -627,6 +635,36 @@ export class ComposerSession {
 			if (this.#pendingSaves === 0 && generation === this.#generation)
 				this.#patch({ phase: 'idle' });
 		}
+	}
+
+	async #create(draft: PublicationDraft, generation: number): Promise<ComposerPublication> {
+		const lost = this.#unansweredCreate;
+		const attempt = lost ?? { key: crypto.randomUUID(), draft: structuredClone(draft) };
+		this.#unansweredCreate = attempt;
+		let created: ComposerPublication;
+		try {
+			created = await this.#client.create(this.workspaceId, attempt.draft, attempt.key);
+		} catch (cause) {
+			const refused =
+				cause instanceof ComposerClientError &&
+				cause.category !== 'unavailable' &&
+				cause.category !== 'invalid_state';
+			if (refused && this.#unansweredCreate === attempt) this.#unansweredCreate = null;
+			throw cause;
+		}
+		if (this.#unansweredCreate === attempt) this.#unansweredCreate = null;
+		if (!lost || JSON.stringify(lost.draft) === JSON.stringify(draft)) return created;
+
+		// The draft was written further while its first answer was missing.
+		if (generation === this.#generation)
+			this.#patch({
+				publicationId: created.id,
+				revision: created.revision,
+				status: created.status
+			});
+		const current = created.draft ? mergeServerAssignedDraftIdentity(draft, created.draft) : draft;
+		const updated = await this.#client.update(created.id, created.revision, current);
+		return { ...updated, draft: created.draft && current };
 	}
 
 	#allowWorkspaceSwitch(pending: {

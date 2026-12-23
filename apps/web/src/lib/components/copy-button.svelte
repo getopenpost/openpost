@@ -16,8 +16,8 @@
 		fallbackLabel?: string;
 		label?: string;
 		successLabel?: string;
-		/** Show the icon alone at phone widths. */
-		compact?: boolean;
+		/** Show the icon alone at phone widths, or everywhere. */
+		compact?: boolean | 'always';
 	};
 	let {
 		value,

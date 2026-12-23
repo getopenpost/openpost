@@ -12,6 +12,7 @@
 	import ClickReport from './click-report.svelte';
 	import { linkReportQuery, type TrackedLinkPlacement } from '#lib/query/tracked-links.ts';
 	import { formatClicks, shortLabel } from './format.ts';
+	import type { ReportDays } from './report-labels.ts';
 
 	interface Props {
 		workspaceId: string;
@@ -34,7 +35,7 @@
 	}: Props = $props();
 
 	const uid = $props.id();
-	let days = $state(30);
+	let days = $state<ReportDays>(30);
 	const query = createQuery(() => ({
 		...linkReportQuery(workspaceId, { publication_id: publicationId, days }),
 		placeholderData: (previous) => previous

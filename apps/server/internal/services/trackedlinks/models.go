@@ -2,6 +2,7 @@ package trackedlinks
 
 import (
 	"errors"
+	"net/url"
 	"time"
 
 	"github.com/openpost/backend/internal/models"
@@ -65,6 +66,10 @@ type TrackedLink struct {
 	Tags            []string                   `json:"tags" nullable:"false"`
 	Revision        int                        `json:"revision"`
 	Clicks          int64                      `json:"clicks" doc:"Stored clicks in the last 30 days"`
+	Trend           []int64                    `json:"trend,omitempty" nullable:"false" doc:"Stored clicks per Workspace day for the last 30 days, oldest first. Only in the link list, and omitted without clicks"`
+	Posts           int                        `json:"posts,omitempty" doc:"Published posts that carry this link. Only in the link list"`
+	Platforms       []string                   `json:"platforms,omitempty" nullable:"false" doc:"Networks those posts went to. Only in the link list"`
+	IconURL         string                     `json:"icon_url,omitempty" doc:"Path of the destination site's icon on this server, for signed-in members. Omitted until one is stored"`
 	Locked          bool                       `json:"locked" doc:"A reviewed or published post uses this link, so its destinations are frozen"`
 	Origin          string                     `json:"origin" enum:"standalone,post" doc:"Created in the link library, API or an import (standalone) or in the post composer (post)"`
 	ExpiresAt       *time.Time                 `json:"expires_at,omitempty"`
@@ -95,6 +100,10 @@ type TrackedLinkLibrary struct {
 
 // ViewLink converts a stored link to its API view.
 func ViewLink(row models.TrackedLink) TrackedLink {
+	iconURL := ""
+	if row.IconDigest != "" {
+		iconURL = "/api/v1/workspaces/" + url.PathEscape(row.WorkspaceID) + "/links/icons/" + url.PathEscape(row.DestinationHost) + "?v=" + row.IconDigest
+	}
 	tags := row.Tags
 	if tags == nil {
 		tags = []string{}
@@ -103,7 +112,7 @@ func ViewLink(row models.TrackedLink) TrackedLink {
 		ID: row.ID, Domain: row.Domain, Slug: row.Slug, Destination: row.Destination,
 		ShortURL: "https://" + row.Domain + "/" + row.Slug, Title: row.Title, Campaign: row.Campaign,
 		Status: row.Status, CreatedAt: row.CreatedAt.UTC(), Tags: tags, Revision: row.Revision,
-		Origin: row.Origin, Clicks: row.Clicks, Locked: row.Locked, ExpiresAt: utc(row.ExpiresAt),
+		Origin: row.Origin, Clicks: row.Clicks, IconURL: iconURL, Locked: row.Locked, ExpiresAt: utc(row.ExpiresAt),
 		NextDestination: row.NextDestination, SwitchAt: utc(row.SwitchAt), Targets: row.Targets,
 	}
 }

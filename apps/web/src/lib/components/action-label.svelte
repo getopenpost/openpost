@@ -27,8 +27,11 @@
 	}: {
 		faces: ActionFace[];
 		active: string;
-		compact?: boolean;
+		compact?: boolean | 'always';
 	} = $props();
+	const labelClass = $derived(
+		compact === 'always' ? 'sr-only' : compact ? 'max-sm:sr-only' : undefined
+	);
 	const current = $derived(faces.find((face) => face.id === active));
 </script>
 
@@ -37,7 +40,7 @@
 	{#each faces as face (face.id)}
 		<span class="action-face sizing-face">
 			{#if face.status || face.icon}<span class="size-3.5 shrink-0"></span>{/if}
-			<span class={compact ? 'max-sm:sr-only' : undefined}>{face.label}</span>
+			<span class={labelClass}>{face.label}</span>
 		</span>
 	{/each}
 	{#if current}
@@ -55,7 +58,7 @@
 					{/if}
 				</span>
 			{/if}
-			<span class={compact ? 'max-sm:sr-only' : undefined}>
+			<span class={labelClass}>
 				{#if mounted}
 					<TextMorph
 						text={face.label}

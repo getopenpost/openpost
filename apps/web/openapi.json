@@ -6497,6 +6497,10 @@
 					"publication_id": {
 						"type": "string"
 					},
+					"since": {
+						"description": "Date of the reading this change starts from, when days without a reading lie between",
+						"type": "string"
+					},
 					"value": {
 						"format": "int64",
 						"type": "integer"
@@ -17238,6 +17242,10 @@
 				"properties": {
 					"engagement": {
 						"$ref": "#/components/schemas/PeriodTotal"
+					},
+					"followers": {
+						"$ref": "#/components/schemas/PeriodTotal",
+						"description": "Net follower change. Omitted when no account has two readings to compare."
 					},
 					"visibility": {
 						"$ref": "#/components/schemas/PeriodTotal"
@@ -29177,6 +29185,10 @@
 						"format": "date-time",
 						"type": "string"
 					},
+					"icon_url": {
+						"description": "Path of the destination site's icon on this server, for signed-in members. Omitted until one is stored",
+						"type": "string"
+					},
 					"id": {
 						"type": "string"
 					},
@@ -29191,6 +29203,18 @@
 						"description": "Created in the link library, API or an import (standalone) or in the post composer (post)",
 						"enum": ["standalone", "post"],
 						"type": "string"
+					},
+					"platforms": {
+						"description": "Networks those posts went to. Only in the link list",
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"posts": {
+						"description": "Published posts that carry this link. Only in the link list",
+						"format": "int64",
+						"type": "integer"
 					},
 					"revision": {
 						"format": "int64",
@@ -29224,6 +29248,14 @@
 					},
 					"title": {
 						"type": "string"
+					},
+					"trend": {
+						"description": "Stored clicks per Workspace day for the last 30 days, oldest first. Only in the link list, and omitted without clicks",
+						"items": {
+							"format": "int64",
+							"type": "integer"
+						},
+						"type": "array"
 					}
 				},
 				"required": [
@@ -29485,6 +29517,10 @@
 							"$ref": "#/components/schemas/LinkPlacement"
 						},
 						"type": "array"
+					},
+					"previous_clicks": {
+						"format": "int64",
+						"type": "integer"
 					},
 					"updated_at": {
 						"format": "date-time",
@@ -78995,6 +79031,116 @@
 					"idempotency": "none",
 					"retry": "never"
 				}
+			}
+		},
+		"/workspaces/{workspace_id}/links/icons/{host}": {
+			"get": {
+				"operationId": "get-link-site-icon",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"description": "Destination host of a link in this Workspace",
+						"in": "path",
+						"name": "host",
+						"required": true,
+						"schema": {
+							"description": "Destination host of a link in this Workspace",
+							"maxLength": 253,
+							"type": "string"
+						}
+					},
+					{
+						"description": "Version from icon_url. A matching version is cached for a year",
+						"explode": false,
+						"in": "query",
+						"name": "v",
+						"schema": {
+							"description": "Version from icon_url. A matching version is cached for a year",
+							"maxLength": 64,
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"image/png": {
+								"schema": {
+									"contentMediaType": "application/octet-stream",
+									"format": "binary",
+									"type": "string"
+								}
+							}
+						},
+						"description": "PNG site icon",
+						"headers": {
+							"Cache-Control": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"Content-Type": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"X-Content-Type-Options": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Read the stored icon of a site your links point to",
+				"tags": ["Workspaces"]
 			}
 		},
 		"/workspaces/{workspace_id}/links/report": {

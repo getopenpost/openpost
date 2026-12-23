@@ -18,8 +18,8 @@
 			errorLabel?: string;
 			icon?: ThemeIconRole;
 			announce?: boolean;
-			/** Show the icon alone at phone widths. */
-			compact?: boolean;
+			/** Show the icon alone at phone widths, or everywhere. */
+			compact?: boolean | 'always';
 		};
 	let {
 		state: actionState = 'idle',

@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { execute } from "./database";
 import { authenticatePage, createWorkspace, password, registerUser } from "./helpers";
 
 type Origin = "standalone" | "post";
@@ -247,4 +248,75 @@ test("an interrupted pause needs an explicit retry after signing in", async ({ p
   await expect(row).toContainText("Book a demo");
   await expect(row).not.toContainText("Paused");
   expect(writes).toEqual([401, 200, 200]);
+});
+
+test("pasting an address makes a link in place and its row says where it goes", async ({
+  page,
+  request,
+  browserName,
+}) => {
+  const auth = await registerUser(request, `quick-link-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Quick studio");
+  if (browserName === "chromium")
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  // A 1px PNG stands in for the stored icon, which is seeded below.
+  const icon = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const iconPath = `/api/v1/workspaces/${workspace.id}/links/icons/studio.example.com`;
+  await page.route(
+    (url) => url.pathname === iconPath,
+    (route) => route.fulfill({ contentType: "image/png", body: icon }),
+  );
+  await authenticatePage(page, auth.token);
+  await page.goto(`/analytics/links?workspace=${workspace.id}`);
+  await expect(page.getByText("No links yet", { exact: true })).toBeVisible();
+
+  const quick = page.getByTestId("quick-link");
+  const field = quick.getByRole("textbox", { name: "Paste a link to shorten" });
+  const writes: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.method() === "POST" && sent.url().endsWith("/links")) writes.push(sent.url());
+  });
+  await field.fill("two words");
+  await field.press("Enter");
+  await expect(quick.getByRole("alert")).toContainText("public web address");
+  await expect(field).toBeFocused();
+  expect(writes).toHaveLength(0);
+
+  await field.fill("studio.example.com/prints");
+  const created = page.waitForResponse(
+    (response) => response.request().method() === "POST" && response.url().endsWith("/links"),
+  );
+  await field.press("Enter");
+  const response = await created;
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const {
+    links: [link],
+  } = await response.json();
+  const row = page.getByTestId("link-library").getByRole("listitem");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("studio.example.com/prints");
+  await expect(row).toContainText(link.short_url.replace("https://", ""));
+  await expect(field).toHaveValue("");
+  expect(writes).toHaveLength(1);
+
+  await row.getByRole("button", { name: "Copy" }).press("Enter");
+  await expect(row.getByRole("button", { name: "Copied" })).toBeVisible();
+  if (browserName === "chromium")
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link.short_url);
+
+  // The icon, the clicks and the expiry appear once the server knows them.
+  await expect(row.locator("img")).toHaveCount(0);
+  execute(`INSERT INTO link_site_icons (host,image,digest,checked_at,check_after)
+ VALUES ('studio.example.com','\\x${icon.toString("hex")}','abc123',now(),now()+interval '30 days')
+ ON CONFLICT (host) DO UPDATE SET image=EXCLUDED.image,digest=EXCLUDED.digest,check_after=EXCLUDED.check_after;
+ UPDATE tracked_links SET expires_at='2999-01-02T12:00:00Z' WHERE id='${link.id}';
+ INSERT INTO tracked_link_rollups (link_id,day,published,dimension,label,clicks,partial,updated_at)
+ SELECT '${link.id}',current_date-i,true,'total','',4,false,now() FROM generate_series(1,3) AS i;`);
+  await page.reload();
+  await expect(row.locator("img")).toHaveAttribute("src", new RegExp(`${iconPath}\\?v=`));
+  await expect(row).toContainText("Expires Jan 2");
+  await expect(row.getByRole("img", { name: /12/ })).toBeVisible();
 });

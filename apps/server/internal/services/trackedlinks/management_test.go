@@ -65,6 +65,7 @@ func newTestService(t testing.TB, cfg Config) (*Service, *bun.DB, *fakeVerifier)
 	}
 	service := NewService(db, cfg)
 	service.now = func() time.Time { return testNow }
+	service.sites = nil // Tests never read the public web.
 	verifier := &fakeVerifier{db: db, txt: map[string]string{}, cname: map[string]string{}}
 	service.verifier = verifier
 	return service, db, verifier

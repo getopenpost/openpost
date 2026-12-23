@@ -7,7 +7,8 @@
 	import {
 		imageEditorDesignsQueryOptions,
 		screenshotTemplateListOptions,
-		videoProjectSummariesQueryOptions
+		videoProjectSummariesQueryOptions,
+		type ScreenshotDesignList
 	} from '@openpost/query-catalog';
 	import type { Snippet } from 'svelte';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -21,8 +22,7 @@
 	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '#lib/query/image-editor.ts';
 	import { screenshotTemplateAPI } from '#lib/query/screenshot-templates.ts';
 	import { videoProjectQueryAPI } from '#lib/query/video-projects.ts';
-	import { previewScreenshot } from '#lib/screenshot-templates/api.ts';
-	import { newDocument, TEMPLATE_IDS } from '#lib/screenshot-templates/document.ts';
+	import DesignPicture from '#lib/screenshot-templates/design-picture.svelte';
 	import { readCloudProjectPoster } from '#lib/video-editor/cloud/project-poster-cache.ts';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -40,6 +40,8 @@
 		updatedAt: number;
 		image?: string;
 		document?: ImageEditorDocument;
+		/** A saved screenshot or meme, drawn as it looks now. */
+		template?: NonNullable<ScreenshotDesignList['designs']>[number];
 		/** The shape of a design that has no picture yet. */
 		shape?: { width: number; height: number };
 	}
@@ -150,7 +152,7 @@
 				kind: m.common_template(),
 				icon: 'layout' as const,
 				updatedAt: Date.parse(design.updated_at),
-				image: pictures[`template:${design.template_id}`]
+				template: design
 			}))
 		]
 			.sort((a, b) => b.updatedAt - a.updatedAt)
@@ -159,7 +161,7 @@
 	const pending = $derived(designs.isPending || videos.isPending || screenshots.isPending);
 	const failed = $derived(designs.isError || videos.isError || screenshots.isError);
 
-	/** Cloud video posters are kept in this browser; a screenshot draft shows its template. */
+	/** Cloud video posters are kept in this browser. */
 	const cloudVideoIds = $derived(
 		(videos.data ?? [])
 			.filter((project) => !project.trashed_at)
@@ -186,22 +188,6 @@
 			active = false;
 			for (const url of owned) URL.revokeObjectURL(url);
 		};
-	});
-	const draftTemplates = $derived(
-		TEMPLATE_IDS.filter((id) =>
-			screenshots.data?.designs?.slice(0, LIMIT).some((design) => design.template_id === id)
-		).join(' ')
-	);
-	$effect(() => {
-		const workspace = workspaceId;
-		const controller = new AbortController();
-		for (const id of TEMPLATE_IDS) {
-			if (!draftTemplates.split(' ').includes(id)) continue;
-			previewScreenshot(workspace, newDocument(id), 1, controller.signal)
-				.then((image) => (pictures = { ...pictures, [`template:${id}`]: image.url }))
-				.catch(() => {});
-		}
-		return () => controller.abort();
 	});
 </script>
 
@@ -237,6 +223,8 @@
 									]}
 									loading="lazy"
 								/>
+							{:else if item.template}
+								<DesignPicture {workspaceId} design={item.template} />
 							{:else if item.document}
 								{#await import('#lib/image-editor/components/template-preview.svelte') then { default: TemplatePreview }}
 									<TemplatePreview document={item.document} label={item.title} compact cached />

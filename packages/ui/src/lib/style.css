@@ -1128,6 +1128,13 @@ svg[data-mirror-rtl]:dir(rtl) {
     translate: var(--thumb-x) var(--thumb-y);
   }
 
+  /* On paper the thumb is the page showing through. After dark it has to be the lighter one. */
+  @variant dark {
+    &::before {
+      background: color-mix(in oklch, var(--foreground) 14%, var(--muted));
+    }
+  }
+
   &[data-chosen]::before {
     opacity: 1;
   }

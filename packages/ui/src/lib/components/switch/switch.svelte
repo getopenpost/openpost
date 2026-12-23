@@ -16,7 +16,7 @@
 	data-slot="switch"
 	data-cuelume-toggle="toggle"
 	class={cn(
-		'peer group/switch relative inline-flex h-5.5 w-9.5 shrink-0 items-center rounded-full border border-field-border bg-field transition-[background-color,border-color,box-shadow] [transition-duration:var(--theme-duration-normal)] outline-none after:absolute after:-inset-3 hover:border-ring/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-navigation-active data-[state=checked]:bg-navigation-active',
+		'peer group/switch relative inline-flex h-5.5 w-9.5 shrink-0 items-center rounded-full border border-field-border bg-field transition-[background-color,border-color,box-shadow] [transition-duration:var(--theme-duration-normal)] outline-none after:absolute after:-inset-3 hover:border-ring/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-brand data-[state=checked]:bg-brand',
 		className
 	)}
 	{...restProps}
@@ -43,7 +43,7 @@
 	}
 	:global(.switch-thumb[data-state='checked']) {
 		inset-inline-start: calc(100% - 17px);
-		background: var(--navigation-active-foreground);
+		background: var(--brand-foreground);
 	}
 	:global([data-slot='switch']:enabled:active > .switch-thumb) {
 		width: 18px;

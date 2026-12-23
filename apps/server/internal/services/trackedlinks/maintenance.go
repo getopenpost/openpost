@@ -10,11 +10,19 @@ import (
 	"github.com/openpost/backend/internal/models"
 )
 
-// Sweep checks a bounded batch of due claims. DNS and HTTPS never run in a redirect
+// Sweep counts clicks, then checks a bounded batch of due domain claims and
+// site icons. DNS and HTTPS never run in a redirect
 // or a database transaction. A transient lookup failure gets a day of retries.
 func (s *Service) Sweep(ctx context.Context) error {
-	if err := Rollup(ctx, s.db); err != nil || s.cfg.CNAME == "" {
+	if err := Rollup(ctx, s.db); err != nil {
 		return err
+	}
+	return errors.Join(s.recheckDomains(ctx), s.refreshSiteIcons(ctx))
+}
+
+func (s *Service) recheckDomains(ctx context.Context) error {
+	if s.cfg.CNAME == "" {
+		return nil
 	}
 	now := s.now().UTC()
 	// Bound simultaneous DNS and HTTPS work independently of the workspace quota.

@@ -10,10 +10,12 @@
 		days: AnalyticsRangeDays;
 		from?: string;
 		to?: string;
+		/** The only periods a reader can answer for. Leaves out calendar months and custom dates. */
+		only?: readonly AnalyticsRangeDays[];
 		onchange: (days: AnalyticsRangeDays, from: string, to: string) => void;
 	}
-	let { days, from = '', to = '', onchange }: Props = $props();
-	const presets: AnalyticsRangeDays[] = [7, 30, 90, 365, 0];
+	let { days, from = '', to = '', only, onchange }: Props = $props();
+	const presets = $derived<readonly AnalyticsRangeDays[]>(only ?? [7, 30, 90, 365, 0]);
 	let open = $state(false);
 	let draftFrom = $state('');
 	let draftTo = $state('');
@@ -81,11 +83,11 @@
 	<Popover.Content
 		align="end"
 		collisionPadding={8}
-		class="w-[min(23rem,calc(100vw-1rem))] space-y-3"
+		class={[only ? 'w-64' : 'w-[min(23rem,calc(100vw-1rem))]', 'space-y-3']}
 		aria-label={m.analytics_range_label()}
 	>
 		<div class="grid grid-cols-2 gap-1" role="group" aria-label={m.analytics_range_label()}>
-			{#each ['month_to_date', 'last_month'] as preset}
+			{#each only ? [] : ['month_to_date', 'last_month'] as preset}
 				<Button
 					variant="ghost"
 					class="justify-start"
@@ -107,12 +109,14 @@
 					onclick={() => choose(value)}>{presetLabel(value)}</Button
 				>
 			{/each}
-			<Button
-				variant={custom ? 'secondary' : 'ghost'}
-				class="justify-start"
-				aria-pressed={custom}
-				onclick={() => (custom = true)}>{m.analytics_range_custom()}</Button
-			>
+			{#if !only}
+				<Button
+					variant={custom ? 'secondary' : 'ghost'}
+					class="justify-start"
+					aria-pressed={custom}
+					onclick={() => (custom = true)}>{m.analytics_range_custom()}</Button
+				>
+			{/if}
 		</div>
 		{#if custom}
 			<form

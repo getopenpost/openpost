@@ -15,6 +15,12 @@ export const BREAKDOWN_DIMENSIONS = [
 	'target',
 	'hour'
 ] as const;
+export const REPORT_DAYS = [7, 30, 90, 365] as const;
+export type ReportDays = (typeof REPORT_DAYS)[number];
+
+/** Clicks own the theme's fourth chart colour, as views, engagement and followers own the first three. */
+export const CLICKS_COLOR = 'var(--chart-4)';
+
 export type BreakdownDimension = (typeof BREAKDOWN_DIMENSIONS)[number];
 
 export function dimensionLabel(dimension: BreakdownDimension): string {
@@ -76,6 +82,14 @@ export function breakdownLabel(
 		if (device === 'tablet') return m.links_device_tablet();
 	}
 	return label;
+}
+
+/** A ranking with one entry that holds every click says nothing the total does not. */
+export function isInformative(report: TrackedLinkReport, dimension: BreakdownDimension): boolean {
+	const rows = report.breakdowns.filter((item) => item.dimension === dimension);
+	if (dimension !== 'link' && dimension !== 'campaign' && dimension !== 'target')
+		return rows.length > 0;
+	return rows.length > 1 || (rows.length === 1 && rows[0]!.clicks < report.clicks);
 }
 
 export function breakdownRows(report: TrackedLinkReport, dimension: BreakdownDimension) {

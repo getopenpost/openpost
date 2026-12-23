@@ -64,6 +64,16 @@ func TestTrackedLinksHTTPScopesAndLifecycle(t *testing.T) {
 	response = themeRequest(t, e, http.MethodGet, root, nil)
 	require.Contains(t, response.Body.String(), "openpost-verify=")
 
+	require.Equal(t, http.StatusNotFound, themeRequest(t, e, http.MethodGet, root+"/icons/studio.example.com", nil).Code)
+	_, err := db.ExecContext(t.Context(), "UPDATE link_site_icons SET image = 'png', digest = 'd1' WHERE host = 'studio.example.com'")
+	require.NoError(t, err)
+	response = themeRequestAs(t, e, "viewer-token", http.MethodGet, root+"/icons/studio.example.com?v=d1", nil)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	require.Equal(t, "image/png", response.Header().Get("Content-Type"))
+	require.Equal(t, "private, max-age=31536000, immutable", response.Header().Get("Cache-Control"))
+	require.Equal(t, http.StatusForbidden, themeRequest(t, e, http.MethodGet, "/api/v1/workspaces/other/links/icons/studio.example.com", nil).Code)
+	require.Equal(t, http.StatusUnauthorized, themeRequestAs(t, e, "", http.MethodGet, root+"/icons/studio.example.com", nil).Code)
+
 	for format, prefix := range map[string]string{"png": "data:image/png;base64,", "svg": "data:image/svg+xml;base64,"} {
 		var code struct {
 			DataURL string `json:"data_url"`

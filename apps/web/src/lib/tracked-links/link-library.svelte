@@ -4,6 +4,7 @@
 	import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
 	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	import { Badge } from '@openpost/ui/components/badge';
+	import { Sparkline } from '@openpost/ui/components/dither';
 	import { Button } from '@openpost/ui/components/button';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
@@ -21,20 +22,32 @@
 	} from '#lib/components/object-menu-entries.svelte';
 	import OverflowMenu from '#lib/components/overflow-menu.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { onDestroy } from 'svelte';
 	import { getLibrary, linkLibraryQuery, type TrackedLink } from '#lib/query/tracked-links.ts';
 	import { linksCSV } from './csv.ts';
-	import { domainChoices, formatClicks, linkStateLabel, shortLabel } from './format.ts';
+	import {
+		currentDestination,
+		domainChoices,
+		formatClicks,
+		linkNotes,
+		linkStateLabel,
+		shortLabel
+	} from './format.ts';
 	import { changeLinkStatus, copyShortLink, linkMenuEntries } from './link-actions.ts';
 	import LinkDomainsDialog from './link-domains-dialog.svelte';
 	import LinkEditor from './link-editor.svelte';
 	import LinkImportDialog from './link-import-dialog.svelte';
 	import LinkQRDialog from './link-qr-dialog.svelte';
+	import { CLICKS_COLOR } from './report-labels.ts';
 	import LinksNavigation from './links-navigation.svelte';
+	import QuickCreate from './quick-create.svelte';
+	import SiteIcon from './site-icon.svelte';
 	import { destinationLabel } from './utm.ts';
 
 	let { workspaceId }: { workspaceId: string } = $props();
@@ -59,6 +72,7 @@
 	let offset = $state(Math.max(0, Number(initial.get('offset')) || 0));
 	let editorOpen = $state(false);
 	let editing = $state.raw<TrackedLink>();
+	let pasted = $state('');
 	let qrOpen = $state(false);
 	let qrLink = $state.raw<TrackedLink>();
 	// Workspace settings link straight to domain setup.
@@ -94,9 +108,20 @@
 			offset,
 			origin: originOf(view)
 		}),
-		placeholderData: keepPreviousData
+		placeholderData: keepPreviousData,
+		// The server looks up a new site's icon in the background. Look again while a link is fresh.
+		refetchInterval: ({ state }) =>
+			state.data?.links.some(
+				(link) => !link.icon_url && Date.now() - Date.parse(link.created_at) < 45_000
+			)
+				? 5_000
+				: false
 	}));
 	const library = $derived(query.data);
+	const anyPosts = $derived(library?.links.some((link) => link.posts) ?? false);
+	const busiestDay = $derived(
+		Math.max(1, ...(library?.links ?? []).flatMap((link) => link.trend ?? []))
+	);
 	const hasDomain = $derived(domainChoices(library).length > 0);
 	// Once any view has links, the filter stays so switching to an empty view keeps it.
 	let seenLinks = $state(false);
@@ -153,6 +178,16 @@
 	function edit(link?: TrackedLink) {
 		editing = link;
 		editorOpen = true;
+	}
+
+	function created(link: TrackedLink) {
+		showStandalone();
+		pasted = '';
+		showToast(m.links_created(), 'success', {
+			description: shortLabel(link),
+			actionLabel: m.common_copy_link(),
+			onAction: () => void copyShortLink(link)
+		});
 	}
 
 	async function exportCSV() {
@@ -229,6 +264,7 @@
 <PageContainer
 	title={m.compose_ai_context_links()}
 	headerActionLayout="inline"
+	width="wide"
 	loading={initialLoading}
 	loadingItems={6}
 >
@@ -281,6 +317,11 @@
 
 	{#if library}
 		{#if hasLinks}
+			{#if canEdit && hasDomain}
+				<div class="mb-4">
+					<QuickCreate {workspaceId} {library} bind:value={pasted} oncreated={created} />
+				</div>
+			{/if}
 			<div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 				<FilterSwitch
 					options={VIEWS.map((option) => ({ value: option.value, label: option.label() }))}
@@ -297,49 +338,97 @@
 			{#if library.links.length}
 				<ItemList aria-busy={query.isPlaceholderData} data-testid="link-library">
 					{#each library.links as link (link.id)}
-						{@const stateLabel = linkStateLabel(link)}
+						{@const paused = Boolean(linkStateLabel(link))}
+						{@const [domain, ...path] = shortLabel(link).split('/')}
+						{@const labels = [...new Set([link.campaign, ...link.tags].filter(Boolean))]}
+						{@const notes = [
+							...linkNotes(link),
+							...(view === 'all' && link.origin === 'post' ? [m.common_post()] : [])
+						]}
 						<ItemRow
 							href={resolveAppPath(`/analytics/links/${link.id}`)}
 							busy={changing === link.id}
 						>
+							{#snippet leading()}
+								<span class={['flex', paused && 'opacity-55']}><SiteIcon {link} /></span>
+							{/snippet}
 							{#snippet title()}
-								<span class={['truncate', stateLabel && 'text-muted-foreground']}
-									><bdi>{link.title || shortLabel(link)}</bdi></span
+								<span
+									dir="auto"
+									class={['truncate text-ui-start', paused && 'text-muted-foreground']}
+									><bdi>{link.title || destinationLabel(currentDestination(link))}</bdi></span
 								>
-								{#if stateLabel}<Badge>{stateLabel}</Badge>{/if}
-								{#if view === 'all' && link.origin === 'post'}<Badge>{m.common_post()}</Badge>{/if}
+								{#each notes as note (note)}<Badge class="shrink-0 @max-lg:hidden">{note}</Badge
+									>{/each}
 							{/snippet}
 							{#snippet detail()}
+								<!-- Most links share a domain, so a narrow row keeps the part that differs. A note
+								     there takes the destination's place and leaves the title its room. -->
+								<bdi class="text-foreground"
+									><span class="@max-lg:hidden">{domain}</span>/{path.join('/')}</bdi
+								>
+								{#if notes.length}<span class="@lg:hidden">· {notes.join(', ')}</span>{/if}
 								{#if link.title}
-									{@const [domain, ...path] = shortLabel(link).split('/')}
-									<!-- Every link shares the domain, so a narrow row keeps the part that differs. -->
-									<bdi><span class="max-sm:hidden">{domain}</span>/{path.join('/')}</bdi>
-								{:else}
-									<bdi>{destinationLabel(link.destination)}</bdi>
+									<span class={notes.length ? '@max-lg:hidden' : undefined}>
+										<ThemeIcon
+											role="arrow-right"
+											class="mx-0.5 inline size-3 align-[-0.125em] opacity-70"
+											aria-hidden="true"
+										/>
+										<bdi>{destinationLabel(currentDestination(link))}</bdi>
+									</span>
 								{/if}
-								{#if link.campaign}· <bdi>{link.campaign}</bdi>{/if}
-								{#if link.tags.length}
-									<span class="hidden sm:inline">· <bdi>{link.tags.join(', ')}</bdi></span>
+								{#if labels.length}
+									<span class="@max-4xl:hidden">· <bdi>{labels.join(', ')}</bdi></span>
 								{/if}
-							{/snippet}
-							{#snippet actions()}
-								<CopyButton
-									value={link.short_url}
-									scopeKey={link.id}
-									errorMessage={m.interaction_copy_failed()}
-									variant="outline"
-									size="sm"
-									compact
-								/>
 							{/snippet}
 							{#snippet trailing()}
+								{#if anyPosts}
+									<span class="flex w-24 items-center justify-end gap-1.5 @max-4xl:hidden">
+										{#if link.posts}
+											<span class="sr-only"
+												>{link.posts === 1
+													? m.links_in_one_post()
+													: m.links_in_posts({ count: formatClicks(link.posts) })}</span
+											>
+											{#each (link.platforms ?? []).slice(0, 4) as platform (platform)}
+												<PlatformIcon {platform} class="size-3.5" />
+											{/each}
+										{/if}
+									</span>
+								{/if}
+								<span class="w-32 @max-xl:hidden @4xl:w-44">
+									{#if link.trend}
+										<Sparkline
+											data={link.trend}
+											domain={[0, Math.max(busiestDay / 4, ...link.trend)]}
+											label={m.links_clicks_window()}
+											height={30}
+											color={CLICKS_COLOR}
+											format={formatClicks}
+											locale={getLocaleTag()}
+											dot={false}
+										/>
+									{/if}
+								</span>
 								<span
-									class={['min-w-[5ch] text-end', link.clicks > 0 && 'font-medium text-foreground']}
+									class={[
+										'text-end @sm:min-w-[5ch]',
+										link.clicks > 0 && 'font-medium text-foreground'
+									]}
 									aria-label={m.links_clicks_in_window({ count: formatClicks(link.clicks) })}
 									role="img">{formatClicks(link.clicks)}</span
 								>
 							{/snippet}
 							{#snippet menu()}
+								<CopyButton
+									value={link.short_url}
+									scopeKey={link.id}
+									errorMessage={m.interaction_copy_failed()}
+									variant="ghost"
+									size="icon"
+									compact="always"
+								/>
 								<OverflowMenu label={m.common_actions_for({ name: shortLabel(link) })}>
 									{#snippet items()}
 										<ObjectMenuEntries
@@ -435,11 +524,14 @@
 				size="lg"
 				title={m.links_empty()}
 				description={m.links_empty_body()}
-				actionLabel={canEdit ? m.links_new() : undefined}
-				onAction={() => edit()}
 			>
 				{#snippet picture()}<EmptyPicture of="links" />{/snippet}
 			</EmptyState>
+			{#if canEdit}
+				<div class="mx-auto -mt-14 max-w-xl pb-14">
+					<QuickCreate {workspaceId} {library} bind:value={pasted} oncreated={created} />
+				</div>
+			{/if}
 		{/if}
 	{/if}
 </PageContainer>
@@ -450,13 +542,10 @@
 		{workspaceId}
 		{library}
 		link={editing}
-		onsaved={(link, created) => {
-			if (created) showStandalone();
-			showToast(created ? m.links_created() : m.links_saved(), 'success', {
-				description: shortLabel(link),
-				actionLabel: created ? m.common_copy_link() : undefined,
-				onAction: () => void copyShortLink(link)
-			});
+		start={pasted}
+		onsaved={(link, isNew) => {
+			if (isNew) created(link);
+			else showToast(m.links_saved(), 'success', { description: shortLabel(link) });
 		}}
 		onmanagedomains={() => (domainsOpen = true)}
 	/>

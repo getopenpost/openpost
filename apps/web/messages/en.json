@@ -9254,5 +9254,11 @@
 	"today_chats_more": "{count} more messages waiting",
 	"people_mention": "Mention",
 	"people_attachment": "Attachment",
-	"people_days": "On {days} days"
+	"people_days": "On {days} days",
+	"links_quick": "Paste a link to shorten",
+	"links_state_split": "Split {count} ways",
+	"links_state_changes": "Changes {date}",
+	"links_state_expires": "Expires {date}",
+	"links_in_one_post": "In 1 post",
+	"links_in_posts": "In {count} posts"
 }

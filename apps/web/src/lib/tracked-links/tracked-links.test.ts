@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { clientMark } from './client-marks';
 import { linksCSV, readLinkImport } from './csv';
+import { currentDestination, linkNotes } from './format';
+import { siteInitial, siteNetwork, siteTone } from './sites';
+import type { TrackedLink } from '#lib/query/tracked-links.ts';
 import { applyUTM, destinationLabel, parseDestination, readUTM } from './utm';
 
 const noUTM = { source: '', medium: '', campaign: '', term: '', content: '' };
@@ -146,5 +149,62 @@ describe('breakdown marks', () => {
 		] as const) {
 			expect(clientMark(dimension, label), label).toBeUndefined();
 		}
+	});
+});
+
+describe('site icons', () => {
+	it('uses a network mark for the network and its subdomains only', () => {
+		expect(siteNetwork('www.instagram.com')).toBe('instagram');
+		expect(siteNetwork('twitter.com')).toBe('x');
+		expect(siteNetwork('notinstagram.com')).toBeUndefined();
+		expect(siteNetwork('instagram.com.evil.example')).toBeUndefined();
+	});
+
+	it('gives a site one letter and one chart colour, with or without www', () => {
+		expect(siteInitial('www.studio.example')).toBe('S');
+		expect(siteInitial('')).toBe('?');
+		expect(siteTone('www.studio.example')).toBe(siteTone('studio.example'));
+		for (const host of ['a.example', 'b.example', 'münchen.example', ''])
+			expect([1, 2, 3, 4, 5]).toContain(siteTone(host));
+	});
+});
+
+describe('link notes', () => {
+	const future = '2999-01-02T12:00:00Z';
+	const past = '2001-01-02T12:00:00Z';
+	const link = (over: Partial<TrackedLink>) =>
+		({ status: 'active', destination: 'https://a.example', ...over }) as TrackedLink;
+
+	it('says nothing about an ordinary link', () => {
+		expect(linkNotes(link({}))).toEqual([]);
+	});
+
+	it('lets a stopped link speak before its schedule', () => {
+		expect(linkNotes(link({ status: 'paused', expires_at: future }))).toEqual(['Paused']);
+		expect(linkNotes(link({ expires_at: past }))).toEqual(['Expired']);
+	});
+
+	it('names a split, a coming change and an expiry', () => {
+		const targets = [
+			{ url: 'https://a.example', weight: 1 },
+			{ url: 'https://b.example', weight: 1 }
+		];
+		expect(
+			linkNotes(
+				link({
+					targets,
+					next_destination: 'https://b.example',
+					switch_at: future,
+					expires_at: future
+				})
+			)
+		).toEqual(['Split 2 ways', 'Changes Jan 2', 'Expires Jan 2']);
+	});
+
+	it('follows a scheduled change once its time has come', () => {
+		const change = { next_destination: 'https://b.example' };
+		expect(currentDestination(link({ ...change, switch_at: future }))).toBe('https://a.example');
+		expect(currentDestination(link({ ...change, switch_at: past }))).toBe('https://b.example');
+		expect(linkNotes(link({ ...change, switch_at: past }))).toEqual([]);
 	});
 });

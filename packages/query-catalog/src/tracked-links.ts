@@ -45,6 +45,13 @@ export interface TrackedLink {
   revision: number;
   /** Stored clicks over the last 30 days. */
   clicks: number;
+  /** Clicks per workspace day over the last 30 days, oldest first. Only in the library, and only with clicks. */
+  trend?: number[];
+  /** Published posts that carry this link, and the networks they went to. Only in the library. */
+  posts?: number;
+  platforms?: string[];
+  /** The destination site's icon on this server, once it has one. */
+  icon_url?: string;
   /** A published or approved destination that can no longer change. */
   locked: boolean;
   expires_at?: string;
@@ -113,6 +120,8 @@ export interface TrackedLinkReport {
     expires_at?: string;
   }[];
   clicks: number;
+  /** The same number of days before this period. Absent for posts and a whole year. */
+  previous_clicks?: number;
   partial: boolean;
   /** Post reports: a link was delivered only by this post, maybe on several accounts. */
   has_attributable_links?: boolean;

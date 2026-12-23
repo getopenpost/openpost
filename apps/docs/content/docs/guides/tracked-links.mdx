@@ -37,7 +37,7 @@ The numbers beside each account are the figures the social network reports for t
 
 A link shared across accounts on the same post counts once toward the post total. OpenPost can’t split those clicks by account. If several posts use the same link, its clicks appear in the link report and workspace total only.
 
-Open **Links → Clicks** for workspace totals or select one address under **Links → Library**. The download button exports the report as CSV. Daily totals cover up to 365 days. Choose 7 or 30 days to see all available breakdowns together, including referring sites, countries, devices, browsers, operating systems and time of day. Some apps hide the referring site. Country depends on the server's location database.
+Open **Links → Clicks** for workspace totals or select one address under **Links → Library**. The download button exports the report as CSV. Daily totals cover up to 365 days. The total is compared with the period before it. Choose 7 or 30 days to see all available breakdowns together, including referring sites, countries, devices, browsers, operating systems and time of day. Some apps hide the referring site. Country depends on the server's location database.
 
 <Callout>
   Older posts can show the network’s own numbers. OpenPost cannot recover visits to a URL that went
@@ -48,9 +48,11 @@ Open **Links → Clicks** for workspace totals or select one address under **Lin
 
 Open **Links → Library**. **Standalone** shows links you created in the library or imported, including existing addresses from before OpenPost recorded where links came from. Choose **Post links** for links created while writing a post, or **All** to search both groups. Neither group expires automatically.
 
+Each link shows its destination and its clicks over the last 30 days. A note appears when a link is paused, split, about to change or set to expire. The icon comes from the destination site. OpenPost fetches it once and keeps a copy, so your browser never contacts that site. Sites without a usable icon get a letter.
+
 ## Make a link or QR code
 
-Open **Links → New link**. Enter the destination and choose **Create link**. Use **Copy link** to share it. For a flyer, open the link's actions, choose **QR code** and download PNG or SVG. Make a separate link for print if you want to count scans separately.
+Open **Links**, paste an address and press Enter. For a name, tracking values, an expiry or your own ending, choose **New link** instead. Use the copy button beside a link to share it. For a flyer, open the link's actions, choose **QR code** and download PNG or SVG. Make a separate link for print if you want to count scans separately.
 
 Use **More options → Import CSV** to bring in a list with a `destination` or `url` column. Review skipped rows before importing. A custom ending requires your own domain.
 

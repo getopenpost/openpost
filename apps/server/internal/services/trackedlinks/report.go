@@ -23,7 +23,10 @@ type LinkVersion struct {
 type TrackedLinkReport struct {
 	Versions []LinkVersion `json:"versions,omitempty" nullable:"false"`
 	Clicks   int64         `json:"clicks"`
-	Partial  bool          `json:"partial"`
+	// PreviousClicks covers the same number of days before this period. Posts
+	// and yearly reports leave it out.
+	PreviousClicks *int64 `json:"previous_clicks,omitempty"`
+	Partial        bool   `json:"partial"`
 	// HasAttributableLinks is set on a post report when at least one of its
 	// links was delivered only by this post, even on several accounts.
 	HasAttributableLinks bool                `json:"has_attributable_links,omitempty"`
@@ -93,6 +96,13 @@ func Report(ctx context.Context, db *bun.DB, f ReportFilter) (TrackedLinkReport,
 		first := end.AddDate(0, 0, 1-f.Days)
 		if err = out.buckets(ctx, tx, f, first, today); err != nil {
 			return err
+		}
+		if f.PublicationID == "" && f.Days < 365 {
+			if err = tx.NewRaw(`SELECT coalesce(sum(r.clicks),0)::bigint FROM tracked_link_rollups r JOIN tracked_links l ON l.id=r.link_id
+   WHERE l.workspace_id=? AND (?='' OR l.id=?) AND r.dimension='total' AND r.day >= ?::date AND r.day < ?::date`,
+				f.WorkspaceID, f.LinkID, f.LinkID, first.AddDate(0, 0, -f.Days).Format(time.DateOnly), first.Format(time.DateOnly)).Scan(ctx, &out.PreviousClicks); err != nil {
+				return err
+			}
 		}
 		return out.related(ctx, tx, f, first.Format(time.DateOnly), today)
 	})

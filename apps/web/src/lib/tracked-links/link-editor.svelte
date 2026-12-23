@@ -43,6 +43,8 @@
 		library?: TrackedLinkLibrary;
 		/** The link to edit. Omit to create one. */
 		link?: TrackedLink;
+		/** What a new link starts from, such as an address already pasted beside the list. */
+		start?: string;
 		onsaved?: (link: TrackedLink, created: boolean) => void;
 		/** Opens domain setup above this panel, so the typed link is kept. */
 		onmanagedomains?: () => void;
@@ -53,6 +55,7 @@
 		workspaceId,
 		library,
 		link,
+		start = '',
 		onsaved,
 		onmanagedomains
 	}: Props = $props();
@@ -209,13 +212,13 @@
 
 	function reset() {
 		const main = link?.targets?.find((target) => target.url === link?.destination);
-		destination = link?.destination ?? '';
+		destination = link?.destination ?? start;
 		domain = link?.domain ?? choices[0]?.hostname ?? '';
 		slug = '';
 		title = link?.title ?? '';
 		campaign = link?.campaign ?? '';
 		tags = link?.tags.join(', ') ?? '';
-		utm = link ? readUTM(link.destination) : emptyUTM();
+		utm = destination ? readUTM(destination) : emptyUTM();
 		expires = toLocalInput(link?.expires_at);
 		switchAt = toLocalInput(link?.switch_at);
 		nextDestination = link?.next_destination ?? '';

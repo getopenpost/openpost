@@ -13,10 +13,10 @@ const draftsStorageKey = 'openpost-sidebar-drafts';
 const landingStorageKey = 'openpost-landing';
 const composerSessionKey = 'openpost-composer-open';
 
-/** Today opens first until someone chooses. An earlier choice stays theirs. */
+/** A new post opens first until someone chooses. An earlier choice stays theirs. */
 function savedLanding(): LandingPreference {
 	const saved = browser ? readLocalStorage(landingStorageKey) : null;
-	return saved === 'posts' || saved === 'compose' ? saved : 'today';
+	return saved === 'today' || saved === 'posts' ? saved : 'compose';
 }
 
 class SidebarPreferences {

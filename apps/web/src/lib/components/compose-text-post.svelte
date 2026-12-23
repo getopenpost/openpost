@@ -67,7 +67,8 @@
 	import {
 		readUnsavedDraft,
 		removeUnsavedDraft,
-		writeUnsavedDraft
+		writeUnsavedDraft,
+		type UnsavedDraft
 	} from '#lib/composer/unsaved-draft-storage.ts';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { page } from '$app/state';
@@ -75,6 +76,7 @@
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { takeFirstPost } from '#lib/first-post.ts';
+	import { handOverStartWriting, rememberStartPlace } from '#lib/start-writing.ts';
 	import { MediaQuery, SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { IsMobile } from '@openpost/ui/hooks/is-mobile.svelte';
 	import { client, type SocialAccount, type Workspace } from '#lib/api/client.ts';
@@ -2277,8 +2279,7 @@
 	// the keyboard closed, and anyone already typing elsewhere keeps their place.
 	$effect(() => {
 		const key = posts[0]?.key;
-		if (!key || loadingWorkspaces || isEditMode || !window.matchMedia('(pointer: fine)').matches)
-			return;
+		if (!key || isEditMode || !window.matchMedia('(pointer: fine)').matches) return;
 		untrack(() => {
 			if (hasContent || publicationId) return;
 			void tick().then(() => {
@@ -2289,6 +2290,18 @@
 			});
 		});
 	});
+
+	// Words typed before the app had loaded move into the editor once, with their caret.
+	function takeStartWriting() {
+		return handOverStartWriting(({ text, caret, files, focused }) => {
+			const editor = editors[posts[0]?.key];
+			if (composerDestroyed || !editor?.editable()) return false;
+			if (text) editor.insertText(text);
+			if (focused) editor.focusAt(text ? caret : editor.caretOffset());
+			if (files.length) composerMedia.addFiles(files, 0);
+			return true;
+		});
+	}
 
 	// A destination preview loads asynchronously. Its editor can mount after the tab switch.
 	function focusMountedText(node: HTMLElement, key: string) {
@@ -2700,6 +2713,7 @@
 		formatLockedByAccount = {};
 		scheduleOverridesByAccount = {};
 		posts = [makeEmptyPost()];
+		void tick().then(takeStartWriting);
 		activePostIndex = 0;
 		lastSavedSnapshot = '';
 		lastSavedScheduleAt = '';
@@ -2945,6 +2959,9 @@
 				const pending = ui.takePendingComposerWorkspaceNotice(selectedWorkspaceId);
 				if (pending) workspaceChangeNotice = pending;
 			}
+			const first = document.getElementById('post-textarea-0');
+			if (first && !initialPublication && page.url.pathname === resolve('/'))
+				rememberStartPlace(first, m.compose_ai_idea_placeholder());
 			await editorHandoff.restoreImageEditorReturn();
 			const dropped = initialPublication ? [] : ui.takePendingComposerFiles();
 			if (dropped.length) composerMedia.addFiles(dropped, 0);
@@ -3666,6 +3683,31 @@
 		});
 	}
 
+	async function keepAsDraft({ workspace, segments }: UnsavedDraft): Promise<boolean> {
+		try {
+			const { data } = await client.POST('/publications', {
+				params: { header: { 'Idempotency-Key': `unsaved-draft:${segments[0].key}` } },
+				body: {
+					workspace_id: workspace,
+					title: '',
+					content_profile: segments.length > 1 ? 'thread' : 'short_text',
+					source_text: segments[0].content,
+					segments: segments.map((segment) => ({
+						id: segment.key,
+						body: segment.content,
+						media: segment.mediaIds.map((media_id) => ({ media_id }))
+					}))
+				}
+			});
+			if (!data) return false;
+		} catch {
+			return false;
+		}
+		ui.invalidatePublications({ workspaceId: workspace, scopes: ['drafts'] });
+		if (!composerDestroyed) showToast(m.compose_unsaved_kept());
+		return true;
+	}
+
 	async function restoreUnsavedDraft(workspace: string, id: string, savedRevision?: number) {
 		const actor = get(auth).user?.id ?? '';
 		const draft = await readUnsavedDraft(actor, workspace, id);
@@ -3690,8 +3732,18 @@
 			await removeUnsavedDraft(actor, workspace, id);
 			return;
 		}
-		posts = draft.segments.map((segment, index) => {
-			const existing = posts.find((post) => post.key === segment.key) ?? posts[index];
+		// Someone who is already writing keeps their post. The earlier one becomes its own draft.
+		if (!id && hasContent && (await keepAsDraft(draft))) {
+			// The new post may already have taken this backup's place.
+			const kept = await readUnsavedDraft(actor, workspace, id);
+			if (kept?.savedAt === draft.savedAt) await removeUnsavedDraft(actor, workspace, id);
+			return;
+		}
+		const typing = !id && hasContent;
+		const restored = draft.segments.map((segment, index) => {
+			const existing = typing
+				? undefined
+				: (posts.find((post) => post.key === segment.key) ?? posts[index]);
 			if (!existing)
 				return {
 					...makeEmptyPost(),
@@ -3713,7 +3765,9 @@
 				mediaIds: segment.mediaIds
 			};
 		});
-		activePostIndex = 0;
+		// Offline, the earlier post cannot become a draft yet, so it waits below the new words.
+		posts = typing ? [...posts, ...restored] : restored;
+		if (!typing) activePostIndex = 0;
 		success = m.compose_unsaved_restored();
 		scheduleAutoSave();
 	}

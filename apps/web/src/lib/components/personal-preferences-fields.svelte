@@ -84,9 +84,9 @@
 			class="w-full"
 			value={sidebarPreferences.landing}
 			options={[
+				{ value: 'compose', label: m.common_new_post() },
 				{ value: 'today', label: m.common_today() },
-				{ value: 'posts', label: m.common_posts() },
-				{ value: 'compose', label: m.common_new_post() }
+				{ value: 'posts', label: m.common_posts() }
 			]}
 			onValueChange={(value) =>
 				changed(() => sidebarPreferences.setLanding(value as LandingPreference))}

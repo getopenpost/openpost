@@ -279,7 +279,8 @@ test.describe("auth onboarding", () => {
     await page.goto(`/login?redirect=${encodeURIComponent("https://example.com/steal")}`);
     await expect(page).toHaveURL(/\/login\?redirect=/);
     await submitPassword(page, email);
-    await expect(page).toHaveURL(/\/today$/);
+    await expect(page.getByRole("textbox", { name: "Post text", exact: true })).toBeFocused();
+    expect(new URL(page.url()).pathname).toBe("/");
     expect(new URL(page.url()).origin).not.toBe("https://example.com");
   });
 });

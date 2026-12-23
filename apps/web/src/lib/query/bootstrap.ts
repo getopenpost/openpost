@@ -1,6 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import type { AppBootstrapQueryAPI } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
+import { takeStartBootstrap } from '#lib/start-writing.ts';
 import { queryGET } from './transport';
 
 type QueryTransport = Pick<typeof client, 'GET'>;
@@ -18,7 +19,8 @@ export function createAppBootstrapQueryAPI(transport: QueryTransport): AppBootst
 								preferred_workspace_id: preferredWorkspaceId ?? undefined
 							}
 						},
-						signal: requestSignal
+						signal: requestSignal,
+						fetch: takeStartBootstrap(preferredWorkspaceId)
 					})
 			});
 			return data;

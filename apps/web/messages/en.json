@@ -9262,5 +9262,6 @@
 	"analytics_since": "since {date}",
 	"analytics_followers_now": "{count} now",
 	"analytics_followers_gained": "Followers gained",
-	"analytics_followers_first": "No change measured yet"
+	"analytics_followers_first": "No change measured yet",
+	"compose_unsaved_kept": "Your earlier unsaved post is now a draft."
 }

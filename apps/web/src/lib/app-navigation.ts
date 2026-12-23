@@ -263,7 +263,7 @@ export function confinedApproverRedirect(
 	return blocked ? '/review' : null;
 }
 
-/** Where opening the app lands when the composer is not requested. */
+/** Where opening the app lands when the composer is not wanted, or not open to this member. */
 export function appEntryPath(
 	workspace: { role: string } | null | undefined,
 	landing: LandingPreference

@@ -274,17 +274,17 @@
 			margin-block-end: 0;
 			padding-inline-start: 0.75rem;
 		}
-		/* The words, then what is missing, then the pace: a small bar over a long list. */
+		/* A small bar over a long list: the words, what is left over, then the pace beside the way on. */
 		.about {
 			flex-basis: 100%;
+			column-gap: 0.75rem;
+			padding-inline-end: 5rem;
 		}
 		.about > p {
 			display: flex;
-			flex-basis: 100%;
 			align-items: center;
 			min-height: 2.5rem;
 			margin: 0;
-			padding-inline-end: 5rem;
 		}
 		.about :global(button) {
 			margin-inline-start: -0.625rem;

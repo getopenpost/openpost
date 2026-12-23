@@ -6,6 +6,6 @@
 
 ### Changed
 
-- `media_storyboard` shows up to 48 readable frames, or the exact moments in `times_seconds`, and stays quick on hour-long files. It now returns `times_seconds` instead of one object per frame.
+- `media_storyboard` shows up to 48 readable frames, or the exact moments in `times_seconds`, and stays quick on hour-long files. `zoom` crops them to where things move, so hands and small objects are readable in a wide shot. It now returns `times_seconds` instead of one object per frame.
 - Editor tools reply with the request's id, status, and result or error only. They no longer repeat the arguments.
 - Beat detection finds the song's tempo more reliably instead of half or two-thirds of it.

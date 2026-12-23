@@ -1,25 +1,29 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type -- MCP arguments pass to storyboardSamples, which checks every field; sheets answer with JSON records for the MCP contract. */
 /** Renders contact sheets of one source, or of the composed timeline, for the connected agent. */
-import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
+import { ALL_FORMATS, BlobSource, CanvasSink, Input, type InputVideoTrack } from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { resolveMediaBlob } from '#lib/video-editor/media/import.svelte.ts';
+import { greyLevels } from '#lib/video-editor/media/source-motion/source-motion.ts';
 import { ensureProResDecoderForCodec } from '#lib/video-editor/media/prores-decoder.ts';
 import { TimelineFrameRenderer } from '#lib/video-editor/media/render-export.ts';
 import { loadTextFonts } from '#lib/video-editor/typography/text-fonts.svelte.ts';
 import type { Project } from '#lib/video-editor/project/types.ts';
 import { EditorAgentOperationError } from './browser-relay';
+import { FULL_PICTURE, movementCrop, widenToAspect, type Crop } from './movement-crop';
 import { encodeEditorSheet } from './preview';
 import {
 	KEYFRAME_SPACING_SECONDS,
 	StoryboardSheet,
+	TALLEST_ROW,
 	decodeSamples,
-	gridLayout,
+	rowsLayout,
 	sheetLayout,
 	sheetSeconds,
 	sheetTimestamp,
 	snapToKeyframes,
 	storyboardRanges,
-	storyboardSamples
+	storyboardSamples,
+	type SheetPicture
 } from './storyboard';
 
 const DEFAULT_SAMPLES = 12;
@@ -33,6 +37,55 @@ function closestSpacing(times: readonly number[]): number {
 
 function rounded(seconds: number): number {
 	return Math.round(seconds * 100) / 100;
+}
+
+/** Long edge of the frames that crops are cut from: enough detail at half the picture's height. */
+const CROP_SOURCE_EDGE = 768;
+/** Long edge of the grey frames that show what moves. */
+const MOVEMENT_EDGE = 96;
+
+interface HeldFrame {
+	picture: SheetPicture | null;
+	/** Source seconds shown, or asked for when the frame could not be decoded. */
+	seconds: number;
+}
+
+/** Frames at ascending times, large enough to cut a crop from. */
+async function holdFrames(track: InputVideoTrack, times: readonly number[]): Promise<HeldFrame[]> {
+	const scale = Math.min(1, CROP_SOURCE_EDGE / Math.max(track.displayWidth, track.displayHeight));
+	const sink = new CanvasSink(track, {
+		width: Math.round(track.displayWidth * scale),
+		height: Math.round(track.displayHeight * scale),
+		fit: 'fill'
+	});
+	const frames: HeldFrame[] = [];
+	for await (const { index, frame } of decodeSamples(sink, times))
+		frames.push({
+			picture: frame?.canvas ?? null,
+			seconds: frame?.timestamp ?? times[index]!
+		});
+	return frames;
+}
+
+/** The part of the picture where these frames of one shot differ. */
+function movementIn(frames: readonly HeldFrame[]): Crop {
+	const pictures = frames.flatMap(({ picture }) => (picture ? [picture] : []));
+	const { width = 1, height = 1 } = pictures[0] ?? {};
+	const scale = MOVEMENT_EDGE / Math.max(width, height);
+	const canvas = new OffscreenCanvas(
+		Math.max(4, Math.round(width * scale)),
+		Math.max(4, Math.round(height * scale))
+	);
+	const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+	if (!context)
+		throw new EditorAgentOperationError('render_unavailable', 'Storyboard canvas is unavailable');
+	context.imageSmoothingQuality = 'high';
+	const greys = pictures.map((picture) => {
+		context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+		const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+		return greyLevels(data, new Uint8Array(canvas.width * canvas.height));
+	});
+	return movementCrop(greys, canvas.width, canvas.height);
 }
 
 export async function renderSourceStoryboard(
@@ -76,23 +129,16 @@ export async function renderSourceStoryboard(
 			spacing > KEYFRAME_SPACING_SECONDS && Number.isFinite(spacing)
 				? await snapToKeyframes(track, requested, spacing)
 				: { times: requested, snapped: false };
-		const layout = sheetLayout(times.length, track.displayWidth / track.displayHeight);
+		const frames = await holdFrames(track, times);
+		const pictureAspect = track.displayWidth / track.displayHeight;
+		const movement = args.zoom === true ? movementIn(frames) : FULL_PICTURE;
+		const crop = widenToAspect(movement, 1 / TALLEST_ROW, pictureAspect);
+		const layout = sheetLayout(times.length, (crop.width / crop.height) * pictureAspect);
 		const sheet = new StoryboardSheet(layout);
-		const sink = new CanvasSink(track, {
-			width: layout.cellWidth,
-			height: layout.cellHeight,
-			fit: 'fill',
-			poolSize: 2
-		});
 		const tenths = closestSpacing(times) < 1;
-		const shown: number[] = [];
-		const failed: number[] = [];
-		for await (const { index, frame } of decodeSamples(sink, times)) {
-			const seconds = frame?.timestamp ?? times[index]!;
-			sheet.draw(index, frame?.canvas ?? null, sheetSeconds(seconds, tenths));
-			shown.push(rounded(seconds));
-			if (!frame) failed.push(rounded(seconds));
-		}
+		for (const [index, { picture, seconds }] of frames.entries())
+			sheet.draw(index, picture, sheetSeconds(seconds, tenths), crop);
+		const failed = frames.flatMap(({ picture, seconds }) => (picture ? [] : [rounded(seconds)]));
 		if (failed.length === times.length)
 			throw new EditorAgentOperationError(
 				'render_unavailable',
@@ -100,7 +146,7 @@ export async function renderSourceStoryboard(
 			);
 		return {
 			media_id: media.id,
-			times_seconds: shown,
+			times_seconds: frames.map(({ seconds }) => rounded(seconds)),
 			columns: layout.columns,
 			...(snapped && { keyframe_snapped: true }),
 			...(failed.length > 0 && { failed_times_seconds: failed }),
@@ -113,7 +159,11 @@ export async function renderSourceStoryboard(
 
 const FRAMES_PER_ROW = 6;
 
-/** One row of frames per range, from its first to its last moment, with its number on the first frame. */
+/**
+ * One row of frames per range, from its first to its last moment, with its number on the first
+ * frame. Each row is cropped to where it moves: across a room, someone is a fifth of the picture
+ * and what they hold is a few pixels.
+ */
 export async function renderSourceRows(
 	media: MediaMetadata,
 	ranges: ReadonlyArray<{ number: number; start: number; end: number }>
@@ -126,14 +176,8 @@ export async function renderSourceRows(
 		const track = await input.getPrimaryVideoTrack();
 		if (!track) throw new EditorAgentOperationError('unsupported', 'Source has no video frames');
 		await ensureProResDecoderForCodec(track.codec);
-		const layout = gridLayout(
-			ranges.length,
-			FRAMES_PER_ROW,
-			track.displayWidth / track.displayHeight
-		);
-		const sheet = new StoryboardSheet(layout);
-		const cells: Array<{ time: number; cell: number; number?: number }> = [];
-		for (const [row, { number, start, end }] of ranges.entries()) {
+		const moments: Array<{ time: number; row: number }> = [];
+		for (const [row, { start, end }] of ranges.entries()) {
 			const spacing = (end - start) / FRAMES_PER_ROW;
 			// The outer frames sit close to the edges, where a clip most often goes wrong.
 			const first = start + Math.min(1, spacing / 2);
@@ -142,31 +186,35 @@ export async function renderSourceRows(
 				{ length: FRAMES_PER_ROW },
 				(_, column) => first + ((last - first) * column) / (FRAMES_PER_ROW - 1)
 			);
-			const shown = (await snapToKeyframes(track, times, Math.min(2, spacing))).times;
-			for (const [column, time] of shown.entries())
-				cells.push({
-					time,
-					cell: row * FRAMES_PER_ROW + column,
-					...(column === 0 && { number })
-				});
+			for (const time of (await snapToKeyframes(track, times, Math.min(2, spacing))).times)
+				moments.push({ time, row });
 		}
-		cells.sort((left, right) => left.time - right.time);
-		const sink = new CanvasSink(track, {
-			width: layout.cellWidth,
-			height: layout.cellHeight,
-			fit: 'fill',
-			poolSize: 2
-		});
-		const times = cells.map(({ time }) => time);
-		for await (const { index, frame } of decodeSamples(sink, times)) {
-			const { cell, time, number } = cells[index]!;
-			const label = sheetSeconds(frame?.timestamp ?? time);
-			sheet.draw(
-				cell,
-				frame?.canvas ?? null,
-				number === undefined ? label : `#${number}  ${label}`
-			);
-		}
+		moments.sort((left, right) => left.time - right.time);
+		const rows: HeldFrame[][] = ranges.map(() => []);
+		const frames = await holdFrames(
+			track,
+			moments.map(({ time }) => time)
+		);
+		for (const [index, frame] of frames.entries()) rows[moments[index]!.row]!.push(frame);
+
+		const pictureAspect = track.displayWidth / track.displayHeight;
+		const crops = rows.map((row) => widenToAspect(movementIn(row), 1 / TALLEST_ROW, pictureAspect));
+		const sheet = new StoryboardSheet(
+			rowsLayout(
+				crops.map((crop) => (crop.width / crop.height) * pictureAspect),
+				FRAMES_PER_ROW
+			)
+		);
+		for (const [row, frames] of rows.entries())
+			for (const [column, { picture, seconds }] of frames.entries()) {
+				const label = sheetSeconds(seconds);
+				sheet.draw(
+					row * FRAMES_PER_ROW + column,
+					picture,
+					column === 0 ? `#${ranges[row]!.number}  ${label}` : label,
+					crops[row]
+				);
+			}
 		return { columns: FRAMES_PER_ROW, ...(await encodeEditorSheet(sheet.canvas)) };
 	} finally {
 		input.dispose?.();

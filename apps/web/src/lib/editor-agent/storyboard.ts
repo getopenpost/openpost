@@ -6,11 +6,16 @@
  */
 import { EncodedPacketSink, type CanvasSink, type InputVideoTrack } from 'mediabunny';
 import { EditorAgentOperationError } from './browser-relay';
+import { FULL_PICTURE } from './movement-crop';
 
 export const MAX_STORYBOARD_SAMPLES = 48;
 /** Vision models downscale larger images, so more pixels add bytes and no detail. */
 const SHEET_MAX_EDGE = 1560;
 const MAX_CELL_WIDTH = 390;
+/** Smaller vision models shrink anything above about this many pixels, which costs the detail of a crop. */
+const ROWS_MAX_PIXELS = 1_150_000;
+/** Height of the tallest row, as a share of the cell width: close to someone with their arms up. */
+export const TALLEST_ROW = 1.2;
 /** Samples further apart than this show the nearest keyframe instead of decoding up to the exact frame. */
 export const KEYFRAME_SPACING_SECONDS = 3;
 
@@ -19,6 +24,8 @@ export interface SheetLayout {
 	rows: number;
 	cellWidth: number;
 	cellHeight: number;
+	/** Rows of their own height, instead of `cellHeight` for all. */
+	rowHeights?: number[];
 }
 
 /** Few samples get large frames; a full sheet has 6 columns, or 8 for vertical video. */
@@ -42,11 +49,27 @@ export function sheetLayout(samples: number, aspect: number): SheetLayout {
 }
 
 /** The largest cells that keep the sheet within the image limit. */
-export function gridLayout(rows: number, columns: number, aspect: number): SheetLayout {
+function gridLayout(rows: number, columns: number, aspect: number): SheetLayout {
 	const cellWidth = Math.floor(
 		Math.min(MAX_CELL_WIDTH, SHEET_MAX_EDGE / columns, (SHEET_MAX_EDGE / rows) * aspect)
 	);
 	return { columns, rows, cellWidth, cellHeight: Math.max(1, Math.round(cellWidth / aspect)) };
+}
+
+/** Rows as tall as the shape of their pictures needs, up to `TALLEST_ROW`. */
+export function rowsLayout(aspects: readonly number[], columns: number): SheetLayout {
+	const rows = aspects.length;
+	const cellWidth = Math.floor(
+		Math.min(MAX_CELL_WIDTH, Math.sqrt(ROWS_MAX_PIXELS / (columns * rows * TALLEST_ROW)))
+	);
+	const cellHeight = Math.round(cellWidth * TALLEST_ROW);
+	return {
+		columns,
+		rows,
+		cellWidth,
+		cellHeight,
+		rowHeights: aspects.map((aspect) => Math.min(cellHeight, Math.round(cellWidth / aspect)))
+	};
 }
 
 /** `m:ss`, or `h:mm:ss` past an hour; tenths only when samples are closer than a second. */
@@ -161,7 +184,7 @@ export async function snapToKeyframes(
 		const nearest = [before, after]
 			.flatMap((packet) => (packet ? [packet.timestamp] : []))
 			.sort((left, right) => Math.abs(left - time) - Math.abs(right - time))[0];
-		if (nearest !== undefined && Math.abs(nearest - time) <= spacing / 2) {
+		if (nearest !== undefined && Math.abs(nearest - time) < spacing / 2) {
 			snapped = true;
 			result.push(nearest);
 		} else result.push(time);
@@ -174,33 +197,53 @@ export function sheetSeconds(seconds: number, tenths = false): string {
 	return `${tenths ? (Math.round(seconds * 10) / 10).toFixed(1) : Math.floor(seconds + 1e-6)} s`;
 }
 
-type SheetImage = Parameters<OffscreenCanvasRenderingContext2D['drawImage']>[0];
+export type SheetPicture = HTMLCanvasElement | OffscreenCanvas;
 
 /** Draws frames and their timestamps into one sheet. */
 export class StoryboardSheet {
 	readonly canvas: OffscreenCanvas;
 	private readonly context: OffscreenCanvasRenderingContext2D;
+	private readonly rowHeights: readonly number[];
 
 	constructor(readonly layout: SheetLayout) {
+		this.rowHeights =
+			layout.rowHeights ?? Array.from({ length: layout.rows }, () => layout.cellHeight);
 		this.canvas = new OffscreenCanvas(
 			layout.columns * layout.cellWidth,
-			layout.rows * layout.cellHeight
+			this.rowHeights.reduce((sum, height) => sum + height, 0)
 		);
 		const context = this.canvas.getContext('2d');
 		if (!context)
 			throw new EditorAgentOperationError('render_unavailable', 'Storyboard canvas is unavailable');
 		this.context = context;
+		context.imageSmoothingQuality = 'high';
 		context.fillStyle = '#161616';
 		context.fillRect(0, 0, this.canvas.width, this.canvas.height);
 	}
 
 	/** `image` is null for a frame that could not be decoded. */
-	draw(index: number, image: SheetImage | null, label: string): void {
+	draw(index: number, image: SheetPicture | null, label: string, crop = FULL_PICTURE): void {
 		const { context } = this;
-		const { columns, cellWidth, cellHeight } = this.layout;
+		const { columns, cellWidth } = this.layout;
+		const row = Math.floor(index / columns);
 		const x = (index % columns) * cellWidth;
-		const y = Math.floor(index / columns) * cellHeight;
-		if (image) context.drawImage(image, x, y, cellWidth - 2, cellHeight - 2);
+		const y = this.rowHeights.slice(0, row).reduce((sum, height) => sum + height, 0);
+		if (image) {
+			const width = crop.width * image.width;
+			const height = crop.height * image.height;
+			const scale = Math.min((cellWidth - 2) / width, (this.rowHeights[row]! - 2) / height);
+			context.drawImage(
+				image,
+				crop.x * image.width,
+				crop.y * image.height,
+				width,
+				height,
+				x + (cellWidth - 2 - width * scale) / 2,
+				y,
+				width * scale,
+				height * scale
+			);
+		}
 		const size = Math.round(Math.min(28, Math.max(18, cellWidth * 0.085)));
 		context.font = `600 ${size}px sans-serif`;
 		context.textBaseline = 'middle';
@@ -216,7 +259,7 @@ export class StoryboardSheet {
 interface DecodedSample {
 	index: number;
 	/** Null when this sample could not be decoded. */
-	frame: { canvas: SheetImage; timestamp: number } | null;
+	frame: { canvas: SheetPicture; timestamp: number } | null;
 }
 
 /**

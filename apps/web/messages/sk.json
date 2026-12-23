@@ -531,7 +531,6 @@
 	"auth_register_password_short": "Heslo musí mať aspoň 12 znakov",
 	"auth_register_password_long": "Heslo môže mať najviac 1 024 znakov",
 	"auth_register_failed": "Účet sa nepodarilo vytvoriť.",
-	"auth_confirm_password": "Potvrdenie hesla",
 	"auth_register_legal_prefix": "Súhlasím s",
 	"auth_register_legal_join": "a beriem na vedomie",
 	"auth_register_legal_required": "Musíte súhlasiť s podmienkami používania a vziať na vedomie zásady ochrany osobných údajov.",

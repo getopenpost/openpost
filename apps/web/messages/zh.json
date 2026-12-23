@@ -1193,7 +1193,6 @@
 	"purchase_choice_unavailable": "OpenPost 无法确认所选套餐，请重试或重新选择。",
 	"purchase_choice_choose_again": "重新选择套餐",
 	"purchase_choice_loading": "正在确认所选套餐…",
-	"auth_confirm_password": "确认密码",
 	"auth_register_legal_prefix": "我同意",
 	"auth_register_legal_join": "并已阅读",
 	"auth_register_legal_required": "必须接受服务条款并确认已阅读隐私政策。",

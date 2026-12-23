@@ -1364,7 +1364,6 @@
 	"purchase_choice_unavailable": "OpenPost could not confirm this plan choice. Try again or choose a plan again.",
 	"purchase_choice_choose_again": "Choose a plan again",
 	"purchase_choice_loading": "Confirming your plan choice…",
-	"auth_confirm_password": "Confirm password",
 	"auth_register_legal_prefix": "I agree to the",
 	"auth_register_legal_join": "and acknowledge the",
 	"auth_register_legal_required": "You must accept the Terms of Service and acknowledge the Privacy Policy.",

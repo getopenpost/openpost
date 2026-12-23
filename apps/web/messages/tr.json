@@ -1193,7 +1193,6 @@
 	"purchase_choice_unavailable": "OpenPost bu plan seçimini doğrulayamadı. Tekrar dene ya da planı yeniden seç.",
 	"purchase_choice_choose_again": "Planı yeniden seç",
 	"purchase_choice_loading": "Plan seçimin onaylanıyor…",
-	"auth_confirm_password": "Şifreyi onayla",
 	"auth_register_legal_prefix": "Aşağıdakileri kabul ediyorum:",
 	"auth_register_legal_join": "ve",
 	"auth_register_legal_required": "Hizmet Koşulları'nı kabul edip Gizlilik Politikası'nı onaylamalısın.",

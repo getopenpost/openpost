@@ -166,7 +166,7 @@
 
 		{#if dimensions.length}
 			<div
-				class="grid items-start gap-x-8 gap-y-5 @2xl:grid-cols-2"
+				class="grid grid-cols-1 items-start gap-x-8 gap-y-5 @2xl:grid-cols-2"
 				role="group"
 				aria-label={m.links_breakdown()}
 			>

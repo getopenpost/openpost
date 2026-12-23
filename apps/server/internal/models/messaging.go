@@ -80,6 +80,9 @@ type EngagementItem struct {
 	PublicationExcerpt   string                 `bun:"-" json:"publication_excerpt,omitempty"`
 	AccountUsername      string                 `bun:"-" json:"account_username,omitempty"`
 	Attachments          []EngagementAttachment `bun:"-" json:"attachments"`
+
+	// PublicationThumbnailURL shows the first picture of the post this item answers.
+	PublicationThumbnailURL string `bun:"-" json:"publication_thumbnail_url,omitempty"`
 }
 
 // Conversation is a provider DM thread. It stores only the normalized

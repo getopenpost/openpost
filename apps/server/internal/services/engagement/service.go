@@ -1,6 +1,7 @@
 package engagement
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -1537,6 +1538,9 @@ func (s *Service) hydrateEngagementProviderURLs(ctx context.Context, items []mod
 			items[index].PublicationID = publication.ID
 			items[index].PublicationTitle = boundedText(publication.Title, 200)
 			items[index].PublicationExcerpt = boundedText(publication.SourceText, 280)
+			items[index].PublicationThumbnailURL = cmp.Or(
+				hydration.thumbnails[rendition.ID], hydration.thumbnails[rendition.PublicationID],
+			)
 		}
 		if json.Unmarshal([]byte(items[index].AttachmentsJSON), &items[index].Attachments) != nil {
 			items[index].Attachments = []models.EngagementAttachment{}
@@ -1549,6 +1553,8 @@ type engagementHydrationContext struct {
 	renditions   map[string]models.Rendition
 	accounts     map[string]models.SocialAccount
 	publications map[string]models.Publication
+	// thumbnails holds the first picture of a rendition or publication, by its ID.
+	thumbnails map[string]string
 }
 
 func (s *Service) loadEngagementHydrationContext(
@@ -1589,7 +1595,12 @@ func (s *Service) loadEngagementHydrationContext(
 	for _, account := range accounts {
 		accountByID[account.ID] = account
 	}
+	thumbnails, err := s.loadPostThumbnails(ctx, renditionIDs, publicationIDs)
+	if err != nil {
+		return engagementHydrationContext{}, err
+	}
 	return engagementHydrationContext{
+		thumbnails:   thumbnails,
 		renditions:   renditionByID,
 		accounts:     accountByID,
 		publications: publicationByID,

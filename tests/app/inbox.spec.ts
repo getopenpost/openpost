@@ -83,16 +83,21 @@ test.describe("inbox bulk read", () => {
     await page.getByRole("button", { name: "Filters", exact: true }).click();
     await page.getByRole("checkbox", { name: "Archived", exact: true }).check();
     await page.keyboard.press("Escape");
-    const button = page.getByRole("button", { name: "Mark all read", exact: true });
-    await expect(button).toBeEnabled();
-    await button.focus();
+    const menu = page.getByRole("button", { name: "More actions", exact: true });
+    const markAll = page.getByRole("menuitem", { name: "Mark all read", exact: true });
+    await menu.focus();
+    await page.keyboard.press("Enter");
+    await expect(markAll).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByText("OpenPost could not start that action.")).toBeVisible();
-    await expect(button).toBeEnabled();
-    await button.focus();
+    await menu.focus();
+    await page.keyboard.press("Enter");
+    await expect(markAll).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByText("Marked 137 matching items as read.")).toBeVisible();
-    await expect(button).toHaveCount(0);
+    await menu.click();
+    await expect(page.getByRole("menuitem", { name: /Keyboard shortcuts/ })).toBeVisible();
+    await expect(markAll).toHaveCount(0);
     expect(attempts).toBe(2);
     expect(errors).toEqual([]);
   });
@@ -147,43 +152,46 @@ test.describe("inbox mentions and reviews", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/inbox/engagement");
     await page.reload();
-    const reviewRow = page.locator(`[data-engagement-id="${review}"]`);
-    const mentionRow = page.locator(`[data-engagement-id="${mention}"]`);
+    const reviewRow = page.locator(`[data-inbox-row="${review}"]`);
+    const mentionRow = page.locator(`[data-inbox-row="${mention}"]`);
+    const conversation = page.locator("[data-inbox-conversation]");
     const bell = page.getByTestId("app-sidebar").getByTestId("sidebar-notifications");
     await expect(bell).toHaveAccessibleName("Notifications, 2 unread");
-    await expect(reviewRow.getByRole("heading", { name: "Anonymous reviewer" })).toBeVisible();
-    await expect(reviewRow.getByText("Rating without written feedback")).toBeVisible();
-    await expect(reviewRow.getByText("Rating: 5/5")).toBeVisible();
-    await expect(reviewRow.getByText("Google moderation: Pending review")).toBeVisible();
-    await expect(
-      page.locator("section").filter({ has: mentionRow }).locator("[data-engagement-id]"),
-    ).toHaveCount(1);
+    await reviewRow.click();
+    await expect(conversation.getByRole("heading", { name: "Anonymous reviewer" })).toBeVisible();
+    await expect(conversation.getByText("Rating without written feedback")).toBeVisible();
+    await expect(conversation.getByText("Rating: 5/5")).toBeAttached();
+    await expect(conversation.getByText("Google moderation: Pending review")).toBeVisible();
     const navigation = page.getByTestId("communications-navigation");
     const mentions = navigation.getByRole("link", { name: "Mentions", exact: true });
     await mentions.click();
     await expect(mentions).toHaveAttribute("aria-current", "page");
     await expect(reviewRow).toHaveCount(0);
     await expect(mentionRow).toBeVisible();
-    await expect(page.locator(`[data-engagement-id="${anotherMention}"]`)).toBeVisible();
+    await expect(page.locator(`[data-inbox-row="${anotherMention}"]`)).toBeVisible();
     await navigation.getByRole("link", { name: "Reviews", exact: true }).click();
     await expect(mentionRow).toHaveCount(0);
     await expect(reviewRow).toBeVisible();
-    await reviewRow.getByRole("button", { name: "Reply", exact: true }).click();
-    const text = reviewRow.getByRole("textbox", { name: "Write a reply…", exact: true });
+    const text = conversation.getByRole("textbox", { name: "Write a reply…", exact: true });
     await text.fill("🚀".repeat(1025));
-    await expect(reviewRow.getByRole("button", { name: "Send reply", exact: true })).toBeDisabled();
-    await expect(reviewRow.getByText("4100/4096 UTF-8 bytes")).toBeVisible();
+    await expect(
+      conversation.getByRole("button", { name: "Send reply", exact: true }),
+    ).toBeDisabled();
+    await expect(conversation.getByText("4100/4096 UTF-8 bytes")).toBeVisible();
     await text.fill("Thanks 日本語");
-    await expect(reviewRow.getByRole("button", { name: "Send reply", exact: true })).toBeEnabled();
+    await expect(
+      conversation.getByRole("button", { name: "Send reply", exact: true }),
+    ).toBeEnabled();
     // The fixture has an owner reply, so removal may target only that reply.
-    await reviewRow.getByRole("button", { name: "More actions for Anonymous reviewer" }).click();
+    await conversation.getByRole("button", { name: "More actions for Anonymous reviewer" }).click();
     const menu = page.getByRole("menu");
     await expect(
       menu.getByRole("menuitem", { name: "Remove your reply", exact: true }),
     ).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: /^Delete/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Mark all read", exact: true }).click();
+    await page.getByRole("button", { name: "More actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Mark all read", exact: true }).click();
     await expect(page.getByText("Marked 1 matching item as read.")).toBeVisible();
     await expect(bell).toHaveAccessibleName("Notifications, 1 unread");
     const stored = await request.get(`/api/v1/engagement?workspace_id=${workspace.id}`, {
@@ -289,28 +297,32 @@ test("Inbox follow-up flag survives a reload and clears from the follow-up view"
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/inbox/engagement");
-  const martaRow = page.locator(`[data-engagement-id="${question}"]`);
+  const martaRow = page.locator(`[data-inbox-row="${question}"]`);
+  const joRow = page.locator(`[data-inbox-row="${praise}"]`);
+  const conversation = page.locator("[data-inbox-conversation]");
   await expect(martaRow).toContainText("Does this work with Threads too?");
 
-  // Flag Marta's question while reading it; reading does not clear the flag.
-  await martaRow.getByRole("button", { name: "Flag for follow-up", exact: true }).click();
+  // Flag Marta's question while reading it; finishing it does not clear the flag.
+  await martaRow.click();
+  await expect(conversation.getByRole("heading", { name: "Marta" })).toBeVisible();
+  await conversation.getByRole("button", { name: "Flag for follow-up", exact: true }).click();
   await expect(page.getByText("Flagged for follow-up.")).toBeVisible();
-  // Mark as read sits next to the flag, so neither action needs hover or the overflow menu.
-  const markRead = martaRow.getByRole("button", { name: "Mark as read", exact: true });
-  await expect(markRead).toBeVisible();
-  await markRead.click();
-  await expect(page.getByText("Item marked as read.")).toBeVisible();
-  await expect(markRead).toHaveCount(0);
-  await expect(page.locator(`[data-engagement-id="${praise}"]`)).toBeFocused();
-  // Undo brings the comment back and returns the keyboard to it instead of the page top.
-  await page
-    .locator("[data-sonner-toast]", { hasText: "Item marked as read." })
-    .getByRole("button", { name: "Undo", exact: true })
-    .click();
+  // Done takes it out of the queue, and the next conversation is there with the keyboard on it.
+  await conversation.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(martaRow).toHaveCount(0);
+  await expect(conversation.getByRole("heading", { name: "Jo" })).toBeVisible();
+  await expect(joRow).toBeFocused();
+  // Undo brings the conversation back and returns the keyboard to it.
+  await page.keyboard.press("u");
   await expect(martaRow).toHaveAttribute("data-unread", "true");
   await expect(martaRow).toBeFocused();
-  await markRead.click();
-  await expect(page.locator(`[data-engagement-id="${praise}"]`)).toBeFocused();
+  await expect(conversation.getByRole("heading", { name: "Marta" })).toBeVisible();
+  const saved = page.waitForResponse(
+    (response) => response.url().endsWith("/engagement/state") && response.ok(),
+  );
+  await page.keyboard.press("e");
+  await expect(joRow).toBeFocused();
+  await saved;
 
   const followUps = page.getByTestId("inbox-follow-up-filter");
   await followUps.click();
@@ -320,17 +332,23 @@ test("Inbox follow-up flag survives a reload and clears from the follow-up view"
   await page.reload();
   await expect(page.getByTestId("inbox-follow-up-filter")).toHaveAttribute("aria-pressed", "true");
   await expect(martaRow).toBeVisible();
-  await expect(martaRow.getByTestId("engagement-follow-up-badge")).toBeVisible();
-  await expect(page.locator(`[data-engagement-id="${praise}"]`)).toHaveCount(0);
+  await expect(martaRow.getByTestId("engagement-follow-up-badge")).toBeAttached();
+  await expect(joRow).toHaveCount(0);
 
+  // On a phone the conversation covers the list, and Back returns to it.
   await page.setViewportSize({ width: 390, height: 844 });
-  const author = martaRow.getByRole("heading", { name: "Marta" });
+  await page.goto("/inbox/engagement?view=follow-up");
+  await martaRow.click();
+  await expect(page).toHaveURL(new RegExp(`item=${question}`));
+  const author = conversation.getByRole("heading", { name: "Marta" });
   await expect(author).toBeVisible();
   expect(await author.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  if (process.env.OPENPOST_CAPTURE_LINKS) {
-    await page.screenshot({ path: "tmp/links-ux-mockups/inbox-new.png", animations: "disabled" });
-  }
-  await martaRow.getByRole("button", { name: "Clear follow-up", exact: true }).click();
+  await page.goBack();
+  await expect(conversation).toHaveCount(0);
+  await expect(page).toHaveURL(/view=follow-up/);
+  await martaRow.click();
+  await conversation.getByRole("button", { name: "More actions for Marta" }).click();
+  await page.getByRole("menuitem", { name: "Clear follow-up", exact: true }).click();
   await expect(martaRow).toHaveCount(0);
   await expect(page.getByText("Nothing to follow up")).toBeVisible();
   await page.reload();
@@ -340,7 +358,8 @@ test("Inbox follow-up flag survives a reload and clears from the follow-up view"
   await page.getByRole("button", { name: "Show all comments", exact: true }).click();
   await expect(page).not.toHaveURL(/view=follow-up/);
   await expect(martaRow).toHaveAttribute("data-unread", "false");
-  await martaRow.getByRole("button", { name: "Mark as unread", exact: true }).click();
+  await martaRow.click();
+  await conversation.getByRole("button", { name: "Mark as unread", exact: true }).click();
   await expect(martaRow).toHaveAttribute("data-unread", "true");
   await page.reload();
   await expect(martaRow).toHaveAttribute("data-unread", "true");

@@ -136,10 +136,12 @@ describe('route mutation sessions', () => {
 		);
 
 		const screen = await renderWithQuery(MessagesPage);
-		const oldConversation = screen.getByRole('button', { name: /Ada/ });
+		const oldConversation = screen.getByRole('button', { name: /^(?!More actions).*Ada/ });
 		await expect.element(oldConversation).toHaveAttribute('data-unread', 'true');
-		await oldConversation.click();
-		await vi.waitFor(() => expect(postMock).toHaveBeenCalledOnce());
+		await screen.getByRole('button', { name: 'Done', exact: true }).click();
+		await vi.waitFor(() =>
+			expect(actionPosts('/messages/{conversation_id}/state')).toHaveLength(1)
+		);
 
 		activeConversation = conversation('Bea', 4);
 		await screen.unmount();
@@ -147,7 +149,7 @@ describe('route mutation sessions', () => {
 		restoreWorkspace();
 		const currentScreen = await renderWithQuery(MessagesPage);
 		const currentConversation = currentScreen.getByRole('button', {
-			name: /Bea/
+			name: /^(?!More actions).*Bea/
 		});
 		await expect.element(currentConversation).toHaveAttribute('data-unread', 'true');
 		await vi.waitFor(() =>
@@ -163,11 +165,13 @@ describe('route mutation sessions', () => {
 			4
 		);
 
-		// Same-session control: this actor's own read still clears the shared entry.
-		await currentConversation.click();
-		await vi.waitFor(() => expect(postMock).toHaveBeenCalledTimes(2));
+		// Same-session control: this actor's own Done clears the entry and takes it out of Unread.
+		await currentScreen.getByRole('button', { name: 'Done', exact: true }).click();
+		await vi.waitFor(() =>
+			expect(actionPosts('/messages/{conversation_id}/state')).toHaveLength(2)
+		);
 		currentActorRead.resolve({ data: {}, response: new Response() });
-		await expect.element(currentConversation).toHaveAttribute('data-unread', 'false');
+		await expect.element(currentConversation).not.toBeInTheDocument();
 		expect(cachedConversations().find((item) => item.id === 'conversation-1')?.unread_count).toBe(
 			0
 		);
@@ -219,36 +223,37 @@ describe('route mutation sessions', () => {
 		postMock.mockReturnValue(send.promise);
 
 		const screen = await renderWithQuery(MessagesPage);
-		await screen.getByRole('button', { name: /Ada/ }).click();
+		await screen.getByRole('button', { name: /^(?!More actions).*Ada/ }).click();
 		await expect.element(screen.getByText('Ada thread')).toBeVisible();
 		const composer = screen.getByPlaceholder('Write a message…');
 		await composer.fill('Reply to Ada');
 		await screen.getByRole('button', { name: 'Send', exact: true }).click();
 		await vi.waitFor(() => expect(postMock).toHaveBeenCalledOnce());
 
-		await screen.getByRole('button', { name: /Bea/ }).click();
+		await screen.getByRole('button', { name: /^(?!More actions).*Bea/ }).click();
 		await expect.element(screen.getByText('Bea thread')).toBeVisible();
 		await composer.fill('Keep this Bea draft');
-		await expect.element(screen.getByText('Queueing…')).toBeVisible();
 		send.resolve({
 			data: directMessage('message-sent-a', 'Reply to Ada', 'conversation-a'),
 			response: new Response()
 		});
 
-		// The origin conversation receiving the sent message is the reconcile barrier;
-		// the composer's pending status disappearing is the send-message settlement
-		// barrier, so the draft is read only after the whole send flow finished.
+		// The origin conversation receiving the sent message is the reconcile barrier. Its own
+		// field empties once the whole send has settled, and the open draft stays as it was.
 		await vi.waitFor(() =>
 			expect(cachedMessages('conversation-a').map((message) => message.body)).toContain(
 				'Reply to Ada'
 			)
 		);
-		await expect.element(screen.getByText('Queueing…')).not.toBeInTheDocument();
 		expect(cachedMessages('conversation-b').map((message) => message.body)).not.toContain(
 			'Reply to Ada'
 		);
 		await expect.element(composer).toHaveValue('Keep this Bea draft');
 		await expect.element(screen.getByText('Bea thread')).toBeVisible();
+		await screen.getByRole('button', { name: /^(?!More actions).*Ada/ }).click();
+		await expect.element(composer).toHaveValue('');
+		await screen.getByRole('button', { name: /^(?!More actions).*Bea/ }).click();
+		await expect.element(composer).toHaveValue('Keep this Bea draft');
 	});
 
 	it('does not apply an old publication search to the next Workspace', async () => {
@@ -317,6 +322,8 @@ describe('route mutation sessions', () => {
 	});
 
 	it("does not apply an old actor's queued Engagement action to the current queue", async () => {
+		// The first conversation opens beside the list.
+		await page.viewport(1280, 900);
 		let activeItem = engagementItem('Ada', false);
 		getMock.mockImplementation(async (path) => {
 			if (path === '/engagement') {
@@ -354,7 +361,7 @@ describe('route mutation sessions', () => {
 		);
 
 		const screen = await renderWithQuery(EngagementPage);
-		await expect.element(screen.getByText('Comment from Ada')).toBeVisible();
+		await expect.element(screen.getByText('Comment from Ada').first()).toBeVisible();
 		await screen.getByRole('button', { name: 'Like' }).click();
 		await vi.waitFor(() => expect(postMock).toHaveBeenCalledOnce());
 
@@ -363,7 +370,7 @@ describe('route mutation sessions', () => {
 		auth.setUser(user('user-b'));
 		restoreWorkspace();
 		const currentScreen = await renderWithQuery(EngagementPage);
-		await expect.element(currentScreen.getByText('Comment from Bea')).toBeVisible();
+		await expect.element(currentScreen.getByText('Comment from Bea').first()).toBeVisible();
 		await vi.waitFor(() => expect(cachedEngagement('engagement-1')?.liked).toBe(false));
 
 		oldActorLike.resolve({ data: {}, response: new Response() });
@@ -374,7 +381,7 @@ describe('route mutation sessions', () => {
 			can_like: true
 		});
 		await expect.element(currentScreen.getByRole('button', { name: 'Like' })).toBeVisible();
-		await expect.element(currentScreen.getByText('Comment from Bea')).toBeVisible();
+		await expect.element(currentScreen.getByText('Comment from Bea').first()).toBeVisible();
 
 		// Same-session control: the same action applies once the actor is current.
 		await currentScreen.getByRole('button', { name: 'Like' }).click();
@@ -426,9 +433,22 @@ describe('route mutation sessions', () => {
 			`[data-calendar-day="${targetAt.slice(0, 10)}"]`
 		);
 		expect(target).not.toBeNull();
-		const transfer = new DataTransfer();
-		source.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: transfer }));
-		target!.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: transfer }));
+		const from = source.getBoundingClientRect();
+		const to = target!.getBoundingClientRect();
+		const pointer = (type: string, clientX: number, clientY: number) =>
+			source.dispatchEvent(
+				new PointerEvent(type, {
+					bubbles: true,
+					isPrimary: true,
+					pointerId: 1,
+					pointerType: 'mouse',
+					clientX,
+					clientY
+				})
+			);
+		pointer('pointerdown', from.x + 5, from.y + 5);
+		pointer('pointermove', to.x + 20, to.y + 40);
+		pointer('pointerup', to.x + 20, to.y + 40);
 		await vi.waitFor(() => expect(putMock).toHaveBeenCalledOnce());
 
 		workspaceCtx.currentWorkspace = workspaceB;

@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	export interface CollectionIssue {
 		key: string;
+		accountId: string;
 		name: string;
 		platform: string;
 		avatarUrl?: string | null;

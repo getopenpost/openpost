@@ -82,7 +82,7 @@ func (service *Service) Read(ctx context.Context, input Input, emit func(Event))
 		report(Event{Type: EventFonts, Fonts: fonts})
 	})
 	parts.Go(func() {
-		voice, posts := service.write(ctx, site, input, report)
+		voice, posts := service.write(ctx, service.withAbout(ctx, site, document, resource.URL), input, report)
 		if voice == nil {
 			report(Event{Type: EventVoice})
 		}

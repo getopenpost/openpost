@@ -61,3 +61,25 @@ func TestHandleJobSendsBillingEmbedOnceWithUserDetails(t *testing.T) {
 	require.NoError(t, db.NewSelect().Model(&event).Where("event_id = ?", "evt_discord").Scan(t.Context()))
 	require.Equal(t, now.Add(time.Minute), event.DiscordNotificationSentAt.UTC())
 }
+
+func TestOpenedCheckoutReadsAsUnpaid(t *testing.T) {
+	t.Parallel()
+	db := newBillingTestDB(t)
+	now := time.Date(2026, 12, 23, 16, 55, 55, 0, time.UTC)
+	_, err := db.NewInsert().Model(&models.BillingWebhookEvent{EventID: "evt_opened", Provider: ProviderPaddle, EventType: "customer.created", OccurredAt: now, ProcessedAt: now}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.BillingCheckoutAttempt{CheckoutAttemptID: "chkat_opened", OrganizationID: "org-1", WorkspaceID: "ws-1", UserID: "owner", Provider: ProviderPaddle, ProviderPriceID: "pri_founder_month", PlanID: "founder", BillingPeriod: "monthly", Status: "created", CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
+	require.NoError(t, err)
+
+	service := NewService(db, "", PaddleConfig{AppURL: "https://app.openpo.st", Plans: testCatalog()})
+	notification, err := service.buildPaddleBillingNotification(t.Context(), paddleEvent{EventID: "evt_opened", EventType: "customer.created"}, &paddle.Customer{ID: "ctm_1", Email: "owner@example.com"}, nil, nil)
+	require.NoError(t, err)
+	embed := notification.discordPayload().Embeds[0]
+	require.Equal(t, "Checkout Opened", embed.Title)
+	require.Contains(t, embed.Description, "not paid")
+	fields := make(map[string]string, len(embed.Fields))
+	for _, field := range embed.Fields {
+		fields[field.Name] = field.Value
+	}
+	require.Equal(t, "Solo", fields["Plan"], "the plan comes from the checkout they opened")
+}

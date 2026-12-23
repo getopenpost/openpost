@@ -2,6 +2,7 @@
 	import { countPlatformText, countUTF8Bytes, PLATFORM_LIMITS } from '@openpost/platform-text';
 	import { page } from '$app/state';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { PHONE_LAYOUT } from '@openpost/ui/hooks/is-mobile.svelte';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		engagementDetailQueryOptions,
@@ -438,7 +439,7 @@
 	function loadMoreEngagement() {
 		return fetchKeepingScroll(
 			() =>
-				window.matchMedia('(max-width: 47.999rem)').matches
+				window.matchMedia(PHONE_LAYOUT).matches
 					? window
 					: (document.querySelector<HTMLElement>('[data-inbox-list]') ?? undefined),
 			'data-inbox-row',

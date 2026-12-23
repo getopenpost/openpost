@@ -75,6 +75,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { MediaQuery, SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { client, type SocialAccount, type Workspace } from '#lib/api/client.ts';
+	import { IsMobile } from '@openpost/ui/hooks/is-mobile.svelte';
 	import {
 		loadCapabilityCatalog,
 		loadWorkspaceAccounts,
@@ -747,7 +748,7 @@
 	let pollCreationAccountID = $state<string | undefined>();
 	let previewPollEditingKeys = new SvelteSet<string>();
 	const randomDelayOptions = [0, 5, 10, 15, 30, 45, 60];
-	const desktopComposerControls = new MediaQuery('min-width: 768px');
+	const phoneLayout = new IsMobile();
 	const accountControlLoading = $derived(loadingWorkspaces || loadingAccounts);
 	const canConnectAccounts = $derived(
 		workspaceCtx.currentWorkspace?.id === selectedWorkspaceId &&
@@ -5592,7 +5593,7 @@
 		<SaveIndicator
 			saving={isSaving}
 			saved={savedIndicatorVisible || draftIsSaved}
-			iconOnly={!desktopComposerControls.current && !isSaving && !savedIndicatorVisible}
+			iconOnly={phoneLayout.current && !isSaving && !savedIndicatorVisible}
 			savingLabel={m.common_saving()}
 			savedLabel={m.image_editor_saved()}
 			testId="composer-save-indicator"
@@ -5675,7 +5676,7 @@
 />
 
 <div
-	class="flex min-h-0 flex-1 flex-col overflow-hidden"
+	class="flex min-h-0 flex-1 flex-col overflow-hidden max-md:overflow-clip"
 	data-testid="text-thread-composer-content"
 	role="group"
 	bind:this={composerContentElement}
@@ -5693,13 +5694,11 @@
 		/>
 	{/if}
 	<div
-		class="flex items-center gap-1 border-b max-md:sticky max-md:top-0 max-md:z-20 max-md:bg-background/94 max-md:px-3 max-md:py-1.5 max-md:backdrop-blur-md md:flex-wrap md:justify-between md:gap-2 md:px-4 md:py-3"
-		data-testid={desktopComposerControls.current
-			? 'desktop-composer-controls'
-			: 'mobile-composer-controls'}
-		data-keyboard-collapse={desktopComposerControls.current ? undefined : ''}
+		class="flex items-center gap-1 border-b md:flex-wrap md:justify-between md:gap-2 md:px-4 md:py-3 max-md:px-3 max-md:py-1.5"
+		data-testid={!phoneLayout.current ? 'desktop-composer-controls' : 'mobile-composer-controls'}
+		data-keyboard-collapse={!phoneLayout.current ? undefined : ''}
 	>
-		<div class="flex min-w-0 items-center gap-1 max-md:flex-1 md:flex-wrap md:gap-2">
+		<div class="flex min-w-0 items-center gap-1 md:flex-wrap md:gap-2 max-md:flex-1">
 			<div class="min-w-0 max-md:flex-1">
 				{@render socialSetControl()}
 			</div>
@@ -5721,7 +5720,7 @@
 
 		<div class="flex items-center gap-1 md:flex-wrap md:gap-2">
 			{@render validationMenu()}
-			{#if !desktopComposerControls.current && sidePreviewAccount}
+			{#if phoneLayout.current && sidePreviewAccount}
 				<Button
 					type="button"
 					variant="ghost"
@@ -5744,7 +5743,7 @@
 			>
 				<ThemeIcon role="settings" class="size-4" />
 			</Button>
-			{#if desktopComposerControls.current}
+			{#if !phoneLayout.current}
 				<Button
 					variant="ghost"
 					size="icon"
@@ -5761,7 +5760,7 @@
 				{#if !deliveryPublicationID}{@render deliveryActions()}{/if}
 			{/if}
 		</div>
-		{#if desktopComposerControls.current}
+		{#if !phoneLayout.current}
 			<DestinationNoticeList
 				notices={publishNotices}
 				accountLabels={deliveryAccountLabels}
@@ -6628,9 +6627,9 @@
 			<div class="w-[22rem] shrink-0" aria-hidden="true"></div>
 		{/if}
 	</div>
-	{#if !desktopComposerControls.current && !deliveryPublicationID}
+	{#if phoneLayout.current && !deliveryPublicationID}
 		<div
-			class="shrink-0 border-t bg-background/95 px-3 py-2 backdrop-blur-md"
+			class="sticky bottom-(--mobile-bottom-nav-clearance,0px) z-20 shrink-0 border-t bg-background/95 px-3 py-2 backdrop-blur-md"
 			data-slot="mobile-action-bar"
 			data-testid="mobile-composer-action-bar"
 		>
@@ -6666,7 +6665,7 @@
 {#if !wideLayout.current && sidePreviewAccount}
 	<Sheet.Root bind:open={compactPreviewOpen}>
 		<Sheet.Content
-			side={desktopComposerControls.current ? 'right' : 'bottom'}
+			side={!phoneLayout.current ? 'right' : 'bottom'}
 			class="w-full! gap-0 p-0 max-sm:max-h-[90dvh] max-sm:rounded-t-xl sm:max-w-md!"
 			data-testid="composer-compact-preview"
 		>

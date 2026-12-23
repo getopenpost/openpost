@@ -66,6 +66,8 @@ A dialog never scrolls at 1440x900. Hide optional fields until someone asks for 
 
 Desktop: logo, workspace switcher, notifications, New post. Then the daily three at full weight (Posts, Inbox, Create), a small gap, and the quieter rest: Analytics, Links, Studio, Media, Automations. Counts are plain numbers. Below, Up next shows the scheduled count and the next few slots, then Drafts when enabled; both show whole rows only. Footer: Accounts, Settings, profile.
 
+On phones, Back closes the top dialog, panel, sheet or phone menu before it leaves the page (`apps/web/src/lib/back-to-close.svelte.ts`). The `Dialog`, `Panel` and `Sheet` roots and the menu sheet register themselves through `closeOnBack`, so build layers from them and never push history entries for one. Back and dragging a sheet away both close it as Escape does. Bottom sheets move with transitions, never keyframes, so a finger can catch them. A phone held sideways keeps the phone layout: `md`, `max-md` and `IsMobile` share that boundary (`PHONE_LAYOUT`), so do not write a 768px media query for it.
+
 Phone: Posts, New, Inbox, More, all labelled. More owns Analytics, Links, Create, Studio, Media, Automations, Accounts, Settings, Workspace, and Profile.
 
 ⌘K (Ctrl+K elsewhere) opens one command palette everywhere signed in, including the editors: pages, settings tabs, Create actions, posts and the open editor's commands. The sidebar shows it under New post; phones open it from More.

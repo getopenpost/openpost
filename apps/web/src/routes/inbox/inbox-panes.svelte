@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { Portal } from 'bits-ui';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { IsMobile } from '@openpost/ui/hooks/is-mobile.svelte';
 
 	let {
 		wide,
@@ -25,7 +25,7 @@
 		notice?: Snippet;
 	} = $props();
 
-	const phone = new MediaQuery('(max-width: 47.999rem)');
+	const phone = new IsMobile();
 	const covered = $derived(!wide && open);
 
 	// The conversation lies over the list, so the list keeps its place underneath.
@@ -77,7 +77,7 @@
 		</section>
 		{#if !covered}
 			<div
-				class="z-20 max-md:fixed max-md:inset-x-3 max-md:bottom-[calc(var(--mobile-bottom-nav-clearance,0px)+0.75rem)] md:absolute md:start-0 md:end-3 md:bottom-3"
+				class="z-20 md:absolute md:start-0 md:end-3 md:bottom-3 max-md:fixed max-md:inset-x-3 max-md:bottom-[calc(var(--mobile-bottom-nav-clearance,0px)+0.75rem)]"
 			>
 				{@render notice?.()}
 			</div>

@@ -57,7 +57,7 @@
 	from md up the shell keeps a fixed frame and the content scrolls inside it. -->
 <Sidebar.Provider
 	data-document-scroll
-	class="max-md:h-auto max-md:min-h-svh md:pt-[env(safe-area-inset-top)]"
+	class="md:pt-[env(safe-area-inset-top)] max-md:h-auto max-md:min-h-svh"
 	style="--mobile-bottom-nav-height: 3.5rem; --mobile-bottom-nav-clearance: calc(var(--mobile-bottom-nav-height) + env(safe-area-inset-bottom));"
 >
 	<SidebarLeft />

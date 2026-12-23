@@ -71,7 +71,8 @@
 	// Re-sync when browser Back/Forward or a link lands back on `/analytics/links`
 	// without unmounting this component (e.g. rapid double-Back through a detail route
 	// or clicking the Links navigation item from a filtered view).
-	afterNavigate(({ type, to }) => {
+	afterNavigate(({ type, to, shallow }) => {
+		if (shallow && type === 'goto') return;
 		if (type === 'enter' || to?.route.id !== '/analytics/links') return;
 		const params = new URL(location.href).searchParams;
 		const nextView = readView(params.get('origin'));

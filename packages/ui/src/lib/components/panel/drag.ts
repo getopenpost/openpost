@@ -4,7 +4,7 @@ import { reducedMotion } from "../../motion.js";
 
 /** Parts that always drag the drawer, whatever the body's scroll position is. */
 const GRIP =
-  '[data-slot="panel-handle"], [data-slot="panel-header"], [data-slot="panel-content"] > [data-slot="dialog-stage"]';
+  '[data-slot="drag-handle"], [data-slot="panel-handle"], [data-slot="panel-header"], [data-slot="dialog-header"], [data-slot="sheet-header"], [data-slot="panel-content"] > [data-slot="dialog-stage"]';
 const CONTROL =
   'button, a, input, textarea, select, [contenteditable="true"], [data-panel-no-drag]';
 
@@ -191,8 +191,10 @@ export function dragToDismiss({
       if (target === document.activeElement && target.matches("input, textarea")) return false;
       if (target.closest('[contenteditable="true"]')?.contains(document.activeElement))
         return false;
-      for (let part: Element | null = target; part && part !== node; part = part.parentElement)
+      for (let part: Element | null = target; part; part = part.parentElement) {
         if (part.scrollTop > 0) return false;
+        if (part === node) break;
+      }
       return true;
     };
     const onTouchStart = (event: TouchEvent) => {

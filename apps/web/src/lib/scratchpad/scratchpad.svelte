@@ -35,9 +35,12 @@
 	import { queryAPI } from '#lib/query/api.ts';
 	import { createCollection } from './collection.svelte.ts';
 	import { voiceProfileQueryAPI } from '#lib/query/voice-profiles.ts';
-	import { captureNote, editInput, linkDraft, removeNote, saveNote } from './client.ts';
+	import { captureNote, editInput, removeNote, saveNote } from './client.ts';
 	import { isInspiration, splitCapture } from './plan.ts';
-	import Week from './week.svelte';
+	import NoteDateDialog from './note-date-dialog.svelte';
+	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
+	import type { PlannableDraft } from '#lib/calendar/draft-plan.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import Item from './item.svelte';
 	import Writer from './writer.svelte';
 
@@ -60,16 +63,12 @@
 	const profiles = createQuery(() => voiceProfilesQueryOptions(voiceProfileQueryAPI, workspaceId));
 	const config = createQuery(() => publicationBuilderConfigQuery());
 	const available = $derived(config.data?.available === true);
-	let selecting = $state<{ id: string; label: string; publication?: boolean }>();
 	let capture = $state(''),
 		search = $state(''),
 		failure = $state('');
 	// The component is keyed by both identities. Recover unfinished local text
 	// only for its owner. Moving an older Ideas prompt into the workspace is explicit.
 	const owner = untrack(() => `${$auth.user?.id ?? ''}:${workspaceId}`);
-	type View = 'notes' | 'week';
-	const selectedView = 'openpost:create:view:' + owner;
-	let view = $state<View>('notes');
 	type Editor = { note: ScratchpadItem; mode: 'draft' | 'adapt' | 'note' };
 	let current = $state.raw<Editor>();
 	let editorVersion = 0;
@@ -102,11 +101,8 @@
 		editorVersion++;
 		if (interrupted === note.id) interrupted = '';
 		current = { note, mode };
-		view = 'notes';
-		selecting = undefined;
 		try {
 			sessionStorage.setItem(resumeKey, JSON.stringify({ id: note.id, mode }));
-			localStorage.setItem(selectedView, 'notes');
 		} catch {
 			/* Recovery is optional. */
 		}
@@ -116,19 +112,26 @@
 		const latest = notes.find((n) => n.id === note.id);
 		if (latest && !controller.signal.aborted) open(latest, mode);
 	}
-	async function chooseView(next: View, selection?: typeof selecting) {
-		if (writer && !(await writer.finish())) return;
-		close();
-		view = next;
-		selecting = selection;
-		try {
-			localStorage.setItem(selectedView, next);
-		} catch {
-			/* View preferences are optional. */
-		}
+	let draft = $state.raw<PlannableDraft | null>(null);
+	let draftOpen = $state(false);
+	let dated = $state.raw<ScratchpadItem>();
+	let datedOpen = $state(false);
+	function planDraft(id: string) {
+		const post = collection.allDrafts.find((candidate) => candidate.id === id);
+		if (!post) return;
+		draft = {
+			id,
+			workspaceId,
+			title: publicationTitles.get(id) ?? m.common_untitled_post(),
+			revision: post.revision,
+			scheduledAt: post.scheduled_at ?? ''
+		};
+		draftOpen = true;
 	}
-	function plan(next: NonNullable<typeof selecting>) {
-		void chooseView('week', next);
+	function planNote(note: ScratchpadItem) {
+		if (note.publication_id) return planDraft(note.publication_id);
+		dated = note;
+		datedOpen = true;
 	}
 	const localKey = 'openpost:scratchpad:' + owner;
 	let earlier = $state('');
@@ -137,7 +140,6 @@
 	let pending = $state.raw<Pending[]>([]);
 	let sequence = 0;
 	try {
-		if (localStorage.getItem(selectedView) === 'week') view = 'week';
 		capture = sessionStorage.getItem(localKey) ?? '';
 		const unsent: unknown = JSON.parse(sessionStorage.getItem(localKey + ':unsent') ?? '[]');
 		if (Array.isArray(unsent))
@@ -173,17 +175,12 @@
 	const tabs = $derived([
 		{ key: 'notes', label: m.compose_ai_context_notes() },
 		{ key: 'sources', label: m.create_work_sources() },
-		{ key: 'drafts', label: m.common_drafts() },
-		{ key: 'week', label: m.calendar_week_view() }
+		{ key: 'drafts', label: m.common_drafts() }
 	] as const);
-	const picked = $derived(view === 'week' ? 'week' : search.trim() ? '' : filter);
+	const picked = $derived(search.trim() ? '' : filter);
 	function pick(next: (typeof tabs)[number]['key']) {
 		search = '';
-		if (next === 'week') void chooseView('week');
-		else {
-			filter = next;
-			if (view !== 'notes') void chooseView('notes');
-		}
+		filter = next;
 	}
 	const cards = $derived.by(() => {
 		const q = search.trim().toLocaleLowerCase();
@@ -203,23 +200,14 @@
 		return [...writing, ...drafts].sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
 	});
 	// A search looks everywhere. Otherwise a note leaves the wall once it is a post.
-	const shown = $derived.by(() => {
-		const rows = cards.filter((row) => {
-			if (view === 'week')
-				return (
-					'post' in row ||
-					!row.note.publication_id ||
-					publicationTitles.has(row.note.publication_id)
-				);
+	const shown = $derived(
+		cards.filter((row) => {
 			if (search.trim()) return true;
 			if ('post' in row) return filter === 'drafts';
 			if (filter === 'drafts') return Boolean(row.note.publication_id || row.note.draft_text);
 			return !row.note.publication_id && (filter === 'notes' || isInspiration(row.note));
-		});
-		return view === 'week'
-			? [...rows].sort((a, b) => Number('post' in a) - Number('post' in b))
-			: rows;
-	});
+		})
+	);
 
 	let resumed = false;
 	$effect(() => {
@@ -346,7 +334,7 @@
 	}
 	// The field is ready when the page is, unless the visit is about one note.
 	$effect(() => {
-		if (!field || !finePointer.current || page.url.hash || view !== 'notes') return;
+		if (!field || !finePointer.current || page.url.hash) return;
 		const target = field;
 		untrack(() => {
 			if (document.activeElement === document.body) target.focus({ preventScroll: true });
@@ -415,7 +403,7 @@
 			item={n}
 			open={(mode) => select(n, mode)}
 			draft={publicationTitles.get(n.publication_id ?? '')}
-			plan={() => plan({ id: n.id, label: title(n) })}
+			plan={() => planNote(n)}
 			inspire={() => inspire(n)}
 			remove={() => remove(n)}
 		/>
@@ -435,7 +423,7 @@
 					size="sm"
 					variant="ghost"
 					class="relative z-1 px-2"
-					onclick={() => plan({ id: row.id, label, publication: true })}>{m.common_plan()}</Button
+					onclick={() => planDraft(row.id)}>{m.common_plan()}</Button
 				>
 				<Button
 					size="sm"
@@ -484,163 +472,158 @@
 			/>
 		{/key}
 	{:else}
-		{#if view === 'notes'}
-			<form
-				class={[
-					'relative grid w-full min-w-0 gap-1 rounded-xl border bg-card p-3 focus-within:border-foreground/30',
-					dropping && 'border-primary'
-				]}
-				onsubmit={(event) => {
-					event.preventDefault();
-					void keep(capture);
-				}}
-				ondragover={(event) => {
-					if (!event.dataTransfer?.types.includes('Files')) return;
-					event.preventDefault();
-					dropping = true;
-				}}
-				ondragleave={(event) => {
-					if (
-						!(event.relatedTarget instanceof Node) ||
-						!event.currentTarget.contains(event.relatedTarget)
-					)
-						dropping = false;
-				}}
-				ondrop={(event) => {
+		<form
+			class={[
+				'relative grid w-full min-w-0 gap-1 rounded-xl border bg-card p-3 focus-within:border-foreground/30',
+				dropping && 'border-primary'
+			]}
+			onsubmit={(event) => {
+				event.preventDefault();
+				void keep(capture);
+			}}
+			ondragover={(event) => {
+				if (!event.dataTransfer?.types.includes('Files')) return;
+				event.preventDefault();
+				dropping = true;
+			}}
+			ondragleave={(event) => {
+				if (
+					!(event.relatedTarget instanceof Node) ||
+					!event.currentTarget.contains(event.relatedTarget)
+				)
 					dropping = false;
-					const dropped = Array.from(event.dataTransfer?.files ?? []);
-					if (!dropped.length) return;
-					event.preventDefault();
-					void keep(capture, dropped);
-				}}
-			>
-				<Textarea
-					bind:value={capture}
-					bind:ref={field}
-					aria-label={m.scratchpad_capture()}
-					dir="auto"
-					rows={2}
-					maxlength={50000}
-					class="max-h-96 min-h-16 resize-none border-0 bg-transparent px-1.5 shadow-none focus-visible:ring-0 md:text-base/relaxed"
-					placeholder={dropping ? m.scratchpad_drop() : m.scratchpad_placeholder()}
-					onkeydown={(event) => {
-						if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-							event.preventDefault();
-							void keep(capture);
-						}
-					}}
-					onpaste={(event) => {
-						const pasted = Array.from(event.clipboardData?.files ?? []);
-						if (!pasted.length) return;
+			}}
+			ondrop={(event) => {
+				dropping = false;
+				const dropped = Array.from(event.dataTransfer?.files ?? []);
+				if (!dropped.length) return;
+				event.preventDefault();
+				void keep(capture, dropped);
+			}}
+		>
+			<Textarea
+				bind:value={capture}
+				bind:ref={field}
+				aria-label={m.scratchpad_capture()}
+				dir="auto"
+				rows={2}
+				maxlength={50000}
+				class="max-h-96 min-h-16 resize-none border-0 bg-transparent px-1.5 shadow-none focus-visible:ring-0 md:text-base/relaxed"
+				placeholder={dropping ? m.scratchpad_drop() : m.scratchpad_placeholder()}
+				onkeydown={(event) => {
+					if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
 						event.preventDefault();
-						void keep(capture, pasted);
-					}}
-				/>
-				<Input
-					class="hidden"
+						void keep(capture);
+					}
+				}}
+				onpaste={(event) => {
+					const pasted = Array.from(event.clipboardData?.files ?? []);
+					if (!pasted.length) return;
+					event.preventDefault();
+					void keep(capture, pasted);
+				}}
+			/>
+			<Input
+				class="hidden"
+				aria-label={m.scratchpad_attach()}
+				type="file"
+				multiple
+				accept="image/*,video/*"
+				bind:ref={files}
+				onchange={() => {
+					const picked = Array.from(files?.files ?? []);
+					if (files) files.value = '';
+					void keep(capture, picked);
+				}}
+			/>
+			<div class="flex min-h-8 min-w-0 items-center gap-1 [@media(pointer:coarse)]:min-h-11">
+				<Button
+					type="button"
+					size="icon-sm"
+					variant="ghost"
 					aria-label={m.scratchpad_attach()}
-					type="file"
-					multiple
-					accept="image/*,video/*"
-					bind:ref={files}
-					onchange={() => {
-						const picked = Array.from(files?.files ?? []);
-						if (files) files.value = '';
-						void keep(capture, picked);
-					}}
-				/>
-				<div class="flex min-h-8 min-w-0 items-center gap-1 [@media(pointer:coarse)]:min-h-11">
+					onclick={() => files?.click()}><ThemeIcon role="image-add" class="size-4" /></Button
+				>
+				{#if available && destinations.length && !splitCapture(capture).source_url}
 					<Button
 						type="button"
-						size="icon-sm"
 						variant="ghost"
-						aria-label={m.scratchpad_attach()}
-						onclick={() => files?.click()}><ThemeIcon role="image-add" class="size-4" /></Button
+						size="sm"
+						class={capture.trim() ? 'max-sm:hidden' : undefined}
+						disabled={loading || accounts.isPending}
+						onclick={() => brainstorm()}
+						><ThemeIcon role="sparkles" class="size-4" /><span class="max-sm:sr-only"
+							>{loading ? m.compose_ai_finding_ideas() : m.scratchpad_brainstorm()}</span
+						></Button
 					>
-					{#if available && destinations.length && !splitCapture(capture).source_url}
+				{/if}
+				{#if capture.trim()}
+					{#if splitCapture(capture).text}
 						<Button
-							type="button"
 							variant="ghost"
+							type="button"
 							size="sm"
-							class={capture.trim() ? 'max-sm:hidden' : undefined}
-							disabled={loading || accounts.isPending}
-							onclick={() => brainstorm()}
-							><ThemeIcon role="sparkles" class="size-4" /><span class="max-sm:sr-only"
-								>{loading ? m.compose_ai_finding_ideas() : m.scratchpad_brainstorm()}</span
-							></Button
+							class="ms-auto"
+							disabled={busy}
+							onclick={() => add(capture, 'write')}>{m.scratchpad_start()}</Button
 						>
 					{/if}
-					{#if capture.trim()}
-						{#if splitCapture(capture).text}
-							<Button
-								variant="ghost"
-								type="button"
-								size="sm"
-								class="ms-auto"
-								disabled={busy}
-								onclick={() => add(capture, 'write')}>{m.scratchpad_start()}</Button
-							>
-						{/if}
-						<Button
-							type="submit"
-							size="sm"
-							class={splitCapture(capture).text ? undefined : 'ms-auto'}
-							>{m.scratchpad_save_note()}</Button
-						>
-					{:else}
-						<span class="ms-auto truncate ps-2 text-xs text-muted-foreground"
-							>{m.scratchpad_shared()}</span
-						>
-					{/if}
-				</div>
-			</form>
-			{#if earlier}
-				<div class="flex items-center gap-2">
-					<p class="min-w-0 flex-1 truncate text-sm" dir="auto">{earlier}</p>
-					<Button size="sm" variant="outline" disabled={busy} onclick={() => add(earlier, 'import')}
-						>{m.scratchpad_recover()}</Button
+					<Button type="submit" size="sm" class={splitCapture(capture).text ? undefined : 'ms-auto'}
+						>{m.scratchpad_save_note()}</Button
 					>
+				{:else}
+					<span class="ms-auto truncate ps-2 text-xs text-muted-foreground"
+						>{m.scratchpad_shared()}</span
+					>
+				{/if}
+			</div>
+		</form>
+		{#if earlier}
+			<div class="flex items-center gap-2">
+				<p class="min-w-0 flex-1 truncate text-sm" dir="auto">{earlier}</p>
+				<Button size="sm" variant="outline" disabled={busy} onclick={() => add(earlier, 'import')}
+					>{m.scratchpad_recover()}</Button
+				>
+				<Button
+					size="icon-sm"
+					variant="ghost"
+					aria-label={m.common_close()}
+					onclick={() => (earlier = '')}><ThemeIcon role="close" class="size-4" /></Button
+				>
+			</div>
+		{/if}
+		{@render failed()}
+		{#if opportunities.length}
+			<section class="grid gap-2" aria-label={m.scratchpad_suggested()}>
+				<div class="flex items-center justify-between">
+					<h2 class="text-sm font-medium">{m.scratchpad_suggested()}</h2>
 					<Button
 						size="icon-sm"
 						variant="ghost"
 						aria-label={m.common_close()}
-						onclick={() => (earlier = '')}><ThemeIcon role="close" class="size-4" /></Button
+						onclick={() => {
+							opportunities = [];
+							rememberRun('');
+						}}><ThemeIcon role="close" class="size-4" /></Button
 					>
 				</div>
-			{/if}
-			{@render failed()}
-			{#if opportunities.length}
-				<section class="grid gap-2" aria-label={m.scratchpad_suggested()}>
-					<div class="flex items-center justify-between">
-						<h2 class="text-sm font-medium">{m.scratchpad_suggested()}</h2>
+				<div class="grid gap-2 sm:grid-cols-2">
+					{#each opportunities as option (option.id)}
 						<Button
-							size="icon-sm"
-							variant="ghost"
-							aria-label={m.common_close()}
-							onclick={() => {
-								opportunities = [];
-								rememberRun('');
-							}}><ThemeIcon role="close" class="size-4" /></Button
+							class="h-auto items-start justify-start p-3 text-start whitespace-normal"
+							variant="outline"
+							disabled={busy}
+							onclick={() =>
+								add([option.title, option.hook].filter(Boolean).join('\n\n'), 'suggestion')}
+							><span class="grid min-w-0 gap-1"
+								><strong class="font-medium">{option.title}</strong><span
+									class="text-sm text-muted-foreground">{option.hook}</span
+								></span
+							></Button
 						>
-					</div>
-					<div class="grid gap-2 sm:grid-cols-2">
-						{#each opportunities as option (option.id)}
-							<Button
-								class="h-auto items-start justify-start p-3 text-start whitespace-normal"
-								variant="outline"
-								disabled={busy}
-								onclick={() =>
-									add([option.title, option.hook].filter(Boolean).join('\n\n'), 'suggestion')}
-								><span class="grid min-w-0 gap-1"
-									><strong class="font-medium">{option.title}</strong><span
-										class="text-sm text-muted-foreground">{option.hook}</span
-									></span
-								></Button
-							>
-						{/each}
-					</div>
-				</section>
-			{/if}
+					{/each}
+				</div>
+			</section>
 		{/if}
 		<div class="flex min-w-0 flex-wrap items-center gap-2">
 			<FilterSwitch
@@ -656,6 +639,11 @@
 							? m.ideate_resume()
 							: m.scratchpad_more()}</Button
 				>{/if}
+			{#if workspaceCtx.currentWorkspace?.can_edit}
+				<Button size="sm" variant="ghost" href={resolveAppPath('/calendar?plan=1')}
+					><ThemeIcon role="calendar" class="size-4" />{m.plan_my_week()}</Button
+				>
+			{/if}
 			<div class="min-w-40 flex-1 sm:ms-auto sm:max-w-64">
 				<Input
 					type="search"
@@ -672,54 +660,40 @@
 			{#each [0, 1, 2] as index (index)}<Skeleton class="h-36 w-full rounded-xl" />{/each}
 		</div>
 	{:else}
-		<div class:hidden={view !== 'week' || current}>
-			<Week
-				drafts={collection.drafts}
-				active={view === 'week'}
-				{workspaceId}
-				notes={collection.planning}
-				{title}
-				bind:selecting
-				linkDraft={(id, date) => linkDraft(workspaceId, id, date)}
-			/>
-		</div>
 		{#if !current}
 			<div class="grid min-w-0 gap-3">
 				<div class="publication-masonry" use:publicationMasonry data-testid="notes-wall">
-					{#if view === 'notes'}
-						{#each pending as note (note.key)}
-							<article
-								class="grid min-w-0 gap-2 rounded-xl border border-dashed bg-card p-4"
-								aria-busy={!note.error}
+					{#each pending as note (note.key)}
+						<article
+							class="grid min-w-0 gap-2 rounded-xl border border-dashed bg-card p-4"
+							aria-busy={!note.error}
+						>
+							<p
+								class="line-clamp-8 text-[0.9375rem]/relaxed wrap-anywhere whitespace-pre-wrap"
+								dir="auto"
 							>
-								<p
-									class="line-clamp-8 text-[0.9375rem]/relaxed wrap-anywhere whitespace-pre-wrap"
-									dir="auto"
-								>
-									{note.text || note.files.map((file) => file.name).join(', ')}
-								</p>
-								{#if note.error}
-									<p class="text-sm text-destructive" role="alert">{note.error}</p>
-									<div class="-ms-2 flex gap-1">
-										<Button
-											size="sm"
-											variant="ghost"
-											onclick={() => keep(note.text, note.files, note.key)}
-											>{m.common_retry()}</Button
-										>
-										<Button
-											size="sm"
-											variant="ghost"
-											onclick={() => (pending = pending.filter((other) => other !== note))}
-											>{m.settings_backup_discard()}</Button
-										>
-									</div>
-								{:else}
-									<p class="text-xs text-muted-foreground">{m.common_saving()}</p>
-								{/if}
-							</article>
-						{/each}
-					{/if}
+								{note.text || note.files.map((file) => file.name).join(', ')}
+							</p>
+							{#if note.error}
+								<p class="text-sm text-destructive" role="alert">{note.error}</p>
+								<div class="-ms-2 flex gap-1">
+									<Button
+										size="sm"
+										variant="ghost"
+										onclick={() => keep(note.text, note.files, note.key)}>{m.common_retry()}</Button
+									>
+									<Button
+										size="sm"
+										variant="ghost"
+										onclick={() => (pending = pending.filter((other) => other !== note))}
+										>{m.settings_backup_discard()}</Button
+									>
+								</div>
+							{:else}
+								<p class="text-xs text-muted-foreground">{m.common_saving()}</p>
+							{/if}
+						</article>
+					{/each}
 					{#each shown as row (row.id)}{@render card(row)}{/each}
 				</div>
 				{#if !shown.length && !pending.length && !collection.error}
@@ -727,9 +701,9 @@
 						themeIconRole="file"
 						title={search.trim()
 							? m.scratchpad_no_results()
-							: filter === 'sources' && view === 'notes'
+							: filter === 'sources'
 								? m.scratchpad_empty_links()
-								: filter === 'drafts' && view === 'notes'
+								: filter === 'drafts'
 									? m.scratchpad_empty_drafts()
 									: m.scratchpad_empty()}
 						picture={search.trim() || filter === 'drafts' ? undefined : notesPicture}
@@ -739,3 +713,11 @@
 		{/if}
 	{/if}
 </div>
+
+<PlanDraftDialog bind:open={draftOpen} {draft} timeZone={workspaceCtx.settings.timezone || 'UTC'} />
+<NoteDateDialog
+	bind:open={datedOpen}
+	note={dated}
+	title={dated ? title(dated) : ''}
+	timeZone={workspaceCtx.settings.timezone || 'UTC'}
+/>

@@ -85,7 +85,9 @@
 		<div class="zone">{zoneCity}</div>
 		{#each days as day (day.key)}
 			{@const notes = view.notesOn(day.key)}
-			<div class={['head', day.past && 'past', day.today && 'today']}>
+			{@const planned = Boolean(view.plan?.covers(day))}
+			{@const off = planned && !view.plan?.dayOn(day)}
+			<div class={['head', day.past && 'past', day.today && 'today', off && 'off']}>
 				<div class="flex items-center">
 					<button
 						type="button"
@@ -98,7 +100,20 @@
 						onclick={(event) => openDay(event, day)}
 						>{formatDay(day.date, { weekday: 'short' })}<span>{day.date.day}</span></button
 					>
-					{#if view.canCreate && !day.past}
+					{#if planned}
+						<button
+							type="button"
+							class="add"
+							aria-pressed={!off}
+							aria-label={m.plan_use_day({ date: longDay(day) })}
+							title={off ? m.plan_day_use() : m.plan_day_skip()}
+							onclick={() =>
+								view.plan?.weekdayOn(day)
+									? view.plan.toggleDay(day)
+									: view.plan?.toggleWeekday(day)}
+							><ThemeIcon role={off ? 'add' : 'close'} class="size-4" /></button
+						>
+					{:else if view.canCreate && !day.past}
 						<button
 							type="button"
 							class="add"
@@ -133,7 +148,12 @@
 				})}
 				{@const taken = [...placed, ...folds].map(({ top }) => top)}
 				<div
-					class={['column', day.past && 'past', day.today && 'today']}
+					class={[
+						'column',
+						day.past && 'past',
+						day.today && 'today',
+						view.plan?.covers(day) && !view.plan.dayOn(day) && 'past'
+					]}
 					data-week-column={day.key}
 					role="group"
 					aria-label={longDay(day)}
@@ -155,17 +175,37 @@
 						{#each view.slotsOn(day) as slot (slot)}
 							{@const top = (minutesOf(slot) / 60) * HOUR}
 							{#if !taken.some((other) => other < top + slotHeight && other + POST > top)}
-								<button
-									type="button"
-									class="slot"
-									style:top={`${top}px`}
-									style:height={`${slotHeight}px`}
-									aria-haspopup="menu"
-									aria-label={`${m.compose_schedule_free_slot()} ${longDay(day)} ${formatWallClockTime(slot)}`}
-									onclick={(event) => fill(event, day, slot)}
-									><ThemeIcon role="add" class="size-3" /><span>{formatWallClockTime(slot)}</span
-									></button
-								>
+								{@const offer = view.offer(day, slot)}
+								{#if offer}
+									<button
+										type="button"
+										class="slot offer"
+										style:top={`${top}px`}
+										style:height={`${slotHeight}px`}
+										aria-haspopup={view.offersMenu(offer) ? 'menu' : undefined}
+										aria-label={m.plan_offer_use({
+											time: `${longDay(day)}, ${formatWallClockTime(slot)}`,
+											idea: offer.words
+										})}
+										onclick={(event) => view.useOffer(offer, event.currentTarget)}
+										><ThemeIcon
+											role={offer.kind === 'note' ? 'idea' : 'repeat'}
+											class="size-3.5 shrink-0"
+										/><span class="truncate" dir="auto">{offer.words}</span></button
+									>
+								{:else}
+									<button
+										type="button"
+										class="slot"
+										style:top={`${top}px`}
+										style:height={`${slotHeight}px`}
+										aria-haspopup="menu"
+										aria-label={`${m.compose_schedule_free_slot()} ${longDay(day)} ${formatWallClockTime(slot)}`}
+										onclick={(event) => fill(event, day, slot)}
+										><ThemeIcon role="add" class="size-3" /><span>{formatWallClockTime(slot)}</span
+										></button
+									>
+								{/if}
 							{/if}
 						{/each}
 					{/if}
@@ -258,9 +298,12 @@
 		font-weight: 500;
 		font-variant-numeric: tabular-nums;
 	}
-	.past .date {
+	:is(.past, .off) .date {
 		color: var(--muted-foreground);
 		font-weight: 400;
+	}
+	.off .date {
+		text-decoration: line-through;
 	}
 	.today .date span {
 		display: grid;
@@ -352,7 +395,7 @@
 	.slot span {
 		opacity: 0;
 	}
-	.slot:is(:hover, :focus-visible) span {
+	.slot:is(:hover, :focus-visible, .offer) span {
 		opacity: 1;
 	}
 	.place {

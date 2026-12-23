@@ -1617,7 +1617,7 @@
       "scope": "Application origin, separated by signed-in user and workspace.",
       "duration": "Until you change your preferences or clear site data.",
       "necessity": "functional",
-      "source_refs": ["apps/web/src/lib/scratchpad/week.svelte"]
+      "source_refs": ["apps/web/src/lib/calendar/week-plan.svelte.ts"]
     },
     {
       "id": "session-create-writing",
@@ -1695,16 +1695,16 @@
       ]
     },
     {
-      "id": "session-batch-schedule-recovery",
+      "id": "session-plan-week",
       "technology": "sessionStorage",
-      "owner": "OpenPost draft scheduling",
+      "owner": "OpenPost calendar",
       "identifier_kind": "prefix",
-      "identifier": "openpost:batch-schedule:",
-      "purpose": "Retains reviewed post dates, deselection and confirmation outcomes so partial scheduling can retry the same plan.",
-      "scope": "Application origin and browser tab, separated by signed-in actor, Workspace and selected post IDs.",
-      "duration": "Until the tab closes, the plan is replaced, or site data is cleared.",
+      "identifier": "openpost:plan-week:",
+      "purpose": "Keeps an unfinished Plan my week arrangement while a post in it is opened and fixed.",
+      "scope": "Application origin and browser tab, separated by signed-in actor and Workspace.",
+      "duration": "Until the plan is scheduled or cancelled, the tab closes, or site data is cleared.",
       "necessity": "functional",
-      "source_refs": ["apps/web/src/lib/components/batch-schedule-dialog.svelte"]
+      "source_refs": ["apps/web/src/lib/calendar/week-plan.svelte.ts"]
     },
     {
       "id": "session-x-messaging-authorization",

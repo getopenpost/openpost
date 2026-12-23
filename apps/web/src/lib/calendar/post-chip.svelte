@@ -2,7 +2,7 @@
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { CalendarItem } from './calendar-item.ts';
 	import type { ChipVariant } from './day-layout.ts';
 	import PostStateMark from './post-state-mark.svelte';
@@ -31,10 +31,17 @@
 		>{/if}
 {/snippet}
 
-<span class="chip" data-variant={variant} data-state={item.state}>
+<span
+	class="chip"
+	data-variant={variant}
+	data-state={item.plan ? 'plan' : item.state}
+	data-problem={item.plan?.problem ? '' : undefined}
+>
 	{#if workspaceColor}<i style:background-color={workspaceColor} aria-hidden="true"></i>{/if}
 	<span class="meta">
-		<PostStateMark state={item.state} class="size-3 shrink-0" />
+		{#if item.plan?.problem}<ThemeIcon role="help" class="size-3 shrink-0" />
+		{:else if item.plan?.kept}<ThemeIcon role="lock" class="size-3 shrink-0" />
+		{:else if !item.plan}<PostStateMark state={item.state} class="size-3 shrink-0" />{/if}
 		{#if item.state === 'failed'}<strong>{m.activity_status_failed()}</strong>{/if}
 		<time datetime={item.occursAt}>{time}</time>
 		{#if item.review?.prominent}<ProtectedIcon
@@ -43,7 +50,7 @@
 			/>{/if}
 		{#if variant !== 'line'}<span class="networks">{@render networks(3)}</span>{/if}
 	</span>
-	<span class="title" dir="auto">{item.title}</span>
+	<span class="title text-ui-start" dir="auto">{item.title}</span>
 	{#if variant === 'line'}<span class="networks">{@render networks(1)}</span>{/if}
 	{#if item.imageId && variant !== 'line'}
 		<MediaPreviewImage mediaId={item.imageId} alt="" thumbnailSize="sm" class="picture" />
@@ -175,6 +182,35 @@
 		border-style: dashed;
 		border-color: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
 		background: transparent;
+	}
+	/* Not certain yet: an outline with a light dither, never a filled card. */
+	[data-state='plan'] {
+		--ink: var(--primary);
+		z-index: 0;
+		border-style: dashed;
+		border-color: color-mix(in oklch, var(--ink) 70%, transparent);
+		background: var(--card);
+	}
+	[data-state='plan']::before {
+		content: '';
+		position: absolute;
+		z-index: -1;
+		inset: 0;
+		background-image: conic-gradient(
+			color-mix(in oklch, var(--ink) 22%, transparent) 25%,
+			transparent 0
+		);
+		background-size: calc(var(--dither-cell, 2px) * 2) calc(var(--dither-cell, 2px) * 2);
+		mask-image: linear-gradient(to top, black, transparent 85%);
+	}
+	[data-state='plan'] .meta {
+		color: var(--foreground);
+	}
+	[data-problem] {
+		--ink: var(--warning-foreground);
+	}
+	[data-problem] .meta {
+		color: var(--warning-foreground);
 	}
 	/* What is done steps back, but still reads. */
 	[data-state='published'] {

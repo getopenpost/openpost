@@ -27,6 +27,7 @@ import { untrack } from 'svelte';
 import type { CalendarItem, Publication } from './calendar-item.ts';
 import type { calendarRequestRange } from './calendar-range.ts';
 import type { PlannableDraft } from './draft-plan.ts';
+import { MoveHistory, type CalendarChange } from './move-history.ts';
 import { announcePlan, planDraft } from './plan-draft.ts';
 
 type Range = ReturnType<typeof calendarRequestRange>;
@@ -48,6 +49,8 @@ export class CalendarSource {
 	error = $state('');
 	/** Posts with a change on its way to the server. */
 	saving = $state.raw<ReadonlySet<string>>(new Set());
+	/** What the keyboard can take back, in the order it happened. */
+	readonly history = new MoveHistory();
 
 	#options: CalendarSourceOptions;
 	#loadedKey = $state('');
@@ -158,10 +161,24 @@ export class CalendarSource {
 		}
 	}
 
-	/** Moves a post at once and saves it behind; a rejected move goes back and says so. */
-	async move(item: CalendarItem, at: string, undoable = true): Promise<void> {
-		const publication = this.publications.find((candidate) => candidate.id === item.id);
-		if (!publication || this.saving.has(item.id)) return;
+	/** Moves a post, and keeps the way back for the message and the keyboard. */
+	move(item: CalendarItem, at: string): void {
+		const from = this.#find(item.id)?.scheduled_at;
+		if (this.saving.has(item.id)) return;
+		if (!from) return void this.#put(item, at);
+		const change: CalendarChange = {
+			settled: true,
+			undo: () => this.#find(item.id)?.scheduled_at === at && this.#put(item, from),
+			redo: () => this.#find(item.id)?.scheduled_at === from && this.#put(item, at)
+		};
+		change.settled = this.#put(item, at, () => this.history.undo(change));
+		this.history.push(change);
+	}
+
+	/** Shows the new time at once and saves it behind; a rejected move goes back and says so. */
+	async #put(item: CalendarItem, at: string, undo?: () => void): Promise<boolean> {
+		const publication = this.#find(item.id);
+		if (!publication || this.saving.has(item.id)) return false;
 		const previousAt = publication.scheduled_at;
 		const session = captureQueryMutationSession();
 		const place = (scheduledAt: string | undefined, from: string | undefined) => {
@@ -190,7 +207,7 @@ export class CalendarSource {
 					scheduled_at: at
 				}
 			});
-			if (!settleQueryMutationSession(session, response)) return;
+			if (!settleQueryMutationSession(session, response)) return false;
 			if (error || !data) throw new Error(error?.detail || m.calendar_reschedule_failed());
 			const reconciled = await reconcileQueryMutation(queryClient, session, {
 				reconcile: () => seedPublicationDetail(queryClient, data, item.workspaceId),
@@ -201,7 +218,7 @@ export class CalendarSource {
 					}
 				]
 			});
-			if (!reconciled) return;
+			if (!reconciled) return false;
 			this.#moves.delete(item.id);
 			const shown = this.#replace(data);
 			const timeZone = this.#options.timeZone();
@@ -213,25 +230,28 @@ export class CalendarSource {
 				),
 				activities: draft ? [] : [activityBucketForStatus(item.status, item.occursAt)]
 			});
-			if (!shown) return;
+			// The server keeps no milliseconds; the way back compares with what was asked for.
+			this.publications = this.publications.map((current) =>
+				current.id === item.id && sameInstant(current.scheduled_at, at)
+					? { ...current, scheduled_at: at }
+					: current
+			);
+			if (!shown) return true;
 			this.#setSaving(item.id, false);
-			const canUndo = undoable && previousAt;
 			showToast(
 				m.calendar_moved({ date: this.#options.formatInstant(at) }),
 				'neutral',
-				canUndo
-					? {
-							id: 'calendar-move',
-							actionLabel: m.common_undo(),
-							onAction: () => void this.move(item, previousAt, false)
-						}
+				undo
+					? { id: 'calendar-move', actionLabel: m.common_undo(), onAction: undo }
 					: { id: 'calendar-move' }
 			);
+			return true;
 		} catch (cause) {
 			this.#moves.delete(item.id);
 			place(previousAt, at);
 			if (queryMutationSessionIsCurrent(session) && this.#shows(item.id))
 				showToast(toUserMessage(cause, m.calendar_reschedule_failed()), 'error');
+			return false;
 		} finally {
 			this.#moves.delete(item.id);
 			this.#setSaving(item.id, false);
@@ -240,19 +260,55 @@ export class CalendarSource {
 
 	/** Gives a sidebar draft a tentative date. Its status never changes here. */
 	async plan(draft: PlannableDraft, at: string): Promise<void> {
+		const planned = await this.#date(draft, at);
+		if (!planned) return;
+		// The revision moves with every change, so ask for the latest one each time.
+		let revision = planned.revision;
+		const current = () => ({ revision: this.#find(draft.id)?.revision ?? revision });
+		const change: CalendarChange = {
+			settled: true,
+			undo: async () => {
+				if (draft.scheduledAt && Date.parse(draft.scheduledAt) <= Date.now()) return false;
+				const back = await this.#date(
+					{ ...draft, ...current(), scheduledAt: at },
+					draft.scheduledAt
+				);
+				if (back) revision = back.revision;
+				return Boolean(back);
+			},
+			redo: async () => {
+				const again = await this.#date({ ...draft, ...current() }, at);
+				if (again) revision = again.revision;
+				return Boolean(again);
+			}
+		};
+		this.history.push(change);
+		announcePlan(draft, planned, at, this.#options.timeZone(), () => this.history.undo(change));
+	}
+
+	/** Shows a change to posts at once, before the list is read again. */
+	show(changed: readonly Publication[]): void {
+		for (const publication of changed)
+			if (!this.#replace(publication)) this.publications = [...this.publications, publication];
+	}
+
+	async #date(draft: PlannableDraft, at: string): Promise<Publication | null> {
 		const key = this.#options.key();
 		this.#setSaving(draft.id, true);
 		try {
 			const planned = await planDraft(draft, at, this.#options.timeZone());
-			if (!planned) return;
-			if (key === this.#options.key() && !this.#replace(planned))
-				this.publications = [...this.publications, planned];
-			announcePlan(draft, planned, at, this.#options.timeZone());
+			if (planned && key === this.#options.key()) this.show([planned]);
+			return planned;
 		} catch (cause) {
 			showToast(toUserMessage(cause, m.calendar_plan_draft_failed()), 'error');
+			return null;
 		} finally {
 			this.#setSaving(draft.id, false);
 		}
+	}
+
+	#find(id: string) {
+		return this.publications.find((publication) => publication.id === id);
 	}
 
 	#shows(id: string) {
@@ -274,3 +330,5 @@ export class CalendarSource {
 		this.saving = next;
 	}
 }
+
+const sameInstant = (a: string | undefined, b: string) => Date.parse(a ?? '') === Date.parse(b);

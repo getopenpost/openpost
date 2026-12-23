@@ -32,9 +32,13 @@ interface CalendarDragOptions {
 	resolve: (item: CalendarItem, point: MovePoint) => MoveTarget | null;
 	step: (item: CalendarItem, from: MoveTarget | null, key: MoveKey) => MoveTarget | null;
 	drop: (item: CalendarItem, target: MoveTarget) => void;
+	/** Let go away from every time. */
+	away?: (item: CalendarItem, point: MovePoint) => void;
 	/** The chip that shows a post, wherever it is now. */
 	chip: (key: string) => HTMLElement | null;
 	scroller: () => HTMLElement | undefined;
+	/** Where it starts to scroll, when that is not at the edges of the scroller. */
+	edges?: () => { top: number; bottom: number };
 }
 
 interface Press {
@@ -70,6 +74,7 @@ export class CalendarDrag {
 	#press: Press | null = null;
 	#frame = 0;
 	#lastFrame = 0;
+	#scrollRest = 0;
 	#animation: Animation | null = null;
 
 	constructor(options: CalendarDragOptions) {
@@ -194,6 +199,12 @@ export class CalendarDrag {
 		this.target = null;
 		// The post is already in its new place while the card comes down on it.
 		if (target) this.#options.drop(press.item, target);
+		else
+			this.#options.away?.(press.item, {
+				x: press.x,
+				y: press.y,
+				top: press.y - press.offsetY
+			});
 		void this.#land(press.item.key);
 	}
 
@@ -219,8 +230,12 @@ export class CalendarDrag {
 		this.#lastFrame = now;
 		const scroller = this.#options.scroller();
 		if (scroller) {
-			const bounds = scroller.getBoundingClientRect();
-			scroller.scrollTop += (edgeSpeed(press.y, bounds.top, bounds.bottom) * elapsed) / 1000;
+			const bounds = this.#options.edges?.() ?? scroller.getBoundingClientRect();
+			// Browsers drop parts of a pixel, so a slow scroll adds them up.
+			this.#scrollRest += (edgeSpeed(press.y, bounds.top, bounds.bottom) * elapsed) / 1000;
+			const pixels = Math.trunc(this.#scrollRest);
+			this.#scrollRest -= pixels;
+			if (pixels) scroller.scrollTop += pixels;
 		}
 		if (this.cardElement)
 			this.cardElement.style.transform = `translate3d(${press.x - press.offsetX}px, ${press.y - press.offsetY}px, 0)`;

@@ -32,12 +32,15 @@
 		workspaceId,
 		timeZone,
 		enabled,
-		oncreate
+		oncreate,
+		onpick
 	}: {
 		workspaceId: string;
 		timeZone: string;
 		enabled: boolean;
 		oncreate: (slot: FreeSlot) => void;
+		/** Takes the chosen draft instead of scheduling it, while a week is being planned. */
+		onpick?: (id: string, at: string) => void;
 	} = $props();
 
 	const phone = new IsMobile();
@@ -66,6 +69,7 @@
 	async function choose({ publication, missing }: SlotDraft) {
 		if (!slot || busy) return;
 		const at = workspaceScheduleToISO(slot.date, slot.time, timeZone);
+		if (onpick && at) return onpick(publication.id, at);
 		if (missing || !at) return openDraft(publication.id);
 		busy = true;
 		await scheduleDraftAt(publication, at, label);
@@ -106,7 +110,7 @@
 						</PostPicture>
 					</span>
 					<span class="min-w-0 flex-1">
-						<span class="block truncate leading-5" dir="auto">{draft.words}</span>
+						<span class="block truncate text-ui-start leading-5" dir="auto">{draft.words}</span>
 						{#if draft.missing}
 							<span class="block truncate text-xs text-muted-foreground">{draft.missing}</span>
 						{/if}

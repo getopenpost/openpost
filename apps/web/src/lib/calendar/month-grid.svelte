@@ -52,7 +52,17 @@
 	<div class="grid shrink-0 grid-cols-7">
 		{#each days.slice(0, 7) as day (day.key)}
 			<div class="truncate px-2 pb-1.5 text-xs font-medium text-muted-foreground">
-				{formatDay(day.date, { weekday: 'short' })}
+				{#if view.plan}
+					{@const on = view.plan.weekdayOn(day)}
+					<button
+						type="button"
+						class={['weekday', !on && 'off']}
+						aria-pressed={on}
+						aria-label={m.plan_use_days({ day: formatDay(day.date, { weekday: 'long' }) })}
+						onclick={() => view.plan?.toggleWeekday(day)}
+						>{formatDay(day.date, { weekday: 'short' })}</button
+					>
+				{:else}{formatDay(day.date, { weekday: 'short' })}{/if}
 			</div>
 		{/each}
 	</div>
@@ -75,15 +85,19 @@
 			)}
 			{@const held = entries.findIndex(isGhost)}
 			{@const shown = visibleEntries(entries, fold.shown, (entry) =>
-				isGhost(entry) ? 2 : entry.state === 'failed' ? 1 : 0
+				isGhost(entry) || entry.plan ? 2 : entry.state === 'failed' ? 1 : 0
 			)}
 			{@const hidden = entries.length - shown.length}
+			{@const planned = Boolean(view.plan?.covers(day))}
+			{@const off = planned && !view.plan?.dayOn(day)}
+			{@const slot = day.past || off ? undefined : view.slotsOn(day)[0]}
+			{@const offer = slot && hidden === 0 ? view.offer(day, slot) : undefined}
 			{@const dayName = formatDay(day.date, { weekday: 'long', month: 'short', day: 'numeric' })}
 			<div
 				role="group"
 				aria-label={dayName}
 				data-calendar-day={day.key}
-				class={['cell', day.past && 'past', day.today && 'today']}
+				class={['cell', day.past && 'past', day.today && 'today', off && 'off']}
 				data-held={held !== -1 ? '' : undefined}
 			>
 				<div class="flex h-6 shrink-0 items-center gap-1">
@@ -99,7 +113,17 @@
 								: day.date.day}</span
 						></button
 					>
-					{#if view.canCreate && !day.past && (items.length || notes.length)}
+					{#if planned && view.plan?.weekdayOn(day)}
+						<button
+							type="button"
+							class="add"
+							aria-pressed={!off}
+							aria-label={m.plan_use_day({ date: dayName })}
+							title={off ? m.plan_day_use() : m.plan_day_skip()}
+							onclick={() => view.plan?.toggleDay(day)}
+							><ThemeIcon role={off ? 'add' : 'close'} class="size-4" /></button
+						>
+					{:else if view.canCreate && !planned && !day.past && (items.length || notes.length)}
 						<button
 							type="button"
 							class="add"
@@ -130,8 +154,22 @@
 						onclick={(event) => openDay(event, day)}
 						>{m.scratchpad_more_day({ count: hidden })}</button
 					>
-				{:else if view.canCreate && !day.past && !entries.length && !notes.length}
-					{@const slot = view.slotsOn(day)[0]}
+				{:else if offer && entries.length * ROW_HEIGHT[fold.variant] + LINE_ROW <= room}
+					<button
+						type="button"
+						class="gap open offer"
+						aria-haspopup={view.offersMenu(offer) ? 'menu' : undefined}
+						aria-label={m.plan_offer_use({
+							time: `${dayName}, ${formatWallClockTime(offer.time)}`,
+							idea: offer.words
+						})}
+						onclick={(event) => view.useOffer(offer, event.currentTarget)}
+						><ThemeIcon
+							role={offer.kind === 'note' ? 'idea' : 'repeat'}
+							class="size-3.5 shrink-0"
+						/><span class="truncate" dir="auto">{offer.words}</span></button
+					>
+				{:else if view.canCreate && !off && !day.past && !entries.length && !notes.length}
 					<button
 						type="button"
 						class="gap"
@@ -177,8 +215,40 @@
 	.cell:nth-last-child(-n + 7) {
 		border-block-end: 0;
 	}
-	.past {
+	.past,
+	.off {
 		background: transparent;
+	}
+	.off .date {
+		color: var(--muted-foreground);
+		font-weight: 400;
+		text-decoration: line-through;
+	}
+	.weekday {
+		position: relative;
+		border-radius: var(--radius-sm);
+		outline: none;
+		color: var(--foreground);
+	}
+	.weekday::after {
+		content: '';
+		position: absolute;
+		inset: -0.5rem;
+	}
+	.weekday:hover {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	.weekday.off {
+		color: var(--muted-foreground);
+		text-decoration: line-through;
+	}
+	.weekday:focus-visible {
+		box-shadow: 0 0 0 2px var(--ring);
+	}
+	.offer {
+		width: 100%;
+		border: 1px dashed color-mix(in oklch, var(--foreground) 24%, var(--border));
 	}
 	.cell[data-held] {
 		background: color-mix(in oklch, var(--primary) 5%, var(--card));

@@ -16,7 +16,7 @@ import { ui } from '#lib/stores/ui.svelte.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 export type Input = components['schemas']['ScratchpadInput'];
-export type DayChange = components['schemas']['ScratchpadPlanChange'];
+type DayChange = components['schemas']['ScratchpadPlanChange'];
 export function editInput(item: ScratchpadItem): Input {
 	const {
 		workspace_id,
@@ -122,7 +122,7 @@ export async function createDraft(item: ScratchpadItem, accountIds: string[], ke
 	if (!post) throw new Error(m.scratchpad_failed());
 	let linked = true;
 	try {
-		await linkDraft(workspace_id, post.id, '', { item_id: id, expected_revision: revision });
+		await linkDraft(workspace_id, post.id, { item_id: id, expected_revision: revision });
 	} catch {
 		linked = false;
 	}
@@ -145,16 +145,15 @@ export async function moveNotes(workspace_id: string, items: DayChange[]) {
 export function linkDraft(
 	workspace_id: string,
 	id: string,
-	planned_date: string,
-	origin?: { item_id: string; expected_revision: number }
+	origin: { item_id: string; expected_revision: number }
 ) {
 	return change(
 		workspace_id,
 		() =>
 			client.POST('/scratchpad/drafts/{id}', {
 				params: { path: { id } },
-				body: { workspace_id, planned_date, require_unlinked: !origin, ...origin }
+				body: { workspace_id, planned_date: '', require_unlinked: false, ...origin }
 			}),
-		Boolean(origin)
+		true
 	);
 }

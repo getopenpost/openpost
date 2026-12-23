@@ -1,7 +1,7 @@
 import { execute } from "./database";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
+import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
 test.use({ serviceWorkers: "block" });
 
@@ -34,7 +34,6 @@ test("capture, plan, and turn a note into one draft without publishing a saved r
     await route.continue();
   });
   await page.goto("/ideas");
-  await expect(page.locator("[data-scratch-day]")).toHaveCount(7, { timeout: 15000 });
   const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
   await expect(input).toBeVisible({ timeout: 15000 });
   await input.fill("https://example.org/post/7");
@@ -69,13 +68,17 @@ test("capture, plan, and turn a note into one draft without publishing a saved r
   await expect(brief).not.toHaveValue(/six months|chair/);
   await brief.press("Escape");
   await noteAction(page, note, "Plan");
-  await page.locator("[data-scratch-day]").nth(2).click();
-  await expect(page.locator("[data-scratch-day]").nth(2)).toContainText("The seventh");
+  const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  const dates = page.getByRole("dialog", { name: "Choose date" });
+  await dates.getByLabel("Choose date").fill(day);
+  await dates.getByRole("button", { name: "Plan", exact: true }).click();
+  const planned = note.getByRole("button", { name: /^Plan for / });
+  await expect(planned).toBeVisible();
   drafts = page.waitForResponse(
     (r) => r.url().includes("/publications?") && r.url().includes("status=draft"),
   );
   await page.reload();
-  await expect(page.locator("[data-scratch-day]").nth(2)).toContainText("The seventh");
+  await expect(planned).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => localStorage.setItem("mode-watcher-mode", "dark"));
   await page.reload();
@@ -145,81 +148,6 @@ test("Calendar puts an undated idea on a day and opens the same note in Create",
   );
   const posts = await request.get("/api/v1/publications?workspace_id=" + workspace.id, { headers });
   expect(await posts.json()).toEqual([]);
-});
-
-test("Weekly plan leaves Friday's scheduled post and saved excerpts alone", async ({
-  page,
-  request,
-}) => {
-  await page.clock.setFixedTime(new Date("2026-09-14T12:00:00Z"));
-  const auth = await registerUser(request, `week-${randomUUID()}@example.com`);
-  const workspace = await createWorkspace(request, auth.token, "Studio");
-  const headers = { Authorization: "Bearer " + auth.token };
-  const post = await createPublication(request, auth.token, workspace.id, "Friday release");
-  const linked = await request.post("/api/v1/scratchpad/drafts/" + post.id, {
-    headers,
-    data: { workspace_id: workspace.id, planned_date: "2026-09-15" },
-  });
-  expect(linked.ok()).toBe(true);
-  for (const text of ["Launch notes", "Behind the scenes"]) {
-    const source = await request.post("/api/v1/scratchpad", {
-      headers,
-      data: { workspace_id: workspace.id, text },
-    });
-    expect(source.ok()).toBe(true);
-  }
-  await authenticatePage(page, auth.token);
-  await page.goto("/ideate");
-  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
-  await input.fill("My first chair took six months.");
-  await input.press("Enter");
-  const quoted = page.locator("article:not([aria-busy])").filter({ hasText: "My first chair" });
-  await noteAction(page, quoted, "Save as inspiration");
-  await page.getByRole("button", { name: "Sources", exact: true }).click();
-  await noteAction(page, quoted, "Edit note");
-  await page.getByRole("textbox", { name: "Original author" }).fill("Mia Lane");
-  await page.getByRole("button", { name: "Save note" }).click();
-  await expect(page.getByText("Mia Lane")).toBeVisible();
-  const notes = async () =>
-    (
-      await (
-        await request.get("/api/v1/scratchpad?workspace_id=" + workspace.id, { headers })
-      ).json()
-    ).items;
-  expect(await notes()).toContainEqual(
-    expect.objectContaining({
-      text: "",
-      source_author: "Mia Lane",
-      source_excerpt: "My first chair took six months.",
-    }),
-  );
-  // The calendar sees a schedule made after the draft list loaded.
-  execute(
-    `UPDATE publications SET status='scheduled', scheduled_at='2026-09-18 15:00:00+00:00' WHERE id='${post.id}'`,
-  );
-  await page.getByRole("button", { name: "Week", exact: true }).click();
-  await expect(
-    page.locator("[data-scratch-day]").filter({ hasText: "Friday release" }),
-  ).toHaveCount(1);
-  await page.getByRole("button", { name: "Plan week", exact: true }).click();
-  const choices = page.locator("input[type=date]:visible");
-  await expect(choices).toHaveCount(2);
-  await expect(choices.nth(0)).toHaveValue("2026-09-14");
-  await expect(choices.nth(1)).toHaveValue("2026-09-16");
-  await page.getByRole("button", { name: "Remove", exact: true }).first().click();
-  await expect(choices).toHaveCount(1);
-  await page.getByRole("button", { name: "Keep plan" }).click();
-  await expect(page.getByRole("button", { name: "Undo plan" })).toBeVisible();
-  expect(await notes()).toContainEqual(expect.objectContaining({ planned_date: "2026-09-16" }));
-  await page.getByRole("button", { name: "Undo plan" }).click();
-  await expect(page.getByRole("button", { name: "Undo plan" })).toBeHidden();
-  expect((await notes()).filter((n: { planned_date: string }) => n.planned_date)).toMatchObject([
-    { publication_id: post.id, planned_date: "2026-09-15" },
-  ]);
-  const posts = await request.get("/api/v1/publications?workspace_id=" + workspace.id, { headers });
-  expect(await posts.json()).toMatchObject([
-    { id: post.id, status: "scheduled", scheduled_at: expect.stringMatching(/^2026-09-18T15:00/) },
-  ]);
 });
 
 test("Voice examples keep multi-line published writing inside its row and select the whole post", async ({
@@ -342,42 +270,6 @@ test("write before connecting an account, compare suggestions, keep or undo with
   await expect(draft).toHaveValue(original);
 });
 
-test("undoing a week keeps a draft that another editor moved", async ({ page, request }) => {
-  await page.clock.setFixedTime(new Date("2026-09-14T12:00:00Z"));
-  const auth = await registerUser(request, `week-draft-${randomUUID()}@example.com`);
-  const workspace = await createWorkspace(request, auth.token, "Studio");
-  const headers = { Authorization: "Bearer " + auth.token };
-  const draft = await createPublication(request, auth.token, workspace.id, "Pricing news");
-  await authenticatePage(page, auth.token);
-  await page.route("**/api/v1/scratchpad/drafts/" + draft.id, async (route) => {
-    const response = await route.fetch();
-    const linked = await response.json();
-    // An editor moved the new plan before our list refreshed.
-    const move = await request.put("/api/v1/scratchpad/plan", {
-      headers,
-      data: {
-        workspace_id: workspace.id,
-        items: [{ id: linked.id, expected_revision: linked.revision, planned_date: "2026-09-18" }],
-      },
-    });
-    expect(move.ok()).toBe(true);
-    await route.fulfill({ response });
-  });
-  await page.goto("/ideas");
-  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
-  await click("Week");
-  await click("Plan week");
-  await click("Keep plan");
-  const later = page.locator("[data-scratch-day]").filter({ hasText: "Pricing news" });
-  await expect(later).toContainText("18");
-  const undo = page.waitForResponse(
-    (r) => r.url().endsWith("/scratchpad/plan") && r.request().method() === "PUT",
-  );
-  await click("Undo plan");
-  expect((await undo).status()).toBe(409);
-  await expect(later).toContainText("18");
-});
-
 test("teach the default voice from a sample and a reviewed rewrite in Create", async ({
   page,
   request,
@@ -482,7 +374,6 @@ test("public comments and performance rows save as sources without overlapping r
     r.fulfill({ json: { status: "queued", queued: 0, job_ids: [] } }),
   );
   await page.goto("/ideas");
-  await page.getByRole("button", { name: "Week", exact: true }).click();
   await page.goto("/inbox/engagement");
   await page.getByRole("button", { name: "More actions for Alex" }).click();
   await page.getByRole("menuitem", { name: "Save as reference" }).click();
@@ -680,41 +571,6 @@ test("saving a draft locks suggested edits until the handoff finishes", async ({
     await expect(action).toBeEnabled();
     await action.click();
   }
-});
-
-test("undo covers the whole week after a partial plan is retried", async ({ page, request }) => {
-  await page.clock.setFixedTime(new Date("2026-09-14T12:00:00Z"));
-  const auth = await registerUser(request, `partial-${randomUUID()}@example.com`);
-  const workspace = await createWorkspace(request, auth.token, "Studio");
-  const draft = await createPublication(request, auth.token, workspace.id, "Pricing news");
-  const headers = { Authorization: "Bearer " + auth.token };
-  await request.post("/api/v1/scratchpad", {
-    headers,
-    data: { workspace_id: workspace.id, text: "Export results" },
-  });
-  await authenticatePage(page, auth.token);
-  await page.route(
-    "**/api/v1/scratchpad/drafts/" + draft.id,
-    (route) => route.fulfill({ status: 503, json: { detail: "Try later" } }),
-    { times: 1 },
-  );
-  await page.goto("/ideas");
-  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
-  await click("Week");
-  await click("Plan week");
-  await click("Keep plan");
-  await expect(page.getByText("Some days were planned.", { exact: false })).toBeVisible();
-  await click("Keep plan");
-  const undo = page.waitForResponse(
-    (r) => r.url().endsWith("/scratchpad/plan") && r.request().method() === "PUT",
-  );
-  await click("Undo plan");
-  expect((await undo).ok()).toBe(true);
-  const list = await request.get("/api/v1/scratchpad?workspace_id=" + workspace.id, { headers });
-  expect((await list.json()).items.map((n: { planned_date: string }) => n.planned_date)).toEqual([
-    "",
-    "",
-  ]);
 });
 
 test("an invalid local URL cannot trap a saved note in the editor", async ({ page, request }) => {
@@ -1069,40 +925,6 @@ test("View note survives a failed Scratchpad load", async ({ page, request }) =>
   await retry.click();
   await expect(page.getByRole("region", { name: "Write post", exact: true })).toContainText(
     "Saved example",
-  );
-});
-
-test("switching to Week during capture offers to resume the draft", async ({ page, request }) => {
-  const auth = await registerUser(request, `board-${randomUUID()}@example.com`);
-  await createWorkspace(request, auth.token, "Studio");
-  await authenticatePage(page, auth.token);
-  await page.goto("/ideate");
-  let release!: () => void;
-  const wait = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/api/v1/scratchpad", async (route) => {
-    await wait;
-    await route.continue();
-  });
-  const pending = page.waitForRequest(
-    (r) => r.url().endsWith("/scratchpad") && r.method() === "POST",
-  );
-  await page.getByRole("textbox", { name: "Add to Scratchpad" }).fill("Slow note");
-  await page.locator("form").getByRole("button", { name: "Write post", exact: true }).click();
-  await pending;
-  const week = page.getByRole("button", { name: "Week", exact: true });
-  try {
-    await week.click();
-  } finally {
-    release();
-  }
-  const resume = page.getByRole("button", { name: "Resume draft", exact: true });
-  await expect(resume).toBeVisible();
-  await expect(week).toHaveAttribute("aria-pressed", "true");
-  await resume.click();
-  await expect(page.getByRole("textbox", { name: "Draft text", exact: true })).toHaveValue(
-    "Slow note",
   );
 });
 

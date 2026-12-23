@@ -401,7 +401,7 @@
 				const draft = await commitPublicationOption(buildId, option.id, rendered, option, revision);
 				if (origin && current()) {
 					try {
-						await linkDraft(workspace, draft.publication_id, '', origin);
+						await linkDraft(workspace, draft.publication_id, origin);
 					} catch {
 						// Committing a build succeeded. Do not retry it when only linking failed.
 						if (current()) showToast(m.scratchpad_link_failed(), 'warning');

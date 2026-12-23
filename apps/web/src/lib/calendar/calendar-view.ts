@@ -2,6 +2,7 @@ import type { ScratchpadItem } from '@openpost/query-catalog';
 import type { CalendarDay } from './calendar-days.ts';
 import type { CalendarDrag, MoveTarget } from './calendar-drag.svelte.ts';
 import type { CalendarItem } from './calendar-item.ts';
+import type { SlotOffer } from './slot-offers.svelte.ts';
 
 /** What every calendar surface needs to show a day and act on it. The page owns the answers. */
 export interface CalendarView {
@@ -25,6 +26,24 @@ export interface CalendarView {
 	/** Offers what can go into a free posting time. */
 	fill: (day: CalendarDay, time: string, anchor: HTMLElement) => void;
 	openDay: (day: CalendarDay, anchor: HTMLElement) => void;
+	/** Set while a week is being planned on the calendar. */
+	readonly plan: PlanView | null;
+	/** Something to write for a free time, once a plan left it empty. */
+	offer: (day: CalendarDay, time: string) => SlotOffer | undefined;
+	/** Whether using it asks how first. */
+	offersMenu: (offer: SlotOffer) => boolean;
+	useOffer: (offer: SlotOffer, anchor: HTMLElement) => void;
+}
+
+export interface PlanView {
+	/** Whether a day belongs to the plan at all. */
+	covers: (day: CalendarDay) => boolean;
+	weekdayOn: (day: CalendarDay) => boolean;
+	dayOn: (day: CalendarDay) => boolean;
+	toggleWeekday: (day: CalendarDay) => void;
+	toggleDay: (day: CalendarDay) => void;
+	openGhost: (item: CalendarItem, anchor: HTMLElement) => void;
+	keydown: (event: KeyboardEvent, item: CalendarItem) => void;
 }
 
 export interface Ghost {

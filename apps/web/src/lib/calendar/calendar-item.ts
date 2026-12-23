@@ -10,6 +10,7 @@ import { publicationPreviewMedia } from '#lib/publication-preview.ts';
 import { failureRetryAt } from '#lib/publications/failure-fix.ts';
 import { formatSocialAccountName } from '#lib/utils.ts';
 import { accountCountLabel } from './account-count.ts';
+import type { PlanReason } from './plan-week.ts';
 import { calendarReviewMarker, type CalendarReviewMarker } from './review-marker.ts';
 
 export type Publication = components['schemas']['PublicationResponse'];
@@ -23,6 +24,16 @@ export interface CalendarAccount {
 	platform: string;
 	label: string;
 	avatarUrl: string;
+}
+
+/** A place a plan proposes for a draft. Nothing is saved until the plan is. */
+export interface PlanMark {
+	why: PlanReason;
+	/** Said when the place has the focus: "Tuesdays at 9 AM did best". */
+	reason: string;
+	kept: boolean;
+	/** What stops it from being scheduled as it is. */
+	problem: string;
 }
 
 export interface CalendarItem {
@@ -42,6 +53,7 @@ export interface CalendarItem {
 	platforms: string[];
 	imageId: string;
 	review: CalendarReviewMarker | null;
+	plan?: PlanMark;
 }
 
 export interface CalendarItemContext {

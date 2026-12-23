@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -16,7 +17,7 @@ var oauthDiagnosticCode = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,96}$`)
 
 // Keep callback failures inspectable without putting provider response text,
 // credential-bearing URLs, or arbitrary error wrappers into logs or redirects.
-func (h *OAuthHandler) redirectWithOAuthFailure(provider, reason string, cause error, workspaceIDs ...string) (*huma.StreamResponse, error) {
+func (h *OAuthHandler) redirectWithOAuthFailure(ctx context.Context, provider, reason string, cause error, workspaceIDs ...string) (*huma.StreamResponse, error) {
 	var failure *platform.HTTPError
 	if provider == "youtube" && errors.As(cause, &failure) {
 		switch failure.Code {
@@ -27,6 +28,7 @@ func (h *OAuthHandler) redirectWithOAuthFailure(provider, reason string, cause e
 		}
 	}
 	diagnostic := logAccountConnectionError(provider, reason, cause)
+	h.captureDestinationConnectionFailed(ctx, provider, reason, workspaceIDs...)
 	return h.oauthFeedbackRedirect("failed", reason, diagnostic, workspaceIDs...)
 }
 
@@ -72,8 +74,9 @@ func oauthProviderDiagnostic(err error) string {
 	return strings.Join(parts, "; ")
 }
 
-func (h *OAuthHandler) redirectWithOAuthFeedback(status, reason string, workspaceIDs ...string) (*huma.StreamResponse, error) {
-	return h.oauthFeedbackRedirect(status, reason, "", workspaceIDs...)
+func (h *OAuthHandler) redirectWithOAuthCancelled(ctx context.Context, provider, workspaceID string) (*huma.StreamResponse, error) {
+	h.captureDestinationConnectionFailed(ctx, provider, "cancelled", workspaceID)
+	return h.oauthFeedbackRedirect("cancelled", "", "", workspaceID)
 }
 
 func (h *OAuthHandler) oauthFeedbackRedirect(status, reason, diagnostic string, workspaceIDs ...string) (*huma.StreamResponse, error) {

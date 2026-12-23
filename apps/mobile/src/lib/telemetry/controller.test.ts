@@ -51,7 +51,7 @@ test("failed consent persistence stays off across foreground reconfiguration", a
   await expect(subject.choose("off")).rejects.toThrow("Secure storage unavailable");
   await subject.configure(config, { id: "opaque-user", is_admin: false });
   const count = calls.length;
-  subject.capture("publication publish requested", { account_count: 1, is_thread: false });
+  subject.capture("media uploaded", { count: 1, source: "camera" });
   expect(subject.getChoice()).toBe("off");
   expect(subject.headers("server-a")).toEqual({});
   expect(calls.length).toBe(count);
@@ -172,7 +172,7 @@ test("failed native identification stops collection and request correlation", as
   );
   subject.bind("server-a", "actor-a");
   await subject.configure(config, { id: "opaque-user", is_admin: false });
-  subject.capture("publication publish requested", { account_count: 1, is_thread: false });
+  subject.capture("media uploaded", { count: 1, source: "camera" });
   expect(captured).toBe(0);
   expect(subject.headers("server-a")).toEqual({});
   expect(stopped).toBe(1);
@@ -182,24 +182,15 @@ test("native telemetry starts only after consent and clears capture on revocatio
   const { subject, calls } = fixture();
   subject.screen("/publications/[id]");
   await subject.configure(config, { id: "opaque-user", is_admin: false });
-  subject.capture("publication publish requested", {
-    account_count: 1,
-    is_thread: false,
-  });
+  subject.capture("media uploaded", { count: 1, source: "camera" });
   expect(calls).toEqual([]);
   await subject.choose("allow");
   expect(calls).toEqual(["create", "identify:opaque-user", "screen:/publications/[id]"]);
-  subject.capture("publication publish requested", {
-    account_count: 1,
-    is_thread: false,
-  });
-  expect(calls.at(-1)).toBe("publication publish requested");
+  subject.capture("media uploaded", { count: 1, source: "camera" });
+  expect(calls.at(-1)).toBe("media uploaded");
   await subject.choose("off");
   const count = calls.length;
-  subject.capture("publication publish requested", {
-    account_count: 1,
-    is_thread: false,
-  });
+  subject.capture("media uploaded", { count: 1, source: "camera" });
   expect(calls.length).toBe(count);
   expect(subject.headers("server-a")).toEqual({});
 });
@@ -230,10 +221,7 @@ test("a late native SDK initialization cannot cross an actor change", async () =
   subject.bind("server-a", "actor-a");
   const pending = subject.configure(config, null);
   await Promise.resolve();
-  subject.capture("publication publish requested", {
-    account_count: 1,
-    is_thread: false,
-  });
+  subject.capture("media uploaded", { count: 1, source: "camera" });
   subject.bind("server-a", "actor-b");
   finish({
     identify() {},

@@ -48,6 +48,7 @@ func (h *AuthHandler) ConfirmEmailVerification(api huma.API) {
 		user, err := h.emailVerification.Verify(ctx, input.Body.ChallengeID, input.Body.Code)
 		switch {
 		case err == nil:
+			h.captureEmailVerified(ctx, user.ID)
 			return h.issueAuthResponse(ctx, user)
 		case errors.Is(err, emailverification.ErrInvalidCode):
 			return nil, huma.Error400BadRequest("verification code is incorrect")

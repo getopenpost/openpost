@@ -626,7 +626,7 @@ func normalizeCheckoutReturnPath(value string) (string, error) {
 
 type CheckoutReturnResult struct {
 	Status, ReturnPath, WorkspaceID, PlanID, BillingPeriod string
-	Consumed, NewlyConsumed                                bool
+	Consumed                                               bool
 }
 
 func (s *Service) ConsumeCheckoutReturn(ctx context.Context, attemptID, userID string) (CheckoutReturnResult, error) {
@@ -674,7 +674,6 @@ func (s *Service) ConsumeCheckoutReturn(ctx context.Context, attemptID, userID s
 	rows, _ := update.RowsAffected()
 	if rows == 1 {
 		result.Consumed = true
-		result.NewlyConsumed = true
 		result.ReturnPath = attempt.ReturnPath
 		return result, nil
 	}

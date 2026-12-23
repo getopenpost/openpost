@@ -23,6 +23,7 @@ import (
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publishingconnections"
+	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
@@ -388,6 +389,8 @@ func TestZernioManagedTelegram(t *testing.T) {
 	h := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "https://openpost.test")
 	h.zernio = config.ZernioKey{InstanceAPIKey: zernioSecret, InstancePlatforms: []string{"telegram"}}
 	remote := &zernioStub{pending: true}
+	recorder := &telemetry.MemoryRecorder{}
+	h.SetTelemetry(recorder)
 	h.registerZernio(api, remote)
 	started := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/connect", map[string]string{"workspace_id": "ws-1", "platform": "telegram"})
 	require.Equal(t, http.StatusOK, started.Code, started.Body.String())
@@ -410,11 +413,22 @@ func TestZernioManagedTelegram(t *testing.T) {
 	pending := complete()
 	require.Equal(t, http.StatusConflict, pending.Code)
 	require.Contains(t, pending.Body.String(), "zernio_pending")
+	require.Empty(t, recorder.Events, "a sign-in still waiting for the person is not a failure")
 	remote.pending = false
 	confirmed := complete()
 	require.Equal(t, http.StatusOK, confirmed.Code, confirmed.Body.String())
 	require.NotContains(t, confirmed.Body.String(), launch.Telegram.Code)
 	require.Equal(t, http.StatusBadRequest, complete().Code)
+	require.Len(t, recorder.Events, 1, "a repeated confirmation is neither a second connection nor a failure")
+	require.Equal(t, telemetry.EventDestinationConnected, recorder.Events[0].Name)
+	require.Equal(t, "ws-1", recorder.Events[0].WorkspaceID)
+	require.Equal(t, map[string]any{"platform": "telegram", "account_count": 1, "first_connection": true}, recorder.Events[0].Properties)
+
+	refused := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/connect", map[string]string{"workspace_id": "ws-1", "platform": "linkedin"})
+	require.Equal(t, http.StatusForbidden, refused.Code, refused.Body.String())
+	require.Len(t, recorder.Events, 2)
+	require.Equal(t, telemetry.EventDestinationConnectionFailed, recorder.Events[1].Name)
+	require.Equal(t, map[string]any{"platform": "linkedin", "reason": "provider_unavailable"}, recorder.Events[1].Properties)
 }
 
 func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {

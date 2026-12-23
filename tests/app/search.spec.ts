@@ -26,7 +26,7 @@ test("a few remembered words open the note they came from, on a computer and a p
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
   // No accent and half a word are enough.
-  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.press("Control+k");
   const input = page.getByTestId("command-palette-input");
   await input.fill("caf");
   await expect(page.getByRole("option", { name: /Slow café mornings/ })).toBeVisible();

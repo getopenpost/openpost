@@ -1,8 +1,5 @@
-import { authQueryKeys } from '@openpost/query-catalog';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
-import { client } from '#lib/api/client.ts';
-import { queryClient } from '#lib/query/client.ts';
 import { auth } from '#lib/stores/auth.ts';
 import VerifyEmailPage from './+page.svelte';
 
@@ -16,7 +13,6 @@ vi.mock('$app/state', () => ({ page: mockPage }));
 // oxlint-disable-next-line anti-slop/no-module-mocking
 vi.mock('$app/navigation', () => ({ goto: gotoMock }));
 
-const getMock = vi.spyOn(client, 'GET');
 const verifyEmailMock = vi.spyOn(auth, 'verifyEmail');
 const resendMock = vi.spyOn(auth, 'resendEmailVerification');
 const initialHref = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -28,8 +24,6 @@ function setVerifyUrl(search = '') {
 }
 
 beforeEach(() => {
-	queryClient.clear();
-	getMock.mockReset();
 	verifyEmailMock.mockReset();
 	resendMock.mockReset();
 	gotoMock.mockReset();
@@ -38,32 +32,19 @@ beforeEach(() => {
 
 afterEach(() => {
 	cleanup();
-	queryClient.clear();
 	window.history.replaceState(null, '', initialHref);
 });
 
-it('shows the recovery link without querying auth configuration when challenge is missing', async () => {
+it('shows the recovery link when the challenge is missing', async () => {
 	setVerifyUrl('');
 	const screen = await render(VerifyEmailPage);
 
 	await expect.element(screen.getByRole('alert')).toBeVisible();
 	await expect.element(screen.getByRole('link', { name: 'Back to sign in' })).toBeVisible();
-	expect(getMock).not.toHaveBeenCalled();
 });
 
 it('normalizes pasted formatted codes with spaces and enables verification', async () => {
 	setVerifyUrl('?challenge=ch-1&email=founder%40example.com&delivery=sent');
-	queryClient.setQueryData(authQueryKeys.configuration(), {
-		registration_enabled: true,
-		purchase_choice_required: false
-	});
-	getMock.mockImplementation(async () => ({
-		data: {
-			registration_enabled: true,
-			purchase_choice_required: false
-		},
-		response: new Response()
-	}));
 	verifyEmailMock.mockResolvedValue({ success: true });
 
 	const screen = await render(VerifyEmailPage);
@@ -82,17 +63,6 @@ it('normalizes pasted formatted codes with spaces and enables verification', asy
 
 it('does not stack duplicate delivery failure notices when resend fails delivery', async () => {
 	setVerifyUrl('?challenge=ch-1&email=founder%40example.com&delivery=failed');
-	queryClient.setQueryData(authQueryKeys.configuration(), {
-		registration_enabled: true,
-		purchase_choice_required: false
-	});
-	getMock.mockImplementation(async () => ({
-		data: {
-			registration_enabled: true,
-			purchase_choice_required: false
-		},
-		response: new Response()
-	}));
 	resendMock.mockResolvedValue({
 		success: false,
 		requiresEmailVerification: true,
@@ -110,17 +80,6 @@ it('does not stack duplicate delivery failure notices when resend fails delivery
 
 it('clears resending state, resets countdown, and focuses the code input after a successful resend', async () => {
 	setVerifyUrl('?challenge=ch-1&email=founder%40example.com&delivery=failed');
-	queryClient.setQueryData(authQueryKeys.configuration(), {
-		registration_enabled: true,
-		purchase_choice_required: false
-	});
-	getMock.mockImplementation(async () => ({
-		data: {
-			registration_enabled: true,
-			purchase_choice_required: false
-		},
-		response: new Response()
-	}));
 	resendMock.mockResolvedValue({
 		success: false,
 		requiresEmailVerification: true,

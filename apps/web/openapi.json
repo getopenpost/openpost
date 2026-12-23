@@ -2990,6 +2990,15 @@
 						"description": "Whether the subscription cancels at period end",
 						"type": "boolean"
 					},
+					"chosen_billing_period": {
+						"description": "Without a plan: the billing period that goes with chosen_plan_id",
+						"enum": ["monthly", "annual"],
+						"type": "string"
+					},
+					"chosen_plan_id": {
+						"description": "Without a plan: the plan the current user last chose at checkout and did not pay for",
+						"type": "string"
+					},
 					"current_period_end": {
 						"description": "Current billing period end",
 						"type": "string"

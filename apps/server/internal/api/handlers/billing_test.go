@@ -152,6 +152,13 @@ func TestConfirmFirstWorkspacePurchaseCreatesAndResumesOneBoundAttempt(t *testin
 	require.Equal(t, "annual", checkout["billing_period"])
 	require.NotEmpty(t, checkout["id"])
 
+	status := srv.getJSON(t, "/api/v1/billing/status?workspace_id="+firstBody["workspace_id"].(string))
+	require.Equal(t, http.StatusOK, status.Code, status.Body.String())
+	var unpaid map[string]any
+	require.NoError(t, json.Unmarshal(status.Body.Bytes(), &unpaid))
+	require.Equal(t, "founder", unpaid["chosen_plan_id"], "coming back continues with the plan chosen before")
+	require.Equal(t, "annual", unpaid["chosen_billing_period"])
+
 	resumed := srv.postJSON(t, "/api/v1/billing/welcome", request)
 	require.Equal(t, http.StatusOK, resumed.Code, resumed.Body.String())
 	var resumedBody map[string]any

@@ -22,17 +22,6 @@
 		const done = new Map((setup.steps ?? []).map((step) => [step.id, step.completed]));
 		const written = done.get('composition') ?? false;
 		return [
-			// Hosted workspaces without a finished checkout see it first.
-			...(done.get('subscription') === false
-				? [
-						{
-							id: 'subscription',
-							label: m.common_plan(),
-							done: false,
-							href: setup.next_step === 'subscription' ? setup.action_href : undefined
-						}
-					]
-				: []),
 			// Writing needs no account, so it comes before connecting one.
 			{ id: 'composition', label: m.ideate_unavailable_action(), done: written, href: '/' },
 			{

@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { trackCheckout } from './checkout-telemetry';
+
+describe('checkout telemetry', () => {
+	it('reports the form once, every payment attempt, and the plan chosen at that moment', () => {
+		let planID = 'founder';
+		const sent: unknown[] = [];
+		const checkout = trackCheckout(
+			() => ({ plan_id: planID, billing_period: 'annual' }),
+			(...event: unknown[]) => {
+				sent.push(event);
+			}
+		);
+		for (const name of [
+			'checkout.loaded',
+			'checkout.updated',
+			'checkout.loaded',
+			'checkout.payment.initiated',
+			'checkout.payment.failed'
+		]) {
+			checkout.paddleEvent(name);
+		}
+		planID = 'team';
+		checkout.paddleEvent('checkout.payment.initiated');
+		checkout.paddleEvent('checkout.completed');
+
+		const founder = { plan_id: 'founder', billing_period: 'annual' };
+		expect(sent).toEqual([
+			['billing checkout opened', founder],
+			['billing checkout payment submitted', founder],
+			['billing checkout failed', { ...founder, error_kind: 'payment_declined' }],
+			['billing checkout payment submitted', { plan_id: 'team', billing_period: 'annual' }]
+		]);
+	});
+});

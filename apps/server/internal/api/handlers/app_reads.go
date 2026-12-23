@@ -106,6 +106,21 @@ func (r appReadModel) profileForUser(ctx context.Context, user *models.User) *Us
 	return profile
 }
 
+// identityLinked says whether the account already signs in with the provider
+// its organization requires.
+func (r appReadModel) identityLinked(ctx context.Context, userID string, decision workspaceaccess.Decision) (bool, error) {
+	if !decision.SSORequired || decision.ProviderID == "" {
+		return true, nil
+	}
+	linked, err := r.db.NewSelect().Model((*models.UserIdentity)(nil)).
+		Where("user_id = ? AND provider_id = ?", userID, decision.ProviderID).
+		Exists(ctx)
+	if err != nil {
+		return false, fmt.Errorf("%w: %v", errInspectWorkspaceSSOIdentity, err)
+	}
+	return linked, nil
+}
+
 func (r appReadModel) workspaces(ctx context.Context, userID string) ([]WorkspaceResponse, error) {
 	var rows []struct {
 		ID               string    `bun:"id"`
@@ -145,14 +160,13 @@ func (r appReadModel) workspaces(ctx context.Context, userID string) ([]Workspac
 		if middleware.GetTokenID(ctx) != "" && !decision.Allowed {
 			continue
 		}
-		identityLinked := true
-		if decision.SSORequired && decision.ProviderID != "" {
-			identityLinked, err = r.db.NewSelect().Model((*models.UserIdentity)(nil)).
-				Where("user_id = ? AND provider_id = ?", userID, decision.ProviderID).
-				Exists(ctx)
-			if err != nil {
-				return nil, fmt.Errorf("%w: %v", errInspectWorkspaceSSOIdentity, err)
-			}
+		planMissing, err := workspaceaccess.PlanMissing(ctx, r.db, workspace.ID)
+		if err != nil {
+			return nil, err
+		}
+		identityLinked, err := r.identityLinked(ctx, userID, decision)
+		if err != nil {
+			return nil, err
 		}
 		workspaces = append(workspaces, WorkspaceResponse{
 			WorkspaceID:          workspace.ID,
@@ -169,6 +183,7 @@ func (r appReadModel) workspaces(ctx context.Context, userID string) ([]Workspac
 			ReviewOnlyAccess:     decision.ReviewOnly,
 			ClientReviewsEnabled: config.ClientReviewsEnabled(),
 			CanApprove:           decision.Allowed && workspaceaccess.RoleMeetsLevel(workspace.Role, workspaceaccess.LevelApprove),
+			PlanRequired:         planMissing,
 			SSORequired:          decision.SSORequired,
 			SSOAuthenticated:     decision.Allowed,
 			SSOProviderID:        decision.ProviderID,

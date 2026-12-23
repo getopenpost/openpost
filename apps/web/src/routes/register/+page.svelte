@@ -8,9 +8,9 @@
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import PasswordField from '#lib/components/password-field.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import PurchaseChoiceError from '#lib/components/purchase-choice-error.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import HostedWaitlist from '#lib/components/hosted-waitlist.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -19,8 +19,7 @@
 	import {
 		applyPurchaseChoice,
 		resolvePurchaseChoice,
-		type PurchaseChoice,
-		type PurchaseChoiceErrorCode
+		type PurchaseChoice
 	} from '#lib/purchase-choice.ts';
 	import { safeSameOriginRedirect } from '#lib/redirects.ts';
 	import { trackPublicImageEditorEvent } from '#lib/image-editor/public-telemetry.ts';
@@ -69,7 +68,7 @@
 	let oidcProviders = $state.raw<OIDCProvider[]>([]);
 	let purchaseChoice = $state.raw<PurchaseChoice | null>(null);
 	let purchaseChoiceLoading = $state(false);
-	let purchaseChoiceError = $state<PurchaseChoiceErrorCode | ''>('');
+	let purchaseChoiceFailed = $state(false);
 	let purchaseChoiceRequestSequence = 0;
 	let registrationRequestSequence = 0;
 	let active = true;
@@ -132,7 +131,7 @@
 					configurationResult.purchase_choice_required
 				) {
 					await invitationLoad;
-					if (!invitation && !purchaseChoiceLoading && !purchaseChoice && !purchaseChoiceError) {
+					if (!invitation && !purchaseChoiceLoading && !purchaseChoice && !purchaseChoiceFailed) {
 						await loadPurchaseChoice();
 					}
 				}
@@ -161,18 +160,15 @@
 			requestSequence === purchaseChoiceRequestSequence &&
 			`${window.location.pathname}${window.location.search}` === route;
 		purchaseChoiceLoading = true;
-		purchaseChoiceError = '';
+		purchaseChoiceFailed = false;
 		try {
-			const result = await resolvePurchaseChoice(sourceURL.searchParams);
+			const choice = await resolvePurchaseChoice(sourceURL.searchParams);
 			if (!isCurrentRequest()) return;
-			if (!result.choice) {
-				purchaseChoice = null;
-				purchaseChoiceError = result.errorCode ?? 'unavailable';
-				return;
-			}
-			purchaseChoice = result.choice;
+			purchaseChoice = choice;
+			purchaseChoiceFailed = !choice;
+			if (!choice) return;
 			const sourceHref = sourceURL.href;
-			const target = applyPurchaseChoice(sourceURL, result.choice);
+			const target = applyPurchaseChoice(sourceURL, choice);
 			if (target.href !== sourceHref) {
 				if (!isCurrentRequest()) return;
 				await goto(resolveAppPath(`${target.pathname}${target.search}`), {
@@ -183,7 +179,7 @@
 		} catch {
 			if (!isCurrentRequest()) return;
 			purchaseChoice = null;
-			purchaseChoiceError = 'unavailable';
+			purchaseChoiceFailed = true;
 		} finally {
 			if (active && requestSequence === purchaseChoiceRequestSequence) {
 				purchaseChoiceLoading = false;
@@ -253,10 +249,7 @@
 			error = m.auth_registration_disabled();
 			return;
 		}
-		if (purchaseChoiceNeeded && !purchaseChoice) {
-			purchaseChoiceError ||= 'missing';
-			return;
-		}
+		if (purchaseChoiceNeeded && !purchaseChoice) return;
 
 		showPasswordErrors = true;
 		if (!validLength) {
@@ -343,27 +336,28 @@
 				: m.auth_register_selfhost_heading()}
 		description={invitation
 			? m.invite_register_description({ inviter: invitation.inviter_name })
-			: purchaseChoiceNeeded && !purchaseChoice && !purchaseChoiceError
-				? m.auth_register_description()
-				: undefined}
+			: undefined}
 		logoHref="/"
 	>
 		{#if invitation}
 			<!-- The inviter's workspace plan applies; the invitee picks none. -->
-		{:else if purchaseChoiceLoading}
-			<div
-				class="mb-4 flex items-center justify-center gap-2 rounded-lg border p-4 text-sm text-muted-foreground"
-				role="status"
-			>
-				<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-				{m.purchase_choice_loading()}
-			</div>
 		{:else if purchaseChoice}
 			<div class="mb-4">
 				<PurchaseChoiceSummary choice={purchaseChoice} />
 			</div>
-		{:else if authConfiguration?.purchase_choice_required && purchaseChoiceError}
-			<PurchaseChoiceError code={purchaseChoiceError} className="mb-4" />
+		{:else if purchaseChoiceFailed}
+			<InlineNotice tone="error" message={m.purchase_choice_unavailable()} class="mb-4">
+				{#snippet actions()}
+					<Button variant="outline" size="sm" onclick={() => void loadPurchaseChoice()}>
+						{m.common_retry()}
+					</Button>
+				{/snippet}
+			</InlineNotice>
+		{:else if purchaseChoiceNeeded}
+			<div class="mb-4" role="status">
+				<Skeleton class="h-[4.625rem] w-full rounded-lg" />
+				<span class="sr-only">{m.common_loading()}</span>
+			</div>
 		{/if}
 		{#if error}
 			<InlineNotice tone={authConfiguration ? 'warning' : 'error'} message={error} class="mb-4">

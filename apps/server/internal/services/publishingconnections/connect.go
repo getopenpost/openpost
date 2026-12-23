@@ -46,6 +46,9 @@ func authorizeBrowser(ctx context.Context, db bun.IDB, actor workspaceaccess.Act
 	if err != nil {
 		return err
 	}
+	if decision.PlanMissing {
+		return ErrPlan
+	}
 	if !decision.Allowed {
 		return ErrLogin
 	}

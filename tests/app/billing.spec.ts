@@ -1,5 +1,57 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
+
+/** Stands in for Paddle's form: it prices what it is given and pays on command. */
+async function fakePaddle(page: Page, options: { completesOnOpen?: boolean } = {}) {
+  await page.route("https://cdn.paddle.com/paddle/v2/paddle.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `
+        let notify;
+        const state = (window.fakePaddle = {
+          opens: 0,
+          price: "",
+          pay: () => notify({ name: "checkout.completed" }),
+        });
+        const price = (name, items) => {
+          state.price = items[0].priceId;
+          notify({
+            name,
+            data: {
+              currency_code: "USD",
+              items: [{ price_id: state.price }],
+              totals: { total: 0 },
+              recurring_totals: { total: state.price.endsWith("annual") ? 290 : 29, tax: 0 },
+            },
+          });
+        };
+        window.PaddleBillingV1 = window.Paddle = {
+          Initialized: false,
+          Environment: { set() {} },
+          Initialize(setup) { this.Initialized = true; notify = setup.eventCallback; },
+          Update() {},
+          Checkout: {
+            open(checkout) {
+              state.opens += 1;
+              queueMicrotask(() =>
+                ${options.completesOnOpen ? "state.pay()" : 'price("checkout.loaded", checkout.items)'},
+              );
+            },
+            updateCheckout(checkout) { queueMicrotask(() => price("checkout.updated", checkout.items)); },
+            close() {},
+          },
+        };
+      `,
+    }),
+  );
+}
+
+function paddleState(page: Page): Promise<{ opens: number; price: string }> {
+  return page.evaluate(() => {
+    const { opens, price } = Reflect.get(window, "fakePaddle");
+    return { opens, price };
+  });
+}
 
 test.describe("billing recovery", () => {
   interface BillingRecoveryFixture {
@@ -125,6 +177,95 @@ test.describe("billing recovery", () => {
     expect(recoveryRequests).toHaveLength(1);
   });
 
+  test("a workspace without a plan stays on payment, where the last choice wins", async ({
+    page,
+    request,
+  }) => {
+    const unique = Date.now().toString(36);
+    const auth = await registerUser(request, `checkout-choice-${unique}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, `Checkout choice ${unique}`);
+    let paid = false;
+    let chosen: { plan_id: string; billing_period: string } | undefined;
+    await fakePaddle(page);
+    await page.route("**/api/v1/billing/status?*", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: {
+          ...(await response.json()),
+          chosen_plan_id: chosen?.plan_id,
+          chosen_billing_period: chosen?.billing_period,
+        },
+      });
+    });
+    await page.route("**/api/v1/app/bootstrap?*", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const item of body.workspaces) item.plan_required = !paid;
+      await route.fulfill({ response, json: body });
+    });
+    await page.route("**/api/v1/billing/checkout", (route) => {
+      const { plan_id, billing_period } = route.request().postDataJSON();
+      chosen = { plan_id, billing_period };
+      return route.fulfill({
+        json: {
+          id: `chkat_${unique}`,
+          url: "",
+          workspace_id: workspace.id,
+          plan_id,
+          billing_period,
+          provider_price_id: `pri_${plan_id}_${billing_period}`,
+          customer_email: `checkout-choice-${unique}@example.com`,
+          environment: "sandbox",
+          client_token: "test_token",
+          return_url: "/checkout?status=success",
+        },
+      });
+    });
+    await page.route(`**/api/v1/billing/checkout/chkat_${unique}/return`, (route) => {
+      paid = true;
+      return route.fulfill({
+        json: {
+          status: "success",
+          consumed: true,
+          workspace_id: workspace.id,
+          plan_id: "founder",
+          billing_period: "monthly",
+        },
+      });
+    });
+
+    await authenticatePage(page, auth.token);
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/checkout/);
+    await expect(page.getByRole("heading", { name: "Start your free trial" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "New post" })).toHaveCount(0);
+
+    const yearly = page.getByRole("button", { name: /^Yearly/ });
+    const monthly = page.getByRole("button", { name: "Monthly", exact: true });
+    await yearly.click();
+    await monthly.click();
+    await yearly.click();
+    await expect(page.getByTestId("order-summary")).toContainText("$290/year");
+    await monthly.click();
+    await expect(page.getByTestId("order-summary")).toContainText("$29/month");
+    await expect.poll(async () => (await paddleState(page)).price).toBe("pri_founder_monthly");
+    await expect.poll(() => new URL(page.url()).searchParams.get("billing_period")).toBe("monthly");
+    expect((await paddleState(page)).opens, "changing plan keeps the card that was typed").toBe(1);
+
+    await page.getByRole("radio", { name: "Team" }).click();
+    await yearly.click();
+    await expect.poll(async () => (await paddleState(page)).price).toBe("pri_team_annual");
+    await page.goto("/calendar");
+    await expect(page).toHaveURL(/\/checkout/);
+    await expect(page.getByRole("radio", { name: "Team" })).toBeChecked();
+    await expect(yearly).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await paddleState(page)).price).toBe("pri_team_annual");
+    await page.evaluate(() => Reflect.get(window, "fakePaddle").pay());
+    await page.getByRole("link", { name: "Write a new post" }).click();
+    await expect(page.getByRole("textbox", { name: "Post text" })).toBeVisible();
+  });
+
   test("checkout outlives a server restart, and a slow confirmation never reopens payment", async ({
     page,
     request,
@@ -136,29 +277,7 @@ test.describe("billing recovery", () => {
     let confirmed = false;
     let restarting = true;
 
-    // Paddle completes the payment as soon as its overlay opens.
-    await page.route("https://cdn.paddle.com/paddle/v2/paddle.js", (route) =>
-      route.fulfill({
-        contentType: "text/javascript",
-        body: `
-          window.paddleOpens = 0;
-          let notify;
-          window.PaddleBillingV1 = window.Paddle = {
-            Initialized: false,
-            Environment: { set() {} },
-            Initialize(options) { this.Initialized = true; notify = options.eventCallback; },
-            Update() {},
-            Checkout: {
-              open() {
-                window.paddleOpens += 1;
-                queueMicrotask(() => notify({ name: "checkout.completed" }));
-              },
-              close() {},
-            },
-          };
-        `,
-      }),
-    );
+    await fakePaddle(page, { completesOnOpen: true });
     await page.route(`**/api/v1/billing/checkout/${attemptID}`, (route) => {
       if (restarting) {
         restarting = false;

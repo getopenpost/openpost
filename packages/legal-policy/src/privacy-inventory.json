@@ -671,6 +671,33 @@
       "source_refs": ["apps/web/src/lib/stores/sidebar-preferences.svelte.ts"]
     },
     {
+      "id": "local-start-page",
+      "technology": "localStorage",
+      "owner": "OpenPost sidebar preferences",
+      "identifier_kind": "exact",
+      "identifier": "openpost-landing",
+      "purpose": "Keeps the page someone chose to open OpenPost on: a new post, Today or Posts.",
+      "scope": "Application origin and current browser profile.",
+      "duration": "Until the preference is changed or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": [
+        "apps/web/src/app.html",
+        "apps/web/src/lib/stores/sidebar-preferences.svelte.ts"
+      ]
+    },
+    {
+      "id": "local-start-editor-place",
+      "technology": "localStorage",
+      "owner": "OpenPost composer",
+      "identifier_kind": "exact",
+      "identifier": "openpost-start-editor",
+      "purpose": "Remembers where the post editor sits, its text style and its hint, so the text box shown while OpenPost loads is in the same place. It never stores words someone writes.",
+      "scope": "Application origin and current browser profile.",
+      "duration": "Until the next start replaces it or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/app.html", "apps/web/src/lib/start-writing.ts"]
+    },
+    {
       "id": "local-composer-side-preview",
       "technology": "localStorage",
       "owner": "OpenPost composer",

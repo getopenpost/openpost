@@ -1,31 +1,41 @@
 <script lang="ts">
-	import { Tip } from '@openpost/ui/components/tooltip';
+	import { untrack } from 'svelte';
 	import { CalendarDate, type DateValue } from '@internationalized/date';
+	import { createQuery } from '@tanstack/svelte-query';
+	import {
+		nextPostingSlotQueryOptions,
+		postingSchedulesQueryOptions,
+		schedulingPublicationsQueryOptions
+	} from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
 	import { Calendar, Day } from '@openpost/ui/components/calendar';
-	import { Label } from '@openpost/ui/components/label';
-	import { createQuery } from '@tanstack/svelte-query';
-	import { schedulingPublicationsQueryOptions } from '@openpost/query-catalog';
-	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
-	import { createDelayedVisibility } from '#lib/query/presentation.svelte.ts';
-	import { publicationCalendarOccurrence } from '#lib/publication-calendar.ts';
-	import { mediaUsageStatusLabel } from '#lib/media-presentation.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
-	import { formatClockTime, formatWallClockTime } from '#lib/relative-time.ts';
 	import * as Dialog from '@openpost/ui/components/dialog';
-	import Disclosure from '#lib/components/disclosure.svelte';
 	import { Input } from '@openpost/ui/components/input';
-	import * as Select from '@openpost/ui/components/select';
 	import * as Popover from '@openpost/ui/components/popover';
-	import { m } from '#lib/paraglide/messages.js';
+	import * as Select from '@openpost/ui/components/select';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import PageLoading from '#lib/components/page-loading.svelte';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import {
+		publicationCalendarOccurrence,
+		publicationTentativeOccurrence
+	} from '#lib/publication-calendar.ts';
+	import { formatClockTime, formatWallClockTime } from '#lib/relative-time.ts';
 	import { parseNaturalScheduleInput } from './compose/schedule-language';
 	import {
+		freePostingTimes,
+		nextSlotChoice,
+		postingTimesForDay,
+		type ScheduleChoice
+	} from './compose/schedule-slots';
+	import {
+		isSchedulableInstant,
 		workspaceClock,
-		workspaceScheduleToISO,
-		workspaceDateKeyFromISO
+		workspaceDateKeyFromISO,
+		workspaceScheduleToISO
 	} from './compose/schedule-timezone';
 
 	interface Props {
@@ -33,23 +43,31 @@
 		selectedDate?: CalendarDate;
 		selectedTime?: string | null;
 		workspaceId: string;
-		timeSlots: string[];
+		/** The post being scheduled; the day shows it as "This post" instead of as a second entry. */
+		publicationId?: string;
+		/** Every time of the workspace's time picker that is still possible on a date. */
+		pickerTimes: (date: CalendarDate) => string[];
 		timezone: string;
 		weekStartsOn: 0 | 1 | 2 | 3 | 4 | 5 | 6;
-		externalError?: string;
-		suggesting?: boolean;
 		submitting?: boolean;
-		canSchedule?: boolean;
-		/** Why scheduling is unavailable; shown only while `canSchedule` is false. */
-		blockedReason?: string;
+		/**
+		 * `schedule` queues the post. `plan` keeps a draft with a planned date, because
+		 * something else is still missing. `blocked` allows neither.
+		 */
+		mode?: 'schedule' | 'plan' | 'blocked';
+		/** Why the post is not scheduled yet; shown for `plan` and `blocked`. */
+		note?: string;
+		/** Opens account connection when that is what is missing. */
+		onConnect?: () => void;
 		randomDelayOverride?: string;
 		randomDelayOptions?: number[];
 		defaultRandomDelayMinutes?: number;
-		onSuggest: () => void | Promise<void>;
 		/** Label of the confirm button; defaults to "Schedule". */
 		submitLabel?: string;
 		onSchedule: () => void | Promise<void>;
-		onClear?: () => void;
+		/** Keeps the date on the draft without queueing it. */
+		onPlan?: () => void | Promise<void>;
+		onClear?: () => void | Promise<void>;
 	}
 
 	let {
@@ -57,62 +75,56 @@
 		selectedDate = $bindable<CalendarDate | undefined>(undefined),
 		selectedTime = $bindable<string | null>(null),
 		workspaceId,
-		timeSlots,
+		publicationId = '',
+		pickerTimes,
 		timezone,
 		weekStartsOn,
-		externalError = '',
-		suggesting = false,
 		submitting = false,
-		canSchedule = true,
-		blockedReason = '',
+		mode = 'schedule',
+		note = '',
+		onConnect,
 		randomDelayOverride = $bindable('default'),
 		randomDelayOptions = [],
 		defaultRandomDelayMinutes = 0,
-		onSuggest,
 		submitLabel,
 		onSchedule,
+		onPlan,
 		onClear
 	}: Props = $props();
 
-	const quickOptionClass = 'min-h-11 border-border py-1 text-balance wrap-anywhere sm:min-h-8';
-	let scheduleInput = $state('');
-	let inputError = $state('');
-	const parsedPreview = $derived.by(() => {
-		if (!scheduleInput.trim()) return '';
-		const requested = parseNaturalScheduleInput(scheduleInput, new Date(), timezone);
-		if (!requested) return '';
-		const at = workspaceScheduleToISO(requested.date, requested.time, timezone);
-		return at
-			? new Date(at).toLocaleString(getLocaleTag(), {
-					weekday: 'short',
-					day: 'numeric',
-					month: 'short',
-					hour: 'numeric',
-					minute: '2-digit',
-					timeZone: timezone
-				})
-			: '';
-	});
-	let timeSlotsOpen = $state(false);
-	let browsedDate = $state<CalendarDate>();
-	let visibleMonth = $state<DateValue>();
-	const isPastDay = $derived(
-		Boolean(browsedDate && browsedDate.compare(workspaceClock(timezone).date) < 0)
+	const calendarDate = (value: DateValue) => new CalendarDate(value.year, value.month, value.day);
+
+	// Nothing leaves this dialog until it is confirmed, so Escape and Cancel really cancel.
+	let picked = $state.raw<{ date?: CalendarDate; time?: string }>(
+		untrack(() => ({ date: selectedDate, time: selectedTime ?? undefined }))
 	);
-	// The confirm button stays disabled until a time is chosen; say why next to the field.
-	const needsDateTime = $derived(!scheduleInput.trim() && (!selectedDate || !selectedTime));
-	const agendaDate = $derived(browsedDate ?? workspaceClock(timezone).date);
-	const agendaDateLabel = $derived(
-		agendaDate.toDate(timezone).toLocaleDateString(getLocaleTag(), {
-			weekday: 'long',
-			month: 'short',
-			day: 'numeric',
-			timeZone: timezone
+	let delayOverride = $state(untrack(() => randomDelayOverride));
+	const hadSchedule = untrack(() => Boolean(selectedDate));
+	let text = $state('');
+	let submitError = $state('');
+	let findingSlot = $state(false);
+	let pickerOpen = $state(false);
+	let content = $state<HTMLElement | null>(null);
+	let visibleMonth = $state<DateValue>(
+		untrack(() => {
+			const today = workspaceClock(timezone).date;
+			return selectedDate && selectedDate.compare(today) > 0 ? selectedDate : today;
 		})
 	);
-	const calendarRange = $derived.by(() => {
-		const month = visibleMonth ?? workspaceClock(timezone).date;
-		const start = new CalendarDate(month.year, month.month, 1);
+
+	let now = $state(Date.now());
+	$effect(() => {
+		if (!open) return;
+		const timer = setInterval(() => (now = Date.now()), 15_000);
+		return () => clearInterval(timer);
+	});
+	const today = $derived(workspaceClock(timezone, new Date(now)).date);
+	const delayMinutes = $derived(
+		delayOverride === 'default' ? defaultRandomDelayMinutes : Number(delayOverride)
+	);
+
+	const range = $derived.by(() => {
+		const start = new CalendarDate(visibleMonth.year, visibleMonth.month, 1);
 		return {
 			calendarFrom: workspaceScheduleToISO(start.subtract({ days: 6 }), '00:00', timezone) ?? '',
 			calendarBefore:
@@ -122,62 +134,147 @@
 		};
 	});
 	const postsQuery = createQuery(() => ({
-		...schedulingPublicationsQueryOptions(schedulingQueryAPI, workspaceId, calendarRange),
-		enabled:
-			open && Boolean(workspaceId && calendarRange.calendarFrom && calendarRange.calendarBefore)
+		...schedulingPublicationsQueryOptions(schedulingQueryAPI, workspaceId, range),
+		enabled: open && Boolean(workspaceId && range.calendarFrom && range.calendarBefore)
 	}));
-	const showLoading = createDelayedVisibility(() => open && postsQuery.isPending);
-	const entries = $derived.by(() =>
+	const schedulesQuery = createQuery(() => ({
+		...postingSchedulesQueryOptions(schedulingQueryAPI, workspaceId),
+		enabled: open && Boolean(workspaceId)
+	}));
+	const nextSlotQuery = createQuery(() => ({
+		...nextPostingSlotQueryOptions(schedulingQueryAPI, workspaceId),
+		enabled: open && Boolean(workspaceId)
+	}));
+	const nextSlot = $derived(nextSlotChoice(nextSlotQuery.data, timezone, now));
+
+	const posts = $derived(
 		(postsQuery.data ?? [])
 			.flatMap((post) => {
-				const occursAt = publicationCalendarOccurrence(post);
-				if (post.workspace_id !== workspaceId || !occursAt) return [];
-				return [{ post, occursAt, date: workspaceDateKeyFromISO(occursAt, timezone) }];
+				const planned = publicationTentativeOccurrence(post);
+				const at = planned ?? publicationCalendarOccurrence(post);
+				if (!at || post.workspace_id !== workspaceId || post.id === publicationId) return [];
+				return [
+					{
+						id: post.id,
+						at,
+						day: workspaceDateKeyFromISO(at, timezone),
+						draft: Boolean(planned),
+						scheduled: post.status === 'scheduled',
+						randomDelayMinutes: post.random_delay_minutes ?? defaultRandomDelayMinutes,
+						title: post.title || post.source_text || m.common_untitled_post()
+					}
+				];
 			})
-			.sort((a, b) => a.occursAt.localeCompare(b.occursAt))
+			.sort((left, right) => Date.parse(left.at) - Date.parse(right.at))
 	);
-	const dayEntries = $derived(entries.filter((entry) => entry.date === agendaDate.toString()));
+	const occupied = $derived(posts.filter((post) => post.scheduled));
+
+	function freeTimes(date: CalendarDate) {
+		if (!postsQuery.data || !schedulesQuery.data) return [];
+		return freePostingTimes(postingTimesForDay(schedulesQuery.data, date), date, occupied, {
+			timezone,
+			randomDelayMinutes: delayMinutes,
+			now
+		});
+	}
+
+	function isNextSlotPhrase(value: string) {
+		const phrase = value.trim().toLowerCase();
+		return (
+			/^next( (free|open))?( slot)?$/.test(phrase) ||
+			phrase === m.compose_next_free_slot().toLowerCase()
+		);
+	}
+
+	// Typed text resolves as it is typed. While it says nothing yet, nothing is chosen.
+	const typed = $derived.by<Partial<ScheduleChoice> | undefined>(() => {
+		if (!text.trim()) return undefined;
+		if (isNextSlotPhrase(text)) return nextSlot ?? {};
+		return parseNaturalScheduleInput(text, new Date(now), timezone) ?? {};
+	});
+	const choice = $derived(typed ?? picked);
+	const unread = $derived(Boolean(typed && !typed.date && !isNextSlotPhrase(text)));
+	const day = $derived(
+		choice.date && choice.date.compare(today) >= 0 ? calendarDate(choice.date) : today
+	);
+	const instant = $derived(
+		choice.date && choice.time
+			? workspaceScheduleToISO(choice.date, choice.time, timezone)
+			: undefined
+	);
+	const problem = $derived.by(() => {
+		if (!choice.date || !choice.time) return '';
+		if (!instant) return m.compose_invalid_timezone_time();
+		if (isSchedulableInstant(instant, delayMinutes, now)) return '';
+		return delayMinutes > 0
+			? m.compose_schedule_too_soon_for_delay({ minutes: delayMinutes })
+			: m.compose_schedule_future();
+	});
+	const canConfirm = $derived(
+		Boolean(instant) && !problem && mode !== 'blocked' && !submitting && !findingSlot
+	);
+
+	const rows = $derived.by(() => {
+		const key = day.toString();
+		const items: {
+			key: string;
+			time: string;
+			at: string;
+			post?: (typeof posts)[number];
+			chosen?: boolean;
+		}[] = posts
+			.filter((post) => post.day === key)
+			.map((post) => ({ key: post.id, time: '', at: post.at, post }));
+		const times = new Set(freeTimes(day));
+		const chosen = choice.date && choice.date.compare(day) === 0 ? choice.time : undefined;
+		if (chosen) times.add(chosen);
+		for (const time of times) {
+			const at = workspaceScheduleToISO(day, time, timezone);
+			if (at) items.push({ key: time, time, at, chosen: time === chosen });
+		}
+		return items.sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
+	});
+
+	const dots = $derived.by(() => {
+		const days: Record<string, { count: number; marks: boolean[] }> = {};
+		for (const post of posts) {
+			if (!post.day) continue;
+			const entry = (days[post.day] ??= { count: 0, marks: [] });
+			entry.count++;
+			if (entry.marks.length < 3) entry.marks.push(post.draft);
+		}
+		return days;
+	});
+
+	const formatDay = (date: CalendarDate, options: Intl.DateTimeFormatOptions) =>
+		date.toDate('UTC').toLocaleDateString(getLocaleTag(), { ...options, timeZone: 'UTC' });
+	const dayLabel = $derived(formatDay(day, { weekday: 'long', day: 'numeric', month: 'long' }));
+	const readback = $derived.by(() => {
+		if (!choice.date || !choice.time) return '';
+		return m.compose_schedule_from_now({
+			schedule: formatDay(choice.date, {
+				weekday: 'long',
+				day: 'numeric',
+				month: 'long',
+				year: choice.date.year === today.year ? undefined : 'numeric'
+			}),
+			time: formatWallClockTime(choice.time)
+		});
+	});
+	const distance = $derived.by(() => {
+		if (!instant) return '';
+		const minutes = Math.max(1, Math.round((Date.parse(instant) - now) / 60_000));
+		const relative = new Intl.RelativeTimeFormat(getLocaleTag());
+		if (minutes < 60) return relative.format(minutes, 'minute');
+		if (minutes < 24 * 60) return relative.format(Math.round(minutes / 60), 'hour');
+		return relative.format(Math.floor(minutes / (24 * 60)), 'day');
+	});
+
 	function postCountLabel(count: number) {
 		return count === 1
 			? m.activity_thread_post_one({ count })
 			: m.calendar_day_posts_summary({ count });
 	}
-
-	const postsPerDay = $derived.by(() => {
-		const counts = new Map<string, number>();
-		for (const entry of entries) {
-			if (entry.date) counts.set(entry.date, (counts.get(entry.date) ?? 0) + 1);
-		}
-		return counts;
-	});
-
-	$effect(() => {
-		if (!open || isPastDay) timeSlotsOpen = false;
-	});
-
-	$effect(() => {
-		if (!open) return;
-		const date = selectedDate ?? workspaceClock(timezone).date;
-		browsedDate = date;
-		visibleMonth = date;
-	});
-
-	function browseDate(date: DateValue | undefined) {
-		if (!date) return;
-		browsedDate = new CalendarDate(date.year, date.month, date.day);
-		if (date.compare(workspaceClock(timezone).date) >= 0) selectedDate = browsedDate;
-		scheduleInput = '';
-		inputError = '';
-	}
-
-	function formatPostTime(occursAt: string) {
-		return formatClockTime(occursAt, timezone);
-	}
-	const effectiveRandomDelayMinutes = $derived.by(() => {
-		if (randomDelayOverride === 'default') return defaultRandomDelayMinutes;
-		const value = Number(randomDelayOverride);
-		return Number.isFinite(value) ? Math.max(0, Math.round(value)) : defaultRandomDelayMinutes;
-	});
 
 	function formatRandomDelay(minutes: number): string {
 		if (!Number.isFinite(minutes) || minutes <= 0) return m.compose_exact_time();
@@ -186,425 +283,469 @@
 		return m.compose_random_delay_minutes({ minutes });
 	}
 
-	function applyScheduleInput(): boolean {
-		const trimmed = scheduleInput.trim();
-		if (!trimmed) {
-			inputError = '';
-			return true;
+	function pick(next: { date?: CalendarDate; time?: string }) {
+		picked = next;
+		text = '';
+		submitError = '';
+		if (next.date) visibleMonth = next.date;
+	}
+
+	function type(value: string) {
+		text = value;
+		submitError = '';
+		// The calendar follows what the text says.
+		if (typed?.date) visibleMonth = typed.date;
+	}
+
+	// A day alone is not a schedule, so it brings a time: the one already chosen when it
+	// still fits, otherwise the first free slot.
+	function pickDay(value: DateValue | undefined) {
+		if (!value) return;
+		const date = calendarDate(value);
+		const fits = (time: string | undefined) => {
+			const at = time && workspaceScheduleToISO(date, time, timezone);
+			return Boolean(at && isSchedulableInstant(at, delayMinutes, now));
+		};
+		const time = [choice.time, freeTimes(date)[0], '09:00'].find(fits);
+		pick({ date, time });
+	}
+
+	const pickTime = (time: string) => pick({ date: day, time: time || undefined });
+
+	async function pickNextSlot(): Promise<boolean> {
+		if (findingSlot) return false;
+		let found = nextSlot;
+		if (!found) {
+			findingSlot = true;
+			const result = await nextSlotQuery.refetch();
+			findingSlot = false;
+			found = nextSlotChoice(result.data, timezone);
+			if (!found) {
+				submitError = result.isError ? m.compose_next_free_slot_failed() : m.compose_no_free_slot();
+				return false;
+			}
 		}
-		const parsed = parseNaturalScheduleInput(trimmed, new Date(), timezone);
-		if (!parsed) {
-			inputError = m.compose_parse_time_failed();
-			return false;
-		}
-		if (!workspaceScheduleToISO(parsed.date, parsed.time, timezone)) {
-			inputError = m.compose_invalid_timezone_time();
-			return false;
-		}
-		selectedDate = parsed.date;
-		selectedTime = parsed.time;
-		scheduleInput = '';
-		inputError = '';
+		pick(found);
 		return true;
 	}
 
-	function clearSchedule() {
+	function pickTomorrow() {
+		pick({ date: calendarDate(today.add({ days: 1 })), time: '09:00' });
+	}
+
+	function pickInThreeHours() {
+		const parsed = parseNaturalScheduleInput('in 3 hours', new Date(), timezone);
+		if (parsed) pick(parsed);
+	}
+
+	async function confirm() {
+		if (isNextSlotPhrase(text) && !nextSlot && !(await pickNextSlot())) return;
+		now = Date.now();
+		if (unread) {
+			submitError = m.compose_parse_time_failed();
+			return;
+		}
+		if (!canConfirm || !choice.date || !choice.time) return;
+		selectedDate = choice.date;
+		selectedTime = choice.time;
+		randomDelayOverride = delayOverride;
+		open = false;
+		await (mode === 'plan' ? onPlan?.() : onSchedule());
+	}
+
+	async function clear() {
 		selectedDate = undefined;
 		selectedTime = null;
-		scheduleInput = '';
-		inputError = '';
-		browsedDate = undefined;
-		onClear?.();
-	}
-
-	function selectTime(time: string) {
-		if (isPastDay) return;
-		if (!selectedDate) {
-			const today = workspaceClock(timezone).date;
-			selectedDate = new CalendarDate(today.year, today.month, today.day);
-		}
-		selectedTime = time;
-		timeSlotsOpen = false;
-		scheduleInput = '';
-		inputError = '';
-	}
-
-	async function selectNextSlot() {
-		const previousDate = selectedDate;
-		const previousInput = scheduleInput;
-		await onSuggest();
-		if (selectedDate !== previousDate && scheduleInput === previousInput) {
-			scheduleInput = '';
-			inputError = '';
-		}
-	}
-
-	function selectTomorrow() {
-		const tomorrow = workspaceClock(timezone).date.add({ days: 1 });
-		selectedDate = new CalendarDate(tomorrow.year, tomorrow.month, tomorrow.day);
-		selectedTime = '09:00';
-		scheduleInput = '';
-		inputError = '';
-	}
-
-	function selectInThreeHours() {
-		const parsed = parseNaturalScheduleInput('in 3 hours', new Date(), timezone);
-		if (!parsed) return;
-		selectedDate = parsed.date;
-		selectedTime = parsed.time;
-		scheduleInput = '';
-		inputError = '';
-	}
-
-	function close() {
-		inputError = '';
 		open = false;
+		await onClear?.();
 	}
 
-	async function schedule() {
-		if (!applyScheduleInput() || !selectedDate || !selectedTime) return;
-		const scheduledAt = workspaceScheduleToISO(selectedDate, selectedTime, timezone);
-		if (!scheduledAt) {
-			inputError = m.compose_invalid_timezone_time();
-			return;
-		}
-		if (new Date(scheduledAt).getTime() <= Date.now()) {
-			inputError = m.compose_schedule_future();
-			return;
-		}
-		open = false;
-		await onSchedule();
+	// On touch, opening straight into the keyboard would hide the calendar.
+	function focusOnOpen(event: Event) {
+		if (!window.matchMedia('(pointer: coarse)').matches) return;
+		event.preventDefault();
+		content?.focus();
 	}
 </script>
 
+{#snippet quickOption(label: string, onclick: () => void, busy = false)}
+	<Button
+		type="button"
+		variant="ghost"
+		size="sm"
+		class="h-9 shrink-0 border-border px-3 pointer-coarse:h-11"
+		disabled={busy}
+		{onclick}
+	>
+		{#if busy}<ProtectedIcon
+				icon="loading"
+				class="size-3.5 animate-spin motion-reduce:animate-none"
+			/>{/if}
+		{label}
+	</Button>
+{/snippet}
+
 <Dialog.Root bind:open>
 	<Dialog.Content
+		bind:ref={content}
 		data-testid="schedule-dialog-shell"
-		mobileLayout="fullscreen"
-		class="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-[44rem]"
+		size="wide"
+		mobileLayout="sheet"
+		onOpenAutoFocus={focusOnOpen}
+		class="flex flex-col gap-0 overflow-hidden p-0 text-sm"
 	>
 		<Dialog.Header
-			class="min-h-15 shrink-0 flex-row flex-wrap items-baseline gap-x-3 border-b ps-4 pe-14 pt-[max(1rem,env(safe-area-inset-top))] pb-3 text-start sm:ps-5"
+			class="shrink-0 flex-row flex-wrap items-baseline gap-x-3 gap-y-0 ps-4 pe-14 pt-4 pb-3 text-start sm:ps-5"
 		>
-			<Dialog.Title>{m.compose_schedule()}</Dialog.Title>
+			<Dialog.Title
+				>{mode === 'plan' ? m.calendar_plan_draft_title() : m.compose_schedule()}</Dialog.Title
+			>
 			<Dialog.Description class="text-sm wrap-anywhere text-muted-foreground">
 				{m.compose_schedule_timezone({ timezone })}
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<div
-			data-testid="schedule-dialog-body"
-			class="schedule-body min-h-0 flex-1 space-y-3 overflow-y-auto py-3 sm:space-y-4 sm:p-5"
-		>
-			{#if !canSchedule && blockedReason}
-				<InlineNotice tone="warning" message={blockedReason} class="mx-3 sm:mx-0" />
-			{/if}
-			<form
-				class="mx-3 space-y-2 sm:mx-0"
-				onsubmit={(event) => {
-					event.preventDefault();
-					applyScheduleInput();
-				}}
-			>
+		<div class="flex shrink-0 flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:px-5 sm:pb-4">
+			<div class="min-w-0 px-4 sm:flex-1 sm:px-0">
 				<Input
-					bind:value={scheduleInput}
+					value={text}
+					oninput={(event) => type(event.currentTarget.value)}
 					placeholder={m.compose_schedule_input_placeholder()}
-					class="min-h-11 text-base sm:min-h-9 sm:text-sm pointer-coarse:min-h-11"
+					class="h-11 text-base sm:h-9 sm:text-sm pointer-coarse:h-11 pointer-coarse:text-base"
 					aria-label={m.compose_schedule_time()}
+					aria-describedby="schedule-readback"
+					autocomplete="off"
+					enterkeyhint="done"
+					onkeydown={(event) => {
+						if (event.key !== 'Enter' || event.isComposing || event.repeat) return;
+						event.preventDefault();
+						void confirm();
+					}}
 				/>
-				{#if inputError || externalError}
-					<p role="alert" class="px-1 text-xs text-destructive">
-						{inputError || externalError}
-					</p>
-				{:else if parsedPreview}
-					<p class="px-1 text-sm font-medium text-primary" aria-live="polite">
-						{m.compose_schedule_selected_time({ schedule: parsedPreview })}
-					</p>
-				{/if}
-			</form>
-
+			</div>
 			<div
 				aria-label={m.compose_quick_schedule()}
 				role="group"
-				class="mx-3 grid grid-cols-[3fr_2fr] gap-2 sm:mx-0 sm:flex sm:flex-wrap"
+				class="no-scrollbar flex gap-2 overflow-x-auto px-4 sm:shrink-0 sm:px-0"
 			>
-				<Button
-					type="button"
-					variant="ghost"
-					size="sm"
-					multiline
-					class="{quickOptionClass} col-span-2 gap-2"
-					onclick={selectNextSlot}
-					disabled={suggesting}
+				{@render quickOption(m.compose_next_free_slot(), () => void pickNextSlot(), findingSlot)}
+				{@render quickOption(
+					m.compose_tomorrow_time({ time: formatWallClockTime('09:00') }),
+					pickTomorrow
+				)}
+				{@render quickOption(m.compose_in_three_hours(), pickInThreeHours)}
+			</div>
+		</div>
+
+		<div
+			data-testid="schedule-dialog-body"
+			class="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t sm:grid sm:grid-cols-[23rem_minmax(0,1fr)] sm:overflow-hidden"
+		>
+			<div class="date-picker px-3 pt-2 pb-3 sm:px-4">
+				<Calendar
+					type="single"
+					value={choice.date}
+					onValueChange={pickDay}
+					bind:placeholder={visibleMonth}
+					minValue={today}
+					numberOfMonths={1}
+					pagedNavigation
+					preventDeselect
+					fixedWeeks
+					locale={getLocaleTag()}
+					class="w-full bg-transparent p-0"
+					{weekStartsOn}
 				>
-					{#if suggesting}
-						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-					{:else}
-						<ThemeIcon role="calendar" class="size-4" />
-					{/if}
-					{m.compose_next_free_slot()}
-				</Button>
-				<Button
-					type="button"
-					variant="ghost"
-					size="sm"
-					multiline
-					class={quickOptionClass}
-					onclick={selectTomorrow}
-				>
-					{m.compose_tomorrow_time({ time: formatWallClockTime('09:00') })}
-				</Button>
-				<Button
-					type="button"
-					variant="ghost"
-					size="sm"
-					multiline
-					class={quickOptionClass}
-					onclick={selectInThreeHours}
-				>
-					{m.compose_in_three_hours()}
-				</Button>
+					{#snippet day({ day })}
+						{@const planned = dots[day.toString()]}
+						<Tip label={planned ? postCountLabel(planned.count) : ''}>
+							{#snippet trigger(tipProps)}
+								<Day
+									{...tipProps}
+									class="relative w-full focus-visible:ring-2 focus-visible:outline-none"
+								>
+									{day.day}
+									{#if planned}
+										<i aria-hidden="true" class="absolute bottom-1 flex gap-0.5">
+											{#each planned.marks as draft, index (index)}
+												<b
+													class={[
+														'size-1 rounded-full',
+														draft ? 'ring-1 ring-current ring-inset' : 'bg-current'
+													]}
+												></b>
+											{/each}
+										</i>
+									{/if}
+								</Day>
+							{/snippet}
+						</Tip>
+					{/snippet}
+				</Calendar>
 			</div>
 
-			<div class="grid gap-3 sm:grid-cols-[19.25rem_minmax(0,1fr)] sm:gap-5">
-				<div class="date-picker mx-auto w-full max-w-sm min-w-0 px-1 min-[21rem]:px-3 sm:px-0">
-					<Calendar
-						type="single"
-						value={browsedDate}
-						onValueChange={browseDate}
-						bind:placeholder={visibleMonth}
-						numberOfMonths={1}
-						pagedNavigation
-						preventDeselect
-						locale={getLocaleTag()}
-						class="w-full bg-transparent p-0 [--cell-size:2.75rem]"
-						{weekStartsOn}
-					>
-						{#snippet day({ day })}
-							{@const count = postsPerDay.get(day.toString()) ?? 0}
-							<Tip label={count ? postCountLabel(count) : ''}>
-								{#snippet trigger(tipProps)}
-									<Day
-										{...tipProps}
-										class="relative w-full focus-visible:ring-2 focus-visible:outline-none"
+			<section
+				data-testid="schedule-dialog-agenda"
+				aria-label={dayLabel}
+				class="flex min-h-0 flex-col border-t px-4 pt-3 pb-2 sm:border-s sm:border-t-0 sm:px-5"
+			>
+				<div class="flex items-center justify-between gap-3">
+					<h2 class="min-w-0 font-medium text-balance">{dayLabel}</h2>
+					<div class="flex shrink-0 items-center gap-1">
+						<Input
+							type="time"
+							step="60"
+							value={choice.time ?? ''}
+							onchange={(event) => pickTime(event.currentTarget.value)}
+							aria-label={m.compose_schedule_publish_time()}
+							class="h-9 w-auto tabular-nums pointer-coarse:h-11 pointer-coarse:text-base"
+						/>
+						<Popover.Root bind:open={pickerOpen}>
+							<Popover.Trigger>
+								{#snippet child({ props })}
+									<Button
+										{...props}
+										variant="ghost"
+										size="icon"
+										class="size-9 pointer-coarse:size-11"
+										aria-label={m.compose_schedule_saved_slots()}
 									>
-										{day.day}
-										{#if count > 0}<span
-												aria-hidden="true"
-												class="absolute bottom-1 size-1 rounded-full bg-current"
-											></span>{/if}
-									</Day>
+										<ThemeIcon role="chevron-down" class="size-3.5" />
+									</Button>
 								{/snippet}
-							</Tip>
-						{/snippet}
-					</Calendar>
-				</div>
-				<section
-					data-testid="schedule-dialog-agenda"
-					aria-label={agendaDateLabel}
-					class="contents sm:block sm:min-w-0 sm:border-s sm:ps-5"
-				>
-					<div class="mx-3 min-w-0 max-sm:order-first max-sm:border-t max-sm:pt-3 sm:mx-0 sm:pt-2">
-						<h2 class="text-sm font-medium">{agendaDateLabel}</h2>
-						{#if isPastDay}
-							<p class="mt-2 text-sm text-muted-foreground">{m.compose_schedule_future()}</p>
-						{:else}
-							<div class="space-y-1 sm:mt-2 sm:space-y-2">
-								<div class="flex items-center justify-between gap-2">
-									<Label for="composer-schedule-time">{m.compose_schedule_publish_time()}</Label>
-									<Popover.Root bind:open={timeSlotsOpen}>
-										<Popover.Trigger>
-											{#snippet child({ props })}
-												<Button {...props} variant="ghost" size="xs" class="gap-1.5">
-													{m.compose_schedule_saved_slots()}
-													<ThemeIcon role="chevron-down" class="size-3" />
-												</Button>
-											{/snippet}
-										</Popover.Trigger>
-										<Popover.Content align="end" class="w-72 p-2">
-											<div data-testid="schedule-dialog-time-list" class="max-h-60 overflow-y-auto">
-												{#if timeSlots.length === 0}
-													<p class="p-3 text-sm text-muted-foreground">
-														{m.compose_no_remaining_slots_today()}
-													</p>
-												{:else}
-													<div class="grid grid-cols-3 gap-1">
-														{#each timeSlots as time (time)}
-															<Button
-																type="button"
-																variant={selectedTime === time ? 'default' : 'ghost'}
-																size="sm"
-																onclick={() => selectTime(time)}
-																aria-pressed={selectedTime === time}
-																class="tabular-nums">{time}</Button
-															>
-														{/each}
-													</div>
-												{/if}
-											</div>
-										</Popover.Content>
-									</Popover.Root>
-								</div>
-								<div class="flex items-center gap-2">
-									<Input
-										id="composer-schedule-time"
-										type="time"
-										step="60"
-										value={selectedTime ?? ''}
-										oninput={(event) => selectTime(event.currentTarget.value)}
-										aria-describedby={needsDateTime ? 'composer-schedule-time-hint' : undefined}
-										class="min-h-11 min-w-0 text-base tabular-nums sm:min-h-9 sm:text-sm pointer-coarse:min-h-11"
-									/>
-									{#if selectedDate || selectedTime}
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon"
-											aria-label={m.compose_clear_schedule()}
-											onclick={clearSchedule}><ThemeIcon role="close" class="size-4" /></Button
-										>
+							</Popover.Trigger>
+							<Popover.Content align="end" class="w-72 p-2">
+								{@const times = pickerTimes(day)}
+								<div data-testid="schedule-dialog-time-list" class="max-h-60 overflow-y-auto">
+									{#if times.length === 0}
+										<p class="p-3 text-sm text-muted-foreground">
+											{m.compose_no_remaining_slots_today()}
+										</p>
+									{:else}
+										<div class="grid grid-cols-3 gap-1">
+											{#each times as time (time)}
+												<Button
+													type="button"
+													variant={choice.time === time ? 'default' : 'ghost'}
+													size="sm"
+													aria-pressed={choice.time === time}
+													class="tabular-nums pointer-coarse:h-11"
+													onclick={() => {
+														pickTime(time);
+														pickerOpen = false;
+													}}>{formatWallClockTime(time)}</Button
+												>
+											{/each}
+										</div>
 									{/if}
 								</div>
-								{#if needsDateTime}
-									<p id="composer-schedule-time-hint" class="text-xs text-muted-foreground">
-										{m.compose_select_date_time()}
-									</p>
-								{/if}
-							</div>
-						{/if}
+							</Popover.Content>
+						</Popover.Root>
 					</div>
-					<div class="mx-3 min-h-0 border-t pt-3 sm:mx-0 sm:mt-4">
-						{#if dayEntries.length}
-							<h3 class="mb-1 text-sm font-medium">{postCountLabel(dayEntries.length)}</h3>
-						{/if}
-						{#if postsQuery.isError}
+				</div>
+
+				<div class="-mx-2 mt-2 min-h-0 flex-1 sm:overflow-y-auto">
+					{#if postsQuery.isError}
+						<div class="px-2">
 							<InlineNotice tone="error" message={m.calendar_failed_load()} />
 							<Button variant="ghost" size="sm" onclick={() => postsQuery.refetch()}
 								>{m.common_retry()}</Button
 							>
-						{/if}
-						{#if showLoading.current}
-							<PageLoading layout="list" items={2} label={m.common_loading()} defer={false} />
-						{:else if postsQuery.data && dayEntries.length === 0}
-							<p class="text-sm text-muted-foreground">{m.compose_schedule_empty_day()}</p>
-						{:else}
-							<ul class="max-h-56 divide-y overflow-y-auto">
-								{#each dayEntries as { post, occursAt } (post.id)}
-									<li class="grid grid-cols-[3rem_minmax(0,1fr)] gap-3 py-3">
-										<time
-											datetime={occursAt}
-											class="pt-0.5 text-xs font-medium text-muted-foreground tabular-nums"
-											>{formatPostTime(occursAt)}</time
-										>
-										<div class="min-w-0">
-											<p class="line-clamp-2 text-sm font-medium wrap-anywhere">
-												{post.title || post.source_text || m.common_untitled_post()}
-											</p>
-											<p class="mt-1 text-xs text-muted-foreground">
-												{mediaUsageStatusLabel(post.status)}
-											</p>
-											{#if post.title && post.source_text && post.source_text !== post.title}<p
-													class="mt-1 line-clamp-2 text-xs wrap-anywhere text-muted-foreground"
-												>
-													{post.source_text}
-												</p>{/if}
-										</div>
-									</li>
-								{/each}
-							</ul>
-						{/if}
-					</div>
-				</section>
-			</div>
-
-			{#if randomDelayOptions.length > 0}
-				<Disclosure summary={m.compose_randomize_time()} class="mx-3 border-t sm:mx-0">
-					{#snippet summaryEnd()}
-						<span class="text-xs font-normal text-muted-foreground"
-							>{formatRandomDelay(effectiveRandomDelayMinutes)}</span
-						>
-					{/snippet}
-					<div class="pb-2">
-						<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-							<Select.Root
-								type="single"
-								value={randomDelayOverride}
-								onValueChange={(value) => (randomDelayOverride = value || 'default')}
-							>
-								<Select.Trigger
-									class="w-full shrink-0 sm:w-64"
-									aria-label={m.compose_randomize_time()}
-								>
-									{randomDelayOverride === 'default'
-										? m.compose_workspace_default({
-												delay: formatRandomDelay(defaultRandomDelayMinutes)
-											})
-										: formatRandomDelay(effectiveRandomDelayMinutes)}
-								</Select.Trigger>
-								<Select.Content>
-									<Select.Item value="default">
-										{m.compose_workspace_default({
-											delay: formatRandomDelay(defaultRandomDelayMinutes)
-										})}
-									</Select.Item>
-									{#each randomDelayOptions as minutes (minutes)}
-										<Select.Item value={String(minutes)}>{formatRandomDelay(minutes)}</Select.Item>
-									{/each}
-								</Select.Content>
-							</Select.Root>
 						</div>
+					{:else if postsQuery.data && schedulesQuery.data && rows.length === 0}
+						<p class="px-2 py-2 text-muted-foreground">{m.compose_schedule_empty_day()}</p>
+					{/if}
+					<ul>
+						{#each rows as row (row.key)}
+							<li>
+								{#if row.post}
+									<div class="day-row">
+										<time datetime={row.at} class="text-muted-foreground tabular-nums"
+											>{formatClockTime(row.at, timezone)}</time
+										>
+										<span class="min-w-0 truncate">{row.post.title}</span>
+										{#if row.post.draft}<span class="ms-auto shrink-0 text-xs text-muted-foreground"
+												>{m.activity_status_draft()}</span
+											>{/if}
+									</div>
+								{:else}
+									<button
+										type="button"
+										class="day-row slot"
+										aria-pressed={row.chosen}
+										onclick={() => pickTime(row.time)}
+									>
+										<time datetime={row.at} class="tabular-nums"
+											>{formatWallClockTime(row.time)}</time
+										>
+										<span class="min-w-0 truncate"
+											>{row.chosen
+												? m.compose_schedule_this_post()
+												: m.compose_schedule_free_slot()}</span
+										>
+										{#if row.chosen}<ThemeIcon role="check" class="ms-auto size-4 shrink-0" />{/if}
+									</button>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</div>
+
+				{#if randomDelayOptions.length > 0}
+					<div class="mt-2 flex items-center justify-between gap-3 text-muted-foreground">
+						<span>{m.compose_randomize_time()}</span>
+						<Select.Root type="single" bind:value={delayOverride}>
+							<Select.Trigger
+								class="-me-2 h-9 w-auto border-transparent bg-transparent px-2 text-muted-foreground shadow-none hover:text-foreground pointer-coarse:h-11"
+								aria-label={m.compose_randomize_time()}
+							>
+								{formatRandomDelay(delayMinutes)}
+							</Select.Trigger>
+							<Select.Content align="end">
+								<Select.Item value="default">
+									{m.compose_workspace_default({
+										delay: formatRandomDelay(defaultRandomDelayMinutes)
+									})}
+								</Select.Item>
+								{#each randomDelayOptions as minutes (minutes)}
+									<Select.Item value={String(minutes)}>{formatRandomDelay(minutes)}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
 					</div>
-				</Disclosure>
-			{/if}
+				{/if}
+			</section>
 		</div>
 
-		<Dialog.Footer
-			class="shrink-0 flex-row justify-end border-t px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-4"
+		<div
+			class="flex shrink-0 flex-col gap-3 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:min-h-17 sm:flex-row sm:items-center sm:justify-between sm:px-5"
 		>
-			<Button type="button" variant="ghost" onclick={close}>{m.common_cancel()}</Button>
-			<Button
-				type="button"
-				onclick={schedule}
-				class="max-sm:flex-1"
-				disabled={submitting ||
-					suggesting ||
-					!canSchedule ||
-					(!scheduleInput.trim() && (isPastDay || !selectedDate || !selectedTime))}
-			>
-				{#if submitting}<ProtectedIcon
-						icon="loading"
-						class="me-2 size-4 animate-spin motion-reduce:animate-none"
-					/>{/if}
-				{submitLabel ?? m.compose_schedule()}
-			</Button>
-		</Dialog.Footer>
+			<div class="min-w-0">
+				<p id="schedule-readback" aria-live="polite" data-testid="schedule-readback">
+					{#if submitError || problem}
+						<span class="text-destructive">{submitError || problem}</span>
+					{:else if readback}
+						<span class="font-medium">{readback}</span>
+						<span class="text-muted-foreground">{distance}</span>
+					{:else}
+						<span class="text-muted-foreground"
+							>{unread ? m.compose_parse_time_failed() : m.compose_select_date_time()}</span
+						>
+					{/if}
+				</p>
+				{#if note && mode !== 'schedule'}
+					<p class="text-xs text-muted-foreground">
+						{note}
+						{#if onConnect}
+							<button
+								type="button"
+								class="rounded-sm font-medium text-foreground underline underline-offset-4 pointer-coarse:py-2"
+								onclick={() => {
+									if (instant && !problem) {
+										selectedDate = choice.date;
+										selectedTime = choice.time ?? null;
+									}
+									open = false;
+									onConnect();
+								}}>{m.common_connect()}</button
+							>
+						{/if}
+					</p>
+				{/if}
+			</div>
+			<div class="flex shrink-0 items-center justify-end gap-2">
+				{#if hadSchedule}
+					<Button type="button" variant="ghost" class="pointer-coarse:h-11" onclick={clear}
+						>{m.compose_clear_schedule()}</Button
+					>
+				{/if}
+				<Button
+					type="button"
+					variant="ghost"
+					class="max-sm:hidden pointer-coarse:h-11"
+					onclick={() => (open = false)}>{m.common_cancel()}</Button
+				>
+				<Button
+					type="button"
+					onclick={confirm}
+					class="max-sm:flex-1 pointer-coarse:h-11"
+					disabled={!canConfirm}
+				>
+					{#if submitting}<ProtectedIcon
+							icon="loading"
+							class="size-4 animate-spin motion-reduce:animate-none"
+						/>{/if}
+					{mode === 'plan' ? m.compose_schedule_save_plan() : (submitLabel ?? m.compose_schedule())}
+				</Button>
+			</div>
+		</div>
 	</Dialog.Content>
 </Dialog.Root>
 
 <style>
-	.schedule-body {
-		--schedule-surface: var(--background);
-		--schedule-shadow: color-mix(in oklch, var(--foreground) 14%, transparent);
-		/* The local layer covers the shadow when the last row comes into view. */
-		background:
-			linear-gradient(transparent, var(--schedule-surface) 50%) bottom / 100% 2rem no-repeat local,
-			linear-gradient(transparent, var(--schedule-shadow)) bottom / 100% 1rem no-repeat scroll;
-	}
-
-	:global([data-theme-id='dither-orange']) .schedule-body {
-		--schedule-surface: var(--card);
-	}
-
 	.date-picker :global([role='gridcell']),
 	.date-picker :global([data-calendar-head-cell]) {
 		width: calc(100% / 7);
 	}
 	.date-picker :global([role='gridcell']),
 	.date-picker :global([data-bits-day]) {
-		height: 2.75rem;
+		height: 2.5rem;
 	}
-
 	.date-picker :global([data-calendar-grid-row]) {
 		margin-top: 0;
+	}
+
+	.day-row {
+		display: flex;
+		width: 100%;
+		min-height: 2.25rem;
+		align-items: center;
+		gap: 0.75rem;
+		border-radius: var(--radius-md);
+		padding-inline: 0.5rem;
+		text-align: start;
+	}
+	.day-row time {
+		min-width: 4.25rem;
+		flex-shrink: 0;
+	}
+	.slot {
+		color: var(--muted-foreground);
+		cursor: pointer;
+	}
+	.slot time {
+		color: var(--foreground);
+	}
+	.slot:hover {
+		background: var(--accent);
+		color: var(--accent-foreground);
+	}
+	.slot[aria-pressed='true'] {
+		background: color-mix(in oklch, var(--primary) 12%, transparent);
+		color: var(--foreground);
+		font-weight: 500;
+	}
+	.slot:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
+	}
+	/* On a phone, weeks that are over would push the chosen day off the screen. */
+	@media (max-width: 639px) {
+		.date-picker
+			:global(
+				tbody
+					[data-calendar-grid-row]:not(:has([data-bits-day]:not([data-disabled]))):not(:last-child)
+			) {
+			display: none;
+		}
+	}
+	@media (pointer: coarse) {
+		.day-row {
+			min-height: 2.75rem;
+		}
+		.date-picker :global([role='gridcell']),
+		.date-picker :global([data-bits-day]) {
+			height: 2.75rem;
+		}
 	}
 </style>

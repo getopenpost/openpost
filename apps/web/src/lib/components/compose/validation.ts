@@ -89,6 +89,17 @@ function issueMessage(issue: ValidationIssue): string {
 	return size && limit ? m.compose_image_size_limit({ size, limit }) : issue.message;
 }
 
+const issueLocation = ['segmentId', 'scopeId', 'field', 'mediaId'] as const;
+
+/**
+ * The same problem can arrive twice: from the account's capabilities with its exact place, and
+ * from validation without one. Only the more exact report stays.
+ */
+function repeatsIssue(issue: ComposerIssue, other: ComposerIssue, otherIsEarlier: boolean) {
+	if (issueLocation.some((key) => issue[key] && issue[key] !== other[key])) return false;
+	return otherIsEarlier || issueLocation.some((key) => !issue[key] && other[key]);
+}
+
 export function composerIssues(
 	localErrors: string[],
 	validationIssues: ValidationIssue[],
@@ -140,15 +151,13 @@ export function composerIssues(
 	}
 	return issues.filter(
 		(issue, index) =>
-			issues.findIndex(
-				(candidate) =>
-					candidate.message === issue.message &&
-					candidate.severity === issue.severity &&
-					candidate.accountId === issue.accountId &&
-					candidate.segmentId === issue.segmentId &&
-					candidate.scopeId === issue.scopeId &&
-					candidate.field === issue.field &&
-					candidate.mediaId === issue.mediaId
-			) === index
+			!issues.some(
+				(other, otherIndex) =>
+					otherIndex !== index &&
+					other.message === issue.message &&
+					other.severity === issue.severity &&
+					other.accountId === issue.accountId &&
+					repeatsIssue(issue, other, otherIndex < index)
+			)
 	);
 }

@@ -5,12 +5,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
 
-	let value = $state('');
+	let { value = $bindable('') }: { value?: '' | 'compose' | 'home' } = $props();
 
 	function choose(next: string) {
+		if (next !== 'compose' && next !== 'home') return;
 		value = next;
 		// Writing-first also shows Drafts in the sidebar; the overview choice keeps the defaults.
 		if (next === 'compose') sidebarPreferences.applyWritingFirstDefaults();
+		else sidebarPreferences.setLanding('posts');
 	}
 
 	const options = $derived([
@@ -29,7 +31,7 @@
 
 <fieldset class="space-y-2">
 	<legend class="text-sm font-medium">{m.onboarding_work_style_heading()}</legend>
-	<RadioGroup.Root name="work_style" class="grid gap-2" onValueChange={choose}>
+	<RadioGroup.Root name="work_style" {value} class="grid gap-2" onValueChange={choose}>
 		{#each options as option (option.value)}
 			<label
 				class={[

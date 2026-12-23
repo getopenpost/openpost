@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/openpost/backend/internal/textutil"
@@ -164,32 +165,36 @@ func publicationCreateCommand(
 	result BuildResult,
 	buildID string,
 ) publicationservice.CreateCommand {
-	canonicalID := "builder-source"
-	canonical := publicationservice.PublicationSegmentInput{
-		ID: canonicalID, Body: result.CanonicalText,
+	sharedMedia, sameMedia := sharedBuildMedia(request.Assets, result.Destinations)
+	canonical := []publicationservice.PublicationSegmentInput{{ID: "builder-source", Body: result.CanonicalText, Media: sharedMedia}}
+	if thread := sharedSegments(result.Destinations); len(thread) > 1 && thread[0].Body == result.CanonicalText {
+		for index, part := range thread[1:] {
+			canonical = append(canonical, publicationservice.PublicationSegmentInput{ID: fmt.Sprintf("builder-source-%d", index+2), Body: part.Body})
+		}
 	}
 	renditions := make([]publicationservice.RenditionInput, 0, len(result.Destinations))
 	for _, destination := range result.Destinations {
 		destinationMedia := buildMediaForPlan(request.Assets, destination.Media)
 		segments := make([]publicationservice.RenditionSegmentInput, 0, len(destination.Segments))
 		for index, segment := range destination.Segments {
-			body := segment.Body
-			title := segment.Title
-			description := segment.Description
-			inheritMedia := false
-			segmentMedia := []publicationservice.PublicationMediaInput(nil)
-			if index == 0 {
-				segmentMedia = destinationMedia
-			}
-			segments = append(segments, publicationservice.RenditionSegmentInput{
-				PublicationSegmentID: canonicalID,
-				BodyOverride:         &body,
-				TitleOverride:        optionalTextOverride(title),
-				DescriptionOverride:  optionalTextOverride(description),
+			source := canonical[min(index, len(canonical)-1)]
+			inheritMedia := sameMedia && index < len(canonical)
+			input := publicationservice.RenditionSegmentInput{
+				PublicationSegmentID: source.ID,
+				TitleOverride:        optionalTextOverride(segment.Title),
+				DescriptionOverride:  optionalTextOverride(segment.Description),
 				MediaInherited:       &inheritMedia,
-				Media:                segmentMedia,
 				Settings:             buildSegmentSettings(destination.Media, index),
-			})
+			}
+			if index == 0 && !sameMedia {
+				input.Media = destinationMedia
+			}
+			// An account that publishes the shared words keeps following the
+			// post, so later edits reach it.
+			if len(destination.Segments) != len(canonical) || segment.Body != source.Body {
+				input.BodyOverride = &destination.Segments[index].Body
+			}
+			segments = append(segments, input)
 		}
 		body, title, description := "", "", ""
 		if len(destination.Segments) > 0 {
@@ -201,7 +206,7 @@ func publicationCreateCommand(
 			SocialAccountID: destination.AccountID,
 			Profile:         contentProfileForOutput(destination.Platform, destination.OutputProfile),
 			OutputProfile:   destination.OutputProfile,
-			FormatLocked:    new(true),
+			FormatLocked:    new(formatChosen(request.Input.Destinations, destination)),
 			Body:            body,
 			Title:           title,
 			Description:     description,
@@ -229,7 +234,7 @@ func publicationCreateCommand(
 	}
 	command := publicationservice.CreateCommand{
 		WorkspaceID:    workspaceID,
-		Title:          textutil.FirstNonEmpty(result.Direction.Thesis, firstBuilderLine(result.CanonicalText), "Built publication"),
+		Title:          textutil.FirstNonEmpty(firstBuilderLine(result.CanonicalText), result.Direction.Thesis, "Built publication"),
 		Intent:         models.PublishingIntentPost,
 		CreationPreset: models.PublishingIntentPost,
 		SocialSetID:    request.SocialSetID,
@@ -238,10 +243,38 @@ func publicationCreateCommand(
 		Goal:           result.Direction.Outcome,
 		Audience:       result.Direction.Audience,
 		Metadata:       metadata,
-		Segments:       []publicationservice.PublicationSegmentInput{canonical},
+		Segments:       canonical,
 		Renditions:     renditions,
 	}
 	return command
+}
+
+// sharedBuildMedia returns the attachments every destination publishes, and
+// whether they all publish the same ones.
+func sharedBuildMedia(assets []BuildAsset, destinations []DestinationPlan) ([]publicationservice.PublicationMediaInput, bool) {
+	var shared []publicationservice.PublicationMediaInput
+	for index, destination := range destinations {
+		media := buildMediaForPlan(assets, destination.Media)
+		if index == 0 {
+			shared = media
+			continue
+		}
+		if !slices.EqualFunc(shared, media, func(left, right publicationservice.PublicationMediaInput) bool { return left.MediaID == right.MediaID }) {
+			return nil, false
+		}
+	}
+	return shared, true
+}
+
+// formatChosen says whether the format was a decision to keep. A plain post
+// keeps following its content, so adding a video later can change the format.
+func formatChosen(destinations []Destination, plan DestinationPlan) bool {
+	if len(plan.Segments) > 1 || MediaRequirement(plan.Media) != nil {
+		return true
+	}
+	return slices.ContainsFunc(destinations, func(destination Destination) bool {
+		return destination.AccountID == plan.AccountID && len(destination.AllowedOutputProfiles) == 1
+	})
 }
 
 func buildSegmentSettings(plan MediaPlan, index int) map[string]any {

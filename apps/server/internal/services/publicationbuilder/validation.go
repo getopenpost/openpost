@@ -224,11 +224,7 @@ func validateDirector(
 	return nil
 }
 
-//nolint:gocyclo // Destination output combines provider limits, evidence checks, and media rules.
 func validateDestinationPlan(plan DestinationPlan, destination Destination, policy platformPolicy, sources sourceReferenceCatalog) error {
-	if plan.AccountID != destination.AccountID {
-		return fmt.Errorf("adapter selected unknown account %q", plan.AccountID)
-	}
 	if !slices.Contains(policy.Objectives, plan.Objective) {
 		return fmt.Errorf("adapter selected unsupported %s objective %q", policy.Platform, plan.Objective)
 	}
@@ -237,6 +233,17 @@ func validateDestinationPlan(plan DestinationPlan, destination Destination, poli
 	}
 	if strings.TrimSpace(plan.Preview) == "" || utf8.RuneCountInString(plan.Preview) > maxPreviewCharacters {
 		return errors.New("adapter preview is missing or too long")
+	}
+	return validateDestinationContent(plan, destination, sources)
+}
+
+// validateDestinationContent checks what would really be published: the format,
+// the words within the network's limits, and the attachment.
+//
+//nolint:gocyclo // Destination output combines provider limits, evidence checks, and media rules.
+func validateDestinationContent(plan DestinationPlan, destination Destination, sources sourceReferenceCatalog) error {
+	if plan.AccountID != destination.AccountID {
+		return fmt.Errorf("adapter selected unknown account %q", plan.AccountID)
 	}
 	profile, ok := allowedOutputProfile(destination, plan.OutputProfile)
 	if !ok {

@@ -248,13 +248,13 @@ func (a workflowActions) build(ctx context.Context, input workflows.EffectReques
 	if a.builds == nil || a.builds.application == nil {
 		return workflows.EffectResult{}, errors.New("configure an AI provider before using Build draft")
 	}
-	key := "workflow:" + input.RunID + ":" + input.StepID
+	key := publicationbuilder.WorkflowBuildKey(input.RunID, input.StepID)
 	build, found, err := a.builds.application.FindByKey(ctx, input.Authority.WorkspaceID, input.Authority.UserID, key)
 	if err != nil {
 		return workflows.EffectResult{}, err
 	}
 	if !found {
-		body := CreatePublicationBuildBody{WorkspaceID: input.Authority.WorkspaceID, Idea: workflowText(input.Inputs, "text"), AccountIDs: workflowAccounts(input.Inputs), SocialSetID: workflowText(input.Inputs, "social_set_id"), Direction: publicationbuilder.DirectionInput{Instructions: strings.TrimSpace(workflowText(input.Inputs, "instructions"))}}
+		body := CreatePublicationBuildBody{WorkspaceID: input.Authority.WorkspaceID, Idea: publicationbuilder.FitIdea(workflowText(input.Inputs, "text")), AccountIDs: workflowAccounts(input.Inputs), SocialSetID: workflowText(input.Inputs, "social_set_id"), Direction: publicationbuilder.DirectionInput{Instructions: strings.TrimSpace(workflowText(input.Inputs, "instructions"))}}
 		destinations, err := a.builds.preparePublicationBuildDestinations(ctx, body.WorkspaceID, body)
 		if err != nil {
 			return workflows.EffectResult{}, err

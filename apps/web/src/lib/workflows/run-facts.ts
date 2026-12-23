@@ -1,5 +1,6 @@
 import type { components } from '#lib/api/types.js';
 import { getLocaleTag } from '#lib/i18n.ts';
+import { formatClockTime } from '#lib/relative-time.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { findStep } from './catalog';
 import type { Run, Step } from './api';
@@ -44,6 +45,19 @@ export function runResult(run: Pick<RunSummary, 'definition' | 'steps'>): string
 	)
 		return m.workflows_result_replied();
 	return m.common_completed();
+}
+
+/** The clock time today, with its date on any other day. */
+export function formatStepTime(value: string | null | undefined): string {
+	const date = new Date(value ?? '');
+	if (Number.isNaN(date.getTime())) return '';
+	if (date.toDateString() === new Date().toDateString()) return formatClockTime(date);
+	return new Intl.DateTimeFormat(getLocaleTag(), {
+		month: 'short',
+		day: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit'
+	}).format(date);
 }
 
 /** How long a step took, or nothing when the run did not record it. */

@@ -13,7 +13,6 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import {
 		accountDays,
@@ -41,6 +40,7 @@
 	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { ideate } from '#lib/post-builder/ideate.svelte.ts';
 	import { analyticsQueryAPI } from '#lib/query/analytics.ts';
 	import {
 		captureQueryMutationSession,
@@ -54,8 +54,6 @@
 	import { referenceSaver } from '#lib/scratchpad/client.ts';
 	import { postReference } from '#lib/scratchpad/save-reference.ts';
 	import { auth } from '#lib/stores/auth.ts';
-	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
-	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
@@ -504,9 +502,17 @@
 				});
 			}
 			if (currentWorkspaceID !== requestedWorkspaceID) return;
-			ui.setRepurposeHandoff(response.data);
-			sidebarPreferences.requestComposer();
-			await goto(resolve('/'));
+			// Nothing is saved until the person picks one of the posts it writes.
+			ideate.show({
+				workspaceId: requestedWorkspaceID,
+				contextKey: `repurpose:${reference.rendition_id || key}`,
+				input: {
+					workspace_id: requestedWorkspaceID,
+					idea: response.data.source_text.trim(),
+					account_ids: response.data.destination_account_ids ?? [],
+					direction: { tone_adjustment: m.analytics_repurpose_direction() }
+				}
+			});
 		} catch (cause) {
 			if (currentWorkspaceID !== requestedWorkspaceID) return;
 			toastTone = 'error';

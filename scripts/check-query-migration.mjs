@@ -98,12 +98,6 @@ const imperativeReadAllowlist = [
   },
   {
     file: "apps/web/src/lib/post-builder/client.ts",
-    endpoint: "/publication-builds/angles/{id}",
-    count: 1,
-    reason: "bounded planning-run poll with caller-owned cancellation",
-  },
-  {
-    file: "apps/web/src/lib/post-builder/client.ts",
     endpoint: "/publication-opportunities/discover/{id}",
     count: 1,
     reason: "bounded planning-run poll with caller-owned cancellation",

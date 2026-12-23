@@ -488,7 +488,8 @@ class GroupToneTranscode {
 					tracker ??= new ReferencePictures<number>(sps);
 				}
 				const header = parseSliceHeader(start, sps, pps);
-				if (!header) throw new StreamJoinError('The stream has slices other than plain I and P.');
+				if (!header || header.type === 1)
+					throw new StreamJoinError('The stream has slices other than plain I and P.');
 				if (slices.length === 0) {
 					if (header.firstMb !== 0) throw new StreamJoinError('A picture is incomplete.');
 					if ((header.nalType === 5) !== (index === 0))

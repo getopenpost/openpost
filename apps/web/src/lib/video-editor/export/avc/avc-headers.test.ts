@@ -13,6 +13,8 @@ import {
 } from './bits.ts';
 import {
 	buildAvcC,
+	levelForDpb,
+	maxDpbFrames,
 	parseAvcC,
 	parsePps,
 	parseSps,
@@ -21,8 +23,10 @@ import {
 	writePps,
 	writeSps
 } from './parameter-sets.ts';
+import { P_SKIP, PictureSyntax } from './picture.ts';
 import { parseSliceHeader, writeSliceHeader, type ParsedSliceHeader } from './slice-header.ts';
-import { createJoinState, StreamJoiner } from './stream-joiner.ts';
+import { writeSliceData } from './slice-writer.ts';
+import { createJoinState, encodeAllSkipCabac, StreamJoiner } from './stream-joiner.ts';
 import type { SliceHeader } from './stream-types.ts';
 
 const hex = (text: string): Uint8Array =>
@@ -174,14 +178,12 @@ describe('parameter sets', () => {
 		['interlaced', '67640015ace4113f2e0220000003002000000643e28549', '68fb83cb22c0'],
 		['samples are not 8 bit', '676e000aa6cb208f6022000003000200000300641e244c90', HIGH_PPS],
 		['chroma is not 4:2:0', '67f4000a9196411ec044000003000400000300c83c489920', '68eb83c44844'],
-		['reordered frames', '6764000aacd9447b011000000300100000030320f1225960', '68eba3cb22c0'],
-		['scaling matrices', '6764000aacb208f60220000003002000000641e244c9', '68eb83cb3002c0'],
-		['weighted prediction', '6764000aacb208f60220000003002000000641e244c9', '68ebc3cb22c0']
+		['scaling matrices', '6764000aacb208f60220000003002000000641e244c9', '68eb83cb3002c0']
 	])('refuses %s', (reason, sps, pps) => {
 		expect(unsupportedStream(parseSps(hex(sps)), parsePps(hex(pps)))).toBe(reason);
 	});
 
-	it('allows joining but not editing for CAVLC and constrained intra', () => {
+	it('allows joining but not editing for CAVLC, constrained intra, B-frames and weighted prediction', () => {
 		const sps = parseSps(cavlc.sps);
 		expect(unsupportedStream(sps, parsePps(cavlc.pps))).toBeNull();
 		expect(unsupportedEdit(sps, parsePps(cavlc.pps))).toBe('CAVLC entropy coding');
@@ -189,7 +191,22 @@ describe('parameter sets', () => {
 		expect(unsupportedEdit(high, parsePps(hex('68eb83cba2c0')))).toBe(
 			'constrained intra prediction'
 		);
+		const reorderedSps = parseSps(hex('6764000aacd9447b011000000300100000030320f1225960'));
+		const reorderedPps = parsePps(hex('68eba3cb22c0'));
+		expect(unsupportedStream(reorderedSps, reorderedPps)).toBeNull();
+		expect(unsupportedEdit(reorderedSps, reorderedPps)).toBe('reordered frames');
+		const weightedPps = parsePps(hex('68ebc3cb22c0'));
+		expect(unsupportedStream(high, weightedPps)).toBeNull();
+		expect(unsupportedEdit(high, weightedPps)).toBe('weighted prediction');
 		expect(unsupportedEdit(parseSps(cabac.sps), parsePps(cabac.pps))).toBeNull();
+	});
+
+	it('computes DPB frame limits and bumps level when needed', () => {
+		// 1080p is 120 x 68 = 8160 macroblocks: level 4.0 holds 4 DPB frames, level 5.0 holds 13.
+		expect(maxDpbFrames(40, 100, 0, 8160)).toBe(4);
+		expect(levelForDpb(40, 8160, 4)).toBe(40);
+		expect(levelForDpb(40, 8160, 5)).toBe(50);
+		expect(levelForDpb(40, 8160, 14)).toBe(51);
 	});
 });
 
@@ -299,10 +316,61 @@ describe('slice headers', () => {
 		expect(parseSliceHeader(writer.bytes(), sps, pps)).toEqual({ ...header, dataBit });
 	});
 
-	it('returns null for a B slice', () => {
-		// first_mb 0, slice_type 6 (B), then anything.
+	it('writes back B slice headers with direct prediction, L1 modifications and explicit weights', () => {
+		const sps = { ...parseSps(cabac.sps), pocType: 0, log2MaxPocLsb: 6, maxReorderFrames: 2 };
+		const pps = {
+			...parsePps(cabac.pps),
+			numRefIdxDefault: 3,
+			numRefIdxL1Default: 2,
+			weightedBipredIdc: 1
+		};
+		const header: ParsedSliceHeader = {
+			nalType: 1,
+			nalRefIdc: 1,
+			firstMb: 0,
+			type: 1,
+			wholePicture: false,
+			ppsId: 0,
+			frameNum: 4,
+			idrPicId: 0,
+			pocLsb: 12,
+			deltaPocBottom: 0,
+			deltaPoc0: 0,
+			deltaPoc1: 0,
+			redundantPicCnt: 0,
+			directSpatialMvPred: false,
+			numRefIdx: 2,
+			numRefIdxL1: 2,
+			numRefIdxCoded: true,
+			refListModifications: [[0, 2]],
+			refListModificationsL1: [[1, 0]],
+			predWeightTable: {
+				lumaLog2WeightDenom: 5,
+				chromaLog2WeightDenom: 4,
+				l0: [{ luma: [24, -3], chroma: [16, 1, 12, -2] }, {}],
+				l1: [{}, { luma: [8, 2] }]
+			},
+			noOutputOfPriorPics: false,
+			longTermReference: false,
+			marking: [[1, 1, 0]],
+			cabacInitIdc: 1,
+			qp: 28,
+			disableDeblocking: 0,
+			alphaOffset: 0,
+			betaOffset: 0,
+			dataBit: 0
+		};
+		const writer = new BitWriter();
+		writeSliceHeader(writer, header, sps, pps);
+		const dataBit = writer.position;
+		writer.alignOne();
+		expect(parseSliceHeader(writer.bytes(), sps, pps)).toEqual({ ...header, dataBit });
+	});
+
+	it('returns null for an SP or SI slice', () => {
+		// first_mb 0 (1), slice_type 3 SP (00100) -> 10010000 = 0x90.
 		expect(
-			parseSliceHeader(hex('419f000000'), parseSps(cabac.sps), parsePps(cabac.pps))
+			parseSliceHeader(hex('4190000000'), parseSps(cabac.sps), parsePps(cabac.pps))
 		).toBeNull();
 	});
 });
@@ -488,18 +556,115 @@ describe('StreamJoiner', () => {
 		expect(() => joiner.rewritePacket(joinNals(cavlc.packets[1]!), 1, state)).toThrow(
 			'does not start with an IDR'
 		);
-		// The other input asks for a second reference picture, which this one would have to clear.
-		const header = parseSliceHeader(
-			unescapeNal(cabac.packets[1]![0]!),
-			parseSps(cabac.sps),
-			parsePps(cabac.pps)
+		// CAVLC with a smaller DPB cannot insert synthetic MMCO 1, so manual marking is refused.
+		const cavlcSmall = withHeaders({ maxRefFrames: 1 }, {});
+		const cavlcBig = withHeaders({ maxRefFrames: 3 }, {});
+		const cavlcJoiner = join(cavlcSmall.avcC, cavlcBig.avcC);
+		const cavlcState = createJoinState();
+		cavlcJoiner.rewritePacket(joinNals(cavlcSmall.packets[0]!), 0, cavlcState);
+		const smallHeader = parseSliceHeader(
+			unescapeNal(cavlcSmall.packets[1]![0]!),
+			parseSps(cavlcSmall.sps),
+			parsePps(cavlcSmall.pps)
 		)!;
+		const manualWriter = new BitWriter();
+		writeSliceHeader(
+			manualWriter,
+			{ ...smallHeader, marking: [[1, 0, 0]] },
+			parseSps(cavlcSmall.sps),
+			parsePps(cavlcSmall.pps)
+		);
+		manualWriter.rbspTrailing();
 		expect(() =>
-			joiner.startPicture(0, { ...state }).startSlice({ ...header, marking: [[1, 0, 0]] })
+			cavlcJoiner.rewritePacket(joinNals([escapeNal(manualWriter.bytes())]), 0, { ...cavlcState })
 		).toThrow('reference pictures by hand');
+
+		// CABAC with a smaller DPB emits synthetic MMCO 1 when its source sliding window drops a ref.
+		const cabacP1 = joiner.rewritePacket(joinNals(cabac.packets[1]!), 0, { ...state });
+		expect(readSlices(cabacP1, joiner.description)[0]!.header.marking).toEqual([[1, 0, 0]]);
+
 		const otherPps = writePps({ ...parsePps(cabac.pps), initQp: 30 });
 		expect(() =>
 			joiner.rewritePacket(joinNals([otherPps, ...cabac.packets[1]!]), 0, state)
 		).toThrow('changes its settings');
+	});
+
+	it('preserves B-frame SPS limits, bumps level for DPB, and matches WASM all-skip CABAC', () => {
+		const baseSps = parseSps(cabac.sps);
+		const basePps = parsePps(cabac.pps);
+		const bSps = {
+			...baseSps,
+			mbWidth: 120,
+			mbHeight: 68,
+			levelIdc: 40,
+			pocType: 0,
+			log2MaxPocLsb: 6,
+			maxRefFrames: 5,
+			maxReorderFrames: 2,
+			maxDecFrameBuffering: 5
+		};
+		const bPps = { ...basePps, numRefIdxDefault: 3, numRefIdxL1Default: 2, weightedBipredIdc: 2 };
+		const encSps = {
+			...baseSps,
+			mbWidth: 120,
+			mbHeight: 68,
+			levelIdc: 40,
+			pocType: 2,
+			maxRefFrames: 1,
+			maxReorderFrames: 0,
+			maxDecFrameBuffering: 1
+		};
+		const joiner = new StreamJoiner([
+			buildAvcC(writeSps(encSps), [writePps(basePps)]),
+			buildAvcC(writeSps(bSps), [writePps(bPps)])
+		]);
+		expect(joiner.sps).toMatchObject({
+			levelIdc: 50,
+			pocType: 0,
+			maxRefFrames: 5,
+			maxReorderFrames: 2,
+			maxDecFrameBuffering: 5
+		});
+		expect(joiner.inputs[1]!.pps.get(0)!.output).toMatchObject({
+			numRefIdxDefault: 3,
+			numRefIdxL1Default: 2,
+			weightedBipredIdc: 2
+		});
+
+		// Verify pure-TS CABAC all-skip encoder is bit-identical to the WASM kernel.
+		const picture = new PictureSyntax(8, 6, 0);
+		for (const qp of [18, 26, 38]) {
+			picture.reset();
+			picture.kind.fill(P_SKIP);
+			picture.slice.fill(0);
+			picture.qp.fill(qp);
+			const header: SliceHeader = {
+				nalType: 1,
+				nalRefIdc: 0,
+				firstMb: 0,
+				type: 0,
+				ppsId: 0,
+				frameNum: 1,
+				idrPicId: 0,
+				pocLsb: 2,
+				deltaPocBottom: 0,
+				deltaPoc0: 0,
+				deltaPoc1: 0,
+				redundantPicCnt: 0,
+				numRefIdx: 1,
+				refListModifications: [],
+				noOutputOfPriorPics: false,
+				longTermReference: false,
+				cabacInitIdc: 0,
+				qp,
+				disableDeblocking: 1,
+				alphaOffset: 0,
+				betaOffset: 0,
+				dataBit: 0
+			};
+			const wasmBytes = writeSliceData(picture, header, baseSps, basePps, 0, 0, 48).slice();
+			expect(encodeAllSkipCabac(48, qp)).toEqual(wasmBytes);
+		}
+		picture.release();
 	});
 });

@@ -48,6 +48,61 @@ const SAMPLE_ASPECTS: ReadonlyArray<readonly [number, number]> = [
 ];
 const EXTENDED_SAR = 255;
 
+/** Table A-1 MaxDpbMbs by level_idc (level 1.0..6.2). */
+const LEVEL_DPB_MBS: ReadonlyArray<readonly [levelIdc: number, maxDpbMbs: number]> = [
+	[10, 396],
+	[11, 900],
+	[12, 2376],
+	[13, 2376],
+	[20, 2376],
+	[21, 4752],
+	[22, 8100],
+	[30, 8100],
+	[31, 18000],
+	[32, 20480],
+	[40, 32768],
+	[41, 32768],
+	[42, 34816],
+	[50, 110400],
+	[51, 184320],
+	[52, 184320],
+	[60, 696320],
+	[61, 696320],
+	[62, 696320]
+];
+
+/** Maximum decoded picture buffer capacity in frames for a level and picture size (Annex A). */
+export function maxDpbFrames(
+	levelIdc: number,
+	profileIdc: number,
+	constraintFlags: number,
+	mbCount: number
+): number {
+	let mbs = 696320;
+	// Level 1b is level_idc 9 in High profiles or level_idc 11 with constraint_set3_flag below High.
+	if (levelIdc === 9 || (levelIdc === 11 && profileIdc < 100 && (constraintFlags & 0x10) !== 0)) {
+		mbs = 396;
+	} else {
+		for (const [level, limit] of LEVEL_DPB_MBS) {
+			if (level >= levelIdc) {
+				mbs = limit;
+				break;
+			}
+		}
+	}
+	return Math.min(16, Math.floor(mbs / Math.max(1, mbCount)));
+}
+
+/** Lowest level at or above `minLevel` whose DPB fits `frames` pictures, or null if none fits. */
+export function levelForDpb(minLevel: number, mbCount: number, frames: number): number | null {
+	for (const [level, mbs] of LEVEL_DPB_MBS) {
+		if (level >= minLevel && Math.min(16, Math.floor(mbs / Math.max(1, mbCount))) >= frames) {
+			return level;
+		}
+	}
+	return null;
+}
+
 /** Parse one SPS NAL unit, header byte included. Throws on damaged data. */
 export function parseSps(nal: Uint8Array): ParsedSps {
 	const reader = new BitReader(unescapeNal(nal), 8);
@@ -179,7 +234,7 @@ function parseVui(reader: BitReader, sps: ParsedSps): void {
 		reader.flag(); // motion_vectors_over_pic_boundaries_flag
 		for (let i = 0; i < 4; i++) reader.ue(); // size and vector limits
 		sps.maxReorderFrames = reader.ue();
-		reader.ue(); // max_dec_frame_buffering
+		sps.maxDecFrameBuffering = reader.ue();
 	}
 }
 
@@ -203,6 +258,7 @@ export function parsePps(nal: Uint8Array): ParsedPps {
 		cabac: reader.flag(),
 		picOrderPresent: reader.flag(),
 		numRefIdxDefault: 1,
+		numRefIdxL1Default: 1,
 		weightedPred: false,
 		weightedBipredIdc: 0,
 		initQp: 26,
@@ -219,9 +275,10 @@ export function parsePps(nal: Uint8Array): ParsedPps {
 		return pps;
 	}
 	pps.numRefIdxDefault = 1 + reader.ue();
-	reader.ue(); // list 1 size
+	pps.numRefIdxL1Default = 1 + reader.ue();
 	pps.weightedPred = reader.flag();
 	pps.weightedBipredIdc = reader.u(2);
+	if (pps.weightedBipredIdc > 2) pps.unsupported = `weighted biprediction ${pps.weightedBipredIdc}`;
 	pps.initQp = 26 + reader.se();
 	reader.se(); // pic_init_qs
 	pps.chromaQpOffset = reader.se();
@@ -270,7 +327,7 @@ export function writeSps(sps: ParsedSps): Uint8Array {
 	writer.flag(cropped);
 	if (cropped) for (const samples of [left, right, top, bottom]) writer.ue(samples / 2);
 
-	const { sampleAspect, colour, maxReorderFrames } = sps;
+	const { sampleAspect, colour, maxReorderFrames, maxDecFrameBuffering } = sps;
 	const hasVui = !!sampleAspect || !!colour || maxReorderFrames !== undefined;
 	writer.flag(hasVui);
 	if (hasVui) {
@@ -305,14 +362,14 @@ export function writeSps(sps: ParsedSps): Uint8Array {
 			writer.ue(15); // the widest vector range
 			writer.ue(15);
 			writer.ue(maxReorderFrames);
-			writer.ue(Math.max(sps.maxRefFrames, maxReorderFrames));
+			writer.ue(maxDecFrameBuffering ?? Math.max(sps.maxRefFrames, maxReorderFrames));
 		}
 	}
 	writer.rbspTrailing();
 	return escapeNal(writer.bytes()).slice();
 }
 
-/** Write a PPS NAL unit. Parts that only B slices use get neutral values. */
+/** Write a PPS NAL unit. */
 export function writePps(pps: PictureParameters): Uint8Array {
 	const writer = new BitWriter(32);
 	writer.u(8, 0x68);
@@ -322,7 +379,7 @@ export function writePps(pps: PictureParameters): Uint8Array {
 	writer.flag(pps.picOrderPresent);
 	writer.ue(0); // one slice group
 	writer.ue(pps.numRefIdxDefault - 1);
-	writer.ue(0); // list 1 size
+	writer.ue(pps.numRefIdxL1Default - 1);
 	writer.flag(pps.weightedPred);
 	writer.u(2, pps.weightedBipredIdc);
 	writer.se(pps.initQp - 26);
@@ -385,11 +442,11 @@ export function codecString(sps: Uint8Array): string {
 export function unsupportedStream(sps: ParsedSps, pps: ParsedPps): string | null {
 	if (sps.unsupported) return sps.unsupported;
 	if (pps.unsupported) return pps.unsupported;
+	if (sps.log2MaxFrameNum > 16 || sps.log2MaxPocLsb > 16) return 'out-of-range counters';
+	if (sps.maxRefFrames > 16) return 'more than 16 reference frames';
 	if (sps.pocType > 2) return `picture order type ${sps.pocType}`;
-	if (sps.maxReorderFrames) return 'reordered frames';
 	// Type 1 order needs tables we do not keep, so only a promise in the VUI can be trusted.
-	if (sps.pocType === 1 && sps.maxReorderFrames === undefined) return 'picture order type 1';
-	if (pps.weightedPred) return 'weighted prediction';
+	if (sps.pocType === 1 && sps.maxReorderFrames !== 0) return 'picture order type 1';
 	if (pps.redundantPicCnt) return 'redundant pictures';
 	return null;
 }
@@ -398,6 +455,8 @@ export function unsupportedStream(sps: ParsedSps, pps: ParsedPps): string | null
 export function unsupportedEdit(sps: ParsedSps, pps: ParsedPps): string | null {
 	const refusal = unsupportedStream(sps, pps);
 	if (refusal) return refusal;
+	if (sps.maxReorderFrames) return 'reordered frames';
+	if (pps.weightedPred) return 'weighted prediction';
 	if (!pps.cabac) return 'CAVLC entropy coding';
 	// Turning an inter macroblock into an intra one would change how its neighbours predict.
 	if (pps.constrainedIntraPred) return 'constrained intra prediction';

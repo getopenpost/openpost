@@ -7939,7 +7939,7 @@
 	"notifications_queue_runway_range": "Enter a number of days from 1 to 30.",
 	"settings_schedule_update_failed": "The posting schedule could not be updated.",
 	"app_branding_name_required": "Enter an app name.",
-	"notifications_email_unavailable": "Email delivery is not set up on this server, so email choices are off.",
+	"notifications_email_unavailable": "This server cannot send email yet, so notifications stay in the app.",
 	"settings_invite_failed": "The invitation could not be sent.",
 	"settings_member_update_failed": "This member's access could not be changed.",
 	"settings_member_remove_failed": "This member could not be removed.",

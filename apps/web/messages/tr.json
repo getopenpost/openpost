@@ -4014,7 +4014,6 @@
 	"media_lifecycle_temporary": "Geçici",
 	"common_trash": "Çöp",
 	"media_lifecycle_navigation": "Medya yaşam döngüsü",
-	"media_lifecycle_temporary_body": "Gönderiye özel medya, onu kullanan son gönderi başarıyla yayımlandıktan ya da 14 gün kullanılmadıktan sonra Çöp kutusuna taşınır.",
 	"media_lifecycle_trash_body": "Silinen medya kalıcı olarak kaldırılmadan önce yedi gün burada kalır.",
 	"media_trash_restored": "Medya geri yüklendi.",
 	"media_trash_restore_failed": "Bu medya geri yüklenemedi.",

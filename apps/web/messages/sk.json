@@ -2253,7 +2253,6 @@
 	"media_lifecycle_temporary": "Dočasné",
 	"common_trash": "Kôš",
 	"media_lifecycle_navigation": "Životný cyklus médií",
-	"media_lifecycle_temporary_body": "Médiá patriace k príspevkom sa presunú do koša po úspešnom zverejnení posledného príspevku, ktorý ich používa, alebo po 14 dňoch bez použitia.",
 	"media_lifecycle_trash_body": "Odstránené médiá tu zostanú sedem dní a potom sa natrvalo odstránia.",
 	"common_restore": "Obnoviť",
 	"media_trash_restored": "Médium bolo obnovené.",

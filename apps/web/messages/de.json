@@ -4009,7 +4009,6 @@
 	"media_lifecycle_temporary": "Temporär",
 	"common_trash": "Papierkorb",
 	"media_lifecycle_navigation": "Medien­lebens­zyklus",
-	"media_lifecycle_temporary_body": "Beitrags­spezifische Medien wandern in den Papierkorb, nachdem der letzte sie nutzende Beitrag erfolgreich veröffentlicht oder 14 Tage nicht genutzt wurde.",
 	"media_lifecycle_trash_body": "Gelöschte Medien bleiben hier sieben Tage, bevor sie dauerhaft entfernt werden.",
 	"media_trash_restored": "Medium wieder­hergestellt.",
 	"media_trash_restore_failed": "Dieses Medium konnte nicht wieder­hergestellt werden.",

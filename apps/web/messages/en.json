@@ -4440,7 +4440,7 @@
 	"media_lifecycle_temporary": "Temporary",
 	"common_trash": "Trash",
 	"media_lifecycle_navigation": "Media lifecycle",
-	"media_lifecycle_temporary_body": "Files move to Trash after 14 days without use or once the last post using them publishes successfully.",
+	"media_lifecycle_temporary_body": "Files move to Trash after 14 days without use, and videos once their last post is out. Pictures stay while a post shows them.",
 	"media_lifecycle_trash_body": "Files in Trash are permanently deleted after 7 days.",
 	"media_trash_restored": "Media restored.",
 	"media_trash_restore_failed": "Could not restore this media.",

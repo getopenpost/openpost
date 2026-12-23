@@ -4014,7 +4014,6 @@
 	"media_lifecycle_temporary": "一時",
 	"common_trash": "ゴミ箱",
 	"media_lifecycle_navigation": "メディアのライフサイクル",
-	"media_lifecycle_temporary_body": "投稿専用のメディアは、最後に使用した投稿が正常に公開されるか、14日間未使用の後にゴミ箱へ移動します。",
 	"media_lifecycle_trash_body": "削除したメディアは7日間ここに残り、その後完全に削除されます。",
 	"media_trash_restored": "メディアを復元しました。",
 	"media_trash_restore_failed": "このメディアを復元できませんでした。",

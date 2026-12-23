@@ -62,6 +62,7 @@ type protectionSnapshot struct {
 	referenced map[string]struct{}
 	originals  map[string]struct{}
 	organized  map[string]struct{}
+	shown      map[string]struct{}
 	legacyJSON []jsonReferenceRow
 }
 
@@ -297,7 +298,7 @@ func trashTemporaryMedia(
 		if item.RetentionClass != RetentionTemporary || item.IsFavorite || !item.TrashedAt.IsZero() {
 			continue
 		}
-		if snapshot.isOrganized(item.ID) || snapshot.isReferenced(item.ID) {
+		if snapshot.isOrganized(item.ID) || snapshot.isReferenced(item.ID) || snapshot.isShown(item.ID) {
 			continue
 		}
 		eligible = append(eligible, item.ID)
@@ -614,7 +615,8 @@ func shouldTrashLifecycleMedia(item models.MediaAttachment, snapshot *protection
 	return item.TrashedAt.IsZero() &&
 		item.RetentionClass == RetentionTemporary &&
 		!snapshot.isOrganized(item.ID) &&
-		!snapshot.isReferenced(item.ID)
+		!snapshot.isReferenced(item.ID) &&
+		!snapshot.isShown(item.ID)
 }
 
 func loadMediaForUpdate(ctx context.Context, tx bun.Tx, workspaceID string, ids []string) ([]models.MediaAttachment, error) {
@@ -639,6 +641,7 @@ func loadProtectionSnapshot(ctx context.Context, tx bun.Tx, workspaceID string, 
 		referenced: make(map[string]struct{}, len(candidateIDs)),
 		originals:  make(map[string]struct{}, len(candidateIDs)),
 		organized:  make(map[string]struct{}, len(candidateIDs)),
+		shown:      make(map[string]struct{}, len(candidateIDs)),
 	}
 	if len(candidateIDs) == 0 {
 		return snapshot, nil
@@ -796,6 +799,16 @@ func (snapshot *protectionSnapshot) loadNormalized(
 			JOIN media_owners publication ON publication.id = delivery.publication_id
 			JOIN candidate_media candidate ON candidate.media_id = relation.related_media_id
 			WHERE publication.workspace_id = (SELECT workspace_id FROM batch_scope) AND publication.protected
+			UNION
+			SELECT 'shown', media.id
+			FROM media_attachments media
+			JOIN candidate_media candidate ON candidate.media_id = media.id
+			WHERE media.mime_type LIKE 'image/%%' AND (
+				EXISTS (SELECT 1 FROM publication_assets link WHERE link.media_id = media.id)
+				OR EXISTS (SELECT 1 FROM publication_segment_media link WHERE link.media_id = media.id)
+				OR EXISTS (SELECT 1 FROM rendition_media link WHERE link.media_id = media.id)
+				OR EXISTS (SELECT 1 FROM rendition_segment_media link WHERE link.media_id = media.id)
+			)
 		) AS protected_media`, values)
 	args := make([]any, 0, len(candidateIDs)+1)
 	for _, id := range candidateIDs {
@@ -812,6 +825,8 @@ func (snapshot *protectionSnapshot) loadNormalized(
 			snapshot.organized[row.MediaID] = struct{}{}
 		case "reference":
 			snapshot.referenced[row.MediaID] = struct{}{}
+		case "shown":
+			snapshot.shown[row.MediaID] = struct{}{}
 		case "original":
 			snapshot.originals[row.MediaID] = struct{}{}
 		default:
@@ -949,6 +964,14 @@ func (snapshot *protectionSnapshot) isUsed(mediaID string) bool {
 func (snapshot *protectionSnapshot) isReferenced(mediaID string) bool {
 	_, original := snapshot.originals[mediaID]
 	return original || snapshot.isUsed(mediaID)
+}
+
+// isShown reports a picture that a post still displays, whatever became of the
+// post. Cleanup keeps it, because Calendar and Posts would lose the picture.
+// A person can still delete it.
+func (snapshot *protectionSnapshot) isShown(mediaID string) bool {
+	_, ok := snapshot.shown[mediaID]
+	return ok
 }
 
 func (snapshot *protectionSnapshot) isOrganized(mediaID string) bool {

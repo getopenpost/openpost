@@ -4016,7 +4016,6 @@
 	"media_lifecycle_temporary": "Temporários",
 	"common_trash": "Lixo",
 	"media_lifecycle_navigation": "Ciclo de vida dos media",
-	"media_lifecycle_temporary_body": "Os media específicos de posts passam para o Lixo após o envio final com êxito ou 14 dias sem uso.",
 	"media_lifecycle_trash_body": "Os media eliminados permanecem aqui durante sete dias antes da remoção permanente.",
 	"media_trash_restored": "Media restaurado.",
 	"media_trash_restore_failed": "Não foi possível restaurar este media.",

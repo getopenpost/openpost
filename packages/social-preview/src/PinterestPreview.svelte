@@ -38,7 +38,7 @@
       <span class="follow">{t().follow}</span>
     </div>
     <div class="comments" aria-hidden="true">
-      <span class="comment-count">0 {t().comments}</span>
+      <span class="comment-count">{t().comments}</span>
       <div class="comment-input">
         <PreviewAvatar identity={model.identity} size={28} />
         <span>{t().addComment}</span>

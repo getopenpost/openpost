@@ -149,6 +149,8 @@ const fullPublicationFixture = `{
 	"audience": "founders",
 	"metadata": {"campaign": "launch"},
 	"status": "draft",
+	"corrects_publication_id": "pub_0",
+	"headline_metric": {"kind": "views", "value": 1200},
 	"revision": 3,
 	"random_delay_minutes": 15,
 	"random_delay_inherited": true,

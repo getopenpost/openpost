@@ -228,7 +228,16 @@ func runReviewOnlySweep(t *testing.T) map[string]sweepResult {
 	issued := time.Now().UTC().Truncate(time.Microsecond)
 	insert(&reviewlinks.Link{ID: sweepReviewLinkID, WorkspaceID: "ws-1", IssuerID: "user-1", MembershipAt: issued, TokenHash: strings.Repeat("b", 64), CreatedAt: issued, ExpiresAt: issued.Add(time.Hour)})
 	unknownToken := strings.Repeat("a", 64)
+	weekCard := map[string]any{
+		"workspace_id": note.WorkspaceID, "shape": "square", "appearance": "light",
+		"labels": map[string]any{
+			"period": "last week", "seen": "views", "sent": "posts sent", "followers": "followers", "streak": "weeks in a row",
+			"answered": "replies", "versus": "on the week before", "days": []string{"M", "T", "W", "T", "F", "S", "S"},
+		},
+	}
 	bodies := map[string]any{
+		"preview-week-card":      weekCard,
+		"export-week-card":       weekCard,
 		"open-review-link":       map[string]any{"token": unknownToken},
 		"decide-review-link":     map[string]any{"token": unknownToken, "name": "Client", "decision": "approved", "items": []map[string]any{{"review_id": "review-1", "epoch": 1}}},
 		"revoke-connection-link": map[string]string{"workspace_id": "ws-1", "id": "5cd9b01c-8e95-41d9-b633-6aef9ab3e956"},
@@ -441,6 +450,7 @@ var reviewOnlySweepReachable = map[string]string{
 	"get-me":                              "the caller's own account, sessions or credentials; no workspace content",
 	"get-notification-preferences":        "the caller's own account, sessions or credentials; no workspace content",
 	"get-organization-ownership-transfer": "answers pending:false to anyone outside the organization's owners",
+	"get-post-builder-status":             "instance configuration or a public catalogue; the same for every signed-in user",
 	"get-prompt-categories":               "instance configuration or a public catalogue; the same for every signed-in user",
 	"get-publication-builder-config":      "instance configuration or a public catalogue; the same for every signed-in user",
 	"get-running-version":                 "instance configuration or a public catalogue; the same for every signed-in user",

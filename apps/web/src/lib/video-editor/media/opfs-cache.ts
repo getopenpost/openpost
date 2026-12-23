@@ -19,6 +19,14 @@ export async function getOpfsCacheRoot(kind: string): Promise<FileSystemDirector
 	return directory([kind], true);
 }
 
+export async function getOpfsCacheDirectory(
+	kind: string,
+	key: string,
+	create = false
+): Promise<FileSystemDirectoryHandle | null> {
+	return directory([kind, key], create);
+}
+
 export async function readOpfsBlob(kind: string, key: string, name: string): Promise<Blob | null> {
 	try {
 		const dir = await directory([kind, key], false);

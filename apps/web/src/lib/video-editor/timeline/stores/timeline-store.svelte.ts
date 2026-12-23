@@ -447,7 +447,7 @@ export const timelineStore = {
 		const rightDuration = item.durationInFrames - relative;
 		const leftDuration = relative;
 		const rightItem: TimelineItem = {
-			...$state.snapshot(item),
+			...item,
 			id: crypto.randomUUID(),
 			originId: item.originId ?? item.id,
 			from: frame,

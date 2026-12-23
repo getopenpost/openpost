@@ -5,10 +5,10 @@ import {
 	timelinePixelsPerFrame
 } from './zoom';
 
-export const DENSE_TIMELINE_TRACK_ITEM_THRESHOLD = 80;
+export const DENSE_TIMELINE_TRACK_ITEM_THRESHOLD = 32;
 const DENSE_TIMELINE_MAX_BUCKETS = 1024;
-const DEFAULT_TIMELINE_CULL_BUFFER_PX = 2000;
-const DENSE_TIMELINE_CULL_BUFFER_PX = 600;
+const DEFAULT_TIMELINE_CULL_BUFFER_PX = 480;
+const DENSE_TIMELINE_CULL_BUFFER_PX = 240;
 const COMPACT_TIMELINE_ITEM_MAX_WIDTH_PX = 36;
 const MAX_PROMOTED_DENSE_ITEMS = 128;
 const MAX_DENSE_NATIVE_ITEMS = 256;
@@ -140,7 +140,14 @@ export function buildTimelineDensityBuckets(
 	maxBucketCount = DENSE_TIMELINE_MAX_BUCKETS
 ): TimelineDensityBucket[] {
 	if (items.length === 0 || maxBucketCount <= 0) return [];
-	const ordered = [...items].sort((left, right) => left.from - right.from);
+	let sorted = true;
+	for (let i = 1; i < items.length; i++) {
+		if (items[i]!.from < items[i - 1]!.from) {
+			sorted = false;
+			break;
+		}
+	}
+	const ordered = sorted ? items : [...items].sort((left, right) => left.from - right.from);
 	const bucketSize = Math.max(1, Math.ceil(ordered.length / maxBucketCount));
 	const buckets: TimelineDensityBucket[] = [];
 	for (let start = 0; start < ordered.length; start += bucketSize) {
@@ -225,6 +232,15 @@ export function buildTimelineTrackRenderPlan(args: {
 	for (const item of wideVisibleItems) {
 		if (nativeById.size >= MAX_DENSE_NATIVE_ITEMS) break;
 		nativeById.set(item.id, item);
+	}
+	// Skip mounting the density overview once every visible item is rendered as a native clip.
+	if (wideVisibleItems.length === visibleItems.length && nativeById.size >= visibleItems.length) {
+		return {
+			nativeItems: orderIndexedItems(nativeById, args.index),
+			densityBuckets: [],
+			isDense: false,
+			range: args.range
+		};
 	}
 	const selectedSet = new Set(args.selectedItemIds);
 	const densityBuckets = (

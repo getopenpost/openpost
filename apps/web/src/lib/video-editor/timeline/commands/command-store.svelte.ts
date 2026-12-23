@@ -9,8 +9,8 @@ import { keyframeSelectionStore } from '../stores/keyframe-selection-store.svelt
 const logger = createLogger('TimelineCommands');
 
 class CommandHistory {
-	undoStack = $state<CommandEntry[]>([]);
-	redoStack = $state<CommandEntry[]>([]);
+	undoStack = $state.raw<CommandEntry[]>([]);
+	redoStack = $state.raw<CommandEntry[]>([]);
 	private activeContext = 'root';
 	private executing = false;
 	private readonly playheadListeners = new Set<(frame: number) => void>();

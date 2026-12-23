@@ -123,16 +123,43 @@
 			: false;
 	}
 
-	const sections = $derived(
-		primary
-			? inspectorSections(primary, {
-					items: selected,
-					sequenceItems: timelineStore.items,
-					captureKind: (i) => (i.mediaId ? mediaPool.get(i.mediaId)?.capture?.kind : undefined),
-					hasAudio
-				})
-			: []
-	);
+	let lastSections: InspectorSection[] = [];
+	function sameSections(
+		left: readonly InspectorSection[],
+		right: readonly InspectorSection[]
+	): boolean {
+		if (left.length !== right.length) return false;
+		for (let i = 0; i < left.length; i++) {
+			const a = left[i]!;
+			const b = right[i]!;
+			if (a.id !== b.id || a.tier !== b.tier || a.targetIds.length !== b.targetIds.length) {
+				return false;
+			}
+			for (let j = 0; j < a.targetIds.length; j++) {
+				if (a.targetIds[j] !== b.targetIds[j]) return false;
+			}
+		}
+		return true;
+	}
+
+	const sections = $derived.by(() => {
+		if (!primary) {
+			lastSections = [];
+			return lastSections;
+		}
+		// Only subscribe to all sequence items when a selected clip can resolve a linked companion.
+		const needsLinkedLookup =
+			Boolean(primary.linkedGroupId) || selected.some((item) => Boolean(item.linkedGroupId));
+		const next = inspectorSections(primary, {
+			items: selected,
+			sequenceItems: needsLinkedLookup ? timelineStore.items : [],
+			captureKind: (i) => (i.mediaId ? mediaPool.get(i.mediaId)?.capture?.kind : undefined),
+			hasAudio
+		});
+		if (sameSections(lastSections, next)) return lastSections;
+		lastSections = next;
+		return next;
+	});
 	const visibleSections = $derived(sections.filter((section) => section.tier !== 'advanced'));
 	const advancedSections = $derived(sections.filter((section) => section.tier === 'advanced'));
 
@@ -159,10 +186,13 @@
 		if (inspectorView.reveal?.id === id) node.scrollIntoView({ block: 'nearest' });
 	}
 
-	function resetScroll(node: HTMLElement, _key: string) {
+	function resetScroll(node: HTMLElement, initialKey: string) {
+		let lastKey = initialKey;
 		return {
-			update() {
-				node.scrollTop = 0;
+			update(nextKey: string) {
+				if (nextKey === lastKey) return;
+				lastKey = nextKey;
+				if (node.scrollTop !== 0) node.scrollTop = 0;
 			}
 		};
 	}
@@ -193,8 +223,10 @@
 		{:else if section.id === 'audio-effects'}
 			<AudioEffectsPanel
 				{items}
-				primaryId={inspectorAudioTarget(primary, { sequenceItems: timelineStore.items, hasAudio })
-					?.id ?? items[0]!.id}
+				primaryId={inspectorAudioTarget(primary, {
+					sequenceItems: primary.linkedGroupId ? timelineStore.items : [],
+					hasAudio
+				})?.id ?? items[0]!.id}
 				{defaultOpen}
 				{onedit}
 			/>
@@ -255,7 +287,7 @@
 	{/if}
 {/snippet}
 
-<div class="flex min-h-0 flex-1 flex-col {className}" data-inspector>
+<div class="flex min-h-0 flex-1 flex-col {className}" style:contain="layout style" data-inspector>
 	<div
 		class="flex h-8 shrink-0 items-center gap-1 border-b border-[var(--video-editor-border)] ps-2 pe-1"
 	>
@@ -276,6 +308,7 @@
 
 	<div
 		class="min-h-0 flex-1 overflow-y-auto"
+		style:contain="strict"
 		use:resetScroll={`${activeTab}:${primary?.type ?? 'none'}`}
 	>
 		{#if hasTransition && transitionProperties}

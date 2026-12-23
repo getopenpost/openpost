@@ -32,6 +32,35 @@ function item(id: string, trackId: string, from: number, durationInFrames: numbe
 }
 
 describe('timeline snapping', () => {
+	it('does not snap a clip to the middle of its own transition, whichever side it is on', () => {
+		const items = [item('left', 'visible', 0, 60), item('right', 'visible', 60, 60)];
+		const targetsWithout = (id: string | null) =>
+			buildSnapTargets({
+				items,
+				tracks,
+				transitions: [
+					{
+						id: 'dissolve',
+						type: 'crossfade',
+						fromItemId: 'left',
+						toItemId: 'right',
+						durationInFrames: 20,
+						alignment: 0
+					}
+				],
+				markers: [],
+				currentFrame: 0,
+				durationInFrames: 300,
+				fps: 30,
+				zoomLevel: 1,
+				excludeItemIds: id ? [id] : []
+			}).filter((target) => target.itemId === 'right' && target.type === 'item-start');
+
+		expect(targetsWithout(null)).toHaveLength(1);
+		expect(targetsWithout('right')).toEqual([]);
+		expect(targetsWithout('left')).toEqual([]);
+	});
+
 	it('builds targets from visible item edges, the playhead, markers, and the adaptive grid', () => {
 		const items = [
 			item('dragged', 'visible', 10, 20),

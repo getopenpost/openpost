@@ -4,10 +4,16 @@
  */
 import { z } from 'zod';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
+import { getWorkspaceRoot } from '@openpost/editor-shared/workspace';
 import { m } from '#lib/paraglide/messages.js';
 import { toUserMessage } from '#lib/errors.ts';
 import { editorSession } from '../editor.svelte';
-import { importFolderFiles, listFolderMedia } from '../media/folder-media';
+import { findFolderMediaMatches, importFolderFiles, listFolderMedia } from '../media/folder-media';
+import {
+	MAX_ORGANIZE_MOVES,
+	formatOrganizeProblems,
+	organizeFolderFiles
+} from '../media/folder-organize';
 import { mediaPool } from '../media/pool.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import {
@@ -145,11 +151,37 @@ class PlanProblems {
 const MAX_REPORTED_PROBLEMS = 12;
 const WORK_RING = DISC_COLORS.ring;
 const PREVIEW_RING = '#d0233d';
+const preparedFolderMatches = new WeakMap<AssembleArgs, Map<string, string[]>>();
+
+function collectMediaReferences(args: AssembleArgs): string[] {
+	const references = new Set<string>();
+	const addBackground = (value: string | undefined) => {
+		if (value && !hexColor.safeParse(value).success) references.add(value);
+	};
+	if (args.defaults?.media) references.add(args.defaults.media);
+	if (args.defaults?.preview instanceof Object) addBackground(args.defaults.preview.background);
+	for (const entry of args.segments) {
+		if (entry.media) references.add(entry.media);
+		addBackground(entry.background);
+		if (entry.preview instanceof Object) addBackground(entry.preview.background);
+	}
+	for (const bed of args.music ?? []) {
+		for (const ref of Array.isArray(bed.media) ? bed.media : [bed.media]) references.add(ref);
+	}
+	return [...references];
+}
+
+function isMediaInPool(reference: string): boolean {
+	if (mediaPool.get(reference)) return true;
+	const wanted = reference.normalize('NFC');
+	return mediaPool.order.some((id) => mediaPool.get(id)?.fileName.normalize('NFC') === wanted);
+}
 
 function resolveMedia(
 	reference: string,
 	where: string,
-	problems: PlanProblems
+	problems: PlanProblems,
+	folderMatches?: Map<string, string[]>
 ): MediaMetadata | null {
 	const direct = mediaPool.get(reference);
 	if (direct) return direct;
@@ -158,11 +190,16 @@ function resolveMedia(
 		.map((id) => mediaPool.get(id))
 		.filter((media) => media?.fileName.normalize('NFC') === wanted);
 	if (named.length === 1 && named[0]) return named[0];
+	const matchedPaths = folderMatches?.get(reference);
 	problems.add(
 		where,
 		named.length > 1
 			? `several files are named "${reference}"; use the media_id`
-			: `"${reference}" is not in the project; media_library lists it, media.importFolder adds files`
+			: matchedPaths && matchedPaths.length === 1
+				? `"${reference}" is not in the project, but "${matchedPaths[0]}" is in the connected folder; call media.importFolder first`
+				: matchedPaths && matchedPaths.length > 1
+					? `"${reference}" is not in the project, but matching files exist in the connected folder (${matchedPaths.join(', ')}); call media.importFolder first`
+					: `"${reference}" is not in the project; media_library lists it, media.importFolder adds files`
 	);
 	return null;
 }
@@ -196,7 +233,11 @@ function textPlan(input: TextInput | undefined, slate: boolean) {
 	};
 }
 
-function buildSegments(args: AssembleArgs, problems: PlanProblems): AssemblySegment[] {
+function buildSegments(
+	args: AssembleArgs,
+	problems: PlanProblems,
+	folderMatches?: Map<string, string[]>
+): AssemblySegment[] {
 	const defaults = args.defaults ?? {};
 	const planned: AssemblySegment[] = [];
 	const catalog = transitionCatalog();
@@ -245,7 +286,7 @@ function buildSegments(args: AssembleArgs, problems: PlanProblems): AssemblySegm
 			problems.add(where, 'needs media (or defaults.media) or slate');
 			return;
 		}
-		const media = resolveMedia(reference, where, problems);
+		const media = resolveMedia(reference, where, problems, folderMatches);
 		if (!media) return;
 		const inSeconds = entry.in ?? 0;
 		const length =
@@ -279,7 +320,12 @@ function buildSegments(args: AssembleArgs, problems: PlanProblems): AssemblySegm
 				if (hexColor.safeParse(options.background).success)
 					look.background = { color: options.background };
 				else {
-					const image = resolveMedia(options.background, `${where} background`, problems);
+					const image = resolveMedia(
+						options.background,
+						`${where} background`,
+						problems,
+						folderMatches
+					);
 					if (image) look.background = { media: image };
 				}
 			}
@@ -324,7 +370,8 @@ function buildSegments(args: AssembleArgs, problems: PlanProblems): AssemblySegm
 function buildMusic(
 	args: AssembleArgs,
 	segments: AssemblySegment[],
-	problems: PlanProblems
+	problems: PlanProblems,
+	folderMatches?: Map<string, string[]>
 ): AssemblyMusic[] {
 	const starts: { name: string; at: number }[] = [];
 	let total = 0;
@@ -349,7 +396,7 @@ function buildMusic(
 		return {
 			inSeconds,
 			media: references.flatMap((reference) => {
-				const media = resolveMedia(reference, where, problems);
+				const media = resolveMedia(reference, where, problems, folderMatches);
 				if (media && !media.hasAudio && !media.tags.includes('audio'))
 					problems.add(where, `"${reference}" has no sound`);
 				if (media && inSeconds >= media.duration)
@@ -378,10 +425,18 @@ const assembleCommand = defineEditorCommand({
 		args.mode === 'append' ||
 		timelineStore.items.length === 0 ||
 		m.video_editor_command_reason_assemble_mode(),
+	prepare: async (args) => {
+		if (!getWorkspaceRoot()) return;
+		const missing = collectMediaReferences(args).filter((ref) => !isMediaInPool(ref));
+		if (missing.length === 0) return;
+		const matches = await findFolderMediaMatches(missing);
+		if (matches.size > 0) preparedFolderMatches.set(args, matches);
+	},
 	run: (_ctx, args) => {
+		const folderMatches = preparedFolderMatches.get(args);
 		const problems = new PlanProblems();
-		const segments = buildSegments(args, problems);
-		const beds = buildMusic(args, segments, problems);
+		const segments = buildSegments(args, problems, folderMatches);
+		const beds = buildMusic(args, segments, problems, folderMatches);
 		if (problems.list.length) {
 			const shown = problems.list.slice(0, MAX_REPORTED_PROBLEMS);
 			const rest = problems.list.length - shown.length;
@@ -405,40 +460,125 @@ const listFolderCommand = defineEditorCommand({
 	label: m.video_editor_command_list_folder,
 	scope: 'global',
 	description:
-		'List the video, audio and image files in the folder connected to this device project, with their size and media_id when already imported. Read only.',
+		'List files and subfolders (including empty ones) in the folder connected to this device project, with kind (video, audio, image, or other), size_mb, modified_at, and media_id when already imported. Set include_other_files true to include non-media files such as documents. Reports truncated when a limit cuts the list. Read only.',
 	exclusive: true,
 	args: z.strictObject({
-		path: z.string().max(500).optional().describe('A subfolder; default the whole folder')
+		path: z.string().max(500).optional().describe('A subfolder; default the whole folder'),
+		include_other_files: z
+			.boolean()
+			.optional()
+			.describe('Also list non-media files such as documents or notes; default false')
 	}),
 	run: async (_ctx, args) => {
 		try {
-			return { ok: true as const, files: await listFolderMedia(args.path ?? '') };
+			const listing = await listFolderMedia(args.path ?? '', {
+				includeOtherFiles: args.include_other_files
+			});
+			return { ok: true as const, ...listing };
 		} catch (error) {
 			return commandFailure('failed', toUserMessage(error, m.video_editor_media_import_failed()));
 		}
 	}
 });
+
+const importFolderArgs = z
+	.strictObject({
+		path: z
+			.string()
+			.max(500)
+			.optional()
+			.describe('A folder (or file) path relative to the connected folder; "" imports the root'),
+		paths: z
+			.array(z.string().min(1).max(500))
+			.min(1)
+			.max(100)
+			.optional()
+			.describe('File or folder paths relative to the connected folder')
+	})
+	.refine(
+		(value) => value.path !== undefined || (value.paths !== undefined && value.paths.length > 0),
+		{ message: 'pass path or paths' }
+	);
 
 const importFolderCommand = defineEditorCommand({
 	id: 'media.importFolder',
 	label: m.video_editor_import_media,
 	scope: 'global',
 	description:
-		'Add files from the connected folder to the project media by path (from media.listFolder). Files stay where they are and are not copied. Files imported before are reused. Returns media_id per path.',
+		'Add media files from the connected folder to the project by file path or folder path (all media in that folder). Files stay where they are and are not copied. Earlier imports are reused. Returns media_id per imported path and lists failed paths separately instead of failing the whole call.',
 	exclusive: true,
-	args: z.strictObject({ paths: z.array(z.string().min(1).max(500)).min(1).max(100) }),
+	args: importFolderArgs,
 	enabled: () => editorSession.project !== null || m.video_editor_command_reason_unavailable(),
 	run: async (_ctx, args) => {
 		const projectId = editorSession.project?.id;
 		if (!projectId)
 			return commandFailure('unavailable', m.video_editor_command_reason_unavailable());
 		try {
-			const imported = await importFolderFiles(projectId, args.paths);
-			return { ok: true as const, imported, changed: true };
+			const result = await importFolderFiles(projectId, {
+				path: args.path,
+				paths: args.paths
+			});
+			return {
+				ok: true as const,
+				...result,
+				changed: result.imported.length > 0
+			};
 		} catch (error) {
 			return commandFailure('failed', toUserMessage(error, m.video_editor_media_import_failed()));
 		}
 	}
 });
 
-export const assemblyCommands = [assembleCommand, listFolderCommand, importFolderCommand];
+const organizeFolderArgs = z.strictObject({
+	moves: z
+		.array(
+			z.strictObject({
+				from: z
+					.string()
+					.min(1)
+					.max(500)
+					.describe('Current file path relative to the connected folder'),
+				to: z
+					.string()
+					.min(1)
+					.max(500)
+					.describe('New file path, or a subfolder path ending in / to keep the file name')
+			})
+		)
+		.min(1)
+		.max(MAX_ORGANIZE_MOVES)
+});
+
+const organizeFolderCommand = defineEditorCommand({
+	id: 'media.organizeFolder',
+	label: m.video_editor_command_organize_folder,
+	scope: 'global',
+	description:
+		'Move or rename 1 to 200 files inside the connected folder, creating missing subfolders of to. A to ending in / keeps the file name. Validates the whole list before touching disk, never overwrites or deletes files, refuses hidden paths, editor folders (projects, media, content), changed extensions, or files linked by external projects (used_by_other_projects), and updates linked media handles for projects in this folder. Uses browser move() where supported, with a verified copy fallback up to 100 MB. Stops on a mid-list failure and returns moved, failed, and remaining.',
+	exclusive: true,
+	args: organizeFolderArgs,
+	run: async (_ctx, args) => {
+		try {
+			const result = await organizeFolderFiles(args.moves);
+			if (!result.ok) {
+				return commandFailure('invalid-plan', formatOrganizeProblems(result.problems));
+			}
+			return {
+				...result,
+				changed: result.updated_media_ids.length > 0
+			};
+		} catch (error) {
+			return commandFailure(
+				'failed',
+				toUserMessage(error, m.video_editor_folder_organize_failed())
+			);
+		}
+	}
+});
+
+export const assemblyCommands = [
+	assembleCommand,
+	listFolderCommand,
+	importFolderCommand,
+	organizeFolderCommand
+];

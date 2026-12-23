@@ -17,6 +17,7 @@ import {
 } from 'vite';
 import { postHogSourceMaps } from '../../scripts/posthog-source-maps.ts';
 import { phonemizerRuntimePlugin } from './src/lib/build/phonemizer-runtime.ts';
+import { ownLanguagePlugin } from './src/lib/build/own-language.ts';
 import { devProxy } from './dev-proxy.ts';
 
 // Options live in project.inlang/paraglide.config.js, shared with `generate:i18n`.
@@ -182,10 +183,57 @@ export default defineConfig(({ command, isSsrBuild }) => {
 			tailwindcss(),
 			...appFrameworkPlugins,
 			paraglidePlugin(command),
+			ownLanguagePlugin({
+				everyLanguage: [
+					'src/lib/workflows/catalog.ts',
+					'src/lib/video-editor/timeline/utils/track-names.ts'
+				]
+			}),
 			...sourceMaps.plugins
 		],
 		build: {
 			sourcemap: sourceMaps.enabled && !isSsrBuild ? 'hidden' : false
+		},
+		environments: {
+			client: {
+				build: {
+					rolldownOptions: {
+						output: {
+							// Every text and icon is a module of its own, and each set of pages that shares one
+							// would get another file: hundreds under 3 KB. Small sets join a similar one. Only
+							// modules without imports of their own may do that, or pages would load each other.
+							codeSplitting: {
+								groups: [
+									{
+										name: 'svelte',
+										test: /\/node_modules\/(?:svelte|esm-env|clsx)\//,
+										priority: 3
+									},
+									{
+										name: 'language',
+										test: /openpost-language$|\/paraglide\/runtime\.js$/,
+										priority: 2
+									},
+									{
+										name: 'words',
+										test: /\/paraglide\/messages\/(?!_index)/,
+										entriesAware: true,
+										entriesAwareMergeThreshold: 4 * 1024,
+										priority: 1
+									},
+									{
+										name: 'icons',
+										test: /\/@lucide\/svelte\/|\/assets\/logos\//,
+										entriesAware: true,
+										entriesAwareMergeThreshold: 4 * 1024,
+										priority: 1
+									}
+								]
+							}
+						}
+					}
+				}
+			}
 		},
 		optimizeDeps: {
 			// The scanner must share the app's Svelte runtime when mounted from client init.

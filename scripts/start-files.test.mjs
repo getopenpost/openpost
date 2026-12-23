@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startFiles, withStartFiles } from "./start-files.mjs";
+import { languageFiles, startFiles, withStartFiles } from "./start-files.mjs";
 
 const manifest = {
   "composer.svelte": {
@@ -33,4 +33,14 @@ test("a page lists only the files it does not already name", () => {
   );
   assert.match(html, /data-page="composer">\["chunks\/composer\.js","assets\/composer\.css"\]</);
   assert.throws(() => withStartFiles("<html></html>", []), /no place/);
+});
+
+test("a page names the file of each language", () => {
+  const languages = languageFiles({
+    ...manifest,
+    "virtual:openpost-language/pt": { file: "_app/immutable/chunks/words.js" },
+  });
+  assert.deepEqual(languages, { pt: "chunks/words.js" });
+  const html = withStartFiles(page(""), [], undefined, languages);
+  assert.match(html, / data-languages='\{"pt":"chunks\/words\.js"\}'>\[\]</);
 });

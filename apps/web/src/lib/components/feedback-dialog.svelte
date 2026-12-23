@@ -333,137 +333,139 @@
 					void submit();
 				}}
 			>
-				<fieldset
-					disabled={sending}
-					class="-mx-1 min-h-0 min-w-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-1"
-				>
-					<RadioGroup.Root
-						class="segments grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
-						{@attach segments}
-						value={category}
-						onValueChange={(value) => (category = value as FeedbackCategory)}
-						aria-label={m.feedback_type()}
-						disabled={sending}
-					>
-						{#each [['bug', m.feedback_category_bug()], ['idea', m.feedback_category_idea()]] as option (option[0])}
-							<label
-								class={[
-									'relative flex min-h-11 cursor-pointer items-center justify-center rounded-md px-3 text-sm font-medium has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none sm:min-h-9 pointer-coarse:min-h-11',
-									category === option[0] ? 'text-foreground' : 'text-muted-foreground'
-								]}
-							>
-								<RadioGroup.Item
-									class="absolute inset-0 m-0 size-full cursor-pointer border-0 p-0 opacity-0 after:hidden"
-									value={option[0]}
-									aria-label={option[1]}
-								/>{option[1]}
-							</label>
-						{/each}
-					</RadioGroup.Root>
-
-					<Textarea
-						class="min-h-28 text-base sm:text-sm"
-						bind:value={message}
-						maxlength={config.max_message_characters}
-						placeholder={category === 'idea'
-							? m.feedback_idea_placeholder()
-							: m.feedback_message_placeholder()}
-						aria-label={m.feedback_message()}
-						required
-					/>
-
-					{#if screenshotDataURL}
-						<div class="overflow-hidden rounded-lg border">
-							<Dialog.Root>
-								<Dialog.Trigger
-									class="relative block w-full cursor-zoom-in bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-									aria-label={m.feedback_screenshot_preview()}
-									disabled={sending}
+				<fieldset disabled={sending} class="contents">
+					<!-- Chrome stops clipping a fieldset that scrolls once a disclosure in it opens. -->
+					<div class="-mx-1 min-h-0 min-w-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-1">
+						<RadioGroup.Root
+							class="segments grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+							{@attach segments}
+							value={category}
+							onValueChange={(value) => (category = value as FeedbackCategory)}
+							aria-label={m.feedback_type()}
+							disabled={sending}
+						>
+							{#each [['bug', m.feedback_category_bug()], ['idea', m.feedback_category_idea()]] as option (option[0])}
+								<label
+									class={[
+										'relative flex min-h-11 cursor-pointer items-center justify-center rounded-md px-3 text-sm font-medium has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none sm:min-h-9 pointer-coarse:min-h-11',
+										category === option[0] ? 'text-foreground' : 'text-muted-foreground'
+									]}
 								>
-									<img
-										src={screenshotDataURL}
-										alt={m.feedback_screenshot()}
-										class="max-h-[min(20dvh,13rem)] w-full object-contain"
-									/>
-									<span
-										class="absolute end-2 bottom-2 rounded-md border bg-background p-1.5 shadow-sm"
+									<RadioGroup.Item
+										class="absolute inset-0 m-0 size-full cursor-pointer border-0 p-0 opacity-0 after:hidden"
+										value={option[0]}
+										aria-label={option[1]}
+									/>{option[1]}
+								</label>
+							{/each}
+						</RadioGroup.Root>
+
+						<Textarea
+							class="min-h-28 text-base sm:text-sm"
+							bind:value={message}
+							maxlength={config.max_message_characters}
+							placeholder={category === 'idea'
+								? m.feedback_idea_placeholder()
+								: m.feedback_message_placeholder()}
+							aria-label={m.feedback_message()}
+							required
+						/>
+
+						{#if screenshotDataURL}
+							<div class="overflow-hidden rounded-lg border">
+								<Dialog.Root>
+									<Dialog.Trigger
+										class="relative block w-full cursor-zoom-in bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+										aria-label={m.feedback_screenshot_preview()}
+										disabled={sending}
 									>
-										<ProtectedIcon icon="editor-zoom-in" class="size-4" />
-									</span>
-								</Dialog.Trigger>
-								<Dialog.Content
-									class="gap-2 p-3 sm:max-h-[calc(100dvh-2rem)] sm:max-w-[min(90vw,70rem)]"
+										<img
+											src={screenshotDataURL}
+											alt={m.feedback_screenshot()}
+											class="max-h-[min(20dvh,13rem)] w-full object-contain"
+										/>
+										<span
+											class="absolute end-2 bottom-2 rounded-md border bg-background p-1.5 shadow-sm"
+										>
+											<ProtectedIcon icon="editor-zoom-in" class="size-4" />
+										</span>
+									</Dialog.Trigger>
+									<Dialog.Content
+										class="gap-2 p-3 sm:max-h-[calc(100dvh-2rem)] sm:max-w-[min(90vw,70rem)]"
+									>
+										<Dialog.Header class="min-h-8 justify-center">
+											<Dialog.Title class="pe-10 text-sm">{m.compose_image_preview()}</Dialog.Title>
+										</Dialog.Header>
+										<ZoomableImage src={screenshotDataURL} alt={m.feedback_screenshot()} />
+									</Dialog.Content>
+								</Dialog.Root>
+								<div
+									class="flex flex-wrap items-center justify-between gap-x-1 border-t px-1 py-0.5"
 								>
-									<Dialog.Header class="min-h-8 justify-center">
-										<Dialog.Title class="pe-10 text-sm">{m.compose_image_preview()}</Dialog.Title>
-									</Dialog.Header>
-									<ZoomableImage src={screenshotDataURL} alt={m.feedback_screenshot()} />
-								</Dialog.Content>
-							</Dialog.Root>
-							<div class="flex flex-wrap items-center justify-between gap-x-1 border-t px-1 py-0.5">
-								<Button type="button" variant="ghost" size="sm" onclick={markAgain}>
-									<ThemeIcon role="edit" class="size-4" />
-									{m.feedback_mark_again()}
-								</Button>
-								<Button
-									type="button"
-									variant="ghost"
-									size="sm"
-									aria-label={m.feedback_screenshot_remove()}
-									onclick={clearScreenshot}
-								>
-									<ThemeIcon role="remove" class="size-4" />{m.common_remove()}
-								</Button>
+									<Button type="button" variant="ghost" size="sm" onclick={markAgain}>
+										<ThemeIcon role="edit" class="size-4" />
+										{m.feedback_mark_again()}
+									</Button>
+									<Button
+										type="button"
+										variant="ghost"
+										size="sm"
+										aria-label={m.feedback_screenshot_remove()}
+										onclick={clearScreenshot}
+									>
+										<ThemeIcon role="remove" class="size-4" />{m.common_remove()}
+									</Button>
+								</div>
+								<p class="px-3 pb-2.5 text-xs leading-5 text-muted-foreground">
+									{m.feedback_screenshot_privacy()}
+								</p>
 							</div>
-							<p class="px-3 pb-2.5 text-xs leading-5 text-muted-foreground">
-								{m.feedback_screenshot_privacy()}
-							</p>
-						</div>
-					{:else if shot}
-						<Button type="button" variant="outline" size="sm" onclick={markAgain}>
-							<ThemeIcon role="image" class="size-4" />
-							{m.feedback_screenshot()}
-						</Button>
-					{/if}
-					{#if screenshotError}
-						<p class="text-xs text-destructive">{screenshotError}</p>
-					{/if}
-
-					<div class="space-y-2">
-						<label class="flex cursor-pointer items-start gap-3">
-							<Checkbox
-								class="mt-0.5"
-								checked={!!diagnosticsPreview}
-								onCheckedChange={(checked) => {
-									diagnosticsPreview = checked
-										? feedbackDiagnostics.snapshot(page.url.pathname, page.route.id ?? '')
-										: null;
-								}}
-							/>
-							<span>
-								<span class="block text-sm font-medium">{m.feedback_diagnostics()}</span>
-								<span class="mt-0.5 block text-xs leading-5 text-muted-foreground">
-									{#if recentProblems > 0}
-										{m.feedback_diagnostics_recent({ count: recentProblems })}
-									{:else}
-										{m.feedback_diagnostics_summary()}
-									{/if}
-								</span>
-							</span>
-						</label>
-						{#if diagnosticsPreview}
-							<Disclosure
-								summary={m.feedback_diagnostics_preview()}
-								class="ms-7 rounded-md bg-muted/45 p-2 text-xs"
-							>
-								<pre
-									class="mt-2 max-h-40 overflow-auto break-all whitespace-pre-wrap">{JSON.stringify(
-										diagnosticsPreview,
-										null,
-										2
-									)}</pre>
-							</Disclosure>
+						{:else if shot}
+							<Button type="button" variant="outline" size="sm" onclick={markAgain}>
+								<ThemeIcon role="image" class="size-4" />
+								{m.feedback_screenshot()}
+							</Button>
 						{/if}
+						{#if screenshotError}
+							<p class="text-xs text-destructive">{screenshotError}</p>
+						{/if}
+
+						<div class="space-y-2">
+							<label class="flex cursor-pointer items-start gap-3">
+								<Checkbox
+									class="mt-0.5"
+									checked={!!diagnosticsPreview}
+									onCheckedChange={(checked) => {
+										diagnosticsPreview = checked
+											? feedbackDiagnostics.snapshot(page.url.pathname, page.route.id ?? '')
+											: null;
+									}}
+								/>
+								<span>
+									<span class="block text-sm font-medium">{m.feedback_diagnostics()}</span>
+									<span class="mt-0.5 block text-xs leading-5 text-muted-foreground">
+										{#if recentProblems > 0}
+											{m.feedback_diagnostics_recent({ count: recentProblems })}
+										{:else}
+											{m.feedback_diagnostics_summary()}
+										{/if}
+									</span>
+								</span>
+							</label>
+							{#if diagnosticsPreview}
+								<Disclosure
+									summary={m.feedback_diagnostics_preview()}
+									class="ms-7 rounded-md bg-muted/45 p-2 text-xs"
+								>
+									<pre
+										class="mt-2 max-h-40 overflow-auto break-all whitespace-pre-wrap">{JSON.stringify(
+											diagnosticsPreview,
+											null,
+											2
+										)}</pre>
+								</Disclosure>
+							{/if}
+						</div>
 					</div>
 				</fieldset>
 				{#if error}<InlineNotice tone="error" message={error} />{/if}

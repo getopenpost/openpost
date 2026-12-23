@@ -254,7 +254,7 @@
 			: ''
 	);
 	/**
-	 * With nobody to hear from, tabs and filters have nothing behind them. What
+	 * With nobody to hear from, filters have nothing behind them. What
 	 * arrived before the last account left still does, and so does a view in use.
 	 */
 	const nothingHere = $derived(
@@ -1170,7 +1170,7 @@
 
 <PageContainer
 	title={m.common_inbox()}
-	navigation={nothingHere ? undefined : navigation}
+	{navigation}
 	tools={nothingHere ? undefined : tools}
 	headerActionLayout="inline"
 	width="wide"
@@ -1180,20 +1180,18 @@
 	loadingItems={6}
 >
 	{#snippet actions()}
-		{#if !nothingHere}
-			<InboxActions
-				issues={collectionIssues}
-				issuesDescription={m.engagement_collection_issues_description()}
-				refreshLabel={m.engagement_refresh()}
-				refreshTestId="engagement-refresh"
-				refreshing={refreshState.busy}
-				refreshDisabled={!workspaceId || engagementAllDisabled}
-				onrefresh={() => void refresh()}
-				onshortcuts={() => (shortcutsOpen = true)}
-				onmarkall={matchingTotal > 0 && canEdit ? () => void markAllMatchingRead() : undefined}
-				{markingAll}
-			/>
-		{/if}
+		<InboxActions
+			issues={collectionIssues}
+			issuesDescription={m.engagement_collection_issues_description()}
+			refreshLabel={m.engagement_refresh()}
+			refreshTestId="engagement-refresh"
+			refreshing={refreshState.busy}
+			refreshDisabled={!workspaceId || engagementAllDisabled}
+			onrefresh={() => void refresh()}
+			onshortcuts={() => (shortcutsOpen = true)}
+			onmarkall={matchingTotal > 0 && canEdit ? () => void markAllMatchingRead() : undefined}
+			{markingAll}
+		/>
 	{/snippet}
 
 	<div class="flex min-h-0 flex-1 flex-col gap-3">

@@ -6,6 +6,7 @@
 		OpenPostQueryError,
 		publicationReviewInboxQueryOptions,
 		publicationReviewKeys,
+		reviewLinksQueryOptions,
 		workspaceAccountsQueryOptions,
 		type PublicationReview
 	} from '@openpost/query-catalog';
@@ -28,6 +29,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import ReviewLinkRow from '#lib/components/review-link-row.svelte';
 	import ReviewDecision from './review-decision.svelte';
 	import { approveReviews, reviewsByDate, type ReviewAnswer } from './review-inbox.ts';
 
@@ -62,6 +64,15 @@
 	const accounts = createQuery(() => ({
 		...workspaceAccountsQueryOptions(queryAPI, workspaceId),
 		enabled: Boolean(workspaceId) && !confined
+	}));
+
+	// The team's side of review: links that let someone approve without an account.
+	const canSendLinks = $derived(
+		Boolean(workspaceId) && Boolean(workspaceCtx.currentWorkspace?.can_edit)
+	);
+	const links = createQuery(() => ({
+		...reviewLinksQueryOptions(publicationReviewQueryAPI, workspaceId),
+		enabled: canSendLinks
 	}));
 
 	// Answered posts leave the next read. They stay here, in place, so the client sees what
@@ -311,7 +322,9 @@
 			<InlineNotice tone="error" message={decisionError.message} />
 		{/if}
 		{#each notices as notice (notice)}<InlineNotice tone="info" message={notice} />{/each}
-		{#if status === 403}
+		{#if status === 403 && canSendLinks}
+			<!-- An editor sends reviews and answers none, so the links below are the page. -->
+		{:else if status === 403}
 			<EmptyState themeIconRole="lock" title={m.review_inbox_forbidden()} />
 		{:else if status === 503}
 			<EmptyState themeIconRole="lock" title={m.review_inbox_disabled()} />
@@ -323,15 +336,31 @@
 			<div>
 				<Button variant="outline" onclick={() => void inbox.refetch()}>{m.common_retry()}</Button>
 			</div>
-		{:else if items.length === 0}
+		{:else if items.length === 0 && !(canSendLinks && links.data?.length)}
 			<EmptyState
 				themeIconRole="check"
 				title={m.review_inbox_empty_title()}
 				description={m.review_inbox_empty_description()}
 			/>
-		{:else}
+		{:else if items.length}
 			{#if total > 1 || allDone}{@render progress()}{/if}
 			{@render reviewList()}
+		{/if}
+		{#if canSendLinks && (links.data?.length || links.error || status === 403)}
+			<section id="review-links" class="grid min-w-0 gap-3" aria-labelledby="review-links-title">
+				<h2 id="review-links-title" class="text-base font-semibold">{m.review_links_title()}</h2>
+				{#if links.error}
+					<InlineNotice tone="error" message={m.review_links_load_failed()} />
+				{:else if links.data?.length}
+					<ul class="divide-y border-y">
+						{#each links.data as link (link.id)}
+							<li class="py-3"><ReviewLinkRow {workspaceId} {link} /></li>
+						{/each}
+					</ul>
+				{:else if !links.isPending}
+					<p class="text-sm text-muted-foreground">{m.review_links_empty()}</p>
+				{/if}
+			</section>
 		{/if}
 	</div>
 </PageContainer>

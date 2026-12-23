@@ -116,6 +116,7 @@ func (h *MediaHandler) RegisterLegacyRoutes(e *echo.Echo) {
 	e.Match(read, "/media/:id", h.mediaFileHandler(false, h.serveMedia), h.optionalMediaAuth())
 	e.Match(read, "/media/:id/thumb/:size", h.mediaFileHandler(true, h.serveThumbnailSize), h.optionalMediaAuth())
 	e.Match(read, "/media/:id/poster", h.mediaFileHandler(true, h.serveVideoPoster), h.optionalMediaAuth())
+	e.Match(read, "/api/v1/review-links/:link/media/:id", h.serveReviewLinkMedia)
 }
 
 // Multipart fields may follow the file. Bound parsing before FormValue can

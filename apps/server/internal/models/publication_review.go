@@ -24,4 +24,9 @@ type PublicationReview struct {
 	Feedback         string    `bun:",notnull,default:''" json:"feedback,omitempty"`
 	CreatedAt        time.Time `bun:",notnull" json:"created_at"`
 	DecidedAt        time.Time `bun:",nullzero" json:"decided_at,omitempty"`
+	// LinkID names the review link this version was sent through. ReviewerID is
+	// empty then: whoever holds the link decides.
+	LinkID string `bun:"link_id,nullzero" json:"link_id,omitempty" doc:"Review link this version was sent through, instead of to a named approver"`
+	// DecidedByName is what the link's holder typed. It is never verified.
+	DecidedByName string `bun:"decided_by_name,notnull,default:''" json:"decided_by_name,omitempty" doc:"Name typed by the person who decided through a review link. Not verified."`
 }

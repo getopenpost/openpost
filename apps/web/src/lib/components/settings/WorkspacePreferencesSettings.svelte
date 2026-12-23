@@ -88,6 +88,11 @@
 				settings.require_client_review = workspaceCtx.settings.require_client_review;
 			}
 			if (
+				workspaceCtx.settings.allow_review_links !== workspaceCtx.savedSettings.allow_review_links
+			) {
+				settings.allow_review_links = workspaceCtx.settings.allow_review_links;
+			}
+			if (
 				workspaceCtx.settings.approver_review_only !==
 				workspaceCtx.savedSettings.approver_review_only
 			) {
@@ -254,6 +259,14 @@
 					description={m.settings_require_client_review_description()}
 					bind:checked={workspaceCtx.settings.require_client_review}
 				/>
+				{#if workspaceCtx.settings.require_client_review}
+					<SettingSwitch
+						id="allow-review-links"
+						label={m.settings_allow_review_links()}
+						description={m.settings_allow_review_links_description()}
+						bind:checked={workspaceCtx.settings.allow_review_links}
+					/>
+				{/if}
 				<SettingSwitch
 					id="approver-review-only"
 					label={m.settings_approver_review_only()}

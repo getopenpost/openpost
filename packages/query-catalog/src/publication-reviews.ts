@@ -11,13 +11,17 @@ export interface PublicationReviewQueryAPI {
     signal: AbortSignal,
   ): Promise<PublicationReview[]>;
   inbox(workspaceId: string, signal: AbortSignal): Promise<PublicationReviewInbox>;
+  links(workspaceId: string, publicationId: string, signal: AbortSignal): Promise<ReviewLink[]>;
 }
 export type PublicationReviewInbox = components["schemas"]["PublicationReviewInboxBody"];
+export type ReviewLink = components["schemas"]["ReviewLinkInfo"];
 export const publicationReviewKeys = {
   /** Prefix of every review read in a Workspace: per-post histories and the reviewer inbox. */
   all: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "publication-reviews"),
   inbox: (workspaceId: string) =>
     openPostWorkspaceKey(workspaceId, "publication-reviews", "assigned-to-me"),
+  links: (workspaceId: string, publicationId = "") =>
+    openPostWorkspaceKey(workspaceId, "publication-reviews", "links", publicationId),
   list: (workspaceId: string, publicationId: string) =>
     openPostWorkspaceKey(workspaceId, "publication-reviews", publicationId),
 };
@@ -39,6 +43,22 @@ export function publicationReviewsQueryOptions(
         throw new Error("Review workspace does not match this post.");
       return rows;
     },
+  };
+}
+
+/** Links that let a client approve without an account. One post, or the whole Workspace. */
+export function reviewLinksQueryOptions(
+  api: Pick<PublicationReviewQueryAPI, "links">,
+  workspaceId: string,
+  publicationId = "",
+) {
+  const queryKey = publicationReviewKeys.links(workspaceId, publicationId);
+  return {
+    ...openPostQueryPolicy(liveQueryStaleTime),
+    queryKey,
+    enabled: Boolean(workspaceId),
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
+      api.links(workspaceId, publicationId, signal),
   };
 }
 

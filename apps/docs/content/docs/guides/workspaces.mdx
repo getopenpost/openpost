@@ -51,7 +51,7 @@ A workspace always needs at least one active admin, so make someone else admin b
 
 ## Send a post to a client
 
-If you post on behalf of clients, they can approve each post before it goes out. Invite them with the **Approver** role first.
+If you post on behalf of clients, they can approve each post before it goes out. Invite them with the **Approver** role first, or [send a link](#send-a-link-instead) that needs no account.
 
 On your own server, client review is off until you set `OPENPOST_CLIENT_REVIEWS_ENABLED=true`. See [configuration](/self-hosting/configuration#other-deployment-variables).
 
@@ -79,6 +79,21 @@ Editing the post after you send it needs a new approval. If it was already queue
 
 On **Posts**, choose **Select drafts**, tick the drafts for one client, and choose **Send to client**. Pick the client, add a note if it helps, and send. The client gets one notification and one email for the whole batch instead of one per post. Drafts that are already waiting on a client are left out.
 
+### Send a link instead
+
+When a client should not need an account, choose **A link** in **Send to client**. It covers the post, or every draft you selected.
+
+1. Choose how long it works: 7, 14, or 30 days.
+2. Choose **Copy link** and send it to your client yourself. OpenPost shows the link once, so copy it before you close the dialog.
+
+Anyone who has the link can approve, so share it only with the people who should decide. The page shows only the versions you sent. It cannot edit, schedule, or publish anything, and it does not show your team or your other posts.
+
+Your client opens it on any device, sees each post as every network will show it, and when it goes out in their own time zone. They choose **Approve** or **Ask for a change**, and type their name the first time. OpenPost does not check that name. The decision shows in the app as "Approved by Marta, through a link", and the sender is notified as usual.
+
+If you edit a post after sending it, the page stops showing it until you send the new version. **Send to client** on that post offers the same link again, so your client does not need a new one.
+
+Links are listed under **Review links** on the **Review** page, with who made each one, when it was last opened, and the last answer. **Stop** ends a link at once. A link also ends when every post is approved, when it expires, or when the person who made it loses edit access. An ended link never works again. Decisions already made stay.
+
 ### What the client sees
 
 Clients open **Review** in the sidebar. It lists every post waiting for them, in the order the posts go out, each shown as it was sent, with **Approve** and **Ask for a change**. A counter shows how many are done. **Approve all** approves everything in the list in one step.
@@ -94,6 +109,8 @@ Approvers then see only the posts sent to them for review plus scheduled and pub
 ### Require client review for every post
 
 An admin can make review mandatory: open **Settings → General** and turn on **Require client review for every post** under **Client review**. From then on, no post can be scheduled, published, or retried until its client approves the current version. That includes posts created through the API, CLI, MCP, and Automations. Automatic reposts are turned off.
+
+Approval through a link does not count here unless you also turn on **Accept approval through a link**. It is off by default, because anyone who has a link can approve. While it is off, open links stop working and posts approved through one need a new approval.
 
 Add an active approver before you turn it on, or nothing can publish. API and CLI tokens can turn the requirement on but never off; turning it off needs an admin signed in to OpenPost.
 

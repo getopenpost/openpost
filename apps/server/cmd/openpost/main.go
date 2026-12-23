@@ -903,6 +903,7 @@ func main() {
 	linkConfig.Plans = entitlementService
 	linkConfig.StopSharedIssuance = cfg.LinkStopIssuance
 	publicationDeps := apiroutes.RouteDeps{
+		MediaSigner:          mediaSigner,
 		PublicationPreflight: publicationpreflight.New(db, decisionGenerator, cfg.EffectiveDecisionModel()),
 		TokenEncryptor:       tokenEncryptor, Zernio: cfg.Zernio,
 		TrackedLinks: linkConfig,

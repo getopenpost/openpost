@@ -54,6 +54,7 @@ interface WorkspaceSettings {
 	slot_end_hour: number;
 	slot_interval_minutes: number;
 	require_client_review: boolean;
+	allow_review_links: boolean;
 	approver_review_only: boolean;
 }
 
@@ -79,6 +80,7 @@ function defaultWorkspaceSettings(): WorkspaceSettings {
 		slot_end_hour: 23,
 		slot_interval_minutes: 15,
 		require_client_review: false,
+		allow_review_links: false,
 		approver_review_only: false
 	};
 }
@@ -556,6 +558,7 @@ export class WorkspaceContext {
 			slot_end_hour: data.slot_end_hour ?? 23,
 			slot_interval_minutes: data.slot_interval_minutes ?? 15,
 			require_client_review: data.require_client_review ?? false,
+			allow_review_links: data.allow_review_links ?? false,
 			approver_review_only: data.approver_review_only ?? false
 		};
 		this.settings = loadedSettings;

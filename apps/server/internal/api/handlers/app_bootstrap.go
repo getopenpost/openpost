@@ -31,6 +31,7 @@ type AppBootstrapWorkspaceSettings struct {
 	SlotIntervalMinutes int      `json:"slot_interval_minutes"`
 	RequireClientReview bool     `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
 	ApproverReviewOnly  bool     `json:"approver_review_only" doc:"Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts"`
+	AllowReviewLinks    bool     `json:"allow_review_links" doc:"Whether an approval through a review link counts when every post needs client review. Links are always available when it does not."`
 }
 
 type AppBootstrapUserProfile struct {
@@ -158,5 +159,6 @@ func bootstrapWorkspaceSettings(settings workspaceSettingsRead) *AppBootstrapWor
 		SlotIntervalMinutes: settings.SlotIntervalMinutes,
 		RequireClientReview: settings.RequireClientReview,
 		ApproverReviewOnly:  settings.ApproverReviewOnly,
+		AllowReviewLinks:    settings.AllowReviewLinks,
 	}
 }

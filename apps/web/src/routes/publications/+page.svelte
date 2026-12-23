@@ -146,8 +146,6 @@
 	});
 	const accounts = $derived(accountsQuery.data ?? []);
 
-	// Nothing written yet: the tabs and search have nothing behind them.
-	const noPosts = $derived(Object.values(tabCounts).every((count) => count === 0));
 	const firstStepsMemory = new FirstStepsMemory();
 	const setupQuery = createQuery(() => {
 		const options = workspaceSetupQueryOptions(workspaceSettingsQueryAPI, workspaceId);
@@ -200,6 +198,11 @@
 			(activeTab === 'scheduled' || activeTab === 'failed')
 	);
 	const posts = $derived(showGoingOut ? loaded.filter((post) => !goingOut.has(post.id)) : loaded);
+	// Nothing written yet: the tabs and search have nothing behind them. Counts can trail the
+	// list, so a post that is already here always wins.
+	const noPosts = $derived(
+		loaded.length === 0 && Object.values(tabCounts).every((count) => count === 0)
+	);
 	const gridPosts = $derived(
 		activeTab === 'scheduled'
 			? posts.toSorted((a, b) => Date.parse(postMoment(a)) - Date.parse(postMoment(b)))

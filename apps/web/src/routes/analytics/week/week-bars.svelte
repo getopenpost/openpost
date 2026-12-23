@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { themeFill } from '@openpost/ui/components/dither';
 	import { cssColor, fillPatternSpec } from '@openpost/dither/engine';
-	import { getLocaleTag } from '#lib/i18n.ts';
+	import { formatCount, formatCompactCount } from '#lib/format-number.ts';
 
 	let {
 		values,
@@ -21,11 +21,6 @@
 	const CELL = 2;
 	const uid = $props.id();
 	const snap = (value: number) => Math.round(value / CELL) * CELL;
-	const compact = new Intl.NumberFormat(getLocaleTag(), {
-		notation: 'compact',
-		maximumFractionDigits: 1
-	});
-	const plain = new Intl.NumberFormat(getLocaleTag());
 
 	/** Densest at the top of each bar. Themes without dither fill flat. */
 	const pattern = $derived(
@@ -57,7 +52,7 @@
 	);
 	const named = $derived(names.length === values.length);
 	const summary = $derived(
-		`${label}: ${values.map((value, at) => `${named ? `${names[at]} ` : ''}${plain.format(value)}`).join(', ')}`
+		`${label}: ${values.map((value, at) => `${named ? `${names[at]} ` : ''}${formatCount(value)}`).join(', ')}`
 	);
 </script>
 
@@ -70,8 +65,8 @@
 				style:width="{step}px"
 				>{bar.value > 0
 					? bar.value >= 10_000
-						? compact.format(bar.value)
-						: plain.format(bar.value)
+						? formatCompactCount(bar.value)
+						: formatCount(bar.value)
 					: ''}</span
 			>
 		{/each}

@@ -14,7 +14,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import TruncatedText from '#lib/components/truncated-text.svelte';
-	import { formatRelativeTime } from '#lib/format-relative-time.ts';
+	import { formatRelativeTime } from '#lib/relative-time.ts';
 	import type { LocalImageEditorDesign } from '#lib/image-editor/local-persistence.ts';
 	import type { ImageEditorDocument } from '#lib/image-editor/types.ts';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';

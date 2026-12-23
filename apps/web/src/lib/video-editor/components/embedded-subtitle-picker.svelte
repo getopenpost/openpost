@@ -249,7 +249,7 @@
 		{/if}
 
 		<Dialog.Footer>
-			<Button variant="ghost" onclick={() => handleOpenChange(false)}>{m.common_cancel()}</Button>
+			<Button variant="outline" onclick={() => handleOpenChange(false)}>{m.common_cancel()}</Button>
 			<Button disabled={pickerState !== 'ready' || !selectedTrack} onclick={commitSelection}>
 				{selectedTrack
 					? selectedTrack.cues.length === 1

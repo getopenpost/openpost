@@ -55,9 +55,9 @@
 	const PAGE_SIZE = 50;
 	type View = 'standalone' | 'post' | 'all';
 	const VIEWS: { value: View; label: () => string }[] = [
+		{ value: 'all', label: m.common_all },
 		{ value: 'standalone', label: m.links_library_standalone },
-		{ value: 'post', label: m.links_library_post },
-		{ value: 'all', label: m.common_all }
+		{ value: 'post', label: m.links_library_post }
 	];
 	const readView = (value: string | null): View =>
 		value === 'post' || value === 'all' ? value : 'standalone';
@@ -348,6 +348,18 @@
 						<ItemRow
 							href={resolveAppPath(`/analytics/links/${link.id}`)}
 							busy={changing === link.id}
+							menuLabel={m.common_actions_for({ name: shortLabel(link) })}
+							entries={() =>
+								linkMenuEntries(link, {
+									canEdit,
+									busy: changing === link.id,
+									onEdit: () => edit(link),
+									onQR: () => {
+										qrLink = link;
+										qrOpen = true;
+									},
+									onStatus: (status) => void setStatus(link, status)
+								})}
 						>
 							{#snippet leading()}
 								<span class={['flex', paused && 'opacity-55']}><SiteIcon {link} /></span>
@@ -429,23 +441,6 @@
 									size="icon"
 									compact="always"
 								/>
-								<OverflowMenu label={m.common_actions_for({ name: shortLabel(link) })}>
-									{#snippet items()}
-										<ObjectMenuEntries
-											kind="dropdown"
-											entries={linkMenuEntries(link, {
-												canEdit,
-												busy: changing === link.id,
-												onEdit: () => edit(link),
-												onQR: () => {
-													qrLink = link;
-													qrOpen = true;
-												},
-												onStatus: (status) => void setStatus(link, status)
-											})}
-										/>
-									{/snippet}
-								</OverflowMenu>
 							{/snippet}
 						</ItemRow>
 					{/each}

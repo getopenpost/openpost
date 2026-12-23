@@ -430,7 +430,7 @@
 		{/if}
 
 		<Dialog.Footer>
-			<Button variant="outline" class="w-full sm:w-auto" disabled={busy} onclick={close}>
+			<Button variant="outline" disabled={busy} onclick={close}>
 				{m.common_cancel()}
 			</Button>
 			<Button

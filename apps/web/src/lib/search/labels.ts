@@ -1,8 +1,8 @@
 import type { Finding, FindingKind } from '@openpost/query-catalog';
-import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { publicationStatusLabel } from '#lib/publication-status.ts';
 import { getPlatformName } from '#lib/utils.ts';
+import { formatDate } from '#lib/relative-time.ts';
 
 export const findingKinds: readonly FindingKind[] = [
 	'post',
@@ -30,20 +30,9 @@ export function kindLabel(kind: FindingKind): string {
 	}
 }
 
-/** Short beside this year's results, with the year on older ones. */
-function dayLabel(at: string, timeZone: string, now: number): string {
-	const date = new Date(at);
-	return date.toLocaleDateString(getLocaleTag(), {
-		month: 'short',
-		day: 'numeric',
-		year: Math.abs(now - date.getTime()) > 300 * 86_400_000 ? 'numeric' : undefined,
-		timeZone
-	});
-}
-
 /** The quiet facts under a result: where the words are, its state and when. */
 export function findingFacts(finding: Finding, timeZone: string, now = Date.now()): string[] {
-	const day = dayLabel(finding.occurred_at, timeZone, now);
+	const day = formatDate(finding.occurred_at, timeZone, now);
 	switch (finding.kind) {
 		case 'post':
 			return [

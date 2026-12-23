@@ -1,12 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import ItemRow from '#lib/components/item-row.svelte';
-	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
-	import ObjectMenuEntries, {
-		type ObjectMenuEntry
-	} from '#lib/components/object-menu-entries.svelte';
+	import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PostItem } from './post-item.ts';
@@ -56,7 +52,7 @@
 
 {#snippet leading()}
 	<!-- Phones print the time above the words, so nothing is left here to keep a gap for. -->
-	<div class={['flex items-center gap-3', !picking && 'max-sm:-me-3']}>
+	<div class="flex items-center gap-3">
 		{#if picking}
 			<Checkbox
 				checked={picked}
@@ -106,33 +102,18 @@
 	{/if}
 {/snippet}
 
-{#snippet menu()}
-	<ObjectActionsMenu
-		label={m.publication_menu_actions_for({ title: words.slice(0, 40) })}
-		entries={entries()}
-	/>
-{/snippet}
-
-<ContextMenu.Root>
-	<ContextMenu.Trigger>
-		{#snippet child({ props })}
-			<ItemRow
-				{...props}
-				data-post-id={post.id}
-				class={['scroll-mt-4 scroll-mb-28', top ? 'items-start!' : 'max-sm:items-start!']}
-				href={picking ? undefined : href}
-				onclick={picking ? () => pickable && onpick?.() : undefined}
-				selected={picked}
-				leading={picking || time ? leading : undefined}
-				{title}
-				{detail}
-				actions={picking ? undefined : actions}
-				trailing={end}
-				menu={picking ? undefined : menu}
-			/>
-		{/snippet}
-	</ContextMenu.Trigger>
-	<ContextMenu.Content class="min-w-52">
-		<ObjectMenuEntries kind="context" entries={entries()} />
-	</ContextMenu.Content>
-</ContextMenu.Root>
+<ItemRow
+	data-post-id={post.id}
+	class={['scroll-mt-4 scroll-mb-28', top ? 'items-start!' : 'max-sm:items-start!']}
+	href={picking ? undefined : href}
+	onclick={picking ? () => pickable && onpick?.() : undefined}
+	selected={picked}
+	leading={picking || time ? leading : undefined}
+	leadingFromSm={!picking}
+	{title}
+	{detail}
+	actions={picking ? undefined : actions}
+	trailing={end}
+	entries={picking ? undefined : entries}
+	menuLabel={m.publication_menu_actions_for({ title: words.slice(0, 40) })}
+/>

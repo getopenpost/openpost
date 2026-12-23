@@ -247,13 +247,13 @@
 			<div class="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
 				<FilterSwitch
 					options={[
+						{ value: 'all', label: m.common_all() },
 						{
 							value: 'unread',
 							label: m.notifications_filter_unread(),
 							count: inbox.unreadCount
 						},
-						{ value: 'read', label: m.notifications_filter_read() },
-						{ value: 'all', label: m.common_all() }
+						{ value: 'read', label: m.notifications_filter_read() }
 					]}
 					value={readFilter}
 					label={m.notifications_filter_label()}

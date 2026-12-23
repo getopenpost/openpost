@@ -197,8 +197,8 @@
 					accounts: unsupported.map((destination) => destination.label).join(', ')
 				})}
 			/>{/if}
-		<Dialog.Footer class="flex-row flex-wrap justify-end">
-			<Button variant="ghost" onclick={() => onOpenChange(false)}>{m.common_cancel()}</Button>
+		<Dialog.Footer>
+			<Button variant="outline" onclick={() => onOpenChange(false)}>{m.common_cancel()}</Button>
 			<Button
 				disabled={!canSave}
 				onclick={() => {

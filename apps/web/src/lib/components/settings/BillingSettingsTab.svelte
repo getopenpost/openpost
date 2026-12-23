@@ -42,6 +42,8 @@
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
 	import { auth } from '#lib/stores/auth.ts';
+	import { formatRecordDate, formatRecordTime } from '#lib/relative-time.ts';
+	import { formatCount, NO_VALUE } from '#lib/format-number.ts';
 
 	let billingBusyPlan = $state('');
 	let billingPortalBusy = $state(false);
@@ -105,7 +107,7 @@
 	}
 
 	function billingPlanLimitLabel(limit: { readonly kind: string; readonly count: number }) {
-		const value = new Intl.NumberFormat(getLocaleTag()).format(limit.count);
+		const value = formatCount(limit.count);
 		if (limit.kind === 'workspaces') {
 			return limit.count === 1
 				? m.settings_plan_limit_workspace_one()
@@ -159,14 +161,14 @@
 	}
 
 	function providerCostRequestLabel(count: number) {
-		const formatted = new Intl.NumberFormat(getLocaleTag()).format(count);
+		const formatted = formatCount(count);
 		return count === 1
 			? m.settings_provider_cost_request_one()
 			: m.settings_provider_cost_requests({ count: formatted });
 	}
 
 	function providerCostReservationLabel(count: number) {
-		const formatted = new Intl.NumberFormat(getLocaleTag()).format(count);
+		const formatted = formatCount(count);
 		return count === 1
 			? m.settings_provider_cost_reservation_one()
 			: m.settings_provider_cost_reservations({ count: formatted });
@@ -286,7 +288,7 @@
 		if (metric.includes('bytes')) {
 			return formatBytes(value);
 		}
-		return new Intl.NumberFormat(getLocaleTag()).format(value);
+		return formatCount(value);
 	}
 
 	function formatPlanPrice(amount: number): string {
@@ -299,18 +301,7 @@
 
 	function formatBytes(value: number): string {
 		// Billing surfaces quote decimal (SI) sizes, matching plan catalog limits.
-		return formatByteSize(value, { locale: getLocaleTag(), base: 'si' }) ?? '—';
-	}
-
-	function formatDate(value: string): string {
-		return new Intl.DateTimeFormat(getLocaleTag()).format(new Date(value));
-	}
-
-	function formatDateTime(value: string): string {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
+		return formatByteSize(value, { locale: getLocaleTag(), base: 'si' }) ?? NO_VALUE;
 	}
 
 	const billingPlans = $derived(
@@ -412,7 +403,7 @@
 					{#if billingStatus.past_due_since}
 						<p class="mt-1 text-xs">
 							{m.billing_recovery_notice_since({
-								date: formatDateTime(billingStatus.past_due_since)
+								date: formatRecordTime(billingStatus.past_due_since)
 							})}
 						</p>
 					{/if}
@@ -452,7 +443,7 @@
 				<p class="text-sm text-muted-foreground">
 					{#if billingStatus.current_period_end}
 						{m.settings_billing_period_ends({
-							date: formatDate(billingStatus.current_period_end)
+							date: formatRecordDate(billingStatus.current_period_end)
 						})}
 						{#if billingStatus.cancel_at_period_end}
 							· {m.settings_billing_cancels_after_period()}

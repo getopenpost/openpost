@@ -11,14 +11,8 @@
 	import WeekFact from './week-fact.svelte';
 	import WeekGrowth from './week-growth.svelte';
 	import WeekQuiet from './week-quiet.svelte';
-	import {
-		comparison,
-		formatCount,
-		streakEnds,
-		weekDays,
-		weekPanels,
-		type PanelId
-	} from './week-story.ts';
+	import { comparison, streakEnds, weekDays, weekPanels, type PanelId } from './week-story.ts';
+	import { formatCount } from '#lib/format-number.ts';
 
 	let {
 		week,

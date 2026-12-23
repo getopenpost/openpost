@@ -62,7 +62,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-sm">
+	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{m.links_qr()}</Dialog.Title>
 			<Dialog.Description>{m.links_qr_shared()}</Dialog.Description>

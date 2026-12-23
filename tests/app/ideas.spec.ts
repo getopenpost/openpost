@@ -246,10 +246,10 @@ test.describe("custom prompts", () => {
     );
     await page.goto("/prompts");
     const search = page.getByRole("searchbox", { name: "Search prompts" });
-    const row = page.getByRole("article").filter({ hasText: text });
+    const row = page.getByRole("listitem").filter({ hasText: text });
     await expect(row).toBeVisible();
     await expect(row).not.toContainText(example);
-    const examples = page.getByRole("checkbox", { name: "Show examples" });
+    const examples = page.getByRole("switch", { name: "Show examples" });
     await examples.click();
     await expect(row).toContainText(example);
     await examples.click();
@@ -295,7 +295,7 @@ test.describe("custom prompts", () => {
     expect(create.ok()).toBe(true);
     await authenticatePage(page, member.token);
     await page.goto(`/prompts?workspace=${workspace.id}`);
-    const row = page.getByRole("article").filter({ hasText: text });
+    const row = page.getByRole("listitem").filter({ hasText: text });
     await expect(row).toBeVisible();
     await expect(row.getByRole("button", { name: "Delete prompt" })).toHaveCount(0);
   });

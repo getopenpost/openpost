@@ -1,7 +1,9 @@
 <script lang="ts">
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import type { ComposerWorkspaceSwitchState } from '#lib/composer/session.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
+	import { cn } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 
@@ -26,10 +28,7 @@
 		if (!open && state && !state.intent) onStay();
 	}}
 >
-	<Dialog.Content
-		class="p-3 wrap-anywhere sm:max-w-lg sm:p-4"
-		data-testid="composer-workspace-switch-dialog"
-	>
+	<Dialog.Content class="wrap-anywhere sm:max-w-lg" data-testid="composer-workspace-switch-dialog">
 		<Dialog.Header>
 			<Dialog.Title>{m.compose_workspace_switch_title()}</Dialog.Title>
 			<Dialog.Description>
@@ -39,44 +38,42 @@
 			</Dialog.Description>
 		</Dialog.Header>
 		{#if state?.error}
-			<p class="text-sm text-destructive" role="alert">{state.error}</p>
+			<InlineNotice tone="error" message={state.error} />
 		{/if}
-		<Dialog.Footer class="sm:flex-wrap sm:justify-between">
+		<Dialog.Footer>
 			<Button
 				multiline
-				class={actionClass}
+				class={cn(actionClass, 'sm:me-auto')}
 				type="button"
-				variant="ghost"
+				variant="outline"
 				onclick={onStay}
 				disabled={Boolean(state?.intent)}
 			>
 				{m.compose_workspace_switch_stay()}
 			</Button>
-			<div class="flex max-w-full flex-col-reverse gap-2 sm:flex-row sm:flex-wrap">
-				<Button
-					multiline
-					class={actionClass}
-					type="button"
-					variant="destructive"
-					onclick={onDiscard}
-					disabled={Boolean(state?.intent)}
-				>
-					{m.compose_workspace_switch_discard()}
-				</Button>
-				<Button
-					multiline
-					class={actionClass}
-					type="button"
-					onclick={onSave}
-					disabled={Boolean(state?.intent)}
-					aria-busy={state?.intent === 'save'}
-				>
-					{#if state?.intent === 'save'}
-						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-					{/if}
-					{editMode ? m.common_save_changes() : m.common_save_draft()}
-				</Button>
-			</div>
+			<Button
+				multiline
+				class={actionClass}
+				type="button"
+				variant="destructive"
+				onclick={onDiscard}
+				disabled={Boolean(state?.intent)}
+			>
+				{m.compose_workspace_switch_discard()}
+			</Button>
+			<Button
+				multiline
+				class={actionClass}
+				type="button"
+				onclick={onSave}
+				disabled={Boolean(state?.intent)}
+				aria-busy={state?.intent === 'save'}
+			>
+				{#if state?.intent === 'save'}
+					<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+				{/if}
+				{editMode ? m.common_save_changes() : m.common_save_draft()}
+			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

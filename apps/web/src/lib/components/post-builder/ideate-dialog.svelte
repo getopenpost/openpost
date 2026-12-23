@@ -34,6 +34,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Switch } from '@openpost/ui/components/switch';
 	import { Input } from '@openpost/ui/components/input';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import SocialSetControl from '#lib/components/social-set-control.svelte';
@@ -1097,7 +1098,7 @@
 				</p>{/if}
 			{#if options.length && ideate.entry?.apply}
 				<label class="flex min-h-11 items-center gap-2 text-sm"
-					><Checkbox bind:checked={separateDraft} />{m.ideate_separate_draft()}</label
+					><Switch bind:checked={separateDraft} />{m.ideate_separate_draft()}</label
 				>
 			{/if}
 			{#if build?.result?.series?.length}

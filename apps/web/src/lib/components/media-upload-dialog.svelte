@@ -115,7 +115,7 @@
 <Dialog.Root bind:open={() => open, requestOpen}>
 	<Dialog.Content
 		mobileLayout="fullscreen"
-		class="flex flex-col gap-0 overflow-hidden p-0 sm:max-h-[min(760px,calc(100dvh-2rem))] sm:max-w-2xl"
+		class="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
 	>
 		<div class="contents" {@attach initialize}></div>
 		<Dialog.Header class="shrink-0 border-b px-5 py-4 pe-14">
@@ -185,7 +185,7 @@
 				{#await import('#lib/components/media-acquisition-panel.svelte')}
 					<div role="status">
 						<span class="sr-only">{m.common_loading()}</span>
-						<Skeleton class="min-h-52 rounded-2xl" />
+						<Skeleton class="min-h-57 rounded-2xl" />
 					</div>
 				{:then module}
 					<module.default

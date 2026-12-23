@@ -92,7 +92,7 @@
 			</div>
 		</div>
 		<Dialog.Footer>
-			<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+			<Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 			<Button disabled={!positionValid} onclick={addGuide}>{m.image_editor_add_guide()}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

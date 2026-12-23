@@ -1,6 +1,7 @@
 import type { Person, Regular } from '@openpost/query-catalog';
 import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { formatDate } from '#lib/relative-time.ts';
 
 const DAY = 86_400_000;
 
@@ -30,11 +31,7 @@ function on(value: string, now: number): string {
 	const days = Math.round((midnight(today) - midnight(date)) / DAY);
 	if (days >= 0 && days < 2)
 		return new Intl.RelativeTimeFormat(getLocaleTag(), { numeric: 'auto' }).format(-days, 'day');
-	return new Intl.DateTimeFormat(getLocaleTag(), {
-		month: 'short',
-		day: 'numeric',
-		year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric'
-	}).format(date);
+	return formatDate(date, undefined, now);
 }
 
 const written = (person: Person) =>

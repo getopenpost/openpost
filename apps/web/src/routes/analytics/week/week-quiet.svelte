@@ -3,7 +3,7 @@
 	import type { Week } from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatCount } from './week-story.ts';
+	import { formatCount } from '#lib/format-number.ts';
 
 	let { week, onwrite }: { week: Week; onwrite?: () => void } = $props();
 

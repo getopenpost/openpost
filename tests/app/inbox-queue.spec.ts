@@ -170,7 +170,7 @@ for (const viewport of viewports) {
     // Follow-up is a third segment of the read switch, and exactly one segment is selected.
     const views = page.getByTestId("inbox-read-switch");
     const segments = views.getByRole("button");
-    await expect(segments).toHaveText(["Unread", "All", "Follow-up"]);
+    await expect(segments).toHaveText(["All", "Unread", "Follow-up"]);
     await expect(views.locator('[aria-pressed="true"]')).toHaveText("Unread");
     await views.getByRole("button", { name: "Follow-up" }).click();
     await expect(page).toHaveURL(/view=follow-up/);

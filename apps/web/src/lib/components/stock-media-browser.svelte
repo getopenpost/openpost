@@ -19,6 +19,7 @@
 		type StockProvider
 	} from '#lib/stock-media.ts';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import SectionLoading from '#lib/components/section-loading.svelte';
 
 	interface Props {
 		accept?: 'photo' | 'video' | 'both';
@@ -350,10 +351,7 @@
 	{/if}
 
 	{#if loading}
-		<div class="flex items-center gap-2 py-6 text-sm text-muted-foreground" role="status">
-			<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-			{m.common_loading()}
-		</div>
+		<SectionLoading rows={2} height="h-24" />
 	{:else if kindOptions.length === 0}
 		{#if !error}
 			<EmptyState
@@ -766,10 +764,7 @@
 				</div>
 			{/if}
 		{:else if searching}
-			<div class="flex items-center gap-2 py-6 text-sm text-muted-foreground" role="status">
-				<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-				{m.common_loading()}
-			</div>
+			<SectionLoading rows={2} height="h-24" />
 		{:else if searched && !error}
 			<EmptyState
 				themeIconRole="search"

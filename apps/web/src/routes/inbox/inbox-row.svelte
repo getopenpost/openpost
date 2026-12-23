@@ -79,7 +79,7 @@
 		class={[
 			'relative flex min-h-[4.5rem] w-full touch-pan-y items-start gap-3 bg-background px-3 py-3 text-start outline-none select-none',
 			'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:rounded-md',
-			selected ? 'md:bg-secondary' : 'hover:bg-muted/60 active:bg-muted'
+			selected ? 'md:bg-secondary' : 'hover:bg-foreground/4 active:bg-foreground/8'
 		]}
 		onclick={(event) => onopen(event.detail === 0)}
 		{@attach swipeRow({

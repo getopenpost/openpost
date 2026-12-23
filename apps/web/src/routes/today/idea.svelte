@@ -20,6 +20,7 @@
 	import { publicationPreviewText } from '#lib/publication-preview.ts';
 	import { headlineLabel } from '../publications/post-time.ts';
 	import { ideas, type Idea } from './ideas.ts';
+	import { NO_VALUE } from '#lib/format-number.ts';
 
 	let {
 		workspaceId,
@@ -88,7 +89,7 @@
 			return m.today_idea_slot_body({ time: formatWallClockTime(chosen.time) });
 		const { headline_metric: metric, scheduled_at, created_at } = chosen.publication;
 		return m.today_idea_repeat({
-			result: metric ? headlineLabel(metric) : '-',
+			result: metric ? headlineLabel(metric) : NO_VALUE,
 			month: new Intl.DateTimeFormat(getLocaleTag(), { month: 'long' }).format(
 				new Date(scheduled_at || created_at)
 			)
@@ -111,9 +112,9 @@
 							? idea.text
 							: publicationPreviewText(idea.publication)}
 				</p>
-				<p class="text-[0.8125rem] text-muted-foreground">{reason(idea)}</p>
+				<p class="text-xs text-muted-foreground">{reason(idea)}</p>
 				{#if failure}
-					<p class="text-[0.8125rem] text-destructive" role="alert">{failure}</p>
+					<p class="text-xs text-destructive" role="alert">{failure}</p>
 				{/if}
 			</div>
 			<div class="flex gap-2">

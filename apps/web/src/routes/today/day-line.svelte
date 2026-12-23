@@ -396,7 +396,7 @@
 	{#if commands.canSchedule && drafts.length > 0}
 		<div class="mt-2 flex items-baseline gap-2 text-sm" data-testid="today-drafts">
 			<h3 class="font-medium">{m.common_drafts()}</h3>
-			<span class="text-[0.8125rem] text-muted-foreground">{m.today_drafts_hint()}</span>
+			<span class="text-xs text-muted-foreground">{m.today_drafts_hint()}</span>
 		</div>
 		<ul class="strip no-scrollbar">
 			{#each drafts as draft (draft.id)}

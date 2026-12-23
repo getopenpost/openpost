@@ -91,7 +91,7 @@
 		<p dir="auto" class="line-clamp-2 text-sm font-medium wrap-anywhere">{title}</p>
 		{#if savedID && !busy}
 			<Dialog.Footer>
-				<Button variant="ghost" onclick={onclose}>{m.common_close()}</Button>
+				<Button variant="outline" onclick={onclose}>{m.common_close()}</Button>
 				<Button href={resolveAppPath('/workflows/' + savedID)}>{m.common_open_draft()}</Button>
 			</Dialog.Footer>
 		{:else}
@@ -108,7 +108,7 @@
 			</div>
 			{#if error}<InlineNotice tone="error" message={error} />{/if}
 			<Dialog.Footer>
-				<Button variant="ghost" disabled={busy} onclick={onclose}>{m.common_cancel()}</Button>
+				<Button variant="outline" disabled={busy} onclick={onclose}>{m.common_cancel()}</Button>
 				<Button disabled={busy} onclick={create}>{m.workflows_comment_create()}</Button>
 			</Dialog.Footer>
 		{/if}

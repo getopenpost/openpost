@@ -100,7 +100,7 @@
 			}
 			await workspaceCtx.saveSettings(settings);
 			nameTouched = false;
-			showToast(m.settings_saved());
+			showToast(m.settings_saved(), 'success');
 		} catch (cause) {
 			showToast(toUserMessage(cause, m.workspace_settings_save_failed()), 'error');
 		} finally {

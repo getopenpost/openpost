@@ -14,7 +14,7 @@
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent
 	} from '#lib/query/authorization-boundary.ts';
-	import { formatActivityTime } from '#lib/relative-time.ts';
+	import { formatRelativeTime } from '#lib/relative-time.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 	import type { WaitingPerson } from './needs-you.ts';
@@ -117,10 +117,10 @@
 				class="truncate font-medium hover:underline"
 				dir="auto">{name}</a
 			>
-			<span class="shrink-0 text-[0.8125rem] text-muted-foreground"
-				>{formatActivityTime(person.remote_created_at || person.created_at, now)}</span
+			<span class="shrink-0 text-xs text-muted-foreground"
+				>{formatRelativeTime(person.remote_created_at || person.created_at, now)}</span
 			>
-			{#if person.follow_up_at}<span class="shrink-0 text-[0.8125rem] text-muted-foreground"
+			{#if person.follow_up_at}<span class="shrink-0 text-xs text-muted-foreground"
 					>· {m.engagement_follow_up_filter()}</span
 				>{/if}
 		</p>
@@ -128,7 +128,7 @@
 			{person.body}
 		</p>
 		{#if about}
-			<p class="truncate text-[0.8125rem] text-muted-foreground">
+			<p class="truncate text-xs text-muted-foreground">
 				{m.today_on_post({ post: about })}
 			</p>
 		{/if}
@@ -145,7 +145,7 @@
 					onkeydown={keys}
 				/>
 				{#if failure || problem}
-					<p class="mt-1 text-[0.8125rem] text-destructive" role="alert">{failure || problem}</p>
+					<p class="mt-1 text-xs text-destructive" role="alert">{failure || problem}</p>
 				{/if}
 				<div class="mt-2 flex gap-2">
 					<Button variant="outline" size="sm" disabled={!text.trim() || sending} onclick={send}

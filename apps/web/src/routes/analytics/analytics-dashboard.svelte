@@ -67,6 +67,8 @@
 	import NetworkProfile from './network-profile.svelte';
 	import Networks from './networks.svelte';
 	import PostingTimes from './posting-times.svelte';
+	import { formatDateTime } from '#lib/relative-time.ts';
+	import { formatCompactCount } from '#lib/format-number.ts';
 
 	type AnalyticsOverview = components['schemas']['Overview'];
 	type AnalyticsAccount = components['schemas']['AccountOverview'];
@@ -213,12 +215,8 @@
 				: ''
 	);
 	const contentItems = $derived(overview?.content ?? []);
-	const formatNumber = new Intl.NumberFormat(getLocaleTag(), {
-		notation: 'compact',
-		maximumFractionDigits: 1
-	}).format;
 	/** Followers are read as change. The audience itself is one plain number beside it. */
-	const formatChange = (value: number) => signedValue(value, formatNumber);
+	const formatChange = (value: number) => signedValue(value, formatCompactCount);
 	const timezone = $derived(workspaceCtx.settings.timezone || 'UTC');
 	const chartDates = $derived(overview && chartRange(overview, rangeFrom, rangeTo, timezone));
 	const chartPeriod = $derived(
@@ -559,16 +557,6 @@
 		}).formatRange(start, end);
 	}
 
-	function formatDateTime(value: string) {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			month: 'short',
-			day: 'numeric',
-			hour: 'numeric',
-			minute: '2-digit',
-			timeZone: workspaceCtx.settings.timezone || 'UTC'
-		}).format(new Date(value));
-	}
-
 	function accountName(account: Pick<AnalyticsAccount, 'username' | 'platform'>): string {
 		return formatSocialAccountName(account.username, account.platform) || account.platform;
 	}
@@ -756,7 +744,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 						{overview}
 						bind:measure
 						panelId="analytics-chart"
-						formatValue={formatNumber}
+						formatValue={formatCompactCount}
 					/>
 					<div id="analytics-chart" role="tabpanel" aria-labelledby="analytics-tab-{measure}">
 						<DayChart
@@ -769,17 +757,17 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 							{coverage}
 							range={chartDates ? formatDayRange(chartDates.from, chartDates.to) : rangeLabel}
 							filename={`openpost-${measure === 'visibility' ? 'views' : measure}-${chartPeriod}.png`}
-							formatValue={measure === 'followers' ? formatChange : formatNumber}
+							formatValue={measure === 'followers' ? formatChange : formatCompactCount}
 						/>
 					</div>
 				</div>
 				{#if audience.length > 1 || profiles.length > 1}
 					<div class={['pair', audience.length > 1 && profiles.length > 1 && 'pair-two']}>
 						{#if audience.length > 1}
-							<Audience networks={audience} formatValue={formatNumber} />
+							<Audience networks={audience} formatValue={formatCompactCount} />
 						{/if}
 						{#if profiles.length > 1}
-							<NetworkProfile networks={profiles} formatValue={formatNumber} />
+							<NetworkProfile networks={profiles} formatValue={formatCompactCount} />
 						{/if}
 					</div>
 				{/if}
@@ -793,7 +781,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 						{canEdit}
 						canPlan={workspaceCtx.currentWorkspace?.role === 'admin'}
 						{loading}
-						formatValue={formatNumber}
+						formatValue={formatCompactCount}
 					/>
 				{/if}
 			{:else}
@@ -826,7 +814,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 						{loadingMore}
 						onmore={loadMoreContent}
 						onrepurpose={repurposeContent}
-						formatValue={formatNumber}
+						formatValue={formatCompactCount}
 					/>
 					<Networks
 						performance={overview.performance ?? []}
@@ -835,7 +823,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 						{measure}
 						{measureLabel}
 						onselect={(id) => selectAccounts([id])}
-						formatValue={formatNumber}
+						formatValue={formatCompactCount}
 					/>
 				</div>
 			{/if}
@@ -843,7 +831,11 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 			{#if hasMeasurements}
 				<div class="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
 					{#if overview.last_synced_at && Date.parse(overview.last_synced_at) > 0}
-						<span>{m.common_last_updated({ date: formatDateTime(overview.last_synced_at) })}</span>
+						<span
+							>{m.common_last_updated({
+								date: formatDateTime(overview.last_synced_at, timezone)
+							})}</span
+						>
 					{/if}
 					<Button
 						variant="ghost"

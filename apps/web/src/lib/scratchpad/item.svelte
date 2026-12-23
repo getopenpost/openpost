@@ -13,8 +13,7 @@
 	import { mediaQueryAPI } from '#lib/query/media.ts';
 	import { linkPreviewQuery } from '#lib/query/link-previews.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import { formatRelativeTime } from '#lib/format-relative-time.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
+	import { formatRelativeTime, formatDate } from '#lib/relative-time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { parseDate } from '@internationalized/date';
 	import { isInspiration } from './plan.ts';
@@ -63,15 +62,7 @@
 	const sourceTitle = $derived(item.source_author || preview.data?.title || '');
 	const sourceText = $derived(item.source_excerpt || preview.data?.description || '');
 	const words = $derived((linked ? draft : item.draft_text) || item.text);
-	const day = $derived(
-		item.planned_date
-			? parseDate(item.planned_date).toDate('UTC').toLocaleDateString(getLocaleTag(), {
-					day: 'numeric',
-					month: 'short',
-					timeZone: 'UTC'
-				})
-			: ''
-	);
+	const day = $derived(item.planned_date ? formatDate(item.planned_date, 'UTC') : '');
 	const plannable = $derived(!reference && (!linked || Boolean(draft)));
 	const name = $derived((words || sourceTitle || host || m.scratchpad_untitled()).slice(0, 40));
 	const entries = $derived<ObjectMenuEntry[]>([

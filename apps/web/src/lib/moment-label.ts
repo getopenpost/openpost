@@ -1,6 +1,6 @@
 import { workspaceDateKeyFromISO } from '#lib/components/compose/schedule-timezone.ts';
 import { getLocaleTag } from '#lib/i18n.ts';
-import { formatClockTime } from '#lib/relative-time.ts';
+import { formatClockTime, formatDateTime } from '#lib/relative-time.ts';
 
 /** "in 6 hours", "in 2 days". Rounds down so it never promises more time than there is. */
 export function timeUntil(at: string, now: number): string {
@@ -19,11 +19,5 @@ export function momentLabel(at: string, timeZone: string, now: number): string {
 	) {
 		return formatClockTime(at, timeZone);
 	}
-	return new Date(at).toLocaleString(getLocaleTag(), {
-		month: 'short',
-		day: 'numeric',
-		hour: 'numeric',
-		minute: '2-digit',
-		timeZone
-	});
+	return formatDateTime(at, timeZone, now);
 }

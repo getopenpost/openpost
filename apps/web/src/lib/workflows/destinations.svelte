@@ -13,6 +13,7 @@
 	import type { Value } from './api';
 	import { draftDestinationIssue } from './validation';
 	import { m } from '#lib/paraglide/messages.js';
+	import SectionLoading from '#lib/components/section-loading.svelte';
 
 	let {
 		workspaceID,
@@ -93,12 +94,7 @@
 	{#if setID && !reads.sets.pending && !reads.sets.error && !selectedSet}
 		<InlineNotice tone="error" message={m.workflows_set_missing()} />
 	{/if}
-	{#if reads.capabilities.pending || reads.sets.pending}<p
-			role="status"
-			class="text-xs text-muted-foreground"
-		>
-			{m.common_loading()}
-		</p>{/if}
+	{#if reads.capabilities.pending || reads.sets.pending}<SectionLoading rows={1} />{/if}
 	{#if reads.capabilities.error || reads.sets.error}<InlineNotice
 			tone="error"
 			message={String(reads.capabilities.error || reads.sets.error)}

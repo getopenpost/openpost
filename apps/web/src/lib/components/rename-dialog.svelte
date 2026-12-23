@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
 	import HeadlineInput from '#lib/components/headline-input.svelte';
@@ -31,14 +32,13 @@
 	let error = $state('');
 	let attempted = $state(false);
 
-	function handleOpenChange(nextOpen: boolean): void {
-		open = nextOpen;
-		if (nextOpen) {
-			value = initialValue;
-			error = '';
-			attempted = false;
-		}
-	}
+	// Callers open the dialog through `open`, which never reaches `onOpenChange`.
+	$effect.pre(() => {
+		if (!open) return;
+		value = untrack(() => initialValue);
+		error = '';
+		attempted = false;
+	});
 
 	async function submit(): Promise<void> {
 		const nextValue = value.trim();
@@ -57,7 +57,7 @@
 	}
 </script>
 
-<Dialog.Root {open} onOpenChange={handleOpenChange}>
+<Dialog.Root bind:open>
 	<Dialog.Content aria-busy={pending} showCloseButton={false} class="sm:max-w-md">
 		<form
 			class="space-y-4"
@@ -84,18 +84,11 @@
 				{/snippet}
 			</FormField>
 			<Dialog.Footer>
-				<Button
-					type="button"
-					variant="outline"
-					class="w-full sm:w-auto"
-					disabled={pending}
-					onclick={() => handleOpenChange(false)}
-				>
+				<Button type="button" variant="outline" disabled={pending} onclick={() => (open = false)}>
 					{m.common_cancel()}
 				</Button>
 				<Button
 					type="submit"
-					class="w-full sm:w-auto"
 					disabled={pending || !value.trim() || value.trim() === initialValue.trim()}
 				>
 					{#if pending}<ProtectedIcon

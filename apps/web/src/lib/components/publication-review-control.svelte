@@ -22,12 +22,12 @@
 	import { client } from '#lib/api/client.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { writeClipboardText } from '#lib/clipboard.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { Button } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import InlineNotice from './inline-notice.svelte';
@@ -42,6 +42,7 @@
 		reviewLinksAllowed
 	} from '#lib/review-links.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { formatDateTime } from '#lib/relative-time.ts';
 	let {
 		workspaceId,
 		publicationId = '',
@@ -126,13 +127,10 @@
 	const settled = $derived(post?.review_state === 'pending' || post?.review_state === 'approved');
 	const showForm = $derived(canSend && (!settled || sendingAgain));
 	const reviewer = $derived(clients.find((member) => member.user_id === reviewerId));
-	const when = $derived(
-		new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'medium', timeStyle: 'short' })
-	);
 	/** An open request carries a zero `decided_at`, so the decision says which date is real. */
 	function answeredAt(review: PublicationReview) {
 		const date = review.decision && review.decided_at ? review.decided_at : review.created_at;
-		return when.format(new Date(date));
+		return formatDateTime(date);
 	}
 	function clientName(id: string) {
 		if (id === $auth.user?.id && $auth.user.display_name) return $auth.user.display_name;
@@ -293,9 +291,18 @@
 			</InlineNotice>
 		{/if}
 		{#if !post || (reviews.isPending && post.review_state)}
-			{#if !error}<p role="status" class="text-sm text-muted-foreground">
-					{m.common_loading()}
-				</p>{/if}
+			{#if !error}
+				<!-- The height of what follows, so the dialog opens at its final size. -->
+				<div class="grid gap-4" role="status">
+					<span class="sr-only">{m.common_loading()}</span>
+					{#if reviewState}<Skeleton class="h-32" />{/if}
+					{#if !reviewState || reviewState === 'changes_requested'}
+						<Skeleton class="h-10" />
+						<Skeleton class="h-44" />
+						<Skeleton class="ms-auto h-9 w-36" />
+					{/if}
+				</div>
+			{/if}
 		{:else}
 			{#if latest && post.review_state}
 				{@const next = nextStep(post.review_state)}
@@ -359,6 +366,9 @@
 						/>
 					</label>
 					<Dialog.Footer>
+						<Button type="button" variant="outline" disabled={busy} onclick={() => (open = false)}
+							>{m.common_cancel()}</Button
+						>
 						<Button type="submit" disabled={busy || (by === 'person' && !reviewer)}
 							>{by === 'link' && !sameLink ? m.common_copy_link() : m.review_send()}</Button
 						>
@@ -372,7 +382,7 @@
 					{#if canDecide}
 						<Button href={reviewPath}>{m.review_answer_now()}</Button>
 					{:else}
-						<Button variant="ghost" onclick={() => (sendingAgain = true)} disabled={busy}
+						<Button variant="outline" onclick={() => (sendingAgain = true)} disabled={busy}
 							>{m.review_send_again()}</Button
 						>
 						{#if post.review_state === 'pending' && !latest?.link_id}

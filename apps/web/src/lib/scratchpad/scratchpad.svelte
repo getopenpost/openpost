@@ -667,7 +667,7 @@
 								{note.text || note.files.map((file) => file.name).join(', ')}
 							</p>
 							{#if note.error}
-								<p class="text-sm text-destructive" role="alert">{note.error}</p>
+								<InlineNotice tone="error" size="compact" message={note.error} />
 								<div class="-ms-2 flex gap-1">
 									<Button
 										size="sm"

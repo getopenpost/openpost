@@ -503,7 +503,8 @@
 			</section>
 		</div>
 		<Dialog.Footer>
-			<Button variant="ghost" onclick={() => setHistoryDialogOpen(false)}>{m.common_close()}</Button
+			<Button variant="outline" onclick={() => setHistoryDialogOpen(false)}
+				>{m.common_close()}</Button
 			>
 			<Button
 				variant="outline"
@@ -570,7 +571,8 @@
 			</p>
 		{/if}
 		<Dialog.Footer>
-			<Button variant="ghost" onclick={() => (checkpointOpen = false)}>{m.common_cancel()}</Button>
+			<Button variant="outline" onclick={() => (checkpointOpen = false)}>{m.common_cancel()}</Button
+			>
 			<Button onclick={createCheckpoint} disabled={!checkpointName.trim() || historyBusy}>
 				{#if historyBusy}<ProtectedIcon
 						icon="loading"
@@ -621,7 +623,7 @@
 			{/if}
 		</div>
 		<Dialog.Footer>
-			<Button variant="ghost" onclick={() => (templateOpen = false)}>{m.common_cancel()}</Button>
+			<Button variant="outline" onclick={() => (templateOpen = false)}>{m.common_cancel()}</Button>
 			<Button onclick={saveAsTemplate} disabled={!templateName.trim() || historyBusy}>
 				{#if historyBusy}<ProtectedIcon
 						icon="loading"

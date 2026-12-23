@@ -15,6 +15,7 @@
 	import { networkColor, networkSwatch } from '#lib/network-colors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getPlatformName } from '#lib/utils.ts';
+	import { formatRatio } from '#lib/format-number.ts';
 
 	let {
 		networks,
@@ -25,10 +26,6 @@
 		formatValue: (value: number) => string;
 	} = $props();
 
-	const percent = new Intl.NumberFormat(getLocaleTag(), {
-		style: 'percent',
-		maximumFractionDigits: 1
-	});
 	const labels = {
 		visibility: m.analytics_views,
 		engagement: m.analytics_summary_engagement,
@@ -54,8 +51,8 @@
 	const names: string[] = $derived(axes.shared.map((axis) => labels[axis]()));
 	function text(network: NetworkProfile, axis: ProfileAxis) {
 		const value = network[axis] ?? 0;
-		if (axis === 'rate') return percent.format(value);
-		if (axis === 'growth') return signedValue(value, (size) => percent.format(size));
+		if (axis === 'rate') return formatRatio(value, { digits: 1 });
+		if (axis === 'growth') return signedValue(value, (size) => formatRatio(size, { digits: 1 }));
 		return axis === 'gained' ? signedValue(value, formatValue) : formatValue(value);
 	}
 	const series = $derived.by(() => {
@@ -113,7 +110,7 @@
 				size={440}
 				legend={false}
 				{lit}
-				format={(value) => percent.format(value)}
+				format={(value) => formatRatio(value, { digits: 1 })}
 				locale={getLocaleTag()}
 			/>
 		{:else}

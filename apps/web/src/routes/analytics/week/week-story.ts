@@ -3,6 +3,7 @@ import type { Week } from '@openpost/query-catalog';
 import { formatDay, formatDayRange } from '#lib/calendar/calendar-format.ts';
 import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { formatCount, formatRatio } from '#lib/format-number.ts';
 
 type DayCount = Week['sent'];
 export type PanelId =
@@ -34,19 +35,12 @@ export function grewMost(week: Week) {
 	return first && first.gained > 0 ? first : undefined;
 }
 
-export function formatCount(value: number): string {
-	return new Intl.NumberFormat(getLocaleTag()).format(value);
-}
-
 export function formatSigned(value: number): string {
 	return new Intl.NumberFormat(getLocaleTag(), { signDisplay: 'exceptZero' }).format(value);
 }
 
 export function formatShare(part: number, whole: number): string {
-	return new Intl.NumberFormat(getLocaleTag(), {
-		style: 'percent',
-		maximumFractionDigits: 0
-	}).format(whole > 0 ? part / whole : 0);
+	return formatRatio(whole > 0 ? part / whole : 0);
 }
 
 /** What a count is compared with, in words. A small count needs no percentage. */
@@ -65,11 +59,7 @@ export function comparison(
 		return partial
 			? m.week_before_same_days({ count: before })
 			: m.today_week_before({ count: before });
-	const change = new Intl.NumberFormat(getLocaleTag(), {
-		style: 'percent',
-		maximumFractionDigits: 0,
-		signDisplay: 'exceptZero'
-	}).format(ratio - 1);
+	const change = formatRatio(ratio - 1, { signed: true });
 	return partial
 		? m.week_before_same_change({ change, count: before })
 		: m.week_before_change({ change, count: before });

@@ -63,6 +63,9 @@ func TestClientConnectionLink(t *testing.T) {
 		}
 		return out
 	}
+	empty := publicationApplicationRequest(ctx, t, e, http.MethodGet, root+"?workspace_id=ws-1", nil)
+	require.Equal(t, 200, empty.Code)
+	require.JSONEq(t, "[]", empty.Body.String(), "a workspace without links has an empty list, not null")
 	request := map[string]any{"workspace_id": "ws-1", "platforms": []string{"instagram"}, "days": 1}
 	create := func() map[string]any { return call("", request, 200) }
 	const browser = "42db0468-04de-412b-99d1-3187716803ca"

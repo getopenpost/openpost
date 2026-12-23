@@ -411,7 +411,7 @@
 				{m.video_editor_bento_motion_warning()}
 			</p>
 			<div class="flex gap-2">
-				<Button variant="ghost" onclick={() => (open = false)}>
+				<Button variant="outline" onclick={() => (open = false)}>
 					{m.common_cancel()}
 				</Button>
 				<Button disabled={!demo && eligibleIds.length < 2} onclick={applyLayout}>

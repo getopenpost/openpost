@@ -9,6 +9,7 @@
 	import { Label } from '@openpost/ui/components/label';
 	import ConnectStage from './connect-stage.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { formatClockTime } from '#lib/relative-time.ts';
 
 	let {
 		workspaceID,
@@ -56,7 +57,7 @@
 		if (!open) onClose();
 	}}
 >
-	<Dialog.Content class="sm:max-w-lg">
+	<Dialog.Content class="sm:max-w-md">
 		<ConnectStage
 			platform="telegram"
 			progress={command ? 0.75 : chatID.trim() ? 0.5 : 0}
@@ -93,13 +94,11 @@
 					</p>
 					<p class="text-sm text-muted-foreground">
 						{m.accounts_telegram_expires() + ' '}
-						<time datetime={command.expires_at}
-							>{new Date(command.expires_at).toLocaleTimeString()}</time
-						>
+						<time datetime={command.expires_at}>{formatClockTime(command.expires_at)}</time>
 					</p>
 				</div>
 				<Button
-					class="min-h-11 w-full sm:min-h-9"
+					class="w-full"
 					onclick={async () => {
 						await onRefresh();
 						if (!disposed) onClose();
@@ -140,7 +139,7 @@
 				{#if error}<InlineNotice tone="error" message={error} />{/if}
 				<Dialog.Footer>
 					<Button variant="outline" type="button" onclick={onClose}>{m.common_cancel()}</Button>
-					<Button class="min-h-11 sm:min-h-9" type="submit" disabled={pending}
+					<Button type="submit" disabled={pending}
 						>{pending ? m.common_loading() : m.accounts_telegram_generate()}</Button
 					>
 				</Dialog.Footer>

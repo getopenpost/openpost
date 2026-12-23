@@ -22,6 +22,8 @@
 	} from '@openpost/query-catalog';
 	import { queryClient } from '#lib/query/client.ts';
 	import { auth } from '#lib/stores/auth.ts';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 
 	type InstanceUser = components['schemas']['InstanceUserResponse'];
 
@@ -132,8 +134,8 @@
 		}
 	}
 
-	async function removePlan() {
-		if (!user) return;
+	async function removePlan(): Promise<DestructiveActionOutcome> {
+		if (!user) return { ok: false };
 		const targetUser = user;
 		const actorID = get(auth).user?.id ?? '';
 		const sequence = ++requestSequence;
@@ -151,20 +153,24 @@
 				throw new Error(apiError.detail?.trim() || m.settings_instance_change_plan_failed());
 			}
 			await reconcilePlanChange(actorID);
-			if (sequence !== requestSequence || !open || user?.id !== targetUser.id) return;
+			if (sequence !== requestSequence || !open || user?.id !== targetUser.id) return { ok: true };
 			success = true;
 			closeTimer = setTimeout(() => {
 				closeTimer = undefined;
 				handleOpenChange(false);
 			}, 1000);
+			return { ok: true };
 		} catch (cause) {
-			if (sequence === requestSequence && user?.id === targetUser.id) {
-				error = toUserMessage(cause, m.settings_instance_change_plan_failed());
-			}
+			return {
+				ok: false,
+				message: toUserMessage(cause, m.settings_instance_change_plan_failed())
+			};
 		} finally {
 			if (sequence === requestSequence && user?.id === targetUser.id) saving = false;
 		}
 	}
+
+	let confirmRemove = $state(false);
 
 	onDestroy(() => {
 		requestSequence += 1;
@@ -221,20 +227,20 @@
 			{/if}
 
 			{#if success}
-				<div class="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400">
+				<div class="flex items-center gap-2 text-sm text-success">
 					<ThemeIcon role="check" class="size-4" />
 					{m.settings_instance_plan_changed()}
 				</div>
 			{/if}
 		</div>
 
-		<Dialog.Footer class="gap-2 sm:gap-0">
+		<Dialog.Footer>
 			{#if currentPlan}
 				<Button
-					variant="destructive"
-					onclick={removePlan}
+					variant="ghost"
+					onclick={() => (confirmRemove = true)}
 					disabled={saving || success}
-					class="me-auto"
+					class="text-destructive sm:me-auto"
 				>
 					{#if saving}
 						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
@@ -254,3 +260,14 @@
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
+
+<DestructiveConfirmDialog
+	bind:open={confirmRemove}
+	mark="stop"
+	title={m.settings_instance_remove_plan_title({
+		user: user?.display_name?.trim() || user?.email || ''
+	})}
+	description={m.settings_instance_remove_plan_help()}
+	confirmLabel={m.settings_instance_remove_plan()}
+	onConfirm={removePlan}
+/>

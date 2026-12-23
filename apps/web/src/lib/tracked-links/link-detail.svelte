@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { page } from '$app/state';
 	import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
 	import { Badge } from '@openpost/ui/components/badge';
@@ -27,6 +26,7 @@
 	import LinkQRDialog from './link-qr-dialog.svelte';
 	import type { ReportDays } from './report-labels.ts';
 	import SiteIcon from './site-icon.svelte';
+	import { formatRatio } from '#lib/format-number.ts';
 
 	let { workspaceId, linkId }: { workspaceId: string; linkId: string } = $props();
 
@@ -62,11 +62,10 @@
 	});
 	const fromPost = $derived(page.url.searchParams.get('post') ?? '');
 	const title = $derived(link ? link.title || shortLabel(link) : m.links_report_title());
-	const percent = $derived(
-		new Intl.NumberFormat(getLocaleTag(), { style: 'percent', maximumFractionDigits: 1 })
-	);
 	function trafficShare(weight: number, targets: { weight: number }[]) {
-		return percent.format(weight / targets.reduce((sum, target) => sum + target.weight, 0));
+		return formatRatio(weight / targets.reduce((sum, target) => sum + target.weight, 0), {
+			digits: 1
+		});
 	}
 	const details = $derived(
 		link

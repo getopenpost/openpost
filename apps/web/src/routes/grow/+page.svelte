@@ -55,6 +55,7 @@
 	} from '#lib/growth-helpers.ts';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { isFeatureEffective, staleGrowReasonDetail } from '#lib/feature-disabled.ts';
+	import { formatDateTime } from '#lib/relative-time.ts';
 
 	let selectedAccountID = $state<string | null>(null);
 	let items = $state.raw<RecommendationView[]>([]);
@@ -166,7 +167,7 @@
 	);
 	const showGrid = $derived(!loading && !noCompatible && !noEligible && items.length > 0);
 	const lastUpdatedText = $derived(
-		lastSuccessAt ? m.common_last_updated({ date: formatDate(lastSuccessAt) }) : ''
+		lastSuccessAt ? m.common_last_updated({ date: formatDateTime(lastSuccessAt) }) : ''
 	);
 	const refreshPlacement = $derived(
 		!initialLoading &&
@@ -573,19 +574,6 @@
 		});
 		if (rec.profile_url) {
 			window.open(rec.profile_url, '_blank', 'noopener,noreferrer');
-		}
-	}
-
-	function formatDate(dateStr: string): string {
-		try {
-			const d = new Date(dateStr);
-			if (Number.isNaN(d.getTime())) return dateStr;
-			return new Intl.DateTimeFormat(localeTag, {
-				dateStyle: 'medium',
-				timeStyle: 'short'
-			}).format(d);
-		} catch {
-			return dateStr;
 		}
 	}
 

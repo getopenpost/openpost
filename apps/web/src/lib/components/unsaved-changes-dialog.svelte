@@ -27,14 +27,14 @@
 		</Dialog.Header>
 		<Dialog.Footer>
 			{#if request?.blocking}
-				<Button class="w-full sm:w-auto" onclick={() => changes.answer(false)}>
+				<Button onclick={() => changes.answer(false)}>
 					{m.common_done()}
 				</Button>
 			{:else}
-				<Button variant="outline" class="w-full sm:w-auto" onclick={() => changes.answer(false)}>
+				<Button variant="outline" onclick={() => changes.answer(false)}>
 					{m.common_keep_editing()}
 				</Button>
-				<Button variant="destructive" class="w-full sm:w-auto" onclick={() => changes.answer(true)}>
+				<Button variant="destructive" onclick={() => changes.answer(true)}>
 					{m.unsaved_changes_discard()}
 				</Button>
 			{/if}

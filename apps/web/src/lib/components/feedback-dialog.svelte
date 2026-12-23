@@ -255,9 +255,9 @@
 		overlayProps={{ 'data-feedback-ignore': '' }}
 	>
 		<Dialog.Header>
-			<Dialog.Title class="text-base font-semibold">{m.feedback_open()}</Dialog.Title>
+			<Dialog.Title>{m.feedback_open()}</Dialog.Title>
 			{#if config?.enabled && config.recipient && !sentTo}
-				<Dialog.Description class="pe-8 wrap-anywhere">
+				<Dialog.Description class="wrap-anywhere">
 					{m.feedback_recipient({ recipient: config.recipient })}
 				</Dialog.Description>
 			{/if}
@@ -313,7 +313,7 @@
 			</div>
 		{:else if sentTo}
 			<div class="space-y-5 py-4 text-center">
-				<ProtectedIcon icon="success" class="mx-auto size-10 text-emerald-600" />
+				<ProtectedIcon icon="success" class="mx-auto size-10 text-success" />
 				<div>
 					<h3 class="font-medium">{m.feedback_success_title()}</h3>
 					<p class="mt-1 text-sm text-muted-foreground">
@@ -469,7 +469,7 @@
 					</div>
 				</fieldset>
 				{#if error}<InlineNotice tone="error" message={error} />{/if}
-				<Dialog.Footer class="shrink-0 flex-row flex-wrap justify-end border-t pt-3">
+				<Dialog.Footer class="shrink-0 border-t pt-3">
 					<Button
 						type="button"
 						variant="outline"

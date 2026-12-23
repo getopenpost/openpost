@@ -6,6 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import SocialAccountIdentity from '../social-account-identity.svelte';
 	import type { ComposerDestinationAction } from './destination-action.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	interface Props {
 		action: ComposerDestinationAction;
@@ -49,9 +50,9 @@
 			{/each}
 		</div>
 		<Dialog.Footer>
-			{#if action.destinationCopyError}<p role="alert" class="text-sm text-destructive">
-					{action.destinationCopyError}
-				</p>{/if}
+			{#if action.destinationCopyError}<InlineNotice tone="error"
+					>{action.destinationCopyError}</InlineNotice
+				>{/if}
 			<Button
 				type="button"
 				variant="outline"

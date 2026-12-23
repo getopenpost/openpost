@@ -132,7 +132,7 @@ func (s Service) Links(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 	if err := authorizeLinkManager(ctx, s.DB, actor, workspace); err != nil {
 		return nil, err
 	}
-	var links []LinkInfo
+	links := []LinkInfo{}
 	err := s.DB.NewSelect().TableExpr("account_connection_links AS l").
 		Column("id", "platforms", "expires_at", "account_ids").
 		ColumnExpr(`CASE WHEN completed_at IS NOT NULL THEN 'completed' WHEN revoked_at IS NOT NULL THEN 'revoked'

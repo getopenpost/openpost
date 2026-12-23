@@ -13,8 +13,8 @@ import { showToast } from '#lib/toast.ts';
 import { ui } from '#lib/stores/ui.svelte.ts';
 import { workspaceDateKeyFromISO } from '#lib/components/compose/schedule-timezone.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { formatPlannedDay } from './calendar-format.ts';
 import { shortDraftTitle, type PlannableDraft } from './draft-plan.ts';
+import { formatDate } from '#lib/relative-time.ts';
 
 type Publication = components['schemas']['PublicationResponse'];
 
@@ -70,7 +70,7 @@ export function announcePlan(
 	const canUndo = !previous || Date.parse(previous) > Date.now();
 	showToast(
 		m.calendar_planned_draft({
-			date: formatPlannedDay(scheduledAt, timeZone),
+			date: formatDate(scheduledAt, timeZone),
 			title: shortDraftTitle(draft.title)
 		}),
 		'neutral',

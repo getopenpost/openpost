@@ -23,6 +23,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import PostPicture from './post-picture.svelte';
+	import { formatDate } from '#lib/relative-time.ts';
+	import { NO_VALUE, formatRatio } from '#lib/format-number.ts';
 
 	let {
 		overview,
@@ -64,7 +66,6 @@
 		day: 'numeric',
 		timeZone: 'UTC'
 	});
-	const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
 	const at = (date: string) => new Date(`${date}T00:00:00Z`);
 
 	const published = $derived(postsByDay(overview.posts ?? [], timezone));
@@ -108,18 +109,18 @@
 		const spot = spots.find((candidate) => candidate.from === from);
 		return {
 			values: parts.map((value, index) => {
-				if (!spot?.measured) return '-';
+				if (!spot?.measured) return NO_VALUE;
 				if (measure !== 'followers') return formatValue(value);
 				const points = overview.trends.followers;
 				const reading = networkReading(points, named[index]!, named, from, to);
-				if (!reading) return '-';
+				if (!reading) return NO_VALUE;
 				return reading.since ? `${formatValue(value)} ${since(reading.since)}` : formatValue(value);
 			}),
 			total:
 				parts.length > 1
 					? {
 							label: m.analytics_split_total(),
-							value: spot?.measured ? formatValue(spot.value) : '-'
+							value: spot?.measured ? formatValue(spot.value) : NO_VALUE
 						}
 					: undefined
 		};
@@ -176,11 +177,7 @@
 		const names = mover.platforms.map(getPlatformName).join(', ');
 		if (mover.since) return `${names} · ${since(mover.since)}`;
 		if (!post) return names;
-		const date = new Intl.DateTimeFormat(locale, {
-			month: 'short',
-			day: 'numeric',
-			timeZone: timezone
-		}).format(new Date(post.published_at));
+		const date = formatDate(post.published_at, timezone);
 		return `${names} · ${m.analytics_published_on({ date })}`;
 	}
 </script>
@@ -229,7 +226,7 @@
 		>
 		{#if total > 0 && movers.every(({ value }) => value > 0)}
 			<span class="block text-xs text-muted-foreground"
-				>{percent.format(mover.value / total)}<span class="sr-only">
+				>{formatRatio(mover.value / total)}<span class="sr-only">
 					{m.analytics_share_of_total({ share: '' })}</span
 				></span
 			>
@@ -244,7 +241,7 @@
 			<p class="text-sm text-muted-foreground" data-testid="analytics-readout">
 				{#if spot}
 					<span class="font-medium text-foreground tabular-nums"
-						>{spot.measured ? formatValue(spot.value) : '-'}</span
+						>{spot.measured ? formatValue(spot.value) : NO_VALUE}</span
 					>
 					{when(spot.from, spot.to, fullDate)}
 				{:else if coverage}

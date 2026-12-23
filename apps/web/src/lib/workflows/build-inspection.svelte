@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { publicationBuildQueryOptions } from '@openpost/query-catalog';
 	import { publicationBuildQueryAPI } from '#lib/query/publication-builds.ts';
@@ -29,11 +30,11 @@
 				>{m.workflows_inspect_build()}</Button
 			>{/snippet}</Dialog.Trigger
 	>
-	<Dialog.Content class="flex max-h-[85dvh] flex-col gap-3 overflow-hidden sm:max-w-xl">
+	<Dialog.Content class="flex flex-col overflow-hidden sm:max-w-lg">
 		<Dialog.Header><Dialog.Title>{m.workflows_build_details()}</Dialog.Title></Dialog.Header>
-		{#if buildQuery.isPending}<p role="status" class="text-sm text-muted-foreground">
-				{m.common_loading()}
-			</p>
+		{#if buildQuery.isPending}<div role="status">
+				<span class="sr-only">{m.common_loading()}</span><Skeleton class="h-72" />
+			</div>
 		{:else if buildQuery.error}<InlineNotice tone="error" message={String(buildQuery.error)}>
 				{#snippet actions()}<Button
 						variant="outline"

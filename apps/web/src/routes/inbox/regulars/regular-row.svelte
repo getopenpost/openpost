@@ -24,7 +24,7 @@
 		class={[
 			'flex min-h-[4rem] w-full items-start gap-3 bg-background px-3 py-3 text-start outline-none',
 			'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:rounded-md',
-			selected ? 'md:bg-secondary' : 'hover:bg-muted/60 active:bg-muted'
+			selected ? 'md:bg-secondary' : 'hover:bg-foreground/4 active:bg-foreground/8'
 		]}
 		onclick={(event) => onopen(event.detail === 0)}
 	>
@@ -49,7 +49,7 @@
 					>
 				{/if}
 			</span>
-			<span class="mt-0.5 flex items-start gap-2 text-[0.8125rem] leading-5 text-muted-foreground">
+			<span class="mt-0.5 flex items-start gap-2 text-xs leading-5 text-muted-foreground">
 				<span class="min-w-0 flex-1">{regularFacts(regular, now)}</span>
 				{#if regular.waiting}
 					<span class="shrink-0 font-medium text-foreground">{m.common_waiting()}</span>

@@ -80,7 +80,7 @@
 			</div>
 
 			<Dialog.Footer class="mt-5">
-				<Button type="button" variant="ghost" disabled={working} onclick={close}>
+				<Button type="button" variant="outline" disabled={working} onclick={close}>
 					{m.common_cancel()}
 				</Button>
 				<Button type="submit" disabled={working || !url.trim()}>

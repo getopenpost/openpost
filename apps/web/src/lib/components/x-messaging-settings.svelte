@@ -8,6 +8,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import SectionLoading from '#lib/components/section-loading.svelte';
 
 	let {
 		workspaceId,
@@ -53,7 +54,7 @@
 	<h3 class="text-sm font-semibold">{m.x_messaging_title()}</h3>
 	<p class="text-sm leading-6 text-muted-foreground">{m.x_messaging_description()}</p>
 	{#if readiness.isPending}
-		<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
+		<SectionLoading rows={1} />
 	{:else if readiness.isError}
 		<InlineNotice tone="error" message={m.x_messaging_load_failed()}>
 			{#snippet actions()}<Button

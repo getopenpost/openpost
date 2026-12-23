@@ -10,8 +10,8 @@
 	}: { view: View; includeFollowUp: boolean; onchange: (view: View) => void } = $props();
 
 	const options = $derived([
-		{ value: 'unread' as const, label: m.inbox_read_filter_unread() },
 		{ value: 'all' as const, label: m.common_all() },
+		{ value: 'unread' as const, label: m.inbox_read_filter_unread() },
 		...(includeFollowUp
 			? [
 					{

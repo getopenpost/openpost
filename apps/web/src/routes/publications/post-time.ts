@@ -2,6 +2,7 @@ import type { CalendarDate } from '@internationalized/date';
 import { formatDay } from '#lib/calendar/calendar-format.ts';
 import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { formatCount } from '#lib/format-number.ts';
 
 export { momentLabel, timeUntil } from '#lib/moment-label.ts';
 
@@ -27,7 +28,7 @@ export function listNames(names: string[]): string {
 }
 
 export function headlineLabel(metric: { kind: string; value: number }): string {
-	const count = new Intl.NumberFormat(getLocaleTag()).format(metric.value);
+	const count = formatCount(metric.value);
 	const one = metric.value === 1;
 	if (metric.kind === 'views') return one ? m.posts_view_one({ count }) : m.posts_views({ count });
 	return one ? m.posts_engagement_one({ count }) : m.posts_engagements({ count });

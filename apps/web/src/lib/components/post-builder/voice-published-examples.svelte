@@ -8,6 +8,7 @@
 	import { Input } from '@openpost/ui/components/input';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import SectionLoading from '#lib/components/section-loading.svelte';
 
 	let {
 		workspaceId,
@@ -78,7 +79,7 @@
 		}}
 	/>
 	{#if posts.isPending}
-		<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
+		<SectionLoading rows={3} />
 	{:else if posts.error}
 		<InlineNotice tone="error" message={m.activity_failed_posts()}>
 			{#snippet actions()}

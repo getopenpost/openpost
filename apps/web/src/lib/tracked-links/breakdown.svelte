@@ -17,6 +17,7 @@
 		dimensionLabel,
 		type BreakdownDimension
 	} from './report-labels.ts';
+	import { formatRatio } from '#lib/format-number.ts';
 
 	let { dimension, report }: { dimension: BreakdownDimension; report: TrackedLinkReport } =
 		$props();
@@ -24,9 +25,6 @@
 	const limit = 5;
 	let expanded = $state(false);
 	const rows = $derived(breakdownRows(report, dimension));
-	const percent = $derived(
-		new Intl.NumberFormat(getLocaleTag(), { style: 'percent', maximumFractionDigits: 1 })
-	);
 	const title = $derived(dimensionLabel(dimension));
 
 	// Missing hours in a sparse rollup have no clicks. Keep midnight through 23:00 in order.
@@ -113,7 +111,7 @@
 					{/if}
 					<span class="relative font-semibold tabular-nums">{formatClicks(row.clicks)}</span>
 					<span class="relative min-w-[6ch] text-end text-xs text-muted-foreground tabular-nums"
-						>{percent.format(share)}</span
+						>{formatRatio(share, { digits: 1 })}</span
 					>
 				</li>
 			{/each}

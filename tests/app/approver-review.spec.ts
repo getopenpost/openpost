@@ -107,7 +107,7 @@ test.describe("approver review", () => {
     await expect(dialog.getByText("Spring launch teaser")).toBeVisible();
     await expect(dialog.getByText("Behind the scenes photo set")).toBeVisible();
     await dialog.getByRole("button", { name: "Send 2 posts", exact: true }).click();
-    await expect(page.getByText(/^Sent 2 posts to .+\.$/)).toBeVisible();
+    await expect(page.getByText(/^Sent 2 posts to .+$/)).toBeVisible();
     await expect(dialog).toBeHidden();
 
     const approver = await approverPage(browser, testInfo, fixture.approver.token);

@@ -8,6 +8,7 @@
 	import CopyButton from './copy-button.svelte';
 	import ConnectStage from './connect-stage.svelte';
 	import InlineNotice from './inline-notice.svelte';
+	import { formatClockTime } from '#lib/relative-time.ts';
 
 	let {
 		challenge,
@@ -98,7 +99,7 @@
 						<code class="font-medium break-all select-all" dir="ltr">{challenge.code}</code>
 						<p class="text-xs text-muted-foreground">
 							{m.accounts_telegram_expires()}
-							<time datetime={challenge.expires_at}>{expiry.toLocaleTimeString()}</time>
+							<time datetime={challenge.expires_at}>{formatClockTime(expiry)}</time>
 						</p>
 					</div>
 					<CopyButton

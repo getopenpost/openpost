@@ -3640,7 +3640,7 @@
 			<Dialog.Description>{m.image_editor_optimize_body()}</Dialog.Description>
 		</Dialog.Header>
 		<Dialog.Footer>
-			<Button variant="ghost" onclick={() => (backgroundOptimizeDialogOpen = false)}
+			<Button variant="outline" onclick={() => (backgroundOptimizeDialogOpen = false)}
 				>{m.common_cancel()}</Button
 			>
 

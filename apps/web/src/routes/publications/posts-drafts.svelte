@@ -2,7 +2,7 @@
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import ItemList from '#lib/components/item-list.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatActivityTime } from '#lib/relative-time.ts';
+	import { formatRelativeTime } from '#lib/relative-time.ts';
 	import type { PostCommands } from './post-commands.svelte.ts';
 	import { postNetworks, type PostItem } from './post-item.ts';
 	import PostDraftState from './post-draft-state.svelte';
@@ -29,7 +29,7 @@
 	{#each posts as post (post.id)}
 		{@const networks = postNetworks(post.destinations, accounts)}
 		{@const touched = post.publication.updated_at || post.publication.created_at}
-		{@const edited = m.image_editor_design_edited({ time: formatActivityTime(touched, now) })}
+		{@const edited = m.image_editor_design_edited({ time: formatRelativeTime(touched, now) })}
 		<PostRow
 			{post}
 			entries={() => commands.menu(post)}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Switch } from '@openpost/ui/components/switch';
 	import { Label } from '@openpost/ui/components/label';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/types.js';
@@ -110,12 +110,12 @@
 					{/if}
 				</span>
 			</Label>
-			<Checkbox
+			<Switch
 				id={`feature-${accountId}-${key}`}
 				class="mt-0.5 shrink-0"
 				checked={checkedFor(key)}
 				{disabled}
-				onCheckedChange={(v) => onToggle(key, Boolean(v))}
+				onCheckedChange={(v) => onToggle(key, v)}
 			/>
 		</div>
 	{/if}

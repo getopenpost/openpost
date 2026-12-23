@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import type { SocialAccount } from '@openpost/query-catalog';
 	import AccountPickerList from '#lib/components/account-picker/list.svelte';
 	import AccountPickerRow from '#lib/components/account-picker/row.svelte';
@@ -108,13 +109,12 @@
 					onchange({ ...source, connection_id: connection_id === 'public' ? '' : connection_id })}
 			/>
 		</div>
-		<label class="flex min-h-11 items-center gap-2 text-sm"
-			><Checkbox
-				checked={source.include_prereleases ?? false}
-				onCheckedChange={(checked) =>
-					onchange({ ...source, include_prereleases: checked === true })}
-			/>{m.workflows_prereleases()}</label
-		>
+		<SettingSwitch
+			id="workflow-prereleases"
+			label={m.workflows_prereleases()}
+			checked={source.include_prereleases ?? false}
+			onCheckedChange={(include_prereleases) => onchange({ ...source, include_prereleases })}
+		/>
 		<Button variant="outline" href="/workflows/connections"
 			>{m.workflows_manage_connections()}</Button
 		>

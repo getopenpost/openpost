@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { page } from '$app/state';
 	import { onDestroy } from 'svelte';
@@ -957,12 +958,11 @@
 							</div>
 						{/if}
 					</div>
-					<label
-						class="flex min-h-11 items-center gap-3 rounded-md border bg-background px-3 text-sm"
-					>
-						<Checkbox bind:checked={providerActive} />
-						<span>{m.settings_configuration_provider_active()}</span>
-					</label>
+					<SettingSwitch
+						id="provider-active"
+						label={m.settings_configuration_provider_active()}
+						bind:checked={providerActive}
+					/>
 					<div class="flex justify-end">
 						<Button type="submit" disabled={providerSaving || !providerClientID.trim()}>
 							{#if providerSaving}<ProtectedIcon

@@ -346,8 +346,8 @@
 				{error}
 			</p>
 		{/if}
-		<Dialog.Footer class="gap-2">
-			<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+		<Dialog.Footer>
+			<Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 			<Button variant="outline" onclick={resizeInPlace}>
 				{scope === 'page' ? m.image_editor_resize_page() : m.image_editor_resize_design()}
 			</Button>

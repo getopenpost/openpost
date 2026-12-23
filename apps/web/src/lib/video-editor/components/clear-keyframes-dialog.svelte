@@ -104,7 +104,7 @@
 		</div>
 
 		<Dialog.Footer class="mt-5">
-			<Button type="button" variant="ghost" class="h-8 min-h-8" onclick={() => (open = false)}>
+			<Button type="button" variant="outline" class="h-8 min-h-8" onclick={() => (open = false)}>
 				{m.common_cancel()}
 			</Button>
 			<Button

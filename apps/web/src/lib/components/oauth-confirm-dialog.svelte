@@ -170,17 +170,11 @@
 		<Dialog.Footer>
 			<Dialog.Close>
 				{#snippet child({ props })}
-					<Button {...props} variant="ghost">{m.common_cancel()}</Button>
+					<Button {...props} variant="outline">{m.common_cancel()}</Button>
 				{/snippet}
 			</Dialog.Close>
 			{#if !instagram && !zernio}
-				<Button
-					data-connect
-					variant="focal"
-					multiline
-					class="min-h-11 py-2 md:min-h-[var(--theme-control-height)]"
-					onclick={() => onConfirm()}
-				>
+				<Button data-connect onclick={() => onConfirm()}>
 					{#if provider}<PlatformIcon platform={provider.platform} class="size-4" />{/if}
 					{m.accounts_oauth_continue({
 						platform: provider ? title : m.accounts_callback_social_account()

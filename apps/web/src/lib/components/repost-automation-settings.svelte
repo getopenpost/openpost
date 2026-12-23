@@ -220,7 +220,7 @@
 			});
 			if (!repostMutationViewIsCurrent(view)) return;
 			applySettings(data);
-			showToast(m.repost_saved());
+			showToast(m.repost_saved(), 'success');
 		} catch (cause) {
 			if (!repostMutationViewIsCurrent(view)) return;
 			saveError = cause instanceof Error ? cause.message : m.repost_save_failed();

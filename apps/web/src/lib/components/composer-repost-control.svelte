@@ -18,6 +18,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import SectionLoading from '#lib/components/section-loading.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	type RepostOverride = components['schemas']['Override'];
 	type RepostRule = components['schemas']['Rule'];
@@ -246,35 +248,29 @@
 				<fieldset class="space-y-2">
 					<legend class="text-sm font-medium">{m.repost_target_accounts()}</legend>
 					{#if loading && !hasAccountData}
-						<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
+						<SectionLoading rows={2} />
 					{:else if loadError && !hasAccountData}
-						<div class="flex flex-wrap items-center gap-2">
-							<p class="text-sm text-destructive">{loadError}</p>
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								onclick={() => void settingsQuery.refetch()}
-							>
-								{m.common_retry()}
-							</Button>
-						</div>
+						<InlineNotice tone="error" size="compact" message={loadError}>
+							{#snippet actions()}<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onclick={() => void settingsQuery.refetch()}>{m.common_retry()}</Button
+								>{/snippet}
+						</InlineNotice>
 					{:else}
 						{#if loading}
 							<span class="sr-only" role="status">{m.common_loading()}</span>
 						{/if}
 						{#if loadError}
-							<div class="mb-2 flex flex-wrap items-center gap-2">
-								<p class="text-sm text-destructive">{loadError}</p>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									onclick={() => void settingsQuery.refetch()}
-								>
-									{m.common_retry()}
-								</Button>
-							</div>
+							<InlineNotice tone="error" size="compact" message={loadError}>
+								{#snippet actions()}<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										onclick={() => void settingsQuery.refetch()}>{m.common_retry()}</Button
+									>{/snippet}
+							</InlineNotice>
 						{/if}
 						{#if targetAccounts.length > 0}
 							<!-- Custom repost targets: any subset including none is an authored choice. -->

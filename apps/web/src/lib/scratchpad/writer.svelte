@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import type { ScratchpadItem } from '@openpost/query-catalog';
@@ -198,8 +199,7 @@
 			!e.defaultPrevented
 		) {
 			e.stopPropagation();
-			if (removing && !working) removing = false;
-			else void done();
+			void done();
 		}
 	}}
 />
@@ -369,37 +369,37 @@
 			{/if}
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
-			{#if removing}
-				<span class="text-sm">{m.scratchpad_confirm()}</span>
-				<Button
-					variant="destructive"
-					size="sm"
-					disabled={working || copy.saving || reading}
-					onclick={() =>
-						run(async () => {
-							await copy.remove();
-							return discard;
-						})}>{m.common_delete()}</Button
-				>
-				<Button variant="ghost" size="sm" disabled={working} onclick={() => (removing = false)}
-					>{m.common_cancel()}</Button
-				>
-			{:else}
-				{@render microphone(noteField, !copy.dirty)}
-				<Button variant="ghost" class="text-destructive" size="sm" onclick={() => (removing = true)}
-					>{m.scratchpad_delete()}</Button
-				>
-				<div class="ms-auto flex gap-2">
-					{#if !item.publication_id && !reference && form.text?.trim()}
-						<Button size="sm" variant="outline" disabled={working || reading} onclick={writePost}
-							>{m.scratchpad_start()}</Button
-						>
-					{/if}
-					<Button size="sm" disabled={working || reading} onclick={done}
-						>{m.scratchpad_save_note()}</Button
+			{@render microphone(noteField, !copy.dirty)}
+			<Button
+				variant="ghost"
+				class="text-destructive"
+				size="sm"
+				disabled={working || reading}
+				onclick={() => (removing = true)}>{m.scratchpad_delete()}</Button
+			>
+			<div class="ms-auto flex gap-2">
+				{#if !item.publication_id && !reference && form.text?.trim()}
+					<Button size="sm" variant="outline" disabled={working || reading} onclick={writePost}
+						>{m.scratchpad_start()}</Button
 					>
-				</div>
-			{/if}
+				{/if}
+				<Button size="sm" disabled={working || reading} onclick={done}
+					>{m.scratchpad_save_note()}</Button
+				>
+			</div>
 		</div>
 	{/if}
 </section>
+
+<DestructiveConfirmDialog
+	bind:open={removing}
+	title={m.scratchpad_delete_title()}
+	description={m.scratchpad_confirm()}
+	onConfirm={async () => {
+		await run(async () => {
+			await copy.remove();
+			return discard;
+		});
+		return error ? { ok: false, message: error } : { ok: true };
+	}}
+/>

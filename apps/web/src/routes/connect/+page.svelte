@@ -8,6 +8,7 @@
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { formatDateTime } from '#lib/relative-time.ts';
 
 	const tabKey = 'openpost:client-connection';
 	let token = '',
@@ -140,7 +141,7 @@
 			</div>
 			<p class="text-sm text-muted-foreground">
 				{m.settings_expires()}
-				{new Date(preview.expires_at).toLocaleString()}
+				{formatDateTime(preview.expires_at)}
 			</p>
 		{:else if review}
 			<ul class="divide-y rounded-lg border px-3">

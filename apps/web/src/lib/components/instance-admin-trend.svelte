@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { BarChart } from '@openpost/ui/components/dither';
 	import { getLocaleTag } from '#lib/i18n.ts';
+	import { formatDate } from '#lib/relative-time.ts';
+	import { formatCount } from '#lib/format-number.ts';
 
 	interface Point {
 		date: string;
@@ -18,16 +20,11 @@
 
 	const rows = $derived(
 		points.map((point) => ({
-			label: new Date(`${point.date}T00:00:00Z`).toLocaleDateString(getLocaleTag(), {
-				month: 'short',
-				day: 'numeric',
-				timeZone: 'UTC'
-			}),
+			label: formatDate(`${point.date}T00:00:00Z`, 'UTC'),
 			value: point.value
 		}))
 	);
 	const hasActivity = $derived(points.some((point) => point.value > 0));
-	const formatValue = (value: number) => new Intl.NumberFormat(getLocaleTag()).format(value);
 </script>
 
 <figure class="min-w-0" aria-label={label}>
@@ -37,7 +34,7 @@
 			x="label"
 			series={[{ label: seriesLabel, value: 'value' }]}
 			height={224}
-			format={formatValue}
+			format={formatCount}
 			locale={getLocaleTag()}
 			ariaLabel={label}
 		/>

@@ -2,7 +2,6 @@
 	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import {
@@ -11,6 +10,7 @@
 		type MediaItem,
 		type MediaUsage
 	} from '#lib/media-presentation.ts';
+	import { formatDateTime } from '#lib/relative-time.ts';
 
 	interface Props {
 		usages: MediaUsage[];
@@ -82,11 +82,7 @@
 						{#if usage.scheduled_at}
 							<span aria-hidden="true">·</span>
 							<time datetime={usage.scheduled_at}
-								>{new Date(usage.scheduled_at).toLocaleString(getLocaleTag(), {
-									timeZone,
-									dateStyle: 'medium',
-									timeStyle: 'short'
-								})}</time
+								>{formatDateTime(usage.scheduled_at, timeZone)}</time
 							>
 						{/if}
 					</p>

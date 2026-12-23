@@ -1,7 +1,6 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
-	import { getLocaleTag } from '#lib/i18n.ts';
-	import { formatRelativeTime } from '#lib/format-relative-time.ts';
+	import { formatRelativeTime, formatDateTime } from '#lib/relative-time.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
@@ -39,7 +38,7 @@
 	import ObjectMenuEntries, {
 		type ObjectMenuEntry
 	} from '#lib/components/object-menu-entries.svelte';
-	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
+	import { OnDemand } from '#lib/on-demand.svelte.ts';
 	import { draftDrag } from '#lib/calendar/draft-drag.svelte.ts';
 	import { DRAFT_DRAG_TYPE, type PlannableDraft } from '#lib/calendar/draft-plan.ts';
 
@@ -80,6 +79,11 @@
 	/** One id at a time: opened from Shift+F10 / the ContextMenu key on a focused row. */
 	let draftMenuOpenId = $state('');
 	let planDialogOpen = $state(false);
+	const planDialogPart = new OnDemand(
+		() => import('#lib/calendar/plan-draft-dialog.svelte'),
+		() => planDialogOpen,
+		() => (planDialogOpen = false)
+	);
 	let draftToPlan = $state<PlannableDraft | null>(null);
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const canPlanDrafts = $derived(
@@ -421,13 +425,7 @@
 														{#if draft.scheduledAt}
 															<ThemeIcon role="calendar" class="size-3 shrink-0" />
 															<time datetime={draft.scheduledAt}
-																>{new Date(draft.scheduledAt).toLocaleString(getLocaleTag(), {
-																	month: 'short',
-																	day: 'numeric',
-																	hour: 'numeric',
-																	minute: '2-digit',
-																	timeZone: planTimeZone
-																})}</time
+																>{formatDateTime(draft.scheduledAt, planTimeZone)}</time
 															>
 														{:else}<span>{formatRelativeTime(draft.createdAt)}</span>{/if}
 														{#if draft.isThread}
@@ -469,7 +467,13 @@
 	</div>
 {/if}
 
-<PlanDraftDialog bind:open={planDialogOpen} draft={draftToPlan} timeZone={planTimeZone} />
+{#if planDialogPart.component}
+	<planDialogPart.component
+		bind:open={planDialogOpen}
+		draft={draftToPlan}
+		timeZone={planTimeZone}
+	/>
+{/if}
 
 <DestructiveConfirmDialog
 	bind:open={deleteDraftDialogOpen}

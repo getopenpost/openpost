@@ -9,7 +9,6 @@
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import ExternalApplicationAdminSettings from './ExternalApplicationAdminSettings.svelte';
 	import InstanceBackupSettings from './InstanceBackupSettings.svelte';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -24,6 +23,7 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
+	import { formatRecordTime } from '#lib/relative-time.ts';
 
 	let { userID, active, hosted }: { userID: string; active: boolean; hosted: boolean } = $props();
 	let authorizationError = $state('');
@@ -69,13 +69,6 @@
 		if (source === 'environment') return m.settings_configuration_source_environment();
 		if (source === 'database') return m.settings_configuration_source_admin();
 		return m.settings_configuration_source_default();
-	}
-
-	function formatDateTime(value: string) {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
 	}
 </script>
 
@@ -199,7 +192,7 @@
 							<dt class="text-sm text-muted-foreground">
 								{m.settings_instance_last_checked()}
 							</dt>
-							<dd class="mt-1">{formatDateTime(status.checked_at)}</dd>
+							<dd class="mt-1">{formatRecordTime(status.checked_at)}</dd>
 						</div>
 					{/if}
 				</dl>

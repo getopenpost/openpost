@@ -1,6 +1,6 @@
-import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Notification } from '#lib/stores/notifications.svelte.ts';
+import { formatWeekday } from '#lib/relative-time.ts';
 
 /** One row: a notification and the earlier ones it stands for, newest first. */
 export interface NotificationStack {
@@ -58,11 +58,6 @@ function describeDay(date: Date, now: Date): Omit<NotificationDay, 'items'> {
 	if (age === 1) return { key: 'yesterday', label: m.notifications_group_yesterday() };
 	return {
 		key: `date-${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`,
-		label: new Intl.DateTimeFormat(getLocaleTag(), {
-			weekday: 'long',
-			month: 'long',
-			day: 'numeric',
-			year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric'
-		}).format(date)
+		label: formatWeekday(date)
 	};
 }

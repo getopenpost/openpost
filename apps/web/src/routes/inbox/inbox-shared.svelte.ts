@@ -12,7 +12,6 @@ import { onDestroy, tick, untrack } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
-import { getLocaleTag } from '#lib/i18n.ts';
 import { createQuery, type InfiniteData, type QueryKey } from '@tanstack/svelte-query';
 import { queryAPI } from '#lib/query/api.ts';
 import { queryClient } from '#lib/query/client.ts';
@@ -23,6 +22,7 @@ import {
 	queryMutationSessionIsCurrent,
 	type QueryMutationSession
 } from '#lib/query/authorization-boundary.ts';
+import { formatRelativeTime } from '#lib/relative-time.ts';
 
 export const initialInboxFilters = {
 	platform: '',
@@ -97,22 +97,8 @@ export function relativeClock() {
 }
 
 /** A row's time: "5m ago", "3d ago", then the date. */
-export function compactTime(value: string | undefined, now: number): string {
-	const time = value ? Date.parse(value) : NaN;
-	if (Number.isNaN(time)) return '';
-	const minutes = Math.floor((now - time) / 60_000);
-	if (minutes < 1) return m.notifications_time_just_now();
-	const locale = getLocaleTag();
-	const ago = new Intl.RelativeTimeFormat(locale, { style: 'narrow', numeric: 'always' });
-	if (minutes < 60) return ago.format(-minutes, 'minute');
-	if (minutes < 24 * 60) return ago.format(-Math.floor(minutes / 60), 'hour');
-	if (minutes < 7 * 24 * 60) return ago.format(-Math.floor(minutes / (24 * 60)), 'day');
-	return new Intl.DateTimeFormat(locale, {
-		month: 'short',
-		day: 'numeric',
-		year: new Date(time).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric'
-	}).format(time);
-}
+export const compactTime = (value: string | undefined, now: number) =>
+	formatRelativeTime(value, now, 'narrow');
 
 /**
  * The open conversation. Wide windows always keep one open beside the list and leave the

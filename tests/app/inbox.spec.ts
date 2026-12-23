@@ -93,7 +93,7 @@ test.describe("inbox bulk read", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/inbox/engagement");
     await page.getByRole("button", { name: "Filters", exact: true }).click();
-    await page.getByRole("checkbox", { name: "Archived", exact: true }).check();
+    await page.getByRole("switch", { name: "Archived", exact: true }).check();
     await page.keyboard.press("Escape");
     const menu = page.getByRole("button", { name: "More actions", exact: true });
     const markAll = page.getByRole("menuitem", { name: "Mark all read", exact: true });
@@ -106,7 +106,7 @@ test.describe("inbox bulk read", () => {
     await page.keyboard.press("Enter");
     await expect(markAll).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByText("Marked 137 matching items as read.")).toBeVisible();
+    await expect(page.getByText("Marked 137 matching items as read")).toBeVisible();
     await menu.click();
     await expect(page.getByRole("menuitem", { name: /Keyboard shortcuts/ })).toBeVisible();
     await expect(markAll).toHaveCount(0);
@@ -311,7 +311,7 @@ test.describe("inbox mentions and reviews", () => {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "More actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Mark all read", exact: true }).click();
-    await expect(page.getByText("Marked 1 matching item as read.")).toBeVisible();
+    await expect(page.getByText("Marked 1 matching item as read")).toBeVisible();
     await expect(bell).toHaveAccessibleName("Notifications, 1 unread");
     const stored = await request.get(`/api/v1/engagement?workspace_id=${workspace.id}`, {
       headers: { Authorization: `Bearer ${auth.token}` },

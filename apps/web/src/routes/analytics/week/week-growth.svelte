@@ -5,7 +5,8 @@
 	import { networkSwatch } from '#lib/network-colors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getPlatformName } from '#lib/utils.ts';
-	import { comparison, formatCount, formatSigned, grewMost } from './week-story.ts';
+	import { comparison, formatSigned, grewMost } from './week-story.ts';
+	import { formatCount } from '#lib/format-number.ts';
 
 	let { week }: { week: Week } = $props();
 

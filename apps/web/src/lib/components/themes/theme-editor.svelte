@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { onMount, untrack } from 'svelte';
 	import { Input } from '@openpost/ui/components/input';
 	import * as Dialog from '@openpost/ui/components/dialog';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import * as Select from '@openpost/ui/components/select';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -501,7 +503,6 @@
 		delete next.schemes[scheme];
 		next.supportedSchemes = next.supportedSchemes.filter((candidate) => candidate !== scheme);
 		applyDraft(m.theme_editor_scheme_removed({ scheme: schemeLabel }), next);
-		removeSchemeDialogOpen = false;
 	}
 
 	function applyManifestSource(): boolean {
@@ -669,10 +670,6 @@
 		}
 	}
 
-	async function confirmReload() {
-		if (await reload()) reloadDialogOpen = false;
-	}
-
 	function previewSceneLabel(value: ThemePreviewScene): string {
 		return {
 			shell: m.theme_preview_scene_shell(),
@@ -744,7 +741,8 @@
 
 			<div class="order-last flex w-full flex-wrap items-center gap-2 lg:order-none lg:w-auto">
 				<div
-					class="flex items-center rounded-[var(--theme-radius-md,var(--radius))] bg-muted p-0.5"
+					{@attach segments}
+					class="segments flex items-center rounded-[var(--theme-radius-md,var(--radius))] bg-muted p-0.5"
 					role="radiogroup"
 					aria-label={m.theme_editor_preview_scheme()}
 				>
@@ -753,7 +751,7 @@
 							type="button"
 							role="radio"
 							aria-checked={scheme === candidate}
-							class="min-h-8 rounded-[var(--theme-radius-sm,var(--radius))] px-3 text-xs font-medium text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm"
+							class="min-h-8 rounded-[var(--theme-radius-sm,var(--radius))] px-3 text-xs font-medium text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-checked:text-foreground"
 							onclick={() => (scheme = candidate)}
 						>
 							{candidate === 'light' ? m.sidebar_appearance_light() : m.common_dark()}
@@ -773,7 +771,8 @@
 					></Select.Root
 				>
 				<div
-					class="flex items-center rounded-[var(--theme-radius-md,var(--radius))] bg-muted p-0.5 max-sm:hidden"
+					{@attach segments}
+					class="segments flex items-center rounded-[var(--theme-radius-md,var(--radius))] bg-muted p-0.5 max-sm:hidden"
 					role="radiogroup"
 					aria-label={m.theme_editor_preview_viewport()}
 				>
@@ -784,7 +783,7 @@
 							aria-checked={viewport === candidate}
 							aria-label={previewViewportLabel(candidate)}
 							title={previewViewportLabel(candidate)}
-							class="min-h-8 rounded-[var(--theme-radius-sm,var(--radius))] px-2.5 text-xs font-medium text-muted-foreground tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm"
+							class="min-h-8 rounded-[var(--theme-radius-sm,var(--radius))] px-2.5 text-xs font-medium text-muted-foreground tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-checked:text-foreground"
 							onclick={() => (viewport = candidate)}
 						>
 							{candidate === 'desktop'
@@ -873,7 +872,8 @@
 				aria-label={m.theme_editor_sections()}
 			>
 				<div
-					class="flex gap-0.5 overflow-x-auto border-b border-border px-3 py-2"
+					class="segments flex gap-0.5 overflow-x-auto border-b border-border px-3 py-2 [--thumb-fill:var(--muted)] [--thumb-shadow:none]"
+					{@attach segments}
 					role="tablist"
 					aria-label={m.theme_editor_sections()}
 				>
@@ -884,7 +884,7 @@
 							id={`theme-tab-${candidate.id}`}
 							aria-selected={tab === candidate.id}
 							aria-controls="theme-tab-panel"
-							class="min-h-9 shrink-0 rounded-[var(--theme-radius-sm,var(--radius))] px-2 text-[0.8125rem] font-medium whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-selected:bg-muted aria-selected:text-foreground"
+							class="min-h-9 shrink-0 rounded-[var(--theme-radius-sm,var(--radius))] px-2 text-[0.8125rem] font-medium whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-selected:text-foreground"
 							onclick={() => selectTab(candidate.id)}
 						>
 							{candidate.label}
@@ -1158,7 +1158,7 @@
 			</Dialog.Header>
 			<Dialog.Footer>
 				<Button
-					intent="quiet"
+					variant="outline"
 					disabled={pendingOperation === 'rollback'}
 					onclick={() => (rollbackDialogOpen = false)}>{m.common_cancel()}</Button
 				>
@@ -1175,51 +1175,25 @@
 		</Dialog.Content>
 	</Dialog.Root>
 
-	<Dialog.Root bind:open={removeSchemeDialogOpen}>
-		<Dialog.Content showCloseButton={false} class="sm:max-w-md">
-			<Dialog.Header>
-				<Dialog.Title>{m.theme_editor_remove_scheme_title({ scheme: schemeLabel })}</Dialog.Title>
-				<Dialog.Description
-					>{m.theme_editor_remove_scheme_description({ scheme: schemeLabel })}</Dialog.Description
-				>
-			</Dialog.Header>
-			<Dialog.Footer>
-				<Button intent="quiet" onclick={() => (removeSchemeDialogOpen = false)}
-					>{m.theme_editor_keep_scheme()}</Button
-				>
-				<Button intent="destructive" onclick={removeScheme}
-					>{m.theme_editor_remove_scheme_action()}</Button
-				>
-			</Dialog.Footer>
-		</Dialog.Content>
-	</Dialog.Root>
+	<DestructiveConfirmDialog
+		bind:open={removeSchemeDialogOpen}
+		title={m.theme_editor_remove_scheme_title({ scheme: schemeLabel })}
+		description={m.theme_editor_remove_scheme_description({ scheme: schemeLabel })}
+		confirmLabel={m.theme_editor_remove_scheme_action()}
+		onConfirm={() => {
+			removeScheme();
+			return { ok: true };
+		}}
+	/>
 
-	<Dialog.Root bind:open={reloadDialogOpen}>
-		<Dialog.Content
-			showCloseButton={false}
-			class="sm:max-w-md"
-			aria-busy={pendingOperation === 'reload'}
-		>
-			<Dialog.Header>
-				<Dialog.Title>{m.theme_editor_discard_title()}</Dialog.Title>
-				<Dialog.Description>{m.theme_editor_discard_description()}</Dialog.Description>
-			</Dialog.Header>
-			<Dialog.Footer>
-				<Button
-					intent="quiet"
-					disabled={pendingOperation === 'reload'}
-					onclick={() => (reloadDialogOpen = false)}>{m.common_keep_editing()}</Button
-				>
-				<Button
-					intent="destructive"
-					disabled={pendingOperation === 'reload'}
-					onclick={() => void confirmReload()}
-				>
-					{pendingOperation === 'reload'
-						? m.theme_editor_reloading()
-						: m.theme_editor_discard_reload()}
-				</Button>
-			</Dialog.Footer>
-		</Dialog.Content>
-	</Dialog.Root>
+	<DestructiveConfirmDialog
+		bind:open={reloadDialogOpen}
+		mark="stop"
+		title={m.theme_editor_discard_title()}
+		description={m.theme_editor_discard_description()}
+		confirmLabel={m.theme_editor_discard_reload()}
+		cancelLabel={m.common_keep_editing()}
+		onConfirm={async () =>
+			(await reload()) ? { ok: true } : { ok: false, message: operationError }}
+	/>
 {/key}

@@ -5,8 +5,9 @@
 	import { queryClient } from '#lib/query/client.ts';
 	import { publicationReviewKeys } from '@openpost/query-catalog';
 	import { reviewLinkState, stopReviewLink } from '#lib/review-links.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { formatDateTime } from '#lib/relative-time.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	let {
 		workspaceId,
@@ -22,14 +23,11 @@
 		error = $state('');
 	const named = $derived(link.posts.slice(0, 4));
 	const more = $derived(link.posts.length - named.length);
-	const moment = $derived(
-		new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'medium', timeStyle: 'short' })
-	);
 	const facts = $derived(
 		[
 			reviewLinkState(link),
 			link.opened_at
-				? m.review_link_opened({ date: moment.format(new Date(link.opened_at)) })
+				? m.review_link_opened({ date: formatDateTime(link.opened_at) })
 				: m.review_link_unopened(),
 			link.created_by_name ? m.review_link_made_by({ name: link.created_by_name }) : ''
 		].filter(Boolean)
@@ -37,7 +35,7 @@
 	const decision = $derived.by(() => {
 		const last = link.last_decision;
 		if (!last || !showPosts) return '';
-		return m.review_link_last({ name: last.name, date: moment.format(new Date(last.at)) });
+		return m.review_link_last({ name: last.name, date: formatDateTime(last.at) });
 	});
 	function answer(state: ReviewLink['posts'][number]['state']) {
 		if (state === 'approved') return m.engagement_review_approved();
@@ -78,7 +76,7 @@
 		{/if}
 		<p class="text-muted-foreground">{facts.join(' · ')}</p>
 		{#if decision}<p class="text-muted-foreground">{decision}</p>{/if}
-		{#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
+		{#if error}<InlineNotice tone="error" size="compact" message={error} />{/if}
 	</div>
 	{#if link.status === 'open'}
 		<Button

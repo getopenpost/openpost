@@ -11,6 +11,7 @@
 	import type { components } from '#lib/api/types.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { NO_VALUE, formatRatio } from '#lib/format-number.ts';
 
 	let {
 		overview,
@@ -26,9 +27,8 @@
 	} = $props();
 
 	const locale = getLocaleTag();
-	const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
 	const times = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-	const signedPercent = (value: number) => signedValue(value, (size) => percent.format(size));
+	const signedPercent = (value: number) => signedValue(value, formatRatio);
 
 	type Change = { delta: number; text: string; label?: string };
 
@@ -136,7 +136,7 @@
 	{#each cards as card (card.key)}
 		<StatCard
 			label={card.label}
-			value={card.value ?? '-'}
+			value={card.value ?? NO_VALUE}
 			delta={card.change?.delta}
 			deltaText={card.change?.text}
 			deltaLabel={card.change?.label}

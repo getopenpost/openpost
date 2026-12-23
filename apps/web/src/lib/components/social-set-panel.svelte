@@ -108,6 +108,7 @@
 	const uid = $props.id();
 	const changesKey = `social-set-${uid}`;
 	const changes = getOptionalUnsavedChanges();
+	const creation = new CreationAttempt<{ locale: string; region: string }>();
 	let error = $state('');
 	let baseline = $state('');
 	let mutationSequence = 0;
@@ -244,8 +245,6 @@
 			queryMutationSessionIsCurrent(view.session)
 		);
 	}
-
-	const creation = new CreationAttempt<{ locale: string; region: string }>();
 
 	function startNewSet() {
 		creation.reset();
@@ -805,6 +804,11 @@
 						{m.common_delete()}
 					</Button>
 				{/if}
+				<Panel.Close>
+					{#snippet child({ props })}
+						<Button {...props} variant="outline" disabled={saving}>{m.common_cancel()}</Button>
+					{/snippet}
+				</Panel.Close>
 				<Button type="submit" disabled={!editorName.trim() || saving}>
 					{saving ? m.common_saving() : m.common_save()}
 				</Button>

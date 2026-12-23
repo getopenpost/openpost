@@ -3,6 +3,7 @@
 	the profile ID so each voice starts from its own saved values.
 -->
 <script lang="ts">
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import VoicePublishedExamples from './voice-published-examples.svelte';
 	import { getPlatformName } from '#lib/utils.ts';
@@ -21,7 +22,6 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -385,13 +385,13 @@
 		{#if profile?.is_default}
 			<p class="text-sm text-muted-foreground sm:col-span-2">{m.ideate_voice_default_note()}</p>
 		{:else}
-			<label class="flex min-h-11 items-center gap-2 text-sm sm:col-span-2"
-				><Checkbox
-					checked={makeDefault}
-					onCheckedChange={(checked) => (makeDefault = checked === true)}
-					disabled={!canEdit || busy}
-				/>{m.ideate_voice_default()}</label
-			>
+			<SettingSwitch
+				id="voice-default"
+				class="sm:col-span-2"
+				label={m.ideate_voice_default()}
+				bind:checked={makeDefault}
+				disabled={!canEdit || busy}
+			/>
 		{/if}
 	</Panel.Body>
 	<Panel.Footer>

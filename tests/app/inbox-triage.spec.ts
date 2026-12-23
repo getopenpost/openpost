@@ -32,7 +32,7 @@ test("Workspace comment labels stay optional and suspected spam can be restored"
   await page.goto("/inbox/engagement");
   const filters = page.getByRole("button", { name: /^Filters/ });
   await filters.click();
-  await expect(page.getByRole("checkbox", { name: "Archived", exact: true })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Archived", exact: true })).toBeVisible();
   await expect(page.getByText("Comment labels", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: "tmp/ux-review/triage-before.png" });
   await page.goto(`/settings?tab=general&workspace=${ws}`);

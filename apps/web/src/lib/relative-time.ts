@@ -5,39 +5,118 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+type Instant = Date | string | number;
+
+function toDate(value: Instant | null | undefined): Date | undefined {
+	if (value === undefined || value === null || value === '') return undefined;
+	const date = new Date(value);
+	// Go sends its zero time for "never".
+	return Number.isNaN(date.getTime()) || date.getUTCFullYear() < 1900 ? undefined : date;
+}
+
+/** Dates within about ten months read without their year. */
+function yearIfUnclear(date: Date, now: number): 'numeric' | undefined {
+	return Math.abs(now - date.getTime()) > 300 * DAY ? 'numeric' : undefined;
+}
+
 /**
- * One timestamp style for activity lists (Inbox, Notifications, the bell):
- * relative within a day ("5 minutes ago"), then an absolute date and time.
+ * How long ago something happened, up to a week ("5 minutes ago", "yesterday"), then its date.
+ * `narrow` is for rows with little room: "5m ago". Works for coming moments too.
  * Pair it with `formatFullTimestamp` for the `title` and accessible label.
  */
-export function formatActivityTime(value: string | undefined, now = Date.now()): string {
-	if (!value) return '';
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) return '';
+export function formatRelativeTime(
+	value: Instant | null | undefined,
+	now = Date.now(),
+	style: 'long' | 'narrow' = 'long'
+): string {
+	const date = toDate(value);
+	if (!date) return '';
 	const difference = date.getTime() - now;
 	const distance = Math.abs(difference);
-	if (distance < 45_000) return m.notifications_time_just_now();
-	const locale = getLocaleTag();
-	if (distance < HOUR) {
-		return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(
-			Math.round(difference / MINUTE),
-			'minute'
-		);
-	}
-	if (distance < DAY) {
-		return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(
-			Math.round(difference / HOUR),
-			'hour'
-		);
-	}
-	const sameYear = date.getFullYear() === new Date(now).getFullYear();
-	return new Intl.DateTimeFormat(locale, {
-		month: 'short',
-		day: 'numeric',
-		year: sameYear ? undefined : 'numeric',
-		hour: 'numeric',
-		minute: '2-digit'
-	}).format(date);
+	if (distance < MINUTE) return m.notifications_time_just_now();
+	if (distance >= 7 * DAY) return formatDate(date, undefined, now);
+	const [size, unit] =
+		distance < HOUR
+			? ([MINUTE, 'minute'] as const)
+			: distance < DAY
+				? ([HOUR, 'hour'] as const)
+				: ([DAY, 'day'] as const);
+	return new Intl.RelativeTimeFormat(getLocaleTag(), {
+		style,
+		numeric: style === 'narrow' ? 'always' : 'auto'
+	}).format(Math.trunc(difference / size), unit);
+}
+
+/** "Dec 28", with the year only when it is not obvious. */
+export function formatDate(
+	value: Instant | null | undefined,
+	timeZone?: string,
+	now = Date.now()
+): string {
+	const date = toDate(value);
+	return date
+		? new Intl.DateTimeFormat(getLocaleTag(), {
+				month: 'short',
+				day: 'numeric',
+				year: yearIfUnclear(date, now),
+				timeZone
+			}).format(date)
+		: '';
+}
+
+/** "Dec 28, 9:00 AM", with the year only when it is not obvious. */
+export function formatDateTime(
+	value: Instant | null | undefined,
+	timeZone?: string,
+	now = Date.now()
+): string {
+	const date = toDate(value);
+	return date
+		? new Intl.DateTimeFormat(getLocaleTag(), {
+				month: 'short',
+				day: 'numeric',
+				year: yearIfUnclear(date, now),
+				hour: 'numeric',
+				minute: '2-digit',
+				timeZone
+			}).format(date)
+		: '';
+}
+
+/** "Mon, Dec 28", for day headings. */
+export function formatWeekday(
+	value: Instant | null | undefined,
+	timeZone?: string,
+	now = Date.now()
+): string {
+	const date = toDate(value);
+	return date
+		? new Intl.DateTimeFormat(getLocaleTag(), {
+				weekday: 'short',
+				month: 'short',
+				day: 'numeric',
+				year: yearIfUnclear(date, now),
+				timeZone
+			}).format(date)
+		: '';
+}
+
+/** "Dec 28, 2026", for records such as tokens, invoices and members. */
+export function formatRecordDate(value: Instant | null | undefined): string {
+	const date = toDate(value);
+	return date ? new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'medium' }).format(date) : '';
+}
+
+/** "Dec 28, 2026, 9:00 AM", for records such as sessions, backups and the audit log. */
+export function formatRecordTime(value: Instant | null | undefined, timeZone?: string): string {
+	const date = toDate(value);
+	return date
+		? new Intl.DateTimeFormat(getLocaleTag(), {
+				dateStyle: 'medium',
+				timeStyle: 'short',
+				timeZone
+			}).format(date)
+		: '';
 }
 
 /** The full date and time, for tooltips and screen readers. */

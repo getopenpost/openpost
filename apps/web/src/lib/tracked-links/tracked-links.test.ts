@@ -172,6 +172,7 @@ describe('site icons', () => {
 describe('link notes', () => {
 	const future = '2999-01-02T12:00:00Z';
 	const past = '2001-01-02T12:00:00Z';
+	// SAFETY: The notes read only the fields each case sets.
 	const link = (over: Partial<TrackedLink>) =>
 		({ status: 'active', destination: 'https://a.example', ...over }) as TrackedLink;
 
@@ -198,7 +199,7 @@ describe('link notes', () => {
 					expires_at: future
 				})
 			)
-		).toEqual(['Split 2 ways', 'Changes Jan 2', 'Expires Jan 2']);
+		).toEqual(['Split 2 ways', 'Changes Jan 2, 2999', 'Expires Jan 2, 2999']);
 	});
 
 	it('follows a scheduled change once its time has come', () => {

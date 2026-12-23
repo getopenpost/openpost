@@ -15,6 +15,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import PostPicture from './post-picture.svelte';
+	import { formatDate } from '#lib/relative-time.ts';
+	import { NO_VALUE, formatRatio } from '#lib/format-number.ts';
 
 	type Content = components['schemas']['ContentOverview'];
 
@@ -61,9 +63,6 @@
 	let showAll = $state(false);
 	let openId = $state('');
 	const locale = getLocaleTag();
-	const date = $derived(
-		new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: timezone })
-	);
 	const postById = $derived(new Map(posts.map((post) => [post.publication_id, post])));
 	const usualById = $derived(new Map(highlights.map((item) => [item.rendition_id, item.usual])));
 	const rows = $derived(showAll || highlights.length === 0 ? content : highlights);
@@ -73,8 +72,9 @@
 	const byEngagement = $derived(measure === 'engagement');
 
 	function result(item: Content) {
-		if (byEngagement) return hasEngagementMeasurement(item) ? formatValue(item.engagement) : '-';
-		return item.visibility ? formatValue(item.visibility.value) : '-';
+		if (byEngagement)
+			return hasEngagementMeasurement(item) ? formatValue(item.engagement) : NO_VALUE;
+		return item.visibility ? formatValue(item.visibility.value) : NO_VALUE;
 	}
 	function comparison(item: Content) {
 		const usual = usualById.get(item.rendition_id);
@@ -96,11 +96,7 @@
 	}
 	function metricValue(item: Content, key: string, value: number) {
 		const unit = item.metric_metadata?.[key]?.unit;
-		if (unit === 'basis_points')
-			return new Intl.NumberFormat(locale, {
-				style: 'percent',
-				maximumFractionDigits: 2
-			}).format(value / 10_000);
+		if (unit === 'basis_points') return formatRatio(value / 10_000, { digits: 2 });
 		if (unit === 'milliseconds')
 			return value < 60_000
 				? `${formatValue(value / 1000)}s`
@@ -174,8 +170,9 @@
 										getPlatformName(item.platform)}</span
 								>
 								<span class="shrink-0"
-									><span class="hidden sm:inline">·&nbsp;</span>{date.format(
-										new Date(item.published_at)
+									><span class="hidden sm:inline">·&nbsp;</span>{formatDate(
+										item.published_at,
+										timezone
 									)}</span
 								>
 								{#if compared && usual}

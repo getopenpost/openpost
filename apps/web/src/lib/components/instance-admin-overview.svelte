@@ -6,7 +6,6 @@
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
@@ -20,6 +19,7 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
+	import { formatCount } from '#lib/format-number.ts';
 
 	let authorizationError = $state('');
 	const overviewQuery = createQuery(() => ({
@@ -51,10 +51,6 @@
 		authorizationError = '';
 		await overviewQuery.refetch();
 	}
-
-	function formatNumber(value: number) {
-		return new Intl.NumberFormat(getLocaleTag()).format(value);
-	}
 </script>
 
 <div class="space-y-10" data-testid="instance-admin-overview">
@@ -82,7 +78,7 @@
 						{m.settings_instance_total_users()}
 					</dt>
 					<dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
-						{formatNumber(overview.total_users)}
+						{formatCount(overview.total_users)}
 					</dd>
 				</div>
 				<div class="border-b p-4 xl:border-e xl:border-b-0">
@@ -90,7 +86,7 @@
 						{m.settings_instance_new_users()}
 					</dt>
 					<dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
-						{formatNumber(overview.new_users_last_30_days)}
+						{formatCount(overview.new_users_last_30_days)}
 					</dd>
 					<p class="mt-1 text-xs text-muted-foreground">
 						{m.settings_instance_last_30_days()}
@@ -101,7 +97,7 @@
 						{m.common_workspaces()}
 					</dt>
 					<dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
-						{formatNumber(overview.total_workspaces)}
+						{formatCount(overview.total_workspaces)}
 					</dd>
 				</div>
 				<div class="p-4">
@@ -109,7 +105,7 @@
 						{m.settings_usage_published_posts()}
 					</dt>
 					<dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
-						{formatNumber(overview.published_last_30_days)}
+						{formatCount(overview.published_last_30_days)}
 					</dd>
 					<p class="mt-1 text-xs text-muted-foreground">
 						{m.settings_instance_last_30_days()}

@@ -59,12 +59,12 @@
 
 <DropdownMenu.Root bind:open>
 	<DropdownMenu.Trigger
-		class="-mx-2 flex min-h-11 max-w-48 items-center gap-1.5 rounded-md px-2 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:mx-0 md:min-h-7 md:px-1.5"
+		class="flex min-h-11 max-w-48 min-w-11 items-center justify-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-8 md:min-w-8 [@media(pointer:coarse)]:min-h-11"
 		aria-label={m.compose_voice_chip_label({ voice: shownName })}
 		data-testid="composer-voice-chip"
 	>
-		<ThemeIcon role="user" class="size-3 shrink-0" />
-		<span class="truncate" dir="auto">{shownName}</span>
+		<ThemeIcon role="user" class="size-4 shrink-0" />
+		<span class="truncate max-sm:hidden" dir="auto">{shownName}</span>
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="start" class="w-64">
 		<DropdownMenu.Group>

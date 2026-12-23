@@ -1,7 +1,7 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		ComposerSessionMediaQueue,
 		type PasteMediaUploadItem
@@ -11,19 +11,16 @@
 	interface Props {
 		uploads: PasteMediaUploadItem[];
 		mediaCount: number;
-		baseCount: number;
 		queue: ComposerSessionMediaQueue<MediaUploadResult>;
 	}
 
-	let { uploads, mediaCount, baseCount, queue }: Props = $props();
+	let { uploads, mediaCount, queue }: Props = $props();
 </script>
 
-{#each uploads as upload, uploadIndex (upload.id)}
-	{@const mediaIndex = baseCount + uploadIndex}
+{#each uploads as upload (upload.id)}
+	{@const active = upload.status === 'uploading' || upload.status === 'queued'}
 	<div
-		class="relative overflow-hidden rounded-lg {mediaCount === 3 && mediaIndex === 0
-			? 'col-span-2'
-			: ''}"
+		class="relative self-start overflow-hidden rounded-lg bg-muted"
 		data-testid="composer-paste-upload"
 		data-status={upload.status}
 		role="group"
@@ -33,57 +30,46 @@
 		<img
 			src={upload.previewURL}
 			alt=""
-			class="{mediaCount === 1 ? 'aspect-video' : 'aspect-square'} w-full object-cover"
+			class="{mediaCount === 1
+				? 'max-h-[min(44dvh,24rem)]'
+				: 'aspect-square'} w-full object-contain"
 		/>
-		<div
-			class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 p-3 text-center text-white"
-		>
-			<TruncatedText as="p" text={upload.file.name} class="max-w-full text-xs font-semibold" />
-			{#if upload.status === 'uploading'}
-				<ProtectedIcon icon="loading" class="size-5 animate-spin motion-reduce:animate-none" />
-				<p class="text-xs font-medium">
-					{upload.file.name}: {m.common_upload()}
+		{#if active}
+			<!-- The picture is already here, so the upload only needs its progress and a way out. -->
+			<button
+				type="button"
+				class="absolute end-1.5 top-1.5 flex size-7 items-center justify-center rounded-md bg-black/65 text-white hover:bg-black/85 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none [@media(pointer:coarse)]:size-11"
+				onclick={() =>
+					upload.status === 'uploading' ? queue.cancel(upload.id) : queue.remove(upload.id)}
+				aria-label={`${m.common_cancel()}: ${upload.file.name}`}
+			>
+				<ThemeIcon role="close" class="size-4" />
+			</button>
+			<div class="absolute inset-x-0 bottom-0 bg-black/65 p-2 text-xs text-white">
+				<div class="flex items-center justify-between gap-2">
+					<TruncatedText as="p" text={upload.file.name} class="min-w-0" />
 					{#if upload.progress !== null}
-						{Math.round(upload.progress * 100)}%
+						<span class="shrink-0 tabular-nums">{Math.round(upload.progress * 100)}%</span>
 					{/if}
-				</p>
-				{#if upload.progress !== null}
+				</div>
+				<div
+					class="mt-1.5 h-1 overflow-hidden rounded-full bg-white/30"
+					role="progressbar"
+					aria-label={`${m.common_upload()}: ${upload.file.name}`}
+					aria-valuemin="0"
+					aria-valuemax="100"
+					aria-valuenow={upload.progress === null ? undefined : Math.round(upload.progress * 100)}
+				>
 					<div
-						class="h-1.5 w-full max-w-36 overflow-hidden rounded-full bg-white/25"
-						role="progressbar"
-						aria-label={`${m.common_upload()}: ${upload.file.name}`}
-						aria-valuemin="0"
-						aria-valuemax="100"
-						aria-valuenow={Math.round(upload.progress * 100)}
-					>
-						<div
-							class="h-full rounded-full bg-white transition-[width]"
-							style:width={`${Math.round(upload.progress * 100)}%`}
-						></div>
-					</div>
-				{/if}
-				<button
-					type="button"
-					class="rounded-md bg-black/65 px-3 py-1.5 text-xs font-medium hover:bg-black/85 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
-					onclick={() => queue.cancel(upload.id)}
-					aria-label={`${m.common_cancel()}: ${upload.file.name}`}
-				>
-					{m.common_cancel()}
-				</button>
-			{:else if upload.status === 'queued'}
-				<ProtectedIcon icon="loading" class="size-5 animate-spin motion-reduce:animate-none" />
-				<p class="text-xs font-medium">
-					{upload.file.name}: {m.media_upload_ready()}
-				</p>
-				<button
-					type="button"
-					class="rounded-md bg-black/65 px-3 py-1.5 text-xs font-medium hover:bg-black/85 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
-					onclick={() => queue.remove(upload.id)}
-					aria-label={`${m.common_cancel()}: ${upload.file.name}`}
-				>
-					{m.common_cancel()}
-				</button>
-			{:else}
+						class="h-full origin-left rounded-full bg-white transition-transform duration-200 ease-out motion-reduce:transition-none rtl:origin-right"
+						style:transform={`scaleX(${upload.progress ?? 0})`}
+					></div>
+				</div>
+			</div>
+		{:else}
+			<div
+				class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/65 p-3 text-center text-white"
+			>
 				<p
 					class="line-clamp-3 text-xs font-medium"
 					role={upload.status === 'failed' ? 'alert' : 'status'}
@@ -111,7 +97,7 @@
 						{m.compose_remove_media()}
 					</button>
 				</div>
-			{/if}
-		</div>
+			</div>
+		{/if}
 	</div>
 {/each}

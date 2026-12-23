@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import { getAuthenticatedMediaByID, getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
@@ -8,7 +9,10 @@
 		mediaId: string;
 		mediaIndex: number;
 		mediaCount: number;
-		isFirstOfThree: boolean;
+		/** The tile is following the pointer. */
+		lifted?: boolean;
+		/** Present when the tile can change places. */
+		handle?: HTMLButtonAttributes;
 		altTexts: Map<string, string>;
 		altTextMaxLength?: number;
 		captioningIds: Set<string>;
@@ -29,7 +33,8 @@
 		mediaId,
 		mediaIndex,
 		mediaCount,
-		isFirstOfThree,
+		lifted = false,
+		handle,
 		altTexts,
 		altTextMaxLength,
 		captioningIds,
@@ -67,15 +72,16 @@
 <div
 	tabindex="-1"
 	data-composer-media-id={mediaId}
-	class="relative min-w-0 self-start rounded-lg focus-visible:outline-ring {isFirstOfThree
-		? 'col-span-2'
-		: ''}"
+	class={[
+		'group/tile relative min-w-0 rounded-lg focus-visible:outline-ring',
+		mediaCount === 1 && 'w-fit max-w-full'
+	]}
 >
 	{#if missing}
 		<div
 			class="{mediaCount === 1
-				? 'aspect-video'
-				: 'aspect-square'} flex w-full items-center justify-center bg-muted"
+				? 'aspect-video min-w-64'
+				: 'aspect-square'} flex w-full items-center justify-center rounded-lg bg-muted"
 			role="presentation"
 		>
 			<ThemeIcon role="image" class="size-8 text-muted-foreground/40" />
@@ -97,8 +103,9 @@
 		<button
 			type="button"
 			class={[
-				'flex w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-lg bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-				mediaCount > 1 && (isFirstOfThree ? 'aspect-[2/1]' : 'aspect-square')
+				'flex cursor-zoom-in items-center justify-center overflow-hidden rounded-lg bg-muted transition-shadow duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+				mediaCount > 1 && ['w-full', editing ? 'aspect-[2/1]' : 'aspect-square'],
+				lifted && 'shadow-lg'
 			]}
 			aria-label={m.compose_image_preview()}
 			onclick={(event) => onPreview(event.currentTarget)}
@@ -106,11 +113,27 @@
 			<img
 				src={showingThumbnail ? thumbURL : originalURL}
 				alt={altTexts.get(mediaId) || ''}
+				draggable="false"
 				class={mediaCount === 1
-					? 'h-auto max-h-[min(48dvh,28rem)] max-w-full object-contain'
+					? 'h-auto max-h-[min(44dvh,24rem)] max-w-full object-contain'
 					: 'size-full object-contain'}
 				onerror={handleImageError}
 			/>
+		</button>
+	{/if}
+	{#if handle && !missing}
+		<button
+			type="button"
+			class="group/handle absolute start-0 top-0 z-10 flex size-10 cursor-grab touch-none items-center justify-center opacity-0 transition-opacity duration-150 group-hover/tile:opacity-100 focus-visible:opacity-100 focus-visible:outline-none aria-pressed:opacity-100 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:opacity-100"
+			aria-label={`${m.media_position({ index: mediaIndex + 1, total: mediaCount })}. ${m.common_drag_to_reorder()}`}
+			data-media-handle
+			{...handle}
+		>
+			<span
+				class="flex size-7 items-center justify-center rounded-md bg-black/60 text-white group-focus-visible/handle:ring-2 group-focus-visible/handle:ring-white"
+			>
+				<ThemeIcon role="drag" class="size-4" />
+			</span>
 		</button>
 	{/if}
 	<ComposerMediaActions

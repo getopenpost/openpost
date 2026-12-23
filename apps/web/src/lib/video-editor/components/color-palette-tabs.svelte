@@ -7,6 +7,7 @@
 
 <script lang="ts" generics="T extends string">
 	import { tick } from 'svelte';
+	import { glide } from '@openpost/ui/motion';
 	let {
 		palettes,
 		active,
@@ -57,6 +58,7 @@
 		role="tablist"
 		aria-label={label}
 		data-color-palette-tabs
+		{@attach glide()}
 	>
 		{#each palettes as palette, index (palette.id)}
 			<button
@@ -93,11 +95,11 @@
 		}
 	}
 	.palette-tab {
+		position: relative;
 		display: flex;
 		align-items: center;
 		height: 2.25rem;
 		flex: 0 0 auto;
-		border-bottom: 2px solid transparent;
 		padding-inline: 0.5rem;
 		font-size: 12px;
 		font-weight: 500;
@@ -110,8 +112,18 @@
 		outline: 2px solid var(--video-editor-focus);
 		outline-offset: -2px;
 	}
+	.palette-tab::after {
+		position: absolute;
+		inset: auto 0 0;
+		height: 2px;
+		background: var(--video-editor-accent);
+		content: '';
+		opacity: 0;
+	}
+	.palette-tab-active::after {
+		opacity: 1;
+	}
 	.palette-tab-active {
-		border-bottom-color: var(--video-editor-accent);
 		color: var(--video-editor-text);
 	}
 	@media (pointer: coarse) {

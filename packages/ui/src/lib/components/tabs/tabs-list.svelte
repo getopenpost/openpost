@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Tabs as TabsPrimitive } from 'bits-ui';
 	import { cn } from '../../utils.js';
-	import { glide } from '../../motion.js';
+	import { glide, segments } from '../../motion.js';
 
 	let { ref = $bindable(null), class: className, ...restProps }: TabsPrimitive.ListProps = $props();
 </script>
@@ -12,9 +12,10 @@
 	bind:ref
 	data-slot="tabs-list"
 	class={cn(
-		'group/tabs-list inline-flex w-fit items-center justify-center rounded-lg bg-navigation-hover p-[3px] text-muted-foreground group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col group-data-horizontal/tabs:h-auto group-data-horizontal/tabs:min-h-11 md:group-data-horizontal/tabs:h-8 md:group-data-horizontal/tabs:min-h-0',
+		'segments group/tabs-list inline-flex w-fit items-center justify-center rounded-lg bg-navigation-hover p-[3px] text-muted-foreground group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col group-data-horizontal/tabs:h-auto group-data-horizontal/tabs:min-h-11 md:group-data-horizontal/tabs:h-8 md:group-data-horizontal/tabs:min-h-0',
 		className
 	)}
 	{...restProps}
 	{@attach glide({ within: '[data-theme-tabs="underline"]' })}
+	{@attach segments}
 />

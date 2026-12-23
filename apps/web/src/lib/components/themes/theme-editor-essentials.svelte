@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { Input } from '@openpost/ui/components/input';
 	import ColorPicker from '@openpost/ui/components/color-picker';
 	import * as Select from '@openpost/ui/components/select';
@@ -426,7 +427,8 @@
 		onToggle={() => toggleGroup('density')}
 	>
 		<div
-			class="grid grid-cols-3 gap-1 rounded-[var(--theme-radius-md,var(--radius))] bg-muted p-1"
+			{@attach segments}
+			class="segments grid grid-cols-3 gap-1 rounded-[var(--theme-radius-md,var(--radius))] bg-muted p-1"
 			role="radiogroup"
 			aria-labelledby="essentials-density"
 		>
@@ -436,7 +438,7 @@
 					role="radio"
 					aria-checked={density === id}
 					{disabled}
-					class="min-h-9 rounded-[var(--theme-radius-sm,var(--radius))] px-2 text-xs font-medium text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm"
+					class="min-h-9 rounded-[var(--theme-radius-sm,var(--radius))] px-2 text-xs font-medium text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 aria-checked:text-foreground"
 					onclick={() => onApply(m.theme_studio_spacing_changed(), applyThemeDensity(plain(), id))}
 				>
 					{densityLabels[id]()}

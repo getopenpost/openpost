@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { Slider } from '@openpost/ui/components/slider';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { EditorColorComparisonMode } from '#lib/editor-color-grade/controls.ts';
@@ -47,21 +48,19 @@
 
 <div>
 	<div
-		class="grid overflow-hidden rounded border border-[var(--video-editor-border,var(--border))]"
+		class="segments grid gap-px rounded border border-[var(--video-editor-border,var(--border))] p-px [--thumb-fill:var(--video-editor-selection,var(--secondary))] [--thumb-shadow:none]"
+		{@attach segments}
 		class:grid-cols-3={showSplit}
 		class:grid-cols-2={!showSplit}
 		role="group"
 		aria-label={ariaLabel}
 	>
-		{#each options as option, index (option.id)}
+		{#each options as option (option.id)}
 			<button
 				type="button"
-				class="flex items-center justify-center gap-1 [@media(pointer:coarse)]:min-h-11 {compact
+				class="flex items-center justify-center gap-1 rounded-[3px] [@media(pointer:coarse)]:min-h-11 {compact
 					? 'min-h-[22px] px-1.5 text-xs'
 					: 'min-h-9 px-2 text-xs'}"
-				class:border-s={index > 0}
-				class:border-[var(--video-editor-border,var(--border))]={index > 0}
-				class:bg-[var(--video-editor-selection,var(--secondary))]={mode === option.id}
 				class:text-[var(--video-editor-selection-text,var(--secondary-foreground))]={mode ===
 					option.id}
 				class:hover:bg-[var(--video-editor-control,var(--muted))]={mode !== option.id}

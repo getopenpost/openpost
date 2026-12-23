@@ -1,5 +1,6 @@
 <!-- Imported sources, placement, and source health. -->
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { UserFacingError, isAbortError, toUserMessage } from '#lib/errors.ts';
 	import { Tip } from '@openpost/ui/components/tooltip';
@@ -1348,7 +1349,8 @@
 					<div class="flex items-center justify-between gap-2" data-editor-shortcuts-disabled>
 						<span class="px-1 text-xs text-muted-foreground">{m.video_editor_media_view()}</span>
 						<div
-							class="flex shrink-0 overflow-hidden rounded-md border border-border bg-muted"
+							class="segments flex shrink-0 rounded-md border border-border bg-muted [--thumb-fill:var(--selection)] [--thumb-shadow:none]"
+							{@attach segments}
 							role="group"
 							aria-label={m.video_editor_media_view()}
 						>
@@ -1356,8 +1358,8 @@
 								type="button"
 								variant="ghost"
 								size="icon-xs"
-								class="size-7! rounded-none! {assetViewMode === 'grid'
-									? 'bg-selection text-selection-foreground'
+								class="size-7! {assetViewMode === 'grid'
+									? 'text-selection-foreground hover:bg-transparent'
 									: ''}"
 								aria-label={m.media_grid_view()}
 								aria-pressed={assetViewMode === 'grid'}
@@ -1369,8 +1371,8 @@
 								type="button"
 								variant="ghost"
 								size="icon-xs"
-								class="size-7! rounded-none! {assetViewMode === 'list'
-									? 'bg-selection text-selection-foreground'
+								class="size-7! {assetViewMode === 'list'
+									? 'text-selection-foreground hover:bg-transparent'
 									: ''}"
 								aria-label={m.media_compact_view()}
 								aria-pressed={assetViewMode === 'list'}

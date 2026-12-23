@@ -5,6 +5,7 @@
 	from a clip shows a "Back to" breadcrumb to the sequence it came from.
 -->
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { tick } from 'svelte';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { Input } from '@openpost/ui/components/input';
@@ -99,14 +100,15 @@
 		/>
 	{:else if inline}
 		<div
-			class="flex min-w-0 items-center gap-px rounded border border-[var(--video-editor-border)] p-px"
+			class="segments flex min-w-0 items-center gap-px rounded border border-[var(--video-editor-border)] p-px [--thumb-fill:var(--video-editor-selection)] [--thumb-shadow:none]"
+			{@attach segments}
 		>
 			{#each entries as entry (entry.id ?? 'main')}
 				<button
 					type="button"
 					class="h-6 max-w-32 min-w-0 truncate rounded-sm px-2 text-xs focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] {entry.id ===
 					activeId
-						? 'bg-[var(--video-editor-selection)] font-medium text-[var(--video-editor-selection-text)]'
+						? 'font-medium text-[var(--video-editor-selection-text)]'
 						: 'text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)]'}"
 					aria-current={entry.id === activeId ? 'page' : undefined}
 					onclick={() => open(entry.id)}

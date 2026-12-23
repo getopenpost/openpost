@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import {
 		ProtectedIcon,
 		ThemeIcon,
@@ -61,7 +62,8 @@
 <div
 	role="tablist"
 	aria-label={ariaLabel}
-	class="flex shrink-0 items-center gap-0.5 rounded-md bg-muted p-0.5"
+	class="segments flex shrink-0 items-center gap-0.5 rounded-md bg-muted p-0.5 [--thumb-fill:var(--navigation-active)] [--thumb-shadow:none]"
+	{@attach segments}
 >
 	{#each options as workspace, index (workspace.id)}
 		<button
@@ -72,7 +74,7 @@
 			aria-controls={panelId ?? `${idPrefix}-panel-${workspace.id}`}
 			aria-label={workspace.label}
 			tabindex={value === workspace.id ? 0 : -1}
-			class="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded px-2 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-selected:bg-navigation-active aria-selected:text-navigation-active-foreground sm:px-3 md:h-7 md:min-w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+			class="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded px-2 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-selected:text-navigation-active-foreground sm:px-3 md:h-7 md:min-w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
 			onclick={() => selectWorkspace(workspace.id)}
 			onkeydown={(event) => handleKeydown(event, index)}
 		>

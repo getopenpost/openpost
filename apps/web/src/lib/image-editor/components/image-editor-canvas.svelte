@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { segments } from '@openpost/ui/motion';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import IconTooltip from './icon-tooltip.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
@@ -2317,7 +2318,8 @@
 					class="h-7 w-40 border-[var(--editor-border)] bg-[var(--editor-control)] text-[var(--editor-text)]"
 				/>
 				<div
-					class="flex items-center gap-0.5"
+					class="segments flex items-center gap-0.5 [--thumb-fill:var(--secondary)] [--thumb-shadow:none]"
+					{@attach segments}
 					role="group"
 					aria-label={m.image_editor_sample_from()}
 				>
@@ -2325,7 +2327,7 @@
 						{m.image_editor_sample_from()}
 					</span>
 					<Button
-						variant={!editor.sampleAllLayers ? 'secondary' : 'ghost'}
+						variant="ghost"
 						size="sm"
 						class="h-7 px-1.5 text-xs text-[var(--editor-text)] hover:text-[var(--editor-text)]"
 						aria-pressed={!editor.sampleAllLayers}
@@ -2334,7 +2336,7 @@
 						{m.image_editor_sample_active_layer()}
 					</Button>
 					<Button
-						variant={editor.sampleAllLayers ? 'secondary' : 'ghost'}
+						variant="ghost"
 						size="sm"
 						class="h-7 px-1.5 text-xs text-[var(--editor-text)] hover:text-[var(--editor-text)]"
 						aria-pressed={editor.sampleAllLayers}
@@ -2410,12 +2412,13 @@
 					{m.image_editor_apply_crop()}
 				</Button>
 				<div
-					class="flex items-center gap-1"
+					class="segments flex items-center gap-1 [--thumb-fill:var(--secondary)] [--thumb-shadow:none]"
+					{@attach segments}
 					role="group"
 					aria-label={m.image_editor_crop_interaction_mode()}
 				>
 					<Button
-						variant={crop.mode === 'frame' ? 'secondary' : 'ghost'}
+						variant="ghost"
 						size="sm"
 						class="h-7 px-1.5 text-xs text-[var(--editor-text)] hover:text-[var(--editor-text)] [@media(pointer:coarse)]:h-11"
 						aria-pressed={crop.mode === 'frame'}
@@ -2424,7 +2427,7 @@
 						{m.image_editor_crop_frame_mode()}
 					</Button>
 					<Button
-						variant={crop.mode === 'content' ? 'secondary' : 'ghost'}
+						variant="ghost"
 						size="sm"
 						class="h-7 px-1.5 text-xs text-[var(--editor-text)] hover:text-[var(--editor-text)] [@media(pointer:coarse)]:h-11"
 						aria-pressed={crop.mode === 'content'}
@@ -2516,13 +2519,14 @@
 				{/if}
 				{#if isAreaSelectionTool(editor.activeTool)}
 					<div
-						class="flex flex-wrap items-center gap-0.5"
+						class="segments flex flex-wrap items-center gap-0.5 [--thumb-fill:var(--secondary)] [--thumb-shadow:none]"
+						{@attach segments}
 						role="group"
 						aria-label={m.image_editor_selection_mode()}
 					>
 						{#each [{ value: 'replace', label: m.image_editor_selection_replace() }, { value: 'add', label: m.common_add() }, { value: 'subtract', label: m.image_editor_selection_subtract() }, { value: 'intersect', label: m.image_editor_selection_intersect() }] as mode (mode.value)}
 							<Button
-								variant={editor.selectionMode === mode.value ? 'secondary' : 'ghost'}
+								variant="ghost"
 								size="sm"
 								class="h-7 px-1.5 text-xs text-[var(--editor-text)] hover:text-[var(--editor-text)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
 								aria-pressed={editor.selectionMode === mode.value}

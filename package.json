@@ -78,7 +78,7 @@
     "@vitest/browser": "4.1.12",
     "@vitest/browser-playwright": "4.1.12",
     "adm-zip": "0.6.1",
-    "axios": "1.21.0",
+    "axios": "1.22.0",
     "binaryen": "130.0.0",
     "cross-spawn": "7.1.2",
     "devalue": "5.9.4",

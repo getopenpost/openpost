@@ -1,4 +1,5 @@
 import type { components } from '#lib/api/types.js';
+import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { findStep } from './catalog';
 import type { Run, Step } from './api';
@@ -43,4 +44,25 @@ export function runResult(run: Pick<RunSummary, 'definition' | 'steps'>): string
 	)
 		return m.workflows_result_replied();
 	return m.common_completed();
+}
+
+/** How long a step took, or nothing when the run did not record it. */
+export function formatDuration(step: {
+	started_at?: string | null;
+	completed_at?: string | null;
+}): string {
+	const taken = Date.parse(step.completed_at ?? '') - Date.parse(step.started_at ?? '');
+	if (!Number.isFinite(taken) || taken < 0) return '';
+	const [value, unit] =
+		taken < 1000
+			? [Math.max(1, taken), 'millisecond']
+			: taken < 60_000
+				? [taken / 1000, 'second']
+				: [taken / 60_000, 'minute'];
+	return new Intl.NumberFormat(getLocaleTag(), {
+		style: 'unit',
+		unit,
+		unitDisplay: 'short',
+		maximumFractionDigits: taken < 1000 ? 0 : 1
+	}).format(value);
 }

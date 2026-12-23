@@ -6483,7 +6483,6 @@
 	"workflows_invalid_variable": "Questa variabile non è disponibile: {reference}",
 	"workflows_invalid_syntax": "Utilizzare un nome di passaggio e un campo separati da un punto all'interno di parentesi graffe variabili.",
 	"workflows_no_output": "Esegui o testa questo nodo per vederne l'output.",
-	"workflows_input_help": "Trascina un campo in un input di testo o scegli Inserisci variabile.",
 	"workflows_no_match": "Nessun nodo corrispondente. Prova un'altra ricerca.",
 	"workflows_flow_group": "Flusso",
 	"workflows_data": "Dati",

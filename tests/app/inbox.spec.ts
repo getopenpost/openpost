@@ -393,6 +393,54 @@ test.describe("inbox Meta recovery", () => {
   });
 });
 
+test("finishing a conversation again right after an undo keeps it gone and the keyboard in the list", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `undo-race-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Undo workspace");
+  const account = randomUUID();
+  const first = randomUUID();
+  const second = randomUUID();
+  execute(`
+    INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES('${account}','${workspace.id}','${account}','bluesky','did:plc:undo','undo.bsky.social','\\x00',true);
+    INSERT INTO account_features(social_account_id,workspace_id,feature,enabled,decided_at) VALUES('${account}','${workspace.id}','engagement',true,CURRENT_TIMESTAMP);
+    INSERT INTO engagement_items(id,workspace_id,social_account_id,platform,remote_id,kind,body,author_name,can_reply,last_seen_at) VALUES
+      ('${first}','${workspace.id}','${account}','bluesky','${first}','comment','Does this work with Threads too?','Marta',true,CURRENT_TIMESTAMP),
+      ('${second}','${workspace.id}','${account}','bluesky','${second}','comment','Love this launch','Jo',true,CURRENT_TIMESTAMP);
+  `);
+  await authenticatePage(page, auth.token);
+  await page.route("**/api/v1/engagement/refresh", (route) =>
+    route.fulfill({ json: { status: "queued", queued: 0, job_ids: [] } }),
+  );
+  // Done, undo, done: the last one stays unanswered while the undo before it settles.
+  let sent = 0;
+  let answerLast = () => {};
+  const held = new Promise<void>((resolve) => (answerLast = resolve));
+  await page.route("**/api/v1/engagement/state", async (route) => {
+    sent += 1;
+    if (sent === 3) await held;
+    await route.continue();
+  });
+  await page.goto("/inbox/engagement");
+  const firstRow = page.locator(`[data-inbox-row="${first}"]`);
+  const secondRow = page.locator(`[data-inbox-row="${second}"]`);
+  await firstRow.click();
+  await page.keyboard.press("e");
+  await expect(secondRow).toBeFocused();
+  await page.keyboard.press("u");
+  await expect(firstRow).toBeFocused();
+  // A list that is read again can drop the row that held the keyboard.
+  await firstRow.evaluate((row) => row.blur());
+  await page.keyboard.press("e");
+  await expect(secondRow).toBeFocused();
+  await expect.poll(() => sent).toBe(3);
+  await expect(firstRow).toHaveCount(0);
+  answerLast();
+  await expect(firstRow).toHaveCount(0);
+  await expect(secondRow).toBeFocused();
+});
+
 test("Inbox follow-up flag survives a reload and clears from the follow-up view", async ({
   page,
   request,

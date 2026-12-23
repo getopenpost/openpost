@@ -63,6 +63,7 @@
 		fetchKeepingScroll,
 		focusReply,
 		focusReturningRow,
+		focusIsInInbox,
 		focusRow,
 		hasTimestamp,
 		inboxAccounts,
@@ -133,6 +134,8 @@
 	const uncertain = new SvelteSet<string>();
 	/** Conversations finished here. They leave the list once they no longer fit the view. */
 	const touched = new SvelteSet<string>();
+	/** Changes on their way to the server. They win over a list that was read before they landed. */
+	const saving = new SvelteMap<string, Partial<Conversation>>();
 	let cleared = $state(0);
 	let shortcutsOpen = $state(false);
 	let mainFilters = $state.raw(initialInboxFilters);
@@ -166,9 +169,9 @@
 	const viewGuard = inboxViewGuard(() => workspaceId, conversationViewKey);
 	const refreshState = inboxRefresh('messages', viewGuard, showToast);
 	const conversations = $derived(
-		combineConversations(conversationsQuery.data?.pages ?? []).filter(
-			(conversation) => !touched.has(conversation.id) || fitsView(conversation)
-		)
+		combineConversations(conversationsQuery.data?.pages ?? [])
+			.map((item) => (saving.has(item.id) ? { ...item, ...saving.get(item.id) } : item))
+			.filter((conversation) => !touched.has(conversation.id) || fitsView(conversation))
 	);
 	const selection = inboxSelection('conversation', () => conversations);
 	const selectedId = $derived(selection.id);
@@ -462,12 +465,15 @@
 		};
 		const patch = patchFor(conversation, state);
 		const counted = Number(waits({ ...before, ...patch })) - Number(waits(before));
-		const apply = (values: Partial<Conversation>) => {
+		const patchList = (values: Partial<Conversation>) =>
 			updateConversations(view.queryKey, (items) =>
 				items.map((item) => (item.id === conversation.id ? { ...item, ...values } : item))
 			);
+		const apply = (values: Partial<Conversation>) => {
+			patchList(values);
 			if (selection.id === conversation.id) selection.hold({ ...conversation, ...values });
 		};
+		saving.set(conversation.id, { ...saving.get(conversation.id), ...patch });
 		apply(patch);
 		adjustUnread(view.workspaceID, 'unread_conversations', counted);
 		const affected = { queryKey: inboxQueryKeys.conversationsRoot(view.workspaceID) };
@@ -491,6 +497,7 @@
 			}
 			if (state.read) void notificationInbox.reconcileInboxRead(view);
 			return reconcileQueryMutation(queryClient, view.session, {
+				reconcile: () => patchList(patch),
 				invalidate: [
 					{ ...affected, refetchType: 'none' },
 					{ queryKey: inboxQueryKeys.summary(view.workspaceID) }
@@ -499,7 +506,10 @@
 		})();
 		requests.set(conversation.id, request);
 		const done = await request.catch(() => false);
-		if (requests.get(conversation.id) === request) requests.delete(conversation.id);
+		if (requests.get(conversation.id) === request) {
+			requests.delete(conversation.id);
+			saving.delete(conversation.id);
+		}
 		return done;
 	}
 
@@ -561,12 +571,10 @@
 		if (selection.id !== conversation.id) return;
 		const mixed = !unreadOnly && !archived && !followUpOnly;
 		const next = neighbour(list, conversation.id, (entry) => !mixed || entry.unread_count > 0);
-		const fromKeys = document.activeElement?.closest(
-			'[data-inbox-list], [data-inbox-conversation]'
-		);
+		const keepFocus = focusIsInInbox();
 		if (next) selection.open(next.id, next);
 		else if (!mixed) selection.close();
-		if (selection.wide && next && fromKeys) void tick().then(() => focusRow(next.id));
+		if (selection.wide && next && keepFocus) void tick().then(() => focusRow(next.id));
 		else if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
 	}
 

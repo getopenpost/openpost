@@ -68,6 +68,7 @@
 		fetchKeepingScroll,
 		focusReply,
 		focusReturningRow,
+		focusIsInInbox,
 		focusRow,
 		hasTimestamp,
 		inboxAccounts,
@@ -171,6 +172,8 @@
 	const recovered = keptMap('recovered', keptText);
 	/** Items changed here. They leave the list once they no longer fit the view. */
 	const touched = new SvelteSet<string>();
+	/** Changes on their way to the server. They win over a list that was read before they landed. */
+	const saving = new SvelteMap<string, Partial<EngagementItem>>();
 	let cleared = $state(0);
 	let shortcutsOpen = $state(false);
 
@@ -201,9 +204,9 @@
 		})
 	);
 	const items = $derived(
-		uniqueByID((engagementQuery.data?.pages ?? []).flatMap((page) => page.items ?? [])).filter(
-			(item) => !touched.has(item.id) || fitsView(item)
-		)
+		uniqueByID((engagementQuery.data?.pages ?? []).flatMap((page) => page.items ?? []))
+			.map((item) => (saving.has(item.id) ? { ...item, ...saving.get(item.id) } : item))
+			.filter((item) => !touched.has(item.id) || fitsView(item))
 	);
 	const selection = inboxSelection('item', () => items);
 	const detailQuery = createQuery(() =>
@@ -631,6 +634,7 @@
 		const patch = patchFor(item, state);
 		const counted = Number(waits({ ...before, ...patch })) - Number(waits(before));
 		touched.add(item.id);
+		saving.set(item.id, { ...saving.get(item.id), ...patch });
 		patchItem(view, item.id, patch);
 		selection.hold({ ...item, ...patch });
 		adjustUnread(view.workspaceID, 'unread_comments', counted);
@@ -664,7 +668,10 @@
 		})();
 		requests.set(item.id, request);
 		const done = await request.catch(() => false);
-		if (requests.get(item.id) === request) requests.delete(item.id);
+		if (requests.get(item.id) === request) {
+			requests.delete(item.id);
+			saving.delete(item.id);
+		}
 		return done;
 	}
 
@@ -728,12 +735,10 @@
 		if (selection.id !== item.id) return;
 		const mixed = !unreadOnly && !followUpOnly && !archived;
 		const next = neighbour(list, item.id, (entry) => !mixed || !hasTimestamp(entry.read_at));
-		const fromKeys = document.activeElement?.closest(
-			'[data-inbox-list], [data-inbox-conversation]'
-		);
+		const keepFocus = focusIsInInbox();
 		if (next) selection.open(next.id, next);
 		else if (!mixed) selection.close();
-		if (selection.wide && next && fromKeys) void tick().then(() => focusRow(next.id));
+		if (selection.wide && next && keepFocus) void tick().then(() => focusRow(next.id));
 		else if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
 	}
 

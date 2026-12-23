@@ -55,10 +55,16 @@ const imperativeReadAllowlist = [
       "event-driven handoff and draft-conflict reload consumed immediately by the editor session",
   },
   {
-    file: "apps/web/src/lib/components/compose-text-post.svelte",
-    endpoint: "/posting-schedules/next-slot",
+    file: "apps/web/src/lib/calendar/schedule-draft.ts",
+    endpoint: "/publications/{id}",
     count: 1,
-    reason: "user-triggered schedule-slot lookup consumed immediately by the composer",
+    reason: "current revision read immediately before Undo takes a post out of the queue",
+  },
+  {
+    file: "apps/web/src/lib/server-connection.svelte.ts",
+    endpoint: "/health",
+    count: 1,
+    reason: "uncached reachability probe that decides whether queries can run at all",
   },
   {
     file: "apps/web/src/lib/media-upload-client.ts",

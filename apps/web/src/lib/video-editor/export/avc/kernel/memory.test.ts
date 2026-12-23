@@ -2,11 +2,9 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPicturePatch, type PicturePatch } from '../../../media/planar-picture';
 import { annexBNals, joinNals, nalType } from '../bits.ts';
-import { GopSplicer, type SplicePicture } from '../gop-splicer.ts';
+import type { SplicePicture } from '../gop-splicer.ts';
 import { buildAvcC } from '../parameter-sets.ts';
 import { createJoinState, StreamJoiner } from '../stream-joiner.ts';
-import { ToneTranscoder } from '../tone-transcoder.ts';
-import { memory, memoryStats } from './memory.ts';
 
 function loadFixture(name: string) {
 	const url = new URL(`../../fixtures/avc-${name}.264`, import.meta.url);
@@ -152,6 +150,18 @@ describe('kernel allocator', () => {
 });
 
 describe('memory reuse across splicers', () => {
+	// With blocks of other test files in it, the memory can still grow after the first cycle.
+	let GopSplicer: typeof import('../gop-splicer.ts').GopSplicer;
+	let ToneTranscoder: typeof import('../tone-transcoder.ts').ToneTranscoder;
+	let memory: typeof import('./memory.ts').memory;
+	let memoryStats: typeof import('./memory.ts').memoryStats;
+	beforeEach(async () => {
+		vi.resetModules();
+		({ memory, memoryStats } = await import('./memory.ts'));
+		({ GopSplicer } = await import('../gop-splicer.ts'));
+		({ ToneTranscoder } = await import('../tone-transcoder.ts'));
+	});
+
 	it('stays flat when alternating GopSplicer and ToneTranscoder over many groups', () => {
 		const wide = loadFixture('wide');
 		const high = loadFixture('reconstruct-high');

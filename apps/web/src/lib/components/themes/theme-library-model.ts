@@ -5,11 +5,51 @@ import {
 	DEFAULT_BUILT_IN_THEME,
 	THEME_COLOR_IDS,
 	type ThemeColorId,
+	type ThemeManifest,
 	type ThemeStyleId,
 	type ThemeToneId
 } from '@openpost/ui/themes/index';
 
 export type ThemeReference = components['schemas']['ThemeReference'];
+
+/** One theme someone can point at or pick, named the way its own control names it. */
+export interface ThemeChoice {
+	label: string;
+	reference: ThemeReference;
+	manifest: ThemeManifest;
+}
+
+/**
+ * Pointing at a choice, or reaching it by keyboard, tries it on. A finger only picks. Another style
+ * can move the page under a still pointer, so only real movement counts, never enter or leave.
+ */
+export function themeChoiceTryOn(choice: ThemeChoice, onTry: (choice: ThemeChoice | null) => void) {
+	return {
+		onpointermove: (event: PointerEvent) => {
+			if (event.pointerType !== 'touch') onTry(choice);
+		},
+		onfocus: (event: FocusEvent & { currentTarget: HTMLElement }) => {
+			if (event.currentTarget.matches(':focus-visible')) onTry(choice);
+		},
+		onblur: () => onTry(null)
+	};
+}
+
+/** Arrow keys move between the choices of one radio group without picking one. */
+export function moveThemeChoiceFocus(event: KeyboardEvent & { currentTarget: HTMLElement }) {
+	const rtl = document.documentElement.dir === 'rtl';
+	const forward = event.key === 'ArrowDown' || event.key === (rtl ? 'ArrowLeft' : 'ArrowRight');
+	const back = event.key === 'ArrowUp' || event.key === (rtl ? 'ArrowRight' : 'ArrowLeft');
+	if (!forward && !back) return;
+	event.preventDefault();
+	const choices = [
+		...(event.currentTarget
+			.closest('[role=radiogroup]')
+			?.querySelectorAll<HTMLElement>('[role=radio]') ?? [])
+	];
+	const index = choices.indexOf(event.currentTarget);
+	choices[(index + (forward ? 1 : -1) + choices.length) % choices.length]?.focus();
+}
 
 export const DEFAULT_THEME_REFERENCE: ThemeReference = {
 	kind: 'built_in',

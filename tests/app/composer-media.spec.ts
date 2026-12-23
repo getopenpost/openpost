@@ -450,7 +450,7 @@ test.describe("alt text failure", () => {
     await expect(
       page
         .getByTestId("composer-variant-toolbar")
-        .getByRole("button", { name: /^(Variant options|Platform settings)$/ }),
+        .getByRole("button", { name: "Platform settings", exact: true }),
     ).toBeEnabled();
 
     const tile = page

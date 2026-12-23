@@ -461,6 +461,20 @@ describe('composer issue summaries', () => {
 			expect(ids).toEqual(['first', 'second']);
 		});
 
+		it('names the account for a shared media requirement instead of listing it twice', () => {
+			const shared = issue({ code: 'media_required', message: 'Add an image.' });
+			const targeted = {
+				id: 'instagram',
+				message: 'Add an image.',
+				severity: 'error' as const,
+				accountId: 'instagram-1',
+				targetLabel: 'Studio · Instagram'
+			};
+			expect(composerIssues([], [shared], [], [targeted])).toEqual([
+				expect.objectContaining({ accountId: 'instagram-1' })
+			]);
+		});
+
 		it('keeps the same provider failure attached to each affected destination', () => {
 			const providerIssue = issue({
 				provider: 'x',

@@ -519,14 +519,14 @@ describe('DestinationSettingsDialog', () => {
 					onChange
 				}
 			});
-			await expect.element(screen.getByRole('checkbox', { name: 'Sponsored' })).toBeVisible();
-			expect(screen.getByRole('checkbox', { name: 'Own brand' }).query()).toBeNull();
+			await expect.element(screen.getByRole('switch', { name: 'Sponsored' })).toBeVisible();
+			expect(screen.getByRole('switch', { name: 'Own brand' }).query()).toBeNull();
 
 			await screen.rerender({ values: { sponsored: true, own_brand: true } });
-			await expect.element(screen.getByRole('checkbox', { name: 'Own brand' })).toBeVisible();
-			await expect.element(screen.getByRole('checkbox', { name: 'Partner brand' })).toBeVisible();
+			await expect.element(screen.getByRole('switch', { name: 'Own brand' })).toBeVisible();
+			await expect.element(screen.getByRole('switch', { name: 'Partner brand' })).toBeVisible();
 
-			await screen.getByRole('checkbox', { name: 'Sponsored' }).click();
+			await screen.getByRole('switch', { name: 'Sponsored' }).click();
 			expect(onChange).toHaveBeenCalledWith('sponsored', false);
 			expect(onChange).toHaveBeenCalledWith('own_brand', false);
 			expect(onChange).toHaveBeenCalledWith('partner_brand', false);
@@ -544,12 +544,10 @@ describe('DestinationSettingsDialog', () => {
 					onChange: vi.fn()
 				}
 			});
-			await expect.element(screen.getByRole('checkbox', { name: 'Own brand' })).toBeChecked();
+			await expect.element(screen.getByRole('switch', { name: 'Own brand' })).toBeChecked();
+			await expect.element(screen.getByRole('switch', { name: 'Partner brand' })).not.toBeChecked();
 			await expect
-				.element(screen.getByRole('checkbox', { name: 'Partner brand' }))
-				.not.toBeChecked();
-			await expect
-				.element(screen.getByRole('checkbox', { name: 'Sponsored', exact: true }))
+				.element(screen.getByRole('switch', { name: 'Sponsored', exact: true }))
 				.toBeChecked();
 		});
 
@@ -588,16 +586,16 @@ describe('DestinationSettingsDialog', () => {
 					onChange: vi.fn()
 				}
 			});
-			await expect.element(screen.getByRole('checkbox', { name: 'Partner brand' })).toBeDisabled();
+			await expect.element(screen.getByRole('switch', { name: 'Partner brand' })).toBeDisabled();
 			await expect
 				.element(screen.getByText('Partner posts must be visible to others.'))
 				.toBeVisible();
-			await expect.element(screen.getByRole('checkbox', { name: 'Own brand' })).toBeEnabled();
+			await expect.element(screen.getByRole('switch', { name: 'Own brand' })).toBeEnabled();
 
 			await screen.rerender({
 				values: { sponsored: true, audience: 'public' }
 			});
-			await expect.element(screen.getByRole('checkbox', { name: 'Partner brand' })).toBeEnabled();
+			await expect.element(screen.getByRole('switch', { name: 'Partner brand' })).toBeEnabled();
 			expect(screen.getByText('Partner posts must be visible to others.').query()).toBeNull();
 		});
 
@@ -681,6 +679,70 @@ describe('DestinationSettingsDialog', () => {
 				noticeElement.compareDocumentPosition(partner) & Node.DOCUMENT_POSITION_FOLLOWING
 			).toBeTruthy();
 			expect(screen.getByText('At publish time.').query()).toBeNull();
+		});
+
+		it('shows required and everyday settings first and keeps the rest one press away', async () => {
+			const onChange = vi.fn();
+			const settings = [
+				toggle('spoiler', 'Spoiler'),
+				setting('location', 'Location'),
+				toggle('partnership', 'Paid partnership'),
+				setting('first_comment', 'First comment', { type: 'textarea' }),
+				setting('audience', 'Audience', {
+					type: 'select',
+					control: 'select',
+					required: true,
+					options: ['public', 'private']
+				})
+			];
+			const props = { open: true, account: xAccount, settings, values: {}, onChange };
+			const screen = await render(DestinationSettingsDialog, { props });
+			const audience = screen.getByRole('button', { name: 'Audience' });
+			const comment = screen.getByRole('textbox', { name: 'First comment' });
+			await expect.element(audience).toBeVisible();
+			await expect.element(comment).toBeVisible();
+			expect(
+				audience.element().compareDocumentPosition(comment.element()) &
+					Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy();
+			await expect.element(screen.getByText('Required', { exact: true })).toBeVisible();
+			const spoiler = screen.getByLabelText('Spoiler', { exact: true });
+			await expect.element(spoiler).not.toBeVisible();
+			await screen.getByText('More options').click();
+			await expect.element(spoiler).toBeVisible();
+
+			// Turning it on does not move it while the panel is open.
+			await screen.rerender({ values: { audience: 'public', spoiler: true } });
+			expect(spoiler.element().closest('details')).not.toBeNull();
+			await screen.getByRole('button', { name: 'Done', exact: true }).click();
+			await screen.unmount();
+
+			const reopened = await render(DestinationSettingsDialog, {
+				props: { ...props, values: { audience: 'public', spoiler: true } }
+			});
+			const used = reopened.getByLabelText('Spoiler', { exact: true });
+			await expect.element(used).toBeVisible();
+			expect(used.element().closest('details')).toBeNull();
+		});
+
+		it('opens the tucked-away settings when a check points at one of them', async () => {
+			const screen = await render(DestinationSettingsDialog, {
+				props: {
+					open: true,
+					initialSetting: 'location',
+					account: xAccount,
+					settings: [
+						toggle('spoiler', 'Spoiler'),
+						setting('location', 'Location'),
+						toggle('partnership', 'Paid partnership'),
+						setting('language', 'Language'),
+						setting('first_comment', 'First comment', { type: 'textarea' })
+					],
+					values: {},
+					onChange: vi.fn()
+				}
+			});
+			await expect.element(screen.getByRole('textbox', { name: 'Location' })).toHaveFocus();
 		});
 
 		it('names the provider account the destination posts to', async () => {

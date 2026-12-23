@@ -19,6 +19,8 @@ export interface ComposerIssue {
 	segmentId?: string;
 	scopeId?: string;
 	mediaId?: string;
+	/** Where a problem with the whole post is fixed, when it has no account or post of its own. */
+	place?: 'accounts' | 'text';
 }
 
 export interface ComposerIssueDestination {
@@ -97,19 +99,23 @@ const issueLocation = ['segmentId', 'scopeId', 'field', 'mediaId'] as const;
  */
 function repeatsIssue(issue: ComposerIssue, other: ComposerIssue, otherIsEarlier: boolean) {
 	if (issueLocation.some((key) => issue[key] && issue[key] !== other[key])) return false;
+	if (!issue.accountId && other.accountId) return true;
 	return otherIsEarlier || issueLocation.some((key) => !issue[key] && other[key]);
 }
 
+export type LocalBlocker = Pick<ComposerIssue, 'message' | 'place'>;
+
 export function composerIssues(
-	localErrors: string[],
+	localErrors: LocalBlocker[],
 	validationIssues: ValidationIssue[],
 	destinations: ComposerIssueDestination[] = [],
 	targetedIssues: TargetedComposerIssue[] = []
 ): ComposerIssue[] {
-	const issues: ComposerIssue[] = localErrors.map((message, index) => ({
+	const issues: ComposerIssue[] = localErrors.map(({ message, place }, index) => ({
 		id: `local-${index}-${message}`,
 		message,
-		severity: 'error'
+		severity: 'error',
+		place
 	}));
 	for (const issue of targetedIssues) {
 		issues.push({
@@ -156,7 +162,7 @@ export function composerIssues(
 					otherIndex !== index &&
 					other.message === issue.message &&
 					other.severity === issue.severity &&
-					other.accountId === issue.accountId &&
+					(other.accountId === issue.accountId || !issue.accountId) &&
 					repeatsIssue(issue, other, otherIndex < index)
 			)
 	);

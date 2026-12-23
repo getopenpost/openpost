@@ -45,7 +45,7 @@ func seedTodayPost(t *testing.T, srv *workspaceTestServer, publication models.Pu
 }
 
 func postIDs(posts []PublicationResponse) []string {
-	ids := []string{}
+	ids := make([]string, 0, len(posts))
 	for _, post := range posts {
 		ids = append(ids, post.ID)
 	}
@@ -110,7 +110,7 @@ func TestTodayListsPeopleWithoutAnAnswerByWorthThenAge(t *testing.T) {
 	seed("ours", "Thanks?", 80, func(item *models.EngagementItem) { item.IsOurs = true })
 
 	body := readToday(t, srv)
-	ids := []string{}
+	ids := make([]string, 0, len(body.Waiting.Items))
 	for _, item := range body.Waiting.Items {
 		ids = append(ids, item.ID)
 	}

@@ -383,45 +383,33 @@ func historyEventSummary(eventType, policyMode, provider string, metadata map[st
 	return lifecycleSummary(eventType, policyMode)
 }
 
+var lifecycleSummaries = map[string]string{
+	lifecycle.EventScheduled:              "Scheduled",
+	lifecycle.EventScheduleChanged:        "Schedule updated",
+	lifecycle.EventPublishQueued:          "Queued to publish",
+	lifecycle.EventCancelled:              "Schedule cancelled",
+	lifecycle.EventUploadStarted:          "Media upload started",
+	lifecycle.EventUploadResumed:          "Media upload resumed",
+	lifecycle.EventVideoCoverFailed:       "Video published without the custom cover",
+	lifecycle.EventProviderProcessing:     "Sent to the network",
+	lifecycle.EventPublished:              "Published",
+	lifecycle.EventFailed:                 "Could not publish",
+	lifecycle.EventRetried:                "Trying again",
+	lifecycle.EventCommentActionSucceeded: "Comment action completed",
+	lifecycle.EventModerationActionFailed: "Comment action failed",
+	"repost":                              "Repost activity",
+	"archived":                            "Post archived",
+	"deleted":                             "Post deleted",
+}
+
 func lifecycleSummary(eventType, policyMode string) string {
-	switch eventType {
-	case lifecycle.EventScheduled:
-		return "Scheduled"
-	case lifecycle.EventScheduleChanged:
-		return "Schedule updated"
-	case lifecycle.EventPublishQueued:
-		return "Queued to publish"
-	case lifecycle.EventCancelled:
-		return "Schedule cancelled"
-	case lifecycle.EventUploadStarted:
-		return "Media upload started"
-	case lifecycle.EventUploadResumed:
-		return "Media upload resumed"
-	case lifecycle.EventVideoCoverFailed:
-		return "Video published without the custom cover"
-	case lifecycle.EventProviderProcessing:
-		return "Sent to the network"
-	case lifecycle.EventPublished:
-		return "Published"
-	case lifecycle.EventFailed:
-		return "Could not publish"
-	case lifecycle.EventRetried:
-		return "Trying again"
-	case lifecycle.EventAuthorizationConfirmed:
+	if eventType == lifecycle.EventAuthorizationConfirmed {
 		return confirmationSummary(policyMode)
-	case lifecycle.EventCommentActionSucceeded:
-		return "Comment action completed"
-	case lifecycle.EventModerationActionFailed:
-		return "Comment action failed"
-	case "repost":
-		return "Repost activity"
-	case "archived":
-		return "Post archived"
-	case "deleted":
-		return "Post deleted"
-	default:
-		return "Post activity"
 	}
+	if summary, known := lifecycleSummaries[eventType]; known {
+		return summary
+	}
+	return "Post activity"
 }
 
 func confirmationSummary(policyMode string) string {

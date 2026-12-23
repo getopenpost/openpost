@@ -53,27 +53,8 @@ func (h *PublicationHandler) listPublicationsPage(ctx context.Context, input *Li
 	}
 
 	var publications []models.Publication
-	query := publicationListQuery(h.db, &publications, input, ranges, reviewerID)
 	queueOrder := !ranges.calendarOrder && input.ActivityBucket == "scheduled"
-	switch {
-	case ranges.calendarOrder:
-		query = query.OrderExpr(publicationCalendarOccurrenceSQL + " ASC").Order("publication.id ASC")
-	case queueOrder:
-		query = query.OrderExpr(publicationQueueTimeSQL + " ASC").Order("publication.id ASC")
-		if pageCursor != nil {
-			query = query.Where("("+publicationQueueTimeSQL+", publication.id) > (?, ?)", pageCursor.Timestamp, pageCursor.ID)
-		}
-	default:
-		query = query.Order("publication.created_at DESC", "publication.id DESC")
-		if pageCursor != nil {
-			query = query.Where(
-				"(publication.created_at < ? OR (publication.created_at = ? AND publication.id < ?))",
-				pageCursor.Timestamp,
-				pageCursor.Timestamp,
-				pageCursor.ID,
-			)
-		}
-	}
+	query := orderPublicationPage(publicationListQuery(h.db, &publications, input, ranges, reviewerID), ranges.calendarOrder, queueOrder, pageCursor)
 	if input.Cursor == "" {
 		query = query.Offset(int64(input.Offset))
 	}
@@ -116,6 +97,30 @@ func (h *PublicationHandler) listPublicationsPage(ctx context.Context, input *Li
 		HasMore:    hasMore,
 		Body:       body,
 	}, nil
+}
+
+// orderPublicationPage sorts one page and starts it after the cursor.
+func orderPublicationPage(query *bun.SelectQuery, calendarOrder, queueOrder bool, after *timestampIDCursor) *bun.SelectQuery {
+	switch {
+	case calendarOrder:
+		return query.OrderExpr(publicationCalendarOccurrenceSQL + " ASC").Order("publication.id ASC")
+	case queueOrder:
+		query = query.OrderExpr(publicationQueueTimeSQL + " ASC").Order("publication.id ASC")
+		if after != nil {
+			query = query.Where("("+publicationQueueTimeSQL+", publication.id) > (?, ?)", after.Timestamp, after.ID)
+		}
+	default:
+		query = query.Order("publication.created_at DESC", "publication.id DESC")
+		if after != nil {
+			query = query.Where(
+				"(publication.created_at < ? OR (publication.created_at = ? AND publication.id < ?))",
+				after.Timestamp,
+				after.Timestamp,
+				after.ID,
+			)
+		}
+	}
+	return query
 }
 
 // attachHeadlineMetrics adds stored results to the published posts of one page

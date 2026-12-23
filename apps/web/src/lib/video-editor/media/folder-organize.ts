@@ -6,20 +6,25 @@
  * size-bounded verified stream-copy fallback, and keeps linked project media
  * handles valid across the workspace.
  */
+import { get } from 'svelte/store';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { listMediaHandles } from '@openpost/editor-shared/workspace';
+import { hasActiveEditorExport } from '#lib/editor-agent/export-jobs.ts';
+import { renderQueueStore } from '../export/render-queue-store';
 import { getAllMedia, updateMedia } from '../workspace-fs/media';
 import {
 	childByNfc,
 	connectedFolder,
+	folderErrorMessage,
 	isDirectory,
 	isEditorReservedRoot,
 	isEditorReservedRootFile,
 	isFile,
 	isSameHandle
 } from './folder-media';
+import { mediaTasks } from './media-tasks.svelte';
 import { mediaRecovery } from './media-recovery.svelte';
-import { revokeMediaObjectUrl } from './media-source';
+import { refreshMediaObjectUrl } from './media-source';
 import { mediaPool } from './pool.svelte';
 
 export const MAX_ORGANIZE_MOVES = 200;
@@ -49,8 +54,11 @@ export type FolderOrganizeProblemCode =
 	| 'not_a_file'
 	| 'target_exists'
 	| 'used_by_other_projects'
+	| 'export_running'
+	| 'file_in_use'
 	| 'too_large_for_fallback'
 	| 'copy_verification_failed'
+	| 'link_update_failed'
 	| 'move_failed';
 
 export interface FolderMoveInput {
@@ -97,6 +105,14 @@ type MovableFileHandle = FileSystemFileHandle & {
 	move: (parent: FileSystemDirectoryHandle, newName: string) => Promise<void>;
 };
 
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- Caught failures have no narrower type.
+function errorDetail(error: unknown): string {
+	const detail = error instanceof Error ? error.message : String(error);
+	return error instanceof DOMException && error.name === 'NotAllowedError'
+		? folderErrorMessage(error, detail)
+		: detail;
+}
+
 class MoveExecutionError extends Error {
 	constructor(
 		public readonly code: FolderOrganizeProblemCode,
@@ -106,6 +122,16 @@ class MoveExecutionError extends Error {
 		this.name = 'MoveExecutionError';
 	}
 }
+
+/** A file opened before a move can no longer be read after it, so exports must finish first. */
+function exportRunning(): boolean {
+	return (
+		hasActiveEditorExport() || get(renderQueueStore).jobs.some((job) => job.status === 'rendering')
+	);
+}
+
+const EXPORT_RUNNING_MESSAGE =
+	'an export is reading files; wait for it to finish (export_status), then send the moves again';
 
 function hasNativeMove(handle: FileSystemFileHandle): handle is MovableFileHandle {
 	return 'move' in handle && handle.move instanceof Function;
@@ -339,12 +365,18 @@ async function streamCopyAndRemove(
 	}
 
 	const targetHandle = await targetParent.getFileHandle(targetName, { create: true });
+	if ((await targetHandle.getFile()).size > 0) {
+		throw new MoveExecutionError(
+			'target_exists',
+			`"${toPath}" already exists; existing files are never overwritten`
+		);
+	}
 	try {
 		// A failed copy aborts the writer itself; only the file created above is left to remove.
 		await fromFile.stream().pipeTo(await targetHandle.createWritable());
 	} catch (error) {
 		await targetParent.removeEntry(targetName).catch(() => undefined);
-		const detail = error instanceof Error ? error.message : String(error);
+		const detail = errorDetail(error);
 		throw new MoveExecutionError(
 			'move_failed',
 			`Failed copying "${fromPath}" to "${toPath}": ${detail}`
@@ -361,10 +393,19 @@ async function streamCopyAndRemove(
 		);
 	}
 
+	const currentFile = await fromHandle.getFile();
+	if (currentFile.size !== fromFile.size || currentFile.lastModified !== fromFile.lastModified) {
+		await targetParent.removeEntry(targetName).catch(() => undefined);
+		throw new MoveExecutionError(
+			'move_failed',
+			`"${fromPath}" changed while it was copied; original kept`
+		);
+	}
+
 	try {
 		await fromParent.removeEntry(fromHandle.name);
 	} catch (error) {
-		const detail = error instanceof Error ? error.message : String(error);
+		const detail = errorDetail(error);
 		throw new MoveExecutionError(
 			'move_failed',
 			`Verified copy created at "${toPath}", but could not remove original "${fromPath}": ${detail}`
@@ -393,7 +434,7 @@ async function executeSingleMove(
 			method = 'move';
 		} catch (error) {
 			if (!isMoveUnsupportedError(error)) {
-				const detail = error instanceof Error ? error.message : String(error);
+				const detail = errorDetail(error);
 				throw new MoveExecutionError('move_failed', `Could not move "${plan.fromPath}": ${detail}`);
 			}
 			await streamCopyAndRemove(
@@ -434,6 +475,14 @@ export async function organizeFolderFiles(
 	moves: readonly FolderMoveInput[],
 	options: OrganizeFolderOptions = {}
 ): Promise<FolderOrganizeResult> {
+	// move() replaces an existing target, so two tabs must not check and move at the same time.
+	return navigator.locks.request('openpost:organize-folder', () => organizeLocked(moves, options));
+}
+
+async function organizeLocked(
+	moves: readonly FolderMoveInput[],
+	options: OrganizeFolderOptions
+): Promise<FolderOrganizeResult> {
 	const root = connectedFolder();
 	const maxFallbackCopyBytes = options.maxFallbackCopyBytes ?? MAX_FALLBACK_COPY_BYTES;
 
@@ -446,10 +495,15 @@ export async function organizeFolderFiles(
 	) => {
 		problems.push({ index, from: move.from, to: move.to, code, message });
 	};
+	if (exportRunning() && moves[0]) {
+		addProblem(0, moves[0], 'export_running', EXPORT_RUNNING_MESSAGE);
+		return { ok: false, problems };
+	}
 
 	const [workspaceMedia, allMediaHandles] = await Promise.all([
 		loadWorkspaceHandleMedia(),
-		listMediaHandles().catch(() => [])
+		// Without this list a file another project uses could move unnoticed, so a failure stops here.
+		listMediaHandles()
 	]);
 	const workspaceMediaIds = new Set(workspaceMedia.map((media) => media.id));
 	const handleMedia = workspaceMedia.filter((media) => media.storageType === 'handle');
@@ -653,6 +707,17 @@ export async function organizeFolderFiles(
 			}
 		}
 
+		const mediaIds = new Set(matchedMedia.map((media) => media.id));
+		if (mediaTasks.list.some((task) => task.mediaId && mediaIds.has(task.mediaId))) {
+			addProblem(
+				candidate.index,
+				candidate.raw,
+				'file_in_use',
+				`"${candidate.fromPath}" is still being prepared or analysed; try again shortly`
+			);
+			continue;
+		}
+
 		planned.push({
 			index: candidate.index,
 			fromPath: candidate.fromPath,
@@ -686,13 +751,18 @@ export async function organizeFolderFiles(
 
 	for (let i = 0; i < planned.length; i += 1) {
 		const plan = planned[i]!;
+		let movedOnDisk = false;
 		try {
+			if (exportRunning()) throw new MoveExecutionError('export_running', EXPORT_RUNNING_MESSAGE);
 			const { method, nextHandle, nextFile } = await executeSingleMove(
 				root,
 				plan,
 				maxFallbackCopyBytes
 			);
-			const moveMediaIds: string[] = [];
+			const movedEntry: FolderMovedEntry = { from: plan.fromPath, to: plan.toPath, method };
+			moved.push(movedEntry);
+			movedOnDisk = true;
+			let linkError: unknown;
 			for (const media of plan.matchedMedia) {
 				const renamedOnDisk = plan.toName !== plan.fromName;
 				const nextFileName =
@@ -706,28 +776,34 @@ export async function organizeFolderFiles(
 					fileLastModified: nextFile.lastModified
 				};
 				if (media.sourceFileName !== undefined) patch.sourceFileName = nextFileName;
-				const updated = await updateMedia(media.id, patch);
-				updatedMediaIds.add(media.id);
-				moveMediaIds.push(media.id);
-				const poolEntry = mediaPool.entry(media.id);
-				if (poolEntry) {
-					revokeMediaObjectUrl(media.id);
-					mediaPool.upsert(updated, poolEntry.status, poolEntry.progress);
-					updatedOpenMediaIds.add(media.id);
+				try {
+					const updated = await updateMedia(media.id, patch);
+					updatedMediaIds.add(media.id);
+					(movedEntry.media_ids ??= []).push(media.id);
+					const poolEntry = mediaPool.entry(media.id);
+					if (poolEntry) {
+						refreshMediaObjectUrl(media.id);
+						mediaPool.upsert(updated, poolEntry.status, poolEntry.progress);
+						mediaPool.notifyThumbnailsChanged();
+						updatedOpenMediaIds.add(media.id);
+					}
+				} catch (error) {
+					// The file already moved: still update the other projects that use it.
+					linkError ??= error;
 				}
 			}
-			const movedEntry: FolderMovedEntry = {
-				from: plan.fromPath,
-				to: plan.toPath,
-				method
-			};
-			if (moveMediaIds.length > 0) movedEntry.media_ids = moveMediaIds;
-			moved.push(movedEntry);
+			if (linkError !== undefined) throw linkError;
 		} catch (error) {
 			await refreshRecoveryIfNeeded();
-			const code: FolderOrganizeProblemCode =
-				error instanceof MoveExecutionError ? error.code : 'move_failed';
-			const message = error instanceof Error ? error.message : String(error);
+			const detail = errorDetail(error);
+			const code: FolderOrganizeProblemCode = movedOnDisk
+				? 'link_update_failed'
+				: error instanceof MoveExecutionError
+					? error.code
+					: 'move_failed';
+			const message = movedOnDisk
+				? `the file is now at "${plan.toPath}", but a project still looks for it at the old path: ${detail}`
+				: detail;
 			return {
 				ok: true,
 				completed: false,

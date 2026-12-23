@@ -2,9 +2,10 @@
  * Media and folder helpers for the directory connected to a device project.
  * Imports link files in place using handles from the folder the user granted.
  */
-import { getWorkspaceRoot } from '@openpost/editor-shared/workspace';
+import { getWorkspaceRoot, notifyPermissionLost } from '@openpost/editor-shared/workspace';
 import { m } from '#lib/paraglide/messages.js';
 import { toUserMessage, UserFacingError } from '#lib/errors.ts';
+import { updateMedia } from '../workspace-fs/media';
 import { importFile } from './import.svelte';
 import { mediaPool } from './pool.svelte';
 
@@ -75,6 +76,16 @@ export function connectedFolder(): FileSystemDirectoryHandle {
 	const root = getWorkspaceRoot();
 	if (!root) throw new UserFacingError(m.video_editor_folder_not_connected());
 	return root;
+}
+
+/** The message for a failed folder command. A lost permission also opens the editor's reconnect screen. */
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- Caught failures have no narrower type.
+export function folderErrorMessage(error: unknown, fallback: string): string {
+	if (error instanceof DOMException && error.name === 'NotAllowedError') {
+		notifyPermissionLost();
+		return m.video_editor_gate_permission_lost();
+	}
+	return toUserMessage(error, fallback);
 }
 
 export function isDirectory(handle: FileSystemHandle): handle is FileSystemDirectoryHandle {
@@ -352,10 +363,6 @@ export async function importFolderFiles(
 			}
 			for (const entry of collected) {
 				if (seenPaths.has(entry.path)) continue;
-				if (queued.length >= maxImportFiles) {
-					truncated = true;
-					break;
-				}
 				seenPaths.add(entry.path);
 				queued.push(entry);
 			}
@@ -370,23 +377,31 @@ export async function importFolderFiles(
 			continue;
 		}
 		if (seenPaths.has(normalizedPath)) continue;
-		if (queued.length >= maxImportFiles) {
-			truncated = true;
-			continue;
-		}
 		seenPaths.add(normalizedPath);
 		queued.push({ path: normalizedPath, handle });
 	}
 
 	const imported: FolderImportedFile[] = [];
+	// The limit counts new imports only, so repeating the same call continues with the rest.
+	let added = 0;
 	for (const { path, handle } of queued) {
 		try {
 			const { size } = await handle.getFile();
 			const existingId = await findImportedMediaId(handle, handle.name, size);
+			if (!existingId && added >= maxImportFiles) {
+				truncated = true;
+				continue;
+			}
+			if (!existingId) added += 1;
 			const id =
 				existingId ??
 				(await importFile(handle, { storageMode: 'link', projectId, sourcePath: path }));
-			const media = mediaPool.get(id);
+			let media = mediaPool.get(id);
+			// Media imported another way has no folder path yet; timeline.assemble accepts that path.
+			if (media?.storageType === 'handle' && media.sourcePath !== path) {
+				media = await updateMedia(id, { sourcePath: path });
+				mediaPool.upsert(media, mediaPool.entry(id)?.status ?? 'ready');
+			}
 			const importedEntry: FolderImportedFile = { path, media_id: id };
 			if (media?.duration) {
 				importedEntry.duration_seconds = Math.round(media.duration * 100) / 100;
@@ -395,7 +410,7 @@ export async function importFolderFiles(
 		} catch (error) {
 			failed.push({
 				path,
-				message: toUserMessage(error, m.video_editor_media_import_failed())
+				message: folderErrorMessage(error, m.video_editor_media_import_failed())
 			});
 		}
 	}

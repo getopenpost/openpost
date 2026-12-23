@@ -100,7 +100,7 @@ func (h *MCPHandler) openEditorsFor(ctx context.Context, relay *editoragent.Rela
 // editorAgentTargetProblem explains why the open editors do not name one target.
 func editorAgentTargetProblem(sessions []editoragent.Session, needsSession bool) *mcpError {
 	if len(sessions) == 0 {
-		return &mcpError{Code: -32602, Message: "no open editor found; ask the user to open the project in the OpenPost editor and keep that browser tab open"}
+		return &mcpError{Code: -32602, Message: "no open editor found; ask the user to open the project in the OpenPost editor and keep that browser tab open. If the editor asks to reconnect a folder, only they can click Reconnect"}
 	}
 	if !needsSession {
 		if slices.ContainsFunc(sessions, func(session editoragent.Session) bool { return session.WorkspaceID != sessions[0].WorkspaceID }) {

@@ -265,7 +265,7 @@
 	});
 </script>
 
-<section class="versions" aria-labelledby="versions-title">
+<section id="features" class="versions" aria-labelledby="versions-title">
 	<div class="head marketing-shell" use:reveal>
 		<h2 id="versions-title" class="landing-title">Write it once without sounding copy-pasted</h2>
 		<p>Short on X, the whole story on LinkedIn, and you see each one before it goes out.</p>
@@ -276,7 +276,7 @@
 				<img
 					src="/assets/marketing/studio-hands.webp"
 					srcset="/assets/marketing/studio-hands-960.webp 960w, /assets/marketing/studio-hands.webp 2400w"
-					sizes="100vw"
+					sizes="(max-width: 48rem) 320px, 100vw"
 					alt="A potter sets a finished green cup on a shelf"
 					width="2400"
 					height="1600"
@@ -309,6 +309,9 @@
 </section>
 
 <style>
+	.versions {
+		scroll-margin-top: 5rem;
+	}
 	.head {
 		display: grid;
 		justify-items: center;

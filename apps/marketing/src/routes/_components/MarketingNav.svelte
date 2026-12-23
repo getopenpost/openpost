@@ -70,6 +70,10 @@
 	let scrollY = $state(0);
 	onMount(() => {
 		hydrated = true;
+		// app.html keeps a tap that came before the scripts did.
+		if (document.documentElement.dataset.menu === 'asked') mobileOpen = true;
+		delete document.documentElement.dataset.menu;
+		document.documentElement.dispatchEvent(new Event('openpost:started'));
 	});
 
 	// Lock the page behind the open sheet.
@@ -412,7 +416,6 @@
 				class={['size-11 @5xl/header:hidden', waitingClass]}
 				aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'}
 				aria-expanded={mobileOpen}
-				disabled={!hydrated}
 				aria-controls="mobile-navigation"
 				bind:ref={mobileTrigger}
 				onclick={() => (mobileOpen = !mobileOpen)}
@@ -502,6 +505,9 @@
 </header>
 
 <style>
+	:global(html[data-menu='asked'] [aria-controls='mobile-navigation']) {
+		background: var(--secondary);
+	}
 	/* The hairline is always 1px, only its colour changes, so the bar never shifts. */
 	.marketing-nav {
 		container: header / inline-size;

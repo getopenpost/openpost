@@ -22,6 +22,20 @@
 					/* no-op */
 				}
 				root.classList.toggle('dark', dark);
+				// A tap on the menu before the page has started is kept, and opens it when it has.
+				const asked = ({ target }) => {
+					if (!target.closest('[aria-controls="mobile-navigation"]')) return;
+					if (root.dataset.menu) delete root.dataset.menu;
+					else root.dataset.menu = 'asked';
+				};
+				document.addEventListener('click', asked);
+				root.addEventListener(
+					'openpost:started',
+					() => document.removeEventListener('click', asked),
+					{
+						once: true
+					}
+				);
 				if (dark === systemDark) return;
 				// Themed images follow the system until the app starts. When the saved theme differs, each
 				// one is corrected as the parser adds it, before it can paint in the wrong scheme.

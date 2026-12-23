@@ -56,9 +56,20 @@
 				<p class="price-line">
 					<AnimatedPrice
 						value={billingPeriod === 'annual' ? plan.annual_price_usd : plan.monthly_price_usd}
-					/><span>/{periodUnit}</span>
+					/><span
+						>/{periodUnit}{#if billingPeriod === 'annual'}, about ${Math.round(
+								plan.annual_price_usd / 12
+							)} a month{/if}</span
+					>
 				</p>
-				<p class="who">{workspaces(plan)}, {people(plan).toLowerCase()}</p>
+				<p class="who">
+					{workspaces(plan)}, {people(plan).toLowerCase()}
+					<span
+						>{plan.limits.social_accounts} social accounts{plan.limits.workspaces > 1
+							? ' in each'
+							: ''}</span
+					>
+				</p>
 				<Button
 					href={`${appUrl}/register?plan=${plan.id}&billing_period=${billingPeriod}`}
 					variant={plan.featured ? 'focal' : 'outline'}
@@ -107,7 +118,7 @@
 		display: grid;
 		place-items: center;
 		height: 8.5rem;
-		margin-bottom: 1.25rem;
+		margin-bottom: 1rem;
 		overflow: clip;
 		border-radius: 0.875rem;
 	}
@@ -208,10 +219,13 @@
 		color: var(--foreground);
 	}
 	.who {
-		margin-block: 0.625rem 1.5rem;
+		margin-block: 0.5rem 1.125rem;
 		color: var(--muted-foreground);
 		font-size: 1.0625rem;
 		font-variant-numeric: tabular-nums;
+	}
+	.who span {
+		display: block;
 	}
 	@container (max-width: 16rem) {
 		.plan-card article {

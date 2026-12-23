@@ -34,7 +34,7 @@ func Parse(query string) Terms {
 				if !contains(terms.words, word) {
 					terms.words = append(terms.words, word)
 				}
-				if len(terms.whole) > 0 && !(spaceless(word[0]) && spaceless(terms.whole[len(terms.whole)-1])) {
+				if len(terms.whole) > 0 && (!spaceless(word[0]) || !spaceless(terms.whole[len(terms.whole)-1])) {
 					terms.whole = append(terms.whole, ' ')
 				}
 				terms.whole = append(terms.whole, word...)
@@ -222,52 +222,66 @@ type Found struct {
 // Find looks for the terms in one text.
 func (terms Terms) Find(text string) Found {
 	result := Found{text: text, at: fold(text)}
-	seen, whole := make([]bool, len(terms.words)), make([]bool, len(terms.words))
 	phrase := false
 	for at := range result.at.runes {
 		if !result.at.starts(at) {
 			continue
 		}
 		phrase = phrase || (len(terms.words) > 1 && result.at.has(at, terms.whole))
-		best := -1
-		for index, word := range terms.words {
-			if result.at.has(at, word) && (best < 0 || len(word) > len(terms.words[best])) {
-				best = index
-			}
-		}
+		best := terms.longestAt(result.at, at)
 		if best < 0 {
 			continue
 		}
 		end := at + len(terms.words[best])
 		complete := end == len(result.at.runes) || result.at.runes[end] == ' ' || spaceless(result.at.runes[at])
-		seen[best], whole[best] = true, whole[best] || complete
 		result.hits = append(result.hits, found{start: at, end: end, word: best, whole: complete})
 	}
-	for index := range terms.words {
-		switch {
-		case !seen[index]:
-			return result
-		case whole[index]:
-			result.Score++
-		default:
-			result.Score += 0.6
+	result.Score = terms.score(result, phrase)
+	return result
+}
+
+// longestAt is the index of the longest word that stands at a position, or -1.
+func (terms Terms) longestAt(text foldedText, at int) int {
+	best := -1
+	for index, word := range terms.words {
+		if text.has(at, word) && (best < 0 || len(word) > len(terms.words[best])) {
+			best = index
 		}
 	}
+	return best
+}
+
+func (terms Terms) score(result Found, phrase bool) float64 {
 	if len(terms.words) == 0 {
-		return result
+		return 0
 	}
-	result.Score /= float64(len(terms.words))
-	if phrase || len(terms.words) == 1 {
-		result.Score += 0.5
+	words := make([]float64, len(terms.words))
+	for _, hit := range result.hits {
+		if hit.whole {
+			words[hit.word] = 1
+		} else {
+			words[hit.word] = max(words[hit.word], 0.6)
+		}
+	}
+	score := 0.0
+	for _, word := range words {
+		if word == 0 {
+			return 0
+		}
+		score += word
+	}
+	score /= float64(len(words))
+	if phrase || len(words) == 1 {
+		score += 0.5
 	}
 	// A match that opens the text, or fills it, says more than one deep inside.
-	if first := result.hits[0].start; first < 60 {
-		result.Score += 0.2
+	if result.hits[0].start < 60 {
+		score += 0.2
 	}
 	if len(result.at.runes) <= len(terms.whole)+2 {
-		result.Score += 0.5
+		score += 0.5
 	}
-	return result
+	return score
 }
 
 // FindInside is Find for names and filenames, where the letters may also stand

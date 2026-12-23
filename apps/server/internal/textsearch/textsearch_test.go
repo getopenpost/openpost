@@ -79,6 +79,7 @@ func TestMatchesEveryShippedLanguageInEveryLocale(t *testing.T) {
 		{"cafe\u0301 noir", "café", true},          // decomposed, as macOS names files
 		{"Précios, ação e coração", "acao", true},
 		{"pricing", "ricing", false},
+		{"Price of glaze", "price rise", false}, // every word must be there
 	}
 	for name, db := range map[string]*bun.DB{"default locale": testdb.New(t), "C locale": newCLocaleDatabase(t)} {
 		for _, test := range cases {

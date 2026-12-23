@@ -452,35 +452,18 @@ func (h *BillingHandler) billingStatusForOrganization(
 		ProviderCosts:    providerCosts,
 	}
 
-	var sub models.BillingSubscription
-	err = h.db.NewSelect().
-		Model(&sub).
-		Where("organization_id = ?", organizationID).
-		Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).
-		Scan(ctx)
-	if err == sql.ErrNoRows && workspaceID != "" {
-		err = h.db.NewSelect().
-			Model(&sub).
-			Where("workspace_id = ?", workspaceID).
-			Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).
-			Scan(ctx)
-	}
-	hasPlanRecord := !errors.Is(err, sql.ErrNoRows)
-	if err != nil && hasPlanRecord {
+	sub, hasPlanRecord, err := h.billingSubscription(ctx, organizationID, workspaceID)
+	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to load billing subscription")
 	}
-	if status := strings.ToLower(sub.Status); status == "" || status == "canceled" || status == "paused" {
-		response.ChosenPlanID, response.ChosenBillingPeriod, err = h.billing.LastCheckoutChoice(ctx, userID, organizationID)
-		if err != nil {
-			return nil, huma.Error500InternalServerError("failed to load the last checkout choice")
-		}
+	response.Provider = sub.Provider
+	response.Status = sub.Status
+	if err := h.addLastCheckoutChoice(ctx, &response, userID); err != nil {
+		return nil, err
 	}
 	if !hasPlanRecord {
 		return &BillingStatusOutput{Body: response}, nil
 	}
-
-	response.Provider = sub.Provider
-	response.Status = sub.Status
 	response.Usage = usageSnapshotToStrings(usageSnapshot)
 	response.PeriodStart = usage.MonthStart(now).Format(time.RFC3339)
 	response.AccessRestricted = strings.EqualFold(sub.Status, "past_due")
@@ -515,6 +498,39 @@ func (h *BillingHandler) billingStatusForOrganization(
 		response.BillingContactEmail = strings.TrimSpace(billingContactEmail)
 	}
 	return &BillingStatusOutput{Body: response}, nil
+}
+
+// billingSubscription loads the Organization's subscription, or the one an older
+// Workspace still holds itself.
+func (h *BillingHandler) billingSubscription(ctx context.Context, organizationID, workspaceID string) (sub models.BillingSubscription, found bool, err error) {
+	for _, owner := range [][2]string{{"organization_id", organizationID}, {"workspace_id", workspaceID}} {
+		if owner[1] == "" {
+			continue
+		}
+		err = h.db.NewSelect().
+			Model(&sub).
+			Where("? = ?", bun.Ident(owner[0]), owner[1]).
+			Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).
+			Scan(ctx)
+		if !errors.Is(err, sql.ErrNoRows) {
+			return sub, err == nil, err
+		}
+	}
+	return sub, false, nil
+}
+
+// addLastCheckoutChoice says which plan this person was about to pay for, when
+// the Organization has none.
+func (h *BillingHandler) addLastCheckoutChoice(ctx context.Context, response *BillingStatusResponse, userID string) error {
+	if status := strings.ToLower(response.Status); status != "" && status != "canceled" && status != "paused" {
+		return nil
+	}
+	planID, period, err := h.billing.LastCheckoutChoice(ctx, userID, response.OrganizationID)
+	if err != nil {
+		return huma.Error500InternalServerError("failed to load the last checkout choice")
+	}
+	response.ChosenPlanID, response.ChosenBillingPeriod = planID, period
+	return nil
 }
 
 func (h *BillingHandler) billingUsageForScope(ctx context.Context, organizationID, workspaceID string, now time.Time) (map[entitlements.LimitKey]int64, []usage.ProviderCostSummary, error) {

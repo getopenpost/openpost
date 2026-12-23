@@ -5,6 +5,11 @@ import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 // Cold downloads and network failures must reach the network, not a service worker.
 test.use({ serviceWorkers: "block" });
 
+// Chrome keeps 250 entries unless asked, so a page with more files would measure too low.
+test.beforeEach(({ page }) =>
+  page.addInitScript(() => performance.setResourceTimingBufferSize(5000)),
+);
+
 async function downloadedScriptBytes(page: Page): Promise<number> {
   return page.evaluate(() =>
     performance
@@ -27,6 +32,19 @@ test("Appearance does not download every settings panel", async ({ page, request
   const scriptBytes = await downloadedScriptBytes(page);
   expect(scriptBytes).toBeGreaterThan(0);
   expect(scriptBytes).toBeLessThan(3_000_000);
+});
+
+test("the composer downloads only the messages it can show", async ({ page, request }) => {
+  const { token } = await registerUser(request, `composer-budget-${randomUUID()}@example.com`);
+  await createWorkspace(request, token, "Composer performance");
+  await authenticatePage(page, token);
+  await page.goto("/");
+  await expect(page.getByTestId("compose-shell").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const scriptBytes = await downloadedScriptBytes(page);
+  // Looking a message up in `m` by key adds every message in every language, about 6 MB.
+  expect(scriptBytes).toBeGreaterThan(0);
+  expect(scriptBytes).toBeLessThan(5_000_000);
 });
 
 test("login stays within its JavaScript budget with analytics disabled", async ({ page }) => {

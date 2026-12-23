@@ -197,11 +197,28 @@ test.describe("not found", () => {
 test.describe("chunk recovery navigation", () => {
   test.use({ serviceWorkers: "block" });
 
+  test("one dropped app entry download recovers without asking", async ({ page }) => {
+    const entry = "**/_app/immutable/entry/app.*.js";
+    let drops = 0;
+    await page.route(entry, (route) => {
+      drops++;
+      return drops === 1 ? route.abort("failed") : route.continue();
+    });
+    await page.goto("/login");
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    expect(drops).toBeGreaterThan(1);
+    expect(await page.evaluate(() => sessionStorage.getItem("openpost:startup-tries"))).toBeNull();
+  });
+
   test("a failed app entry download offers a manual retry before client hooks load", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     const entry = "**/_app/immutable/entry/app.*.js";
+    let loads = 0;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest()) loads++;
+    });
     await page.route(entry, (route) => route.abort("failed"));
     await page.goto("/login");
     const fallback = page.getByTestId("app-startup-error");
@@ -210,6 +227,7 @@ test.describe("chunk recovery navigation", () => {
     ).toBeVisible();
     const retry = fallback.getByRole("button", { name: "Try again" });
     await expect(retry).toBeFocused();
+    expect(loads).toBe(3);
     await page.unroute(entry);
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();

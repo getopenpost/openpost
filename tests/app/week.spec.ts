@@ -21,6 +21,9 @@ test("last week becomes a post with its image", async ({ page, request }) => {
     execute(`UPDATE publications SET status='published',scheduled_at='${at.toISOString()}',
       actual_run_at='${at.toISOString()}' WHERE id='${post.id}'`);
   }
+  const account = randomUUID();
+  execute(`INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
+    VALUES('${account}','${workspace.id}','${account}','bluesky','did:plc:week','week.bsky.social','\\x00',true)`);
   await authenticatePage(page, auth.token);
   await page.goto("/analytics");
   await page.getByRole("link", { name: "Your week", exact: true }).click();

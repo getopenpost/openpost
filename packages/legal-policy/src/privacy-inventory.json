@@ -1548,6 +1548,18 @@
       "source_refs": ["apps/web/src/lib/themes/start-theme.ts", "apps/web/src/app.html"]
     },
     {
+      "id": "session-startup-tries",
+      "technology": "sessionStorage",
+      "owner": "OpenPost app",
+      "identifier_kind": "exact",
+      "identifier": "openpost:startup-tries",
+      "purpose": "Counts the automatic reloads after the app failed to download, so they stop after two.",
+      "scope": "The current browser tab.",
+      "duration": "Until the app starts, or the tab closes.",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/app.html"]
+    },
+    {
       "id": "local-create-accounts",
       "technology": "localStorage",
       "owner": "OpenPost Create",

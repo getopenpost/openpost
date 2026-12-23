@@ -2,6 +2,12 @@ import type { WorkflowQueryAPI, WorkflowRunSummaryQueryAPI } from '@openpost/que
 import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
 import { m } from '#lib/paraglide/messages.js';
+
+/** Runs that stopped to ask a person, counted beside Automations and on its Runs tab. */
+export function runsWaitingForApproval(runs: { state: string }[] | undefined): number {
+	return runs?.filter((run) => run.state === 'awaiting_approval').length ?? 0;
+}
+
 export const workflowQueryAPI: WorkflowQueryAPI & WorkflowRunSummaryQueryAPI = {
 	async list(ws, signal) {
 		const { data } = await queryGET({

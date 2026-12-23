@@ -35,7 +35,15 @@ export interface GlideOptions {
   duration?: number;
   /** Play only inside this ancestor, for marks that a theme recipe can turn off. */
   within?: string;
+  /** Tabs that lead to separate pages share a name, so the mark glides on from the page before. */
+  name?: string;
 }
+
+/** Where the mark of a named strip last stood, and when that strip left the page. */
+const lastMark = new Map<
+  string,
+  { list: HTMLElement; left: number; width: number; gone: number }
+>();
 
 /**
  * Slides the selection mark from the previous item to the new one. The settled look stays in CSS:
@@ -45,6 +53,7 @@ export function glide({
   indicator = "::after",
   duration = 220,
   within,
+  name,
 }: GlideOptions = {}): Attachment<HTMLElement> {
   return (list) => {
     let selected = list.querySelector<HTMLElement>(SELECTED);
@@ -56,27 +65,15 @@ export function glide({
       if (tab.left < row.left) list.scrollLeft -= row.left - tab.left + 24;
       else if (tab.right > row.right) list.scrollLeft += tab.right - row.right + 24;
     };
-    const opening = requestAnimationFrame(() => {
-      if (selected) reveal(selected);
-    });
-    const follow = () => {
-      const next = list.querySelector<HTMLElement>(SELECTED);
-      const previous = selected;
-      if (!next || next === previous) return;
-      selected = next;
-      reveal(next);
-      if (!previous?.isConnected || reducedMotion() || (within && !list.closest(within))) return;
-      const from = previous.getBoundingClientRect();
-      // A second press halfway: leave from where the mark is, not from the tab it was heading to.
-      const midway =
-        moving?.playState === "running"
-          ? new DOMMatrixReadOnly(getComputedStyle(previous, indicator).transform)
-          : undefined;
-      const left = from.left + (midway?.e ?? 0);
-      const width = from.width * (midway?.a ?? 1);
-      const to = next.getBoundingClientRect();
-      if (!from.width || !to.width || Math.abs(from.top - to.top) > 1) return;
-      moving = next.animate(
+    const remember = () => {
+      if (!name || !selected?.isConnected) return;
+      const { left, width } = selected.getBoundingClientRect();
+      if (width) lastMark.set(name, { list, left, width, gone: Infinity });
+    };
+    const slide = (item: HTMLElement, left: number, width: number) => {
+      const to = item.getBoundingClientRect();
+      if (!width || !to.width) return;
+      moving = item.animate(
         [
           {
             opacity: 1,
@@ -87,6 +84,36 @@ export function glide({
         ],
         { duration, easing: EASE_OUT, pseudoElement: indicator },
       );
+    };
+    const allowed = () => !reducedMotion() && (!within || Boolean(list.closest(within)));
+    const opening = requestAnimationFrame(() => {
+      const before = name ? lastMark.get(name) : undefined;
+      if (selected) {
+        reveal(selected);
+        const fresh = before && before.list !== list && performance.now() - before.gone < 500;
+        if (fresh && allowed()) slide(selected, before.left, before.width);
+      }
+      remember();
+    });
+    const follow = () => {
+      const next = list.querySelector<HTMLElement>(SELECTED);
+      const previous = selected;
+      if (!next || next === previous) return;
+      selected = next;
+      reveal(next);
+      remember();
+      if (!previous?.isConnected || !allowed()) return;
+      const from = previous.getBoundingClientRect();
+      // A second press halfway: leave from where the mark is, not from the tab it was heading to.
+      const midway =
+        moving?.playState === "running"
+          ? new DOMMatrixReadOnly(getComputedStyle(previous, indicator).transform)
+          : undefined;
+      const left = from.left + (midway?.e ?? 0);
+      const width = from.width * (midway?.a ?? 1);
+      const to = next.getBoundingClientRect();
+      if (!from.width || !to.width || Math.abs(from.top - to.top) > 1) return;
+      slide(next, left, width);
       // The mark has left: the item it came from must not fade out a second one.
       previous.animate([{ opacity: 0 }, { opacity: 0 }], { duration, pseudoElement: indicator });
     };
@@ -96,9 +123,16 @@ export function glide({
       childList: true,
       subtree: true,
     });
+    // Fonts, labels, badges and the window move the mark without selecting another tab.
+    const size = new ResizeObserver(remember);
+    size.observe(list);
+    for (const item of list.children) size.observe(item);
     return () => {
       cancelAnimationFrame(opening);
       observer.disconnect();
+      size.disconnect();
+      const mine = name ? lastMark.get(name) : undefined;
+      if (mine?.list === list) mine.gone = performance.now();
     };
   };
 }

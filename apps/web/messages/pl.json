@@ -1252,7 +1252,6 @@
 	"purchase_choice_unavailable": "OpenPost nie może potwierdzić tego wyboru planu. Spróbuj ponownie lub wybierz plan jeszcze raz.",
 	"purchase_choice_choose_again": "Wybierz plan ponownie",
 	"purchase_choice_loading": "Potwierdzanie wyboru planu…",
-	"auth_confirm_password": "Potwierdź hasło",
 	"auth_register_legal_prefix": "Akceptuję",
 	"auth_register_legal_join": "i potwierdzam zapoznanie się z dokumentem",
 	"auth_register_legal_required": "Musisz zaakceptować Regulamin i potwierdzić zapoznanie się z Polityką prywatności.",

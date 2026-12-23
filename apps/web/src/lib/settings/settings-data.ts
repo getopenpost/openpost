@@ -1,5 +1,6 @@
 import { planCatalog } from '@openpost/plan-catalog';
 import type { components } from '#lib/api/types.js';
+import type { BillingPeriod } from '@openpost/plan-catalog';
 
 export interface TimezoneOption {
 	group: string;
@@ -168,6 +169,7 @@ export function buildProfileUpdateBody(input: {
 export const billingPlans = planCatalog.plans.map((plan) => ({
 	id: plan.id,
 	monthlyPriceUSD: plan.monthly_price_usd,
+	annualPriceUSD: plan.annual_price_usd,
 	workspaces: plan.limits.workspaces,
 	featured: plan.featured,
 	limits: [
@@ -257,6 +259,7 @@ export interface BillingStatus {
 	billing_contact_email?: string;
 	status: string;
 	plan_id?: string;
+	billing_period?: BillingPeriod;
 	current_period_end?: string;
 	can_manage_billing: boolean;
 	access_restricted: boolean;

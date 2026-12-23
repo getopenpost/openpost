@@ -498,7 +498,7 @@ append-provider-certification append-provider-runtime-control apply-video-projec
 authorize-external-application authorize-x-messaging begin-email-change begin-login-passkey
 begin-passkey-reauthentication begin-passkey-registration begin-totp-recovery-code-regeneration
 begin-totp-setup cancel-publication-angle-plan cancel-publication-build cancel-publication-discovery-run
-cancel-repurpose-suggestions change-password
+cancel-repurpose-suggestions change-organization-plan change-password
 commit-publication-build commit-publication-option complete-account-selection complete-x-messaging
 confirm-email-change confirm-email-verification confirm-first-workspace-purchase confirm-totp-setup
 consume-billing-checkout-return consume-user-impersonation-link create-billing-checkout
@@ -516,7 +516,7 @@ get-repurpose-suggestions get-theme-asset-content
 get-theme-revision get-totp-recovery-code-status get-x-messaging-readiness hide-comment
 ingest-diagnostics issue-telegram-connection-code list-image-generations
 list-linkable-oidc-providers list-login-oidc-providers login logout-oidc-session
-mark-notifications-read plan-publication-angles queue-engagement-action
+mark-notifications-read plan-publication-angles preview-organization-plan-change queue-engagement-action
 reauthenticate-with-password register remove-passkey reply-to-comment request-password-reset
 resend-email-change resend-email-verification reset-password resume-billing-checkout
 retry-publication-build retry-repurpose-suggestions rollback-theme save-image-editor-effect-preset

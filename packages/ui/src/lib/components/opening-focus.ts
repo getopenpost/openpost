@@ -36,3 +36,13 @@ export function preserveOpeningFocus(
     (start ?? content).focus();
   });
 }
+
+/**
+ * On touch, a list with a search field opens on its choices. Focusing the search would raise a
+ * keyboard over them.
+ */
+export function initialWithoutKeyboard(content: HTMLElement): HTMLElement | undefined {
+  if (!matchMedia("(pointer: coarse)").matches) return undefined;
+  const first = tabbable(content, { includeContainer: false, getShadowRoot: true })[0];
+  return first?.matches('input[type="search"]') ? content : undefined;
+}

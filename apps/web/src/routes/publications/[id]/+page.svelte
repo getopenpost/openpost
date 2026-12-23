@@ -214,7 +214,8 @@
 
 	// Back returns to the page this one was opened from, at the same tab and scroll position.
 	let cameFrom = $state('');
-	afterNavigate(({ from }) => {
+	afterNavigate(({ from, shallow, type }) => {
+		if (shallow && type === 'goto') return;
 		cameFrom = from?.route.id ?? '';
 	});
 	const backLabel = $derived(
@@ -661,7 +662,7 @@
 		{/if}
 	</PageContainer>
 {:else if publication}
-	<div class="flex flex-1 flex-col overflow-hidden">
+	<div class="flex flex-1 flex-col overflow-hidden max-md:overflow-clip">
 		{#if copyError}
 			<div class="shrink-0 px-3 pt-2 sm:px-4">
 				<InlineNotice tone="error" message={copyError} />

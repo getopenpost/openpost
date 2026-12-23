@@ -417,7 +417,7 @@
 		size="wide"
 		mobileLayout="sheet"
 		onOpenAutoFocus={focusOnOpen}
-		class="flex flex-col gap-0 overflow-hidden p-0 text-sm"
+		class="flex flex-col gap-0 overflow-hidden p-0 text-sm max-sm:h-[min(47rem,calc(100dvh-0.75rem))]"
 	>
 		<Dialog.Header
 			class="shrink-0 flex-row flex-wrap items-baseline gap-x-3 gap-y-0 ps-4 pe-14 pt-4 pb-3 text-start sm:ps-5"

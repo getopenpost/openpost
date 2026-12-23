@@ -15,7 +15,10 @@
 	import { getUiMessages } from '../../messages.js';
 	const m = getUiMessages();
 	import { ThemeIcon } from '../../themes/icons/index.js';
+	import DragHandle from '../drag-handle.svelte';
 	import { smoothHeight } from '../smooth-height.js';
+	import { getLayerDismiss } from '../layer-context.js';
+	import { dragToDismiss } from '../panel/drag.js';
 	import { SteadyTop } from './steady-top.svelte.js';
 
 	let {
@@ -63,6 +66,12 @@
 	} satisfies Record<DialogSize, string>;
 
 	const steady = new SteadyTop();
+	let overlay = $state<HTMLElement | null>(null);
+	const drag = dragToDismiss({
+		enabled: () => mobileLayout === 'sheet' && matchMedia('(width < 40rem)').matches,
+		overlay: () => overlay,
+		requestClose: getLayerDismiss()
+	});
 
 	function handleOpenAutoFocus(event: Event) {
 		preserveOpeningFocus(event, () => ref, onOpenAutoFocus, { trapFocus });
@@ -70,7 +79,7 @@
 </script>
 
 <DialogPortal {...portalProps}>
-	<DialogOverlay {...overlayProps} />
+	<DialogOverlay bind:ref={overlay} {...overlayProps} />
 	<DialogPrimitive.Content
 		bind:ref
 		{trapFocus}
@@ -81,7 +90,9 @@
 			'transition-[opacity,transform] duration-(--theme-motion-entry-duration) ease-(--theme-motion-entry-easing) starting:opacity-0 data-closed:pointer-events-none! data-closed:opacity-0 data-closed:duration-(--theme-duration-fast)',
 			'motion-safe:starting:transform-(--dialog-transform) motion-safe:data-closed:transform-(--dialog-transform)',
 			'[--dialog-padding:1rem] [--dialog-transform:translateY(0.5rem)_scale(0.97)]',
-			mobileLayout !== 'center' && 'max-sm:[--dialog-transform:translateY(10%)]',
+			mobileLayout === 'fullscreen' && 'max-sm:[--dialog-transform:translateY(10%)]',
+			mobileLayout === 'sheet' &&
+				'max-sm:ease-[cubic-bezier(0.32,0.72,0,1)] max-sm:[--dialog-transform:translateY(100%)] max-sm:*:data-[slot=dialog-header]:touch-none max-sm:*:data-[slot=dialog-header]:select-none',
 			mobileLayouts[mobileLayout],
 			sizes[size],
 			className
@@ -95,8 +106,10 @@
 				style:top={steady.top === undefined ? undefined : `${steady.top}px`}
 				style:translate={steady.top === undefined ? undefined : 'none'}
 				{@attach steady.attach}
+				{@attach drag}
 				{@attach smoothHeight}
 			>
+				{#if mobileLayout === 'sheet'}<DragHandle class="sm:hidden" />{/if}
 				{@render children?.()}
 				{#if showCloseButton}
 					<DialogPrimitive.Close data-slot="dialog-close">

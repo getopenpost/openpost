@@ -23,6 +23,7 @@
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { provideUiMessages } from '@openpost/ui/messages';
+	import { closeLayersOnBack } from '#lib/back-to-close.svelte.ts';
 	import { onboardingPathForPlan, paddleTransactionIDFromSearchParams } from '#lib/billing.ts';
 	import { safeSameOriginRedirect } from '#lib/redirects.ts';
 	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
@@ -53,6 +54,7 @@
 	// page renders or queries, instead of the store doing it when imported, so importing the store
 	// elsewhere never takes over the process-wide boundary.
 	registerAuthQueryAuthorizationBoundary(auth);
+	closeLayersOnBack();
 	provideUiMessages({
 		editor_add_mention: m.editor_add_mention,
 		editor_search_characters: m.editor_search_characters,

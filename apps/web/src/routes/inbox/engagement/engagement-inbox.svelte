@@ -409,13 +409,13 @@
 			void engagementQuery.fetchNextPage();
 	});
 	// The next thread is ready before it is asked for.
-	$effect(() => {
-		const next = neighbour(items, selection.id);
-		if (next && workspaceId)
-			void queryClient.prefetchQuery(
-				engagementDetailQueryOptions(inboxQueryAPI, workspaceId, next.id)
-			);
-	});
+	createQuery(() =>
+		engagementDetailQueryOptions(
+			inboxQueryAPI,
+			workspaceId,
+			neighbour(items, selection.id)?.id ?? ''
+		)
+	);
 	function delayedSearch(apply: (query: string) => void) {
 		let timer: ReturnType<typeof setTimeout>;
 		onDestroy(() => clearTimeout(timer));

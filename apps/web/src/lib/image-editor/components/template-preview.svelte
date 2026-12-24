@@ -145,20 +145,19 @@
 </script>
 
 <div
-	class="flex size-full items-center justify-center overflow-hidden bg-[var(--canvas-pasteboard)] {compact
+	class="[container-type:size] flex size-full items-center justify-center overflow-hidden bg-[var(--canvas-pasteboard)] {compact
 		? 'p-0.5'
 		: 'p-3'} {className}"
 >
 	{#if page}
 		<div
 			{@attach observePreview}
-			class="template-preview-frame relative max-h-full max-w-full overflow-hidden shadow-sm"
+			class="template-preview-frame relative shrink-0 overflow-hidden shadow-sm"
 			class:pasteboard-checker={!cached || imageURL}
 			role="img"
 			aria-label={label || document.title}
 			style:aspect-ratio={`${pageSize.width} / ${pageSize.height}`}
-			style:width={pageSize.width / pageSize.height >= 4 / 3 ? '100%' : 'auto'}
-			style:height={pageSize.width / pageSize.height >= 4 / 3 ? 'auto' : '100%'}
+			style:width={`min(100cqw, calc(100cqh * ${pageSize.width / pageSize.height}))`}
 		>
 			{#if cached}
 				{#if imageURL}<img

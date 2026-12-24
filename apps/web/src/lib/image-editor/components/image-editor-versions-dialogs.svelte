@@ -12,6 +12,7 @@
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
+	import { formatRecordDate, formatRecordTime } from '#lib/relative-time.ts';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 	import {
@@ -78,6 +79,7 @@
 	let revisionNextCursor = $state('');
 	let revisionPreview = $state.raw<ImageEditorRevisionResponse | null>(null);
 	let revisionPreviewBusy = $state(false);
+	let inspectedRevisionID = $state('');
 	let revisionPreviewPage = $state(0);
 	let restoreConfirmOpen = $state(false);
 	let revisionPreviewRequest = 0;
@@ -107,7 +109,9 @@
 		restoreConfirmOpen = false;
 		revisionNextCursor = '';
 		try {
-			if (!(await saveNow())) throw new Error(m.image_editor_checkpoint_save_first());
+			// Looking at the history must not add an entry to it.
+			const unsaved = editor.saveState !== 'saved' || editor.floatingPixelSelection;
+			if (unsaved && !(await saveNow())) throw new Error(m.image_editor_checkpoint_save_first());
 			const page = await queryImageEditorRevisions(editor.workspaceID, editor.id);
 			revisions = page.revisions;
 			revisionNextCursor = page.nextCursor ?? '';
@@ -143,6 +147,7 @@
 		revisionPreviewController = null;
 		revisionPreviewBusy = false;
 		revisionPreview = null;
+		inspectedRevisionID = '';
 	}
 
 	function setHistoryDialogOpen(open: boolean): void {
@@ -158,6 +163,7 @@
 		revisionPreviewController = controller;
 		const request = ++revisionPreviewRequest;
 		revisionPreviewBusy = true;
+		inspectedRevisionID = revision.id;
 		historyError = '';
 		revisionPreviewPage = 0;
 		try {
@@ -356,9 +362,12 @@
 					{#each revisions as revision (revision.id)}
 						<Button
 							multiline
-							variant={revisionPreview?.summary.id === revision.id ? 'secondary' : 'outline'}
-							class="h-auto min-h-16 w-full justify-start p-3 text-start whitespace-normal"
-							disabled={revisionPreviewBusy}
+							variant="outline"
+							class="h-auto min-h-16 w-full justify-start p-3 text-start whitespace-normal {inspectedRevisionID ===
+							revision.id
+								? 'border-primary bg-primary/5'
+								: ''}"
+							aria-pressed={inspectedRevisionID === revision.id}
 							onclick={() => void inspectRevision(revision)}
 						>
 							<div class="min-w-0 flex-1">
@@ -366,11 +375,11 @@
 									{revisionLabel(revision)}
 								</p>
 								<p class="mt-0.5 text-xs font-normal text-muted-foreground">
-									{new Date(revision.created_at).toLocaleString()}
+									{formatRecordTime(revision.created_at)}
 									{#if revision.expires_at}
 										·
 										{m.image_editor_expires({
-											date: new Date(revision.expires_at).toLocaleDateString()
+											date: formatRecordDate(revision.expires_at)
 										})}
 									{/if}
 								</p>
@@ -528,7 +537,7 @@
 			<div class="rounded-md border bg-muted/30 p-3 text-sm">
 				<p class="font-medium">{revisionLabel(revisionPreview.summary)}</p>
 				<p class="mt-1 text-xs text-muted-foreground">
-					{new Date(revisionPreview.summary.created_at).toLocaleString()}
+					{formatRecordTime(revisionPreview.summary.created_at)}
 				</p>
 			</div>
 		{/if}

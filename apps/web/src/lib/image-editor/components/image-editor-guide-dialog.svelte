@@ -45,7 +45,6 @@
 	<Dialog.Content class="sm:max-w-sm">
 		<Dialog.Header>
 			<Dialog.Title>{m.image_editor_add_guide()}</Dialog.Title>
-			<Dialog.Description>{m.image_editor_guide_position()}</Dialog.Description>
 		</Dialog.Header>
 		<div class="grid gap-4">
 			<RadioGroup.Root bind:value={axis} class="grid grid-cols-2 gap-2">

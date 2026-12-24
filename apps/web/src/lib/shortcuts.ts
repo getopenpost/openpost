@@ -54,7 +54,8 @@ export function shortcutBinding(shortcut: {
 		shortcut.primary ? 'mod' : '',
 		shortcut.alt ? 'alt' : '',
 		shortcut.shift ? 'shift' : '',
-		shortcut.key
+		// "+" separates the keys of a binding, so the key itself goes by name.
+		shortcut.key === '+' ? 'plus' : shortcut.key
 	]
 		.filter(Boolean)
 		.join('+');

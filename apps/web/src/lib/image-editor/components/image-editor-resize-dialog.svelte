@@ -235,7 +235,7 @@
 	}
 
 	const cardClass =
-		'flex min-h-16 min-w-0 cursor-pointer items-center gap-3 rounded-lg border p-2.5 text-start text-sm transition-colors hover:bg-muted has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring';
+		'relative flex min-h-16 min-w-0 cursor-pointer items-center gap-3 rounded-lg border p-2.5 text-start text-sm transition-colors hover:bg-muted has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring';
 	const optionClass =
 		'grid min-h-11 cursor-pointer grid-cols-[auto_1fr] items-center gap-x-2 rounded-lg border px-3 py-2 text-sm has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5';
 </script>
@@ -270,7 +270,7 @@
 					>
 						{#each formats as item (item.key)}
 							<label class={cardClass}>
-								<RadioGroup.Item value={item.key} class="sr-only" />
+								<RadioGroup.Item value={item.key} class="absolute opacity-0" />
 								{@render glyph(item.width, item.height)}
 								<span class="min-w-0 flex-1">
 									<span class="block font-medium">{item.label()}</span>
@@ -284,7 +284,7 @@
 							</label>
 						{/each}
 						<label class={cardClass}>
-							<RadioGroup.Item value="custom" class="sr-only" />
+							<RadioGroup.Item value="custom" class="absolute opacity-0" />
 							{@render glyph(
 								validSize(width, height) ? width : 1,
 								validSize(width, height) ? height : 1

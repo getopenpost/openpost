@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { get } from 'svelte/store';
 	import ReauthDeleteDialog from '#lib/components/reauth-delete-dialog.svelte';
-	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import DeletionSummary from '#lib/components/deletion-summary.svelte';
 	import { client, type AccountDeletionImpact } from '#lib/api/client.ts';
+	import { apiProblem, errorStatus, UserFacingError } from '#lib/errors.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -26,7 +29,23 @@
 		onDeleted
 	}: Props = $props();
 
-	const blockers = $derived(impact.blockers ?? []);
+	const blockers = $derived(
+		(impact.blockers ?? []).map((blocker) => {
+			const key = `${blocker.code}${blocker.organization_id ?? ''}${blocker.workspace_id ?? ''}`;
+			const workspace = workspaceCtx.workspaces.find(
+				(candidate) => candidate.organization_id === blocker.organization_id
+			);
+			if (blocker.code !== 'active_billing' || !workspace) return { key, message: blocker.message };
+			return {
+				key,
+				message: m.settings_delete_blocker_billing({ workspace: workspace.name }),
+				link: {
+					href: resolveAppPath(`/settings?tab=plan&workspace=${encodeURIComponent(workspace.id)}`),
+					label: m.common_open_billing()
+				}
+			};
+		})
+	);
 	const ownershipTransfers = $derived(impact.ownership_transfers ?? []);
 	const instanceAdminTransfer = $derived(impact.instance_admin_transfer);
 
@@ -38,7 +57,11 @@
 		const actorID = get(auth).user?.id ?? '';
 		if (!actorID) return false;
 		const isCurrentDialog = () => open && get(auth).user?.id === actorID;
-		const { data, error: responseError } = await client.DELETE('/auth/account', {
+		const {
+			data,
+			error: responseError,
+			response
+		} = await client.DELETE('/auth/account', {
 			body: {
 				confirm_email: payload.confirmText.trim(),
 				current_password: payload.currentPassword,
@@ -47,7 +70,12 @@
 		});
 		if (responseError || !data?.deleted) {
 			if (isCurrentDialog()) {
-				throw new Error(m.auth_login_failed(), { cause: responseError });
+				const problem = apiProblem({ error: responseError, response });
+				// A 401 here is the password check, not a lost session.
+				if (errorStatus(problem) === 401 && payload.currentPassword) {
+					throw new UserFacingError(m.workspace_delete_password_incorrect(), { cause: problem });
+				}
+				throw problem;
 			}
 			return false;
 		}
@@ -74,7 +102,6 @@
 	description={m.settings_delete_dialog_description()}
 	confirmInputID="delete-confirm-email"
 	confirmLabelFor={() => m.settings_delete_confirm_email()}
-	confirmPlaceholder={m.settings_delete_confirm_email_placeholder({ email })}
 	confirmMode="email"
 	passwordInputID="delete-current-password"
 	{hasPassword}
@@ -82,52 +109,42 @@
 	manageReauthCapabilities={false}
 	{reauthProviderID}
 	{hasPasskey}
-	fallbackBlockers={blockers.map((blocker) => ({
-		key: blocker.code + (blocker.organization_id ?? ''),
-		message: blocker.message
-	}))}
+	fallbackBlockers={blockers}
 	fallbackExpectedConfirm={email}
-	blockerTitle={m.settings_delete_blockers()}
-	confirmButtonLabel={m.settings_delete_submit()}
+	blockerTitle={m.workspace_delete_blockers_title()}
+	confirmButtonLabel={m.settings_delete_account()}
 	pendingButtonLabel={m.settings_delete_deleting()}
-	fallbackPreviewError={m.auth_login_failed()}
-	fallbackDeleteError={m.auth_login_failed()}
+	fallbackPreviewError={m.settings_delete_failed()}
+	fallbackDeleteError={m.settings_delete_failed()}
 	onDelete={deleteAccount}
 >
 	{#snippet preview()}
-		<p class="rounded-md border bg-muted/30 p-3 text-sm leading-6">
-			{m.settings_delete_impact({
-				workspaces: impact.workspaces,
-				accounts: impact.social_accounts,
-				publications: impact.publications,
-				media: impact.media
-			})}
-		</p>
-	{/snippet}
-	{#snippet afterBlockers()}
-		{#if ownershipTransfers.length > 0}
-			<InlineNotice tone="info">
-				<p class="font-medium">{m.settings_delete_transfers()}</p>
-				<ul class="mt-1 list-disc space-y-1 ps-5">
-					{#each ownershipTransfers as transfer (transfer.organization_id)}
-						<li>
-							{m.settings_delete_transfer_item({
+		<DeletionSummary
+			rows={[
+				{
+					label: m.workspace_delete_removed_title(),
+					counts: [
+						{ label: m.common_workspaces(), value: impact.workspaces },
+						{ label: m.common_connected_accounts(), value: impact.social_accounts },
+						{ label: m.common_posts(), value: impact.publications },
+						{ label: m.common_media(), value: impact.media }
+					]
+				},
+				{
+					label: m.deletion_passed_on(),
+					lines: [
+						...ownershipTransfers.map((transfer) =>
+							m.settings_delete_transfer_item({
 								organization: transfer.organization_name,
 								email: transfer.successor_email
-							})}
-						</li>
-					{/each}
-				</ul>
-			</InlineNotice>
-		{/if}
-
-		{#if instanceAdminTransfer}
-			<InlineNotice
-				tone="info"
-				message={m.settings_delete_admin_transfer({
-					email: instanceAdminTransfer.successor_email
-				})}
-			/>
-		{/if}
+							})
+						),
+						...(instanceAdminTransfer
+							? [m.settings_delete_admin_transfer({ email: instanceAdminTransfer.successor_email })]
+							: [])
+					]
+				}
+			]}
+		/>
 	{/snippet}
 </ReauthDeleteDialog>

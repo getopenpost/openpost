@@ -54,7 +54,7 @@ it('keeps simultaneous saves in order and lets readers navigate directly to revi
 	await expect.element(page.getByRole('heading', { name: 'Revision 2' })).toBeVisible();
 	const ordered = rows.elements();
 	expect(ordered).toHaveLength(4);
-	expect(ordered[1].textContent).toContain('Changes to content');
+	expect(ordered[1].textContent).toContain('Changes to text');
 	expect(ordered[1].textContent).toContain('Aleksandra Wiśniewska-Kowalczyk');
 	expect(ordered[1].querySelector('time')?.dateTime).toBe(save.created_at);
 	const saves = rows.filter({ hasText: 'Draft saved' }).elements();

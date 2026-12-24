@@ -152,8 +152,9 @@
 				OpenPost does not receive or store full payment-card details.
 			</li>
 			<li>
-				<strong>Support and service data:</strong> messages you send, service logs, errors, request timing,
-				usage counters, and abuse-prevention signals.
+				<strong>Support and service data:</strong> messages you send, feedback together with your name,
+				email address, and workspace name, service logs, errors, request timing, usage counters, and abuse-prevention
+				signals.
 			</li>
 		</ul>
 
@@ -214,6 +215,14 @@
 				actions. Their terms and privacy policies then apply.
 			</li>
 			<li>
+				<strong>Zernio</strong>, a company in Spain that signs you in and publishes for some
+				networks: TikTok, Instagram, Facebook, Threads, WhatsApp Business, Google Business Profile,
+				Pinterest, and Telegram. For accounts connected this way it receives the network sign-in and
+				access token, the account profile, and the content, media, settings, and schedule of your
+				posts, and, when you use those features, analytics, comments, reviews, and messages.
+				Accounts you connect directly to a network do not go through Zernio.
+			</li>
+			<li>
 				<strong>An identity provider you choose</strong>, such as Google, when you use that provider
 				to sign in or link an identity.
 			</li>
@@ -234,6 +243,11 @@
 				register records provider locations and transfer facts.
 			</li>
 			<li>
+				<strong>fal (Features &amp; Labels Inc.)</strong>, when you generate or edit an image with
+				AI in the Image Editor. It receives your prompt and settings, and the source image and mask
+				when you edit an existing image. fal keeps this request data for 90 days by default.
+			</li>
+			<li>
 				<strong>Paddle and prior payment providers</strong> for checkout, subscriptions, tax, billing
 				records, refunds, fraud prevention, and customer portals. Paddle acts as Merchant of Record for
 				orders it processes.
@@ -243,9 +257,9 @@
 				record provider-required selection or download events.
 			</li>
 			<li>
-				<strong>The disclosed feedback recipient</strong> when you choose to send the in-app report, including
-				its text, optional screenshot, and the diagnostics shown before submission. Your name, email address,
-				and workspace name go with it so the recipient can reply.
+				<strong>Discord</strong>, where we receive the feedback you send from the app: its text,
+				optional screenshot, and the diagnostics shown before you send. Your name, email address,
+				and workspace name go with it so we can reply.
 			</li>
 			<li>
 				<strong>Authorities or other parties</strong> when reasonably necessary to comply with law, protect

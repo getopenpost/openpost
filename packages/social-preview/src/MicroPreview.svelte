@@ -55,12 +55,12 @@
         >{platform === "threads" ? handle : (model.identity.displayName || t().yourName)}</strong
       >
       {#if model.identity.verified}<VerifiedBadge {platform} />{/if}
-      {#if platform === "x" || platform === "bluesky" || platform === "devnull"}<span>@{handle}</span
+      {#if platform === "x" || platform === "bluesky" || platform === "devnull"}<span><bdi dir="ltr">@{handle}</bdi></span
         >{/if}
       {#if platform !== "mastodon"}<span>· {model.createdAtLabel ?? t().now}</span>{/if}
     </div>
     {#if platform === "mastodon"}
-      <span class="mastodon-handle">@{handle}</span>
+      <span class="mastodon-handle"><bdi dir="ltr">@{handle}</bdi></span>
     {/if}
   </div>
 {/snippet}

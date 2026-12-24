@@ -2140,7 +2140,7 @@
 	"prompts_example": "Example post",
 	"prompts_example_label": "Example",
 	"prompts_example_placeholder": "I block an hour on my calendar to write before meetings start.",
-	"prompts_example_preview_hint": "Optional. View the example above your draft. Your post starts blank.",
+	"prompts_example_preview_hint": "Optional. You can show it while you write.",
 	"common_advanced": "Advanced",
 	"settings_group_you": "You",
 	"settings_groups_label": "Settings sections",

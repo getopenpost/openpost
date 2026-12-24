@@ -136,7 +136,7 @@
 			</span>
 			<span class="block truncate font-medium">{m.video_editor_project_preset_custom()}</span>
 			<span class="block text-[var(--video-editor-muted)] tabular-nums">
-				{custom ? formatProjectAspectRatio(value.width, value.height) : '-'}
+				{custom ? formatProjectAspectRatio(value.width, value.height) : m.stock_filter_any_size()}
 			</span>
 		</button>
 	</div>

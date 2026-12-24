@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
 	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import { Input } from '@openpost/ui/components/input';
@@ -158,8 +159,8 @@
 
 	{#if error}<InlineNotice tone="error">{error}</InlineNotice>{/if}
 
-	<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-		<Button type="button" variant="ghost" disabled={creating} onclick={oncancel}>
+	<Dialog.Footer>
+		<Button type="button" variant="outline" disabled={creating} onclick={oncancel}>
 			{m.common_cancel()}
 		</Button>
 		<Button type="submit" disabled={!canCreate} aria-busy={creating}>
@@ -169,5 +170,5 @@
 				/>{/if}
 			{m.common_create()}
 		</Button>
-	</div>
+	</Dialog.Footer>
 </form>

@@ -2,6 +2,7 @@
 
 - Video Editor: Arrange clips shows the preview beside its controls, so nothing is hidden below a scroll.
 - Video Editor: Version history lists versions in compact rows and marks the current one.
+- Video Editor: on phones, the formats sit in one row, so your projects are in view.
 
 ### Fixed
 

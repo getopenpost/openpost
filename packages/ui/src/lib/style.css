@@ -1271,7 +1271,8 @@ svg[data-mirror-rtl]:dir(rtl) {
   /* These controls keep their drawn size; each expands its hit area with a pseudo-element. */
   [data-slot="checkbox"],
   [data-slot="radio-group-item"],
-  [data-slot="switch"] {
+  [data-slot="switch"],
+  [data-editor-switch] {
     min-width: 0;
     min-height: 0;
   }

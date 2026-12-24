@@ -103,6 +103,7 @@ Bootstrap and data-plane settings stay deployment-only because OpenPost needs th
 | `OPENPOST_OIDC_NATIVE_CALLBACK_URL` | No | `openpost://oidc/callback` | Universal or app link that receives an opaque, one-time native handoff code. It never receives an OpenPost JWT. |
 | `OPENPOST_STORAGE_DRIVER` | Required as `s3` in cloud mode | `local` | Media storage driver. Valid values: `local`, `s3`. |
 | `OPENPOST_MEDIA_PATH` | No | `./media` | Local directory for uploaded media. |
+| `OPENPOST_RECENT_PAGES_PATH` | No | empty | Persistent directory where OpenPost keeps the page code of versions that ran in the last seven days, about 50 MB per version. Pages opened before an update then keep working. When empty, those pages reload once after an update. |
 | `OPENPOST_MEDIA_URL` | No | `/media`, resolved against the public app URL | Public base URL for media files. Set an absolute URL only for a separate media origin or path. |
 | `OPENPOST_S3_ENDPOINT` | Required for R2 or non-AWS S3-compatible storage | empty | S3-compatible API endpoint. Native AWS S3 can leave this empty. |
 | `OPENPOST_S3_REGION` | Required for S3-compatible storage and cloud mode | empty | S3 region. R2 commonly uses `auto`. |

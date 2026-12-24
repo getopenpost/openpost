@@ -36,6 +36,7 @@ func registerSpaRoutesFromFS(
 	publicURL string,
 	managedEdition bool,
 	publicProfilesEnabled bool,
+	recentPages fs.FS,
 ) {
 	// Keep package tests independent of generated frontend output while still
 	// failing immediately when the application starts without frontend assets.
@@ -49,7 +50,7 @@ func registerSpaRoutesFromFS(
 		panic("openpost: frontend application route manifest is missing or invalid. " +
 			"Run the frontend build first: `bun run build -- frontend`: " + err.Error())
 	}
-	registerSpaRoutesWithProfileMetadataAndMatcher(e, webFS, db, publicURL, managedEdition, publicProfilesEnabled, routes)
+	registerSpaRoutesWithProfileMetadataAndMatcher(e, webFS, db, publicURL, managedEdition, publicProfilesEnabled, routes, recentPages)
 }
 
 const spaRouteManifestPath = "app-routes.json"
@@ -266,6 +267,7 @@ func registerSpaRoutesWithProfileMetadataAndMatcher(
 	managedEdition bool,
 	publicProfilesEnabled bool,
 	routes spaRouteMatcher,
+	recentPages fs.FS,
 ) {
 	writeHTML := func(c echo.Context, data []byte, status int, indexable bool) error {
 		return writeHTMLStatusResponse(c, data, managedEdition, status, indexable)
@@ -292,6 +294,7 @@ func registerSpaRoutesWithProfileMetadataAndMatcher(
 		publicURL:      publicURL,
 		managedEdition: managedEdition,
 		routes:         routes,
+		recentPages:    recentPages,
 	}
 	e.Match([]string{http.MethodGet, http.MethodHead}, "/*", handler.serve)
 }
@@ -301,6 +304,8 @@ type spaRequestHandler struct {
 	publicURL      string
 	managedEdition bool
 	routes         spaRouteMatcher
+	// recentPages holds page code from earlier versions, nil when not kept.
+	recentPages fs.FS
 }
 
 func (h spaRequestHandler) serve(c echo.Context) error {
@@ -337,6 +342,11 @@ func (h spaRequestHandler) servePath(c echo.Context, reqPath, relPath string) er
 		return h.serveExistingPath(c, reqPath, relPath, info)
 	}
 	if os.IsNotExist(err) {
+		if h.recentPages != nil && isPageCode(relPath) {
+			if info, err := fs.Stat(h.recentPages, relPath); err == nil && !info.IsDir() {
+				return serveStaticAsset(c, h.recentPages, relPath, info)
+			}
+		}
 		return h.writeFallback(c, reqPath)
 	}
 	return echo.NewHTTPError(http.StatusInternalServerError, err.Error())

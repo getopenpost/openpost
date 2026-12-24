@@ -6563,7 +6563,6 @@
 	"video_editor_project_bundle_folder_required": "프로젝트를 가져오려면 프로젝트 폴더를 연결하세요.",
 	"compose_schedule_saved_slots": "저장한 시간",
 	"compose_schedule_empty_day": "이 날짜에 예약되거나 게시된 게시물이 없습니다.",
-	"video_editor_history_inspect": "버전 살펴보기",
 	"video_editor_history_track_changes": "트랙: {added}개 추가, {removed}개 삭제, {changed}개 변경",
 	"video_editor_history_sequence_changes": "시퀀스: {added}개 추가, {removed}개 삭제, {changed}개 변경",
 	"video_editor_history_settings_changed": "다른 프로젝트 또는 타임라인 설정이 변경됨",

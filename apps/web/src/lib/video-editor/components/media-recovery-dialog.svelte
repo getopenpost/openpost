@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { isAbortError, toUserMessage } from '#lib/errors.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { m } from '#lib/paraglide/messages.js';
@@ -252,7 +253,7 @@
 	}}
 >
 	<Dialog.Content
-		class="video-editor-theme max-h-[min(88dvh,46rem)] w-[calc(100%_-_1rem)] max-w-2xl overflow-y-auto border-border bg-popover text-popover-foreground sm:max-w-2xl"
+		class="video-editor-theme flex max-h-[min(88dvh,40rem)] w-[calc(100%_-_1rem)] max-w-2xl flex-col border-border bg-popover text-popover-foreground sm:max-w-2xl"
 		showCloseButton={busyId === null}
 	>
 		<Dialog.Header>
@@ -270,30 +271,23 @@
 		</Dialog.Header>
 
 		{#if error}
-			<p
-				class="mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-				role="alert"
-			>
-				{error}
-			</p>
+			<InlineNotice tone="error" message={error} />
 		{/if}
 
 		{#if replacementFor}
-			<div class="mt-4 space-y-3">
+			<div class="min-h-0 flex-1 space-y-3 overflow-y-auto">
 				<Button type="button" variant="ghost" size="sm" onclick={() => (replacementFor = null)}>
 					<ThemeIcon role="arrow-left" class="size-3.5" />
 					{m.common_back()}
 				</Button>
 				{#if replacementOptions.length === 0}
-					<p
-						class="rounded-md border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground"
-					>
+					<p class="py-6 text-center text-xs text-[var(--video-editor-muted)]">
 						{m.video_editor_media_recovery_no_replacements()}
 					</p>
 				{:else}
-					<ul class="space-y-1.5">
+					<ul class="divide-y divide-border border-y border-border">
 						{#each replacementOptions as media (media.id)}
-							<li class="flex items-center gap-3 rounded-md border border-border bg-muted p-2">
+							<li class="flex items-center gap-3 py-2">
 								<div class="min-w-0 flex-1">
 									<p class="truncate text-xs font-medium">{media.fileName}</p>
 									<p class="text-xs text-[var(--video-editor-muted)]">
@@ -313,7 +307,7 @@
 				{/if}
 			</div>
 		{:else}
-			<div class="mt-4 space-y-5">
+			<div class="min-h-0 flex-1 space-y-5 overflow-y-auto">
 				{#if mediaRecovery.sourceIssues.length > 0}
 					<section aria-labelledby="media-recovery-sources">
 						<div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -380,9 +374,9 @@
 									{/if}
 								</div>
 
-								<ul class="mt-3 max-h-56 space-y-1.5 overflow-y-auto pe-1">
+								<ul class="mt-3 divide-y divide-border border-t border-border">
 									{#each directoryPlan.entries as entry (entry.mediaId)}
-										<li class="rounded-md border border-border bg-muted p-2">
+										<li class="py-2">
 											<div class="flex items-start justify-between gap-3">
 												<div class="min-w-0">
 													<p class="truncate text-xs font-medium">{entry.fileName}</p>
@@ -421,11 +415,9 @@
 								</ul>
 							</div>
 						{/if}
-						<ul class="mt-2 space-y-1.5">
+						<ul class="mt-2 divide-y divide-border border-y border-border">
 							{#each mediaRecovery.sourceIssues as issue (issue.mediaId)}
-								<li
-									class="flex flex-col gap-2 rounded-md border border-border bg-muted p-2 sm:flex-row sm:items-center"
-								>
+								<li class="flex flex-col gap-2 py-2 sm:flex-row sm:items-center">
 									<div class="min-w-0 flex-1">
 										<p class="truncate text-xs font-medium">{issue.fileName}</p>
 										<p class="text-xs text-warning-foreground">{issueText(issue)}</p>
@@ -486,11 +478,9 @@
 								</Button>
 							{/if}
 						</div>
-						<ul class="mt-2 max-h-64 space-y-1.5 overflow-y-auto pe-1">
+						<ul class="mt-2 divide-y divide-border border-y border-border">
 							{#each mediaRecovery.orphanedClips as orphan (orphan.itemId)}
-								<li
-									class="flex flex-col gap-2 rounded-md border border-border bg-muted p-2 sm:flex-row sm:items-center"
-								>
+								<li class="flex flex-col gap-2 py-2 sm:flex-row sm:items-center">
 									<div class="min-w-0 flex-1">
 										<p class="truncate text-xs font-medium">{orphan.label}</p>
 										<p class="text-xs text-[var(--video-editor-muted)]">{orphan.itemType}</p>
@@ -534,7 +524,7 @@
 			</div>
 		{/if}
 
-		<Dialog.Footer class="mt-5">
+		<Dialog.Footer>
 			<Button
 				type="button"
 				variant="ghost"

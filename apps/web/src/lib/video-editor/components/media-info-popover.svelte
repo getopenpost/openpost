@@ -73,7 +73,7 @@
 		<div class="border-b border-border pb-2">
 			<p class="text-sm font-medium break-words">{media.fileName}</p>
 		</div>
-		<dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[11px]">
+		<dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
 			{#each rows as row (row.label)}
 				<dt class="text-[var(--video-editor-muted)]">{row.label}</dt>
 				<dd class="min-w-0 text-end font-medium break-words">{row.value}</dd>

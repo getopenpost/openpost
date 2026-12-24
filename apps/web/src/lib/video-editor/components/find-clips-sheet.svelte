@@ -164,7 +164,7 @@
 <Sheet.Root bind:open>
 	<Sheet.Content
 		side="right"
-		class="video-editor-theme w-full gap-0 border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] text-[var(--video-editor-text)] sm:max-w-md"
+		class="video-editor-theme w-full gap-0 border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] text-[var(--video-editor-text)] data-[side=right]:w-full data-[side=right]:sm:max-w-md"
 		data-density="editor"
 		data-find-clips
 	>

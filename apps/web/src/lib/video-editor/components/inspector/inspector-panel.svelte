@@ -289,7 +289,7 @@
 
 <div class="flex min-h-0 flex-1 flex-col {className}" style:contain="layout style" data-inspector>
 	<div
-		class="flex h-8 shrink-0 items-center gap-1 border-b border-[var(--video-editor-border)] ps-2 pe-1"
+		class="flex h-8 shrink-0 items-center gap-1 border-b border-[var(--video-editor-border)] ps-2 pe-1 [@media(pointer:coarse)]:h-11"
 	>
 		<div class="min-w-0 flex-1">
 			{#if primary && !hasTransition}

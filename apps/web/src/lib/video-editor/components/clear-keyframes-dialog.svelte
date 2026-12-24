@@ -81,7 +81,7 @@
 				<span>{m.video_editor_clear_keyframes_scope()}</span>
 				<AppSelect
 					id="clear-keyframes-scope"
-					class="h-[44px] w-full"
+					class="w-full"
 					value={scope}
 					options={scopeOptions}
 					ariaLabel={m.video_editor_clear_keyframes_scope()}
@@ -104,16 +104,10 @@
 		</div>
 
 		<Dialog.Footer class="mt-5">
-			<Button type="button" variant="outline" class="h-8 min-h-8" onclick={() => (open = false)}>
+			<Button type="button" variant="outline" onclick={() => (open = false)}>
 				{m.common_cancel()}
 			</Button>
-			<Button
-				type="button"
-				variant="default"
-				class="h-8 min-h-8"
-				disabled={selectedKeyframes === 0}
-				onclick={confirm}
-			>
+			<Button type="button" variant="default" disabled={selectedKeyframes === 0} onclick={confirm}>
 				{m.video_editor_clear_keyframes_confirm({ count: selectedKeyframes })}
 			</Button>
 		</Dialog.Footer>

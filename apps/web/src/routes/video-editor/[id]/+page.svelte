@@ -622,7 +622,7 @@
 								maximum={layout.timelinePanelMaximum}
 								defaultValue={layout.panelDefaults.timeline}
 								label={m.video_editor_resize_timeline()}
-								class="!top-0 [@media(pointer:coarse)]:!top-0"
+								class="!top-0 [@media(pointer:coarse)]:!top-0 [@media(pointer:coarse)]:!h-4 [@media(pointer:coarse)]:!w-24"
 								onresize={(value) => layout.resizeTimeline(value)}
 								oncommit={(value) => layout.persistTimeline(value)}
 							/>

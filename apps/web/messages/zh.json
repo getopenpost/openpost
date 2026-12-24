@@ -6563,7 +6563,6 @@
 	"video_editor_project_bundle_folder_required": "连接项目文件夹后即可导入项目。",
 	"compose_schedule_saved_slots": "已保存时间",
 	"compose_schedule_empty_day": "此日期没有已排期或已发布的帖子。",
-	"video_editor_history_inspect": "查看版本",
 	"video_editor_history_track_changes": "轨道：新增 {added}，删除 {removed}，修改 {changed}",
 	"video_editor_history_sequence_changes": "序列：新增 {added}，删除 {removed}，修改 {changed}",
 	"video_editor_history_settings_changed": "其他项目或时间轴设置已更改",

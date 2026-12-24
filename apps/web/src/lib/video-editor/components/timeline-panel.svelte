@@ -288,7 +288,10 @@
 	let timelineZoomAnimationFrame: number | null = null;
 	let hoverPreviewAnimationFrame: number | null = null;
 	let pendingHoverPreviewClientX: number | null = null;
-	const TRACK_HEADER_WIDTH = 168;
+	// Touch targets leave no room for a track name at 168px; tablets get a wider header.
+	const TRACK_HEADER_WIDTH = matchMedia('(pointer: coarse) and (min-width: 768px)').matches
+		? 200
+		: 168;
 	const audioSkimController = createTimelineAudioSkimController();
 	const tiles = new TimelineMediaTiles({
 		viewport: () => timelineViewport,

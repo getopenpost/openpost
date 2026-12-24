@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import SectionLoading from '#lib/components/section-loading.svelte';
+	import { formatRecordTime } from '#lib/relative-time.ts';
+	import { Badge } from '@openpost/ui/components/badge';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Input } from '@openpost/ui/components/input';
@@ -170,22 +174,23 @@
 
 	function revisionLabel(revision: CloudVideoProjectRevision<Project>): string {
 		return (
-			revision.checkpointNames[0] ??
+			revision.checkpointNames.join(', ') ||
 			m.video_editor_history_autosave({ revision: String(revision.revision) })
 		);
 	}
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="video-editor-theme max-h-[min(44rem,90dvh)] max-w-2xl overflow-y-auto">
+	<Dialog.Content class="video-editor-theme flex max-h-[min(38rem,90dvh)] flex-col sm:max-w-xl">
 		<Dialog.Header>
 			<Dialog.Title>{m.common_version_history()}</Dialog.Title>
 			<Dialog.Description>{m.video_editor_history_description()}</Dialog.Description>
 		</Dialog.Header>
 
-		<div class="space-y-5 py-2">
-			<div class="flex flex-col gap-2 sm:flex-row">
+		<div class="-mx-1 min-h-0 flex-1 space-y-5 overflow-y-auto px-1 py-2">
+			<div class="flex gap-2">
 				<Input
+					class="min-w-0 flex-1"
 					bind:value={checkpointName}
 					placeholder={m.video_editor_checkpoint_placeholder()}
 					aria-label={m.common_checkpoint_name()}
@@ -194,6 +199,7 @@
 					}}
 				/>
 				<Button
+					variant="outline"
 					disabled={working || !checkpointName.trim()}
 					onclick={() => void createCheckpoint()}
 				>
@@ -202,7 +208,7 @@
 			</div>
 
 			{#if error}
-				<p role="alert" class="text-sm text-destructive">{error}</p>
+				<InlineNotice tone="error" message={error} />
 			{/if}
 
 			{#if conflicts.length > 0}
@@ -241,7 +247,7 @@
 									/>{/if}
 							</details>
 							<p class="mt-1 text-xs text-muted-foreground">
-								{new Date(conflict.createdAt).toLocaleString()}
+								{formatRecordTime(conflict.createdAt)}
 							</p>
 							<div class="mt-3 flex flex-wrap gap-2">
 								<Button size="sm" onclick={() => void useConflict(conflict.id)} disabled={working}>
@@ -269,60 +275,67 @@
 				</section>
 			{/if}
 
-			<section class="space-y-2" aria-labelledby="video-project-history-heading">
-				<h3 id="video-project-history-heading" class="text-sm font-semibold">
-					{m.video_editor_saved_cloud()}
-				</h3>
-				{#if loading}
-					<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
-				{:else if revisions.length === 0}
+			<section aria-label={m.common_version_history()}>
+				{#if loading && revisions.length === 0}
+					<SectionLoading rows={4} height="h-14" />
+				{:else if revisions.length === 0 && !error}
 					<p class="text-sm text-muted-foreground">{m.video_editor_history_empty()}</p>
 				{:else}
-					<ul class="divide-y rounded-lg border">
-						{#each revisions as revision (revision.revision)}
-							<li class="space-y-3 p-3">
-								<div class="flex flex-wrap items-center justify-between gap-3">
-									<div class="min-w-0">
-										<p class="truncate text-sm font-medium">{revisionLabel(revision)}</p>
-										<p class="text-xs text-muted-foreground">
-											{new Date(revision.createdAt).toLocaleString()}
+					<ul class="divide-y divide-border border-y border-border">
+						{#each revisions as revision, index (revision.revision)}
+							<li class="py-2.5">
+								<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+									<div class="min-w-40 flex-1">
+										<p class="flex min-w-0 items-center gap-2 text-sm font-medium">
+											<span class="truncate" dir="auto">{revisionLabel(revision)}</span>
+											{#if index === 0}<Badge>{m.settings_current()}</Badge>{/if}
+										</p>
+										<p class="text-xs text-muted-foreground tabular-nums">
+											{formatRecordTime(revision.createdAt)}
 										</p>
 									</div>
 									<div class="flex flex-wrap justify-end gap-1">
-										<Button
-											size="sm"
-											variant="outline"
-											aria-expanded={inspectedRevision === revision.revision}
-											onclick={() =>
-												(inspectedRevision =
-													inspectedRevision === revision.revision ? null : revision.revision)}
-											>{m.video_editor_history_inspect()}</Button
-										>
 										{#each revision.checkpoints as checkpoint (checkpoint.id)}
 											<Button
 												size="sm"
 												variant="ghost"
+												aria-label={`${m.common_delete()} ${checkpoint.name}`}
 												disabled={working}
 												onclick={() => void deleteCheckpoint(checkpoint.id)}
 											>
 												{m.common_delete()}
-												{checkpoint.name}
+												{#if revision.checkpoints.length > 1}{checkpoint.name}{/if}
 											</Button>
 										{/each}
 										<Button
 											size="sm"
 											variant="ghost"
-											disabled={working || revision.revision === revisions[0]?.revision}
-											onclick={() => void restoreRevision(revision.revision)}
+											aria-expanded={inspectedRevision === revision.revision}
+											onclick={() =>
+												(inspectedRevision =
+													inspectedRevision === revision.revision ? null : revision.revision)}
+											>{m.common_details()}</Button
 										>
-											{m.common_restore()}
-										</Button>
+										{#if index > 0}
+											<Button
+												size="sm"
+												variant="outline"
+												disabled={working}
+												onclick={() => void restoreRevision(revision.revision)}
+											>
+												{m.common_restore()}
+											</Button>
+										{/if}
 									</div>
 								</div>
-								{#if inspectedRevision === revision.revision && revisions[0]}<CloudRevisionDetails
-										current={revisions[0].document}
-										document={revision.document}
-									/>{/if}
+								{#if inspectedRevision === revision.revision && revisions[0]}
+									<div class="mt-2">
+										<CloudRevisionDetails
+											current={revisions[0].document}
+											document={revision.document}
+										/>
+									</div>
+								{/if}
 							</li>
 						{/each}
 					</ul>

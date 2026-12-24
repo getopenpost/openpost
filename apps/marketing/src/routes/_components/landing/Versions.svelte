@@ -28,8 +28,8 @@
 		alt: 'Four green cups on a wooden shelf'
 	};
 	const text = (value: string) => [{ id: 'primary', text: value }];
-	/** `drop` staggers the row, in pixels. */
-	const versions: { channel: string; drop: number; model: PreviewModel }[] = [
+	/** `drop` staggers the row, in pixels. `spare` leaves the row when five posts would be too small. */
+	const versions: { channel: string; drop: number; spare?: boolean; model: PreviewModel }[] = [
 		{
 			channel: 'X',
 			drop: 26,
@@ -66,6 +66,7 @@
 		{
 			channel: 'Threads',
 			drop: 64,
+			spare: true,
 			model: createPreviewModel({
 				platform: 'threads',
 				identity,
@@ -117,12 +118,10 @@
 		const pinned = matchMedia(
 			'(min-width: 60rem) and (min-height: 42rem) and (prefers-reduced-motion: no-preference)'
 		);
-		/** When each plane leaves and lands, as a share of the pinned scroll. */
-		const flights = versions.map((_, index) => {
-			const leaves = 0.03 + index * 0.115;
-			return { leaves, lands: leaves + 0.31 };
-		});
-		let paths: Path[] = [];
+		/** How far the posts may hang below the picture. The stage leaves this much room under it. */
+		const overhang = 44;
+		/** The posts in the row, and when each plane leaves and lands as a share of the pinned scroll. */
+		let flights: { card: HTMLElement; path: Path; leaves: number; lands: number }[] = [];
 		let size = 40;
 		/** `enter` runs while the picture rises into place, `run` while it holds. */
 		let shown = { enter: 0, run: 0 };
@@ -135,7 +134,7 @@
 			sky.height = Math.round(sky.clientHeight * density);
 			size = Math.min(46, sky.clientWidth * 0.031);
 			// A short window gets the same row, only smaller.
-			const room = stage.clientHeight - row.offsetTop - 20;
+			const room = stage.clientHeight - row.offsetTop + overhang;
 			row.style.scale = Math.min(1, room / row.offsetHeight).toFixed(3);
 			const box = stage.getBoundingClientRect();
 			const place = (node: Element) => {
@@ -149,7 +148,9 @@
 			};
 			const start = place(source);
 			const from = { x: start.x + start.width / 2, y: start.y + start.height - 26 };
-			paths = cards.map((card, index) => {
+			const inRow = cards.filter((card) => card.offsetParent);
+			const gap = 0.46 / Math.max(1, inRow.length - 1);
+			flights = inRow.map((card, index) => {
 				// The list item keeps its place while the card inside it moves.
 				const slot = place(card.parentElement ?? card);
 				const to = {
@@ -159,17 +160,19 @@
 				const across = to.x - from.x;
 				// The middle plane has no distance to cover, so it swings out before it turns back.
 				const swing = Math.abs(across) < slot.width * 0.5 ? -slot.width * 0.95 : across * 0.62;
-				const side = index < versions.length / 2 ? -1 : 1;
-				return createPath(
+				const side = index < inRow.length / 2 ? -1 : 1;
+				const leaves = 0.03 + index * gap;
+				const path = createPath(
 					[
 						{ ...from, s: 0.5 },
-						{ x: from.x + swing * 0.55, y: from.y + 34, s: 0.72 },
+						{ x: from.x + swing * 0.55, y: from.y + 10, s: 0.72 },
 						{ x: from.x + swing * 1.02, y: from.y + 6, s: 0.88 },
 						{ x: to.x + side * slot.width * 0.16, y: to.y - 92, s: 1 },
 						{ ...to, s: 1.15 }
 					],
 					900
 				);
+				return { card, path, leaves, lands: leaves + 0.31 };
 			});
 		};
 
@@ -185,10 +188,7 @@
 			const density = sky.width / Math.max(1, sky.clientWidth);
 			context.setTransform(density, 0, 0, density, 0, 0);
 			context.clearRect(0, 0, sky.clientWidth, sky.clientHeight);
-			flights.forEach(({ leaves, lands }, index) => {
-				const path = paths[index];
-				const card = cards[index];
-				if (!path || !card) return;
+			flights.forEach(({ card, path, leaves, lands }, index) => {
 				const t = span(run, leaves, lands);
 				if (t > 0) drawTrail(context, path, { from: 0.04, to: t, fade: false }, '#fffaf0');
 				// The plane opens out as it lands, and the post takes its place.
@@ -294,9 +294,9 @@
 				<img src={cup.src} alt="" width="480" height="320" loading="lazy" />
 			</div>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<ul bind:this={row} tabindex="0" aria-label="The same update on five networks">
+			<ul bind:this={row} tabindex="0" aria-label="The same update on each network">
 				{#each versions as version, index (version.channel)}
-					<li style:--drop="{version.drop}px">
+					<li class:spare={version.spare} style:--drop="{version.drop}px">
 						<span class="sr-only">{version.channel}</span>
 						<div class="card" bind:this={cards[index]} inert data-agent-exclude>
 							<SocialPreview model={version.model} compact scheme="light" />
@@ -446,12 +446,13 @@
 		}
 		ul {
 			position: absolute;
-			top: 33%;
+			top: 31%;
 			left: 50%;
 			display: grid;
-			grid-template-columns: repeat(5, minmax(0, 1fr));
-			gap: clamp(0.75rem, 1.4vw, 1.25rem);
-			width: min(100% - 4rem, 82rem);
+			grid-auto-columns: minmax(0, 1fr);
+			grid-auto-flow: column;
+			gap: clamp(0.75rem, 1.1vw, 1.25rem);
+			width: min(100% - 2rem, 95rem);
 			margin: 0;
 			padding: 0;
 			overflow: visible;
@@ -462,6 +463,12 @@
 			margin-top: var(--drop);
 		}
 	}
+	/* Four readable posts beat five tiny ones. */
+	@media (min-width: 60rem) and (max-width: 79.99rem) {
+		.spare {
+			display: none;
+		}
+	}
 	/* Keep these conditions in step with `pinned` in the script. */
 	@media (min-width: 60rem) and (min-height: 42rem) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
 		.track {
@@ -470,7 +477,7 @@
 		.stage {
 			position: sticky;
 			top: 4.75rem;
-			height: calc(100svh - 5.5rem);
+			height: calc(100svh - 8.25rem);
 		}
 		.card {
 			will-change: transform;

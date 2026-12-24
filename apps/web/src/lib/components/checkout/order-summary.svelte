@@ -17,7 +17,7 @@
 	const firstPayment = $derived(formatDate(trialEndsAt));
 </script>
 
-<div data-testid="order-summary">
+<div data-testid="order-summary" data-replay-words>
 	<dl class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 text-sm">
 		<dt class="text-base font-semibold">{m.checkout_due_today()}</dt>
 		<dd class="text-end text-base font-semibold tabular-nums">

@@ -63,7 +63,21 @@ The shared browser client has four states:
 
 The preference is separate from mandatory policy acknowledgement and can be changed from **Analytics choices** in each browser surface. The Hosted service shares that choice through a first-party `openpost_analytics` cookie scoped to `.openpo.st`. Self-hosted deployments use a host-only cookie. Changing from an initialized mode clears the current origin's PostHog state and reloads; another sibling origin clears its own local state when it next loads.
 
-Browser autocapture, session replay, surveys, console capture, network timing and bodies, heatmaps, dead-click capture, and automatic browser exception capture are disabled. OpenPost records manual page views and matching page leaves. It records CLS, FCP, INP, and LCP without element attribution. Persistent marketing and documentation events remain anonymous until a user signs into the app. A visitor who opens the app without an account keeps the same anonymous identity, so the first visit and the sign-up belong to one person. Cookieless events always remain personless.
+### Page recordings
+
+On the Hosted service, someone who accepts analytics cookies also has a few pages recorded with PostHog session replay: `/pricing` on the public site, and `/register`, `/verify-email`, `/legal-acceptance`, `/onboarding` and `/checkout` in the app. The list lives in `packages/telemetry/src/replay.ts`. Recording stops on every other page, in cookieless and off modes, and on self-hosted servers.
+
+The `openpost_analytics` cookie stores the version of the wording someone agreed to. `v1` choices were made when nothing was recorded, so they keep analytics running and never start a recording.
+
+Masking happens in the browser, before anything is sent:
+
+- Typed text is hidden everywhere. Frames, which include Paddle's payment form, are left out.
+- In the app, all text, labels and uploaded pictures are hidden by default. Add `data-replay-words` only to an element whose words are all OpenPost's own, such as the plan picker. Never add it around a name, an email address or anything a person wrote.
+- Addresses lose their query and fragment.
+
+The recorder is bundled with the app and loads only when a recording starts. The PostHog project must allow recording, keep recordings for 30 days, and leave console, network and canvas capture off.
+
+Browser autocapture, surveys, console capture, network timing and bodies, heatmaps, dead-click capture, and automatic browser exception capture are disabled. OpenPost records manual page views and matching page leaves. It records CLS, FCP, INP, and LCP without element attribution. Persistent marketing and documentation events remain anonymous until a user signs into the app. A visitor who opens the app without an account keeps the same anonymous identity, so the first visit and the sign-up belong to one person. Cookieless events always remain personless.
 
 Backend product and service telemetry is a separate observation boundary. It records authoritative outcomes with opaque identifiers and keeps Go SDK GeoIP disabled. Browser analytics choices do not suppress these backend events, and cookieless browser requests do not send correlation headers that could join them to service outcomes.
 
@@ -77,7 +91,7 @@ Before enabling telemetry, configure the PostHog project to:
 - derive approved country and bot properties for persistent browser events, then discard raw client IP;
 - remove city, region, latitude, longitude, postal code, and accuracy-radius properties after enrichment;
 - retain events for no more than 12 months;
-- keep broad autocapture, automatic browser exception capture, replay, heatmaps, surveys, dead clicks, console capture, and network payload capture disabled;
+- keep broad autocapture, automatic browser exception capture, heatmaps, surveys, dead clicks, console capture, and network payload capture disabled;
 - enable Web Vitals for CLS, FCP, INP, and LCP while leaving network timing and element attribution disabled;
 - use the EU Cloud project when operating the official Hosted service.
 

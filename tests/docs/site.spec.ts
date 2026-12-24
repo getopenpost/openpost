@@ -29,7 +29,7 @@ test.describe("cookie choices", () => {
     await expect(banner).toBeHidden();
     expect(
       (await context.cookies()).find((cookie) => cookie.name === "openpost_analytics")?.value,
-    ).toBe("v1%3Acookieless");
+    ).toBe("v2%3Acookieless");
     const preferences = page.getByRole("button", { name: "Cookie preferences" });
     await preferences.click();
     await banner.getByRole("button", { name: "Close", exact: true }).click();
@@ -47,7 +47,7 @@ test.describe("cookie choices", () => {
     await banner.getByRole("button", { name: "Accept", exact: true }).click();
     expect(
       (await context.cookies()).find((cookie) => cookie.name === "openpost_analytics")?.value,
-    ).toBe("v1%3Apersistent");
+    ).toBe("v2%3Apersistent");
     await page.reload();
     await expect(banner).toBeHidden();
   });

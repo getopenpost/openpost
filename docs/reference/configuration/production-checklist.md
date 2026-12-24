@@ -58,7 +58,7 @@ changes live in [Developer Docs](../../development/index.md).
 - [ ] Confirm team invitations are blocked once active members plus pending invites reach the plan limit.
 - [ ] Configure one EU PostHog production project for the app, backend, marketing site, and documentation; use separate staging and development projects.
 - [ ] Enable stateful cookieless server hashing; keep raw-IP discard on after approved persistent-event country and bot enrichment; remove city, region, coordinates, postal code, and accuracy-radius properties; set event retention to no more than 12 months.
-- [ ] Keep broad autocapture, session replay, heatmaps, surveys, dead clicks, console capture, network timing and bodies, and automatic browser exception capture disabled; enable only CLS, FCP, INP, and LCP Web Vitals.
+- [ ] Allow session replay with 30-day retention for the masked pricing, sign-up and checkout pages. Keep broad autocapture, heatmaps, surveys, dead clicks, console capture, network timing and bodies, and automatic browser exception capture disabled; enable only CLS, FCP, INP, and LCP Web Vitals.
 - [ ] Set the PostHog project token and server, browser, and UI hosts; keep the personal API key only in CI source-map upload secrets.
 - [ ] Verify `GET /api/v1/telemetry/config` exposes only the browser-safe project token and ingestion configuration.
 - [ ] Verify undecided and fully off browsers send no optional events; persistent events keep cross-subdomain identity and country without raw IP; cookieless events stay personless with no geography or browser correlation headers.

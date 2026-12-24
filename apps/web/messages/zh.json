@@ -1503,8 +1503,6 @@
 	"common_plan": "套餐",
 	"workspace_setup_composition": "撰写帖子",
 	"workspace_setup_publication": "发布帖子",
-	"workspace_activation_heading": "工作区已激活",
-	"workspace_activation_description": "你的第一篇帖子已可跟踪。",
 	"compose_writing_prompt": "写作提示",
 	"compose_post_settings": "帖子设置",
 	"compose_ai_idea_placeholder": "一次发布、经验、动态、观点，或任何值得分享的内容…",

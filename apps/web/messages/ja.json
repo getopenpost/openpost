@@ -1503,8 +1503,6 @@
 	"common_plan": "プラン",
 	"workspace_setup_composition": "投稿を書く",
 	"workspace_setup_publication": "投稿を公開",
-	"workspace_activation_heading": "ワークスペースを有効化しました",
-	"workspace_activation_description": "最初の投稿を追跡する準備ができました。",
 	"compose_writing_prompt": "執筆プロンプト",
 	"compose_post_settings": "投稿設定",
 	"compose_ai_idea_placeholder": "発表、学び、近況、意見など、共有する価値のある内容…",

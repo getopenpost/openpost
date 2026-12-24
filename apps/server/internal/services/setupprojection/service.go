@@ -94,6 +94,13 @@ func (s *Service) loadState(ctx context.Context, input Input) (state, error) {
 	if result.publicationComplete {
 		result.compositionComplete = true
 	}
+	if !result.compositionComplete {
+		// Posts can also arrive without the composer, such as the ones setup writes from a website.
+		result.compositionComplete, err = s.exists(ctx, (*models.Publication)(nil), "workspace_id = ?", input.WorkspaceID)
+		if err != nil {
+			return state{}, err
+		}
+	}
 	return result, nil
 }
 

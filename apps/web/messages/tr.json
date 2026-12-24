@@ -1503,8 +1503,6 @@
 	"common_plan": "Plan",
 	"workspace_setup_composition": "Bir şeyler yaz",
 	"workspace_setup_publication": "Gönderini yayınla",
-	"workspace_activation_heading": "Çalışma alanı etkinleştirildi",
-	"workspace_activation_description": "İlk gönderin takip edilmeye hazır.",
 	"compose_writing_prompt": "Yazma önerisi",
 	"compose_post_settings": "Gönderi ayarları",
 	"compose_ai_idea_placeholder": "Bir lansman, ders, güncelleme, görüş veya paylaşmaya değer başka bir şey…",

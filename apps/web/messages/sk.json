@@ -832,8 +832,6 @@
 	"common_plan": "Program",
 	"workspace_setup_composition": "Napíšte príspevok",
 	"workspace_setup_publication": "Zverejnite príspevok",
-	"workspace_activation_heading": "Pracovný priestor je aktívny",
-	"workspace_activation_description": "Svoj prvý príspevok už môžete sledovať.",
 	"compose_writing_prompt": "Pokyny na písanie",
 	"compose_post_settings": "Nastavenia príspevku",
 	"compose_ai_idea_placeholder": "Uvedenie novinky, ponaučenie, aktualita, názor alebo čokoľvek, o čo sa chcete podeliť…",

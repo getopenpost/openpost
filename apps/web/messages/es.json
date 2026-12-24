@@ -1503,8 +1503,6 @@
 	"common_plan": "Plan",
 	"workspace_setup_composition": "Escribe algo",
 	"workspace_setup_publication": "Publica tu post",
-	"workspace_activation_heading": "Espacio de trabajo activado",
-	"workspace_activation_description": "Tu primera publicación está lista para hacer seguimiento.",
 	"compose_writing_prompt": "Indicación de escritura",
 	"compose_post_settings": "Ajustes de la publicación",
 	"compose_ai_idea_placeholder": "Un lanzamiento, una lección, una novedad, una opinión o cualquier otra cosa que merezca la pena compartir…",

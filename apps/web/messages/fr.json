@@ -1503,8 +1503,6 @@
 	"common_plan": "Formule",
 	"workspace_setup_composition": "Rédiger un post",
 	"workspace_setup_publication": "Publier le post",
-	"workspace_activation_heading": "Espace de travail activé",
-	"workspace_activation_description": "Votre premier post est prêt à suivre.",
 	"compose_writing_prompt": "Sujet d’écriture",
 	"compose_post_settings": "Réglages du post",
 	"compose_ai_idea_placeholder": "Un lancement, une leçon, une nouveauté, une opinion ou tout ce qui mérite d’être partagé…",

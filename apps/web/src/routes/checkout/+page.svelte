@@ -213,7 +213,7 @@
 		const gated = Boolean(workspace?.plan_required);
 		await refreshAccess();
 		if (stopped) return;
-		await goto(resolveAppPath(returnPath || (gated ? '/' : '/settings?tab=plan')), {
+		await goto(resolveAppPath(returnPath || (gated ? '/today' : '/settings?tab=plan')), {
 			replace: true
 		});
 	}

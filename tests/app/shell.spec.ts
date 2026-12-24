@@ -440,7 +440,11 @@ test.describe("workspace switcher", () => {
       await route.fulfill({ status: 502, json: { detail: "Gateway timeout" } });
     });
     await dialog.getByRole("button", { name: "Create workspace" }).click();
-    await expect(dialog.getByText("Gateway timeout")).toBeVisible();
+    await expect(
+      dialog.getByText(
+        "Could not create the workspace. The server had a problem. Try again in a moment.",
+      ),
+    ).toBeVisible();
     const createResponse = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === "/api/v1/workspaces" && response.request().method() === "POST";

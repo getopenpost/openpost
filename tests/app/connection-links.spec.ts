@@ -92,13 +92,13 @@ test("a guest reviews the exact accounts in the original tab before granting acc
   }
   await review();
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByText(/No accounts were shared/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No accounts were shared" })).toBeVisible();
   await page.goto("/connect?zernio_state=" + state);
   await expect(page.getByText(/no longer available/)).toBeVisible();
   await review();
   expect(confirmations).toBe(0);
   await page.getByRole("button", { name: "Share access" }).click();
-  await expect(page.getByText(/Connection complete/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Connection complete/ })).toBeVisible();
   expect(confirmations).toBe(1);
   expect(urls.join(" ")).not.toContain(token);
   await page.goto("/connect?zernio_state=" + state);

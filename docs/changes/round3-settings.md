@@ -9,3 +9,4 @@
 - Deleting an account without a password or passkey explains what to set up first.
 - Theme revisions show readable dates.
 - Post history and the "changed elsewhere" notice name what changed in plain words, such as text, media and schedule.
+- Error messages no longer say "Try again" twice, and creating a workspace no longer blames the name when the server had a problem.

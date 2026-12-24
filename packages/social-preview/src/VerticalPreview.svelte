@@ -521,6 +521,13 @@
       border-radius: 0.45rem;
     }
   }
+
+  /* In a small player the action rail reaches the heading, so its avatar gives way. */
+  @container (max-width: 16rem) {
+    .platform-tiktok .action-stack > :global(:first-child) {
+      display: none;
+    }
+  }
   .vertical-media img,
   .vertical-media :global(video) {
     object-fit: contain;

@@ -297,6 +297,8 @@ function swallowNextClick(): void {
 		{ capture: true, signal }
 	);
 	const release = () => setTimeout(() => stop.abort(), 50);
+	// A new press is a click of its own.
+	window.addEventListener('pointerdown', () => stop.abort(), { capture: true, signal });
 	window.addEventListener('pointerup', release, { signal });
 	window.addEventListener('pointercancel', release, { signal });
 }

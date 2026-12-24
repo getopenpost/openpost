@@ -1,11 +1,13 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import { z } from 'zod';
 	import ColorPicker from '@openpost/ui/components/color-picker';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import Disclosure from '#lib/components/disclosure.svelte';
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const embedFieldSchema = z.strictObject({
@@ -58,6 +60,8 @@
 	}
 
 	function save(next: Embed): void {
+		// Clearing the last field empties the value; the form stays until it is removed.
+		editing = true;
 		const clean: Embed = {};
 		for (const key of ['title', 'description', 'url', 'timestamp'] as const) {
 			if (next[key]?.trim()) clean[key] = next[key];
@@ -78,6 +82,11 @@
 		onChange(Object.keys(clean).length ? JSON.stringify(clean) : '');
 	}
 
+	async function focus(target: string): Promise<void> {
+		await tick();
+		document.getElementById(`${id}-${target}`)?.focus();
+	}
+
 	function updateField(index: number, patch: Partial<EmbedField>): void {
 		if (!parsed) return;
 		const fields = [...(parsed.fields ?? [])];
@@ -88,7 +97,17 @@
 
 <div {id} class="mt-2 space-y-3">
 	{#if !active}
-		<Button type="button" variant="outline" class="min-h-11" onclick={() => (editing = true)}>
+		<Button
+			id="{id}-add"
+			type="button"
+			variant="outline"
+			size="sm"
+			onclick={() => {
+				editing = true;
+				void focus('title');
+			}}
+		>
+			<ThemeIcon role="add" class="size-4" />
 			{m.compose_embed_add()}
 		</Button>
 	{:else if !parsed}
@@ -102,249 +121,270 @@
 			oninput={(event) => onChange(event.currentTarget.value)}
 		/>
 	{:else}
-		<div class="grid gap-3 sm:grid-cols-2">
-			<div>
-				<label class="text-xs font-medium" for={`${id}-title`}>{m.workflows_sample_title()}</label>
-				<Input
-					id={`${id}-title`}
-					class="mt-1 h-11"
-					maxlength={256}
-					value={parsed.title ?? ''}
-					oninput={(event) => save({ ...parsed, title: event.currentTarget.value })}
-				/>
-			</div>
-			<div class="sm:col-span-2">
-				<label class="text-xs font-medium" for={`${id}-description`}>{m.common_description()}</label
-				>
-				<Textarea
-					id={`${id}-description`}
-					class="mt-1 min-h-24"
-					maxlength={4096}
-					value={parsed.description ?? ''}
-					oninput={(event) => save({ ...parsed, description: event.currentTarget.value })}
-				/>
-			</div>
-		</div>
-		<Disclosure summary={m.compose_embed_more()} boxed class="rounded-md" summaryClass="px-3 py-2">
-			<div class="grid gap-3 px-3 pt-3 pb-3 sm:grid-cols-2">
+		<div class="grid gap-3 rounded-md border p-3">
+			<div class="grid gap-3 sm:grid-cols-2">
 				<div class="sm:col-span-2">
-					<label class="text-xs font-medium" for={`${id}-url`}>{m.compose_link_url()}</label>
-					<Input
-						id={`${id}-url`}
-						type="url"
-						class="mt-1 h-11"
-						value={parsed.url ?? ''}
-						oninput={(event) => save({ ...parsed, url: event.currentTarget.value })}
-					/>
-				</div>
-				<div>
-					<ColorPicker
-						id={`${id}-color`}
-						label={m.compose_embed_color()}
-						value={parsed.color === undefined
-							? '#000000'
-							: `#${parsed.color.toString(16).padStart(6, '0')}`}
-						onChange={(color) => save({ ...parsed, color: Number.parseInt(color.slice(1), 16) })}
-					/>
-					{#if parsed.color !== undefined}<Button
-							type="button"
-							variant="ghost"
-							size="sm"
-							onclick={() => save({ ...parsed, color: undefined })}
-							>{m.compose_embed_clear_color()}</Button
-						>{/if}
-				</div>
-				<div>
-					<label class="text-xs font-medium" for={`${id}-timestamp`}
-						>{m.compose_embed_timestamp()}</label
+					<label class="text-sm font-medium" for={`${id}-title`}>{m.workflows_sample_title()}</label
 					>
 					<Input
-						id={`${id}-timestamp`}
-						type="datetime-local"
-						class="mt-1 h-11"
-						value={localTimestamp(parsed.timestamp)}
-						oninput={(event) =>
-							save({
-								...parsed,
-								timestamp: event.currentTarget.value
-									? new Date(event.currentTarget.value).toISOString()
-									: ''
-							})}
-					/>
-				</div>
-				<div>
-					<label class="text-xs font-medium" for={`${id}-image`}
-						>{m.compose_embed_image_url()}</label
-					>
-					<Input
-						id={`${id}-image`}
-						type="url"
-						class="mt-1 h-11"
-						value={parsed.image?.url ?? ''}
-						oninput={(event) => save({ ...parsed, image: { url: event.currentTarget.value } })}
-					/>
-				</div>
-				<div>
-					<label class="text-xs font-medium" for={`${id}-thumbnail`}
-						>{m.compose_embed_thumbnail_url()}</label
-					>
-					<Input
-						id={`${id}-thumbnail`}
-						type="url"
-						class="mt-1 h-11"
-						value={parsed.thumbnail?.url ?? ''}
-						oninput={(event) => save({ ...parsed, thumbnail: { url: event.currentTarget.value } })}
-					/>
-				</div>
-				<div>
-					<label class="text-xs font-medium" for={`${id}-author`}
-						>{m.compose_embed_author_name()}</label
-					>
-					<Input
-						id={`${id}-author`}
-						class="mt-1 h-11"
+						id={`${id}-title`}
+						class="mt-1.5"
 						maxlength={256}
-						value={parsed.author?.name ?? ''}
-						oninput={(event) =>
-							save({ ...parsed, author: { ...parsed.author, name: event.currentTarget.value } })}
+						value={parsed.title ?? ''}
+						oninput={(event) => save({ ...parsed, title: event.currentTarget.value })}
 					/>
 				</div>
-				<div>
-					<label class="text-xs font-medium" for={`${id}-author-url`}
-						>{m.compose_embed_author_url()}</label
+				<div class="sm:col-span-2">
+					<label class="text-sm font-medium" for={`${id}-description`}
+						>{m.common_description()}</label
 					>
-					<Input
-						id={`${id}-author-url`}
-						type="url"
-						class="mt-1 h-11"
-						value={parsed.author?.url ?? ''}
-						oninput={(event) =>
-							save({
-								...parsed,
-								author: {
-									name: parsed.author?.name ?? '',
-									...parsed.author,
-									url: event.currentTarget.value
-								}
-							})}
-					/>
-				</div>
-				<div>
-					<label class="text-xs font-medium" for={`${id}-author-icon`}
-						>{m.compose_embed_author_icon_url()}</label
-					>
-					<Input
-						id={`${id}-author-icon`}
-						type="url"
-						class="mt-1 h-11"
-						value={parsed.author?.icon_url ?? ''}
-						oninput={(event) =>
-							save({
-								...parsed,
-								author: {
-									name: parsed.author?.name ?? '',
-									...parsed.author,
-									icon_url: event.currentTarget.value
-								}
-							})}
-					/>
-				</div>
-				<div>
-					<label class="text-xs font-medium" for={`${id}-footer`}>{m.common_footer()}</label>
-					<Input
-						id={`${id}-footer`}
-						class="mt-1 h-11"
-						maxlength={2048}
-						value={parsed.footer?.text ?? ''}
-						oninput={(event) =>
-							save({ ...parsed, footer: { ...parsed.footer, text: event.currentTarget.value } })}
-					/>
-				</div>
-				<div>
-					<label class="text-xs font-medium" for={`${id}-footer-icon`}
-						>{m.compose_embed_footer_icon_url()}</label
-					>
-					<Input
-						id={`${id}-footer-icon`}
-						type="url"
-						class="mt-1 h-11"
-						value={parsed.footer?.icon_url ?? ''}
-						oninput={(event) =>
-							save({
-								...parsed,
-								footer: {
-									text: parsed.footer?.text ?? '',
-									...parsed.footer,
-									icon_url: event.currentTarget.value
-								}
-							})}
+					<Textarea
+						id={`${id}-description`}
+						class="mt-1.5 min-h-20"
+						maxlength={4096}
+						value={parsed.description ?? ''}
+						oninput={(event) => save({ ...parsed, description: event.currentTarget.value })}
 					/>
 				</div>
 			</div>
-			<div class="space-y-3 pt-3">
-				{#each parsed.fields ?? [] as field, index (index)}
-					<fieldset class="grid gap-3 rounded-md border p-3 sm:grid-cols-2">
-						<legend class="px-1 text-xs font-medium"
-							>{m.compose_embed_field({ number: String(index + 1) })}</legend
+			<Disclosure summary={m.compose_embed_more()} class="-my-1">
+				<div class="grid gap-3 sm:grid-cols-2">
+					<div class="sm:col-span-2">
+						<label class="text-sm font-medium" for={`${id}-url`}>{m.compose_link_url()}</label>
+						<Input
+							id={`${id}-url`}
+							type="url"
+							dir="ltr"
+							class="mt-1.5"
+							value={parsed.url ?? ''}
+							oninput={(event) => save({ ...parsed, url: event.currentTarget.value })}
+						/>
+					</div>
+					<div>
+						<p class="mb-1.5 text-sm font-medium">{m.compose_embed_color()}</p>
+						<ColorPicker
+							id={`${id}-color`}
+							label={m.compose_embed_color()}
+							value={parsed.color === undefined
+								? '#000000'
+								: `#${parsed.color.toString(16).padStart(6, '0')}`}
+							onChange={(color) => save({ ...parsed, color: Number.parseInt(color.slice(1), 16) })}
+						/>
+						{#if parsed.color !== undefined}<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								onclick={() => save({ ...parsed, color: undefined })}
+								>{m.compose_embed_clear_color()}</Button
+							>{/if}
+					</div>
+					<div>
+						<label class="text-sm font-medium" for={`${id}-timestamp`}
+							>{m.compose_embed_timestamp()}</label
 						>
-						<div>
-							<label class="text-xs font-medium" for={`${id}-field-name-${index}`}
-								>{m.media_sort_name()}</label
-							><Input
-								id={`${id}-field-name-${index}`}
-								class="mt-1 h-11"
-								maxlength={256}
-								value={field.name}
-								oninput={(event) => updateField(index, { name: event.currentTarget.value })}
-							/>
-						</div>
-						<div>
-							<label class="text-xs font-medium" for={`${id}-field-value-${index}`}
-								>{m.common_value()}</label
-							><Input
-								id={`${id}-field-value-${index}`}
-								class="mt-1 h-11"
-								maxlength={1024}
-								value={field.value}
-								oninput={(event) => updateField(index, { value: event.currentTarget.value })}
-							/>
-						</div>
-						<label class="flex min-h-11 items-center gap-2 text-xs"
-							><Checkbox
-								checked={Boolean(field.inline)}
-								onCheckedChange={(checked) => updateField(index, { inline: checked })}
-							/>{m.compose_embed_inline()}</label
-						>
-						<Button
-							type="button"
-							variant="ghost"
-							size="sm"
-							class="justify-self-start"
-							onclick={() =>
+						<Input
+							id={`${id}-timestamp`}
+							type="datetime-local"
+							class="mt-1.5"
+							value={localTimestamp(parsed.timestamp)}
+							oninput={(event) =>
 								save({
 									...parsed,
-									fields: parsed.fields?.filter((_, fieldIndex) => fieldIndex !== index)
-								})}>{m.compose_embed_remove_field()}</Button
+									timestamp: event.currentTarget.value
+										? new Date(event.currentTarget.value).toISOString()
+										: ''
+								})}
+						/>
+					</div>
+					<div>
+						<label class="text-sm font-medium" for={`${id}-image`}
+							>{m.compose_embed_image_url()}</label
 						>
-					</fieldset>
-				{/each}
-				{#if (parsed.fields?.length ?? 0) < 25}<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onclick={() =>
-							save({ ...parsed, fields: [...(parsed.fields ?? []), { name: '', value: '' }] })}
-						>{m.compose_embed_add_field()}</Button
-					>{/if}
-			</div>
-		</Disclosure>
+						<Input
+							id={`${id}-image`}
+							type="url"
+							dir="ltr"
+							class="mt-1.5"
+							value={parsed.image?.url ?? ''}
+							oninput={(event) => save({ ...parsed, image: { url: event.currentTarget.value } })}
+						/>
+					</div>
+					<div>
+						<label class="text-sm font-medium" for={`${id}-thumbnail`}
+							>{m.compose_embed_thumbnail_url()}</label
+						>
+						<Input
+							id={`${id}-thumbnail`}
+							type="url"
+							dir="ltr"
+							class="mt-1.5"
+							value={parsed.thumbnail?.url ?? ''}
+							oninput={(event) =>
+								save({ ...parsed, thumbnail: { url: event.currentTarget.value } })}
+						/>
+					</div>
+					<div>
+						<label class="text-sm font-medium" for={`${id}-author`}
+							>{m.compose_embed_author_name()}</label
+						>
+						<Input
+							id={`${id}-author`}
+							class="mt-1.5"
+							maxlength={256}
+							value={parsed.author?.name ?? ''}
+							oninput={(event) =>
+								save({ ...parsed, author: { ...parsed.author, name: event.currentTarget.value } })}
+						/>
+					</div>
+					<div>
+						<label class="text-sm font-medium" for={`${id}-author-url`}
+							>{m.compose_embed_author_url()}</label
+						>
+						<Input
+							id={`${id}-author-url`}
+							type="url"
+							dir="ltr"
+							class="mt-1.5"
+							value={parsed.author?.url ?? ''}
+							oninput={(event) =>
+								save({
+									...parsed,
+									author: {
+										name: parsed.author?.name ?? '',
+										...parsed.author,
+										url: event.currentTarget.value
+									}
+								})}
+						/>
+					</div>
+					<div>
+						<label class="text-sm font-medium" for={`${id}-author-icon`}
+							>{m.compose_embed_author_icon_url()}</label
+						>
+						<Input
+							id={`${id}-author-icon`}
+							type="url"
+							dir="ltr"
+							class="mt-1.5"
+							value={parsed.author?.icon_url ?? ''}
+							oninput={(event) =>
+								save({
+									...parsed,
+									author: {
+										name: parsed.author?.name ?? '',
+										...parsed.author,
+										icon_url: event.currentTarget.value
+									}
+								})}
+						/>
+					</div>
+					<div>
+						<label class="text-sm font-medium" for={`${id}-footer`}>{m.common_footer()}</label>
+						<Input
+							id={`${id}-footer`}
+							class="mt-1.5"
+							maxlength={2048}
+							value={parsed.footer?.text ?? ''}
+							oninput={(event) =>
+								save({ ...parsed, footer: { ...parsed.footer, text: event.currentTarget.value } })}
+						/>
+					</div>
+					<div>
+						<label class="text-sm font-medium" for={`${id}-footer-icon`}
+							>{m.compose_embed_footer_icon_url()}</label
+						>
+						<Input
+							id={`${id}-footer-icon`}
+							type="url"
+							dir="ltr"
+							class="mt-1.5"
+							value={parsed.footer?.icon_url ?? ''}
+							oninput={(event) =>
+								save({
+									...parsed,
+									footer: {
+										text: parsed.footer?.text ?? '',
+										...parsed.footer,
+										icon_url: event.currentTarget.value
+									}
+								})}
+						/>
+					</div>
+				</div>
+				<div class="space-y-3 pt-3">
+					{#each parsed.fields ?? [] as field, index (index)}
+						<fieldset class="grid gap-3 rounded-md border p-3 sm:grid-cols-2">
+							<legend class="px-1 text-sm font-medium"
+								>{m.compose_embed_field({ number: String(index + 1) })}</legend
+							>
+							<div>
+								<label class="text-sm font-medium" for={`${id}-field-name-${index}`}
+									>{m.media_sort_name()}</label
+								><Input
+									id={`${id}-field-name-${index}`}
+									class="mt-1.5"
+									maxlength={256}
+									value={field.name}
+									oninput={(event) => updateField(index, { name: event.currentTarget.value })}
+								/>
+							</div>
+							<div>
+								<label class="text-sm font-medium" for={`${id}-field-value-${index}`}
+									>{m.common_value()}</label
+								><Input
+									id={`${id}-field-value-${index}`}
+									class="mt-1.5"
+									maxlength={1024}
+									value={field.value}
+									oninput={(event) => updateField(index, { value: event.currentTarget.value })}
+								/>
+							</div>
+							<SettingSwitch
+								id={`${id}-field-inline-${index}`}
+								label={m.compose_embed_inline()}
+								checked={Boolean(field.inline)}
+								class="py-0"
+								onCheckedChange={(checked) => updateField(index, { inline: checked })}
+							/>
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								class="self-center justify-self-start text-muted-foreground hover:text-destructive sm:justify-self-end"
+								onclick={() => {
+									const left = (parsed.fields?.length ?? 1) - 1;
+									save({
+										...parsed,
+										fields: parsed.fields?.filter((_, fieldIndex) => fieldIndex !== index)
+									});
+									void focus(left ? `field-name-${Math.min(index, left - 1)}` : 'field-add');
+								}}>{m.compose_embed_remove_field()}</Button
+							>
+						</fieldset>
+					{/each}
+					{#if (parsed.fields?.length ?? 0) < 25}<Button
+							id={`${id}-field-add`}
+							type="button"
+							variant="outline"
+							size="sm"
+							onclick={() => {
+								const added = parsed.fields?.length ?? 0;
+								save({ ...parsed, fields: [...(parsed.fields ?? []), { name: '', value: '' }] });
+								void focus(`field-name-${added}`);
+							}}><ThemeIcon role="add" class="size-4" />{m.compose_embed_add_field()}</Button
+						>{/if}
+				</div>
+			</Disclosure>
+		</div>
 		<Button
 			type="button"
 			variant="ghost"
 			size="sm"
+			class="-ms-3 text-muted-foreground"
 			onclick={() => {
 				onChange('');
 				editing = false;
+				void focus('add');
 			}}>{m.compose_clear()}</Button
 		>
 	{/if}

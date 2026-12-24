@@ -27,6 +27,7 @@
 	let { open = $bindable(false), workspaceId, library }: Props = $props();
 
 	const MAX_BYTES = 2_000_000;
+	const SAMPLE_ROWS = 5;
 	let file = $state('');
 	let parsed = $state.raw<LinkImport>();
 	let batches: { id: string; links: LinkImport['links'] }[] = [];
@@ -107,7 +108,8 @@
 	>
 		<Dialog.Header>
 			<Dialog.Title>{m.links_import()}</Dialog.Title>
-			<Dialog.Description>{m.links_import_columns()}</Dialog.Description>
+			<!-- The columns are advice before a file is read; a file without them says so itself. -->
+			{#if !file}<Dialog.Description>{m.links_import_columns()}</Dialog.Description>{/if}
 		</Dialog.Header>
 		<div class="min-h-0 flex-1 space-y-4 overflow-y-auto">
 			<div class="flex min-w-0 items-center gap-3">
@@ -131,18 +133,24 @@
 					/>
 				{/if}
 				{#if parsed.links.length}
-					<ul class="divide-y border-y text-sm">
-						{#each parsed.links.slice(0, 5) as link, index (index)}
+					<ul class="divide-y border-t text-sm">
+						{#each parsed.links.slice(0, SAMPLE_ROWS) as link, index (index)}
 							<li class="flex gap-3 py-2">
 								<span class="min-w-0 flex-1 truncate" dir="ltr"
 									>{destinationLabel(link.destination)}</span
 								>
 								{#if link.slug}
-									<span class="max-w-40 truncate text-muted-foreground" dir="ltr">/{link.slug}</span
+									<span class="max-w-[45%] truncate text-muted-foreground" dir="ltr"
+										>/{link.slug}</span
 									>
 								{/if}
 							</li>
 						{/each}
+						{#if parsed.links.length > SAMPLE_ROWS}
+							<li class="py-2 text-muted-foreground">
+								{m.scratchpad_more_day({ count: formatClicks(parsed.links.length - SAMPLE_ROWS) })}
+							</li>
+						{/if}
 					</ul>
 				{/if}
 				{#if parsed.problems.length}
@@ -156,6 +164,11 @@
 									{m.links_import_row({ row: problem.row, reason: reasons[problem.reason]() })}
 								</li>
 							{/each}
+							{#if parsed.problems.length > 50}
+								<li>
+									{m.scratchpad_more_day({ count: formatClicks(parsed.problems.length - 50) })}
+								</li>
+							{/if}
 						</ul>
 					</div>
 				{/if}

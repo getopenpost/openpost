@@ -185,7 +185,7 @@
 	}}
 >
 	<Dialog.Content
-		class="sm:max-w-lg"
+		class="sm:max-w-xl"
 		mobileLayout="sheet"
 		aria-busy={settingsQuery.isPending || !!pending}
 		showCloseButton={pending !== 'save'}
@@ -242,17 +242,19 @@
 						>
 					{/if}
 				{:else}
-					<div class="space-y-2">
+					<div class="flex flex-wrap items-center justify-between gap-2">
 						<p class="text-sm">{m.accounts_zernio_saved()}</p>
 						<div class="flex flex-wrap gap-2">
 							<Button
 								variant="outline"
+								size="sm"
 								type="button"
 								disabled={!!pending}
 								onclick={() => replaceKey(true)}>{m.accounts_zernio_replace()}</Button
 							>
 							<Button
 								variant="ghost"
+								size="sm"
 								class="text-destructive"
 								type="button"
 								disabled={!!pending}
@@ -328,11 +330,11 @@
 				{/if}
 				<fieldset class="min-w-0 space-y-1">
 					<legend class="text-sm font-medium">{m.accounts_zernio_networks()}</legend>
-					<div class="grid gap-x-2 min-[320px]:grid-cols-2">
+					<div class="grid gap-x-2 min-[320px]:grid-cols-2 sm:grid-cols-3">
 						{#each settings.platforms as platform (platform)}
 							{@const name = getPlatformName(platform)}
 							<label
-								class="flex min-h-11 cursor-pointer items-center gap-1 rounded-md text-sm hover:bg-accent min-[380px]:gap-2 min-[380px]:px-2"
+								class="flex min-h-11 cursor-pointer items-center gap-1 rounded-md text-sm hover:bg-accent min-[380px]:gap-2 min-[380px]:px-2 sm:px-1"
 							>
 								<Checkbox
 									aria-label={name}
@@ -394,9 +396,9 @@
 			<!-- The height of the loaded form, so the dialog opens at its final size. -->
 			<div class="min-w-0 space-y-4" role="status">
 				<span class="sr-only">{m.common_loading()}</span>
-				<Skeleton class={serverKey ? 'h-5 w-2/3' : 'h-16'} />
+				<Skeleton class={serverKey ? 'h-5 w-2/3' : 'h-8'} />
 				<Skeleton class="h-5 w-1/2" />
-				<Skeleton class="h-84" />
+				<Skeleton class="h-84 sm:h-60" />
 				<Skeleton class="ms-auto h-9 w-36" />
 			</div>
 		{/if}

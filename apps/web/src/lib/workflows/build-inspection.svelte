@@ -6,6 +6,7 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
+	import { toUserMessage } from '#lib/errors.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import DataView from './data-view.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -35,7 +36,10 @@
 		{#if buildQuery.isPending}<div role="status">
 				<span class="sr-only">{m.common_loading()}</span><Skeleton class="h-72" />
 			</div>
-		{:else if buildQuery.error}<InlineNotice tone="error" message={String(buildQuery.error)}>
+		{:else if buildQuery.error}<InlineNotice
+				tone="error"
+				message={toUserMessage(buildQuery.error, m.workflows_operation_failed())}
+			>
 				{#snippet actions()}<Button
 						variant="outline"
 						size="sm"

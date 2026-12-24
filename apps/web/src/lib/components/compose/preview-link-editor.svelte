@@ -4,7 +4,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PollDestination } from './polls';
 	import type { ComposerSettings } from './modes';
@@ -97,18 +97,25 @@
 			}
 		}}
 	>
-		<label class="flex min-h-11 items-center gap-2 text-sm"
-			><Checkbox bind:checked={usePostURL} />{m.compose_link_use_post_url()}</label
-		>
-		{#if !usePostURL}<div class="grid gap-1">
+		<SettingSwitch
+			id="{uid}-post-url"
+			label={m.compose_link_use_post_url()}
+			bind:checked={usePostURL}
+			class="py-1 [@media(pointer:fine)]:min-h-9"
+			onCheckedChange={(checked) => {
+				if (!checked) void tick().then(() => document.getElementById(`${uid}-url`)?.focus());
+			}}
+		/>
+		{#if !usePostURL}<div class="grid gap-1.5">
 				<label for="{uid}-url" class="text-sm font-medium">{m.compose_link_url()}</label><Input
 					id="{uid}-url"
 					type="url"
+					dir="ltr"
 					bind:value={url}
-					aria-invalid={!validURL}
+					aria-invalid={Boolean(url.trim()) && !validURL}
 				/>
 			</div>{/if}
-		{#if titleField}<div class="grid gap-1">
+		{#if titleField}<div class="grid gap-1.5">
 				<label for="{uid}-title" class="text-sm font-medium"
 					>{m.publishing_setting_link_title()}</label
 				><Input
@@ -118,7 +125,7 @@
 					placeholder={card.title}
 				/>
 			</div>{/if}
-		{#if descriptionField}<div class="grid gap-1">
+		{#if descriptionField}<div class="grid gap-1.5">
 				<label for="{uid}-description" class="text-sm font-medium"
 					>{m.publishing_setting_link_description()}</label
 				><Textarea
@@ -132,6 +139,7 @@
 			<Button
 				variant="ghost"
 				size="sm"
+				class="-ms-3 me-auto text-muted-foreground"
 				onclick={() => {
 					title = '';
 					description = '';

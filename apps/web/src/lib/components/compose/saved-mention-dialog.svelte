@@ -2,8 +2,8 @@
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import { untrack } from 'svelte';
-	import * as Dialog from '@openpost/ui/components/dialog';
+	import { onDestroy, untrack } from 'svelte';
+	import * as Panel from '@openpost/ui/components/panel';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
@@ -21,6 +21,8 @@
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 
 	let {
 		dialogId,
@@ -96,6 +98,22 @@
 		/^@[\p{L}\p{N}_.-]{1,79}$/u.test(normalizedName) &&
 			profiles.some((profile) => profile.text.trim())
 	);
+	const changes = getOptionalUnsavedChanges();
+	const changesKey = `saved-mention-${nameID}`;
+	const written = $derived(
+		JSON.stringify([name.trim(), profiles.filter((profile) => profile.text.trim())])
+	);
+	let saved = $state(untrack(() => written));
+	const dirty = $derived(written !== saved);
+	$effect(() => changes?.set(changesKey, dirty, m.saved_mentions_unsaved()));
+	onDestroy(() => changes?.clear(changesKey));
+	function mayLeave() {
+		if (busy) return false;
+		return dirty && changes ? changes.confirmDiscard('navigation', changesKey) : true;
+	}
+	async function choose(entry?: SavedMention) {
+		if (await mayLeave()) edit(entry);
+	}
 	$effect(() => {
 		const workspace = workspaceId;
 		const controller = new AbortController();
@@ -116,8 +134,10 @@
 		name = entry?.name ?? '';
 		profiles = structuredClone($state.snapshot(entry?.profiles ?? []));
 		error = '';
+		saved = written;
 	}
 	async function save() {
+		if (busy || !canSave) return;
 		const origin = dialogId;
 		busy = true;
 		error = '';
@@ -132,7 +152,7 @@
 				origin
 			);
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.saved_mentions_save_failed();
+			error = toUserMessage(cause, m.saved_mentions_save_failed());
 		} finally {
 			busy = false;
 		}
@@ -175,78 +195,91 @@
 	/>
 {/snippet}
 
-<Dialog.Root
+<Panel.Root
 	open
+	onBeforeClose={mayLeave}
 	onOpenChange={(open) => {
 		if (!open) onclose();
 	}}
 >
-	<Dialog.Content class="flex flex-col sm:max-w-lg">
-		<Dialog.Header
-			><Dialog.Title>{m.saved_mentions_title()}</Dialog.Title><Dialog.Description
-				>{m.saved_mentions_description()}</Dialog.Description
-			></Dialog.Header
+	<Panel.Content size="sm">
+		<Panel.Header title={m.saved_mentions_title()} description={m.saved_mentions_description()} />
+		<form
+			class="contents"
+			onsubmit={(event) => {
+				event.preventDefault();
+				void save();
+			}}
 		>
-		<div class="min-h-0 space-y-4 overflow-y-auto pe-1">
-			{#if loading}<div role="status">
-					<span class="sr-only">{m.common_loading()}</span><Skeleton class="h-8" />
-				</div>{/if}
-			{#if entries.length}
-				<div class="flex flex-wrap gap-1" aria-label={m.saved_mentions_title()}>
-					{#each entries as entry (entry.id)}<Button
-							multiline
-							class="max-w-full min-w-0 wrap-anywhere"
-							variant={editingID === entry.id ? 'secondary' : 'ghost'}
-							size="sm"
-							disabled={busy}
-							onclick={() => edit(entry)}>{entry.name}</Button
-						>{/each}
-					<Button variant="ghost" size="sm" disabled={busy} onclick={() => edit()}
-						>{m.saved_mentions_new()}</Button
-					>
+			<Panel.Body>
+				{#if loading}<div role="status">
+						<span class="sr-only">{m.common_loading()}</span><Skeleton class="h-8" />
+					</div>{/if}
+				{#if entries.length}
+					<div class="flex flex-wrap gap-1" aria-label={m.saved_mentions_title()}>
+						{#each entries as entry (entry.id)}<Button
+								multiline
+								class="max-w-full min-w-0 wrap-anywhere"
+								variant={editingID === entry.id ? 'secondary' : 'ghost'}
+								size="sm"
+								disabled={busy}
+								onclick={() => void choose(entry)}>{entry.name}</Button
+							>{/each}
+						<Button variant="ghost" size="sm" disabled={busy} onclick={() => void choose()}
+							>{m.saved_mentions_new()}</Button
+						>
+					</div>
+				{/if}
+				<div class="space-y-2">
+					<Label for={nameID}>{m.saved_mentions_name()}</Label><Input
+						id={nameID}
+						bind:value={name}
+						disabled={busy}
+					/>
 				</div>
-			{/if}
-			<div class="space-y-2">
-				<Label for={nameID}>{m.saved_mentions_name()}</Label><Input
-					id={nameID}
-					bind:value={name}
-					disabled={busy}
-				/>
-			</div>
-			{#key editingID}
-				<fieldset disabled={busy} class="min-w-0 space-y-3">
-					{#each mainRows as row (row.key)}
-						{@render field(row)}
-					{/each}
-					{#if otherRows.length}
-						<Disclosure summary={m.analytics_other_networks()}>
-							<div class="space-y-3 pt-1">
-								{#each otherRows as row (row.key)}
-									{@render field(row)}
-								{/each}
-							</div>
-						</Disclosure>
-					{/if}
-				</fieldset>
-			{/key}
-			{#if error}<InlineNotice tone="error" message={error} />{/if}
-		</div>
-		<Dialog.Footer class="shrink-0">
-			{#if editingID}<Button
-					variant="ghost"
-					class="text-destructive sm:me-auto"
-					disabled={busy}
-					onclick={() => (deleteOpen = true)}
-					><ThemeIcon role="delete" class="size-4" />{m.common_delete()}</Button
-				>{/if}
-			<Button variant="outline" disabled={busy} onclick={onclose}>{m.common_cancel()}</Button>
-			<Button disabled={busy || !canSave} onclick={save}>{m.saved_mentions_save_insert()}</Button>
-		</Dialog.Footer>
+				{#key editingID}
+					<fieldset disabled={busy} class="min-w-0 space-y-3">
+						{#each mainRows as row (row.key)}
+							{@render field(row)}
+						{/each}
+						{#if otherRows.length}
+							<Disclosure summary={m.analytics_other_networks()}>
+								<div class="space-y-3 pt-1">
+									{#each otherRows as row (row.key)}
+										{@render field(row)}
+									{/each}
+								</div>
+							</Disclosure>
+						{/if}
+					</fieldset>
+				{/key}
+			</Panel.Body>
+			<Panel.Footer>
+				{#if error}<InlineNotice class="basis-full" tone="error" message={error} />{/if}
+				{#if editingID}<Button
+						variant="ghost"
+						class="text-destructive sm:me-auto"
+						disabled={busy}
+						onclick={() => (deleteOpen = true)}
+						><ThemeIcon role="delete" class="size-4" />{m.common_delete()}</Button
+					>{/if}
+				<Panel.Close>
+					{#snippet child({ props })}
+						<Button {...props} type="button" variant="outline" disabled={busy}
+							>{m.common_cancel()}</Button
+						>
+					{/snippet}
+				</Panel.Close>
+				<Button type="submit" disabled={busy || !canSave}
+					>{busy ? m.common_saving() : m.saved_mentions_save_insert()}</Button
+				>
+			</Panel.Footer>
+		</form>
 		<DestructiveConfirmDialog
 			bind:open={deleteOpen}
 			title={m.theme_library_delete_title({ name })}
 			description={m.saved_mentions_delete_hint()}
 			onConfirm={remove}
 		/>
-	</Dialog.Content>
-</Dialog.Root>
+	</Panel.Content>
+</Panel.Root>

@@ -3,8 +3,8 @@
 	import type { PreviewPoll } from '@openpost/social-preview';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Select from '@openpost/ui/components/select';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import PollContentFields from './poll-content-fields.svelte';
 	import {
@@ -65,7 +65,7 @@
 		editing = next;
 		onEditingChange(next);
 		void tick().then(() => {
-			if (next) form?.querySelector<HTMLInputElement>('input')?.focus();
+			if (next) form?.querySelector<HTMLElement>('textarea, input')?.focus();
 			else editButton?.focus();
 		});
 	}
@@ -162,21 +162,25 @@
 				: 'poll'}
 			onChange={(next) => (draft = next)}
 		/>
-		{#each [{ key: 'poll_multiple', label: m.compose_poll_multiple(), field: 'multiple' as const }, { key: 'poll_hide_totals', label: m.compose_poll_hide_totals(), field: 'hide_totals' as const }] as option (option.key)}
-			{@const supported = destination.fields.some(
-				(field) => field.key === option.key && !field.unavailable_reason
-			)}
-			{#if supported || clearableFlags.includes(option.field)}<label
-					class="flex min-h-11 items-center gap-2 text-sm"
-					><Checkbox
+		<div>
+			{#each [{ key: 'poll_multiple', label: m.compose_poll_multiple(), field: 'multiple' as const }, { key: 'poll_hide_totals', label: m.compose_poll_hide_totals(), field: 'hide_totals' as const }] as option (option.key)}
+				{@const supported = destination.fields.some(
+					(field) => field.key === option.key && !field.unavailable_reason
+				)}
+				{#if supported || clearableFlags.includes(option.field)}
+					<SettingSwitch
+						id="{uid}-{option.field}"
+						label={option.label}
 						checked={Boolean(draft[option.field])}
 						disabled={!supported && !draft[option.field]}
+						class="py-1 [@media(pointer:fine)]:min-h-9"
 						onCheckedChange={(checked) => {
 							if (draft) draft = { ...draft, [option.field]: checked };
 						}}
-					/>{option.label}</label
-				>{/if}
-		{/each}
+					/>
+				{/if}
+			{/each}
+		</div>
 		<div class="flex flex-wrap justify-end gap-2">
 			<Button variant="outline" size="sm" onclick={() => toggle(false)}>{m.common_cancel()}</Button
 			><Button size="sm" disabled={disabled || !canSave} onclick={save}>{m.common_save()}</Button>
@@ -185,17 +189,19 @@
 {:else}
 	{#if display}{@render display()}{/if}
 	{#if !mode && value}
-		<InlineNotice
-			message={native ? m.compose_poll_decision() : m.compose_poll_account_unsupported()}
-		/>
-		<div class="flex flex-wrap gap-2">
-			{#if native}<Button variant="outline" size="sm" onclick={() => setMode('native')}
-					>{m.compose_poll_native()}</Button
-				>{/if}<Button variant="outline" size="sm" onclick={() => setMode('omit')}
-				>{m.compose_poll_omit()}</Button
-			><Button variant="ghost" size="sm" onclick={() => setMode('text')}
-				>{m.compose_poll_text()}</Button
-			>
+		<div class="grid gap-3">
+			<InlineNotice
+				message={native ? m.compose_poll_decision() : m.compose_poll_account_unsupported()}
+			/>
+			<div class="flex flex-wrap gap-2">
+				{#if native}<Button variant="outline" size="sm" onclick={() => setMode('native')}
+						>{m.compose_poll_native()}</Button
+					>{/if}<Button variant="outline" size="sm" onclick={() => setMode('omit')}
+					>{m.compose_poll_omit()}</Button
+				><Button variant="ghost" size="sm" onclick={() => setMode('text')}
+					>{m.compose_poll_text()}</Button
+				>
+			</div>
 		</div>
 	{:else}
 		<div class="flex flex-wrap items-center justify-between gap-2">
@@ -225,7 +231,8 @@
 				>{m.compose_poll_customize_text()}</Button
 			>{/if}
 	{/if}
-	{#if destination.error}<p class="text-xs text-destructive" role="status">
+	<!-- Without a version chosen, the notice above already asks for one. -->
+	{#if destination.error && (mode || !value)}<p class="text-xs text-destructive" role="status">
 			{destination.error}
 		</p>{/if}
 {/if}

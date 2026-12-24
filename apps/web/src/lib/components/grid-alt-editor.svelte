@@ -46,6 +46,18 @@
 		hasMaxLength && maxLength !== undefined && charCount > maxLength
 	);
 
+	/** Opening puts the cursor in the text; closing gives focus back unless it already moved on. */
+	function takeFocus(field: HTMLTextAreaElement) {
+		const opener = document.activeElement;
+		field.focus({ preventScroll: true });
+		return () => {
+			queueMicrotask(() => {
+				if (document.activeElement === document.body && opener instanceof HTMLElement)
+					opener.focus({ preventScroll: true });
+			});
+		};
+	}
+
 	async function save(): Promise<void> {
 		if (!onCommit || saving) return;
 		saving = true;
@@ -63,10 +75,17 @@
 			{value}
 			dir="auto"
 			unstyled
+			{@attach takeFocus}
+			onkeydown={(event) => {
+				if (event.key !== 'Escape' || event.isComposing || !onDone) return;
+				event.preventDefault();
+				event.stopPropagation();
+				onDone();
+			}}
 			oninput={(e) => onChange((e.target as HTMLTextAreaElement).value)}
 			placeholder={m.compose_alt_text_placeholder()}
 			rows={2}
-			class="w-full resize-none rounded bg-white/10 px-2 py-2 text-base text-white placeholder:text-white/60 focus:ring-2 focus:ring-white/70 focus:outline-none md:py-1 md:text-xs"
+			class="field-sizing-content max-h-32 w-full resize-none rounded bg-white/10 px-2 py-2 text-base text-white placeholder:text-white/60 focus:ring-2 focus:ring-white/70 focus:outline-none md:py-1 md:text-xs"
 			aria-label={m.media_alt_text()}
 		/>
 		{#if captioning}

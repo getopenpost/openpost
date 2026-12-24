@@ -55,11 +55,16 @@
 </script>
 
 <Panel.Root bind:open>
-	<!-- A few short choices: the card is as tall as they are. -->
-	<Panel.Content size="sm" class="sm:bottom-auto" data-testid="composer-settings-sheet">
+	<!-- A few short choices: the card is as tall as they are, up to the window. -->
+	<Panel.Content
+		size="sm"
+		class="sm:bottom-auto sm:max-h-[calc(100dvh-1.5rem)]"
+		data-testid="composer-settings-sheet"
+	>
 		<Panel.Header title={m.compose_post_settings()} />
 		<Panel.Body class="grid content-start gap-4">
-			<div class="flex flex-wrap items-center gap-2">
+			<!-- The review control draws nothing in workspaces without client reviews. -->
+			<div class="hidden has-[>button]:block">
 				<PublicationReviewControl
 					{workspaceId}
 					{publicationId}
@@ -68,14 +73,14 @@
 					onChanged={onReviewChanged}
 					bind:openRequest={reviewRequested}
 				/>
-				<ComposerRepostControl
-					workspaceID={workspaceId}
-					{sourcePlatforms}
-					bind:value={repostOverride}
-					disabled={!workspaceId || busy}
-					onChange={onRepostChange}
-				/>
 			</div>
+			<ComposerRepostControl
+				workspaceID={workspaceId}
+				{sourcePlatforms}
+				bind:value={repostOverride}
+				disabled={!workspaceId || busy}
+				onChange={onRepostChange}
+			/>
 			{#if onOpenVersionHistory || onCopyAsDraft}
 				<div class="-mx-3 grid gap-0.5 border-t pt-2">
 					{#if onOpenVersionHistory}

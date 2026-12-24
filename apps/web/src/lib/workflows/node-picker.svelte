@@ -2,11 +2,11 @@
 	import * as Sheet from '@openpost/ui/components/sheet';
 	import { recipes } from './recipes';
 	import { actionCatalog, sources, sourceLabel } from './catalog';
+	import Choice from './choice.svelte';
 	import NodeIcon from './node-icon.svelte';
 	import type { Step, Source } from './api';
 	import { Input } from '@openpost/ui/components/input';
 	import { Button } from '@openpost/ui/components/button';
-	import * as Tabs from '@openpost/ui/components/tabs';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	let {
@@ -27,14 +27,14 @@
 	let input = $state<HTMLInputElement | null>(null);
 	let open = $state(true);
 	const groups = $derived([
-		{ id: 'all', label: m.workflows_all_nodes() },
-		{ id: 'recipes', label: m.workflows_recipes() },
-		{ id: 'triggers', label: m.workflows_triggers_group() },
-		{ id: 'content', label: m.settings_instance_content() },
-		{ id: 'ai', label: m.workflows_ai_group() },
-		{ id: 'flow', label: m.workflows_flow_group() },
-		{ id: 'data', label: m.workflows_data() },
-		{ id: 'tools', label: m.common_tools() }
+		{ value: 'all', label: m.workflows_all_nodes() },
+		{ value: 'recipes', label: m.workflows_recipes() },
+		{ value: 'triggers', label: m.workflows_triggers_group() },
+		{ value: 'content', label: m.settings_instance_content() },
+		{ value: 'ai', label: m.workflows_ai_group() },
+		{ value: 'flow', label: m.workflows_flow_group() },
+		{ value: 'data', label: m.workflows_data() },
+		{ value: 'tools', label: m.common_tools() }
 	]);
 	// Founders mostly turn sources into posts, so content steps lead. Comment actions answer
 	// one incoming comment and only appear after a comment trigger.
@@ -106,23 +106,23 @@
 					><ThemeIcon role="close" class="size-4" /></Button
 				>
 			</div>
-			<div class="px-4 pb-3">
+			<div class="flex gap-2 border-b px-4 pb-3">
 				<Input
 					bind:ref={input}
 					bind:value={search}
+					class="min-w-0 flex-1"
 					placeholder={m.workflows_search_nodes()}
 					aria-label={m.workflows_search_nodes()}
 				/>
+				<div class="w-32 shrink-0">
+					<Choice
+						label={m.common_category()}
+						value={group}
+						options={groups}
+						onchange={(next) => (group = next)}
+					/>
+				</div>
 			</div>
-			<Tabs.Root
-				value={group}
-				onValueChange={(next) => (group = next)}
-				class="shrink-0 border-b px-3 pb-3"
-			>
-				<Tabs.List class="h-auto w-full flex-wrap justify-start gap-1">
-					{#each groups as entry}<Tabs.Trigger value={entry.id}>{entry.label}</Tabs.Trigger>{/each}
-				</Tabs.List>
-			</Tabs.Root>
 			<div class="min-h-0 flex-1 overflow-y-auto p-2">
 				{#if group === 'recipes'}
 					{#each recipeEntries as entry}

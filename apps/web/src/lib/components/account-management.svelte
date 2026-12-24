@@ -1887,7 +1887,7 @@
 													{#if canOpen}
 														<button
 															type="button"
-															class="block max-w-full truncate text-ui-start outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+															class="block min-h-0! max-w-full min-w-0! truncate text-ui-start outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
 															dir="auto"
 															title={accountDisplayName(account)}
 															onclick={() => openEditAccount(account)}
@@ -2046,7 +2046,10 @@
 
 {#snippet connectSection()}
 	<div>
-		<SectionHeader title={m.accounts_add_channel()} class="mb-4" />
+		<!-- The connect dialog already carries this title. -->
+		{#if !connectOnly}
+			<SectionHeader title={m.accounts_add_channel()} class="mb-4" />
+		{/if}
 
 		{#if providersLoadError && providersReady}
 			<AppToast
@@ -2176,7 +2179,7 @@
 				{/key}
 			</div>
 		{/if}
-		{#if workspace && zernioAdminProvider}
+		{#if !connectOnly && workspace && zernioAdminProvider}
 			<div id="zernio-settings" class="mt-6 scroll-mt-20">
 				{#key workspace.id}
 					<WorkspaceZernioSettings {workspace} />
@@ -2209,7 +2212,7 @@
 			<h3 class="text-sm font-medium">
 				<button
 					type="button"
-					class="block max-w-full truncate text-start outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
+					class="block min-h-0! max-w-full min-w-0! truncate text-start outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
 					disabled={!enabled}
 					aria-label={connects
 						? m.accounts_oauth_confirm_title({ platform: providerTitle(provider) })

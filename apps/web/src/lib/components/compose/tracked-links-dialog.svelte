@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
-	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as Panel from '@openpost/ui/components/panel';
 	import { Input } from '@openpost/ui/components/input';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import AppSelect from '#lib/components/app-select.svelte';
@@ -20,6 +20,7 @@
 	} from './link-tracking.svelte';
 	import type { ComposerTrackedLink } from './tracked-links';
 	import SectionLoading from '#lib/components/section-loading.svelte';
+	import SettingSwitch from '#lib/components/setting-switch.svelte';
 
 	let {
 		tracking,
@@ -116,24 +117,26 @@
 	}
 </script>
 
-<Dialog.Root
+<Panel.Root
 	open={target !== null}
 	onOpenChange={(open) => {
 		if (!open) tracking.dialog = null;
 	}}
 >
-	<Dialog.Content
-		class="flex max-h-[85dvh] flex-col sm:max-w-lg"
+	<!-- As tall as the post's links need, up to the window. -->
+	<Panel.Content
+		class="sm:bottom-auto sm:max-h-[calc(100dvh-1.5rem)]"
 		aria-describedby={undefined}
 		data-testid="composer-links-dialog"
 	>
-		<Dialog.Header>
-			<Dialog.Title>{m.compose_links_title()}</Dialog.Title>
-		</Dialog.Header>
-		<div class="-mx-1 grid min-h-0 gap-5 overflow-y-auto px-1 pb-1">
-			<p class={['text-sm font-medium', !restored && 'sr-only']} role="status">
-				{restored ? m.compose_links_original_restored() : ''}
-			</p>
+		<Panel.Header title={m.compose_links_title()} />
+		<p
+			class={['px-(--panel-padding) pb-2 text-sm font-medium', !restored && 'sr-only']}
+			role="status"
+		>
+			{restored ? m.compose_links_original_restored() : ''}
+		</p>
+		<Panel.Body class="gap-5">
 			{#if trackedRows.length}
 				<section class="grid gap-3" aria-labelledby="{uid}-tracked">
 					<h3 id="{uid}-tracked" class="text-sm font-medium">
@@ -369,33 +372,33 @@
 				</p>
 			{/if}
 
+			<SettingSwitch
+				id="{uid}-ask"
+				class="border-t pt-3 pb-0"
+				label={m.compose_links_ask_on_paste()}
+				bind:checked={tracking.askOnPaste}
+			/>
+		</Panel.Body>
+		<Panel.Footer>
 			{#if tracking.error}
-				<InlineNotice tone="error" size="compact" message={tracking.error} />
+				<InlineNotice class="basis-full" tone="error" size="compact" message={tracking.error} />
 			{/if}
-		</div>
-		<Dialog.Footer class="justify-between gap-3">
-			<label class="flex min-h-11 items-center gap-3 text-sm md:min-h-8">
-				<Checkbox bind:checked={tracking.askOnPaste} />
-				{m.compose_links_ask_on_paste()}
-			</label>
-			<div class="flex items-center gap-2">
-				{#if restored}
-					<Button
-						bind:ref={doneButton}
-						variant={count ? 'outline' : 'default'}
-						onclick={() => (tracking.dialog = null)}>{m.common_done()}</Button
-					>
-				{/if}
-				{#if openRows.length > 0 && tracking.domains.length > 0 && accounts.length > 0 && (count > 0 || !restored)}
-					<Button disabled={disabled || tracking.busy || count === 0} onclick={() => void track()}>
-						{tracking.busy
-							? m.common_saving()
-							: chosenRows.length > 1
-								? m.compose_links_track_many({ count: chosenRows.length })
-								: m.compose_links_track()}
-					</Button>
-				{/if}
-			</div>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+			{#if restored}
+				<Button
+					bind:ref={doneButton}
+					variant={count ? 'outline' : 'default'}
+					onclick={() => (tracking.dialog = null)}>{m.common_done()}</Button
+				>
+			{/if}
+			{#if openRows.length > 0 && tracking.domains.length > 0 && accounts.length > 0 && (count > 0 || !restored)}
+				<Button disabled={disabled || tracking.busy || count === 0} onclick={() => void track()}>
+					{tracking.busy
+						? m.common_saving()
+						: chosenRows.length > 1
+							? m.compose_links_track_many({ count: chosenRows.length })
+							: m.compose_links_track()}
+				</Button>
+			{/if}
+		</Panel.Footer>
+	</Panel.Content>
+</Panel.Root>

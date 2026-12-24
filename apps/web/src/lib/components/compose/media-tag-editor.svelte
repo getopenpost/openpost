@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
@@ -94,26 +95,34 @@
 		emit(next);
 	}
 
+	/** Adding or removing a row leaves the keyboard on the row that took its place. */
+	function focusTag(index: number) {
+		void tick().then(() =>
+			document.getElementById(index < 0 ? `${id}-add` : `${id}-value-${index}`)?.focus()
+		);
+	}
+
 	function addTag() {
 		if (tags.length >= maximum) return;
+		focusTag(tags.length);
 		emit([...tags, { value: '', x: '0.5', y: '0.5' }]);
 	}
 
 	function removeTag(index: number) {
+		focusTag(Math.min(index, tags.length - 2));
 		emit(tags.filter((_, tagIndex) => tagIndex !== index));
 	}
 </script>
 
 <div class="mt-1 space-y-2">
 	{#each tags as tag, index (`${id}-${index}`)}
-		<div class="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_2.75rem] items-end gap-2">
+		<div class="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_auto] items-end gap-2">
 			<div>
-				<label class="sr-only" for="{id}-value-{index}">
+				<label class={index ? 'sr-only' : 'text-xs text-muted-foreground'} for="{id}-value-{index}">
 					{valueKey === 'username' ? m.common_username() : m.compose_media_tag_product()}
 				</label>
 				<Input
 					id="{id}-value-{index}"
-					class="h-11"
 					value={tag.value}
 					placeholder={valueKey === 'username'
 						? m.common_username()
@@ -123,10 +132,11 @@
 				/>
 			</div>
 			<div>
-				<label class="text-xs text-muted-foreground" for="{id}-x-{index}">X</label>
+				<label class={index ? 'sr-only' : 'text-xs text-muted-foreground'} for="{id}-x-{index}"
+					>X</label
+				>
 				<Input
 					id="{id}-x-{index}"
-					class="h-11"
 					type="number"
 					min="0"
 					max="1"
@@ -138,10 +148,11 @@
 				/>
 			</div>
 			<div>
-				<label class="text-xs text-muted-foreground" for="{id}-y-{index}">Y</label>
+				<label class={index ? 'sr-only' : 'text-xs text-muted-foreground'} for="{id}-y-{index}"
+					>Y</label
+				>
 				<Input
 					id="{id}-y-{index}"
-					class="h-11"
 					type="number"
 					min="0"
 					max="1"
@@ -156,7 +167,7 @@
 				type="button"
 				variant="ghost"
 				size="icon"
-				class="size-11 text-muted-foreground hover:text-destructive"
+				class="shrink-0 text-muted-foreground hover:text-destructive"
 				{disabled}
 				aria-label={m.compose_remove_media_tag({ number: index + 1 })}
 				onclick={() => removeTag(index)}
@@ -168,10 +179,10 @@
 
 	<div class="flex items-center justify-between gap-3">
 		<Button
+			id="{id}-add"
 			type="button"
 			variant="outline"
 			size="sm"
-			class="h-11 gap-2 sm:h-9"
 			disabled={disabled || tags.length >= maximum}
 			onclick={addTag}
 		>

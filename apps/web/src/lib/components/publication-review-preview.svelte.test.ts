@@ -18,26 +18,48 @@ const text = (key: string, label: string): Schemas['SettingDefinition'] => ({
 	required: false
 });
 
-// Only what the preview reads; the rest of a stored post does not matter here.
-function video(settings: Record<string, unknown>) {
+function video(settings: Schemas['RenditionResponse']['settings']): Schemas['PublicationResponse'] {
 	return {
 		id: 'post',
+		workspace_id: 'workspace',
+		created_by: 'user',
 		title: 'Launch film',
+		intent: 'video',
+		creation_preset: 'post',
+		creation_source: 'web',
+		content_profile: 'short_text',
+		source_text: '',
+		status: 'draft',
+		revision: 1,
+		random_delay_minutes: 0,
+		random_delay_inherited: true,
+		metadata: {},
+		created_at: '2026-12-24T09:00:00Z',
+		updated_at: '2026-12-24T09:00:00Z',
+		segments: [],
+		media: [],
+		repost_override: { mode: 'inherit' },
 		renditions: [
 			{
 				id: 'video',
+				publication_id: 'post',
 				social_account_id: 'channel',
+				target_key: 'channel',
 				platform: 'youtube',
+				profile: 'video',
 				output_profile: 'youtube.video',
+				format_locked: false,
+				error_retryable: false,
 				status: 'draft',
 				title: 'Launch film',
 				description: 'How we made it',
 				body: '',
 				settings,
-				segments: []
+				segments: [],
+				media: []
 			}
 		]
-	} as unknown as Schemas['PublicationResponse'];
+	};
 }
 
 test('a video whose settings name it differently shows both names', async () => {

@@ -76,18 +76,25 @@ describe('settingSummary', () => {
 						setting('location_id', { ...picker, label: 'Location' }),
 						setting('category_id', { ...picker, required: true }),
 						setting('community', { ...picker, label: 'Community', required: true }),
-						setting('embed', { label: 'Embed', type: 'json', control: 'structured_editor' })
+						setting('embed', { label: 'Embed', type: 'json', control: 'structured_editor' }),
+						setting('user_tags', { label: 'Tagged people', type: 'json', control: 'media_tags' })
 					],
 					{
 						location_id: '1498283748',
 						category_id: '22',
 						community: 'selfhosted@lemmy.world',
 						embed: '{"title":"Hi"}',
+						user_tags: [{ username: 'tejoclay', x: 0.4, y: 0.6 }],
 						mentions: { version: 1 }
 					}
 				)
 			)
-		).toEqual(['Location: Added', 'Community: selfhosted@lemmy.world', 'Embed: Added']);
+		).toEqual([
+			'Location: Added',
+			'Community: selfhosted@lemmy.world',
+			'Embed: Added',
+			'Tagged people: Added'
+		]);
 	});
 
 	it('keeps a first comment even where the network does not list that setting', () => {

@@ -109,7 +109,7 @@
 {#snippet profile(identity: PreviewIdentity, size: number)}
   <div class="profile">
     <PreviewAvatar {identity} {size} /><span
-      ><strong>{identity.displayName}</strong><small>@{identity.handle.replace(/^@/u, "")}</small></span
+      ><strong>{identity.displayName}</strong><small><bdi dir="ltr">@{identity.handle.replace(/^@/u, "")}</bdi></small></span
     >
   </div>
 {/snippet}
@@ -117,7 +117,7 @@
 {#snippet followRow(name: string, account: string, tone: string)}
   <div class="follow-row" aria-hidden="true">
     <i style={`--avatar-tone: ${tone}`}>{name.slice(0, 1)}</i>
-    <span><strong>{name}</strong><small>@{account}</small></span>
+    <span><strong>{name}</strong><small><bdi dir="ltr">@{account}</bdi></small></span>
     <b>Follow</b>
   </div>
 {/snippet}

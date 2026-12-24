@@ -102,10 +102,10 @@ describe('planning runs', () => {
 			{ id: 'run-1', state: 'failed', error_message: 'Publication discovery failed.' }
 		);
 		const found = discoverPublicationOpportunities(request).catch((cause: unknown) =>
-			toUserMessage(cause, 'OpenPost could not find ideas. Try again.')
+			toUserMessage(cause, 'OpenPost could not find ideas.')
 		);
 		await vi.advanceTimersByTimeAsync(PLANNING_RUN_POLL_MS);
-		await expect(found).resolves.toBe('OpenPost could not find ideas. Try again.');
+		await expect(found).resolves.toBe('OpenPost could not find ideas.');
 	});
 
 	it('cancels the server run when the caller aborts', async () => {

@@ -232,7 +232,7 @@
 		align="start"
 		sideOffset={4}
 		collisionPadding={8}
-		class="video-editor-theme editor-density w-[25rem] rounded-lg border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-0 text-[var(--video-editor-text)] shadow-lg"
+		class="video-editor-theme editor-density w-[25rem] max-w-[calc(100vw-1rem)] rounded-lg border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-0 text-[var(--video-editor-text)] shadow-lg"
 		data-easing-popover
 		onInteractOutside={(event) => {
 			if (event.target instanceof Node && anchor.contains(event.target)) event.preventDefault();

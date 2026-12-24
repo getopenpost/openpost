@@ -6627,7 +6627,6 @@
 	"video_editor_project_bundle_folder_required": "اربط مجلد مشاريع لاستيراد مشروع.",
 	"compose_schedule_saved_slots": "الأوقات المحفوظة",
 	"compose_schedule_empty_day": "لا توجد منشورات مجدولة أو منشورة في هذا اليوم.",
-	"video_editor_history_inspect": "فحص النسخة",
 	"video_editor_history_track_changes": "المسارات: أُضيف {added}، وأُزيل {removed}، وتغيّر {changed}",
 	"video_editor_history_sequence_changes": "التسلسلات: أُضيف {added}، وأُزيل {removed}، وتغيّر {changed}",
 	"video_editor_history_settings_changed": "تغيّرت إعدادات أخرى للمشروع أو الخط الزمني",

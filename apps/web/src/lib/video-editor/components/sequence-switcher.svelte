@@ -70,7 +70,7 @@
 </script>
 
 <div
-	class="flex min-w-0 shrink items-center gap-0.5"
+	class="flex min-w-0 shrink items-center gap-0.5 [@media(pointer:coarse)]:shrink-0"
 	role="group"
 	aria-label={m.video_editor_sequences()}
 >

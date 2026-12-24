@@ -265,11 +265,11 @@
 		<div class="flex min-w-0 flex-1 flex-col {layout.leftSidebarRail ? 'lg:hidden' : ''}">
 			{#if groupTabs.length > 1}
 				<div
-					class="flex h-8 shrink-0 items-center justify-between gap-1 border-b border-[var(--video-editor-border)] pe-1.5"
+					class="flex h-8 shrink-0 items-center justify-between gap-1 border-b border-[var(--video-editor-border)] pe-1.5 [@media(pointer:coarse)]:h-11"
 				>
 					<h2 class="sr-only">{heading}</h2>
 					<EditorTabs value={activeGroupTab} onValueChange={openGroupTab} class="min-w-0 flex-1">
-						<TabsList aria-label={heading} class="h-8 border-b-0">
+						<TabsList aria-label={heading} class="h-8 border-b-0 [@media(pointer:coarse)]:h-11">
 							{#each groupTabs as tab (groupTabKey(tab))}
 								<TabsTrigger value={groupTabKey(tab)} data-left-group-tab={groupTabKey(tab)}>
 									{tab.label}
@@ -293,7 +293,7 @@
 				</div>
 			{:else}
 				<div
-					class="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--video-editor-border)] ps-2.5 pe-1.5"
+					class="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--video-editor-border)] ps-2.5 pe-1.5 [@media(pointer:coarse)]:h-11"
 				>
 					<h2 class="min-w-0 truncate text-xs font-semibold text-[var(--video-editor-text)]">
 						{heading}

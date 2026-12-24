@@ -327,7 +327,7 @@
 							<div class="flex flex-wrap items-center justify-between gap-4 py-3">
 								{@render rowText(m.common_language())}
 								<a
-									class="text-xs text-[var(--video-editor-focus)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+									class="inline-flex items-center text-xs text-[var(--video-editor-focus)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
 									href={resolveAppPath('/settings?tab=profile')}
 								>
 									{m.video_editor_settings_language_link()}

@@ -6563,7 +6563,6 @@
 	"video_editor_project_bundle_folder_required": "Proje içe aktarmak için bir proje klasörü bağlayın.",
 	"compose_schedule_saved_slots": "Kayıtlı saatler",
 	"compose_schedule_empty_day": "Bu gün için planlanmış veya yayınlanmış gönderi yok.",
-	"video_editor_history_inspect": "Sürümü incele",
 	"video_editor_history_track_changes": "Parçalar: {added} eklendi, {removed} kaldırıldı, {changed} değişti",
 	"video_editor_history_sequence_changes": "Sekanslar: {added} eklendi, {removed} kaldırıldı, {changed} değişti",
 	"video_editor_history_settings_changed": "Diğer proje veya zaman çizelgesi ayarları değişti",

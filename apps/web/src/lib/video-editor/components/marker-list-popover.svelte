@@ -95,7 +95,7 @@
 						<ThemeIcon role="menu" class="size-3.5" />
 						{#if timelineStore.markers.length > 0}
 							<span
-								class="absolute -end-0.5 -top-0.5 min-w-3.5 rounded-full bg-selection px-0.5 text-center text-[8px] leading-3.5 font-semibold text-selection-foreground"
+								class="absolute -end-0.5 -top-0.5 min-w-3.5 rounded-full bg-selection px-0.5 text-center text-[8px] leading-3.5 font-semibold text-selection-foreground [@media(pointer:coarse)]:end-1.5 [@media(pointer:coarse)]:top-1.5"
 								aria-hidden="true"
 							>
 								{timelineStore.markers.length > 99 ? '99+' : timelineStore.markers.length}
@@ -112,12 +112,11 @@
 		class="video-editor-theme w-72 max-w-[calc(100vw-1rem)] border-border bg-popover p-0 text-popover-foreground"
 	>
 		<div class="flex items-center justify-between border-b border-border px-3 py-2">
-			<div>
-				<p class="text-xs font-semibold">{m.video_editor_marker_list()}</p>
-				<p class="text-[10px] text-[var(--video-editor-muted)]">
-					{m.video_editor_marker_list_count({ count: timelineStore.markers.length })}
-				</p>
-			</div>
+			<p class="text-xs font-semibold">
+				{timelineStore.markers.length > 0
+					? m.video_editor_marker_list_count({ count: timelineStore.markers.length })
+					: m.video_editor_marker_list()}
+			</p>
 			<div class="flex items-center gap-0.5">
 				<Tip
 					label={hasPrevious
@@ -204,7 +203,7 @@
 								aria-hidden="true"
 							></span>
 							<span class="min-w-0 flex-1 truncate text-xs">{name}</span>
-							<span class="shrink-0 font-mono text-[10px] text-[var(--video-editor-muted)]">
+							<span class="shrink-0 font-mono text-xs text-[var(--video-editor-muted)]">
 								{formatTimelinePreviewTimecode(marker.frame, timelineStore.fps)}
 							</span>
 						</button>

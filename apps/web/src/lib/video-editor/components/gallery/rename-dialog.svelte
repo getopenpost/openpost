@@ -1,5 +1,6 @@
 <!-- One small rename dialog for gallery and media cards. -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
@@ -20,12 +21,12 @@
 	let error = $state('');
 	let busy = $state(false);
 
-	function onOpenChange(next: boolean): void {
-		if (next) {
-			draft = name;
-			error = '';
-		}
-	}
+	// Callers open the dialog through `open`, which never reaches `onOpenChange`.
+	$effect.pre(() => {
+		if (!open) return;
+		draft = untrack(() => name);
+		error = '';
+	});
 
 	async function submit(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
@@ -43,7 +44,7 @@
 	}
 </script>
 
-<Dialog.Root bind:open {onOpenChange}>
+<Dialog.Root bind:open>
 	<Dialog.Content class="sm:max-w-sm">
 		<Dialog.Header>
 			<Dialog.Title>{m.common_rename()}</Dialog.Title>

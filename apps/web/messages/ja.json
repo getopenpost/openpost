@@ -6563,7 +6563,6 @@
 	"video_editor_project_bundle_folder_required": "プロジェクトを読み込むには、プロジェクトフォルダを接続してください。",
 	"compose_schedule_saved_slots": "保存した時刻",
 	"compose_schedule_empty_day": "この日に予約済みまたは公開済みの投稿はありません。",
-	"video_editor_history_inspect": "バージョンを確認",
 	"video_editor_history_track_changes": "トラック：追加 {added}、削除 {removed}、変更 {changed}",
 	"video_editor_history_sequence_changes": "シーケンス：追加 {added}、削除 {removed}、変更 {changed}",
 	"video_editor_history_settings_changed": "その他のプロジェクトまたはタイムライン設定が変更されています",

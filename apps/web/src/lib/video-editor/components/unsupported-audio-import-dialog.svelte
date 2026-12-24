@@ -35,32 +35,17 @@
 				<ProtectedIcon icon="warning" class="size-4 text-warning-foreground" />
 				{m.video_editor_unsupported_audio_title()}
 			</Dialog.Title>
-			<Dialog.Description class="text-xs leading-relaxed text-[var(--video-editor-muted)]">
+			<Dialog.Description class="break-words">
 				{m.video_editor_unsupported_audio_description({ fileName, codec })}
+				{m.video_editor_unsupported_audio_consequence()}
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<div
-			class="mt-4 rounded-md border border-warning/20 bg-warning/5 px-3 py-2.5 text-xs text-warning-foreground"
-		>
-			{m.video_editor_unsupported_audio_consequence()}
-		</div>
-
 		<Dialog.Footer class="mt-5">
-			<Button
-				type="button"
-				variant="outline"
-				class="h-[44px] min-h-[44px]"
-				onclick={() => decide('cancel')}
-			>
+			<Button type="button" variant="outline" onclick={() => decide('cancel')}>
 				{m.common_cancel()}
 			</Button>
-			<Button
-				type="button"
-				variant="outline"
-				class="h-[44px] min-h-[44px]"
-				onclick={() => decide('import')}
-			>
+			<Button type="button" variant="default" onclick={() => decide('import')}>
 				{m.video_editor_unsupported_audio_import_anyway()}
 			</Button>
 		</Dialog.Footer>

@@ -93,7 +93,8 @@ try {
     stdio: "inherit",
   });
   metro.on("error", (error) => console.error(error));
-  const deadline = Date.now() + 60000;
+  // A hosted Mac that has just booted the simulator takes over a minute here.
+  const deadline = Date.now() + 240000;
   while (true) {
     if (metro.exitCode !== null) throw new Error("Metro stopped before it became ready.");
     try {

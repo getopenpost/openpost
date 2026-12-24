@@ -34,6 +34,14 @@ export function settingLabel(setting: SettingDefinition): string {
 	}
 }
 
+/** Whether a value says something its default does not. */
+export function settingDiffers(setting: SettingDefinition, value: unknown): boolean {
+	if (value === undefined || value === null || value === '') return false;
+	if (value === false) return setting.default === true;
+	if (Array.isArray(value) && value.length === 0) return false;
+	return value !== setting.default;
+}
+
 function staticAudienceLabel(setting: SettingDefinition, option: string): string | undefined {
 	if (setting.key !== 'privacy_level' || setting.options_source) return;
 	switch (option) {

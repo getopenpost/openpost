@@ -25,6 +25,8 @@ function fakeSDK() {
     register: vi.fn<(properties: Properties) => void>(),
     reset: vi.fn(),
     opt_out_capturing: vi.fn(),
+    startSessionRecording: vi.fn(),
+    stopSessionRecording: vi.fn(),
     get_distinct_id: vi.fn(() => "browser-user-1"),
     get_session_id: vi.fn(() => "session-1"),
     get_property: vi.fn<(name: string) => unknown>(),
@@ -44,6 +46,7 @@ function preferenceStore(preference: TelemetryPreference | null = "persistent") 
   const store = {
     preference,
     privacySignal: false,
+    acceptedRecording: () => false,
     read() {
       return this.preference;
     },
@@ -728,6 +731,119 @@ describe("BrowserTelemetry", () => {
   it("passes click identifiers to the SDK property denylist", () => {
     const { sdk } = configuredTelemetry();
     expect(settings(sdk).property_denylist).toEqual(expect.arrayContaining(clickIDs));
+  });
+});
+
+describe("page recordings", () => {
+  function visit(
+    path: string,
+    options: {
+      accepted?: boolean;
+      preference?: TelemetryPreference;
+      config?: Partial<BrowserTelemetryConfig>;
+    } = {},
+  ) {
+    vi.stubGlobal("window", { location: { origin: "https://app.openpo.st", pathname: path } });
+    const sdk = fakeSDK();
+    const store = preferenceStore(options.preference ?? "persistent");
+    store.acceptedRecording = () => options.accepted ?? true;
+    const loadRecorder = vi.fn(async () => {});
+    const subject = new BrowserTelemetry(sdk, () => true, store, loadRecorder);
+    subject.configure({ ...configuredApp, ...options.config });
+    subject.capturePageView(path);
+    return { sdk, store, subject, loadRecorder };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  it("records the pages where people decide to buy, and stops on the next page", async () => {
+    const { sdk, subject } = visit("/checkout");
+    await settle();
+    expect(sdk.startSessionRecording).toHaveBeenCalledOnce();
+    expect(sdk.stopSessionRecording).not.toHaveBeenCalled();
+
+    subject.capturePageView("/today");
+    expect(sdk.stopSessionRecording).toHaveBeenCalledOnce();
+    subject.capturePageView("/publications/[id]");
+    await settle();
+    expect(sdk.startSessionRecording).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["a page inside the app", visit.bind(null, "/publications", {})],
+    [
+      "someone who accepted before recordings existed",
+      visit.bind(null, "/checkout", { accepted: false }),
+    ],
+    ["cookie-free analytics", visit.bind(null, "/checkout", { preference: "cookieless" as const })],
+    ["someone who declined", visit.bind(null, "/checkout", { preference: "off" as const })],
+    ["a self-hosted server", visit.bind(null, "/checkout", { config: { edition: "community" } })],
+    [
+      "the app's pages on another site",
+      visit.bind(null, "/checkout", { config: { surface: "marketing" as const } }),
+    ],
+  ])("never records %s", async (_name, open) => {
+    const { sdk, loadRecorder } = open();
+    await settle();
+    expect(loadRecorder).not.toHaveBeenCalled();
+    expect(sdk.startSessionRecording).not.toHaveBeenCalled();
+  });
+
+  it("does not start when the person left while the recorder was loading", async () => {
+    const { sdk, subject } = visit("/register");
+    subject.capturePageView("/login");
+    await settle();
+    expect(sdk.startSessionRecording).not.toHaveBeenCalled();
+  });
+
+  it("starts once someone who accepted earlier accepts the new wording", async () => {
+    const { sdk, store, subject } = visit("/checkout", { accepted: false });
+    store.acceptedRecording = () => true;
+    subject.setPreference("persistent");
+    await settle();
+    expect(sdk.startSessionRecording).toHaveBeenCalledOnce();
+  });
+
+  it("sends a recording untouched, without the first address beside it", () => {
+    const { sdk } = visit("/checkout");
+    const recording = { event: "$snapshot", properties: { $snapshot_data: [{ title: "kept" }] } };
+    const sent = settings(sdk).before_send({
+      ...recording,
+      $set_once: { $initial_current_url: "https://app.openpo.st/register?redirect=secret" },
+    });
+    expect(sent?.properties).toBe(recording.properties);
+    expect(JSON.stringify(sent)).not.toContain("secret");
+  });
+
+  it("drops recordings from people who never accepted them", () => {
+    const { sdk } = visit("/checkout", { accepted: false });
+    expect(settings(sdk).before_send({ event: "$snapshot", properties: {} })).toBeNull();
+  });
+
+  it("hides people's words, attributes and address details in the app", () => {
+    type Masks = {
+      maskTextFn(text: string, element: unknown): string;
+      maskAttributeFn(name: string, value: string, element: unknown): string;
+      maskCapturedNetworkRequestFn(request: { name: string }): { name: string };
+    };
+    const { sdk } = visit("/checkout");
+    const masks = settings(sdk).session_recording as Masks;
+    const theirs = { closest: () => null, baseURI: "https://app.openpo.st/checkout" };
+    const ours = { closest: () => ({}), baseURI: "https://app.openpo.st/checkout" };
+
+    expect(masks.maskTextFn("ana@example.com", theirs)).toBe("***************");
+    expect(masks.maskTextFn("$29 a month", ours)).toBe("$29 a month");
+    expect(masks.maskAttributeFn("aria-label", "Ana Reis", theirs)).toBe("*** ****");
+    expect(masks.maskAttributeFn("src", "/media/face.png?token=1", theirs)).toBe("");
+    expect(masks.maskAttributeFn("href", "/login?redirect=/invite/abc", ours)).toBe("");
+    expect(masks.maskAttributeFn("src", "/_app/immutable/logo.svg", theirs)).toBe(
+      "https://app.openpo.st/_app/immutable/logo.svg",
+    );
+    expect(masks.maskAttributeFn("class", "flex gap-2", theirs)).toBe("flex gap-2");
+    const address = (name: string) => masks.maskCapturedNetworkRequestFn({ name }).name;
+    expect(address("https://app.openpo.st/verify-email?token=abc#x")).toBe(
+      "https://app.openpo.st/verify-email",
+    );
+    expect(address("https://app.openpo.st/publications/pub_1")).toBe("https://app.openpo.st/");
   });
 });
 

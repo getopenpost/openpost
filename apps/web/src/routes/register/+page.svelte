@@ -388,7 +388,7 @@
 			</div>
 		{/if}
 
-		<form onsubmit={handleSubmit} class="space-y-4" aria-busy={isLoading}>
+		<form onsubmit={handleSubmit} class="space-y-4" aria-busy={isLoading} data-replay-words>
 			<div class="space-y-2">
 				<Label for="email">{m.common_email()}</Label>
 				<Input

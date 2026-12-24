@@ -19,6 +19,7 @@
 	} from '#lib/stores/sidebar-preferences.svelte.ts';
 	import { composerPreferences } from '#lib/stores/composer-preferences.svelte.ts';
 	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
+	import { analyticsCookiesDescription } from '#lib/telemetry.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
@@ -120,7 +121,7 @@
 		label={m.personal_usage_data()}
 		description={preference === 'unavailable'
 			? m.personal_usage_unavailable()
-			: m.telemetry_consent_description()}
+			: analyticsCookiesDescription()}
 	>
 		{#if preference !== 'unavailable'}
 			<AppSelect

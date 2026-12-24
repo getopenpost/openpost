@@ -10,6 +10,7 @@
 	class="rounded-lg border bg-muted/20 px-4 py-3"
 	aria-label={m.purchase_choice_heading()}
 	data-testid="purchase-choice"
+	data-replay-words
 >
 	<p class="flex flex-wrap items-baseline justify-between gap-x-4 text-sm font-medium">
 		<span>OpenPost {choice.plan_name}</span>

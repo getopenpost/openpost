@@ -708,7 +708,7 @@
 {/snippet}
 
 {#snippet legal()}
-	<p class="text-xs/5 text-pretty text-muted-foreground">
+	<p class="text-xs/5 text-pretty text-muted-foreground" data-replay-words>
 		{m.checkout_paddle_mor()}
 		<a class="underline underline-offset-2 hover:text-foreground" href="https://openpo.st/terms"
 			>{m.checkout_terms()}</a
@@ -871,7 +871,7 @@
 		>
 			<section class="space-y-6">
 				<div class="space-y-2">
-					<h1 class="text-2xl font-semibold tracking-tight text-balance">
+					<h1 class="text-2xl font-semibold tracking-tight text-balance" data-replay-words>
 						{planEnded ? m.checkout_ended_heading() : m.checkout_trial_heading()}
 					</h1>
 					{#if planEnded}

@@ -1,4 +1,13 @@
 import { configureTelemetry } from '@openpost/telemetry';
+import { isHostedEdition } from '#lib/edition.ts';
+import { m } from '#lib/paraglide/messages.js';
+
+/** What accepting analytics cookies means here. Only our own service records pages. */
+export function analyticsCookiesDescription(): string {
+	return isHostedEdition()
+		? m.telemetry_consent_recording_description()
+		: m.telemetry_consent_description();
+}
 
 interface RuntimeTelemetryConfig {
 	enabled: boolean;

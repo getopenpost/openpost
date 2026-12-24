@@ -29,7 +29,7 @@ export default defineConfig({
       cookies: [
         {
           name: "openpost_analytics",
-          value: "v1%3Aoff",
+          value: "v2%3Aoff",
           domain: "127.0.0.1",
           path: "/",
           expires: -1,

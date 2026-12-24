@@ -159,7 +159,8 @@
 				};
 				const across = to.x - from.x;
 				// The middle plane has no distance to cover, so it swings out before it turns back.
-				const swing = Math.abs(across) < slot.width * 0.5 ? -slot.width * 0.95 : across * 0.62;
+				// The turn stays behind the update, or its trail would end in a hook beside it.
+				const swing = Math.abs(across) < slot.width * 0.5 ? -start.width * 0.3 : across * 0.62;
 				const side = index < inRow.length / 2 ? -1 : 1;
 				const leaves = 0.03 + index * gap;
 				const path = createPath(

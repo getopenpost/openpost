@@ -118,7 +118,7 @@
 		</InlineNotice>
 	{/if}
 
-	<form onsubmit={submit} class="space-y-4">
+	<form onsubmit={submit} class="space-y-4" data-replay-words>
 		<div class="flex items-start gap-3 rounded-md border p-3">
 			<Checkbox id="legal-acceptance" bind:checked={acceptedLegal} required />
 			<Label for="legal-acceptance" class="block min-w-0 flex-1 text-sm leading-5 font-normal">

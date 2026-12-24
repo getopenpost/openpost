@@ -29,7 +29,7 @@
 	}
 </script>
 
-<fieldset class="space-y-3" {disabled}>
+<fieldset class="space-y-3" {disabled} data-replay-words>
 	<legend class="sr-only">{m.purchase_choice_heading()}</legend>
 	<div
 		class="segments grid grid-cols-2 rounded-lg bg-muted p-1"

@@ -173,7 +173,7 @@
 			<InlineNotice tone="success" message={notice} class="mb-4" />
 		{/if}
 
-		<form class="space-y-4" onsubmit={verify} aria-busy={isVerifying}>
+		<form class="space-y-4" onsubmit={verify} aria-busy={isVerifying} data-replay-words>
 			<div class="space-y-2">
 				<Label for="verification-code">{m.auth_verify_email_code()}</Label>
 				<Input

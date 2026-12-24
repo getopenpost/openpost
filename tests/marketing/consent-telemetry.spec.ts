@@ -19,7 +19,7 @@ test.describe("cookie consent", () => {
       await expect(banner).toBeHidden();
       expect(
         (await context.cookies()).find((cookie) => cookie.name === "openpost_analytics")?.value,
-      ).toBe(`v1%3A${preference}`);
+      ).toBe(`v2%3A${preference}`);
       await page.getByRole("button", { name: "Cookie preferences", exact: true }).click();
       await expect(banner).toBeVisible();
       await banner.getByRole("button", { name: "Close", exact: true }).click();
@@ -39,7 +39,7 @@ test.describe("cookie consent", () => {
       await expect(banner).toBeHidden();
       expect(
         (await context.cookies()).find((cookie) => cookie.name === "openpost_analytics")?.value,
-      ).toBe(`v1%3A${preference === "off" ? "persistent" : "off"}`);
+      ).toBe(`v2%3A${preference === "off" ? "persistent" : "off"}`);
       await page.reload();
       await expect(banner).toBeHidden();
     });

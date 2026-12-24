@@ -21,6 +21,16 @@ export function websiteHost(address: string): string {
 	}
 }
 
+/** An address without its protocol, for showing where words come from. */
+export function shownAddress(address: string): string {
+	const host = websiteHost(address);
+	try {
+		return `${host}${decodeURI(new URL(address).pathname).replace(/\/$/, '')}`;
+	} catch {
+		return host;
+	}
+}
+
 /** Where a finished or skipped reading continues. */
 export function websiteStartPath(
 	address = '',

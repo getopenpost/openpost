@@ -79,10 +79,10 @@
 								/>
 								<footer class="border-t pt-2.5 text-xs leading-5 text-muted-foreground">
 									{#if post.verbatim}
-										{m.website_start_own_words({ host: start.host })}
+										{m.website_start_own_words({ host: post.from || start.host })}
 									{:else}
 										<p class="line-clamp-2 wrap-anywhere" dir="auto">
-											<bdi dir="ltr">{start.host}</bdi>: “{post.source}”
+											<bdi dir="ltr">{post.from || start.host}</bdi>: “{post.source}”
 										</p>
 									{/if}
 								</footer>

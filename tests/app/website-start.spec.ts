@@ -28,6 +28,7 @@ test("a website at sign-up becomes a brand, a voice and drafts only once it look
   await expect(page.getByRole("textbox", { name: "How you write" })).toHaveValue(
     "Plain and warm. Short sentences. No emoji.",
   );
+  await expect(page.getByText("harbourlog.app/notes/weather: “The weather")).toBeVisible();
   await page.getByRole("button", { name: "Remove color: Buoy" }).click();
   await page.getByRole("textbox", { name: "One detail" }).fill("The weather writes itself.");
   await page.getByRole("button", { name: "Remove this post: A question" }).click();
@@ -43,7 +44,10 @@ test("a website at sign-up becomes a brand, a voice and drafts only once it look
   await page.goBack();
 
   await page.getByRole("button", { name: "Looks right" }).click();
-  await expect(page).toHaveURL(/\/publications\?tab=drafts$/);
+  // A new workspace opens where its first steps are.
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByTestId("first-steps").getByText("Done: Write a post")).toBeAttached();
+  await page.goto("/publications?tab=drafts");
   const drafts = page.getByTestId("publication-list");
   await expect(drafts).toContainText("The weather writes itself.");
   await expect(drafts).toContainText("I lost a whole summer of sailing notes");

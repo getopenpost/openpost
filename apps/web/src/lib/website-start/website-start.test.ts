@@ -74,6 +74,7 @@ const findings = [
 	{ type: 'colors', colors: [{ role: 'main', value: '#0f3d4c' }] },
 	{ type: 'heartbeat' },
 	{ type: 'fonts' },
+	{ type: 'pages', pages: ['https://www.harbourlog.app/notes/caf%C3%A9/'] },
 	{
 		type: 'voice',
 		voice: { sentences: 'short', person: 'i', emoji: false, exclamation: false, examples: ['One.'] }
@@ -85,9 +86,16 @@ const findings = [
 				purpose: 'what',
 				text: 'A logbook for boats.',
 				source: 'A logbook for boats.',
+				source_url: 'https://harbourlog.app/',
 				starter: true
 			},
-			{ purpose: 'question', text: 'Add one photo.', source: 'Add one photo.', starter: true }
+			{
+				purpose: 'question',
+				text: 'Add one photo.',
+				source: 'Add one photo.',
+				source_url: 'https://www.harbourlog.app/notes/caf%C3%A9/',
+				starter: true
+			}
 		]
 	},
 	{ type: 'done' }
@@ -111,10 +119,16 @@ describe('reading a website', () => {
 		expect(start.found.colors).toMatchObject([{ name: 'Main color', value: '#0f3d4c' }]);
 		expect(start.found.voice).toBe('Short sentences. Says “I”. No emoji.');
 		// A borrowed sentence stays marked as the site's own only while it is unchanged.
-		expect(start.found.posts.map(({ text, verbatim }) => ({ text, verbatim }))).toEqual([
-			{ text: 'A logbook for boats.', verbatim: true },
-			{ text: 'Add one photo.\n\nWhat would you ask us about this?', verbatim: false }
-		]);
+		expect(start.found.posts.map(({ text, from, verbatim }) => ({ text, from, verbatim }))).toEqual(
+			[
+				{ text: 'A logbook for boats.', from: 'harbourlog.app', verbatim: true },
+				{
+					text: 'Add one photo.\n\nWhat would you ask us about this?',
+					from: 'harbourlog.app/notes/café',
+					verbatim: false
+				}
+			]
+		);
 	});
 
 	it('keeps what was found when the connection drops, also after a reload', async () => {
@@ -138,6 +152,10 @@ describe('reading a website', () => {
 		await start.read('https://www.harbourlog.app/about');
 		expect(start.phase).toBe('failed');
 		expect(start.failure).toBe('harbourlog.app does not let OpenPost read it.');
+
+		answer = () => streamed([{ type: 'error', code: 'profile' }]);
+		await start.read('x.com/harbourlog');
+		expect(start.failure).toBe('That is a profile on x.com. Use your own website instead.');
 	});
 
 	it('accepts an address the way people type it', () => {

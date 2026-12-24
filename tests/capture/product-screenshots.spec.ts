@@ -458,6 +458,10 @@ test.describe("product screenshot capture", () => {
       });
       fixtures.enableEditorMedia();
       await page.goto(`/image-editor/new?workspace=${workspace.id}`);
+      // Templates arrive after the page; the capture then waits for the rest of their previews.
+      await expect(
+        page.getByRole("region", { name: "Templates", exact: true }).getByRole("img").first(),
+      ).toBeVisible();
       await capture(page, `image-start-${captureScheme}.png`, [
         page.getByRole("heading", { name: "Choose a format" }),
       ]);
@@ -1382,6 +1386,14 @@ async function capture(page: Page, filename: string, landmarks: Locator[]) {
     Array.from(document.images)
       .filter((image) => image.loading !== "lazy" || image.getBoundingClientRect().width > 0)
       .every((image) => image.complete && image.naturalWidth > 0),
+  );
+  // Previews drawn in the browser stand behind a placeholder until they are ready.
+  await page.waitForFunction(
+    () =>
+      !Array.from(document.querySelectorAll('[data-slot="skeleton"]')).some((placeholder) => {
+        const box = placeholder.getBoundingClientRect();
+        return box.width > 0 && box.bottom > 0 && box.top < window.innerHeight;
+      }),
   );
   await expect(
     page.getByRole("region", { name: /Notifications/u }).getByRole("listitem"),

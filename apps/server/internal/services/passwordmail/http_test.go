@@ -40,6 +40,20 @@ func TestResendSenderUsesBearerAuthAndIdempotency(t *testing.T) {
 	}))
 	require.Equal(t, "Verify your OpenPost email", received["subject"])
 	require.Contains(t, received["text"], "123456")
+	require.Contains(t, received["text"], "It expires in 10 minutes.")
+}
+
+func TestExpiresInSaysHowLongIsLeft(t *testing.T) {
+	t.Parallel()
+	for left, want := range map[time.Duration]string{
+		-time.Minute:       "1 minute",
+		10 * time.Minute:   "10 minutes",
+		time.Hour:          "60 minutes",
+		24 * time.Hour:     "24 hours",
+		7 * 24 * time.Hour: "7 days",
+	} {
+		require.Equal(t, want, expiresIn(time.Now().Add(left+time.Second)), left)
+	}
 }
 
 func TestApproverInvitationIncludesRoleAndAcceptanceLink(t *testing.T) {

@@ -1209,7 +1209,7 @@ func main() {
 		})
 		apiroutes.FinalizeOpenAPIContract(api)
 
-		RegisterSpaRoutes(e, db, cfg.PublicURL, cfg.Edition == config.EditionCloud, cfg.PublicProfilesEnabled)
+		RegisterSpaRoutes(e, db, cfg.PublicURL, cfg.Edition == config.EditionCloud, cfg.PublicProfilesEnabled, newRecentPages(cfg.RecentPagesPath))
 	}
 
 	workerCtx, cancelWorker := context.WithCancel(context.Background())
@@ -1522,6 +1522,11 @@ func observeHTTPFailures(recorder telemetry.Recorder, reporter *diagnostics.Repo
 			captureAPIMutation(recorder, c)
 			status := c.Response().Status
 			if !c.Response().Committed || status < http.StatusInternalServerError {
+				return err
+			}
+			// Someone left the page mid-request, so nobody received this answer
+			// and the failure behind it is only the canceled work.
+			if errors.Is(c.Request().Context().Err(), context.Canceled) {
 				return err
 			}
 			if recorder != nil && recorder.Enabled() {

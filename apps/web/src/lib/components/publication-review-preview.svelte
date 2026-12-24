@@ -66,10 +66,10 @@
 		const shared = [
 			{ key: 'post_title', label: m.workflows_sample_title(), value: titled ? title : '' },
 			{ key: 'post_description', label: m.common_description(), value: description },
-			...summary(rendition, {
-				...rendition.settings,
-				...(thread ? {} : segments[0]?.settings)
-			}).filter((row) => ![title, description].includes(row.value))
+			...summary(
+				rendition,
+				thread ? rendition.settings : { ...rendition.settings, ...segments[0]?.settings }
+			).filter((row) => ![title, description].includes(row.value))
 		].filter((row) => row.value);
 		const parts = thread
 			? segments.map((segment, index) => ({

@@ -130,10 +130,11 @@ func resolveReference(pageURL *url.URL, href string) string {
 	return resolved.String()
 }
 
-func (service *Service) readLogo(ctx context.Context, document *goquery.Document, pageURL *url.URL) *WebsiteLogo {
+// readLogo returns the logo and the colors it is drawn in.
+func (service *Service) readLogo(ctx context.Context, document *goquery.Document, pageURL *url.URL) (*WebsiteLogo, []rgb) {
 	for _, candidate := range logoCandidates(document, pageURL) {
 		if ctx.Err() != nil {
-			return nil
+			return nil, nil
 		}
 		contentType, content := "image/svg+xml", []byte(candidate.markup)
 		if candidate.markup == "" {
@@ -142,11 +143,11 @@ func (service *Service) readLogo(ctx context.Context, document *goquery.Document
 				continue
 			}
 		}
-		if logo, err := admitLogo(contentType, content, candidate.squareOnly); err == nil {
-			return logo
+		if logo, colors, err := admitLogo(contentType, content, candidate.squareOnly); err == nil {
+			return logo, colors
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 func (service *Service) loadLogo(ctx context.Context, source string) (string, []byte, error) {
@@ -172,13 +173,13 @@ func (service *Service) loadLogo(ctx context.Context, source string) (string, []
 var errLogoRefused = errors.New("image is not a usable logo")
 
 // admitLogo decodes before it trusts. Nothing the site sent is passed on as is.
-func admitLogo(contentType string, content []byte, squareOnly bool) (*WebsiteLogo, error) {
+func admitLogo(contentType string, content []byte, squareOnly bool) (*WebsiteLogo, []rgb, error) {
 	if strings.HasPrefix(contentType, "image/svg") {
 		clean, err := cleanSVG(content)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return &WebsiteLogo{DataURL: "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(clean), Filename: "logo.svg"}, nil
+		return &WebsiteLogo{DataURL: "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(clean), Filename: "logo.svg"}, svgColors(clean), nil
 	}
 	isIcon := bytes.HasPrefix(content, []byte{0, 0, 1, 0})
 	var config image.Config
@@ -189,10 +190,10 @@ func admitLogo(contentType string, content []byte, squareOnly bool) (*WebsiteLog
 		config, _, err = image.DecodeConfig(bytes.NewReader(content))
 	}
 	if err != nil || config.Width < minLogoSide || config.Height < minLogoSide || config.Width*config.Height > maxLogoPixels {
-		return nil, errLogoRefused
+		return nil, nil, errLogoRefused
 	}
 	if squareOnly && max(config.Width, config.Height)*2 > min(config.Width, config.Height)*3 {
-		return nil, errLogoRefused
+		return nil, nil, errLogoRefused
 	}
 	var decoded image.Image
 	if isIcon {
@@ -201,13 +202,67 @@ func admitLogo(contentType string, content []byte, squareOnly bool) (*WebsiteLog
 		decoded, _, err = image.Decode(bytes.NewReader(content))
 	}
 	if err != nil {
-		return nil, errLogoRefused
+		return nil, nil, errLogoRefused
 	}
 	var encoded bytes.Buffer
 	if err := png.Encode(&encoded, imaging.Fit(decoded, logoSide, logoSide, imaging.Lanczos)); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return &WebsiteLogo{DataURL: "data:image/png;base64," + base64.StdEncoding.EncodeToString(encoded.Bytes()), Filename: "logo.png"}, nil
+	return &WebsiteLogo{DataURL: "data:image/png;base64," + base64.StdEncoding.EncodeToString(encoded.Bytes()), Filename: "logo.png"}, pictureColors(decoded), nil
+}
+
+const (
+	logoSampleSide = 48
+	// A flat mark is mostly one or two inks. A photo spreads over many.
+	minLogoColorShare = 0.2
+)
+
+// pictureColors returns the inks that cover much of a drawn logo, widest first.
+func pictureColors(picture image.Image) []rgb {
+	small := imaging.Fit(picture, logoSampleSide, logoSampleSide, imaging.NearestNeighbor)
+	type ink struct {
+		color rgb
+		count int
+	}
+	var inks []ink
+	total := 0
+	for offset := 0; offset+3 < len(small.Pix); offset += 4 {
+		if small.Pix[offset+3] < 128 {
+			continue
+		}
+		total++
+		color := rgb{float64(small.Pix[offset]) / 255, float64(small.Pix[offset+1]) / 255, float64(small.Pix[offset+2]) / 255}
+		if color.neutral() {
+			continue
+		}
+		known := slices.IndexFunc(inks, func(known ink) bool { return known.color.distance(color) < sameColorDistance })
+		if known < 0 {
+			inks = append(inks, ink{color: color})
+			known = len(inks) - 1
+		}
+		inks[known].count++
+	}
+	slices.SortStableFunc(inks, func(a, b ink) int { return cmp.Compare(b.count, a.count) })
+	var colors []rgb
+	for _, item := range inks {
+		if float64(item.count) >= minLogoColorShare*float64(total) {
+			colors = append(colors, item.color)
+		}
+	}
+	return colors
+}
+
+// svgColors returns the inks named in a drawing, in the order they appear.
+func svgColors(drawing []byte) []rgb {
+	var colors []rgb
+	for _, found := range hexColor.FindAllString(string(drawing), maxAccentColors*4) {
+		color, ok := parseColor(found)
+		if !ok || color.neutral() || slices.ContainsFunc(colors, func(known rgb) bool { return known.distance(color) < sameColorDistance }) {
+			continue
+		}
+		colors = append(colors, color)
+	}
+	return colors
 }
 
 var (

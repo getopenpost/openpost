@@ -62,11 +62,11 @@
 {#snippet optionLabel(option: AppSelectOption)}
 	{#if option.reason}
 		<div class="flex min-w-0 flex-col">
-			<span>{option.label}</span>
+			<bdi>{option.label}</bdi>
 			<span class="text-xs text-muted-foreground">{option.reason}</span>
 		</div>
 	{:else}
-		{option.label}
+		<bdi>{option.label}</bdi>
 	{/if}
 {/snippet}
 
@@ -107,7 +107,7 @@
 		aria-describedby={ariaDescribedBy}
 		aria-invalid={ariaInvalid}
 	>
-		<span class="truncate">{selectedLabel}</span>
+		<span class="truncate text-ui-start" dir="auto">{selectedLabel}</span>
 	</Select.Trigger>
 	<Select.Content class={contentClass}>
 		{#each groups as group (group.key)}

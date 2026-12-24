@@ -42,7 +42,7 @@
           platform="linkedin"
         />{/if}</span
     >
-    <span>@{handle}</span>
+    <span><bdi dir="ltr">@{handle}</bdi></span>
 
     <hr />
 

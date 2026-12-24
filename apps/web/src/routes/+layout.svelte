@@ -401,6 +401,10 @@
 	}
 
 	function onboardingTarget() {
+		// The email code page already carries the onboarding address someone was heading to.
+		const heading = safeSameOriginRedirect(page.url, '');
+		if (heading === '/onboarding' || heading.startsWith('/onboarding?')) return heading;
+
 		const billingPeriod = page.url.searchParams.get('billing_period');
 		const onboardingPath = onboardingPathForPlan(page.url.searchParams.get('plan'), billingPeriod);
 		const target = new URL(onboardingPath || '/onboarding', page.url.href);

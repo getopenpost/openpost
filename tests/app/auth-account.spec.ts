@@ -207,6 +207,10 @@ test.describe("auth onboarding", () => {
     await verify.click();
     await expect(page).toHaveURL(/\/onboarding/);
     expect(confirmationAttempts).toBe(2);
+    // Setup must not end by returning to itself.
+    const onboarding = new URL(page.url()).searchParams;
+    expect(onboarding.get("purchase_choice")).toBe(purchaseChoiceToken);
+    expect(onboarding.get("redirect")).toBeNull();
   });
 
   test("a first post ticks the first step on Today", async ({ page, request }) => {

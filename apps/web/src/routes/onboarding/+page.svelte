@@ -250,7 +250,7 @@
 				if (!isCurrentSubmission()) return;
 				await applyWorkspaceTimezone(isCurrentSubmission);
 				if (!isCurrentSubmission()) return;
-				await goto(resolveAppPath(websiteAddress(website) ? resumeTarget() : '/'));
+				await goto(resolveAppPath(websiteAddress(website) ? resumeTarget() : '/today'));
 				return;
 			}
 			const { choice, workspaceID, attemptID } = await createWithCheckout();

@@ -1523,8 +1523,6 @@
 	"common_plan": "Тариф",
 	"workspace_setup_composition": "Напишите пост",
 	"workspace_setup_publication": "Опубликуйте пост",
-	"workspace_activation_heading": "Рабочее пространство активировано",
-	"workspace_activation_description": "Теперь можно отслеживать первый пост.",
 	"compose_writing_prompt": "Тема для поста",
 	"compose_post_settings": "Настройки поста",
 	"compose_ai_idea_placeholder": "Запуск, урок, новость, мнение или что-то ещё, чем стоит поделиться…",

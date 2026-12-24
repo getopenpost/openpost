@@ -6138,6 +6138,7 @@
 							{accounts}
 							timeZone={scheduleTimezoneLabel}
 							canEdit
+							first={Boolean(activationPublicationID)}
 							next={afterDelivery}
 						/>
 					{/if}
@@ -6154,11 +6155,6 @@
 							notices={publishedNotices}
 							accountLabels={deliveryAccountLabels}
 						/>
-						{#if activationPublicationID}
-							<InlineNotice tone="success" message={m.workspace_activation_heading()}>
-								<p class="mt-0.5">{m.workspace_activation_description()}</p>
-							</InlineNotice>
-						{/if}
 					</div>
 				</div>
 			{/if}

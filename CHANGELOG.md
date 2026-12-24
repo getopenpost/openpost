@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.31.1] - 2026-12-24
+
+### Fixed
+
+- Account names such as @name read correctly in post previews when OpenPost is in Arabic.
+- The calendar's month and controls no longer cover the List, Grid and Calendar switch on laptop screens. They move to their own row when they do not fit.
+- Version history in the Image Editor shows pictures in their real proportions, marks the version you are looking at, and no longer adds an entry each time you open it.
+- The Image Editor's assistant and AI panels no longer leave an empty strip above them, and Zoom in shows its full shortcut.
+
 ## [9.31.0] - 2026-12-24
 
 ### Changed

@@ -75,7 +75,7 @@ describe('notifications after an Inbox read or reply', () => {
 			title: 'Your posts are ready',
 			body: '',
 			created_at: '2026-01-01T10:00:00Z',
-			href: '/ideate',
+			href: '/ideas',
 			payload_json: JSON.stringify(payload),
 			...fields
 		});

@@ -54,7 +54,7 @@
 			}
 			showToast(m.scratchpad_note_saved(), 'success', {
 				actionLabel: m.video_editor_export_open(),
-				onAction: () => void goto(resolveAppPath('/ideate#scratch-' + note.id))
+				onAction: () => void goto(resolveAppPath('/ideas#scratch-' + note.id))
 			});
 		} catch (cause) {
 			error = toUserMessage(cause, m.scratchpad_failed());

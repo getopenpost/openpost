@@ -13,7 +13,7 @@ const composer = [
 ];
 // Pages inside the workspace shell. A page missing here still works, one request later.
 const shellPages =
-  /^(?:accounts|analytics|calendar|ideate|inbox|media|publications|review|search|settings|studio|today|workflows)(?:\/|\.html$)/;
+  /^(?:accounts|analytics|calendar|ideas|inbox|media|publications|review|search|settings|studio|today|workflows)(?:\/|\.html$)/;
 
 /** Every file the named entries import up front, in the order a browser meets them. */
 export function startFiles(manifest, entries) {

@@ -429,7 +429,7 @@ test("link-tracking", async ({ page, request }) => {
 
 test("scratchpad-capture", async ({ page, request }) => {
   await openStudioPage(page, request, "/ideas");
-  const note = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  const note = page.getByRole("textbox", { name: "New note" });
   await note.focus();
   await record(page, async () => {
     for (const text of ["Show the new prints", "Film a studio tour"]) {

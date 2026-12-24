@@ -13,7 +13,7 @@ export default function MoreScreen() {
       <ScrollView contentContainerStyle={{ padding: spacing.large, gap: 12 }}>
         {canEdit ? (
           <Button
-            title="Scratchpad"
+            title="Ideas"
             icon="drafts"
             intent="ordinary"
             onPress={() => router.push("/scratchpad")}
@@ -39,7 +39,7 @@ export default function MoreScreen() {
           onPress={() => router.push("/projects")}
         />
         <Button
-          title="Ideate"
+          title="Write with AI"
           icon="sparkles"
           intent="ordinary"
           onPress={() => router.push("/ideate")}

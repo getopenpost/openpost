@@ -149,15 +149,14 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				? [
 						{
 							id: 'nav:ideas',
-							label: m.common_create(),
+							label: m.common_ideas(),
 							keywords: [
 								m.scratchpad_title(),
-								m.common_ideas(),
-								m.common_drafts(),
+								m.compose_ai_context_notes(),
 								m.scratchpad_inspire()
 							],
 							icon: 'sparkles',
-							run: open('/ideate')
+							run: open('/ideas')
 						} satisfies CommandPaletteItem
 					]
 				: []),

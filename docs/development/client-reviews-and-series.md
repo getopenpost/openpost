@@ -4,7 +4,7 @@ Publications remain the authored post inventory. These features add optional aut
 
 ## Ideate owns the web authoring dialog
 
-`workspace-shell.svelte` mounts one lazy `ideate-host`. Navigation and the composer provide an entry context to `post-builder/ideate.svelte.ts`. `/ideate` is a compatibility entry that opens that dialog and returns to Posts. It does not render a second authoring page.
+`workspace-shell.svelte` mounts one lazy `ideate-host`. Navigation and the composer provide an entry context to `post-builder/ideate.svelte.ts`. `/ideas?build=` shows one stored build on the Ideas page through the same instance. `/ideate` only redirects to `/ideas` for links that notifications already saved.
 
 The dialog keeps accepted server builds running when closed. Actor, workspace and entry identity fence subsequent mutations. Device session storage retains the input, idempotency key, build identity and exact pending option-edit requests. Server build records remain authoritative. A composer callback additionally compares its captured authorship before applying content. Undo includes account selection.
 

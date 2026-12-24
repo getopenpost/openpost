@@ -955,7 +955,7 @@
 			if (workspaceId !== requestedWorkspaceID) return;
 			notify(m.create_follow_saved(), 'success', {
 				actionLabel: m.create_follow_view(),
-				onAction: () => void goto(resolveAppPath(`/ideate#scratch-${note.id}`))
+				onAction: () => void goto(resolveAppPath(`/ideas#scratch-${note.id}`))
 			});
 		} catch (cause) {
 			if (cause instanceof DOMException && cause.name === 'AbortError') return;

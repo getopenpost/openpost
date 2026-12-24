@@ -38,7 +38,7 @@ export default function ScratchpadScreen() {
       {workspaceId && workspace?.can_edit ? (
         <Scratchpad key={actor + ":" + workspaceId} workspaceId={workspaceId} />
       ) : (
-        <BodyText>Scratchpad is available to Workspace editors and admins.</BodyText>
+        <BodyText>Workspace editors and admins can use Ideas.</BodyText>
       )}
     </Screen>
   );
@@ -295,7 +295,7 @@ function Scratchpad({ workspaceId }: { workspaceId: string }) {
         <View style={row}>
           {dirty ? (
             <Button
-              title={selected ? "Save changes" : "Save to Scratchpad"}
+              title={selected ? "Save changes" : "Save note"}
               disabled={!canSave}
               loading={busy}
               onPress={() => void save()}
@@ -309,7 +309,7 @@ function Scratchpad({ workspaceId }: { workspaceId: string }) {
           ) : null}
           {idea ? (
             <Button
-              title="Ideate"
+              title="Write with AI"
               icon="sparkles"
               intent="ordinary"
               disabled={busy}
@@ -332,13 +332,13 @@ function Scratchpad({ workspaceId }: { workspaceId: string }) {
         </View>
       </DitherPanel>
       <TextField
-        accessibilityLabel="Search Scratchpad"
+        accessibilityLabel="Search Ideas"
         placeholder="Search notes and inspiration"
         value={search}
         onChangeText={setSearch}
       />
       {items.isError ? (
-        <QueryNotice message="Could not load Scratchpad." retry={() => void items.refetch()} />
+        <QueryNotice message="Could not load your ideas." retry={() => void items.refetch()} />
       ) : null}
       <DelayedQueryPlaceholder pending={items.isPending} shape="list" />
     </View>

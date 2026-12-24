@@ -94,7 +94,7 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
     <Screen safeTop={false}>
       <Stack.Screen
         options={{
-          title: "Ideate",
+          title: "Write with AI",
           headerShown: true,
           headerBackTitle: "Back",
         }}

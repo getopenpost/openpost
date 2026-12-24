@@ -244,7 +244,7 @@
 	}
 </script>
 
-<div class="grid max-w-4xl gap-8">
+<div class="grid gap-8">
 	{#if profiles.error}
 		<InlineNotice
 			tone="error"

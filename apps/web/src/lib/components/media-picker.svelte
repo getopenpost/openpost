@@ -916,8 +916,8 @@
 				{error}
 			</div>
 		{/if}
-		<div class="flex flex-col-reverse gap-2 border-t px-4 py-3 sm:flex-row sm:justify-end">
-			<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+		<Dialog.Footer class="border-t px-4 py-3">
+			<Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 			<Button onclick={confirm} disabled={actionLoading || selectedIDs.length === 0}>
 				{#if actionLoading}<ProtectedIcon
 						icon="loading"
@@ -925,7 +925,7 @@
 					/>{/if}
 				{m.media_picker_add_media()}
 			</Button>
-		</div>
+		</Dialog.Footer>
 	{/if}
 {/snippet}
 

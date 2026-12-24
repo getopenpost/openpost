@@ -8,3 +8,4 @@
 
 - Clearing the only text in a Discord embed no longer closes the form while you type.
 - Alt text opened on an image shows the whole description, takes the cursor and closes with Escape.
+- On phones, adding a prompt asks for the category before the buttons, not after them.

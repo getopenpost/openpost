@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"path"
 	"path/filepath"
@@ -103,19 +102,6 @@ func (p *recentPages) prune(before time.Time) error {
 		}
 		return nil
 	})
-}
-
-// keepInBackground never delays or fails a start: without the copy, a page from
-// an older version reloads once, as it would with no directory configured.
-func (p *recentPages) keepInBackground(webFS fs.FS) {
-	if p == nil {
-		return
-	}
-	go func() {
-		if err := p.keep(webFS, time.Now()); err != nil {
-			log.Printf("Recent page files were not kept: %v", err)
-		}
-	}()
 }
 
 func isPageCode(name string) bool {

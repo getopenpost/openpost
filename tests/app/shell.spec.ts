@@ -451,6 +451,7 @@ test.describe("workspace switcher", () => {
     });
     await dialog.getByRole("button", { name: "Create workspace" }).click();
     expect(await (await createResponse).json()).toMatchObject({ id: acceptedID });
+    await page.unroute("**/api/v1/workspaces");
 
     await expect(dialog).toBeHidden();
     await expect(workspaceButton).toContainText(newName);

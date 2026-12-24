@@ -70,7 +70,7 @@
 	});
 	const available = (items: readonly PrimaryNavigationItem[]) =>
 		items
-			.filter((item) => item.id !== 'ideate' || workspaceCtx.currentWorkspace?.can_edit)
+			.filter((item) => item.id !== 'ideas' || workspaceCtx.currentWorkspace?.can_edit)
 			.filter((item) => isNavigationItemAvailable(item, workspaceCtx.currentWorkspace))
 			.map(withPresentation);
 	const dailyItems = $derived(available(dailyNavigation));

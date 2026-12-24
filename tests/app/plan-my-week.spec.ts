@@ -148,10 +148,10 @@ test("drafts chosen in the list are placed on the calendar", async ({ page, requ
   const ghosts = page.locator('[data-calendar-key^="plan:"]');
   await expect(ghosts).toHaveCount(1);
 
-  // Create leads here for the whole week, and the plan starts once.
+  // Ideas leads here for the whole week, and the plan starts once.
   await page.getByTestId("plan-bar").getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(ghosts).toHaveCount(0);
-  await page.goto("/ideate");
+  await page.goto("/ideas");
   await page.getByRole("link", { name: "Plan my week", exact: true }).click();
   await expect(page).toHaveURL(/\/calendar$/);
   await expect(ghosts).toHaveCount(2);

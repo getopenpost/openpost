@@ -42,7 +42,7 @@ test("a few remembered words open the note they came from, on a computer and a p
   await page.getByRole("searchbox").focus();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/ideate#scratch-/);
+  await expect(page).toHaveURL(/\/ideas#scratch-/);
   await page.goBack();
   await expect(page.getByRole("searchbox")).toHaveValue("caf");
 

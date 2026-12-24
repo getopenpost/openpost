@@ -76,17 +76,17 @@ appId: com.openpost.app
 - tapOn: Cancel
 - runFlow: settings-guard.yaml
 - tapOn:
-    text: Ideate
+    text: Write with AI
     index: 0
 - runFlow: settings-guard.yaml
-# The Ideate tap can lose to the settings takeover before the overlay opens;
+# The Write with AI tap can lose to the settings takeover before the overlay opens;
 # open it again when it did not appear.
 - runFlow:
     when:
       notVisible: ".*Your idea.*"
     commands:
       - tapOn:
-          text: Ideate
+          text: Write with AI
           index: 0
       - runFlow: settings-guard.yaml
 - extendedWaitUntil:

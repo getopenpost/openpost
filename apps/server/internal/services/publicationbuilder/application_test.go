@@ -272,7 +272,7 @@ func TestApplicationTellsTheAuthorOnlyWhenASlowBuildReallyEnds(t *testing.T) {
 			for index, notice := range notices {
 				require.Equal(t, tt.want[index], notice.Title)
 				require.Equal(t, "user-1", notice.UserID)
-				require.Equal(t, "/ideate?build="+build.ID, notice.Href)
+				require.Equal(t, "/ideas?build="+build.ID, notice.Href)
 			}
 		})
 	}

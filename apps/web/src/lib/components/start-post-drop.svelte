@@ -17,7 +17,7 @@
 		/^\/calendar$/,
 		/^\/inbox(\/|$)/,
 		/^\/analytics(\/|$)/,
-		/^\/ideate$/
+		/^\/ideas$/
 	];
 	const listening = $derived(
 		Boolean(workspaceCtx.currentWorkspace?.can_edit) &&

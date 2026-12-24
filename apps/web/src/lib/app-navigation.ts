@@ -10,7 +10,7 @@ export type PrimaryNavigationItem = {
 		| 'communications'
 		| 'analytics'
 		| 'links'
-		| 'ideate'
+		| 'ideas'
 		| 'studio'
 		| 'media'
 		| 'workflows'
@@ -23,7 +23,7 @@ export type PrimaryNavigationItem = {
 };
 
 export type AppRouteFamily =
-	| 'ideate'
+	| 'ideas'
 	| 'root'
 	| 'today'
 	| 'search'
@@ -48,7 +48,7 @@ const appRouteFamilies = {
 	review: ['/review'],
 	communications: ['/inbox', '/grow'],
 	growth: ['/grow'],
-	ideate: ['/ideate'],
+	ideas: ['/ideas'],
 	workflows: ['/workflows'],
 	analytics: ['/analytics'],
 	links: ['/analytics/links'],
@@ -107,10 +107,10 @@ export const primaryNavigation: PrimaryNavigationItem[] = [
 		mobile: false
 	},
 	{
-		id: 'ideate',
-		label: 'Create',
-		href: '/ideate',
-		family: 'ideate',
+		id: 'ideas',
+		label: 'Ideas',
+		href: '/ideas',
+		family: 'ideas',
 		mobile: false
 	},
 	{
@@ -151,7 +151,7 @@ export const primaryNavigation: PrimaryNavigationItem[] = [
 ];
 
 // What a founder opens every day comes first; the rest is visited for a reason.
-const dailyNavigationIds = ['today', 'publications', 'review', 'communications', 'ideate'] as const;
+const dailyNavigationIds = ['today', 'publications', 'review', 'communications', 'ideas'] as const;
 const otherNavigationIds = ['analytics', 'links', 'studio', 'media', 'workflows'] as const;
 const mobileNavigationOrder = ['today', 'publications', 'new', 'communications'] as const;
 

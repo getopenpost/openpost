@@ -25,7 +25,7 @@
 	});
 	// One builder instance owns generation, so leaving the Ideas page never stops
 	// a running build. On that page it moves into the page and renders inline.
-	const onIdeasPage = $derived(isAppRouteInFamily(page.url.pathname, 'ideate'));
+	const onIdeasPage = $derived(isAppRouteInFamily(page.url.pathname, 'ideas'));
 	const pageTarget = $derived(onIdeasPage ? ideate.pageTarget : undefined);
 	const identity = $derived(`${$auth.user?.id ?? ''}:${workspaceCtx.currentWorkspace?.id ?? ''}`);
 	$effect(() => {
@@ -110,7 +110,7 @@
 		{#key identity}<Component variant={pageTarget ? 'page' : 'dialog'} />{/key}
 	</div>
 {/if}
-{#if !ideate.open && ideate.status !== 'idle' && !onIdeasPage}
+{#if !ideate.open && ideate.status !== 'idle' && !pageTarget}
 	<div class="fixed end-4 bottom-[calc(var(--mobile-bottom-nav-clearance,0px)+1rem)] z-30">
 		<Button variant="secondary" onclick={() => ideate.show()}
 			>{ideate.status === 'working'

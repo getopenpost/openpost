@@ -31,7 +31,7 @@ test("capture, plan, and turn a note into one draft without publishing a saved r
     await route.continue();
   });
   await page.goto("/ideas");
-  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  const input = page.getByRole("textbox", { name: "New note" });
   await expect(input).toBeVisible({ timeout: 15000 });
   await input.fill("https://example.org/post/7");
   await input.press("Enter");
@@ -98,11 +98,13 @@ test("capture, plan, and turn a note into one draft without publishing a saved r
   await expect(page.getByRole("link", { name: "example.org" })).toBeVisible();
   const made = page.locator("article").filter({ hasText: "The seventh glaze test worked." });
   await expect(made).toHaveCount(0);
-  await page.getByRole("button", { name: "Drafts", exact: true }).click();
+  // The draft lives in Posts. Search still finds the note it came from.
+  await page.getByRole("searchbox", { name: "Search", exact: true }).fill("seventh glaze");
   await expect(made).toHaveCount(1);
-  await expect(made.getByRole("link", { name: "Open post", exact: true })).toBeVisible();
+  await made.getByRole("link", { name: "Open post", exact: true }).click();
+  await expect(composer(page)).toContainText("The seventh glaze test worked.");
 });
-test("Calendar puts an undated idea on a day and opens the same note in Create", async ({
+test("Calendar puts an undated idea on a day and opens the same note in Ideas", async ({
   page,
   request,
 }) => {
@@ -200,7 +202,7 @@ test("working copy survives immediate refresh without turning a private note int
   const workspace = await createWorkspace(request, auth.token, "Notes");
   await authenticatePage(page, auth.token);
   await page.goto("/ideas");
-  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  const input = page.getByRole("textbox", { name: "New note" });
   await input.fill("Something I learned writing docs");
   await input.press("Enter");
   await noteAction(page, page.locator("article:not([aria-busy])"), "Edit note");
@@ -331,7 +333,7 @@ test("a late link preview preserves an excerpt pasted while it was loading", asy
     await route.fulfill({ json: { title: "Late preview", description: "From the old link" } });
   });
   await page.goto("/ideas");
-  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  const input = page.getByRole("textbox", { name: "New note" });
   // The card asks for the page's title as soon as the link is saved.
   const pending = page.waitForRequest((r) => r.url().includes("/link-previews?"));
   await input.fill("https://example.org/first");
@@ -450,7 +452,7 @@ test("an invalid local URL cannot trap a saved note in the editor", async ({ pag
   await createWorkspace(request, auth.token, "Studio");
   await authenticatePage(page, auth.token);
   await page.goto("/ideas");
-  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  const input = page.getByRole("textbox", { name: "New note" });
   await input.fill("Delete this idea");
   await input.press("Enter");
   const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
@@ -496,8 +498,8 @@ test("leaving while a note becomes a post keeps both the draft and the page you 
   const auth = await registerUser(request, `handoff-link-${randomUUID()}@example.com`);
   const workspace = await createWorkspace(request, auth.token, "Atelier");
   await authenticatePage(page, auth.token);
-  await page.goto("/ideate");
-  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  await page.goto("/ideas");
+  const input = page.getByRole("textbox", { name: "New note" });
   await input.fill("Keep the writing");
   await input.press("Enter");
   let release!: () => void;
@@ -535,9 +537,9 @@ test("Back from a dirty writer preserves Forward history", async ({ page, reques
   const workspace = await createWorkspace(request, auth.token, "Atelier");
   await authenticatePage(page, auth.token);
   await page.goto("/publications");
-  await page.locator('a[href="/ideate"]:visible').first().click();
-  await expect(page).toHaveURL(/\/ideate$/);
-  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  await page.locator('a[href="/ideas"]:visible').first().click();
+  await expect(page).toHaveURL(/\/ideas$/);
+  const input = page.getByRole("textbox", { name: "New note" });
   await input.fill("Initial idea");
   await input.press("Enter");
   await noteAction(page, page.locator("article:not([aria-busy])"), "Edit note");
@@ -552,7 +554,7 @@ test("Back from a dirty writer preserves Forward history", async ({ page, reques
   });
   expect((await notes.json()).items).toMatchObject([{ text: "Newer words" }]);
   await page.evaluate(() => history.forward());
-  await expect(page).toHaveURL(/\/ideate$/);
+  await expect(page).toHaveURL(/\/ideas$/);
   await expect(draft).toHaveValue("Newer words");
 });
 
@@ -571,7 +573,7 @@ test("View note survives a failed Scratchpad load", async ({ page, request }) =>
   await page.route(path, (r) =>
     r.fulfill({ status: 400, json: { detail: "Could not load notes." } }),
   );
-  await page.goto("/ideate#scratch-" + note.id);
+  await page.goto("/ideas#scratch-" + note.id);
   const retry = page.getByRole("button", { name: "Try again", exact: true });
   await expect(retry).toBeVisible({ timeout: 15000 });
   await page.unroute(path);
@@ -596,7 +598,7 @@ for (const action of ["deletion", "adaptation"] as const) {
       expect(saved.ok()).toBe(true);
       const note = await saved.json();
       await authenticatePage(page, auth.token);
-      await page.goto("/ideate");
+      await page.goto("/ideas");
       const button = (name: string) => page.getByRole("button", { name, exact: true });
       const field = (name: string) => page.getByRole("textbox", { name, exact: true });
       const deleting = action === "deletion";
@@ -657,7 +659,7 @@ test("notes save in the order typed, keep failed ones to retry, and undo a delet
   const workspace = await createWorkspace(request, auth.token, "Studio");
   await authenticatePage(page, auth.token);
   await page.goto("/ideas");
-  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  const input = page.getByRole("textbox", { name: "New note" });
   await page.route(
     "**/api/v1/scratchpad",
     (route) => route.fulfill({ status: 503, json: { detail: "Try later." } }),
@@ -736,15 +738,15 @@ test("the notice about finished ideas opens them on a device that never asked fo
       },
     }),
   );
-  await page.goto("/ideate?ideas=run-7");
+  await page.goto("/ideas?ideas=run-7");
   const ideas = page.getByRole("region", { name: "Suggested ideas" });
   await expect(ideas).toContainText("The first chair took six months.");
-  await expect(page).toHaveURL(/\/ideate$/);
+  await expect(page).toHaveURL(/\/ideas$/);
   await page.reload();
   await expect(ideas).toContainText("The second chair");
   await ideas.getByRole("button", { name: "Close", exact: true }).click();
   await expect(ideas).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Add to Scratchpad" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "New note" })).toBeVisible();
   await expect(ideas).toHaveCount(0);
 });

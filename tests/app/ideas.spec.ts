@@ -101,7 +101,7 @@ test.describe("ideate", () => {
           ${sql(JSON.stringify({ input }))},${sql(JSON.stringify({ canonical_text: "", sources: [], direction, destinations: [], options, skipped: [], review_flags: [] }))},${sql(now)},${sql(now)});
     `);
     await authenticatePage(page, auth.token);
-    await page.goto(`/ideate?build=${buildID}`);
+    await page.goto(`/ideas?build=${buildID}`);
     const choices = page.getByRole("button", {
       name: "Use this post",
       exact: true,
@@ -186,7 +186,7 @@ test.describe("ideate", () => {
     await expect(ownerReview.getByText(/^Waiting for /)).toBeVisible();
     await ownerReview.getByRole("button", { name: "Close", exact: true }).click();
     await authenticatePage(page, reviewer.token);
-    await page.goto("/ideate");
+    await page.goto("/ideas");
     await expect(page).toHaveURL(/\/publications$/);
     await expect(page.getByTestId("ideate-page")).toHaveCount(0);
     await expect(page.getByTestId("sidebar-new-post")).toHaveCount(0);

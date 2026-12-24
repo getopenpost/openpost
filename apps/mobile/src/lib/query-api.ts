@@ -255,7 +255,7 @@ function queryPage<T>(items: T[], response: Response): QueryPageResult<T> {
 
 export function scratchpadOptions(workspaceId: string) {
   return scratchpadQueryOptions(async (query, abortSignal) => {
-    const page = await queryData(abortSignal, "Could not load Scratchpad", (signal) =>
+    const page = await queryData(abortSignal, "Could not load your ideas", (signal) =>
       api().GET("/scratchpad", { signal, params: { query } }),
     );
     if (page.items?.some((item) => item.workspace_id !== workspaceId))

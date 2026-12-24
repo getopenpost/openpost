@@ -15,7 +15,7 @@ const workspaceRoutes = [
   "/publications?tab=drafts",
   "/publications/:publication",
   "/analytics",
-  "/ideate",
+  "/ideas",
   "/prompts",
   "/templates",
   "/media",

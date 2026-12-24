@@ -5,7 +5,7 @@ import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 import { notesQuery } from '#lib/query/scratchpad.ts';
 
 // Keep one card per post. Once a linked post leaves Drafts, its plan gives
-// way to the authored schedule. Its source material stays searchable in Create.
+// way to the authored schedule. Its source material stays searchable in Ideas.
 export function createCollection(workspace: () => string) {
 	const result = createQuery(() => notesQuery(workspace()));
 	const posts = createQuery(() =>
@@ -26,8 +26,6 @@ export function createCollection(workspace: () => string) {
 			])
 		)
 	);
-	const linked = $derived(new Set(notes.map((n) => n.publication_id)));
-	const drafts = $derived((posts.data ?? []).filter((post) => !linked.has(post.id)));
 	const planning = $derived(
 		notes.filter((n) => !n.publication_id || publicationTitles.has(n.publication_id))
 	);
@@ -43,7 +41,7 @@ export function createCollection(workspace: () => string) {
 		);
 	}
 	// Calendar already shows timed drafts in their own slots. Keep any earlier
-	// idea date in Create without showing the same draft twice on Calendar.
+	// idea date in Ideas without showing the same draft twice on Calendar.
 	const byDay = $derived.by(() => {
 		const timed = new Set(
 			(posts.data ?? []).filter((post) => post.scheduled_at).map((post) => post.id)
@@ -72,9 +70,6 @@ export function createCollection(workspace: () => string) {
 		},
 		get allDrafts() {
 			return posts.data ?? [];
-		},
-		get drafts() {
-			return drafts;
 		},
 		get publicationTitles() {
 			return publicationTitles;

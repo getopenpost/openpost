@@ -37,7 +37,7 @@ describe('findings', () => {
 			'/publications/p',
 			'/inbox/engagement?item=c',
 			'/inbox/messages?conversation=talk',
-			'/ideate#scratch-n',
+			'/ideas#scratch-n',
 			'/analytics/links/l',
 			'/media?item=m&name=a%20cup%20%26%20lid.png',
 			'/accounts?account_id=a'

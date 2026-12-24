@@ -28,12 +28,7 @@
 			}
 			if (!selected) return;
 			ideate.open = false;
-			// `?build=new` is the builder before it has a build, with its own idea and choices.
-			ideate.select(
-				selected === 'new'
-					? { workspaceId: workspace, contextKey: 'navigation' }
-					: { workspaceId: workspace, contextKey: selected, buildId: selected }
-			);
+			ideate.select({ workspaceId: workspace, contextKey: selected, buildId: selected });
 		});
 	});
 
@@ -48,12 +43,12 @@
 </script>
 
 <svelte:head>
-	<title>{m.common_create()} · {appBranding.profile.display_name}</title>
+	<title>{m.common_ideas()} · {appBranding.profile.display_name}</title>
 </svelte:head>
 
-<PageContainer title={m.common_create()} headerActionLayout="inline">
+<PageContainer title={m.common_ideas()} headerActionLayout="inline">
 	{#snippet actions()}
-		{#if buildId}<Button variant="outline" size="sm" href={resolveAppPath('/ideate')}
+		{#if buildId}<Button variant="outline" size="sm" href={resolveAppPath('/ideas')}
 				>{m.scratchpad_back()}</Button
 			>
 		{:else}<Button variant="outline" size="sm" href={resolveAppPath('/voice-profiles')}

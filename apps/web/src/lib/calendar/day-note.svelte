@@ -22,7 +22,7 @@
 {#each notes as note (note.id)}
 	{@const label = view.noteTitle(note)}
 	<a
-		href={resolveAppPath('/ideate#scratch-' + encodeURIComponent(note.id))}
+		href={resolveAppPath('/ideas#scratch-' + encodeURIComponent(note.id))}
 		class={[
 			'relative flex min-w-0 items-center gap-1.5 rounded-md text-start text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
 			full ? 'min-h-9 px-2 text-sm pointer-coarse:min-h-11' : 'h-5.5 px-1.5 text-xs'

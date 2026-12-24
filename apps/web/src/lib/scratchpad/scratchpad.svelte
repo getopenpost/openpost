@@ -3,7 +3,6 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { auth } from '#lib/stores/auth.ts';
-	import { readIdeateDraft } from '#lib/post-builder/ideate-storage.ts';
 	import { tick, onMount, onDestroy, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -21,7 +20,6 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { showToast } from '#lib/toast.ts';
-	import { ideate } from '#lib/post-builder/ideate.svelte.ts';
 	import {
 		discoverPublicationOpportunities,
 		type PublicationOpportunity
@@ -63,7 +61,7 @@
 		search = $state(''),
 		failure = $state('');
 	// The component is keyed by both identities. Recover unfinished local text
-	// only for its owner. Moving an older Ideas prompt into the workspace is explicit.
+	// only for its owner.
 	const owner = untrack(() => `${$auth.user?.id ?? ''}:${workspaceId}`);
 	type Editor = { note: ScratchpadItem; mode: 'adapt' | 'note' };
 	let current = $state.raw<Editor>();
@@ -126,7 +124,6 @@
 		datedOpen = true;
 	}
 	const localKey = 'openpost:scratchpad:' + owner;
-	let earlier = $state('');
 	/** Notes on their way to the server. They sit on the wall from the moment Enter is pressed. */
 	type Pending = { key: number; text: string; files: File[]; error: string };
 	let pending = $state.raw<Pending[]>([]);
@@ -138,9 +135,6 @@
 			.catch([])
 			.parse(JSON.parse(sessionStorage.getItem(localKey + ':unsent') ?? '[]'))
 			.map((text) => ({ key: sequence++, text, files: [], error: m.scratchpad_failed() }));
-		const old = readIdeateDraft('openpost:ideate:' + owner + ':navigation');
-		if (old && !old.buildId && !sessionStorage.getItem(localKey + ':imported'))
-			earlier = old.idea.trim();
 	} catch {
 		/* Local recovery is optional. */
 	}
@@ -163,43 +157,31 @@
 	let opportunities = $state.raw<PublicationOpportunity[]>([]);
 	const controller = new AbortController();
 	onDestroy(() => controller.abort());
-	let filter = $state<'notes' | 'sources' | 'drafts'>('notes');
+	let filter = $state<'notes' | 'sources'>('notes');
 	const tabs = $derived([
 		{ key: 'notes', label: m.compose_ai_context_notes() },
-		{ key: 'sources', label: m.create_work_sources() },
-		{ key: 'drafts', label: m.common_drafts() }
+		{ key: 'sources', label: m.create_work_sources() }
 	] as const);
 	const picked = $derived(search.trim() ? '' : filter);
 	function pick(next: (typeof tabs)[number]['key']) {
 		search = '';
 		filter = next;
 	}
-	const cards = $derived.by(() => {
+	// A search looks at every note. Otherwise a note leaves the wall once it is a
+	// post: Posts holds the drafts.
+	const shown = $derived.by(() => {
 		const q = search.trim().toLocaleLowerCase();
-		const found = (text: string) => !q || text.toLocaleLowerCase().includes(q);
-		const writing = notes
+		return notes
 			.filter((n) =>
-				found(
-					[title(n), n.text, n.source_url, n.source_excerpt, n.source_author, n.planned_date].join(
-						' '
-					)
-				)
+				q
+					? [title(n), n.text, n.source_url, n.source_excerpt, n.source_author, n.planned_date]
+							.join(' ')
+							.toLocaleLowerCase()
+							.includes(q)
+					: !n.publication_id && (filter === 'notes' || isInspiration(n))
 			)
-			.map((n) => ({ note: n, id: n.id, time: n.updated_at }));
-		const drafts = collection.drafts
-			.filter((p) => found(publicationTitles.get(p.id) ?? ''))
-			.map((p) => ({ post: p, id: p.id, time: p.updated_at }));
-		return [...writing, ...drafts].sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
+			.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
 	});
-	// A search looks everywhere. Otherwise a note leaves the wall once it is a post.
-	const shown = $derived(
-		cards.filter((row) => {
-			if (search.trim()) return true;
-			if ('post' in row) return filter === 'drafts';
-			if (filter === 'drafts') return Boolean(row.note.publication_id || row.note.draft_text);
-			return !row.note.publication_id && (filter === 'notes' || isInspiration(row.note));
-		})
-	);
 
 	let resumed = false;
 	$effect(() => {
@@ -229,15 +211,15 @@
 		if (loadingCollection || target === focused) return;
 		const n = notes.find((row) => 'scratch-' + row.id === target);
 		// A failed notes request must leave the handoff available for Retry.
-		if (!n && !collection.drafts.some((draft) => 'scratch-' + draft.id === target)) return;
+		if (!n) return;
 		search = '';
 		focused = target;
-		filter = n && !n.publication_id ? 'notes' : 'drafts';
-		if (n && !n.publication_id) {
-			void select(n, isInspiration(n) ? 'adapt' : 'note');
-			return;
-		}
-		void tick().then(() => document.getElementById(target)?.focus());
+		filter = 'notes';
+		if (n.publication_id)
+			void goto(resolveAppPath('/publications/' + encodeURIComponent(n.publication_id)), {
+				replaceState: true
+			});
+		else void select(n, isInspiration(n) ? 'adapt' : 'note');
 	});
 	/** Puts a thought on the wall at once and saves it behind. The field stays ready for the next. */
 	async function keep(text: string, attached: File[] = [], retry?: number) {
@@ -251,7 +233,6 @@
 		if (retry === undefined) {
 			capture = '';
 			search = '';
-			if (filter === 'drafts') filter = 'notes';
 		}
 		try {
 			await captureNote(workspaceId, text, attached);
@@ -261,7 +242,7 @@
 			pending = pending.map((other) => (other.key === key ? { ...note, error } : other));
 		}
 	}
-	async function add(text: string, kind: 'import' | 'suggestion' | 'write') {
+	async function add(text: string, kind: 'suggestion' | 'write') {
 		if (busy || !text.trim()) return;
 		const startedAt = editorVersion;
 		busy = true;
@@ -271,14 +252,7 @@
 				kind === 'write' ? { text, source_url: '', draft_text: text } : splitCapture(text);
 			const saved = await saveNote({ workspace_id: workspaceId, ...parts });
 			if (controller.signal.aborted) return;
-			if (kind === 'import') {
-				earlier = '';
-				try {
-					sessionStorage.setItem(localKey + ':imported', '1');
-				} catch {
-					/* The note is already saved. */
-				}
-			} else if (kind === 'suggestion') {
+			if (kind === 'suggestion') {
 				opportunities = [];
 				rememberRun('');
 			} else {
@@ -371,7 +345,7 @@
 		untrack(() => {
 			rememberRun(id);
 			void brainstorm(id);
-			void goto(resolveAppPath('/ideate'), { replaceState: true, reset: false });
+			void goto(resolveAppPath('/ideas'), { replaceState: true, reset: false });
 		});
 	});
 	async function brainstorm(id?: string) {
@@ -405,57 +379,10 @@
 			loading = false;
 		}
 	}
-	// The builder has a page of its own here. It keeps its idea and any running build.
-	function builder() {
-		void goto(resolveAppPath('/ideate?build=new'));
-	}
 </script>
 
 {#snippet failed()}{#if failure}<InlineNotice tone="error" message={failure} />{/if}{/snippet}
 {#snippet notesPicture()}<EmptyPicture of="notes" />{/snippet}
-{#snippet card(row: (typeof cards)[number])}
-	{#if 'note' in row}
-		{@const n = row.note}
-		<Item
-			item={n}
-			open={(mode) => select(n, mode)}
-			write={() => write(n)}
-			starting={starting === n.id}
-			draft={publicationTitles.get(n.publication_id ?? '')}
-			plan={() => planNote(n)}
-			inspire={() => inspire(n)}
-			remove={() => remove(n)}
-		/>
-	{:else}
-		{@const label = publicationTitles.get(row.id) ?? m.common_untitled_post()}
-		<article
-			tabindex="-1"
-			id={'scratch-' + row.id}
-			class="relative flex min-w-0 scroll-mb-28 flex-col gap-2 rounded-xl border bg-card p-4 pb-2 text-card-foreground transition-colors hover:border-foreground/30 motion-reduce:transition-none"
-		>
-			<p class="line-clamp-4 text-sm/relaxed wrap-anywhere whitespace-pre-wrap" dir="auto">
-				{label}
-			</p>
-			<div class="-me-2 flex items-center gap-1">
-				<span class="me-auto text-xs text-muted-foreground">{m.activity_status_draft()}</span>
-				<Button
-					size="sm"
-					variant="ghost"
-					class="relative z-1 px-2"
-					onclick={() => planDraft(row.id)}>{m.common_plan()}</Button
-				>
-				<Button
-					size="sm"
-					variant="ghost"
-					class="static px-2 after:absolute after:inset-0 after:rounded-xl"
-					href={resolveAppPath('/publications/' + encodeURIComponent(row.id))}
-					>{m.common_open_post()}</Button
-				>
-			</div>
-		</article>
-	{/if}
-{/snippet}
-
 <div class="grid w-full min-w-0 gap-5">
 	{#if collection.error}
 		<InlineNotice tone="error" message={toUserMessage(collection.error, m.scratchpad_error())}>
@@ -502,7 +429,7 @@
 			<Textarea
 				bind:value={capture}
 				bind:ref={field}
-				aria-label={m.scratchpad_capture()}
+				aria-label={m.create_work_new()}
 				dir="auto"
 				rows={2}
 				maxlength={50000}
@@ -582,20 +509,6 @@
 				{/if}
 			</div>
 		</form>
-		{#if earlier}
-			<div class="flex items-center gap-2">
-				<p class="min-w-0 flex-1 truncate text-sm" dir="auto">{earlier}</p>
-				<Button size="sm" variant="outline" disabled={busy} onclick={() => add(earlier, 'import')}
-					>{m.scratchpad_recover()}</Button
-				>
-				<Button
-					size="icon-sm"
-					variant="ghost"
-					aria-label={m.common_close()}
-					onclick={() => (earlier = '')}><ThemeIcon role="close" class="size-4" /></Button
-				>
-			</div>
-		{/if}
 		{@render failed()}
 		{#if opportunities.length}
 			<section class="grid gap-2" aria-label={m.scratchpad_suggested()}>
@@ -636,13 +549,6 @@
 				label={m.scratchpad_board_view()}
 				onchange={pick}
 			/>
-			{#if available || ideate.status !== 'idle'}<Button size="sm" variant="ghost" onclick={builder}
-					>{ideate.status === 'working'
-						? m.ideate_generating()
-						: ideate.status === 'ready'
-							? m.ideate_resume()
-							: m.scratchpad_more()}</Button
-				>{/if}
 			{#if workspaceCtx.currentWorkspace?.can_edit}
 				<Button size="sm" variant="ghost" href={resolveAppPath('/calendar?plan=1')}
 					><ThemeIcon role="calendar" class="size-4" />{m.plan_my_week()}</Button
@@ -698,7 +604,18 @@
 							{/if}
 						</article>
 					{/each}
-					{#each shown as row (row.id)}{@render card(row)}{/each}
+					{#each shown as note (note.id)}
+						<Item
+							item={note}
+							open={(mode) => select(note, mode)}
+							write={() => write(note)}
+							starting={starting === note.id}
+							draft={publicationTitles.get(note.publication_id ?? '')}
+							plan={() => planNote(note)}
+							inspire={() => inspire(note)}
+							remove={() => remove(note)}
+						/>
+					{/each}
 				</div>
 				{#if !shown.length && !pending.length && !collection.error}
 					<EmptyState
@@ -707,10 +624,8 @@
 							? m.scratchpad_no_results()
 							: filter === 'sources'
 								? m.scratchpad_empty_links()
-								: filter === 'drafts'
-									? m.scratchpad_empty_drafts()
-									: m.scratchpad_empty()}
-						picture={search.trim() || filter === 'drafts' ? undefined : notesPicture}
+								: m.scratchpad_empty()}
+						picture={search.trim() ? undefined : notesPicture}
 					/>
 				{/if}
 			</div>

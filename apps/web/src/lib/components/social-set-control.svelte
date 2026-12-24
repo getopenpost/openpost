@@ -95,6 +95,7 @@
 	let pickerOpen = $state(false);
 	let pickerSearch = $state('');
 	let explicitDestinationChoice = false;
+	const searchable = $derived(accounts.length + sets.length >= 8 || pickerSearch !== '');
 	const visibleSets = $derived(sets.filter((set) => matchesAccountSearch(set.name, pickerSearch)));
 	$effect(() => {
 		if (!pickerOpen) pickerSearch = '';
@@ -231,6 +232,38 @@
 	}
 </script>
 
+{#snippet everyAccount()}
+	{#if mode === 'filter'}
+		<label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+			<Checkbox
+				checked={selectedAccountIds.length === 0}
+				aria-label={m.common_all_accounts()}
+				onCheckedChange={() => {
+					selectedSetId = '';
+					onClearAll?.();
+				}}
+				{disabled}
+			/>
+			{m.common_all_accounts()}
+		</label>
+	{:else if onSelectAll && onClearAll}
+		<!-- Composer destination list: all, subset, and none are distinct authored states. -->
+		<AccountPickerSelectAll
+			selectedCount={selectedAccounts.length}
+			totalCount={accounts.length}
+			onSelectAll={() => {
+				explicitDestinationChoice = true;
+				onSelectAll?.();
+			}}
+			onClearAll={() => {
+				explicitDestinationChoice = true;
+				onClearAll?.();
+			}}
+			{disabled}
+		/>
+	{/if}
+{/snippet}
+
 <div class="min-w-0" data-testid="social-set-control">
 	<Popover.Root bind:open={pickerOpen}>
 		<Popover.Trigger>
@@ -289,59 +322,35 @@
 			onOpenAutoFocus={keepKeyboardClosed}
 		>
 			<div class="shrink-0 space-y-2 px-2 py-1">
-				<div>
-					<div class="flex items-center justify-between gap-3">
-						<p class="text-sm font-medium">
-							{mode === 'filter' ? m.analytics_account_filter() : m.common_accounts()}
-						</p>
-						<p class="text-xs text-muted-foreground" role="status">
-							{m.media_picker_selected_count({
-								selected:
-									mode === 'filter'
-										? selectedAccountIds.length || accounts.length
-										: selectedAccounts.length,
-								maximum: accounts.length
-							})}
-						</p>
-					</div>
+				<div class="flex items-center gap-3">
+					<p class="text-sm font-medium">
+						{mode === 'filter' ? m.analytics_account_filter() : m.common_accounts()}
+					</p>
+					<p class="text-xs text-muted-foreground" role="status">
+						{m.media_picker_selected_count({
+							selected:
+								mode === 'filter'
+									? selectedAccountIds.length || accounts.length
+									: selectedAccounts.length,
+							maximum: accounts.length
+						})}
+					</p>
+					{#if !searchable}
+						<div class="ms-auto">{@render everyAccount()}</div>
+					{/if}
 				</div>
 				{#if loading}<SectionLoading rows={2} />{/if}
-				{#if accounts.length + sets.length >= 8 || pickerSearch}
-					<Input
-						type="search"
-						bind:value={pickerSearch}
-						aria-label={m.account_picker_search_sets()}
-						placeholder={m.account_picker_search_sets()}
-					/>
-				{/if}
-				{#if mode === 'filter'}
-					<label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-						<Checkbox
-							checked={selectedAccountIds.length === 0}
-							aria-label={m.common_all_accounts()}
-							onCheckedChange={() => {
-								selectedSetId = '';
-								onClearAll?.();
-							}}
-							{disabled}
+				{#if searchable}
+					<div class="flex flex-wrap items-center gap-x-3">
+						<Input
+							type="search"
+							class="min-w-36 flex-1"
+							bind:value={pickerSearch}
+							aria-label={m.account_picker_search_sets()}
+							placeholder={m.account_picker_search_sets()}
 						/>
-						{m.common_all_accounts()}
-					</label>
-				{:else if onSelectAll && onClearAll}
-					<!-- Composer destination list: all, subset, and none are distinct authored states. -->
-					<AccountPickerSelectAll
-						selectedCount={selectedAccounts.length}
-						totalCount={accounts.length}
-						onSelectAll={() => {
-							explicitDestinationChoice = true;
-							onSelectAll?.();
-						}}
-						onClearAll={() => {
-							explicitDestinationChoice = true;
-							onClearAll?.();
-						}}
-						{disabled}
-					/>
+						<div class="shrink-0">{@render everyAccount()}</div>
+					</div>
 				{/if}
 			</div>
 

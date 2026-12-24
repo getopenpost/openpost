@@ -15,6 +15,7 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { changedParts } from '#lib/changed-parts.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -125,7 +126,7 @@
 			(event.type === 'edited' || event.type === 'schedule_changed') &&
 			event.changed_domains?.length
 		) {
-			return m.publication_history_changed({ domains: event.changed_domains.join(', ') });
+			return m.publication_history_changed({ domains: changedParts(event.changed_domains) });
 		}
 		if (isDraftSave(event)) return m.common_draft_saved();
 		return event.summary;
@@ -184,7 +185,7 @@
 {#snippet eventDetails(event: PublicationHistoryEvent)}
 	{#if event.changed_domains?.length && event.type !== 'edited' && event.type !== 'schedule_changed'}
 		<p class="mt-1">
-			{m.publication_history_changed({ domains: event.changed_domains.join(', ') })}
+			{m.publication_history_changed({ domains: changedParts(event.changed_domains) })}
 		</p>
 	{/if}
 	{#if event.destination}

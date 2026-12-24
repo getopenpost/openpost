@@ -2,6 +2,7 @@
 	// Shown over the open page when the server rejects the session. Signing in
 	// again here keeps every unsaved edit in memory; pending saves resume once
 	// the same account is back. Leaving for the sign-in page returns here after.
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -33,6 +34,15 @@
 		void goto(resolveAppPath(`/login?redirect=${encodeURIComponent(here)}`));
 	}
 
+	/** The email never changes here; start where the person types. */
+	function focusFirstField() {
+		const field = document.querySelector<HTMLInputElement>(
+			'[data-testid="session-expired-dialog"] input:not([readonly])'
+		);
+		field?.focus();
+		return Boolean(field);
+	}
+
 	async function run(action: () => ReturnType<typeof auth.login>) {
 		if (busy) return;
 		busy = true;
@@ -43,6 +53,8 @@
 			if (result.requiresMfa && result.mfaToken) {
 				mfaToken = result.mfaToken;
 				mfaMethods = result.mfaMethods ?? [];
+				await tick();
+				focusFirstField();
 				return;
 			}
 			// Email verification and other multi-step flows live on the sign-in page.
@@ -78,21 +90,34 @@
 		escapeKeydownBehavior="ignore"
 		interactOutsideBehavior="ignore"
 		onOpenAutoFocus={(event) => {
-			// The email is read-only; start where the person types.
-			const field = document.querySelector<HTMLInputElement>(
-				'[data-testid="session-expired-dialog"] input:not([readonly])'
-			);
-			if (!field) return;
-			event.preventDefault();
-			field.focus();
+			if (focusFirstField()) event.preventDefault();
 		}}
 		class="sm:max-w-md"
 		data-testid="session-expired-dialog"
 	>
 		<Dialog.Header>
 			<Dialog.Title>{m.session_expired_title()}</Dialog.Title>
-			<Dialog.Description>{m.session_expired_retry_hint()}</Dialog.Description>
+			<Dialog.Description>
+				{hasPassword ? m.session_expired_kept() : m.session_expired_leaving()}
+			</Dialog.Description>
 		</Dialog.Header>
+
+		{#if hasPassword}
+			<div
+				class="flex flex-wrap items-center justify-between gap-x-4 rounded-md bg-muted ps-3 pe-1 max-sm:py-1"
+			>
+				<span class="min-w-0 truncate text-sm font-medium" dir="auto">{email}</span>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="max-sm:-ms-2.5"
+					disabled={busy}
+					onclick={signInPage}
+				>
+					{m.session_expired_other_account()}
+				</Button>
+			</div>
+		{/if}
 
 		{#if error}<InlineNotice tone="error" message={error} />{/if}
 
@@ -141,15 +166,9 @@
 			{/if}
 		{:else}
 			<form class="space-y-4" onsubmit={submitPassword}>
-				<div class="space-y-2">
-					<Label for="session-expired-email">{m.common_email()}</Label>
-					<Input
-						id="session-expired-email"
-						type="email"
-						value={email}
-						readonly
-						autocomplete="username"
-					/>
+				<!-- Password managers match the saved password by this field. -->
+				<div class="sr-only" aria-hidden="true">
+					<Input type="email" value={email} readonly tabindex={-1} autocomplete="username" />
 				</div>
 				<PasswordField
 					id="session-expired-password"
@@ -166,12 +185,6 @@
 					{busy ? m.auth_login_loading() : m.common_sign_in()}
 				</Button>
 			</form>
-		{/if}
-
-		{#if hasPassword}
-			<Button variant="ghost" class="w-full" disabled={busy} onclick={signInPage}>
-				{m.session_expired_other_account()}
-			</Button>
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>

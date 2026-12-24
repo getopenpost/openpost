@@ -12,6 +12,8 @@
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import HeadlineInput from '#lib/components/headline-input.svelte';
+	import RemoveMark from '#lib/components/remove-mark.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';
@@ -356,18 +358,23 @@
 
 <Dialog.Root bind:open={confirmOpen}>
 	<Dialog.Content aria-busy={phase === 'confirming'} showCloseButton={false} class="sm:max-w-md">
-		<Dialog.Header>
-			<Dialog.Title>{m.settings_backup_confirm_title()}</Dialog.Title>
-			<Dialog.Description>{m.settings_backup_confirm_body()}</Dialog.Description>
-		</Dialog.Header>
+		<div class="flex gap-4 max-sm:flex-col">
+			<RemoveMark kind="stop" armed={confirmMatches} pending={phase === 'confirming'} />
+			<Dialog.Header class="min-w-0 flex-1">
+				<Dialog.Title>{m.settings_backup_confirm_title()}</Dialog.Title>
+				<Dialog.Description>{m.settings_backup_confirm_body()}</Dialog.Description>
+			</Dialog.Header>
+		</div>
 		<div class="space-y-2">
 			<Label for="backup-restore-confirmation">
 				{m.settings_backup_confirm_prompt({ word: RESTORE_CONFIRMATION_WORD })}
 			</Label>
-			<Input
+			<HeadlineInput
 				id="backup-restore-confirmation"
 				bind:value={confirmText}
+				ghost={RESTORE_CONFIRMATION_WORD}
 				autocomplete="off"
+				spellcheck={false}
 				onkeydown={(event) => {
 					if (event.key === 'Enter') void startRestore();
 				}}

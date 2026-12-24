@@ -60,7 +60,7 @@ test.describe("account lifecycle", () => {
     });
     await expect(dialog).toBeVisible();
     const deleteButton = dialog.getByRole("button", {
-      name: "Delete account permanently",
+      name: "Delete account",
     });
     await expect(deleteButton).toBeDisabled();
     await dialog.getByLabel("Type your account email to confirm").fill(email);
@@ -620,8 +620,8 @@ test.describe("destructive operations", () => {
     await page.getByRole("button", { name: "Delete workspace" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "Delete this workspace?" })).toBeVisible();
-    await expect(dialog.getByText("Removed permanently")).toBeVisible();
-    await expect(dialog.getByText("Retained records")).toBeVisible();
+    await expect(dialog.getByText("Deleted", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Kept", { exact: true })).toBeVisible();
     await expect(
       dialog.getByText("This workspace cannot be recovered after deletion."),
     ).toBeVisible();

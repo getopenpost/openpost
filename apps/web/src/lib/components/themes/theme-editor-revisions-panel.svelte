@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '@openpost/ui/components/button';
+	import { formatRecordTime } from '#lib/relative-time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ThemeRevisionItem } from './theme-editor-types';
 
@@ -20,7 +21,7 @@
 						· {m.theme_editor_current()}{/if}
 				</p>
 				<p class="mt-0.5 text-xs text-muted-foreground">
-					{revision.publishedAt}{#if revision.publishedBy}
+					{formatRecordTime(revision.publishedAt)}{#if revision.publishedBy}
 						· {revision.publishedBy}{/if}
 				</p>
 			</div>

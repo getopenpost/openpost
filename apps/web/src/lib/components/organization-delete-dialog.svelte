@@ -5,9 +5,11 @@
 		type ReauthDeletePreviewSummary
 	} from '#lib/components/reauth-delete-dialog.svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import DeletionSummary from '#lib/components/deletion-summary.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import { client } from '#lib/api/client.ts';
 	import { organizationQueryKeys, workspaceSettingsQueryKeys } from '@openpost/query-catalog';
+	import { getLocaleTag } from '#lib/i18n.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -61,28 +63,35 @@
 	function impactMessage(item: string): string {
 		switch (item) {
 			case 'organization_memberships':
-				return m.organization_delete_access_organization_memberships();
 			case 'workspace_memberships':
-				return m.organization_delete_access_workspace_memberships();
+				return m.organization_delete_members();
 			case 'organization_credentials':
 				return m.organization_delete_access_credentials();
 			case 'required_audit_evidence':
 				return m.organization_delete_retained_audit();
 			case 'required_billing_evidence':
 				return m.organization_delete_retained_billing();
-			case 'workspaces':
-				return m.organization_delete_loss_workspaces();
 			case 'content':
 				return m.organization_delete_loss_content();
 			case 'connected_accounts':
-				return m.organization_delete_loss_accounts();
 			case 'media':
-				return m.organization_delete_loss_media();
 			case 'settings':
-				return m.organization_delete_loss_settings();
+				return m.workspace_delete_removed_assets();
 			default:
 				return item;
 		}
+	}
+
+	/** Work that has not finished, without the kinds that have. */
+	function runningWork(work: Preview['pending_work']): string[] {
+		const writes = work.pending_provider_writes ?? 0;
+		const jobs = work.pending_jobs ?? 0;
+		const cleanup = work.pending_cleanup_jobs ?? 0;
+		return [
+			writes > 0 && m.organization_delete_pending_provider_writes({ count: writes }),
+			jobs > 0 && m.organization_delete_pending_jobs({ count: jobs }),
+			cleanup > 0 && m.organization_delete_pending_cleanup_jobs({ count: cleanup })
+		].filter((line) => line !== false);
 	}
 
 	function billingStateLabel(state: string): string {
@@ -110,10 +119,20 @@
 		}
 		if (!isCurrent()) return { blockers: [], expectedConfirm: '' };
 		deletionPreview = previewResult.data;
+		const billedWorkspaceID = previewResult.data.workspaces?.[0]?.workspace_id;
 		return {
 			blockers: (previewResult.data.blockers ?? []).map((blocker) => ({
 				key: blocker.code,
-				message: blockerMessage(blocker)
+				message: blockerMessage(blocker),
+				link:
+					blocker.code === 'active_billing' && billedWorkspaceID
+						? {
+								href: resolveAppPath(
+									`/settings?tab=plan&workspace=${encodeURIComponent(billedWorkspaceID)}`
+								),
+								label: m.common_open_billing()
+							}
+						: undefined
 			})),
 			expectedConfirm: previewResult.data.organization_name
 		};
@@ -170,7 +189,7 @@
 	bind:open
 	entityID={organizationID}
 	title={m.organization_delete_title()}
-	description={m.organization_delete_dialog_description()}
+	description={m.organization_delete_no_recovery()}
 	confirmInputID="organization-delete-name"
 	confirmLabelFor={(name) => m.common_enter_exactly({ name: name || organizationName })}
 	passwordInputID="organization-delete-password"
@@ -181,7 +200,6 @@
 	confirmButtonLabel={m.organization_delete_confirm()}
 	fallbackPreviewError={m.organization_delete_preview_failed()}
 	fallbackDeleteError={m.organization_delete_failed()}
-	contentClass="max-h-[90dvh] overflow-y-auto sm:max-w-xl"
 	externalBusy={cancellingCheckouts}
 	onDelete={(payload) =>
 		onConfirm(organizationID, {
@@ -192,82 +210,44 @@
 >
 	{#snippet preview()}
 		{#if deletionPreview}
-			<section class="rounded-md border p-3">
-				<p class="text-sm font-medium">
-					{m.organization_delete_workspaces_title()}
-				</p>
-				<ul class="mt-2 list-disc space-y-1 ps-5 text-sm text-muted-foreground">
-					{#each deletionPreview.workspaces ?? [] as workspace (workspace.workspace_id)}<li>
-							{workspace.workspace_name}
-						</li>{/each}
-				</ul>
-			</section>
-			<div class="grid gap-3 sm:grid-cols-2">
-				<section class="rounded-md border p-3">
-					<p class="text-sm font-medium">
-						{m.organization_delete_state_title()}
-					</p>
-					<p class="mt-2 text-sm text-muted-foreground">
-						{m.organization_delete_billing_state({
-							state: billingStateLabel(deletionPreview.billing_state)
-						})}
-					</p>
-					<ul class="mt-1 list-disc space-y-1 ps-5 text-sm text-muted-foreground">
-						<li>
-							{m.organization_delete_pending_provider_writes({
-								count: deletionPreview.pending_work.pending_provider_writes ?? 0
-							})}
-						</li>
-						<li>
-							{m.organization_delete_pending_jobs({
-								count: deletionPreview.pending_work.pending_jobs ?? 0
-							})}
-						</li>
-						<li>
-							{m.organization_delete_pending_cleanup_jobs({
-								count: deletionPreview.pending_work.pending_cleanup_jobs ?? 0
-							})}
-						</li>
-					</ul>
-				</section>
-				<section class="rounded-md border p-3">
-					<p class="text-sm font-medium">
-						{m.organization_delete_access_title()}
-					</p>
-					<ul class="mt-2 list-disc space-y-1 ps-5 text-sm text-muted-foreground">
-						{#each deletionPreview.access_effects ?? [] as item (item)}<li>
-								{impactMessage(item)}
-							</li>{/each}
-					</ul>
-				</section>
-				<section class="rounded-md border p-3">
-					<p class="text-sm font-medium">
-						{m.workspace_delete_removed_title()}
-					</p>
-					<ul class="mt-2 list-disc space-y-1 ps-5 text-sm text-muted-foreground">
-						{#each deletionPreview.irreversible_loss ?? [] as item (item)}<li>
-								{impactMessage(item)}
-							</li>{/each}
-					</ul>
-				</section>
-				<section class="rounded-md border p-3">
-					<p class="text-sm font-medium">
-						{m.workspace_delete_retained_title()}
-					</p>
-					<ul class="mt-2 list-disc space-y-1 ps-5 text-sm text-muted-foreground">
-						{#each deletionPreview.retained ?? [] as item (item)}<li>
-								{impactMessage(item)}
-							</li>{/each}
-					</ul>
-				</section>
-			</div>
-			<InlineNotice tone="warning" message={m.organization_delete_no_recovery()} />
+			<DeletionSummary
+				rows={[
+					{
+						label: m.common_workspaces(),
+						lines: [
+							new Intl.ListFormat(getLocaleTag(), { type: 'conjunction' }).format(
+								(deletionPreview.workspaces ?? []).map((item) => item.workspace_name)
+							)
+						].filter(Boolean)
+					},
+					{
+						label: m.workspace_delete_removed_title(),
+						lines: [
+							...(deletionPreview.irreversible_loss ?? []),
+							...(deletionPreview.access_effects ?? [])
+						]
+							.filter((item) => item !== 'workspaces')
+							.map(impactMessage)
+					},
+					{
+						label: m.workspace_delete_retained_title(),
+						lines: (deletionPreview.retained ?? []).map(impactMessage)
+					},
+					{
+						label: m.settings_billing(),
+						lines:
+							deletionPreview.billing_state.toLowerCase() === 'none'
+								? []
+								: [billingStateLabel(deletionPreview.billing_state)]
+					},
+					{ label: m.deletion_running(), lines: runningWork(deletionPreview.pending_work) }
+				]}
+			/>
 		{/if}
 	{/snippet}
 	{#snippet extraBlockerActions(actions)}
 		{#if (deletionPreview?.blockers ?? []).some((blocker) => blocker.code === 'pending_billing_checkout')}
 			<Button
-				class="mt-3"
 				variant="outline"
 				size="sm"
 				disabled={actions.busy || cancellingCheckouts}

@@ -120,4 +120,43 @@ describe('ReauthDeleteDialog shared delete flow', () => {
 		await deleteButton.click();
 		await vi.waitFor(() => expect(onDelete).toHaveBeenCalledTimes(2));
 	});
+
+	it('asks for nothing while something blocks deletion, and says where to clear it', async () => {
+		const screen = await render(
+			ReauthDeleteDialog,
+			baseProps({
+				fallbackBlockers: [
+					{
+						key: 'active_billing',
+						message: 'Cancel the subscription.',
+						link: { href: '/settings?tab=plan', label: 'Open billing' }
+					}
+				]
+			})
+		);
+		await expect.element(screen.getByText('Cancel the subscription.')).toBeVisible();
+		await expect
+			.element(screen.getByRole('link', { name: 'Open billing' }))
+			.toHaveAttribute('href', '/settings?tab=plan');
+		await expect.element(screen.getByRole('button', { name: 'Close' })).toBeVisible();
+		expect(screen.getByRole('textbox').elements()).toHaveLength(0);
+		expect(screen.getByRole('button', { name: 'Delete workspace' }).elements()).toHaveLength(0);
+	});
+
+	it('asks for the confirmation once a new check finds nothing in the way', async () => {
+		const previewLoader = vi
+			.fn()
+			.mockResolvedValueOnce({
+				blockers: [{ key: 'pending_cleanup', message: 'Wait for the cleanup.' }],
+				expectedConfirm: 'Acme'
+			})
+			.mockResolvedValueOnce({ blockers: [], expectedConfirm: 'Acme' });
+		const screen = await render(ReauthDeleteDialog, baseProps({ previewLoader }));
+		await expect.element(screen.getByText('Wait for the cleanup.')).toBeVisible();
+		await screen.getByRole('button', { name: 'Check again' }).click();
+		await expect
+			.element(screen.getByRole('textbox', { name: 'Type Acme to confirm' }))
+			.toBeVisible();
+		await expect.element(screen.getByRole('button', { name: 'Delete workspace' })).toBeDisabled();
+	});
 });

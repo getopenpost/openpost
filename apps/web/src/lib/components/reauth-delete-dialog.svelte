@@ -25,6 +25,8 @@
 	export interface ReauthDeleteBlocker {
 		key: string;
 		message: string;
+		/** Where the person clears it, when that is another screen. */
+		link?: { href: string; label: string };
 	}
 
 	export interface ReauthDeletePreviewSummary {
@@ -54,7 +56,6 @@
 		description: string;
 		confirmInputID: string;
 		confirmLabelFor: (expected: string) => string;
-		confirmPlaceholder?: string;
 		confirmMode?: 'name' | 'email';
 		passwordInputID: string;
 		hasPassword: boolean;
@@ -78,7 +79,6 @@
 		onDelete: (payload: ReauthDeletePayload) => void | boolean | Promise<void | boolean>;
 		preview?: Snippet;
 		extraBlockerActions?: Snippet<[ReauthDeleteDialogActions]>;
-		afterBlockers?: Snippet;
 	}
 
 	let {
@@ -88,7 +88,6 @@
 		description,
 		confirmInputID,
 		confirmLabelFor,
-		confirmPlaceholder = '',
 		confirmMode = 'name',
 		passwordInputID,
 		hasPassword,
@@ -108,10 +107,10 @@
 		externalBusy = false,
 		onDelete,
 		preview,
-		extraBlockerActions,
-		afterBlockers
+		extraBlockerActions
 	}: Props = $props();
 
+	const formID = $props.id();
 	let confirmText = $state('');
 	let currentPassword = $state('');
 	let error = $state('');
@@ -141,6 +140,9 @@
 				: confirmText === expected)
 	);
 	const busy = $derived(pending || externalBusy);
+	// Nothing to type until the deletion can go ahead.
+	const askConfirm = $derived(blockers.length === 0 && (!usePreviewLoader || previewReady));
+	const canReauth = $derived(hasPassword || effectiveHasPasskey || Boolean(effectiveProviderID));
 	const canDelete = $derived(
 		!loading &&
 			!busy &&
@@ -259,6 +261,11 @@
 		clearDialogState();
 	}
 
+	function submit(event: SubmitEvent) {
+		event.preventDefault();
+		void deleteEntity();
+	}
+
 	async function deleteEntity() {
 		if (!canDelete) return;
 		const targetEntityID = usePreviewLoader ? loadedEntityID : entityID;
@@ -340,7 +347,7 @@
 		showCloseButton={false}
 		class={contentClass}
 	>
-		<div class="flex gap-4 max-sm:flex-col">
+		<div class="flex gap-4">
 			<RemoveMark armed={canDelete} pending={busy} />
 			<Dialog.Header class="min-w-0 flex-1">
 				<Dialog.Title>{title}</Dialog.Title>
@@ -348,33 +355,49 @@
 			</Dialog.Header>
 		</div>
 
-		{#if loading}
+		{#if loading && !previewReady}
 			<DialogLoadingStatus />
 		{:else}
-			<div class="space-y-4">
-				{@render preview?.()}
-
+			<form id={formID} class="space-y-4" onsubmit={submit}>
 				{#if blockers.length > 0}
 					<InlineNotice tone="warning">
 						<p class="font-medium">{blockerTitle}</p>
 						<ul class="mt-1 list-disc space-y-1 ps-5">
 							{#each blockers as blocker (blocker.key)}<li>
 									{blocker.message}
+									{#if blocker.link}
+										<a
+											href={blocker.link.href}
+											class="font-medium whitespace-nowrap underline underline-offset-4"
+											onclick={close}>{blocker.link.label}</a
+										>
+									{/if}
 								</li>{/each}
 						</ul>
-						{#if extraBlockerActions}
-							{@render extraBlockerActions({
-								reloadPreview,
-								busy,
-								reportError: (message: string) => {
-									error = message;
-								}
-							})}
+						{#if extraBlockerActions || usePreviewLoader}
+							<div class="mt-3 flex flex-wrap gap-2">
+								{@render extraBlockerActions?.({
+									reloadPreview,
+									busy,
+									reportError: (message: string) => {
+										error = message;
+									}
+								})}
+								{#if usePreviewLoader}
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										disabled={busy || loading}
+										onclick={() => void reloadPreview()}>{m.deletion_check_again()}</Button
+									>
+								{/if}
+							</div>
 						{/if}
 					</InlineNotice>
 				{/if}
 
-				{@render afterBlockers?.()}
+				{@render preview?.()}
 
 				{#if previewError}
 					<InlineNotice tone="error" message={previewError}>
@@ -398,53 +421,61 @@
 					</InlineNotice>
 				{/if}
 
-				<div class="space-y-2">
-					<Label for={confirmInputID}>{confirmLabelFor(expected)}</Label>
-					<HeadlineInput
-						id={confirmInputID}
-						type={confirmMode === 'email' ? 'email' : 'text'}
-						bind:value={confirmText}
-						ghost={expected}
-						autocomplete="off"
-						spellcheck={false}
-						placeholder={expected ? undefined : confirmPlaceholder || undefined}
-						disabled={busy || blockers.length > 0}
-					/>
-				</div>
-
-				{#if hasPassword}
+				{#if askConfirm}
 					<div class="space-y-2">
-						<Label for={passwordInputID}>{m.settings_current_password()}</Label>
-						<Input
-							id={passwordInputID}
-							type="password"
-							bind:value={currentPassword}
-							autocomplete="current-password"
-							disabled={busy || blockers.length > 0}
+						<Label for={confirmInputID} class="wrap-anywhere">{confirmLabelFor(expected)}</Label>
+						<HeadlineInput
+							id={confirmInputID}
+							type={confirmMode === 'email' ? 'email' : 'text'}
+							bind:value={confirmText}
+							ghost={expected}
+							autocomplete="off"
+							spellcheck={false}
+							disabled={busy}
 						/>
 					</div>
-				{:else}
-					<InlineNotice tone="info" message={m.settings_step_up_body()} />
+
+					{#if hasPassword}
+						<div class="space-y-2">
+							<Label for={passwordInputID}>{m.settings_current_password()}</Label>
+							<Input
+								id={passwordInputID}
+								type="password"
+								bind:value={currentPassword}
+								autocomplete="current-password"
+								disabled={busy}
+							/>
+						</div>
+					{:else if canReauth}
+						<p class="text-sm text-muted-foreground">
+							{effectiveHasPasskey
+								? m.deletion_confirm_passkey()
+								: m.deletion_confirm_linked_account()}
+						</p>
+					{:else if !capabilityError}
+						<InlineNotice tone="warning" message={m.deletion_no_reauth()} />
+					{/if}
 				{/if}
-			</div>
+			</form>
 		{/if}
 
 		<Dialog.Footer>
 			<Button variant="outline" disabled={busy} onclick={close}>
-				{m.common_cancel()}
+				{askConfirm || loading ? m.common_cancel() : m.common_close()}
 			</Button>
-			<Button
-				variant="destructive"
-				class="w-full gap-2 sm:w-auto"
-				disabled={!canDelete}
-				onclick={deleteEntity}
-			>
-				{#if busy}<ProtectedIcon
-						icon="loading"
-						class="size-4 animate-spin motion-reduce:animate-none"
-					/>{/if}
-				{busy && pendingButtonLabel ? pendingButtonLabel : confirmButtonLabel}
-			</Button>
+			{#if askConfirm || (loading && !previewReady)}<Button
+					type="submit"
+					form={formID}
+					variant="destructive"
+					class="w-full gap-2 sm:w-auto"
+					disabled={!canDelete}
+				>
+					{#if busy}<ProtectedIcon
+							icon="loading"
+							class="size-4 animate-spin motion-reduce:animate-none"
+						/>{/if}
+					{busy && pendingButtonLabel ? pendingButtonLabel : confirmButtonLabel}
+				</Button>{/if}
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

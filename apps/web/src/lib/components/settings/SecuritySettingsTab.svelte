@@ -271,9 +271,7 @@
 	}
 
 	function destructiveActionConfirmLabel() {
-		if (destructiveAction?.kind === 'session' && destructiveAction.session.current) {
-			return m.common_sign_out();
-		}
+		if (destructiveAction?.kind === 'session') return m.common_sign_out();
 		if (destructiveAction?.kind === 'identity') return m.settings_unlink_identity();
 		if (destructiveAction?.kind === 'totp') return m.settings_disable_authenticator();
 		return m.settings_revoke();

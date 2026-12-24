@@ -561,7 +561,7 @@
 						>
 							<Select.Trigger
 								id="prompt-category"
-								class="w-full max-sm:order-last sm:me-auto sm:w-auto sm:max-w-52"
+								class="w-full sm:me-auto sm:w-auto sm:max-w-52"
 								aria-label={m.common_category()}
 							>
 								<span class="truncate">

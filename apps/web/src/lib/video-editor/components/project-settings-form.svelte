@@ -19,6 +19,7 @@
 	import ColorPicker from '@openpost/ui/components/color-picker';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
@@ -213,8 +214,8 @@
 
 		{#if saveError}<InlineNotice tone="error">{saveError}</InlineNotice>{/if}
 
-		<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-			<Button type="button" variant="ghost" disabled={saving} onclick={oncancel}>
+		<Dialog.Footer>
+			<Button type="button" variant="outline" disabled={saving} onclick={oncancel}>
 				{m.common_cancel()}
 			</Button>
 			<Button type="submit" disabled={!changed || saving || !name.trim()} aria-busy={saving}>
@@ -224,6 +225,6 @@
 					/>{/if}
 				{m.common_save_changes()}
 			</Button>
-		</div>
+		</Dialog.Footer>
 	</form>
 {/if}

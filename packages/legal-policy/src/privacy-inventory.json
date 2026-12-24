@@ -179,7 +179,7 @@
       "category": "Drafts, schedules, publications, and automation",
       "owner": "Managed OpenPost service",
       "purpose": "Draft, adapt, schedule, publish, and automate the customer content and destinations selected by the user.",
-      "includes": "Scratchpad notes, saved links, excerpts and attribution, tentative dates, voice examples and corrections, post and thread text, segments, destination settings, schedules, renditions, prompts, social sets, repost rules, publication state, and provider identifiers for published results.",
+      "includes": "Ideas, saved links, excerpts and attribution, tentative dates, voice examples and corrections, post and thread text, segments, destination settings, schedules, renditions, prompts, social sets, repost rules, publication state, and provider identifiers for published results.",
       "duration": "Until the user deletes the item or its workspace or personal account is deleted. Published-result metadata and failed history have no general age-based purge.",
       "deletion_trigger": "Item deletion where offered, workspace deletion, or completed deletion of the owning personal account and workspace.",
       "exceptions": "Content already sent to a social network remains under that network's controls. Shared-workspace content can remain after the user leaves or transfers ownership.",

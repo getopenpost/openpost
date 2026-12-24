@@ -1,8 +1,19 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-11-02",
+  "reviewed_on": "2026-12-24",
   "scope": "This register records material changes to the official hosted-service legal documents. Spelling, formatting, and link corrections that do not change meaning are not separate entries.",
   "entries": [
+    {
+      "document": "privacy",
+      "version": "2026-12-24",
+      "effective_date": "2026-12-24",
+      "url": "https://openpo.st/privacy",
+      "changes": [
+        "Stated that feedback sent from the app includes your name, email address, and workspace name, and that we receive it in Discord.",
+        "Named Zernio, which signs in and publishes for TikTok, Instagram, Facebook, Threads, WhatsApp Business, Google Business Profile, Pinterest, and Telegram accounts connected through it.",
+        "Named fal, which generates and edits images on request and keeps request data for 90 days by default."
+      ]
+    },
     {
       "document": "privacy",
       "version": "2026-11-02",

@@ -115,10 +115,10 @@ let
       value = config.sops.placeholder.openpost_billing_discord_webhook;
     }
     {
-      name = "smtp-password";
-      env = "OPENPOST_SMTP_PASSWORD_FILE";
-      target = "/run/secrets/openpost_smtp_password";
-      value = config.sops.placeholder.openpost_smtp_password;
+      name = "resend-api-key";
+      env = "OPENPOST_RESEND_API_KEY_FILE";
+      target = "/run/secrets/openpost_resend_api_key";
+      value = config.sops.placeholder.openpost_resend_api_key;
     }
     {
       name = "x-client-id";
@@ -416,7 +416,7 @@ in
         "openpost_feedback_webhook"
         "openpost_diagnostics_discord_webhook"
         "openpost_billing_discord_webhook"
-        "openpost_smtp_password"
+        "openpost_resend_api_key"
         "openpost_twitter_client_id"
         "openpost_twitter_client_secret"
         "openpost_linkedin_client_id"
@@ -608,14 +608,8 @@ in
             OPENPOST_TELEMETRY_ENVIRONMENT=production
             OPENPOST_SUPPORT_EMAIL=rodrigo@openpo.st
             OPENPOST_EMAIL_VERIFICATION_REQUIRED=true
-            OPENPOST_EMAIL_PROVIDER=smtp
+            OPENPOST_EMAIL_PROVIDER=resend
             OPENPOST_EMAIL_FROM=hello@openpo.st
-            OPENPOST_SMTP_HOST=smtp.purelymail.com
-            OPENPOST_SMTP_PORT=465
-            OPENPOST_SMTP_USERNAME=hello@openpo.st
-            OPENPOST_SMTP_FROM=hello@openpo.st
-            OPENPOST_SMTP_TLS_MODE=tls
-            OPENPOST_SMTP_SERVER_NAME=smtp.purelymail.com
             OPENPOST_IMAGE_CAPTION_PROVIDER=azure/eu
             OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR=true
             OPENPOST_PADDLE_API_KEY=${config.sops.placeholder.openpost_paddle_api_key}

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "reviewed_on": "2026-12-22",
   "next_review_on": "2027-03-22",
-  "contact": "openpost@rgo.pt",
+  "contact": "rodrigo@openpo.st",
   "change_notice": "OpenPost updates this register before a new service starts receiving managed customer data. When a change materially affects the Privacy Policy, OpenPost also advances the policy version and gives an in-service or email notice when appropriate.",
   "stores": [
     {
@@ -98,6 +98,22 @@
       "location": "Provider-operated Amazon Web Services infrastructure; OpenPost does not pin a region in its SMTP configuration.",
       "transfer": "A managed-service transfer mechanism has not yet been recorded in this register. This is an open operator and legal review item.",
       "source_urls": ["https://purelymail.com/privacy", "https://purelymail.com/docs/security"]
+    },
+    {
+      "id": "resend",
+      "name": "Plus Five Five, Inc. (Resend)",
+      "role": "subprocessor",
+      "use": "feature_triggered",
+      "purpose": "Sends the email that tells people on the waitlist that OpenPost is open. Account and notification email does not go through Resend.",
+      "data": "Recipient address, sender address, email content, and delivery metadata.",
+      "location": "Email leaves from Ireland. Resend stores account data, including email content, metadata, and logs, in the United States.",
+      "transfer": "Resend's DPA includes the EU Standard Contractual Clauses and the UK Addendum.",
+      "source_urls": [
+        "https://resend.com/legal/dpa",
+        "https://resend.com/legal/subprocessors",
+        "https://resend.com/legal/privacy-policy",
+        "https://resend.com/docs/dashboard/domains/regions"
+      ]
     },
     {
       "id": "paddle",

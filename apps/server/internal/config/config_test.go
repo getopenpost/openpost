@@ -370,7 +370,7 @@ func validCloudRuntimeConfig() *Config {
 		PrivacyURL:                  "https://openpo.st/privacy",
 		TermsVersion:                legalpolicy.TermsVersion,
 		PrivacyVersion:              legalpolicy.PrivacyVersion,
-		SupportEmail:                "openpost@rgo.pt",
+		SupportEmail:                "rodrigo@openpo.st",
 		EmailVerificationRequired:   true,
 		EmailProvider:               "smtp",
 		EmailFrom:                   "OpenPost <openpost@example.com>",

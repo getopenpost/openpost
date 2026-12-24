@@ -45,7 +45,7 @@
 			of Record for orders processed by Paddle. Paddle processes the payment, applicable taxes,
 			returns, and approved refunds. If your receipt names another payment provider, request the
 			refund through that provider. For help, email
-			<a href="mailto:openpost@rgo.pt">openpost@rgo.pt</a>.
+			<a href="mailto:rodrigo@openpo.st">rodrigo@openpo.st</a>.
 		</p>
 
 		<h2>2. Free trials and cancellation</h2>
@@ -97,7 +97,7 @@
 			</li>
 			<li>
 				You can also email
-				<a href="mailto:openpost@rgo.pt">openpost@rgo.pt</a>. We will provide product details to
+				<a href="mailto:rodrigo@openpo.st">rodrigo@openpo.st</a>. We will provide product details to
 				Paddle when needed.
 			</li>
 			<li>For an order processed elsewhere, use the provider named on the receipt.</li>

@@ -6613,7 +6613,6 @@
 	"video_editor_project_bundle_folder_required": "Подключите папку проектов, чтобы импортировать проект.",
 	"compose_schedule_saved_slots": "Сохранённое время",
 	"compose_schedule_empty_day": "В этот день нет запланированных или опубликованных постов.",
-	"video_editor_history_inspect": "Проверить версию",
 	"video_editor_history_track_changes": "Дорожки: добавлено {added}, удалено {removed}, изменено {changed}",
 	"video_editor_history_sequence_changes": "Секвенции: добавлено {added}, удалено {removed}, изменено {changed}",
 	"video_editor_history_settings_changed": "Другие настройки проекта или таймлайна изменены",

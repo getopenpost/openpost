@@ -3,7 +3,8 @@
 	import { onDestroy } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Badge } from '@openpost/ui/components/badge';
-	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import { m } from '#lib/paraglide/messages.js';
@@ -169,7 +170,7 @@
 				<progress class="subtitle-progress h-1.5 w-full" max="100" value={progressPercent}>
 					{progressPercent}%
 				</progress>
-				<p class="text-[11px] text-[var(--video-editor-muted)] tabular-nums">
+				<p class="text-xs text-[var(--video-editor-muted)] tabular-nums">
 					{formatBytes(bytesRead)} / {formatBytes(totalBytes)}
 				</p>
 			</div>
@@ -217,7 +218,7 @@
 									{#if track.forced}<Badge>{m.video_editor_subtitle_forced()}</Badge>{/if}
 									{#if track.default}<Badge>{m.video_editor_subtitle_default()}</Badge>{/if}
 								</span>
-								<span class="mt-1 block text-[11px] text-[var(--video-editor-muted)]">
+								<span class="mt-1 block text-xs text-[var(--video-editor-muted)]">
 									{track.language} · {track.codecId} · {track.cues.length === 1
 										? m.video_editor_subtitle_one_cue()
 										: m.video_editor_subtitle_cue_count({ count: track.cues.length })}
@@ -228,35 +229,30 @@
 				</RadioGroup.Root>
 			</div>
 		{:else if pickerState === 'empty'}
-			<div
-				class="rounded-lg border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] p-3 text-center"
-			>
-				<ProtectedIcon
-					icon="editor-captions"
-					class="mx-auto mb-2 size-5 text-[var(--video-editor-muted)]"
-				/>
-				<p class="font-medium">{m.video_editor_subtitle_no_tracks()}</p>
-			</div>
+			<p class="text-sm text-[var(--video-editor-muted)]" role="status">
+				{m.video_editor_subtitle_no_tracks()}
+			</p>
 		{:else if pickerState === 'error'}
-			<div class="rounded-lg border border-red-400/40 bg-red-500/10 p-3" role="alert">
-				<p class="font-medium text-red-200">{m.video_editor_subtitle_scan_failed()}</p>
-				<p class="mt-1 text-[11px] break-words text-red-200/80">{errorMessage}</p>
-				<Button class="mt-3" variant="outline" size="sm" onclick={retry}>
-					<ThemeIcon role="refresh" class="size-3.5" />
-					{m.common_retry()}
-				</Button>
-			</div>
+			<InlineNotice tone="error" message={errorMessage}>
+				{#snippet actions()}
+					<Button variant="outline" size="sm" onclick={retry}>{m.common_retry()}</Button>
+				{/snippet}
+			</InlineNotice>
 		{/if}
 
 		<Dialog.Footer>
-			<Button variant="outline" onclick={() => handleOpenChange(false)}>{m.common_cancel()}</Button>
-			<Button disabled={pickerState !== 'ready' || !selectedTrack} onclick={commitSelection}>
-				{selectedTrack
-					? selectedTrack.cues.length === 1
-						? m.video_editor_subtitle_insert_one_cue()
-						: m.video_editor_subtitle_insert_cues({ count: selectedTrack.cues.length })
-					: m.video_editor_subtitle_insert()}
-			</Button>
+			<Button variant="outline" onclick={() => handleOpenChange(false)}
+				>{pickerState === 'empty' ? m.common_close() : m.common_cancel()}</Button
+			>
+			{#if pickerState !== 'empty'}
+				<Button disabled={pickerState !== 'ready' || !selectedTrack} onclick={commitSelection}>
+					{selectedTrack
+						? selectedTrack.cues.length === 1
+							? m.video_editor_subtitle_insert_one_cue()
+							: m.video_editor_subtitle_insert_cues({ count: selectedTrack.cues.length })
+						: m.video_editor_subtitle_insert()}
+				</Button>
+			{/if}
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

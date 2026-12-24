@@ -68,7 +68,7 @@
 			class="video-editor-theme w-56 border-border bg-popover p-2 text-popover-foreground"
 		>
 			<p
-				class="px-2 py-1.5 text-[10px] font-medium tracking-wide text-[var(--video-editor-muted)] uppercase"
+				class="px-2 py-1.5 text-xs font-medium tracking-wide text-[var(--video-editor-muted)] uppercase"
 			>
 				{m.common_editor_workspaces()}
 			</p>
@@ -85,7 +85,7 @@
 						<TruncatedText text={workspace.name} as="span" class="min-w-0 flex-1 text-xs" />
 						{#if isActive}
 							<span
-								class="flex shrink-0 items-center gap-1 text-[10px] text-[var(--video-editor-focus)]"
+								class="flex shrink-0 items-center gap-1 text-xs text-[var(--video-editor-focus)]"
 							>
 								<ThemeIcon role="check" class="size-3" />
 								{m.video_editor_workspace_active()}

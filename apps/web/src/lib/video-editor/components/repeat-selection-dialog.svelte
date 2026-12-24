@@ -71,7 +71,7 @@
 						: m.video_editor_repeat_blocked()}
 				</p>
 				{#if plan}
-					<ol class="mt-2 max-h-32 overflow-y-auto text-[11px]">
+					<ol class="mt-2 max-h-32 overflow-y-auto text-xs">
 						{#each plan.items as item (item.id)}
 							<li class="flex items-center justify-between gap-2 py-0.5">
 								<span class="truncate" dir="auto">{item.label}</span>
@@ -84,10 +84,10 @@
 				{/if}
 			</div>
 			<Dialog.Footer class="mt-2">
-				<Button type="button" variant="outline" class="h-8 min-h-8" onclick={() => (open = false)}>
+				<Button type="button" variant="outline" onclick={() => (open = false)}>
 					{m.common_cancel()}
 				</Button>
-				<Button type="submit" class="h-8 min-h-8" disabled={!plan}>
+				<Button type="submit" disabled={!plan}>
 					{m.video_editor_repeat()}
 				</Button>
 			</Dialog.Footer>

@@ -203,7 +203,7 @@
 	<Popover.Content
 		side="bottom"
 		align="end"
-		class="video-editor-theme w-[24rem] rounded-lg border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-2 text-[var(--video-editor-text)]"
+		class="video-editor-theme w-[24rem] max-w-[calc(100vw-1rem)] rounded-lg border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-2 text-[var(--video-editor-text)]"
 		data-color-looks
 	>
 		<div class="grid grid-cols-3 gap-2">
@@ -324,5 +324,17 @@
 	.look:hover .look-delete,
 	.look-delete:focus-visible {
 		opacity: 1;
+	}
+	/* Touch has no hover, so a saved look keeps its delete button in view. */
+	@media (pointer: coarse) {
+		.look-delete {
+			inset-inline-end: 0;
+			top: 0;
+			width: 2.75rem;
+			height: 2.75rem;
+			opacity: 1;
+			background: transparent;
+			filter: drop-shadow(0 0 2px var(--video-editor-overlay));
+		}
 	}
 </style>

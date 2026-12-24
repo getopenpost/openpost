@@ -2,8 +2,8 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '@openpost/ui/components/button';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import * as Popover from '@openpost/ui/components/popover';
+	import { EditorSwitch } from '#lib/components/editor-density/index.ts';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { voiceoverRecorder } from '#lib/video-editor/recorder/voiceover-recorder.svelte.ts';
@@ -78,6 +78,24 @@
 		settingsOpen = false;
 		void voiceoverRecorder.start(projectId, m.video_editor_voiceover_track());
 	}
+
+	const switches = $derived([
+		{
+			label: m.video_editor_voiceover_noise_suppression(),
+			checked: voiceoverRecorder.noiseSuppression,
+			set: (on: boolean) => voiceoverRecorder.setNoiseSuppression(on)
+		},
+		{
+			label: m.video_editor_voiceover_auto_gain(),
+			checked: voiceoverRecorder.autoGainControl,
+			set: (on: boolean) => voiceoverRecorder.setAutoGainControl(on)
+		},
+		{
+			label: m.video_editor_voiceover_mute_timeline(),
+			checked: voiceoverRecorder.muteTimeline,
+			set: (on: boolean) => voiceoverRecorder.setMuteTimeline(on)
+		}
+	]);
 </script>
 
 {#if voiceoverRecorder.supported}
@@ -115,7 +133,12 @@
 						</Button>
 					{/snippet}
 				</Popover.Trigger>
-				<Popover.Content side="top" align="start" class="video-editor-theme w-72 space-y-3 p-3">
+				<Popover.Content
+					side="top"
+					align="start"
+					class="video-editor-theme w-72 space-y-3 p-3"
+					data-density="editor"
+				>
 					<p class="text-xs font-semibold">{m.video_editor_voiceover_settings()}</p>
 					<label class="block space-y-1 text-xs">
 						<span>{m.common_microphone()}</span>
@@ -141,39 +164,16 @@
 							style:width={`${meterWidth}%`}
 						></div>
 					</div>
-					<div class="space-y-2 text-xs">
-						<label
-							class="flex min-h-8 items-center justify-between gap-3 [@media(pointer:coarse)]:min-h-11"
-						>
-							<span>{m.video_editor_voiceover_noise_suppression()}</span>
-							<Checkbox
-								checked={voiceoverRecorder.noiseSuppression}
-								aria-label={m.video_editor_voiceover_noise_suppression()}
-								onCheckedChange={(checked) =>
-									voiceoverRecorder.setNoiseSuppression(checked === true)}
-							/>
-						</label>
-						<label
-							class="flex min-h-8 items-center justify-between gap-3 [@media(pointer:coarse)]:min-h-11"
-						>
-							<span>{m.video_editor_voiceover_auto_gain()}</span>
-							<Checkbox
-								checked={voiceoverRecorder.autoGainControl}
-								aria-label={m.video_editor_voiceover_auto_gain()}
-								onCheckedChange={(checked) =>
-									voiceoverRecorder.setAutoGainControl(checked === true)}
-							/>
-						</label>
-						<label
-							class="flex min-h-8 items-center justify-between gap-3 [@media(pointer:coarse)]:min-h-11"
-						>
-							<span>{m.video_editor_voiceover_mute_timeline()}</span>
-							<Checkbox
-								checked={voiceoverRecorder.muteTimeline}
-								aria-label={m.video_editor_voiceover_mute_timeline()}
-								onCheckedChange={(checked) => voiceoverRecorder.setMuteTimeline(checked === true)}
-							/>
-						</label>
+					<div>
+						{#each switches as row (row.label)}
+							<!-- Full labels: the compact switch row would cut them at this width. -->
+							<div
+								class="flex min-h-8 items-center justify-between gap-3 text-xs [@media(pointer:coarse)]:min-h-11"
+							>
+								<span aria-hidden="true">{row.label}</span>
+								<EditorSwitch label={row.label} checked={row.checked} onchange={row.set} />
+							</div>
+						{/each}
 					</div>
 					<div
 						class="flex min-h-8 items-center justify-between gap-3 text-xs [@media(pointer:coarse)]:min-h-11"

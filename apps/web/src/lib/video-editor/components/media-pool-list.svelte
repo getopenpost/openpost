@@ -1950,10 +1950,22 @@
 		opacity: 1;
 	}
 	@media (pointer: coarse) {
+		/* Drawn at 28px so two of them leave the picture visible; the target stays 44px. */
 		.media-card-action {
-			width: 44px;
-			height: 44px;
+			position: relative;
+			width: 28px;
+			min-width: 0;
+			height: 28px;
+			min-height: 0;
 			opacity: 1;
+		}
+		.media-card-action.absolute {
+			position: absolute;
+		}
+		.media-card-action::after {
+			position: absolute;
+			inset: -8px;
+			content: '';
 		}
 	}
 </style>

@@ -5,6 +5,7 @@
 	Cancel and recent failures. Background work is reported only here.
 -->
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { Button } from '@openpost/ui/components/button';
@@ -101,7 +102,9 @@
 	);
 
 	// Saved, saving, unsaved and an attached agent read from the glyph alone.
-	const showText = $derived(tone === 'error' || tone === 'busy');
+	// On a narrow header the words would run into the Edit and Color switch.
+	const roomy = new MediaQuery('(min-width: 1280px), (min-width: 1024px) and (pointer: fine)');
+	const showText = $derived((tone === 'error' || tone === 'busy') && roomy.current);
 
 	const lastSavedLabel = $derived(
 		editorSession.lastSavedAt === null

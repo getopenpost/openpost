@@ -6620,7 +6620,6 @@
 	"video_editor_project_bundle_folder_required": "Collega una cartella dei progetti per importare un progetto.",
 	"compose_schedule_saved_slots": "Orari salvati",
 	"compose_schedule_empty_day": "Nessun post programmato o pubblicato in questo giorno.",
-	"video_editor_history_inspect": "Ispeziona la versione",
 	"video_editor_history_track_changes": "Tracce: {added} aggiunto, {removed} rimosso, {changed} modificato",
 	"video_editor_history_sequence_changes": "Sequenze: {added} aggiunto, {removed} rimosso, {changed} modificato",
 	"video_editor_history_settings_changed": "Altre impostazioni del progetto o della sequenza temporale sono state modificate",

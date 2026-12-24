@@ -6,6 +6,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import AppSelect from '#lib/components/app-select.svelte';
+	import SourceTile from '../recorder/source-tile.svelte';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -169,6 +170,8 @@
 	const captureBusy = $derived(
 		requestingActive || countdownActive || recordingActive || stoppingActive
 	);
+	// The three sources need the width; a countdown, a timer or progress does not.
+	const setup = $derived(!captureBusy && !inserting);
 	const caps = $derived(recorder.capabilities);
 	const cursorSupported = $derived(caps.cursor.supported);
 	const hasDisplayMedia = $derived(caps.hasDisplayMedia);
@@ -473,7 +476,9 @@
 
 <Dialog.Root {open} onOpenChange={handleDialogOpen}>
 	<Dialog.Content
-		class="video-editor-theme max-h-[90dvh] w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-[520px]"
+		class="video-editor-theme max-h-[90dvh] w-[calc(100vw-2rem)] overflow-y-auto {setup
+			? 'sm:max-w-3xl'
+			: 'sm:max-w-md'}"
 		showCloseButton={!captureBusy && !inserting}
 	>
 		<Dialog.Header>
@@ -488,87 +493,18 @@
 				<fieldset class="min-w-0 space-y-3">
 					<legend class="sr-only">{m.record_source_label()}</legend>
 
-					<div class="grid min-w-0 gap-2 sm:grid-cols-3">
-						<label
-							data-state={includeScreen ? 'checked' : 'unchecked'}
-							class="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 hover:bg-accent data-[state=checked]:border-selection data-[state=checked]:bg-selection data-[state=checked]:text-selection-foreground [@media(pointer:coarse)]:min-h-11"
+					<div class="grid rounded-xl border max-sm:divide-y sm:grid-cols-3 sm:divide-x">
+						<SourceTile
+							label={m.record_source_screen()}
+							checked={includeScreen && hasDisplayMedia}
+							disabled={!hasDisplayMedia}
+							problem={hasDisplayMedia ? '' : m.video_editor_record_display_unsupported()}
+							onchange={(on) => {
+								includeScreen = on;
+								preferences.set('includeScreen', on);
+							}}
 						>
-							<Checkbox
-								bind:checked={includeScreen}
-								onCheckedChange={(checked) => preferences.set('includeScreen', checked === true)}
-							/>
-							<span class="text-sm">{m.record_source_screen()}</span>
-						</label>
-						<label
-							data-state={includeCamera ? 'checked' : 'unchecked'}
-							class="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 hover:bg-accent data-[state=checked]:border-selection data-[state=checked]:bg-selection data-[state=checked]:text-selection-foreground [@media(pointer:coarse)]:min-h-11"
-						>
-							<Checkbox
-								bind:checked={includeCamera}
-								onCheckedChange={(checked) => preferences.set('includeCamera', checked === true)}
-							/>
-							<span class="text-sm">{m.common_camera()}</span>
-						</label>
-						<label
-							data-state={includeMic ? 'checked' : 'unchecked'}
-							class="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 hover:bg-accent data-[state=checked]:border-selection data-[state=checked]:bg-selection data-[state=checked]:text-selection-foreground [@media(pointer:coarse)]:min-h-11"
-						>
-							<Checkbox
-								bind:checked={includeMic}
-								onCheckedChange={(checked) =>
-									preferences.set('includeMicrophone', checked === true)}
-							/>
-							<span class="text-sm">{m.common_microphone()}</span>
-						</label>
-					</div>
-
-					<div class="flex flex-wrap gap-3">
-						{#if includeCamera}
-							<div class="flex min-w-0 flex-1 flex-col gap-1 text-xs">
-								<span>{m.common_camera()}</span>
-								<AppSelect
-									value={cameraId}
-									options={[
-										{ value: '', label: m.record_device_default() },
-										...cameras.map((c) => ({
-											value: c.deviceId,
-											label: c.label || m.record_device_default()
-										}))
-									]}
-									ariaLabel={m.common_camera()}
-									onValueChange={(v) => {
-										cameraId = v;
-										preferences.set('cameraDeviceId', v);
-									}}
-									class="h-8 w-full min-w-0 [@media(pointer:coarse)]:h-11"
-								/>
-							</div>
-						{/if}
-						{#if includeMic}
-							<div class="flex min-w-0 flex-1 flex-col gap-1 text-xs">
-								<span>{m.common_microphone()}</span>
-								<AppSelect
-									value={micId}
-									options={[
-										{ value: '', label: m.record_device_default() },
-										...microphones.map((d) => ({
-											value: d.deviceId,
-											label: d.label || m.record_device_default()
-										}))
-									]}
-									ariaLabel={m.common_microphone()}
-									onValueChange={(v) => {
-										micId = v;
-										preferences.set('microphoneDeviceId', v);
-									}}
-									class="h-8 w-full min-w-0 [@media(pointer:coarse)]:h-11"
-								/>
-							</div>
-						{/if}
-					</div>
-
-					{#if includeScreen}
-						<div class="space-y-2">
+							{#snippet icon()}<ThemeIcon role="devices" />{/snippet}
 							<label
 								class="flex min-h-8 items-center gap-2 text-sm [@media(pointer:coarse)]:min-h-11"
 							>
@@ -579,16 +515,60 @@
 								/>
 								<span>{m.record_system_audio()}</span>
 							</label>
-							{#if !hasDisplayMedia}
-								<p
-									role="alert"
-									class="rounded-md border border-warning/30 bg-warning/10 p-2 text-xs text-warning-foreground"
-								>
-									{m.video_editor_record_display_unsupported()}
-								</p>
-							{/if}
-						</div>
-					{/if}
+						</SourceTile>
+						<SourceTile
+							label={m.common_camera()}
+							checked={includeCamera}
+							onchange={(on) => {
+								includeCamera = on;
+								preferences.set('includeCamera', on);
+							}}
+						>
+							{#snippet icon()}<ThemeIcon role="camera" />{/snippet}
+							<AppSelect
+								value={cameraId}
+								options={[
+									{ value: '', label: m.record_device_default() },
+									...cameras.map((c) => ({
+										value: c.deviceId,
+										label: c.label || m.record_device_default()
+									}))
+								]}
+								ariaLabel={m.common_camera()}
+								onValueChange={(v) => {
+									cameraId = v;
+									preferences.set('cameraDeviceId', v);
+								}}
+								class="h-8 w-full min-w-0 [@media(pointer:coarse)]:h-11"
+							/>
+						</SourceTile>
+						<SourceTile
+							label={m.common_microphone()}
+							checked={includeMic}
+							onchange={(on) => {
+								includeMic = on;
+								preferences.set('includeMicrophone', on);
+							}}
+						>
+							{#snippet icon()}<ProtectedIcon icon="editor-voiceover" />{/snippet}
+							<AppSelect
+								value={micId}
+								options={[
+									{ value: '', label: m.record_device_default() },
+									...microphones.map((d) => ({
+										value: d.deviceId,
+										label: d.label || m.record_device_default()
+									}))
+								]}
+								ariaLabel={m.common_microphone()}
+								onValueChange={(v) => {
+									micId = v;
+									preferences.set('microphoneDeviceId', v);
+								}}
+								class="h-8 w-full min-w-0 [@media(pointer:coarse)]:h-11"
+							/>
+						</SourceTile>
+					</div>
 
 					<details class="group min-w-0 space-y-3 border-t pt-2">
 						<summary
@@ -781,15 +761,6 @@
 							</p>
 						{/if}
 					</details>
-
-					{#if !hasSelection}
-						<p
-							role="alert"
-							class="rounded-md border border-warning/30 bg-warning/10 p-2 text-xs text-warning-foreground"
-						>
-							{m.video_editor_recording_select_source()}
-						</p>
-					{/if}
 				</fieldset>
 			{/if}
 			{#if recorder.error}
@@ -944,6 +915,11 @@
 
 			{#if !captureBusy && !inserting}
 				<div class="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+					{#if !hasSelection}
+						<p role="status" class="min-w-0 flex-1 text-sm text-muted-foreground">
+							{m.video_editor_recording_select_source()}
+						</p>
+					{/if}
 					<Button
 						class="min-h-8 min-w-36 [@media(pointer:coarse)]:min-h-11"
 						disabled={!hasSelection || (includeScreen && !hasDisplayMedia)}

@@ -7097,7 +7097,6 @@
 	"video_editor_project_bundle_folder_required": "Connect a projects folder to import a project.",
 	"compose_schedule_saved_slots": "Saved times",
 	"compose_schedule_empty_day": "Nothing planned on this day.",
-	"video_editor_history_inspect": "Inspect version",
 	"video_editor_history_track_changes": "Tracks: {added} added, {removed} removed, {changed} changed",
 	"video_editor_history_sequence_changes": "Sequences: {added} added, {removed} removed, {changed} changed",
 	"video_editor_history_settings_changed": "Other project or timeline settings changed",

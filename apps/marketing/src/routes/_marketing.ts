@@ -22,7 +22,7 @@ export const docsUrl = userDocsUrl;
 export const githubUrl = 'https://github.com/getopenpost/openpost';
 export const siteUrl = 'https://openpo.st';
 export const discordCommunityUrl = 'https://discord.com/invite/u2QwukmY4W';
-export const supportEmail = 'openpost@rgo.pt';
+export const supportEmail = 'rodrigo@openpo.st';
 export const supportMailUrl = `mailto:${supportEmail}`;
 export const demoVideoUrl = 'https://www.youtube.com/watch?v=eiwOnwxanTQ';
 

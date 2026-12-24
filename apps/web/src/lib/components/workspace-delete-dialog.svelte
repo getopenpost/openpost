@@ -2,7 +2,8 @@
 	import ReauthDeleteDialog, {
 		type ReauthDeletePreviewSummary
 	} from '#lib/components/reauth-delete-dialog.svelte';
-	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import DeletionSummary from '#lib/components/deletion-summary.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import { client } from '#lib/api/client.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/types.js';
@@ -80,7 +81,16 @@
 		return {
 			blockers: (previewResult.data.blockers ?? []).map((blocker) => ({
 				key: blocker.code,
-				message: blockerMessage(blocker)
+				message: blockerMessage(blocker),
+				link:
+					blocker.code === 'active_billing'
+						? {
+								href: resolveAppPath(
+									`/settings?tab=plan&workspace=${encodeURIComponent(targetWorkspaceID)}`
+								),
+								label: m.common_open_billing()
+							}
+						: undefined
 			})),
 			expectedConfirm: previewResult.data.workspace_name
 		};
@@ -91,7 +101,9 @@
 	bind:open
 	entityID={workspaceID}
 	title={m.workspace_delete_title()}
-	description={m.workspace_delete_dialog_description()}
+	description={deletionPreview?.recovery_possible
+		? m.workspace_delete_recovery_available()
+		: m.workspace_delete_no_recovery()}
 	confirmInputID="workspace-delete-name"
 	confirmLabelFor={(name) => m.common_enter_exactly({ name: name || workspaceName })}
 	passwordInputID="workspace-delete-password"
@@ -111,33 +123,17 @@
 >
 	{#snippet preview()}
 		{#if deletionPreview}
-			<div class="grid gap-3 sm:grid-cols-2">
-				<section class="rounded-md border p-3">
-					<p class="text-sm font-medium">
-						{m.workspace_delete_removed_title()}
-					</p>
-					<ul class="mt-2 list-disc space-y-1 ps-5 text-sm text-muted-foreground">
-						{#each deletionPreview.removed ?? [] as item (item)}<li>
-								{impactMessage(item)}
-							</li>{/each}
-					</ul>
-				</section>
-				<section class="rounded-md border p-3">
-					<p class="text-sm font-medium">
-						{m.workspace_delete_retained_title()}
-					</p>
-					<ul class="mt-2 list-disc space-y-1 ps-5 text-sm text-muted-foreground">
-						{#each deletionPreview.retained ?? [] as item (item)}<li>
-								{impactMessage(item)}
-							</li>{/each}
-					</ul>
-				</section>
-			</div>
-			<InlineNotice
-				tone="warning"
-				message={deletionPreview.recovery_possible
-					? m.workspace_delete_recovery_available()
-					: m.workspace_delete_no_recovery()}
+			<DeletionSummary
+				rows={[
+					{
+						label: m.workspace_delete_removed_title(),
+						lines: (deletionPreview.removed ?? []).map(impactMessage)
+					},
+					{
+						label: m.workspace_delete_retained_title(),
+						lines: (deletionPreview.retained ?? []).map(impactMessage)
+					}
+				]}
 			/>
 		{/if}
 	{/snippet}

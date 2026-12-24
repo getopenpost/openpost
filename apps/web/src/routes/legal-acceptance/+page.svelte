@@ -13,6 +13,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { client } from '#lib/api/client.ts';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { page } from '$app/state';
@@ -51,13 +52,17 @@
 		const isCurrentRequest = () =>
 			requestSequence === submissionSequence && auth.isIdentityCurrent(identity);
 		loading = true;
-		const { data, error: responseError } = await client.POST('/auth/legal-acceptance', {
-			body: { accepted_legal: true }
-		});
-		if (responseError || !data) {
+		let data: Parameters<typeof auth.setUser>[0];
+		try {
+			const result = await client.POST('/auth/legal-acceptance', {
+				body: { accepted_legal: true }
+			});
+			if (result.error || !result.data) throw apiProblem(result);
+			data = result.data;
+		} catch (cause) {
 			if (isCurrentRequest()) {
 				loading = false;
-				error = responseError?.detail ?? m.auth_login_failed();
+				error = toUserMessage(cause, m.auth_legal_failed());
 			}
 			return;
 		}
@@ -104,7 +109,7 @@
 				<Button
 					type="button"
 					variant="outline"
-					class="mb-4"
+					size="sm"
 					onclick={() => void authConfigurationQuery.refetch()}
 				>
 					{m.common_retry()}
@@ -138,6 +143,7 @@
 
 		<Button
 			type="submit"
+			variant="focal"
 			class="w-full gap-2"
 			disabled={loading || configurationLoading || !authConfiguration?.legal_acceptance_required}
 		>

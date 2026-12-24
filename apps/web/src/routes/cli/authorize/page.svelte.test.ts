@@ -100,11 +100,16 @@ describe('CLI authorization request identity', () => {
 
 	it('allows a failed session load to be retried safely', async () => {
 		mocks.get
-			.mockResolvedValueOnce({ data: null, error: { detail: 'Authorization lookup failed.' } })
+			.mockResolvedValueOnce({
+				data: null,
+				error: { detail: 'pq: connection refused' },
+				response: new Response(null, { status: 500 })
+			})
 			.mockResolvedValueOnce({ data: { client_name: 'Recovered client' }, error: null });
 		const screen = await renderAuthorizePage();
 
-		await expect.element(screen.getByText('Authorization lookup failed.')).toBeVisible();
+		await expect.element(screen.getByText(/Could not load this access request/)).toBeVisible();
+		expect(screen.container.textContent).not.toContain('pq:');
 		await screen.getByRole('button', { name: 'Try again' }).click();
 
 		await expect.element(screen.getByText('Recovered client')).toBeVisible();
@@ -112,6 +117,19 @@ describe('CLI authorization request identity', () => {
 		expect(mocks.get).toHaveBeenLastCalledWith('/cli/auth/session', {
 			params: { query: { user_code: 'CODE-A' } }
 		});
+	});
+
+	it('offers no retry for a request that expired or was already answered', async () => {
+		mocks.get.mockResolvedValue({
+			data: null,
+			error: { detail: 'cli auth session not found' },
+			response: new Response(null, { status: 404 })
+		});
+		const screen = await renderAuthorizePage();
+
+		await expect.element(screen.getByText(/expired or was already answered/)).toBeVisible();
+		await expect.element(screen.getByRole('link', { name: 'Return to OpenPost' })).toBeVisible();
+		await expect.element(screen.getByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
 	});
 
 	it('submits an explicit all-workspace boundary when selected', async () => {

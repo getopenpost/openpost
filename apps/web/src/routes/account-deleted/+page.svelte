@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { resolve } from '$app/paths';
+	import { Button } from '@openpost/ui/components/button';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -11,7 +12,7 @@
 </svelte:head>
 
 {#snippet successIcon()}
-	<ProtectedIcon icon="success" class="size-6 text-emerald-600 dark:text-emerald-400" />
+	<ProtectedIcon icon="success" class="size-6 text-success-foreground" />
 {/snippet}
 
 <StandaloneShell
@@ -19,10 +20,6 @@
 	description={m.auth_account_deleted_description()}
 	icon={successIcon}
 >
-	<a
-		href={resolve('/')}
-		class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+	<Button variant="focal" class="w-full" href={resolve('/')}>{m.auth_account_deleted_home()}</Button
 	>
-		{m.auth_account_deleted_home()}
-	</a>
 </StandaloneShell>

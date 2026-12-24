@@ -15,6 +15,7 @@
 	import { workspaceCreationCachePlan } from '@openpost/query-catalog';
 	import { executeQueryCachePlan } from '#lib/query/cache-plan.ts';
 	import { queryClient } from '#lib/query/client.ts';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -70,10 +71,9 @@
 		const isSelectionCurrent = () => isSameActor();
 		try {
 			const organizationID = workspaceCtx.currentWorkspace?.organization_id?.trim() ?? '';
-			const { data, error: responseError } = await submit(actorID, name, organizationID);
-			if (responseError || !data?.id) {
-				throw new Error(responseError?.detail || m.onboarding_create_failed());
-			}
+			const result = await submit(actorID, name, organizationID);
+			if (result.error || !result.data?.id) throw apiProblem(result);
+			const { data } = result;
 			if (!isSameActor()) return;
 			await executeQueryCachePlan(queryClient, workspaceCreationCachePlan());
 			const projection = auth.captureUserProjection(actorID);
@@ -87,8 +87,7 @@
 			reset();
 		} catch (cause) {
 			if (isCurrentRequest()) {
-				error =
-					cause instanceof Error && cause.message ? cause.message : m.onboarding_create_failed();
+				error = toUserMessage(cause, m.onboarding_create_failed());
 			}
 		} finally {
 			if (isCurrentRequest()) pending = false;

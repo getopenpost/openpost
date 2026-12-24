@@ -1,5 +1,6 @@
 import type { ReadonlyURL } from '$app/state';
 import { client } from '#lib/api/client.ts';
+import { apiProblem } from '#lib/errors.ts';
 import type { components } from '@openpost/api-contract';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -12,16 +13,19 @@ export function invitationTokenFromRedirect(url: ReadonlyURL): string {
 	return new URLSearchParams(redirect.slice('/invite?'.length)).get('token') ?? '';
 }
 
-/** Who invited the link holder to which workspace; `null` when the link is not valid. */
+/** Who invited the link holder to which workspace; `null` when the link is not valid. Throws when the server cannot tell. */
 export async function loadInvitationPreview(
 	token: string,
 	get: typeof client.GET = client.GET
 ): Promise<InvitationPreview | null> {
 	if (token.length < 16) return null;
-	const { data } = await get('/workspace-invitations/preview', {
+	const result = await get('/workspace-invitations/preview', {
 		params: { query: { token } }
 	});
-	return data ?? null;
+	if (result.data) return result.data;
+	const problem = apiProblem(result);
+	if (problem.status === 404 || problem.status === 422) return null;
+	throw problem;
 }
 
 export function invitationRoleLabel(role: string): string {

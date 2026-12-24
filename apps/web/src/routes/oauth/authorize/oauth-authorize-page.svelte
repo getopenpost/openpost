@@ -20,6 +20,8 @@
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { client } from '#lib/api/client.ts';
+	import { apiProblem, toUserMessage, UserFacingError } from '#lib/errors.ts';
+	import { getPlatformName } from '#lib/utils.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { createOpenPostQueryAPI } from '#lib/query/api.ts';
 	import { createExternalApplicationQueryAPI } from '#lib/query/external-applications.ts';
@@ -69,6 +71,7 @@
 	let oauthWorkspaceScope = $state('current');
 	let externalApplicationName = $state('');
 	let externalRequestLoading = $state(false);
+	let externalRequestFailed = $state(false);
 	let selectedWorkspaceIDs = $state<string[]>([]);
 	let accountsByWorkspace = $state<Record<string, SocialAccount[]>>({});
 	let accountLoadingByWorkspace = $state<Record<string, boolean>>({});
@@ -125,6 +128,8 @@
 	let clientLabel = $derived(externalApplicationName || clientDisplayName(params.client_id));
 	let redirectHost = $derived(hostname(params.redirect_uri));
 	let requestError = $derived(validateRequest());
+	let blocked = $derived(Boolean(requestError) || externalRequestFailed);
+	let canDeny = $derived(Boolean(params.redirect_uri && params.client_id));
 	const oauthWorkspaceOptions = $derived([
 		{
 			value: 'current',
@@ -201,7 +206,7 @@
 				if (approved) {
 					await Promise.all(selectedWorkspaceIDs.map(loadAccounts));
 					if (!selectedWorkspaceIDs.every((workspaceID) => accountsByWorkspace[workspaceID])) {
-						throw new Error(m.oauth_authorize_accounts_failed());
+						throw new UserFacingError(m.oauth_authorize_accounts_failed());
 					}
 				}
 				const body: components['schemas']['AuthorizeExternalApplicationInputBody'] = {
@@ -220,15 +225,10 @@
 								: (selectedAccountIDs[workspaceID] ?? [])
 					}))
 				};
-				const { data, error: apiError } = await dependencies.post(
-					'/external-applications/oauth/authorize',
-					{ body }
-				);
-				if (apiError || !data?.redirect_url) {
-					throw new Error(apiError?.detail ?? m.oauth_authorize_failed());
-				}
+				const result = await dependencies.post('/external-applications/oauth/authorize', { body });
+				if (result.error || !result.data?.redirect_url) throw apiProblem(result);
 				redirecting = true;
-				window.location.href = data.redirect_url;
+				window.location.href = result.data.redirect_url;
 				return;
 			}
 			const body: components['schemas']['CreateMCPOAuthAuthorizationInputBody'] = {
@@ -237,16 +237,12 @@
 				approved
 			};
 			if (workspaceID) body.workspace_id = workspaceID;
-			const { data, error: apiError } = await dependencies.post('/mcp/oauth/authorize', {
-				body
-			});
-			if (apiError || !data?.redirect_url) {
-				throw new Error(apiError?.detail ?? m.oauth_authorize_failed());
-			}
+			const result = await dependencies.post('/mcp/oauth/authorize', { body });
+			if (result.error || !result.data?.redirect_url) throw apiProblem(result);
 			redirecting = true;
-			window.location.href = data.redirect_url;
+			window.location.href = result.data.redirect_url;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.oauth_authorize_failed();
+			error = toUserMessage(cause, m.oauth_authorize_failed());
 		} finally {
 			if (!redirecting) {
 				submitting = false;
@@ -284,6 +280,8 @@
 
 	async function loadExternalApplication() {
 		externalRequestLoading = true;
+		externalRequestFailed = false;
+		error = '';
 		try {
 			const data = await dependencies.cache.fetchQuery(
 				externalAuthorizationRequestQueryOptions(
@@ -294,7 +292,9 @@
 			);
 			externalApplicationName = data.application.name;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.oauth_authorize_failed();
+			// Never offer to approve an application OpenPost could not identify.
+			externalRequestFailed = true;
+			error = toUserMessage(cause, m.oauth_authorize_failed());
 		} finally {
 			externalRequestLoading = false;
 		}
@@ -319,10 +319,10 @@
 					[workspaceID]: accounts.map((account) => account.id)
 				};
 			} catch (cause) {
-				const message =
-					cause instanceof Error ? cause.message : m.oauth_authorize_accounts_failed();
-				accountErrorByWorkspace = { ...accountErrorByWorkspace, [workspaceID]: message };
-				error = message;
+				accountErrorByWorkspace = {
+					...accountErrorByWorkspace,
+					[workspaceID]: toUserMessage(cause, m.oauth_authorize_accounts_failed())
+				};
 			} finally {
 				accountLoadingByWorkspace = { ...accountLoadingByWorkspace, [workspaceID]: false };
 				accountLoadPromises.delete(workspaceID);
@@ -372,9 +372,11 @@
 
 <StandaloneShell
 	title={isExternalApplication ? m.oauth_authorize_app_heading() : m.oauth_authorize_title()}
-	description={isExternalApplication
-		? m.oauth_authorize_app_description({ client: clientLabel })
-		: m.oauth_authorize_description({ client: clientLabel })}
+	description={blocked
+		? undefined
+		: isExternalApplication
+			? m.oauth_authorize_app_description({ client: clientLabel })
+			: m.oauth_authorize_description({ client: clientLabel })}
 	icon={botIcon}
 	maxWidth="lg"
 >
@@ -382,159 +384,197 @@
 		<InlineNotice tone="error" message={error || requestError} class="mb-4" />
 	{/if}
 
-	<div class="space-y-5">
-		<div class="rounded-md border bg-muted/30 p-4">
-			<div class="text-base font-semibold">{clientLabel}</div>
-			{#if redirectHost}
-				<p class="mt-1 text-sm text-muted-foreground">
-					{m.oauth_authorize_redirects_to({ host: redirectHost })}
-				</p>
+	{#if blocked}
+		<div class="grid gap-2">
+			{#if externalRequestFailed && !requestError}
+				<Button
+					variant="focal"
+					disabled={submitting || externalRequestLoading}
+					onclick={() => void loadExternalApplication()}>{m.common_retry()}</Button
+				>
+			{/if}
+			{#if canDeny}
+				<Button variant="outline" disabled={submitting} onclick={() => void submit(false)}
+					>{m.common_deny()}</Button
+				>
+			{:else}
+				<Button variant="focal" href={resolve('/')}>{m.auth_account_deleted_home()}</Button>
 			{/if}
 		</div>
-
-		<div class="space-y-2">
-			<p class="text-sm font-medium">{m.common_requested_access()}</p>
-			<div class="flex flex-wrap gap-2">
-				{#each scopes as scope (scope)}
-					<Badge>{scope}</Badge>
-				{:else}
-					<Badge>mcp:full</Badge>
-				{/each}
+	{:else}
+		<div class="space-y-5">
+			<div class="rounded-md border bg-muted/30 p-4">
+				<div class="text-base font-semibold">{clientLabel}</div>
+				{#if redirectHost}
+					<p class="mt-1 text-sm text-muted-foreground">
+						{m.oauth_authorize_redirects_to({ host: redirectHost })}
+					</p>
+				{/if}
 			</div>
-		</div>
 
-		<InlineNotice
-			tone={requestedReadOnlyAccess ? 'info' : 'warning'}
-			message={isExternalApplication && !requestsMCPAccess
-				? m.oauth_authorize_app_access_description()
-				: requestedReadOnlyAccess
-					? m.oauth_authorize_read_access_description()
-					: isExternalApplication
-						? m.oauth_authorize_app_full_access_description()
-						: m.oauth_authorize_full_access_description()}
-		/>
-
-		{#if isExternalApplication}
-			<div class="space-y-3">
-				<div class="flex items-center justify-between gap-3">
-					<p class="text-sm font-medium">{m.common_workspace_access()}</p>
-					<Label class="flex items-center gap-2 text-sm font-normal">
-						<Checkbox
-							checked={eligibleWorkspaces.length > 0 &&
-								selectedWorkspaceIDs.length === eligibleWorkspaces.length}
-							onCheckedChange={toggleAllWorkspaces}
-						/>
-						{m.oauth_authorize_all_eligible_workspaces()}
-					</Label>
+			<div class="space-y-2">
+				<p class="text-sm font-medium">{m.common_requested_access()}</p>
+				<div class="flex flex-wrap gap-2">
+					{#each scopes as scope (scope)}
+						<Badge>{scope}</Badge>
+					{:else}
+						<Badge>mcp:full</Badge>
+					{/each}
 				</div>
-				{#each eligibleWorkspaces as workspace (workspace.id)}
-					<div class="rounded-md border p-3">
-						<Label class="flex items-center gap-3 font-medium">
-							<Checkbox
-								checked={selectedWorkspaceIDs.includes(workspace.id)}
-								onCheckedChange={() => toggleWorkspace(workspace.id)}
-							/>
-							{workspace.name}
-						</Label>
-						{#if selectedWorkspaceIDs.includes(workspace.id)}
-							<div class="mt-3 space-y-2 border-t ps-7 pt-3">
-								{#if accountLoadingByWorkspace[workspace.id]}
-									<ProtectedIcon
-										icon="loading"
-										class="size-4 animate-spin motion-reduce:animate-none"
-									/>
-								{:else if accountErrorByWorkspace[workspace.id]}
-									<InlineNotice tone="error" message={accountErrorByWorkspace[workspace.id]} />
-								{/if}
-								<Label class="flex items-center gap-2 text-sm font-normal">
-									<Checkbox
-										checked={allCurrentAccounts[workspace.id] === true}
-										onCheckedChange={(checked) =>
-											setAllCurrentAccounts(workspace.id, checked === true)}
-									/>
-									{m.oauth_authorize_all_current_accounts()}
-								</Label>
-								{#if !allCurrentAccounts[workspace.id]}
-									{#each accountsByWorkspace[workspace.id] ?? [] as account (account.id)}
-										<Label class="flex min-h-11 items-center gap-2 text-sm font-normal">
-											<Checkbox
-												checked={(selectedAccountIDs[workspace.id] ?? []).includes(account.id)}
-												onCheckedChange={() => toggleAccount(workspace.id, account.id)}
-											/>
-											<SocialAccountAvatar
-												name={account.account_username || account.platform}
-												platform={account.platform}
-												avatarUrl={account.account_avatar_url}
-												size="sm"
-											/>
-											<span>{account.account_username || account.platform}</span>
-											<span class="text-muted-foreground">{account.platform}</span>
-										</Label>
-									{/each}
-								{/if}
-							</div>
+			</div>
+
+			<InlineNotice
+				tone={requestedReadOnlyAccess ? 'info' : 'warning'}
+				message={isExternalApplication && !requestsMCPAccess
+					? m.oauth_authorize_app_access_description()
+					: requestedReadOnlyAccess
+						? m.oauth_authorize_read_access_description()
+						: isExternalApplication
+							? m.oauth_authorize_app_full_access_description()
+							: m.oauth_authorize_full_access_description()}
+			/>
+
+			{#if isExternalApplication}
+				<div class="space-y-3">
+					<div class="flex items-center justify-between gap-3">
+						<p class="text-sm font-medium">{m.common_workspace_access()}</p>
+						{#if eligibleWorkspaces.length > 1}
+							<Label class="flex min-h-11 items-center gap-2 text-sm font-normal">
+								<Checkbox
+									checked={eligibleWorkspaces.length > 0 &&
+										selectedWorkspaceIDs.length === eligibleWorkspaces.length}
+									onCheckedChange={toggleAllWorkspaces}
+								/>
+								{m.oauth_authorize_all_eligible_workspaces()}
+							</Label>
 						{/if}
 					</div>
-				{:else}
-					<InlineNotice tone="warning" message={m.oauth_authorize_no_admin_workspaces()} />
-				{/each}
-			</div>
-		{:else}
-			<div class="space-y-2">
-				<p class="text-sm font-medium">{m.common_workspace_access()}</p>
-				<Select.Root
-					type="single"
-					value={oauthWorkspaceScope}
-					onValueChange={(value) => value && (oauthWorkspaceScope = value)}
-				>
-					<Select.Trigger class="w-full">{selectedOAuthWorkspaceScope.label}</Select.Trigger>
-					<Select.Content>
-						{#each oauthWorkspaceOptions as option (option.value)}
-							<Select.Item value={option.value}>
-								<div class="flex flex-col gap-0.5 text-start">
-									<span>{option.label}</span>
-									<span class="text-xs text-muted-foreground">{option.description}</span>
+					{#each eligibleWorkspaces as workspace (workspace.id)}
+						<div class="rounded-md border p-3">
+							<Label class="-my-3 flex min-h-11 items-center gap-3 font-medium">
+								<Checkbox
+									checked={selectedWorkspaceIDs.includes(workspace.id)}
+									onCheckedChange={() => toggleWorkspace(workspace.id)}
+								/>
+								<span class="min-w-0 truncate" dir="auto">{workspace.name}</span>
+							</Label>
+							{#if selectedWorkspaceIDs.includes(workspace.id)}
+								<div class="mt-3 border-t ps-7 pt-1">
+									{#if accountLoadingByWorkspace[workspace.id]}
+										<ProtectedIcon
+											icon="loading"
+											class="size-4 animate-spin motion-reduce:animate-none"
+										/>
+									{:else if accountErrorByWorkspace[workspace.id]}
+										<InlineNotice
+											tone="error"
+											message={accountErrorByWorkspace[workspace.id]}
+											class="my-2"
+										>
+											{#snippet actions()}
+												<Button
+													variant="outline"
+													size="sm"
+													onclick={() => void loadAccounts(workspace.id)}>{m.common_retry()}</Button
+												>
+											{/snippet}
+										</InlineNotice>
+									{/if}
+									<Label class="flex min-h-11 items-center gap-2 text-sm font-normal">
+										<Checkbox
+											checked={allCurrentAccounts[workspace.id] === true}
+											onCheckedChange={(checked) =>
+												setAllCurrentAccounts(workspace.id, checked === true)}
+										/>
+										{m.oauth_authorize_all_current_accounts()}
+									</Label>
+									{#if !allCurrentAccounts[workspace.id]}
+										{#each accountsByWorkspace[workspace.id] ?? [] as account (account.id)}
+											<Label class="flex min-h-11 items-center gap-2 text-sm font-normal">
+												<Checkbox
+													checked={(selectedAccountIDs[workspace.id] ?? []).includes(account.id)}
+													onCheckedChange={() => toggleAccount(workspace.id, account.id)}
+												/>
+												<SocialAccountAvatar
+													name={account.account_username || getPlatformName(account.platform)}
+													platform={account.platform}
+													avatarUrl={account.account_avatar_url}
+													size="sm"
+												/>
+												<span class="min-w-0 truncate" dir="auto"
+													>{account.account_username || getPlatformName(account.platform)}</span
+												>
+												<span class="shrink-0 text-muted-foreground"
+													>{getPlatformName(account.platform)}</span
+												>
+											</Label>
+										{/each}
+									{/if}
 								</div>
-							</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</div>
-		{/if}
+							{/if}
+						</div>
+					{:else}
+						<InlineNotice tone="warning" message={m.oauth_authorize_no_admin_workspaces()} />
+					{/each}
+				</div>
+			{:else}
+				<div class="space-y-2">
+					<p class="text-sm font-medium">{m.common_workspace_access()}</p>
+					<Select.Root
+						type="single"
+						value={oauthWorkspaceScope}
+						onValueChange={(value) => value && (oauthWorkspaceScope = value)}
+					>
+						<Select.Trigger class="w-full">{selectedOAuthWorkspaceScope.label}</Select.Trigger>
+						<Select.Content>
+							{#each oauthWorkspaceOptions as option (option.value)}
+								<Select.Item value={option.value}>
+									<div class="flex flex-col gap-0.5 text-start">
+										<span>{option.label}</span>
+										<span class="text-xs text-muted-foreground">{option.description}</span>
+									</div>
+								</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				</div>
+			{/if}
 
-		<div class="flex flex-col gap-2 sm:flex-row">
-			<Button
-				class="w-full gap-2 sm:flex-1"
-				onclick={() => submit(true)}
-				disabled={submitting ||
-					externalRequestLoading ||
-					!!requestError ||
-					(isExternalApplication && selectedWorkspaceIDs.length === 0) ||
-					(isExternalApplication && !externalAccountsReady) ||
-					(!isExternalApplication &&
-						oauthWorkspaceScope === 'current' &&
-						!dependencies.workspace.currentWorkspace)}
-			>
-				{#if pendingDecision === true}
-					<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-				{:else}
-					<ThemeIcon role="security" class="h-4 w-4" />
-				{/if}
-				{pendingDecision === true ? m.oauth_authorize_authorizing() : m.oauth_authorize_approve()}
-			</Button>
-			<Button
-				variant="outline"
-				class="w-full gap-2 sm:flex-1"
-				onclick={() => submit(false)}
-				disabled={submitting || !params.redirect_uri || !params.client_id}
-			>
-				{#if pendingDecision === false}
-					<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-				{:else}
-					<ThemeIcon role="close" class="h-4 w-4" />
-				{/if}
-				{pendingDecision === false ? m.oauth_authorize_denying() : m.common_deny()}
-			</Button>
+			<div class="flex flex-col gap-2 sm:flex-row">
+				<Button
+					variant="focal"
+					class="w-full gap-2 sm:order-last sm:flex-1"
+					onclick={() => submit(true)}
+					disabled={submitting ||
+						externalRequestLoading ||
+						!!requestError ||
+						(isExternalApplication && selectedWorkspaceIDs.length === 0) ||
+						(isExternalApplication && !externalAccountsReady) ||
+						(!isExternalApplication &&
+							oauthWorkspaceScope === 'current' &&
+							!dependencies.workspace.currentWorkspace)}
+				>
+					{#if pendingDecision === true}
+						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+					{:else}
+						<ThemeIcon role="security" class="h-4 w-4" />
+					{/if}
+					{pendingDecision === true ? m.oauth_authorize_authorizing() : m.oauth_authorize_approve()}
+				</Button>
+				<Button
+					variant="outline"
+					class="w-full gap-2 sm:flex-1"
+					onclick={() => submit(false)}
+					disabled={submitting || !canDeny}
+				>
+					{#if pendingDecision === false}
+						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+					{:else}
+						<ThemeIcon role="close" class="h-4 w-4" />
+					{/if}
+					{pendingDecision === false ? m.oauth_authorize_denying() : m.common_deny()}
+				</Button>
+			</div>
 		</div>
-	</div>
+	{/if}
 </StandaloneShell>

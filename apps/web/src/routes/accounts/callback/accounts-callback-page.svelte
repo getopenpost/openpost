@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { goto } from '$app/navigation';
-	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { onMount } from 'svelte';
 	import { client } from '#lib/api/client.ts';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import type { components } from '#lib/api/types.js';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -23,7 +23,6 @@
 
 	type Selection = components['schemas']['AccountSelectionResponse'];
 	type SelectionOption = components['schemas']['AccountSelectionOption'];
-	type ErrorModel = components['schemas']['ErrorModel'];
 	type CallbackState = 'loading' | 'selection' | 'error';
 
 	let { navigate = goto }: { navigate?: typeof goto } = $props();
@@ -37,6 +36,7 @@
 	let loadingSelection = $state(false);
 	let submitting = $state(false);
 	let error = $state('');
+	let canRetry = $state(false);
 
 	let platformName = $derived(
 		platform ? getPlatformName(platform) : m.accounts_callback_social_account()
@@ -75,8 +75,9 @@
 		return undefined;
 	});
 
-	function showError(message: string) {
+	function showError(message: string, retry = false) {
 		error = message;
+		canRetry = retry;
 		viewState = 'error';
 	}
 
@@ -86,12 +87,16 @@
 		viewState = 'loading';
 
 		try {
-			const { data, error: apiError } = await client.GET('/accounts/selections/{connection_id}', {
+			const result = await client.GET('/accounts/selections/{connection_id}', {
 				params: { path: { connection_id: id } }
 			});
 
-			if (apiError) {
-				showError(errorMessage(apiError, m.accounts_callback_selection_expired()));
+			const { data } = result;
+			if (result.error) {
+				if (result.response.status >= 500 || result.response.status === 429) {
+					throw apiProblem(result);
+				}
+				showError(m.accounts_callback_selection_expired());
 				return;
 			}
 
@@ -113,11 +118,7 @@
 				viewState = 'selection';
 			}
 		} catch (requestError) {
-			const message =
-				requestError instanceof Error && requestError.message.trim()
-					? `${m.accounts_callback_selection_load_failed()} ${requestError.message}`
-					: m.accounts_callback_selection_load_failed();
-			showError(message);
+			showError(toUserMessage(requestError, m.accounts_callback_selection_load_failed()), true);
 		} finally {
 			loadingSelection = false;
 		}
@@ -159,10 +160,6 @@
 		} finally {
 			submitting = false;
 		}
-	}
-
-	function errorMessage(apiError: ErrorModel, fallback: string) {
-		return apiError.detail || apiError.title || fallback;
 	}
 
 	function goToAccounts() {
@@ -217,7 +214,7 @@
 			{#snippet optionCard(option: SelectionOption, multiple: boolean)}
 				<label
 					class={[
-						'flex cursor-pointer gap-3 rounded-md border p-4 transition-colors',
+						'flex min-w-0 cursor-pointer gap-3 rounded-md border p-4 transition-colors',
 						isSelected(option.id)
 							? 'border-primary bg-primary/5 ring-2 ring-primary/20'
 							: 'border-border hover:bg-muted/40'
@@ -258,6 +255,7 @@
 					{/each}
 				{:else}
 					<RadioGroup.Root
+						class="grid-cols-[minmax(0,1fr)]"
 						bind:value={selectedId}
 						name="selection_id"
 						required
@@ -278,7 +276,11 @@
 				<Button variant="outline" onclick={goToAccounts} disabled={submitting}
 					>{m.common_cancel()}</Button
 				>
-				<Button onclick={completeSelection} disabled={submitting || selectedCount === 0}>
+				<Button
+					variant="focal"
+					onclick={completeSelection}
+					disabled={submitting || selectedCount === 0}
+				>
 					{submitting
 						? m.accounts_callback_saving()
 						: selectedCount > 1
@@ -288,10 +290,16 @@
 			</div>
 		</form>
 	{:else}
-		<div class="flex flex-col items-center gap-4 text-center">
-			<ProtectedIcon icon="warning" class="size-10 text-destructive" />
-			<InlineNotice tone="error" message={error} class="w-full text-start" />
-			<Button onclick={goToAccounts}>{m.accounts_callback_back()}</Button>
+		<div class="grid gap-2">
+			<InlineNotice tone="error" message={error} class="mb-2" />
+			{#if canRetry}
+				<Button variant="focal" onclick={() => void loadSelection(connectionId)}
+					>{m.common_retry()}</Button
+				>
+			{/if}
+			<Button variant={canRetry ? 'outline' : 'focal'} onclick={goToAccounts}
+				>{m.accounts_callback_back()}</Button
+			>
 		</div>
 	{/if}
 </StandaloneShell>

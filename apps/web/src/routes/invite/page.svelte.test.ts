@@ -133,6 +133,43 @@ describe('invitation landing for someone signed out', () => {
 			.not.toBeInTheDocument();
 	});
 
+	it.each([
+		['a dropped connection', () => Promise.reject(new TypeError('Failed to fetch'))],
+		[
+			'a server error',
+			() => Promise.resolve({ error: {}, response: new Response(null, { status: 503 }) })
+		]
+	])('checks again after %s instead of calling the invitation invalid', async (_, fail) => {
+		const get = vi
+			.fn()
+			.mockImplementationOnce(fail)
+			.mockResolvedValue({
+				data: {
+					workspace_name: 'Acme Launch',
+					inviter_name: 'Rodrigo',
+					email,
+					role: 'editor',
+					status: 'pending'
+				}
+			});
+		const screen = await render(InvitePage, {
+			dependencies: {
+				page: { url: new URL('http://localhost/invite?token=landing-token-0001') },
+				auth,
+				workspace: { workspaces: [], loadWorkspaces: vi.fn() },
+				get,
+				post: vi.fn(),
+				navigate: vi.fn(),
+				cache: queryClient
+			}
+		});
+
+		await expect.element(screen.getByText(/Check your connection/)).toBeVisible();
+		expect(screen.container.textContent).not.toContain('isn’t valid');
+		await screen.getByRole('button', { name: 'Try again' }).click();
+		await expect.element(screen.getByRole('heading', { name: 'Join Acme Launch' })).toBeVisible();
+	});
+
 	it('shows invitation details on a narrow phone and preserves both sign-up and sign-in redirects', async () => {
 		await page.viewport(320, 640);
 		const screen = await renderLanding('pending');

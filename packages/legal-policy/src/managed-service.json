@@ -18,7 +18,7 @@
       "id": "recovery-copies",
       "name": "Database and media recovery copies",
       "provider": "OpenPost's operator (private NAS)",
-      "location": "Operator-controlled NAS, separate from the Hetzner host",
+      "location": "Portugal, on an operator-controlled NAS separate from the Hetzner host",
       "data": "Daily PostgreSQL dumps and media archives.",
       "retention": "At most seven successful database and media snapshots are retained on a private NAS. An independent hourly job removes OpenPost snapshots older than six days, including when new backups fail. Operator-created repair or incident snapshots are reviewed separately and kept only while needed for recovery, security, legal duties, fraud prevention, or legal claims. YouTube API data in any recovery copy remains subject to YouTube deletion and refresh deadlines.",
       "protection": "Copies travel over an encrypted private network and are checksummed on arrival. They are readable only by restricted operator accounts and are not served by the application. OpenPost does not add a separate application-level encryption layer to each artifact. A weekly restore drill loads the latest database copy into a throwaway database and checks the media archive."

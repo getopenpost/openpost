@@ -342,8 +342,8 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "guides/ideas.mdx",
-    "title": "Create with Scratchpad",
-    "description": "Save a thought or a post you like, write a draft and plan a week without scheduling anything.",
+    "title": "Ideas",
+    "description": "Save a thought or a post you like, then turn it into a post when you are ready.",
     "route": "/guides/ideas",
     "agentRepresentation": {
       "membership": "ordinary"

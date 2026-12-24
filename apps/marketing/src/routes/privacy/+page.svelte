@@ -98,7 +98,7 @@
 		<p>
 			The hosted OpenPost service at <a href="https://app.openpo.st">app.openpo.st</a>
 			is operated by Rodrigo Dias in Porto, Portugal. For privacy requests, email
-			<a href="mailto:openpost@rgo.pt">openpost@rgo.pt</a>. OpenPost is the data controller for
+			<a href="mailto:rodrigo@openpo.st">rodrigo@openpo.st</a>. OpenPost is the data controller for
 			account and service data described in this policy.
 		</p>
 		<p>
@@ -363,7 +363,7 @@
 			<a href="https://security.google.com/settings/security/permissions"
 				>Google security settings page</a
 			>. To request deletion of stored YouTube data without deleting your OpenPost account, or to
-			ask a privacy question, contact <a href="mailto:openpost@rgo.pt">openpost@rgo.pt</a> and identify
+			ask a privacy question, contact <a href="mailto:rodrigo@openpo.st">rodrigo@openpo.st</a> and identify
 			the connected channel and workspace. You can also request account deletion from account settings.
 		</p>
 		<p>
@@ -556,7 +556,7 @@
 		<p>
 			Depending on where you live, you may have rights to access, correct, export, delete, restrict,
 			or object to processing, and to withdraw consent. Use account settings for export and deletion
-			or email <a href="mailto:openpost@rgo.pt">openpost@rgo.pt</a>. We may need to verify your
+			or email <a href="mailto:rodrigo@openpo.st">rodrigo@openpo.st</a>. We may need to verify your
 			identity before completing a request.
 		</p>
 		<p>
@@ -585,7 +585,7 @@
 			be announced in the service or by email when appropriate, and the policy version and effective
 			date will change. Corrections to spelling, formatting, or links that do not change meaning
 			keep the same version. Questions and requests can be sent to
-			<a href="mailto:openpost@rgo.pt">openpost@rgo.pt</a>.
+			<a href="mailto:rodrigo@openpo.st">rodrigo@openpo.st</a>.
 		</p>
 		<p>
 			{legalChangeHistory.scope} This history was reviewed on {formatLegalDate(

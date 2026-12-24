@@ -270,7 +270,7 @@ func Load() *Config {
 		defaultPrivacyURL = legalpolicy.PrivacyURL
 		defaultTermsVersion = legalpolicy.TermsVersion
 		defaultPrivacyVersion = legalpolicy.PrivacyVersion
-		defaultSupportEmail = "hello@openpo.st"
+		defaultSupportEmail = "rodrigo@openpo.st"
 	}
 
 	cfg := &Config{

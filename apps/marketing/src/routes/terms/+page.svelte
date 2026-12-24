@@ -34,7 +34,7 @@
 			service, you agree to these terms and acknowledge the
 
 			<a href={resolve('privacy')}>Privacy Policy</a>. Contact
-			<a href="mailto:openpost@rgo.pt">openpost@rgo.pt</a>
+			<a href="mailto:rodrigo@openpo.st">rodrigo@openpo.st</a>
 			with legal or account questions.
 		</p>
 		<p>
@@ -60,7 +60,7 @@
 			<li>Provide accurate account information and keep it current.</li>
 			<li>Use a unique password and protect sessions, passkeys, TOTP secrets, and API tokens.</li>
 			<li>Grant workspace roles and tool access only to people and clients you trust.</li>
-			<li>Notify us promptly at openpost@rgo.pt if you suspect unauthorized access.</li>
+			<li>Notify us promptly at rodrigo@openpo.st if you suspect unauthorized access.</li>
 			<li>You are responsible for activity performed through your account until you notify us.</li>
 		</ul>
 
@@ -178,7 +178,7 @@
 
 			<a href={resolve('refunds')}>Refund Policy</a>
 			explains refund requests and mandatory consumer rights. Unused plan limits do not roll over. Contact
-			<a href="mailto:openpost@rgo.pt">openpost@rgo.pt</a> promptly for product or billing help.
+			<a href="mailto:rodrigo@openpo.st">rodrigo@openpo.st</a> promptly for product or billing help.
 		</p>
 		<p>
 			We may change future prices or plan limits with reasonable advance notice. If payment fails,
@@ -242,7 +242,7 @@
 		<p>
 			Portuguese law governs these terms, without overriding mandatory protections that apply in
 			your country of residence. Courts in Portugal have jurisdiction, except where consumer law
-			allows you to bring a claim elsewhere. Before filing a claim, contact openpost@rgo.pt so we
+			allows you to bring a claim elsewhere. Before filing a claim, contact rodrigo@openpo.st so we
 			can try to resolve it. European consumers may also use an applicable consumer
 			dispute-resolution body.
 		</p>
@@ -265,7 +265,7 @@
 		<h2>15. Contact</h2>
 		<p>
 			Questions, legal notices, billing issues, and account requests can be sent to
-			<a href="mailto:openpost@rgo.pt">openpost@rgo.pt</a>.
+			<a href="mailto:rodrigo@openpo.st">rodrigo@openpo.st</a>.
 		</p>
 	</article>
 </section>

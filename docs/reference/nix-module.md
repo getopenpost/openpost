@@ -606,7 +606,7 @@ in
             OPENPOST_POSTHOG_BROWSER_HOST=https://cool.openpo.st
             OPENPOST_POSTHOG_UI_HOST=https://eu.posthog.com
             OPENPOST_TELEMETRY_ENVIRONMENT=production
-            OPENPOST_SUPPORT_EMAIL=hello@openpo.st
+            OPENPOST_SUPPORT_EMAIL=rodrigo@openpo.st
             OPENPOST_EMAIL_VERIFICATION_REQUIRED=true
             OPENPOST_EMAIL_PROVIDER=smtp
             OPENPOST_EMAIL_FROM=hello@openpo.st

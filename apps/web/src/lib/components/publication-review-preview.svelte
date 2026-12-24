@@ -4,6 +4,7 @@
 	import { buildComposerPreview } from '#lib/compose-preview.ts';
 	import type { ComposerSettings, ComposerSettingValue } from './compose/modes';
 	import ComposerPreview from './composer-preview.svelte';
+	import InlineNotice from './inline-notice.svelte';
 	import { getPlatformKey, getPlatformName } from '#lib/utils.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -11,7 +12,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { capabilityCatalogQueryOptions } from '@openpost/query-catalog';
 	import { queryAPI } from '#lib/query/api.ts';
-	import { settingLabel } from '#lib/setting-label.ts';
+	import { settingSummary, type SettingRow } from '#lib/setting-summary.ts';
 	let {
 		publication,
 		accounts,
@@ -34,17 +35,13 @@
 	/** Networks that print a title. Elsewhere it only names the post inside OpenPost. */
 	const titledNetworks = new Set(['youtube', 'peertube', 'pinterest', 'lemmy', 'piefed', 'reddit']);
 
-	const scalarSchema = z.union([z.string(), z.number(), z.boolean()]);
-	const jsonSchema = z.json();
 	const catalog = createQuery(() => ({
 		...capabilityCatalogQueryOptions(queryAPI),
 		enabled: !link
 	}));
-	function settingRows(
-		rendition: components['schemas']['RenditionResponse'],
-		values: components['schemas']['RenditionResponse']['settings']
-	) {
-		const definitions =
+	type Rendition = components['schemas']['RenditionResponse'];
+	function summary(rendition: Rendition, values: Rendition['settings']): SettingRow[] {
+		const known: components['schemas']['SettingDefinition'][] =
 			(link
 				? link.outputs?.find(
 						(item) =>
@@ -57,34 +54,39 @@
 							item.output_profile === rendition.output_profile
 					)
 			)?.settings ?? [];
-		return Object.entries(values).flatMap(([key, value]) => {
-			// The preview above already shows a text card as the image it becomes.
-			if (key.startsWith('text_card')) return [];
-			const parsed = jsonSchema.safeParse(value);
-			if (!parsed.success || parsed.data == null || parsed.data === '') return [];
-			const scalar = scalarSchema.safeParse(parsed.data);
-			const definition = definitions.find((item) => item.key === key);
-			// Internal records, such as mention spans, mean nothing to a client.
-			if (link && !definition && key !== 'first_comment') return [];
-			return [
-				{
-					key,
-					label: definition
-						? settingLabel(definition)
-						: key === 'first_comment'
-							? m.publishing_setting_first_comment()
-							: key.replaceAll('_', ' '),
-					value:
-						value === true
-							? m.common_yes()
-							: value === false
-								? m.common_no()
-								: scalar.success
-									? String(scalar.data)
-									: JSON.stringify(parsed.data, null, 2)
-				}
-			];
-		});
+		return settingSummary(known, values);
+	}
+	/** What the preview cannot draw: the post's own choices, then what one part of a thread adds. */
+	function details(rendition: Rendition): Array<{ part?: string; rows: SettingRow[] }> {
+		const segments = rendition.segments ?? [];
+		const thread = segments.length > 1;
+		const title = segments[0]?.title?.trim() || rendition.title || publication.title;
+		const description = segments[0]?.description?.trim() || rendition.description;
+		const titled = !only && titledNetworks.has(getPlatformKey(rendition.platform));
+		const shared = [
+			{ key: 'post_title', label: m.workflows_sample_title(), value: titled ? title : '' },
+			{ key: 'post_description', label: m.common_description(), value: description },
+			...summary(rendition, {
+				...rendition.settings,
+				...(thread ? {} : segments[0]?.settings)
+			}).filter((row) => ![title, description].includes(row.value))
+		].filter((row) => row.value);
+		const parts = thread
+			? segments.map((segment, index) => ({
+					part: m.compose_thread_post({ number: index + 1 }),
+					rows: [
+						{
+							key: 'post_description',
+							label: m.common_description(),
+							value: index > 0 ? (segment.description?.trim() ?? '') : ''
+						},
+						...summary(rendition, { ...segment.settings }).filter(
+							(row) => row.key !== 'first_comment' || index === 0
+						)
+					].filter((row) => row.value)
+				}))
+			: [];
+		return [{ rows: shared }, ...parts].filter((group) => group.rows.length > 0);
 	}
 	const valueSchema = z.union([
 		z.null(),
@@ -190,36 +192,22 @@
 				<p class="whitespace-pre-wrap">{rendition.body}</p>
 				<p class="text-sm text-destructive">{m.review_account_missing()}</p>
 			{/if}
-			{#each rendition.segments?.length ? rendition.segments : [null] as segment, index (segment?.id ?? rendition.id)}
-				{@const title = segment?.title?.trim()
-					? segment.title
-					: rendition.title || publication.title}
-				{@const description = segment?.description?.trim()
-					? segment.description
-					: rendition.description}
-				{@const values = { ...rendition.settings, ...segment?.settings }}
-				<dl
-					class="grid gap-2 text-sm"
-					aria-label={(rendition.segments?.length ?? 0) > 1 ? String(index + 1) : undefined}
-				>
-					{#if title && !only && titledNetworks.has(getPlatformKey(rendition.platform))}<div
-							class="grid min-w-0 gap-1"
-						>
-							<dt class="font-medium">{m.workflows_sample_title()}</dt>
-							<dd class="break-words whitespace-pre-wrap">{title}</dd>
-						</div>{/if}
-					{#if description}<div class="grid min-w-0 gap-1">
-							<dt class="font-medium">{m.common_description()}</dt>
-							<dd class="break-words whitespace-pre-wrap">{description}</dd>
-						</div>{/if}
-					{#each settingRows(rendition, values).filter((row) => row.key !== 'first_comment' || index === 0) as row (row.key)}
-						<div class="grid min-w-0 gap-1">
-							<dt class="font-medium">{row.label}</dt>
-							<dd class="break-words whitespace-pre-wrap">{row.value}</dd>
-						</div>
-					{/each}
-				</dl>
+			{#each details(rendition) as group (group.part)}
+				<div class="grid min-w-0 gap-2 pt-1 text-sm">
+					{#if group.part}<p class="font-medium">{group.part}</p>{/if}
+					<dl class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-4 gap-y-2">
+						{#each group.rows as row (row.key)}
+							<div class="col-span-2 grid grid-cols-subgrid">
+								<dt class="text-muted-foreground">{row.label}</dt>
+								<dd class="wrap-anywhere whitespace-pre-wrap" dir="auto">{row.value}</dd>
+							</div>
+						{/each}
+					</dl>
+				</div>
 			{/each}
 		</section>
 	{/each}
+	{#if catalog.isError && !catalog.data}
+		<InlineNotice tone="error" size="compact" message={m.settings_panel_load_failed()} />
+	{/if}
 </div>

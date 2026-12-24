@@ -28,7 +28,7 @@
 	} from './video-cover-frame-picker.svelte';
 	import type { ComposerSettingValue } from '#lib/components/compose/modes.ts';
 	import { requiredFieldIsMissing } from './compose/required-destination-fields';
-	import { optionLabel, settingLabel } from '#lib/setting-label.ts';
+	import { optionLabel, settingDiffers, settingLabel } from '#lib/setting-label.ts';
 	import { loadWorkspaceSocialSets } from '#lib/api/performance-cache.ts';
 	import { parseComposerSettingsRecord } from './compose/publication-codec';
 	import { splitSettings } from './compose/setting-priority';
@@ -231,11 +231,7 @@
 	}
 
 	function hasVisibleValue(setting: SettingDefinition, scopedValues: DestinationSettings): boolean {
-		const value = scopedValues[setting.key];
-		if (value === undefined || value === null || value === '') return false;
-		if (value === false) return setting.default === true;
-		if (Array.isArray(value) && value.length === 0) return false;
-		return value !== setting.default;
+		return settingDiffers(setting, scopedValues[setting.key]);
 	}
 
 	function isAlwaysRequired(setting: SettingDefinition): boolean {

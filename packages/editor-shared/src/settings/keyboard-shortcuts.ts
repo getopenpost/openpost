@@ -271,6 +271,7 @@ const KEY_LABELS = new Map<string, string>([
 	['bracketright', ']'],
 	['minus', '-'],
 	['equal', '='],
+	['plus', '+'],
 	['slash', '/'],
 	['backslash', '\\'],
 	['semicolon', ';'],

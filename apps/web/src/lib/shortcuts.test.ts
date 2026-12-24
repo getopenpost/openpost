@@ -44,6 +44,8 @@ describe('Image Editor shortcut labels', () => {
 		expect(strip(imageEditorShortcutLabel(command('save'), 'Win32'))).toBe('Ctrl+S');
 		expect(strip(imageEditorShortcutLabel(command('delete'), 'MacIntel'))).toBe('⌫');
 		expect(strip(imageEditorShortcutLabel(command('tool_pencil'), 'Win32'))).toBe('B');
+		expect(strip(imageEditorShortcutLabel(command('zoom_in'), 'MacIntel'))).toBe('⌘+');
+		expect(strip(imageEditorShortcutLabel(command('zoom_in'), 'Win32'))).toBe('Ctrl++');
 	});
 
 	it('builds bindings from structured shortcuts', () => {

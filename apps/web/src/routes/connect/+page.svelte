@@ -5,6 +5,7 @@
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
 	import { getPlatformName } from '#lib/utils.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -19,6 +20,8 @@
 	let busy = $state(true);
 	let error = $state('');
 	let message = $state('');
+	let shared = $state(false);
+	let canRetry = $state(false);
 	const workspace = $derived(review?.workspace_name ?? preview?.workspace_name);
 	const request = {
 		cache: 'no-store',
@@ -50,6 +53,9 @@
 		return m.accounts_links_error();
 	}
 	async function load() {
+		busy = true;
+		error = '';
+		canRetry = false;
 		try {
 			if (token) {
 				const { data, response } = await client.POST('/connection-links/preview', {
@@ -57,7 +63,10 @@
 					body: { token }
 				});
 				if (data) preview = data;
-				else error = failure(response.status);
+				else {
+					error = failure(response.status);
+					canRetry = response.status === 429 || response.status >= 500;
+				}
 			} else if (callbackState && (browser = sessionStorage.getItem(tabKey) ?? '')) {
 				const { data, response } = await client.POST('/connection-links/review', {
 					...request,
@@ -67,7 +76,9 @@
 				else error = response.status === 409 ? m.accounts_links_error() : failure(response.status);
 			} else error = m.accounts_links_invalid();
 		} catch {
-			error = m.accounts_links_error();
+			// Opening the link spends nothing, so a dropped connection can simply try again.
+			canRetry = Boolean(token);
+			error = canRetry ? m.error_reason_network() : m.accounts_links_error();
 		} finally {
 			busy = false;
 		}
@@ -102,8 +113,10 @@
 				...request,
 				body: { browser, state: callbackState, confirmation: review.confirmation }
 			});
-			if (response.ok) finish(m.accounts_links_success());
-			else error = failure(response.status);
+			if (response.ok) {
+				shared = true;
+				finish(m.accounts_links_success());
+			} else error = failure(response.status);
 		} catch {
 			error = m.accounts_links_error();
 		} finally {
@@ -118,55 +131,88 @@
 	<meta name="robots" content="noindex,nofollow" />
 	<meta name="referrer" content="no-referrer" />
 </svelte:head>
+{#snippet successIcon()}
+	<ProtectedIcon icon="success" class="size-6 text-success-foreground" />
+{/snippet}
+
 <StandaloneShell
-	title={workspace ? m.accounts_links_client({ workspace }) : m.common_connect_an_account()}
+	title={message
+		? message
+		: workspace
+			? m.accounts_links_client({ workspace })
+			: m.common_connect_an_account()}
+	description={message
+		? m.cli_authorize_close_tab()
+		: preview
+			? m.accounts_links_grant()
+			: undefined}
+	icon={shared ? successIcon : undefined}
+	loading={busy && !preview && !review && !message}
+	loadingLabel={m.common_loading()}
 	class="wrap-anywhere"
 >
-	<div class="flex flex-col gap-4">
-		{#if error}<InlineNotice tone="error" message={error} />{/if}
-		{#if message}
-			<p role="status">{message}</p>
-		{:else if preview}
-			<p class="text-sm leading-6 text-muted-foreground">{m.accounts_links_grant()}</p>
-			<div class="grid gap-2">
-				{#each preview.platforms ?? [] as platform (platform)}
+	{#if !message}
+		<div class="flex flex-col gap-4">
+			{#if error}<InlineNotice tone="error" message={error} />{/if}
+			{#if canRetry}
+				<Button variant="focal" class="w-full" onclick={() => void load()}
+					>{m.common_retry()}</Button
+				>
+			{/if}
+			{#if preview}
+				<div class="grid gap-2">
+					{#each preview.platforms ?? [] as platform (platform)}
+						<Button
+							class="h-auto min-h-11 justify-start"
+							variant="outline"
+							disabled={busy}
+							onclick={() => void start(platform)}
+							><PlatformIcon {platform} class="size-5" />{getPlatformName(platform)}</Button
+						>
+					{/each}
+				</div>
+				<p class="text-center text-sm text-muted-foreground">
+					{m.settings_expires()}
+					{formatDateTime(preview.expires_at)}
+				</p>
+			{:else if review}
+				<ul class="divide-y rounded-lg border px-3">
+					{#each review.accounts ?? [] as account}
+						<li class="flex items-center gap-3 py-3">
+							<PlatformIcon platform={review.platform} class="size-5 shrink-0" />
+							<div class="min-w-0">
+								<strong class="block text-sm break-words" dir="auto">{account}</strong><span
+									class="text-sm text-muted-foreground">{getPlatformName(review.platform)}</span
+								>
+							</div>
+						</li>
+					{/each}
+				</ul>
+				<p class="text-sm leading-6 break-words">
+					{m.accounts_links_review({ workspace: review.workspace_name })}
+				</p>
+				<div class="grid gap-2 sm:grid-cols-2">
 					<Button
-						class="h-auto min-h-11 justify-start"
 						variant="outline"
 						disabled={busy}
-						onclick={() => void start(platform)}
-						><PlatformIcon {platform} class="size-5" />{getPlatformName(platform)}</Button
+						onclick={() => finish(m.accounts_links_cancelled())}>{m.common_cancel()}</Button
 					>
-				{/each}
-			</div>
-			<p class="text-sm text-muted-foreground">
-				{m.settings_expires()}
-				{formatDateTime(preview.expires_at)}
-			</p>
-		{:else if review}
-			<ul class="divide-y rounded-lg border px-3">
-				{#each review.accounts ?? [] as account}
-					<li class="flex items-center gap-3 py-3">
-						<PlatformIcon platform={review.platform} class="size-5 shrink-0" />
-						<div class="min-w-0">
-							<strong class="block text-sm break-words" dir="auto">{account}</strong><span
-								class="text-sm text-muted-foreground">{getPlatformName(review.platform)}</span
-							>
-						</div>
-					</li>
-				{/each}
-			</ul>
-			<p class="text-sm leading-6 break-words">
-				{m.accounts_links_review({ workspace: review.workspace_name })}
-			</p>
-			<div class="flex flex-wrap justify-end gap-2">
-				<Button
-					variant="outline"
-					disabled={busy}
-					onclick={() => finish(m.accounts_links_cancelled())}>{m.common_cancel()}</Button
-				>
-				<Button disabled={busy} onclick={() => void confirm()}>{m.accounts_links_confirm()}</Button>
-			</div>
-		{:else if busy}<p role="status">{m.common_loading()}</p>{/if}
-	</div>
+					<Button
+						variant="focal"
+						class="gap-2 max-sm:order-first"
+						disabled={busy}
+						onclick={() => void confirm()}
+					>
+						{#if busy}<ProtectedIcon
+								icon="loading"
+								class="size-4 animate-spin motion-reduce:animate-none"
+							/>{/if}
+						{m.accounts_links_confirm()}
+					</Button>
+				</div>
+			{/if}
+		</div>
+	{:else}
+		<p class="sr-only" role="status">{message}</p>
+	{/if}
 </StandaloneShell>

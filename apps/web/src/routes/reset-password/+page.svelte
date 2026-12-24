@@ -14,6 +14,7 @@
 	import FieldFeedback from '#lib/components/field-feedback.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { client } from '#lib/api/client.ts';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let token = $state('');
@@ -73,13 +74,13 @@
 
 		loading = true;
 		try {
-			const { error: responseError, response } = await client.POST('/auth/password-reset/confirm', {
+			const result = await client.POST('/auth/password-reset/confirm', {
 				body: { token, new_password: newPassword }
 			});
-			if (responseError) {
-				error =
-					responseError.detail ??
-					(response.status === 429 ? m.error_reason_rate_limited() : m.error_reason_server());
+			if (result.error) {
+				// A link cut short by an email client can never work, so stop asking for a password.
+				if (result.response.status === 422) token = '';
+				else error = toUserMessage(apiProblem(result), m.auth_reset_failed());
 				return;
 			}
 			token = '';
@@ -127,7 +128,7 @@
 			{m.auth_reset_request_new()}
 		</Button>
 		<Button variant="link" href={resolve('login')} class="mt-2 w-full">
-			{m.common_sign_in()}
+			{m.auth_verify_email_back_to_login()}
 		</Button>
 	</StandaloneShell>
 {:else}
@@ -223,7 +224,7 @@
 			</Button>
 		{/if}
 		<Button variant="ghost" href={resolve('login')} class="mt-2 w-full">
-			{m.common_sign_in()}
+			{m.auth_verify_email_back_to_login()}
 		</Button>
 	</StandaloneShell>
 {/if}

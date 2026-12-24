@@ -242,6 +242,8 @@ test("an interrupted pause needs an explicit retry after signing in", async ({ p
   await expect(row).toContainText("Paused");
   await page.setViewportSize({ width: 1280, height: 800 });
   await actions.press("Enter");
+  // Opening moves focus to the first item; pressing before that would use it instead.
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
   await page.getByRole("menuitem", { name: "Resume", exact: true }).press("Enter");
   await expect(row).not.toContainText("Paused");
   await page.reload();

@@ -1539,8 +1539,6 @@
 	"common_plan": "الخطة",
 	"workspace_setup_composition": "اكتب شيئًا",
 	"workspace_setup_publication": "نشر منشور",
-	"workspace_activation_heading": "تم تفعيل مساحة العمل",
-	"workspace_activation_description": "أول منشور لك جاهز للتتبع.",
 	"compose_writing_prompt": "فكرة للكتابة",
 	"compose_post_settings": "إعدادات المنشور",
 	"compose_ai_idea_placeholder": "إطلاق أو درس أو تحديث أو رأي أو أي شيء آخر يستحق المشاركة…",

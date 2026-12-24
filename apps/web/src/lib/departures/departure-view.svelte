@@ -52,6 +52,8 @@
 		initial?: Publication;
 		/** The page's own title says how it is going. */
 		titled?: boolean;
+		/** The first post this workspace sends. */
+		first?: boolean;
 		/** What else is worth doing once it is out. */
 		next?: Snippet;
 		children?: Snippet;
@@ -65,6 +67,7 @@
 		canEdit,
 		initial,
 		titled = false,
+		first = false,
 		next,
 		children
 	}: Props = $props();
@@ -271,6 +274,9 @@
 		<h2 class="title" tabindex="-1" {@attach focus}>{heading}</h2>
 	{/if}
 	<p class="sr-only" role="status">{heading}</p>
+	{#if first && phase === 'live'}
+		<p class="first text-sm text-muted-foreground" in:fly={arrive()}>{m.departure_first_post()}</p>
+	{/if}
 
 	<div class="stage">
 		<div class="card" bind:this={card}>

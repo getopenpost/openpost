@@ -99,12 +99,23 @@
 			justify-content: space-between;
 		}
 
+		.page-header > :first-child {
+			min-width: min-content;
+		}
+
+		/* Actions that no longer fit beside the views take their own row instead of covering them. */
+		.page-header:has(> .page-header-views) {
+			flex-wrap: wrap;
+		}
+
 		.page-header-actions {
 			width: auto;
+			margin-inline-start: auto;
 			justify-content: flex-end;
 		}
 
 		.page-header-views {
+			flex-shrink: 0;
 			margin-inline: 0.5rem auto;
 		}
 	}

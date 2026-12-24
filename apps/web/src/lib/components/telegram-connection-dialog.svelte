@@ -8,6 +8,7 @@
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
 	import ConnectStage from './connect-stage.svelte';
+	import CopyButton from './copy-button.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { formatClockTime } from '#lib/relative-time.ts';
 
@@ -22,12 +23,24 @@
 	} = $props();
 	let chatID = $state('');
 	let pending = $state(false);
+	let refreshing = $state(false);
 	let error = $state('');
 	let command = $state<components['schemas']['IssueTelegramConnectionCodeResponse'] | null>(null);
 	let disposed = false;
 	onDestroy(() => {
 		disposed = true;
 	});
+
+	async function refresh() {
+		if (refreshing) return;
+		refreshing = true;
+		try {
+			await onRefresh();
+			if (!disposed) onClose();
+		} finally {
+			if (!disposed) refreshing = false;
+		}
+	}
 
 	async function issueCommand() {
 		if (pending) return;
@@ -79,33 +92,38 @@
 						rel="noopener noreferrer">@{command.bot_username}</a
 					>
 				</p>
-				<div class="space-y-2">
-					<Label for="telegram-command">{m.accounts_telegram_command()}</Label>
-					<Input
-						id="telegram-command"
-						data-feedback-redact
-						value={command.code}
-						readonly
-						autocomplete="off"
-						spellcheck="false"
-						onfocus={(event) => event.currentTarget.select()}
-					/>
-					<p class="text-sm text-muted-foreground">
-						{m.accounts_telegram_send_command()}
-					</p>
-					<p class="text-sm text-muted-foreground">
-						{m.accounts_telegram_expires() + ' '}
-						<time datetime={command.expires_at}>{formatClockTime(command.expires_at)}</time>
-					</p>
-				</div>
-				<Button
-					class="w-full"
-					onclick={async () => {
-						await onRefresh();
-						if (!disposed) onClose();
-					}}>{m.accounts_telegram_reload()}</Button
+				<p class="text-sm">{m.accounts_telegram_send_command()}</p>
+				<div
+					class="ph-no-capture flex min-w-0 items-center justify-between gap-2 rounded-md border p-3"
 				>
+					<div class="min-w-0 space-y-1 text-sm">
+						<code
+							class="font-medium break-all select-all"
+							dir="ltr"
+							aria-label={m.accounts_telegram_command()}
+							data-feedback-redact>{command.code}</code
+						>
+						<p class="text-xs text-muted-foreground">
+							{m.accounts_telegram_expires()}
+							<time datetime={command.expires_at}>{formatClockTime(command.expires_at)}</time>
+						</p>
+					</div>
+					<CopyButton
+						value={command.code}
+						scopeKey={workspaceID}
+						variant="outline"
+						errorMessage={m.interaction_copy_failed()}
+					/>
+				</div>
 			</div>
+			<Dialog.Footer>
+				<Button variant="outline" disabled={refreshing} onclick={onClose}
+					>{m.common_cancel()}</Button
+				>
+				<Button disabled={refreshing} onclick={() => void refresh()}
+					>{refreshing ? m.common_loading() : m.accounts_telegram_reload()}</Button
+				>
+			</Dialog.Footer>
 		{:else}
 			<form
 				class="space-y-4"

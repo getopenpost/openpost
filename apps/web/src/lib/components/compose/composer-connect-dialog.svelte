@@ -35,7 +35,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-2xl" data-testid="composer-connect-dialog">
+	<Dialog.Content size="wide" data-testid="composer-connect-dialog">
 		<Dialog.Header>
 			<Dialog.Title>{m.common_connect_an_account()}</Dialog.Title>
 		</Dialog.Header>

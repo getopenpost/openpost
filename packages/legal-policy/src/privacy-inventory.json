@@ -275,14 +275,14 @@
     {
       "id": "outbound-email",
       "category": "Account, security, and opted-in notification email",
-      "owner": "Managed OpenPost service and Purelymail within their stated roles",
+      "owner": "Managed OpenPost service and Resend within their stated roles",
       "purpose": "Deliver verification, recovery, security, invitation, and opted-in activity messages to the intended recipient.",
       "includes": "Recipient and sender addresses, message content, related user or workspace identifiers, queue state, safe delivery errors, and provider delivery metadata.",
-      "duration": "OpenPost has no general age-based purge for completed or failed email-job payloads. Purelymail controls its own message and delivery records under its policy.",
+      "duration": "OpenPost has no general age-based purge for completed or failed email-job payloads. Resend controls its own message and delivery records under its policy.",
       "deletion_trigger": "Related account or workspace deletion removes identifiable queued jobs where supported. The operator can remove delivery history after support, security, and legal needs end.",
       "exceptions": "Email already delivered to the recipient's mailbox is controlled by the recipient and their email provider. Required account and security messages are distinct from optional activity email.",
       "evidence": [
-        "apps/server/internal/services/passwordmail/smtp.go",
+        "apps/server/internal/services/passwordmail/http.go",
         "apps/server/internal/services/notifications/service.go",
         "apps/server/internal/api/handlers/account_lifecycle.go",
         "packages/legal-policy/src/managed-service.json"

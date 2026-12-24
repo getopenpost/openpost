@@ -1342,15 +1342,21 @@ export async function prepareProductPage({
   });
   await page.route("**/api/v1/publications?**", async (route) => {
     const requestURL = new URL(route.request().url());
+    const status = requestURL.searchParams.get("status");
     const publications =
-      requestURL.searchParams.get("status") === "draft" ||
-      requestURL.searchParams.get("activity_bucket") === "draft"
+      status === "draft" || requestURL.searchParams.get("activity_bucket") === "draft"
         ? draftPublications
-        : calendarPublications;
+        : calendarPublications.filter(
+            (publication) => status !== "scheduled" || publication.status === "scheduled",
+          );
+    const limit = Number(requestURL.searchParams.get("limit")) || publications.length;
     await route.fulfill({
       contentType: "application/json",
-      headers: { "X-Has-More": "false", "X-Total-Count": String(publications.length) },
-      json: publications,
+      headers: {
+        "X-Has-More": String(publications.length > limit),
+        "X-Total-Count": String(publications.length),
+      },
+      json: publications.slice(0, limit),
     });
   });
   await page.route("**/api/v1/posts/schedule-overview?**", async (route) => {

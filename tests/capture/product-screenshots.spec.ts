@@ -413,7 +413,7 @@ test.describe("product screenshot capture", () => {
       await expect(dailyViewsChart).toBeVisible();
       await expect(page.getByTestId("analytics-highlight").first()).toBeVisible();
       await capture(page, `analytics-${captureScheme}.png`, [
-        page.getByRole("heading", { name: "What worked" }),
+        page.getByTestId("analytics-tile-followers"),
         dailyViewsChart,
       ]);
 
@@ -707,7 +707,6 @@ test.describe("product screenshot capture", () => {
       execute(`UPDATE users SET is_admin = TRUE WHERE email = '${email}'`);
       await createWorkspace(request, admin.token, "Studio");
       await openAccounts(page, admin.token);
-      await page.goto("/settings?tab=configuration&section=provider-apps");
       await page.getByRole("button", { name: "Set up Zernio" }).click();
       const dialog = page.getByRole("dialog");
       for (const name of ["Facebook", "Instagram", "Threads"]) {
@@ -740,7 +739,7 @@ test.describe("product screenshot capture", () => {
       await openAccounts(page, auth.token);
       await page
         .getByTestId("provider-card-instagram")
-        .getByRole("button", { name: "Connect", exact: true })
+        .getByRole("button", { name: "Connect Instagram", exact: true })
         .click();
       const dialog = page.getByRole("dialog", { name: "Connect Instagram" });
       await expect(dialog.getByRole("button", { name: /Continue with Zernio/ })).toBeVisible();
@@ -1304,7 +1303,7 @@ test.describe("ideas and inbox capture", () => {
   for (const captureScheme of ["dark", "light"] as const) {
     test(`captures ideas in ${captureScheme} mode`, async ({ page }) => {
       await open(page, captureScheme);
-      await page.goto(`/ideate?build=${buildID}&workspace_id=${workspaceID}`);
+      await page.goto(`/ideas?build=${buildID}&workspace_id=${workspaceID}`);
       const choices = page.getByRole("button", { name: "Use this post", exact: true });
       await expect(choices).toHaveCount(4);
       await page.mouse.move(0, 0);

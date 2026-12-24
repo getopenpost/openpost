@@ -12,7 +12,7 @@ export function findingPath(finding: Finding): string {
 				? `/inbox/messages?conversation=${encodeURIComponent(finding.message.conversation_id ?? '')}`
 				: `/inbox/engagement?item=${id}`;
 		case 'note':
-			return `/ideate#scratch-${id}`;
+			return `/ideas#scratch-${id}`;
 		case 'link':
 			return `/analytics/links/${id}`;
 		case 'media':

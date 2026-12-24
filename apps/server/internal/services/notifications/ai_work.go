@@ -76,9 +76,9 @@ func materializeAIWork(value semanticOutcome) (createInput, error) {
 	case AIWorkImage:
 		input.Href = "/image-editor/" + url.PathEscape(payloadString(value.payload["design_id"]))
 	case AIWorkIdeas:
-		input.Href = "/ideate?ideas=" + url.QueryEscape(payloadString(value.payload["work_id"]))
+		input.Href = "/ideas?ideas=" + url.QueryEscape(payloadString(value.payload["work_id"]))
 	default:
-		input.Href = "/ideate?build=" + url.QueryEscape(payloadString(value.payload["work_id"]))
+		input.Href = "/ideas?build=" + url.QueryEscape(payloadString(value.payload["work_id"]))
 	}
 	input.Title, input.Body = text.ready, text.readyBody
 	label := text.action

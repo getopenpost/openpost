@@ -40,7 +40,7 @@ export function WorkspaceMenu({
             pressed && { opacity: 0.5 },
           ]}
         >
-          <Text style={[typography.bodyLarge, { color: colors.onSurface }]}>Ideate</Text>
+          <Text style={[typography.bodyLarge, { color: colors.onSurface }]}>Write with AI</Text>
           <BodyText>Turn an idea into four posts</BodyText>
         </DitherPressable>
         {workspaces.length > 1 ? (

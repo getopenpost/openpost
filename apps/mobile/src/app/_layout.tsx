@@ -253,11 +253,8 @@ function ThemedApplication() {
           name="appearance"
           options={{ title: "Appearance", headerBackTitle: "Back" }}
         />
-        <Stack.Screen
-          name="scratchpad"
-          options={{ title: "Scratchpad", headerBackTitle: "Back" }}
-        />
-        <Stack.Screen name="ideate" options={{ title: "Ideate", headerBackTitle: "Back" }} />
+        <Stack.Screen name="scratchpad" options={{ title: "Ideas", headerBackTitle: "Back" }} />
+        <Stack.Screen name="ideate" options={{ title: "Write with AI", headerBackTitle: "Back" }} />
         <Stack.Screen
           name="onboarding/server"
           options={{

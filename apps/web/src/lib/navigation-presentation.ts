@@ -19,7 +19,7 @@ export function navigationIcon(id: NavigationID): ThemeIconRole {
 			return 'analytics';
 		case 'links':
 			return 'link';
-		case 'ideate':
+		case 'ideas':
 			return 'sparkles';
 		case 'communications':
 			return 'communications';
@@ -50,8 +50,8 @@ export function navigationLabel(id: NavigationID): string {
 			return m.common_analytics();
 		case 'links':
 			return m.compose_ai_context_links();
-		case 'ideate':
-			return m.common_create();
+		case 'ideas':
+			return m.common_ideas();
 		case 'communications':
 			return m.common_inbox();
 		case 'media':

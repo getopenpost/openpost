@@ -259,11 +259,11 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
       return;
     }
     const source = sharedSource(shareIntent.text ?? "", shareIntent.webUrl ?? "");
-    Alert.alert("Save shared content", "Scratchpad keeps the source separate from your writing.", [
+    Alert.alert("Save shared content", "In Ideas, the source stays separate from your writing.", [
       { text: "Cancel", style: "cancel" },
       { text: "Create draft", onPress: () => void makeDraft() },
       {
-        text: "Scratchpad",
+        text: "Ideas",
         onPress: () => {
           if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
           const entry = sendScratchpadEntry(scope.workspaceId, source);
@@ -383,7 +383,7 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
             ) : null}
             <View style={[styles.captureActions, { gap: spacing.small }]}>
               <Button
-                title="Ideate"
+                title="Write with AI"
                 icon="sparkles"
                 intent="focal"
                 onPress={() => void quickCapture(true)}

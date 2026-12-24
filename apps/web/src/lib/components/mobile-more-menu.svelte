@@ -18,15 +18,15 @@
 	import AccountPreferencesMenu from './account-preferences-menu.svelte';
 	import { commandPalette } from './command-palette/palette-store.svelte';
 	const destinations = $derived(
-		// Create is the one here people open daily.
+		// Ideas is the one here people open daily.
 		[...primaryNavigation]
-			.sort((a, b) => Number(b.id === 'ideate') - Number(a.id === 'ideate'))
+			.sort((a, b) => Number(b.id === 'ideas') - Number(a.id === 'ideas'))
 			.filter(
 				(item) =>
 					[
 						'analytics',
 						'links',
-						'ideate',
+						'ideas',
 						'studio',
 						'media',
 						'workflows',
@@ -85,7 +85,7 @@
 		>
 		<DropdownMenu.Separator />
 	{/if}
-	{#each destinations.filter((item) => item.id !== 'ideate' || workspaceCtx.currentWorkspace?.can_edit) as item (item.id)}
+	{#each destinations.filter((item) => item.id !== 'ideas' || workspaceCtx.currentWorkspace?.can_edit) as item (item.id)}
 		{@const count = counts.count(item.id)}
 		<DropdownMenu.Item
 			class="min-h-11 gap-3"

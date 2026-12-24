@@ -128,8 +128,8 @@
 	<Popover.Content align="end" class="grid w-80 max-w-[calc(100vw-2rem)] gap-3 p-3">
 		<div class="flex items-center justify-between gap-2">
 			<strong class="text-sm">{m.scratchpad_undated()}</strong>
-			<Button variant="ghost" size="sm" href={resolveAppPath('/ideate')}
-				>{m.scratchpad_calendar_create()}</Button
+			<Button variant="ghost" size="sm" href={resolveAppPath('/ideas')}
+				>{m.scratchpad_open_ideas()}</Button
 			>
 		</div>
 		{#if error}<InlineNotice tone="error" message={error} />{/if}

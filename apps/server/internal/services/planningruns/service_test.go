@@ -120,7 +120,7 @@ func TestSlowRunTellsTheRequesterOnceItEnds(t *testing.T) {
 			}
 
 			var titles []string
-			require.NoError(t, db.NewSelect().Model((*models.UserNotification)(nil)).Column("title").Where("user_id = 'user-1' AND href = ?", "/ideate?ideas="+run.ID).Scan(ctx, &titles))
+			require.NoError(t, db.NewSelect().Model((*models.UserNotification)(nil)).Column("title").Where("user_id = 'user-1' AND href = ?", "/ideas?ideas="+run.ID).Scan(ctx, &titles))
 			require.Equal(t, tt.want, titles)
 		})
 	}

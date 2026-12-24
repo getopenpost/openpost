@@ -54,7 +54,7 @@ test.describe("navigation organization", () => {
       "Posts",
       "Inbox",
       "Analytics",
-      "Create",
+      "Ideas",
       "Studio",
       "Media",
       "Automations",

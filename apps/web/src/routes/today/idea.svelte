@@ -60,7 +60,7 @@
 			({ id }) => id === chosen.id
 		);
 		if (!note) {
-			void goto(resolveAppPath('/ideate'));
+			void goto(resolveAppPath('/ideas'));
 			return '';
 		}
 		return (await startPost(note, attempt(chosen.key))).id;

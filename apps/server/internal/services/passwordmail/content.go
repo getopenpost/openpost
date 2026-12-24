@@ -3,8 +3,10 @@ package passwordmail
 import (
 	"fmt"
 	"html"
+	"math"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,19 +21,35 @@ type messageContent struct {
 	HTML    string
 }
 
+// expiresIn says how long is left, which reads the same in every time zone.
+func expiresIn(deadline time.Time) string {
+	left := time.Until(deadline)
+	count, unit := int(math.Round(left.Minutes())), "minute"
+	switch {
+	case left >= 47*time.Hour:
+		count, unit = int(math.Round(left.Hours()/24)), "day"
+	case left >= 90*time.Minute:
+		count, unit = int(math.Round(left.Hours())), "hour"
+	}
+	if count = max(1, count); count > 1 {
+		unit += "s"
+	}
+	return strconv.Itoa(count) + " " + unit
+}
+
 func resetContent(message ResetMessage) (messageContent, error) {
 	resetURL := strings.TrimSpace(message.ResetURL)
 	if resetURL == "" {
 		return messageContent{}, fmt.Errorf("password reset URL is required")
 	}
-	expires := message.ExpiresAt.UTC().Format(time.RFC1123)
+	expires := expiresIn(message.ExpiresAt)
 	text := "A password reset was requested for your OpenPost account.\n\n" +
 		"Open this link to choose a new password:\n" + resetURL + "\n\n" +
-		"This single-use link expires at " + expires + ".\n" +
+		"The link works once and expires in " + expires + ".\n" +
 		"If you did not request this change, you can ignore this email.\n"
 	htmlBody := `<p>A password reset was requested for your OpenPost account.</p>` +
 		`<p><a href="` + html.EscapeString(resetURL) + `">Choose a new password</a></p>` +
-		`<p>This single-use link expires at ` + html.EscapeString(expires) + `.</p>` +
+		`<p>The link works once and expires in ` + expires + `.</p>` +
 		`<p>If you did not request this change, you can ignore this email.</p>`
 	return messageContent{Subject: "Reset your OpenPost password", Text: text, HTML: htmlBody}, nil
 }
@@ -41,13 +59,13 @@ func verificationContent(message VerificationMessage) (messageContent, error) {
 	if !verificationCodePattern.MatchString(code) {
 		return messageContent{}, fmt.Errorf("email verification code must contain six digits")
 	}
-	expires := message.ExpiresAt.UTC().Format(time.RFC1123)
+	expires := expiresIn(message.ExpiresAt)
 	text := "Use this code to verify your OpenPost email address:\n\n" + code + "\n\n" +
-		"This code expires at " + expires + ".\n" +
+		"It expires in " + expires + ".\n" +
 		"If you did not create an OpenPost account, you can ignore this email.\n"
 	htmlBody := `<p>Use this code to verify your OpenPost email address:</p>` +
 		`<p style="font-size:32px;font-weight:700;letter-spacing:0.2em">` + code + `</p>` +
-		`<p>This code expires at ` + html.EscapeString(expires) + `.</p>` +
+		`<p>It expires in ` + expires + `.</p>` +
 		`<p>If you did not create an OpenPost account, you can ignore this email.</p>`
 	return messageContent{Subject: "Verify your OpenPost email", Text: text, HTML: htmlBody}, nil
 }
@@ -124,18 +142,18 @@ func workspaceInvitationContent(message transactionalmail.WorkspaceInvitationMes
 	if message.ExpiresAt.IsZero() {
 		return messageContent{}, fmt.Errorf("workspace invitation expiry is required")
 	}
-	expires := message.ExpiresAt.UTC().Format(time.RFC1123)
+	expires := expiresIn(message.ExpiresAt)
 	subject := "You are invited to " + workspaceName + " on OpenPost"
 	text := inviterName + " invited you to join " + workspaceName + " on OpenPost.\n\n" +
 		"Role: " + roleLabel + "\n" +
 		"Accept the invitation:\n" + acceptURL + "\n\n" +
-		"This single-use link expires at " + expires + ".\n" +
+		"The link works once and expires in " + expires + ".\n" +
 		"If you were not expecting this invitation, you can ignore this email.\n"
 	htmlBody := `<p><strong>` + html.EscapeString(inviterName) + `</strong> invited you to join <strong>` +
 		html.EscapeString(workspaceName) + `</strong> on OpenPost.</p>` +
 		`<p>Role: ` + html.EscapeString(roleLabel) + `</p>` +
 		`<p><a href="` + html.EscapeString(acceptURL) + `">Accept invitation</a></p>` +
-		`<p>This single-use link expires at ` + html.EscapeString(expires) + `.</p>` +
+		`<p>The link works once and expires in ` + expires + `.</p>` +
 		`<p>If you were not expecting this invitation, you can ignore this email.</p>`
 	return messageContent{Subject: subject, Text: text, HTML: htmlBody}, nil
 }

@@ -28,7 +28,7 @@ func registerSpaRoutesWithProfileMetadata(
 	publicProfilesEnabled bool,
 ) {
 	routes, _ := loadSpaRouteManifest(webFS)
-	registerSpaRoutesWithProfileMetadataAndMatcher(e, webFS, db, publicURL, managedEdition, publicProfilesEnabled, routes)
+	registerSpaRoutesWithProfileMetadataAndMatcher(e, webFS, db, publicURL, managedEdition, publicProfilesEnabled, routes, nil)
 }
 
 func withAppRoutes(webFS fstest.MapFS, routes ...string) fstest.MapFS {

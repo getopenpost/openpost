@@ -6,7 +6,7 @@ import {
 	removeSessionStorage,
 	writeSessionStorage
 } from '#lib/safe-storage.ts';
-import { websiteHost } from './address.ts';
+import { shownAddress, websiteHost } from './address.ts';
 import {
 	readWebsite,
 	type WebsiteColor,
@@ -31,12 +31,14 @@ export interface StartPost {
 	purpose: WebsitePost['purpose'];
 	text: string;
 	source: string;
+	/** The page the source is on, the way people read an address. */
+	from: string;
 	/** The site's own sentence, unchanged. */
 	verbatim: boolean;
 	removed: boolean;
 }
 
-export type StartPart = 'page' | 'logo' | 'colors' | 'fonts' | 'voice' | 'posts';
+export type StartPart = 'page' | 'logo' | 'colors' | 'fonts' | 'pages' | 'voice' | 'posts';
 
 interface Findings {
 	address: string;
@@ -51,7 +53,7 @@ interface Findings {
 	complete: boolean;
 }
 
-const PARTS = 6;
+const PARTS = 7;
 const keyFor = (workspaceId: string) => `openpost-website-start:${workspaceId}`;
 
 function empty(address = ''): Findings {
@@ -109,6 +111,8 @@ function failureMessage(code: WebsiteFailure, host: string): string {
 			return m.website_start_fail_not_found();
 		case 'login':
 			return m.website_start_fail_login();
+		case 'profile':
+			return m.website_start_fail_profile({ host });
 		case 'too_large':
 			return m.website_start_fail_too_large();
 		case 'not_a_page':
@@ -250,6 +254,8 @@ export class WebsiteStart {
 			case 'fonts':
 				found.fonts = event.fonts ?? [];
 				break;
+			case 'pages':
+				break;
 			case 'voice':
 				this.written = Boolean(event.voice?.summary);
 				found.voice = event.voice ? event.voice.summary || measuredVoice(event.voice) : '';
@@ -263,6 +269,7 @@ export class WebsiteStart {
 						purpose: post.purpose,
 						text,
 						source: post.source,
+						from: shownAddress(post.source_url),
 						verbatim: Boolean(post.starter) && text === post.text,
 						removed: false
 					};

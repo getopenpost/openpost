@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -51,10 +52,13 @@ type Input struct {
 }
 
 // Read reports each finding through emit as soon as it is known, then returns.
-// It stores nothing except the accounting of its model calls, at most two.
+// It stores nothing except the accounting of its model calls, at most three.
 func (service *Service) Read(ctx context.Context, input Input, emit func(Event)) error {
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
+	if profileAddress(input.URL) {
+		return &ReadError{Code: FailureProfile}
+	}
 	resource, document, err := service.openPage(ctx, input.URL)
 	if err != nil {
 		return err
@@ -73,16 +77,20 @@ func (service *Service) Read(ctx context.Context, input Input, emit func(Event))
 	report(Event{Type: EventPage, Page: &found})
 
 	var parts sync.WaitGroup
+	drawn := make(chan []rgb, 1)
 	parts.Go(func() {
-		report(Event{Type: EventLogo, Logo: service.readLogo(ctx, document, resource.URL)})
+		logo, colors := service.readLogo(ctx, document, resource.URL)
+		report(Event{Type: EventLogo, Logo: logo})
+		drawn <- colors
 	})
 	parts.Go(func() {
-		colors, fonts := readStyles(document, service.loadStylesheets(ctx, document, resource.URL))
+		stylesheets := service.loadStylesheets(ctx, document, resource.URL)
+		colors, fonts := readStyles(document, stylesheets, <-drawn)
 		report(Event{Type: EventColors, Colors: colors})
 		report(Event{Type: EventFonts, Fonts: fonts})
 	})
 	parts.Go(func() {
-		voice, posts := service.write(ctx, service.withAbout(ctx, site, document, resource.URL), input, report)
+		voice, posts := service.write(ctx, site, document, resource.URL, input, report)
 		if voice == nil {
 			report(Event{Type: EventVoice})
 		}
@@ -120,6 +128,27 @@ func normalizeAddress(address string) string {
 		return "https://" + address
 	}
 	return address
+}
+
+// profileHosts lend people a page. Its name, logo and colors belong to the host.
+var profileHosts = []string{
+	"x.com", "twitter.com", "instagram.com", "facebook.com", "fb.com", "linkedin.com", "tiktok.com", "youtube.com", "youtu.be",
+	"threads.com", "threads.net", "bsky.app", "pinterest.com", "reddit.com", "twitch.tv", "snapchat.com", "t.me", "discord.com", "discord.gg",
+	"linktr.ee", "beacons.ai", "bio.link", "lnk.bio", "github.com", "gitlab.com", "medium.com", "producthunt.com",
+	"apps.apple.com", "play.google.com", "chromewebstore.google.com",
+}
+
+func profileAddress(address string) bool {
+	parsed, err := url.Parse(normalizeAddress(address))
+	if err != nil || strings.Trim(parsed.Path, "/") == "" {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	return slices.ContainsFunc(profileHosts, func(shared string) bool {
+		// Only a phone version or a language in front is still the host. Another name is somebody's own site.
+		prefix, matches := strings.CutSuffix(host, shared)
+		return matches && (prefix == "" || prefix == "www." || prefix == "mobile." || strings.HasSuffix(prefix, ".") && len(prefix) <= len("pt."))
+	})
 }
 
 func challengePage(document *goquery.Document) bool {
@@ -186,14 +215,17 @@ func (service *Service) loadStylesheets(ctx context.Context, document *goquery.D
 	return stylesheets
 }
 
-// write reports the voice as soon as it is known, then returns the posts.
-func (service *Service) write(ctx context.Context, site page, input Input, report func(Event)) (*WebsiteVoice, []WebsitePost) {
+// write reads the site's other pages, reports the voice as soon as it is known,
+// then returns the posts.
+func (service *Service) write(ctx context.Context, site page, document *goquery.Document, pageURL *url.URL, input Input, report func(Event)) (*WebsiteVoice, []WebsitePost) {
+	identity := aiusage.EditorIdentity{WorkspaceID: input.WorkspaceID, UserID: input.UserID, RunID: "website:" + uuid.NewString()}
+	canWrite := service.canWrite(ctx, input.WorkspaceID)
+	site = service.withMorePages(ctx, site, document, pageURL, canWrite, identity)
+	report(Event{Type: EventPages, Pages: site.more})
 	if site.words < minReadableWords {
 		return nil, nil
 	}
 	voice, starters := measureVoice(site), starterPosts(site)
-	identity := aiusage.EditorIdentity{WorkspaceID: input.WorkspaceID, UserID: input.UserID, RunID: "website:" + uuid.NewString()}
-	canWrite := service.canWrite(ctx, input.WorkspaceID)
 	if canWrite {
 		described, err := service.describeVoice(ctx, site, voice, identity)
 		if err != nil {
@@ -217,8 +249,9 @@ func (service *Service) canWrite(ctx context.Context, workspaceID string) bool {
 	if service.generator == nil {
 		return false
 	}
-	reads, err := service.db.NewSelect().Model((*aiusage.EditorCall)(nil)).
-		Where("workspace_id = ? AND operation = ? AND step = 0", workspaceID, usageOperation).
-		Where("created_at > ?", time.Now().UTC().Add(-24*time.Hour)).Count(ctx)
+	var reads int
+	err := service.db.NewSelect().Model((*aiusage.EditorCall)(nil)).ColumnExpr("count(DISTINCT run_id)").
+		Where("workspace_id = ? AND operation = ?", workspaceID, usageOperation).
+		Where("created_at > ?", time.Now().UTC().Add(-24*time.Hour)).Scan(ctx, &reads)
 	return err == nil && reads < maxWrittenReadsDaily
 }

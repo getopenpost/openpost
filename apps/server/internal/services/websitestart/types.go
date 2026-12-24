@@ -24,6 +24,7 @@ const (
 	FailureBlocked     FailureCode = "blocked"
 	FailureNotFound    FailureCode = "not_found"
 	FailureLogin       FailureCode = "login"
+	FailureProfile     FailureCode = "profile"
 	FailureTooLarge    FailureCode = "too_large"
 	FailureNotAPage    FailureCode = "not_a_page"
 	FailureTimeout     FailureCode = "timeout"
@@ -51,6 +52,7 @@ const (
 	EventLogo      EventType = "logo"
 	EventColors    EventType = "colors"
 	EventFonts     EventType = "fonts"
+	EventPages     EventType = "pages"
 	EventVoice     EventType = "voice"
 	EventPosts     EventType = "posts"
 	EventDone      EventType = "done"
@@ -60,14 +62,15 @@ const (
 // Event is one line of the reading stream. An event without its finding means
 // that the site had none.
 type Event struct {
-	Type   EventType      `json:"type" enum:"started,heartbeat,page,logo,colors,fonts,voice,posts,done,error" doc:"Event kind"`
+	Type   EventType      `json:"type" enum:"started,heartbeat,page,logo,colors,fonts,pages,voice,posts,done,error" doc:"Event kind"`
 	Page   *WebsitePage   `json:"page,omitempty" doc:"What the page says about itself, on page events"`
 	Logo   *WebsiteLogo   `json:"logo,omitempty" doc:"Logo found, on logo events"`
 	Colors []WebsiteColor `json:"colors,omitempty" doc:"Colors found, strongest first, on colors events"`
 	Fonts  []string       `json:"fonts,omitempty" doc:"Font families by name, headings first, on fonts events"`
+	Pages  []string       `json:"pages,omitempty" doc:"Addresses of the other pages of the site that were read, on pages events"`
 	Voice  *WebsiteVoice  `json:"voice,omitempty" doc:"How the site writes, on voice events"`
 	Posts  []WebsitePost  `json:"posts,omitempty" doc:"First posts, on posts events"`
-	Code   FailureCode    `json:"code,omitempty" enum:"invalid_url,not_public,blocked,not_found,login,too_large,not_a_page,timeout,unavailable" doc:"Why the site could not be read, on error events"`
+	Code   FailureCode    `json:"code,omitempty" enum:"invalid_url,not_public,blocked,not_found,login,profile,too_large,not_a_page,timeout,unavailable" doc:"Why the site could not be read, on error events"`
 }
 
 type WebsitePage struct {
@@ -127,5 +130,7 @@ type WebsitePost struct {
 	Purpose PostPurpose `json:"purpose" enum:"what,detail,question"`
 	Text    string      `json:"text"`
 	Source  string      `json:"source" doc:"The exact line of the site the post comes from"`
-	Starter bool        `json:"starter,omitempty" doc:"The text is the site's own words, ready to be rewritten"`
+	// SourceURL is the page that line is on.
+	SourceURL string `json:"source_url" doc:"Address of the page that line is on"`
+	Starter   bool   `json:"starter,omitempty" doc:"The text is the site's own words, ready to be rewritten"`
 }

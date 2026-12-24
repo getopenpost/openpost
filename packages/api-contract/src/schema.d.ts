@@ -21328,6 +21328,8 @@ export interface components {
             purpose: "what" | "detail" | "question";
             /** @description The exact line of the site the post comes from */
             source: string;
+            /** @description Address of the page that line is on */
+            source_url: string;
             /** @description The text is the site's own words, ready to be rewritten */
             starter?: boolean;
             text: string;
@@ -53079,7 +53081,7 @@ export interface operations {
                          * @description Why the site could not be read, on error events
                          * @enum {string}
                          */
-                        code?: "invalid_url" | "not_public" | "blocked" | "not_found" | "login" | "too_large" | "not_a_page" | "timeout" | "unavailable";
+                        code?: "invalid_url" | "not_public" | "blocked" | "not_found" | "login" | "profile" | "too_large" | "not_a_page" | "timeout" | "unavailable";
                         /** @description Colors found, strongest first, on colors events */
                         colors?: components["schemas"]["WebsiteColor"][] | null;
                         /** @description Font families by name, headings first, on fonts events */
@@ -53088,13 +53090,15 @@ export interface operations {
                         logo?: components["schemas"]["WebsiteLogo"];
                         /** @description What the page says about itself, on page events */
                         page?: components["schemas"]["WebsitePage"];
+                        /** @description Addresses of the other pages of the site that were read, on pages events */
+                        pages?: string[] | null;
                         /** @description First posts, on posts events */
                         posts?: components["schemas"]["WebsitePost"][] | null;
                         /**
                          * @description Event kind
                          * @enum {string}
                          */
-                        type: "started" | "heartbeat" | "page" | "logo" | "colors" | "fonts" | "voice" | "posts" | "done" | "error";
+                        type: "started" | "heartbeat" | "page" | "logo" | "colors" | "fonts" | "pages" | "voice" | "posts" | "done" | "error";
                         /** @description How the site writes, on voice events */
                         voice?: components["schemas"]["WebsiteVoice"];
                     };

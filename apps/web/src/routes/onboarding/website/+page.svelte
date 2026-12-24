@@ -40,14 +40,14 @@
 		if (!start.has('page')) return m.website_start_step_open();
 		if (!start.has('logo') || !start.has('colors') || !start.has('fonts'))
 			return m.website_start_step_looks();
+		if (!start.has('pages')) return m.website_start_step_pages();
 		if (!start.has('voice')) return m.website_start_step_voice();
 		return start.written ? m.website_start_step_posts() : m.website_start_step_lines();
 	});
 
-	/** Where the person was going before this page. */
-	function destination(finished: boolean): string {
-		if (fromBrand) return '/settings?tab=brand';
-		return safeSameOriginRedirect(page.url, finished ? '/publications?tab=drafts' : '/');
+	/** Where the person was going before this page. A new workspace starts on Today, with its first steps. */
+	function destination(): string {
+		return fromBrand ? '/settings?tab=brand' : safeSameOriginRedirect(page.url, '/today');
 	}
 
 	async function open() {
@@ -109,7 +109,7 @@
 
 	async function leave() {
 		start?.cancel();
-		await goto(resolveAppPath(destination(false)));
+		await goto(resolveAppPath(destination()));
 	}
 
 	async function keepAll() {
@@ -121,7 +121,7 @@
 			const { drafts } = await save();
 			if (!active || get(auth).user?.id !== actorID) return;
 			start.forget();
-			const target = destination(drafts > 0);
+			const target = destination();
 			start = null;
 			await goto(resolveAppPath(target));
 			showToast(drafts ? m.website_start_saved() : m.image_editor_saved(), 'success');

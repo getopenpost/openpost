@@ -1,6 +1,7 @@
 package websitestart
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,9 @@ import (
 
 const (
 	usageOperation     = "website_start"
+	voiceStep          = 0
+	postsStep          = 1
+	choiceStep         = 2
 	maxVoiceExamples   = 3
 	maxSummaryRunes    = 160
 	maxPostRunes       = 280
@@ -38,7 +42,7 @@ Return one JSON object that matches the response schema, without Markdown.`
 
 const voicePrompt = `Describe how this website writes, so that later posts can sound like the same person.
 summary is one plain sentence of at most 14 words about tone and rhythm, such as "Plain and warm. Short sentences. No emoji." Never describe the business in it.
-Judge the wording itself, not the claims it makes.
+Judge the wording itself, not the claims it makes. Articles and stories show it better than menus, headings and slogans.
 ` + sourceRules
 
 const postsPrompt = `Write exactly three first social posts for the person behind this website, in the voice described.
@@ -46,12 +50,14 @@ what: say what this is and who it is for.
 detail: one specific lesson, choice, or detail from the text that a reader would find interesting on its own.
 question: a short observation from the text that ends in one real question to readers.
 Each post stands alone, says one true and specific thing, and is at most 260 characters. Give each post a different source line. source_line is the number of the line that supports it. Do not add links.
+Lines with a page come from other pages of the site. When they hold something more specific than the front page, take detail and question from two different pages. Never announce that a page or article exists: say the interesting thing it says.
 ` + sourceRules
 
 type quotedLine struct {
 	Number  int    `json:"line"`
 	Text    string `json:"text"`
 	Heading bool   `json:"heading,omitempty"`
+	Page    string `json:"page,omitempty"`
 }
 
 func sourceLines(site page) []line {
@@ -67,6 +73,9 @@ func quoteSource(site page, extra map[string]any) (string, error) {
 	quoted := make([]quotedLine, len(lines))
 	for index, item := range lines {
 		quoted[index] = quotedLine{Number: index + 1, Text: item.text, Heading: item.heading}
+		if item.page != "" {
+			quoted[index].Page = shownAddress(item.page)
+		}
 	}
 	payload := map[string]any{"site_name": site.Name, "host": site.Host, "lines": quoted}
 	for key, value := range extra {
@@ -89,7 +98,7 @@ func (service *Service) describeVoice(ctx context.Context, site page, measured W
 	var output struct {
 		Summary string `json:"summary"`
 	}
-	err = service.generate(ctx, identity, 0, ai.GenerateRequest{
+	err = service.generate(ctx, identity, voiceStep, ai.GenerateRequest{
 		SystemPrompt: voicePrompt, UserPrompt: prompt, MaxOutputTokens: voiceOutputTokens, ReasoningEffort: ai.ReasoningEffortLow,
 		ResponseSchema: objectSchema("website_voice", "How a website writes", map[string]any{
 			"summary": map[string]any{"type": "string"},
@@ -100,7 +109,7 @@ func (service *Service) describeVoice(ctx context.Context, site page, measured W
 	}
 	summary := inline(output.Summary, maxSummaryRunes)
 	if summary == "" || foreignLink(summary, site.Host) {
-		_ = service.usage.Invalid(ctx, identity.RunID, 0)
+		_ = service.usage.Invalid(ctx, identity.RunID, voiceStep)
 		return measured, errInvalidWriting
 	}
 	measured.Summary = summary
@@ -121,7 +130,7 @@ func (service *Service) writePosts(ctx context.Context, site page, voice Website
 			SourceLine int         `json:"source_line"`
 		} `json:"posts"`
 	}
-	err = service.generate(ctx, identity, 1, ai.GenerateRequest{
+	err = service.generate(ctx, identity, postsStep, ai.GenerateRequest{
 		SystemPrompt: postsPrompt, UserPrompt: prompt, MaxOutputTokens: postsOutputTokens, ReasoningEffort: ai.ReasoningEffortLow,
 		ResponseSchema: objectSchema("website_posts", "Three first posts", map[string]any{
 			"posts": map[string]any{"type": "array", "items": map[string]any{
@@ -146,10 +155,11 @@ func (service *Service) writePosts(ctx context.Context, site page, voice Website
 			!supported(text, site, lines) {
 			continue
 		}
-		posts = append(posts, WebsitePost{Purpose: candidate.Purpose, Text: text, Source: lines[candidate.SourceLine-1].text})
+		source := lines[candidate.SourceLine-1]
+		posts = append(posts, WebsitePost{Purpose: candidate.Purpose, Text: text, Source: source.text, SourceURL: cmp.Or(source.page, site.URL)})
 	}
 	if len(posts) == 0 {
-		_ = service.usage.Invalid(ctx, identity.RunID, 1)
+		_ = service.usage.Invalid(ctx, identity.RunID, postsStep)
 		return nil, errInvalidWriting
 	}
 	return posts, nil
@@ -223,7 +233,7 @@ func foreignLink(text, host string) bool {
 	return false
 }
 
-var sentenceEnd = regexp.MustCompile(`[.!?…]["')\]]*(\s+|$)`)
+var sentenceEnd = regexp.MustCompile(`[.!?…]["')\]]*(\s+|$)|[。！？]["'」』）]*\s*`)
 
 func sentences(text string) []string {
 	ends := sentenceEnd.FindAllStringIndex(text, -1)
@@ -265,8 +275,9 @@ func countPersons(text string) (we, first int) {
 
 // measureVoice states only what can be counted in the text.
 func measureVoice(site page) WebsiteVoice {
-	voice := WebsiteVoice{Sentences: "medium", Person: "none", Examples: []string{}}
+	voice := WebsiteVoice{Sentences: "medium", Person: "none"}
 	words, count, we, first := 0, 0, 0, 0
+	examples := map[string][]string{}
 	for _, item := range sourceLines(site) {
 		voice.Emoji = voice.Emoji || strings.ContainsFunc(item.text, isEmoji)
 		voice.Exclamation = voice.Exclamation || strings.Contains(item.text, "!")
@@ -276,14 +287,15 @@ func measureVoice(site page) WebsiteVoice {
 			continue
 		}
 		for _, sentence := range sentences(item.text) {
-			length := len(strings.Fields(sentence))
+			length := countWords(sentence)
 			words += length
 			count++
-			if length >= 5 && length <= 30 && len(voice.Examples) < maxVoiceExamples {
-				voice.Examples = append(voice.Examples, sentence)
+			if length >= 5 && length <= 30 {
+				examples[item.page] = append(examples[item.page], sentence)
 			}
 		}
 	}
+	voice.Examples = mixExamples(examples, append(slices.Clone(site.more), ""))
 	switch {
 	case count > 0 && words/count <= shortSentenceWords:
 		voice.Sentences = "short"
@@ -299,6 +311,20 @@ func measureVoice(site page) WebsiteVoice {
 	return voice
 }
 
+// mixExamples takes one sentence from each page in turn. Articles come before
+// the front page's slogans.
+func mixExamples(byPage map[string][]string, addresses []string) []string {
+	mixed := []string{}
+	for round := range maxVoiceExamples {
+		for _, address := range addresses {
+			if found := byPage[address]; round < len(found) && len(mixed) < maxVoiceExamples {
+				mixed = append(mixed, found[round])
+			}
+		}
+	}
+	return mixed
+}
+
 func isEmoji(character rune) bool {
 	return character >= 0x1F300 && character <= 0x1FAFF || character >= 0x2600 && character <= 0x27BF && character != 0x2713 && character != 0x2714
 }
@@ -309,7 +335,7 @@ func starterPosts(site page) []WebsitePost {
 	used := map[string]struct{}{}
 	add := func(purpose PostPurpose, text, source string) {
 		used[source] = struct{}{}
-		posts = append(posts, WebsitePost{Purpose: purpose, Text: inline(text, maxStarterRunes), Source: source, Starter: true})
+		posts = append(posts, WebsitePost{Purpose: purpose, Text: inline(text, maxStarterRunes), Source: source, SourceURL: site.addressOf(source), Starter: true})
 	}
 
 	what := introduction(site)
@@ -340,7 +366,7 @@ func introduction(site page) string {
 	}
 	// Without a description, the first full line under the headline introduces the site.
 	for _, item := range site.lines {
-		if !item.heading && len(strings.Fields(item.text)) >= 6 && !foreignLink(item.text, site.Host) {
+		if !item.heading && countWords(item.text) >= 6 && !foreignLink(item.text, site.Host) {
 			return item.text
 		}
 	}
@@ -349,7 +375,7 @@ func introduction(site page) string {
 
 func ownQuestion(site page, taken string) (question, answer string) {
 	for index, item := range site.lines {
-		if !strings.HasSuffix(item.text, "?") || item.text == taken || len(strings.Fields(item.text)) < 4 {
+		if !strings.ContainsAny(item.text[max(0, len(item.text)-len("？")):], "?？؟") || item.text == taken || countWords(item.text) < 4 {
 			continue
 		}
 		if index+1 < len(site.lines) {
@@ -367,7 +393,7 @@ var leansOnTheLineBefore = regexp.MustCompile(`(?i)^(and|but|or|so|also|then|how
 func nextProse(site page, used map[string]struct{}) string {
 	fallback := ""
 	for _, item := range site.lines {
-		words := len(strings.Fields(item.text))
+		words := countWords(item.text)
 		if _, taken := used[item.text]; taken || item.heading || words < 6 || foreignLink(item.text, site.Host) {
 			continue
 		}

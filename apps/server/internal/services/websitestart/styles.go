@@ -149,6 +149,7 @@ type styleReader struct {
 	buttons   *goquery.Selection
 	links     *goquery.Selection
 	variables map[string]string
+	alerts    []rgb
 	colors    []weighedColor
 	paper     *rgb
 	ink       *rgb
@@ -158,7 +159,8 @@ type styleReader struct {
 
 // readStyles finds the colors people press and read on this page. Stylesheets
 // carry whole palettes, so use on real buttons and links decides, not presence.
-func readStyles(document *goquery.Document, stylesheets []string) ([]WebsiteColor, []string) {
+// The logo settles it: a color that is in the logo too is the brand's own.
+func readStyles(document *goquery.Document, stylesheets []string, logo []rgb) ([]WebsiteColor, []string) {
 	reader := styleReader{
 		document: document, root: document.Find("body").First(), title: document.Find("h1").First(),
 		variables: map[string]string{},
@@ -171,6 +173,7 @@ func readStyles(document *goquery.Document, stylesheets []string) ([]WebsiteColo
 	for _, rule := range rules {
 		reader.collectVariables(rule)
 	}
+	reader.collectAlerts()
 	if color, ok := parseColor(meta(document, "theme-color")); ok {
 		reader.add(color, 10, "")
 	}
@@ -185,13 +188,19 @@ func readStyles(document *goquery.Document, stylesheets []string) ([]WebsiteColo
 	}
 	reader.readInlineStyles()
 	reader.weighNamedVariables()
+	reader.weighLogo(logo)
 	return reader.palette(), reader.fonts()
 }
 
 func (reader *styleReader) findActions() {
 	buttonSelector := `button, input[type="submit"], [role="button"], a[class*="btn"], a[class*="button"], a[class*="Button"], a[class*="cta"]`
-	reader.buttons = limitSelection(reader.document.Find(buttonSelector), maxActionElements)
-	reader.links = limitSelection(reader.document.Find("a").NotSelection(reader.buttons), maxActionElements)
+	// Links to other sites, such as the badges of social networks, wear the colors of those sites.
+	elsewhere := reader.document.Find("a[href]").FilterFunction(func(_ int, link *goquery.Selection) bool {
+		href, _ := link.Attr("href")
+		return profileAddress(href)
+	})
+	reader.buttons = limitSelection(reader.document.Find(buttonSelector).NotSelection(elsewhere), maxActionElements)
+	reader.links = limitSelection(reader.document.Find("a").NotSelection(elsewhere).NotSelection(reader.buttons), maxActionElements)
 }
 
 func limitSelection(selection *goquery.Selection, limit int) *goquery.Selection {
@@ -210,6 +219,27 @@ func (reader *styleReader) collectVariables(rule styleRule) {
 			reader.variables[item.property] = item.value
 		}
 	}
+}
+
+// collectAlerts notes the colors a site keeps for errors and the like. They are
+// not its brand, however often a hidden button uses them.
+func (reader *styleReader) collectAlerts() {
+	for name, value := range reader.variables {
+		if !alertVariable.MatchString(name) {
+			continue
+		}
+		value = reader.resolve(value)
+		if hslTriplet.MatchString(value) {
+			value = "hsl(" + value + ")"
+		}
+		if color, ok := parseColor(value); ok && !color.neutral() {
+			reader.alerts = append(reader.alerts, color)
+		}
+	}
+}
+
+func (reader *styleReader) alert(color rgb) bool {
+	return slices.ContainsFunc(reader.alerts, func(known rgb) bool { return known.distance(color) < alertColorDistance })
 }
 
 func (reader *styleReader) resolve(value string) string {
@@ -405,10 +435,42 @@ func (reader *styleReader) weighNamedVariables() {
 	}
 }
 
+const (
+	// logoColorDistance also matches the lighter or darker shade a site uses on its buttons.
+	logoColorDistance = 0.14
+	logoColorBoost    = 3
+	logoColorWeight   = 8
+	// Only the exact alert color is left out, so a red brand keeps its own red.
+	alertColorDistance = 0.02
+)
+
+// weighLogo raises the colors the logo is drawn in, and brings them when the page never uses them.
+func (reader *styleReader) weighLogo(logo []rgb) {
+	for index, ink := range logo {
+		used := false
+		for known := range reader.colors {
+			if reader.colors[known].weight >= 1 && reader.colors[known].color.distance(ink) < logoColorDistance {
+				reader.colors[known].weight = logoColorBoost * (reader.colors[known].weight + logoColorWeight)
+				used = true
+			}
+		}
+		if !used && index == 0 {
+			reader.weigh(ink, logoColorWeight, "")
+		}
+	}
+}
+
+// alertVariable names colors that say something went wrong or right, not who the brand is.
+var alertVariable = regexp.MustCompile(`(?i)(destructive|danger|error|invalid|warning|alert|success|info\b|negative|positive|critical)`)
+
 func (reader *styleReader) add(color rgb, weight float64, variable string) {
-	if color.neutral() {
+	if color.neutral() || reader.alert(color) {
 		return
 	}
+	reader.weigh(color, weight, variable)
+}
+
+func (reader *styleReader) weigh(color rgb, weight float64, variable string) {
 	name := colorName(variable)
 	for index := range reader.colors {
 		if reader.colors[index].color.distance(color) < sameColorDistance {

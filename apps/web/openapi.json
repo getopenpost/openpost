@@ -31669,6 +31669,10 @@
 						"description": "The exact line of the site the post comes from",
 						"type": "string"
 					},
+					"source_url": {
+						"description": "Address of the page that line is on",
+						"type": "string"
+					},
 					"starter": {
 						"description": "The text is the site's own words, ready to be rewritten",
 						"type": "boolean"
@@ -31677,7 +31681,7 @@
 						"type": "string"
 					}
 				},
-				"required": ["purpose", "text", "source"],
+				"required": ["purpose", "text", "source", "source_url"],
 				"type": "object"
 			},
 			"WebsiteVoice": {
@@ -74679,6 +74683,7 @@
 												"blocked",
 												"not_found",
 												"login",
+												"profile",
 												"too_large",
 												"not_a_page",
 												"timeout",
@@ -74708,6 +74713,13 @@
 											"$ref": "#/components/schemas/WebsitePage",
 											"description": "What the page says about itself, on page events"
 										},
+										"pages": {
+											"description": "Addresses of the other pages of the site that were read, on pages events",
+											"items": {
+												"type": "string"
+											},
+											"type": ["array", "null"]
+										},
 										"posts": {
 											"description": "First posts, on posts events",
 											"items": {
@@ -74724,6 +74736,7 @@
 												"logo",
 												"colors",
 												"fonts",
+												"pages",
 												"voice",
 												"posts",
 												"done",

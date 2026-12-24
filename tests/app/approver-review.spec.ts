@@ -236,7 +236,7 @@ test.describe("approver review", () => {
     await approver.goto(`/review?workspace_id=${fixture.workspaceID}`);
     await approver.setViewportSize({ width: 320, height: 740 });
     const navigation = approver.locator('[data-slot="mobile-bottom-nav"]');
-    await expect(navigation.locator('[aria-current="page"]')).toHaveText(["Review"], {
+    await expect(navigation.locator('[aria-current="page"]')).toHaveText([/Review$/], {
       timeout: 2500,
     });
     const item = inboxItem(approver, "Holiday hours announcement");

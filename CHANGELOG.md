@@ -4,6 +4,55 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.31.0] - 2026-12-24
+
+### Changed
+
+- Create is now called Ideas, and it only holds what isn't a post yet: your notes and saved sources. Drafts are listed in one place, Posts. Search in Ideas still finds a note you turned into a post and opens that post.
+- To get four posts from one idea, choose **Write with AI** in the composer. It replaces **Explore angles**.
+- The [Privacy Policy](https://openpo.st/privacy) now says that feedback includes your name, email address and workspace name, and names Zernio and fal. OpenPost Hosted asks everyone to accept the new version once.
+- Repost settings for a post now sit in Post settings instead of a second window on top of it.
+- Saved mentions and Track links open beside the post, so the text stays in view. Closing a mention you have not saved asks first.
+- Zernio settings take less room on a computer.
+- Telegram's connection command has a Copy button.
+- Editing a poll or link inside an account preview uses switches, puts the cursor in the first field and keeps Reset away from Save.
+- Adding a workflow step shows search and category in one row, leaving more room for the steps.
+- Importing links from a CSV says how many more links and skipped rows are in the file, and explains a missing column once.
+- The recording dialog in the Video Editor uses the same Screen, Camera and Microphone switches as the Recorder.
+- Reset, invitation, ownership and connection pages use the same look as sign-in, and say what happened and what to do next.
+- When a draft changed elsewhere, saving your edits as a copy is now the suggested choice instead of overwriting.
+- Deleting an account, workspace or organization now shows what is deleted, what is kept and who takes over in one short summary. When something stands in the way, it comes first, with a link to billing where that helps, and nothing asks for your password until it is cleared.
+- Signing in again after your session ends says that your unsaved changes are still on the page, and moves straight to the code field for two-step sign-in.
+- Video Editor: Arrange clips shows the preview beside its controls, so nothing is hidden below a scroll.
+- Video Editor: Version history lists versions in compact rows and marks the current one.
+- Video Editor: on phones, the formats sit in one row, so your projects are in view.
+
+### Fixed
+
+- Track links no longer prints two hints on top of each other when a post has several links.
+- Client connection links says when only the earlier links could not load, and lets you try again.
+- Clearing the only text in a Discord embed no longer closes the form while you type.
+- Alt text opened on an image shows the whole description, takes the cursor and closes with Escape.
+- On phones, adding a prompt asks for the category before the buttons, not after them.
+- On tablets and phones, the Video Editor's track controls, toolbar and panel buttons stay in their own rows. Lock and solo move into the track menu, and Snapping, Linked selection, Ripple edit and Audio skimming into the timeline menu.
+- On tablets, the preview options and full screen buttons are no longer cut off.
+- The Video Editor's background work status no longer covers the Edit and Color switch on narrow windows.
+- An invitation link no longer says it isn't valid when the server is briefly out of reach. It offers to check again.
+- The Deny button is visible again when you authorize a device or the CLI.
+- Long account names no longer run off the card when you choose which account to connect.
+- Expired or used links no longer offer a retry that cannot work, and a dropped connection no longer leaves a page loading or calls a valid invitation invalid.
+- Approval stays unavailable for an application OpenPost could not identify.
+- A wrong password when deleting your account now says so.
+- Deleting an account without a password or passkey explains what to set up first.
+- Theme revisions show readable dates.
+- Post history and the "changed elsewhere" notice name what changed in plain words, such as text, media and schedule.
+- Error messages no longer say "Try again" twice, and creating a workspace no longer blames the name when the server had a problem.
+- Video Editor: Rename opens with the current name instead of an empty field.
+- Video Editor: a failed subtitle scan is readable in the light theme.
+- Video Editor: saved color looks can be deleted on touch screens.
+- An update no longer interrupts someone who already has OpenPost open. Pages opened before the update keep loading the rest of their code, so signing up, checking out and editing continue as normal. When self-hosting, set `OPENPOST_RECENT_PAGES_PATH` to a persistent directory to turn this on.
+- Leaving a page while it is still loading no longer counts as a server error in reports.
+
 ## [9.30.1] - 2026-12-23
 
 ### Fixed

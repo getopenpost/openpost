@@ -671,7 +671,7 @@ test.describe("polls", () => {
       await custom.getByRole("textbox", { name: "Question", exact: true }).fill("Usarias isto?");
       await custom.getByRole("button", { name: "Save", exact: true }).click();
       await expect(poll.getByText("Usarias isto?", { exact: true })).toBeVisible();
-      await expect(poll.getByRole("checkbox")).toHaveCount(0);
+      await expect(poll.getByRole("switch")).toHaveCount(0);
       await composerDestinations(page)
         .getByRole("tab", { name: /polllinkedin,/ })
         .click();
@@ -708,13 +708,13 @@ test.describe("polls", () => {
         .click();
       await poll.getByRole("button", { name: "Edit poll", exact: true }).click();
       await poll
-        .getByRole("checkbox", {
+        .getByRole("switch", {
           name: "Allow multiple selections",
           exact: true,
         })
         .check();
       await expect(
-        poll.getByRole("checkbox", {
+        poll.getByRole("switch", {
           name: "Allow multiple selections",
           exact: true,
         }),
@@ -851,13 +851,13 @@ test.describe("polls", () => {
       await expect(poll.getByText(/doesn.t support the selected voting options/)).toBeVisible();
       await poll.getByRole("button", { name: "Edit poll", exact: true }).click();
       await poll
-        .getByRole("checkbox", {
+        .getByRole("switch", {
           name: "Allow multiple selections",
           exact: true,
         })
         .uncheck();
       await poll
-        .getByRole("checkbox", {
+        .getByRole("switch", {
           name: "Hide totals until voting ends",
           exact: true,
         })

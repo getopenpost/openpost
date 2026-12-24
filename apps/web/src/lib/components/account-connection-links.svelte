@@ -86,10 +86,7 @@
 			<Dialog.Title>{m.accounts_links_title()}</Dialog.Title>
 			<Dialog.Description>{m.accounts_links_intro()}</Dialog.Description>
 		</Dialog.Header>
-		{#if error || history.isError}<InlineNotice
-				tone="error"
-				message={error || m.accounts_links_failed()}
-			/>{/if}
+		{#if error}<InlineNotice tone="error" message={error} />{/if}
 		{#if url}
 			<p class="text-sm">{m.accounts_links_ready()}</p>
 			<CopyButton
@@ -138,7 +135,18 @@
 					onchange={(value) => (days = Number(value))}
 				/>
 			</fieldset>
-			{#if history.data?.length}
+			{#if history.isError}
+				<InlineNotice tone="error" size="compact" message={m.accounts_links_history_failed()}>
+					{#snippet actions()}
+						<Button
+							variant="ghost"
+							size="sm"
+							disabled={history.isFetching}
+							onclick={() => void history.refetch()}>{m.common_retry()}</Button
+						>
+					{/snippet}
+				</InlineNotice>
+			{:else if history.data?.length}
 				<section class="space-y-2 border-t pt-3">
 					<h3 class="text-sm font-medium">{m.accounts_links_history()}</h3>
 					<ul class="max-h-44 space-y-3 overflow-y-auto">

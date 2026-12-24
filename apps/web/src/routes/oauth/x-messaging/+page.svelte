@@ -13,6 +13,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { Button } from '@openpost/ui/components/button';
 
 	let mounted = $state(false);
@@ -92,17 +93,21 @@
 		content="no-referrer"
 	/></svelte:head
 >
+{#snippet successIcon()}
+	<ProtectedIcon icon="success" class="size-6 text-success-foreground" />
+{/snippet}
+
 <StandaloneShell
 	title={status === 'loading'
 		? m.x_messaging_callback_loading()
 		: status === 'success'
 			? m.x_messaging_callback_success()
 			: m.x_messaging_title()}
-	description={status === 'success'
-		? m.x_messaging_callback_success_description()
-		: m.x_messaging_description()}
+	description={status === 'success' ? m.x_messaging_callback_success_description() : undefined}
+	icon={status === 'success' ? successIcon : undefined}
+	loading={status === 'loading'}
+	loadingLabel={m.x_messaging_callback_loading()}
 >
-	{#if status === 'error'}<InlineNotice tone="error" message={error} />{/if}
-	{#if status !== 'loading'}<Button href={returnHref} class="mt-4">{m.x_messaging_return()}</Button
-		>{/if}
+	{#if status === 'error'}<InlineNotice tone="error" message={error} class="mb-4" />{/if}
+	<Button variant="focal" href={returnHref} class="w-full">{m.x_messaging_return()}</Button>
 </StandaloneShell>

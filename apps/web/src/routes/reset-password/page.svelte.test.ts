@@ -83,3 +83,23 @@ it('offers a link to request a new reset email when the server rejects the token
 	await expect.element(screen.getByRole('alert')).toHaveTextContent('Reset link has expired.');
 	await expect.element(screen.getByRole('link', { name: 'Request a new link' })).toBeVisible();
 });
+
+it('stops asking for a password when the link was cut short', async () => {
+	window.history.replaceState(null, '', '/reset-password#token=cut');
+	postMock.mockImplementation(async () => ({
+		error: { detail: 'validation failed' },
+		response: new Response(null, { status: 422 })
+	}));
+
+	const screen = await render(ResetPasswordPage);
+	await screen.getByLabelText('New password', { exact: true }).fill('a strong passphrase');
+	await screen.getByLabelText('Confirm new password').fill('a strong passphrase');
+	await screen.getByRole('button', { name: 'Reset password' }).click();
+
+	await expect
+		.element(screen.getByRole('alert'))
+		.toHaveTextContent('This reset link is incomplete.');
+	await expect
+		.element(screen.getByRole('button', { name: 'Reset password' }))
+		.not.toBeInTheDocument();
+});

@@ -70,7 +70,9 @@
 
 {#if invalid}
 	<StandaloneShell title={m.compose_preview()} description={m.preview_invalid_link()} logoHref="/">
-		<Button class="min-h-11 w-full" href={resolve('/')}>{m.video_editor_open_composer()}</Button>
+		<Button variant="focal" class="w-full" href={resolve('/')}
+			>{m.video_editor_open_composer()}</Button
+		>
 	</StandaloneShell>
 {:else if model}
 	<div
@@ -142,7 +144,7 @@
 	.preview-disconnected {
 		position: fixed;
 		z-index: 100;
-		right: 1rem;
+		inset-inline-end: 1rem;
 		bottom: 1rem;
 		display: flex;
 		max-width: min(24rem, calc(100vw - 2rem));

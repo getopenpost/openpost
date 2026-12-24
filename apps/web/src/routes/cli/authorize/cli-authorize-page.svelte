@@ -14,6 +14,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { client } from '#lib/api/client.ts';
+	import { apiProblem, errorStatus, toUserMessage } from '#lib/errors.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -64,6 +65,8 @@
 	let selectedWorkspaceID = $state<string | null>(null);
 	let error = $state('');
 	let sessionLoadFailed = $state(false);
+	/** The request was answered, expired, or never existed; only a new one can work. */
+	let requestEnded = $state(false);
 	let loading = $state(false);
 	let submitting = $state(false);
 	let completed = $state<'approved' | 'denied' | null>(null);
@@ -103,6 +106,7 @@
 		selectedWorkspaceID = null;
 		error = '';
 		sessionLoadFailed = false;
+		requestEnded = false;
 		loading = false;
 		submitting = false;
 		completed = null;
@@ -120,13 +124,12 @@
 		sessionLoadFailed = false;
 
 		try {
-			const { data, error: apiError } = await dependencies.get('/cli/auth/session', {
+			const result = await dependencies.get('/cli/auth/session', {
 				params: { query: { user_code: code } }
 			});
 
-			if (apiError || !data) {
-				throw new Error(apiError?.detail ?? m.cli_authorize_load_failed());
-			}
+			if (result.error || !result.data) throw apiProblem(result);
+			const data = result.data;
 			if (
 				requestSequence !== sessionRequestSequence ||
 				activeUserCode !== code ||
@@ -146,13 +149,26 @@
 			) {
 				return;
 			}
-			error = cause instanceof Error ? cause.message : m.cli_authorize_load_failed();
-			sessionLoadFailed = true;
+			requestEnded = endedStatus(cause);
+			sessionLoadFailed = !requestEnded;
+			error = requestEnded
+				? m.cli_authorize_ended()
+				: toUserMessage(cause, m.cli_authorize_load_failed());
 		} finally {
 			if (requestSequence === sessionRequestSequence && activeUserCode === code) {
 				loading = false;
 			}
 		}
+	}
+
+	function endedStatus(cause: unknown) {
+		return [400, 404, 409, 410, 422].includes(errorStatus(cause) ?? 0);
+	}
+
+	function systemName(os: string) {
+		if (os === 'darwin') return 'macOS';
+		if (os === 'ios') return 'iOS';
+		return os.charAt(0).toUpperCase() + os.slice(1);
 	}
 
 	function retryLoadSession() {
@@ -191,11 +207,9 @@
 							workspace_id: selectedWorkspaceID ?? ''
 						}
 					: { user_code: code };
-			const { error: apiError } = await dependencies.post(path, { body });
+			const result = await dependencies.post(path, { body });
 
-			if (apiError) {
-				throw new Error(apiError?.detail ?? m.cli_authorize_decision_failed());
-			}
+			if (result.error) throw apiProblem(result);
 			if (
 				requestSequence !== decisionRequestSequence ||
 				activeUserCode !== code ||
@@ -213,7 +227,11 @@
 			) {
 				return;
 			}
-			error = cause instanceof Error ? cause.message : m.cli_authorize_decision_failed();
+			requestEnded = errorStatus(cause) === 404 || errorStatus(cause) === 409;
+			if (requestEnded) session = null;
+			error = requestEnded
+				? m.cli_authorize_ended()
+				: toUserMessage(cause, m.cli_authorize_decision_failed());
 		} finally {
 			if (requestSequence === decisionRequestSequence && activeUserCode === code) {
 				submitting = false;
@@ -252,21 +270,15 @@
 </svelte:head>
 
 {#snippet clientIcon()}
-	{#if session?.client_os === 'android' || session?.client_os === 'ios'}
+	{#if completed === 'approved'}
+		<ProtectedIcon icon="success" class="size-6 text-success-foreground" />
+	{:else if completed === 'denied'}
+		<ThemeIcon role="close" class="size-6" />
+	{:else if session?.client_os === 'android' || session?.client_os === 'ios'}
 		<ThemeIcon role="devices" class="size-6" />
 	{:else}
 		<ThemeIcon role="code" class="size-6" />
 	{/if}
-{/snippet}
-
-{#snippet retryLoadAction()}
-	<Button variant="outline" size="sm" disabled={loading} onclick={retryLoadSession}>
-		{m.common_retry()}
-	</Button>
-{/snippet}
-
-{#snippet returnHomeAction()}
-	<Button variant="outline" size="sm" href={resolve('/')}>{m.auth_account_deleted_home()}</Button>
 {/snippet}
 
 <StandaloneShell
@@ -275,42 +287,44 @@
 		: completed === 'denied'
 			? m.cli_authorize_denied()
 			: m.cli_authorize_heading()}
-	description={completed ? m.cli_authorize_close_tab() : m.cli_authorize_description()}
+	description={completed
+		? m.cli_authorize_close_tab()
+		: session
+			? m.cli_authorize_description()
+			: undefined}
 	icon={clientIcon}
 	maxWidth="lg"
 	loading={sessionPending}
 	loadingLabel={m.cli_authorize_loading()}
 >
 	{#if error}
-		<InlineNotice
-			tone="error"
-			message={error}
-			actions={!userCode ? returnHomeAction : sessionLoadFailed ? retryLoadAction : undefined}
-			class={!userCode ? 'mb-4 flex-col items-stretch sm:flex-row sm:items-center' : 'mb-4'}
-		/>
+		<InlineNotice tone="error" message={error} class="mb-4" />
+		{#if sessionLoadFailed}
+			<Button variant="focal" class="w-full" disabled={loading} onclick={retryLoadSession}>
+				{m.common_retry()}
+			</Button>
+		{:else if !userCode || requestEnded}
+			<Button variant="focal" class="w-full" href={resolve('/')}
+				>{m.auth_account_deleted_home()}</Button
+			>
+		{/if}
 	{/if}
 	{#if completed}
-		<div class="flex justify-center" role="status" aria-atomic="true">
-			<span class="sr-only">
-				{completed === 'approved' ? m.cli_authorize_approved() : m.cli_authorize_denied()}
-				{m.cli_authorize_close_tab()}
-			</span>
-			<div class="flex size-12 items-center justify-center rounded-full bg-primary/10">
-				{#if completed === 'approved'}
-					<ThemeIcon role="security" class="size-6 text-primary" />
-				{:else}
-					<ThemeIcon role="close" class="size-6 text-muted-foreground" />
-				{/if}
-			</div>
-		</div>
+		<p class="sr-only" role="status">
+			{completed === 'approved' ? m.cli_authorize_approved() : m.cli_authorize_denied()}
+			{m.cli_authorize_close_tab()}
+		</p>
 	{:else if session}
 		<div class="space-y-5">
 			<div class="rounded-md border bg-muted/30 p-4">
-				<div class="text-base font-semibold">{session.client_name}</div>
-				<p class="mt-1 text-sm text-muted-foreground">
-					{session.client_version || m.cli_authorize_unknown_version()} · {session.client_os ||
-						m.cli_authorize_unknown_os()}
-				</p>
+				<div class="text-base font-semibold wrap-anywhere">{session.client_name}</div>
+				{#if session.client_version || session.client_os}
+					<p class="mt-1 text-sm wrap-anywhere text-muted-foreground">
+						{[session.client_version, systemName(session.client_os ?? '')]
+							.filter(Boolean)
+							.join(' · ')}
+					</p>
+				{/if}
 			</div>
 
 			<div class="space-y-2">
@@ -356,9 +370,10 @@
 				<InlineNotice tone="warning" message={m.cli_authorize_all_workspaces_warning()} />
 			{/if}
 
-			<div class="flex flex-col gap-2 sm:flex-row">
+			<div class="grid gap-2 sm:grid-cols-2">
 				<Button
-					class="w-full gap-2"
+					variant="focal"
+					class="gap-2 sm:order-last"
 					onclick={approve}
 					disabled={submitting || selectedWorkspaceID === null}
 				>
@@ -369,7 +384,7 @@
 					{/if}
 					{m.cli_authorize_approve()}
 				</Button>
-				<Button variant="outline" class="w-full gap-2" onclick={deny} disabled={submitting}>
+				<Button variant="outline" class="gap-2" onclick={deny} disabled={submitting}>
 					{#if pendingDecision === 'denied'}
 						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
 					{:else}

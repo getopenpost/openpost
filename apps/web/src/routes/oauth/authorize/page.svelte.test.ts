@@ -94,13 +94,16 @@ describe('OAuth authorization request validation', () => {
 		);
 	});
 
-	it('disables denial when the request has no client ID', async () => {
+	it('offers no decision when the request has no client ID', async () => {
 		const screen = await renderAuthorizePage();
 
 		await expect
 			.element(screen.getByText('This OAuth request is missing a client ID.'))
 			.toBeVisible();
-		await expect.element(screen.getByRole('button', { name: 'Deny' })).toBeDisabled();
+		await expect.element(screen.getByRole('link', { name: 'Return to OpenPost' })).toBeVisible();
+		for (const name of ['Authorize', 'Deny']) {
+			await expect.element(screen.getByRole('button', { name })).not.toBeInTheDocument();
+		}
 		expect(mocks.post).not.toHaveBeenCalled();
 	});
 
@@ -231,11 +234,35 @@ describe('OAuth authorization request validation', () => {
 		await expect.element(screen.getByRole('button', { name: 'Authorize' })).toBeEnabled();
 	});
 
+	it('does not offer to approve an application it could not identify', async () => {
+		mocks.pageValue.url = new URL(
+			'http://localhost/oauth/authorize?response_type=code&client_id=op_app_1&redirect_uri=https%3A%2F%2Fclient.example%2Fcallback&scope=workspace%3Aread&code_challenge=challenge&code_challenge_method=S256'
+		);
+		mocks.get.mockImplementation(async (path) =>
+			path === '/external-applications/oauth/request'
+				? {
+						data: undefined,
+						error: { detail: 'invalid external application client' },
+						response: new Response(null, { status: 400 })
+					}
+				: { data: [], error: undefined, response: new Response(null, { status: 200 }) }
+		);
+
+		const screen = await renderAuthorizePage();
+		await expect.element(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+		await expect.element(screen.getByRole('button', { name: 'Deny' })).toBeEnabled();
+		await expect.element(screen.getByRole('button', { name: 'Authorize' })).not.toBeInTheDocument();
+	});
+
 	it('does not submit a second authorization while the first request is pending', async () => {
 		mocks.pageValue.url = new URL(
 			'http://localhost/oauth/authorize?response_type=code&client_id=executor.sh&redirect_uri=https%3A%2F%2Fexecutor.sh%2Fcallback&scope=mcp%3Afull&code_challenge=challenge&code_challenge_method=S256'
 		);
-		const post = deferred<{ data: undefined; error: { detail: string } }>();
+		const post = deferred<{
+			data: undefined;
+			error: { detail: string };
+			response: Response;
+		}>();
 		mocks.post.mockReturnValue(post.promise);
 
 		const screen = await renderAuthorizePage();
@@ -246,7 +273,12 @@ describe('OAuth authorization request validation', () => {
 		authorize.element().dispatchEvent(new MouseEvent('click', { bubbles: true }));
 		expect(mocks.post).toHaveBeenCalledTimes(1);
 
-		post.resolve({ data: undefined, error: { detail: 'Authorization failed.' } });
-		await expect.element(screen.getByText('Authorization failed.')).toBeVisible();
+		post.resolve({
+			data: undefined,
+			error: { detail: 'Authorization failed.' },
+			response: new Response(null, { status: 400 })
+		});
+		await expect.element(screen.getByText(/Authorization failed\./)).toBeVisible();
+		await expect.element(authorize).toBeEnabled();
 	});
 });

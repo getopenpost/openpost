@@ -80,8 +80,8 @@
 		icon={successIcon}
 		logoHref="/"
 	>
-		<Button variant="focal" href={resolve('login')} class="w-full">
-			{m.common_sign_in()}
+		<Button variant="outline" href={resolve('login')} class="w-full">
+			{m.auth_verify_email_back_to_login()}
 		</Button>
 	</StandaloneShell>
 {:else}
@@ -168,7 +168,7 @@
 			href={resolve('login')}
 			class={canShowForm ? 'mt-2 w-full' : 'w-full'}
 		>
-			{m.common_sign_in()}
+			{m.auth_verify_email_back_to_login()}
 		</Button>
 	</StandaloneShell>
 {/if}

@@ -15,6 +15,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import AnswerBar from './answer-bar.svelte';
 	import ApprovePost from './approve-post.svelte';
@@ -97,7 +98,7 @@
 			if (!waiting) view = 'overview';
 		} catch (cause) {
 			// A page that is already open stays readable; answering will say what is wrong.
-			if (first) loadError = cause instanceof Error ? cause.message : m.approve_load_failed();
+			if (first) loadError = toUserMessage(cause, m.approve_load_failed());
 		}
 	}
 
@@ -166,7 +167,7 @@
 			const ahead = items.slice(index + 1).find((item) => item.state === 'pending');
 			void (ahead ? show('post', ahead.post_id) : show('overview'));
 		} catch (cause) {
-			answerError = cause instanceof Error ? cause.message : m.approve_failed();
+			answerError = toUserMessage(cause, m.approve_failed());
 		} finally {
 			busy = false;
 		}
@@ -230,7 +231,7 @@
 	<StandaloneShell title={m.approve_page_title()}>
 		<div class="grid gap-4">
 			<InlineNotice tone="error" message={loadError} />
-			<Button variant="outline" class="min-h-11" onclick={() => void load()}
+			<Button variant="focal" class="min-h-11" onclick={() => void load()}
 				>{m.common_retry()}</Button
 			>
 		</div>

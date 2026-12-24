@@ -35,6 +35,7 @@
 
 	let phase = $state<'working' | 'permission' | 'missing' | 'error'>('working');
 	let error = $state('');
+	let notFound = $state(false);
 	let missing = $state<string[]>([]);
 	let loaded = $state.raw<LoadedQuickCut | null>(null);
 	let attempted = '';
@@ -114,6 +115,7 @@
 
 	function fail(cause: unknown): void {
 		phase = 'error';
+		notFound = cause instanceof QuickCutConversionError && cause.code === 'not-found';
 		error =
 			cause instanceof QuickCutConversionError
 				? cause.code === 'not-found'
@@ -163,7 +165,7 @@
 						tone="warning"
 						message={m.video_editor_convert_missing({ files: missing.join(', ') })}
 					/>
-					<div class="flex justify-center gap-2">
+					<div class="flex flex-wrap justify-center gap-2">
 						<Button variant="outline" href={resolveAppPath('/video-editor/new?preset=quick-trim')}>
 							{m.video_editor_quick_trim_start()}
 						</Button>
@@ -173,11 +175,16 @@
 					</div>
 				{:else}
 					<InlineNotice tone="error" message={error} />
-					<div class="flex justify-center gap-2">
-						<Button variant="outline" href={resolveAppPath('/video-editor')}>
+					<div class="flex flex-wrap justify-center gap-2">
+						<Button
+							variant={notFound ? 'default' : 'outline'}
+							href={resolveAppPath('/video-editor')}
+						>
 							{m.video_editor_go_back()}
 						</Button>
-						<Button onclick={() => void start()}>{m.common_retry()}</Button>
+						{#if !notFound}
+							<Button onclick={() => void start()}>{m.common_retry()}</Button>
+						{/if}
 					</div>
 				{/if}
 			</div>

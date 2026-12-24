@@ -152,7 +152,7 @@
 {/snippet}
 
 <StandaloneShell
-	title={m.auth_forgot_success_title()}
+	title={challengeID ? m.auth_forgot_success_title() : m.auth_verify_email_submit()}
 	{description}
 	icon={challengeID ? icon : undefined}
 	logoHref="/"
@@ -214,7 +214,7 @@
 			type="button"
 			variant="link"
 			multiline
-			class="mt-2 min-h-11 w-full gap-2 py-2"
+			class="mt-2 min-h-11 w-full gap-2 py-2 disabled:bg-transparent"
 			disabled={isResending || isVerifying || resendSeconds > 0}
 			onclick={() => void resend()}
 		>

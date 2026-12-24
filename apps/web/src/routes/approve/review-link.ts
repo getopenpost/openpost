@@ -1,6 +1,7 @@
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
 import { getLocaleTag } from '#lib/i18n.ts';
+import { UserFacingError } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { z } from 'zod';
 
@@ -72,7 +73,9 @@ export function rememberName(name: string) {
 export async function openLink(token: string): Promise<LinkPage> {
 	const { data, response } = await client.POST('/review-links/open', { ...guest, body: { token } });
 	if (data) return data;
-	throw new Error(response.status === 429 ? m.approve_too_many() : m.approve_load_failed());
+	throw new UserFacingError(
+		response.status === 429 ? m.approve_too_many() : m.approve_load_failed()
+	);
 }
 
 /** Resolves to the outcome of each review, or to nothing when the link has ended. */
@@ -95,7 +98,7 @@ export async function answerLink(
 	});
 	if (data) return new Map(data.results.map((result) => [result.review_id, result.outcome]));
 	if (response.status === 410) return undefined;
-	throw new Error(response.status === 429 ? m.approve_too_many() : m.approve_failed());
+	throw new UserFacingError(response.status === 429 ? m.approve_too_many() : m.approve_failed());
 }
 
 /** One version of one post. A new version has a new key, so it counts as not seen. */

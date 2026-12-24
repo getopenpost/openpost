@@ -20,7 +20,7 @@
 	import { executeQueryCachePlan } from '#lib/query/cache-plan.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import type { QueryClient } from '@tanstack/svelte-query';
-	import { apiProblem, toUserMessage } from '#lib/errors.ts';
+	import { apiProblem, errorStatus, toUserMessage } from '#lib/errors.ts';
 	import {
 		acceptInvitationOnce,
 		invitationRoleLabel,
@@ -83,6 +83,9 @@
 	let loading = $state(false);
 	let accepted = $state.raw<AcceptedInvitation | null>(null);
 	let error = $state('');
+	/** The server refused this invitation for good; asking again cannot change that. */
+	let invitationRefused = $state(false);
+	let previewFailed = $state(false);
 	let preview = $state.raw<InvitationPreview | null>(null);
 	let previewToken = $state('');
 	let previewLoaded = $state(false);
@@ -110,7 +113,7 @@
 	const pageLoading = $derived(
 		authState.isLoading ||
 			(signedOut && previewPending) ||
-			(!signedOut && !accepted && !error && !emailMismatch && !invitationClosed)
+			(!signedOut && !accepted && !error && !previewFailed && !emailMismatch && !invitationClosed)
 	);
 
 	onDestroy(() => {
@@ -201,6 +204,7 @@
 		loading = true;
 		accepted = null;
 		error = '';
+		invitationRefused = false;
 		workspaceRefreshError = '';
 		workspaceRefreshPending = false;
 		try {
@@ -222,7 +226,11 @@
 			if (!isCurrentRequest()) return;
 			acceptedWorkspaceRefreshContext = null;
 			accepted = null;
-			error = toUserMessage(cause, m.invite_accept_failed());
+			invitationRefused = [400, 403, 404, 409, 410].includes(errorStatus(cause) ?? 0);
+			error =
+				errorStatus(cause) === 404 || errorStatus(cause) === 410
+					? m.invite_link_invalid()
+					: toUserMessage(cause, m.invite_accept_failed());
 		} finally {
 			if (isCurrentRequest()) loading = false;
 		}
@@ -231,6 +239,7 @@
 	async function loadPreview(value: string) {
 		const requestSequence = ++previewRequestSequence;
 		previewLoaded = false;
+		previewFailed = false;
 		try {
 			const result = await loadInvitationPreview(value, dependencies.get);
 			if (requestSequence !== previewRequestSequence) return;
@@ -238,6 +247,7 @@
 		} catch {
 			if (requestSequence !== previewRequestSequence) return;
 			preview = null;
+			previewFailed = true;
 		} finally {
 			if (requestSequence === previewRequestSequence) previewLoaded = true;
 		}
@@ -292,7 +302,7 @@
 		}
 		// Wait for the preview so a mismatched account is not sent to accept.
 		if (token && !previewLoaded) return;
-		if (emailMismatch || invitationClosed) return;
+		if (previewFailed || emailMismatch || invitationClosed) return;
 
 		acceptInvitation(invitationKey);
 	});
@@ -340,7 +350,8 @@
 {/snippet}
 
 {#snippet returnHome()}
-	<Button class="w-full" href={resolve('/')}>{m.auth_account_deleted_home()}</Button>
+	<Button variant="focal" class="w-full" href={resolve('/')}>{m.auth_account_deleted_home()}</Button
+	>
 {/snippet}
 
 {#snippet retryWorkspaceRefresh()}
@@ -366,8 +377,9 @@
 	{#if error}
 		<div data-testid="invite-error" class="space-y-4">
 			<InlineNotice tone="error" message={error} />
-			{#if invitationKey}
+			{#if invitationKey && !invitationRefused}
 				<Button
+					variant="focal"
 					class="w-full"
 					onclick={() => acceptInvitation(invitationKey, true)}
 					disabled={loading}
@@ -378,6 +390,19 @@
 				{@render returnHome()}
 			{/if}
 		</div>
+	{:else if previewFailed && !accepted}
+		<div class="space-y-4">
+			<InlineNotice
+				tone="error"
+				message={m.error_with_reason({
+					context: m.invite_check_failed(),
+					reason: m.error_reason_network()
+				})}
+			/>
+			<Button variant="focal" class="w-full" onclick={() => void loadPreview(token)}>
+				{m.common_retry()}
+			</Button>
+		</div>
 	{:else if token && previewLoaded && !preview && !accepted}
 		<div class="space-y-4">
 			<InlineNotice tone="error" message={m.invite_link_invalid()} />
@@ -385,7 +410,7 @@
 		</div>
 	{:else if invitationClosed && preview}
 		{#if preview.status === 'accepted' && signedOut}
-			<Button class="w-full" href={authHref('/login')}>{m.common_sign_in()}</Button>
+			<Button variant="focal" class="w-full" href={authHref('/login')}>{m.common_sign_in()}</Button>
 		{:else}
 			{@render returnHome()}
 		{/if}
@@ -399,6 +424,7 @@
 				})}
 			/>
 			<Button
+				variant="focal"
 				multiline
 				class="min-h-11 w-full py-2 md:min-h-[var(--theme-control-height)]"
 				onclick={() => void useAnotherAccount()}
@@ -441,12 +467,12 @@
 				<!-- The point of an approver is to connect the accounts they own and
 				     decide what goes out. Land them where that happens. -->
 
-				<Button class="w-full" href={resolve('settings?tab=accounts')}
+				<Button variant="focal" class="w-full" href={resolve('settings?tab=accounts')}
 					>{m.invite_connect_accounts()}</Button
 				>
 			{:else}
 				<WorkStyleChoice />
-				<Button class="w-full" href={resolve('/')}>
+				<Button variant="focal" class="w-full" href={resolve('/')}>
 					{m.invite_open_workspace()}
 				</Button>
 			{/if}

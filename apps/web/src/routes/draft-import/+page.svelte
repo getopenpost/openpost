@@ -5,7 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { Button } from '@openpost/ui/components/button';
-	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { readToolDraft, storeToolDraft } from '#lib/composer/tool-draft-storage.ts';
 	import {
@@ -94,11 +94,13 @@
 		content="noindex"
 	/></svelte:head
 >
-<div class="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center gap-4 px-4 py-12">
-	{#if failed}
-		<InlineNotice tone="error" message={m.tool_draft_transfer_failed()} />
-		<Button href="https://openpo.st/tools" variant="outline">{m.tool_draft_back_to_tools()}</Button>
-	{:else}
-		<p role="status">{m.tool_draft_opening()}</p>
-	{/if}
-</div>
+<StandaloneShell
+	title={failed ? m.tool_draft_failed_title() : m.tool_draft_opening()}
+	description={failed ? m.tool_draft_transfer_failed() : undefined}
+	loading={!failed}
+	loadingLabel={m.tool_draft_opening()}
+>
+	<Button variant="focal" class="w-full" href="https://openpo.st/tools"
+		>{m.tool_draft_back_to_tools()}</Button
+	>
+</StandaloneShell>

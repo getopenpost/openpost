@@ -159,13 +159,15 @@ function getAvailableTransitionHandle(
 		);
 	}
 	if (side === 'start') {
-		return sourceToTimelineFrames(sourceStart, speed, effectiveSourceFps, timelineFps);
+		const available = item.isReversed
+			? getAvailableSourceFrames(sourceDuration ?? 0, sourceEnd ?? sourceDuration ?? 0)
+			: sourceStart;
+		return sourceToTimelineFrames(available, speed, effectiveSourceFps, timelineFps);
 	}
-	const availableAfter = getAvailableSourceFrames(
-		sourceDuration ?? 0,
-		sourceEnd ?? sourceDuration ?? 0
-	);
-	return sourceToTimelineFrames(availableAfter, speed, effectiveSourceFps, timelineFps);
+	const available = item.isReversed
+		? sourceStart
+		: getAvailableSourceFrames(sourceDuration ?? 0, sourceEnd ?? sourceDuration ?? 0);
+	return sourceToTimelineFrames(available, speed, effectiveSourceFps, timelineFps);
 }
 
 export function canPreserveTransition(

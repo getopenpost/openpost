@@ -115,7 +115,7 @@
 		{#if group}
 			<AppSelect
 				class="h-[var(--editor-22,22px)] w-auto max-w-36 min-w-0 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
-				ariaLabel={m.video_editor_multicam_sound()}
+				ariaLabel={m.video_editor_layout_sound_from()}
 				value={group.soundId}
 				options={sounds.map((angle) => ({
 					value: angle.id,

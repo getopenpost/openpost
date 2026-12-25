@@ -99,7 +99,11 @@ const projectSchema = z.looseObject({
 		backgroundColor: shortText.optional()
 	}),
 	timeline: timelineSchema.optional(),
-	animationPresets: collection(z.looseObject({ id: requiredText })).optional()
+	animationPresets: collection(z.looseObject({ id: requiredText })).optional(),
+	definitions: z
+		.array(z.looseObject({ id: requiredText }))
+		.max(1_000)
+		.optional()
 });
 
 const mediaReferenceSchema = z.object({

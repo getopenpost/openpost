@@ -13,11 +13,17 @@ import {
 	moveItems,
 	removeItems,
 	rippleDeleteItems,
-	setItemSpeed,
 	setItemsVolume,
 	splitItemsAtFrame,
 	updateItemProperties
 } from './items';
+import {
+	setClipsSpeedAction,
+	setClipsSpeedRampAction,
+	type ClipSpeedActionResult,
+	type ClipSpeedRampActionResult,
+	type SpeedRampPointInput
+} from './speed-change';
 import { setAnimatedProperties } from './keyframes';
 import { trimItemToFrame } from './trim-playhead';
 import type { SyncLockCut } from './sync-lock-ripple';
@@ -183,18 +189,32 @@ export function duplicateClips(input: {
 		: { ok: false, code: 'rejected' };
 }
 
-/** Changes a clip's playback rate, rate-stretching linked A/V together. */
+/** Changes playback rate for one or many clips, rippling later clips by default. */
 export function setClipSpeed(input: {
-	itemId: string;
+	itemId?: string;
+	itemIds?: readonly string[];
 	rate: number;
-}): TimelineActionResult<{ changed: string[] }, TargetFailure | 'unsupported' | 'rejected'> {
-	const checked = editableTargets([input.itemId], false);
-	if (!checked.ok) return checked;
-	const item = checked.targets[0]!;
-	if (item.type !== 'video' && item.type !== 'audio') return { ok: false, code: 'unsupported' };
-	return setItemSpeed(input.itemId, input.rate)
-		? { ok: true, changed: [input.itemId] }
-		: { ok: false, code: 'rejected' };
+	ripple?: boolean;
+}): ClipSpeedActionResult {
+	const itemIds = [...(input.itemId ? [input.itemId] : []), ...(input.itemIds ?? [])];
+	return setClipsSpeedAction({ itemIds, rate: input.rate, ripple: input.ripple });
+}
+
+/** Sets or clears a speed ramp for one or many clips, rippling later clips by default. */
+export function setClipSpeedRamp(input: {
+	itemId?: string;
+	itemIds?: readonly string[];
+	points: readonly SpeedRampPointInput[];
+	easing?: import('../../project/types').NamedEasing;
+	ripple?: boolean;
+}): ClipSpeedRampActionResult {
+	const itemIds = [...(input.itemId ? [input.itemId] : []), ...(input.itemIds ?? [])];
+	return setClipsSpeedRampAction({
+		itemIds,
+		points: input.points,
+		easing: input.easing,
+		ripple: input.ripple
+	});
 }
 
 const TRANSFORM_FIELDS = ['x', 'y', 'width', 'height', 'rotation', 'opacity'] as const;

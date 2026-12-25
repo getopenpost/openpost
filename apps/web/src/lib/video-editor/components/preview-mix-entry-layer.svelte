@@ -40,6 +40,7 @@
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import { isAc3AudioCodec } from '@openpost/editor-shared/media';
 	import { createPreviewAudioOutput } from '#lib/video-editor/audio/preview-audio-output.svelte.ts';
+	import { needsTimeStretch } from '#lib/video-editor/audio/micro-speed.ts';
 	import { mixerDbToGain } from '#lib/video-editor/audio/mixer-utils.ts';
 	import {
 		mixEntryDuckGainAtTime,
@@ -94,7 +95,7 @@
 	const needsProcessing = $derived(
 		entry.reversed ||
 			(entry.playbackRateCurve?.length ?? 0) > 0 ||
-			Math.abs(entry.playbackRate - 1) > 0.0001 ||
+			needsTimeStretch(entry.playbackRate) ||
 			isAudioPitchShiftActive(entry.pitchShiftSemitones) ||
 			entry.audioEqStages.some(isAudioEqStageActive) ||
 			hasActiveAudioEffects(entry.audioEffects) ||

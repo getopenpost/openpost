@@ -46,6 +46,7 @@
 		TimelineItem,
 		TimelineItemCornerPin
 	} from '#lib/video-editor/project/types.ts';
+	import { definitionStatus } from '#lib/video-editor/definitions/status.svelte.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
 	import type { EditorShortcutId } from '@openpost/editor-shared/settings';
@@ -1120,7 +1121,8 @@
 		const canvas = compareCanvas;
 		if (!canvas || colorPreviewStore.comparisonMode !== 'split') return;
 		const stack = new CanvasStackCompositor(canvas, true, {
-			referenceSize: { width: canvasWidth, height: canvasHeight }
+			referenceSize: { width: canvasWidth, height: canvasHeight },
+			fps: editorSession.fps
 		});
 		compareCompositor = stack;
 		scheduleStackFrame();
@@ -1147,7 +1149,8 @@
 		}
 		stackCompositor?.dispose();
 		const stack = new CanvasStackCompositor(canvas, true, {
-			referenceSize: { width: canvasWidth, height: canvasHeight }
+			referenceSize: { width: canvasWidth, height: canvasHeight },
+			fps: editorSession.fps
 		});
 		stackCompositor = stack;
 		stackCompositorCanvas = canvas;
@@ -1697,6 +1700,7 @@
 		void timelineStore.pointerTracks;
 		void draftCornerPin;
 		void colorPreviewStore.effectDraft;
+		void definitionStatus.revision;
 		if (needsStackedComposition) scheduleStackFrame();
 	});
 </script>

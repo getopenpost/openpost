@@ -13,6 +13,7 @@
  */
 
 import type { TransitionDefinition, WipeDirection, SlideDirection, FlipDirection } from './types';
+import { isDefinitionReference, type DefinitionSound } from '../definitions/types';
 import { createLogger } from '@openpost/editor-shared/workspace';
 
 const log = createLogger('TransitionRegistry');
@@ -39,7 +40,9 @@ export interface TransitionRenderer {
 		progress: number,
 		direction?: WipeDirection | SlideDirection | FlipDirection,
 		canvas?: { width: number; height: number },
-		properties?: Record<string, unknown>
+		properties?: Record<string, unknown>,
+		/** Size the project is authored at, when the canvas is a scaled preview of it. */
+		reference?: { width: number; height: number }
 	): void;
 
 	/** GPU transition ID for WebGPU-accelerated rendering via TransitionPipeline */
@@ -55,7 +58,21 @@ export interface TransitionRenderer {
 interface TransitionRegistryEntry {
 	definition: TransitionDefinition;
 	renderer: TransitionRenderer;
+	/** A project's own transition may bring a sound for the cut. */
+	sound?: DefinitionSound;
 }
+
+/** Stands in for a project's transition that is missing or refused, so an export never fails. */
+const PLAIN_CUT: TransitionRenderer = {
+	renderCanvas: (context, left, right, progress) =>
+		context.drawImage(
+			progress < 0.5 ? left : right,
+			0,
+			0,
+			context.canvas.width,
+			context.canvas.height
+		)
+};
 
 /**
  * Transition Registry class.
@@ -63,6 +80,8 @@ interface TransitionRegistryEntry {
  */
 export class TransitionRegistry {
 	private entries: Map<string, TransitionRegistryEntry> = new Map();
+	/** Defined in projects. Kept apart, so built-in catalogues never list them. */
+	private readonly custom = new Map<string, TransitionRegistryEntry>();
 
 	/**
 	 * Register a transition with its definition and renderer.
@@ -74,25 +93,44 @@ export class TransitionRegistry {
 		this.entries.set(id, { definition, renderer });
 	}
 
+	registerCustom(
+		id: string,
+		definition: TransitionDefinition,
+		renderer: TransitionRenderer,
+		sound?: DefinitionSound
+	): void {
+		this.custom.set(id, { definition, renderer, sound });
+	}
+
+	removeCustom(id: string): void {
+		this.custom.delete(id);
+	}
+
+	/** The sound a project's own transition plays at its cut. */
+	getSound(id: string): DefinitionSound | undefined {
+		return this.custom.get(id)?.sound;
+	}
+
 	/**
 	 * Get just the renderer for a transition ID.
 	 */
 	getRenderer(id: string): TransitionRenderer | undefined {
-		return this.entries.get(id)?.renderer;
+		const entry = this.entries.get(id) ?? this.custom.get(id);
+		return entry?.renderer ?? (isDefinitionReference(id) ? PLAIN_CUT : undefined);
 	}
 
 	/**
 	 * Get just the definition for a transition ID.
 	 */
 	getDefinition(id: string): TransitionDefinition | undefined {
-		return this.entries.get(id)?.definition;
+		return (this.entries.get(id) ?? this.custom.get(id))?.definition;
 	}
 
 	/**
 	 * Check if a transition ID is registered.
 	 */
 	has(id: string): boolean {
-		return this.entries.has(id);
+		return this.entries.has(id) || this.custom.has(id);
 	}
 
 	/**

@@ -6,8 +6,8 @@ import { z } from 'zod';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { m } from '#lib/paraglide/messages.js';
 import { isAbortError, toUserMessage } from '#lib/errors.ts';
-import { syncMediaBySound } from '../audio/sync/sync-media';
-import type { SyncMediaInput, SyncMediaResult } from '../audio/sync/types';
+import { runSoundSync } from '../audio/sync/run-sound-sync';
+import type { SyncMediaResult } from '../audio/sync/types';
 import { editorSelection } from '../editor-selection.svelte';
 import { mediaTaskId, mediaTasks } from '../media/media-tasks.svelte';
 import { mediaPool } from '../media/pool.svelte';
@@ -100,6 +100,16 @@ function roundFallbacks(fallbacks: readonly CameraFallback[]) {
 
 let taskNumber = 0;
 
+async function listening<T>(work: () => Promise<T>): Promise<T | EditorCommandFailure> {
+	try {
+		return await work();
+	} catch (error) {
+		return isAbortError(error)
+			? commandFailure('cancelled', m.video_editor_multicam_cancelled(), { silent: true })
+			: commandFailure('failed', toUserMessage(error, m.video_editor_sync_failed()));
+	}
+}
+
 /** Long work reports in the status chip, where it can be cancelled. */
 async function asTask<T>(
 	label: string,
@@ -114,14 +124,12 @@ async function asTask<T>(
 		onCancel: () => controller.abort()
 	});
 	try {
-		return await work({
-			signal: controller.signal,
-			onProgress: (progress) => mediaTasks.update(taskId, { progress }, revision)
-		});
-	} catch (error) {
-		return isAbortError(error)
-			? commandFailure('cancelled', m.video_editor_multicam_cancelled(), { silent: true })
-			: commandFailure('failed', toUserMessage(error, m.video_editor_multicam_sound_failed()));
+		return await listening(() =>
+			work({
+				signal: controller.signal,
+				onProgress: (progress) => mediaTasks.update(taskId, { progress }, revision)
+			})
+		);
 	} finally {
 		mediaTasks.finish(taskId, revision);
 	}
@@ -202,7 +210,7 @@ const createArgs = z.strictObject({
 });
 type CreateArgs = z.infer<typeof createArgs>;
 
-type SoundSync = (input: SyncMediaInput) => Promise<SyncMediaResult>;
+type SoundSync = (mediaIds: string[]) => Promise<SyncMediaResult>;
 
 async function offsetsFor(
 	sync: SoundSync,
@@ -228,9 +236,7 @@ async function offsetsFor(
 	if (problems.length > 0) return { offsets: new Map(), unsure: [] };
 	if (mediaIds.length === 1)
 		return { offsets: new Map([[mediaIds[0]!, { seconds: 0, ppm: 0 }]]), unsure: [] };
-	const result = await asTask(m.video_editor_multicam_make(), ({ signal, onProgress }) =>
-		sync({ mediaIds, signal, onProgress })
-	);
+	const result = await listening(() => sync(mediaIds));
 	if (isFailure(result)) return result;
 	const names = (status: 'unsure' | 'unmatched') =>
 		result.sources
@@ -551,7 +557,7 @@ const autoSwitchCommand = defineEditorCommand({
 
 const setSoundCommand = defineEditorCommand({
 	id: 'multicam.setSound',
-	label: m.video_editor_multicam_sound,
+	label: m.video_editor_layout_sound_from,
 	scope: 'timeline',
 	description:
 		'Play another recording as the one continuous sound of a camera group. The picture does not change. Where it was not recording another one stands in and is listed in fallbacks.',
@@ -613,7 +619,7 @@ export const createMulticamCommands = (sync: SoundSync) => [
 	flattenCommand,
 	toggleViewCommand
 ];
-export const multicamCommands = createMulticamCommands(syncMediaBySound);
+export const multicamCommands = createMulticamCommands(runSoundSync);
 
 /** 1 to 9 cut to an angle, Shift changes the current piece. Owned by the open Cameras view. */
 export const cameraKeyCommands = Array.from(

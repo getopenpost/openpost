@@ -503,6 +503,8 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 					duration,
 					width: item.width || probe?.width || 0,
 					height: item.height || probe?.height || 0,
+					rotation: probe?.rotation,
+					recordedAt: probe?.recordedAt,
 					fps: item.frame_rate || probe?.fps || 0,
 					codec:
 						mediaKind === 'lottie'

@@ -16,10 +16,14 @@
 		buildMotionPathPoints,
 		calculateAnchorDrag,
 		calculateCropFromDrag,
+		calculateFocusPanFromDrag,
 		calculateTransformResize,
 		calculateTransformRotation,
 		CROP_EDGE_PROPERTY,
+		focusPointFromCrop,
+		hasRefitCropExcess,
 		nextCropKeyboardLocal,
+		nextFocusPanKeyboard,
 		type CanvasAnimatedValues,
 		MIN_TRANSFORM_SIZE,
 		positionKeyframeFrames,
@@ -40,7 +44,7 @@
 		type SnapTransform
 	} from '#lib/video-editor/preview/canvas-snapping.ts';
 	import type { AnimatedItemMotionContext } from '#lib/video-editor/timeline/animated-properties.ts';
-	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import PathEditorOverlay from './path-editor-overlay.svelte';
 	import MaskEditorOverlay from './mask-editor-overlay.svelte';
@@ -48,6 +52,7 @@
 
 	type CanvasTool =
 		| 'transform'
+		| 'focus'
 		| 'crop'
 		| 'anchor'
 		| 'text'
@@ -129,6 +134,8 @@
 	const anchorY = $derived(transform.anchorY ?? height / 2);
 	const rotation = $derived(transform.rotation ?? 0);
 	const canCrop = $derived(['video', 'image', 'lottie'].includes(item.type));
+	const hasRefitFocus = $derived(canCrop && hasRefitCropExcess(draftCrop ?? item.crop));
+	const focusPoint = $derived(focusPointFromCrop(draftCrop ?? item.crop));
 	const canEditText = $derived(item.type === 'text');
 	const canEditPath = $derived(item.type === 'shape' && item.shapeType === 'path');
 	const isMaskItem = $derived(item.isMask === true && canEditPath);
@@ -191,6 +198,7 @@
 
 	$effect(() => {
 		if (activeTool === 'crop' && !canCrop) activeTool = 'transform';
+		if (activeTool === 'focus' && !hasRefitFocus) activeTool = 'transform';
 		if (activeTool === 'text' && !canEditText) activeTool = 'transform';
 		if (activeTool === 'motion' && !hasMotion) activeTool = 'transform';
 		if (activeTool === 'path' && !canEditPath) activeTool = 'transform';
@@ -588,6 +596,58 @@
 
 	function cornerHandle(handle: TransformHandle): boolean {
 		return handle.length === 2;
+	}
+
+	function commitFocusPan(next: CropSettings | null): void {
+		if (next) {
+			const sourceWidth = item.sourceWidth ?? item.compositionWidth ?? Math.round(width);
+			const sourceHeight = item.sourceHeight ?? item.compositionHeight ?? Math.round(height);
+			if (
+				oncommitvalues(currentFrame, {
+					cropLeft: next.left * sourceWidth,
+					cropRight: next.right * sourceWidth,
+					cropTop: next.top * sourceHeight,
+					cropBottom: next.bottom * sourceHeight
+				})
+			) {
+				onedit();
+			}
+		}
+		draftCrop = null;
+		oncropdraft(null);
+	}
+
+	function startFocusPan(event: PointerEvent): void {
+		if (!hasRefitFocus) return;
+		const start = canvasPoint(event);
+		const startCrop = resolveCrop(item.crop);
+		attachPointerGesture(
+			event,
+			(point) => {
+				draftCrop = calculateFocusPanFromDrag({
+					startCrop,
+					startPoint: start,
+					currentPoint: point,
+					rotation,
+					cellWidth: width,
+					cellHeight: height
+				});
+				oncropdraft(draftCrop);
+			},
+			() => commitFocusPan(draftCrop),
+			() => {
+				draftCrop = null;
+				oncropdraft(null);
+			}
+		);
+	}
+
+	function focusPanKeydown(event: KeyboardEvent): void {
+		const next = nextFocusPanKeyboard(event.key, event.shiftKey, item.crop);
+		if (!next) return;
+		event.preventDefault();
+		event.stopPropagation();
+		commitFocusPan(next);
 	}
 
 	function startCrop(event: PointerEvent, edge: CropEdge): void {
@@ -1034,6 +1094,22 @@
 				>
 			{/snippet}
 		</Tip>
+		{#if hasRefitFocus}
+			<Tip label={m.video_editor_layout_focus_pan()} hint={m.video_editor_layout_focus_hint()}>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class:active={activeTool === 'focus'}
+						tabindex={activeTool === 'focus' ? 0 : -1}
+						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+						aria-label={m.video_editor_layout_focus_pan()}
+						data-canvas-tool="focus"
+						onclick={() => setTool('focus')}><ThemeIcon role="layout" class="size-4" /></button
+					>
+				{/snippet}
+			</Tip>
+		{/if}
 		{#if canCrop}
 			<Tip label={m.image_editor_crop()}>
 				{#snippet trigger(props)}
@@ -1327,7 +1403,10 @@
 					aria-label={m.video_editor_move_selected()}
 					onpointerdown={(event) => startTransform(event, 'move')}
 					onkeydown={moveKeydown}
-					ondblclick={() => canEditText && setTool('text')}
+					ondblclick={() => {
+						if (canEditText) setTool('text');
+						else if (hasRefitFocus) setTool('focus');
+					}}
 				></button>
 				{#each TRANSFORM_HANDLES as handle}
 					<button
@@ -1368,8 +1447,34 @@
 						class="z-10 size-2.5 rounded-full border border-black bg-[var(--video-editor-guide-strong)] shadow-[0_0_0_1px_white]"
 					></span>
 				</button>
+			{:else if activeTool === 'focus' && hasRefitFocus}
+				<button
+					type="button"
+					class="absolute inset-0 z-0 cursor-grab bg-transparent focus-visible:outline-2 focus-visible:outline-white active:cursor-grabbing"
+					aria-label={m.video_editor_layout_focus_pan()}
+					data-canvas-focus-pan
+					onpointerdown={startFocusPan}
+					onkeydown={focusPanKeydown}
+				>
+					<span
+						class="pointer-events-none absolute size-3.5 -translate-1/2 rounded-full border-2 border-black bg-[var(--video-editor-guide-strong)] shadow-[0_0_0_1px_white]"
+						style:left={`${focusPoint.x * 100}%`}
+						style:top={`${focusPoint.y * 100}%`}
+					></span>
+				</button>
 			{:else if activeTool === 'crop'}
-				<div class="pointer-events-none absolute inset-0 bg-black/15"></div>
+				{#if hasRefitFocus}
+					<button
+						type="button"
+						class="absolute inset-0 z-0 cursor-grab bg-black/15 focus-visible:outline-2 focus-visible:outline-white active:cursor-grabbing"
+						aria-label={m.video_editor_layout_focus_pan()}
+						data-canvas-focus-pan
+						onpointerdown={startFocusPan}
+						onkeydown={focusPanKeydown}
+					></button>
+				{:else}
+					<div class="pointer-events-none absolute inset-0 bg-black/15"></div>
+				{/if}
 				{#each ['left', 'right', 'top', 'bottom'] as edge}
 					<button
 						type="button"

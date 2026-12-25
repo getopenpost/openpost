@@ -107,6 +107,12 @@ export interface GpuProgramDefinition extends GpuEffectDefinition {
 	paperShader?: undefined;
 	/** Fragment entry function name inside `fragmentSource`. */
 	entryPoint: string;
+	/** The source brings all its own functions; the shared helpers could clash with them. */
+	standalone?: true;
+	/** The look changes over time even when the settings do not. */
+	moves?: true;
+	/** Called when the program cannot run; the effect is then left out instead of failing. */
+	onFailure?: (reason: string) => void;
 	/**
 	 * GLSL ES 3.00 fragment body: declares its own uniforms (`u_*` floats),
 	 * may use the shared helpers from EFFECT_COMMON_GLSL, and defines
@@ -130,7 +136,9 @@ export interface GpuProgramDefinition extends GpuEffectDefinition {
 		params: GpuParamValues,
 		width: number,
 		height: number,
-		time: number
+		time: number,
+		/** Share of the clip that has played, 0 to 1. */
+		progress?: number
 	) => GpuUniformValues;
 	dataTexture?: GpuDataTextureSpec;
 }

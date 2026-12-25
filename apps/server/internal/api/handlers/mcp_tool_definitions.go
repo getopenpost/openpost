@@ -59,7 +59,7 @@ func mcpListMediaTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolListMedia,
 		"title":       "List media",
-		"description": "Find existing workspace assets before uploading or attaching media. Returns media IDs, file details, processing state, usage, and deletion eligibility in newest-first order, up to limit items per response. Follow next_cursor with the cursor input while has_more is true instead of widening the limit.",
+		"description": "Find existing Workspace assets for posts before uploading or attaching media. The clips inside an open video project are in media_library, not here. Returns media IDs, file details, processing state, usage, and deletion eligibility in newest-first order, up to limit items per response. Follow next_cursor with the cursor input while has_more is true instead of widening the limit.",
 		"inputSchema": mcpAuthoringSchema[mcpListMediaInput](),
 	}, mcpOperationQuery, false, false)
 }
@@ -84,65 +84,30 @@ func mcpProviderReadinessTool() mcpOperationDefinition {
 }
 
 func mcpCreatePublicationTool() mcpOperationDefinition {
-	mediaSchema := map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"media_id":               map[string]any{"type": "string", "description": "Media attachment ID returned by list_media, upload_media_from_url, or upload_media_base64."},
-			"role":                   map[string]any{"type": "string", "description": "Media role such as attachment, cover, or thumbnail."},
-			"alt_text":               map[string]any{"type": "string", "description": "Alt text override."},
-			"thumbnail_timestamp_ms": map[string]any{"type": "integer", "description": "Video thumbnail timestamp in milliseconds."},
-		},
-		"required":             []string{"media_id"},
-		"additionalProperties": false,
-	}
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolCreatePub,
 		"title":       "Create post",
-		"description": "Create a format-first post draft when one source needs provider-specific outputs, such as a YouTube title and TikTok caption. Returns the post ID, profile, state, schedule, and variant count. The optional scheduled_at value only stores a desired time and never enqueues the post; call schedule_post after create_post to validate and enqueue, or publish_post_now to queue immediately.",
+		"description": "Create a post draft with optional destination variants. scheduled_at only saves a desired time; call schedule_post or publish_post_now to enqueue. To turn a Scratchpad idea into a post, run create_scratchpad_draft instead.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"workspace_id":    map[string]any{"type": "string", "description": "Workspace ID returned by list_workspaces."},
+				"workspace_id":    map[string]any{"type": "string", "description": "Workspace ID."},
 				"idempotency_key": mcpIdempotencyKeySchema(),
 				"detail":          mcpDetailSchema(),
 				"content_profile": map[string]any{
-					"type":        "string",
-					"description": "OpenPost content profile: short_text, thread, link_share, image_post, carousel, story, short_video, or long_video.",
-					"enum":        []string{"short_text", "thread", "link_share", "image_post", "carousel", "story", "short_video", "long_video"},
+					"type": "string",
+					"enum": []string{"short_text", "thread", "link_share", "image_post", "carousel", "story", "short_video", "long_video"},
 				},
-				"title":       map[string]any{"type": "string", "description": "Internal post title."},
-				"source_text": map[string]any{"type": "string", "description": "Canonical source text. Compute from description, caption, or title; do not expose this term to users."},
-				"segments":    map[string]any{"type": "array", "items": mcpAuthoringSchema[PublicationSegmentInput](), "description": "Ordered authored thread segments, including settings.mentions with UTF-8 byte ranges."},
-				"source_url":  map[string]any{"type": "string", "description": "Optional source URL for link shares."},
-				"scheduled_at": map[string]any{
-					"type":        "string",
-					"format":      "date-time",
-					"description": "Optional desired schedule time. Call schedule_post after create_post to validate and enqueue.",
-				},
-				"random_delay_minutes": map[string]any{
-					"type": "integer", "minimum": 0, "maximum": 60,
-					"description": "Optional random schedule delay in minutes (±N). Omit to inherit the Workspace setting when scheduled.",
-				},
-				"social_account_ids": map[string]any{
-					"type":        "array",
-					"description": "Destination account IDs returned by list_accounts. Used to create default variants when variants is omitted.",
-					"items":       map[string]any{"type": "string"},
-				},
-				"media_ids": map[string]any{
-					"type":        "array",
-					"description": "Optional simple media attachment IDs. Prefer media when role, alt text, or thumbnail timestamp matters.",
-					"items":       map[string]any{"type": "string"},
-				},
-				"media": map[string]any{
-					"type":        "array",
-					"description": "Default ordered media used by variants that do not provide their own media.",
-					"items":       mediaSchema,
-				},
-				"variants": map[string]any{
-					"type":        "array",
-					"description": "Explicit account/provider outputs. Use fields by output role: body/caption as body, YouTube title as title, YouTube description as description, provider settings such as privacy.",
-					"items":       mcpPublicationRenditionSchema(),
-				},
+				"title":                map[string]any{"type": "string", "description": "Internal post title."},
+				"source_text":          map[string]any{"type": "string", "description": "Main post copy."},
+				"segments":             map[string]any{"type": "array", "items": mcpPublicationSegmentSchema(), "description": "Ordered thread segments (settings.mentions from lookup_mentions, settings.poll)."},
+				"source_url":           map[string]any{"type": "string", "description": "Source URL for link shares."},
+				"scheduled_at":         map[string]any{"type": "string", "format": "date-time", "description": "Desired schedule time (not enqueued until schedule_post)."},
+				"random_delay_minutes": map[string]any{"type": "integer", "minimum": 0, "maximum": 60, "description": "Optional random delay in minutes (+/-N)."},
+				"social_account_ids":   map[string]any{"type": "array", "description": "Account IDs for default variants when variants is omitted.", "items": map[string]any{"type": "string"}},
+				"media_ids":            map[string]any{"type": "array", "description": "Simple media attachment IDs.", "items": map[string]any{"type": "string"}},
+				"media":                map[string]any{"type": "array", "description": "Ordered default media attachments.", "items": mcpPublicationMediaSchema()},
+				"variants":             map[string]any{"type": "array", "description": "Destination-specific outputs (body, title, description, settings, media).", "items": mcpPublicationRenditionSchema()},
 			},
 			"required":             []string{"workspace_id", "content_profile", "source_text"},
 			"additionalProperties": false,
@@ -154,24 +119,24 @@ func mcpListPublicationsTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolListPubs,
 		"title":       "List posts",
-		"description": "Find format-first posts before reading, editing, validating, or scheduling one. While has_more is true, keep all filters unchanged. Calendar ranges and calendar_order list dated posts earliest first and use next_offset as offset. Other lists show newest posts first and use next_cursor as cursor. Failed destinations are summarized per post as failed_variant_count with curated error fields; call get_post for full delivery detail and retry_failed_variants to retry safely retryable failures.",
+		"description": "List posts in a workspace. Use calendar_order or calendar_from/calendar_before (paged with offset/next_offset) for schedules, or cursor/next_cursor for newest first. Failed items summarize errors; call get_post for detail.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"workspace_id":    map[string]any{"type": "string", "description": "Workspace ID returned by list_workspaces."},
-				"search":          map[string]any{"type": "string", "description": "Search for words in a post title or source text."},
-				"status":          map[string]any{"type": "string", "enum": []string{"draft", "ready", "scheduled", "publishing", "published", "failed"}, "description": "Optional post status filter."},
-				"content_profile": map[string]any{"type": "string", "enum": []string{"short_text", "thread", "link_share", "image_post", "carousel", "story", "short_video", "long_video"}, "description": "Optional content profile filter."},
-				"platform":        map[string]any{"type": "string", "description": "Optional destination platform filter, such as x, linkedin, or youtube."},
-				"calendar_order":  map[string]any{"type": "boolean", "description": "List dated posts earliest first, even without calendar bounds."},
-				"created_from":    map[string]any{"type": "string", "format": "date-time", "description": "Created at or after this time. Cannot be combined with calendar filters."},
-				"created_before":  map[string]any{"type": "string", "format": "date-time", "description": "Created before this time. Cannot be combined with calendar filters."},
-				"offset":          map[string]any{"type": "integer", "minimum": 0, "description": "Use next_offset for calendar pages only."},
-				"calendar_from":   map[string]any{"type": "string", "format": "date-time", "description": "Include occurrences at or after this time. Requires calendar_before."},
-				"calendar_before": map[string]any{"type": "string", "format": "date-time", "description": "Include occurrences before this time. Requires calendar_from."},
-				"activity_bucket": map[string]any{"type": "string", "enum": []string{"scheduled", "published", "failed", "draft"}, "description": "Optional calendar-compatible activity bucket."},
-				"limit":           map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum posts to return. Defaults to 20."},
-				"cursor":          map[string]any{"type": "string", "description": "Opaque cursor from a previous response's next_cursor. Repeat all other filters unchanged while paging."},
+				"workspace_id":    map[string]any{"type": "string"},
+				"search":          map[string]any{"type": "string", "description": "Match title or text."},
+				"status":          map[string]any{"type": "string", "enum": []string{"draft", "ready", "scheduled", "publishing", "published", "failed"}},
+				"content_profile": map[string]any{"type": "string", "enum": []string{"short_text", "thread", "link_share", "image_post", "carousel", "story", "short_video", "long_video"}},
+				"platform":        map[string]any{"type": "string", "description": "Destination platform, such as x or youtube."},
+				"calendar_order":  map[string]any{"type": "boolean", "description": "Earliest dated posts first (uses offset)."},
+				"created_from":    map[string]any{"type": "string", "format": "date-time"},
+				"created_before":  map[string]any{"type": "string", "format": "date-time"},
+				"offset":          map[string]any{"type": "integer", "minimum": 0, "description": "Calendar pagination offset."},
+				"calendar_from":   map[string]any{"type": "string", "format": "date-time", "description": "Requires calendar_before."},
+				"calendar_before": map[string]any{"type": "string", "format": "date-time", "description": "Requires calendar_from."},
+				"activity_bucket": map[string]any{"type": "string", "enum": []string{"scheduled", "published", "failed", "draft"}},
+				"limit":           map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "description": "Defaults to 20."},
+				"cursor":          map[string]any{"type": "string", "description": "Pass next_cursor unchanged while paging."},
 			},
 			"required":             []string{"workspace_id"},
 			"additionalProperties": false,
@@ -182,11 +147,11 @@ func mcpListPublicationsTool() mcpOperationDefinition {
 func mcpGetPublicationTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name": mcpToolGetPub, "title": "Get post",
-		"description": "Read one format-first post when its full source and destination state is needed. Returns the post, ordered media, variants, and delivery fields.",
+		"description": "Read one post with its revision, ordered media, variants, and delivery state.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"post_id": map[string]any{"type": "string", "description": "Post ID returned by create_post or list_posts."},
+				"post_id": map[string]any{"type": "string"},
 				"detail":  mcpDetailSchema(),
 			},
 			"required": []string{"post_id"}, "additionalProperties": false,
@@ -197,43 +162,26 @@ func mcpGetPublicationTool() mcpOperationDefinition {
 func mcpUpdatePublicationTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name": mcpToolUpdatePub, "title": "Update post",
-		"description": "Edit a post's source fields or proposed schedule while preserving omitted values. Returns the updated post and does not enqueue it for publishing.",
+		"description": "Edit a post's source fields or proposed schedule while preserving omitted fields. Does not enqueue publishing.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"segments":        map[string]any{"type": "array", "items": mcpAuthoringSchema[PublicationSegmentInput]()},
-				"post_id":         map[string]any{"type": "string", "description": "Post ID returned by create_post or list_posts."},
-				"idempotency_key": mcpIdempotencyKeySchema(),
-				"detail":          mcpDetailSchema(),
-				"expected_revision": map[string]any{
-					"type":        "integer",
-					"minimum":     1,
-					"description": "Revision returned by get_post. Reload the post after a conflict before retrying.",
-				},
-				"title": map[string]any{"type": "string", "description": "Optional replacement internal title used to identify the post."},
-				"content_profile": map[string]any{
-					"type": "string", "description": "Optional replacement OpenPost content profile.",
-					"enum": []string{"short_text", "thread", "link_share", "image_post", "carousel", "story", "short_video", "long_video"},
-				},
-				"source_text": map[string]any{"type": "string", "description": "Optional replacement canonical source copy used to derive destination outputs."},
-				"source_url":  map[string]any{"type": "string", "format": "uri", "description": "Optional replacement absolute source URL, such as https://example.com/launch."},
-				"goal":        map[string]any{"type": "string", "description": "Optional replacement publishing goal used as planning context."},
-				"audience":    map[string]any{"type": "string", "description": "Optional replacement audience description used as planning context."},
-				"scheduled_at": map[string]any{
-					"type": "string", "format": "date-time", "description": "Optional replacement future schedule as an RFC3339 timestamp, such as 2026-08-01T09:30:00Z.",
-				},
-				"clear_schedule": map[string]any{
-					"type":        "boolean",
-					"description": "Clear the saved schedule and cancel its pending post job. Do not combine with scheduled_at.",
-				},
-				"random_delay_minutes": map[string]any{
-					"type": "integer", "minimum": 0, "maximum": 60,
-					"description": "Optional replacement random schedule delay in minutes (±N).",
-				},
-				"inherit_random_delay": map[string]any{
-					"type": "boolean", "description": "Use the current Workspace random-delay setting when this Post is scheduled.",
-				},
-				"metadata": map[string]any{"type": "object", "description": "Optional replacement application metadata, e.g. {\"campaign\":\"spring-launch\"}.", "additionalProperties": true},
+				"post_id":              map[string]any{"type": "string"},
+				"expected_revision":    map[string]any{"type": "integer", "minimum": 1, "description": "Revision from get_post."},
+				"idempotency_key":      mcpIdempotencyKeySchema(),
+				"detail":               mcpDetailSchema(),
+				"title":                map[string]any{"type": "string"},
+				"content_profile":      map[string]any{"type": "string", "enum": []string{"short_text", "thread", "link_share", "image_post", "carousel", "story", "short_video", "long_video"}},
+				"source_text":          map[string]any{"type": "string"},
+				"segments":             map[string]any{"type": "array", "items": mcpPublicationSegmentSchema(), "description": "Replacement ordered thread segments."},
+				"source_url":           map[string]any{"type": "string", "format": "uri"},
+				"goal":                 map[string]any{"type": "string"},
+				"audience":             map[string]any{"type": "string"},
+				"scheduled_at":         map[string]any{"type": "string", "format": "date-time"},
+				"clear_schedule":       map[string]any{"type": "boolean", "description": "Clear saved schedule and cancel pending job."},
+				"random_delay_minutes": map[string]any{"type": "integer", "minimum": 0, "maximum": 60},
+				"inherit_random_delay": map[string]any{"type": "boolean"},
+				"metadata":             map[string]any{"type": "object", "additionalProperties": true},
 			},
 			"required": []string{"post_id", "expected_revision"}, "additionalProperties": false,
 		},
@@ -243,23 +191,15 @@ func mcpUpdatePublicationTool() mcpOperationDefinition {
 func mcpSetPublicationRenditionsTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name": mcpToolPubRenditions, "title": "Set post variants",
-		"description": "Replace every destination output after post accounts, provider fields, media roles, or captions change. Returns the post with its complete replacement variant set.",
+		"description": "Replace all destination variants on a post.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"post_id":         map[string]any{"type": "string", "description": "Post ID returned by create_post or list_posts."},
-				"idempotency_key": mcpIdempotencyKeySchema(),
-				"detail":          mcpDetailSchema(),
-				"expected_revision": map[string]any{
-					"type":        "integer",
-					"minimum":     1,
-					"description": "Revision returned by get_post. Reload the post after a conflict before retrying.",
-				},
-				"variants": map[string]any{
-					"type": "array", "minItems": 1,
-					"description": "Complete replacement list of destination-specific post outputs.",
-					"items":       mcpPublicationRenditionSchema(),
-				},
+				"post_id":           map[string]any{"type": "string"},
+				"expected_revision": map[string]any{"type": "integer", "minimum": 1, "description": "Revision from get_post."},
+				"idempotency_key":   mcpIdempotencyKeySchema(),
+				"detail":            mcpDetailSchema(),
+				"variants":          map[string]any{"type": "array", "minItems": 1, "items": mcpPublicationRenditionSchema()},
 			},
 			"required": []string{"post_id", "expected_revision", "variants"}, "additionalProperties": false,
 		},
@@ -294,18 +234,56 @@ func mcpReplyToRenditionTool() mcpOperationDefinition {
 func mcpPublicationMediaSchema() map[string]any {
 	return map[string]any{
 		"type": "object", "properties": map[string]any{
-			"media_id": map[string]any{"type": "string", "description": "Media attachment ID returned by list_media, upload_media_from_url, or upload_media_base64."},
-			"role": map[string]any{
-				"type": "string", "enum": []string{"attachment", "cover", "thumbnail"},
-				"description": "Media purpose within the provider output.",
-			},
-			"alt_text":               map[string]any{"type": "string", "description": "Optional accessible text override for this use of the media."},
-			"thumbnail_timestamp_ms": map[string]any{"type": "integer", "minimum": 0, "description": "Optional video thumbnail position in milliseconds from the start."},
+			"media_id":               map[string]any{"type": "string"},
+			"role":                   map[string]any{"type": "string", "enum": []string{"attachment", "cover", "thumbnail"}},
+			"alt_text":               map[string]any{"type": "string"},
+			"thumbnail_timestamp_ms": map[string]any{"type": "integer", "minimum": 0},
 		}, "required": []string{"media_id"}, "additionalProperties": false,
 	}
 }
 
-func mcpPublicationRenditionSchema() map[string]any { return mcpAuthoringSchema[RenditionInput]() }
+// mcpPublicationSegmentSchema keeps thread segment authoring compact; the
+// server still validates every nested mention, poll, and media field strictly.
+func mcpPublicationSegmentSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"id":          map[string]any{"type": "string"},
+			"body":        map[string]any{"type": "string"},
+			"title":       map[string]any{"type": "string"},
+			"description": map[string]any{"type": "string"},
+			"url":         map[string]any{"type": "string"},
+			"media":       map[string]any{"type": "array", "items": mcpPublicationMediaSchema()},
+			"settings":    map[string]any{"type": "object", "additionalProperties": true, "description": "mentions (from lookup_mentions) or poll."},
+		},
+		"additionalProperties": false,
+	}
+}
+
+// mcpPublicationRenditionSchema keeps variant authoring concise; check
+// resolve_publishing_capabilities for provider-specific settings and formats.
+func mcpPublicationRenditionSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"id":                map[string]any{"type": "string"},
+			"social_account_id": map[string]any{"type": "string"},
+			"target_key":        map[string]any{"type": "string"},
+			"profile":           map[string]any{"type": "string"},
+			"output_profile":    map[string]any{"type": "string", "description": "Format from resolve_publishing_capabilities."},
+			"format_locked":     map[string]any{"type": "boolean"},
+			"schedule_override": map[string]any{"type": "string", "format": "date-time"},
+			"body":              map[string]any{"type": "string"},
+			"title":             map[string]any{"type": "string"},
+			"description":       map[string]any{"type": "string"},
+			"settings":          map[string]any{"type": "object", "additionalProperties": true, "description": "Provider settings from resolve_publishing_capabilities."},
+			"media":             map[string]any{"type": "array", "items": mcpPublicationMediaSchema()},
+			"segments":          map[string]any{"type": "array", "items": map[string]any{"type": "object", "additionalProperties": true}},
+		},
+		"required":             []string{"social_account_id"},
+		"additionalProperties": false,
+	}
+}
 
 func mcpValidatePublicationTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
@@ -379,7 +357,7 @@ func mcpPublishPublicationNowTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolPublishPubNow,
 		"title":       "Publish post now",
-		"description": "Validate and queue a post when it should publish as soon as a worker is available. Returns the queued post state and durable publishing job ID. This action is irreversible once a worker picks it up; repeat the call with confirm=true to proceed.",
+		"description": "Validate and queue a post when it should publish as soon as a worker is available. Returns the queued post state and durable publishing job ID. This action is irreversible once a worker picks it up; repeat the call with confirm=true to proceed. For a post that failed, run retry_failed_variants instead.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -825,6 +803,7 @@ func mcpToolDescriptor(tool map[string]any, safety mcpToolSafety) map[string]any
 	securitySchemes := []map[string]any{mcpOAuthSecurityScheme(safety.ReadOnly)}
 	toolName, _ := tool["name"].(string)
 	if inputSchema, ok := tool["inputSchema"].(map[string]any); ok {
+		mcpAllowOptionalWorkspaceID(inputSchema)
 		mcpPrepareInputSchema(inputSchema)
 	}
 	tool["securitySchemes"] = securitySchemes
@@ -839,11 +818,11 @@ func mcpToolDescriptor(tool map[string]any, safety mcpToolSafety) map[string]any
 	}
 	status := mcpToolInvocationStatus(toolName)
 	meta := map[string]any{
-		"securitySchemes":                securitySchemes,
 		"openai/toolInvocation/invoking": status.Invoking,
 		"openai/toolInvocation/invoked":  status.Invoked,
 	}
 	if mcpToolUsesAppWidget(toolName) {
+		meta["securitySchemes"] = securitySchemes
 		resourceURI := mcpAppWidgetURI
 		if toolName == mcpToolRenderUpload {
 			resourceURI = mcpUploadWidgetURI
@@ -931,8 +910,15 @@ func mcpToolInvocationStatus(toolName string) mcpToolStatus {
 
 //nolint:gocyclo // Tool cases are a flat schema catalog, not nested control flow.
 func mcpToolOutputSchema(toolName string) map[string]any {
-	if strings.HasPrefix(toolName, "editor_") || strings.HasPrefix(toolName, "library_") || strings.HasPrefix(toolName, "style_") || strings.HasPrefix(toolName, "preferences_") || toolName == "timeline_inspect" || toolName == "item_inspect" || toolName == "transcript_inspect" || strings.HasPrefix(toolName, "project_") || toolName == "image_inspect" || toolName == "media_library" || toolName == "media_analyze" || toolName == "media_analysis_status" || toolName == "media_analysis_cancel" || toolName == "media_search" || toolName == "media_inspect" || toolName == "media_frame" || toolName == "media_storyboard" || toolName == "audio_analyze" || toolName == "media_parts" || strings.HasPrefix(toolName, "scene_") || toolName == "preview_render" || toolName == "preview_storyboard" || toolName == "preview_audio" || toolName == "video_edit" || toolName == "image_edit" || toolName == "export_preflight" || toolName == "export_start" || toolName == "export_status" || toolName == "export_cancel" {
+	if strings.HasPrefix(toolName, "editor_") || strings.HasPrefix(toolName, "library_") || strings.HasPrefix(toolName, "style_") || strings.HasPrefix(toolName, "preferences_") || toolName == "timeline_inspect" || toolName == "item_inspect" || toolName == "transcript_inspect" || strings.HasPrefix(toolName, "project_") || toolName == "image_inspect" || toolName == "media_library" || toolName == "media_analysis" || toolName == "media_analyze" || toolName == "media_analysis_status" || toolName == "media_analysis_cancel" || toolName == "media_search" || toolName == "media_inspect" || toolName == "media_frame" || toolName == "media_storyboard" || toolName == "audio_analyze" || toolName == "media_parts" || strings.HasPrefix(toolName, "scene_") || toolName == "preview_render" || toolName == "preview_storyboard" || toolName == "preview_audio" || toolName == "video_edit" || toolName == "image_edit" || toolName == "export_preflight" || toolName == "export_start" || toolName == "export_status" || toolName == "export_cancel" {
 		return mcpOpenObjectSchema()
+	}
+	if toolName == mcpToolSearch {
+		return mcpStructuredOutputSchema(map[string]any{
+			"operations": mcpArraySchema(mcpOpenObjectSchema()),
+			"groups":     mcpArraySchema(mcpOpenObjectSchema()),
+			"note":       map[string]any{"type": "string"},
+		}, "operations")
 	}
 	if toolName == mcpToolListPubs {
 		return mcpStructuredOutputSchema(map[string]any{
@@ -1090,8 +1076,6 @@ func mcpToolOutputSchema(toolName string) map[string]any {
 
 func mcpArrayOutputKey(toolName string) (string, bool) {
 	switch toolName {
-	case mcpToolSearch:
-		return "operations", true
 	case mcpToolWorkspaces:
 		return "workspaces", true
 	case mcpToolProviders, mcpToolReadiness:

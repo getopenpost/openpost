@@ -33,6 +33,9 @@
 		getGpuEffect,
 		getGpuEffectDefaultParams
 	} from '#lib/video-editor/effects/gpu/registry.ts';
+	import { definitionByReference } from '#lib/video-editor/definitions/project.ts';
+	import { isDefinitionReference } from '#lib/video-editor/definitions/types.ts';
+	import DefinitionNotice from './definitions/definition-notice.svelte';
 	import { effectCatalog } from '#lib/video-editor/effects/catalog.ts';
 	import { gpuEffectLabel } from '#lib/video-editor/effects/gpu/i18n.ts';
 	import ColorScopes from './color-scopes.svelte';
@@ -571,7 +574,9 @@
 
 	function effectLabel(effect: ItemEffect): string {
 		const definition = getGpuEffect(effect.effectId);
-		return definition ? gpuEffectLabel(definition) : effect.effectId;
+		return definition
+			? gpuEffectLabel(definition)
+			: (definitionByReference(effect.effectId)?.name ?? effect.effectId);
 	}
 
 	function moveStackEffect(effectId: string, direction: -1 | 1): void {
@@ -929,6 +934,9 @@
 								{@const resolvedEffect = resolvedGpuEffect(effect)}
 								{@const recovery = gpuRecovery(resolvedEffect)}
 								{@const recoveryId = `${panelId}-gpu-recovery-${effect.id}`}
+								{#if isDefinitionReference(effect.effectId)}
+									<DefinitionNotice reference={effect.effectId} {onedit} />
+								{/if}
 								{#if getSpatialPointEffectConfig(effect.effectId)}
 									<button
 										type="button"
@@ -971,8 +979,9 @@
 												class="flex size-[22px] shrink-0 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)]"
 												aria-label={m.video_editor_effects_lut_reset()}
 												onclick={() => resetLut(effect)}
-												><ThemeIcon role="undo" class="size-3" /></button
 											>
+												<ThemeIcon role="undo" class="size-3" />
+											</button>
 										{/if}
 									</div>
 									{#if lutStatusEffectId === effect.id && lutStatus}

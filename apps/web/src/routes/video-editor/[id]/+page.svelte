@@ -33,11 +33,15 @@
 	import { cutCommands } from '#lib/video-editor/commands/cut-commands.ts';
 	import { multicamCommands } from '#lib/video-editor/commands/multicam-commands.ts';
 	import { assemblyCommands } from '#lib/video-editor/commands/assembly-commands.ts';
+	import { layoutCommands } from '#lib/video-editor/commands/layout-commands.ts';
 	import { speechCommands } from '#lib/video-editor/commands/speech-commands.ts';
+	import { syncCommands } from '#lib/video-editor/commands/sync-commands.ts';
 	import { inspectorCommands } from '#lib/video-editor/commands/inspector-commands.ts';
 	import { keyframeCommands } from '#lib/video-editor/commands/keyframe-commands.ts';
+	import { definitionCommands } from '#lib/video-editor/commands/definition-commands.ts';
 	import { lookCommands } from '#lib/video-editor/commands/look-commands.ts';
 	import { projectCommands } from '#lib/video-editor/commands/project-commands.ts';
+	import { createTemplateCommand } from '#lib/video-editor/commands/template-create-command.ts';
 	import { createShellCommands } from '#lib/video-editor/commands/shell-commands.ts';
 	import { EditorShell, setEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 	import { provideEditorBrandKit } from '#lib/video-editor/shell/editor-brand-kit.svelte.ts';
@@ -196,11 +200,15 @@
 				...cutCommands,
 				...assemblyCommands,
 				...multicamCommands,
+				...layoutCommands,
 				...speechCommands,
+				...syncCommands,
 				...inspectorCommands,
 				...keyframeCommands,
 				...projectCommands,
 				...lookCommands,
+				...definitionCommands,
+				createTemplateCommand,
 				...quickTrimCommands
 			])
 		);

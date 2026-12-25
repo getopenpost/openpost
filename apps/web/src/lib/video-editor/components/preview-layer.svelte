@@ -1599,6 +1599,23 @@
 		let lastRenderW = 0;
 		let lastRenderH = 0;
 		let lastDrawnFrame = -1;
+		let vfcPresentedFrames = -1;
+
+		const sourceTokenFor = (source: CanvasImageSource): string | undefined => {
+			if (source instanceof HTMLImageElement) {
+				return source.currentSrc ? `img:${source.currentSrc}` : undefined;
+			}
+			if (source instanceof HTMLVideoElement) {
+				if (source.seeking || source.readyState < 2) return undefined;
+				if (!editorSession.isPlaying) {
+					return `vid:${source.currentSrc}:${settledVideoRevision}:${source.currentTime}`;
+				}
+				if (vfcPresentedFrames >= 0) {
+					return `vid:${source.currentSrc}:${settledVideoRevision}:vfc:${vfcPresentedFrames}`;
+				}
+			}
+			return undefined;
+		};
 
 		const draw = (force = false) => {
 			gpu = liveSharedGpuCompositor(gpu);
@@ -1640,12 +1657,12 @@
 				!force &&
 				source === lastSource &&
 				renderWidth === lastRenderW &&
-				renderHeight === lastRenderH &&
-				!timeVarying
+				renderHeight === lastRenderH
 			) {
+				const sameFrame = frame === lastDrawnFrame;
 				if (source instanceof HTMLVideoElement) {
-					if (source.currentTime === lastVideoTime) return;
-				} else if (frame === lastDrawnFrame) {
+					if (source.currentTime === lastVideoTime && (!timeVarying || sameFrame)) return;
+				} else if (sameFrame) {
 					return;
 				}
 			}
@@ -1653,7 +1670,8 @@
 				time: frame / editorSession.fps,
 				progress: clipProgress(item, frame),
 				blendMode,
-				referenceSize: sourceReferenceSize(width, height)
+				referenceSize: sourceReferenceSize(width, height),
+				sourceToken: sourceTokenFor(source)
 			});
 			if (rendered) {
 				if (canvas.width !== renderWidth) canvas.width = renderWidth;
@@ -1690,15 +1708,20 @@
 		const videoWithVfc =
 			itemType === 'video' && video && 'requestVideoFrameCallback' in video
 				? (video as HTMLVideoElement & {
-						requestVideoFrameCallback: (cb: () => void) => number;
+						requestVideoFrameCallback: (
+							cb: (now: DOMHighResTimeStamp, metadata: { presentedFrames?: number }) => void
+						) => number;
 						cancelVideoFrameCallback: (id: number) => void;
 					})
 				: null;
 
 		const pumpVideoFrames = () => {
 			if (!videoWithVfc) return;
-			vfcHandle = videoWithVfc.requestVideoFrameCallback(() => {
+			vfcHandle = videoWithVfc.requestVideoFrameCallback((_now, metadata) => {
 				vfcHandle = null;
+				if (typeof metadata?.presentedFrames === 'number') {
+					vfcPresentedFrames = metadata.presentedFrames;
+				}
 				draw(true);
 				if (editorSession.isPlaying) pumpVideoFrames();
 			});

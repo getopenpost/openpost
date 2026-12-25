@@ -43,6 +43,12 @@ export interface GpuRenderOptions {
 	backdrop?: TexImageSource | null;
 	/** Layer opacity used as dissolve coverage; ignored by other modes. */
 	dissolveAlpha?: number;
+	/**
+	 * Optional caller-owned identity for the current source pixels. When consecutive
+	 * renders pass the same `source` object and matching `sourceToken`, the compositor
+	 * reuses `sourceTexture` without re-uploading it via `texImage2D`.
+	 */
+	sourceToken?: string | number;
 }
 
 interface ProgramBundle {
@@ -402,6 +408,8 @@ export class GpuCompositor implements EditorColorCompositor {
 	private colorBatchUnavailable = false;
 	private readonly colorBatchUniforms = new ColorBatchUniforms();
 	private sourceTexture: WebGLTexture | null = null;
+	private lastUploadedSource: TexImageSource | null = null;
+	private lastUploadedSourceToken: string | number | null = null;
 	private backdropTexture: WebGLTexture | null = null;
 	private pingTextures: [WebGLTexture | null, WebGLTexture | null] = [null, null];
 	private framebuffers: [WebGLFramebuffer | null, WebGLFramebuffer | null] = [null, null];
@@ -428,6 +436,8 @@ export class GpuCompositor implements EditorColorCompositor {
 			this.pingSize = [0, 0];
 			this.dataTextures.length = 0;
 			this.dataTextureBytes = 0;
+			this.lastUploadedSource = null;
+			this.lastUploadedSourceToken = null;
 		};
 		this.contextLostListener = listener;
 		canvas.addEventListener('webglcontextlost', listener);
@@ -827,7 +837,20 @@ export class GpuCompositor implements EditorColorCompositor {
 		}
 
 		try {
-			this.uploadTexture(this.sourceTexture, source);
+			const canReuseSource =
+				options.sourceToken !== undefined &&
+				this.lastUploadedSource === source &&
+				this.lastUploadedSourceToken === options.sourceToken;
+			if (!canReuseSource) {
+				this.uploadTexture(this.sourceTexture, source);
+				if (options.sourceToken !== undefined) {
+					this.lastUploadedSource = source;
+					this.lastUploadedSourceToken = options.sourceToken;
+				} else {
+					this.lastUploadedSource = null;
+					this.lastUploadedSourceToken = null;
+				}
+			}
 			if (options.backdrop) {
 				this.uploadTexture(this.backdropTexture, options.backdrop);
 			}
@@ -1222,6 +1245,8 @@ export class GpuCompositor implements EditorColorCompositor {
 			if (this.canvas.height !== height) this.canvas.height = height;
 			const bundle = this.getBokehTransitionProgram();
 			if (leftSource) {
+				this.lastUploadedSource = null;
+				this.lastUploadedSourceToken = null;
 				gl.activeTexture(gl.TEXTURE0);
 				this.uploadTexture(this.sourceTexture, leftSource);
 			}
@@ -1309,6 +1334,8 @@ export class GpuCompositor implements EditorColorCompositor {
 		}
 		this.dataTextures.length = 0;
 		this.dataTextureBytes = 0;
+		this.lastUploadedSource = null;
+		this.lastUploadedSourceToken = null;
 		this.pingTextures = [null, null];
 		this.framebuffers = [null, null];
 		this.programs.clear();

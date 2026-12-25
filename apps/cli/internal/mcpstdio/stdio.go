@@ -39,16 +39,37 @@ type Proxy struct {
 }
 
 func NewProxyWithVersion(instance, token, version string) *Proxy {
+	return NewProxyWithTools(instance, token, version, "")
+}
+
+func NewProxyWithTools(instance, token, version, tools string) *Proxy {
 	version = strings.TrimSpace(version)
 	if version == "" {
 		version = defaultVersion
 	}
+	endpoint := strings.TrimRight(instance, "/") + "/mcp"
+	if cleaned := cleanToolsFlag(tools); cleaned != "" {
+		endpoint += "?tools=" + cleaned
+	}
 	return &Proxy{
-		Endpoint:  strings.TrimRight(instance, "/") + "/mcp",
+		Endpoint:  endpoint,
 		Token:     token,
 		HTTP:      &http.Client{Timeout: 60 * time.Second},
 		UserAgent: "openpost-mcp/" + version,
 	}
+}
+
+func cleanToolsFlag(raw string) string {
+	parts := strings.Split(raw, ",")
+	cleaned := make([]string, 0, len(parts))
+	for _, part := range parts {
+		item := strings.ToLower(strings.TrimSpace(part))
+		if item == "" {
+			continue
+		}
+		cleaned = append(cleaned, url.QueryEscape(item))
+	}
+	return strings.Join(cleaned, ",")
 }
 
 func (p *Proxy) Serve(ctx context.Context, in io.Reader, out io.Writer) error {

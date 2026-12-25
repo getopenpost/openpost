@@ -237,7 +237,8 @@ func editorReferenceEntries(kind string) []map[string]any {
 	for _, guide := range editorReferenceGuides(kind) {
 		entries = append(entries, mergeReferenceKind("guide", guide))
 	}
-	names := append([]string{"editor_sessions"}, editorAgentOperationNames(kind)...)
+	// What an outside agent can also do: work across projects and wait for the relay.
+	names := append([]string{"editor_sessions", "project_list", "project_create", "project_open", "editor_history_inspect", "editor_history_redo", "editor_work_status", "editor_work_cancel"}, editorAssistantOperations(kind)...)
 	for _, name := range names {
 		definition, ok := mcpOperationByName(name)
 		if !ok {

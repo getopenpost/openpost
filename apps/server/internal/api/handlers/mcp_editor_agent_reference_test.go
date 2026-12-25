@@ -106,8 +106,15 @@ func TestVideoEditTakesFiftyCommandOrActionSteps(t *testing.T) {
 	}
 	for _, name := range []string{"project_list", "project_create", "project_open"} {
 		for _, kind := range []string{"video", "image"} {
-			if !editorAgentKindCompatible(name, kind) || !editorAssistantAllowedOperation(kind, name) {
+			if !editorAgentKindCompatible(name, kind) {
 				t.Fatalf("%s must work in the %s editor", name, kind)
+			}
+			if !slices.ContainsFunc(editorReferenceEntries(kind), func(entry map[string]any) bool { return entry["name"] == name }) {
+				t.Fatalf("editor_reference must list %s for the %s editor", name, kind)
+			}
+			// The built-in assistant stays with the project its chat belongs to.
+			if editorAssistantAllowedOperation(kind, name) {
+				t.Fatalf("the assistant must not run %s", name)
 			}
 		}
 	}

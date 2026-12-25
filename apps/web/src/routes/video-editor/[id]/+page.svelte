@@ -20,7 +20,12 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { connectEditorAgent } from '#lib/editor-agent/browser-relay.ts';
+	import {
+		connectEditorAgent,
+		type EditorAgentConnection,
+		type EditorAgentRequest
+	} from '#lib/editor-agent/browser-relay.ts';
+	import type { ChatEditor } from '#lib/editor-agent/chat/types.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
 	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
@@ -153,6 +158,39 @@
 	// Agent relay -----------------------------------------------------------------
 
 	let agentSessionId = $state<string | null>(null);
+
+	/** Runs an agent's request in this tab, whether it came through the relay or the Assistant. */
+	async function handleAgentRequest(
+		request: EditorAgentRequest,
+		workspaceID: string | undefined,
+		storage: 'cloud' | 'local'
+	): ReturnType<EditorAgentConnection['handle']> {
+		const { handleVideoAgentRequest } = await import('#lib/editor-agent/video-executor.svelte.ts');
+		return handleVideoAgentRequest(request, {
+			revealItem: (itemID) => editorSelection.selectItem(itemID),
+			importAsset: shell.imports.projectAssetImporter,
+			workspaceID,
+			storage,
+			openProject: (projectID, target) =>
+				void goto(
+					resolveAppPath(
+						`/video-editor/${encodeURIComponent(projectID)}${target === 'cloud' ? '?storage=cloud' : ''}`
+					)
+				)
+		});
+	}
+
+	async function loadChatEditor(): Promise<ChatEditor> {
+		const { createVideoChatEditor } =
+			await import('#lib/editor-agent/chat/video-chat-editor.svelte.ts');
+		const workspaceID = workspaceCtx.currentWorkspace?.id;
+		const storage = cloudStorage ? 'cloud' : 'local';
+		return createVideoChatEditor({
+			projectID: agentProjectID,
+			handle: (request) => handleAgentRequest(request, workspaceID, storage),
+			importFiles: (files) => shell.imports.importFiles(files)
+		});
+	}
 	// The relay reconnects only when the open project changes, not on every project edit:
 	// a reconnect would interrupt the request the editor is working on.
 	const agentProjectID = $derived(displayedProject?.id ?? '');
@@ -173,22 +211,7 @@
 					revision: editorSession.loading ? undefined : await videoAgentRevision()
 				};
 			},
-			handle: async (request) => {
-				const { handleVideoAgentRequest } =
-					await import('#lib/editor-agent/video-executor.svelte.ts');
-				return handleVideoAgentRequest(request, {
-					revealItem: (itemID) => editorSelection.selectItem(itemID),
-					importAsset: shell.imports.projectAssetImporter,
-					workspaceID,
-					storage,
-					openProject: (projectID, target) =>
-						void goto(
-							resolveAppPath(
-								`/video-editor/${encodeURIComponent(projectID)}${target === 'cloud' ? '?storage=cloud' : ''}`
-							)
-						)
-				});
-			},
+			handle: (request) => handleAgentRequest(request, workspaceID, storage),
 			onSession: (sessionID) => (agentSessionId = sessionID),
 			onStatus: shell.agent.onRelayStatus
 		});
@@ -402,7 +425,7 @@
 	class="video-editor-theme flex h-dvh flex-col bg-[var(--video-editor-canvas)] text-[var(--video-editor-text)]"
 	data-agent-status={shell.agent.state}
 >
-	<EditorTopBar />
+	<EditorTopBar {agentSessionId} {loadChatEditor} />
 	<!-- Quick trim has no timeline, so its toasts rise above the source transport instead. -->
 	<Toaster
 		id={EDITOR_TOASTER_ID}
@@ -438,7 +461,7 @@
 				role="tabpanel"
 				aria-labelledby={`video-editor-workspace-tab-${activeWorkspace}`}
 				data-workspace={activeWorkspace}
-				class="flex min-h-0 flex-1 flex-col"
+				class="flex min-h-0 flex-1 flex-col {layout.assistantDocked ? 'me-80' : ''}"
 			>
 				<div
 					class="flex min-h-0 w-full min-w-0 flex-1 flex-col {activeWorkspace === 'edit'
@@ -459,7 +482,7 @@
 							{#if layout.quickTrim}
 								<QuickTrimPanel onseek={(seconds) => sourceMonitor?.seekToSeconds(seconds)} />
 							{:else}
-								<EditorAssetsPanel {agentSessionId} />
+								<EditorAssetsPanel />
 							{/if}
 						{/if}
 

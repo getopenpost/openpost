@@ -10,12 +10,14 @@ import { ComposerClientError } from './session';
 
 type Publication = components['schemas']['PublicationResponse'];
 
-const mocks = { post: vi.fn() };
+const mocks = { post: vi.fn(), put: vi.fn() };
 
 beforeEach(() => {
 	queryClient.clear();
 	mocks.post.mockReset();
+	mocks.put.mockReset();
 	vi.spyOn(client, 'POST').mockImplementation(mocks.post);
+	vi.spyOn(client, 'PUT').mockImplementation(mocks.put);
 });
 
 afterEach(() => {
@@ -176,6 +178,44 @@ describe('composer publication query cache', () => {
 				openPostQueryKeys.publications.detail('workspace-1', 'publication-1')
 			)
 		).toBeUndefined();
+	});
+
+	it('updates cached unfiltered draft lists in place on autosave without invalidating them', async () => {
+		const sidebarKey = schedulingQueryKeys.publications('workspace-1', {
+			status: 'draft',
+			limit: 50,
+			allPages: true
+		});
+		const filteredKey = schedulingQueryKeys.publications('workspace-1', {
+			status: 'draft',
+			search: 'launch',
+			limit: 50,
+			allPages: true
+		});
+		const initial = publicationFixture();
+		queryClient.setQueryData(sidebarKey, [initial]);
+		queryClient.setQueryData(filteredKey, [initial]);
+
+		const updated = {
+			...initial,
+			revision: 2,
+			updated_at: '2026-09-01T10:05:00Z',
+			source_text: 'Updated in composer'
+		};
+		mocks.put.mockResolvedValue({
+			data: updated,
+			response: new Response(null, { status: 200 })
+		});
+
+		await createComposerPublicationClient('workspace-1').update('publication-1', 1, {
+			title: updated.title,
+			content_profile: '',
+			source_text: updated.source_text
+		});
+
+		expect(queryClient.getQueryData(sidebarKey)).toEqual([updated]);
+		expect(queryClient.getQueryState(sidebarKey)?.isInvalidated).toBe(false);
+		expect(queryClient.getQueryState(filteredKey)?.isInvalidated).toBe(true);
 	});
 });
 

@@ -17,6 +17,9 @@ import { inboxUpdateAPI } from '#lib/query/inbox.ts';
 import { pendingInboxChanges } from '#lib/test-fixtures/inbox.ts';
 import { auth, registerAuthQueryAuthorizationBoundary } from '#lib/stores/auth.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+import { ui } from '#lib/stores/ui.svelte.ts';
+import { createComposerPublicationClient } from '#lib/composer/publication-client.ts';
+import SidebarPlanner from '#lib/components/sidebar-planner.svelte';
 import CalendarPage from './calendar/+page.svelte';
 import EngagementPage from './inbox/engagement/+page.svelte';
 import MessagesPage from './inbox/messages/+page.svelte';
@@ -562,6 +565,66 @@ describe('route mutation sessions', () => {
 		await vi.waitFor(() => expect(postMock).toHaveBeenCalledTimes(2));
 		currentActorRestore.resolve({ data: {}, response: new Response() });
 		await vi.waitFor(() => expect(mediaGets).toBe(mediaGetsBeforeControl + 1));
+	});
+
+	it('updates the sidebar draft in place after an autosave without reloading draft pages', async () => {
+		await page.viewport(1280, 900);
+		let listRequests = 0;
+		const initial = {
+			...calendarPublication('publication-a', 'Initial draft', ''),
+			status: 'draft',
+			scheduled_at: undefined
+		};
+		const updated = {
+			...initial,
+			revision: 2,
+			source_text: 'Updated draft title',
+			title: 'Updated draft title',
+			updated_at: '2026-09-01T10:05:00Z'
+		};
+		getMock.mockImplementation(async (path) => {
+			if (path === '/publications') {
+				listRequests += 1;
+				return { data: [initial], response: new Response(null, { status: 200 }) };
+			}
+			return { data: [], response: new Response(null, { status: 200 }) };
+		});
+		putMock.mockResolvedValue({
+			data: updated,
+			response: new Response(null, { status: 200 })
+		});
+
+		const screen = await render(
+			SidebarPlanner,
+			{ onNavigate: () => {} },
+			{
+				wrapper: QueryClientProvider,
+				wrapperProps: { client: queryClient }
+			}
+		);
+		await expect.element(screen.getByText('Initial draft')).toBeVisible();
+		expect(listRequests).toBe(1);
+
+		await createComposerPublicationClient(workspace.id).update(initial.id, initial.revision, {
+			title: updated.title,
+			content_profile: updated.content_profile,
+			source_text: updated.source_text
+		});
+		ui.invalidatePublications(
+			{ workspaceId: workspace.id, scopes: ['drafts'], draftsReconciled: true },
+			{ immediate: true }
+		);
+
+		await expect.element(screen.getByText('Updated draft title')).toBeVisible();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(listRequests).toBe(1);
+
+		// Control: an external draft change still reloads the sidebar list.
+		ui.invalidatePublications(
+			{ workspaceId: workspace.id, scopes: ['drafts'] },
+			{ immediate: true }
+		);
+		await vi.waitFor(() => expect(listRequests).toBe(2));
 	});
 });
 

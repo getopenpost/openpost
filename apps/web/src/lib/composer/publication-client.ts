@@ -4,6 +4,7 @@ import {
 	OpenPostQueryError,
 	openPostQueryKeys,
 	publicationDetailQueryOptions,
+	reconcileSavedPublicationInSchedulingLists,
 	requirePublicationWorkspace,
 	seedPublicationDetail
 } from '@openpost/query-catalog';
@@ -169,10 +170,24 @@ async function reconcilePublicationSeed(
 	workspaceId: string
 ): Promise<boolean> {
 	const keys = publicationMutationQueryPlan(workspaceId, publication.id);
+	let reconciledLists: ReadonlySet<object> = new Set();
 	return reconcileQueryMutation(queryClient, session, {
 		cancel: [{ queryKey: keys.detail, exact: true }, { queryKey: keys.lists }],
-		reconcile: () => seedPublicationDetail(queryClient, publication, workspaceId),
-		invalidate: [{ queryKey: keys.lists, refetchType: 'none' }]
+		reconcile: () => {
+			seedPublicationDetail(queryClient, publication, workspaceId);
+			reconciledLists = reconcileSavedPublicationInSchedulingLists(
+				queryClient,
+				publication,
+				workspaceId
+			);
+		},
+		invalidate: [
+			{
+				queryKey: keys.lists,
+				refetchType: 'none',
+				predicate: (query) => !reconciledLists.has(query)
+			}
+		]
 	});
 }
 

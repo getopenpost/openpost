@@ -3619,7 +3619,8 @@
 				{
 					workspaceId,
 					scopes: scheduleChanged ? ['activity', 'calendar', 'drafts'] : ['drafts'],
-					dateKeys: affectedDateKeys
+					dateKeys: affectedDateKeys,
+					draftsReconciled: saved.status === 'draft'
 				},
 				{ immediate: createdPublication }
 			);

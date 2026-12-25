@@ -18,7 +18,7 @@ With MCP an assistant can inspect posts, schedules, accounts, media and delivery
 Both endpoints share authentication, scopes and behavior. Only the tool list differs.
 
 <Tabs>
-  <Tab title="Direct tools">
+  <Tab title="Everyday tools (default)">
 
 Use this endpoint for most clients:
 
@@ -26,7 +26,16 @@ Use this endpoint for most clients:
 https://app.openpo.st/mcp
 ```
 
-It lists each operation as its own tool, such as `list_workspaces`, `list_posts` or `create_post`, each with its input schema.
+It lists everyday tools directly (workspaces, accounts, posts, media, inbox, and open editors) plus `search_operations`, `query_operation`, and `execute_operation` to find and run every other tool and Video Editor command without filling the assistant's context window.
+
+To list extra groups alongside the everyday set, add `?tools=` with comma-separated group names (`core`, `publishing`, `ideas`, `inbox`, `links`, `media`, `video`, `image`, `styles`, `insights`), or use `?tools=all` to list every tool directly:
+
+```text
+https://app.openpo.st/mcp?tools=video,publishing
+https://app.openpo.st/mcp?tools=all
+```
+
+Every tool stays callable by name whether listed or not. You can also build and copy this address under **Settings > You > Developer access**.
 
   </Tab>
   <Tab title="Compact tools">
@@ -60,9 +69,9 @@ Self-hosted operators can set `OPENPOST_MCP_MODE` to control the tool list at `/
 
 | Value    | `/mcp` tool list                                                    |
 | -------- | ------------------------------------------------------------------- |
-| `direct` | Individual operation tools. This is the default.                    |
+| `direct` | Everyday core tools plus search, read, and write routing. Default.  |
 | `search` | Compact search, read, and write tools, plus compatible app widgets. |
-| `both`   | Individual operation tools and the compact tools.                   |
+| `both`   | Every canonical operation directly plus the compact routing tools.  |
 
 `/mcp/code` always uses the compact list. The mode never changes permissions. After changing an endpoint or mode, refresh the server metadata or start a new session, because some clients cache tool definitions.
 
@@ -156,7 +165,7 @@ Replace the URL with your instance's origin.
 }
 ```
 
-The client starts the bridge, which forwards messages to the instance's `/mcp` endpoint using the saved profile.
+Pass `--tools all` or `--tools video,publishing` in `args` to select tool groups through the bridge. The client starts the bridge, which forwards messages to the instance's `/mcp` endpoint using the saved profile.
 
   </Step>
 </Steps>

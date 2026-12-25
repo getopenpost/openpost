@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	buildDirectVideoCodecString,
 	buildDirectVideoEncoderConfig,
+	buildDirectVideoEncoderConfigFallbacks,
 	DirectPacketEncoder,
 	resetDirectVideoEncoderCachesForTests,
 	resolveSegmentEncoder
@@ -214,5 +215,130 @@ describe('direct-video-encoder', () => {
 		expect(packets[0]!.timestamp).toBeCloseTo(2, 6);
 		expect(packets[2]!.timestamp).toBeCloseTo(62 / 30, 6);
 		expect(packets[0]!.duration).toBeCloseTo(1 / 30, 9);
+	});
+
+	it('reuses one configured VideoEncoder across out-of-order segments with monotonic timestamps', async () => {
+		let configureCount = 0;
+		const submittedTimestamps: number[] = [];
+		const keyFlags: boolean[] = [];
+
+		class MockVideoFrame {
+			closed = false;
+			constructor(
+				readonly source: OffscreenCanvas,
+				readonly init: { timestamp: number; duration?: number }
+			) {}
+			close(): void {
+				this.closed = true;
+			}
+		}
+		class MockVideoEncoder {
+			state: CodecState = 'unconfigured';
+			encodeQueueSize = 0;
+			private output: EncodedVideoChunkOutputCallback;
+			constructor(init: VideoEncoderInit) {
+				this.output = init.output;
+			}
+			addEventListener(): void {}
+			configure(): void {
+				configureCount++;
+				this.state = 'configured';
+			}
+			encode(frame: MockVideoFrame, options?: VideoEncoderEncodeOptions): void {
+				const keyFrame = options?.keyFrame === true;
+				submittedTimestamps.push(frame.init.timestamp);
+				keyFlags.push(keyFrame);
+				const payload = new Uint8Array([submittedTimestamps.length]);
+				// SAFETY: mock chunk implements every EncodedVideoChunk member DirectPacketEncoder reads.
+				const chunk = {
+					type: keyFrame ? 'key' : 'delta',
+					timestamp: frame.init.timestamp,
+					duration: frame.init.duration ?? 0,
+					byteLength: payload.byteLength,
+					copyTo: (dest: BufferSource) => {
+						new Uint8Array(
+							ArrayBuffer.isView(dest) ? dest.buffer : dest,
+							ArrayBuffer.isView(dest) ? dest.byteOffset : 0,
+							payload.byteLength
+						).set(payload);
+					}
+				} as EncodedVideoChunk;
+				this.output(
+					chunk,
+					submittedTimestamps.length === 1
+						? {
+								decoderConfig: {
+									codec: 'avc1.640028',
+									description: new Uint8Array([1, 2, 3])
+								}
+							}
+						: undefined
+				);
+			}
+			async flush(): Promise<void> {}
+			close(): void {
+				this.state = 'closed';
+			}
+		}
+		vi.stubGlobal('VideoFrame', MockVideoFrame);
+		vi.stubGlobal('VideoEncoder', MockVideoEncoder);
+
+		const fallbacks = buildDirectVideoEncoderConfigFallbacks({
+			codec: 'avc',
+			width: 1920,
+			height: 1080,
+			bitrate: 10_000_000,
+			fps: 30,
+			hardwareAcceleration: 'prefer-hardware'
+		});
+		expect(fallbacks[0]).toMatchObject({
+			bitrateMode: 'variable',
+			latencyMode: 'quality',
+			framerate: 30,
+			hardwareAcceleration: 'prefer-hardware'
+		});
+		expect(fallbacks.some((c) => c.codec.startsWith('avc1.4d40'))).toBe(true);
+
+		const encoder = new DirectPacketEncoder(fallbacks[0]!, {
+			fps: 30,
+			keyFrameSeconds: 2,
+			maxInFlight: 6,
+			isHardware: true
+		});
+		// SAFETY: MockVideoFrame records the reference without reading canvas internals.
+		const picture = {} as OffscreenCanvas;
+
+		// Segment 1 (frames 60..62 with 2 warm-up frames) before Segment 0 (frames 0..2).
+		encoder.beginSegment(60);
+		for (let f = -2; f < 3; f++) {
+			await encoder.addSegmentFrame(picture, f, f === -2, 'gpu');
+		}
+		const seg1 = await encoder.flushSegment();
+
+		encoder.beginSegment(0);
+		for (let f = 0; f < 3; f++) {
+			await encoder.addSegmentFrame(picture, f, f === 0, 'passthrough');
+		}
+		const seg0 = await encoder.flushSegment();
+		encoder.close();
+
+		expect(configureCount).toBe(1);
+		expect(seg1.stats.encoderOpens).toBe(1);
+		expect(seg0.stats.encoderOpens).toBe(0);
+		expect(seg1.stats.encoderFlushes).toBe(1);
+		expect(seg0.stats.encoderFlushes).toBe(1);
+		expect(seg1.stats.gpuFrames).toBe(5);
+		expect(seg0.stats.passthroughFrames).toBe(3);
+		expect(seg1.stats.hwEncodedFrames).toBe(5);
+		expect(seg0.stats.hwEncodedFrames).toBe(3);
+		expect(seg1.packets).toHaveLength(3);
+		expect(seg0.packets).toHaveLength(3);
+		expect(seg1.packets[0]!.timestamp).toBeCloseTo(2, 6);
+		expect(seg0.packets[0]!.timestamp).toBeCloseTo(0, 6);
+		// Every timestamp submitted to the reused encoder strictly rises.
+		for (let i = 1; i < submittedTimestamps.length; i++) {
+			expect(submittedTimestamps[i]!).toBeGreaterThan(submittedTimestamps[i - 1]!);
+		}
+		expect(keyFlags).toEqual([true, false, true, false, false, true, false, false]);
 	});
 });

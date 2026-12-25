@@ -359,6 +359,25 @@ export function createShellCommands(shell: EditorShell) {
 			}
 		}),
 		defineEditorCommand({
+			id: 'media.importFolderPicker',
+			agent: false,
+			label: m.video_editor_saved_exports_folder,
+			scope: 'global',
+			args: z.object({ place: z.boolean().optional() }),
+			run: async (_ctx, args) => {
+				try {
+					await shell.imports.importFromFolderPicker(args);
+					return ok();
+				} catch (error) {
+					if (isAbortError(error)) return commandFailure('aborted', 'aborted', { silent: true });
+					return commandFailure(
+						'failed',
+						toUserMessage(error, m.video_editor_media_import_failed())
+					);
+				}
+			}
+		}),
+		defineEditorCommand({
 			id: 'media.importWorkspace',
 			label: m.video_editor_import_media,
 			scope: 'global',

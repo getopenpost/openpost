@@ -44,6 +44,7 @@ import { scaleItemForCanvas } from './render-geometry';
 import { hasVariableSpeed } from '../timeline/source-time-map';
 import { demoFrame } from '../demo/demo-frame.ts';
 import { ItemRasterizer } from './item-rasterizer';
+import { ActiveItemsIndex } from './active-items-index';
 import { animatedFrameIndexForItem, isAnimatedImageMedia } from './animated-image-plan';
 import { animatedImageCache } from './animated-image-client';
 import type { AnimatedImageLease } from './animated-image-client';
@@ -232,6 +233,7 @@ export class TimelineFrameRenderer {
 	private readonly backgroundColor: string | null;
 	private readonly fps: number;
 	private readonly orderedItems: TimelineItem[];
+	private readonly activeIndex: ActiveItemsIndex;
 	private readonly transitions: PreparedTransition[];
 	private readonly itemsById: Map<string, TimelineItem>;
 	private readonly motionContext: AnimatedItemMotionContext;
@@ -314,6 +316,7 @@ export class TimelineFrameRenderer {
 				(this.burnSubtitles && item.type === 'subtitle')
 		);
 		this.itemsById = new Map(this.orderedItems.map((item) => [item.id, item]));
+		this.activeIndex = new ActiveItemsIndex(this.orderedItems);
 		this.transitions = prepareTransitionBlends(project.timeline?.transitions ?? [], this.itemsById);
 		this.decoding = this.planDecoding();
 	}
@@ -831,10 +834,7 @@ export class TimelineFrameRenderer {
 			this.activeNestedRenderers.clear();
 			const layers: PictureLayer[] = [];
 			const masks = this.masksAtFrame(frame);
-			const clip = this.orderedItems.findIndex((item) => item.id === clipId);
-			for (const item of this.orderedItems.slice(clip + 1)) {
-				if ((item.type === 'shape' && item.isMask === true) || !isVisibleAtFrame(item, frame))
-					continue;
+			for (const item of this.activeIndex.visibleAbove(frame, clipId)) {
 				const layer = await this.resolveLayer(item, frame, masks, animatedFrames, false);
 				if (layer && layer.alpha > 0) layers.push(layer);
 			}
@@ -850,17 +850,13 @@ export class TimelineFrameRenderer {
 	}
 
 	private masksAtFrame(frame: number): TimelineItem[] {
-		return this.orderedItems
-			.filter(
-				(item) => item.type === 'shape' && item.isMask === true && isVisibleAtFrame(item, frame)
-			)
-			.map((item) =>
-				scaleItemForCanvas(
-					resolveAnimatedItemAt(item, frame, this.motionContext),
-					this.width / this.project.metadata.width,
-					this.height / this.project.metadata.height
-				)
-			);
+		const raw = this.activeIndex.masksAt(frame);
+		if (raw.length === 0) return [];
+		const scaleX = this.width / this.project.metadata.width;
+		const scaleY = this.height / this.project.metadata.height;
+		return raw.map((item) =>
+			scaleItemForCanvas(resolveAnimatedItemAt(item, frame, this.motionContext), scaleX, scaleY)
+		);
 	}
 
 	/** One item as it looks in this frame, with its pixels, or null when it shows nothing. */
@@ -872,33 +868,40 @@ export class TimelineFrameRenderer {
 		asDecoded: boolean
 	): Promise<PictureLayer | null> {
 		const animatedItem = resolveAnimatedItemAt(item, frame, this.motionContext);
-		const scaled = scaleItemForCanvas(
-			{
-				...animatedItem,
-				effects: effectsForItemAtFrame(
-					animatedItem,
-					this.trackOrderById.get(item.trackId) ?? 0,
-					this.adjustmentLayers,
-					frame
-				)
-			},
-			this.width / this.project.metadata.width,
-			this.height / this.project.metadata.height
-		);
-		const resolvedItem = demoFrame(scaled, {
-			width: this.width,
-			height: this.height,
-			fps: this.fps,
-			frame,
-			tracks: this.project.timeline?.pointerTracks,
-			items: this.orderedItems,
-			resolve: (i) =>
-				scaleItemForCanvas(
-					resolveAnimatedItemAt(i, frame, this.motionContext),
-					this.width / this.project.metadata.width,
-					this.height / this.project.metadata.height
-				)
-		});
+		const needsEffects =
+			this.adjustmentLayers.length > 0 ||
+			animatedItem.effects?.some((effect) => !effect.enabled) === true;
+		const withEffects = needsEffects
+			? {
+					...animatedItem,
+					effects: effectsForItemAtFrame(
+						animatedItem,
+						this.trackOrderById.get(item.trackId) ?? 0,
+						this.adjustmentLayers,
+						frame
+					)
+				}
+			: animatedItem;
+		const scaleX = this.width / this.project.metadata.width;
+		const scaleY = this.height / this.project.metadata.height;
+		const scaled = scaleItemForCanvas(withEffects, scaleX, scaleY);
+		const resolvedItem =
+			scaled.demo || scaled.callout
+				? demoFrame(scaled, {
+						width: this.width,
+						height: this.height,
+						fps: this.fps,
+						frame,
+						tracks: this.project.timeline?.pointerTracks,
+						items: this.orderedItems,
+						resolve: (i) =>
+							scaleItemForCanvas(
+								resolveAnimatedItemAt(i, frame, this.motionContext),
+								scaleX,
+								scaleY
+							)
+					})
+				: scaled;
 		const source = await this.sourceForItem(resolvedItem, item, frame, animatedFrames, asDecoded);
 		if (!source && resolvedItem.type !== 'background') return null;
 		return {
@@ -906,11 +909,14 @@ export class TimelineFrameRenderer {
 			item: resolvedItem,
 			alpha:
 				itemOpacity(resolvedItem) * visualClipFadeOpacityAtFrame(resolvedItem, frame, this.fps),
-			masks: shapeMasksForTrack(
-				activeMasks,
-				this.trackOrderById.get(item.trackId) ?? 0,
-				this.trackOrderById
-			)
+			masks:
+				activeMasks.length > 0
+					? shapeMasksForTrack(
+							activeMasks,
+							this.trackOrderById.get(item.trackId) ?? 0,
+							this.trackOrderById
+						)
+					: []
 		};
 	}
 
@@ -924,7 +930,30 @@ export class TimelineFrameRenderer {
 		asDecoded: boolean
 	): Promise<PictureStep[]> {
 		const masks = this.masksAtFrame(frame);
-		const blends = transitionBlendsAtFrame(this.transitions, frame);
+		const resolve = (item: TimelineItem | undefined): Promise<PictureLayer | null> | null =>
+			item ? this.resolveLayer(item, frame, masks, animatedFrames, asDecoded) : null;
+		const keep = (item: TimelineItem | undefined): void => {
+			if (item?.type === 'video') this.activeDecoders.add(this.decoding.get(item.id)!.key);
+		};
+		const blends =
+			this.transitions.length > 0 ? transitionBlendsAtFrame(this.transitions, frame) : null;
+		if (!blends || blends.size === 0) {
+			const visible = this.activeIndex.visibleAt(frame);
+			const steps: PictureStep[] = [];
+			let hidden = false;
+			for (let i = visible.length - 1; i >= 0; i--) {
+				const entry = visible[i]!;
+				if (hidden) {
+					keep(entry);
+					continue;
+				}
+				const layer = await resolve(entry);
+				if (!layer || layer.alpha <= 0) continue;
+				steps.push(layer);
+				hidden = hidesPicture(layer, this.width, this.height);
+			}
+			return steps.reverse();
+		}
 		const shown = new Set<TimelineItem | TransitionBlend>();
 		for (const item of this.orderedItems) {
 			if (item.type === 'shape' && item.isMask === true) continue;
@@ -932,11 +961,6 @@ export class TimelineFrameRenderer {
 			if (blend) shown.add(blend);
 			else if (isVisibleAtFrame(item, frame)) shown.add(item);
 		}
-		const resolve = (item: TimelineItem | undefined): Promise<PictureLayer | null> | null =>
-			item ? this.resolveLayer(item, frame, masks, animatedFrames, asDecoded) : null;
-		const keep = (item: TimelineItem | undefined): void => {
-			if (item?.type === 'video') this.activeDecoders.add(this.decoding.get(item.id)!.key);
-		};
 		const steps: PictureStep[] = [];
 		let hidden = false;
 		// The top one first: what it hides needs no decoding, only its decoder kept where it is.
@@ -975,7 +999,10 @@ export class TimelineFrameRenderer {
 	): Promise<VideoFrame | null> {
 		this.activeDecoders.clear();
 		this.activeNestedRenderers.clear();
-		const outputEffects = sequenceColorGradeEffectsAtFrame(this.adjustmentLayers, frame);
+		const outputEffects =
+			this.adjustmentLayers.length > 0
+				? sequenceColorGradeEffectsAtFrame(this.adjustmentLayers, frame)
+				: [];
 		const inMemory = composer !== undefined && this.compositionCanvas === this.canvas;
 		const steps = await this.resolveSteps(frame, animatedFrames, inMemory);
 		if (inMemory) {

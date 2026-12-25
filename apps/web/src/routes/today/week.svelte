@@ -5,6 +5,7 @@
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import { mediaThumbSizeForCSS } from '#lib/media-thumbnail.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatCompactCount } from '#lib/format-number.ts';
 
@@ -60,6 +61,7 @@
 							<MediaPreviewImage
 								mediaId={week.best.media_id}
 								alt=""
+								thumbnailSize={mediaThumbSizeForCSS(56)}
 								class="size-full object-cover"
 							/>
 						</span>

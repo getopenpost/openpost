@@ -14,6 +14,7 @@
 		type ObjectMenuEntry
 	} from '#lib/components/object-menu-entries.svelte';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import { mediaThumbSizeForCSS, mediaThumbTierURL } from '#lib/media-thumbnail.ts';
 	import {
 		formatSize,
 		formatVideoDuration,
@@ -67,19 +68,14 @@
 			? formatVideoDuration(media.duration_ms)
 			: ''
 	);
-	/** Medium thumbnails are 400px. A light original is sharper and costs about the same. */
-	const lightOriginal = $derived(
-		media.size <= 300 * 1024 &&
-			media.width <= 2400 &&
-			['image/jpeg', 'image/png', 'image/webp'].includes(media.mime_type)
-	);
+	const tileThumbSize = mediaThumbSizeForCSS(200, { maxTier: 'md' });
 	const still = $derived.by(() => {
 		if (trash) {
-			if (isImage(media.mime_type)) return `/media/${media.id}/thumb/md?trash=1`;
+			if (isImage(media.mime_type)) return mediaThumbTierURL(media.id, tileThumbSize, { trash });
 			return media.poster_thumbnail_url ? `${media.poster_thumbnail_url}?trash=1` : undefined;
 		}
 		if (!isImage(media.mime_type)) return undefined;
-		return lightOriginal ? media.url : `/media/${media.id}/thumb/md`;
+		return mediaThumbTierURL(media.id, tileThumbSize);
 	});
 	const processing = $derived(
 		isVideo(media.mime_type) &&

@@ -40,6 +40,16 @@
 		appendResolvedAudioEqSources,
 		isAudioEqStageActive
 	} from '#lib/video-editor/audio/audio-eq.ts';
+	import {
+		checkSequenceMix,
+		type MixCheckResult,
+		type MixTargetPreset
+	} from '#lib/video-editor/audio/mix-check.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { createExportableSequences } from '#lib/video-editor/export/exportable-sequences.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { captureSourceTranscriptStorage } from '#lib/video-editor/workspace-fs/source-transcripts.ts';
+	import { isAbortError } from '#lib/errors.ts';
 
 	type FaderTarget = { kind: 'track'; trackId: string } | { kind: 'master' };
 	interface FaderGesture {
@@ -61,6 +71,68 @@
 	let meterAnimationFrame: number | null = null;
 	let lastMeterPaint = 0;
 	const meterStates = new Map<string, MeterBallistics>();
+	let mixTarget = $state<MixTargetPreset>('social');
+	let mixCheckResult = $state<MixCheckResult | null>(null);
+	let mixCheckError = $state<string | null>(null);
+	let mixChecking = $state(false);
+	let mixCheckController: AbortController | null = null;
+
+	function mixSummaryLine(result: MixCheckResult): string {
+		if (result.integrated_lufs === null) return m.video_editor_mixer_no_audio();
+		const parts = [`${result.integrated_lufs.toFixed(1)} LUFS`];
+		if (result.true_peak_dbtp !== null) parts.push(`${result.true_peak_dbtp.toFixed(1)} dBTP`);
+		if (result.clipping.detected) parts.push(m.video_editor_mixer_clipping());
+		else if (result.within_target) parts.push(m.video_editor_mixer_mix_ok());
+		else if (result.issues[0]) parts.push(result.issues[0]);
+		return parts.join(' · ');
+	}
+
+	async function runMixCheck(): Promise<void> {
+		if (mixChecking) {
+			mixCheckController?.abort();
+			return;
+		}
+		if (!editorSession.project) return;
+		const activeId = sequenceStore.activeSequenceId;
+		const exportable = createExportableSequences(
+			$state.snapshot(editorSession.project),
+			captureSnapshot(),
+			activeId
+		).find((entry) => entry.id === activeId);
+		if (!exportable) return;
+		mixCheckController?.abort();
+		const controller = new AbortController();
+		mixCheckController = controller;
+		mixChecking = true;
+		mixCheckError = null;
+		try {
+			mixCheckResult = await checkSequenceMix(exportable.project, {
+				target: mixTarget,
+				transcriptStorage: captureSourceTranscriptStorage(editorSession.storageWorkspaceId),
+				signal: controller.signal
+			});
+		} catch (error) {
+			if (!isAbortError(error)) {
+				mixCheckError = m.video_editor_mixer_check_failed();
+			}
+		} finally {
+			if (mixCheckController === controller) {
+				mixCheckController = null;
+				mixChecking = false;
+			}
+		}
+	}
+
+	async function applyMixFixes(): Promise<void> {
+		const commands = mixCheckResult?.commands ?? [];
+		if (commands.length === 0) return;
+		for (const step of commands) {
+			const cmd = editorCommands.agentCommand(step.kind);
+			if (!cmd) continue;
+			await cmd.run({ source: 'menu' }, step.args);
+		}
+		await runMixCheck();
+	}
 
 	const companionKey = (item: TimelineItem) =>
 		`${item.mediaId}:${item.linkedGroupId}:${item.from}:${item.durationInFrames}`;
@@ -385,17 +457,66 @@
 
 	onDestroy(() => {
 		cancelFader();
+		mixCheckController?.abort();
 		if (meterAnimationFrame !== null) cancelAnimationFrame(meterAnimationFrame);
 	});
 </script>
 
 <section
 	bind:this={root}
-	class="relative h-full border-y border-[var(--video-editor-border)] bg-[var(--video-editor-panel)]"
+	class="relative flex h-full flex-col border-y border-[var(--video-editor-border)] bg-[var(--video-editor-panel)]"
 	aria-label={m.video_editor_mixer()}
 	data-audio-mixer
 >
-	<div class="flex h-full min-w-0 overflow-x-auto overscroll-x-contain px-2 py-2">
+	<div
+		class="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-[var(--video-editor-border)] px-2 py-1 text-xs"
+		data-mixer-check-bar
+	>
+		<select
+			class="h-6 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-1.5 text-[11px] text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]"
+			aria-label={m.video_editor_mixer_target_label()}
+			bind:value={mixTarget}
+			onchange={() => {
+				mixCheckResult = null;
+			}}
+		>
+			<option value="social">{m.video_editor_mixer_target_social()}</option>
+			<option value="broadcast">{m.video_editor_mixer_target_broadcast()}</option>
+		</select>
+		<button
+			type="button"
+			class="h-6 shrink-0 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 text-[11px] font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]"
+			onclick={runMixCheck}
+		>
+			{mixChecking ? m.common_cancel() : m.video_editor_mixer_check_mix()}
+		</button>
+		<span
+			class="min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--video-editor-muted)] tabular-nums"
+			role="status"
+			aria-live="polite"
+			data-mixer-check-readout
+		>
+			{#if mixChecking}
+				{m.video_editor_agent_running()}
+			{:else if mixCheckError}
+				{mixCheckError}
+			{:else if mixCheckResult}
+				{mixSummaryLine(mixCheckResult)}
+			{:else}
+				-
+			{/if}
+		</span>
+		{#if !mixChecking && mixCheckResult && mixCheckResult.commands.length > 0}
+			<button
+				type="button"
+				class="h-6 shrink-0 rounded border border-[var(--video-editor-focus-border)] bg-[var(--video-editor-selection)] px-2 text-[11px] font-medium text-[var(--video-editor-selection-text)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]"
+				onclick={applyMixFixes}
+			>
+				{m.video_editor_mixer_fix_mix()}
+			</button>
+		{/if}
+	</div>
+	<div class="flex min-h-0 min-w-0 flex-1 overflow-x-auto overscroll-x-contain px-2 py-2">
 		<div class="relative me-1 w-6 shrink-0" aria-hidden="true">
 			{#each SCALE_MARKS as mark}
 				<span

@@ -43,6 +43,7 @@ import {
 import { scaleItemForCanvas } from './render-geometry';
 import { hasVariableSpeed } from '../timeline/source-time-map';
 import { demoFrame, frameOf } from '../demo/demo-frame.ts';
+import { evaluateMotionFrame, motionFrameOf } from '../motion/frame-state';
 import { ItemRasterizer } from './item-rasterizer';
 import { ActiveItemsIndex } from './active-items-index';
 import { animatedFrameIndexForItem, isAnimatedImageMedia } from './animated-image-plan';
@@ -250,7 +251,8 @@ function frameStepKey(
 				item.effects,
 				item.background,
 				item.clipShadow,
-				frameOf(item)?.pointer,
+				frameOf(item),
+				motionFrameOf(item),
 				source?.turns,
 				masks
 			])
@@ -1036,7 +1038,7 @@ export class TimelineFrameRenderer {
 		const scaleX = this.width / this.project.metadata.width;
 		const scaleY = this.height / this.project.metadata.height;
 		const scaled = scaleItemForCanvas(withEffects, scaleX, scaleY);
-		const resolvedItem =
+		const placed =
 			scaled.demo || scaled.callout
 				? demoFrame(scaled, {
 						width: this.width,
@@ -1053,6 +1055,7 @@ export class TimelineFrameRenderer {
 							)
 					})
 				: scaled;
+		const resolvedItem = evaluateMotionFrame(placed, frame, this.fps);
 		const source = await this.sourceForItem(resolvedItem, item, frame, animatedFrames, asDecoded);
 		if (!source && resolvedItem.type !== 'background') return null;
 		return {

@@ -15,6 +15,8 @@ import {
 import { colourChange, frameColours, PICTURE_COLOURS, type FrameColours } from './planar-colours';
 import type { Look, PlanarEffects } from './planar-effects';
 import { applyLook, bakeCpuLook, bakeDirectLut, bakeLook } from './planar-look';
+import { applyHideAreasToPlanes } from '../motion/hide-render';
+import type { ResolvedHideArea, StabilizationPose } from '../motion/types';
 import type { GpuRenderEffect } from '../effects/gpu/compositor';
 import {
 	canReadFrame,
@@ -45,6 +47,10 @@ export interface PlanarPlacement extends PlanarEffects {
 	radius: number;
 	/** 0 to 1. */
 	alpha: number;
+	/** Active rotated stabilization pose evaluated inside the clip viewport. */
+	stabilization?: StabilizationPose;
+	/** Active hidden areas applied in source coordinates before resampling. */
+	hideAreas?: readonly ResolvedHideArea[];
 }
 
 /** Runs effects over opaque pixels. Null when the GPU cannot. */
@@ -521,14 +527,21 @@ export class PlanarCompositor {
 		if (!sub) return true;
 		const { width, height } = uprightSize(frame, turns);
 		const { region } = shown;
-		const { media, first, blur, look } = placement;
+		const { media, first, blur, look, stabilization, hideAreas } = placement;
+		const hasHide = Boolean(hideAreas?.length);
+		const hasRotatedStab = Boolean(stabilization && Math.abs(stabilization.rotationDeg) >= 1e-5);
 		const visible = {
 			x: region.left,
 			y: region.top,
 			width: region.right - region.left,
 			height: region.bottom - region.top
 		};
-		const part = neededPart(width, height, media, visible, blur);
+		// Rotated stabilization and source-coordinate hide areas halve large sources
+		// like the upright path so 4K-to-1080p stays sharp and fast without aliasing.
+		const part =
+			hasHide || hasRotatedStab
+				? this.fullFramePart(width, height, media, hasRotatedStab ? stabilization! : undefined)
+				: neededPart(width, height, media, visible, blur);
 		const { area, halvings } = part;
 		/** Where the part alone goes. */
 		const place = {
@@ -539,15 +552,22 @@ export class PlanarCompositor {
 		};
 		const partWidth = area.width >> halvings;
 		const partHeight = area.height >> halvings;
-		if (!canResample(partWidth, partHeight, 2 ** halvings, place, blur)) return false;
+		if (!hasRotatedStab && !canResample(partWidth, partHeight, 2 ** halvings, place, blur))
+			return false;
+		if (hasRotatedStab && blur) return false;
 		const colours = frameColours(frame.colorSpace)!;
 		const known = this.sources.get(slot);
 		const cached =
-			known?.key === frame && samePart(known.part, part) && known.first?.key === first?.key;
+			!hasHide &&
+			known?.key === frame &&
+			samePart(known.part, part) &&
+			known.first?.key === first?.key;
 		if (
 			clip === this.whole &&
 			!cached &&
 			!blur &&
+			!hasHide &&
+			!hasRotatedStab &&
 			!shown.cut &&
 			shown.alpha === 256 &&
 			visible.width === this.width &&
@@ -566,10 +586,20 @@ export class PlanarCompositor {
 		else {
 			const source = this.source(slot, partWidth, partHeight);
 			await readFramePart(this.kernel, this.memory, frame, turns, part, source.planes);
-			source.key = frame;
+			source.key = hasHide ? undefined : frame;
 			source.part = part;
 			source.cell = 2 ** halvings;
 			source.colours = colours;
+			if (hasHide && hideAreas) {
+				const all = { left: 0, top: 0, right: partWidth, bottom: partHeight };
+				const change = colourChange(source.colours);
+				if (change) this.recolour(source.planes, all, change);
+				source.colours = PICTURE_COLOURS;
+				applyHideAreasToPlanes(this.memory.bytes, source.planes, hideAreas, {
+					kernel: this.kernel,
+					memory: this.memory
+				});
+			}
 			if (!this.applyFirst(source, first)) return false;
 		}
 		return this.drawPlanes(
@@ -786,7 +816,7 @@ export class PlanarCompositor {
 		source: Source,
 		media: PixelRect,
 		{ edges, region, cut, alpha }: Shown,
-		{ box, radius, blur, look }: PlanarPlacement,
+		{ box, radius, blur, look, stabilization }: PlanarPlacement,
 		slot: string,
 		occludedBand: VerticalBand | null = null,
 		sub: Region = region
@@ -868,11 +898,111 @@ export class PlanarCompositor {
 			? this.target
 			: (this.layer ??= takePlanes(this.memory, this.width, this.height));
 		const finish = startProfileSpan('Video compose', 'Resample');
-		this.resample(source, media, target, region, blur, sub);
+		if (stabilization && Math.abs(stabilization.rotationDeg) >= 1e-5) {
+			this.resampleAffine(source, media, stabilization, target, sub);
+		} else {
+			this.resample(source, media, target, region, blur, sub);
+		}
 		finish?.();
 		if (!this.colour(target, sub, look, source.colours)) return false;
 		if (!direct) this.blendStrip(target, this.target, sub, mask, region, alpha);
 		return true;
+	}
+
+	/** Choose even halvings for full-frame rotated stabilization or hide-area sources. */
+	private fullFramePart(
+		width: number,
+		height: number,
+		media: PixelRect,
+		stab?: StabilizationPose
+	): FramePart {
+		const effScale = stab ? Math.max(1, stab.scale) : 1;
+		const step = Math.min(
+			width / Math.max(1e-4, Math.abs(media.width) * effScale),
+			height / Math.max(1e-4, Math.abs(media.height) * effScale)
+		);
+		// Bilinear affine sampling aliases above ~1.45x shrink; halving keeps step near 1.
+		const limit = stab ? step / 0.72 : step + 1e-3;
+		let halvings = 0;
+		let unit = 4; // 2 << halvings, keeping 4:2:0 chroma dimensions even after halving
+		while (
+			2 ** (halvings + 1) <= limit &&
+			width >= 16 * (unit >> 1) &&
+			height >= 16 * (unit >> 1) &&
+			width % unit === 0 &&
+			height % unit === 0
+		) {
+			halvings++;
+			unit *= 2;
+		}
+		return { area: { x: 0, y: 0, width, height }, halvings };
+	}
+
+	/** WASM SIMD bilinear inverse-affine sampler for rotated stabilization frames in memory. */
+	private resampleAffine(
+		{ planes }: Source,
+		media: PixelRect,
+		stab: StabilizationPose,
+		target: Planes,
+		region: Region
+	): void {
+		const to = planesOf(target);
+		const cx = media.x + media.width * 0.5;
+		const cy = media.y + media.height * 0.5;
+		const signX = media.width >= 0 ? 1 : -1;
+		const signY = media.height >= 0 ? 1 : -1;
+		const mw = Math.max(1e-4, Math.abs(media.width));
+		const mh = Math.max(1e-4, Math.abs(media.height));
+		const invScale = 1 / Math.max(1e-4, stab.scale);
+		const rad = (stab.rotationDeg * Math.PI) / 180;
+		const cos = Math.cos(rad);
+		const sin = Math.sin(rad);
+		const shiftX = stab.tx * mw;
+		const shiftY = stab.ty * mh;
+		const FIXED = 65536;
+
+		for (const [index, [srcAddr, srcW, srcH]] of planesOf(planes).entries()) {
+			const shrink = index === 0 ? 1 : 2;
+			const [dstAddr, dstStride] = to[index]!;
+			const left = region.left / shrink;
+			const top = region.top / shrink;
+			const outW = (region.right - region.left) / shrink;
+			const outH = (region.bottom - region.top) / shrink;
+			if (outW <= 0 || outH <= 0) continue;
+
+			const qx0 = (left + 0.5) * shrink;
+			const qy0 = (top + 0.5) * shrink;
+			const rx0 = (qx0 - cx) * signX * invScale - shiftX;
+			const ry0 = (qy0 - cy) * signY * invScale - shiftY;
+			const lx0 = cos * rx0 + sin * ry0;
+			const ly0 = -sin * rx0 + cos * ry0;
+			const u0 = (lx0 / mw + 0.5) * srcW - 0.5;
+			const v0 = (ly0 / mh + 0.5) * srcH - 0.5;
+
+			const stepX = shrink * signX * invScale;
+			const stepY = shrink * signY * invScale;
+			const duDx = ((cos * stepX) / mw) * srcW;
+			const dvDx = ((-sin * stepX) / mh) * srcH;
+			const duDy = ((sin * stepY) / mw) * srcW;
+			const dvDy = ((cos * stepY) / mh) * srcH;
+
+			this.kernel.resampleAffine(
+				srcAddr,
+				srcW,
+				srcW,
+				srcH,
+				dstAddr + top * dstStride + left,
+				dstStride,
+				outW,
+				outH,
+				Math.round(u0 * FIXED),
+				Math.round(v0 * FIXED),
+				Math.round(duDx * FIXED),
+				Math.round(dvDx * FIXED),
+				Math.round(duDy * FIXED),
+				Math.round(dvDy * FIXED)
+			);
+		}
 	}
 
 	private cutsCorner(box: PixelRect, radius: number, region: Region): boolean {

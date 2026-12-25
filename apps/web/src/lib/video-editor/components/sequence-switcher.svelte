@@ -150,11 +150,11 @@
 			<DropdownMenu.Item onclick={() => void editorCommands.invoke('sequence.create')}>
 				{m.video_editor_new_sequence()}
 			</DropdownMenu.Item>
+			<DropdownMenu.Item onclick={() => void editorCommands.invoke('sequence.duplicate')}>
+				{m.common_duplicate()}
+			</DropdownMenu.Item>
 			{#if active.id}
 				<DropdownMenu.Item onclick={beginRename}>{m.common_rename()}</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={() => void editorCommands.invoke('sequence.duplicate')}>
-					{m.common_duplicate()}
-				</DropdownMenu.Item>
 				<DropdownMenu.Separator />
 				<DropdownMenu.Item
 					onclick={() => void editorCommands.invoke('sequence.close', { sequenceId: active.id })}

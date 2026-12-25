@@ -33,6 +33,11 @@
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 	import type { EditorCommandArguments } from '#lib/video-editor/commands/types.ts';
+	import { cornerLabel } from '#lib/video-editor/commands/pin-picture-commands.ts';
+	import {
+		canPinPicture,
+		PICTURE_CORNERS
+	} from '#lib/video-editor/timeline/actions/pin-picture.ts';
 	import { clipEnhanceAvailability } from '#lib/video-editor/media/processing/clip-enhance.ts';
 
 	let {
@@ -237,6 +242,8 @@
 			.map((item) => item.id)
 	);
 	const canMatchSelectedClips = $derived(editableVisualTargetIds.length >= 2);
+	/** Logos: small, in a corner, for the whole video. */
+	const pinnableIds = $derived(items.filter((item) => canPinPicture(item)).map((item) => item.id));
 	const hasColorMenu = $derived(
 		Boolean(gradeSourceItem) || canPasteGrade || editableVisualTargetIds.length > 0
 	);
@@ -342,7 +349,6 @@
 				{m.video_editor_sync_by_sound()}
 			</ContextMenu.Item>
 		{/if}
-		{@render compoundItems()}
 		{#if canMakeMulticam}
 			<ContextMenu.Item
 				disabled={!itemsAllEditable}
@@ -351,6 +357,7 @@
 				{m.video_editor_multicam_make()}
 			</ContextMenu.Item>
 		{/if}
+		{@render compoundItems()}
 		{#if canReframe}
 			{@render reframeItems()}
 		{/if}
@@ -483,6 +490,16 @@
 		</ContextMenu.Item>
 	{/snippet}
 	{@render submenu(m.video_editor_multicam_cameras(), cameraItems)}
+{/if}
+{#if pinnableIds.length > 0}
+	{#snippet cornerItems()}
+		{#each PICTURE_CORNERS as corner (corner)}
+			<ContextMenu.Item onclick={() => run('item.pinToCorner', { itemIds: pinnableIds, corner })}>
+				{cornerLabel(corner)}
+			</ContextMenu.Item>
+		{/each}
+	{/snippet}
+	{@render submenu(m.video_editor_pin_picture(), cornerItems)}
 {/if}
 {#if hasAudioMenu}
 	{#snippet audioItems()}

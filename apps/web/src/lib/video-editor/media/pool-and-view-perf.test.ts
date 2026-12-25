@@ -26,6 +26,9 @@ function makeMedia(id: string): MediaMetadata {
 afterEach(() => {
 	mediaPool.clear();
 	editorSession.stopAutosaveTimers();
+	// Test files share this session, so the next one must not find an open project here.
+	Reflect.deleteProperty(editorSession, 'projectId');
+	timelineStore.__resetForTesting();
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 });

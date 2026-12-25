@@ -16,6 +16,7 @@ import {
 } from './canvas-stack-compositor';
 import { isPlainItem, isSmallCover } from './picture-layers';
 import { frameOf } from '../demo/demo-frame';
+import { motionFrameOf } from '../motion/frame-state';
 import { drawCursor } from '../demo/cursor-render';
 import { mediaDrawGeometry } from './render-geometry';
 import { PlanarCanvasReader } from './planar-canvas-reader';
@@ -225,7 +226,13 @@ export function untouchedVideoFrame(
 	height: number
 ): VideoFrame | null {
 	const { source } = layer;
-	if (layer.item.type !== 'video' || !source || source.turns || frameOf(layer.item)?.pointer)
+	if (
+		layer.item.type !== 'video' ||
+		!source ||
+		source.turns ||
+		frameOf(layer.item)?.pointer ||
+		motionFrameOf(layer.item)
+	)
 		return null;
 	const frame = source.source;
 	if (
@@ -608,7 +615,11 @@ export class VideoPictureComposer {
 				const bounds = compositor.shownRegion(placement);
 				const placementKey = JSON.stringify([placement, turns]);
 				const area = bounds ? (bounds.right - bounds.left) * (bounds.bottom - bounds.top) : 0;
-				const diffTracked = area > totalPixels * LARGE_DIFF_VIDEO_SHARE && !placement.first;
+				const diffTracked =
+					area > totalPixels * LARGE_DIFF_VIDEO_SHARE &&
+					!placement.first &&
+					!placement.stabilization &&
+					!placement.hideAreas?.length;
 
 				if (diffTracked) {
 					const sameSlot =

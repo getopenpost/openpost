@@ -27,6 +27,8 @@ export interface CueBuildOptions {
 const DEFAULT_MAX_CHARS_PER_LINE = 32;
 const DEFAULT_MAX_LINES = 2;
 const DEFAULT_MAX_DURATION_SECONDS = 5;
+/** After a silence this long the next words wait for their own cue: often someone else speaks. */
+const NEW_CUE_PAUSE_SECONDS = 0.7;
 
 function wrapWords(words: string[], maxCharsPerLine: number, maxWordsPerLine: number): string[] {
 	const lines: string[] = [];
@@ -93,11 +95,12 @@ export function buildCuesFromWords(
 	for (const word of words) {
 		if (batch.length > 0) {
 			const first = batch[0]!;
+			const afterPause = word.startSeconds - batch.at(-1)!.endSeconds >= NEW_CUE_PAUSE_SECONDS;
 			const spansTooLong = word.endSeconds - first.startSeconds > maxDuration;
 			const exceedsLineLimit =
 				wrapWords([...batch.map((entry) => entry.text), word.text], maxChars, maxWords).length >
 				maxLines;
-			if (spansTooLong || exceedsLineLimit) flush();
+			if (afterPause || spansTooLong || exceedsLineLimit) flush();
 		}
 		batch.push(word);
 	}

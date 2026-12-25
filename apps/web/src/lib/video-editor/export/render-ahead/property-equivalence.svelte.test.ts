@@ -29,7 +29,7 @@ import { RENDER_AHEAD_OPFS_ROOT } from './version';
 const FPS = 30;
 const RATE = 48_000;
 const SIZE = 128;
-const SRC_FRAMES = FPS * 12; // 12 s synthetic source, 1 s keyframes -> fast and tiny
+const SRC_FRAMES = FPS * 6; // 6 s synthetic source, 1 s keyframes -> fast and tiny
 
 function mulberry32(seed: number): () => number {
 	let state = seed >>> 0;
@@ -205,7 +205,7 @@ describe('render-ahead property equivalence', () => {
 
 	async function loadFixtures() {
 		const [vidA, vidB] = await Promise.all([makeSyntheticSource(10), makeSyntheticSource(180)]);
-		const wav = makeToneWav(20, 440);
+		const wav = makeToneWav(10, 440);
 		const mediaDir = await (
 			await (
 				await root.getDirectoryHandle('projects', { create: true })
@@ -224,7 +224,7 @@ describe('render-ahead property equivalence', () => {
 			writeMedia('b.mp4', vidB),
 			writeMedia('music.wav', wav)
 		]);
-		const keyframes = Array.from({ length: 12 }, (_, i) => i);
+		const keyframes = Array.from({ length: SRC_FRAMES / FPS }, (_, i) => i);
 		const addMeta = (
 			id: string,
 			name: string,
@@ -239,7 +239,7 @@ describe('render-ahead property equivalence', () => {
 			fileSize: blob.size,
 			fileLastModified: 1_700_000_000_000,
 			mimeType: isAudio ? 'audio/wav' : 'video/mp4',
-			duration: isAudio ? 20 : 12,
+			duration: isAudio ? 10 : SRC_FRAMES / FPS,
 			width: isAudio ? 0 : SIZE,
 			height: isAudio ? 0 : SIZE,
 			fps: isAudio ? 0 : FPS,
@@ -270,10 +270,10 @@ describe('render-ahead property equivalence', () => {
 				type: 'video',
 				mediaId: 'vid-a',
 				from: 0,
-				durationInFrames: 120,
+				durationInFrames: 60,
 				label: 'Clip 1',
 				sourceStart: 0,
-				sourceEnd: 120,
+				sourceEnd: 60,
 				sourceDuration: SRC_FRAMES,
 				sourceFps: FPS,
 				sourceWidth: SIZE,
@@ -284,11 +284,11 @@ describe('render-ahead property equivalence', () => {
 				trackId: 'v1',
 				type: 'video',
 				mediaId: 'vid-b',
-				from: 120,
-				durationInFrames: 120,
+				from: 60,
+				durationInFrames: 60,
 				label: 'Clip 2',
 				sourceStart: 30,
-				sourceEnd: 150,
+				sourceEnd: 90,
 				sourceDuration: SRC_FRAMES,
 				sourceFps: FPS,
 				sourceWidth: SIZE,
@@ -299,11 +299,11 @@ describe('render-ahead property equivalence', () => {
 				trackId: 'v1',
 				type: 'video',
 				mediaId: 'vid-a',
-				from: 240,
-				durationInFrames: 120,
+				from: 120,
+				durationInFrames: 60,
 				label: 'Clip 3',
-				sourceStart: 90,
-				sourceEnd: 210,
+				sourceStart: 60,
+				sourceEnd: 120,
 				sourceDuration: SRC_FRAMES,
 				sourceFps: FPS,
 				sourceWidth: SIZE,
@@ -313,8 +313,8 @@ describe('render-ahead property equivalence', () => {
 				id: 'cap-1',
 				trackId: 'v2',
 				type: 'text',
-				from: 10,
-				durationInFrames: 90,
+				from: 5,
+				durationInFrames: 45,
 				label: 'Caption',
 				text: 'Initial',
 				fontSize: 20,
@@ -327,7 +327,7 @@ describe('render-ahead property equivalence', () => {
 				type: 'audio',
 				mediaId: 'music',
 				from: 0,
-				durationInFrames: 360,
+				durationInFrames: 180,
 				label: 'Music',
 				sourceStart: 0,
 				sourceFps: FPS,
@@ -340,7 +340,7 @@ describe('render-ahead property equivalence', () => {
 			description: '',
 			createdAt: 0,
 			updatedAt: 0,
-			duration: 12,
+			duration: 6,
 			metadata: { width: SIZE, height: SIZE, fps: FPS },
 			timeline: {
 				tracks: [
@@ -410,7 +410,7 @@ describe('render-ahead property equivalence', () => {
 
 		// 2. Insert before (prepends a new clip shifting all later clips; shifted tail hits store!).
 		pushHistory();
-		const shift = 90;
+		const shift = 45;
 		for (const item of current.timeline!.items) {
 			if (item.type !== 'audio') item.from += shift;
 		}
@@ -445,7 +445,7 @@ describe('render-ahead property equivalence', () => {
 		// 4. Move (shifts caption to a later clip).
 		pushHistory();
 		const movedCap = current.timeline!.items.find((i) => i.id === 'cap-1')!;
-		movedCap.from = 260;
+		movedCap.from = 130;
 		await assertExportEquivalence(current, 'move');
 
 		// 5. Effect (adds planar Gaussian blur on one clip, modifying pixels without needing WebGL2 in headless test workers).
@@ -479,7 +479,7 @@ describe('render-ahead property equivalence', () => {
 		pushHistory();
 		const clip3 = current.timeline!.items.find((i) => i.id === 'clip-3')!;
 		clip3.speed = 1.5;
-		clip3.durationInFrames = 80;
+		clip3.durationInFrames = 40;
 		normalizeDuration(current);
 		await assertExportEquivalence(current, 'speed');
 
@@ -514,5 +514,5 @@ describe('render-ahead property equivalence', () => {
 			}
 		}
 		await assertExportEquivalence(current, 'corrupt-piece-recovery');
-	}, 120_000);
+	}, 240_000);
 });

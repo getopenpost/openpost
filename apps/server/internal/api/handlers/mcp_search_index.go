@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"unicode"
+
+	"github.com/openpost/backend/internal/services/editoragent"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 const (
@@ -24,165 +26,44 @@ const (
 //go:embed mcp_video_commands.json
 var mcpVideoCommandsJSON []byte
 
-// mcpVideoCommandInfo describes a registered Video Editor command embedded from
-// mcp_video_commands.json, discoverable through search_operations and invoked
-// through video_edit with {kind, args}.
-type mcpVideoCommandInfo struct {
+//go:embed mcp_image_commands.json
+var mcpImageCommandsJSON []byte
+
+// mcpEditorCommandInfo describes a registered Video or Image Editor command
+// embedded from mcp_video_commands.json / mcp_image_commands.json, discoverable
+// through search_operations and invoked via video_edit or image_edit with {kind, args}.
+type mcpEditorCommandInfo struct {
 	ID          string         `json:"id"`
 	Label       string         `json:"label"`
 	Description string         `json:"description"`
 	Keywords    []string       `json:"keywords"`
 	Exclusive   bool           `json:"exclusive"`
 	ArgsSchema  map[string]any `json:"args_schema"`
-}
-
-// mcpVideoActionInfo describes an older video_edit action kind ({kind,
-// target_id?, value}) that has no equivalent registered command yet.
-type mcpVideoActionInfo struct {
-	Kind           string
-	Title          string
-	Description    string
-	Keywords       string
-	RequiresTarget bool
-	Schema         map[string]any
-}
-
-type mcpVideoActionSummary struct {
-	Title       string
-	Description string
-	Keywords    string
-}
-
-// Legacy video_edit action kinds that have a registered command under a
-// different id. They remain callable in video_edit and listed in
-// editor_reference kind=action, but search_operations returns the command
-// instead so agents use the modern {kind, args} form.
-var mcpSupersededVideoActions = map[string]string{
-	"marker.add":         "marker.set",
-	"clip.remove":        "clip.delete",
-	"clip.ripple_remove": "clip.rippleDelete",
-	"clip.trim_start":    "clip.trim",
-	"clip.trim_end":      "clip.trim",
-	"audio.fade":         "clip.fades",
-	"visual.fade":        "clip.fades",
-	"transition.add":     "transition.apply",
-}
-
-var mcpVideoActionSummaries = map[string]mcpVideoActionSummary{
-	"media.insert": {
-		Title:       "Insert media on timeline",
-		Description: "Place an imported project media asset onto the timeline at a sequence frame.",
-		Keywords:    "add insert place media clip video audio image",
-	},
-	"text.add": {
-		Title:       "Add text overlay",
-		Description: "Add a text layer or title to the timeline at a sequence frame.",
-		Keywords:    "text title heading overlay add",
-	},
-	"text.set": {
-		Title:       "Edit text content",
-		Description: "Replace text copy on an existing text clip while preserving style.",
-		Keywords:    "text copy edit change words",
-	},
-	"text.style": {
-		Title:       "Style text",
-		Description: "Change font family, color, size, or alignment on a text clip.",
-		Keywords:    "text font color size align style typography",
-	},
-	"shape.add": {
-		Title:       "Add shape",
-		Description: "Add a rectangle, circle, triangle, ellipse, star, polygon, or heart overlay at a sequence frame.",
-		Keywords:    "shape rectangle circle triangle ellipse star polygon heart overlay add",
-	},
-	"background.add": {
-		Title:       "Add background",
-		Description: "Add a solid or styled background clip to the timeline at a sequence frame.",
-		Keywords:    "background backdrop color add",
-	},
-	"captions.import_srt": {
-		Title:       "Import SRT captions",
-		Description: "Import an SRT subtitle track onto the timeline.",
-		Keywords:    "caption subtitle srt import add",
-	},
-	"caption.set": {
-		Title:       "Edit caption cue",
-		Description: "Replace the text of one caption cue on a subtitle item.",
-		Keywords:    "caption subtitle cue fix edit text",
-	},
-	"effect.add": {
-		Title:       "Add GPU effect",
-		Description: "Add a GPU visual effect (brightness, contrast, saturation, blur, hue-shift, sepia, grayscale, invert, or custom effect.define reference) to a clip.",
-		Keywords:    "effect filter blur brightness contrast saturation gpu",
-	},
-	"effect.set": {
-		Title:       "Update GPU effect",
-		Description: "Update parameters or enabled state of an existing GPU effect on a clip.",
-		Keywords:    "effect param update adjust",
-	},
-	"effect.remove": {
-		Title:       "Remove GPU effect",
-		Description: "Remove an existing GPU effect from a clip.",
-		Keywords:    "effect delete remove",
-	},
+	Editor      string         `json:"-"`
 }
 
 var (
-	mcpVideoCatalogOnce sync.Once
-	mcpVideoCommands    []mcpVideoCommandInfo
-	mcpVideoActions     []mcpVideoActionInfo
+	mcpEditorCatalogOnce sync.Once
+	mcpVideoCommands     []mcpEditorCommandInfo
+	mcpImageCommands     []mcpEditorCommandInfo
 )
 
-func mcpEmbeddedVideoCatalog() ([]mcpVideoCommandInfo, []mcpVideoActionInfo) {
-	mcpVideoCatalogOnce.Do(func() {
-		var commands []mcpVideoCommandInfo
-		if err := json.Unmarshal(mcpVideoCommandsJSON, &commands); err != nil {
+func mcpEmbeddedEditorCatalogs() (video, image []mcpEditorCommandInfo) {
+	mcpEditorCatalogOnce.Do(func() {
+		if err := json.Unmarshal(mcpVideoCommandsJSON, &mcpVideoCommands); err != nil {
 			panic("invalid embedded mcp_video_commands.json: " + err.Error())
 		}
-		mcpVideoCommands = commands
-
-		commandIDs := make(map[string]bool, len(commands))
-		for _, cmd := range commands {
-			commandIDs[cmd.ID] = true
+		for i := range mcpVideoCommands {
+			mcpVideoCommands[i].Editor = "video"
 		}
-
-		var actions []mcpVideoActionInfo
-		for _, raw := range videoAgentActions() {
-			schema, ok := raw.(map[string]any)
-			if !ok {
-				continue
-			}
-			props, _ := schema["properties"].(map[string]any)
-			kindProp, _ := props["kind"].(map[string]any)
-			enumVals, _ := kindProp["enum"].([]string)
-			if len(enumVals) == 0 {
-				continue
-			}
-			kind := enumVals[0]
-			if commandIDs[kind] {
-				continue
-			}
-			if replacement, superseded := mcpSupersededVideoActions[kind]; superseded && commandIDs[replacement] {
-				continue
-			}
-			required, _ := schema["required"].([]string)
-			requiresTarget := slices.Contains(required, "target_id")
-			summary := mcpVideoActionSummaries[kind]
-			title := summary.Title
-			if title == "" {
-				title = kind
-			}
-			actions = append(actions, mcpVideoActionInfo{
-				Kind:           kind,
-				Title:          title,
-				Description:    summary.Description,
-				Keywords:       summary.Keywords,
-				RequiresTarget: requiresTarget,
-				Schema:         schema,
-			})
+		if err := json.Unmarshal(mcpImageCommandsJSON, &mcpImageCommands); err != nil {
+			panic("invalid embedded mcp_image_commands.json: " + err.Error())
 		}
-		mcpVideoActions = actions
+		for i := range mcpImageCommands {
+			mcpImageCommands[i].Editor = "image"
+		}
 	})
-	return mcpVideoCommands, mcpVideoActions
+	return mcpVideoCommands, mcpImageCommands
 }
 
 // mcpOperationKeywords enriches canonical operations with common user terms
@@ -292,7 +173,16 @@ var mcpSearchSynonyms = map[string][]string{
 	"organize":    {"organizefolder", "folder"},
 	"organise":    {"organizefolder", "folder"},
 	"crop":        {"crop", "reframe", "transform"},
-	"resize":      {"resize", "canvas", "transform", "prepare"},
+	"resize":      {"resize", "canvas", "transform", "prepare", "scale"},
+	"bigger":      {"bigger", "resize", "scale", "transform", "fit"},
+	"smaller":     {"smaller", "resize", "scale", "transform", "shrink"},
+	"bold":        {"bold", "weight", "text", "emphasis", "style"},
+	"cutout":      {"cutout", "background", "remove", "mask"},
+	"background":  {"background", "backdrop", "remove", "cutout"},
+	"shadow":      {"shadow", "effect", "border"},
+	"carousel":    {"compose", "design", "page", "slide"},
+	"poster":      {"compose", "design", "page"},
+	"slide":       {"page", "slide", "compose", "carousel"},
 	"animate":     {"keyframe", "motion"},
 	"animation":   {"keyframe", "motion"},
 	"keyframe":    {"keyframe"},
@@ -463,26 +353,37 @@ func mcpGroupListResponse(allowedModes []mcpOperationMode) map[string]any {
 	}
 }
 
-func mcpVideoCommandDoc(cmd mcpVideoCommandInfo, includeSchema bool) map[string]any {
+func mcpEditorCommandDoc(cmd mcpEditorCommandInfo, includeSchema bool) map[string]any {
+	viaTool := "video_edit"
+	kind := "video_command"
+	group := string(mcpGroupVideo)
+	editorLabel := "Video Editor"
+	if cmd.Editor == "image" {
+		viaTool = "image_edit"
+		kind = "image_command"
+		group = string(mcpGroupImage)
+		editorLabel = "Image Editor"
+	}
 	desc := strings.TrimSpace(cmd.Description)
-	howTo := fmt.Sprintf("Run via video_edit with actions: [{\"kind\": %q, \"args\": {...}}].", cmd.ID)
+	howTo := fmt.Sprintf("Run via %s with actions: [{\"kind\": %q, \"args\": {...}}].", viaTool, cmd.ID)
 	if cmd.Exclusive {
 		howTo += " Must be the only action in its batch."
 	}
-	howTo += " Requires an open Video Editor tab."
+	howTo += fmt.Sprintf(" Requires an open %s tab.", editorLabel)
 	if desc != "" {
 		desc = desc + " " + howTo
 	} else {
 		desc = howTo
 	}
 	doc := map[string]any{
-		"kind":                 "video_command",
+		"kind":                 kind,
 		"name":                 cmd.ID,
 		"title":                cmd.Label,
-		"group":                string(mcpGroupVideo),
+		"group":                group,
+		"editor":               cmd.Editor,
 		"description":          desc,
 		"executionTool":        string(mcpOperationExecute),
-		"via_tool":             "video_edit",
+		"via_tool":             viaTool,
 		"requires_open_editor": true,
 	}
 	if cmd.Exclusive {
@@ -496,49 +397,31 @@ func mcpVideoCommandDoc(cmd mcpVideoCommandInfo, includeSchema bool) map[string]
 	return doc
 }
 
-func mcpVideoActionDoc(action mcpVideoActionInfo, includeSchema bool) map[string]any {
-	desc := strings.TrimSpace(action.Description)
-	var howTo string
-	if action.RequiresTarget {
-		howTo = fmt.Sprintf("Run via video_edit with actions: [{\"kind\": %q, \"target_id\": \"<item_id>\", \"value\": {...}}]. Requires an open Video Editor tab.", action.Kind)
-	} else {
-		howTo = fmt.Sprintf("Run via video_edit with actions: [{\"kind\": %q, \"value\": {...}}]. Requires an open Video Editor tab.", action.Kind)
-	}
-	if desc != "" {
-		desc = desc + " " + howTo
-	} else {
-		desc = howTo
-	}
-	doc := map[string]any{
-		"kind":                 "video_action",
-		"name":                 action.Kind,
-		"title":                action.Title,
-		"group":                string(mcpGroupVideo),
-		"description":          desc,
-		"executionTool":        string(mcpOperationExecute),
-		"via_tool":             "video_edit",
-		"requires_open_editor": true,
-	}
-	if includeSchema {
-		doc["actionSchema"] = action.Schema
-	} else {
-		doc["schema_omitted"] = true
-	}
-	return doc
-}
-
 func mcpOperationSearchDoc(operation mcpOperationDefinition, includeInputSchema, includeOutputSchema bool) map[string]any {
 	tool := operation.Descriptor
+	desc := mcpCompactSearchDescription(stringValue(tool["description"]))
 	doc := map[string]any{
 		"name":          tool["name"],
 		"title":         tool["title"],
 		"group":         string(operation.Group),
-		"description":   mcpCompactSearchDescription(stringValue(tool["description"])),
+		"description":   desc,
 		"annotations":   tool["annotations"],
 		"executionTool": string(operation.Mode),
 	}
 	if operation.RequiresEditor {
 		doc["requires_open_editor"] = true
+		switch operation.Group {
+		case mcpGroupVideo:
+			doc["editor"] = "video"
+			if !strings.Contains(desc, "Video Editor") {
+				doc["description"] = desc + " Requires an open Video Editor tab."
+			}
+		case mcpGroupImage:
+			doc["editor"] = "image"
+			if !strings.Contains(desc, "Image Editor") {
+				doc["description"] = desc + " Requires an open Image Editor tab."
+			}
+		}
 	}
 	if includeInputSchema {
 		doc["inputSchema"] = tool["inputSchema"]
@@ -568,10 +451,9 @@ func mcpCompactSearchDescription(desc string) string {
 type mcpSearchableDoc struct {
 	order       int
 	isCommand   bool
-	isAction    bool
+	editorKind  string
 	operation   mcpOperationDefinition
-	command     mcpVideoCommandInfo
-	action      mcpVideoActionInfo
+	command     mcpEditorCommandInfo
 	nameLower   string
 	nameTokens  map[string]bool
 	titleTokens map[string]bool
@@ -588,8 +470,16 @@ func mcpBuildSearchableOp(order int, op mcpOperationDefinition) mcpSearchableDoc
 	keywords := mcpOperationKeywords[name]
 	propNames := mcpSchemaPropertyNames(op.Descriptor["inputSchema"])
 
+	editorKind := ""
+	if op.Group == mcpGroupVideo {
+		editorKind = "video"
+	} else if op.Group == mcpGroupImage {
+		editorKind = "image"
+	}
+
 	d := mcpSearchableDoc{
 		order:       order,
+		editorKind:  editorKind,
 		operation:   op,
 		nameLower:   strings.ToLower(name),
 		nameTokens:  mcpTokenSet(name),
@@ -607,46 +497,21 @@ func mcpBuildSearchableOp(order int, op mcpOperationDefinition) mcpSearchableDoc
 	return d
 }
 
-func mcpBuildSearchableCmd(order int, cmd mcpVideoCommandInfo) mcpSearchableDoc {
+func mcpBuildSearchableCmd(order int, cmd mcpEditorCommandInfo) mcpSearchableDoc {
 	propNames := mcpSchemaPropertyNames(cmd.ArgsSchema)
 	keywords := strings.Join(cmd.Keywords, " ")
 	d := mcpSearchableDoc{
 		order:       order,
 		isCommand:   true,
+		editorKind:  cmd.Editor,
 		command:     cmd,
 		nameLower:   strings.ToLower(cmd.ID),
 		nameTokens:  mcpTokenSet(cmd.ID),
 		titleTokens: mcpTokenSet(cmd.Label),
-		bodyTokens:  mcpTokenSet(cmd.Description + " video " + keywords),
+		bodyTokens:  mcpTokenSet(cmd.Description + " " + cmd.Editor + " " + keywords),
 		propTokens:  mcpTokenSet(propNames),
 		allTokens:   map[string]bool{},
-		fullText:    strings.ToLower(cmd.ID + " " + cmd.Label + " " + cmd.Description + " video " + keywords + " " + propNames),
-	}
-	for _, set := range []map[string]bool{d.nameTokens, d.titleTokens, d.bodyTokens, d.propTokens} {
-		for tok := range set {
-			d.allTokens[tok] = true
-		}
-	}
-	return d
-}
-
-func mcpBuildSearchableAction(order int, action mcpVideoActionInfo) mcpSearchableDoc {
-	var valueSchema any
-	if props, ok := action.Schema["properties"].(map[string]any); ok {
-		valueSchema = props["value"]
-	}
-	propNames := mcpSchemaPropertyNames(valueSchema)
-	d := mcpSearchableDoc{
-		order:       order,
-		isAction:    true,
-		action:      action,
-		nameLower:   strings.ToLower(action.Kind),
-		nameTokens:  mcpTokenSet(action.Kind),
-		titleTokens: mcpTokenSet(action.Title),
-		bodyTokens:  mcpTokenSet(action.Description + " video " + action.Keywords),
-		propTokens:  mcpTokenSet(propNames),
-		allTokens:   map[string]bool{},
-		fullText:    strings.ToLower(action.Kind + " " + action.Title + " " + action.Description + " video " + action.Keywords + " " + propNames),
+		fullText:    strings.ToLower(cmd.ID + " " + cmd.Label + " " + cmd.Description + " " + cmd.Editor + " " + keywords + " " + propNames),
 	}
 	for _, set := range []map[string]bool{d.nameTokens, d.titleTokens, d.bodyTokens, d.propTokens} {
 		for tok := range set {
@@ -685,10 +550,8 @@ type mcpSearchCandidate struct {
 	score       float64
 	matched     int
 	isCommand   bool
-	isAction    bool
 	operation   mcpOperationDefinition
-	command     mcpVideoCommandInfo
-	action      mcpVideoActionInfo
+	command     mcpEditorCommandInfo
 	exactTarget bool
 }
 
@@ -775,8 +638,8 @@ func parseMCPSearchInput(args map[string]any) (mcpOperationSearchInput, *mcpErro
 
 func buildMCPSearchCorpus(input mcpOperationSearchInput, allowedModes []mcpOperationMode) []mcpSearchableDoc {
 	catalog := mcpOperationCatalog()
-	commands, actions := mcpEmbeddedVideoCatalog()
-	corpus := make([]mcpSearchableDoc, 0, len(catalog)+len(commands)+len(actions))
+	videoCommands, imageCommands := mcpEmbeddedEditorCatalogs()
+	corpus := make([]mcpSearchableDoc, 0, len(catalog)+len(videoCommands)+len(imageCommands))
 	for idx, op := range catalog {
 		if !mcpOperationModeAllowed(op.Mode, allowedModes) {
 			continue
@@ -786,20 +649,56 @@ func buildMCPSearchCorpus(input mcpOperationSearchInput, allowedModes []mcpOpera
 		}
 		corpus = append(corpus, mcpBuildSearchableOp(idx, op))
 	}
-	if mcpOperationModeAllowed(mcpOperationExecute, allowedModes) && (input.Group == "" || input.Group == string(mcpGroupVideo)) {
-		baseOrder := len(catalog)
-		for idx, cmd := range commands {
-			corpus = append(corpus, mcpBuildSearchableCmd(baseOrder+idx, cmd))
+	if mcpOperationModeAllowed(mcpOperationExecute, allowedModes) {
+		order := len(catalog)
+		if input.Group == "" || input.Group == string(mcpGroupVideo) {
+			for _, cmd := range videoCommands {
+				corpus = append(corpus, mcpBuildSearchableCmd(order, cmd))
+				order++
+			}
 		}
-		actionBase := baseOrder + len(commands)
-		for idx, action := range actions {
-			corpus = append(corpus, mcpBuildSearchableAction(actionBase+idx, action))
+		if input.Group == "" || input.Group == string(mcpGroupImage) {
+			for _, cmd := range imageCommands {
+				corpus = append(corpus, mcpBuildSearchableCmd(order, cmd))
+				order++
+			}
 		}
 	}
 	return corpus
 }
 
-func rankMCPSearchCandidates(query string, queryTerms []string, corpus []mcpSearchableDoc) []mcpSearchCandidate {
+func (h *MCPHandler) activeSingleOpenEditorKind(ctx context.Context, userID string, input mcpOperationSearchInput) string {
+	if h == nil || h.db == nil || userID == "" {
+		return ""
+	}
+	sessions, err := editoragent.NewRelay(h.db).ListForUser(ctx, userID)
+	if err != nil || len(sessions) == 0 {
+		return ""
+	}
+	kind := ""
+	for _, session := range sessions {
+		if input.WorkspaceID != "" && session.WorkspaceID != input.WorkspaceID {
+			continue
+		}
+		if input.SessionID != "" && session.ID != input.SessionID {
+			continue
+		}
+		if session.EditorKind != "video" && session.EditorKind != "image" {
+			continue
+		}
+		if h.ensureWorkspaceLevel(ctx, userID, session.WorkspaceID, workspaceaccess.LevelRead) != nil {
+			continue
+		}
+		if kind == "" {
+			kind = session.EditorKind
+		} else if kind != session.EditorKind {
+			return ""
+		}
+	}
+	return kind
+}
+
+func rankMCPSearchCandidates(query string, queryTerms []string, corpus []mcpSearchableDoc, preferredEditor string) []mcpSearchCandidate {
 	docFreq := map[string]int{}
 	for _, doc := range corpus {
 		for tok := range doc.allTokens {
@@ -820,15 +719,20 @@ func rankMCPSearchCandidates(query string, queryTerms []string, corpus []mcpSear
 	for _, doc := range corpus {
 		score, matched, exact := mcpScoreSearchDoc(query, aliasTarget, queryTerms, doc, idf)
 		if score > 0 {
+			if preferredEditor != "" && doc.editorKind != "" {
+				if doc.editorKind == preferredEditor {
+					score *= 1.25
+				} else {
+					score *= 0.85
+				}
+			}
 			candidates = append(candidates, mcpSearchCandidate{
 				order:       doc.order,
 				score:       score,
 				matched:     matched,
 				isCommand:   doc.isCommand,
-				isAction:    doc.isAction,
 				operation:   doc.operation,
 				command:     doc.command,
-				action:      doc.action,
 				exactTarget: exact,
 			})
 		}
@@ -887,7 +791,7 @@ func mcpEmptySearchResult(message string) map[string]any {
 	}
 }
 
-func (h *MCPHandler) searchMCPOperations(_ context.Context, _ string, args map[string]any, allowedModes ...mcpOperationMode) (any, *mcpError) {
+func (h *MCPHandler) searchMCPOperations(ctx context.Context, userID string, args map[string]any, allowedModes ...mcpOperationMode) (any, *mcpError) {
 	input, rpcErr := parseMCPSearchInput(args)
 	if rpcErr != nil {
 		return nil, rpcErr
@@ -909,7 +813,11 @@ func (h *MCPHandler) searchMCPOperations(_ context.Context, _ string, args map[s
 	}
 
 	corpus := buildMCPSearchCorpus(input, allowedModes)
-	candidates := rankMCPSearchCandidates(query, queryTerms, corpus)
+	preferredEditor := ""
+	if input.Group == "" {
+		preferredEditor = h.activeSingleOpenEditorKind(ctx, userID, input)
+	}
+	candidates := rankMCPSearchCandidates(query, queryTerms, corpus, preferredEditor)
 	return formatMCPSearchResponse(input.Query, queryTerms, candidates, input.Limit), nil
 }
 
@@ -1066,11 +974,10 @@ func mcpTrimSearchDocsToBudget(docs []map[string]any) {
 	for i := len(docs) - 1; i >= 1 && sizeOf() > mcpSearchMaxBytes; i-- {
 		delete(docs[i], "inputSchema")
 		delete(docs[i], "argsSchema")
-		delete(docs[i], "actionSchema")
 		docs[i]["schema_omitted"] = true
 	}
 	if len(docs) > 0 && sizeOf() > mcpSearchMaxBytes {
-		for _, key := range []string{"inputSchema", "argsSchema", "actionSchema"} {
+		for _, key := range []string{"inputSchema", "argsSchema"} {
 			if schema, ok := docs[0][key].(map[string]any); ok {
 				docs[0][key] = mcpSummarizeOversizedSchema(schema)
 				docs[0]["schema_summarized"] = true
@@ -1088,11 +995,7 @@ func mcpBuildBoundedSearchResults(candidates []mcpSearchCandidate) []map[string]
 		includeSchema := i < mcpSearchSchemaTopN
 		includeOutput := i == 0 && c.exactTarget
 		if c.isCommand {
-			docs = append(docs, mcpVideoCommandDoc(c.command, includeSchema))
-			continue
-		}
-		if c.isAction {
-			docs = append(docs, mcpVideoActionDoc(c.action, includeSchema))
+			docs = append(docs, mcpEditorCommandDoc(c.command, includeSchema))
 			continue
 		}
 		if includeSchema && !includeOutput {

@@ -287,9 +287,18 @@ func publicationSettingMedia(tx bun.Tx, publicationID string) *bun.SelectQuery {
 	return tx.NewSelect().TableExpr(`(
 		SELECT settings_json FROM renditions WHERE publication_id = ?
 		UNION ALL
+		SELECT settings_json FROM publication_segments WHERE publication_id = ?
+		UNION ALL
 		SELECT rs.settings_json FROM rendition_segments rs
 		JOIN renditions r ON r.id = rs.rendition_id WHERE r.publication_id = ?
-	) AS settings`, publicationID, publicationID).
+		UNION ALL
+		SELECT psm.settings_json FROM publication_segment_media psm
+		JOIN publication_segments ps ON ps.id = psm.segment_id WHERE ps.publication_id = ?
+		UNION ALL
+		SELECT rsm.settings_json FROM rendition_segment_media rsm
+		JOIN rendition_segments rs ON rs.id = rsm.rendition_segment_id
+		JOIN renditions r ON r.id = rs.rendition_id WHERE r.publication_id = ?
+	) AS settings`, publicationID, publicationID, publicationID, publicationID, publicationID).
 		ColumnExpr("reference.media_id").
 		Join(`CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(settings_json)) AS reference(media_id)`)
 }

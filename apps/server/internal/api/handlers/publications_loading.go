@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/drafts"
+	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
@@ -429,12 +430,23 @@ func (h *PublicationHandler) validateMediaBelongsToWorkspace(ctx context.Context
 		Model((*models.MediaAttachment)(nil)).
 		Where("workspace_id = ?", workspaceID).
 		Where("id IN (?)", bun.List(uniqueIDs)).
+		WhereGroup(" AND ", func(q *bun.SelectQuery) *bun.SelectQuery {
+			// Match KeepPublicationMedia: allow active files and auto-trashed
+			// temporary files (which saving restores), but reject manually
+			// trashed or trashed library files.
+			return q.Where("trashed_at IS NULL").
+				WhereOr("retention_class = ? AND trash_reason IN (?, ?)",
+					medialifecycle.RetentionTemporary,
+					medialifecycle.TrashReasonPublished,
+					medialifecycle.TrashReasonExpired,
+				)
+		}).
 		Count(ctx)
 	if err != nil {
 		return huma.Error500InternalServerError("failed to validate media attachments")
 	}
 	if count != int64(len(uniqueIDs)) {
-		return huma.Error400BadRequest("One of the attached files is missing or belongs to another workspace. Remove it and add it again.")
+		return huma.Error400BadRequest("One of the attached files is missing, in Trash, or belongs to another workspace. Remove it or restore it from Trash and try again.")
 	}
 	return nil
 }

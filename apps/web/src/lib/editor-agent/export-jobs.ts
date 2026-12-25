@@ -16,8 +16,12 @@ export interface EditorExportJob {
 	finished_at?: string;
 }
 
-const jobs = new Map<string, { job: EditorExportJob; controller: AbortController }>();
+const jobs = new Map<
+	string,
+	{ job: EditorExportJob; controller: AbortController; settled: Promise<void> }
+>();
 const maxRetainedJobs = 20;
+const maxStatusWaitMs = 8_000;
 
 export function startEditorExport(
 	projectID: string,
@@ -36,7 +40,11 @@ export function startEditorExport(
 		progress: 0,
 		started_at: new Date().toISOString()
 	};
-	jobs.set(job.export_id, { job, controller });
+	let resolveSettled!: () => void;
+	const settled = new Promise<void>((resolve) => {
+		resolveSettled = resolve;
+	});
+	jobs.set(job.export_id, { job, controller, settled });
 	for (const [id, entry] of jobs) {
 		if (jobs.size <= maxRetainedJobs) break;
 		if (entry.job.status !== 'running' && entry.job.status !== 'cancelling') jobs.delete(id);
@@ -58,7 +66,8 @@ export function startEditorExport(
 			job.status = controller.signal.aborted ? 'cancelled' : 'failed';
 			job.error = error instanceof Error ? error.message : 'Export failed';
 			job.finished_at = new Date().toISOString();
-		});
+		})
+		.finally(() => resolveSettled());
 	return { ...job };
 }
 
@@ -78,6 +87,28 @@ function remainingSeconds(job: EditorExportJob): number | undefined {
 export function editorExportStatus(projectID: string, exportID: string): EditorExportJob | null {
 	const job = jobs.get(exportID)?.job;
 	return job?.project_id === projectID ? { ...job, eta_seconds: remainingSeconds(job) } : null;
+}
+
+/** Waits up to waitMs for an in-flight export to settle before returning its status. */
+export async function waitForEditorExportStatus(
+	projectID: string,
+	exportID: string,
+	waitMs: number
+): Promise<EditorExportJob | null> {
+	const entry = jobs.get(exportID);
+	if (!entry || entry.job.project_id !== projectID) return null;
+	const bounded = Math.min(maxStatusWaitMs, Math.max(0, Math.floor(waitMs)));
+	if (bounded > 0 && (entry.job.status === 'running' || entry.job.status === 'cancelling')) {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		await Promise.race([
+			entry.settled,
+			new Promise<void>((resolve) => {
+				timer = setTimeout(resolve, bounded);
+			})
+		]);
+		clearTimeout(timer);
+	}
+	return editorExportStatus(projectID, exportID);
 }
 
 export function cancelEditorExport(projectID: string, exportID: string): EditorExportJob | null {

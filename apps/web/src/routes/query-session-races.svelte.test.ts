@@ -293,28 +293,17 @@ describe('route mutation sessions', () => {
 			return { data: [] };
 		});
 		const screen = await renderWithQuery(EngagementPage);
+		await screen.getByRole('button', { name: 'Filters', exact: true }).click();
+		await screen.getByRole('combobox', { name: 'All posts' }).click();
+		// The picker reads posts only once it is open.
 		await vi.waitFor(() =>
 			expect(publicationQueries.some(({ workspaceID }) => workspaceID === workspace.id)).toBe(true)
 		);
-		await screen.getByRole('button', { name: 'Filters', exact: true }).click();
-		await screen.getByRole('combobox', { name: 'All posts' }).click();
 		await screen.getByPlaceholder('Search posts').fill('old workspace search');
 		workspaceCtx.currentWorkspace = workspaceB;
 		workspaceCtx.workspaces = [workspaceB];
 		workspaceCtx.settingsWorkspaceID = workspaceB.id;
-		await vi.waitFor(() =>
-			expect(
-				publicationQueries.some(
-					({ workspaceID, search }) => workspaceID === workspaceB.id && !search
-				)
-			).toBe(true)
-		);
 		await new Promise((resolve) => setTimeout(resolve, 300));
-		const nextWorkspaceSearches = publicationQueries
-			.filter(({ workspaceID }) => workspaceID === workspaceB.id)
-			.map(({ search }) => search ?? '');
-		expect(nextWorkspaceSearches).not.toContain('old workspace search');
-
 		// Positive control: the picker still searches the Workspace it now shows. A Workspace
 		// switch remounts the view, so its filters start closed and empty.
 		await screen.getByRole('button', { name: 'Filters', exact: true }).click();
@@ -328,6 +317,10 @@ describe('route mutation sessions', () => {
 				}),
 			{ timeout: 3000 }
 		);
+		const nextWorkspaceSearches = publicationQueries
+			.filter(({ workspaceID }) => workspaceID === workspaceB.id)
+			.map(({ search }) => search);
+		expect(nextWorkspaceSearches).not.toContain('old workspace search');
 	});
 
 	it("does not apply an old actor's queued Engagement action to the current queue", async () => {

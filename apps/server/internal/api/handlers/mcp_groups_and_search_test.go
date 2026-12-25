@@ -116,6 +116,9 @@ func TestMCPToolsQueryFilteringAndModes(t *testing.T) {
 	require.Contains(t, subset, "list_tracked_links")
 	require.Contains(t, subset, "image_inspect")
 	require.Contains(t, subset, "image_edit")
+	require.Contains(t, subset, "project_create")
+	require.Contains(t, subset, "export_start")
+	require.NotContains(t, subset, "media_storyboard")
 	require.NotContains(t, subset, "create_scratchpad_item")
 
 	// /mcp/code stays compact.

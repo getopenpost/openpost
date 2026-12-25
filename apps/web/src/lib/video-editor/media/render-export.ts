@@ -684,13 +684,17 @@ export class TimelineFrameRenderer {
 
 	/** Made for the first frame that is drawn: it takes a GPU context, which others never need. */
 	private stack(): CanvasStackCompositor {
-		this.stackCompositor ??= new CanvasStackCompositor(this.compositionCanvas, true, {
-			referenceSize: {
-				width: this.project.metadata.width,
-				height: this.project.metadata.height
-			},
-			fps: this.fps
-		});
+		this.stackCompositor ??= new CanvasStackCompositor(
+			this.compositionCanvas,
+			this.transitions.length > 0,
+			{
+				referenceSize: {
+					width: this.project.metadata.width,
+					height: this.project.metadata.height
+				},
+				fps: this.fps
+			}
+		);
 		return this.stackCompositor;
 	}
 

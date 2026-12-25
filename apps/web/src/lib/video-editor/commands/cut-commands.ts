@@ -170,6 +170,7 @@ async function plannedKeyframeCuts(): Promise<KeyframeCut[]> {
 
 const snapCutsCommand = defineEditorCommand({
 	id: 'cuts.snapToKeyframes',
+	palette: false,
 	label: m.video_editor_snap_cuts_command,
 	scope: 'timeline',
 	description:

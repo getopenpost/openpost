@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { BentoLayoutConfig, BentoLayoutPreset } from './bento-layout';
+import { BENTO_LAYOUT_PRESETS, type BentoLayoutConfig } from './bento-layout';
 
 const BENTO_PRESETS_STORAGE_KEY = 'openpost-video-editor-bento-presets-v1';
 
@@ -7,15 +7,6 @@ export interface CustomBentoPreset extends BentoLayoutConfig {
 	id: string;
 	name: string;
 }
-
-const BENTO_PRESET_VALUES = [
-	'auto',
-	'row',
-	'column',
-	'pip',
-	'focus-sidebar',
-	'grid'
-] as const satisfies readonly BentoLayoutPreset[];
 
 function boundedNumberSchema(fallback: number, min: number, max: number) {
 	return z
@@ -28,11 +19,13 @@ function boundedNumberSchema(fallback: number, min: number, max: number) {
 const customBentoPresetSchema = z.object({
 	id: z.string().min(1).max(100),
 	name: z.string().trim().min(1).max(80),
-	preset: z.enum(BENTO_PRESET_VALUES),
+	preset: z.enum(BENTO_LAYOUT_PRESETS),
 	cols: boundedNumberSchema(2, 1, 12),
 	rows: boundedNumberSchema(2, 1, 12),
 	gap: boundedNumberSchema(0, 0, 500),
-	padding: boundedNumberSchema(0, 0, 500)
+	padding: boundedNumberSchema(0, 0, 500),
+	cornerRadius: boundedNumberSchema(0, 0, 500).optional(),
+	fit: z.enum(['fill', 'fit']).optional()
 });
 
 const savedPresetListSchema = z.array(z.json());

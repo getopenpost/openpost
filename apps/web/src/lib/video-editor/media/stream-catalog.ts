@@ -3,7 +3,6 @@
  * the clip inspector's "Source track" choice. Indexes count within their kind,
  * the same numbering `item.audioStreamIndex` and `item.videoStreamIndex` use.
  */
-import { ALL_FORMATS, BlobSource, Input } from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { resolveMediaBlob } from './resolve-media-blob';
 
@@ -26,6 +25,7 @@ export interface MediaStreamInfo {
 const catalogs = new Map<string, Promise<MediaStreamInfo[]>>();
 
 async function readCatalog(media: MediaMetadata): Promise<MediaStreamInfo[]> {
+	const { ALL_FORMATS, BlobSource, Input } = await import('mediabunny');
 	const input = new Input({
 		formats: ALL_FORMATS,
 		source: new BlobSource(await resolveMediaBlob(media))

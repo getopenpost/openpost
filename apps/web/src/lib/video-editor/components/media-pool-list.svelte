@@ -53,6 +53,7 @@
 		formatMediaListSummary,
 		groupMediaByKind,
 		hasMediaHealthIssues,
+		mayHaveSound,
 		mediaLibraryGridTemplate,
 		type MediaLibraryFilter,
 		type MediaLibraryKind,
@@ -61,6 +62,10 @@
 	import { importMediaFromUrl } from '#lib/video-editor/media/import-url.ts';
 	import MediaInfoPopover from './media-info-popover.svelte';
 	import MediaCardMenu, { type MediaMenuEntry } from './media-card-menu.svelte';
+	import BentoLayoutDialog from './bento-layout-dialog.svelte';
+	import PhotoSlideshowDialog from './photo-slideshow-dialog.svelte';
+	import { isVisualMedia } from '#lib/video-editor/timeline/actions/bento-layout.ts';
+	import { isVerticalOnWideCanvas } from '#lib/video-editor/timeline/bento-layout.ts';
 	import ProgressBar from './progress-bar.svelte';
 	import MediaWaveformThumbnail from './media-waveform-thumbnail.svelte';
 	import RenameDialog from './gallery/rename-dialog.svelte';
@@ -75,6 +80,7 @@
 	} from '#lib/video-editor/media/media-source-recovery.ts';
 	import type { SubComposition } from '#lib/video-editor/project/types.ts';
 	import { mediaTaskId, mediaTasks } from '#lib/video-editor/media/media-tasks.svelte.ts';
+	import { clearAgentAnalysisCache } from '#lib/editor-agent/analysis-jobs.ts';
 	import {
 		cachedProxy,
 		clearProxyCache,
@@ -176,6 +182,10 @@
 	let mediaDeleteTargets = $state<MediaMetadata[]>([]);
 	let mediaDeletePlan = $state<MediaDeletionPlan | null>(null);
 	let mediaDeleteDialogOpen = $state(false);
+	let splitScreenOpen = $state(false);
+	let splitScreenMediaIds = $state<string[]>([]);
+	let slideshowOpen = $state(false);
+	let slideshowMediaIds = $state<string[]>([]);
 	let assetMarqueeSelection = $state<AssetLibrarySelection | null>(null);
 	const assetViewMode = $derived(editorSettings.mediaLibraryViewMode);
 	const assetGridSize = $derived(editorSettings.mediaLibraryItemSize);
@@ -196,6 +206,35 @@
 	const selectedMedia = $derived(
 		mediaPool.mediaList.filter((media) => selectedMediaIds.has(media.id))
 	);
+	/** Selected recordings that can become angles of one moment. */
+	const multicamMedia = $derived(
+		selectedMedia.filter(
+			(media) =>
+				!sourceIssue(media.id) &&
+				(media.tags.includes('audio') || media.mimeType.startsWith('video/'))
+		)
+	);
+	const canMakeMulticam = $derived(
+		multicamMedia.length > 1 && multicamMedia.some((media) => !media.tags.includes('audio'))
+	);
+	const makeMulticam = () =>
+		void editorCommands.invoke('multicam.create', { mediaIds: multicamMedia.map(({ id }) => id) });
+	const selectedVisualMedia = $derived(selectedMedia.filter(isVisualMedia));
+	const selectedPhotoMedia = $derived(
+		selectedMedia.filter(
+			(media) => media.tags.includes('image') || media.mimeType.startsWith('image/')
+		)
+	);
+	const canSplitScreenSelection = $derived(
+		selectedVisualMedia.length >= 2 ||
+			(selectedVisualMedia.length === 1 &&
+				isVerticalOnWideCanvas(
+					selectedVisualMedia[0]!.width,
+					selectedVisualMedia[0]!.height,
+					sequenceStore.activeWidth,
+					sequenceStore.activeHeight
+				))
+	);
 	const selectedProxyMedia = $derived(
 		selectedMedia.filter(
 			(media) =>
@@ -209,6 +248,7 @@
 	const selectedSequences = $derived(
 		sequenceStore.compositions.filter((sequence) => selectedSequenceIds.has(sequence.id))
 	);
+	const syncableMediaIds = $derived(selectedMedia.filter(mayHaveSound).map((media) => media.id));
 	const selectedAssetCount = $derived(selectedMedia.length + selectedSequences.length);
 	const healthCounts = $derived({
 		missing: mediaRecovery.sourceIssues.filter((issue) => issue.kind === 'missing').length,
@@ -277,7 +317,14 @@
 		clearSelection: clearAssetSelection,
 		requestDelete: confirmSelectedAssetDelete,
 		interactionBlocked: () =>
-			Boolean(urlImportOpen || mediaDeleteDialogOpen || deleteDialogOpen || editingSequenceId),
+			Boolean(
+				urlImportOpen ||
+				mediaDeleteDialogOpen ||
+				deleteDialogOpen ||
+				editingSequenceId ||
+				splitScreenOpen ||
+				slideshowOpen
+			),
 		onMarqueeSelectionChange: (selection) => {
 			assetMarqueeSelection = selection;
 		}
@@ -363,10 +410,26 @@
 		untrack(() => thumbnails.sync(ids, revision));
 	});
 
+	let hydratedTranscriptIds = new Set<string>();
 	$effect(() => {
 		const mediaIds = [...mediaPool.order];
 		untrack(() => {
+			const present = new Set(mediaIds);
+			for (const id of hydratedTranscriptIds) {
+				if (!present.has(id)) hydratedTranscriptIds.delete(id);
+			}
 			for (const mediaId of mediaIds) {
+				if (hydratedTranscriptIds.has(mediaId)) continue;
+				const media = mediaPool.get(mediaId);
+				// Skip images, fonts and audio-less clips so importing 100 photos does zero transcript I/O.
+				if (
+					!media ||
+					(!media.mimeType.startsWith('audio/') && !media.mimeType.startsWith('video/')) ||
+					media.hasAudio === false
+				) {
+					continue;
+				}
+				hydratedTranscriptIds.add(mediaId);
 				void transcriptionService.hydrateSourceTranscript(mediaId).catch(() => undefined);
 			}
 		});
@@ -479,9 +542,55 @@
 		editorSession.scheduleAutosave();
 	}
 
+	function openSplitScreen(targetMedia: readonly MediaMetadata[]): void {
+		const ids = targetMedia.filter(isVisualMedia).map((entry) => entry.id);
+		if (ids.length === 0) return;
+		splitScreenMediaIds = ids;
+		splitScreenOpen = true;
+	}
+
+	function openPhotoSlideshow(targetMedia: readonly MediaMetadata[]): void {
+		const ids = targetMedia
+			.filter((entry) => entry.tags.includes('image') || entry.mimeType.startsWith('image/'))
+			.map((entry) => entry.id);
+		if (ids.length === 0) return;
+		slideshowMediaIds = ids;
+		slideshowOpen = true;
+	}
+
+	function handleBatchPlaced(placedIds: string[]): void {
+		if (placedIds.length > 0) editorSelection.selectItems(placedIds);
+		editorSession.syncTimelineClock();
+		editorSession.scheduleAutosave();
+	}
+
+	/** Adds the selected recordings at the playhead, lined up by what they heard. */
+	function syncSelectedMedia(): void {
+		void editorCommands.invoke('media.addSynced', { mediaIds: syncableMediaIds });
+	}
+
 	/** The one action list behind a media card's "..." button and its right-click menu. */
 	function mediaMenu(media: MediaMetadata, issue: MediaSourceIssue | undefined): MediaMenuEntry[] {
 		const id = media.id;
+		const inSelection = selectedMediaIds.has(id);
+		const visualTargets =
+			inSelection && selectedVisualMedia.length > 1 ? selectedVisualMedia : [media];
+		const photoTargets =
+			inSelection && selectedPhotoMedia.length > 1
+				? selectedPhotoMedia
+				: media.tags.includes('image') || media.mimeType.startsWith('image/')
+					? [media]
+					: [];
+		const showSplitEntry =
+			visualTargets.length >= 2 ||
+			(visualTargets.length === 1 &&
+				isVisualMedia(visualTargets[0]!) &&
+				isVerticalOnWideCanvas(
+					visualTargets[0]!.width,
+					visualTargets[0]!.height,
+					sequenceStore.activeWidth,
+					sequenceStore.activeHeight
+				));
 		const entries: MediaMenuEntry[] = [
 			{
 				kind: 'item',
@@ -499,6 +608,30 @@
 				disabled: Boolean(issue),
 				run: () => addMedia(media, 'end')
 			},
+			...(showSplitEntry
+				? [
+						{
+							kind: 'item' as const,
+							id: 'split-screen',
+							label: `${m.video_editor_layout_add_split_screen()}…`,
+							icon: { kind: 'theme' as const, role: 'layout' as const },
+							disabled: Boolean(issue),
+							run: () => openSplitScreen(visualTargets)
+						}
+					]
+				: []),
+			...(photoTargets.length > 0
+				? [
+						{
+							kind: 'item' as const,
+							id: 'photo-slideshow',
+							label: `${m.video_editor_slideshow_add()}…`,
+							icon: { kind: 'theme' as const, role: 'image-add' as const },
+							disabled: Boolean(issue),
+							run: () => openPhotoSlideshow(photoTargets)
+						}
+					]
+				: []),
 			{
 				kind: 'item',
 				id: 'source',
@@ -507,6 +640,17 @@
 				disabled: Boolean(issue),
 				run: () => onsourceopen(id)
 			},
+			...(selectedMediaIds.has(id) && canMakeMulticam
+				? [
+						{
+							kind: 'item' as const,
+							id: 'multicam',
+							label: m.video_editor_multicam_make(),
+							icon: { kind: 'protected' as const, role: 'media-video' as const },
+							run: makeMulticam
+						}
+					]
+				: []),
 			{ kind: 'separator', id: 'sep-file' },
 			{
 				kind: 'item',
@@ -523,6 +667,14 @@
 				run: () => beginMediaRename(id)
 			}
 		];
+		if (selectedMediaIds.has(id) && syncableMediaIds.length > 1)
+			entries.push({
+				kind: 'item',
+				id: 'sync-sound',
+				label: m.video_editor_sync_by_sound(),
+				icon: { kind: 'protected', role: 'editor-skim' },
+				run: syncSelectedMedia
+			});
 		if (issue?.kind === 'permission')
 			entries.push({
 				kind: 'item',
@@ -670,7 +822,13 @@
 	}
 
 	function changeSort(value: string | undefined): void {
-		if (value === 'added' || value === 'name' || value === 'duration' || value === 'size') {
+		if (
+			value === 'added' ||
+			value === 'recorded' ||
+			value === 'name' ||
+			value === 'duration' ||
+			value === 'size'
+		) {
 			sort = value;
 		}
 	}
@@ -949,6 +1107,7 @@
 				try {
 					await deleteProjectMedia(projectId, target.id);
 					clearProxyCache(target.id);
+					void clearAgentAnalysisCache(target.id);
 					sceneBrowser.forget(target.id);
 					mediaPool.remove(target.id);
 				} catch {
@@ -1330,16 +1489,19 @@
 							>
 								{sort === 'added'
 									? m.video_editor_media_sort_added()
-									: sort === 'name'
-										? m.media_sort_name()
-										: sort === 'duration'
-											? m.common_duration()
-											: m.video_editor_media_sort_size()}
+									: sort === 'recorded'
+										? m.video_editor_media_sort_recorded()
+										: sort === 'name'
+											? m.media_sort_name()
+											: sort === 'duration'
+												? m.common_duration()
+												: m.video_editor_media_sort_size()}
 							</Select.Trigger>
 							<Select.Content
 								class="video-editor-theme rounded-md! border-border! bg-popover! text-popover-foreground! shadow-lg!"
 							>
 								<Select.Item value="added">{m.video_editor_media_sort_added()}</Select.Item>
+								<Select.Item value="recorded">{m.video_editor_media_sort_recorded()}</Select.Item>
 								<Select.Item value="name">{m.media_sort_name()}</Select.Item>
 								<Select.Item value="duration">{m.common_duration()}</Select.Item>
 								<Select.Item value="size">{m.video_editor_media_sort_size()}</Select.Item>
@@ -1422,13 +1584,83 @@
 		{/if}
 		{#if selectedAssetCount > 0}
 			<div
-				class="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted px-1.5 py-1"
+				class="flex min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-border bg-muted px-1.5 py-1"
 				role="status"
 				aria-label={m.common_selected({ count: selectedAssetCount })}
 			>
-				<span class="min-w-0 flex-1 truncate text-xs font-medium tabular-nums">
+				<span class="min-w-16 flex-1 truncate text-xs font-medium tabular-nums">
 					{m.common_selected({ count: selectedAssetCount })}
 				</span>
+				{#if canSplitScreenSelection}
+					<Tip label={m.video_editor_layout_add_split_screen()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								class="size-7! shrink-0"
+								aria-label={m.video_editor_layout_add_split_screen()}
+								data-media-split-screen
+								onclick={() => openSplitScreen(selectedVisualMedia)}
+							>
+								<ThemeIcon role="layout" class="size-3.5" />
+							</Button>
+						{/snippet}
+					</Tip>
+				{/if}
+				{#if selectedPhotoMedia.length > 0}
+					<Tip label={m.video_editor_slideshow_add()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								class="size-7! shrink-0"
+								aria-label={m.video_editor_slideshow_add()}
+								data-media-photo-slideshow
+								onclick={() => openPhotoSlideshow(selectedPhotoMedia)}
+							>
+								<ThemeIcon role="image-add" class="size-3.5" />
+							</Button>
+						{/snippet}
+					</Tip>
+				{/if}
+				{#if syncableMediaIds.length > 1}
+					<Tip label={m.video_editor_sync_by_sound()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								class="size-7! shrink-0"
+								aria-label={m.video_editor_sync_by_sound()}
+								onclick={syncSelectedMedia}
+							>
+								<ProtectedIcon icon="editor-skim" class="size-3.5" />
+							</Button>
+						{/snippet}
+					</Tip>
+				{/if}
+				{#if canMakeMulticam}
+					<Tip label={m.video_editor_multicam_make()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								class="size-7! shrink-0"
+								aria-label={m.video_editor_multicam_make()}
+								onclick={makeMulticam}
+							>
+								<ProtectedIcon icon="media-video" class="size-3.5" />
+							</Button>
+						{/snippet}
+					</Tip>
+				{/if}
 				{#if selectedProxyMedia.length > 0}
 					<Tip
 						hint={m.video_editor_media_proxy_hint()}
@@ -1586,8 +1818,8 @@
 												side="top"
 											/>
 											<span class="block text-xs text-muted-foreground tabular-nums">
-												{formatMediaDuration(sequence.durationInFrames / (sequence.fps || 30))} · {sequence.width}
-												× {sequence.height}
+												{formatMediaDuration(sequence.durationInFrames / (sequence.fps || 30))} ·
+												{sequence.width} × {sequence.height}
 											</span>
 										</button>
 									{/if}
@@ -1896,6 +2128,20 @@
 {#if renameTarget}
 	<RenameDialog bind:open={renameOpen} name={renameTarget.fileName} onrename={commitMediaRename} />
 {/if}
+
+<BentoLayoutDialog
+	bind:open={splitScreenOpen}
+	mediaIds={splitScreenMediaIds}
+	canvasWidth={sequenceStore.activeWidth}
+	canvasHeight={sequenceStore.activeHeight}
+	onapplied={handleBatchPlaced}
+/>
+
+<PhotoSlideshowDialog
+	bind:open={slideshowOpen}
+	mediaIds={slideshowMediaIds}
+	onapplied={handleBatchPlaced}
+/>
 
 <DestructiveConfirmDialog
 	bind:open={mediaDeleteDialogOpen}

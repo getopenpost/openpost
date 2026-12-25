@@ -12,7 +12,12 @@ import { renderImageEditorPage } from '#lib/image-editor/static-renderer.ts';
 import { encodeEditorPreview } from './preview';
 import { queryMediaMetadata } from '#lib/query/media.ts';
 import { uploadMediaFile } from '#lib/media-upload-client.ts';
-import { cancelEditorExport, editorExportStatus, startEditorExport } from './export-jobs';
+import {
+	cancelEditorExport,
+	editorExportStatus,
+	startEditorExport,
+	waitForEditorExportStatus
+} from './export-jobs';
 import { queryImageEditorTemplates, queryImageEditorBrandKit } from '#lib/query/image-editor.ts';
 import { createImageEditorTemplate } from '#lib/image-editor/api.ts';
 import { queryEditorPreferences, type EditorStyleDefinition } from './preferences';
@@ -360,10 +365,14 @@ async function handleRequest(
 					'Export design differs from the connected editor'
 				);
 			const exportID = stringValue(args.export_id, 'export_id');
+			const waitMs =
+				typeof args.wait_ms === 'number' && Number.isFinite(args.wait_ms) ? args.wait_ms : 0;
 			const job =
 				request.operation === 'export_cancel'
 					? cancelEditorExport(editor.id, exportID)
-					: editorExportStatus(editor.id, exportID);
+					: waitMs > 0
+						? await waitForEditorExportStatus(editor.id, exportID, waitMs)
+						: editorExportStatus(editor.id, exportID);
 			if (!job)
 				throw new EditorAgentOperationError(
 					'missing_job',

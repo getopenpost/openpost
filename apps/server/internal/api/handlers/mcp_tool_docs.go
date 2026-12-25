@@ -17,9 +17,33 @@ type MCPToolDoc struct {
 	// External is true when the tool reaches a social network or another
 	// outside service.
 	External  bool
+	Group     string
+	Core      bool
 	Arguments []MCPToolArgumentDoc
 	// Compact is true for the routing and widget tools of /mcp/code.
 	Compact bool
+}
+
+// MCPToolGroupDoc describes one MCP tool group for docs generation.
+type MCPToolGroupDoc struct {
+	Name               string
+	Label              string
+	Description        string
+	RequiresOpenEditor bool
+}
+
+// MCPToolGroupDocs returns the ordered list of MCP tool groups.
+func MCPToolGroupDocs() []MCPToolGroupDoc {
+	out := make([]MCPToolGroupDoc, 0, len(mcpToolGroups))
+	for _, g := range mcpToolGroups {
+		out = append(out, MCPToolGroupDoc{
+			Name:               string(g.Name),
+			Label:              g.Label,
+			Description:        g.Description,
+			RequiresOpenEditor: g.RequiresOpenEditor,
+		})
+	}
+	return out
 }
 
 // MCPToolArgumentDoc describes one top-level input property.
@@ -31,12 +55,15 @@ type MCPToolArgumentDoc struct {
 	Enum        []string
 }
 
-// MCPToolDocs lists every operation tool of the direct endpoint, then the
-// compact routing and widget tools.
+// MCPToolDocs lists every canonical operation tool, then the routing and
+// widget tools.
 func MCPToolDocs() []MCPToolDoc {
 	docs := make([]MCPToolDoc, 0, len(mcpOperationCatalog())+6)
 	for _, operation := range mcpOperationCatalog() {
-		docs = append(docs, mcpToolDocFrom(operation.Descriptor, operation.Mode == mcpOperationExecute, false))
+		doc := mcpToolDocFrom(operation.Descriptor, operation.Mode == mcpOperationExecute, false)
+		doc.Group = string(operation.Group)
+		doc.Core = operation.Core
+		docs = append(docs, doc)
 	}
 	for _, tool := range mcpAdvertisedTools() {
 		name, _ := tool["name"].(string)

@@ -166,6 +166,7 @@ export function sceneLayers() {
 		hue: 0.05
 	};
 	const graded = { ...legacy, exposure: 0.1, shadows: 0.3, tint: -0.2 };
+	const wideCrop = { x: 0.2, y: 0.1, width: 0.7, height: 0.8 };
 	const photo = (image: Parameters<typeof photoValue>[0], rest: Partial<ImageEditorLayer> = {}) => [
 		sceneLayer('photo', { type: 'image', image: photoValue(image), ...rest })
 	];
@@ -258,7 +259,7 @@ export function sceneLayers() {
 		'color grade, crop and blur': photo({
 			adjustments: { ...graded, blur: 0.1 },
 			color_grade_version: 1,
-			crop: { x: 0.2, y: 0.1, width: 0.7, height: 0.8 }
+			crop: wideCrop
 		}),
 		'lens effect': photo({
 			lens_effect: { kind: 'flare', amount: 0.7, threshold: 0.6, size: 0.5, angle: 30, blades: 6 }
@@ -268,6 +269,19 @@ export function sceneLayers() {
 				type: 'image',
 				image: photoValue({ adjustments: graded, color_grade_version: 1 }, true),
 				effects: { blend_mode: 'normal', drop_shadow: shadow }
+			})
+		],
+		'large photo, strong blur': [
+			sceneLayer('large', {
+				type: 'image',
+				image: photoValue(
+					{
+						adjustments: { ...graded, blur: 0.9 },
+						color_grade_version: 1,
+						crop: wideCrop
+					},
+					true
+				)
 			})
 		],
 		painting: [

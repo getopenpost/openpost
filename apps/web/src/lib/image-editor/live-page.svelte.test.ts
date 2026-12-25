@@ -1,11 +1,15 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { OpenPostFabricAdapter } from './fabric-adapter';
+import { defaultImageAdjustments } from './document';
+import { registerLocalImageEditorMedia } from './local-media-url';
 import { imageEditorMediaCache } from './media-cache';
 import { PageScene } from './page-scene';
 import {
 	allScenes,
 	canvasDifference,
+	photoValue,
 	registerScenePhotos,
+	sceneLayer,
 	sceneLayers,
 	scenePage,
 	strayChannels,
@@ -84,6 +88,35 @@ describe('the live page', () => {
 			expectSamePicture(canvas, await drawScene(scene, 0.5));
 		});
 	}
+
+	it('blurs a photo wider than 4096 pixels to its far edge', async () => {
+		const photo = window.document.createElement('canvas');
+		photo.width = 5000;
+		photo.height = 50;
+		const context = photo.getContext('2d')!;
+		context.fillStyle = '#ff0000';
+		context.fillRect(0, 0, photo.width, photo.height);
+		const media_id = 'local_media_wide_photo';
+		registerLocalImageEditorMedia(
+			media_id,
+			await new Promise<Blob>((resolve) => photo.toBlob((blob) => resolve(blob!)))
+		);
+		const image = photoValue({
+			media_id,
+			fit: 'stretch',
+			source_width: photo.width,
+			source_height: photo.height,
+			adjustments: { ...defaultImageAdjustments(), blur: 0.1 }
+		});
+		const canvas = await drawScene(
+			scenePage([sceneLayer('wide', { type: 'image', image }, [0, 0, 250, 50])])
+		);
+		const at = (x: number, y: number) => [
+			...canvas.getContext('2d')!.getImageData(x, y, 1, 1).data
+		];
+		expect(at(5, 25)).toEqual([255, 0, 0, 255]);
+		expect(at(245, 5)).toEqual([255, 0, 0, 255]);
+	});
 
 	it('places what it has when layers move and fade, and shows what a fresh page would', async () => {
 		const scene = scenePage([

@@ -405,7 +405,7 @@
 										<span class="min-w-0 flex-1">{m.common_more_options()}</span>
 										<ThemeIcon
 											role="chevron-down"
-											class={`size-3.5 text-muted-foreground transition-transform ${textDetailsOpen ? 'rotate-180' : ''}`}
+											class={`size-3.5 text-muted-foreground transition-transform motion-reduce:transition-none ${textDetailsOpen ? 'rotate-180' : ''}`}
 										/>
 									</button>
 								{/snippet}

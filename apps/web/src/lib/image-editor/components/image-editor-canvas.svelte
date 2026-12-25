@@ -435,6 +435,8 @@
 		pointerFrame = requestAnimationFrame(flushPointerFrame);
 	}
 
+	/** Counts finished drawings, for what is measured from them. */
+	let drawings = $state(0);
 	let pendingSyncFrame: number | undefined;
 	let pendingSyncArgs: {
 		adapter: OpenPostFabricAdapter;
@@ -453,6 +455,10 @@
 			if (!(cause instanceof DOMException && cause.name === 'AbortError'))
 				canvasError = imageEditorErrorMessage(cause) ?? m.image_editor_canvas_failed();
 		});
+		void drawing.then(
+			() => drawings++,
+			() => undefined
+		);
 		// Once edited, the page no longer looks like its last preview.
 		if (page.id === openedPageID) drawnPageID = page.id;
 		else void pageDrawn(adapter, page.id, drawing);
@@ -2615,7 +2621,10 @@
 			</ContextMenu.Root>
 		</div>
 		{#if selectionTools && ready && !dragging && editor.activeTool === 'select' && !editor.pixelSelection}
-			<SelectionToolbar area={{ width: viewportWidth, height: viewportHeight }} />
+			<SelectionToolbar
+				area={{ width: viewportWidth, height: viewportHeight }}
+				drawnHeight={(id) => (drawings > 0 ? (adapter?.drawnHeight(id) ?? null) : null)}
+			/>
 		{/if}
 		{#if cursorPoint && measuring}
 			<div

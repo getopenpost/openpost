@@ -12,6 +12,7 @@ import {
 } from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { resolveMediaBlob } from '../media/resolve-media-blob';
+import { nalType, packetNals } from './avc/bits';
 import type { InstantAudioStream, InstantSourceInfo, InstantVideoStream } from './instant-plan';
 
 export interface InstantProbeOptions {
@@ -226,7 +227,7 @@ export function probeInstantSource(
 export async function probeInstantSources(
 	media: readonly MediaMetadata[],
 	signal?: AbortSignal
-): Promise<Map<string, InstantSourceInfo>> {
+): Promise<Map<string, ProbedSourceInfo>> {
 	const entries = await Promise.all(
 		media.map(async (entry) => {
 			try {
@@ -238,4 +239,60 @@ export async function probeInstantSources(
 		})
 	);
 	return new Map(entries.filter((entry) => entry !== null));
+}
+
+const nonRefCache = new Map<string, Promise<Uint8Array | null>>();
+/** Stop scanning if no non-reference packets appear within the first two seconds of a 30fps stream. */
+const NON_REF_EARLY_BAIL = 60;
+
+function packetIsNonRef(data: Uint8Array, lengthSize: number): boolean {
+	let sawVcl = false;
+	for (const nal of packetNals(data, lengthSize)) {
+		const type = nalType(nal);
+		if (type === 5) return false;
+		if (type !== 1) continue;
+		sawVcl = true;
+		if ((nal[0]! & 0x60) !== 0) return false;
+	}
+	return sawVcl;
+}
+
+/**
+ * Scan an AVC track for disposable non-reference pictures (`nal_ref_idc === 0`), used when dropping
+ * excess frames from higher-frame-rate or VFR sources. Bails early on streams whose first packets
+ * are all reference frames.
+ */
+export function probeNonRefFlags(
+	media: MediaMetadata,
+	trackIndex: number,
+	lengthSize = 4,
+	signal?: AbortSignal
+): Promise<Uint8Array | null> {
+	const key = `${cacheKey(media)}|${trackIndex}|${lengthSize}`;
+	const cached = nonRefCache.get(key);
+	if (cached) return cached;
+	const pending = (async (): Promise<Uint8Array | null> => {
+		const source = await mediaSource(media, signal);
+		const input = new Input({ formats: ALL_FORMATS, source });
+		try {
+			const tracks = await input.getVideoTracks();
+			const track = tracks[trackIndex];
+			if (!track) return null;
+			const flags: number[] = [];
+			let sawNonRef = false;
+			for await (const packet of new EncodedPacketSink(track).packets()) {
+				signal?.throwIfAborted();
+				const disposable = packet.type !== 'key' && packetIsNonRef(packet.data, lengthSize);
+				if (disposable) sawNonRef = true;
+				flags.push(disposable ? 1 : 0);
+				if (!sawNonRef && flags.length >= NON_REF_EARLY_BAIL) return null;
+			}
+			return sawNonRef ? Uint8Array.from(flags) : null;
+		} finally {
+			input.dispose();
+		}
+	})();
+	nonRefCache.set(key, pending);
+	pending.catch(() => nonRefCache.delete(key));
+	return pending;
 }

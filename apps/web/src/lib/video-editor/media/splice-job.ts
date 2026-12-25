@@ -1,13 +1,13 @@
 /** Finds out whether, and where, an export can keep its sources' coded pictures. */
+import { parseAvcC, UNSPECIFIED_COLOUR, unsupportedEdit } from '../export/avc/parameter-sets';
+import { StreamJoiner, StreamJoinError } from '../export/avc/stream-joiner';
 import {
-	parseAvcC,
-	UNSPECIFIED_COLOUR,
-	unsupportedEdit,
-	unsupportedStream
-} from '../export/avc/parameter-sets';
-import { StreamJoiner, StreamJoinError, type ScaledPpsSpec } from '../export/avc/stream-joiner';
-import { probeInstantSource, type ProbedVideoStream } from '../export/instant-sources';
+	probeInstantSource,
+	probeNonRefFlags,
+	type ProbedVideoStream
+} from '../export/instant-sources';
 import type { RenderQuality } from '../export/render-bitrate';
+import { isSdrBt709Limited } from '../export/item-safety';
 import {
 	isFullFrameClip,
 	planSplices,
@@ -22,20 +22,44 @@ import type { VideoSegmentSettings } from './render-segments';
 /** The encoder's place among the joiner's inputs; the sources follow it. */
 export const ENCODER_INPUT = 0;
 
+/** Reference pixel rate (1080p at 30 fps) for scaling copied-source bitrate ceilings. */
+const REFERENCE_PIXEL_RATE = 1920 * 1080 * 30;
 /**
- * Copied pictures keep the source's size in bytes. A source may use half as much again as the
- * encoder would, so an export is never much larger than the chosen quality promises.
+ * Copied pictures keep the source's size in bytes. Allow higher multiples of the preset bitrate
+ * when skipping a full re-encode, scaled gently with resolution/frame-rate and hard-capped per
+ * quality so exports stay under a sensible file size.
  */
-const MAX_BITRATE_RATIO = 1.5;
+const MAX_BITRATE_RATIO: Record<Exclude<RenderQuality, 'draft'>, number> = {
+	standard: 2.0,
+	high: 2.5
+};
+const MAX_ABSOLUTE_BITRATE: Record<Exclude<RenderQuality, 'draft'>, number> = {
+	standard: 30_000_000,
+	high: 80_000_000
+};
 /** Browsers take untagged video below this height for BT.601. The export is BT.709. */
-const MIN_UNTAGGED_HEIGHT = 720;
+export const MIN_UNTAGGED_HEIGHT = 720;
+/** Probe disposable non-reference pictures when source frame rate exceeds timeline rate by this factor. */
+const NON_REF_FPS_RATIO = 1.15;
+
+/** Maximum source bitrate (bits/s) that keeps coded pictures for these export settings. */
+export function maxSpliceBitrate(
+	settings: Pick<VideoSegmentSettings, 'width' | 'height' | 'fps' | 'bitrate'>,
+	quality: RenderQuality
+): number {
+	if (quality === 'draft') return 0;
+	const pixelRate = Math.max(1, settings.width * settings.height * Math.max(1, settings.fps));
+	const rateFactor = Math.max(1, Math.sqrt(pixelRate / REFERENCE_PIXEL_RATE));
+	return Math.min(
+		MAX_ABSOLUTE_BITRATE[quality],
+		Math.round(settings.bitrate * MAX_BITRATE_RATIO[quality] * rateFactor)
+	);
+}
 
 export interface SpliceJob {
 	pieces: ExportPiece[];
 	/** For VideoSegmentSettings.join. */
 	join: Uint8Array[];
-	/** For VideoSegmentSettings.scaledPps. */
-	scaledPps?: ScaledPpsSpec[];
 }
 
 export interface SpliceJobInput {
@@ -61,9 +85,9 @@ async function canSplice(): Promise<boolean> {
 	}
 }
 
-function joins(descriptions: readonly Uint8Array[], scaledPps?: readonly ScaledPpsSpec[]): boolean {
+function joins(descriptions: readonly Uint8Array[]): boolean {
 	try {
-		return new StreamJoiner(descriptions, scaledPps).inputs.length > 0;
+		return new StreamJoiner(descriptions).inputs.length > 0;
 	} catch (error) {
 		if (error instanceof StreamJoinError) return false;
 		throw error;
@@ -71,62 +95,37 @@ function joins(descriptions: readonly Uint8Array[], scaledPps?: readonly ScaledP
 }
 
 /** The source's decoder description, when its pictures can be copied into this export. */
-function copyableDescription(
+export function copyableDescription(
 	video: ProbedVideoStream | null,
-	settings: VideoSegmentSettings
+	settings: Pick<VideoSegmentSettings, 'width' | 'height' | 'fps' | 'bitrate'>,
+	quality: RenderQuality = 'standard'
 ): Uint8Array | null {
+	const ceiling = maxSpliceBitrate(settings, quality);
 	if (
 		!video ||
 		video.codec !== 'avc' ||
 		!video.description ||
 		video.rotation !== 0 ||
 		video.duration <= 0 ||
-		(video.byteLength * 8) / video.duration > settings.bitrate * MAX_BITRATE_RATIO ||
+		ceiling <= 0 ||
+		(video.byteLength * 8) / video.duration > ceiling ||
 		!joins([video.description])
 	)
 		return null;
-	const untagged = parseAvcC(video.description).sps.some(
+	const parsed = parseAvcC(video.description);
+	if (parsed.sps.some(({ colour }) => !isSdrBt709Limited(colour))) return null;
+	const untagged = parsed.sps.some(
 		({ colour }) => (colour?.matrix ?? UNSPECIFIED_COLOUR) === UNSPECIFIED_COLOUR
 	);
 	return untagged && settings.height < MIN_UNTAGGED_HEIGHT ? null : video.description;
 }
 
-function isEditable(video: ProbedVideoStream, description: Uint8Array): boolean {
-	if (video.closedCuts !== null) return false;
+export function isEditable(_video: ProbedVideoStream, description: Uint8Array): boolean {
 	const { sps, pps } = parseAvcC(description);
 	return pps.every((set) => {
 		const parent = sps.find(({ id }) => id === set.spsId);
 		return parent !== undefined && unsupportedEdit(parent, set) === null;
 	});
-}
-
-function isAffineEditable(description: Uint8Array): boolean {
-	const { sps, pps } = parseAvcC(description);
-	return pps.every((set) => {
-		const parent = sps.find(({ id }) => id === set.spsId);
-		return (
-			parent !== undefined &&
-			unsupportedStream(parent, set) === null &&
-			set.cabac &&
-			!set.constrainedIntraPred &&
-			!set.scalingWeights
-		);
-	});
-}
-
-function collectScaledPps(pieces: readonly ExportPiece[]): ScaledPpsSpec[] {
-	const seen = new Set<string>();
-	const specs: ScaledPpsSpec[] = [];
-	for (const piece of pieces) {
-		const color = piece.splice?.color;
-		if (!piece.splice || color?.mode !== 'affine-fast' || !color.affine) continue;
-		const { y, u, v } = color.affine.scaling;
-		const key = `${piece.splice.input}:${y},${u},${v}`;
-		if (seen.has(key)) continue;
-		seen.add(key);
-		specs.push({ input: piece.splice.input, scaling: { y, u, v } });
-	}
-	return specs;
 }
 
 /** The pieces of the export and how to join them, or null when all of it has to be rendered. */
@@ -152,13 +151,32 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 		if (inRange && item.mediaId && isFullFrameClip(item, media.get(item.mediaId), width, height))
 			wanted.add(item.mediaId);
 	}
-	const copyable: Array<{ mediaId: string; video: ProbedVideoStream; description: Uint8Array }> =
-		[];
+	const copyable: Array<{
+		mediaId: string;
+		video: ProbedVideoStream;
+		description: Uint8Array;
+		nonRef: Uint8Array | null;
+	}> = [];
 	for (const mediaId of wanted) {
 		try {
-			const { video } = await probeInstantSource(media.get(mediaId)!, input.signal);
-			const description = copyableDescription(video, settings);
-			if (video && description) copyable.push({ mediaId, video, description });
+			const entry = media.get(mediaId)!;
+			const { video } = await probeInstantSource(entry, input.signal);
+			const description = copyableDescription(video, settings, input.quality);
+			if (video && description) {
+				let nonRef: Uint8Array | null = null;
+				if (video.fps > project.metadata.fps * NON_REF_FPS_RATIO) {
+					const parsed = parseAvcC(description);
+					if (parsed.sps.every(({ pocType }) => pocType === 0)) {
+						nonRef = await probeNonRefFlags(
+							entry,
+							video.trackIndex,
+							parsed.lengthSize,
+							input.signal
+						);
+					}
+				}
+				copyable.push({ mediaId, video, description, nonRef });
+			}
 		} catch (error) {
 			if (isAbortError(error)) throw error;
 			// A source that cannot be probed is left to the renderer, which reports what is wrong.
@@ -167,14 +185,14 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 	if (copyable.length === 0) return null;
 	// Check whether any stretch qualifies before loading WASM and probing the video encoder.
 	const provisional = new Map<string, SpliceSource>();
-	for (const [index, { mediaId, video, description }] of copyable.entries()) {
+	for (const [index, { mediaId, video, description, nonRef }] of copyable.entries()) {
 		provisional.set(mediaId, {
 			input: index + 1,
 			editable: isEditable(video, description),
-			affineEditable: isAffineEditable(description),
 			times: video.packetTimes,
 			keyframes: video.keyframes,
-			closedCuts: video.closedCuts
+			closedCuts: video.closedCuts,
+			nonRef
 		});
 	}
 	const provisionalPieces = planSplices({
@@ -199,15 +217,15 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 	if (!encoder) return null;
 	const join = [encoder];
 	const sources = new Map<string, SpliceSource>();
-	for (const { mediaId, video, description } of copyable) {
+	for (const { mediaId, video, description, nonRef } of copyable) {
 		if (!usedMedia.has(mediaId) || !joins([...join, description])) continue;
 		sources.set(mediaId, {
 			input: join.length,
 			editable: isEditable(video, description),
-			affineEditable: isAffineEditable(description),
 			times: video.packetTimes,
 			keyframes: video.keyframes,
-			closedCuts: video.closedCuts
+			closedCuts: video.closedCuts,
+			nonRef
 		});
 		join.push(description);
 	}
@@ -227,9 +245,7 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 		join[ENCODER_INPUT] = realEncoder;
 		if (!joins(join)) return null;
 	}
-	const scaledPps = collectScaledPps(pieces);
-	if (scaledPps.length > 0 && !joins(join, scaledPps)) return null;
-	return { pieces, join, ...(scaledPps.length > 0 ? { scaledPps } : {}) };
+	return { pieces, join };
 }
 
 /** The stream every segment of the export belongs to. */

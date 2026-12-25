@@ -75,22 +75,48 @@ function isMediaClip(item: TimelineItem): boolean {
 }
 
 /**
+/** Clips whose own sound plays. A camera shot or a detached video is only a picture. */
+function isHeardClip(item: TimelineItem): boolean {
+	return isMediaClip(item) && !(item.type === 'video' && item.audioDetached);
+}
+
+/** The clips that carry the sound of a clip: itself, or the audio that plays under its picture. */
+function heardClipIds(clip: TimelineItem, items: readonly TimelineItem[]): string[] {
+	if (isHeardClip(clip)) return [clip.id];
+	const group = clip.multicam?.groupId;
+	return items
+		.filter(
+			(item) =>
+				item.type === 'audio' &&
+				isHeardClip(item) &&
+				((clip.linkedGroupId !== undefined && item.linkedGroupId === clip.linkedGroupId) ||
+					(group !== undefined &&
+						item.multicam?.groupId === group &&
+						item.from < clip.from + clip.durationInFrames &&
+						item.from + item.durationInFrames > clip.from))
+		)
+		.map((item) => item.id);
+}
+
  * Media clips a scope covers. "This clip" is the selected clips (a selected caption layer
- * stands for its clip); "Whole timeline" is every audio and video clip.
+ * stands for its clip, a silent picture for its sound); "Whole timeline" is every clip that is
+ * heard, so a talk filmed by several cameras has its words once.
  */
 export function speechScopeClipIds(
 	target: SpeechScope,
 	selectedIds: readonly string[] = editorSelection.ids,
 	items: readonly TimelineItem[] = timelineStore.items
 ): string[] {
-	if (target === 'timeline') return items.filter(isMediaClip).map((item) => item.id);
+	if (target === 'timeline') return items.filter(isHeardClip).map((item) => item.id);
 	const selected = new Set(selectedIds);
 	const ids = new Set<string>();
 	for (const item of items) {
 		if (!selected.has(item.id)) continue;
-		if (isMediaClip(item)) ids.add(item.id);
-		else if (item.type === 'subtitle' && item.captionSource?.type === 'transcript')
-			ids.add(item.captionSource.clipId);
+		const clip =
+			item.type === 'subtitle' && item.captionSource?.type === 'transcript'
+				? items.find(({ id }) => id === item.captionSource?.clipId)
+				: item;
+		if (clip && isMediaClip(clip)) for (const id of heardClipIds(clip, items)) ids.add(id);
 	}
 	return [...ids];
 }

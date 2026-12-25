@@ -1,3 +1,7 @@
+### Changed
+
+- Video Editor: captions start a new line after a long pause, so an answer does not appear under the question.
+
 ### Fixed
 
 - Video Editor: **Check mix** no longer closes the editor with an error.

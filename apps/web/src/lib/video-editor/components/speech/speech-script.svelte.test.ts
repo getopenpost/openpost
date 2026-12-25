@@ -116,9 +116,8 @@ it('seeks on click, corrects by typing over a selection without cutting, and add
 			'everyone',
 			'again'
 		]);
-		expect(timelineStore.items.find((item) => item.type === 'subtitle')?.cues?.[0]?.text).toBe(
-			'Hello everyone again'
-		);
+		const captions = timelineStore.items.find((item) => item.type === 'subtitle');
+		expect(captions?.cues?.map((cue) => cue.text)).toEqual(['Hello everyone', 'again']);
 		await screen.getByRole('button', { name: 'everyone', exact: true }).dblClick();
 		await screen.getByRole('button', { name: 'Add as text' }).click();
 		expect(timelineStore.items.find((item) => item.type === 'text')).toMatchObject({

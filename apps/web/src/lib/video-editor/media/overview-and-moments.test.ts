@@ -1,16 +1,40 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach } from 'vitest';
+import type { MediaMetadata } from '@openpost/editor-shared/media';
 import {
 	chooseMonoWavRate,
 	encodeMonoAacAdts,
 	encodeMonoPcm16Wav
 } from '#lib/editor-agent/audio-preview.ts';
-import { formatOverviewLine, type MediaOverviewItem } from '#lib/editor-agent/media-overview.ts';
-import { scoreMomentCandidate } from './good-moments';
 import {
-	measureFramePairMotion,
+	formatOverviewLine,
+	mediaOverviewForAgent,
+	type MediaOverviewItem
+} from '#lib/editor-agent/media-overview.ts';
+import { mediaPool } from './pool.svelte';
+import { findGoodMoments, scoreMomentCandidate } from './good-moments';
+import {
+	measureBurstCameraShake,
 	measureGreyFrameMetrics,
 	type MediaQuickProbe
 } from './media-quick-probe';
+
+/** Render a textured greyscale pattern shifted by `(ox, oy)` for deterministic camera-motion tests. */
+function shiftedTextureFrame(w: number, h: number, ox: number, oy: number, seed = 0): Uint8Array {
+	const frame = new Uint8Array(w * h);
+	for (let y = 0; y < h; y++) {
+		for (let x = 0; x < w; x++) {
+			const sx = x - ox;
+			const sy = y - oy;
+			// Multi-frequency scene texture with crisp landmarks so block-matching locks uniquely.
+			const v =
+				128 +
+				55 * Math.sin((sx + seed * 7) * 0.45) * Math.cos((sy + seed * 11) * 0.4) +
+				45 * Math.sin(sx * 0.9 - sy * 0.6 + seed * 3);
+			frame[y * w + x] = Math.max(0, Math.min(255, Math.round(v)));
+		}
+	}
+	return frame;
+}
 
 describe('compact preview_audio encoding', () => {
 	it('fits 60 seconds of mono WAV and mono AAC cleanly inside the 1 MB relay audio budget', () => {
@@ -36,14 +60,13 @@ describe('compact preview_audio encoding', () => {
 		const aac = encodeMonoAacAdts(samples10s, aacRate);
 		expect(aac.length).toBeGreaterThan(1000);
 		expect(aac.length).toBeLessThan(100_000);
-		// Valid ADTS sync header.
 		expect(aac[0]).toBe(0xff);
 		expect(aac[1]! & 0xf0).toBe(0xf0);
 	});
 });
 
-describe('media quick probe pixel metrics', () => {
-	it('distinguishes black frames, sharp frames, blurry frames and camera shake', () => {
+describe('media quick probe pixel metrics and burst camera shake', () => {
+	it('distinguishes black frames, sharp frames and blurry frames', () => {
 		const w = 32;
 		const h = 24;
 		const black = new Uint8Array(w * h);
@@ -65,25 +88,64 @@ describe('media quick probe pixel metrics', () => {
 		const sharpMetrics = measureGreyFrameMetrics(checker, w, h, 2);
 		expect(sharpMetrics.isBlack).toBe(false);
 		expect(sharpMetrics.sharpness).toBeGreaterThan(0.8);
+	});
 
-		// Localized movement changes only 1 corner tile; background shake stays near zero.
-		const shiftedCorner = new Uint8Array(flatBright);
-		for (let y = 0; y < 8; y++) {
-			for (let x = 0; x < 8; x++) shiftedCorner[y * w + x] = 20;
-		}
-		const subjectOnly = measureFramePairMotion(flatBright, shiftedCorner, w, h);
-		expect(subjectOnly.backgroundShake).toBe(0);
-		expect(subjectOnly.motion).toBeGreaterThan(0.1);
+	it('scores a steady shot with a hard cut in the middle as LOW shake', () => {
+		const w = 48;
+		const h = 36;
+		const sceneA = shiftedTextureFrame(w, h, 0, 0, 1);
+		const sceneB = new Uint8Array(w * h).fill(230); // completely different bright scene
+		// Burst 1: steady A, Burst 2: hard cut from A to B in the middle, Burst 3: steady B.
+		const burst1 = [sceneA, sceneA, sceneA, sceneA, sceneA, sceneA];
+		const burst2 = [sceneA, sceneA, sceneA, sceneB, sceneB, sceneB];
+		const burst3 = [sceneB, sceneB, sceneB, sceneB, sceneB, sceneB];
 
-		// Global change across every tile registers as camera shake.
-		const shaken = new Uint8Array(w * h).fill(60);
-		const shakyPair = measureFramePairMotion(flatBright, shaken, w, h);
-		expect(shakyPair.backgroundShake).toBeGreaterThan(0.5);
+		const result = measureBurstCameraShake([burst1, burst2, burst3], w, h);
+		expect(result.measured).toBe(true);
+		expect(result.cameraShake).toBe('low');
+		expect(result.cameraShakeScore!).toBeLessThan(0.1);
+	});
+
+	it('scores a smooth constant-velocity pan as LOW shake', () => {
+		const w = 48;
+		const h = 36;
+		// Smooth pan of +2 px horizontally on every consecutive frame.
+		const panBurst = Array.from({ length: 7 }, (_, i) => shiftedTextureFrame(w, h, i * 2, 0, 2));
+		const result = measureBurstCameraShake([panBurst, panBurst, panBurst], w, h);
+		expect(result.measured).toBe(true);
+		expect(result.cameraShake).toBe('low');
+		expect(result.cameraShakeScore!).toBeLessThan(0.1);
+	});
+
+	it('scores jittered frames with reversing shifts as HIGH shake', () => {
+		const w = 48;
+		const h = 36;
+		const offsets: Array<[number, number]> = [
+			[0, 0],
+			[3, -2],
+			[-2, 3],
+			[3, -1],
+			[-3, 2],
+			[2, -3],
+			[-2, 2]
+		];
+		const jitterBurst = offsets.map(([dx, dy]) => shiftedTextureFrame(w, h, dx, dy, 3));
+		const result = measureBurstCameraShake([jitterBurst, jitterBurst], w, h);
+		expect(result.measured).toBe(true);
+		expect(result.cameraShake).toBe('high');
+		expect(result.cameraShakeScore!).toBeGreaterThanOrEqual(0.45);
+	});
+
+	it('reports unmeasured when frame bursts cannot be read', () => {
+		const result = measureBurstCameraShake([], 48, 36);
+		expect(result.measured).toBe(false);
+		expect(result.cameraShake).toBeNull();
+		expect(result.cameraShakeScore).toBeNull();
 	});
 });
 
 describe('media_overview formatting and good moments ranking', () => {
-	it('formats one compact scannable line per file with dashes for unmeasured fields', () => {
+	it('formats one compact scannable line per file and marks unreadable files explicitly', () => {
 		const item: MediaOverviewItem = {
 			index: 1,
 			media_id: 'm1',
@@ -117,33 +179,25 @@ describe('media_overview formatting and good moments ranking', () => {
 		expect(line).toContain('shake:low');
 		expect(line).toContain('dark:no');
 
-		const unmeasuredLine = formatOverviewLine({
+		const unreadableLine = formatOverviewLine({
 			...item,
-			has_speech: null,
-			speech_source: 'unmeasured',
-			first_words: null,
-			loudness_lufs: null,
-			camera_shake: null,
-			dark: null
+			unreadable: true,
+			error: 'Unsupported container'
 		});
-		expect(unmeasuredLine).toContain('speech:-');
-		expect(unmeasuredLine).toContain('lufs:-');
-		expect(unmeasuredLine).toContain('shake:-');
-		expect(unmeasuredLine).toContain('dark:-');
+		expect(unreadableLine).toContain('unreadable:Unsupported container');
 	});
 
-	it('ranks speech with laughter and sharp picture above silent dark shaky clips', () => {
+	it('ranks speech with possible applause above silent dark shaky clips and omits shake reasons when unmeasured', () => {
 		const goodProbe: MediaQuickProbe = {
-			version: 1,
+			version: 2,
 			loudnessLufs: -16,
 			loudnessMeasured: true,
 			speechLikely: true,
 			silences: [],
 			silencesFullCoverage: true,
 			audioEvents: {
-				music: [],
-				applause: [],
-				laughter: [{ start: 4, end: 5.5 }]
+				possibleMusic: [],
+				possibleApplause: [{ start: 4, end: 5.5 }]
 			},
 			darkness: 0.35,
 			dark: false,
@@ -156,9 +210,8 @@ describe('media_overview formatting and good moments ranking', () => {
 			frameMetrics: [
 				{ timeSeconds: 3, meanLuma: 140, p95Luma: 210, sharpness: 0.78, isBlack: false }
 			],
-			facesDetected: null,
 			measured: ['loudness_lufs', 'sharpness', 'camera_shake'],
-			unmeasured: ['faces (no local face model)']
+			unmeasured: []
 		};
 
 		const good = scoreMomentCandidate({
@@ -173,7 +226,7 @@ describe('media_overview formatting and good moments ranking', () => {
 				{ text: 'today', startSeconds: 3.0, endSeconds: 3.4 },
 				{ text: 'and', startSeconds: 3.5, endSeconds: 3.7 },
 				{ text: 'everyone', startSeconds: 3.7, endSeconds: 4.1 },
-				{ text: 'laughed', startSeconds: 4.1, endSeconds: 4.5 },
+				{ text: 'clapped', startSeconds: 4.1, endSeconds: 4.5 },
 				{ text: 'out', startSeconds: 4.6, endSeconds: 4.8 },
 				{ text: 'loud', startSeconds: 4.8, endSeconds: 5.2 }
 			],
@@ -187,7 +240,7 @@ describe('media_overview formatting and good moments ranking', () => {
 			loudnessLufs: -65,
 			speechLikely: false,
 			silences: [{ start: 0, end: 10 }],
-			audioEvents: { music: [], applause: [], laughter: [] },
+			audioEvents: { possibleMusic: [], possibleApplause: [] },
 			darkness: 0.96,
 			dark: true,
 			sharpness: 0.02,
@@ -210,7 +263,84 @@ describe('media_overview formatting and good moments ranking', () => {
 
 		expect(good.score).toBeGreaterThan(bad.score + 50);
 		expect(good.reasonParts.join(', ')).toContain('clear speech');
-		expect(good.reasonParts.join(', ')).toContain('laughter');
+		expect(good.reasonParts.join(', ')).toContain('possible applause');
 		expect(good.reasonParts.join(', ')).toContain('sharp well-lit picture');
+		expect(good.reasonParts.join(', ')).toContain('steady camera');
+
+		// When camera_shake was NOT measured, never emit 'steady camera' or 'camera shake'.
+		const unmeasuredShake = scoreMomentCandidate({
+			mediaId: 'm3',
+			fileName: 'noshake.mp4',
+			start: 2,
+			end: 7,
+			words: [],
+			audio: null,
+			motion: null,
+			probe: {
+				...goodProbe,
+				cameraShake: null,
+				cameraShakeScore: null,
+				measured: ['loudness_lufs', 'sharpness']
+			}
+		});
+		expect(unmeasuredShake.reasonParts).not.toContain('steady camera');
+		expect(unmeasuredShake.reasonParts).not.toContain('camera shake');
+		expect(unmeasuredShake.signals.stability).toBe(0);
+	});
+
+	afterEach(() => {
+		mediaPool.clear();
+	});
+
+	it('reports total_files and next_offset past 200 files, keeps lines compact, and honours abort signals', async () => {
+		const many: MediaMetadata[] = Array.from({ length: 205 }, (_, i) => ({
+			id: `m-${String(i + 1).padStart(4, '0')}`,
+			storageType: 'handle',
+			fileName: `C${1000 + i}.MP4`,
+			sourcePath: `day-1/cam-a/C${1000 + i}.MP4`,
+			fileSize: 42_500_000,
+			mimeType: 'video/mp4',
+			duration: 18.4,
+			width: 1920,
+			height: 1080,
+			fps: 29.97,
+			codec: 'avc',
+			audioCodec: 'aac',
+			hasAudio: true,
+			bitrate: 18_000_000,
+			recordedAt: '2026-10-02T14:20:00Z',
+			tags: []
+		}));
+		mediaPool.loadAll(many);
+		const storage = { kind: 'local' as const, root: null };
+
+		const page1Lines = await mediaOverviewForAgent({ measure: 'cached' }, storage);
+		expect(page1Lines.total_files).toBe(205);
+		expect(page1Lines.file_count).toBe(200);
+		expect(page1Lines.truncated).toBe(true);
+		expect(page1Lines.next_offset).toBe(200);
+		expect(String(page1Lines.next)).toContain('offset 200');
+		expect(Array.isArray(page1Lines.lines)).toBe(true);
+		expect(page1Lines.files).toBeUndefined();
+
+		const page1Full = await mediaOverviewForAgent({ measure: 'cached', detail: 'full' }, storage);
+		expect(page1Full.lines).toBeUndefined();
+		expect(Array.isArray(page1Full.files)).toBe(true);
+
+		const linesBytes = new TextEncoder().encode(JSON.stringify(page1Lines)).length;
+		const fullBytes = new TextEncoder().encode(JSON.stringify(page1Full)).length;
+		// Compact lines payload stays dramatically smaller than full structured records for 200 files.
+		expect(linesBytes).toBeLessThan(fullBytes / 3);
+		expect(linesBytes).toBeLessThan(35_000);
+
+		const page2 = await mediaOverviewForAgent({ measure: 'cached', offset: 200 }, storage);
+		expect(page2.total_files).toBe(205);
+		expect(page2.file_count).toBe(5);
+		expect(page2.truncated).toBe(false);
+
+		// Aborting findGoodMoments propagates AbortError immediately.
+		const ac = new AbortController();
+		ac.abort();
+		await expect(findGoodMoments(many.slice(0, 3), { signal: ac.signal })).rejects.toThrow();
 	});
 });

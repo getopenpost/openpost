@@ -1,7 +1,9 @@
 /**
- * Lightweight streaming detector for music, applause and laughter in 16 kHz mono audio.
- * Uses only spectral and envelope features from the existing PowerSpectrum so no ML models
- * or extra passes are needed.
+ * Lightweight streaming heuristic detector for possible music and possible
+ * applause in ~16 kHz mono audio. Uses only spectral and envelope features from
+ * PowerSpectrum (no ML models). Laughter is intentionally omitted because
+ * spectral + envelope bursts cannot reliably separate laughter from normal
+ * voiced speech.
  */
 import { PowerSpectrum } from './spectrum';
 
@@ -11,9 +13,8 @@ export interface EventRange {
 }
 
 export interface DetectedAudioEvents {
-	music: EventRange[];
-	applause: EventRange[];
-	laughter: EventRange[];
+	possibleMusic: EventRange[];
+	possibleApplause: EventRange[];
 }
 
 const FRAME_SIZE = 512;
@@ -29,9 +30,9 @@ interface FrameFeatures {
 	highRatio: number;
 	bassRatio: number;
 	peakiness: number;
-	/** Per-hop RMS values inside this 200 ms bucket for syllable modulation. */
 	rmsMax: number;
 	rmsMin: number;
+	activeHopRatio: number;
 }
 
 function mergeRanges(
@@ -196,7 +197,8 @@ export class AudioEventDetector {
 			bassRatio: this.accActiveHops > 0 ? this.accBass / active : 0,
 			peakiness: this.accActiveHops > 0 ? this.accPeakiness / active : 0,
 			rmsMax: this.accRmsMax,
-			rmsMin: Number.isFinite(this.accRmsMin) ? this.accRmsMin : 0
+			rmsMin: Number.isFinite(this.accRmsMin) ? this.accRmsMin : 0,
+			activeHopRatio: this.accActiveHops / count
 		});
 		this.accCount = 0;
 		this.accActiveHops = 0;
@@ -210,62 +212,74 @@ export class AudioEventDetector {
 		this.accRmsMin = Number.POSITIVE_INFINITY;
 	}
 
+	private isSustainedNoiseWindow(bucketIndex: number): boolean {
+		// Crowd applause stays dense across a 0.6 s window; drums or claps on a beat leave deep valleys.
+		const centerHop = bucketIndex * STEP_HOPS + Math.floor(STEP_HOPS / 2);
+		const from = Math.max(0, centerHop - 15);
+		const to = Math.min(this.hopRms.length, centerHop + 15);
+		const len = to - from;
+		if (len < 10) return false;
+		let max = 0;
+		let sum = 0;
+		for (let i = from; i < to; i++) {
+			const v = this.hopRms[i]!;
+			if (v > max) max = v;
+			sum += v;
+		}
+		if (max < 0.005) return false;
+		const mean = sum / len;
+		let denseCount = 0;
+		const floor = max * 0.35;
+		for (let i = from; i < to; i++) {
+			if (this.hopRms[i]! >= floor) denseCount++;
+		}
+		// Sustained applause keeps >= 80% of hops above 35% of local peak and crest factor <= 2.2.
+		return denseCount / len >= 0.8 && max / Math.max(1e-6, mean) <= 2.2;
+	}
+
 	finish(offsetSeconds: number, endSeconds: number, tempoConfidence = 0): DetectedAudioEvents {
 		this.flushBucket();
 		const count = this.buckets.length;
-		if (count === 0) return { music: [], applause: [], laughter: [] };
+		if (count === 0) return { possibleMusic: [], possibleApplause: [] };
 
 		const applauseFloor = -42;
-
 		const applauseFlags = new Array<boolean>(count).fill(false);
-		const laughterFlags = new Array<boolean>(count).fill(false);
 		const musicFlags = new Array<boolean>(count).fill(false);
 
-		// 1. Applause: sustained broadband noisy high-mid energy without tonal peaks.
+		// 1. Possible applause: sustained, dense broadband noise without rhythmic valleys or tonal peaks.
 		for (let index = 0; index < count; index++) {
 			const bucket = this.buckets[index]!;
-			const steady = bucket.rmsMax <= bucket.rmsMin * 4.5 + 1e-4;
+			const steadyInBucket = bucket.rmsMin > 0.003 && bucket.rmsMax <= bucket.rmsMin * 3.0;
 			if (
 				bucket.db > applauseFloor &&
+				bucket.activeHopRatio >= 0.9 &&
 				bucket.flatness >= 0.3 &&
 				bucket.highRatio >= 0.42 &&
 				bucket.peakiness < 10 &&
-				steady
+				steadyInBucket &&
+				this.isSustainedNoiseWindow(index)
 			) {
 				applauseFlags[index] = true;
 			}
 		}
 
-		// 2. Laughter: pulsed vocal-band bursts at 3 to 7.5 Hz syllable cadence.
-		const windowHops = HOPS_PER_SECOND; // 1.0 s window for pulse counting
+		// 2. Possible music: sustained tonal/rhythmic multi-band energy (excluding lone pure tones and pulsed speech).
 		for (let index = 0; index < count; index++) {
 			const bucket = this.buckets[index]!;
 			if (applauseFlags[index]) continue;
-			if (bucket.db <= ACTIVE_DB || bucket.vocalRatio < 0.52 || bucket.flatness > 0.34) continue;
-			const centerHop = index * STEP_HOPS + Math.floor(STEP_HOPS / 2);
-			const from = Math.max(0, centerHop - Math.floor(windowHops / 2));
-			const to = Math.min(this.hopRms.length, from + windowHops);
-			if (to - from < 25) continue;
-			const pulses = countSyllablePulses(this.hopRms, from, to);
-			// 3 to 8 distinct vocal bursts per second with clear valleys between them.
-			if (pulses >= 3 && pulses <= 8) {
-				laughterFlags[index] = true;
-			}
-		}
-
-		// 3. Music: sustained tonal or rhythmic multi-band energy (not applause, not lone pure tones).
-		for (let index = 0; index < count; index++) {
-			const bucket = this.buckets[index]!;
-			if (applauseFlags[index] || laughterFlags[index]) continue;
 			if (bucket.db <= ACTIVE_DB) continue;
 			const tonal = bucket.flatness < 0.24 && bucket.peakiness >= 4.5;
 			const hasBass = bucket.bassRatio >= 0.14;
+			const steadySustain =
+				bucket.activeHopRatio >= 0.8 && bucket.rmsMax <= bucket.rmsMin * 4.5 + 0.02;
 			const broadTonal =
 				tonal &&
-				(hasBass ||
-					(bucket.vocalRatio >= 0.25 && bucket.highRatio >= 0.08) ||
-					tempoConfidence >= 0.35);
-			// Exclude single-frequency pure tones (peakiness > 55 and almost no bass or high spread).
+				((hasBass && steadySustain) ||
+					(tempoConfidence >= 0.35 && (hasBass || bucket.highRatio >= 0.12)) ||
+					(steadySustain &&
+						bucket.vocalRatio >= 0.25 &&
+						bucket.highRatio >= 0.12 &&
+						bucket.bassRatio >= 0.06));
 			const pureTone = bucket.peakiness > 55 && bucket.bassRatio < 0.02 && bucket.flatness < 0.015;
 			if (broadTonal && !pureTone) {
 				musicFlags[index] = true;
@@ -273,44 +287,15 @@ export class AudioEventDetector {
 		}
 
 		return {
-			music: mergeRanges(musicFlags, STEP_SECONDS, 2.0, 0.8, offsetSeconds, endSeconds),
-			applause: mergeRanges(applauseFlags, STEP_SECONDS, 1.0, 0.4, offsetSeconds, endSeconds),
-			laughter: mergeRanges(laughterFlags, STEP_SECONDS, 0.8, 0.4, offsetSeconds, endSeconds)
+			possibleMusic: mergeRanges(musicFlags, STEP_SECONDS, 2.0, 0.8, offsetSeconds, endSeconds),
+			possibleApplause: mergeRanges(
+				applauseFlags,
+				STEP_SECONDS,
+				1.0,
+				0.4,
+				offsetSeconds,
+				endSeconds
+			)
 		};
 	}
-}
-
-/** Counts clear amplitude peaks separated by 120 to 360 ms inside a 50 Hz RMS slice. */
-function countSyllablePulses(rms: readonly number[], from: number, to: number): number {
-	let max = 0;
-	let sum = 0;
-	for (let index = from; index < to; index++) {
-		const value = rms[index]!;
-		if (value > max) max = value;
-		sum += value;
-	}
-	if (max < 0.01) return 0;
-	const mean = sum / (to - from);
-	const threshold = Math.max(mean * 1.15, max * 0.45);
-	const valley = threshold * 0.6;
-
-	let pulses = 0;
-	let lastPeak = from - 10;
-	let sawValley = true;
-	for (let index = from + 1; index < to - 1; index++) {
-		const current = rms[index]!;
-		if (current <= valley) sawValley = true;
-		if (
-			sawValley &&
-			current >= threshold &&
-			current >= rms[index - 1]! &&
-			current >= rms[index + 1]! &&
-			index - lastPeak >= 6
-		) {
-			pulses++;
-			lastPeak = index;
-			sawValley = false;
-		}
-	}
-	return pulses;
 }

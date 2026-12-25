@@ -56,11 +56,17 @@ The Color page opens with the clip under the playhead selected. Use the clip str
 
 Toggle the **Scopes** column beside the viewer to monitor brightness and color objectively (Waveform, Parade, Vectorscope, and Histogram). Drag the border between the viewer and scopes to resize the column.
 
-## Copy a grade or grade the whole video
+## Copy a grade, match cameras, or grade the whole video
 
+- **Match color between cameras**: select one or more clips, open **Match color** in the Color dock header, choose a reference clip (whole clip or playhead frame) and strength, and click **Apply**. You can also select two or more clips on the timeline, open the clip menu, and choose **Color > Match color to first clip**. OpenPost analyzes unclipped pixels in linear working space (preferring neutral and skin areas when clear), groups clips from the same camera source so each camera gets one correction, and writes ordinary Primaries sliders you can keep editing.
+- **Auto balance**: click **Auto balance** in Primaries (or **Color > Auto balance** in the clip menu) to compute linear-space exposure and white balance automatically.
 - **Copy and paste between clips**: select a graded clip, choose **Copy grade** in the dock header, select one or more clips in the clip strip, and choose **Paste grade**.
 - **Grade the whole sequence**: switch the dock target to **Whole video** to apply one finishing grade over every clip at once.
 - **Animate a grade**: toggle **Keyframes** in the dock header to open the shared keyframe editor beside the grading controls and animate color changes over time.
+
+## Phone HDR footage (HLG and PQ)
+
+Clips recorded in HLG, PQ, or iPhone Dolby Vision are labeled as **HDR** in **Media info**. OpenPost tone-maps HDR clips to standard BT.709 SDR using one shared luminance-preserving curve across thumbnails, filmstrips, preview, stills, and export, and always renders HDR sources to tagged BT.709 rather than copying raw HDR packets into an SDR file.
 
 ## If something goes wrong
 

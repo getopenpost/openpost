@@ -4,6 +4,51 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.34.0] - 2026-12-25
+
+### Fixed
+
+- A first comment no longer blocks a Reel, Short or other video format with "Add a video". The comment is now part of its post's settings everywhere, instead of being stored and checked as a post of its own.
+- Problems found before publishing name the account they belong to, and choosing one opens that account. When two accounts share a network, only the one with the problem is listed.
+- A first comment that the network refuses is shown under its post, and a comment is never sent twice.
+- Posts without any text no longer get "Post" as their title.
+- Editing a post keeps each account's version the same version, so comment automations, workflows, comments, results and history stay connected to it. Automations that had already lost their post are connected again.
+- Changing, adding or removing one account of a scheduled post keeps the post scheduled and publishes the latest version.
+- Accounts that already published are left alone when you edit the rest of the post, and are never published twice.
+- Accounts that follow the shared post now always get its latest text, pictures and links, including when a post has several parts.
+- Saving a post with many accounts or parts is faster.
+- The post picker for comment automations and workflows now finds every post of the chosen account, not only the newest 50 of the workspace. Each post shows its own text, date and format, and a chosen post that was deleted is named as missing.
+- Hiding the tab while publishing a post no longer triggers a competing draft autosave.
+- Pressing Ctrl+X or Cmd+X in the Image Editor with no text selected no longer causes an error.
+- The media picker now keeps loading older files as you scroll past the first 100 items.
+- Saving or restoring an Image Editor design keeps each exported image linked to the page it came from.
+- Saving a brand kit keeps existing fonts and their license acknowledgements intact.
+- Media attached to a failed post stays protected from cleanup and deletion while an automatic retry is still pending.
+- Files in Trash can no longer be attached to a post unless they are automatically cleaned-up temporary files that saving restores.
+- Media usage counts, Used by details, and delete eligibility now include covers, thumbnails, and captions referenced in post settings.
+- Files shown in an open review stay protected from deletion and cleanup until the review ends, and "Used by" lists the review.
+- The check before publishing and the publish itself now work from the same text, titles and settings, so a post that passes no longer fails for a reason the check could have named.
+- Selected mentions go out as plain handles on accounts connected through Zernio, instead of failing after the check passed.
+- Files in Trash, unfinished uploads and missing covers stop a post before anything is published, with what to do about them.
+- A thread split into separate posts on YouTube, Slack, Snapchat or Google Business is refused before its first post goes out.
+- The Video Editor now says the format is not supported when you add a file with no usable picture or sound, a damaged image, or a Lottie file that is not valid.
+
+### Changed
+
+- Writing in the composer stays responsive with fewer background checks and lighter previews.
+- Autosaving a draft updates the sidebar in place instead of reloading every draft page.
+- Publishing and scheduling ask each network about a post once instead of up to three times, all accounts at the same time.
+- API: a refused publish or schedule request now lists what stops the post for each account in `issues`.
+- Opening the composer downloads less JavaScript up front by deferring preview cards until needed.
+- Uploading several files to the Media Library now refreshes the library once per batch instead of once per file.
+- Moving a post in the Calendar now updates that post in place without refetching the full calendar or accounts.
+- Media tiles and compact post rows now load right-sized thumbnails lazily instead of oversized previews or originals.
+- Opening Posts now loads the list and all status tab counts in one request instead of five.
+- Opening Inbox and Analytics now skips loading post and account-set filter lists until you open those menus, and single-item updates on Inbox and Today reconcile in place instead of refetching whole lists.
+- On the Hosted service, we no longer record how anyone uses the pricing page. If you accept analytics cookies, only the pages from sign-up to checkout are recorded.
+- Large media libraries load, filter, sort and delete many files faster.
+- Posts and Today open faster in workspaces with many posts.
+
 ## [9.33.0] - 2026-12-25
 
 ### Changed

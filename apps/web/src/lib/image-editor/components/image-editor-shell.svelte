@@ -298,7 +298,7 @@
 	let lastPreviewAt = 0;
 	let coverPreviewMediaID = '';
 	let exportDialogOpen = $state(false);
-	let exportDialog = $state<{ openExport: (mode: 'download' | 'media' | 'attach') => void }>();
+	let exportDialog = $state<{ openExport: (mode?: 'attach') => void }>();
 	let helpDialogOpen = $state(false);
 	type CompactMenuSection = ImageEditorCompactMenuCategory | 'file' | 'view' | 'help';
 	const compactMenuSections: readonly CompactMenuSection[] = [
@@ -1851,7 +1851,7 @@
 		resize_into_copies: () => (magicResizeDialogOpen = true),
 		export_project: () => void exportProject(),
 		import_project: () => projectFileInput?.click(),
-		export_design: () => exportDialog?.openExport('download'),
+		export_design: () => exportDialog?.openExport(),
 		undo: undoEditor,
 		redo: redoEditor,
 		duplicate: () =>
@@ -3022,8 +3022,7 @@
 					size="sm"
 					class="size-11 px-0 sm:h-8 sm:w-auto sm:px-2.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
 					aria-label={returnToken ? attachLabel : m.common_export()}
-					onclick={() =>
-						exportDialog?.openExport(returnToken && editor.canEdit ? 'attach' : 'download')}
+					onclick={() => exportDialog?.openExport(returnToken ? 'attach' : undefined)}
 				>
 					<ThemeIcon role="download" class="size-3.5" />
 					<span class="hidden sm:inline"

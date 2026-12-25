@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkShader } from './glsl-check';
-import { BULLET, CIRCLE_LOGO, EFFECT_START, FILM_BURN } from './examples';
+import { BULLET, CIRCLE_LOGO, EFFECT_START, FILM_BURN, OUTLINES } from './examples';
 import { readDefinition } from './schema';
 import { extractUniforms } from './shader-source';
 
@@ -100,6 +100,10 @@ describe('readDefinition', () => {
 			image: { data, width: 10, height: 10 }
 		}
 	});
+	it.each(Object.entries(OUTLINES))('reads the %s outline', (_name, path) => {
+		expect(readDefinition(withPath(path))).toMatchObject({ ok: true });
+	});
+
 	it.each([
 		['script instead of a path', withPath('<script>alert(1)</script>')],
 		['a reference inside a path', withPath('url(https://example.test/a.svg)')],

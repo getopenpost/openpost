@@ -6,11 +6,19 @@ type Example<K extends DefinitionDraft['kind']> = Omit<
 	'name'
 >;
 
+/** Outlines to pick from, each in a box of 100 by 100. */
+export const OUTLINES = {
+	circle: 'M50 2A48 48 0 1 1 49.99 2Z',
+	star: 'M50 3L62 37L98 38L69 59L79 93L50 73L21 93L31 59L2 38L38 37Z',
+	heart: 'M50 92C20 68 4 52 4 32A24 24 0 0 1 50 24A24 24 0 0 1 96 32C96 52 80 68 50 92Z',
+	diamond: 'M50 2L98 50L50 98L2 50Z'
+};
+
 export const CIRCLE_LOGO: Example<'shape-transition'> = {
 	kind: 'shape-transition',
 	shape: {
 		type: 'path',
-		paths: ['M50 2A48 48 0 1 1 49.99 2Z'],
+		paths: [OUTLINES.circle],
 		viewBox: [0, 0, 100, 100]
 	},
 	reveal: 'inside',

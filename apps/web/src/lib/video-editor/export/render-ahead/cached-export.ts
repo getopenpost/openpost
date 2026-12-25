@@ -52,6 +52,7 @@ import {
 	fingerprintVideoSegment,
 	stableFontsDescriptor
 } from './fingerprint';
+import type { ClaimedInFlightPieces, InFlightClaimRequest } from './handoff-types';
 import {
 	renderAheadStore,
 	type DecodedCachedVideoSegment,
@@ -226,6 +227,10 @@ export interface CachedSegmentEncoderOptions {
 	media: () => MediaMetadata[];
 	store?: RenderAheadPieceStore;
 	onCachedFrames?: (frames: number) => void;
+	/** Optional handoff hook to take over matching in-flight pieces from an active render-ahead pass. */
+	claimInFlight?: (wanted: InFlightClaimRequest) => ClaimedInFlightPieces | null;
+	/** Called when no in-flight pieces are claimed so any non-matching pass is stopped immediately. */
+	onNoClaim?: () => void;
 }
 
 /**
@@ -261,15 +266,45 @@ export function createCachedSegmentEncoder(
 			)
 		);
 
+		const missingHashSet = new Set<string>();
+		for (let i = 0; i < segments.length; i++) {
+			if (!readyFlags[i]) missingHashSet.add(hashes[i]!);
+		}
+		const claimed =
+			missingHashSet.size > 0
+				? (options.claimInFlight?.({
+						scope,
+						projectId,
+						hashes: missingHashSet,
+						encoderConfigKey
+					}) ?? null)
+				: null;
+		if (!claimed) {
+			options.onNoClaim?.();
+		}
+
+		const claimedByOrigIndex = new Map<number, Promise<EncodedVideoSegment | null>>();
 		const missingOrigIndices: number[] = [];
 		const missingSegments: VideoSegment[] = [];
 		const missingCosts: number[] = [];
 		for (let i = 0; i < segments.length; i++) {
-			if (!readyFlags[i]) {
-				missingOrigIndices.push(i);
-				missingSegments.push({ ...segments[i]!, index: missingSegments.length });
-				missingCosts.push(workCosts[i]!);
+			if (readyFlags[i]) continue;
+			const hash = hashes[i]!;
+			const inFlightPromise = claimed?.pieces.get(hash);
+			if (inFlightPromise) {
+				claimedByOrigIndex.set(i, inFlightPromise);
+				continue;
 			}
+			missingOrigIndices.push(i);
+			missingSegments.push({ ...segments[i]!, index: missingSegments.length });
+			missingCosts.push(workCosts[i]!);
+		}
+
+		const onExportAbort = (): void => {
+			claimed?.abortDraining();
+		};
+		if (claimed) {
+			job.signal?.addEventListener('abort', onExportAbort, { once: true });
 		}
 
 		let cachedFramesDone = 0;
@@ -345,13 +380,22 @@ export function createCachedSegmentEncoder(
 			throw new Error('The video encoder produced no segment.');
 		};
 
-		// Start worker pool immediately for all missing segments so they overlap with OPFS reads.
+		// Start worker pool immediately for all unclaimed missing segments so they overlap with
+		// OPFS reads and any draining render-ahead workers without oversubscribing the machine.
 		let missingGen: AsyncGenerator<EncodedVideoSegment> | null = null;
 		let nextMissingPromise: Promise<IteratorResult<EncodedVideoSegment>> | null = null;
 		let nextMissingCursor = 0;
 		if (missingSegments.length > 0) {
 			const hasMissingSplices = missingSegments.some((s) => s.splice !== undefined);
-			const limits = options.limitsFor(hasMissingSplices, hardware);
+			const fullLimits = options.limitsFor(hasMissingSplices, hardware);
+			const drainReduction = claimed ? Math.floor(claimed.drainingWorkers / 2) : 0;
+			const limits: SegmentWorkerLimits =
+				drainReduction > 0
+					? {
+							total: Math.max(2, fullLimits.total - drainReduction),
+							encoding: Math.max(2, fullLimits.encoding - drainReduction)
+						}
+					: fullLimits;
 			const missingJob: VideoSegmentJob = {
 				...job,
 				media,
@@ -441,6 +485,22 @@ export function createCachedSegmentEncoder(
 						yielded = await encodeOneFallback(origIndex, segment);
 						prevJoinedIndex = origIndex;
 					}
+				} else if (claimedByOrigIndex.has(origIndex)) {
+					const rawSeg = await claimedByOrigIndex.get(origIndex)!;
+					claimedByOrigIndex.delete(origIndex);
+					throwIfAborted(job.signal, 'Render cancelled');
+					if (rawSeg) {
+						const remapped: EncodedVideoSegment = { ...rawSeg, index: origIndex };
+						saveRendered(origIndex, segment, remapped);
+						const isRaw = !segment.splice || remapped.encodedFrames > 0;
+						yielded =
+							isRaw && joiner && join ? joinEncodedSegment(remapped, joiner, join) : remapped;
+						missingFramesDone += segment.frameCount;
+						reportProgress();
+					} else {
+						yielded = await encodeOneFallback(origIndex, segment);
+					}
+					prevJoinedIndex = origIndex;
 				} else {
 					const expectedOrig = missingOrigIndices[nextMissingCursor];
 					if (!nextMissingPromise || expectedOrig !== origIndex) {
@@ -469,6 +529,10 @@ export function createCachedSegmentEncoder(
 				yield yielded;
 			}
 		} finally {
+			if (claimed) {
+				job.signal?.removeEventListener('abort', onExportAbort);
+				if (job.signal?.aborted) claimed.abortDraining();
+			}
 			if (missingGen) {
 				await missingGen.return(undefined).catch(() => undefined);
 			}

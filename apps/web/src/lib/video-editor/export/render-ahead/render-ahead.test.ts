@@ -789,4 +789,172 @@ describe('environment guards and idle/dialog controller', () => {
 		]);
 		expect(statsC.totalBytes).toBe(statsA.totalBytes + 2_000);
 	});
+
+	it('skips idle planning when nothing changed and hands off matching in-flight dialog pieces to export', async () => {
+		vi.useFakeTimers();
+		try {
+			const project = makeProject([makeVideo('a', 0, 300)]);
+			let idleRuns = 0;
+			let claimedCount = 0;
+			let dialogSignal: AbortSignal | null = null;
+			const deferredPiece = Promise.withResolvers<EncodedVideoSegment | null>();
+			const controller = new RenderAheadController({
+				quietMs: 2_000,
+				isEnabled: () => true,
+				envProbe: {
+					cores: () => 8,
+					saveData: () => false,
+					battery: async () => ({ charging: true, level: 1 }),
+					storageEstimate: async () => ({ quota: 20e9, usage: 1e9 }),
+					opfsAvailable: () => true
+				},
+				resolveTarget: async (proj, media) => ({
+					project: proj,
+					media,
+					format: 'mp4',
+					codec: 'avc',
+					quality: 'standard',
+					width: 1920,
+					height: 1080,
+					range: { startFrame: 0, endFrame: 300 },
+					subtitleMode: 'none'
+				}),
+				runPass: async (opts) => {
+					if (opts.mode === 'idle') {
+						idleRuns += 1;
+						return {
+							renderedVideoPieces: 0,
+							skippedVideoPieces: 2,
+							renderedAudio: false,
+							skippedAudio: true
+						};
+					}
+					dialogSignal = opts.signal;
+					opts.onProgress?.({
+						targetKey: `|${project.id}|mp4|avc|high|1920x1080|0-300|none`,
+						totalPieces: 2,
+						readyPieces: 1,
+						totalFrames: 300,
+						readyFrames: 150,
+						audioReady: false
+					});
+					opts.registerHandoff?.({
+						scope: 'local',
+						projectId: project.id,
+						claimInFlight: (wanted) => {
+							if (!wanted.hashes.has('hash-seg-1')) return null;
+							claimedCount += 1;
+							return {
+								pieces: new Map([['hash-seg-1', deferredPiece.promise]]),
+								drainingWorkers: 1,
+								abortDraining: () => opts.abortPass?.()
+							};
+						},
+						abort: () => opts.abortPass?.()
+					});
+					await new Promise<void>((resolve) => {
+						opts.signal.addEventListener('abort', () => resolve(), { once: true });
+						void deferredPiece.promise.then(() => resolve());
+					});
+					return {
+						renderedVideoPieces: 1,
+						skippedVideoPieces: 1,
+						renderedAudio: false,
+						skippedAudio: true
+					};
+				}
+			});
+
+			const detach = controller.attach({
+				project: () => project,
+				media: () => [],
+				workspaceId: () => undefined,
+				isBusy: () => false
+			});
+
+			// 1. First quiet period runs idle pass once.
+			await vi.advanceTimersByTimeAsync(2_100);
+			expect(idleRuns).toBe(1);
+
+			// 2. Pointer/hover activity without content changes must NOT re-plan on next quiet period.
+			controller.noteActivity();
+			await vi.advanceTimersByTimeAsync(2_500);
+			expect(idleRuns).toBe(1);
+
+			// 3. A real content edit triggers exactly one new idle pass.
+			controller.noteContentChange();
+			await vi.advanceTimersByTimeAsync(2_100);
+			expect(idleRuns).toBe(2);
+
+			// 4. Dialog boost pushes live progress directly and survives dialog close during handoff.
+			const releaseDialog = controller.boostDialog({
+				project,
+				media: [],
+				format: 'mp4',
+				codec: 'avc',
+				quality: 'high',
+				width: 1920,
+				height: 1080,
+				range: { startFrame: 0, endFrame: 300 },
+				subtitleMode: 'none'
+			});
+			await Promise.resolve();
+			expect(controller.progress?.readyFrames).toBe(150);
+
+			// Clicking Export calls prepareHandoffToExport(), closes the dialog, then begins export.
+			controller.prepareHandoffToExport();
+			releaseDialog();
+			expect(dialogSignal!.aborted).toBe(false);
+
+			const session = controller.beginExport({ projectId: project.id, workspaceId: undefined });
+			expect(dialogSignal!.aborted).toBe(false);
+			const claimed = session.claimInFlight({
+				scope: 'local',
+				projectId: project.id,
+				hashes: new Set(['hash-seg-1', 'hash-seg-2']),
+				encoderConfigKey: undefined
+			});
+			expect(claimedCount).toBe(1);
+			expect(claimed?.pieces.has('hash-seg-1')).toBe(true);
+			expect(dialogSignal!.aborted).toBe(false);
+
+			const expectedSeg = makeEncodedSegment(1, 150, 150);
+			deferredPiece.resolve(expectedSeg);
+			expect(await claimed!.pieces.get('hash-seg-1')).toBe(expectedSeg);
+			session.release();
+
+			// 5. Different settings abort the dialog pass instead of leaving it running.
+			const releaseDialog2 = controller.boostDialog({
+				project,
+				media: [],
+				format: 'mp4',
+				codec: 'avc',
+				quality: 'high',
+				width: 1920,
+				height: 1080,
+				range: { startFrame: 0, endFrame: 300 },
+				subtitleMode: 'none'
+			});
+			await Promise.resolve();
+			const secondSignal = dialogSignal!;
+			controller.prepareHandoffToExport();
+			releaseDialog2();
+			const mismatchSession = controller.beginExport({
+				projectId: project.id,
+				workspaceId: undefined
+			});
+			const noMatch = mismatchSession.claimInFlight({
+				scope: 'local',
+				projectId: project.id,
+				hashes: new Set(['different-settings-hash']),
+				encoderConfigKey: undefined
+			});
+			expect(noMatch).toBeNull();
+			expect(secondSignal.aborted).toBe(true);
+			mismatchSession.release();
+			detach();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });

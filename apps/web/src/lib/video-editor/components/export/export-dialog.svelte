@@ -55,10 +55,12 @@
 	} from '../../export/export-fixes';
 	import { exportSpeedFactor } from '../../export/export-speed';
 	import {
+		estimateRemainingExportSeconds,
 		inspectRenderAheadReadiness,
 		type RenderAheadReadiness
 	} from '../../export/render-ahead/cached-export';
 	import { renderAheadController } from '../../export/render-ahead/controller.svelte';
+	import { renderAheadTargetKey } from '../../export/render-ahead/handoff-types';
 	import { recordLastExportSettings } from '../../export/render-ahead/last-export-settings';
 	import {
 		exportOutcomes,
@@ -390,9 +392,9 @@
 		});
 	});
 
-	// Recompute ready pieces as settings change or background pieces finish.
+	// First-look readiness check when the dialog opens or settings change (live piece updates
+	// flow directly from `renderAheadController.progress` without re-planning or re-hashing).
 	$effect(() => {
-		void renderAheadController.revision;
 		if (!open || kind !== 'video' || !exportProject || range.endFrame <= range.startFrame) {
 			readiness = null;
 			return;
@@ -424,21 +426,58 @@
 		return () => controller.abort();
 	});
 
+	const dialogTargetKey = $derived(
+		exportProject
+			? renderAheadTargetKey({
+					projectId: exportProject.id,
+					workspaceId: shell.env.cloudStorage ? shell.env.workspaceId : undefined,
+					format: videoFormat,
+					codec,
+					quality,
+					width: output.width,
+					height: output.height,
+					range,
+					subtitleMode: effectiveSubtitles
+				})
+			: null
+	);
+	const livePassProgress = $derived(
+		dialogTargetKey && renderAheadController.progress?.targetKey === dialogTargetKey
+			? renderAheadController.progress
+			: null
+	);
+
 	// The model, scaled by how fast exports of this kind really ran on this device,
 	// counting only the work not yet ready in browser storage.
-	const estimateSeconds = $derived(
-		kind === 'video' && readiness !== null
-			? readiness.estimatedRemainingSeconds
-			: exportSpeedFactor(plan?.kind ?? 'render') *
-					estimateExportSeconds({
-						kind: plan?.kind ?? 'render',
-						estimatedBytes: preflight.estimatedFileSizeBytes,
-						durationSeconds: preflight.range.frameCount / Math.max(1, fps),
-						width: output.width,
-						height: output.height,
-						fps
-					})
-	);
+	const estimateSeconds = $derived.by(() => {
+		const durationSeconds = preflight.range.frameCount / Math.max(1, fps);
+		if (kind === 'video' && plan?.kind === 'render' && livePassProgress !== null) {
+			return estimateRemainingExportSeconds({
+				estimatedBytes: preflight.estimatedFileSizeBytes,
+				durationSeconds,
+				totalFrames: livePassProgress.totalFrames,
+				missingFrames: Math.max(0, livePassProgress.totalFrames - livePassProgress.readyFrames),
+				audioReady: livePassProgress.audioReady,
+				width: output.width,
+				height: output.height,
+				fps
+			});
+		}
+		if (kind === 'video' && readiness !== null) {
+			return readiness.estimatedRemainingSeconds;
+		}
+		return (
+			exportSpeedFactor(plan?.kind ?? 'render') *
+			estimateExportSeconds({
+				kind: plan?.kind ?? 'render',
+				estimatedBytes: preflight.estimatedFileSizeBytes,
+				durationSeconds,
+				width: output.width,
+				height: output.height,
+				fps
+			})
+		);
+	});
 	const reasonContext = $derived<ReasonContext>({
 		fps,
 		item: (id) => timeline?.items.find((item) => item.id === id),
@@ -699,6 +738,8 @@
 					canvasHeight: canvas.height,
 					subtitleMode: effectiveSubtitles
 				});
+				// Keep in-flight dialog boost workers alive across dialog close so export claims them.
+				renderAheadController.prepareHandoffToExport();
 			}
 			const jobs = withDestination([buildRenderQueueJob(jobOptions(exportProject))], destination);
 			if (directory) sequenceDirectoryHandles.set(jobs[0]!.id, directory);

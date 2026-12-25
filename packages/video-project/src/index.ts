@@ -92,7 +92,6 @@ export interface CapturedVideoProjectAssetInput {
   height: number;
   preparation: ProjectAssetPreparation;
   pointerTrack?: CapturedPointerTrack;
-  cursorHidden?: boolean;
 }
 
 export interface CapturedVideoProjectAssetsInput {
@@ -315,11 +314,11 @@ export function createCapturedVideoProjectDocumentFromAssets(
             ? {
                 role: "screen" as const,
                 cursor: {
-                  mode: asset.cursorHidden ? ("pointer" as const) : ("indicators" as const),
+                  mode: "hidden" as const,
                   size: 1.5,
                   smoothing: "smooth" as const,
                   halo: false,
-                  clickRing: true,
+                  clickRing: false,
                   color: "#ffffff",
                   trackId: asset.pointerTrack.id,
                 },

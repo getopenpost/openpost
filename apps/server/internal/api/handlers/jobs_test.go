@@ -278,3 +278,93 @@ func TestInboxCollectionAndReplyJobReceiptsStayWorkspaceScoped(t *testing.T) {
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &receipts))
 	require.Len(t, receipts, 5)
 }
+
+func TestListJobsMatchesCoalesceScopeAcrossFiltersAndMutations(t *testing.T) {
+	t.Parallel()
+	srv := newJobsTestServerWithAuthenticator(t, jobsAuthenticator{})
+	ctx := t.Context()
+
+	accounts := []models.SocialAccount{
+		{ID: "acct-ws-1", WorkspaceID: "ws-1", Platform: "x", AccountID: "x-1", Slug: "x-1", AccessTokenEnc: []byte{}, IsActive: true},
+		{ID: "acct-ws-2", WorkspaceID: "ws-2", Platform: "x", AccountID: "x-2", Slug: "x-2", AccessTokenEnc: []byte{}, IsActive: true},
+	}
+	_, err := srv.db.NewInsert().Model(&accounts).Exec(ctx)
+	require.NoError(t, err)
+
+	base := time.Date(2026, 8, 1, 10, 0, 0, 0, time.UTC)
+	jobs := []models.Job{
+		// Inbox job with scope_id=ws-2 and account_id in ws-1: inbox_workspace (ws-2) must win.
+		{ID: "j-inbox-ws2-acct1", Type: "engagement_sync", ScopeID: "ws-2", Payload: `{"account_id":"acct-ws-1"}`, Status: "completed", RunAt: base.Add(1 * time.Minute)},
+		// Inbox job with missing workspace in scope_id and account_id in ws-1: falls back to acct-ws-1 (ws-1).
+		{ID: "j-inbox-missing-acct1", Type: "engagement_sync", ScopeID: "ws-deleted", Payload: `{"account_id":"acct-ws-1"}`, Status: "failed", RunAt: base.Add(2 * time.Minute)},
+		// Publish job with publication in ws-2 and account_id in ws-1: publication (ws-2) must win.
+		{ID: "j-pub-ws2-acct1", Type: jobTypePublishPublication, ScopeID: "publication-foreign", Payload: `{"publication_id":"publication-foreign","account_id":"acct-ws-1"}`, Status: "completed", RunAt: base.Add(3 * time.Minute)},
+		// Publish job with publication in ws-1 via payload only.
+		{ID: "j-pub-ws1-payload", Type: jobTypePublishPublication, ScopeID: "", Payload: `{"publication_id":"publication-1"}`, Status: "completed", RunAt: base.Add(4 * time.Minute)},
+		// Account-scoped job in ws-1.
+		{ID: "j-acct-ws1", Type: "analytics_sync", ScopeID: "", Payload: `{"account_id":"acct-ws-1"}`, Status: "pending", RunAt: base.Add(5 * time.Minute)},
+		// Unscoped job visible only to instance admin global view.
+		{ID: "j-global-only", Type: "analytics_sweep", ScopeID: "", Payload: `{}`, Status: "completed", RunAt: base.Add(6 * time.Minute)},
+	}
+	_, err = srv.db.NewInsert().Model(&jobs).Exec(ctx)
+	require.NoError(t, err)
+
+	// Workspace 1 sees only j-acct-ws1, j-pub-ws1-payload, j-inbox-missing-acct1.
+	resp := srv.getJSONWithToken(t, "/api/v1/jobs?workspace_id=ws-1", "browser-session")
+	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	require.Equal(t, "3", resp.Header().Get("X-Total-Count"))
+	var ws1Jobs []JobResponse
+	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &ws1Jobs))
+	require.Equal(t, []string{"j-acct-ws1", "j-pub-ws1-payload", "j-inbox-missing-acct1"}, jobResponseIDs(ws1Jobs))
+
+	// Status, category=publishing, run_from/run_before filters.
+	pubResp := srv.getJSONWithToken(t, "/api/v1/jobs?workspace_id=ws-1&category=publishing", "browser-session")
+	require.Equal(t, http.StatusOK, pubResp.Code, pubResp.Body.String())
+	require.Equal(t, "1", pubResp.Header().Get("X-Total-Count"))
+	var pubJobs []JobResponse
+	require.NoError(t, json.Unmarshal(pubResp.Body.Bytes(), &pubJobs))
+	require.Equal(t, []string{"j-pub-ws1-payload"}, jobResponseIDs(pubJobs))
+
+	rangeURL := fmt.Sprintf("/api/v1/jobs?workspace_id=ws-1&run_from=%s&run_before=%s",
+		base.Add(2*time.Minute).Format(time.RFC3339),
+		base.Add(5*time.Minute).Format(time.RFC3339),
+	)
+	rangeResp := srv.getJSONWithToken(t, rangeURL, "browser-session")
+	require.Equal(t, http.StatusOK, rangeResp.Code, rangeResp.Body.String())
+	require.Equal(t, "2", rangeResp.Header().Get("X-Total-Count"))
+	var rangeJobs []JobResponse
+	require.NoError(t, json.Unmarshal(rangeResp.Body.Bytes(), &rangeJobs))
+	require.Equal(t, []string{"j-pub-ws1-payload", "j-inbox-missing-acct1"}, jobResponseIDs(rangeJobs))
+
+	// Global admin view sees all 6 jobs including unscoped j-global-only.
+	adminResp := srv.getJSONWithToken(t, "/api/v1/jobs?limit=2", "admin-session")
+	require.Equal(t, http.StatusOK, adminResp.Code, adminResp.Body.String())
+	require.Equal(t, "6", adminResp.Header().Get("X-Total-Count"))
+	var adminPage1 []JobResponse
+	require.NoError(t, json.Unmarshal(adminResp.Body.Bytes(), &adminPage1))
+	require.Equal(t, []string{"j-global-only", "j-acct-ws1"}, jobResponseIDs(adminPage1))
+
+	adminNext := srv.getJSONWithToken(t, "/api/v1/jobs?limit=2&cursor="+adminResp.Header().Get("X-Next-Cursor"), "admin-session")
+	require.Equal(t, http.StatusOK, adminNext.Code, adminNext.Body.String())
+	var adminPage2 []JobResponse
+	require.NoError(t, json.Unmarshal(adminNext.Body.Bytes(), &adminPage2))
+	require.Equal(t, []string{"j-pub-ws1-payload", "j-pub-ws2-acct1"}, jobResponseIDs(adminPage2))
+
+	// Deleting publication-foreign makes j-pub-ws2-acct1 fall back to acct-ws-1 (ws-1).
+	_, err = srv.db.NewDelete().Model((*models.Publication)(nil)).Where("id = ?", "publication-foreign").Exec(ctx)
+	require.NoError(t, err)
+	afterDelete := srv.getJSONWithToken(t, "/api/v1/jobs?workspace_id=ws-1", "browser-session")
+	require.Equal(t, http.StatusOK, afterDelete.Code, afterDelete.Body.String())
+	require.Equal(t, "4", afterDelete.Header().Get("X-Total-Count"))
+	var afterJobs []JobResponse
+	require.NoError(t, json.Unmarshal(afterDelete.Body.Bytes(), &afterJobs))
+	require.Equal(t, []string{"j-acct-ws1", "j-pub-ws1-payload", "j-pub-ws2-acct1", "j-inbox-missing-acct1"}, jobResponseIDs(afterJobs))
+}
+
+func jobResponseIDs(items []JobResponse) []string {
+	ids := make([]string, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+	}
+	return ids
+}

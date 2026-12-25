@@ -130,3 +130,27 @@ func TestCalendarIncludesOnlyDatedDraftsWithinRangeAndReviewScope(t *testing.T) 
 	require.NoError(t, err)
 	require.Empty(t, queue.Body)
 }
+
+func TestPublicationListDraftBucketMatchesDraftAndUndatedReady(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	seedFKWorkspace(t, db, "studio", "", "author")
+	day := time.Date(2026, time.December, 15, 12, 0, 0, 0, time.UTC)
+	rows := []models.Publication{
+		{ID: "draft-undated", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusDraft, CreatedAt: day.Add(5 * time.Minute), UpdatedAt: day},
+		{ID: "draft-dated", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusDraft, ScheduledAt: day.Add(time.Hour), CreatedAt: day.Add(4 * time.Minute), UpdatedAt: day},
+		{ID: "ready-undated", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusReady, CreatedAt: day.Add(3 * time.Minute), UpdatedAt: day},
+		{ID: "ready-dated", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusReady, ScheduledAt: day.Add(time.Hour), CreatedAt: day.Add(2 * time.Minute), UpdatedAt: day},
+		{ID: "scheduled", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusScheduled, ScheduledAt: day.Add(time.Hour), CreatedAt: day.Add(time.Minute), UpdatedAt: day},
+		{ID: "published", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusPublished, ActualRunAt: day, CreatedAt: day, UpdatedAt: day},
+		{ID: "failed", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusFailed, ScheduledAt: day, CreatedAt: day.Add(-time.Minute), UpdatedAt: day},
+	}
+	_, err := db.NewInsert().Model(&rows).Exec(t.Context())
+	require.NoError(t, err)
+
+	h := &PublicationHandler{db: db}
+	page, err := h.listPublicationsPage(t.Context(), &ListPublicationsInput{WorkspaceID: "studio", ActivityBucket: "draft"}, "")
+	require.NoError(t, err)
+	require.Equal(t, 3, page.TotalCount)
+	require.Equal(t, []string{"draft-undated", "draft-dated", "ready-undated"}, postIDs(page.Body))
+}

@@ -134,10 +134,18 @@ func (h *TodayHandler) RegisterRoutes(api huma.API) {
 func (h *TodayHandler) get(ctx context.Context, input *GetTodayInput) (*GetTodayOutput, error) {
 	userID := middleware.GetUserID(ctx)
 	workspaceID := strings.TrimSpace(input.WorkspaceID)
-	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelRead); err != nil {
+	decision, err := requireWorkspaceDecision(ctx, h.db, workspaceID, userID, workspaceaccess.LevelRead)
+	if err != nil {
 		return nil, err
 	}
-	canEdit := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelEdit) == nil
+	canEdit := workspaceaccess.RoleMeetsLevel(decision.Role, workspaceaccess.LevelEdit)
+	if canEdit {
+		missing, planErr := workspaceaccess.PlanMissing(ctx, h.db, workspaceID)
+		if planErr != nil {
+			return nil, huma.Error500InternalServerError("failed to check workspace plan")
+		}
+		canEdit = !missing
+	}
 
 	var workspace models.Workspace
 	if err := h.db.NewSelect().Model(&workspace).Where("id = ?", workspaceID).Scan(ctx); err != nil {
@@ -149,84 +157,138 @@ func (h *TodayHandler) get(ctx context.Context, input *GetTodayInput) (*GetToday
 	}
 	now := h.now().In(loc)
 	body := Today{Timezone: loc.String()}
-	if body.Days, err = h.days(ctx, workspace, now, canEdit); err != nil {
+
+	dayRows, dayShells, err := h.dayRows(ctx, workspace, now, canEdit)
+	if err != nil {
 		return nil, err
 	}
-	if body.Failed, err = h.failed(ctx, workspaceID); err != nil {
+	failedRows, failedTotal, err := h.failedRows(ctx, workspaceID)
+	if err != nil {
 		return nil, err
 	}
 	if body.Week, err = h.week(ctx, workspaceID, now); err != nil {
 		return nil, err
 	}
+
+	var draftRows, repeatRows []models.Publication
+	var repeatIDs []string
 	if canEdit {
-		if err := h.work(ctx, workspaceID, userID, now, &body); err != nil {
+		if draftRows, repeatRows, repeatIDs, err = h.workRows(ctx, workspaceID, userID, now, &body); err != nil {
 			return nil, err
 		}
+	}
+
+	byID, err := h.hydratePosts(ctx, workspaceID, dayRows[0], dayRows[1], failedRows, draftRows, repeatRows)
+	if err != nil {
+		return nil, err
+	}
+	pick := func(rows []models.Publication) []PublicationResponse {
+		out := make([]PublicationResponse, 0, len(rows))
+		for _, row := range rows {
+			if post, ok := byID[row.ID]; ok {
+				out = append(out, post)
+			}
+		}
+		return out
+	}
+
+	dayShells[0].Posts = pick(dayRows[0])
+	dayShells[1].Posts = pick(dayRows[1])
+	body.Days = dayShells
+	body.Failed = TodayFailed{Posts: pick(failedRows), Total: failedTotal}
+	if canEdit {
+		drafts := pick(draftRows)
+		repeats := make([]PublicationResponse, 0, len(repeatIDs))
+		for _, id := range repeatIDs {
+			if post, ok := byID[id]; ok {
+				repeats = append(repeats, post)
+			}
+		}
+		body.Drafts, body.Repeats = &drafts, &repeats
 	}
 	return &GetTodayOutput{Body: body}, nil
 }
 
-// work adds what only people who can edit see: who waits for an answer, and
-// the drafts, repeats and notes to continue.
-func (h *TodayHandler) work(ctx context.Context, workspaceID, userID string, now time.Time, body *Today) error {
+// workRows loads the non-post sections and publication rows that only people
+// who can edit see: who waits for an answer, and the drafts, repeats and notes
+// to continue.
+func (h *TodayHandler) workRows(ctx context.Context, workspaceID, userID string, now time.Time, body *Today) ([]models.Publication, []models.Publication, []string, error) {
 	if h.engagement != nil {
 		items, total, err := h.engagement.ListWaiting(ctx, workspaceActor(ctx, userID), workspaceID, todayWaitingLimit)
 		if err != nil {
-			return huma.Error500InternalServerError("failed to load waiting replies")
+			return nil, nil, nil, huma.Error500InternalServerError("failed to load waiting replies")
 		}
 		body.Waiting = &TodayWaiting{Items: items, Total: total}
 	}
 	if h.messaging != nil {
 		items, total, err := h.messaging.ListWaiting(ctx, workspaceActor(ctx, userID), workspaceID, todayWaitingLimit)
 		if err != nil {
-			return huma.Error500InternalServerError("failed to load waiting messages")
+			return nil, nil, nil, huma.Error500InternalServerError("failed to load waiting messages")
 		}
 		body.Chats = &TodayChats{Items: items, Total: total}
 	}
-	drafts, err := h.posts(ctx, workspaceID, func(q *bun.SelectQuery) *bun.SelectQuery {
-		return publicationActivityBucketQuery(q, "draft").Where("publication.scheduled_at IS NULL").
-			Order("publication.updated_at DESC", "publication.id DESC").Limit(todayDraftLimit)
-	}, false)
-	if err != nil {
-		return err
+	var drafts []models.Publication
+	if err := publicationActivityBucketQuery(
+		h.db.NewSelect().Model(&drafts).ModelTableExpr("publications AS publication").
+			Where("publication.workspace_id = ?", workspaceID),
+		"draft",
+	).Where("publication.scheduled_at IS NULL").
+		Order("publication.updated_at DESC", "publication.id DESC").
+		Limit(todayDraftLimit).
+		Scan(ctx); err != nil {
+		return nil, nil, nil, huma.Error500InternalServerError("failed to load posts")
 	}
-	repeats, err := h.repeats(ctx, workspaceID, now)
+	repeats, repeatIDs, err := h.repeatRows(ctx, workspaceID, now)
 	if err != nil {
-		return err
+		return nil, nil, nil, err
 	}
 	notes, err := h.notes(ctx, workspaceID, now)
 	if err != nil {
-		return err
+		return nil, nil, nil, err
 	}
-	body.Drafts, body.Repeats, body.Notes = &drafts, &repeats, &notes
-	return nil
+	body.Notes = &notes
+	return drafts, repeats, repeatIDs, nil
 }
 
-// posts loads the publications a query selects as the lists return them, with
-// an external application's account grants applied.
-func (h *TodayHandler) posts(ctx context.Context, workspaceID string, choose func(*bun.SelectQuery) *bun.SelectQuery, results bool) ([]PublicationResponse, error) {
-	var rows []models.Publication
-	query := h.db.NewSelect().Model(&rows).ModelTableExpr("publications AS publication").
-		Where("publication.workspace_id = ?", workspaceID)
-	if err := choose(query).Scan(ctx); err != nil {
-		return nil, huma.Error500InternalServerError("failed to load posts")
+// hydratePosts loads every publication needed by the page in one batched pass,
+// applies external-app account grants once, and attaches stored results once.
+func (h *TodayHandler) hydratePosts(ctx context.Context, workspaceID string, groups ...[]models.Publication) (map[string]PublicationResponse, error) {
+	total := 0
+	for _, group := range groups {
+		total += len(group)
 	}
-	page, err := h.publications.loadPublicationResponses(ctx, rows)
+	if total == 0 {
+		return map[string]PublicationResponse{}, nil
+	}
+	unique := make([]models.Publication, 0, total)
+	seen := make(map[string]struct{}, total)
+	for _, group := range groups {
+		for _, row := range group {
+			if _, ok := seen[row.ID]; ok {
+				continue
+			}
+			seen[row.ID] = struct{}{}
+			unique = append(unique, row)
+		}
+	}
+	page, err := h.publications.loadPublicationResponses(ctx, unique)
 	if err != nil {
 		return nil, err
 	}
 	if err := h.publications.filterExternalPublicationPage(ctx, page); err != nil {
 		return nil, err
 	}
-	if results {
-		if err := attachHeadlineMetrics(ctx, h.db, workspaceID, page); err != nil {
-			return nil, err
-		}
+	if err := attachHeadlineMetrics(ctx, h.db, workspaceID, page); err != nil {
+		return nil, err
 	}
-	return slices.Clip(append([]PublicationResponse{}, page...)), nil
+	byID := make(map[string]PublicationResponse, len(page))
+	for _, post := range page {
+		byID[post.ID] = post
+	}
+	return byID, nil
 }
 
-func (h *TodayHandler) days(ctx context.Context, workspace models.Workspace, now time.Time, canEdit bool) ([]TodayDay, error) {
+func (h *TodayHandler) dayRows(ctx context.Context, workspace models.Workspace, now time.Time, canEdit bool) ([2][]models.Publication, []TodayDay, error) {
 	midnight := func(offset int) time.Time {
 		return time.Date(now.Year(), now.Month(), now.Day()+offset, 0, 0, 0, 0, now.Location())
 	}
@@ -234,26 +296,36 @@ func (h *TodayHandler) days(ctx context.Context, workspace models.Workspace, now
 	if canEdit {
 		var err error
 		if plan, err = loadPostingPlan(ctx, h.db, workspace.ID, midnight(0), now.Location(), workspace.RandomDelayMinutes); err != nil {
-			return nil, huma.Error500InternalServerError(err.Error())
+			return [2][]models.Publication{}, nil, huma.Error500InternalServerError(err.Error())
 		}
 	}
+
+	var rows [2][]models.Publication
 	days := make([]TodayDay, 0, 2)
 	for offset := range 2 {
 		start, end := midnight(offset), midnight(offset+1)
-		posts, err := h.posts(ctx, workspace.ID, func(q *bun.SelectQuery) *bun.SelectQuery {
-			return q.
-				Where("publication.status <> ?", models.PublicationStatusReady).
-				Where(publicationCalendarOccurrenceSQL+" >= ?", start).
-				Where(publicationCalendarOccurrenceSQL+" < ?", end).
-				OrderExpr(publicationCalendarOccurrenceSQL + " ASC").Order("publication.id ASC").
-				Limit(todayPostLimit)
-		}, true)
-		if err != nil {
-			return nil, err
+		// The statuses match the predicate of publications_workspace_calendar_idx.
+		if err := h.db.NewSelect().Model(&rows[offset]).ModelTableExpr("publications AS publication").
+			Where("publication.workspace_id = ?", workspace.ID).
+			Where("publication.status IN (?)", bun.List([]string{
+				models.PublicationStatusDraft,
+				models.PublicationStatusScheduled,
+				models.PublicationStatusPublishing,
+				models.PublicationStatusPublished,
+				models.PublicationStatusFailed,
+			})).
+			Where("(publication.status <> ? OR publication.scheduled_at IS NOT NULL)", models.PublicationStatusDraft).
+			Where(publicationCalendarOccurrenceSQL+" >= ?", start).
+			Where(publicationCalendarOccurrenceSQL+" < ?", end).
+			OrderExpr(publicationCalendarOccurrenceSQL + " ASC").
+			Order("publication.id ASC").
+			Limit(todayPostLimit).
+			Scan(ctx); err != nil {
+			return rows, nil, huma.Error500InternalServerError("failed to load posts")
 		}
 		day := TodayDay{
 			Date: start.Format(time.DateOnly), StartsAt: start.UTC().Format(time.RFC3339), EndsAt: end.UTC().Format(time.RFC3339),
-			Posts: posts, FreeTimes: []FreePostingTime{},
+			Posts: []PublicationResponse{}, FreeTimes: []FreePostingTime{},
 		}
 		for _, free := range plan.freeOn(start, now) {
 			day.FreeTimes = append(day.FreeTimes, FreePostingTime{
@@ -262,21 +334,27 @@ func (h *TodayHandler) days(ctx context.Context, workspace models.Workspace, now
 		}
 		days = append(days, day)
 	}
-	return days, nil
+	return rows, days, nil
 }
 
-func (h *TodayHandler) failed(ctx context.Context, workspaceID string) (TodayFailed, error) {
+func (h *TodayHandler) failedRows(ctx context.Context, workspaceID string) ([]models.Publication, int, error) {
 	total, err := publicationActivityBucketQuery(h.db.NewSelect().Model((*models.Publication)(nil)).
 		ModelTableExpr("publications AS publication").Where("publication.workspace_id = ?", workspaceID), "failed").Count(ctx)
 	if err != nil {
-		return TodayFailed{}, huma.Error500InternalServerError("failed to count failed posts")
+		return nil, 0, huma.Error500InternalServerError("failed to count failed posts")
 	}
-	posts, err := h.posts(ctx, workspaceID, func(q *bun.SelectQuery) *bun.SelectQuery {
-		return publicationActivityBucketQuery(q, "failed").
-			OrderExpr("COALESCE(publication.actual_run_at, publication.scheduled_at, publication.updated_at) DESC").
-			Order("publication.id DESC").Limit(todayFailedLimit)
-	}, false)
-	return TodayFailed{Posts: posts, Total: int(total)}, err
+	var rows []models.Publication
+	if err := publicationActivityBucketQuery(
+		h.db.NewSelect().Model(&rows).ModelTableExpr("publications AS publication").
+			Where("publication.workspace_id = ?", workspaceID),
+		"failed",
+	).OrderExpr("COALESCE(publication.actual_run_at, publication.scheduled_at, publication.updated_at) DESC").
+		Order("publication.id DESC").
+		Limit(todayFailedLimit).
+		Scan(ctx); err != nil {
+		return nil, 0, huma.Error500InternalServerError("failed to load posts")
+	}
+	return rows, int(total), nil
 }
 
 // week compares the last seven local days, today included, with the same span
@@ -340,8 +418,9 @@ func bestPost(overview analyticsservice.Overview) *TodayBestPost {
 	return best
 }
 
-// repeats returns the older posts with the best stored results.
-func (h *TodayHandler) repeats(ctx context.Context, workspaceID string, now time.Time) ([]PublicationResponse, error) {
+// repeatRows returns the older posts with the best stored results, along with
+// their ranked ID order.
+func (h *TodayHandler) repeatRows(ctx context.Context, workspaceID string, now time.Time) ([]models.Publication, []string, error) {
 	var renditions []struct {
 		ID            string `bun:"id"`
 		PublicationID string `bun:"publication_id"`
@@ -352,7 +431,7 @@ func (h *TodayHandler) repeats(ctx context.Context, workspaceID string, now time
 		Order("actual_run_at DESC").Limit(todayRepeatPopulation)
 	if err := h.db.NewSelect().Table("renditions").Column("id", "publication_id").
 		Where("publication_id IN (?)", population).Scan(ctx, &renditions); err != nil {
-		return nil, huma.Error500InternalServerError("failed to load older posts")
+		return nil, nil, huma.Error500InternalServerError("failed to load older posts")
 	}
 	byRendition := make(map[string]string, len(renditions))
 	for _, rendition := range renditions {
@@ -360,7 +439,7 @@ func (h *TodayHandler) repeats(ctx context.Context, workspaceID string, now time
 	}
 	headlines, err := analyticsservice.LoadHeadlines(ctx, h.db, workspaceID, byRendition)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to load older results")
+		return nil, nil, huma.Error500InternalServerError("failed to load older results")
 	}
 	ids := make([]string, 0, len(headlines))
 	for id, headline := range headlines {
@@ -373,15 +452,16 @@ func (h *TodayHandler) repeats(ctx context.Context, workspaceID string, now time
 	})
 	ids = ids[:min(len(ids), todayRepeatLimit)]
 	if len(ids) == 0 {
-		return []PublicationResponse{}, nil
+		return nil, nil, nil
 	}
-	posts, err := h.posts(ctx, workspaceID, func(q *bun.SelectQuery) *bun.SelectQuery {
-		return q.Where("publication.id IN (?)", bun.List(ids))
-	}, true)
-	slices.SortFunc(posts, func(a, b PublicationResponse) int {
-		return cmp.Compare(slices.Index(ids, a.ID), slices.Index(ids, b.ID))
-	})
-	return posts, err
+	var rows []models.Publication
+	if err := h.db.NewSelect().Model(&rows).ModelTableExpr("publications AS publication").
+		Where("publication.workspace_id = ?", workspaceID).
+		Where("publication.id IN (?)", bun.List(ids)).
+		Scan(ctx); err != nil {
+		return nil, nil, huma.Error500InternalServerError("failed to load posts")
+	}
+	return rows, ids, nil
 }
 
 // notes returns thoughts that are not posts yet: one planned for now first,

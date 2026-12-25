@@ -35,7 +35,7 @@ import {
 	type VideoSegmentSettings
 } from '../../media/render-segments';
 import type { SegmentPlanContext } from '../../media/segment-plan';
-import { prepareDamageJob } from '../../media/damage-job';
+import { prepareDamageJob, type DamageJob } from '../../media/damage-job';
 import { ENCODER_INPUT, prepareSplices } from '../../media/splice-job';
 import { encodesFromMemory } from '../../media/video-picture-composer';
 import { pageFontFaces, type TextFontFace } from '../../typography/text-fonts.svelte';
@@ -782,7 +782,7 @@ export async function inspectRenderAheadReadiness(
 		describeEncoder: describe,
 		signal: input.signal
 	}).catch(() => null);
-	const plannedJob = await prepareDamageJob({
+	const plannedJob: DamageJob | null = await prepareDamageJob({
 		project: input.project,
 		media: input.media,
 		settings,

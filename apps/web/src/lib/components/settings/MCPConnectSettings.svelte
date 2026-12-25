@@ -43,19 +43,19 @@
 	function groupLabel(group: MCPToolGroupID): string {
 		switch (group) {
 			case 'publishing':
-				return m.settings_mcp_group_publishing();
+				return m.notifications_group_publishing();
 			case 'ideas':
-				return m.settings_mcp_group_ideas();
+				return m.common_ideas();
 			case 'inbox':
-				return m.settings_mcp_group_inbox();
+				return m.common_inbox();
 			case 'links':
-				return m.settings_mcp_group_links();
+				return m.compose_ai_context_links();
 			case 'media':
-				return m.settings_mcp_group_media();
+				return m.common_media();
 			case 'video':
-				return m.settings_mcp_group_video();
+				return m.common_video();
 			case 'image':
-				return m.settings_mcp_group_image();
+				return m.common_image();
 			case 'styles':
 				return m.settings_mcp_group_styles();
 			case 'insights':
@@ -140,7 +140,7 @@
 				target="_blank"
 				rel="noreferrer"
 			>
-				{m.settings_mcp_setup_guide()}
+				{m.accounts_setup_guide()}
 				<ThemeIcon role="external-link" class="size-4" aria-hidden="true" />
 			</Button>
 		{/snippet}

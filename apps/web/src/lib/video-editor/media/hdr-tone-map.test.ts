@@ -6,14 +6,16 @@ import {
 	classifyMediaColorInfo,
 	dolbyVisionProfileOf,
 	formatHdrColorSummary,
-	HDR_REFERENCE_WHITE_NITS,
-	hdrHalvingsForSize,
 	hdrTransferOf,
-	hlgInverseOetf,
 	isHdrAvcSpsColour,
 	isHdrColorKey,
 	isHdrColorSpace,
-	isUnsupportedDolbyVisionCodec,
+	isUnsupportedDolbyVisionCodec
+} from './hdr-color-info';
+import {
+	HDR_REFERENCE_WHITE_NITS,
+	hdrHalvingsForSize,
+	hlgInverseOetf,
 	pqToSdrRelativeLinear,
 	toneMapHdrPlanes,
 	toneMapHdrSignalToLinearBt709,

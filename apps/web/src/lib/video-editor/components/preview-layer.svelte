@@ -47,8 +47,8 @@
 		audioClipFadeGainAtFrame,
 		visualClipFadeOpacityAtFrame
 	} from '#lib/video-editor/media/clip-fades.ts';
-	import { isHdrMedia } from '#lib/video-editor/media/hdr-tone-map.ts';
-	import { HdrPreviewFrameProvider } from '#lib/video-editor/media/hdr-preview-decoder.ts';
+	import { isHdrMedia } from '#lib/video-editor/media/hdr-color-info.ts';
+	import type { HdrPreviewFrameProvider } from '#lib/video-editor/media/hdr-preview-decoder.ts';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import {
 		conformReversePreview,
@@ -208,7 +208,7 @@
 	let videoRevision = $state(0);
 	let hdrCanvas = $state<HTMLCanvasElement | null>(null);
 	let hdrRevision = $state(0);
-	let hdrProvider: HdrPreviewFrameProvider | null = null;
+	let hdrProvider = $state.raw<HdrPreviewFrameProvider | null>(null);
 	let proxyFallbackCanvas = $state<HTMLCanvasElement | null>(null);
 	let proxyFallbackVisible = $state(false);
 	let proxyFallbackKind = $state<'initial' | 'seek' | null>(null);
@@ -1476,23 +1476,32 @@
 	// HDR video preview: while playing, let the browser's <video> play smoothly
 	// without stalling on WebCodecs; when paused, decode and paint the exact
 	// shared WASM SIMD tone-mapped picture (falling back to <video> on any error).
+	const hdrMedia = $derived(
+		isHdrVideoItem && active ? mediaPool.get(item.mediaId ?? '') : undefined
+	);
+	const hdrStreamIndex = $derived(item.videoStreamIndex);
 	const showHdrCanvas = $derived(isHdrVideoItem && !editorSession.isPlaying && hdrRevision > 0);
 
 	$effect(() => {
-		const hdrActive = isHdrVideoItem && active;
-		const media = item.mediaId ? mediaPool.get(item.mediaId) : undefined;
-		const streamIndex = item.videoStreamIndex;
-		if (!hdrActive || !media) {
-			hdrProvider?.dispose();
-			hdrProvider = null;
-			hdrRevision = 0;
-			return;
-		}
-		const provider = new HdrPreviewFrameProvider(media, streamIndex);
-		hdrProvider = provider;
+		const media = hdrMedia;
+		const streamIndex = hdrStreamIndex;
+		hdrRevision = 0;
+		if (!media) return;
+		let provider: HdrPreviewFrameProvider | null = null;
+		let gone = false;
+		void import('#lib/video-editor/media/hdr-preview-decoder.ts').then(
+			({ HdrPreviewFrameProvider: Provider }) => {
+				if (gone) return;
+				provider = new Provider(media, streamIndex);
+				hdrProvider = provider;
+			},
+			// The browser's own picture stays when this part cannot load.
+			() => undefined
+		);
 		return () => {
-			provider.dispose();
-			if (hdrProvider === provider) hdrProvider = null;
+			gone = true;
+			provider?.dispose();
+			hdrProvider = null;
 		};
 	});
 

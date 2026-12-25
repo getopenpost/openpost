@@ -1,6 +1,7 @@
 import { startProfileSpan } from '#lib/performance/profiling.ts';
 import type { VideoSample, VideoSampleSink, VideoSinkDecoderOptions } from 'mediabunny';
-import { isHdrColorSpace, toneMapHdrVideoFrameToSdr, type HdrColorSpaceInit } from './hdr-tone-map';
+import { isHdrColorSpace, type HdrColorSpaceInit } from './hdr-color-info';
+import { toneMapHdrVideoFrameToSdr } from './hdr-tone-map';
 import { SAME_TIME } from './render-plan';
 
 type HardwareAcceleration = NonNullable<VideoSinkDecoderOptions['hardwareAcceleration']>;

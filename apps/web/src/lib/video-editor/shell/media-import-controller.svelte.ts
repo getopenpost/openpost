@@ -16,7 +16,7 @@ import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
 import { importCopiedFile } from '../media/import.svelte';
 import { associateMediaBatchWithProject } from '../workspace-fs/project-media';
-import { pickMediaFiles } from '../media/pick-files';
+import { pickMediaFiles, pickMediaFolder } from '../media/pick-files';
 import { mediaPool } from '../media/pool.svelte';
 import type { ProjectMediaDeleteResult } from '../media/project-media-delete';
 import { loadWorkspaceMediaFile } from '../media/workspace-source';
@@ -113,6 +113,18 @@ export class MediaImportController {
 	async importFromPicker(options: { place?: boolean } = {}): Promise<string[]> {
 		if (!this.env.projectId) return [];
 		return this.importFiles(await pickMediaFiles(), options);
+	}
+
+	/** Opens the folder picker and imports every supported media file inside it. */
+	async importFromFolderPicker(options: { place?: boolean } = {}): Promise<string[]> {
+		if (!this.env.projectId) return [];
+		const picked = await pickMediaFolder();
+		if (!picked) return [];
+		if (picked.files.length === 0) {
+			showToast(m.video_editor_folder_empty({ path: picked.name }), 'info');
+			return [];
+		}
+		return this.importFiles(picked.files, options);
 	}
 
 	/**

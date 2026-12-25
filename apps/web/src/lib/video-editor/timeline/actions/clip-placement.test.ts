@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { commandHistory } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
-import { insertMediaAtFrame, insertMediaAtSequenceEnd, insertMediaInOrder } from './insert-media';
+import {
+	insertAllMediaInOrder,
+	insertMediaAtFrame,
+	insertMediaAtSequenceEnd,
+	insertMediaInOrder
+} from './insert-media';
 import { createDefaultTracks } from '../../project/defaults';
 import { trackTargets } from '../stores/track-target-store.svelte';
 import { stackedMediaTracks, trackBadges } from '../utils/track-groups';
@@ -99,6 +104,16 @@ describe('placing media', () => {
 		const overlay = insertMediaInOrder(image);
 		expect(timelineStore.itemById.get(overlay)?.from).toBe(120);
 		expect(timelineStore.itemById.get(overlay)?.trackId).not.toBe('video-1');
+	});
+
+	it('places several files one after another and undoes them together', () => {
+		timelineStore._setItems([]);
+		timelineStore._setCurrentFrame(0);
+		commandHistory.clearHistory();
+		const placed = insertAllMediaInOrder([image, image, image]);
+		expect(placed.map((id) => timelineStore.itemById.get(id)?.from)).toEqual([0, 90, 180]);
+		commandHistory.undo();
+		expect(timelineStore.items).toEqual([]);
 	});
 
 	it('appends after the entire sequence without moving existing clips and undoes once', () => {

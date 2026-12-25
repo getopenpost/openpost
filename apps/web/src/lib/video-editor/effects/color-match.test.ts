@@ -214,6 +214,33 @@ describe('linear colour matching math', () => {
 		expect(errorAfter).toBeLessThan(0.035);
 	});
 
+	it('keeps a person natural when the other camera films brighter clothes', () => {
+		const wall = [150, 148, 144] as const;
+		const skin = [196, 150, 122] as const;
+		const frame = (shirt: readonly [number, number, number]): FramePixels => {
+			const [width, height] = [100, 60];
+			const data = new Uint8ClampedArray(width * height * 4);
+			for (let y = 0; y < height; y++)
+				for (let x = 0; x < width; x++) {
+					const person = x >= 20 && x < 70;
+					const [r, g, b] = !person ? wall : y < 20 ? skin : shirt;
+					data.set([r, g, b, 255], (y * width + x) * 4);
+				}
+			return { data, width, height };
+		};
+		const adjustment = matchFramesLinear([frame([120, 118, 116])], [frame([200, 20, 30])]);
+		const [r, g, b] = applyColorWheelsPrimariesRgb(
+			skin[0] / 255,
+			skin[1] / 255,
+			skin[2] / 255,
+			adjustment
+		);
+		// The two cameras are set the same, so the skin may move only a little.
+		expect(Math.abs(r - skin[0] / 255)).toBeLessThan(0.12);
+		expect(Math.abs(g - skin[1] / 255)).toBeLessThan(0.12);
+		expect(Math.abs(b - skin[2] / 255)).toBeLessThan(0.12);
+	});
+
 	it('ignores clipped highlights and crushed blacks while preferring clear neutral and skin regions', () => {
 		const reference = renderChartFrame({});
 		const clippedSource = renderChartFrame({

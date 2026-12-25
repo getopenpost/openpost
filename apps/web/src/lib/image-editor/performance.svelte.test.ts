@@ -23,6 +23,8 @@ import {
 	type ImageEditorExportCanvasCacheEntry
 } from './static-renderer';
 import { IMAGE_COLOR_GRADE_VERSION } from '#lib/editor-color-grade/model.ts';
+import { checkOpenImageDesign } from './actions/browser';
+import { renderImagePageSheet } from '#lib/editor-agent/image-sheet.ts';
 import type { ImageEditorDocument, ImageEditorLayer, ImageEditorPage } from './types';
 import PerformanceFixture from './performance.fixture.svelte';
 
@@ -573,6 +575,79 @@ describe('Image Editor performance invariants and full-resolution safety', () =>
 			expect(editor.panY).toBe(startPanY - 100);
 		} finally {
 			screen.unmount();
+		}
+	});
+
+	it('renders capped backdrops and page sheets without file encode/decode and stops checks on abort', async () => {
+		const mediaID = 'local_media_capped_backdrop_sheet';
+		const blob = await createHighResPatternBlob(1600, 1200);
+		registerLocalImageEditorMedia(mediaID, blob);
+		const baseDoc = highResPhotoDocument(mediaID, 1600, 1200);
+		const textLayer: ImageEditorLayer = {
+			id: 'low-contrast-text',
+			type: 'text',
+			name: 'Subtle caption',
+			visible: true,
+			locked: false,
+			opacity: 1,
+			transform: defaultTransform(400, 80, 100, 100),
+			text: {
+				text: 'Barely visible caption',
+				font_family: 'sans-serif',
+				font_weight: 400,
+				font_style: 'normal',
+				font_size: 28,
+				color: '#254465',
+				align: 'left',
+				line_height: 1.2,
+				letter_spacing: 0,
+				stroke_color: '#00000000',
+				stroke_width: 0,
+				highlight_color: '#00000000',
+				shadow: { color: '#00000000', blur: 0, offset_x: 0, offset_y: 0 }
+			}
+		};
+		const page1: ImageEditorPage = {
+			...baseDoc.pages[0],
+			id: 'page-1',
+			layers: [...baseDoc.pages[0].layers, textLayer]
+		};
+		const page2: ImageEditorPage = {
+			...page1,
+			id: 'page-2',
+			name: 'Page 2'
+		};
+		const multiDoc: ImageEditorDocument = { ...baseDoc, pages: [page1, page2] };
+
+		const toBlobSpy = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob');
+		const createBitmapSpy = vi.spyOn(globalThis, 'createImageBitmap');
+		try {
+			const checks = await checkOpenImageDesign(multiDoc, ['page-1', 'page-2']);
+			expect(checks.some((item) => item.code === 'low_contrast')).toBe(true);
+			// Capped direct canvas path must never PNG-encode or decode an intermediate bitmap.
+			expect(toBlobSpy).not.toHaveBeenCalled();
+			expect(createBitmapSpy).not.toHaveBeenCalled();
+
+			// Aborting before check runs stops immediately without rendering any pages.
+			const abortController = new AbortController();
+			abortController.abort();
+			const abortedChecks = await checkOpenImageDesign(
+				multiDoc,
+				['page-1', 'page-2'],
+				abortController.signal
+			);
+			expect(abortedChecks).toEqual([]);
+
+			// renderImagePageSheet draws capped canvases directly without encoding intermediate PNGs.
+			const sheet = await renderImagePageSheet(multiDoc, ['page-1', 'page-2']);
+			expect(sheet.page_count).toBe(2);
+			expect(toBlobSpy).not.toHaveBeenCalled();
+			expect(createBitmapSpy).not.toHaveBeenCalled();
+		} finally {
+			toBlobSpy.mockRestore();
+			createBitmapSpy.mockRestore();
+			disposeImageEditorPreviewPool();
+			releaseLocalImageEditorMedia(mediaID);
 		}
 	});
 });

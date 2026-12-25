@@ -21,7 +21,7 @@ import { queryClient } from '#lib/query/client.ts';
 import { getPasskeyAssertion } from '#lib/auth/webauthn.ts';
 import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-import { imageEditorMediaCache } from '#lib/image-editor/media-cache.ts';
+import { clearImageEditorSessionCaches } from '#lib/image-editor/session-caches.ts';
 import { purgeCloudVideoProjectDeviceData } from '#lib/video-editor/cloud/device-data.ts';
 import { ApiProblem, apiProblem, toUserMessage } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -143,7 +143,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 			authActionGeneration += 1;
 		}
 		if (identityChanged) {
-			imageEditorMediaCache.clear();
+			clearImageEditorSessionCaches();
 			queryClient.clear();
 			resetWorkspaceState();
 		}

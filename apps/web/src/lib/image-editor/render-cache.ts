@@ -93,7 +93,8 @@ export class ImageEditorRasterCache {
 			if (this.entries.size <= 1 && this.totalPixels <= this.maxPixels) break;
 			this.entries.delete(key);
 			this.totalPixels = Math.max(0, this.totalPixels - entry.pixels);
-			entry.canvas.width = entry.canvas.height = 0;
+			// Drop only the cache reference: live stroke decorations and backgrounds
+			// may still draw an evicted canvas until their Fabric objects are replaced.
 			this.evictions += 1;
 		}
 	}

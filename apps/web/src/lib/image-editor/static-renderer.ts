@@ -13,6 +13,7 @@ import {
 } from './export-names';
 import { IMAGE_EDITOR_EXPORT_WORKING_MEMORY_LIMIT } from './export-budget';
 import { imageEditorPageDimensions } from './page-dimensions';
+import { onImageEditorSessionChange } from './session-caches';
 
 const ARCHIVE_YIELD_BYTES = 4 * 1024 * 1024;
 
@@ -381,6 +382,8 @@ export function disposeImageEditorPreviewPool(): void {
 	}
 }
 
+onImageEditorSessionChange(() => disposeImageEditorPreviewPool());
+
 export async function renderImageEditorPreview(
 	imageEditorDocument: ImageEditorDocument,
 	page: ImageEditorPage,
@@ -396,6 +399,7 @@ export async function renderImageEditorPreview(
 	if (!slot) {
 		const canvas = globalThis.document.createElement('canvas');
 		const adapter = new OpenPostFabricAdapter({
+			signal,
 			canvas,
 			document: imageEditorDocument,
 			page,
@@ -404,6 +408,8 @@ export async function renderImageEditorPreview(
 			renderScale
 		});
 		slot = { canvas, adapter, renderScale };
+	} else {
+		slot.adapter.setSignal(signal);
 	}
 	const finishProfile = startProfileSpan('Image Editor', 'Render preview');
 	let healthy = false;
@@ -428,6 +434,7 @@ export async function renderImageEditorPreview(
 		healthy = true;
 		return blob;
 	} finally {
+		slot.adapter.setSignal(undefined);
 		if (healthy) releasePreviewSlot(slot);
 		else disposePreviewSlot(slot);
 		finishProfile?.();

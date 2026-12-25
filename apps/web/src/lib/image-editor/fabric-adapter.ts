@@ -218,6 +218,8 @@ interface FabricAdapterOptions extends FabricCallbacks {
 	staticCanvas?: boolean;
 	renderScale?: number;
 	disableRasterCache?: boolean;
+	rasterCacheMaxPixels?: number;
+	rasterCacheMaxEntries?: number;
 	selectionColor?: string;
 	handleColor?: string;
 }
@@ -478,7 +480,7 @@ export class OpenPostFabricAdapter {
 	} | null = null;
 	private backgroundObject: FabricObject | null = null;
 	private backgroundSnapshot: ReturnType<typeof imageEditorPageBackground> | null = null;
-	private readonly rasterCache = new ImageEditorRasterCache();
+	private readonly rasterCache: ImageEditorRasterCache;
 	private perfCounters: FabricAdapterPerformanceCounters = {
 		renders: 0,
 		objectRebuilds: 0,
@@ -553,6 +555,10 @@ export class OpenPostFabricAdapter {
 		this.staticMode = Boolean(options.staticCanvas);
 		this.renderScale = Math.max(0.01, options.renderScale ?? 1);
 		this.disableRasterCache = Boolean(options.disableRasterCache);
+		this.rasterCache = new ImageEditorRasterCache(
+			options.rasterCacheMaxPixels,
+			options.rasterCacheMaxEntries
+		);
 		this.selectionColor = options.selectionColor || '#f97316';
 		this.handleColor = options.handleColor || '#ffffff';
 	}
@@ -613,6 +619,10 @@ export class OpenPostFabricAdapter {
 
 	getRasterCacheStats(): RasterCacheStats {
 		return this.rasterCache.stats();
+	}
+
+	setSignal(signal?: AbortSignal): void {
+		this.signal = signal;
 	}
 
 	private resetCanvas(canvas: FabricStaticCanvas): void {

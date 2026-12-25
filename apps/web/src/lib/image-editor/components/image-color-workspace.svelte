@@ -58,9 +58,9 @@
 		// Start each chosen tool at its first control in both responsive panels.
 		if (editor.colorWorkspaceTool && toolScroller) toolScroller.scrollTop = 0;
 	});
-	function cancelActiveColorGesture(): void {
-		editor.cancelImageAdjustmentGesture();
-		editor.cancelPageColorGradeGesture();
+	function commitActiveColorGesture(): void {
+		editor.commitImageAdjustmentGesture();
+		editor.commitPageColorGradeGesture();
 	}
 
 	let previousColorTool = editor.colorWorkspaceTool;
@@ -68,7 +68,7 @@
 		const currentTool = editor.colorWorkspaceTool;
 		if (currentTool !== previousColorTool) {
 			previousColorTool = currentTool;
-			if (editor.colorPreviewActive) cancelActiveColorGesture();
+			if (editor.colorPreviewActive) commitActiveColorGesture();
 		}
 	});
 
@@ -214,7 +214,7 @@
 	});
 
 	onDestroy(() => {
-		cancelActiveColorGesture();
+		commitActiveColorGesture();
 	});
 
 	function adjustmentValue(
@@ -317,10 +317,10 @@
 	}
 </script>
 
-<svelte:window onblur={cancelActiveColorGesture} />
+<svelte:window onblur={commitActiveColorGesture} />
 <svelte:document
 	onvisibilitychange={() => {
-		if (document.hidden) cancelActiveColorGesture();
+		if (document.hidden) commitActiveColorGesture();
 	}}
 />
 

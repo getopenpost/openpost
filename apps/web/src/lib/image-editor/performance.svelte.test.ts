@@ -19,6 +19,7 @@ import {
 	clearImageEditorExportCanvasCache,
 	disposeImageEditorPreviewPool,
 	renderImageEditorPages,
+	renderImageEditorPreview,
 	type ImageEditorExportCanvasCacheEntry
 } from './static-renderer';
 import { IMAGE_COLOR_GRADE_VERSION } from '#lib/editor-color-grade/model.ts';
@@ -217,7 +218,7 @@ describe('Image Editor performance invariants and full-resolution safety', () =>
 		}
 	});
 
-	it('cancels color preview cleanly on Escape, pointercancel, window blur, and tab switch, and commits one undo entry on release', async () => {
+	it('cancels color preview on Escape and commits on window blur, tab switch, and release', async () => {
 		const doc = highResPhotoDocument('local_media_unused', 400, 300);
 		const editor = makeController(doc);
 		editor.selectLayer('photo-1');
@@ -255,14 +256,19 @@ describe('Image Editor performance invariants and full-resolution safety', () =>
 			expect(editor.colorPreviewActive).toBe(false);
 			expect(editor.activePage?.layers[0].image?.adjustments.brightness).toBe(0.15);
 
-			// 3. Window blur mid-drag cancels preview
+			// 3. Window blur mid-drag commits the edit and exits preview (does not discard work)
+			editor.beginImageAdjustmentGesture(['photo-1'], 'brightness');
 			editor.previewImageAdjustment(['photo-1'], 'brightness', 0.6);
 			expect(editor.colorPreviewActive).toBe(true);
 			window.dispatchEvent(new Event('blur'));
 			expect(editor.colorPreviewActive).toBe(false);
+			expect(editor.activePage?.layers[0].image?.adjustments.brightness).toBe(0.6);
+			expect(editor.canUndo).toBe(true);
+			editor.undo();
 			expect(editor.activePage?.layers[0].image?.adjustments.brightness).toBe(0.15);
 
-			// 4. Tab switch (visibilitychange with hidden=true) mid-drag cancels preview
+			// 4. Tab switch (visibilitychange with hidden=true) mid-drag commits the edit and exits preview
+			editor.beginImageAdjustmentGesture(['photo-1'], 'brightness');
 			editor.previewImageAdjustment(['photo-1'], 'brightness', 0.7);
 			expect(editor.colorPreviewActive).toBe(true);
 			Object.defineProperty(window.document, 'hidden', { configurable: true, value: true });
@@ -272,6 +278,9 @@ describe('Image Editor performance invariants and full-resolution safety', () =>
 				Object.defineProperty(window.document, 'hidden', { configurable: true, value: false });
 			}
 			expect(editor.colorPreviewActive).toBe(false);
+			expect(editor.activePage?.layers[0].image?.adjustments.brightness).toBe(0.7);
+			expect(editor.canUndo).toBe(true);
+			editor.undo();
 			expect(editor.activePage?.layers[0].image?.adjustments.brightness).toBe(0.15);
 
 			// 5. Normal multi-step drag commits exactly one undo entry and exits preview
@@ -287,6 +296,48 @@ describe('Image Editor performance invariants and full-resolution safety', () =>
 			expect(editor.canUndo).toBe(false);
 		} finally {
 			screen.unmount();
+		}
+	});
+
+	it('forwards abort signals to preview adapters and stops their in-flight media downloads', async () => {
+		disposeImageEditorPreviewPool();
+		const plainDoc = blankImageEditorDocument({
+			key: 'custom',
+			name: 'Seed Pool',
+			default_format: 'png',
+			profiles: [],
+			width_px: 400,
+			height_px: 400
+		});
+		// Populate the preview adapter pool with a 400x400 adapter so the next render reuses it.
+		await renderImageEditorPreview(plainDoc, plainDoc.pages[0]);
+
+		const observedSignals: AbortSignal[] = [];
+		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+			(_input, init) =>
+				new Promise((_resolve, reject) => {
+					const signal = init?.signal;
+					if (signal) {
+						observedSignals.push(signal);
+						signal.addEventListener(
+							'abort',
+							() => reject(new DOMException('Aborted', 'AbortError')),
+							{ once: true }
+						);
+					}
+				})
+		);
+		const remoteDoc = highResPhotoDocument('remote_media_abort_test', 400, 400);
+		const controller = new AbortController();
+		try {
+			const pending = renderImageEditorPreview(remoteDoc, remoteDoc.pages[0], controller.signal);
+			await expect.poll(() => observedSignals.length).toBe(1);
+			controller.abort();
+			await expect(pending).rejects.toThrow(/cancel|abort/i);
+			expect(observedSignals[0]?.aborted).toBe(true);
+		} finally {
+			fetchSpy.mockRestore();
+			disposeImageEditorPreviewPool();
 		}
 	});
 

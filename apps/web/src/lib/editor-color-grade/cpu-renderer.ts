@@ -31,6 +31,7 @@ export function renderColorEffectsWithCanvas2D(
 	if (canvas.height !== height) canvas.height = height;
 	const context = canvas.getContext('2d', { willReadFrequently: true });
 	if (!context) return false;
+	context.clearRect(0, 0, width, height);
 	try {
 		if (source instanceof ImageData) {
 			if (source.width === width && source.height === height) {
@@ -73,6 +74,7 @@ export function captureSourcePixelsCanvas2D(
 	if (canvas.height !== height) canvas.height = height;
 	const context = canvas.getContext('2d', { willReadFrequently: true });
 	if (!context) return null;
+	context.clearRect(0, 0, width, height);
 	try {
 		if (source instanceof ImageData) {
 			if (source.width === width && source.height === height) {

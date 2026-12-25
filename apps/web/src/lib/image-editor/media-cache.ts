@@ -1,4 +1,5 @@
 import { abortable } from '#lib/abortable.ts';
+import { onImageEditorSessionChange } from './session-caches';
 
 export interface MediaImageCacheStats {
 	hits: number;
@@ -15,12 +16,20 @@ interface CachedImageEntry {
 	objectURL?: string;
 }
 
+interface InFlightImageEntry {
+	promise: Promise<HTMLImageElement>;
+	controller: AbortController;
+	waiters: number;
+}
+
 const DEFAULT_MAX_PIXELS = 64_000_000;
 const DEFAULT_MAX_ENTRIES = 128;
 
 export class ImageEditorMediaCache {
 	private readonly entries = new Map<string, CachedImageEntry>();
-	private readonly inFlight = new Map<string, Promise<HTMLImageElement>>();
+	private readonly inFlight = new Map<string, InFlightImageEntry>();
+	private readonly urlGenerations = new Map<string, number>();
+	private generation = 0;
 	private totalPixels = 0;
 	private hits = 0;
 	private misses = 0;
@@ -47,20 +56,53 @@ export class ImageEditorMediaCache {
 			this.inFlightDedupes += 1;
 		} else {
 			this.misses += 1;
-			pending = this.fetchAndDecode(url).finally(() => {
-				if (this.inFlight.get(url) === pending) this.inFlight.delete(url);
+			const controller = new AbortController();
+			const loadGeneration = this.generation;
+			const urlGeneration = this.urlGenerations.get(url) ?? 0;
+			const promise = this.fetchAndDecode(
+				url,
+				controller.signal,
+				loadGeneration,
+				urlGeneration
+			).finally(() => {
+				if (this.inFlight.get(url)?.controller === controller) this.inFlight.delete(url);
 			});
-			this.inFlight.set(url, pending);
+			const entry: InFlightImageEntry = {
+				controller,
+				waiters: 0,
+				promise
+			};
+			pending = entry;
+			this.inFlight.set(url, entry);
 		}
-		if (!signal) return await pending;
-		return await abortable(
-			pending,
-			signal,
-			() => new DOMException('Media image load aborted.', 'AbortError')
-		);
+		pending.waiters += 1;
+		const releaseWaiter = (): void => {
+			if (!pending) return;
+			pending.waiters = Math.max(0, pending.waiters - 1);
+			if (pending.waiters === 0) {
+				pending.controller.abort();
+				if (this.inFlight.get(url) === pending) this.inFlight.delete(url);
+			}
+		};
+		try {
+			if (!signal) return await pending.promise;
+			return await abortable(
+				pending.promise,
+				signal,
+				() => new DOMException('Media image load aborted.', 'AbortError')
+			);
+		} finally {
+			releaseWaiter();
+		}
 	}
 
 	evict(url: string): void {
+		this.urlGenerations.set(url, (this.urlGenerations.get(url) ?? 0) + 1);
+		const pending = this.inFlight.get(url);
+		if (pending) {
+			this.inFlight.delete(url);
+			pending.controller.abort();
+		}
 		const existing = this.entries.get(url);
 		if (!existing) return;
 		this.entries.delete(url);
@@ -69,11 +111,16 @@ export class ImageEditorMediaCache {
 	}
 
 	clear(): void {
+		this.generation += 1;
+		this.urlGenerations.clear();
+		for (const pending of this.inFlight.values()) {
+			pending.controller.abort();
+		}
+		this.inFlight.clear();
 		for (const entry of this.entries.values()) {
 			if (entry.objectURL) URL.revokeObjectURL(entry.objectURL);
 		}
 		this.entries.clear();
-		this.inFlight.clear();
 		this.totalPixels = 0;
 	}
 
@@ -93,6 +140,12 @@ export class ImageEditorMediaCache {
 			entries: this.entries.size,
 			totalPixels: this.totalPixels
 		};
+	}
+
+	private isGenerationCurrent(url: string, loadGeneration: number, urlGeneration: number): boolean {
+		return (
+			loadGeneration === this.generation && urlGeneration === (this.urlGenerations.get(url) ?? 0)
+		);
 	}
 
 	private put(url: string, image: HTMLImageElement, objectURL?: string): void {
@@ -127,20 +180,30 @@ export class ImageEditorMediaCache {
 		}
 	}
 
-	private async fetchAndDecode(url: string): Promise<HTMLImageElement> {
+	private async fetchAndDecode(
+		url: string,
+		signal: AbortSignal,
+		loadGeneration: number,
+		urlGeneration: number
+	): Promise<HTMLImageElement> {
 		let ownedObjectURL: string | undefined;
 		let imageSrc = url;
 		// Local media already lives at a blob: or data: URL; decode directly without re-fetching.
 		if (!url.startsWith('blob:') && !url.startsWith('data:')) {
-			const response = await fetch(url, { credentials: 'include' });
+			const response = await fetch(url, { credentials: 'include', signal });
 			if (!response.ok) throw new Error('Media image fetch failed.');
 			const blob = await response.blob();
+			signal.throwIfAborted();
 			ownedObjectURL = URL.createObjectURL(blob);
 			imageSrc = ownedObjectURL;
 		}
 		try {
 			const image = await decodeImageURL(imageSrc);
-			this.put(url, image, ownedObjectURL);
+			if (this.isGenerationCurrent(url, loadGeneration, urlGeneration) && !signal.aborted) {
+				this.put(url, image, ownedObjectURL);
+			} else if (ownedObjectURL) {
+				URL.revokeObjectURL(ownedObjectURL);
+			}
 			return image;
 		} catch (cause) {
 			if (ownedObjectURL) URL.revokeObjectURL(ownedObjectURL);
@@ -170,3 +233,4 @@ async function decodeImageURL(src: string): Promise<HTMLImageElement> {
 }
 
 export const imageEditorMediaCache = new ImageEditorMediaCache();
+onImageEditorSessionChange(() => imageEditorMediaCache.clear());

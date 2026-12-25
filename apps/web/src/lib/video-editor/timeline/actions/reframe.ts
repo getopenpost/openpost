@@ -13,6 +13,8 @@ import { ensureOpenTrackForRange } from './track-placement';
 
 export type ReframeMode = 'fit' | 'fill' | 'fit-blur' | 'follow-focus';
 
+/** Distance of a small picture from the edges, as a share of the short side: seen in every player. */
+export const PICTURE_MARGIN = 0.05;
 const BLUR_BACKDROP_RADIUS = 28;
 const BLUR_BACKDROP_SAMPLES = 16;
 const BLUR_EFFECT_ID = 'gpu-gaussian-blur';
@@ -124,7 +126,26 @@ function addBlurredBackdrop(item: TimelineItem, size: ReframeSize, frame: Refram
 	timelineStore._addItem(backdrop);
 }
 
-/** Centres and fits, fills, or fits-with-blur every target in one undo entry. Returns how many changed. */
+/**
+ * A logo or a small camera picture lies over the video and must not fill the frame with it. It
+ * keeps its size and its corner, moved inside a frame that became narrower or lower.
+ */
+function overlayInside(item: TimelineItem, frame: ReframeSize): { x: number; y: number } | null {
+	const { width, height, x = 0, y = 0 } = item.transform ?? {};
+	if (!width || !height || width > frame.width / 2 || height > frame.height / 2) return null;
+	const margin = Math.min(frame.width, frame.height) * PICTURE_MARGIN;
+	const inside = (offset: number, size: number, length: number) =>
+		Math.sign(offset) * Math.min(Math.abs(offset), Math.round((length - size) / 2 - margin));
+	return {
+		x: inside(x, width, frame.width),
+		y: inside(y, height, frame.height)
+	};
+}
+
+/**
+ * Centres and fits, fills, or fits-with-blur every target in one undo entry. Returns how many
+ * changed. Without `itemIds` every photo and video is a target, and small overlays stay small.
+ */
 export function reframeItems(mode: ReframeMode, itemIds?: readonly string[]): number {
 	const frame: ReframeSize = {
 		width: sequenceStore.activeWidth,
@@ -134,6 +155,11 @@ export function reframeItems(mode: ReframeMode, itemIds?: readonly string[]): nu
 	let changed = 0;
 	execute('REFRAME_CLIPS', () => {
 		for (const item of targets) {
+			const overlay = itemIds ? null : overlayInside(item, frame);
+			if (overlay) {
+				if (setAnimatedProperties(item.id, item.from, overlay, () => false)) changed += 1;
+				continue;
+			}
 			const size = reframeSourceSize(item)!;
 			const follow = mode === 'follow-focus';
 			if (follow && !canFollow(item)) continue;

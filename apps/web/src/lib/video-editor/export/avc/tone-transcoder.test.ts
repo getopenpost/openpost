@@ -63,7 +63,9 @@ function load(name: Fixture) {
 	);
 	const joiner = new StreamJoiner([description]);
 	const second = packets.findIndex((packet, index) => index > 0 && nalType(packet[0]!) === 5);
-	const group = packets.slice(0, second < 0 ? packets.length : second).map(joinNals);
+	const group = packets
+		.slice(0, second < 0 ? packets.length : second)
+		.map((nals) => joinNals(nals));
 	return { joiner, group };
 }
 

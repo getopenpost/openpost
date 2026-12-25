@@ -30,7 +30,7 @@
 		buildBentoTransitionChains,
 		computeLayoutCells,
 		isSideFillPreset,
-		isVerticalOnWideCanvas,
+		hasCanvasAspectMismatch,
 		type BentoLayoutConfig,
 		type BentoLayoutPreset,
 		type LayoutCellOption,
@@ -161,7 +161,7 @@
 	);
 	const showSideFill = $derived(
 		slots.length === 1 &&
-			isVerticalOnWideCanvas(
+			hasCanvasAspectMismatch(
 				slots[0]!.sourceWidth,
 				slots[0]!.sourceHeight,
 				canvasWidth,
@@ -361,7 +361,7 @@
 	function pickInitialPreset(initial: SlotEntry[]): string {
 		if (initial.length === 1) {
 			const only = initial[0]!;
-			if (isVerticalOnWideCanvas(only.sourceWidth, only.sourceHeight, canvasWidth, canvasHeight)) {
+			if (hasCanvasAspectMismatch(only.sourceWidth, only.sourceHeight, canvasWidth, canvasHeight)) {
 				return 'builtin:side-fill-blur';
 			}
 			return 'builtin:side-by-side';

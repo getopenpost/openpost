@@ -26,6 +26,7 @@
 	import ColorClipNavigator from './color-clip-navigator.svelte';
 	import ColorCurvesPanel from './color-curves-panel.svelte';
 	import ColorLooks from './color-looks.svelte';
+	import ColorMatchPopover from './color-match-popover.svelte';
 	import ColorPaletteTabs, { type ColorPaletteOption } from './color-palette-tabs.svelte';
 	import ColorWorkspace from './color-workspace.svelte';
 	import EffectsPanel from './effects-panel.svelte';
@@ -99,6 +100,14 @@
 		if (colorTarget.itemIds.length > 1)
 			return m.video_editor_items_selected({ count: colorTarget.itemIds.length });
 		return targetItem?.label || m.video_editor_select_clip();
+	});
+	/** Every shot cut from the file of the selected clip, so one camera is graded as one. */
+	const sameSourceIds = $derived.by(() => {
+		if (colorScope !== 'clip' || colorTarget.itemIds.length !== 1 || !targetItem?.mediaId)
+			return [];
+		return timelineStore.items
+			.filter((item) => item.type === targetItem.type && item.mediaId === targetItem.mediaId)
+			.map((item) => item.id);
 	});
 	const eligibilityLabel = $derived(
 		colorTarget.itemIds.length > editableTargetIds.length
@@ -184,6 +193,16 @@
 			onchange={onscopechange}
 		/>
 		<span class="target-label" title={targetLabel} data-color-target-label>{targetLabel}</span>
+		{#if sameSourceIds.length > 1}
+			<button
+				type="button"
+				class="dock-action"
+				onclick={() => onselectitems(sameSourceIds, colorTarget.itemId!)}
+				data-color-select-source
+			>
+				{m.video_editor_color_all_shots({ name: targetItem?.label ?? '' })}
+			</button>
+		{/if}
 		{#if eligibilityLabel}
 			<span class="target-eligibility" data-color-target-eligibility>{eligibilityLabel}</span>
 		{/if}
@@ -217,6 +236,13 @@
 		>
 			{m.video_editor_color_paste_grade()}
 		</button>
+		{#if colorScope === 'clip'}
+			<ColorMatchPopover
+				targetItemIds={editableTargetIds}
+				{onedit}
+				onstatus={(message) => (status = message)}
+			/>
+		{/if}
 		<ColorLooks
 			itemId={colorTarget.itemId}
 			targetItemIds={editableTargetIds}

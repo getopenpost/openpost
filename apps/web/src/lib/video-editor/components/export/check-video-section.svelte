@@ -8,7 +8,10 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '@openpost/ui/components/button';
 	import { editorCommands } from '../../commands/registry';
-	import { runLiveTimelineCheck } from '../../commands/check-commands';
+	import {
+		loadTimelineCheckMeasurements,
+		runLiveTimelineCheck
+	} from '../../commands/check-commands';
 	import { editorSelection } from '../../editor-selection.svelte';
 	import { setCurrentFrame } from '../../timeline/actions/items';
 	import type {
@@ -93,6 +96,10 @@
 				return m.video_editor_check_finding_black_end_tail({ seconds: d.seconds });
 			case 'black_frames_end':
 				return m.video_editor_check_finding_black_end();
+			case 'black_frames_clip_start':
+				return m.video_editor_check_finding_black_clip_start({ label: d.label });
+			case 'black_frames_clip_end':
+				return m.video_editor_check_finding_black_clip_end({ label: d.label });
 		}
 	}
 
@@ -100,7 +107,10 @@
 		if (skipped.length === 0) return null;
 		const maxUntranscribed = Math.max(...skipped.map((entry) => entry.untranscribed_count));
 		if (maxUntranscribed === 1) return m.video_editor_check_skipped_no_transcript_one();
-		return m.video_editor_check_skipped_no_transcript({ count: String(maxUntranscribed) });
+		if (maxUntranscribed > 1) {
+			return m.video_editor_check_skipped_no_transcript({ count: String(maxUntranscribed) });
+		}
+		return m.video_editor_check_skipped_unmeasured();
 	}
 
 	const skippedLine = $derived(report ? formatSkippedLine(report.skipped) : null);
@@ -109,7 +119,7 @@
 		open = true;
 		checking = true;
 		try {
-			await loadTimelineTranscripts();
+			await Promise.all([loadTimelineTranscripts(), loadTimelineCheckMeasurements()]);
 			report = runLiveTimelineCheck();
 		} finally {
 			checking = false;

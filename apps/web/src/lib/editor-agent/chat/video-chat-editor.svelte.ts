@@ -86,6 +86,13 @@ function footage(): number {
 	return seconds('video') || seconds('audio');
 }
 
+/** Finds the steps in the editor's history that a request made. */
+function madeBy(edits: readonly ChatEdit[]) {
+	const ids = new Set(edits.map((edit) => edit.requestID));
+	return (entry: (typeof commandHistory.undoStack)[number] | undefined) =>
+		ids.has(String(entry?.command.payload?.agentRequest));
+}
+
 export function createVideoChatEditor(options: {
 	projectID: string;
 	handle: EditorAgentConnection['handle'];
@@ -201,9 +208,7 @@ export function createVideoChatEditor(options: {
 			};
 		},
 		async undo(edits) {
-			const ids = new Set(edits.map((edit) => edit.requestID));
-			const mine = (entry: (typeof commandHistory.undoStack)[number] | undefined) =>
-				ids.has(String(entry?.command.payload?.agentRequest));
+			const mine = madeBy(edits);
 			if (!mine(commandHistory.undoStack.at(-1))) {
 				if (commandHistory.undoStack.some(mine)) return 'changed';
 				return commandHistory.redoStack.some(mine) ? 'already' : 'gone';
@@ -211,6 +216,11 @@ export function createVideoChatEditor(options: {
 			while (mine(commandHistory.undoStack.at(-1))) commandHistory.undo();
 			editorSession.scheduleAutosave();
 			return commandHistory.undoStack.some(mine) ? 'changed' : 'undone';
+		},
+		async standing(edits) {
+			const mine = madeBy(edits);
+			if (commandHistory.undoStack.some(mine)) return 'applied';
+			return commandHistory.redoStack.some(mine) ? 'undone' : 'gone';
 		},
 		async attach(file) {
 			const [id] = await options.importFiles([file]);

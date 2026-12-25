@@ -98,8 +98,10 @@ it('tells the model what is open, where the playhead is and what "this" means', 
 it('takes back all edits of a request, and only once', async () => {
 	const edits = [await setText('First'), await setText('Second')];
 	expect(words()).toBe('Second');
+	expect(await editor.standing(edits)).toBe('applied');
 	expect(await editor.undo(edits)).toBe('undone');
 	expect(words()).toBe('Words of title');
+	expect(await editor.standing(edits)).toBe('undone');
 	expect(await editor.undo(edits)).toBe('already');
 });
 

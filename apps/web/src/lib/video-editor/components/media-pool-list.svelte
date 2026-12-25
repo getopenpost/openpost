@@ -75,6 +75,7 @@
 	} from '#lib/video-editor/media/media-source-recovery.ts';
 	import type { SubComposition } from '#lib/video-editor/project/types.ts';
 	import { mediaTaskId, mediaTasks } from '#lib/video-editor/media/media-tasks.svelte.ts';
+	import { clearAgentAnalysisCache } from '#lib/editor-agent/analysis-jobs.ts';
 	import {
 		cachedProxy,
 		clearProxyCache,
@@ -965,6 +966,7 @@
 				try {
 					await deleteProjectMedia(projectId, target.id);
 					clearProxyCache(target.id);
+					void clearAgentAnalysisCache(target.id);
 					sceneBrowser.forget(target.id);
 					mediaPool.remove(target.id);
 				} catch {

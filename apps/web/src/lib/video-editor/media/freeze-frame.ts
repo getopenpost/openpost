@@ -3,6 +3,7 @@ import type { TimelineItem } from '../project/types';
 import { frameToSourceSeconds } from './render-plan';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { resolveMediaBlob } from './import.svelte';
+import { applyHideAreasToCanvas, resolveHideAreasAtTime } from '../motion/hide-render';
 
 export interface ExtractedFreezeFrame {
 	blob: Blob;
@@ -58,8 +59,25 @@ async function extractFreezeFrameFromBlob(
 		try {
 			const wrapped = await sink.getCanvas(sourceSeconds);
 			if (!wrapped) throw new Error('The source frame could not be decoded.');
+			const activeHide = resolveHideAreasAtTime(item.hideAreas, sourceSeconds);
+			let outputCanvas: OffscreenCanvas | HTMLCanvasElement = wrapped.canvas;
+			if (activeHide.length > 0) {
+				const copy =
+					'OffscreenCanvas' in globalThis
+						? new OffscreenCanvas(width, height)
+						: Object.assign(document.createElement('canvas'), { width, height });
+				const ctx = copy.getContext('2d', { willReadFrequently: true });
+				if (!ctx) {
+					throw new Error(
+						'Could not apply hidden areas to freeze frame: 2D canvas context is unavailable.'
+					);
+				}
+				ctx.drawImage(wrapped.canvas, 0, 0, width, height);
+				applyHideAreasToCanvas(ctx, width, height, activeHide);
+				outputCanvas = copy;
+			}
 			return {
-				blob: await canvasToPng(wrapped.canvas),
+				blob: await canvasToPng(outputCanvas),
 				width,
 				height,
 				sourceSeconds

@@ -1,7 +1,9 @@
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { execute } from '../timeline/commands/command-store.svelte';
-import type { TimelineItem, TimelineTrack } from '../project/types';
+import type { PointerTrack, TimelineItem, TimelineTrack } from '../project/types';
+import { cursorDefaults } from '../demo/cursor-timeline';
+import { checkPointerBudget } from '../demo/cursor-import';
 import { importGeneratedVideo, importRecordedAudio } from '../media/import.svelte';
 import { rollbackNewGeneratedMedia } from '../media/import.svelte';
 import type { CaptureArtifact, RecorderKind } from './recorder.svelte';
@@ -152,6 +154,7 @@ export async function insertRecordingArtifacts(
 			const itemIds: string[] = [];
 			const tracks = [...timelineStore.tracks];
 			const items = [...timelineStore.items];
+			const pointerTracks: PointerTrack[] = [...timelineStore.pointerTracks];
 			const mediaIds = imported.map((entry) => entry.mediaId);
 			const linkedGroupId = artifacts.length > 1 ? crypto.randomUUID() : undefined;
 			artifacts.forEach((artifact, index) => {
@@ -185,6 +188,25 @@ export async function insertRecordingArtifacts(
 				};
 				const sourceFps = importedEntry.fps > 0 ? importedEntry.fps : fps;
 				const sourceDuration = Math.max(1, Math.round(importedEntry.duration * sourceFps));
+				let demo: TimelineItem['demo'];
+				if (artifact.kind === 'screen' && artifact.pointerTrack) {
+					try {
+						checkPointerBudget([...pointerTracks, artifact.pointerTrack]);
+						pointerTracks.push(artifact.pointerTrack);
+						demo = {
+							role: 'screen',
+							cursor: {
+								...cursorDefaults,
+								mode: 'hidden',
+								clickRing: false,
+								halo: false,
+								trackId: artifact.pointerTrack.id
+							}
+						};
+					} catch {
+						logger.warn('Captured pointer track exceeded project budget; skipping');
+					}
+				}
 				const item: TimelineItem = {
 					id: crypto.randomUUID(),
 					trackId: track.id,
@@ -201,7 +223,8 @@ export async function insertRecordingArtifacts(
 					sourceEnd: sourceDuration,
 					sourceDuration,
 					sourceFps,
-					volume: 1
+					volume: 1,
+					...(demo ? { demo } : undefined)
 				};
 				tracks.push(track);
 				items.push(item);
@@ -209,6 +232,9 @@ export async function insertRecordingArtifacts(
 			});
 			timelineStore._setTracks(tracks);
 			timelineStore._setItems(items);
+			if (pointerTracks.length !== timelineStore.pointerTracks.length) {
+				timelineStore._setPointerTracks(pointerTracks);
+			}
 			return { mediaIds, itemIds };
 		});
 	} catch (error) {

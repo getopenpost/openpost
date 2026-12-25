@@ -46,24 +46,53 @@ type Service struct{ db *bun.DB }
 func NewService(db *bun.DB) *Service { return &Service{db: db} }
 
 func (s *Service) Generate(ctx context.Context, identity EditorIdentity, generator ai.Generator, request ai.GenerateRequest) (ai.GenerateResult, error) {
-	call := EditorCall{ID: uuid.NewString(), WorkspaceID: identity.WorkspaceID, UserID: identity.UserID, ProjectID: identity.ProjectID, RunID: identity.RunID, Step: identity.Step, Operation: identity.Operation, RequestedModel: request.Model, State: "dispatched", CreatedAt: time.Now().UTC()}
+	var result ai.GenerateResult
+	err := s.record(ctx, identity, request.Model, func() (providerCall, error) {
+		var err error
+		result, err = generator.Generate(ctx, request)
+		return providerCall{model: result.Model, requestID: result.RequestID, usage: result.Usage}, err
+	})
+	return result, err
+}
+
+// Chat records one streamed model turn the same way Generate records a
+// structured one, before the caller reads any of its tool calls.
+func (s *Service) Chat(ctx context.Context, identity EditorIdentity, chatter ai.Chatter, request ai.ChatRequest, onText func(string)) (ai.ChatResult, error) {
+	var result ai.ChatResult
+	err := s.record(ctx, identity, request.Model, func() (providerCall, error) {
+		var err error
+		result, err = chatter.Chat(ctx, request, onText)
+		return providerCall{model: result.Model, requestID: result.RequestID, usage: result.Usage}, err
+	})
+	return result, err
+}
+
+type providerCall struct {
+	model, requestID string
+	usage            ai.Usage
+}
+
+// record stores the attempt before dispatch and its outcome afterwards, even
+// when the browser has already gone.
+func (s *Service) record(ctx context.Context, identity EditorIdentity, model string, dispatch func() (providerCall, error)) error {
+	call := EditorCall{ID: uuid.NewString(), WorkspaceID: identity.WorkspaceID, UserID: identity.UserID, ProjectID: identity.ProjectID, RunID: identity.RunID, Step: identity.Step, Operation: identity.Operation, RequestedModel: model, State: "dispatched", CreatedAt: time.Now().UTC()}
 	if err := s.db.NewSelect().Table("workspaces").Column("organization_id").Where("id = ?", identity.WorkspaceID).Scan(ctx, &call.OrganizationID); err != nil {
-		return ai.GenerateResult{}, err
+		return err
 	}
 	if _, err := s.db.NewInsert().Model(&call).Exec(ctx); err != nil {
-		return ai.GenerateResult{}, err
+		return err
 	}
-	result, generationErr := generator.Generate(ctx, request)
-	call.Model, call.ProviderRequestID = result.Model, result.RequestID
+	result, dispatchErr := dispatch()
+	call.Model, call.ProviderRequestID = result.model, result.requestID
 	call.State = "completed"
-	if generationErr != nil {
+	if dispatchErr != nil {
 		call.State = "failed"
 	}
-	if result.Usage.TotalTokens > 0 || result.Usage.InputTokens > 0 || result.Usage.OutputTokens > 0 {
-		input, output, total := max(0, result.Usage.InputTokens), max(0, result.Usage.OutputTokens), max(0, result.Usage.TotalTokens)
+	if result.usage.TotalTokens > 0 || result.usage.InputTokens > 0 || result.usage.OutputTokens > 0 {
+		input, output, total := max(0, result.usage.InputTokens), max(0, result.usage.OutputTokens), max(0, result.usage.TotalTokens)
 		call.InputTokens, call.OutputTokens, call.TotalTokens = &input, &output, &total
 	}
-	if cost := result.Usage.CostUSD; cost != nil && *cost >= 0 && *cost < 1_000_000 && !math.IsNaN(*cost) && !math.IsInf(*cost, 0) {
+	if cost := result.usage.CostUSD; cost != nil && *cost >= 0 && *cost < 1_000_000 && !math.IsNaN(*cost) && !math.IsInf(*cost, 0) {
 		micros := int64(math.Round(*cost * 1_000_000))
 		call.CostMicrousd = &micros
 	}
@@ -72,9 +101,9 @@ func (s *Service) Generate(ctx context.Context, identity EditorIdentity, generat
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if _, err := s.db.NewUpdate().Model(&call).WherePK().Exec(writeCtx); err != nil {
-		return result, err
+		return err
 	}
-	return result, generationErr
+	return dispatchErr
 }
 
 func (s *Service) Invalid(ctx context.Context, runID string, step int) error {

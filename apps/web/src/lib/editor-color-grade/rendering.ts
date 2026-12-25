@@ -17,7 +17,3 @@ export interface EditorColorCompositor {
 	): boolean;
 	dispose(): void;
 }
-
-export type EditorColorCompositorFactory = (
-	canvas: HTMLCanvasElement
-) => EditorColorCompositor | null;

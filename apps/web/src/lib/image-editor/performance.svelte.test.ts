@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { OpenPostFabricAdapter } from './fabric-adapter';
+import { PageScene } from './page-scene';
 import { ImageEditorController } from './editor.svelte';
 import {
 	blankImageEditorDocument,
@@ -105,7 +106,7 @@ function makeController(document: ImageEditorDocument): ImageEditorController {
 }
 
 describe('Image Editor performance invariants and full-resolution safety', () => {
-	it('restores exact full-resolution pixels for eyedropper, magic select, erase, and export even during interactive preview', async () => {
+	it('reads full-resolution pixels for eyedropper, magic select, erase, and export while the page is shown small', async () => {
 		const mediaID = 'local_media_perf_fullres_check';
 		const blob = await createHighResPatternBlob(1600, 1200);
 		registerLocalImageEditorMedia(mediaID, blob);
@@ -119,25 +120,19 @@ describe('Image Editor performance invariants and full-resolution safety', () =>
 			canvas: liveCanvas,
 			document,
 			page,
+			zoom: 0.25,
 			readOnly: false,
 			onSelection: () => undefined,
 			onTransform: () => undefined,
 			onTextChange: () => undefined
 		});
-		const refAdapter = new OpenPostFabricAdapter({
-			canvas: refCanvas,
-			document,
-			page,
-			readOnly: true,
-			staticCanvas: true
-		});
+		const refAdapter = new PageScene({ canvas: refCanvas, document, page });
 
 		try {
 			await Promise.all([liveAdapter.mount(), refAdapter.mount()]);
 			const probe = { x: 800, y: 600 };
 			const refPixel = refCanvas.getContext('2d')!.getImageData(probe.x, probe.y, 1, 1).data;
 
-			// Enter interactive preview (downsampled <= 1024px during Color drag)
 			const gradedPage: ImageEditorPage = {
 				...page,
 				layers: page.layers.map((layer) => ({
@@ -149,39 +144,23 @@ describe('Image Editor performance invariants and full-resolution safety', () =>
 				}))
 			};
 			const gradedDoc = { ...document, pages: [gradedPage] };
-			await liveAdapter.sync(gradedDoc, gradedPage, undefined, { interactivePreview: true });
+			await liveAdapter.sync(gradedDoc, gradedPage);
+			expect(liveCanvas.width).toBeLessThan(1600);
 
-			// 1. Eyedropper / color picker reads exact full-res pixel
-			const pageGrid = liveAdapter.samplePagePixelGrid(probe, 1);
-			expect(pageGrid).not.toBeNull();
-			expect([...pageGrid!.centerPixel]).toEqual([...refPixel]);
+			const read = await liveAdapter.readPixels((pixels) => ({
+				eyedropper: pixels.samplePage(probe, 1),
+				layer: pixels.sampleLayer('photo-1', probe, 1),
+				selection: pixels.rasterizeLayers(['photo-1']),
+				erase: pixels.rasterizeLayerAt('photo-1', probe)
+			}));
+			expect([...read!.eyedropper!.centerPixel]).toEqual([...refPixel]);
+			expect([...read!.layer!.centerPixel]).toEqual([...refPixel]);
+			const offset = (probe.y * read!.selection!.width + probe.x) * 4;
+			expect([...read!.selection!.data.slice(offset, offset + 4)]).toEqual([...refPixel]);
+			expect(read!.erase!.image.width).toBe(1600);
+			expect(read!.erase!.image.height).toBe(1200);
 
-			// 2. Layer pixel sample reads full-res pixel after re-entering preview
-			await liveAdapter.sync(gradedDoc, gradedPage, undefined, { interactivePreview: true });
-			const layerGrid = liveAdapter.sampleLayerPixelGrid('photo-1', probe, 1);
-			expect(layerGrid).not.toBeNull();
-			expect([...layerGrid!.centerPixel]).toEqual([...refPixel]);
-
-			// 3. Selection by color (rasterizeLayerIDs) reads full-res pixels
-			await liveAdapter.sync(gradedDoc, gradedPage, undefined, { interactivePreview: true });
-			const rasterized = liveAdapter.rasterizeLayerIDs(['photo-1']);
-			expect(rasterized).not.toBeNull();
-			const offset = (probe.y * rasterized!.width + probe.x) * 4;
-			expect([
-				rasterized!.data[offset],
-				rasterized!.data[offset + 1],
-				rasterized!.data[offset + 2],
-				rasterized!.data[offset + 3]
-			]).toEqual([...refPixel]);
-
-			// 4. Erase tool (rasterizeLayerAtPoint) reads full-res dimensions
-			await liveAdapter.sync(gradedDoc, gradedPage, undefined, { interactivePreview: true });
-			const eraseSample = liveAdapter.rasterizeLayerAtPoint('photo-1', probe);
-			expect(eraseSample).not.toBeNull();
-			expect(eraseSample!.image.width).toBe(1600);
-			expect(eraseSample!.image.height).toBe(1200);
-
-			// 5. Export reads full-res pixels and reuses cached export canvases across PNG -> JPEG switch
+			// Export reads full-res pixels and reuses cached export canvases across PNG -> JPEG switch
 			const canvasCache = new Map<string, ImageEditorExportCanvasCacheEntry>();
 			try {
 				const pngPages = await renderImageEditorPages(

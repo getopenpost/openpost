@@ -14441,7 +14441,7 @@ export interface components {
             content?: string;
             /** @description Referenced object ID */
             id: string;
-            /** @description Usage kind: publication, design, template, brand_asset, or brand_font */
+            /** @description Usage kind: publication, review, design, template, brand_asset, or brand_font */
             kind: string;
             /** @description User-visible usage label */
             label: string;

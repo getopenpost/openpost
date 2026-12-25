@@ -178,7 +178,8 @@ func TrashManualBatchInTx(ctx context.Context, tx bun.Tx, workspaceID string, me
 	if len(activeIDs) == 0 {
 		return result, nil
 	}
-	snapshot, err := loadProtectionSnapshot(ctx, tx, workspaceID, activeIDs)
+	now := time.Now().UTC()
+	snapshot, err := loadProtectionSnapshot(ctx, tx, workspaceID, activeIDs, now)
 	if err != nil {
 		return result, err
 	}
@@ -195,7 +196,7 @@ func TrashManualBatchInTx(ctx context.Context, tx bun.Tx, workspaceID string, me
 	if len(toTrash) == 0 {
 		return result, nil
 	}
-	if err := markTrashed(ctx, tx, toTrash, TrashReasonManual, time.Now().UTC()); err != nil {
+	if err := markTrashed(ctx, tx, toTrash, TrashReasonManual, now); err != nil {
 		return result, err
 	}
 	for _, id := range toTrash {
@@ -343,7 +344,7 @@ func trashTemporaryMedia(
 	for _, item := range media {
 		loadedIDs = append(loadedIDs, item.ID)
 	}
-	snapshot, err := loadProtectionSnapshot(ctx, tx, workspaceID, loadedIDs)
+	snapshot, err := loadProtectionSnapshot(ctx, tx, workspaceID, loadedIDs, now)
 	if err != nil {
 		return err
 	}
@@ -490,7 +491,7 @@ func sweepLifecycleBatch(
 	for _, item := range media {
 		ids = append(ids, item.ID)
 	}
-	snapshot, err := loadProtectionSnapshot(ctx, tx, workspaceID, ids)
+	snapshot, err := loadProtectionSnapshot(ctx, tx, workspaceID, ids, now)
 	if err != nil {
 		return lifecycleBatchResult{}, err
 	}
@@ -684,7 +685,7 @@ func loadMediaForUpdate(ctx context.Context, tx bun.Tx, workspaceID string, ids 
 	return media, nil
 }
 
-func loadProtectionSnapshot(ctx context.Context, tx bun.Tx, workspaceID string, candidateIDs []string) (*protectionSnapshot, error) {
+func loadProtectionSnapshot(ctx context.Context, tx bun.Tx, workspaceID string, candidateIDs []string, now time.Time) (*protectionSnapshot, error) {
 	candidateIDs = uniqueIDs(candidateIDs)
 	snapshot := &protectionSnapshot{
 		referenced: make(map[string]struct{}, len(candidateIDs)),
@@ -699,6 +700,9 @@ func loadProtectionSnapshot(ctx context.Context, tx bun.Tx, workspaceID string, 
 		return nil, err
 	}
 	if err := snapshot.loadJSON(ctx, tx, workspaceID, candidateIDs); err != nil {
+		return nil, err
+	}
+	if err := snapshot.loadOpenReviews(ctx, tx, workspaceID, candidateIDs, now); err != nil {
 		return nil, err
 	}
 	return snapshot, nil

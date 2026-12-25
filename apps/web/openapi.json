@@ -15013,7 +15013,7 @@
 						"type": "string"
 					},
 					"kind": {
-						"description": "Usage kind: publication, design, template, brand_asset, or brand_font",
+						"description": "Usage kind: publication, review, design, template, brand_asset, or brand_font",
 						"type": "string"
 					},
 					"label": {

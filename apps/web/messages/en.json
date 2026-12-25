@@ -6737,6 +6737,8 @@
 	"video_editor_media_import_unsupported": "Can’t import: format not supported",
 	"video_editor_media_open_source": "Open in source monitor",
 	"video_editor_media_relink": "Relink file…",
+	"video_editor_clip_replace_media": "Replace media…",
+	"video_editor_clip_replace_refused": "Choose the same kind of file, for a clip that is not locked or part of a camera group.",
 	"video_editor_scene_count_one": "{count} scene",
 	"video_editor_scene_count_many": "{count} scenes",
 	"video_editor_scene_media_count_one": "{count} source",

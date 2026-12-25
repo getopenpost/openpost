@@ -21,7 +21,7 @@ export interface InsertMediaOptions {
 	label?: string;
 }
 
-function itemKind(media: MediaMetadata): TimelineItem['type'] {
+export function mediaItemType(media: MediaMetadata): TimelineItem['type'] {
 	if (media.tags.includes('audio')) return 'audio';
 	if (media.tags.includes('lottie')) return 'lottie';
 	if (media.tags.includes('image')) return 'image';
@@ -41,7 +41,7 @@ export function mediaClipItem(
 	}
 ): TimelineItem {
 	const { fps, canvas, durationInFrames } = options;
-	const type = itemKind(media);
+	const type = mediaItemType(media);
 	const sourceWidth = media.width || canvas.width;
 	const sourceHeight = media.height || canvas.height;
 	const canvasShare = media.tags.includes('sticker') ? 0.32 : 1;
@@ -93,7 +93,7 @@ export function insertMediaAtFrame(
 ): string {
 	return execute('INSERT_MEDIA_AT_FRAME', () => {
 		const fps = timelineStore.fps;
-		const type = itemKind(media);
+		const type = mediaItemType(media);
 		const trackKind = type === 'audio' ? 'audio' : 'video';
 		const from = Math.max(0, Math.round(frame));
 		const durationInFrames = mediaDurationInFrames(media, fps);
@@ -158,7 +158,7 @@ export function insertMediaAtSequenceEnd(media: MediaMetadata): string {
  */
 export function insertMediaInOrder(media: MediaMetadata): string {
 	const from = timelineStore.currentFrame;
-	if (itemKind(media) === 'audio') return insertMediaAtFrame(media, from);
+	if (mediaItemType(media) === 'audio') return insertMediaAtFrame(media, from);
 	const trackId = trackTargets.resolve(timelineStore.tracks, 'video');
 	const clips = timelineStore.items.filter(
 		(item) => item.trackId === trackId && exclusivelyOccupiesTrack(item)

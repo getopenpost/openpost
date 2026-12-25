@@ -2,15 +2,17 @@ package handlers
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
 	"strings"
-	"time"
+	"sync"
 	"unicode"
 
 	"github.com/openpost/backend/internal/services/editoragent"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 const (
@@ -19,107 +21,49 @@ const (
 	mcpSearchMaxBytes = 8800
 	// Large output schemas are omitted from tools/list and kept in search.
 	mcpListedOutputSchemaMaxBytes = 500
-	// Live editor_commands lookup timeout inside search_operations (exceeds relay safetyRecheck of 5s).
-	mcpSearchLiveCommandsTimeout = 8 * time.Second
 )
 
-// mcpVideoCommandInfo describes a Video Editor command discoverable through
-// search_operations and invoked through video_edit.
-type mcpVideoCommandInfo struct {
-	ID          string
-	Label       string
-	Description string
-	Exclusive   bool
-	ArgsSchema  map[string]any
-	Keywords    string
-	Live        bool
+//go:embed mcp_video_commands.json
+var mcpVideoCommandsJSON []byte
+
+//go:embed mcp_image_commands.json
+var mcpImageCommandsJSON []byte
+
+// mcpEditorCommandInfo describes a registered Video or Image Editor command
+// embedded from mcp_video_commands.json / mcp_image_commands.json, discoverable
+// through search_operations and invoked via video_edit or image_edit with {kind, args}.
+type mcpEditorCommandInfo struct {
+	ID          string         `json:"id"`
+	Label       string         `json:"label"`
+	Description string         `json:"description"`
+	Keywords    []string       `json:"keywords"`
+	Exclusive   bool           `json:"exclusive"`
+	ArgsSchema  map[string]any `json:"args_schema"`
+	Editor      string         `json:"-"`
 }
 
-// mcpStaticVideoCommands indexes the Video Editor's registered commands and
-// actions so search_operations can find them even before an editor tab opens.
-// When a Video Editor is open, live commands from editor_commands override and
-// extend this list with their full JSON Schemas.
-var mcpStaticVideoCommands = []mcpVideoCommandInfo{
-	{ID: "timeline.assemble", Label: "Assemble edit from clips", Description: "Build a whole edit from an ordered list of clips, timers, text, transitions, markers, and music in one batch.", Keywords: "build montage rough cut sequence clips segments music assemble"},
-	{ID: "timeline.place", Label: "Place clips at exact times", Description: "Place 1 to 400 clips at exact timeline times, tracks, and source ranges in one undo step with batch validation.", Keywords: "place clips bulk exact cuts tracks timeline overlap stack insert"},
-	{ID: "timeline.check", Label: "Check video timeline", Description: "Read-only quality check for gaps, short clips, overlapping or unreadable text, safe-area issues, mid-word cuts, overlapping speech, silences, volume jumps, caption drift, past-source clips, missing media, upscaling, and black edges.", Keywords: "check audit lint verify gaps short clips text safe area audio volume captions black frames"},
-	{ID: "export.mapTime", Label: "Map time from older export", Description: "Translate review timestamps or ranges from an older finished export onto the current timeline (or report removed).", Keywords: "export map time older review notes timestamp timecode translate"},
-	{ID: "clip.split", Label: "Split clip", Description: "Cut or split a timeline clip in half at a sequence frame.", Keywords: "cut slice razor blade divide split clip"},
-	{ID: "clip.trim_start", Label: "Trim clip start", Description: "Trim or shorten the beginning of a clip to a sequence frame.", Keywords: "cut trim shorten head in point start clip"},
-	{ID: "clip.trim_end", Label: "Trim clip end", Description: "Trim or shorten the end of a clip to a sequence frame.", Keywords: "cut trim shorten tail out point end clip"},
-	{ID: "clip.move", Label: "Move clip", Description: "Move a clip to another sequence frame or track.", Keywords: "move reposition slide shift clip track"},
-	{ID: "clip.remove", Label: "Lift remove clip", Description: "Remove a clip while leaving a gap on the timeline.", Keywords: "delete remove lift cut clip"},
-	{ID: "clip.ripple_remove", Label: "Ripple delete clip", Description: "Remove a clip and close the gap by shifting later items.", Keywords: "delete remove ripple cut close gap clip"},
-	{ID: "clip.duplicate", Label: "Duplicate clip", Description: "Duplicate a clip after itself or on a track above.", Keywords: "copy clone duplicate clip"},
-	{ID: "clip.speed", Label: "Change clip speed", Description: "Change playback speed rate (slow motion or speed up).", Keywords: "speed rate slow fast timelapse clip"},
-	{ID: "clips.syncBySound", Label: "Sync by sound", Description: "Line up timeline clips of the same moment by their sound: several cameras, a phone and a separate recorder.", Exclusive: true, Keywords: "sync synchronize align line up sound audio multicam cameras recorder microphone external double system"},
-	{ID: "media.addSynced", Label: "Add media synced by sound", Description: "Compare the sound of media files and add the ones that match to the timeline already lined up.", Exclusive: true, Keywords: "sync synchronize align sound audio multicam cameras recorder add insert"},
-	{ID: "media.syncBySound", Label: "Find sync offsets", Description: "Find where recordings of the same moment line up by their sound, without changing the timeline.", Exclusive: true, Keywords: "sync synchronize align offset sound audio drift compare"},
-	{ID: "audio.nudge", Label: "Nudge sound", Description: "Move the sound of audio clips by milliseconds, finer than one frame.", Keywords: "nudge delay offset lip sync milliseconds audio earlier later"},
-	{ID: "gap.close", Label: "Close timeline gap", Description: "Close an empty gap between clips on a track.", Keywords: "gap ripple close remove space"},
-	{ID: "cuts.snapToKeyframes", Label: "Snap cuts to keyframes", Description: "Align clip cuts to source keyframes for instant packet-copy export.", Keywords: "cut keyframe snap instant export"},
-	{ID: "media.insert", Label: "Insert media on timeline", Description: "Place an imported project media asset onto the timeline at a frame.", Keywords: "add insert place media clip video audio image"},
-	{ID: "media.listFolder", Label: "List connected video folder", Description: "List media files and subfolders in the user's connected local folder.", Exclusive: true, Keywords: "folder files directory list local disk"},
-	{ID: "media.importFolder", Label: "Import from connected folder", Description: "Import media files or subfolders from the connected local folder into the project.", Exclusive: true, Keywords: "folder import files add local"},
-	{ID: "media.organizeFolder", Label: "Organize connected folder", Description: "Move or rename media files inside the connected local folder without overwriting.", Exclusive: true, Keywords: "folder organize organise rename move sort files"},
-	{ID: "media.importWorkspace", Label: "Import Workspace media", Description: "Import a Workspace Media asset into the open Video Project.", Exclusive: true, Keywords: "import workspace media library add"},
-	{ID: "color.lut", Label: "Apply color LUT", Description: "Apply a 3D color LUT (.cube) look to video clips.", Exclusive: true, Keywords: "color colour lut grade grading look cinematic filter"},
-	{ID: "color.adjust", Label: "Adjust color grading", Description: "Adjust exposure, contrast, saturation, temperature, highlights, shadows, and vibrance.", Keywords: "color colour grade grading exposure contrast saturation brightness temperature tint"},
-	{ID: "color.look", Label: "Apply color look preset", Description: "Apply a built-in color look preset to video clips.", Keywords: "color colour look preset filter grade grading"},
-	{ID: "effect.add", Label: "Add GPU effect", Description: "Add a GPU visual effect (brightness, contrast, saturation, blur, hue-shift, sepia, grayscale, invert).", Keywords: "effect filter blur brightness contrast saturation gpu"},
-	{ID: "effect.set", Label: "Update GPU effect", Description: "Change parameters or enabled state of an existing GPU effect.", Keywords: "effect param update adjust"},
-	{ID: "effect.remove", Label: "Remove GPU effect", Description: "Remove a GPU effect from a clip.", Keywords: "effect delete remove"},
-	{ID: "transition.add", Label: "Add transition", Description: "Add a crossfade or fade-black transition between two adjacent clips.", Keywords: "transition crossfade dissolve fade"},
-	{ID: "text.add", Label: "Add text overlay", Description: "Add a text layer or title to the timeline at a frame.", Keywords: "text title heading overlay add"},
-	{ID: "text.set", Label: "Edit text content", Description: "Replace text copy on an existing text clip while preserving style.", Keywords: "text copy edit change words"},
-	{ID: "text.style", Label: "Style text", Description: "Change font family, color, size, or alignment on a text clip.", Keywords: "text font color size align style typography"},
-	{ID: "shape.add", Label: "Add shape", Description: "Add a rectangle, circle, triangle, ellipse, star, polygon, or heart overlay.", Keywords: "shape rectangle circle overlay add"},
-	{ID: "background.add", Label: "Add background", Description: "Add a solid or styled background clip to the timeline.", Keywords: "background backdrop color add"},
-	{ID: "item.transform", Label: "Transform clip", Description: "Set position (x, y), width, height, rotation, or opacity on a timeline item.", Keywords: "transform position move scale resize rotate opacity zoom"},
-	{ID: "item.crop", Label: "Crop clip", Description: "Crop edges or reframe a video or image clip.", Keywords: "crop reframe frame zoom vertical"},
-	{ID: "keyframes.add", Label: "Add keyframe", Description: "Add an animation keyframe at an item-relative frame.", Keywords: "keyframe animate animation motion add"},
-	{ID: "keyframes.remove", Label: "Remove keyframe", Description: "Delete an animation keyframe from a clip.", Keywords: "keyframe delete remove"},
-	{ID: "keyframes.move", Label: "Move keyframe", Description: "Move keyframes in time on a clip.", Keywords: "keyframe move shift timing"},
-	{ID: "keyframes.scale", Label: "Scale keyframe timing", Description: "Stretch or compress keyframe spacing.", Keywords: "keyframe scale timing stretch"},
-	{ID: "keyframes.setEasing", Label: "Set keyframe easing", Description: "Set easing curve (smooth, overshoot, gentle-spring, linear, etc.) on keyframes.", Keywords: "keyframe easing curve smooth spring animation"},
-	{ID: "motion.applyPreset", Label: "Apply motion preset", Description: "Apply a saved or built-in motion animation preset to clips.", Keywords: "motion preset animate zoom pan slide"},
-	{ID: "speech.transcribe", Label: "Transcribe clip speech", Description: "Transcribe spoken words on selected timeline clips.", Exclusive: true, Keywords: "speech transcribe transcript voice words captions"},
-	{ID: "speech.suggestCleanup", Label: "Suggest speech cleanup", Description: "Find filler words, long pauses, and repeated words for cleanup.", Keywords: "speech filler pause repeat cleanup suggest"},
-	{ID: "speech.cleanup", Label: "Apply speech cleanup", Description: "Cut chosen filler, pause, and repeat candidates from timeline clips.", Keywords: "speech cleanup cut filler pause repeat remove"},
-	{ID: "speech.removeWords", Label: "Remove spoken words", Description: "Cut specific transcript word IDs from clips.", Keywords: "speech transcript remove cut words delete"},
-	{ID: "speech.removeFillers", Label: "Remove filler words", Description: "Automatically cut filler words (um, uh, like) from spoken clips.", Exclusive: true, Keywords: "speech filler um uh remove cut"},
-	{ID: "speech.shortenPauses", Label: "Shorten silences and pauses", Description: "Shorten or cut dead-air silences between spoken words.", Exclusive: true, Keywords: "speech pause silence dead air shorten cut"},
-	{ID: "speech.removeRepeats", Label: "Remove repeated takes", Description: "Cut repeated words or false starts from spoken clips.", Exclusive: true, Keywords: "speech repeat retake false start remove cut"},
-	{ID: "captions.enable", Label: "Enable captions", Description: "Generate synced captions from clip transcripts.", Exclusive: true, Keywords: "caption captions subtitle subtitles generate enable add"},
-	{ID: "captions.style", Label: "Style captions", Description: "Style captions with presets such as tiktok and karaoke word highlighting.", Keywords: "caption captions subtitle style karaoke tiktok preset"},
-	{ID: "captions.import_srt", Label: "Import SRT captions", Description: "Import an SRT subtitle track onto the timeline.", Keywords: "caption subtitle srt import add"},
-	{ID: "caption.set", Label: "Edit caption cue", Description: "Correct the text of one caption cue.", Keywords: "caption subtitle cue fix edit text"},
-	{ID: "audio.enhanceVoice", Label: "Enhance voice audio", Description: "Clean up and clarify spoken voice audio on clips.", Keywords: "audio voice enhance sound clarity"},
-	{ID: "audio.eq", Label: "Adjust audio EQ", Description: "Adjust equalizer bands on clip audio.", Keywords: "audio eq equalizer sound tone"},
-	{ID: "audio.ducking", Label: "Configure audio ducking", Description: "Automatically lower music volume while someone speaks.", Keywords: "audio ducking music voice volume"},
-	{ID: "audio.noiseReduction", Label: "Reduce background noise", Description: "Reduce hiss, hum, and room noise on clip audio.", Keywords: "audio noise reduction denoise clean sound"},
-	{ID: "audio.gain", Label: "Set audio gain", Description: "Adjust clip volume/gain level (0 to 1).", Keywords: "audio volume gain loudness level"},
-	{ID: "audio.fade", Label: "Set audio fades", Description: "Set fade-in and fade-out durations on clip audio.", Keywords: "audio fade in out sound"},
-	{ID: "visual.fade", Label: "Set visual fades", Description: "Set visual fade-in and fade-out durations on a clip.", Keywords: "visual fade opacity in out"},
-	{ID: "timer.add", Label: "Add countdown timer", Description: "Add an on-screen workout or countdown timer overlay.", Keywords: "timer countdown clock stopwatch overlay workout"},
-	{ID: "timer.set", Label: "Update timer", Description: "Update duration, style, or label of an existing timer overlay.", Keywords: "timer countdown clock edit update"},
-	{ID: "template.place", Label: "Place template", Description: "Insert a reusable template sequence with filled field values.", Keywords: "template composition place insert fields"},
-	{ID: "template.setFields", Label: "Set template fields", Description: "Update text or media fields on a placed template.", Keywords: "template fields edit text"},
-	{ID: "sequence.create", Label: "Create sequence", Description: "Create a new timeline sequence in the open Video Project.", Exclusive: true, Keywords: "sequence timeline create new version"},
-	{ID: "sequence.switch", Label: "Switch active sequence", Description: "Switch the Video Editor to another sequence.", Exclusive: true, Keywords: "sequence timeline switch open"},
-	{ID: "sequence.open", Label: "Open sequence", Description: "Open a sequence in the timeline.", Exclusive: true, Keywords: "sequence timeline open"},
-	{ID: "sequence.rename", Label: "Rename sequence", Description: "Rename a sequence in the Video Project.", Keywords: "sequence rename"},
-	{ID: "sequence.duplicate", Label: "Duplicate sequence", Description: "Duplicate an existing sequence as a new version.", Keywords: "sequence copy clone duplicate"},
-	{ID: "project.rename", Label: "Rename video project", Description: "Rename the open Video Project.", Keywords: "project rename title"},
-	{ID: "project.canvas", Label: "Resize video canvas", Description: "Change the open project's canvas width and height (for example 1080x1920 vertical).", Keywords: "project canvas resize aspect ratio vertical 1080x1920 resolution"},
-	{ID: "track.add", Label: "Add track", Description: "Add a new video or audio track to the timeline.", Keywords: "track video audio add"},
-	{ID: "track.rename", Label: "Rename track", Description: "Rename a timeline track.", Keywords: "track rename"},
-	{ID: "track.set", Label: "Set track state", Description: "Mute, solo, hide, or lock a timeline track.", Keywords: "track mute solo lock hide visible"},
-	{ID: "track.target", Label: "Target track", Description: "Set the default placement target track.", Keywords: "track target placement"},
-	{ID: "range.set", Label: "Set In and Out range", Description: "Set timeline In and Out range markers.", Keywords: "range in out mark selection"},
-	{ID: "marker.add", Label: "Add marker", Description: "Add a timeline marker at a frame.", Keywords: "marker bookmark chapter add"},
-	{ID: "marker.set", Label: "Update marker", Description: "Create or update a labeled timeline marker.", Keywords: "marker bookmark label edit"},
-	{ID: "marker.delete", Label: "Delete marker", Description: "Delete a timeline marker.", Keywords: "marker delete remove"},
+var (
+	mcpEditorCatalogOnce sync.Once
+	mcpVideoCommands     []mcpEditorCommandInfo
+	mcpImageCommands     []mcpEditorCommandInfo
+)
+
+func mcpEmbeddedEditorCatalogs() (video, image []mcpEditorCommandInfo) {
+	mcpEditorCatalogOnce.Do(func() {
+		if err := json.Unmarshal(mcpVideoCommandsJSON, &mcpVideoCommands); err != nil {
+			panic("invalid embedded mcp_video_commands.json: " + err.Error())
+		}
+		for i := range mcpVideoCommands {
+			mcpVideoCommands[i].Editor = "video"
+		}
+		if err := json.Unmarshal(mcpImageCommandsJSON, &mcpImageCommands); err != nil {
+			panic("invalid embedded mcp_image_commands.json: " + err.Error())
+		}
+		for i := range mcpImageCommands {
+			mcpImageCommands[i].Editor = "image"
+		}
+	})
+	return mcpVideoCommands, mcpImageCommands
 }
 
 // mcpOperationKeywords enriches canonical operations with common user terms
@@ -229,7 +173,16 @@ var mcpSearchSynonyms = map[string][]string{
 	"organize":    {"organizefolder", "folder"},
 	"organise":    {"organizefolder", "folder"},
 	"crop":        {"crop", "reframe", "transform"},
-	"resize":      {"resize", "canvas", "transform", "prepare"},
+	"resize":      {"resize", "canvas", "transform", "prepare", "scale"},
+	"bigger":      {"bigger", "resize", "scale", "transform", "fit"},
+	"smaller":     {"smaller", "resize", "scale", "transform", "shrink"},
+	"bold":        {"bold", "weight", "text", "emphasis", "style"},
+	"cutout":      {"cutout", "background", "remove", "mask"},
+	"background":  {"background", "backdrop", "remove", "cutout"},
+	"shadow":      {"shadow", "effect", "border"},
+	"carousel":    {"compose", "design", "page", "slide"},
+	"poster":      {"compose", "design", "page"},
+	"slide":       {"page", "slide", "compose", "carousel"},
 	"animate":     {"keyframe", "motion"},
 	"animation":   {"keyframe", "motion"},
 	"keyframe":    {"keyframe"},
@@ -344,6 +297,9 @@ func mcpTokenizeText(text string, dropFiller bool) []string {
 func isMCPGroupListQuery(query string) bool {
 	cleaned := strings.ToLower(strings.TrimSpace(query))
 	cleaned = strings.Trim(cleaned, "?!.")
+	if strings.Contains(cleaned, ".") {
+		return false
+	}
 	switch cleaned {
 	case "", "groups", "group", "list groups", "all groups", "tool groups", "available groups",
 		"what groups", "what groups are there", "what tool groups are there", "show groups",
@@ -397,135 +353,44 @@ func mcpGroupListResponse(allowedModes []mcpOperationMode) map[string]any {
 	}
 }
 
-func decodeLiveVideoCommands(raw json.RawMessage) []mcpVideoCommandInfo {
-	var payload struct {
-		Commands []struct {
-			ID          string         `json:"id"`
-			Label       string         `json:"label"`
-			Description string         `json:"description"`
-			Exclusive   bool           `json:"exclusive"`
-			ArgsSchema  map[string]any `json:"args_schema"`
-		} `json:"commands"`
+func mcpEditorCommandDoc(cmd mcpEditorCommandInfo, includeSchema bool) map[string]any {
+	viaTool := "video_edit"
+	kind := "video_command"
+	group := string(mcpGroupVideo)
+	editorLabel := "Video Editor"
+	if cmd.Editor == "image" {
+		viaTool = "image_edit"
+		kind = "image_command"
+		group = string(mcpGroupImage)
+		editorLabel = "Image Editor"
 	}
-	if json.Unmarshal(raw, &payload) != nil || len(payload.Commands) == 0 {
-		return nil
-	}
-	live := make([]mcpVideoCommandInfo, 0, len(payload.Commands))
-	for _, cmd := range payload.Commands {
-		if strings.TrimSpace(cmd.ID) == "" {
-			continue
-		}
-		live = append(live, mcpVideoCommandInfo{
-			ID:          cmd.ID,
-			Label:       cmd.Label,
-			Description: cmd.Description,
-			Exclusive:   cmd.Exclusive,
-			ArgsSchema:  cmd.ArgsSchema,
-			Live:        true,
-		})
-	}
-	return live
-}
-
-func (h *MCPHandler) fetchLiveVideoCommands(ctx context.Context, userID, workspaceID, sessionID string) []mcpVideoCommandInfo {
-	if h == nil || h.db == nil || strings.TrimSpace(userID) == "" {
-		return nil
-	}
-	relay := editoragent.NewRelay(h.db)
-	sessions, err := h.openEditorsFor(ctx, relay, userID, "video_edit", workspaceID, sessionID)
-	if err != nil || len(sessions) == 0 {
-		return nil
-	}
-	target := newestEditorSession(sessions)
-	callCtx, cancel := context.WithTimeout(ctx, mcpSearchLiveCommandsTimeout)
-	defer cancel()
-	argsBytes, _ := json.Marshal(map[string]any{
-		"workspace_id": target.WorkspaceID,
-		"session_id":   target.ID,
-		"query":        "",
-		"offset":       0,
-		"limit":        100,
-	})
-	request, err := relay.Enqueue(callCtx, &target, userID, "search-cmds-"+newUUID(), "editor_commands", argsBytes)
-	if err != nil {
-		return nil
-	}
-	if request.Status == "queued" || request.Status == "leased" {
-		request, err = relay.Wait(callCtx, request.ID, target.WorkspaceID, userID, mcpSearchLiveCommandsTimeout)
-		if err != nil || request == nil {
-			return nil
-		}
-	}
-	if request.Status != "completed" {
-		return nil
-	}
-	return decodeLiveVideoCommands(request.Result)
-}
-
-func mergedVideoCommands(live []mcpVideoCommandInfo) []mcpVideoCommandInfo {
-	if len(live) == 0 {
-		return mcpStaticVideoCommands
-	}
-	byID := make(map[string]mcpVideoCommandInfo, len(mcpStaticVideoCommands)+len(live))
-	order := make([]string, 0, len(mcpStaticVideoCommands)+len(live))
-	for _, cmd := range mcpStaticVideoCommands {
-		byID[cmd.ID] = cmd
-		order = append(order, cmd.ID)
-	}
-	for _, cmd := range live {
-		if existing, ok := byID[cmd.ID]; ok {
-			if cmd.Description == "" {
-				cmd.Description = existing.Description
-			}
-			cmd.Keywords = existing.Keywords
-			byID[cmd.ID] = cmd
-		} else {
-			byID[cmd.ID] = cmd
-			order = append(order, cmd.ID)
-		}
-	}
-	merged := make([]mcpVideoCommandInfo, 0, len(order))
-	for _, id := range order {
-		merged = append(merged, byID[id])
-	}
-	return merged
-}
-
-func mcpVideoCommandDoc(cmd mcpVideoCommandInfo, includeSchema bool) map[string]any {
 	desc := strings.TrimSpace(cmd.Description)
-	howTo := fmt.Sprintf("Run via video_edit with actions: [{\"kind\": %q, \"args\": {...}}].", cmd.ID)
+	howTo := fmt.Sprintf("Run via %s with actions: [{\"kind\": %q, \"args\": {...}}].", viaTool, cmd.ID)
 	if cmd.Exclusive {
 		howTo += " Must be the only action in its batch."
 	}
-	howTo += " Requires an open Video Editor tab."
+	howTo += fmt.Sprintf(" Requires an open %s tab.", editorLabel)
 	if desc != "" {
 		desc = desc + " " + howTo
 	} else {
 		desc = howTo
 	}
 	doc := map[string]any{
-		"kind":                 "video_command",
+		"kind":                 kind,
 		"name":                 cmd.ID,
 		"title":                cmd.Label,
-		"group":                string(mcpGroupVideo),
+		"group":                group,
+		"editor":               cmd.Editor,
 		"description":          desc,
 		"executionTool":        string(mcpOperationExecute),
-		"via_tool":             "video_edit",
+		"via_tool":             viaTool,
 		"requires_open_editor": true,
 	}
 	if cmd.Exclusive {
 		doc["exclusive"] = true
 	}
 	if includeSchema {
-		if len(cmd.ArgsSchema) > 0 {
-			doc["argsSchema"] = cmd.ArgsSchema
-		} else {
-			doc["argsSchema"] = map[string]any{
-				"type":                 "object",
-				"additionalProperties": true,
-				"description":          "Arguments for " + cmd.ID + ". Call editor_reference with kind=command while the Video Editor is open for the exact JSON Schema.",
-			}
-		}
+		doc["argsSchema"] = cmd.ArgsSchema
 	} else {
 		doc["schema_omitted"] = true
 	}
@@ -534,16 +399,29 @@ func mcpVideoCommandDoc(cmd mcpVideoCommandInfo, includeSchema bool) map[string]
 
 func mcpOperationSearchDoc(operation mcpOperationDefinition, includeInputSchema, includeOutputSchema bool) map[string]any {
 	tool := operation.Descriptor
+	desc := mcpCompactSearchDescription(stringValue(tool["description"]))
 	doc := map[string]any{
 		"name":          tool["name"],
 		"title":         tool["title"],
 		"group":         string(operation.Group),
-		"description":   mcpCompactSearchDescription(stringValue(tool["description"])),
+		"description":   desc,
 		"annotations":   tool["annotations"],
 		"executionTool": string(operation.Mode),
 	}
 	if operation.RequiresEditor {
 		doc["requires_open_editor"] = true
+		switch operation.Group {
+		case mcpGroupVideo:
+			doc["editor"] = "video"
+			if !strings.Contains(desc, "Video Editor") {
+				doc["description"] = desc + " Requires an open Video Editor tab."
+			}
+		case mcpGroupImage:
+			doc["editor"] = "image"
+			if !strings.Contains(desc, "Image Editor") {
+				doc["description"] = desc + " Requires an open Image Editor tab."
+			}
+		}
 	}
 	if includeInputSchema {
 		doc["inputSchema"] = tool["inputSchema"]
@@ -573,8 +451,9 @@ func mcpCompactSearchDescription(desc string) string {
 type mcpSearchableDoc struct {
 	order       int
 	isCommand   bool
+	editorKind  string
 	operation   mcpOperationDefinition
-	command     mcpVideoCommandInfo
+	command     mcpEditorCommandInfo
 	nameLower   string
 	nameTokens  map[string]bool
 	titleTokens map[string]bool
@@ -591,8 +470,17 @@ func mcpBuildSearchableOp(order int, op mcpOperationDefinition) mcpSearchableDoc
 	keywords := mcpOperationKeywords[name]
 	propNames := mcpSchemaPropertyNames(op.Descriptor["inputSchema"])
 
+	editorKind := ""
+	switch op.Group {
+	case mcpGroupVideo:
+		editorKind = "video"
+	case mcpGroupImage:
+		editorKind = "image"
+	}
+
 	d := mcpSearchableDoc{
 		order:       order,
+		editorKind:  editorKind,
 		operation:   op,
 		nameLower:   strings.ToLower(name),
 		nameTokens:  mcpTokenSet(name),
@@ -610,19 +498,21 @@ func mcpBuildSearchableOp(order int, op mcpOperationDefinition) mcpSearchableDoc
 	return d
 }
 
-func mcpBuildSearchableCmd(order int, cmd mcpVideoCommandInfo) mcpSearchableDoc {
+func mcpBuildSearchableCmd(order int, cmd mcpEditorCommandInfo) mcpSearchableDoc {
 	propNames := mcpSchemaPropertyNames(cmd.ArgsSchema)
+	keywords := strings.Join(cmd.Keywords, " ")
 	d := mcpSearchableDoc{
 		order:       order,
 		isCommand:   true,
+		editorKind:  cmd.Editor,
 		command:     cmd,
 		nameLower:   strings.ToLower(cmd.ID),
 		nameTokens:  mcpTokenSet(cmd.ID),
 		titleTokens: mcpTokenSet(cmd.Label),
-		bodyTokens:  mcpTokenSet(cmd.Description + " video " + cmd.Keywords),
+		bodyTokens:  mcpTokenSet(cmd.Description + " " + cmd.Editor + " " + keywords),
 		propTokens:  mcpTokenSet(propNames),
 		allTokens:   map[string]bool{},
-		fullText:    strings.ToLower(cmd.ID + " " + cmd.Label + " " + cmd.Description + " video " + cmd.Keywords + " " + propNames),
+		fullText:    strings.ToLower(cmd.ID + " " + cmd.Label + " " + cmd.Description + " " + cmd.Editor + " " + keywords + " " + propNames),
 	}
 	for _, set := range []map[string]bool{d.nameTokens, d.titleTokens, d.bodyTokens, d.propTokens} {
 		for tok := range set {
@@ -662,7 +552,7 @@ type mcpSearchCandidate struct {
 	matched     int
 	isCommand   bool
 	operation   mcpOperationDefinition
-	command     mcpVideoCommandInfo
+	command     mcpEditorCommandInfo
 	exactTarget bool
 }
 
@@ -747,9 +637,10 @@ func parseMCPSearchInput(args map[string]any) (mcpOperationSearchInput, *mcpErro
 	return input, nil
 }
 
-func (h *MCPHandler) buildMCPSearchCorpus(ctx context.Context, userID string, input mcpOperationSearchInput, allowedModes []mcpOperationMode) []mcpSearchableDoc {
+func buildMCPSearchCorpus(input mcpOperationSearchInput, allowedModes []mcpOperationMode) []mcpSearchableDoc {
 	catalog := mcpOperationCatalog()
-	corpus := make([]mcpSearchableDoc, 0, len(catalog)+len(mcpStaticVideoCommands))
+	videoCommands, imageCommands := mcpEmbeddedEditorCatalogs()
+	corpus := make([]mcpSearchableDoc, 0, len(catalog)+len(videoCommands)+len(imageCommands))
 	for idx, op := range catalog {
 		if !mcpOperationModeAllowed(op.Mode, allowedModes) {
 			continue
@@ -759,18 +650,53 @@ func (h *MCPHandler) buildMCPSearchCorpus(ctx context.Context, userID string, in
 		}
 		corpus = append(corpus, mcpBuildSearchableOp(idx, op))
 	}
-	if mcpOperationModeAllowed(mcpOperationExecute, allowedModes) && (input.Group == "" || input.Group == string(mcpGroupVideo)) {
-		live := h.fetchLiveVideoCommands(ctx, userID, input.WorkspaceID, input.SessionID)
-		commands := mergedVideoCommands(live)
-		baseOrder := len(catalog)
-		for idx, cmd := range commands {
-			corpus = append(corpus, mcpBuildSearchableCmd(baseOrder+idx, cmd))
+	if mcpOperationModeAllowed(mcpOperationExecute, allowedModes) {
+		order := len(catalog)
+		if input.Group == "" || input.Group == string(mcpGroupVideo) {
+			for _, cmd := range videoCommands {
+				corpus = append(corpus, mcpBuildSearchableCmd(order, cmd))
+				order++
+			}
+		}
+		if input.Group == "" || input.Group == string(mcpGroupImage) {
+			for _, cmd := range imageCommands {
+				corpus = append(corpus, mcpBuildSearchableCmd(order, cmd))
+				order++
+			}
 		}
 	}
 	return corpus
 }
 
-func rankMCPSearchCandidates(query string, queryTerms []string, corpus []mcpSearchableDoc) []mcpSearchCandidate {
+// activeSingleOpenEditorKind names the kind of editor the user has open, or
+// nothing when none or both kinds are open. It only orders search results.
+func (h *MCPHandler) activeSingleOpenEditorKind(ctx context.Context, userID string, input mcpOperationSearchInput) string {
+	if h == nil || h.db == nil || userID == "" {
+		return ""
+	}
+	sessions, err := editoragent.NewRelay(h.db).ListForUser(ctx, userID)
+	if err != nil {
+		return ""
+	}
+	open := map[string]bool{}
+	for _, session := range sessions {
+		wanted := (input.WorkspaceID == "" || session.WorkspaceID == input.WorkspaceID) &&
+			(input.SessionID == "" || session.ID == input.SessionID)
+		if wanted && h.ensureWorkspaceLevel(ctx, userID, session.WorkspaceID, workspaceaccess.LevelRead) == nil {
+			open[session.EditorKind] = true
+		}
+	}
+	switch {
+	case open["video"] && !open["image"]:
+		return "video"
+	case open["image"] && !open["video"]:
+		return "image"
+	default:
+		return ""
+	}
+}
+
+func rankMCPSearchCandidates(query string, queryTerms []string, corpus []mcpSearchableDoc, preferredEditor string) []mcpSearchCandidate {
 	docFreq := map[string]int{}
 	for _, doc := range corpus {
 		for tok := range doc.allTokens {
@@ -791,6 +717,13 @@ func rankMCPSearchCandidates(query string, queryTerms []string, corpus []mcpSear
 	for _, doc := range corpus {
 		score, matched, exact := mcpScoreSearchDoc(query, aliasTarget, queryTerms, doc, idf)
 		if score > 0 {
+			if preferredEditor != "" && doc.editorKind != "" {
+				if doc.editorKind == preferredEditor {
+					score *= 1.25
+				} else {
+					score *= 0.85
+				}
+			}
 			candidates = append(candidates, mcpSearchCandidate{
 				order:       doc.order,
 				score:       score,
@@ -877,8 +810,12 @@ func (h *MCPHandler) searchMCPOperations(ctx context.Context, userID string, arg
 		return mcpEmptySearchResult(fmt.Sprintf("No matching OpenPost operations found for %q. Available groups: %s.", input.Query, strings.Join(mcpValidToolGroupNames(), ", "))), nil
 	}
 
-	corpus := h.buildMCPSearchCorpus(ctx, userID, input, allowedModes)
-	candidates := rankMCPSearchCandidates(query, queryTerms, corpus)
+	corpus := buildMCPSearchCorpus(input, allowedModes)
+	preferredEditor := ""
+	if input.Group == "" {
+		preferredEditor = h.activeSingleOpenEditorKind(ctx, userID, input)
+	}
+	candidates := rankMCPSearchCandidates(query, queryTerms, corpus, preferredEditor)
 	return formatMCPSearchResponse(input.Query, queryTerms, candidates, input.Limit), nil
 }
 
@@ -1038,9 +975,12 @@ func mcpTrimSearchDocsToBudget(docs []map[string]any) {
 		docs[i]["schema_omitted"] = true
 	}
 	if len(docs) > 0 && sizeOf() > mcpSearchMaxBytes {
-		if schema, ok := docs[0]["inputSchema"].(map[string]any); ok {
-			docs[0]["inputSchema"] = mcpSummarizeOversizedSchema(schema)
-			docs[0]["schema_summarized"] = true
+		for _, key := range []string{"inputSchema", "argsSchema"} {
+			if schema, ok := docs[0][key].(map[string]any); ok {
+				docs[0][key] = mcpSummarizeOversizedSchema(schema)
+				docs[0]["schema_summarized"] = true
+				break
+			}
 		}
 	}
 }
@@ -1053,7 +993,7 @@ func mcpBuildBoundedSearchResults(candidates []mcpSearchCandidate) []map[string]
 		includeSchema := i < mcpSearchSchemaTopN
 		includeOutput := i == 0 && c.exactTarget
 		if c.isCommand {
-			docs = append(docs, mcpVideoCommandDoc(c.command, includeSchema))
+			docs = append(docs, mcpEditorCommandDoc(c.command, includeSchema))
 			continue
 		}
 		if includeSchema && !includeOutput {

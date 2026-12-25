@@ -398,7 +398,8 @@ const assembleCommand = defineEditorCommand({
 	label: m.video_editor_command_assemble,
 	scope: 'timeline',
 	description:
-		'Build a whole edit from an ordered list of segments in one step: clips cut from sources (in + seconds) or slates, each with an optional preview (the opening of the clip shown first in black and white with its own countdown), timer, text and transition, plus music that repeats until its range is full. Named segments become chapters. The reply lists every segment with its start, and clipSound says whether the recordings themselves are heard. All problems are reported together and nothing changes until the list is valid.',
+		'Build an edit from ordered clips (in/out or seconds) or slates, with optional previews, timers, text, transitions and music. mode defaults to new (empty sequence); use replace or append otherwise. Returns segment starts; use timeline.place for exact tracks.',
+	keywords: ['build', 'montage', 'rough cut', 'sequence', 'playlist', 'chapters'],
 	args: assembleArgs,
 	enabled: (_ctx, args) =>
 		args.mode === 'replace' ||
@@ -437,7 +438,8 @@ const listFolderCommand = defineEditorCommand({
 	label: m.video_editor_command_list_folder,
 	scope: 'global',
 	description:
-		'List the files and subfolders of the folder the user connected, including files not imported yet, with kind (video, audio, image, or other), size_mb, modified_at, and media_id when already imported. Set include_other_files true to include non-media files such as documents. Reports truncated when a limit cuts the list. Read only.',
+		'List files and subfolders in the connected local folder, including unimported media, with kind, size_mb, modified_at and media_id. path defaults to the root; set include_other_files true for non-media files. Read only; reports truncated when capped.',
+	keywords: ['directory', 'disk', 'browse', 'local', 'files', 'unimported'],
 	exclusive: true,
 	args: z.strictObject({
 		path: z.string().max(500).optional().describe('A subfolder; default the whole folder'),
@@ -485,7 +487,8 @@ const importFolderCommand = defineEditorCommand({
 	label: m.video_editor_import_media,
 	scope: 'global',
 	description:
-		'Add media files from the connected folder to the project by file path or folder path (all media in that folder). Files stay where they are and are not copied. Earlier imports are reused. Returns media_id per imported path and lists failed paths separately instead of failing the whole call.',
+		'Import media from the connected local folder by relative path or paths without copying files; earlier imports are reused. Pass path "" for the whole folder. Returns imported media_id list and failed paths separately; nothing is placed on the timeline.',
+	keywords: ['add', 'local', 'disk', 'files', 'folder', 'batch'],
 	exclusive: true,
 	args: importFolderArgs,
 	enabled: () => editorSession.project !== null || m.video_editor_command_reason_unavailable(),
@@ -537,7 +540,8 @@ const organizeFolderCommand = defineEditorCommand({
 	label: m.video_editor_command_organize_folder,
 	scope: 'global',
 	description:
-		'Move or rename 1 to 200 files inside the connected folder. Missing subfolders are created; a to ending in / keeps the file name. The whole list is checked before any file moves, and nothing is overwritten or deleted. Clips of every project in this folder keep working. Editor undo does not move files back: send the reverse moves. Refused: folders, hidden paths, the editor folders projects, media and content, a changed extension, a file used by a project outside this folder (used_by_other_projects), a file still being prepared (file_in_use) and any move during an export (export_running). If a move fails midway, the reply has completed false with moved, failed and remaining.',
+		'Move or rename 1 to 200 files inside the connected local folder; a target ending in / keeps the file name. Validates all moves first and never overwrites or deletes; project clips keep working, but editor undo does not move files back. Returns moved, failed and remaining.',
+	keywords: ['organise', 'rename', 'sort', 'files', 'disk', 'local'],
 	exclusive: true,
 	args: organizeFolderArgs,
 	run: async (_ctx, args) => {

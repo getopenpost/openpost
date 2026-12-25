@@ -2782,11 +2782,7 @@ export class OpenPostFabricAdapter {
 		buildKey: (transform: RasterTransformKeyInput) => string,
 		draw: (target: CanvasRenderingContext2D) => void
 	): void {
-		if (
-			this.disableRasterCache ||
-			!globalThis.document ||
-			typeof context.getTransform !== 'function'
-		) {
+		if (this.disableRasterCache || !globalThis.document || !context.getTransform) {
 			draw(context);
 			return;
 		}

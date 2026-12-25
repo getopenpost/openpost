@@ -4,14 +4,11 @@ import { registerLocalImageEditorMedia, releaseLocalImageEditorMedia } from './l
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 describe('ImageEditorMediaCache', () => {
-	const originalImage = globalThis.Image;
-	const originalFetch = globalThis.fetch;
 	const originalCreateObjectURL = URL.createObjectURL;
 	const originalRevokeObjectURL = URL.revokeObjectURL;
 
 	afterEach(() => {
-		globalThis.Image = originalImage;
-		globalThis.fetch = originalFetch;
+		vi.unstubAllGlobals();
 		URL.createObjectURL = originalCreateObjectURL;
 		URL.revokeObjectURL = originalRevokeObjectURL;
 		vi.restoreAllMocks();
@@ -42,8 +39,7 @@ describe('ImageEditorMediaCache', () => {
 				await Promise.resolve();
 			}
 		}
-		// SAFETY: test stub implementing the Image fields used by ImageEditorMediaCache.
-		globalThis.Image = FakeImage as unknown as typeof Image;
+		vi.stubGlobal('Image', FakeImage);
 		return () => decodeCount;
 	}
 
@@ -52,7 +48,7 @@ describe('ImageEditorMediaCache', () => {
 			'blob:local-1': { w: 512, h: 512 }
 		});
 		const fetchSpy = vi.fn();
-		globalThis.fetch = fetchSpy as unknown as typeof fetch;
+		vi.stubGlobal('fetch', fetchSpy);
 
 		const cache = new ImageEditorMediaCache(10_000_000, 16);
 		const [a, b, c] = await Promise.all([
@@ -94,10 +90,13 @@ describe('ImageEditorMediaCache', () => {
 			'blob:owned-2': { w: 1000, h: 1000 },
 			'blob:owned-3': { w: 1000, h: 1000 }
 		});
-		globalThis.fetch = vi.fn(async () => ({
-			ok: true,
-			blob: async () => new Blob(['img'])
-		})) as unknown as typeof fetch;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => ({
+				ok: true,
+				blob: async () => new Blob(['img'])
+			}))
+		);
 
 		// Budget holds 2 images (2M pixels).
 		const cache = new ImageEditorMediaCache(2_000_000, 10);
@@ -142,10 +141,13 @@ describe('ImageEditorMediaCache', () => {
 		expect(imageEditorMediaCache.stats().entries).toBe(0);
 		releaseLocalImageEditorMedia('local_media_test_reset');
 
-		globalThis.fetch = vi.fn(async () => ({
-			ok: false,
-			status: 403
-		})) as unknown as typeof fetch;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => ({
+				ok: false,
+				status: 403
+			}))
+		);
 		const isolated = new ImageEditorMediaCache(1_000_000, 8);
 		await expect(isolated.load('/media/secret?token=top_secret_token')).rejects.toThrow(
 			/Media image fetch failed/

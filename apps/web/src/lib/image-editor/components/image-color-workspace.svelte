@@ -58,6 +58,20 @@
 		// Start each chosen tool at its first control in both responsive panels.
 		if (editor.colorWorkspaceTool && toolScroller) toolScroller.scrollTop = 0;
 	});
+	function cancelActiveColorGesture(): void {
+		editor.cancelImageAdjustmentGesture();
+		editor.cancelPageColorGradeGesture();
+	}
+
+	let previousColorTool = editor.colorWorkspaceTool;
+	$effect(() => {
+		const currentTool = editor.colorWorkspaceTool;
+		if (currentTool !== previousColorTool) {
+			previousColorTool = currentTool;
+			if (editor.colorPreviewActive) cancelActiveColorGesture();
+		}
+	});
+
 	$effect(() => {
 		editor.colorScopesActive = editor.colorWorkspaceTool === 'scopes';
 		return () => {
@@ -200,8 +214,7 @@
 	});
 
 	onDestroy(() => {
-		editor.cancelImageAdjustmentGesture();
-		editor.cancelPageColorGradeGesture();
+		cancelActiveColorGesture();
 	});
 
 	function adjustmentValue(
@@ -303,6 +316,13 @@
 			comparingBefore && scope === 'layer' ? [...targetLayerIDs] : [];
 	}
 </script>
+
+<svelte:window onblur={cancelActiveColorGesture} />
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.hidden) cancelActiveColorGesture();
+	}}
+/>
 
 <EditorTabs
 	bind:value={editor.colorWorkspaceTool}

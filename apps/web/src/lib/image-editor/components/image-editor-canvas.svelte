@@ -640,8 +640,17 @@
 		adapter?.setReadOnly(!editor.canEdit);
 	});
 
+	let previousInteractionTool = editor.activeTool;
 	$effect(() => {
-		adapter?.setInteractionTool(editor.activeTool);
+		const nextTool = editor.activeTool;
+		if (nextTool !== previousInteractionTool) {
+			previousInteractionTool = nextTool;
+			if (editor.colorPreviewActive) {
+				editor.cancelImageAdjustmentGesture();
+				editor.cancelPageColorGradeGesture();
+			}
+		}
+		adapter?.setInteractionTool(nextTool);
 	});
 
 	$effect(() => {

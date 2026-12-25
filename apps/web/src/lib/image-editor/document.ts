@@ -179,18 +179,20 @@ export function imageEditorPageBackground(
 	}
 	if (background.type === 'gradient') {
 		const gradient = background.gradient;
+		let copiedGradient: ImageEditorGradientValue | undefined;
+		if (gradient) {
+			copiedGradient = {
+				type: gradient.type,
+				start: { x: gradient.start.x, y: gradient.start.y },
+				end: { x: gradient.end.x, y: gradient.end.y },
+				stops: gradient.stops.map((stop) => ({ offset: stop.offset, color: stop.color }))
+			};
+			if (gradient.reverse !== undefined) copiedGradient.reverse = gradient.reverse;
+		}
 		return {
 			type: 'gradient',
 			opacity: clamp(background.opacity, 0, 1),
-			gradient: gradient
-				? {
-						type: gradient.type,
-						start: { x: gradient.start.x, y: gradient.start.y },
-						end: { x: gradient.end.x, y: gradient.end.y },
-						stops: gradient.stops.map((stop) => ({ offset: stop.offset, color: stop.color })),
-						...(gradient.reverse !== undefined ? { reverse: gradient.reverse } : {})
-					}
-				: undefined
+			gradient: copiedGradient
 		};
 	}
 	const image = background.image;
@@ -556,7 +558,7 @@ export function validateImageEditorDocument(document: ImageEditorDocument): stri
 			}
 		}
 	}
-	const roughBytes = estimateImageEditorJsonBytes(document);
+	const roughBytes = estimateImageEditorDocumentBytes(document);
 	if (
 		roughBytes > IMAGE_EDITOR_LIMITS.maxDocumentBytes * 0.5 &&
 		new TextEncoder().encode(JSON.stringify(document)).byteLength >
@@ -567,31 +569,27 @@ export function validateImageEditorDocument(document: ImageEditorDocument): stri
 	return [...new Set(errors)];
 }
 
-export function estimateImageEditorJsonBytes(value: unknown, depth = 0): number {
-	if (depth > 32 || value === null || value === undefined) return 4;
-	if (typeof value === 'string') return value.length * 3 + 2;
-	if (typeof value === 'number') return 16;
-	if (typeof value === 'boolean') return 5;
-	if (ArrayBuffer.isView(value)) return value.byteLength;
-	if (Array.isArray(value)) {
-		let total = 2;
-		for (let i = 0; i < value.length; i++) {
-			total += estimateImageEditorJsonBytes(value[i], depth + 1) + 1;
+export function estimateImageEditorDocumentBytes(document: ImageEditorDocument): number {
+	let total = 256 + document.title.length * 3;
+	for (const page of document.pages) {
+		total += 256 + page.name.length * 3;
+		for (const layer of page.layers) {
+			total += 512 + layer.name.length * 3;
+			if (layer.text) {
+				total += layer.text.text.length * 3 + (layer.text.runs?.length ?? 0) * 96;
+			}
+			if (layer.paint) {
+				total += layer.paint.points.length * 48 + layer.paint.spans.length * 40;
+			}
+			if (layer.erase_mask) {
+				total += layer.erase_mask.spans.length * 40;
+				for (const stroke of layer.erase_mask.strokes) {
+					total += 32 + stroke.points.length * 36;
+				}
+			}
 		}
-		return total;
 	}
-	if (typeof value === 'object') {
-		let total = 2;
-		const record = value as Record<string, unknown>;
-		for (const key in record) {
-			if (!Object.prototype.hasOwnProperty.call(record, key)) continue;
-			const entry = record[key];
-			if (entry === undefined) continue;
-			total += key.length + 4 + estimateImageEditorJsonBytes(entry, depth + 1);
-		}
-		return total;
-	}
-	return 8;
+	return total;
 }
 
 export interface ImageEditorDocumentMigration {

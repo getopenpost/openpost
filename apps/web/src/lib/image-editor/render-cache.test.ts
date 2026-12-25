@@ -14,7 +14,7 @@ import {
 import { defaultImageAdjustments, defaultTransform } from './document';
 import type { ImageEditorGradientValue, ImageEditorLayer } from './types';
 
-function shapeLayer(overrides: Partial<ImageEditorLayer> = {}): ImageEditorLayer {
+function cardLayer(overrides: Partial<ImageEditorLayer> = {}): ImageEditorLayer {
 	return {
 		id: 'shape-1',
 		type: 'shape',
@@ -45,6 +45,7 @@ describe('ImageEditorRasterCache', () => {
 		let created = 0;
 		const make = (w: number, h: number) => () => {
 			created += 1;
+			// SAFETY: unit test stub supplying only the canvas width/height fields inspected by ImageEditorRasterCache.
 			return { width: w, height: h } as HTMLCanvasElement;
 		};
 		const a = cache.getOrCreate('a', make(10, 10)); // 100 px
@@ -309,7 +310,7 @@ describe('raster cache key invalidation', () => {
 
 describe('render-cache structural comparators', () => {
 	it('avoids decoration rebuilds for pure position, rotation, opacity, or drop-shadow edits', () => {
-		const base = shapeLayer();
+		const base = cardLayer();
 		expect(
 			layerDecorationNeedsRebuild(base, {
 				...base,
@@ -343,7 +344,7 @@ describe('render-cache structural comparators', () => {
 	});
 
 	it('compares layers and page backgrounds accurately without JSON.stringify', () => {
-		const base = shapeLayer();
+		const base = cardLayer();
 		expect(layersRenderEqual(base, { ...base })).toBe(true);
 		expect(layersRenderEqual(base, { ...base, name: 'Renamed' })).toBe(true);
 		expect(layersRenderEqual(base, { ...base, opacity: 0.8 })).toBe(false);

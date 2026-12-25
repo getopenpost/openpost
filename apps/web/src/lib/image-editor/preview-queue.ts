@@ -20,7 +20,12 @@ export function cachedImageEditorPreview(
 	return pagePreviewCache.get(page)?.get(pagePreviewDimensionKey(document, page));
 }
 
-export function imageEditorPreviewCacheStats(): { hits: number; misses: number } {
+export interface ImageEditorPreviewCacheStats {
+	hits: number;
+	misses: number;
+}
+
+export function imageEditorPreviewCacheStats(): ImageEditorPreviewCacheStats {
 	return { hits: previewCacheHits, misses: previewCacheMisses };
 }
 

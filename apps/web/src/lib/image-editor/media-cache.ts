@@ -157,7 +157,7 @@ async function decodeImageURL(src: string): Promise<HTMLImageElement> {
 		image.onerror = () => reject(new Error('Image decode failed.'));
 	});
 	image.src = src;
-	if (typeof image.decode === 'function') {
+	if ('decode' in image) {
 		try {
 			await image.decode();
 			return image;

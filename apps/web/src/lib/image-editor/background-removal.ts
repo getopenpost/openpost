@@ -1,3 +1,5 @@
+import * as m from '#lib/paraglide/messages.js';
+
 export interface BackgroundRemovalProgress {
 	stage: string;
 	progress: number;
@@ -11,10 +13,25 @@ export interface BackgroundRemovalOptions {
 	optimizeLarge?: boolean;
 }
 
+type BackgroundRemovalErrorCode = 'preparation_failed' | 'prepare_failed';
+
 type BackgroundRemovalWorkerResponse =
 	| { type: 'progress'; key: string; progress: number }
 	| { type: 'complete'; result: Blob }
-	| { type: 'error'; message: string };
+	| { type: 'error'; message: string; code?: BackgroundRemovalErrorCode };
+
+function formatBackgroundRemovalWorkerError(
+	message: string,
+	code?: BackgroundRemovalErrorCode
+): string {
+	if (code === 'preparation_failed') {
+		return m.image_editor_background_preparation_failed();
+	}
+	if (code === 'prepare_failed') {
+		return m.image_editor_background_prepare_failed();
+	}
+	return message;
+}
 
 function resolveBackgroundRemovalPublicPath(publicPath: string, currentLocation: string): string {
 	return new URL(publicPath.endsWith('/') ? publicPath : `${publicPath}/`, currentLocation).href;
@@ -76,7 +93,7 @@ export class ImageEditorBackgroundRemoval {
 					resolve(message.result);
 				}
 				if (message.type === 'error') {
-					reject(new Error(message.message));
+					reject(new Error(formatBackgroundRemovalWorkerError(message.message, message.code)));
 				}
 			};
 			worker.onerror = (event) => {

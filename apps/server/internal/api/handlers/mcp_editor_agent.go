@@ -38,6 +38,11 @@ func editorAgentSchema(fields map[string]any, required ...string) map[string]any
 	for key, value := range fields {
 		properties[key] = value
 	}
+	if _, hasSession := properties["session_id"]; hasSession {
+		if _, hasProject := properties["project_id"]; !hasProject {
+			properties["project_id"] = map[string]any{"type": "string", "minLength": 1}
+		}
+	}
 	for _, field := range editorAgentTargetFields {
 		// A required target is a choice the caller must make, such as the project to open.
 		if schema, ok := properties[field]; ok && !slices.Contains(required, field) {
@@ -65,9 +70,11 @@ func mcpEditorSessionsTool() mcpOperationDefinition {
 }
 
 func mcpEditorContextTool() mcpOperationDefinition {
+	fields := editorAgentSessionField()
+	fields["editor_kind"] = map[string]any{"type": "string", "enum": []string{"video", "image"}, "description": "Optional when both a Video and Image Editor are open."}
 	return editorAgentTool("editor_context", "Editor context",
 		"Read the connected project's authored revision, active sequence or page, selected IDs, playhead and save state without moving the view.",
-		mcpOperationQuery, editorAgentSessionField())
+		mcpOperationQuery, fields)
 }
 
 func mcpTimelineInspectTool() mcpOperationDefinition {
@@ -462,7 +469,7 @@ func mcpVideoEditTool() mcpOperationDefinition {
 	fields := editorAgentEditFields(nil, 50)
 	fields["actions"].(map[string]any)["items"] = videoAgentBatchAction()
 	return editorAgentTool("video_edit", "Edit video in the open browser",
-		"Apply up to 50 edits to the open Video Editor atomically, as one history entry. Each action runs an editor command, {kind: \"captions.style\", args: {...}} (list commands and their argument schemas with editor_reference kind command), or an original action kind with target_id and value (kind action). Commands also list, sort and import files in the video folder the user connected (editor_reference query \"folder\"). Later actions use earlier results through \"$1.id\", \"$2.itemIds[0]\" or a ref name. Name items by their exact stable IDs; commands never fall back to the user's selection. expected_revision is optional and rejects the batch when someone edited since you looked. The receipt lists the result of every action and every changed id.",
+		"Apply up to 50 atomic edits to the open Video Editor as one undoable step. Each action is a command {kind, args} (find commands with search_operations or editor_reference kind=command) or an original action {kind, target_id, value}. Reference earlier results with \"$1.id\" or ref. Pass stable IDs. Async and sequence-switching commands (captions.enable, speech.transcribe, speech.removeFillers, speech.shortenPauses, speech.removeRepeats, color.lut, media.importWorkspace, media.*Folder, sequence.create/switch/open) must be alone in their batch because they run asynchronously or switch sequences; send follow-up commands (such as captions.style after captions.enable) in a second call.",
 		mcpOperationExecute, fields, "actions")
 }
 
@@ -516,6 +523,11 @@ func (h *MCPHandler) checkEditorAgentAccess(ctx context.Context, userID, workspa
 }
 
 func (h *MCPHandler) callEditorAgentTool(ctx context.Context, userID, operation string, args map[string]any) (any, *mcpError) {
+	resolvedOp, resolvedArgs, rpcErr := resolveJoinedEditorOperation(operation, args)
+	if rpcErr != nil {
+		return nil, rpcErr
+	}
+	operation, args = resolvedOp, resolvedArgs
 	relay := editoragent.NewRelay(h.db)
 	if rpcErr := h.fillEditorAgentTarget(ctx, relay, userID, operation, args); rpcErr != nil {
 		return nil, rpcErr
@@ -527,38 +539,17 @@ func (h *MCPHandler) callEditorAgentTool(ctx context.Context, userID, operation 
 	if editorPersonalizationOperation(operation) {
 		return h.callEditorPersonalization(ctx, workspaceID, userID, operation, args)
 	}
+	return h.dispatchEditorAgentOperation(ctx, relay, workspaceID, userID, operation, args)
+}
+
+func (h *MCPHandler) dispatchEditorAgentOperation(ctx context.Context, relay *editoragent.Relay, workspaceID, userID, operation string, args map[string]any) (any, *mcpError) {
 	switch operation {
 	case "editor_reference":
 		return h.editorAgentReference(ctx, relay, workspaceID, userID, args)
 	case "editor_sessions":
-		sessions, err := relay.List(ctx, workspaceID)
-		if err != nil {
-			return nil, &mcpError{Code: -32603, Message: "could not list editor sessions"}
-		}
-		mine := make([]editoragent.Session, 0, len(sessions))
-		for _, session := range sessions {
-			if session.UserID == userID {
-				mine = append(mine, session)
-			}
-		}
-		return editorAgentToolResult(map[string]any{
-			"sessions": mine,
-			"note":     "A session is listed while its browser tab is open and polling. Use project_open to switch the tab to another project.",
-		}), nil
+		return listEditorAgentSessions(ctx, relay, workspaceID, userID)
 	case "editor_work_status", "editor_work_cancel":
-		requestID, _ := args["request_id"].(string)
-		var request *editoragent.Request
-		var err error
-		if operation == "editor_work_cancel" {
-			request, err = relay.Cancel(ctx, requestID, workspaceID, userID)
-		} else {
-			// Waiting here saves the agent a round of polling.
-			request, err = relay.Wait(ctx, requestID, workspaceID, userID, 12*time.Second)
-		}
-		if err != nil {
-			return nil, editorAgentMCPError(err)
-		}
-		return editorAgentRequestResult(request), nil
+		return handleEditorWorkRequest(ctx, relay, workspaceID, userID, operation, args)
 	case "export_status":
 		seconds, _ := args["wait_seconds"].(float64)
 		delete(args, "wait_seconds")
@@ -566,7 +557,45 @@ func (h *MCPHandler) callEditorAgentTool(ctx context.Context, userID, operation 
 	case "audio_analyze", "media_parts":
 		return waitForEditorJob(ctx, relay, workspaceID, userID, operation, args, editorAnalysisWait)
 	}
+	if operation == "editor_context" {
+		delete(args, "editor_kind")
+	}
 	return callConnectedEditorTool(ctx, relay, workspaceID, userID, operation, args)
+}
+
+func listEditorAgentSessions(ctx context.Context, relay *editoragent.Relay, workspaceID, userID string) (any, *mcpError) {
+	sessions, err := relay.List(ctx, workspaceID)
+	if err != nil {
+		return nil, &mcpError{Code: -32603, Message: "could not list editor sessions"}
+	}
+	mine := make([]editoragent.Session, 0, len(sessions))
+	for _, session := range sessions {
+		if session.UserID == userID {
+			mine = append(mine, session)
+		}
+	}
+	return editorAgentToolResult(map[string]any{
+		"sessions": mine,
+		"note":     "A session is listed while its browser tab is open and polling. Use project_open to switch the tab to another project.",
+	}), nil
+}
+
+func handleEditorWorkRequest(ctx context.Context, relay *editoragent.Relay, workspaceID, userID, operation string, args map[string]any) (any, *mcpError) {
+	requestID, _ := args["request_id"].(string)
+	var (
+		request *editoragent.Request
+		err     error
+	)
+	if operation == "editor_work_cancel" {
+		request, err = relay.Cancel(ctx, requestID, workspaceID, userID)
+	} else {
+		// Waiting here saves the agent a round of polling.
+		request, err = relay.Wait(ctx, requestID, workspaceID, userID, 12*time.Second)
+	}
+	if err != nil {
+		return nil, editorAgentMCPError(err)
+	}
+	return editorAgentRequestResult(request), nil
 }
 
 // waitForEditorJob repeats a call while the browser's job behind it runs, for at most the given time.
@@ -626,7 +655,7 @@ func editorAgentKindCompatible(operation, kind string) bool {
 	}
 }
 
-func callConnectedEditorTool(ctx context.Context, relay *editoragent.Relay, workspaceID, userID, operation string, args map[string]any) (map[string]any, *mcpError) {
+func validateConnectedEditorSession(ctx context.Context, relay *editoragent.Relay, workspaceID, userID, operation string, args map[string]any) (*editoragent.Session, *mcpError) {
 	sessionID, _ := args["session_id"].(string)
 	session, err := relay.ActiveSession(ctx, sessionID, workspaceID)
 	if err != nil || session.UserID != userID {
@@ -635,11 +664,17 @@ func callConnectedEditorTool(ctx context.Context, relay *editoragent.Relay, work
 	if !editorAgentKindCompatible(operation, session.EditorKind) {
 		return nil, &mcpError{Code: -32602, Message: "editor kind does not match the operation"}
 	}
-	if editorAgentProjectOperation(operation) {
-		projectID, _ := args["project_id"].(string)
-		if projectID != session.ProjectID {
-			return nil, &mcpError{Code: -32602, Message: "project_id does not match the connected editor"}
-		}
+	projectID, _ := args["project_id"].(string)
+	if !editorAgentNamesOtherProject(operation) && (editorAgentProjectOperation(operation) || projectID != "") && projectID != session.ProjectID {
+		return nil, &mcpError{Code: -32602, Message: "project_id does not match the connected editor"}
+	}
+	return session, nil
+}
+
+func callConnectedEditorTool(ctx context.Context, relay *editoragent.Relay, workspaceID, userID, operation string, args map[string]any) (map[string]any, *mcpError) {
+	session, rpcErr := validateConnectedEditorSession(ctx, relay, workspaceID, userID, operation, args)
+	if rpcErr != nil {
+		return nil, rpcErr
 	}
 	requestKey, _ := args["request_id"].(string)
 	if requestKey == "" {
@@ -654,18 +689,22 @@ func callConnectedEditorTool(ctx context.Context, relay *editoragent.Relay, work
 		return nil, editorAgentMCPError(err)
 	}
 	if request.Status == "queued" || request.Status == "leased" || request.Status == "cancel_requested" {
-		requestID := request.ID
-		request, err = relay.Wait(ctx, requestID, workspaceID, userID, 12*time.Second)
+		request, err = waitOrCancelEditorRequest(ctx, relay, request.ID, workspaceID, userID)
 		if err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				cancelCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-				_, _ = relay.Cancel(cancelCtx, requestID, workspaceID, userID)
-				cancel()
-			}
 			return nil, editorAgentMCPError(err)
 		}
 	}
 	return editorAgentRequestResult(request), nil
+}
+
+func waitOrCancelEditorRequest(ctx context.Context, relay *editoragent.Relay, requestID, workspaceID, userID string) (*editoragent.Request, error) {
+	request, err := relay.Wait(ctx, requestID, workspaceID, userID, 12*time.Second)
+	if err != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+		cancelCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_, _ = relay.Cancel(cancelCtx, requestID, workspaceID, userID)
+		cancel()
+	}
+	return request, err
 }
 
 // editorAgentReply is what an MCP client reads of a relay request. The caller

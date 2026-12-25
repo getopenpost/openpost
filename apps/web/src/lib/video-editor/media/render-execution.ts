@@ -73,7 +73,9 @@ const MIN_CORES_FOR_TWO_SOUND_WORKERS = 8;
 const defaultDependencies: RenderExecutionDependencies = {
 	workerAvailable: () => typeof Worker !== 'undefined',
 	createWorker: () =>
-		new Worker(new URL('./render-export.worker.ts', import.meta.url), { type: 'module' }),
+		new Worker(new URL('./render-export.worker.ts', import.meta.url), {
+			type: 'module'
+		}),
 	workspaceRoot: exportStorageRoot,
 	media: () => mediaPool.mediaList,
 	renderImageSequenceMain: async (project, options) => {
@@ -219,7 +221,11 @@ function oneWorkerAudioEncoder(
 				if (response.type !== 'audio-part')
 					throw new Error(`WORKER_RUNTIME_ERROR:unexpected ${response.type}`);
 				arrival = Promise.withResolvers();
-				worker.postMessage({ type: 'batch-ack', requestId, batchId: response.batchId });
+				worker.postMessage({
+					type: 'batch-ack',
+					requestId,
+					batchId: response.batchId
+				});
 				yield response.part;
 				throwIfAborted(signal, 'Render cancelled');
 			}
@@ -288,13 +294,15 @@ function workerSegmentEncoder(
 	const openWorker = segmentWorkerOpener(workspaceRoot, dependencies);
 	return async function* (job) {
 		const splices = job.pieces?.some((piece) => piece.splice) ?? false;
-		const { codec, width, height, bitrate } = job.settings;
-		const hardware = await canEncodeVideo(codec, {
-			width,
-			height,
-			bitrate,
-			hardwareAcceleration: 'prefer-hardware'
-		}).catch(() => false);
+		const { codec, width, height, bitrate, hardwareEncode } = job.settings;
+		const hardware =
+			hardwareEncode ??
+			(await canEncodeVideo(codec, {
+				width,
+				height,
+				bitrate,
+				hardwareAcceleration: 'prefer-hardware'
+			}).catch(() => false));
 		const media = job.media ?? dependencies.media();
 		const videos = media.filter((entry) => entry.mimeType.startsWith('video/'));
 		const limits = segmentWorkerLimits(navigator.hardwareConcurrency, deviceMemory, splices, {
@@ -531,7 +539,10 @@ async function renderImageSequenceInWorker(
 			if (settled || finalizing) return;
 			finalizing = true;
 			ignoreCleanupError(() =>
-				worker.postMessage({ type: 'cancel', requestId } satisfies RenderExportWorkerRequest)
+				worker.postMessage({
+					type: 'cancel',
+					requestId
+				} satisfies RenderExportWorkerRequest)
 			);
 			void cleanupOwnedOutput().finally(() => {
 				if (settled) return;
@@ -704,7 +715,11 @@ export async function renderImageSequenceExport(
 				signal: job.signal,
 				onProgress: job.onProgress
 			});
-			return { result: dirResult, renderPath: 'main-thread', fallbackReason: reason };
+			return {
+				result: dirResult,
+				renderPath: 'main-thread',
+				fallbackReason: reason
+			};
 		}
 		const result = await dependencies.renderImageSequenceMain(job.project, {
 			...job.options,

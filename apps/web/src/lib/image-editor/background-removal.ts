@@ -1,3 +1,5 @@
+import * as m from '#lib/paraglide/messages.js';
+
 export interface BackgroundRemovalProgress {
 	stage: string;
 	progress: number;
@@ -6,12 +8,30 @@ export interface BackgroundRemovalProgress {
 export const BACKGROUND_REMOVAL_MAX_INPUT_BYTES = 25 * 1024 * 1024;
 export const BACKGROUND_REMOVAL_MAX_OUTPUT_PIXELS = 40_000_000;
 export const BACKGROUND_REMOVAL_MAX_OUTPUT_DIMENSION = 8192;
-const BACKGROUND_REMOVAL_PROCESSING_MAX_DIMENSION = 4096;
+
+export interface BackgroundRemovalOptions {
+	optimizeLarge?: boolean;
+}
+
+type BackgroundRemovalErrorCode = 'preparation_failed' | 'prepare_failed';
 
 type BackgroundRemovalWorkerResponse =
 	| { type: 'progress'; key: string; progress: number }
 	| { type: 'complete'; result: Blob }
-	| { type: 'error'; message: string };
+	| { type: 'error'; message: string; code?: BackgroundRemovalErrorCode };
+
+function formatBackgroundRemovalWorkerError(
+	message: string,
+	code?: BackgroundRemovalErrorCode
+): string {
+	if (code === 'preparation_failed') {
+		return m.image_editor_background_preparation_failed();
+	}
+	if (code === 'prepare_failed') {
+		return m.image_editor_background_prepare_failed();
+	}
+	return message;
+}
 
 function resolveBackgroundRemovalPublicPath(publicPath: string, currentLocation: string): string {
 	return new URL(publicPath.endsWith('/') ? publicPath : `${publicPath}/`, currentLocation).href;
@@ -26,32 +46,26 @@ export class ImageEditorBackgroundRemoval {
 	async remove(
 		image: Blob,
 		publicPath = '/image-editor-models/',
-		onProgress?: (progress: BackgroundRemovalProgress) => void
+		onProgress?: (progress: BackgroundRemovalProgress) => void,
+		options?: BackgroundRemovalOptions
 	): Promise<Blob> {
 		if (this.pending) {
 			throw new Error('Background removal is already running.');
+		}
+		if (image.size > BACKGROUND_REMOVAL_MAX_INPUT_BYTES) {
+			throw new Error('Choose an image smaller than 25 MB.');
 		}
 		this.pending = true;
 		const abortController = new AbortController();
 		this.abortController = abortController;
 		try {
-			const prepared = await prepareBackgroundRemovalInput(
+			return await this.runWorker(
 				image,
-				onProgress,
-				abortController.signal
-			);
-			const processed = await this.runWorker(
-				prepared.processingImage,
 				publicPath,
 				onProgress,
-				abortController.signal
+				abortController.signal,
+				Boolean(options?.optimizeLarge)
 			);
-			abortController.signal.throwIfAborted();
-			if (!prepared.wasResized) return processed;
-			onProgress?.({ stage: 'Restoring original resolution', progress: 0 });
-			const result = await restoreOriginalResolution(image, processed, abortController.signal);
-			onProgress?.({ stage: 'Restoring original resolution', progress: 1 });
-			return result;
 		} finally {
 			if (this.abortController === abortController) this.abortController = null;
 			this.pending = false;
@@ -63,7 +77,8 @@ export class ImageEditorBackgroundRemoval {
 		image: Blob,
 		publicPath: string,
 		onProgress: ((progress: BackgroundRemovalProgress) => void) | undefined,
-		signal: AbortSignal
+		signal: AbortSignal,
+		optimizeLarge: boolean
 	): Promise<Blob> {
 		const worker = this.ensureWorker();
 		const resolvedPublicPath = resolveBackgroundRemovalPublicPath(publicPath, window.location.href);
@@ -78,7 +93,7 @@ export class ImageEditorBackgroundRemoval {
 					resolve(message.result);
 				}
 				if (message.type === 'error') {
-					reject(new Error(message.message));
+					reject(new Error(formatBackgroundRemovalWorkerError(message.message, message.code)));
 				}
 			};
 			worker.onerror = (event) => {
@@ -95,7 +110,8 @@ export class ImageEditorBackgroundRemoval {
 				type: 'remove',
 				image,
 				publicPath: resolvedPublicPath,
-				preferGPU: 'gpu' in navigator
+				preferGPU: 'gpu' in navigator,
+				optimizeLarge
 			});
 		});
 	}
@@ -119,104 +135,5 @@ export class ImageEditorBackgroundRemoval {
 
 	dispose(): void {
 		this.cancel();
-	}
-}
-
-interface PreparedBackgroundRemovalInput {
-	processingImage: Blob;
-	wasResized: boolean;
-}
-
-async function prepareBackgroundRemovalInput(
-	image: Blob,
-	onProgress?: (progress: BackgroundRemovalProgress) => void,
-	signal?: AbortSignal
-): Promise<PreparedBackgroundRemovalInput> {
-	if (image.size > BACKGROUND_REMOVAL_MAX_INPUT_BYTES) {
-		throw new Error('Choose an image smaller than 25 MB.');
-	}
-	signal?.throwIfAborted();
-	const bitmap = await createImageBitmap(image);
-	if (signal?.aborted) {
-		bitmap.close();
-		signal.throwIfAborted();
-	}
-	const pixels = bitmap.width * bitmap.height;
-	if (
-		pixels > BACKGROUND_REMOVAL_MAX_OUTPUT_PIXELS ||
-		bitmap.width > BACKGROUND_REMOVAL_MAX_OUTPUT_DIMENSION ||
-		bitmap.height > BACKGROUND_REMOVAL_MAX_OUTPUT_DIMENSION
-	) {
-		bitmap.close();
-		throw new Error('Choose an image no larger than 40 megapixels or 8192 pixels on one side.');
-	}
-	if (
-		bitmap.width <= BACKGROUND_REMOVAL_PROCESSING_MAX_DIMENSION &&
-		bitmap.height <= BACKGROUND_REMOVAL_PROCESSING_MAX_DIMENSION
-	) {
-		bitmap.close();
-		return { processingImage: image, wasResized: false };
-	}
-	onProgress?.({ stage: 'Preparing an optimized processing copy', progress: 0 });
-	const scale = Math.min(
-		BACKGROUND_REMOVAL_PROCESSING_MAX_DIMENSION / bitmap.width,
-		BACKGROUND_REMOVAL_PROCESSING_MAX_DIMENSION / bitmap.height
-	);
-	const canvas = new OffscreenCanvas(
-		Math.max(1, Math.round(bitmap.width * scale)),
-		Math.max(1, Math.round(bitmap.height * scale))
-	);
-	const context = canvas.getContext('2d');
-	if (!context) {
-		bitmap.close();
-		throw new Error('This browser cannot prepare the image for background removal.');
-	}
-	context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-	bitmap.close();
-	signal?.throwIfAborted();
-	onProgress?.({ stage: 'Preparing an optimized processing copy', progress: 1 });
-	const processingImage = await canvas.convertToBlob({ type: 'image/png' });
-	signal?.throwIfAborted();
-	return {
-		processingImage,
-		wasResized: true
-	};
-}
-
-async function restoreOriginalResolution(
-	original: Blob,
-	processed: Blob,
-	signal?: AbortSignal
-): Promise<Blob> {
-	signal?.throwIfAborted();
-	const [originalResult, processedResult] = await Promise.allSettled([
-		createImageBitmap(original),
-		createImageBitmap(processed)
-	]);
-	if (originalResult.status === 'rejected') {
-		if (processedResult.status === 'fulfilled') processedResult.value.close();
-		throw originalResult.reason;
-	}
-	if (processedResult.status === 'rejected') {
-		originalResult.value.close();
-		throw processedResult.reason;
-	}
-	const originalBitmap = originalResult.value;
-	const processedBitmap = processedResult.value;
-	try {
-		signal?.throwIfAborted();
-		const canvas = new OffscreenCanvas(originalBitmap.width, originalBitmap.height);
-		const context = canvas.getContext('2d');
-		if (!context) throw new Error('This browser cannot restore the original image resolution.');
-		context.drawImage(originalBitmap, 0, 0);
-		context.globalCompositeOperation = 'destination-in';
-		context.imageSmoothingEnabled = true;
-		context.imageSmoothingQuality = 'high';
-		context.drawImage(processedBitmap, 0, 0, canvas.width, canvas.height);
-		signal?.throwIfAborted();
-		return await canvas.convertToBlob({ type: 'image/png' });
-	} finally {
-		originalBitmap.close();
-		processedBitmap.close();
 	}
 }

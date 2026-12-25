@@ -21,8 +21,8 @@ import { editorCommands } from './registry';
 import { commandFailure, defineEditorCommand, type EditorCommandContext } from './types';
 
 const range = z.object({
-	start: z.number().nonnegative(),
-	end: z.number().positive()
+	start: z.number().nonnegative().describe('Range start in source seconds'),
+	end: z.number().positive().describe('Range end in source seconds')
 });
 
 function sourceAvailable(): true | string {
@@ -49,7 +49,8 @@ const keepRangeCommand = defineEditorCommand({
 	label: m.video_editor_quick_trim_add_keep,
 	scope: 'timeline',
 	description:
-		'Keep a range of the source (seconds). The first kept range replaces the whole file; later ones are added in source order.',
+		'Keep a source range in Quick trim (start and end in source seconds). The first kept range replaces the whole file; later ranges merge in source order and ripple the output.',
+	keywords: ['cut', 'keep', 'trim', 'selection', 'range', 'clip'],
 	args: range,
 	enabled: sourceAvailable,
 	run: async (ctx, args) => {
@@ -78,7 +79,9 @@ const removeRangeCommand = defineEditorCommand({
 	id: 'quickTrim.removeRange',
 	label: m.video_editor_quick_trim_add_remove,
 	scope: 'timeline',
-	description: 'Remove a range of the source (seconds) from the kept ranges.',
+	description:
+		'Remove a source range (start and end in source seconds) from Quick trim kept ranges and close the gap. Fails if nothing would remain.',
+	keywords: ['cut', 'delete', 'trim', 'ripple', 'remove', 'range'],
 	args: range,
 	enabled: sourceAvailable,
 	run: async (ctx, args) => {

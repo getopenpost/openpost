@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { replaceEqualDeep } from '@tanstack/svelte-query';
 	import { afterNavigate, goto } from '$app/navigation';
@@ -18,11 +18,8 @@
 	import {
 		prepareRasterOperation,
 		rasterPlanIsCurrent,
-		rasterRenderDocument,
 		type ImageEditorRasterOperation
 	} from '../raster-operations';
-	import { renderImageEditorPage } from '../static-renderer';
-	import { cropRasterResult } from '../raster-result';
 	import EditorMenubar from '#lib/components/editor-menubar.svelte';
 	import EditorTitleMenu from '#lib/components/editor-title-menu.svelte';
 	import EditorHeader from '#lib/components/editor-header.svelte';
@@ -51,7 +48,9 @@
 	import ToolFamilyButton from './tool-family-button.svelte';
 	import { provideImageEditor, ImageEditorController } from '../editor.svelte';
 	import { connectEditorAgent } from '#lib/editor-agent/browser-relay.ts';
-	import { handleImageAgentRequest } from '#lib/editor-agent/image-executor.ts';
+	import type { ImageActionServices } from '../actions/types';
+	import { cutOutImageSubject, ImageEditorCutoutTooLargeError } from '../cutout';
+	import { bakeImageEditorLayers } from '../raster-bake';
 	import { createImageEditorDesign, saveImageEditorDesign } from '../api';
 	import { queryImageEditorDesign, refreshImageEditorDesign } from '#lib/query/image-editor.ts';
 	import {
@@ -187,25 +186,45 @@
 		})
 	);
 
+	const backgroundRemoval = new ImageEditorBackgroundRemoval();
+	const actionServices: ImageActionServices = {
+		saveNow: async () => editor.saveState === 'saved' || (await saveNow(undefined, 'close')),
+		openDesign: (id) => void goto(resolveAppPath(`/image-editor/${id}`)),
+		backgroundRemoval,
+		get backgroundModelBaseURL() {
+			return backgroundModelBaseURL;
+		},
+		actorID: () => $auth.user?.id ?? '',
+		get guestMode() {
+			return guestMode;
+		}
+	};
 	let agentConnectionStatus = $state<'connected' | 'disconnected' | 'working'>('disconnected');
 	let agentSessionID = $state<string | null>(null);
 	$effect(() => {
 		const workspaceID = editor.workspaceID;
 		const projectID = editor.id;
 		if (guestMode || !editor.canEdit || !workspaceID || !projectID) return;
-		return connectEditorAgent({
-			workspaceID,
-			projectID,
-			kind: 'image',
-			handle: (request) => handleImageAgentRequest(editor, request),
-			onStatus: (status) => (agentConnectionStatus = status),
-			onSession: (session) => (agentSessionID = session)
-		});
+		// Registering reads the title; tracking it would reconnect on every edit and drop the request that made it.
+		return untrack(() =>
+			connectEditorAgent({
+				workspaceID,
+				projectID,
+				kind: 'image',
+				// The commands and their schemas load with the first request; most people never send one.
+				handle: async (request) => {
+					const { handleImageAgentRequest } = await import('#lib/editor-agent/image-executor.ts');
+					return handleImageAgentRequest(editor, request, actionServices);
+				},
+				state: async () => ({ projectName: editor.document?.title ?? '' }),
+				onStatus: (status) => (agentConnectionStatus = status),
+				onSession: (session) => (agentSessionID = session)
+			})
+		);
 	});
 	$effect(() => {
 		editor.setBrandKit(initialBrandKit);
 	});
-	const backgroundRemoval = new ImageEditorBackgroundRemoval();
 	const editorTabID = crypto.randomUUID();
 	const DESKTOP_TOOL_RAIL_WIDTH = 56;
 	const MINIMUM_CANVAS_WIDTH = 320;
@@ -2279,38 +2298,26 @@
 		);
 		if (!plan) return;
 		const designID = editor.id;
-		const workspaceID = editor.workspaceID;
 		const abort = new AbortController();
 		rasterAbort = abort;
 		rasterBusy = true;
 		rasterError = '';
 		try {
-			const snapshot = rasterRenderDocument(plan);
-			const rendered = await renderImageEditorPage(snapshot, snapshot.pages[0], 0, abort.signal);
-			const raster = await cropRasterResult(plan, rendered.blob, abort.signal);
+			const { mediaID, bounds } = await bakeImageEditorLayers(
+				plan,
+				{
+					workspaceID: editor.workspaceID,
+					designID,
+					guestMode,
+					isCurrent: () =>
+						editorViewActive && editor.id === designID && rasterPlanIsCurrent(plan, editor.document)
+				},
+				abort.signal
+			);
 			if (
 				!editorViewActive ||
 				editor.id !== designID ||
-				!rasterPlanIsCurrent(plan, editor.document)
-			)
-				throw new Error(m.image_editor_raster_stale());
-			const file = new File([raster.blob], rendered.filename, { type: 'image/png' });
-			const media = guestMode
-				? await storeGuestImageEditorMedia(designID, file)
-				: await uploadMediaFile({
-						workspaceId: workspaceID,
-						file,
-						source: 'image_editor_edit',
-						designDocumentId: designID,
-						designPageId: plan.pageID,
-						retentionClass: 'library',
-						signal: abort.signal
-					});
-			abort.signal.throwIfAborted();
-			if (
-				!editorViewActive ||
-				editor.id !== designID ||
-				!editor.commitRasterOperation(plan, media.id, commandLabel(kind), raster.bounds)
+				!editor.commitRasterOperation(plan, mediaID, commandLabel(kind), bounds)
 			)
 				throw new Error(m.image_editor_raster_stale());
 			editor.refreshMediaLibrary();
@@ -2342,53 +2349,34 @@
 		backgroundError = '';
 		backgroundProgress = m.image_editor_background_loading();
 		try {
-			const response = await fetch(getAuthenticatedMediaURL(`/media/${layer.image.media_id}`), {
-				credentials: 'include'
+			const mediaID = await cutOutImageSubject({
+				mediaID: layer.image.media_id,
+				name: layer.name,
+				workspaceID: editor.workspaceID,
+				designID: editor.id,
+				designPageID: editor.activePageID,
+				sourceWidth: layer.image.intrinsic_pending ? 0 : layer.image.source_width,
+				sourceHeight: layer.image.intrinsic_pending ? 0 : layer.image.source_height,
+				guestMode,
+				removal: backgroundRemoval,
+				modelBaseURL: backgroundModelBaseURL,
+				shrinkLarge: optimizeLarge,
+				onStage: (stage) =>
+					(backgroundProgress =
+						stage === 'optimizing'
+							? m.image_editor_background_optimizing()
+							: m.image_editor_background_saving()),
+				onProgress: (progress) =>
+					// Only the model download reports real progress; the inference itself does not.
+					(backgroundProgress = progress.stage.startsWith('fetch:')
+						? `${m.video_editor_transcribe_downloading()} ${Math.round(progress.progress * 100)}%`
+						: m.image_editor_background_removing())
 			});
-			if (!response.ok) throw new Error(m.image_editor_background_source_failed());
-			let source = await response.blob();
-			const sourceBitmap = await createImageBitmap(source);
-			const sourcePixels = sourceBitmap.width * sourceBitmap.height;
-			const sourceMaxDimension = Math.max(sourceBitmap.width, sourceBitmap.height);
-			sourceBitmap.close();
-			if (
-				!optimizeLarge &&
-				(source.size > 15 * 1024 * 1024 || sourcePixels > 16_000_000 || sourceMaxDimension > 4096)
-			) {
-				backgroundKeepOriginal = keepOriginal;
-				backgroundOptimizeDialogOpen = true;
-				return;
-			}
-			if (optimizeLarge) {
-				backgroundProgress = m.image_editor_background_optimizing();
-				source = await optimizeBackgroundSource(source);
-			}
-			const result = await backgroundRemoval.remove(source, backgroundModelBaseURL, (progress) => {
-				// Only the model download reports real progress; the inference itself does not.
-				backgroundProgress = progress.stage.startsWith('fetch:')
-					? `${m.video_editor_transcribe_downloading()} ${Math.round(progress.progress * 100)}%`
-					: m.image_editor_background_removing();
-			});
-			backgroundProgress = m.image_editor_background_saving();
-			const file = new File([result], `${layer.name || 'image'}-no-background.png`, {
-				type: 'image/png'
-			});
-			const uploaded = guestMode
-				? await storeGuestImageEditorMedia(editor.id, file)
-				: await uploadMediaFile({
-						workspaceId: editor.workspaceID,
-						file,
-						source: 'background_removal',
-						parentMediaId: layer.image.media_id,
-						designDocumentId: editor.id,
-						designPageId: editor.activePageID,
-						retentionClass: 'library'
-					});
 			editor.refreshMediaLibrary();
-			if (keepOriginal) editor.addCutoutAbove(layer.id, uploaded.id);
+			if (keepOriginal) editor.addCutoutAbove(layer.id, mediaID);
 			else
 				editor.updateLayer(layer.id, {
-					image: { ...layer.image, media_id: uploaded.id }
+					image: { ...layer.image, media_id: mediaID }
 				});
 			statusAnnouncement = m.image_editor_background_done();
 			showToast(m.image_editor_background_done(), 'success', {
@@ -2397,6 +2385,11 @@
 			});
 			finishMetric();
 		} catch (cause) {
+			if (cause instanceof ImageEditorCutoutTooLargeError) {
+				backgroundKeepOriginal = keepOriginal;
+				backgroundOptimizeDialogOpen = true;
+				return;
+			}
 			finishMetric('error');
 			backgroundError = imageEditorErrorMessage(cause) ?? m.image_editor_background_failed();
 			statusAnnouncement = backgroundError;
@@ -2404,32 +2397,6 @@
 			backgroundBusy = false;
 			backgroundProgress = '';
 		}
-	}
-
-	async function optimizeBackgroundSource(source: Blob): Promise<Blob> {
-		const bitmap = await createImageBitmap(source);
-		const scale = Math.min(
-			1,
-			3072 / Math.max(bitmap.width, bitmap.height),
-			Math.sqrt(12_000_000 / (bitmap.width * bitmap.height))
-		);
-		const canvas = document.createElement('canvas');
-		canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-		canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-		const context = canvas.getContext('2d');
-		if (!context) {
-			bitmap.close();
-			throw new Error(m.image_editor_background_preparation_failed());
-		}
-		context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-		bitmap.close();
-		return await new Promise<Blob>((resolve, reject) => {
-			canvas.toBlob(
-				(blob) =>
-					blob ? resolve(blob) : reject(new Error(m.image_editor_background_prepare_failed())),
-				'image/png'
-			);
-		});
 	}
 
 	type ToolGlyph =

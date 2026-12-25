@@ -36,7 +36,10 @@ export class EditorTasks {
 		this.dialogs = dialogs;
 	}
 
-	async freezeFrame(itemId: string): Promise<EditorCommandResult<{ itemId: string }>> {
+	async freezeFrame(
+		itemId: string,
+		frame?: number
+	): Promise<EditorCommandResult<{ itemId: string }>> {
 		if (!this.env.projectId || this.freezingItemId)
 			return commandFailure('busy', m.video_editor_command_reason_busy(), {
 				silent: true
@@ -46,7 +49,7 @@ export class EditorTasks {
 			const result = await insertFreezeFrame({
 				projectId: this.env.projectId,
 				itemId,
-				playheadFrame: timelineStore.currentFrame,
+				playheadFrame: frame ?? timelineStore.currentFrame,
 				importAsset: this.env.importAsset
 			});
 			if (!result.ok) {
@@ -120,11 +123,35 @@ export class EditorTasks {
 	): Promise<EditorCommandResult> {
 		if (!this.env.projectId) return commandFailure('missing', 'missing', { silent: true });
 		try {
-			const notice = await runClipEnhance(action, itemIds, {
+			const result = await runClipEnhance(action, itemIds, {
 				projectId: this.env.projectId,
 				importAsset: this.env.importAsset
 			});
-			return { ok: true, changed: true, notice, tone: 'success' };
+			if (result.cancelled) {
+				return {
+					...commandFailure('aborted', result.notice, { silent: true }),
+					changed: result.changed,
+					updated: result.updated,
+					results: result.results
+				};
+			}
+			if ((action === 'upscale' || action === 'smooth-motion') && result.updated.length === 0) {
+				return {
+					...commandFailure('failed', result.notice),
+					updated: result.updated,
+					results: result.results
+				};
+			}
+			return {
+				ok: true,
+				changed: result.changed,
+				...(result.results.length > 0 && {
+					updated: result.updated,
+					results: result.results
+				}),
+				notice: result.notice,
+				tone: 'success'
+			};
 		} catch (error) {
 			if (isAbortError(error)) return commandFailure('aborted', 'aborted', { silent: true });
 			return commandFailure('failed', toUserMessage(error, m.video_editor_enhance_failed()));

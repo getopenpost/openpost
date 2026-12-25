@@ -1,4 +1,8 @@
-import { applyColorEffectsToPixels, renderColorEffectsWithCanvas2D } from './cpu-renderer';
+import {
+	applyColorEffectsToPixels,
+	captureSourcePixelsCanvas2D,
+	renderColorEffectsWithCanvas2D
+} from './cpu-renderer';
 import type { EditorColorGrade } from './model';
 import type {
 	EditorColorCompositor,
@@ -96,6 +100,12 @@ export class ImageGradeRenderer {
 	private readonly gpuCanvas: HTMLCanvasElement;
 	private readonly cpuCanvas: HTMLCanvasElement;
 	private compositor: EditorColorCompositor | null;
+	private cachedCpuSource: {
+		source: TexImageSource;
+		width: number;
+		height: number;
+		pixels: ImageData;
+	} | null = null;
 
 	constructor(createCompositor?: EditorColorCompositorFactory) {
 		if (!globalThis.document) throw new Error('Image grading requires a document.');
@@ -111,6 +121,11 @@ export class ImageGradeRenderer {
 		adjustments: EditorColorGrade
 	): ImageGradeRenderResult | null {
 		const effects = editorColorGradeAdjustmentsToEffects(adjustments);
+		if (effects.length === 0) {
+			return renderColorEffectsWithCanvas2D(this.cpuCanvas, source, width, height, effects)
+				? { canvas: this.cpuCanvas, backend: 'cpu' }
+				: null;
+		}
 		if (this.compositor) {
 			try {
 				if (this.compositor.render(source, width, height, effects)) {
@@ -122,12 +137,38 @@ export class ImageGradeRenderer {
 			this.compositor.dispose();
 			this.compositor = null;
 		}
+		// Immutable decoded images can reuse their captured source pixels across repeated slider steps.
+		if (globalThis.HTMLImageElement && source instanceof globalThis.HTMLImageElement) {
+			if (
+				!this.cachedCpuSource ||
+				this.cachedCpuSource.source !== source ||
+				this.cachedCpuSource.width !== width ||
+				this.cachedCpuSource.height !== height
+			) {
+				const pixels = captureSourcePixelsCanvas2D(this.cpuCanvas, source, width, height);
+				this.cachedCpuSource = pixels ? { source, width, height, pixels } : null;
+			}
+			if (this.cachedCpuSource) {
+				return renderColorEffectsWithCanvas2D(
+					this.cpuCanvas,
+					this.cachedCpuSource.pixels,
+					width,
+					height,
+					effects
+				)
+					? { canvas: this.cpuCanvas, backend: 'cpu' }
+					: null;
+			}
+		}
 		return renderColorEffectsWithCanvas2D(this.cpuCanvas, source, width, height, effects)
 			? { canvas: this.cpuCanvas, backend: 'cpu' }
 			: null;
 	}
 
 	dispose(): void {
+		this.cachedCpuSource = null;
+		this.gpuCanvas.width = this.gpuCanvas.height = 0;
+		this.cpuCanvas.width = this.cpuCanvas.height = 0;
 		this.compositor?.dispose();
 		this.compositor = null;
 	}

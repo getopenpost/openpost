@@ -76,9 +76,22 @@ func TestEditorToolsUseTheOnlyOpenEditor(t *testing.T) {
 	if rpcErr := fillTarget(t, db, "video_edit", wrong); rpcErr != nil || wrong["project_id"] != "another" {
 		t.Fatalf("a project the caller names must stay for the exact check: %v %v", wrong, rpcErr)
 	}
+	// Both editors open projects, so the caller picks the tab unless the arguments give the kind away.
 	open := map[string]any{"project_id": "next"}
-	if rpcErr := fillTarget(t, db, "project_open", open); rpcErr != nil || open["project_id"] != "next" || open["session_id"] != video.ID {
+	if rpcErr := fillTarget(t, db, "project_open", open); rpcErr == nil || !strings.Contains(rpcErr.Message, video.ID) || !strings.Contains(rpcErr.Message, image.ID) {
+		t.Fatalf("ambiguous project_open: %v %v", open, rpcErr)
+	}
+	open = map[string]any{"project_id": "next", "session_id": video.ID}
+	if rpcErr := fillTarget(t, db, "project_open", open); rpcErr != nil || open["project_id"] != "next" {
 		t.Fatalf("project_open target: %v %v", open, rpcErr)
+	}
+	film := map[string]any{"name": "Teaser", "fps": 30}
+	if rpcErr := fillTarget(t, db, "project_create", film); rpcErr != nil || film["session_id"] != video.ID {
+		t.Fatalf("project_create for a video: %v %v", film, rpcErr)
+	}
+	card := map[string]any{"name": "Card", "format": "instagram-portrait"}
+	if rpcErr := fillTarget(t, db, "project_create", card); rpcErr != nil || card["session_id"] != image.ID {
+		t.Fatalf("project_create for a design: %v %v", card, rpcErr)
 	}
 	if validateMCPToolArguments("project_open", map[string]any{}) == nil {
 		t.Fatal("project_open must name the project to open")

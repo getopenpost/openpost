@@ -104,15 +104,16 @@ const adjustColorCommand = defineEditorCommand({
 	label: m.video_editor_command_color_adjust,
 	scope: 'timeline',
 	description:
-		'Basic color correction on clips, as on the Color page: exposure (stops), contrast and saturation (1 is neutral), temperature and tint (0 is neutral). Adds the effect when missing.',
+		'Basic color correction on visual clips: exposure (stops), contrast and saturation (1 neutral), temperature and tint (0 neutral). Adds the GPU effect if missing; later clips do not move.',
+	keywords: ['colour', 'grade', 'grading', 'brightness', 'warmth', 'white balance', 'vibrance'],
 	args: z
 		.object({
 			itemIds,
-			exposure: colorControlSchema('exposure'),
-			contrast: colorControlSchema('contrast'),
-			saturation: colorControlSchema('saturation'),
-			temperature: colorControlSchema('temperature'),
-			tint: colorControlSchema('tint')
+			exposure: colorControlSchema('exposure').describe('Exposure in stops; 0 is neutral'),
+			contrast: colorControlSchema('contrast').describe('Contrast multiplier; 1 is neutral'),
+			saturation: colorControlSchema('saturation').describe('Saturation multiplier; 1 is neutral'),
+			temperature: colorControlSchema('temperature').describe('Warm/cool shift; 0 is neutral'),
+			tint: colorControlSchema('tint').describe('Green/magenta tint; 0 is neutral')
 		})
 		.refine(({ itemIds: _ids, ...values }) => Object.values(values).some((v) => v !== undefined), {
 			message: 'pass exposure, contrast, saturation, temperature or tint'
@@ -142,12 +143,13 @@ const lutCommand = defineEditorCommand({
 	label: m['video_editor_gpu_effect_gpu-lut'],
 	scope: 'timeline',
 	description:
-		'Apply a 3D LUT to clips from the text of a .cube file, at intensity 0 to 1 (default 1). Large LUTs are resampled to 33 points, as on import.',
+		'Apply a 3D LUT from .cube file text to visual clips at intensity 0 to 1 (default 1). Large LUTs resample to 33 points; later clips do not move.',
+	keywords: ['colour', 'grade', 'grading', 'cinematic', 'cube', 'filter', 'film'],
 	args: z.object({
 		itemIds,
-		cube: z.string().min(20).max(4_000_000),
-		name: z.string().max(200).optional(),
-		intensity: z.number().min(0).max(1).optional()
+		cube: z.string().min(20).max(4_000_000).describe('Raw text contents of a .cube 3D LUT file'),
+		name: z.string().max(200).optional().describe('Display name; defaults to LUT title'),
+		intensity: z.number().min(0).max(1).optional().describe('Blend strength 0 to 1; default 1')
 	}),
 	enabled: (_ctx, args) => editableItems(args.itemIds, visual),
 	run: async (_ctx, args) => {
@@ -186,8 +188,12 @@ const lookCommand = defineEditorCommand({
 	label: m.video_editor_command_apply_look,
 	scope: 'timeline',
 	description:
-		'Add a built-in look (an effect preset from the Effects gallery, such as vintage, noir, cold, warm, dramatic or faded) to clips.',
-	args: z.object({ itemIds, lookId: z.enum(LOOK_IDS) }),
+		'Apply a built-in look preset (such as vintage, noir, cold, warm, dramatic or faded) to visual clips. Later clips do not move.',
+	keywords: ['colour', 'grade', 'grading', 'filter', 'preset', 'cinematic', 'vintage'],
+	args: z.object({
+		itemIds,
+		lookId: z.enum(LOOK_IDS).describe('Built-in look preset id')
+	}),
 	enabled: (_ctx, args) => editableItems(args.itemIds, visual),
 	run: (_ctx, args) => {
 		const preset = BUILT_IN_EFFECT_PRESETS.find((entry) => entry.id === args.lookId)!;
@@ -210,13 +216,14 @@ const eqPresetCommand = defineEditorCommand({
 	label: m.video_editor_audio_eq_short,
 	scope: 'timeline',
 	description:
-		'Apply an EQ preset (voice-clarity, podcast, dialog-lift, rumble-cut, flat and more) to clips, a track (trackId) or the master bus (master: true).',
+		'Apply an audio EQ preset (voice-clarity, podcast, dialog-lift, rumble-cut, flat and more) to itemIds, a trackId or the master bus (pass exactly one). Later clips do not move.',
+	keywords: ['equalizer', 'tone', 'bass', 'treble', 'voice', 'sound'],
 	args: z
 		.object({
-			preset: z.enum(EQ_PRESET_IDS),
-			itemIds: itemIds.optional(),
-			trackId: z.string().min(1).optional(),
-			master: z.literal(true).optional()
+			preset: z.enum(EQ_PRESET_IDS).describe('EQ preset name; flat disables EQ'),
+			itemIds: itemIds.optional().describe('Audio or video clip ids'),
+			trackId: z.string().min(1).optional().describe('Apply EQ to one track'),
+			master: z.literal(true).optional().describe('Set true to apply EQ to the master bus')
 		})
 		.refine((args) => [args.itemIds, args.trackId, args.master].filter(Boolean).length === 1, {
 			message: 'pass exactly one of itemIds, trackId or master'
@@ -270,14 +277,28 @@ const duckingCommand = defineEditorCommand({
 	label: m.video_editor_duck_title,
 	scope: 'timeline',
 	description:
-		'Lower other tracks while these clips play (voice over music). amountDb -60 to -1 (default -9), attack and release in seconds, targetTrackIds limits which tracks duck (default: all others).',
+		'Lower other tracks while these clips play (voice over music). amountDb -60 to -1 (default -9), attackSeconds (default 0.08), releaseSeconds (default 0.25), targetTrackIds defaults to all other tracks.',
+	keywords: ['music', 'voiceover', 'lower volume', 'auto duck', 'sidechain'],
 	args: z.object({
 		itemIds,
 		enabled: z.boolean(),
-		amountDb: z.number().min(-60).max(-1).optional(),
-		attackSeconds: z.number().min(0).max(5).optional(),
-		releaseSeconds: z.number().min(0).max(5).optional(),
-		targetTrackIds: z.array(z.string().min(1)).optional()
+		amountDb: z.number().min(-60).max(-1).optional().describe('Attenuation in dB; default -9'),
+		attackSeconds: z
+			.number()
+			.min(0)
+			.max(5)
+			.optional()
+			.describe('Duck fade-down time in seconds; default 0.08'),
+		releaseSeconds: z
+			.number()
+			.min(0)
+			.max(5)
+			.optional()
+			.describe('Recovery time in seconds; default 0.25'),
+		targetTrackIds: z
+			.array(z.string().min(1))
+			.optional()
+			.describe('Tracks to duck; omit to duck all other tracks')
 	}),
 	enabled: (_ctx, args) => editableItems(args.itemIds, audible),
 	run: (_ctx, args) => {
@@ -308,11 +329,17 @@ const noiseReductionCommand = defineEditorCommand({
 	label: m.video_editor_audio_noise_title,
 	scope: 'timeline',
 	description:
-		'Turn noise reduction on or off for the audio of clips, at amount 0 to 100 (default 50).',
+		'Turn noise reduction on or off for clip audio (including linked audio companions) at amount 0 to 100 (default 50). Returns itemIds; later clips do not move.',
+	keywords: ['denoise', 'hiss', 'hum', 'background noise', 'clean audio', 'remove noise'],
 	args: z.object({
 		itemIds,
 		enabled: z.boolean(),
-		amount: z.number().min(NOISE_REDUCTION_AMOUNT_MIN).max(NOISE_REDUCTION_AMOUNT_MAX).optional()
+		amount: z
+			.number()
+			.min(NOISE_REDUCTION_AMOUNT_MIN)
+			.max(NOISE_REDUCTION_AMOUNT_MAX)
+			.optional()
+			.describe('Reduction strength 0 to 100; default 50')
 	}),
 	enabled: (_ctx, args) => editableItems(args.itemIds, audible),
 	run: (_ctx, args) => {
@@ -339,14 +366,15 @@ const cropCommand = defineEditorCommand({
 	label: m.video_editor_crop,
 	scope: 'timeline',
 	description:
-		'Crop a visual clip by fractions of its source on each edge (0 to 0.99; left + right and top + bottom stay below 1). refit scales the cropped region back to the clip box. Animated crops use keyframes.add with cropLeft and friends.',
+		'Crop a visual clip by source fractions on each edge (0 to 0.99; opposite edges < 1). refit scales the cropped area back to the clip box. For animated crops use keyframes.add with cropLeft/Right/Top/Bottom.',
+	keywords: ['reframe', 'zoom', 'trim edges', 'aspect ratio', 'frame'],
 	args: z.object({
 		itemId: z.string().min(1),
-		left: cropEdge,
-		right: cropEdge,
-		top: cropEdge,
-		bottom: cropEdge,
-		refit: z.boolean().optional()
+		left: cropEdge.describe('Fraction cropped from left edge (0 to 0.99)'),
+		right: cropEdge.describe('Fraction cropped from right edge (0 to 0.99)'),
+		top: cropEdge.describe('Fraction cropped from top edge (0 to 0.99)'),
+		bottom: cropEdge.describe('Fraction cropped from bottom edge (0 to 0.99)'),
+		refit: z.boolean().optional().describe('Scale the cropped region to fill the clip box')
 	}),
 	enabled: (_ctx, args) => {
 		const allowed = editableItems([args.itemId], visual);
@@ -387,11 +415,15 @@ const motionPresetCommand = defineEditorCommand({
 	label: m.video_editor_command_motion_preset,
 	scope: 'timeline',
 	description:
-		'Animate clips with a motion preset (fade-in, slide-in-left, pop-in, zoom-in, fade-out, pulse and more). mode replace (default) swaps the previous preset, add layers it.',
+		'Animate visual clips with a motion preset (fade-in, slide-in-left, pop-in, zoom-in, fade-out, pulse and more). mode defaults to replace (swaps prior preset); add layers it. Returns appliedKeyframes.',
+	keywords: ['animate', 'animation', 'zoom', 'pan', 'slide', 'pop', 'fade'],
 	args: z.object({
 		itemIds,
 		presetId: z.enum(MOTION_PRESET_IDS),
-		mode: z.enum(['replace', 'add']).optional()
+		mode: z
+			.enum(['replace', 'add'])
+			.optional()
+			.describe('replace (default) swaps prior preset; add layers')
 	}),
 	enabled: (_ctx, args) => editableItems(args.itemIds, visual),
 	run: (_ctx, args) => {
@@ -420,12 +452,16 @@ const motionRetimeCommand = defineEditorCommand({
 	label: m.video_editor_motion_retime,
 	scope: 'timeline',
 	description:
-		'Change the easing (named curve or cubic-bezier) or the length of a motion preset already applied to clips. Name it by applicationId from item_inspect or by presetId.',
+		'Change the easing curve or durationSeconds of a motion preset already applied to visual clips, identified by applicationId (from item_inspect) or presetId. Later clips do not move.',
+	keywords: ['animation', 'easing', 'speed', 'duration', 'curve', 'spring'],
 	args: z
 		.object({
 			itemIds,
-			applicationId: z.string().min(1).optional(),
-			presetId: z.enum(MOTION_PRESET_IDS).optional(),
+			applicationId: z.string().min(1).optional().describe('Applied preset id from item_inspect'),
+			presetId: z
+				.enum(MOTION_PRESET_IDS)
+				.optional()
+				.describe('Preset id to match if applicationId is omitted'),
 			easing: z
 				.enum([retimeEasingNames[0]!, ...retimeEasingNames.slice(1), 'cubic-bezier'])
 				.optional(),
@@ -436,8 +472,14 @@ const motionRetimeCommand = defineEditorCommand({
 					x2: z.number().min(0).max(1),
 					y2: z.number().min(-2).max(3)
 				})
-				.optional(),
-			durationSeconds: z.number().positive().max(60).optional()
+				.optional()
+				.describe('Control points when easing is cubic-bezier'),
+			durationSeconds: z
+				.number()
+				.positive()
+				.max(60)
+				.optional()
+				.describe('New animation length in seconds')
 		})
 		.refine((args) => args.applicationId || args.presetId, 'name applicationId or presetId'),
 	enabled: (_ctx, args) => editableItems(args.itemIds, visual),

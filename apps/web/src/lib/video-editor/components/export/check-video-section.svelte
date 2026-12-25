@@ -198,7 +198,7 @@
 									data-check-finding-fix
 									onclick={() => void applyFix(finding, key)}
 								>
-									{m.video_editor_check_video_fix()}
+									{m.common_fix()}
 								</Button>
 							{/if}
 						</li>

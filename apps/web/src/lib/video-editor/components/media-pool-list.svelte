@@ -206,6 +206,19 @@
 	const selectedMedia = $derived(
 		mediaPool.mediaList.filter((media) => selectedMediaIds.has(media.id))
 	);
+	/** Selected recordings that can become angles of one moment. */
+	const multicamMedia = $derived(
+		selectedMedia.filter(
+			(media) =>
+				!sourceIssue(media.id) &&
+				(media.tags.includes('audio') || media.mimeType.startsWith('video/'))
+		)
+	);
+	const canMakeMulticam = $derived(
+		multicamMedia.length > 1 && multicamMedia.some((media) => !media.tags.includes('audio'))
+	);
+	const makeMulticam = () =>
+		void editorCommands.invoke('multicam.create', { mediaIds: multicamMedia.map(({ id }) => id) });
 	const selectedVisualMedia = $derived(selectedMedia.filter(isVisualMedia));
 	const selectedPhotoMedia = $derived(
 		selectedMedia.filter(
@@ -627,6 +640,17 @@
 				disabled: Boolean(issue),
 				run: () => onsourceopen(id)
 			},
+			...(selectedMediaIds.has(id) && canMakeMulticam
+				? [
+						{
+							kind: 'item' as const,
+							id: 'multicam',
+							label: m.video_editor_multicam_make(),
+							icon: { kind: 'protected' as const, role: 'media-video' as const },
+							run: makeMulticam
+						}
+					]
+				: []),
 			{ kind: 'separator', id: 'sep-file' },
 			{
 				kind: 'item',
@@ -1616,6 +1640,23 @@
 								onclick={syncSelectedMedia}
 							>
 								<ProtectedIcon icon="editor-skim" class="size-3.5" />
+							</Button>
+						{/snippet}
+					</Tip>
+				{/if}
+				{#if canMakeMulticam}
+					<Tip label={m.video_editor_multicam_make()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								class="size-7! shrink-0"
+								aria-label={m.video_editor_multicam_make()}
+								onclick={makeMulticam}
+							>
+								<ProtectedIcon icon="media-video" class="size-3.5" />
 							</Button>
 						{/snippet}
 					</Tip>

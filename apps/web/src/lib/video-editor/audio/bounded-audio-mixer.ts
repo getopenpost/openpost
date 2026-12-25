@@ -399,7 +399,8 @@ async function* processEntrySource(
 				for (let i = 0; i < samples.length; i++)
 					samples[i] = timerToneSample(chunkStart + i / MIX_SAMPLE_RATE, entry.tone!);
 				decoded = { channels: [samples], sampleRate: MIX_SAMPLE_RATE };
-			} else decoded = await reader.read(chunkStart, chunkEnd);
+			} else
+				decoded = await reader.read(chunkStart, chunkEnd, entry.reversed ? chunkEnd : sourceEnd);
 		} catch (error) {
 			if (isAbortError(error)) throw error;
 			throw new Error('A timeline clip could not be decoded.', {

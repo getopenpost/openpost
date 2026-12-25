@@ -22,6 +22,19 @@ import {
 } from '../timeline/check-measurements-state';
 
 export async function loadTimelineCheckMeasurements(): Promise<TimelineCheckMeasurements> {
+	const hasCheckableMedia = timelineStore.items.some(
+		(item) =>
+			(item.type === 'video' || item.type === 'audio') &&
+			Boolean(item.mediaId) &&
+			mediaPool.get(item.mediaId!) !== undefined
+	);
+	if (!hasCheckableMedia) {
+		return {
+			sourceSilencesByMedia: new Map(),
+			sourceLoudnessByMedia: new Map(),
+			clipBlackEdgesByItem: new Map()
+		};
+	}
 	const mod = await import('../timeline/check-measurements');
 	return mod.loadTimelineCheckMeasurements();
 }

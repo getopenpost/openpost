@@ -116,7 +116,7 @@ const SECTION_COMMANDS = new Map<InspectorSectionId, readonly string[]>([
 		['effect.add', 'effect.set', 'effect.remove', 'color.adjust', 'color.look', 'color.lut']
 	],
 	['crop', ['item.crop']],
-	['speed', ['clip.speed', 'clip.reverse']],
+	['speed', ['clip.speed', 'clip.speedRamp', 'clip.reverse']],
 	['eq', ['audio.eq']],
 	['noise-reduction', ['audio.noiseReduction']],
 	['ducking', ['audio.ducking']]

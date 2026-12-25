@@ -23,10 +23,15 @@
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
-	let { itemId, itemIds, onedit }: { itemId: string; itemIds: string[]; onedit: () => void } =
-		$props();
+	let {
+		itemId,
+		itemIds,
+		ripple = true,
+		onedit
+	}: { itemId: string; itemIds: string[]; ripple?: boolean; onedit: () => void } = $props();
 
 	let collision = $state.raw<{ item: TimelineItem | undefined; frame: number } | null>(null);
+	let blocked = $state(false);
 	const selectedIds = $derived(itemIds.length > 0 ? itemIds : [itemId]);
 	const item = $derived(timelineStore.itemById.get(itemId));
 	const authoredPoints = $derived(
@@ -83,11 +88,12 @@
 	}
 
 	function addPoint(): void {
-		const result = addItemsSpeedPoint(selectedIds, timelineStore.currentFrame);
+		const result = addItemsSpeedPoint(selectedIds, timelineStore.currentFrame, { ripple });
 		collision =
 			result.changed.length === 0 && result.occupied
 				? { item, frame: timelineStore.currentFrame }
 				: null;
+		blocked = result.blocked === true;
 		if (result.changed.length > 0) onedit();
 	}
 
@@ -95,7 +101,8 @@
 		pointId: string,
 		patch: { sourceFrame?: number; speed?: number; easing?: EasingType }
 	): void {
-		const result = updateItemsSpeedPoint(selectedIds, pointId, patch);
+		const result = updateItemsSpeedPoint(selectedIds, pointId, patch, { ripple });
+		blocked = result.blocked === true;
 		if (result.changed.length > 0) onedit();
 	}
 
@@ -151,10 +158,16 @@
 		const current = drag;
 		cancelDrag();
 		if (!current || current.item !== item) return;
-		const result = updateItemsSpeedPoint(current.itemIds, current.pointId, {
-			sourceFrame: current.sourceFrame,
-			speed: current.speed
-		});
+		const result = updateItemsSpeedPoint(
+			current.itemIds,
+			current.pointId,
+			{
+				sourceFrame: current.sourceFrame,
+				speed: current.speed
+			},
+			{ ripple }
+		);
+		blocked = result.blocked === true;
 		if (result.changed.length > 0) onedit();
 	}
 	function pointKey(point: SpeedRampPoint, event: KeyboardEvent): void {
@@ -181,7 +194,8 @@
 
 	onDestroy(cancelDrag);
 	function removePoint(pointId: string): void {
-		const result = removeItemsSpeedPoint(selectedIds, pointId);
+		const result = removeItemsSpeedPoint(selectedIds, pointId, { ripple });
+		blocked = result.blocked === true;
 		if (result.changed.length > 0) onedit();
 	}
 
@@ -236,6 +250,11 @@
 	{#if collision && collision.item === item && collision.frame === timelineStore.currentFrame}
 		<p role="status" class="text-[10px] text-[var(--video-editor-muted)]">
 			{m.video_editor_speed_point_occupied()}
+		</p>
+	{/if}
+	{#if blocked && !ripple}
+		<p role="status" class="text-[10px] text-[var(--video-editor-warning-text)]">
+			{m.video_editor_clip_speed_ramp_blocked()}
 		</p>
 	{/if}
 	{#if points.length > 0}

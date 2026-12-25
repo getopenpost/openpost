@@ -186,10 +186,16 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 		burnSubtitles
 	});
 	if (!provisionalPieces.some((piece) => piece.splice)) return null;
-	const usedMedia = new Set(
-		provisionalPieces.flatMap((piece) => (piece.splice ? [piece.splice.mediaId] : []))
-	);
-	const encoder = (await canSplice()) ? await input.describeEncoder() : null;
+	const usedMedia = new Set<string>();
+	for (const piece of provisionalPieces) {
+		if (!piece.splice) continue;
+		usedMedia.add(piece.splice.mediaId);
+		if (piece.splice.fade?.incoming) usedMedia.add(piece.splice.fade.incoming.mediaId);
+	}
+	if (!(await canSplice())) return null;
+	const needsEncoder = provisionalPieces.some((piece) => !piece.splice);
+	const firstUsed = copyable.find(({ mediaId }) => usedMedia.has(mediaId));
+	const encoder = needsEncoder ? await input.describeEncoder() : (firstUsed?.description ?? null);
 	if (!encoder) return null;
 	const join = [encoder];
 	const sources = new Map<string, SpliceSource>();
@@ -215,6 +221,12 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 		burnSubtitles
 	});
 	if (!pieces.some((piece) => piece.splice)) return null;
+	if (!needsEncoder && pieces.some((piece) => !piece.splice)) {
+		const realEncoder = await input.describeEncoder();
+		if (!realEncoder) return null;
+		join[ENCODER_INPUT] = realEncoder;
+		if (!joins(join)) return null;
+	}
 	const scaledPps = collectScaledPps(pieces);
 	if (scaledPps.length > 0 && !joins(join, scaledPps)) return null;
 	return { pieces, join, ...(scaledPps.length > 0 ? { scaledPps } : {}) };

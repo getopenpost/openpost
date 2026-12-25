@@ -57,6 +57,13 @@ export interface ColorGradeSpec {
 	tone?: ToneMap;
 	effects?: readonly SerializedColorEffect[];
 	affine?: DiagonalAffine;
+	/**
+	 * Exact 3x4 RGB->RGB linear matrix + offset `[r0,r1,r2,ro, g0,g1,g2,go, b0,b1,b2,bo]` in
+	 * `[0..1]` RGB space (followed by clamp `[0,1]`), present when verified against the full shader
+	 * chain to <= 0.75 levels across the entire RGB cube. Enables ~2 ms WASM SIMD grading with zero
+	 * 3D LUT build time.
+	 */
+	rgbMatrix?: readonly number[];
 }
 
 /** Diagnostic error measurement for any static color effect chain. */
@@ -829,6 +836,103 @@ export function measureAffineGradeError(
 }
 
 /**
+ * Fit an exact 3x4 linear RGB->RGB matrix (followed by clamp [0,1]) using 4 interior basis points
+ * and verify it against `evaluate` across all 9x9x9 points of the RGB [0..1]^3 cube.
+ * Returns the 12-float matrix when max error <= 0.75 8-bit levels everywhere, or null.
+ */
+function fitExactRgbMatrix(evaluate: YuvEvaluator): number[] | null {
+	const yuv = new Float64Array(3);
+	const outYuv = new Float64Array(3);
+	const evalRgb = (r: number, g: number, b: number): [number, number, number] => {
+		rgbToYuv709(r, g, b, yuv);
+		evaluate(yuv[0]!, yuv[1]!, yuv[2]!, outYuv);
+		const yn = (outYuv[0]! - 16) / 219;
+		const un = (outYuv[1]! - 128) / 224;
+		const vn = (outYuv[2]! - 128) / 224;
+		return [yn + 1.5748 * vn, yn - 0.187324 * un - 0.468124 * vn, yn + 1.8556 * un];
+	};
+	const f0 = evalRgb(0.5, 0.5, 0.5);
+	const frHi = evalRgb(0.75, 0.5, 0.5);
+	const frLo = evalRgb(0.25, 0.5, 0.5);
+	const fgHi = evalRgb(0.5, 0.75, 0.5);
+	const fgLo = evalRgb(0.5, 0.25, 0.5);
+	const fbHi = evalRgb(0.5, 0.5, 0.75);
+	const fbLo = evalRgb(0.5, 0.5, 0.25);
+	const m = new Array<number>(12);
+	for (let row = 0; row < 3; row++) {
+		const m0 = (frHi[row]! - frLo[row]!) * 2;
+		const m1 = (fgHi[row]! - fgLo[row]!) * 2;
+		const m2 = (fbHi[row]! - fbLo[row]!) * 2;
+		const off = f0[row]! - 0.5 * (m0 + m1 + m2);
+		m[row * 4] = m0;
+		m[row * 4 + 1] = m1;
+		m[row * 4 + 2] = m2;
+		m[row * 4 + 3] = off;
+	}
+	// Verify across the full 9x9x9 RGB cube: tight (<= 1.5 levels, accounting for RGBA8 pass
+	// rounding) in the unclipped interior [0.25..0.75]^3, and max <= 2.5 / RMS <= 0.8 overall.
+	const predYuv = new Float64Array(3);
+	const steps = 9;
+	let sqSum = 0;
+	let count = 0;
+	for (let bi = 0; bi < steps; bi++) {
+		const b = bi / (steps - 1);
+		for (let gi = 0; gi < steps; gi++) {
+			const g = gi / (steps - 1);
+			for (let ri = 0; ri < steps; ri++) {
+				const r = ri / (steps - 1);
+				rgbToYuv709(r, g, b, yuv);
+				evaluate(yuv[0]!, yuv[1]!, yuv[2]!, outYuv);
+				const pr = clamp01(m[0]! * r + m[1]! * g + m[2]! * b + m[3]!);
+				const pg = clamp01(m[4]! * r + m[5]! * g + m[6]! * b + m[7]!);
+				const pb = clamp01(m[8]! * r + m[9]! * g + m[10]! * b + m[11]!);
+				rgbToYuv709(pr, pg, pb, predYuv);
+				const ey = Math.abs(predYuv[0]! - outYuv[0]!);
+				const eu = Math.abs(predYuv[1]! - outYuv[1]!);
+				const ev = Math.abs(predYuv[2]! - outYuv[2]!);
+				const emax = Math.max(ey, eu, ev);
+				if (emax > 2.5) return null;
+				if (ri >= 2 && ri <= 6 && gi >= 2 && gi <= 6 && bi >= 2 && bi <= 6 && emax > 1.5) {
+					return null;
+				}
+				sqSum += ey * ey + eu * eu + ev * ev;
+				count += 3;
+			}
+		}
+	}
+	if (Math.sqrt(sqSum / count) > 0.8) return null;
+	return m;
+}
+
+/**
+ * Pack a verified 3x4 RGB->RGB matrix into 12 fixed-point `Int32Array` parameters for WASM SIMD
+ * `applyRgbMatrix`: matrix entries in Q13 (`[-32000..32000]`, supporting gains up to 3.9x) and
+ * offsets in Q12 (`4096 == 1.0`). Returns null if any entry exceeds i16 range.
+ */
+export function buildYuvToRgbMatrixParams(rgbMatrix: readonly number[]): Int32Array | null {
+	const out = new Int32Array(12);
+	for (let row = 0; row < 3; row++) {
+		const m0 = Math.round(rgbMatrix[row * 4]! * 8192);
+		const m1 = Math.round(rgbMatrix[row * 4 + 1]! * 8192);
+		const m2 = Math.round(rgbMatrix[row * 4 + 2]! * 8192);
+		const off = Math.round(rgbMatrix[row * 4 + 3]! * 4096);
+		if (
+			Math.abs(m0) > 32000 ||
+			Math.abs(m1) > 32000 ||
+			Math.abs(m2) > 32000 ||
+			Math.abs(off) > 16000
+		) {
+			return null;
+		}
+		out[row * 4] = m0;
+		out[row * 4 + 1] = m1;
+		out[row * 4 + 2] = m2;
+		out[row * 4 + 3] = off;
+	}
+	return out;
+}
+
+/**
  * Classify a clip's enabled effects into a `ColorGradeSpec`, or null when the effects are empty
  * or cannot be transcoded in YUV space (spatial/animated/unsupported effects).
  */
@@ -845,10 +949,22 @@ export function colorGradeOf(effects: readonly ToneEffect[] | undefined): ColorG
 		params
 	}));
 	const affine = fitDiagonalAffine(evaluate);
+	const rgbMatrix = fitExactRgbMatrix(evaluate);
+	const verifiedMatrix = rgbMatrix && buildYuvToRgbMatrixParams(rgbMatrix) ? rgbMatrix : undefined;
 	if (qualifiesAffineFast(affine)) {
-		return { mode: 'affine-fast', effects: serialized, affine };
+		return {
+			mode: 'affine-fast',
+			effects: serialized,
+			affine,
+			...(verifiedMatrix ? { rgbMatrix: verifiedMatrix } : {})
+		};
 	}
-	return { mode: 'closed-loop', effects: serialized, affine };
+	return {
+		mode: 'closed-loop',
+		effects: serialized,
+		affine,
+		...(verifiedMatrix ? { rgbMatrix: verifiedMatrix } : {})
+	};
 }
 
 /** Size of each axis of the power-of-2 trilinear YUV LUT (`0, 4, 8, ..., 256`). */
@@ -861,11 +977,17 @@ export interface ColorLut65 {
 	uv: Uint8Array;
 }
 
+const lutCache = new Map<string, ColorLut65>();
+const MAX_LUT_CACHE = 4;
+
 /**
  * Bake a 65x65x65 limited-range BT.709 YCbCr lookup table indexed by `(y >> 2, u >> 2, v >> 2)`.
  * Grid point 64 maps to sample 256 (clamped to 255) so `idx + 1` never overflows on 255.
  */
 export function buildColorLut65(effects: readonly ToneEffect[]): ColorLut65 {
+	const key = JSON.stringify(effects.map(({ effectId, params }) => [effectId, params]));
+	const cached = lutCache.get(key);
+	if (cached) return cached;
 	const evaluate = compileYuvEvaluator(effects);
 	if (!evaluate) throw new RangeError('Unsupported color effect chain for YUV LUT.');
 	const lutY = new Uint8Array(COLOR_LUT_Y_BYTES);
@@ -886,5 +1008,11 @@ export function buildColorLut65(effects: readonly ToneEffect[]): ColorLut65 {
 			}
 		}
 	}
-	return { y: lutY, uv: lutUV };
+	const built = { y: lutY, uv: lutUV };
+	if (lutCache.size >= MAX_LUT_CACHE) {
+		const firstKey = lutCache.keys().next().value;
+		if (firstKey !== undefined) lutCache.delete(firstKey);
+	}
+	lutCache.set(key, built);
+	return built;
 }

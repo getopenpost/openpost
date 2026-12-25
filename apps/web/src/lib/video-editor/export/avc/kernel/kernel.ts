@@ -148,6 +148,15 @@ export type AvcKernel = {
 		sliceQp: number
 	): number;
 	applyColorLut(src: number, dst: number, lutY: number, lutUV: number): void;
+	applyRgbMatrix(src: number, dst: number, params: number): void;
+	scaleAndBlendPlanes(
+		outA: number,
+		inB: number,
+		dst: number,
+		scaleAQ16: number,
+		scaleBQ16: number,
+		alphaAQ8: number
+	): void;
 	measureAffineMismatch(
 		src: number,
 		target: number,

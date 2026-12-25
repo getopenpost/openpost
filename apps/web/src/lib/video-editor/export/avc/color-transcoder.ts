@@ -23,11 +23,13 @@ import {
 } from '../../media/planar-picture';
 import {
 	buildColorLut65,
+	buildYuvToRgbMatrixParams,
 	COLOR_LUT_UV_BYTES,
 	COLOR_LUT_Y_BYTES,
 	type ColorGradeSpec,
 	type DiagonalAffine
 } from './affine-grade.ts';
+import type { ToneMap } from './tone-map.ts';
 import { nalType, packetNals, unescapeNal } from './bits.ts';
 import { deblockPicture } from './deblock.ts';
 import type { SplicePicture } from './gop-splicer.ts';
@@ -38,7 +40,8 @@ import {
 	heap,
 	release,
 	releaseScratchIfIdle,
-	scratchBlock
+	scratchBlock,
+	wordsAt
 } from './kernel/memory.ts';
 import { setParameters } from './kernel/parameters.ts';
 import { unsupportedEdit } from './parameter-sets.ts';
@@ -313,7 +316,7 @@ export function encodeIdrPicture(
 		outPic.nonZero.fill(0);
 		outPic.coefStart.fill(-1);
 	}
-	const idrQp = Math.max(16, Math.min(24, baseHeader.qp + qpBias + rcAdj));
+	const idrQp = Math.max(18, Math.min(22, baseHeader.qp + qpBias + rcAdj));
 	outPic.reserveCoefLevels(mbCount * 64 + 16384);
 	setParameters(pps);
 	setGrowth(outPic);
@@ -376,6 +379,80 @@ interface SourcePicture {
 	bytes: number;
 }
 
+/** Reusable per-plane grader shared by `ColorTranscoder` and `transition-splicer.ts`. */
+export class PlaneGrader {
+	private readonly matrixAddr: number;
+	private readonly lutYAddr: number;
+	private readonly lutUVAddr: number;
+	private readonly toneLutAddr: number;
+
+	constructor(private readonly spec: { color?: ColorGradeSpec; tone?: ToneMap }) {
+		const matrixParams = spec.color?.rgbMatrix
+			? buildYuvToRgbMatrixParams(spec.color.rgbMatrix)
+			: null;
+		if (matrixParams) {
+			this.matrixAddr = allocate(48);
+			wordsAt(this.matrixAddr, 12).set(matrixParams);
+			this.lutYAddr = 0;
+			this.lutUVAddr = 0;
+			this.toneLutAddr = 0;
+		} else if (spec.color?.effects) {
+			const lut = buildColorLut65(spec.color.effects);
+			this.matrixAddr = 0;
+			this.lutYAddr = allocate(COLOR_LUT_Y_BYTES);
+			this.lutUVAddr = allocate(COLOR_LUT_UV_BYTES);
+			heap.set(lut.y, this.lutYAddr);
+			heap.set(lut.uv, this.lutUVAddr);
+			this.toneLutAddr = 0;
+		} else if (spec.tone) {
+			this.matrixAddr = 0;
+			this.lutYAddr = 0;
+			this.lutUVAddr = 0;
+			this.toneLutAddr = allocate(256);
+			heap.set(spec.tone.luma, this.toneLutAddr);
+		} else {
+			this.matrixAddr = 0;
+			this.lutYAddr = 0;
+			this.lutUVAddr = 0;
+			this.toneLutAddr = 0;
+		}
+	}
+
+	/** Grade `src` into `dst`. When there is no grade, copies `src` into `dst` (no-op if same). */
+	apply(src: Planes, dst: Planes): void {
+		const wasm = kernel();
+		if (this.matrixAddr !== 0) {
+			wasm.applyRgbMatrix(planesAddress(src), planesAddress(dst), this.matrixAddr);
+			return;
+		}
+		if (this.lutYAddr !== 0) {
+			wasm.applyColorLut(planesAddress(src), planesAddress(dst), this.lutYAddr, this.lutUVAddr);
+			return;
+		}
+		if (this.toneLutAddr !== 0) {
+			const lut = bytesAt(this.toneLutAddr, 256);
+			const sY = src.y;
+			const dY = dst.y;
+			for (let i = 0; i < sY.length; i++) dY[i] = lut[sY[i]!]!;
+			dst.u.fill(128);
+			dst.v.fill(128);
+			return;
+		}
+		if (src !== dst) {
+			dst.y.set(src.y);
+			dst.u.set(src.u);
+			dst.v.set(src.v);
+		}
+	}
+
+	release(): void {
+		if (this.matrixAddr !== 0) release(this.matrixAddr, 48);
+		if (this.lutYAddr !== 0) release(this.lutYAddr, COLOR_LUT_Y_BYTES);
+		if (this.lutUVAddr !== 0) release(this.lutUVAddr, COLOR_LUT_UV_BYTES);
+		if (this.toneLutAddr !== 0) release(this.toneLutAddr, 256);
+	}
+}
+
 interface Workspace {
 	mbCount: number;
 	srcPic: PictureSyntax;
@@ -384,8 +461,7 @@ interface Workspace {
 	changed: Uint8Array;
 	target: Planes;
 	targetPlanar: PlanarPicture;
-	lutYAddr: number;
-	lutUVAddr: number;
+	grader: PlaneGrader;
 	coverAddr: number;
 	cover: Uint8Array;
 	interMask: Uint8Array;
@@ -422,8 +498,7 @@ export class ColorTranscoder {
 		ws.outPic.release();
 		ws.replay?.release();
 		releasePlanes(ws.target);
-		release(ws.lutYAddr, COLOR_LUT_Y_BYTES);
-		release(ws.lutUVAddr, COLOR_LUT_UV_BYTES);
+		ws.grader.release();
 		release(ws.coverAddr, ws.mbCount);
 		for (const planes of ws.srcPool) releasePlanes(planes);
 		for (const planes of ws.outPool) releasePlanes(planes);
@@ -441,11 +516,7 @@ export class ColorTranscoder {
 			height: target.height,
 			data: bytesAt(target.y.byteOffset, (target.y.length * 3) >> 1)
 		};
-		const lut = buildColorLut65(this.spec.effects!);
-		const lutYAddr = allocate(COLOR_LUT_Y_BYTES);
-		const lutUVAddr = allocate(COLOR_LUT_UV_BYTES);
-		heap.set(lut.y, lutYAddr);
-		heap.set(lut.uv, lutUVAddr);
+		const grader = new PlaneGrader({ color: this.spec });
 		const coverAddr = allocate(mbCount);
 		this.workspace = {
 			mbCount,
@@ -455,8 +526,7 @@ export class ColorTranscoder {
 			changed: new Uint8Array(mbCount),
 			target,
 			targetPlanar,
-			lutYAddr,
-			lutUVAddr,
+			grader,
 			coverAddr,
 			cover: bytesAt(coverAddr, mbCount),
 			interMask: new Uint8Array(mbCount),
@@ -534,12 +604,7 @@ export class ColorTranscoder {
 			if (ws.outPool.length === 0) ws.outPool.push(outPlanes);
 
 			const wasm = kernel();
-			wasm.applyColorLut(
-				planesAddress(head.planes),
-				planesAddress(ws.target),
-				ws.lutYAddr,
-				ws.lutUVAddr
-			);
+			ws.grader.apply(head.planes, ws.target);
 			const bad = wasm.measureAffineMismatch(
 				planesAddress(head.planes),
 				planesAddress(ws.target),
@@ -569,7 +634,7 @@ export class ColorTranscoder {
 				head.pps,
 				head.header,
 				null,
-				-2,
+				2,
 				0,
 				firstPoc,
 				true
@@ -695,14 +760,9 @@ export class ColorTranscoder {
 			srcPlanes
 		);
 
-		// Apply exact 65^3 YUV LUT to IDR pixels.
+		// Apply SIMD RGB matrix (or 65^3 YUV LUT) to IDR pixels.
 		const wasm = kernel();
-		wasm.applyColorLut(
-			planesAddress(srcPlanes),
-			planesAddress(ws.target),
-			ws.lutYAddr,
-			ws.lutUVAddr
-		);
+		ws.grader.apply(srcPlanes, ws.target);
 
 		// 2. Per-GOP actual-pixel clipping / gamut deviation check on the IDR.
 		const bad = wasm.measureAffineMismatch(
@@ -735,7 +795,7 @@ export class ColorTranscoder {
 			idrPps,
 			idrHeaders[0]!,
 			ws.srcPic,
-			-2,
+			2,
 			0,
 			firstPoc
 		);
@@ -844,12 +904,7 @@ export class ColorTranscoder {
 					pktSlices.map(() => []),
 					srcPlanes
 				);
-				wasm.applyColorLut(
-					planesAddress(srcPlanes),
-					planesAddress(ws.target),
-					ws.lutYAddr,
-					ws.lutUVAddr
-				);
+				ws.grader.apply(srcPlanes, ws.target);
 				const iOut = encodeIdrPicture(
 					this.joiner,
 					this.input,
@@ -861,7 +916,7 @@ export class ColorTranscoder {
 					iPps,
 					pktSlices[0]!.header,
 					ws.srcPic,
-					-2,
+					2,
 					0,
 					poc,
 					false
@@ -1132,14 +1187,9 @@ class ClosedLoopColorTranscode {
 		deblockPicture(srcPic, headers, source.pps, srcRefLists, srcPlanes);
 		this.srcFrames.set(index, srcPlanes);
 
-		// 3. Apply 65^3 color LUT to S -> target and blend any patches.
+		// 3. Grade S -> target and blend any patches.
 		const wasm = kernel();
-		wasm.applyColorLut(
-			planesAddress(srcPlanes),
-			planesAddress(ws.target),
-			ws.lutYAddr,
-			ws.lutUVAddr
-		);
+		ws.grader.apply(srcPlanes, ws.target);
 		const hasPatches = patches.length > 0 && coverMacroblocks(patches, this.mbWidth, cover) > 0;
 		if (hasPatches) {
 			for (const patch of patches) blendPicturePatch(ws.targetPlanar, patch);
@@ -1278,12 +1328,7 @@ class ClosedLoopColorTranscode {
 		// Blended patch on repeated frame: encode delta against `prevOut`.
 		const srcPlanes = this.srcFrames.get(at)!;
 		const wasm = kernel();
-		wasm.applyColorLut(
-			planesAddress(srcPlanes),
-			planesAddress(ws.target),
-			ws.lutYAddr,
-			ws.lutUVAddr
-		);
+		ws.grader.apply(srcPlanes, ws.target);
 		coverMacroblocks(patches, this.mbWidth, ws.cover);
 		for (const patch of patches) blendPicturePatch(ws.targetPlanar, patch);
 

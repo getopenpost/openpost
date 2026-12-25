@@ -91,8 +91,7 @@ it('opens text just added ready to type over, and Escape gives the keys back', a
 	});
 	const field = screen.getByRole('textbox').first();
 	await expect.element(field).toHaveFocus();
-	const typed = field.element() as HTMLTextAreaElement;
-	expect([typed.selectionStart, typed.selectionEnd]).toEqual([0, 9]);
+	await expect.element(field).toHaveSelection('Your text');
 	expect(inspectorView.typeOver).toBeNull();
 
 	await userEvent.keyboard('{Escape}');

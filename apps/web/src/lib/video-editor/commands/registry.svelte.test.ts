@@ -241,10 +241,13 @@ describe('editor keyboard dispatcher', () => {
 			sequenceStore.reset();
 			timelineStore.__resetForTesting();
 		});
-		const add = timelineCommands.find((entry) => entry.id === 'text.add')!;
+		const commands = registry();
+		cleanups.push(commands.register(timelineCommands));
+		const add = commands.agentCommand('text.add')!;
 		const added = async (source: 'agent' | 'menu') => {
-			const result = await invokeEditorCommand(add, {}, { source });
-			return timelineStore.itemById.get(String((result as { itemId?: string }).itemId))!;
+			const known = new Set(timelineStore.items);
+			expect(await invokeEditorCommand(add, {}, { source })).toMatchObject({ ok: true });
+			return timelineStore.items.find((item) => !known.has(item))!;
 		};
 		expect((await added('agent')).strokeWidth).toBeUndefined();
 		expect([inspectorView.typeOver, editorSelection.itemId]).toEqual([null, null]);

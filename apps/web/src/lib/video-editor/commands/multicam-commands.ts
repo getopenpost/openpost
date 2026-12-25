@@ -270,7 +270,7 @@ const createCommand = (sync: SoundSync) =>
 		exclusive: true,
 		description:
 			'Group 2 to 9 recordings of one moment (mediaIds, or itemIds to replace) into a multicam group synced by sound unless offsets are given. Places angle 1 at playhead by default (place: true) with one continuous sound. Returns group_id, item_id, angles and fallbacks.',
-		keywords: ['multi camera', 'angles', 'podcast', 'interview', 'concert', 'sync'],
+		keywords: ['multicam', 'multi camera', 'angles', 'podcast', 'interview', 'concert', 'sync'],
 		args: createArgs,
 		run: async (ctx, args) => {
 			const problems: string[] = [];
@@ -340,7 +340,7 @@ const createCommand = (sync: SoundSync) =>
 				.map((wanted) => sources.findIndex(({ media }) => wanted(media)))
 				.find((index) => index >= 0);
 			const composition = buildCameraGroup(sources, {
-				name: m.video_editor_multicam(),
+				name: m.video_editor_multicam_cameras(),
 				soundIndex: heard,
 				fps: timelineStore.fps,
 				width: sequenceStore.activeWidth,
@@ -679,7 +679,7 @@ const flattenCommand = defineEditorCommand({
 	scope: 'timeline',
 	description:
 		'Convert a multicam group on the timeline into ordinary independent clips. Cuts, picture, timing and sound stay unchanged; returns item_ids.',
-	keywords: ['separate', 'ungroup', 'commit', 'bake', 'ordinary clips'],
+	keywords: ['multicam', 'separate', 'ungroup', 'commit', 'bake'],
 	args: z.strictObject({ itemId }),
 	run: (_ctx, args) => {
 		const run = targetRun(args.itemId);

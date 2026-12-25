@@ -13,6 +13,8 @@
 	import { OpenPostFabricAdapter } from '../fabric-adapter';
 	import type { FullResolutionPage } from '../full-resolution';
 	import { useImageEditor } from '../editor.svelte';
+	import { useImageEditorCommands } from '../command-context';
+	import SelectionToolbar from './selection-toolbar.svelte';
 	import { lastImageEditorPreview } from '../preview-queue';
 	import PageStandIn from './page-stand-in.svelte';
 	import { ImageEditorCanvasDrop } from '../canvas-drop.svelte';
@@ -56,12 +58,16 @@
 	let {
 		onExternalFiles,
 		registerPixelSelectionActions,
-		onMissingMedia
+		onMissingMedia,
+		selectionTools = true
 	}: {
+		/** Off in the Color workspace, whose own controls act on the selection. */
+		selectionTools?: boolean;
 		onExternalFiles?: (
 			files: File[],
 			point: SelectionPoint,
-			pageID: string
+			pageID: string,
+			replace?: string
 		) => void | Promise<void>;
 		registerPixelSelectionActions?: (actions: PixelSelectionActions | null) => void;
 		onMissingMedia?: (mediaID: string, layerID?: string) => void;
@@ -101,6 +107,11 @@
 	}
 
 	const editor = useImageEditor();
+	const commands = useImageEditorCommands();
+	let viewportWidth = $state(0);
+	let viewportHeight = $state(0);
+	/** A drag is moving or resizing something, so nothing may sit in its way. */
+	let dragging = $state(false);
 	const GRID_BACKGROUND_IMAGE =
 		'linear-gradient(to right, rgb(249 115 22 / 0.22) 1px, transparent 1px), linear-gradient(to bottom, rgb(249 115 22 / 0.22) 1px, transparent 1px)';
 	let canvasElement = $state<HTMLCanvasElement>();
@@ -125,7 +136,6 @@
 	);
 	let canvasError = $state('');
 	let canvasAttempt = $state(0);
-	let textEditing = false;
 	let spacePressed = $state(false);
 	let panning = $state(false);
 	let zoomGesture: { pointerID: number; x: number; y: number } | null = null;
@@ -176,7 +186,9 @@
 	const drop = new ImageEditorCanvasDrop({
 		editor,
 		documentPoint,
-		onFiles: (files, point, pageID) => void onExternalFiles?.(files, point, pageID),
+		swapTarget: pictureToSwap,
+		onFiles: (files, point, pageID, replace) =>
+			void onExternalFiles?.(files, point, pageID, replace),
 		onError(cause) {
 			canvasError = imageEditorErrorMessage(cause) ?? m.image_editor_animation_failed();
 		}
@@ -257,7 +269,7 @@
 					editor.setTextRange(id, start, end);
 				},
 				onTextEditingChange(editing) {
-					textEditing = editing;
+					editor.textEditing = editing;
 					if (!editing) scheduleViewportResize();
 				},
 				onImageDimensions(id, width, height) {
@@ -290,8 +302,8 @@
 				editor.setViewportSize(viewportElement.clientWidth, viewportElement.clientHeight);
 				editor.fitZoom();
 				ready = true;
-				let viewportWidth = viewportElement.clientWidth;
-				let viewportHeight = viewportElement.clientHeight;
+				let fittedWidth = viewportElement.clientWidth;
+				let fittedHeight = viewportElement.clientHeight;
 				scheduleViewportResize = () => {
 					if (disposed || resizeFrame) return;
 					// Coalesce bursts into one frame and skip unchanged sizes: writing
@@ -302,15 +314,15 @@
 						const nextWidth = viewportElement.clientWidth;
 						const nextHeight = viewportElement.clientHeight;
 						editor.setViewportSize(nextWidth, nextHeight);
-						if (nextWidth === viewportWidth && nextHeight === viewportHeight) return;
+						if (nextWidth === fittedWidth && nextHeight === fittedHeight) return;
 						// Keep explicit Fit current, but defer automatic zoom until typing ends.
-						if (textEditing) return;
+						if (editor.textEditing) return;
 						if (
-							Math.abs(nextWidth - viewportWidth) > 32 ||
-							Math.abs(nextHeight - viewportHeight) > 32
+							Math.abs(nextWidth - fittedWidth) > 32 ||
+							Math.abs(nextHeight - fittedHeight) > 32
 						) {
-							viewportWidth = nextWidth;
-							viewportHeight = nextHeight;
+							fittedWidth = nextWidth;
+							fittedHeight = nextHeight;
 							editor.fitZoom(nextWidth, nextHeight);
 							editor.panX = 0;
 							editor.panY = 0;
@@ -427,6 +439,8 @@
 		pointerFrame = requestAnimationFrame(flushPointerFrame);
 	}
 
+	/** Counts finished drawings, for what is measured from them. */
+	let drawings = $state(0);
 	let pendingSyncFrame: number | undefined;
 	let pendingSyncArgs: {
 		adapter: OpenPostFabricAdapter;
@@ -445,6 +459,10 @@
 			if (!(cause instanceof DOMException && cause.name === 'AbortError'))
 				canvasError = imageEditorErrorMessage(cause) ?? m.image_editor_canvas_failed();
 		});
+		void drawing.then(
+			() => drawings++,
+			() => undefined
+		);
 		// Once edited, the page no longer looks like its last preview.
 		if (page.id === openedPageID) drawnPageID = page.id;
 		else void pageDrawn(adapter, page.id, drawing);
@@ -819,7 +837,7 @@
 			target instanceof Element &&
 			Boolean(
 				target.closest(
-					'[data-testid="image-editor-selection-options"], button, [role="button"], input, textarea, select, [role="slider"], [contenteditable="true"]'
+					'[data-testid="image-editor-selection-options"], [role="toolbar"], button, [role="button"], input, textarea, select, [role="slider"], [contenteditable="true"]'
 				)
 			)
 		);
@@ -1461,6 +1479,27 @@
 		else if (!ids.some((id) => editor.selectedLayerIDs.includes(id))) editor.selectLayer(ids[0]);
 	}
 
+	/**
+	 * A picture under a dropped one gives up its place. One that covers the page is a background,
+	 * and what lands on it is something new.
+	 */
+	function pictureToSwap(point: SelectionPoint): string | undefined {
+		const [id] = adapter?.layerIDsAtPoint(point) ?? [];
+		const layer = editor.activePage?.layers.find((candidate) => candidate.id === id);
+		if (!layer?.image || editor.isLayerLocked(layer.id)) return undefined;
+		const page = editor.activePageDimensions;
+		const covers = layer.transform.width * layer.transform.height >= page.width * page.height * 0.9;
+		return covers ? undefined : layer.id;
+	}
+
+	function replacePictureAtPointer(event: MouseEvent): void {
+		if (!editor.canEdit || editor.activeTool !== 'select') return;
+		const point = documentPoint(event, 'reject');
+		const [id] = point ? (adapter?.layerIDsAtPoint(point) ?? []) : [];
+		if (id !== editor.selectedLayers[0]?.id || !editor.selectedLayers[0]?.image) return;
+		commands?.execute('replace_image');
+	}
+
 	function targetsToolSurface(event: PointerEvent): boolean {
 		return (
 			event.target instanceof Element &&
@@ -1489,6 +1528,7 @@
 	}
 
 	function movePasteboardPointer(event: PointerEvent): void {
+		if (event.buttons && !targetsPasteboardChrome(event.target)) dragging = true;
 		if (!targetsToolSurface(event)) movePan(event);
 	}
 
@@ -1740,13 +1780,16 @@
 	onkeydown={handleCanvasKeydown}
 	onkeyup={handleCanvasKeyup}
 	onpointerup={() => {
+		dragging = false;
 		if (editor.canvasPointerActive) editor.canvasPointerActive = false;
 	}}
 	onpointercancel={() => {
+		dragging = false;
 		if (editor.canvasPointerActive) editor.canvasPointerActive = false;
 	}}
 	onblur={() => {
 		spacePressed = false;
+		dragging = false;
 		if (editor.canvasPointerActive) editor.canvasPointerActive = false;
 	}}
 />
@@ -1754,6 +1797,8 @@
 <!-- Canvas coordinates, rulers and handles stay left-to-right in every locale. -->
 <div
 	{@attach attachViewport}
+	bind:clientWidth={viewportWidth}
+	bind:clientHeight={viewportHeight}
 	dir="ltr"
 	class="editor-protected-surface image-editor-pasteboard relative size-full min-h-0 touch-none overflow-hidden bg-[var(--canvas-pasteboard)] dark:bg-[color-mix(in_oklch,var(--canvas-pasteboard),var(--editor-control)_70%)]"
 	data-editor-protected="canvas"
@@ -1787,7 +1832,7 @@
 			<span
 				class="max-w-[calc(100%-2rem)] rounded-full border border-[var(--editor-border)] bg-[color-mix(in_oklch,var(--editor-canvas)_90%,transparent)] px-3 py-1 text-center text-xs font-semibold text-[var(--editor-text)] shadow-xl backdrop-blur"
 			>
-				{m.image_editor_drop_to_place()}
+				{drop.replacing ? m.image_editor_drop_to_replace() : m.image_editor_drop_to_place()}
 			</span>
 		</div>
 	{/if}
@@ -1903,6 +1948,14 @@
 					{m.common_reset()}
 				</Button>
 			</div>
+		{/if}
+		{#if editor.activeTool === 'text' && !editor.textEditing}
+			<p
+				class="pointer-events-none absolute top-3 left-1/2 z-30 -translate-x-1/2 rounded-lg border border-[var(--editor-border)] bg-[color-mix(in_oklch,var(--editor-canvas)_88%,transparent)] px-2.5 py-1.5 text-xs text-[var(--editor-text)] shadow-lg"
+				role="status"
+			>
+				{m.image_editor_text_hint()}
+			</p>
 		{/if}
 		{#if isPixelTool(editor.activeTool)}
 			<div
@@ -2303,6 +2356,7 @@
 						onpointerup={(event) => layerPickerRef?.cycleFinish(event)}
 						onpointercancel={() => layerPickerRef?.cycleCancel()}
 						oncontextmenu={prepareContextMenu}
+						ondblclick={replacePictureAtPointer}
 					>
 						{#key canvasAttempt}
 							<canvas {@attach attachCanvas} aria-hidden="true"></canvas>
@@ -2582,6 +2636,12 @@
 				</ContextMenu.Content>
 			</ContextMenu.Root>
 		</div>
+		{#if selectionTools && ready && !dragging && !editor.canvasPointerActive && editor.activeTool === 'select' && !editor.pixelSelection}
+			<SelectionToolbar
+				area={{ width: viewportWidth, height: viewportHeight }}
+				drawnHeight={(id) => (drawings > 0 ? (adapter?.drawnHeight(id) ?? null) : null)}
+			/>
+		{/if}
 		{#if cursorPoint && measuring}
 			<div
 				class="pointer-events-none absolute start-3 bottom-3 hidden rounded border border-border/60 bg-[color-mix(in_oklch,var(--editor-canvas)_85%,transparent)] px-2 py-1 font-mono text-xs whitespace-nowrap text-[var(--editor-muted)] tabular-nums lg:block"

@@ -392,6 +392,48 @@ it('replaces timeline clips and uses only the trimmed parts', async () => {
 	expect(store.items.map((item) => item.id)).toEqual(['one', 'two']);
 });
 
+it('drops the tracks it empties in the same undo step, never one that was empty before', async () => {
+	const track = (id: string, kind: 'video' | 'audio', order: number) => ({
+		...createDefaultTracks()[0]!,
+		id,
+		kind,
+		order
+	});
+	const clip = (id: string, trackId: string, type: 'video' | 'audio'): TimelineItem => ({
+		id: `clip-${id}`,
+		mediaId: id,
+		trackId,
+		type,
+		label: id,
+		from: 0,
+		durationInFrames: 900
+	});
+	const tracks = [
+		track('spare', 'video', 0),
+		track('v2', 'video', 1),
+		track('v1', 'video', 2),
+		track('a1', 'audio', 3),
+		track('a2', 'audio', 4)
+	];
+	store._setTracks(tracks);
+	store._setItems([
+		clip('close', 'v2', 'video'),
+		clip('wide', 'v1', 'video'),
+		clip('sound', 'a2', 'audio')
+	]);
+
+	await run('multicam.create', {
+		itemIds: ['clip-wide', 'clip-close', 'clip-sound'],
+		offsets: OFFSETS.filter(({ media_id }) => media_id !== 'phone')
+	});
+
+	expect(pictures().every((item) => item.trackId === 'v1')).toBe(true);
+	expect(store.tracks.map(({ id }) => id)).toEqual(['spare', 'v1', 'a1']);
+	commandHistory.undo();
+	expect(store.tracks.map(({ id }) => id)).toEqual(tracks.map(({ id }) => id));
+	expect(store.items).toHaveLength(3);
+});
+
 it('names the files without a matching sound and changes nothing', async () => {
 	sync.mockResolvedValue({
 		referenceMediaId: 'wide',

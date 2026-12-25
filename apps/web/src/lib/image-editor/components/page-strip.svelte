@@ -8,8 +8,9 @@
 	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { Input } from '@openpost/ui/components/input';
-	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { Tip } from '@openpost/ui/components/tooltip';
+	import PageMenuItems from './page-menu-items.svelte';
 	import TemplatePreview from './template-preview.svelte';
 	import ImageEditorResizeDialog from './image-editor-resize-dialog.svelte';
 	import { imageEditorPageDimensions } from '../page-dimensions';
@@ -110,6 +111,14 @@
 			pageNameInput?.focus();
 			pageNameInput?.select();
 		});
+	}
+
+	/** A closing menu hands focus back to its button, which would end the rename it started. */
+	function keepRenaming(event: Event): void {
+		if (!editingPageID) return;
+		event.preventDefault();
+		pageNameInput?.focus();
+		pageNameInput?.select();
 	}
 
 	function finishRenamePage(commit: boolean): void {
@@ -332,65 +341,21 @@
 								</Tip>
 							{/snippet}
 						</ContextMenu.Trigger>
-						<ContextMenu.Content class="w-44">
-							<ContextMenu.Item
-								disabled={!editor.canEdit}
-								onSelect={() => {
-									selectPage(page);
-									editor.duplicatePage();
-								}}
-							>
-								{m.image_editor_duplicate_page()}
-							</ContextMenu.Item>
-							<ContextMenu.Item
-								disabled={!editor.canEdit}
-								onSelect={() => {
-									selectPage(page);
-									beginRenamePage();
-								}}
-							>
-								{m.image_editor_rename_page()}
-							</ContextMenu.Item>
-							<ContextMenu.Item
-								disabled={!editor.canEdit}
-								onSelect={() => {
-									selectPage(page);
-									resizePageOpen = true;
-								}}
-							>
-								{m.image_editor_resize_page()}
-							</ContextMenu.Item>
-							<ContextMenu.Separator />
-							<ContextMenu.Item
-								disabled={!editor.canEdit || index === 0}
-								onSelect={() => editor.reorderPage(page.id, index - 1)}
-							>
-								{m.video_editor_bento_move_earlier({ name: pageTitle })}
-							</ContextMenu.Item>
-							<ContextMenu.Item
-								disabled={!editor.canEdit || index >= displayPages.length - 1}
-								onSelect={() => editor.reorderPage(page.id, index + 1)}
-							>
-								{m.video_editor_bento_move_later({ name: pageTitle })}
-							</ContextMenu.Item>
-							<ContextMenu.Separator />
-							<ContextMenu.Item
-								variant="destructive"
-								disabled={!editor.canEdit || displayPages.length <= 1}
-								onSelect={() => {
-									selectPage(page);
-									editor.deletePage();
-								}}
-							>
-								{m.image_editor_delete_page()}
-							</ContextMenu.Item>
+						<ContextMenu.Content class="w-56" onCloseAutoFocus={keepRenaming}>
+							<PageMenuItems
+								kind="context"
+								pageID={page.id}
+								onmove={(delta) => commitPageMove(page.id, index + delta, 'moved')}
+								onrename={beginRenamePage}
+								onresize={() => (resizePageOpen = true)}
+							/>
 						</ContextMenu.Content>
 					</ContextMenu.Root>
 				</div>
 			{/each}
 		{/if}
 	{/snippet}
-	{#snippet pageActionButtons(buttonClass: string)}
+	{#snippet pageActions(buttonClass: string)}
 		<Button
 			variant="ghost"
 			size="icon-xs"
@@ -410,26 +375,6 @@
 			aria-label={m.image_editor_duplicate_page()}
 		>
 			<ThemeIcon role="copy" />
-		</Button>
-		<Button
-			variant="ghost"
-			size="icon-xs"
-			class={buttonClass}
-			onclick={() => (resizePageOpen = true)}
-			disabled={!editor.canEdit}
-			aria-label={m.image_editor_resize_page()}
-		>
-			<ProtectedIcon icon="editor-crop" />
-		</Button>
-		<Button
-			variant="ghost"
-			size="icon-xs"
-			class={buttonClass}
-			onclick={() => editor.deletePage()}
-			disabled={!editor.canEdit || (editor.document?.pages.length ?? 0) <= 1}
-			aria-label={m.image_editor_delete_page()}
-		>
-			<ThemeIcon role="delete" />
 		</Button>
 	{/snippet}
 	{#if expanded}
@@ -470,23 +415,8 @@
 					}}
 				/>
 			{/if}
-			<div class="ms-auto flex gap-1 sm:hidden">
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					class="size-11"
-					aria-label={m.image_editor_add_page()}
-					onclick={() => editor.addPage()}
-					disabled={!editor.canEdit}><ThemeIcon role="add" /></Button
-				>
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					class="size-11"
-					aria-label={m.image_editor_resize_page()}
-					onclick={() => (resizePageOpen = true)}
-					disabled={!editor.canEdit}><ProtectedIcon icon="editor-crop" /></Button
-				>
+			<div class="ms-auto flex items-center gap-1">
+				{@render pageActions('size-8 lg:size-7 [@media(pointer:coarse)]:size-11')}
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
@@ -494,55 +424,21 @@
 								{...props}
 								variant="ghost"
 								size="icon-xs"
-								class="size-11"
+								class="size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
 								aria-label={m.common_more_actions()}><ThemeIcon role="more-horizontal" /></Button
 							>
 						{/snippet}
 					</DropdownMenu.Trigger>
-					<DropdownMenu.Content align="end">
-						<DropdownMenu.Item
-							class="[@media(pointer:coarse)]:min-h-11"
-							disabled={!editor.canEdit || activeIndex < 0 || Boolean(editingPageID)}
-							onclick={beginRenamePage}>{m.image_editor_rename_page()}</DropdownMenu.Item
-						>
-						<DropdownMenu.Item
-							class="[@media(pointer:coarse)]:min-h-11"
-							disabled={!editor.canEdit || activeIndex <= 0}
-							onclick={() => moveActivePage(-1)}
-							>{m.interaction_reorder_previous()}</DropdownMenu.Item
-						>
-						<DropdownMenu.Item
-							class="[@media(pointer:coarse)]:min-h-11"
-							disabled={!editor.canEdit || activeIndex >= pages.length - 1}
-							onclick={() => moveActivePage(1)}>{m.interaction_reorder_next()}</DropdownMenu.Item
-						>
-						<DropdownMenu.Item
-							class="[@media(pointer:coarse)]:min-h-11"
-							disabled={!editor.canEdit}
-							onclick={() => editor.duplicatePage()}
-							>{m.image_editor_duplicate_page()}</DropdownMenu.Item
-						>
-						<DropdownMenu.Item
-							class="[@media(pointer:coarse)]:min-h-11"
-							disabled={!editor.canEdit || pages.length <= 1}
-							onclick={() => editor.deletePage()}>{m.image_editor_delete_page()}</DropdownMenu.Item
-						>
+					<DropdownMenu.Content align="end" class="w-56" onCloseAutoFocus={keepRenaming}>
+						<PageMenuItems
+							kind="dropdown"
+							pageID={editor.activePageID}
+							onmove={moveActivePage}
+							onrename={beginRenamePage}
+							onresize={() => (resizePageOpen = true)}
+						/>
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
-			</div>
-			<div class="ms-auto hidden items-center gap-1 sm:flex">
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					class="size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
-					aria-label={m.image_editor_rename_page()}
-					disabled={!editor.canEdit || activeIndex < 0 || Boolean(editingPageID)}
-					onclick={beginRenamePage}
-				>
-					<ThemeIcon role="edit" />
-				</Button>
-
-				{@render pageActionButtons('size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11')}
 			</div>
 		</div>
 		{#if expanded && editor.document}
@@ -562,6 +458,9 @@
 				class="min-w-0 flex-1 truncate text-center font-mono text-xs text-muted-foreground tabular-nums"
 				role="status">{activeIndex + 1}/{pages.length}</span
 			>
+			{#if !compact}
+				{@render pageActions('size-[22px] [@media(pointer:coarse)]:size-11')}
+			{/if}
 			<Button
 				type="button"
 				variant="ghost"

@@ -19,6 +19,9 @@ export const TEXT_DEFAULTS = {
 	underline: false
 } as const;
 
+/** Keeps white letters readable on any picture. */
+export const TEXT_OUTLINE = { strokeWidth: 3, strokeColor: '#111827' } as const;
+
 export interface ResolvedTextStyle {
 	lineHeight: number;
 	textAlign: 'left' | 'center' | 'right';

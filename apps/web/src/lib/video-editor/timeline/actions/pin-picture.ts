@@ -1,6 +1,6 @@
 /*
- * Keeps a logo or another still picture in a corner for the whole video:
- * size, place, length and a track of its own in one edit.
+ * Keeps a small picture in a corner. A logo or another still one stays for the whole video on a
+ * track of its own; a camera or phone recording over another clip keeps its times and its track.
  */
 import type { TimelineItem } from '../../project/types';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
@@ -14,14 +14,28 @@ import { ensureOpenTrackForRange } from './track-placement';
 export const PICTURE_CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
 export type PictureCorner = (typeof PICTURE_CORNERS)[number];
 
-/** The longest side of the picture, as a share of the short side of the frame. */
-export const DEFAULT_PIN_SIZE = 0.16;
+/** The longest side, as a share of the short side of the frame: a logo, and a face to look at. */
+const DEFAULT_PIN_SIZE = 0.16;
+const DEFAULT_VIDEO_PIN_SIZE = 0.4;
 const BOX_PROPERTIES = ['x', 'y', 'width', 'height'] as const;
 
-/** Pictures without a length of their own, so they can stay on screen for the whole video. */
+/** Something to look at under this clip, or the corner would sit on an empty frame. */
+function liesOverAnother(item: TimelineItem): boolean {
+	const orders = new Map(timelineStore.tracks.map((track) => [track.id, track.order]));
+	const order = orders.get(item.trackId) ?? 0;
+	return timelineStore.items.some(
+		(other) =>
+			(orders.get(other.trackId) ?? 0) > order &&
+			(other.type === 'video' || other.type === 'image' || other.type === 'composition') &&
+			other.from < item.from + item.durationInFrames &&
+			item.from < other.from + other.durationInFrames
+	);
+}
+
+/** Still pictures, and videos that lie over another clip. */
 export function canPinPicture(item: TimelineItem | undefined): item is TimelineItem {
 	return (
-		item?.type === 'image' &&
+		(item?.type === 'image' || (item?.type === 'video' && liesOverAnother(item))) &&
 		reframeSourceSize(item) !== null &&
 		!isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)
 	);
@@ -70,16 +84,20 @@ export function pinPictures(options: {
 	const whole = options.wholeVideo !== false && end > 0;
 	execute('PIN_PICTURES', () => {
 		for (const item of wanted) {
-			const range = whole
-				? { from: 0, durationInFrames: end }
-				: { from: item.from, durationInFrames: item.durationInFrames };
-			const track = ensureOpenTrackForRange({
-				kind: 'video',
-				itemType: item.type,
-				stacking: 'top',
-				ignoredItemIds: new Set([item.id]),
-				...range
-			});
+			const isVideo = item.type === 'video';
+			const range =
+				whole && !isVideo
+					? { from: 0, durationInFrames: end }
+					: { from: item.from, durationInFrames: item.durationInFrames };
+			const trackId = isVideo
+				? item.trackId
+				: ensureOpenTrackForRange({
+						kind: 'video',
+						itemType: item.type,
+						stacking: 'top',
+						ignoredItemIds: new Set([item.id]),
+						...range
+					}).id;
 			const keyframes = { ...item.keyframes };
 			for (const property of BOX_PROPERTIES) delete keyframes[property];
 			timelineStore._updateItems([
@@ -87,22 +105,27 @@ export function pinPictures(options: {
 					id: item.id,
 					patch: {
 						...range,
-						trackId: track.id,
+						trackId,
 						keyframes: Object.keys(keyframes).length > 0 ? keyframes : undefined,
 						transformParent: undefined,
 						transform: {
 							...item.transform,
-							...cornerBox(item, options.corner, options.size ?? DEFAULT_PIN_SIZE),
+							...cornerBox(
+								item,
+								options.corner,
+								options.size ?? (isVideo ? DEFAULT_VIDEO_PIN_SIZE : DEFAULT_PIN_SIZE)
+							),
 							aspectRatioLocked: true
 						}
 					}
 				}
 			]);
 		}
-		// It left its neighbours, so a crossfade with them has nothing to join.
+		// A picture left its neighbours, so a crossfade with them has nothing to join.
+		const moved = new Set(wanted.filter((item) => item.type === 'image').map((item) => item.id));
 		transitionsStore.setAll(
 			transitionsStore.list.filter(
-				(transition) => !pinned.has(transition.fromItemId) && !pinned.has(transition.toItemId)
+				(transition) => !moved.has(transition.fromItemId) && !moved.has(transition.toItemId)
 			)
 		);
 	});

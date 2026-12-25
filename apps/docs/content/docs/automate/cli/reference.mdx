@@ -342,9 +342,9 @@ openpost editor captions transcribe --language en
 
 Check the timeline or preflight an export.
 
-Check the active sequence with timeline.check (passing arguments straight through with no copied schema), or run export_preflight with --export.
+Look for gaps, cut words, overlapping text, volume jumps and missing files in the active sequence (timeline.check), or check whether an export can start with --export (export_preflight).
 
-Exits with status 5 when checks report errors or blockers.
+Exits with status 5 when there is something to fix.
 
 ```sh
 openpost editor check [--export] [--arg value ...] [flags]
@@ -352,15 +352,15 @@ openpost editor check [--export] [--arg value ...] [flags]
 
 ```sh
 openpost editor check
+openpost editor check --checks '["gaps","volume_jumps"]'
 openpost editor check --export --format mp4 --codec avc
 openpost --json editor check
 ```
 
-| Flag                  | Description                                             |
-| --------------------- | ------------------------------------------------------- |
-| `--command <string>`  | Override the check command ID (default: timeline.check) |
-| `--export`            | Run export_preflight instead of timeline.check.         |
-| `-f, --file <string>` | JSON arguments file or - for stdin.                     |
+| Flag                  | Description                                     |
+| --------------------- | ----------------------------------------------- |
+| `--export`            | Run export_preflight instead of timeline.check. |
+| `-f, --file <string>` | JSON arguments file or - for stdin.             |
 
 ### openpost editor commands
 

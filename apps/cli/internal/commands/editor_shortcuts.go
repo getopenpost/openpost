@@ -628,17 +628,17 @@ func hasCaptionStyleArg(extra map[string]any) bool {
 func newEditorCheckCmd(flags *editorFlags) *cobra.Command {
 	var (
 		exportCheck bool
-		cmdFlag     string
 		fileFlag    string
 	)
 
 	cmd := &cobra.Command{
 		Use:   "check [--export] [--arg value ...]",
 		Short: "Check the timeline or preflight an export",
-		Long: `Check the active sequence with timeline.check (passing arguments straight through with no copied schema), or run export_preflight with --export.
+		Long: `Look for gaps, cut words, overlapping text, volume jumps and missing files in the active sequence (timeline.check), or check whether an export can start with --export (export_preflight).
 
-Exits with status 5 when checks report errors or blockers.`,
+Exits with status 5 when there is something to fix.`,
 		Example: `openpost editor check
+openpost editor check --checks '["gaps","volume_jumps"]'
 openpost editor check --export --format mp4 --codec avc
 openpost --json editor check`,
 		DisableFlagParsing: true,
@@ -648,10 +648,9 @@ openpost --json editor check`,
 				return err
 			}
 			parsed, err := parsePassthroughArgs(cmd, cfg, rawArgs, false, map[string]passthroughFlagSpec{
-				"export":  {takesValue: false},
-				"command": {takesValue: true},
-				"file":    {takesValue: true},
-				"-f":      {takesValue: true},
+				"export": {takesValue: false},
+				"file":   {takesValue: true},
+				"-f":     {takesValue: true},
 			})
 			if errors.Is(err, errShowHelp) {
 				return nil
@@ -679,44 +678,78 @@ openpost --json editor check`,
 				return runExportPreflightCheck(cmd, cfg, client, target, argsMap)
 			}
 
-			commandID := strings.TrimSpace(parsed.Known["command"])
-			explicitCommand := commandID != ""
-			if commandID == "" {
-				commandID = "timeline.check"
-			}
-
 			relay, err := client.RunEditorBatch(cmd.Context(), api.MCPToolVideoEdit, target, []map[string]any{
-				{"kind": commandID, "args": argsMap},
+				{"kind": "timeline.check", "args": argsMap},
 			}, "")
 			if err != nil {
-				var cliErr *api.CLIError
-				// Fall back to export_preflight only when timeline.check is not in the connected browser yet and no custom args were passed.
-				if !explicitCommand && len(argsMap) == 0 && errors.As(err, &cliErr) && cliErr.Code == "unknown_command" {
-					return runExportPreflightCheck(cmd, cfg, client, target, map[string]any{})
-				}
 				return err
 			}
-
-			first := extractFirstResult(relay.Result)
+			raw, err := json.Marshal(extractFirstResult(relay.Result))
+			if err != nil {
+				return err
+			}
+			var report timelineCheckReport
+			if err := json.Unmarshal(raw, &report); err != nil {
+				return fmt.Errorf("decode timeline check: %w", err)
+			}
 			p := printerFrom(cfg)
 			if cfg.AsJSON {
 				if err := p.PrintJSON(relay.Result); err != nil {
 					return err
 				}
 			} else {
-				printTimelineCheckResult(p, first)
+				printTimelineCheck(p, report)
 			}
-			if checkResultHasErrors(first) {
-				return api.NewCLIError(api.ExitConflict, "check_failed", "editor check found issues", "Review the reported problems above and fix them before exporting.")
+			if len(report.Findings) > 0 {
+				return api.NewCLIError(api.ExitConflict, "check_failed", fmt.Sprintf("the check found %d thing(s) to look at", len(report.Findings)), "")
 			}
 			return nil
 		},
 	}
 
 	cmd.Flags().BoolVar(&exportCheck, "export", false, "run export_preflight instead of timeline.check")
-	cmd.Flags().StringVar(&cmdFlag, "command", "", "override the check command ID (default: timeline.check)")
 	cmd.Flags().StringVarP(&fileFlag, "file", "f", "", "JSON arguments file or - for stdin")
 	return cmd
+}
+
+// timelineCheckReport is the result of the timeline.check command.
+type timelineCheckReport struct {
+	Findings []struct {
+		Check    string `json:"check"`
+		Timecode string `json:"timecode"`
+		Message  string `json:"message"`
+		Fix      *struct {
+			Command string         `json:"command"`
+			Args    map[string]any `json:"args"`
+		} `json:"fix"`
+	} `json:"findings"`
+	Skipped []struct {
+		Check  string `json:"check"`
+		Reason string `json:"reason"`
+	} `json:"skipped"`
+}
+
+func printTimelineCheck(p interface {
+	Printf(string, ...any)
+	Table([]string, [][]string)
+}, report timelineCheckReport) {
+	if len(report.Findings) == 0 {
+		p.Printf("Nothing to fix.")
+	} else {
+		rows := make([][]string, 0, len(report.Findings))
+		for _, finding := range report.Findings {
+			fix := "-"
+			if finding.Fix != nil {
+				args, _ := json.Marshal(finding.Fix.Args)
+				fix = finding.Fix.Command + " " + string(args)
+			}
+			rows = append(rows, []string{finding.Timecode, finding.Check, finding.Message, fix})
+		}
+		p.Table([]string{"TIME", "CHECK", "DETAIL", "FIX"}, rows)
+	}
+	for _, skipped := range report.Skipped {
+		p.Printf("Skipped %s: %s", skipped.Check, skipped.Reason)
+	}
 }
 
 func runExportPreflightCheck(
@@ -745,66 +778,6 @@ func runExportPreflightCheck(
 		return api.NewCLIError(api.ExitConflict, "export_blocked", "export preflight reported blockers", "Apply the suggested fixes and run `openpost editor check --export` again.")
 	}
 	return nil
-}
-
-func printTimelineCheckResult(p interface {
-	Printf(string, ...any)
-	Table([]string, [][]string)
-}, first map[string]any) {
-	if checkResultHasErrors(first) {
-		p.Printf("Timeline check found issues.")
-	} else {
-		p.Printf("Timeline check passed.")
-	}
-	for _, listKey := range []string{"errors", "blockers", "issues", "problems", "warnings", "checks"} {
-		rawList, ok := first[listKey].([]any)
-		if !ok || len(rawList) == 0 {
-			continue
-		}
-		rows := make([][]string, 0, len(rawList))
-		for _, entry := range rawList {
-			switch item := entry.(type) {
-			case string:
-				rows = append(rows, []string{listKey, item})
-			case map[string]any:
-				sev := firstNonEmpty(stringVal(item["severity"]), stringVal(item["code"]), stringVal(item["kind"]), listKey)
-				msg := firstNonEmpty(stringVal(item["message"]), stringVal(item["detail"]), stringVal(item["id"]), formatCompactResult(item))
-				rows = append(rows, []string{sev, msg})
-			}
-		}
-		if len(rows) > 0 {
-			p.Table([]string{"SEVERITY", "DETAIL"}, rows)
-		}
-	}
-}
-
-func checkResultHasErrors(first map[string]any) bool {
-	if len(first) == 0 {
-		return false
-	}
-	for _, key := range []string{"ok", "valid", "passed", "can_export"} {
-		if b, ok := first[key].(bool); ok && !b {
-			return true
-		}
-	}
-	for _, key := range []string{"errors", "blockers"} {
-		if list, ok := first[key].([]any); ok && len(list) > 0 {
-			return true
-		}
-	}
-	for _, key := range []string{"issues", "problems", "checks"} {
-		if list, ok := first[key].([]any); ok {
-			for _, raw := range list {
-				if item, ok := raw.(map[string]any); ok {
-					sev := strings.ToLower(stringVal(item["severity"]))
-					if sev == "error" || sev == "blocker" || sev == "fail" {
-						return true
-					}
-				}
-			}
-		}
-	}
-	return false
 }
 
 func newEditorUndoCmd(flags *editorFlags) *cobra.Command {

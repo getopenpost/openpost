@@ -1,3 +1,4 @@
+import type { EditorColorCurves, EditorColorWheels } from '#lib/editor-color-grade/model.ts';
 import type {
 	ImageEditorAnimation,
 	ImageEditorEraseMask,
@@ -283,41 +284,40 @@ export function buildGradientBackgroundCacheKey(input: {
 	]);
 }
 
-function shallowRecordEqual(
-	a: Record<string, unknown> | undefined,
-	b: Record<string, unknown> | undefined
+function colorWheelsEqual(
+	a: EditorColorWheels | undefined,
+	b: EditorColorWheels | undefined
 ): boolean {
 	if (a === b) return true;
 	if (!a || !b) return false;
-	const aKeys = Object.keys(a);
-	const bKeys = Object.keys(b);
-	if (aKeys.length !== bKeys.length) return false;
-	for (const key of aKeys) {
-		if (!Object.is(a[key], b[key])) return false;
-	}
-	return true;
+	return (
+		a.shadowsHue === b.shadowsHue &&
+		a.shadowsAmount === b.shadowsAmount &&
+		a.midtonesHue === b.midtonesHue &&
+		a.midtonesAmount === b.midtonesAmount &&
+		a.highlightsHue === b.highlightsHue &&
+		a.highlightsAmount === b.highlightsAmount &&
+		a.offsetHue === b.offsetHue &&
+		a.offsetAmount === b.offsetAmount &&
+		a.lift === b.lift &&
+		a.gamma === b.gamma &&
+		a.gain === b.gain &&
+		a.offset === b.offset
+	);
 }
 
-function deepValueEqual(a: unknown, b: unknown): boolean {
-	if (Object.is(a, b)) return true;
-	if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
-	if (Array.isArray(a)) {
-		if (!Array.isArray(b) || a.length !== b.length) return false;
-		for (let i = 0; i < a.length; i++) {
-			if (!deepValueEqual(a[i], b[i])) return false;
-		}
-		return true;
-	}
-	if (Array.isArray(b)) return false;
-	const left = a as Record<string, unknown>;
-	const right = b as Record<string, unknown>;
-	const leftKeys = Object.keys(left);
-	const rightKeys = Object.keys(right);
-	if (leftKeys.length !== rightKeys.length) return false;
-	for (const key of leftKeys) {
-		if (!(key in right) || !deepValueEqual(left[key], right[key])) return false;
-	}
-	return true;
+function colorCurvesEqual(
+	a: EditorColorCurves | undefined,
+	b: EditorColorCurves | undefined
+): boolean {
+	if (a === b) return true;
+	if (!a || !b) return false;
+	return (
+		a.masterPoints === b.masterPoints &&
+		a.redPoints === b.redPoints &&
+		a.greenPoints === b.greenPoints &&
+		a.bluePoints === b.bluePoints
+	);
 }
 
 export function gradientEqual(
@@ -421,11 +421,8 @@ export function imageAdjustmentsEqual(
 		a.highlights === b.highlights &&
 		a.shadows === b.shadows &&
 		a.blur === b.blur &&
-		shallowRecordEqual(
-			a.wheels as Record<string, unknown> | undefined,
-			b.wheels as Record<string, unknown> | undefined
-		) &&
-		deepValueEqual(a.curves, b.curves)
+		colorWheelsEqual(a.wheels, b.wheels) &&
+		colorCurvesEqual(a.curves, b.curves)
 	);
 }
 
@@ -624,7 +621,7 @@ export function imageValueEqual(
 	);
 }
 
-export function shapeValueEqual(
+export function vectorGeometryEqual(
 	a: ImageEditorLayer['shape'],
 	b: ImageEditorLayer['shape']
 ): boolean {
@@ -655,7 +652,7 @@ export function layersRenderEqual(a: ImageEditorLayer, b: ImageEditorLayer): boo
 		a.transform.rotation === b.transform.rotation &&
 		a.transform.flip_x === b.transform.flip_x &&
 		a.transform.flip_y === b.transform.flip_y &&
-		shapeValueEqual(a.shape, b.shape) &&
+		vectorGeometryEqual(a.shape, b.shape) &&
 		textValueEqual(a.text, b.text) &&
 		imageValueEqual(a.image, b.image) &&
 		paintEqual(a.paint, b.paint) &&

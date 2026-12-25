@@ -1,6 +1,6 @@
 import { getContext, setContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
-import { current, enablePatches, Immer, isDraft } from 'immer';
+import { current, enablePatches, Immer, isDraft, type Patch } from 'immer';
 import { m } from '#lib/paraglide/messages.js';
 import type { CurveChannel } from '#lib/editor-color-grade/curves.ts';
 import {
@@ -10,7 +10,7 @@ import {
 	cloneImageEditorPage,
 	defaultImageAdjustments,
 	defaultTransform,
-	estimateImageEditorJsonBytes,
+	estimateImageEditorDocumentBytes,
 	isEmptyImageEditorPaintLayer,
 	imageEditorID,
 	imageEditorLayerRenderOrder
@@ -135,6 +135,22 @@ interface PageColorGradeGesture {
 	beforeContext: ImageEditorHistoryContext;
 	pageID: string;
 	key: keyof EditorColorGrade;
+}
+
+function estimateImageEditorPatchesBytes(patches: readonly Patch[]): number {
+	let total = 0;
+	for (const patch of patches) {
+		total += 32 + patch.path.length * 16;
+		const value = patch.value;
+		if (value === null || value === undefined) {
+			total += 8;
+		} else if (Array.isArray(value)) {
+			total += value.length * 48;
+		} else {
+			total += JSON.stringify(value).length * 2;
+		}
+	}
+	return total;
 }
 
 const layerMapByArray = new WeakMap<readonly ImageEditorLayer[], Map<string, ImageEditorLayer>>();
@@ -384,7 +400,7 @@ export class ImageEditorController {
 		100,
 		undefined,
 		64 * 1024 * 1024,
-		estimateImageEditorJsonBytes,
+		estimateImageEditorDocumentBytes,
 		cloneHistoryContext
 	);
 	private historyRevision = $state(0);
@@ -558,7 +574,7 @@ export class ImageEditorController {
 		});
 		if (patches.length === 0) return;
 		const patchBytes =
-			estimateImageEditorJsonBytes(patches) + estimateImageEditorJsonBytes(inversePatches);
+			estimateImageEditorPatchesBytes(patches) + estimateImageEditorPatchesBytes(inversePatches);
 		if (this.atomicEdits) {
 			this.atomicEdits.estimatedBytes += patchBytes;
 			this.document = next;

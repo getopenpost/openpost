@@ -138,7 +138,7 @@ export class ImageGradeRenderer {
 			this.compositor = null;
 		}
 		// Immutable decoded images can reuse their captured source pixels across repeated slider steps.
-		if (typeof HTMLImageElement !== 'undefined' && source instanceof HTMLImageElement) {
+		if (globalThis.HTMLImageElement && source instanceof globalThis.HTMLImageElement) {
 			if (
 				!this.cachedCpuSource ||
 				this.cachedCpuSource.source !== source ||

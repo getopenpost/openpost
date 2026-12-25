@@ -13,6 +13,7 @@ export type MediaTaskKind =
 	| 'upscale'
 	| 'frame-interpolation'
 	| 'project-export'
+	| 'multicam'
 	| 'send-to-openpost';
 
 export type MediaTaskStatus = 'queued' | 'running' | 'cancelling';

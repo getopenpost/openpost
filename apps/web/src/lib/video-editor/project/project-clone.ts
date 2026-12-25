@@ -141,6 +141,12 @@ function remapItem(
 		...remapScreen(item, maps.item),
 		linkedGroupId: mapped(item.linkedGroupId, maps.linkedGroup),
 		compositionId: mapped(item.compositionId, maps.composition),
+		...(item.multicam && {
+			multicam: {
+				...item.multicam,
+				groupId: mapped(item.multicam.groupId, maps.composition) ?? item.multicam.groupId
+			}
+		}),
 		compositionControlOverrides: item.compositionControlOverrides
 			? { ...item.compositionControlOverrides }
 			: undefined,
@@ -227,6 +233,15 @@ function remapComposition(
 			id: maps.track.get(track.id) ?? track.id
 		})),
 		items: composition.items.map((item) => remapItem(item, maps, mediaIdMap, createId)),
+		...(composition.multicam && {
+			multicam: {
+				...composition.multicam,
+				angles: composition.multicam.angles.map((angle) => ({
+					...angle,
+					trackId: maps.track.get(angle.trackId) ?? angle.trackId
+				}))
+			}
+		}),
 		compositionControls: composition.compositionControls
 			? {
 					...composition.compositionControls,

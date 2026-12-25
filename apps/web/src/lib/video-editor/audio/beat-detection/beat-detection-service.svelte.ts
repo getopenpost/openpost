@@ -190,6 +190,11 @@ export class BeatDetectionService {
 		}
 	}
 
+	/** Beat times of a whole file, without placing markers. */
+	async analyzeMedia(media: MediaMetadata, signal: AbortSignal): Promise<BeatAnalysisResult> {
+		return this.runAnalysis(await this.dependencies.resolveMediaBlob(media), signal);
+	}
+
 	private async runAnalysis(blob: Blob, signal: AbortSignal): Promise<BeatAnalysisResult> {
 		if (this.dependencies.analyzeBlob) return this.dependencies.analyzeBlob(blob, signal);
 		if (this.dependencies.createWorker) {

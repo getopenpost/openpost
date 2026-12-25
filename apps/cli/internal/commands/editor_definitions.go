@@ -212,6 +212,16 @@ func newEditorDefinitionsCmd(flags *editorFlags) *cobra.Command {
 	return cmd
 }
 
+type editorDefinition struct {
+	DefinitionID string `json:"definitionId"`
+	Name         string `json:"name"`
+	Kind         string `json:"kind"`
+	Version      int    `json:"version"`
+	Reference    string `json:"reference"`
+	ContainsCode bool   `json:"containsCode"`
+	InUse        bool   `json:"inUse"`
+}
+
 func newEditorDefinitionsListCmd(flags *editorFlags) *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
@@ -230,33 +240,17 @@ func newEditorDefinitionsListCmd(flags *editorFlags) *cobra.Command {
 			}
 			first := extractFirstResult(relay.Result)
 			enc, _ := json.Marshal(first["definitions"])
-			var defs []struct {
-				DefinitionID string `json:"definitionId"`
-				Name         string `json:"name"`
-				Kind         string `json:"kind"`
-				Version      int    `json:"version"`
-				Reference    string `json:"reference"`
-				ContainsCode bool   `json:"containsCode"`
-				InUse        bool   `json:"inUse"`
-			}
+			defs := []editorDefinition{}
 			_ = json.Unmarshal(enc, &defs)
 			if defs == nil {
-				defs = defs[:0]
+				defs = []editorDefinition{}
 			}
 			return printList(
 				cfg,
 				defs,
 				[]string{"ID", "NAME", "KIND", "VERSION", "REFERENCE", "IN USE"},
 				"No custom transitions or effects in this project.",
-				func(d struct {
-					DefinitionID string `json:"definitionId"`
-					Name         string `json:"name"`
-					Kind         string `json:"kind"`
-					Version      int    `json:"version"`
-					Reference    string `json:"reference"`
-					ContainsCode bool   `json:"containsCode"`
-					InUse        bool   `json:"inUse"`
-				}) []string {
+				func(d editorDefinition) []string {
 					return []string{
 						d.DefinitionID,
 						d.Name,

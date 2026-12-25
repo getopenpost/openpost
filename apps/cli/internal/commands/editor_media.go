@@ -2,15 +2,18 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"image/jpeg"
 	"image/png"
 	"math"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -274,6 +277,10 @@ openpost editor export --page page_1 -o cover.png`,
 			}
 			isImageFormat := resolvedFormat == "png" || resolvedFormat == "jpeg" || resolvedFormat == "webp"
 
+			if noWait && outputPath != "" {
+				return api.NewCLIError(api.ExitUsage, "no_wait_output", "--no-wait returns before there is a file to save to -o", "Drop --no-wait to save the file, or drop -o to only start the export.")
+			}
+
 			options := map[string]any{
 				"format": resolvedFormat,
 			}
@@ -361,17 +368,27 @@ openpost editor export --page page_1 -o cover.png`,
 				}
 			}
 
+			// Ctrl+C stops the export in the browser too, not only this command.
+			ctx, stopListening := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stopListening()
+
 			emitProgress(job)
 			for job.Status == "running" || job.Status == "cancelling" {
-				next, pollErr := client.EditorExportStatus(cmd.Context(), target, job.ExportID, ExportWaitSeconds)
+				next, pollErr := client.EditorExportStatus(ctx, target, job.ExportID, ExportWaitSeconds)
 				if pollErr != nil {
-					if cmd.Context().Err() != nil {
-						_ = client.CancelEditorExport(cmd.Context(), target, job.ExportID)
-					}
 					if showProgress && isTTY && lastLine != "" {
 						_, _ = fmt.Fprintln(cmd.ErrOrStderr())
 					}
-					return pollErr
+					if ctx.Err() == nil {
+						return pollErr
+					}
+					stopListening()
+					cancelCtx, done := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+					defer done()
+					if err := client.CancelEditorExport(cancelCtx, target, job.ExportID); err != nil {
+						return fmt.Errorf("stop export %s: %w", job.ExportID, err)
+					}
+					return api.NewCLIError(api.ExitError, "export_cancelled", "export was canceled", "")
 				}
 				job = next
 				emitProgress(job)

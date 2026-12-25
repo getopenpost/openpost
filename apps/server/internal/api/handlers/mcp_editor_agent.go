@@ -169,7 +169,7 @@ func mcpAudioAnalyzeTool() mcpOperationDefinition {
 	fields["end_seconds"] = map[string]any{"type": "number", "exclusiveMinimum": 0}
 	fields["cancel"] = map[string]any{"type": "boolean", "description": "Stop the running analysis with these arguments."}
 	return editorAgentTool("audio_analyze", "Measure source audio",
-		"Measure the sound of one source in the connected browser: tempo (bpm, bpm_alternatives when half, double or related tempos also fit, first_downbeat_seconds), loudness (integrated LUFS and a coarse level curve), interval timer beeps, intervals (runs of evenly spaced beeps with period_seconds, start_seconds, end_seconds, count and missing times), silences and sounds as [start, end] pairs, and detected music, applause and laughter ranges. All times are source seconds. Long files return status running with progress: call again with the same arguments for the result. Results persist in browser storage per file. Every reply names what was measured and what was not.",
+		"Measure the sound of one source in the connected browser: tempo (bpm, bpm_alternatives when half, double or related tempos also fit, first_downbeat_seconds), loudness (integrated LUFS and a coarse level curve), interval timer beeps, intervals (runs of evenly spaced beeps with period_seconds, start_seconds, end_seconds, count and missing times), silences and sounds as [start, end] pairs, voiced speech presence, and possible_music and possible_applause ranges. All times are source seconds. Long files return status running with progress: call again with the same arguments for the result. Results persist in browser storage per file. Every reply names what was measured and what was not.",
 		mcpOperationQuery, fields, "media_id")
 }
 
@@ -177,13 +177,15 @@ func mcpMediaOverviewTool() mcpOperationDefinition {
 	fields := editorAgentSessionField()
 	fields["media_ids"] = map[string]any{"type": "array", "minItems": 1, "maxItems": 200, "items": map[string]any{"type": "string", "minLength": 1}, "description": "Up to 200 project media IDs to summarize. Omit to summarize project media (filtered by folder when given)."}
 	fields["folder"] = map[string]any{"type": "string", "maxLength": 300, "description": "Optional connected-folder path prefix to filter project media, such as \"day-1\"."}
+	fields["offset"] = map[string]any{"type": "integer", "minimum": 0, "default": 0, "description": "Start index when project media exceeds 200 files; use next_offset from the previous reply to read the rest."}
+	fields["detail"] = map[string]any{"type": "string", "enum": []string{"lines", "full"}, "default": "lines", "description": "lines (default) returns one compact summary line per file; full returns structured per-file records instead of lines."}
 	fields["contact_sheet"] = map[string]any{"type": "boolean", "default": false, "description": "Also return a labelled contact sheet with frames from each visual file (paged at up to 48 frames per sheet)."}
 	fields["frames_per_file"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 4, "default": 1, "description": "Frames per video file on the contact sheet when contact_sheet is true."}
 	fields["page"] = map[string]any{"type": "integer", "minimum": 1, "default": 1, "description": "Contact sheet page number when contact_sheet is true and files span multiple sheets."}
 	fields["measure"] = map[string]any{"type": "string", "enum": []string{"quick", "cached"}, "default": "quick", "description": "quick reuses caches and runs a cheap bounded probe on uncached files; cached reads only already stored results."}
 	fields["cancel"] = map[string]any{"type": "boolean", "description": "Stop a running overview job with these arguments."}
 	return editorAgentTool("media_overview", "Overview up to 200 media files",
-		"Summarize up to 200 project files in one call, one compact line each: length, size, frame rate, recorded_at when known, speech presence and first words from cached transcripts, loudness (LUFS), camera shake and darkness. Optional labelled contact sheet (paged up to 48 cells per sheet). Runs in the background with progress across several files at once, caches measurements per file, and explicitly states what was measured and what was not.",
+		"Summarize up to 200 project files per call (reporting total_files and next_offset when more exist), one compact line each by default (or detail \"full\" for structured records): length, size, frame rate, recorded_at when known, speech presence and first words from cached transcripts or voice features, loudness (LUFS), camera shake from short frame bursts, and darkness. Optional labelled contact sheet (paged up to 48 cells per sheet). Runs in the background with progress across several files at once, caches measurements per file, and explicitly states what was measured, unmeasured or unreadable.",
 		mcpOperationQuery, fields)
 }
 
@@ -311,9 +313,9 @@ func mcpEditorAudioPreviewTool() mcpOperationDefinition {
 	fields["start_seconds"] = map[string]any{"type": "number", "minimum": 0, "description": "Source start time in seconds (when media_id is set). Defaults to 0."}
 	fields["end_seconds"] = map[string]any{"type": "number", "exclusiveMinimum": 0, "description": "Source end time in seconds (when media_id is set). Ranges over 60 seconds page automatically."}
 	fields["format"] = map[string]any{"type": "string", "enum": []string{"auto", "wav", "aac"}, "default": "auto", "description": "Compact mono audio encoding: auto/wav returns adaptive low-rate mono WAV accepted by every client; aac returns 48 kbps mono ADTS AAC."}
-	fields["include_audio"] = map[string]any{"type": "boolean", "default": true, "description": "Set false to return only the structured sound facts without audio bytes."}
-	return editorAgentTool("preview_audio", "Listen to timeline mix or source sound",
-		"Render up to 60 seconds per call of either the composed timeline mix (start_frame, end_frame) or a raw source file (media_id, optional start_seconds, end_seconds) as compact mono audio bounded to the relay limit (auto-paging longer ranges with next). Always returns non-hearing facts for the range: transcript words, loudness per second (LUFS), integrated LUFS, true peak (dBTP), silences, detected music, applause and laughter when audio_analyze already knows them, and what was measured or unmeasured. Does not move the playhead.",
+	fields["include_audio"] = map[string]any{"type": "boolean", "default": false, "description": "Defaults to false so text-only clients receive structured sound facts without base64 audio. Set include_audio true if you can play audio."}
+	return editorAgentTool("preview_audio", "Inspect or listen to timeline mix or source sound",
+		"Inspect up to 60 seconds per call of either the composed timeline mix (start_frame, end_frame) or a raw source file (media_id, optional start_seconds, end_seconds), auto-paging longer ranges with next. Defaults to returning structured sound facts only (transcript words, loudness per second in LUFS, integrated LUFS, true peak in dBTP, silences, cached possible_music and possible_applause when audio_analyze already knows them, and what was measured or unmeasured). Set include_audio true if you can play compact mono audio bounded to the relay limit. Does not move the playhead.",
 		mcpOperationQuery, fields)
 }
 

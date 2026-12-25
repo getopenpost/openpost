@@ -137,8 +137,8 @@ func editorReferenceGuides(kind string) []map[string]any {
 			"Fixed camera, such as a workout: media_parts {media_id, clip_seconds} first. It returns numbered parts with a clip of that length in each and a row of frames of the clip; read every page, name what each part shows, and use clip as the in and out",
 			"Anything else: media_storyboard {media_id, samples: 48} covers an hour in one sheet; then narrow start_seconds and end_seconds",
 			"Before building, check clips you moved or chose yourself with media_storyboard {media_id, ranges: [[start, end], ...]}: every frame of a row must show the activity",
-			"audio_analyze {media_id} finds interval timer beeps, intervals, loudness, silences, music, applause and laughter; results cache per file",
-			"preview_audio renders up to 60 seconds per call (timeline mix or raw source via media_id) as compact mono audio (auto-paged with next) and always returns transcript words, loudness per second, silences, and cached music, applause and laughter so even text-only agents can act on it",
+			"audio_analyze {media_id} finds interval timer beeps, intervals, loudness, silences, voiced speech presence, possible_music and possible_applause; results cache per file",
+			"preview_audio inspects up to 60 seconds per call (timeline mix or raw source via media_id, auto-paged with next) returning transcript words, loudness per second, silences, and cached possible_music and possible_applause by default; set include_audio true if you can play audio",
 			"music.detectBeats returns bpm, tempo_changes, beat_times_seconds, beat_frames, strong beats and quiet/build/loud sections for a clip or source; cuts.toBeats snaps existing cuts to beats within a limit or plans cut times for N clips over a length",
 			"audio.checkMix measures integrated LUFS, true peak, speech against music where both play, clipping, sudden jumps and silent channels for social (-14 LUFS) or broadcast (-23 LUFS) and returns exact video_edit commands to reach the target",
 			"A reply with status running or leased is not a failure: repeat audio_analyze, media_overview or media_parts with the same arguments, or read editor_work_status with the request id",
@@ -214,9 +214,9 @@ func editorReferenceRecipes(kind string) []map[string]any {
 		}},
 		map[string]any{"name": "Assemble imported media", "steps": []string{"List media_library for stable media IDs and preparation status", "Inspect tracks with timeline_inspect", "Decode representative media_frame samples", "Insert with media.insert; omit track_id to let the placement rule choose the track", "Check the resulting sequence with preview_render"}},
 		map[string]any{"name": "Survey a folder and pick the best moments", "steps": []string{
-			"media_overview {folder, contact_sheet: true} summarizes up to 200 files in one line each with an optional labelled contact sheet",
-			"video_edit media.goodMoments {folder, limit: 15} ranks the strongest ranges using cached transcripts, reactions (laughter and applause), movement, sharpness and stability with plain-word reasons",
-			"preview_audio {media_id, start_seconds, end_seconds} listens to up to 60 seconds and returns transcript words, per-second loudness, silences and detected events",
+			"media_overview {folder, contact_sheet: true} summarizes up to 200 files per call as compact lines (use offset for larger folders, detail: \"full\" for full records) with an optional labelled contact sheet",
+			"video_edit media.goodMoments {folder, limit: 15} ranks the strongest ranges using cached transcripts, possible applause, movement, sharpness and stability with plain-word reasons",
+			"preview_audio {media_id, start_seconds, end_seconds} inspects up to 60 seconds and returns transcript words, per-second loudness, silences and cached events (set include_audio true if you can play audio)",
 			"timeline.assemble places the chosen ranges on the timeline",
 		}},
 		map[string]any{"name": "Cut to music beats and check the final mix", "steps": []string{

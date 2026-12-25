@@ -128,7 +128,8 @@ func TestVideoEditTakesFiftyCommandOrActionSteps(t *testing.T) {
 }
 
 func TestMediaOverviewAndExtendedAudioPreviewContracts(t *testing.T) {
-	if _, ok := mcpOperationByName("media_overview"); !ok {
+	overviewOp, ok := mcpOperationByName("media_overview")
+	if !ok {
 		t.Fatal("media_overview is not registered")
 	}
 	if !editorAgentKindCompatible("media_overview", "video") || editorAgentKindCompatible("media_overview", "image") {
@@ -136,6 +137,22 @@ func TestMediaOverviewAndExtendedAudioPreviewContracts(t *testing.T) {
 	}
 	if !editorAssistantAllowedOperation("video", "media_overview") {
 		t.Fatal("the editor Assistant cannot call media_overview")
+	}
+	overviewProps := overviewOp.Descriptor["inputSchema"].(map[string]any)["properties"].(map[string]any)
+	if _, hasOffset := overviewProps["offset"]; !hasOffset {
+		t.Fatal("media_overview must expose offset for paging past 200 files")
+	}
+	if detailSchema, ok := overviewProps["detail"].(map[string]any); !ok || detailSchema["default"] != "lines" {
+		t.Fatalf("media_overview detail must default to lines, got %+v", overviewProps["detail"])
+	}
+
+	previewOp, ok := mcpOperationByName("preview_audio")
+	if !ok {
+		t.Fatal("preview_audio is not registered")
+	}
+	previewProps := previewOp.Descriptor["inputSchema"].(map[string]any)["properties"].(map[string]any)
+	if includeSchema, ok := previewProps["include_audio"].(map[string]any); !ok || includeSchema["default"] != false {
+		t.Fatalf("preview_audio include_audio must default to false, got %+v", previewProps["include_audio"])
 	}
 
 	// preview_audio validates both WAV and ADTS AAC payloads into audio content blocks.

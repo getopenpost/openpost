@@ -111,8 +111,7 @@ describe('OpenPost Image Editor rotation gestures', () => {
 			getActiveObject(): RotationTargetFixture;
 		}
 		interface RotationAdapterInternals {
-			canvas: EventCanvasFixture;
-			bindEvents(): void;
+			bindEvents(canvas: EventCanvasFixture): void;
 		}
 
 		const document = blankImageEditorDocument({
@@ -146,9 +145,7 @@ describe('OpenPost Image Editor rotation gestures', () => {
 				return target;
 			}
 		};
-		const internals = adapterInternals<RotationAdapterInternals>(adapter);
-		internals.canvas = canvas;
-		internals.bindEvents();
+		adapterInternals<RotationAdapterInternals>(adapter).bindEvents(canvas);
 		const dispatch = (eventName: string, event: FabricEventFixture) => {
 			const handler = handlers.get(eventName);
 			if (!handler) throw new Error(`Missing Fabric event handler: ${eventName}`);

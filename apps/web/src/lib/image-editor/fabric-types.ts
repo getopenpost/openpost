@@ -1,5 +1,4 @@
-import type { ImageGradeBackend } from '#lib/editor-color-grade/image-grade.ts';
-import type { ImageEditorImageGeometry } from './image-geometry';
+import type { LayerPhoto } from './layer-photo';
 
 export type FabricModule = typeof import('fabric');
 export type FabricCanvas = InstanceType<FabricModule['Canvas']>;
@@ -8,27 +7,15 @@ export type FabricStaticCanvas = InstanceType<FabricModule['StaticCanvas']>;
 export type FabricObject = InstanceType<FabricModule['FabricObject']> & {
 	__imageEditorLayerID?: string;
 	__imageEditorDecorationKind?: 'stroke' | 'inner_shadow';
-	__imageEditorObjectURL?: string;
-	__imageEditorSourceWidth?: number;
-	__imageEditorSourceHeight?: number;
-	__imageEditorGradeApplied?: boolean;
-	__imageEditorAnimationSourceIndex?: number;
+	__imageEditorPhoto?: LayerPhoto;
+	/** How far this object draws outside its own box, in its own units. */
+	__imageEditorOverhang?: () => number;
+	/** Set when the object's renderer replaces the opacity Fabric gives it. */
+	__imageEditorOwnOpacity?: boolean;
 	snapAngle?: number;
 	snapThreshold?: number;
 	__corner?: string;
 };
-export type FabricImageObject = InstanceType<FabricModule['FabricImage']> &
-	FabricObject & {
-		__imageEditorGradeApplied?: boolean;
-		__imageEditorGradeSource?: ReturnType<FabricImageObject['getElement']>;
-		__imageEditorGradeKey?: string;
-		__imageEditorFilterKey?: string;
-		__imageEditorGradeGeometry?: ImageEditorImageGeometry;
-		__imageEditorGradeCanvas?: HTMLCanvasElement;
-		__imageEditorGradeBackend?: ImageGradeBackend;
-		__imageEditorRenderWidth?: number;
-		__imageEditorRenderHeight?: number;
-	};
 
 interface FabricObjectCollection extends FabricObject {
 	getObjects(): InstanceType<FabricModule['FabricObject']>[];
@@ -67,6 +54,7 @@ export function imageEditorFabricObjects(
 	// SAFETY: ImageEditor metadata is optional and is attached only to objects owned by this adapter.
 	return objects as FabricObject[];
 }
+
 export function setFabricRenderer(
 	object: FabricObject,
 	render: (context: CanvasRenderingContext2D) => void

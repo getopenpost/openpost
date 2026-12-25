@@ -24,8 +24,11 @@
 	import type { ProtectedIconRole } from '@openpost/ui/themes/icons/protected-icon';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import { OpenPostFabricAdapter } from '../fabric-adapter';
+	import type { FullResolutionPage } from '../full-resolution';
 	import type { ImageEditorPixelGrid } from '../pixel-grid';
 	import { useImageEditor } from '../editor.svelte';
+	import { lastImageEditorPreview } from '../preview-queue';
+	import PageStandIn from './page-stand-in.svelte';
 	import CanvasLayerPicker from './canvas-layer-picker.svelte';
 	import LayerContextMenuItems from './layer-context-menu-items.svelte';
 	import * as ContextMenu from '@openpost/ui/components/context-menu';
@@ -163,6 +166,13 @@
 	});
 	let canvasOriginDocument = editor.document;
 	let ready = $state(false);
+	let drawnPageID = $state('');
+	let openedPageID = '';
+	const standIn = $derived(
+		editor.document && editor.activePage && editor.activePage.id !== drawnPageID
+			? lastImageEditorPreview(editor.document, editor.activePage)
+			: undefined
+	);
 	let canvasError = $state('');
 	let canvasAttempt = $state(0);
 	let textEditing = false;
@@ -296,10 +306,14 @@
 			if (!viewportElement || !editor.document || !editor.activePage) return;
 			canvasError = '';
 			const finishMetric = startImageEditorMetric('canvas_ready');
+			// Fit first: photos can take seconds, and the page should not wait for them oversized.
+			editor.setViewportSize(viewportElement.clientWidth, viewportElement.clientHeight);
+			editor.fitZoom();
 			const next = new OpenPostFabricAdapter({
 				canvas: node,
 				document: editor.document,
 				page: editor.activePage,
+				zoom: editor.zoom,
 				readOnly: !editor.canEdit,
 				selectionColor: getComputedStyle(node).getPropertyValue('--canvas-selection').trim(),
 				handleColor: getComputedStyle(node).getPropertyValue('--canvas-handle').trim(),
@@ -346,9 +360,6 @@
 				}
 			});
 			mountedAdapter = next;
-			// Fit first: photos can take seconds, and the page should not wait for them oversized.
-			editor.setViewportSize(viewportElement.clientWidth, viewportElement.clientHeight);
-			editor.fitZoom();
 			try {
 				await next.mount();
 				if (disposed) {
@@ -388,7 +399,9 @@
 				};
 				resize = new ResizeObserver(scheduleViewportResize);
 				resize.observe(viewportElement);
-				finishMetric();
+				void pageDrawn(next, editor.activePage?.id ?? '', Promise.resolve()).then(() =>
+					finishMetric()
+				);
 			} catch {
 				next.dispose();
 				if (!disposed) canvasError = m.image_editor_canvas_failed();
@@ -547,18 +560,29 @@
 			timeMs: number;
 			frameOverrides: Readonly<Record<string, number>>;
 		};
-		interactivePreview: boolean;
 	} | null = null;
 
 	function runCanvasSync(args: NonNullable<typeof pendingSyncArgs>): void {
-		void args.adapter
-			.sync(args.document, args.page, args.animation, {
-				interactivePreview: args.interactivePreview
-			})
-			.catch((cause) => {
-				if (!(cause instanceof DOMException && cause.name === 'AbortError'))
-					canvasError = imageEditorErrorMessage(cause) ?? m.image_editor_canvas_failed();
-			});
+		const { adapter, document, page, animation } = args;
+		const drawing = adapter.sync(document, page, animation);
+		drawing.catch((cause) => {
+			if (!(cause instanceof DOMException && cause.name === 'AbortError'))
+				canvasError = imageEditorErrorMessage(cause) ?? m.image_editor_canvas_failed();
+		});
+		// Once edited, the page no longer looks like its last preview.
+		if (page.id === openedPageID) drawnPageID = page.id;
+		else void pageDrawn(adapter, page.id, drawing);
+	}
+
+	async function pageDrawn(
+		drawnBy: OpenPostFabricAdapter,
+		pageID: string,
+		drawing: Promise<void>
+	): Promise<void> {
+		openedPageID = pageID;
+		await drawing.catch(() => undefined);
+		await drawnBy.whenPhotosReady();
+		if (openedPageID === pageID) drawnPageID = pageID;
 	}
 
 	onDestroy(() => {
@@ -570,7 +594,7 @@
 	$effect(() => {
 		const document = editor.document;
 		const page = editor.activePage;
-		const interactivePreview = editor.colorPreviewActive;
+		const draggingColor = editor.colorPreviewActive;
 		const animation = {
 			timeMs: editor.animationTimeMs,
 			frameOverrides: editor.animationFrameOverrides
@@ -581,10 +605,9 @@
 			adapter.accept(document, page);
 			return;
 		}
-		const args = { adapter, document, page, animation, interactivePreview };
-		// Coalesce rapid slider/preview mutations to one canvas sync per animation frame;
-		// flush immediately when leaving interactive preview so exact full-res pixels settle at once.
-		if (interactivePreview) {
+		const args = { adapter, document, page, animation };
+		// A color slider can change more often than the screen draws.
+		if (draggingColor) {
 			pendingSyncArgs = args;
 			if (pendingSyncFrame === undefined) {
 				pendingSyncFrame = requestAnimationFrame(() => {
@@ -609,7 +632,7 @@
 	});
 
 	$effect(() => {
-		void adapter?.setColorGradeComparisonBefore({
+		adapter?.setColorGradeComparisonBefore({
 			page: editor.colorComparisonBefore && editor.colorComparisonPage,
 			layerIDs: editor.colorComparisonBefore ? editor.colorComparisonLayerIDs : []
 		});
@@ -639,6 +662,10 @@
 
 	$effect(() => {
 		adapter?.setReadOnly(!editor.canEdit);
+	});
+
+	$effect(() => {
+		adapter?.setZoom(editor.zoom);
 	});
 
 	let previousInteractionTool = editor.activeTool;
@@ -729,29 +756,40 @@
 		);
 	}
 
-	function sampleEyedropper(point: SelectionPoint, commit: boolean): boolean {
-		if (!adapter) return false;
+	function sampleEyedropper(point: SelectionPoint, commit: boolean): void {
+		if (!adapter) return;
 		const activeID = editor.selectedLayerIDs.at(-1);
-		const grid =
+		const pageID = editor.activePageID;
+		const read = (page: FullResolutionPage) =>
 			editor.sampleAllLayers || !activeID
-				? adapter.samplePagePixelGrid(point)
-				: adapter.sampleLayerPixelGrid(activeID, point);
-		if (!grid) return false;
+				? page.samplePage(point)
+				: page.sampleLayer(activeID, point);
+		const grid = adapter.readPixelsNow(read);
+		if (grid) return showEyedropperSample(grid, point, commit);
+		// The first sample waits until the page is drawn at its own size.
+		void adapter.readPixels(read).then((late) => {
+			if (late && editor.activePageID === pageID) showEyedropperSample(late, point, commit);
+		});
+	}
+
+	function showEyedropperSample(
+		grid: ImageEditorPixelGrid,
+		point: SelectionPoint,
+		commit: boolean
+	): void {
 		const pixel = grid.centerPixel;
 		const color = `#${[pixel[0], pixel[1], pixel[2]]
 			.map((channel) => channel.toString(16).padStart(2, '0'))
 			.join('')}`;
 		const alpha = pixel[3] ?? 0;
 		eyedropperPreview = { point, color, alpha, grid };
-		if (commit) {
-			editor.applySampledColor(color, alpha);
-			canvasAnnouncement = m.image_editor_sampled_color_at_point({
-				color: color.toUpperCase(),
-				x: Math.floor(point.x),
-				y: Math.floor(point.y)
-			});
-		}
-		return true;
+		if (!commit) return;
+		editor.applySampledColor(color, alpha);
+		canvasAnnouncement = m.image_editor_sampled_color_at_point({
+			color: color.toUpperCase(),
+			x: Math.floor(point.x),
+			y: Math.floor(point.y)
+		});
 	}
 
 	function queueEyedropperSample(point: SelectionPoint): void {
@@ -855,13 +893,12 @@
 		const id = editor.selectedLayerIDs.at(-1);
 		const layer = editor.activePage?.layers.find((candidate) => candidate.id === id);
 		if (!document || !id || !layer || editor.isLayerLocked(id) || !adapter) return false;
-		const mask = adapter.layerAlphaPixelMask(
-			id,
-			editor.activePageDimensions.width,
-			editor.activePageDimensions.height
-		);
-		if (!mask) return false;
-		editor.applyPixelSelection(mask, [id], 'replace');
+		const page = editor.activePage;
+		void adapter
+			.readPixels((pixels) => pixels.layerAlphaMask(id))
+			.then((mask) => {
+				if (mask && editor.activePage === page) editor.applyPixelSelection(mask, [id], 'replace');
+			});
 		return true;
 	}
 
@@ -1209,17 +1246,18 @@
 		return [hitID];
 	}
 
-	function sampledPixels(point: SelectionPoint): {
-		image: ImageData;
-		targetLayerIDs: string[];
-	} | null {
-		const targetLayerIDs = editor.sampleAllLayers
-			? (editor.activePage?.layers
-					.filter((layer) => layer.visible && layer.type !== 'group')
-					.map((layer) => layer.id) ?? [])
-			: selectionTargetIDs(point);
-		const image = adapter?.rasterizeLayerIDs(targetLayerIDs);
-		return image ? { image, targetLayerIDs } : null;
+	function sampledLayerIDs(point: SelectionPoint): string[] {
+		if (!editor.sampleAllLayers) return selectionTargetIDs(point);
+		return (
+			editor.activePage?.layers
+				.filter((layer) => layer.visible && layer.type !== 'group')
+				.map((layer) => layer.id) ?? []
+		);
+	}
+
+	function layerPixelsAt(page: FullResolutionPage, layerIDs: string[], point: SelectionPoint) {
+		const image = page.rasterizeLayers(layerIDs);
+		return image && { image, point };
 	}
 
 	function hasLockedMagicTarget(point: SelectionPoint): boolean {
@@ -1235,11 +1273,10 @@
 	}
 
 	async function runMagicScan(
-		image: ImageData,
-		point: SelectionPoint,
+		read: (page: FullResolutionPage) => { image: ImageData; point: SelectionPoint } | null,
 		tolerance: number,
 		contiguous: boolean,
-		onComplete: (mask: Uint8Array) => void,
+		onComplete: (mask: Uint8Array, image: ImageData) => void,
 		preview = true
 	): Promise<void> {
 		magicScanAbort?.abort();
@@ -1249,7 +1286,11 @@
 		magicScanProgress = 0;
 		magicScanError = '';
 		magicPreviewMask = null;
+		const pageID = editor.activePageID;
 		try {
+			const sampled = await adapter?.readPixels(read);
+			if (controller.signal.aborted || !sampled || editor.activePageID !== pageID) return;
+			const { image, point } = sampled;
 			const mask = await magicScan.scan(
 				{
 					width: image.width,
@@ -1283,7 +1324,7 @@
 				await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 			}
 			if (controller.signal.aborted || magicScanAbort !== controller) return;
-			onComplete(mask);
+			onComplete(mask, image);
 		} catch (cause) {
 			if (controller.signal.aborted || magicScanAbort !== controller) return;
 			if (cause instanceof DOMException && cause.name === 'AbortError') return;
@@ -1456,15 +1497,12 @@
 		}
 		if (tool === 'magic_eraser') {
 			const targetLayerID = erasableTargetID(point);
-			const sampled = targetLayerID ? adapter.rasterizeLayerAtPoint(targetLayerID, point) : null;
-			if (targetLayerID && sampled) {
+			if (targetLayerID) {
 				void runMagicScan(
-					sampled.image,
-					sampled.point,
+					(page) => page.rasterizeLayerAt(targetLayerID, point),
 					editor.magicEraserTolerance,
 					editor.magicEraserContiguous,
-					(mask) =>
-						editor.addMagicErase(targetLayerID, sampled.image.width, sampled.image.height, mask),
+					(mask, image) => editor.addMagicErase(targetLayerID, image.width, image.height, mask),
 					false
 				);
 			} else {
@@ -1478,14 +1516,13 @@
 			return true;
 		}
 		if (tool === 'magic_wand') {
-			const sampled = sampledPixels(point);
-			if (sampled) {
+			const layerIDs = sampledLayerIDs(point);
+			if (layerIDs.length > 0) {
 				void runMagicScan(
-					sampled.image,
-					point,
+					(page) => layerPixelsAt(page, layerIDs, point),
 					editor.magicSelectTolerance,
 					editor.magicSelectContiguous,
-					(mask) => editor.applyPixelSelection(mask, sampled.targetLayerIDs, mode)
+					(mask) => editor.applyPixelSelection(mask, layerIDs, mode)
 				);
 			} else {
 				canvasAnnouncement = magicNoTargetMessage(point, m.image_editor_magic_select_no_target());
@@ -1495,11 +1532,10 @@
 			return true;
 		}
 		if (tool === 'bucket') {
-			const sampled = sampledPixels(point);
-			if (sampled) {
+			const layerIDs = sampledLayerIDs(point);
+			if (layerIDs.length > 0) {
 				void runMagicScan(
-					sampled.image,
-					point,
+					(page) => layerPixelsAt(page, layerIDs, point),
 					editor.bucketTolerance,
 					editor.bucketContiguous,
 					(scannedMask) => {
@@ -2064,7 +2100,7 @@
 
 	/** White on dark pixels, near-black on light ones, judged from the pixels under the click. */
 	function contrastingTextColor(point: SelectionPoint): string | undefined {
-		const grid = adapter?.samplePagePixelGrid(point, 6);
+		const grid = adapter?.sampleView(point, 6);
 		if (!grid) return undefined;
 		let luminance = 0;
 		let samples = 0;
@@ -3112,6 +3148,7 @@
 						{#key canvasAttempt}
 							<canvas {@attach attachCanvas} aria-hidden="true"></canvas>
 						{/key}
+						{#if standIn}<PageStandIn preview={standIn} />{/if}
 						{#if editor.showGrid}
 							<div
 								class="pointer-events-none absolute inset-0 z-9"
@@ -3259,7 +3296,7 @@
 								canvasAnnouncement = message;
 							}}
 						/>
-						{#if loadingImage?.image && loadingImage.visible}
+						{#if loadingImage?.image && loadingImage.visible && !standIn}
 							<!-- Holds the picture's place until the original arrives. -->
 							<div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
 								<div
@@ -3499,7 +3536,7 @@
 				{m.common_retry()}
 			</Button>
 		</div>
-	{:else if !ready && !loadingImage}
+	{:else if !ready && !loadingImage && !standIn}
 		<div
 			class="absolute inset-0 flex items-center justify-center text-sm text-[var(--editor-muted)]"
 		>
@@ -3524,9 +3561,11 @@
 {/if}
 
 <style>
-	.fabric-stage :global(.canvas-container) {
-		transform: scale(var(--image-editor-zoom));
-		transform-origin: top left;
+	/* Fabric writes the size of its canvas inline; on screen the page is as large as its zoom. */
+	.fabric-stage :global(.canvas-container),
+	.fabric-stage :global(.canvas-container > canvas) {
+		width: 100% !important;
+		height: 100% !important;
 	}
 
 	.image-editor-selection-outline {

@@ -14,6 +14,8 @@ export interface HardwareCoalesceOptions {
 	bitrate: number;
 	hwWorkers: number;
 	flushCostFrames: number;
+	/** Frame offsets (e.g. prepared piece borders) that coalescing must never merge across. */
+	lockedBoundaries?: ReadonlySet<number>;
 }
 
 export interface CoalescedSegments {
@@ -38,7 +40,7 @@ export function coalesceHardwareSegments(
 	workCosts: readonly number[],
 	options: HardwareCoalesceOptions
 ): CoalescedSegments {
-	const { fps, bitrate, hwWorkers, flushCostFrames } = options;
+	const { fps, bitrate, hwWorkers, flushCostFrames, lockedBoundaries } = options;
 	if (hwWorkers <= 0 || flushCostFrames <= 0 || segments.length <= 1) {
 		return { segments: [...segments], workCosts: [...workCosts] };
 	}
@@ -89,6 +91,7 @@ export function coalesceHardwareSegments(
 			prev &&
 			!prev.splice &&
 			!segment.splice &&
+			!lockedBoundaries?.has(segment.firstFrame) &&
 			prev.firstFrame + prev.frameCount === segment.firstFrame &&
 			mergedEncodedCount + remainingEncodedAfter[i]! >= minEncodedSegments
 		) {

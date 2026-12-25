@@ -60,8 +60,8 @@ import {
 @external('env', 'growCoefs')
 declare function growCoefs(): void;
 
-const ROUND_INTER = 15;
-const ROUND_INTRA = 20;
+export const ROUND_INTER = 15;
+export const ROUND_INTRA = 20;
 const MIN_QP = 18;
 const MIN_PATCH_QP = 16;
 const BASE_MAX_QP = 26;
@@ -90,12 +90,12 @@ const ZIGZAG_4X4: usize = memory.data<u8>([
 
 /** Precomputed i32x4 quantiser multiplier tables: 6 * 16 * 4 = 384 bytes, 16-byte aligned. */
 const QUANT_ZZ: usize = memory.data(6 * 64, 16);
-const ZERO_SAD_INTER: usize = memory.data(52 * 2, 16);
-const ZERO_SAD_INTRA: usize = memory.data(52 * 2, 16);
+export const ZERO_SAD_INTER: usize = memory.data(52 * 2, 16);
+export const ZERO_SAD_INTRA: usize = memory.data(52 * 2, 16);
 
 /** Scratch for Intra16x16 / chroma DC transforms and temporary 4x4 levels. */
-const toneDcs: usize = memory.data(64, 16);
-const tempBlock: usize = memory.data(32, 16);
+export const toneDcs: usize = memory.data(64, 16);
+export const tempBlock: usize = memory.data(32, 16);
 
 const EARLIER_TOP_RIGHT = 0x5750;
 
@@ -336,7 +336,7 @@ function usable(p: Picture, mb: i32, neighbour: i32): bool {
 	);
 }
 
-function intraNeighbours(p: Picture, mb: i32, column: i32): i32 {
+export function intraNeighbours(p: Picture, mb: i32, column: i32): i32 {
 	const width = p.mbWidth;
 	let bits = 0;
 	if (column > 0 && usable(p, mb, mb - 1)) bits |= AVAILABLE_LEFT;
@@ -349,7 +349,7 @@ function intraNeighbours(p: Picture, mb: i32, column: i32): i32 {
 
 // @ts-ignore: decorator
 @inline
-function blockNeighbours4x4(outer: i32, ras: i32): i32 {
+export function blockNeighbours4x4(outer: i32, ras: i32): i32 {
 	const x = ras & 3;
 	const y = ras >> 2;
 	const left = x > 0 || (outer & AVAILABLE_LEFT) != 0;
@@ -368,18 +368,18 @@ function blockNeighbours4x4(outer: i32, ras: i32): i32 {
 }
 
 /** Flat staging buffer for one macroblock's levels before packing non-zero blocks into `out.coefs`. */
-const toneLevels: usize = memory.data(COEFS_PER_MB * 2, 64);
+export const toneLevels: usize = memory.data(COEFS_PER_MB * 2, 64);
 
 // @ts-ignore: decorator
 @inline
-function ensureCoefRoom(p: Picture, need: i32): i32 {
+export function ensureCoefRoom(p: Picture, need: i32): i32 {
 	const start = p.coefEnd;
 	if (start + need > p.coefCapacity) growCoefs();
 	return start;
 }
 
 /** Pack non-zero luma blocks of `mb` from `toneLevels` into `p.coefs`. */
-function packLumaLevels(p: Picture, mb: i32, isI16: bool): void {
+export function packLumaLevels(p: Picture, mb: i32, isI16: bool): void {
 	const start = ensureCoefRoom(p, COEFS_PER_MB);
 	let dst = p.coefs + (<usize>start << 1);
 	const counts = p.nonZero + mb * NZ_PER_MB;
@@ -411,7 +411,7 @@ function absDiffU8(a: v128, b: v128): v128 {
  * Single 16-row SIMD pass over a 16x16 macroblock returning a 16-bit bitmask (bit `ras`) of 4x4
  * blocks whose exact SAD exceeds `zeroSad`. Returns 0 if every pixel is within `mbLimit`.
  */
-function activeBlocksSadMask(
+export function activeBlocksSadMask(
 	src: usize,
 	srcStride: usize,
 	pred: usize,
@@ -502,7 +502,7 @@ function copyAndActiveBlocksMask(
  * Single 16-row SIMD pass for Intra16x16: writes all 16 signed 4x4 DC sums to `toneDcs` and
  * returns a 16-bit mask (bit `ras`) of blocks whose residual span `max - min` exceeds `acSpan`.
  */
-function intra16DcAndAcMask(
+export function intra16DcAndAcMask(
 	src: usize,
 	srcStride: usize,
 	pred: usize,
@@ -575,7 +575,7 @@ function quant4(v: v128, qMul: v128, vOffset: v128, shift: i32): v128 {
 /**
  * SIMD 4x4 forward integer transform and quantisation.
  */
-function codeBlock4x4Simd(
+export function codeBlock4x4Simd(
 	src: usize,
 	srcStride: usize,
 	pred: usize,
@@ -677,7 +677,7 @@ function quantiseDc(w: i32, qp: i32, rounding: i32): i32 {
 }
 
 /** 4x4 Hadamard and quantisation for Intra16x16 luma DC. */
-function forwardLumaDc(dc: usize, qp: i32, rounding: i32, levels: usize): i32 {
+export function forwardLumaDc(dc: usize, qp: i32, rounding: i32, levels: usize): i32 {
 	for (let i = 0; i < 16; i += 4) {
 		const a = load<i32>(dc + (i << 2)) + load<i32>(dc + ((i + 1) << 2));
 		const b = load<i32>(dc + (i << 2)) - load<i32>(dc + ((i + 1) << 2));
@@ -726,7 +726,7 @@ function forwardChromaDc(dc: usize, qp: i32, rounding: i32, levels: usize): i32 
 }
 
 /** Code both chroma planes of `mb` towards `target.u/v` against predictions already in `planes`. */
-function codeChromaMb(
+export function codeChromaMb(
 	out: Picture,
 	mb: i32,
 	qp: i32,

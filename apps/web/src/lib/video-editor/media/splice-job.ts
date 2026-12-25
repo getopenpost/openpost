@@ -1,6 +1,11 @@
 /** Finds out whether, and where, an export can keep its sources' coded pictures. */
-import { parseAvcC, UNSPECIFIED_COLOUR, unsupportedEdit } from '../export/avc/parameter-sets';
-import { StreamJoiner, StreamJoinError } from '../export/avc/stream-joiner';
+import {
+	parseAvcC,
+	UNSPECIFIED_COLOUR,
+	unsupportedEdit,
+	unsupportedStream
+} from '../export/avc/parameter-sets';
+import { StreamJoiner, StreamJoinError, type ScaledPpsSpec } from '../export/avc/stream-joiner';
 import { probeInstantSource, type ProbedVideoStream } from '../export/instant-sources';
 import type { RenderQuality } from '../export/render-bitrate';
 import {
@@ -29,6 +34,8 @@ export interface SpliceJob {
 	pieces: ExportPiece[];
 	/** For VideoSegmentSettings.join. */
 	join: Uint8Array[];
+	/** For VideoSegmentSettings.scaledPps. */
+	scaledPps?: ScaledPpsSpec[];
 }
 
 export interface SpliceJobInput {
@@ -54,9 +61,9 @@ async function canSplice(): Promise<boolean> {
 	}
 }
 
-function joins(descriptions: readonly Uint8Array[]): boolean {
+function joins(descriptions: readonly Uint8Array[], scaledPps?: readonly ScaledPpsSpec[]): boolean {
 	try {
-		return new StreamJoiner(descriptions).inputs.length > 0;
+		return new StreamJoiner(descriptions, scaledPps).inputs.length > 0;
 	} catch (error) {
 		if (error instanceof StreamJoinError) return false;
 		throw error;
@@ -91,6 +98,35 @@ function isEditable(video: ProbedVideoStream, description: Uint8Array): boolean 
 		const parent = sps.find(({ id }) => id === set.spsId);
 		return parent !== undefined && unsupportedEdit(parent, set) === null;
 	});
+}
+
+function isAffineEditable(description: Uint8Array): boolean {
+	const { sps, pps } = parseAvcC(description);
+	return pps.every((set) => {
+		const parent = sps.find(({ id }) => id === set.spsId);
+		return (
+			parent !== undefined &&
+			unsupportedStream(parent, set) === null &&
+			set.cabac &&
+			!set.constrainedIntraPred &&
+			!set.scalingWeights
+		);
+	});
+}
+
+function collectScaledPps(pieces: readonly ExportPiece[]): ScaledPpsSpec[] {
+	const seen = new Set<string>();
+	const specs: ScaledPpsSpec[] = [];
+	for (const piece of pieces) {
+		const color = piece.splice?.color;
+		if (!piece.splice || color?.mode !== 'affine-fast' || !color.affine) continue;
+		const { y, u, v } = color.affine.scaling;
+		const key = `${piece.splice.input}:${y},${u},${v}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		specs.push({ input: piece.splice.input, scaling: { y, u, v } });
+	}
+	return specs;
 }
 
 /** The pieces of the export and how to join them, or null when all of it has to be rendered. */
@@ -135,6 +171,7 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 		provisional.set(mediaId, {
 			input: index + 1,
 			editable: isEditable(video, description),
+			affineEditable: isAffineEditable(description),
 			times: video.packetTimes,
 			keyframes: video.keyframes,
 			closedCuts: video.closedCuts
@@ -161,6 +198,7 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 		sources.set(mediaId, {
 			input: join.length,
 			editable: isEditable(video, description),
+			affineEditable: isAffineEditable(description),
 			times: video.packetTimes,
 			keyframes: video.keyframes,
 			closedCuts: video.closedCuts
@@ -176,7 +214,10 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 		totalFrames,
 		burnSubtitles
 	});
-	return pieces.some((piece) => piece.splice) ? { pieces, join } : null;
+	if (!pieces.some((piece) => piece.splice)) return null;
+	const scaledPps = collectScaledPps(pieces);
+	if (scaledPps.length > 0 && !joins(join, scaledPps)) return null;
+	return { pieces, join, ...(scaledPps.length > 0 ? { scaledPps } : {}) };
 }
 
 /** The stream every segment of the export belongs to. */

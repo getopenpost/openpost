@@ -42,7 +42,24 @@ import {
 	writeSliceHeader,
 	type ParsedSliceHeader
 } from './slice-header.ts';
-import type { PictureParameters, SequenceParameters, SliceHeader } from './stream-types.ts';
+import type {
+	PictureParameters,
+	PredWeightTable,
+	SequenceParameters,
+	SliceHeader
+} from './stream-types.ts';
+
+/** Flat PPS scaling weights registered up front so every segment shares the same avcC. */
+export interface ScaledPpsSpec {
+	input: number;
+	scaling: { y: number; u: number; v: number };
+}
+
+/** Optional overrides when copying or writing a slice into a PictureWriter. */
+export interface SliceWriteOptions {
+	scaling?: { y: number; u: number; v: number };
+	predWeightTable?: PredWeightTable;
+}
 
 /** The streams or a picture cannot be joined. The message says why; the caller renders instead. */
 export class StreamJoinError extends Error {
@@ -231,11 +248,20 @@ export class StreamJoiner {
 	/** Codec string of the output, such as `avc1.640028`. */
 	readonly codec: string;
 	private readonly cabacSkipCache = new Map<number, Uint8Array>();
+	private readonly scaledPpsByKey = new Map<string, ParsedPps>();
 
-	/** `descriptions` holds the avcC of every input. Throws StreamJoinError when they do not fit. */
-	constructor(descriptions: readonly Uint8Array[]) {
+	/**
+	 * `descriptions` holds the avcC of every input. Optional `scaledPps` pre-allocates High-profile
+	 * PPS entries with flat scaling lists so affine-graded P/B slices can copy bit for bit.
+	 * Throws StreamJoinError when the inputs do not fit.
+	 */
+	constructor(descriptions: readonly Uint8Array[], scaledPps: readonly ScaledPpsSpec[] = []) {
 		const configs = descriptions.map(readConfig);
-		this.sps = commonSps(configs);
+		const baseSps = commonSps(configs);
+		this.sps =
+			scaledPps.length > 0 && baseSps.profileIdc < 100
+				? { ...baseSps, profileIdc: 100, constraintFlags: 0 }
+				: baseSps;
 		const inputs = configs.map((config) => ({
 			lengthSize: config.lengthSize,
 			sps: new Map(config.sps.map((sps) => [sps.id, sps])),
@@ -243,6 +269,16 @@ export class StreamJoiner {
 		}));
 		const outputs: ParsedPps[] = [];
 		const byContent = new Map<string, ParsedPps>();
+		const allocateOutput = (wanted: WantedPps): ParsedPps => {
+			const key = JSON.stringify(wanted);
+			let output = byContent.get(key);
+			if (!output) {
+				output = { ...wanted.pps, id: freeId(outputs, wanted.idLength) };
+				outputs[output.id] = output;
+				byContent.set(key, output);
+			}
+			return output;
+		};
 		// CAVLC first, because only some ids suit it.
 		for (const cabac of [false, true]) {
 			for (const [index, config] of configs.entries()) {
@@ -250,16 +286,22 @@ export class StreamJoiner {
 				for (const source of config.pps) {
 					if (source.cabac !== cabac) continue;
 					const sourceSps = sps.get(source.spsId)!;
-					const wanted = outputPps(source, sourceSps, this.sps);
-					const key = JSON.stringify(wanted);
-					let output = byContent.get(key);
-					if (!output) {
-						output = { ...wanted.pps, id: freeId(outputs, wanted.idLength) };
-						outputs[output.id] = output;
-						byContent.set(key, output);
-					}
+					const output = allocateOutput(outputPps(source, sourceSps, this.sps));
 					pps.set(source.id, { source, sourceSps, output });
 				}
+			}
+		}
+		for (const { input, scaling } of scaledPps) {
+			const entry = inputs[input];
+			if (!entry) continue;
+			for (const [sourcePpsId, { source, sourceSps }] of entry.pps) {
+				const wanted = outputPps(
+					{ ...source, scalingWeights: { y: scaling.y, u: scaling.u, v: scaling.v } },
+					sourceSps,
+					this.sps
+				);
+				const output = allocateOutput(wanted);
+				this.scaledPpsByKey.set(scaledKey(input, sourcePpsId, scaling), output);
 			}
 		}
 		this.inputs = inputs;
@@ -267,6 +309,15 @@ export class StreamJoiner {
 		const spsNal = writeSps(this.sps);
 		this.description = buildAvcC(spsNal, Object.values(outputs).map(writePps));
 		this.codec = codecString(spsNal);
+	}
+
+	/** Output PPS registered for `(input, sourcePpsId, scaling)`, or undefined if not registered. */
+	scaledOutputPps(
+		input: number,
+		sourcePpsId: number,
+		scaling: { y: number; u: number; v: number }
+	): ParsedPps | undefined {
+		return this.scaledPpsByKey.get(scaledKey(input, sourcePpsId, scaling));
 	}
 
 	/**
@@ -408,7 +459,7 @@ export class PictureWriter {
 	}
 
 	/** Copy a slice NAL unit of the input, with its header rewritten. */
-	copySlice(nal: Uint8Array): void {
+	copySlice(nal: Uint8Array, options?: SliceWriteOptions): void {
 		let raw = unescapeNal(nal, HEADER_BYTES);
 		const { source, sourceSps } = this.parameterSets(slicePpsId(raw));
 		const header = parseSliceHeader(raw, sourceSps, source);
@@ -416,7 +467,7 @@ export class PictureWriter {
 		if (header.type === 1 && sourceSps.direct8x8Inference !== this.joiner.sps.direct8x8Inference) {
 			throw new StreamJoinError('The stream uses a different direct 8x8 inference setting.');
 		}
-		const writer = this.writeHeader(header);
+		const writer = this.writeHeader(header, options);
 		if (!source.cabac && ((writer.position - header.dataBit) & 7) !== 0) {
 			throw new StreamJoinError('A slice header cannot keep its length.');
 		}
@@ -448,14 +499,17 @@ export class PictureWriter {
 	 * returned writer, which is already aligned, including the final stop bit, then call
 	 * `endSlice()`. The output PPS allows `disableDeblocking` and the filter offsets.
 	 */
-	startSlice(header: SliceHeader): BitWriter {
+	startSlice(header: SliceHeader, options?: SliceWriteOptions): BitWriter {
 		if (!this.parameterSets(header.ppsId).output.cabac) {
 			throw new StreamJoinError('New slices need CABAC.');
 		}
-		return this.writeHeader(header);
+		return this.writeHeader(header, options);
 	}
 
-	private writeHeader(header: SliceHeader & Partial<ParsedSliceHeader>): BitWriter {
+	private writeHeader(
+		header: SliceHeader & Partial<ParsedSliceHeader>,
+		options?: SliceWriteOptions
+	): BitWriter {
 		if (this.writer) throw new StreamJoinError('The previous slice is not finished.');
 		if (!this.first) {
 			this.advance(header);
@@ -471,7 +525,13 @@ export class PictureWriter {
 		if (header.firstMb <= this.lastMb) throw new StreamJoinError('Slices are out of order.');
 		this.lastMb = header.firstMb;
 
-		const { sourceSps, output } = this.parameterSets(header.ppsId);
+		const { sourceSps, output: defaultOutput } = this.parameterSets(header.ppsId);
+		let output = defaultOutput;
+		if (options?.scaling) {
+			const scaled = this.joiner.scaledOutputPps(this.input, header.ppsId, options.scaling);
+			if (!scaled) throw new StreamJoinError('Scaled picture parameter set was not registered.');
+			output = scaled;
+		}
 		const sourceRange = 2 ** sourceSps.log2MaxFrameNum;
 		const outputRange = 2 ** this.joiner.sps.log2MaxFrameNum;
 		const refListModifications = widenModifications(
@@ -529,6 +589,7 @@ export class PictureWriter {
 				deltaPocBottom: 0,
 				refListModifications,
 				refListModificationsL1,
+				predWeightTable: options?.predWeightTable ?? header.predWeightTable,
 				marking: this.marking,
 				noOutputOfPriorPics: false,
 				// CABAC needs no particular length, and new slices may differ from the source's.
@@ -715,6 +776,14 @@ interface SourcePoc {
 interface JoinRefUpdate {
 	nextRefs: JoinRef[];
 	dropped: JoinRef[];
+}
+
+function scaledKey(
+	input: number,
+	sourcePpsId: number,
+	scaling: { y: number; u: number; v: number }
+): string {
+	return `${input}:${sourcePpsId}:${scaling.y},${scaling.u},${scaling.v}`;
 }
 
 function resetReferences(state: JoinState): void {

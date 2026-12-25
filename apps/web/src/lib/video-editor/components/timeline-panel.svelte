@@ -42,7 +42,6 @@
 		canCloseAllGapsOnTrack,
 		canCloseGapAtPosition,
 		closeAllGapsOnTrack,
-		closeGapAtPosition,
 		setCurrentFrame,
 		splitItemsAtFrame
 	} from '#lib/video-editor/timeline/actions/items.ts';
@@ -2848,7 +2847,8 @@
 
 	function closeContextGap(): void {
 		if (timelineContextTarget?.kind !== 'space' || !timelineContextTarget.trackId) return;
-		if (closeGapAtPosition(timelineContextTarget.trackId, timelineContextTarget.frame)) onedit();
+		const { trackId, frame } = timelineContextTarget;
+		void editorCommands.invoke('gap.close', { trackId, frame });
 	}
 
 	function closeTrackGaps(trackId: string): void {
@@ -3433,9 +3433,9 @@
 						<span style={`color:${selectedMarker.color}`} class="inline-flex shrink-0">
 							<ProtectedIcon icon="editor-marker" class="size-3.5" />
 						</span>
-						<span class="shrink-0 font-medium text-[var(--video-editor-text)]"
-							>{markers.markerName(selectedMarker)}</span
-						>
+						<span class="shrink-0 font-medium text-[var(--video-editor-text)]">
+							{markers.markerName(selectedMarker)}
+						</span>
 						<label class="flex items-center gap-1 text-[var(--video-editor-muted)]">
 							{m.video_editor_marker_label()}
 							<Input
@@ -3618,14 +3618,12 @@
 								aria-live="polite"
 								data-media-placement-status
 							>
-								<span class="font-medium"
-									>{drops.mediaDropPreview?.label ??
-										mediaPlacement.request?.payload.label ??
-										''}</span
-								>
+								<span class="font-medium">
+									{drops.mediaDropPreview?.label ?? mediaPlacement.request?.payload.label ?? ''}
+								</span>
 								{#if mediaPlacement.request && drops.mediaDropPreview && !rejectedMove}
-									<span class="ms-1 tabular-nums"
-										>{m.video_editor_media_placement_position({
+									<span class="ms-1 tabular-nums">
+										{m.video_editor_media_placement_position({
 											track: drops.mediaDropPreview.newTrack
 												? m.video_editor_source_target_create()
 												: (trackBadgeById.get(drops.mediaDropPreview.trackId) ??
@@ -3634,8 +3632,8 @@
 												drops.mediaDropPreview.from,
 												timelineStore.fps
 											)
-										})}</span
-									>
+										})}
+									</span>
 								{/if}
 								<span class="ms-1 text-[var(--video-editor-overlay-muted)]">
 									{rejectedMove
@@ -3955,7 +3953,8 @@
 											</div>
 										{/if}
 									{/each}
-									{#if !track.isGroup}<div
+									{#if !track.isGroup}
+										<div
 											class="absolute inset-x-0 bottom-0 z-50 h-2 cursor-row-resize touch-none bg-transparent focus-visible:bg-[color-mix(in_oklch,var(--video-editor-accent)_25%,transparent)] focus-visible:outline-none [@media(pointer:coarse)]:hidden"
 											role="slider"
 											tabindex="-1"
@@ -3970,7 +3969,8 @@
 											onpointerdown={(event) => startTrackHeightResize(event, track.id)}
 											ondblclick={(event) => resetTrackHeight(event, track.id)}
 											onkeydown={(event) => resizeTrackHeightFromKeyboard(event, track.id)}
-										></div>{/if}
+										></div>
+									{/if}
 								</div>
 							{/each}
 
@@ -4063,7 +4063,8 @@
 					/>
 				{:else if contextMarker}
 					<ContextMenu.Item onclick={() => markers.selectMarker(contextMarker)}>
-						{markers.markerName(contextMarker)} · {m.video_editor_marker_frame_value({
+						{markers.markerName(contextMarker)} ·
+						{m.video_editor_marker_frame_value({
 							frame: contextMarker.frame
 						})}
 					</ContextMenu.Item>
@@ -4107,15 +4108,15 @@
 					{/if}
 					<ContextMenu.Item onclick={addContextMarkerFromMenu}>
 						{m.video_editor_add_marker()}
-						<ContextMenu.Shortcut
-							>{formatShortcutBinding(keyboardShortcuts.bindings.ADD_MARKER)}</ContextMenu.Shortcut
-						>
+						<ContextMenu.Shortcut>
+							{formatShortcutBinding(keyboardShortcuts.bindings.ADD_MARKER)}
+						</ContextMenu.Shortcut>
 					</ContextMenu.Item>
 					<ContextMenu.Item disabled={!itemClipboardStore.hasItems} onclick={pasteAtContextSpace}>
 						{m.common_paste()}
-						<ContextMenu.Shortcut
-							>{formatShortcutBinding(keyboardShortcuts.bindings.PASTE)}</ContextMenu.Shortcut
-						>
+						<ContextMenu.Shortcut>
+							{formatShortcutBinding(keyboardShortcuts.bindings.PASTE)}
+						</ContextMenu.Shortcut>
 					</ContextMenu.Item>
 					<ContextMenu.Item onclick={() => void editorCommands.invoke('clip.addController')}>
 						{m.video_editor_motion_add_controller()}

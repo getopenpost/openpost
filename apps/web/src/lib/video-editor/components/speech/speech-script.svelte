@@ -406,6 +406,17 @@
 		const doublePress =
 			lastPress?.index === index && event.timeStamp - lastPress.time < DOUBLE_PRESS_MS;
 		lastPress = { index, time: event.timeStamp };
+		// Dragging a finger over several lines scrolls them. Tapping another word reaches it too.
+		if (event.pointerType === 'touch' && selecting && !doublePress) {
+			gestures?.start({
+				pointerId: event.pointerId,
+				target: panel,
+				onMove: () => {},
+				onCommit: () => selectWord(index, true),
+				onCancel: () => {}
+			});
+			return;
+		}
 		selectWord(index, event.shiftKey);
 		if (doublePress) selecting = true;
 		// Focus the pressed word, the script's one tab stop, so arrows continue from it.

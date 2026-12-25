@@ -19,7 +19,9 @@ import { shortcutCommandLabels as labels } from './shortcut-labels';
 import { commandFailure, defineEditorCommand } from './types';
 
 const noArgs = z.object({});
-const itemArgs = z.object({ itemId: z.string().min(1).optional() });
+const itemArgs = z.object({
+	itemId: z.string().min(1).optional().describe('Target timeline clip id')
+});
 
 function selectedItem(itemId: string | undefined): string | null {
 	return itemId ?? editorSelection.itemId;
@@ -67,8 +69,12 @@ export function createShellCommands(shell: EditorShell) {
 			id: 'project.rename',
 			label: m.common_rename,
 			scope: 'global',
-			description: 'Rename the open project. Without a name the header title becomes editable.',
-			args: z.object({ name: z.string().trim().min(1).max(200).optional() }),
+			description:
+				'Rename the open video project to name (1 to 200 chars). Omitting name starts inline renaming in the UI header; does not move clips.',
+			keywords: ['title', 'name', 'video project'],
+			args: z.object({
+				name: z.string().trim().min(1).max(200).optional().describe('New project name')
+			}),
 			enabled: () => shell.env.project !== null || m.video_editor_command_reason_unavailable(),
 			run: (_ctx, args) => {
 				if (args.name === undefined) shell.renaming = true;
@@ -357,10 +363,15 @@ export function createShellCommands(shell: EditorShell) {
 			label: m.video_editor_import_media,
 			scope: 'global',
 			description:
-				'Add Workspace Media items (ids from list_media) to the project media. Reuses an item imported before. Returns mediaIds in the same order; place them with timeline.placeMedia or media.insert.',
+				'Import 1 to 20 Workspace Media assets (ids from list_media) into the project media library, reusing earlier imports. Returns mediaIds in the same order; place them with timeline.place, timeline.assemble or media.insert.',
+			keywords: ['library', 'add media', 'import', 'workspace', 'assets'],
 			exclusive: true,
 			args: z.object({
-				workspaceMediaIds: z.array(z.string().min(1)).min(1).max(20)
+				workspaceMediaIds: z
+					.array(z.string().min(1))
+					.min(1)
+					.max(20)
+					.describe('Workspace Media ids from list_media')
 			}),
 			enabled: () =>
 				shell.env.workspaceId !== undefined || m.video_editor_command_reason_unavailable(),
@@ -397,7 +408,8 @@ export function createShellCommands(shell: EditorShell) {
 			label: m.video_editor_new_sequence,
 			scope: 'timeline',
 			description:
-				'Create an empty sequence and open it. Returns sequenceId; later batches edit the open sequence.',
+				'Create a new empty timeline sequence with optional name and switch to it. Returns sequenceId; later batches edit the new sequence.',
+			keywords: ['new', 'timeline', 'version', 'composition', 'tab'],
 			exclusive: true,
 			args: z.object({ name: z.string().trim().min(1).max(200).optional() }),
 			run: (_ctx, args) => {
@@ -409,11 +421,23 @@ export function createShellCommands(shell: EditorShell) {
 			id: 'sequence.duplicate',
 			label: m.common_duplicate,
 			scope: 'timeline',
-			description: 'Duplicate the open sequence (or sequenceId) and open the copy.',
+			description:
+				'Duplicate sequenceId (defaults to the open sequence) with optional name and open the copy. Returns the new sequenceId; later batches edit it.',
+			keywords: ['copy', 'clone', 'version', 'backup', 'timeline'],
 			exclusive: true,
 			args: z.object({
-				sequenceId: z.string().min(1).optional(),
-				name: z.string().trim().min(1).max(200).optional()
+				sequenceId: z
+					.string()
+					.min(1)
+					.optional()
+					.describe('Sequence id to copy; defaults to open sequence'),
+				name: z
+					.string()
+					.trim()
+					.min(1)
+					.max(200)
+					.optional()
+					.describe('Name for the duplicated sequence')
 			}),
 			enabled: (_ctx, args) =>
 				(args.sequenceId ?? sequenceStore.activeSequence?.id) !== undefined ||
@@ -430,10 +454,16 @@ export function createShellCommands(shell: EditorShell) {
 			label: m.video_editor_sequence_open,
 			scope: 'timeline',
 			description:
-				'Show a sequence in the timeline; null shows the main sequence. Later batches edit it.',
+				'Switch the active timeline to sequenceId, or pass null for the main sequence. Later batches edit the newly shown sequence.',
+			keywords: ['open', 'select', 'timeline', 'tab', 'main sequence'],
 			exclusive: true,
-			// null opens the main sequence.
-			args: z.object({ sequenceId: z.string().min(1).nullable() }),
+			args: z.object({
+				sequenceId: z
+					.string()
+					.min(1)
+					.nullable()
+					.describe('Sequence id, or null for the main sequence')
+			}),
 			run: (_ctx, args) =>
 				shell.showSequence(args.sequenceId)
 					? ok()
@@ -443,7 +473,9 @@ export function createShellCommands(shell: EditorShell) {
 			id: 'sequence.rename',
 			label: m.common_rename,
 			scope: 'timeline',
-			description: 'Rename a sequence by id.',
+			description:
+				'Rename an existing sequence by sequenceId to name. Does not switch sequences or move clips.',
+			keywords: ['title', 'label', 'timeline'],
 			args: z.object({
 				sequenceId: z.string().min(1),
 				name: z.string().min(1)
@@ -472,9 +504,12 @@ export function createShellCommands(shell: EditorShell) {
 			label: m.video_editor_sequence_open,
 			scope: 'timeline',
 			description:
-				'Open a nested sequence or composition by id as a timeline tab; later batches edit it. sequence.switch shows the main sequence.',
+				'Open a nested sequence or template (compositionId) as an editable timeline tab so later batches edit its contents. Use sequence.switch with null to return to the main sequence.',
+			keywords: ['enter', 'nested', 'composition', 'template', 'edit inside'],
 			exclusive: true,
-			args: z.object({ compositionId: z.string().min(1) }),
+			args: z.object({
+				compositionId: z.string().min(1).describe('Nested sequence or template id to open')
+			}),
 			// Opening promotes the sequence to a tab, which the project saves.
 			run: (_ctx, args) =>
 				shell.openSequence(args.compositionId)
@@ -485,6 +520,10 @@ export function createShellCommands(shell: EditorShell) {
 			id: 'sequence.returnToParent',
 			label: m.video_editor_sequence_back,
 			scope: 'timeline',
+			description:
+				'Switch back from an opened nested sequence to its parent sequence. Fails if the active sequence has no parent; use sequence.switch for any specific sequence.',
+			keywords: ['back', 'exit nested', 'parent', 'up', 'composition'],
+			exclusive: true,
 			args: noArgs,
 			enabled: () =>
 				shell.parentSequenceIds.length > 0 || m.video_editor_command_reason_unavailable(),
@@ -513,8 +552,18 @@ export function createShellCommands(shell: EditorShell) {
 			exclusive: true,
 			label: labels.FREEZE_FRAME,
 			scope: 'timeline',
+			description:
+				'Capture frame (default playhead) of video clip itemId into a 2-second still image inserted there, splitting the clip and rippling later clips right. Returns the new itemId.',
+			keywords: ['still', 'pause', 'hold frame', 'snapshot', 'stop motion'],
 			shortcuts: ['FREEZE_FRAME'],
-			args: itemArgs,
+			args: itemArgs.extend({
+				frame: z
+					.number()
+					.int()
+					.nonnegative()
+					.optional()
+					.describe('Sequence frame to freeze; defaults to playhead')
+			}),
 			enabled: (_ctx, args) => {
 				if (tasks.freezingItemId) return m.video_editor_command_reason_busy();
 				return needsItem(args.itemId);
@@ -522,7 +571,7 @@ export function createShellCommands(shell: EditorShell) {
 			run: (_ctx, args) => {
 				const itemId = selectedItem(args.itemId);
 				if (!itemId) return commandFailure('missing', m.video_editor_command_reason_select_clip());
-				return tasks.freezeFrame(itemId);
+				return tasks.freezeFrame(itemId, args.frame);
 			}
 		}),
 		defineEditorCommand({
@@ -530,6 +579,9 @@ export function createShellCommands(shell: EditorShell) {
 			exclusive: true,
 			label: m.video_editor_scene_split,
 			scope: 'timeline',
+			description:
+				'Detect visual scene cuts in video clip itemId and split it into separate clips at every cut without moving later clips. Returns cuts count.',
+			keywords: ['scene detection', 'auto split', 'shot changes', 'cut scenes'],
 			args: itemArgs,
 			enabled: (_ctx, args) => needsItem(args.itemId),
 			run: (_ctx, args) => {
@@ -540,19 +592,51 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		...(
 			[
-				['clip.cleanVoice', 'clean-voice', m.video_editor_enhance_clean_voice],
-				['clip.removeNoise', 'remove-noise', m.video_editor_enhance_remove_noise],
-				['clip.upscale', 'upscale', m.video_editor_enhance_upscale],
-				['clip.smoothMotion', 'smooth-motion', m.video_editor_enhance_smooth_motion]
+				[
+					'clip.cleanVoice',
+					'clean-voice',
+					m.video_editor_enhance_clean_voice,
+					'Apply one-click voice cleanup (Enhance voice preset) to itemIds. Later clips do not move; use audio.enhanceVoice to set a custom strength or turn it off.',
+					['enhance voice', 'vocal', 'speech', 'clarity', 'podcast', 'audio'],
+					'audio.enhanceVoice'
+				],
+				[
+					'clip.removeNoise',
+					'remove-noise',
+					m.video_editor_enhance_remove_noise,
+					'Turn on default background noise reduction for itemIds. Later clips do not move; use audio.noiseReduction to choose amount (0 to 100) or turn it off.',
+					['denoise', 'hiss', 'hum', 'clean audio', 'background noise'],
+					'audio.noiseReduction'
+				],
+				[
+					'clip.upscale',
+					'upscale',
+					m.video_editor_enhance_upscale,
+					'Render 2x upscaled copies for every video clip in itemIds as one cancellable job with progress and replace each clip in place. Returns updated ids and per-clip results; other clips do not move.',
+					['super resolution', 'hd', '4k', 'sharpen', 'enhance video', 'quality'],
+					undefined
+				],
+				[
+					'clip.smoothMotion',
+					'smooth-motion',
+					m.video_editor_enhance_smooth_motion,
+					'Render frame-interpolated copies (at least 2x fps) for every video clip in itemIds as one cancellable job with progress and replace each clip in place. Returns updated ids and per-clip results; other clips do not move.',
+					['frame interpolation', 'optical flow', 'slow motion', '60fps', 'smooth'],
+					undefined
+				]
 			] as const
-		).map(([id, action, label]) =>
+		).map(([id, action, label, description, keywords, agentReplacement]) =>
 			defineEditorCommand({
 				id,
+				agent: agentReplacement ? false : undefined,
+				agentReplacement,
 				label,
 				scope: 'timeline',
+				description,
+				keywords,
 				exclusive: true,
 				args: z.object({
-					itemIds: z.array(z.string().min(1)).min(1).optional()
+					itemIds: z.array(z.string().min(1)).min(1).optional().describe('Target clip ids')
 				}),
 				enabled: (_ctx, args) => needsItem(args.itemIds?.[0]),
 				run: (_ctx, args) => {
@@ -565,15 +649,35 @@ export function createShellCommands(shell: EditorShell) {
 		),
 		...(
 			[
-				['music.detectBeats', 'detect', m.video_editor_beats_detect],
-				['music.cutOnBeats', 'cut', m.video_editor_beats_cut],
-				['music.syncToBeats', 'sync', m.video_editor_beats_sync]
+				[
+					'music.detectBeats',
+					'detect',
+					m.video_editor_beats_detect,
+					'Analyze audio/music clip itemId and add beat and downbeat markers on the timeline. Does not cut or move clips.',
+					['bpm', 'tempo', 'rhythm', 'audio markers', 'beats']
+				],
+				[
+					'music.cutOnBeats',
+					'cut',
+					m.video_editor_beats_cut,
+					'Split music clip itemId on every 4th beat (detecting beats first if missing) without moving other clips.',
+					['split', 'bars', 'rhythm', 'tempo', 'beats']
+				],
+				[
+					'music.syncToBeats',
+					'sync',
+					m.video_editor_beats_sync,
+					"Snap video clips on other tracks to the beat markers of music clip itemId (detecting beats first if missing), adjusting those video clips' timing and lengths.",
+					['align to music', 'beat sync', 'montage', 'rhythm', 'tempo']
+				]
 			] as const
-		).map(([id, action, label]) =>
+		).map(([id, action, label, description, keywords]) =>
 			defineEditorCommand({
 				id,
 				label,
 				scope: 'timeline',
+				description,
+				keywords,
 				exclusive: true,
 				args: itemArgs,
 				enabled: (_ctx, args) => needsItem(args.itemId),

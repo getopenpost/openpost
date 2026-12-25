@@ -86,7 +86,11 @@ export async function prepareDamageJob(input: DamageJobInput): Promise<DamageJob
 	});
 	let pieces = planDamagePieces(basePieces, analysis);
 
-	const fromMemory = await (input.encodesFromMemory ?? (() => encodesFromMemory(settings)))();
+	const fromMemory = input.encodesFromMemory
+		? await input.encodesFromMemory()
+		: settings.hardwareEncode !== undefined
+			? !settings.hardwareEncode
+			: await encodesFromMemory(settings);
 	if (!fromMemory) {
 		// Hardware encoders keep GPU rendering for moving partial scenes, while still skipping
 		// statically identical holds and sub-fps repeats.

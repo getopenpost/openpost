@@ -85,8 +85,11 @@ export function leftGroupForPanel(panel: LeftPanel): LeftRailGroup {
 	}
 }
 
-/** The rail beside the media panel (Tailwind `w-11`). */
+/** The rail beside the media panel (Tailwind `w-11`), and with a word under each icon (`w-14`). */
 const RAIL_PIXELS = 44;
+const LABELLED_RAIL_PIXELS = 56;
+/** A shorter window would push the last icons out; a narrower one needs the width for its toolbar. */
+const RAIL_LABEL_WINDOW = { width: 1100, height: 700 };
 const MINIMUM_PROGRAM_WIDTH = 360;
 const MINIMUM_SCOPES_PREVIEW_WIDTH = 480;
 const HEADER_HEIGHT = 48;
@@ -174,13 +177,18 @@ export class EditorLayout {
 	readonly sourceMonitorHorizontal = $derived(
 		(this.sourceMediaId !== null || this.quickTrim) && this.viewportWidth >= 1280
 	);
+	/** Whether the rail has room for a word under each icon. */
+	readonly railLabels = $derived(
+		this.viewportWidth >= RAIL_LABEL_WINDOW.width && this.viewportHeight >= RAIL_LABEL_WINDOW.height
+	);
+	readonly #railWidth = $derived(this.railLabels ? LABELLED_RAIL_PIXELS : RAIL_PIXELS);
 	readonly #workArea = $derived(this.workAreaHeight || this.viewportHeight - HEADER_HEIGHT);
 	readonly #panels = $derived(
 		resolvePanelLayout({
 			viewportWidth: this.viewportWidth,
 			workAreaHeight: this.#workArea,
 			fractions: this.#fractions,
-			railWidth: RAIL_PIXELS,
+			railWidth: this.#railWidth,
 			assetsCollapsed: this.leftSidebarRail,
 			inspectorCollapsed: this.rightSidebarRail,
 			centerReserve: this.sourceMonitorHorizontal ? 300 : 0
@@ -191,7 +199,7 @@ export class EditorLayout {
 	readonly assetsPanelBounds = $derived(this.#panels.assetsBounds);
 	readonly inspectorPanelBounds = $derived(this.#panels.inspectorBounds);
 	/** Grid column widths: the rail plus the media panel, and the inspector or its rail. */
-	readonly effectiveAssetBrowserWidth = $derived(RAIL_PIXELS + this.#panels.assets);
+	readonly effectiveAssetBrowserWidth = $derived(this.#railWidth + this.#panels.assets);
 	readonly effectiveInspectorPanelWidth = $derived(this.quickTrim ? 0 : this.#panels.inspector);
 	readonly editGridColumns = $derived.by(() => {
 		if (!this.dockActive) return '';
@@ -203,7 +211,7 @@ export class EditorLayout {
 			viewportWidth: this.viewportWidth,
 			workAreaHeight: this.#workArea,
 			fractions: presetFractions('balanced', this.bucket),
-			railWidth: RAIL_PIXELS,
+			railWidth: this.#railWidth,
 			assetsCollapsed: false,
 			inspectorCollapsed: false
 		})

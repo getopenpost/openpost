@@ -243,6 +243,7 @@
 								{@render item('clip.trimToPlayhead')}
 								{@render item('clip.join')}
 								<Menubar.Separator />
+								{@render item('clip.replaceMedia')}
 								{@render item('clip.reverse')}
 								{@render item('clip.freezeFrame')}
 								{@render item('clip.splitScenes')}

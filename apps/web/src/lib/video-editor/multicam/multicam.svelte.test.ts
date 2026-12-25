@@ -393,6 +393,14 @@ it('cuts live with the number keys without a black frame', { timeout: 60_000 }, 
 		editorSession.startPlayback({ start: 0, end: 180 });
 		await expect.poll(() => timelineStore.currentFrame, { timeout: 8000 }).toBeGreaterThan(15);
 		requestAnimationFrame(sample);
+		// The cameras play along instead of showing one still after another.
+		await expect
+			.poll(() =>
+				[...document.querySelectorAll<HTMLVideoElement>('[data-camera-tile] video')].some(
+					(video) => !video.paused
+				)
+			)
+			.toBe(true);
 		await expect.poll(() => timelineStore.currentFrame, { timeout: 8000 }).toBeGreaterThan(45);
 		await userEvent.keyboard('2');
 		await expect.poll(() => timelineStore.currentFrame, { timeout: 8000 }).toBeGreaterThan(75);

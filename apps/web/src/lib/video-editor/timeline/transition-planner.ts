@@ -1,4 +1,4 @@
-/** Cut-centered transition windows and source-handle validation. */
+/** Cut-centered transition windows, and how much footage a clip has beyond its cut. */
 
 import type {
 	TimelineItem,
@@ -170,58 +170,46 @@ function getAvailableTransitionHandle(
 	return sourceToTimelineFrames(available, speed, effectiveSourceFps, timelineFps);
 }
 
+function isTransitionCut(left: TimelineItem, right: TimelineItem, maxCutGap = 1): boolean {
+	const blends = (item: TimelineItem) => item.type === 'video' || item.type === 'image';
+	return (
+		blends(left) &&
+		blends(right) &&
+		left.trackId === right.trackId &&
+		Math.abs(left.from + left.durationInFrames - right.from) <= maxCutGap
+	);
+}
+
 export function canPreserveTransition(
 	transition: TimelineTransition,
 	left: TimelineItem,
 	right: TimelineItem,
-	timelineFps: number,
 	maxCutGap = 1
 ): boolean {
-	if (left.type !== 'video' && left.type !== 'image') return false;
-	if (right.type !== 'video' && right.type !== 'image') return false;
-	const leftEnd = left.from + left.durationInFrames;
-	if (left.trackId !== right.trackId || Math.abs(leftEnd - right.from) > maxCutGap) return false;
-	if (
-		transition.durationInFrames <= 0 ||
-		transition.durationInFrames >= Math.min(left.durationInFrames, right.durationInFrames)
-	)
-		return false;
-	const { leftPortion, rightPortion } = calculateTransitionPortions(
-		transition.durationInFrames,
-		transition.alignment
-	);
 	return (
-		leftPortion <= getAvailableTransitionHandle(right, 'start', timelineFps) &&
-		rightPortion <= getAvailableTransitionHandle(left, 'end', timelineFps)
+		isTransitionCut(left, right, maxCutGap) &&
+		transition.durationInFrames > 0 &&
+		transition.durationInFrames < Math.min(left.durationInFrames, right.durationInFrames)
 	);
 }
 
-/** Largest cut-centered duration supported by clip length and hidden handles. */
-export function getMaxTransitionDuration(
+/** Frames of a transition where a clip has no more footage and its edge picture stays. */
+export function heldTransitionFrames(
 	left: TimelineItem,
 	right: TimelineItem,
+	durationInFrames: number,
 	alignment: number,
 	timelineFps: number
 ): number {
-	let low = 0;
-	let high = Math.max(0, Math.floor(Math.min(left.durationInFrames, right.durationInFrames) - 1));
-	while (low < high) {
-		const candidate = Math.ceil((low + high) / 2);
-		const valid = canPreserveTransition(
-			{
-				id: 'duration-probe',
-				type: 'crossfade',
-				durationInFrames: candidate,
-				alignment,
-				fromItemId: left.id,
-				toItemId: right.id
-			},
-			left,
-			right,
-			timelineFps
-		);
-		if (valid) low = candidate;
-		else high = candidate - 1;
-	}
-	return low;
+	const { leftPortion, rightPortion } = calculateTransitionPortions(durationInFrames, alignment);
+	return (
+		Math.max(0, leftPortion - getAvailableTransitionHandle(right, 'start', timelineFps)) +
+		Math.max(0, rightPortion - getAvailableTransitionHandle(left, 'end', timelineFps))
+	);
+}
+
+/** Largest duration the lengths of both clips allow. */
+export function getMaxTransitionDuration(left: TimelineItem, right: TimelineItem): number {
+	const longest = Math.floor(Math.min(left.durationInFrames, right.durationInFrames)) - 1;
+	return longest > 0 && isTransitionCut(left, right) ? longest : 0;
 }

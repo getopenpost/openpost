@@ -4,7 +4,7 @@ import { startProfileSpan } from '#lib/performance/profiling.ts';
 import { Zip, ZipPassThrough } from 'fflate';
 import { downloadBlob } from '@openpost/editor-shared/download-blob';
 import type { ImageEditorDocument, ImageEditorPage } from './types';
-import { OpenPostFabricAdapter } from './fabric-adapter';
+import { PageScene } from './page-scene';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	imageEditorArchiveFilename,
@@ -106,7 +106,7 @@ export async function renderImageEditorPages(
 
 	let retainedBytes = 0;
 	let sharedCanvas: HTMLCanvasElement | null = null;
-	let sharedAdapter: OpenPostFabricAdapter | null = null;
+	let sharedAdapter: PageScene | null = null;
 	let cachedPixels = 0;
 	if (canvasCache) {
 		for (const entry of canvasCache.values()) {
@@ -149,13 +149,11 @@ export async function renderImageEditorPages(
 					try {
 						if (!sharedAdapter || !sharedCanvas) {
 							sharedCanvas = globalThis.document.createElement('canvas');
-							sharedAdapter = new OpenPostFabricAdapter({
+							sharedAdapter = new PageScene({
 								signal,
 								canvas: sharedCanvas,
 								document: imageEditorDocument,
 								page,
-								readOnly: true,
-								staticCanvas: true,
 								onMissingMedia() {
 									throw new Error(m.image_editor_export_missing_media());
 								}
@@ -249,13 +247,11 @@ export async function renderImageEditorPage(
 		};
 	}
 	const canvas = globalThis.document.createElement('canvas');
-	const adapter = new OpenPostFabricAdapter({
+	const adapter = new PageScene({
 		signal,
 		canvas,
 		document: imageEditorDocument,
 		page,
-		readOnly: true,
-		staticCanvas: true,
 		onMissingMedia() {
 			throw new Error(m.image_editor_export_missing_media());
 		}
@@ -333,7 +329,7 @@ async function yieldExport(signal?: AbortSignal): Promise<void> {
 
 interface PreviewAdapterSlot {
 	canvas: HTMLCanvasElement;
-	adapter: OpenPostFabricAdapter;
+	adapter: PageScene;
 	renderScale: number;
 	idleTimer?: ReturnType<typeof setTimeout>;
 }
@@ -400,14 +396,12 @@ export async function withImageEditorScaledPageCanvas<T>(
 	const reused = Boolean(slot);
 	if (!slot) {
 		const canvas = globalThis.document.createElement('canvas');
-		const adapter = new OpenPostFabricAdapter({
+		const adapter = new PageScene({
 			signal,
 			canvas,
 			document: imageEditorDocument,
 			page,
-			readOnly: true,
-			staticCanvas: true,
-			renderScale
+			scale: renderScale
 		});
 		slot = { canvas, adapter, renderScale };
 	} else {

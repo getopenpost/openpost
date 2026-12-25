@@ -13,6 +13,7 @@ import type {
 } from '../project/types';
 import { commandHistory, execute } from '../timeline/commands/command-store.svelte';
 import { cloneTransformParent } from '../timeline/clone-transform-parent';
+import { keepPicturesInCorners } from '../timeline/actions/reframe';
 import { ensureOpenTrackForRange } from '../timeline/actions/track-placement';
 import {
 	detachedTransformParentBinding,
@@ -161,9 +162,12 @@ export function updateSequenceCanvas(compositionId: string, patch: SequenceCanva
 	) {
 		return false;
 	}
-	return execute('UPDATE_COMPOSITION_CANVAS', () =>
-		sequenceStore.updateComposition(compositionId, normalized)
-	);
+	return execute('UPDATE_COMPOSITION_CANVAS', () => {
+		if (!sequenceStore.updateComposition(compositionId, normalized)) return false;
+		if (sequenceStore.activeSequenceId === compositionId)
+			keepPicturesInCorners(composition, { ...composition, ...normalized });
+		return true;
+	});
 }
 
 function visualTrackFor(items: TimelineItem[], tracks: TimelineTrack[]): TimelineTrack | undefined {

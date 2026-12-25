@@ -2,29 +2,30 @@
 	import { segments } from '@openpost/ui/motion';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import IconTooltip from './icon-tooltip.svelte';
-	import { toUserMessage } from '#lib/errors.ts';
-	import { inspectImageEditorMediaAnimation } from '../media-ingestion';
-	import {
-		captureQueryMutationSession,
-		queryMutationSessionIsCurrent
-	} from '#lib/query/authorization-boundary.ts';
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 	import { onDestroy, tick } from 'svelte';
 	import EditorColorMagnifier from '@openpost/ui/components/editor-color-magnifier';
-	import {
-		SCOPE_CAPTURE_INTERVAL_PAUSED_MS,
-		SCOPE_SAMPLE_SIZE_PAUSED
-	} from '#lib/editor-color-grade/scopes.ts';
-	import { captureScopeSample } from '#lib/video-editor/effects/scope-sample-capture.ts';
-	import { SvelteMap } from 'svelte/reactivity';
 	import { Button } from '@openpost/ui/components/button';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { Slider } from '@openpost/ui/components/slider';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
-	import type { ProtectedIconRole } from '@openpost/ui/themes/icons/protected-icon';
 	import AppSelect from '#lib/components/app-select.svelte';
-	import { OpenPostFabricAdapter, type ImageEditorPixelGrid } from '../fabric-adapter';
+	import { OpenPostFabricAdapter } from '../fabric-adapter';
+	import type { FullResolutionPage } from '../full-resolution';
 	import { useImageEditor } from '../editor.svelte';
+	import { useImageEditorCommands } from '../command-context';
+	import SelectionToolbar from './selection-toolbar.svelte';
+	import { lastImageEditorPreview } from '../preview-queue';
+	import PageStandIn from './page-stand-in.svelte';
+	import { ImageEditorCanvasDrop } from '../canvas-drop.svelte';
+	import { ImageEditorCanvasScopes } from '../canvas-scopes';
+	import { ImageEditorCanvasZoom } from '../canvas-zoom';
+	import { ImageEditorEyedropper } from '../eyedropper.svelte';
+	import { ImageEditorMagicSelection } from '../magic-selection.svelte';
+	import { outlinePixels } from '../selection-outline';
+	import CanvasGuides from './canvas-guides.svelte';
+	import EyedropperOptions from './eyedropper-options.svelte';
+	import FloatingPixelsFrame from './floating-pixels-frame.svelte';
 	import CanvasLayerPicker from './canvas-layer-picker.svelte';
 	import LayerContextMenuItems from './layer-context-menu-items.svelte';
 	import * as ContextMenu from '@openpost/ui/components/context-menu';
@@ -46,19 +47,10 @@
 	} from '../selection';
 	import type {
 		ImageEditorGradientType,
-		ImageEditorColorTarget,
 		ImageEditorSelectionMode,
 		ImageEditorSelectionTool
 	} from '../types';
-	import {
-		containsExternalImageDrag,
-		containsImageEditorMediaDrag,
-		externalFiles,
-		readImageEditorMediaDrag,
-		IMAGE_EDITOR_MEDIA_DRAG_TYPE
-	} from '../media-drag';
-	import { imageEditorDocumentPoint, panForZoomAnchor } from '../viewport';
-	import { ImageEditorMagicScan, MAXIMUM_MAGIC_SCAN_PIXELS } from '../magic-scan';
+	import { imageEditorDocumentPoint } from '../viewport';
 	import { ImageEditorCropSession, type CropHandle } from '../crop-session.svelte';
 	import type { ImageEditorLayer } from '../types';
 	import { showToast } from '#lib/toast.ts';
@@ -66,12 +58,16 @@
 	let {
 		onExternalFiles,
 		registerPixelSelectionActions,
-		onMissingMedia
+		onMissingMedia,
+		selectionTools = true
 	}: {
+		/** Off in the Color workspace, whose own controls act on the selection. */
+		selectionTools?: boolean;
 		onExternalFiles?: (
 			files: File[],
 			point: SelectionPoint,
-			pageID: string
+			pageID: string,
+			replace?: string
 		) => void | Promise<void>;
 		registerPixelSelectionActions?: (actions: PixelSelectionActions | null) => void;
 		onMissingMedia?: (mediaID: string, layerID?: string) => void;
@@ -111,60 +107,35 @@
 	}
 
 	const editor = useImageEditor();
-	const ingestionAbort = new AbortController();
-	onDestroy(() => ingestionAbort.abort());
-	const magicScan = new ImageEditorMagicScan();
+	const commands = useImageEditorCommands();
+	let viewportWidth = $state(0);
+	let viewportHeight = $state(0);
+	/** A drag is moving or resizing something, so nothing may sit in its way. */
+	let dragging = $state(false);
 	const GRID_BACKGROUND_IMAGE =
 		'linear-gradient(to right, rgb(249 115 22 / 0.22) 1px, transparent 1px), linear-gradient(to bottom, rgb(249 115 22 / 0.22) 1px, transparent 1px)';
-	const SELECTION_OUTLINE_TILE_SIZE = 512;
-	const PINCH_ZOOM_SENSITIVITY = 0.0025;
 	let canvasElement = $state<HTMLCanvasElement>();
 	let viewport = $state<HTMLDivElement>();
 	let stageElement = $state<HTMLDivElement>();
 	let adapter = $state.raw<OpenPostFabricAdapter | null>(null);
 
-	let scopeTimer: ReturnType<typeof setTimeout> | null = null;
-	let lastScopeAt = 0;
-	let pendingScope: { source: HTMLCanvasElement; itemId: string } | null = null;
-	function publishScope() {
-		scopeTimer = null;
-		const pending = pendingScope;
-		pendingScope = null;
-		if (!pending || !editor.colorScopesActive) return;
-		const { width, height } = SCOPE_SAMPLE_SIZE_PAUSED;
-		const sample = captureScopeSample(pending.source, width, height);
-		if (!sample) return;
-		lastScopeAt = performance.now();
-		editor.colorScopeSample = {
-			source: sample.canvas,
-			itemId: pending.itemId,
-			image: null
-		};
-	}
-	function scheduleScope(source: HTMLCanvasElement, itemId: string) {
-		pendingScope = { source, itemId };
-		if (!editor.colorScopesActive) return;
-		if (scopeTimer !== null) return;
-		const delay = Math.max(0, SCOPE_CAPTURE_INTERVAL_PAUSED_MS - (performance.now() - lastScopeAt));
-		if (delay === 0) publishScope();
-		else scopeTimer = setTimeout(publishScope, delay);
-	}
+	const scopes = new ImageEditorCanvasScopes(editor);
 	$effect(() => {
 		if (!editor.colorScopesActive) return;
-		if (canvasElement && editor.activePage) {
-			scheduleScope(canvasElement, editor.activePage.id);
-		}
+		if (canvasElement && editor.activePage) scopes.schedule(canvasElement, editor.activePage.id);
 	});
-	onDestroy(() => {
-		if (scopeTimer !== null) clearTimeout(scopeTimer);
-		pendingScope = null;
-		editor.colorScopeSample = null;
-	});
+	onDestroy(() => scopes.dispose());
 	let canvasOriginDocument = editor.document;
 	let ready = $state(false);
+	let drawnPageID = $state('');
+	let openedPageID = '';
+	const standIn = $derived(
+		editor.document && editor.activePage && editor.activePage.id !== drawnPageID
+			? lastImageEditorPreview(editor.document, editor.activePage)
+			: undefined
+	);
 	let canvasError = $state('');
 	let canvasAttempt = $state(0);
-	let textEditing = false;
 	let spacePressed = $state(false);
 	let panning = $state(false);
 	let zoomGesture: { pointerID: number; x: number; y: number } | null = null;
@@ -179,19 +150,8 @@
 	let pendingBrushPreviewDirty = false;
 	let pendingBrushPreview: SelectionPoint | null = null;
 	let pendingPanPosition: { panX: number; panY: number } | null = null;
-	let wheelFrame: number | undefined;
-	let pendingWheelPanX = 0;
-	let pendingWheelPanY = 0;
-	let pendingWheelZoomDelta = 0;
-	let pendingWheelZoomAnchor: { clientX: number; clientY: number } | null = null;
+	const zoom = new ImageEditorCanvasZoom(editor, () => viewport);
 	let magicPulse = $state<SelectionPoint | null>(null);
-	let eyedropperPreview = $state.raw<{
-		point: SelectionPoint;
-		color: string;
-		alpha: number;
-		grid: ImageEditorPixelGrid;
-	} | null>(null);
-	let eyedropperKeyboardCursor = $state.raw<SelectionPoint | null>(null);
 	let brushPreview = $state.raw<SelectionPoint | null>(null);
 	let cursorPoint = $state.raw<SelectionPoint | null>(null);
 	let imageLoadingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -208,29 +168,32 @@
 		if (!image || image.crop.width < 1 || image.crop.height < 1) return undefined;
 		return getAuthenticatedMediaURL(`/media/${image.media_id}/thumb/sm`);
 	});
-	let guideGesture = $state.raw<{
-		pointerID: number;
-		axis: 'horizontal' | 'vertical';
-		index?: number;
-		value: number;
-	} | null>(null);
 	let canvasAnnouncement = $state('');
-	const crop = new ImageEditorCropSession({
+	const environment = {
 		editor,
 		adapter: () => adapter,
-		documentPoint,
-		capturePointer,
-		announce: (message) => {
+		announce: (message: string) => {
 			canvasAnnouncement = message;
 		}
-	});
+	};
+	const eyedropper = new ImageEditorEyedropper(environment);
+	const magic = new ImageEditorMagicSelection(environment);
+	const crop = new ImageEditorCropSession({ ...environment, documentPoint, capturePointer });
 	let selectionOverlay = $state<HTMLCanvasElement>();
 	let magicPulseTimer: ReturnType<typeof setTimeout> | undefined;
-	let eyedropperFrame: number | undefined;
-	let pendingEyedropperPoint: SelectionPoint | null = null;
 	let eyedropperPointerID = -1;
 	let stylusPointerID = -1;
-	let mediaDropActive = $state(false);
+	const drop = new ImageEditorCanvasDrop({
+		editor,
+		documentPoint,
+		swapTarget: pictureToSwap,
+		onFiles: (files, point, pageID, replace) =>
+			void onExternalFiles?.(files, point, pageID, replace),
+		onError(cause) {
+			canvasError = imageEditorErrorMessage(cause) ?? m.image_editor_animation_failed();
+		}
+	});
+	onDestroy(() => drop.dispose());
 	let layerPickerRef:
 		| {
 				cycleStart: (event: PointerEvent) => void;
@@ -239,35 +202,12 @@
 				dismiss: () => boolean;
 		  }
 		| undefined = $state();
-	let magicScanBusy = $state(false);
-	let magicScanProgress = $state(0);
-	let magicScanError = $state('');
-	let magicScanAbort: AbortController | null = null;
-	let magicPreviewMask = $state.raw<{
-		width: number;
-		height: number;
-		data: Uint8Array;
-	} | null>(null);
-	type FloatingTransformHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'rotate';
-	let floatingTransformGesture = $state.raw<{
-		pointerID: number;
-		handle: FloatingTransformHandle;
-		point: SelectionPoint;
-	} | null>(null);
-	let mediaDragDepth = 0;
+	let guiding = $state(false);
+	let transformingPixels = $state(false);
 	let panStart = { x: 0, y: 0, panX: 0, panY: 0 };
-	const touchPointers = new SvelteMap<number, { x: number; y: number }>();
-	let pinchStart = {
-		distance: 0,
-		zoom: 1,
-		centerX: 0,
-		centerY: 0,
-		panX: 0,
-		panY: 0
-	};
 	/** Coordinates show only while a drag draws, selects or places a guide; zoom has its own control. */
 	const measuring = $derived(
-		Boolean(selectionGesture || polygonalSelection || guideGesture || floatingTransformGesture)
+		Boolean(selectionGesture || polygonalSelection || guiding || transformingPixels)
 	);
 
 	function attachCanvas(node: HTMLCanvasElement) {
@@ -295,10 +235,14 @@
 			if (!viewportElement || !editor.document || !editor.activePage) return;
 			canvasError = '';
 			const finishMetric = startImageEditorMetric('canvas_ready');
+			// Fit first: photos can take seconds, and the page should not wait for them oversized.
+			editor.setViewportSize(viewportElement.clientWidth, viewportElement.clientHeight);
+			editor.fitZoom();
 			const next = new OpenPostFabricAdapter({
 				canvas: node,
 				document: editor.document,
 				page: editor.activePage,
+				zoom: editor.zoom,
 				readOnly: !editor.canEdit,
 				selectionColor: getComputedStyle(node).getPropertyValue('--canvas-selection').trim(),
 				handleColor: getComputedStyle(node).getPropertyValue('--canvas-handle').trim(),
@@ -322,7 +266,7 @@
 					editor.setTextRange(id, start, end);
 				},
 				onTextEditingChange(editing) {
-					textEditing = editing;
+					editor.textEditing = editing;
 					if (!editing) scheduleViewportResize();
 				},
 				onImageDimensions(id, width, height) {
@@ -338,16 +282,13 @@
 					else imageLoadingTimer = setTimeout(() => (loadingImageID = layerID), 120);
 				},
 				onRender(source, itemId) {
-					scheduleScope(source, itemId);
+					scopes.schedule(source, itemId);
 				},
 				onRenderError() {
 					canvasError = m.image_editor_canvas_failed();
 				}
 			});
 			mountedAdapter = next;
-			// Fit first: photos can take seconds, and the page should not wait for them oversized.
-			editor.setViewportSize(viewportElement.clientWidth, viewportElement.clientHeight);
-			editor.fitZoom();
 			try {
 				await next.mount();
 				if (disposed) {
@@ -358,8 +299,8 @@
 				editor.setViewportSize(viewportElement.clientWidth, viewportElement.clientHeight);
 				editor.fitZoom();
 				ready = true;
-				let viewportWidth = viewportElement.clientWidth;
-				let viewportHeight = viewportElement.clientHeight;
+				let fittedWidth = viewportElement.clientWidth;
+				let fittedHeight = viewportElement.clientHeight;
 				scheduleViewportResize = () => {
 					if (disposed || resizeFrame) return;
 					// Coalesce bursts into one frame and skip unchanged sizes: writing
@@ -370,15 +311,15 @@
 						const nextWidth = viewportElement.clientWidth;
 						const nextHeight = viewportElement.clientHeight;
 						editor.setViewportSize(nextWidth, nextHeight);
-						if (nextWidth === viewportWidth && nextHeight === viewportHeight) return;
+						if (nextWidth === fittedWidth && nextHeight === fittedHeight) return;
 						// Keep explicit Fit current, but defer automatic zoom until typing ends.
-						if (textEditing) return;
+						if (editor.textEditing) return;
 						if (
-							Math.abs(nextWidth - viewportWidth) > 32 ||
-							Math.abs(nextHeight - viewportHeight) > 32
+							Math.abs(nextWidth - fittedWidth) > 32 ||
+							Math.abs(nextHeight - fittedHeight) > 32
 						) {
-							viewportWidth = nextWidth;
-							viewportHeight = nextHeight;
+							fittedWidth = nextWidth;
+							fittedHeight = nextHeight;
 							editor.fitZoom(nextWidth, nextHeight);
 							editor.panX = 0;
 							editor.panY = 0;
@@ -387,7 +328,9 @@
 				};
 				resize = new ResizeObserver(scheduleViewportResize);
 				resize.observe(viewportElement);
-				finishMetric();
+				void pageDrawn(next, editor.activePage?.id ?? '', Promise.resolve()).then(() =>
+					finishMetric()
+				);
 			} catch {
 				next.dispose();
 				if (!disposed) canvasError = m.image_editor_canvas_failed();
@@ -439,11 +382,10 @@
 
 	onDestroy(() => {
 		if (magicPulseTimer) clearTimeout(magicPulseTimer);
-		if (eyedropperFrame !== undefined) cancelAnimationFrame(eyedropperFrame);
 		if (pointerFrame !== undefined) cancelAnimationFrame(pointerFrame);
-		if (wheelFrame !== undefined) cancelAnimationFrame(wheelFrame);
-		magicScanAbort?.abort();
-		magicScan.dispose();
+		zoom.dispose();
+		magic.dispose();
+		eyedropper.dispose();
 	});
 
 	function setActiveSelectionGesture(next: SelectionGesture | null): void {
@@ -472,12 +414,7 @@
 		}
 		if (pendingCursorPointDirty) {
 			pendingCursorPointDirty = false;
-			if (
-				activeSelectionGesture ||
-				polygonalSelection ||
-				guideGesture ||
-				floatingTransformGesture
-			) {
+			if (activeSelectionGesture || polygonalSelection || guiding || transformingPixels) {
 				cursorPoint = lastCursorPoint;
 			}
 		}
@@ -498,45 +435,8 @@
 		pointerFrame = requestAnimationFrame(flushPointerFrame);
 	}
 
-	function flushWheelFrame(): void {
-		wheelFrame = undefined;
-		if (pendingWheelZoomDelta !== 0) {
-			const zoomDelta = pendingWheelZoomDelta;
-			const anchor = pendingWheelZoomAnchor;
-			pendingWheelZoomDelta = 0;
-			pendingWheelZoomAnchor = null;
-			const currentZoom = editor.zoom;
-			const nextZoom = Math.max(
-				0.1,
-				Math.min(4, currentZoom * Math.exp(-zoomDelta * PINCH_ZOOM_SENSITIVITY))
-			);
-			const bounds = viewport?.getBoundingClientRect();
-			if (bounds && anchor) {
-				const anchorX = anchor.clientX - (bounds.left + bounds.width / 2);
-				const anchorY = anchor.clientY - (bounds.top + bounds.height / 2);
-				const nextPan = panForZoomAnchor({
-					panX: editor.panX,
-					panY: editor.panY,
-					zoom: currentZoom,
-					nextZoom,
-					anchorX,
-					anchorY
-				});
-				editor.panX = nextPan.panX;
-				editor.panY = nextPan.panY;
-			}
-			editor.zoom = nextZoom;
-		}
-		if (pendingWheelPanX !== 0 || pendingWheelPanY !== 0) {
-			const dx = pendingWheelPanX;
-			const dy = pendingWheelPanY;
-			pendingWheelPanX = 0;
-			pendingWheelPanY = 0;
-			editor.panX -= dx;
-			editor.panY -= dy;
-		}
-	}
-
+	/** Counts finished drawings, for what is measured from them. */
+	let drawings = $state(0);
 	let pendingSyncFrame: number | undefined;
 	let pendingSyncArgs: {
 		adapter: OpenPostFabricAdapter;
@@ -546,18 +446,33 @@
 			timeMs: number;
 			frameOverrides: Readonly<Record<string, number>>;
 		};
-		interactivePreview: boolean;
 	} | null = null;
 
 	function runCanvasSync(args: NonNullable<typeof pendingSyncArgs>): void {
-		void args.adapter
-			.sync(args.document, args.page, args.animation, {
-				interactivePreview: args.interactivePreview
-			})
-			.catch((cause) => {
-				if (!(cause instanceof DOMException && cause.name === 'AbortError'))
-					canvasError = imageEditorErrorMessage(cause) ?? m.image_editor_canvas_failed();
-			});
+		const { adapter, document, page, animation } = args;
+		const drawing = adapter.sync(document, page, animation);
+		drawing.catch((cause) => {
+			if (!(cause instanceof DOMException && cause.name === 'AbortError'))
+				canvasError = imageEditorErrorMessage(cause) ?? m.image_editor_canvas_failed();
+		});
+		void drawing.then(
+			() => drawings++,
+			() => undefined
+		);
+		// Once edited, the page no longer looks like its last preview.
+		if (page.id === openedPageID) drawnPageID = page.id;
+		else void pageDrawn(adapter, page.id, drawing);
+	}
+
+	async function pageDrawn(
+		drawnBy: OpenPostFabricAdapter,
+		pageID: string,
+		drawing: Promise<void>
+	): Promise<void> {
+		openedPageID = pageID;
+		await drawing.catch(() => undefined);
+		await drawnBy.whenPhotosReady();
+		if (openedPageID === pageID) drawnPageID = pageID;
 	}
 
 	onDestroy(() => {
@@ -569,7 +484,7 @@
 	$effect(() => {
 		const document = editor.document;
 		const page = editor.activePage;
-		const interactivePreview = editor.colorPreviewActive;
+		const draggingColor = editor.colorPreviewActive;
 		const animation = {
 			timeMs: editor.animationTimeMs,
 			frameOverrides: editor.animationFrameOverrides
@@ -580,10 +495,9 @@
 			adapter.accept(document, page);
 			return;
 		}
-		const args = { adapter, document, page, animation, interactivePreview };
-		// Coalesce rapid slider/preview mutations to one canvas sync per animation frame;
-		// flush immediately when leaving interactive preview so exact full-res pixels settle at once.
-		if (interactivePreview) {
+		const args = { adapter, document, page, animation };
+		// A color slider can change more often than the screen draws.
+		if (draggingColor) {
 			pendingSyncArgs = args;
 			if (pendingSyncFrame === undefined) {
 				pendingSyncFrame = requestAnimationFrame(() => {
@@ -608,16 +522,14 @@
 	});
 
 	$effect(() => {
-		void adapter?.setColorGradeComparisonBefore({
+		adapter?.setColorGradeComparisonBefore({
 			page: editor.colorComparisonBefore && editor.colorComparisonPage,
 			layerIDs: editor.colorComparisonBefore ? editor.colorComparisonLayerIDs : []
 		});
 	});
 
 	$effect(() => {
-		if (editor.activeTool === 'eyedropper') return;
-		eyedropperKeyboardCursor = null;
-		eyedropperPreview = null;
+		if (editor.activeTool !== 'eyedropper') eyedropper.reset();
 	});
 
 	$effect(() => {
@@ -638,6 +550,10 @@
 
 	$effect(() => {
 		adapter?.setReadOnly(!editor.canEdit);
+	});
+
+	$effect(() => {
+		adapter?.setZoom(editor.zoom);
 	});
 
 	let previousInteractionTool = editor.activeTool;
@@ -665,55 +581,7 @@
 	});
 
 	$effect(() => {
-		const selection = magicPreviewMask ?? editor.pixelSelection;
-		const canvas = selectionOverlay;
-		if (!canvas) return;
-		const context = canvas.getContext('2d');
-		if (!context) return;
-		context.clearRect(0, 0, canvas.width, canvas.height);
-		if (!selection) return;
-		const bounds = pixelMaskBounds(selection.data, selection.width, selection.height);
-		if (!bounds) return;
-		const minX = Math.max(0, bounds.x);
-		const minY = Math.max(0, bounds.y);
-		const maxX = Math.min(selection.width, bounds.x + bounds.width);
-		const maxY = Math.min(selection.height, bounds.y + bounds.height);
-		const tileSize = SELECTION_OUTLINE_TILE_SIZE;
-		for (let tileY = minY; tileY < maxY; tileY += tileSize) {
-			for (let tileX = minX; tileX < maxX; tileX += tileSize) {
-				const width = Math.min(tileSize, maxX - tileX);
-				const height = Math.min(tileSize, maxY - tileY);
-				const image = context.createImageData(width, height);
-				let hasEdge = false;
-				for (let localY = 0; localY < height; localY++) {
-					const y = tileY + localY;
-					const rowOffset = y * selection.width;
-					for (let localX = 0; localX < width; localX++) {
-						const x = tileX + localX;
-						const index = rowOffset + x;
-						if (!selection.data[index]) continue;
-						const edge =
-							x === 0 ||
-							y === 0 ||
-							x + 1 === selection.width ||
-							y + 1 === selection.height ||
-							!selection.data[index - 1] ||
-							!selection.data[index + 1] ||
-							!selection.data[index - selection.width] ||
-							!selection.data[index + selection.width];
-						if (!edge) continue;
-						hasEdge = true;
-						const offset = (localY * width + localX) * 4;
-						const color = (x + y) % 8 < 4 ? 255 : 0;
-						image.data[offset] = color;
-						image.data[offset + 1] = color;
-						image.data[offset + 2] = color;
-						image.data[offset + 3] = 235;
-					}
-				}
-				if (hasEdge) context.putImageData(image, tileX, tileY);
-			}
-		}
+		if (selectionOverlay) outlinePixels(selectionOverlay, magic.found ?? editor.pixelSelection);
 	});
 
 	function isDragSelectionTool(tool = editor.activeTool): tool is DragAreaSelectionTool {
@@ -726,78 +594,6 @@
 			editor.activeTool === 'eyedropper' ||
 			editor.activeTool === 'zoom'
 		);
-	}
-
-	function sampleEyedropper(point: SelectionPoint, commit: boolean): boolean {
-		if (!adapter) return false;
-		const activeID = editor.selectedLayerIDs.at(-1);
-		const grid =
-			editor.sampleAllLayers || !activeID
-				? adapter.samplePagePixelGrid(point)
-				: adapter.sampleLayerPixelGrid(activeID, point);
-		if (!grid) return false;
-		const pixel = grid.centerPixel;
-		const color = `#${[pixel[0], pixel[1], pixel[2]]
-			.map((channel) => channel.toString(16).padStart(2, '0'))
-			.join('')}`;
-		const alpha = pixel[3] ?? 0;
-		eyedropperPreview = { point, color, alpha, grid };
-		if (commit) {
-			editor.applySampledColor(color, alpha);
-			canvasAnnouncement = m.image_editor_sampled_color_at_point({
-				color: color.toUpperCase(),
-				x: Math.floor(point.x),
-				y: Math.floor(point.y)
-			});
-		}
-		return true;
-	}
-
-	function queueEyedropperSample(point: SelectionPoint): void {
-		pendingEyedropperPoint = point;
-		if (eyedropperFrame !== undefined) return;
-		eyedropperFrame = requestAnimationFrame(() => {
-			eyedropperFrame = undefined;
-			const pending = pendingEyedropperPoint;
-			pendingEyedropperPoint = null;
-			if (pending) sampleEyedropper(pending, false);
-		});
-	}
-
-	function moveEyedropperCursor(event: KeyboardEvent): boolean {
-		if (
-			editor.activeTool !== 'eyedropper' ||
-			!editor.document ||
-			!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
-		)
-			return false;
-		const current = eyedropperKeyboardCursor ??
-			eyedropperPreview?.point ??
-			lastCursorPoint ??
-			cursorPoint ?? {
-				x: Math.floor(editor.activePageDimensions.width / 2),
-				y: Math.floor(editor.activePageDimensions.height / 2)
-			};
-		const step = event.shiftKey ? 10 : 1;
-		const point = {
-			x: Math.max(
-				0,
-				Math.min(
-					editor.activePageDimensions.width - 1,
-					current.x + (event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0)
-				)
-			),
-			y: Math.max(
-				0,
-				Math.min(
-					editor.activePageDimensions.height - 1,
-					current.y + (event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0)
-				)
-			)
-		};
-		eyedropperKeyboardCursor = point;
-		sampleEyedropper(point, false);
-		return true;
 	}
 
 	function pixelContentProjections(): Array<{
@@ -854,13 +650,12 @@
 		const id = editor.selectedLayerIDs.at(-1);
 		const layer = editor.activePage?.layers.find((candidate) => candidate.id === id);
 		if (!document || !id || !layer || editor.isLayerLocked(id) || !adapter) return false;
-		const mask = adapter.layerAlphaPixelMask(
-			id,
-			editor.activePageDimensions.width,
-			editor.activePageDimensions.height
-		);
-		if (!mask) return false;
-		editor.applyPixelSelection(mask, [id], 'replace');
+		const page = editor.activePage;
+		void adapter
+			.readPixels((pixels) => pixels.layerAlphaMask(id))
+			.then((mask) => {
+				if (mask && editor.activePage === page) editor.applyPixelSelection(mask, [id], 'replace');
+			});
 		return true;
 	}
 
@@ -880,119 +675,6 @@
 		const changed = editor.deleteFloatingPixelSelection();
 		if (changed) canvasAnnouncement = m.image_editor_selected_pixels_deleted();
 		return changed;
-	}
-
-	function startFloatingTransform(event: PointerEvent, handle: FloatingTransformHandle): void {
-		if (!editor.floatingPixelSelection || event.button !== 0) return;
-		const point = documentPoint(event, 'allow');
-		if (!point) return;
-		floatingTransformGesture = { pointerID: event.pointerId, handle, point };
-		capturePointer(event.currentTarget, event.pointerId);
-		event.preventDefault();
-		event.stopPropagation();
-	}
-
-	function applyFloatingTransformDelta(
-		handle: FloatingTransformHandle,
-		start: SelectionPoint,
-		point: SelectionPoint,
-		constrain = false
-	): boolean {
-		const bounds = editor.floatingPixelSelectionBounds;
-		if (!bounds) return false;
-		const center = {
-			x: bounds.x + bounds.width / 2,
-			y: bounds.y + bounds.height / 2
-		};
-		if (handle === 'rotate') {
-			const startAngle = Math.atan2(start.y - center.y, start.x - center.x);
-			const nextAngle = Math.atan2(point.y - center.y, point.x - center.x);
-			let degrees = ((nextAngle - startAngle) * 180) / Math.PI;
-			if (constrain) degrees = Math.round(degrees / 15) * 15;
-			return editor.transformFloatingPixelSelection(center, 1, 1, degrees);
-		}
-		const deltaX = point.x - start.x;
-		const deltaY = point.y - start.y;
-		let scaleX = 1;
-		let scaleY = 1;
-		let anchorX = center.x;
-		let anchorY = center.y;
-		if (handle.includes('e')) {
-			scaleX = Math.max(1 / Math.max(1, bounds.width), (bounds.width + deltaX) / bounds.width);
-			anchorX = bounds.x;
-		} else if (handle.includes('w')) {
-			scaleX = Math.max(1 / Math.max(1, bounds.width), (bounds.width - deltaX) / bounds.width);
-			anchorX = bounds.x + bounds.width;
-		}
-		if (handle.includes('s')) {
-			scaleY = Math.max(1 / Math.max(1, bounds.height), (bounds.height + deltaY) / bounds.height);
-			anchorY = bounds.y;
-		} else if (handle.includes('n')) {
-			scaleY = Math.max(1 / Math.max(1, bounds.height), (bounds.height - deltaY) / bounds.height);
-			anchorY = bounds.y + bounds.height;
-		}
-		if (constrain && handle.length === 2) {
-			const uniform = Math.max(scaleX, scaleY);
-			scaleX = uniform;
-			scaleY = uniform;
-		}
-		return editor.transformFloatingPixelSelection({ x: anchorX, y: anchorY }, scaleX, scaleY);
-	}
-
-	function moveFloatingTransform(event: PointerEvent): void {
-		const gesture = floatingTransformGesture;
-		if (!gesture || gesture.pointerID !== event.pointerId) return;
-		const point = documentPoint(event, 'allow');
-		if (!point) return;
-		if (applyFloatingTransformDelta(gesture.handle, gesture.point, point, event.shiftKey)) {
-			floatingTransformGesture = { ...gesture, point };
-		}
-		event.preventDefault();
-		event.stopPropagation();
-	}
-
-	function finishFloatingTransform(event: PointerEvent): void {
-		if (!floatingTransformGesture || floatingTransformGesture.pointerID !== event.pointerId) return;
-		floatingTransformGesture = null;
-		editor.finishFloatingPixelSelectionMove();
-		if (
-			event.currentTarget instanceof Element &&
-			event.currentTarget.hasPointerCapture(event.pointerId)
-		) {
-			event.currentTarget.releasePointerCapture(event.pointerId);
-		}
-		event.preventDefault();
-		event.stopPropagation();
-	}
-
-	function nudgeFloatingTransform(event: KeyboardEvent, handle: FloatingTransformHandle): void {
-		if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-		event.preventDefault();
-		event.stopPropagation();
-		const step = event.shiftKey ? 10 : 1;
-		if (handle === 'rotate') {
-			const direction = event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -1 : 1;
-			const bounds = editor.floatingPixelSelectionBounds;
-			if (bounds) {
-				editor.transformFloatingPixelSelection(
-					{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
-					1,
-					1,
-					direction * step
-				);
-				editor.finishFloatingPixelSelectionMove();
-			}
-			return;
-		}
-		applyFloatingTransformDelta(
-			handle,
-			{ x: 0, y: 0 },
-			{
-				x: event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0,
-				y: event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0
-			}
-		);
-		editor.finishFloatingPixelSelectionMove();
 	}
 
 	const pixelSelectionActions: PixelSelectionActions = {
@@ -1064,131 +746,6 @@
 		return event.pressure > 0 ? event.pressure : 0.5;
 	}
 
-	function rulerTicks(length: number): Array<{ value: number; major: boolean }> {
-		const desiredDocumentStep = 12 / Math.max(editor.zoom, 0.05);
-		const steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
-		const step = steps.find((candidate) => candidate >= desiredDocumentStep) ?? 1000;
-		const majorEvery = step * 5;
-		const ticks: Array<{ value: number; major: boolean }> = [];
-		for (let value = 0; value <= length; value += step) {
-			ticks.push({ value, major: value % majorEvery === 0 });
-		}
-		return ticks;
-	}
-
-	function guideValue(
-		event: Pick<PointerEvent, 'clientX' | 'clientY' | 'ctrlKey' | 'metaKey'>,
-		axis: 'horizontal' | 'vertical',
-		index?: number
-	): number | null {
-		const point = documentPoint(event, 'allow');
-		if (!point || !editor.document) return null;
-		const limit =
-			axis === 'horizontal'
-				? editor.activePageDimensions.height
-				: editor.activePageDimensions.width;
-		const previous =
-			index === undefined
-				? undefined
-				: axis === 'horizontal'
-					? editor.activePage?.guides?.horizontal[index]
-					: editor.activePage?.guides?.vertical[index];
-		const snapped = adapter?.snapDocumentPoint(point, {
-			axes: axis === 'horizontal' ? 'y' : 'x',
-			bypass: event.ctrlKey || event.metaKey,
-			...(axis === 'horizontal' ? { excludeY: previous } : { excludeX: previous })
-		});
-		const value =
-			axis === 'horizontal' ? (snapped?.point.y ?? point.y) : (snapped?.point.x ?? point.x);
-		return Math.max(0, Math.min(limit, value));
-	}
-
-	function startGuide(event: PointerEvent, axis: 'horizontal' | 'vertical', index?: number): void {
-		if (!editor.canEdit || event.button !== 0) return;
-		const value = guideValue(event, axis, index);
-		if (value === null) return;
-		guideGesture = { pointerID: event.pointerId, axis, index, value };
-		capturePointer(event.currentTarget, event.pointerId);
-		event.preventDefault();
-		event.stopPropagation();
-	}
-
-	function addCenteredGuideFromKeyboard(
-		event: KeyboardEvent,
-		axis: 'horizontal' | 'vertical'
-	): void {
-		if (event.key !== 'Enter' && event.key !== ' ') return;
-		event.preventDefault();
-		const document = editor.document;
-		if (!document) return;
-		editor.addGuide(
-			axis,
-			(axis === 'horizontal'
-				? editor.activePageDimensions.height
-				: editor.activePageDimensions.width) / 2
-		);
-	}
-
-	function moveGuide(event: PointerEvent): void {
-		if (!guideGesture || guideGesture.pointerID !== event.pointerId) return;
-		const value = guideValue(event, guideGesture.axis, guideGesture.index);
-		if (value !== null) guideGesture = { ...guideGesture, value };
-		event.preventDefault();
-		event.stopPropagation();
-	}
-
-	function finishGuide(event: PointerEvent): void {
-		const gesture = guideGesture;
-		if (!gesture || gesture.pointerID !== event.pointerId) return;
-		if (gesture.index === undefined) editor.addGuide(gesture.axis, gesture.value);
-		else editor.updateGuide(gesture.axis, gesture.index, gesture.value);
-		guideGesture = null;
-		adapter?.clearSnappingGuides();
-		if (
-			event.currentTarget instanceof Element &&
-			event.currentTarget.hasPointerCapture(event.pointerId)
-		) {
-			event.currentTarget.releasePointerCapture(event.pointerId);
-		}
-		event.preventDefault();
-		event.stopPropagation();
-	}
-
-	function cancelGuide(event: PointerEvent): void {
-		if (!guideGesture || guideGesture.pointerID !== event.pointerId) return;
-		guideGesture = null;
-		adapter?.clearSnappingGuides();
-		if (
-			event.currentTarget instanceof Element &&
-			event.currentTarget.hasPointerCapture(event.pointerId)
-		) {
-			event.currentTarget.releasePointerCapture(event.pointerId);
-		}
-	}
-
-	function guideKeydown(
-		event: KeyboardEvent,
-		axis: 'horizontal' | 'vertical',
-		index: number,
-		value: number
-	): void {
-		if (event.key === 'Delete' || event.key === 'Backspace') {
-			event.preventDefault();
-			event.stopPropagation();
-			editor.removeGuide(axis, index);
-			return;
-		}
-		const relevant =
-			axis === 'horizontal'
-				? event.key === 'ArrowUp' || event.key === 'ArrowDown'
-				: event.key === 'ArrowLeft' || event.key === 'ArrowRight';
-		if (!relevant) return;
-		event.preventDefault();
-		event.stopPropagation();
-		const direction = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
-		editor.updateGuide(axis, index, value + direction * (event.shiftKey ? 10 : 1));
-	}
-
 	function showMagicPulse(point: SelectionPoint): void {
 		magicPulse = point;
 		if (magicPulseTimer) clearTimeout(magicPulseTimer);
@@ -1208,17 +765,18 @@
 		return [hitID];
 	}
 
-	function sampledPixels(point: SelectionPoint): {
-		image: ImageData;
-		targetLayerIDs: string[];
-	} | null {
-		const targetLayerIDs = editor.sampleAllLayers
-			? (editor.activePage?.layers
-					.filter((layer) => layer.visible && layer.type !== 'group')
-					.map((layer) => layer.id) ?? [])
-			: selectionTargetIDs(point);
-		const image = adapter?.rasterizeLayerIDs(targetLayerIDs);
-		return image ? { image, targetLayerIDs } : null;
+	function sampledLayerIDs(point: SelectionPoint): string[] {
+		if (!editor.sampleAllLayers) return selectionTargetIDs(point);
+		return (
+			editor.activePage?.layers
+				.filter((layer) => layer.visible && layer.type !== 'group')
+				.map((layer) => layer.id) ?? []
+		);
+	}
+
+	function layerPixelsAt(page: FullResolutionPage, layerIDs: string[], point: SelectionPoint) {
+		const image = page.rasterizeLayers(layerIDs);
+		return image && { image, point };
 	}
 
 	function hasLockedMagicTarget(point: SelectionPoint): boolean {
@@ -1231,84 +789,6 @@
 
 	function magicNoTargetMessage(point: SelectionPoint, fallback: string): string {
 		return hasLockedMagicTarget(point) ? m.image_editor_magic_target_locked() : fallback;
-	}
-
-	async function runMagicScan(
-		image: ImageData,
-		point: SelectionPoint,
-		tolerance: number,
-		contiguous: boolean,
-		onComplete: (mask: Uint8Array) => void,
-		preview = true
-	): Promise<void> {
-		magicScanAbort?.abort();
-		const controller = new AbortController();
-		magicScanAbort = controller;
-		magicScanBusy = true;
-		magicScanProgress = 0;
-		magicScanError = '';
-		magicPreviewMask = null;
-		try {
-			const mask = await magicScan.scan(
-				{
-					width: image.width,
-					height: image.height,
-					data: image.data,
-					point,
-					tolerance,
-					contiguous
-				},
-				{
-					signal: controller.signal,
-					onProgress: (fraction) => {
-						if (magicScanAbort === controller && !controller.signal.aborted) {
-							magicScanProgress = fraction;
-						}
-					}
-				}
-			);
-			if (controller.signal.aborted || magicScanAbort !== controller) return;
-			if (
-				preview &&
-				editor.document &&
-				image.width === editor.activePageDimensions.width &&
-				image.height === editor.activePageDimensions.height
-			) {
-				magicPreviewMask = {
-					width: image.width,
-					height: image.height,
-					data: mask
-				};
-				await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-			}
-			if (controller.signal.aborted || magicScanAbort !== controller) return;
-			onComplete(mask);
-		} catch (cause) {
-			if (controller.signal.aborted || magicScanAbort !== controller) return;
-			if (cause instanceof DOMException && cause.name === 'AbortError') return;
-			magicScanError =
-				cause instanceof RangeError
-					? m.image_editor_magic_scan_too_large({
-							limit: MAXIMUM_MAGIC_SCAN_PIXELS
-						})
-					: toUserMessage(cause, m.image_editor_magic_scan_failed());
-			canvasAnnouncement = magicScanError;
-		} finally {
-			if (magicScanAbort === controller) {
-				magicScanAbort = null;
-				magicScanBusy = false;
-				magicScanProgress = 0;
-				magicPreviewMask = null;
-			}
-		}
-	}
-
-	function cancelMagicScan(): void {
-		magicScanAbort?.abort();
-		magicScan.cancel();
-		magicScanBusy = false;
-		magicPreviewMask = null;
-		canvasAnnouncement = m.image_editor_magic_scan_cancelled();
 	}
 
 	function constrainMarqueePoint(
@@ -1352,7 +832,7 @@
 			target instanceof Element &&
 			Boolean(
 				target.closest(
-					'[data-testid="image-editor-selection-options"], button, [role="button"], input, textarea, select, [role="slider"], [contenteditable="true"]'
+					'[data-testid="image-editor-selection-options"], [role="toolbar"], button, [role="button"], input, textarea, select, [role="slider"], [contenteditable="true"]'
 				)
 			)
 		);
@@ -1373,7 +853,7 @@
 			) {
 				setActiveSelectionGesture(null);
 			}
-			touchPointers.clear();
+			zoom.forgetTouches();
 			stylusPointerID = event.pointerId;
 		}
 		const startsOnStage = event.target instanceof Node && stageElement?.contains(event.target);
@@ -1417,7 +897,7 @@
 			tool === 'eyedropper' ||
 			(event.altKey && ['pencil', 'bucket', 'gradient'].includes(tool))
 		) {
-			sampleEyedropper(point, false);
+			eyedropper.read(point, false);
 			eyedropperPointerID = event.pointerId;
 			capturePointer(event.currentTarget, event.pointerId);
 			event.preventDefault();
@@ -1455,17 +935,15 @@
 		}
 		if (tool === 'magic_eraser') {
 			const targetLayerID = erasableTargetID(point);
-			const sampled = targetLayerID ? adapter.rasterizeLayerAtPoint(targetLayerID, point) : null;
-			if (targetLayerID && sampled) {
-				void runMagicScan(
-					sampled.image,
-					sampled.point,
-					editor.magicEraserTolerance,
-					editor.magicEraserContiguous,
-					(mask) =>
-						editor.addMagicErase(targetLayerID, sampled.image.width, sampled.image.height, mask),
-					false
-				);
+			if (targetLayerID) {
+				void magic.scan({
+					tolerance: editor.magicEraserTolerance,
+					contiguous: editor.magicEraserContiguous,
+					read: (page) => page.rasterizeLayerAt(targetLayerID, point),
+					onComplete: (mask, image) =>
+						editor.addMagicErase(targetLayerID, image.width, image.height, mask),
+					outline: false
+				});
 			} else {
 				canvasAnnouncement = magicNoTargetMessage(
 					point,
@@ -1477,15 +955,14 @@
 			return true;
 		}
 		if (tool === 'magic_wand') {
-			const sampled = sampledPixels(point);
-			if (sampled) {
-				void runMagicScan(
-					sampled.image,
-					point,
-					editor.magicSelectTolerance,
-					editor.magicSelectContiguous,
-					(mask) => editor.applyPixelSelection(mask, sampled.targetLayerIDs, mode)
-				);
+			const layerIDs = sampledLayerIDs(point);
+			if (layerIDs.length > 0) {
+				void magic.scan({
+					tolerance: editor.magicSelectTolerance,
+					contiguous: editor.magicSelectContiguous,
+					read: (page) => layerPixelsAt(page, layerIDs, point),
+					onComplete: (mask) => editor.applyPixelSelection(mask, layerIDs, mode)
+				});
 			} else {
 				canvasAnnouncement = magicNoTargetMessage(point, m.image_editor_magic_select_no_target());
 			}
@@ -1494,20 +971,17 @@
 			return true;
 		}
 		if (tool === 'bucket') {
-			const sampled = sampledPixels(point);
-			if (sampled) {
-				void runMagicScan(
-					sampled.image,
-					point,
-					editor.bucketTolerance,
-					editor.bucketContiguous,
-					(scannedMask) => {
-						const mask = editor.pixelSelection
-							? intersectPixelMasks(scannedMask, editor.pixelSelection.data)
-							: scannedMask;
-						editor.addPaintFill(mask);
+			const layerIDs = sampledLayerIDs(point);
+			if (layerIDs.length > 0) {
+				void magic.scan({
+					tolerance: editor.bucketTolerance,
+					contiguous: editor.bucketContiguous,
+					read: (page) => layerPixelsAt(page, layerIDs, point),
+					onComplete: (found) => {
+						const { pixelSelection: selection } = editor;
+						editor.addPaintFill(selection ? intersectPixelMasks(found, selection.data) : found);
 					}
-				);
+				});
 			} else if (hasLockedMagicTarget(point)) {
 				canvasAnnouncement = m.image_editor_magic_target_locked();
 			} else if (editor.pixelSelection) {
@@ -1874,130 +1348,16 @@
 			targetsPasteboardChrome(event.target)
 		)
 			return;
-		const bounds = viewport?.getBoundingClientRect();
-		if (!bounds) return;
-		const nextZoom = Math.max(0.1, Math.min(4, editor.zoom + (event.altKey ? -0.1 : 0.1)));
-		const nextPan = panForZoomAnchor({
-			panX: editor.panX,
-			panY: editor.panY,
-			zoom: editor.zoom,
-			nextZoom,
-			anchorX: event.clientX - (bounds.left + bounds.width / 2),
-			anchorY: event.clientY - (bounds.top + bounds.height / 2)
-		});
-		editor.panX = nextPan.panX;
-		editor.panY = nextPan.panY;
-		editor.zoom = nextZoom;
-	}
-
-	function handleWheel(event: WheelEvent): void {
-		event.preventDefault();
-		if (event.ctrlKey || event.metaKey) {
-			pendingWheelZoomDelta += Math.max(-60, Math.min(60, event.deltaY));
-			pendingWheelZoomAnchor = { clientX: event.clientX, clientY: event.clientY };
-		} else {
-			const horizontalDelta = event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX;
-			pendingWheelPanX += horizontalDelta;
-			pendingWheelPanY += event.shiftKey ? 0 : event.deltaY;
-		}
-		if (wheelFrame === undefined) {
-			wheelFrame = requestAnimationFrame(flushWheelFrame);
-		}
-	}
-
-	function handleMediaDragEnter(event: DragEvent): void {
-		if (
-			!containsImageEditorMediaDrag(event.dataTransfer) &&
-			!containsExternalImageDrag(event.dataTransfer)
-		)
-			return;
-		event.preventDefault();
-		mediaDragDepth += 1;
-		mediaDropActive = true;
-	}
-
-	function handleMediaDragOver(event: DragEvent): void {
-		if (
-			!containsImageEditorMediaDrag(event.dataTransfer) &&
-			!containsExternalImageDrag(event.dataTransfer)
-		)
-			return;
-		event.preventDefault();
-		if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
-		mediaDropActive = true;
-	}
-
-	function handleMediaDragLeave(event: DragEvent): void {
-		if (
-			!containsImageEditorMediaDrag(event.dataTransfer) &&
-			!containsExternalImageDrag(event.dataTransfer)
-		)
-			return;
-		mediaDragDepth = Math.max(0, mediaDragDepth - 1);
-		if (mediaDragDepth === 0) mediaDropActive = false;
-	}
-
-	async function handleMediaDrop(event: DragEvent): Promise<void> {
-		const payload = readImageEditorMediaDrag(event.dataTransfer);
-		const files = payload ? [] : externalFiles(event.dataTransfer);
-		mediaDragDepth = 0;
-		mediaDropActive = false;
-		if (!payload && files.length === 0) return;
-		event.preventDefault();
-		if (!editor.canEdit) return;
-		const point = documentPoint(event);
-		if (!point) return;
-		if (payload) {
-			const target = {
-				designID: editor.id,
-				pageID: editor.activePageID,
-				workspaceID: editor.workspaceID,
-				session: captureQueryMutationSession()
-			};
-			try {
-				const animation = await inspectImageEditorMediaAnimation(payload, ingestionAbort.signal);
-				if (
-					ingestionAbort.signal.aborted ||
-					editor.id !== target.designID ||
-					editor.activePageID !== target.pageID ||
-					editor.workspaceID !== target.workspaceID ||
-					!queryMutationSessionIsCurrent(target.session)
-				)
-					return;
-				editor.addImage({ ...payload, animation }, point, target.pageID);
-			} catch (cause) {
-				if (
-					!ingestionAbort.signal.aborted &&
-					editor.id === target.designID &&
-					editor.activePageID === target.pageID
-				)
-					canvasError = imageEditorErrorMessage(cause) ?? m.image_editor_animation_failed();
-			}
-		} else void onExternalFiles?.(files, point, editor.activePageID);
+		zoom.step(event);
 	}
 
 	function startPan(event: PointerEvent): void {
-		if (event.pointerType === 'touch') {
-			touchPointers.set(event.pointerId, {
-				x: event.clientX,
-				y: event.clientY
-			});
-			if (touchPointers.size === 2) {
-				zoomGesture = null;
-				setActiveSelectionGesture(null);
-				const [first, second] = [...touchPointers.values()];
-				pinchStart = {
-					distance: Math.hypot(second.x - first.x, second.y - first.y),
-					zoom: editor.zoom,
-					centerX: (first.x + second.x) / 2,
-					centerY: (first.y + second.y) / 2,
-					panX: editor.panX,
-					panY: editor.panY
-				};
-				panning = true;
-				event.preventDefault();
-				return;
-			}
+		if (zoom.touchStart(event)) {
+			zoomGesture = null;
+			setActiveSelectionGesture(null);
+			panning = true;
+			event.preventDefault();
+			return;
 		}
 		if (spacePressed || editor.activeTool === 'hand' || event.button === 1) {
 			panning = true;
@@ -2063,7 +1423,7 @@
 
 	/** White on dark pixels, near-black on light ones, judged from the pixels under the click. */
 	function contrastingTextColor(point: SelectionPoint): string | undefined {
-		const grid = adapter?.samplePagePixelGrid(point, 6);
+		const grid = adapter?.sampleView(point, 6);
 		if (!grid) return undefined;
 		let luminance = 0;
 		let samples = 0;
@@ -2113,6 +1473,27 @@
 		else if (!ids.some((id) => editor.selectedLayerIDs.includes(id))) editor.selectLayer(ids[0]);
 	}
 
+	/**
+	 * A picture under a dropped one gives up its place. One that covers the page is a background,
+	 * and what lands on it is something new.
+	 */
+	function pictureToSwap(point: SelectionPoint): string | undefined {
+		const [id] = adapter?.layerIDsAtPoint(point) ?? [];
+		const layer = editor.activePage?.layers.find((candidate) => candidate.id === id);
+		if (!layer?.image || editor.isLayerLocked(layer.id)) return undefined;
+		const page = editor.activePageDimensions;
+		const covers = layer.transform.width * layer.transform.height >= page.width * page.height * 0.9;
+		return covers ? undefined : layer.id;
+	}
+
+	function replacePictureAtPointer(event: MouseEvent): void {
+		if (!editor.canEdit || editor.activeTool !== 'select') return;
+		const point = documentPoint(event, 'reject');
+		const [id] = point ? (adapter?.layerIDsAtPoint(point) ?? []) : [];
+		if (id !== editor.selectedLayers[0]?.id || !editor.selectedLayers[0]?.image) return;
+		commands?.execute('replace_image');
+	}
+
 	function targetsToolSurface(event: PointerEvent): boolean {
 		return (
 			event.target instanceof Element &&
@@ -2141,6 +1522,7 @@
 	}
 
 	function movePasteboardPointer(event: PointerEvent): void {
+		if (event.buttons && !targetsPasteboardChrome(event.target)) dragging = true;
 		if (!targetsToolSurface(event)) movePan(event);
 	}
 
@@ -2157,7 +1539,7 @@
 			activeSelectionGesture?.stageBounds ?? stageElement?.getBoundingClientRect();
 		const point = documentPoint(event, 'reject', activeBounds);
 		lastCursorPoint = point;
-		if (activeSelectionGesture || polygonalSelection || guideGesture || floatingTransformGesture) {
+		if (activeSelectionGesture || polygonalSelection || guiding || transformingPixels) {
 			pendingCursorPointDirty = true;
 			schedulePointerFrame();
 		}
@@ -2174,43 +1556,11 @@
 			(editor.activeTool === 'eyedropper' || eyedropperPointerID === event.pointerId) &&
 			!panning
 		) {
-			if (point) queueEyedropperSample(point);
+			if (point) eyedropper.follow(point);
 		}
-		if (event.pointerType === 'touch' && touchPointers.has(event.pointerId)) {
-			touchPointers.set(event.pointerId, {
-				x: event.clientX,
-				y: event.clientY
-			});
-			if (touchPointers.size >= 2) {
-				const [first, second] = [...touchPointers.values()];
-				const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y));
-				const centerX = (first.x + second.x) / 2;
-				const centerY = (first.y + second.y) / 2;
-				const nextZoom = Math.max(
-					0.1,
-					Math.min(4, pinchStart.zoom * (distance / Math.max(1, pinchStart.distance)))
-				);
-				const bounds = viewport?.getBoundingClientRect();
-				if (bounds) {
-					const viewportCenterX = bounds.left + bounds.width / 2;
-					const viewportCenterY = bounds.top + bounds.height / 2;
-					const nextPan = panForZoomAnchor({
-						panX: pinchStart.panX,
-						panY: pinchStart.panY,
-						zoom: pinchStart.zoom,
-						nextZoom,
-						anchorX: pinchStart.centerX - viewportCenterX,
-						anchorY: pinchStart.centerY - viewportCenterY,
-						nextAnchorX: centerX - viewportCenterX,
-						nextAnchorY: centerY - viewportCenterY
-					});
-					editor.panX = nextPan.panX;
-					editor.panY = nextPan.panY;
-				}
-				editor.zoom = nextZoom;
-				event.preventDefault();
-				return;
-			}
+		if (zoom.touchMove(event)) {
+			event.preventDefault();
+			return;
 		}
 		if (moveAreaSelection(event)) return;
 		if (!panning) return;
@@ -2235,10 +1585,10 @@
 				event.currentTarget.releasePointerCapture(event.pointerId);
 			}
 		}
-		if (event.pointerType === 'touch') touchPointers.delete(event.pointerId);
+		zoom.touchEnd(event);
 		if (eyedropperPointerID === event.pointerId) {
 			const point = documentPoint(event, 'clamp');
-			if (point) sampleEyedropper(point, true);
+			if (point) eyedropper.read(point, true);
 			eyedropperPointerID = -1;
 			if (
 				event.currentTarget instanceof Element &&
@@ -2270,7 +1620,7 @@
 
 	function cancelPointer(event: PointerEvent): void {
 		if (zoomGesture?.pointerID === event.pointerId) zoomGesture = null;
-		if (event.pointerType === 'touch') touchPointers.delete(event.pointerId);
+		zoom.touchEnd(event);
 		if (eyedropperPointerID === event.pointerId) eyedropperPointerID = -1;
 		if (stylusPointerID === event.pointerId) stylusPointerID = -1;
 		cancelAreaSelection(event);
@@ -2327,32 +1677,19 @@
 			!editableTarget(event.target) &&
 			!insideEyedropperOptions
 		) {
-			if (moveEyedropperCursor(event)) {
+			if (eyedropper.move(event, lastCursorPoint ?? cursorPoint)) {
 				event.preventDefault();
 				event.stopImmediatePropagation();
 				return;
 			}
 			if (event.key === 'Enter') {
-				const point =
-					eyedropperKeyboardCursor ??
-					eyedropperPreview?.point ??
-					(editor.document
-						? {
-								x: Math.floor(editor.activePageDimensions.width / 2),
-								y: Math.floor(editor.activePageDimensions.height / 2)
-							}
-						: null);
-				if (point) {
-					eyedropperKeyboardCursor = point;
-					sampleEyedropper(point, true);
-				}
+				if (editor.document) eyedropper.pick();
 				event.preventDefault();
 				event.stopImmediatePropagation();
 				return;
 			}
 			if (event.key === 'Escape') {
-				eyedropperKeyboardCursor = null;
-				eyedropperPreview = null;
+				eyedropper.reset();
 				editor.activeTool = 'select';
 				canvasAnnouncement = m.image_editor_eyedropper_cancelled();
 				event.preventDefault();
@@ -2437,11 +1774,15 @@
 	onkeydown={handleCanvasKeydown}
 	onkeyup={handleCanvasKeyup}
 	onblur={() => (spacePressed = false)}
+	onpointerup={() => (dragging = false)}
+	onpointercancel={() => (dragging = false)}
 />
 
 <!-- Canvas coordinates, rulers and handles stay left-to-right in every locale. -->
 <div
 	{@attach attachViewport}
+	bind:clientWidth={viewportWidth}
+	bind:clientHeight={viewportHeight}
 	dir="ltr"
 	class="editor-protected-surface image-editor-pasteboard relative size-full min-h-0 touch-none overflow-hidden bg-[var(--canvas-pasteboard)] dark:bg-[color-mix(in_oklch,var(--canvas-pasteboard),var(--editor-control)_70%)]"
 	data-editor-protected="canvas"
@@ -2454,20 +1795,20 @@
 		selectionGesture?.tool === 'select') &&
 		!editor.floatingPixelSelection &&
 		!panning}
-	onwheel={handleWheel}
+	onwheel={zoom.wheel}
 	onpointerdowncapture={startPasteboardPointer}
 	onpointermovecapture={movePasteboardPointer}
 	onpointerupcapture={stopPasteboardPointer}
 	onpointercancelcapture={cancelPasteboardPointer}
-	ondragenter={handleMediaDragEnter}
-	ondragover={handleMediaDragOver}
-	ondragleave={handleMediaDragLeave}
-	ondrop={handleMediaDrop}
+	ondragenter={drop.enter}
+	ondragover={drop.over}
+	ondragleave={drop.leave}
+	ondrop={drop.drop}
 	role="application"
 	aria-label={m.image_editor_design_canvas()}
 >
 	<div class="sr-only" aria-live="polite">{canvasAnnouncement}</div>
-	{#if mediaDropActive}
+	{#if drop.active}
 		<div
 			class="pointer-events-none absolute inset-0 z-40 grid place-items-center bg-[color-mix(in_oklch,var(--editor-focus)_12%,transparent)] ring-4 ring-[var(--editor-focus)] ring-inset"
 			data-testid="image-editor-media-drop-target"
@@ -2475,95 +1816,27 @@
 			<span
 				class="max-w-[calc(100%-2rem)] rounded-full border border-[var(--editor-border)] bg-[color-mix(in_oklch,var(--editor-canvas)_90%,transparent)] px-3 py-1 text-center text-xs font-semibold text-[var(--editor-text)] shadow-xl backdrop-blur"
 			>
-				{m.image_editor_drop_to_place()}
+				{drop.replacing ? m.image_editor_drop_to_replace() : m.image_editor_drop_to_place()}
 			</span>
 		</div>
 	{/if}
 	{#if editor.document}
-		{#if editor.activeTool === 'eyedropper'}
-			<div
-				class="absolute bottom-3 left-1/2 z-30 no-scrollbar flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-nowrap items-center justify-start gap-0.5 overflow-x-auto rounded-lg border border-[var(--editor-border)] bg-[color-mix(in_oklch,var(--editor-canvas)_88%,transparent)] p-1 text-[var(--editor-text)] shadow-lg backdrop-blur sm:top-3 sm:bottom-auto [&>*]:shrink-0"
-				data-testid="image-editor-eyedropper-options"
-			>
-				<span class="hidden px-1 text-xs font-medium sm:inline">{m.image_editor_eyedropper()}</span>
-				<AppSelect
-					value={editor.eyedropperTarget}
-					ariaLabel={m.image_editor_eyedropper_target()}
-					onValueChange={(value) => (editor.eyedropperTarget = value as ImageEditorColorTarget)}
-					options={[
-						{
-							value: 'foreground',
-							label: m.image_editor_eyedropper_foreground()
-						},
-						{
-							value: 'selected_fill',
-							label: m.image_editor_eyedropper_selected_fill()
-						},
-						{
-							value: 'selected_stroke',
-							label: m.image_editor_eyedropper_selected_stroke()
-						},
-						{
-							value: 'page_background',
-							label: m.image_editor_page_background()
-						}
-					]}
-					class="h-7 w-40 border-[var(--editor-border)] bg-[var(--editor-control)] text-[var(--editor-text)]"
-				/>
-				<div
-					class="segments flex items-center gap-0.5 [--thumb-fill:var(--secondary)] [--thumb-shadow:none]"
-					{@attach segments}
-					role="group"
-					aria-label={m.image_editor_sample_from()}
-				>
-					<span class="px-1 text-xs text-[var(--editor-muted)]">
-						{m.image_editor_sample_from()}
-					</span>
-					<Button
-						variant="ghost"
-						size="sm"
-						class="h-7 px-1.5 text-xs text-[var(--editor-text)] hover:text-[var(--editor-text)]"
-						aria-pressed={!editor.sampleAllLayers}
-						onclick={() => (editor.sampleAllLayers = false)}
-					>
-						{m.image_editor_sample_active_layer()}
-					</Button>
-					<Button
-						variant="ghost"
-						size="sm"
-						class="h-7 px-1.5 text-xs text-[var(--editor-text)] hover:text-[var(--editor-text)]"
-						aria-pressed={editor.sampleAllLayers}
-						onclick={() => (editor.sampleAllLayers = true)}
-					>
-						{m.image_editor_sample_composite()}
-					</Button>
-				</div>
-				{#if eyedropperPreview}
-					<span
-						class="size-6 rounded border border-white/30"
-						style:background-color={`${eyedropperPreview.color}${eyedropperPreview.alpha.toString(16).padStart(2, '0')}`}
-						aria-hidden="true"
-					></span>
-					<span class="font-mono text-xs">
-						{eyedropperPreview.color.toUpperCase()} ·
-						{Math.round((eyedropperPreview.alpha / 255) * 100)}%
-					</span>
-				{/if}
-			</div>
-		{/if}
-		{#if magicScanBusy || magicScanError}
+		{#if editor.activeTool === 'eyedropper'}<EyedropperOptions {eyedropper} />{/if}
+		{#if magic.busy || magic.error}
 			<div
 				class="absolute top-3 left-1/2 z-50 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-lg border bg-background/95 px-2 py-1 text-xs shadow-lg sm:top-auto sm:bottom-3"
 				role="status"
 			>
 				<span>
-					{magicScanError ||
+					{magic.error ||
 						m.image_editor_magic_scanning({
-							value: Math.round(magicScanProgress * 100)
+							value: Math.round(magic.progress * 100)
 						})}
 				</span>
-				{#if magicScanBusy}
-					<Button variant="ghost" size="xs" onclick={cancelMagicScan}>{m.common_cancel()}</Button>
+				{#if magic.busy}
+					<Button variant="ghost" size="xs" onclick={() => magic.cancel()}>
+						{m.common_cancel()}
+					</Button>
 				{/if}
 			</div>
 		{/if}
@@ -2659,6 +1932,14 @@
 					{m.common_reset()}
 				</Button>
 			</div>
+		{/if}
+		{#if editor.activeTool === 'text' && !editor.textEditing}
+			<p
+				class="pointer-events-none absolute top-3 left-1/2 z-30 -translate-x-1/2 rounded-lg border border-[var(--editor-border)] bg-[color-mix(in_oklch,var(--editor-canvas)_88%,transparent)] px-2.5 py-1.5 text-xs text-[var(--editor-text)] shadow-lg"
+				role="status"
+			>
+				{m.image_editor_text_hint()}
+			</p>
 		{/if}
 		{#if isPixelTool(editor.activeTool)}
 			<div
@@ -3059,58 +2340,12 @@
 						onpointerup={(event) => layerPickerRef?.cycleFinish(event)}
 						onpointercancel={() => layerPickerRef?.cycleCancel()}
 						oncontextmenu={prepareContextMenu}
+						ondblclick={replacePictureAtPointer}
 					>
-						{#if editor.showRulers}
-							<div
-								class="absolute -start-px -top-6 z-40 h-6 w-[calc(100%+2px)] cursor-s-resize overflow-hidden border-b border-[var(--editor-border)] bg-[var(--editor-panel)] text-[var(--editor-muted)] shadow-sm"
-								role="button"
-								tabindex="0"
-								aria-label={m.image_editor_add_vertical_guide()}
-								onpointerdown={(event) => startGuide(event, 'vertical')}
-								onpointermove={moveGuide}
-								onpointerup={finishGuide}
-								onpointercancel={cancelGuide}
-								onkeydown={(event) => addCenteredGuideFromKeyboard(event, 'vertical')}
-							>
-								{#each rulerTicks(editor.activePageDimensions.width) as tick (tick.value)}
-									<span
-										class="absolute bottom-0 border-s border-[var(--editor-muted)]"
-										class:h-3={tick.major}
-										class:h-1.5={!tick.major}
-										style:left={`${tick.value * editor.zoom}px`}
-									>
-										{#if tick.major}
-											<span class="absolute start-0.5 bottom-2 text-[8px] leading-none">
-												{tick.value}
-											</span>
-										{/if}
-									</span>
-								{/each}
-							</div>
-							<div
-								class="absolute -start-6 -top-px z-40 h-[calc(100%+2px)] w-6 cursor-e-resize overflow-hidden border-e border-[var(--editor-border)] bg-[var(--editor-panel)] text-[var(--editor-muted)] shadow-sm"
-								role="button"
-								tabindex="0"
-								aria-label={m.image_editor_add_horizontal_guide()}
-								onpointerdown={(event) => startGuide(event, 'horizontal')}
-								onpointermove={moveGuide}
-								onpointerup={finishGuide}
-								onpointercancel={cancelGuide}
-								onkeydown={(event) => addCenteredGuideFromKeyboard(event, 'horizontal')}
-							>
-								{#each rulerTicks(editor.activePageDimensions.height) as tick (tick.value)}
-									<span
-										class="absolute end-0 border-t border-[var(--editor-muted)]"
-										class:w-3={tick.major}
-										class:w-1.5={!tick.major}
-										style:top={`${tick.value * editor.zoom}px`}
-									></span>
-								{/each}
-							</div>
-						{/if}
 						{#key canvasAttempt}
 							<canvas {@attach attachCanvas} aria-hidden="true"></canvas>
 						{/key}
+						{#if standIn}<PageStandIn preview={standIn} />{/if}
 						{#if editor.showGrid}
 							<div
 								class="pointer-events-none absolute inset-0 z-9"
@@ -3119,60 +2354,12 @@
 								aria-hidden="true"
 							></div>
 						{/if}
-						{#if editor.showGuides}
-							{#each editor.activePage?.guides?.vertical ?? [] as value, index (`vertical-${index}`)}
-								<button
-									type="button"
-									class="group absolute top-0 z-35 h-full w-3 -translate-x-1/2 cursor-ew-resize touch-none border-0 bg-transparent p-0"
-									style:left={`${value * editor.zoom}px`}
-									aria-label={m.image_editor_vertical_guide_at({
-										value: Math.round(value)
-									})}
-									onpointerdown={(event) => startGuide(event, 'vertical', index)}
-									onpointermove={moveGuide}
-									onpointerup={finishGuide}
-									onpointercancel={cancelGuide}
-									onkeydown={(event) => guideKeydown(event, 'vertical', index, value)}
-								>
-									<span
-										class="mx-auto block h-full w-px bg-[var(--canvas-safe-area)] shadow-[0_0_0_1px_rgb(0_0_0/0.45)] group-focus-visible:w-0.5"
-									></span>
-								</button>
-							{/each}
-							{#each editor.activePage?.guides?.horizontal ?? [] as value, index (`horizontal-${index}`)}
-								<button
-									type="button"
-									class="group absolute start-0 z-35 h-3 w-full -translate-y-1/2 cursor-ns-resize touch-none border-0 bg-transparent p-0"
-									style:top={`${value * editor.zoom}px`}
-									aria-label={m.image_editor_horizontal_guide_at({
-										value: Math.round(value)
-									})}
-									onpointerdown={(event) => startGuide(event, 'horizontal', index)}
-									onpointermove={moveGuide}
-									onpointerup={finishGuide}
-									onpointercancel={cancelGuide}
-									onkeydown={(event) => guideKeydown(event, 'horizontal', index, value)}
-								>
-									<span
-										class="my-auto block h-px w-full bg-[var(--canvas-safe-area)] shadow-[0_0_0_1px_rgb(0_0_0/0.45)] group-focus-visible:h-0.5"
-									></span>
-								</button>
-							{/each}
-							{#if guideGesture}
-								<div
-									class={guideGesture.axis === 'vertical'
-										? 'pointer-events-none absolute top-0 z-35 h-full w-px bg-cyan-200'
-										: 'pointer-events-none absolute start-0 z-35 h-px w-full bg-cyan-200'}
-									style:left={guideGesture.axis === 'vertical'
-										? `${guideGesture.value * editor.zoom}px`
-										: undefined}
-									style:top={guideGesture.axis === 'horizontal'
-										? `${guideGesture.value * editor.zoom}px`
-										: undefined}
-									aria-hidden="true"
-								></div>
-							{/if}
-						{/if}
+						<CanvasGuides
+							adapter={() => adapter}
+							{documentPoint}
+							{capturePointer}
+							bind:active={guiding}
+						/>
 						{#if usesCanvasSurface()}
 							<div
 								class="absolute inset-0 z-10 touch-none"
@@ -3188,8 +2375,8 @@
 								onpointerup={stopPan}
 								onpointercancel={cancelPointer}
 								onpointerleave={() => {
-									if (editor.activeTool === 'eyedropper' && !eyedropperKeyboardCursor) {
-										eyedropperPreview = null;
+									if (editor.activeTool === 'eyedropper' && !eyedropper.keyboardPoint) {
+										eyedropper.reset();
 									}
 									if (editor.activeTool === 'pencil' || editor.activeTool === 'eraser') {
 										brushPreview = null;
@@ -3206,50 +2393,11 @@
 							data-active={editor.pixelSelection ? 'true' : 'false'}
 							aria-hidden="true"
 						></canvas>
-						{#if editor.floatingPixelSelection && editor.floatingPixelSelectionBounds}
-							{@const floatingBounds = editor.floatingPixelSelectionBounds}
-							<div
-								class="pointer-events-none absolute z-20 border border-dashed border-[var(--canvas-selection)] shadow-[0_0_0_1px_rgb(0_0_0/0.55)]"
-								style:left={`${floatingBounds.x * editor.zoom}px`}
-								style:top={`${floatingBounds.y * editor.zoom}px`}
-								style:width={`${floatingBounds.width * editor.zoom}px`}
-								style:height={`${floatingBounds.height * editor.zoom}px`}
-								role="group"
-								aria-label={m.image_editor_floating_transform()}
-								data-testid="image-editor-floating-transform"
-							>
-								<button
-									type="button"
-									class="pointer-events-auto absolute -top-14 left-1/2 size-11 -translate-x-1/2 touch-none rounded-full border border-[var(--canvas-pasteboard)] bg-[var(--canvas-handle)] shadow after:absolute after:top-10 after:left-1/2 after:h-4 after:border-s after:border-[var(--canvas-selection)]"
-									aria-label={m.image_editor_rotate_floating_pixels()}
-									onpointerdown={(event) => startFloatingTransform(event, 'rotate')}
-									onpointermove={moveFloatingTransform}
-									onpointerup={finishFloatingTransform}
-									onpointercancel={finishFloatingTransform}
-									onkeydown={(event) => nudgeFloatingTransform(event, 'rotate')}
-								></button>
-								{#each [{ handle: 'nw', class: '-top-[22px] -start-[22px] cursor-nwse-resize' }, { handle: 'n', class: '-top-[22px] left-1/2 -translate-x-1/2 cursor-ns-resize' }, { handle: 'ne', class: '-top-[22px] -end-[22px] cursor-nesw-resize' }, { handle: 'e', class: 'top-1/2 -end-[22px] -translate-y-1/2 cursor-ew-resize' }, { handle: 'se', class: '-end-[22px] -bottom-[22px] cursor-nwse-resize' }, { handle: 's', class: '-bottom-[22px] left-1/2 -translate-x-1/2 cursor-ns-resize' }, { handle: 'sw', class: '-bottom-[22px] -start-[22px] cursor-nesw-resize' }, { handle: 'w', class: 'top-1/2 -start-[22px] -translate-y-1/2 cursor-ew-resize' }] as item (item.handle)}
-									<button
-										type="button"
-										class={`pointer-events-auto absolute size-11 touch-none border-0 bg-transparent ${item.class}`}
-										aria-label={m.image_editor_resize_floating_pixels({
-											handle: item.handle
-										})}
-										onpointerdown={(event) =>
-											startFloatingTransform(event, item.handle as FloatingTransformHandle)}
-										onpointermove={moveFloatingTransform}
-										onpointerup={finishFloatingTransform}
-										onpointercancel={finishFloatingTransform}
-										onkeydown={(event) =>
-											nudgeFloatingTransform(event, item.handle as FloatingTransformHandle)}
-									>
-										<span
-											class="pointer-events-none absolute top-1/2 left-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border-2 border-[var(--canvas-pasteboard)] bg-[var(--canvas-handle)] shadow"
-										></span>
-									</button>
-								{/each}
-							</div>
-						{/if}
+						<FloatingPixelsFrame
+							{documentPoint}
+							{capturePointer}
+							bind:active={transformingPixels}
+						/>
 						<CanvasLayerPicker
 							bind:this={layerPickerRef}
 							adapter={() => adapter}
@@ -3258,7 +2406,7 @@
 								canvasAnnouncement = message;
 							}}
 						/>
-						{#if loadingImage?.image && loadingImage.visible}
+						{#if loadingImage?.image && loadingImage.visible && !standIn}
 							<!-- Holds the picture's place until the original arrives. -->
 							<div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
 								<div
@@ -3472,6 +2620,12 @@
 				</ContextMenu.Content>
 			</ContextMenu.Root>
 		</div>
+		{#if selectionTools && ready && !dragging && editor.activeTool === 'select' && !editor.pixelSelection}
+			<SelectionToolbar
+				area={{ width: viewportWidth, height: viewportHeight }}
+				drawnHeight={(id) => (drawings > 0 ? (adapter?.drawnHeight(id) ?? null) : null)}
+			/>
+		{/if}
 		{#if cursorPoint && measuring}
 			<div
 				class="pointer-events-none absolute start-3 bottom-3 hidden rounded border border-border/60 bg-[color-mix(in_oklch,var(--editor-canvas)_85%,transparent)] px-2 py-1 font-mono text-xs whitespace-nowrap text-[var(--editor-muted)] tabular-nums lg:block"
@@ -3498,7 +2652,7 @@
 				{m.common_retry()}
 			</Button>
 		</div>
-	{:else if !ready && !loadingImage}
+	{:else if !ready && !loadingImage && !standIn}
 		<div
 			class="absolute inset-0 flex items-center justify-center text-sm text-[var(--editor-muted)]"
 		>
@@ -3507,25 +2661,26 @@
 	{/if}
 </div>
 
-{#if editor.activeTool === 'eyedropper' && eyedropperPreview && stageElement}
+{#if editor.activeTool === 'eyedropper' && eyedropper.sample && stageElement}
 	{@const bounds = stageElement.getBoundingClientRect()}
+	{@const { grid, point } = eyedropper.sample}
 	<EditorColorMagnifier
-		image={eyedropperPreview.grid}
-		pixelX={Math.floor(eyedropperPreview.grid.width / 2)}
-		pixelY={Math.floor(eyedropperPreview.grid.height / 2)}
-		clientX={bounds.left + eyedropperPreview.point.x * editor.zoom}
-		clientY={bounds.top + eyedropperPreview.point.y * editor.zoom}
-		color={eyedropperPreview.alpha === 255
-			? eyedropperPreview.color
-			: `${eyedropperPreview.color}${eyedropperPreview.alpha.toString(16).padStart(2, '0')}`}
+		image={grid}
+		pixelX={Math.floor(grid.width / 2)}
+		pixelY={Math.floor(grid.height / 2)}
+		clientX={bounds.left + point.x * editor.zoom}
+		clientY={bounds.top + point.y * editor.zoom}
+		color={eyedropper.css}
 		testId="image-editor-eyedropper-magnifier"
 	/>
 {/if}
 
 <style>
-	.fabric-stage :global(.canvas-container) {
-		transform: scale(var(--image-editor-zoom));
-		transform-origin: top left;
+	/* Fabric writes the size of its canvas inline; on screen the page is as large as its zoom. */
+	.fabric-stage :global(.canvas-container),
+	.fabric-stage :global(.canvas-container > canvas) {
+		width: 100% !important;
+		height: 100% !important;
 	}
 
 	.image-editor-selection-outline {

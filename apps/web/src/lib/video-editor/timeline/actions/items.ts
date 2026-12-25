@@ -32,6 +32,7 @@ import { transitionsStore } from './transitions-store.svelte';
 import { snapshotTimelineState } from '../utils/state-snapshot.svelte';
 import { canJoinMultipleItems, joinedTimelineItem } from '../join-items';
 import { cloneTransformParent } from '../clone-transform-parent';
+import { TEXT_OUTLINE } from '../../typography/text-style';
 import { hasPathVertexKeyframes } from '../path-vertex-keyframes';
 import {
 	effectiveMediaTracks,
@@ -39,7 +40,7 @@ import {
 	isTrackEffectivelyLocked
 } from '../utils/track-groups';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
-import { buildTrackGapClosePlan, type TrackGapClosePlan } from '../gap-closing';
+import { buildTrackGapClosePlan, stillsKeptOverGap, type TrackGapClosePlan } from '../gap-closing';
 import { clampSpeed } from '../utils/source-calculations';
 import { DEFAULT_MARKER_COLOR } from '../markers';
 import { ensureOpenTrackForRange } from './track-placement';
@@ -103,13 +104,19 @@ function placeVisualItem(
 export function addTextItemAtFrame(
 	label: string,
 	frame = timelineStore.currentFrame,
-	preferredTrackId?: string
+	preferredTrackId?: string,
+	style: Pick<TimelineItem, 'strokeWidth' | 'strokeColor'> = {}
 ): string {
 	return execute('ADD_TEXT_ITEM', () => {
 		const placement = placeVisualItem('text', { frame, preferredTrackId });
-		timelineStore._addItem({ ...placement, label, text: label, type: 'text' });
+		timelineStore._addItem({ ...style, ...placement, label, text: label, type: 'text' });
 		return placement.id;
 	});
+}
+
+/** A title someone adds by hand reads on any footage. Agents bring a style of their own. */
+export function addTitleAtFrame(label: string, frame?: number, preferredTrackId?: string): string {
+	return addTextItemAtFrame(label, frame, preferredTrackId, TEXT_OUTLINE);
 }
 
 export function addTextTemplateItem(
@@ -865,6 +872,26 @@ export function canCloseAllGapsOnTrack(trackId: string): boolean {
 	return resolveTrackGapClosePlan(trackId, undefined) !== null;
 }
 
+function keptStills(trackId: string, plan: TrackGapClosePlan) {
+	const [gap] = plan.intervals;
+	return gap && plan.intervals.length === 1
+		? stillsKeptOverGap(timelineStore.items, trackId, gap)
+		: [];
+}
+
+/** What closing the gap at a frame will cut from clips on other tracks. */
+export function cutsForClosingGap(trackId: string, frame: number): SyncLockCut[] {
+	const plan = resolveTrackGapClosePlan(trackId, frame);
+	if (!plan) return [];
+	return syncLockCutsForRemovedIntervals({
+		items: timelineStore.items,
+		tracks: timelineStore.tracks,
+		editedTrackIds: new Set([trackId]),
+		intervals: plan.intervals,
+		ignoredItemIds: new Set(keptStills(trackId, plan).map(({ id }) => id))
+	});
+}
+
 function closeTrackGapPlan(
 	trackId: string,
 	frame: number | undefined,
@@ -876,11 +903,16 @@ function closeTrackGapPlan(
 	return execute(
 		command,
 		() => {
+			const kept = keptStills(trackId, plan);
 			timelineStore._moveItems(plan.updates);
 			propagateRemovedIntervalsToSyncLockedTracks({
 				editedTrackIds: new Set([trackId]),
-				intervals: plan.intervals
+				intervals: plan.intervals,
+				ignoredItemIds: new Set(kept.map(({ id }) => id))
 			});
+			timelineStore._updateItems(
+				kept.map(({ id, durationInFrames }) => ({ id, patch: { durationInFrames } }))
+			);
 			pruneInvalidTransitions();
 			return true;
 		},

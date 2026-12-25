@@ -24,7 +24,9 @@ import {
 } from '../motion/stabilize-math';
 import { decodeCameraMotionTrack, encodeCameraMotionTrack } from '../motion/compact-track';
 import type { MotionSourceRange } from '../media/source-motion/camera-motion-range';
+import { inspectorView } from '../inspector/inspector-view.svelte';
 import { motionSession } from '../motion/motion-session.svelte';
+import { setCurrentFrame } from '../timeline/actions/items';
 import type {
 	CameraMotionTrack,
 	ClipStabilization,
@@ -421,6 +423,7 @@ const hideAreaInputSchema = z.strictObject({
 
 export const hideClipAreasCommand = defineEditorCommand({
 	id: 'clip.hide',
+	palette: true,
 	label: m.motion_hide_area,
 	scope: 'timeline',
 	exclusive: true,
@@ -445,7 +448,7 @@ export const hideClipAreasCommand = defineEditorCommand({
 		clear: z.boolean().default(false)
 	}),
 	enabled: (_ctx, args) => validateVideoClip(args.itemId) ?? true,
-	run: async (_ctx, args) => {
+	run: async (ctx, args) => {
 		const problem = validateVideoClip(args.itemId);
 		const item = timelineStore.itemById.get(args.itemId);
 		if (problem || !item) {
@@ -454,6 +457,16 @@ export const hideClipAreasCommand = defineEditorCommand({
 					? 'locked'
 					: 'invalid_target';
 			return commandFailure(code, problem ?? m.motion_error_no_clip());
+		}
+
+		// From the command menu there is no area yet: let the person draw it.
+		if (ctx.source === 'menu' && !args.areas && !args.removeIds && !args.clear) {
+			inspectorView.revealSection('hide');
+			const frame = timelineStore.currentFrame;
+			if (frame < item.from || frame >= item.from + item.durationInFrames)
+				setCurrentFrame(item.from);
+			motionSession.boxMode = { kind: 'hide', itemId: item.id };
+			return { ok: true as const, changed: false };
 		}
 
 		const span = getItemSourceSpanSeconds(item, timelineStore.fps) ?? {

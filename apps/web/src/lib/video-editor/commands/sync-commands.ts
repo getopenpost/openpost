@@ -17,6 +17,7 @@ import {
 	type SyncClipReport
 } from '../timeline/actions/sync-clips';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { MAX_ANGLES } from './multicam-commands';
 import { commandFailure, defineEditorCommand, type EditorCommandFailure } from './types';
 
 const itemIds = z.array(z.string().min(1)).min(1).max(500);
@@ -58,6 +59,20 @@ function feedback(reports: SyncClipReport[]) {
 		undoable: moved > 0,
 		notice: summary(count, aligned),
 		tone: aligned === reports.length ? ('success' as const) : ('info' as const)
+	};
+}
+
+/** Lined up cameras all play their sound at once until one of them is chosen at a time. */
+function cutBetween(itemIds: readonly string[]) {
+	const clips = itemIds.flatMap((id) => timelineStore.itemById.get(id) ?? []);
+	const cameras = clips.filter((item) => item.type === 'video' && !item.multicam);
+	if (cameras.length < 2 || cameras.length > MAX_ANGLES) return {};
+	return {
+		next: {
+			commandId: 'multicam.create',
+			label: m.video_editor_multicam_make(),
+			args: { itemIds: clips.map(({ id }) => id) }
+		}
 	};
 }
 
@@ -147,7 +162,15 @@ export const syncClipsCommand = defineEditorCommand({
 		const before = syncWindows(ids);
 		return listening(async () => {
 			const reports = syncClips(ids, await runSoundSync(mediaIds), before);
-			return { ok: true as const, ...feedback(reports), clips: reports.map(clipRecord) };
+			const together = reports
+				.filter(({ outcome }) => outcome === 'moved' || outcome === 'kept')
+				.map(({ itemId }) => itemId);
+			return {
+				ok: true as const,
+				...feedback(reports),
+				...cutBetween(together),
+				clips: reports.map(clipRecord)
+			};
 		});
 	}
 });
@@ -185,6 +208,7 @@ const addSyncedMediaCommand = defineEditorCommand({
 				sources: result.sources.map(sourceRecord),
 				changed: added.length > 0,
 				undoable: added.length > 0,
+				...cutBetween(added),
 				tone: added.length === result.sources.length ? ('success' as const) : ('info' as const),
 				notice: [
 					added.length > 0

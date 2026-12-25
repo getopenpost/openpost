@@ -54,6 +54,8 @@ export interface EditorShellEnvironment {
 }
 
 const SHELL_CONTEXT = Symbol('video-editor-shell');
+/** A next step is a choice, so it stays a little longer than a plain notice. */
+const NEXT_STEP_MS = 8000;
 
 /** The part of a successful `clip.createCompound` result that opens the new sequence. */
 const nestedSequenceResult = z.object({
@@ -163,16 +165,24 @@ export class EditorShell {
 		if (result.sound) emitEditorSound(result.sound, editorSession.clock.isPlaying);
 		if (result.changed) editorSession.scheduleAutosave();
 		if (result.ok) {
+			const { next } = result;
 			if (result.notice)
 				showToast(
 					result.notice,
 					result.tone ?? 'success',
-					result.undoable
+					next
 						? {
-								actionLabel: m.common_undo(),
-								onAction: () => this.run('history.undo')
+								duration: NEXT_STEP_MS,
+								closeButton: true,
+								actionLabel: next.label,
+								onAction: () => this.run(next.commandId, next.args)
 							}
-						: undefined
+						: result.undoable
+							? {
+									actionLabel: m.common_undo(),
+									onAction: () => this.run('history.undo')
+								}
+							: undefined
 				);
 			return;
 		}
@@ -481,6 +491,11 @@ export class EditorShell {
 	selectInserted = (itemId: string): void => {
 		editorSelection.selectItem(itemId);
 		editorSession.scheduleAutosave();
+	};
+
+	onTextInserted = (itemId: string): void => {
+		this.selectInserted(itemId);
+		inspectorView.typeOver = itemId;
 	};
 
 	onGeneratedAudioInserted = (itemId: string): void => {

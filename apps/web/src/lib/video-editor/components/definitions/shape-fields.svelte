@@ -1,22 +1,28 @@
 <!-- The shape, its movement and what is drawn with it. -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import {
 		ColorRow,
+		ControlRow,
+		Disclosure,
 		NumberControl,
 		SegmentedRow,
 		SelectRow,
 		SwitchRow
 	} from '#lib/components/editor-density/index.ts';
+	import { OUTLINES } from '#lib/video-editor/definitions/examples.ts';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
 	import type { DefinitionDraft } from '#lib/video-editor/definitions/store.svelte.ts';
 	import type { ShapeKeyframe } from '#lib/video-editor/definitions/types.ts';
 	import type { NamedEasing } from '#lib/video-editor/project/types.ts';
 	import { NAMED_EASINGS } from '#lib/video-editor/timeline/easing.ts';
 	import { easingLabel } from '../keyframe-editor/easing-labels';
 
+	type Outline = keyof typeof OUTLINES;
 	type ShapeDraft = Extract<DefinitionDraft, { kind: 'shape-transition' }>;
 
 	let {
@@ -29,11 +35,20 @@
 		onfailure: (cause: unknown) => void;
 	} = $props();
 
+	const outlines: { value: Outline; label: string; icon: Snippet }[] = [
+		{ value: 'circle', label: m.common_circle(), icon: circle },
+		{ value: 'star', label: m.video_editor_shape_primitive_star(), icon: star },
+		{ value: 'heart', label: m.video_editor_shape_primitive_heart(), icon: heart },
+		{ value: 'diamond', label: m.common_diamond(), icon: diamond }
+	];
+
 	let selected = $state(0);
 	let picker = $state<HTMLInputElement | null>(null);
 	let loading = $state(false);
 
 	const key = $derived(draft.keyframes[Math.min(selected, draft.keyframes.length - 1)]!);
+	const drawn = $derived(draft.shape.type === 'path' ? draft.shape.paths.join('\n') : null);
+	const outline = $derived(outlines.find(({ value }) => OUTLINES[value] === drawn)?.value ?? null);
 	const percent = (at: number) => `${Math.round(at * 100)}%`;
 
 	function change(patch: Partial<ShapeDraft>): void {
@@ -103,24 +118,32 @@
 	}
 </script>
 
+{#snippet picture(path: string)}
+	<svg viewBox="0 0 100 100" class="size-3.5 fill-current" aria-hidden="true">
+		<path d={path} />
+	</svg>
+{/snippet}
+{#snippet circle()}{@render picture(OUTLINES.circle)}{/snippet}
+{#snippet star()}{@render picture(OUTLINES.star)}{/snippet}
+{#snippet heart()}{@render picture(OUTLINES.heart)}{/snippet}
+{#snippet diamond()}{@render picture(OUTLINES.diamond)}{/snippet}
+
 <div class="flex flex-col gap-1">
-	{#if draft.shape.type === 'path'}
-		{@const shape = draft.shape}
-		<Textarea
-			class="min-h-16 font-mono text-xs md:text-xs"
-			dir="ltr"
-			spellcheck={false}
-			aria-label={m.video_editor_definition_path()}
-			value={shape.paths.join('\n')}
-			oninput={(event) =>
-				change({
-					shape: {
-						...shape,
-						paths: event.currentTarget.value.split('\n').filter((path) => path.trim())
-					}
-				})}
+	<!-- Four touch targets need the room other rows keep for keyframe and reset. -->
+	<ControlRow
+		label={m.image_editor_shape_kind()}
+		affordances={false}
+		fieldsMinWidth="11.5rem"
+		class="pe-14 [@media(pointer:coarse)]:pe-0"
+	>
+		<SegmentedControl
+			label={m.image_editor_shape_kind()}
+			value={outline}
+			options={outlines}
+			onchange={(value) =>
+				change({ shape: { type: 'path', paths: [OUTLINES[value]], viewBox: [0, 0, 100, 100] } })}
 		/>
-	{/if}
+	</ControlRow>
 	<div class="flex items-center gap-2">
 		<Button
 			type="button"
@@ -143,7 +166,28 @@
 		/>
 		<span class="text-xs text-muted-foreground">{m.video_editor_definition_file_kinds()}</span>
 	</div>
-	{#if draft.shape.type !== 'path'}
+	{#if draft.shape.type === 'path'}
+		{@const shape = draft.shape}
+		<Disclosure
+			label={m.video_editor_definition_svg_path()}
+			summary={`${shape.viewBox[2]} × ${shape.viewBox[3]}`}
+		>
+			<Textarea
+				class="min-h-16 font-mono text-xs md:text-xs"
+				dir="ltr"
+				spellcheck={false}
+				aria-label={m.video_editor_definition_svg_path()}
+				value={shape.paths.join('\n')}
+				oninput={(event) =>
+					change({
+						shape: {
+							...shape,
+							paths: event.currentTarget.value.split('\n').filter((path) => path.trim())
+						}
+					})}
+			/>
+		</Disclosure>
+	{:else}
 		{@const shape = draft.shape}
 		<SegmentedRow
 			label={m.video_editor_definition_shape_from()}

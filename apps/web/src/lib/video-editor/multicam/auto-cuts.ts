@@ -80,15 +80,9 @@ async function angleChannelLevels(
 			'Sound comparison',
 			options
 		);
-		const channelArrays = measured;
-		if (resultChannels.length < channelArrays.length) {
-			while (resultChannels.length < channelArrays.length) {
-				resultChannels.push(times.map(() => null));
-			}
-		}
-		for (let ch = 0; ch < channelArrays.length; ch++) {
-			const dest = resultChannels[ch]!;
-			const src = channelArrays[ch]!;
+		while (resultChannels.length < measured.length) resultChannels.push(times.map(() => null));
+		for (const [channelIndex, src] of measured.entries()) {
+			const dest = resultChannels[channelIndex]!;
 			for (const { step, file } of steps) {
 				dest[step] = src[Math.floor((file - startSeconds) / LEVEL_STEP_SECONDS)] ?? null;
 			}

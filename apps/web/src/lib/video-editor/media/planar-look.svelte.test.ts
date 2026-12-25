@@ -14,7 +14,13 @@ import { planarEffects } from './planar-effects.ts';
 import { takePlanes } from './planar-frame-reader.ts';
 import { KernelMemory } from './planar-kernel/kernel-memory.ts';
 import { planarKernel } from './planar-kernel/kernel.ts';
-import { applyLook, bakeDirectLut, bakeLook, type ConvertColours } from './planar-look.ts';
+import {
+	applyLook,
+	bakeCpuLook,
+	bakeDirectLut,
+	bakeLook,
+	type ConvertColours
+} from './planar-look.ts';
 
 const WIDTH = 256;
 const HEIGHT = 192; // 3 bands of 64 rows: gradients, saturated colours, noise.
@@ -553,6 +559,24 @@ describe('colour looks', () => {
 		const stats = measureCase(testCase);
 		expect(stats.mean).toBeLessThan(MEAN_LIMIT);
 		expect(stats.withinThreeRatio).toBeGreaterThanOrEqual(WITHIN_THREE_MIN);
+	});
+
+	it('bakes every accepted colour chain on CPU without WebGL2 within the same accuracy bar', () => {
+		for (const testCase of acceptedCases) {
+			const { planes, rgba } = testCase.input ? buildFixture(testCase.input) : bt709Fixture;
+			const look = bakeCpuLook(kernel, memory, testCase.input ?? PICTURE_COLOURS, testCase.effects);
+			expect(look, testCase.name).not.toBeNull();
+			memory.bytes.set(planes, target.address);
+			applyLook(kernel, look!, target, all);
+			memory.give(look!);
+
+			expect(compositor.render(rgba, WIDTH, HEIGHT, testCase.effects, { time: 0 })).toBe(true);
+			expect(reader.read(gpuCanvas, refBuffer)).toBe(true);
+			const drawn = memory.bytes.subarray(target.address, target.address + planes.length);
+			const stats = comparePlanes(drawn, refBuffer);
+			expect(stats.mean, testCase.name).toBeLessThan(MEAN_LIMIT);
+			expect(stats.withinThreeRatio, testCase.name).toBeGreaterThanOrEqual(WITHIN_THREE_MIN);
+		}
 	});
 
 	it('measures rejected per-pixel edge cases to confirm why effectsFitLook refuses them', () => {

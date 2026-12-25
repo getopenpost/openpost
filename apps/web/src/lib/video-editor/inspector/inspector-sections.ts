@@ -34,6 +34,9 @@ export type InspectorSectionId =
 	| 'text-box'
 	| 'focus'
 	| 'cursor'
+	| 'stabilize'
+	| 'follow'
+	| 'hide'
 	| 'crop'
 	| 'speed'
 	| 'eq'
@@ -73,6 +76,9 @@ const VIDEO: readonly Rule[] = [
 	['audio', 'essential'],
 	['focus', 'more'],
 	['cursor', 'more'],
+	['stabilize', 'more'],
+	['follow', 'more'],
+	['hide', 'more'],
 	['effects', 'more'],
 	['crop', 'more'],
 	['speed', 'more'],

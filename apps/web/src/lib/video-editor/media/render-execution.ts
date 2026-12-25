@@ -14,7 +14,8 @@ import type {
 } from './render-export';
 import { saveRenderedExportArtifact } from './persist-rendered-export';
 import { recordExportReceipt } from '../export/export-time-map';
-import { planExport } from '../export/export-plan';
+import { planExportForRender } from '../export/export-plan';
+import { acquireWarmRenderWorker } from './export-warmup';
 import { pageFontFaces } from '../typography/text-fonts.svelte';
 import {
 	encodeSegmentsInWorkers,
@@ -73,7 +74,9 @@ const MIN_CORES_FOR_TWO_SOUND_WORKERS = 8;
 const defaultDependencies: RenderExecutionDependencies = {
 	workerAvailable: () => typeof Worker !== 'undefined',
 	createWorker: () =>
-		new Worker(new URL('./render-export.worker.ts', import.meta.url), { type: 'module' }),
+		new Worker(new URL('./render-export.worker.ts', import.meta.url), {
+			type: 'module'
+		}),
 	workspaceRoot: exportStorageRoot,
 	media: () => mediaPool.mediaList,
 	renderImageSequenceMain: async (project, options) => {
@@ -120,6 +123,10 @@ function startMessage(
 
 function createRenderWorker(dependencies: RenderExecutionDependencies): RenderWorkerPort {
 	try {
+		if (dependencies.createWorker === defaultDependencies.createWorker) {
+			const warm = acquireWarmRenderWorker();
+			if (warm) return warm;
+		}
 		return dependencies.createWorker();
 	} catch (error) {
 		throw new Error(`WORKER_UNAVAILABLE:create:${String(error)}`);
@@ -219,7 +226,11 @@ function oneWorkerAudioEncoder(
 				if (response.type !== 'audio-part')
 					throw new Error(`WORKER_RUNTIME_ERROR:unexpected ${response.type}`);
 				arrival = Promise.withResolvers();
-				worker.postMessage({ type: 'batch-ack', requestId, batchId: response.batchId });
+				worker.postMessage({
+					type: 'batch-ack',
+					requestId,
+					batchId: response.batchId
+				});
 				yield response.part;
 				throwIfAborted(signal, 'Render cancelled');
 			}
@@ -288,13 +299,15 @@ function workerSegmentEncoder(
 	const openWorker = segmentWorkerOpener(workspaceRoot, dependencies);
 	return async function* (job) {
 		const splices = job.pieces?.some((piece) => piece.splice) ?? false;
-		const { codec, width, height, bitrate } = job.settings;
-		const hardware = await canEncodeVideo(codec, {
-			width,
-			height,
-			bitrate,
-			hardwareAcceleration: 'prefer-hardware'
-		}).catch(() => false);
+		const { codec, width, height, bitrate, hardwareEncode } = job.settings;
+		const hardware =
+			hardwareEncode ??
+			(await canEncodeVideo(codec, {
+				width,
+				height,
+				bitrate,
+				hardwareAcceleration: 'prefer-hardware'
+			}).catch(() => false));
 		const media = job.media ?? dependencies.media();
 		const videos = media.filter((entry) => entry.mimeType.startsWith('video/'));
 		const limits = segmentWorkerLimits(navigator.hardwareConcurrency, deviceMemory, splices, {
@@ -315,7 +328,7 @@ export async function renderVideoExport(
 	const { signal } = options;
 	const plan =
 		options.plan ??
-		(await planExport(
+		(await planExportForRender(
 			project,
 			{
 				format: options.format ?? 'webm',
@@ -383,7 +396,7 @@ export async function renderAudioExport(
 ): Promise<RenderExportResult> {
 	const plan =
 		options.plan ??
-		(await planExport(
+		(await planExportForRender(
 			project,
 			{ format: options.format, range: options.range },
 			mediaPool.mediaList,
@@ -531,7 +544,10 @@ async function renderImageSequenceInWorker(
 			if (settled || finalizing) return;
 			finalizing = true;
 			ignoreCleanupError(() =>
-				worker.postMessage({ type: 'cancel', requestId } satisfies RenderExportWorkerRequest)
+				worker.postMessage({
+					type: 'cancel',
+					requestId
+				} satisfies RenderExportWorkerRequest)
 			);
 			void cleanupOwnedOutput().finally(() => {
 				if (settled) return;
@@ -704,7 +720,11 @@ export async function renderImageSequenceExport(
 				signal: job.signal,
 				onProgress: job.onProgress
 			});
-			return { result: dirResult, renderPath: 'main-thread', fallbackReason: reason };
+			return {
+				result: dirResult,
+				renderPath: 'main-thread',
+				fallbackReason: reason
+			};
 		}
 		const result = await dependencies.renderImageSequenceMain(job.project, {
 			...job.options,

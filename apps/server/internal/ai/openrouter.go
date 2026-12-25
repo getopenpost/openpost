@@ -277,17 +277,6 @@ func buildOpenRouterRequest(
 	if err != nil {
 		return openai.ChatCompletionNewParams{}, nil, err
 	}
-	providerPreferences := map[string]any{
-		"data_collection":    "deny",
-		"require_parameters": true,
-	}
-	if providerSlug = strings.TrimSpace(providerSlug); providerSlug != "" {
-		providerPreferences["only"] = []string{providerSlug}
-		providerPreferences["allow_fallbacks"] = false
-	}
-	if requireZDR {
-		providerPreferences["zdr"] = true
-	}
 	chatRequest := openai.ChatCompletionNewParams{
 		Messages:        messages,
 		Model:           model,
@@ -307,7 +296,7 @@ func buildOpenRouterRequest(
 		option.WithJSONSet("stream", false),
 	}
 	if !customEndpoint {
-		requestOptions = append(requestOptions, option.WithJSONSet("provider", providerPreferences))
+		requestOptions = append(requestOptions, option.WithJSONSet("provider", openRouterProviderPreferences(providerSlug, requireZDR)))
 	}
 	if hasWebSearch && customEndpoint {
 		return openai.ChatCompletionNewParams{}, nil, errors.New("AI web search requires the default OpenRouter endpoint")

@@ -120,8 +120,8 @@ const ROW_UNIT = (1 << 15) - 1;
 const MAX_FILTERS = 48;
 /** Of 8 MB each. */
 const MAX_TABLES = 4;
-/** The filters cover steps up to 2; a little more only softens. */
-const MAX_STEP = 2.05;
+/** The filters cover steps up to 4 (including anisotropic shrinks without halving); a little more only softens. */
+const MAX_STEP = 4.1;
 const EDGE_TOLERANCE = 1e-3;
 /** How far from its place a sample may be copied, in samples. */
 const COPY_TOLERANCE = 1 / 64;

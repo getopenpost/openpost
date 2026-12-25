@@ -17,4 +17,5 @@
 - Video Editor: a talk filmed with several cameras is transcribed once, from the sound that plays, instead of once per camera shot.
 - Video Editor: the text of **This clip** stays after words or pauses are cut from it.
 - Video Editor: a text style is added at the playhead when the selected text is not on screen there, instead of silently changing it.
+- Video Editor: the next name opens on its first line, so typing it no longer replaces the subtitle.
 - Video Editor: clip pictures on the Color page show for every shot, and the preview controls fit at narrower widths.

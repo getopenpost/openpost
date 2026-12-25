@@ -10,7 +10,7 @@ import { applyLibraryEntry } from '../library/apply';
 import { addTimer } from '../timers/actions';
 import {
 	addShapeItem,
-	addTextItemAtFrame,
+	addTitleAtFrame,
 	addTextTemplateItem
 } from '#lib/video-editor/timeline/actions/items.ts';
 import {
@@ -601,7 +601,7 @@ export function createTimelineDropTargets(deps: TimelineDropTargetsInput) {
 					frame,
 					preferredTrackId
 				})
-			: addTextItemAtFrame(payload.label, frame, preferredTrackId);
+			: addTitleAtFrame(payload.label, frame, preferredTrackId);
 	}
 
 	function dropGeneratedItem(event: DragEvent, trackId: string): boolean {

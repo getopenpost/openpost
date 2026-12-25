@@ -45,7 +45,7 @@ Activity shows each account on its own. A post can work on one account and fail 
 | Rate limit, network failure, or social network outage    | Waits longer between retries and uses the network's retry time when available | Wait, use **Retry account**, or retry all failed accounts from the notice |
 | Unknown rejection                                        | Keeps a safe generic message and does not guess that retrying is safe         | Review the draft and provider status                                      |
 
-OpenPost saves the error type, status, safe error code, next retry time, and the action you can take. It does not show full social network responses or account keys. A manual retry uses the same post job. It can retry one failed account or all failed accounts without posting again to accounts that already worked.
+OpenPost saves the error type, status, safe error code, next retry time, and the action you can take. It does not show full social network responses or account keys. Each account of a post is sent by its own job, so one that waits or fails never holds back the others. A manual retry can send one failed account or all failed accounts, without posting again to accounts that already worked.
 
 ## X
 

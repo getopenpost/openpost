@@ -7,21 +7,19 @@ icon: ShieldCheck
 <BeforeYouStart>
 
 - A configured client, as in [TypeScript SDK](/automate/sdk)
-- Somewhere to store a post ID and job ID, such as your job's output
+- Somewhere to store a post ID, such as your job's output
 
 </BeforeYouStart>
 
-Publishing runs in background jobs. Store the returned post ID and `job_id`, so a later process can pick up the check without creating the post again.
+Publishing runs in background jobs, one for each account. Store the post ID, so a later process can check the post without creating it again.
 
 ```ts
-const action = await openpost.posts.publishNow(post.id, post.revision);
-if (action.job_id) {
-  const job = await openpost.jobs.wait(action.job_id);
-  console.log(job.status);
-}
+await openpost.posts.publishNow(post.id, post.revision);
+const result = await openpost.posts.wait(post.id);
+console.log(result.status);
 ```
 
-`jobs.wait()` throws `operation_failed` when the job fails. It never reruns the action that created the job.
+`posts.wait()` follows every account. Use `jobs.wait()` for a single job, such as an Inbox reply. It throws `operation_failed` when that job fails, and never reruns the action that created it.
 
 ## Handle typed errors
 
@@ -65,7 +63,7 @@ Every error also carries a `disposition`: `never`, `after-delay`, `after-reconne
 
 ## Read the outcome per account
 
-A finished job does not mean every network published. `summarizePost(post)` returns `complete`, `partial`, or `pending`, with one outcome per account. An outcome of `unknown` needs a read of the post or the network before any retry.
+A finished job covers one account. `summarizePost(post)` returns `complete`, `partial`, or `pending`, with one outcome per account. An outcome of `unknown` needs a read of the post or the network before any retry.
 
 ```ts
 import { summarizePost } from "@getopenpost/sdk";

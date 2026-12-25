@@ -344,11 +344,11 @@ boundary.
 - `set_post_variants`: replaces a post's destination-specific outputs and media roles.
 - `reply_to_variant`: queues an explicit provider reply immediately or at a requested time.
 - `validate_post`: validates a post before scheduling or publishing. Inspect `issues` for field and destination details. Blocking issues also fail schedule and publish dry runs.
-- `schedule_post`: schedules an existing post. The saved random-delay range is explicit or inherited from the Workspace, and the resulting Job time is authorized exactly. Accepts `idempotency_key` for safe retries and `dry_run` to validate without enqueueing.
-- `cancel_post`: cancels a scheduled post and its pending delivery Job.
+- `schedule_post`: schedules an existing post. The saved random-delay range is explicit or inherited from the Workspace, and the resulting Job times are authorized exactly. Accepts `idempotency_key` for safe retries and `dry_run` to validate without enqueueing.
+- `cancel_post`: cancels a scheduled post and its pending delivery Jobs.
 - `publish_post_now`: queues an existing post for immediate publishing. Accepts `dry_run` to validate without queueing. This action is irreversible once a worker picks it up: repeat the call with `confirm=true` to proceed.
 - `delete_post`: permanently deletes an editable post, its destination variants, and any linked draft. Repeat the call with `confirm=true` to proceed; a repeated call with the same `idempotency_key` replays the stored deletion.
-- `retry_failed_variants`: queues one retry batch for the remaining safely retryable failed destination variants.
+- `retry_failed_variants`: queues a retry Job for each failed destination variant that can safely be sent again.
 - `retry_variant`: queues a retry for one failed destination variant with a confirmed safe delivery outcome. Both retry operations use the post-action shape (`post_id` plus `expected_revision`) and return the post state with the durable retry Job ID.
 - `get_media`: returns one workspace media asset with its usage and deletion eligibility.
 - `update_media`: updates a workspace media asset's favorite flag or alt text.
@@ -381,8 +381,10 @@ Irreversible tools (`delete_post`, `publish_post_now`, `delete_media`,
 `delete_comment`) additionally require a machine-enforceable `confirm=true`
 second call: the first call describes the irreversible effect and is rejected,
 and only the confirmed repeat runs. Post mutations return a unified shape, a
-summary status plus `job_id` (empty when no durable work is enqueued), with an
-optional `detail: summary|full` input selecting the complete post instead.
+summary status plus `job_id` (the first delivery Job; empty when no durable
+work is enqueued). Every destination has its own Job, so `get_post` holds the
+outcome of all of them. An optional `detail: summary|full` input selects the
+complete post instead.
 Comment mutations report `job_id`.
 
 The directly advertised render tools are intentionally outside the delegated

@@ -95,6 +95,8 @@
 		start: SelectionPoint;
 		current: SelectionPoint;
 		points: SelectionPoint[];
+		pointsString?: string;
+		stageBounds?: DOMRect;
 		mode: ImageEditorSelectionMode;
 		targetLayerID?: string;
 		originalSelection?: Uint8Array;
@@ -166,8 +168,22 @@
 	let spacePressed = $state(false);
 	let panning = $state(false);
 	let zoomGesture: { pointerID: number; x: number; y: number } | null = null;
-	let selectionGesture = $state<SelectionGesture | null>(null);
-	let polygonalSelection = $state<PolygonalSelection | null>(null);
+	let selectionGesture = $state.raw<SelectionGesture | null>(null);
+	let polygonalSelection = $state.raw<PolygonalSelection | null>(null);
+	let activeSelectionGesture: SelectionGesture | null = null;
+	let activeStrokePointStrings: string[] = [];
+	let lastCursorPoint: SelectionPoint | null = null;
+	let pointerFrame: number | undefined;
+	let pendingPointerGestureDirty = false;
+	let pendingCursorPointDirty = false;
+	let pendingBrushPreviewDirty = false;
+	let pendingBrushPreview: SelectionPoint | null = null;
+	let pendingPanPosition: { panX: number; panY: number } | null = null;
+	let wheelFrame: number | undefined;
+	let pendingWheelPanX = 0;
+	let pendingWheelPanY = 0;
+	let pendingWheelZoomDelta = 0;
+	let pendingWheelZoomAnchor: { clientX: number; clientY: number } | null = null;
 	let magicPulse = $state<SelectionPoint | null>(null);
 	let eyedropperPreview = $state.raw<{
 		point: SelectionPoint;
@@ -424,9 +440,102 @@
 	onDestroy(() => {
 		if (magicPulseTimer) clearTimeout(magicPulseTimer);
 		if (eyedropperFrame !== undefined) cancelAnimationFrame(eyedropperFrame);
+		if (pointerFrame !== undefined) cancelAnimationFrame(pointerFrame);
+		if (wheelFrame !== undefined) cancelAnimationFrame(wheelFrame);
 		magicScanAbort?.abort();
 		magicScan.dispose();
 	});
+
+	function setActiveSelectionGesture(next: SelectionGesture | null): void {
+		activeSelectionGesture = next;
+		pendingPointerGestureDirty = false;
+		if (!next) {
+			activeStrokePointStrings = [];
+			selectionGesture = null;
+			return;
+		}
+		activeStrokePointStrings = next.points.map((point) => `${point.x},${point.y}`);
+		selectionGesture = {
+			...next,
+			pointsString: activeStrokePointStrings.join(' ')
+		};
+	}
+
+	function flushPointerFrame(): void {
+		pointerFrame = undefined;
+		if (pendingPointerGestureDirty && activeSelectionGesture) {
+			pendingPointerGestureDirty = false;
+			selectionGesture = {
+				...activeSelectionGesture,
+				pointsString: activeStrokePointStrings.join(' ')
+			};
+		}
+		if (pendingCursorPointDirty) {
+			pendingCursorPointDirty = false;
+			if (
+				activeSelectionGesture ||
+				polygonalSelection ||
+				guideGesture ||
+				floatingTransformGesture
+			) {
+				cursorPoint = lastCursorPoint;
+			}
+		}
+		if (pendingBrushPreviewDirty) {
+			pendingBrushPreviewDirty = false;
+			brushPreview = pendingBrushPreview;
+		}
+		if (pendingPanPosition) {
+			const next = pendingPanPosition;
+			pendingPanPosition = null;
+			editor.panX = next.panX;
+			editor.panY = next.panY;
+		}
+	}
+
+	function schedulePointerFrame(): void {
+		if (pointerFrame !== undefined) return;
+		pointerFrame = requestAnimationFrame(flushPointerFrame);
+	}
+
+	function flushWheelFrame(): void {
+		wheelFrame = undefined;
+		if (pendingWheelZoomDelta !== 0) {
+			const zoomDelta = pendingWheelZoomDelta;
+			const anchor = pendingWheelZoomAnchor;
+			pendingWheelZoomDelta = 0;
+			pendingWheelZoomAnchor = null;
+			const currentZoom = editor.zoom;
+			const nextZoom = Math.max(
+				0.1,
+				Math.min(4, currentZoom * Math.exp(-zoomDelta * PINCH_ZOOM_SENSITIVITY))
+			);
+			const bounds = viewport?.getBoundingClientRect();
+			if (bounds && anchor) {
+				const anchorX = anchor.clientX - (bounds.left + bounds.width / 2);
+				const anchorY = anchor.clientY - (bounds.top + bounds.height / 2);
+				const nextPan = panForZoomAnchor({
+					panX: editor.panX,
+					panY: editor.panY,
+					zoom: currentZoom,
+					nextZoom,
+					anchorX,
+					anchorY
+				});
+				editor.panX = nextPan.panX;
+				editor.panY = nextPan.panY;
+			}
+			editor.zoom = nextZoom;
+		}
+		if (pendingWheelPanX !== 0 || pendingWheelPanY !== 0) {
+			const dx = pendingWheelPanX;
+			const dy = pendingWheelPanY;
+			pendingWheelPanX = 0;
+			pendingWheelPanY = 0;
+			editor.panX -= dx;
+			editor.panY -= dy;
+		}
+	}
 
 	let pendingSyncFrame: number | undefined;
 	let pendingSyncArgs: {
@@ -554,17 +663,25 @@
 		if (!context) return;
 		context.clearRect(0, 0, canvas.width, canvas.height);
 		if (!selection) return;
+		const bounds = pixelMaskBounds(selection.data, selection.width, selection.height);
+		if (!bounds) return;
+		const minX = Math.max(0, bounds.x);
+		const minY = Math.max(0, bounds.y);
+		const maxX = Math.min(selection.width, bounds.x + bounds.width);
+		const maxY = Math.min(selection.height, bounds.y + bounds.height);
 		const tileSize = SELECTION_OUTLINE_TILE_SIZE;
-		for (let tileY = 0; tileY < selection.height; tileY += tileSize) {
-			for (let tileX = 0; tileX < selection.width; tileX += tileSize) {
-				const width = Math.min(tileSize, selection.width - tileX);
-				const height = Math.min(tileSize, selection.height - tileY);
+		for (let tileY = minY; tileY < maxY; tileY += tileSize) {
+			for (let tileX = minX; tileX < maxX; tileX += tileSize) {
+				const width = Math.min(tileSize, maxX - tileX);
+				const height = Math.min(tileSize, maxY - tileY);
 				const image = context.createImageData(width, height);
+				let hasEdge = false;
 				for (let localY = 0; localY < height; localY++) {
 					const y = tileY + localY;
+					const rowOffset = y * selection.width;
 					for (let localX = 0; localX < width; localX++) {
 						const x = tileX + localX;
-						const index = y * selection.width + x;
+						const index = rowOffset + x;
 						if (!selection.data[index]) continue;
 						const edge =
 							x === 0 ||
@@ -576,6 +693,7 @@
 							!selection.data[index - selection.width] ||
 							!selection.data[index + selection.width];
 						if (!edge) continue;
+						hasEdge = true;
 						const offset = (localY * width + localX) * 4;
 						const color = (x + y) % 8 < 4 ? 255 : 0;
 						image.data[offset] = color;
@@ -584,7 +702,7 @@
 						image.data[offset + 3] = 235;
 					}
 				}
-				context.putImageData(image, tileX, tileY);
+				if (hasEdge) context.putImageData(image, tileX, tileY);
 			}
 		}
 	});
@@ -646,6 +764,7 @@
 			return false;
 		const current = eyedropperKeyboardCursor ??
 			eyedropperPreview?.point ??
+			lastCursorPoint ??
 			cursorPoint ?? {
 				x: Math.floor(editor.activePageDimensions.width / 2),
 				y: Math.floor(editor.activePageDimensions.height / 2)
@@ -916,12 +1035,13 @@
 
 	function documentPoint(
 		event: Pick<PointerEvent, 'clientX' | 'clientY'>,
-		outside: 'reject' | 'clamp' | 'allow' = 'reject'
+		outside: 'reject' | 'clamp' | 'allow' = 'reject',
+		cachedBounds?: DOMRect
 	): SelectionPoint | null {
 		const stage = stageElement;
 		const document = editor.document;
 		if (!stage || !document) return null;
-		const bounds = stage.getBoundingClientRect();
+		const bounds = cachedBounds ?? stage.getBoundingClientRect();
 		return imageEditorDocumentPoint(
 			{ x: event.clientX, y: event.clientY },
 			bounds,
@@ -1239,10 +1359,10 @@
 		}
 		if (event.pointerType === 'pen' && (tool === 'pencil' || tool === 'eraser')) {
 			if (
-				selectionGesture &&
-				(selectionGesture.tool === 'pencil' || selectionGesture.tool === 'eraser')
+				activeSelectionGesture &&
+				(activeSelectionGesture.tool === 'pencil' || activeSelectionGesture.tool === 'eraser')
 			) {
-				selectionGesture = null;
+				setActiveSelectionGesture(null);
 			}
 			touchPointers.clear();
 			stylusPointerID = event.pointerId;
@@ -1305,12 +1425,13 @@
 				point
 			)
 		) {
-			selectionGesture = {
+			setActiveSelectionGesture({
 				tool,
 				pointerID: event.pointerId,
 				start: point,
 				current: point,
 				points: [point],
+				stageBounds: stageElement?.getBoundingClientRect(),
 				mode,
 				originalSelection: editor.pixelSelection.data.slice(),
 				originalSelectionBounds: pixelMaskBounds(
@@ -1318,7 +1439,7 @@
 					editor.pixelSelection.width,
 					editor.pixelSelection.height
 				)
-			};
+			});
 			capturePointer(event.currentTarget, event.pointerId);
 			event.preventDefault();
 			return true;
@@ -1393,19 +1514,21 @@
 			event.preventDefault();
 			return true;
 		}
-		selectionGesture = {
+		const nextGesture: SelectionGesture = {
 			tool,
 			pointerID: event.pointerId,
 			start: point,
 			current: point,
 			points: [point],
+			stageBounds: stageElement?.getBoundingClientRect(),
 			mode,
 			targetLayerID: tool === 'eraser' ? (erasableTargetID(point) ?? undefined) : undefined
 		};
-		if (tool === 'eraser' && !selectionGesture.targetLayerID) {
-			selectionGesture = null;
+		if (tool === 'eraser' && !nextGesture.targetLayerID) {
+			setActiveSelectionGesture(null);
 			return false;
 		}
+		setActiveSelectionGesture(nextGesture);
 		capturePointer(event.currentTarget, event.pointerId);
 		event.preventDefault();
 		return true;
@@ -1426,14 +1549,15 @@
 		const mode = selectionModeForEvent(event, 'select');
 		if (mode === 'replace') editor.applyLayerSelection([], 'replace');
 		editor.clearPixelSelection();
-		selectionGesture = {
+		setActiveSelectionGesture({
 			tool: 'select',
 			pointerID: event.pointerId,
 			start: point,
 			current: point,
 			points: [point],
+			stageBounds: stageElement?.getBoundingClientRect(),
 			mode
-		};
+		});
 		capturePointer(event.currentTarget, event.pointerId);
 		event.preventDefault();
 		event.stopPropagation();
@@ -1441,13 +1565,15 @@
 	}
 
 	function moveAreaSelection(event: PointerEvent): boolean {
-		const gesture = selectionGesture;
+		const gesture = activeSelectionGesture;
 		if (!gesture || gesture.pointerID !== event.pointerId) return false;
+		const bounds = gesture.stageBounds ?? stageElement?.getBoundingClientRect();
 		let point = documentPoint(
 			event,
 			(gesture.tool === 'select' || isDragSelectionTool(gesture.tool)) && !gesture.originalSelection
 				? 'allow'
-				: 'clamp'
+				: 'clamp',
+			bounds
 		);
 		if (!point) return false;
 		if (gesture.originalSelection) {
@@ -1470,47 +1596,51 @@
 		} else if (gesture.tool === 'gradient') {
 			point = constrainGradientPoint(gesture.start, point, event);
 		}
-		let points = gesture.points;
+		const points = gesture.points;
 		if (gesture.tool === 'pencil') {
 			const samples = event.getCoalescedEvents?.().length ? event.getCoalescedEvents() : [event];
+			const minDistance = 0.5 / Math.max(editor.zoom, 0.1);
 			for (const sample of samples) {
-				const samplePoint = documentPoint(sample, 'clamp');
+				const samplePoint = documentPoint(sample, 'clamp', bounds);
 				if (!samplePoint) continue;
 				samplePoint.pressure = pointerPressure(sample);
 				const previous = points.at(-1) ?? samplePoint;
-				if (
-					Math.hypot(samplePoint.x - previous.x, samplePoint.y - previous.y) >=
-					0.5 / Math.max(editor.zoom, 0.1)
-				) {
-					points = [...points, samplePoint];
+				if (Math.hypot(samplePoint.x - previous.x, samplePoint.y - previous.y) >= minDistance) {
+					points.push(samplePoint);
+					activeStrokePointStrings.push(`${samplePoint.x},${samplePoint.y}`);
 				}
 			}
 			point.pressure = pointerPressure(event);
 		} else if (
 			(gesture.tool === 'lasso' || gesture.tool === 'eraser') &&
 			Math.hypot(
-				point.x - (gesture.points.at(-1)?.x ?? point.x),
-				point.y - (gesture.points.at(-1)?.y ?? point.y)
+				point.x - (points.at(-1)?.x ?? point.x),
+				point.y - (points.at(-1)?.y ?? point.y)
 			) >=
 				3 / Math.max(editor.zoom, 0.1)
 		) {
-			points = [...gesture.points, point];
+			points.push(point);
+			activeStrokePointStrings.push(`${point.x},${point.y}`);
 		}
-		selectionGesture = { ...gesture, current: point, points };
+		gesture.current = point;
+		pendingPointerGestureDirty = true;
+		schedulePointerFrame();
 		event.preventDefault();
 		return true;
 	}
 
 	function finishAreaSelection(event: PointerEvent): boolean {
-		const gesture = selectionGesture;
+		const gesture = activeSelectionGesture;
 		if (!gesture || gesture.pointerID !== event.pointerId) return false;
+		const bounds = gesture.stageBounds ?? stageElement?.getBoundingClientRect();
 		let point =
 			documentPoint(
 				event,
 				(gesture.tool === 'select' || isDragSelectionTool(gesture.tool)) &&
 					!gesture.originalSelection
 					? 'allow'
-					: 'clamp'
+					: 'clamp',
+				bounds
 			) ?? gesture.current;
 		if (gesture.originalSelection) {
 			point = constrainGradientPoint(gesture.start, point, event);
@@ -1528,7 +1658,7 @@
 					gesture.originalSelectionBounds
 				);
 			}
-			selectionGesture = null;
+			setActiveSelectionGesture(null);
 			if (
 				event.currentTarget instanceof HTMLDivElement &&
 				event.currentTarget.hasPointerCapture(event.pointerId)
@@ -1557,7 +1687,7 @@
 					? []
 					: (adapter?.layerIDsInRectangle(normalizeSelectionBounds(gesture.start, point)) ?? []);
 			editor.applyLayerSelection(candidates, gesture.mode);
-			selectionGesture = null;
+			setActiveSelectionGesture(null);
 			if (
 				event.currentTarget instanceof HTMLDivElement &&
 				event.currentTarget.hasPointerCapture(event.pointerId)
@@ -1569,13 +1699,14 @@
 		}
 		if (gesture.tool === 'pencil') {
 			point.pressure = pointerPressure(event);
-			if (!editor.addPencilStroke([...gesture.points, point]) && editor.pixelSelection) {
+			const savedPoints = [...gesture.points, point];
+			if (!editor.addPencilStroke(savedPoints) && editor.pixelSelection) {
 				showToast(m.image_editor_pencil_outside_selection(), 'neutral', {
 					actionLabel: m.image_editor_deselect_pixels(),
 					onAction: () => editor.clearPixelSelection()
 				});
 			}
-			selectionGesture = null;
+			setActiveSelectionGesture(null);
 			if (
 				event.currentTarget instanceof HTMLDivElement &&
 				event.currentTarget.hasPointerCapture(event.pointerId)
@@ -1600,7 +1731,7 @@
 					stroke.size
 				);
 			}
-			selectionGesture = null;
+			setActiveSelectionGesture(null);
 			if (
 				event.currentTarget instanceof HTMLDivElement &&
 				event.currentTarget.hasPointerCapture(event.pointerId)
@@ -1627,7 +1758,7 @@
 					);
 				editor.addGradientFill(mask, gesture.start, point);
 			}
-			selectionGesture = null;
+			setActiveSelectionGesture(null);
 			adapter?.clearSnappingGuides();
 			if (
 				event.currentTarget instanceof HTMLDivElement &&
@@ -1665,7 +1796,7 @@
 			}
 		}
 		if (mask) editor.applyPixelSelection(mask, targetLayerIDs, gesture.mode);
-		selectionGesture = null;
+		setActiveSelectionGesture(null);
 		if (
 			event.currentTarget instanceof HTMLDivElement &&
 			event.currentTarget.hasPointerCapture(event.pointerId)
@@ -1707,15 +1838,15 @@
 	}
 
 	function cancelAreaSelection(event: PointerEvent): void {
-		const cancelledTool = selectionGesture?.tool;
-		if (selectionGesture?.pointerID === event.pointerId) {
-			if (selectionGesture.originalSelection && editor.floatingPixelSelection) {
+		const cancelledTool = activeSelectionGesture?.tool;
+		if (activeSelectionGesture?.pointerID === event.pointerId) {
+			if (activeSelectionGesture.originalSelection && editor.floatingPixelSelection) {
 				editor.translateFloatingPixelSelection(
-					selectionGesture.start.x - selectionGesture.current.x,
-					selectionGesture.start.y - selectionGesture.current.y
+					activeSelectionGesture.start.x - activeSelectionGesture.current.x,
+					activeSelectionGesture.start.y - activeSelectionGesture.current.y
 				);
 			}
-			selectionGesture = null;
+			setActiveSelectionGesture(null);
 		}
 		if (cancelledTool === 'gradient') adapter?.clearSnappingGuides();
 		if (
@@ -1751,36 +1882,18 @@
 	}
 
 	function handleWheel(event: WheelEvent): void {
-		if (event.ctrlKey || event.metaKey) {
-			event.preventDefault();
-			const currentZoom = editor.zoom;
-			const boundedDelta = Math.max(-60, Math.min(60, event.deltaY));
-			const nextZoom = Math.max(
-				0.1,
-				Math.min(4, currentZoom * Math.exp(-boundedDelta * PINCH_ZOOM_SENSITIVITY))
-			);
-			const bounds = viewport?.getBoundingClientRect();
-			if (bounds) {
-				const anchorX = event.clientX - (bounds.left + bounds.width / 2);
-				const anchorY = event.clientY - (bounds.top + bounds.height / 2);
-				const nextPan = panForZoomAnchor({
-					panX: editor.panX,
-					panY: editor.panY,
-					zoom: currentZoom,
-					nextZoom,
-					anchorX,
-					anchorY
-				});
-				editor.panX = nextPan.panX;
-				editor.panY = nextPan.panY;
-			}
-			editor.zoom = nextZoom;
-			return;
-		}
 		event.preventDefault();
-		const horizontalDelta = event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX;
-		editor.panX -= horizontalDelta;
-		editor.panY -= event.shiftKey ? 0 : event.deltaY;
+		if (event.ctrlKey || event.metaKey) {
+			pendingWheelZoomDelta += Math.max(-60, Math.min(60, event.deltaY));
+			pendingWheelZoomAnchor = { clientX: event.clientX, clientY: event.clientY };
+		} else {
+			const horizontalDelta = event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX;
+			pendingWheelPanX += horizontalDelta;
+			pendingWheelPanY += event.shiftKey ? 0 : event.deltaY;
+		}
+		if (wheelFrame === undefined) {
+			wheelFrame = requestAnimationFrame(flushWheelFrame);
+		}
 	}
 
 	function handleMediaDragEnter(event: DragEvent): void {
@@ -1862,7 +1975,7 @@
 			});
 			if (touchPointers.size === 2) {
 				zoomGesture = null;
-				selectionGesture = null;
+				setActiveSelectionGesture(null);
 				const [first, second] = [...touchPointers.values()];
 				pinchStart = {
 					distance: Math.hypot(second.x - first.x, second.y - first.y),
@@ -2031,19 +2144,27 @@
 	}
 
 	function movePan(event: PointerEvent): void {
-		cursorPoint = documentPoint(event);
+		const activeBounds =
+			activeSelectionGesture?.stageBounds ?? stageElement?.getBoundingClientRect();
+		const point = documentPoint(event, 'reject', activeBounds);
+		lastCursorPoint = point;
+		if (activeSelectionGesture || polygonalSelection || guideGesture || floatingTransformGesture) {
+			pendingCursorPointDirty = true;
+			schedulePointerFrame();
+		}
 		if (polygonalSelection && editor.activeTool === 'polygonal_lasso') {
-			const point = documentPoint(event, 'clamp');
-			if (point) polygonalSelection = { ...polygonalSelection, current: point };
+			const clamped = documentPoint(event, 'clamp', activeBounds);
+			if (clamped) polygonalSelection = { ...polygonalSelection, current: clamped };
 		}
 		if (editor.activeTool === 'pencil' || editor.activeTool === 'eraser') {
-			brushPreview = documentPoint(event);
+			pendingBrushPreview = point;
+			pendingBrushPreviewDirty = true;
+			schedulePointerFrame();
 		}
 		if (
 			(editor.activeTool === 'eyedropper' || eyedropperPointerID === event.pointerId) &&
 			!panning
 		) {
-			const point = documentPoint(event);
 			if (point) queueEyedropperSample(point);
 		}
 		if (event.pointerType === 'touch' && touchPointers.has(event.pointerId)) {
@@ -2084,8 +2205,11 @@
 		}
 		if (moveAreaSelection(event)) return;
 		if (!panning) return;
-		editor.panX = panStart.panX + event.clientX - panStart.x;
-		editor.panY = panStart.panY + event.clientY - panStart.y;
+		pendingPanPosition = {
+			panX: panStart.panX + event.clientX - panStart.x,
+			panY: panStart.panY + event.clientY - panStart.y
+		};
+		schedulePointerFrame();
 	}
 
 	function stopPan(event: PointerEvent): void {
@@ -2121,6 +2245,11 @@
 		}
 		if (stylusPointerID === event.pointerId) stylusPointerID = -1;
 		if (!panning) return;
+		if (pendingPanPosition) {
+			editor.panX = pendingPanPosition.panX;
+			editor.panY = pendingPanPosition.panY;
+			pendingPanPosition = null;
+		}
 		panning = false;
 		if (
 			event.currentTarget instanceof HTMLDivElement &&
@@ -2290,6 +2419,7 @@
 	}
 
 	function lassoPoints(gesture: SelectionGesture): string {
+		if (gesture.pointsString !== undefined) return gesture.pointsString;
 		return gesture.points.map((point) => `${point.x},${point.y}`).join(' ');
 	}
 </script>

@@ -3694,7 +3694,6 @@
 	"video_editor_path_topology_locked": "Точки, порядок и замкнутость контура заблокированы, пока у него есть ключевые кадры.",
 	"video_editor_path_animation_frame_blocked": "Ключи контура здесь недоступны: курсор вне клипа или внутри перехода.",
 	"video_editor_transition": "Переход",
-	"video_editor_transition_duration": "Длительность перехода",
 	"video_editor_transition_resize_start": "Изменить начало перехода",
 	"video_editor_transition_resize_end": "Изменить конец перехода",
 	"video_editor_break_transition": "Удалить переход",

@@ -3598,7 +3598,6 @@
 	"video_editor_path_topology_locked": "Les points du tracé, leur ordre et sa fermeture restent verrouillés tant que des clés de tracé existent.",
 	"video_editor_path_animation_frame_blocked": "Les clés de tracé ne peuvent pas changer ici car la tête de lecture est hors du clip ou dans une transition.",
 	"video_editor_transition": "Transition",
-	"video_editor_transition_duration": "Durée de transition",
 	"video_editor_transition_resize_start": "Redimensionner le début de la transition",
 	"video_editor_transition_resize_end": "Redimensionner la fin de la transition",
 	"video_editor_break_transition": "Retirer la transition",

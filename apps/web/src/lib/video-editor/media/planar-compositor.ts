@@ -592,27 +592,48 @@ export class PlanarCompositor {
 			const place = plane + top * stride + left;
 			const firstColumn = Math.round(columns.origin);
 			const firstRow = Math.round(rows.origin);
-			if (
+			const identityX =
 				!blur &&
 				near(stepX, 1) &&
-				near(stepY, 1) &&
 				near(columns.origin, firstColumn) &&
-				near(rows.origin, firstRow) &&
 				// A step that is only close to 1 can be some pixels off at the far end.
 				Math.abs(stepX - 1) * columns.count < COPY_TOLERANCE &&
-				Math.abs(stepY - 1) * rows.count < COPY_TOLERANCE &&
 				firstColumn >= 0 &&
+				firstColumn + columns.count <= width;
+			const identityY =
+				!blur &&
+				near(stepY, 1) &&
+				near(rows.origin, firstRow) &&
+				Math.abs(stepY - 1) * rows.count < COPY_TOLERANCE &&
 				firstRow >= 0 &&
-				firstColumn + columns.count <= width &&
-				firstRow + rows.count <= height
-			) {
+				firstRow + rows.count <= height;
+			if (identityX && identityY) {
 				const from = address + firstRow * width + firstColumn;
 				this.kernel.copyPlane(from, width, place, stride, columns.count, rows.count);
 				continue;
 			}
 			const kind = blur ? { blur, cell: cell * shrink } : { soft: index > 0 };
-			const across = this.filter(columns, COLUMN_UNIT, kind);
 			const down = this.filter(rows, ROW_UNIT, kind);
+			if (identityX) {
+				this.kernel.resample(
+					address + firstColumn,
+					width,
+					height,
+					place,
+					stride,
+					columns.count,
+					rows.count,
+					0,
+					0,
+					0,
+					down.starts,
+					down.weights,
+					down.taps,
+					this.rows
+				);
+				continue;
+			}
+			const across = this.filter(columns, COLUMN_UNIT, kind);
 			this.kernel.resample(
 				address,
 				width,

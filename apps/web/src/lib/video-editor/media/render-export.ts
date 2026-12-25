@@ -717,7 +717,13 @@ export class TimelineFrameRenderer {
 			this.imageCache.set(resolvedItem.mediaId, pendingBitmap);
 		}
 		const bitmap = await pendingBitmap;
-		return { source: bitmap, width: bitmap.width, height: bitmap.height };
+		const mimeType = mediaPool.get(resolvedItem.mediaId)?.mimeType;
+		return {
+			source: bitmap,
+			width: bitmap.width,
+			height: bitmap.height,
+			opaque: mimeType === 'image/jpeg' ? true : undefined
+		};
 	}
 
 	render(frame: number): Promise<OffscreenCanvas> {

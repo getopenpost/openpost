@@ -3,6 +3,7 @@ import { openPostQueryDefaults, type MediaListItem } from '@openpost/query-catal
 import { expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
+import { listMemeTemplates } from '#lib/meme-generator/api.ts';
 import MediaPicker from './media-picker.svelte';
 
 function makeMediaItem(index: number): MediaListItem {
@@ -27,6 +28,11 @@ function makeMediaItem(index: number): MediaListItem {
 		analysis_status: 'ready',
 		duration_ms: 0,
 		frame_rate: 0,
+		audio_channels: 0,
+		bit_rate: 0,
+		public_url_status: 0,
+		retention_class: 'library',
+		rotation: 0,
 		source: 'upload',
 		asset_kind: 'library',
 		tags: []
@@ -53,7 +59,7 @@ it('pages past 100 library files so older media can be selected', async () => {
 			services: {
 				listMedia,
 				listTags,
-				listTemplates: vi.fn(async () => ({ configured: false, templates: [] })),
+				listTemplates: listMemeTemplates,
 				memeAPI: {} as never
 			}
 		},

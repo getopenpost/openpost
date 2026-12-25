@@ -50,7 +50,7 @@ function makeScheduledPost(id: string, title: string): Publication {
 		renditions: [],
 		segments: [],
 		media: [],
-		repost_override: {}
+		repost_override: { mode: 'inherit' }
 	};
 }
 

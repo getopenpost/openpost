@@ -471,9 +471,10 @@ func mcpBuildSearchableOp(order int, op mcpOperationDefinition) mcpSearchableDoc
 	propNames := mcpSchemaPropertyNames(op.Descriptor["inputSchema"])
 
 	editorKind := ""
-	if op.Group == mcpGroupVideo {
+	switch op.Group {
+	case mcpGroupVideo:
 		editorKind = "video"
-	} else if op.Group == mcpGroupImage {
+	case mcpGroupImage:
 		editorKind = "image"
 	}
 
@@ -667,35 +668,32 @@ func buildMCPSearchCorpus(input mcpOperationSearchInput, allowedModes []mcpOpera
 	return corpus
 }
 
+// activeSingleOpenEditorKind names the kind of editor the user has open, or
+// nothing when none or both kinds are open. It only orders search results.
 func (h *MCPHandler) activeSingleOpenEditorKind(ctx context.Context, userID string, input mcpOperationSearchInput) string {
 	if h == nil || h.db == nil || userID == "" {
 		return ""
 	}
 	sessions, err := editoragent.NewRelay(h.db).ListForUser(ctx, userID)
-	if err != nil || len(sessions) == 0 {
+	if err != nil {
 		return ""
 	}
-	kind := ""
+	open := map[string]bool{}
 	for _, session := range sessions {
-		if input.WorkspaceID != "" && session.WorkspaceID != input.WorkspaceID {
-			continue
-		}
-		if input.SessionID != "" && session.ID != input.SessionID {
-			continue
-		}
-		if session.EditorKind != "video" && session.EditorKind != "image" {
-			continue
-		}
-		if h.ensureWorkspaceLevel(ctx, userID, session.WorkspaceID, workspaceaccess.LevelRead) != nil {
-			continue
-		}
-		if kind == "" {
-			kind = session.EditorKind
-		} else if kind != session.EditorKind {
-			return ""
+		wanted := (input.WorkspaceID == "" || session.WorkspaceID == input.WorkspaceID) &&
+			(input.SessionID == "" || session.ID == input.SessionID)
+		if wanted && h.ensureWorkspaceLevel(ctx, userID, session.WorkspaceID, workspaceaccess.LevelRead) == nil {
+			open[session.EditorKind] = true
 		}
 	}
-	return kind
+	switch {
+	case open["video"] && !open["image"]:
+		return "video"
+	case open["image"] && !open["video"]:
+		return "image"
+	default:
+		return ""
+	}
 }
 
 func rankMCPSearchCandidates(query string, queryTerms []string, corpus []mcpSearchableDoc, preferredEditor string) []mcpSearchCandidate {

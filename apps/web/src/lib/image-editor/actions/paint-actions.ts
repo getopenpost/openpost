@@ -302,7 +302,7 @@ export const paintActions = [
 	imageAction({
 		id: 'grade.set',
 		description:
-			'Adjust colour of pictures (layer_ids) or the finished page (page_id): levels (-1 to 1, 0 unchanged), wheels, curves and picture blur. Omitted fields stay; reset starts from neutral.',
+			'Adjust colour of pictures (layer_ids) or the finished page (page_id): levels (-1 to 1, 0 unchanged), wheels, curves and picture blur. Omitted fields stay; reset starts from neutral. Example args: {"layer_ids":["Photo"],"contrast":0.2,"curves":{"master":[[0,0.05],[1,0.97]]}}.',
 		keywords: [
 			'color grade',
 			'colour grade',

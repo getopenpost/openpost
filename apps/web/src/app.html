@@ -234,6 +234,8 @@
 				for (const file of files) {
 					const link = document.createElement('link');
 					link.href = '/_app/immutable/' + file;
+					// The app asks for its files this way. A copy asked for in another way is thrown away.
+					link.crossOrigin = '';
 					if (file.endsWith('.css')) {
 						link.rel = 'preload';
 						link.as = 'style';

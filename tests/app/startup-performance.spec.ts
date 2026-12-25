@@ -47,6 +47,26 @@ test("the composer downloads only the messages it can show", async ({ page, requ
   expect(scriptBytes).toBeLessThan(5_000_000);
 });
 
+test("a start downloads each of its files once", async ({ page, request }) => {
+  const { token } = await registerUser(request, `composer-files-${randomUUID()}@example.com`);
+  await createWorkspace(request, token, "Composer files");
+  await authenticatePage(page, token);
+  await page.goto("/");
+  await expect(page.getByTestId("compose-shell").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await (await page.context().newCDPSession(page)).send("Network.clearBrowserCache");
+
+  const files: string[] = [];
+  page.on("request", (file) => {
+    if (file.url().includes("/_app/immutable/")) files.push(new URL(file.url()).pathname);
+  });
+  await page.reload();
+  await expect(page.getByTestId("compose-shell").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(files.filter((file) => file.endsWith(".css")).length).toBeGreaterThan(5);
+  expect(files.filter((file, index) => files.indexOf(file) !== index)).toEqual([]);
+});
+
 test("login stays within its JavaScript budget with analytics disabled", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();

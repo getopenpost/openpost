@@ -120,10 +120,24 @@ export function parseSps(nal: Uint8Array): ParsedSps {
 		if (lumaDepth !== 8 || chromaDepth !== 8) unsupported ??= 'samples are not 8 bit';
 		if (reader.flag()) unsupported ??= 'lossless transform bypass';
 		if (reader.flag()) {
-			const lists = chromaFormat === 3 ? 12 : 8;
-			if (!readFlatScalingLists(reader, lists, false)) {
-				unsupported ??= 'scaling matrices';
-			}
+			unsupported ??= 'scaling matrices';
+			return {
+				id,
+				profileIdc,
+				constraintFlags,
+				levelIdc,
+				log2MaxFrameNum: 4,
+				pocType: 0,
+				log2MaxPocLsb: 4,
+				deltaPicOrderAlwaysZero: false,
+				maxRefFrames: 0,
+				gapsInFrameNumAllowed: false,
+				mbWidth: 0,
+				mbHeight: 0,
+				direct8x8Inference: false,
+				crop: { left: 0, right: 0, top: 0, bottom: 0 },
+				unsupported
+			};
 		}
 	} else if (profileIdc !== 66 && profileIdc !== 77) {
 		unsupported ??= `profile ${profileIdc}`;
@@ -177,66 +191,6 @@ export function parseSps(nal: Uint8Array): ParsedSps {
 	if (reader.flag()) parseVui(reader, sps);
 	if (unsupported) sps.unsupported = unsupported;
 	return sps;
-}
-
-/**
- * Parse a single H.264 scaling list (7.3.2.1.1.1). Returns its constant weight (1..255) when every
- * entry is equal and the non-flat ITU-T default matrix is not requested, or -1 otherwise.
- */
-function readFlatScalingList(reader: BitReader, size: number): number {
-	let last = 8;
-	let next = 8;
-	let uniform = -1;
-	for (let i = 0; i < size; i++) {
-		if (next !== 0) {
-			next = (last + reader.se() + 256) % 256;
-			if (i === 0 && next === 0) return -1; // useDefaultScalingMatrixFlag: non-flat Table 7-3/7-4
-		}
-		const val = next === 0 ? last : next;
-		if (uniform < 0) uniform = val;
-		else if (val !== uniform) uniform = 0;
-		last = val;
-	}
-	return uniform > 0 ? uniform : -1;
-}
-
-/**
- * Parse SPS or PPS scaling lists. Returns flat `{ y, u, v }` weights when every effective list is
- * flat and consistent across Intra/Inter (and 4x4/8x8 luma), or null if non-flat. When
- * `allowNonDefault` is false, only flat-16 (identity) lists are accepted.
- */
-function readFlatScalingLists(
-	reader: BitReader,
-	lists: number,
-	allowNonDefault: boolean
-): { y: number; u: number; v: number } | null {
-	const values = new Int32Array(lists);
-	for (let i = 0; i < lists; i++) {
-		if (reader.flag()) {
-			const weight = readFlatScalingList(reader, i < 6 ? 16 : 64);
-			values[i] = weight;
-		} else {
-			// Fallback rule A (SPS) / B (PPS without SPS lists): 0, 3, 6, 7 fall back to non-flat defaults.
-			if (i === 0 || i === 3 || i === 6 || i === 7) values[i] = -1;
-			else values[i] = values[i - 1]!;
-		}
-	}
-	if (values.some((w) => w <= 0)) return null;
-	const y = values[0]!;
-	const u = values[1]!;
-	const v = values[2]!;
-	if (values[3] !== y || values[4] !== u || values[5] !== v) return null;
-	if (lists >= 8 && (values[6] !== y || values[7] !== y)) return null;
-	if (lists > 8) return null;
-	if (!allowNonDefault && (y !== 16 || u !== 16 || v !== 16)) return null;
-	return { y, u, v };
-}
-
-function writeFlatScalingList(writer: BitWriter, weight: number): void {
-	writer.flag(true);
-	writer.se(weight - 8);
-	// Next delta pushes nextScale to 0 so all remaining entries inherit `weight`.
-	writer.se(weight <= 128 ? -weight : 256 - weight);
 }
 
 function parseVui(reader: BitReader, sps: ParsedSps): void {
@@ -341,14 +295,8 @@ export function parsePps(nal: Uint8Array): ParsedPps {
 	if (reader.moreRbspData()) {
 		pps.transform8x8Mode = reader.flag();
 		if (reader.flag()) {
-			const flat = readFlatScalingLists(reader, pps.transform8x8Mode ? 8 : 6, true);
-			if (!flat) {
-				pps.unsupported = 'scaling matrices';
-				return pps;
-			}
-			if (flat.y !== 16 || flat.u !== 16 || flat.v !== 16) {
-				pps.scalingWeights = flat;
-			}
+			pps.unsupported = 'scaling matrices';
+			return pps;
 		}
 		pps.secondChromaQpOffset = reader.se();
 	}
@@ -448,22 +396,7 @@ export function writePps(pps: PictureParameters): Uint8Array {
 	writer.flag(pps.redundantPicCnt);
 	if (needsHighProfile(pps)) {
 		writer.flag(pps.transform8x8Mode);
-		const weights = pps.scalingWeights;
-		const scaled =
-			weights !== undefined && (weights.y !== 16 || weights.u !== 16 || weights.v !== 16);
-		writer.flag(scaled);
-		if (scaled) {
-			writeFlatScalingList(writer, weights.y);
-			writeFlatScalingList(writer, weights.u);
-			writeFlatScalingList(writer, weights.v);
-			writeFlatScalingList(writer, weights.y);
-			writeFlatScalingList(writer, weights.u);
-			writeFlatScalingList(writer, weights.v);
-			if (pps.transform8x8Mode) {
-				writeFlatScalingList(writer, weights.y);
-				writeFlatScalingList(writer, weights.y);
-			}
-		}
+		writer.flag(false); // scaling matrices
 		writer.se(pps.secondChromaQpOffset);
 	}
 	writer.rbspTrailing();
@@ -472,12 +405,7 @@ export function writePps(pps: PictureParameters): Uint8Array {
 
 /** Whether a PPS uses the extension that only the High profiles have. */
 export function needsHighProfile(pps: PictureParameters): boolean {
-	return (
-		pps.transform8x8Mode ||
-		pps.secondChromaQpOffset !== pps.chromaQpOffset ||
-		(pps.scalingWeights !== undefined &&
-			(pps.scalingWeights.y !== 16 || pps.scalingWeights.u !== 16 || pps.scalingWeights.v !== 16))
-	);
+	return pps.transform8x8Mode || pps.secondChromaQpOffset !== pps.chromaQpOffset;
 }
 
 /** Parse the `avcC` box contents, which WebCodecs calls the decoder `description`. */
@@ -533,12 +461,12 @@ export function unsupportedStream(sps: ParsedSps, pps: ParsedPps): string | null
 export function unsupportedEdit(sps: ParsedSps, pps: ParsedPps): string | null {
 	const refusal = unsupportedStream(sps, pps);
 	if (refusal) return refusal;
-	if (sps.maxReorderFrames) return 'reordered frames';
+	if (sps.pocType === 1) return 'picture order type 1';
+	if (sps.maxReorderFrames && !sps.direct8x8Inference) return 'reordered frames';
+	if (pps.weightedBipredIdc === 1) return 'explicit weighted biprediction';
 	if (!pps.cabac) return 'CAVLC entropy coding';
 	// Turning an inter macroblock into an intra one would change how its neighbours predict.
 	if (pps.constrainedIntraPred) return 'constrained intra prediction';
-	// Reconstructor dequantisation assumes flat-16 scaling lists.
-	if (pps.scalingWeights) return 'scaling matrices';
 	// PPS weighted_pred_flag is allowed here; slices with non-identity weights are refused per slice.
 	return null;
 }

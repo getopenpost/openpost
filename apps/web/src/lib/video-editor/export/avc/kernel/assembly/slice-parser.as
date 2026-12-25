@@ -40,6 +40,8 @@ import {
 	CAT_LUMA_DC,
 	CONTEXT_COUNT,
 	CTX_INTRA_CHROMA,
+	CTX_MB_TYPE_B,
+	CTX_MB_TYPE_B_INTRA,
 	CTX_MB_TYPE_I,
 	CTX_MB_TYPE_P,
 	CTX_MB_TYPE_P_INTRA,
@@ -49,7 +51,8 @@ import {
 	CTX_QP_DELTA,
 	CTX_REF_IDX,
 	CTX_REM_INTRA_MODE,
-	CTX_SUB_MB_TYPE
+	CTX_SUB_MB_TYPE,
+	CTX_SUB_MB_TYPE_B
 } from './cabac-tables';
 import {
 	COEFS_PER_MB,
@@ -67,6 +70,8 @@ import {
 	P_8X16,
 	P_8X8,
 	P_SKIP,
+	PRED_L0,
+	PRED_L1,
 	Picture,
 	Replay,
 	SUB_4X4,
@@ -76,7 +81,18 @@ import {
 	blkToRas,
 	parameters
 } from './layout';
-import { LEFT, TOP, TOP_RIGHT, predictVector, predictVector16x16, skipVector, sliceFlags } from './motion-vectors';
+import {
+	LEFT,
+	TOP,
+	TOP_RIGHT,
+	predictVector,
+	predictVector16x16,
+	predictVector16x16List,
+	predictVectorList,
+	skipVector,
+	sliceFlags,
+	spatialDirect
+} from './motion-vectors';
 import {
 	ALL_CODED,
 	cbpBlocks,
@@ -85,18 +101,28 @@ import {
 	cbpLumaContext,
 	chromaModeContext,
 	clearMvd,
+	clearMvd1,
+	clearMvdBoth,
 	commitSubMvd,
+	commitSubMvd1,
 	curMvd,
+	curMvd1,
 	intraTypeIncrement,
 	leftCbp,
 	leftFlags,
+	mbTypeBContext0,
 	mvdSums,
 	mvdSums16x16,
+	mvdSums16x16List,
+	mvdSumsList,
 	predictIntraMode,
 	referenceContext,
+	referenceContextList,
 	setCodedFlags,
 	setMvd16x16,
+	setMvd16x16List,
 	skipContext,
+	skipContextB,
 	startNeighbours,
 	topCbp,
 	topFlags,
@@ -116,41 +142,8 @@ function record(c: Checkpoints, entry: i32, mb: i32, slice: i32): void {
 }
 
 /**
- * Peek only the first macroblock of a P (`sliceType == 0`) or B (`sliceType == 1`) CABAC slice
- * to check whether it is coded as Intra (where `avail == 0` predicts constant 128).
- */
-export function peekFirstMbIntra(
-	rbsp: usize,
-	length: i32,
-	start: i32,
-	sliceType: i32,
-	cabacInitIdc: i32,
-	sliceQp: i32
-): i32 {
-	startDecoder(rbsp, length, start, cabacInitIdc, sliceQp);
-	startReplay(0);
-	if (sliceType == 0) {
-		// P slice: mb_skip_flag (ctx 11 when avail == 0), then mb_type prefix bin 0 (ctx 14: 1 = Intra).
-		if (decodeBin(11) == 1) return 0;
-		return decodeBin(CTX_MB_TYPE_P);
-	}
-	if (sliceType == 1) {
-		// B slice: mb_skip_flag (ctx 24), then Table 9-37 mb_type: Intra prefix is 1,1,1,1,0,1.
-		if (decodeBin(24) == 1) return 0;
-		if (decodeBin(27) == 0) return 0;
-		if (decodeBin(30) == 0) return 0;
-		if (decodeBin(31) == 0) return 0;
-		if (decodeBin(32) == 0) return 0;
-		if (decodeBin(32) == 1) return 0;
-		return decodeBin(32);
-	}
-	return 1;
-}
-
-/**
  * Parse one slice from byte `start` of `rbsp` on and return the macroblock after its last one, or
- * minus a failure code. `rbsp` is followed by zeros. `checkpoints`, `replay` and `keepLevels` may
- * be 0; `named` is a macroblock to record besides the row starts, or -1.
+ * minus a failure code. `sliceType` is 0 = P, 1 = B, 2 = I. `rbsp` is followed by zeros.
  */
 export function parseSlice(
 	p: Picture,
@@ -158,7 +151,7 @@ export function parseSlice(
 	length: i32,
 	start: i32,
 	first: i32,
-	intraSlice: bool,
+	sliceType: i32,
 	cabacInitIdc: i32,
 	sliceQp: i32,
 	numRefIdx: i32,
@@ -167,10 +160,14 @@ export function parseSlice(
 	checkpoints: usize,
 	named: i32,
 	replay: usize,
-	keepLevels: usize
+	keepLevels: usize,
+	numRefIdxL1: i32,
+	colZeroPtr: usize
 ): i32 {
 	const mbCount = p.mbCount;
 	const mbWidth = p.mbWidth;
+	const intraSlice = sliceType == 2;
+	const bSlice = sliceType == 1;
 	startDecoder(rbsp, length, start, intraSlice ? -1 : cabacInitIdc, sliceQp);
 	startReplay(replay);
 	startNeighbours(p, scratch);
@@ -203,8 +200,9 @@ export function parseSlice(
 		const flags = sliceFlags(mb, col, first, mbWidth);
 		if (++column == mbWidth) column = 0;
 
-		if (!intraSlice && decodeBin(skipContext(p, mb, flags)) == 1) {
-			parseSkip(p, mb, col, flags);
+		if (!intraSlice && decodeBin(bSlice ? skipContextB(p, mb, flags) : skipContext(p, mb, flags)) == 1) {
+			if (bSlice) parseSkipB(p, mb, col, flags, colZeroPtr);
+			else parseSkip(p, mb, col, flags);
 			store<i8>(p.qp + mb, previousQp);
 			qpChanged = 0;
 			const eos = decodeTerminate();
@@ -220,7 +218,11 @@ export function parseSlice(
 			continue;
 		}
 		const storeLevels = keepLevels == 0 || load<u8>(keepLevels + mb) != 0;
-		const type = intraSlice ? parseIntraType(p, mb, flags) : parseInterType();
+		const type = intraSlice
+			? parseIntraType(p, mb, flags)
+			: bSlice
+				? parseBType(p, mb, flags)
+				: parseInterType();
 		if (type == TYPE_PCM) {
 			parsePcm(p, mb, col, storeLevels);
 			store<i8>(p.qp + mb, previousQp);
@@ -229,6 +231,7 @@ export function parseSlice(
 			let cbp: i32;
 			if (type >= TYPE_I16) cbp = parseIntra16(p, mb, col, flags, type - TYPE_I16);
 			else if (type == TYPE_INTRA_NXN) cbp = parseIntraNxN(p, mb, col, flags);
+			else if (bSlice) cbp = parseInterB(p, mb, col, flags, type, numRefIdx, numRefIdxL1, colZeroPtr);
 			else cbp = parseInter(p, mb, col, flags, type, numRefIdx);
 			store<u8>(p.cbp + mb, cbp);
 			if (cbp != 0 || type >= TYPE_I16) {
@@ -279,11 +282,11 @@ function clearNonZero(p: Picture, mb: i32): void {
 	v128.store(at, zero, NZ_PER_MB - 16);
 }
 
-// Macroblock types while parsing: P_ kinds for inter, then these. TYPE_I16 + n is Intra16x16 with
-// n = prediction mode + 4 * chroma cbp + 12 * (luma coded).
-const TYPE_INTRA_NXN = 8;
-const TYPE_PCM = 9;
-const TYPE_I16 = 16;
+// Macroblock types while parsing: P_ kinds (0..4) or B types (0..22) for inter, then these.
+// TYPE_I16 + n is Intra16x16 with n = prediction mode + 4 * chroma cbp + 12 * (luma coded).
+const TYPE_INTRA_NXN = 24;
+const TYPE_PCM = 25;
+const TYPE_I16 = 32;
 
 function parseIntraType(p: Picture, mb: i32, flags: i32): i32 {
 	if (decodeBin(CTX_MB_TYPE_I + intraTypeIncrement(p, mb, flags)) == 0) return TYPE_INTRA_NXN;
@@ -311,11 +314,44 @@ function parseInterType(): i32 {
 	return type + decodeBin(CTX_MB_TYPE_P_INTRA + 3);
 }
 
-/** Give the whole macroblock one vector. */
+/** B-slice mb_type (Table 9-37 & 9-39): returns 0..22 for B inter, or TYPE_INTRA_NXN/PCM/I16. */
+function parseBType(p: Picture, mb: i32, flags: i32): i32 {
+	if (decodeBin(mbTypeBContext0(p, mb, flags)) == 0) return 0; // B_Direct_16x16
+	if (decodeBin(CTX_MB_TYPE_B + 3) == 0) return 1 + decodeBin(CTX_MB_TYPE_B + 5); // 1 or 2
+	if (decodeBin(CTX_MB_TYPE_B + 4) == 0) {
+		const b3 = decodeBin(CTX_MB_TYPE_B + 5);
+		const b4 = decodeBin(CTX_MB_TYPE_B + 5);
+		const b5 = decodeBin(CTX_MB_TYPE_B + 5);
+		return 3 + ((b3 << 2) | (b4 << 1) | b5); // 3..10
+	}
+	if (decodeBin(CTX_MB_TYPE_B + 5) == 0) {
+		const b4 = decodeBin(CTX_MB_TYPE_B + 5);
+		const b5 = decodeBin(CTX_MB_TYPE_B + 5);
+		const b6 = decodeBin(CTX_MB_TYPE_B + 5);
+		return 12 + ((b4 << 2) | (b5 << 1) | b6); // 12..19
+	}
+	if (decodeBin(CTX_MB_TYPE_B + 5) == 1) {
+		return decodeBin(CTX_MB_TYPE_B + 5) == 0 ? 11 : 22;
+	}
+	if (decodeBin(CTX_MB_TYPE_B + 5) == 0) {
+		return 20 + decodeBin(CTX_MB_TYPE_B + 5);
+	}
+	// Intra suffix (contexts 32..35)
+	if (decodeBin(CTX_MB_TYPE_B_INTRA) == 0) return TYPE_INTRA_NXN;
+	if (decodeTerminate() == 1) return TYPE_PCM;
+	let type = TYPE_I16 + 12 * decodeBin(CTX_MB_TYPE_B_INTRA + 1);
+	if (decodeBin(CTX_MB_TYPE_B_INTRA + 2) == 1) {
+		type += 4 + 4 * decodeBin(CTX_MB_TYPE_B_INTRA + 2);
+	}
+	type += 2 * decodeBin(CTX_MB_TYPE_B_INTRA + 3);
+	return type + decodeBin(CTX_MB_TYPE_B_INTRA + 3);
+}
+
+/** Give the whole macroblock one vector in list 0 or 1. */
 // @ts-ignore: decorator
 @inline
-function fillVectors(p: Picture, mb: i32, vector: i32): void {
-	const at = p.mv + (mb << 6);
+function fillVectorsList(mvArr: usize, mb: i32, vector: i32): void {
+	const at = mvArr + (mb << 6);
 	const four = i32x4.splat(vector);
 	v128.store(at, four);
 	v128.store(at, four, 16);
@@ -325,8 +361,26 @@ function fillVectors(p: Picture, mb: i32, vector: i32): void {
 
 // @ts-ignore: decorator
 @inline
+function fillVectors(p: Picture, mb: i32, vector: i32): void {
+	fillVectorsList(p.mv, mb, vector);
+}
+
+// @ts-ignore: decorator
+@inline
 function fillReferences(p: Picture, mb: i32, reference: i32): void {
 	store<i32>(p.ref + (mb << 2), (reference & 0xff) * 0x01010101);
+}
+
+// @ts-ignore: decorator
+@inline
+function fillReferences1(p: Picture, mb: i32, reference: i32): void {
+	store<i32>(p.ref1 + (mb << 2), (reference & 0xff) * 0x01010101);
+}
+
+// @ts-ignore: decorator
+@inline
+function fillPredFlag(p: Picture, mb: i32, pf: i32): void {
+	store<i32>(p.predFlag + (mb << 2), (pf & 0xff) * 0x01010101);
 }
 
 function parseSkip(p: Picture, mb: i32, col: i32, flags: i32): void {
@@ -334,12 +388,28 @@ function parseSkip(p: Picture, mb: i32, col: i32, flags: i32): void {
 	store<u8>(p.cbp + mb, 0);
 	store<u8>(p.transform8x8 + mb, 0);
 	store<u8>(p.intraChromaMode + mb, 0);
+	store<u8>(p.directFlag + mb, 0);
 	store<i32>(p.coefStart + (mb << 2), -1);
 	clearNonZero(p, mb);
 	clearMvd(col);
 	setCodedFlags(col, 0);
 	fillVectors(p, mb, skipVector(p, mb, flags));
 	fillReferences(p, mb, 0);
+	fillReferences1(p, mb, -1);
+	fillPredFlag(p, mb, PRED_L0);
+}
+
+function parseSkipB(p: Picture, mb: i32, col: i32, flags: i32, colZeroPtr: usize): void {
+	store<u8>(p.kind + mb, P_SKIP);
+	store<u8>(p.cbp + mb, 0);
+	store<u8>(p.transform8x8 + mb, 0);
+	store<u8>(p.intraChromaMode + mb, 0);
+	store<u8>(p.directFlag + mb, 0x1f);
+	store<i32>(p.coefStart + (mb << 2), -1);
+	clearNonZero(p, mb);
+	clearMvdBoth(col);
+	setCodedFlags(col, 0);
+	spatialDirect(p, mb, flags, colZeroPtr, 0x0f);
 }
 
 /** Ensure room for up to one macroblock's packed levels and set `coefStart[mb]`. */
@@ -357,9 +427,13 @@ function parsePcm(p: Picture, mb: i32, col: i32, storeLevels: bool): void {
 	store<u8>(p.cbp + mb, PCM_CBP);
 	store<u8>(p.transform8x8 + mb, 0);
 	store<u8>(p.intraChromaMode + mb, 0);
+	store<u8>(p.directFlag + mb, 0);
 	fillReferences(p, mb, -1);
+	fillReferences1(p, mb, -1);
+	fillPredFlag(p, mb, 0);
 	fillVectors(p, mb, 0);
-	clearMvd(col);
+	fillVectorsList(p.mv1, mb, 0);
+	clearMvdBoth(col);
 	if (storeLevels || logActive) {
 		const start = reserveLevels(p, mb);
 		p.coefEnd = start + 384;
@@ -377,9 +451,13 @@ function parseIntra16(p: Picture, mb: i32, col: i32, flags: i32, type: i32): i32
 	store<u8>(p.kind + mb, I_16X16);
 	store<u8>(p.transform8x8 + mb, 0);
 	store<u8>(p.intra16Mode + mb, type & 3);
+	store<u8>(p.directFlag + mb, 0);
 	fillReferences(p, mb, -1);
+	fillReferences1(p, mb, -1);
+	fillPredFlag(p, mb, 0);
 	fillVectors(p, mb, 0);
-	clearMvd(col);
+	fillVectorsList(p.mv1, mb, 0);
+	clearMvdBoth(col);
 	parseChromaMode(p, mb, flags);
 	return type >= 12 ? 15 | (((type - 12) >> 2) << 4) : (type >> 2) << 4;
 }
@@ -397,9 +475,13 @@ function parseIntraNxN(p: Picture, mb: i32, col: i32, flags: i32): i32 {
 	const wide = parameters.transform8x8Mode ? decodeBin(transformContext(p, mb, flags)) : 0;
 	store<u8>(p.transform8x8 + mb, wide);
 	store<u8>(p.kind + mb, wide == 1 ? I_8X8 : I_4X4);
+	store<u8>(p.directFlag + mb, 0);
 	fillReferences(p, mb, -1);
+	fillReferences1(p, mb, -1);
+	fillPredFlag(p, mb, 0);
 	fillVectors(p, mb, 0);
-	clearMvd(col);
+	fillVectorsList(p.mv1, mb, 0);
+	clearMvdBoth(col);
 	const step = wide == 1 ? 4 : 1;
 	for (let blk = 0; blk < 16; blk += step) {
 		const ras = blkToRas(blk);
@@ -447,8 +529,8 @@ function parseQpDelta(previousChanged: i32): i32 {
 	return (value & 1) == 1 ? (value + 1) >> 1 : -(value >> 1);
 }
 
-function parseReference(p: Picture, mb: i32, flags: i32, b8: i32): i32 {
-	let context = referenceContext(p, mb, flags, b8);
+function parseReferenceList(p: Picture, mb: i32, flags: i32, b8: i32, list: i32): i32 {
+	let context = referenceContextList(p, mb, flags, b8, list);
 	let index = 0;
 	while (decodeBin(context) == 1) {
 		context = index == 0 ? CTX_REF_IDX + 4 : CTX_REF_IDX + 5;
@@ -460,7 +542,41 @@ function parseReference(p: Picture, mb: i32, flags: i32, b8: i32): i32 {
 	return index;
 }
 
-/** Parse the mvd of a partition of w x h 4x4 blocks and store its vector. */
+function parseReference(p: Picture, mb: i32, flags: i32, b8: i32): i32 {
+	return parseReferenceList(p, mb, flags, b8, 0);
+}
+
+/** Parse the mvd of a partition of w x h 4x4 blocks in `list` (0 or 1) and store its vector. */
+function parseVectorList(
+	p: Picture,
+	mb: i32,
+	col: i32,
+	flags: i32,
+	ras: i32,
+	w: i32,
+	h: i32,
+	reference: i32,
+	direction: i32,
+	list: i32
+): void {
+	const sums = mvdSumsList(col, flags, ras, list);
+	const dx = decodeMvd(CTX_MVD_X, sums & 0xffff);
+	const dy = decodeMvd(CTX_MVD_Y, sums >> 16);
+	const predicted = predictVectorList(p, mb, flags, ras, w, reference, direction, list);
+	const vector = (((predicted >> 16) + dy) << 16) | ((predicted + dx) & 0xffff);
+	const stored = min(abs(dx), 127) | (min(abs(dy), 127) << 8);
+	const mvArr = list == 0 ? p.mv : p.mv1;
+	const cm = list == 0 ? curMvd : curMvd1;
+	let mv = mvArr + (((mb << 4) + ras) << 2);
+	let mvd = cm + (ras << 1);
+	for (let y = 0; y < h; y++, mv += 16, mvd += 8) {
+		for (let x = 0; x < w; x++) {
+			store<i32>(mv + (x << 2), vector);
+			store<u16>(mvd + (x << 1), stored);
+		}
+	}
+}
+
 function parseVector(
 	p: Picture,
 	mb: i32,
@@ -472,26 +588,238 @@ function parseVector(
 	reference: i32,
 	direction: i32
 ): void {
-	const sums = mvdSums(col, flags, ras);
-	const dx = decodeMvd(CTX_MVD_X, sums & 0xffff);
-	const dy = decodeMvd(CTX_MVD_Y, sums >> 16);
-	const predicted = predictVector(p, mb, flags, ras, w, reference, direction);
-	const vector = (((predicted >> 16) + dy) << 16) | ((predicted + dx) & 0xffff);
-	const stored = min(abs(dx), 127) | (min(abs(dy), 127) << 8);
-	let mv = p.mv + (((mb << 4) + ras) << 2);
-	let mvd = curMvd + (ras << 1);
-	for (let y = 0; y < h; y++, mv += 16, mvd += 8) {
-		for (let x = 0; x < w; x++) {
-			store<i32>(mv + (x << 2), vector);
-			store<u16>(mvd + (x << 1), stored);
-		}
+	parseVectorList(p, mb, col, flags, ras, w, h, reference, direction, 0);
+}
+
+/** Pairs (pf0, pf1) for B mb_type 4..21 indexed by `(type - 4) >> 1`. */
+const B_PAIR_PF0: usize = memory.data<u8>([1, 2, 1, 2, 1, 2, 3, 3, 3]);
+const B_PAIR_PF1: usize = memory.data<u8>([1, 2, 2, 1, 3, 3, 1, 2, 3]);
+/** B sub_mb_type 0..12: sub partition shape and predFlag (0 for B_Direct_8x8). */
+const B_SUB_SHAPE: usize = memory.data<u8>([0, 0, 0, 0, 1, 2, 1, 2, 1, 2, 3, 3, 3]);
+const B_SUB_PF: usize = memory.data<u8>([0, 1, 2, 3, 1, 1, 2, 2, 3, 3, 1, 2, 3]);
+
+function parseBSubType(): i32 {
+	if (decodeBin(CTX_SUB_MB_TYPE_B) == 0) return 0; // B_Direct_8x8
+	if (decodeBin(CTX_SUB_MB_TYPE_B + 1) == 0) return 1 + decodeBin(CTX_SUB_MB_TYPE_B + 3);
+	if (decodeBin(CTX_SUB_MB_TYPE_B + 2) == 0) {
+		const b3 = decodeBin(CTX_SUB_MB_TYPE_B + 3);
+		const b4 = decodeBin(CTX_SUB_MB_TYPE_B + 3);
+		return 3 + ((b3 << 1) | b4); // 3..6
 	}
+	if (decodeBin(CTX_SUB_MB_TYPE_B + 3) == 0) {
+		const b4 = decodeBin(CTX_SUB_MB_TYPE_B + 3);
+		const b5 = decodeBin(CTX_SUB_MB_TYPE_B + 3);
+		return 7 + ((b4 << 1) | b5); // 7..10
+	}
+	return 11 + decodeBin(CTX_SUB_MB_TYPE_B + 3); // 11..12
+}
+
+// @ts-ignore: decorator
+@inline
+function zeroPartVectors(mvArr: usize, mb: i32, ras: i32, w: i32, h: i32): void {
+	let mv = mvArr + (((mb << 4) + ras) << 2);
+	for (let y = 0; y < h; y++, mv += 16) {
+		for (let x = 0; x < w; x++) store<i32>(mv + (x << 2), 0);
+	}
+}
+
+function parseInterB(
+	p: Picture,
+	mb: i32,
+	col: i32,
+	flags: i32,
+	bType: i32,
+	numRefIdxL0: i32,
+	numRefIdxL1: i32,
+	colZeroPtr: usize
+): i32 {
+	const refs0 = p.ref + (mb << 2);
+	const refs1 = p.ref1 + (mb << 2);
+	const pfBase = p.predFlag + (mb << 2);
+	store<u8>(p.intraChromaMode + mb, 0);
+	const coded0 = numRefIdxL0 > 1;
+	const coded1 = numRefIdxL1 > 1;
+	let wideAllowed = parameters.transform8x8Mode != 0;
+
+	if (bType == 0) {
+		// B_Direct_16x16
+		store<u8>(p.kind + mb, P_8X8);
+		store<i32>(p.sub + (mb << 2), 0);
+		store<u8>(p.directFlag + mb, 0x1f);
+		clearMvdBoth(col);
+		spatialDirect(p, mb, flags, colZeroPtr, 0x0f);
+	} else if (bType <= 3) {
+		// B_L0_16x16 (1), B_L1_16x16 (2), B_Bi_16x16 (3)
+		store<u8>(p.kind + mb, P_16X16);
+		store<u8>(p.directFlag + mb, 0);
+		fillPredFlag(p, mb, bType);
+		const r0 = (bType & PRED_L0) != 0 ? (coded0 ? parseReferenceList(p, mb, flags, 0, 0) : 0) : -1;
+		const r1 = (bType & PRED_L1) != 0 ? (coded1 ? parseReferenceList(p, mb, flags, 0, 1) : 0) : -1;
+		fillReferences(p, mb, r0);
+		fillReferences1(p, mb, r1);
+		if ((bType & PRED_L0) != 0) {
+			const sums = mvdSums16x16List(col, flags, 0);
+			const dx = decodeMvd(CTX_MVD_X, sums & 0xffff);
+			const dy = decodeMvd(CTX_MVD_Y, sums >> 16);
+			const pred = predictVector16x16List(p, mb, flags, r0, 0);
+			fillVectorsList(p.mv, mb, (((pred >> 16) + dy) << 16) | ((pred + dx) & 0xffff));
+			setMvd16x16List(col, min(abs(dx), 127) | (min(abs(dy), 127) << 8), 0);
+		} else {
+			fillVectorsList(p.mv, mb, 0);
+			clearMvd(col);
+		}
+		if ((bType & PRED_L1) != 0) {
+			const sums = mvdSums16x16List(col, flags, 1);
+			const dx = decodeMvd(CTX_MVD_X, sums & 0xffff);
+			const dy = decodeMvd(CTX_MVD_Y, sums >> 16);
+			const pred = predictVector16x16List(p, mb, flags, r1, 1);
+			fillVectorsList(p.mv1, mb, (((pred >> 16) + dy) << 16) | ((pred + dx) & 0xffff));
+			setMvd16x16List(col, min(abs(dx), 127) | (min(abs(dy), 127) << 8), 1);
+		} else {
+			fillVectorsList(p.mv1, mb, 0);
+			clearMvd1(col);
+		}
+	} else if (bType < 22) {
+		const is8x16 = (bType & 1) == 1;
+		const pair = (bType - 4) >> 1;
+		const pf0 = <i32>load<u8>(B_PAIR_PF0 + pair);
+		const pf1 = <i32>load<u8>(B_PAIR_PF1 + pair);
+		store<u8>(p.kind + mb, is8x16 ? P_8X16 : P_16X8);
+		store<u8>(p.directFlag + mb, 0);
+		memory.fill(curMvd, 0, 32);
+		memory.fill(curMvd1, 0, 32);
+		if (!is8x16) {
+			store<u16>(pfBase, pf0 * 0x101);
+			store<u16>(pfBase, pf1 * 0x101, 2);
+			const a0 = (pf0 & PRED_L0) != 0 ? (coded0 ? parseReferenceList(p, mb, flags, 0, 0) : 0) : -1;
+			const b0 = (pf1 & PRED_L0) != 0 ? (coded0 ? parseReferenceList(p, mb, flags, 2, 0) : 0) : -1;
+			store<u16>(refs0, (a0 & 0xff) * 0x101);
+			store<u16>(refs0, (b0 & 0xff) * 0x101, 2);
+			const a1 = (pf0 & PRED_L1) != 0 ? (coded1 ? parseReferenceList(p, mb, flags, 0, 1) : 0) : -1;
+			const b1 = (pf1 & PRED_L1) != 0 ? (coded1 ? parseReferenceList(p, mb, flags, 2, 1) : 0) : -1;
+			store<u16>(refs1, (a1 & 0xff) * 0x101);
+			store<u16>(refs1, (b1 & 0xff) * 0x101, 2);
+			if ((pf0 & PRED_L0) != 0) parseVectorList(p, mb, col, flags, 0, 4, 2, a0, TOP, 0);
+			else zeroPartVectors(p.mv, mb, 0, 4, 2);
+			if ((pf1 & PRED_L0) != 0) parseVectorList(p, mb, col, flags, 8, 4, 2, b0, LEFT, 0);
+			else zeroPartVectors(p.mv, mb, 8, 4, 2);
+			if ((pf0 & PRED_L1) != 0) parseVectorList(p, mb, col, flags, 0, 4, 2, a1, TOP, 1);
+			else zeroPartVectors(p.mv1, mb, 0, 4, 2);
+			if ((pf1 & PRED_L1) != 0) parseVectorList(p, mb, col, flags, 8, 4, 2, b1, LEFT, 1);
+			else zeroPartVectors(p.mv1, mb, 8, 4, 2);
+		} else {
+			store<u8>(pfBase, pf0);
+			store<u8>(pfBase, pf0, 2);
+			store<u8>(pfBase, pf1, 1);
+			store<u8>(pfBase, pf1, 3);
+			const a0 = (pf0 & PRED_L0) != 0 ? (coded0 ? parseReferenceList(p, mb, flags, 0, 0) : 0) : -1;
+			const b0 = (pf1 & PRED_L0) != 0 ? (coded0 ? parseReferenceList(p, mb, flags, 1, 0) : 0) : -1;
+			store<u8>(refs0, a0);
+			store<u8>(refs0, a0, 2);
+			store<u8>(refs0, b0, 1);
+			store<u8>(refs0, b0, 3);
+			const a1 = (pf0 & PRED_L1) != 0 ? (coded1 ? parseReferenceList(p, mb, flags, 0, 1) : 0) : -1;
+			const b1 = (pf1 & PRED_L1) != 0 ? (coded1 ? parseReferenceList(p, mb, flags, 1, 1) : 0) : -1;
+			store<u8>(refs1, a1);
+			store<u8>(refs1, a1, 2);
+			store<u8>(refs1, b1, 1);
+			store<u8>(refs1, b1, 3);
+			if ((pf0 & PRED_L0) != 0) parseVectorList(p, mb, col, flags, 0, 2, 4, a0, LEFT, 0);
+			else zeroPartVectors(p.mv, mb, 0, 2, 4);
+			if ((pf1 & PRED_L0) != 0) parseVectorList(p, mb, col, flags, 2, 2, 4, b0, TOP_RIGHT, 0);
+			else zeroPartVectors(p.mv, mb, 2, 2, 4);
+			if ((pf0 & PRED_L1) != 0) parseVectorList(p, mb, col, flags, 0, 2, 4, a1, LEFT, 1);
+			else zeroPartVectors(p.mv1, mb, 0, 2, 4);
+			if ((pf1 & PRED_L1) != 0) parseVectorList(p, mb, col, flags, 2, 2, 4, b1, TOP_RIGHT, 1);
+			else zeroPartVectors(p.mv1, mb, 2, 2, 4);
+		}
+		commitSubMvd(col);
+		commitSubMvd1(col);
+	} else {
+		// B_8x8 (22)
+		store<u8>(p.kind + mb, P_8X8);
+		const subs = p.sub + (mb << 2);
+		let dirMask = 0;
+		for (let b8 = 0; b8 < 4; b8++) {
+			const st = parseBSubType();
+			const shape = <i32>load<u8>(B_SUB_SHAPE + st);
+			const pf = <i32>load<u8>(B_SUB_PF + st);
+			store<u8>(subs + b8, shape);
+			store<u8>(pfBase + b8, pf);
+			if (st == 0) dirMask |= 1 << b8;
+			if (shape != SUB_8X8) wideAllowed = false;
+		}
+		store<u8>(p.directFlag + mb, dirMask);
+		memory.fill(curMvd, 0, 32);
+		memory.fill(curMvd1, 0, 32);
+		// Ref idx L0 for non-direct L0 sub-MBs
+		for (let b8 = 0; b8 < 4; b8++) {
+			if ((dirMask & (1 << b8)) != 0) continue;
+			const pf = <i32>load<u8>(pfBase + b8);
+			store<i8>(refs0 + b8, (pf & PRED_L0) != 0 ? (coded0 ? parseReferenceList(p, mb, flags, b8, 0) : 0) : -1);
+		}
+		// Ref idx L1 for non-direct L1 sub-MBs
+		for (let b8 = 0; b8 < 4; b8++) {
+			if ((dirMask & (1 << b8)) != 0) continue;
+			const pf = <i32>load<u8>(pfBase + b8);
+			store<i8>(refs1 + b8, (pf & PRED_L1) != 0 ? (coded1 ? parseReferenceList(p, mb, flags, b8, 1) : 0) : -1);
+		}
+		// Derive any B_Direct_8x8 sub-MBs before parsing MVs so intra-MB neighbours see them.
+		if (dirMask != 0) spatialDirect(p, mb, flags, colZeroPtr, dirMask);
+		// MVD L0
+		for (let b8 = 0; b8 < 4; b8++) {
+			if ((dirMask & (1 << b8)) != 0) continue;
+			const pf = <i32>load<u8>(pfBase + b8);
+			const ras = (b8 & 1) * 2 + (b8 >> 1) * 8;
+			if ((pf & PRED_L0) == 0) {
+				zeroPartVectors(p.mv, mb, ras, 2, 2);
+				continue;
+			}
+			const shape = <i32>load<u8>(subs + b8);
+			const ref0 = <i32>load<i8>(refs0 + b8);
+			const w = shape == SUB_4X8 || shape == SUB_4X4 ? 1 : 2;
+			const h = shape == SUB_8X4 || shape == SUB_4X4 ? 1 : 2;
+			for (let y = 0; y < 2; y += h) {
+				for (let x = 0; x < 2; x += w) {
+					parseVectorList(p, mb, col, flags, ras + y * 4 + x, w, h, ref0, 0, 0);
+				}
+			}
+		}
+		// MVD L1
+		for (let b8 = 0; b8 < 4; b8++) {
+			if ((dirMask & (1 << b8)) != 0) continue;
+			const pf = <i32>load<u8>(pfBase + b8);
+			const ras = (b8 & 1) * 2 + (b8 >> 1) * 8;
+			if ((pf & PRED_L1) == 0) {
+				zeroPartVectors(p.mv1, mb, ras, 2, 2);
+				continue;
+			}
+			const shape = <i32>load<u8>(subs + b8);
+			const ref1 = <i32>load<i8>(refs1 + b8);
+			const w = shape == SUB_4X8 || shape == SUB_4X4 ? 1 : 2;
+			const h = shape == SUB_8X4 || shape == SUB_4X4 ? 1 : 2;
+			for (let y = 0; y < 2; y += h) {
+				for (let x = 0; x < 2; x += w) {
+					parseVectorList(p, mb, col, flags, ras + y * 4 + x, w, h, ref1, 0, 1);
+				}
+			}
+		}
+		commitSubMvd(col);
+		commitSubMvd1(col);
+	}
+	const cbp = parseCbp(p, mb, flags);
+	const wide = wideAllowed && (cbp & 15) != 0 ? decodeBin(transformContext(p, mb, flags)) : 0;
+	store<u8>(p.transform8x8 + mb, wide);
+	return cbp;
 }
 
 function parseInter(p: Picture, mb: i32, col: i32, flags: i32, kind: i32, numRefIdx: i32): i32 {
 	const refs = p.ref + (mb << 2);
 	store<u8>(p.kind + mb, kind);
 	store<u8>(p.intraChromaMode + mb, 0);
+	store<u8>(p.directFlag + mb, 0);
+	fillReferences1(p, mb, -1);
+	fillPredFlag(p, mb, PRED_L0);
 	const coded = numRefIdx > 1;
 	let wideAllowed = parameters.transform8x8Mode != 0;
 	if (kind == P_16X16) {

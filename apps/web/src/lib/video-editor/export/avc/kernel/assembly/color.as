@@ -1,7 +1,8 @@
 /**
- * WebAssembly SIMD kernels for full-color H.264 transcoding and fresh IDR encoding:
+ * WebAssembly SIMD kernels for full-color H.264 transcoding, fade blending, and fresh IDR encoding:
  * - `applyColorLut`: 65x65x65 power-of-2 trilinear limited-range BT.709 YCbCr LUT.
- * - `measureAffineMismatch`: counts IDR samples deviating from a diagonal affine model (clipping check).
+ * - `applyRgbMatrix`: 3x4 RGB linear matrix + clamp in SIMD.
+ * - `scaleAndBlendPlanes`: centered bilinear scale + blend for WASM crossfades and clip fades.
  * - `encodeColorSlice`: full-color (Y + Cb + Cr) residual coding reusing source syntax or
  *   selecting fast Intra modes when `forceIntra` is true (IDR / smart-head encoding).
  */
@@ -606,84 +607,6 @@ export function applyRgbMatrix(src: Planes, dst: Planes, params: usize): void {
 }
 
 /**
- * Count pixels where `target` deviates from diagonal affine `a * (src - 128) + b` (Q8 fixed-point)
- * by more than `threshold`. Uses SIMD with stride-4 row sampling (returns scaled count matching
- * full frame weighting) so per-GOP clipping checks take < 0.5 ms at 1080p.
- */
-export function measureAffineMismatch(
-	src: Planes,
-	target: Planes,
-	aY: i32,
-	bY: i32,
-	aU: i32,
-	bU: i32,
-	aV: i32,
-	bV: i32,
-	threshold: i32
-): i32 {
-	const width = src.width;
-	const height = src.height;
-	const cw = width >> 1;
-	const ch = height >> 1;
-	const sY = src.y;
-	const tY = target.y;
-	const sU = src.u;
-	const tU = target.u;
-	const sV = src.v;
-	const tV = target.v;
-
-	const c128 = i16x8.splat(128);
-	const v16 = i16x8.splat(16);
-	const v235 = i16x8.splat(235);
-	const v240 = i16x8.splat(240);
-	const vThr = i16x8.splat(<i16>threshold);
-	// Convert Q8 (a, b) to Q6 centered at 128 so i16 never overflows even for slopes up to 3.5x.
-	const vAY = i16x8.splat(<i16>((aY + 2) >> 2));
-	const vBY = i16x8.splat(<i16>(((bY - 32768 + 2) >> 2) + 32));
-	const vAU = i16x8.splat(<i16>((aU + 2) >> 2));
-	const vBU = i16x8.splat(<i16>(((bU - 32768 + 2) >> 2) + 32));
-	const vAV = i16x8.splat(<i16>((aV + 2) >> 2));
-	const vBV = i16x8.splat(<i16>(((bV - 32768 + 2) >> 2) + 32));
-
-	let bad = 0;
-	const stepY = height >= 64 ? 4 : 1;
-	for (let y = 0; y < height; y += stepY) {
-		const row = <usize>(y * width);
-		for (let x = 0; x + 8 <= width; x += 8) {
-			const s = i16x8.sub(v128.load8x8_u(sY + row + <usize>x), c128);
-			const t = v128.load8x8_u(tY + row + <usize>x);
-			let pred = i16x8.add(i16x8.shr_s(i16x8.add(i16x8.mul(vAY, s), vBY), 6), c128);
-			pred = i16x8.min_s(v235, i16x8.max_s(v16, pred));
-			const d = i16x8.abs(i16x8.sub(t, pred));
-			const mask = i16x8.bitmask(i16x8.gt_s(d, vThr));
-			if (mask != 0) bad += popcnt<i32>(mask) * stepY;
-		}
-	}
-	const stepC = ch >= 32 ? 4 : 1;
-	for (let cy = 0; cy < ch; cy += stepC) {
-		const row = <usize>(cy * cw);
-		for (let cx = 0; cx + 8 <= cw; cx += 8) {
-			const su = i16x8.sub(v128.load8x8_u(sU + row + <usize>cx), c128);
-			const tu = v128.load8x8_u(tU + row + <usize>cx);
-			let pu = i16x8.add(i16x8.shr_s(i16x8.add(i16x8.mul(vAU, su), vBU), 6), c128);
-			pu = i16x8.min_s(v240, i16x8.max_s(v16, pu));
-			const du = i16x8.abs(i16x8.sub(tu, pu));
-
-			const sv = i16x8.sub(v128.load8x8_u(sV + row + <usize>cx), c128);
-			const tv = v128.load8x8_u(tV + row + <usize>cx);
-			let pv = i16x8.add(i16x8.shr_s(i16x8.add(i16x8.mul(vAV, sv), vBV), 6), c128);
-			pv = i16x8.min_s(v240, i16x8.max_s(v16, pv));
-			const dv = i16x8.abs(i16x8.sub(tv, pv));
-
-			const over = v128.or(i16x8.gt_s(du, vThr), i16x8.gt_s(dv, vThr));
-			const mask = i16x8.bitmask(over);
-			if (mask != 0) bad += popcnt<i32>(mask) * 4 * stepC;
-		}
-	}
-	return bad;
-}
-
-/**
  * Centered bilinear sample of one plane scaled by `scaleQ16`, blended into `dst` with `alphaQ8`
  * (`outA` weighted by `alphaAQ8`, `inB` weighted by `256 - alphaAQ8`). When `inB == 0`, blends
  * `outA` against limited-range black `(16, 128, 128)` without scaling (fast SIMD clip fade).
@@ -694,6 +617,8 @@ function blendPlaneScaled(
 	dst: usize,
 	w: i32,
 	h: i32,
+	visW: i32,
+	visH: i32,
 	scaleAQ16: i32,
 	scaleBQ16: i32,
 	alphaAQ8: i32,
@@ -720,14 +645,14 @@ function blendPlaneScaled(
 	const stepB: f64 = 65536.0 / <f64>scaleBQ16;
 	const stepAQ16: i32 = <i32>Math.round(stepA * 65536.0);
 	const stepBQ16: i32 = <i32>Math.round(stepB * 65536.0);
-	const halfW: f64 = <f64>w * 0.5;
-	const halfH: f64 = <f64>h * 0.5;
+	const halfW: f64 = <f64>visW * 0.5;
+	const halfH: f64 = <f64>visH * 0.5;
 	const startAX: i32 = <i32>Math.round(((0.5 - halfW) * stepA + halfW - 0.5) * 65536.0);
 	const startAY: i32 = <i32>Math.round(((0.5 - halfH) * stepA + halfH - 0.5) * 65536.0);
 	const startBX: i32 = <i32>Math.round(((0.5 - halfW) * stepB + halfW - 0.5) * 65536.0);
 	const startBY: i32 = <i32>Math.round(((0.5 - halfH) * stepB + halfH - 0.5) * 65536.0);
-	const maxX = w - 1;
-	const maxY = h - 1;
+	const maxX = visW - 1;
+	const maxY = visH - 1;
 	const stride = <usize>w;
 
 	let syA = startAY;
@@ -784,10 +709,14 @@ export function scaleAndBlendPlanes(
 	dst: Planes,
 	scaleAQ16: i32,
 	scaleBQ16: i32,
-	alphaAQ8: i32
+	alphaAQ8: i32,
+	visW: i32,
+	visH: i32
 ): void {
 	const w = outA.width;
 	const h = outA.height;
+	const vw = visW > 0 ? min(w, visW) : w;
+	const vh = visH > 0 ? min(h, visH) : h;
 	const bPlanes = inB != 0 ? changetype<Planes>(inB) : changetype<Planes>(0);
 	blendPlaneScaled(
 		outA.y,
@@ -795,6 +724,8 @@ export function scaleAndBlendPlanes(
 		dst.y,
 		w,
 		h,
+		vw,
+		vh,
 		scaleAQ16,
 		scaleBQ16,
 		alphaAQ8,
@@ -806,6 +737,8 @@ export function scaleAndBlendPlanes(
 		dst.u,
 		w >> 1,
 		h >> 1,
+		vw >> 1,
+		vh >> 1,
 		scaleAQ16,
 		scaleBQ16,
 		alphaAQ8,
@@ -817,6 +750,8 @@ export function scaleAndBlendPlanes(
 		dst.v,
 		w >> 1,
 		h >> 1,
+		vw >> 1,
+		vh >> 1,
 		scaleAQ16,
 		scaleBQ16,
 		alphaAQ8,

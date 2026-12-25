@@ -34,7 +34,7 @@ import type { PictureParameters, SequenceParameters, SliceHeader } from './strea
 
 const TIME_TOLERANCE = 1e-6;
 const NAL_IDR = 5;
-const DISSOLVE_QP = 22;
+const DISSOLVE_QP = 18;
 
 function isIdrPacket(packet: EncodedPacket, lengthSize: number): boolean {
 	for (const nal of packetNals(packet.data, lengthSize)) {
@@ -306,6 +306,9 @@ export async function spliceFadeTransition(
 				}
 			}
 
+			const sps = stepA.sps;
+			const visW = sps.mbWidth * 16 - sps.crop.left - sps.crop.right;
+			const visH = sps.mbHeight * 16 - sps.crop.top - sps.crop.bottom;
 			const value = Math.max(0, Math.min(1, fade.values[i]!));
 			if (fade.kind === 'crossfade' && planeB) {
 				const scaleAQ16 = Math.round(fadeScale(value, true) * 65536);
@@ -317,7 +320,9 @@ export async function spliceFadeTransition(
 					planesAddress(blended),
 					scaleAQ16,
 					scaleBQ16,
-					alphaAQ8
+					alphaAQ8,
+					visW,
+					visH
 				);
 			} else {
 				const alphaAQ8 = Math.round(value * 256);
@@ -327,11 +332,12 @@ export async function spliceFadeTransition(
 					planesAddress(blended),
 					65536,
 					65536,
-					alphaAQ8
+					alphaAQ8,
+					visW,
+					visH
 				);
 			}
 
-			const sps = stepA.sps;
 			const pps = stepA.pps;
 			const baseHeader = stepA.firstHeader;
 			const poc = i * 2;

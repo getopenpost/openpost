@@ -22,6 +22,8 @@ import {
 	CAT_LUMA_DC,
 	CONTEXT_COUNT,
 	CTX_INTRA_CHROMA,
+	CTX_MB_TYPE_B,
+	CTX_MB_TYPE_B_INTRA,
 	CTX_MB_TYPE_I,
 	CTX_MB_TYPE_P,
 	CTX_MB_TYPE_P_INTRA,
@@ -32,6 +34,7 @@ import {
 	CTX_REF_IDX,
 	CTX_REM_INTRA_MODE,
 	CTX_SUB_MB_TYPE,
+	CTX_SUB_MB_TYPE_B,
 	CTX_TERMINATE
 } from './cabac-tables';
 import {
@@ -49,6 +52,8 @@ import {
 	P_8X16,
 	P_8X8,
 	P_SKIP,
+	PRED_L0,
+	PRED_L1,
 	Picture,
 	Replay,
 	SUB_4X4,
@@ -58,7 +63,15 @@ import {
 	blkToRas,
 	parameters
 } from './layout';
-import { LEFT, TOP, TOP_RIGHT, predictVector, skipVector, sliceFlags } from './motion-vectors';
+import {
+	LEFT,
+	TOP,
+	TOP_RIGHT,
+	predictVector,
+	predictVectorList,
+	skipVector,
+	sliceFlags
+} from './motion-vectors';
 import {
 	ALL_CODED,
 	cbpBlocks,
@@ -67,21 +80,32 @@ import {
 	cbpLumaContext,
 	chromaModeContext,
 	clearMvd,
+	clearMvd1,
+	clearMvdBoth,
 	commitSubMvd,
+	commitSubMvd1,
 	curMvd,
+	curMvd1,
 	getLeftCoded,
 	getLeftMvd,
+	getLeftMvd1,
 	intraTypeIncrement,
 	leftCbp,
 	leftFlags,
+	mbTypeBContext0,
 	mvdSums,
 	mvdSums16x16,
+	mvdSums16x16List,
+	mvdSumsList,
 	predictIntraMode,
 	referenceContext,
+	referenceContextList,
 	setCodedFlags,
 	setLeftState,
 	setMvd16x16,
+	setMvd16x16List,
 	skipContext,
+	skipContextB,
 	startNeighbours,
 	topCbp,
 	topFlags,
@@ -115,7 +139,7 @@ export function writeSlice(
 	first: i32,
 	endMb: i32,
 	sliceIndex: i32,
-	intraSlice: bool,
+	sliceType: i32,
 	cabacInitIdc: i32,
 	sliceQp: i32,
 	numRefIdx: i32,
@@ -125,10 +149,13 @@ export function writeSlice(
 	checkpoints: usize,
 	entry: i32,
 	replay: usize,
-	changed: usize
+	changed: usize,
+	numRefIdxL1: i32
 ): i32 {
 	const mbWidth = p.mbWidth;
 	const mbHeight = p.mbHeight;
+	const intraSlice = sliceType == 2;
+	const bSlice = sliceType == 1;
 	failure = 0;
 	let mb = first;
 	let previousQp = sliceQp;
@@ -142,7 +169,7 @@ export function writeSlice(
 	let spanStart: i32 = 0;
 	let spanEnd: i32 = 0;
 	if (replay != 0) {
-		topValid = scratch + (<usize>mbWidth << 4);
+		topValid = scratch + <usize>mbWidth * 24;
 		topMvdChanged = topValid + (<usize>mbWidth << 2);
 		memory.fill(topValid, 0xff, mbWidth << 2);
 		memory.fill(topMvdChanged, 0, mbWidth);
@@ -165,7 +192,7 @@ export function writeSlice(
 		startNeighbours(p, scratch);
 		let seenCol = seen % mbWidth;
 		for (let i = seen; i < mb; i++) {
-			remember(p, i, seenCol, first);
+			remember(p, i, seenCol, first, bSlice);
 			if (replay != 0) store<i32>(topValid + (seenCol << 2), i);
 			if (++seenCol == mbWidth) seenCol = 0;
 		}
@@ -280,12 +307,13 @@ export function writeSlice(
 			if ((flags & TOP) != 0 && load<i32>(topValid + (col << 2)) != mb - mbWidth) {
 				const savedCoded = getLeftCoded();
 				const savedMvd = getLeftMvd();
-				remember(p, mb - mbWidth, col, first);
+				const savedMvd1 = getLeftMvd1();
+				remember(p, mb - mbWidth, col, first, bSlice);
 				store<i32>(topValid + (col << 2), mb - mbWidth);
-				if (leftValid) setLeftState(savedCoded, savedMvd);
+				if (leftValid) setLeftState(savedCoded, savedMvd, savedMvd1);
 			}
 			if ((flags & LEFT) != 0 && !leftValid) {
-				remember(p, mb - 1, col - 1, first);
+				remember(p, mb - 1, col - 1, first, bSlice);
 				store<i32>(topValid + ((col - 1) << 2), mb - 1);
 			}
 		}
@@ -294,33 +322,45 @@ export function writeSlice(
 		if (mb + 2 < endMb && (replay == 0 || (changed != 0 && (load<u8>(mbFlags + mb + 2) & 1) != 0))) {
 			fetchLevels(p, mb + 2);
 		}
-		if (!intraSlice) encodeBin(skipContext(p, mb, flags), own == P_SKIP ? 1 : 0);
+		if (!intraSlice) {
+			encodeBin(bSlice ? skipContextB(p, mb, flags) : skipContext(p, mb, flags), own == P_SKIP ? 1 : 0);
+		}
 		if (own == P_SKIP) {
-			if (
-				intraSlice ||
-				load<i8>(p.ref + (mb << 2)) != 0 ||
-				load<i32>(p.mv + (mb << 6)) != skipVector(p, mb, flags)
-			) {
-				return failed(NOT_SKIPPABLE, mb);
+			if (intraSlice) return failed(NOT_SKIPPABLE, mb);
+			if (!bSlice) {
+				if (
+					load<i8>(p.ref + (mb << 2)) != 0 ||
+					load<i32>(p.mv + (mb << 6)) != skipVector(p, mb, flags)
+				) {
+					return failed(NOT_SKIPPABLE, mb);
+				}
 			}
-			clearMvd(col);
+			clearMvdBoth(col);
 			setCodedFlags(col, 0);
 			qpChanged = 0;
 		} else if (own == I_PCM) {
-			writeIntraType(p, mb, flags, intraSlice, own, cbp);
+			writeIntraType(p, mb, flags, sliceType, own, cbp);
 			const pcmStart = load<i32>(p.coefStart + (mb << 2));
 			if (pcmStart < 0) return failed(NO_LEVELS, mb);
 			if (!encodePcm(p.coefs + (pcmStart << 1))) return -OUTPUT_FULL;
-			clearMvd(col);
+			clearMvdBoth(col);
 			setCodedFlags(col, ALL_CODED);
 			qpChanged = 0;
 		} else {
 			if (own >= I_4X4) {
-				clearMvd(col);
-				writeIntraType(p, mb, flags, intraSlice, own, cbp);
+				clearMvdBoth(col);
+				writeIntraType(p, mb, flags, sliceType, own, cbp);
 				if (own != I_16X16) writeIntraModes(p, mb, flags, own);
 				writeChromaMode(p, mb, flags);
 				if (own != I_16X16) writeCbp(p, mb, flags, cbp);
+			} else if (bSlice) {
+				writeInterB(p, mb, col, flags, own, numRefIdx > 1, numRefIdxL1 > 1);
+				writeCbp(p, mb, flags, cbp);
+				if (parameters.transform8x8Mode && (cbp & 15) != 0 && allowsTransform8x8(p, mb, own)) {
+					writeTransformFlag(p, mb, flags);
+				} else if (load<u8>(p.transform8x8 + mb) != 0) {
+					failure = NO_TRANSFORM_8X8;
+				}
 			} else {
 				if (intraSlice) return failed(INTER_IN_INTRA, mb);
 				writeInterType(own);
@@ -369,17 +409,19 @@ function failed(code: i32, mb: i32): i32 {
 }
 
 /** Set what later macroblocks need from one that is copied instead of written. */
-function remember(p: Picture, mb: i32, col: i32, first: i32): void {
+function remember(p: Picture, mb: i32, col: i32, first: i32, bSlice: bool): void {
 	const kind = <i32>load<u8>(p.kind + mb);
 	if (kind == P_SKIP) {
-		clearMvd(col);
+		clearMvdBoth(col);
 		setCodedFlags(col, 0);
 		return;
 	}
 	if (kind < I_4X4) {
-		writeMotion(p, mb, col, sliceFlags(mb, col, first, p.mbWidth), kind, false, false);
+		const flags = sliceFlags(mb, col, first, p.mbWidth);
+		if (bSlice) writeMotionB(p, mb, col, flags, kind, false, false, false);
+		else writeMotion(p, mb, col, flags, kind, false, false);
 	} else {
-		clearMvd(col);
+		clearMvdBoth(col);
 	}
 	const counts = p.nonZero + mb * NZ_PER_MB;
 	const zero = i64x2.splat(0);
@@ -388,10 +430,23 @@ function remember(p: Picture, mb: i32, col: i32, first: i32): void {
 	setCodedFlags(col, ~(luma | (others << (NZ_PER_MB - 16))) & ALL_CODED);
 }
 
-function writeIntraType(p: Picture, mb: i32, flags: i32, intraSlice: bool, own: i32, cbp: i32): void {
+function writeIntraType(p: Picture, mb: i32, flags: i32, sliceType: i32, own: i32, cbp: i32): void {
+	const intraSlice = sliceType == 2;
+	const bSlice = sliceType == 1;
 	let first = CTX_MB_TYPE_P_INTRA;
-	if (intraSlice) first = CTX_MB_TYPE_I + intraTypeIncrement(p, mb, flags);
-	else encodeBin(CTX_MB_TYPE_P, 1);
+	if (intraSlice) {
+		first = CTX_MB_TYPE_I + intraTypeIncrement(p, mb, flags);
+	} else if (bSlice) {
+		encodeBin(mbTypeBContext0(p, mb, flags), 1);
+		encodeBin(CTX_MB_TYPE_B + 3, 1);
+		encodeBin(CTX_MB_TYPE_B + 4, 1);
+		encodeBin(CTX_MB_TYPE_B + 5, 1);
+		encodeBin(CTX_MB_TYPE_B + 5, 0);
+		encodeBin(CTX_MB_TYPE_B + 5, 1);
+		first = CTX_MB_TYPE_B_INTRA;
+	} else {
+		encodeBin(CTX_MB_TYPE_P, 1);
+	}
 	if (own == I_4X4 || own == I_8X8) {
 		encodeBin(first, 0);
 		return;
@@ -400,7 +455,11 @@ function writeIntraType(p: Picture, mb: i32, flags: i32, intraSlice: bool, own: 
 	encodeTerminate(own == I_PCM ? 1 : 0);
 	if (own == I_PCM) return;
 	// I slices have a context more for each of the two parts.
-	const base = intraSlice ? CTX_MB_TYPE_I + 3 : CTX_MB_TYPE_P_INTRA + 1;
+	const base = intraSlice
+		? CTX_MB_TYPE_I + 3
+		: bSlice
+			? CTX_MB_TYPE_B_INTRA + 1
+			: CTX_MB_TYPE_P_INTRA + 1;
 	const extra = intraSlice ? 1 : 0;
 	const mode = <i32>load<u8>(p.intra16Mode + mb);
 	const chroma = cbp >> 4;
@@ -481,9 +540,10 @@ function writeQpDelta(delta: i32, previousChanged: i32): void {
 	encodeBin(context, 0);
 }
 
-function writeReference(p: Picture, mb: i32, flags: i32, b8: i32): void {
-	let context = referenceContext(p, mb, flags, b8);
-	const index = <i32>load<i8>(p.ref + (mb << 2) + b8);
+function writeReferenceList(p: Picture, mb: i32, flags: i32, b8: i32, list: i32): void {
+	let context = referenceContextList(p, mb, flags, b8, list);
+	const refArr = list == 0 ? p.ref : p.ref1;
+	const index = <i32>load<i8>(refArr + (mb << 2) + b8);
 	for (let i = 0; i < index; i++) {
 		encodeBin(context, 1);
 		context = i == 0 ? CTX_REF_IDX + 4 : CTX_REF_IDX + 5;
@@ -491,7 +551,42 @@ function writeReference(p: Picture, mb: i32, flags: i32, b8: i32): void {
 	encodeBin(context, 0);
 }
 
-/** Store the mvd of a partition of w x h 4x4 blocks and write it when `emit` is set. */
+function writeReference(p: Picture, mb: i32, flags: i32, b8: i32): void {
+	writeReferenceList(p, mb, flags, b8, 0);
+}
+
+/** Store the mvd of a partition of w x h 4x4 blocks in `list` and write it when `emit` is set. */
+function writeVectorList(
+	p: Picture,
+	mb: i32,
+	col: i32,
+	flags: i32,
+	ras: i32,
+	w: i32,
+	h: i32,
+	reference: i32,
+	direction: i32,
+	list: i32,
+	emit: bool
+): void {
+	const predicted = predictVectorList(p, mb, flags, ras, w, reference, direction, list);
+	const mvArr = list == 0 ? p.mv : p.mv1;
+	const vector = load<i32>(mvArr + (((mb << 4) + ras) << 2));
+	const dx = <i32>(<i16>(vector - predicted));
+	const dy = <i32>(<i16>((vector >> 16) - (predicted >> 16)));
+	if (emit) {
+		const sums = mvdSumsList(col, flags, ras, list);
+		encodeMvd(CTX_MVD_X, sums & 0xffff, dx);
+		encodeMvd(CTX_MVD_Y, sums >> 16, dy);
+	}
+	const stored = min(abs(dx), 127) | (min(abs(dy), 127) << 8);
+	const cm = list == 0 ? curMvd : curMvd1;
+	let mvd = cm + (ras << 1);
+	for (let y = 0; y < h; y++, mvd += 8) {
+		for (let x = 0; x < w; x++) store<u16>(mvd + (x << 1), stored);
+	}
+}
+
 function writeVector(
 	p: Picture,
 	mb: i32,
@@ -504,20 +599,260 @@ function writeVector(
 	direction: i32,
 	emit: bool
 ): void {
-	const predicted = predictVector(p, mb, flags, ras, w, reference, direction);
-	const vector = load<i32>(p.mv + (((mb << 4) + ras) << 2));
-	const dx = <i32>(<i16>(vector - predicted));
-	const dy = <i32>(<i16>((vector >> 16) - (predicted >> 16)));
-	if (emit) {
-		const sums = mvdSums(col, flags, ras);
-		encodeMvd(CTX_MVD_X, sums & 0xffff, dx);
-		encodeMvd(CTX_MVD_Y, sums >> 16, dy);
+	writeVectorList(p, mb, col, flags, ras, w, h, reference, direction, 0, emit);
+}
+
+/** Map (pf0, pf1) in {1,2,3}^2 to index 0..8 for B_16x8 / B_8x16 types 4..21. */
+const PAIR_TO_IDX: usize = memory.data<u8>([0, 2, 4, 3, 1, 5, 6, 7, 8]);
+
+function writeBTypeCode(p: Picture, mb: i32, flags: i32, bType: i32): void {
+	const ctx0 = mbTypeBContext0(p, mb, flags);
+	if (bType == 0) {
+		encodeBin(ctx0, 0);
+		return;
 	}
-	const stored = min(abs(dx), 127) | (min(abs(dy), 127) << 8);
-	let mvd = curMvd + (ras << 1);
-	for (let y = 0; y < h; y++, mvd += 8) {
-		for (let x = 0; x < w; x++) store<u16>(mvd + (x << 1), stored);
+	encodeBin(ctx0, 1);
+	if (bType <= 2) {
+		encodeBin(CTX_MB_TYPE_B + 3, 0);
+		encodeBin(CTX_MB_TYPE_B + 5, bType - 1);
+		return;
 	}
+	encodeBin(CTX_MB_TYPE_B + 3, 1);
+	if (bType <= 10) {
+		const v = bType - 3;
+		encodeBin(CTX_MB_TYPE_B + 4, 0);
+		encodeBin(CTX_MB_TYPE_B + 5, (v >> 2) & 1);
+		encodeBin(CTX_MB_TYPE_B + 5, (v >> 1) & 1);
+		encodeBin(CTX_MB_TYPE_B + 5, v & 1);
+		return;
+	}
+	encodeBin(CTX_MB_TYPE_B + 4, 1);
+	if (bType >= 12 && bType <= 19) {
+		const v = bType - 12;
+		encodeBin(CTX_MB_TYPE_B + 5, 0);
+		encodeBin(CTX_MB_TYPE_B + 5, (v >> 2) & 1);
+		encodeBin(CTX_MB_TYPE_B + 5, (v >> 1) & 1);
+		encodeBin(CTX_MB_TYPE_B + 5, v & 1);
+		return;
+	}
+	encodeBin(CTX_MB_TYPE_B + 5, 1);
+	if (bType == 11 || bType == 22) {
+		encodeBin(CTX_MB_TYPE_B + 5, 1);
+		encodeBin(CTX_MB_TYPE_B + 5, bType == 22 ? 1 : 0);
+		return;
+	}
+	// 20 or 21
+	encodeBin(CTX_MB_TYPE_B + 5, 0);
+	encodeBin(CTX_MB_TYPE_B + 5, 0);
+	encodeBin(CTX_MB_TYPE_B + 5, bType - 20);
+}
+
+function writeBSubTypeCode(st: i32): void {
+	if (st == 0) {
+		encodeBin(CTX_SUB_MB_TYPE_B, 0);
+		return;
+	}
+	encodeBin(CTX_SUB_MB_TYPE_B, 1);
+	if (st <= 2) {
+		encodeBin(CTX_SUB_MB_TYPE_B + 1, 0);
+		encodeBin(CTX_SUB_MB_TYPE_B + 3, st - 1);
+		return;
+	}
+	encodeBin(CTX_SUB_MB_TYPE_B + 1, 1);
+	if (st <= 6) {
+		const v = st - 3;
+		encodeBin(CTX_SUB_MB_TYPE_B + 2, 0);
+		encodeBin(CTX_SUB_MB_TYPE_B + 3, (v >> 1) & 1);
+		encodeBin(CTX_SUB_MB_TYPE_B + 3, v & 1);
+		return;
+	}
+	encodeBin(CTX_SUB_MB_TYPE_B + 2, 1);
+	if (st <= 10) {
+		const v = st - 7;
+		encodeBin(CTX_SUB_MB_TYPE_B + 3, 0);
+		encodeBin(CTX_SUB_MB_TYPE_B + 3, (v >> 1) & 1);
+		encodeBin(CTX_SUB_MB_TYPE_B + 3, v & 1);
+		return;
+	}
+	encodeBin(CTX_SUB_MB_TYPE_B + 3, 1);
+	encodeBin(CTX_SUB_MB_TYPE_B + 3, st - 11);
+}
+
+/** Map (shape, pf) to B sub_mb_type 1..12. */
+const SHAPE_PF_TO_SUB: usize = memory.data<u8>([1, 2, 3, 4, 6, 8, 5, 7, 9, 10, 11, 12]);
+
+function writeInterB(
+	p: Picture,
+	mb: i32,
+	col: i32,
+	flags: i32,
+	own: i32,
+	coded0: bool,
+	coded1: bool
+): void {
+	const dir = <i32>load<u8>(p.directFlag + mb);
+	const pfBase = p.predFlag + (mb << 2);
+	if (own == P_8X8 && (dir & 0x10) != 0) {
+		writeBTypeCode(p, mb, flags, 0);
+		clearMvdBoth(col);
+		return;
+	}
+	let bType = 22;
+	if (own == P_16X16) {
+		bType = <i32>load<u8>(pfBase);
+	} else if (own == P_16X8) {
+		const pf0 = <i32>load<u8>(pfBase) - 1;
+		const pf1 = <i32>load<u8>(pfBase + 2) - 1;
+		bType = 4 + (<i32>load<u8>(PAIR_TO_IDX + pf0 * 3 + pf1) << 1);
+	} else if (own == P_8X16) {
+		const pf0 = <i32>load<u8>(pfBase) - 1;
+		const pf1 = <i32>load<u8>(pfBase + 1) - 1;
+		bType = 5 + (<i32>load<u8>(PAIR_TO_IDX + pf0 * 3 + pf1) << 1);
+	}
+	writeBTypeCode(p, mb, flags, bType);
+	writeMotionB(p, mb, col, flags, own, coded0, coded1, true);
+}
+
+function writeMotionB(
+	p: Picture,
+	mb: i32,
+	col: i32,
+	flags: i32,
+	own: i32,
+	coded0: bool,
+	coded1: bool,
+	emit: bool
+): void {
+	const dir = <i32>load<u8>(p.directFlag + mb);
+	if (own == P_8X8 && (dir & 0x10) != 0) {
+		clearMvdBoth(col);
+		return;
+	}
+	const refs0 = p.ref + (mb << 2);
+	const refs1 = p.ref1 + (mb << 2);
+	const pfBase = p.predFlag + (mb << 2);
+	if (own == P_16X16) {
+		const pf = <i32>load<u8>(pfBase);
+		if (emit && coded0 && (pf & PRED_L0) != 0) writeReferenceList(p, mb, flags, 0, 0);
+		if (emit && coded1 && (pf & PRED_L1) != 0) writeReferenceList(p, mb, flags, 0, 1);
+		if ((pf & PRED_L0) != 0) {
+			const pred = predictVectorList(p, mb, flags, 0, 4, load<i8>(refs0), 0, 0);
+			const vec = load<i32>(p.mv + (mb << 6));
+			const dx = <i32>(<i16>(vec - pred));
+			const dy = <i32>(<i16>((vec >> 16) - (pred >> 16)));
+			if (emit) {
+				const sums = mvdSums16x16List(col, flags, 0);
+				encodeMvd(CTX_MVD_X, sums & 0xffff, dx);
+				encodeMvd(CTX_MVD_Y, sums >> 16, dy);
+			}
+			setMvd16x16List(col, min(abs(dx), 127) | (min(abs(dy), 127) << 8), 0);
+		} else {
+			clearMvd(col);
+		}
+		if ((pf & PRED_L1) != 0) {
+			const pred = predictVectorList(p, mb, flags, 0, 4, load<i8>(refs1), 0, 1);
+			const vec = load<i32>(p.mv1 + (mb << 6));
+			const dx = <i32>(<i16>(vec - pred));
+			const dy = <i32>(<i16>((vec >> 16) - (pred >> 16)));
+			if (emit) {
+				const sums = mvdSums16x16List(col, flags, 1);
+				encodeMvd(CTX_MVD_X, sums & 0xffff, dx);
+				encodeMvd(CTX_MVD_Y, sums >> 16, dy);
+			}
+			setMvd16x16List(col, min(abs(dx), 127) | (min(abs(dy), 127) << 8), 1);
+		} else {
+			clearMvd1(col);
+		}
+		return;
+	}
+	memory.fill(curMvd, 0, 32);
+	memory.fill(curMvd1, 0, 32);
+	if (own == P_16X8) {
+		const pf0 = <i32>load<u8>(pfBase);
+		const pf1 = <i32>load<u8>(pfBase + 2);
+		if (emit && coded0) {
+			if ((pf0 & PRED_L0) != 0) writeReferenceList(p, mb, flags, 0, 0);
+			if ((pf1 & PRED_L0) != 0) writeReferenceList(p, mb, flags, 2, 0);
+		}
+		if (emit && coded1) {
+			if ((pf0 & PRED_L1) != 0) writeReferenceList(p, mb, flags, 0, 1);
+			if ((pf1 & PRED_L1) != 0) writeReferenceList(p, mb, flags, 2, 1);
+		}
+		if ((pf0 & PRED_L0) != 0) writeVectorList(p, mb, col, flags, 0, 4, 2, load<i8>(refs0), TOP, 0, emit);
+		if ((pf1 & PRED_L0) != 0) writeVectorList(p, mb, col, flags, 8, 4, 2, load<i8>(refs0, 2), LEFT, 0, emit);
+		if ((pf0 & PRED_L1) != 0) writeVectorList(p, mb, col, flags, 0, 4, 2, load<i8>(refs1), TOP, 1, emit);
+		if ((pf1 & PRED_L1) != 0) writeVectorList(p, mb, col, flags, 8, 4, 2, load<i8>(refs1, 2), LEFT, 1, emit);
+	} else if (own == P_8X16) {
+		const pf0 = <i32>load<u8>(pfBase);
+		const pf1 = <i32>load<u8>(pfBase + 1);
+		if (emit && coded0) {
+			if ((pf0 & PRED_L0) != 0) writeReferenceList(p, mb, flags, 0, 0);
+			if ((pf1 & PRED_L0) != 0) writeReferenceList(p, mb, flags, 1, 0);
+		}
+		if (emit && coded1) {
+			if ((pf0 & PRED_L1) != 0) writeReferenceList(p, mb, flags, 0, 1);
+			if ((pf1 & PRED_L1) != 0) writeReferenceList(p, mb, flags, 1, 1);
+		}
+		if ((pf0 & PRED_L0) != 0) writeVectorList(p, mb, col, flags, 0, 2, 4, load<i8>(refs0), LEFT, 0, emit);
+		if ((pf1 & PRED_L0) != 0) writeVectorList(p, mb, col, flags, 2, 2, 4, load<i8>(refs0, 1), TOP_RIGHT, 0, emit);
+		if ((pf0 & PRED_L1) != 0) writeVectorList(p, mb, col, flags, 0, 2, 4, load<i8>(refs1), LEFT, 1, emit);
+		if ((pf1 & PRED_L1) != 0) writeVectorList(p, mb, col, flags, 2, 2, 4, load<i8>(refs1, 1), TOP_RIGHT, 1, emit);
+	} else {
+		const subs = p.sub + (mb << 2);
+		if (emit) {
+			for (let b8 = 0; b8 < 4; b8++) {
+				if ((dir & (1 << b8)) != 0) {
+					writeBSubTypeCode(0);
+				} else {
+					const shape = <i32>load<u8>(subs + b8);
+					const pf = <i32>load<u8>(pfBase + b8);
+					writeBSubTypeCode(<i32>load<u8>(SHAPE_PF_TO_SUB + shape * 3 + pf - 1));
+				}
+			}
+			if (coded0) {
+				for (let b8 = 0; b8 < 4; b8++) {
+					if ((dir & (1 << b8)) == 0 && (load<u8>(pfBase + b8) & PRED_L0) != 0) {
+						writeReferenceList(p, mb, flags, b8, 0);
+					}
+				}
+			}
+			if (coded1) {
+				for (let b8 = 0; b8 < 4; b8++) {
+					if ((dir & (1 << b8)) == 0 && (load<u8>(pfBase + b8) & PRED_L1) != 0) {
+						writeReferenceList(p, mb, flags, b8, 1);
+					}
+				}
+			}
+		}
+		for (let b8 = 0; b8 < 4; b8++) {
+			if ((dir & (1 << b8)) != 0 || (load<u8>(pfBase + b8) & PRED_L0) == 0) continue;
+			const shape = <i32>load<u8>(subs + b8);
+			const ref0 = <i32>load<i8>(refs0 + b8);
+			const ras = (b8 & 1) * 2 + (b8 >> 1) * 8;
+			const w = shape == SUB_4X8 || shape == SUB_4X4 ? 1 : 2;
+			const h = shape == SUB_8X4 || shape == SUB_4X4 ? 1 : 2;
+			for (let y = 0; y < 2; y += h) {
+				for (let x = 0; x < 2; x += w) {
+					writeVectorList(p, mb, col, flags, ras + y * 4 + x, w, h, ref0, 0, 0, emit);
+				}
+			}
+		}
+		for (let b8 = 0; b8 < 4; b8++) {
+			if ((dir & (1 << b8)) != 0 || (load<u8>(pfBase + b8) & PRED_L1) == 0) continue;
+			const shape = <i32>load<u8>(subs + b8);
+			const ref1 = <i32>load<i8>(refs1 + b8);
+			const ras = (b8 & 1) * 2 + (b8 >> 1) * 8;
+			const w = shape == SUB_4X8 || shape == SUB_4X4 ? 1 : 2;
+			const h = shape == SUB_8X4 || shape == SUB_4X4 ? 1 : 2;
+			for (let y = 0; y < 2; y += h) {
+				for (let x = 0; x < 2; x += w) {
+					writeVectorList(p, mb, col, flags, ras + y * 4 + x, w, h, ref1, 0, 1, emit);
+				}
+			}
+		}
+	}
+	commitSubMvd(col);
+	commitSubMvd1(col);
 }
 
 /** sub_mb_type, ref_idx and mvd of an inter macroblock. Without `emit` only stores the mvds. */

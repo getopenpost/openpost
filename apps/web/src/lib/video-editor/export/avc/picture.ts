@@ -42,6 +42,11 @@ export const SUB_8X4 = 1;
 export const SUB_4X8 = 2;
 export const SUB_4X4 = 3;
 
+/** Values of `predFlag` per 8x8 block: bit 0 = L0, bit 1 = L1. */
+export const PRED_L0 = 1;
+export const PRED_L1 = 2;
+export const PRED_BI = 3;
+
 /**
  * Layout of one macroblock's coefficients in `coefs`, all in scan (parsing) order, unscaled.
  * An I_PCM macroblock stores its 384 samples (Y, Cb, Cr raster) from offset 0 instead.
@@ -69,7 +74,7 @@ export const BLK_TO_RAS = new Uint8Array([0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 
 const HEADER_BYTES = 128;
 const EMPTY_SHORTS = new Int16Array(0);
 /** Bytes per macroblock of everything but the levels. */
-const FIELD_BYTES = 2 * 32 + 4 + NZ_PER_MB + 16 + 4 + 4 + 8;
+const FIELD_BYTES = 2 * 32 + 2 * 32 + 4 + 4 + 4 + NZ_PER_MB + 16 + 4 + 4 + 8 + 1;
 /** Places in the picture's header. */
 const COEFS = 16;
 const COEF_CAPACITY = 17;
@@ -92,8 +97,16 @@ export class PictureSyntax {
 	readonly sub: Uint8Array;
 	/** Reference index per 8x8 (0..3 raster); -1 for intra. P_SKIP has 0. */
 	readonly ref: Int8Array;
+	/** L1 reference index per 8x8 (0..3 raster); -1 when L1 is unused or intra. */
+	readonly ref1: Int8Array;
 	/** Absolute vectors in quarter samples: (mb * 16 + ras) * 2 is x, + 1 is y. 0 for intra. */
 	readonly mv: Int16Array;
+	/** L1 absolute vectors in quarter samples: (mb * 16 + ras) * 2 is x, + 1 is y. */
+	readonly mv1: Int16Array;
+	/** Prediction direction per 8x8: 0 intra, 1 L0, 2 L1, 3 Bi. */
+	readonly predFlag: Uint8Array;
+	/** Direct mode bitmask per macroblock: bits 0..3 per 8x8 block, bit 4 for B_Skip/B_Direct_16x16. */
+	readonly directFlag: Uint8Array;
 	/** Resolved Intra4x4PredMode or Intra8x8PredMode (filled into its four entries) per `ras`. */
 	readonly intraMode: Uint8Array;
 	readonly intra16Mode: Uint8Array;
@@ -132,10 +145,13 @@ export class PictureSyntax {
 		// The fields with wider elements come first, which keeps them aligned.
 		const coefStart = take(n * 4);
 		const mv = take(n * 64);
+		const mv1 = take(n * 64);
 		const nonZero = take(n * NZ_PER_MB);
 		const intraMode = take(n * 16);
 		const sub = take(n * 4);
 		const ref = take(n * 4);
+		const ref1 = take(n * 4);
+		const predFlag = take(n * 4);
 		const kind = take(n);
 		const slice = take(n);
 		const intra16Mode = take(n);
@@ -143,19 +159,24 @@ export class PictureSyntax {
 		const transform8x8 = take(n);
 		const cbp = take(n);
 		const qp = take(n);
+		const directFlag = take(n);
 		const capacity = initialCoefSlots > 0 ? COEFS_PER_MB * Math.min(initialCoefSlots, n) : 0;
 		const coefs = capacity > 0 ? allocate(capacity * 2, false) : 0;
 		this.header = wordsAt(this.address, HEADER_BYTES / 4);
 		// prettier-ignore
 		this.header.set([
 			mbWidth, mbHeight, n, kind, slice, sub, ref, mv, intraMode, intra16Mode, intraChromaMode,
-			transform8x8, cbp, qp, nonZero, coefStart, coefs, capacity, 0
+			transform8x8, cbp, qp, nonZero, coefStart, coefs, capacity, 0, ref1, mv1, predFlag, directFlag
 		]);
 		this.kind = bytesAt(kind, n);
 		this.slice = bytesAt(slice, n);
 		this.sub = bytesAt(sub, n * 4);
 		this.ref = signedBytesAt(ref, n * 4);
+		this.ref1 = signedBytesAt(ref1, n * 4).fill(-1);
 		this.mv = shortsAt(mv, n * 32);
+		this.mv1 = shortsAt(mv1, n * 32);
+		this.predFlag = bytesAt(predFlag, n * 4);
+		this.directFlag = bytesAt(directFlag, n);
 		this.intraMode = bytesAt(intraMode, n * 16);
 		this.intra16Mode = bytesAt(intra16Mode, n);
 		this.intraChromaMode = bytesAt(intraChromaMode, n);

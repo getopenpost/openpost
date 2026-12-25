@@ -10,7 +10,7 @@
  */
 const PAGE = 1 << 16;
 /** The kernel's own data. `scripts/generate-avc-kernel.mjs` checks that it fits. */
-const STATIC_PAGES = 4;
+const STATIC_PAGES = 5;
 const STATIC_BYTES = STATIC_PAGES * PAGE;
 const MAX_PAGES = 1 << 16;
 const ALIGNMENT = 64;

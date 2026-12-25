@@ -28,15 +28,17 @@ import {
 	NZ_LUMA_DC,
 	NZ_PER_MB,
 	P_16X16,
+	P_8X8,
 	P_SKIP,
 	PictureSyntax,
+	SUB_8X8,
 	type Planes
 } from './picture.ts';
-import { reconstructSamples } from './reconstruct.ts';
+import { reconstructSamples, setSliceBipredContext } from './reconstruct.ts';
 import { ReferencePictures } from './reference-pictures.ts';
 import { PicturePlan, planChanges, type ParsedPicture } from './required-macroblocks.ts';
 import { hasActivePredWeights, parseSliceHeader, slicePpsId } from './slice-header.ts';
-import { parseSliceData, ReplayLog, SliceCheckpoints } from './slice-parser.ts';
+import { computeColZero, parseSliceData, ReplayLog, SliceCheckpoints } from './slice-parser.ts';
 import { writeSliceData } from './slice-writer.ts';
 import { StreamJoinError, type JoinState, type StreamJoiner } from './stream-joiner.ts';
 import type { PictureParameters, SequenceParameters, SliceHeader } from './stream-types.ts';
@@ -55,6 +57,8 @@ export interface SplicePicture {
 
 /** Longer groups are decoded whole, because planning backwards keeps every parsed picture. */
 const MAX_PLANNED = 64;
+/** Above this union cover share, full decode beats partial-plan retries on moving/large covers. */
+const MAX_PLANNED_COVER_SHARE = 0.35;
 /** Macroblocks around the expected changes that are decoded too: at first, at least and at most. */
 const FIRST_MARGIN = 4;
 const LEAST_MARGIN = 2;
@@ -63,6 +67,33 @@ const MOST_MARGIN = 14;
 function present<T>(value: T | null | undefined): T {
 	if (value === null || value === undefined) throw new Error('A picture is missing.');
 	return value;
+}
+
+/** True when the union of patches across the group covers at least `MAX_PLANNED_COVER_SHARE`. */
+function largeCoverUnion(
+	pictures: readonly SplicePicture[],
+	mbWidth: number,
+	mbHeight: number,
+	workspace: Workspace
+): boolean {
+	const mbCount = mbWidth * mbHeight;
+	if (mbCount === 0) return false;
+	const union = workspace.coverUnion;
+	const cover = workspace.redraw.cover;
+	union.fill(0);
+	let covered = 0;
+	const threshold = Math.ceil(mbCount * MAX_PLANNED_COVER_SHARE);
+	for (const { patches } of pictures) {
+		if (patches.length === 0) continue;
+		coverMacroblocks(patches, mbWidth, cover);
+		for (let mb = 0; mb < mbCount; mb++) {
+			if (cover[mb] !== 0 && union[mb] === 0) {
+				union[mb] = 1;
+				if (++covered >= threshold) return true;
+			}
+		}
+	}
+	return false;
 }
 
 /** Put the join back to where it was, and say why. */
@@ -79,6 +110,15 @@ interface SourceSlice {
 	header: SliceHeader;
 	/** List 0 as positions in the group. */
 	references: number[];
+	/** List 1 as positions in the group (B slices). */
+	referencesL1: number[];
+	/** POCs and long-term flags of L0 and L1 entries, for implicit biprediction weights. */
+	refPocsL0: number[];
+	refPocsL1: number[];
+	refLtL0: boolean[];
+	refLtL1: boolean[];
+	/** Group index of `RefPicList1[0]` when B slice uses a short-term colocated picture, else -1. */
+	colPicIndex: number;
 }
 
 /** What the group needs to know about a source picture before parsing its macroblocks. */
@@ -86,6 +126,7 @@ interface SourcePicture {
 	slices: SourceSlice[];
 	pps: PictureParameters;
 	sps: SequenceParameters;
+	poc: number;
 }
 
 /** A parsed source picture. The memory is used again for the next group. */
@@ -94,6 +135,7 @@ class ParsedSource implements ParsedPicture {
 	readonly replay: ReplayLog;
 	headers: SliceHeader[] = [];
 	references: number[][] = [];
+	referencesL1: number[][] = [];
 	rbsps: Uint8Array[] = [];
 	readonly checkpoints: SliceCheckpoints[] = [];
 	pps!: PictureParameters;
@@ -115,12 +157,14 @@ class ParsedSource implements ParsedPicture {
 		source: SourcePicture,
 		replayFrom: number,
 		keepLevels?: Uint8Array,
-		keptCount?: number
+		keptCount?: number,
+		srcColZero?: ReadonlyMap<number, Uint8Array>
 	): void {
 		const { picture, replay } = this;
 		this.pps = source.pps;
 		this.headers = source.slices.map((slice) => slice.header);
 		this.references = source.slices.map((slice) => slice.references);
+		this.referencesL1 = source.slices.map((slice) => slice.referencesL1);
 		this.rbsps = source.slices.map(({ nal }) => unescapeNal(nal));
 		this.hasAllLevels = keepLevels === undefined;
 		this.replayFrom = replayFrom;
@@ -146,13 +190,14 @@ class ParsedSource implements ParsedPicture {
 		} else {
 			replay.releaseEntries();
 		}
-		for (const [index, { header }] of source.slices.entries()) {
+		for (const [index, { header, colPicIndex }] of source.slices.entries()) {
 			const rbsp = this.rbsps[index]!;
 			const checkpoints = (this.checkpoints[index] ??= new SliceCheckpoints(
 				picture.mbWidth,
 				picture.mbHeight
 			));
 			checkpoints.reset();
+			const colZero = colPicIndex >= 0 ? srcColZero?.get(colPicIndex) : undefined;
 			const end = parseSliceData(
 				rbsp,
 				header,
@@ -162,7 +207,8 @@ class ParsedSource implements ParsedPicture {
 				index,
 				checkpoints,
 				activeReplay,
-				keepLevels
+				keepLevels,
+				colZero
 			);
 			if (end !== (source.slices[index + 1]?.header.firstMb ?? picture.mbCount))
 				throw new StreamJoinError('A picture is incomplete.');
@@ -268,7 +314,8 @@ export class GopSplicer {
 			return packets;
 		};
 		try {
-			while (pictures.length <= MAX_PLANNED && this.margin <= MOST_MARGIN) {
+			const skipPartial = largeCoverUnion(pictures, mbWidth, mbHeight, workspace);
+			while (!skipPartial && pictures.length <= MAX_PLANNED && this.margin <= MOST_MARGIN) {
 				const margin = this.margin;
 				workspace.redraw.margin = 0;
 				try {
@@ -341,6 +388,9 @@ class GroupSplice {
 	/** For a repeated reference picture, the position that took its place in the output. */
 	private readonly replaced = new Map<number, number>();
 	private readonly frames = new Map<number, Frame>();
+	private readonly srcColZero = new Map<number, Uint8Array>();
+	private readonly outColZero = new Map<number, Uint8Array>();
+	private hasB = false;
 	/** Whether the group has patches, so that samples matter. */
 	private readonly drawn: boolean;
 	private readonly planned: boolean;
@@ -389,9 +439,9 @@ class GroupSplice {
 				const count = this.pictures.length;
 				// Probe the first P picture to estimate motion direction before parsing the rest.
 				let probe = -1;
-				if (this.selectiveLevels && count > 1) {
+				if (this.selectiveLevels && !this.hasB && count > 1) {
 					for (let i = 1; i < count; i++) {
-						if (this.sources[i] !== null) {
+						if (this.sources[i] !== null && this.sources[i]!.slices[0]!.header.type === 0) {
 							probe = i;
 							break;
 						}
@@ -655,7 +705,7 @@ class GroupSplice {
 				parsed.replayFrom,
 				firstChgRow < mbHeight ? Math.max(0, firstChgRow - 2) * mbWidth : mbCount
 			);
-			parsed.parse(source, from, keep, keptCount);
+			parsed.parse(source, from, keep, keptCount, this.srcColZero);
 			if (this.pictures[index].grayscale) dropColour(parsed.picture);
 		}
 		if (this.selectiveLevels && this.coverX1 >= 0) reach.learned = true;
@@ -667,11 +717,16 @@ class GroupSplice {
 		const gray = pictures[0]?.grayscale ?? false;
 		const input = this.joiner.inputs[this.input];
 		let tracker: ReferencePictures<number> | null = null;
+		let pocMsb = 0;
+		let prevPocLsb = 0;
+		let poc2Count = 0;
 		for (const [index, { packet, grayscale }] of pictures.entries()) {
 			this.lastUse[index] = index;
 			if (grayscale !== gray) throw new StreamJoinError('Colour changes inside a group.');
 			if (packet === null) {
 				if (index === 0) throw new StreamJoinError('There is no picture to repeat.');
+				if (this.hasB)
+					throw new StreamJoinError('Repeated pictures cannot be edited with B slices.');
 				sources.push(null);
 				shown.push(shown[index - 1]);
 				this.lastUse[shown[index]] = index;
@@ -681,6 +736,7 @@ class GroupSplice {
 			let ppsId = -1;
 			let pps!: PictureParameters;
 			let sps!: SequenceParameters;
+			let poc = 0;
 			for (const nal of packetNals(packet, input.lengthSize)) {
 				const type = nalType(nal);
 				if (type >= 2 && type <= 4) throw new StreamJoinError('The stream uses data partitions.');
@@ -700,8 +756,18 @@ class GroupSplice {
 					tracker ??= new ReferencePictures<number>(sps);
 				}
 				const header = parseSliceHeader(start, sps, pps);
-				if (!header || header.type === 1)
-					throw new StreamJoinError('The stream has slices other than plain I and P.');
+				if (!header) throw new StreamJoinError('The stream has unsupported slice types.');
+				if (header.type === 1) {
+					if (!sps.direct8x8Inference)
+						throw new StreamJoinError('B slices require direct 8x8 inference.');
+					if (header.directSpatialMvPred === false)
+						throw new StreamJoinError('The stream uses temporal direct prediction.');
+					if (pps.weightedBipredIdc === 1)
+						throw new StreamJoinError('The stream uses explicit weighted biprediction.');
+					if (header.numRefIdx > 16 || (header.numRefIdxL1 ?? 1) > 16)
+						throw new StreamJoinError('B slice exceeds 16 active references.');
+					this.hasB = true;
+				}
 				if (hasActivePredWeights(header.predWeightTable))
 					throw new StreamJoinError('The stream uses weighted prediction.');
 				if (slices.length === 0) {
@@ -709,16 +775,62 @@ class GroupSplice {
 					if ((header.nalType === 5) !== (index === 0))
 						throw new StreamJoinError('A group must have its only IDR picture first.');
 					tracker!.start(header);
+					if (sps.pocType === 0) {
+						if (header.nalType === 5) {
+							pocMsb = 0;
+							prevPocLsb = header.pocLsb;
+							poc = header.pocLsb;
+						} else {
+							const maxPoc = 1 << sps.log2MaxPocLsb;
+							const diff = header.pocLsb - prevPocLsb;
+							if (diff <= -maxPoc / 2) pocMsb += maxPoc;
+							else if (diff > maxPoc / 2) pocMsb -= maxPoc;
+							poc = pocMsb + header.pocLsb;
+						}
+					} else if (sps.pocType === 2) {
+						poc = poc2Count * 2;
+						poc2Count++;
+					} else {
+						throw new StreamJoinError('The stream uses picture order type 1.');
+					}
 				}
-				const references = tracker!.list(header);
+				const [references, referencesL1] = tracker!.lists(header, poc);
 				for (const reference of references) this.lastUse[reference] = index;
-				slices.push({ nal, header, references });
+				for (const reference of referencesL1) this.lastUse[reference] = index;
+				const refPocsL0 = references.map((ref) => tracker!.find(ref)?.poc ?? 0);
+				const refPocsL1 = referencesL1.map((ref) => tracker!.find(ref)?.poc ?? 0);
+				const refLtL0 = references.map((ref) => (tracker!.find(ref)?.longTerm ?? -1) >= 0);
+				const refLtL1 = referencesL1.map((ref) => (tracker!.find(ref)?.longTerm ?? -1) >= 0);
+				const colPicIndex =
+					header.type === 1 && referencesL1.length > 0 && !refLtL1[0] ? referencesL1[0]! : -1;
+				slices.push({
+					nal,
+					header,
+					references,
+					referencesL1,
+					refPocsL0,
+					refPocsL1,
+					refLtL0,
+					refLtL1,
+					colPicIndex
+				});
 			}
 			if (slices.length === 0) throw new StreamJoinError('A packet has no picture.');
 			if (slices.length > 255) throw new StreamJoinError('A picture has too many slices.');
-			tracker!.finish(slices[0].header, index);
-			sources.push({ slices, pps, sps });
+			const firstHeader = slices[0]!.header;
+			if (firstHeader.nalRefIdc !== 0 && sps.pocType === 0) {
+				prevPocLsb = firstHeader.pocLsb;
+				if (firstHeader.marking?.some(([op]) => op === 5)) {
+					pocMsb = 0;
+					prevPocLsb = 0;
+				}
+			}
+			tracker!.finish(firstHeader, index, poc);
+			sources.push({ slices, pps, sps, poc });
 			shown.push(index);
+		}
+		if (this.hasB && sources.some((s) => s === null)) {
+			throw new StreamJoinError('Repeated pictures cannot be edited with B slices.');
 		}
 	}
 
@@ -729,7 +841,10 @@ class GroupSplice {
 		const { mbWidth, mbHeight } = this.joiner.sps;
 		const parsed = (this.workspace.parsed[slot] ??= new ParsedSource(mbWidth, mbHeight));
 		const scope = this.keepMapFor(index);
-		parsed.parse(source, this.replayFrom, scope?.keep, scope?.count);
+		parsed.parse(source, this.replayFrom, scope?.keep, scope?.count, this.srcColZero);
+		if (this.hasB && source.slices[0]!.header.nalRefIdc !== 0) {
+			this.srcColZero.set(index, computeColZero(parsed.picture));
+		}
 		if (this.pictures[index].grayscale) dropColour(parsed.picture);
 		return parsed;
 	}
@@ -757,7 +872,14 @@ class GroupSplice {
 				pps: source.pps,
 				references: source.references.map((list) =>
 					list.map((reference) => present(place.get(reference)))
-				)
+				),
+				...(this.hasB
+					? {
+							referencesL1: source.referencesL1.map((list) =>
+								list.map((reference) => present(place.get(reference)))
+							)
+						}
+					: {})
 			});
 			const plan = (this.workspace.plans[index] ??= new PicturePlan(mbCount));
 			coverMacroblocks(patches, mbWidth, plan.cover);
@@ -819,23 +941,50 @@ class GroupSplice {
 			const plan = this.planned ? this.workspace.plans[index] : null;
 			const { redraw } = this.workspace;
 			const frames = parsed.references.map((list) => list.map((at) => this.reference(at)));
+			const framesL1 = this.hasB
+				? parsed.referencesL1.map((list) => list.map((at) => this.reference(at)))
+				: undefined;
 			const lists = parsed.references.map((list) =>
 				list.map((at) => present(this.frames.get(at)).source)
 			);
+			const listsL1 = this.hasB
+				? parsed.referencesL1.map((list) => list.map((at) => present(this.frames.get(at)).source))
+				: undefined;
 			const { picture, headers, pps } = parsed;
+			setSliceBipredContext(
+				headers,
+				pps,
+				source.poc,
+				this.hasB ? source.slices.map((s) => s.refPocsL0) : undefined,
+				this.hasB ? source.slices.map((s) => s.refPocsL1) : undefined,
+				this.hasB ? source.slices.map((s) => s.refLtL0) : undefined,
+				this.hasB ? source.slices.map((s) => s.refLtL1) : undefined
+			);
 			const decoded = this.acquire();
-			reconstructSamples(picture, pps, lists, decoded, plan?.reconstruct);
+			reconstructSamples(picture, pps, lists, decoded, plan?.reconstruct, listsL1, headers);
 			const covered = coverMacroblocks(patches, this.mbWidth, redraw.cover);
-			const same = covered === 0 && frames.every((list) => list.every((other) => !other.changed));
+			const sameL0 = frames.every((list) => list.every((other) => !other.changed));
+			const sameL1 = !framesL1 || framesL1.every((list) => list.every((other) => !other.changed));
+			const same = covered === 0 && sameL0 && sameL1;
 			const output = same ? decoded : this.acquire(decoded);
 			if (!same) copyMacroblocks(decoded, output, plan?.drawn);
-			deblockPicture(picture, headers, pps, lists, decoded, plan?.area, plan?.filter);
+			deblockPicture(picture, headers, pps, lists, decoded, plan?.area, plan?.filter, listsL1);
 			const frame = this.acquireFrame(decoded, output, plan);
-			if (same) redraw.own.fill(0);
-			else this.redraw(frame, parsed, frames, patches);
+			if (same) {
+				redraw.own.fill(0);
+				if (this.hasB) this.settle(parsed, source);
+			} else {
+				this.redraw(frame, parsed, frames, patches, source, framesL1);
+			}
 			this.frames.set(index, frame);
+			if (this.hasB && source.slices[0]!.header.nalRefIdc !== 0) {
+				this.outColZero.set(
+					index,
+					same ? this.srcColZero.get(index)! : computeColZero(parsed.picture)
+				);
+			}
 		} else this.workspace.redraw.own.fill(0);
-		if (grayscale && this.firstChanged.length === 0) this.settle(parsed);
+		if (grayscale && this.firstChanged.length === 0) this.settle(parsed, source);
 		const written = this.write(source, parsed, grayscale);
 		parsed.releaseTransient();
 		return written;
@@ -885,6 +1034,7 @@ class GroupSplice {
 			if (covered === 0 && !before.changed) this.frames.set(index, before);
 			else {
 				resetRepeated(repeated, header.qp);
+				setSliceBipredContext([header], pps);
 				const { source, plan } = present(this.frames.get(at));
 				const output = this.acquire(source);
 				copyMacroblocks(source, output, plan?.drawn);
@@ -924,56 +1074,94 @@ class GroupSplice {
 		frame: Frame,
 		parsed: ParsedPicture,
 		frames: ReadonlyArray<readonly Frame[]>,
-		patches: readonly PicturePatch[]
+		patches: readonly PicturePatch[],
+		source?: SourcePicture,
+		framesL1?: ReadonlyArray<readonly Frame[]>
 	): void {
 		const { redraw, patches: placed } = this.workspace;
 		const { picture, headers, pps } = parsed;
 		const newest = parsed.references.map((list) => list.indexOf(Math.max(...list)));
 		placed.set(patches);
 		setGrowth(picture);
-		redraw.draw(picture, pps, frame, frames, newest, placed);
+		redraw.draw(picture, pps, frame, frames, newest, placed, framesL1);
 		this.repaired += redraw.repaired;
-		this.settle(parsed);
+		this.settle(parsed, source);
 		const area = redraw.startFilter(picture, frame);
 		const outputs = frames.map((list) => list.map((other) => other.output));
+		const outputsL1 = framesL1?.map((list) => list.map((other) => other.output));
 		if (area.width > 0)
-			deblockPicture(picture, headers, pps, outputs, frame.output, area, redraw.filter);
+			deblockPicture(picture, headers, pps, outputs, frame.output, area, redraw.filter, outputsL1);
 		redraw.endFilter(picture, frame);
 	}
 
 	/**
 	 * Make syntax that depends on neighbours hold again after some were encoded again: vectors that
-	 * skipped macroblocks infer, and QPs of macroblocks that code none. The latter matter to the
-	 * filter. Leaves the first macroblock that changed in `firstChanged`, or the slice's end.
+	 * skipped/direct macroblocks infer, and QPs of macroblocks that code none. Leaves the first
+	 * macroblock that changed in `firstChanged`, or the slice's end.
 	 */
-	private settle({ picture, headers }: ParsedPicture): void {
-		this.firstChanged = headers.map((header, slice) =>
-			this.settleSlice(
+	private settle({ picture, headers }: ParsedPicture, source?: SourcePicture): void {
+		this.firstChanged = headers.map((header, slice) => {
+			const colPicIndex = source?.slices[slice]?.colPicIndex ?? -1;
+			const srcCz = colPicIndex >= 0 ? this.srcColZero.get(colPicIndex) : undefined;
+			const outCz = colPicIndex >= 0 ? this.outColZero.get(colPicIndex) : undefined;
+			return this.settleSlice(
 				picture,
 				header.firstMb,
 				headers[slice + 1]?.firstMb ?? this.mbCount,
-				header.qp
-			)
-		);
+				header.qp,
+				header.type === 1,
+				srcCz,
+				outCz
+			);
+		});
 	}
 
-	private settleSlice(picture: PictureSyntax, first: number, end: number, sliceQp: number): number {
+	private settleSlice(
+		picture: PictureSyntax,
+		first: number,
+		end: number,
+		sliceQp: number,
+		bSlice = false,
+		srcColZero?: Uint8Array,
+		outColZero?: Uint8Array
+	): number {
 		const { mbWidth } = this;
 		const { own } = this.workspace.redraw;
 		const { changed: modified } = this.workspace;
-		const { kind, cbp, qp, mv } = picture;
+		const { kind, cbp, qp, mv, directFlag } = picture;
 		modified.set(own.subarray(first, end), first);
 		let changed = end;
 		let previous = sliceQp;
 		for (let mb = first; mb < end; mb++) {
 			if (own[mb] !== 0 && changed === end) changed = mb;
-			const type = kind[mb];
-			if (type === I_PCM) {
+			const type = kind[mb]!;
+			// In B slices, direct macroblocks infer MVs from neighbours and colPic's colZeroFlag.
+			// Convert affected direct MBs to explicit non-direct syntax keeping their exact vectors.
+			if (bSlice && own[mb] === 0 && directFlag[mb]! !== 0) {
+				const above = mb - mbWidth;
+				const col = mb % mbWidth;
+				const neighChanged =
+					(col > 0 && mb > first && modified[mb - 1] !== 0) ||
+					(above >= first && modified[above] !== 0) ||
+					(col + 1 < mbWidth && above + 1 >= first && modified[above + 1] !== 0) ||
+					(col > 0 && above - 1 >= first && modified[above - 1] !== 0);
+				const czChanged =
+					srcColZero !== undefined &&
+					outColZero !== undefined &&
+					srcColZero[mb]! !== outColZero[mb]!;
+				if (neighChanged || czChanged) {
+					deDirectMacroblock(picture, mb);
+					modified[mb] = 1;
+					if (changed === end) changed = mb;
+				}
+			}
+			const curType = kind[mb]!;
+			if (curType === I_PCM) {
 				qp[mb] = previous;
 				continue;
 			}
-			if (cbp[mb] !== 0 || type === I_16X16) {
-				previous = qp[mb];
+			if (cbp[mb] !== 0 || curType === I_16X16) {
+				previous = qp[mb]!;
 				continue;
 			}
 			if (own[mb] !== 0) {
@@ -981,13 +1169,14 @@ class GroupSplice {
 				continue;
 			}
 			if (qp[mb] !== previous) {
-				previous = qp[mb];
+				previous = qp[mb]!;
+				if (bSlice && curType === P_SKIP) deDirectMacroblock(picture, mb);
 				carryQp(picture, mb);
 				modified[mb] = 1;
 				if (changed === end) changed = mb;
 				continue;
 			}
-			if (type !== P_SKIP || changed === end) continue;
+			if (bSlice || curType !== P_SKIP || changed === end) continue;
 			const above = mb - mbWidth;
 			if (
 				own[mb - 1] === 0 &&
@@ -1040,6 +1229,45 @@ class GroupSplice {
 			writer.endSlice();
 		}
 		return writer.finish();
+	}
+}
+
+/** Convert a direct B-slice macroblock (B_Skip, B_Direct_16x16, or B_Direct_8x8) to explicit syntax. */
+function deDirectMacroblock(picture: PictureSyntax, mb: number): void {
+	const dir = picture.directFlag[mb]!;
+	picture.directFlag[mb] = 0;
+	if ((dir & 0x10) === 0) return; // B_8x8 already has sub[b8] = SUB_8X8 and predFlag/ref/mv populated.
+	const b = mb * 4;
+	const pf0 = picture.predFlag[b]!;
+	const r0 = picture.ref[b]!;
+	const r1 = picture.ref1[b]!;
+	const m0 = mb * 32;
+	const v0x = picture.mv[m0]!;
+	const v0y = picture.mv[m0 + 1]!;
+	const v1x = picture.mv1[m0]!;
+	const v1y = picture.mv1[m0 + 1]!;
+	let uniform = true;
+	for (let i = 1; i < 4; i++) {
+		const ras = (i & 1) * 2 + (i >> 1) * 8;
+		const m = m0 + ras * 2;
+		if (
+			picture.predFlag[b + i] !== pf0 ||
+			picture.ref[b + i] !== r0 ||
+			picture.ref1[b + i] !== r1 ||
+			picture.mv[m] !== v0x ||
+			picture.mv[m + 1] !== v0y ||
+			picture.mv1[m] !== v1x ||
+			picture.mv1[m + 1] !== v1y
+		) {
+			uniform = false;
+			break;
+		}
+	}
+	if (uniform) {
+		picture.kind[mb] = P_16X16;
+	} else {
+		picture.kind[mb] = P_8X8;
+		picture.sub.fill(SUB_8X8, b, b + 4);
 	}
 }
 

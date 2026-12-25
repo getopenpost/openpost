@@ -83,10 +83,78 @@ for (let index = 0; index < 256; index++) {
 		(at(x - 1, y - 1) ? AVAILABLE_TOP_LEFT : 0);
 }
 
-/** Write one slice's reference list for the kernel. */
+/** Write one slice's L0 reference list for the kernel. */
 function setReferences(slice: number, refs: readonly Planes[]): void {
 	const { references } = kernelTables();
 	for (let i = 0; i < refs.length; i++) references[slice * 32 + i] = planesAddress(refs[i]);
+}
+
+/** Write one slice's L1 reference list for the kernel. */
+function setReferencesL1(slice: number, refs: readonly Planes[]): void {
+	const { referencesL1 } = kernelTables();
+	for (let i = 0; i < refs.length; i++) referencesL1[slice * 32 + i] = planesAddress(refs[i]);
+}
+
+/** H.264 8.4.2.3.2 implicit bipred L0 weight `w0` (`w1 = 64 - w0`), or 32 for equal average. */
+export function implicitBipredWeight0(
+	curPoc: number,
+	pocL0: number,
+	pocL1: number,
+	longTerm0: boolean,
+	longTerm1: boolean
+): number {
+	if (longTerm0 || longTerm1) return 32;
+	const td = Math.max(-128, Math.min(127, pocL1 - pocL0));
+	if (td === 0) return 32;
+	const tb = Math.max(-128, Math.min(127, curPoc - pocL0));
+	const tx = Math.trunc((16384 + Math.abs(Math.trunc(td / 2))) / td);
+	const distScale = Math.max(-1024, Math.min(1023, (tb * tx + 32) >> 6));
+	const w1 = distScale >> 2;
+	if (w1 < -64 || w1 > 128) return 32;
+	return 64 - w1;
+}
+
+/** Configure slice types and implicit biprediction weights on kernel tables before reconstruction. */
+export function setSliceBipredContext(
+	headers: readonly SliceHeader[],
+	pps: PictureParameters,
+	curPoc = 0,
+	refPocsL0?: ReadonlyArray<readonly number[]>,
+	refPocsL1?: ReadonlyArray<readonly number[]>,
+	refLongTermL0?: ReadonlyArray<readonly boolean[]>,
+	refLongTermL1?: ReadonlyArray<readonly boolean[]>
+): void {
+	const { sliceTypes, bipredWeights } = kernelTables();
+	for (let slice = 0; slice < headers.length; slice++) {
+		const header = headers[slice]!;
+		sliceTypes[slice] = header.type;
+		if (header.type !== 1) continue;
+		const base = slice * 256;
+		const implicit =
+			pps.weightedBipredIdc === 2 && refPocsL0 !== undefined && refPocsL1 !== undefined;
+		if (!implicit) {
+			bipredWeights.fill(32, base, base + 256);
+			continue;
+		}
+		const p0 = refPocsL0[slice] ?? [];
+		const p1 = refPocsL1[slice] ?? [];
+		const lt0 = refLongTermL0?.[slice];
+		const lt1 = refLongTermL1?.[slice];
+		bipredWeights.fill(32, base, base + 256);
+		const n0 = Math.min(16, p0.length);
+		const n1 = Math.min(16, p1.length);
+		for (let r0 = 0; r0 < n0; r0++) {
+			for (let r1 = 0; r1 < n1; r1++) {
+				bipredWeights[base + r0 * 16 + r1] = implicitBipredWeight0(
+					curPoc,
+					p0[r0]!,
+					p1[r1]!,
+					lt0?.[r0] ?? false,
+					lt1?.[r1] ?? false
+				);
+			}
+		}
+	}
 }
 
 /** Motion compensate a P macroblock (luma and chroma) to luma position (outX, outY) of `out`. */
@@ -98,6 +166,7 @@ export function predictInterMacroblock(
 	outX: number,
 	outY: number
 ): void {
+	kernelTables().sliceTypes[picture.slice[mb]!] = 0;
 	setReferences(0, refs);
 	kernel().predictInterMacroblock(
 		picture.address,
@@ -156,24 +225,37 @@ export function reconstructMacroblock(
 	out: Planes
 ): void {
 	setParameters(pps);
+	kernelTables().sliceTypes[picture.slice[mb]!] = 0;
 	setReferences(0, refs);
 	kernel().reconstructMacroblock(picture.address, mb, kernelTables().lists, planesAddress(out));
 }
 
 /**
- * Write a picture's samples before deblocking. `lists` holds the reference pictures of each slice.
- * With `only`, the other macroblocks of `out` keep whatever was there.
+ * Write a picture's samples before deblocking. `lists` holds the L0 reference pictures of each slice,
+ * optional `listsL1` holds L1 references for B slices. With `only`, other macroblocks stay as they are.
  */
 export function reconstructSamples(
 	picture: PictureSyntax,
 	pps: PictureParameters,
 	lists: ReadonlyArray<readonly Planes[]>,
 	out: Planes,
-	only?: Uint8Array
+	only?: Uint8Array,
+	listsL1?: ReadonlyArray<readonly Planes[]>,
+	headers?: readonly SliceHeader[]
 ): void {
 	setParameters(pps);
-	kernelTables().references[0] = 0;
-	for (let slice = 0; slice < lists.length; slice++) setReferences(slice, lists[slice]);
+	const tables = kernelTables();
+	tables.references[0] = 0;
+	if (!headers) tables.sliceTypes.fill(0, 0, Math.max(1, lists.length));
+	else {
+		for (let slice = 0; slice < headers.length; slice++) {
+			tables.sliceTypes[slice] = headers[slice]!.type;
+		}
+	}
+	for (let slice = 0; slice < lists.length; slice++) setReferences(slice, lists[slice]!);
+	if (listsL1) {
+		for (let slice = 0; slice < listsL1.length; slice++) setReferencesL1(slice, listsL1[slice]!);
+	}
 	let mask = 0;
 	if (only) {
 		if (isShared(only)) mask = only.byteOffset;
@@ -192,8 +274,9 @@ export function reconstructPicture(
 	pps: PictureParameters,
 	lists: ReadonlyArray<readonly Planes[]>,
 	out: Planes,
-	work?: PictureWork
+	work?: PictureWork,
+	listsL1?: ReadonlyArray<readonly Planes[]>
 ): void {
-	reconstructSamples(picture, pps, lists, out, work?.reconstruct);
-	deblockPicture(picture, headers, pps, lists, out, undefined, work?.filter);
+	reconstructSamples(picture, pps, lists, out, work?.reconstruct, listsL1, headers);
+	deblockPicture(picture, headers, pps, lists, out, undefined, work?.filter, listsL1);
 }

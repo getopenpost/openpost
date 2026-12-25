@@ -1,3 +1,4 @@
+import { imageFieldMediaIds } from '../sequences/image-fields';
 import { reusableBlockHold } from '../sequences/reusable-block';
 import { trackRangeIsOpen } from '../timeline/track-occupancy';
 import { effectiveMediaTracks } from '../timeline/utils/track-groups';
@@ -69,15 +70,16 @@ export async function captureLibrarySelection(
 		...timeline.items,
 		...(timeline.compositions ?? []).flatMap((entry) => entry.items)
 	];
-	const mediaIds = new Set(
-		allItems.flatMap((item) =>
+	const mediaIds = new Set([
+		...imageFieldMediaIds(timeline),
+		...allItems.flatMap((item) =>
 			[
 				item.mediaId,
 				item.fontAssetId,
 				...(item.textSpans ?? []).map((span) => span.fontAssetId)
 			].filter((id): id is string => Boolean(id))
 		)
-	);
+	]);
 	project.fontAssets = project.fontAssets?.filter((font) => mediaIds.has(font.id));
 	const media: Extract<LibraryRecipe, { kind: 'selection' }>['media'] = [];
 	for (const id of mediaIds) {

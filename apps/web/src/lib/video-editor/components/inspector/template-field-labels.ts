@@ -32,6 +32,8 @@ export function templateFieldPropertyLabel(
 			return m.video_editor_template_field_fill_color();
 		case 'shape.strokeColor':
 			return m.video_editor_text_stroke_color();
+		case 'image.mediaId':
+			return m.common_image();
 	}
 }
 

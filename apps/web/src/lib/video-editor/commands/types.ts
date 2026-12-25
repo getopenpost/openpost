@@ -115,6 +115,8 @@ export interface EditorCommand<
 	 * Surface and schema-less (keyboard gesture) commands are never exposed.
 	 */
 	agent?: boolean;
+	/** Replacement command id reported if an agent calls this hidden command. */
+	agentReplacement?: string;
 	/** One or two plain sentences for agents (under 300 characters): what it does, units, defaults and alternatives. */
 	description?: string;
 	/** Extra search words people use that do not appear in the id, label or description. */

@@ -92,14 +92,19 @@ const setEnabledCommand = defineEditorCommand({
 	label: m.video_editor_inspector_enable,
 	scope: 'timeline',
 	description:
-		'Enable or disable exact itemIds without expanding linked companions (disabled clips keep their slot but are hidden and muted). Later clips do not move; use clip.toggleDisabled to include linked companions.',
-	keywords: ['mute', 'hide', 'disable', 'bypass', 'skip', 'deactivate'],
+		'Enable or disable itemIds and their linked companions (set includeLinked false to skip linked clips). Disabled clips keep their timeline slot without playing or exporting; later clips do not move.',
+	keywords: ['mute', 'hide', 'disable', 'bypass', 'skip', 'deactivate', 'toggle', 'turn off'],
 	args: z.object({
-		itemIds: itemIds.describe('Exact clip ids to enable or disable'),
-		enabled: z.boolean().describe('true to enable, false to disable')
+		itemIds: itemIds.describe('Clip ids to enable or disable'),
+		enabled: z.boolean().describe('true to enable, false to disable'),
+		includeLinked: z
+			.boolean()
+			.optional()
+			.describe('Also enable or disable linked companions; default true')
 	}),
 	enabled: (_ctx, args) => needsSelection(args.itemIds),
-	run: (_ctx, args) => attributesResult(setItemsEnabled(targets(args.itemIds), args.enabled))
+	run: (_ctx, args) =>
+		attributesResult(setItemsEnabled(targets(args.itemIds), args.enabled, args.includeLinked))
 });
 
 /** Enhance voice on the audio of the given clips (pass the audio targets the inspector shows). */
@@ -109,7 +114,17 @@ const enhanceVoiceCommand = defineEditorCommand({
 	scope: 'timeline',
 	description:
 		'Turn Enhance voice on or off for audio or video itemIds with optional strength (0 to 1, default current or 0.6). Pass linked audio clip ids when audio is separate; later clips do not move.',
-	keywords: ['speech', 'vocal', 'clarity', 'clean voice', 'podcast', 'dialogue', 'sound'],
+	keywords: [
+		'speech',
+		'vocal',
+		'clarity',
+		'clean voice',
+		'enhance voice',
+		'podcast',
+		'dialogue',
+		'sound',
+		'audio'
+	],
 	args: z.object({
 		itemIds: itemIds.describe('Audio or video clip ids to enhance'),
 		enabled: z.boolean(),

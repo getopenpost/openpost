@@ -113,6 +113,8 @@ const extractInOutCommand = defineEditorCommand({
 
 const toggleDisabledCommand = defineEditorCommand({
 	id: 'clip.toggleDisabled',
+	agent: false,
+	agentReplacement: 'clip.setEnabled',
 	label: labels.TOGGLE_CLIP_ENABLED,
 	scope: 'timeline',
 	description:

@@ -29,6 +29,7 @@ import {
 	type CaptionStylePresetId
 } from '../typography/caption-style-presets';
 import { buildCuesFromWords } from './cues';
+import { keepPiecesSelected } from './keep-pieces-selected';
 import { formatSrt, formatVtt, type CaptionFileFormat } from './srt';
 import { recordingAnalysisItemIds } from './recording-review';
 import {
@@ -74,7 +75,6 @@ function isMediaClip(item: TimelineItem): boolean {
 	return (item.type === 'video' || item.type === 'audio') && Boolean(item.mediaId);
 }
 
-/**
 /** Clips whose own sound plays. A camera shot or a detached video is only a picture. */
 function isHeardClip(item: TimelineItem): boolean {
 	return isMediaClip(item) && !(item.type === 'video' && item.audioDetached);
@@ -98,6 +98,7 @@ function heardClipIds(clip: TimelineItem, items: readonly TimelineItem[]): strin
 		.map((item) => item.id);
 }
 
+/**
  * Media clips a scope covers. "This clip" is the selected clips (a selected caption layer
  * stands for its clip, a silent picture for its sound); "Whole timeline" is every clip that is
  * heard, so a talk filmed by several cameras has its words once.
@@ -449,7 +450,9 @@ export function applySpeechCleanup(
 	const ranges: Record<string, SourceRange[]> = {};
 	for (const cut of cuts)
 		(ranges[cut.sourceItemId] ??= []).push({ start: cut.start, end: cut.end });
-	const result = execute('CLEAN_UP_SPEECH', () => removeTranscriptItemRanges(ranges));
+	const result = keepPiecesSelected(() =>
+		execute('CLEAN_UP_SPEECH', () => removeTranscriptItemRanges(ranges))
+	);
 	return result.removedItemCount > 0
 		? { removedSeconds, removedCount: result.removedRangeCount }
 		: { removedSeconds: 0, removedCount: 0 };

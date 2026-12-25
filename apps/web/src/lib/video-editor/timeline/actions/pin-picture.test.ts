@@ -106,6 +106,14 @@ it('stays small and in its corner in a vertical copy of the main sequence', () =
 		}
 	]);
 	pinPictures({ itemIds: ['logo'], corner: 'bottom-right' });
+	const margins = (frame: { width: number; height: number }, box: TimelineItem['transform']) => [
+		frame.width / 2 - (box!.x! + box!.width! / 2),
+		frame.height / 2 - (box!.y! + box!.height! / 2)
+	];
+	const wide = margins(
+		{ width: 1920, height: 1080 },
+		timelineStore.itemById.get('logo')!.transform
+	);
 	const copy = duplicateSequence(null, 'Vertical')!;
 	expect(switchSequence(copy)).toBe(true);
 	expect(updateSequenceCanvas(copy, { width: 1080, height: 1920 })).toBe(true);
@@ -115,9 +123,7 @@ it('stays small and in its corner in a vertical copy of the main sequence', () =
 	expect(find('talk').transform!.height).toBe(1920);
 	const pinned = find('logo').transform!;
 	expect(pinned.width!).toBeLessThan(270);
-	expect(pinned.x! + pinned.width! / 2).toBeLessThan(540);
-	expect(pinned.x!).toBeGreaterThan(270);
-	expect(pinned.y! + pinned.height! / 2).toBeLessThan(960);
+	expect(margins({ width: 1080, height: 1920 }, pinned)).toEqual(wide);
 
 	switchSequence(null);
 	expect(timelineStore.itemById.get('video')?.transform).toBeUndefined();

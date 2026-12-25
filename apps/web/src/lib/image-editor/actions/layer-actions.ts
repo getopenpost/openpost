@@ -31,6 +31,16 @@ export const layerActions = [
 		id: 'layer.set',
 		description:
 			'Rename, show or hide, lock or unlock layers, or set their opacity from 0 to 1. Works on locked layers except for opacity.',
+		keywords: [
+			'rename layer',
+			'hide',
+			'show',
+			'visibility',
+			'lock',
+			'unlock',
+			'opacity',
+			'transparency'
+		],
 		args: z.strictObject({
 			layer_ids: layerIDsArg,
 			name: z.string().trim().min(1).max(120).optional(),
@@ -61,6 +71,17 @@ export const layerActions = [
 		id: 'layer.transform',
 		description:
 			'Move, resize, rotate or mirror layers. x and y are the top left corner; move_x and move_y are relative. at places a layer inside the page margins. Giving only width or height to a picture keeps its proportions. A group moves and scales its content.',
+		keywords: [
+			'make it bigger',
+			'make it smaller',
+			'scale',
+			'resize',
+			'move',
+			'rotate',
+			'flip',
+			'mirror',
+			'reposition'
+		],
 		args: z.strictObject({
 			layer_ids: layerIDsArg,
 			x: lengthArg.optional(),
@@ -126,6 +147,7 @@ export const layerActions = [
 		id: 'layer.duplicate',
 		description:
 			'Copy layers, slightly offset on the same page, or to the same place on other pages with to_pages. Returns the ids of the copies.',
+		keywords: ['copy layer', 'clone'],
 		args: z.strictObject({ layer_ids: layerIDsArg, to_pages: pageIDsArg.optional() }),
 		run(context, { layer_ids, to_pages }) {
 			const targets = layer_ids.map((id) => findLayer(context, id));
@@ -157,6 +179,7 @@ export const layerActions = [
 	imageAction({
 		id: 'layer.delete',
 		description: 'Delete layers. A group goes with everything in it.',
+		keywords: ['remove layer', 'erase layer'],
 		args: z.strictObject({ layer_ids: layerIDsArg }),
 		run(context, { layer_ids }) {
 			const targets = editableLayers(context, layer_ids);
@@ -168,6 +191,7 @@ export const layerActions = [
 	imageAction({
 		id: 'layer.group',
 		description: 'Group two or more layers of one page. Returns the id of the group.',
+		keywords: ['combine layers', 'bundle'],
 		args: z.strictObject({
 			layer_ids: layerIDsArg.min(2),
 			name: z.string().trim().min(1).max(120).optional()
@@ -194,6 +218,7 @@ export const layerActions = [
 	imageAction({
 		id: 'layer.ungroup',
 		description: 'Take groups apart and keep their layers. Returns the ids of the layers.',
+		keywords: ['separate layers', 'unbundle'],
 		args: z.strictObject({ layer_ids: layerIDsArg }),
 		run(context, { layer_ids }) {
 			const targets = editableLayers(context, layer_ids);
@@ -211,6 +236,7 @@ export const layerActions = [
 	imageAction({
 		id: 'layer.move_to_group',
 		description: 'Move a layer into a group on its page, or out of its group with group_id null.',
+		keywords: ['nest layer', 'reparent'],
 		args: z.strictObject({ layer_id: layerIDArg, group_id: layerIDArg.nullable() }),
 		run(context, { layer_id, group_id }) {
 			const [target] = editableLayers(context, [layer_id]);
@@ -228,6 +254,14 @@ export const layerActions = [
 		id: 'layer.order',
 		description:
 			'Change what is in front. to: front, forward, backward or back, or above or below another layer with target_id.',
+		keywords: [
+			'bring to front',
+			'send to back',
+			'z-index',
+			'stacking',
+			'move behind',
+			'move above'
+		],
 		args: z.strictObject({
 			layer_ids: layerIDsArg,
 			to: z.enum(['front', 'forward', 'backward', 'back', 'above', 'below']),
@@ -257,6 +291,7 @@ export const layerActions = [
 		id: 'layer.align',
 		description:
 			'Line up layers of one page: left, center_x, right, top, center_y or bottom. One layer aligns to the page; several align to each other unless to is "page" or "margins".',
+		keywords: ['center', 'centre', 'line up', 'snap', 'left', 'right', 'top', 'bottom'],
 		args: z.strictObject({
 			layer_ids: layerIDsArg,
 			alignment: z.enum(['left', 'center_x', 'right', 'top', 'center_y', 'bottom']),
@@ -302,6 +337,7 @@ export const layerActions = [
 	imageAction({
 		id: 'layer.distribute',
 		description: 'Space three or more layers of one page evenly between the first and the last.',
+		keywords: ['space evenly', 'even spacing', 'tidy up'],
 		args: z.strictObject({
 			layer_ids: layerIDsArg.min(3),
 			axis: z.enum(['horizontal', 'vertical'])
@@ -318,6 +354,7 @@ export const layerActions = [
 		id: 'layer.effects',
 		description:
 			'Blend mode, shadows and border of layers. preset applies a saved effect by name or id first. null removes one effect, reset removes all.',
+		keywords: ['drop shadow', 'shadow', 'border', 'stroke', 'outline', 'blend mode', 'glow'],
 		args: z.strictObject({
 			layer_ids: layerIDsArg,
 			preset: z.string().min(1).optional(),
@@ -349,6 +386,7 @@ export const layerActions = [
 		id: 'layer.mask',
 		description:
 			'Cut layers to a shape, round their corners, or remove the mask with shape null. inset shrinks the shape, in pixels.',
+		keywords: ['clip', 'crop to circle', 'rounded corners', 'cut out', 'shape mask', 'frame'],
 		args: z.strictObject({
 			layer_ids: layerIDsArg,
 			shape: z.enum(['rectangle', 'rounded_rectangle', 'circle', 'ellipse', 'diamond']).nullable(),

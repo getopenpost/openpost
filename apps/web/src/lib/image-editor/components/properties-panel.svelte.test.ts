@@ -58,3 +58,26 @@ it('makes a picked stroke color visible and removes the stroke in one step', asy
 	await userEvent.click(screen.getByRole('button', { name: 'No stroke' }));
 	expect(text().stroke_width).toBe(0);
 });
+
+it('resets LayerEffectsPanel state when switching to another selected layer', async () => {
+	const { editor } = editorWithText();
+	editor.addShape('rectangle');
+	const firstID = editor.activePage!.layers[0].id;
+	const secondID = editor.activePage!.layers[1].id;
+	editor.selectedLayerIDs = [firstID];
+
+	const screen = await render(Fixture, { editor });
+	const effectsTrigger = screen.getByRole('button', { name: /Effects/i });
+	await userEvent.click(effectsTrigger);
+	await expect.poll(() => effectsTrigger.element().getAttribute('aria-expanded')).toBe('true');
+
+	editor.selectedLayerIDs = [secondID];
+	await expect
+		.poll(() =>
+			screen
+				.getByRole('button', { name: /Effects/i })
+				.element()
+				.getAttribute('aria-expanded')
+		)
+		.toBe('false');
+});

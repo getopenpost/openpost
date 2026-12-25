@@ -38,6 +38,7 @@ export const masterVolumeCommand = defineEditorCommand({
 	scope: 'timeline',
 	description:
 		'Set the master output bus volume in decibels (-60 to 12 dB, 0 is unity). Optional muted switches master mute. One undo step.',
+	keywords: ['master', 'volume', 'gain', 'loudness', 'mute', 'mixer', 'output'],
 	args: z.strictObject({
 		volumeDb: z.number().finite().min(MIXER_MIN_DB).max(MIXER_MAX_DB),
 		muted: z.boolean().optional()
@@ -66,6 +67,7 @@ export const trackVolumeCommand = defineEditorCommand({
 	scope: 'timeline',
 	description:
 		'Set one audio or video track fader in decibels (-60 to 12 dB, 0 is unity). Rejects locked tracks. One undo step.',
+	keywords: ['track', 'fader', 'volume', 'gain', 'level', 'mixer', 'music', 'voice'],
 	args: z.strictObject({
 		trackId: z.string().min(1),
 		volumeDb: z.number().finite().min(MIXER_MIN_DB).max(MIXER_MAX_DB)
@@ -100,7 +102,17 @@ export const checkMixCommand = defineEditorCommand({
 	label: m.video_editor_mixer_check_mix,
 	scope: 'timeline',
 	description:
-		'Measure the finished audio mix of the active sequence or a frame range without changing the project. Reports integrated loudness (LUFS), true peak (dBTP), clipping, sudden loudness jumps, silent channels, and speech against music level where both play. Choose target social (-14 LUFS, default) or broadcast (-23 LUFS), or pass targetLufs, speechItemIds and musicItemIds, then apply the returned commands in video_edit to reach the target.',
+		'Measure the rendered sequence mix (LUFS, true peak, clipping, jumps, silent channels, speech vs music) against social (-14 LUFS) or broadcast (-23 LUFS) targets and return fix commands. Read-only.',
+	keywords: [
+		'mix',
+		'loudness',
+		'lufs',
+		'true peak',
+		'clipping',
+		'balance',
+		'ducking',
+		'audio check'
+	],
 	exclusive: true,
 	args: z.strictObject({
 		target: z.enum(['social', 'broadcast']).optional(),

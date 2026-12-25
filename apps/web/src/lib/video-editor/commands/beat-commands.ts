@@ -165,7 +165,8 @@ export const detectBeatsCommand = defineEditorCommand({
 	label: m.video_editor_beats_detect,
 	scope: 'timeline',
 	description:
-		'Detect tempo (including tempo changes), beat times, strong downbeats and energy sections (quiet, build, loud) in seconds and frames for a timeline clip (itemId) or a source media file (mediaId). Adds beat markers when given a timeline clip unless placeMarkers is false. Results are cached with the file.',
+		'Detect tempo, tempo changes, beat times, strong downbeats and quiet/build/loud sections (seconds and frames) for a timeline clip or mediaId; adds markers on clips unless placeMarkers is false.',
+	keywords: ['bpm', 'tempo', 'rhythm', 'beats', 'downbeats', 'sections', 'audio markers', 'music'],
 	exclusive: true,
 	args: z.strictObject({
 		itemId: z.string().min(1).optional(),
@@ -240,7 +241,17 @@ export const cutsToBeatsCommand = defineEditorCommand({
 	label: m.video_editor_beats_snap_cuts,
 	scope: 'timeline',
 	description:
-		'Two modes: (1) Snap existing timeline cuts to the nearest beat within maxShiftSeconds (default 0.5 s) using beat markers or beats detected from beatItemId/mediaId; pass apply: false to preview. (2) Pass clipCount and durationSeconds (or durationFrames) to compute beat-aligned cut times for N clips over that length without editing the timeline.',
+		'Snap existing timeline cuts to the nearest beat within maxShiftSeconds (or preview with apply: false), or plan beat-aligned cut times for clipCount clips over durationSeconds without editing.',
+	keywords: [
+		'beats',
+		'rhythm',
+		'tempo',
+		'snap cuts',
+		'beat sync',
+		'montage',
+		'music',
+		'rolling trim'
+	],
 	exclusive: true,
 	args: z.strictObject({
 		beatItemId: z.string().min(1).optional(),

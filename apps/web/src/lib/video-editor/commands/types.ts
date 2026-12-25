@@ -115,8 +115,12 @@ export interface EditorCommand<
 	 * Surface and schema-less (keyboard gesture) commands are never exposed.
 	 */
 	agent?: boolean;
-	/** One sentence for agents: what the command changes and how its arguments apply. */
+	/** Replacement command id reported if an agent calls this hidden command. */
+	agentReplacement?: string;
+	/** One or two plain sentences for agents (under 300 characters): what it does, units, defaults and alternatives. */
 	description?: string;
+	/** Extra search words people use that do not appear in the id, label or description. */
+	keywords?: readonly string[];
 	/**
 	 * The command must be the only action of an agent batch: it switches the
 	 * active sequence, or `run` returns a Promise without being declared

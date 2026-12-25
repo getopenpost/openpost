@@ -2,12 +2,14 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -409,14 +411,20 @@ func TestEditorShortFormsPassthroughNoCopiedSchema(t *testing.T) {
 						return relayCompleted(map[string]any{
 							"status": "no_change",
 							"results": []map[string]any{{
-								"passed": false,
-								"issues": []map[string]any{{"severity": "error", "message": "black gap at 12s"}},
+								"checked": []string{"gaps"},
+								"count":   1,
+								"findings": []map[string]any{{
+									"check": "gaps", "frame": 360, "time_seconds": 12, "timecode": "00:00:12:00",
+									"item_ids": []string{}, "message": "0.5 s gap on V1.",
+									"fix": map[string]any{"command": "gap.close", "args": map[string]any{"frame": 360, "trackId": "v1"}},
+								}},
+								"skipped": []map[string]any{{"check": "mid_word_cuts", "reason": "2 clips have no transcript."}},
 							}},
 						}), nil, nil
 					}
 					return relayCompleted(map[string]any{
 						"status":  "no_change",
-						"results": []map[string]any{{"passed": true, "issues": []any{}}},
+						"results": []map[string]any{{"checked": []string{"gaps"}, "count": 0, "findings": []any{}, "skipped": []any{}}},
 					}), nil, nil
 				default:
 					return relayCompleted(map[string]any{
@@ -590,8 +598,10 @@ func TestEditorShortFormsPassthroughNoCopiedSchema(t *testing.T) {
 	if err == nil || api.ExitCodeFor(err) != api.ExitConflict {
 		t.Fatalf("failing check err = %v (exit %d), want exit %d", err, api.ExitCodeFor(err), api.ExitConflict)
 	}
-	if !strings.Contains(out, "black gap at 12s") {
-		t.Fatalf("check output = %q", out)
+	for _, want := range []string{"00:00:12:00", "0.5 s gap on V1.", "gap.close", "2 clips have no transcript."} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("check output = %q, want %q", out, want)
+		}
 	}
 
 	out, _, err = runRootInConfigDir(t, cfgDir, "", append(base, "editor", "check", "--export", "--format", "mp4")...)
@@ -745,6 +755,49 @@ func TestEditorFrameAndExportWithProgress(t *testing.T) {
 	gotVideo, err := os.ReadFile(videoPath)
 	if err != nil || string(gotVideo) != "exported-mp4-content" {
 		t.Fatalf("downloaded video = %q, err=%v", string(gotVideo), err)
+	}
+}
+
+func TestEditorExportStopsInTheBrowserWhenInterrupted(t *testing.T) {
+	oldWait := ExportWaitSeconds
+	ExportWaitSeconds = 0
+	t.Cleanup(func() { ExportWaitSeconds = oldWait })
+
+	ctx, interrupt := context.WithCancel(context.Background())
+	defer interrupt()
+	canceled := make(chan any, 1)
+	relay := &fakeEditorRelay{
+		handler: func(tool string, args map[string]any) (any, []map[string]any, error) {
+			if tool == api.MCPToolEditorJobCancel {
+				canceled <- args["export_id"]
+				return relayCompleted(map[string]any{"export_id": "exp_1", "status": "cancelled"}), nil, nil
+			}
+			if tool == api.MCPToolEditorJobStatus {
+				interrupt()
+			}
+			return relayCompleted(map[string]any{"export_id": "exp_1", "project_id": "proj_1", "status": "running"}), nil, nil
+		},
+	}
+	srv := newFakeEditorServer(t, relay)
+	defer srv.Close()
+
+	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
+	keyring.MockInit()
+	root := NewRoot("test")
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	root.SetArgs([]string{"--instance", srv.URL, "--token", "op_cli_tok", "editor", "export"})
+	err := root.ExecuteContext(ctx)
+	if err == nil || !strings.Contains(err.Error(), "canceled") {
+		t.Fatalf("interrupted export err = %v", err)
+	}
+	select {
+	case id := <-canceled:
+		if id != "exp_1" {
+			t.Fatalf("canceled export = %v, want exp_1", id)
+		}
+	default:
+		t.Fatal("the export kept running in the browser")
 	}
 }
 

@@ -18,12 +18,6 @@
 	} from '../../timeline/check-timeline';
 	import { loadTimelineTranscripts } from '../../transcript/timeline-transcript.svelte';
 
-	let {
-		autoRun = false
-	}: {
-		autoRun?: boolean;
-	} = $props();
-
 	let open = $state(false);
 	let checking = $state(false);
 	let fixingKey = $state('');
@@ -37,21 +31,13 @@
 		const d = finding.details;
 		switch (d.kind) {
 			case 'gaps':
-				return m.video_editor_check_finding_gaps({
-					seconds: d.seconds,
-					frames: String(d.frames),
-					track: d.track
-				});
+				return m.video_editor_check_finding_gaps({ seconds: d.seconds, track: d.track });
 			case 'short_clips':
 				return d.frames === 1
-					? m.video_editor_check_finding_short_clip_one({
-							label: d.label,
-							minFrames: String(d.minFrames)
-						})
+					? m.video_editor_check_finding_short_clip_one({ label: d.label })
 					: m.video_editor_check_finding_short_clip({
 							label: d.label,
-							frames: String(d.frames),
-							minFrames: String(d.minFrames)
+							frames: String(d.frames)
 						});
 			case 'text_overlap_pair':
 				return m.video_editor_check_finding_text_overlap({ upper: d.upper, lower: d.lower });
@@ -60,17 +46,9 @@
 			case 'text_safe_area':
 				return m.video_editor_check_finding_text_safe_area({ label: d.label });
 			case 'text_readability_text':
-				return m.video_editor_check_finding_text_readability({
-					label: d.label,
-					cps: String(d.cps),
-					maxCps: String(d.maxCps)
-				});
+				return m.video_editor_check_finding_text_readability({ label: d.label });
 			case 'text_readability_caption':
-				return m.video_editor_check_finding_caption_readability({
-					text: d.text,
-					cps: String(d.cps),
-					maxCps: String(d.maxCps)
-				});
+				return m.video_editor_check_finding_caption_readability({ text: d.text });
 			case 'mid_word_cut_start':
 				return m.video_editor_check_finding_mid_word_start({ label: d.label, word: d.word });
 			case 'mid_word_cut_end':
@@ -78,8 +56,7 @@
 			case 'overlapping_speech':
 				return m.video_editor_check_finding_overlapping_speech({
 					first: d.first,
-					second: d.second,
-					seconds: d.seconds
+					second: d.second
 				});
 			case 'silent_stretches':
 				return m.video_editor_check_finding_silent_stretch({ seconds: d.seconds });
@@ -100,38 +77,20 @@
 					seconds: d.seconds
 				});
 			case 'past_source_end':
-				return m.video_editor_check_finding_past_source_end({
-					label: d.label,
-					endSeconds: d.endSeconds,
-					fileName: d.fileName,
-					fileSeconds: d.fileSeconds
-				});
+				return m.video_editor_check_finding_past_source_end({ label: d.label });
 			case 'missing_media':
 				return m.video_editor_check_finding_missing_media({ label: d.label });
 			case 'upscaled_media':
 				return m.video_editor_check_finding_upscaled_media({
 					label: d.label,
-					width: String(d.width),
-					height: String(d.height),
-					percent: String(d.percent),
-					maxPercent: String(d.maxPercent)
+					percent: String(d.percent)
 				});
 			case 'black_frames_start_gap':
-				return d.frames === 1
-					? m.video_editor_check_finding_black_start_gap_one({ seconds: d.seconds })
-					: m.video_editor_check_finding_black_start_gap({
-							frames: String(d.frames),
-							seconds: d.seconds
-						});
+				return m.video_editor_check_finding_black_start_gap({ seconds: d.seconds });
 			case 'black_frames_start':
 				return m.video_editor_check_finding_black_start();
 			case 'black_frames_end_tail':
-				return d.frames === 1
-					? m.video_editor_check_finding_black_end_tail_one({ seconds: d.seconds })
-					: m.video_editor_check_finding_black_end_tail({
-							frames: String(d.frames),
-							seconds: d.seconds
-						});
+				return m.video_editor_check_finding_black_end_tail({ seconds: d.seconds });
 			case 'black_frames_end':
 				return m.video_editor_check_finding_black_end();
 		}
@@ -146,7 +105,7 @@
 
 	const skippedLine = $derived(report ? formatSkippedLine(report.skipped) : null);
 
-	export async function runCheck(): Promise<void> {
+	async function runCheck(): Promise<void> {
 		open = true;
 		checking = true;
 		try {
@@ -176,12 +135,6 @@
 			fixingKey = '';
 		}
 	}
-
-	$effect(() => {
-		if (autoRun && !open) {
-			void runCheck();
-		}
-	});
 </script>
 
 <div class="border-b border-[var(--video-editor-border)] px-3 py-2" data-check-video-section>

@@ -7,6 +7,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { formatDateTime } from '#lib/relative-time.ts';
 	import {
 		mapExportTimeToTimeline,
 		parseExportTimeInput,
@@ -33,14 +35,6 @@
 	const activeReceipt = $derived(
 		receipts.find((entry) => entry.exportId === selectedId) ?? receipts[0] ?? null
 	);
-
-	function formatDate(timestamp: number): string {
-		if (timestamp <= 0) return '';
-		return new Intl.DateTimeFormat(undefined, {
-			dateStyle: 'short',
-			timeStyle: 'short'
-		}).format(timestamp);
-	}
 
 	function submit(): void {
 		if (!activeReceipt) return;
@@ -82,28 +76,27 @@
 	}
 
 	$effect(() => {
-		if (!selectedId && receipts[0]) selectedId = receipts[0].exportId;
-	});
-
-	$effect(() => {
 		inputEl?.focus();
 	});
 </script>
 
 <div class="space-y-2" data-older-export-time-form>
 	{#if receipts.length > 1}
-		<select
-			class="h-7 w-full rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 text-xs text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:h-11"
-			aria-label={m.video_editor_exports_previous()}
-			bind:value={selectedId}
-			onchange={() => (note = '')}
-		>
-			{#each receipts as receipt (receipt.exportId)}
-				<option value={receipt.exportId}>
-					{receipt.fileName}{receipt.exportedAt ? ` (${formatDate(receipt.exportedAt)})` : ''}
-				</option>
-			{/each}
-		</select>
+		<AppSelect
+			class="h-7 w-full rounded px-2 text-xs [@media(pointer:coarse)]:h-11"
+			value={activeReceipt?.exportId}
+			options={receipts.map((receipt) => ({
+				value: receipt.exportId,
+				label: receipt.exportedAt
+					? `${receipt.fileName} (${formatDateTime(new Date(receipt.exportedAt))})`
+					: receipt.fileName
+			}))}
+			ariaLabel={m.video_editor_exports_previous()}
+			onValueChange={(id) => {
+				selectedId = id;
+				note = '';
+			}}
+		/>
 	{:else if activeReceipt}
 		<p class="truncate text-xs text-[var(--video-editor-muted)]">
 			{activeReceipt.fileName}

@@ -46,7 +46,7 @@ export function collectAudibleClipsForRange(
 	const audible: TimelineItem[] = [];
 
 	for (const candidate of items) {
-		if (candidate.disabled || candidate.muted) continue;
+		if (candidate.disabled) continue;
 		const isSelf = candidate.id === item.id;
 		const overlaps =
 			candidate.from < rangeEnd && candidate.from + candidate.durationInFrames > rangeStart;

@@ -365,7 +365,13 @@ export async function renderVideoExport(
 	options: RenderExportOptions = {}
 ): Promise<RenderExportResult> {
 	const { signal } = options;
-	const resumeRenderAhead = renderAheadController.pauseForExport();
+	const workspaceId = options.storageWorkspaceId ?? exportWorkspaceId(project.id);
+	const usePieceStore = options.usePieceStore !== false;
+	const renderAheadSession = renderAheadController.beginExport({
+		projectId: project.id,
+		workspaceId
+	});
+	if (!usePieceStore) renderAheadSession.abortRemaining();
 	const plan =
 		options.plan ??
 		(await planExportForRender(
@@ -381,6 +387,7 @@ export async function renderVideoExport(
 			mediaPool.mediaList,
 			signal
 		));
+	if (plan.kind !== 'render') renderAheadSession.abortRemaining();
 	const finishProfile = startProfileSpan('Export', 'video');
 	try {
 		const { renderMultiTrackVideoArtifact } = await import('./render-export');
@@ -396,8 +403,6 @@ export async function renderVideoExport(
 		let artifact: RenderedExportArtifact;
 		let threadFallbackReason: string | undefined;
 		let cachedFrames = 0;
-		const usePieceStore = options.usePieceStore !== false;
-		const workspaceId = options.storageWorkspaceId ?? exportWorkspaceId(project.id);
 		try {
 			// Workers make the picture and the sound; the page writes the file.
 			const root = await workerRoot(project.id, defaultDependencies);
@@ -426,7 +431,9 @@ export async function renderVideoExport(
 							media: defaultDependencies.media,
 							onCachedFrames: (frames) => {
 								cachedFrames += frames;
-							}
+							},
+							claimInFlight: renderAheadSession.claimInFlight,
+							onNoClaim: renderAheadSession.abortRemaining
 						}),
 						encodeAudio: createCachedAudioEncoder({
 							projectId: project.id,
@@ -442,9 +449,11 @@ export async function renderVideoExport(
 			artifact = await render(encoders).catch((error: Error) => {
 				if (!error.message?.startsWith(SPLICE_FAILED)) throw error;
 				cachedFrames = 0;
+				renderAheadSession.abortRemaining();
 				return render({ ...encoders, copyPictures: false });
 			});
 		} catch (cause) {
+			renderAheadSession.abortRemaining();
 			const error = cause instanceof Error ? cause : String(cause);
 			const reason = isAbortError(error) ? null : fallbackReason(error);
 			if (!reason) throw cause;
@@ -468,7 +477,7 @@ export async function renderVideoExport(
 		return { ...saved, cachedSeconds, threadFallbackReason };
 	} finally {
 		finishProfile?.();
-		resumeRenderAhead();
+		renderAheadSession.release();
 	}
 }
 

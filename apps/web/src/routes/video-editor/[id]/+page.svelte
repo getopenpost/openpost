@@ -412,15 +412,16 @@
 		else renderAheadController.noteActivity();
 	});
 
-	// Reset the 2 s quiet window when timeline content or project definitions change.
+	// Reset the 2 s quiet window when timeline content, media, or project definitions change.
 	$effect(() => {
 		void timelineStore.items;
 		void timelineStore.tracks;
 		void transitionsStore.list;
 		void sequenceStore.compositions;
+		void mediaPool.mediaList;
 		void displayedProject?.definitions;
 		void displayedProject?.fontAssets;
-		renderAheadController.noteActivity();
+		renderAheadController.noteContentChange();
 	});
 
 	$effect(() => () => {

@@ -125,6 +125,7 @@ var mcpSearchSynonyms = map[string][]string{
 	"music":       {"audio", "ducking", "assemble", "tempo", "bpm"},
 	"beat":        {"bpm", "tempo", "audio"},
 	"tempo":       {"bpm", "audio"},
+	"overview":    {"media_overview", "media_library", "folder"},
 	"assemble":    {"assemble", "timeline", "sequence", "segment"},
 	"montage":     {"assemble", "timeline", "media_parts"},
 	"analytic":    {"metric", "report", "click", "view", "post"},

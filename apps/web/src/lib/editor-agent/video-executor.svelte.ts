@@ -99,20 +99,18 @@ import {
 	createExportableSequences,
 	type ExportableSequence
 } from '#lib/video-editor/export/exportable-sequences.ts';
-import {
-	renderTimelineAudioArtifact,
-	renderTimelineFrame
-} from '#lib/video-editor/media/render-export.ts';
+import { renderTimelineFrame } from '#lib/video-editor/media/render-export.ts';
 import {
 	PREVIEW_MAX_EDGE,
 	PREVIEW_QUALITY,
-	encodeEditorAudioPreview,
 	encodeEditorJpegPreview,
 	encodeEditorPreview,
 	encodeEditorPreviewCanvas
 } from './preview';
 import { renderComposedStoryboard, renderSourceStoryboard } from './storyboard-render';
 import { analyzeAudioForAgent } from './audio-analysis-jobs';
+import { renderSourceAudioPreview, renderTimelineAudioPreview } from './audio-preview';
+import { mediaOverviewForAgent } from './media-overview';
 import { mediaPartsForAgent } from './media-parts';
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import { resolveMediaBlob } from '#lib/video-editor/media/import.svelte.ts';
@@ -1591,13 +1589,24 @@ export async function handleVideoAgentRequest(
 		}
 		case 'preview_audio': {
 			const args = request.arguments;
+			if (args.media_id !== undefined) {
+				const mediaID = exactString(args.media_id, 'media_id');
+				const media = mediaPool.get(mediaID);
+				if (!media)
+					throw new EditorAgentOperationError('missing_source', `Media ${mediaID} is unavailable`);
+				const result = await renderSourceAudioPreview(media, args, revision, transcriptStorage());
+				if (await changedSinceStart())
+					throw new EditorAgentOperationError(
+						'stale_revision',
+						'Sequence changed while rendering audio'
+					);
+				return result;
+			}
 			if (args.project_id !== editorSession.project.id || args.expected_revision !== revision)
 				throw new EditorAgentOperationError(
 					'stale_revision',
 					'Audio preview target or revision changed'
 				);
-			const startFrame = exactInteger(args.start_frame, 'start_frame');
-			const endFrame = exactInteger(args.end_frame, 'end_frame');
 			const activeID = sequenceStore.activeSequenceId;
 			const exportable = createExportableSequences(
 				$state.snapshot(editorSession.project),
@@ -1606,40 +1615,20 @@ export async function handleVideoAgentRequest(
 			).find((entry) => entry.id === activeID);
 			if (!exportable)
 				throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
-			const fps = exportable.project.metadata.fps;
-			if (
-				endFrame <= startFrame ||
-				endFrame > exportable.durationInFrames ||
-				endFrame - startFrame > Math.ceil(4 * fps)
-			)
-				invalid('Audio preview range must be within the active sequence and at most four seconds');
-			let blob: Blob;
-			try {
-				const artifact = await renderTimelineAudioArtifact(exportable.project, {
-					format: 'wav',
-					range: { startFrame, endFrame }
-				});
-				blob = artifact.blob;
-			} catch (error) {
-				if (error instanceof Error && /no audible clips|audio mix is empty/i.test(error.message))
-					throw new EditorAgentOperationError('no_audio', 'The requested range has no audible mix');
-				throw error;
-			}
+			const result = await renderTimelineAudioPreview(
+				exportable.project,
+				exportable.durationInFrames,
+				activeID ?? 'root',
+				args,
+				revision,
+				transcriptStorage()
+			);
 			if (await changedSinceStart())
 				throw new EditorAgentOperationError(
 					'stale_revision',
 					'Sequence changed while rendering audio'
 				);
-			return {
-				project_id: editorSession.project.id,
-				sequence_id: activeID ?? 'root',
-				revision,
-				start_frame: startFrame,
-				end_frame: endFrame,
-				fps,
-				provenance: 'composited timeline audio export renderer',
-				...(await encodeEditorAudioPreview(blob))
-			};
+			return result;
 		}
 		case 'export_preflight': {
 			const args = request.arguments;
@@ -2298,6 +2287,9 @@ export async function handleVideoAgentRequest(
 			if (blocker)
 				throw new EditorAgentOperationError('unsupported', transcriptionBlockerReason(blocker));
 			return analyzeAudioForAgent(media, args);
+		}
+		case 'media_overview': {
+			return mediaOverviewForAgent(request.arguments, transcriptStorage());
 		}
 		case 'media_parts': {
 			const args = request.arguments;

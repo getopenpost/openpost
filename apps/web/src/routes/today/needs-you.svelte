@@ -32,7 +32,7 @@
 	import { showToast } from '#lib/toast.ts';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import ReplyWatch from '../inbox/engagement/reply-watch.svelte';
-	import { KeptMap, keptText } from '../inbox/kept-map.svelte.ts';
+	import { KeptMap, keptText } from '#lib/kept-map.svelte.ts';
 	import type { PostCommands } from '../publications/post-commands.svelte.ts';
 	import { postFix } from '../publications/post-failures.ts';
 	import {

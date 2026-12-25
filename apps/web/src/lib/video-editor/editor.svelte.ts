@@ -21,6 +21,7 @@ import { playhead } from './preview/playhead.svelte';
 import { resumeAudioMixer } from './audio/audio-mixer';
 import { mediaPool } from './media/pool.svelte';
 import { sceneBrowser } from './media/scene-search/scene-browser.svelte';
+import { clearLoadedTimelineCheckMeasurements } from './timeline/check-measurements-state';
 import { sequenceStore } from './sequences/sequence-store.svelte';
 import {
 	readSequenceView,
@@ -206,6 +207,7 @@ class EditorSession {
 		this.missingFontAssetIds = [];
 		try {
 			sceneBrowser.reset();
+			clearLoadedTimelineCheckMeasurements();
 			mediaPool.clear();
 			mediaRecovery.reset();
 			const cloudProject = this.cloudRepository ? await this.cloudRepository.get(projectId) : null;

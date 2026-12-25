@@ -27,9 +27,21 @@ const OPFS_ANALYSIS_VERSION = 1;
 export const MAX_OPFS_ANALYSIS_FILES_PER_MEDIA = 8;
 
 const mediaCleanupHooks = new Set<(mediaId: string) => void>();
+const persistedMemoryCache = new Map<string, { mediaId: string; analysis: unknown }>();
+
+function memoryCacheKey(toolName: string, key: string): string {
+	return `${toolName}:${key}`;
+}
+
+export function registerAgentAnalysisCleanup(hook: (mediaId: string) => void): void {
+	mediaCleanupHooks.add(hook);
+}
 
 export async function clearAgentAnalysisCache(mediaId: string): Promise<void> {
 	for (const cleanup of mediaCleanupHooks) cleanup(mediaId);
+	for (const [cacheKey, entry] of persistedMemoryCache) {
+		if (entry.mediaId === mediaId) persistedMemoryCache.delete(cacheKey);
+	}
 	await removeOpfsEntry(OPFS_ANALYSIS_KIND, mediaId);
 }
 
@@ -62,7 +74,10 @@ interface AnalysisTool<Analysis> {
 }
 
 /** The stored bytes and the range, so a replaced file is measured again. */
-function jobKey(media: MediaMetadata, range: { start?: number; end?: number }): string {
+export function analysisJobKey(
+	media: MediaMetadata,
+	range: { start?: number; end?: number } = {}
+): string {
 	return JSON.stringify([
 		media.id,
 		media.fileSize,
@@ -70,6 +85,10 @@ function jobKey(media: MediaMetadata, range: { start?: number; end?: number }): 
 		range.start ?? null,
 		range.end ?? null
 	]);
+}
+
+function jobKey(media: MediaMetadata, range: { start?: number; end?: number }): string {
+	return analysisJobKey(media, range);
 }
 
 async function persistedKeyFileName(toolName: string, key: string): Promise<string> {
@@ -123,11 +142,16 @@ async function prunePersistedAnalysisForMedia(
 	}
 }
 
-async function loadPersistedAnalysis<Analysis>(
+export async function loadPersistedAnalysis<Analysis>(
 	toolName: string,
 	mediaId: string,
 	key: string
 ): Promise<Analysis | null> {
+	const cached = persistedMemoryCache.get(memoryCacheKey(toolName, key));
+	if (cached && cached.mediaId === mediaId) {
+		// SAFETY: memoryCacheKey scopes the entry to toolName and key written by savePersistedAnalysis.
+		return cached.analysis as Analysis;
+	}
 	try {
 		const fileName = await persistedKeyFileName(toolName, key);
 		const blob = await readOpfsBlob(OPFS_ANALYSIS_KIND, mediaId, fileName);
@@ -153,12 +177,20 @@ async function loadPersistedAnalysis<Analysis>(
 	}
 }
 
-async function savePersistedAnalysis<Analysis>(
+export async function savePersistedAnalysis<Analysis>(
 	toolName: string,
 	mediaId: string,
 	key: string,
 	analysis: Analysis
 ): Promise<void> {
+	const memKey = memoryCacheKey(toolName, key);
+	persistedMemoryCache.delete(memKey);
+	persistedMemoryCache.set(memKey, { mediaId, analysis });
+	while (persistedMemoryCache.size > MAX_CACHED) {
+		const oldest = persistedMemoryCache.keys().next().value;
+		if (oldest === undefined) break;
+		persistedMemoryCache.delete(oldest);
+	}
 	try {
 		const fileName = await persistedKeyFileName(toolName, key);
 		const payload = new Blob(
@@ -239,7 +271,7 @@ export function createAnalysisTool<Analysis>(tool: AnalysisTool<Analysis>) {
 					{ blob: await resolveMediaBlob(media), startSeconds: range.start, endSeconds: range.end },
 					{ signal: controller.signal, onProgress: (progress) => (job.progress = progress) }
 				);
-				void savePersistedAnalysis(tool.name, media.id, key, job.analysis);
+				await savePersistedAnalysis(tool.name, media.id, key, job.analysis);
 			} catch (error) {
 				job.error = isAbortError(error)
 					? 'cancelled'

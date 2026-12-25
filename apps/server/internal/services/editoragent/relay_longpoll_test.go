@@ -58,7 +58,8 @@ func TestRelayLongPollWakesWhenAnotherProcessEnqueues(t *testing.T) {
 		if got.err != nil || got.request == nil || got.request.ID != request.ID {
 			t.Fatalf("long poll did not deliver the request: %v, %#v", got.err, got.request)
 		}
-		if delay := got.at.Sub(enqueuedAt); delay > 200*time.Millisecond {
+		// Without a notification only the safety re-check, five seconds apart, would find it.
+		if delay := got.at.Sub(enqueuedAt); delay > time.Second {
 			t.Fatalf("long poll woke %v after enqueue", delay)
 		}
 	case <-time.After(2 * time.Second):

@@ -9,7 +9,12 @@ const FORBIDDEN_PACKAGES = new Set(['mediabunny', '@lottiefiles/dotlottie-web'])
 const FORBIDDEN_FILES = [
 	path.join(WEB_SRC, 'lib/video-editor/media/render-export.ts'),
 	path.join(WEB_SRC, 'lib/video-editor/media/aac-lc-encoder.ts'),
-	path.join(WEB_SRC, 'lib/video-editor/lottie/frame-provider.ts')
+	path.join(WEB_SRC, 'lib/video-editor/lottie/frame-provider.ts'),
+	path.join(WEB_SRC, 'lib/video-editor/audio/mix-check.ts'),
+	path.join(WEB_SRC, 'lib/video-editor/audio/beat-detection/cuts-to-beats.ts'),
+	path.join(WEB_SRC, 'lib/video-editor/media/good-moments.ts'),
+	path.join(WEB_SRC, 'lib/video-editor/media/media-quick-probe.ts'),
+	path.join(WEB_SRC, 'lib/video-editor/timeline/check-measurements.ts')
 ];
 
 function extractStaticValueImports(source: string, isSvelte: boolean): string[] {

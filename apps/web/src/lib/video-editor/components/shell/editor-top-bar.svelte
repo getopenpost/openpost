@@ -25,6 +25,16 @@
 	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 	import ExportButton from './export-button.svelte';
 	import EditorStatusChip from './editor-status-chip.svelte';
+	import EditorChat from '#lib/editor-agent/chat/editor-chat.svelte';
+	import type { ChatEditor } from '#lib/editor-agent/chat/types.ts';
+
+	let {
+		agentSessionId,
+		loadChatEditor
+	}: {
+		agentSessionId: string | null;
+		loadChatEditor: () => Promise<ChatEditor>;
+	} = $props();
 
 	const shell = getEditorShell();
 	const { layout } = shell;
@@ -117,7 +127,7 @@
 	{@render toggle(
 		'view.toggleRightSidebar',
 		m.video_editor_menu_inspector(),
-		!layout.rightSidebarCollapsed
+		!layout.rightSidebarCollapsed && !layout.assistantDocked
 	)}
 	{@render toggle('view.toggleTheater', m.video_editor_theater_mode(), layout.theaterMode)}
 	<Menubar.CheckboxItem
@@ -190,7 +200,7 @@
 					{@render item('project.sendToOpenPost', m.video_editor_send_to_openpost())}
 					{#if !wide.current}
 						<Menubar.Separator />
-						<Menubar.Item onclick={() => layout.toggleLeftPanel('ai')}>
+						<Menubar.Item onclick={() => (layout.assistantOpen = true)}>
 							<span class="min-w-0 flex-1 truncate">{m.video_editor_agent_assistant()}</span>
 						</Menubar.Item>
 						<Menubar.Separator />
@@ -308,22 +318,15 @@
 	{/snippet}
 	{#snippet actions()}
 		{#if project}
-			<Tip label={m.video_editor_agent_assistant()} hint={m.video_editor_assistant_hint()}>
-				{#snippet trigger(props)}
-					<Button
-						{...props}
-						type="button"
-						variant={layout.leftPanel === 'ai' ? 'secondary' : 'ghost'}
-						size="icon-sm"
-						class="max-[479px]:hidden"
-						aria-label={m.video_editor_agent_assistant()}
-						aria-pressed={layout.leftPanel === 'ai'}
-						onclick={() => layout.toggleLeftPanel('ai')}
-					>
-						<ThemeIcon role="assistant" />
-					</Button>
-				{/snippet}
-			</Tip>
+			<EditorChat
+				workspaceID={shell.env.workspaceId ?? ''}
+				projectID={project.id}
+				kind="video"
+				sessionID={agentSessionId}
+				bind:open={layout.assistantOpen}
+				class="max-[479px]:hidden"
+				loadEditor={loadChatEditor}
+			/>
 		{/if}
 		{#if project || editorSession.saveError}
 			<EditorStatusChip />

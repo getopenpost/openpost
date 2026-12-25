@@ -938,16 +938,39 @@ export async function checkSequenceMix(
 		}
 	}
 
-	// Re-measure after simulating pre-master fixes so masterVolume reflects the changed mix!
-	const postFix =
+	// Re-measure after simulating pre-master fixes so masterVolume reflects the changed mix.
+	const preMasterProject =
+		preMasterCommands.length > 0 ? simulatePreMasterFixes(project, preMasterCommands) : project;
+	let postFix =
 		preMasterCommands.length > 0
-			? await measureProjectRange(
-					simulatePreMasterFixes(project, preMasterCommands),
-					startSeconds,
-					endSeconds,
-					options.signal
-				)
+			? await measureProjectRange(preMasterProject, startSeconds, endSeconds, options.signal)
 			: initial;
+
+	// Hard clipping compresses the measured integrated LUFS; if the post-fix mix still clips,
+	// pull master down just enough to unclip and re-measure so the final master target converges in one pass.
+	let referenceMasterDb = currentMasterDb;
+	if (postFix.maxOverPeak > 1 && preMasterProject.timeline) {
+		const unclipDropDb = Math.ceil(gainToDb(postFix.maxOverPeak) + 1);
+		const probeMasterDb = round(
+			Math.max(MIXER_MIN_DB, Math.min(MIXER_MAX_DB, currentMasterDb - unclipDropDb)),
+			1
+		);
+		if (probeMasterDb < currentMasterDb) {
+			postFix = await measureProjectRange(
+				{
+					...preMasterProject,
+					timeline: {
+						...preMasterProject.timeline,
+						masterVolumeDb: probeMasterDb
+					}
+				},
+				startSeconds,
+				endSeconds,
+				options.signal
+			);
+			referenceMasterDb = probeMasterDb;
+		}
+	}
 
 	const commands: MixFixCommand[] = [...preMasterCommands];
 	const postLufs = postFix.integratedLufs;
@@ -972,7 +995,7 @@ export async function checkSequenceMix(
 
 		// If the remaining boost exceeds master fader ceiling (+12 dB) on a quiet unlocked track,
 		// split gain across that track fader first, then re-measure master volume.
-		const masterHeadroom = MIXER_MAX_DB - currentMasterDb;
+		const masterHeadroom = MIXER_MAX_DB - referenceMasterDb;
 		if (
 			desiredDeltaDb > masterHeadroom + 0.5 &&
 			desiredDeltaDb <= maxSafeBoostDb &&
@@ -1031,22 +1054,24 @@ export async function checkSequenceMix(
 			}
 		}
 
-		if (Math.abs(desiredDeltaDb) >= 0.5) {
-			const safeDeltaDb = Math.min(desiredDeltaDb, maxSafeBoostDb);
-			const targetMasterDb = round(
-				Math.max(MIXER_MIN_DB, Math.min(MIXER_MAX_DB, currentMasterDb + safeDeltaDb)),
-				1
-			);
-			if (Math.abs(targetMasterDb - currentMasterDb) >= 0.5) {
-				commands.push({
-					kind: 'audio.masterVolume',
-					args: { volumeDb: targetMasterDb },
-					reason:
-						safeDeltaDb < desiredDeltaDb - 0.5
-							? `Set master volume to ${targetMasterDb} dB (capped to keep true peak under ${maxTruePeakDb} dBTP)`
-							: `Set master volume to ${targetMasterDb} dB to reach ${targetLufs} LUFS`
-				});
-			}
+		const safeDeltaDb = Math.min(desiredDeltaDb, maxSafeBoostDb);
+		const targetMasterDb = round(
+			Math.max(MIXER_MIN_DB, Math.min(MIXER_MAX_DB, referenceMasterDb + safeDeltaDb)),
+			1
+		);
+		if (
+			!commands.some((c) => c.kind === 'audio.masterVolume') &&
+			(Math.abs(desiredDeltaDb) >= 0.5 || referenceMasterDb !== currentMasterDb) &&
+			Math.abs(targetMasterDb - currentMasterDb) >= 0.5
+		) {
+			commands.push({
+				kind: 'audio.masterVolume',
+				args: { volumeDb: targetMasterDb },
+				reason:
+					safeDeltaDb < desiredDeltaDb - 0.5
+						? `Set master volume to ${targetMasterDb} dB (capped to keep true peak under ${maxTruePeakDb} dBTP)`
+						: `Set master volume to ${targetMasterDb} dB to reach ${targetLufs} LUFS`
+			});
 		}
 	}
 

@@ -650,13 +650,6 @@ export function createShellCommands(shell: EditorShell) {
 		...(
 			[
 				[
-					'music.detectBeats',
-					'detect',
-					m.video_editor_beats_detect,
-					'Analyze audio/music clip itemId and add beat and downbeat markers on the timeline. Does not cut or move clips.',
-					['bpm', 'tempo', 'rhythm', 'audio markers', 'beats']
-				],
-				[
 					'music.cutOnBeats',
 					'cut',
 					m.video_editor_beats_cut,

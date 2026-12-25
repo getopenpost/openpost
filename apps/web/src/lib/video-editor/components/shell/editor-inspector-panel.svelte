@@ -103,7 +103,7 @@
 				variant="ghost"
 				class="shrink-0 text-[var(--video-editor-muted)]"
 				aria-label={m.video_editor_expand_tools_panel()}
-				aria-expanded={!layout.rightSidebarCollapsed}
+				aria-expanded="false"
 				aria-controls="video-editor-tools-panel"
 				data-layout-toggle="expand-right"
 				onclick={() => layout.expandRightSidebar()}

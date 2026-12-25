@@ -54,12 +54,16 @@ describe('item safety checks', () => {
 	});
 
 	it('refuses unknown fields such as hide and steady on video clips and covers', () => {
+		// SAFETY: tests intentionally construct items carrying unknown future fields to verify fail-closed rejection.
 		const withHide = { ...BASE_CLIP, hide: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }] } as TimelineItem;
+		// SAFETY: tests intentionally construct items carrying unknown future fields to verify fail-closed rejection.
 		const withSteady = { ...BASE_CLIP, steady: { strength: 0.5 } } as TimelineItem;
 		const withFutureTransform = {
 			...BASE_CLIP,
+			// SAFETY: tests intentionally add an unknown transform key to verify fail-closed rejection.
 			transform: { x: 0, y: 0, skewX: 12 } as TimelineItem['transform']
 		};
+		// SAFETY: tests intentionally construct a cover carrying an unknown future field to verify fail-closed rejection.
 		const coverWithHide = {
 			id: 't1',
 			trackId: 'v2',
@@ -81,6 +85,7 @@ describe('item safety checks', () => {
 	});
 
 	it('ignores undefined unknown keys while refusing defined ones', () => {
+		// SAFETY: tests intentionally attach an undefined unknown key to verify only defined keys trigger fallback.
 		const withUndefined = { ...BASE_CLIP, steady: undefined } as TimelineItem;
 		expect(hasUnknownItemFields(withUndefined)).toBe(false);
 		expect(unmodifiedVideo(withUndefined, MEDIA)).toBe(true);

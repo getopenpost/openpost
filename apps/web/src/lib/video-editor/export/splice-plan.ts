@@ -638,13 +638,14 @@ function fadeWindowBuilder({
 		}
 		const keyStart = findKeyStart(source, sourceTimes[0]!);
 		if (keyStart === null) return null;
-		return {
+		const participant: SpliceFadeParticipant = {
 			mediaId: item.mediaId,
 			input: source.input,
 			keyStart,
-			sourceTimes,
-			...(tone ? { tone } : {})
+			sourceTimes
 		};
+		if (tone) participant.tone = tone;
+		return participant;
 	};
 
 	return (from, to) => {
@@ -778,13 +779,13 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 		const source = sources.get(mediaId)!;
 		for (const run of consecutiveRuns(placeGroups(item, source, orderFor(source), from, to, fps))) {
 			const firstFrame = run[0]!.firstFrame - startFrame;
-			const groups = run.map(({ start, smartHead, smartBoundary, dropTimes, advances }) => ({
-				start,
-				...(smartHead ? { smartHead } : {}),
-				...(smartBoundary ? { smartBoundary } : {}),
-				...(dropTimes ? { dropTimes } : {}),
-				advances
-			}));
+			const groups = run.map(({ start, smartHead, smartBoundary, dropTimes, advances }) => {
+				const group: SpliceGroup = { start, advances };
+				if (smartHead) group.smartHead = smartHead;
+				if (smartBoundary) group.smartBoundary = smartBoundary;
+				if (dropTimes) group.dropTimes = dropTimes;
+				return group;
+			});
 			planned.push({
 				firstFrame,
 				frameCount: frameCount(groups),

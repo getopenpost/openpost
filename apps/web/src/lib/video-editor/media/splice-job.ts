@@ -30,14 +30,14 @@ const REFERENCE_PIXEL_RATE = 1920 * 1080 * 30;
  * when skipping a full re-encode, scaled gently with resolution/frame-rate and hard-capped per
  * quality so exports stay under a sensible file size.
  */
-const MAX_BITRATE_RATIO: Record<Exclude<RenderQuality, 'draft'>, number> = {
+const MAX_BITRATE_RATIO = {
 	standard: 2.0,
 	high: 2.5
-};
-const MAX_ABSOLUTE_BITRATE: Record<Exclude<RenderQuality, 'draft'>, number> = {
+} satisfies Record<Exclude<RenderQuality, 'draft'>, number>;
+const MAX_ABSOLUTE_BITRATE = {
 	standard: 30_000_000,
 	high: 80_000_000
-};
+} satisfies Record<Exclude<RenderQuality, 'draft'>, number>;
 /** Browsers take untagged video below this height for BT.601. The export is BT.709. */
 export const MIN_UNTAGGED_HEIGHT = 720;
 /** Probe disposable non-reference pictures when source frame rate exceeds timeline rate by this factor. */

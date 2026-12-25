@@ -5,7 +5,7 @@
  */
 import { m } from '#lib/paraglide/messages.js';
 import { contrast } from '../brand-apply';
-import { cloneImageEditorDocument, imageEditorPageBackground } from '../document';
+import { imageEditorPageBackground } from '../document';
 import { computeImageGeometry } from '../fabric-adapter';
 import { imageEditorPageDimensions } from '../page-dimensions';
 import type {
@@ -45,10 +45,15 @@ export interface Backdrop extends Size {
 
 interface DesignCheckOptions {
 	pageIDs?: string[];
+	signal?: AbortSignal;
 	measure: TextMeasurer;
 	fontMissing: (text: ImageEditorTextValue) => boolean;
 	/** Draws a page that has no text left. Null means the pixels are not available. */
-	backdrop: (document: ImageEditorDocument, page: ImageEditorPage) => Promise<Backdrop | null>;
+	backdrop: (
+		document: ImageEditorDocument,
+		page: ImageEditorPage,
+		signal?: AbortSignal
+	) => Promise<Backdrop | null>;
 }
 
 interface TextBox {
@@ -248,11 +253,17 @@ async function checkContrast(
 		);
 	let backdrop: Backdrop | null = null;
 	if (needsPixels) {
-		const copy = cloneImageEditorDocument(document);
-		const bare = copy.pages.find((entry) => entry.id === page.id)!;
-		bare.layers = bare.layers.filter((layer) => !layer.text);
-		backdrop = await options.backdrop(copy, bare);
-		if (!backdrop) return [];
+		if (options.signal?.aborted) return [];
+		const bare: ImageEditorPage = {
+			...page,
+			layers: page.layers.filter((layer) => !layer.text)
+		};
+		const copy: ImageEditorDocument = {
+			...document,
+			pages: document.pages.map((entry) => (entry.id === page.id ? bare : entry))
+		};
+		backdrop = await options.backdrop(copy, bare, options.signal);
+		if (options.signal?.aborted || !backdrop) return [];
 	}
 	return texts.flatMap((entry) => {
 		const { layer, text, box } = entry;
@@ -383,6 +394,7 @@ export async function checkImageDesign(
 ): Promise<DesignCheck[]> {
 	const checks: DesignCheck[] = [];
 	for (const page of document.pages) {
+		if (options.signal?.aborted) break;
 		if (options.pageIDs && !options.pageIDs.includes(page.id)) continue;
 		const size = imageEditorPageDimensions(document, page);
 		const layers = visibleLayers(page);

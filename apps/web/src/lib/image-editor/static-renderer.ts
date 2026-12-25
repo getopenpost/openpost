@@ -384,16 +384,18 @@ export function disposeImageEditorPreviewPool(): void {
 
 onImageEditorSessionChange(() => disposeImageEditorPreviewPool());
 
-export async function renderImageEditorPreview(
+export async function withImageEditorScaledPageCanvas<T>(
 	imageEditorDocument: ImageEditorDocument,
 	page: ImageEditorPage,
+	maxLongEdge: number,
+	consume: (canvas: HTMLCanvasElement) => T | Promise<T>,
 	signal?: AbortSignal
-): Promise<Blob> {
+): Promise<T> {
 	signal?.throwIfAborted();
 	await waitForDocumentFonts(signal);
 	signal?.throwIfAborted();
 	const pageSize = imageEditorPageDimensions(imageEditorDocument, page);
-	const renderScale = Math.min(1, 512 / Math.max(pageSize.width, pageSize.height));
+	const renderScale = Math.min(1, maxLongEdge / Math.max(1, pageSize.width, pageSize.height));
 	let slot = acquirePreviewSlot(renderScale);
 	const reused = Boolean(slot);
 	if (!slot) {
@@ -429,16 +431,30 @@ export async function renderImageEditorPreview(
 			);
 		}
 		signal?.throwIfAborted();
-		const blob = await encodeImageCanvas(slot.canvas, 'image/webp', 0.82);
+		const result = await consume(slot.canvas);
 		signal?.throwIfAborted();
 		healthy = true;
-		return blob;
+		return result;
 	} finally {
 		slot.adapter.setSignal(undefined);
 		if (healthy) releasePreviewSlot(slot);
 		else disposePreviewSlot(slot);
 		finishProfile?.();
 	}
+}
+
+export async function renderImageEditorPreview(
+	imageEditorDocument: ImageEditorDocument,
+	page: ImageEditorPage,
+	signal?: AbortSignal
+): Promise<Blob> {
+	return await withImageEditorScaledPageCanvas(
+		imageEditorDocument,
+		page,
+		512,
+		(canvas) => encodeImageCanvas(canvas, 'image/webp', 0.82),
+		signal
+	);
 }
 
 export async function downloadRenderedPages(

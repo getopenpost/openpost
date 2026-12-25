@@ -257,7 +257,7 @@ function unityGainSpans(
 function isEntryCopyEligible(entry: MixEntry): boolean {
 	if (entry.tone || !entry.mediaId) return false;
 	if (entry.reversed) return false;
-	if (Math.abs(entry.playbackRate - 1) > UNITY_EPS) return false;
+	if (entry.playbackRate !== 1) return false;
 	if ((entry.playbackRateCurve?.length ?? 0) > 0) return false;
 	if (Math.abs(entry.pitchShiftSemitones) > UNITY_EPS) return false;
 	if (entry.audioEqStages.some(isAudioEqStageActive)) return false;

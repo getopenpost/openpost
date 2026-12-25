@@ -37,6 +37,10 @@ interface DecoderOptions {
 	height: number;
 	preserveSource?: boolean;
 	reverse?: boolean;
+	/** Preferred hardware acceleration for the underlying WebCodecs decoder. */
+	hardwareAcceleration?: HardwareAcceleration;
+	/** Return native full-size VideoFrames directly so the GPU compositor scales in one pass. */
+	directGpuFrame?: boolean;
 }
 
 function isWebCodecsDecodingError(error: unknown): boolean {
@@ -98,7 +102,9 @@ export class ResilientVideoFrameDecoder {
 						)
 					)
 				: 0;
-		this.sink = createSink('no-preference');
+		const preferred = options.hardwareAcceleration ?? 'no-preference';
+		this.software = preferred === 'prefer-software';
+		this.sink = createSink(preferred);
 	}
 
 	/**
@@ -232,12 +238,16 @@ export class ResilientVideoFrameDecoder {
 	private drawnSize(sample: VideoSample): Omit<RenderedVideoFrame, 'source'> {
 		// Decode a bounded source image, not a project-sized letterboxed canvas. The compositor
 		// owns placement and crop; padding here would be stretched into the clip's transform.
+		// Cover scaling (`Math.max`) preserves vertical resolution when landscape 4K footage is
+		// cropped into a vertical 9:16 frame (1080x1920 -> 3413x1920 instead of 1080x608).
 		const scale = this.options.preserveSource
 			? Math.min(1, 3840 / Math.max(sample.displayWidth, sample.displayHeight))
 			: Math.min(
 					1,
-					this.options.width / sample.displayWidth,
-					this.options.height / sample.displayHeight
+					Math.max(
+						this.options.width / sample.displayWidth,
+						this.options.height / sample.displayHeight
+					)
 				);
 		const width = Math.max(1, Math.round(sample.displayWidth * scale));
 		const height = Math.max(1, Math.round(sample.displayHeight * scale));
@@ -251,6 +261,16 @@ export class ResilientVideoFrameDecoder {
 	}
 
 	private async renderSample(sample: VideoSample): Promise<RenderedVideoFrame> {
+		if (this.options.directGpuFrame && this.reverseCapacity === 0 && sample.rotation === 0) {
+			return {
+				width: sample.displayWidth,
+				height: sample.displayHeight,
+				referenceSize: { width: sample.displayWidth, height: sample.displayHeight },
+				timestamp: sample.timestamp,
+				opaque: OPAQUE_FORMATS.has(sample.format),
+				source: sample.toVideoFrame()
+			};
+		}
 		const size = this.drawnSize(sample);
 		const { width, height } = size;
 		return {

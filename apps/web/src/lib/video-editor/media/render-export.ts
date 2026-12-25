@@ -221,6 +221,10 @@ export interface TimelineFrameRenderOptions {
 	opaque?: boolean;
 	/** Number of rotating GPU canvas buffers for async hardware encoding. */
 	gpuRingSlots?: number;
+	/** Preferred WebCodecs decoder acceleration mode. */
+	decoderHardwareAcceleration?: HardwareAcceleration;
+	/** Return native full-size decoded VideoFrames directly on the GPU export path. */
+	directGpuFrame?: boolean;
 }
 
 const MAX_GPU_RASTER_CACHE = 16;
@@ -275,6 +279,8 @@ export class TimelineFrameRenderer {
 		}
 	>();
 	private readonly gpuRing: GpuCanvasRing | null;
+	private readonly decoderHardwareAcceleration: HardwareAcceleration;
+	private readonly directGpuFrame: boolean;
 	private readonly disposal = new RenderDisposalGate(() => this.disposeResources());
 	private pictureComposer: VideoPictureComposer | null = null;
 	private renderTail: Promise<void> = Promise.resolve();
@@ -307,6 +313,8 @@ export class TimelineFrameRenderer {
 			options.gpuRingSlots && options.gpuRingSlots > 1 && this.compositionCanvas === this.canvas
 				? new GpuCanvasRing(outputWidth, outputHeight, options.gpuRingSlots, options.opaque ?? true)
 				: null;
+		this.decoderHardwareAcceleration = options.decoderHardwareAcceleration ?? 'no-preference';
+		this.directGpuFrame = options.directGpuFrame === true;
 		this.backgroundColor =
 			options.backgroundColor !== undefined
 				? options.backgroundColor
@@ -389,7 +397,9 @@ export class TimelineFrameRenderer {
 				width: this.width,
 				height: this.height,
 				preserveSource: item.demo?.role === 'screen',
-				reverse: item.isReversed
+				reverse: item.isReversed,
+				hardwareAcceleration: this.decoderHardwareAcceleration,
+				directGpuFrame: this.directGpuFrame
 			}
 		);
 		this.decoders.set(key, decoder);
@@ -1422,11 +1432,18 @@ export class TimelineSegmentRenderer {
 						!settings.hardwareEncode && settings.width % 2 === 0 && settings.height % 2 === 0
 					)
 				: encodesFromMemory(settings);
-		const useGpuRing = settings.hardwareEncode === true && !this.joiner && !this.directPassthrough;
+		const useGpuRing =
+			settings.composition === 'gpu' ||
+			(settings.composition === undefined &&
+				settings.hardwareEncode === true &&
+				!this.joiner &&
+				!this.directPassthrough);
 		this.renderer = new TimelineFrameRenderer(project, {
 			...settings,
 			opaque: true,
-			gpuRingSlots: useGpuRing ? 8 : 0
+			gpuRingSlots: useGpuRing ? 8 : 0,
+			decoderHardwareAcceleration: settings.decoderHardwareAcceleration,
+			directGpuFrame: useGpuRing
 		});
 	}
 

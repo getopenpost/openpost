@@ -60,7 +60,15 @@ export function placeLayerDecorations(
 			visible
 		});
 		// Inside a selection of several layers an object's own position is relative to the selection.
-		if (object.group) fabric.util.applyTransformToObject(decoration, object.calcTransformMatrix());
+		if (object.group) {
+			const { applyTransformToObject, multiplyTransformMatrices } = fabric.util;
+			// On their own, a layer and its decorations share a corner rather than a centre.
+			const shift = (decoration.strokeWidth - object.strokeWidth) / 2;
+			applyTransformToObject(
+				decoration,
+				multiplyTransformMatrices(object.calcTransformMatrix(), [1, 0, 0, 1, shift, shift])
+			);
+		}
 		decoration.setCoords();
 	}
 }

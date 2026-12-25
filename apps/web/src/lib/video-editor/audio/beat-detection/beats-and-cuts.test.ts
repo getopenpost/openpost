@@ -4,15 +4,21 @@ import { detectMusicSections } from './sections';
 import { planClipCutsOnBeats, snapExistingCutsToBeatsAtomic } from './cuts-to-beats';
 import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
-import type { TimelineItem, Track } from '#lib/video-editor/project/types.ts';
+import type { TimelineItem, TimelineTrack } from '#lib/video-editor/project/types.ts';
 
 const SAMPLE_RATE = 16_000;
+
+interface ClickTrackFixture {
+	samples: Float32Array;
+	expectedBeats: number[];
+	duration: number;
+}
 
 /** Synthesize a crisp click track with accented downbeats every 4 beats. */
 function clickTrack(
 	segments: ReadonlyArray<{ bpm: number; durationSeconds: number }>,
 	sampleRate = SAMPLE_RATE
-): { samples: Float32Array; expectedBeats: number[]; duration: number } {
+): ClickTrackFixture {
 	const duration = segments.reduce((sum, seg) => sum + seg.durationSeconds, 0);
 	const samples = new Float32Array(Math.round(duration * sampleRate));
 	const expectedBeats: number[] = [];
@@ -147,7 +153,7 @@ describe('cuts.toBeats planning and snapping', () => {
 		});
 
 		it('snaps adjacent cuts to the nearest beat within limit in one undo step', () => {
-			const track: Track = {
+			const track: TimelineTrack = {
 				id: 'v1',
 				name: 'V1',
 				kind: 'video',

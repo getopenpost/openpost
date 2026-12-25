@@ -316,9 +316,14 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
   });
   expect(preference.result.saved.revision).toBe(1);
   await page.getByRole("banner").getByRole("button", { name: "Assistant", exact: true }).click();
-  const chat = page.getByTestId("hosted-editor-chat-panel");
+  const assistant = page.getByRole("dialog", { name: /^(Assistant|Preferences)$/ });
+  const chat = page.getByTestId("editor-chat");
   await expect(chat).toBeVisible();
-  await chat.getByRole("button", { name: "Preferences", exact: true }).click();
+  async function openPreferences() {
+    await assistant.getByRole("button", { name: "More options", exact: true }).press("Enter");
+    await page.getByRole("menuitem", { name: "Preferences", exact: true }).press("Enter");
+  }
+  await openPreferences();
   const memory = page.getByTestId("editor-preferences");
   await expect(memory.getByText("Use simple captions", { exact: true })).toBeVisible();
   await memory.getByRole("button", { name: "Edit", exact: true }).click();
@@ -330,12 +335,13 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
     .getByRole("button", { name: "Undo", exact: true })
     .click();
   await expect(memory.getByText("Use simple captions", { exact: true })).toBeVisible();
-  await chat.getByRole("button", { name: "Preferences", exact: true }).click();
   await chat.getByRole("button", { name: "Style", exact: true }).click();
   await page.getByRole("option", { name: "Clean demo", exact: true }).click();
   await expect(chat.getByRole("button", { name: "Style", exact: true })).toContainText(
     "Clean demo",
   );
+  await assistant.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(assistant).toBeHidden();
   async function openPhoneAssistant() {
     await page
       .getByRole("navigation", { name: "Editor panels", exact: true })
@@ -348,32 +354,15 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
   const desktopViewport = page.viewportSize()!;
   await page.setViewportSize({ width: 390, height: 844 });
   await openPhoneAssistant();
-  const preferencesButton = chat.getByRole("button", {
-    name: "Preferences",
-    exact: true,
-  });
-  await preferencesButton.focus();
-  await preferencesButton.press("Enter");
   await expect(memory.getByText("Use simple captions", { exact: true })).toBeVisible();
-  await expect(chat.getByRole("textbox")).toBeVisible();
-  await expect
-    .poll(async () => {
-      const panel = await chat.boundingBox();
-      const input = await chat.getByRole("textbox").boundingBox();
-      const run = await chat.getByRole("button", { name: "Run", exact: true }).boundingBox();
-      if (!panel || !input || !run) return false;
-      return [input, run].every(
-        (control) => control.y >= panel.y && control.y + control.height <= panel.y + panel.height,
-      );
-    })
-    .toBe(true);
-  await preferencesButton.press("Enter");
+  await assistant.getByRole("button", { name: "Back", exact: true }).press("Enter");
   await expect(memory).toBeHidden();
+  await expect(chat.getByRole("textbox")).toBeInViewport({ ratio: 1 });
+  await expect(chat.getByRole("button", { name: "Send", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await assistant.getByRole("button", { name: "Close", exact: true }).click();
   await page.setViewportSize(desktopViewport);
-  await page
-    .getByRole("navigation", { name: "Assets", exact: true })
-    .getByRole("tab", { name: "Media", exact: true })
-    .click();
 
   const bytes = (
     await readFile(
@@ -777,7 +766,7 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
   await page.reload();
   await expect(page.locator("[data-document-menu]")).toBeVisible({ timeout: 30_000 });
   await openPhoneAssistant();
-  await chat.getByRole("button", { name: "Preferences", exact: true }).click();
+  await openPreferences();
   await expect(memory.getByText("Use simple captions", { exact: true })).toBeVisible();
   let reconnected: { id: string } | undefined;
   await expect

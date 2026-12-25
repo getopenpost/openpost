@@ -12,6 +12,7 @@ import {
 import { isAbortError } from '@openpost/editor-shared/abort';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { Project } from '../project/types';
+import { isHdrAvcSpsColour, isHdrColorKey } from './hdr-color-info';
 import type { VideoSegmentSettings } from './render-segments';
 
 /** The encoder's place among the joiner's inputs; the sources follow it. */
@@ -74,11 +75,14 @@ function copyableDescription(
 		!video.description ||
 		video.rotation !== 0 ||
 		video.duration <= 0 ||
+		isHdrColorKey(video.colorKey, video.codec) ||
 		(video.byteLength * 8) / video.duration > settings.bitrate * MAX_BITRATE_RATIO ||
 		!joins([video.description])
 	)
 		return null;
-	const untagged = parseAvcC(video.description).sps.some(
+	const parsed = parseAvcC(video.description);
+	if (parsed.sps.some(({ colour }) => isHdrAvcSpsColour(colour))) return null;
+	const untagged = parsed.sps.some(
 		({ colour }) => (colour?.matrix ?? UNSPECIFIED_COLOUR) === UNSPECIFIED_COLOUR
 	);
 	return untagged && settings.height < MIN_UNTAGGED_HEIGHT ? null : video.description;

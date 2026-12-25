@@ -248,6 +248,16 @@ self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 		activeRequests.get(message.requestId)?.abort();
 		return;
 	}
+	if (message.type === 'probe-hardware') {
+		void import('./hardware-export-probe')
+			.then(({ runHardwareProbeInCurrentThread }) => runHardwareProbeInCurrentThread(message.input))
+			.then(
+				(capabilities) =>
+					respond({ type: 'hardware-probe-result', requestId: message.requestId, capabilities }),
+				(error) => respondError(message.requestId, error)
+			);
+		return;
+	}
 	if (message.type !== 'start') return;
 
 	configureProfiling({ enabled: message.profiling === true });

@@ -15,7 +15,7 @@
 	const timing = $derived(focusInterval(item, z, fps));
 	const start = $derived(Math.round(timing.start * fps)),
 		end = $derived(Math.round(timing.end * fps));
-	const selected = $derived(editorSelection.focusId === z.id);
+	const selected = $derived(editorSelection.partId === z.id);
 	const bounds = $derived.by(() => {
 		let minStart = 0;
 		let maxEnd = item.durationInFrames;
@@ -56,7 +56,7 @@
 	}
 	function commit({ a, b }: { a: number; b: number }) {
 		draft = null;
-		editorSelection.focusId = z.id;
+		editorSelection.partId = z.id;
 		if (a === start && b === end) {
 			setCurrentFrame(item.from + start);
 			return;

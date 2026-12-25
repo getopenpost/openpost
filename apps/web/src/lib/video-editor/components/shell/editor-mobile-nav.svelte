@@ -26,6 +26,7 @@
 
 <nav
 	{@attach segments}
+	data-slot="editor-bottom-nav"
 	class="segments z-30 flex shrink-0 items-stretch gap-0.5 border-t border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-1 pt-1 [--thumb-fill:var(--navigation-active)] [--thumb-shadow:none] lg:hidden"
 	aria-label={m.video_editor_mobile_panels()}
 >

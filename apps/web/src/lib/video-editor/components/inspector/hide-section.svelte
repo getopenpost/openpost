@@ -10,6 +10,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import { editorCommands } from '../../commands/registry.ts';
+	import { editorSelection } from '../../editor-selection.svelte.ts';
 	import { targetsLocked } from '../../inspector/inspector-gestures.ts';
 	import { motionSession } from '../../motion/motion-session.svelte.ts';
 	import { effectiveHideLostRanges } from '../../motion/hide-render.ts';
@@ -39,8 +40,11 @@
 	const drawing = $derived(
 		motionSession.boxMode?.kind === 'hide' && motionSession.boxMode.itemId === item.id
 	);
-	let selectedId = $state<string | null>(null);
-	const activeArea = $derived(areas.find((a) => a.id === selectedId) ?? areas.at(-1));
+	/** Only a chosen area is highlighted, because the delete keys take what is highlighted. */
+	const activeArea = $derived(
+		areas.find((a) => a.id === editorSelection.partId) ??
+			(areas.length === 1 ? areas[0] : undefined)
+	);
 	let feedback = $state('');
 
 	const summary = $derived(
@@ -120,7 +124,6 @@
 		if (!result.ok && !result.silent) feedback = result.message;
 		else if (result.ok) {
 			if (result.notice) feedback = result.notice;
-			if (selectedId === areaId) selectedId = null;
 			onedit();
 		}
 	}
@@ -172,10 +175,11 @@
 				{#each areas as area, index (area.id)}
 					<Button
 						size="sm"
-						variant={activeArea?.id === area.id ? 'secondary' : 'ghost'}
+						variant={editorSelection.partId === area.id ? 'secondary' : 'ghost'}
+						aria-pressed={editorSelection.partId === area.id}
 						class="justify-between tabular-nums"
 						onclick={() => {
-							selectedId = area.id;
+							editorSelection.partId = area.id;
 						}}
 					>
 						<span class="truncate"

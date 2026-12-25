@@ -10,6 +10,7 @@ import { timelineStore as store } from '../timeline/stores/timeline-store.svelte
 import { sequenceStore } from '../sequences/sequence-store.svelte.ts';
 import { execute } from '../timeline/commands/command-store.svelte.ts';
 import { clearControlledTransformDrivers } from '../timeline/actions/bento-layout.ts';
+import { applyClipHideAreas } from '../timeline/actions/motion-stabilize.ts';
 import { addShapeItem, setCurrentFrame } from '../timeline/actions/items.ts';
 import { updateActiveCanvas } from '../project/active-canvas.ts';
 import { getItemSourceSpanSeconds } from '../timeline/utils/media-item-frames.ts';
@@ -223,10 +224,13 @@ function showZoom(ctx: EditorCommandContext, itemId: string, zoom: FocusZoom | u
 	const { start, end } = focusInterval(item, zoom, store.fps);
 	setCurrentFrame(item.from + Math.round(((start + end) / 2) * store.fps));
 }
-function selectedZoom(): { item: TimelineItem; id: string } | null {
+function selectedPart(): { item: TimelineItem; id: string; kind: 'zoom' | 'hide' } | null {
 	const item = store.itemById.get(editorSelection.itemId ?? '');
-	const zoom = item && screen(item).focus?.find((z) => z.id === editorSelection.focusId);
-	return item && zoom ? { item, id: zoom.id } : null;
+	const id = editorSelection.partId;
+	if (!item || !id) return null;
+	if (screen(item).focus?.some((z) => z.id === id)) return { item, id, kind: 'zoom' };
+	if (item.hideAreas?.some((area) => area.id === id)) return { item, id, kind: 'hide' };
+	return null;
 }
 /** Lifting and rippling only differ for clips, so either key deletes anything smaller. */
 export const ANY_DELETE_KEY = [
@@ -236,19 +240,23 @@ export const ANY_DELETE_KEY = [
 	'RIPPLE_DELETE_ALT'
 ] as const;
 
-/** Takes a selected zoom before the clip it belongs to. */
-export const removeSelectedZoomCommand = defineEditorCommand({
-	id: 'focus.removeSelected',
+/** Takes a selected zoom or hidden area before the clip it belongs to. */
+export const removeSelectedPartCommand = defineEditorCommand({
+	id: 'clip.removeSelectedPart',
 	agent: false,
 	palette: false,
-	label: m.demo_remove,
+	label: m.common_remove,
 	scope: 'timeline',
 	shortcuts: ANY_DELETE_KEY,
 	args: z.object({}),
-	enabled: () => selectedZoom() !== null || m.demo_invalid(),
+	enabled: () => selectedPart() !== null || m.demo_invalid(),
 	run: () => {
-		const target = selectedZoom();
+		const target = selectedPart();
 		if (!target || locked(target.item)) return invalid();
+		if (target.kind === 'hide') {
+			const removed = applyClipHideAreas(target.item.id, { removeIds: [target.id] });
+			return removed.ok ? success(target.item.id) : invalid();
+		}
 		return setFocus(
 			target.item,
 			screen(target.item).focus!.filter((z) => z.id !== target.id)
@@ -652,9 +660,9 @@ export const demoCommands = [
 		keywords: ['detect activity', 'auto zoom', 'screen recording', 'demo', 'scan'],
 		exclusive: true,
 		args: base,
-		run: (ctx, a) => {
+		run: (_ctx, a) => {
 			const item = store.itemById.get(a.itemId);
-			return item?.type === 'video' && startActivity(item, ctx.source !== 'agent')
+			return item?.type === 'video' && startActivity(item)
 				? { ok: true, status: 'running' }
 				: invalid();
 		}

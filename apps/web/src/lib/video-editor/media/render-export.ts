@@ -396,6 +396,7 @@ export class TimelineFrameRenderer {
 		if (!videoTrack) return null;
 		const existing = this.decoders.get(key);
 		if (existing) return existing;
+		const sourceColorSpace = await videoTrack.getColorSpace().catch(() => null);
 		const decoder = new ResilientVideoFrameDecoder(
 			(hardwareAcceleration) => createBoundedVideoSampleSink(videoTrack, { hardwareAcceleration }),
 			{
@@ -404,7 +405,9 @@ export class TimelineFrameRenderer {
 				preserveSource: item.demo?.role === 'screen',
 				reverse: item.isReversed,
 				hardwareAcceleration: this.decoderHardwareAcceleration,
-				directGpuFrame: this.directGpuFrame
+				directGpuFrame: this.directGpuFrame,
+				sourceColorSpace,
+				sourceCodec: videoTrack.codec ?? mediaPool.get(mediaId)?.codec ?? null
 			}
 		);
 		this.decoders.set(key, decoder);

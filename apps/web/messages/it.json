@@ -5346,7 +5346,6 @@
 	"video_editor_background_preset_mesh_forest": "Rete forestale",
 	"video_editor_background_preset_mesh_neon": "Rete al neon",
 	"video_editor_duck_title": "Abbassa l'altro audio",
-	"video_editor_duck_enable": "Abilita il ducking",
 	"video_editor_duck_amount": "Quantità",
 	"video_editor_duck_attack": "Attacco",
 	"video_editor_duck_release": "Rilascio",

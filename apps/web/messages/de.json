@@ -5254,7 +5254,6 @@
 	"video_editor_background_preset_mesh_forest": "Wald-Mesh",
 	"video_editor_background_preset_mesh_neon": "Neon-Mesh",
 	"video_editor_duck_title": "Andere Audios absenken",
-	"video_editor_duck_enable": "Absenkung aktivieren",
 	"video_editor_duck_amount": "Stärke",
 	"video_editor_duck_attack": "Attack",
 	"video_editor_duck_release": "Release",

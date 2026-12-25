@@ -16,7 +16,8 @@ import {
 	WARM_UP_FRAMES_AFTER_COPY,
 	type SegmentPlanContext
 } from './segment-plan';
-import type { SegmentTimingStats } from './export-timing-report';
+import { coalesceHardwareSegments } from './hardware-segment-plan';
+import type { ExportCompositionMode, SegmentTimingStats } from './export-timing-report';
 
 /** Seconds between key frames. Segments start on one, so joining them keeps the cadence. */
 export const KEY_FRAME_SECONDS = 2;
@@ -89,8 +90,16 @@ export interface VideoSegmentSettings {
 	encoderConfig?: VideoEncoderConfig;
 	/** Pre-probed hardware-encoder availability from the main thread. */
 	hardwareEncode?: boolean;
+	/** Explicit WebCodecs acceleration mode selected for this worker. */
+	acceleration?: HardwareAcceleration;
+	/** Frame composition path chosen for this worker (`gpu` canvas ring or `memory` planar). */
+	composition?: ExportCompositionMode;
+	/** Preferred decoder acceleration mode for this worker. */
+	decoderHardwareAcceleration?: HardwareAcceleration;
 	/** In-flight frame queue depth for pipelined direct WebCodecs encoding. */
 	maxInFlight?: number;
+	/** StreamJoiner input index for this worker's encoder when joining hybrid HW+SW or splices. */
+	joinInputIndex?: number;
 }
 
 export interface EncodedVideoSegment {
@@ -117,6 +126,12 @@ export interface VideoSegmentJob {
 	pieces?: readonly ExportPiece[];
 	/** Probed media metadata (keyframe timestamps, dimensions) for decode-aware segment cuts. */
 	media?: readonly MediaMetadata[];
+	/** Equivalent frames of hardware flush/open overhead for hardware-aware segment coalescing. */
+	hardwareFlushCostFrames?: number;
+	/** Optional per-worker settings override (e.g. hybrid HW+SW or copy-only workers). */
+	workerSettings?: (workerIndex: number) => VideoSegmentSettings;
+	/** Optional timing aggregation hook called with each completed segment's numeric counters. */
+	onTiming?: (stats: SegmentTimingStats, totalSegments: number) => void;
 	signal?: AbortSignal;
 	onProgress: (framesDone: number) => void;
 }
@@ -135,6 +150,8 @@ export interface SegmentWorkerLimits {
 	total: number;
 	/** How many of them may encode at the same time. */
 	encoding: number;
+	/** How many of the encoding workers run on hardware (indices `0 .. hwEncoding - 1`). */
+	hwEncoding?: number;
 }
 
 /** Encodes a video away from the page and yields its segments in order. */
@@ -154,7 +171,8 @@ export interface SegmentWorker {
 
 export type OpenSegmentWorker = (
 	job: VideoSegmentJob,
-	onEvent: (event: SegmentWorkerEvent) => void
+	onEvent: (event: SegmentWorkerEvent) => void,
+	workerIndex?: number
 ) => SegmentWorker;
 
 const pixelScale = (width?: number, height?: number): number => {
@@ -365,16 +383,37 @@ export async function* encodeSegmentsInWorkers(
 					bitrate: job.settings.bitrate
 				}
 			: undefined;
-	const { segments, workCosts } = buildPlanWithCosts(
+	const rawPlan = buildPlanWithCosts(
 		job.pieces ?? [{ firstFrame: 0, frameCount: job.totalFrames }],
 		job.project.metadata.fps,
 		limits.encoding,
 		context
 	);
+	const hwEncoding = Math.min(limits.encoding, Math.max(0, limits.hwEncoding ?? 0));
+	const swEncoding = Math.max(0, limits.encoding - hwEncoding);
+	const { segments, workCosts } =
+		hwEncoding > 0 && (job.hardwareFlushCostFrames ?? 0) > 0
+			? coalesceHardwareSegments(rawPlan.segments, rawPlan.workCosts, {
+					fps: job.project.metadata.fps,
+					bitrate: job.settings.bitrate,
+					hwWorkers: hwEncoding,
+					swWorkers: swEncoding,
+					flushCostFrames: job.hardwareFlushCostFrames ?? 0
+				})
+			: rawPlan;
+	const isHybrid = hwEncoding > 0 && swEncoding > 0;
 	const workerCount = Math.min(limits.total, segments.length);
 	const waiting = [...segments];
 	const finished = new Map<number, EncodedVideoSegment>();
-	const workers = new Map<SegmentWorker, { segment: VideoSegment | null; frames: number }>();
+	const workers = new Map<
+		SegmentWorker,
+		{
+			segment: VideoSegment | null;
+			frames: number;
+			isHardware: boolean;
+			isCopyOnly: boolean;
+		}
+	>();
 	const ready = new Set<SegmentWorker>();
 	// Finished segments wait in memory for the ones before them. Larger pools get proportionally
 	// more lookahead cushion so one slow head-of-line segment does not stall all other workers,
@@ -394,26 +433,40 @@ export async function* encodeSegmentsInWorkers(
 		wake();
 	};
 	/**
-	 * Next segment the computer has room for. Keeps the head-of-line segment moving so memory
-	 * drains steadily, and otherwise starts the most expensive waiting segment first to balance
-	 * the finish.
+	 * Next segment this worker has room for. Keeps the head-of-line segment moving so memory
+	 * drains steadily, routes heavy segments to hardware workers in hybrid mode while keeping
+	 * copy-only workers strictly on spliced segments, and balances the finish.
 	 */
-	const takeNext = (): VideoSegment | null => {
+	const takeNext = (
+		forHardware: boolean,
+		forCopyOnly: boolean,
+		hasLiveHardware: boolean
+	): VideoSegment | null => {
 		let encoding = 0;
 		for (const { segment } of workers.values()) if (segment && !segment.splice) encoding++;
-		// Copying takes one core, and an encoding worker waits for its encoder most of the time. So
-		// both can run at once, and no long copy is left for the end.
-		const fits = ({ splice }: VideoSegment): boolean =>
-			splice !== undefined || encoding < limits.encoding;
+		// Copy-only workers never steal encoded segments (preventing extra hardware sessions or
+		// mismatched StreamJoiner inputs). Encoding workers fit within `limits.encoding`.
+		const fits = ({ splice }: VideoSegment): boolean => {
+			if (forCopyOnly) return splice !== undefined;
+			return splice !== undefined || encoding < limits.encoding;
+		};
 		const bytePressure = finishedBytes >= MAX_FINISHED_BYTES;
 		const queuePressure = finished.size >= Math.max(1, lookahead - workerCount);
+		const waitingEncodedCount = waiting.reduce((n, seg) => n + (seg.splice ? 0 : 1), 0);
+		// In hybrid mode, reserve the final wave of encoded segments for live hardware workers
+		// so a slower software worker never becomes a tail straggler while hardware sits idle.
+		const preferSmallestForSw = isHybrid && !forHardware && hasLiveHardware;
+		const reserveEncodedForHw =
+			preferSmallestForSw && waitingEncodedCount <= hwEncoding && !bytePressure && !queuePressure;
+
 		let bestPos = -1;
-		let bestCost = -1;
+		let bestCost = preferSmallestForSw ? Infinity : -1;
 		for (let i = 0; i < waiting.length; i++) {
 			const segment = waiting[i]!;
 			if (segment.index >= written + lookahead) continue;
 			if (bytePressure && segment.index !== written) continue;
 			if (!fits(segment)) continue;
+			if (reserveEncodedForHw && !segment.splice) continue;
 			// Head-of-line always goes first so finished segments can yield promptly.
 			if (segment.index === written) {
 				bestPos = i;
@@ -425,11 +478,8 @@ export async function* encodeSegmentsInWorkers(
 				continue;
 			}
 			const cost = workCosts[segment.index] ?? segment.frameCount;
-			if (
-				bestPos < 0 ||
-				cost > bestCost ||
-				(cost === bestCost && segment.index < waiting[bestPos]!.index)
-			) {
+			const better = preferSmallestForSw ? cost < bestCost : cost > bestCost;
+			if (bestPos < 0 || better || (cost === bestCost && segment.index < waiting[bestPos]!.index)) {
 				bestPos = i;
 				bestCost = cost;
 			}
@@ -437,11 +487,31 @@ export async function* encodeSegmentsInWorkers(
 		return bestPos < 0 ? null : waiting.splice(bestPos, 1)[0]!;
 	};
 	const assign = (): void => {
-		for (const worker of ready) {
-			const segment = takeNext();
-			if (!segment) return;
+		let hasLiveHardware = false;
+		for (const state of workers.values()) {
+			if (state.isHardware) {
+				hasLiveHardware = true;
+				break;
+			}
+		}
+		// Assign hardware workers before software/copy workers so fast media engines stay saturated.
+		const orderedReady = isHybrid
+			? [...ready].sort((a, b) => {
+					const ah = workers.get(a)?.isHardware ? 0 : 1;
+					const bh = workers.get(b)?.isHardware ? 0 : 1;
+					return ah - bh;
+				})
+			: [...ready];
+		for (const worker of orderedReady) {
+			const state = workers.get(worker);
+			if (!state) continue;
+			const segment = takeNext(state.isHardware, state.isCopyOnly, hasLiveHardware);
+			if (!segment) {
+				if (state.isCopyOnly || isHybrid) continue;
+				return;
+			}
 			ready.delete(worker);
-			workers.set(worker, { segment, frames: 0 });
+			workers.set(worker, { ...state, segment, frames: 0 });
 			worker.encode(segment);
 		}
 	};
@@ -456,8 +526,13 @@ export async function* encodeSegmentsInWorkers(
 			waiting.push(state.segment);
 			waiting.sort((left, right) => left.index - right.index);
 		}
+		const hasEncoderLeft = [...workers.values()].some((entry) => !entry.isCopyOnly);
+		const needsEncoder =
+			waiting.some((segment) => !segment.splice) ||
+			[...workers.values()].some((entry) => entry.segment && !entry.segment.splice);
 		if (
 			workers.size === 0 ||
+			(needsEncoder && !hasEncoderLeft) ||
 			message.startsWith('WORKER_REQUIRES_MAIN_THREAD:') ||
 			message.startsWith(SPLICE_FAILED)
 		)
@@ -481,7 +556,8 @@ export async function* encodeSegmentsInWorkers(
 		if (event.type === 'segment-encoded') {
 			finished.set(event.segment.index, event.segment);
 			finishedBytes += segmentPacketBytes(event.segment);
-			workers.set(worker, { segment: null, frames: 0 });
+			if (event.segment.timing) job.onTiming?.(event.segment.timing, segments.length);
+			workers.set(worker, { ...state, segment: null, frames: 0 });
 		}
 		ready.add(worker);
 		assign();
@@ -493,8 +569,12 @@ export async function* encodeSegmentsInWorkers(
 	job.signal?.addEventListener('abort', onAbort, { once: true });
 	try {
 		for (let index = 0; index < workerCount; index++) {
-			const worker = openWorker(job, (event) => receive(worker, event));
-			workers.set(worker, { segment: null, frames: 0 });
+			const isHardware = index < hwEncoding;
+			const isCopyOnly =
+				index >= limits.encoding && (hwEncoding > 0 || job.workerSettings !== undefined);
+			const workerJob = job.workerSettings ? { ...job, settings: job.workerSettings(index) } : job;
+			const worker = openWorker(workerJob, (event) => receive(worker, event), index);
+			workers.set(worker, { segment: null, frames: 0, isHardware, isCopyOnly });
 		}
 		let stream: string | null = null;
 		for (const { index } of segments) {

@@ -6,6 +6,7 @@ import { createDefaultTracks } from '../project/defaults';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { mediaClipItem } from '../timeline/actions/insert-media';
 import { ensureOpenTrackForRange } from '../timeline/actions/track-placement';
+import { withoutEmptiedTracks } from '../timeline/actions/tracks';
 import { pruneInvalidTransitions, transitionsStore } from '../timeline/actions/transitions.svelte';
 import { detachTransformChildrenForRemoval } from '../timeline/actions/transform-parenting';
 import { execute } from '../timeline/commands/command-store.svelte';
@@ -826,27 +827,29 @@ export function createCameraGroup(
 		sequenceStore.addComposition(composition);
 		if (!options.place)
 			return { items: [], fallbacks: [], soundFallbacks: [], gaps: [], silent: [] };
-		const replaced = new Set(
-			expandSelectionWithLinkedItems(timelineStore.items, [...(options.replaceItemIds ?? [])])
-		);
-		if (replaced.size > 0) {
-			detachTransformChildrenForRemoval([...replaced]);
-			timelineStore._removeItems([...replaced]);
-		}
-		const range = { from: options.from, durationInFrames: composition.durationInFrames };
-		const video = ensureOpenTrackForRange({ kind: 'video', itemType: 'video', ...range });
-		const audio = composition.multicam?.soundId
-			? ensureOpenTrackForRange({ kind: 'audio', itemType: 'audio', ...range })
-			: undefined;
-		const placement = cameraGroupPieces(composition, {
-			from: options.from,
-			videoTrackId: video.id,
-			audioTrackId: audio?.id,
-			fps: timelineStore.fps
+		return withoutEmptiedTracks(() => {
+			const replaced = new Set(
+				expandSelectionWithLinkedItems(timelineStore.items, [...(options.replaceItemIds ?? [])])
+			);
+			if (replaced.size > 0) {
+				detachTransformChildrenForRemoval([...replaced]);
+				timelineStore._removeItems([...replaced]);
+			}
+			const range = { from: options.from, durationInFrames: composition.durationInFrames };
+			const video = ensureOpenTrackForRange({ kind: 'video', itemType: 'video', ...range });
+			const audio = composition.multicam?.soundId
+				? ensureOpenTrackForRange({ kind: 'audio', itemType: 'audio', ...range })
+				: undefined;
+			const placement = cameraGroupPieces(composition, {
+				from: options.from,
+				videoTrackId: video.id,
+				audioTrackId: audio?.id,
+				fps: timelineStore.fps
+			});
+			timelineStore._setItems([...timelineStore.items, ...placement.items]);
+			pruneInvalidTransitions();
+			return placement;
 		});
-		timelineStore._setItems([...timelineStore.items, ...placement.items]);
-		pruneInvalidTransitions();
-		return placement;
 	});
 }
 

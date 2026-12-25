@@ -215,11 +215,13 @@ func (h *PublicationHandler) loadPublicationListSegments(
 		Scan(ctx); err != nil {
 		return nil, nil, huma.Error500InternalServerError("failed to load publication segments")
 	}
+	segmentIDs := make([]string, 0, len(segments))
 	for _, segment := range segments {
 		segmentsByPublication[segment.PublicationID] = append(
 			segmentsByPublication[segment.PublicationID],
 			segment,
 		)
+		segmentIDs = append(segmentIDs, segment.ID)
 	}
 	if len(segments) == 0 {
 		return segmentsByPublication, mediaBySegment, nil
@@ -230,10 +232,9 @@ func (h *PublicationHandler) loadPublicationListSegments(
 		TableExpr("publication_segment_media AS psm").
 		ColumnExpr("psm.segment_id, psm.role, psm.display_order, psm.alt_text AS context_alt_text, psm.thumbnail_timestamp_ms, psm.settings_json").
 		ColumnExpr(publicationMediaSummaryColumns).
-		Join("JOIN publication_segments AS ps ON ps.id = psm.segment_id").
 		Join("JOIN media_attachments AS m ON m.id = psm.media_id").
-		Where("ps.publication_id IN (?)", bun.List(publicationIDs)).
-		Order("ps.publication_id ASC", "ps.position ASC", "psm.display_order ASC").
+		Where("psm.segment_id IN (?)", bun.List(segmentIDs)).
+		Order("psm.segment_id ASC", "psm.display_order ASC").
 		Scan(ctx, &mediaRows); err != nil {
 		return nil, nil, huma.Error500InternalServerError("failed to load publication segment media")
 	}
@@ -267,11 +268,15 @@ func (h *PublicationHandler) loadPublicationListRenditions(
 		Scan(ctx); err != nil {
 		return nil, nil, nil, huma.Error500InternalServerError("failed to load renditions")
 	}
+	renditionIDs := make([]string, 0, len(renditions))
+	publicationByRendition := make(map[string]string, len(renditions))
 	for _, rendition := range renditions {
 		renditionsByPublication[rendition.PublicationID] = append(
 			renditionsByPublication[rendition.PublicationID],
 			rendition,
 		)
+		renditionIDs = append(renditionIDs, rendition.ID)
+		publicationByRendition[rendition.ID] = rendition.PublicationID
 	}
 	if len(renditions) == 0 {
 		return renditionsByPublication, mediaByRendition, publicationMedia, nil
@@ -280,18 +285,18 @@ func (h *PublicationHandler) loadPublicationListRenditions(
 	var mediaRows []renditionMediaListRow
 	if err := db.NewSelect().
 		TableExpr("rendition_media AS rm").
-		ColumnExpr("r.publication_id, rm.rendition_id, rm.role, rm.display_order, rm.alt_text AS context_alt_text, rm.thumbnail_timestamp_ms").
+		ColumnExpr("rm.rendition_id, rm.role, rm.display_order, rm.alt_text AS context_alt_text, rm.thumbnail_timestamp_ms").
 		ColumnExpr(publicationMediaSummaryColumns).
-		Join("JOIN renditions AS r ON r.id = rm.rendition_id").
 		Join("JOIN media_attachments AS m ON m.id = rm.media_id").
-		Where("r.publication_id IN (?)", bun.List(publicationIDs)).
+		Where("rm.rendition_id IN (?)", bun.List(renditionIDs)).
 		Where("rm.role <> ?", textcards.MediaRole).
-		Order("r.publication_id ASC", "rm.rendition_id ASC", "rm.display_order ASC").
+		Order("rm.rendition_id ASC", "rm.display_order ASC").
 		Scan(ctx, &mediaRows); err != nil {
 		return nil, nil, nil, huma.Error500InternalServerError("failed to load rendition media")
 	}
 	seenPublicationMedia := make(map[string]map[string]struct{}, len(publicationIDs))
 	for _, row := range mediaRows {
+		publicationID := publicationByRendition[row.RenditionID]
 		item := mediaSummary(
 			row.MediaAttachment,
 			row.Role,
@@ -300,16 +305,16 @@ func (h *PublicationHandler) loadPublicationListRenditions(
 			row.ThumbnailTimestampMS,
 		)
 		mediaByRendition[row.RenditionID] = append(mediaByRendition[row.RenditionID], item)
-		seen := seenPublicationMedia[row.PublicationID]
+		seen := seenPublicationMedia[publicationID]
 		if seen == nil {
 			seen = map[string]struct{}{}
-			seenPublicationMedia[row.PublicationID] = seen
+			seenPublicationMedia[publicationID] = seen
 		}
 		if _, exists := seen[item.ID]; exists {
 			continue
 		}
 		seen[item.ID] = struct{}{}
-		publicationMedia[row.PublicationID] = append(publicationMedia[row.PublicationID], item)
+		publicationMedia[publicationID] = append(publicationMedia[publicationID], item)
 	}
 	for publicationID := range publicationMedia {
 		sort.Slice(publicationMedia[publicationID], func(i, j int) bool {
@@ -340,11 +345,13 @@ func (h *PublicationHandler) loadPublicationListRenditionSegments(
 		Scan(ctx); err != nil {
 		return nil, nil, huma.Error500InternalServerError("failed to load rendition segments")
 	}
+	segmentIDs := make([]string, 0, len(segments))
 	for _, segment := range segments {
 		segmentsByRendition[segment.RenditionID] = append(
 			segmentsByRendition[segment.RenditionID],
 			segment,
 		)
+		segmentIDs = append(segmentIDs, segment.ID)
 	}
 	if len(segments) == 0 {
 		return segmentsByRendition, map[string][]MediaSummary{}, nil
@@ -352,9 +359,7 @@ func (h *PublicationHandler) loadPublicationListRenditionSegments(
 
 	query := db.NewSelect().
 		TableExpr("rendition_segment_media AS rsm").
-		Join("JOIN rendition_segments AS rs ON rs.id = rsm.rendition_segment_id").
-		Join("JOIN renditions AS r ON r.id = rs.rendition_id").
-		Where("r.publication_id IN (?)", bun.List(publicationIDs))
+		Where("rsm.rendition_segment_id IN (?)", bun.List(segmentIDs))
 	mediaBySegment, err := scanRenditionSegmentMedia(ctx, query)
 	if err != nil {
 		return nil, nil, err

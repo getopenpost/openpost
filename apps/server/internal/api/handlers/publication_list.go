@@ -113,8 +113,7 @@ func orderPublicationPage(query *bun.SelectQuery, calendarOrder, queueOrder bool
 		query = query.Order("publication.created_at DESC", "publication.id DESC")
 		if after != nil {
 			query = query.Where(
-				"(publication.created_at < ? OR (publication.created_at = ? AND publication.id < ?))",
-				after.Timestamp,
+				"(publication.created_at, publication.id) < (?, ?)",
 				after.Timestamp,
 				after.ID,
 			)
@@ -299,11 +298,9 @@ func publicationActivityBucketQuery(query *bun.SelectQuery, bucket string) *bun.
 			Where("publication.failure_dismissed_at IS NULL")
 	case "draft":
 		return query.
-			Where("publication.status NOT IN (?)", bun.List([]string{
-				models.PublicationStatusScheduled,
-				models.PublicationStatusPublishing,
-				models.PublicationStatusPublished,
-				models.PublicationStatusFailed,
+			Where("publication.status IN (?)", bun.List([]string{
+				models.PublicationStatusDraft,
+				models.PublicationStatusReady,
 			})).
 			Where("(publication.status <> ? OR publication.scheduled_at IS NULL)", models.PublicationStatusReady)
 	default:

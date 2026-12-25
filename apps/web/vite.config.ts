@@ -39,6 +39,13 @@ const dependencyRoots = [
 	.filter(existsSync)
 	.map((path) => realpathSync(path));
 
+const keptPages = {
+	cacheName: 'openpost-pages-2',
+	precacheFallback: { fallbackURL: '/offline.html' },
+	expiration: { maxEntries: 32, maxAgeSeconds: 7 * 24 * 60 * 60 },
+	cacheableResponse: { statuses: [200], headers: { 'Content-Type': 'text/html' } }
+};
+
 // withPwa runs the sveltekit() plugin itself so it can add the service worker build.
 const svelteKitPlugins = (
 	await Promise.all(
@@ -79,25 +86,24 @@ const svelteKitPlugins = (
 					clientsClaim: true,
 					runtimeCaching: [
 						{
+							// The start page opens at once from the copy this browser has. app.html starts
+							// over with the server's page when that copy turns out to be an older version.
+							urlPattern: ({ request, url, sameOrigin }) =>
+								sameOrigin && request.mode === 'navigate' && !url.search && url.pathname === '/',
+							handler: 'StaleWhileRevalidate',
+							options: keptPages
+						},
+						{
 							// Auth callbacks, token-bearing URLs and API documents must never enter Cache Storage.
 							urlPattern: ({ request, url, sameOrigin }) =>
 								sameOrigin &&
 								request.mode === 'navigate' &&
 								!url.search &&
-								/^\/(?:$|media\/?$|(?:image-editor|video-editor|quick-cut|record|publications|calendar|settings|analytics|communications|growth|editors)(?:\/|$))/.test(
+								/^\/(?:media\/?$|(?:image-editor|video-editor|quick-cut|record|publications|calendar|settings|analytics|communications|growth|editors)(?:\/|$))/.test(
 									url.pathname
 								),
 							handler: 'NetworkFirst',
-							options: {
-								cacheName: 'openpost-pages-2',
-								precacheFallback: { fallbackURL: '/offline.html' },
-								networkTimeoutSeconds: 3,
-								expiration: {
-									maxEntries: 32,
-									maxAgeSeconds: 7 * 24 * 60 * 60
-								},
-								cacheableResponse: { statuses: [200], headers: { 'Content-Type': 'text/html' } }
-							}
+							options: { ...keptPages, networkTimeoutSeconds: 3 }
 						},
 						{
 							urlPattern: ({ url, sameOrigin }) =>

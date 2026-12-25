@@ -1,0 +1,537 @@
+/*
+ * Content, caption and effect commands for timeline items. Both the editor
+ * registry and the agent executor run these directly; legacy `{kind, target_id, value}`
+ * actions in `video-executor` stay as an unlisted alias using the same actions.
+ */
+import { z } from 'zod';
+import { m } from '#lib/paraglide/messages.js';
+import { editorSession } from '../editor.svelte';
+import { editorSelection } from '../editor-selection.svelte';
+import { mediaPool } from '../media/pool.svelte';
+import type { TextStyleFields, TimelineItem } from '../project/types';
+import { projectFontAssets } from '../typography/project-font-assets';
+import { GPU_EFFECT_CATALOG, getGpuEffect } from '../effects/gpu/registry';
+import type { GpuParamSchema, GpuParamValue } from '../effects/gpu/types';
+import {
+	LEGACY_CSS_DEFAULT_AMOUNTS,
+	isLegacyCssEffectType,
+	legacyCssEffectToGpu
+} from '../effects/legacy-css-effects';
+import { addBackgroundItem } from '../timeline/actions/backgrounds';
+import { addEffect, removeEffect, updateEffect } from '../timeline/actions/effects';
+import { insertMediaAtFrame } from '../timeline/actions/insert-media';
+import { addShapeItem, updateItemProperties } from '../timeline/actions/items';
+import { setItemProperties } from '../timeline/actions/keyframes';
+import { setTextContent } from '../timeline/actions/text-layout';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
+import { importCaptionFile } from '../transcript/caption-files';
+import { detachedCaptionPatch } from '../transcript/caption-source-mapping';
+import { validateStyleFont } from '#lib/editor-agent/style.ts';
+import { commandFailure, defineEditorCommand, type EditorCommandContext } from './types';
+
+const frame = z.number().int().nonnegative();
+const HEX_COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
+
+const effectParamValue = z.union([z.number().finite(), z.boolean(), z.string()]);
+const effectParamsSchema = z.record(z.string(), effectParamValue);
+
+function updateSelection(ctx: EditorCommandContext, apply: () => void): void {
+	if (ctx.source !== 'agent') apply();
+}
+
+function editableItem(
+	itemId: string
+): { ok: true; item: TimelineItem } | { ok: false; code: 'missing' | 'locked'; message: string } {
+	const current = timelineStore.itemById.get(itemId);
+	if (!current) {
+		return {
+			ok: false,
+			code: 'missing',
+			message: `Timeline item ${itemId} does not exist in the active sequence`
+		};
+	}
+	if (isTrackEffectivelyLocked(current.trackId, timelineStore.tracks)) {
+		return {
+			ok: false,
+			code: 'locked',
+			message: `Timeline item ${itemId} is locked`
+		};
+	}
+	return { ok: true, item: current };
+}
+
+function validateGpuParamValue(
+	effectId: string,
+	param: GpuParamSchema,
+	value: unknown
+): { ok: true; value: GpuParamValue } | { ok: false; message: string } {
+	const name = `${effectId} param ${param.name}`;
+	if (!param.type || param.type === 'number') {
+		if (
+			typeof value !== 'number' ||
+			!Number.isFinite(value) ||
+			value < param.min ||
+			value > param.max
+		) {
+			return { ok: false, message: `${name} must be a number from ${param.min} to ${param.max}` };
+		}
+		return { ok: true, value };
+	}
+	if (param.type === 'boolean') {
+		if (typeof value !== 'boolean') return { ok: false, message: `${name} must be boolean` };
+		return { ok: true, value };
+	}
+	if (typeof value !== 'string') return { ok: false, message: `${name} must be a string` };
+	if (param.type === 'select' && !param.options.some((option) => option.value === value)) {
+		return {
+			ok: false,
+			message: `${name} must be one of ${param.options.map((option) => option.value).join(', ')}`
+		};
+	}
+	if (param.type === 'color' && !HEX_COLOR.test(value)) {
+		return { ok: false, message: `${name} must be a #rrggbb or #rrggbbaa color` };
+	}
+	if (
+		param.type === 'text' &&
+		param.maxLength !== undefined &&
+		[...value].length > param.maxLength
+	) {
+		return { ok: false, message: `${name} is limited to ${param.maxLength} characters` };
+	}
+	return { ok: true, value };
+}
+
+/** Validate effect params against the GPU effect registry definition; unknown keys are rejected. */
+export function validateEffectParams(
+	effectId: string,
+	raw: Record<string, unknown> | undefined,
+	base: Record<string, GpuParamValue>
+): { ok: true; params: Record<string, GpuParamValue> } | { ok: false; message: string } {
+	if (raw === undefined) return { ok: true, params: base };
+	const schema = getGpuEffect(effectId)?.schema ?? [];
+	const params = { ...base };
+	for (const [name, value] of Object.entries(raw)) {
+		const param = schema.find((entry) => entry.name === name);
+		if (!param) {
+			return {
+				ok: false,
+				message: `${effectId} has no param ${name}; params are ${schema.map((entry) => entry.name).join(', ') || 'none'}`
+			};
+		}
+		const checked = validateGpuParamValue(effectId, param, value);
+		if (!checked.ok) return checked;
+		params[name] = checked.value;
+	}
+	return { ok: true, params };
+}
+
+/** Resolve an effect id, its name without the `gpu-` prefix, or a retired CSS effect name. */
+export function resolveVideoEffectKind(
+	kind: string
+):
+	| { ok: true; effectId: string; params: Record<string, GpuParamValue>; enabled: boolean }
+	| { ok: false; message: string } {
+	if (getGpuEffect(kind)) return { ok: true, effectId: kind, params: {}, enabled: true };
+	if (isLegacyCssEffectType(kind)) {
+		return { ok: true, ...legacyCssEffectToGpu(kind, LEGACY_CSS_DEFAULT_AMOUNTS[kind]) };
+	}
+	const shortName = `gpu-${kind}`;
+	if (getGpuEffect(shortName)) {
+		return { ok: true, effectId: shortName, params: {}, enabled: true };
+	}
+	return {
+		ok: false,
+		message: `Unsupported effect ${kind}; use one of ${GPU_EFFECT_CATALOG.map((effect) => effect.id).join(', ')}`
+	};
+}
+
+const insertMediaCommand = defineEditorCommand({
+	id: 'media.insert',
+	label: m.video_editor_command_place,
+	scope: 'timeline',
+	description:
+		'Insert one project media item (mediaId) onto the timeline at sequence frame (default playhead) and optional exact trackId. Returns itemId; later clips do not move. Use timeline.place for batch placement or source in/out ranges.',
+	keywords: ['add clip', 'put on timeline', 'place media', 'drop video', 'add audio', 'add image'],
+	args: z.object({
+		mediaId: z
+			.string()
+			.min(1)
+			.describe('Project media id from media_inspect or media.importWorkspace'),
+		frame: frame.optional().describe('Start position in sequence frames; defaults to playhead'),
+		trackId: z.string().min(1).optional().describe('Exact destination track id')
+	}),
+	run: (ctx, args) => {
+		const media = mediaPool.get(args.mediaId);
+		if (!media) {
+			return commandFailure('missing', `Media ${args.mediaId} is unavailable`);
+		}
+		const itemId = insertMediaAtFrame(
+			media,
+			args.frame ?? timelineStore.currentFrame,
+			args.trackId ? { exactTrackId: args.trackId } : {}
+		);
+		updateSelection(ctx, () => editorSelection.selectItem(itemId));
+		return { ok: true, changed: true, itemId };
+	}
+});
+
+const setTextCommand = defineEditorCommand({
+	id: 'text.set',
+	label: m.common_edit,
+	scope: 'timeline',
+	description:
+		'Replace the text content of an existing text item (itemId) while keeping its position, duration and style. Later clips do not move.',
+	keywords: ['edit text', 'change title', 'rewrite', 'copy', 'heading', 'words'],
+	args: z.object({
+		itemId: z.string().min(1).describe('Target text item id'),
+		text: z.string().min(1).describe('New text content')
+	}),
+	run: (_ctx, args) => {
+		const checked = editableItem(args.itemId);
+		if (!checked.ok)
+			return { ...commandFailure(checked.code, checked.message), itemId: args.itemId };
+		if (checked.item.type !== 'text') {
+			return {
+				...commandFailure('invalid', `${args.itemId} is not a text item`),
+				itemId: args.itemId
+			};
+		}
+		if (!setTextContent(args.itemId, args.text)) {
+			return {
+				...commandFailure('rejected', `Could not update ${args.itemId}`),
+				itemId: args.itemId
+			};
+		}
+		return { ok: true, changed: true, itemId: args.itemId };
+	}
+});
+
+const styleTextCommand = defineEditorCommand({
+	id: 'text.style',
+	label: m.video_editor_text_effect_style,
+	scope: 'timeline',
+	description:
+		'Style a text or subtitle item (itemId) with fontFamily, fontAssetId, hex color, fontSize (1 to 1000 px) or align (left, center, right). Keyed properties write at sequence frame (default playhead); later clips do not move.',
+	keywords: ['font', 'typography', 'color', 'size', 'align', 'title style', 'caption font'],
+	args: z.object({
+		itemId: z.string().min(1).describe('Target text or subtitle item id'),
+		frame: frame.optional().describe('Sequence frame for keyed properties; defaults to playhead'),
+		fontFamily: z.string().trim().min(1).optional().describe('Font family name'),
+		fontAssetId: z.string().min(1).optional().describe('Project uploaded font asset id'),
+		color: z
+			.string()
+			.regex(HEX_COLOR, 'color must be a #rrggbb or #rrggbbaa hex color')
+			.optional()
+			.describe('Text color as #rrggbb or #rrggbbaa'),
+		fontSize: z
+			.number()
+			.finite()
+			.min(1)
+			.max(1000)
+			.optional()
+			.describe('Font size in pixels (1 to 1000)'),
+		align: z.enum(['left', 'center', 'right']).optional().describe('Horizontal text alignment')
+	}),
+	run: (_ctx, args) => {
+		const checked = editableItem(args.itemId);
+		if (!checked.ok)
+			return { ...commandFailure(checked.code, checked.message), itemId: args.itemId };
+		const current = checked.item;
+		if (current.type !== 'text' && current.type !== 'subtitle') {
+			return {
+				...commandFailure('invalid', `${args.itemId} is not a text or caption item`),
+				itemId: args.itemId
+			};
+		}
+		const targetFrame = args.frame ?? timelineStore.currentFrame;
+		const patch: TextStyleFields & { textSpans?: TimelineItem['textSpans'] } = {};
+		if (args.fontFamily !== undefined || args.fontAssetId !== undefined) {
+			const font = {
+				font_family: args.fontFamily ?? current.fontFamily,
+				font_asset_id: args.fontAssetId
+			};
+			if (editorSession.project) {
+				try {
+					validateStyleFont(font, projectFontAssets(editorSession.project));
+				} catch (error) {
+					return {
+						...commandFailure(
+							'invalid',
+							error instanceof Error ? error.message : 'Invalid font selection'
+						),
+						itemId: args.itemId
+					};
+				}
+			}
+			patch.fontFamily = font.font_family;
+			patch.fontAssetId = font.font_asset_id;
+		}
+		if (args.color !== undefined) patch.color = args.color;
+		if (args.fontSize !== undefined) patch.fontSize = args.fontSize;
+		if (args.align !== undefined) patch.textAlign = args.align;
+		if (Object.keys(patch).length === 0) {
+			return commandFailure('empty', 'No text style fields were provided');
+		}
+		const spanPatch = { ...patch };
+		if (current.textSpans) {
+			patch.textSpans = current.textSpans.map((span) => ({ ...span, ...spanPatch }));
+		}
+		if (!setItemProperties(args.itemId, patch, targetFrame, () => false)) {
+			return {
+				...commandFailure('rejected', `Could not style ${args.itemId} at frame ${targetFrame}`),
+				itemId: args.itemId
+			};
+		}
+		return { ok: true, changed: true, itemId: args.itemId };
+	}
+});
+
+const addShapeCommand = defineEditorCommand({
+	id: 'shape.add',
+	label: m.video_editor_shapes,
+	scope: 'timeline',
+	description:
+		'Add a vector shape (rectangle, circle, triangle, ellipse, star, polygon or heart) at sequence frame (default playhead) on optional visual trackId. Returns itemId; later clips do not move.',
+	keywords: ['box', 'rectangle', 'circle', 'star', 'graphic', 'overlay', 'vector'],
+	args: z.object({
+		kind: z
+			.enum(['rectangle', 'circle', 'triangle', 'ellipse', 'star', 'polygon', 'heart'])
+			.describe('Shape geometry'),
+		frame: frame.optional().describe('Start position in sequence frames; defaults to playhead'),
+		trackId: z.string().min(1).optional().describe('Preferred visual track id')
+	}),
+	run: (ctx, args) => {
+		const itemId = addShapeItem(
+			args.kind,
+			undefined,
+			{},
+			{
+				frame: args.frame ?? timelineStore.currentFrame,
+				preferredTrackId: args.trackId
+			}
+		);
+		updateSelection(ctx, () => editorSelection.selectItem(itemId));
+		return { ok: true, changed: true, itemId };
+	}
+});
+
+const addBackgroundCommand = defineEditorCommand({
+	id: 'background.add',
+	label: m.common_background,
+	scope: 'timeline',
+	description:
+		'Add a default solid or gradient background layer at sequence frame (default playhead) on optional visual trackId. Returns itemId; later clips do not move.',
+	keywords: ['backdrop', 'solid color', 'gradient', 'wallpaper', 'canvas fill', 'matte'],
+	args: z.object({
+		frame: frame.optional().describe('Start position in sequence frames; defaults to playhead'),
+		trackId: z.string().min(1).optional().describe('Preferred visual track id')
+	}),
+	run: (ctx, args) => {
+		const itemId = addBackgroundItem(undefined, {
+			frame: args.frame ?? timelineStore.currentFrame,
+			preferredTrackId: args.trackId
+		});
+		updateSelection(ctx, () => editorSelection.selectItem(itemId));
+		return { ok: true, changed: true, itemId };
+	}
+});
+
+const importSrtCaptionsCommand = defineEditorCommand({
+	id: 'captions.import_srt',
+	label: m.video_editor_import_captions,
+	scope: 'timeline',
+	description:
+		'Import SRT subtitle text (up to 16000 characters) as a new subtitle layer on the timeline. Returns itemId; later clips do not move. Edit cues with caption.set or style with captions.style.',
+	keywords: ['subtitles', 'srt', 'upload captions', 'import subtitles', 'closed captions'],
+	args: z.object({
+		srt: z.string().trim().min(1).max(16_000).describe('SRT subtitle content (max 16000 chars)')
+	}),
+	run: (ctx, args) => {
+		try {
+			const itemId = importCaptionFile(args.srt);
+			updateSelection(ctx, () => editorSelection.selectItem(itemId));
+			return { ok: true, changed: true, itemId };
+		} catch (error) {
+			return commandFailure(
+				'invalid',
+				error instanceof Error ? error.message : 'Could not import captions'
+			);
+		}
+	}
+});
+
+const setCaptionCueCommand = defineEditorCommand({
+	id: 'caption.set',
+	label: m.video_editor_caption_preview,
+	scope: 'timeline',
+	description:
+		'Update the text of one subtitle cue (cueId) inside subtitle item itemId without changing cue timings or moving clips. Detaches synced transcript link on that subtitle layer.',
+	keywords: ['edit subtitle', 'fix caption', 'cue', 'typo', 'subtitle text'],
+	args: z.object({
+		itemId: z.string().min(1).describe('Subtitle item id'),
+		cueId: z.string().min(1).describe('Cue id inside the subtitle item'),
+		text: z.string().min(1).describe('Replacement text for the cue')
+	}),
+	run: (_ctx, args) => {
+		const checked = editableItem(args.itemId);
+		if (!checked.ok)
+			return { ...commandFailure(checked.code, checked.message), itemId: args.itemId };
+		const current = checked.item;
+		if (current.type !== 'subtitle' || !current.cues) {
+			return {
+				...commandFailure('invalid', `${args.itemId} is not a subtitle item`),
+				itemId: args.itemId
+			};
+		}
+		const cue = current.cues.find((entry) => entry.id === args.cueId);
+		if (!cue) {
+			return {
+				...commandFailure('missing', `Subtitle cue ${args.cueId} does not exist`),
+				itemId: args.itemId
+			};
+		}
+		if (cue.text === args.text) {
+			return { ok: true, changed: false, itemId: args.itemId, cueId: args.cueId };
+		}
+		if (
+			!updateItemProperties(args.itemId, {
+				...detachedCaptionPatch(current),
+				cues: current.cues.map((entry) =>
+					entry.id === args.cueId ? { ...entry, text: args.text } : entry
+				)
+			})
+		) {
+			return {
+				...commandFailure('rejected', `Could not update subtitle ${args.itemId}`),
+				itemId: args.itemId
+			};
+		}
+		return { ok: true, changed: true, itemId: args.itemId, cueId: args.cueId };
+	}
+});
+
+const addEffectCommand = defineEditorCommand({
+	id: 'effect.add',
+	label: m.video_editor_effects_add,
+	scope: 'timeline',
+	description:
+		'Add a GPU visual effect (kind such as gaussian-blur, vignette, grain, vhs, chroma-key, crt or a custom effect id) with optional params to visual itemId. Returns itemId and effectId; later clips do not move.',
+	keywords: ['filter', 'blur', 'vignette', 'grain', 'glitch', 'chroma key', 'green screen', 'fx'],
+	args: z.object({
+		itemId: z.string().min(1).describe('Visual clip id'),
+		kind: z.string().min(1).describe('Effect id, with or without the gpu- prefix'),
+		params: effectParamsSchema.optional().describe('Effect parameter overrides')
+	}),
+	run: (_ctx, args) => {
+		const checked = editableItem(args.itemId);
+		if (!checked.ok)
+			return { ...commandFailure(checked.code, checked.message), itemId: args.itemId };
+		const resolved = resolveVideoEffectKind(args.kind);
+		if (!resolved.ok) return commandFailure('invalid', resolved.message);
+		const checkedParams = validateEffectParams(resolved.effectId, args.params, resolved.params);
+		if (!checkedParams.ok) return commandFailure('invalid', checkedParams.message);
+		const effectId = addEffect(args.itemId, resolved.effectId, checkedParams.params);
+		if (!effectId) {
+			return {
+				...commandFailure('rejected', `Could not add effect to ${args.itemId}`),
+				itemId: args.itemId
+			};
+		}
+		if (!resolved.enabled && !updateEffect(args.itemId, effectId, { enabled: false })) {
+			return {
+				...commandFailure('rejected', `Could not add effect to ${args.itemId}`),
+				itemId: args.itemId
+			};
+		}
+		return { ok: true, changed: true, itemId: args.itemId, effectId };
+	}
+});
+
+const setEffectCommand = defineEditorCommand({
+	id: 'effect.set',
+	label: m.common_edit,
+	scope: 'timeline',
+	description:
+		'Update params or enabled state on an existing effect instance (effectId) of visual itemId. Omitted fields stay unchanged; later clips do not move.',
+	keywords: ['filter', 'adjust effect', 'tweak', 'toggle effect', 'fx', 'parameters'],
+	args: z.object({
+		itemId: z.string().min(1).describe('Visual clip id'),
+		effectId: z.string().min(1).describe('Effect instance id on the clip'),
+		params: effectParamsSchema.optional().describe('Effect parameter values to update'),
+		enabled: z.boolean().optional().describe('true to enable, false to bypass the effect')
+	}),
+	run: (_ctx, args) => {
+		const checked = editableItem(args.itemId);
+		if (!checked.ok)
+			return { ...commandFailure(checked.code, checked.message), itemId: args.itemId };
+		const effect = checked.item.effects?.find((entry) => entry.id === args.effectId);
+		if (!effect) {
+			return {
+				...commandFailure('missing', `Effect ${args.effectId} does not exist on ${args.itemId}`),
+				itemId: args.itemId
+			};
+		}
+		const patch: { params?: Record<string, GpuParamValue>; enabled?: boolean } = {};
+		if (args.params !== undefined) {
+			const checkedParams = validateEffectParams(effect.effectId, args.params, {});
+			if (!checkedParams.ok) return commandFailure('invalid', checkedParams.message);
+			patch.params = checkedParams.params;
+		}
+		if (args.enabled !== undefined) patch.enabled = args.enabled;
+		if (patch.params === undefined && patch.enabled === undefined) {
+			return commandFailure('empty', 'No effect fields were provided');
+		}
+		const paramsChanged = Object.entries(patch.params ?? {}).some(
+			([name, next]) => effect.params[name] !== next
+		);
+		if (!paramsChanged && (patch.enabled === undefined || patch.enabled === effect.enabled)) {
+			return { ok: true, changed: false, itemId: args.itemId, effectId: args.effectId };
+		}
+		if (!updateEffect(args.itemId, args.effectId, patch)) {
+			return {
+				...commandFailure('rejected', `Could not update effect ${args.effectId}`),
+				itemId: args.itemId
+			};
+		}
+		return { ok: true, changed: true, itemId: args.itemId, effectId: args.effectId };
+	}
+});
+
+const removeEffectCommand = defineEditorCommand({
+	id: 'effect.remove',
+	label: m.common_remove,
+	scope: 'timeline',
+	description:
+		'Remove an effect instance (effectId) from visual itemId without affecting other effects or moving clips.',
+	keywords: ['delete effect', 'clear filter', 'strip fx', 'remove filter'],
+	args: z.object({
+		itemId: z.string().min(1).describe('Visual clip id'),
+		effectId: z.string().min(1).describe('Effect instance id to remove')
+	}),
+	run: (_ctx, args) => {
+		const checked = editableItem(args.itemId);
+		if (!checked.ok)
+			return { ...commandFailure(checked.code, checked.message), itemId: args.itemId };
+		if (!removeEffect(args.itemId, args.effectId)) {
+			return {
+				...commandFailure('rejected', `Could not remove effect ${args.effectId}`),
+				itemId: args.itemId
+			};
+		}
+		return { ok: true, changed: true, itemId: args.itemId, effectId: args.effectId };
+	}
+});
+
+export const contentCommands = [
+	insertMediaCommand,
+	setTextCommand,
+	styleTextCommand,
+	addShapeCommand,
+	addBackgroundCommand,
+	importSrtCaptionsCommand,
+	setCaptionCueCommand,
+	addEffectCommand,
+	setEffectCommand,
+	removeEffectCommand
+];

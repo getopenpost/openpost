@@ -660,9 +660,9 @@ export const demoCommands = [
 		keywords: ['detect activity', 'auto zoom', 'screen recording', 'demo', 'scan'],
 		exclusive: true,
 		args: base,
-		run: (ctx, a) => {
+		run: (_ctx, a) => {
 			const item = store.itemById.get(a.itemId);
-			return item?.type === 'video' && startActivity(item, ctx.source !== 'agent')
+			return item?.type === 'video' && startActivity(item)
 				? { ok: true, status: 'running' }
 				: invalid();
 		}

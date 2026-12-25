@@ -434,6 +434,11 @@ export class WorkspaceContext {
 
 		if (requestSequence !== this.workspaceSwitchRequestSequence || !selectionIsCurrent())
 			return false;
+		if (current && current.id !== workspace.id) {
+			void import('#lib/video-editor/export/render-ahead/piece-store.ts')
+				.then(({ clearRenderAheadWorkspace }) => clearRenderAheadWorkspace(current.id))
+				.catch(() => undefined);
+		}
 		this.currentWorkspace = workspace;
 		if (this.browser) {
 			localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));

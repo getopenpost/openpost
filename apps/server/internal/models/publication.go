@@ -234,7 +234,7 @@ type RenditionSegment struct {
 	TitleOverride        *string   `bun:"title_override" json:"title_override,omitempty"`
 	DescriptionOverride  *string   `bun:"description_override" json:"description_override,omitempty"`
 	URLOverride          *string   `bun:"url_override" json:"url_override,omitempty"`
-	MediaInherited       bool      `bun:"media_inherited,notnull,default:true" json:"media_inherited"`
+	MediaInherited       bool      `bun:"media_inherited,notnull" json:"media_inherited"`
 	SourceOverridesJSON  string    `bun:"source_overrides_json,notnull,default:'[]'" json:"source_overrides_json"`
 	SettingsJSON         string    `bun:"settings_json,notnull,default:'{}'" json:"settings_json"`
 	Status               string    `bun:"status,notnull,default:'draft'" json:"status"`

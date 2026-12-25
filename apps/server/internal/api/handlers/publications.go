@@ -532,48 +532,12 @@ func (h *PublicationHandler) updatePublication(api huma.API) {
 			}
 			return &PublicationOutput{Body: resp}, nil
 		}
-		if err := h.publicationApplication().Update(ctx, userID, input.PathID, input.Body); err != nil {
-			return nil, publicationMutationHTTPError(err, "failed to update publication")
-		}
-		resp, err := h.loadPublicationResponse(ctx, input.PathID, userID)
+		resp, err := h.publicationApplication().updateWithResponse(ctx, userID, input.PathID, input.Body)
 		if err != nil {
-			return nil, err
+			return nil, publicationMutationHTTPError(err, "failed to update publication")
 		}
 		return &PublicationOutput{Body: resp}, nil
 	})
-}
-
-func applyPublicationScheduleUpdate(
-	publication *models.Publication,
-	scheduledAtInput *time.Time,
-	clearSchedule bool,
-	now time.Time,
-) (bool, bool, error) {
-	if scheduledAtInput != nil && clearSchedule {
-		return false, false, errPublicationScheduleConflict
-	}
-	if scheduledAtInput == nil && !clearSchedule {
-		// Any edit increments the publication revision. A queued publication
-		// therefore needs a new job and receipt even when its time is unchanged.
-		return false, publication.Status == models.PublicationStatusScheduled, nil
-	}
-
-	wasScheduled := publication.Status == models.PublicationStatusScheduled
-	if clearSchedule {
-		publication.ScheduledAt = time.Time{}
-		publication.ActualRunAt = time.Time{}
-		publication.RandomDelayMinutes = 0
-		if wasScheduled {
-			publication.Status = models.PublicationStatusDraft
-		}
-		return true, false, nil
-	}
-
-	if err := validateFuturePublicationSchedule(*scheduledAtInput, now); err != nil {
-		return false, false, err
-	}
-	publication.ScheduledAt = *scheduledAtInput
-	return false, wasScheduled, nil
 }
 
 func applyPublicationFieldUpdates(publication *models.Publication, input PublicationUpdateBody) {

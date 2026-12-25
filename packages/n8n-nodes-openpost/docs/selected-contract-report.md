@@ -4,7 +4,7 @@ Generated from the canonical OpenAPI `x-openpost-automation` metadata.
 
 - Source version: 1.0.0
 - Actions emitted: 27
-- Checksum: 9992af3e34c35d16bd7cbe0ddbfeb511256be20c416c9e465ffbe368f49eaae1
+- Checksum: 5aa7c7a0e8bc0c7d581de06d630049fac1a295331dbbad281c60c60d08cc0e4a
 
 ## Actions
 

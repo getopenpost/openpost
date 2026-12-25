@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"strings"
 	"time"
 
@@ -322,11 +323,15 @@ func (commands publicationApplication) CreateFromBuild(
 // Update commits the aggregate, canonical segments, destination renditions,
 // schedule job, linked text editor, and revision audit as one transaction.
 // The application boundary loads and authorizes the aggregate before mutation.
-type preparedPublicationUpdate struct {
-	existing   *models.Publication
-	input      PublicationUpdateBody
-	accountMap map[string]models.SocialAccount
-	now        time.Time
+// postChange is one request to change a stored post.
+type postChange struct {
+	existing         *models.Publication
+	expectedRevision int
+	accounts         map[string]models.SocialAccount
+	event            string
+	message          string
+	now              time.Time
+	apply            func(context.Context, *postEdit) error
 }
 
 func (commands publicationApplication) Update(
@@ -347,23 +352,12 @@ func (commands publicationApplication) updateWithResponse(
 	publicationID string,
 	input PublicationUpdateBody,
 ) (response PublicationResponse, err error) {
-	ctx, cleanupTextCards := commands.handler.textCards.Mutation(ctx)
-	defer cleanupTextCards()
-
 	defer categorizePublicationError(&err)
-	prepared, err := commands.prepareUpdate(ctx, userID, publicationID, input)
+	change, err := commands.prepareUpdate(ctx, userID, publicationID, input)
 	if err != nil {
 		return PublicationResponse{}, err
 	}
-	err = commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		var txErr error
-		response, txErr = commands.updateTx(txCtx, tx, userID, prepared)
-		return txErr
-	})
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	return response, nil
+	return commands.change(ctx, userID, change)
 }
 
 func (commands publicationApplication) UpdateIdempotent(
@@ -373,54 +367,125 @@ func (commands publicationApplication) UpdateIdempotent(
 	input PublicationUpdateBody,
 	request idempotency.Request,
 ) (publicationResult PublicationResponse, replayed bool, err error) {
-	ctx, cleanupTextCards := commands.handler.textCards.Mutation(ctx)
-	defer cleanupTextCards()
-
 	defer categorizePublicationError(&err)
-	prepared, err := commands.prepareUpdate(ctx, userID, publicationID, input)
+	change, err := commands.prepareUpdate(ctx, userID, publicationID, input)
 	if err != nil {
 		return PublicationResponse{}, false, err
 	}
-	request.WorkspaceID = prepared.existing.WorkspaceID
-	request.ResourceID = prepared.existing.ID
 	request.RequestHash, err = idempotency.Hash(struct {
 		PublicationID string                `json:"publication_id"`
 		Input         PublicationUpdateBody `json:"input"`
-	}{PublicationID: prepared.existing.ID, Input: prepared.input})
+	}{PublicationID: change.existing.ID, Input: input})
 	if err != nil {
 		return PublicationResponse{}, false, err
 	}
-	result, err := idempotency.Execute(ctx, commands.handler.db, request, func(txCtx context.Context, tx bun.Tx) (PublicationResponse, error) {
-		return commands.updateTx(txCtx, tx, userID, prepared)
-	})
-	if err != nil {
-		return PublicationResponse{}, false, err
-	}
-	return result.Value, result.Replayed, nil
+	return commands.changeIdempotent(ctx, userID, change, request)
 }
 
-//nolint:gocyclo // Validation mirrors the aggregate fields committed by updateTx.
+// SetVariants writes the named destinations and leaves the others alone.
+func (commands publicationApplication) SetVariants(
+	ctx context.Context,
+	userID string,
+	publicationID string,
+	expectedRevision int,
+	inputs []RenditionInput,
+	request *idempotency.Request,
+) (response PublicationResponse, err error) {
+	defer categorizePublicationError(&err)
+	existing, err := commands.handler.loadPublicationForEdit(ctx, publicationID, userID)
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	accounts, err := commands.variantAccounts(ctx, existing, inputs)
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	change := postChange{
+		existing: existing, expectedRevision: expectedRevision, accounts: accounts, now: commands.now().UTC(),
+		event: lifecycle.EventDraftUpdated, message: "Publication draft updated",
+		apply: func(ctx context.Context, edit *postEdit) error { return edit.mergeVariants(ctx, inputs) },
+	}
+	if request == nil {
+		return commands.change(ctx, userID, change)
+	}
+	request.RequestHash, err = idempotency.Hash(struct {
+		PublicationID    string           `json:"publication_id"`
+		ExpectedRevision int              `json:"expected_revision"`
+		Renditions       []RenditionInput `json:"renditions"`
+	}{existing.ID, expectedRevision, inputs})
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	response, _, err = commands.changeIdempotent(ctx, userID, change, *request)
+	return response, err
+}
+
+// RemoveVariant permanently removes one destination, with its own content.
+func (commands publicationApplication) RemoveVariant(
+	ctx context.Context,
+	userID string,
+	publicationID string,
+	expectedRevision int,
+	accountID string,
+	targetKey string,
+) (response PublicationResponse, err error) {
+	defer categorizePublicationError(&err)
+	existing, err := commands.handler.loadPublicationForEdit(ctx, publicationID, userID)
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	return commands.change(ctx, userID, postChange{
+		existing: existing, expectedRevision: expectedRevision, now: commands.now().UTC(),
+		event: lifecycle.EventDraftUpdated, message: "Publication draft updated",
+		apply: func(_ context.Context, edit *postEdit) error {
+			return edit.removeVariant(accountID, strings.TrimSpace(targetKey))
+		},
+	})
+}
+
+func (commands publicationApplication) change(ctx context.Context, userID string, change postChange) (response PublicationResponse, err error) {
+	ctx, cleanupTextCards := commands.handler.textCards.Mutation(ctx)
+	defer cleanupTextCards()
+	err = commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		var txErr error
+		response, txErr = commands.changeTx(txCtx, tx, userID, change)
+		return txErr
+	})
+	return response, err
+}
+
+func (commands publicationApplication) changeIdempotent(ctx context.Context, userID string, change postChange, request idempotency.Request) (PublicationResponse, bool, error) {
+	ctx, cleanupTextCards := commands.handler.textCards.Mutation(ctx)
+	defer cleanupTextCards()
+	request.WorkspaceID, request.ResourceID = change.existing.WorkspaceID, change.existing.ID
+	result, err := idempotency.Execute(ctx, commands.handler.db, request, func(txCtx context.Context, tx bun.Tx) (PublicationResponse, error) {
+		return commands.changeTx(txCtx, tx, userID, change)
+	})
+	return result.Value, result.Replayed, err
+}
+
+//nolint:gocyclo // Validation mirrors the fields that postEdit.update writes.
 func (commands publicationApplication) prepareUpdate(
 	ctx context.Context,
 	userID string,
 	publicationID string,
 	input PublicationUpdateBody,
-) (preparedPublicationUpdate, error) {
+) (postChange, error) {
 	if input.RandomDelayMinutes != nil && input.InheritRandomDelay {
-		return preparedPublicationUpdate{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, errors.New("random_delay_minutes and inherit_random_delay cannot be used together"))
+		return postChange{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, errors.New("random_delay_minutes and inherit_random_delay cannot be used together"))
 	}
 	if input.RandomDelayMinutes != nil && (*input.RandomDelayMinutes < 0 || *input.RandomDelayMinutes > 60) {
-		return preparedPublicationUpdate{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, errors.New("random_delay_minutes must be between 0 and 60"))
+		return postChange{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, errors.New("random_delay_minutes must be between 0 and 60"))
 	}
 	existing, err := commands.handler.loadPublicationForEdit(ctx, publicationID, userID)
 	if err != nil {
-		return preparedPublicationUpdate{}, err
+		return postChange{}, err
 	}
 	if input.SocialSetID != nil &&
 		*input.SocialSetID != "" &&
 		*input.SocialSetID != existing.SocialSetID {
 		if _, err := loadSocialSetSnapshot(ctx, commands.handler.db, existing.WorkspaceID, *input.SocialSetID); err != nil {
-			return preparedPublicationUpdate{}, err
+			return postChange{}, err
 		}
 	}
 	if input.Segments != nil {
@@ -429,26 +494,13 @@ func (commands publicationApplication) prepareUpdate(
 			existing.WorkspaceID,
 			allPublicationMediaIDs(nil, input.Segments, nil),
 		); err != nil {
-			return preparedPublicationUpdate{}, err
+			return postChange{}, err
 		}
 	}
-	accountMap := map[string]models.SocialAccount{}
+	var accounts map[string]models.SocialAccount
 	if input.Renditions != nil {
-		var err error
-		accountMap, err = commands.handler.loadAccounts(
-			ctx,
-			existing.WorkspaceID,
-			renditionAccountIDs(input.Renditions),
-		)
-		if err != nil {
-			return preparedPublicationUpdate{}, err
-		}
-		if err := commands.handler.validateMediaBelongsToWorkspace(
-			ctx,
-			existing.WorkspaceID,
-			allPublicationMediaIDs(nil, nil, input.Renditions),
-		); err != nil {
-			return preparedPublicationUpdate{}, err
+		if accounts, err = commands.variantAccounts(ctx, existing, input.Renditions); err != nil {
+			return postChange{}, err
 		}
 	}
 	if input.RepostOverride != nil {
@@ -459,175 +511,97 @@ func (commands publicationApplication) prepareUpdate(
 			*input.RepostOverride,
 		)
 		if err != nil {
-			return preparedPublicationUpdate{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, err)
+			return postChange{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, err)
 		}
 		input.RepostOverride = &normalized
 	}
-	return preparedPublicationUpdate{
-		existing: existing, input: input, accountMap: accountMap, now: commands.now().UTC(),
-	}, nil
+	change := postChange{
+		existing: existing, expectedRevision: input.ExpectedRevision, accounts: accounts, now: commands.now().UTC(),
+		event: lifecycle.EventDraftUpdated, message: "Publication draft updated",
+		apply: func(ctx context.Context, edit *postEdit) error { return edit.update(ctx, input) },
+	}
+	switch {
+	case input.ClearSchedule:
+		change.event, change.message = lifecycle.EventCancelled, "Publication schedule cancelled"
+	case input.ScheduledAt != nil:
+		change.event, change.message = lifecycle.EventScheduleChanged, "Publication schedule changed"
+	}
+	return change, nil
 }
 
-//nolint:gocyclo // Aggregate replacement and revision tracking must remain atomic.
-func (commands publicationApplication) updateTx(
-	ctx context.Context,
-	tx bun.Tx,
-	userID string,
-	prepared preparedPublicationUpdate,
-) (PublicationResponse, error) {
-	publication, err := commands.handler.loadEditablePublicationTx(ctx, tx, prepared.existing.ID)
+// variantAccounts loads the accounts of a request and checks that they and
+// their files belong to the post's Workspace.
+func (commands publicationApplication) variantAccounts(ctx context.Context, existing *models.Publication, inputs []RenditionInput) (map[string]models.SocialAccount, error) {
+	accounts, err := commands.handler.loadAccounts(ctx, existing.WorkspaceID, renditionAccountIDs(inputs))
 	if err != nil {
-		return PublicationResponse{}, err
+		return nil, err
 	}
-	if publication.Revision != prepared.input.ExpectedRevision {
-		return PublicationResponse{}, commands.handler.publicationRevisionConflict(ctx, tx, publication, prepared.input.ExpectedRevision)
-	}
-	before, err := commands.handler.loadPublicationRevisionResponseTx(ctx, tx, publication)
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	clearQueuedSchedule, rescheduleQueuedJob, err := applyPublicationScheduleUpdate(
-		publication,
-		prepared.input.ScheduledAt,
-		prepared.input.ClearSchedule,
-		prepared.now,
-	)
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	applyPublicationFieldUpdates(publication, prepared.input)
-	publication.UpdatedAt = prepared.now
-	publication.Revision++
-	if clearQueuedSchedule {
-		if err := commands.handler.clearPublicationScheduleTx(ctx, tx, publication.ID, prepared.now); err != nil {
-			return PublicationResponse{}, err
-		}
-	}
-	result, err := tx.NewUpdate().
-		Model(publication).
-		Where("id = ? AND revision = ?", publication.ID, prepared.input.ExpectedRevision).
-		Exec(ctx)
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	if affected, _ := result.RowsAffected(); affected == 0 {
-		return PublicationResponse{}, commands.handler.publicationRevisionConflict(ctx, tx, publication, prepared.input.ExpectedRevision)
-	}
-	if prepared.input.Segments != nil {
-		if err := commands.handler.replacePublicationSegments(ctx, tx, publication, prepared.input.Segments); err != nil {
-			return PublicationResponse{}, err
-		}
-	} else if prepared.input.SourceText != nil {
-		if err := syncPublicationFirstSegmentBodyTx(
-			ctx,
-			tx,
-			publication.ID,
-			*prepared.input.SourceText,
-			prepared.now,
-		); err != nil {
-			return PublicationResponse{}, err
-		}
-	}
-	if prepared.input.Renditions != nil {
-		if err := commands.handler.replaceAllPublicationRenditions(
-			ctx,
-			tx,
-			publication,
-			prepared.input.Segments,
-			prepared.input.Renditions,
-			prepared.accountMap,
-		); err != nil {
-			return PublicationResponse{}, err
-		}
-	}
-	resolveFormats := prepared.input.Renditions == nil && (prepared.input.Segments != nil || prepared.input.SourceText != nil)
-	if err := commands.handler.refreshPublicationTextCards(ctx, tx, publication.ID, resolveFormats, publicationTextCardIDs(before.response)...); err != nil {
-		return PublicationResponse{}, err
-	}
-	response, err := commands.handler.loadPublicationRevisionResponseTx(ctx, tx, publication)
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	changedDomains := publicationservice.ChangedAuthoredDomains(before.authored, response.authored)
-	invalidated, err := commands.handler.invalidatePublicationReviewTx(ctx, tx, publication, changedDomains)
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	if invalidated {
-		rescheduleQueuedJob = false
-	}
+	return accounts, commands.handler.validateMediaBelongsToWorkspace(ctx, existing.WorkspaceID, allPublicationMediaIDs(nil, nil, inputs))
+}
 
-	if rescheduleQueuedJob {
-		runAt, effectiveDelay, err := commands.handler.resolveScheduledPublicationRunAtTx(
-			ctx, tx, publication, prepared.now,
-		)
-		if err != nil {
-			return PublicationResponse{}, err
-		}
-		publication.ActualRunAt = runAt
-		publication.RandomDelayMinutes = effectiveDelay
-		if _, err := tx.NewUpdate().Model((*models.Publication)(nil)).
-			Set("actual_run_at = ?", runAt).
-			Set("random_delay_minutes = ?", effectiveDelay).
-			Where("id = ?", publication.ID).Exec(ctx); err != nil {
-			return PublicationResponse{}, err
-		}
-		if _, err := commands.handler.replacePublicationJobTx(
-			ctx, tx, publication.ID, runAt,
-		); err != nil {
-			return PublicationResponse{}, err
-		}
-	}
-	response, err = commands.handler.loadPublicationRevisionResponseTx(ctx, tx, publication)
+// changeTx is the only transaction that changes a stored post. It moves the
+// revision, the review, the queued job and the history together, so no way of
+// saving can leave one of them behind.
+func (commands publicationApplication) changeTx(ctx context.Context, tx bun.Tx, userID string, change postChange) (PublicationResponse, error) {
+	handler := commands.handler
+	stored, err := handler.loadEditablePublicationTx(ctx, tx, change.existing.ID)
 	if err != nil {
 		return PublicationResponse{}, err
 	}
-
-	if err := drafts.RecordChange(
-		ctx,
-		tx,
-		drafts.AggregatePublication,
-		publication.ID,
-		publication.Revision,
-		changedDomains,
-		userID,
-		prepared.now,
-	); err != nil {
+	if stored.Revision != change.expectedRevision {
+		return PublicationResponse{}, handler.publicationRevisionConflict(ctx, tx, stored, change.expectedRevision)
+	}
+	edit, err := handler.editPost(ctx, tx, stored, change.now)
+	if err != nil {
 		return PublicationResponse{}, err
 	}
-	eventType := lifecycle.EventDraftUpdated
-	eventMessage := "Publication draft updated"
-	switch {
-	case prepared.input.ClearSchedule:
-		eventType = lifecycle.EventCancelled
-		eventMessage = "Publication schedule cancelled"
-	case prepared.input.ScheduledAt != nil:
-		eventType = lifecycle.EventScheduleChanged
-		eventMessage = "Publication schedule changed"
+	maps.Copy(edit.accounts, change.accounts)
+	if err := change.apply(ctx, edit); err != nil {
+		return PublicationResponse{}, err
+	}
+	if err := edit.settleSchedule(); err != nil {
+		return PublicationResponse{}, err
+	}
+	publication := &edit.next.Publication
+	publication.UpdatedAt, publication.Revision = change.now, stored.Revision+1
+	if err := handler.storeRevisionTx(ctx, tx, stored, publication); err != nil {
+		return PublicationResponse{}, err
+	}
+	changed, err := edit.save(ctx)
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	if _, err := handler.invalidatePublicationReviewTx(ctx, tx, publication, changed); err != nil {
+		return PublicationResponse{}, err
+	}
+	if err := handler.settleJobTx(ctx, tx, stored, publication, change.now); err != nil {
+		return PublicationResponse{}, err
+	}
+	if err := drafts.RecordChange(ctx, tx, drafts.AggregatePublication, publication.ID, publication.Revision, changed, userID, change.now); err != nil {
+		return PublicationResponse{}, err
 	}
 	if _, err := lifecycle.NewService(tx).Record(ctx, lifecycle.EventInput{
 		WorkspaceID: publication.WorkspaceID, PublicationID: publication.ID,
-		Type: eventType, Status: lifecycle.StatusSucceeded, Message: eventMessage,
+		Type: change.event, Status: lifecycle.StatusSucceeded, Message: change.message,
 		Metadata:       map[string]any{"revision": publication.Revision},
-		IdempotencyKey: eventType + ":" + publication.ID + ":" + fmt.Sprint(publication.Revision),
-		CreatedAt:      prepared.now,
+		IdempotencyKey: change.event + ":" + publication.ID + ":" + fmt.Sprint(publication.Revision),
+		CreatedAt:      change.now,
 	}); err != nil {
 		return PublicationResponse{}, err
 	}
-	return response.response, nil
+	return handler.loadPublicationResponseTx(ctx, tx, publication)
 }
 
-func (commands publicationApplication) ReplaceRenditions(
-	ctx context.Context,
-	userID string,
-	publicationID string,
-	expectedRevision int,
-	renditions []RenditionInput,
-) error {
-	return commands.Update(ctx, userID, publicationID, PublicationUpdateBody{
-		ExpectedRevision: expectedRevision,
-		Renditions:       renditions,
-	})
+// storeRevisionTx writes the next revision of a post over the one it was made from.
+func (h *PublicationHandler) storeRevisionTx(ctx context.Context, tx bun.Tx, stored, next *models.Publication) error {
+	result, err := tx.NewUpdate().Model(next).Where("id = ? AND revision = ?", next.ID, stored.Revision).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		return h.publicationRevisionConflict(ctx, tx, stored, stored.Revision)
+	}
+	return nil
 }
 
 func (commands publicationApplication) Delete(
@@ -637,11 +611,8 @@ func (commands publicationApplication) Delete(
 	expectedRevision int,
 ) (err error) {
 	defer categorizePublicationError(&err)
-	publication, err := commands.handler.loadPublication(ctx, publicationID, userID)
+	publication, err := commands.handler.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
-		return err
-	}
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return err
 	}
 	return commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
@@ -714,11 +685,8 @@ func (commands publicationApplication) CancelIdempotent(
 	request idempotency.Request,
 ) (publicationResult PublicationResponse, replayed bool, err error) {
 	defer categorizePublicationError(&err)
-	publication, err := commands.handler.loadPublication(ctx, publicationID, userID)
+	publication, err := commands.handler.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
-		return PublicationResponse{}, false, err
-	}
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return PublicationResponse{}, false, err
 	}
 	input := PublicationUpdateBody{ExpectedRevision: expectedRevision, ClearSchedule: true}
@@ -934,11 +902,8 @@ func (commands publicationApplication) prepareEnqueueIdempotency(
 	intent providerreadiness.ExecutionIntent,
 	request idempotency.Request,
 ) (*models.Publication, idempotency.Request, error) {
-	publication, err := commands.handler.loadPublication(ctx, publicationID, userID)
+	publication, err := commands.handler.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
-		return nil, request, err
-	}
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, request, err
 	}
 	request.WorkspaceID = publication.WorkspaceID
@@ -967,11 +932,8 @@ func (commands publicationApplication) RetryRendition(
 	targetKey string,
 ) (jobIDResult string, err error) {
 	defer categorizePublicationError(&err)
-	publication, err := commands.handler.loadPublication(ctx, publicationID, userID)
+	publication, err := commands.handler.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
-		return "", err
-	}
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return "", err
 	}
 	var renditions []models.Rendition
@@ -1105,11 +1067,8 @@ func (commands publicationApplication) RetryFailedRenditions(
 	publicationID string,
 ) (jobIDResult string, err error) {
 	defer categorizePublicationError(&err)
-	publication, err := commands.handler.loadPublication(ctx, publicationID, userID)
+	publication, err := commands.handler.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
-		return "", err
-	}
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return "", err
 	}
 	jobID := commands.newID()
@@ -1128,11 +1087,8 @@ func (commands publicationApplication) RetryFailedRenditionsIdempotent(
 	request idempotency.Request,
 ) (jobIDResult string, replayed bool, err error) {
 	defer categorizePublicationError(&err)
-	publication, err := commands.handler.loadPublication(ctx, publicationID, userID)
+	publication, err := commands.handler.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
-		return "", false, err
-	}
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return "", false, err
 	}
 	request.WorkspaceID = publication.WorkspaceID

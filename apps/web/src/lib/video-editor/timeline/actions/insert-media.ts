@@ -170,3 +170,8 @@ export function insertMediaInOrder(media: MediaMetadata): string {
 			: from
 	);
 }
+
+/** Several files one after another, as one undo step. */
+export function insertAllMediaInOrder(media: readonly MediaMetadata[]): string[] {
+	return execute('INSERT_MEDIA', () => media.map(insertMediaInOrder));
+}

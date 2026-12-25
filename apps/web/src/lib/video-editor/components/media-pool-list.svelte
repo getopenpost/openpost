@@ -14,6 +14,7 @@
 		writeMediaDragData
 	} from '#lib/video-editor/media/media-drag.ts';
 	import {
+		insertAllMediaInOrder,
 		insertMediaAtPlayhead,
 		insertMediaAtSequenceEnd,
 		insertMediaInOrder
@@ -524,8 +525,7 @@
 		if (selectedReadyMedia.length === 0) return;
 		mediaPlacement.cancel();
 		editorSession.pausePlayback();
-		const placedIds = selectedReadyMedia.map((media) => insertMediaInOrder(media));
-		handleBatchPlaced(placedIds);
+		handleBatchPlaced(insertAllMediaInOrder(selectedReadyMedia));
 		clearAssetSelection();
 	}
 

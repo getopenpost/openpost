@@ -27,6 +27,7 @@ import {
 	type AacFrameHint
 } from './aac-lc-encoder';
 import {
+	hasSpliceableAudioCandidate,
 	isSpliceableAacLcConfig,
 	parseAacFrameWindow,
 	planAudioSplice,
@@ -582,7 +583,12 @@ export async function* encodeMixedAudio(
 	job: AudioEncodeJob,
 	signal?: AbortSignal
 ): AsyncGenerator<EncodedAudioPart> {
-	if (job.codec === 'aac' && job.entries.length > 0 && job.durationSeconds > 0) {
+	if (
+		job.codec === 'aac' &&
+		job.entries.length > 0 &&
+		job.durationSeconds > 0 &&
+		hasSpliceableAudioCandidate(job.entries, job.durationSeconds)
+	) {
 		const opened = await probeSpliceSources(job.entries, signal);
 		try {
 			if (opened.size > 0) {

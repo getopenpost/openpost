@@ -211,11 +211,16 @@ export async function getProjectsUsingMedia(mediaId: string): Promise<string[]> 
 	}
 }
 
-async function loadMediaForProject(projectId: string): Promise<MediaMetadata[]> {
+async function loadMediaForProject(
+	projectId: string,
+	loadedProject?: Project | null
+): Promise<MediaMetadata[]> {
 	requireWorkspaceRoot();
 	try {
-		const existingIds = await getProjectMediaIds(projectId);
-		const project = await getProject(projectId);
+		const [existingIds, project] =
+			loadedProject !== undefined
+				? [await getProjectMediaIds(projectId), loadedProject]
+				: await Promise.all([getProjectMediaIds(projectId), getProject(projectId)]);
 		const referenced = collectProjectTimelineMediaIds(project);
 
 		const associated = new Set(existingIds);
@@ -289,12 +294,15 @@ async function loadMediaForProject(projectId: string): Promise<MediaMetadata[]> 
 	}
 }
 
-/** Deduplicated concurrent loader — editor startup asks more than once. */
-export function getMediaForProject(projectId: string): Promise<MediaMetadata[]> {
+/** Deduplicated concurrent loader - editor startup asks more than once. */
+export function getMediaForProject(
+	projectId: string,
+	loadedProject?: Project | null
+): Promise<MediaMetadata[]> {
 	const existing = mediaForProjectInFlight.get(projectId);
 	if (existing) return existing;
 
-	const load = loadMediaForProject(projectId);
+	const load = loadMediaForProject(projectId, loadedProject);
 	mediaForProjectInFlight.set(projectId, load);
 	const clear = () => {
 		if (mediaForProjectInFlight.get(projectId) === load) {

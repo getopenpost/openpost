@@ -16,87 +16,88 @@ export interface MediaPoolEntry {
 	error?: string;
 }
 
-interface MediaPoolState {
-	order: string[];
-	entries: Record<string, MediaPoolEntry>;
-	thumbnailRevision: number;
+let order = $state.raw<string[]>([]);
+let entries = $state.raw<Record<string, MediaPoolEntry>>({});
+let mediaList = $state.raw<MediaMetadata[]>([]);
+let thumbnailRevision = $state(0);
+
+function buildMediaList(
+	nextOrder: readonly string[],
+	nextEntries: Record<string, MediaPoolEntry>
+): MediaMetadata[] {
+	const list: MediaMetadata[] = [];
+	for (let i = 0; i < nextOrder.length; i++) {
+		const entry = nextEntries[nextOrder[i]!];
+		if (entry) list.push(entry.media);
+	}
+	return list;
 }
-
-const state = $state<MediaPoolState>({
-	order: [],
-	entries: {},
-	thumbnailRevision: 0
-});
-
-let mutationVersion = 0;
-const rawMediaById = new Map<string, MediaMetadata>();
 
 export const mediaPool = {
 	get order(): string[] {
-		return state.order;
-	},
-	get revision(): number {
-		return mutationVersion;
-	},
-	rawMedia(id: string): MediaMetadata | undefined {
-		return rawMediaById.get(id);
+		return order;
 	},
 	get mediaList(): MediaMetadata[] {
-		return state.order
-			.map((id) => state.entries[id]?.media)
-			.filter((m): m is MediaMetadata => m !== undefined);
+		return mediaList;
 	},
 	get thumbnailRevision(): number {
-		return state.thumbnailRevision;
+		return thumbnailRevision;
 	},
 	get(id: string): MediaMetadata | undefined {
-		return state.entries[id]?.media;
+		return entries[id]?.media;
 	},
 	entry(id: string): MediaPoolEntry | undefined {
-		return state.entries[id];
+		return entries[id];
 	},
 
 	upsert(media: MediaMetadata, status: MediaPreparationStatus, progress = 1): void {
-		if (!state.entries[media.id]) state.order.push(media.id);
-		rawMediaById.set(media.id, media);
-		state.entries[media.id] = { media, status, progress };
-		mutationVersion += 1;
+		const nextOrder = entries[media.id] ? order : [...order, media.id];
+		const nextEntries = { ...entries, [media.id]: { media, status, progress } };
+		order = nextOrder;
+		entries = nextEntries;
+		mediaList = buildMediaList(nextOrder, nextEntries);
 	},
 
 	setStatus(id: string, status: MediaPreparationStatus, error?: string): void {
-		const entry = state.entries[id];
+		const entry = entries[id];
 		if (!entry) return;
-		entry.status = status;
-		if (error !== undefined) entry.error = error;
+		const nextError = error !== undefined ? error : entry.error;
+		if (entry.status === status && entry.error === nextError) return;
+		const updated: MediaPoolEntry = { ...entry, status };
+		if (nextError !== undefined) updated.error = nextError;
+		entries = { ...entries, [id]: updated };
 	},
 
 	remove(id: string): void {
-		delete state.entries[id];
-		rawMediaById.delete(id);
-		state.order = state.order.filter((existing) => existing !== id);
-		mutationVersion += 1;
+		if (!entries[id]) return;
+		const { [id]: _removed, ...rest } = entries;
+		const nextOrder = order.filter((existing) => existing !== id);
+		entries = rest;
+		order = nextOrder;
+		mediaList = buildMediaList(nextOrder, rest);
 	},
 
 	loadAll(media: MediaMetadata[]): void {
-		state.order = [];
-		state.entries = {};
-		rawMediaById.clear();
-		for (const item of media) {
-			if (!state.entries[item.id]) state.order.push(item.id);
-			rawMediaById.set(item.id, item);
-			state.entries[item.id] = { media: item, status: 'ready', progress: 1 };
+		const nextOrder: string[] = [];
+		const nextEntries: Record<string, MediaPoolEntry> = {};
+		for (let i = 0; i < media.length; i++) {
+			const item = media[i]!;
+			if (!nextEntries[item.id]) nextOrder.push(item.id);
+			nextEntries[item.id] = { media: item, status: 'ready', progress: 1 };
 		}
-		mutationVersion += 1;
+		order = nextOrder;
+		entries = nextEntries;
+		mediaList = buildMediaList(nextOrder, nextEntries);
 	},
 
 	clear(): void {
-		state.order = [];
-		state.entries = {};
-		rawMediaById.clear();
-		mutationVersion += 1;
+		if (order.length === 0 && mediaList.length === 0) return;
+		order = [];
+		entries = {};
+		mediaList = [];
 	},
 
 	notifyThumbnailsChanged(): void {
-		state.thumbnailRevision += 1;
+		thumbnailRevision += 1;
 	}
 };

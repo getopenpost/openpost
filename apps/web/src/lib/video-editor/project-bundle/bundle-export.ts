@@ -60,6 +60,8 @@ function mediaManifestEntry(prepared: PreparedBundleMedia): BundleMediaEntry {
 			duration: metadata.duration,
 			width: metadata.width,
 			height: metadata.height,
+			rotation: metadata.rotation,
+			recordedAt: metadata.recordedAt,
 			fps: metadata.fps,
 			codec: metadata.codec,
 			bitrate: metadata.bitrate,

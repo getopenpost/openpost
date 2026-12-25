@@ -243,9 +243,12 @@ describe('exported audio', () => {
 				[track('t', 0)],
 				30
 			)[0]!;
-			expect(faded.gainPoints.find((point) => point.whenSeconds === 0)?.value).toBe(0);
-			expect(faded.gainPoints.find((point) => point.whenSeconds === 1)?.value).toBe(1);
-			expect(faded.gainPoints.at(-1)?.value).toBe(0);
+			expect(faded.gainPoints[0]).toMatchObject({ whenSeconds: 0, value: 0 });
+			// The mixer draws straight lines between points, so the flat middle needs none of its own.
+			const middle = faded.gainPoints.findIndex((point) => point.whenSeconds > 1);
+			expect(faded.gainPoints[middle - 1]?.value).toBe(1);
+			expect(faded.gainPoints[middle]?.value).toBe(1);
+			expect(faded.gainPoints.at(-1)).toMatchObject({ whenSeconds: 2, value: 0 });
 
 			const fast = planMixdown(
 				[item({ mediaId: 'a', speed: 2, durationInFrames: 60 })],

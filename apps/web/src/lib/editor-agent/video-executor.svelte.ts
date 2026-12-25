@@ -478,7 +478,9 @@ async function inspectSource(
 			duration_seconds: media.duration,
 			file_size: media.fileSize,
 			storage_type: media.storageType,
-			has_audio: media.hasAudio
+			has_audio: media.hasAudio,
+			recorded_at: media.recordedAt,
+			rotation_degrees: media.rotation
 		},
 		transcript: validTranscript
 			? {
@@ -2258,6 +2260,7 @@ export async function handleVideoAgentRequest(
 						fps: media.fps,
 						codec: media.codec,
 						has_audio: media.hasAudio,
+						recorded_at: media.recordedAt,
 						storage_type: media.storageType,
 						preparation_status: entry.status,
 						used_on_active_sequence: timelineStore.items.filter((item) => item.mediaId === id)

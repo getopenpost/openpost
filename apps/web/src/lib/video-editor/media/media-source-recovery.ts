@@ -18,12 +18,15 @@ import { clearProxyCache } from './proxy-client';
 import type { MediaMetadata, VideoFrameRateMetrics } from '@openpost/editor-shared/media';
 import { clearAgentAnalysisCache } from '../../editor-agent/analysis-jobs';
 import { clearWaveformCache } from './waveform-client';
+import { clearSoundFeatures } from '../audio/sync/feature-cache';
 
 interface ReplacementProbe {
 	kind: 'video' | 'audio' | 'image' | 'lottie';
 	duration: number;
 	width: number;
 	height: number;
+	rotation?: 90 | 180 | 270;
+	recordedAt?: string;
 	fps: number;
 	frameRateMetrics?: VideoFrameRateMetrics;
 	codec: string;
@@ -85,6 +88,8 @@ async function probeReplacement(file: File): Promise<ReplacementProbe> {
 		duration: probe.durationSeconds,
 		width: probe.width,
 		height: probe.height,
+		rotation: probe.rotation,
+		recordedAt: probe.recordedAt,
 		fps: probe.fps,
 		frameRateMetrics: probe.frameRateMetrics,
 		codec: probe.videoCodec ?? '',
@@ -106,6 +111,7 @@ async function invalidateDerivedMedia(mediaId: string): Promise<void> {
 	const { animatedImageCache } = await import('./animated-image-client');
 	await Promise.allSettled([
 		clearWaveformCache(mediaId),
+		clearSoundFeatures(mediaId),
 		filmstripCache.clearMedia(mediaId),
 		animatedImageCache.clearMedia(mediaId),
 		clearAgentAnalysisCache(mediaId)
@@ -179,6 +185,8 @@ export function createMediaSourceRecovery(runtime: MediaSourceRecoveryRuntime) {
 			duration: probe.duration,
 			width: probe.width,
 			height: probe.height,
+			rotation: probe.rotation,
+			recordedAt: probe.recordedAt,
 			fps: probe.fps,
 			frameRateMetrics: probe.frameRateMetrics,
 			codec: probe.codec,

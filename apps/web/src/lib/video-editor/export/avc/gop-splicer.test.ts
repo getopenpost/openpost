@@ -1,14 +1,22 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createPicturePatch, type PicturePatch } from '../../media/planar-picture';
-import { annexBNals, joinNals, nalType, packetNals, unescapeNal } from './bits.ts';
+import {
+	annexBNals,
+	BitWriter,
+	escapeNal,
+	joinNals,
+	nalType,
+	packetNals,
+	unescapeNal
+} from './bits.ts';
 import { GopSplicer, type SplicePicture } from './gop-splicer.ts';
 import { memory } from './kernel/memory.ts';
-import { buildAvcC } from './parameter-sets.ts';
+import { buildAvcC, parsePps, parseSps, writePps, writeSps } from './parameter-sets.ts';
 import { createPlanes, PictureSyntax, type Planes } from './picture.ts';
 import { reconstructPicture } from './reconstruct.ts';
 import { ReferencePictures } from './reference-pictures.ts';
-import { parseSliceHeader, slicePpsId } from './slice-header.ts';
+import { parseSliceHeader, slicePpsId, writeSliceHeader } from './slice-header.ts';
 import { parseSliceData } from './slice-parser.ts';
 import { createJoinState, StreamJoiner, StreamJoinError } from './stream-joiner.ts';
 import type { SliceHeader } from './stream-types.ts';
@@ -256,6 +264,95 @@ describe('changing coded pictures', () => {
 		expect(state).toEqual(createJoinState());
 		// The same splicer still works afterwards.
 		expect(splicer.splice(group.map(kept), state)).toHaveLength(group.length);
+	});
+
+	it('splices PPS weighted_pred_flag streams with identity slice weights and refuses active weights', () => {
+		const url = new URL('../fixtures/avc-reconstruct-main.264', import.meta.url);
+		const nals = [...annexBNals(new Uint8Array(readFileSync(url)))];
+		const srcSps = parseSps(nals.find((nal) => nalType(nal) === 7)!);
+		const srcPps = parsePps(nals.find((nal) => nalType(nal) === 8)!);
+		const weightedPps = { ...srcPps, weightedPred: true };
+		const weightedPpsNal = writePps(weightedPps);
+		const spsNal = writeSps(srcSps);
+		const avcC = buildAvcC(spsNal, [weightedPpsNal]);
+
+		const rewriteGroup = (activeAt: number | null): Uint8Array[] => {
+			const out: Uint8Array[] = [];
+			let count = 0;
+			for (const nal of nals) {
+				const type = nalType(nal);
+				if (type !== 1 && type !== 5) continue;
+				if (type === 5 && count > 0) break;
+				const raw = unescapeNal(nal);
+				const header = parseSliceHeader(raw, srcSps, srcPps)!;
+				const writer = new BitWriter(raw.length + 16);
+				const activeLuma: [number, number] = [40, -2];
+				const predWeightTable =
+					header.type === 0
+						? {
+								lumaLog2WeightDenom: 5,
+								chromaLog2WeightDenom: 0,
+								l0: Array.from({ length: header.numRefIdx }, () =>
+									activeAt === count ? { luma: activeLuma } : {}
+								),
+								l1: []
+							}
+						: undefined;
+				writeSliceHeader(writer, { ...header, predWeightTable }, srcSps, weightedPps);
+				writer.alignOne();
+				writer.appendBits(raw, Math.ceil(header.dataBit / 8) * 8, raw.length * 8);
+				out.push(joinNals([escapeNal(writer.bytes()).slice()]));
+				count++;
+			}
+			return out;
+		};
+
+		const joiner = new StreamJoiner([avcC]);
+		const identityPackets = rewriteGroup(null);
+		const source = decode(
+			joiner,
+			new GopSplicer(joiner, 0).splice(identityPackets.map(kept), createJoinState())
+		);
+		const spliced = new GopSplicer(joiner, 0).splice(
+			identityPackets.flatMap((packet, index) => [
+				{ packet, grayscale: false, patches: [square(32 + index * 2, 36)] },
+				...(index === 2 ? [{ packet: null, grayscale: false, patches: [square(64, 40)] }] : [])
+			]),
+			createJoinState()
+		);
+		const decoded = decode(joiner, spliced);
+		expect(decoded).toHaveLength(identityPackets.length + 1);
+		expect(psnr(crop(decoded[0]!, 38, 42, 12, 12), new Uint8Array(144).fill(235))).toBeGreaterThan(
+			38
+		);
+		expect(psnr(crop(decoded[3]!, 70, 46, 12, 12), new Uint8Array(144).fill(235))).toBeGreaterThan(
+			38
+		);
+		expect(decoded[0]!.y.subarray(0, 128 * 16)).toEqual(source[0]!.y.subarray(0, 128 * 16));
+
+		// ToneTranscoder also accepts identity weights and refuses active weights.
+		const toneOut = new ToneTranscoder(joiner, 0, INVERTED).splice(
+			identityPackets.map((packet) => ({ packet, patches: [] })),
+			createJoinState()
+		);
+		expect(decode(joiner, toneOut)).toHaveLength(identityPackets.length);
+
+		const activePackets = rewriteGroup(2);
+		const state = createJoinState();
+		expect(() =>
+			new GopSplicer(joiner, 0).splice(
+				activePackets.map((packet) => ({ packet, grayscale: false, patches: [square(32, 36)] })),
+				state
+			)
+		).toThrow('weighted prediction');
+		expect(state).toEqual(createJoinState());
+		expect(() =>
+			new ToneTranscoder(joiner, 0, INVERTED).splice(
+				activePackets.map((packet) => ({ packet, patches: [] })),
+				state
+			)
+		).toThrow('weighted prediction');
+		expect(state).toEqual(createJoinState());
 	});
 
 	it('gives its memory back', () => {

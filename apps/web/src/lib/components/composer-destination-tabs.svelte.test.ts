@@ -105,3 +105,39 @@ it('shows only pictures when compact tabs are chosen, naming the network once on
 	// In compact mode the name appears only in the tooltip, and names its network once.
 	await expect.element(page.getByText('@rodrgds · Threads', { exact: true })).toBeVisible();
 });
+
+it('batches rapid scroll events into one overflow measurement per animation frame', async () => {
+	await page.viewport(320, 700);
+	const accounts = ['threads', 'x', 'bluesky', 'linkedin', 'instagram'].map((platform) =>
+		account(platform, platform, `long-studio-name-${platform}`)
+	);
+	const screen = await renderTabs(accounts);
+	const list = screen.getByRole('tablist').element();
+	// Flush initial measurement.
+	await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+
+	const frames: FrameRequestCallback[] = [];
+	const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+		frames.push(cb);
+		return frames.length;
+	});
+	const styleSpy = vi.spyOn(window, 'getComputedStyle');
+	try {
+		styleSpy.mockClear();
+		list.scrollLeft = 40;
+		list.dispatchEvent(new Event('scroll'));
+		list.scrollLeft = 80;
+		list.dispatchEvent(new Event('scroll'));
+		list.scrollLeft = 120;
+		list.dispatchEvent(new Event('scroll'));
+
+		expect(frames).toHaveLength(1);
+		expect(styleSpy).toHaveBeenCalledTimes(0);
+
+		frames[0](performance.now());
+		expect(styleSpy).toHaveBeenCalledTimes(1);
+	} finally {
+		rafSpy.mockRestore();
+		styleSpy.mockRestore();
+	}
+});

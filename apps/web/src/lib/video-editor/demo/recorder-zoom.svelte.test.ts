@@ -466,7 +466,7 @@ it('renders CamerasPanel wide-shot picker cleanly at 320 px with long angle name
 	try {
 		const mounted = await render(CamerasPanel, { target: host });
 		await expect.element(page.getByText(m.video_editor_multicam_wide_shot())).toBeVisible();
-		const wideTrigger = page.getByRole('combobox', { name: m.video_editor_multicam_wide_shot() });
+		const wideTrigger = page.getByRole('button', { name: m.video_editor_multicam_wide_shot() });
 		await expect.element(wideTrigger).toBeVisible();
 		await wideTrigger.click();
 		await expect.element(page.getByRole('option', { name: longNames[0]! })).toBeVisible();

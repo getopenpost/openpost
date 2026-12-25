@@ -1,13 +1,9 @@
-import {
-	applyColorEffectsToPixels,
-	captureSourcePixelsCanvas2D,
-	renderColorEffectsWithCanvas2D
-} from './cpu-renderer';
+import { applyColorEffectsToPixels, renderColorEffectsWithCanvas2D } from './cpu-renderer';
 import type { EditorColorGrade } from './model';
 import type {
 	EditorColorCompositor,
-	EditorColorCompositorFactory,
-	EditorColorRenderEffect
+	EditorColorRenderEffect,
+	EditorColorRenderOptions
 } from './rendering';
 
 export { IMAGE_COLOR_GRADE_VERSION } from './model';
@@ -88,89 +84,42 @@ export function editorColorGradeAdjustmentsToEffects(
 	return effects;
 }
 
-export type ImageGradeBackend = 'gpu' | 'cpu';
-
-export interface ImageGradeRenderResult {
-	canvas: HTMLCanvasElement;
-	backend: ImageGradeBackend;
+export interface ImageGradeGpu {
+	compositor: EditorColorCompositor;
+	canvas: HTMLCanvasElement | OffscreenCanvas;
 }
 
-/** Reusable renderer for exact still previews and exports. */
+/** Grades still pictures on the graphics card, or on the CPU when there is none to use. */
 export class ImageGradeRenderer {
-	private readonly gpuCanvas: HTMLCanvasElement;
-	private readonly cpuCanvas: HTMLCanvasElement;
-	private compositor: EditorColorCompositor | null;
-	private cachedCpuSource: {
-		source: TexImageSource;
-		width: number;
-		height: number;
-		pixels: ImageData;
-	} | null = null;
+	private readonly cpuCanvas = document.createElement('canvas');
 
-	constructor(createCompositor?: EditorColorCompositorFactory) {
-		if (!globalThis.document) throw new Error('Image grading requires a document.');
-		this.gpuCanvas = document.createElement('canvas');
-		this.cpuCanvas = document.createElement('canvas');
-		this.compositor = createCompositor?.(this.gpuCanvas) ?? null;
-	}
+	/** `gpu` answers with a working context on each call, so a lost one is simply replaced. */
+	constructor(private readonly gpu: () => ImageGradeGpu | null = () => null) {}
 
+	/** The returned canvas is reused by the next render; copy what you keep. */
 	render(
 		source: TexImageSource,
 		width: number,
 		height: number,
-		adjustments: EditorColorGrade
-	): ImageGradeRenderResult | null {
+		adjustments: EditorColorGrade,
+		options?: EditorColorRenderOptions
+	): HTMLCanvasElement | OffscreenCanvas | null {
 		const effects = editorColorGradeAdjustmentsToEffects(adjustments);
-		if (effects.length === 0) {
-			return renderColorEffectsWithCanvas2D(this.cpuCanvas, source, width, height, effects)
-				? { canvas: this.cpuCanvas, backend: 'cpu' }
-				: null;
-		}
-		if (this.compositor) {
+		if (effects.length > 0) {
+			const gpu = this.gpu();
 			try {
-				if (this.compositor.render(source, width, height, effects)) {
-					return { canvas: this.gpuCanvas, backend: 'gpu' };
-				}
+				if (gpu?.compositor.render(source, width, height, effects, options)) return gpu.canvas;
 			} catch {
-				// The Canvas2D adapter below is the deterministic fallback.
-			}
-			this.compositor.dispose();
-			this.compositor = null;
-		}
-		// Immutable decoded images can reuse their captured source pixels across repeated slider steps.
-		if (globalThis.HTMLImageElement && source instanceof globalThis.HTMLImageElement) {
-			if (
-				!this.cachedCpuSource ||
-				this.cachedCpuSource.source !== source ||
-				this.cachedCpuSource.width !== width ||
-				this.cachedCpuSource.height !== height
-			) {
-				const pixels = captureSourcePixelsCanvas2D(this.cpuCanvas, source, width, height);
-				this.cachedCpuSource = pixels ? { source, width, height, pixels } : null;
-			}
-			if (this.cachedCpuSource) {
-				return renderColorEffectsWithCanvas2D(
-					this.cpuCanvas,
-					this.cachedCpuSource.pixels,
-					width,
-					height,
-					effects
-				)
-					? { canvas: this.cpuCanvas, backend: 'cpu' }
-					: null;
+				// The Canvas2D path below draws the same grade.
 			}
 		}
 		return renderColorEffectsWithCanvas2D(this.cpuCanvas, source, width, height, effects)
-			? { canvas: this.cpuCanvas, backend: 'cpu' }
+			? this.cpuCanvas
 			: null;
 	}
 
 	dispose(): void {
-		this.cachedCpuSource = null;
-		this.gpuCanvas.width = this.gpuCanvas.height = 0;
 		this.cpuCanvas.width = this.cpuCanvas.height = 0;
-		this.compositor?.dispose();
-		this.compositor = null;
 	}
 }
 

@@ -67,10 +67,15 @@ describe('media thumbnail sizing and lazy loading', () => {
 			analysis_status: 'ready',
 			duration_ms: 0,
 			frame_rate: 0,
+			audio_channels: 0,
+			bit_rate: 0,
+			public_url_status: 0,
+			retention_class: 'library',
+			rotation: 0,
 			source: 'upload',
 			asset_kind: 'library',
 			tags: []
-		} as MediaItem;
+		} satisfies MediaItem;
 
 		const screen = await render(MediaTile, {
 			media,

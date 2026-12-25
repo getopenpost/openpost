@@ -212,7 +212,7 @@
 		settle(need, m.engagement_replied());
 		// Reconcile Today in place so answering one comment does not refetch the whole day.
 		queryClient.setQueryData<Today>(todayQueryKeys.today(workspaceId), (current) => {
-			if (!current?.waiting) return current;
+			if (!current?.waiting?.items) return current;
 			const items = current.waiting.items.filter((item) => item.id !== person.id);
 			if (items.length === current.waiting.items.length) return current;
 			return {

@@ -44,7 +44,11 @@
 		publicImageEditorPageCountBucket,
 		trackPublicImageEditorEvent
 	} from '../public-telemetry';
-	import { parseImageEditorExportResumeLedger } from '../shell-storage';
+	import {
+		parseImageEditorExportPreferences,
+		parseImageEditorExportResumeLedger,
+		type ImageEditorExportPreferences
+	} from '../shell-storage';
 	import {
 		clearImageEditorExportCanvasCache,
 		downloadPdfBlob,
@@ -61,6 +65,7 @@
 
 	const EXPORT_PREVIEW_DEBOUNCE_MS = 250;
 	const EXPORT_QUALITY_DECIMAL_PLACES = 2;
+	const LAST_EXPORT_KEY = 'openpost-image-editor-last-export';
 
 	let {
 		open = $bindable(false),
@@ -415,14 +420,36 @@
 		}
 	});
 
-	export function openExport(mode: 'download' | 'media' | 'post' | 'attach'): void {
+	/** Without a mode, Export opens on the last finished destination and scale. */
+	export function openExport(mode?: 'attach'): void {
 		if (editor.floatingPixelSelection) editor.commitFloatingPixelSelection();
-		exportMode = guestMode ? 'download' : mode;
+		const last = readLastExport();
+		const canSend = !guestMode && editor.canEdit;
+		exportMode = canSend ? (mode ?? last.destination ?? 'download') : 'download';
+		exportScale = last.scale ?? 1;
 		exportError = '';
 		excludedPageIDs = [];
 		loadExportResumeLedger();
 		defaultAnimatedDesignsToGIF();
 		open = true;
+	}
+
+	function readLastExport(): ImageEditorExportPreferences {
+		try {
+			return parseImageEditorExportPreferences(localStorage.getItem(LAST_EXPORT_KEY) || '{}');
+		} catch {
+			return {};
+		}
+	}
+
+	function rememberExport(): void {
+		if (exportMode === 'attach') return;
+		const last: ImageEditorExportPreferences = { destination: exportMode, scale: exportScale };
+		try {
+			localStorage.setItem(LAST_EXPORT_KEY, JSON.stringify(last));
+		} catch {
+			// The next export starts from Download when browser storage is unavailable.
+		}
 	}
 
 	/** An animated design opens Export on GIF once; a later choice of a still format sticks. */
@@ -535,6 +562,7 @@
 				}
 				controller.signal.throwIfAborted();
 				if (!mutationViewIsCurrent(view)) return;
+				rememberExport();
 				open = false;
 				exportSuccessfulByPage = {};
 				onexported(m.image_editor_export_downloaded());
@@ -621,6 +649,7 @@
 			// A PDF is not an image, so it must not become the design's cover preview.
 			await saveNow(exportAsPdf ? undefined : (mediaIDs[0] ?? ''), 'export');
 			if (!mutationViewIsCurrent(view)) return;
+			rememberExport();
 			if (exportMode === 'post') {
 				open = false;
 				clearExportResumeLedger();

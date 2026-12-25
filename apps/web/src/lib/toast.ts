@@ -28,6 +28,8 @@ export function showToast(
 		id?: string | number;
 		description?: string;
 		closeButton?: boolean;
+		/** Runs once the message leaves without its action, however it leaves. */
+		onClose?: () => void;
 	}
 ) {
 	const data: ExternalToast = {};
@@ -39,6 +41,10 @@ export function showToast(
 	if (options?.closeButton !== undefined) data.closeButton = options.closeButton;
 	if (options?.actionLabel && options.onAction) {
 		data.action = { label: options.actionLabel, onClick: options.onAction };
+	}
+	if (options?.onClose) {
+		data.onDismiss = options.onClose;
+		data.onAutoClose = options.onClose;
 	}
 	return tone === 'success'
 		? toast.success(message, data)

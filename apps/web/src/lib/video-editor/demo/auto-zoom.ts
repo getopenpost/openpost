@@ -174,6 +174,9 @@ const CLICK_LEAD_SECONDS = 0.35;
 const CLICK_MIN_HOLD_SECONDS = 1.4;
 const CLICK_TAIL_SECONDS = 1.1;
 const CLICK_BURST_GAP_SECONDS = 2.2;
+const CLICK_RESULT_SECONDS = 1.2;
+const SAME_MOMENT_SECONDS = 0.15;
+const RESTING_POINTER_SECONDS = 3;
 const MAX_BURST_DURATION_SECONDS = 7.5;
 const MERGE_GAP_SECONDS = 0.35;
 const TYPING_STILL_MERGE_GAP = 1.6;
@@ -423,6 +426,34 @@ export function fitFocusToBounds(
 	};
 }
 
+/**
+ * Several areas that change at once are one new page, most often opened by a
+ * click the picture alone could not show. Aim at the resting pointer, or leave
+ * the page unzoomed when there is none.
+ */
+function joinScreenChanges(
+	events: readonly DetectedScreenEvent[],
+	pointerSamples: readonly PointerSample[]
+): DetectedScreenEvent[] {
+	const together = (a: DetectedScreenEvent, b: DetectedScreenEvent) =>
+		a.kind === 'change' && b.kind === 'change' && Math.abs(a.time - b.time) < SAME_MOMENT_SECONDS;
+	return events.flatMap((event, index) => {
+		const size = events.filter((other) => together(event, other)).length;
+		if (size < 2) return [event];
+		const previous = events[index - 1];
+		if (previous && together(previous, event)) return [];
+		const pointer = pointerSamples.findLast((sample) => sample.time <= event.time);
+		if (!pointer || event.time - pointer.time > RESTING_POINTER_SECONDS) return [];
+		const region = {
+			x: unit(pointer.x - 0.05),
+			y: unit(pointer.y - 0.05),
+			width: 0.1,
+			height: 0.1
+		};
+		return [{ ...event, kind: 'click', target: { x: pointer.x, y: pointer.y }, region }];
+	});
+}
+
 export interface GeneratedScreenZoom {
 	zoom: FocusZoom;
 	confidence: 'high' | 'medium';
@@ -451,9 +482,12 @@ export function generateScreenAutoZoomsWithConfidence(
 	const preferredZoom = Math.min(4, Math.max(1.15, options.zoom ?? 2));
 	const motion = options.motion ?? 'smooth';
 
-	const sorted = events
-		.filter((e) => e.end > clipStart && e.start < clipEnd)
-		.toSorted((a, b) => a.time - b.time || a.start - b.start);
+	const sorted = joinScreenChanges(
+		events
+			.filter((e) => e.end > clipStart && e.start < clipEnd)
+			.toSorted((a, b) => a.time - b.time || a.start - b.start),
+		pointerSamples
+	);
 	if (!sorted.length) return [];
 
 	interface Segment {
@@ -509,6 +543,14 @@ export function generateScreenAutoZoomsWithConfidence(
 					if (ev.confidence === 'high') prev.confidence = 'high';
 					continue;
 				}
+
+				// What a click opened elsewhere is its result, so the camera stays on the click.
+				if (
+					ev.kind === 'change' &&
+					prev.kind === 'click' &&
+					ev.time - prev.lastEventTime <= CLICK_RESULT_SECONDS
+				)
+					continue;
 
 				// Close in time but far in space: join back-to-back so the camera pans smoothly
 				// without zooming out and never cuts off either target.

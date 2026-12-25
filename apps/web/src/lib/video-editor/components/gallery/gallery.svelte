@@ -757,6 +757,7 @@
 		display: inline-flex;
 		height: 24px;
 		align-items: center;
+		justify-content: center;
 		gap: 4px;
 		border: 1px solid var(--video-editor-border);
 		border-radius: 999px;
@@ -790,6 +791,31 @@
 	@media (pointer: coarse) {
 		.gallery-chip {
 			height: 32px;
+		}
+		/* The touch target is 44px, but only a small chip covers the preview. */
+		.gallery-star,
+		.gallery-more {
+			top: 0;
+			isolation: isolate;
+			border: 0;
+			background: none;
+		}
+		.gallery-star {
+			inset-inline-end: 0;
+		}
+		.gallery-more {
+			inset-inline-start: 0;
+		}
+		.gallery-star::before,
+		.gallery-more::before {
+			position: absolute;
+			z-index: -1;
+			width: 24px;
+			height: 24px;
+			border: 1px solid var(--video-editor-border);
+			border-radius: 4px;
+			background: var(--video-editor-panel);
+			content: '';
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

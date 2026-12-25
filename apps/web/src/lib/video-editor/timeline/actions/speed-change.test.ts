@@ -801,15 +801,14 @@ describe('rate stretch, UI speed ramp points, clipSeconds ramps, sync-locked aud
 			sourceDuration: 360
 		});
 		timelineStore._setItems([c1, c2]);
-		// 30-frame transition requires 15 frames of handle on c1's end (30 source frames available).
-		// At 2x: 30 / 2 = 15 frames -> survives. At 4x: 30 / 4 = 7 frames < 15 -> pruned!
+		// A 30 frame transition needs longer clips: c1 lasts 75 frames at 4x and 30 at 10x.
 		addTransition('c1', 'c2', 'crossfade', 30);
 		expect(transitionsStore.list).toHaveLength(1);
 
-		expect(setClipSpeed({ itemId: 'c1', rate: 2 }).ok).toBe(true);
+		expect(setClipSpeed({ itemId: 'c1', rate: 4 }).ok).toBe(true);
 		expect(transitionsStore.list).toHaveLength(1);
 
-		expect(setClipSpeed({ itemId: 'c1', rate: 4 }).ok).toBe(true);
+		expect(setClipSpeed({ itemId: 'c1', rate: 10 }).ok).toBe(true);
 		expect(transitionsStore.list).toHaveLength(0);
 	});
 

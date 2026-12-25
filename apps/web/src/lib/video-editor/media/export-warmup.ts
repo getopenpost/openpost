@@ -9,6 +9,10 @@ import type { VideoCodec } from 'mediabunny';
 import type { ExportContainer } from '../export/container-formats';
 import { pageFontFaces, type TextFontFace } from '../typography/text-fonts.svelte';
 import { describeDirectEncoder, resolveSegmentEncoder } from './direct-video-encoder';
+import {
+	cancelBackgroundHardwareProbe,
+	probeHardwareCapabilitiesInBackground
+} from './hardware-export-probe';
 import { segmentWorkerCount } from './render-segments';
 
 import type { RenderExportWorkerRequest } from './render-export-worker.types';
@@ -31,6 +35,8 @@ export interface ExportWarmupOptions {
 	workerCount?: number;
 	/** Set false to skip spawning workers (probe/kernel warmup only). */
 	spawnWorkers?: boolean;
+	/** Aborts off-thread hardware probing when the dialog closes or the person edits/plays. */
+	signal?: AbortSignal;
 }
 
 interface WarmWorkerEntry {
@@ -170,6 +176,26 @@ export async function warmExportPipeline(options: ExportWarmupOptions): Promise<
 		bitrate,
 		fps
 	}).catch(() => null);
+	if (options.signal?.aborted) return;
+
+	// Run the full hardware probe off-thread while the Export dialog is open so Export
+	// starts immediately without waiting on session probing.
+	if (resolved?.hardware) {
+		// SAFETY: Chromium reports deviceMemory; elsewhere it is absent and cores bound concurrency.
+		const { deviceMemory } = navigator as Navigator & { deviceMemory?: number };
+		void probeHardwareCapabilitiesInBackground(
+			{
+				codec: resolved.codec,
+				width,
+				height,
+				bitrate,
+				fps,
+				cores: navigator.hardwareConcurrency || 4,
+				memoryGb: deviceMemory
+			},
+			{ signal: options.signal }
+		);
+	}
 
 	if (options.spawnWorkers !== false) {
 		const pool = getDefaultPool();
@@ -220,5 +246,6 @@ export function scheduleWarmExportRelease(delayMs = POST_CLOSE_TTL_MS): void {
 
 /** Immediately terminate any idle warm workers. */
 export function releaseWarmExportResources(): void {
+	cancelBackgroundHardwareProbe();
 	defaultPool?.releaseAll();
 }

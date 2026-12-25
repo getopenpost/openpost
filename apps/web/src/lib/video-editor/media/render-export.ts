@@ -138,7 +138,7 @@ import {
 	type DirectFrameKind
 } from './direct-video-encoder';
 import { emptySegmentTimingStats } from './export-timing-report';
-import { probeHardwareCapabilities } from './hardware-export-probe';
+import { probeHardwareCapabilitiesForExport } from './hardware-export-probe';
 
 export interface RenderExportProgress {
 	phase: 'preparing' | 'mixing' | 'rendering' | 'encoding' | 'finalizing' | 'uploading';
@@ -1383,14 +1383,15 @@ export async function describeEncoder(
 	if (typeof VideoEncoder !== 'undefined' && settings.hardwareEncode === true) {
 		// SAFETY: Chromium reports deviceMemory on navigator; elsewhere it is undefined.
 		const { deviceMemory } = globalThis.navigator as Navigator & { deviceMemory?: number };
-		const caps = await probeHardwareCapabilities({
+		const caps = await probeHardwareCapabilitiesForExport({
 			codec: settings.codec,
 			width: settings.width,
 			height: settings.height,
 			bitrate: settings.bitrate,
 			fps,
 			cores: globalThis.navigator?.hardwareConcurrency ?? 4,
-			memoryGb: deviceMemory
+			memoryGb: deviceMemory,
+			knownSoftwareConfig: settings.encoderConfig ?? null
 		}).catch(() => null);
 		if (caps?.hwSupported && caps.hwDescription) return caps.hwDescription.slice();
 	}

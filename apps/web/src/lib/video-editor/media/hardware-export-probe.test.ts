@@ -7,7 +7,12 @@ import {
 	inspectProjectEffects,
 	markHardwareEncoderFailed,
 	probeHardwareCapabilities,
-	type HardwareCapabilities
+	probeHardwareCapabilitiesForExport,
+	probeHardwareCapabilitiesInBackground,
+	recordFirstSegmentHardwareMeasurement,
+	type HardwareCapabilities,
+	type HardwareProbeWorkerRequest,
+	type ProbeWorkerPort
 } from './hardware-export-probe';
 import {
 	HardwareCodecStandin,
@@ -628,6 +633,170 @@ describe('hardware export probe and planner', () => {
 		});
 		expect(mixedMerged.segments).toHaveLength(3);
 		expect(mixedMerged.segments[1]!.splice).toBeDefined();
+
+		// Locked prepared-piece boundaries are never merged across.
+		const lockedMerged = coalesceHardwareSegments(segments, costs, {
+			fps: 30,
+			bitrate: 12_000_000,
+			hwWorkers: 2,
+			flushCostFrames: 25,
+			lockedBoundaries: new Set([240, 480, 720, 960])
+		});
+		expect(lockedMerged.segments.map((s) => s.firstFrame)).toEqual([0, 240, 480, 720, 960]);
+	});
+
+	it('runs background probes off-thread at most once at a time and terminates on abort', async () => {
+		const created: Array<{
+			port: ProbeWorkerPort;
+			terminated: boolean;
+			lastRequestId: string | null;
+			emitResult: (caps: HardwareCapabilities) => void;
+		}> = [];
+
+		const createWorker = (): ProbeWorkerPort => {
+			const target = new EventTarget();
+			let lastRequestId: string | null = null;
+			const record = {
+				terminated: false,
+				get lastRequestId() {
+					return lastRequestId;
+				},
+				emitResult: (capabilities: HardwareCapabilities) => {
+					target.dispatchEvent(
+						new MessageEvent('message', {
+							data: {
+								type: 'hardware-probe-result',
+								requestId: lastRequestId,
+								capabilities
+							}
+						})
+					);
+				},
+				port: Object.assign(target, {
+					postMessage: (msg: HardwareProbeWorkerRequest) => {
+						lastRequestId = msg.requestId;
+					},
+					terminate: () => {
+						record.terminated = true;
+					}
+				})
+			};
+			created.push(record);
+			return record.port;
+		};
+
+		const input = {
+			codec: 'avc' as const,
+			width: 1920,
+			height: 1080,
+			bitrate: 10_000_000,
+			fps: 30,
+			cores: 12,
+			memoryGb: 8
+		};
+
+		// Abort while in flight terminates the worker without caching a result.
+		const abortCtrl = new AbortController();
+		const abortedProbe = probeHardwareCapabilitiesInBackground(input, {
+			signal: abortCtrl.signal,
+			createWorker
+		});
+		expect(created).toHaveLength(1);
+		abortCtrl.abort();
+		expect(await abortedProbe).toBeNull();
+		expect(created[0]!.terminated).toBe(true);
+
+		// Concurrent callers share one worker for the same settings; a different setting does not spawn a second.
+		const p1 = probeHardwareCapabilitiesInBackground(input, { createWorker });
+		const p2 = probeHardwareCapabilitiesInBackground(input, { createWorker });
+		const pOther = probeHardwareCapabilitiesInBackground(
+			{ ...input, width: 1280, height: 720 },
+			{ createWorker }
+		);
+		expect(created).toHaveLength(2);
+		expect(await pOther).toBeNull();
+
+		const sampleCaps: HardwareCapabilities = {
+			hwSupported: true,
+			hwSingleFps: 210,
+			hwAggregateFps: 330,
+			hwSessions: 2,
+			hwOpenMs: 45,
+			hwFlushMs: 70,
+			hwGpuCanvasMs: 0,
+			hwConfig: { codec: 'avc1.640028', width: 1920, height: 1080, bitrate: 10_000_000 },
+			hwDescription: makeValidAvcC(),
+			swSingleFps: 50,
+			swConfig: null,
+			fallbackReason: null,
+			probeMs: 0
+		};
+		created[1]!.emitResult(sampleCaps);
+		const [r1, r2] = await Promise.all([p1, p2]);
+		expect(r1?.hwSupported).toBe(true);
+		expect(r2?.hwSessions).toBe(2);
+		expect(created[1]!.terminated).toBe(true);
+
+		// Export lookup hits the cached background result immediately without opening any encoder.
+		const fromExport = await probeHardwareCapabilitiesForExport(input);
+		expect(fromExport.hwSupported).toBe(true);
+		expect(fromExport.hwSessions).toBe(2);
+		expect(fromExport.provisional).toBe(false);
+	});
+
+	it('runs a quick single-session export check when uncached and refines after the first real segment', async () => {
+		// Software-only hint short-circuits without opening any hardware sessions.
+		const swOnly = await probeHardwareCapabilitiesForExport({
+			codec: 'avc',
+			width: 1920,
+			height: 1080,
+			bitrate: 10_000_000,
+			fps: 30,
+			cores: 16,
+			memoryGb: 8,
+			knownHardwareHint: false,
+			knownSoftwareConfig: {
+				codec: 'avc1.640028',
+				width: 1920,
+				height: 1080,
+				bitrate: 10_000_000
+			}
+		});
+		expect(swOnly.hwSupported).toBe(false);
+		expect(swOnly.fallbackReason).toBe('unsupported');
+		clearHardwareExportProbeCache();
+
+		// Cold export on simulated laptop opens only one quick probe session (not a concurrent batch).
+		const standin = new HardwareCodecStandin(
+			SIMULATED_HARDWARE_MACHINES['intel-laptop'],
+			0.05,
+			makeValidAvcC()
+		);
+		restoreStandin = standin.install();
+
+		const input = {
+			codec: 'avc' as const,
+			width: 1920,
+			height: 1080,
+			bitrate: 10_000_000,
+			fps: 30,
+			cores: 12,
+			memoryGb: 8
+		};
+		const quick = await probeHardwareCapabilitiesForExport(input);
+		expect(quick.hwSupported).toBe(true);
+		expect(quick.provisional).toBe(true);
+		expect(standin.counters.hwSessionsOpened).toBe(1);
+
+		// If the first real segment runs slower than threshold, subsequent exports fall back to software.
+		recordFirstSegmentHardwareMeasurement(
+			{ codec: 'avc', width: 1920, height: 1080, fps: 30, bitrate: 10_000_000 },
+			quick,
+			{ encodedFrames: 150, encodeMs: 12_000, flushMs: 500 }
+		);
+		const afterSlowSegment = await probeHardwareCapabilitiesForExport(input);
+		expect(afterSlowSegment.hwSupported).toBe(false);
+		expect(afterSlowSegment.fallbackReason).toBe('slower-than-software');
 	});
 
 	it('aggregates numeric export timing reports without user content', () => {

@@ -21,17 +21,45 @@ import { segmentWorkerCount, segmentWorkerLimits } from './render-segments';
 
 const HD_PIXELS = 1920 * 1080;
 const PROBE_TIMEOUT_MS = 1500;
+const QUICK_PROBE_TIMEOUT_MS = 220;
+const QUICK_PROBE_FRAMES = 2;
 const SINGLE_PROBE_FRAMES = 6;
 const CONCURRENT_PROBE_FRAMES = 5;
 const SOFTWARE_PROBE_FRAMES = 3;
 const MAX_PROBE_SESSIONS = 6;
 const SLOW_GPU_CANVAS_MS = 8;
 
-const PROBE_STORAGE_VERSION = 1;
-const PROBE_STORAGE_PREFIX = 'openpost:hw-export-probe:v1:';
+const PROBE_STORAGE_VERSION = 2;
+const PROBE_STORAGE_PREFIX = 'openpost:hw-export-probe:v2:';
 const PROBE_STORAGE_TTL_MS = 24 * 60 * 60 * 1000;
 const RUNTIME_FALLBACK_TTL_MS = 6 * 60 * 60 * 1000;
+const QUICK_TIMEOUT_FALLBACK_TTL_MS = 10 * 60 * 1000;
 const MAX_STORED_PROBE_ENTRIES = 16;
+
+export interface HardwareProbeInput {
+	codec: VideoCodec;
+	width: number;
+	height: number;
+	bitrate: number;
+	fps: number;
+	cores: number;
+	memoryGb: number | undefined;
+	/** Optional pre-resolved software config to skip redundant probes on software-only devices. */
+	knownSoftwareConfig?: VideoEncoderConfig | null;
+	/** Optional pre-probed hardware hint from `resolveSegmentEncoder` (false skips hardware probing). */
+	knownHardwareHint?: boolean;
+}
+
+export interface HardwareProbeWorkerRequest {
+	type: 'probe-hardware';
+	requestId: string;
+	input: HardwareProbeInput;
+}
+
+export interface ProbeWorkerPort extends EventTarget {
+	postMessage(message: HardwareProbeWorkerRequest): void;
+	terminate(): void;
+}
 
 export interface EncoderConfigInput {
 	codec: VideoCodec;
@@ -56,6 +84,8 @@ export interface HardwareCapabilities {
 	swConfig: VideoEncoderConfig | null;
 	fallbackReason: string | null;
 	probeMs: number;
+	/** True when produced by the <=200 ms quick check before a full background probe completed. */
+	provisional?: boolean;
 }
 
 export interface ExportWorkloadProfile {
@@ -569,9 +599,25 @@ function softwareOnlyCapabilities(
 	};
 }
 
+interface ActiveBackgroundProbe {
+	key: string;
+	promise: Promise<HardwareCapabilities | null>;
+	cancel: () => void;
+}
+
 const probeCache = new Map<string, Promise<HardwareCapabilities>>();
+let activeBackgroundProbe: ActiveBackgroundProbe | null = null;
+
+/** Cancel any in-flight off-thread background hardware probe (e.g. when editing or playing). */
+export function cancelBackgroundHardwareProbe(): void {
+	const current = activeBackgroundProbe;
+	if (!current) return;
+	activeBackgroundProbe = null;
+	current.cancel();
+}
 
 export function clearHardwareExportProbeCache(): void {
+	cancelBackgroundHardwareProbe();
 	probeCache.clear();
 	gpuDrawMsCache.clear();
 	const storage = getProbeStorage();
@@ -590,8 +636,7 @@ export function clearHardwareExportProbeCache(): void {
 
 /**
  * Mark a browser-version + settings bucket as software-only after a runtime hardware
- * encoder failure so retries and subsequent exports on this failing driver stay in
- * software without permanently disabling hardware after driver or browser updates.
+ * encoder failure so retries and subsequent exports stay in software with bounded expiry.
  */
 export function markHardwareEncoderFailed(
 	codec: VideoCodec,
@@ -599,14 +644,13 @@ export function markHardwareEncoderFailed(
 	height: number,
 	fps: number,
 	swConfig: VideoEncoderConfig | null = null,
-	bitrate?: number
+	bitrate?: number,
+	reason: 'runtime-fallback' | 'slower-than-software' = 'runtime-fallback'
 ): void {
-	const fallback = softwareOnlyCapabilities(swConfig, 'runtime-fallback', 0);
+	const fallback = softwareOnlyCapabilities(swConfig, reason, 0);
 	const key = probeCacheKey({ codec, width, height, fps, bitrate });
 	probeCache.set(key, Promise.resolve(fallback));
 	writeStoredProbe(key, fallback, RUNTIME_FALLBACK_TTL_MS);
-	// When bitrate is omitted, also mark the wildcard/base bucket so any bitrate in this
-	// codec/size/fps tier immediately respects the runtime failure.
 	if (bitrate === undefined) {
 		const prefix = probeSettingsPrefix(codec, width, height, fps);
 		const suffix = probeSettingsSuffix(width, height, fps);
@@ -619,19 +663,7 @@ export function markHardwareEncoderFailed(
 	}
 }
 
-/**
- * Probe hardware encoder capabilities once per browser version and export settings
- * tuple, caching in memory and in bounded expiring storage for subsequent exports.
- */
-export function probeHardwareCapabilities(input: {
-	codec: VideoCodec;
-	width: number;
-	height: number;
-	bitrate: number;
-	fps: number;
-	cores: number;
-	memoryGb: number | undefined;
-}): Promise<HardwareCapabilities> {
+function readCachedCapabilities(input: HardwareProbeInput): Promise<HardwareCapabilities> | null {
 	const key = probeCacheKey(input);
 	const wildcardKey = probeCacheKey({
 		codec: input.codec,
@@ -641,29 +673,376 @@ export function probeHardwareCapabilities(input: {
 	});
 	const failedWildcard = probeCache.get(wildcardKey);
 	if (failedWildcard && wildcardKey !== key) return failedWildcard;
-	let cached = probeCache.get(key);
-	if (!cached) {
-		const storedWildcard = wildcardKey !== key ? readStoredProbe(wildcardKey) : null;
-		if (storedWildcard && !storedWildcard.hwSupported) {
-			cached = Promise.resolve(storedWildcard);
-			probeCache.set(key, cached);
-			return cached;
-		}
-		const stored = readStoredProbe(key);
-		if (stored) {
-			cached = Promise.resolve(stored);
-			probeCache.set(key, cached);
-			return cached;
-		}
-		cached = runHardwareProbe(input)
-			.then((caps) => {
-				writeStoredProbe(key, caps, PROBE_STORAGE_TTL_MS);
-				return caps;
-			})
-			.catch(() => softwareOnlyCapabilities(null, 'probe-error', 0));
-		probeCache.set(key, cached);
+	const mem = probeCache.get(key);
+	if (mem) return mem;
+	const storedWildcard = wildcardKey !== key ? readStoredProbe(wildcardKey) : null;
+	if (storedWildcard && !storedWildcard.hwSupported) {
+		const resolved = Promise.resolve(storedWildcard);
+		probeCache.set(key, resolved);
+		return resolved;
 	}
-	return cached;
+	const stored = readStoredProbe(key);
+	if (stored) {
+		const resolved = Promise.resolve(stored);
+		probeCache.set(key, resolved);
+		return resolved;
+	}
+	return null;
+}
+
+/**
+ * Full empirical probe executed directly in the current thread (used by the background
+ * probe worker and direct unit tests).
+ */
+export function runHardwareProbeInCurrentThread(
+	input: HardwareProbeInput
+): Promise<HardwareCapabilities> {
+	return runHardwareProbe(input);
+}
+
+/**
+ * Probe hardware encoder capabilities once per browser version and export settings
+ * tuple, caching in memory and in bounded expiring storage for subsequent exports.
+ */
+export function probeHardwareCapabilities(
+	input: HardwareProbeInput
+): Promise<HardwareCapabilities> {
+	const existing = readCachedCapabilities(input);
+	if (existing) return existing;
+	const key = probeCacheKey(input);
+	const pending = runHardwareProbe(input)
+		.then((caps) => {
+			writeStoredProbe(key, caps, PROBE_STORAGE_TTL_MS);
+			return caps;
+		})
+		.catch(() => softwareOnlyCapabilities(null, 'probe-error', 0));
+	probeCache.set(key, pending);
+	return pending;
+}
+
+/**
+ * Run the full hardware probe off the page's thread during idle render-ahead or Export
+ * dialog warmup. At most one probe runs at a time, and aborting `signal` terminates its
+ * worker immediately so editing or playback is never disturbed.
+ */
+export function probeHardwareCapabilitiesInBackground(
+	input: HardwareProbeInput,
+	options: {
+		signal?: AbortSignal;
+		createWorker?: () => ProbeWorkerPort;
+	} = {}
+): Promise<HardwareCapabilities | null> {
+	if (options.signal?.aborted) return Promise.resolve(null);
+	const existing = readCachedCapabilities(input);
+	if (existing) {
+		return existing.then((caps) => (caps.provisional ? null : caps));
+	}
+	const key = probeCacheKey(input);
+	if (activeBackgroundProbe) {
+		// At most one background probe runs at a time across the app.
+		return activeBackgroundProbe.key === key
+			? activeBackgroundProbe.promise
+			: Promise.resolve(null);
+	}
+	const makeWorker =
+		options.createWorker ??
+		(typeof Worker !== 'undefined'
+			? () =>
+					new Worker(new URL('./render-export.worker.ts', import.meta.url), {
+						type: 'module'
+					})
+			: null);
+	if (!makeWorker) return Promise.resolve(null);
+
+	let worker: ProbeWorkerPort;
+	try {
+		worker = makeWorker();
+	} catch {
+		return Promise.resolve(null);
+	}
+
+	const requestId = crypto.randomUUID();
+	const deferred = Promise.withResolvers<HardwareCapabilities | null>();
+	let settled = false;
+
+	const finish = (result: HardwareCapabilities | null): void => {
+		if (settled) return;
+		settled = true;
+		options.signal?.removeEventListener('abort', onAbort);
+		if (activeBackgroundProbe?.promise === deferred.promise) {
+			activeBackgroundProbe = null;
+		}
+		try {
+			worker.terminate();
+		} catch {
+			// Ignore worker teardown errors.
+		}
+		if (result) {
+			probeCache.set(key, Promise.resolve(result));
+			writeStoredProbe(key, result, PROBE_STORAGE_TTL_MS);
+		}
+		deferred.resolve(result);
+	};
+
+	const onAbort = (): void => finish(null);
+	options.signal?.addEventListener('abort', onAbort, { once: true });
+
+	worker.addEventListener('message', (event) => {
+		if (!(event instanceof MessageEvent)) return;
+		// SAFETY: worker responses follow RenderExportWorkerResponse; every field is checked below.
+		const data = event.data as {
+			type?: string;
+			requestId?: string;
+			capabilities?: HardwareCapabilities;
+		} | null;
+		if (!data || data.requestId !== requestId) return;
+		if (data.type === 'hardware-probe-result' && data.capabilities) {
+			finish({ ...data.capabilities, provisional: false });
+		} else if (data.type === 'error' || data.type === 'cancelled') {
+			finish(null);
+		}
+	});
+	worker.addEventListener('error', () => finish(null));
+	worker.addEventListener('messageerror', () => finish(null));
+
+	activeBackgroundProbe = {
+		key,
+		promise: deferred.promise,
+		cancel: () => finish(null)
+	};
+
+	try {
+		worker.postMessage({
+			type: 'probe-hardware',
+			requestId,
+			input: {
+				codec: input.codec,
+				width: input.width,
+				height: input.height,
+				bitrate: input.bitrate,
+				fps: input.fps,
+				cores: input.cores,
+				memoryGb: input.memoryGb
+			}
+		});
+	} catch {
+		finish(null);
+	}
+
+	return deferred.promise;
+}
+
+/**
+ * Export-time hardware capability lookup bounded to ~200 ms on cold start.
+ * Uses any cached or nearly-finished background probe immediately; otherwise runs one
+ * quick single-session check and lets the first real segment measure steady-state speed.
+ */
+export async function probeHardwareCapabilitiesForExport(
+	input: HardwareProbeInput,
+	options: { quickTimeoutMs?: number } = {}
+): Promise<HardwareCapabilities> {
+	const existing = readCachedCapabilities(input);
+	if (existing) return existing;
+
+	const tStart = performance.now();
+	const quickBudgetMs = Math.max(80, options.quickTimeoutMs ?? QUICK_PROBE_TIMEOUT_MS);
+	const key = probeCacheKey(input);
+
+	// Fast short-circuit when the caller already verified prefer-hardware is unsupported.
+	if (input.knownHardwareHint === false) {
+		const fallback = softwareOnlyCapabilities(
+			input.knownSoftwareConfig ?? null,
+			'unsupported',
+			performance.now() - tStart
+		);
+		probeCache.set(key, Promise.resolve(fallback));
+		return fallback;
+	}
+
+	// If an off-thread background probe is already running for these settings, wait briefly
+	// within the quick budget before falling back to a single-session check.
+	if (activeBackgroundProbe && activeBackgroundProbe.key === key) {
+		const bg = await withTimeout(activeBackgroundProbe.promise, quickBudgetMs, null);
+		if (bg) return bg;
+		// Stop the background probe so it does not compete for hardware sessions during export.
+		cancelBackgroundHardwareProbe();
+	}
+
+	if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
+		return softwareOnlyCapabilities(
+			input.knownSoftwareConfig ?? null,
+			'unsupported',
+			performance.now() - tStart
+		);
+	}
+
+	const hwConfig = await resolveSupportedEncoderConfig({
+		codec: input.codec,
+		width: input.width,
+		height: input.height,
+		bitrate: input.bitrate,
+		fps: input.fps,
+		hardwareAcceleration: 'prefer-hardware'
+	});
+	if (!hwConfig) {
+		const swConfig =
+			input.knownSoftwareConfig ??
+			(await resolveSupportedEncoderConfig({
+				codec: input.codec,
+				width: input.width,
+				height: input.height,
+				bitrate: input.bitrate,
+				fps: input.fps,
+				hardwareAcceleration: 'prefer-software'
+			}));
+		const fallback = softwareOnlyCapabilities(swConfig, 'unsupported', performance.now() - tStart);
+		probeCache.set(key, Promise.resolve(fallback));
+		writeStoredProbe(key, fallback, PROBE_STORAGE_TTL_MS);
+		return fallback;
+	}
+
+	const remainingMs = Math.max(80, quickBudgetMs - (performance.now() - tStart));
+	const quickFrames = makeProbeFrames(input.width, input.height, 1);
+	const quickResult = await withTimeout(
+		runEncoderSessionProbe(hwConfig, QUICK_PROBE_FRAMES, input.fps, quickFrames, false),
+		remainingMs,
+		'timeout' as const
+	);
+
+	if (quickResult === 'timeout') {
+		const swConfig =
+			input.knownSoftwareConfig ??
+			(await resolveSupportedEncoderConfig({
+				codec: input.codec,
+				width: input.width,
+				height: input.height,
+				bitrate: input.bitrate,
+				fps: input.fps,
+				hardwareAcceleration: 'prefer-software'
+			}));
+		const fallback = softwareOnlyCapabilities(
+			swConfig,
+			'slower-than-software',
+			performance.now() - tStart
+		);
+		probeCache.set(key, Promise.resolve(fallback));
+		writeStoredProbe(key, fallback, QUICK_TIMEOUT_FALLBACK_TTL_MS);
+		return fallback;
+	}
+
+	if (!quickResult.ok) {
+		const swConfig =
+			input.knownSoftwareConfig ??
+			(await resolveSupportedEncoderConfig({
+				codec: input.codec,
+				width: input.width,
+				height: input.height,
+				bitrate: input.bitrate,
+				fps: input.fps,
+				hardwareAcceleration: 'prefer-software'
+			}));
+		const fallback = softwareOnlyCapabilities(swConfig, 'probe-failed', performance.now() - tStart);
+		probeCache.set(key, Promise.resolve(fallback));
+		writeStoredProbe(key, fallback, RUNTIME_FALLBACK_TTL_MS);
+		return fallback;
+	}
+
+	const pixelScale = Math.max(1, (input.width * input.height) / HD_PIXELS);
+	const minUsefulHwFps = 60 / pixelScale;
+	if (quickResult.steadyFps < minUsefulHwFps) {
+		const swConfig =
+			input.knownSoftwareConfig ??
+			(await resolveSupportedEncoderConfig({
+				codec: input.codec,
+				width: input.width,
+				height: input.height,
+				bitrate: input.bitrate,
+				fps: input.fps,
+				hardwareAcceleration: 'prefer-software'
+			}));
+		const fallback = softwareOnlyCapabilities(
+			swConfig,
+			'slower-than-software',
+			performance.now() - tStart
+		);
+		probeCache.set(key, Promise.resolve(fallback));
+		writeStoredProbe(key, fallback, RUNTIME_FALLBACK_TTL_MS);
+		return fallback;
+	}
+
+	const safeCores = Math.max(1, Math.floor(Number.isFinite(input.cores) ? input.cores : 1));
+	const memCap = Math.max(
+		1,
+		segmentWorkerCount(Math.max(safeCores, 12), input.memoryGb, {
+			width: input.width,
+			height: input.height,
+			hardware: false
+		})
+	);
+	const provisionalSessions = Math.min(2, memCap);
+	const caps: HardwareCapabilities = {
+		hwSupported: true,
+		hwSingleFps: quickResult.steadyFps,
+		hwAggregateFps: quickResult.steadyFps * provisionalSessions,
+		hwSessions: provisionalSessions,
+		hwOpenMs: quickResult.openMs,
+		hwFlushMs: quickResult.flushMs,
+		hwGpuCanvasMs: 0,
+		hwConfig,
+		hwDescription: quickResult.description,
+		swSingleFps: 0,
+		swConfig: input.knownSoftwareConfig ?? null,
+		fallbackReason: null,
+		probeMs: performance.now() - tStart,
+		provisional: true
+	};
+	probeCache.set(key, Promise.resolve(caps));
+	return caps;
+}
+
+/**
+ * Refine a provisional quick-check entry using the first real hardware-encoded segment's
+ * throughput so slow drivers fall back to software on subsequent exports.
+ */
+export function recordFirstSegmentHardwareMeasurement(
+	input: {
+		codec: VideoCodec;
+		width: number;
+		height: number;
+		fps: number;
+		bitrate: number;
+	},
+	capabilities: HardwareCapabilities,
+	segment: { encodedFrames: number; encodeMs: number; flushMs: number }
+): void {
+	if (!capabilities.provisional || !capabilities.hwSupported) return;
+	if (segment.encodedFrames < 30) return;
+	const encodeSeconds = Math.max(0.001, (segment.encodeMs + segment.flushMs) / 1000);
+	const measuredFps = segment.encodedFrames / encodeSeconds;
+	const pixelScale = Math.max(1, (input.width * input.height) / HD_PIXELS);
+	const minUsefulHwFps = 60 / pixelScale;
+	if (measuredFps < minUsefulHwFps * 0.5) {
+		markHardwareEncoderFailed(
+			input.codec,
+			input.width,
+			input.height,
+			input.fps,
+			capabilities.swConfig,
+			input.bitrate,
+			'slower-than-software'
+		);
+		return;
+	}
+	const key = probeCacheKey(input);
+	const refined: HardwareCapabilities = {
+		...capabilities,
+		hwSingleFps: measuredFps,
+		hwAggregateFps: measuredFps * Math.max(1, capabilities.hwSessions),
+		hwFlushMs: segment.flushMs > 0 ? segment.flushMs : capabilities.hwFlushMs,
+		provisional: true
+	};
+	probeCache.set(key, Promise.resolve(refined));
+	writeStoredProbe(key, refined, PROBE_STORAGE_TTL_MS);
 }
 
 async function runHardwareProbe(input: {

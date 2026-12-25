@@ -91,7 +91,7 @@ const (
 func mcpIdempotencyKeySchema() map[string]any {
 	return map[string]any{
 		"type": "string", "minLength": 1, "maxLength": 200,
-		"description": "Optional replay key scoped to the caller, workspace, and operation. Repeating a call with the same key returns the stored result instead of running the mutation again.",
+		"description": "Optional replay key for safe retries.",
 	}
 }
 
@@ -108,7 +108,7 @@ func mcpIdempotencyKeyFromArgs(args map[string]any) string {
 func mcpDetailSchema() map[string]any {
 	return map[string]any{
 		"type": "string", "enum": []string{"summary", "full"},
-		"description": "Post result shape. Defaults to summary; use full when ordered media, variants, and delivery fields are needed.",
+		"description": "Result shape: summary (default) or full.",
 	}
 }
 
@@ -366,16 +366,24 @@ func (h *MCPHandler) publicationHandler() *PublicationHandler {
 
 func (h *MCPHandler) RegisterRoutes(e *echo.Echo) {
 	e.POST("/mcp", h.handle)
+	e.POST("/mcp/", h.handle)
 	e.GET("/mcp", h.handleStreamGetUnsupported)
+	e.GET("/mcp/", h.handleStreamGetUnsupported)
 	e.POST("/mcp/code", h.handleCodeMode)
+	e.POST("/mcp/code/", h.handleCodeMode)
 	e.GET("/mcp/code", h.handleStreamGetUnsupported)
+	e.GET("/mcp/code/", h.handleStreamGetUnsupported)
 	e.PUT("/mcp/media-upload", h.handleLocalMediaUpload)
 	e.GET("/.well-known/oauth-protected-resource", h.protectedResourceMetadata)
 	e.HEAD("/.well-known/oauth-protected-resource", h.protectedResourceMetadata)
 	e.GET("/.well-known/oauth-protected-resource/mcp", h.protectedResourceMetadata)
 	e.HEAD("/.well-known/oauth-protected-resource/mcp", h.protectedResourceMetadata)
+	e.GET("/.well-known/oauth-protected-resource/mcp/", h.protectedResourceMetadata)
+	e.HEAD("/.well-known/oauth-protected-resource/mcp/", h.protectedResourceMetadata)
 	e.GET("/.well-known/oauth-protected-resource/mcp/code", h.protectedResourceMetadata)
 	e.HEAD("/.well-known/oauth-protected-resource/mcp/code", h.protectedResourceMetadata)
+	e.GET("/.well-known/oauth-protected-resource/mcp/code/", h.protectedResourceMetadata)
+	e.HEAD("/.well-known/oauth-protected-resource/mcp/code/", h.protectedResourceMetadata)
 }
 
 type mcpRequest struct {
@@ -414,14 +422,14 @@ type mcpHTTPFailure struct {
 var errMCPInsufficientScope = errors.New("insufficient MCP scope")
 
 func (h *MCPHandler) handle(c echo.Context) error {
-	return h.handleWithMode(c, h.mcpActiveToolMode())
+	return h.handleWithMode(c, h.mcpActiveToolMode(), c.QueryParam("tools"))
 }
 
 func (h *MCPHandler) handleCodeMode(c echo.Context) error {
-	return h.handleWithMode(c, mcpToolModeSearch)
+	return h.handleWithMode(c, mcpToolModeSearch, "")
 }
 
-func (h *MCPHandler) handleWithMode(c echo.Context, mode mcpToolMode) error {
+func (h *MCPHandler) handleWithMode(c echo.Context, mode mcpToolMode, toolsQuery string) error {
 	if failure := h.mcpPreflightFailure(c.Request()); failure != nil {
 		return c.JSON(failure.status, failure.body)
 	}
@@ -447,7 +455,15 @@ func (h *MCPHandler) handleWithMode(c echo.Context, mode mcpToolMode) error {
 	if failure != nil {
 		return c.JSON(failure.status, failure.body)
 	}
-	return h.processMCPRequest(c, principal, req, body, mode)
+	selection, selErr := parseMCPToolsQuery(toolsQuery)
+	if selErr != nil {
+		return c.JSON(http.StatusBadRequest, mcpResponse{
+			JSONRPC: "2.0",
+			ID:      req.ID,
+			Error:   &mcpError{Code: -32602, Message: selErr.Error()},
+		})
+	}
+	return h.processMCPRequest(c, principal, req, body, mode, selection)
 }
 
 func (h *MCPHandler) mcpPreflightFailure(request *http.Request) *mcpHTTPFailure {
@@ -488,7 +504,7 @@ func readMCPRequest(c echo.Context) (mcpRequest, []byte, *mcpHTTPFailure) {
 	return req, body, nil
 }
 
-func (h *MCPHandler) processMCPRequest(c echo.Context, principal *middleware.Principal, req mcpRequest, body []byte, mode mcpToolMode) error {
+func (h *MCPHandler) processMCPRequest(c echo.Context, principal *middleware.Principal, req mcpRequest, body []byte, mode mcpToolMode, selection mcpToolsSelection) error {
 	if req.JSONRPC != "2.0" || req.Method == "" {
 		return c.JSON(http.StatusOK, mcpResponse{
 			JSONRPC: "2.0",
@@ -518,7 +534,7 @@ func (h *MCPHandler) processMCPRequest(c echo.Context, principal *middleware.Pri
 			return c.JSON(http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: versionErr})
 		}
 	}
-	result, rpcErr := h.dispatch(c.Request().Context(), principal, req, protocolVersion, mode)
+	result, rpcErr := h.dispatch(c.Request().Context(), principal, req, protocolVersion, mode, selection)
 	resp := mcpResponse{JSONRPC: "2.0", ID: req.ID}
 	if rpcErr != nil {
 		resp.Error = rpcErr
@@ -707,23 +723,17 @@ func (h *MCPHandler) mcpActiveToolMode() mcpToolMode {
 }
 
 func (h *MCPHandler) mcpInstructions(scope string, mode mcpToolMode) string {
-	const shared = " Use get_content_week for tentative dates, drafts and delivery status, then list_scratchpad to find notes and inspiration. Resolve the author’s voice and examples with get_writing_context. Scratchpad dates are tentative. Connected Image and Video Editors expose editor_sessions, editor_context, structure and media inspection, and guarded live edits. Call editor_sessions first, then inspect stable IDs and the authored revision. A local project is available only while its browser editor remains connected. Each edit needs an explicit project ID, expected revision, and retry key. All delegated operations retain the same authorization, workspace scoping, schema validation, quota, and audit controls."
 	var base string
 	switch mode {
 	case mcpToolModeSearch:
-		base = "OpenPost schedules social posts and format-first posts through a compact safety-aware tool surface. Call search_operations with a plain-language task to discover relevant operation names and schemas. Call query_operation only for guaranteed read-only operations. Search again when required fields are unclear. Use render_scheduler_widget directly when a visual summary helps." + shared
-	case mcpToolModeBoth:
-		base = "OpenPost schedules social posts and format-first posts through a compact safety-aware tool surface. The listed operation tools are callable directly with their own arguments; alternatively, call search_operations with a plain-language task to discover relevant operation names and schemas, then query_operation for guaranteed read-only operations. Search again when required fields are unclear. Use render_scheduler_widget directly when a visual summary helps." + shared
+		base = "OpenPost manages social posts, media, inbox, tracked links, and connected Image and Video Editors through a compact surface. Call search_operations with 2 to 4 plain words (or 'what groups are there') to find operations and Video Editor commands, then run them with query_operation (read-only) or execute_operation (changes). With one open editor, workspace_id, session_id, project_id, expected_revision, and request_id are optional. Use render_scheduler_widget when a visual summary helps."
 	default:
-		base = "OpenPost schedules social posts and format-first posts through a compact safety-aware tool surface. The listed operation tools are callable directly with their own arguments. Call query_operation only for guaranteed read-only operations. Use render_scheduler_widget directly when a visual summary helps." + shared
+		base = "OpenPost manages social posts, media, inbox, tracked links, and connected Image and Video Editors. Everyday tools are listed directly. If a tool is not listed (such as posting slots, metrics, links, Scratchpad ideas, exports, image editing, or Video Editor commands like clip.split, timeline.assemble, or color.lut), call search_operations with 2 to 4 plain words, then run it with query_operation (read-only) or execute_operation (changes). With one open editor, workspace_id, session_id, project_id, expected_revision, and request_id are optional; pass session_id or project_id only when several editors are open. Use render_scheduler_widget when a visual summary helps."
 	}
 	if mcpScopeIsReadOnly(scope) {
 		return base + " This connection is read-only: mutation operations are hidden from discovery and rejected by the server."
 	}
-	if mode == mcpToolModeDirect {
-		return base + " Run tools that change state or interact with external systems only after the user approves the mutation."
-	}
-	return base + " Call execute_operation only for operations that change state or interact with external systems, and only after the user approves the mutation."
+	return base + " Ask for approval before state-changing or publishing actions."
 }
 
 type mcpWorkspaceScopeContextKey struct{}
@@ -797,7 +807,7 @@ func (h *MCPHandler) acceptNotification(req mcpRequest) *mcpError {
 	return &mcpError{Code: -32600, Message: "notifications must use notifications/* methods"}
 }
 
-func (h *MCPHandler) dispatch(ctx context.Context, principal *middleware.Principal, req mcpRequest, protocolVersion string, mode mcpToolMode) (any, *mcpError) {
+func (h *MCPHandler) dispatch(ctx context.Context, principal *middleware.Principal, req mcpRequest, protocolVersion string, mode mcpToolMode, selection mcpToolsSelection) (any, *mcpError) {
 	ctx = contextWithMCPPrincipal(ctx, principal)
 	ctx = contextWithMCPWorkspaceScope(ctx, principal.WorkspaceID)
 	switch req.Method {
@@ -818,7 +828,7 @@ func (h *MCPHandler) dispatch(ctx context.Context, principal *middleware.Princip
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": h.mcpAdvertisedToolsForScope(principal.Scope, mode)}, nil
+		return map[string]any{"tools": h.mcpAdvertisedToolsForSelection(principal.Scope, mode, selection)}, nil
 	case "resources/list":
 		return h.listMCPResources(), nil
 	case "resources/read":
@@ -842,15 +852,19 @@ const (
 )
 
 type mcpOperationDefinition struct {
-	Descriptor map[string]any
-	Mode       mcpOperationMode
+	Descriptor     map[string]any
+	Mode           mcpOperationMode
+	Group          mcpToolGroup
+	Core           bool
+	AliasOf        string
+	RequiresEditor bool
 }
 
 func mcpOperationCatalog() []mcpOperationDefinition {
 	tools := append(mcpInboxTools(), mcpScratchpadTools()...)
 	tools = append(tools, mcpContentWeekTool(), mcpSearchWorkspaceTool())
 	tools = append(tools, mcpTrackedLinkTools()...)
-	return append(tools, []mcpOperationDefinition{
+	tools = append(tools, []mcpOperationDefinition{
 		mcpListWorkspacesTool(),
 		mcpListProviderCatalogTool(),
 		mcpListAccountsTool(),
@@ -892,19 +906,12 @@ func mcpOperationCatalog() []mcpOperationDefinition {
 		mcpEditorSessionsTool(),
 		mcpEditorReferenceTool(),
 		mcpEditorContextTool(),
-		mcpEditorLibraryTool("library_search"),
-		mcpEditorLibraryTool("library_inspect"),
-		mcpEditorLibraryTool("library_apply"),
-		mcpEditorLibraryTool("library_save"),
-		mcpEditorLibraryTool("style_capture"),
-		mcpEditorLibraryTool("style_preview"),
-		mcpEditorPersonalizationTool("style_list"),
-		mcpEditorPersonalizationTool("style_inspect"),
-		mcpEditorPersonalizationTool("style_save"),
-		mcpEditorPersonalizationTool("style_archive"),
+		mcpLibraryReadTool(),
+		mcpLibraryManageTool(),
+		mcpStyleReadTool(),
+		mcpStyleManageTool(),
 		mcpEditorPersonalizationTool("preferences_get"),
-		mcpEditorPersonalizationTool("preferences_set"),
-		mcpEditorPersonalizationTool("preferences_remove"),
+		mcpPreferencesManageTool(),
 		mcpTimelineInspectTool(),
 		mcpItemInspectTool(),
 		mcpTranscriptInspectTool(),
@@ -915,16 +922,14 @@ func mcpOperationCatalog() []mcpOperationDefinition {
 		mcpMediaSearchEditorTool(),
 		mcpMediaInspectEditorTool(),
 		mcpMediaLibraryTool(),
-		mcpMediaAnalyzeTool(),
+		mcpMediaAnalysisTool(),
 		mcpMediaAnalysisStatusTool(),
-		mcpMediaAnalysisCancelTool(),
 		mcpMediaFrameTool(),
 		mcpMediaStoryboardTool(),
 		mcpAudioAnalyzeTool(),
 		mcpMediaPartsTool(),
-		mcpSceneAnalyzeTool(),
+		mcpSceneAnalysisTool(),
 		mcpSceneAnalysisStatusTool(),
-		mcpSceneAnalysisCancelTool(),
 		mcpSceneSearchTool(),
 		mcpSceneInspectTool(),
 		mcpEditorPreviewTool(),
@@ -932,17 +937,15 @@ func mcpOperationCatalog() []mcpOperationDefinition {
 		mcpEditorAudioPreviewTool(),
 		mcpEditorExportPreflightTool(),
 		mcpEditorExportStartTool(),
-		mcpEditorExportStatusTool(),
-		mcpEditorExportCancelTool(),
+		mcpEditorJobStatusTool(),
+		mcpEditorJobCancelTool(),
 		mcpEditorRevealTool(),
 		mcpVideoEditTool(),
 		mcpImageEditTool(),
-		mcpEditorWorkStatusTool(),
-		mcpEditorWorkCancelTool(),
 		mcpEditorHistoryInspectTool(),
-		mcpEditorHistoryUndoTool(),
-		mcpEditorHistoryRedoTool(),
+		mcpEditorHistoryTool(),
 	}...)
+	return decorateMCPOperationMetadata(tools)
 }
 
 // stringFromMap stays strict on purpose (issue #414): it reads internal

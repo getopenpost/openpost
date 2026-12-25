@@ -48,7 +48,6 @@
 	import ToolFamilyButton from './tool-family-button.svelte';
 	import { provideImageEditor, ImageEditorController } from '../editor.svelte';
 	import { connectEditorAgent } from '#lib/editor-agent/browser-relay.ts';
-	import { handleImageAgentRequest } from '#lib/editor-agent/image-executor.ts';
 	import type { ImageActionServices } from '../actions/types';
 	import { cutOutImageSubject, ImageEditorCutoutTooLargeError } from '../cutout';
 	import { bakeImageEditorLayers } from '../raster-bake';
@@ -212,7 +211,11 @@
 				workspaceID,
 				projectID,
 				kind: 'image',
-				handle: (request) => handleImageAgentRequest(editor, request, actionServices),
+				// The commands and their schemas load with the first request; most people never send one.
+				handle: async (request) => {
+					const { handleImageAgentRequest } = await import('#lib/editor-agent/image-executor.ts');
+					return handleImageAgentRequest(editor, request, actionServices);
+				},
 				state: async () => ({ projectName: editor.document?.title ?? '' }),
 				onStatus: (status) => (agentConnectionStatus = status),
 				onSession: (session) => (agentSessionID = session)

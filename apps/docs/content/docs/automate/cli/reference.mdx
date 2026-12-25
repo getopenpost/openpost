@@ -32,6 +32,7 @@ Every command accepts these flags. Values you leave out come from the active pro
 | [`openpost billing`](#openpost-billing)       | Manage Hosted service billing                                    |
 | [`openpost completion`](#openpost-completion) | Generate shell completion script                                 |
 | [`openpost doctor`](#openpost-doctor)         | Check local CLI configuration without contacting an instance     |
+| [`openpost editor`](#openpost-editor)         | Control open Video and Image Editors from the terminal           |
 | [`openpost inbox`](#openpost-inbox)           | Read and act on comments, incoming mentions and business reviews |
 | [`openpost instance`](#openpost-instance)     | Manage OpenPost instance profiles                                |
 | [`openpost jobs`](#openpost-jobs)             | List background jobs                                             |
@@ -258,6 +259,425 @@ Check local CLI configuration without contacting an instance.
 ```sh
 openpost doctor
 ```
+
+## openpost editor
+
+Control open Video and Image Editors from the terminal.
+
+```text
+Control a connected browser Video or Image Editor through the shared OpenPost MCP contract.
+
+Keep the project open in your browser. When one editor tab is open, commands target it automatically. When several tabs are open, pick one with 'openpost editor use <session>' or pass '--session <id>'.
+
+Exit codes:
+  0  Success
+  1  General error
+  2  Invalid arguments, flags, or input JSON
+  3  Authentication or permission error
+  4  No open editor session or ambiguous session
+  5  Conflict (stale revision, wrong project, history conflict, blocked export, or failed check)
+```
+
+### openpost editor build
+
+Build a timeline from a JSON plan.
+
+Build a sequence from a JSON plan file (or '-' for stdin) using timeline.assemble by default, or timeline.place with --place or --command timeline.place.
+
+The plan JSON is passed straight through to the connected editor without copying its schema.
+
+```sh
+openpost editor build <plan.json|-> [flags]
+```
+
+```sh
+openpost editor build plan.json
+openpost editor build plan.json --mode replace
+openpost editor build placements.json --place
+cat plan.json | openpost editor build -
+```
+
+| Flag                 | Description                                                              |
+| -------------------- | ------------------------------------------------------------------------ |
+| `--command <string>` | Override the build command ID (e.g. timeline.assemble or timeline.place) |
+| `--dry-run`          | Check the plan without mutating when supported by the command.           |
+| `--mode <string>`    | Assembly mode (new, replace, append) when supported by the command.      |
+| `--place`            | Use timeline.place instead of timeline.assemble.                         |
+
+### openpost editor captions
+
+Enable, style, transcribe, import, or export captions.
+
+```text
+Manage captions in the open Video Editor:
+  enable      Turn captions on (captions.enable)
+  disable     Turn captions off (captions.enable --enabled=false)
+  style       Apply caption preset or styling (captions.style)
+  export      Export SRT or VTT captions (captions.export)
+  transcribe  Transcribe clips and generate captions (speech.transcribe)
+  import      Import an SRT file (captions.import_srt)
+
+Extra --arg value flags and --json <file|-> payloads pass straight through to the connected editor.
+```
+
+```sh
+openpost editor captions [enable|disable|style|export|transcribe|import] [--arg value ...] [flags]
+```
+
+```sh
+openpost editor captions enable
+openpost editor captions style --preset tiktok --highlight karaoke
+openpost editor captions export --format srt -o captions.srt
+openpost editor captions transcribe --language en
+```
+
+| Flag                    | Description                                           |
+| ----------------------- | ----------------------------------------------------- |
+| `--command <string>`    | Override the caption command ID.                      |
+| `--dry-run`             | Check without mutating when supported by the command. |
+| `-f, --file <string>`   | JSON arguments file or - for stdin.                   |
+| `-o, --output <string>` | Write exported captions to this file path.            |
+
+### openpost editor check
+
+Check the timeline or preflight an export.
+
+Look for gaps, cut words, overlapping text, volume jumps and missing files in the active sequence (timeline.check), or check whether an export can start with --export (export_preflight).
+
+Exits with status 5 when there is something to fix.
+
+```sh
+openpost editor check [--export] [--arg value ...] [flags]
+```
+
+```sh
+openpost editor check
+openpost editor check --checks '["gaps","volume_jumps"]'
+openpost editor check --export --format mp4 --codec avc
+openpost --json editor check
+```
+
+| Flag                  | Description                                     |
+| --------------------- | ----------------------------------------------- |
+| `--export`            | Run export_preflight instead of timeline.check. |
+| `-f, --file <string>` | JSON arguments file or - for stdin.             |
+
+### openpost editor commands
+
+List editor commands with arguments and descriptions.
+
+Read the live command catalog from the connected editor, filtered by optional search words.
+
+```sh
+openpost editor commands [words...] [flags]
+```
+
+| Flag              | Default | Description                                        |
+| ----------------- | ------- | -------------------------------------------------- |
+| `--all`           |         | Fetch every page of matching commands.             |
+| `--full`          |         | Print full descriptions and JSON argument schemas. |
+| `--kind <string>` | `video` | Editor kind: video or image.                       |
+| `--limit <int>`   | `50`    | Maximum commands per page (1 to 50)                |
+| `--offset <int>`  | `0`     | Number of commands to skip.                        |
+
+### openpost editor define effect
+
+Define a custom GLSL effect from a shader file.
+
+```sh
+openpost editor define effect <file.glsl|-> [flags]
+```
+
+```sh
+openpost editor define effect ./grain.glsl --name "Film Grain" --params '[{"type":"number","name":"amount","default":0.2,"min":0,"max":1}]'
+openpost editor define effect ./grain.glsl --name "Film Grain" --per-pixel --dry-run
+```
+
+| Flag                     | Description                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| `--description <string>` | Short description of the effect.                                               |
+| `--dry-run`              | Compile and test the shader via definition.test without saving.                |
+| `--name <string>`        | Display name for the effect (defaults to the shader filename)                  |
+| `--params <string>`      | Parameter definitions as inline JSON array or path to a JSON file.             |
+| `--per-pixel`            | Mark effect as reading only getColor(uv) at the current pixel.                 |
+| `--update <string>`      | Save a new version of an existing definition ID instead of creating a new one. |
+| `--update-clips`         | With --update, move clips on the active sequence to the new version.           |
+
+### openpost editor define transition
+
+Define a custom GLSL transition from a shader file.
+
+```sh
+openpost editor define transition <file.glsl|-> [flags]
+```
+
+```sh
+openpost editor define transition ./wipe.glsl --name "Diagonal Wipe" --params ./wipe.params.json
+openpost editor define transition ./wipe.glsl --name "Diagonal Wipe" --dry-run
+```
+
+| Flag                     | Description                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| `--description <string>` | Short description of the transition.                                           |
+| `--dry-run`              | Compile and test the shader via definition.test without saving.                |
+| `--name <string>`        | Display name for the transition (defaults to the shader filename)              |
+| `--params <string>`      | Parameter definitions as inline JSON array or path to a JSON file.             |
+| `--update <string>`      | Save a new version of an existing definition ID instead of creating a new one. |
+| `--update-clips`         | With --update, move clips on the active sequence to the new version.           |
+
+### openpost editor definitions get
+
+Read one custom transition or effect definition.
+
+```sh
+openpost editor definitions get <definition-id> [flags]
+```
+
+| Flag                    | Default | Description                                       |
+| ----------------------- | ------- | ------------------------------------------------- |
+| `--params-out <string>` |         | Write the parameters JSON array to this file.     |
+| `--source-out <string>` |         | Write the GLSL source to this file.               |
+| `--version <int>`       | `0`     | Specific version number to read (default: newest) |
+
+### openpost editor definitions list
+
+List custom transitions and effects in the open project.
+
+```sh
+openpost editor definitions list
+```
+
+### openpost editor definitions remove
+
+Remove a custom transition or effect from the project gallery.
+
+```sh
+openpost editor definitions remove <definition-id>
+```
+
+### openpost editor export
+
+Export the open editor project with progress.
+
+Start an export in the connected browser editor (export_start), follow progress through editor_job_status, and download the finished file to -o when requested.
+
+Pass --dry-run to inspect export_preflight blockers, render path, and suggested fixes without exporting.
+
+```sh
+openpost editor export [-o video.mp4] [flags]
+```
+
+```sh
+openpost editor export -o video.mp4
+openpost editor export -o clip.mp4 --quality high --captions sidecar
+openpost editor export --dry-run --format mp4
+openpost editor export --page page_1 -o cover.png
+```
+
+| Flag                     | Default | Description                                                                      |
+| ------------------------ | ------- | -------------------------------------------------------------------------------- |
+| `--captions <string>`    |         | Caption mode: burn, sidecar, embedded, or none.                                  |
+| `--codec <string>`       |         | Video codec: avc, hevc, vp9, or av1.                                             |
+| `--destination <string>` |         | Video export destination: project or workspace_media.                            |
+| `--dry-run`              |         | Run export_preflight without exporting.                                          |
+| `--end-frame <int>`      | `0`     | Exclusive end frame to export.                                                   |
+| `--format <string>`      |         | Output format: mp4, mov, webm, mkv, png, jpeg, or webp (inferred from -o or mp4) |
+| `--height <int>`         | `0`     | Video output height in pixels (pass with --width)                                |
+| `--no-wait`              |         | Return immediately after starting the export.                                    |
+| `-o, --output <string>`  |         | Download the finished export to this local file path.                            |
+| `--page <string>`        |         | Image Editor page ID to export.                                                  |
+| `--quality <string>`     |         | Video quality: draft, standard, or high.                                         |
+| `--request-id <string>`  |         | Stable idempotency key for safe retries.                                         |
+| `--start-frame <int>`    | `0`     | First active-sequence frame to export.                                           |
+| `--width <int>`          | `0`     | Video output width in pixels (pass with --height)                                |
+
+### openpost editor frame
+
+Render a single composed frame or page to an image file.
+
+Render one composed frame from the open Video Editor (preview_render), a source media frame (--media, media_frame), or an Image Editor page (--page).
+
+&lt;time&gt; accepts seconds (12.5 or 12.5s), timecodes (01:30 or 00:01:30.5), or an exact frame number with an 'f' suffix (150f). When -o ends in .png, the JPEG preview is converted to PNG.
+
+```sh
+openpost editor frame [<time>] -o <file.png|file.jpg> [flags]
+```
+
+```sh
+openpost editor frame 12.5 -o frame.png
+openpost editor frame 01:30 -o check.png
+openpost editor frame 150f -o exact.jpg
+openpost editor frame --page page_1 -o cover.png
+```
+
+| Flag                    | Default | Description                                                           |
+| ----------------------- | ------- | --------------------------------------------------------------------- |
+| `--frame <int>`         | `0`     | Exact sequence frame number to render.                                |
+| `--media <string>`      |         | Source media ID to inspect directly instead of the composed timeline. |
+| `-o, --output <string>` |         | Output image file path (.png or .jpg)                                 |
+| `--page <string>`       |         | Image Editor page ID to render.                                       |
+
+### openpost editor import
+
+Import files or a folder into the open Video Editor.
+
+Import files or subfolders from the editor's connected folder (media.importFolder), add Workspace Media IDs (--workspace-media), upload local files first (--upload), or run synced media import (--synced, media.addSynced).
+
+```sh
+openpost editor import <files-or-folder>... [flags]
+```
+
+```sh
+openpost editor import day-1
+openpost editor import intro.mp4 outro.mp4
+openpost editor import --workspace-media med_1,med_2
+openpost editor import --upload ./clip.mp4
+openpost editor import --synced --json synced.json
+```
+
+| Flag                          | Description                                                        |
+| ----------------------------- | ------------------------------------------------------------------ |
+| `--command <string>`          | Override the editor command ID (default: media.importFolder)       |
+| `--dry-run`                   | Check without mutating when supported by the command.              |
+| `-f, --file <string>`         | JSON arguments file or - for stdin.                                |
+| `--synced`                    | Run media.addSynced and pass arguments straight through.           |
+| `--upload`                    | Upload local files to Workspace Media and add them to the project. |
+| `--workspace-media <strings>` | Import existing Workspace Media IDs instead of folder paths.       |
+
+### openpost editor list
+
+List connected browser editor sessions.
+
+```sh
+openpost editor list
+```
+
+### openpost editor redo
+
+Redo the latest undone agent/CLI edit in the open editor.
+
+```sh
+openpost editor redo [flags]
+```
+
+| Flag                    | Description                              |
+| ----------------------- | ---------------------------------------- |
+| `--request-id <string>` | Stable idempotency key for safe retries. |
+
+### openpost editor run
+
+Run one or many editor commands.
+
+Run one editor command with --arg value flags, or a single/batch JSON payload via --json &lt;file\|-&gt; or --file &lt;file\|-&gt;.
+
+Arguments are passed directly to the connected editor and validated against its live schema. Pass --dry-run to check commands that support a non-mutating preflight.
+
+```sh
+openpost editor run [<command>] [--arg value ...] [flags]
+```
+
+```sh
+openpost editor run clip.speed --itemId clip_1 --rate 1.5
+openpost editor run timeline.assemble --json plan.json
+openpost editor run --json batch.json
+cat batch.json | openpost editor run --json -
+openpost --json editor run clip.speed --itemId clip_1 --rate 1.5
+```
+
+| Flag                    | Default | Description                                                                             |
+| ----------------------- | ------- | --------------------------------------------------------------------------------------- |
+| `--dry-run`             |         | Validate without mutating when the command supports a check mode.                       |
+| `-f, --file <string>`   |         | JSON arguments or batch file, or - for stdin (also accepted via --json &lt;file\|-&gt;) |
+| `--kind <string>`       | `video` | Editor kind: video or image.                                                            |
+| `--request-id <string>` |         | Stable idempotency key for safe retries.                                                |
+
+### openpost editor speed
+
+Change clip speed or apply a speed ramp.
+
+Change the playback rate of one or more clips (clip.speed), or pass --ramp &lt;file\|-&gt; for a variable speed curve (clip.speedRamp).
+
+Extra --arg value flags and --json &lt;file\|-&gt; payloads pass straight through to the connected editor.
+
+```sh
+openpost editor speed [<item-id>...] --rate <multiplier> [--ripple=<bool>] [flags]
+```
+
+```sh
+openpost editor speed clip_1 --rate 1.5
+openpost editor speed clip_1 clip_2 --rate 2 --ripple=false
+openpost editor speed clip_1 --ramp ramp.json
+```
+
+| Flag                  | Default | Description                                               |
+| --------------------- | ------- | --------------------------------------------------------- |
+| `--command <string>`  |         | Override the speed command ID.                            |
+| `--dry-run`           |         | Check without mutating when supported by the command.     |
+| `-f, --file <string>` |         | JSON arguments file or - for stdin.                       |
+| `--ramp <string>`     |         | Speed ramp JSON file (or - for stdin) for clip.speedRamp. |
+| `--rate <float>`      | `0`     | Constant playback rate multiplier (0.1 to 16)             |
+| `--ripple`            | `true`  | Shift later clips and markers when duration changes.      |
+
+### openpost editor status
+
+Show the open editor project, revision, sequence, and playhead.
+
+```sh
+openpost editor status [flags]
+```
+
+| Flag              | Description                                          |
+| ----------------- | ---------------------------------------------------- |
+| `--kind <string>` | Narrow to video or image when both editors are open. |
+
+### openpost editor sync
+
+Sync clips by sound (clips.syncBySound or media.addSynced)
+
+Align clips by their audio using clips.syncBySound, or add and sync media with --add (media.addSynced).
+
+All --arg value flags and --json &lt;file\|-&gt; payloads pass straight through to the connected editor without copying its schema.
+
+```sh
+openpost editor sync [item-ids...] [--arg value ...] [flags]
+```
+
+```sh
+openpost editor sync clip_a clip_b
+openpost editor sync --json sync.json
+openpost editor sync --add --json synced-media.json
+```
+
+| Flag                  | Description                                           |
+| --------------------- | ----------------------------------------------------- |
+| `--add`               | Use media.addSynced instead of clips.syncBySound.     |
+| `--command <string>`  | Override the sync command ID.                         |
+| `--dry-run`           | Check without mutating when supported by the command. |
+| `-f, --file <string>` | JSON arguments file or - for stdin.                   |
+
+### openpost editor undo
+
+Undo the latest agent/CLI edit in the open editor.
+
+```sh
+openpost editor undo [flags]
+```
+
+| Flag                    | Description                              |
+| ----------------------- | ---------------------------------------- |
+| `--request-id <string>` | Stable idempotency key for safe retries. |
+
+### openpost editor use
+
+Select the default editor session for this profile.
+
+```sh
+openpost editor use <session> [flags]
+```
+
+| Flag      | Description                                                       |
+| --------- | ----------------------------------------------------------------- |
+| `--clear` | Clear the saved editor session and return to automatic selection. |
 
 ## openpost inbox
 

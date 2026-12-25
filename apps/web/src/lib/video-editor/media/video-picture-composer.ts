@@ -50,6 +50,8 @@ export interface PictureLayerSource extends StackLayerSource {
 	revision?: number;
 	/** Set when only this part differs from an earlier revision. */
 	change?: { since: number; area: PixelRect };
+	/** Conservative painted bounds inside the source when most of the raster is transparent. */
+	contentBounds?: PixelRect;
 }
 
 export interface PictureLayer extends StackTransitionParticipant {
@@ -202,12 +204,36 @@ export function coverArea(layer: PictureLayer, width: number, height: number): P
 	const sin = Math.sin(angle);
 	const scaleX = (transform.flipHorizontal ? -1 : 1) * (transform.scaleX ?? 1);
 	const scaleY = (transform.flipVertical ? -1 : 1) * (transform.scaleY ?? 1);
+	let x0 = 0;
+	let y0 = 0;
+	let x1 = geometry.drawWidth;
+	let y1 = geometry.drawHeight;
+	if (source.contentBounds) {
+		const bounds = source.contentBounds;
+		const unitX = geometry.mediaRect.width / Math.max(1, geometry.sourceWidth);
+		const unitY = geometry.mediaRect.height / Math.max(1, geometry.sourceHeight);
+		const bx0 = geometry.mediaRect.x + (bounds.x - geometry.sourceX) * unitX;
+		const by0 = geometry.mediaRect.y + (bounds.y - geometry.sourceY) * unitY;
+		x0 = Math.max(0, geometry.viewportRect.x, bx0);
+		y0 = Math.max(0, geometry.viewportRect.y, by0);
+		x1 = Math.min(
+			geometry.drawWidth,
+			geometry.viewportRect.x + geometry.viewportRect.width,
+			bx0 + bounds.width * unitX
+		);
+		y1 = Math.min(
+			geometry.drawHeight,
+			geometry.viewportRect.y + geometry.viewportRect.height,
+			by0 + bounds.height * unitY
+		);
+		if (x1 <= x0 || y1 <= y0) return { x: 0, y: 0, width: 0, height: 0 };
+	}
 	let left = Infinity;
 	let top = Infinity;
 	let right = -Infinity;
 	let bottom = -Infinity;
-	for (const cornerX of [0, geometry.drawWidth])
-		for (const cornerY of [0, geometry.drawHeight]) {
+	for (const cornerX of [x0, x1])
+		for (const cornerY of [y0, y1]) {
 			const x = (cornerX - geometry.anchorX) * scaleX;
 			const y = (cornerY - geometry.anchorY) * scaleY;
 			const pictureX = geometry.centerX + x * cos - y * sin;

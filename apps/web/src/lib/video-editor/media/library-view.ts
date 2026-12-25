@@ -2,7 +2,7 @@ import { m } from '#lib/paraglide/messages.js';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 
 export type MediaLibraryFilter = 'all' | 'video' | 'audio' | 'image' | 'lottie';
-export type MediaLibrarySort = 'added' | 'name' | 'duration' | 'size';
+export type MediaLibrarySort = 'added' | 'name' | 'duration' | 'size' | 'recorded';
 export type MediaLibraryKind = Exclude<MediaLibraryFilter, 'all'> | 'other';
 
 export interface MediaLibraryGroup {
@@ -32,6 +32,12 @@ export function mediaLibraryKind(media: MediaMetadata): MediaLibraryKind {
 	return 'other';
 }
 
+/** Only a probed file is known to be silent. */
+export function mayHaveSound(media: MediaMetadata): boolean {
+	const kind = mediaLibraryKind(media);
+	return (kind === 'video' || kind === 'audio') && media.hasAudio !== false;
+}
+
 function searchText(media: MediaMetadata): string {
 	return [
 		media.fileName,
@@ -44,6 +50,15 @@ function searchText(media: MediaMetadata): string {
 	]
 		.join(' ')
 		.toLocaleLowerCase();
+}
+
+/** First recorded first, as it happened. Files that do not say when come last. */
+function recordedOrder(left: MediaMetadata, right: MediaMetadata): number {
+	const leftTime = Date.parse(left.recordedAt ?? '');
+	const rightTime = Date.parse(right.recordedAt ?? '');
+	if (Number.isNaN(leftTime) || Number.isNaN(rightTime))
+		return Number(Number.isNaN(leftTime)) - Number(Number.isNaN(rightTime));
+	return leftTime - rightTime;
 }
 
 export function filterAndSortMedia(
@@ -70,6 +85,11 @@ export function filterAndSortMedia(
 				return right.duration - left.duration || left.fileName.localeCompare(right.fileName);
 			case 'size':
 				return right.fileSize - left.fileSize || left.fileName.localeCompare(right.fileName);
+			case 'recorded':
+				return (
+					recordedOrder(left, right) ||
+					(addedOrder.get(left.id) ?? 0) - (addedOrder.get(right.id) ?? 0)
+				);
 			default:
 				return (addedOrder.get(right.id) ?? 0) - (addedOrder.get(left.id) ?? 0);
 		}

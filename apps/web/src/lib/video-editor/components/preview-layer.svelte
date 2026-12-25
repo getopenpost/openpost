@@ -7,6 +7,8 @@
 		ItemTransform,
 		TimelineItem
 	} from '#lib/video-editor/project/types.ts';
+	import { definitionStatus } from '#lib/video-editor/definitions/status.svelte.ts';
+	import { clipProgress } from '#lib/video-editor/media/canvas-stack-compositor.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
@@ -39,6 +41,7 @@
 		shouldQueueReversePlaybackWindow
 	} from '#lib/video-editor/preview/reverse-window.ts';
 	import { previewDiagnostics } from '#lib/video-editor/preview/diagnostics.svelte.ts';
+	import { calculateMediaCropLayout } from '#lib/video-editor/media/crop-layout.ts';
 	import { frameToSourceSeconds } from '#lib/video-editor/media/render-plan.ts';
 	import {
 		audioClipFadeGainAtFrame,
@@ -88,6 +91,7 @@
 		audioCrossfadeGainAtFrame,
 		hasLinkedAudioCompanion
 	} from '#lib/video-editor/audio/transition-crossfade.ts';
+	import { getLinkedItems } from '#lib/video-editor/timeline/utils/linked-items.ts';
 	import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
 	import { requiresProcessedPreviewAudioForTimeline } from '#lib/video-editor/audio/preview-processing.ts';
 	import {
@@ -104,13 +108,11 @@
 	} from '#lib/video-editor/typography/text-fonts.svelte.ts';
 	import type { ItemEffect } from '#lib/video-editor/effects/types.ts';
 	import type { RegisterPreviewSource } from '#lib/video-editor/preview/source-provider.ts';
-	import { TimelineFrameRenderer } from '#lib/video-editor/media/render-export.ts';
+	import type { TimelineFrameRenderer } from '#lib/video-editor/media/render-export.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import { applyCompositionControlOverrides } from '#lib/video-editor/sequences/composition-controls.ts';
-	import {
-		LottieRenderer,
-		mapTimelineFrameToLottieFrame
-	} from '#lib/video-editor/lottie/frame-provider.ts';
+	import type { LottieRenderer } from '#lib/video-editor/lottie/frame-provider.ts';
+	import { mapTimelineFrameToLottieFrame } from '#lib/video-editor/lottie/frame-map.ts';
 	import {
 		resolveLottieRenderSpec,
 		type LottieRenderSpec
@@ -322,8 +324,9 @@
 	});
 	const transform = $derived(overrideTransform ?? resolved.transform ?? {});
 	const renderEffects = $derived(effectiveEffects ?? resolved.effects ?? []);
-	const gpuEffects = $derived.by<GpuRenderEffect[]>(() =>
-		renderEffects.flatMap((effect) =>
+	const gpuEffects = $derived.by<GpuRenderEffect[]>(() => {
+		void definitionStatus.revision;
+		return renderEffects.flatMap((effect) =>
 			effect.enabled
 				? [
 						{
@@ -335,8 +338,8 @@
 						}
 					]
 				: []
-		)
-	);
+		);
+	});
 	const needsGpu = $derived(
 		active &&
 			['video', 'image', 'lottie', 'text', 'subtitle', 'shape'].includes(item.type) &&
@@ -354,6 +357,34 @@
 	const hasAudioFades = $derived(
 		(item.audioFadeIn ?? 0) > 0 || (item.audioFadeOut ?? 0) > 0 || Boolean(item.audioFadeOffsets)
 	);
+	const resolvedCropLayout = $derived.by(() => {
+		const width = Math.max(1, transform.width ?? canvasWidth);
+		const height = Math.max(1, transform.height ?? canvasHeight);
+		const crop = resolved.crop;
+		if (!crop?.refit) return null;
+		const media = resolved.mediaId ? mediaPool.get(resolved.mediaId) : undefined;
+		const sourceWidth = Math.max(
+			1,
+			resolved.sourceWidth ??
+				media?.width ??
+				(decodedImageElement?.naturalWidth || undefined) ??
+				(mediaElement?.videoWidth || undefined) ??
+				width
+		);
+		const sourceHeight = Math.max(
+			1,
+			resolved.sourceHeight ??
+				media?.height ??
+				(decodedImageElement?.naturalHeight || undefined) ??
+				(mediaElement?.videoHeight || undefined) ??
+				height
+		);
+		return {
+			width,
+			height,
+			layout: calculateMediaCropLayout(sourceWidth, sourceHeight, width, height, crop, 'fill')
+		};
+	});
 	const layerStyle = $derived.by(() => {
 		const width = transform.width ?? canvasWidth;
 		const height = transform.height ?? canvasHeight;
@@ -363,6 +394,22 @@
 		const fadeOpacity = hasVisualFades
 			? visualClipFadeOpacityAtFrame(resolved, visualFrame, timelineStore.fps)
 			: 1;
+		const radiusCss = `${(Math.max(0, transform.cornerRadius ?? 0) / canvasWidth) * 100}cqw`;
+		let clipCss = '';
+		if (resolvedCropLayout) {
+			const { viewportRect } = resolvedCropLayout.layout;
+			const top = Math.max(0, viewportRect.y / resolvedCropLayout.height) * 100;
+			const left = Math.max(0, viewportRect.x / resolvedCropLayout.width) * 100;
+			const right =
+				Math.max(0, 1 - (viewportRect.x + viewportRect.width) / resolvedCropLayout.width) * 100;
+			const bottom =
+				Math.max(0, 1 - (viewportRect.y + viewportRect.height) / resolvedCropLayout.height) * 100;
+			if (top > 0.05 || right > 0.05 || bottom > 0.05 || left > 0.05) {
+				clipCss = `clip-path:inset(${top}% ${right}% ${bottom}% ${left}% round ${radiusCss})`;
+			}
+		} else if (crop.top > 0 || crop.right > 0 || crop.bottom > 0 || crop.left > 0) {
+			clipCss = `clip-path:inset(${Math.max(0, crop.top) * 100}% ${Math.max(0, crop.right) * 100}% ${Math.max(0, crop.bottom) * 100}% ${Math.max(0, crop.left) * 100}%)`;
+		}
 		return [
 			`left:${50 + ((transform.x ?? 0) / canvasWidth) * 100}%`,
 			`top:${50 + ((transform.y ?? 0) / canvasHeight) * 100}%`,
@@ -375,11 +422,17 @@
 					? 0
 					: Math.max(0, Math.min(1, (transform.opacity ?? 1) * opacityMultiplier * fadeOpacity))
 			}`,
-			`border-radius:${(Math.max(0, transform.cornerRadius ?? 0) / canvasWidth) * 100}cqw`,
-			`clip-path:inset(${Math.max(0, crop.top) * 100}% ${Math.max(0, crop.right) * 100}% ${Math.max(0, crop.bottom) * 100}% ${Math.max(0, crop.left) * 100}%)`
-		].join(';');
+			`border-radius:${radiusCss}`,
+			clipCss
+		]
+			.filter(Boolean)
+			.join(';');
 	});
-	const mediaCropStyle = 'left:0;top:0;width:100%;height:100%';
+	const mediaCropStyle = $derived.by(() => {
+		if (!resolvedCropLayout) return 'left:0;top:0;width:100%;height:100%';
+		const { mediaRect } = resolvedCropLayout.layout;
+		return `left:${(mediaRect.x / resolvedCropLayout.width) * 100}%;top:${(mediaRect.y / resolvedCropLayout.height) * 100}%;width:${(mediaRect.width / resolvedCropLayout.width) * 100}%;height:${(mediaRect.height / resolvedCropLayout.height) * 100}%`;
+	});
 	const activeSubtitle = $derived(
 		resolved.type === 'subtitle'
 			? selectCuesAtFrame(resolved.cues ?? [], visualFrame - captionTimelineOffset(resolved))[0]
@@ -396,7 +449,9 @@
 			resolved,
 			timelineStore.tracks,
 			previewPlaybackSettings.volume,
-			previewPlaybackSettings.muted || hasLinkedAudioCompanion(resolved, timelineStore.items)
+			previewPlaybackSettings.muted ||
+				(resolved.linkedGroupId !== undefined &&
+					hasLinkedAudioCompanion(resolved, getLinkedItems(timelineStore.items, resolved.id)))
 		)
 	);
 	const crossfadeGain = $derived(
@@ -1133,35 +1188,34 @@
 			composition.compositionControls,
 			nestedControlOverrides
 		);
-		const renderer = new TimelineFrameRenderer(
-			{
-				...editorSession.project,
-				metadata: {
-					width: composition.width,
-					height: composition.height,
-					fps: composition.fps,
-					backgroundColor: composition.backgroundColor ?? '#000000'
-				},
-				timeline: {
-					pointerTracks: composition.pointerTracks,
-					items: compositionItems,
-					tracks: composition.tracks,
-					transitions: composition.transitions,
-					compositions: sequenceStore.compositions
-				}
+		const projectSnapshot = {
+			...editorSession.project,
+			metadata: {
+				width: composition.width,
+				height: composition.height,
+				fps: composition.fps,
+				backgroundColor: composition.backgroundColor ?? '#000000'
 			},
-			{ width: composition.width, height: composition.height }
-		);
+			timeline: {
+				pointerTracks: composition.pointerTracks,
+				items: compositionItems,
+				tracks: composition.tracks,
+				transitions: composition.transitions,
+				compositions: sequenceStore.compositions
+			}
+		};
+		const compositionSize = { width: composition.width, height: composition.height };
 		canvas.width = composition.width;
 		canvas.height = composition.height;
 		let disposed = false;
+		let renderer: TimelineFrameRenderer | null = null;
 		let request = 0;
 		let rendering = false;
 		let requestedFrame = 0;
 		const draw = async (frame: number) => {
 			requestedFrame = frame;
 			request++;
-			if (rendering || disposed) return;
+			if (rendering || disposed || !renderer) return;
 			rendering = true;
 			try {
 				while (!disposed) {
@@ -1190,11 +1244,22 @@
 				rendering = false;
 			}
 		};
-		renderCompositionFrame = (frame) => void draw(frame);
+		void import('#lib/video-editor/media/render-export.ts')
+			.then(({ TimelineFrameRenderer: FrameRenderer }) => {
+				if (disposed) return;
+				renderer = new FrameRenderer(projectSnapshot, compositionSize);
+				renderCompositionFrame = (frame) => void draw(frame);
+				const initialFrame = untrack(() => nestedSourceFrame);
+				if (initialFrame !== null) void draw(initialFrame);
+			})
+			.catch((error) => {
+				if (!disposed) logger.warn('Could not load nested composition renderer', error);
+			});
 		return () => {
 			disposed = true;
 			if (renderCompositionFrame) renderCompositionFrame = null;
-			renderer.dispose();
+			renderer?.dispose();
+			renderer = null;
 		};
 	});
 
@@ -1255,20 +1320,30 @@
 		if (item.type !== 'lottie' || !canvas || !sourceUrl || !spec) return;
 		lottieReadyRevision = 0;
 		lottieRevision = 0;
-		const renderer = new LottieRenderer(canvas, {
-			...(spec.data ? { data: spec.data } : { src: sourceUrl }),
-			themeData: spec.themeData ?? undefined,
-			slots: spec.slots ?? undefined
-		});
-		lottieRenderer = renderer;
 		let disposed = false;
-		void renderer.ready.then(() => {
-			if (!disposed) lottieReadyRevision = untrack(() => lottieReadyRevision) + 1;
-		});
+		let activeRenderer: LottieRenderer | null = null;
+		void import('#lib/video-editor/lottie/frame-provider.ts')
+			.then(({ LottieRenderer: RuntimeLottieRenderer }) => {
+				if (disposed) return;
+				const renderer = new RuntimeLottieRenderer(canvas, {
+					...(spec.data ? { data: spec.data } : { src: sourceUrl }),
+					themeData: spec.themeData ?? undefined,
+					slots: spec.slots ?? undefined
+				});
+				activeRenderer = renderer;
+				lottieRenderer = renderer;
+				void renderer.ready.then(() => {
+					if (!disposed) lottieReadyRevision = untrack(() => lottieReadyRevision) + 1;
+				});
+			})
+			.catch((error) => {
+				if (!disposed) logger.warn('Could not load Lottie renderer', error);
+			});
 		return () => {
 			disposed = true;
-			renderer.destroy();
-			if (lottieRenderer === renderer) lottieRenderer = null;
+			activeRenderer?.destroy();
+			if (activeRenderer && lottieRenderer === activeRenderer) lottieRenderer = null;
+			activeRenderer = null;
 		};
 	});
 
@@ -1524,6 +1599,23 @@
 		let lastRenderW = 0;
 		let lastRenderH = 0;
 		let lastDrawnFrame = -1;
+		let vfcPresentedFrames = -1;
+
+		const sourceTokenFor = (source: CanvasImageSource): string | undefined => {
+			if (source instanceof HTMLImageElement) {
+				return source.currentSrc ? `img:${source.currentSrc}` : undefined;
+			}
+			if (source instanceof HTMLVideoElement) {
+				if (source.seeking || source.readyState < 2) return undefined;
+				if (!editorSession.isPlaying) {
+					return `vid:${source.currentSrc}:${settledVideoRevision}:${vfcPresentedFrames}:${source.currentTime}`;
+				}
+				if (vfcPresentedFrames >= 0) {
+					return `vid:${source.currentSrc}:${settledVideoRevision}:vfc:${vfcPresentedFrames}`;
+				}
+			}
+			return undefined;
+		};
 
 		const draw = (force = false) => {
 			gpu = liveSharedGpuCompositor(gpu);
@@ -1565,19 +1657,21 @@
 				!force &&
 				source === lastSource &&
 				renderWidth === lastRenderW &&
-				renderHeight === lastRenderH &&
-				!timeVarying
+				renderHeight === lastRenderH
 			) {
+				const sameFrame = frame === lastDrawnFrame;
 				if (source instanceof HTMLVideoElement) {
-					if (source.currentTime === lastVideoTime) return;
-				} else if (frame === lastDrawnFrame) {
+					if (source.currentTime === lastVideoTime && (!timeVarying || sameFrame)) return;
+				} else if (sameFrame) {
 					return;
 				}
 			}
 			const rendered = gpu.compositor.render(source, renderWidth, renderHeight, effects, {
 				time: frame / editorSession.fps,
+				progress: clipProgress(item, frame),
 				blendMode,
-				referenceSize: sourceReferenceSize(width, height)
+				referenceSize: sourceReferenceSize(width, height),
+				sourceToken: sourceTokenFor(source)
 			});
 			if (rendered) {
 				if (canvas.width !== renderWidth) canvas.width = renderWidth;
@@ -1614,15 +1708,20 @@
 		const videoWithVfc =
 			itemType === 'video' && video && 'requestVideoFrameCallback' in video
 				? (video as HTMLVideoElement & {
-						requestVideoFrameCallback: (cb: () => void) => number;
+						requestVideoFrameCallback: (
+							cb: (now: DOMHighResTimeStamp, metadata: { presentedFrames?: number }) => void
+						) => number;
 						cancelVideoFrameCallback: (id: number) => void;
 					})
 				: null;
 
 		const pumpVideoFrames = () => {
 			if (!videoWithVfc) return;
-			vfcHandle = videoWithVfc.requestVideoFrameCallback(() => {
+			vfcHandle = videoWithVfc.requestVideoFrameCallback((_now, metadata) => {
 				vfcHandle = null;
+				if (metadata?.presentedFrames !== undefined) {
+					vfcPresentedFrames = metadata.presentedFrames;
+				}
 				draw(true);
 				if (editorSession.isPlaying) pumpVideoFrames();
 			});
@@ -1716,7 +1815,7 @@
 >
 	{#if resolved.type === 'video' && previewMediaUrl}
 		<!-- Pooled <video> element mounts here to keep decoders warm across cuts and scrubs. -->
-		<div bind:this={videoHost} class="absolute inset-0"></div>
+		<div bind:this={videoHost} class="absolute" style={mediaCropStyle}></div>
 		{#if usesSeparateProxyAudio && audioUrl}
 			<!-- svelte-ignore a11y_media_has_caption -- proxy visuals keep source audio hidden -->
 			<audio bind:this={proxyAudioElement} src={audioUrl}></audio>
@@ -1727,7 +1826,7 @@
 			src={url}
 			alt=""
 			class="absolute object-fill"
-			style={mediaCropStyle}
+			style={`${mediaCropStyle};image-orientation:from-image`}
 			hidden={animatedRevision > 0}
 		/>
 		{#if isAnimatedImageItem}

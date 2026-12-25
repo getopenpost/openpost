@@ -13,7 +13,7 @@ import { migrateProjectEasings } from './easing-migration';
 import { bakeLiveMotion } from './legacy-live-motion/bake';
 import type { LegacyLiveMotionItem } from './legacy-live-motion/types';
 
-export const CURRENT_SCHEMA_VERSION = 17;
+export const CURRENT_SCHEMA_VERSION = 18;
 
 export interface ProjectMigration {
 	version: number;
@@ -517,6 +517,14 @@ const PROJECT_MIGRATIONS: ReadonlyMap<number, ProjectMigration> = new Map([
 		{
 			version: 17,
 			description: 'Support optional screen focus, pointer tracks and callouts',
+			migrate: (project) => project
+		}
+	],
+	[
+		18,
+		{
+			version: 18,
+			description: 'Hold transitions and effects made in the project',
 			migrate: (project) => project
 		}
 	]

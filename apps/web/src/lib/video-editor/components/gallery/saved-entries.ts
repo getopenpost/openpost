@@ -83,6 +83,12 @@ export async function removeSavedEntry(entry: LibraryEntry): Promise<void> {
 
 export function dragSavedEntry(event: DragEvent, entry: LibraryEntry): void {
 	if (!event.dataTransfer) return;
+	const { recipe } = entry;
+	if ((recipe.kind === 'transition' || recipe.kind === 'effects') && recipe.definitions) {
+		// Bringing these into the project takes a moment, which a drop cannot wait for.
+		event.preventDefault();
+		return;
+	}
 	event.dataTransfer.effectAllowed = 'copy';
 	if (entry.recipe.kind === 'transition') {
 		const data = {

@@ -39,6 +39,19 @@ Switch to the **Transitions** tab inside the **Effects** panel. Curated transiti
 
 For a quick audio or video crossfade at the selected cut, open **Clip > Add crossfade**.
 
+## Make your own transition or effect
+
+**Create** at the top of either tab opens a small editor with a live preview on the selected cut, or on sample pictures.
+
+- **Shape** moves an outline across the cut and shows the next clip inside it or behind it. Paste SVG path data, or choose an SVG, an image or a video. A video plays as the mask over the length of the transition. Set the position, size and rotation at each keyframe, and turn on **Show shape** to draw it on top.
+- **Code** takes a GLSL function. Transitions use the open gl-transitions form, `vec4 transition(vec2 uv)` with `getFromColor(uv)`, `getToColor(uv)`, `progress` and `ratio`. Effects use `vec4 effect(vec2 uv)` with `getColor(uv)`, `time`, `progress` and `resolution`. Each `uniform` line becomes a control, for example `uniform float size; // = 0.5`.
+
+Start from **Circle logo**, **Bullet** or **Film burn**, change it, give it a name and save. It appears under **Yours**, where the **…** menu edits, duplicates, exports or deletes it, or saves it to your library for other projects.
+
+Saving an edit makes a new version. Clips keep the version they have until you choose **Update clips**. Deleting only hides it from the gallery; clips that use it stay as they are.
+
+**Import** opens a file someone sent you. Code in it can only draw the picture: it cannot reach the network, your files or the page. Code that could freeze the graphics card, or that is too slow to play, is refused. If a device cannot run it later, its clips show a plain cut instead.
+
 ## If something goes wrong
 
 - **If a transition says the clips are not touching,** drag the clips together with **Snapping** (<Kbd>S</Kbd>) enabled, or accept the one-click close-gap prompt when applying the transition.

@@ -18,7 +18,7 @@ const sequenceViewSchema = z.object({
 	scrollPosition: z.number().finite().nonnegative().optional(),
 	leftPanel: z.string().optional()
 });
-type SequenceView = z.infer<typeof sequenceViewSchema>;
+export type SequenceView = z.infer<typeof sequenceViewSchema>;
 
 export function readSequenceView(projectId: string, workspaceId: string): SequenceView | null {
 	if (!browser) return null;

@@ -373,8 +373,8 @@ func TestMCPReadOnlyScopeHidesAndRejectsMutations(t *testing.T) {
 	var toolsOut map[string]any
 	require.NoError(t, json.Unmarshal(toolsResp.Body.Bytes(), &toolsOut))
 	tools := toolsOut["result"].(map[string]any)["tools"].([]any)
-	// The default direct surface lists query operations themselves: no
-	// mutation operations and no discovery trio.
+	// The default surface lists read-only core tools plus search_operations,
+	// query_operation, and widgets, hiding mutations and execute_operation.
 	names := make([]string, 0, len(tools))
 	for _, item := range tools {
 		names = append(names, item.(map[string]any)["name"].(string))
@@ -382,6 +382,8 @@ func TestMCPReadOnlyScopeHidesAndRejectsMutations(t *testing.T) {
 	require.Contains(t, names, mcpToolWorkspaces)
 	require.Contains(t, names, mcpToolRenderWidget)
 	require.Contains(t, names, mcpToolRenderUpload)
+	require.Contains(t, names, mcpToolSearch)
+	require.Contains(t, names, mcpToolQuery)
 	require.NotContains(t, names, mcpToolCreateTicket)
 	require.NotContains(t, names, mcpToolDeletePub)
 	require.NotContains(t, names, mcpToolDeleteMedia)
@@ -392,8 +394,6 @@ func TestMCPReadOnlyScopeHidesAndRejectsMutations(t *testing.T) {
 	require.Equal(t, "ws-1", rendered["workspace_id"])
 	require.NotContains(t, names, mcpToolCreatePub)
 	require.NotContains(t, names, mcpToolExecute)
-	require.NotContains(t, names, mcpToolSearch)
-	require.NotContains(t, names, mcpToolQuery)
 
 	initializeResp := srv.request(t, "read-token", map[string]any{
 		"jsonrpc": "2.0",

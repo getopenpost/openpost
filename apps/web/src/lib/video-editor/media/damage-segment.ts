@@ -63,13 +63,7 @@ function changedFingerprintStrips(a: Uint8Array, b: Uint8Array, threshold = 2): 
  * Matches `diffPlanes`'s default threshold (2) so VP9 +-1..2 codec flicker does not trigger a false
  * probe bailout on screen recordings.
  */
-function unchangedMask(
-	a: Uint8Array,
-	b: Uint8Array,
-	width: number,
-	height: number,
-	threshold = 2
-): { unchanged: Uint8Array; changedCount: number } {
+function unchangedMask(a: Uint8Array, b: Uint8Array, width: number, height: number, threshold = 2) {
 	const mbWidth = Math.ceil(width / 16);
 	const mbHeight = Math.ceil(height / 16);
 	const unchanged = new Uint8Array(mbWidth * mbHeight);

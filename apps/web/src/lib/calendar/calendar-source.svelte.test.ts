@@ -151,4 +151,39 @@ describe('CalendarSource reconciliation', () => {
 			cleanup();
 		}
 	});
+
+	it('finishes the first load when a post changes while it runs', async () => {
+		workspaceCtx.workspaces = [{ id: 'ws-1', name: 'Main' } as never];
+		loadWorkspaceAccountsMock.mockResolvedValue([]);
+		let answerFirst!: (posts: Publication[]) => void;
+		listPublicationsMock
+			.mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)))
+			.mockResolvedValue([makePublication()]);
+		const range = calendarRequestRange(
+			new CalendarDate(2026, 9, 1),
+			new CalendarDate(2026, 9, 30),
+			'UTC'
+		);
+		let source!: CalendarSource;
+		const cleanup = $effect.root(() => {
+			source = new CalendarSource({
+				range: () => range,
+				workspaceIds: () => ['ws-1'],
+				key: () => 'ws-1:2026-09',
+				timeZone: () => 'UTC',
+				formatInstant: (at) => at
+			});
+		});
+		try {
+			await vi.waitFor(() => expect(listPublicationsMock).toHaveBeenCalledOnce());
+			ui.triggerRefresh({ workspaceId: 'ws-1', scopes: ['calendar'], dateKeys: ['2026-09-15'] });
+			flushSync();
+			answerFirst([]);
+			await vi.waitFor(() => expect(source.loading).toBe(false));
+			expect(source.ready).toBe(true);
+			expect(source.publications.map(({ id }) => id)).toEqual(['pub-1']);
+		} finally {
+			cleanup();
+		}
+	});
 });

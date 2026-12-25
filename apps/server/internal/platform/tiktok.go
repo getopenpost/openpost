@@ -698,13 +698,14 @@ type tiktokPendingError struct{ result PublishResult }
 func (e *tiktokPendingError) Error() string {
 	return "TikTok publication awaits " + e.result.ProviderState
 }
+
+// pendingTikTokResult asks for a check in a minute. Authors usually finish an
+// inbox post right after the notification; providerwrite spaces the checks out
+// for the ones that take hours or days.
 func pendingTikTokResult(reference, state string) PublishResult {
-	delay := time.Minute
-	if state == "inbox_delivered" {
-		delay = 15 * time.Minute
-	}
-	return PublishResult{SubmissionState: PublishSubmissionPending, ProviderState: state, ProviderReference: reference, RetrySafety: PublishRetryReconcileOnly, ReconcileAfter: delay}
+	return PublishResult{SubmissionState: PublishSubmissionPending, ProviderState: state, ProviderReference: reference, RetrySafety: PublishRetryReconcileOnly, ReconcileAfter: time.Minute}
 }
+
 func pendingTikTokPublication(req *PublishRequest, reference, state string) (string, error) {
 	result := pendingTikTokResult(reference, state)
 	if err := req.Checkpoint(result); err != nil {

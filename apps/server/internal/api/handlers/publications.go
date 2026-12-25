@@ -267,7 +267,7 @@ type PublicationEventsOutput struct {
 type ActionOutput struct {
 	Body struct {
 		Message                 string                   `json:"message"`
-		JobID                   string                   `json:"job_id,omitempty"`
+		JobID                   string                   `json:"job_id,omitempty" doc:"First delivery job this action queued. Every destination has its own job, so read the publication for the outcome of all of them"`
 		Revision                int                      `json:"revision,omitempty"`
 		PublicationID           string                   `json:"publication_id,omitempty"`
 		Renditions              []RenditionActionOutcome `json:"renditions,omitempty" doc:"Exact destination outcomes after this action"`

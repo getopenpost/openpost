@@ -82,24 +82,26 @@ const (
 	heartbeatFailureBudget = jobregistry.StaleProcessingAge - processingHeartbeat
 )
 
-// terminalPublishFailureMarker clears a publication's retry projection in
-// the same transaction that fences the job's terminal failure.
-type terminalPublishFailureMarker interface {
-	MarkTerminalPublishFailure(ctx context.Context, db bun.IDB, jobID, jobType, jobPayload string) error
+// publishJobSettler stores what the end of a publish job means for its post, in
+// the transaction that fences the job's terminal failure. The post is locked
+// before the job, the order every other writer uses.
+type publishJobSettler interface {
+	LockEndedJob(ctx context.Context, db bun.IDB, jobType, jobPayload string) error
+	SettleEndedJob(ctx context.Context, db bun.IDB, jobID, jobType, jobPayload string, cause error) error
 }
 
 // BackgroundWorker claims pending jobs of its lane. It wakes on the jobs
 // notification, at its earliest scheduled job, and at least every interval.
 type BackgroundWorker struct {
-	jobTypes              []string
-	excludedJobTypes      []string
-	db                    *bun.DB
-	workerID              string
-	interval              time.Duration
-	services              Services
-	terminalPublishMarker terminalPublishFailureMarker
-	onIdle                func()
-	executors             map[jobregistry.ExecutionKind]jobExecutor
+	jobTypes         []string
+	excludedJobTypes []string
+	db               *bun.DB
+	workerID         string
+	interval         time.Duration
+	services         Services
+	publishJobs      publishJobSettler
+	onIdle           func()
+	executors        map[jobregistry.ExecutionKind]jobExecutor
 	// jobTimeout returns the execution deadline of a job kind.
 	jobTimeout func(string) time.Duration
 	// abandonGrace is how long a job past its deadline or lease may take to
@@ -326,7 +328,7 @@ func diagnosticForFailure(failure deliveryfailure.Failure) (string, bool, bool) 
 		}
 		return diagnostics.CodePublishFailed, false, true
 	default:
-		return "", false, false
+		return "", false, failure.Code == deliveryfailure.CodeInterrupted
 	}
 }
 
@@ -376,7 +378,7 @@ func NewWorker(db *bun.DB, id string, interval time.Duration, services Services)
 		quiesce:      make(chan struct{}),
 	}
 	if services.Publisher != nil {
-		w.terminalPublishMarker = services.Publisher
+		w.publishJobs = services.Publisher
 	}
 	w.registerExecutors()
 	return w
@@ -938,7 +940,7 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 	var dbErr error
 	// Domain projections of this failure commit with the lease-fenced job
 	// write, so an attempt that lost its lease cannot change them.
-	var projectFailure func(context.Context, bun.IDB) error
+	var lockFirst, projectFailure func(context.Context, bun.IDB) error
 	switch {
 	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePublicationBuild && w.services.PublicationBuilder != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
@@ -960,9 +962,12 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
 			return w.services.Publisher.MarkFacebookThumbnailFailure(txCtx, tx, job.Payload)
 		}
-	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePublishPublication && w.terminalPublishMarker != nil:
+	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePublishPublication && w.publishJobs != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
-			return w.terminalPublishMarker.MarkTerminalPublishFailure(txCtx, tx, job.ID, job.Type, job.Payload)
+			return w.publishJobs.SettleEndedJob(txCtx, tx, job.ID, job.Type, job.Payload, processErr)
+		}
+		lockFirst = func(txCtx context.Context, tx bun.IDB) error {
+			return w.publishJobs.LockEndedJob(txCtx, tx, job.Type, job.Payload)
 		}
 	case job.Status == jobStatusPending && !failure.preserveAttempts && registered && definition.Failure == jobregistry.FailurePublish && w.services.Publisher != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
@@ -971,6 +976,11 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 	}
 	if projectFailure != nil {
 		dbErr = w.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+			if lockFirst != nil {
+				if err := lockFirst(txCtx, tx); err != nil {
+					return err
+				}
+			}
 			var err error
 			rows, err = persistFailure(tx)
 			if err != nil || rows == 0 {
@@ -1212,7 +1222,7 @@ func classifyJobContinuation(processErr error) (classifiedJobFailure, bool) {
 		return classifiedJobFailure{retryable: true, retryAfter: 15 * time.Second, message: "Image generation is waiting for the provider.", preserveAttempts: true}, true
 	}
 	var directed *publisher.RetryableError
-	if errors.As(processErr, &directed) && (directed.Failure.Code == "provider_submission_pending" || directed.Failure.Code == "tiktok_inbox_delivered") {
+	if errors.As(processErr, &directed) && directed.Failure.AwaitsProvider() {
 		return classifiedJobFailure{retryable: true, retryAfter: directed.Failure.RetryAfter, message: directed.Failure.Message, preserveAttempts: true}, true
 	}
 	if retryAfter, continuation := repostservice.IsExecutionContinuation(processErr); continuation {

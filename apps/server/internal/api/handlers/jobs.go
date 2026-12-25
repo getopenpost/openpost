@@ -30,6 +30,8 @@ type JobResponse struct {
 	LockedAt      string `json:"locked_at,omitempty" doc:"When job was locked"`
 	CreatedAt     string `json:"created_at" doc:"Creation time"`
 	PublicationID string `json:"publication_id,omitempty" doc:"Publication associated with this job, when available"`
+	RenditionID   string `json:"rendition_id,omitempty" doc:"Destination this job sends. Every destination of a publication has its own delivery job"`
+	Platform      string `json:"platform,omitempty" doc:"Network of that destination"`
 }
 
 type GetJobInput struct {
@@ -109,7 +111,10 @@ func (h *JobHandler) getJob(ctx context.Context, input *GetJobInput) (*GetJobOut
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to load user")
 	}
-	responses := jobResponses([]models.Job{job}, isBrowserSessionInstanceAdmin(ctx, isAdmin))
+	responses, err := h.jobResponses(ctx, []models.Job{job}, isBrowserSessionInstanceAdmin(ctx, isAdmin))
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to fetch job")
+	}
 	out := &GetJobOutput{}
 	out.Body = responses[0]
 	return out, nil
@@ -156,7 +161,11 @@ func (h *JobHandler) listJobs(ctx context.Context, input *ListJobsInput) (*ListJ
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to fetch jobs")
 	}
-	output := listJobsOutput(jobResponses(jobs, browserAdmin), int(total), limit, input.Offset)
+	responses, err := h.jobResponses(ctx, jobs, browserAdmin)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to fetch jobs")
+	}
+	output := listJobsOutput(responses, int(total), limit, input.Offset)
 	if pageCursor != nil {
 		output.HasMore = cursorHasMore
 	}
@@ -231,7 +240,11 @@ func hasListJobsWorkspaceScope(input *ListJobsInput, allowedWorkspaces map[strin
 	return input.WorkspaceID != "" || isAdmin || len(allowedWorkspaces) > 0
 }
 
-func jobResponses(jobs []models.Job, includePayload bool) []JobResponse {
+func (h *JobHandler) jobResponses(ctx context.Context, jobs []models.Job, includePayload bool) ([]JobResponse, error) {
+	platforms, err := h.jobPlatforms(ctx, jobs)
+	if err != nil {
+		return nil, err
+	}
 	resp := make([]JobResponse, 0, len(jobs))
 	for _, j := range jobs {
 		item := JobResponse{
@@ -243,7 +256,9 @@ func jobResponses(jobs []models.Job, includePayload bool) []JobResponse {
 			MaxAttempts:   j.MaxAttempts,
 			LastError:     j.LastError,
 			PublicationID: jobPublicationID(j),
+			RenditionID:   jobRenditionID(j),
 		}
+		item.Platform = platforms[item.RenditionID]
 		if !j.LockedAt.IsZero() {
 			item.LockedAt = j.LockedAt.Format(time.RFC3339)
 		}
@@ -255,7 +270,31 @@ func jobResponses(jobs []models.Job, includePayload bool) []JobResponse {
 		}
 		resp = append(resp, item)
 	}
-	return resp
+	return resp, nil
+}
+
+// jobPlatforms names the network of each destination the jobs send, because a
+// post with several accounts has one delivery job for each.
+func (h *JobHandler) jobPlatforms(ctx context.Context, jobs []models.Job) (map[string]string, error) {
+	var renditionIDs []string
+	for _, job := range jobs {
+		if id := jobRenditionID(job); id != "" {
+			renditionIDs = append(renditionIDs, id)
+		}
+	}
+	platforms := make(map[string]string, len(renditionIDs))
+	if len(renditionIDs) == 0 {
+		return platforms, nil
+	}
+	var renditions []models.Rendition
+	if err := h.db.NewSelect().Model(&renditions).Column("id", "platform").
+		Where("id IN (?)", bun.List(renditionIDs)).Scan(ctx); err != nil {
+		return nil, err
+	}
+	for _, rendition := range renditions {
+		platforms[rendition.ID] = rendition.Platform
+	}
+	return platforms, nil
 }
 
 func jobPublicationID(job models.Job) string {

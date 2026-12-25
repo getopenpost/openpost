@@ -1391,6 +1391,7 @@
 						"type": "string"
 					},
 					"job_id": {
+						"description": "First delivery job this action queued. Every destination has its own job, so read the publication for the outcome of all of them",
 						"type": "string"
 					},
 					"message": {
@@ -13454,8 +13455,16 @@
 						"description": "Job payload",
 						"type": "string"
 					},
+					"platform": {
+						"description": "Network of that destination",
+						"type": "string"
+					},
 					"publication_id": {
 						"description": "Publication associated with this job, when available",
+						"type": "string"
+					},
+					"rendition_id": {
+						"description": "Destination this job sends. Every destination of a publication has its own delivery job",
 						"type": "string"
 					},
 					"run_at": {
@@ -65200,7 +65209,7 @@
 		},
 		"/publications/{id}/retry-failed": {
 			"post": {
-				"description": "Queues one publication job. Destinations that already succeeded and failures that require editing or reconnection are left unchanged.",
+				"description": "Queues one delivery job for each failed destination that can be sent again. Destinations that already succeeded and failures that require editing or reconnection are left unchanged.",
 				"operationId": "retry-failed-publication-renditions",
 				"parameters": [
 					{

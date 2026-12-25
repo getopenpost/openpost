@@ -14,7 +14,12 @@ import {
 	prepareTransitionBlends,
 	transitionBlendsAtFrame
 } from '../media/render-plan';
-import { isEditable, maxSpliceBitrate, MIN_UNTAGGED_HEIGHT } from '../media/splice-job';
+import {
+	isEditable,
+	isSmartHeadSupported,
+	maxSpliceBitrate,
+	MIN_UNTAGGED_HEIGHT
+} from '../media/splice-job';
 import { parseAvcC, UNSPECIFIED_COLOUR, unsupportedEdit } from './avc/parameter-sets';
 import { StreamJoiner, StreamJoinError } from './avc/stream-joiner';
 import { unmodifiedVideo } from './instant-plan';
@@ -333,6 +338,7 @@ export function diagnoseSplices(input: SpliceDiagnosisInput): SpliceDiagnosis {
 		spliceSources.set(mediaId, {
 			input: nextInput++,
 			editable,
+			canSmartHead: isSmartHeadSupported(probed.description),
 			times: probed.packetTimes,
 			keyframes: probed.keyframes,
 			closedCuts: probed.closedCuts

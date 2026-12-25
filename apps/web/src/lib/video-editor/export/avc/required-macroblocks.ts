@@ -19,8 +19,6 @@ export interface ParsedPicture {
 	pps: PictureParameters;
 	/** For each slice, its list 0 as positions in the array of pictures. */
 	references: ReadonlyArray<readonly number[]>;
-	/** For each slice, its list 1 as positions in the array of pictures (B slices). */
-	referencesL1?: ReadonlyArray<readonly number[]>;
 }
 
 const SLICES = 256;
@@ -82,12 +80,12 @@ export class PicturePlan implements PictureWork {
 /** Write a table of something for each reference picture, by slice and index. */
 function table(
 	name: string,
-	lists: ReadonlyArray<readonly number[]>,
+	{ references }: ParsedPicture,
 	address: (reference: number) => number
 ): number {
 	const at = scratchBlock(name, SLICES * SLICE_REFS * 4);
-	const words = wordsAt(at, lists.length * SLICE_REFS);
-	for (const [slice, list] of lists.entries()) {
+	const words = wordsAt(at, references.length * SLICE_REFS);
+	for (const [slice, list] of references.entries()) {
 		words[slice * SLICE_REFS] = 0;
 		for (const [index, reference] of list.entries())
 			words[slice * SLICE_REFS + index] = address(reference);
@@ -96,21 +94,15 @@ function table(
 }
 
 /** Tell the kernel what the filter depends on besides the picture. */
-function setSlices({ headers, pps, references, referencesL1 }: ParsedPicture): void {
+function setSlices({ headers, pps, references }: ParsedPicture): void {
 	setParameters(pps);
-	const { slices, identities, identitiesL1, sliceTypes } = kernelTables();
+	const { slices, identities } = kernelTables();
 	for (const [slice, header] of headers.entries()) {
 		slices[slice * 4] = header.disableDeblocking;
 		slices[slice * 4 + 1] = header.alphaOffset;
 		slices[slice * 4 + 2] = header.betaOffset;
-		sliceTypes[slice] = header.type;
-		for (const [index, reference] of references[slice]!.entries())
+		for (const [index, reference] of references[slice].entries())
 			identities[slice * SLICE_REFS + index] = reference & 0xff;
-		const list1 = referencesL1?.[slice];
-		if (list1) {
-			for (const [index, reference] of list1.entries())
-				identitiesL1[slice * SLICE_REFS + index] = reference & 0xff;
-		}
 	}
 }
 
@@ -120,26 +112,15 @@ function followBackwards(
 	margin: number
 ): void {
 	for (const [index, { picture }] of pictures.entries())
-		kernel().startPlan(picture.address, plans[index]!.address, margin);
+		kernel().startPlan(picture.address, plans[index].address, margin);
 	for (let index = pictures.length - 1; index >= 0; index--) {
-		const parsed = pictures[index]!;
+		const parsed = pictures[index];
 		const { address, mbCount } = parsed.picture;
 		setSlices(parsed);
-		const lists = table(
-			'references',
-			parsed.references,
-			(reference) => plans[reference]!.known.byteOffset
-		);
-		const listsL1 = parsed.referencesL1
-			? table(
-					'referencesL1',
-					parsed.referencesL1,
-					(reference) => plans[reference]!.known.byteOffset
-				)
-			: 0;
+		const lists = table('references', parsed, (reference) => plans[reference].known.byteOffset);
 		const blocks = scratchBlock('needed blocks', mbCount * 2);
 		const scratch = scratchBlock('coded blocks', mbCount * 2);
-		kernel().requireSamples(address, plans[index]!.address, lists, blocks, scratch, listsL1);
+		kernel().requireSamples(address, plans[index].address, lists, blocks, scratch);
 	}
 }
 
@@ -152,7 +133,7 @@ export function requiredMacroblocks(
 	needed: readonly Uint8Array[]
 ): PicturePlan[] {
 	const plans = pictures.map(({ picture }) => new PicturePlan(picture.mbCount));
-	for (const [index, map] of needed.entries()) plans[index]!.needed.set(map);
+	for (const [index, map] of needed.entries()) plans[index].needed.set(map);
 	followBackwards(pictures, plans, -1);
 	return plans;
 }
@@ -167,12 +148,8 @@ export function planChanges(
 	margin: number
 ): void {
 	for (const [index, parsed] of pictures.entries()) {
-		setSlices(parsed);
-		const lists = table('references', parsed.references, (reference) => plans[reference]!.address);
-		const listsL1 = parsed.referencesL1
-			? table('referencesL1', parsed.referencesL1, (reference) => plans[reference]!.address)
-			: 0;
-		kernel().expectChanges(parsed.picture.address, plans[index]!.address, lists, listsL1);
+		const lists = table('references', parsed, (reference) => plans[reference].address);
+		kernel().expectChanges(parsed.picture.address, plans[index].address, lists);
 	}
 	followBackwards(pictures, plans, margin);
 }

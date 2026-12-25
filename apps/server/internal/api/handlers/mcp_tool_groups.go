@@ -43,7 +43,7 @@ var mcpToolGroups = []mcpToolGroupInfo{
 	{Name: mcpGroupLinks, Label: "Links", Description: "Tracked short links, branded domains, QR codes, and click reports."},
 	{Name: mcpGroupMedia, Label: "Media", Description: "Workspace media library, uploads, image fitting, and cleanup."},
 	{Name: mcpGroupVideo, Label: "Video", Description: "Connected Video Editor projects, timelines, footage analysis, editing, and export.", RequiresOpenEditor: true},
-	{Name: mcpGroupImage, Label: "Image", Description: "Connected Image Editor inspection and editing.", RequiresOpenEditor: true},
+	{Name: mcpGroupImage, Label: "Image", Description: "Connected Image Editor designs, inspection, editing, and export.", RequiresOpenEditor: true},
 	{Name: mcpGroupStyles, Label: "Styles", Description: "Editor libraries, saved styles, and editing preferences."},
 	{Name: mcpGroupInsights, Label: "Insights", Description: "Post metrics, lifecycle events, jobs, and provider readiness."},
 }
@@ -204,6 +204,25 @@ var mcpOperationGroupMap = map[string]mcpToolGroup{
 	mcpToolPubEvents:   mcpGroupInsights,
 	mcpToolListJobs:    mcpGroupInsights,
 	mcpToolReadiness:   mcpGroupInsights,
+}
+
+// mcpSharedEditorOperations also work in the Image Editor, so the image group lists them.
+var mcpSharedEditorOperations = map[string]bool{
+	"editor_reveal":          true,
+	"project_list":           true,
+	"project_create":         true,
+	"project_open":           true,
+	"export_start":           true,
+	"editor_job_status":      true,
+	"editor_job_cancel":      true,
+	"editor_history_inspect": true,
+	"editor_history":         true,
+}
+
+func (selection mcpToolsSelection) lists(operation mcpOperationDefinition) bool {
+	name, _ := operation.Descriptor["name"].(string)
+	return operation.Core || selection.Groups[operation.Group] ||
+		(selection.Groups[mcpGroupImage] && mcpSharedEditorOperations[name])
 }
 
 func mcpValidToolGroup(group mcpToolGroup) bool {

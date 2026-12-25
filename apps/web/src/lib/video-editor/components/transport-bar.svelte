@@ -35,6 +35,7 @@
 		timelinePreviewScrub
 	} from '#lib/video-editor/preview/timeline-preview-scrub.ts';
 	import { adaptivePreviewQuality } from '#lib/video-editor/preview/adaptive-preview-quality.svelte.ts';
+	import { camerasView } from '#lib/video-editor/multicam/cameras-view.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
@@ -633,6 +634,22 @@
 		>
 			<ProtectedIcon icon="editor-zoom-in" />
 		</Button>
+		{#if timelineStore.items.some((item) => item.multicam)}
+			<Tip label={m.video_editor_multicam_cameras()}>
+				{#snippet trigger(props)}
+					<Button
+						{...props}
+						size="icon-xs"
+						variant={camerasView.open ? 'secondary' : 'ghost'}
+						aria-label={m.video_editor_multicam_cameras()}
+						aria-pressed={camerasView.open}
+						onclick={() => (camerasView.open = !camerasView.open)}
+					>
+						<ProtectedIcon icon="media-video" />
+					</Button>
+				{/snippet}
+			</Tip>
+		{/if}
 		<Button
 			size="icon-xs"
 			variant="ghost"

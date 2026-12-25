@@ -62,12 +62,18 @@ func editorAgentInferredKind(args map[string]any) string {
 		switch strings.ToLower(format) {
 		case "mp4", "mov", "webm", "mkv":
 			return "video"
-		case "png", "jpeg", "webp":
+		case "png", "jpeg", "webp", "gif":
+			return "image"
+		}
+		if slices.Contains(imageEditorPresetKeys(), format) {
 			return "image"
 		}
 	}
-	if args["frame"] != nil {
+	if args["frame"] != nil || args["fps"] != nil || args["storage"] != nil {
 		return "video"
+	}
+	if args["template"] != nil || args["page_ids"] != nil || args["all_pages"] != nil {
+		return "image"
 	}
 	if itemID, _ := args["item_id"].(string); itemID != "" {
 		return "video"

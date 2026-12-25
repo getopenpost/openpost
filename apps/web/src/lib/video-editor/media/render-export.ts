@@ -423,13 +423,16 @@ export class TimelineFrameRenderer {
 		if (!videoTrack) return null;
 		const existing = this.decoders.get(key);
 		if (existing) return existing;
+		const sourceColorSpace = await videoTrack.getColorSpace().catch(() => null);
 		const decoder = new ResilientVideoFrameDecoder(
 			(hardwareAcceleration) => createBoundedVideoSampleSink(videoTrack, { hardwareAcceleration }),
 			{
 				width: this.width,
 				height: this.height,
 				preserveSource: item.demo?.role === 'screen',
-				reverse: item.isReversed
+				reverse: item.isReversed,
+				sourceColorSpace,
+				sourceCodec: videoTrack.codec ?? mediaPool.get(mediaId)?.codec ?? null
 			}
 		);
 		this.decoders.set(key, decoder);

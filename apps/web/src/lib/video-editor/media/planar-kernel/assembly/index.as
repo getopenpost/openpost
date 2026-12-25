@@ -6,6 +6,7 @@
  */
 
 export { applyLook, bakeLattice } from './look';
+export { applyHdrLook10, applyHdrLook8, bakeHdrLattice, bt709I420ToRgba, halvePlane16 } from './hdr';
 
 /** Fraction bits of a row between the horizontal and the vertical filter. */
 const ROW_BITS: i32 = 6;

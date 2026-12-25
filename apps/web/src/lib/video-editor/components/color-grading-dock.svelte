@@ -26,6 +26,7 @@
 	import ColorClipNavigator from './color-clip-navigator.svelte';
 	import ColorCurvesPanel from './color-curves-panel.svelte';
 	import ColorLooks from './color-looks.svelte';
+	import ColorMatchPopover from './color-match-popover.svelte';
 	import ColorPaletteTabs, { type ColorPaletteOption } from './color-palette-tabs.svelte';
 	import ColorWorkspace from './color-workspace.svelte';
 	import EffectsPanel from './effects-panel.svelte';
@@ -217,6 +218,13 @@
 		>
 			{m.video_editor_color_paste_grade()}
 		</button>
+		{#if colorScope === 'clip'}
+			<ColorMatchPopover
+				targetItemIds={editableTargetIds}
+				{onedit}
+				onstatus={(message) => (status = message)}
+			/>
+		{/if}
 		<ColorLooks
 			itemId={colorTarget.itemId}
 			targetItemIds={editableTargetIds}

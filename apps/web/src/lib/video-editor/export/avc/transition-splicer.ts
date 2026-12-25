@@ -1,14 +1,13 @@
 /**
  * Splices linear fade transitions (crossfades and clip fade-in/out to black) directly in WASM,
- * decoding only the touched GOP frames from the source AVC streams, grading in SIMD, blending
- * with exact `fadeScale`/`fadeWeight` math, and encoding 1 IDR + zero-MV P-frames.
+ * decoding only the touched GOP frames from the source AVC streams, applying any monochrome tone
+ * map, blending with exact `fadeScale`/`fadeWeight` math, and encoding 1 IDR + zero-MV P-frames.
  */
 import { EncodedPacketSink, type EncodedPacket, type InputVideoTrack } from 'mediabunny';
-import type { SpliceFade, SpliceFadeParticipant } from '../splice-plan';
+import type { SpliceFade } from '../splice-plan';
 import { SAME_TIME } from '../../media/render-plan';
 import { fadeScale, fadeWeight } from '../../transitions/renderers/basic';
 import { nalType, packetNals, unescapeNal } from './bits.ts';
-import { encodeIdrPicture, PlaneGrader } from './color-transcoder.ts';
 import { deblockPicture } from './deblock.ts';
 import { kernel, setGrowth } from './kernel/kernel.ts';
 import { releaseScratchIfIdle } from './kernel/memory.ts';
@@ -18,6 +17,7 @@ import { unsupportedEdit } from './parameter-sets.ts';
 import {
 	COEFS_PER_MB,
 	createPlanes,
+	I_16X16,
 	P_16X16,
 	PictureSyntax,
 	planesAddress,
@@ -31,6 +31,7 @@ import { parseSliceData } from './slice-parser.ts';
 import { writeSliceData } from './slice-writer.ts';
 import { StreamJoinError, type JoinState, type StreamJoiner } from './stream-joiner.ts';
 import type { PictureParameters, SequenceParameters, SliceHeader } from './stream-types.ts';
+import type { ToneMap } from './tone-map.ts';
 
 const TIME_TOLERANCE = 1e-6;
 const NAL_IDR = 5;
@@ -256,17 +257,11 @@ export async function spliceFadeTransition(
 
 	const stepA = new AvcFrameStepper(joiner, outgoing.input, outgoing.keyStart);
 	const stepB = incoming ? new AvcFrameStepper(joiner, incoming.input, incoming.keyStart) : null;
-	const graderA =
-		outgoing.color || outgoing.tone
-			? new PlaneGrader({ color: outgoing.color, tone: outgoing.tone })
-			: null;
-	const graderB =
-		incoming && (incoming.color || incoming.tone)
-			? new PlaneGrader({ color: incoming.color, tone: incoming.tone })
-			: null;
+	const toneA: ToneMap | null = outgoing.tone ?? null;
+	const toneB: ToneMap | null = incoming?.tone ?? null;
 
-	const gradedA = graderA ? createPlanes(mbWidth, mbHeight) : null;
-	const gradedB = graderB ? createPlanes(mbWidth, mbHeight) : null;
+	const gradedA = toneA ? createPlanes(mbWidth, mbHeight) : null;
+	const gradedB = toneB ? createPlanes(mbWidth, mbHeight) : null;
 	const blended = createPlanes(mbWidth, mbHeight);
 	let prevOut = createPlanes(mbWidth, mbHeight);
 	let curOut = createPlanes(mbWidth, mbHeight);
@@ -285,9 +280,9 @@ export async function spliceFadeTransition(
 		for (let i = 0; i < count; i++) {
 			const srcA = await stepA.frameAt(outgoing.sourceTimes[i]!);
 			let planeA = srcA;
-			if (graderA && gradedA) {
+			if (toneA && gradedA) {
 				if (srcA !== lastSrcA) {
-					graderA.apply(srcA, gradedA);
+					applyTonePlanes(toneA, srcA, gradedA);
 					lastSrcA = srcA;
 				}
 				planeA = gradedA;
@@ -297,9 +292,9 @@ export async function spliceFadeTransition(
 			if (stepB && incoming) {
 				const srcB = await stepB.frameAt(incoming.sourceTimes[i]!);
 				planeB = srcB;
-				if (graderB && gradedB) {
+				if (toneB && gradedB) {
 					if (srcB !== lastSrcB) {
-						graderB.apply(srcB, gradedB);
+						applyTonePlanes(toneB, srcB, gradedB);
 						lastSrcB = srcB;
 					}
 					planeB = gradedB;
@@ -344,21 +339,32 @@ export async function spliceFadeTransition(
 			let encoded: Uint8Array;
 
 			if (i === 0) {
-				encoded = encodeIdrPicture(
-					joiner,
-					outInput,
-					state,
-					blended,
-					outPic,
-					prevOut,
-					sps,
-					pps,
-					{ ...baseHeader, qp: DISSOLVE_QP },
-					null,
+				outPic.reset();
+				outPic.kind.fill(I_16X16);
+				outPic.slice.fill(0);
+				outPic.ref.fill(-1);
+				outPic.mv.fill(0);
+				outPic.sub.fill(0);
+				outPic.intraChromaMode.fill(0);
+				outPic.transform8x8.fill(0);
+				outPic.cbp.fill(0);
+				outPic.nonZero.fill(0);
+				outPic.coefStart.fill(-1);
+				outPic.reserveCoefLevels(mbCount * 64 + 16384);
+				setParameters(pps);
+				setGrowth(outPic);
+				wasm.encodeColorSlice(
+					0,
+					outPic.address,
+					planesAddress(blended),
+					planesAddress(prevOut),
+					0,
+					mbCount,
+					DISSOLVE_QP,
 					0,
 					0,
-					poc,
-					true
+					1,
+					0
 				);
 				const idrHeader: SliceHeader = {
 					...baseHeader,
@@ -371,7 +377,9 @@ export async function spliceFadeTransition(
 					pocLsb: 0,
 					deltaPocBottom: 0,
 					numRefIdx: 0,
+					numRefIdxL1: undefined,
 					refListModifications: [],
+					refListModificationsL1: undefined,
 					predWeightTable: undefined,
 					marking: undefined,
 					longTermReference: false,
@@ -381,6 +389,12 @@ export async function spliceFadeTransition(
 					alphaOffset: 0,
 					betaOffset: 0
 				};
+				const data = writeSliceData(outPic, idrHeader, sps, pps, 0, 0, mbCount);
+				const writer = joiner.startPicture(outInput, state, poc);
+				writer.startSlice(idrHeader).appendBits(data, 0, data.length * 8);
+				writer.endSlice();
+				encoded = writer.finish();
+				outPic.releaseCoefs();
 				deblockPicture(outPic, [idrHeader], pps, [[]], prevOut);
 			} else {
 				// Zero-MV P-frame predicting from `prevOut`.
@@ -461,8 +475,6 @@ export async function spliceFadeTransition(
 	} finally {
 		await stepA.close();
 		if (stepB) await stepB.close();
-		graderA?.release();
-		graderB?.release();
 		if (gradedA) releasePlanes(gradedA);
 		if (gradedB) releasePlanes(gradedB);
 		releasePlanes(blended);
@@ -471,4 +483,13 @@ export async function spliceFadeTransition(
 		outPic.release();
 		releaseScratchIfIdle();
 	}
+}
+
+function applyTonePlanes(tone: ToneMap, src: Planes, dst: Planes): void {
+	const lut = tone.luma;
+	const sY = src.y;
+	const dY = dst.y;
+	for (let i = 0; i < sY.length; i++) dY[i] = lut[sY[i]!]!;
+	dst.u.fill(128);
+	dst.v.fill(128);
 }

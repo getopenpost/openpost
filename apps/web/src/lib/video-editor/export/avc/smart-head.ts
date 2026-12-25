@@ -659,7 +659,7 @@ export function encodeSourceIdr(
 
 /**
  * Turn a mid-GOP range into a synthetic closed GOP starting at a fresh IDR at `cutTime`, in the
- * source's own SPS/PPS so `GopSplicer`, `ToneTranscoder`, or `ColorTranscoder` can process it
+ * source's own SPS/PPS so `GopSplicer` or `ToneTranscoder` can process it
  * identically to a keyframe-aligned group.
  */
 export function rewriteSmartHeadGroup(

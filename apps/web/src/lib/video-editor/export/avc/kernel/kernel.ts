@@ -144,8 +144,6 @@ export type AvcKernel = {
 		coverMask: number,
 		chromaMask: number
 	): number;
-	applyColorLut(src: number, dst: number, lutY: number, lutUV: number): void;
-	applyRgbMatrix(src: number, dst: number, params: number): void;
 	scaleAndBlendPlanes(
 		outA: number,
 		inB: number,

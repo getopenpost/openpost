@@ -367,7 +367,8 @@ it('cuts live with the number keys without a black frame', { timeout: 60_000 }, 
 		)) {
 			if (source.hidden) continue;
 			if (!source.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-			if (source instanceof HTMLVideoElement ? source.readyState < 2 : source.width === 0) continue;
+			// A video that is seeking still shows its last frame, so only the pixels count.
+			if ((source instanceof HTMLVideoElement ? source.videoWidth : source.width) === 0) continue;
 			context.drawImage(source, 0, 0, WIDTH, HEIGHT);
 		}
 		const [r, g, b] = context.getImageData(WIDTH / 2, HEIGHT * 0.2, 1, 1).data;
@@ -390,8 +391,9 @@ it('cuts live with the number keys without a black frame', { timeout: 60_000 }, 
 			.toBe(3);
 		await userEvent.click(program.container.querySelector('[data-program-pasteboard]')!);
 		editorSession.startPlayback({ start: 0, end: 180 });
-		await expect.poll(() => timelineStore.currentFrame, { timeout: 8000 }).toBeGreaterThan(45);
+		await expect.poll(() => timelineStore.currentFrame, { timeout: 8000 }).toBeGreaterThan(15);
 		requestAnimationFrame(sample);
+		await expect.poll(() => timelineStore.currentFrame, { timeout: 8000 }).toBeGreaterThan(45);
 		await userEvent.keyboard('2');
 		await expect.poll(() => timelineStore.currentFrame, { timeout: 8000 }).toBeGreaterThan(75);
 		await userEvent.keyboard('3');

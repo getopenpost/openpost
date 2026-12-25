@@ -101,7 +101,7 @@ function encodeStream({
 		if ((nal[1]! & 0x80) !== 0) accessUnits.push([]);
 		accessUnits.at(-1)!.push(nal);
 	}
-	let pocMsb = 0;
+	let prevPocMsb = 0;
 	let prevPocLsb = 0;
 	const maxPoc = 1 << sps.log2MaxPocLsb;
 	const packets: CodedPacket[] = accessUnits.map((unit, idx) => {
@@ -110,15 +110,19 @@ function encodeStream({
 		let disp = idx;
 		if (header && sps.pocType === 0) {
 			if (header.nalType === 5) {
-				pocMsb = 0;
+				prevPocMsb = 0;
 				prevPocLsb = header.pocLsb;
 				disp = Math.round(header.pocLsb / 2);
 			} else {
 				const diff = header.pocLsb - prevPocLsb;
-				if (diff <= -maxPoc / 2) pocMsb += maxPoc;
-				else if (diff > maxPoc / 2) pocMsb -= maxPoc;
-				disp = Math.round((pocMsb + header.pocLsb) / 2);
-				if (header.nalRefIdc !== 0) prevPocLsb = header.pocLsb;
+				let curPocMsb = prevPocMsb;
+				if (diff <= -maxPoc / 2) curPocMsb = prevPocMsb + maxPoc;
+				else if (diff > maxPoc / 2) curPocMsb = prevPocMsb - maxPoc;
+				disp = Math.round((curPocMsb + header.pocLsb) / 2);
+				if (header.nalRefIdc !== 0) {
+					prevPocMsb = curPocMsb;
+					prevPocLsb = header.pocLsb;
+				}
 			}
 		}
 		return { data: joinNals(unit), timestamp: disp / 30 };
@@ -219,7 +223,7 @@ function decodeWithWasm(description: Uint8Array, packets: readonly Uint8Array[])
 	const ppsById = new Map(parsed.pps.map((p) => [p.id, p]));
 	const tracker = new ReferencePictures<{ planes: Planes; colZero: Uint8Array }>(sps);
 	const byPoc: Array<{ poc: number; planes: Planes }> = [];
-	let pocMsb = 0;
+	let prevPocMsb = 0;
 	let prevPocLsb = 0;
 	const maxPoc = 1 << sps.log2MaxPocLsb;
 	for (const packet of packets) {
@@ -232,6 +236,7 @@ function decodeWithWasm(description: Uint8Array, packets: readonly Uint8Array[])
 		let pps = parsed.pps[0]!;
 		let end = 0;
 		let poc = 0;
+		let curPocMsb = prevPocMsb;
 		for (const nal of packetNals(packet, parsed.lengthSize)) {
 			const rbsp = unescapeNal(nal);
 			pps = ppsById.get(slicePpsId(rbsp))!;
@@ -240,14 +245,16 @@ function decodeWithWasm(description: Uint8Array, packets: readonly Uint8Array[])
 			if (headers.length === 0) {
 				tracker.start(header);
 				if (header.nalType === 5) {
-					pocMsb = 0;
+					curPocMsb = 0;
+					prevPocMsb = 0;
 					prevPocLsb = header.pocLsb;
 					poc = header.pocLsb;
 				} else {
 					const diff = header.pocLsb - prevPocLsb;
-					if (diff <= -maxPoc / 2) pocMsb += maxPoc;
-					else if (diff > maxPoc / 2) pocMsb -= maxPoc;
-					poc = pocMsb + header.pocLsb;
+					if (diff <= -maxPoc / 2) curPocMsb = prevPocMsb + maxPoc;
+					else if (diff > maxPoc / 2) curPocMsb = prevPocMsb - maxPoc;
+					else curPocMsb = prevPocMsb;
+					poc = curPocMsb + header.pocLsb;
 				}
 			}
 			expect(header.firstMb).toBe(end);
@@ -276,7 +283,10 @@ function decodeWithWasm(description: Uint8Array, packets: readonly Uint8Array[])
 		setSliceBipredContext(headers, pps, poc, pocsL0, pocsL1);
 		reconstructPicture(picture, headers, pps, listsL0, out, undefined, listsL1);
 		const colZero = computeColZero(picture);
-		if (headers[0]!.nalRefIdc !== 0) prevPocLsb = headers[0]!.pocLsb;
+		if (headers[0]!.nalRefIdc !== 0) {
+			prevPocMsb = curPocMsb;
+			prevPocLsb = headers[0]!.pocLsb;
+		}
 		tracker.finish(headers[0]!, { planes: out, colZero }, poc);
 		byPoc.push({ poc, planes: out });
 	}

@@ -21,21 +21,44 @@ const id = z.string().min(1);
 const color = z.string().regex(/^#[\da-f]{6}$/iu, 'Use a #rrggbb color.');
 
 const appearance = {
-	style: z.enum(TIMER_STYLES).optional(),
-	format: z.enum(['clock', 'seconds', 'percent']).optional(),
-	direction: z.enum(['down', 'up']).optional(),
-	ringColor: color.optional(),
-	bodyColor: color.optional(),
-	digitColor: color.optional(),
-	size: z.number().finite().min(16).max(8192).optional(),
-	position: z.enum(TIMER_ANCHORS).optional(),
-	margin: z.number().finite().min(0).max(4096).optional(),
-	beeps: z.boolean().optional(),
-	beepFrequency: z.number().min(100).max(8000).optional(),
-	beepSeconds: z.number().min(0.05).max(0.8).optional(),
-	beepVolume: z.number().min(0).max(1).optional(),
-	finishHoldSeconds: z.number().min(0).max(10).optional(),
-	label: z.string().trim().min(1).max(200).optional()
+	style: z.enum(TIMER_STYLES).optional().describe('Timer visual style; default disc'),
+	format: z
+		.enum(['clock', 'seconds', 'percent'])
+		.optional()
+		.describe('Readout format; default seconds'),
+	direction: z.enum(['down', 'up']).optional().describe('Countdown or count up; default down'),
+	ringColor: color.optional().describe('Progress ring #rrggbb color'),
+	bodyColor: color.optional().describe('Timer background #rrggbb color'),
+	digitColor: color.optional().describe('Digits #rrggbb color'),
+	size: z
+		.number()
+		.finite()
+		.min(16)
+		.max(8192)
+		.optional()
+		.describe('Timer box width/height in canvas pixels'),
+	position: z
+		.enum(TIMER_ANCHORS)
+		.optional()
+		.describe('Canvas anchor corner or edge; default bottom-left'),
+	margin: z
+		.number()
+		.finite()
+		.min(0)
+		.max(4096)
+		.optional()
+		.describe('Margin from canvas edge in pixels'),
+	beeps: z.boolean().optional().describe('Play warning beeps in the last 3 seconds; default true'),
+	beepFrequency: z.number().min(100).max(8000).optional().describe('Beep pitch in Hz'),
+	beepSeconds: z.number().min(0.05).max(0.8).optional().describe('Length of each beep in seconds'),
+	beepVolume: z.number().min(0).max(1).optional().describe('Beep volume from 0 to 1'),
+	finishHoldSeconds: z
+		.number()
+		.min(0)
+		.max(10)
+		.optional()
+		.describe('Seconds to hold at zero after finishing'),
+	label: z.string().trim().min(1).max(200).optional().describe('Clip label on the timeline')
 };
 type Appearance = z.infer<z.ZodObject<typeof appearance>>;
 
@@ -60,15 +83,26 @@ const addTimerCommand = defineEditorCommand({
 	id: 'timer.add',
 	label: m.video_editor_timer,
 	description:
-		'Adds a timer clip above the picture from frame `from` for exactly one of `durationInFrames` or `durationSeconds` (the whole clip, including `finishHoldSeconds`), by default a disc countdown in seconds at the bottom left that beeps in its last three seconds; `size` and `margin` are canvas pixels.',
+		'Add a countdown or stopwatch timer overlay starting at sequence frame from for durationInFrames or durationSeconds (pass exactly one, including finishHoldSeconds). Defaults to a bottom-left disc countdown in seconds with 3-second beeps. Returns id; later clips do not move.',
+	keywords: ['countdown', 'clock', 'stopwatch', 'workout', 'interval', 'overlay'],
 	scope: 'timeline',
 	args: z
 		.strictObject({
-			from: z.number().int().nonnegative(),
-			durationInFrames: z.number().int().positive().optional(),
-			durationSeconds: z.number().positive().max(36_000).optional(),
+			from: z.number().int().nonnegative().describe('Start position in sequence frames'),
+			durationInFrames: z
+				.number()
+				.int()
+				.positive()
+				.optional()
+				.describe('Total clip length in sequence frames'),
+			durationSeconds: z
+				.number()
+				.positive()
+				.max(36_000)
+				.optional()
+				.describe('Total clip length in seconds'),
 			...appearance,
-			trackId: id.optional()
+			trackId: id.optional().describe('Target video track id; omit to place on a free track above')
 		})
 		.refine(
 			(args) => (args.durationInFrames === undefined) !== (args.durationSeconds === undefined),
@@ -108,7 +142,8 @@ const setTimerCommand = defineEditorCommand({
 	id: 'timer.set',
 	label: m.video_editor_timer,
 	description:
-		'Changes the named fields of the timer `itemId` and keeps the rest; `size` alone resizes around the timer centre, and `position` (with an optional `margin`) moves it to an edge or corner of the canvas.',
+		'Update named style, label, beep, size or position fields on an existing timer clip (itemId), leaving omitted fields unchanged. size and margin are canvas pixels (pass position with margin). Returns id without moving other clips.',
+	keywords: ['countdown', 'clock', 'stopwatch', 'workout', 'update', 'style'],
 	scope: 'timeline',
 	args: z
 		.strictObject({ itemId: id, ...appearance })

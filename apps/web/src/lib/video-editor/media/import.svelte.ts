@@ -220,6 +220,7 @@ export async function importFile(
 				fps: probe.fps,
 				frameRateMetrics: probe.frameRateMetrics,
 				codec: probe.videoCodec ?? '',
+				color: probe.color,
 				videoCodecSupported: probe.videoCodecSupported,
 				bitrate: Math.round((file.size * 8) / Math.max(probe.durationSeconds, 1)),
 				audioCodec: probe.audioCodec,

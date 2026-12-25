@@ -1,5 +1,6 @@
 import { startProfileSpan } from '#lib/performance/profiling.ts';
 import type { VideoSample, VideoSampleSink, VideoSinkDecoderOptions } from 'mediabunny';
+import { isHdrColorSpace, toneMapHdrVideoFrameToSdr, type HdrColorSpaceInit } from './hdr-tone-map';
 import { SAME_TIME } from './render-plan';
 
 type HardwareAcceleration = NonNullable<VideoSinkDecoderOptions['hardwareAcceleration']>;
@@ -37,6 +38,10 @@ interface DecoderOptions {
 	height: number;
 	preserveSource?: boolean;
 	reverse?: boolean;
+	/** Probed track colorSpace, used when decoded frames omit HDR transfer tags. */
+	sourceColorSpace?: HdrColorSpaceInit | null;
+	/** Probed codec string (for Dolby Vision detection). */
+	sourceCodec?: string | null;
 }
 
 function isWebCodecsDecodingError(error: unknown): boolean {
@@ -147,15 +152,51 @@ export class ResilientVideoFrameDecoder {
 			await this.advance(timestamp, upcoming);
 		if (!this.current) return null;
 		if (asDecoded) {
-			this.decoded ??= {
-				...this.drawnSize(this.current),
-				source: this.current.toVideoFrame(),
-				turns: this.current.rotation / 90
-			};
+			if (!this.decoded) {
+				const raw = this.current.toVideoFrame();
+				if (this.isHdrFrame(raw)) {
+					try {
+						const mapped = await toneMapHdrVideoFrameToSdr(raw, {
+							colorSpace: this.effectiveColorSpace(raw)
+						});
+						this.decoded = {
+							...this.drawnSize(this.current),
+							source: mapped,
+							turns: this.current.rotation / 90
+						};
+					} finally {
+						raw.close();
+					}
+				} else {
+					this.decoded = {
+						...this.drawnSize(this.current),
+						source: raw,
+						turns: this.current.rotation / 90
+					};
+				}
+			}
 			return this.decoded;
 		}
 		this.rendered ??= await this.renderSample(this.current);
 		return this.rendered;
+	}
+
+	private effectiveColorSpace(frame: VideoFrame): HdrColorSpaceInit {
+		const frameSpace: HdrColorSpaceInit = frame.colorSpace;
+		const track = this.options.sourceColorSpace;
+		return {
+			primaries: frameSpace.primaries ?? track?.primaries ?? undefined,
+			transfer: frameSpace.transfer ?? track?.transfer ?? undefined,
+			matrix: frameSpace.matrix ?? track?.matrix ?? undefined,
+			fullRange: frameSpace.fullRange ?? track?.fullRange ?? undefined
+		};
+	}
+
+	private isHdrFrame(frame: VideoFrame): boolean {
+		return (
+			isHdrColorSpace(frame.colorSpace, this.options.sourceCodec) ||
+			isHdrColorSpace(this.options.sourceColorSpace, this.options.sourceCodec)
+		);
 	}
 
 	private async advance(timestamp: number, upcoming: UpcomingTimes): Promise<void> {
@@ -253,6 +294,23 @@ export class ResilientVideoFrameDecoder {
 	private async renderSample(sample: VideoSample): Promise<RenderedVideoFrame> {
 		const size = this.drawnSize(sample);
 		const { width, height } = size;
+		const raw = sample.toVideoFrame();
+		if (this.isHdrFrame(raw)) {
+			try {
+				return {
+					...size,
+					source: await toneMapHdrVideoFrameToSdr(raw, {
+						colorSpace: this.effectiveColorSpace(raw),
+						targetWidth: width,
+						targetHeight: height,
+						rotation: sample.rotation
+					})
+				};
+			} finally {
+				raw.close();
+			}
+		}
+		raw.close();
 		return {
 			...size,
 			source:

@@ -9,6 +9,7 @@
 	} from '#lib/video-editor/media/library-view.ts';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
 
+	import { formatHdrColorSummary } from '#lib/video-editor/media/hdr-tone-map.ts';
 	import { mediaStreams } from '#lib/video-editor/media/stream-catalog.ts';
 	import { streamLabel } from '#lib/video-editor/media/stream-label.ts';
 
@@ -41,6 +42,14 @@
 			label: m.video_editor_media_info_video_codec(),
 			value: media.codec || m.common_none()
 		},
+		...(formatHdrColorSummary(media.color)
+			? [
+					{
+						label: m.image_editor_color(),
+						value: formatHdrColorSummary(media.color)!
+					}
+				]
+			: []),
 		{
 			label: m.video_editor_media_info_audio_codec(),
 			value:

@@ -31,8 +31,6 @@ export const WARM_UP_FRAMES_AFTER_CUT = 0;
 const MIN_SEGMENT_SECONDS = 3;
 /** Target minimum frame count so high-fps exports (60 fps) do not double work per segment. */
 const MIN_SEGMENT_FRAMES = 90;
-/** Floor for short multi-worker exports so all workers stay busy instead of sitting idle. */
-const MIN_SHORT_SEGMENT_SECONDS = 1.5;
 const DEFAULT_MAX_SEGMENT_SECONDS = 10;
 const MAX_CONTIGUOUS_RUN_SECONDS = 30;
 /** Cap encoded segment payload so waiting segments stay bounded in memory even on long videos. */
@@ -431,12 +429,10 @@ export function planEncodedPieces(
 	);
 	const totalEncodedSeconds = encodedFrames / fps;
 
-	const frameMinSeconds = Math.min(MIN_SEGMENT_SECONDS, MIN_SEGMENT_FRAMES / fps);
+	// Short videos are not cut into smaller pieces to use every worker: decoding already spreads
+	// over the cores, and every extra piece decodes and warms up pictures it throws away.
+	const minSegmentSeconds = Math.min(MIN_SEGMENT_SECONDS, MIN_SEGMENT_FRAMES / fps);
 	const share = totalEncodedSeconds / workers;
-	const minSegmentSeconds =
-		workers > 1 && share < frameMinSeconds
-			? Math.max(MIN_SHORT_SEGMENT_SECONDS, share)
-			: frameMinSeconds;
 
 	let baseTargetSeconds: number;
 	if (workers === 1) {

@@ -37,8 +37,6 @@ const HEVC_NAL_RASL_R = 9;
 
 export interface BoundedVideoSinkOptions {
 	hardwareAcceleration?: HardwareAcceleration;
-	/** Hint the decoder to minimize internal buffering and per-decoder thread oversubscription. */
-	optimizeForLatency?: boolean;
 }
 
 interface DirectDecodeSupport {
@@ -181,7 +179,6 @@ export function createBoundedVideoSampleSink(
 	options: BoundedVideoSinkOptions = {}
 ): SampleSink {
 	const hardwareAcceleration = options.hardwareAcceleration ?? 'no-preference';
-	const optimizeForLatency = options.optimizeForLatency === true;
 	let fallback: VideoSampleSink | null = null;
 	let packetSink: EncodedPacketSink | null = null;
 	let supportPromise: Promise<DirectDecodeSupport | null> | null = null;
@@ -213,26 +210,13 @@ export function createBoundedVideoSampleSink(
 				codec === 'avc' && isChromiumBrowser() && isInterlacedAvc(desc)
 					? 'prefer-software'
 					: hardwareAcceleration;
-			const preferred: VideoDecoderConfig = {
-				...baseConfig,
-				hardwareAcceleration: effectiveHw
-			};
-			if (optimizeForLatency) preferred.optimizeForLatency = true;
-			let config: VideoDecoderConfig | null = null;
-			try {
-				if ((await VideoDecoder.isConfigSupported(preferred)).supported) config = preferred;
-			} catch {
-				// Fall through to check without optimizeForLatency.
-			}
-			if (!config && optimizeForLatency) {
-				const plain: VideoDecoderConfig = { ...baseConfig, hardwareAcceleration: effectiveHw };
-				try {
-					if ((await VideoDecoder.isConfigSupported(plain)).supported) config = plain;
-				} catch {
-					// Unsupported by direct WebCodecs; delegate to Mediabunny.
-				}
-			}
-			if (!config) return null;
+			// Never ask for `optimizeForLatency`: Chromium then decodes every worker's H.264 on one
+			// shared thread, which made 4K exports three times slower.
+			const config: VideoDecoderConfig = { ...baseConfig, hardwareAcceleration: effectiveHw };
+			const { supported } = await VideoDecoder.isConfigSupported(config).catch(() => ({
+				supported: false
+			}));
+			if (!supported) return null;
 			const timeResolution = await track.getTimeResolution();
 			return {
 				codec,

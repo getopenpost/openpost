@@ -493,6 +493,11 @@ export class EditorShell {
 		editorSession.scheduleAutosave();
 	};
 
+	onTextInserted = (itemId: string): void => {
+		this.selectInserted(itemId);
+		inspectorView.typeOver = itemId;
+	};
+
 	onGeneratedAudioInserted = (itemId: string): void => {
 		editorSelection.selectItems(
 			timelineStore.linkedSelectionEnabled

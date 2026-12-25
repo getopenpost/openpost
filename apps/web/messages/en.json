@@ -3587,6 +3587,8 @@
 	"video_editor_multicam_not_here": "Not recording",
 	"video_editor_multicam_sound_of": "Sound: {name}",
 	"video_editor_multicam_listening": "Comparing sound",
+	"video_editor_multicam_match_to": "Match others to {name}",
+	"video_editor_multicam_matched": "The other cameras now match {name}.",
 	"video_editor_multicam_by_speaker": "Follow the speaker",
 	"video_editor_multicam_by_interval": "Every 6 seconds",
 	"video_editor_multicam_by_beats": "On the beat",

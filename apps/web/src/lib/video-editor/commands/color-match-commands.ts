@@ -194,7 +194,7 @@ export const matchCameraGroupCommand = defineEditorCommand({
 			ok: true as const,
 			changed: true,
 			undoable: true,
-			notice: m.video_editor_color_match_applied(),
+			notice: m.video_editor_multicam_matched({ name: result.referenceName }),
 			referenceItemId: result.referenceItemId,
 			strength: result.strength,
 			itemIds: result.itemIds,

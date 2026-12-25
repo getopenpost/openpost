@@ -187,7 +187,7 @@ describe('projectCanBypassCanvas', () => {
 							{
 								id: 'h1',
 								label: 'Face',
-								style: 'blur',
+								mode: 'blur',
 								strength: 0.5,
 								shape: 'rectangle',
 								enabled: true,
@@ -198,6 +198,11 @@ describe('projectCanBypassCanvas', () => {
 				]),
 				opts
 			)
+		).toBe(false);
+
+		// Mask video clip
+		expect(
+			projectCanBypassCanvas(makeProject([plainVideo({ isMask: true, maskType: 'alpha' })]), opts)
 		).toBe(false);
 	});
 

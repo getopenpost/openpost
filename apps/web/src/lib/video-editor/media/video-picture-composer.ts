@@ -252,7 +252,7 @@ export function projectCanBypassCanvas(
 		if (item.type !== 'video') return false;
 		if (item.isReversed || item.demo || item.callout) return false;
 		if (hasMotionProcessing(item)) return false;
-		if (item.masks?.some((mask) => mask.enabled !== false)) return false;
+		if (item.isMask || item.maskType !== undefined) return false;
 		if ((item.fadeIn ?? 0) > 0 || (item.fadeOut ?? 0) > 0) return false;
 		if (item.keyframes && Object.keys(item.keyframes).length > 0) return false;
 		if (!isPlainItem(item) || hasCropInsets(item.crop)) return false;

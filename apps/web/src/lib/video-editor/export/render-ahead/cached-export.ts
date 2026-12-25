@@ -846,20 +846,22 @@ export async function inspectRenderAheadReadiness(
 
 	// Reuse any already-cached hardware probe (without starting one) so readiness fingerprints
 	// match pass.ts and createCachedSegmentEncoder on GPU, memory-effect, and fallback paths.
+	const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
+	// SAFETY: Chromium reports deviceMemory; elsewhere it is absent and only cores count.
+	const { deviceMemory } = (globalThis.navigator ?? {}) as Navigator & {
+		deviceMemory?: number;
+	};
 	const cachedCaps = await getCachedHardwareCapabilities({
 		codec: effectiveCodec,
 		width: input.width,
 		height: input.height,
 		bitrate,
-		fps
+		fps,
+		cores,
+		memoryGb: deviceMemory
 	})?.catch(() => null);
 	let encoderDescription: Uint8Array | null | undefined;
 	if (cachedCaps) {
-		const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
-		// SAFETY: Chromium reports deviceMemory; elsewhere it is absent and only cores count.
-		const { deviceMemory } = (globalThis.navigator ?? {}) as Navigator & {
-			deviceMemory?: number;
-		};
 		const videoMedia = input.media.filter((entry) => entry.mimeType.startsWith('video/'));
 		const sourcePixels = Math.max(0, ...videoMedia.map((entry) => entry.width * entry.height));
 		const hasSplices = splices?.pieces.some((piece) => piece.splice !== undefined) ?? false;

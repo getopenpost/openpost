@@ -308,13 +308,13 @@ interface SessionProbeResult {
 	description: Uint8Array | null;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+function withTimeout<T, F>(promise: Promise<T>, ms: number, fallback: F): Promise<T | F> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	return Promise.race([
 		promise.finally(() => {
 			if (timer !== undefined) clearTimeout(timer);
 		}),
-		new Promise<T>((resolve) => {
+		new Promise<F>((resolve) => {
 			timer = setTimeout(() => resolve(fallback), ms);
 		})
 	]);

@@ -14,6 +14,8 @@ import { clearAgentAnalysisCache } from '../../editor-agent/analysis-jobs';
 import { clearSoundFeatures } from '../audio/sync/feature-cache';
 import { clearWaveformCache } from '../media/waveform-client';
 import { clearPreviewDecoderPrewarm } from '../preview/decoder-prewarm-client';
+import { clearRenderAheadProject } from '../export/render-ahead/piece-store';
+import { editorSession } from '../editor.svelte';
 import { writeBlob } from '@openpost/editor-shared/workspace';
 import { mediaThumbnailPath } from '@openpost/editor-shared/workspace';
 import { requireWorkspaceRoot } from '@openpost/editor-shared/workspace';
@@ -36,6 +38,7 @@ export interface StorageMaintenanceDependencies {
 	clearFilmstrip(mediaId: string): Promise<void>;
 	clearAnimatedImages(mediaId: string): Promise<void>;
 	clearAgentAnalysis?: (mediaId: string) => Promise<void>;
+	clearRenderAhead?: () => Promise<void>;
 	makeThumbnail(media: MediaMetadata): Promise<Blob>;
 	writeThumbnail(mediaId: string, thumbnail: Blob): Promise<void>;
 	notifyThumbnailsChanged(): void;
@@ -107,6 +110,10 @@ const browserDependencies: StorageMaintenanceDependencies = {
 	clearFilmstrip: (mediaId) => filmstripCache.clearMedia(mediaId),
 	clearAnimatedImages: (mediaId) => animatedImageCache.clearMedia(mediaId),
 	clearAgentAnalysis: clearAgentAnalysisCache,
+	clearRenderAhead: async () => {
+		const id = editorSession.project?.id;
+		if (id) await clearRenderAheadProject(editorSession.storageWorkspaceId, id);
+	},
 	makeThumbnail,
 	writeThumbnail: (mediaId, thumbnail) =>
 		writeBlob(requireWorkspaceRoot(), mediaThumbnailPath(mediaId), thumbnail),
@@ -130,6 +137,7 @@ export function createStorageMaintenance(dependencies: StorageMaintenanceDepende
 			onProgress?: (progress: MaintenanceProgress) => void
 		): Promise<MaintenanceBatchResult> {
 			dependencies.clearPreviewFrames();
+			await dependencies.clearRenderAhead?.().catch(() => undefined);
 			return runBatch(
 				media,
 				async (item) => {

@@ -177,7 +177,7 @@ describe('editor keyboard dispatcher', () => {
 		expect([removeTransition.calls(), deleteClips.calls()]).toEqual([1, 1]);
 	});
 
-	it.each(['Delete', 'Backspace'])('%s removes the selected zoom, then its clip', (key) => {
+	it.each(['Delete', 'Backspace'])('%s takes a zoom or hidden area before its clip', (key) => {
 		sequenceStore.load(
 			{
 				tracks: createDefaultTracks(),
@@ -192,6 +192,13 @@ describe('editor keyboard dispatcher', () => {
 						sourceEnd: 120,
 						sourceFps: 30,
 						label: 'Screen',
+						hideAreas: [
+							{
+								id: 'mail',
+								mode: 'blur',
+								box: { x: 0.1, y: 0.1, width: 0.2, height: 0.1 }
+							}
+						],
 						demo: {
 							role: 'screen',
 							focus: [
@@ -211,9 +218,13 @@ describe('editor keyboard dispatcher', () => {
 		const commands = registry();
 		cleanups.push(commands.register(timelineCommands));
 		editorSelection.selectItem('v');
-		editorSelection.focusId = 'z';
+		editorSelection.partId = 'z';
 		press(document.body, key);
 		expect(timelineStore.itemById.get('v')?.demo).toMatchObject({ focus: [] });
+		expect(timelineStore.itemById.get('v')?.hideAreas).toHaveLength(1);
+		editorSelection.partId = 'mail';
+		press(document.body, key);
+		expect(timelineStore.itemById.get('v')?.hideAreas ?? []).toEqual([]);
 		press(document.body, key);
 		expect(timelineStore.items).toHaveLength(0);
 	});

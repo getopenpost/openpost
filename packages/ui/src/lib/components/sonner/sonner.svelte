@@ -44,6 +44,9 @@
     place = "";
     letGo(event.currentTarget, false);
   }
+
+  /** Runs before Sonner's own handler. Svelte supports it, but its types leave it out. */
+  const enterFirst = { onmouseentercapture: hold };
 </script>
 
 <SonnerToaster
@@ -55,7 +58,7 @@
     top: "calc(env(safe-area-inset-top, 0px) + 4rem)",
     bottom: "calc(var(--toast-bottom-clearance, 0px) + 16px)",
   }}
-  onmouseentercapture={hold}
+  {...enterFirst}
   onmousemovecapture={hold}
   onpointerdown={hold}
   onmouseleave={leave}

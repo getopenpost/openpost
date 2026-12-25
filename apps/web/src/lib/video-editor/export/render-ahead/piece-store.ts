@@ -174,7 +174,9 @@ const defaultAdapter: PieceStoreStorageAdapter = {
 			const storage = globalThis.navigator?.storage;
 			if (!storage?.getDirectory) return null;
 			const root = await storage.getDirectory();
-			return await root.getDirectoryHandle(RENDER_AHEAD_OPFS_ROOT, { create: true });
+			return await root.getDirectoryHandle(RENDER_AHEAD_OPFS_ROOT, {
+				create: true
+			});
 		} catch {
 			return null;
 		}
@@ -480,7 +482,11 @@ export function encodeAudioPartsBinary(
 			};
 		})
 	}));
-	const header: StoredAudioHeader = { rendererVersion, appVersion, parts: headerParts };
+	const header: StoredAudioHeader = {
+		rendererVersion,
+		appVersion,
+		parts: headerParts
+	};
 	const headerBytes = textEncoder.encode(JSON.stringify(header));
 	const totalBytes = HEADER_PREFIX_BYTES + headerBytes.byteLength + payloadBytes;
 	const buffer = new ArrayBuffer(totalBytes);
@@ -579,33 +585,67 @@ export function decodeAudioPartsBinary(
 
 function isDirectoryHandle(value: unknown): value is PieceStoreDirectoryHandle {
 	return (
-		Boolean(value) &&
+		value !== null &&
 		typeof value === 'object' &&
-		typeof (value as PieceStoreDirectoryHandle).getDirectoryHandle === 'function' &&
-		typeof (value as PieceStoreDirectoryHandle).getFileHandle === 'function'
+		'getDirectoryHandle' in value &&
+		typeof value.getDirectoryHandle === 'function' &&
+		'getFileHandle' in value &&
+		typeof value.getFileHandle === 'function'
 	);
 }
 
 function isFileHandle(value: unknown): value is PieceStoreFileHandle {
 	return (
-		Boolean(value) &&
+		value !== null &&
 		typeof value === 'object' &&
-		typeof (value as PieceStoreFileHandle).getFile === 'function'
+		'getFile' in value &&
+		typeof value.getFile === 'function'
 	);
 }
 
 interface InFlightWrite {
-	bytes: Uint8Array<ArrayBuffer>;
+	getBytes: () => Uint8Array<ArrayBuffer>;
+	approxBytes: number;
 	kind: 'video' | 'audio';
 	encoderConfigKey?: string;
 }
+
+interface DeferredWrite {
+	scope: string;
+	projectId: string;
+	fileName: string;
+	cacheKey: string;
+	entry: InFlightWrite;
+	kind: 'video' | 'audio';
+	encoderConfigKey?: string;
+	runId?: string;
+	resolve: (written: boolean) => void;
+}
+
+interface PendingTouch {
+	scope: string;
+	projectId: string;
+	fileName: string;
+	bytes: number;
+	kind: 'video' | 'audio';
+	encoderConfigKey?: string;
+	at: number;
+}
+
+const DEFERRED_EXPORT_FLUSH_DELAY_MS = 80;
+const TOUCH_FLUSH_DELAY_MS = 250;
 
 export class RenderAheadPieceStore {
 	private manifest: StoreManifest | null = null;
 	private initPromise: Promise<StoreManifest> | null = null;
 	private writeChain: Promise<void> = Promise.resolve();
 	private pendingWriteBytes = 0;
+	private exportBatchDepth = 0;
 	private readonly inFlightWrites = new Map<string, InFlightWrite>();
+	private readonly deferredWrites: DeferredWrite[] = [];
+	private deferredFlushTimer: ReturnType<typeof setTimeout> | null = null;
+	private readonly pendingTouches = new Map<string, PendingTouch>();
+	private touchFlushTimer: ReturnType<typeof setTimeout> | null = null;
 	private readonly runFiles = new Map<string, Set<string>>();
 	private readonly exhaustedRuns = new Set<string>();
 	private readonly appVersion: string;
@@ -626,7 +666,11 @@ export class RenderAheadPieceStore {
 	}
 
 	private emptyManifest(): StoreManifest {
-		return { version: FORMAT_VERSION, appVersion: this.appVersion, projects: {} };
+		return {
+			version: FORMAT_VERSION,
+			appVersion: this.appVersion,
+			projects: {}
+		};
 	}
 
 	private withStoreLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -671,9 +715,11 @@ export class RenderAheadPieceStore {
 		return this.initPromise;
 	}
 
-	private async readManifestFromDisk(
-		root: PieceStoreDirectoryHandle
-	): Promise<{ manifest: StoreManifest; versionMatched: boolean; existed: boolean }> {
+	private async readManifestFromDisk(root: PieceStoreDirectoryHandle): Promise<{
+		manifest: StoreManifest;
+		versionMatched: boolean;
+		existed: boolean;
+	}> {
 		try {
 			const handle = await root.getFileHandle(MANIFEST_FILE);
 			const file = await handle.getFile();
@@ -688,9 +734,17 @@ export class RenderAheadPieceStore {
 			) {
 				return { manifest: parsed, versionMatched: true, existed: true };
 			}
-			return { manifest: this.emptyManifest(), versionMatched: false, existed: true };
+			return {
+				manifest: this.emptyManifest(),
+				versionMatched: false,
+				existed: true
+			};
 		} catch {
-			return { manifest: this.emptyManifest(), versionMatched: false, existed: false };
+			return {
+				manifest: this.emptyManifest(),
+				versionMatched: false,
+				existed: false
+			};
 		}
 	}
 
@@ -870,7 +924,9 @@ export class RenderAheadPieceStore {
 		const root = existingRoot !== undefined ? existingRoot : await this.adapter.getRoot();
 		if (!root) return null;
 		try {
-			const scopeDir = await root.getDirectoryHandle(safeName(scope), { create });
+			const scopeDir = await root.getDirectoryHandle(safeName(scope), {
+				create
+			});
 			return await scopeDir.getDirectoryHandle(safeName(projectId), { create });
 		} catch {
 			return null;
@@ -982,7 +1038,7 @@ export class RenderAheadPieceStore {
 		const inFlight = this.inFlightWrites.get(this.inFlightKey(scope, projectId, fileName));
 		if (inFlight && inFlight.kind === 'video') {
 			const decoded = decodeVideoSegmentBinary(
-				inFlight.bytes,
+				inFlight.getBytes(),
 				targetIndex,
 				targetFirstFrame,
 				fps,
@@ -1054,6 +1110,35 @@ export class RenderAheadPieceStore {
 		if (this.pendingWriteBytes + approxBytes > this.maxPendingWriteBytes) {
 			return Promise.resolve(false);
 		}
+		const fileName = videoFileName(input.hash);
+		const encoderKey = input.encoderConfigKey ?? decoderConfigKey(input.segment.decoderConfig);
+		if (this.exportBatchDepth > 0) {
+			let cached: Uint8Array<ArrayBuffer> | null = null;
+			const getBytes = (): Uint8Array<ArrayBuffer> => {
+				cached ??= encodeVideoSegmentBinary({
+					segment: input.segment,
+					firstFrame: input.firstFrame,
+					frameCount: input.frameCount,
+					fps: input.fps,
+					raw: input.raw,
+					kind: input.kind,
+					joinedIndex: input.joinedIndex,
+					encoderConfigKey: input.encoderConfigKey,
+					appVersion: this.appVersion
+				});
+				return cached;
+			};
+			return this.queueDeferredWrite(
+				input.scope,
+				input.projectId,
+				fileName,
+				approxBytes,
+				getBytes,
+				'video',
+				encoderKey,
+				input.runId
+			);
+		}
 		const bytes = encodeVideoSegmentBinary({
 			segment: input.segment,
 			firstFrame: input.firstFrame,
@@ -1065,8 +1150,6 @@ export class RenderAheadPieceStore {
 			encoderConfigKey: input.encoderConfigKey,
 			appVersion: this.appVersion
 		});
-		const fileName = videoFileName(input.hash);
-		const encoderKey = input.encoderConfigKey ?? decoderConfigKey(input.segment.decoderConfig);
 		return this.writeBytes(
 			input.scope,
 			input.projectId,
@@ -1087,7 +1170,11 @@ export class RenderAheadPieceStore {
 		const fileName = audioFileName(hash);
 		const inFlight = this.inFlightWrites.get(this.inFlightKey(scope, projectId, fileName));
 		if (inFlight && inFlight.kind === 'audio') {
-			const decoded = decodeAudioPartsBinary(inFlight.bytes, RENDER_AHEAD_VERSION, this.appVersion);
+			const decoded = decodeAudioPartsBinary(
+				inFlight.getBytes(),
+				RENDER_AHEAD_VERSION,
+				this.appVersion
+			);
 			if (decoded) return decoded;
 		}
 		await this.loadManifest();
@@ -1128,8 +1215,209 @@ export class RenderAheadPieceStore {
 		if (this.pendingWriteBytes + approxBytes > this.maxPendingWriteBytes) {
 			return Promise.resolve(false);
 		}
+		const fileName = audioFileName(hash);
+		if (this.exportBatchDepth > 0) {
+			let cached: Uint8Array<ArrayBuffer> | null = null;
+			const getBytes = (): Uint8Array<ArrayBuffer> => {
+				cached ??= encodeAudioPartsBinary(parts, RENDER_AHEAD_VERSION, this.appVersion);
+				return cached;
+			};
+			return this.queueDeferredWrite(
+				scope,
+				projectId,
+				fileName,
+				approxBytes,
+				getBytes,
+				'audio',
+				undefined,
+				runId
+			);
+		}
 		const bytes = encodeAudioPartsBinary(parts, RENDER_AHEAD_VERSION, this.appVersion);
-		return this.writeBytes(scope, projectId, audioFileName(hash), bytes, 'audio', undefined, runId);
+		return this.writeBytes(scope, projectId, fileName, bytes, 'audio', undefined, runId);
+	}
+
+	/**
+	 * Defer OPFS disk flushes while an active export is writing its output file so cold exports
+	 * never contend with slow-disk fsyncs. Queued pieces remain immediately readable in RAM
+	 * (within the 64 MiB pending cap) and flush in one batched manifest update once export ends.
+	 */
+	beginExportWriteBatch(): void {
+		this.exportBatchDepth += 1;
+		if (this.deferredFlushTimer !== null) {
+			clearTimeout(this.deferredFlushTimer);
+			this.deferredFlushTimer = null;
+		}
+	}
+
+	/** End an active export write batch and schedule a single background OPFS flush. */
+	endExportWriteBatch(delayMs = DEFERRED_EXPORT_FLUSH_DELAY_MS): void {
+		this.exportBatchDepth = Math.max(0, this.exportBatchDepth - 1);
+		if (this.exportBatchDepth === 0 && this.deferredWrites.length > 0) {
+			this.scheduleDeferredFlush(delayMs);
+		}
+	}
+
+	private queueDeferredWrite(
+		scope: string,
+		projectId: string,
+		fileName: string,
+		approxBytes: number,
+		getBytes: () => Uint8Array<ArrayBuffer>,
+		kind: 'video' | 'audio',
+		encoderConfigKey?: string,
+		runId?: string
+	): Promise<boolean> {
+		if (runId && this.exhaustedRuns.has(runId)) return Promise.resolve(false);
+		if (this.pendingWriteBytes + approxBytes > this.maxPendingWriteBytes) {
+			return Promise.resolve(false);
+		}
+		const cacheKey = this.inFlightKey(scope, projectId, fileName);
+		const entry: InFlightWrite = {
+			getBytes,
+			approxBytes,
+			kind,
+			encoderConfigKey
+		};
+		this.pendingWriteBytes += approxBytes;
+		this.inFlightWrites.set(cacheKey, entry);
+		return new Promise<boolean>((resolve) => {
+			this.deferredWrites.push({
+				scope,
+				projectId,
+				fileName,
+				cacheKey,
+				entry,
+				kind,
+				encoderConfigKey,
+				runId,
+				resolve
+			});
+		});
+	}
+
+	private scheduleDeferredFlush(delayMs: number): void {
+		if (this.deferredFlushTimer !== null) clearTimeout(this.deferredFlushTimer);
+		this.deferredFlushTimer = setTimeout(() => {
+			this.deferredFlushTimer = null;
+			this.enqueueDeferredFlush();
+		}, delayMs);
+	}
+
+	private enqueueDeferredFlush(): void {
+		if (this.deferredWrites.length === 0) return;
+		const batch = this.deferredWrites.splice(0);
+		this.writeChain = this.writeChain
+			.catch(() => undefined)
+			.then(async () => {
+				try {
+					await this.withStoreLock(async () => {
+						const root = await this.adapter.getRoot();
+						if (!root) {
+							for (const item of batch) item.resolve(false);
+							return;
+						}
+						const manifest = await this.freshManifestLocked(root);
+						let dirty = false;
+						for (const item of batch) {
+							let written = false;
+							try {
+								if (item.runId && this.exhaustedRuns.has(item.runId)) {
+									continue;
+								}
+								const bytes = item.entry.getBytes();
+								const budget = await this.budgetBytesForManifest(manifest);
+								if (bytes.byteLength > budget || budget <= 0) {
+									if (item.runId) this.exhaustedRuns.add(item.runId);
+									continue;
+								}
+								const projKey = projectManifestKey(item.scope, item.projectId);
+								const protectedFiles = item.runId ? this.runFiles.get(item.runId) : undefined;
+								const { fits, evicted } = await this.enforceBudgetLocked(
+									root,
+									manifest,
+									projKey,
+									item.fileName,
+									bytes.byteLength,
+									budget,
+									protectedFiles
+								);
+								if (evicted) dirty = true;
+								if (!fits) {
+									if (item.runId) this.exhaustedRuns.add(item.runId);
+									continue;
+								}
+								const dir = await this.projectDir(item.scope, item.projectId, true, root);
+								if (!dir) continue;
+								try {
+									const handle = await dir.getFileHandle(item.fileName, {
+										create: true
+									});
+									const writable = await handle.createWritable();
+									await writable.write(bytes);
+									await writable.close();
+								} catch {
+									continue;
+								}
+								const now = this.adapter.now();
+								const project = (manifest.projects[projKey] ??= {
+									scope: item.scope,
+									projectId: item.projectId,
+									lastUsedAt: now,
+									bytes: 0,
+									entries: {}
+								});
+								const prev = project.entries[item.fileName];
+								if (prev) project.bytes = Math.max(0, project.bytes - prev.bytes);
+								project.entries[item.fileName] = {
+									bytes: bytes.byteLength,
+									lastUsedAt: now,
+									kind: item.kind,
+									encoderConfigKey: item.encoderConfigKey,
+									rendererVersion: RENDER_AHEAD_VERSION,
+									appVersion: this.appVersion
+								};
+								project.bytes += bytes.byteLength;
+								project.lastUsedAt = now;
+								if (item.runId) this.trackRunFile(item.runId, item.fileName);
+								dirty = true;
+								written = true;
+							} finally {
+								item.resolve(written);
+								this.pendingWriteBytes = Math.max(
+									0,
+									this.pendingWriteBytes - item.entry.approxBytes
+								);
+								if (this.inFlightWrites.get(item.cacheKey) === item.entry) {
+									this.inFlightWrites.delete(item.cacheKey);
+								}
+							}
+						}
+						if (dirty) await this.saveManifest(root, manifest);
+					});
+				} finally {
+					for (const item of batch) {
+						if (this.inFlightWrites.get(item.cacheKey) === item.entry) {
+							this.pendingWriteBytes = Math.max(0, this.pendingWriteBytes - item.entry.approxBytes);
+							this.inFlightWrites.delete(item.cacheKey);
+							item.resolve(false);
+						}
+					}
+				}
+			});
+	}
+
+	private cancelDeferredMatching(predicate: (item: DeferredWrite) => boolean): void {
+		for (let i = this.deferredWrites.length - 1; i >= 0; i--) {
+			const item = this.deferredWrites[i]!;
+			if (!predicate(item)) continue;
+			this.deferredWrites.splice(i, 1);
+			this.pendingWriteBytes = Math.max(0, this.pendingWriteBytes - item.entry.approxBytes);
+			if (this.inFlightWrites.get(item.cacheKey) === item.entry) {
+				this.inFlightWrites.delete(item.cacheKey);
+			}
+			item.resolve(false);
+		}
 	}
 
 	private writeBytes(
@@ -1146,7 +1434,12 @@ export class RenderAheadPieceStore {
 			return Promise.resolve(false);
 		}
 		const cacheKey = this.inFlightKey(scope, projectId, fileName);
-		const entry: InFlightWrite = { bytes, kind, encoderConfigKey };
+		const entry: InFlightWrite = {
+			getBytes: () => bytes,
+			approxBytes: bytes.byteLength,
+			kind,
+			encoderConfigKey
+		};
 		this.pendingWriteBytes += bytes.byteLength;
 		this.inFlightWrites.set(cacheKey, entry);
 
@@ -1184,7 +1477,9 @@ export class RenderAheadPieceStore {
 						const dir = await this.projectDir(scope, projectId, true, root);
 						if (!dir) return;
 						try {
-							const handle = await dir.getFileHandle(fileName, { create: true });
+							const handle = await dir.getFileHandle(fileName, {
+								create: true
+							});
 							const writable = await handle.createWritable();
 							await writable.write(bytes);
 							await writable.close();
@@ -1298,6 +1593,28 @@ export class RenderAheadPieceStore {
 		kind: 'video' | 'audio',
 		encoderConfigKey?: string
 	): void {
+		const key = this.inFlightKey(scope, projectId, fileName);
+		this.pendingTouches.set(key, {
+			scope,
+			projectId,
+			fileName,
+			bytes,
+			kind,
+			encoderConfigKey,
+			at: this.adapter.now()
+		});
+		if (this.touchFlushTimer === null) {
+			this.touchFlushTimer = setTimeout(() => {
+				this.touchFlushTimer = null;
+				this.enqueueTouchFlush();
+			}, TOUCH_FLUSH_DELAY_MS);
+		}
+	}
+
+	private enqueueTouchFlush(): void {
+		if (this.pendingTouches.size === 0) return;
+		const touches = [...this.pendingTouches.values()];
+		this.pendingTouches.clear();
 		this.writeChain = this.writeChain
 			.catch(() => undefined)
 			.then(async () => {
@@ -1305,30 +1622,31 @@ export class RenderAheadPieceStore {
 					const root = await this.adapter.getRoot();
 					if (!root) return;
 					const manifest = await this.freshManifestLocked(root);
-					const projKey = projectManifestKey(scope, projectId);
-					const now = this.adapter.now();
-					const project = (manifest.projects[projKey] ??= {
-						scope,
-						projectId,
-						lastUsedAt: now,
-						bytes: 0,
-						entries: {}
-					});
-					const prev = project.entries[fileName];
-					if (!prev) {
-						project.entries[fileName] = {
-							bytes,
-							lastUsedAt: now,
-							kind,
-							encoderConfigKey,
-							rendererVersion: RENDER_AHEAD_VERSION,
-							appVersion: this.appVersion
-						};
-						project.bytes += bytes;
-					} else {
-						prev.lastUsedAt = now;
+					for (const item of touches) {
+						const projKey = projectManifestKey(item.scope, item.projectId);
+						const project = (manifest.projects[projKey] ??= {
+							scope: item.scope,
+							projectId: item.projectId,
+							lastUsedAt: item.at,
+							bytes: 0,
+							entries: {}
+						});
+						const prev = project.entries[item.fileName];
+						if (!prev) {
+							project.entries[item.fileName] = {
+								bytes: item.bytes,
+								lastUsedAt: item.at,
+								kind: item.kind,
+								encoderConfigKey: item.encoderConfigKey,
+								rendererVersion: RENDER_AHEAD_VERSION,
+								appVersion: this.appVersion
+							};
+							project.bytes += item.bytes;
+						} else {
+							prev.lastUsedAt = Math.max(prev.lastUsedAt, item.at);
+						}
+						project.lastUsedAt = Math.max(project.lastUsedAt, item.at);
 					}
-					project.lastUsedAt = now;
 					await this.saveManifest(root, manifest);
 				});
 			});
@@ -1366,8 +1684,12 @@ export class RenderAheadPieceStore {
 	/** Remove all stored pieces for one project in a scope. */
 	async clearProject(scope: string, projectId: string): Promise<void> {
 		const prefix = `${projectManifestKey(scope, projectId)}/`;
+		this.cancelDeferredMatching((item) => item.cacheKey.startsWith(prefix));
 		for (const key of this.inFlightWrites.keys()) {
 			if (key.startsWith(prefix)) this.inFlightWrites.delete(key);
+		}
+		for (const key of this.pendingTouches.keys()) {
+			if (key.startsWith(prefix)) this.pendingTouches.delete(key);
 		}
 		this.writeChain = this.writeChain
 			.catch(() => undefined)
@@ -1377,7 +1699,9 @@ export class RenderAheadPieceStore {
 					if (!root) return;
 					try {
 						const scopeDir = await root.getDirectoryHandle(safeName(scope));
-						await scopeDir.removeEntry(safeName(projectId), { recursive: true });
+						await scopeDir.removeEntry(safeName(projectId), {
+							recursive: true
+						});
 					} catch {
 						// Already removed.
 					}
@@ -1395,8 +1719,12 @@ export class RenderAheadPieceStore {
 	/** Remove all stored pieces for one scope (e.g. one cloud workspace). */
 	async clearScope(scope: string): Promise<void> {
 		const prefix = `${safeName(scope)}/`;
+		this.cancelDeferredMatching((item) => item.cacheKey.startsWith(prefix));
 		for (const key of this.inFlightWrites.keys()) {
 			if (key.startsWith(prefix)) this.inFlightWrites.delete(key);
+		}
+		for (const key of this.pendingTouches.keys()) {
+			if (key.startsWith(prefix)) this.pendingTouches.delete(key);
 		}
 		this.writeChain = this.writeChain
 			.catch(() => undefined)
@@ -1426,8 +1754,12 @@ export class RenderAheadPieceStore {
 	/** Remove all cloud workspace caches (used on sign-out), preserving local folder projects. */
 	async purgeCloudScopes(): Promise<void> {
 		const localPrefix = `${safeName(LOCAL_RENDER_AHEAD_SCOPE)}/`;
+		this.cancelDeferredMatching((item) => !item.cacheKey.startsWith(localPrefix));
 		for (const key of this.inFlightWrites.keys()) {
 			if (!key.startsWith(localPrefix)) this.inFlightWrites.delete(key);
+		}
+		for (const key of this.pendingTouches.keys()) {
+			if (!key.startsWith(localPrefix)) this.pendingTouches.delete(key);
 		}
 		this.writeChain = this.writeChain
 			.catch(() => undefined)
@@ -1471,6 +1803,16 @@ export class RenderAheadPieceStore {
 
 	/** Remove everything under the render-ahead OPFS root (useful for tests and maintenance). */
 	async clearAll(): Promise<void> {
+		if (this.deferredFlushTimer !== null) {
+			clearTimeout(this.deferredFlushTimer);
+			this.deferredFlushTimer = null;
+		}
+		if (this.touchFlushTimer !== null) {
+			clearTimeout(this.touchFlushTimer);
+			this.touchFlushTimer = null;
+		}
+		this.cancelDeferredMatching(() => true);
+		this.pendingTouches.clear();
 		this.inFlightWrites.clear();
 		this.runFiles.clear();
 		this.exhaustedRuns.clear();
@@ -1500,7 +1842,7 @@ export class RenderAheadPieceStore {
 			count: number;
 		}>;
 	}> {
-		await this.writeChain.catch(() => undefined);
+		await this.flush();
 		const manifest = await this.withStoreLock(async () => {
 			const root = await this.adapter.getRoot();
 			return root ? this.freshManifestLocked(root) : this.loadManifest();
@@ -1520,6 +1862,16 @@ export class RenderAheadPieceStore {
 
 	/** Flush pending manifest/write operations. */
 	async flush(): Promise<void> {
+		if (this.deferredFlushTimer !== null) {
+			clearTimeout(this.deferredFlushTimer);
+			this.deferredFlushTimer = null;
+		}
+		if (this.touchFlushTimer !== null) {
+			clearTimeout(this.touchFlushTimer);
+			this.touchFlushTimer = null;
+		}
+		this.enqueueDeferredFlush();
+		this.enqueueTouchFlush();
 		await this.writeChain.catch(() => undefined);
 	}
 }

@@ -435,19 +435,21 @@
 	<title>{editorSession.project?.name ?? appBranding.title(m.video_editor_title())}</title>
 </svelte:head>
 
-<svelte:window onresize={() => layout.measureViewport()} />
-
-<!-- Panels follow the document direction; time-based surfaces (timeline,
-	ruler, transport, preview) stay left to right, as in every NLE. -->
-<div
-	class="video-editor-theme flex h-dvh flex-col bg-[var(--video-editor-canvas)] text-[var(--video-editor-text)]"
-	data-agent-status={shell.agent.state}
+<svelte:window
+	onresize={() => layout.measureViewport()}
 	onpointerdown={() => renderAheadController.noteActivity()}
 	onpointermove={(e) => {
 		if (e.buttons !== 0) renderAheadController.noteActivity();
 	}}
 	onkeydown={() => renderAheadController.noteActivity()}
 	onwheel={() => renderAheadController.noteActivity()}
+/>
+
+<!-- Panels follow the document direction; time-based surfaces (timeline,
+	ruler, transport, preview) stay left to right, as in every NLE. -->
+<div
+	class="video-editor-theme flex h-dvh flex-col bg-[var(--video-editor-canvas)] text-[var(--video-editor-text)]"
+	data-agent-status={shell.agent.state}
 >
 	<EditorTopBar />
 	<!-- Quick trim has no timeline, so its toasts rise above the source transport instead. -->
@@ -592,8 +594,9 @@
 										<div
 											class="flex h-8 shrink-0 items-center gap-1 border-b border-[var(--video-editor-border)] px-3 text-xs font-medium text-[var(--video-editor-muted)]"
 										>
-											<span class="min-w-0 flex-1 truncate">{m.video_editor_program_monitor()}</span
-											>
+											<span class="min-w-0 flex-1 truncate">
+												{m.video_editor_program_monitor()}
+											</span>
 										</div>
 									{/if}
 									{#key sequenceStore.activeTimelineKey}

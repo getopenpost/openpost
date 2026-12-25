@@ -62,7 +62,8 @@ import { planStableVideoSegments } from './stable-pieces';
 import { renderAheadScopeForWorkspace } from './version';
 
 const MIX_AUDIO_BITRATE = 192_000;
-const HASH_CHUNK_SIZE = 8;
+const HASH_CHUNK_SIZE = 4;
+const HASH_SLICE_BUDGET_MS = 12;
 const MAX_COLLECTED_AUDIO_BYTES = 32 * 1024 * 1024; // 32 MiB
 
 function yieldToMainThread(): Promise<void> {
@@ -116,7 +117,12 @@ export async function prepareExportPiecePlan(
 	const described = settings.encoderConfig
 		? await describeDirectEncoderConfig(settings.encoderConfig, fps).catch(() => null)
 		: null;
-	const encoderConfigKey = described ? decoderConfigKey(described) : undefined;
+	const encoderConfigKey = described
+		? decoderConfigKey({
+				codec: described.codec,
+				description: described.description ?? undefined
+			})
+		: undefined;
 	const joiner = settings.join ? new StreamJoiner(settings.join) : null;
 
 	const hasTimeline = Boolean(project.timeline?.items?.length);
@@ -133,6 +139,7 @@ export async function prepareExportPiecePlan(
 			: undefined;
 
 	const { segments, workCosts } = planStableVideoSegments(pieces, fps, context);
+	if (segments.length > HASH_CHUNK_SIZE) await yieldToMainThread();
 	const environment = {
 		quality,
 		colorHandling: fromMemory ? ('memory-bt709-limited' as const) : ('canvas-gpu' as const),
@@ -145,8 +152,12 @@ export async function prepareExportPiecePlan(
 	const fpContext = createVideoFingerprintContext(project, media, settings.burnSubtitles);
 	const fontsDescriptor = stableFontsDescriptor(fonts);
 	const hashes: string[] = new Array(segments.length);
+	let sliceStart = performance.now();
 	for (let offset = 0; offset < segments.length; offset += HASH_CHUNK_SIZE) {
-		if (offset > 0) await yieldToMainThread();
+		if (offset > 0 && performance.now() - sliceStart >= HASH_SLICE_BUDGET_MS) {
+			await yieldToMainThread();
+			sliceStart = performance.now();
+		}
 		const end = Math.min(segments.length, offset + HASH_CHUNK_SIZE);
 		const batch: Promise<string>[] = [];
 		for (let i = offset; i < end; i++) {
@@ -244,298 +255,312 @@ export function createCachedSegmentEncoder(
 	const scope = renderAheadScopeForWorkspace(options.workspaceId);
 
 	return async function* (job: VideoSegmentJob): AsyncGenerator<EncodedVideoSegment> {
-		const media = job.media ?? options.media();
-		const plan = await prepareExportPiecePlan({
-			project: job.project,
-			media,
-			settings: job.settings,
-			quality: options.quality,
-			totalFrames: job.totalFrames,
-			pieces: job.pieces
-		});
-		const fps = job.project.metadata.fps;
-		const { segments, workCosts, hashes, joiner, join, encoderConfigKey, hardware } = plan;
-		const projectId = job.project.id;
-
-		// Check readiness without loading packet payloads into RAM up front.
-		const expectedKeyFor = (segment: VideoSegment): string | undefined =>
-			segment.splice ? undefined : encoderConfigKey;
-		const readyFlags = await Promise.all(
-			segments.map((segment, idx) =>
-				store.hasVideoSegment(scope, projectId, hashes[idx]!, expectedKeyFor(segment))
-			)
-		);
-
-		const missingHashSet = new Set<string>();
-		for (let i = 0; i < segments.length; i++) {
-			if (!readyFlags[i]) missingHashSet.add(hashes[i]!);
-		}
-		const claimed =
-			missingHashSet.size > 0
-				? (options.claimInFlight?.({
-						scope,
-						projectId,
-						hashes: missingHashSet,
-						encoderConfigKey
-					}) ?? null)
-				: null;
-		if (!claimed) {
-			options.onNoClaim?.();
-		}
-
-		const claimedByOrigIndex = new Map<number, Promise<EncodedVideoSegment | null>>();
-		const missingOrigIndices: number[] = [];
-		const missingSegments: VideoSegment[] = [];
-		const missingCosts: number[] = [];
-		for (let i = 0; i < segments.length; i++) {
-			if (readyFlags[i]) continue;
-			const hash = hashes[i]!;
-			const inFlightPromise = claimed?.pieces.get(hash);
-			if (inFlightPromise) {
-				claimedByOrigIndex.set(i, inFlightPromise);
-				continue;
-			}
-			missingOrigIndices.push(i);
-			missingSegments.push({ ...segments[i]!, index: missingSegments.length });
-			missingCosts.push(workCosts[i]!);
-		}
-
-		const onExportAbort = (): void => {
-			claimed?.abortDraining();
-		};
-		if (claimed) {
-			job.signal?.addEventListener('abort', onExportAbort, { once: true });
-		}
-
-		let cachedFramesDone = 0;
-		let missingFramesDone = 0;
-		let reported = 0;
-		const reportProgress = (): void => {
-			const total = Math.min(job.totalFrames, cachedFramesDone + missingFramesDone);
-			if (total > reported) {
-				reported = total;
-				job.onProgress(reported);
-			}
-		};
-
-		const runId = crypto.randomUUID();
-		const saveRendered = (
-			origIndex: number,
-			segment: VideoSegment,
-			encoded: EncodedVideoSegment
-		): void => {
-			const isRaw = !segment.splice || encoded.encodedFrames > 0;
-			// Non-blocking save: bounded to 64 MiB pending in RAM inside the piece store and never
-			// stalls export completion waiting on OPFS disk flushes.
-			void store
-				.writeVideoSegment({
-					scope,
-					projectId,
-					hash: hashes[origIndex]!,
-					segment: encoded,
-					firstFrame: segment.firstFrame,
-					frameCount: segment.frameCount,
-					fps,
-					raw: isRaw,
-					kind: segment.splice && encoded.encodedFrames === 0 ? 'splice' : 'encode',
-					joinedIndex: isRaw ? undefined : origIndex,
-					encoderConfigKey: isRaw ? decoderConfigKey(encoded.decoderConfig) : undefined,
-					runId
-				})
-				.catch(() => false);
-		};
-
-		const encodeOneFallback = async (
-			origIndex: number,
-			segment: VideoSegment
-		): Promise<EncodedVideoSegment> => {
-			let singleFrames = 0;
-			const singleJob: VideoSegmentJob = {
-				...job,
-				media,
-				settings: { ...job.settings, deferJoin: true },
-				planned: {
-					segments: [{ ...segment, index: 0 }],
-					workCosts: [workCosts[origIndex]!]
-				},
-				onProgress: (done) => {
-					const delta = Math.max(0, done - singleFrames);
-					singleFrames = done;
-					missingFramesDone += delta;
-					reportProgress();
-				}
-			};
-			for await (const raw of encodeSegmentsInWorkers(
-				singleJob,
-				{ total: 1, encoding: 1 },
-				options.openWorker
-			)) {
-				const remapped: EncodedVideoSegment = { ...raw, index: origIndex };
-				saveRendered(origIndex, segment, remapped);
-				if (joiner && join && (!segment.splice || remapped.encodedFrames > 0)) {
-					return joinEncodedSegment(remapped, joiner, join);
-				}
-				return remapped;
-			}
-			throw new Error('The video encoder produced no segment.');
-		};
-
-		// Start worker pool immediately for all unclaimed missing segments so they overlap with
-		// OPFS reads and any draining render-ahead workers without oversubscribing the machine.
-		let missingGen: AsyncGenerator<EncodedVideoSegment> | null = null;
-		let nextMissingPromise: Promise<IteratorResult<EncodedVideoSegment>> | null = null;
-		let nextMissingCursor = 0;
-		if (missingSegments.length > 0) {
-			const hasMissingSplices = missingSegments.some((s) => s.splice !== undefined);
-			const fullLimits = options.limitsFor(hasMissingSplices, hardware);
-			const drainReduction = claimed ? Math.floor(claimed.drainingWorkers / 2) : 0;
-			const limits: SegmentWorkerLimits =
-				drainReduction > 0
-					? {
-							total: Math.max(2, fullLimits.total - drainReduction),
-							encoding: Math.max(2, fullLimits.encoding - drainReduction)
-						}
-					: fullLimits;
-			const missingJob: VideoSegmentJob = {
-				...job,
-				media,
-				settings: { ...job.settings, deferJoin: true },
-				planned: { segments: missingSegments, workCosts: missingCosts },
-				onProgress: (done) => {
-					missingFramesDone = done;
-					reportProgress();
-				}
-			};
-			missingGen = encodeSegmentsInWorkers(missingJob, limits, options.openWorker);
-			nextMissingPromise = missingGen.next();
-		}
-
-		let streamConfigKey: string | null = null;
-		let prevEndedWithKey = false;
-		let prevJoinedIndex: number | undefined;
-		// Keep up to 2 ready OPFS segment reads in flight ahead of the muxer so disk I/O overlaps
-		// with MP4 packet writing without buffering the entire video in RAM.
-		const READ_AHEAD_WINDOW = 2;
-		const prefetched = new Map<number, Promise<DecodedCachedVideoSegment | null>>();
-		const schedulePrefetch = (fromIndex: number): void => {
-			for (let j = fromIndex; j < segments.length && prefetched.size < READ_AHEAD_WINDOW; j++) {
-				if (!readyFlags[j] || prefetched.has(j)) continue;
-				const seg = segments[j]!;
-				prefetched.set(
-					j,
-					store.readVideoSegment({
-						scope,
-						projectId,
-						hash: hashes[j]!,
-						targetIndex: j,
-						targetFirstFrame: seg.firstFrame,
-						fps,
-						frameCount: seg.frameCount,
-						expectedEncoderConfigKey: expectedKeyFor(seg)
-					})
-				);
-			}
-		};
-		schedulePrefetch(0);
-
+		store.beginExportWriteBatch();
 		try {
-			for (let origIndex = 0; origIndex < segments.length; origIndex++) {
-				throwIfAborted(job.signal, 'Render cancelled');
-				const segment = segments[origIndex]!;
-				let yielded: EncodedVideoSegment | null = null;
+			const media = job.media ?? options.media();
+			const plan = await prepareExportPiecePlan({
+				project: job.project,
+				media,
+				settings: job.settings,
+				quality: options.quality,
+				totalFrames: job.totalFrames,
+				pieces: job.pieces
+			});
+			const fps = job.project.metadata.fps;
+			const { segments, workCosts, hashes, joiner, join, encoderConfigKey, hardware } = plan;
+			const projectId = job.project.id;
 
-				if (readyFlags[origIndex]) {
-					const readPromise =
-						prefetched.get(origIndex) ??
+			// Check readiness without loading packet payloads into RAM up front.
+			const expectedKeyFor = (segment: VideoSegment): string | undefined =>
+				segment.splice ? undefined : encoderConfigKey;
+			const readyFlags = await Promise.all(
+				segments.map((segment, idx) =>
+					store.hasVideoSegment(scope, projectId, hashes[idx]!, expectedKeyFor(segment))
+				)
+			);
+
+			const missingHashSet = new Set<string>();
+			for (let i = 0; i < segments.length; i++) {
+				if (!readyFlags[i]) missingHashSet.add(hashes[i]!);
+			}
+			const claimed =
+				missingHashSet.size > 0
+					? (options.claimInFlight?.({
+							scope,
+							projectId,
+							hashes: missingHashSet,
+							encoderConfigKey
+						}) ?? null)
+					: null;
+			if (!claimed) {
+				options.onNoClaim?.();
+			}
+
+			const claimedByOrigIndex = new Map<number, Promise<EncodedVideoSegment | null>>();
+			const missingOrigIndices: number[] = [];
+			const missingSegments: VideoSegment[] = [];
+			const missingCosts: number[] = [];
+			for (let i = 0; i < segments.length; i++) {
+				if (readyFlags[i]) continue;
+				const hash = hashes[i]!;
+				const inFlightPromise = claimed?.pieces.get(hash);
+				if (inFlightPromise) {
+					claimedByOrigIndex.set(i, inFlightPromise);
+					continue;
+				}
+				missingOrigIndices.push(i);
+				missingSegments.push({
+					...segments[i]!,
+					index: missingSegments.length
+				});
+				missingCosts.push(workCosts[i]!);
+			}
+
+			const onExportAbort = (): void => {
+				claimed?.abortDraining();
+			};
+			if (claimed) {
+				job.signal?.addEventListener('abort', onExportAbort, { once: true });
+			}
+
+			let cachedFramesDone = 0;
+			let missingFramesDone = 0;
+			let reported = 0;
+			const reportProgress = (): void => {
+				const total = Math.min(job.totalFrames, cachedFramesDone + missingFramesDone);
+				if (total > reported) {
+					reported = total;
+					job.onProgress(reported);
+				}
+			};
+
+			const runId = crypto.randomUUID();
+			const saveRendered = (
+				origIndex: number,
+				segment: VideoSegment,
+				encoded: EncodedVideoSegment
+			): void => {
+				const isRaw = !segment.splice || encoded.encodedFrames > 0;
+				// Non-blocking save: bounded to 64 MiB pending in RAM inside the piece store and never
+				// stalls export completion waiting on OPFS disk flushes.
+				void store
+					.writeVideoSegment({
+						scope,
+						projectId,
+						hash: hashes[origIndex]!,
+						segment: encoded,
+						firstFrame: segment.firstFrame,
+						frameCount: segment.frameCount,
+						fps,
+						raw: isRaw,
+						kind: segment.splice && encoded.encodedFrames === 0 ? 'splice' : 'encode',
+						joinedIndex: isRaw ? undefined : origIndex,
+						encoderConfigKey: isRaw ? decoderConfigKey(encoded.decoderConfig) : undefined,
+						runId
+					})
+					.catch(() => false);
+			};
+
+			const encodeOneFallback = async (
+				origIndex: number,
+				segment: VideoSegment
+			): Promise<EncodedVideoSegment> => {
+				let singleFrames = 0;
+				const singleJob: VideoSegmentJob = {
+					...job,
+					media,
+					settings: { ...job.settings, deferJoin: true },
+					planned: {
+						segments: [{ ...segment, index: 0 }],
+						workCosts: [workCosts[origIndex]!]
+					},
+					onProgress: (done) => {
+						const delta = Math.max(0, done - singleFrames);
+						singleFrames = done;
+						missingFramesDone += delta;
+						reportProgress();
+					}
+				};
+				for await (const raw of encodeSegmentsInWorkers(
+					singleJob,
+					{ total: 1, encoding: 1 },
+					options.openWorker
+				)) {
+					const remapped: EncodedVideoSegment = { ...raw, index: origIndex };
+					saveRendered(origIndex, segment, remapped);
+					if (joiner && join && (!segment.splice || remapped.encodedFrames > 0)) {
+						return joinEncodedSegment(remapped, joiner, join);
+					}
+					return remapped;
+				}
+				throw new Error('The video encoder produced no segment.');
+			};
+
+			// Start worker pool immediately for all unclaimed missing segments so they overlap with
+			// OPFS reads and any draining render-ahead workers without oversubscribing the machine.
+			let missingGen: AsyncGenerator<EncodedVideoSegment> | null = null;
+			let nextMissingPromise: Promise<IteratorResult<EncodedVideoSegment>> | null = null;
+			let nextMissingCursor = 0;
+			if (missingSegments.length > 0) {
+				const hasMissingSplices = missingSegments.some((s) => s.splice !== undefined);
+				const fullLimits = options.limitsFor(hasMissingSplices, hardware);
+				const drainReduction = claimed ? Math.floor(claimed.drainingWorkers / 2) : 0;
+				const limits: SegmentWorkerLimits =
+					drainReduction > 0
+						? {
+								total: Math.max(2, fullLimits.total - drainReduction),
+								encoding: Math.max(2, fullLimits.encoding - drainReduction)
+							}
+						: fullLimits;
+				const missingJob: VideoSegmentJob = {
+					...job,
+					media,
+					settings: { ...job.settings, deferJoin: true },
+					planned: { segments: missingSegments, workCosts: missingCosts },
+					onProgress: (done) => {
+						missingFramesDone = done;
+						reportProgress();
+					}
+				};
+				missingGen = encodeSegmentsInWorkers(missingJob, limits, options.openWorker);
+				nextMissingPromise = missingGen.next();
+			}
+
+			let streamConfigKey: string | null = null;
+			let prevEndedWithKey = false;
+			let prevJoinedIndex: number | undefined;
+			// Keep up to 2 ready OPFS segment reads in flight ahead of the muxer so disk I/O overlaps
+			// with MP4 packet writing without buffering the entire video in RAM.
+			const READ_AHEAD_WINDOW = 2;
+			const prefetched = new Map<number, Promise<DecodedCachedVideoSegment | null>>();
+			const schedulePrefetch = (fromIndex: number): void => {
+				for (let j = fromIndex; j < segments.length && prefetched.size < READ_AHEAD_WINDOW; j++) {
+					if (!readyFlags[j] || prefetched.has(j)) continue;
+					const seg = segments[j]!;
+					prefetched.set(
+						j,
 						store.readVideoSegment({
 							scope,
 							projectId,
-							hash: hashes[origIndex]!,
-							targetIndex: origIndex,
-							targetFirstFrame: segment.firstFrame,
+							hash: hashes[j]!,
+							targetIndex: j,
+							targetFirstFrame: seg.firstFrame,
 							fps,
-							frameCount: segment.frameCount,
-							expectedEncoderConfigKey: expectedKeyFor(segment)
-						});
-					prefetched.delete(origIndex);
-					schedulePrefetch(origIndex + 1);
-					const decoded = await readPromise;
-					if (decoded) {
-						const candidate = finalizeSegmentForStream(
-							decoded,
-							segment,
-							joiner,
-							join,
-							prevEndedWithKey,
-							prevJoinedIndex
-						);
-						if (candidate) {
-							const cfgKey = decoderConfigKey(candidate.decoderConfig);
-							if (streamConfigKey === null || streamConfigKey === cfgKey) {
-								yielded = candidate;
-								cachedFramesDone += segment.frameCount;
-								options.onCachedFrames?.(segment.frameCount);
-								reportProgress();
-								prevJoinedIndex = decoded.raw ? origIndex : decoded.joinedIndex;
+							frameCount: seg.frameCount,
+							expectedEncoderConfigKey: expectedKeyFor(seg)
+						})
+					);
+				}
+			};
+			schedulePrefetch(0);
+
+			try {
+				for (let origIndex = 0; origIndex < segments.length; origIndex++) {
+					throwIfAborted(job.signal, 'Render cancelled');
+					const segment = segments[origIndex]!;
+					let yielded: EncodedVideoSegment | null = null;
+
+					if (readyFlags[origIndex]) {
+						const readPromise =
+							prefetched.get(origIndex) ??
+							store.readVideoSegment({
+								scope,
+								projectId,
+								hash: hashes[origIndex]!,
+								targetIndex: origIndex,
+								targetFirstFrame: segment.firstFrame,
+								fps,
+								frameCount: segment.frameCount,
+								expectedEncoderConfigKey: expectedKeyFor(segment)
+							});
+						prefetched.delete(origIndex);
+						schedulePrefetch(origIndex + 1);
+						const decoded = await readPromise;
+						if (decoded) {
+							const candidate = finalizeSegmentForStream(
+								decoded,
+								segment,
+								joiner,
+								join,
+								prevEndedWithKey,
+								prevJoinedIndex
+							);
+							if (candidate) {
+								const cfgKey = decoderConfigKey(candidate.decoderConfig);
+								if (streamConfigKey === null || streamConfigKey === cfgKey) {
+									yielded = candidate;
+									cachedFramesDone += segment.frameCount;
+									options.onCachedFrames?.(segment.frameCount);
+									reportProgress();
+									prevJoinedIndex = decoded.raw ? origIndex : decoded.joinedIndex;
+								}
 							}
 						}
-					}
-					if (!yielded) {
-						// Damaged, evicted, or incompatible encoder setup: render fresh right now.
-						yielded = await encodeOneFallback(origIndex, segment);
+						if (!yielded) {
+							// Damaged, evicted, or incompatible encoder setup: render fresh right now.
+							yielded = await encodeOneFallback(origIndex, segment);
+							prevJoinedIndex = origIndex;
+						}
+					} else if (claimedByOrigIndex.has(origIndex)) {
+						const rawSeg = await claimedByOrigIndex.get(origIndex)!;
+						claimedByOrigIndex.delete(origIndex);
+						throwIfAborted(job.signal, 'Render cancelled');
+						if (rawSeg) {
+							const remapped: EncodedVideoSegment = {
+								...rawSeg,
+								index: origIndex
+							};
+							saveRendered(origIndex, segment, remapped);
+							const isRaw = !segment.splice || remapped.encodedFrames > 0;
+							yielded =
+								isRaw && joiner && join ? joinEncodedSegment(remapped, joiner, join) : remapped;
+							missingFramesDone += segment.frameCount;
+							reportProgress();
+						} else {
+							yielded = await encodeOneFallback(origIndex, segment);
+						}
+						prevJoinedIndex = origIndex;
+					} else {
+						const expectedOrig = missingOrigIndices[nextMissingCursor];
+						if (!nextMissingPromise || expectedOrig !== origIndex) {
+							throw new Error('Missing segment iterator out of sync.');
+						}
+						const step = await nextMissingPromise;
+						nextMissingCursor += 1;
+						nextMissingPromise =
+							nextMissingCursor < missingSegments.length && missingGen ? missingGen.next() : null;
+						if (step.done) throw new Error('Missing segment worker ended early.');
+
+						const rawSeg: EncodedVideoSegment = {
+							...step.value,
+							index: origIndex
+						};
+						saveRendered(origIndex, segment, rawSeg);
+						const isRaw = !segment.splice || rawSeg.encodedFrames > 0;
+						yielded = isRaw && joiner && join ? joinEncodedSegment(rawSeg, joiner, join) : rawSeg;
 						prevJoinedIndex = origIndex;
 					}
-				} else if (claimedByOrigIndex.has(origIndex)) {
-					const rawSeg = await claimedByOrigIndex.get(origIndex)!;
-					claimedByOrigIndex.delete(origIndex);
-					throwIfAborted(job.signal, 'Render cancelled');
-					if (rawSeg) {
-						const remapped: EncodedVideoSegment = { ...rawSeg, index: origIndex };
-						saveRendered(origIndex, segment, remapped);
-						const isRaw = !segment.splice || remapped.encodedFrames > 0;
-						yielded =
-							isRaw && joiner && join ? joinEncodedSegment(remapped, joiner, join) : remapped;
-						missingFramesDone += segment.frameCount;
-						reportProgress();
-					} else {
-						yielded = await encodeOneFallback(origIndex, segment);
-					}
-					prevJoinedIndex = origIndex;
-				} else {
-					const expectedOrig = missingOrigIndices[nextMissingCursor];
-					if (!nextMissingPromise || expectedOrig !== origIndex) {
-						throw new Error('Missing segment iterator out of sync.');
-					}
-					const step = await nextMissingPromise;
-					nextMissingCursor += 1;
-					nextMissingPromise =
-						nextMissingCursor < missingSegments.length && missingGen ? missingGen.next() : null;
-					if (step.done) throw new Error('Missing segment worker ended early.');
 
-					const rawSeg: EncodedVideoSegment = { ...step.value, index: origIndex };
-					saveRendered(origIndex, segment, rawSeg);
-					const isRaw = !segment.splice || rawSeg.encodedFrames > 0;
-					yielded = isRaw && joiner && join ? joinEncodedSegment(rawSeg, joiner, join) : rawSeg;
-					prevJoinedIndex = origIndex;
+					const config = decoderConfigKey(yielded.decoderConfig);
+					streamConfigKey ??= config;
+					if (streamConfigKey !== config) {
+						if (joiner) throw new Error(`${SPLICE_FAILED}encoder-settings-differ`);
+						throw new Error('WORKER_RUNTIME_ERROR:encoder-settings-differ');
+					}
+					prevEndedWithKey = segmentEndsWithKey(yielded);
+					yield yielded;
 				}
-
-				const config = decoderConfigKey(yielded.decoderConfig);
-				streamConfigKey ??= config;
-				if (streamConfigKey !== config) {
-					if (joiner) throw new Error(`${SPLICE_FAILED}encoder-settings-differ`);
-					throw new Error('WORKER_RUNTIME_ERROR:encoder-settings-differ');
+			} finally {
+				if (claimed) {
+					job.signal?.removeEventListener('abort', onExportAbort);
+					if (job.signal?.aborted) claimed.abortDraining();
 				}
-				prevEndedWithKey = segmentEndsWithKey(yielded);
-				yield yielded;
+				if (missingGen) {
+					await missingGen.return(undefined).catch(() => undefined);
+				}
 			}
 		} finally {
-			if (claimed) {
-				job.signal?.removeEventListener('abort', onExportAbort);
-				if (job.signal?.aborted) claimed.abortDraining();
-			}
-			if (missingGen) {
-				await missingGen.return(undefined).catch(() => undefined);
-			}
+			store.endExportWriteBatch();
 		}
 	};
 }
@@ -552,45 +577,54 @@ export function createCachedAudioEncoder(options: {
 	const scope = renderAheadScopeForWorkspace(options.workspaceId);
 
 	return async function* (job, signal) {
-		const media = options.media();
-		const hash = await fingerprintAudioJob({ job, media });
-		const cached = await store.readAudio(scope, options.projectId, hash);
-		if (cached && cached.length > 0) {
-			for (const part of cached) {
-				throwIfAborted(signal, 'Render cancelled');
+		store.beginExportWriteBatch();
+		try {
+			const media = options.media();
+			const hash = await fingerprintAudioJob({ job, media });
+			const cached = await store.readAudio(scope, options.projectId, hash);
+			if (cached && cached.length > 0) {
+				for (const part of cached) {
+					throwIfAborted(signal, 'Render cancelled');
+					yield part;
+				}
+				return;
+			}
+			const collected: Array<{
+				decoderConfig?: AudioDecoderConfig;
+				packets: Array<{
+					data: Uint8Array<ArrayBuffer>;
+					timestamp: number;
+					duration: number;
+				}>;
+			}> = [];
+			let collectedBytes = 0;
+			let overflowed = false;
+			for await (const part of options.inner(job, signal)) {
+				if (!overflowed) {
+					let partBytes = 0;
+					for (const packet of part.packets) partBytes += packet.data.byteLength;
+					if (collectedBytes + partBytes <= MAX_COLLECTED_AUDIO_BYTES) {
+						collectedBytes += partBytes;
+						collected.push({
+							decoderConfig: part.decoderConfig,
+							packets: part.packets.map((packet) => ({
+								data: packet.data.slice(),
+								timestamp: packet.timestamp,
+								duration: packet.duration
+							}))
+						});
+					} else {
+						overflowed = true;
+						collected.length = 0;
+					}
+				}
 				yield part;
 			}
-			return;
-		}
-		const collected: Array<{
-			decoderConfig?: AudioDecoderConfig;
-			packets: Array<{ data: Uint8Array<ArrayBuffer>; timestamp: number; duration: number }>;
-		}> = [];
-		let collectedBytes = 0;
-		let overflowed = false;
-		for await (const part of options.inner(job, signal)) {
-			if (!overflowed) {
-				let partBytes = 0;
-				for (const packet of part.packets) partBytes += packet.data.byteLength;
-				if (collectedBytes + partBytes <= MAX_COLLECTED_AUDIO_BYTES) {
-					collectedBytes += partBytes;
-					collected.push({
-						decoderConfig: part.decoderConfig,
-						packets: part.packets.map((packet) => ({
-							data: packet.data.slice(),
-							timestamp: packet.timestamp,
-							duration: packet.duration
-						}))
-					});
-				} else {
-					overflowed = true;
-					collected.length = 0;
-				}
+			if (!signal?.aborted && !overflowed && collected.length > 0) {
+				void store.writeAudio(scope, options.projectId, hash, collected).catch(() => false);
 			}
-			yield part;
-		}
-		if (!signal?.aborted && !overflowed && collected.length > 0) {
-			void store.writeAudio(scope, options.projectId, hash, collected).catch(() => false);
+		} finally {
+			store.endExportWriteBatch();
 		}
 	};
 }

@@ -143,3 +143,39 @@ it('leaves a picture that moves on its own where its keys put it in a new frame'
 	const moved = timelineStore.items.find((entry) => entry.mediaId === 'logo')!;
 	expect(moved.transform).toMatchObject({ x: still.x, y: still.y });
 });
+
+it('keeps a camera recording over another clip in a corner, with its times, track and crossfade', async () => {
+	const base = createDefaultTracks().find((track) => track.id === 'track-video-main')!;
+	timelineStore._setTracks([{ ...base, id: 'over', order: -1 }, ...createDefaultTracks()]);
+	const camera = (id: string, from: number) =>
+		item({ id, trackId: 'over', from, durationInFrames: 90, sourceWidth: 720, sourceHeight: 1280 });
+	timelineStore._setItems([
+		item({}),
+		camera('camera', 30),
+		camera('next', 120),
+		camera('late', 900)
+	]);
+	const fade = {
+		id: 't',
+		type: 'crossfade' as const,
+		fromItemId: 'camera',
+		toItemId: 'next',
+		durationInFrames: 10
+	};
+	transitionsStore.setAll([fade]);
+
+	const reply = await editorCommands.invoke('item.pinToCorner', {
+		itemIds: ['camera', 'late', 'video'],
+		corner: 'bottom-left'
+	});
+
+	// "late" plays after the clip below has ended, and "video" has nothing under it.
+	expect(reply).toMatchObject({ ok: true, itemIds: ['camera'] });
+	const pinned = timelineStore.itemById.get('camera')!;
+	expect(pinned).toMatchObject({ trackId: 'over', from: 30, durationInFrames: 90 });
+	// Upright like its source, 432 of 1080 px high, 54 px from the left and the bottom.
+	expect(pinned.transform).toMatchObject({ width: 243, height: 432, x: -785, y: 270 });
+	expect(transitionsStore.list).toEqual([fade]);
+	commandHistory.undo();
+	expect(timelineStore.itemById.get('camera')!.transform).toBeUndefined();
+});

@@ -64,7 +64,6 @@
 	import { releasePooledVideosForUrl } from '#lib/video-editor/preview/video-pool.ts';
 	import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
 	import TargetOverlay from './demo/target-overlay.svelte';
-	import ActivityReviewSheet from './demo/activity-review-sheet.svelte';
 	import { demoSession } from '../demo/session.svelte.ts';
 	import { demoFrame } from '../demo/demo-frame.ts';
 	import MotionBoxOverlay from './motion/motion-box-overlay.svelte';
@@ -544,8 +543,7 @@
 		adjustmentLayers.some(({ layer }) => layer.sequenceColorGrade === true)
 	);
 	const needsStackedComposition = $derived(
-		!!demoSession.preview ||
-			motionSession.stabilizePreview !== null ||
+		motionSession.stabilizePreview !== null ||
 			activeTransitions.size > 0 ||
 			hasSequenceColorGrade ||
 			colorPreviewStore.comparisonMode !== 'after' ||
@@ -1009,13 +1007,6 @@
 				inputs.width / canvasWidth,
 				inputs.height / canvasHeight
 			);
-			const preview = demoSession.preview;
-			if (preview?.itemId === item.id)
-				resolved.demo = {
-					...(resolved.demo?.role === 'screen' ? resolved.demo : undefined),
-					role: 'screen',
-					focus: [preview.focus]
-				};
 			const withDemo = demoFrame(resolved, {
 				width: inputs.width,
 				height: inputs.height,
@@ -1772,7 +1763,6 @@
 		void draftTransform;
 		void groupDraftTransforms;
 		void draftCrop;
-		void demoSession.preview;
 		void motionSession.stabilizePreview;
 		void timelineStore.pointerTracks;
 		void draftCornerPin;
@@ -1781,8 +1771,6 @@
 		if (needsStackedComposition) scheduleStackFrame();
 	});
 </script>
-
-{#if demoSession.review}<ActivityReviewSheet />{/if}
 
 <div
 	class="editor-protected-surface fullscreen:p-6 [container-type:size] flex min-h-0 flex-1 overflow-auto bg-[var(--canvas-pasteboard)] p-2 sm:p-2 xl:p-3"

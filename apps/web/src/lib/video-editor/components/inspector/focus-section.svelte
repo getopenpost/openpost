@@ -23,7 +23,10 @@
 	const hasCursor = $derived(Boolean(pointerTrack?.samples.length || demoCursor?.points?.length));
 	let feedback = $state('');
 	let busy = $state<'zoom' | 'trim' | null>(null);
-	const active = $derived(list.find((z) => z.id === editorSelection.focusId) ?? list.at(-1));
+	/** Only a chosen zoom is highlighted, because the delete keys take what is highlighted. */
+	const active = $derived(
+		list.find((z) => z.id === editorSelection.partId) ?? (list.length === 1 ? list[0] : undefined)
+	);
 	function editing(_node: HTMLElement, id: string) {
 		demoSession.editing = id;
 		return {
@@ -85,7 +88,7 @@
 				variant="ghost"
 				disabled={busy !== null}
 				onclick={() => {
-					editorSelection.focusId = null;
+					editorSelection.partId = null;
 					demoSession.target = { itemId: item.id, kind: 'focus' };
 					if (
 						timelineStore.currentFrame < item.from ||
@@ -93,13 +96,6 @@
 					)
 						setCurrentFrame(item.from);
 				}}>{m.demo_add()}</Button
-			>
-			<Button
-				size="sm"
-				variant="ghost"
-				disabled={busy !== null}
-				onclick={() => editorCommands.invoke('focus.analyze', { itemId: item.id })}
-				>{m.demo_find()}</Button
 			>
 		</div>
 		{#if feedback}<p class="text-xs text-muted-foreground" role="alert">{feedback}</p>{/if}
@@ -111,10 +107,11 @@
 			<div class="flex min-w-0 items-center gap-1">
 				<Button
 					size="sm"
-					variant={active === z ? 'secondary' : 'ghost'}
+					variant={editorSelection.partId === z.id ? 'secondary' : 'ghost'}
+					aria-pressed={editorSelection.partId === z.id}
 					class="min-w-0 flex-1 justify-start tabular-nums"
 					onclick={() => {
-						editorSelection.focusId = z.id;
+						editorSelection.partId = z.id;
 						setCurrentFrame(item.from + Math.round(timing.start * fps));
 					}}
 					>{timing.start.toFixed(2)} – {timing.end.toFixed(2)} s · {z.zoom.toFixed(1)}×{z.mode ===
@@ -225,7 +222,7 @@
 					size="sm"
 					variant="outline"
 					onclick={() => {
-						editorSelection.focusId = z.id;
+						editorSelection.partId = z.id;
 						demoSession.target = { itemId: item.id, kind: 'focus', focusId: z.id };
 						setCurrentFrame(item.from + Math.round(((t.start + t.end) / 2) * fps));
 					}}>{m.demo_retarget()}</Button

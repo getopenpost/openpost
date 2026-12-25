@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
 import type { TimelineItem } from '../../project/types';
+import { inspectorView } from '../../inspector/inspector-view.svelte';
 import { commandHistory } from '../../timeline/commands/command-store.svelte';
 import { timelineStore } from '../../timeline/stores/timeline-store.svelte';
 import TextSection from './text-section.svelte';
@@ -72,4 +73,29 @@ it('shows typed words while someone types, as one undo step and one save', async
 	expect(commandHistory.undoStack).toHaveLength(1);
 	commandHistory.undo();
 	expect(live().text).toBe('Old');
+});
+
+it('opens text just added ready to type over, and Escape gives the keys back', async () => {
+	const props = { defaultOpen: true, onedit: vi.fn() };
+	const old = await render(TextSection, { ...props, items: [name('a', 'A')], primaryId: 'a' });
+	expect(document.activeElement).toBe(document.body);
+	await old.unmount();
+
+	inspectorView.typeOver = 'title';
+	const escaped = vi.fn();
+	window.addEventListener('keydown', escaped);
+	const screen = await render(TextSection, {
+		...props,
+		items: [{ ...name('title', 'Your text'), text: 'Your text', textSpans: undefined }],
+		primaryId: 'title'
+	});
+	const field = screen.getByRole('textbox').first();
+	await expect.element(field).toHaveFocus();
+	await expect.element(field).toHaveSelection('Your text');
+	expect(inspectorView.typeOver).toBeNull();
+
+	await userEvent.keyboard('{Escape}');
+	window.removeEventListener('keydown', escaped);
+	expect(document.activeElement).toBe(document.body);
+	expect(escaped).not.toHaveBeenCalled();
 });

@@ -3431,6 +3431,7 @@
 	</div>
 
 	<nav
+		data-slot="editor-bottom-nav"
 		class="flex h-[calc(4rem+env(safe-area-inset-bottom))] shrink-0 items-center gap-0.5 border-t bg-background px-1.5 pt-1 pb-[env(safe-area-inset-bottom)] sm:hidden"
 		hidden={activeEditorWorkspace !== 'edit' || sideSheetOpen}
 		aria-label={m.image_editor_tools()}
@@ -3471,6 +3472,7 @@
 	</nav>
 
 	<nav
+		data-slot="editor-bottom-nav"
 		class="hidden h-[calc(4rem+env(safe-area-inset-bottom))] shrink-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain border-t bg-background px-1 pt-1 pb-[env(safe-area-inset-bottom)] sm:flex lg:hidden"
 		hidden={activeEditorWorkspace !== 'edit'}
 		aria-label={m.image_editor_tools()}

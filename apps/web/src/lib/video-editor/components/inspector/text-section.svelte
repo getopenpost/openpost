@@ -4,6 +4,7 @@
 	and shadow. "Create voice from text" and "More styles" live in the header menu.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import {
 		ColorRow,
 		ControlRow,
@@ -29,6 +30,7 @@
 		sharedNumber,
 		sharedValue
 	} from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import { inspectorView } from '#lib/video-editor/inspector/inspector-view.svelte.ts';
 	import { liveTyping } from '#lib/video-editor/inspector/live-typing.ts';
 	import type { TextSpan, TimelineItem } from '#lib/video-editor/project/types.ts';
 	import { setItemProperties } from '#lib/video-editor/timeline/actions/keyframes.ts';
@@ -177,6 +179,21 @@
 		begin: () => textWriter(primary.id, span ? activeSpan : undefined),
 		onedit: () => onedit()
 	});
+	/** Text someone just added opens ready to type over. */
+	function takeTyping(field: HTMLTextAreaElement): void {
+		untrack(() => {
+			if (inspectorView.typeOver !== primary.id) return;
+			inspectorView.typeOver = null;
+			// The command palette takes the focus back until it has closed.
+			let tries = 30;
+			const take = (): void => {
+				field.focus({ preventScroll: true });
+				if (document.activeElement === field) field.select();
+				else if (field.isConnected && tries-- > 0) requestAnimationFrame(take);
+			};
+			take();
+		});
+	}
 	const spanSizeGesture = {
 		onbegin: () => {},
 		oninput: undefined,
@@ -357,6 +374,7 @@
 						value={span ? span.text : (primary.text ?? '')}
 						aria-label={span ? spanLabel(activeSpan, spans.length) : m.video_editor_tool_text()}
 						{@attach typing}
+						{@attach takeTyping}
 					></Textarea>
 				</div>
 			{/key}

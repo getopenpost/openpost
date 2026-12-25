@@ -82,6 +82,10 @@ export interface VideoSegmentSettings {
 	 * segment comes back as part of the one stream they join into.
 	 */
 	join?: readonly Uint8Array[];
+	/** Pre-validated WebCodecs encoder config so workers skip redundant `isConfigSupported` probes. */
+	encoderConfig?: VideoEncoderConfig;
+	/** Pre-probed hardware-encoder availability from the main thread. */
+	hardwareEncode?: boolean;
 }
 
 export interface EncodedVideoSegment {
@@ -219,7 +223,11 @@ function cutSplice(
 	{ firstFrame, splice }: ExportPiece & { splice: SpliceStretch },
 	fps: number
 ): Array<Omit<VideoSegment, 'index'>> {
-	const cuts: Array<{ firstFrame: number; frameCount: number; groups: SpliceGroup[] }> = [];
+	const cuts: Array<{
+		firstFrame: number;
+		frameCount: number;
+		groups: SpliceGroup[];
+	}> = [];
 	let frame = firstFrame;
 	for (const group of splice.groups) {
 		let current = cuts.at(-1);
@@ -231,7 +239,10 @@ function cutSplice(
 		current.frameCount += group.advances.length;
 		frame += group.advances.length;
 	}
-	return cuts.map(({ groups, ...frames }) => ({ ...frames, splice: { ...splice, groups } }));
+	return cuts.map(({ groups, ...frames }) => ({
+		...frames,
+		splice: { ...splice, groups }
+	}));
 }
 
 interface PlannedVideoSegments {

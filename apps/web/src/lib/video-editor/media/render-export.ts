@@ -18,8 +18,6 @@ import {
 	EncodedVideoPacketSource,
 	NullTarget,
 	VideoSampleSink,
-	canEncodeVideo,
-	getFirstEncodableVideoCodec,
 	Input,
 	type InputVideoTrack,
 	MkvOutputFormat,
@@ -127,6 +125,11 @@ import {
 	type VideoSegmentJob,
 	type VideoSegmentSettings
 } from './render-segments';
+import {
+	describeDirectEncoder,
+	DirectPacketEncoder,
+	resolveSegmentEncoder
+} from './direct-video-encoder';
 
 export interface RenderExportProgress {
 	phase: 'preparing' | 'mixing' | 'rendering' | 'encoding' | 'finalizing' | 'uploading';
@@ -571,7 +574,12 @@ export class TimelineFrameRenderer {
 			if (asDecoded && width % 2 === 0 && height % 2 === 0 && renderer.backgroundColor !== null) {
 				const picture = await renderer.renderActiveFrame(nestedFrame, renderer.composer());
 				if (picture) this.nestedPictures.push(picture);
-				return { source: picture ?? renderer.canvas, width, height, opaque: picture !== null };
+				return {
+					source: picture ?? renderer.canvas,
+					width,
+					height,
+					opaque: picture !== null
+				};
 			}
 			const source = await renderer.render(nestedFrame);
 			return { source, width, height };
@@ -1038,7 +1046,12 @@ export async function renderTimelineFrame(
 }
 
 function videoEncoding(codec: VideoCodec, bitrate: number): VideoEncodingConfig {
-	return { codec, bitrate, keyFrameInterval: KEY_FRAME_SECONDS, latencyMode: 'quality' };
+	return {
+		codec,
+		bitrate,
+		keyFrameInterval: KEY_FRAME_SECONDS,
+		latencyMode: 'quality'
+	};
 }
 
 /** Compose a timeline frame and hand it to the encoder, waiting while the encoder is full. */
@@ -1067,8 +1080,14 @@ async function openPacketEncoder(
 	fps: number,
 	onEncodedPacket: NonNullable<VideoEncodingConfig['onEncodedPacket']>
 ): Promise<{ output: Output; source: VideoSampleSource }> {
-	const output = new Output({ format: createOutputFormat(format), target: new NullTarget() });
-	const source = new VideoSampleSource({ ...videoEncoding(codec, bitrate), onEncodedPacket });
+	const output = new Output({
+		format: createOutputFormat(format),
+		target: new NullTarget()
+	});
+	const source = new VideoSampleSource({
+		...videoEncoding(codec, bitrate),
+		onEncodedPacket
+	});
 	output.addVideoTrack(source, { frameRate: fps });
 	await output.start();
 	return { output, source };
@@ -1083,6 +1102,9 @@ async function describeEncoder(
 	settings: VideoSegmentSettings,
 	fps: number
 ): Promise<Uint8Array | null> {
+	if (settings.encoderConfig && typeof VideoEncoder !== 'undefined') {
+		return describeDirectEncoder(settings.encoderConfig, fps);
+	}
 	const { width, height } = settings;
 	let config: VideoDecoderConfig | undefined;
 	const { output, source } = await openPacketEncoder(settings, fps, (_packet, meta) => {
@@ -1128,10 +1150,19 @@ export class TimelineSegmentRenderer {
 		private readonly settings: VideoSegmentSettings
 	) {
 		this.fps = project.metadata.fps;
-		this.renderer = new TimelineFrameRenderer(project, { ...settings, opaque: true });
+		this.renderer = new TimelineFrameRenderer(project, {
+			...settings,
+			opaque: true
+		});
 		this.joiner = settings.join ? new StreamJoiner(settings.join) : null;
 		// Copied pictures are limited range, and only pictures made in memory are sure to match.
-		this.fromMemory = this.joiner ? Promise.resolve(true) : encodesFromMemory(settings);
+		this.fromMemory = this.joiner
+			? Promise.resolve(true)
+			: settings.hardwareEncode !== undefined
+				? Promise.resolve(
+						!settings.hardwareEncode && settings.width % 2 === 0 && settings.height % 2 === 0
+					)
+				: encodesFromMemory(settings);
 	}
 
 	async encode(segment: VideoSegment, onFrame: () => void): Promise<EncodedVideoSegment> {
@@ -1173,9 +1204,48 @@ export class TimelineSegmentRenderer {
 		this.splicer?.release();
 		const { fps } = this;
 		const { firstFrame, frameCount } = segment;
-		const packets: EncodedVideoSegment['packets'] = [];
 		// The encoder puts key frames at whole intervals, so the segment itself starts at one.
 		const start = KEY_FRAME_SECONDS;
+		if (this.settings.encoderConfig && typeof VideoEncoder !== 'undefined') {
+			const encoder = new DirectPacketEncoder(this.settings.encoderConfig, {
+				fps,
+				keyFrameSeconds: KEY_FRAME_SECONDS,
+				startSeconds: start,
+				firstFrame
+			});
+			try {
+				const fromMemory = await this.fromMemory;
+				this.renderer.expectUntil(this.settings.startFrame + firstFrame + frameCount - 1);
+				for (let frame = -(segment.warmUpFrames ?? 0); frame < frameCount; frame++) {
+					const timelineFrame = this.settings.startFrame + firstFrame + frame;
+					const picture = fromMemory
+						? await this.renderer.renderPicture(timelineFrame)
+						: await this.renderer.render(timelineFrame);
+					const finishEncode = startProfileSpan('Video encode', 'Submit frame');
+					try {
+						await encoder.add(picture, start + frame / fps);
+					} finally {
+						if (picture instanceof VideoFrame) picture.close();
+						finishEncode?.();
+					}
+					if (frame >= 0) onFrame();
+				}
+				const { decoderConfig, packets } = await encoder.finish();
+				const encoded = {
+					index: segment.index,
+					encodedFrames: frameCount,
+					decoderConfig,
+					packets
+				};
+				return this.joiner
+					? joinEncodedSegment(encoded, this.joiner, this.settings.join!)
+					: encoded;
+			} catch (error) {
+				encoder.close();
+				throw error;
+			}
+		}
+		const packets: EncodedVideoSegment['packets'] = [];
 		let decoderConfig: VideoDecoderConfig | undefined;
 		const { output, source } = await openPacketEncoder(this.settings, fps, (packet, meta) => {
 			decoderConfig ??= meta?.decoderConfig;
@@ -1208,7 +1278,12 @@ export class TimelineSegmentRenderer {
 			throw error;
 		}
 		if (!decoderConfig) throw new Error('The video encoder produced no stream settings.');
-		const encoded = { index: segment.index, encodedFrames: frameCount, decoderConfig, packets };
+		const encoded = {
+			index: segment.index,
+			encodedFrames: frameCount,
+			decoderConfig,
+			packets
+		};
 		return this.joiner ? joinEncodedSegment(encoded, this.joiner, this.settings.join!) : encoded;
 	}
 
@@ -1246,7 +1321,10 @@ async function renderFrames(job: VideoSegmentJob, destination: VideoSampleSource
 	// Canvas text never loads CSS fonts itself; the first frame must not use the fallback.
 	await loadTextFonts(job.project);
 	const fromMemory = await encodesFromMemory(job.settings);
-	const renderer = new TimelineFrameRenderer(job.project, { ...job.settings, opaque: true });
+	const renderer = new TimelineFrameRenderer(job.project, {
+		...job.settings,
+		opaque: true
+	});
 	renderer.expectUntil(job.settings.startFrame + job.totalFrames - 1);
 	try {
 		for (let frame = 0; frame < job.totalFrames; frame++) {
@@ -1302,7 +1380,10 @@ function createVideoTrack(
 		return { source, write: () => writeSegments(encodeSegments(job), source) };
 	}
 	const source = new VideoSampleSource(videoEncoding(codec, bitrate));
-	return { source, write: () => renderFrames(job, source).then(() => job.totalFrames) };
+	return {
+		source,
+		write: () => renderFrames(job, source).then(() => job.totalFrames)
+	};
 }
 
 /** Render the full timeline without choosing where the resulting bytes are stored. */
@@ -1359,18 +1440,16 @@ export async function renderMultiTrackVideoArtifact(
 		items,
 		media: mediaPool.mediaList
 	});
-	const codec = (await canEncodeVideo(requestedCodec, {
+	const resolvedEncoder = await resolveSegmentEncoder(requestedCodec, supportedCodecs, {
 		width,
 		height,
-		bitrate
-	}))
-		? requestedCodec
-		: await getFirstEncodableVideoCodec(supportedCodecs, {
-				width,
-				height,
-				bitrate
-			});
-	if (!codec) throw new Error(`This browser cannot encode video for ${format.toUpperCase()}.`);
+		bitrate,
+		fps
+	});
+	if (!resolvedEncoder) {
+		throw new Error(`This browser cannot encode video for ${format.toUpperCase()}.`);
+	}
+	const { codec } = resolvedEncoder;
 	const artifactTarget = await createExportTarget(
 		`${safeExportName(project.name)}.${format}`,
 		outputFormat.mimeType,
@@ -1390,7 +1469,9 @@ export async function renderMultiTrackVideoArtifact(
 		width,
 		height,
 		startFrame,
-		burnSubtitles: subtitleMode === 'burn'
+		burnSubtitles: subtitleMode === 'burn',
+		encoderConfig: resolvedEncoder.encoderConfig ?? undefined,
+		hardwareEncode: resolvedEncoder.hardware
 	};
 	const splices =
 		options.encodeSegments && options.copyPictures !== false

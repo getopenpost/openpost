@@ -630,7 +630,6 @@ export const contentActions = [
 					name: layer.name,
 					workspaceID: editor.workspaceID,
 					designID: editor.id,
-					pageID: page.id,
 					guestMode: services.guestMode,
 					removal: services.backgroundRemoval,
 					modelBaseURL: services.backgroundModelBaseURL,

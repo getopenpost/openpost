@@ -33,7 +33,6 @@ export async function bakeImageEditorLayers(
 				file,
 				source: 'image_editor_edit',
 				designDocumentId: destination.designID,
-				designPageId: plan.pageID,
 				retentionClass: 'library',
 				signal
 			});

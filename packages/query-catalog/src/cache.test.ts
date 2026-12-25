@@ -8,6 +8,8 @@ import {
   openPostQueryKeys,
   publicationDetailQueryOptions,
   reconcileMediaListItemMutation,
+  reconcileSavedPublicationInSchedulingLists,
+  schedulingQueryKeys,
   seedPublicationDetail,
   type MediaListItem,
   type Publication,
@@ -135,6 +137,70 @@ describe("media infinite list query options", () => {
       mediaQueryKeys.infiniteList("workspace-1", { assetKind: "library", limit: 40 }),
     );
     expect(updated?.pages[3]?.media[4]?.is_favorite).toBe(true);
+  });
+});
+
+describe("reconcileSavedPublicationInSchedulingLists", () => {
+  it("patches unfiltered draft lists in place and skips filtered lists", () => {
+    const client = new QueryClient({ defaultOptions: openPostQueryDefaults });
+    const sidebarKey = schedulingQueryKeys.publications("workspace-1", {
+      status: "draft",
+      limit: 50,
+      allPages: true,
+    });
+    const filteredKey = schedulingQueryKeys.publications("workspace-1", {
+      status: "draft",
+      search: "launch",
+      limit: 50,
+      allPages: true,
+    });
+    const older = {
+      ...publication("draft", 1, "2026-09-01T10:00:00Z"),
+      id: "draft-1",
+      created_at: "2026-09-01T09:00:00Z",
+      source_text: "First draft",
+    } as Publication;
+    const other = {
+      ...publication("draft", 1, "2026-09-01T08:00:00Z"),
+      id: "draft-0",
+      created_at: "2026-09-01T08:00:00Z",
+      source_text: "Older draft",
+    } as Publication;
+    client.setQueryData(sidebarKey, [older, other]);
+    client.setQueryData(filteredKey, [older]);
+
+    const updated = {
+      ...older,
+      revision: 2,
+      updated_at: "2026-09-01T10:05:00Z",
+      source_text: "Updated draft",
+    } as Publication;
+    const reconciled = reconcileSavedPublicationInSchedulingLists(client, updated, "workspace-1");
+
+    const sidebarQuery = client.getQueryCache().find({ queryKey: sidebarKey, exact: true })!;
+    const filteredQuery = client.getQueryCache().find({ queryKey: filteredKey, exact: true })!;
+    expect(reconciled.has(sidebarQuery)).toBe(true);
+    expect(reconciled.has(filteredQuery)).toBe(false);
+    expect(client.getQueryData(sidebarKey)).toEqual([updated, other]);
+    expect(client.getQueryData(filteredKey)).toEqual([older]);
+
+    const created = {
+      ...publication("draft", 1, "2026-09-02T10:00:00Z"),
+      id: "draft-2",
+      created_at: "2026-09-02T10:00:00Z",
+      source_text: "Newest draft",
+    } as Publication;
+    reconcileSavedPublicationInSchedulingLists(client, created, "workspace-1");
+    expect(client.getQueryData(sidebarKey)).toEqual([created, updated, other]);
+
+    // Older revisions do not overwrite newer cached entries.
+    reconcileSavedPublicationInSchedulingLists(client, older, "workspace-1");
+    expect(client.getQueryData(sidebarKey)).toEqual([created, updated, other]);
+
+    // Leaving draft status removes the entry from the draft list.
+    const scheduled = { ...updated, revision: 3, status: "scheduled" } as Publication;
+    reconcileSavedPublicationInSchedulingLists(client, scheduled, "workspace-1");
+    expect(client.getQueryData(sidebarKey)).toEqual([created, other]);
   });
 });
 

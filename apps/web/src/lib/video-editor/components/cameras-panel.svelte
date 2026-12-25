@@ -276,7 +276,7 @@
 			<Button
 				size="xs"
 				variant="ghost"
-				class="ms-auto min-w-0 [@media(pointer:coarse)]:min-h-11"
+				class="ms-auto max-w-full min-w-0 [@media(pointer:coarse)]:min-h-11"
 				disabled={pictures.length < 2 || matchingColors}
 				onclick={() => void matchCameraColors()}
 				data-cameras-match-colors

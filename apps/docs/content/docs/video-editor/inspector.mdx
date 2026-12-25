@@ -32,7 +32,7 @@ Every numeric row shares the same gestures:
 
 In **Frame**, adjust **Scale**, **Position** (X and Y), **Size** (W and H with aspect-ratio lock), and **Rotation**.
 
-When you place landscape footage into a vertical Shorts project (or switch a project's canvas shape), choose how clips fill the frame:
+When you place landscape footage into a vertical project (or switch a project's canvas shape), choose how clips fill the frame:
 
 - **Fit**: keeps the entire picture inside the frame.
 - **Fill**: scales the clip to cover the whole frame, cropping the sides.
@@ -40,12 +40,17 @@ When you place landscape footage into a vertical Shorts project (or switch a pro
 
 When a newly placed clip crosses orientation with the canvas, a prompt offers **Fill frame** right away, and stays visible until you act or dismiss it. You can also right-click any clip on the timeline to choose **Fill frame**, **Keep whole video**, or **Fit with blur**.
 
+To make a vertical version of a finished video, open the sequence menu at the top left of the timeline, choose **Duplicate**, then **Change format…** and **Fill frame** in the inspector. The original stays as it is, and small pictures such as a logo keep their size and corner.
+
 ## Appearance, crop, and speed
 
 - **Appearance**: set **Opacity**, **Blend mode**, **Corner radius**, **Fade in from black**, and **Fade out to black**.
 - **Crop media**: trim the top, bottom, left, or right edges of a video or image without changing its scale.
 - **Speed**: speed up or slow down a clip, shape a speed curve, or toggle **Reverse**. By default, later clips on the same track and sync-locked tracks ripple with the change, markers and contained overlays follow, fitting transitions stay intact, and transcript captions rebuild from source time. Turn on **Keep other clips in place** to leave following clips where they are; if a slow-down does not fit, the panel reports the slowest rate that fits.
 - **Effects**: manage effects stacked on the clip, reorder or bypass them, and open **Color page** for full color grading. See [Effects and transitions](/video-editor/effects-and-transitions) and [Color grading](/video-editor/color).
+- **Steady**: measure camera movement once per source to smooth handheld shake while leaving steady pans intact, or turn on **Keep still** for a locked tripod look. Drag **Strength** for a live preview, toggle **Show crop area** to inspect the automatic crop, and see inline notices if a clip is already steady or lacks enough detail.
+- **Follow object**: draw a box around a moving subject on the preview, pick any overlapping title, sticker, shape, or **Zoom to follow**, and press **Follow** to generate keyframes. Any frames where tracking lost the subject appear with a **Fix from here** button to redraw and continue.
+- **Hide an area**: draw a rectangle or ellipse to blur, pixelate, or cover a screen, plate, or face over a chosen time range, still or following the subject. If tracking loses the subject, the box stays where the subject was last seen and gets a little bigger, so check those moments before exporting. Hiding changes the exported video; the original file in the project still shows everything.
 - **Advanced**: set the **Anchor point** for rotation and scaling, **Flip** horizontally or vertically, set a **Mask**, apply **Corner pin**, or attach the clip to a **Parent** layer.
 
 ## Edit several clips at once

@@ -116,9 +116,8 @@ it('seeks on click, corrects by typing over a selection without cutting, and add
 			'everyone',
 			'again'
 		]);
-		expect(timelineStore.items.find((item) => item.type === 'subtitle')?.cues?.[0]?.text).toBe(
-			'Hello everyone again'
-		);
+		const captions = timelineStore.items.find((item) => item.type === 'subtitle');
+		expect(captions?.cues?.map((cue) => cue.text)).toEqual(['Hello everyone', 'again']);
 		await screen.getByRole('button', { name: 'everyone', exact: true }).dblClick();
 		await screen.getByRole('button', { name: 'Add as text' }).click();
 		expect(timelineStore.items.find((item) => item.type === 'text')).toMatchObject({
@@ -165,6 +164,29 @@ it('deletes a Shift-click selection with Delete and restores it with undo', asyn
 	commandHistory.undo();
 	expect(timelineStore.itemById.get('speech')?.durationInFrames).toBe(180);
 	await expect.element(screen.getByRole('button', { name: 'world', exact: true })).toBeVisible();
+});
+
+it('extends a touch selection to the next word tapped', async () => {
+	speech();
+	const screen = await render(SpeechScript, { onedit: vi.fn() });
+	const tap = (text: string) => {
+		const word = screen.getByRole('button', { name: text, exact: true }).element();
+		for (const type of ['pointerdown', 'pointerup'])
+			word.dispatchEvent(
+				new PointerEvent(type, {
+					bubbles: true,
+					cancelable: true,
+					pointerId: 7,
+					pointerType: 'touch'
+				})
+			);
+	};
+	tap('Hello');
+	tap('Hello');
+	await expect.element(screen.getByRole('toolbar')).toBeVisible();
+	tap('world');
+	await screen.getByRole('button', { name: /^Delete 1[.,]9 s$/ }).click();
+	await expect.poll(videoFrames).toBe(120);
 });
 
 it('removes the clicked word with Backspace and keeps the script one tab stop', async () => {

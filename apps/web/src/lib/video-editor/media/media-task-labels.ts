@@ -37,6 +37,10 @@ function mediaTaskKindLabel(task: MediaTask): string {
 			return m.video_editor_task_upscale();
 		case 'frame-interpolation':
 			return m.video_editor_task_interpolation();
+		case 'stabilize':
+			return m.motion_task_stabilizing();
+		case 'object-track':
+			return m.motion_task_following();
 		case 'project-export':
 			return m.video_editor_task_project_export();
 		case 'multicam':

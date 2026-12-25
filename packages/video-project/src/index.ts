@@ -69,6 +69,19 @@ export interface CapturedVideoProjectInput {
   createdAt?: number;
 }
 
+export interface CapturedPointerTrack {
+  id: string;
+  samples: Array<{ time: number; x: number; y: number; glyph?: "arrow" | "hand" | "text" }>;
+  buttons: Array<{
+    time: number;
+    x: number;
+    y: number;
+    down: boolean;
+    button: number;
+    glyph?: "arrow" | "hand" | "text";
+  }>;
+}
+
 export interface CapturedVideoProjectAssetInput {
   id: string;
   kind: "screen" | "camera" | "microphone";
@@ -78,6 +91,7 @@ export interface CapturedVideoProjectAssetInput {
   width: number;
   height: number;
   preparation: ProjectAssetPreparation;
+  pointerTrack?: CapturedPointerTrack;
 }
 
 export interface CapturedVideoProjectAssetsInput {
@@ -216,6 +230,10 @@ export function createCapturedVideoProjectDocumentFromAssets(
     0,
   );
 
+  const pointerTracks = input.assets
+    .filter((asset) => asset.kind === "screen" && asset.pointerTrack)
+    .map((asset) => asset.pointerTrack!);
+
   return {
     id: input.id,
     name: input.name,
@@ -291,8 +309,24 @@ export function createCapturedVideoProjectDocumentFromAssets(
         const sourceHeight = asset.height > 0 ? asset.height : canvasHeight;
         const croppedWidth = Math.max(1, Math.round(sourceWidth * crop.width));
         const croppedHeight = Math.max(1, Math.round(sourceHeight * crop.height));
+        const demo =
+          asset.kind === "screen" && asset.pointerTrack
+            ? {
+                role: "screen" as const,
+                cursor: {
+                  mode: "hidden" as const,
+                  size: 1.5,
+                  smoothing: "smooth" as const,
+                  halo: false,
+                  clickRing: false,
+                  color: "#ffffff",
+                  trackId: asset.pointerTrack.id,
+                },
+              }
+            : undefined;
         return {
           ...base,
+          ...(demo ? { demo } : undefined),
           transform: {
             x: 0,
             y: 0,
@@ -309,6 +343,7 @@ export function createCapturedVideoProjectDocumentFromAssets(
         };
       }),
       transitions: [],
+      ...(pointerTracks.length > 0 ? { pointerTracks } : undefined),
     },
     animationPresets: [],
   };

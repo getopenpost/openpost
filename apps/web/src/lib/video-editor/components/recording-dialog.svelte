@@ -32,6 +32,7 @@
 		type RecorderPreferencesStore
 	} from '#lib/video-editor/recorder/recorder-preferences.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 
 	let {
@@ -399,7 +400,20 @@
 			);
 			editorSession.scheduleAutosave();
 			result.itemIds.forEach((id) => oninserted(id));
-			showToast(m.video_editor_recording_inserted(), 'success');
+			const screenIndex = artifacts.findIndex((artifact) => artifact.kind === 'screen');
+			const screenItemId = screenIndex >= 0 ? result.itemIds[screenIndex] : undefined;
+			showToast(
+				m.video_editor_recording_inserted(),
+				'success',
+				screenItemId
+					? {
+							actionLabel: m.demo_zoom_on_clicks(),
+							onAction: () => {
+								void editorCommands.invoke('focus.zoomOnClicks', { itemId: screenItemId });
+							}
+						}
+					: undefined
+			);
 			await recorder.discardArtifacts(artifacts);
 			if (destination.isCurrent()) onopenchange(false);
 		} catch (error) {
@@ -846,7 +860,7 @@
 						<p class="text-xs text-muted-foreground">{systemAudioStatusText}</p>
 					{/if}
 
-					<div class="flex flex-wrap justify-center gap-2 pt-1">
+					<div class="flex flex-wrap justify-center gap-2 pt-1" data-recorder-control>
 						<Button
 							variant="destructive"
 							class="min-h-8 min-w-32 [@media(pointer:coarse)]:min-h-11"

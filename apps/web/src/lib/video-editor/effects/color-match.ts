@@ -94,10 +94,11 @@ const MIN_LINEAR_CHANNEL = 1e-4;
 const WHITE_BALANCE_LIMIT = 100;
 const EXPOSURE_MIN = -3;
 const EXPOSURE_MAX = 3;
-const CONTRAST_MIN = 0.5;
-const CONTRAST_MAX = 1.8;
-const SATURATION_MIN = -100;
-const SATURATION_MAX = 100;
+// Contrast and colourfulness are read from what stands in front of each camera. A red shirt is
+// not a camera setting, so these two may only help a little.
+const CONTRAST_MIN = 0.77;
+const CONTRAST_MAX = 1.3;
+const SATURATION_LIMIT = 30;
 
 /** IEC 61966-2-1 sRGB EOTF (sRGB [0, 1] -> linear [0, 1]). */
 export function srgbToLinear(value: number): number {
@@ -630,7 +631,7 @@ export function computeColorMatch(
 		const srgbRatio = clamp(reference.srgbChromaP75 / chromaAfterContrast, 0.25, 2.0);
 		const candidate = (srgbRatio - 1) * 100;
 		if (Math.abs(candidate) >= 3) {
-			rawSaturation = clamp(candidate, SATURATION_MIN, SATURATION_MAX);
+			rawSaturation = clamp(candidate, -SATURATION_LIMIT, SATURATION_LIMIT);
 		}
 	}
 

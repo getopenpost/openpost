@@ -6,6 +6,7 @@ import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { VideoCodec } from 'mediabunny';
 import { abortError } from '@openpost/editor-shared/abort';
 import { decoderConfigKey } from '../export/instant-sources';
+import type { ScaledPpsSpec } from '../export/avc/stream-joiner';
 import type { ExportContainer } from '../export/container-formats';
 import type { ExportPiece, SpliceGroup, SpliceStretch } from '../export/splice-plan';
 import type { Project } from '../project/types';
@@ -82,6 +83,8 @@ export interface VideoSegmentSettings {
 	 * segment comes back as part of the one stream they join into.
 	 */
 	join?: readonly Uint8Array[];
+	/** High-profile scaled PPS entries pre-allocated on `StreamJoiner` for affine colour grades. */
+	scaledPps?: readonly ScaledPpsSpec[];
 }
 
 export interface EncodedVideoSegment {

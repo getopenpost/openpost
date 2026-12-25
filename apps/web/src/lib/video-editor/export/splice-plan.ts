@@ -23,7 +23,8 @@ import {
 	prepareTransitionBlends,
 	transitionBlendsAtFrame
 } from '../media/render-plan';
-import { toneMapOf, type ToneMap } from './avc/tone-map';
+import { colorGradeOf, type ColorGradeSpec } from './avc/affine-grade';
+import type { ToneMap } from './avc/tone-map';
 import { unmodifiedVideo } from './instant-plan';
 
 export interface SpliceSource {
@@ -31,6 +32,8 @@ export interface SpliceSource {
 	input: number;
 	/** Whether its pictures can be changed. Otherwise they can only be copied as they are. */
 	editable: boolean;
+	/** Whether affine PPS-scaling transcoding can run on this source (CABAC, even with B-frames). */
+	affineEditable?: boolean;
 	/** Presentation time of every picture, in decoding order. */
 	times: readonly number[];
 	/** Presentation times of the key frames, ascending. */
@@ -59,6 +62,8 @@ export interface SpliceStretch {
 	input: number;
 	/** The clip's effects as black and white with a tone curve, when that is all they are. */
 	tone?: ToneMap;
+	/** Static per-pixel color grade (affine fast path or closed-loop full-color transcode). */
+	color?: ColorGradeSpec;
 	groups: SpliceGroup[];
 }
 
@@ -78,6 +83,8 @@ export interface SplicePlanInput {
 	startFrame: number;
 	totalFrames: number;
 	burnSubtitles: boolean;
+	/** Whether closed-loop full-color transcoding (curves, LUTs, non-affine) should be used. Defaults to true. */
+	allowClosedLoopColor?: boolean;
 }
 
 /**
@@ -108,14 +115,16 @@ export function isFullFrameClip(
 interface BaseClip {
 	item: TimelineItem;
 	tone: ToneMap | null;
+	color: ColorGradeSpec | null;
 }
 
-/** Finds the clip that a frame shows untouched, or in black and white, under nothing but covers. */
+/** Finds the clip that a frame shows untouched, or with a supported color grade, under nothing but covers. */
 function baseClipFinder({
 	project,
 	media,
 	sources,
-	burnSubtitles
+	burnSubtitles,
+	allowClosedLoopColor = true
 }: SplicePlanInput): (frame: number) => BaseClip | null {
 	const { width, height, fps } = project.metadata;
 	const items = project.timeline?.items ?? [];
@@ -133,15 +142,15 @@ function baseClipFinder({
 		topFirst.filter((item) => isFullFrameClip(item, media.get(item.mediaId ?? ''), width, height))
 	);
 	// Equal effects give the same object, so stretches can be compared.
-	const tones = new Map<string, ToneMap | null>();
-	const toneFor = (effects: ItemEffect[]): ToneMap | null => {
+	const grades = new Map<string, ColorGradeSpec | null>();
+	const gradeFor = (effects: ItemEffect[]): ColorGradeSpec | null => {
 		const key = JSON.stringify(effects.map(({ id: _id, ...effect }) => effect));
-		let tone = tones.get(key);
-		if (tone === undefined) {
-			tone = toneMapOf(effects);
-			tones.set(key, tone);
+		let grade = grades.get(key);
+		if (grade === undefined) {
+			grade = colorGradeOf(effects);
+			grades.set(key, grade);
 		}
-		return tone;
+		return grade;
 	};
 	return (frame) => {
 		if (transitionBlendsAtFrame(transitions, frame).size > 0) return null;
@@ -154,10 +163,25 @@ function baseClipFinder({
 			const effects = effectsForItemAtFrame(item, order, adjustments, frame);
 			if (fullFrame.has(item)) {
 				const source = sources.get(item.mediaId!);
-				const tone = effects.length > 0 ? toneFor(effects) : null;
-				if (!source || (effects.length > 0 && !tone)) return null;
+				if (!source) return null;
 				if (visualClipFadeOpacityAtFrame(item, frame, fps) < 1) return null;
-				return source.editable || (!covered && !tone) ? { item, tone } : null;
+				if (effects.length === 0) {
+					return source.editable || !covered ? { item, tone: null, color: null } : null;
+				}
+				const grade = gradeFor(effects);
+				if (!grade) return null;
+				if (grade.mode === 'monochrome') {
+					return source.editable ? { item, tone: grade.tone!, color: null } : null;
+				}
+				if (grade.mode === 'affine-fast') {
+					if (!covered && (source.affineEditable ?? source.editable)) {
+						return { item, tone: null, color: grade };
+					}
+					return source.editable && allowClosedLoopColor
+						? { item, tone: null, color: grade }
+						: null;
+				}
+				return source.editable && allowClosedLoopColor ? { item, tone: null, color: grade } : null;
 			}
 			if (!isPlainItem({ ...item, effects })) return null;
 			if (!isSmallCover(item)) return null;
@@ -357,9 +381,16 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 		const to = changes[index + 1]!;
 		const base = baseAt(from);
 		const end = baseAt(to - 1);
-		if (!base || end?.item !== base.item || end.tone !== base.tone) continue;
+		if (!base || end?.item !== base.item || end.tone !== base.tone || end.color !== base.color)
+			continue;
 		const last = stretches.at(-1);
-		if (last?.item === base.item && last.tone === base.tone && last.to === from) last.to = to;
+		if (
+			last?.item === base.item &&
+			last.tone === base.tone &&
+			last.color === base.color &&
+			last.to === from
+		)
+			last.to = to;
 		else stretches.push({ ...base, from, to });
 	}
 	const pieces: ExportPiece[] = [];
@@ -368,7 +399,7 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 		if (frame > covered) pieces.push({ firstFrame: covered, frameCount: frame - covered });
 		covered = Math.max(covered, frame);
 	};
-	for (const { item, tone, from, to } of stretches) {
+	for (const { item, tone, color, from, to } of stretches) {
 		const mediaId = item.mediaId!;
 		const source = sources.get(mediaId)!;
 		for (const run of consecutiveRuns(placeGroups(item, source, from, to, fps))) {
@@ -384,6 +415,7 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 					mediaId,
 					input: source.input,
 					tone: tone ?? undefined,
+					color: color ?? undefined,
 					groups
 				}
 			});

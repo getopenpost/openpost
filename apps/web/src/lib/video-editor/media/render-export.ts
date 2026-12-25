@@ -1129,7 +1129,7 @@ export class TimelineSegmentRenderer {
 	) {
 		this.fps = project.metadata.fps;
 		this.renderer = new TimelineFrameRenderer(project, { ...settings, opaque: true });
-		this.joiner = settings.join ? new StreamJoiner(settings.join) : null;
+		this.joiner = settings.join ? new StreamJoiner(settings.join, settings.scaledPps) : null;
 		// Copied pictures are limited range, and only pictures made in memory are sure to match.
 		this.fromMemory = this.joiner ? Promise.resolve(true) : encodesFromMemory(settings);
 	}
@@ -1407,7 +1407,7 @@ export async function renderMultiTrackVideoArtifact(
 	const videoTrack = createVideoTrack(
 		{
 			project,
-			settings: { ...settings, join: splices?.join },
+			settings: { ...settings, join: splices?.join, scaledPps: splices?.scaledPps },
 			pieces: splices?.pieces,
 			totalFrames,
 			signal: options.signal,

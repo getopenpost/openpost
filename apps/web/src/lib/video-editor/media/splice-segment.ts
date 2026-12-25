@@ -1,6 +1,7 @@
 /** Copies one stretch of a clip into the export, with what is on top put into its pictures. */
 import { EncodedPacketSink, type EncodedPacket, type InputVideoTrack } from 'mediabunny';
 import { nalType, packetNals } from '../export/avc/bits';
+import { ColorTranscoder } from '../export/avc/color-transcoder';
 import { GopSplicer, type SplicePicture } from '../export/avc/gop-splicer';
 import {
 	createJoinState,
@@ -96,13 +97,15 @@ export class SegmentSplicer {
 	}
 
 	/** The one place that decides how the pictures of a stretch are changed. */
-	private splicerFor({ input, tone }: SpliceStretch): GroupSplicer {
-		const key = JSON.stringify([input, tone]);
+	private splicerFor({ input, tone, color }: SpliceStretch): GroupSplicer {
+		const key = JSON.stringify([input, tone, color]);
 		if (this.current?.key !== key) {
 			this.release();
 			const splicer = tone
 				? new ToneTranscoder(this.joiner, input, tone)
-				: new GopSplicer(this.joiner, input);
+				: color
+					? new ColorTranscoder(this.joiner, input, color)
+					: new GopSplicer(this.joiner, input);
 			this.current = { key, splicer };
 		}
 		return this.current.splicer;

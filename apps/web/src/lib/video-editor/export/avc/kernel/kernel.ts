@@ -139,6 +139,39 @@ export type AvcKernel = {
 		coverMask: number,
 		chromaMask: number
 	): number;
+	peekFirstMbIntra(
+		rbsp: number,
+		length: number,
+		start: number,
+		sliceType: number,
+		cabacInitIdc: number,
+		sliceQp: number
+	): number;
+	applyColorLut(src: number, dst: number, lutY: number, lutUV: number): void;
+	measureAffineMismatch(
+		src: number,
+		target: number,
+		aY: number,
+		bY: number,
+		aU: number,
+		bU: number,
+		aV: number,
+		bV: number,
+		threshold: number
+	): number;
+	encodeColorSlice(
+		src: number,
+		out: number,
+		target: number,
+		planes: number,
+		firstMb: number,
+		endMb: number,
+		sliceQp: number,
+		rcAdj: number,
+		coverMask: number,
+		forceIntra: number,
+		qpBias: number
+	): number;
 };
 
 type PredictIntra = (

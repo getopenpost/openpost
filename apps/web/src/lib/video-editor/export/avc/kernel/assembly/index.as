@@ -24,13 +24,14 @@ export {
 } from './reconstruct';
 export { skipVector } from './motion-vectors';
 export { predictIntraMode } from './neighbours';
-export { parseSlice } from './slice-parser';
+export { parseSlice, peekFirstMbIntra } from './slice-parser';
 export { writeSlice } from './slice-writer';
 export { addDc4x4, addResidual4x4, addResidual8x8, inverseChromaDc, inverseLumaDc } from './transform';
 export { predictInter } from './inter';
 export { copyMacroblocks, endFilter, fillFrame, redraw, startFilter } from './overlay';
 export { expectChanges, requireSamples, startPlan } from './regions';
 export { encodeToneSlice, prepareToneOutput, toneMapLuma } from './tone';
+export { applyColorLut, encodeColorSlice, measureAffineMismatch } from './color';
 
 /** Call once. Returns the address of a list of addresses. */
 export function start(): usize {

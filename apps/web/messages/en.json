@@ -9224,5 +9224,15 @@
 	"changed_part_reposts": "reposts",
 	"changed_part_draft": "draft",
 	"theme_font_display": "While the font loads",
-	"common_added": "Added"
+	"common_added": "Added",
+	"video_editor_command_place": "Place clips",
+	"video_editor_check_video": "Check video",
+	"video_editor_check_video_checking": "Checking timeline...",
+	"video_editor_check_video_clean": "No issues found.",
+	"video_editor_check_video_fix": "Fix",
+	"video_editor_go_to_older_export_time": "Go to a time from an older export",
+	"video_editor_go_to_time_go": "Go",
+	"video_editor_older_export_invalid_time": "Enter a time such as 26:30.",
+	"video_editor_older_export_removed": "That moment was removed from the timeline.",
+	"video_editor_older_export_not_found": "That time is outside this export."
 }

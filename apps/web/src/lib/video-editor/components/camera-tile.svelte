@@ -1,6 +1,7 @@
 <!--
 	One angle of the Cameras view. Plays a pooled video next to the program, or
-	refreshes a still when it may not decode all the time.
+	refreshes a still when it may not decode all the time. A paused picture shows
+	the colour the program would have; grading every playing angle would cost frames.
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
@@ -10,6 +11,8 @@
 		releasePooledVideo,
 		type PooledVideoElement
 	} from '#lib/video-editor/preview/video-pool.ts';
+	import { drawGradedFrame } from '#lib/video-editor/effects/color-grade-tile-renderer.ts';
+	import type { GpuRenderEffect } from '#lib/video-editor/effects/gpu/compositor.ts';
 	import { getBrowserMediaPlaybackRate } from '#lib/video-editor/preview/shuttle.ts';
 
 	let {
@@ -19,6 +22,7 @@
 		fileTime,
 		rate,
 		transportRate,
+		grade,
 		playing,
 		live,
 		active,
@@ -33,6 +37,8 @@
 		/** File seconds per timeline second. */
 		rate: number;
 		transportRate: number;
+		/** The colour effects this angle has in the program. */
+		grade: readonly GpuRenderEffect[];
 		playing: boolean;
 		live: boolean;
 		active: boolean;
@@ -128,6 +134,33 @@
 		video.addEventListener('seeked', settle);
 		return () => video.removeEventListener('seeked', settle);
 	});
+
+	let gradedCanvas = $state.raw<HTMLCanvasElement | null>(null);
+	let gradeShown = $state(false);
+	const gradeKey = $derived(JSON.stringify(grade));
+	$effect(() => {
+		const video = pooled?.video;
+		const canvas = gradedCanvas;
+		if (!video || !canvas || playing || gradeKey === '[]') {
+			gradeShown = false;
+			return;
+		}
+		const effects = untrack(() => grade);
+		let current = true;
+		const draw = async () => {
+			if (video.seeking || video.readyState < video.HAVE_CURRENT_DATA) return;
+			const drawn = await drawGradedFrame(canvas, video, effects);
+			if (current) gradeShown = drawn;
+		};
+		void draw();
+		video.addEventListener('seeked', draw);
+		video.addEventListener('loadeddata', draw);
+		return () => {
+			current = false;
+			video.removeEventListener('seeked', draw);
+			video.removeEventListener('loadeddata', draw);
+		};
+	});
 </script>
 
 <button
@@ -147,6 +180,13 @@
 		class:invisible={fileTime === null}
 		aria-hidden="true"
 	></span>
+	<canvas
+		bind:this={gradedCanvas}
+		class="absolute inset-0 size-full object-contain"
+		class:invisible={!gradeShown || fileTime === null}
+		data-graded={gradeShown}
+		aria-hidden="true"
+	></canvas>
 	{#if fileTime === null}
 		<span class="absolute inset-0 grid place-items-center px-2 text-[11px] text-white/80">
 			{m.video_editor_multicam_not_here()}

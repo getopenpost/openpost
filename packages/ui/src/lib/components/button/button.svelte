@@ -95,12 +95,10 @@
 	const resolvedIntent = $derived(intent ?? legacyIntent[variant ?? 'default']);
 	const resolvedVariant = $derived(intent ?? variant);
 
-	const hasActionFeedback = $derived(
-		resolvedIntent === 'focal' ||
-			resolvedIntent === 'primary' ||
-			resolvedIntent === 'ordinary' ||
-			resolvedIntent === 'destructive'
+	const hasDither = $derived(
+		resolvedIntent === 'focal' || resolvedIntent === 'primary' || resolvedIntent === 'ordinary'
 	);
+	const hasActionFeedback = $derived(hasDither || resolvedIntent === 'destructive');
 </script>
 
 {#if href}
@@ -108,7 +106,7 @@
 		bind:this={ref}
 		data-slot="button"
 		data-dither-button
-		use:ditherSurface={{ kind: 'button', interactive: true }}
+		use:ditherSurface={{ kind: 'button', interactive: true, enabled: hasDither }}
 		data-action-intent={resolvedIntent}
 		data-cuelume-toggle={hasActionFeedback ? 'release' : undefined}
 		class={cn(buttonVariants({ variant: resolvedVariant, size, multiline }), className)}
@@ -125,7 +123,7 @@
 		bind:this={ref}
 		data-slot="button"
 		data-dither-button
-		use:ditherSurface={{ kind: 'button', interactive: true }}
+		use:ditherSurface={{ kind: 'button', interactive: true, enabled: hasDither }}
 		data-action-intent={resolvedIntent}
 		data-cuelume-toggle={hasActionFeedback ? 'release' : undefined}
 		class={cn(buttonVariants({ variant: resolvedVariant, size, multiline }), className)}

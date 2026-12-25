@@ -58,11 +58,13 @@
 			{@render trigger(controlProps(props))}
 		{/snippet}
 	</Trigger>
-	<Content {side} class={hint ? 'max-w-64 flex-col items-start gap-0.5' : undefined}>
-		<span class="flex items-center gap-1.5">
-			<span>{label}</span>
-			{#if shortcut}<span class="text-background/70 tabular-nums">{shortcut}</span>{/if}
-		</span>
-		{#if hint}<span class="text-background/75">{hint}</span>{/if}
-	</Content>
+	{#if open && !!label}
+		<Content {side} class={hint ? 'max-w-64 flex-col items-start gap-0.5' : undefined}>
+			<span class="flex items-center gap-1.5">
+				<span>{label}</span>
+				{#if shortcut}<span class="text-background/70 tabular-nums">{shortcut}</span>{/if}
+			</span>
+			{#if hint}<span class="text-background/75">{hint}</span>{/if}
+		</Content>
+	{/if}
 </Root>

@@ -198,6 +198,10 @@ export function buildDirectVideoCodecString(
 	return null;
 }
 
+type ExtendedVideoEncoderConfig = VideoEncoderConfig & {
+	hevc?: { format: 'hevc' | 'annexb' };
+};
+
 /**
  * Builds the exact WebCodecs `VideoEncoderConfig` matching `VideoSampleSource` with
  * `latencyMode: 'quality'`, or null for codecs/dimensions that need Mediabunny's fallback path.
@@ -225,7 +229,7 @@ export function buildDirectVideoEncoderConfig({
 	}
 	const codecString = buildDirectVideoCodecString(codec, width, height, bitrate);
 	if (!codecString) return null;
-	const config: VideoEncoderConfig = {
+	const config: ExtendedVideoEncoderConfig = {
 		codec: codecString,
 		width,
 		height,
@@ -654,23 +658,24 @@ export class DirectPacketEncoder {
 			(frameOffset > 0 && keyFrameSlot !== this.lastKeyFrameSlot);
 		if (frameOffset >= 0) this.lastKeyFrameSlot = keyFrameSlot;
 
-		const ownedFrame =
+		const frameToEncode =
 			picture instanceof VideoFrame &&
 			picture.timestamp === timestampUs &&
 			picture.duration === this.frameDurationUs
-				? null
+				? picture
 				: new VideoFrame(picture, {
 						timestamp: timestampUs,
 						duration: this.frameDurationUs
 					});
+		const ownsFrame = frameToEncode !== picture;
 		const finishSubmit = startProfileSpan('Video encode', 'Submit frame');
 		const tSubmit = performance.now();
 		try {
-			this.encoder.encode(ownedFrame ?? (picture as VideoFrame), { keyFrame });
+			this.encoder.encode(frameToEncode, { keyFrame });
 		} finally {
 			this.segmentStats.encodeSubmitMs += performance.now() - tSubmit;
 			finishSubmit?.();
-			ownedFrame?.close();
+			if (ownsFrame) frameToEncode.close();
 		}
 		if (this.isHardware) this.segmentStats.hwEncodedFrames++;
 		else this.segmentStats.swEncodedFrames++;

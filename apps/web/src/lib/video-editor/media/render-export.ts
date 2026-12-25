@@ -1372,6 +1372,7 @@ async function describeEncoder(
 	fps: number
 ): Promise<Uint8Array | null> {
 	if (typeof VideoEncoder !== 'undefined' && settings.hardwareEncode === true) {
+		// SAFETY: Chromium reports deviceMemory on navigator; elsewhere it is undefined.
 		const { deviceMemory } = globalThis.navigator as Navigator & { deviceMemory?: number };
 		const caps = await probeHardwareCapabilities({
 			codec: settings.codec,

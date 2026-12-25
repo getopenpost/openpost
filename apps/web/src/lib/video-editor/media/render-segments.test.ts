@@ -968,7 +968,8 @@ describe('video segments', () => {
 	it('isolates copy-only workers from hardware encoded segments and aggregates timing', async () => {
 		const workerAssignments: Array<{ index: number; segments: VideoSegment[] }> = [];
 		const open: OpenSegmentWorker = (_job, onEvent, workerIndex = 0) => {
-			const record = { index: workerIndex, segments: [] as VideoSegment[] };
+			const segments: VideoSegment[] = [];
+			const record = { index: workerIndex, segments };
 			workerAssignments.push(record);
 			queueMicrotask(() => onEvent({ type: 'segment-ready' }));
 			return {

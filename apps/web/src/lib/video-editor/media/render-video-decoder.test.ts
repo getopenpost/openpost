@@ -2,35 +2,38 @@ import { describe, expect, it, vi } from 'vitest';
 import type { VideoSample, VideoSampleSink } from 'mediabunny';
 import { ResilientVideoFrameDecoder } from './render-video-decoder';
 
+function makeStubFrame(w: number, h: number, timestamp: number): VideoFrame {
+	const stub: Partial<VideoFrame> = {
+		displayWidth: w,
+		displayHeight: h,
+		codedWidth: w,
+		codedHeight: h,
+		timestamp: Math.round(timestamp * 1_000_000),
+		close: vi.fn()
+	};
+	// SAFETY: test stub supplies every VideoFrame member ResilientVideoFrameDecoder reads.
+	return stub as VideoFrame;
+}
+
 function makeFakeVideoSample(options: {
 	displayWidth: number;
 	displayHeight: number;
 	timestamp: number;
 	rotation?: 0 | 90 | 180 | 270;
-}): {
-	sample: VideoSample;
-	transformSpy: ReturnType<typeof vi.fn>;
-	toVideoFrameSpy: ReturnType<typeof vi.fn>;
-} {
+}) {
 	const { displayWidth, displayHeight, timestamp, rotation = 0 } = options;
-	const makeFrame = (w: number, h: number): VideoFrame =>
-		// SAFETY: test stub implements the frame properties ResilientVideoFrameDecoder reads.
-		({
-			displayWidth: w,
-			displayHeight: h,
-			codedWidth: w,
-			codedHeight: h,
-			timestamp: Math.round(timestamp * 1_000_000),
+	const toVideoFrameSpy = vi.fn(() => makeStubFrame(displayWidth, displayHeight, timestamp));
+	const transformSpy = vi.fn<VideoSample['transform']>(async (opts) => {
+		const w = opts?.width ?? displayWidth;
+		const h = opts?.height ?? displayHeight;
+		const transformed: Partial<VideoSample> = {
+			toVideoFrame: () => makeStubFrame(w, h, timestamp),
 			close: vi.fn()
-		}) as unknown as VideoFrame;
-
-	const toVideoFrameSpy = vi.fn(() => makeFrame(displayWidth, displayHeight));
-	const transformSpy = vi.fn(async ({ width, height }: { width: number; height: number }) => ({
-		toVideoFrame: () => makeFrame(width, height),
-		close: vi.fn()
-	}));
-
-	const sample = {
+		};
+		// SAFETY: test stub supplies the transformed VideoSample methods scaledFrame uses.
+		return transformed as VideoSample;
+	});
+	const stub: Partial<VideoSample> = {
 		displayWidth,
 		displayHeight,
 		timestamp,
@@ -39,8 +42,9 @@ function makeFakeVideoSample(options: {
 		toVideoFrame: toVideoFrameSpy,
 		transform: transformSpy,
 		close: vi.fn()
-	} as unknown as VideoSample;
-
+	};
+	// SAFETY: test stub supplies every VideoSample member ResilientVideoFrameDecoder reads.
+	const sample = stub as VideoSample;
 	return { sample, transformSpy, toVideoFrameSpy };
 }
 

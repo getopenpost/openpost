@@ -121,8 +121,8 @@ func newAccountTextCardDefaults(account models.SocialAccount, settings map[strin
 	return textcards.NewPostDefaults(account.Platform, settings)
 }
 
-func validateTextCardOutput(rendition models.Rendition, segment RenditionSegmentResponse, settings map[string]any) []capabilities.ValidationIssue {
-	style, err := textcards.Parse(settings)
+func validateTextCardOutput(rendition models.Rendition, segment RenditionSegmentResponse) []capabilities.ValidationIssue {
+	style, err := textcards.Parse(segment.Settings)
 	if err != nil || !style.Applies(rendition.Platform, rendition.OutputProfile, segment.Body, len(segment.Media)) {
 		return nil
 	}

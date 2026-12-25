@@ -308,6 +308,8 @@ type MediaSummary struct {
 	AltText              string                 `json:"alt_text,omitempty"`
 	ThumbnailTimestampMS int                    `json:"thumbnail_timestamp_ms,omitempty"`
 	Settings             map[string]interface{} `json:"settings,omitempty"`
+	// Problem says why the stored file cannot go out. The check reports it.
+	Problem string `json:"-"`
 }
 
 type PublicationLifecycleEventResponse struct {
@@ -373,8 +375,6 @@ type ListPage struct {
 	NextCursor   string
 	HasMore      bool
 	Publications []PublicationResponse
-}
-
 	// Counts covers every status tab, on the first page of a tab only.
 	Counts *ListCounts
 }
@@ -385,6 +385,8 @@ type ListCounts struct {
 	Published int
 	Failed    int
 	Draft     int
+}
+
 // EnqueueResult identifies the exact durable work and destination state accepted by a delivery command.
 type EnqueueResult struct {
 	JobID                   string

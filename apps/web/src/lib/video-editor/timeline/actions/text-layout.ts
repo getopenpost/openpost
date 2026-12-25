@@ -113,6 +113,20 @@ export function setTextContent(
 	return updateItemProperties(itemId, textContentPatch(item, text), commandType);
 }
 
+/**
+ * Writes the copy of a text, or of one of its lines, without history while someone types.
+ * Null when the text cannot be edited.
+ */
+export function textWriter(itemId: string, line?: number): ((text: string) => void) | null {
+	if (!editableTextItem(itemId)) return null;
+	return (text) => {
+		const item = editableTextItem(itemId);
+		const patch =
+			item && (line === undefined ? textContentPatch(item, text) : spanPatch(item, line, { text }));
+		if (patch) timelineStore._updateItems([{ id: itemId, patch }]);
+	};
+}
+
 export function setTextItemLayout(itemId: string, layout: TextLayoutMode): boolean {
 	const item = editableTextItem(itemId);
 	if (!item || getTextItemLayoutMode(item) === layout) return false;
@@ -156,18 +170,24 @@ export function setTextItemLayout(itemId: string, layout: TextLayoutMode): boole
 	return true;
 }
 
-export function updateTextSpan(itemId: string, index: number, patch: Partial<TextSpan>): boolean {
-	const item = editableTextItem(itemId);
-	if (!item?.textSpans?.[index]) return false;
-	const spans = item.textSpans.map((span, spanIndex) =>
+function spanPatch(
+	item: TimelineItem,
+	index: number,
+	patch: Partial<TextSpan>
+): Partial<TimelineItem> | null {
+	if (!item.textSpans?.[index]) return null;
+	const textSpans = item.textSpans.map((span, spanIndex) =>
 		spanIndex === index ? { ...span, ...patch } : { ...span }
 	);
-	const text = spans.map((span) => span.text).join('\n');
-	commitTextPatch(itemId, 'UPDATE_TEXT_SPAN', {
-		text,
-		textSpans: spans,
-		label: buildTextItemLabelFromText(text)
-	});
+	const text = textSpans.map((span) => span.text).join('\n');
+	return { text, textSpans, label: buildTextItemLabelFromText(text) };
+}
+
+export function updateTextSpan(itemId: string, index: number, patch: Partial<TextSpan>): boolean {
+	const item = editableTextItem(itemId);
+	const next = item && spanPatch(item, index, patch);
+	if (!next) return false;
+	commitTextPatch(itemId, 'UPDATE_TEXT_SPAN', next);
 	return true;
 }
 

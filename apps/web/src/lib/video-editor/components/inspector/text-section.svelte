@@ -75,7 +75,11 @@
 	const resolved = $derived(resolveInActiveSequence(items));
 	const view = (item: TimelineItem) => resolved.get(item.id) ?? item;
 	const spans = $derived(single ? (primary.textSpans ?? []) : []);
-	let spanIndex = $state(0);
+	/** Every text opens on its first line, whichever line of the last one was edited. */
+	let spanIndex = $derived.by(() => {
+		void primaryId;
+		return 0;
+	});
 	const activeSpan = $derived(spans.length > 0 ? Math.min(spanIndex, spans.length - 1) : -1);
 	const span = $derived<TextSpan | undefined>(spans[activeSpan]);
 	const layout = $derived(single ? getTextItemLayoutMode(primary) : null);

@@ -23,7 +23,7 @@ import {
 import { exportStorageRoot } from '../workspace-fs/export-storage';
 
 const EXPORT_RECEIPTS_FILE = 'export-receipts.json';
-const MAX_STORED_RECEIPTS = 50;
+const MAX_STORED_RECEIPTS = 20;
 
 export interface ExportMapStretch {
 	/** 0-based frame range in the exported file (end exclusive). */
@@ -107,17 +107,6 @@ export interface CurrentTimelineState {
 }
 
 const memoryReceipts = new Map<string, ExportReceiptMap[]>();
-const listeners = new Set<(projectId: string) => void>();
-
-function notify(projectId: string): void {
-	for (const listener of listeners) listener(projectId);
-}
-
-/** Subscribe to export receipt additions for reactive UI updates. */
-export function subscribeExportReceipts(listener: (projectId: string) => void): () => void {
-	listeners.add(listener);
-	return () => listeners.delete(listener);
-}
 
 export function getCachedExportReceipts(projectId: string): ExportReceiptMap[] {
 	return memoryReceipts.get(projectId) ?? [];
@@ -273,7 +262,6 @@ export async function saveExportReceipt(
 		...existing.filter((entry) => entry.exportId !== receipt.exportId)
 	].slice(0, MAX_STORED_RECEIPTS);
 	memoryReceipts.set(projectId, merged);
-	notify(projectId);
 	try {
 		const root = await exportStorageRoot(projectId);
 		await writeJsonAtomic(root, receiptPath(projectId), {
@@ -284,6 +272,19 @@ export async function saveExportReceipt(
 		// Receipt persistence is best-effort and must never fail a finished export.
 	}
 	return receipt;
+}
+
+/** Build and persist an export receipt map without ever failing a finished export. */
+export async function recordExportReceipt(
+	projectId: string,
+	options: Parameters<typeof buildExportReceiptMap>[0]
+): Promise<ExportReceiptMap | null> {
+	try {
+		const receipt = buildExportReceiptMap(options);
+		return await saveExportReceipt(projectId, receipt);
+	} catch {
+		return null;
+	}
 }
 
 /** Load a project's saved export receipt maps, newest first. */
@@ -316,10 +317,10 @@ export async function listExportReceipts(projectId: string): Promise<ExportRecei
 /**
  * Parse an older-export timestamp into an output frame:
  * - number: seconds (e.g. `1590`, `12.5`)
- * - `"26:30"` -> MM:SS
- * - `"1:26:30"` -> HH:MM:SS (when 3 parts and no frames suffix, wait: handle HH:MM:SS vs HH:MM:SS:FF!)
- * - `"00:26:30:15"` -> HH:MM:SS:FF
- * - `"45s"` or `"120f"`
+ * - `"26:30"`: MM:SS
+ * - `"1:26:30"`: HH:MM:SS
+ * - `"00:26:30:15"`: HH:MM:SS:FF
+ * - `"45s"` or `"120f"`: explicit seconds or frames
  */
 export function parseExportTimeInput(value: number | string, fps: number): number | null {
 	const safeFps = Math.max(1, fps);

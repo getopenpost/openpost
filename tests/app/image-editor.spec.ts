@@ -40,6 +40,42 @@ test.describe("image editor", () => {
     }
   });
 
+  test("a picture is chosen, then replaced in place from the canvas", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/image-editor");
+    await page.getByRole("button", { name: /Instagram square/ }).click();
+    const canvas = page.getByRole("application", { name: "Design canvas" });
+    await expect(canvas).toBeVisible({ timeout: 20_000 });
+    const pixel = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const chooseFile = async (name: string) => {
+      const chooser = page.waitForEvent("filechooser");
+      await page.getByRole("button", { name: "Upload", exact: true }).click();
+      await (await chooser).setFiles({ name, mimeType: "image/png", buffer: pixel });
+    };
+    const layers = page.getByRole("tree", { name: "Layers", exact: true }).getByRole("treeitem");
+
+    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    await chooseFile("first.png");
+    await expect(layers).toHaveCount(1);
+    await expect(layers).toContainText("first");
+    // The Add panel steps aside, and the tools for the new picture show beside it.
+    await expect(page.getByRole("dialog", { name: "Add", exact: true })).toHaveCount(0);
+    const toolbar = page.getByRole("toolbar", { name: "Selection tools", exact: true });
+    await expect(toolbar.getByRole("button", { name: "Replace image" })).toBeVisible();
+
+    const box = (await page.getByTestId("image-editor-stage").boundingBox())!;
+    await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByRole("dialog", { name: "Replace image", exact: true })).toBeVisible();
+    await chooseFile("second.png");
+    await expect(layers).toContainText("second");
+    await expect(layers).toHaveCount(1);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(layers).toContainText("first");
+  });
+
   // A public visitor can create a design, keep working across a reload, and
   // export it without an account and without any server write. If local
   // persistence breaks, edits silently vanish; if the public boundary leaks,
@@ -484,7 +520,7 @@ test.describe("image editor compositing", () => {
     }
     await expect(layers).toHaveCount(2);
     await page.getByRole("menuitem", { name: "Layer", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Merge down", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Merge with layer below", exact: true }).click();
     await expect(layers).toHaveCount(1);
     await expect(page.getByTestId("image-editor-save-indicator")).toHaveAttribute(
       "data-state",
@@ -493,7 +529,7 @@ test.describe("image editor compositing", () => {
     await page.getByRole("button", { name: /^Undo/ }).click();
     await expect(layers).toHaveCount(2);
     await page.getByRole("menuitem", { name: "Layer", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Flatten page", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Merge all layers", exact: true }).click();
     await expect(layers).toHaveCount(1);
     await expect(page.getByTestId("image-editor-save-indicator")).toHaveAttribute(
       "data-state",
@@ -510,7 +546,7 @@ test.describe("image editor compositing", () => {
       .click();
     await page.getByRole("menuitem", { name: "Layer", exact: true }).click();
     const flatten = page.getByRole("menuitem", {
-      name: "Flatten page",
+      name: "Merge all layers",
       exact: true,
     });
     await flatten.evaluate((element) => element.scrollIntoView({ block: "center" }));
@@ -524,7 +560,7 @@ test.describe("image editor compositing", () => {
       .click();
     await page.getByRole("menuitem", { name: "Layer", exact: true }).click();
     await expect(
-      page.getByRole("menuitem", { name: "Rasterize to image", exact: true }),
+      page.getByRole("menuitem", { name: "Turn into an image", exact: true }),
     ).toBeVisible();
     await flatten.evaluate((element) => element.scrollIntoView({ block: "center" }));
     await expect(flatten).toBeInViewport({ ratio: 1 });
@@ -572,7 +608,8 @@ test.describe("image editor concurrency", () => {
         const staleStrip = stale.getByTestId("image-editor-page-strip");
         await sourceStrip.getByRole("button", { name: "Expand pages", exact: true }).click();
         await staleStrip.getByRole("button", { name: "Expand pages", exact: true }).click();
-        await sourceStrip.getByRole("button", { name: "Rename page", exact: true }).click();
+        await sourceStrip.getByRole("button", { name: "More actions", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Rename page", exact: true }).click();
         const pageName = sourceStrip.getByRole("textbox", {
           name: "Page name",
           exact: true,
@@ -690,7 +727,8 @@ test.describe("image editor page text", () => {
     const strip = page.getByTestId("image-editor-page-strip");
     await strip.getByRole("button", { name: "Expand pages", exact: true }).click();
     await strip.getByRole("button", { name: "Duplicate page", exact: true }).click();
-    await strip.getByRole("button", { name: "Resize page", exact: true }).click();
+    await strip.getByRole("button", { name: "More actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Resize page", exact: true }).click();
     const resizePage = page.getByRole("dialog", { name: "Resize", exact: true });
     // Size cards are labels around visually hidden radios; a person picks the card.
     await resizePage.getByText("Custom size", { exact: true }).click();
@@ -721,13 +759,13 @@ test.describe("image editor page text", () => {
       exact: true,
     });
     if (await expand.isVisible()) await expand.click();
-    const resize = strip.getByRole("button", {
-      name: "Resize page",
+    const pageActions = strip.getByRole("button", {
+      name: "More actions",
       exact: true,
     });
-    await resize.scrollIntoViewIfNeeded();
-    await expect(resize).toBeInViewport();
-    const box = await resize.boundingBox();
+    await pageActions.scrollIntoViewIfNeeded();
+    await expect(pageActions).toBeInViewport();
+    const box = await pageActions.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(44);
     expect(box?.height).toBeGreaterThanOrEqual(44);
 

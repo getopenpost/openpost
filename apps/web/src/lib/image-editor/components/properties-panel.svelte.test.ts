@@ -44,6 +44,7 @@ it('makes a picked stroke color visible and removes the stroke in one step', asy
 	const { editor, text } = editorWithText();
 	const screen = await render(Fixture, { editor });
 	expect(text().stroke_width).toBe(0);
+	await userEvent.click(screen.getByRole('button', { name: 'More options', exact: true }));
 	await userEvent.click(screen.getByRole('button', { name: 'Stroke', exact: true }));
 	const hex = screen.getByRole('textbox', { name: /hex/i });
 	await userEvent.fill(hex, '#2255cc');

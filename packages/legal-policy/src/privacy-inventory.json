@@ -966,6 +966,18 @@
       ]
     },
     {
+      "id": "local-image-last-export",
+      "technology": "localStorage",
+      "owner": "OpenPost Image Editor",
+      "identifier_kind": "exact",
+      "identifier": "openpost-image-editor-last-export",
+      "purpose": "Keeps the last Image Editor export destination and scale, so Export opens on them.",
+      "scope": "Application origin and public Image Editor on that origin.",
+      "duration": "Until the choice is replaced or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/image-editor/components/image-editor-export-dialog.svelte"]
+    },
+    {
       "id": "local-image-layout",
       "technology": "localStorage",
       "owner": "OpenPost Image Editor",

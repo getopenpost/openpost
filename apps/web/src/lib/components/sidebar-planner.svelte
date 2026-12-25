@@ -175,7 +175,8 @@
 		planDialogOpen = false;
 		untrack(() => void loadDrafts(currentWorkspaceId));
 		if (!currentWorkspaceId) return;
-		const keyHash = hashKey(sidebarDraftsQueryOptions(currentWorkspaceId).queryKey);
+		const queryKey = sidebarDraftsQueryOptions(currentWorkspaceId).queryKey;
+		const keyHash = hashKey(queryKey);
 		return queryClient.getQueryCache().subscribe((event) => {
 			if (
 				event.type !== 'updated' ||
@@ -184,9 +185,9 @@
 			) {
 				return;
 			}
-			const updated = event.query.state.data;
-			if (Array.isArray(updated)) {
-				drafts = plannerDrafts(updated as Publication[]);
+			const updated = queryClient.getQueryData<Publication[]>(queryKey);
+			if (updated) {
+				drafts = plannerDrafts(updated);
 				draftsError = '';
 			}
 		});

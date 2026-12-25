@@ -3,7 +3,7 @@ import { render } from 'vitest-browser-svelte';
 import PostPicture from '#lib/components/post-picture.svelte';
 import MediaTile from '../routes/media/media-tile.svelte';
 import type { MediaItem } from '#lib/media-presentation.ts';
-import type { components } from '#lib/api/types.js';
+import type { Publication } from '#lib/calendar/calendar-item.ts';
 import { mediaThumbSizeForCSS, mediaThumbTierURL } from './media-thumbnail.ts';
 
 describe('media thumbnail sizing and lazy loading', () => {
@@ -24,19 +24,45 @@ describe('media thumbnail sizing and lazy loading', () => {
 	});
 
 	it('renders 40px post row pictures with sm thumbnails, lazy loading, and async decoding', async () => {
-		const publication = {
+		const publication: Publication = {
 			id: 'pub-1',
+			workspace_id: 'ws-1',
+			created_by: 'user-1',
+			title: 'Launch post',
+			intent: 'post',
+			creation_preset: 'post',
+			creation_source: 'web',
+			content_profile: 'text',
+			source_text: 'Launch post',
+			status: 'draft',
+			revision: 1,
+			random_delay_minutes: 0,
+			random_delay_inherited: true,
+			metadata: {},
+			created_at: '2026-09-01T10:00:00Z',
+			updated_at: '2026-09-01T10:00:00Z',
+			repost_override: { mode: 'inherit' },
 			media: [
 				{
 					id: 'img-1',
 					mime_type: 'image/jpeg',
 					url: '/media/img-1',
-					original_filename: 'cover.jpg'
+					original_filename: 'cover.jpg',
+					analysis_status: 'ready',
+					aspect_ratio: '4:3',
+					dominant_type: 'image',
+					duration_ms: 0,
+					frame_rate: 0,
+					width: 1600,
+					height: 1200,
+					public_url_ready: true,
+					public_url_status: 200,
+					size: 12_000
 				}
 			],
 			segments: [],
 			renditions: []
-		} as unknown as components['schemas']['PublicationResponse'];
+		};
 
 		const screen = await render(PostPicture, { publication, class: 'size-10' });
 		const img = screen.container.querySelector('img');

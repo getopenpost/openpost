@@ -97,15 +97,17 @@ export class PublicationInvalidationCoalescer {
 	drain(revision: number): PublicationInvalidationBatch | null {
 		if (this.#pending.size === 0) return null;
 		const entries = [...this.#pending.entries()]
-			.map(([workspaceId, pending]): PublicationInvalidationEntry => ({
-				workspaceId,
-				scopes: [...pending.scopes].sort(),
-				dateKeys: [...pending.dateKeys].sort(),
-				activities: pending.coarseActivity ? [] : [...pending.activities].sort(),
-				...(pending.scopes.has('drafts') && !pending.draftsNeedRefetch
-					? { draftsReconciled: true }
-					: {})
-			}))
+			.map(([workspaceId, pending]) => {
+				const entry: PublicationInvalidationEntry = {
+					workspaceId,
+					scopes: [...pending.scopes].sort(),
+					dateKeys: [...pending.dateKeys].sort(),
+					activities: pending.coarseActivity ? [] : [...pending.activities].sort()
+				};
+				if (pending.scopes.has('drafts') && !pending.draftsNeedRefetch)
+					entry.draftsReconciled = true;
+				return entry;
+			})
 			.sort((left, right) => left.workspaceId.localeCompare(right.workspaceId));
 		this.#pending.clear();
 		return { revision, entries };
@@ -121,7 +123,7 @@ export function publicationInvalidationForWorkspace(
 	);
 	if (matching.length === 0) return null;
 	const draftMatches = matching.filter((entry) => entry.scopes.includes('drafts'));
-	return {
+	const entry: PublicationInvalidationEntry = {
 		workspaceId,
 		scopes: [...new Set(matching.flatMap((entry) => entry.scopes))].sort(),
 		dateKeys: [...new Set(matching.flatMap((entry) => entry.dateKeys))].sort(),
@@ -129,9 +131,9 @@ export function publicationInvalidationForWorkspace(
 			(entry) => entry.scopes.includes('activity') && !entry.activities.length
 		)
 			? []
-			: [...new Set(matching.flatMap((entry) => entry.activities))].sort(),
-		...(draftMatches.length > 0 && draftMatches.every((entry) => entry.draftsReconciled)
-			? { draftsReconciled: true }
-			: {})
+			: [...new Set(matching.flatMap((entry) => entry.activities))].sort()
 	};
+	if (draftMatches.length > 0 && draftMatches.every((match) => match.draftsReconciled))
+		entry.draftsReconciled = true;
+	return entry;
 }

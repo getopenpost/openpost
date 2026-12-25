@@ -54,6 +54,7 @@ import {
 	type StackLayerSource,
 	type StackTransitionParticipant
 } from './canvas-stack-compositor';
+import { GpuCanvasRing } from './gpu-canvas-ring';
 import { visualClipFadeOpacityAtFrame } from './clip-fades';
 import {
 	collectAdjustmentLayers,
@@ -216,7 +217,11 @@ export interface TimelineFrameRenderOptions {
 	backgroundColor?: string | null;
 	/** Nothing reads the canvas's transparency, which makes every copy of it cheaper. */
 	opaque?: boolean;
+	/** Number of rotating GPU canvas buffers for async hardware encoding. */
+	gpuRingSlots?: number;
 }
+
+const MAX_GPU_RASTER_CACHE = 16;
 
 /** The layer with a frame the canvas can draw. */
 async function drawable(layer: PictureLayer): Promise<PictureLayer> {
@@ -256,6 +261,18 @@ export class TimelineFrameRenderer {
 	private lottieProviderPromise: Promise<LottieFrameProvider> | null = null;
 	private readonly lottieBlobs = new Map<string, Blob>();
 	private readonly lottieSpecs = new Map<string, Promise<LottieRenderSpec>>();
+	private readonly gpuRasters = new Map<
+		string,
+		{
+			source: CanvasImageSource & TexImageSource;
+			revision: number | undefined;
+			canvas: OffscreenCanvas;
+			width: number;
+			height: number;
+			referenceSize: { width: number; height: number };
+		}
+	>();
+	private readonly gpuRing: GpuCanvasRing | null;
 	private readonly disposal = new RenderDisposalGate(() => this.disposeResources());
 	private pictureComposer: VideoPictureComposer | null = null;
 	private renderTail: Promise<void> = Promise.resolve();
@@ -284,6 +301,10 @@ export class TimelineFrameRenderer {
 				: new OffscreenCanvas(this.width, this.height);
 		// The first request for a context settles its attributes.
 		if (options.opaque) this.canvas.getContext('2d', { alpha: false });
+		this.gpuRing =
+			options.gpuRingSlots && options.gpuRingSlots > 1 && this.compositionCanvas === this.canvas
+				? new GpuCanvasRing(outputWidth, outputHeight, options.gpuRingSlots, options.opaque ?? true)
+				: null;
 		this.backgroundColor =
 			options.backgroundColor !== undefined
 				? options.backgroundColor
@@ -549,15 +570,67 @@ export class TimelineFrameRenderer {
 				}
 			}
 			const source = this.itemRasterizer.render(resolvedItem, frame);
-			return source
-				? {
-						...source,
-						referenceSize: {
-							width: (source.width * this.project.metadata.width) / this.width,
-							height: (source.height * this.project.metadata.height) / this.height
+			if (!source) return null;
+			const referenceSize = {
+				width: (source.width * this.project.metadata.width) / this.width,
+				height: (source.height * this.project.metadata.height) / this.height
+			};
+			// In GPU export mode, cache unchanged text/subtitle/shape rasters on a GPU-backed
+			// OffscreenCanvas so they upload once across repeated frames.
+			if (!asDecoded && this.gpuRing && source.width > 0 && source.height > 0) {
+				const cached = this.gpuRasters.get(resolvedItem.id);
+				if (
+					cached &&
+					cached.source === source.source &&
+					cached.revision === source.revision &&
+					cached.width === source.width &&
+					cached.height === source.height
+				) {
+					return {
+						source: cached.canvas,
+						width: cached.width,
+						height: cached.height,
+						referenceSize: cached.referenceSize
+					};
+				}
+				const canvas = cached?.canvas ?? new OffscreenCanvas(source.width, source.height);
+				if (canvas.width !== source.width) canvas.width = source.width;
+				if (canvas.height !== source.height) canvas.height = source.height;
+				const ctx = canvas.getContext('2d');
+				if (ctx) {
+					ctx.clearRect(0, 0, source.width, source.height);
+					ctx.drawImage(source.source, 0, 0);
+					if (!cached && this.gpuRasters.size >= MAX_GPU_RASTER_CACHE) {
+						const oldestKey = this.gpuRasters.keys().next().value;
+						if (oldestKey !== undefined) {
+							const oldest = this.gpuRasters.get(oldestKey);
+							if (oldest) {
+								oldest.canvas.width = 0;
+								oldest.canvas.height = 0;
+							}
+							this.gpuRasters.delete(oldestKey);
 						}
 					}
-				: null;
+					this.gpuRasters.set(resolvedItem.id, {
+						source: source.source,
+						revision: source.revision,
+						canvas,
+						width: source.width,
+						height: source.height,
+						referenceSize
+					});
+					return {
+						source: canvas,
+						width: source.width,
+						height: source.height,
+						referenceSize
+					};
+				}
+			}
+			return {
+				...source,
+				referenceSize
+			};
 		}
 		if (resolvedItem.type === 'composition' && resolvedItem.compositionId) {
 			if (this.ancestry.has(resolvedItem.compositionId)) return null;
@@ -800,22 +873,7 @@ export class TimelineFrameRenderer {
 				}
 			}
 			const stack = this.stack();
-			stack.beginFrame(this.width, this.height, this.backgroundColor);
-			const time = frame / this.fps;
-			for (const step of steps) {
-				if ('transition' in step) {
-					const { transition, progress } = step;
-					const outgoing = await drawable(step.outgoing);
-					const incoming = await drawable(step.incoming);
-					stack.compositeTransition(outgoing, incoming, transition, progress, time);
-					continue;
-				}
-				const { source, item, alpha, masks } = await drawable(step);
-				stack.compositeLayer(source, item, alpha, time, masks);
-			}
-			this.itemRasterizer.release();
-			stack.applyOutputEffects(outputEffects, time);
-			stack.assertExactRender();
+			await this.paintStepsToStack(stack, steps, outputEffects, frame);
 			if (this.compositionCanvas !== this.canvas) {
 				const context = this.canvas.getContext('2d')!;
 				context.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -836,6 +894,58 @@ export class TimelineFrameRenderer {
 		return { frame: this.composer().fromCanvas(this.canvas), kind: 'memory' };
 	}
 
+	/**
+	 * Render a frame onto the next rotating GPU canvas slot so async hardware encoders holding
+	 * several frames in flight do not trigger copy-on-write stalls on a single canvas.
+	 */
+	async renderGpuFrame(frame: number): Promise<OffscreenCanvas> {
+		if (!this.gpuRing) return this.render(frame);
+		const slot = this.gpuRing.next();
+		await this.withFrameSources('Frame', async (animatedFrames) => {
+			this.activeDecoders.clear();
+			this.activeNestedRenderers.clear();
+			const outputEffects =
+				this.adjustmentLayers.length > 0
+					? sequenceColorGradeEffectsAtFrame(this.adjustmentLayers, frame)
+					: [];
+			const steps = await this.resolveSteps(frame, animatedFrames, false);
+			const stack = this.stack();
+			stack.setTargetCanvas(slot.canvas, slot.context);
+			await this.paintStepsToStack(stack, steps, outputEffects, frame);
+			this.releaseInactiveSources();
+		});
+		return slot.canvas;
+	}
+
+	private async paintStepsToStack(
+		stack: CanvasStackCompositor,
+		steps: readonly PictureStep[],
+		outputEffects: TimelineItem['effects'],
+		frame: number
+	): Promise<void> {
+		const first = steps[0];
+		const firstHidesBackdrop =
+			first !== undefined &&
+			!('transition' in first) &&
+			hidesPicture(first, this.width, this.height);
+		stack.beginFrame(this.width, this.height, this.backgroundColor, firstHidesBackdrop);
+		const time = frame / this.fps;
+		for (let i = 0; i < steps.length; i++) {
+			const step = steps[i]!;
+			if ('transition' in step) {
+				const { transition, progress } = step;
+				const outgoing = await drawable(step.outgoing);
+				const incoming = await drawable(step.incoming);
+				stack.compositeTransition(outgoing, incoming, transition, progress, time);
+				continue;
+			}
+			const { source, item, alpha, masks } = await drawable(step);
+			stack.compositeLayer(source, item, alpha, time, masks, i === 0 && firstHidesBackdrop);
+		}
+		this.itemRasterizer.release();
+		stack.applyOutputEffects(outputEffects, time);
+		stack.assertExactRender();
+	}
 	/** Made for the first frame that is drawn: it takes a GPU context, which others never need. */
 	private stack(): CanvasStackCompositor {
 		this.stackCompositor ??= new CanvasStackCompositor(
@@ -1088,23 +1198,11 @@ export class TimelineFrameRenderer {
 			}
 		}
 		const stack = this.stack();
-		stack.beginFrame(this.width, this.height, this.backgroundColor);
-		const time = frame / this.fps;
-		for (const step of steps) {
-			if ('transition' in step) {
-				const { transition, progress } = step;
-				const outgoing = await drawable(step.outgoing);
-				const incoming = await drawable(step.incoming);
-				stack.compositeTransition(outgoing, incoming, transition, progress, time);
-				continue;
-			}
-			const { source, item, alpha, masks } = await drawable(step);
-			stack.compositeLayer(source, item, alpha, time, masks);
+		if (this.gpuRing) {
+			const ctx = this.compositionCanvas.getContext('2d');
+			if (ctx) stack.setTargetCanvas(this.compositionCanvas, ctx);
 		}
-		this.itemRasterizer.release();
-		stack.applyOutputEffects(outputEffects, frame / this.fps);
-
-		stack.assertExactRender();
+		await this.paintStepsToStack(stack, steps, outputEffects, frame);
 		if (this.compositionCanvas !== this.canvas) {
 			const context = this.canvas.getContext('2d')!;
 			context.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -1165,6 +1263,12 @@ export class TimelineFrameRenderer {
 		this.lottieProviderPromise = null;
 		this.lottieBlobs.clear();
 		this.lottieSpecs.clear();
+		for (const cached of this.gpuRasters.values()) {
+			cached.canvas.width = 0;
+			cached.canvas.height = 0;
+		}
+		this.gpuRasters.clear();
+		this.gpuRing?.dispose();
 		this.itemRasterizer.dispose();
 		this.pictureComposer?.dispose();
 		this.stackCompositor?.dispose();
@@ -1299,10 +1403,6 @@ export class TimelineSegmentRenderer {
 		private readonly settings: VideoSegmentSettings
 	) {
 		this.fps = project.metadata.fps;
-		this.renderer = new TimelineFrameRenderer(project, {
-			...settings,
-			opaque: true
-		});
 		this.joiner = settings.join ? new StreamJoiner(settings.join) : null;
 		this.directPassthrough = projectCanBypassCanvas(project, {
 			width: settings.width,
@@ -1319,6 +1419,12 @@ export class TimelineSegmentRenderer {
 						!settings.hardwareEncode && settings.width % 2 === 0 && settings.height % 2 === 0
 					)
 				: encodesFromMemory(settings);
+		const useGpuRing = settings.hardwareEncode === true && !this.joiner && !this.directPassthrough;
+		this.renderer = new TimelineFrameRenderer(project, {
+			...settings,
+			opaque: true,
+			gpuRingSlots: useGpuRing ? 8 : 0
+		});
 	}
 
 	async encode(segment: VideoSegment, onFrame: () => void): Promise<EncodedVideoSegment> {
@@ -1378,7 +1484,7 @@ export class TimelineSegmentRenderer {
 						? await this.renderer.renderPicture(timelineFrame)
 						: this.directPassthrough
 							? (await this.renderer.renderDirectVideoFrame(timelineFrame)).frame
-							: await this.renderer.render(timelineFrame);
+							: await this.renderer.renderGpuFrame(timelineFrame);
 					const finishEncode = startProfileSpan('Video encode', 'Submit frame');
 					try {
 						await encoder.add(picture, start + frame / fps);

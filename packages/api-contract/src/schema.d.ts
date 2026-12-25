@@ -1116,6 +1116,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analytics/top-posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the posts behind each day
+         * @description Names the two posts that gained most on each day, or in each run of days, of a reporting window. Never contacts a provider.
+         */
+        get: operations["get-analytics-top-posts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/week": {
         parameters: {
             query?: never;
@@ -10855,7 +10875,6 @@ export interface components {
             key: string;
             label: string;
             platform: string;
-            publication_id?: string;
             /** @description Date of the reading this change starts from, when days without a reading lie between */
             since?: string;
             /** Format: int64 */
@@ -15566,6 +15585,13 @@ export interface components {
             /** @description Whether this server can rewrite selected text */
             rewrite: boolean;
         };
+        PostGain: {
+            /** @description Networks measured in the run, largest gain first */
+            platforms: string[];
+            publication_id: string;
+            /** Format: int64 */
+            value: number;
+        };
         PostImportOverviewResponse: {
             /**
              * Format: uri
@@ -20273,6 +20299,33 @@ export interface components {
              */
             readonly $schema?: string;
             is_favorite: boolean;
+        };
+        TopPosts: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/TopPosts.json
+             */
+            readonly $schema?: string;
+            /** @description The day the measure gained most. Omitted when no day gained anything. */
+            best_day?: components["schemas"]["TopPostsSpan"];
+            /** @description Each post named above, once */
+            posts: components["schemas"]["TimelinePost"][];
+            /** @description Runs of step days from the first measured day. Runs in which no post gained anything are left out. */
+            spans: components["schemas"]["TopPostsSpan"][];
+        };
+        TopPostsSpan: {
+            /** @description First day (YYYY-MM-DD) in the Workspace timezone */
+            from: string;
+            /**
+             * Format: int64
+             * @description What every post that gained added together, including posts not listed
+             */
+            gained: number;
+            /** @description The posts that gained most, largest first */
+            posts: components["schemas"]["PostGain"][];
+            /** @description Last day (YYYY-MM-DD) in the Workspace timezone */
+            to: string;
         };
         TopicDefinition: {
             critical_in_app: boolean;
@@ -26543,6 +26596,77 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-analytics-top-posts": {
+        parameters: {
+            query: {
+                /** @description Workspace ID */
+                workspace_id: string;
+                /** @description Reporting window: 7, 30, 90, 365 days, or 0 for all time. Custom dates override days. */
+                days?: number;
+                /** @description Inclusive start date (YYYY-MM-DD) in the Workspace timezone, supplied together with to */
+                from?: string;
+                /** @description Inclusive end date (YYYY-MM-DD) in the Workspace timezone, supplied together with from */
+                to?: string;
+                /** @description Optional comma-separated social account IDs */
+                account_ids?: string;
+                /** @description What to rank posts by */
+                measure?: "visibility" | "engagement";
+                /** @description Days in each run */
+                step?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopPosts"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

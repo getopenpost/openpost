@@ -45,7 +45,7 @@ To place only part of a long clip:
 | **Trim to playhead**        | Open **Clip > Trim start to playhead** or **Trim end to playhead** for an exact cut at the playhead.                                                                          |
 | **Delete vs Ripple delete** | Press <Kbd>Backspace</Kbd> to delete and leave a gap. Press <Kbd>Delete</Kbd> (or **Ripple delete**) to delete and close the gap.                                             |
 | **Extract In/Out**          | Mark In (<Kbd>I</Kbd>) and Out (<Kbd>O</Kbd>) on the timeline and press <Kbd>'</Kbd> to remove that range and close the gap.                                                  |
-| **Close a gap**             | Right-click an empty gap on a track and choose **Close gap**.                                                                                                                 |
+| **Close a gap**             | Right-click an empty gap on a track and choose **Close gap**. When a trim or delete leaves black on the main video track, a notice offers the same button.                       |
 
 Use **Trim tools** on the toolbar for specialized trims: **Slip** (<Kbd>Y</Kbd>) shifts which part of the source plays without moving the clip on the timeline, **Slide** (<Kbd>U</Kbd>) moves a clip between its neighbors while adjusting their lengths, and **Rate stretch** (<Kbd>R</Kbd>) speeds up or slows down a clip to fit a gap.
 
@@ -80,8 +80,8 @@ Use this when two to nine cameras recorded the same moment, such as a podcast, a
 <Steps>
   <Step title="Make the camera group.">
     Select the recordings in **Media**, or their clips on the timeline, right-click, and choose
-    **Make multicam**. Include a separate sound recording if you have one. The files are lined up by
-    their sound.
+    **Cut between cameras**. Include a separate sound recording if you have one. The files are lined
+    up by their sound. After **Sync by sound**, the notice offers the same step.
   </Step>
   <Step title="Cut while it plays.">
     The **Cameras** view opens beside the preview. Play, and press <Kbd>1</Kbd> to <Kbd>9</Kbd> or
@@ -98,9 +98,9 @@ The sound plays on unbroken under every cut. Choose another recording under the 
 
 **Auto cut** chooses the cameras for you: **Follow the speaker**, **Every 6 seconds**, or **On the beat**. **Follow the speaker** needs a microphone for each person: one per camera, one per audio file, or one on the left and one on the right of a stereo recording. With three or more cameras, choose a **Wide shot** to show while several people talk at once or nobody does. If everyone shares one microphone, OpenPost tells you and leaves your cuts alone. Use the wide shot, or press <Kbd>1</Kbd> to <Kbd>9</Kbd> to cut by hand.
 
-A camera that was off at that moment shows **Not recording**. If a chosen camera stops early, another one takes over. Exports take as long as they do for ordinary clips.
+While paused, each camera shows the color it has in your video. A camera that was off at that moment shows **Not recording**. If a chosen camera stops early, another one takes over. Exports take as long as they do for ordinary clips.
 
-Right-click a camera clip and choose **Cameras > Separate from multicam** to turn the cuts into ordinary clips.
+Right-click a camera clip and choose **Cameras > Turn into ordinary clips** to edit each shot on its own.
 
 ## Split screens and photo slideshows
 

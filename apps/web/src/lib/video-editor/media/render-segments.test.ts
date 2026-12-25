@@ -262,7 +262,7 @@ describe('video segments', () => {
 		expect(planVideoSegments([{ firstFrame: 0, frameCount: 15 * 30 }], 30, 4)).toHaveLength(4);
 	});
 
-	it('scales encoded and splice segment sizes by frame count at 60 fps and spreads short reels across workers', () => {
+	it('scales encoded and splice segment sizes by frame count at 60 fps and keeps the clips of a short reel whole', () => {
 		const fps = 60;
 		const kfs = Array.from({ length: 40 }, (_, i) => i);
 		const media = [makeMedia('m60', { fps, keyframeTimestamps: kfs })];
@@ -307,7 +307,7 @@ describe('video segments', () => {
 		expect(Math.max(...spliceSegs.map((s) => s.frameCount))).toBeLessThanOrEqual(120);
 		expect(encodeSegs.length).toBeGreaterThanOrEqual(6);
 
-		// Short 12 s 30 fps reel (three 4 s clips) on 6 workers splits to keep all 6 workers busy.
+		// Three 4 s clips: smaller pieces would decode more of the recording and finish later.
 		const reelKfs = Array.from({ length: 40 }, (_, i) => i);
 		const reelMedia = [
 			makeMedia('p4k', { width: 3840, height: 2160, fps: 30, keyframeTimestamps: reelKfs })
@@ -330,7 +330,7 @@ describe('video segments', () => {
 			startFrame: 0,
 			bitrate: 12_000_000
 		});
-		expect(reelSegs.length).toBeGreaterThanOrEqual(5);
+		expect(reelSegs.map((s) => s.frameCount)).toEqual([120, 120, 120]);
 	});
 
 	it('scales worker counts across core counts, encoder type, memory tiers, and 4K', () => {
@@ -361,10 +361,10 @@ describe('video segments', () => {
 
 		// 4K recordings hold bounded decoded pictures too, whatever size comes out.
 		const sourcePixels = 3840 * 2160;
-		expect(segmentWorkerCount(16, 8, { sourcePixels })).toBe(6);
+		expect(segmentWorkerCount(16, 8, { sourcePixels })).toBe(4);
 		expect(segmentWorkerCount(16, 32, { sourcePixels })).toBe(8);
 		expect(segmentWorkerCount(16, 8, { ...uhd, sourcePixels })).toBe(1);
-		expect(segmentWorkerCount(16, 32, { ...uhd, sourcePixels })).toBe(5);
+		expect(segmentWorkerCount(16, 32, { ...uhd, sourcePixels })).toBe(4);
 		expect(segmentWorkerCount(16, 8, { sourcePixels: 1280 * 720 })).toBe(8);
 	});
 

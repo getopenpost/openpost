@@ -756,9 +756,10 @@ describe('OpenPost Image Editor editor layer interactions', () => {
 		editor.addImage({ id: 'media', width: 100, height: 100, name: 'Logo' });
 		const imageID = editor.selectedLayers[0].id;
 
+		// The brush reports the exact width of a cropped picture, the pixel mask a whole one.
 		editor.addEraseStroke(
 			imageID,
-			100,
+			99.6,
 			100,
 			[
 				{ x: 12, y: 14 },
@@ -993,4 +994,18 @@ it('bounds authored mask radius without rounding valid fractions', () => {
 	editor.updateLayer(target.id, { mask: { ...target.mask, radius: -1 } });
 	expect(editor.activePage!.layers[0].mask!.radius).toBe(0);
 	expect(editor.activePage!.layers[0].transform).toEqual(target.transform);
+});
+
+describe('edits that reach beyond the selected layer', () => {
+	it('moves the content of a group when the group is aligned', () => {
+		const editor = new ImageEditorController();
+		editor.load(response());
+		editor.selectedLayerIDs = ['middle', 'front'];
+		editor.groupSelected();
+		const xOf = (id: string) =>
+			editor.document!.pages[0].layers.find((entry) => entry.id === id)!.transform.x;
+		editor.alignSelected('right');
+		// The group spans 110 to 290, so its right edge travels 790 pixels to 1080.
+		expect([xOf('back'), xOf('middle'), xOf('front')]).toEqual([10, 900, 1000]);
+	});
 });

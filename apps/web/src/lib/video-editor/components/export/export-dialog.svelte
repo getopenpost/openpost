@@ -108,6 +108,7 @@
 	let framesFormat = $state<FramesFormat>('png-sequence');
 	/** Settings the person chose; until then they follow the default outcome. */
 	let manual = $state<ExportPresetSelection | null>(null);
+	let preferredOutcome = $state<ExportOutcomeId | null>(null);
 	let rangeMode = $state<ExportRangeMode>('all');
 	let fileName = $state('');
 	let subtitleMode = $state<SubtitleMode>('burn');
@@ -222,7 +223,11 @@
 	);
 	const activeOutcome = $derived(
 		kind === 'video'
-			? matchOutcome({ format: videoFormat, codec, quality, resolution }, outcomeContext)
+			? matchOutcome(
+					{ format: videoFormat, codec, quality, resolution },
+					outcomeContext,
+					preferredOutcome
+				)
 			: null
 	);
 	const codecs = $derived(kind === 'video' ? supportedExportVideoCodecs(videoFormat) : []);
@@ -420,10 +425,12 @@
 	}
 
 	function update(patch: Partial<ExportPresetSelection>): void {
+		preferredOutcome = null;
 		manual = { ...videoSettings, ...patch };
 	}
 
 	function chooseOutcome(id: ExportOutcomeId): void {
+		preferredOutcome = id;
 		manual = outcomeSettings(id, outcomeContext);
 	}
 
@@ -491,6 +498,7 @@
 		rangeMode = 'all';
 		submitError = '';
 		busyFix = null;
+		preferredOutcome = null;
 		if (nextIntent === 'post' && kind === 'frames') kind = 'video';
 		open = true;
 	}
@@ -504,6 +512,7 @@
 		fileName = selectedSequence?.name ?? fileName;
 		rangeMode = 'all';
 		instantSources = null;
+		preferredOutcome = null;
 	}
 
 	/** Timeline fixes change the project: refresh the frozen copy the dialog plans from. */
@@ -778,7 +787,14 @@
 										]}
 										onclick={() => chooseOutcome(outcome)}
 									>
-										<span class="truncate">{outcomeLabel(outcome)}</span>
+										<span class="min-w-0 flex-1">
+											<span class="block truncate">{outcomeLabel(outcome)}</span>
+											<span
+												class="block truncate text-xs font-normal text-[var(--video-editor-muted)]"
+											>
+												{outcomeHint(outcome)}
+											</span>
+										</span>
 										{#if activeOutcome === outcome}
 											<ThemeIcon
 												role="check"

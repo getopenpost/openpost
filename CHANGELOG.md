@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.34.1] - 2026-12-25
+
+### Changed
+
+- Today, Analytics, search and the inbox load faster, most of all in workspaces with thousands of posts.
+- Every page request does less work on the server and in the database, so a small self-hosted machine serves more people.
+- Checking for new comments no longer rewrites the status of posts it cannot read, which removes most of the database writes an idle server made.
+- Upgrading adds database indexes. This can take a few seconds on large databases, and saving waits until it finishes.
+- A post now goes out to its accounts at the same time instead of one after another, so a long video upload to one network no longer delays the others.
+- Posts scheduled for the same minute publish side by side instead of waiting for each other.
+- LinkedIn and Bluesky videos upload while they are read from storage instead of being loaded into memory first.
+
 ## [9.34.0] - 2026-12-25
 
 ### Fixed

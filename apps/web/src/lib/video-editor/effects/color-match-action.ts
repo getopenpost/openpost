@@ -8,7 +8,13 @@
  * undoable transaction.
  */
 
-import { ALL_FORMATS, Input, VideoSampleSink } from 'mediabunny';
+import {
+	ALL_FORMATS,
+	EncodedPacketSink,
+	Input,
+	VideoSampleSink,
+	type InputVideoTrack
+} from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { Project, TimelineItem, TimelineTrack } from '../project/types';
 import { blockSource } from '../media/block-source';
@@ -127,10 +133,14 @@ export function sampleTimestampsForClips(
 	return unique.sort((a, b) => a - b);
 }
 
-/** Decode and tone-map video frames from one media item at the requested timestamps. */
+/**
+ * Decode and tone-map video frames from one media item. Unless `exact`, each time moves back to
+ * the picture the file can start decoding at: the same shot, without decoding up to it.
+ */
 async function sampleVideoMediaFrames(
 	media: MediaMetadata,
-	timestamps: readonly number[],
+	times: readonly number[],
+	exact: boolean,
 	videoStreamIndex?: number
 ): Promise<FramePixels[]> {
 	const blob = await resolveMediaBlob(media);
@@ -149,6 +159,7 @@ async function sampleVideoMediaFrames(
 		const width = Math.max(2, Math.round(track.displayWidth * scale));
 		const height = Math.max(2, Math.round(track.displayHeight * scale));
 		const sourceColorSpace = await track.getColorSpace().catch(() => null);
+		const timestamps = exact ? times : await keyframesBefore(track, times);
 		decoder = new ResilientVideoFrameDecoder(
 			(hardwareAcceleration) => new VideoSampleSink(track, { hardwareAcceleration }),
 			{
@@ -180,6 +191,17 @@ async function sampleVideoMediaFrames(
 		decoder?.dispose();
 		input.dispose();
 	}
+}
+
+async function keyframesBefore(
+	track: InputVideoTrack,
+	times: readonly number[]
+): Promise<number[]> {
+	const packets = new EncodedPacketSink(track);
+	const found = await Promise.all(
+		times.map(async (time) => (await packets.getKeyPacket(time))?.timestamp ?? time)
+	);
+	return [...new Set(found)].sort((a, b) => a - b);
 }
 
 async function sampleImageMediaFrame(media: MediaMetadata): Promise<FramePixels[]> {
@@ -309,7 +331,12 @@ export async function defaultSampleClipFrames(request: {
 						)
 					]
 				: sampleTimestampsForClips(request.items, request.fps);
-		return sampleVideoMediaFrames(media, timestamps, first.videoStreamIndex);
+		return sampleVideoMediaFrames(
+			media,
+			timestamps,
+			request.exactFrame !== undefined,
+			first.videoStreamIndex
+		);
 	}
 	if (first.type === 'image' && media) {
 		return sampleImageMediaFrame(media);

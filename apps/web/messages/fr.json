@@ -5259,7 +5259,6 @@
 	"video_editor_background_preset_mesh_forest": "Maille forêt",
 	"video_editor_background_preset_mesh_neon": "Maille néon",
 	"video_editor_duck_title": "Atténuer les autres audios",
-	"video_editor_duck_enable": "Activer l atténuation",
 	"video_editor_duck_amount": "Intensité",
 	"video_editor_duck_attack": "Attaque",
 	"video_editor_duck_release": "Relâchement",

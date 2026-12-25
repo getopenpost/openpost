@@ -5338,7 +5338,6 @@
 	"video_editor_background_preset_mesh_forest": "Лесная сетка",
 	"video_editor_background_preset_mesh_neon": "Неоновая сетка",
 	"video_editor_duck_title": "Приглушить другое аудио",
-	"video_editor_duck_enable": "Включить приглушение",
 	"video_editor_duck_amount": "Глубина",
 	"video_editor_duck_attack": "Атака",
 	"video_editor_duck_release": "Восстановление",

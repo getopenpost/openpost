@@ -5476,7 +5476,6 @@
 	"video_editor_background_preset_mesh_forest": "Leśny gradient",
 	"video_editor_background_preset_mesh_neon": "Neonowy gradient",
 	"video_editor_duck_title": "Ściszaj inne dźwięki",
-	"video_editor_duck_enable": "Włącz ściszanie",
 	"video_editor_duck_amount": "Siła",
 	"video_editor_duck_attack": "Atak",
 	"video_editor_duck_attack_hint": "Jak szybko inne ścieżki są ściszane, gdy zaczyna się ten klip.",

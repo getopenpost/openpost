@@ -987,14 +987,20 @@ export class TimelineFrameRenderer {
 export async function renderTimelineFrame(
 	project: Project,
 	frame: number,
-	options: TimelineFrameRenderOptions = {}
+	options: TimelineFrameRenderOptions & {
+		mimeType?: 'image/png' | 'image/jpeg';
+		quality?: number;
+	} = {}
 ): Promise<Blob> {
 	const renderer = new TimelineFrameRenderer(project, options);
 	try {
 		const only = Math.max(0, Math.round(frame));
 		renderer.expectUntil(only);
 		await renderer.render(only);
-		return await renderer.canvas.convertToBlob({ type: 'image/png' });
+		const type = options.mimeType ?? 'image/png';
+		return await renderer.canvas.convertToBlob(
+			options.quality !== undefined ? { type, quality: options.quality } : { type }
+		);
 	} finally {
 		renderer.dispose();
 	}

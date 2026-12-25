@@ -81,7 +81,8 @@ import {
 	type TransitionBlend
 } from './render-plan';
 import { shapeMasksForTrack } from '../shapes/masks';
-import { LottieFrameProvider, mapTimelineFrameToLottieFrame } from '../lottie/frame-provider';
+import { mapTimelineFrameToLottieFrame } from '../lottie/frame-map';
+import type { LottieFrameProvider } from '../lottie/frame-provider';
 import {
 	lottieRenderSignature,
 	resolveLottieRenderSpec,
@@ -238,7 +239,8 @@ export class TimelineFrameRenderer {
 	/** Pictures of nested sequences in the current frame. */
 	private nestedPictures: VideoFrame[] = [];
 	private readonly activeNestedRenderers = new Set<string>();
-	private readonly lottieProvider = new LottieFrameProvider();
+	private lottieProvider: LottieFrameProvider | null = null;
+	private lottieProviderPromise: Promise<LottieFrameProvider> | null = null;
 	private readonly lottieBlobs = new Map<string, Blob>();
 	private readonly lottieSpecs = new Map<string, Promise<LottieRenderSpec>>();
 	private readonly disposal = new RenderDisposalGate(() => this.disposeResources());
@@ -594,7 +596,22 @@ export class TimelineFrameRenderer {
 				segmentStart: originalItem.lottieSegmentStart,
 				segmentEnd: originalItem.lottieSegmentEnd
 			});
-			const source = await this.lottieProvider.source(
+			if (!this.lottieProvider) {
+				if (!this.lottieProviderPromise) {
+					this.lottieProviderPromise = import('../lottie/frame-provider')
+						.then(({ LottieFrameProvider }) => {
+							const provider = new LottieFrameProvider();
+							this.lottieProvider = provider;
+							return provider;
+						})
+						.catch((error) => {
+							this.lottieProviderPromise = null;
+							throw error;
+						});
+				}
+				await this.lottieProviderPromise;
+			}
+			const source = await this.lottieProvider!.source(
 				originalItem.id,
 				blob,
 				width,
@@ -982,7 +999,9 @@ export class TimelineFrameRenderer {
 			);
 		}
 		this.imageCache.clear();
-		this.lottieProvider.destroy();
+		this.lottieProvider?.destroy();
+		this.lottieProvider = null;
+		this.lottieProviderPromise = null;
 		this.lottieBlobs.clear();
 		this.lottieSpecs.clear();
 		this.itemRasterizer.dispose();

@@ -175,7 +175,7 @@ describe('editor commands', () => {
 			const invoked: string[] = [];
 			const item = editorCommandPaletteItem(
 				command({ id: 'project.save', label: () => 'Save', shortcuts: ['SAVE'] }),
-				{ bindings, invoke: (id) => void invoked.push(id) }
+				{ bindings, selectedItemId: null, invoke: (id) => void invoked.push(id) }
 			);
 			expect(item).toMatchObject({
 				id: 'video-editor:project.save',
@@ -196,13 +196,14 @@ describe('editor commands', () => {
 		it('keeps a disabled command visible with its reason', () => {
 			const item = editorCommandPaletteItem(command({ enabled: () => 'Select a clip first' }), {
 				bindings,
+				selectedItemId: null,
 				invoke: () => undefined
 			});
 			expect(item).toMatchObject({ disabled: true, reason: 'Select a clip first' });
 		});
 
 		it('skips commands that need arguments, repeat on held keys or are keyboard gestures', () => {
-			const options = { bindings, invoke: () => undefined };
+			const options = { bindings, selectedItemId: 'clip', invoke: () => undefined };
 			const needsArgs = command({ args: z.object({ itemId: z.string().min(1) }) });
 			expect(editorCommandPaletteItem(needsArgs, options)).toBeNull();
 			expect(editorCommandPaletteItem(command({ repeat: true }), options)).toBeNull();
@@ -210,6 +211,29 @@ describe('editor commands', () => {
 			expect(
 				editorCommandPaletteItem(command({ args: undefined, shortcuts: ['SAVE'] }), options)
 			).not.toBeNull();
+			expect(editorCommandPaletteItem(command({ palette: false }), options)).toBeNull();
+		});
+
+		it('runs a clip command on the selected clip and asks for one when nothing is selected', () => {
+			const invoked: unknown[] = [];
+			const clipCommand = command({
+				id: 'zoom',
+				palette: true,
+				keywords: ['punch in'],
+				args: z.object({ itemId: z.string().min(1) })
+			});
+			const invoke = (...call: [id: string, args: { itemId?: string }]) => void invoked.push(call);
+			const item = editorCommandPaletteItem(clipCommand, {
+				bindings,
+				selectedItemId: 'clip-1',
+				invoke
+			});
+			expect(item).toMatchObject({ disabled: false, keywords: ['zoom', 'punch in'] });
+			item?.run();
+			expect(invoked).toEqual([['zoom', { itemId: 'clip-1' }]]);
+			expect(
+				editorCommandPaletteItem(clipCommand, { bindings, selectedItemId: null, invoke })
+			).toMatchObject({ disabled: true, reason: 'Select a clip first.' });
 		});
 	});
 

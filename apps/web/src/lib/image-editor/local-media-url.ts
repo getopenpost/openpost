@@ -1,10 +1,19 @@
-import { evictPhoto } from './photo-source';
-
 const LOCAL_MEDIA_PREFIX = 'local_media_';
 const objectURLs = new Map<string, string>();
 const designMediaIDs = new Map<string, Set<string>>();
 const designConsumers = new Map<string, number>();
 const designGenerations = new Map<string, number>();
+const revokedCallbacks = new Set<(url: string) => void>();
+
+/** Runs before a file's URL stops working. Every page loads this module, so caches come to it. */
+export function onLocalImageEditorMediaRevoked(forget: (url: string) => void): void {
+	revokedCallbacks.add(forget);
+}
+
+function revoke(url: string): void {
+	for (const forget of revokedCallbacks) forget(url);
+	URL.revokeObjectURL(url);
+}
 
 export function isLocalImageEditorMediaID(value: string): boolean {
 	return value.startsWith(LOCAL_MEDIA_PREFIX);
@@ -16,10 +25,7 @@ export function registerLocalImageEditorMedia(
 	designID?: string
 ): string {
 	const previous = objectURLs.get(mediaID);
-	if (previous) {
-		evictPhoto(previous);
-		URL.revokeObjectURL(previous);
-	}
+	if (previous) revoke(previous);
 	const url = URL.createObjectURL(blob);
 	objectURLs.set(mediaID, url);
 	if (designID) {
@@ -42,8 +48,7 @@ export function localImageEditorMediaURLFromPath(path: string): string | undefin
 export function releaseLocalImageEditorMedia(mediaID: string): void {
 	const url = objectURLs.get(mediaID);
 	if (!url) return;
-	evictPhoto(url);
-	URL.revokeObjectURL(url);
+	revoke(url);
 	objectURLs.delete(mediaID);
 	for (const [designID, ids] of designMediaIDs) {
 		ids.delete(mediaID);

@@ -45,6 +45,12 @@ export interface ImageEditorViewPreferences {
 	gridSize?: 10 | 25 | 50 | 100 | 200;
 }
 
+/** The last finished export, so Export opens on it again. */
+export interface ImageEditorExportPreferences {
+	destination?: 'download' | 'media' | 'post';
+	scale?: 1 | 2;
+}
+
 export interface ImageEditorTabMessage {
 	tabID?: string;
 	type?: 'editing' | 'saved';
@@ -147,6 +153,14 @@ export function parseImageEditorViewPreferences(source: string): ImageEditorView
 		grid: booleanValue(values.get('grid')),
 		snapToGrid: booleanValue(values.get('snapToGrid')),
 		gridSize: choice(values.get('gridSize'), [10, 25, 50, 100, 200])
+	};
+}
+
+export function parseImageEditorExportPreferences(source: string): ImageEditorExportPreferences {
+	const values = parseEntries(source);
+	return {
+		destination: choice(values.get('destination'), ['download', 'media', 'post']),
+		scale: choice(values.get('scale'), [1, 2])
 	};
 }
 

@@ -13,7 +13,11 @@ import { mediaPool } from '../media/pool.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { captureSnapshot } from '../timeline/commands/snapshot.svelte';
-import { canCloseGapAtPosition, closeGapAtPosition } from '../timeline/actions/items';
+import {
+	canCloseGapAtPosition,
+	closeGapAtPosition,
+	cutsForClosingGap
+} from '../timeline/actions/items';
 import { extractRange, setAudioStream, setClipsDisabled } from '../timeline/actions/cut-edits';
 import { applyKeyframeCuts, snapFrameToKeyframe } from '../timeline/actions/keyframe-cuts';
 import { insertSourceRanges } from '../timeline/actions/source-ranges';
@@ -33,6 +37,7 @@ import { resolvePreviewCaptureFrame } from '../preview/capture-frame';
 import { timelinePreviewScrub } from '../preview/timeline-preview-scrub';
 import type { Project, TimelineItem } from '../project/types';
 import { shortcutCommandLabels as labels } from './shortcut-labels';
+import { syncLockCutNotice } from './sync-lock-notice';
 import { commandFailure, defineEditorCommand } from './types';
 import { get } from 'svelte/store';
 
@@ -170,6 +175,7 @@ async function plannedKeyframeCuts(): Promise<KeyframeCut[]> {
 
 const snapCutsCommand = defineEditorCommand({
 	id: 'cuts.snapToKeyframes',
+	palette: false,
 	label: m.video_editor_snap_cuts_command,
 	scope: 'timeline',
 	description:
@@ -234,7 +240,7 @@ const closeGapCommand = defineEditorCommand({
 	label: m.video_editor_close_gap,
 	scope: 'timeline',
 	description:
-		'Close an empty gap at sequence frame on trackId (defaults to lowest visible video track with a gap there) by rippling later clips left. Returns trackId.',
+		'Close an empty gap at sequence frame on trackId (default lowest visible video track with a gap there) by rippling later clips left. Titles and pictures over the gap stay; clips and sounds on sync-locked tracks lose that time. Returns trackId and syncLockCuts.',
 	keywords: ['ripple', 'remove space', 'empty space', 'blank', 'shift left'],
 	args: z.object({
 		frame: z.number().int().nonnegative().describe('Sequence frame inside the gap'),
@@ -250,11 +256,19 @@ const closeGapCommand = defineEditorCommand({
 			: gapTrackAt(args.frame) !== undefined) || m.video_editor_close_gap_unavailable(),
 	run: (_ctx, args) => {
 		const trackId = args.trackId ?? gapTrackAt(args.frame);
+		const syncLockCuts = trackId ? cutsForClosingGap(trackId, args.frame) : [];
 		if (!trackId || !closeGapAtPosition(trackId, args.frame))
 			return commandFailure('no-gap', m.video_editor_close_gap_unavailable(), {
 				tone: 'info'
 			});
-		return { ok: true, changed: true, trackId };
+		const notice = syncLockCutNotice(syncLockCuts);
+		return {
+			ok: true,
+			changed: true,
+			trackId,
+			syncLockCuts,
+			...(notice && { notice, tone: 'info' as const, undoable: true })
+		};
 	}
 });
 

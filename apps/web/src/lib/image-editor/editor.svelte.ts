@@ -18,6 +18,8 @@ import {
 import { defaultLayerEffects, defaultTextCurve, imageEditorMaskRadiusLimit } from './effects';
 import { applyImageEditorBrand } from './brand-apply';
 import { imageEditorPageDimensions } from './page-dimensions';
+import { copyImageEditorPageStyle } from './page-style';
+import { swappedPicture, type SwapPicture } from './picture-swap';
 import { IMAGE_EDITOR_SCHEMA_VERSION } from './types';
 import {
 	applyImageEditorCropWindow,
@@ -377,6 +379,23 @@ export class ImageEditorController {
 		this.#backgroundImagePickerActive = active;
 		this.backgroundImagePickerRevision += 1;
 	}
+	/** The picture the Add panel is choosing a replacement for. */
+	private replacingID = $state('');
+	/** It stands only while that picture stays the one selected layer. */
+	get replacing(): ImageEditorLayer | null {
+		const [layer, ...others] = this.selectedLayers;
+		if (!layer?.image || others.length > 0 || layer.id !== this.replacingID) return null;
+		return this.isLayerLocked(layer.id) ? null : layer;
+	}
+	startReplacing(id: string): void {
+		this.backgroundImagePickerActive = false;
+		this.replacingID = id;
+	}
+	stopReplacing(): void {
+		this.replacingID = '';
+	}
+	/** Words are being typed on the canvas. */
+	textEditing = $state(false);
 	rightPanelVisible = $state(true);
 	pagesExpanded = $state(true);
 	colorScopeSample = $state.raw<{
@@ -1345,7 +1364,8 @@ export class ImageEditorController {
 		if (!this.document) return '';
 		const overImage = this.textAppearance?.() === 'over-image';
 		const page = this.activePageDimensions;
-		const width = Math.min(600, page.width * 0.7);
+		// Placed by hand, a line keeps to a readable length; on its own it takes the middle.
+		const width = options.at ? Math.min(600, page.width * 0.7) : page.width * 0.7;
 		const height = Math.max(96, page.height * 0.12);
 		const fontSize = Math.max(32, Math.round(page.width / 12));
 		const at = options.at
@@ -1354,7 +1374,7 @@ export class ImageEditorController {
 					// Put the first line's middle under the pointer, like a text caret.
 					y: Math.max(0, Math.min(page.height - height, options.at.y - fontSize * 0.55))
 				}
-			: { x: page.width * 0.15, y: page.height * 0.42 };
+			: { x: (page.width - width) / 2, y: page.height * 0.42 };
 		const color = options.color ?? (overImage ? '#ffffff' : DEFAULT_TEXT_COLOR);
 		const layer: ImageEditorLayer = {
 			id: imageEditorID('layer'),
@@ -1878,9 +1898,9 @@ export class ImageEditorController {
 		this.addLayer(layer, pageID);
 	}
 
-	setPageBackground(background: ImageEditorPageBackground): void {
+	setPageBackground(background: ImageEditorPageBackground, pageID = this.activePageID): void {
 		this.mutate('Change page background', (document) => {
-			const page = document.pages.find((item) => item.id === this.activePageID);
+			const page = document.pages.find((item) => item.id === pageID);
 			if (!page) return;
 			page.background = structuredClone(background);
 			if (background.type === 'solid' && background.color) {
@@ -1889,12 +1909,11 @@ export class ImageEditorController {
 		});
 	}
 
-	setPageBackgroundImage(mediaID: string): void {
-		this.setPageBackground({
-			type: 'image',
-			opacity: 1,
-			image: { media_id: mediaID, fit: 'cover' }
-		});
+	setPageBackgroundImage(mediaID: string, pageID?: string): void {
+		this.setPageBackground(
+			{ type: 'image', opacity: 1, image: { media_id: mediaID, fit: 'cover' } },
+			pageID
+		);
 		this.backgroundImagePickerActive = false;
 	}
 
@@ -1992,8 +2011,8 @@ export class ImageEditorController {
 		}
 	}
 
-	isLayerLocked(id: string): boolean {
-		const layers = this.activePage?.layers;
+	isLayerLocked(id: string, page = this.activePage): boolean {
+		const layers = page?.layers;
 		if (!layers || layers.length === 0) return false;
 		const lookup = layerLookupFor(layers);
 		const layer = lookup.get(id);
@@ -2053,6 +2072,25 @@ export class ImageEditorController {
 		const name = followsText ? imageEditorTextLayerName(next.text) || layer.name : layer.name;
 		this.updateLayer(id, name === layer.name ? { text: next } : { text: next, name }, `text:${id}`);
 		return next;
+	}
+
+	/** Works on any page, because a new picture can arrive after someone turned the page. */
+	replaceImage(
+		id: string,
+		picture: SwapPicture,
+		focus?: Parameters<typeof swappedPicture>[2]
+	): void {
+		const holds = (page: ImageEditorPage) => page.layers.some((layer) => layer.id === id);
+		const target = this.document?.pages.find(holds);
+		if (!this.canEdit || !target || this.isLayerLocked(id, target)) return;
+		this.mutate(m.common_replace(), (document) => {
+			const page = document.pages.find((item) => item.id === target.id);
+			const layer = page?.layers.find((item) => item.id === id);
+			if (!page || !layer?.image) return;
+			const { transform, ...next } = swappedPicture(layer, picture, focus);
+			Object.assign(layer, next);
+			if (transform) this.applyTransformToLayer(page, layer, transform);
+		});
 	}
 
 	updateTextStyle<K extends 'font_weight' | 'font_style' | 'underline' | 'color'>(
@@ -2666,13 +2704,11 @@ export class ImageEditorController {
 
 	duplicatePage(): void {
 		if (!this.activePage || !this.document || this.document.pages.length >= 35) return;
-		const activeIndex = this.document.pages.findIndex((page) => page.id === this.activePageID);
-		const displayName = /^Page \d+$/.test(this.activePage.name)
-			? m.image_editor_default_page_name({ number: activeIndex + 1 })
-			: this.activePage.name;
+		// A page nobody named keeps following its place in the row.
+		const { name } = this.activePage;
 		const page = cloneImageEditorPage(
 			this.activePage,
-			m.image_editor_layer_copy_name({ name: displayName })
+			/^Page \d+$/.test(name) ? name : m.image_editor_layer_copy_name({ name })
 		);
 		page.width_px = this.activePageDimensions.width;
 		page.height_px = this.activePageDimensions.height;
@@ -2684,6 +2720,16 @@ export class ImageEditorController {
 		this.activePageID = page.id;
 		this.selectedLayerIDs = [];
 		this.fitZoom();
+	}
+
+	/** Gives pages the background, fonts and colours of one page; every other page by default. */
+	stylePagesLike(fromID: string, toIDs?: readonly string[]): void {
+		const source = this.document;
+		if (!source || !this.canEdit) return;
+		const targets = toIDs ?? source.pages.map((page) => page.id);
+		this.mutate(m.image_editor_style_pages(), (draft) =>
+			copyImageEditorPageStyle(source, draft, fromID, targets)
+		);
 	}
 
 	deletePage(): void {

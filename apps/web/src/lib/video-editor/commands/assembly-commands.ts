@@ -435,6 +435,7 @@ const assembleCommand = defineEditorCommand({
 
 const listFolderCommand = defineEditorCommand({
 	id: 'media.listFolder',
+	palette: false,
 	label: m.video_editor_command_list_folder,
 	scope: 'global',
 	description:

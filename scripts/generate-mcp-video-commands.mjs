@@ -95,13 +95,6 @@ let videoCount;
 let imageContents;
 let imageCount;
 try {
-  const {
-    buildMcpImageCommandCatalog,
-    buildMcpVideoCommandCatalog,
-    loadRegisteredEditorCommands,
-    serializeMcpVideoCommandCatalog,
-  } = await server.ssrLoadModule("/src/lib/editor-agent/registered-commands.ts");
-
   const loadModule = (specifier) => {
     if (specifier.startsWith("#lib/")) {
       return server.ssrLoadModule(`/src/lib/${specifier.slice("#lib/".length)}`);
@@ -116,12 +109,19 @@ try {
     return server.ssrLoadModule(specifier);
   };
 
+  const {
+    buildMcpImageCommandCatalog,
+    buildMcpVideoCommandCatalog,
+    loadRegisteredEditorCommands,
+    serializeMcpVideoCommandCatalog,
+  } = await loadModule("#lib/editor-agent/registered-commands.ts");
+
   const registered = await loadRegisteredEditorCommands(pageSource, loadModule);
   const videoCatalog = buildMcpVideoCommandCatalog(registered);
   videoCount = videoCatalog.length;
   videoContents = serializeMcpVideoCommandCatalog(videoCatalog);
 
-  const { imageActions } = await server.ssrLoadModule("/src/lib/image-editor/actions/registry.ts");
+  const { imageActions } = await loadModule("#lib/image-editor/actions/registry.ts");
   const imageCatalog = buildMcpImageCommandCatalog(imageActions);
   imageCount = imageCatalog.length;
   imageContents = serializeMcpVideoCommandCatalog(imageCatalog);

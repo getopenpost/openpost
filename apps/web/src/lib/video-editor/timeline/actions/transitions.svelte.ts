@@ -132,10 +132,10 @@ export function addTransition(
 		const definition = transitionRegistry.getDefinition(presentation);
 		const normalizedType = transitionTypeForPresentation(presentation);
 		const alignment = options.alignment ?? 0.5;
-		const availableMax = getMaxTransitionDuration(pair.from, pair.to, alignment, timelineStore.fps);
+		const availableMax = getMaxTransitionDuration(pair.from, pair.to);
 		const minimum = definition?.minDuration ?? 2;
 		if (availableMax < minimum) {
-			throw new UserFacingError(m.video_editor_transition_needs_handles());
+			throw new UserFacingError(m.video_editor_transition_clips_too_short());
 		}
 		const frames = Math.min(
 			availableMax,
@@ -161,8 +161,8 @@ export function addTransition(
 			fromItemId,
 			toItemId
 		};
-		if (!canPreserveTransition(transition, pair.from, pair.to, timelineStore.fps)) {
-			throw new UserFacingError(m.video_editor_transition_needs_handles());
+		if (!canPreserveTransition(transition, pair.from, pair.to)) {
+			throw new UserFacingError(m.video_editor_transition_clips_too_short());
 		}
 		if (hasTransitionOverlap(transition, transitionsStore.list, timelineStore.itemById)) {
 			throw new UserFacingError(m.video_editor_transition_overlap());
@@ -188,7 +188,7 @@ export function updateTransition(id: string, updates: TransitionUpdates): boolea
 			alignment: Math.min(1, Math.max(0, updates.alignment ?? current.alignment ?? 0.5))
 		};
 		const pair = findEdgePair(current.fromItemId, current.toItemId);
-		if (!pair || !canPreserveTransition(next, pair.from, pair.to, timelineStore.fps)) return false;
+		if (!pair || !canPreserveTransition(next, pair.from, pair.to)) return false;
 		if (hasTransitionOverlap(next, transitionsStore.list, timelineStore.itemById)) return false;
 		if (transitionValuesEqual(current, next)) return false;
 		transitionsStore.setAll(
@@ -211,12 +211,7 @@ export function updateTransitionPresentation(
 	if (!current || !definition) return false;
 	const pair = findEdgePair(current.fromItemId, current.toItemId);
 	if (!pair) return false;
-	const available = getMaxTransitionDuration(
-		pair.from,
-		pair.to,
-		current.alignment ?? 0.5,
-		timelineStore.fps
-	);
+	const available = getMaxTransitionDuration(pair.from, pair.to);
 	if (available < definition.minDuration) return false;
 	const durationInFrames = Math.min(
 		available,
@@ -271,7 +266,7 @@ export function pruneInvalidTransitions(): void {
 	const next = nonOverlappingTransitions(
 		transitionsStore.list.filter((transition) => {
 			const pair = findEdgePair(transition.fromItemId, transition.toItemId);
-			return !!pair && canPreserveTransition(transition, pair.from, pair.to, timelineStore.fps);
+			return !!pair && canPreserveTransition(transition, pair.from, pair.to);
 		}),
 		timelineStore.itemById
 	);

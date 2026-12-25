@@ -378,6 +378,58 @@ describe('synthetic screen recording visual click, typing and pointer-safety pro
 		expect(zooms[1]!.target.x).toBeGreaterThan(0.8);
 	});
 
+	it('stays on a click when a panel opens somewhere else because of it', () => {
+		const click: DetectedScreenEvent = {
+			id: '0',
+			kind: 'click',
+			time: 4.4,
+			start: 4.1,
+			end: 5.6,
+			target: { x: 0.89, y: 0.11 },
+			region: { x: 0.85, y: 0.07, width: 0.1, height: 0.17 },
+			confidence: 'high',
+			still: false
+		};
+		const opened: DetectedScreenEvent = {
+			...click,
+			id: '1',
+			kind: 'change',
+			time: 5,
+			start: 4.75,
+			end: 5.95,
+			target: { x: 0.29, y: 0.79 },
+			region: { x: 0.22, y: 0.74, width: 0.15, height: 0.09 }
+		};
+		const zooms = generateScreenAutoZooms([click, opened], [], 0, 10);
+		expect(zooms.map((z) => [z.start, z.end])).toEqual([[4.1, 5.6]]);
+		expect(zooms[0]!.target.x).toBeGreaterThan(0.8);
+	});
+
+	it('zooms on the resting pointer when a click replaces the whole page', () => {
+		const area = (id: string, x: number, y: number, width: number): DetectedScreenEvent => ({
+			id,
+			kind: 'change',
+			time: 21.1,
+			start: 20.85,
+			end: 22.05,
+			target: { x: x + width / 2, y },
+			region: { x, y, width, height: 0.2 },
+			confidence: 'high',
+			still: false
+		});
+		const page = [area('0', 0.2, 0.2, 0.15), area('1', 0.2, 0.65, 0.78)];
+		const pointer = [
+			{ time: 20.4, x: 0.26, y: 0.8 },
+			{ time: 23.1, x: 0.29, y: 0.77 }
+		];
+		const zooms = generateScreenAutoZooms(page, pointer, 0, 30);
+		expect(zooms).toHaveLength(1);
+		expect(zooms[0]).toMatchObject({ start: 20.85, end: 22.05, zoom: 2 });
+		expect(zooms[0]!.target.x).toBeCloseTo(0.26, 1);
+		expect(zooms[0]!.target.y).toBeCloseTo(0.8, 1);
+		expect(generateScreenAutoZooms(page, [], 0, 30)).toEqual([]);
+	});
+
 	it('detects a pause-then-change modal even when no pointer is visible', () => {
 		const width = 160;
 		const height = 90;

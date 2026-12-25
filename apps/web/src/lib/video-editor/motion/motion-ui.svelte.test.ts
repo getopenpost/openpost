@@ -16,6 +16,7 @@ import { motionSession } from './motion-session.svelte.ts';
 import { decodeCameraMotionTrack } from './compact-track.ts';
 import StabilizeSection from '../components/inspector/stabilize-section.svelte';
 import HideSection from '../components/inspector/hide-section.svelte';
+import MotionBoxOverlay from '../components/motion/motion-box-overlay.fixture.svelte';
 import FollowSection from '../components/inspector/follow-section.svelte';
 import RecorderHidePanel, { fittedPictureRect } from '../recorder/recorder-hide-panel.svelte';
 import type { CameraMotionTrack } from './types.ts';
@@ -193,6 +194,15 @@ describe('Steady, Follow, and Hide UI controls', () => {
 			itemId: 'clip-ui',
 			resumeFromFrame: undefined
 		});
+	});
+
+	it('hides the drawn area although the preview takes the clip away with the drawing mode', async () => {
+		motionSession.boxMode = { kind: 'hide', itemId: 'clip-ui' };
+		const view = render(MotionBoxOverlay);
+		view.getByRole('button').element().focus();
+		await userEvent.keyboard('{Enter}');
+		await expect.poll(() => timelineStore.itemById.get('clip-ui')?.hideAreas).toHaveLength(1);
+		expect(motionSession.boxMode).toBeNull();
 	});
 
 	it('lets Recorder users draw a hide area with solid cover default and fits letterboxed video rects', async () => {

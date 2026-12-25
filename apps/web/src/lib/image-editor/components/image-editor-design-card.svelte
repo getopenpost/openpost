@@ -1,5 +1,6 @@
 <!-- One card for a saved design, whether it lives in the workspace or only in this browser. -->
 <script lang="ts">
+	import type { Attachment } from 'svelte/attachments';
 	import TruncatedName from './truncated-name.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import ProjectStorageStatus from '#lib/components/project-storage-status.svelte';
@@ -8,6 +9,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import TemplatePreview from './template-preview.svelte';
+	import { queryImageEditorDesign } from '#lib/query/image-editor.ts';
+	import { migrateImageEditorDocument } from '../document';
 	import type { ImageEditorDocument } from '../types';
 
 	let {
@@ -20,6 +23,7 @@
 		updatedAt,
 		previewMediaID,
 		document,
+		cloudDesign,
 		deleteLabel,
 		ondelete
 	}: {
@@ -32,9 +36,38 @@
 		updatedAt: string;
 		previewMediaID?: string;
 		document?: ImageEditorDocument;
+		/** Where to read a design that was never exported, so it has no picture yet. */
+		cloudDesign?: { workspaceID: string; id: string };
 		deleteLabel?: string;
 		ondelete?: () => void;
 	} = $props();
+
+	let loaded = $state.raw<ImageEditorDocument>();
+	const drawn = $derived(document ?? loaded);
+
+	const loadNearScreen: Attachment = (node) => {
+		if (!cloudDesign) return;
+		const { workspaceID, id } = cloudDesign;
+		let active = true;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (!entries.some((entry) => entry.isIntersecting)) return;
+				observer.disconnect();
+				queryImageEditorDesign(workspaceID, id).then(
+					(design) => {
+						if (active) loaded = migrateImageEditorDocument(design.document).document;
+					},
+					() => undefined // The design's shape stays in place of its picture.
+				);
+			},
+			{ rootMargin: '200px' }
+		);
+		observer.observe(node);
+		return () => {
+			active = false;
+			observer.disconnect();
+		};
+	};
 
 	const edited = $derived.by(() => {
 		const time = formatRelativeTime(updatedAt);
@@ -59,11 +92,15 @@
 					class="size-full object-contain p-2"
 					loading="lazy"
 				/>
-			{:else if document}
-				<TemplatePreview {document} label={title} compact cached />
+			{:else if drawn}
+				<TemplatePreview document={drawn} label={title} compact cached />
 			{:else}
 				<!-- Without a preview, show the design's shape so formats stay recognisable. -->
-				<span class="flex size-20 items-center justify-center" aria-hidden="true">
+				<span
+					class="flex size-20 items-center justify-center"
+					aria-hidden="true"
+					{@attach loadNearScreen}
+				>
 					<span
 						class="max-h-full max-w-full rounded-xs border border-foreground/30 bg-background"
 						style:aspect-ratio={`${width}/${height}`}

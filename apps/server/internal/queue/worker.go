@@ -1341,37 +1341,75 @@ func (w *BackgroundWorker) handleStorageDelete(ctx context.Context, payload stri
 		key = filepath.Clean(key)
 		return key != "." && !filepath.IsAbs(key) && key != ".." && !strings.HasPrefix(key, ".."+string(filepath.Separator))
 	}
-	if err := w.abortMultipartUploads(ctx, cleanup.MultipartUploads, validKey); err != nil {
-		return err
-	}
 	for _, key := range cleanup.Keys {
 		if !validKey(key) {
 			return fmt.Errorf("storage deletion payload contains an invalid key")
 		}
+	}
+	// One object the store refuses must not keep the others: delete what can
+	// be deleted, and let the retry repeat the rest.
+	abortErr := w.abortMultipartUploads(ctx, cleanup.MultipartUploads, validKey)
+	failures := newBatchFailures("delete storage objects", len(cleanup.Keys))
+	for _, key := range cleanup.Keys {
+		if ctx.Err() != nil {
+			return errors.Join(abortErr, failures.err(), ctx.Err())
+		}
 		key = filepath.Clean(key)
 		if err := w.services.Storage.Delete(ctx, key); err != nil {
-			return fmt.Errorf("delete storage object %q: %w", key, err)
+			failures.add(key, err)
 		}
 	}
-	return nil
+	return errors.Join(abortErr, failures.err())
 }
 
 // abortMultipartUploads releases incomplete storage uploads before their
 // object keys are deleted. Storage without multipart uploads has none.
 func (w *BackgroundWorker) abortMultipartUploads(ctx context.Context, uploads []jobregistry.StorageMultipartUpload, validKey func(string) bool) error {
-	multipart, ok := w.services.Storage.(mediastore.MultipartUploadStorage)
 	for _, upload := range uploads {
 		if !validKey(upload.Key) || strings.TrimSpace(upload.UploadID) == "" {
 			return fmt.Errorf("storage deletion payload contains an invalid multipart upload")
 		}
-		if !ok {
-			continue
+	}
+	multipart, ok := w.services.Storage.(mediastore.MultipartUploadStorage)
+	if !ok {
+		return nil
+	}
+	failures := newBatchFailures("abort multipart uploads", len(uploads))
+	for _, upload := range uploads {
+		if ctx.Err() != nil {
+			break
 		}
 		if err := multipart.AbortMultipartUpload(ctx, filepath.Clean(upload.Key), upload.UploadID); err != nil {
-			return fmt.Errorf("abort multipart upload for %q: %w", upload.Key, err)
+			failures.add(upload.Key, err)
 		}
 	}
-	return nil
+	return failures.err()
+}
+
+// batchFailures counts what failed in a batch and names the first one, so an
+// outage that hits thousands of objects still fits in one job error.
+type batchFailures struct {
+	action        string
+	total, failed int
+	first         error
+}
+
+func newBatchFailures(action string, total int) *batchFailures {
+	return &batchFailures{action: action, total: total}
+}
+
+func (f *batchFailures) add(key string, err error) {
+	f.failed++
+	if f.first == nil {
+		f.first = fmt.Errorf("%q: %w", key, err)
+	}
+}
+
+func (f *batchFailures) err() error {
+	if f.failed == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s: %d of %d failed, first %w", f.action, f.failed, f.total, f.first)
 }
 
 func (w *BackgroundWorker) handleRefreshTokenJob(ctx context.Context, payload string) error {

@@ -2,6 +2,7 @@ package analytics
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -396,4 +397,122 @@ func TestRepurposeReadsOnlyCurrentStoredFreshness(t *testing.T) {
 	require.Nil(t, resolve().Freshness)
 	check()
 	require.Len(t, recorder.requests, 3)
+}
+
+func TestAnalyticsEnqueueWorkspaceContinuesPastSingleFailure(t *testing.T) {
+	t.Parallel()
+	db := newAnalyticsTestDB(t)
+	now := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
+	account1 := seedAnalyticsAccount(t, db, "")
+	account2 := models.SocialAccount{
+		ID: "account-2", WorkspaceID: account1.WorkspaceID, Slug: "test-account-2",
+		Platform: "test", AccountID: "provider-account-2", AccountUsername: "person2",
+		AccessTokenEnc: []byte("encrypted"), IsActive: true, CreatedAt: now,
+	}
+	_, err := db.NewInsert().Model(&account2).Exec(t.Context())
+	require.NoError(t, err)
+	pub := seedAnalyticsPublication(t, db, account1.WorkspaceID, "pub-1", now)
+	for _, r := range []models.Rendition{
+		{ID: "rendition-1", PublicationID: pub.ID, SocialAccountID: account1.ID, Platform: "test", TargetKey: "t1", Status: models.RenditionStatusPublished, ExternalID: "ext-1", CreatedAt: now, UpdatedAt: now},
+		{ID: "rendition-2", PublicationID: pub.ID, SocialAccountID: account2.ID, Platform: "test", TargetKey: "t2", Status: models.RenditionStatusPublished, ExternalID: "ext-2", CreatedAt: now, UpdatedAt: now},
+	} {
+		_, err := db.NewInsert().Model(&r).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	_, err = db.ExecContext(t.Context(), `
+		CREATE FUNCTION fail_first_analytics_jobs() RETURNS trigger AS $$
+		BEGIN
+			IF NEW.payload::text LIKE '%"account-1"%' OR NEW.payload::text LIKE '%"rendition-1"%' THEN
+				RAISE EXCEPTION 'simulated enqueue failure';
+			END IF;
+			RETURN NEW;
+		END;
+		$$ LANGUAGE plpgsql;
+		CREATE TRIGGER fail_first_analytics_jobs_trg
+			BEFORE INSERT ON jobs
+			FOR EACH ROW EXECUTE FUNCTION fail_first_analytics_jobs();
+	`)
+	require.NoError(t, err)
+
+	service := NewService(db, staticTokenSource{})
+	service.SetProvider("test", &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
+	service.SetFeatureGate(alwaysEnabledGate{})
+	service.now = func() time.Time { return now }
+
+	queued, err := service.enqueueWorkspace(t.Context(), account1.WorkspaceID, false)
+	require.ErrorContains(t, err, "simulated enqueue failure")
+	require.Equal(t, 2, queued, "account-2 and rendition-2 must still be queued when account-1 and rendition-1 fail")
+}
+
+func TestAnalyticsSubjectDueObeysBackoffAndRecoversOnReconnectOrClearedGate(t *testing.T) {
+	t.Parallel()
+	db := newAnalyticsTestDB(t)
+	now := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
+	grant := &models.OAuthGrant{
+		ID: "grant-1", WorkspaceID: "workspace-1", Provider: "test",
+		AccessTokenEnc: []byte("token"), GrantedScopes: "analytics.read",
+		ConsentedAt: now.Add(-time.Hour), CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
+	}
+	_, err := db.NewInsert().Model(grant).Exec(t.Context())
+	require.NoError(t, err)
+	account := seedAnalyticsAccount(t, db, "analytics.read")
+	_, err = db.NewUpdate().Model((*models.SocialAccount)(nil)).Set("oauth_grant_id = ?", grant.ID).Where("id = ?", account.ID).Exec(t.Context())
+	require.NoError(t, err)
+	pub := seedAnalyticsPublication(t, db, account.WorkspaceID, "pub-due", now)
+	rendition := models.Rendition{
+		ID: "rendition-due", PublicationID: pub.ID, SocialAccountID: account.ID,
+		Platform: "test", TargetKey: "t1", Status: models.RenditionStatusPublished,
+		ExternalID: "ext-due", CreatedAt: now, UpdatedAt: now,
+	}
+	_, err = db.NewInsert().Model(&rendition).Exec(t.Context())
+	require.NoError(t, err)
+
+	adapter := &fakeAnalyticsAdapter{
+		support:    platform.AnalyticsSupport{Account: true, Content: true, AccountRequiredScopes: []string{"analytics.read"}, ContentRequiredScopes: []string{"analytics.read"}},
+		accountErr: &platform.HTTPError{StatusCode: http.StatusForbidden},
+		contentErr: platform.NewAnalyticsError(platform.AnalyticsStatusUnsupported, "no_local_post_insights"),
+	}
+	service := NewService(db, staticTokenSource{})
+	service.SetProvider("test", adapter)
+	service.SetFeatureGate(alwaysEnabledGate{})
+	service.now = func() time.Time { return now }
+
+	require.NoError(t, service.syncAccount(t.Context(), account.ID))
+	require.NoError(t, service.syncRendition(t.Context(), rendition.ID))
+
+	// Fifteen minutes later, a routine sweep must obey the 24h backoff for
+	// provider 403 and the zero next_sync_at for provider-reported unsupported.
+	now = now.Add(sweepInterval)
+	queued, err := service.enqueueWorkspace(t.Context(), account.WorkspaceID, false)
+	require.NoError(t, err)
+	require.Zero(t, queued, "sweep must not re-queue permission_required or provider-unsupported subjects before next_sync_at")
+
+	// A day later both are asked again: a network may add what it lacked.
+	started := now
+	now = now.Add(accountCadence)
+	queued, err = service.enqueueWorkspace(t.Context(), account.WorkspaceID, false)
+	require.NoError(t, err)
+	require.Equal(t, 2, queued, "a refusal must not stop collection for good")
+	_, err = db.NewDelete().Model((*models.Job)(nil)).Where("1=1").Exec(t.Context())
+	require.NoError(t, err)
+	now = started
+
+	// Reconnecting the account advances the grant's consented_at, so the next
+	// sweep queues recovery promptly instead of waiting 24 hours.
+	_, err = db.NewUpdate().Model((*models.OAuthGrant)(nil)).Set("consented_at = ?", now.Add(time.Minute)).Where("id = ?", grant.ID).Exec(t.Context())
+	require.NoError(t, err)
+	now = now.Add(2 * time.Minute)
+	queued, err = service.enqueueWorkspace(t.Context(), account.WorkspaceID, false)
+	require.NoError(t, err)
+	require.Equal(t, 2, queued, "reconnecting the grant must make blocked analytics subjects due immediately")
+
+	// A cleared local gate (missing_scope -> scope granted) must also be due immediately.
+	_, err = db.NewDelete().Model((*models.Job)(nil)).Where("1=1").Exec(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, service.recordUnavailable(t.Context(), subjectAccount, account.ID, account, platform.AnalyticsStatusPermissionRequired, "missing_scope", "Reconnect."))
+	require.NoError(t, service.recordUnavailable(t.Context(), subjectRendition, rendition.ID, account, platform.AnalyticsStatusPermissionRequired, "feature_disabled", "Disabled."))
+	now = now.Add(sweepInterval)
+	queued, err = service.enqueueWorkspace(t.Context(), account.WorkspaceID, false)
+	require.NoError(t, err)
+	require.Equal(t, 2, queued, "cleared local gates must not wait 24 hours")
 }

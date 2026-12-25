@@ -69,32 +69,36 @@ func (s *Service) HandleJob(ctx context.Context, kind, payload string) error {
 }
 func (s *Service) sweep(ctx context.Context) error {
 	now := time.Now().UTC()
+	var sweepErr error
 	records := []workflowRecord{}
 	if err := s.db.NewSelect().Model(&records).Column("id", "workspace_id").Where("enabled = ? AND (last_checked_at IS NULL OR last_checked_at <= ?)", true, now.Add(-SourceInterval)).Order("last_checked_at ASC").Limit(100).Scan(ctx); err != nil {
-		return err
-	}
-	for _, record := range records {
-		payload, err := json.Marshal(map[string]string{"workflow_id": record.ID})
-		if err != nil {
-			return err
-		}
-		if err := enqueue(ctx, s.db, jobregistry.TypeWorkflowPoll, record.WorkspaceID, record.ID, string(payload), now); err != nil {
-			return err
+		sweepErr = errors.Join(sweepErr, err)
+	} else {
+		for _, record := range records {
+			payload, err := json.Marshal(map[string]string{"workflow_id": record.ID})
+			if err != nil {
+				sweepErr = errors.Join(sweepErr, err)
+				continue
+			}
+			if err := enqueue(ctx, s.db, jobregistry.TypeWorkflowPoll, record.WorkspaceID, record.ID, string(payload), now); err != nil {
+				sweepErr = errors.Join(sweepErr, err)
+			}
 		}
 	}
 	// Recover a run whose checkpoint committed but whose queue job exhausted
 	// infrastructure retries. Native effects retain the same idempotency key.
 	runs := []runRecord{}
 	if err := s.db.NewSelect().Model(&runs).Column("id", "workspace_id", "revision").Where("state IN (?)", bun.List([]string{StateQueued, StateRunning, StateWaiting})).Where("(wake_at IS NULL OR wake_at <= ?) AND (lease_until IS NULL OR lease_until <= ?)", now, now).Order("updated_at ASC").Limit(100).Scan(ctx); err != nil {
-		return err
-	}
-	for _, run := range runs {
-		if err := enqueueRun(ctx, s.db, run, now); err != nil {
-			return err
+		sweepErr = errors.Join(sweepErr, err)
+	} else {
+		for _, run := range runs {
+			if err := enqueueRun(ctx, s.db, run, now); err != nil {
+				sweepErr = errors.Join(sweepErr, err)
+			}
 		}
 	}
 	// Approval waits also expire. They have no running worker or recurring job.
-	return s.expireApprovals(ctx, now)
+	return errors.Join(sweepErr, s.expireApprovals(ctx, now))
 }
 
 func (s *Service) expireApprovals(ctx context.Context, now time.Time) error {

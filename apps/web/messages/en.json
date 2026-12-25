@@ -3402,7 +3402,7 @@
 	"video_editor_speech_words": "Words",
 	"editor_agent_auto": "Auto",
 	"video_editor_text_lines": "Lines",
-	"video_editor_speech_karaoke": "Karaoke",
+	"video_editor_speech_karaoke": "Highlight spoken word",
 	"video_editor_speech_karaoke_background_color": "Word background",
 	"video_editor_speech_edit": "Edit speech",
 	"video_editor_preview_safe_area": "Safe area",

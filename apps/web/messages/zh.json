@@ -5259,7 +5259,6 @@
 	"video_editor_background_preset_mesh_forest": "森林网格",
 	"video_editor_background_preset_mesh_neon": "霓虹网格",
 	"video_editor_duck_title": "压低其他音频",
-	"video_editor_duck_enable": "启用压低",
 	"video_editor_duck_amount": "幅度",
 	"video_editor_duck_attack": "起始",
 	"video_editor_duck_release": "释放",

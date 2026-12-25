@@ -1,3 +1,3 @@
 ### Added
 
-- Video Editor now prepares finished sections in browser storage while you pause editing and finishes the rest when you open Export, so exporting after editing or a small change skips re-rendering untouched parts. You can turn this off under Editor settings > General > **Prepare exports while I edit**.
+- The Video Editor prepares your export while you pause editing, so pressing Export often finishes in about a second. After a small change, only the parts you changed are rendered again. To turn this off, open Editor settings > General and switch off **Prepare exports while I edit**.

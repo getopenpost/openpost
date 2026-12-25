@@ -688,7 +688,8 @@ export class TimelineFrameRenderer {
 			referenceSize: {
 				width: this.project.metadata.width,
 				height: this.project.metadata.height
-			}
+			},
+			fps: this.fps
 		});
 		return this.stackCompositor;
 	}

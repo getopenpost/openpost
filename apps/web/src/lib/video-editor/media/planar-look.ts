@@ -9,6 +9,7 @@ import { LUMA_WEIGHTS, type FrameColours } from './planar-colours';
 import type { PlanarKernel } from './planar-kernel/kernel';
 import type { KernelMemory } from './planar-kernel/kernel-memory';
 import { planesOf, type Planes } from './planar-frame-reader';
+import { evaluateCpuLookCube } from './planar-look-cpu';
 
 /** Runs the effects over opaque RGBA pixels. Null when the GPU cannot. */
 export type ConvertColours = (pixels: ImageData) => Uint8ClampedArray | null;
@@ -124,6 +125,21 @@ export function bakeDirectLut(
 		}
 	}
 	return bakeFromRgbCube(kernel, memory, colours, raw, size);
+}
+
+/**
+ * Bake a per-pixel colour-effect chain directly on the CPU over the 52^3 RGB cube, avoiding
+ * WebGL2 / SwiftShader initialization in export workers. Returns null for unsupported effects.
+ */
+export function bakeCpuLook(
+	kernel: PlanarKernel,
+	memory: KernelMemory,
+	colours: FrameColours,
+	effects: readonly GpuRenderEffect[]
+): number | null {
+	const converted = evaluateCpuLookCube(effects, STEPS);
+	if (!converted) return null;
+	return bakeFromRgbCube(kernel, memory, colours, converted, STEPS);
 }
 
 /**

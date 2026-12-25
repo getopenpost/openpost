@@ -682,7 +682,7 @@ describe('Follow & Hide: synthetic moving object tracking and fail-safe redactio
 		expect(joined[31]!.dx).toBeCloseTo(full[31]!.dx, 8);
 	});
 
-	it('stores a 10-minute 4K camera motion track under 14 bytes/frame with < 0.02 px round-trip error and WeakMap caching', () => {
+	it('stores a 10-minute 4K camera motion track under 15 bytes/frame with < 0.02 px round-trip error and WeakMap caching', () => {
 		const fps = 30;
 		const frameCount = 10 * 60 * fps; // 18,000 frames (10 minutes)
 		const width = 3840;
@@ -713,7 +713,7 @@ describe('Follow & Hide: synthetic moving object tracking and fail-safe redactio
 		const compact = encodeCameraMotionTrack(full);
 		expect(compact.version).toBe(2);
 		const jsonBytes = JSON.stringify(compact).length;
-		expect(jsonBytes).toBeLessThan(14 * frameCount);
+		expect(jsonBytes).toBeLessThan(15 * frameCount);
 
 		const decoded1 = decodeCameraMotionTrack(compact);
 		const decoded2 = decodeCameraMotionTrack(compact);
@@ -733,6 +733,33 @@ describe('Follow & Hide: synthetic moving object tracking and fail-safe redactio
 			if (frameErr > maxPxErr) maxPxErr = frameErr;
 		}
 		expect(maxPxErr).toBeLessThan(0.02);
+	});
+
+	it('keeps exact times for far apart measured parts and uneven phone frame rates', () => {
+		const parts = [0, 590, 3_600].flatMap((from) =>
+			// Phones stretch and squeeze frame times, so no even spacing describes them.
+			Array.from({ length: 270 }, (_, i) => from + i / 30 + 0.004 * Math.sin(i * 0.9))
+		);
+		const stored = encodeCameraMotionTrack({
+			version: 1,
+			width: 1920,
+			height: 1080,
+			fps: 30,
+			duration: 3_700,
+			samples: parts.map((time) => ({
+				time,
+				dx: 0,
+				dy: 0,
+				dTheta: 0,
+				dLogScale: 0,
+				inliers: 40,
+				cut: false
+			}))
+		});
+		const { samples } = decodeCameraMotionTrack(structuredClone(stored));
+		expect(samples).toHaveLength(parts.length);
+		const worst = Math.max(...samples.map(({ time }, i) => Math.abs(time - parts[i]!)));
+		expect(worst).toBeLessThan(0.0002);
 	});
 
 	it('simplifies a 10-minute hide path compactly while never shrinking any frame below the tracked box', () => {

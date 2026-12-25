@@ -65,19 +65,19 @@ Commands act on the IDs passed, never on your selection. Timeline times are whol
 
 ### Tools by job
 
-| Job               | Tools                                                                                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Connect and read  | `editor_sessions`, `editor_context`, `editor_reference`, `timeline_inspect`, `item_inspect`                                          |
-| Find footage      | `media_library`, `media_inspect`, `media_search`, `transcript_inspect`, `scene_search`, `scene_inspect`                              |
-| Look at sources   | `media_frame`, `media_storyboard` (up to 48 frames in one sheet)                                                                     |
-| Measure sound     | `audio_analyze` (tempo, loudness, timer beeps, intervals, silences)                                                                  |
-| Find the takes    | `media_parts` (splits a long fixed-camera recording into numbered parts, with frames of each)                                        |
-| Analyze on device | `media_analyze`, `media_analysis_status`, `media_analysis_cancel`, `scene_analyze`, `scene_analysis_status`, `scene_analysis_cancel` |
-| Edit              | `video_edit`, `library_search`, `library_inspect`, `library_apply`, `library_save`                                                   |
-| Check             | `preview_render`, `preview_storyboard` (the edit in one sheet), `preview_audio` (up to four seconds of the mix)                      |
-| Switch projects   | `project_list`, `project_create`, `project_open`                                                                                     |
-| Export            | `export_preflight`, `export_start`, `export_status`, `export_cancel`                                                                 |
-| Recover           | `editor_history_inspect`, `editor_history_undo`, `editor_history_redo`, `editor_work_status`, `editor_work_cancel`                   |
+| Job               | Tools                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Connect and read  | `editor_sessions`, `editor_context`, `editor_reference`, `timeline_inspect`, `item_inspect`                                                                                     |
+| Find footage      | `media_library`, `media_overview` (up to 200 files in one call, optional contact sheet), `media_inspect`, `media_search`, `transcript_inspect`, `scene_search`, `scene_inspect` |
+| Look at sources   | `media_frame`, `media_storyboard` (up to 48 frames in one sheet)                                                                                                                |
+| Measure sound     | `audio_analyze` (tempo, loudness, timer beeps, intervals, silences, possible music and applause)                                                                                |
+| Find the takes    | `media_parts` (splits a long fixed-camera recording into numbered parts, with frames of each), `media.goodMoments` (ranked ranges with reasons)                                 |
+| Analyze on device | `media_analyze`, `media_analysis_status`, `media_analysis_cancel`, `scene_analyze`, `scene_analysis_status`, `scene_analysis_cancel`                                            |
+| Edit              | `video_edit`, `library_search`, `library_inspect`, `library_apply`, `library_save`                                                                                              |
+| Check             | `preview_render`, `preview_storyboard` (the edit in one sheet), `preview_audio` (up to 60 seconds of mix or source sound with non-hearing facts), `audio.checkMix`              |
+| Switch projects   | `project_list`, `project_create`, `project_open`                                                                                                                                |
+| Export            | `export_preflight`, `export_start`, `export_status`, `export_cancel`                                                                                                            |
+| Recover           | `editor_history_inspect`, `editor_history_undo`, `editor_history_redo`, `editor_work_status`, `editor_work_cancel`                                                              |
 
 ## Place many exact clips and check the edit
 
@@ -137,8 +137,13 @@ Ask: "Clean up the recording in my open video, remove fillers and long pauses, t
   <Step title="Improve the sound and look.">
     `audio.enhanceVoice` turns on Enhance voice. `color.look` adds a preset from the Effects gallery
     (`vintage`, `noir`, `cold`, `warm`, `dramatic`, `faded`, `crt`, `retro-tv` or
-    `trigger-wave-layer`). For music beds, `music.detectBeats`, `music.cutOnBeats`, and
-    `music.syncToBeats` align cuts to the rhythm.
+    `trigger-wave-layer`). For music beds, `music.detectBeats` returns tempo, tempo changes, beat
+    times, strong beats and quiet/build/loud sections in seconds and frames; `cuts.toBeats` snaps
+    existing cuts to the nearest beat within a limit or plans cut times for N clips over a length.
+    Run `audio.checkMix` (`social` -14 LUFS or `broadcast` -23 LUFS) to measure integrated loudness,
+    true peak, speech against music, clipping, sudden jumps and silent channels, and apply the
+    returned commands (`audio.masterVolume`, `audio.trackVolume`, `audio.ducking`,
+    `audio.enhanceVoice`).
   </Step>
   <Step title="Add captions.">
     `captions.enable`, then `captions.style` with, for example, the `tiktok` preset and the
@@ -225,8 +230,11 @@ Ask: "Show me the frame at 10 seconds, then export the video and attach it to a 
 
 <Steps>
   <Step title="Render the frame.">
-    `preview_render` takes the `frame`. `preview_audio` renders up to four seconds of the mix
-    between `start_frame` and `end_frame`.
+    `preview_render` takes the `frame`. `preview_audio` inspects up to 60 seconds per call of either
+    the timeline mix (`start_frame` and `end_frame`) or a raw source (`media_id`, `start_seconds`,
+    `end_seconds`), auto-paging longer ranges, and returns transcript words, loudness per second,
+    silences, and cached possible music and applause by default; pass `include_audio: true` if your
+    client can play audio.
   </Step>
   <Step title="Plan the export.">
     `export_preflight` takes the same options as `export_start` and exports nothing. Read its result

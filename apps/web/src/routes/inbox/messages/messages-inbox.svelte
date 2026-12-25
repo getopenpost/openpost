@@ -37,7 +37,7 @@
 	import InboxActions from '../inbox-actions.svelte';
 	import InboxPanes from '../inbox-panes.svelte';
 	import InboxRow from '../inbox-row.svelte';
-	import { KeptMap, keptText } from '../kept-map.svelte.ts';
+	import { KeptMap, keptText } from '#lib/kept-map.svelte.ts';
 	import InboxShortcuts from '../inbox-shortcuts.svelte';
 	import InboxToolbar from '../inbox-toolbar.svelte';
 	import ReplyBar from '../reply-bar.svelte';

@@ -30,6 +30,9 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import EditorStart from '#lib/components/editor-start.svelte';
+	import EditorChatStart from '#lib/editor-agent/chat/editor-chat-start.svelte';
+	import { KeptChats } from '#lib/editor-agent/chat/kept.ts';
+	import type { StartSize } from '#lib/editor-agent/chat/start-size.ts';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import ImageEditorStartSections from '#lib/image-editor/components/image-editor-start-sections.svelte';
 	import ImageEditorDesignCard from '#lib/image-editor/components/image-editor-design-card.svelte';
@@ -222,13 +225,14 @@
 		await Promise.all([configQuery.refetch(), templatesQuery.refetch(), loadLocalDesigns()]);
 	}
 
-	async function startPreset(preset: ImageEditorPreset): Promise<void> {
+	async function startPreset(preset: ImageEditorPreset, request = ''): Promise<void> {
 		if (creating) return;
 		creating = preset.key;
 		error = '';
 		try {
 			void requestGuestImageEditorPersistence();
-			const targetWorkspace = storageMode === 'cloud' ? workspaceID : '';
+			// The Assistant works on designs in the Workspace.
+			const targetWorkspace = storageMode === 'cloud' || request ? workspaceID : '';
 			const defaultTitle = imageEditorPresetName(preset).trim() || m.image_editor_untitled_design();
 			const design = targetWorkspace
 				? await createImageEditorDesign(targetWorkspace, {
@@ -243,12 +247,31 @@
 				entry: 'preset',
 				preset: preset.key
 			});
+			if (request) new KeptChats(targetWorkspace).start('image', design.id, request);
 			await goto(resolveAppPath(`/image-editor/${design.id}`));
 		} catch (cause) {
 			error = imageEditorErrorMessage(cause) ?? m.image_editor_create_failed();
 		} finally {
 			creating = '';
 		}
+	}
+
+	function startDescribed(request: string, size: StartSize): void {
+		const preset = presets.find(
+			(entry) => entry.width_px === size.width && entry.height_px === size.height
+		);
+		void startPreset(preset ?? customPreset(size.width, size.height), request);
+	}
+
+	function customPreset(width: number, height: number): ImageEditorPreset {
+		return {
+			key: 'custom',
+			name: m.common_custom_size(),
+			width_px: width,
+			height_px: height,
+			default_format: 'png',
+			profiles: []
+		};
 	}
 
 	async function startCustom(customWidth: number, customHeight: number): Promise<void> {
@@ -262,14 +285,7 @@
 			error = m.image_editor_resize_limits();
 			return;
 		}
-		await startPreset({
-			key: 'custom',
-			name: m.common_custom_size(),
-			width_px: customWidth,
-			height_px: customHeight,
-			default_format: 'png',
-			profiles: []
-		});
+		await startPreset(customPreset(customWidth, customHeight));
 	}
 
 	async function startTemplate(template: ImageEditorTemplate): Promise<void> {
@@ -528,6 +544,12 @@
 				onchange={() => void openImage()}
 			/>
 		{/snippet}
+		<EditorChatStart
+			{workspaceID}
+			kind="image"
+			busy={Boolean(creating) || !enabled}
+			onstart={startDescribed}
+		/>
 
 		{#if error}
 			<InlineNotice tone="error" message={error} class="mt-6 max-w-3xl" />

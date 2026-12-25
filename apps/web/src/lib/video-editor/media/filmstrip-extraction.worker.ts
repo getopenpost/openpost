@@ -13,12 +13,15 @@ import {
 	CanvasSink,
 	EncodedPacketSink,
 	Input,
+	VideoSampleSink,
 	type EncodedPacket,
 	type InputVideoTrack
 } from 'mediabunny';
 import { ensureProResDecoderForCodec, isProResCodec } from './prores-decoder';
 import { drawRotatedFrame } from './rotated-frame';
 import { FILMSTRIP_EXTRACT_HEIGHT, FILMSTRIP_FRAME_RATE } from './filmstrip-plan';
+import { isHdrColorSpace } from './hdr-color-info';
+import { toneMapHdrVideoFrameToCanvas } from './hdr-tone-map';
 
 const IMAGE_FORMAT = 'image/jpeg';
 const IMAGE_QUALITY = 0.7;
@@ -191,10 +194,11 @@ async function extractAndSave(
 		if (!videoTrack) throw new Error('No video track found');
 		await ensureProResDecoderForCodec(videoTrack.codec);
 
-		const [squarePixelWidth, squarePixelHeight, rotation] = await Promise.all([
+		const [squarePixelWidth, squarePixelHeight, rotation, colorSpace] = await Promise.all([
 			videoTrack.getSquarePixelWidth(),
 			videoTrack.getSquarePixelHeight(),
-			videoTrack.getRotation()
+			videoTrack.getRotation(),
+			videoTrack.getColorSpace().catch(() => null)
 		]);
 		const quarterTurns = Math.round(rotation / 90) % 2;
 		const displayWidth = quarterTurns === 0 ? squarePixelWidth : squarePixelHeight;
@@ -202,6 +206,7 @@ async function extractAndSave(
 		const scale = Math.min(1, FILMSTRIP_EXTRACT_HEIGHT / Math.max(1, displayHeight));
 		const outWidth = Math.max(2, Math.round(displayWidth * scale));
 		const outHeight = Math.max(2, Math.round(displayHeight * scale));
+		const hdr = isHdrColorSpace(colorSpace, videoTrack.codec);
 
 		const encodeCanvas = new OffscreenCanvas(outWidth, outHeight);
 		const encodeContext = encodeCanvas.getContext('2d', { alpha: false });
@@ -254,7 +259,6 @@ async function extractAndSave(
 
 			extractedCount += indices.length;
 			completedCount += indices.length;
-
 			const shouldReport =
 				extractedCount <= 3 || extractedCount % 10 === 0 || bitmapFramesSinceLastReport.length > 0;
 			if (shouldReport) {
@@ -323,7 +327,17 @@ async function extractAndSave(
 					while (decodedQueue.length > 0 && !state.aborted) {
 						const item = decodedQueue.shift()!;
 						try {
-							drawRotatedFrame(encodeContext, item.frame, outWidth, outHeight, rotation);
+							if (hdr) {
+								const mapped = await toneMapHdrVideoFrameToCanvas(item.frame, {
+									colorSpace,
+									width: outWidth,
+									height: outHeight,
+									rotation
+								});
+								encodeContext.drawImage(mapped, 0, 0, outWidth, outHeight);
+							} else {
+								drawRotatedFrame(encodeContext, item.frame, outWidth, outHeight, rotation);
+							}
 						} finally {
 							item.frame.close();
 						}
@@ -331,7 +345,7 @@ async function extractAndSave(
 					}
 				}
 			} catch {
-				// Fall back to exact CanvasSink decoding for any jobs that did not complete.
+				// Fall back to exact decoding for any jobs that did not complete.
 				const exactSet = new Set(exactOrdered.map((frame) => frame.index));
 				for (const job of keyframeJobs) {
 					for (const index of job.indices) {
@@ -352,13 +366,6 @@ async function extractAndSave(
 
 		// Exact path: GOP-grouped ascending order so no GOP is decoded twice.
 		if (exactOrdered.length > 0 && !state.aborted) {
-			const sink = new CanvasSink(videoTrack, {
-				width: outWidth,
-				height: outHeight,
-				fit: 'fill',
-				poolSize: 4
-			});
-
 			async function* timestampGenerator(): AsyncGenerator<number> {
 				for (const frame of exactOrdered) {
 					if (state.aborted) return;
@@ -366,23 +373,66 @@ async function extractAndSave(
 				}
 			}
 
-			let frameListIndex = 0;
-			for await (const wrapped of sink.canvasesAtTimestamps(timestampGenerator())) {
-				if (state.aborted) break;
-
-				const frame = exactOrdered[frameListIndex];
-				if (!frame) break;
-
-				if (!wrapped) {
-					unavailableIndices.push(frame.index);
-					completedCount++;
+			if (hdr) {
+				const sampleSink = new VideoSampleSink(videoTrack);
+				let frameListIndex = 0;
+				for await (const sample of sampleSink.samplesAtTimestamps(timestampGenerator())) {
+					if (state.aborted) {
+						sample?.close();
+						break;
+					}
+					const frame = exactOrdered[frameListIndex];
+					if (!frame) {
+						sample?.close();
+						break;
+					}
 					frameListIndex++;
-					continue;
+					if (!sample) {
+						unavailableIndices.push(frame.index);
+						completedCount++;
+						continue;
+					}
+					const vf = sample.toVideoFrame();
+					try {
+						const mapped = await toneMapHdrVideoFrameToCanvas(vf, {
+							colorSpace,
+							width: outWidth,
+							height: outHeight,
+							rotation
+						});
+						encodeContext.drawImage(mapped, 0, 0, outWidth, outHeight);
+					} finally {
+						vf.close();
+						sample.close();
+					}
+					await emitDrawnCanvas([frame.index]);
 				}
+			} else {
+				const sink = new CanvasSink(videoTrack, {
+					width: outWidth,
+					height: outHeight,
+					fit: 'fill',
+					poolSize: 4
+				});
 
-				encodeContext.drawImage(wrapped.canvas, 0, 0, outWidth, outHeight);
-				await emitDrawnCanvas([frame.index]);
-				frameListIndex++;
+				let frameListIndex = 0;
+				for await (const wrapped of sink.canvasesAtTimestamps(timestampGenerator())) {
+					if (state.aborted) break;
+
+					const frame = exactOrdered[frameListIndex];
+					if (!frame) break;
+
+					if (!wrapped) {
+						unavailableIndices.push(frame.index);
+						completedCount++;
+						frameListIndex++;
+						continue;
+					}
+
+					encodeContext.drawImage(wrapped.canvas, 0, 0, outWidth, outHeight);
+					await emitDrawnCanvas([frame.index]);
+					frameListIndex++;
+				}
 			}
 		}
 

@@ -1,6 +1,6 @@
 /**
  * Compact serialization for camera-motion tracks (base64 quantized columns,
- * <= 13.4 bytes/frame with < 0.02 px round-trip error at 4K) and conservative
+ * under 15 bytes/frame with < 0.02 px round-trip error at 4K) and conservative
  * path simplification for HideArea paths (never shrinks the hidden box at any frame).
  */
 import type {
@@ -11,10 +11,10 @@ import type {
 	StoredCameraMotionTrack
 } from './types';
 
-const BYTES_PER_FRAME = 10;
+const BYTES_PER_FRAME = 11;
 const INT16_MAX = 32767;
-const INT8_MAX = 127;
-const MIN_TIME_SCALE = 0.0002; // 0.2 ms ticks -> <= 0.1 ms error on nominal cadence
+const UINT16_MAX = 65535;
+const TICKS_PER_SECOND = 10_000;
 const DEFAULT_HIDE_SIMPLIFY_TOLERANCE = 0.004;
 
 const decodedCache = new WeakMap<CompactCameraMotionTrack, CameraMotionTrack>();
@@ -46,28 +46,23 @@ function quantizeI16(value: number, scale: number): number {
 	return Math.max(-INT16_MAX, Math.min(INT16_MAX, Math.round(value / scale)));
 }
 
-function quantizeI8(value: number, scale: number): number {
-	if (scale <= 0 || !Number.isFinite(value)) return 0;
-	return Math.max(-INT8_MAX, Math.min(INT8_MAX, Math.round(value / scale)));
-}
-
 /**
- * Pack a CameraMotionTrack into 10-byte-per-frame quantized binary columns
- * encoded as one base64 string (~13.33 bytes/frame in JSON).
+ * Pack a CameraMotionTrack into 11-byte-per-frame quantized binary columns
+ * encoded as one base64 string.
  * Adaptive per-track Int16 scales keep round-trip error well under 0.02 px at 4K.
+ * Times are stored as gaps between frames, so uneven frame rates and far apart
+ * measured parts of one file stay exact.
  */
 export function encodeCameraMotionTrack(track: CameraMotionTrack): CompactCameraMotionTrack {
 	const samples = track.samples;
 	const count = samples.length;
-	const t0 = count > 0 ? samples[0]!.time : 0;
-	const step =
-		count > 1 ? (samples[count - 1]!.time - t0) / (count - 1) : 1 / Math.max(1, track.fps);
+	const ticks = samples.map(({ time }) => Math.round(time * TICKS_PER_SECOND));
+	const jumps: Array<[number, number]> = [];
 
 	let maxDx = 0;
 	let maxDy = 0;
 	let maxTheta = 0;
 	let maxLogScale = 0;
-	let maxTimeErr = 0;
 
 	for (let i = 0; i < count; i++) {
 		const s = samples[i]!;
@@ -75,30 +70,27 @@ export function encodeCameraMotionTrack(track: CameraMotionTrack): CompactCamera
 		const ady = Math.abs(s.dy);
 		const ath = Math.abs(s.dTheta);
 		const asc = Math.abs(s.dLogScale);
-		const ate = Math.abs(s.time - (t0 + i * step));
 		if (adx > maxDx) maxDx = adx;
 		if (ady > maxDy) maxDy = ady;
 		if (ath > maxTheta) maxTheta = ath;
 		if (asc > maxLogScale) maxLogScale = asc;
-		if (ate > maxTimeErr) maxTimeErr = ate;
 	}
 
 	const dxScale = maxDx > 0 ? maxDx / INT16_MAX : 1e-6;
 	const dyScale = maxDy > 0 ? maxDy / INT16_MAX : 1e-6;
 	const thetaScale = maxTheta > 0 ? maxTheta / INT16_MAX : 1e-6;
 	const logScaleScale = maxLogScale > 0 ? maxLogScale / INT16_MAX : 1e-6;
-	const timeScale = Math.max(MIN_TIME_SCALE, maxTimeErr / INT8_MAX);
 
 	const bytes = new Uint8Array(count * BYTES_PER_FRAME);
 	const view = new DataView(bytes.buffer);
 
-	// Columnar layout: [dx:i16*N][dy:i16*N][dTheta:i16*N][dLogScale:i16*N][dtJitter:i8*N][flags:u8*N]
+	// Columnar layout: [dx:i16*N][dy:i16*N][dTheta:i16*N][dLogScale:i16*N][gap:u16*N][flags:u8*N]
 	const offDx = 0;
 	const offDy = count * 2;
 	const offTh = count * 4;
 	const offSc = count * 6;
 	const offDt = count * 8;
-	const offFl = count * 9;
+	const offFl = count * 10;
 
 	for (let i = 0; i < count; i++) {
 		const s = samples[i]!;
@@ -106,7 +98,9 @@ export function encodeCameraMotionTrack(track: CameraMotionTrack): CompactCamera
 		view.setInt16(offDy + i * 2, quantizeI16(s.dy, dyScale), true);
 		view.setInt16(offTh + i * 2, quantizeI16(s.dTheta, thetaScale), true);
 		view.setInt16(offSc + i * 2, quantizeI16(s.dLogScale, logScaleScale), true);
-		view.setInt8(offDt + i, quantizeI8(s.time - (t0 + i * step), timeScale));
+		const gap = i === 0 ? 0 : ticks[i]! - ticks[i - 1]!;
+		if (gap < 0 || gap > UINT16_MAX) jumps.push([i, gap]);
+		else view.setUint16(offDt + i * 2, gap, true);
 		const inliers = Math.max(0, Math.min(127, Math.round(s.inliers)));
 		bytes[offFl + i] = (s.cut ? 0x80 : 0) | inliers;
 	}
@@ -118,9 +112,9 @@ export function encodeCameraMotionTrack(track: CameraMotionTrack): CompactCamera
 		fps: Math.round(track.fps * 1000) / 1000,
 		duration: Math.round(track.duration * 1000) / 1000,
 		count,
-		t0: Math.round(t0 * 10000) / 10000,
-		step,
-		scales: [dxScale, dyScale, thetaScale, logScaleScale, timeScale],
+		t0: (ticks[0] ?? 0) / TICKS_PER_SECOND,
+		...(jumps.length > 0 && { jumps }),
+		scales: [dxScale, dyScale, thetaScale, logScaleScale],
 		data: bytesToBase64(bytes)
 	};
 	return compact;
@@ -138,20 +132,23 @@ export function decodeCameraMotionTrack(track: StoredCameraMotionTrack): CameraM
 	const bytes = base64ToBytes(track.data);
 	const count = Math.min(track.count, Math.floor(bytes.byteLength / BYTES_PER_FRAME));
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-	const [dxScale, dyScale, thetaScale, logScaleScale, timeScale] = track.scales;
+	const [dxScale, dyScale, thetaScale, logScaleScale] = track.scales;
+	const jumps = new Map(track.jumps);
 
 	const offDx = 0;
 	const offDy = count * 2;
 	const offTh = count * 4;
 	const offSc = count * 6;
 	const offDt = count * 8;
-	const offFl = count * 9;
+	const offFl = count * 10;
 
 	const samples: CameraMotionSample[] = new Array<CameraMotionSample>(count);
+	let ticks = Math.round(track.t0 * TICKS_PER_SECOND);
 	for (let i = 0; i < count; i++) {
 		const flags = bytes[offFl + i]!;
+		ticks += jumps.get(i) ?? view.getUint16(offDt + i * 2, true);
 		samples[i] = {
-			time: track.t0 + i * track.step + view.getInt8(offDt + i) * timeScale,
+			time: ticks / TICKS_PER_SECOND,
 			dx: view.getInt16(offDx + i * 2, true) * dxScale,
 			dy: view.getInt16(offDy + i * 2, true) * dyScale,
 			dTheta: view.getInt16(offTh + i * 2, true) * thetaScale,

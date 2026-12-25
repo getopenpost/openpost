@@ -37,6 +37,7 @@ import {
 	type PicturePatch,
 	type PixelRect
 } from './planar-picture';
+import { mergeVerticalBand, opaqueFullWidthBand, type VerticalBand } from './planar-fast-paths';
 
 export interface PictureLayerSource extends StackLayerSource {
 	/** Known to have no see-through parts. */
@@ -53,6 +54,8 @@ export interface PictureLayerSource extends StackLayerSource {
 	change?: { since: number; area: PixelRect };
 	/** Conservative painted bounds inside the source when most of the raster is transparent. */
 	contentBounds?: PixelRect;
+	/** Opaque `#rrggbb` fill for plain rectangle shapes painted directly via `fillPlane`. */
+	solidColor?: string;
 }
 
 export interface PictureLayer extends StackTransitionParticipant {
@@ -110,7 +113,16 @@ const sameRect = (left: PixelRect, right: PixelRect): boolean =>
 const near = (value: number, expected: number): boolean =>
 	Math.abs(value - expected) < PLACEMENT_TOLERANCE;
 
+const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([0x01020304]).buffer)[0] === 4;
+
 function isOpaque(pixels: Uint8ClampedArray): boolean {
+	if (LITTLE_ENDIAN && (pixels.byteOffset & 3) === 0 && (pixels.byteLength & 3) === 0) {
+		const words = new Uint32Array(pixels.buffer, pixels.byteOffset, pixels.byteLength >>> 2);
+		for (let i = 0; i < words.length; i++) {
+			if ((words[i]! & 0xff000000) !== 0xff000000) return false;
+		}
+		return true;
+	}
 	for (let at = 3; at < pixels.length; at += 4) if (pixels[at] !== 255) return false;
 	return true;
 }
@@ -315,13 +327,28 @@ export class VideoPictureComposer {
 		);
 		const { compositor } = this;
 		const patches: PicturePatch[] = [];
-		const draw = (layer: PictureLayer): Promise<boolean> => this.drawLayer(layer, frame, patches);
+		const draw = (layer: PictureLayer, occluded: VerticalBand | null = null): Promise<boolean> =>
+			this.drawLayer(layer, frame, patches, occluded);
 		const filled =
 			first && !('transition' in first) && hidesPicture(first, this.width, this.height);
 		if (!filled && !compositor.begin(background)) return null;
-		for (const step of steps) {
+		let occludedByStep: Array<VerticalBand | null> | null = null;
+		if (steps.length > 1) {
+			occludedByStep = new Array<VerticalBand | null>(steps.length).fill(null);
+			let band: VerticalBand | null = null;
+			for (let i = steps.length - 1; i >= 0; i--) {
+				occludedByStep[i] = band;
+				const step = steps[i]!;
+				band =
+					'transition' in step
+						? null
+						: mergeVerticalBand(band, opaqueFullWidthBand(step, this.width, this.height));
+			}
+		}
+		for (let i = 0; i < steps.length; i++) {
+			const step = steps[i]!;
 			if (!('transition' in step)) {
-				if (!(await draw(step))) return null;
+				if (!(await draw(step, occludedByStep ? occludedByStep[i] : null))) return null;
 				continue;
 			}
 			const { outgoing, incoming } = step;
@@ -364,7 +391,8 @@ export class VideoPictureComposer {
 	private async drawLayer(
 		layer: PictureLayer,
 		frame: number,
-		patches: PicturePatch[]
+		patches: PicturePatch[],
+		occludedBand: VerticalBand | null = null
 	): Promise<boolean> {
 		const { item, source } = layer;
 		const picture = source?.source;
@@ -376,6 +404,13 @@ export class VideoPictureComposer {
 			return patch !== undefined;
 		};
 		if (item.type === 'background') return this.drawBackground(layer);
+		if (source?.solidColor) {
+			const placement = planarPlacement(layer, this.width, this.height);
+			if (placement && this.compositor!.drawSolid(item.id, source.solidColor, placement)) {
+				return true;
+			}
+			return false;
+		}
 		const placement =
 			picture instanceof VideoFrame || picture instanceof ImageBitmap
 				? planarPlacement(layer, this.width, this.height)
@@ -384,11 +419,19 @@ export class VideoPictureComposer {
 		if (item.clipShadow && !cover(this.shadowPatch(item, placement, frame))) return false;
 		if (picture instanceof VideoFrame) {
 			const { compositor } = this;
-			if (!(await compositor!.drawFrame(item.id, picture, source!.turns ?? 0, placement)))
+			if (
+				!(await compositor!.drawFrame(
+					item.id,
+					picture,
+					source!.turns ?? 0,
+					placement,
+					occludedBand
+				))
+			)
 				return false;
 		} else if (
 			picture instanceof ImageBitmap &&
-			!this.drawImage(item.id, picture, source!.width, placement)
+			!this.drawImage(item.id, picture, source!.width, placement, source!.opaque === true)
 		)
 			return !item.clipShadow && cover(this.coverPatch(layer, frame));
 		return cover(this.pointerPatch(layer, placement));
@@ -519,24 +562,48 @@ export class VideoPictureComposer {
 		slot: string,
 		image: ImageBitmap,
 		ownWidth: number,
-		placement: PlanarPlacement
+		placement: PlanarPlacement,
+		knownOpaque = false
 	): boolean {
-		if (this.opaqueImages.get(image) === false) return false;
+		if (knownOpaque) this.opaqueImages.set(image, true);
+		else if (this.opaqueImages.get(image) === false) return false;
 		const { media, blur } = placement;
-		// Smaller already when it is drawn at less than half its size.
-		let { width, height } = image;
-		const enough = blur ? 2 ** blurHalvings(blur) : 1;
-		while (
-			(width >= 2 * Math.abs(media.width) && height >= 2 * Math.abs(media.height)) ||
-			ownWidth / width < enough
-		) {
-			width /= 2;
-			height /= 2;
-		}
-		width = Math.round(width / 2) * 2;
-		height = Math.round(height / 2) * 2;
-		if (width < MIN_IMAGE_SIZE || height < MIN_IMAGE_SIZE) return false;
+		const targetWidth = Math.abs(media.width);
+		const targetHeight = Math.abs(media.height);
 		const known = this.images.get(slot);
+		let width: number;
+		let height: number;
+		// Reuse a cached mip while it still covers the destination without excessive downsampling,
+		// avoiding mip-level thrashing across smooth Ken Burns zoom frames.
+		if (
+			!blur &&
+			known?.image === image &&
+			known.width >= targetWidth &&
+			known.height >= targetHeight &&
+			known.width <= 1.75 * targetWidth &&
+			known.height <= 1.75 * targetHeight
+		) {
+			width = known.width;
+			height = known.height;
+		} else {
+			// Smaller already when it is drawn well below its own size.
+			width = image.width;
+			height = image.height;
+			const enough = blur ? 2 ** blurHalvings(blur) : 1;
+			while ((width > 2 * targetWidth && height > 2 * targetHeight) || ownWidth / width < enough) {
+				width /= 2;
+				height /= 2;
+			}
+			// One intermediate step (1/1.6) keeps 4K->1080p zooms inside the 4-tap filter range
+			// while remaining strictly above destination resolution.
+			if (!blur && width >= 1.6 * targetWidth && height >= 1.6 * targetHeight) {
+				width /= 1.6;
+				height /= 1.6;
+			}
+			width = Math.round(width / 2) * 2;
+			height = Math.round(height / 2) * 2;
+		}
+		if (width < MIN_IMAGE_SIZE || height < MIN_IMAGE_SIZE) return false;
 		const same = known?.image === image && known.width === width && known.height === height;
 		const key = same ? known : { image, width, height };
 		const read = (): Uint8ClampedArray => {
@@ -547,8 +614,9 @@ export class VideoPictureComposer {
 		let pixels: Uint8ClampedArray | undefined;
 		if (!this.opaqueImages.has(image)) {
 			pixels = read();
-			this.opaqueImages.set(image, isOpaque(pixels));
-			if (!isOpaque(pixels)) return false;
+			const opaque = isOpaque(pixels);
+			this.opaqueImages.set(image, opaque);
+			if (!opaque) return false;
 		}
 		this.images.set(slot, key);
 		this.compositor!.loadPixels(slot, key, width, height, ownWidth / width, () => pixels ?? read());

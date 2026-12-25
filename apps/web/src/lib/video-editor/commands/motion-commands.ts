@@ -16,12 +16,6 @@ import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
 import { getItemSourceSpanSeconds } from '../timeline/utils/media-item-frames';
 import { frameToSourceSeconds } from '../media/render-plan';
 import {
-	cachedCameraMotion,
-	measureSourceCameraMotion
-} from '../media/source-motion/camera-motion-client';
-import { trackObjectsInSource } from '../media/source-motion/object-tracker-client';
-import { buildSafeHidePath } from '../media/source-motion/object-tracker';
-import {
 	DEFAULT_STABILIZATION_MAX_CROP,
 	DEFAULT_STABILIZATION_STRENGTH,
 	STABILIZATION_SLICE_PADDING_SECONDS,
@@ -46,7 +40,7 @@ import {
 
 const id = z.string().min(1);
 const unit = z.number().min(0).max(1);
-const boxSchema = z.object({
+const boxSchema = z.strictObject({
 	x: unit,
 	y: unit,
 	width: z.number().gt(0).max(1),
@@ -99,7 +93,7 @@ export const stabilizeClipCommand = defineEditorCommand({
 	keywords: ['stabilize', 'steady', 'shaky', 'camera shake', 'tripod', 'smooth', 'deshake'],
 	description:
 		'Smooth camera shake (or lock like a tripod with lock: true) and auto-crop on one or many video clips. Pass enabled: false to turn it off.',
-	args: z.object({
+	args: z.strictObject({
 		itemId: id.optional(),
 		itemIds: z.array(id).min(1).optional(),
 		enabled: z.boolean().default(true),
@@ -191,6 +185,8 @@ export const stabilizeClipCommand = defineEditorCommand({
 			}
 		}
 
+		const { cachedCameraMotion, measureSourceCameraMotion } =
+			await import('../media/source-motion/camera-motion-client');
 		const tracksBySource = new Map<string, CameraMotionTrack>();
 		for (const [key, group] of rangesBySource) {
 			const media = mediaPool.get(group.mediaId);
@@ -298,7 +294,7 @@ export const followObjectCommand = defineEditorCommand({
 	keywords: ['follow', 'track', 'object tracking', 'attach', 'callout', 'zoom follow', 'keyframes'],
 	description:
 		'Track an object in a normalized box on a video clip and write position keyframes onto targets (titles, stickers, shapes) or zoom keyframes, returning any lostRanges.',
-	args: z.object({
+	args: z.strictObject({
 		sourceItemId: id,
 		box: boxSchema,
 		anchorFrame: z.number().int().nonnegative().optional(),
@@ -345,6 +341,7 @@ export const followObjectCommand = defineEditorCommand({
 
 		motionSession.busyItemId = source.id;
 		try {
+			const { trackObjectsInSource } = await import('../media/source-motion/object-tracker-client');
 			const tracked = await trackObjectsInSource(media, {
 				videoStreamIndex: source.videoStreamIndex,
 				startSeconds,
@@ -404,7 +401,7 @@ export const followObjectCommand = defineEditorCommand({
 	}
 });
 
-const hideAreaInputSchema = z.object({
+const hideAreaInputSchema = z.strictObject({
 	id: id.optional(),
 	label: z.string().max(80).optional(),
 	mode: z.enum(['blur', 'pixelate', 'cover']).default('blur'),
@@ -441,7 +438,7 @@ export const hideClipAreasCommand = defineEditorCommand({
 	],
 	description:
 		'Add, update, or remove blur, pixelate, or cover areas on a video clip (omit start/end for whole clip), still or following. When lost, the box stays where last seen and widens; check lostRanges.',
-	args: z.object({
+	args: z.strictObject({
 		itemId: id,
 		areas: z.array(hideAreaInputSchema).optional(),
 		removeIds: z.array(id).optional(),
@@ -506,6 +503,10 @@ export const hideClipAreasCommand = defineEditorCommand({
 			const trackEnd = Math.max(...toTrack.map((a) => rangeOf(a).end));
 			motionSession.busyItemId = item.id;
 			try {
+				const [{ trackObjectsInSource }, { buildSafeHidePath }] = await Promise.all([
+					import('../media/source-motion/object-tracker-client'),
+					import('../media/source-motion/object-tracker')
+				]);
 				const tracked = await trackObjectsInSource(media, {
 					videoStreamIndex: item.videoStreamIndex,
 					startSeconds: trackStart,

@@ -108,14 +108,15 @@
 			return;
 		}
 
-		// Hide mode: add or update the hide area immediately via the registered command.
+		// Leaving the mode takes this overlay's clip away, so keep what the command needs first.
+		const itemId = item.id;
 		const existing = activeMode.hideAreaId
 			? item.hideAreas?.find((a) => a.id === activeMode.hideAreaId)
 			: undefined;
 		const anchorTime = frameToSourceSeconds(item, frame, timelineStore.fps);
 		motionSession.boxMode = null;
 		await editorCommands.invoke('clip.hide', {
-			itemId: item.id,
+			itemId,
 			areas: [
 				{
 					id: existing?.id,

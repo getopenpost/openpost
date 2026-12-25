@@ -1,0 +1,364 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ImageEditorDocumentResponse, ImageEditorLayer } from '../types';
+import { ImageEditorController } from '../editor.svelte';
+import { imageEditorPageDimensions } from '../page-dimensions';
+import { readImageAction } from '#lib/editor-agent/image-legacy-actions.ts';
+import { imageActions } from './registry';
+import { runImageActions, type RequestedAction } from './run';
+import type { ImageActionMedia, ImageActionResources, TextMeasurer } from './types';
+
+/** Letters half as wide as they are tall, wrapped at spaces: easy to work out by hand. */
+const measure: TextMeasurer = (text, width) => {
+	const letter = text.font_size / 2;
+	let lines = 0;
+	let widest = 0;
+	for (const paragraph of text.text.split('\n')) {
+		let line = 0;
+		lines++;
+		for (const word of paragraph.split(' ')) {
+			const length = word.length * letter;
+			if (line && line + letter + length > width) {
+				lines++;
+				line = 0;
+			}
+			line += (line ? letter : 0) + length;
+			widest = Math.max(widest, line);
+		}
+	}
+	return {
+		width: Math.max(width, widest),
+		height: lines * text.font_size * text.line_height,
+		ink: widest
+	};
+};
+const picture = (id: string, width: number, height: number): [string, ImageActionMedia] => [
+	id,
+	{ id, name: id, width, height, animated: false }
+];
+const resources: ImageActionResources = {
+	media: new Map([picture('wide', 2000, 1000), picture('tall', 1000, 2000)]),
+	formats: [['story-reel-slide', 1080, 1920] as const, ['x-landscape', 1600, 900] as const].map(
+		([key, width_px, height_px]) => ({
+			key,
+			name: key,
+			width_px,
+			height_px,
+			default_format: 'png' as const,
+			profiles: []
+		})
+	),
+	templates: []
+};
+
+const words = (
+	id: string,
+	text: string,
+	y: number,
+	extra: Partial<ImageEditorLayer> = {}
+): ImageEditorLayer => ({
+	id,
+	type: 'text',
+	name: id,
+	visible: true,
+	locked: false,
+	opacity: 1,
+	transform: { x: 100, y, width: 880, height: 120, rotation: 0, flip_x: false, flip_y: false },
+	text: {
+		text,
+		font_family: 'Geist Variable',
+		font_weight: 700,
+		font_style: 'normal',
+		font_size: 80,
+		line_height: 1.2,
+		letter_spacing: 0,
+		align: 'left',
+		color: '#111111',
+		stroke_width: 0,
+		shadow: { color: '#00000000', blur: 0, offset_x: 0, offset_y: 0 }
+	},
+	...extra
+});
+
+let editor: ImageEditorController;
+
+beforeEach(() => {
+	editor = new ImageEditorController();
+	editor.load({
+		id: 'design',
+		workspace_id: 'workspace',
+		created_by_id: 'user',
+		revision: 1,
+		can_edit: true,
+		created_at: '2026-07-25T00:00:00Z',
+		updated_at: '2026-07-25T00:00:00Z',
+		document: {
+			schema_version: 1,
+			title: 'Test',
+			preset_key: 'custom',
+			width_px: 1080,
+			height_px: 1080,
+			brand_kit_revision: 0,
+			export_defaults: { format: 'png', quality: 0.92, matte_color: '#ffffff' },
+			pages: [
+				{
+					id: 'page',
+					name: 'Page 1',
+					background_color: '#ffffff',
+					layers: [words('Title', 'Hello', 100), words('Locked', 'Stay', 400, { locked: true })]
+				}
+			]
+		}
+	} satisfies ImageEditorDocumentResponse);
+});
+
+function run(actions: RequestedAction[], dryRun = false) {
+	return runImageActions({
+		editor,
+		services: null,
+		actions,
+		dryRun,
+		requestKey: 'request',
+		assertCurrent: () => undefined,
+		load: async () => ({ resources, measure })
+	});
+}
+const layers = () => editor.document!.pages[0]!.layers;
+const textOf = (page: number, name: string) =>
+	editor.document!.pages[page]!.layers.find((layer) => layer.name === name)?.text?.text;
+
+describe('a list of image actions', () => {
+	it('reports every problem together and leaves the design untouched', async () => {
+		const before = editor.document;
+		const outcome = await run([
+			{ kind: 'text.set', args: { layer_id: 'Title', text: 'Changed' } },
+			{ kind: 'layer.set', args: { layer_ids: ['Nope'], opacity: 3 } },
+			{ kind: 'layer.delete', args: { layer_ids: ['Locked'] } },
+			{ kind: 'layer.warp', args: {} },
+			{ kind: 'text.set', args: { layer_id: '$4.id', text: 'Follows a failure' } }
+		]);
+		expect(outcome.status).toBe('invalid');
+		expect(outcome.problems.map(({ index, code }) => [index, code])).toEqual([
+			[1, 'invalid_operation'],
+			[2, 'locked'],
+			[3, 'unknown_command']
+		]);
+		expect(editor.document).toBe(before);
+		expect(editor.canUndo).toBe(false);
+	});
+
+	it('keeps the whole list as one undo step and passes earlier results on', async () => {
+		const outcome = await run([
+			{ kind: 'text.add', args: { text: 'New', name: 'Added' }, ref: 'new' },
+			{ kind: 'layer.set', args: { layer_ids: ['$1'], opacity: 0.5 } },
+			{ kind: 'layer.group', args: { layer_ids: ['$new.id', 'Title'] } }
+		]);
+		expect(outcome.problems).toEqual([]);
+		const added = layers().find((layer) => layer.name === 'Added')!;
+		expect(added.opacity).toBe(0.5);
+		expect(added.parent_id).toBe(outcome.results[2]!.id);
+		editor.undo();
+		expect(layers().map((layer) => layer.name)).toEqual(['Title', 'Locked']);
+	});
+
+	it('tries a list without keeping it', async () => {
+		const before = editor.document;
+		const outcome = await run([{ kind: 'page.add', args: {} }], true);
+		expect(outcome.status).toBe('valid');
+		expect(editor.document).toBe(before);
+		expect(editor.activePageID).toBe('page');
+	});
+
+	it('still runs the first generation of actions', async () => {
+		const old = [
+			{ kind: 'text.set', target_id: 'Title', value: { page_id: 'page', text: 'Old way' } },
+			{ kind: 'layer.transform', target_id: 'Title', value: { page_id: 'page', width: 500 } },
+			{ kind: 'layer.rename', target_id: 'Title', value: { page_id: 'page', name: 'Renamed' } },
+			{ kind: 'shape.add', value: { page_id: 'page', kind: 'ellipse' } },
+			{ kind: 'layer.visible', target_id: 'Locked', value: { page_id: 'page', visible: false } },
+			{
+				kind: 'grade.set',
+				target_id: 'page',
+				value: { scope: 'page', field: 'contrast', amount: 0.2, page_id: 'page' }
+			},
+			{ kind: 'page.resize', target_id: 'page', value: { width_px: 900, height_px: 700 } },
+			{ kind: 'page.background', target_id: 'page', value: { color: '#123456' } },
+			{ kind: 'page.duplicate', target_id: 'page', value: {} }
+		].map((action) => readImageAction(action)!);
+		const outcome = await run(old);
+		expect(outcome.problems).toEqual([]);
+		const { pages } = editor.document!;
+		expect(pages).toHaveLength(2);
+		expect(imageEditorPageDimensions(editor.document!, pages[0]!)).toEqual({
+			width: 900,
+			height: 700
+		});
+		expect(pages[0]!.background).toMatchObject({ type: 'solid', color: '#123456' });
+		expect(pages[0]!.color_grade?.contrast).toBe(0.2);
+		const [title, locked, shape] = pages[0]!.layers;
+		expect(title).toMatchObject({ name: 'Renamed', transform: { x: 100, y: 100, width: 500 } });
+		expect(title!.text!.text).toBe('Old way');
+		expect(locked!.visible).toBe(false);
+		expect(shape!.shape!.kind).toBe('ellipse');
+	});
+});
+
+describe('design.compose', () => {
+	it('stacks layers inside the margins, over a cropped picture, without overlaps', async () => {
+		const outcome = await run([
+			{
+				kind: 'design.compose',
+				args: {
+					format: 'story-reel-slide',
+					mode: 'replace',
+					margin: 100,
+					pages: [
+						{
+							background: { image: 'wide' },
+							layers: [
+								{ text: 'A title that takes several lines to say', role: 'title', name: 'Title' },
+								{ media: 'tall', name: 'Photo' },
+								{ text: 'And a line below', role: 'body', name: 'Body' }
+							]
+						},
+						{ layers: [{ text: 'Two', at: 'bottom-right' }] }
+					]
+				}
+			}
+		]);
+		expect(outcome.problems).toEqual([]);
+		const { pages, width_px, height_px } = editor.document!;
+		expect([width_px, height_px, pages.length]).toEqual([1080, 1920, 2]);
+		const [background, , title, photo, body] = pages[0]!.layers;
+		expect(background!.image).toMatchObject({ media_id: 'wide' });
+		expect(background!.transform).toMatchObject({ x: 0, y: 0, width: 1080, height: 1920 });
+		const boxes = [title!, photo!, body!].map((layer) => layer.transform);
+		expect(boxes[0]!.y).toBeGreaterThanOrEqual(100);
+		expect(boxes[1]!.y).toBeGreaterThanOrEqual(boxes[0]!.y + boxes[0]!.height);
+		expect(boxes[2]!.y).toBeGreaterThanOrEqual(boxes[1]!.y + boxes[1]!.height);
+		expect(boxes[2]!.y + boxes[2]!.height).toBeLessThanOrEqual(1821);
+		const [corner] = pages[1]!.layers;
+		expect(corner!.transform.x + corner!.transform.width).toBeCloseTo(980, 0);
+		expect(corner!.transform.y + corner!.transform.height).toBeCloseTo(1820, 0);
+	});
+
+	it('says which text does not fit', async () => {
+		const outcome = await run([
+			{
+				kind: 'design.compose',
+				args: { pages: [{ layers: [{ text: 'word '.repeat(900).trim(), name: 'Novel' }] }] }
+			}
+		]);
+		expect(outcome.results[0]!.does_not_fit).toHaveLength(1);
+	});
+});
+
+describe('design.fill', () => {
+	it('makes twenty cards from twenty rows by layer name', async () => {
+		const rows = Array.from({ length: 20 }, (_, index) => ({ title: `Card ${index + 1}` }));
+		const outcome = await run([{ kind: 'design.fill', args: { rows } }]);
+		expect(outcome.problems).toEqual([]);
+		expect(editor.document!.pages).toHaveLength(20);
+		expect(editor.document!.pages[0]!.id).toBe('page');
+		expect(rows.map((_, index) => textOf(index, 'Title'))).toEqual(rows.map((row) => row.title));
+		expect(textOf(19, 'Locked')).toBe('Stay');
+		const ids = editor.document!.pages.flatMap((page) => page.layers.map((layer) => layer.id));
+		expect(new Set(ids).size).toBe(40);
+	});
+
+	it('names the layers it has when a row asks for another', async () => {
+		const outcome = await run([{ kind: 'design.fill', args: { values: { Headline: 'x' } } }]);
+		expect(outcome.problems[0]!.message).toContain('Title');
+	});
+});
+
+describe('the image commands', () => {
+	it('carry examples that their own arguments accept', () => {
+		let examples = 0;
+		for (const action of imageActions) {
+			const start = /Example[^{]*(\{.*\})/.exec(action.description);
+			if (!start) continue;
+			examples++;
+			const parsed = action.args.safeParse(JSON.parse(start[1]!));
+			expect(parsed.success, `${action.id}: ${parsed.error?.message}`).toBe(true);
+		}
+		expect(examples).toBeGreaterThan(8);
+	});
+
+	it('reach text, pictures, layers, color, paint and pages in one list', async () => {
+		const outcome = await run([
+			{ kind: 'image.add', args: { media: 'wide', name: 'Photo', fill_page: true } },
+			{ kind: 'image.crop', args: { layer_id: 'Photo', width: 0.5 } },
+			{ kind: 'image.fit', args: { layer_ids: ['Photo'], fit: 'fill', focus: 'left' } },
+			{ kind: 'image.lens', args: { layer_ids: ['Photo'], kind: 'bokeh', amount: 0.4 } },
+			{ kind: 'image.replace', args: { layer_id: 'Photo', media: 'tall' } },
+			{ kind: 'layer.mask', args: { layer_ids: ['Photo'], shape: 'ellipse' } },
+			{
+				kind: 'layer.effects',
+				args: { layer_ids: ['Photo'], blend_mode: 'multiply', drop_shadow: {} }
+			},
+			{
+				kind: 'grade.set',
+				args: {
+					layer_ids: ['Photo'],
+					contrast: 0.2,
+					curves: {
+						master: [
+							[0, 0.1],
+							[1, 0.9]
+						]
+					}
+				}
+			},
+			{ kind: 'layer.order', args: { layer_ids: ['Photo'], to: 'back' } },
+			{
+				kind: 'text.style',
+				args: { layer_ids: ['Title'], size: 120, curve: { type: 'arc_up', strength: 0.5 } }
+			},
+			{
+				kind: 'text.emphasis',
+				args: { layer_id: 'Title', words: [{ text: 'ell', color: '#ff0000' }] }
+			},
+			{ kind: 'layer.set', args: { layer_ids: ['Locked'], locked: false } },
+			{
+				kind: 'layer.align',
+				args: { layer_ids: ['Locked'], alignment: 'right', to: 'margins', margin: 40 }
+			},
+			{
+				kind: 'gradient.add',
+				args: { gradient: { colors: ['#00000000', '#000000'] }, fill_page: true }
+			},
+			{
+				kind: 'paint.stroke',
+				args: {
+					points: [
+						[10, 10],
+						[200, 200]
+					],
+					size: 12,
+					color: 'black'
+				}
+			},
+			{ kind: 'page.guides', args: { vertical: ['50%'], horizontal: [] } },
+			{ kind: 'design.copies', args: { formats: ['x-landscape'], as: 'pages' } }
+		]);
+		expect(outcome.problems).toEqual([]);
+		const { pages } = editor.document!;
+		expect(pages).toHaveLength(2);
+		expect(imageEditorPageDimensions(editor.document!, pages[1]!)).toEqual({
+			width: 1600,
+			height: 900
+		});
+		const named = (name: string) => pages[0]!.layers.find((layer) => layer.name === name)!;
+		expect(pages[0]!.layers[0]!.name).toBe('Photo');
+		expect(named('Photo').image).toMatchObject({
+			media_id: 'tall',
+			adjustments: { contrast: 0.2 }
+		});
+		expect(named('Photo').effects?.blend_mode).toBe('multiply');
+		expect(named('Title').text!.runs).toContainEqual(
+			expect.objectContaining({ start: 1, end: 4, color: '#ff0000' })
+		);
+		expect(named('Locked').transform.x + named('Locked').transform.width).toBe(1040);
+		expect(pages[0]!.layers.some((layer) => layer.paint?.color === '#000000')).toBe(true);
+	});
+});

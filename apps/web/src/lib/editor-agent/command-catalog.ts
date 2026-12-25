@@ -15,6 +15,7 @@ import type {
 } from '#lib/video-editor/commands/types.ts';
 import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
 import { keyframeSelectionStore } from '#lib/video-editor/timeline/stores/keyframe-selection-store.svelte.ts';
+import { agentArgumentSchema, type ArgumentSchema } from './argument-schema';
 import { EditorAgentOperationError } from './browser-relay';
 
 // oxlint-disable-next-line typescript/no-explicit-any -- heterogeneous command storage
@@ -22,26 +23,6 @@ type AgentCommand = EditorCommand<any, EditorCommandResult>;
 
 const AGENT_CONTEXT: EditorCommandContext = { source: 'agent' };
 const FEEDBACK_FIELDS = new Set(['ok', 'notice', 'tone', 'sound', 'changed']);
-
-type ArgumentSchema = z.core.JSONSchema.BaseSchema;
-
-/** JSON Schema for a command's arguments, without zod's safe-integer noise. */
-function commandArgumentSchema(command: AgentCommand): ArgumentSchema {
-	if (!command.args) return { type: 'object', properties: {}, additionalProperties: false };
-	const schema = z.toJSONSchema(command.args, { io: 'input', unrepresentable: 'any' });
-	// SAFETY: dropping keys from a JSON Schema document leaves a JSON Schema document.
-	return JSON.parse(
-		JSON.stringify(schema, (key, value) => {
-			if (key === '$schema') return undefined;
-			if (
-				(key === 'maximum' && value === Number.MAX_SAFE_INTEGER) ||
-				(key === 'minimum' && value === Number.MIN_SAFE_INTEGER)
-			)
-				return undefined;
-			return value;
-		})
-	) as ArgumentSchema;
-}
 
 export interface AgentCommandEntry {
 	id: string;
@@ -68,7 +49,7 @@ function entry(command: AgentCommand): AgentCommandEntry {
 		scope: command.scope,
 		description: command.description ?? null,
 		exclusive: commandIsExclusive(command),
-		args_schema: commandArgumentSchema(command)
+		args_schema: agentArgumentSchema(command.args)
 	};
 }
 

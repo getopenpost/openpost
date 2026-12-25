@@ -17,9 +17,20 @@ import type {
 	PointerTrack
 } from '../project/types.ts';
 import { demoLayouts, demoLayout, roles } from '../demo/demo-layout.ts';
-import { DEFAULT_EDGE_SNAP_RATIO, generateClickAutoZooms } from '../demo/auto-zoom.ts';
+import {
+	DEFAULT_EDGE_SNAP_RATIO,
+	generateClickAutoZooms,
+	generateScreenAutoZooms
+} from '../demo/auto-zoom.ts';
+import { findDeadTimeIntervals } from '../demo/dead-time.ts';
+import {
+	analyzeVideoClipScreen,
+	measureClipCombinedAudioLevels,
+	runCancellableScreenTask
+} from '../demo/clip-analysis.ts';
 import { parseCursor } from '../demo/cursor-import.ts';
 import { cursorDefaults } from '../demo/cursor-timeline.ts';
+import { trimDeadTimeAction } from '../timeline/actions/trim-dead-time.ts';
 import {
 	suggestedZoom,
 	demoSession,
@@ -132,11 +143,13 @@ function command<A extends { itemId: string }>(
 	name: string,
 	label: () => string,
 	args: z.ZodType<A>,
-	run: (item: TimelineItem, args: A) => EditorCommandResult
+	run: (item: TimelineItem, args: A) => EditorCommandResult,
+	description?: string
 ) {
 	return defineEditorCommand({
 		id: name,
 		label,
+		...(description ? { description } : undefined),
 		scope: 'timeline',
 		args,
 		enabled: (_ctx, a) => {
@@ -243,8 +256,247 @@ export const demoCommands = [
 				...setFocus(item, [...(a.replace ? [] : existing), ...generated]),
 				count: generated.length
 			};
-		}
+		},
+		'Generate auto-follow focus zoom keyframes from saved pointer clicks on a screen recording in one undo step. Joins close clicks, eases in and out, keeps the pointer inside the viewport, and stays still while typing.'
 	),
+	defineEditorCommand({
+		id: 'focus.zoomOnClicks',
+		label: m.demo_zoom_on_clicks,
+		scope: 'timeline',
+		exclusive: true,
+		description:
+			'Zoom on clicks across a whole screen recording in one undo step. Uses saved pointer and click telemetry when OpenPost captured or imported it; otherwise analyzes the video picture to find pointer motion, clicks, areas that change after a pause, and typing. Produces ordinary focus keyframes that join close clicks, ease in and out, never cut off the pointer, and keep the picture still while someone types.',
+		args: base.extend({
+			zoom: z.number().min(1.15).max(4).default(2),
+			motion: z.enum(['gentle', 'smooth', 'quick', 'instant']).default('smooth'),
+			edgeSnapRatio: z.number().min(0).max(0.45).default(DEFAULT_EDGE_SNAP_RATIO),
+			replace: z.boolean().default(false)
+		}),
+		enabled: (_ctx, a) => {
+			const i = store.itemById.get(a.itemId);
+			return (
+				(!!i && i.type === 'video' && i.demo?.role !== 'camera' && !locked(i)) || m.demo_invalid()
+			);
+		},
+		run: async (_ctx, a) => {
+			const item = store.itemById.get(a.itemId);
+			if (!item || item.type !== 'video' || item.demo?.role === 'camera' || locked(item))
+				return invalid();
+			const span = getItemSourceSpanSeconds(item, store.fps);
+			if (!span) return invalid();
+			const demoCursor = screen(item).cursor;
+			const track = demoCursor?.trackId
+				? store.pointerTracks.find((t) => t.id === demoCursor.trackId)
+				: undefined;
+			const existing = screen(item).focus ?? [];
+			const hasRecordedClicks = Boolean(
+				track?.buttons.some(
+					(b) => b.down && b.button === 0 && b.time >= span.start && b.time <= span.end
+				) || demoCursor?.points?.some((p) => p.click && p.time >= span.start && p.time <= span.end)
+			);
+
+			if (hasRecordedClicks) {
+				const generated = generateClickAutoZooms(
+					demoCursor,
+					track,
+					span.start,
+					span.end,
+					existing,
+					{
+						zoom: a.zoom,
+						motion: a.motion,
+						edgeSnapRatio: a.edgeSnapRatio,
+						replace: a.replace
+					}
+				);
+				if (!generated.length) return commandFailure('invalid_target', m.demo_no_clicks());
+				const saved = setFocus(item, [...(a.replace ? [] : existing), ...generated]);
+				if (!saved.ok) return saved;
+				return {
+					...saved,
+					source: 'cursor' as const,
+					count: generated.length,
+					clicksFound: generated.length,
+					notice: m.demo_zoom_done({ count: generated.length }),
+					tone: 'success' as const,
+					zooms: generated.map((z) => ({
+						id: z.id,
+						start: z.start,
+						end: z.end,
+						zoom: z.zoom,
+						target: z.target,
+						mode: z.mode ?? 'manual'
+					}))
+				};
+			}
+
+			const analyzed = await runCancellableScreenTask(
+				m.demo_zoom_on_clicks(),
+				item.mediaId,
+				(options) => analyzeVideoClipScreen(item, options)
+			);
+			if (!analyzed.ok) {
+				return commandFailure(analyzed.cancelled ? 'cancelled' : 'failed', analyzed.message, {
+					silent: analyzed.cancelled
+				});
+			}
+
+			const current = store.itemById.get(a.itemId);
+			if (!current || locked(current)) return invalid();
+			const currentSpan = getItemSourceSpanSeconds(current, store.fps);
+			if (!currentSpan) return invalid();
+			const currentExisting = screen(current).focus ?? [];
+			const generated = generateScreenAutoZooms(
+				analyzed.value.events,
+				analyzed.value.pointerSamples,
+				currentSpan.start,
+				currentSpan.end,
+				currentExisting,
+				{
+					zoom: a.zoom,
+					motion: a.motion,
+					edgeSnapRatio: a.edgeSnapRatio,
+					replace: a.replace
+				}
+			);
+			if (!generated.length) {
+				return commandFailure('no-activity', m.demo_none(), { tone: 'info' });
+			}
+			const saved = setFocus(current, [...(a.replace ? [] : currentExisting), ...generated]);
+			if (!saved.ok) return saved;
+			return {
+				...saved,
+				source: 'picture' as const,
+				count: generated.length,
+				clicksFound: analyzed.value.events.length,
+				notice: m.demo_zoom_done({ count: generated.length }),
+				tone: 'success' as const,
+				zooms: generated.map((z) => ({
+					id: z.id,
+					start: z.start,
+					end: z.end,
+					zoom: z.zoom,
+					target: z.target,
+					mode: z.mode ?? 'manual'
+				}))
+			};
+		}
+	}),
+	defineEditorCommand({
+		id: 'demo.trimDeadTime',
+		label: m.demo_trim_dead_time,
+		scope: 'timeline',
+		exclusive: true,
+		description:
+			'Speed up stretches of a screen recording where nothing happens on screen and nobody talks, in one undo step using clip.speed ripple. Places a small speed sign overlay over each sped-up stretch so preview and export show the same indicator. Pass explicit intervals in source seconds, or omit intervals to analyze video and audio automatically.',
+		args: base.extend({
+			speed: z.number().min(1.25).max(16).default(4),
+			minDeadSeconds: z.number().min(0.5).max(60).default(2),
+			paddingSeconds: z.number().min(0).max(5).default(0.3),
+			showSpeedBadge: z.boolean().default(true),
+			intervals: z
+				.array(z.object({ start: seconds, end: seconds }))
+				.max(500)
+				.optional()
+		}),
+		enabled: (_ctx, a) => {
+			const i = store.itemById.get(a.itemId);
+			return (!!i && i.type === 'video' && !locked(i)) || m.demo_invalid();
+		},
+		run: async (_ctx, a) => {
+			const item = store.itemById.get(a.itemId);
+			if (!item || item.type !== 'video' || locked(item)) return invalid();
+			const span = getItemSourceSpanSeconds(item, store.fps);
+			if (!span) return invalid();
+
+			let intervals = a.intervals;
+			if (!intervals) {
+				const analyzed = await runCancellableScreenTask(
+					m.demo_trim_dead_time(),
+					item.mediaId,
+					async (options) => {
+						const screenAnalysis = await analyzeVideoClipScreen(item, {
+							signal: options.signal,
+							onProgress: (p) => options.onProgress(p * 0.7)
+						});
+						const audioLevels = await measureClipCombinedAudioLevels(item, {
+							signal: options.signal,
+							onProgress: (p) => options.onProgress(0.7 + p * 0.3)
+						});
+						return { screenAnalysis, audioLevels };
+					}
+				);
+				if (!analyzed.ok) {
+					return commandFailure(analyzed.cancelled ? 'cancelled' : 'failed', analyzed.message, {
+						silent: analyzed.cancelled
+					});
+				}
+				const demoCursor = screen(item).cursor;
+				const pointerTrack = demoCursor?.trackId
+					? store.pointerTracks.find((t) => t.id === demoCursor.trackId)
+					: undefined;
+				intervals = findDeadTimeIntervals({
+					clipStart: span.start,
+					clipEnd: span.end,
+					visualActivity: analyzed.value.screenAnalysis.activity,
+					audioLevels: analyzed.value.audioLevels,
+					pointerTrack,
+					options: {
+						minDeadSeconds: a.minDeadSeconds,
+						paddingSeconds: a.paddingSeconds
+					}
+				});
+			}
+
+			if (intervals.length === 0) {
+				return {
+					ok: true as const,
+					changed: false,
+					trimmedCount: 0,
+					savedSeconds: 0,
+					speed: a.speed,
+					clipIds: [],
+					badgeItemIds: [],
+					intervals: [],
+					notice: m.demo_trim_dead_time_none(),
+					tone: 'info' as const
+				};
+			}
+
+			const result = trimDeadTimeAction({
+				itemId: a.itemId,
+				intervals,
+				speed: a.speed,
+				showSpeedBadge: a.showSpeedBadge
+			});
+			if (!result.ok) {
+				return result.code === 'nothing-to-trim'
+					? {
+							ok: true as const,
+							changed: false,
+							trimmedCount: 0,
+							savedSeconds: 0,
+							speed: a.speed,
+							clipIds: [],
+							badgeItemIds: [],
+							intervals: [],
+							notice: m.demo_trim_dead_time_none(),
+							tone: 'info' as const
+						}
+					: commandFailure(result.code, m.demo_invalid());
+			}
+			return {
+				...result,
+				changed: true,
+				undoable: true,
+				notice: m.demo_trim_dead_time_done({
+					count: result.trimmedCount,
+					seconds: result.savedSeconds.toFixed(1)
+				}),
+				tone: 'success' as const
+			};
+		}
+	}),
 	defineEditorCommand({
 		id: 'focus.analyze',
 		label: m.demo_find,

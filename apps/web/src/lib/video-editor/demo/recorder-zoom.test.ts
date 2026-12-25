@@ -754,7 +754,7 @@ describe('Recorder pointer capture -> insert & cloud project -> focus.zoomOnClic
 						},
 				track,
 				1.0,
-				viewport(geometry(1920, 1080, 1920, 1080, insertedItem), 1, { x: 0.5, y: 0.5 }),
+				viewport(geometry(insertedItem, 1920, 1080, 1920, 1080), 1, { x: 0.5, y: 0.5 }),
 				1080
 			)
 		).toBeUndefined();

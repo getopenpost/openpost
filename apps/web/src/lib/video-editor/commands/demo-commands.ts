@@ -477,8 +477,7 @@ export const demoCommands = [
 			if (lockedConflict) {
 				return commandFailure(
 					'locked',
-					m.demo_trim_dead_time_locked({ track: lockedConflict.trackName }),
-					{ itemId: lockedConflict.itemId }
+					m.demo_trim_dead_time_locked({ track: lockedConflict.trackName })
 				);
 			}
 			const span = getItemSourceSpanSeconds(item, store.fps);
@@ -566,8 +565,7 @@ export const demoCommands = [
 				if (result.code === 'locked' && result.trackName) {
 					return commandFailure(
 						'locked',
-						m.demo_trim_dead_time_locked({ track: result.trackName }),
-						{ itemId: result.itemId }
+						m.demo_trim_dead_time_locked({ track: result.trackName })
 					);
 				}
 				return commandFailure(result.code, m.demo_invalid());

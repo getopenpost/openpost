@@ -26,6 +26,7 @@ export interface CaptureHandleMediaDevices {
 }
 
 export interface CaptureHandleVideoTrack {
+	readonly kind?: string;
 	getCaptureHandle?: () => CaptureHandleValue | null | undefined;
 }
 

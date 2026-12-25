@@ -42,7 +42,7 @@ func TestWaitForEditorJobForwardsWaitMSAndAvoidsMultiSecondPauseAfterLongPoll(t 
 			}
 			var args map[string]any
 			if json.Unmarshal(req.Arguments, &args) == nil {
-				if value, ok := args["wait_ms"].(float64); ok && value > 0 {
+				if value, ok := args["wait_ms"].(float64); ok && value > 0 && value <= 2000 {
 					sawWaitMS.Store(true)
 				}
 			}

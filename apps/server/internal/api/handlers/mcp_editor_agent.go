@@ -32,9 +32,10 @@ const editorAnalysisWait = 35 * time.Second
 // without holding the call open (for example, legacy tabs or instant mocks).
 var editorJobPollInterval = 500 * time.Millisecond
 
-// editorJobLongPollSlice is the longest single browser-side wait inside waitForEditorJob,
-// leaving headroom below the 12-second relay wait so the browser always replies cleanly.
-const editorJobLongPollSlice = 8 * time.Second
+// editorJobLongPollSlice caps each browser-side status wait slice to 2s so
+// legacy single-flight tabs stay responsive and concurrent tabs still wake
+// immediately when an export settles.
+const editorJobLongPollSlice = 2 * time.Second
 
 func editorAgentSchema(fields map[string]any, required ...string) map[string]any {
 	properties := map[string]any{

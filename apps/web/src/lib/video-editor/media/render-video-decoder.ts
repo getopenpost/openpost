@@ -153,14 +153,19 @@ export class ResilientVideoFrameDecoder {
 		if (!this.current) return null;
 		if (asDecoded) {
 			if (!this.decoded) {
-				const raw = this.current.toVideoFrame();
-				if (this.isHdrFrame(raw)) {
+				if (this.isHdrSample(this.current)) {
+					const raw = this.current.toVideoFrame();
+					const size = this.drawnSize(this.current);
+					const quarterTurns = Math.abs(Math.round(this.current.rotation / 90)) % 2;
 					try {
 						const mapped = await toneMapHdrVideoFrameToSdr(raw, {
-							colorSpace: this.effectiveColorSpace(raw)
+							colorSpace: this.effectiveColorSpace(raw),
+							targetWidth: quarterTurns === 1 ? size.height : size.width,
+							targetHeight: quarterTurns === 1 ? size.width : size.height,
+							halveOnly: true
 						});
 						this.decoded = {
-							...this.drawnSize(this.current),
+							...size,
 							source: mapped,
 							turns: this.current.rotation / 90
 						};
@@ -170,7 +175,7 @@ export class ResilientVideoFrameDecoder {
 				} else {
 					this.decoded = {
 						...this.drawnSize(this.current),
-						source: raw,
+						source: this.current.toVideoFrame(),
 						turns: this.current.rotation / 90
 					};
 				}
@@ -192,9 +197,9 @@ export class ResilientVideoFrameDecoder {
 		};
 	}
 
-	private isHdrFrame(frame: VideoFrame): boolean {
+	private isHdrSample(sample: VideoSample): boolean {
 		return (
-			isHdrColorSpace(frame.colorSpace, this.options.sourceCodec) ||
+			isHdrColorSpace(sample.colorSpace, this.options.sourceCodec) ||
 			isHdrColorSpace(this.options.sourceColorSpace, this.options.sourceCodec)
 		);
 	}
@@ -294,8 +299,8 @@ export class ResilientVideoFrameDecoder {
 	private async renderSample(sample: VideoSample): Promise<RenderedVideoFrame> {
 		const size = this.drawnSize(sample);
 		const { width, height } = size;
-		const raw = sample.toVideoFrame();
-		if (this.isHdrFrame(raw)) {
+		if (this.isHdrSample(sample)) {
+			const raw = sample.toVideoFrame();
 			try {
 				return {
 					...size,
@@ -310,7 +315,6 @@ export class ResilientVideoFrameDecoder {
 				raw.close();
 			}
 		}
-		raw.close();
 		return {
 			...size,
 			source:

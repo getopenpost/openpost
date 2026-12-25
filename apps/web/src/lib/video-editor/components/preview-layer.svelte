@@ -1473,8 +1473,11 @@
 		};
 	});
 
-	// HDR video preview: decode and tone-map with the same shared curve as export,
-	// keeping <video> hidden behind the canvas for audio playback.
+	// HDR video preview: while playing, let the browser's <video> play smoothly
+	// without stalling on WebCodecs; when paused, decode and paint the exact
+	// shared WASM SIMD tone-mapped picture (falling back to <video> on any error).
+	const showHdrCanvas = $derived(isHdrVideoItem && !editorSession.isPlaying && hdrRevision > 0);
+
 	$effect(() => {
 		const hdrActive = isHdrVideoItem && active;
 		const media = item.mediaId ? mediaPool.get(item.mediaId) : undefined;
@@ -1497,17 +1500,29 @@
 		const canvas = hdrCanvas;
 		const provider = hdrProvider;
 		const frame = visualFrame;
+		const isPlayingNow = editorSession.isPlaying;
 		const shouldPublishScopeSample = scopeSampleRequested && selected && !needsGpu && !deferEffects;
 		if (!isHdrVideoItem || !active || !canvas || !provider) return;
+		if (isPlayingNow) {
+			provider.cancel();
+			hdrRevision = 0;
+			return;
+		}
 		const sourceSeconds = frameToSourceSeconds(item, frame, editorSession.fps);
 		const maxEdge = Math.max(previewPixelWidth ?? canvasWidth, previewPixelHeight ?? canvasHeight);
 		provider.requestFrame(
 			sourceSeconds,
 			canvas,
 			() => {
+				if (editorSession.isPlaying) return;
 				hdrRevision = untrack(() => hdrRevision) + 1;
 				onsourcechange?.();
 				if (shouldPublishScopeSample) publishScopeSample(canvas);
+			},
+			() => {
+				// Visible fallback: show the native <video> element instead of a stale/blank canvas.
+				hdrRevision = 0;
+				onsourcechange?.();
 			},
 			maxEdge
 		);
@@ -1530,7 +1545,7 @@
 				height: animatedCanvas.height
 			};
 		}
-		if (resolved.type === 'video' && isHdrVideoItem && hdrCanvas?.width && hdrCanvas.height) {
+		if (resolved.type === 'video' && showHdrCanvas && hdrCanvas?.width && hdrCanvas.height) {
 			return {
 				source: hdrCanvas,
 				width: hdrCanvas.width,
@@ -1628,7 +1643,7 @@
 		const fallbackRevision = proxyFallbackRevision;
 		const settledVideoRevision = videoRevision;
 		const settledHdrRevision = hdrRevision;
-		const hdrMode = isHdrVideoItem;
+		const hdrMode = showHdrCanvas;
 		const hdrSource = hdrCanvas;
 		const effects = gpuEffects;
 		const itemType = item.type;
@@ -1883,14 +1898,14 @@
 			bind:this={videoHost}
 			class="absolute"
 			style={mediaCropStyle}
-			style:visibility={isHdrVideoItem && hdrRevision > 0 ? 'hidden' : undefined}
+			style:visibility={showHdrCanvas ? 'hidden' : undefined}
 		></div>
 		{#if isHdrVideoItem}
 			<canvas
 				bind:this={hdrCanvas}
 				class="absolute object-fill"
 				style={mediaCropStyle}
-				hidden={hdrRevision === 0 || needsGpu || deferEffects}
+				hidden={!showHdrCanvas || needsGpu || deferEffects}
 				aria-hidden="true"
 				data-hdr-preview-canvas={item.id}
 			></canvas>

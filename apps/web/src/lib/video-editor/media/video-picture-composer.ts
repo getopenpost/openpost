@@ -127,7 +127,7 @@ export interface IncrementalComposeOptions {
 
 interface IncrementalLayerState {
 	id: string;
-	kind: 'background' | 'video' | 'image' | 'cover';
+	kind: 'background' | 'solid' | 'video' | 'image' | 'cover';
 	bounds: Region | null;
 	source: CanvasImageSource | null;
 	placementKey: string;
@@ -146,6 +146,7 @@ interface IncrementalFrameState {
 
 interface PreparedIncrementalLayer extends IncrementalLayerState {
 	placement: PlanarPlacement | null;
+	solidColor: string | null;
 	videoFrame: VideoFrame | null;
 	turns: number;
 }
@@ -573,6 +574,33 @@ export class VideoPictureComposer {
 					pointerKey: '',
 					diffTracked: false,
 					placement,
+					solidColor: null,
+					videoFrame: null,
+					turns: 0
+				});
+				continue;
+			}
+
+			if (source?.solidColor) {
+				const placement = planarPlacement(layer, this.width, this.height);
+				if (!placement || placement.first || placement.blur || placement.look) {
+					this.resetIncremental();
+					return null;
+				}
+				const bounds = compositor.shownRegion(placement);
+				prepared.push({
+					id: item.id,
+					kind: 'solid',
+					bounds,
+					source: null,
+					placementKey: JSON.stringify([source.solidColor, placement]),
+					coverPatch: null,
+					shadowPatch: null,
+					pointerPatch: null,
+					pointerKey: '',
+					diffTracked: false,
+					placement,
+					solidColor: source.solidColor,
 					videoFrame: null,
 					turns: 0
 				});
@@ -664,6 +692,7 @@ export class VideoPictureComposer {
 					pointerKey,
 					diffTracked,
 					placement,
+					solidColor: null,
 					videoFrame: picture,
 					turns
 				});
@@ -697,6 +726,7 @@ export class VideoPictureComposer {
 						pointerKey: '',
 						diffTracked: false,
 						placement,
+						solidColor: null,
 						videoFrame: null,
 						turns: 0
 					});
@@ -735,6 +765,7 @@ export class VideoPictureComposer {
 				pointerKey: '',
 				diffTracked: false,
 				placement: null,
+				solidColor: null,
 				videoFrame: null,
 				turns: 0
 			});
@@ -781,7 +812,7 @@ export class VideoPictureComposer {
 					markPatch(old.pointerPatch);
 					markPatch(cur.pointerPatch);
 				}
-				if (cur.kind === 'background') {
+				if (cur.kind === 'background' || cur.kind === 'solid') {
 					if (cur.placementKey !== old.placementKey) {
 						markBounds(old.bounds);
 						markBounds(cur.bounds);
@@ -868,6 +899,11 @@ export class VideoPictureComposer {
 				if (cur.shadowPatch) compositor.cover(cur.shadowPatch, clip);
 				if (cur.kind === 'background' || cur.kind === 'image') {
 					if (!compositor.drawPixels(cur.id, cur.placement!, clip)) {
+						this.resetIncremental();
+						return null;
+					}
+				} else if (cur.kind === 'solid') {
+					if (!compositor.drawSolid(cur.id, cur.solidColor!, cur.placement!, clip)) {
 						this.resetIncremental();
 						return null;
 					}

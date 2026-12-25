@@ -5,7 +5,6 @@ import {
 	writeBlob
 } from '@openpost/editor-shared/workspace';
 import { readCloudProjectPoster, writeCloudProjectPoster } from '../cloud/project-poster-cache';
-import { TimelineFrameRenderer } from '../media/render-export';
 import { mediaPool } from '../media/pool.svelte';
 import {
 	createProjectPosterService,
@@ -18,6 +17,7 @@ const SIGNATURE_PREFIX = 'openpost:video-editor:poster:';
 
 const service = createProjectPosterService({
 	async render(source, frame, size) {
+		const { TimelineFrameRenderer } = await import('../media/render-export');
 		// SAFETY: the editor only requests posters for complete projects.
 		const renderer = new TimelineFrameRenderer(source as Project, size);
 		try {

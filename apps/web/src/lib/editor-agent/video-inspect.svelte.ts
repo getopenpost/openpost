@@ -10,6 +10,7 @@ import {
 } from '#lib/video-editor/inspector/inspector-sections.ts';
 import { formatHdrColorSummary } from '#lib/video-editor/media/hdr-tone-map.ts';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+import { describeCameras } from '#lib/video-editor/multicam/describe.ts';
 import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 import {
@@ -174,6 +175,7 @@ export function inspectVideoItem(itemId: string, frame?: number) {
 		media_id: item.mediaId ?? null,
 		hdr: hdrSummary ? (media?.color?.hdr ?? null) : null,
 		color_summary: hdrSummary,
+		...(item.multicam && { multicam: describeCameras(item.id) }),
 		locked: isTrackEffectivelyLocked(item.trackId, timelineStore.tracks),
 		values_at_frame: at,
 		sections: inspectorSections(item, {

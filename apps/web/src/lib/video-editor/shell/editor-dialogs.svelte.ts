@@ -40,6 +40,7 @@ export class EditorDialogs {
 	exportCloseRequest = $state(0);
 	#loaded = $state<Partial<Record<EditorDialogId, true>>>({});
 	#unsupportedAudioResolve: ((decision: 'import' | 'cancel') => void) | null = null;
+	#unsupportedAudioTurn: Promise<void> = Promise.resolve();
 
 	/** Whether a dialog's module has been requested and should stay mounted. */
 	loaded(id: EditorDialogId): boolean {
@@ -124,15 +125,19 @@ export class EditorDialogs {
 		);
 	}
 
+	/** Files import side by side, so each question waits for the answer to the one before it. */
 	requestUnsupportedAudioDecision = (
 		request: UnsupportedAudioImportRequest
 	): Promise<'import' | 'cancel'> => {
-		this.resolveUnsupportedAudioDecision('cancel');
-		this.#load('unsupportedAudio');
-		this.unsupportedAudioRequest = request;
-		return new Promise((resolve) => {
-			this.#unsupportedAudioResolve = resolve;
+		const answer = this.#unsupportedAudioTurn.then(() => {
+			this.#load('unsupportedAudio');
+			this.unsupportedAudioRequest = request;
+			return new Promise<'import' | 'cancel'>((resolve) => {
+				this.#unsupportedAudioResolve = resolve;
+			});
 		});
+		this.#unsupportedAudioTurn = answer.then(() => undefined);
+		return answer;
 	};
 
 	resolveUnsupportedAudioDecision(decision: 'import' | 'cancel'): void {

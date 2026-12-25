@@ -43,6 +43,12 @@ export interface GpuRenderOptions {
 	backdrop?: TexImageSource | null;
 	/** Layer opacity used as dissolve coverage; ignored by other modes. */
 	dissolveAlpha?: number;
+	/**
+	 * Optional caller-owned identity for the current source pixels. When consecutive
+	 * renders pass the same `source` object and matching `sourceToken`, the compositor
+	 * reuses `sourceTexture` without re-uploading it via `texImage2D`.
+	 */
+	sourceToken?: string | number;
 }
 
 interface ProgramBundle {
@@ -138,6 +144,130 @@ void main() {
   fragColor = vScatterColor;
 }
 `;
+
+const GAUSSIAN_BLUR_1D_FRAGMENT_SOURCE = `#version 300 es
+precision highp float;
+uniform sampler2D uInputTex;
+uniform float uRadius;
+uniform float uWidth;
+uniform float uHeight;
+uniform float uSamples;
+uniform vec2 uAxis;
+uniform bool uUnpremultiply;
+in vec2 vUv;
+out vec4 fragColor;
+void main() {
+  if (uRadius < 0.5) {
+    fragColor = texture(uInputTex, vUv);
+    return;
+  }
+  int sampleRadius = int(clamp(uSamples, 1.0, 64.0));
+  vec2 stepUv = uAxis * vec2(1.0 / uWidth, 1.0 / uHeight) * (uRadius / float(sampleRadius));
+  vec4 color = vec4(0.0);
+  float totalWeight = 0.0;
+  float sigma = uRadius / 3.0;
+  float twoSigmaSq = 2.0 * sigma * sigma;
+  for (int i = -sampleRadius; i <= sampleRadius; i++) {
+    float fi = float(i);
+    float weight = exp(-(fi * fi) / twoSigmaSq);
+    color += texture(uInputTex, vUv + stepUv * fi) * weight;
+    totalWeight += weight;
+  }
+  color /= totalWeight;
+  if (uUnpremultiply) {
+    color.rgb = color.a > 0.0 ? color.rgb / color.a : vec3(0.0);
+  }
+  fragColor = color;
+}
+`;
+
+const BOX_BLUR_1D_FRAGMENT_SOURCE = `#version 300 es
+precision highp float;
+uniform sampler2D uInputTex;
+uniform float uRadius;
+uniform float uWidth;
+uniform float uHeight;
+uniform vec2 uAxis;
+uniform bool uUnpremultiply;
+in vec2 vUv;
+out vec4 fragColor;
+void main() {
+  if (uRadius < 0.5) {
+    fragColor = texture(uInputTex, vUv);
+    return;
+  }
+  int samples = int(uRadius);
+  vec2 stepUv = uAxis * vec2(1.0 / uWidth, 1.0 / uHeight);
+  vec4 color = vec4(0.0);
+  float count = 0.0;
+  for (int i = -samples; i <= samples; i++) {
+    color += texture(uInputTex, vUv + stepUv * float(i));
+    count += 1.0;
+  }
+  color /= count;
+  if (uUnpremultiply) {
+    color.rgb = color.a > 0.0 ? color.rgb / color.a : vec3(0.0);
+  }
+  fragColor = color;
+}
+`;
+
+const SHARPEN_H_FRAGMENT_SOURCE = `#version 300 es
+precision highp float;
+uniform sampler2D uInputTex;
+uniform float uRadius;
+uniform float uWidth;
+in vec2 vUv;
+out vec4 fragColor;
+void main() {
+  float stepX = (1.0 / uWidth) * uRadius;
+  float sigma = uRadius * 0.5 + 0.5;
+  float twoSigmaSq = 2.0 * sigma * sigma;
+  vec4 blur = vec4(0.0);
+  float totalWeight = 0.0;
+  for (int x = -3; x <= 3; x++) {
+    float fx = float(x);
+    float weight = exp(-(fx * fx) / twoSigmaSq);
+    blur += texture(uInputTex, vUv + vec2(fx * stepX, 0.0)) * weight;
+    totalWeight += weight;
+  }
+  fragColor = blur / totalWeight;
+}
+`;
+
+const SHARPEN_V_FRAGMENT_SOURCE = `#version 300 es
+precision highp float;
+uniform sampler2D uInputTex;
+uniform sampler2D uBlurTex;
+uniform float uAmount;
+uniform float uRadius;
+uniform float uHeight;
+in vec2 vUv;
+out vec4 fragColor;
+void main() {
+  float stepY = (1.0 / uHeight) * uRadius;
+  float sigma = uRadius * 0.5 + 0.5;
+  float twoSigmaSq = 2.0 * sigma * sigma;
+  vec4 center = texture(uInputTex, vUv);
+  vec4 blur = vec4(0.0);
+  float totalWeight = 0.0;
+  for (int y = -3; y <= 3; y++) {
+    float fy = float(y);
+    float weight = exp(-(fy * fy) / twoSigmaSq);
+    blur += texture(uBlurTex, vUv + vec2(0.0, fy * stepY)) * weight;
+    totalWeight += weight;
+  }
+  blur /= totalWeight;
+  vec3 sharpened = center.rgb + (center.rgb - blur.rgb) * uAmount;
+  fragColor = vec4(clamp(sharpened, vec3(0.0), vec3(1.0)), center.a);
+}
+`;
+
+function isSeparableEffect(effectId: string): boolean {
+	return (
+		effectId === 'gpu-gaussian-blur' || effectId === 'gpu-box-blur' || effectId === 'gpu-sharpen'
+	);
+}
 
 const BLEND_FRAGMENT_SOURCE = `#version 300 es
 precision highp float;
@@ -270,10 +400,16 @@ export class GpuCompositor implements EditorColorCompositor {
 	private blendProgram: ProgramBundle | null = null;
 	private bokehTransitionProgram: ProgramBundle | null = null;
 	private premultiplyProgram: ProgramBundle | null = null;
+	private gaussianBlur1dProgram: ProgramBundle | null = null;
+	private boxBlur1dProgram: ProgramBundle | null = null;
+	private sharpenHProgram: ProgramBundle | null = null;
+	private sharpenVProgram: ProgramBundle | null = null;
 	private colorBatchProgram: ProgramBundle | null = null;
 	private colorBatchUnavailable = false;
 	private readonly colorBatchUniforms = new ColorBatchUniforms();
 	private sourceTexture: WebGLTexture | null = null;
+	private lastUploadedSource: TexImageSource | null = null;
+	private lastUploadedSourceToken: string | number | null = null;
 	private backdropTexture: WebGLTexture | null = null;
 	private pingTextures: [WebGLTexture | null, WebGLTexture | null] = [null, null];
 	private framebuffers: [WebGLFramebuffer | null, WebGLFramebuffer | null] = [null, null];
@@ -300,6 +436,8 @@ export class GpuCompositor implements EditorColorCompositor {
 			this.pingSize = [0, 0];
 			this.dataTextures.length = 0;
 			this.dataTextureBytes = 0;
+			this.lastUploadedSource = null;
+			this.lastUploadedSourceToken = null;
 		};
 		this.contextLostListener = listener;
 		canvas.addEventListener('webglcontextlost', listener);
@@ -421,6 +559,32 @@ export class GpuCompositor implements EditorColorCompositor {
 		gl.deleteShader(fragment);
 		this.premultiplyProgram = { program, uniformLocations: new Map(), samplerUnits: new Map() };
 		return this.premultiplyProgram;
+	}
+
+	private compileSimpleProgram(source: string): ProgramBundle {
+		const gl = this.gl;
+		const fragment = compileShader(gl, gl.FRAGMENT_SHADER, source);
+		const program = linkProgram(gl, this.vertexShader, fragment);
+		gl.deleteShader(fragment);
+		return { program, uniformLocations: new Map(), samplerUnits: new Map() };
+	}
+
+	private getGaussianBlur1dProgram(): ProgramBundle {
+		return (this.gaussianBlur1dProgram ??= this.compileSimpleProgram(
+			GAUSSIAN_BLUR_1D_FRAGMENT_SOURCE
+		));
+	}
+
+	private getBoxBlur1dProgram(): ProgramBundle {
+		return (this.boxBlur1dProgram ??= this.compileSimpleProgram(BOX_BLUR_1D_FRAGMENT_SOURCE));
+	}
+
+	private getSharpenHProgram(): ProgramBundle {
+		return (this.sharpenHProgram ??= this.compileSimpleProgram(SHARPEN_H_FRAGMENT_SOURCE));
+	}
+
+	private getSharpenVProgram(): ProgramBundle {
+		return (this.sharpenVProgram ??= this.compileSimpleProgram(SHARPEN_V_FRAGMENT_SOURCE));
 	}
 
 	private getColorBatchProgram(): ProgramBundle | null {
@@ -673,7 +837,20 @@ export class GpuCompositor implements EditorColorCompositor {
 		}
 
 		try {
-			this.uploadTexture(this.sourceTexture, source);
+			const canReuseSource =
+				options.sourceToken !== undefined &&
+				this.lastUploadedSource === source &&
+				this.lastUploadedSourceToken === options.sourceToken;
+			if (!canReuseSource) {
+				this.uploadTexture(this.sourceTexture, source);
+				if (options.sourceToken !== undefined) {
+					this.lastUploadedSource = source;
+					this.lastUploadedSourceToken = options.sourceToken;
+				} else {
+					this.lastUploadedSource = null;
+					this.lastUploadedSourceToken = null;
+				}
+			}
 			if (options.backdrop) {
 				this.uploadTexture(this.backdropTexture, options.backdrop);
 			}
@@ -700,8 +877,15 @@ export class GpuCompositor implements EditorColorCompositor {
 					definition.premultipliedInput?.(pass.effect.params) === true
 				);
 			});
+			const anySeparable = passes.some(
+				(pass) => pass.kind === 'single' && isSeparableEffect(pass.effect.effectId)
+			);
 			const needsPingTargets =
-				!directFinalPass || passes.length > 1 || firstScatterResize || anyPremultiplied;
+				!directFinalPass ||
+				passes.length > 1 ||
+				firstScatterResize ||
+				anyPremultiplied ||
+				anySeparable;
 			if (needsPingTargets) {
 				this.ensurePingTargets(width, height);
 			}
@@ -848,6 +1032,113 @@ export class GpuCompositor implements EditorColorCompositor {
 					}
 					continue;
 				}
+				// Separable 2-pass execution for 2D-separable filters (gaussian blur, box blur, sharpen)
+				// produces mathematically identical kernels with O(2R) instead of O(R^2) texture taps.
+				if (
+					(entry.effectId === 'gpu-gaussian-blur' || entry.effectId === 'gpu-box-blur') &&
+					this.framebuffers[passIndex % 2] &&
+					this.pingTextures[passIndex % 2]
+				) {
+					const referenceSize = options.referenceSize;
+					const values = definition.uniformValues(
+						entry.params,
+						referenceSize?.width ?? width,
+						referenceSize?.height ?? height,
+						options.time ?? 0
+					);
+					const radius = values.uRadius ?? 0;
+					if (radius >= 0.5) {
+						const hSlot = passIndex % 2;
+						const vSlot = (passIndex + 1) % 2;
+						const hTarget = this.framebuffers[hSlot]!;
+						const hTex = this.pingTextures[hSlot]!;
+						const vTarget = isFinalDirect ? null : this.framebuffers[vSlot];
+						const vTex = isFinalDirect ? null : this.pingTextures[vSlot];
+						if (!isFinalDirect && (!vTarget || !vTex)) return false;
+						const bundle =
+							entry.effectId === 'gpu-gaussian-blur'
+								? this.getGaussianBlur1dProgram()
+								: this.getBoxBlur1dProgram();
+						gl.useProgram(bundle.program);
+						gl.uniform1i(this.location(bundle, 'uInputTex'), 0);
+						for (const [name, value] of Object.entries(values)) {
+							const loc = this.location(bundle, name);
+							if (loc) gl.uniform1f(loc, value);
+						}
+						// Pass 1: horizontal 1D convolution into hTarget.
+						gl.bindFramebuffer(gl.FRAMEBUFFER, hTarget);
+						gl.viewport(0, 0, width, height);
+						gl.activeTexture(gl.TEXTURE0);
+						gl.bindTexture(gl.TEXTURE_2D, currentTexture);
+						gl.uniform2f(this.location(bundle, 'uAxis'), 1, 0);
+						gl.uniform1i(this.location(bundle, 'uUnpremultiply'), 0);
+						gl.drawArrays(gl.TRIANGLES, 0, 6);
+						// Pass 2: vertical 1D convolution into vTarget (or canvas).
+						gl.bindFramebuffer(gl.FRAMEBUFFER, vTarget);
+						gl.viewport(0, 0, width, height);
+						gl.activeTexture(gl.TEXTURE0);
+						gl.bindTexture(gl.TEXTURE_2D, hTex);
+						gl.uniform2f(this.location(bundle, 'uAxis'), 0, 1);
+						gl.uniform1i(this.location(bundle, 'uUnpremultiply'), Number(premultipliedInput));
+						gl.drawArrays(gl.TRIANGLES, 0, 6);
+						if (!isFinalDirect) {
+							currentTexture = vTex;
+							passIndex += 2;
+						}
+						continue;
+					}
+				}
+				if (
+					entry.effectId === 'gpu-sharpen' &&
+					this.framebuffers[passIndex % 2] &&
+					this.pingTextures[passIndex % 2] &&
+					(isFinalDirect || currentTexture !== this.pingTextures[(passIndex + 1) % 2])
+				) {
+					const referenceSize = options.referenceSize;
+					const values = definition.uniformValues(
+						entry.params,
+						referenceSize?.width ?? width,
+						referenceSize?.height ?? height,
+						options.time ?? 0
+					);
+					const hSlot = passIndex % 2;
+					const vSlot = (passIndex + 1) % 2;
+					const hTarget = this.framebuffers[hSlot]!;
+					const hTex = this.pingTextures[hSlot]!;
+					const vTarget = isFinalDirect ? null : this.framebuffers[vSlot];
+					const vTex = isFinalDirect ? null : this.pingTextures[vSlot];
+					if (!isFinalDirect && (!vTarget || !vTex)) return false;
+					const hBundle = this.getSharpenHProgram();
+					gl.bindFramebuffer(gl.FRAMEBUFFER, hTarget);
+					gl.viewport(0, 0, width, height);
+					gl.activeTexture(gl.TEXTURE0);
+					gl.bindTexture(gl.TEXTURE_2D, currentTexture);
+					gl.useProgram(hBundle.program);
+					gl.uniform1i(this.location(hBundle, 'uInputTex'), 0);
+					gl.uniform1f(this.location(hBundle, 'uRadius'), values.uRadius ?? 1);
+					gl.uniform1f(this.location(hBundle, 'uWidth'), values.uWidth ?? width);
+					gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+					const vBundle = this.getSharpenVProgram();
+					gl.bindFramebuffer(gl.FRAMEBUFFER, vTarget);
+					gl.viewport(0, 0, width, height);
+					gl.useProgram(vBundle.program);
+					gl.activeTexture(gl.TEXTURE0);
+					gl.bindTexture(gl.TEXTURE_2D, currentTexture);
+					gl.activeTexture(gl.TEXTURE1);
+					gl.bindTexture(gl.TEXTURE_2D, hTex);
+					gl.uniform1i(this.location(vBundle, 'uInputTex'), 0);
+					gl.uniform1i(this.location(vBundle, 'uBlurTex'), 1);
+					gl.uniform1f(this.location(vBundle, 'uAmount'), values.uAmount ?? 1);
+					gl.uniform1f(this.location(vBundle, 'uRadius'), values.uRadius ?? 1);
+					gl.uniform1f(this.location(vBundle, 'uHeight'), values.uHeight ?? height);
+					gl.drawArrays(gl.TRIANGLES, 0, 6);
+					if (!isFinalDirect) {
+						currentTexture = vTex;
+						passIndex += 2;
+					}
+					continue;
+				}
 				const bundle = this.getProgram(definition);
 				gl.useProgram(bundle.program);
 				if (definition.premultipliedInput)
@@ -954,6 +1245,8 @@ export class GpuCompositor implements EditorColorCompositor {
 			if (this.canvas.height !== height) this.canvas.height = height;
 			const bundle = this.getBokehTransitionProgram();
 			if (leftSource) {
+				this.lastUploadedSource = null;
+				this.lastUploadedSourceToken = null;
 				gl.activeTexture(gl.TEXTURE0);
 				this.uploadTexture(this.sourceTexture, leftSource);
 			}
@@ -1022,6 +1315,10 @@ export class GpuCompositor implements EditorColorCompositor {
 			if (this.blendProgram) gl.deleteProgram(this.blendProgram.program);
 			if (this.bokehTransitionProgram) gl.deleteProgram(this.bokehTransitionProgram.program);
 			if (this.premultiplyProgram) gl.deleteProgram(this.premultiplyProgram.program);
+			if (this.gaussianBlur1dProgram) gl.deleteProgram(this.gaussianBlur1dProgram.program);
+			if (this.boxBlur1dProgram) gl.deleteProgram(this.boxBlur1dProgram.program);
+			if (this.sharpenHProgram) gl.deleteProgram(this.sharpenHProgram.program);
+			if (this.sharpenVProgram) gl.deleteProgram(this.sharpenVProgram.program);
 			if (this.colorBatchProgram) gl.deleteProgram(this.colorBatchProgram.program);
 			gpuResourcePool.clearForContext(gl);
 			for (const texture of this.pingTextures) if (texture) gl.deleteTexture(texture);
@@ -1037,6 +1334,8 @@ export class GpuCompositor implements EditorColorCompositor {
 		}
 		this.dataTextures.length = 0;
 		this.dataTextureBytes = 0;
+		this.lastUploadedSource = null;
+		this.lastUploadedSourceToken = null;
 		this.pingTextures = [null, null];
 		this.framebuffers = [null, null];
 		this.programs.clear();

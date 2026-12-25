@@ -59,11 +59,34 @@ export function audioCodecToEncode(
 	return null;
 }
 
+const videoEncoderProbeCache = new Map<string, Promise<boolean>>();
+const audioEncoderProbeCache = new Map<AudioCodec, Promise<boolean>>();
+
+/** Cached WebCodecs video encoder check per codec and output resolution. */
+export function probeVideoEncoder(
+	codec: VideoCodec,
+	size: { width: number; height: number }
+): Promise<boolean> {
+	const key = `${codec}:${size.width}x${size.height}`;
+	let pending = videoEncoderProbeCache.get(key);
+	if (!pending) {
+		pending = canEncodeVideo(codec, size).catch(() => false);
+		videoEncoderProbeCache.set(key, pending);
+	}
+	return pending;
+}
+
 /** Whether this browser can encode the export's audio. PCM needs no encoder. */
-export async function probeAudioEncoder(codec: AudioCodec | null): Promise<boolean> {
-	if (!codec || codec.startsWith('pcm-')) return true;
-	await ensureAudioEncoder(codec).catch(() => undefined);
-	return canEncodeAudio(codec).catch(() => false);
+export function probeAudioEncoder(codec: AudioCodec | null): Promise<boolean> {
+	if (!codec || codec.startsWith('pcm-')) return Promise.resolve(true);
+	let pending = audioEncoderProbeCache.get(codec);
+	if (!pending) {
+		pending = ensureAudioEncoder(codec)
+			.catch(() => undefined)
+			.then(() => canEncodeAudio(codec).catch(() => false));
+		audioEncoderProbeCache.set(codec, pending);
+	}
+	return pending;
 }
 
 export interface PreflightExportOptions {
@@ -105,7 +128,7 @@ export async function preflightExport(
 	const codec = settings.codec ?? (settings.format === 'webm' ? 'vp9' : 'avc');
 	const [codecSupported, audioEncoderSupported] = await Promise.all([
 		isVideoContainer(settings.format) && plan.kind === 'render'
-			? (options.probeVideoCodec ?? canEncodeVideo)(codec, {
+			? (options.probeVideoCodec ?? probeVideoEncoder)(codec, {
 					width: settings.width,
 					height: settings.height
 				})

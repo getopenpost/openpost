@@ -69,6 +69,7 @@
 	import { demoFrame } from '../demo/demo-frame.ts';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { camerasView } from '#lib/video-editor/multicam/cameras-view.svelte.ts';
 	import {
 		getMediaObjectUrl,
 		releaseStaleMediaObjectUrl,
@@ -238,6 +239,8 @@
 		ReturnType<typeof transitionBlendsAtFrame> extends Map<string, infer V> ? V : never
 	> = new Map();
 	const EMPTY_EFFECTS: import('#lib/video-editor/effects/types.ts').ItemEffect[] = [];
+	const EMPTY_MIX_PLAN: ReturnType<typeof planNestedMixdown> = [];
+	const EMPTY_DUCK_WINDOWS: ReturnType<typeof collectMixEntryDuckWindows> = [];
 	const previewRenderScale = $derived(
 		previewPlaybackSettings.previewQuality === 'auto' ? adaptivePreviewQuality.scale : 1
 	);
@@ -391,26 +394,63 @@
 		scheduleCheck(PAUSED_LOOKAHEAD_SETTLE_MS);
 	});
 	// Keep the nearest upcoming cuts decoded before they become visible.
+	// Cache the lookahead boundary span so consecutive playback frames stay O(1).
 	let previousMountedItems: TimelineItem[] = [];
+	let mountedCacheKey: {
+		windows: typeof orderedVideoWindows;
+		active: typeof activeItems;
+		forward: boolean;
+		lookahead: number;
+		validFrom: number;
+		validUntil: number;
+	} | null = null;
 	const mountedItems = $derived.by(() => {
 		if (!isPlaying && !pausedLookaheadReady) {
+			mountedCacheKey = null;
 			previousMountedItems = sameItems(previousMountedItems, activeItems);
 			return previousMountedItems;
 		}
 		const frame = displayFrame;
 		const lookahead = Math.round(editorSession.fps * PREPARED_VIDEO_LOOKAHEAD_SECONDS);
 		const forward = shuttleRate >= 0;
+		const windows = orderedVideoWindows;
+		if (
+			mountedCacheKey &&
+			mountedCacheKey.windows === windows &&
+			mountedCacheKey.active === activeItems &&
+			mountedCacheKey.forward === forward &&
+			mountedCacheKey.lookahead === lookahead &&
+			frame >= mountedCacheKey.validFrom &&
+			frame < mountedCacheKey.validUntil
+		) {
+			return previousMountedItems;
+		}
 		const mountedIds = new Set(activeItemIds);
 		const upcoming: Array<{ item: TimelineItem; distance: number }> = [];
-		for (const candidate of orderedVideoWindows) {
+		let validFrom = Number.NEGATIVE_INFINITY;
+		let validUntil = Number.POSITIVE_INFINITY;
+		for (const candidate of windows) {
 			if (activeItemIds.has(candidate.item.id)) continue;
-			const distance = forward ? candidate.entryFrame - frame : frame - (candidate.exitFrame - 1);
-			if (distance >= 0 && distance <= lookahead) {
-				upcoming.push({ item: candidate.item, distance });
+			// A candidate enters/leaves the lookahead window when `distance` crosses 0 or `lookahead`.
+			const edge = forward ? candidate.entryFrame : candidate.exitFrame - 1;
+			const winStart = forward ? edge - lookahead : edge;
+			const winEnd = forward ? edge + 1 : edge + lookahead + 1;
+			if (frame < winStart) {
+				if (winStart < validUntil) validUntil = winStart;
+				continue;
 			}
+			if (frame >= winEnd) {
+				if (winEnd > validFrom) validFrom = winEnd;
+				continue;
+			}
+			if (winStart > validFrom) validFrom = winStart;
+			if (winEnd < validUntil) validUntil = winEnd;
+			const distance = forward ? edge - frame : frame - edge;
+			upcoming.push({ item: candidate.item, distance });
 		}
 		if (upcoming.length === 0) {
 			previousMountedItems = sameItems(previousMountedItems, activeItems);
+			mountedCacheKey = { windows, active: activeItems, forward, lookahead, validFrom, validUntil };
 			return previousMountedItems;
 		}
 		upcoming.sort((left, right) => left.distance - right.distance);
@@ -420,6 +460,7 @@
 			if (mountedIds.has(item.id)) next.push(item);
 		}
 		previousMountedItems = sameItems(previousMountedItems, next);
+		mountedCacheKey = { windows, active: activeItems, forward, lookahead, validFrom, validUntil };
 		return previousMountedItems;
 	});
 	const preparedAudioIntervals = $derived<FrameIntervalEntry<TimelineItem>[]>(
@@ -435,16 +476,33 @@
 	);
 	const activeAudioCache = new FrameWindowCache<TimelineItem>();
 	const activeAudioItems = $derived(activeAudioCache.query(preparedAudioIntervals, playhead.frame));
+	// Only plan the full nested audio mixdown when the timeline actually uses
+	// ducking or nested compositions; otherwise every edit skips O(N) audio planning.
+	const needsPreviewMixPlan = $derived.by(() => {
+		const items = timelineStore.items;
+		const hasCompositions = sequenceStore.compositions.length > 0;
+		for (let i = 0; i < items.length; i += 1) {
+			const item = items[i]!;
+			if (item.disabled) continue;
+			if (item.audioDucking && item.audioDucking.duckOthersDb < 0) return true;
+			if (hasCompositions && item.compositionId !== undefined) return true;
+		}
+		return false;
+	});
 	const previewMixPlan = $derived(
-		planNestedMixdown(
-			timelineStore.items,
-			timelineStore.tracks,
-			editorSession.fps,
-			transitionsStore.list,
-			sequenceStore.compositions
-		)
+		needsPreviewMixPlan
+			? planNestedMixdown(
+					timelineStore.items,
+					timelineStore.tracks,
+					editorSession.fps,
+					transitionsStore.list,
+					sequenceStore.compositions
+				)
+			: EMPTY_MIX_PLAN
 	);
-	const previewDuckWindows = $derived(collectMixEntryDuckWindows(previewMixPlan));
+	const previewDuckWindows = $derived(
+		previewMixPlan.length === 0 ? EMPTY_DUCK_WINDOWS : collectMixEntryDuckWindows(previewMixPlan)
+	);
 	const nestedMixIntervals = $derived<FrameIntervalEntry<(typeof previewMixPlan)[number]>[]>(
 		previewMixPlan
 			.filter(
@@ -560,8 +618,12 @@
 			spatialEffectEditorStore.editingItemId === selectedItem?.id
 	);
 	const timelineMediaIds = $derived(
-		new Set(timelineStore.items.flatMap((item) => (item.mediaId ? [item.mediaId] : [])))
+		new Set([
+			...timelineStore.items.flatMap((item) => (item.mediaId ? [item.mediaId] : [])),
+			...camerasView.mediaIds
+		])
 	);
+	$effect(() => camerasView.publishUrls(urls, proxyUrls));
 	const diagnosticSnapshot = $derived(previewDiagnostics.snapshot);
 	const diagnosticClip = $derived(selectedItem?.type === 'video' ? selectedItem : undefined);
 

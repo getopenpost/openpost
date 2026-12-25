@@ -59,3 +59,10 @@ paths = [
 regexes = [
   '''^(?:3daf47b368ac4e64b2791a807b32fc05|b8d7b76210b84570bfa504515e240f66|Zq3\+HHO6\+8hYt4mFhvO7TYgq1UIaGASgqoj0pouz268=|v7-fixture-encryption-key-0123456789abcd)$''',
 ]
+
+[[allowlists]]
+description = "Workspace deletion tests hash two fake invitation tokens to rebuild legacy job IDs"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(?:^|/)apps/server/internal/services/workspacedeletion/service_test\.go$''']
+regexes = ['''^op_inv_ws[12]_legacy$''']

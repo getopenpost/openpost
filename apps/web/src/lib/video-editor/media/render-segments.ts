@@ -333,7 +333,7 @@ function buildPlanWithCosts(
 			let next = piece.firstFrame + Math.ceil(cut * fallbackSeconds * fps - 1e-6);
 			if (next + MIN_REST_SECONDS * fps > end) next = end;
 			const warmUp =
-				piece.damage === 'partial' || piece.damage === 'probe'
+				piece.damage === 'partial'
 					? 0
 					: Math.min(firstFrame, maxWarmUp, cut === 1 ? WARM_UP_FRAMES_AFTER_COPY : WARM_UP_FRAMES);
 			const frameCount = next - firstFrame;

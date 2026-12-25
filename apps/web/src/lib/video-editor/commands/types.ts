@@ -52,6 +52,8 @@ export interface EditorCommandFeedback {
 	changed?: boolean;
 	/** The notice offers Undo for the change the command just made. */
 	undoable?: boolean;
+	/** The step most people take next. The notice offers it in place of Undo, which has its keys. */
+	next?: { commandId: string; label: string; args: EditorCommandArguments };
 }
 
 export type EditorCommandSuccess<T extends object = object> = {

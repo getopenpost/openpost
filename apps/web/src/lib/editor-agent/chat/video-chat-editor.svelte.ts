@@ -14,7 +14,7 @@ import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.
 import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import { actionsOf, touchedIDs } from './call-targets';
 import { commandsForSelection, listedCommands, type ChatCommand } from './listed-commands';
-import type { ChatEditor, ChatPlace, ChatSelection } from './types';
+import type { ChatEdit, ChatEditor, ChatPlace, ChatSelection } from './types';
 import type { ChatSelectionKind } from './listed-commands';
 
 const PICTURE_WIDTH = 640;
@@ -84,6 +84,13 @@ function footage(): number {
 				0
 			);
 	return seconds('video') || seconds('audio');
+}
+
+/** Finds the steps in the editor's history that a request made. */
+function madeBy(edits: readonly ChatEdit[]) {
+	const ids = new Set(edits.map((edit) => edit.requestID));
+	return (entry: (typeof commandHistory.undoStack)[number] | undefined) =>
+		ids.has(String(entry?.command.payload?.agentRequest));
 }
 
 export function createVideoChatEditor(options: {
@@ -201,9 +208,7 @@ export function createVideoChatEditor(options: {
 			};
 		},
 		async undo(edits) {
-			const ids = new Set(edits.map((edit) => edit.requestID));
-			const mine = (entry: (typeof commandHistory.undoStack)[number] | undefined) =>
-				ids.has(String(entry?.command.payload?.agentRequest));
+			const mine = madeBy(edits);
 			if (!mine(commandHistory.undoStack.at(-1))) {
 				if (commandHistory.undoStack.some(mine)) return 'changed';
 				return commandHistory.redoStack.some(mine) ? 'already' : 'gone';
@@ -211,6 +216,11 @@ export function createVideoChatEditor(options: {
 			while (mine(commandHistory.undoStack.at(-1))) commandHistory.undo();
 			editorSession.scheduleAutosave();
 			return commandHistory.undoStack.some(mine) ? 'changed' : 'undone';
+		},
+		async standing(edits) {
+			const mine = madeBy(edits);
+			if (commandHistory.undoStack.some(mine)) return 'applied';
+			return commandHistory.redoStack.some(mine) ? 'undone' : 'gone';
 		},
 		async attach(file) {
 			const [id] = await options.importFiles([file]);

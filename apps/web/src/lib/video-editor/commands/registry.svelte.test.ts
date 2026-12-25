@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveEditorShortcuts } from '@openpost/editor-shared/settings';
 import { EditorCommandRegistry } from './registry';
+import { timelineCommands } from './timeline-commands';
 import { defineEditorCommand, type EditorCommand } from './types';
+import { editorSelection } from '../editor-selection.svelte';
+import { createDefaultTracks } from '../project/defaults';
+import { sequenceStore } from '../sequences/sequence-store.svelte';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 
 const bindings = resolveEditorShortcuts({});
 const cleanups: Array<() => void> = [];
@@ -170,6 +175,47 @@ describe('editor keyboard dispatcher', () => {
 		transitionSelected = true;
 		press(document.body, 'Backspace');
 		expect([removeTransition.calls(), deleteClips.calls()]).toEqual([1, 1]);
+	});
+
+	it.each(['Delete', 'Backspace'])('%s removes the selected zoom, then its clip', (key) => {
+		sequenceStore.load(
+			{
+				tracks: createDefaultTracks(),
+				items: [
+					{
+						id: 'v',
+						trackId: 'track-video-main',
+						type: 'video',
+						from: 0,
+						durationInFrames: 120,
+						sourceStart: 0,
+						sourceEnd: 120,
+						sourceFps: 30,
+						label: 'Screen',
+						demo: {
+							role: 'screen',
+							focus: [
+								{ id: 'z', start: 1, end: 2, target: { x: 0.5, y: 0.5 }, zoom: 2, motion: 'smooth' }
+							]
+						}
+					}
+				]
+			},
+			{ width: 1920, height: 1080, fps: 30 }
+		);
+		cleanups.push(() => {
+			editorSelection.clear();
+			sequenceStore.reset();
+			timelineStore.__resetForTesting();
+		});
+		const commands = registry();
+		cleanups.push(commands.register(timelineCommands));
+		editorSelection.selectItem('v');
+		editorSelection.focusId = 'z';
+		press(document.body, key);
+		expect(timelineStore.itemById.get('v')?.demo).toMatchObject({ focus: [] });
+		press(document.body, key);
+		expect(timelineStore.items).toHaveLength(0);
 	});
 
 	it('leaves the event to the browser when no command is enabled', () => {

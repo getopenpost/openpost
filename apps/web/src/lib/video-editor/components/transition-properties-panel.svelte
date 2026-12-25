@@ -4,7 +4,6 @@
 	import {
 		ColorRow,
 		NumberControl,
-		SegmentedRow,
 		SelectRow,
 		SwitchRow
 	} from '#lib/components/editor-density/index.ts';
@@ -158,10 +157,10 @@
 		return outgoing && incoming ? { outgoing, incoming } : null;
 	}
 
-	function maxDuration(current: TimelineTransition, alignment = current.alignment ?? 0.5): number {
+	function maxDuration(current: TimelineTransition): number {
 		const pair = pairFor(current);
 		if (!pair) return current.durationInFrames;
-		return getMaxTransitionDuration(pair.outgoing, pair.incoming, alignment, timelineStore.fps);
+		return getMaxTransitionDuration(pair.outgoing, pair.incoming);
 	}
 
 	function commit(updates: Parameters<typeof updateTransition>[1]): void {
@@ -170,12 +169,6 @@
 
 	function choosePresentation(nextDefinition: TransitionDefinition): void {
 		if (updateTransitionPresentation(transitionId, nextDefinition.id)) onedit();
-	}
-
-	function setPlacement(alignment: number): void {
-		if (!transition) return;
-		if (maxDuration(transition, alignment) < transition.durationInFrames) return;
-		commit({ alignment });
 	}
 
 	function propertyValue(parameter: TransitionParameterDefinition): TransitionPropertyValue {
@@ -277,7 +270,7 @@
 			<DefinitionNotice reference={transition.presentation!} {onedit} />
 		{/if}
 		<NumberControl
-			label={m.video_editor_transition_duration()}
+			label={m.common_duration()}
 			value={transition.durationInFrames}
 			defaultValue={durationResetValue}
 			min={Math.min(definition.minDuration, available)}
@@ -287,23 +280,15 @@
 			unit={m.video_editor_transition_frames()}
 			oncommit={(value) => commit({ durationInFrames: Math.round(value) })}
 		/>
-		<SegmentedRow
+		<SelectRow
 			label={m.video_editor_transition_placement()}
 			value={String(transition.alignment ?? 0.5)}
 			options={[
 				{ value: '1', label: m.video_editor_transition_placement_outgoing() },
 				{ value: '0.5', label: m.video_editor_transition_placement_center() },
 				{ value: '0', label: m.video_editor_transition_placement_incoming() }
-			].map((option) => {
-				const tooShort =
-					maxDuration(transition, Number(option.value)) < transition.durationInFrames;
-				return {
-					...option,
-					disabled: tooShort,
-					title: tooShort ? m.video_editor_transition_placement_too_short() : undefined
-				};
-			})}
-			onchange={(value) => setPlacement(Number(value))}
+			]}
+			onchange={(value) => commit({ alignment: Number(value) })}
 		/>
 		<SelectRow
 			label={m.video_editor_transition_timing()}

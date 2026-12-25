@@ -1046,12 +1046,7 @@
 		event.preventDefault();
 		event.stopPropagation();
 		selectTransition(transition.id);
-		const maxDuration = getMaxTransitionDuration(
-			outgoing,
-			incoming,
-			transition.alignment ?? 0.5,
-			timelineStore.fps
-		);
+		const maxDuration = getMaxTransitionDuration(outgoing, incoming);
 		transitionResize = {
 			id: transition.id,
 			handle,
@@ -1084,12 +1079,7 @@
 		const direction = event.key === 'ArrowRight' ? 1 : -1;
 		const handleDirection = handle === 'right' ? direction : -direction;
 		const step = event.shiftKey ? 10 : 1;
-		const maxDuration = getMaxTransitionDuration(
-			outgoing,
-			incoming,
-			current.alignment ?? 0.5,
-			timelineStore.fps
-		);
+		const maxDuration = getMaxTransitionDuration(outgoing, incoming);
 		const durationInFrames = Math.min(
 			maxDuration,
 			Math.max(2, current.durationInFrames + handleDirection * step)

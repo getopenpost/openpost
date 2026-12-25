@@ -425,6 +425,14 @@
 			<ContextMenu.Shortcut>{key('TOGGLE_CLIP_ENABLED')}</ContextMenu.Shortcut>
 		</ContextMenu.Item>
 	{/if}
+	{#if (isMediaClip || primaryItem?.type === 'image') && !multiple}
+		<ContextMenu.Item
+			disabled={!itemsAllEditable}
+			onclick={() => run('clip.replaceMedia', { itemId: primaryId })}
+		>
+			{m.video_editor_clip_replace_media()}
+		</ContextMenu.Item>
+	{/if}
 	{#if isMediaClip}
 		<ContextMenu.Item
 			disabled={!mediaItemsEditable}

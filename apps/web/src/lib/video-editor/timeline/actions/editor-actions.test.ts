@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createDefaultTracks } from '#lib/video-editor/project/defaults.ts';
 import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+import { frameToSourceSeconds } from '../../media/render-plan';
 import { commandHistory } from '../commands/command-store.svelte';
 import { itemClipboardStore } from '../stores/item-clipboard-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
@@ -10,6 +11,7 @@ import { copyTimelineItems, pasteTimelineItems } from './item-clipboard';
 import {
 	addCrossfadeAfter,
 	applyTransitionAtClip,
+	clipBeforeNearestCut,
 	setTransitionPresentation
 } from './transition-edits';
 import { transitionsStore } from './transitions-store.svelte';
@@ -92,12 +94,35 @@ describe('transition edits', () => {
 		expect(transitionsStore.list).toHaveLength(1);
 	});
 
-	it('says the footage is too short, not that no clip touches, when neither clip has spare frames', () => {
-		const full = { sourceStart: 0, sourceEnd: 60, sourceDuration: 60 };
+	it('adds a transition between two whole clips by holding their edge pictures', () => {
+		const full = { sourceStart: 0, sourceEnd: 60, sourceDuration: 60, sourceFps: 30 };
 		timelineStore._setItems([clip('a', 0, full), clip('b', 60, full)]);
+		expect(applyTransitionAtClip({ itemId: 'b', presentation: 'fade' }).ok).toBe(true);
+		const [a, b] = timelineStore.items;
+		expect([a!.from, b!.from]).toEqual([0, 60]);
+		// The last picture of a 60 frame file is number 59; the first is number 0.
+		expect(frameToSourceSeconds(a!, 59, 30)).toBeCloseTo(59 / 30);
+		expect(frameToSourceSeconds(a!, 70, 30)).toBeCloseTo(59 / 30);
+		expect(frameToSourceSeconds(b!, 50, 30)).toBe(0);
+	});
+
+	it('finds the cut closest to the playhead', () => {
+		timelineStore._setItems([clip('a', 0), clip('b', 60), clip('c', 120), clip('alone', 300)]);
+		expect(clipBeforeNearestCut(70)).toBe('a');
+		expect(clipBeforeNearestCut(100)).toBe('b');
+		expect(clipBeforeNearestCut(330)).toBe('b');
+		timelineStore._setItems([clip('alone', 0)]);
+		expect(clipBeforeNearestCut(0)).toBeNull();
+	});
+
+	it('says two touching clips are too short, not that no clip touches', () => {
+		timelineStore._setItems([
+			clip('a', 0, { durationInFrames: 2 }),
+			clip('b', 2, { durationInFrames: 2 })
+		]);
 		expect(applyTransitionAtClip({ itemId: 'a', presentation: 'fade' })).toEqual({
 			ok: false,
-			code: 'no-handles'
+			code: 'too-short'
 		});
 	});
 

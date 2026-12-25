@@ -27,6 +27,7 @@ export type ImageEditorCommandAvailability =
 	| 'crop_target'
 	| 'image_selection'
 	| 'text_selection'
+	| 'several_pages'
 	| 'project_idle'
 	| 'guides';
 export type ImageEditorCommandMobileGroup = 'select' | 'draw' | 'retouch';
@@ -243,12 +244,19 @@ const commands = [
 		menuOrder: 27
 	},
 	{
-		id: 'fill_page',
+		id: 'replace_image',
 		category: 'layer',
 		shortcuts: [],
 		availability: 'image_selection',
 		separatorBefore: true,
 		menuOrder: 28
+	},
+	{
+		id: 'fill_page',
+		category: 'layer',
+		shortcuts: [],
+		availability: 'image_selection',
+		menuOrder: 29
 	},
 	{
 		id: 'remove_background',
@@ -283,6 +291,14 @@ const commands = [
 		menuOrder: 60
 	},
 	{ id: 'flatten_page', category: 'layer', shortcuts: [], availability: 'editable', menuOrder: 70 },
+	{
+		id: 'style_pages',
+		category: 'layer',
+		shortcuts: [],
+		availability: 'several_pages',
+		separatorBefore: true,
+		menuOrder: 80
+	},
 	{
 		id: 'select_all',
 		category: 'select',

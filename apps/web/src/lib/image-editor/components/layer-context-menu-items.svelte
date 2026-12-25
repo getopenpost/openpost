@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as ContextMenu from '@openpost/ui/components/context-menu';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { useImageEditorCommands } from '../command-context';
@@ -12,11 +13,12 @@
 	} from '../layer-align';
 
 	/**
-	 * One layer menu for the canvas and the Layers list (Figma and Canva convention).
+	 * One layer menu for the canvas, the Layers list and the "…" beside a selection.
 	 * Items act on the current selection through the shell's command registry, so labels,
 	 * shortcuts and disabled states match the menubar.
 	 */
 	interface Props {
+		kind?: 'context' | 'dropdown';
 		/** Layers under the pointer, for the "Select layer" submenu when they overlap. */
 		stackedLayerIDs?: readonly string[];
 		/** Locked layer directly under the pointer when no unlocked layer was hit. */
@@ -24,8 +26,11 @@
 		onRename?: () => void;
 	}
 
-	let { stackedLayerIDs = [], lockedLayerID = '', onRename }: Props = $props();
+	let { kind = 'context', stackedLayerIDs = [], lockedLayerID = '', onRename }: Props = $props();
 
+	const Menu = $derived<typeof ContextMenu | typeof DropdownMenu>(
+		kind === 'dropdown' ? DropdownMenu : ContextMenu
+	);
 	const editor = useImageEditor();
 	const commands = useImageEditorCommands();
 
@@ -46,7 +51,7 @@
 
 {#snippet commandItem(id: ImageEditorCommandID, variant: 'default' | 'destructive' = 'default')}
 	{#if commands}
-		<ContextMenu.Item
+		<Menu.Item
 			{variant}
 			disabled={!commands.enabled(id)}
 			reason={commands.disabledReason(id) || undefined}
@@ -54,95 +59,97 @@
 		>
 			{commands.label(id)}
 			{#if commands.shortcut(id)}
-				<ContextMenu.Shortcut>{commands.shortcut(id)}</ContextMenu.Shortcut>
+				<Menu.Shortcut>{commands.shortcut(id)}</Menu.Shortcut>
 			{/if}
-		</ContextMenu.Item>
+		</Menu.Item>
 	{/if}
 {/snippet}
 
 {#if lockedLayerID && editor.canEdit}
-	<ContextMenu.Item
+	<Menu.Item
 		onSelect={() => {
 			editor.updateLayer(lockedLayerID, { locked: false });
 			editor.selectLayer(lockedLayerID);
 		}}
 	>
 		{m.image_editor_unlock_layer({ name: layerName(lockedLayerID) })}
-	</ContextMenu.Item>
-	<ContextMenu.Separator />
+	</Menu.Item>
+	<Menu.Separator />
 {/if}
 {#if stackedLayerIDs.length > 1}
-	<ContextMenu.Sub>
-		<ContextMenu.SubTrigger>{m.image_editor_select_layer()}</ContextMenu.SubTrigger>
-		<ContextMenu.SubContent class="max-w-64 min-w-44">
+	<Menu.Sub>
+		<Menu.SubTrigger>{m.image_editor_select_layer()}</Menu.SubTrigger>
+		<Menu.SubContent class="max-w-64 min-w-44">
 			{#each stackedLayerIDs as id (id)}
-				<ContextMenu.Item onSelect={() => editor.selectLayer(id)}>
+				<Menu.Item onSelect={() => editor.selectLayer(id)}>
 					<span class="min-w-0 flex-1 truncate">{layerName(id)}</span>
-				</ContextMenu.Item>
+				</Menu.Item>
 			{/each}
-		</ContextMenu.SubContent>
-	</ContextMenu.Sub>
-	<ContextMenu.Separator />
+		</Menu.SubContent>
+	</Menu.Sub>
+	<Menu.Separator />
 {/if}
 {#each groups as group, index (index)}
-	{#if index > 0}<ContextMenu.Separator />{/if}
+	{#if index > 0}<Menu.Separator />{/if}
 	{#each group as id (id)}
 		{@render commandItem(id)}
 	{/each}
 	{#if index === 1}
 		{#if single && groupDestinations.length > 0}
-			<ContextMenu.Sub>
-				<ContextMenu.SubTrigger disabled={editor.isLayerLocked(single.id)}
-					>{m.image_editor_move_into_group()}</ContextMenu.SubTrigger
+			<Menu.Sub>
+				<Menu.SubTrigger disabled={editor.isLayerLocked(single.id)}
+					>{m.image_editor_move_into_group()}</Menu.SubTrigger
 				>
-				<ContextMenu.SubContent class="max-w-64 min-w-44">
+				<Menu.SubContent class="max-w-64 min-w-44">
 					{#each groupDestinations as destination (destination.id)}
-						<ContextMenu.Item onSelect={() => editor.moveLayerToGroup(single.id, destination.id)}>
+						<Menu.Item onSelect={() => editor.moveLayerToGroup(single.id, destination.id)}>
 							<span class="min-w-0 flex-1 truncate">{destination.name}</span>
-						</ContextMenu.Item>
+						</Menu.Item>
 					{/each}
-				</ContextMenu.SubContent>
-			</ContextMenu.Sub>
+				</Menu.SubContent>
+			</Menu.Sub>
 		{/if}
 		{#if single?.parent_id}
-			<ContextMenu.Item
+			<Menu.Item
 				disabled={editor.isLayerLocked(single.id)}
 				onSelect={() => editor.moveLayerOutOfGroup(single.id)}
 			>
 				{m.image_editor_move_out_of_group()}
-			</ContextMenu.Item>
+			</Menu.Item>
 		{/if}
 	{/if}
 {/each}
-<ContextMenu.Sub>
-	<ContextMenu.SubTrigger disabled={!editor.canEdit || editor.selectedLayers.length === 0}
-		>{m.image_editor_align()}</ContextMenu.SubTrigger
+<Menu.Sub>
+	<Menu.SubTrigger disabled={!editor.canEdit || editor.selectedLayers.length === 0}
+		>{m.image_editor_align()}</Menu.SubTrigger
 	>
-	<ContextMenu.SubContent class="min-w-44">
+	<Menu.SubContent class="min-w-44">
 		{#each IMAGE_EDITOR_ALIGN_ACTIONS as action (action.id)}
-			{#if action.separatorBefore}<ContextMenu.Separator />{/if}
-			<ContextMenu.Item
+			{#if action.separatorBefore}<Menu.Separator />{/if}
+			<Menu.Item
 				disabled={!imageEditorAlignActionEnabled(editor, action)}
 				onSelect={() => runImageEditorAlignAction(editor, action)}
 			>
 				<ProtectedIcon icon={action.icon} />{action.label()}
-			</ContextMenu.Item>
+			</Menu.Item>
 		{/each}
-	</ContextMenu.SubContent>
-</ContextMenu.Sub>
-<ContextMenu.Separator />
+	</Menu.SubContent>
+</Menu.Sub>
+<Menu.Separator />
 {@render commandItem('toggle_visibility')}
 {@render commandItem('toggle_lock')}
 {#if onRename && single}
-	<ContextMenu.Item disabled={!editor.canEdit} onSelect={onRename}>
+	<Menu.Item disabled={!editor.canEdit} onSelect={onRename}>
 		{m.image_editor_rename_layer()}
-	</ContextMenu.Item>
+	</Menu.Item>
 {/if}
 {#if hasImage}
-	<ContextMenu.Separator />
+	<Menu.Separator />
+	{@render commandItem('replace_image')}
+	{@render commandItem('tool_crop')}
 	{@render commandItem('fill_page')}
 	{@render commandItem('remove_background')}
 	{@render commandItem('cut_out_subject')}
 {/if}
-<ContextMenu.Separator />
+<Menu.Separator />
 {@render commandItem('delete', 'destructive')}

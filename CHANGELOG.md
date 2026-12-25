@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.33.0] - 2026-12-25
+
+### Changed
+
+- "Select all" sits next to the account search instead of on a row of its own.
+- On the Hosted service, accepting analytics cookies now also lets us record how you use the pricing, sign-up and checkout pages, so we can see where people get stuck. What you type, your name, email address and pictures are hidden before anything leaves your browser, and the payment form is never recorded. If you accepted earlier, nothing is recorded unless you accept again. Self-hosted servers record nothing.
+- Under a post's preview, only the settings someone chose are listed, one line each. Settings left at their default, IDs and raw data no longer appear, and a thread lists its shared settings once.
+
 ## [9.32.0] - 2026-12-24
 
 ### Changed

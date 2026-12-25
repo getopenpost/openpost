@@ -1590,7 +1590,7 @@
       "owner": "OpenPost application service worker",
       "identifier_kind": "exact",
       "identifier": "openpost-pages-2",
-      "purpose": "Provides a short offline fallback for recently visited application pages.",
+      "purpose": "Opens the start page at once and provides a short offline fallback for recently visited application pages.",
       "scope": "Application origin service worker; at most 32 entries.",
       "duration": "Up to seven days, subject to entry-count eviction, service-worker replacement, browser pressure, or site-data clearing.",
       "necessity": "functional",
@@ -1697,6 +1697,18 @@
       "duration": "Until you sign out, the session ends or site data is cleared. A copy from an earlier version or older than seven days is not used, and the next visit removes it.",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/start-answers.ts"]
+    },
+    {
+      "id": "session-started-over",
+      "technology": "sessionStorage",
+      "owner": "OpenPost app",
+      "identifier_kind": "exact",
+      "identifier": "openpost-started-over",
+      "purpose": "Records when the app last reloaded itself to replace an out-of-date copy, so it does not do so repeatedly.",
+      "scope": "The current browser tab.",
+      "duration": "Until the tab closes.",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/app.html"]
     },
     {
       "id": "session-startup-tries",

@@ -72,6 +72,27 @@
 				}
 			}
 
+			// The service worker opens this address from the copy it kept. After a release, or when a
+			// proxy wants a new sign-in, that copy is out of date and the server's page takes its place,
+			// unless someone is already using this one.
+			if (location.pathname === '/' && navigator.serviceWorker?.controller) {
+				let inUse = false;
+				for (const type of ['pointerdown', 'keydown', 'input'])
+					addEventListener(type, () => (inUse = true), { capture: true, once: true });
+				fetch('/_app/version.json', { cache: 'no-store', redirect: 'manual' })
+					.then(async (answer) => {
+						if (answer.status >= 500) return;
+						const current = answer.ok ? await answer.json().catch(() => null) : null;
+						if (current?.version === '%sveltekit.version%') return;
+						const startedOver = Number(sessionStorage.getItem('openpost-started-over'));
+						if (inUse || performance.now() > 3_000 || Date.now() - startedOver < 10_000) return;
+						sessionStorage.setItem('openpost-started-over', String(Date.now()));
+						await (await caches.open('openpost-pages-2')).delete('/');
+						location.reload();
+					})
+					.catch(() => {});
+			}
+
 			// The client-only app cannot inject ModeWatcher's head script before first paint.
 			let preference;
 			try {

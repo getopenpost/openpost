@@ -137,3 +137,61 @@ test("unvisited app pages have an offline fallback and APIs stay out of caches",
   await expect(page.getByRole("heading", { name: "You're offline" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Try again" })).toBeVisible();
 });
+
+test("the start page opens from its kept copy until a newer version exists", async ({ page }) => {
+  // Notes which pages opened, and uses the page the moment it is there when a test asks for that.
+  await page.addInitScript(() =>
+    new MutationObserver((_, watch) => {
+      if (!document.body) return;
+      watch.disconnect();
+      const opened = document.querySelector('meta[name="older-page"]') ? "older " : "current ";
+      sessionStorage.setItem("opened", (sessionStorage.getItem("opened") ?? "") + opened);
+      if (sessionStorage.getItem("use-page"))
+        document.body.dispatchEvent(new Event("input", { bubbles: true }));
+    }).observe(document, { childList: true, subtree: true }),
+  );
+  // A page that is starting over cannot answer.
+  const opened = () =>
+    page.evaluate(() => sessionStorage.getItem("opened")?.trim()).catch(() => undefined);
+  await page.goto("/");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  // The page of an older release, as the last visit before an update leaves it.
+  const keepOlderPage = (usePage: boolean) =>
+    page.evaluate(async (usePage) => {
+      sessionStorage.clear();
+      if (usePage) sessionStorage.setItem("use-page", "yes");
+      const current = await (await fetch("/", { cache: "no-store" })).text();
+      const { version } = await (await fetch("/_app/version.json")).json();
+      const older = current
+        .replaceAll(version, "older")
+        .replace("<head>", '<head><meta name="older-page">');
+      const pages = await caches.open("openpost-pages-2");
+      await pages.put("/", new Response(older, { headers: { "Content-Type": "text/html" } }));
+    }, usePage);
+
+  await keepOlderPage(false);
+  await page.goto("/", { waitUntil: "commit" });
+  await expect.poll(opened).toBe("older current");
+  await page.waitForLoadState("networkidle");
+  expect(await opened()).toBe("older current");
+
+  // Someone already using the page keeps it, and the next visit opens the new version.
+  await keepOlderPage(true);
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  expect(await opened()).toBe("older");
+  await page.goto("/");
+  await expect.poll(opened).toBe("older current");
+
+  // A proxy that wants a new sign-in answers with its own page, so the kept one gives way, once.
+  await page.evaluate(() => sessionStorage.clear());
+  await page.route("**/_app/version.json", (route) =>
+    route.fulfill({ status: 302, headers: { Location: "/proxy-sign-in" } }),
+  );
+  await page.goto("/", { waitUntil: "commit" });
+  await expect.poll(opened).toBe("current current");
+  await page.waitForLoadState("networkidle");
+  expect(await opened()).toBe("current current");
+});

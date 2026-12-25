@@ -93,6 +93,8 @@ export interface EditorSettingsValue {
 	leftSidebarFullColumn: boolean;
 	rightSidebarFullColumn: boolean;
 	theaterMode: boolean;
+	/** Keep following clips in place when changing clip speed instead of rippling. */
+	speedKeepOtherClipsInPlace: boolean;
 }
 
 export const DEFAULT_EDITOR_SETTINGS: EditorSettingsValue = {
@@ -127,7 +129,8 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettingsValue = {
 	rightSidebarCollapsed: false,
 	leftSidebarFullColumn: true,
 	rightSidebarFullColumn: false,
-	theaterMode: false
+	theaterMode: false,
+	speedKeepOtherClipsInPlace: false
 };
 
 interface SettingsStorage {
@@ -316,7 +319,11 @@ export function normalizeEditorSettings(value: JsonValue): EditorSettingsValue {
 			record.rightSidebarFullColumn,
 			record.expandedSidebar === 'right'
 		),
-		theaterMode: normalizeLayoutFlag(record.theaterMode, DEFAULT_EDITOR_SETTINGS.theaterMode)
+		theaterMode: normalizeLayoutFlag(record.theaterMode, DEFAULT_EDITOR_SETTINGS.theaterMode),
+		speedKeepOtherClipsInPlace: normalizeLayoutFlag(
+			record.speedKeepOtherClipsInPlace,
+			DEFAULT_EDITOR_SETTINGS.speedKeepOtherClipsInPlace
+		)
 	};
 }
 
@@ -433,6 +440,9 @@ export function createEditorSettingsStore(storage: SettingsStorage | null = brow
 		},
 		get theaterMode(): boolean {
 			return state.theaterMode;
+		},
+		get speedKeepOtherClipsInPlace(): boolean {
+			return state.speedKeepOtherClipsInPlace;
 		},
 		set,
 		reset(): void {

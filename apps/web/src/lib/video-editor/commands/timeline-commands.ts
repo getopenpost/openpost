@@ -46,6 +46,7 @@ import {
 	setClipFades,
 	setClipGain,
 	setClipSpeed,
+	setClipSpeedRamp,
 	splitClips,
 	transformItem,
 	trimClip
@@ -1037,17 +1038,99 @@ export const duplicateClipsCommand = defineEditorCommand({
 	}
 });
 
+const namedEasingArg = z.enum([
+	'linear',
+	'hold',
+	'smooth',
+	'ease-in',
+	'ease-out',
+	'snappy',
+	'anticipate',
+	'overshoot',
+	'gentle-spring',
+	'bouncy-spring',
+	'snappy-spring',
+	'wobbly-spring'
+]);
+
+const speedRampPointArg = z.object({
+	sourceSeconds: z.number().finite().nonnegative().optional(),
+	clipSeconds: z.number().finite().nonnegative().optional(),
+	rate: z.number().positive().max(16),
+	easing: namedEasingArg.optional()
+});
+
 export const setClipSpeedCommand = defineEditorCommand({
 	id: 'clip.speed',
 	label: m.video_editor_clip_speed,
 	scope: 'timeline',
+	description:
+		'Change the constant playback rate (0.1 to 16) of one clip (itemId) or many clips (itemIds) in one undo step. By default ripple is true, so later clips, sync-locked tracks, markers, captions and contained overlays follow without gaps or overlap rejections. Set ripple false to keep other clips in place; returns each changed clip with its new start and duration.',
 	args: z.object({
-		itemId: z.string().min(1),
-		rate: z.number().positive().max(16)
+		itemId: z.string().min(1).optional(),
+		itemIds: ids.min(1).optional(),
+		rate: z.number().positive().max(16),
+		ripple: z.boolean().optional()
 	}),
 	run: (_ctx, args) => {
 		const result = setClipSpeed(args);
-		return result.ok ? { ...result, changed: true } : targetFailure(result);
+		if (!result.ok) {
+			if (result.code === 'occupied' && result.minFittingRate !== undefined) {
+				return {
+					...commandFailure(
+						'occupied',
+						m.video_editor_clip_speed_blocked_fit({ rate: result.minFittingRate.toFixed(2) }),
+						{ silent: true }
+					),
+					minFittingRate: result.minFittingRate
+				};
+			}
+			return targetFailure(result);
+		}
+		const notice = syncLockCutNotice(result.syncLockCuts);
+		return {
+			ok: true,
+			changed: true,
+			itemIds: result.changed,
+			clips: result.clips,
+			shifted: result.shifted,
+			syncLockCuts: result.syncLockCuts,
+			...(notice && { notice, tone: 'info' as const, undoable: true })
+		};
+	}
+});
+
+export const setClipSpeedRampCommand = defineEditorCommand({
+	id: 'clip.speedRamp',
+	label: m.video_editor_command_speed_ramp,
+	scope: 'timeline',
+	description:
+		'Set a variable-speed curve on one clip (itemId) or many clips (itemIds) in one undo step, or pass an empty points array to clear the ramp. Each point gives either sourceSeconds (media seconds) or clipSeconds (seconds from clip start) with a rate (0.1 to 16) and optional outgoing easing curve. By default ripple is true, rebuilding transcript captions and moving later clips and markers.',
+	args: z.object({
+		itemId: z.string().min(1).optional(),
+		itemIds: ids.min(1).optional(),
+		points: z.array(speedRampPointArg),
+		easing: namedEasingArg.optional(),
+		ripple: z.boolean().optional()
+	}),
+	run: (_ctx, args) => {
+		const result = setClipSpeedRamp(args);
+		if (!result.ok) {
+			return {
+				...commandFailure(result.code, result.message ?? result.code, { silent: true }),
+				itemId: result.itemId
+			};
+		}
+		const notice = syncLockCutNotice(result.syncLockCuts);
+		return {
+			ok: true,
+			changed: true,
+			itemIds: result.changed,
+			clips: result.clips,
+			shifted: result.shifted,
+			syncLockCuts: result.syncLockCuts,
+			...(notice && { notice, tone: 'info' as const, undoable: true })
+		};
 	}
 });
 
@@ -1141,6 +1224,7 @@ export const timelineCommands = [
 	unlinkClipsCommand,
 	detachAudioCommand,
 	setClipSpeedCommand,
+	setClipSpeedRampCommand,
 	transformItemCommand,
 	setClipGainCommand,
 	setClipFadesCommand,

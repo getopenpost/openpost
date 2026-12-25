@@ -46,9 +46,11 @@
 	} from '../public-telemetry';
 	import { parseImageEditorExportResumeLedger } from '../shell-storage';
 	import {
+		clearImageEditorExportCanvasCache,
 		downloadPdfBlob,
 		downloadRenderedPages,
 		renderImageEditorPages,
+		type ImageEditorExportCanvasCacheEntry,
 		type ImageEditorRenderedPage
 	} from '../static-renderer';
 	import { blobToPdfImagePage, buildPdfFromJpegPages } from '../pdf-export';
@@ -196,8 +198,14 @@
 	});
 	let resumedPageCount = $derived(Object.keys(exportSuccessfulByPage).length);
 
+	const renderedPageCanvasCache = new Map<string, ImageEditorExportCanvasCacheEntry>();
+
+	function clearExportCanvasCache(): void {
+		clearImageEditorExportCanvasCache(renderedPageCanvasCache);
+	}
+
 	function exportPageIDsKey(pageIDs: readonly string[]): string {
-		return `${exportScale}:${pageIDs.join('\u0000')}`;
+		return `${exportScale}:${exportAsPdf ? 'pdf' : ''}:${pageIDs.join('\u0000')}`;
 	}
 
 	function togglePageIncluded(pageID: string): void {
@@ -220,7 +228,8 @@
 		pageIDs: string[],
 		pageIDsKey: string,
 		generation: number,
-		controller: AbortController
+		controller: AbortController,
+		pdfMode: boolean
 	): Promise<void> {
 		try {
 			const pages = await renderImageEditorPages(
@@ -234,7 +243,11 @@
 					});
 				},
 				controller.signal,
-				exportScale
+				exportScale,
+				{
+					formatOverride: pdfMode ? 'jpeg' : undefined,
+					canvasCache: renderedPageCanvasCache
+				}
 			);
 			controller.signal.throwIfAborted();
 			if (generation !== exportPreviewGeneration || pages.length === 0) return;
@@ -272,7 +285,8 @@
 		document: ImageEditorDocument,
 		pageIDs: string[],
 		pageIDsKey: string,
-		generation: number
+		generation: number,
+		pdfMode: boolean
 	): Promise<void> {
 		if (exportPreviewTask) await exportPreviewTask.catch(() => undefined);
 		if (generation !== exportPreviewGeneration) return;
@@ -282,7 +296,14 @@
 		}
 		const controller = new AbortController();
 		exportPreviewAbort = controller;
-		const task = prepareEncodedExportPreview(document, pageIDs, pageIDsKey, generation, controller);
+		const task = prepareEncodedExportPreview(
+			document,
+			pageIDs,
+			pageIDsKey,
+			generation,
+			controller,
+			pdfMode
+		);
 		exportPreviewTask = task;
 		try {
 			await task;
@@ -312,15 +333,19 @@
 		exportPreviewProgress = '';
 		exportPreviewBusy = false;
 		settleExportPreview();
-		if (!open || !document || !allowed || pageIDs.length === 0) return;
+		if (!open || !document || !allowed || pageIDs.length === 0) {
+			if (!open) clearExportCanvasCache();
+			return;
+		}
 
 		exportPreviewBusy = true;
 		exportPreviewSettled = Promise.withResolvers<void>();
 		exportPreviewProgress = m.image_editor_export_preview_encoding();
 		const pageIDsKey = exportPageIDsKey(pageIDs);
+		const pdfMode = exportAsPdf;
 		exportPreviewTimer = setTimeout(() => {
 			exportPreviewTimer = undefined;
-			void queueEncodedExportPreview(document, pageIDs, pageIDsKey, generation);
+			void queueEncodedExportPreview(document, pageIDs, pageIDsKey, generation, pdfMode);
 		}, EXPORT_PREVIEW_DEBOUNCE_MS);
 	}
 
@@ -329,8 +354,9 @@
 		const pageIDs = exportPages.map((page) => page.id);
 		const allowed = exportBudget?.allowed ?? false;
 		const isOpen = open;
-		// The preview key and render scale follow the selected scale.
+		// The preview key and render scale follow the selected scale and PDF container mode.
 		void exportScale;
+		void exportAsPdf;
 		untrack(() => restartEncodedExportPreview(isOpen ? document : null, pageIDs, allowed));
 	});
 
@@ -699,6 +725,7 @@
 		exportPreviewAbort?.abort();
 		settleExportPreview();
 		clearEncodedExportPreview();
+		clearExportCanvasCache();
 	});
 </script>
 

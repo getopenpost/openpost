@@ -129,8 +129,8 @@ function problemsError(problems: ActionProblem[]): EditorAgentOperationError {
 
 function commandEntries(query: string) {
 	const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-	return imageActions.filter(({ id, description }) => {
-		const text = `${id} ${description}`.toLocaleLowerCase();
+	return imageActions.filter(({ id, description, keywords }) => {
+		const text = `${id} ${description} ${(keywords ?? []).join(' ')}`.toLocaleLowerCase();
 		return words.every((word) => text.includes(word));
 	});
 }

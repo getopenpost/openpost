@@ -6,7 +6,7 @@
  * registered by any editor surface appear here without agent-side changes.
  */
 import { z, type ZodType } from 'zod';
-import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+import { editorCommands, type EditorCommandRegistry } from '#lib/video-editor/commands/registry.ts';
 import type {
 	EditorCommand,
 	EditorCommandContext,
@@ -29,6 +29,7 @@ export interface AgentCommandEntry {
 	label: string;
 	scope: string;
 	description: string | null;
+	keywords: string[];
 	/** Must be the only action of its batch (async or switches the sequence). */
 	exclusive: boolean;
 	args_schema: ArgumentSchema;
@@ -48,21 +49,29 @@ function entry(command: AgentCommand): AgentCommandEntry {
 		label: command.label(),
 		scope: command.scope,
 		description: command.description ?? null,
+		keywords: command.keywords ? [...command.keywords] : [],
 		exclusive: commandIsExclusive(command),
 		args_schema: agentArgumentSchema(command.args)
 	};
 }
 
-export function agentCommandEntries(query = ''): AgentCommandEntry[] {
+export function agentCommandEntriesFor(
+	registry: Pick<EditorCommandRegistry, 'agentCommands'>,
+	query = ''
+): AgentCommandEntry[] {
 	const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-	return editorCommands
+	return registry
 		.agentCommands()
 		.map(entry)
 		.filter((candidate) => {
 			const text =
-				`${candidate.id} ${candidate.label} ${candidate.description ?? ''}`.toLocaleLowerCase();
+				`${candidate.id} ${candidate.label} ${candidate.description ?? ''} ${candidate.keywords.join(' ')}`.toLocaleLowerCase();
 			return words.every((word) => text.includes(word));
 		});
+}
+
+export function agentCommandEntries(query = ''): AgentCommandEntry[] {
+	return agentCommandEntriesFor(editorCommands, query);
 }
 
 /** The argument names of an object schema; null for other schemas. */
@@ -86,6 +95,13 @@ function closest(id: string, candidates: readonly string[]): string[] {
 export function agentCommand(id: string): AgentCommand {
 	const command = editorCommands.agentCommand(id);
 	if (command) return command;
+	const registered = editorCommands.get(id);
+	if (registered?.agent === false && registered.agentReplacement) {
+		throw new EditorAgentOperationError(
+			'unknown_command',
+			`Command ${id} is not available to agents; use ${registered.agentReplacement} instead.`
+		);
+	}
 	const known = editorCommands.agentCommands().map((candidate) => candidate.id);
 	const suggestions = closest(id, known);
 	throw new EditorAgentOperationError(

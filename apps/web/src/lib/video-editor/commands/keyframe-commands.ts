@@ -30,12 +30,15 @@ import { shortcutCommandLabels } from './shortcut-labels';
 import { commandFailure, defineEditorCommand } from './types';
 
 const keyRef = z.object({
-	property: z.string().min(1),
-	frame: z.number().int().nonnegative()
+	property: z
+		.string()
+		.min(1)
+		.describe('Animatable property name such as x, y, opacity, scaleX, rotation or volume'),
+	frame: z.number().int().nonnegative().describe('Item-relative frame (0 is clip start)')
 });
 const keysArgs = z.object({
-	itemId: z.string().min(1).optional(),
-	keys: z.array(keyRef).max(2000).optional()
+	itemId: z.string().min(1).optional().describe('Target timeline item id'),
+	keys: z.array(keyRef).max(2000).optional().describe('Keyframes to act on')
 });
 const easingNames = NAMED_EASINGS.map((entry) => entry.id);
 const easingName = z.enum([easingNames[0]!, ...easingNames.slice(1), 'cubic-bezier']);
@@ -81,7 +84,13 @@ const setEasingCommand = defineEditorCommand({
 	id: 'keyframes.setEasing',
 	label: m.video_editor_keyframe_command_set_easing,
 	scope: 'timeline',
-	args: keysArgs.extend({ easing: easingName, bezier: bezier.optional() }),
+	description:
+		'Set the outgoing easing curve (named curve such as smooth, linear, overshoot, gentle-spring, or cubic-bezier with bezier) on specified keyframes of itemId. Returns segments count; later clips do not move.',
+	keywords: ['curve', 'interpolation', 'spring', 'smooth', 'animation', 'ease'],
+	args: keysArgs.extend({
+		easing: easingName,
+		bezier: bezier.optional().describe('Control points when easing is cubic-bezier')
+	}),
 	enabled: (_ctx, args) => needsKeys(args),
 	run: (_ctx, args) => {
 		const resolved = resolveKeys(args);
@@ -104,7 +113,12 @@ const moveCommand = defineEditorCommand({
 	id: 'keyframes.move',
 	label: m.video_editor_keyframe_command_move,
 	scope: 'timeline',
-	args: keysArgs.extend({ delta: z.number().int() }),
+	description:
+		'Shift specified keyframes on itemId by delta item-relative frames (positive later, negative earlier). Returns appliedDelta; later clips do not move.',
+	keywords: ['shift', 'retime', 'slide', 'animation', 'timing'],
+	args: keysArgs.extend({
+		delta: z.number().int().describe('Frame offset; positive moves later, negative earlier')
+	}),
 	enabled: (_ctx, args) => needsKeys(args),
 	run: (_ctx, args) => {
 		const resolved = resolveKeys(args);
@@ -120,10 +134,21 @@ const scaleCommand = defineEditorCommand({
 	id: 'keyframes.scale',
 	label: m.video_editor_keyframe_command_scale,
 	scope: 'timeline',
+	description:
+		'Stretch or compress spacing of 2+ keyframes on itemId around anchorFrame (item-relative frame, default earliest key) by scale (> 0 to 50). Returns appliedScale; later clips do not move.',
+	keywords: ['stretch', 'compress', 'retime', 'speed', 'animation', 'timing'],
 	args: keysArgs.extend({
-		/** Item-relative frame that stays put; defaults to the first selected key. */
-		anchorFrame: z.number().int().nonnegative().optional(),
-		scale: z.number().positive().max(50)
+		anchorFrame: z
+			.number()
+			.int()
+			.nonnegative()
+			.optional()
+			.describe('Item-relative frame that stays fixed; defaults to first key'),
+		scale: z
+			.number()
+			.positive()
+			.max(50)
+			.describe('Spacing multiplier (> 1 stretches, < 1 compresses)')
 	}),
 	enabled: (_ctx, args) => needsKeys(args),
 	run: (_ctx, args) => {
@@ -141,6 +166,9 @@ const removeCommand = defineEditorCommand({
 	id: 'keyframes.remove',
 	label: m.video_editor_keyframe_command_remove,
 	scope: 'timeline',
+	description:
+		'Delete specified keyframes ({property, frame} in item-relative frames) from itemId. Returns removed count; later clips do not move.',
+	keywords: ['delete', 'clear', 'animation', 'unkey'],
 	args: keysArgs,
 	enabled: (_ctx, args) => needsKeys(args),
 	run: (_ctx, args) => {
@@ -156,13 +184,19 @@ const addCommand = defineEditorCommand({
 	id: 'keyframes.add',
 	label: m.video_editor_keyframe_command_add,
 	scope: 'timeline',
+	description:
+		'Set or add an animation keyframe on itemId for property (for example x, y, opacity, scaleX, rotation, cropLeft, volume) at item-relative frame (default playhead) and value (default current). Later clips do not move.',
+	keywords: ['animate', 'animation', 'motion', 'key', 'zoom', 'fade', 'pan'],
 	args: z.object({
 		itemId: z.string().min(1),
-		property: z.string().min(1),
-		/** Item-relative frame; defaults to the playhead. */
-		frame: z.number().int().nonnegative().optional(),
-		/** Defaults to the property's current value at that frame. */
-		value: z.number().optional()
+		property: z.string().min(1).describe('Animatable property name from item_inspect'),
+		frame: z
+			.number()
+			.int()
+			.nonnegative()
+			.optional()
+			.describe('Item-relative frame (0 is clip start); defaults to playhead'),
+		value: z.number().optional().describe('Property value; defaults to current value at that frame')
 	}),
 	run: (_ctx, args) => {
 		const item = timelineStore.itemById.get(args.itemId);

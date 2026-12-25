@@ -228,7 +228,7 @@
 
 	$effect(() => {
 		if (!tagsQuery.data) return;
-		const validIDs = new Set(tagsQuery.data.tags.map((tag) => tag.id));
+		const validIDs = new Set((tagsQuery.data.tags ?? []).map((tag) => tag.id));
 		untrack(() => {
 			const nextSelected = selectedTagIDs.filter((id) => validIDs.has(id));
 			if (nextSelected.length !== selectedTagIDs.length) {

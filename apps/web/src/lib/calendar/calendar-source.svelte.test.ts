@@ -52,7 +52,7 @@ function makePublication(overrides: Partial<Publication> = {}): Publication {
 		renditions: [],
 		segments: [],
 		media: [],
-		repost_override: {},
+		repost_override: { mode: 'inherit' },
 		...overrides
 	};
 }
@@ -61,16 +61,19 @@ function makeCalendarItem(publication: Publication): CalendarItem {
 	return {
 		id: publication.id,
 		key: publication.id,
+		href: `/publications/${publication.id}`,
 		workspaceId: publication.workspace_id,
 		title: publication.title,
 		state: 'scheduled',
 		status: publication.status,
 		occursAt: publication.scheduled_at ?? '',
-		dateKey: '2026-09-10',
+		dayKey: '2026-09-10',
 		minutes: 600,
+		movable: true,
+		accounts: [],
 		platforms: [],
-		draggable: true,
-		publication
+		imageId: '',
+		review: null
 	};
 }
 

@@ -41,6 +41,9 @@ type mcpVideoCommandInfo struct {
 // extend this list with their full JSON Schemas.
 var mcpStaticVideoCommands = []mcpVideoCommandInfo{
 	{ID: "timeline.assemble", Label: "Assemble edit from clips", Description: "Build a whole edit from an ordered list of clips, timers, text, transitions, markers, and music in one batch.", Keywords: "build montage rough cut sequence clips segments music assemble"},
+	{ID: "timeline.place", Label: "Place clips at exact times", Description: "Place 1 to 400 clips at exact timeline times, tracks, and source ranges in one undo step with batch validation.", Keywords: "place clips bulk exact cuts tracks timeline overlap stack insert"},
+	{ID: "timeline.check", Label: "Check video timeline", Description: "Read-only quality check for gaps, short clips, overlapping or unreadable text, safe-area issues, mid-word cuts, overlapping speech, silences, volume jumps, caption drift, past-source clips, missing media, upscaling, and black edges.", Keywords: "check audit lint verify gaps short clips text safe area audio volume captions black frames"},
+	{ID: "export.mapTime", Label: "Map time from older export", Description: "Translate review timestamps or ranges from an older finished export onto the current timeline (or report removed).", Keywords: "export map time older review notes timestamp timecode translate"},
 	{ID: "clip.split", Label: "Split clip", Description: "Cut or split a timeline clip in half at a sequence frame.", Keywords: "cut slice razor blade divide split clip"},
 	{ID: "clip.trim_start", Label: "Trim clip start", Description: "Trim or shorten the beginning of a clip to a sequence frame.", Keywords: "cut trim shorten head in point start clip"},
 	{ID: "clip.trim_end", Label: "Trim clip end", Description: "Trim or shorten the end of a clip to a sequence frame.", Keywords: "cut trim shorten tail out point end clip"},

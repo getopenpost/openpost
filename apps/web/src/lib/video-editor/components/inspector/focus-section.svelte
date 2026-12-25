@@ -8,7 +8,6 @@
 	import { setCurrentFrame } from '../../timeline/actions/items.ts';
 	import { focusInterval, sourceBoundary } from '../../demo/focus-timeline.ts';
 	import { DEFAULT_EDGE_SNAP_RATIO } from '../../demo/auto-zoom.ts';
-	import { getItemSourceSpanSeconds } from '../../timeline/utils/media-item-frames.ts';
 	import type { TimelineItem, FocusZoom } from '../../project/types.ts';
 	let { item, defaultOpen }: { item: TimelineItem; defaultOpen: boolean } = $props();
 	const list = $derived(item.demo?.role === 'screen' ? (item.demo.focus ?? []) : []);
@@ -20,17 +19,8 @@
 			: undefined
 	);
 	const hasCursor = $derived(Boolean(pointerTrack?.samples.length || demoCursor?.points?.length));
-	const span = $derived(getItemSourceSpanSeconds(item, fps));
-	const hasClicks = $derived(
-		Boolean(
-			span &&
-			(pointerTrack?.buttons.some(
-				(b) => b.down && b.button === 0 && b.time >= span.start && b.time <= span.end
-			) ||
-				demoCursor?.points?.some((p) => p.click && p.time >= span.start && p.time <= span.end))
-		)
-	);
 	let feedback = $state('');
+	let busy = $state<'zoom' | 'trim' | null>(null);
 	const active = $derived(list.find((z) => z.id === demoSession.selectedFocusId) ?? list.at(-1));
 	function editing(_node: HTMLElement, id: string) {
 		demoSession.editing = id;
@@ -53,6 +43,26 @@
 			b = sourceBoundary(item, end * fps, fps);
 		edit(z, { start: Math.min(a, b), end: Math.max(a, b) });
 	}
+	async function zoomOnClicks() {
+		busy = 'zoom';
+		feedback = '';
+		try {
+			const result = await editorCommands.invoke('focus.zoomOnClicks', { itemId: item.id });
+			feedback = result.ok ? '' : result.message;
+		} finally {
+			busy = null;
+		}
+	}
+	async function trimDeadTime() {
+		busy = 'trim';
+		feedback = '';
+		try {
+			const result = await editorCommands.invoke('demo.trimDeadTime', { itemId: item.id });
+			feedback = result.ok ? '' : result.message;
+		} finally {
+			busy = null;
+		}
+	}
 </script>
 
 <Section
@@ -63,9 +73,16 @@
 >
 	<div class="grid min-w-0 gap-1 px-2.5 pb-2" use:editing={item.id}>
 		<div class="flex flex-wrap gap-1">
+			<Button size="sm" variant="outline" disabled={busy !== null} onclick={zoomOnClicks}
+				>{m.demo_zoom_on_clicks()}</Button
+			>
+			<Button size="sm" variant="ghost" disabled={busy !== null} onclick={trimDeadTime}
+				>{m.demo_trim_dead_time()}</Button
+			>
 			<Button
 				size="sm"
-				variant="outline"
+				variant="ghost"
+				disabled={busy !== null}
 				onclick={() => {
 					demoSession.selectedFocusId = null;
 					demoSession.target = { itemId: item.id, kind: 'focus' };
@@ -76,22 +93,6 @@
 						setCurrentFrame(item.from);
 				}}>{m.demo_add()}</Button
 			>
-			<Button
-				size="sm"
-				variant="ghost"
-				onclick={() => editorCommands.invoke('focus.analyze', { itemId: item.id })}
-				>{m.demo_find()}</Button
-			>
-			{#if hasClicks}
-				<Button
-					size="sm"
-					variant="ghost"
-					onclick={async () => {
-						const result = await editorCommands.invoke('focus.autoFromCursor', { itemId: item.id });
-						feedback = result.ok ? '' : result.message;
-					}}>{m.demo_auto_clicks()}</Button
-				>
-			{/if}
 		</div>
 		{#if feedback}<p class="text-xs text-muted-foreground" role="alert">{feedback}</p>{/if}
 		{#if demoSession.target?.itemId === item.id}<p class="text-xs text-muted-foreground">

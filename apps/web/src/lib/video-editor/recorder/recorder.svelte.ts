@@ -39,6 +39,12 @@ import {
 import { microphoneConstraints, startMicLevelMeter } from './mic-recorder';
 import { createRecordingStreams, type RecorderKind } from './recording-streams';
 export type { RecorderKind };
+import type { PointerTrack } from '../project/types';
+import {
+	startPointerCapture,
+	type PointerCaptureSession,
+	type PointerEventEmitter
+} from './pointer-capture';
 import {
 	deriveSystemAudioStatus,
 	detectRecordingCapabilities,
@@ -90,6 +96,10 @@ export interface RecorderStartOptions {
 	autoGainControl?: boolean;
 	/** Live streams from a preview. The recorder takes them over and stops them when it ends. */
 	streams?: RecorderPreviewStreams;
+	/** Optional external pointer/click event producer (browser extension or test bridge). */
+	pointerSource?: (emit: PointerEventEmitter) => (() => void) | void;
+	/** Capture DOM pointer events when recording a browser tab (defaults to auto-detect). */
+	captureTabPointer?: boolean;
 }
 
 export type RecorderPreviewStreams = Partial<Record<RecorderKind, MediaStream | null>>;
@@ -125,6 +135,8 @@ export interface CaptureArtifact {
 	scratchId: string;
 	recoverySessionId?: string;
 	capture?: ScreenCaptureTruth;
+	/** Captured pointer movement and click telemetry when observable (tab or extension). */
+	pointerTrack?: PointerTrack;
 }
 
 const COUNTDOWN_TICK_MS = 1000;
@@ -359,6 +371,7 @@ export class ScreenCaptureRecorder {
 	private recoveryManifestQueue: Promise<void> = Promise.resolve();
 	private releaseRecoveryLock: (() => void) | null = null;
 	private stopMicMeter: (() => void) | null = null;
+	private pointerCapture: PointerCaptureSession | null = null;
 	private activeCaptureTruth: ScreenCaptureTruth | null = null;
 	capabilities = $state<RecordingCapabilities>(detectRecordingCapabilities());
 	captureTruth = $state<ScreenCaptureTruth | null>(null);
@@ -779,6 +792,16 @@ export class ScreenCaptureRecorder {
 			.filter((v): v is number => isNumberValue(v) && Number.isFinite(v));
 		this.startMonotonic =
 			startTimesForMonotonic.length > 0 ? Math.min(...startTimesForMonotonic) : performance.now();
+		if (selection.screen) {
+			const screenEntry = this.internal.find((entry) => entry.kind === 'screen');
+			this.pointerCapture?.stop();
+			this.pointerCapture = startPointerCapture({
+				screenStream,
+				getStartTimeMs: () => screenEntry?.startTimeMs ?? this.startMonotonic,
+				captureTabEvents: options.captureTabPointer,
+				pointerSource: options.pointerSource
+			});
+		}
 		try {
 			await this.writeActiveRecoveryManifest('recording');
 		} catch (error) {
@@ -985,6 +1008,8 @@ export class ScreenCaptureRecorder {
 			this.startMonotonic !== null
 				? Math.max(0, Math.round(performance.now() - this.startMonotonic))
 				: this.elapsedMs;
+		const capturedPointerTrack = this.pointerCapture?.stop();
+		this.pointerCapture = null;
 		this.status = 'stopping';
 		this.stopElapsedTimer();
 		this.stopCountdownTimer();
@@ -1095,7 +1120,10 @@ export class ScreenCaptureRecorder {
 					sizeBytes,
 					scratchId: entry.sink.id,
 					recoverySessionId,
-					capture: capture ?? undefined
+					capture: capture ?? undefined,
+					...(entry.kind === 'screen' && capturedPointerTrack
+						? { pointerTrack: capturedPointerTrack }
+						: undefined)
 				});
 			}
 
@@ -1160,6 +1188,8 @@ export class ScreenCaptureRecorder {
 		this.stopCountdownTimer();
 		if (reject) reject(new Error('Cancelled'));
 		this.countdownRemaining = null;
+		this.pointerCapture?.stop();
+		this.pointerCapture = null;
 		this.activeCaptureTruth = null;
 		this.captureTruth = null;
 		const toDiscard = [...this.internal];

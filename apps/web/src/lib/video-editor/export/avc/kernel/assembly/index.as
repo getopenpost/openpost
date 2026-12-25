@@ -41,12 +41,7 @@ export { predictInter } from './inter';
 export { copyMacroblocks, endFilter, fillFrame, redraw, startFilter } from './overlay';
 export { expectChanges, requireSamples, startPlan } from './regions';
 export { encodeToneSlice, prepareToneOutput, toneMapLuma } from './tone';
-export {
-	applyColorLut,
-	applyRgbMatrix,
-	encodeColorSlice,
-	scaleAndBlendPlanes
-} from './color';
+export { encodeColorSlice, scaleAndBlendPlanes } from './color';
 
 /** Call once. Returns the address of a list of addresses. */
 export function start(): usize {

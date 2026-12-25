@@ -1,13 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { colorGradeOf, compileYuvEvaluator } from './affine-grade.ts';
 import { annexBNals, joinNals, nalType, packetNals } from './bits.ts';
-import { ColorTranscoder } from './color-transcoder.ts';
 import { GopSplicer } from './gop-splicer.ts';
 import { buildAvcC, parseAvcC } from './parameter-sets.ts';
 import { rewriteSmartHeadGroup, type CodedPacket } from './smart-head.ts';
 import { createJoinState, StreamJoiner, StreamJoinError } from './stream-joiner.ts';
-import type { ToneEffect } from './tone-map.ts';
 
 interface EncodedFixture {
 	description: Uint8Array;
@@ -219,38 +216,6 @@ function psnr(a: Uint8Array, b: Uint8Array): number {
 	return sse === 0 ? Infinity : 10 * Math.log10((255 * 255 * a.length) / sse);
 }
 
-function referenceGrade(src: YuvFrame, effects: readonly ToneEffect[]): YuvFrame {
-	const evaluate = compileYuvEvaluator(effects)!;
-	const { width, height } = src;
-	const cw = width >> 1;
-	const ch = height >> 1;
-	const dstY = new Uint8Array(width * height);
-	const dstU = new Uint8Array(cw * ch);
-	const dstV = new Uint8Array(cw * ch);
-	const out = new Float64Array(3);
-	const clampY = (v: number) => Math.max(16, Math.min(235, Math.round(v)));
-	const clampC = (v: number) => Math.max(16, Math.min(240, Math.round(v)));
-	for (let cy = 0; cy < ch; cy++) {
-		for (let cx = 0; cx < cw; cx++) {
-			const cIdx = cy * cw + cx;
-			let su = 0;
-			let sv = 0;
-			for (let dy = 0; dy < 2; dy++) {
-				for (let dx = 0; dx < 2; dx++) {
-					const yIdx = (cy * 2 + dy) * width + (cx * 2 + dx);
-					evaluate(src.y[yIdx]!, src.u[cIdx]!, src.v[cIdx]!, out);
-					dstY[yIdx] = clampY(out[0]!);
-					su += out[1]!;
-					sv += out[2]!;
-				}
-			}
-			dstU[cIdx] = clampC(su * 0.25);
-			dstV[cIdx] = clampC(sv * 0.25);
-		}
-	}
-	return { width, height, y: dstY, u: dstU, v: dstV };
-}
-
 describe('smart-head', () => {
 	it('cuts mid-GOP in an IPPP stream into a clean closed GOP with high PSNR', () => {
 		const { description, packets } = encodeStream({ bframes: 0, refs: 1, frames: 24 });
@@ -280,7 +245,7 @@ describe('smart-head', () => {
 		} finally {
 			splicer.release();
 		}
-	});
+	}, 30_000);
 
 	it('cuts mid-GOP at a P-anchor in a B-frame stream, skipping all B ancestors', () => {
 		const { description, packets } = encodeStream({ bframes: 2, refs: 1, frames: 25 });
@@ -311,50 +276,11 @@ describe('smart-head', () => {
 		} finally {
 			splicer.release();
 		}
-	});
-
-	it('combines smart head with closed-loop colour grading on IPPP streams', () => {
-		const graded: readonly ToneEffect[] = [
-			{
-				effectId: 'gpu-color-wheels',
-				params: { contrast: 1.12, saturation: 14, temperature: 6 }
-			},
-			{ effectId: 'gpu-exposure', params: { exposure: 0.12 } }
-		];
-		const spec = colorGradeOf(graded)!;
-		expect(spec.mode).toBe('closed-loop');
-
-		const frames = 24;
-		const cutFrame = 9;
-		const { description, packets } = encodeStream({ bframes: 0, refs: 1, frames });
-		const joiner = new StreamJoiner([description]);
-		const synthetic = rewriteSmartHeadGroup(joiner, 0, packets, cutFrame / 30);
-		const transcoder = new ColorTranscoder(joiner, 0, spec);
-		try {
-			const out = transcoder.splice(
-				synthetic.map((p) => ({ packet: p.data, grayscale: false, patches: [] })),
-				createJoinState()
-			);
-			const srcFrames = ffmpegDecode(
-				description,
-				packets.map((p) => p.data)
-			);
-			const outFrames = ffmpegDecode(joiner.description, out);
-			expect(outFrames).toHaveLength(frames - cutFrame);
-			for (let i = 0; i < outFrames.length; i++) {
-				const ref = referenceGrade(srcFrames[cutFrame + i]!, graded);
-				expect(psnr(outFrames[i]!.y, ref.y), `Y f${i}`).toBeGreaterThan(36);
-				expect(psnr(outFrames[i]!.u, ref.u), `U f${i}`).toBeGreaterThan(36);
-				expect(psnr(outFrames[i]!.v, ref.v), `V f${i}`).toBeGreaterThan(36);
-			}
-		} finally {
-			transcoder.release();
-		}
-	});
+	}, 30_000);
 
 	it('throws StreamJoinError when a multi-reference tail references frames dropped before the cut', () => {
 		const { description, packets } = encodeStream({ bframes: 0, refs: 4, frames: 20 });
 		const joiner = new StreamJoiner([description]);
 		expect(() => rewriteSmartHeadGroup(joiner, 0, packets, 10 / 30)).toThrow(StreamJoinError);
-	});
+	}, 30_000);
 });

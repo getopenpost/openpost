@@ -160,6 +160,11 @@
 		});
 	});
 
+	export function showNewSets() {
+		const cached = queryClient.getQueryData<SocialSet[]>(openPostQueryKeys.socialSets(workspaceId));
+		if (cached && loadedWorkspaceId === workspaceId) sets = cached;
+	}
+
 	async function loadSets(force = false) {
 		const requestedWorkspace = workspaceId;
 		if (!requestedWorkspace) return;
@@ -221,8 +226,7 @@
 
 	function openManager() {
 		// The composer can save a set's default format, so edit the latest cached sets.
-		const cached = queryClient.getQueryData<SocialSet[]>(openPostQueryKeys.socialSets(workspaceId));
-		if (cached) sets = cached;
+		showNewSets();
 		pickerOpen = false;
 		manageOpen = true;
 	}

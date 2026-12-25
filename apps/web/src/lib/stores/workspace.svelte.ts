@@ -193,6 +193,12 @@ export class WorkspaceContext {
 		});
 	}
 
+	/** Takes over a newer session answer that is already in the cache. */
+	async followBootstrap() {
+		await this.initializePromise?.catch(() => undefined);
+		await this.initialize();
+	}
+
 	preferredWorkspaceID(): string | undefined {
 		return this.storedWorkspace()?.id;
 	}

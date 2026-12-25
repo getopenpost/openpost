@@ -8,11 +8,23 @@ This document records the delivered contract and the boundary for future work. T
 
 The user opens a project, connects an external agent or uses Assistant, and asks for an edit. The agent inspects the actual document and relevant media, applies a short edit, checks the composed result and continues. Completed edits appear immediately in the open editor. Inspection does not change selection, the playhead or the viewport. `editor_reveal` changes the view explicitly.
 
-Assistant has a compact style selector, with Match project as the default, Auto, five starting styles and saved styles. A style applies to future requests. Choosing one never restyles the project. Preferences opens beside the conversation and supports editing, disabling, deleting and undoing saved rules. Learning can be switched off. Resetting project or personal choice history does not delete explicit rules, favorites or styles.
+Assistant is one component for both editors (`lib/editor-agent/chat/`): a header button and a panel that never blocks the editor. Its preferences hold a style selector, with Match project as the default, Auto, five starting styles and saved styles. A style applies to future requests. Choosing one never restyles the project. Preferences also supports editing, disabling, deleting and undoing saved rules. Learning can be switched off. Resetting project or personal choice history does not delete explicit rules, favorites or styles.
 
 The built-in assistant requires a signed-in user with edit access. Hosted also requires the organization's existing active paid-plan entitlement. External MCP does not buy inference from OpenPost and is available through ordinary workspace authorization. Self-hosted Assistant uses the instance's configured AI provider and model, without Hosted billing. `OPENPOST_AI_API_KEY` and `OPENPOST_EDITOR_AGENT_MODEL` configure inference through the existing AI adapter.
 
 The default model is `google/gemini-3.8-flash`. Its [OpenRouter contract](https://openrouter.ai/google/gemini-3.8-flash) supports images, audio and structured output, verified on 3 October 2026. A custom model must support the evidence it receives. Text or image support alone cannot establish that it listened to an audio preview.
+
+## Built-in assistant
+
+One request to `POST /editor-agent/assistant` is one model answer over the conversation the browser sends. The server keeps no conversation. It checks access and plan, records usage, streams the words, and returns the operations the model called. The open tab runs them through the same handler that serves MCP requests, without the relay, and sends their results with the next request. Reads run together, edits one after the other. Command search, reference, preferences and styles run on the server. Stop ends the current answer and keeps finished steps.
+
+The model gets three things beyond its tools. The parts of `editorAssistantParts` switch each of them off in a test:
+
+- **Instructions**: `internal/api/handlers/editorassistant/<editor>.v<n>.md`, one file per editor. Add a new version instead of rewriting a shipped one, so results stay comparable.
+- **Commands**: the ones a request most often needs, written as short signatures by `listed-commands.ts` from the editor's own registry. The rest are found by search. Instructions and commands are the same in every request, so providers can cache them.
+- **Facts**: what is open, selected and in the project, read when the person sends the request.
+
+Undo of one request works while its history entries are the latest ones. A request that removes more than half of the footage, or deletes pages with content, is undone at once, shown to the person, and runs again only after they agree. Conversations stay in the browser tab, scoped to the person, Workspace and project.
 
 ## Document and history contract
 

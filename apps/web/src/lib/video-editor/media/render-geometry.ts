@@ -29,6 +29,7 @@ export function scaleItemForCanvas(
 	scaleX: number,
 	scaleY: number
 ): TimelineItem {
+	if (scaleX === 1 && scaleY === 1) return item;
 	const radiusScale = Math.min(scaleX, scaleY);
 	const transform = item.transform;
 	const fontSize = item.fontSize ?? (item.type === 'text' ? TEXT_DEFAULTS.fontSize : undefined);

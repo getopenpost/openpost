@@ -46,8 +46,10 @@ const MAX_SPLICING_WORKERS = 12;
 /** Each keeps the decoded and parsed pictures of a group: 250 MB with its code, 2 GB together. */
 const MAX_SPLICING_WORKERS_LESS_MEMORY = 8;
 const SPLICE_SEGMENT_SECONDS = 4;
-/** Finished segments beyond the one each worker has open. Bounds what waits in memory. */
-const EXTRA_LOOKAHEAD = 4;
+/** Cap splice segment frame count so 60 fps exports stay balanced across workers. */
+const MAX_SPLICE_SEGMENT_FRAMES = 120;
+/** Extra lookahead ceiling for wide worker pools; MAX_FINISHED_BYTES still bounds memory. */
+const MAX_EXTRA_LOOKAHEAD = 24;
 /** Hard byte ceiling on compressed packets waiting in memory for earlier segments. */
 const MAX_FINISHED_BYTES = 192 * 1024 * 1024;
 /** A shorter rest joins the segment before it. */
@@ -229,9 +231,10 @@ function cutSplice(
 		groups: SpliceGroup[];
 	}> = [];
 	let frame = firstFrame;
+	const maxFrames = Math.min(SPLICE_SEGMENT_SECONDS * fps, MAX_SPLICE_SEGMENT_FRAMES);
 	for (const group of splice.groups) {
 		let current = cuts.at(-1);
-		if (!current || current.frameCount >= SPLICE_SEGMENT_SECONDS * fps) {
+		if (!current || current.frameCount >= maxFrames) {
 			current = { firstFrame: frame, frameCount: 0, groups: [] };
 			cuts.push(current);
 		}
@@ -368,8 +371,12 @@ export async function* encodeSegmentsInWorkers(
 	const finished = new Map<number, EncodedVideoSegment>();
 	const workers = new Map<SegmentWorker, { segment: VideoSegment | null; frames: number }>();
 	const ready = new Set<SegmentWorker>();
-	// Finished segments wait in memory for the ones before them.
-	const lookahead = workerCount + Math.min(workerCount, EXTRA_LOOKAHEAD);
+	// Finished segments wait in memory for the ones before them. Larger pools get proportionally
+	// more lookahead cushion so one slow head-of-line segment does not stall all other workers,
+	// while MAX_FINISHED_BYTES keeps compressed packet memory strictly bounded.
+	const extraLookahead =
+		workerCount <= 2 ? workerCount : Math.min(workerCount * 2, MAX_EXTRA_LOOKAHEAD);
+	const lookahead = workerCount + extraLookahead;
 	let written = 0;
 	let finishedBytes = 0;
 	let framesDone = 0;

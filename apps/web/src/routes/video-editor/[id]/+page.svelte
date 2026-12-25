@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onMount, untrack } from 'svelte';
+	import { get } from 'svelte/store';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 	import { page } from '$app/state';
@@ -63,7 +64,11 @@
 	import { EditorShell, setEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 	import { provideEditorBrandKit } from '#lib/video-editor/shell/editor-brand-kit.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { renderQueueStore } from '#lib/video-editor/export/render-queue-store.ts';
+	import { renderAheadController } from '#lib/video-editor/export/render-ahead/controller.svelte.ts';
 	import { editorWorkspace } from '#lib/video-editor/workspaces/editor-workspace.svelte.ts';
 	import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
 	import { colorPreviewStore } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
@@ -431,9 +436,54 @@
 		if (target) editorSelection.selectItem(target.id);
 	});
 
+	// Saving replaces the project object, and must not start the prepared work over.
+	const displayedProjectId = $derived(displayedProject?.id);
+	$effect(() => {
+		if (!displayedProjectId) return;
+		const workspaceId = cloudStorage ? workspaceCtx.currentWorkspace?.id : undefined;
+		return untrack(() =>
+			renderAheadController.attach({
+				project: () => shell.buildRenderProject(),
+				media: () => mediaPool.mediaList,
+				workspaceId: () => workspaceId,
+				isBusy: () =>
+					editorSession.loading ||
+					editorSession.isPlaying ||
+					shell.agent.relay === 'working' ||
+					mediaTasks.count > 0 ||
+					transcriptionService.jobs.length > 0 ||
+					Boolean(get(renderQueueStore).activeJobId)
+			})
+		);
+	});
+
+	// Preempt background render-ahead immediately when an agent command, media task, or export starts.
+	$effect(() => {
+		const busy =
+			shell.agent.relay === 'working' ||
+			mediaTasks.count > 0 ||
+			transcriptionService.jobs.length > 0 ||
+			Boolean($renderQueueStore.activeJobId);
+		if (busy) renderAheadController.preemptIdle();
+		else renderAheadController.noteActivity();
+	});
+
+	// Reset the 2 s quiet window when timeline content, media, or project definitions change.
+	$effect(() => {
+		void timelineStore.items;
+		void timelineStore.tracks;
+		void transitionsStore.list;
+		void sequenceStore.compositions;
+		void mediaPool.mediaList;
+		void displayedProject?.definitions;
+		void displayedProject?.fontAssets;
+		renderAheadController.noteContentChange();
+	});
+
 	$effect(() => () => {
 		tasks.dispose();
 		shell.agent.dispose();
+		renderAheadController.detach();
 	});
 </script>
 
@@ -441,7 +491,15 @@
 	<title>{editorSession.project?.name ?? appBranding.title(m.video_editor_title())}</title>
 </svelte:head>
 
-<svelte:window onresize={() => layout.measureViewport()} />
+<svelte:window
+	onresize={() => layout.measureViewport()}
+	onpointerdown={() => renderAheadController.noteActivity()}
+	onpointermove={(e) => {
+		if (e.buttons !== 0) renderAheadController.noteActivity();
+	}}
+	onkeydown={() => renderAheadController.noteActivity()}
+	onwheel={() => renderAheadController.noteActivity()}
+/>
 
 <!-- Panels follow the document direction; time-based surfaces (timeline,
 	ruler, transport, preview) stay left to right, as in every NLE. -->

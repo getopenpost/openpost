@@ -650,6 +650,9 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 			body: { workspace_id: this.workspaceId }
 		});
 		if (error) throw new Error('Could not move Cloud Video Project to Trash');
+		void import('../export/render-ahead/piece-store')
+			.then(({ clearRenderAheadProject }) => clearRenderAheadProject(this.workspaceId, id))
+			.catch(() => undefined);
 		await this.invalidateProjectState(id);
 	}
 

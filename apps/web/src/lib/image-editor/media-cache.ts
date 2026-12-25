@@ -41,6 +41,11 @@ export class ImageEditorMediaCache {
 		private readonly maxEntries = DEFAULT_MAX_ENTRIES
 	) {}
 
+	/** An image that is already decoded. */
+	peek(url: string): HTMLImageElement | undefined {
+		return this.entries.get(url)?.image;
+	}
+
 	async load(url: string, signal?: AbortSignal): Promise<HTMLImageElement> {
 		signal?.throwIfAborted();
 		const cached = this.entries.get(url);

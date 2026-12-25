@@ -1,4 +1,5 @@
 /** Copies one stretch of a clip into the export, with what is on top put into its pictures. */
+import { throwIfAborted } from '@openpost/editor-shared/abort';
 import { EncodedPacketSink, type EncodedPacket, type InputVideoTrack } from 'mediabunny';
 import { nalType, packetNals } from '../export/avc/bits';
 import { GopSplicer, type SplicePicture } from '../export/avc/gop-splicer';
@@ -66,11 +67,13 @@ export class SegmentSplicer {
 	async splice(
 		segment: VideoSegment,
 		stretch: SpliceStretch,
-		onFrame: () => void
+		onFrame: () => void,
+		signal?: AbortSignal
 	): Promise<EncodedVideoSegment> {
 		const { joiner, fps } = this;
 		const state = createJoinState(segment.index);
 		if (stretch.fade) {
+			throwIfAborted(signal, 'Render cancelled');
 			const packets = await spliceFadeTransition(
 				joiner,
 				(mediaId) => this.reader.videoTrack(mediaId),
@@ -91,12 +94,14 @@ export class SegmentSplicer {
 		const packets: EncodedVideoSegment['packets'] = [];
 		let frame = segment.firstFrame;
 		for await (const { group, coded } of this.readGroups(stretch)) {
+			throwIfAborted(signal, 'Render cancelled');
 			let spliced: Uint8Array[];
 			let pictures: SplicePicture[] = [];
 			let outputFrames: number[];
 			let allKey = false;
 			if (group.smartBoundary) {
-				const patchesByFrame = await this.collectPatches(group, stretch, frame);
+				const patchesByFrame = await this.collectPatches(group, stretch, frame, signal);
+				throwIfAborted(signal, 'Render cancelled');
 				spliced = encodeSmartBoundaryFrames(
 					joiner,
 					stretch.input,
@@ -113,7 +118,8 @@ export class SegmentSplicer {
 				}));
 				allKey = true;
 			} else if (group.smartHead) {
-				const patchesByFrame = await this.collectPatches(group, stretch, frame);
+				const patchesByFrame = await this.collectPatches(group, stretch, frame, signal);
+				throwIfAborted(signal, 'Render cancelled');
 				const head = decodeSmartHead(joiner, stretch.input, coded, group.start);
 				try {
 					const idr = encodeSourceIdr(
@@ -135,7 +141,8 @@ export class SegmentSplicer {
 					releasePlanes(head.planes);
 				}
 			} else {
-				const arranged = await this.pictures(group, coded, stretch, frame);
+				const arranged = await this.pictures(group, coded, stretch, frame, signal);
+				throwIfAborted(signal, 'Render cancelled');
 				pictures = arranged.pictures;
 				outputFrames = arranged.outputFrames;
 				spliced = splicer.splice(pictures, state);
@@ -250,12 +257,14 @@ export class SegmentSplicer {
 	private async collectPatches(
 		group: SpliceGroup,
 		stretch: SpliceStretch,
-		firstFrame: number
+		firstFrame: number,
+		signal?: AbortSignal
 	): Promise<PicturePatch[][]> {
 		const patchesByFrame: PicturePatch[][] = [];
 		const seen = new Set<PicturePatch>();
 		let bytes = 0;
 		for (let offset = 0; offset < group.advances.length; offset++) {
+			throwIfAborted(signal, 'Render cancelled');
 			const frame = this.startFrame + firstFrame + offset;
 			const patches = await this.reader.coverPatches(frame, stretch.itemId);
 			if (!patches) throw new StreamJoinError('Something on top has to be drawn.');
@@ -274,9 +283,10 @@ export class SegmentSplicer {
 		group: SpliceGroup,
 		coded: readonly CodedPacket[],
 		stretch: SpliceStretch,
-		firstFrame: number
+		firstFrame: number,
+		signal?: AbortSignal
 	): Promise<ArrangedGroupPictures> {
-		const patchesByFrame = await this.collectPatches(group, stretch, firstFrame);
+		const patchesByFrame = await this.collectPatches(group, stretch, firstFrame, signal);
 		return arrangeGroupPictures(group.advances, coded, patchesByFrame);
 	}
 }

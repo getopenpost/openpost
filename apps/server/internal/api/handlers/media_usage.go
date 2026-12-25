@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 )
 
 type mediaUsageSummary struct {
@@ -58,7 +59,9 @@ func (h *MediaHandler) mediaTagsByMedia(ctx context.Context, mediaIDs []string) 
 	return tags, nil
 }
 
-// A post counts once per media item even when several segments or destinations use it.
+// A post counts once per media item even when several segments, destinations or
+// settings use it. ?0 is the media ID list for IN (?0); ?1 is the same IDs as a
+// text[] for openpost_settings_media_refs GIN index lookups.
 const mediaPublicationReferences = `
 	SELECT media_id, publication_id FROM publication_assets WHERE media_id IN (?0)
 	UNION
@@ -74,7 +77,46 @@ const mediaPublicationReferences = `
 	FROM rendition_segment_media m
 	JOIN rendition_segments s ON s.id = m.rendition_segment_id
 	JOIN renditions r ON r.id = s.rendition_id
-	WHERE m.media_id IN (?0)`
+	WHERE m.media_id IN (?0)
+	UNION
+	SELECT ref.media_id, r.publication_id
+	FROM renditions r
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(r.settings_json)) AS ref(media_id)
+	WHERE r.settings_json <> '{}'::jsonb
+	  AND public.openpost_settings_media_refs(r.settings_json) && ?1
+	  AND ref.media_id = ANY(?1)
+	UNION
+	SELECT ref.media_id, s.publication_id
+	FROM publication_segments s
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(s.settings_json)) AS ref(media_id)
+	WHERE s.settings_json <> '{}'::jsonb
+	  AND public.openpost_settings_media_refs(s.settings_json) && ?1
+	  AND ref.media_id = ANY(?1)
+	UNION
+	SELECT ref.media_id, r.publication_id
+	FROM rendition_segments s
+	JOIN renditions r ON r.id = s.rendition_id
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(s.settings_json)) AS ref(media_id)
+	WHERE s.settings_json <> '{}'::jsonb
+	  AND public.openpost_settings_media_refs(s.settings_json) && ?1
+	  AND ref.media_id = ANY(?1)
+	UNION
+	SELECT ref.media_id, s.publication_id
+	FROM publication_segment_media m
+	JOIN publication_segments s ON s.id = m.segment_id
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(m.settings_json)) AS ref(media_id)
+	WHERE m.settings_json <> '{}'::jsonb
+	  AND public.openpost_settings_media_refs(m.settings_json) && ?1
+	  AND ref.media_id = ANY(?1)
+	UNION
+	SELECT ref.media_id, r.publication_id
+	FROM rendition_segment_media m
+	JOIN rendition_segments s ON s.id = m.rendition_segment_id
+	JOIN renditions r ON r.id = s.rendition_id
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(m.settings_json)) AS ref(media_id)
+	WHERE m.settings_json <> '{}'::jsonb
+	  AND public.openpost_settings_media_refs(m.settings_json) && ?1
+	  AND ref.media_id = ANY(?1)`
 
 func mediaUsageSummariesWithDB(ctx context.Context, db bun.IDB, workspaceID string, mediaIDs []string) (map[string]mediaUsageSummary, error) {
 	summaries := make(map[string]mediaUsageSummary, len(mediaIDs))
@@ -89,8 +131,8 @@ func mediaUsageSummariesWithDB(ctx context.Context, db bun.IDB, workspaceID stri
 		SELECT reference.media_id, `+medialifecycle.PublicationProtectedSQL+` AS protected, COUNT(*) AS usage_count
 		FROM (`+mediaPublicationReferences+`) AS reference
 		JOIN publications p ON p.id = reference.publication_id
-		WHERE p.workspace_id = ?1
-		GROUP BY reference.media_id, `+medialifecycle.PublicationProtectedSQL, bun.List(mediaIDs), workspaceID,
+		WHERE p.workspace_id = ?2
+		GROUP BY reference.media_id, `+medialifecycle.PublicationProtectedSQL, bun.List(mediaIDs), pgdialect.Array(mediaIDs), workspaceID,
 	).Scan(ctx, &publicationRows); err != nil {
 		return nil, err
 	}
@@ -147,7 +189,7 @@ func (h *MediaHandler) publicationsUsingMedia(ctx context.Context, workspaceID, 
 	err := h.db.NewSelect().
 		Model(&publications).
 		ModelTableExpr("publications AS publication").
-		Join("JOIN ("+mediaPublicationReferences+") AS reference ON reference.publication_id = publication.id", mediaID).
+		Join("JOIN ("+mediaPublicationReferences+") AS reference ON reference.publication_id = publication.id", mediaID, pgdialect.Array([]string{mediaID})).
 		Where("publication.workspace_id = ?", workspaceID).
 		Order("publication.updated_at DESC", "publication.id ASC").
 		Scan(ctx)

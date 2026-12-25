@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { Project, TimelineItem, TimelineTrack, TimelineTransition } from '../project/types';
+import { getAnimatablePropertiesForItem } from '../timeline/animated-properties';
 import { analyzeTimelineStatics, planDamagePieces } from './static-plan';
 
 function makeTrack(id: string, order: number): TimelineTrack {
@@ -782,5 +783,388 @@ describe('static-plan', () => {
 		expect(analysis.repeatCount).toBe(0);
 		const planned = planDamagePieces([{ firstFrame: 0, frameCount: 150 }], analysis);
 		expect(planned).toEqual([{ firstFrame: 0, frameCount: 150, damage: 'probe' }]);
+	});
+
+	it('never marks animated frames as repeats for every property returned by getAnimatablePropertiesForItem (except volume)', () => {
+		const media = new Map([
+			['vid', makeMedia('vid')],
+			['img', makeMedia('img', { mimeType: 'image/jpeg', tags: ['image'] })],
+			['lot', makeMedia('lot', { mimeType: 'application/json', tags: ['lottie'] })]
+		]);
+		const effectFixture = {
+			id: 'fx-1',
+			effectId: 'gpu-exposure',
+			enabled: true,
+			params: { exposure: 0 }
+		};
+		const baseItems: Array<{ name: string; item: TimelineItem }> = [
+			{
+				name: 'shape-path',
+				item: {
+					id: 'shp',
+					type: 'shape',
+					trackId: 'v0',
+					from: 0,
+					durationInFrames: 60,
+					label: 'Path Shape',
+					shapeType: 'path',
+					fillEnabled: false,
+					strokeEnabled: true,
+					strokeColor: '#ffffff',
+					strokeWidth: 8,
+					trimPathStart: 0,
+					trimPathEnd: 1,
+					trimPathOffset: 0,
+					taperStartWidth: 0,
+					taperEndWidth: 0,
+					taperStartLength: 0,
+					taperEndLength: 0,
+					pathVertices: [
+						{ position: [0.1, 0.5], inHandle: [0, 0], outHandle: [0, 0] },
+						{ position: [0.9, 0.5], inHandle: [0, 0], outHandle: [0, 0] }
+					],
+					transform: { x: 0, y: 0, width: 600, height: 200, opacity: 1 },
+					effects: [effectFixture]
+				}
+			},
+			{
+				name: 'text',
+				item: {
+					id: 'txt',
+					type: 'text',
+					trackId: 'v0',
+					from: 0,
+					durationInFrames: 60,
+					label: 'Animated Text',
+					text: 'Hello World',
+					fontSize: 48,
+					fontWeight: 400,
+					lineHeight: 1.2,
+					letterSpacing: 0,
+					paddingX: 8,
+					paddingY: 4,
+					borderRadius: 4,
+					strokeWidth: 2,
+					textStyleScale: 1,
+					textShadow: { offsetX: 0, offsetY: 2, blur: 4, color: '#000000' },
+					transform: { x: 0, y: 0, width: 600, height: 120, opacity: 1 },
+					effects: [effectFixture]
+				}
+			},
+			{
+				name: 'image',
+				item: {
+					id: 'img-item',
+					type: 'image',
+					trackId: 'v0',
+					mediaId: 'img',
+					from: 0,
+					durationInFrames: 60,
+					label: 'Photo',
+					sourceWidth: 1920,
+					sourceHeight: 1080,
+					transform: { x: 0, y: 0, width: 1920, height: 1080, opacity: 1 },
+					effects: [effectFixture]
+				}
+			},
+			{
+				name: 'video',
+				item: {
+					id: 'vid-item',
+					type: 'video',
+					trackId: 'v0',
+					mediaId: 'vid',
+					from: 0,
+					durationInFrames: 60,
+					label: 'Freeze Video',
+					sourceStart: 0,
+					sourceEnd: 60,
+					sourceDuration: 600,
+					sourceFps: 30,
+					speed: 0,
+					volume: 1,
+					sourceWidth: 1920,
+					sourceHeight: 1080,
+					transform: { x: 0, y: 0, width: 1920, height: 1080, opacity: 1 },
+					effects: [effectFixture]
+				}
+			},
+			{
+				name: 'subtitle',
+				item: {
+					id: 'sub-item',
+					type: 'subtitle',
+					trackId: 'v0',
+					from: 0,
+					durationInFrames: 60,
+					label: 'Subtitles',
+					cues: [{ id: 'c0', startFrame: 0, endFrame: 60, text: 'Caption' }],
+					transform: { x: 0, y: 300, width: 1000, height: 120, opacity: 1 },
+					effects: [effectFixture]
+				}
+			},
+			{
+				name: 'lottie',
+				item: {
+					id: 'lot-item',
+					type: 'lottie',
+					trackId: 'v0',
+					mediaId: 'lot',
+					from: 0,
+					durationInFrames: 60,
+					label: 'Lottie',
+					speed: 0,
+					lottieTotalFrames: 60,
+					lottieFrameRate: 30,
+					sourceWidth: 512,
+					sourceHeight: 512,
+					transform: { x: 0, y: 0, width: 512, height: 512, opacity: 1 },
+					effects: [effectFixture]
+				}
+			},
+			{
+				name: 'background-mesh',
+				item: {
+					id: 'bg-mesh',
+					type: 'background',
+					trackId: 'v0',
+					from: 0,
+					durationInFrames: 60,
+					label: 'Mesh Background',
+					background: {
+						kind: 'mesh-gradient',
+						colors: ['#112233', '#223344', '#334455', '#445566'],
+						smoothness: 0.5,
+						rotation: 0,
+						scale: 1,
+						offsetX: 0,
+						offsetY: 0
+					},
+					transform: { x: 0, y: 0, width: 1920, height: 1080, opacity: 1 },
+					effects: [effectFixture]
+				}
+			},
+			{
+				name: 'background-pattern',
+				item: {
+					id: 'bg-pat',
+					type: 'background',
+					trackId: 'v0',
+					from: 0,
+					durationInFrames: 60,
+					label: 'Pattern Background',
+					background: {
+						kind: 'pattern',
+						pattern: 'dots',
+						foreground: '#ffffff',
+						background: '#111111',
+						scale: 1,
+						rotation: 0,
+						offsetX: 0,
+						offsetY: 0,
+						density: 0.5,
+						foregroundOpacity: 0.5
+					},
+					transform: { x: 0, y: 0, width: 1920, height: 1080, opacity: 1 }
+				}
+			}
+		];
+
+		const valuePairFor = (prop: string): [number, number] => {
+			if (prop === 'fontWeight') return [300, 800];
+			if (prop === 'fontSize') return [24, 72];
+			if (prop === 'width' || prop === 'height') return [200, 600];
+			if (prop === 'opacity' || prop === 'backgroundForegroundOpacity') return [0.2, 0.9];
+			if (prop.startsWith('trimPath') || prop.startsWith('taper')) return [0.1, 0.9];
+			if (prop.startsWith('crop')) return [0, 0.25];
+			if (prop.startsWith('pathVertex:')) return [0.15, 0.85];
+			if (prop.startsWith('effect:')) return [-0.5, 0.5];
+			if (prop === 'backgroundSmoothness' || prop === 'backgroundDensity') return [0.2, 0.8];
+			return [0.2, 1.5];
+		};
+
+		const missed: string[] = [];
+		for (const { name, item } of baseItems) {
+			const props = getAnimatablePropertiesForItem(item);
+			expect(props.length).toBeGreaterThan(0);
+			for (const prop of props) {
+				if (
+					(name === 'background-mesh' &&
+						(prop === 'backgroundDensity' || prop === 'backgroundForegroundOpacity')) ||
+					(name === 'background-pattern' && prop === 'backgroundSmoothness')
+				) {
+					continue;
+				}
+				const [v0, v1] = valuePairFor(prop);
+				const animatedItem: TimelineItem = {
+					...item,
+					keyframes: {
+						[prop]: { frames: [10, 40], values: [v0, v1] }
+					}
+				};
+				const analysis = analyzeTimelineStatics({
+					project: makeProject([animatedItem]),
+					media,
+					startFrame: 0,
+					totalFrames: 60,
+					width: 1920,
+					height: 1080,
+					burnSubtitles: true
+				});
+				if (prop === 'volume') {
+					// Audio-only keyframe never changes pixels, so held frames stay repeats.
+					let repeatedInside = 0;
+					for (let f = 11; f <= 40; f++) {
+						if (analysis.repeats[f] === 1) repeatedInside++;
+					}
+					expect(repeatedInside).toBe(30);
+					continue;
+				}
+				let repeatedInside = 0;
+				for (let f = 11; f <= 40; f++) {
+					if (analysis.repeats[f] === 1) repeatedInside++;
+				}
+				if (repeatedInside > 0) missed.push(`${name}:${prop}(${repeatedInside})`);
+			}
+		}
+
+		expect(missed).toEqual([]);
+	});
+
+	it('fails closed on timer completion state, overlapping subtitle cues, unknown backgrounds, missing lottie length, and nested sequences', () => {
+		const media = new Map([
+			['lot', makeMedia('lot', { mimeType: 'application/json', tags: ['lottie'] })]
+		]);
+
+		// Numbers timer with finishHoldSeconds: finish transition and finishProgress hold must not freeze.
+		const timerAnalysis = analyzeTimelineStatics({
+			project: makeProject([
+				{
+					id: 'tmr',
+					type: 'text',
+					trackId: 'v0',
+					from: 0,
+					durationInFrames: 90,
+					label: 'Timer',
+					text: '',
+					timer: {
+						style: 'numbers',
+						direction: 'down',
+						format: 'seconds',
+						finishHoldSeconds: 1,
+						finishEffect: true
+					},
+					transform: { x: 0, y: 0, width: 400, height: 120 }
+				}
+			]),
+			media,
+			startFrame: 0,
+			totalFrames: 90,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		// Hold runs over the final 30 frames (frames 60..89): finishProgress advances every frame.
+		for (let f = 60; f < 90; f++) {
+			expect(timerAnalysis.repeats[f]).toBe(0);
+		}
+
+		// Subtitle cues with overlapping/changing second cue or alignment tags must not repeat on change.
+		const subAnalysis = analyzeTimelineStatics({
+			project: makeProject([
+				{
+					id: 'sub',
+					type: 'subtitle',
+					trackId: 'v0',
+					from: 0,
+					durationInFrames: 60,
+					label: 'Subs',
+					cues: [
+						{ id: 'c1', startFrame: 0, endFrame: 30, text: '{\\an2}Line one' },
+						{ id: 'c2', startFrame: 15, endFrame: 45, text: '{\\an8}Top line' }
+					],
+					transform: { x: 0, y: 300, width: 1000, height: 120 }
+				}
+			]),
+			media,
+			startFrame: 0,
+			totalFrames: 60,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		expect(subAnalysis.repeats[15]).toBe(0);
+		expect(subAnalysis.repeats[30]).toBe(0);
+		expect(subAnalysis.repeats[45]).toBe(0);
+
+		// Unknown background kind fails closed to non-static.
+		const bgAnalysis = analyzeTimelineStatics({
+			project: makeProject([
+				{
+					id: 'bg-unknown',
+					type: 'background',
+					trackId: 'v0',
+					from: 0,
+					durationInFrames: 30,
+					label: 'Future BG',
+					background: { kind: 'future-animated' } as unknown as TimelineItem['background'],
+					transform: { x: 0, y: 0, width: 1920, height: 1080 }
+				}
+			]),
+			media,
+			startFrame: 0,
+			totalFrames: 30,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		expect(bgAnalysis.repeatCount).toBe(0);
+
+		// Lottie without positive lottieTotalFrames fails closed.
+		const lotAnalysis = analyzeTimelineStatics({
+			project: makeProject([
+				{
+					id: 'lot-missing',
+					type: 'lottie',
+					trackId: 'v0',
+					mediaId: 'lot',
+					from: 0,
+					durationInFrames: 30,
+					label: 'Lottie',
+					speed: 0,
+					transform: { x: 0, y: 0, width: 400, height: 400 }
+				}
+			]),
+			media,
+			startFrame: 0,
+			totalFrames: 30,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		expect(lotAnalysis.repeatCount).toBe(0);
+
+		// Nested sequence stays non-static.
+		const compAnalysis = analyzeTimelineStatics({
+			project: makeProject([
+				{
+					id: 'comp-1',
+					type: 'composition',
+					trackId: 'v0',
+					compositionId: 'nested-1',
+					from: 0,
+					durationInFrames: 30,
+					label: 'Nested',
+					transform: { x: 0, y: 0, width: 1920, height: 1080 }
+				}
+			]),
+			media,
+			startFrame: 0,
+			totalFrames: 30,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		expect(compAnalysis.repeatCount).toBe(0);
 	});
 });

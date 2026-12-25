@@ -187,31 +187,97 @@ function packetIndexAt(times: readonly number[], target: number): number {
 	return found;
 }
 
+/** Keys on a resolved TimelineItem that never affect rendered pixels. */
+const NON_VISUAL_ITEM_KEYS = new Set<string>([
+	'volume',
+	'from',
+	'audioFadeIn',
+	'audioFadeOut',
+	'audioEffects',
+	'isMuted'
+]);
+
+/** Keys ignored in full-motion viewport checks on DemoFrame (pointer motion uses incremental patches). */
+const DEMO_FRAME_POINTER_KEYS = new Set<string>(['pointer']);
+
+function isPlainObject(value: object): boolean {
+	const proto = Object.getPrototypeOf(value);
+	return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Fail-closed structural equality for resolved timeline values: uses reference equality first, then
+ * compares every own enumerable key (ignoring only `ignoreTopKeys` at the top level). Unknown
+ * non-plain object instances fail closed unless identical by reference.
+ */
+export function deepEqualValues(
+	a: unknown,
+	b: unknown,
+	numberTolerance = 0,
+	ignoreTopKeys?: ReadonlySet<string>
+): boolean {
+	if (Object.is(a, b)) return true;
+	if (typeof a === 'number' && typeof b === 'number') {
+		return Math.abs(a - b) <= numberTolerance;
+	}
+	if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
+		return false;
+	}
+	if (Array.isArray(a) || Array.isArray(b)) {
+		if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+		for (let i = 0; i < a.length; i++) {
+			if (!deepEqualValues(a[i], b[i], numberTolerance)) return false;
+		}
+		return true;
+	}
+	if (ArrayBuffer.isView(a) || ArrayBuffer.isView(b)) {
+		if (
+			!ArrayBuffer.isView(a) ||
+			!ArrayBuffer.isView(b) ||
+			a.constructor !== b.constructor ||
+			a.byteLength !== b.byteLength
+		) {
+			return false;
+		}
+		const bytesA = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+		const bytesB = new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+		for (let i = 0; i < bytesA.length; i++) {
+			if (bytesA[i] !== bytesB[i]) return false;
+		}
+		return true;
+	}
+	if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+	if (!isPlainObject(a)) return false;
+	const recA = a as Record<string, unknown>;
+	const recB = b as Record<string, unknown>;
+	const keysA = Object.keys(recA);
+	const keysB = Object.keys(recB);
+	for (let i = 0; i < keysA.length; i++) {
+		const key = keysA[i]!;
+		if (ignoreTopKeys?.has(key)) continue;
+		if (!deepEqualValues(recA[key], recB[key], numberTolerance)) return false;
+	}
+	for (let i = 0; i < keysB.length; i++) {
+		const key = keysB[i]!;
+		if (ignoreTopKeys?.has(key)) continue;
+		if (!Object.prototype.hasOwnProperty.call(recA, key) && recB[key] !== undefined) {
+			return false;
+		}
+	}
+	return true;
+}
+
 function sameEffects(
 	a: readonly ItemEffect[] | undefined,
 	b: readonly ItemEffect[] | undefined
 ): boolean {
-	const la = a?.length ?? 0;
-	const lb = b?.length ?? 0;
-	if (la !== lb) return false;
-	if (la === 0) return true;
-	return JSON.stringify(a) === JSON.stringify(b);
+	return deepEqualValues(a ?? [], b ?? [], 0);
 }
 
-function sameResolvedItem(a: TimelineItem, b: TimelineItem): boolean {
+/** Fail-closed comparison of two resolved items across every visual key. */
+export function sameResolvedItem(a: TimelineItem, b: TimelineItem): boolean {
 	if (a === b) return true;
-	return (
-		JSON.stringify(a.transform) === JSON.stringify(b.transform) &&
-		JSON.stringify(a.crop) === JSON.stringify(b.crop) &&
-		sameEffects(a.effects, b.effects) &&
-		a.strokeWidth === b.strokeWidth &&
-		a.fontSize === b.fontSize &&
-		a.letterSpacing === b.letterSpacing &&
-		a.lineHeight === b.lineHeight &&
-		JSON.stringify(a.background) === JSON.stringify(b.background) &&
-		JSON.stringify(a.pathVertices) === JSON.stringify(b.pathVertices) &&
-		JSON.stringify(a.callout) === JSON.stringify(b.callout)
-	);
+	return deepEqualValues(a, b, 0, NON_VISUAL_ITEM_KEYS);
 }
 
 function sameMotionFrame(
@@ -221,57 +287,17 @@ function sameMotionFrame(
 	if (a === b) return true;
 	if (!a && !b) return true;
 	if (!a || !b) return false;
-	const sa = a.stabilization;
-	const sb = b.stabilization;
-	if (Boolean(sa) !== Boolean(sb)) return false;
-	if (
-		sa &&
-		sb &&
-		(Math.abs(sa.tx - sb.tx) > 1e-6 ||
-			Math.abs(sa.ty - sb.ty) > 1e-6 ||
-			Math.abs(sa.rotationDeg - sb.rotationDeg) > 1e-5 ||
-			Math.abs(sa.scale - sb.scale) > 1e-6)
-	) {
-		return false;
-	}
-	if (a.hideAreas.length !== b.hideAreas.length) return false;
-	for (let i = 0; i < a.hideAreas.length; i++) {
-		const ha = a.hideAreas[i]!;
-		const hb = b.hideAreas[i]!;
-		if (
-			ha.id !== hb.id ||
-			ha.mode !== hb.mode ||
-			ha.shape !== hb.shape ||
-			ha.strength !== hb.strength ||
-			ha.color !== hb.color ||
-			ha.lost !== hb.lost ||
-			Math.abs(ha.box.x - hb.box.x) > 1e-6 ||
-			Math.abs(ha.box.y - hb.box.y) > 1e-6 ||
-			Math.abs(ha.box.width - hb.box.width) > 1e-6 ||
-			Math.abs(ha.box.height - hb.box.height) > 1e-6
-		) {
-			return false;
-		}
-	}
-	return true;
+	return deepEqualValues(a, b, 1e-6);
 }
 
 function sameDemoFrame(a: DemoFrame | undefined, b: DemoFrame | undefined): boolean {
 	if (a === b) return true;
 	if (!a && !b) return true;
 	if (!a || !b) return false;
-	const wa = a.view.window;
-	const wb = b.view.window;
-	// Only full-frame viewport motion (focus zoom / pan / activity) forces full-motion encoding;
+	// Only full-frame viewport / activity / callout changes force full-motion encoding;
 	// pointer-only movement is tracked per-patch by incremental compositing, while item.demo still
 	// marks content non-static so moving cursors are never skipped as unchanged repeats.
-	return (
-		Math.abs(wa.x - wb.x) <= 1e-6 &&
-		Math.abs(wa.y - wb.y) <= 1e-6 &&
-		Math.abs(wa.width - wb.width) <= 1e-6 &&
-		Math.abs(wa.height - wb.height) <= 1e-6 &&
-		Math.abs(a.activity - b.activity) <= 1e-6
-	);
+	return deepEqualValues(a, b, 1e-6, DEMO_FRAME_POINTER_KEYS);
 }
 
 function itemContentStaticBetween(
@@ -281,15 +307,15 @@ function itemContentStaticBetween(
 	fps: number
 ): boolean {
 	const { item, media, packetTimes } = prepared;
+	if (item.callout) return false;
 	switch (item.type) {
 		case 'background':
-			return item.background?.kind !== 'shader';
+			return item.background?.kind === 'mesh-gradient' || item.background?.kind === 'pattern';
 		case 'image':
 			return !isAnimatedImageMedia(media);
 		case 'shape':
-			return !item.callout;
+			return true;
 		case 'text': {
-			if (item.callout) return false;
 			if (
 				item.textMotion &&
 				(isTextMotionActive(item.textMotion, fPrev - item.from, item.durationInFrames) ||
@@ -299,9 +325,13 @@ function itemContentStaticBetween(
 			}
 			if (item.timer) {
 				if (item.timer.style !== 'numbers') return false;
-				const prevText = timerValue(item.timer, fPrev - item.from, item.durationInFrames, fps).text;
-				const curText = timerValue(item.timer, fCur - item.from, item.durationInFrames, fps).text;
-				return prevText === curText;
+				const prev = timerValue(item.timer, fPrev - item.from, item.durationInFrames, fps);
+				const cur = timerValue(item.timer, fCur - item.from, item.durationInFrames, fps);
+				return (
+					prev.text === cur.text &&
+					prev.finished === cur.finished &&
+					prev.finishProgress === cur.finishProgress
+				);
 			}
 			return true;
 		}
@@ -309,24 +339,32 @@ function itemContentStaticBetween(
 			const offset = captionTimelineOffset(item);
 			const prevFrame = fPrev - offset;
 			const curFrame = fCur - offset;
-			const prevCue = selectCuesAtFrame(item.cues ?? [], prevFrame)[0];
-			const curCue = selectCuesAtFrame(item.cues ?? [], curFrame)[0];
-			if (prevCue !== curCue) return false;
-			if (curCue && item.captionHighlightMode === 'karaoke' && curCue.words?.length) {
-				return (
-					activeWordIndexAtFrame(curCue.words, prevFrame) ===
-					activeWordIndexAtFrame(curCue.words, curFrame)
-				);
+			const prevCues = selectCuesAtFrame(item.cues ?? [], prevFrame);
+			const curCues = selectCuesAtFrame(item.cues ?? [], curFrame);
+			if (!deepEqualValues(prevCues, curCues, 0)) return false;
+			const highlightMode = item.captionHighlightMode;
+			if (curCues.length > 0 && highlightMode && highlightMode !== 'normal') {
+				if (highlightMode !== 'karaoke') return false;
+				for (const cue of curCues) {
+					if (
+						cue.words?.length &&
+						activeWordIndexAtFrame(cue.words, prevFrame) !==
+							activeWordIndexAtFrame(cue.words, curFrame)
+					) {
+						return false;
+					}
+				}
 			}
 			return true;
 		}
 		case 'lottie': {
+			if (!(item.lottieTotalFrames && item.lottieTotalFrames > 0)) return false;
 			const map = (f: number) =>
 				mapTimelineFrameToLottieFrame({
 					localFrame: f - item.from + (item.lottiePhaseOffset ?? 0),
 					projectFps: fps,
 					speed: item.speed ?? 1,
-					totalFrames: item.lottieTotalFrames ?? 1,
+					totalFrames: item.lottieTotalFrames!,
 					frameRate: item.lottieFrameRate ?? item.sourceFps ?? 30,
 					loop: item.lottieLoop ?? true,
 					reversed: item.lottieReversed,
@@ -547,19 +585,10 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 			if (!visCur && !visPrev) continue;
 
 			if (p.item.type === 'shape' && p.item.isMask) {
-				if (visCur !== visPrev) {
+				if (visCur !== visPrev || !evaluateAppearance(p, fPrev, f)) {
 					allStatic = false;
 					isFullMotion = true;
 					break;
-				}
-				if (!p.constantAppearance) {
-					const a = resolveAnimatedItemAt(p.item, fPrev, motionContext);
-					const b = resolveAnimatedItemAt(p.item, f, motionContext);
-					if (!sameResolvedItem(a, b)) {
-						allStatic = false;
-						isFullMotion = true;
-						break;
-					}
 				}
 				continue;
 			}

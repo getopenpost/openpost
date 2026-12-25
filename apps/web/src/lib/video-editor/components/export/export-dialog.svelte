@@ -325,6 +325,7 @@
 			items,
 			media
 		});
+		const controller = new AbortController();
 		void warmExportPipeline({
 			format: videoFormat,
 			codec,
@@ -332,8 +333,10 @@
 			height: output.height,
 			bitrate,
 			fps,
-			sourcePixels: Math.max(0, ...videos.map((entry) => entry.width * entry.height))
+			sourcePixels: Math.max(0, ...videos.map((entry) => entry.width * entry.height)),
+			signal: controller.signal
 		});
+		return () => controller.abort();
 	});
 	const audioCodecNeeded = $derived(kind === 'frames' ? null : audioCodecToEncode(format, plan));
 	$effect(() => {

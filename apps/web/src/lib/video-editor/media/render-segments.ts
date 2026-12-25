@@ -18,6 +18,8 @@ import {
 	WARM_UP_FRAMES_AFTER_COPY,
 	type SegmentPlanContext
 } from './segment-plan';
+import { coalesceHardwareSegments } from './hardware-segment-plan';
+import type { ExportCompositionMode, SegmentTimingStats } from './export-timing-report';
 
 /** Seconds between key frames. Segments start on one, so joining them keeps the cadence. */
 export const KEY_FRAME_SECONDS = 2;
@@ -105,6 +107,14 @@ export interface VideoSegmentSettings {
 	encoderConfig?: VideoEncoderConfig;
 	/** Pre-probed hardware-encoder availability from the main thread. */
 	hardwareEncode?: boolean;
+	/** Explicit WebCodecs acceleration mode selected for this worker. */
+	acceleration?: HardwareAcceleration;
+	/** Frame composition path chosen for this worker (`gpu` canvas ring or `memory` planar). */
+	composition?: ExportCompositionMode;
+	/** Preferred decoder acceleration mode for this worker. */
+	decoderHardwareAcceleration?: HardwareAcceleration;
+	/** In-flight frame queue depth for pipelined direct WebCodecs encoding. */
+	maxInFlight?: number;
 }
 
 export interface EncodedVideoSegment {
@@ -123,6 +133,8 @@ export interface EncodedVideoSegment {
 		timestamp: number;
 		duration: number;
 	}>;
+	/** Optional numeric per-segment timing counters for diagnostics. */
+	timing?: SegmentTimingStats;
 }
 
 export interface VideoSegmentJob {
@@ -135,6 +147,12 @@ export interface VideoSegmentJob {
 	planned?: { segments: VideoSegment[]; workCosts: number[] };
 	/** Probed media metadata (keyframe timestamps, dimensions) for decode-aware segment cuts. */
 	media?: readonly MediaMetadata[];
+	/** Equivalent frames of hardware flush/open overhead for hardware-aware segment coalescing. */
+	hardwareFlushCostFrames?: number;
+	/** Optional per-worker settings override (e.g. hardware encoding vs copy-only workers). */
+	workerSettings?: (workerIndex: number) => VideoSegmentSettings;
+	/** Optional timing aggregation hook called with each completed segment's numeric counters. */
+	onTiming?: (stats: SegmentTimingStats, totalSegments: number) => void;
 	signal?: AbortSignal;
 	/** When aborted, stops dispatching new segments and lets only in-flight segments finish. */
 	stopDispatchSignal?: AbortSignal;
@@ -159,6 +177,8 @@ export interface SegmentWorkerLimits {
 	total: number;
 	/** How many of them may encode at the same time. */
 	encoding: number;
+	/** How many of the encoding workers run on hardware (indices `0 .. hwEncoding - 1`). */
+	hwEncoding?: number;
 }
 
 /** Encodes a video away from the page and yields its segments in order. */
@@ -178,7 +198,8 @@ export interface SegmentWorker {
 
 export type OpenSegmentWorker = (
 	job: VideoSegmentJob,
-	onEvent: (event: SegmentWorkerEvent) => void
+	onEvent: (event: SegmentWorkerEvent) => void,
+	workerIndex?: number
 ) => SegmentWorker;
 
 const pixelScale = (width?: number, height?: number): number => {
@@ -411,7 +432,9 @@ export async function* encodeSegmentsInWorkers(
 					bitrate: job.settings.bitrate
 				}
 			: undefined;
-	const { segments, workCosts } =
+	const hwEncoding = Math.min(limits.encoding, Math.max(0, limits.hwEncoding ?? 0));
+	// Keep pre-planned (render-ahead) piece boundaries exact; coalesce only freshly planned runs.
+	const rawPlan =
 		job.planned ??
 		buildPlanWithCosts(
 			job.pieces ?? [{ firstFrame: 0, frameCount: job.totalFrames }],
@@ -419,6 +442,15 @@ export async function* encodeSegmentsInWorkers(
 			limits.encoding,
 			context
 		);
+	const { segments, workCosts } =
+		!job.planned && hwEncoding > 0 && (job.hardwareFlushCostFrames ?? 0) > 0
+			? coalesceHardwareSegments(rawPlan.segments, rawPlan.workCosts, {
+					fps: job.project.metadata.fps,
+					bitrate: job.settings.bitrate,
+					hwWorkers: hwEncoding,
+					flushCostFrames: job.hardwareFlushCostFrames ?? 0
+				})
+			: rawPlan;
 	let workerCount = Math.min(limits.total, segments.length);
 	if (
 		segments.some((segment) => segment.damage === 'static') &&
@@ -436,7 +468,14 @@ export async function* encodeSegmentsInWorkers(
 	const waiting = [...segments];
 	const dispatched = new Set<number>();
 	const finished = new Map<number, EncodedVideoSegment>();
-	const workers = new Map<SegmentWorker, { segment: VideoSegment | null; frames: number }>();
+	const workers = new Map<
+		SegmentWorker,
+		{
+			segment: VideoSegment | null;
+			frames: number;
+			isCopyOnly: boolean;
+		}
+	>();
 	const ready = new Set<SegmentWorker>();
 	// Finished segments wait in memory for the ones before them. Larger pools get proportionally
 	// more lookahead cushion so one slow head-of-line segment does not stall all other workers,
@@ -455,20 +494,26 @@ export async function* encodeSegmentsInWorkers(
 		failure ??= error;
 		wake();
 	};
+	// Static holds use PartialAvcEncoder via partialInput (no WebCodecs session), so copy-only
+	// workers can process both splices and static holds without touching hardware encoder sessions.
+	const isNonEncoding = (segment: VideoSegment): boolean =>
+		segment.splice !== undefined ||
+		(segment.damage === 'static' && job.settings.partialInput !== undefined);
 	/**
-	 * Next segment the computer has room for. Keeps the head-of-line segment moving so memory
-	 * drains steadily, and otherwise starts the most expensive waiting segment first to balance
-	 * the finish.
+	 * Next segment this worker has room for. Keeps the head-of-line segment moving so memory
+	 * drains steadily and keeps copy-only workers strictly on spliced or static-hold segments.
 	 */
-	const takeNext = (): VideoSegment | null => {
+	const takeNext = (forCopyOnly: boolean): VideoSegment | null => {
 		let encoding = 0;
-		for (const { segment } of workers.values()) if (segment && !segment.splice) encoding++;
-		// Copying takes one core, and an encoding worker waits for its encoder most of the time. So
-		// both can run at once, and no long copy is left for the end.
-		const fits = ({ splice }: VideoSegment): boolean =>
-			splice !== undefined || encoding < limits.encoding;
+		for (const { segment } of workers.values()) if (segment && !isNonEncoding(segment)) encoding++;
+		// Copy-only workers never steal encoded segments (preventing extra hardware sessions).
+		const fits = (segment: VideoSegment): boolean => {
+			if (forCopyOnly) return isNonEncoding(segment);
+			return isNonEncoding(segment) || encoding < limits.encoding;
+		};
 		const bytePressure = finishedBytes >= MAX_FINISHED_BYTES;
 		const queuePressure = finished.size >= Math.max(1, lookahead - workerCount);
+
 		let bestPos = -1;
 		let bestCost = -1;
 		for (let i = 0; i < waiting.length; i++) {
@@ -512,12 +557,17 @@ export async function* encodeSegmentsInWorkers(
 			terminateIdleWorkers();
 			return;
 		}
-		for (const worker of ready) {
-			const segment = takeNext();
-			if (!segment) return;
+		for (const worker of [...ready]) {
+			const state = workers.get(worker);
+			if (!state) continue;
+			const segment = takeNext(state.isCopyOnly);
+			if (!segment) {
+				if (state.isCopyOnly) continue;
+				return;
+			}
 			ready.delete(worker);
 			dispatched.add(segment.index);
-			workers.set(worker, { segment, frames: 0 });
+			workers.set(worker, { ...state, segment, frames: 0 });
 			job.onSegmentDispatched?.(segment);
 			worker.encode(segment);
 		}
@@ -542,8 +592,13 @@ export async function* encodeSegmentsInWorkers(
 			if (workers.size === 0) wake();
 			return;
 		}
+		const hasEncoderLeft = [...workers.values()].some((entry) => !entry.isCopyOnly);
+		const needsEncoder =
+			waiting.some((segment) => !isNonEncoding(segment)) ||
+			[...workers.values()].some((entry) => entry.segment && !isNonEncoding(entry.segment));
 		if (
 			workers.size === 0 ||
+			(needsEncoder && !hasEncoderLeft) ||
 			message.startsWith('WORKER_REQUIRES_MAIN_THREAD:') ||
 			message.startsWith(SPLICE_FAILED)
 		)
@@ -567,7 +622,8 @@ export async function* encodeSegmentsInWorkers(
 		if (event.type === 'segment-encoded') {
 			finished.set(event.segment.index, event.segment);
 			finishedBytes += segmentPacketBytes(event.segment);
-			workers.set(worker, { segment: null, frames: 0 });
+			if (event.segment.timing) job.onTiming?.(event.segment.timing, segments.length);
+			workers.set(worker, { ...state, segment: null, frames: 0 });
 			job.onSegmentFinished?.(event.segment);
 			if (job.stopDispatchSignal?.aborted) {
 				workers.delete(worker);
@@ -593,8 +649,11 @@ export async function* encodeSegmentsInWorkers(
 	job.stopDispatchSignal?.addEventListener('abort', onStopDispatch, { once: true });
 	try {
 		for (let index = 0; index < workerCount; index++) {
-			const worker = openWorker(job, (event) => receive(worker, event));
-			workers.set(worker, { segment: null, frames: 0 });
+			const isCopyOnly =
+				index >= limits.encoding && (hwEncoding > 0 || job.workerSettings !== undefined);
+			const workerJob = job.workerSettings ? { ...job, settings: job.workerSettings(index) } : job;
+			const worker = openWorker(workerJob, (event) => receive(worker, event), index);
+			workers.set(worker, { segment: null, frames: 0, isCopyOnly });
 		}
 		let stream: string | null = null;
 		for (const { index } of segments) {

@@ -86,19 +86,27 @@ export async function prepareDamageJob(input: DamageJobInput): Promise<DamageJob
 	});
 	let pieces = planDamagePieces(basePieces, analysis);
 
-	const fromMemory = input.encodesFromMemory
+	const allowPartial = input.encodesFromMemory
 		? await input.encodesFromMemory()
-		: settings.hardwareEncode !== undefined
-			? !settings.hardwareEncode
-			: await encodesFromMemory(settings);
-	if (!fromMemory) {
-		// Hardware encoders keep GPU rendering for moving partial scenes, while still skipping
-		// statically identical holds and sub-fps repeats.
-		pieces = pieces.map((piece) =>
-			piece.damage === 'partial' || piece.damage === 'probe'
-				? { firstFrame: piece.firstFrame, frameCount: piece.frameCount }
-				: piece
-		);
+		: settings.composition !== undefined
+			? settings.composition === 'memory'
+			: settings.hardwareEncode !== undefined
+				? !settings.hardwareEncode
+				: await encodesFromMemory(settings);
+	// Hardware encoders keep persistent sessions and coalescing on full-frame live video instead
+	// of 2-frame CPU probing, while still supporting partial updates on memory composition and
+	// static holds / sub-fps repeats on every composition path.
+	const allowProbe = allowPartial && settings.hardwareEncode !== true;
+	if (!allowPartial || !allowProbe) {
+		pieces = pieces.map((piece) => {
+			if (piece.damage === 'partial' && !allowPartial) {
+				return { firstFrame: piece.firstFrame, frameCount: piece.frameCount };
+			}
+			if (piece.damage === 'probe' && !allowProbe) {
+				return { firstFrame: piece.firstFrame, frameCount: piece.frameCount };
+			}
+			return piece;
+		});
 	}
 
 	if (!pieces.some((piece) => piece.damage !== undefined)) {

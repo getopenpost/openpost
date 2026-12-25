@@ -185,6 +185,14 @@ describe('pictures drawn in memory', () => {
 		['mirrored', { transform: { flipHorizontal: true, flipVertical: true, x: 20 } }],
 		['cropped', { crop: { left: 0.2, top: 0.1, right: 0.15, bottom: 0.3 } }],
 		[
+			'squeezed anisotropically (3x1 split screen)',
+			{
+				crop: { left: 0.333, right: 0.333, top: 0, bottom: 0 },
+				transform: { width: WIDTH / 3, height: HEIGHT }
+			},
+			{ edge: 600 }
+		],
+		[
 			'with round corners',
 			{ transform: { width: 200, height: 150, cornerRadius: 30 } },
 			{ edge: 200 }

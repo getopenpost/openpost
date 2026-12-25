@@ -64,38 +64,6 @@ export function renderColorEffectsWithCanvas2D(
 	}
 }
 
-export function captureSourcePixelsCanvas2D(
-	canvas: HTMLCanvasElement,
-	source: TexImageSource,
-	width: number,
-	height: number
-): ImageData | null {
-	if (canvas.width !== width) canvas.width = width;
-	if (canvas.height !== height) canvas.height = height;
-	const context = canvas.getContext('2d', { willReadFrequently: true });
-	if (!context) return null;
-	context.clearRect(0, 0, width, height);
-	try {
-		if (source instanceof ImageData) {
-			if (source.width === width && source.height === height) {
-				return new ImageData(new Uint8ClampedArray(source.data), width, height);
-			}
-			const sourceCanvas = document.createElement('canvas');
-			sourceCanvas.width = source.width;
-			sourceCanvas.height = source.height;
-			const sourceContext = sourceCanvas.getContext('2d');
-			if (!sourceContext) return null;
-			sourceContext.putImageData(source, 0, 0);
-			context.drawImage(sourceCanvas, 0, 0, width, height);
-		} else {
-			context.drawImage(source, 0, 0, width, height);
-		}
-		return context.getImageData(0, 0, width, height);
-	} catch {
-		return null;
-	}
-}
-
 /**
  * CPU implementation of the canonical effect parameters.
  *

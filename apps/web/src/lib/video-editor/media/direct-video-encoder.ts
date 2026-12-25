@@ -241,8 +241,13 @@ export function buildDirectVideoEncoderConfig({
 	return config;
 }
 
+export interface DirectEncoderDescription {
+	codec: string;
+	description: Uint8Array | null;
+}
+
 const configSupportCache = new Map<string, Promise<boolean>>();
-const encoderDescriptionCache = new Map<string, Promise<Uint8Array | null>>();
+const encoderDescriptionCache = new Map<string, Promise<DirectEncoderDescription | null>>();
 
 function configCacheKey(config: VideoEncoderConfig): string {
 	return [
@@ -353,6 +358,31 @@ function copyDescriptionBytes(description: AllowSharedBufferSource | undefined):
 }
 
 /**
+ * Probes the decoder config (`codec` + `avcC` description bytes) written by this browser's
+ * `VideoEncoder` for `config`, caching the result across exports and render-ahead passes.
+ */
+export function describeDirectEncoderConfig(
+	config: VideoEncoderConfig,
+	fps: number
+): Promise<DirectEncoderDescription | null> {
+	if (typeof VideoEncoder === 'undefined') return Promise.resolve(null);
+	const key = configCacheKey(config);
+	let pending = encoderDescriptionCache.get(key);
+	if (!pending) {
+		pending = probeEncoderDescription(config, fps).then((result) => {
+			if (!result) encoderDescriptionCache.delete(key);
+			return result;
+		});
+		encoderDescriptionCache.set(key, pending);
+	}
+	return pending.then((entry) =>
+		entry
+			? { codec: entry.codec, description: entry.description ? entry.description.slice() : null }
+			: null
+	);
+}
+
+/**
  * Probes the decoder description bytes (`avcC`, etc.) written by this browser's `VideoEncoder`
  * for `config`, caching the result across exports so repeated or pre-warmed exports do no work.
  */
@@ -360,26 +390,22 @@ export function describeDirectEncoder(
 	config: VideoEncoderConfig,
 	fps: number
 ): Promise<Uint8Array | null> {
-	if (typeof VideoEncoder === 'undefined') return Promise.resolve(null);
-	const key = configCacheKey(config);
-	let pending = encoderDescriptionCache.get(key);
-	if (!pending) {
-		pending = probeEncoderDescription(config, fps);
-		encoderDescriptionCache.set(key, pending);
-	}
-	return pending.then((bytes) => (bytes ? bytes.slice() : null));
+	return describeDirectEncoderConfig(config, fps).then((entry) => entry?.description ?? null);
 }
 
 async function probeEncoderDescription(
 	config: VideoEncoderConfig,
 	fps: number
-): Promise<Uint8Array | null> {
-	let description: Uint8Array | null = null;
+): Promise<DirectEncoderDescription | null> {
+	let probed: DirectEncoderDescription | null = null;
 	let failed = false;
 	const encoder = new VideoEncoder({
 		output: (_chunk, meta) => {
-			if (!description && meta?.decoderConfig?.description) {
-				description = copyDescriptionBytes(meta.decoderConfig.description);
+			if (!probed && meta?.decoderConfig) {
+				probed = {
+					codec: meta.decoderConfig.codec,
+					description: copyDescriptionBytes(meta.decoderConfig.description)
+				};
 			}
 		},
 		error: () => {
@@ -413,7 +439,7 @@ async function probeEncoderDescription(
 			}
 		}
 	}
-	return failed ? null : description;
+	return failed ? null : probed;
 }
 
 export interface DirectPacketEncoderOptions {

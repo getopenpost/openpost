@@ -9,6 +9,7 @@
  * - `repeat`: encodes only unique frames through WebCodecs and inserts all-P_SKIP packets via
  *   `StreamJoiner` for repeated frames (such as 30 fps footage in a 60 fps project).
  */
+import { throwIfAborted } from '@openpost/editor-shared/abort';
 import { NullTarget, Output, VideoSample, VideoSampleSource } from 'mediabunny';
 import { nalType, packetNals } from '../export/avc/bits';
 import type { PartialAvcEncoder, PartialEncodeResult } from '../export/avc/partial-encoder';
@@ -195,16 +196,18 @@ export class DamageSegmentEncoder {
 		segment: VideoSegment,
 		mode: DamageMode,
 		fromMemory: boolean,
-		onFrame: () => void
+		onFrame: () => void,
+		signal?: AbortSignal
 	): Promise<EncodedVideoSegment | null> {
+		throwIfAborted(signal, 'Render cancelled');
 		if (mode === 'repeat') {
-			return this.encodeRepeat(segment, fromMemory, onFrame);
+			return this.encodeRepeat(segment, fromMemory, onFrame, signal);
 		}
 		if (this.settings.partialInput === undefined) return null;
 		if (mode === 'static') {
-			return this.encodeStatic(segment, onFrame);
+			return this.encodeStatic(segment, onFrame, signal);
 		}
-		return this.encodePartialOrProbe(segment, mode, fromMemory, onFrame);
+		return this.encodePartialOrProbe(segment, mode, fromMemory, onFrame, signal);
 	}
 
 	release(): void {
@@ -240,7 +243,8 @@ export class DamageSegmentEncoder {
 	/** Static-hold encoding: render only cut/unique frames, emit all-P_SKIP for every repeat. */
 	private async encodeStatic(
 		segment: VideoSegment,
-		onFrame: () => void
+		onFrame: () => void,
+		signal?: AbortSignal
 	): Promise<EncodedVideoSegment> {
 		const { firstFrame, frameCount } = segment;
 		const { startFrame, width, height, burnSubtitles } = this.settings;
@@ -257,7 +261,7 @@ export class DamageSegmentEncoder {
 		});
 		const keyInterval = Math.max(Math.round(this.fps * 5), 150);
 		const encoder = await this.ensurePartialEncoder(keyInterval);
-		const state = createJoinState(segment.index);
+		const state = createJoinState(segment.joinIndex ?? segment.index);
 		const packets: EncodedVideoSegment['packets'] = [];
 		const { repeats } = analysis;
 
@@ -266,6 +270,7 @@ export class DamageSegmentEncoder {
 
 		let codedFrames = 0;
 		for (let offset = 0; offset < frameCount; offset++) {
+			throwIfAborted(signal, 'Render cancelled');
 			let res: PartialEncodeResult;
 			if (offset > 0 && repeats[offset] === 1) {
 				res = encoder.encodeSkipFrame(state);
@@ -286,6 +291,7 @@ export class DamageSegmentEncoder {
 		return {
 			index: segment.index,
 			encodedFrames: codedFrames,
+			joined: true,
 			decoderConfig: joinedDecoderConfig(this.joiner),
 			packets
 		};
@@ -296,7 +302,8 @@ export class DamageSegmentEncoder {
 		segment: VideoSegment,
 		mode: 'partial' | 'probe',
 		fromMemory: boolean,
-		onFrame: () => void
+		onFrame: () => void,
+		signal?: AbortSignal
 	): Promise<EncodedVideoSegment | null> {
 		const { firstFrame, frameCount } = segment;
 		const { startFrame } = this.settings;
@@ -305,7 +312,7 @@ export class DamageSegmentEncoder {
 
 		const keyInterval = Math.max(DEFAULT_PARTIAL_KEYFRAME_INTERVAL, Math.round(this.fps * 10));
 		const packets: EncodedVideoSegment['packets'] = [];
-		const state = createJoinState(segment.index);
+		const state = createJoinState(segment.joinIndex ?? segment.index);
 		const canHandOff = typeof VideoFrame !== 'undefined' && typeof VideoEncoder !== 'undefined';
 		let startOffset = 0;
 		let codedFrames = 0;
@@ -314,6 +321,7 @@ export class DamageSegmentEncoder {
 		if (mode === 'probe') {
 			let fastProbed = false;
 			if (fromMemory && canHandOff && frameCount >= 2 && this.renderer.probeFingerprint) {
+				throwIfAborted(signal, 'Render cancelled');
 				const vf0 = await this.renderer.renderPicture(startFrame + firstFrame);
 				const fp0 = this.renderer.probeFingerprint();
 				if (fp0 === null) {
@@ -325,12 +333,17 @@ export class DamageSegmentEncoder {
 						0,
 						[vf0],
 						fromMemory,
-						onFrame
+						onFrame,
+						signal
 					);
 				}
 				if (fp0 === 'untouched') {
 					vf0.close();
 				} else {
+					if (signal?.aborted) {
+						vf0.close();
+						throwIfAborted(signal, 'Render cancelled');
+					}
 					const vf1 = await this.renderer.renderPicture(startFrame + firstFrame + 1);
 					const fp1 = this.renderer.probeFingerprint();
 					if (
@@ -345,7 +358,8 @@ export class DamageSegmentEncoder {
 							0,
 							[vf0, vf1],
 							fromMemory,
-							onFrame
+							onFrame,
+							signal
 						);
 					}
 					const expectedBytes = planarByteLength(this.settings.width, this.settings.height);
@@ -358,7 +372,8 @@ export class DamageSegmentEncoder {
 							0,
 							[vf0, vf1],
 							fromMemory,
-							onFrame
+							onFrame,
+							signal
 						);
 					}
 					const frame0Bytes = new Uint8Array(expectedBytes);
@@ -368,6 +383,7 @@ export class DamageSegmentEncoder {
 						vf0.close();
 						vf1.close();
 					}
+					throwIfAborted(signal, 'Render cancelled');
 					const inc1 = await this.renderer.renderIncremental(startFrame + firstFrame + 1);
 					if (!inc1) {
 						return this.finishWithWebCodecs(
@@ -378,7 +394,8 @@ export class DamageSegmentEncoder {
 							0,
 							[frame0Bytes],
 							fromMemory,
-							onFrame
+							onFrame,
+							signal
 						);
 					}
 					const { unchanged, changedCount } = unchangedMask(
@@ -396,7 +413,8 @@ export class DamageSegmentEncoder {
 							0,
 							[frame0Bytes, inc1.planes],
 							fromMemory,
-							onFrame
+							onFrame,
+							signal
 						);
 					}
 					encoder = await this.ensurePartialEncoder(keyInterval);
@@ -428,6 +446,7 @@ export class DamageSegmentEncoder {
 			}
 
 			if (!fastProbed) {
+				throwIfAborted(signal, 'Render cancelled');
 				const inc0 = await this.renderer.renderIncremental(startFrame + firstFrame);
 				if (!inc0) return null;
 				if (frameCount === 1) {
@@ -443,12 +462,14 @@ export class DamageSegmentEncoder {
 					return {
 						index: segment.index,
 						encodedFrames: 1,
+						joined: true,
 						decoderConfig: joinedDecoderConfig(this.joiner),
 						packets
 					};
 				}
 				// Hold frame 0 bytes while probing frame 1 so passing probes avoid re-composing frame 0.
 				const frame0Copy = inc0.planes.slice();
+				throwIfAborted(signal, 'Render cancelled');
 				const inc1 = await this.renderer.renderIncremental(startFrame + firstFrame + 1);
 				if (!inc1) {
 					if (canHandOff) {
@@ -460,7 +481,8 @@ export class DamageSegmentEncoder {
 							0,
 							[frame0Copy],
 							fromMemory,
-							onFrame
+							onFrame,
+							signal
 						);
 					}
 					return null;
@@ -475,7 +497,8 @@ export class DamageSegmentEncoder {
 							0,
 							[frame0Copy, inc1.planes],
 							fromMemory,
-							onFrame
+							onFrame,
+							signal
 						);
 					}
 					return null;
@@ -511,6 +534,7 @@ export class DamageSegmentEncoder {
 
 		let heavyStreak = 0;
 		for (let offset = startOffset; offset < frameCount; offset++) {
+			throwIfAborted(signal, 'Render cancelled');
 			const inc = await this.renderer.renderIncremental(startFrame + firstFrame + offset);
 			if (!inc) {
 				if (offset > 0 && canHandOff) {
@@ -522,7 +546,8 @@ export class DamageSegmentEncoder {
 						offset,
 						[],
 						fromMemory,
-						onFrame
+						onFrame,
+						signal
 					);
 				}
 				return null;
@@ -554,7 +579,8 @@ export class DamageSegmentEncoder {
 								offset,
 								[inc.planes],
 								fromMemory,
-								onFrame
+								onFrame,
+								signal
 							);
 						}
 						return null;
@@ -579,6 +605,7 @@ export class DamageSegmentEncoder {
 		return {
 			index: segment.index,
 			encodedFrames: codedFrames,
+			joined: true,
 			decoderConfig: joinedDecoderConfig(this.joiner),
 			packets
 		};
@@ -596,7 +623,8 @@ export class DamageSegmentEncoder {
 		resumeOffset: number,
 		prefetched: readonly (VideoFrame | Uint8Array<ArrayBuffer>)[],
 		fromMemory: boolean,
-		onFrame: () => void
+		onFrame: () => void,
+		signal?: AbortSignal
 	): Promise<EncodedVideoSegment | null> {
 		this.release();
 		this.renderer.resetIncremental();
@@ -625,6 +653,7 @@ export class DamageSegmentEncoder {
 			try {
 				this.renderer.expectUntil(startFrame + firstFrame + frameCount - 1);
 				for (let i = 0; i < prefetched.length; i++) {
+					throwIfAborted(signal, 'Render cancelled');
 					const item = prefetched[i]!;
 					const frame =
 						item instanceof VideoFrame
@@ -645,6 +674,7 @@ export class DamageSegmentEncoder {
 					onFrame();
 				}
 				for (let offset = resumeOffset + prefetched.length; offset < frameCount; offset++) {
+					throwIfAborted(signal, 'Render cancelled');
 					const picture = fromMemory
 						? await this.renderer.renderPicture(startFrame + firstFrame + offset)
 						: await this.renderer.render(startFrame + firstFrame + offset);
@@ -655,6 +685,7 @@ export class DamageSegmentEncoder {
 					}
 					onFrame();
 				}
+				throwIfAborted(signal, 'Render cancelled');
 				const finished = await encoder.finish();
 				decoderConfig = finished.decoderConfig;
 				webPackets = finished.packets;
@@ -691,6 +722,7 @@ export class DamageSegmentEncoder {
 			try {
 				this.renderer.expectUntil(startFrame + firstFrame + frameCount - 1);
 				for (let i = 0; i < prefetched.length; i++) {
+					throwIfAborted(signal, 'Render cancelled');
 					const item = prefetched[i]!;
 					const frame =
 						item instanceof VideoFrame
@@ -715,6 +747,7 @@ export class DamageSegmentEncoder {
 					onFrame();
 				}
 				for (let offset = resumeOffset + prefetched.length; offset < frameCount; offset++) {
+					throwIfAborted(signal, 'Render cancelled');
 					const picture = fromMemory
 						? await this.renderer.renderPicture(startFrame + firstFrame + offset)
 						: await this.renderer.render(startFrame + firstFrame + offset);
@@ -729,6 +762,7 @@ export class DamageSegmentEncoder {
 					}
 					onFrame();
 				}
+				throwIfAborted(signal, 'Render cancelled');
 				await output.finalize();
 			} catch (error) {
 				closeRemainingPrefetched();
@@ -738,6 +772,16 @@ export class DamageSegmentEncoder {
 		}
 
 		if (!decoderConfig) return null;
+		// When the entire segment went through WebCodecs and the caller defers joining for caching,
+		// return the raw packets untouched so the piece store can cache and join them once.
+		if (settings.deferJoin && resumeOffset === 0 && prefixPackets.length === 0) {
+			return {
+				index: segment.index,
+				encodedFrames: webPackets.length,
+				decoderConfig,
+				packets: webPackets
+			};
+		}
 		if (!sameBytes(descriptionBytes(decoderConfig), settings.join![ENCODER_INPUT]!)) {
 			throw new Error(`${SPLICE_FAILED}encoder-settings-differ`);
 		}
@@ -750,6 +794,7 @@ export class DamageSegmentEncoder {
 		return {
 			index: segment.index,
 			encodedFrames: prefixCodedFrames + webPackets.length,
+			joined: true,
 			decoderConfig: joinedDecoderConfig(this.joiner),
 			packets: prefixPackets
 		};
@@ -762,7 +807,8 @@ export class DamageSegmentEncoder {
 	private async encodeRepeat(
 		segment: VideoSegment,
 		fromMemory: boolean,
-		onFrame: () => void
+		onFrame: () => void,
+		signal?: AbortSignal
 	): Promise<EncodedVideoSegment | null> {
 		this.release();
 		const encoderInput = this.joiner.inputs[ENCODER_INPUT];
@@ -796,6 +842,7 @@ export class DamageSegmentEncoder {
 			try {
 				this.renderer.expectUntil(settings.startFrame + firstFrame + frameCount - 1);
 				for (let offset = -(segment.warmUpFrames ?? 0); offset < frameCount; offset++) {
+					throwIfAborted(signal, 'Render cancelled');
 					// Output frame 0 must never be skipped so the segment always starts on a fresh IDR.
 					const step = await this.renderer.renderIfChanged(
 						settings.startFrame + firstFrame + offset,
@@ -820,6 +867,7 @@ export class DamageSegmentEncoder {
 						onFrame();
 					}
 				}
+				throwIfAborted(signal, 'Render cancelled');
 				const finished = await encoder.finish();
 				decoderConfig = finished.decoderConfig;
 				webPackets = finished.packets;
@@ -854,6 +902,7 @@ export class DamageSegmentEncoder {
 			try {
 				this.renderer.expectUntil(settings.startFrame + firstFrame + frameCount - 1);
 				for (let offset = -(segment.warmUpFrames ?? 0); offset < frameCount; offset++) {
+					throwIfAborted(signal, 'Render cancelled');
 					// Output frame 0 must never be skipped so the segment always starts on a fresh IDR.
 					const step = await this.renderer.renderIfChanged(
 						settings.startFrame + firstFrame + offset,
@@ -882,6 +931,7 @@ export class DamageSegmentEncoder {
 						onFrame();
 					}
 				}
+				throwIfAborted(signal, 'Render cancelled');
 				await output.finalize();
 			} catch (error) {
 				await output.cancel().catch(() => undefined);
@@ -899,7 +949,7 @@ export class DamageSegmentEncoder {
 			if (webPackets[i]!.timestamp < webPackets[i - 1]!.timestamp) return null;
 		}
 
-		const state = createJoinState(segment.index);
+		const state = createJoinState(segment.joinIndex ?? segment.index);
 		const packets: EncodedVideoSegment['packets'] = [];
 		let w = 0;
 		let pocBase = 0;
@@ -944,6 +994,7 @@ export class DamageSegmentEncoder {
 		return {
 			index: segment.index,
 			encodedFrames: uniqueOffsets.length,
+			joined: true,
 			decoderConfig: joinedDecoderConfig(this.joiner),
 			packets
 		};

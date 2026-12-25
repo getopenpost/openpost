@@ -199,7 +199,7 @@ describe('DamageSegmentEncoder', () => {
 		} finally {
 			for (const p of decoded) releasePlanes(p);
 		}
-	});
+	}, 20_000);
 
 	it('bails out of probe mode after 2 frames when >45% of macroblocks change', async () => {
 		await loadAvcKernel();

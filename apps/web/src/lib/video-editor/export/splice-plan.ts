@@ -14,11 +14,11 @@ import {
 	sequenceColorGradeEffectsAtFrame
 } from '../effects/adjustment-layers';
 import { visualClipFadeOpacityAtFrame } from '../media/clip-fades';
+import { ActiveItemsIndex } from '../media/active-items-index';
 import { isPlainItem, isSmallCover } from '../media/picture-layers';
 import {
 	frameToSourceSeconds,
 	SAME_TIME,
-	isVisibleAtFrame,
 	paintOrder,
 	prepareTransitionBlends,
 	transitionBlendsAtFrame
@@ -123,17 +123,18 @@ function baseClipFinder({
 	const { width, height, fps } = project.metadata;
 	const items = project.timeline?.items ?? [];
 	const tracks = project.timeline?.tracks ?? [];
-	const topFirst = paintOrder(items, tracks)
-		.filter((item) => item.type !== 'audio' && (burnSubtitles || item.type !== 'subtitle'))
-		.reverse();
+	const ordered = paintOrder(items, tracks).filter(
+		(item) => item.type !== 'audio' && (burnSubtitles || item.type !== 'subtitle')
+	);
+	const activeIndex = new ActiveItemsIndex(ordered);
 	const orderByTrack = new Map(tracks.map((track) => [track.id, track.order]));
 	const adjustments = collectAdjustmentLayers(items, tracks);
 	const transitions = prepareTransitionBlends(
 		project.timeline?.transitions ?? [],
-		new Map(topFirst.map((item) => [item.id, item]))
+		new Map(ordered.map((item) => [item.id, item]))
 	);
 	const fullFrame = new Set(
-		topFirst.filter((item) => isFullFrameClip(item, media.get(item.mediaId ?? ''), width, height))
+		ordered.filter((item) => isFullFrameClip(item, media.get(item.mediaId ?? ''), width, height))
 	);
 	// Equal effects give the same object, so stretches can be compared.
 	const tones = new Map<string, ToneMap | null>();
@@ -149,9 +150,15 @@ function baseClipFinder({
 	return (frame) => {
 		if (transitionBlendsAtFrame(transitions, frame).size > 0) return null;
 		if (sequenceColorGradeEffectsAtFrame(adjustments, frame).length > 0) return null;
+		const masks = activeIndex.masksAt(frame);
+		const topMaskIndex =
+			masks.length > 0 ? activeIndex.paintIndexOf(masks[masks.length - 1]!.id) : -1;
+		const visible = activeIndex.visibleAt(frame);
 		let covered = false;
-		for (const item of topFirst) {
-			if (item.type === 'adjustment' || !isVisibleAtFrame(item, frame)) continue;
+		for (let i = visible.length - 1; i >= 0; i--) {
+			const item = visible[i]!;
+			if (topMaskIndex >= 0 && topMaskIndex > activeIndex.paintIndexOf(item.id)) return null;
+			if (item.type === 'adjustment') continue;
 			if (item.isMask) return null;
 			const order = orderByTrack.get(item.trackId) ?? 0;
 			const effects = effectsForItemAtFrame(item, order, adjustments, frame);
@@ -280,12 +287,12 @@ function sourceOrder(source: SpliceSource): SourceOrder {
  */
 function placeGroups(
 	item: TimelineItem,
-	source: SpliceSource,
+	order: SourceOrder,
 	from: number,
 	to: number,
 	fps: number
 ): PlacedGroup[] {
-	const { displayTimes, closedCut, closedKeys } = sourceOrder(source);
+	const { displayTimes, closedCut, closedKeys } = order;
 	const groups: PlacedGroup[] = [];
 	let group: PlacedGroup | null = null;
 	let fits = true;
@@ -371,10 +378,19 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 		if (frame > covered) pieces.push({ firstFrame: covered, frameCount: frame - covered });
 		covered = Math.max(covered, frame);
 	};
+	const orders = new Map<SpliceSource, SourceOrder>();
+	const orderFor = (source: SpliceSource): SourceOrder => {
+		let cached = orders.get(source);
+		if (!cached) {
+			cached = sourceOrder(source);
+			orders.set(source, cached);
+		}
+		return cached;
+	};
 	for (const { item, tone, from, to } of stretches) {
 		const mediaId = item.mediaId!;
 		const source = sources.get(mediaId)!;
-		for (const run of consecutiveRuns(placeGroups(item, source, from, to, fps))) {
+		for (const run of consecutiveRuns(placeGroups(item, orderFor(source), from, to, fps))) {
 			const firstFrame = run[0]!.firstFrame - startFrame;
 			renderUntil(firstFrame);
 			const groups = run.map(({ start, advances }) => ({ start, advances }));

@@ -438,6 +438,9 @@ export class WorkspaceContext {
 			return false;
 		if (current && current.id !== workspace.id) {
 			clearImageEditorSessionCaches();
+			void import('#lib/video-editor/export/render-ahead/piece-store.ts')
+				.then(({ clearRenderAheadWorkspace }) => clearRenderAheadWorkspace(current.id))
+				.catch(() => undefined);
 		}
 		this.currentWorkspace = workspace;
 		if (this.browser) {

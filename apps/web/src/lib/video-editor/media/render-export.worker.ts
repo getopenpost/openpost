@@ -119,7 +119,8 @@ async function openMedia(message: WorkerRenderStartBase): Promise<void> {
 	mediaPool.loadAll(message.media);
 }
 
-async function openProject(message: WorkerRenderStartBase): Promise<void> {
+/** Returns whether every font of the project loaded. */
+async function openProject(message: WorkerRenderStartBase): Promise<boolean> {
 	if (warmupPromise) await warmupPromise;
 	await openMedia(message);
 	if (message.project.definitions?.length) {
@@ -128,7 +129,7 @@ async function openProject(message: WorkerRenderStartBase): Promise<void> {
 	}
 	const { loadTextFonts, registerFontFaces } = await import('../typography/text-fonts.svelte');
 	registerFontsOnce(message.fonts, registerFontFaces);
-	await loadTextFonts(message.project);
+	return loadTextFonts(message.project);
 }
 
 async function renderSequence(
@@ -163,17 +164,26 @@ async function renderSequence(
 }
 
 /** Encode the segments the page asks for, one at a time, until it ends this worker. */
-async function serveSegments(message: WorkerVideoSegmentsStart): Promise<void> {
+async function serveSegments(
+	message: WorkerVideoSegmentsStart,
+	fontsLoaded: boolean
+): Promise<void> {
 	const { TimelineSegmentRenderer } = await import('./render-export');
 	const { requestId } = message;
+	const controller = new AbortController();
+	activeRequests.set(requestId, controller);
 	const renderer = new TimelineSegmentRenderer(message.project, message.settings);
 	segmentEncoders.set(requestId, (segment) => {
 		void renderer
-			.encode(segment, () => respond({ type: 'segment-frame', requestId }))
+			.encode(segment, () => respond({ type: 'segment-frame', requestId }), controller.signal)
 			.then(
 				(encoded) =>
 					respond(
-						{ type: 'segment-encoded', requestId, segment: encoded },
+						{
+							type: 'segment-encoded',
+							requestId,
+							segment: fontsLoaded ? encoded : { ...encoded, fallbackFonts: true }
+						},
 						encoded.packets.map((packet) => packet.data.buffer)
 					),
 				(error) => respondError(requestId, error)
@@ -243,8 +253,7 @@ self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 	configureProfiling({ enabled: message.profiling === true });
 	if (message.mode === 'video-segments') {
 		try {
-			await openProject(message);
-			await serveSegments(message);
+			await serveSegments(message, await openProject(message));
 		} catch (error) {
 			respondError(message.requestId, error);
 		}

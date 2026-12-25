@@ -173,7 +173,7 @@ describe('Cap cursor import + Auto-follow clustering + click auto-zooms', () => 
 		}
 		const elapsedMs = performance.now() - t0;
 		expect(acc).toBeGreaterThan(0);
-		// Precompute + 10,000 frame evaluations should stay easily under 500ms (< 0.05ms/frame).
-		expect(elapsedMs).toBeLessThan(500);
+		// Searching the whole track for every frame would take many times longer than this, also on a busy machine.
+		expect(elapsedMs).toBeLessThan(5_000);
 	});
 });

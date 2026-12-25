@@ -423,6 +423,7 @@
 						onextractsubtitles={(media) => shell.dialogs.openEmbeddedSubtitles(media)}
 						onfindclips={(media) => shell.dialogs.openFindClips(media)}
 						onimport={() => shell.run('media.import')}
+						onimportfolder={() => shell.run('media.importFolderPicker')}
 						onrecord={() => shell.run('media.record')}
 						importProjectAsset={importAsset}
 					/>

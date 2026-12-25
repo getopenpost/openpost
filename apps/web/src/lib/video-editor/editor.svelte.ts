@@ -243,13 +243,14 @@ class EditorSession {
 			const media =
 				this.cloudProject && this.cloudRepository
 					? await this.cloudRepository.listMedia(projectId)
-					: await getMediaForProject(projectId);
+					: await getMediaForProject(projectId, project);
 			mediaPool.loadAll(media);
 			this.missingFontAssetIds = await loadProjectFontAssets(project, media);
 			if (this.missingFontAssetIds.length > 0) {
 				logger.warn(`Could not restore ${this.missingFontAssetIds.length} project font asset(s)`);
 			}
-			await mediaRecovery.scan(media, timelineStore.items);
+			// Run source recovery in the background so project open is not blocked on per-file checks.
+			void mediaRecovery.scan(media, timelineStore.items);
 			this.requestPoster(project);
 			this.configurePeriodicAutosave();
 			if (migration?.migrated) {

@@ -9,9 +9,20 @@
 
 The tracks cover video decoding, frame composition, encoder submission and backpressure, export finalization, proxy generation, filmstrip loading, and the Image Editor's load, canvas, save, preview, background removal, and export metrics. Video export workers inherit the page's profiling choice. Worker entries appear on their own thread in the recording.
 
-The page writes the file. One worker mixes and encodes the sound (`export-audio.ts`), and several workers each compose and encode a segment of the picture (`render-segments.ts`), so expect overlapping composition and encoder spans on several threads. Up to ten encode with a software encoder and up to four with a hardware one, fewer for large pictures or little memory. When the export can keep source pictures, up to twelve workers run (eight when the browser reports 8 GB of memory or less). Where the browser has no AAC encoder, the sound worker runs several copies of the bundled one on segments that overlap by a few packets. One browser-wide export shows how they compare: measure throughput end to end, not per worker.
+The page writes the file. One worker mixes and encodes the sound (`export-audio.ts`), and several workers each compose and encode a segment of the picture (`render-segments.ts`), so expect overlapping composition and encoder spans on several threads. Before choosing worker counts, `hardware-export-probe.ts` runs a short cached probe of hardware encoding speed, session capacity, flush latency, and GPU canvas cost; it falls back automatically to software when hardware fails or is slower than software, and joins hardware and software H.264 workers when spare cores help. Up to ten encode with a software encoder; hardware worker count follows the probed session limit (bounded by memory and resolution). When the export can keep source pictures, up to twelve workers run (eight when the browser reports 8 GB of memory or less). Where the browser has no AAC encoder, the sound worker runs several copies of the bundled one on segments that overlap by a few packets. One browser-wide export shows how they compare: measure throughput end to end, not per worker.
 
-With a software encoder, frames are drawn in memory where possible. These have "Resample" and "Colour look" spans; a frame without them went through the GPU. Reading a GPU picture back is the slowest step of an export, so look for those frames first.
+With a software encoder (and when planar WebAssembly effects or picture copying beat the GPU round trip on a hardware encoder), frames are drawn in memory where possible. These have "Resample" and "Colour look" spans; a frame without them went through the GPU. Reading a GPU picture back is the slowest step of an export, so look for those frames first.
+
+### Inspect the last export timing report
+
+After any worker-backed video export finishes, a numeric-only summary is stored on `globalThis.__openpostLastExportTiming` (single slot, overwritten on the next export, zero project names, file paths, or user content). Open the browser DevTools Console and inspect `window.__openpostLastExportTiming` to read:
+
+- Chosen path and sizing: `mode` (`hardware`, `hybrid`, or `software`), `composition` (`gpu` or `memory`), `width`, `height`, `fps`, `totalFrames`, `segments`, `hwWorkers`, `swWorkers`, `copyWorkers`.
+- Wall timings and throughput: `probeMs`, `totalMs`, `finalizeMs`, `effectiveFps`.
+- Aggregated worker counters: `decodeAndComposeMs`, `encodeSubmitMs`, `encodeWaitMs`, `flushMs`, `encoderOpens`, `encoderFlushes`, `gpuFrames`, `memoryFrames`, `passthroughFrames`, `hwEncodedFrames`, `swEncodedFrames`, `copiedFrames`.
+- Cached probe snapshot: `probe` (`hwSupported`, `hwSingleFps`, `hwAggregateFps`, `hwSessions`, `hwOpenMs`, `hwFlushMs`, `hwGpuCanvasMs`, `swSingleFps`, `canHybridJoin`, `fallbackReason`).
+
+When `?profile=1` is active, the same summary is also emitted as an `OpenPost/Export/Summary` marker on the DevTools Performance timeline and cleared immediately from the Performance buffer.
 
 Composition includes its decode waits. Encoder submission includes both native encoder and output-writer backpressure. These overlapping durations are not additive, and they are not measurements of GPU kernel time. Use the browser's main-thread, worker, GPU, and network tracks to investigate the remaining time. The Video Editor also has an existing **Toggle performance overlay** command for preview frame rate and dropped frames.
 

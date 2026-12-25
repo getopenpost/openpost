@@ -42,7 +42,7 @@ export interface FramePart {
 	halvings: number;
 }
 
-const BAND_BYTES = 256 * 1024;
+const BAND_BYTES = 768 * 1024;
 const MIN_SIZE = 16;
 /** Source samples the widest filter reads beyond what it shows, on each side. */
 const FILTER_REACH = 8;

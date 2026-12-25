@@ -125,6 +125,45 @@ describe('layout.apply and photos.slideshow commands', () => {
 		expect(timelineStore.items).toHaveLength(0);
 	});
 
+	it('refuses a sound source that is not one of the clips, and keeps the level of the chosen one', async () => {
+		for (const id of ['left', 'right']) {
+			mediaPool.upsert(makeMedia({ id, fileName: `${id}.mp4`, hasAudio: true }), 'ready');
+		}
+		const refused = await registry.invoke('layout.apply', {
+			media: ['left.mp4', 'right.mp4'],
+			soundFrom: 'middle.mp4'
+		});
+		expect(refused).toMatchObject({ ok: false, code: 'invalid_arguments' });
+		expect(timelineStore.items).toHaveLength(0);
+
+		const placed = commandReceiptItemsSchema.parse(
+			await registry.invoke('layout.apply', {
+				media: ['left.mp4', 'right.mp4'],
+				soundFrom: 'right.mp4'
+			})
+		);
+		const [left, right] = placed.items.map((item) => item.id);
+		expect(timelineStore.itemById.get(left!)?.volume).toBe(0);
+		expect(timelineStore.itemById.get(right!)?.volume).toBe(1);
+
+		timelineStore._updateItems([{ id: right!, patch: { volume: 0.4 } }]);
+		await registry.invoke('layout.apply', {
+			itemIds: [left!, right!],
+			layout: 'stacked',
+			soundFrom: 1
+		});
+		expect(timelineStore.itemById.get(right!)?.volume).toBe(0.4);
+	});
+
+	it('says when there was no music to fit', async () => {
+		mediaPool.upsert(makeMedia({ id: 'p', fileName: 'p.jpg', tags: ['image'] }), 'ready');
+		const result = await registry.invoke('photos.slideshow', {
+			media: ['p.jpg'],
+			fitToMusic: true
+		});
+		expect(result).toMatchObject({ ok: true, fittedToMusic: false, durationSeconds: 4 });
+	});
+
 	it('ensures PiP overlay track sits above the main clip and supports fill-the-sides modes', async () => {
 		// Put main on track order 0 (top) and cam on track order 1 (bottom) deliberately.
 		const topTrack = makeTrack('v-top', 'video', 0);
@@ -226,7 +265,7 @@ describe('layout.apply and photos.slideshow commands', () => {
 					width: isPortrait ? 1080 : 1920,
 					height: isPortrait ? 1620 : 1080,
 					tags: ['image'],
-					dateTaken: Date.UTC(2026, 0, 1) + i * 60_000
+					recordedAt: new Date(Date.UTC(2026, 0, 1) + i * 60_000).toISOString()
 				}),
 				'ready'
 			);

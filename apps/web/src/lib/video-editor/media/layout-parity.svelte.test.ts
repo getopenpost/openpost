@@ -419,7 +419,7 @@ describe('layout preview, export canvas, and planar memory compositor parity', (
 
 		const meta = await readImageExif(exifBlob);
 		expect(meta.orientation).toBe(6);
-		expect(meta.dateTaken).toBe(Date.parse('2026-08-20T11:22:33Z'));
+		expect(meta.recordedAt).toBe(new Date(2026, 7, 20, 11, 22, 33).toISOString());
 
 		const bitmap = await createImageBitmap(exifBlob, { imageOrientation: 'from-image' });
 		try {
@@ -470,80 +470,6 @@ describe('layout preview, export canvas, and planar memory compositor parity', (
 			expect(most).toBeLessThan(14);
 		} finally {
 			bitmap.close();
-		}
-	});
-
-	it('renders a visual contact sheet comparing export canvas frames of every layout', async () => {
-		if (import.meta.env.VITE_LAYOUT_CAPTURE !== '1') return;
-		await page.viewport(1280, 900);
-		const grid = document.createElement('div');
-		grid.style.cssText =
-			'display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:16px;background:#111;color:#eee;font-family:sans-serif;font-size:12px;';
-		document.body.append(grid);
-		try {
-			for (const spec of layoutCases) {
-				const layoutItems = spec.sources.map((src, i) => ({
-					id: `clip-${i}`,
-					sourceWidth: src.w,
-					sourceHeight: src.h
-				}));
-				const placements = computeLayoutCells(layoutItems, WIDTH, HEIGHT, {
-					preset: spec.preset,
-					gap: spec.gap ?? 0,
-					cornerRadius: spec.cornerRadius,
-					cells: spec.focus ? [{ fit: 'fill', focus: spec.focus }] : undefined
-				});
-				const displayCanvas = document.createElement('canvas');
-				displayCanvas.width = WIDTH;
-				displayCanvas.height = HEIGHT;
-				displayCanvas.style.cssText =
-					'width:100%;height:auto;border:1px solid #333;border-radius:4px;';
-				const localStack = new CanvasStackCompositor(displayCanvas);
-				localStack.beginFrame(WIDTH, HEIGHT, '#182028');
-				const colors = ['#d9534f', '#3b82f6', '#22c55e', '#f59e0b'];
-				spec.sources.forEach((src, i) => {
-					const srcCanvas = new OffscreenCanvas(src.w, src.h);
-					const ctx = srcCanvas.getContext('2d')!;
-					ctx.fillStyle = colors[i % colors.length]!;
-					ctx.fillRect(0, 0, src.w, src.h);
-					// Draw a face-like circle in upper third and a grid so cropping/focus is obvious.
-					ctx.strokeStyle = 'rgba(255,255,255,0.4)';
-					ctx.lineWidth = 4;
-					ctx.strokeRect(8, 8, src.w - 16, src.h - 16);
-					ctx.fillStyle = '#fff';
-					ctx.beginPath();
-					ctx.arc(src.w * 0.5, src.h * 0.35, Math.min(src.w, src.h) * 0.16, 0, Math.PI * 2);
-					ctx.fill();
-					const id = `clip-${i}`;
-					const placed = placements.get(id)!;
-					const item: TimelineItem = {
-						id,
-						trackId: `v${i}`,
-						from: 0,
-						durationInFrames: 30,
-						label: id,
-						type: 'image',
-						sourceWidth: src.w,
-						sourceHeight: src.h,
-						transform: placed.transform,
-						crop: placed.crop
-					};
-					localStack.compositeLayer({ source: srcCanvas, width: src.w, height: src.h }, item, 1, 0);
-				});
-				localStack.dispose();
-				const card = document.createElement('div');
-				const label = document.createElement('div');
-				label.textContent = spec.name;
-				label.style.marginBottom = '4px';
-				card.append(label, displayCanvas);
-				grid.append(card);
-			}
-			await page.screenshot({
-				path: '__screenshots__/layouts/layouts-contact-sheet.png',
-				element: grid
-			});
-		} finally {
-			grid.remove();
 		}
 	});
 });

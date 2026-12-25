@@ -54,7 +54,8 @@ function clamp01(value: number): number {
 }
 
 function captureTimeOf(media: MediaMetadata): number {
-	if (media.dateTaken !== undefined && Number.isFinite(media.dateTaken)) return media.dateTaken;
+	const recorded = Date.parse(media.recordedAt ?? '');
+	if (Number.isFinite(recorded)) return recorded;
 	if (media.fileLastModified !== undefined && Number.isFinite(media.fileLastModified)) {
 		return media.fileLastModified;
 	}

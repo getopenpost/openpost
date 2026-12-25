@@ -74,8 +74,6 @@ export interface MediaMetadata {
 	offlineUrl?: string;
 	contentHash?: string;
 	fileLastModified?: number;
-	/** Capture timestamp in epoch ms read from EXIF DateTimeOriginal when available. */
-	dateTaken?: number;
 	/** Original selected source identity when import preparation changes the stored file. */
 	sourceFileName?: string;
 	sourceFileSize?: number;
@@ -87,6 +85,8 @@ export interface MediaMetadata {
 	duration: number;
 	width: number;
 	height: number;
+	/** ISO time the recording started, from the container. Absent when the file does not say. */
+	recordedAt?: string;
 	fps: number;
 	/** Timestamp-derived source frame-rate truth. Absent on media imported before MediaBunny 1.54. */
 	frameRateMetrics?: VideoFrameRateMetrics;

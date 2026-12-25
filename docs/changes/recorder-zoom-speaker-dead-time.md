@@ -1,5 +1,5 @@
 ### Added
 
-- Screen recordings can now zoom in on clicks with one button, using saved clicks when recording this page or detecting pointer motion, clicks, screen changes, and typing from the picture while keeping zooms editable, pointer-safe, and still during typing.
-- **Speed up quiet parts** accelerates stretches of a screen recording where nothing moves on screen and nobody talks, ripples later clips closed, and adds a compact speed sign shown in both preview and export.
-- Multicam **Follow the speaker** now reads per-track or per-channel loudness, cuts to a wide shot when several people talk or nobody talks, and shows a clear notice with a wide-shot button when everyone shares one microphone.
+- Screen recordings can zoom in on every click with one button. OpenPost finds clicks and typing in the picture, so it also works on recordings from other apps. The zooms stay editable.
+- **Speed up quiet parts** plays the parts of a screen recording where nothing moves and nobody talks at four times the speed, with a small sign on the picture.
+- **Follow the speaker** works with separate audio files and with two people on the left and right of one recording. Choose a wide shot for the moments when several people talk or nobody does.

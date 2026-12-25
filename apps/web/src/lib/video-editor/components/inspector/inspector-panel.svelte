@@ -39,6 +39,9 @@
 	import AudioSection from './audio-section.svelte';
 	import FocusSection from './focus-section.svelte';
 	import CursorSection from './cursor-section.svelte';
+	import StabilizeSection from './stabilize-section.svelte';
+	import FollowSection from './follow-section.svelte';
+	import HideSection from './hide-section.svelte';
 	import CropSection from './crop-section.svelte';
 	import EffectsSection from './effects-section.svelte';
 	import EqSection from './eq-section.svelte';
@@ -244,6 +247,12 @@
 				item={items[0]}
 				defaultOpen={inspectorView.reveal?.id === 'cursor'}
 			/>
+		{:else if section.id === 'stabilize'}
+			<StabilizeSection {items} defaultOpen={inspectorView.reveal?.id === 'stabilize'} {onedit} />
+		{:else if section.id === 'follow'}
+			<FollowSection item={items[0]} defaultOpen={inspectorView.reveal?.id === 'follow'} {onedit} />
+		{:else if section.id === 'hide'}
+			<HideSection item={items[0]} defaultOpen={inspectorView.reveal?.id === 'hide'} {onedit} />
 		{:else if section.id === 'crop'}
 			<CropSection {items} {defaultOpen} {onedit} />
 		{:else if section.id === 'speed'}

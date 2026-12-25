@@ -48,11 +48,7 @@ import {
 } from './document';
 import { imageEditorPageDimensions } from './page-dimensions';
 import { createTextCurvePath, shadowColor, shadowOffset, textCurveStartOffset } from './effects';
-import {
-	createImageEditorCanvasGradient,
-	gradientColorAt,
-	paintImageEditorCanvasGradient
-} from './gradient';
+import { paintImageEditorCanvasGradient } from './gradient';
 import { ImageGradeRenderer, type ImageGradeBackend } from '#lib/editor-color-grade/image-grade.ts';
 import { IMAGE_COLOR_GRADE_VERSION } from '#lib/editor-color-grade/model.ts';
 import { createGpuCompositor } from '#lib/video-editor/effects/gpu/compositor.ts';
@@ -66,10 +62,40 @@ import {
 } from './selection';
 import { imageEditorTransformFromCenterDecomposition } from './collective-transform';
 import type { TPointerEvent } from 'fabric';
-
-type FabricModule = typeof import('fabric');
-type FabricCanvas = InstanceType<FabricModule['Canvas']>;
-type FabricStaticCanvas = InstanceType<FabricModule['StaticCanvas']>;
+import {
+	imageEditorFabricObjects,
+	isEditableFabricText,
+	isFabricObjectCollection,
+	setFabricRenderer,
+	type EditableFabricText,
+	type FabricCanvas,
+	type FabricImageObject,
+	type FabricModule,
+	type FabricObject,
+	type FabricStaticCanvas
+} from './fabric-types';
+import { clamp, computeImageGeometry, type ImageEditorImageGeometry } from './image-geometry';
+import {
+	colorWithOpacity,
+	createAlphaStrokeBitmap,
+	createGradientBitmap,
+	decorationTransform,
+	drawEraseMaskClip,
+	drawInnerShadow,
+	drawPaintArtwork,
+	drawVectorStroke,
+	effectiveMask
+} from './layer-artwork';
+import { imageEditorPixelGrid, type ImageEditorPixelGrid } from './pixel-grid';
+import {
+	imageEditorScreenZoom,
+	nearestSnap,
+	SNAP_SCREEN_PX,
+	snapImageEditorPoint,
+	snapImageEditorResize,
+	type ImageEditorPointSnap
+} from './snapping';
+import { applyTextRuns, curvedTextContent, textStyle } from './text-layout';
 
 /**
  * Fabric picks image layers per pixel, so a click on a transparent pixel of the selected logo
@@ -103,53 +129,6 @@ function selectionAwareCanvas(fabric: FabricModule) {
 		}
 	};
 }
-type FabricObject = InstanceType<FabricModule['FabricObject']> & {
-	__imageEditorLayerID?: string;
-	__imageEditorDecorationKind?: 'stroke' | 'inner_shadow';
-	__imageEditorObjectURL?: string;
-	__imageEditorSourceWidth?: number;
-	__imageEditorSourceHeight?: number;
-	__imageEditorGradeApplied?: boolean;
-	__imageEditorAnimationSourceIndex?: number;
-	snapAngle?: number;
-	snapThreshold?: number;
-	__corner?: string;
-};
-type FabricImageObject = InstanceType<FabricModule['FabricImage']> &
-	FabricObject & {
-		__imageEditorGradeApplied?: boolean;
-		__imageEditorGradeSource?: ReturnType<FabricImageObject['getElement']>;
-		__imageEditorGradeKey?: string;
-		__imageEditorFilterKey?: string;
-		__imageEditorGradeGeometry?: ImageEditorImageGeometry;
-		__imageEditorGradeCanvas?: HTMLCanvasElement;
-		__imageEditorGradeBackend?: ImageGradeBackend;
-		__imageEditorRenderWidth?: number;
-		__imageEditorRenderHeight?: number;
-	};
-
-interface FabricObjectCollection extends FabricObject {
-	getObjects(): InstanceType<FabricModule['FabricObject']>[];
-}
-
-interface EditableFabricText extends FabricObject {
-	text: string;
-	hiddenTextarea?: HTMLTextAreaElement | null;
-	selectionStart: number;
-	selectionEnd: number;
-	styles: Record<number, Record<number, Record<string, string | number | boolean>>>;
-	get2DCursorLocation(
-		index: number,
-		skipWrapping?: boolean
-	): { lineIndex: number; charIndex: number };
-	initDimensions(): void;
-	enterEditing(): void;
-	setSelectionStart(index: number): void;
-	setSelectionEnd(index: number): void;
-	getSelectionStartFromPointer(event: Event): number;
-	selectAll?(): void;
-	isEditing?: boolean;
-}
 
 interface PointerModifiers {
 	altKey: boolean;
@@ -157,14 +136,6 @@ interface PointerModifiers {
 	metaKey: boolean;
 	shiftKey: boolean;
 	button: number;
-}
-
-function isFabricObjectCollection(object: FabricObject): object is FabricObjectCollection {
-	return 'getObjects' in object;
-}
-
-function isEditableFabricText(object: FabricObject): object is EditableFabricText {
-	return 'enterEditing' in object && 'initDimensions' in object && 'text' in object;
 }
 
 function pointerModifiers(event: Event | undefined): PointerModifiers {
@@ -176,37 +147,6 @@ function pointerModifiers(event: Event | undefined): PointerModifiers {
 		shiftKey: Boolean(event && 'shiftKey' in event && event.shiftKey),
 		button: Number.isInteger(button) ? button : -1
 	};
-}
-
-function imageEditorFabricObjects(
-	objects: InstanceType<FabricModule['FabricObject']>[]
-): FabricObject[] {
-	// SAFETY: ImageEditor metadata is optional and is attached only to objects owned by this adapter.
-	return objects as FabricObject[];
-}
-function setFabricRenderer(
-	object: FabricObject,
-	render: (context: CanvasRenderingContext2D) => void
-): void {
-	Object.assign(object, { _render: render });
-}
-
-export interface ImageEditorImageGeometry {
-	left: number;
-	top: number;
-	cropX: number;
-	cropY: number;
-	width: number;
-	height: number;
-	scaleX: number;
-	scaleY: number;
-}
-
-export interface ImageEditorPixelGrid {
-	data: Uint8ClampedArray;
-	width: number;
-	height: number;
-	centerPixel: Uint8ClampedArray;
 }
 
 interface FabricAdapterOptions extends FabricCallbacks {
@@ -239,7 +179,6 @@ interface FabricCallbacks {
 	onRender?(canvas: HTMLCanvasElement, pageID: string): void;
 }
 
-const SNAP_SCREEN_PX = 10;
 const ROTATION_SNAP_ANGLE = 15;
 const MAX_INTERACTIVE_DIAMOND_BITMAP_DIMENSION = 1024;
 const MAX_INTERACTIVE_GRADE_DIMENSION = 1024;
@@ -252,25 +191,6 @@ export interface FabricAdapterPerformanceCounters {
 	objectUpdates: number;
 	decorationRebuilds: number;
 	orderSyncs: number;
-}
-
-export interface ImageEditorSnapBounds {
-	left: number;
-	top: number;
-	width: number;
-	height: number;
-}
-
-export interface ImageEditorResizeSnap {
-	bounds: ImageEditorSnapBounds;
-	guideX: number | null;
-	guideY: number | null;
-}
-
-export interface ImageEditorPointSnap {
-	point: SelectionPoint;
-	guideX: number | null;
-	guideY: number | null;
 }
 
 interface ImageEditorAlphaHitMask {
@@ -287,135 +207,6 @@ interface ImageGradeRenderPlan {
 }
 
 const MAXIMUM_ALPHA_HIT_MASK_PIXELS = 1_048_576;
-
-export function imageEditorScreenZoom(
-	canvasZoom: number,
-	renderedWidth: number,
-	logicalWidth: number
-): number {
-	const internalZoom = Number.isFinite(canvasZoom) ? Math.max(0.01, canvasZoom) : 1;
-	if (!Number.isFinite(renderedWidth) || renderedWidth <= 0) return internalZoom;
-	if (!Number.isFinite(logicalWidth) || logicalWidth <= 0) return internalZoom;
-	return Math.max(0.01, internalZoom * (renderedWidth / logicalWidth));
-}
-
-export function imageEditorPixelGrid(
-	image: Pick<ImageData, 'data' | 'width' | 'height'>,
-	point: SelectionPoint,
-	radius = 4
-): ImageEditorPixelGrid {
-	const safeRadius = Math.max(1, Math.min(16, Math.floor(radius)));
-	const size = safeRadius * 2 + 1;
-	const data = new Uint8ClampedArray(size * size * 4);
-	const centerX = Math.floor(point.x);
-	const centerY = Math.floor(point.y);
-	for (let outputY = 0; outputY < size; outputY++) {
-		const sourceY = centerY + outputY - safeRadius;
-		if (sourceY < 0 || sourceY >= image.height) continue;
-		for (let outputX = 0; outputX < size; outputX++) {
-			const sourceX = centerX + outputX - safeRadius;
-			if (sourceX < 0 || sourceX >= image.width) continue;
-			const sourceOffset = (sourceY * image.width + sourceX) * 4;
-			const outputOffset = (outputY * size + outputX) * 4;
-			data.set(image.data.subarray(sourceOffset, sourceOffset + 4), outputOffset);
-		}
-	}
-	const centerOffset = (safeRadius * size + safeRadius) * 4;
-	return {
-		data,
-		width: size,
-		height: size,
-		centerPixel: data.slice(centerOffset, centerOffset + 4)
-	};
-}
-
-function nearestSnap(
-	value: number,
-	candidates: readonly number[],
-	threshold: number
-): number | null {
-	let nearest: number | null = null;
-	let distance = threshold + Number.EPSILON;
-	for (const candidate of candidates) {
-		const nextDistance = Math.abs(candidate - value);
-		if (nextDistance > threshold || nextDistance >= distance) continue;
-		nearest = candidate;
-		distance = nextDistance;
-	}
-	return nearest;
-}
-
-export function snapImageEditorPoint(
-	point: SelectionPoint,
-	candidatesX: readonly number[],
-	candidatesY: readonly number[],
-	threshold: number,
-	axes: 'both' | 'x' | 'y' = 'both'
-): ImageEditorPointSnap {
-	const guideX = axes === 'y' ? null : nearestSnap(point.x, candidatesX, threshold);
-	const guideY = axes === 'x' ? null : nearestSnap(point.y, candidatesY, threshold);
-	return {
-		point: {
-			...point,
-			x: guideX ?? point.x,
-			y: guideY ?? point.y
-		},
-		guideX,
-		guideY
-	};
-}
-
-export function snapImageEditorResize(
-	bounds: ImageEditorSnapBounds,
-	corner: string,
-	candidatesX: readonly number[],
-	candidatesY: readonly number[],
-	threshold: number
-): ImageEditorResizeSnap {
-	const next = { ...bounds };
-	const right = bounds.left + bounds.width;
-	const bottom = bounds.top + bounds.height;
-	const horizontalEdge = corner.includes('l') ? 'left' : corner.includes('r') ? 'right' : '';
-	const verticalEdge = corner.includes('t') ? 'top' : corner.includes('b') ? 'bottom' : '';
-	const horizontalValue = horizontalEdge === 'left' ? bounds.left : right;
-	const verticalValue = verticalEdge === 'top' ? bounds.top : bottom;
-	const guideX = horizontalEdge ? nearestSnap(horizontalValue, candidatesX, threshold) : null;
-	const guideY = verticalEdge ? nearestSnap(verticalValue, candidatesY, threshold) : null;
-	const preserveAspect = Boolean(horizontalEdge && verticalEdge);
-
-	if (preserveAspect && guideX !== null && guideY !== null) {
-		if (Math.abs(guideX - horizontalValue) <= Math.abs(guideY - verticalValue)) {
-			return snapImageEditorResize(bounds, corner, [guideX], [], threshold);
-		}
-		return snapImageEditorResize(bounds, corner, [], [guideY], threshold);
-	}
-
-	if (guideX !== null) {
-		const width = horizontalEdge === 'left' ? right - guideX : guideX - bounds.left;
-		if (width >= 1) {
-			next.width = width;
-			if (horizontalEdge === 'left') next.left = guideX;
-			if (preserveAspect) {
-				next.height = bounds.height * (width / Math.max(1, bounds.width));
-				if (verticalEdge === 'top') next.top = bottom - next.height;
-			}
-		}
-	}
-
-	if (guideY !== null) {
-		const height = verticalEdge === 'top' ? bottom - guideY : guideY - bounds.top;
-		if (height >= 1) {
-			next.height = height;
-			if (verticalEdge === 'top') next.top = guideY;
-			if (preserveAspect) {
-				next.width = bounds.width * (height / Math.max(1, bounds.height));
-				if (horizontalEdge === 'left') next.left = right - next.width;
-			}
-		}
-	}
-
-	return { bounds: next, guideX, guideY };
-}
 
 function applyImageEditorRotationConstraint(
 	target: { snapAngle?: number; snapThreshold?: number },
@@ -3558,443 +3349,4 @@ export class OpenPostFabricAdapter {
 		URL.revokeObjectURL(url);
 		this.objectURLs.delete(url);
 	}
-}
-
-interface ImageEditorRenderMask {
-	shape: 'rectangle' | 'rounded_rectangle' | 'circle' | 'ellipse' | 'diamond';
-	insetX: number;
-	insetY: number;
-	radius: number;
-}
-
-function decorationTransform(target: FabricObject) {
-	return {
-		left: target.left,
-		top: target.top,
-		width: target.width,
-		height: target.height,
-		scaleX: target.scaleX,
-		scaleY: target.scaleY,
-		angle: target.angle,
-		flipX: target.flipX,
-		flipY: target.flipY,
-		originX: target.originX,
-		originY: target.originY
-	};
-}
-
-function effectiveMask(layer: ImageEditorLayer, object: FabricObject): ImageEditorRenderMask {
-	const scaleX = Math.max(0.01, Math.abs(object.scaleX ?? 1));
-	const scaleY = Math.max(0.01, Math.abs(object.scaleY ?? 1));
-	if (layer.mask) {
-		return {
-			shape: layer.mask.shape,
-			insetX: layer.mask.inset / scaleX,
-			insetY: layer.mask.inset / scaleY,
-			radius: layer.mask.radius / Math.max(scaleX, scaleY)
-		};
-	}
-	if (layer.shape?.kind === 'ellipse') {
-		return { shape: 'ellipse', insetX: 0, insetY: 0, radius: 0 };
-	}
-	if (layer.shape?.kind === 'rounded_rectangle') {
-		return {
-			shape: 'rounded_rectangle',
-			insetX: 0,
-			insetY: 0,
-			radius: layer.shape.radius / Math.max(scaleX, scaleY)
-		};
-	}
-	return { shape: 'rectangle', insetX: 0, insetY: 0, radius: 0 };
-}
-
-function appendMaskPath(
-	context: CanvasRenderingContext2D,
-	width: number,
-	height: number,
-	mask: ImageEditorRenderMask
-): void {
-	const maskedWidth = Math.max(1, width - mask.insetX * 2);
-	const maskedHeight = Math.max(1, height - mask.insetY * 2);
-	const left = -maskedWidth / 2;
-	const top = -maskedHeight / 2;
-	if (mask.shape === 'circle') {
-		context.arc(0, 0, Math.min(maskedWidth, maskedHeight) / 2, 0, Math.PI * 2);
-		return;
-	}
-	if (mask.shape === 'ellipse') {
-		context.ellipse(0, 0, maskedWidth / 2, maskedHeight / 2, 0, 0, Math.PI * 2);
-		return;
-	}
-	if (mask.shape === 'diamond') {
-		context.moveTo(0, top);
-		context.lineTo(maskedWidth / 2, 0);
-		context.lineTo(0, maskedHeight / 2);
-		context.lineTo(left, 0);
-		context.closePath();
-		return;
-	}
-	const radius =
-		mask.shape === 'rounded_rectangle'
-			? Math.min(mask.radius, maskedWidth / 2, maskedHeight / 2)
-			: 0;
-	if (radius <= 0) {
-		context.rect(left, top, maskedWidth, maskedHeight);
-		return;
-	}
-	context.moveTo(left + radius, top);
-	context.lineTo(left + maskedWidth - radius, top);
-	context.quadraticCurveTo(left + maskedWidth, top, left + maskedWidth, top + radius);
-	context.lineTo(left + maskedWidth, top + maskedHeight - radius);
-	context.quadraticCurveTo(
-		left + maskedWidth,
-		top + maskedHeight,
-		left + maskedWidth - radius,
-		top + maskedHeight
-	);
-	context.lineTo(left + radius, top + maskedHeight);
-	context.quadraticCurveTo(left, top + maskedHeight, left, top + maskedHeight - radius);
-	context.lineTo(left, top + radius);
-	context.quadraticCurveTo(left, top, left + radius, top);
-	context.closePath();
-}
-
-function drawPaintArtwork(
-	context: CanvasRenderingContext2D,
-	paint: NonNullable<ImageEditorLayer['paint']>
-): void {
-	context.fillStyle = paint.color;
-	context.strokeStyle = paint.color;
-	if (paint.kind === 'fill') {
-		context.beginPath();
-		for (const span of paint.spans) {
-			context.rect(span.x, span.y, span.width, 1);
-		}
-		context.fill();
-	} else if (paint.points.length === 1) {
-		const point = paint.points[0];
-		context.beginPath();
-		context.arc(point.x, point.y, paint.size / 2, 0, Math.PI * 2);
-		context.fill();
-	} else if (paint.points.length > 1) {
-		context.lineWidth = paint.size;
-		context.lineCap = 'round';
-		context.lineJoin = 'round';
-		context.beginPath();
-		context.moveTo(paint.points[0].x, paint.points[0].y);
-		for (let index = 1; index < paint.points.length; index++) {
-			context.lineTo(paint.points[index].x, paint.points[index].y);
-		}
-		context.stroke();
-	}
-}
-
-function drawEraseMaskClip(
-	context: CanvasRenderingContext2D,
-	objectWidth: number,
-	objectHeight: number,
-	renderMask: ImageEditorRenderMask,
-	eraseMask: NonNullable<ImageEditorLayer['erase_mask']>
-): void {
-	context.save();
-	context.fillStyle = '#000000';
-	context.beginPath();
-	appendMaskPath(context, objectWidth, objectHeight, renderMask);
-	context.fill();
-	context.globalCompositeOperation = 'destination-out';
-	context.fillStyle = '#000000';
-	context.strokeStyle = '#000000';
-	context.translate(-objectWidth / 2, -objectHeight / 2);
-	context.scale(
-		objectWidth / Math.max(1, eraseMask.source_width),
-		objectHeight / Math.max(1, eraseMask.source_height)
-	);
-	for (const span of eraseMask.spans) {
-		context.fillRect(span.x, span.y, span.width, 1);
-	}
-	context.lineCap = 'round';
-	context.lineJoin = 'round';
-	for (const stroke of eraseMask.strokes) {
-		if (stroke.points.length === 0) continue;
-		context.lineWidth = stroke.size;
-		context.beginPath();
-		if (stroke.points.length === 1) {
-			context.arc(stroke.points[0].x, stroke.points[0].y, stroke.size / 2, 0, Math.PI * 2);
-			context.fill();
-			continue;
-		}
-		context.moveTo(stroke.points[0].x, stroke.points[0].y);
-		for (let index = 1; index < stroke.points.length; index++) {
-			context.lineTo(stroke.points[index].x, stroke.points[index].y);
-		}
-		context.stroke();
-	}
-	context.restore();
-}
-
-function drawVectorStroke(
-	context: CanvasRenderingContext2D,
-	width: number,
-	height: number,
-	mask: ImageEditorRenderMask,
-	effect: NonNullable<NonNullable<ImageEditorLayer['effects']>['stroke']>
-): void {
-	context.save();
-	if (effect.position === 'inside') {
-		context.beginPath();
-		appendMaskPath(context, width, height, mask);
-		context.clip();
-	} else if (effect.position === 'outside') {
-		context.beginPath();
-		context.rect(-width * 2, -height * 2, width * 4, height * 4);
-		appendMaskPath(context, width, height, mask);
-		context.clip('evenodd');
-	}
-	context.strokeStyle = effect.color;
-	context.lineWidth = effect.position === 'center' ? effect.width : effect.width * 2;
-	context.lineJoin = 'round';
-	context.beginPath();
-	appendMaskPath(context, width, height, mask);
-	context.stroke();
-	context.restore();
-}
-
-function drawInnerShadow(
-	context: CanvasRenderingContext2D,
-	width: number,
-	height: number,
-	mask: ImageEditorRenderMask,
-	color: string,
-	blur: number,
-	offset: { x: number; y: number }
-): void {
-	context.save();
-	context.beginPath();
-	appendMaskPath(context, width, height, mask);
-	context.clip();
-	context.shadowColor = color;
-	context.shadowBlur = blur;
-	context.shadowOffsetX = offset.x;
-	context.shadowOffsetY = offset.y;
-	context.fillStyle = color;
-	context.beginPath();
-	context.rect(-width * 2, -height * 2, width * 4, height * 4);
-	appendMaskPath(context, width, height, mask);
-	context.fill('evenodd');
-	context.restore();
-}
-
-function createAlphaStrokeBitmap(
-	source: HTMLCanvasElement,
-	width: number,
-	position: 'inside' | 'center' | 'outside',
-	color: string
-): HTMLCanvasElement {
-	const radius = Math.max(1, position === 'center' ? width / 2 : width);
-	const padding = Math.ceil(radius) + 2;
-	const canvas = globalThis.document.createElement('canvas');
-	canvas.width = Math.max(1, source.width + padding * 2);
-	canvas.height = Math.max(1, source.height + padding * 2);
-	const context = canvas.getContext('2d');
-	if (!context) return canvas;
-
-	const samples = Math.max(16, Math.min(64, Math.ceil(radius * 2)));
-	const drawDilated = (target: CanvasRenderingContext2D): void => {
-		target.globalCompositeOperation = 'source-over';
-		target.drawImage(source, padding, padding);
-		for (let index = 0; index < samples; index++) {
-			const angle = (index / samples) * Math.PI * 2;
-			target.drawImage(
-				source,
-				padding + Math.cos(angle) * radius,
-				padding + Math.sin(angle) * radius
-			);
-		}
-	};
-
-	let eroded: HTMLCanvasElement | null = null;
-	if (position !== 'outside') {
-		eroded = globalThis.document.createElement('canvas');
-		eroded.width = canvas.width;
-		eroded.height = canvas.height;
-		const erodedContext = eroded.getContext('2d');
-		if (erodedContext) {
-			erodedContext.drawImage(source, padding, padding);
-			for (let index = 0; index < samples; index++) {
-				const angle = (index / samples) * Math.PI * 2;
-				erodedContext.globalCompositeOperation = 'destination-in';
-				erodedContext.drawImage(
-					source,
-					padding + Math.cos(angle) * radius,
-					padding + Math.sin(angle) * radius
-				);
-			}
-		}
-	}
-
-	if (position === 'inside') {
-		context.drawImage(source, padding, padding);
-		context.globalCompositeOperation = 'destination-out';
-		if (eroded) context.drawImage(eroded, 0, 0);
-	} else {
-		drawDilated(context);
-		context.globalCompositeOperation = 'destination-out';
-		if (position === 'outside') context.drawImage(source, padding, padding);
-		else if (eroded) context.drawImage(eroded, 0, 0);
-	}
-	if (eroded) eroded.width = eroded.height = 0;
-	context.globalCompositeOperation = 'source-in';
-	context.fillStyle = color;
-	context.fillRect(0, 0, canvas.width, canvas.height);
-	return canvas;
-}
-
-function createGradientBitmap(
-	paint: NonNullable<ImageEditorLayer['paint']>
-): HTMLCanvasElement | null {
-	if (!paint.gradient || !globalThis.document) return null;
-	const width = Math.max(1, Math.ceil(paint.source_width));
-	const height = Math.max(1, Math.ceil(paint.source_height));
-	const canvas = globalThis.document.createElement('canvas');
-	canvas.width = width;
-	canvas.height = height;
-	const context = canvas.getContext('2d');
-	if (!context) return null;
-	if (paint.gradient.type !== 'diamond') {
-		context.fillStyle = createImageEditorCanvasGradient(context, paint.gradient);
-		for (const span of paint.spans) context.fillRect(span.x, span.y, span.width, 1);
-		return canvas;
-	}
-
-	const sampleStep = Math.max(1, Math.ceil(Math.max(width, height) / 1024));
-	for (const span of paint.spans) {
-		for (let x = span.x; x < span.x + span.width; x += sampleStep) {
-			context.fillStyle = gradientColorAt(paint.gradient, {
-				x: x + sampleStep / 2,
-				y: span.y + 0.5
-			});
-			context.fillRect(x, span.y, Math.min(sampleStep, span.x + span.width - x), 1);
-		}
-	}
-	return canvas;
-}
-
-function clamp(value: number, min: number, max: number): number {
-	return Math.max(min, Math.min(max, value));
-}
-
-function colorWithOpacity(color: string, opacity: number): string {
-	const match = /^#([\da-f]{6})([\da-f]{2})?$/i.exec(color.trim());
-	if (!match) return color;
-	const red = Number.parseInt(match[1].slice(0, 2), 16);
-	const green = Number.parseInt(match[1].slice(2, 4), 16);
-	const blue = Number.parseInt(match[1].slice(4, 6), 16);
-	const colorOpacity = match[2] ? Number.parseInt(match[2], 16) / 255 : 1;
-	return `rgba(${red}, ${green}, ${blue}, ${clamp(opacity * colorOpacity, 0, 1)})`;
-}
-
-function textStyle(text: ImageEditorTextValue) {
-	return {
-		fontFamily: imageEditorTextFontFamily(text),
-		fontWeight: text.font_weight,
-		fontStyle: text.font_style,
-		underline: text.underline,
-		linethrough: text.strike,
-		splitByGrapheme: text.wrap === 'character',
-		fontSize: text.font_size,
-		fill: text.color,
-		textAlign: text.align,
-		lineHeight: text.line_height,
-		charSpacing: text.letter_spacing * 10,
-		stroke: text.stroke_color,
-		strokeWidth: text.stroke_width,
-		backgroundColor: text.highlight_color
-	};
-}
-
-function applyTextRuns(target: EditableFabricText, value: ImageEditorTextValue): void {
-	// Refresh Fabric's unwrapped lines before translating grapheme offsets to style positions.
-	if (value.runs?.length) target.initDimensions();
-	const styles: EditableFabricText['styles'] = {};
-	const graphemes = textGraphemes(value.text);
-	for (const run of value.runs ?? []) {
-		for (let index = run.start; index < run.end && index < graphemes.length; index++) {
-			if (graphemes[index] === '\n' || graphemes[index] === '\r\n') continue;
-			const { lineIndex, charIndex } = target.get2DCursorLocation(index, true);
-			const style = (styles[lineIndex] ??= {});
-			const characterStyle: EditableFabricText['styles'][number][number] = {};
-			if (run.font_weight !== undefined) characterStyle.fontWeight = run.font_weight;
-			if (run.font_style !== undefined) characterStyle.fontStyle = run.font_style;
-			if (run.underline !== undefined) characterStyle.underline = run.underline;
-			if (run.color !== undefined) characterStyle.fill = run.color;
-			style[charIndex] = characterStyle;
-		}
-	}
-	target.styles = styles;
-	target.initDimensions();
-}
-
-/** Lays text out as the canvas does. `width` grows when one word is wider than the box. */
-export function measureImageEditorText(
-	fabric: Pick<FabricModule, 'Textbox'>,
-	text: ImageEditorTextValue,
-	width: number
-) {
-	const box = new fabric.Textbox(text.text, { width, ...textStyle(text) });
-	if (isEditableFabricText(box)) applyTextRuns(box, text);
-	const lines = box.textLines.map((_, index) => box.getLineWidth(index));
-	return { width: box.width, height: box.calcTextHeight(), ink: Math.max(0, ...lines) };
-}
-
-function curvedTextContent(text: string): string {
-	return text.replace(/\r\n?|\n/g, ' ');
-}
-
-export function computeImageGeometry(
-	layer: Pick<ImageEditorLayer, 'transform' | 'image'>,
-	sourceWidth: number,
-	sourceHeight: number
-): ImageEditorImageGeometry {
-	if (!layer.image) throw new Error('Image geometry requires image data.');
-	const crop = layer.image.crop;
-	let cropX = clamp(crop.x, 0, 0.99) * sourceWidth;
-	let cropY = clamp(crop.y, 0, 0.99) * sourceHeight;
-	let cropWidth = clamp(crop.width, 0.01, 1 - crop.x) * sourceWidth;
-	let cropHeight = clamp(crop.height, 0.01, 1 - crop.y) * sourceHeight;
-	let left = layer.transform.x;
-	let top = layer.transform.y;
-	let scaleX = layer.transform.width / cropWidth;
-	let scaleY = layer.transform.height / cropHeight;
-	if (layer.image.fit === 'cover') {
-		const targetRatio = layer.transform.width / Math.max(1, layer.transform.height);
-		const sourceRatio = cropWidth / cropHeight;
-		if (sourceRatio > targetRatio) {
-			const nextWidth = cropHeight * targetRatio;
-			cropX += (cropWidth - nextWidth) / 2;
-			cropWidth = nextWidth;
-		} else {
-			const nextHeight = cropWidth / targetRatio;
-			cropY += (cropHeight - nextHeight) / 2;
-			cropHeight = nextHeight;
-		}
-		scaleX = layer.transform.width / cropWidth;
-		scaleY = layer.transform.height / cropHeight;
-	}
-	if (layer.image.fit === 'contain') {
-		const scale = Math.min(scaleX, scaleY);
-		left += (layer.transform.width - cropWidth * scale) / 2;
-		top += (layer.transform.height - cropHeight * scale) / 2;
-		scaleX = scale;
-		scaleY = scale;
-	}
-	return {
-		left,
-		top,
-		cropX,
-		cropY,
-		width: cropWidth,
-		height: cropHeight,
-		scaleX,
-		scaleY
-	};
 }

@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import {
-	computeImageGeometry,
-	imageEditorScreenZoom,
-	imageEditorPixelGrid,
-	OpenPostFabricAdapter,
-	snapImageEditorPoint,
-	snapImageEditorResize
-} from './fabric-adapter';
+import { OpenPostFabricAdapter } from './fabric-adapter';
+import { computeImageGeometry } from './image-geometry';
+import { imageEditorPixelGrid } from './pixel-grid';
+import { imageEditorScreenZoom, snapImageEditorPoint, snapImageEditorResize } from './snapping';
 import { blankImageEditorDocument, defaultImageAdjustments, defaultTransform } from './document';
 import type { ImageEditorLayer } from './types';
 

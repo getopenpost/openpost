@@ -225,7 +225,7 @@ function isScrolling(a: ActivityFrame, b: ActivityFrame, tiles: Uint8Array, cols
 		reliable++;
 		if (shift && best < zeroError * 0.6) votes.set(shift, (votes.get(shift) ?? 0) + 1);
 	}
-	return reliable >= 4 && Math.max(0, ...votes.values()) >= reliable * 0.6;
+	return reliable >= 12 && Math.max(0, ...votes.values()) >= reliable * 0.6;
 }
 
 function extractFineBlobs(
@@ -478,7 +478,7 @@ function findMovingPointerBlob(
 	if (lastPointer && time - lastPointer.time <= 0.8) {
 		const hasPointerGhost =
 			vanishingGhosts.some((g) => dist(g.center, lastPointer) <= 0.08) ||
-			pool.some((b) => dist(b.center, lastPointer) <= 0.045 && b.revertRatio < 0.9);
+			pool.some((b) => dist(b.center, lastPointer) <= 0.045 && b.revertRatio < 0.72);
 		if (!hasPointerGhost) return undefined;
 		let best: BlobBox | undefined;
 		let bestScore = Infinity;
@@ -514,7 +514,7 @@ function findMovingPointerBlob(
 	if (!hasPrior2 && pool.length === 1 && !isCornerRegion(pool[0]!.region)) {
 		return pool[0];
 	}
-	return pool.find((b) => !isCornerRegion(b.region) && b.revertRatio < 0.9);
+	return pool.find((b) => !isCornerRegion(b.region) && b.revertRatio < 0.72);
 }
 
 /** Updates pointer trajectory, dwell state, and stationary click-flash detections. */
@@ -560,9 +560,13 @@ function advancePointerTracker(
 	if (isOscillatingInPlace) return false;
 
 	if (tracker.lastPointer && stepDist >= 0.01 && stepDist <= 0.45) {
+		const prevPointer = tracker.lastPointer;
 		tracker.travelSinceClick += stepDist;
 		tracker.moveStreak++;
 		tracker.lastPointer = { time, x: pos.x, y: pos.y };
+		if (tracker.moveStreak === 2) {
+			pointerSamples.push({ time: prevPointer.time, x: prevPointer.x, y: prevPointer.y });
+		}
 		if (tracker.moveStreak >= 2 || tracker.travelSinceClick >= 0.03) {
 			pointerSamples.push({ time, x: pos.x, y: pos.y });
 		}
@@ -631,14 +635,7 @@ function confirmDwellFromLocalChange(
 	if (!matching) return;
 	dwell.confirmed = true;
 	const combined = combineRegions(pointToRegion(dwell, 0.04), matching.region);
-	const nearPointer = matching.region.width < 0.16 && matching.region.height < 0.16;
-	const target = nearPointer
-		? { x: dwell.x, y: dwell.y }
-		: {
-				x: clampUnit(combined.x + combined.width / 2),
-				y: clampUnit(combined.y + combined.height / 2)
-			};
-	recordClick(dwell.time, target, combined, 'high');
+	recordClick(dwell.time, { x: dwell.x, y: dwell.y }, combined, 'high');
 	tracker.travelSinceClick = 0;
 }
 
@@ -826,6 +823,7 @@ function collectBurstChangeEvents(
 		const area = r.width * r.height;
 		const corner = isCornerRegion(r);
 		if (
+			first < start + 0.5 ||
 			!stable ||
 			burst.oscillatingCount > count * 0.4 ||
 			count >= (corner ? 3 : 5) ||
@@ -844,9 +842,9 @@ function collectBurstChangeEvents(
 			continue;
 		}
 		if (
-			r.width <= POINTER_MAX_W * 1.6 &&
-			r.height <= POINTER_MAX_H * 1.6 &&
-			pointerSamples.some((p) => Math.abs(p.time - first) <= 0.35 && pointRegionGap(p, r) <= 0.08)
+			r.width <= 0.22 &&
+			r.height <= 0.22 &&
+			pointerSamples.some((p) => Math.abs(p.time - first) <= 0.45 && pointRegionGap(p, r) <= 0.16)
 		) {
 			continue;
 		}
@@ -969,9 +967,8 @@ export function screenActivityDetector(fps = 10) {
 		end = time + frameStep;
 		const prev = prev1;
 		const prior2 = prev2;
-		prev2 = prev1;
-		prev1 = frame;
 		if (!prev) {
+			prev1 = frame;
 			start = time;
 			activity.push({ time, changedFraction: 0, active: false });
 			return;
@@ -979,6 +976,8 @@ export function screenActivityDetector(fps = 10) {
 
 		const { width: w, height: h } = frame;
 		const diff = measureChangedTiles(prev, frame);
+		if (diff.changed > 0) prev2 = prev;
+		prev1 = frame;
 		const changedFraction = diff.changed / (w * h);
 		activity.push({
 			time,
@@ -987,8 +986,8 @@ export function screenActivityDetector(fps = 10) {
 		});
 
 		const scrollingFrame =
-			diff.changed > w * h * 0.03 &&
-			diff.activeTiles >= 4 &&
+			diff.changed > w * h * 0.06 &&
+			diff.activeTiles >= 20 &&
 			isScrolling(prev, frame, diff.tiles, diff.cols);
 		if (scrollingFrame) {
 			settleUntil = time + 0.33;
@@ -1021,6 +1020,17 @@ export function screenActivityDetector(fps = 10) {
 			diff.changed > 0
 				? extractFineBlobs(diff.diffs, diff.threshold, frame, prior2, diff.rgba)
 				: [];
+		if (prior2 && fineBlobs.length >= 2) {
+			const revertedCount = fineBlobs.filter((b) => b.revertRatio < 0.35).length;
+			if (revertedCount >= fineBlobs.length * 0.7 && diff.changed > w * h * 0.003) {
+				for (const burst of bursts) {
+					if (time - burst.last <= frameStep * 1.6 && burst.count <= 2) {
+						burst.oscillatingCount += burst.count;
+					}
+				}
+				return;
+			}
+		}
 		const pointerBlob = findMovingPointerBlob(
 			fineBlobs.filter(isPointerSized),
 			tracker.lastPointer,
@@ -1057,15 +1067,24 @@ export function screenActivityDetector(fps = 10) {
 
 	function finish(limit = end): ScreenAnalysisResult {
 		const confirmedTyping = collectTypingEvents(typingRuns, start, limit);
+		const filteredClicks = clicks.filter(
+			(click) =>
+				!confirmedTyping.some(
+					(typing) =>
+						click.time >= typing.time - 0.05 &&
+						click.time <= typing.end &&
+						pointRegionGap(click.target, typing.region) <= 0.08
+				)
+		);
 		const changeEvents = collectBurstChangeEvents(
 			bursts,
-			clicks,
+			filteredClicks,
 			confirmedTyping,
 			pointerSamples,
 			start,
 			limit
 		);
-		const events = [...clicks, ...confirmedTyping, ...changeEvents].toSorted(
+		const events = [...filteredClicks, ...confirmedTyping, ...changeEvents].toSorted(
 			(a, b) => a.time - b.time || a.start - b.start
 		);
 		const finalized: DetectedScreenEvent[] = events.map((event, idx) => ({

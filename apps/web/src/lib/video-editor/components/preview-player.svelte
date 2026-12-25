@@ -67,6 +67,9 @@
 	import ActivityReviewSheet from './demo/activity-review-sheet.svelte';
 	import { demoSession } from '../demo/session.svelte.ts';
 	import { demoFrame } from '../demo/demo-frame.ts';
+	import MotionBoxOverlay from './motion/motion-box-overlay.svelte';
+	import { motionSession } from '../motion/motion-session.svelte.ts';
+	import { evaluateMotionFrame, hasMotionProcessing } from '../motion/frame-state.ts';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import {
@@ -484,6 +487,7 @@
 	);
 	const needsStackedComposition = $derived(
 		!!demoSession.preview ||
+			motionSession.stabilizePreview !== null ||
 			activeTransitions.size > 0 ||
 			hasSequenceColorGrade ||
 			colorPreviewStore.comparisonMode !== 'after' ||
@@ -493,6 +497,7 @@
 			activeItems.some((item) => {
 				if (
 					item.demo ||
+					hasMotionProcessing(item) ||
 					item.clipShadow ||
 					item.callout ||
 					item.type === 'background' ||
@@ -528,6 +533,15 @@
 	const demoTarget = $derived.by(() => {
 		const id = demoSession.target?.itemId;
 		if (!id || !(selectedItemId === id || selectedItemIds.includes(id))) return;
+		const item = timelineStore.itemById.get(id);
+		return item && resolvePreviewItemAt(item, displayFrame, motionContext);
+	});
+	const motionOverlayItem = $derived.by(() => {
+		const id =
+			motionSession.boxMode?.itemId ??
+			motionSession.stabilizePreview?.itemId ??
+			(motionSession.showCropGuide ? selectedItemId : null);
+		if (!id) return undefined;
 		const item = timelineStore.itemById.get(id);
 		return item && resolvePreviewItemAt(item, displayFrame, motionContext);
 	});
@@ -940,7 +954,7 @@
 					role: 'screen',
 					focus: [preview.focus]
 				};
-			return demoFrame(resolved, {
+			const withDemo = demoFrame(resolved, {
 				width: inputs.width,
 				height: inputs.height,
 				frame,
@@ -954,6 +968,11 @@
 						inputs.height / canvasHeight
 					)
 			});
+			const stabPreview =
+				motionSession.stabilizePreview?.itemId === item.id
+					? motionSession.stabilizePreview
+					: undefined;
+			return evaluateMotionFrame(withDemo, frame, timelineStore.fps, stabPreview);
 		};
 		const activeMasks = inputs.items
 			.filter((item) => item.type === 'shape' && item.isMask === true)
@@ -1692,6 +1711,7 @@
 		void groupDraftTransforms;
 		void draftCrop;
 		void demoSession.preview;
+		void motionSession.stabilizePreview;
 		void timelineStore.pointerTracks;
 		void draftCornerPin;
 		void colorPreviewStore.effectDraft;
@@ -1732,6 +1752,14 @@
 					{#if demoTarget}
 						<TargetOverlay
 							item={demoTarget}
+							width={canvasWidth}
+							height={canvasHeight}
+							frame={displayFrame}
+						/>
+					{/if}
+					{#if motionOverlayItem}
+						<MotionBoxOverlay
+							item={motionOverlayItem}
 							width={canvasWidth}
 							height={canvasHeight}
 							frame={displayFrame}

@@ -108,6 +108,7 @@ import {
 	type PictureStep
 } from './video-picture-composer';
 import { hidesPicture } from './planar-placement';
+import { isHdrMedia } from './hdr-tone-map';
 import { ResilientVideoFrameDecoder } from './render-video-decoder';
 import { isAbortError } from '@openpost/editor-shared/abort';
 import { loadTextFonts } from '../typography/text-fonts.svelte';
@@ -344,13 +345,16 @@ export class TimelineFrameRenderer {
 		if (!videoTrack) return null;
 		const existing = this.decoders.get(key);
 		if (existing) return existing;
+		const sourceColorSpace = await videoTrack.getColorSpace().catch(() => null);
 		const decoder = new ResilientVideoFrameDecoder(
 			(hardwareAcceleration) => new VideoSampleSink(videoTrack, { hardwareAcceleration }),
 			{
 				width: this.width,
 				height: this.height,
 				preserveSource: item.demo?.role === 'screen',
-				reverse: item.isReversed
+				reverse: item.isReversed,
+				sourceColorSpace,
+				sourceCodec: videoTrack.codec ?? mediaPool.get(mediaId)?.codec ?? null
 			}
 		);
 		this.decoders.set(key, decoder);
@@ -1081,6 +1085,19 @@ function descriptionBytes({ description }: VideoDecoderConfig): Uint8Array | nul
 		: new Uint8Array(description).slice();
 }
 
+/** True when any visual clip in the project (including nested compositions) comes from an HDR source. */
+function projectHasHdrMedia(project: Project): boolean {
+	for (const item of project.timeline?.items ?? []) {
+		if (item.mediaId && isHdrMedia(mediaPool.get(item.mediaId))) return true;
+	}
+	for (const comp of project.timeline?.compositions ?? []) {
+		for (const item of comp.items) {
+			if (item.mediaId && isHdrMedia(mediaPool.get(item.mediaId))) return true;
+		}
+	}
+	return false;
+}
+
 /** Composes and encodes segments of one video, or copies them. Open sources stay open between. */
 export class TimelineSegmentRenderer {
 	private readonly renderer: TimelineFrameRenderer;
@@ -1096,8 +1113,11 @@ export class TimelineSegmentRenderer {
 		this.fps = project.metadata.fps;
 		this.renderer = new TimelineFrameRenderer(project, { ...settings, opaque: true });
 		this.joiner = settings.join ? new StreamJoiner(settings.join) : null;
-		// Copied pictures are limited range, and only pictures made in memory are sure to match.
-		this.fromMemory = this.joiner ? Promise.resolve(true) : encodesFromMemory(settings);
+		// Copied pictures and HDR-to-SDR exports require explicit BT.709 limited-range VideoFrames.
+		this.fromMemory =
+			this.joiner || projectHasHdrMedia(project)
+				? Promise.resolve(true)
+				: encodesFromMemory(settings);
 	}
 
 	async encode(segment: VideoSegment, onFrame: () => void): Promise<EncodedVideoSegment> {
@@ -1211,7 +1231,7 @@ function joinEncodedSegment(
 async function renderFrames(job: VideoSegmentJob, destination: VideoSampleSource): Promise<void> {
 	// Canvas text never loads CSS fonts itself; the first frame must not use the fallback.
 	await loadTextFonts(job.project);
-	const fromMemory = await encodesFromMemory(job.settings);
+	const fromMemory = projectHasHdrMedia(job.project) || (await encodesFromMemory(job.settings));
 	const renderer = new TimelineFrameRenderer(job.project, { ...job.settings, opaque: true });
 	renderer.expectUntil(job.settings.startFrame + job.totalFrames - 1);
 	try {

@@ -15,6 +15,7 @@ import {
 	Mp4OutputFormat,
 	Output,
 	VideoSample,
+	VideoSampleSink,
 	VideoSampleSource,
 	WebMOutputFormat
 } from 'mediabunny';
@@ -26,6 +27,7 @@ import {
 	type ProxyWorkerResponse
 } from './proxy-protocol';
 import { ensureProResDecoderForCodec } from './prores-decoder';
+import { isHdrColorSpace, toneMapHdrVideoFrameToSdr } from './hdr-tone-map';
 
 export type { ProxyRequest, ProxyWorkerResponse };
 
@@ -44,13 +46,8 @@ self.onmessage = async (event: MessageEvent<ProxyRequest>): Promise<void> => {
 		const duration = await track.computeDuration();
 		const size = proxyDimensions(track.displayWidth, track.displayHeight, maxHeight);
 		const preserveAlpha = await track.canBeTransparent();
-		const sink = new CanvasSink(track, {
-			width: size.width,
-			height: size.height,
-			fit: 'fill',
-			alpha: preserveAlpha,
-			poolSize: 1
-		});
+		const colorSpace = await track.getColorSpace().catch(() => null);
+		const hdr = isHdrColorSpace(colorSpace, track.codec);
 		const webmEncodingOptions = {
 			...size,
 			bitrate: PROXY_BITRATE,
@@ -77,21 +74,59 @@ self.onmessage = async (event: MessageEvent<ProxyRequest>): Promise<void> => {
 		await output.start();
 
 		let lastReported = 0;
-		for await (const wrapped of sink.canvases()) {
-			const sample = new VideoSample(wrapped.canvas, {
-				timestamp: wrapped.timestamp,
-				duration: wrapped.duration
-			});
-			try {
-				await source.add(sample);
-			} finally {
-				sample.close();
-			}
-
-			const progress = duration > 0 ? Math.min(wrapped.timestamp / duration, 1) : 0;
+		const reportProxyProgress = (timestamp: number) => {
+			const progress = duration > 0 ? Math.min(timestamp / duration, 1) : 0;
 			if (progress - lastReported >= 0.01 || progress === 1) {
 				lastReported = progress;
 				self.postMessage({ type: 'progress', progress } satisfies ProxyWorkerResponse);
+			}
+		};
+
+		if (hdr) {
+			const sampleSink = new VideoSampleSink(track);
+			for await (const decoded of sampleSink.samples()) {
+				const rawFrame = decoded.toVideoFrame();
+				let sdrFrame: VideoFrame | null = null;
+				let sample: VideoSample | null = null;
+				try {
+					sdrFrame = await toneMapHdrVideoFrameToSdr(rawFrame, {
+						colorSpace,
+						targetWidth: size.width,
+						targetHeight: size.height,
+						rotation: track.rotation
+					});
+					sample = new VideoSample(sdrFrame, {
+						timestamp: decoded.timestamp,
+						duration: decoded.duration
+					});
+					await source.add(sample);
+				} finally {
+					sample?.close();
+					sdrFrame?.close();
+					rawFrame.close();
+					decoded.close();
+				}
+				reportProxyProgress(decoded.timestamp);
+			}
+		} else {
+			const sink = new CanvasSink(track, {
+				width: size.width,
+				height: size.height,
+				fit: 'fill',
+				alpha: preserveAlpha,
+				poolSize: 1
+			});
+			for await (const wrapped of sink.canvases()) {
+				const sample = new VideoSample(wrapped.canvas, {
+					timestamp: wrapped.timestamp,
+					duration: wrapped.duration
+				});
+				try {
+					await source.add(sample);
+				} finally {
+					sample.close();
+				}
+				reportProxyProgress(wrapped.timestamp);
 			}
 		}
 

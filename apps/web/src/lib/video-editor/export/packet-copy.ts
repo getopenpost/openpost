@@ -27,10 +27,12 @@ import { abortError, throwIfAborted } from '@openpost/editor-shared/abort';
 import { createOutputFormat, type ExportContainer } from './container-formats';
 import { copyContainerMetadata, readTrackMetadata } from './container-metadata';
 import { decoderConfigKey } from './instant-sources';
+import { isHdrColorSpace } from '../media/hdr-tone-map';
 
 export type PacketCopyErrorCode =
 	| 'track-missing'
 	| 'codec'
+	| 'color'
 	| 'decoder-config'
 	| 'keyframe'
 	| 'out-point'
@@ -313,6 +315,10 @@ export async function copyPackets(request: PacketCopyRequest): Promise<PacketCop
 		if (request.video && first.video) {
 			const codec: VideoCodec | null = await first.video.getCodec();
 			if (!codec) throw new PacketCopyError('codec', 'The video codec is unknown.');
+			const colorSpace = await first.video.getColorSpace().catch(() => null);
+			if (isHdrColorSpace(colorSpace, codec)) {
+				throw new PacketCopyError('color', 'HDR video cannot be copied into an SDR export.');
+			}
 			const config = await first.video.getDecoderConfig();
 			const key = decoderConfigKey(config);
 			for (const source of opened.values()) {

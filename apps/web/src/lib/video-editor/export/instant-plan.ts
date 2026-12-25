@@ -20,6 +20,7 @@ import {
 import { getAudioPitchShiftSemitones, isAudioPitchShiftActive } from '../audio/audio-pitch';
 import { getAudioEffects, hasActiveAudioEffects } from '../audio/audio-effects';
 import type { AudioEqSettings } from '../audio/types';
+import { isHdrColorKey } from '../media/hdr-tone-map';
 import { projectOutputDurationFrames } from '../media/render-plan';
 import {
 	audioContainerCodec,
@@ -92,6 +93,7 @@ export type InstantBlockerCode =
 	| 'video-codec'
 	| 'container'
 	| 'source-mismatch'
+	| 'hdr-source'
 	| 'keyframe'
 	| 'out-point'
 	| 'captions-burn'
@@ -738,6 +740,9 @@ function videoStreamRules(
 		if (!video) {
 			blockers.push({ code: 'source-unread', itemIds: part.itemIds, frame: part.clipStartFrame });
 			return;
+		}
+		if (isHdrColorKey(video.colorKey, video.codec)) {
+			blockers.push({ code: 'hdr-source', itemIds: part.itemIds, frame: part.clipStartFrame });
 		}
 		const detail = first ? compareVideo(first, video) : null;
 		if (detail) {

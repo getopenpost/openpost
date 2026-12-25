@@ -45,6 +45,7 @@ const PRIORITY = new Map<InstantBlocker['code'], number>([
 	['edited-video', 4],
 	['multiple-tracks', 4],
 	['frame-rate', 5],
+	['hdr-source', 5],
 	['source-mismatch', 6]
 ]);
 

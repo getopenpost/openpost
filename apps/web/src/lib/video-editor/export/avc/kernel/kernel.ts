@@ -15,7 +15,7 @@ export type AvcKernel = {
 		length: number,
 		start: number,
 		first: number,
-		sliceType: number,
+		intraSlice: number,
 		cabacInitIdc: number,
 		sliceQp: number,
 		numRefIdx: number,
@@ -24,9 +24,7 @@ export type AvcKernel = {
 		checkpoints: number,
 		named: number,
 		replay: number,
-		keepLevels: number,
-		numRefIdxL1: number,
-		colZeroPtr: number
+		keepLevels: number
 	): number;
 	/** The size of the slice in bytes, or minus a failure code minus 16 times its macroblock. */
 	writeSlice(
@@ -36,7 +34,7 @@ export type AvcKernel = {
 		first: number,
 		end: number,
 		sliceIndex: number,
-		sliceType: number,
+		intraSlice: number,
 		cabacInitIdc: number,
 		sliceQp: number,
 		numRefIdx: number,
@@ -46,10 +44,8 @@ export type AvcKernel = {
 		checkpoints: number,
 		entry: number,
 		replay: number,
-		changed: number,
-		numRefIdxL1: number
+		changed: number
 	): number;
-	computeColZero(picture: number, out: number): void;
 	predictIntraMode(picture: number, mb: number, flags: number, ras: number): number;
 	skipVector(picture: number, mb: number, flags: number): number;
 	deblock(
@@ -118,14 +114,13 @@ export type AvcKernel = {
 	): number;
 	endFilter(picture: number, job: number, frame: number): number;
 	startPlan(picture: number, plan: number, margin: number): void;
-	expectChanges(picture: number, plan: number, lists: number, listsL1: number): void;
+	expectChanges(picture: number, plan: number, lists: number): void;
 	requireSamples(
 		picture: number,
 		plan: number,
 		lists: number,
 		blocks: number,
-		scratch: number,
-		listsL1: number
+		scratch: number
 	): void;
 	toneMapLuma(src: number, dstY: number, cb: number, cr: number, paddedLuma: number): void;
 	prepareToneOutput(src: number, out: number): void;
@@ -184,10 +179,6 @@ export interface KernelTables {
 	slices: Int32Array;
 	references: Int32Array;
 	identities: Uint8Array;
-	referencesL1: Int32Array;
-	identitiesL1: Uint8Array;
-	sliceTypes: Uint8Array;
-	bipredWeights: Int16Array;
 	/** Start of `references`. */
 	lists: number;
 }
@@ -213,26 +204,12 @@ function binary(): Uint8Array<ArrayBuffer> {
 function begin(instance: WebAssembly.Instance): AvcKernel {
 	// SAFETY: the exports are those of assembly/index.as, which the interface describes.
 	const exports = instance.exports as AvcKernel;
-	const [
-		,
-		parameters,
-		slices,
-		references,
-		identities,
-		referencesL1,
-		identitiesL1,
-		sliceTypes,
-		bipredWeights
-	] = wordsAt(exports.start(), 9);
+	const [, parameters, slices, references, identities] = wordsAt(exports.start(), 5);
 	loadedTables = {
 		parameters: wordsAt(parameters!, 4),
 		slices: wordsAt(slices!, 256 * 4),
 		references: wordsAt(references!, 256 * 32),
 		identities: new Uint8Array(memory.buffer, identities!, 256 * 32),
-		referencesL1: wordsAt(referencesL1!, 256 * 32),
-		identitiesL1: new Uint8Array(memory.buffer, identitiesL1!, 256 * 32),
-		sliceTypes: new Uint8Array(memory.buffer, sliceTypes!, 256),
-		bipredWeights: new Int16Array(memory.buffer, bipredWeights!, 256 * 16 * 16),
 		lists: references!
 	};
 	loaded = exports;

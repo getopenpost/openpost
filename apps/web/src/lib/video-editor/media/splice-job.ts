@@ -1,5 +1,10 @@
 /** Finds out whether, and where, an export can keep its sources' coded pictures. */
-import { parseAvcC, UNSPECIFIED_COLOUR, unsupportedEdit } from '../export/avc/parameter-sets';
+import {
+	parseAvcC,
+	UNSPECIFIED_COLOUR,
+	unsupportedEdit,
+	unsupportedStream
+} from '../export/avc/parameter-sets';
 import { StreamJoiner, StreamJoinError } from '../export/avc/stream-joiner';
 import {
 	probeInstantSource,
@@ -135,6 +140,21 @@ export function isEditable(_video: ProbedVideoStream, description: Uint8Array): 
 	});
 }
 
+/** Whether mid-GOP cuts can decode an I/P ancestor chain into a fresh IDR (includes plain CABAC B-frame streams). */
+export function isSmartHeadSupported(description: Uint8Array): boolean {
+	const { sps, pps } = parseAvcC(description);
+	return pps.every((set) => {
+		const parent = sps.find(({ id }) => id === set.spsId);
+		return (
+			parent !== undefined &&
+			unsupportedStream(parent, set) === null &&
+			parent.pocType !== 1 &&
+			set.cabac &&
+			!set.constrainedIntraPred
+		);
+	});
+}
+
 /** The pieces of the export and how to join them, or null when all of it has to be rendered. */
 export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob | null> {
 	const { project, settings, totalFrames } = input;
@@ -200,6 +220,7 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 		provisional.set(mediaId, {
 			input: index + 1,
 			editable: isEditable(video, description),
+			canSmartHead: isSmartHeadSupported(description),
 			times: video.packetTimes,
 			keyframes: video.keyframes,
 			closedCuts: video.closedCuts,
@@ -233,6 +254,7 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 		sources.set(mediaId, {
 			input: join.length,
 			editable: isEditable(video, description),
+			canSmartHead: isSmartHeadSupported(description),
 			times: video.packetTimes,
 			keyframes: video.keyframes,
 			closedCuts: video.closedCuts,

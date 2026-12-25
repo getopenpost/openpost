@@ -4,12 +4,7 @@ import { EncodedPacketSink, type EncodedPacket, type InputVideoTrack } from 'med
 import { nalType, packetNals } from '../export/avc/bits';
 import { GopSplicer, type SplicePicture } from '../export/avc/gop-splicer';
 import { releasePlanes } from '../export/avc/picture';
-import {
-	decodeSmartHead,
-	encodeSmartBoundaryFrames,
-	encodeSourceIdr,
-	type CodedPacket
-} from '../export/avc/smart-head';
+import { decodeSmartHead, encodeSourceIdr, type CodedPacket } from '../export/avc/smart-head';
 import {
 	createJoinState,
 	StreamJoinError,
@@ -98,26 +93,7 @@ export class SegmentSplicer {
 			let spliced: Uint8Array[];
 			let pictures: SplicePicture[] = [];
 			let outputFrames: number[];
-			let allKey = false;
-			if (group.smartBoundary) {
-				const patchesByFrame = await this.collectPatches(group, stretch, frame, signal);
-				throwIfAborted(signal, 'Render cancelled');
-				spliced = encodeSmartBoundaryFrames(
-					joiner,
-					stretch.input,
-					coded,
-					group.smartBoundary.targetTimes,
-					patchesByFrame,
-					state
-				);
-				outputFrames = group.smartBoundary.targetTimes.map((_, i) => i);
-				pictures = patchesByFrame.map((patches) => ({
-					packet: null,
-					grayscale: false,
-					patches
-				}));
-				allKey = true;
-			} else if (group.smartHead) {
+			if (group.smartHead) {
 				const patchesByFrame = await this.collectPatches(group, stretch, frame, signal);
 				throwIfAborted(signal, 'Render cancelled');
 				const head = decodeSmartHead(joiner, stretch.input, coded, group.start);
@@ -151,7 +127,7 @@ export class SegmentSplicer {
 				packets.push({
 					// Packets move to the page whole, so each needs its own buffer.
 					data: new Uint8Array(spliced[index]!),
-					type: allKey || index === 0 ? 'key' : 'delta',
+					type: index === 0 ? 'key' : 'delta',
 					timestamp: (frame + outputFrames[index]!) / fps,
 					duration: 1 / fps
 				});
@@ -197,8 +173,7 @@ export class SegmentSplicer {
 		if (!track) throw new StreamJoinError('The source has no video.');
 		const sink = new EncodedPacketSink(track);
 		const { lengthSize } = this.joiner.inputs[input]!;
-		const keyOf = (g: SpliceGroup): number =>
-			g.smartBoundary?.keyStart ?? g.smartHead?.keyStart ?? g.start;
+		const keyOf = (g: SpliceGroup): number => g.smartHead?.keyStart ?? g.start;
 		let index = 0;
 		while (index < groups.length) {
 			const startKey = keyOf(groups[index]!);
@@ -215,7 +190,7 @@ export class SegmentSplicer {
 					const starts = Math.abs(packet.timestamp - keyTime) <= TIME_TOLERANCE;
 					if (!starts || !isIdr(packet, lengthSize))
 						throw new StreamJoinError('A group does not start with an IDR picture.');
-				} else if ((group.smartHead || group.smartBoundary) && isIdr(packet, lengthSize)) {
+				} else if (group.smartHead && isIdr(packet, lengthSize)) {
 					throw new StreamJoinError(
 						'Smart head group hit the next IDR before collecting all frames.'
 					);
@@ -230,15 +205,9 @@ export class SegmentSplicer {
 					continue;
 				}
 				coded.push(packet);
-				if (group.smartBoundary) {
-					const targets = group.smartBoundary.targetTimes;
-					if (targets.some((t) => Math.abs(t - packet.timestamp) <= TIME_TOLERANCE)) keptCount++;
-					if (keptCount < targets.length) continue;
-				} else {
-					const wanted = group.advances.filter(Boolean).length;
-					if (!group.smartHead || packet.timestamp >= group.start - TIME_TOLERANCE) keptCount++;
-					if (keptCount < wanted) continue;
-				}
+				const wanted = group.advances.filter(Boolean).length;
+				if (!group.smartHead || packet.timestamp >= group.start - TIME_TOLERANCE) keptCount++;
+				if (keptCount < wanted) continue;
 				yield { group, coded };
 				coded = [];
 				keptCount = 0;

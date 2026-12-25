@@ -29,48 +29,32 @@ function prepare(
 	picture: PictureSyntax,
 	headers: readonly SliceHeader[],
 	pps: PictureParameters,
-	lists: ReferenceLists,
-	listsL1?: ReferenceLists
+	lists: ReferenceLists
 ): number {
 	setParameters(pps);
-	const { slices, identities, identitiesL1, sliceTypes } = kernelTables();
-	// Equal pictures get equal numbers, whichever slice, list and index they have.
-	const seen = new Map<ReferenceLists[number][number], number>();
+	const { slices, identities } = kernelTables();
+	// Equal pictures get equal numbers, whichever slice and index they have.
+	const seen: unknown[] = [];
 	for (let slice = 0; slice < headers.length; slice++) {
-		const header = headers[slice]!;
+		const header = headers[slice];
 		slices[slice * 4] = header.disableDeblocking;
 		slices[slice * 4 + 1] = header.alphaOffset;
 		slices[slice * 4 + 2] = header.betaOffset;
-		sliceTypes[slice] = header.type;
 		const list = lists[slice] ?? [];
 		for (let i = 0; i < list.length; i++) {
-			const ref = list[i];
-			let id = seen.get(ref);
-			if (id === undefined) {
-				id = seen.size;
-				seen.set(ref, id);
-			}
+			let id = seen.indexOf(list[i]);
+			if (id < 0) id = seen.push(list[i]) - 1;
 			identities[slice * SLICE_REFS + i] = id;
-		}
-		const list1 = listsL1?.[slice];
-		if (list1) {
-			for (let i = 0; i < list1.length; i++) {
-				const ref = list1[i];
-				let id = seen.get(ref);
-				if (id === undefined) {
-					id = seen.size;
-					seen.set(ref, id);
-				}
-				identitiesL1[slice * SLICE_REFS + i] = id;
-			}
 		}
 	}
 	return scratchBlock('coded blocks', picture.mbCount * 2);
 }
 
 /**
- * Filter a picture in place. `lists` holds the L0 reference pictures of each slice, optional
- * `listsL1` holds L1 references for B slices.
+ * Filter a picture in place. `lists` holds the reference pictures of each slice. With `area` or
+ * `only` (one byte per macroblock) just those macroblocks' own edges are filtered; the samples around
+ * them must then be in the state the filter expects, so take a margin of two macroblocks or ask
+ * `requiredMacroblocks`.
  */
 export function deblockPicture(
 	picture: PictureSyntax,
@@ -79,10 +63,9 @@ export function deblockPicture(
 	lists: ReferenceLists,
 	planes: Planes,
 	area?: MacroblockArea,
-	only?: Uint8Array,
-	listsL1?: ReferenceLists
+	only?: Uint8Array
 ): void {
-	const scratch = prepare(picture, headers, pps, lists, listsL1);
+	const scratch = prepare(picture, headers, pps, lists);
 	const { mbWidth, mbHeight, mbCount } = picture;
 	let mask = 0;
 	if (only) {

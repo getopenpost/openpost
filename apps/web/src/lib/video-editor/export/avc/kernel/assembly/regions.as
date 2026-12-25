@@ -13,14 +13,11 @@ import {
 	P_16X8,
 	P_8X16,
 	P_8X8,
-	PRED_L0,
-	PRED_L1,
 	Picture,
 	SLICE_REFS,
 	SUB_4X4,
 	SUB_4X8,
-	SUB_8X4,
-	sliceTypes
+	SUB_8X4
 } from './layout';
 import { intraNeighbours } from './reconstruct';
 
@@ -128,39 +125,21 @@ function mark(
 
 /**
  * Mark, or without `marking` look up, what the blocks `own` of an inter macroblock predict from.
- * `lists` and optional `listsL1` hold the marks of each reference picture of the slice, or 0.
+ * `lists` has the marks of each reference picture of the slice, or 0 for those to leave out.
  */
-export function followMotion(
-	p: Picture,
-	mb: i32,
-	own: i32,
-	lists: usize,
-	marking: bool,
-	listsL1: usize = 0
-): bool {
+export function followMotion(p: Picture, mb: i32, own: i32, lists: usize, marking: bool): bool {
 	const width = p.mbWidth;
 	const height = p.mbHeight;
 	const kind = <i32>load<u8>(p.kind + mb);
-	const slice = <i32>load<u8>(p.slice + mb);
-	const isB = load<u8>(sliceTypes + slice) == 1;
 	const x = (mb % width) * 16;
 	const y = (mb / width) * 16;
-	const whole = kind == P_16X16 || (kind == 0 && !isB);
-	const partWidth = whole || kind == P_16X8 ? 4 : 2;
-	const partHeight = whole || kind == P_8X16 ? 4 : 2;
+	const partWidth = kind <= P_16X16 || kind == P_16X8 ? 4 : 2;
+	const partHeight = kind <= P_16X16 || kind == P_8X16 ? 4 : 2;
 	for (let py = 0; py < 4; py += partHeight) {
 		for (let px = 0; px < 4; px += partWidth) {
 			const b8 = (mb << 2) + (py >> 1) * 2 + (px >> 1);
-			const pf = isB ? <i32>load<u8>(p.predFlag + b8) : PRED_L0;
-			const target0 =
-				(pf & PRED_L0) != 0 && lists != 0
-					? load<usize>(lists + (<usize>load<u8>(p.ref + b8) << 2))
-					: 0;
-			const target1 =
-				(pf & PRED_L1) != 0 && listsL1 != 0
-					? load<usize>(listsL1 + (<usize>load<u8>(p.ref1 + b8) << 2))
-					: 0;
-			if (target0 == 0 && target1 == 0) continue;
+			const target = load<usize>(lists + (<usize>load<u8>(p.ref + b8) << 2));
+			if (target == 0) continue;
 			const sub = kind == P_8X8 ? <i32>load<u8>(p.sub + b8) : 0;
 			const w = sub == SUB_4X8 || sub == SUB_4X4 ? 1 : partWidth;
 			const h = sub == SUB_8X4 || sub == SUB_4X4 ? 1 : partHeight;
@@ -174,29 +153,15 @@ export function followMotion(
 					const x1 = 31 - clz(across);
 					const y0 = ctz(part) >> 2;
 					const y1 = (31 - clz(part)) >> 2;
-					const off = (mb * 16 + by * 4 + bx) << 2;
-					if (target0 != 0) {
-						const at = p.mv + off;
-						const mvx = <i32>load<i16>(at);
-						const mvy = <i32>load<i16>(at, 2);
-						const left = x + x0 * 4 + (mvx >> 2) - (mvx & 3 ? 2 : 0);
-						const right = x + x1 * 4 + 3 + (mvx >> 2) + (mvx & 7 ? 3 : 0);
-						const top = y + y0 * 4 + (mvy >> 2) - (mvy & 3 ? 2 : 0);
-						const bottom = y + y1 * 4 + 3 + (mvy >> 2) + (mvy & 7 ? 3 : 0);
-						if (marking) mark(target0, width, height, left, top, right, bottom);
-						else if (overlaps(target0, 0, width, height, left, top, right, bottom)) return true;
-					}
-					if (target1 != 0) {
-						const at = p.mv1 + off;
-						const mvx = <i32>load<i16>(at);
-						const mvy = <i32>load<i16>(at, 2);
-						const left = x + x0 * 4 + (mvx >> 2) - (mvx & 3 ? 2 : 0);
-						const right = x + x1 * 4 + 3 + (mvx >> 2) + (mvx & 7 ? 3 : 0);
-						const top = y + y0 * 4 + (mvy >> 2) - (mvy & 3 ? 2 : 0);
-						const bottom = y + y1 * 4 + 3 + (mvy >> 2) + (mvy & 7 ? 3 : 0);
-						if (marking) mark(target1, width, height, left, top, right, bottom);
-						else if (overlaps(target1, 0, width, height, left, top, right, bottom)) return true;
-					}
+					const at = p.mv + ((mb * 16 + by * 4 + bx) << 2);
+					const mvx = <i32>load<i16>(at);
+					const mvy = <i32>load<i16>(at, 2);
+					const left = x + x0 * 4 + (mvx >> 2) - (mvx & 3 ? 2 : 0);
+					const right = x + x1 * 4 + 3 + (mvx >> 2) + (mvx & 7 ? 3 : 0);
+					const top = y + y0 * 4 + (mvy >> 2) - (mvy & 3 ? 2 : 0);
+					const bottom = y + y1 * 4 + 3 + (mvy >> 2) + (mvy & 7 ? 3 : 0);
+					if (marking) mark(target, width, height, left, top, right, bottom);
+					else if (overlaps(target, 0, width, height, left, top, right, bottom)) return true;
 				}
 			}
 		}
@@ -283,33 +248,13 @@ function planOf(lists: usize, slice: i32, ref: i32): Plan {
 	return changetype<Plan>(load<usize>(lists + ((slice * SLICE_REFS + ref) << 2)));
 }
 
-// @ts-ignore: decorator
-@inline
-function sampleInfluence(from: usize, x: i32, y: i32, stride: i32, lastX: i32, lastY: i32): i32 {
-	const x0 = clamp(x >> 2, lastX);
-	const x1 = clamp((x >> 2) + 1, lastX);
-	const upper = from + clamp(y >> 2, lastY) * stride;
-	const lower = from + clamp((y >> 2) + 1, lastY) * stride;
-	const a = <i32>load<u8>(upper + x0);
-	const b = <i32>load<u8>(upper + x1);
-	const c = <i32>load<u8>(lower + x0);
-	const d = <i32>load<u8>(lower + x1);
-	if ((a | b | c | d) == 0) return 0;
-	if (max(max(a, b), max(c, d)) == COVERED) return FOLLOWED;
-	const over = x & 3;
-	const down = y & 3;
-	const taken =
-		((4 - down) * ((4 - over) * a + over * b) + down * ((4 - over) * c + over * d)) >> 4;
-	return taken < LOST ? 0 : min(taken, FOLLOWED);
-}
-
 /**
  * Guess which macroblocks a decoder will show differently when the ones in `cover` are replaced.
  * Changes travel along the motion and fade where a block takes only a little of them. A guess is
- * enough: whoever follows the changes notices when it was too small. `lists` and optional `listsL1`
- * hold the plans of the reference pictures by slice, 0 for a slice without any.
+ * enough: whoever follows the changes notices when it was too small. `lists` has the plans of the
+ * reference pictures by slice, 0 for a slice without any.
  */
-export function expectChanges(p: Picture, plan: Plan, lists: usize, listsL1: usize): void {
+export function expectChanges(p: Picture, plan: Plan, lists: usize): void {
 	const width = p.mbWidth;
 	const count = p.mbCount;
 	const cover = plan.cover;
@@ -334,7 +279,6 @@ export function expectChanges(p: Picture, plan: Plan, lists: usize, listsL1: usi
 		const at = influence + (mbY * 4 * stride + mbX * 4);
 		const kind = <i32>load<u8>(p.kind + mb);
 		const slice = <i32>load<u8>(p.slice + mb);
-		const isB = load<u8>(sliceTypes + slice) == 1;
 		let value = 0;
 		if (load<u8>(cover + mb) != 0) value = COVERED;
 		else if (kind >= I_4X4) {
@@ -352,33 +296,33 @@ export function expectChanges(p: Picture, plan: Plan, lists: usize, listsL1: usi
 			for (let y = 0; y < 4; y++) store<u32>(at + y * stride, four);
 		} else {
 			const refs = p.ref + (mb << 2);
-			if (!isB && kind <= P_16X16) {
+			if (kind <= P_16X16) {
 				const from = planOf(lists, slice, load<u8>(refs));
 				if (!mayReach(p, mb, from.left, from.top, from.right, from.bottom)) continue;
 			}
-			const refs1 = p.ref1 + (mb << 2);
-			const pfBase = p.predFlag + (mb << 2);
 			let any = false;
 			for (let ras = 0; ras < 16; ras++) {
-				const b8 = (ras >> 3) * 2 + ((ras & 3) >> 1);
-				const pf = isB ? <i32>load<u8>(pfBase + b8) : PRED_L0;
-				let taken = 0;
-				if ((pf & PRED_L0) != 0) {
-					const from = planOf(lists, slice, load<u8>(refs + b8)).influence;
-					const vector = p.mv + ((mb * 16 + ras) << 2);
-					const x = (mbX * 4 + (ras & 3)) * 4 + (<i32>load<i16>(vector) >> 2);
-					const y = (mbY * 4 + (ras >> 2)) * 4 + (<i32>load<i16>(vector, 2) >> 2);
-					taken = sampleInfluence(from, x, y, stride, lastX, lastY);
+				const from = planOf(lists, slice, load<u8>(refs + (ras >> 3) * 2 + ((ras & 3) >> 1))).influence;
+				const vector = p.mv + ((mb * 16 + ras) << 2);
+				const x = (mbX * 4 + (ras & 3)) * 4 + (<i32>load<i16>(vector) >> 2);
+				const y = (mbY * 4 + (ras >> 2)) * 4 + (<i32>load<i16>(vector, 2) >> 2);
+				const x0 = clamp(x >> 2, lastX);
+				const x1 = clamp((x >> 2) + 1, lastX);
+				const upper = from + clamp(y >> 2, lastY) * stride;
+				const lower = from + clamp((y >> 2) + 1, lastY) * stride;
+				const a = <i32>load<u8>(upper + x0);
+				const b = <i32>load<u8>(upper + x1);
+				const c = <i32>load<u8>(lower + x0);
+				const d = <i32>load<u8>(lower + x1);
+				if ((a | b | c | d) == 0) continue;
+				let taken = FOLLOWED;
+				if (max(max(a, b), max(c, d)) != COVERED) {
+					const over = x & 3;
+					const down = y & 3;
+					taken = ((4 - down) * ((4 - over) * a + over * b) + down * ((4 - over) * c + over * d)) >> 4;
 				}
-				if (listsL1 != 0 && (pf & PRED_L1) != 0) {
-					const from1 = planOf(listsL1, slice, load<u8>(refs1 + b8)).influence;
-					const vector1 = p.mv1 + ((mb * 16 + ras) << 2);
-					const x1 = (mbX * 4 + (ras & 3)) * 4 + (<i32>load<i16>(vector1) >> 2);
-					const y1 = (mbY * 4 + (ras >> 2)) * 4 + (<i32>load<i16>(vector1, 2) >> 2);
-					taken = max(taken, sampleInfluence(from1, x1, y1, stride, lastX, lastY));
-				}
-				if (taken == 0) continue;
-				store<u8>(at + (ras >> 2) * stride + (ras & 3), taken);
+				if (taken < LOST) continue;
+				store<u8>(at + (ras >> 2) * stride + (ras & 3), min(taken, FOLLOWED));
 				any = true;
 			}
 			if (!any) continue;
@@ -431,14 +375,7 @@ function addBlocks(marks: usize, mb: i32, blocks: i32): void {
  * leaves it, and add what that predicts from to the marks in `lists`. `blocks` and `scratch` have
  * two bytes per macroblock. Go through the pictures backwards.
  */
-export function requireSamples(
-	p: Picture,
-	plan: Plan,
-	lists: usize,
-	blocks: usize,
-	scratch: usize,
-	listsL1: usize
-): void {
+export function requireSamples(p: Picture, plan: Plan, lists: usize, blocks: usize, scratch: usize): void {
 	const count = p.mbCount;
 	const width = p.mbWidth;
 	const reconstruct = plan.reconstruct;
@@ -471,8 +408,7 @@ export function requireSamples(
 		if (own == 0) continue;
 		const kind = <i32>load<u8>(p.kind + mb);
 		if (kind < I_4X4) {
-			const off = (<usize>load<u8>(p.slice + mb) * SLICE_REFS) << 2;
-			followMotion(p, mb, own, lists + off, true, listsL1 != 0 ? listsL1 + off : 0);
+			followMotion(p, mb, own, lists + ((<usize>load<u8>(p.slice + mb) * SLICE_REFS) << 2), true);
 		} else if (kind != I_PCM) {
 			const reads = intraReads(p, mb) & intraNeighbours(p, mb);
 			if (reads & AVAILABLE_LEFT) addBlocks(blocks, mb - 1, 0x8888);

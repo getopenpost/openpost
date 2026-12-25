@@ -482,7 +482,7 @@ describe('planSplices', () => {
 		expect(first.advances.filter(Boolean)).toHaveLength(25);
 	});
 
-	it('splices covers, smart head, and trailing B-frame boundaries when a B-frame source is editable', () => {
+	it('renders covers over a B-frame source while opening a smart head on uncovered P-anchor cuts', () => {
 		// 30-frame GOPs with 3-frame mini-GOPs (I at 0, then P(k+3), B(k+1), B(k+2)).
 		const times: number[] = [];
 		const keyframes: number[] = [];
@@ -503,29 +503,35 @@ describe('planSplices', () => {
 				if (end < 30) closedCuts.push((base + end) / FPS);
 			}
 		}
-		const bEditable: SpliceSource = {
+		const bSource: SpliceSource = {
 			input: 1,
-			editable: true,
+			editable: false,
+			canSmartHead: true,
 			times,
 			keyframes,
 			closedCuts
 		};
 		const title = text({
 			id: 'title',
-			durationInFrames: 77,
+			durationInFrames: 75,
 			label: 'Title',
 			text: 'Morning',
 			transform: { x: 0, y: 0, width: 320, height: 80, rotation: 0, opacity: 1 }
 		});
-		// Start at frame 4 (2 leading B-frames 4,5 before P-anchor at 6) and end at frame 80 (2 trailing B-frames 79,80 after closed cut 79).
-		const pieces = plan([clip({ sourceStart: 4, durationInFrames: 77 }), title], {
-			sources: new Map([['cam', bEditable]]),
-			totalFrames: 77
+		// Covered B-frame clips render rather than editing B-slices in place.
+		const covered = plan([clip({ sourceStart: 6, durationInFrames: 75 }), title], {
+			sources: new Map([['cam', bSource]]),
+			totalFrames: 75
 		});
-		expect(summary(pieces)).toBe('splice 0-76');
-		const groups = pieces[0]!.splice!.groups;
-		expect(groups[0]!.smartBoundary?.targetTimes).toHaveLength(2);
-		expect(groups.at(-1)!.smartBoundary?.targetTimes).toHaveLength(2);
+		expect(summary(covered)).toBe('render 0-74');
+
+		// Uncovered mid-GOP cut starting on P-anchor (frame 6) opens a smart head and trims to last closed cut (frame 79 -> 73 frames).
+		const uncovered = plan([clip({ sourceStart: 6, durationInFrames: 75 })], {
+			sources: new Map([['cam', bSource]]),
+			totalFrames: 75
+		});
+		expect(summary(uncovered)).toBe('splice 0-72, render 73-74');
+		expect(uncovered[0]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 0 });
 	});
 
 	it('drops disposable non-reference packets for a 60 fps source on a 30 fps timeline', () => {

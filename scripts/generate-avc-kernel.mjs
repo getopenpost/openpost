@@ -9,7 +9,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const kernel = resolve(root, "apps/web/src/lib/video-editor/export/avc/kernel");
 const target = join(kernel, "kernel-binary.ts");
 /** As STATIC_PAGES in kernel/memory.ts, which allocates from there on. */
-const STATIC_PAGES = 5;
+const STATIC_PAGES = 4;
 
 const sources = new Map();
 for (const name of await readdir(join(kernel, "assembly"))) {

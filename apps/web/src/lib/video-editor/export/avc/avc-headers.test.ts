@@ -188,7 +188,7 @@ describe('parameter sets', () => {
 		expect(unsupportedStream(parseSps(hex(sps)), parsePps(hex(pps)))).toBe(reason);
 	});
 
-	it('allows joining for CAVLC, constrained intra, B-frames and weighted prediction, and permits editing with B-frames (direct 8x8) and PPS weighted_pred_flag', () => {
+	it('allows joining for CAVLC, constrained intra, B-frames and weighted prediction, and permits editing with PPS weighted_pred_flag', () => {
 		const sps = parseSps(cavlc.sps);
 		expect(unsupportedStream(sps, parsePps(cavlc.pps))).toBeNull();
 		expect(unsupportedEdit(sps, parsePps(cavlc.pps))).toBe('CAVLC entropy coding');
@@ -199,13 +199,7 @@ describe('parameter sets', () => {
 		const reorderedSps = parseSps(hex('6764000aacd9447b011000000300100000030320f1225960'));
 		const reorderedPps = parsePps(hex('68eba3cb22c0'));
 		expect(unsupportedStream(reorderedSps, reorderedPps)).toBeNull();
-		expect(unsupportedEdit(reorderedSps, reorderedPps)).toBeNull();
-		expect(unsupportedEdit({ ...reorderedSps, direct8x8Inference: false }, reorderedPps)).toBe(
-			'reordered frames'
-		);
-		expect(unsupportedEdit(reorderedSps, { ...reorderedPps, weightedBipredIdc: 1 })).toBe(
-			'explicit weighted biprediction'
-		);
+		expect(unsupportedEdit(reorderedSps, reorderedPps)).toBe('reordered frames');
 		const weightedPps = parsePps(hex('68ebc3cb22c0'));
 		expect(unsupportedStream(high, weightedPps)).toBeNull();
 		expect(unsupportedEdit(high, weightedPps)).toBeNull();

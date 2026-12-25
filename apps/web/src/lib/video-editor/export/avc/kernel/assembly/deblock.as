@@ -10,17 +10,13 @@ import {
 	P_16X8,
 	P_8X16,
 	P_8X8,
-	PRED_L0,
-	PRED_L1,
 	Picture,
 	Planes,
 	SLICE_REFS,
 	Slice,
 	chromaQp,
 	identities,
-	identitiesL1,
 	parameters,
-	sliceTypes,
 	slices
 } from './layout';
 
@@ -73,70 +69,15 @@ function codedBlocks(p: Picture, mb: i32): i32 {
 	);
 }
 
-// @ts-ignore: decorator
-@inline
-function mvClose(mvA: usize, mvB: usize): bool {
-	const dx = <i32>load<i16>(mvA) - <i32>load<i16>(mvB);
-	if (<u32>(dx + 3) > 6) return false;
-	const dy = <i32>load<i16>(mvA, 2) - <i32>load<i16>(mvB, 2);
-	return <u32>(dy + 3) <= 6;
-}
-
-/** B-slice H.264 8.7.2.1 motion difference between 4x4 block (mbA, a) and (mbB, b). */
-function motionDiffersB(p: Picture, mbA: i32, a: i32, mbB: i32, b: i32): bool {
-	const sliceA = <i32>load<u8>(p.slice + mbA);
-	const sliceB = <i32>load<u8>(p.slice + mbB);
-	const b8A = ((a >> 3) << 1) + ((a & 3) >> 1);
-	const b8B = ((b >> 3) << 1) + ((b & 3) >> 1);
-	const pfA = load<u8>(sliceTypes + sliceA) == 1 ? <i32>load<u8>(p.predFlag + (mbA << 2) + b8A) : PRED_L0;
-	const pfB = load<u8>(sliceTypes + sliceB) == 1 ? <i32>load<u8>(p.predFlag + (mbB << 2) + b8B) : PRED_L0;
-	const has0A = (pfA & PRED_L0) != 0;
-	const has1A = (pfA & PRED_L1) != 0;
-	const has0B = (pfB & PRED_L0) != 0;
-	const has1B = (pfB & PRED_L1) != 0;
-	const nA = (has0A ? 1 : 0) + (has1A ? 1 : 0);
-	const nB = (has0B ? 1 : 0) + (has1B ? 1 : 0);
-	if (nA != nB) return true;
-	const id0A = has0A
-		? <i32>load<u8>(identities + sliceA * SLICE_REFS + <i32>load<i8>(p.ref + (mbA << 2) + b8A))
-		: -1;
-	const id1A = has1A
-		? <i32>load<u8>(identitiesL1 + sliceA * SLICE_REFS + <i32>load<i8>(p.ref1 + (mbA << 2) + b8A))
-		: -1;
-	const id0B = has0B
-		? <i32>load<u8>(identities + sliceB * SLICE_REFS + <i32>load<i8>(p.ref + (mbB << 2) + b8B))
-		: -1;
-	const id1B = has1B
-		? <i32>load<u8>(identitiesL1 + sliceB * SLICE_REFS + <i32>load<i8>(p.ref1 + (mbB << 2) + b8B))
-		: -1;
-	const mv0A = p.mv + ((mbA * 16 + a) << 2);
-	const mv1A = p.mv1 + ((mbA * 16 + a) << 2);
-	const mv0B = p.mv + ((mbB * 16 + b) << 2);
-	const mv1B = p.mv1 + ((mbB * 16 + b) << 2);
-	if (nA == 1) {
-		const idA = has0A ? id0A : id1A;
-		const idB = has0B ? id0B : id1B;
-		if (idA != idB) return true;
-		return !mvClose(has0A ? mv0A : mv1A, has0B ? mv0B : mv1B);
-	}
-	const directOk = id0A == id0B && id1A == id1B && mvClose(mv0A, mv0B) && mvClose(mv1A, mv1B);
-	if (directOk) return false;
-	const crossOk = id0A == id1B && id1A == id0B && mvClose(mv0A, mv1B) && mvClose(mv1A, mv0B);
-	return !crossOk;
-}
-
 /** Fast check for whether two 16x16/P_SKIP macroblocks differ in motion or reference picture. */
 // @ts-ignore: decorator
 @inline
 function motionDiffersWhole(p: Picture, mbA: i32, sliceA: i32, mbB: i32): bool {
-	const sliceB = <i32>load<u8>(p.slice + mbB);
-	if (load<u8>(sliceTypes + sliceA) == 1 || load<u8>(sliceTypes + sliceB) == 1) {
-		return motionDiffersB(p, mbA, 0, mbB, 0);
-	}
 	const mvA = p.mv + (mbA << 6);
 	const mvB = p.mv + (mbB << 6);
 	const refA = <i32>load<i8>(p.ref + (mbA << 2));
 	const refB = <i32>load<i8>(p.ref + (mbB << 2));
+	const sliceB = <i32>load<u8>(p.slice + mbB);
 	if (load<i32>(mvA) == load<i32>(mvB) && refA == refB && sliceA == sliceB) return false;
 	const idA = load<u8>(identities + sliceA * SLICE_REFS + refA);
 	const idB = load<u8>(identities + sliceB * SLICE_REFS + refB);
@@ -151,15 +92,12 @@ function motionDiffersWhole(p: Picture, mbA: i32, sliceA: i32, mbB: i32): bool {
 // @ts-ignore: decorator
 @inline
 function motionDiffers(p: Picture, mbA: i32, a: i32, mbB: i32, b: i32): bool {
-	const sliceA = <i32>load<u8>(p.slice + mbA);
-	const sliceB = <i32>load<u8>(p.slice + mbB);
-	if (load<u8>(sliceTypes + sliceA) == 1 || load<u8>(sliceTypes + sliceB) == 1) {
-		return motionDiffersB(p, mbA, a, mbB, b);
-	}
 	const mvA = p.mv + ((mbA * 16 + a) << 2);
 	const mvB = p.mv + ((mbB * 16 + b) << 2);
 	const refA = <i32>load<i8>(p.ref + mbA * 4 + ((a >> 3) << 1) + ((a & 3) >> 1));
 	const refB = <i32>load<i8>(p.ref + mbB * 4 + ((b >> 3) << 1) + ((b & 3) >> 1));
+	const sliceA = <i32>load<u8>(p.slice + mbA);
+	const sliceB = <i32>load<u8>(p.slice + mbB);
 	if (load<i32>(mvA) == load<i32>(mvB) && refA == refB && sliceA == sliceB) return false;
 	const idA = load<u8>(identities + sliceA * SLICE_REFS + refA);
 	const idB = load<u8>(identities + sliceB * SLICE_REFS + refB);
@@ -174,9 +112,6 @@ function motionDiffers(p: Picture, mbA: i32, a: i32, mbB: i32, b: i32): bool {
 // @ts-ignore: decorator
 @inline
 function motionDiffersInner(p: Picture, mb: i32, idBase: usize, a: i32, b: i32): bool {
-	if (load<u8>(sliceTypes + <i32>load<u8>(p.slice + mb)) == 1) {
-		return motionDiffersB(p, mb, a, mb, b);
-	}
 	const mvBase = p.mv + (mb << 6);
 	const mvA = mvBase + (a << 2);
 	const mvB = mvBase + (b << 2);
@@ -201,22 +136,14 @@ function interStrengths(p: Picture, mb: i32, left: i32, top: i32): void {
 	let t2 = (own | (own << 4)) & 0xfff0;
 	left4 = false;
 	top4 = false;
+	const whole = kind <= P_16X16;
 	const sliceMb = <i32>load<u8>(p.slice + mb);
-	const isB = load<u8>(sliceTypes + sliceMb) == 1;
-	// B_Skip and B_Direct_16x16 can differ across their four 8x8 blocks when colZeroFlag varies.
-	const whole =
-		(kind == P_16X16 && (!isB || (load<u8>(p.directFlag + mb) & 0x10) == 0)) ||
-		(kind == 0 && !isB);
 	if (left >= 0) {
 		const other = <i32>load<u8>(p.kind + left);
 		if (other >= I_4X4) left4 = true;
 		else {
-			const otherIsB = load<u8>(sliceTypes + <i32>load<u8>(p.slice + left)) == 1;
-			const otherWhole =
-				(other == P_16X16 && (!otherIsB || (load<u8>(p.directFlag + left) & 0x10) == 0)) ||
-				(other == 0 && !otherIsB);
 			l2 |= (own | (<i32>load<u16>(coded + (left << 1)) >> 3)) & 0x1111;
-			if (whole && otherWhole) {
+			if (whole && other <= P_16X16) {
 				if ((l2 & 0x1111) != 0x1111 && motionDiffersWhole(p, mb, sliceMb, left)) l1 = 0x1111;
 			} else {
 				for (let r = 0; r < 16; r += 4) if (motionDiffers(p, mb, r, left, r + 3)) l1 |= 1 << r;
@@ -227,12 +154,8 @@ function interStrengths(p: Picture, mb: i32, left: i32, top: i32): void {
 		const other = <i32>load<u8>(p.kind + top);
 		if (other >= I_4X4) top4 = true;
 		else {
-			const otherIsB = load<u8>(sliceTypes + <i32>load<u8>(p.slice + top)) == 1;
-			const otherWhole =
-				(other == P_16X16 && (!otherIsB || (load<u8>(p.directFlag + top) & 0x10) == 0)) ||
-				(other == 0 && !otherIsB);
 			t2 |= (own | (<i32>load<u16>(coded + (top << 1)) >> 12)) & 0x000f;
-			if (whole && otherWhole) {
+			if (whole && other <= P_16X16) {
 				if ((t2 & 0x000f) != 0x000f && motionDiffersWhole(p, mb, sliceMb, top)) t1 = 0x000f;
 			} else {
 				for (let c = 0; c < 4; c++) if (motionDiffers(p, mb, c, top, c + 12)) t1 |= 1 << c;
@@ -245,7 +168,7 @@ function interStrengths(p: Picture, mb: i32, left: i32, top: i32): void {
 			if (motionDiffersInner(p, mb, idBase, 8, 4)) t1 |= 0x0f00;
 		} else if (kind == P_8X16) {
 			if (motionDiffersInner(p, mb, idBase, 2, 1)) l1 |= 0x4444;
-		} else {
+		} else if (kind == P_8X8) {
 			for (let r = 0; r < 16; r += 4) {
 				for (let c = 1; c < 4; c++)
 					if (motionDiffersInner(p, mb, idBase, r + c, r + c - 1)) l1 |= 1 << (r + c);
@@ -892,11 +815,7 @@ function filterMacroblock(
 	const intra = kind >= I_4X4;
 	if (!intra) {
 		// Fast exit for uniform P_SKIP / P_16X16 runs with zero coded blocks and matching motion.
-		if (
-			kind <= P_16X16 &&
-			load<u16>(coded + (mb << 1)) == 0 &&
-			load<u8>(sliceTypes + <i32>load<u8>(p.slice + mb)) != 1
-		) {
+		if (kind <= P_16X16 && load<u16>(coded + (mb << 1)) == 0) {
 			const sliceMb = <i32>load<u8>(p.slice + mb);
 			const mv0 = load<i32>(p.mv + (mb << 6));
 			const ref0 = <i32>load<i8>(p.ref + (mb << 2));
@@ -1220,11 +1139,7 @@ export function deblockLuma(p: Picture, planes: Planes, scratch: usize, clearMas
 			const kind = <i32>load<u8>(p.kind + mb);
 			const intra = kind >= I_4X4;
 			if (!intra) {
-				if (
-					kind <= P_16X16 &&
-					load<u16>(coded + (mb << 1)) == 0 &&
-					load<u8>(sliceTypes + <i32>load<u8>(p.slice + mb)) != 1
-				) {
+				if (kind <= P_16X16 && load<u16>(coded + (mb << 1)) == 0) {
 					const sliceMb = <i32>load<u8>(p.slice + mb);
 					const mv0 = load<i32>(p.mv + (mb << 6));
 					const ref0 = <i32>load<i8>(p.ref + (mb << 2));

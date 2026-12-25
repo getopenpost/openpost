@@ -116,7 +116,7 @@ export async function bootstrapWorkspace(root: FileSystemDirectoryHandle): Promi
 		exists(root, [MARKER_FILENAME])
 	]);
 
-	const writes: Promise<void>[] = [];
+	const writes: Promise<unknown>[] = [];
 
 	// README: only write when missing - never overwrite user edits.
 	if (!hasReadme) {

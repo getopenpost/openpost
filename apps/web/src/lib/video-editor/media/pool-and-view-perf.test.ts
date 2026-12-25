@@ -19,9 +19,7 @@ function makeMedia(id: string): MediaMetadata {
 		codec: 'avc1',
 		bitrate: 1_000_000,
 		tags: ['video'],
-		keyframeTimestamps: Array.from({ length: 1000 }, (_, i) => i * 2),
-		createdAt: 1,
-		updatedAt: 1
+		keyframeTimestamps: Array.from({ length: 1000 }, (_, i) => i * 2)
 	};
 }
 
@@ -64,7 +62,11 @@ describe('sequence view persistence debouncing', () => {
 			.mockImplementation(() => undefined);
 
 		// Configure a loaded project state without touching disk
-		editorSession.projectId = 'proj-debounce';
+		Object.defineProperty(editorSession, 'projectId', {
+			value: 'proj-debounce',
+			configurable: true,
+			writable: true
+		});
 		editorSession.loading = false;
 		editorSession.loadError = '';
 

@@ -38,15 +38,20 @@ function makeWords(count: number, stepSeconds = 1.0): TranscriptWord[] {
 	return words;
 }
 
-/** Wraps an array in a counting Proxy to prove sub-linear binary-search access counts. */
-function countedArray<T>(items: T[]): { proxy: T[]; reads: () => number } {
+/** Wraps an array with indexed getters to prove sub-linear binary-search access counts. */
+function countedArray<T>(items: T[]) {
 	let count = 0;
-	const proxy = new Proxy(items, {
-		get(target, prop, receiver) {
-			if (typeof prop === 'string' && /^\d+$/u.test(prop)) count += 1;
-			return Reflect.get(target, prop, receiver);
-		}
-	});
+	const proxy: T[] = new Array<T>(items.length);
+	for (let i = 0; i < items.length; i += 1) {
+		const item = items[i]!;
+		Object.defineProperty(proxy, i, {
+			enumerable: true,
+			get() {
+				count += 1;
+				return item;
+			}
+		});
+	}
 	return { proxy, reads: () => count };
 }
 
@@ -214,8 +219,8 @@ describe('transcript performance invariants', () => {
 					endFrame: 90,
 					text: 'hello world',
 					words: [
-						{ text: 'hello', startFrame: 0, endFrame: 30 },
-						{ text: 'world', startFrame: 30, endFrame: 60 }
+						{ id: 'w-1', text: 'hello', startFrame: 0, endFrame: 30 },
+						{ id: 'w-2', text: 'world', startFrame: 30, endFrame: 60 }
 					]
 				}
 			],
@@ -224,8 +229,7 @@ describe('transcript performance invariants', () => {
 				mediaId: 'm1',
 				clipId: 'c1',
 				sourceStartSeconds: 0,
-				sourceEndSeconds: 10,
-				timelineStartFrame: 0
+				sourceEndSeconds: 10
 			}
 		};
 		timelineStore.setAll({ tracks, items: [clip, caption], fps: 30 });
@@ -275,21 +279,24 @@ describe('transcript performance invariants', () => {
 				fps: 30,
 				codec: 'avc1',
 				bitrate: 1000,
-				tags: ['video'],
-				createdAt: 1,
-				updatedAt: 1
+				tags: ['video']
 			}
 		]);
 		const stored = {
+			schemaVersion: 1 as const,
 			mediaId: 'm-sig',
+			sourceFileSize: 1024,
 			model: 'whisper-base' as const,
+			resolvedModel: 'whisper-base' as const,
 			language: 'en',
+			quantization: 'q4' as const,
 			words: makeWords(20, 0.4),
 			speechRanges: [
 				{ start: 0, end: 3 },
 				{ start: 5, end: 9 }
 			],
-			createdAt: 1
+			createdAt: 1,
+			updatedAt: 1
 		};
 		const spy = vi.spyOn(transcriptionService, 'storedTranscript').mockReturnValue(stored);
 		try {

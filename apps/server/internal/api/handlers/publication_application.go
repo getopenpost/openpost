@@ -162,10 +162,18 @@ func (commands publicationApplication) List(
 			return publicationservice.ListPage{}, err
 		}
 	}
+	var counts *publicationservice.ListCounts
+	if input.ActivityBucket != "" && strings.TrimSpace(input.Cursor) == "" && input.Offset == 0 {
+		found, err := commands.handler.countActivityBuckets(ctx, input.WorkspaceID, reviewerID)
+		if err != nil {
+			return publicationservice.ListPage{}, err
+		}
+		counts = &found
+	}
 	return publicationservice.ListPage{
 		TotalCount: page.TotalCount, Limit: page.Limit, Offset: page.Offset,
 		NextOffset: page.NextOffset, NextCursor: page.NextCursor, HasMore: page.HasMore,
-		Publications: page.Body,
+		Publications: page.Body, Counts: counts,
 	}, nil
 }
 

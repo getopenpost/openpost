@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
@@ -213,7 +214,7 @@ func TestPublicationActivityBucketCountsMatchBucketsAndReviewScope(t *testing.T)
 	h := &PublicationHandler{db: db}
 	counts, err := h.countActivityBuckets(t.Context(), "studio", "")
 	require.NoError(t, err)
-	require.Equal(t, activityBucketCounts{
+	require.Equal(t, publicationservice.ListCounts{
 		Scheduled: 3,
 		Published: 1,
 		Failed:    1,

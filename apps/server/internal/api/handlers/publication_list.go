@@ -307,16 +307,9 @@ func publicationActivityBucketQuery(query *bun.SelectQuery, bucket string) *bun.
 	return query.Where(condition)
 }
 
-type activityBucketCounts struct {
-	Scheduled int
-	Published int
-	Failed    int
-	Draft     int
-}
-
 // countActivityBuckets counts every tab of Posts in one pass.
-func (h *PublicationHandler) countActivityBuckets(ctx context.Context, workspaceID, reviewerID string) (activityBucketCounts, error) {
-	var counts activityBucketCounts
+func (h *PublicationHandler) countActivityBuckets(ctx context.Context, workspaceID, reviewerID string) (publicationservice.ListCounts, error) {
+	var counts publicationservice.ListCounts
 	query := h.db.NewSelect().
 		TableExpr("publications AS publication").
 		Where("publication.workspace_id = ?", workspaceID)

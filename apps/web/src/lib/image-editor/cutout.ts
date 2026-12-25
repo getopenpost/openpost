@@ -12,7 +12,6 @@ interface ImageEditorCutoutOptions {
 	name: string;
 	workspaceID: string;
 	designID: string;
-	pageID: string;
 	guestMode: boolean;
 	removal: ImageEditorBackgroundRemoval;
 	modelBaseURL: string;
@@ -50,7 +49,6 @@ export async function cutOutImageSubject(options: ImageEditorCutoutOptions): Pro
 				source: 'background_removal',
 				parentMediaId: options.mediaID,
 				designDocumentId: options.designID,
-				designPageId: options.pageID,
 				retentionClass: 'library'
 			});
 	return stored.id;

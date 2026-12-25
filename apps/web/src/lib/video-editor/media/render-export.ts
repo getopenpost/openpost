@@ -137,6 +137,7 @@ import {
 	type DirectFrameKind
 } from './direct-video-encoder';
 import { emptySegmentTimingStats } from './export-timing-report';
+import { probeHardwareCapabilities } from './hardware-export-probe';
 
 export interface RenderExportProgress {
 	phase: 'preparing' | 'mixing' | 'rendering' | 'encoding' | 'finalizing' | 'uploading';
@@ -169,6 +170,8 @@ export interface RenderExportOptions {
 	revision?: string;
 	signal?: AbortSignal;
 	onProgress?: (progress: RenderExportProgress) => void;
+	/** Optional callback invoked with container finalize duration in milliseconds. */
+	onFinalizeTiming?: (finalizeMs: number) => void;
 }
 
 export interface AudioExportOptions {
@@ -183,6 +186,8 @@ export interface AudioExportOptions {
 	revision?: string;
 	signal?: AbortSignal;
 	onProgress?: (progress: RenderExportProgress) => void;
+	/** Optional callback invoked with container finalize duration in milliseconds. */
+	onFinalizeTiming?: (finalizeMs: number) => void;
 }
 
 const MIX_AUDIO_BITRATE = 192_000;
@@ -1366,6 +1371,20 @@ async function describeEncoder(
 	settings: VideoSegmentSettings,
 	fps: number
 ): Promise<Uint8Array | null> {
+	if (typeof VideoEncoder !== 'undefined' && settings.hardwareEncode === true) {
+		const { deviceMemory } = globalThis.navigator as Navigator & { deviceMemory?: number };
+		const caps = await probeHardwareCapabilities({
+			codec: settings.codec,
+			width: settings.width,
+			height: settings.height,
+			bitrate: settings.bitrate,
+			fps,
+			cores: globalThis.navigator?.hardwareConcurrency ?? 4,
+			memoryGb: deviceMemory
+		}).catch(() => null);
+		if (caps?.hwSupported && caps.hwDescription) return caps.hwDescription.slice();
+		if (caps && !caps.hwSupported && caps.swDescription) return caps.swDescription.slice();
+	}
 	if (settings.encoderConfig && typeof VideoEncoder !== 'undefined') {
 		return describeDirectEncoder(settings.encoderConfig, fps);
 	}
@@ -1425,19 +1444,21 @@ export class TimelineSegmentRenderer {
 			burnSubtitles: settings.burnSubtitles
 		});
 		// Copied pictures are limited range, and only pictures made in memory are sure to match.
+		const evenSize = settings.width % 2 === 0 && settings.height % 2 === 0;
 		this.fromMemory = this.joiner
 			? Promise.resolve(true)
-			: settings.hardwareEncode !== undefined
-				? Promise.resolve(
-						!settings.hardwareEncode && settings.width % 2 === 0 && settings.height % 2 === 0
-					)
-				: encodesFromMemory(settings);
+			: settings.composition === 'memory'
+				? Promise.resolve(evenSize)
+				: settings.composition === 'gpu'
+					? Promise.resolve(false)
+					: settings.hardwareEncode !== undefined
+						? Promise.resolve(!settings.hardwareEncode && evenSize)
+						: encodesFromMemory(settings);
 		const useGpuRing =
-			settings.composition === 'gpu' ||
-			(settings.composition === undefined &&
-				settings.hardwareEncode === true &&
-				!this.joiner &&
-				!this.directPassthrough);
+			!this.joiner &&
+			!this.directPassthrough &&
+			(settings.composition === 'gpu' ||
+				(settings.composition === undefined && settings.hardwareEncode === true));
 		this.renderer = new TimelineFrameRenderer(project, {
 			...settings,
 			opaque: true,
@@ -1549,7 +1570,12 @@ export class TimelineSegmentRenderer {
 					timing: stats
 				};
 				return this.joiner
-					? joinEncodedSegment(encoded, this.joiner, this.settings.join!)
+					? joinEncodedSegment(
+							encoded,
+							this.joiner,
+							this.settings.join!,
+							this.settings.joinInputIndex ?? ENCODER_INPUT
+						)
 					: encoded;
 			} catch (error) {
 				encoder.close();
@@ -1596,7 +1622,14 @@ export class TimelineSegmentRenderer {
 			decoderConfig,
 			packets
 		};
-		return this.joiner ? joinEncodedSegment(encoded, this.joiner, this.settings.join!) : encoded;
+		return this.joiner
+			? joinEncodedSegment(
+					encoded,
+					this.joiner,
+					this.settings.join!,
+					this.settings.joinInputIndex ?? ENCODER_INPUT
+				)
+			: encoded;
 	}
 
 	dispose(): void {
@@ -1611,9 +1644,10 @@ export class TimelineSegmentRenderer {
 function joinEncodedSegment(
 	segment: EncodedVideoSegment,
 	joiner: StreamJoiner,
-	join: readonly Uint8Array[]
+	join: readonly Uint8Array[],
+	inputIndex = ENCODER_INPUT
 ): EncodedVideoSegment {
-	if (!sameBytes(descriptionBytes(segment.decoderConfig), join[ENCODER_INPUT]!))
+	if (!sameBytes(descriptionBytes(segment.decoderConfig), join[inputIndex]!))
 		throw new Error(`${SPLICE_FAILED}encoder-settings-differ`);
 	const state = createJoinState(segment.index);
 	try {
@@ -1622,7 +1656,7 @@ function joinEncodedSegment(
 			decoderConfig: joinedDecoderConfig(joiner),
 			packets: segment.packets.map((packet) => ({
 				...packet,
-				data: new Uint8Array(joiner.rewritePacket(packet.data, ENCODER_INPUT, state))
+				data: new Uint8Array(joiner.rewritePacket(packet.data, inputIndex, state))
 			}))
 		};
 	} catch (error) {
@@ -1877,7 +1911,11 @@ export async function renderMultiTrackVideoArtifact(
 		await Promise.all([writeVideo(), feedTask]);
 		report(options, 'finalizing', totalFrames, totalFrames);
 		const finishFinalize = startProfileSpan('Export', 'Finalize');
-		await output.finalize().finally(finishFinalize);
+		const tFinalize = performance.now();
+		await output.finalize().finally(() => {
+			options.onFinalizeTiming?.(performance.now() - tFinalize);
+			finishFinalize?.();
+		});
 	} catch (error) {
 		audioAbort.abort();
 		try {
@@ -2107,7 +2145,11 @@ export async function renderTimelineAudioArtifact(
 		source.close();
 		report(options, 'finalizing', totalFrames, totalFrames);
 		const finishFinalize = startProfileSpan('Export', 'Finalize');
-		await output.finalize().finally(finishFinalize);
+		const tFinalize = performance.now();
+		await output.finalize().finally(() => {
+			options.onFinalizeTiming?.(performance.now() - tFinalize);
+			finishFinalize?.();
+		});
 	} catch (error) {
 		try {
 			if (output.state === 'started') await output.cancel();

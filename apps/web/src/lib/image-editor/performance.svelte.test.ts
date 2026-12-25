@@ -414,13 +414,16 @@ describe('Image Editor performance invariants and full-resolution safety', () =>
 					{ timeout: 10_000 }
 				)
 				.toBe(true);
+			const stage = screen.container.querySelector('[data-testid="image-editor-stage"]');
 			const surface = screen.container.querySelector(
 				'[data-testid="image-editor-selection-surface"]'
 			);
+			expect(stage).toBeInstanceOf(HTMLElement);
 			expect(surface).toBeInstanceOf(HTMLElement);
-			if (!(surface instanceof HTMLElement)) return;
-			await expect.poll(() => surface.getBoundingClientRect().width).toBeGreaterThan(50);
-			const rect = surface.getBoundingClientRect();
+			if (!(stage instanceof HTMLElement) || !(surface instanceof HTMLElement)) return;
+			await expect.poll(() => stage.getBoundingClientRect().width).toBeGreaterThan(50);
+			await expect.poll(() => stage.getBoundingClientRect().height).toBeGreaterThan(50);
+			const rect = stage.getBoundingClientRect();
 
 			const startX = rect.left + rect.width * 0.2;
 			const startY = rect.top + rect.height * 0.2;
@@ -485,7 +488,12 @@ describe('Image Editor performance invariants and full-resolution safety', () =>
 			expect(addStrokeSpy).toHaveBeenCalledTimes(1);
 			const savedPoints = addStrokeSpy.mock.calls[0][0];
 			expect(savedPoints.length).toBeGreaterThanOrEqual(4);
-			expect(savedPoints.map((point) => point.pressure)).toEqual([0.25, 0.4, 0.75, 0.9]);
+			expect(savedPoints.map((point) => point.pressure)).toEqual([
+				Math.fround(0.25),
+				Math.fround(0.4),
+				Math.fround(0.75),
+				Math.fround(0.9)
+			]);
 			const paintLayer = editor.activePage?.layers.find((layer) => layer.type === 'paint');
 			expect(paintLayer).toBeDefined();
 			expect(editor.canUndo).toBe(true);

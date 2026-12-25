@@ -19,6 +19,7 @@ import type { DamageMode } from '../export/static-plan';
 import type { Project } from '../project/types';
 import { mediaPool } from './pool.svelte';
 import { DirectPacketEncoder } from './direct-video-encoder';
+import { emptySegmentTimingStats } from './export-timing-report';
 import { planarByteLength, VIDEO_COLOR_SPACE } from './planar-picture';
 import {
 	KEY_FRAME_SECONDS,
@@ -177,6 +178,11 @@ function sameBytes(left: Uint8Array | null, right: Uint8Array): boolean {
 	return left?.length === right.length && left.every((byte, index) => byte === right[index]);
 }
 
+export interface DamageEncoderPool {
+	acquire: () => DirectPacketEncoder;
+	invalidate: (encoder: DirectPacketEncoder) => void;
+}
+
 export class DamageSegmentEncoder {
 	private encoder: PartialAvcEncoder | null = null;
 	private encoderKeyInterval = 0;
@@ -186,7 +192,8 @@ export class DamageSegmentEncoder {
 		private readonly settings: VideoSegmentSettings,
 		private readonly joiner: StreamJoiner,
 		private readonly renderer: DamageFrameSource,
-		private readonly fps: number
+		private readonly fps: number,
+		private readonly encoderPool?: DamageEncoderPool
 	) {}
 
 	/**
@@ -208,6 +215,7 @@ export class DamageSegmentEncoder {
 		if (mode === 'static') {
 			return this.encodeStatic(segment, onFrame, signal);
 		}
+		if (!fromMemory || this.settings.composition === 'gpu') return null;
 		return this.encodePartialOrProbe(segment, mode, fromMemory, onFrame, signal);
 	}
 
@@ -270,14 +278,22 @@ export class DamageSegmentEncoder {
 		this.renderer.expectUntil(startFrame + firstFrame + frameCount - 1);
 
 		let codedFrames = 0;
+		let composeMs = 0;
+		let encodeMs = 0;
 		for (let offset = 0; offset < frameCount; offset++) {
 			throwIfAborted(signal, 'Render cancelled');
 			let res: PartialEncodeResult;
 			if (offset > 0 && repeats[offset] === 1) {
+				const tEnc = performance.now();
 				res = encoder.encodeSkipFrame(state);
+				encodeMs += performance.now() - tEnc;
 			} else {
+				const tCompose = performance.now();
 				const planes = await this.renderer.renderStaticPlanes(startFrame + firstFrame + offset);
+				composeMs += performance.now() - tCompose;
+				const tEnc = performance.now();
 				res = encoder.encodeKeyFrame(planes, state);
+				encodeMs += performance.now() - tEnc;
 				codedFrames++;
 			}
 			packets.push({
@@ -289,12 +305,18 @@ export class DamageSegmentEncoder {
 			onFrame();
 		}
 
+		const timing = emptySegmentTimingStats();
+		timing.staticFrames = frameCount;
+		timing.decodeAndComposeMs = composeMs;
+		timing.encodeSubmitMs = encodeMs;
+
 		return {
 			index: segment.index,
 			encodedFrames: codedFrames,
 			joined: true,
 			decoderConfig: joinedDecoderConfig(this.joiner),
-			packets
+			packets,
+			timing
 		};
 	}
 
@@ -317,19 +339,27 @@ export class DamageSegmentEncoder {
 		const canHandOff = typeof VideoFrame !== 'undefined' && typeof VideoEncoder !== 'undefined';
 		let startOffset = 0;
 		let codedFrames = 0;
+		let partialFrames = 0;
+		let composeMs = 0;
+		let encodeMs = 0;
 		let encoder!: PartialAvcEncoder;
 
 		if (mode === 'probe') {
 			let fastProbed = false;
 			if (fromMemory && canHandOff && frameCount >= 2 && this.renderer.probeFingerprint) {
 				throwIfAborted(signal, 'Render cancelled');
+				const t0 = performance.now();
 				const vf0 = await this.renderer.renderPicture(startFrame + firstFrame);
+				composeMs += performance.now() - t0;
 				const fp0 = this.renderer.probeFingerprint();
 				if (fp0 === null) {
 					return this.finishWithWebCodecs(
 						segment,
 						packets,
 						0,
+						0,
+						composeMs,
+						encodeMs,
 						state,
 						0,
 						[vf0],
@@ -345,7 +375,9 @@ export class DamageSegmentEncoder {
 						vf0.close();
 						throwIfAborted(signal, 'Render cancelled');
 					}
+					const t1 = performance.now();
 					const vf1 = await this.renderer.renderPicture(startFrame + firstFrame + 1);
+					composeMs += performance.now() - t1;
 					const fp1 = this.renderer.probeFingerprint();
 					if (
 						!(fp1 instanceof Uint8Array) ||
@@ -355,6 +387,9 @@ export class DamageSegmentEncoder {
 							segment,
 							packets,
 							0,
+							0,
+							composeMs,
+							encodeMs,
 							state,
 							0,
 							[vf0, vf1],
@@ -369,6 +404,9 @@ export class DamageSegmentEncoder {
 							segment,
 							packets,
 							0,
+							0,
+							composeMs,
+							encodeMs,
 							state,
 							0,
 							[vf0, vf1],
@@ -385,12 +423,17 @@ export class DamageSegmentEncoder {
 						vf1.close();
 					}
 					throwIfAborted(signal, 'Render cancelled');
+					const tInc = performance.now();
 					const inc1 = await this.renderer.renderIncremental(startFrame + firstFrame + 1);
+					composeMs += performance.now() - tInc;
 					if (!inc1) {
 						return this.finishWithWebCodecs(
 							segment,
 							packets,
 							0,
+							0,
+							composeMs,
+							encodeMs,
 							state,
 							0,
 							[frame0Bytes],
@@ -410,6 +453,9 @@ export class DamageSegmentEncoder {
 							segment,
 							packets,
 							0,
+							0,
+							composeMs,
+							encodeMs,
 							state,
 							0,
 							[frame0Bytes, inc1.planes],
@@ -419,6 +465,7 @@ export class DamageSegmentEncoder {
 						);
 					}
 					encoder = await this.ensurePartialEncoder(keyInterval);
+					const tEnc = performance.now();
 					const res0 = encoder.encodeKeyFrame(frame0Bytes, state);
 					packets.push({
 						data: new Uint8Array(res0.packet),
@@ -427,13 +474,16 @@ export class DamageSegmentEncoder {
 						duration: 1 / this.fps
 					});
 					codedFrames++;
+					partialFrames++;
 					onFrame();
 
 					const res1 =
 						changedCount === 0
 							? encoder.encodeSkipFrame(state)
 							: encoder.encodeDeltaFrame(inc1.planes, { unchanged }, state);
+					encodeMs += performance.now() - tEnc;
 					if (res1.codedMacroblocks > 0) codedFrames++;
+					partialFrames++;
 					packets.push({
 						data: new Uint8Array(res1.packet),
 						type: res1.type,
@@ -448,11 +498,15 @@ export class DamageSegmentEncoder {
 
 			if (!fastProbed) {
 				throwIfAborted(signal, 'Render cancelled');
+				const t0 = performance.now();
 				const inc0 = await this.renderer.renderIncremental(startFrame + firstFrame);
+				composeMs += performance.now() - t0;
 				if (!inc0) return null;
 				if (frameCount === 1) {
 					encoder = await this.ensurePartialEncoder(keyInterval);
+					const tEnc = performance.now();
 					const res0 = encoder.encodeKeyFrame(inc0.planes, state);
+					encodeMs += performance.now() - tEnc;
 					packets.push({
 						data: new Uint8Array(res0.packet),
 						type: res0.type,
@@ -460,24 +514,34 @@ export class DamageSegmentEncoder {
 						duration: 1 / this.fps
 					});
 					onFrame();
+					const timing = emptySegmentTimingStats();
+					timing.partialFrames = 1;
+					timing.decodeAndComposeMs = composeMs;
+					timing.encodeSubmitMs = encodeMs;
 					return {
 						index: segment.index,
 						encodedFrames: 1,
 						joined: true,
 						decoderConfig: joinedDecoderConfig(this.joiner),
-						packets
+						packets,
+						timing
 					};
 				}
 				// Hold frame 0 bytes while probing frame 1 so passing probes avoid re-composing frame 0.
 				const frame0Copy = inc0.planes.slice();
 				throwIfAborted(signal, 'Render cancelled');
+				const t1 = performance.now();
 				const inc1 = await this.renderer.renderIncremental(startFrame + firstFrame + 1);
+				composeMs += performance.now() - t1;
 				if (!inc1) {
 					if (canHandOff) {
 						return this.finishWithWebCodecs(
 							segment,
 							packets,
 							0,
+							0,
+							composeMs,
+							encodeMs,
 							state,
 							0,
 							[frame0Copy],
@@ -494,6 +558,9 @@ export class DamageSegmentEncoder {
 							segment,
 							packets,
 							0,
+							0,
+							composeMs,
+							encodeMs,
 							state,
 							0,
 							[frame0Copy, inc1.planes],
@@ -505,6 +572,7 @@ export class DamageSegmentEncoder {
 					return null;
 				}
 				encoder = await this.ensurePartialEncoder(keyInterval);
+				const tEnc = performance.now();
 				const res0 = encoder.encodeKeyFrame(frame0Copy, state);
 				packets.push({
 					data: new Uint8Array(res0.packet),
@@ -513,13 +581,16 @@ export class DamageSegmentEncoder {
 					duration: 1 / this.fps
 				});
 				codedFrames++;
+				partialFrames++;
 				onFrame();
 
 				const res1 =
 					inc1.changedCount === 0
 						? encoder.encodeSkipFrame(state)
 						: encoder.encodeDeltaFrame(inc1.planes, { unchanged: inc1.unchanged }, state);
+				encodeMs += performance.now() - tEnc;
 				if (res1.codedMacroblocks > 0) codedFrames++;
+				partialFrames++;
 				packets.push({
 					data: new Uint8Array(res1.packet),
 					type: res1.type,
@@ -536,13 +607,18 @@ export class DamageSegmentEncoder {
 		let heavyStreak = 0;
 		for (let offset = startOffset; offset < frameCount; offset++) {
 			throwIfAborted(signal, 'Render cancelled');
+			const tCompose = performance.now();
 			const inc = await this.renderer.renderIncremental(startFrame + firstFrame + offset);
+			composeMs += performance.now() - tCompose;
 			if (!inc) {
 				if (offset > 0 && canHandOff) {
 					return this.finishWithWebCodecs(
 						segment,
 						packets,
 						codedFrames,
+						partialFrames,
+						composeMs,
+						encodeMs,
 						state,
 						offset,
 						[],
@@ -555,6 +631,7 @@ export class DamageSegmentEncoder {
 			}
 
 			let res: PartialEncodeResult;
+			const tEnc = performance.now();
 			if (offset === 0) {
 				res = encoder.encodeKeyFrame(inc.planes, state);
 				codedFrames++;
@@ -576,6 +653,9 @@ export class DamageSegmentEncoder {
 								segment,
 								packets,
 								codedFrames,
+								partialFrames,
+								composeMs,
+								encodeMs,
 								state,
 								offset,
 								[inc.planes],
@@ -594,6 +674,8 @@ export class DamageSegmentEncoder {
 				res = encoder.encodeDeltaFrame(inc.planes, { unchanged: inc.unchanged }, state, forceKey);
 				if (res.codedMacroblocks > 0) codedFrames++;
 			}
+			encodeMs += performance.now() - tEnc;
+			partialFrames++;
 			packets.push({
 				data: new Uint8Array(res.packet),
 				type: res.type,
@@ -603,12 +685,18 @@ export class DamageSegmentEncoder {
 			onFrame();
 		}
 
+		const timing = emptySegmentTimingStats();
+		timing.partialFrames = partialFrames;
+		timing.decodeAndComposeMs = composeMs;
+		timing.encodeSubmitMs = encodeMs;
+
 		return {
 			index: segment.index,
 			encodedFrames: codedFrames,
 			joined: true,
 			decoderConfig: joinedDecoderConfig(this.joiner),
-			packets
+			packets,
+			timing
 		};
 	}
 
@@ -620,6 +708,9 @@ export class DamageSegmentEncoder {
 		segment: VideoSegment,
 		prefixPackets: EncodedVideoSegment['packets'],
 		prefixCodedFrames: number,
+		prefixPartialFrames: number,
+		prefixComposeMs: number,
+		prefixEncodeMs: number,
 		state: JoinState,
 		resumeOffset: number,
 		prefetched: readonly (VideoFrame | Uint8Array<ArrayBuffer>)[],
@@ -635,6 +726,7 @@ export class DamageSegmentEncoder {
 		const start = KEY_FRAME_SECONDS;
 		let webPackets: EncodedVideoSegment['packets'] = [];
 		let decoderConfig: VideoDecoderConfig | undefined;
+		let timing = emptySegmentTimingStats();
 		let consumedPrefetched = 0;
 
 		const closeRemainingPrefetched = (): void => {
@@ -645,14 +737,23 @@ export class DamageSegmentEncoder {
 		};
 
 		if (settings.encoderConfig && typeof VideoEncoder !== 'undefined') {
-			const encoder = new DirectPacketEncoder(settings.encoderConfig, {
-				fps,
-				keyFrameSeconds: KEY_FRAME_SECONDS,
-				startSeconds: start,
-				firstFrame: firstFrame + resumeOffset
-			});
+			const pooled = this.encoderPool !== undefined;
+			const isHardware =
+				settings.hardwareEncode === true ||
+				settings.encoderConfig.hardwareAcceleration === 'prefer-hardware';
+			const encoder = this.encoderPool
+				? this.encoderPool.acquire()
+				: new DirectPacketEncoder(settings.encoderConfig, {
+						fps,
+						keyFrameSeconds: KEY_FRAME_SECONDS,
+						maxInFlight: settings.maxInFlight,
+						isHardware
+					});
 			try {
 				this.renderer.expectUntil(startFrame + firstFrame + frameCount - 1);
+				encoder.beginSegment(firstFrame + resumeOffset);
+				let composeMs = 0;
+				const frameKind = fromMemory ? 'memory' : 'gpu';
 				for (let i = 0; i < prefetched.length; i++) {
 					throwIfAborted(signal, 'Render cancelled');
 					const item = prefetched[i]!;
@@ -668,7 +769,7 @@ export class DamageSegmentEncoder {
 								});
 					consumedPrefetched = i + 1;
 					try {
-						await encoder.add(frame, start + i / fps);
+						await encoder.addSegmentFrame(frame, i, i === 0, frameKind);
 					} finally {
 						frame.close();
 					}
@@ -676,26 +777,37 @@ export class DamageSegmentEncoder {
 				}
 				for (let offset = resumeOffset + prefetched.length; offset < frameCount; offset++) {
 					throwIfAborted(signal, 'Render cancelled');
+					const tCompose = performance.now();
 					const picture = fromMemory
 						? await this.renderer.renderPicture(startFrame + firstFrame + offset)
 						: await this.renderer.render(startFrame + firstFrame + offset);
+					composeMs += performance.now() - tCompose;
 					try {
-						await encoder.add(picture, start + (offset - resumeOffset) / fps);
+						await encoder.addSegmentFrame(
+							picture,
+							offset - resumeOffset,
+							offset === resumeOffset,
+							frameKind
+						);
 					} finally {
 						if (picture instanceof VideoFrame) picture.close();
 					}
 					onFrame();
 				}
 				throwIfAborted(signal, 'Render cancelled');
-				const finished = await encoder.finish();
+				const finished = await encoder.flushSegment(composeMs);
 				decoderConfig = finished.decoderConfig;
 				webPackets = finished.packets;
+				timing = finished.stats;
+				if (!pooled) encoder.close();
 			} catch (error) {
 				closeRemainingPrefetched();
-				encoder.close();
+				if (this.encoderPool) this.encoderPool.invalidate(encoder);
+				else encoder.close();
 				throw error;
 			}
 		} else {
+			let composeMs = 0;
 			const output = new Output({
 				format: createOutputFormat(settings.format),
 				target: new NullTarget()
@@ -749,9 +861,11 @@ export class DamageSegmentEncoder {
 				}
 				for (let offset = resumeOffset + prefetched.length; offset < frameCount; offset++) {
 					throwIfAborted(signal, 'Render cancelled');
+					const tCompose = performance.now();
 					const picture = fromMemory
 						? await this.renderer.renderPicture(startFrame + firstFrame + offset)
 						: await this.renderer.render(startFrame + firstFrame + offset);
+					composeMs += performance.now() - tCompose;
 					const sample = new VideoSample(picture, {
 						timestamp: start + (offset - resumeOffset) / fps,
 						duration: 1 / fps
@@ -770,7 +884,14 @@ export class DamageSegmentEncoder {
 				await output.cancel().catch(() => undefined);
 				throw error;
 			}
+			timing.decodeAndComposeMs = composeMs;
+			if (settings.hardwareEncode) timing.hwEncodedFrames = webPackets.length;
+			else timing.swEncodedFrames = webPackets.length;
 		}
+
+		timing.partialFrames += prefixPartialFrames;
+		timing.decodeAndComposeMs += prefixComposeMs;
+		timing.encodeSubmitMs += prefixEncodeMs;
 
 		if (!decoderConfig) return null;
 		// When the entire segment went through WebCodecs and the caller defers joining for caching,
@@ -780,7 +901,8 @@ export class DamageSegmentEncoder {
 				index: segment.index,
 				encodedFrames: webPackets.length,
 				decoderConfig,
-				packets: webPackets
+				packets: webPackets,
+				timing
 			};
 		}
 		if (!sameBytes(descriptionBytes(decoderConfig), settings.join![ENCODER_INPUT]!)) {
@@ -797,7 +919,8 @@ export class DamageSegmentEncoder {
 			encodedFrames: prefixCodedFrames + webPackets.length,
 			joined: true,
 			decoderConfig: joinedDecoderConfig(this.joiner),
-			packets: prefixPackets
+			packets: prefixPackets,
+			timing
 		};
 	}
 
@@ -829,37 +952,53 @@ export class DamageSegmentEncoder {
 			timestamp: number;
 		}> = [];
 		let decoderConfig: VideoDecoderConfig | undefined;
+		let timing = emptySegmentTimingStats();
 
 		const isSkip = new Uint8Array(frameCount);
 		const uniqueOffsets: number[] = [];
+		let repeatedFrames = 0;
 		let prevKey: FrameStepKey | null = null;
 		if (settings.encoderConfig && typeof VideoEncoder !== 'undefined') {
-			const encoder = new DirectPacketEncoder(settings.encoderConfig, {
-				fps,
-				keyFrameSeconds: KEY_FRAME_SECONDS,
-				startSeconds: start,
-				firstFrame
-			});
+			const pooled = this.encoderPool !== undefined;
+			const isHardware =
+				settings.hardwareEncode === true ||
+				settings.encoderConfig.hardwareAcceleration === 'prefer-hardware';
+			const encoder = this.encoderPool
+				? this.encoderPool.acquire()
+				: new DirectPacketEncoder(settings.encoderConfig, {
+						fps,
+						keyFrameSeconds: KEY_FRAME_SECONDS,
+						maxInFlight: settings.maxInFlight,
+						isHardware
+					});
 			try {
 				this.renderer.expectUntil(settings.startFrame + firstFrame + frameCount - 1);
+				encoder.beginSegment(firstFrame);
+				let composeMs = 0;
+				let submittedAny = false;
+				const frameKind = fromMemory ? 'memory' : 'gpu';
 				for (let offset = -(segment.warmUpFrames ?? 0); offset < frameCount; offset++) {
 					throwIfAborted(signal, 'Render cancelled');
 					// Output frame 0 must never be skipped so the segment always starts on a fresh IDR.
+					const tCompose = performance.now();
 					const step = await this.renderer.renderIfChanged(
 						settings.startFrame + firstFrame + offset,
 						offset === 0 ? null : prevKey,
 						fromMemory
 					);
+					composeMs += performance.now() - tCompose;
 					if (step.repeated) {
 						if (offset >= 0) {
 							isSkip[offset] = 1;
+							repeatedFrames++;
 							onFrame();
 						}
 						continue;
 					}
 					prevKey = step.key;
 					try {
-						await encoder.add(step.picture, start + offset / fps);
+						await encoder.addSegmentFrame(step.picture, offset, !submittedAny, frameKind);
+						submittedAny = true;
 					} finally {
 						if (step.picture instanceof VideoFrame) step.picture.close();
 					}
@@ -869,14 +1008,18 @@ export class DamageSegmentEncoder {
 					}
 				}
 				throwIfAborted(signal, 'Render cancelled');
-				const finished = await encoder.finish();
+				const finished = await encoder.flushSegment(composeMs);
 				decoderConfig = finished.decoderConfig;
 				webPackets = finished.packets;
+				timing = finished.stats;
+				if (!pooled) encoder.close();
 			} catch (error) {
-				encoder.close();
+				if (this.encoderPool) this.encoderPool.invalidate(encoder);
+				else encoder.close();
 				throw error;
 			}
 		} else {
+			let composeMs = 0;
 			const output = new Output({
 				format: createOutputFormat(settings.format),
 				target: new NullTarget()
@@ -905,14 +1048,17 @@ export class DamageSegmentEncoder {
 				for (let offset = -(segment.warmUpFrames ?? 0); offset < frameCount; offset++) {
 					throwIfAborted(signal, 'Render cancelled');
 					// Output frame 0 must never be skipped so the segment always starts on a fresh IDR.
+					const tCompose = performance.now();
 					const step = await this.renderer.renderIfChanged(
 						settings.startFrame + firstFrame + offset,
 						offset === 0 ? null : prevKey,
 						fromMemory
 					);
+					composeMs += performance.now() - tCompose;
 					if (step.repeated) {
 						if (offset >= 0) {
 							isSkip[offset] = 1;
+							repeatedFrames++;
 							onFrame();
 						}
 						continue;
@@ -938,7 +1084,12 @@ export class DamageSegmentEncoder {
 				await output.cancel().catch(() => undefined);
 				throw error;
 			}
+			timing.decodeAndComposeMs = composeMs;
+			if (settings.hardwareEncode) timing.hwEncodedFrames = uniqueOffsets.length;
+			else timing.swEncodedFrames = uniqueOffsets.length;
 		}
+
+		timing.repeatedFrames = repeatedFrames;
 
 		if (!decoderConfig) return null;
 		if (!sameBytes(descriptionBytes(decoderConfig), settings.join![ENCODER_INPUT]!)) {
@@ -997,7 +1148,8 @@ export class DamageSegmentEncoder {
 			encodedFrames: uniqueOffsets.length,
 			joined: true,
 			decoderConfig: joinedDecoderConfig(this.joiner),
-			packets
+			packets,
+			timing
 		};
 	}
 }

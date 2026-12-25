@@ -208,6 +208,8 @@ export interface PieceFingerprintEnvironment {
 	colorHandling: 'memory-bt709-limited' | 'canvas-gpu';
 	/** Whether the browser uses hardware-accelerated encoding for this export. */
 	hardware: boolean;
+	/** Explicit encoder mode/profile identity so HW and SW or differing rate controls never mix. */
+	encoderProfile?: string;
 	/** Live encoder stream configuration key (from describeEncoder) when known. */
 	encoderConfigKey?: string;
 	/** Page font faces passed to workers (`pageFontFaces()`). */
@@ -1219,8 +1221,9 @@ export function buildVideoPieceFingerprintPayload(
 
 	// Output/encoder settings (omit startFrame because pieces are relative to their own start, and
 	// omit raw `join` / `deferJoin` / `partialInput` because raw encoded pieces are join-independent
-	// while joined pieces include `joinDescription`; omit `quality` and pre-probed worker hints
-	// already captured by `environment`).
+	// while joined pieces include `joinDescription`; omit `quality` and worker scheduling hints
+	// already captured by `hardware`, `colorHandling`, `encoderProfile`, and `encoderConfigKey` so
+	// render-ahead readiness, pass, and full export share identical keys).
 	const settingsRest = copyAllExcept(
 		settings as unknown as Record<string, unknown>,
 		new Set([
@@ -1230,7 +1233,11 @@ export function buildVideoPieceFingerprintPayload(
 			'partialInput',
 			'quality',
 			'encoderConfig',
-			'hardwareEncode'
+			'hardwareEncode',
+			'acceleration',
+			'composition',
+			'decoderHardwareAcceleration',
+			'maxInFlight'
 		])
 	);
 
@@ -1261,6 +1268,7 @@ export function buildVideoPieceFingerprintPayload(
 		quality: environment.quality,
 		colorHandling: environment.colorHandling,
 		hardware: environment.hardware,
+		encoderProfile: environment.encoderProfile ?? null,
 		encoderConfigKey: environment.encoderConfigKey ?? null,
 		absoluteOriginFrame: usesAbsoluteTime ? origin : null,
 		settings: settingsRest,

@@ -1,17 +1,11 @@
 /**
- * Direct WebCodecs video segment encoder and shared encoder-config probe cache.
- *
- * Mediabunny's `VideoSampleSource` wraps each segment in a full `Output` + `NullTarget` muxer
- * and calls `VideoEncoder.isConfigSupported()` again on every segment (which spins up and tears
- * down a throwaway software encoder per call, ~100-190 ms at 1080p and ~740-1300 ms at 4K in
- * Chromium), copies every encoded chunk twice, and sleeps 25 ms on flush.
- *
- * Resolving and caching the exact `VideoEncoderConfig` once on the main thread and driving
- * `VideoEncoder` directly inside each segment removes every redundant probe and wrapper copy
- * while matching Mediabunny's codec string, bitrate, level, keyframe cadence, and timestamps.
+ * Drives WebCodecs VideoEncoder directly and caches validated configs to avoid Mediabunny's
+ * per-segment probe, extra muxer copy, and flush delay.
  */
 import { canEncodeVideo, getFirstEncodableVideoCodec, type VideoCodec } from 'mediabunny';
+import { startProfileSpan } from '#lib/performance/profiling.ts';
 import { planarByteLength, VIDEO_COLOR_SPACE } from './planar-picture';
+import { emptySegmentTimingStats, type SegmentTimingStats } from './export-timing-report';
 
 /** Matches Mediabunny's AVC level table (ISO/IEC 14496-10). */
 const AVC_LEVEL_TABLE = [
@@ -196,6 +190,10 @@ export function buildDirectVideoCodecString(
 	return null;
 }
 
+type ExtendedVideoEncoderConfig = VideoEncoderConfig & {
+	hevc?: { format: 'hevc' | 'annexb' };
+};
+
 /**
  * Builds the exact WebCodecs `VideoEncoderConfig` matching `VideoSampleSource` with
  * `latencyMode: 'quality'`, or null for codecs/dimensions that need Mediabunny's fallback path.
@@ -223,7 +221,7 @@ export function buildDirectVideoEncoderConfig({
 	}
 	const codecString = buildDirectVideoCodecString(codec, width, height, bitrate);
 	if (!codecString) return null;
-	const config: VideoEncoderConfig = {
+	const config: ExtendedVideoEncoderConfig = {
 		codec: codecString,
 		width,
 		height,
@@ -241,6 +239,71 @@ export function buildDirectVideoEncoderConfig({
 	return config;
 }
 
+/**
+ * Ordered WebCodecs `VideoEncoderConfig` candidates that preserve preset quality first
+ * (`bitrateMode: 'variable'`, `latencyMode: 'quality'`, accurate framerate, High profile)
+ * and fall back cleanly when a hardware driver rejects an optional field or profile.
+ */
+export function buildDirectVideoEncoderConfigFallbacks(
+	params: DirectVideoEncoderParams
+): VideoEncoderConfig[] {
+	const primary = buildDirectVideoEncoderConfig(params);
+	if (!primary) return [];
+	const codecStrings = [primary.codec];
+	if (params.codec === 'avc' && primary.codec.startsWith('avc1.6400')) {
+		const levelHex = primary.codec.slice('avc1.6400'.length);
+		codecStrings.push(`avc1.4d40${levelHex}`, `avc1.42e0${levelHex}`);
+	}
+	const variants: Array<Pick<VideoEncoderConfig, 'bitrateMode' | 'latencyMode'>> = [
+		{ bitrateMode: 'variable', latencyMode: 'quality' },
+		{ bitrateMode: 'variable' },
+		{ bitrateMode: 'constant', latencyMode: 'quality' },
+		{}
+	];
+	const configs: VideoEncoderConfig[] = [];
+	for (const codecString of codecStrings) {
+		for (const variant of variants) {
+			const candidate: VideoEncoderConfig = {
+				...primary,
+				codec: codecString
+			};
+			if (variant.bitrateMode) candidate.bitrateMode = variant.bitrateMode;
+			else delete candidate.bitrateMode;
+			if (variant.latencyMode) candidate.latencyMode = variant.latencyMode;
+			else delete candidate.latencyMode;
+			configs.push(candidate);
+		}
+	}
+	return configs;
+}
+
+/** Resolves the first supported direct `VideoEncoderConfig` from quality-ordered fallbacks. */
+export async function resolveSupportedDirectEncoderConfig(
+	params: DirectVideoEncoderParams
+): Promise<VideoEncoderConfig | null> {
+	if (typeof VideoEncoder === 'undefined') return null;
+	const candidates = buildDirectVideoEncoderConfigFallbacks(params);
+	// Group by codec string so an unsupported profile skips its redundant option variants.
+	const byCodec = new Map<string, VideoEncoderConfig[]>();
+	for (const candidate of candidates) {
+		const group = byCodec.get(candidate.codec);
+		if (group) group.push(candidate);
+		else byCodec.set(candidate.codec, [candidate]);
+	}
+	for (const group of byCodec.values()) {
+		const primary = group[0]!;
+		if (await isDirectVideoConfigSupported(primary)) return primary;
+		if (group.length === 1) continue;
+		const bare = group.at(-1)!;
+		if (!(await isDirectVideoConfigSupported(bare))) continue;
+		for (let i = 1; i < group.length - 1; i++) {
+			if (await isDirectVideoConfigSupported(group[i]!)) return group[i]!;
+		}
+		return bare;
+	}
+	return null;
+}
+
 export interface DirectEncoderDescription {
 	codec: string;
 	description: Uint8Array | null;
@@ -256,6 +319,7 @@ function configCacheKey(config: VideoEncoderConfig): string {
 		config.bitrate ?? 0,
 		config.framerate ? Math.round(config.framerate * 100) : 0,
 		config.hardwareAcceleration ?? 'no-preference',
+		config.bitrateMode ?? '',
 		config.latencyMode ?? ''
 	].join('|');
 }
@@ -445,49 +509,72 @@ async function probeEncoderDescription(
 export interface DirectPacketEncoderOptions {
 	fps: number;
 	keyFrameSeconds: number;
-	startSeconds: number;
-	firstFrame: number;
+	startSeconds?: number;
+	firstFrame?: number;
+	/** Maximum in-flight frames allowed in the encoder queue before applying backpressure. */
+	maxInFlight?: number;
+	/** True when this encoder session targets hardware acceleration (for timing counters). */
+	isHardware?: boolean;
 }
 
+export type DirectFrameKind = 'gpu' | 'memory' | 'passthrough';
+
 /**
- * Drives WebCodecs `VideoEncoder` directly for one export segment, skipping Mediabunny's
+ * Drives WebCodecs `VideoEncoder` directly for export segments, skipping Mediabunny's
  * per-segment `isConfigSupported()` probe, NullTarget muxer, VideoSample wrapper, double packet
  * copy, and flush delay.
+ *
+ * Supports both single-segment use (`add` + `finish`) and persistent multi-segment reuse on
+ * the same worker (`beginSegment` + `addSegmentFrame` + `flushSegment`), keeping one hardware
+ * encoder session open across segments with monotonic synthetic timestamps and configurable
+ * in-flight pipelining.
  */
 export class DirectPacketEncoder {
 	private readonly encoder: VideoEncoder;
 	private readonly fps: number;
 	private readonly keyFrameSeconds: number;
-	private readonly startSeconds: number;
-	private readonly firstFrame: number;
+	private startSeconds: number;
+	private firstFrame: number;
 	private readonly frameDuration: number;
 	private readonly frameDurationUs: number;
-	private readonly packets: DirectVideoPacket[] = [];
+	private readonly maxInFlight: number;
+	private readonly isHardware: boolean;
+	private packets: DirectVideoPacket[] = [];
+	private readonly timestampToFrame = new Map<number, number>();
+	private nextSyntheticTimestampUs = 0;
+	private usingSyntheticTimestamps = false;
 	private decoderConfig: VideoDecoderConfig | undefined;
 	private lastKeyFrameSlot = -1;
 	private error: Error | null = null;
 	private dequeueResolve: (() => void) | null = null;
 	private closed = false;
+	private openedReported = false;
+	private segmentStats: SegmentTimingStats = emptySegmentTimingStats();
 
 	constructor(config: VideoEncoderConfig, options: DirectPacketEncoderOptions) {
 		this.fps = options.fps;
 		this.keyFrameSeconds = options.keyFrameSeconds;
-		this.startSeconds = options.startSeconds;
-		this.firstFrame = options.firstFrame;
+		this.startSeconds = options.startSeconds ?? options.keyFrameSeconds;
+		this.firstFrame = options.firstFrame ?? 0;
 		this.frameDuration = 1 / options.fps;
 		this.frameDurationUs = Math.max(1, Math.round(1_000_000 / options.fps));
+		this.maxInFlight = Math.max(1, options.maxInFlight ?? ENCODER_BACKPRESSURE_LIMIT);
+		this.isHardware = options.isHardware ?? config.hardwareAcceleration === 'prefer-hardware';
 
 		this.encoder = new VideoEncoder({
 			output: (chunk, meta) => {
-				if (!this.decoderConfig && meta?.decoderConfig) {
+				if (meta?.decoderConfig) {
 					this.decoderConfig = {
 						...meta.decoderConfig,
 						codedWidth: meta.decoderConfig.codedWidth ?? config.width,
 						codedHeight: meta.decoderConfig.codedHeight ?? config.height
 					};
 				}
-				const frame = Math.round((chunk.timestamp / 1_000_000 - this.startSeconds) * this.fps);
-				if (frame < 0) return;
+				const frame = this.usingSyntheticTimestamps
+					? this.timestampToFrame.get(chunk.timestamp)
+					: Math.round((chunk.timestamp / 1_000_000 - this.startSeconds) * this.fps);
+				if (this.usingSyntheticTimestamps) this.timestampToFrame.delete(chunk.timestamp);
+				if (frame === undefined || frame < 0) return;
 				const data = new Uint8Array(chunk.byteLength);
 				chunk.copyTo(data);
 				this.packets.push({
@@ -506,10 +593,146 @@ export class DirectPacketEncoder {
 		this.encoder.configure(config);
 	}
 
+	get isUsable(): boolean {
+		return !this.closed && !this.error && this.encoder.state === 'configured';
+	}
+
 	private wakeDequeue(): void {
 		const resolve = this.dequeueResolve;
 		this.dequeueResolve = null;
 		resolve?.();
+	}
+
+	private async waitForQueueSpace(): Promise<number> {
+		if (this.encoder.encodeQueueSize < this.maxInFlight) return 0;
+		const finishWait = startProfileSpan('Video encode', 'Queue wait');
+		const t0 = performance.now();
+		try {
+			while (
+				this.encoder.encodeQueueSize >= this.maxInFlight &&
+				!this.error &&
+				!this.closed &&
+				this.encoder.state === 'configured'
+			) {
+				await new Promise<void>((resolve) => {
+					this.dequeueResolve = resolve;
+				});
+			}
+		} finally {
+			finishWait?.();
+		}
+		if (this.error) throw this.error;
+		return performance.now() - t0;
+	}
+
+	/** Prepares this persistent session to encode a new segment (in any timeline order). */
+	beginSegment(firstFrame: number): void {
+		if (this.error) throw this.error;
+		this.usingSyntheticTimestamps = true;
+		this.firstFrame = firstFrame;
+		this.packets = [];
+		this.timestampToFrame.clear();
+		this.lastKeyFrameSlot = -1;
+		this.segmentStats = emptySegmentTimingStats();
+		if (!this.openedReported) {
+			this.segmentStats.encoderOpens = 1;
+			this.openedReported = true;
+		}
+	}
+
+	/**
+	 * Submits one segment frame using monotonic synthetic timestamps so segments can be
+	 * encoded out of order on a reused hardware session. Waits for queue room before
+	 * submitting so rendering the current frame overlapped encoding previous frames.
+	 */
+	async addSegmentFrame(
+		picture: VideoFrame | OffscreenCanvas,
+		frameOffset: number,
+		isFirstSubmitted: boolean,
+		kind: DirectFrameKind
+	): Promise<void> {
+		if (this.error) throw this.error;
+		if (kind === 'gpu') this.segmentStats.gpuFrames++;
+		else if (kind === 'memory') this.segmentStats.memoryFrames++;
+		else this.segmentStats.passthroughFrames++;
+
+		this.segmentStats.encodeWaitMs += await this.waitForQueueSpace();
+		if (this.error) throw this.error;
+
+		const timestampUs = this.nextSyntheticTimestampUs;
+		this.nextSyntheticTimestampUs += this.frameDurationUs;
+		this.timestampToFrame.set(timestampUs, frameOffset);
+
+		const keyFrameSlot =
+			frameOffset < 0
+				? -1
+				: this.keyFrameSeconds === 0
+					? -1
+					: Math.floor(frameOffset / this.fps / this.keyFrameSeconds);
+		const keyFrame =
+			isFirstSubmitted ||
+			frameOffset === 0 ||
+			this.keyFrameSeconds === 0 ||
+			(frameOffset > 0 && keyFrameSlot !== this.lastKeyFrameSlot);
+		if (frameOffset >= 0) this.lastKeyFrameSlot = keyFrameSlot;
+
+		const frameToEncode =
+			picture instanceof VideoFrame &&
+			picture.timestamp === timestampUs &&
+			picture.duration === this.frameDurationUs
+				? picture
+				: new VideoFrame(picture, {
+						timestamp: timestampUs,
+						duration: this.frameDurationUs
+					});
+		const ownsFrame = frameToEncode !== picture;
+		const finishSubmit = startProfileSpan('Video encode', 'Submit frame');
+		const tSubmit = performance.now();
+		try {
+			this.encoder.encode(frameToEncode, { keyFrame });
+		} finally {
+			this.segmentStats.encodeSubmitMs += performance.now() - tSubmit;
+			finishSubmit?.();
+			if (ownsFrame) frameToEncode.close();
+		}
+		if (this.isHardware) this.segmentStats.hwEncodedFrames++;
+		else this.segmentStats.swEncodedFrames++;
+		if (this.error) throw this.error;
+	}
+
+	/** Flushes the current segment without closing the underlying encoder session. */
+	async flushSegment(decodeAndComposeMs = 0): Promise<{
+		decoderConfig: VideoDecoderConfig;
+		packets: DirectVideoPacket[];
+		stats: SegmentTimingStats;
+	}> {
+		if (this.error) throw this.error;
+		const finishFlush = startProfileSpan('Video encode', 'Flush');
+		const tFlush = performance.now();
+		try {
+			await this.encoder.flush();
+		} catch (error) {
+			this.close();
+			throw error;
+		} finally {
+			this.segmentStats.flushMs += performance.now() - tFlush;
+			this.segmentStats.encoderFlushes += 1;
+			this.segmentStats.decodeAndComposeMs += decodeAndComposeMs;
+			finishFlush?.();
+		}
+		if (this.error) {
+			this.close();
+			throw this.error;
+		}
+		if (!this.decoderConfig) {
+			this.close();
+			throw new Error('The video encoder produced no stream settings.');
+		}
+		const packets = this.packets;
+		const stats = this.segmentStats;
+		this.packets = [];
+		this.timestampToFrame.clear();
+		return { decoderConfig: this.decoderConfig, packets, stats };
 	}
 
 	/** Submits one frame (without closing caller-owned `picture`) and waits under backpressure. */
@@ -529,16 +752,7 @@ export class DirectPacketEncoder {
 		} finally {
 			frame.close();
 		}
-		while (
-			this.encoder.encodeQueueSize >= ENCODER_BACKPRESSURE_LIMIT &&
-			!this.error &&
-			this.encoder.state === 'configured'
-		) {
-			await new Promise<void>((resolve) => {
-				this.dequeueResolve = resolve;
-			});
-		}
-		if (this.error) throw this.error;
+		await this.waitForQueueSpace();
 	}
 
 	async finish(): Promise<{
@@ -546,20 +760,24 @@ export class DirectPacketEncoder {
 		packets: DirectVideoPacket[];
 	}> {
 		if (this.error) throw this.error;
+		let packets: DirectVideoPacket[] = [];
 		try {
 			await this.encoder.flush();
+			packets = this.packets;
 		} finally {
 			this.close();
 		}
 		if (this.error) throw this.error;
 		if (!this.decoderConfig) throw new Error('The video encoder produced no stream settings.');
-		return { decoderConfig: this.decoderConfig, packets: this.packets };
+		return { decoderConfig: this.decoderConfig, packets };
 	}
 
 	close(): void {
 		if (this.closed) return;
 		this.closed = true;
 		this.wakeDequeue();
+		this.packets = [];
+		this.timestampToFrame.clear();
 		if (this.encoder.state !== 'closed') {
 			try {
 				this.encoder.close();

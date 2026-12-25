@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { ExportPiece, SpliceGroup } from '../splice-plan';
 import type { Project, TimelineItem, TimelineTrack } from '../../project/types';
-import type { EncodedVideoSegment } from '../../media/render-segments';
+import type { EncodedVideoSegment, OpenSegmentWorker } from '../../media/render-segments';
 import { planStableVideoSegments } from './stable-pieces';
 import {
 	decodeAudioPartsBinary,
@@ -14,7 +14,11 @@ import {
 } from './piece-store';
 import { backgroundWorkerCount, checkRenderAheadEnvironment } from './environment-guard';
 import { RenderAheadController } from './controller.svelte';
-import { createCachedSegmentEncoder, estimateRemainingExportSeconds } from './cached-export';
+import {
+	createCachedSegmentEncoder,
+	estimateRemainingExportSeconds,
+	prepareExportPiecePlan
+} from './cached-export';
 import { StreamJoiner } from '../avc/stream-joiner';
 import { partialEncoderDescription } from '../avc/partial-encoder';
 import { joinedDecoderConfig } from '../../media/splice-job';
@@ -1170,5 +1174,217 @@ describe('environment guards and idle/dialog controller', () => {
 		expect(workerCalls).toBe(1);
 		expect(secondRun).toHaveLength(1);
 		expect(secondRun[0]?.packets).toHaveLength(1);
+	});
+
+	it('separates hardware and software piece keys and clears only hardware pieces on runtime failure', async () => {
+		const { store } = makeMemoryStore();
+		const project = makeProject([makeVideo('v1', 0, 300)]);
+		const baseSettings = {
+			format: 'mp4' as const,
+			codec: 'avc' as const,
+			bitrate: 8_000_000,
+			width: 1920,
+			height: 1080,
+			startFrame: 0,
+			burnSubtitles: true
+		};
+
+		const hwPlan = await prepareExportPiecePlan({
+			project,
+			media: [],
+			settings: {
+				...baseSettings,
+				hardwareEncode: true,
+				composition: 'memory',
+				encoderConfig: {
+					codec: 'avc1.640028',
+					width: 1920,
+					height: 1080,
+					bitrate: 8_000_000,
+					bitrateMode: 'variable',
+					latencyMode: 'quality'
+				}
+			},
+			quality: 'standard',
+			totalFrames: 300
+		});
+		const swPlan = await prepareExportPiecePlan({
+			project,
+			media: [],
+			settings: {
+				...baseSettings,
+				hardwareEncode: false,
+				composition: 'memory',
+				encoderConfig: {
+					codec: 'avc1.640028',
+					width: 1920,
+					height: 1080,
+					bitrate: 8_000_000,
+					bitrateMode: 'variable',
+					latencyMode: 'quality'
+				}
+			},
+			quality: 'standard',
+			totalFrames: 300
+		});
+		expect(hwPlan.hashes.length).toBeGreaterThan(0);
+		expect(hwPlan.hashes[0]).not.toBe(swPlan.hashes[0]);
+
+		// Save one hardware video piece, one software video piece, and one audio mix.
+		const hwSeg = makeEncodedSegment(0, 0, hwPlan.segments[0]!.frameCount);
+		const swSeg = makeEncodedSegment(0, 0, swPlan.segments[0]!.frameCount);
+		await store.writeVideoSegment({
+			scope: 'local',
+			projectId: project.id,
+			hash: hwPlan.hashes[0]!,
+			segment: hwSeg,
+			firstFrame: 0,
+			frameCount: hwPlan.segments[0]!.frameCount,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			hardware: true
+		});
+		await store.writeVideoSegment({
+			scope: 'local',
+			projectId: project.id,
+			hash: swPlan.hashes[0]!,
+			segment: swSeg,
+			firstFrame: 0,
+			frameCount: swPlan.segments[0]!.frameCount,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			hardware: false
+		});
+		await store.writeAudio('local', project.id, 'audio-hash-1', [
+			{
+				decoderConfig: { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2 },
+				packets: [{ data: new Uint8Array([1, 2, 3, 4]), timestamp: 0, duration: 0.02 }]
+			}
+		]);
+		await store.flush();
+
+		const removed = await store.clearHardwareVideoPieces('local', project.id);
+		expect(removed).toBe(1);
+		expect(await store.hasVideoSegment('local', project.id, hwPlan.hashes[0]!)).toBe(false);
+		expect(await store.hasVideoSegment('local', project.id, swPlan.hashes[0]!)).toBe(true);
+		expect(await store.hasAudio('local', project.id, 'audio-hash-1')).toBe(true);
+	});
+
+	it('keeps prepared piece boundaries intact under hardware workers with non-zero flush cost', async () => {
+		const project = makeProject([makeVideo('v1', 0, 600)]);
+		const prepared = [
+			{ index: 0, firstFrame: 0, frameCount: 150, warmUpFrames: 0 },
+			{ index: 1, firstFrame: 150, frameCount: 150, warmUpFrames: 3 },
+			{ index: 2, firstFrame: 300, frameCount: 150, warmUpFrames: 3 },
+			{ index: 3, firstFrame: 450, frameCount: 150, warmUpFrames: 3 }
+		];
+		const encodedRanges: Array<[number, number]> = [];
+		const { encodeSegmentsInWorkers } = await import('../../media/render-segments');
+		const openWorker: OpenSegmentWorker = (_job, onEvent) => {
+			queueMicrotask(() => onEvent({ type: 'segment-ready' }));
+			return {
+				encode: (seg) => {
+					encodedRanges.push([seg.firstFrame, seg.frameCount]);
+					queueMicrotask(() =>
+						onEvent({
+							type: 'segment-encoded',
+							segment: makeEncodedSegment(seg.index, seg.firstFrame, seg.frameCount)
+						})
+					);
+				},
+				terminate: () => {}
+			};
+		};
+
+		const yielded: number[] = [];
+		for await (const seg of encodeSegmentsInWorkers(
+			{
+				project,
+				settings: {
+					format: 'mp4',
+					codec: 'avc',
+					bitrate: 8_000_000,
+					width: 1920,
+					height: 1080,
+					startFrame: 0,
+					burnSubtitles: true,
+					hardwareEncode: true
+				},
+				totalFrames: 600,
+				planned: { segments: prepared, workCosts: [150, 153, 153, 153] },
+				hardwareFlushCostFrames: 30,
+				onProgress: () => {}
+			},
+			{ total: 2, encoding: 2, hwEncoding: 2 },
+			openWorker
+		)) {
+			yielded.push(seg.index);
+		}
+		expect(yielded).toEqual([0, 1, 2, 3]);
+		expect(encodedRanges.sort((a, b) => a[0] - b[0])).toEqual([
+			[0, 150],
+			[150, 150],
+			[300, 150],
+			[450, 150]
+		]);
+	});
+
+	it('limits hardware render-ahead preparation to one hardware session', async () => {
+		const { store } = makeMemoryStore();
+		const { runRenderAheadPass } = await import('./pass');
+		const { HardwareCodecStandin, SIMULATED_HARDWARE_MACHINES } =
+			await import('../../media/__tests__/hardware-codec-standin');
+		const { clearHardwareExportProbeCache } = await import('../../media/hardware-export-probe');
+		const { resetDirectVideoEncoderCachesForTests } =
+			await import('../../media/direct-video-encoder');
+
+		const standin = new HardwareCodecStandin(SIMULATED_HARDWARE_MACHINES['nvidia-desktop'], 0.02);
+		const restore = standin.install();
+		clearHardwareExportProbeCache();
+		resetDirectVideoEncoderCachesForTests();
+
+		let openedHwWorkers = 0;
+		const project = makeProject([makeVideo('v1', 0, 450)]);
+		try {
+			const result = await runRenderAheadPass({
+				target: {
+					project,
+					media: [],
+					format: 'mp4',
+					codec: 'avc',
+					quality: 'standard',
+					width: 1920,
+					height: 1080,
+					range: { startFrame: 0, endFrame: 450 },
+					subtitleMode: 'none'
+				},
+				mode: 'dialog',
+				signal: new AbortController().signal,
+				store,
+				openVideoWorker: async () => (job, onEvent) => {
+					if (job.settings.hardwareEncode) openedHwWorkers++;
+					queueMicrotask(() => onEvent({ type: 'segment-ready' }));
+					return {
+						encode: (seg) => {
+							queueMicrotask(() =>
+								onEvent({
+									type: 'segment-encoded',
+									segment: makeEncodedSegment(seg.index, seg.firstFrame, seg.frameCount)
+								})
+							);
+						},
+						terminate: () => {}
+					};
+				}
+			});
+			expect(result.renderedVideoPieces).toBeGreaterThan(0);
+			expect(openedHwWorkers).toBe(1);
+		} finally {
+			restore();
+			clearHardwareExportProbeCache();
+			resetDirectVideoEncoderCachesForTests();
+		}
 	});
 });

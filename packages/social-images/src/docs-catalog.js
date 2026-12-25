@@ -2045,7 +2045,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/audio.mdx",
     "title": "Mix audio",
-    "description": "Clean up voice in one switch, duck music under speech, record voiceovers, sync cuts to beats, and balance tracks in the mixer.",
+    "description": "Clean up voice in one switch, lower music under speech, record voiceovers, sync cuts to beats, and balance tracks in the mixer.",
     "route": "/video-editor/audio",
     "agentRepresentation": {
       "membership": "ordinary"

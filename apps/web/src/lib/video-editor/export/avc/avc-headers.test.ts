@@ -24,7 +24,12 @@ import {
 	writeSps
 } from './parameter-sets.ts';
 import { P_SKIP, PictureSyntax } from './picture.ts';
-import { parseSliceHeader, writeSliceHeader, type ParsedSliceHeader } from './slice-header.ts';
+import {
+	hasActivePredWeights,
+	parseSliceHeader,
+	writeSliceHeader,
+	type ParsedSliceHeader
+} from './slice-header.ts';
 import { writeSliceData } from './slice-writer.ts';
 import { createJoinState, encodeAllSkipCabac, StreamJoiner } from './stream-joiner.ts';
 import type { SliceHeader } from './stream-types.ts';
@@ -183,7 +188,7 @@ describe('parameter sets', () => {
 		expect(unsupportedStream(parseSps(hex(sps)), parsePps(hex(pps)))).toBe(reason);
 	});
 
-	it('allows joining but not editing for CAVLC, constrained intra, B-frames and weighted prediction', () => {
+	it('allows joining for CAVLC, constrained intra, B-frames and weighted prediction, and permits editing with PPS weighted_pred_flag', () => {
 		const sps = parseSps(cavlc.sps);
 		expect(unsupportedStream(sps, parsePps(cavlc.pps))).toBeNull();
 		expect(unsupportedEdit(sps, parsePps(cavlc.pps))).toBe('CAVLC entropy coding');
@@ -197,8 +202,52 @@ describe('parameter sets', () => {
 		expect(unsupportedEdit(reorderedSps, reorderedPps)).toBe('reordered frames');
 		const weightedPps = parsePps(hex('68ebc3cb22c0'));
 		expect(unsupportedStream(high, weightedPps)).toBeNull();
-		expect(unsupportedEdit(high, weightedPps)).toBe('weighted prediction');
+		expect(unsupportedEdit(high, weightedPps)).toBeNull();
 		expect(unsupportedEdit(parseSps(cabac.sps), parsePps(cabac.pps))).toBeNull();
+	});
+
+	it('distinguishes identity prediction weights from active weights', () => {
+		expect(hasActivePredWeights(undefined)).toBe(false);
+		expect(
+			hasActivePredWeights({
+				lumaLog2WeightDenom: 0,
+				chromaLog2WeightDenom: 0,
+				l0: [{}],
+				l1: []
+			})
+		).toBe(false);
+		expect(
+			hasActivePredWeights({
+				lumaLog2WeightDenom: 5,
+				chromaLog2WeightDenom: 4,
+				l0: [{ luma: [32, 0], chroma: [16, 0, 16, 0] }],
+				l1: []
+			})
+		).toBe(false);
+		expect(
+			hasActivePredWeights({
+				lumaLog2WeightDenom: 5,
+				chromaLog2WeightDenom: 4,
+				l0: [{ luma: [31, 0] }],
+				l1: []
+			})
+		).toBe(true);
+		expect(
+			hasActivePredWeights({
+				lumaLog2WeightDenom: 0,
+				chromaLog2WeightDenom: 0,
+				l0: [{ luma: [1, 2] }],
+				l1: []
+			})
+		).toBe(true);
+		expect(
+			hasActivePredWeights({
+				lumaLog2WeightDenom: 0,
+				chromaLog2WeightDenom: 2,
+				l0: [{ chroma: [4, 0, 4, -1] }],
+				l1: []
+			})
+		).toBe(true);
 	});
 
 	it('computes DPB frame limits and bumps level when needed', () => {

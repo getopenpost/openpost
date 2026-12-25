@@ -30,7 +30,12 @@ import {
 import { readActionReference } from './action-references';
 import { trackTargets } from '#lib/video-editor/timeline/stores/track-target-store.svelte.ts';
 import type { ItemTransformPatch } from '#lib/video-editor/timeline/actions/clip-edits.ts';
-import { invokeEditorCommand } from '#lib/video-editor/commands/registry.ts';
+import { editorCommands, invokeEditorCommand } from '#lib/video-editor/commands/registry.ts';
+import {
+	effectParamsSchema,
+	resolveVideoEffectKind,
+	validateEffectParams
+} from '#lib/video-editor/commands/content-commands.ts';
 import type { EditorCommand, EditorCommandResult } from '#lib/video-editor/commands/types.ts';
 import {
 	deleteClipsCommand,
@@ -124,13 +129,7 @@ import {
 } from '#lib/video-editor/timeline/actions/effects.ts';
 import { importCaptionFile } from '#lib/video-editor/transcript/caption-files.ts';
 import { detachedCaptionPatch } from '#lib/video-editor/transcript/caption-source-mapping.ts';
-import { GPU_EFFECT_CATALOG, getGpuEffect } from '#lib/video-editor/effects/gpu/registry.ts';
-import type { GpuParamSchema, GpuParamValue } from '#lib/video-editor/effects/gpu/types.ts';
-import {
-	LEGACY_CSS_DEFAULT_AMOUNTS,
-	isLegacyCssEffectType,
-	legacyCssEffectToGpu
-} from '#lib/video-editor/effects/legacy-css-effects.ts';
+import type { GpuParamValue } from '#lib/video-editor/effects/gpu/types.ts';
 import { renderVideoExport } from '#lib/video-editor/media/render-execution.ts';
 import { sendToOpenPost } from '#lib/video-editor/send-to-openpost.ts';
 import {
@@ -252,53 +251,17 @@ function exactString(value: unknown, name: string): string {
 	return value;
 }
 
-const HEX_COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
-
-function gpuParamValue(effectId: string, param: GpuParamSchema, value: unknown): GpuParamValue {
-	const name = `${effectId} param ${param.name}`;
-	if (!param.type || param.type === 'number') {
-		if (
-			typeof value !== 'number' ||
-			!Number.isFinite(value) ||
-			value < param.min ||
-			value > param.max
-		)
-			invalid(`${name} must be a number from ${param.min} to ${param.max}`);
-		return value;
-	}
-	if (param.type === 'boolean') {
-		if (typeof value !== 'boolean') invalid(`${name} must be boolean`);
-		return value;
-	}
-	if (typeof value !== 'string') invalid(`${name} must be a string`);
-	if (param.type === 'select' && !param.options.some((option) => option.value === value))
-		invalid(`${name} must be one of ${param.options.map((option) => option.value).join(', ')}`);
-	if (param.type === 'color' && !HEX_COLOR.test(value))
-		invalid(`${name} must be a #rrggbb or #rrggbbaa color`);
-	if (param.type === 'text' && param.maxLength !== undefined && [...value].length > param.maxLength)
-		invalid(`${name} is limited to ${param.maxLength} characters`);
-	return value;
-}
-
 /** Validate agent-supplied params against the registry definition; unknown keys are rejected. */
 function effectParams(
 	effectId: string,
 	raw: unknown,
 	base: Record<string, GpuParamValue>
 ): Record<string, GpuParamValue> {
-	if (raw === undefined) return base;
-	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) invalid('params must be an object');
-	const schema = getGpuEffect(effectId)?.schema ?? [];
-	const params = { ...base };
-	for (const [name, value] of Object.entries(raw)) {
-		const param = schema.find((entry) => entry.name === name);
-		if (!param)
-			invalid(
-				`${effectId} has no param ${name}; params are ${schema.map((entry) => entry.name).join(', ') || 'none'}`
-			);
-		params[name] = gpuParamValue(effectId, param, value);
-	}
-	return params;
+	const params = effectParamsSchema.optional().safeParse(raw);
+	if (!params.success) invalid('params must be an object of numbers, strings and booleans');
+	const checked = validateEffectParams(effectId, params.data, base);
+	if (!checked.ok) invalid(checked.message);
+	return checked.params;
 }
 
 /** A GPU effect id, or one of the retired CSS effect names converted with its old default amount. */
@@ -307,12 +270,9 @@ function resolveEffectKind(kind: string): {
 	params: Record<string, GpuParamValue>;
 	enabled: boolean;
 } {
-	if (getGpuEffect(kind)) return { effectId: kind, params: {}, enabled: true };
-	if (isLegacyCssEffectType(kind))
-		return legacyCssEffectToGpu(kind, LEGACY_CSS_DEFAULT_AMOUNTS[kind]);
-	return invalid(
-		`Unsupported effect ${kind}; use one of ${GPU_EFFECT_CATALOG.map((effect) => effect.id).join(', ')}`
-	);
+	const resolved = resolveVideoEffectKind(kind);
+	if (!resolved.ok) invalid(resolved.message);
+	return resolved;
 }
 
 function normalizedWord(value: string): string {
@@ -1192,7 +1152,13 @@ function planAction(raw: unknown, index: number, refs: Set<string>): PlannedActi
 			invalid(`${label}.ref must be a unique name of letters, digits, _ or -`);
 		refs.add(action.ref);
 	}
-	if (action.args === undefined && LEGACY_ACTIONS.has(action.kind)) return { label, action };
+	const isLegacyCall =
+		action.args === undefined &&
+		LEGACY_ACTIONS.has(action.kind) &&
+		(action.value !== undefined ||
+			action.target_id !== undefined ||
+			!editorCommands.agentCommand(action.kind));
+	if (isLegacyCall) return { label, action };
 	if (action.value !== undefined || action.target_id !== undefined)
 		invalid(`${label}: command ${action.kind} takes args, not value or target_id`);
 	return { label, action, command: agentCommand(action.kind) };

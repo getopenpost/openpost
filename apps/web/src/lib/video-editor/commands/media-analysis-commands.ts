@@ -50,7 +50,17 @@ export const goodMomentsCommand = defineEditorCommand({
 	label: m.video_editor_good_moments,
 	scope: 'global',
 	description:
-		'Rank the best usable ranges across one mediaId, up to 200 mediaIds, or a folder using existing local signals (transcript speech, possible applause, movement, sharpness, audio level, and burst-measured camera stability) with a plain-word reason for each moment. No new models, no uploads. Read-only and cancellable.',
+		'Rank the best usable ranges across one mediaId, up to 200 mediaIds, or a folder using local signals (speech, possible applause, movement, sharpness, loudness, camera stability) with plain-word reasons. Read-only.',
+	keywords: [
+		'moments',
+		'highlights',
+		'best clips',
+		'b-roll',
+		'triage',
+		'selects',
+		'ranking',
+		'folder'
+	],
 	exclusive: true,
 	args: z.strictObject({
 		mediaId: z.string().min(1).optional(),

@@ -50,12 +50,25 @@ const canvasCommand = defineEditorCommand({
 	label: m.video_editor_menu_project_settings,
 	scope: 'global',
 	description:
-		'Set the project canvas size in pixels (1080x1920 for vertical) and background color. Frame rate is chosen when the project is created.',
+		'Set the project canvas size in pixels (for example 1080x1920 for vertical) and backgroundColor (#rrggbb). Frame rate is fixed at project creation; clips do not move.',
+	keywords: ['resize', 'resolution', 'aspect ratio', 'vertical', '1080x1920', 'dimensions'],
 	args: z
 		.object({
-			width: z.number().int().min(MIN_PROJECT_WIDTH).max(MAX_PROJECT_WIDTH).optional(),
-			height: z.number().int().min(MIN_PROJECT_HEIGHT).max(MAX_PROJECT_HEIGHT).optional(),
-			backgroundColor: hexColor.optional()
+			width: z
+				.number()
+				.int()
+				.min(MIN_PROJECT_WIDTH)
+				.max(MAX_PROJECT_WIDTH)
+				.optional()
+				.describe('Canvas width in pixels'),
+			height: z
+				.number()
+				.int()
+				.min(MIN_PROJECT_HEIGHT)
+				.max(MAX_PROJECT_HEIGHT)
+				.optional()
+				.describe('Canvas height in pixels'),
+			backgroundColor: hexColor.optional().describe('Canvas background #rrggbb color')
 		})
 		.refine((args) => Object.values(args).some((value) => value !== undefined), {
 			message: 'pass width, height or backgroundColor'
@@ -71,8 +84,15 @@ const setRangeCommand = defineEditorCommand({
 	label: labels.MARK_IN,
 	scope: 'timeline',
 	description:
-		'Set the In and Out points in sequence frames (Out is exclusive). null clears a point; an omitted point stays.',
-	args: z.object({ inFrame: frame.nullable().optional(), outFrame: frame.nullable().optional() }),
+		'Set the timeline In and Out range markers in sequence frames (outFrame is exclusive). Pass null to clear a point or omit it to keep it; does not move clips.',
+	keywords: ['in point', 'out point', 'mark', 'selection', 'loop', 'extract'],
+	args: z.object({
+		inFrame: frame
+			.nullable()
+			.optional()
+			.describe('Inclusive start sequence frame, or null to clear'),
+		outFrame: frame.nullable().optional().describe('Exclusive end sequence frame, or null to clear')
+	}),
 	enabled: (_ctx, args) => {
 		const start = args.inFrame === undefined ? timelineStore.inPoint : args.inFrame;
 		const end = args.outFrame === undefined ? timelineStore.outPoint : args.outFrame;
@@ -99,12 +119,17 @@ const setMarkerCommand = defineEditorCommand({
 	label: labels.ADD_MARKER,
 	scope: 'timeline',
 	description:
-		'Add a marker (no markerId) or update one. Markers become chapters in exports. Returns markerId.',
+		'Add a timeline marker (omit markerId, pass frame in sequence frames) or update an existing markerId. Markers export as chapters; returns markerId without moving clips.',
+	keywords: ['bookmark', 'chapter', 'label', 'note', 'add marker'],
 	args: z.object({
-		markerId: z.string().min(1).optional(),
-		frame: frame.optional(),
-		label: z.string().max(200).optional(),
-		color: hexColor.optional()
+		markerId: z
+			.string()
+			.min(1)
+			.optional()
+			.describe('Existing marker id to update; omit to create one'),
+		frame: frame.optional().describe('Position in sequence frames (required when adding)'),
+		label: z.string().max(200).optional().describe('Chapter or marker label'),
+		color: hexColor.optional().describe('Marker #rrggbb color')
 	}),
 	enabled: (_ctx, args) => {
 		if (args.markerId)
@@ -132,7 +157,9 @@ const deleteMarkersCommand = defineEditorCommand({
 	id: 'marker.delete',
 	label: labels.REMOVE_MARKER,
 	scope: 'timeline',
-	description: 'Remove markers by id.',
+	description:
+		'Remove one or more timeline markers by markerIds. Does not move clips; returns removed markerIds.',
+	keywords: ['remove', 'bookmark', 'chapter', 'clear'],
 	args: z.object({ markerIds: z.array(z.string().min(1)).min(1) }),
 	enabled: (_ctx, args) =>
 		args.markerIds.every((id) => timelineStore.markers.some((marker) => marker.id === id)) ||
@@ -183,12 +210,16 @@ const placeTemplateCommand = defineEditorCommand({
 	label: m.video_editor_command_template_place,
 	scope: 'timeline',
 	description:
-		'Insert a sequence (a template when it publishes fields) at a frame and fill its template fields by name or control id. Returns itemIds; the first is the visual item.',
+		'Insert a nested sequence or template (compositionId) at a sequence frame and optionally fill published fields by name or control id. Returns itemIds (first is visual); later clips do not move.',
+	keywords: ['insert', 'composition', 'motion graphic', 'lower third', 'title'],
 	args: z.object({
-		compositionId: z.string().min(1),
-		frame,
-		trackId: z.string().min(1).optional(),
-		fields: z.record(z.string(), z.string().max(2000)).optional()
+		compositionId: z.string().min(1).describe('Sequence or template id from editor_context'),
+		frame: frame.describe('Start position in sequence frames'),
+		trackId: z.string().min(1).optional().describe('Target track id; omit for automatic placement'),
+		fields: z
+			.record(z.string(), z.string().max(2000))
+			.optional()
+			.describe('Field overrides keyed by field name or control id')
 	}),
 	enabled: (_ctx, args) =>
 		(sequenceStore.compositionById.has(args.compositionId) &&
@@ -215,11 +246,17 @@ const setTemplateFieldsCommand = defineEditorCommand({
 	label: m.video_editor_template_fields,
 	scope: 'timeline',
 	description:
-		"Set template field values on an inserted template item, keyed by field name or control id. Pass reset: true to restore every field to the template's own value first.",
+		'Update template field values on a placed template itemId, keyed by field name or control id. Set reset true to restore defaults before applying fields; later clips do not move.',
+	keywords: ['edit', 'text', 'override', 'composition', 'lower third'],
 	args: z.object({
-		itemId: z.string().min(1),
-		fields: z.record(z.string(), z.string().max(2000)),
-		reset: z.boolean().optional()
+		itemId: z.string().min(1).describe('Placed template composition item id'),
+		fields: z
+			.record(z.string(), z.string().max(2000))
+			.describe('Values keyed by field name or control id'),
+		reset: z
+			.boolean()
+			.optional()
+			.describe('Reset all fields to template defaults first; default false')
 	}),
 	enabled: (_ctx, args) => {
 		const item = templateItem(args.itemId);
@@ -248,8 +285,10 @@ const setTemplateFieldsCommand = defineEditorCommand({
 });
 
 const fieldTarget = {
-	/** A text or shape layer inside the open nested sequence. */
-	itemId: z.string().min(1),
+	itemId: z
+		.string()
+		.min(1)
+		.describe('Text, shape or image layer id inside the open nested sequence'),
 	property: z.enum([
 		'text.text',
 		'text.color',
@@ -257,8 +296,13 @@ const fieldTarget = {
 		'shape.strokeColor',
 		'image.mediaId'
 	]),
-	/** The line of a multi-line text template, from 0. Omit for plain text and shapes. */
-	spanIndex: z.number().int().min(0).max(31).optional()
+	spanIndex: z
+		.number()
+		.int()
+		.min(0)
+		.max(31)
+		.optional()
+		.describe('0-based line index for multi-line text templates; omit for plain text or shapes')
 };
 
 /** Template fields belong to the open nested sequence; the main timeline has none. */
@@ -272,8 +316,18 @@ const addTemplateFieldCommand = defineEditorCommand({
 	label: m.video_editor_template_field_add,
 	scope: 'timeline',
 	description:
-		'Publish a layer property of the open nested sequence as a template field that every placed copy can override. Multi-line text templates publish each line by spanIndex.',
-	args: z.object({ ...fieldTarget, name: z.string().trim().min(1).max(120).optional() }),
+		'Publish a layer property of the open nested sequence as a template field that placed copies can override. Returns controlId; name defaults to the layer label.',
+	keywords: ['publish', 'expose', 'control', 'composition', 'customizable'],
+	args: z.object({
+		...fieldTarget,
+		name: z
+			.string()
+			.trim()
+			.min(1)
+			.max(120)
+			.optional()
+			.describe('Field display name; defaults to layer label')
+	}),
 	enabled: (_ctx, args) => fieldSequenceReason(args.itemId),
 	run: (_ctx, args) => {
 		const sequence = sequenceStore.activeSequence!;
@@ -294,7 +348,9 @@ const removeTemplateFieldCommand = defineEditorCommand({
 	id: 'template.removeField',
 	label: m.video_editor_template_field_unpublish,
 	scope: 'timeline',
-	description: 'Stop publishing a template field of the open nested sequence.',
+	description:
+		'Stop publishing a layer property as a template field in the open nested sequence. Does not delete the layer.',
+	keywords: ['unpublish', 'delete', 'control', 'composition'],
 	args: z.object(fieldTarget),
 	enabled: (_ctx, args) => fieldSequenceReason(args.itemId),
 	run: (_ctx, args) => {

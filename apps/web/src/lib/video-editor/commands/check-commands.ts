@@ -129,7 +129,8 @@ export const checkTimelineCommand = defineEditorCommand({
 	label: m.video_editor_check_video,
 	scope: 'timeline',
 	description:
-		'Read-only quality check of the active sequence. Finds gaps on the main video track, short clips, overlapping or covered text, text outside the safe area, unreadable text (characters per second), mid-word cuts (when transcribed), overlapping speech (when both clips have transcripts), silent stretches, volume jumps between neighbours, out-of-sync captions, clips past source end, missing or offline media, upscaled media above 150%, and black frames at the start or end. Each finding gives frame, time_seconds, timecode, item_ids, a plain sentence and, when safe, the exact fix command and args to run. Also returns skipped checks and reasons. Example: {"checks":["gaps","short_clips","volume_jumps"],"limits":{"min_clip_frames":6,"max_volume_jump_db":6}}',
+		'Read-only audit of the active sequence for gaps, short clips, text overlap or legibility, safe areas, mid-word cuts, speech overlap, silences, volume jumps, caption drift, past-source or missing media, upscaling and black edges. Returns findings with frame, item_ids and safe fix commands.',
+	keywords: ['audit', 'lint', 'verify', 'inspect', 'errors', 'quality', 'problems'],
 	args: checkArgs,
 	prepare: async () => {
 		await Promise.all([loadTimelineTranscripts(), loadTimelineCheckMeasurements()]);

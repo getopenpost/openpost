@@ -1,6 +1,6 @@
 import { getContext, setContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
-import { current, enablePatches, Immer, isDraft } from 'immer';
+import { current, enablePatches, Immer, isDraft, type Patch } from 'immer';
 import { m } from '#lib/paraglide/messages.js';
 import type { CurveChannel } from '#lib/editor-color-grade/curves.ts';
 import {
@@ -10,6 +10,7 @@ import {
 	cloneImageEditorPage,
 	defaultImageAdjustments,
 	defaultTransform,
+	estimateImageEditorDocumentBytes,
 	isEmptyImageEditorPaintLayer,
 	imageEditorID,
 	imageEditorLayerRenderOrder
@@ -136,6 +137,51 @@ interface PageColorGradeGesture {
 	key: keyof EditorColorGrade;
 }
 
+function estimateImageEditorPatchesBytes(patches: readonly Patch[]): number {
+	let total = 0;
+	for (const patch of patches) {
+		total += 32 + patch.path.length * 16;
+		const value = patch.value;
+		if (value === null || value === undefined) {
+			total += 8;
+		} else if (Array.isArray(value)) {
+			total += value.length * 48;
+		} else {
+			total += JSON.stringify(value).length * 2;
+		}
+	}
+	return total;
+}
+
+const layerMapByArray = new WeakMap<readonly ImageEditorLayer[], Map<string, ImageEditorLayer>>();
+
+function layerLookupFor(layers: readonly ImageEditorLayer[]): Map<string, ImageEditorLayer> {
+	let map = layerMapByArray.get(layers);
+	if (!map) {
+		map = new Map();
+		for (const layer of layers) {
+			if (!map.has(layer.id)) map.set(layer.id, layer);
+		}
+		layerMapByArray.set(layers, map);
+	}
+	return map;
+}
+
+function cloneHistoryContext(context: ImageEditorHistoryContext): ImageEditorHistoryContext {
+	return {
+		...context,
+		selectedLayerIDs: [...context.selectedLayerIDs],
+		pixelSelection: context.pixelSelection
+			? {
+					...context.pixelSelection,
+					// pixelSelection.data is immutable once created; sharing it avoids copying multi-megabyte masks per edit.
+					data: context.pixelSelection.data,
+					targetLayerIDs: [...context.pixelSelection.targetLayerIDs]
+				}
+			: null
+	};
+}
+
 function layerIsEffectivelyLocked(
 	layer: ImageEditorLayer,
 	layers: readonly ImageEditorLayer[],
@@ -143,13 +189,13 @@ function layerIsEffectivelyLocked(
 ): boolean {
 	let current: ImageEditorLayer | undefined = layer;
 	const visited = new Set<string>();
+	let lookup = layerByID;
 	while (current) {
 		if (current.locked) return true;
 		if (!current.parent_id || visited.has(current.parent_id)) break;
 		visited.add(current.parent_id);
-		current = layerByID
-			? layerByID.get(current.parent_id)
-			: layers.find((candidate) => candidate.id === current?.parent_id);
+		lookup ??= layerLookupFor(layers);
+		current = lookup.get(current.parent_id);
 	}
 	return false;
 }
@@ -345,11 +391,17 @@ export class ImageEditorController {
 	colorComparisonPage = $state(false);
 	colorComparisonLayerIDs = $state.raw<string[]>([]);
 	colorPreviewActive = $state(false);
+	colorScopesActive = $state(false);
 	brandKit = $state.raw<ImageEditorBrandKit | null>(null);
 	recentColors = $state.raw<string[]>([]);
 	mediaLibraryRevision = $state(0);
 	private history = new EditorHistory<ImageEditorDocument, ImageEditorHistoryContext>(
-		cloneImageEditorDocument
+		cloneImageEditorDocument,
+		100,
+		undefined,
+		64 * 1024 * 1024,
+		estimateImageEditorDocumentBytes,
+		cloneHistoryContext
 	);
 	private historyRevision = $state(0);
 	private changeListeners = new SvelteSet<() => void>();
@@ -514,27 +566,21 @@ export class ImageEditorController {
 		if (this.imageAdjustmentGesture) this.commitImageAdjustmentGesture();
 		if (this.pageColorGradeGesture) this.commitPageColorGradeGesture();
 		if (this.floatingPixelSelection) this.commitFloatingPixelSelection();
-		if (!this.atomicEdits) this.history.updateCurrentContext(this.historyContext());
+		const context = this.atomicEdits ? undefined : this.historyContext();
+		if (context) this.history.updateCurrentContext(context);
 		const before = this.document;
 		const [next, patches, inversePatches] = imageEditorImmer.produceWithPatches(before, (draft) => {
 			mutation(draft);
 		});
 		if (patches.length === 0) return;
+		const patchBytes =
+			estimateImageEditorPatchesBytes(patches) + estimateImageEditorPatchesBytes(inversePatches);
 		if (this.atomicEdits) {
-			this.atomicEdits.estimatedBytes +=
-				(JSON.stringify(patches).length + JSON.stringify(inversePatches).length) * 2;
+			this.atomicEdits.estimatedBytes += patchBytes;
 			this.document = next;
 			return;
 		}
-		this.history.checkpointShared(
-			label,
-			before,
-			next,
-			(JSON.stringify(patches).length + JSON.stringify(inversePatches).length) * 2,
-			coalesceKey,
-			this.historyContext(),
-			this.historyContext()
-		);
+		this.history.checkpointShared(label, before, next, patchBytes, coalesceKey, context, context);
 		this.document = next;
 		this.historyRevision++;
 		this.emitChange();
@@ -949,16 +995,18 @@ export class ImageEditorController {
 			Math.max(-bounds.y, Math.min(selection.height - bounds.y - bounds.height, deltaY))
 		);
 		if (!offsetX && !offsetY) return;
-		const nextDocument = cloneImageEditorDocument(this.document);
-		const page = nextDocument.pages.find((candidate) => candidate.id === this.activePageID);
-		if (!page) return;
 		const floatingIDs = new Set(floating.layerIDs);
-		for (const layer of page.layers) {
-			if (!floatingIDs.has(layer.id)) continue;
-			layer.transform.x += offsetX;
-			layer.transform.y += offsetY;
-		}
-		this.recalculateAllGroupBounds(page);
+		const nextDocument = imageEditorImmer.produce(this.document, (draft) => {
+			const page = draft.pages.find((candidate) => candidate.id === this.activePageID);
+			if (!page) return;
+			for (const layer of page.layers) {
+				if (!floatingIDs.has(layer.id)) continue;
+				layer.transform.x += offsetX;
+				layer.transform.y += offsetY;
+			}
+			this.recalculateAllGroupBounds(page);
+		});
+		if (nextDocument === this.document) return;
 		this.document = nextDocument;
 		this.pixelSelection = {
 			...selection,
@@ -983,23 +1031,27 @@ export class ImageEditorController {
 		const safeScaleX = Math.max(0.02, Math.min(50, scaleX));
 		const safeScaleY = Math.max(0.02, Math.min(50, scaleY));
 		const transform = pixelMaskTransformAround(center, safeScaleX, safeScaleY, rotationDegrees);
-		const nextDocument = cloneImageEditorDocument(this.document);
-		const page = nextDocument.pages.find((candidate) => candidate.id === this.activePageID);
-		if (!page) return false;
 		const floatingIDs = new Set(floating.layerIDs);
-		for (const layer of page.layers) {
-			if (!floatingIDs.has(layer.id)) continue;
-			const x = layer.transform.x;
-			const y = layer.transform.y;
-			layer.transform.x = transform.a * x + transform.c * y + transform.e;
-			layer.transform.y = transform.b * x + transform.d * y + transform.f;
-			layer.transform.width = Math.max(1, layer.transform.width * safeScaleX);
-			layer.transform.height = Math.max(1, layer.transform.height * safeScaleY);
-			layer.transform.rotation = normalizeImageEditorRotation(
-				layer.transform.rotation + rotationDegrees
-			);
-		}
-		this.recalculateAllGroupBounds(page);
+		let foundPage = false;
+		const nextDocument = imageEditorImmer.produce(this.document, (draft) => {
+			const page = draft.pages.find((candidate) => candidate.id === this.activePageID);
+			if (!page) return;
+			foundPage = true;
+			for (const layer of page.layers) {
+				if (!floatingIDs.has(layer.id)) continue;
+				const x = layer.transform.x;
+				const y = layer.transform.y;
+				layer.transform.x = transform.a * x + transform.c * y + transform.e;
+				layer.transform.y = transform.b * x + transform.d * y + transform.f;
+				layer.transform.width = Math.max(1, layer.transform.width * safeScaleX);
+				layer.transform.height = Math.max(1, layer.transform.height * safeScaleY);
+				layer.transform.rotation = normalizeImageEditorRotation(
+					layer.transform.rotation + rotationDegrees
+				);
+			}
+			this.recalculateAllGroupBounds(page);
+		});
+		if (!foundPage) return false;
 		this.document = nextDocument;
 		this.pixelSelection = {
 			...selection,
@@ -1941,9 +1993,11 @@ export class ImageEditorController {
 	}
 
 	isLayerLocked(id: string): boolean {
-		const layers = this.activePage?.layers ?? [];
-		const layer = layers.find((candidate) => candidate.id === id);
-		return Boolean(layer && layerIsEffectivelyLocked(layer, layers));
+		const layers = this.activePage?.layers;
+		if (!layers || layers.length === 0) return false;
+		const lookup = layerLookupFor(layers);
+		const layer = lookup.get(id);
+		return Boolean(layer && layerIsEffectivelyLocked(layer, layers, lookup));
 	}
 
 	updateLayer(id: string, updates: Partial<ImageEditorLayer>, coalesceKey?: string): void {
@@ -2870,7 +2924,7 @@ export class ImageEditorController {
 			pixelSelection: this.pixelSelection
 				? {
 						...this.pixelSelection,
-						data: this.pixelSelection.data.slice(),
+						data: this.pixelSelection.data,
 						targetLayerIDs: [...this.pixelSelection.targetLayerIDs]
 					}
 				: null,
@@ -2891,7 +2945,7 @@ export class ImageEditorController {
 		this.pixelSelection = context.pixelSelection
 			? {
 					...context.pixelSelection,
-					data: context.pixelSelection.data.slice(),
+					data: context.pixelSelection.data,
 					targetLayerIDs: [...context.pixelSelection.targetLayerIDs]
 				}
 			: null;

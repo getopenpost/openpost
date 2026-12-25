@@ -34,6 +34,8 @@ export interface PublicationInvalidationRequest {
 	 * keeps the coarse whole-workspace activity behavior.
 	 */
 	activities?: readonly ActivityPublicationBucket[];
+	/** True when cached unfiltered draft lists were already updated in place from the save response. */
+	draftsReconciled?: boolean;
 }
 
 export interface PublicationInvalidationEntry {
@@ -41,6 +43,7 @@ export interface PublicationInvalidationEntry {
 	scopes: PublicationRefreshScope[];
 	dateKeys: string[];
 	activities: ActivityPublicationBucket[];
+	draftsReconciled?: boolean;
 }
 
 export interface PublicationInvalidationBatch {
@@ -55,6 +58,7 @@ type PendingInvalidation = {
 	dateKeys: Set<string>;
 	activities: Set<ActivityPublicationBucket>;
 	coarseActivity: boolean;
+	draftsNeedRefetch: boolean;
 };
 
 /**
@@ -71,10 +75,12 @@ export class PublicationInvalidationCoalescer {
 			scopes: new Set<PublicationRefreshScope>(),
 			dateKeys: new Set<string>(),
 			activities: new Set<ActivityPublicationBucket>(),
-			coarseActivity: false
+			coarseActivity: false,
+			draftsNeedRefetch: false
 		};
 		const scopes = request.scopes?.length ? request.scopes : allScopes;
 		if (scopes.includes('activity') && !request.activities?.length) pending.coarseActivity = true;
+		if (scopes.includes('drafts') && !request.draftsReconciled) pending.draftsNeedRefetch = true;
 		for (const scope of scopes) {
 			pending.scopes.add(scope);
 		}
@@ -95,7 +101,10 @@ export class PublicationInvalidationCoalescer {
 				workspaceId,
 				scopes: [...pending.scopes].sort(),
 				dateKeys: [...pending.dateKeys].sort(),
-				activities: pending.coarseActivity ? [] : [...pending.activities].sort()
+				activities: pending.coarseActivity ? [] : [...pending.activities].sort(),
+				...(pending.scopes.has('drafts') && !pending.draftsNeedRefetch
+					? { draftsReconciled: true }
+					: {})
 			}))
 			.sort((left, right) => left.workspaceId.localeCompare(right.workspaceId));
 		this.#pending.clear();
@@ -111,6 +120,7 @@ export function publicationInvalidationForWorkspace(
 		(entry) => entry.workspaceId === '*' || entry.workspaceId === workspaceId
 	);
 	if (matching.length === 0) return null;
+	const draftMatches = matching.filter((entry) => entry.scopes.includes('drafts'));
 	return {
 		workspaceId,
 		scopes: [...new Set(matching.flatMap((entry) => entry.scopes))].sort(),
@@ -119,6 +129,9 @@ export function publicationInvalidationForWorkspace(
 			(entry) => entry.scopes.includes('activity') && !entry.activities.length
 		)
 			? []
-			: [...new Set(matching.flatMap((entry) => entry.activities))].sort()
+			: [...new Set(matching.flatMap((entry) => entry.activities))].sort(),
+		...(draftMatches.length > 0 && draftMatches.every((entry) => entry.draftsReconciled)
+			? { draftsReconciled: true }
+			: {})
 	};
 }

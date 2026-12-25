@@ -16,7 +16,13 @@ import {
 	solveStabilizationPlan,
 	stabilizationPoseAtFrame
 } from './stabilize-math';
-import { applyHideAreasToPlanes, resolveHideAreasAtTime } from './hide-render';
+import {
+	applyHideAreasToPlanes,
+	effectiveHideLostRanges,
+	hideBlurRadius,
+	hidePixelateBlockSize,
+	resolveHideAreasAtTime
+} from './hide-render';
 import { unmodifiedVideo } from '../export/instant-plan';
 
 /** Deterministic textured still scene (high-contrast corners across the frame). */
@@ -542,5 +548,66 @@ describe('Follow & Hide: synthetic moving object tracking and fail-safe redactio
 				media
 			)
 		).toBe(false);
+	});
+
+	it('keeps optional start/end covering the whole clip and widens followed areas outside tracked time', () => {
+		const wholeClipArea = {
+			id: 'whole',
+			mode: 'cover' as const,
+			box: { x: 0.2, y: 0.2, width: 0.2, height: 0.2 }
+		};
+		expect(resolveHideAreasAtTime([wholeClipArea], 0)).toHaveLength(1);
+		expect(resolveHideAreasAtTime([wholeClipArea], 42.5)).toHaveLength(1);
+
+		const followed = {
+			id: 'tracked',
+			mode: 'blur' as const,
+			box: { x: 0.3, y: 0.3, width: 0.15, height: 0.15 },
+			follow: true,
+			path: [
+				{ time: 1.0, x: 0.3, y: 0.3, width: 0.15, height: 0.15 },
+				{ time: 3.0, x: 0.5, y: 0.35, width: 0.15, height: 0.15 }
+			]
+		};
+		const inside = resolveHideAreasAtTime([followed], 2.0)[0]!;
+		expect(inside.lost).toBe(false);
+
+		const before = resolveHideAreasAtTime([followed], 0.2)[0]!;
+		expect(before.lost).toBe(true);
+		expect(before.box.width).toBeGreaterThan(0.15 * 1.15);
+		expect(before.box.height).toBeGreaterThan(0.15 * 1.15);
+
+		const after = resolveHideAreasAtTime([followed], 4.5)[0]!;
+		expect(after.lost).toBe(true);
+		expect(after.box.width).toBeGreaterThan(0.15 * 1.15);
+		expect(after.box.height).toBeGreaterThan(0.15 * 1.15);
+
+		const lostRanges = effectiveHideLostRanges(followed, 0, 5);
+		expect(lostRanges).toEqual([
+			{ start: 0, end: 1 },
+			{ start: 3, end: 5 }
+		]);
+	});
+
+	it('scales mosaic block size and blur radius with the hidden area size', () => {
+		// Big face filling half a 1080p frame: 540x540 area
+		const defaultBlock = hidePixelateBlockSize(1920, 1080, 0.65, 540, 540);
+		expect(540 / defaultBlock).toBeLessThanOrEqual(10);
+
+		const fullBlock = hidePixelateBlockSize(1920, 1080, 1.0, 540, 540);
+		expect(540 / fullBlock).toBeLessThanOrEqual(6);
+
+		const defaultRadius = hideBlurRadius(1920, 1080, 0.65, 540, 540);
+		expect(defaultRadius).toBeGreaterThanOrEqual(540 / 8);
+	});
+
+	it('widens and reports the whole range lost when buildSafeHidePath receives no samples', () => {
+		const box = { x: 0.4, y: 0.4, width: 0.16, height: 0.16 };
+		const safe = buildSafeHidePath([], box, { start: 1.5, end: 4.0 });
+		expect(safe.lostRanges).toEqual([{ start: 1.5, end: 4.0 }]);
+		expect(safe.path.length).toBeGreaterThanOrEqual(2);
+		expect(safe.path.every((s) => s.lost)).toBe(true);
+		expect(safe.path[0]!.width).toBeGreaterThan(box.width * 1.2);
+		expect(safe.path[0]!.height).toBeGreaterThan(box.height * 1.2);
 	});
 });

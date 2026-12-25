@@ -4,8 +4,18 @@
  * for stabilized clips (including rotation) and hidden areas (cover, pixelate, blur).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+	BufferTarget,
+	Output,
+	VideoSample,
+	VideoSampleSource,
+	WebMOutputFormat,
+	getFirstEncodableVideoCodec
+} from 'mediabunny';
+import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { TimelineItem } from '../project/types.ts';
 import { CanvasStackCompositor } from '../media/canvas-stack-compositor.ts';
+import { extractFreezeFrame } from '../media/freeze-frame.ts';
 import { VIDEO_COLOR_SPACE } from '../media/planar-picture.ts';
 import { VideoPictureComposer, type PictureLayer } from '../media/video-picture-composer.ts';
 import { evaluateMotionFrame } from './frame-state.ts';
@@ -75,11 +85,22 @@ describe('Preview / Export / Memory compositor parity for Steady & Hide', () => 
 		return out;
 	}
 
-	async function compareMemoryAndCanvas(item: TimelineItem, frameIndex: number, edge = 0) {
+	async function compareMemoryAndCanvas(
+		item: TimelineItem,
+		frameIndex: number,
+		edge = 0,
+		customFrame?: { frame: VideoFrame; width: number; height: number }
+	) {
 		const evaluated = evaluateMotionFrame(item, frameIndex, 30);
-		const vf = makeFrame();
+		const vf = customFrame?.frame ?? makeFrame();
 		const layer: PictureLayer = {
-			source: { source: vf, ...SOURCE, opaque: true, turns: 0 },
+			source: {
+				source: vf,
+				width: customFrame?.width ?? SOURCE.width,
+				height: customFrame?.height ?? SOURCE.height,
+				opaque: true,
+				turns: 0
+			},
 			item: evaluated,
 			alpha: 1
 		};
@@ -233,5 +254,138 @@ describe('Preview / Export / Memory compositor parity for Steady & Hide', () => 
 		const { mean, most } = await compareMemoryAndCanvas(clip, 3, 500);
 		expect(mean).toBeLessThan(2.0);
 		expect(most).toBeLessThan(16);
+	});
+
+	it('matches pixels when a 2x larger source is halved before rotated Steady resampling', async () => {
+		const bigW = WIDTH * 2;
+		const bigH = HEIGHT * 2;
+		const bigPlanes = makeSmoothScene(bigW, bigH);
+		const bigFrame = new VideoFrame(bigPlanes, {
+			format: 'I420',
+			codedWidth: bigW,
+			codedHeight: bigH,
+			timestamp: 600,
+			colorSpace: VIDEO_COLOR_SPACE
+		});
+		try {
+			const track: CameraMotionTrack = {
+				version: 1,
+				width: bigW,
+				height: bigH,
+				fps: 30,
+				duration: 1,
+				samples: Array.from({ length: 15 }, (_, i) => ({
+					time: i / 30,
+					dx: i === 0 ? 0 : i % 2 ? 0.015 : -0.015,
+					dy: i === 0 ? 0 : i % 2 ? -0.01 : 0.01,
+					dTheta: i === 0 ? 0 : i % 2 ? 0.025 : -0.025,
+					dLogScale: 0,
+					inliers: 40,
+					cut: false
+				}))
+			};
+			const clip: TimelineItem = {
+				id: 'big-stab-clip',
+				trackId: 'v1',
+				from: 0,
+				durationInFrames: 15,
+				label: '4K-like',
+				type: 'video',
+				sourceWidth: bigW,
+				sourceHeight: bigH,
+				stabilization: { enabled: true, strength: 1, lock: true, track }
+			};
+			const { mean, most } = await compareMemoryAndCanvas(clip, 3, 400, {
+				frame: bigFrame,
+				width: bigW,
+				height: bigH
+			});
+			expect(mean).toBeLessThan(2.0);
+			expect(most).toBeLessThan(16);
+		} finally {
+			bigFrame.close();
+		}
+	});
+
+	it('redacts hidden areas when extracting a freeze frame from a video clip', async () => {
+		const fw = 160;
+		const fh = 120;
+		const codec = await getFirstEncodableVideoCodec(['vp8', 'vp9'], {
+			width: fw,
+			height: fh,
+			bitrate: 400_000
+		});
+		expect(codec).not.toBeNull();
+		const target = new BufferTarget();
+		const output = new Output({ format: new WebMOutputFormat(), target });
+		const source = new VideoSampleSource({ codec: codec!, bitrate: 400_000 });
+		output.addVideoTrack(source, { frameRate: 10 });
+		await output.start();
+		const canvas = new OffscreenCanvas(fw, fh);
+		const ctx = canvas.getContext('2d')!;
+		ctx.fillStyle = '#f0f0f0';
+		ctx.fillRect(0, 0, fw, fh);
+		for (let i = 0; i < 6; i++) {
+			const sample = new VideoSample(canvas, { timestamp: i * 0.1, duration: 0.1 });
+			await source.add(sample);
+			sample.close();
+		}
+		await output.finalize();
+		const videoFile = new File([target.buffer!], 'bright.webm', { type: 'video/webm' });
+		const media: MediaMetadata = {
+			id: 'freeze-media',
+			storageType: 'handle',
+			// SAFETY: resolveMediaBlob only calls fileHandle.getFile().
+			fileHandle: { getFile: async () => videoFile } as FileSystemFileHandle,
+			fileName: 'bright.webm',
+			fileSize: videoFile.size,
+			mimeType: 'video/webm',
+			duration: 0.6,
+			width: fw,
+			height: fh,
+			fps: 10,
+			codec: 'vp8',
+			bitrate: 400_000,
+			hasAudio: false,
+			tags: ['video']
+		};
+		const clip: TimelineItem = {
+			id: 'freeze-clip',
+			trackId: 'v1',
+			from: 0,
+			durationInFrames: 18,
+			label: 'Bright',
+			type: 'video',
+			mediaId: media.id,
+			sourceStart: 0,
+			sourceEnd: 6,
+			sourceDuration: 6,
+			sourceFps: 10,
+			sourceWidth: fw,
+			sourceHeight: fh,
+			hideAreas: [
+				{
+					id: 'secret',
+					mode: 'cover',
+					color: '#000000',
+					box: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 }
+				}
+			]
+		};
+		const extracted = await extractFreezeFrame(media, clip, 6, 30);
+		const bitmap = await createImageBitmap(extracted.blob);
+		try {
+			const checkCanvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+			const checkCtx = checkCanvas.getContext('2d')!;
+			checkCtx.drawImage(bitmap, 0, 0);
+			const pixels = checkCtx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+			const centerAt = (Math.floor(fh / 2) * fw + Math.floor(fw / 2)) * 4;
+			const cornerAt = (4 * fw + 4) * 4;
+			// Hidden center must be black; unhidden corner stays bright.
+			expect(pixels[centerAt]!).toBeLessThan(20);
+			expect(pixels[cornerAt]!).toBeGreaterThan(200);
+		} finally {
+			bitmap.close();
+		}
 	});
 });

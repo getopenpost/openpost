@@ -534,15 +534,29 @@ export function projectPointThroughStabilization(
 	};
 }
 
-/** Slice a clip's stored stabilization track after trimming or splitting. */
-export function trimStabilization(
-	stabilization: ClipStabilization | undefined,
-	startSeconds: number,
-	endSeconds: number
-): ClipStabilization | undefined {
-	if (!stabilization?.track) return stabilization;
-	return {
-		...stabilization,
-		track: sliceCameraMotionTrack(stabilization.track, startSeconds, endSeconds)
-	};
+/** Extra source seconds retained on each side of a clip so small extensions stay covered. */
+export const STABILIZATION_SLICE_PADDING_SECONDS = 2;
+
+/**
+ * True when a stabilized clip's current source range extends beyond the
+ * camera-motion samples stored on the clip (for example after dragging its edge out).
+ */
+export function isStabilizationOutOfMeasuredRange(item: TimelineItem, fps: number): boolean {
+	const track = item.stabilization?.enabled ? item.stabilization.track : undefined;
+	if (!track || track.samples.length === 0) return false;
+	const startA = frameToSourceSeconds(item, item.from, fps);
+	const startB = frameToSourceSeconds(
+		item,
+		item.from + Math.max(0, item.durationInFrames - 1),
+		fps
+	);
+	const spanStart = Math.min(startA, startB);
+	const spanEnd = Math.max(startA, startB);
+	const firstSample = track.samples[0]!.time;
+	const lastSample = track.samples.at(-1)!.time;
+	const tolerance = Math.max(0.12, 2 / Math.max(1, track.fps));
+	const needsEarlier = firstSample > tolerance && spanStart < firstSample - tolerance;
+	const maxEnd = track.duration > 0 ? track.duration : Infinity;
+	const needsLater = lastSample < maxEnd - tolerance && spanEnd > lastSample + tolerance;
+	return needsEarlier || needsLater;
 }

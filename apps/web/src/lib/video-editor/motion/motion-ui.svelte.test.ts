@@ -16,7 +16,7 @@ import { motionSession } from './motion-session.svelte.ts';
 import StabilizeSection from '../components/inspector/stabilize-section.svelte';
 import HideSection from '../components/inspector/hide-section.svelte';
 import FollowSection from '../components/inspector/follow-section.svelte';
-import RecorderHidePanel from '../recorder/recorder-hide-panel.svelte';
+import RecorderHidePanel, { fittedPictureRect } from '../recorder/recorder-hide-panel.svelte';
 import type { CameraMotionTrack } from './types.ts';
 
 function makeMedia(id: string): MediaMetadata {
@@ -127,10 +127,12 @@ describe('Steady, Follow, and Hide UI controls', () => {
 					shape: 'rectangle' as const,
 					strength: 0.7,
 					color: '#000000',
-					start: 0,
-					end: 2,
 					box: { x: 0.2, y: 0.3, width: 0.2, height: 0.1 },
 					follow: true,
+					path: [
+						{ time: 0, x: 0.2, y: 0.3, width: 0.2, height: 0.1 },
+						{ time: 2, x: 0.25, y: 0.3, width: 0.2, height: 0.1 }
+					],
 					lostRanges: [{ start: 0.8, end: 1.2 }],
 					enabled: true
 				}
@@ -141,8 +143,39 @@ describe('Steady, Follow, and Hide UI controls', () => {
 			defaultOpen: true,
 			onedit: () => {}
 		});
+		await expect.element(view.getByText(/Whole clip/)).toBeVisible();
 		await expect.element(view.getByText(/Tracking lost at 0\.8 s/)).toBeVisible();
 		await expect.element(view.getByRole('button', { name: 'Fix from here' })).toBeVisible();
+	});
+
+	it('shows Measure again when a stabilized clip extends past its stored motion slice', async () => {
+		const media = makeMedia('m-ui');
+		const fullTrack = makeShakyTrack();
+		seedCameraMotionCache(media, fullTrack);
+		const partialTrack = {
+			...fullTrack,
+			samples: fullTrack.samples.filter((s) => s.time >= 0.4 && s.time <= 1.2)
+		};
+		timelineStore._updateItems([
+			{
+				id: 'clip-ui',
+				patch: {
+					stabilization: { enabled: true, strength: 0.8, lock: false, track: partialTrack }
+				}
+			}
+		]);
+		const clip = timelineStore.itemById.get('clip-ui')!;
+		const view = render(StabilizeSection, {
+			items: [clip],
+			defaultOpen: true,
+			onedit: () => {}
+		});
+		const measureBtn = view.getByRole('button', { name: 'Measure again' });
+		await expect.element(measureBtn).toBeVisible();
+		await userEvent.click(measureBtn);
+		const refreshed = timelineStore.itemById.get('clip-ui')!;
+		expect(refreshed.stabilization!.track!.samples[0]!.time).toBeLessThanOrEqual(0.05);
+		expect(refreshed.stabilization!.track!.samples.at(-1)!.time).toBeGreaterThanOrEqual(1.9);
 	});
 
 	it('activates box drawing mode from Follow section', async () => {
@@ -160,7 +193,21 @@ describe('Steady, Follow, and Hide UI controls', () => {
 		});
 	});
 
-	it('lets Recorder users draw a hide area with keyboard and configure mode and range', async () => {
+	it('lets Recorder users draw a hide area with solid cover default and fits letterboxed video rects', async () => {
+		// 16:10 video inside a 16:9 stage is pillarboxed horizontally.
+		const pillar = fittedPictureRect(1600, 900, 1600, 1000);
+		expect(pillar.left).toBeCloseTo(80, 1);
+		expect(pillar.top).toBeCloseTo(0, 1);
+		expect(pillar.width).toBeCloseTo(1440, 1);
+		expect(pillar.height).toBeCloseTo(900, 1);
+
+		// Ultrawide 21:9 inside 16:9 stage is letterboxed vertically.
+		const ultra = fittedPictureRect(1600, 900, 2560, 1080);
+		expect(ultra.left).toBeCloseTo(0, 1);
+		expect(ultra.top).toBeCloseTo(112.5, 1);
+		expect(ultra.width).toBeCloseTo(1600, 1);
+		expect(ultra.height).toBeCloseTo(675, 1);
+
 		const view = render(RecorderHidePanel, {
 			videoUrl: '',
 			blob: new Blob([], { type: 'video/webm' }),
@@ -172,7 +219,9 @@ describe('Steady, Follow, and Hide UI controls', () => {
 			name: /Drag a box over the area to hide/
 		});
 		await userEvent.click(overlay);
-		await expect.element(view.getByRole('button', { name: /Area 1/ })).toBeVisible();
+		await expect.element(view.getByRole('button', { name: /Area 1 \(Whole clip\)/ })).toBeVisible();
+		// Solid cover is the default mode in Recorder (Color control is rendered).
+		await expect.element(view.getByText('Color')).toBeVisible();
 		await expect.element(view.getByRole('button', { name: 'Apply and download' })).toBeEnabled();
 	});
 });

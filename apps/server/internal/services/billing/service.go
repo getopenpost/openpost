@@ -1005,6 +1005,10 @@ func (s *Service) subscriptionChoice(attempt models.BillingCheckoutAttempt, subs
 	return planID, attempt.BillingPeriod, attempt.ProviderPriceID
 }
 
+// errOtherCheckoutSubscription marks a second subscription for a checkout that
+// already has one. While it is active, someone may be paying twice.
+var errOtherCheckoutSubscription = errors.New("paddle subscription does not match the checkout subscription")
+
 func (s *Service) resolvePaddleSubscription(ctx context.Context, subscription *paddle.Subscription, fallbackCustom paddle.CustomData) (resolvedPaddleSubscription, error) {
 	customData := subscription.CustomData
 	if len(customData) == 0 {
@@ -1037,7 +1041,7 @@ func (s *Service) resolvePaddleSubscription(ctx context.Context, subscription *p
 		return resolvedPaddleSubscription{}, fmt.Errorf("paddle subscription price does not match the checkout plan and billing period")
 	}
 	if attempt.ProviderSubscriptionID != "" && attempt.ProviderSubscriptionID != subscription.ID {
-		return resolvedPaddleSubscription{}, fmt.Errorf("paddle subscription does not match the checkout subscription")
+		return resolvedPaddleSubscription{}, errOtherCheckoutSubscription
 	}
 	return resolvedPaddleSubscription{
 		Attempt:   attempt,
@@ -1061,6 +1065,11 @@ func (s *Service) reconcileSubscription(ctx context.Context, subscription *paddl
 		return err
 	}
 	resolved, err := s.resolvePaddleSubscription(ctx, subscription, fallbackCustom)
+	if errors.Is(err, errOtherCheckoutSubscription) && subscription.Status == paddle.SubscriptionStatusCanceled {
+		// Someone paid twice for one checkout and the extra subscription is now
+		// canceled. The one the checkout belongs to is unaffected.
+		return nil
+	}
 	if err != nil {
 		return err
 	}

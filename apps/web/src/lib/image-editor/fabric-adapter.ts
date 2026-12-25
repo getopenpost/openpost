@@ -126,6 +126,7 @@ interface EditableFabricText extends FabricObject {
 	getSelectionStartFromPointer(event: Event): number;
 	selectAll?(): void;
 	isEditing?: boolean;
+	ctrlKeysMapUp: InstanceType<FabricModule['IText']>['ctrlKeysMapUp'];
 }
 
 interface PointerModifiers {
@@ -2046,6 +2047,8 @@ export class OpenPostFabricAdapter {
 				object = new this.fabric.Textbox(layer.text.text, textOptions);
 			}
 			if (isEditableFabricText(object)) {
+				// Fabric maps Ctrl+X to a method it does not have. The browser's own cut does the work.
+				object.ctrlKeysMapUp = { 67: 'copy' };
 				this.applyTextRuns(object, layer.text);
 				this.reportGrownTextBox(layer, object);
 			}

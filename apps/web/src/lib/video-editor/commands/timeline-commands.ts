@@ -11,6 +11,7 @@ import { ANY_DELETE_KEY, removeSelectedPartCommand } from './demo-commands';
 import { previewDiagnostics } from '../preview/diagnostics.svelte';
 import { shuttleScrubResume } from '../preview/shuttle-scrub-resume.svelte';
 import { editorSettings } from '../settings/editor-settings.svelte';
+import { inspectorView } from '../inspector/inspector-view.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { sourceHoverStore } from '../source-monitor/source-hover.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
@@ -916,12 +917,11 @@ const addTextCommand = defineEditorCommand({
 		trackId: z.string().min(1).optional().describe('Preferred visual track id')
 	}),
 	run: (ctx, args) => {
-		const id = addTextItemAtFrame(
-			args.text ?? m.video_editor_text_default_label(),
-			args.frame,
-			args.trackId
-		);
-		updateSelection(ctx, () => editorSelection.selectItem(id));
+		const id = addTextItemAtFrame(args.text ?? m.video_editor_text_default_label(), args.frame, args.trackId);
+		updateSelection(ctx, () => {
+			editorSelection.selectItem(id);
+			inspectorView.typeOver = id;
+		});
 		return { ok: true, changed: true, itemId: id };
 	}
 });

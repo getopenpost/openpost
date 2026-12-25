@@ -10,6 +10,7 @@ export type InspectorTab = 'edit' | 'animate';
 
 let tab = $state<InspectorTab>('edit');
 let reveal = $state.raw<{ id: InspectorSectionId; serial: number } | null>(null);
+let typeOver = $state<string | null>(null);
 let serial = 0;
 
 export function inspectorSectionStateId(id: InspectorSectionId): string {
@@ -32,5 +33,13 @@ export const inspectorView = {
 		tab = 'edit';
 		rememberSectionOpen(inspectorSectionStateId(id), true);
 		reveal = { id, serial: ++serial };
+	},
+	/** Text someone just added and will type over; its field takes the focus, then clears this. */
+	get typeOver(): string | null {
+		return typeOver;
+	},
+	set typeOver(itemId: string | null) {
+		typeOver = itemId;
+		if (itemId) this.revealSection('text');
 	}
 };

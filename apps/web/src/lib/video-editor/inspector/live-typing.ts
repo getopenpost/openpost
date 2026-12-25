@@ -41,9 +41,17 @@ export function liveTyping(
 			gesture.oninput(field.value);
 		});
 		const stopBlur = on(field, 'blur', end);
+		// Escape gives the keys back to the timeline and keeps the text and the selection.
+		const stopKeys = on(field, 'keydown', (event) => {
+			if (event.key !== 'Escape' || event.isComposing) return;
+			event.preventDefault();
+			event.stopPropagation();
+			field.blur();
+		});
 		return () => {
 			stopInput();
 			stopBlur();
+			stopKeys();
 			// Another clip was chosen while the field still had the focus.
 			end();
 		};

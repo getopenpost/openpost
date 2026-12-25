@@ -6,6 +6,7 @@ import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { resolveMediaBlob } from './resolve-media-blob';
 
 interface MediaUrlEntry {
+	media: MediaMetadata;
 	controller: AbortController;
 	promise: Promise<string>;
 	url?: string;
@@ -15,9 +16,18 @@ const urlCache = new Map<string, MediaUrlEntry>();
 
 export async function getMediaObjectUrl(media: MediaMetadata): Promise<string> {
 	const cached = urlCache.get(media.id);
-	if (cached) return cached.promise;
+	if (cached) {
+		if (cached.media === media || cached.url) return cached.promise;
+		// The pending read belongs to an older record, such as an import placeholder without a
+		// file yet. Its failure says nothing about this record.
+		return cached.promise.catch((error) => {
+			if (cached.controller.signal.aborted) throw error;
+			return getMediaObjectUrl(media);
+		});
+	}
 	const controller = new AbortController();
 	const entry: MediaUrlEntry = {
+		media,
 		controller,
 		promise: resolveMediaBlob(media, { signal: controller.signal })
 			.then((blob) => {

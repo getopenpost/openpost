@@ -30,6 +30,9 @@ import { calculateTrimSourceUpdate } from '../utils/trim-utils';
 import { calculateSplitSourceBoundaries } from '../utils/source-calculations';
 import { hasVariableSpeed, variableSpeedSplitBoundaries } from '../source-time-map';
 import { trimFocus } from '../../demo/focus-timeline.ts';
+import { trimHideAreas } from '../../motion/hide-render';
+import { trimStabilization } from '../../motion/stabilize-math';
+import { getItemSourceSpanSeconds } from '../utils/media-item-frames';
 import { remapScreen } from '../../demo/demo-layout.ts';
 import { synchronizeTranscriptCaptionsAfterSplit } from '../../transcript/split-transcript-captions';
 import { playhead } from '../../preview/playhead.svelte';
@@ -173,15 +176,35 @@ function publishIndex(next: ItemsIndex): void {
 function publishItems(next: TimelineItem[]): void {
 	const items = synchronizeSequenceColorGradeRanges(
 		next.map((item) => {
-			if (item.demo?.role !== 'screen' || !item.demo.focus?.length) return item;
+			const hasFocus = item.demo?.role === 'screen' && Boolean(item.demo.focus?.length);
+			const hasMotion = Boolean(item.hideAreas?.length || item.stabilization?.track);
+			if (!hasFocus && !hasMotion) return item;
 			const old = index.itemById.get(item.id);
-			return old === item ||
+			const unchangedSpan =
+				old === item ||
 				(old &&
 					old.sourceStart === item.sourceStart &&
 					old.sourceEnd === item.sourceEnd &&
-					old.durationInFrames === item.durationInFrames)
-				? item
-				: trimFocus(item, state.settings.fps);
+					old.durationInFrames === item.durationInFrames);
+			if (unchangedSpan) return item;
+			let updated = hasFocus ? trimFocus(item, state.settings.fps) : item;
+			if (hasMotion) {
+				const span = getItemSourceSpanSeconds(updated, state.settings.fps);
+				if (span) {
+					updated = {
+						...updated,
+						...(updated.hideAreas?.length
+							? { hideAreas: trimHideAreas(updated.hideAreas, span.start, span.end) }
+							: undefined),
+						...(updated.stabilization?.track
+							? {
+									stabilization: trimStabilization(updated.stabilization, span.start, span.end)
+								}
+							: undefined)
+					};
+				}
+			}
+			return updated;
 		})
 	);
 	const previous = untrack(() => index);

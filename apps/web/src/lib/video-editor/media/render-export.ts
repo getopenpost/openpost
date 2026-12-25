@@ -46,6 +46,7 @@ import {
 import { scaleItemForCanvas } from './render-geometry';
 import { hasVariableSpeed } from '../timeline/source-time-map';
 import { demoFrame } from '../demo/demo-frame.ts';
+import { evaluateMotionFrame } from '../motion/frame-state';
 import { ItemRasterizer } from './item-rasterizer';
 import { animatedFrameIndexForItem, isAnimatedImageMedia } from './animated-image-plan';
 import { animatedImageCache } from './animated-image-client';
@@ -804,20 +805,24 @@ export class TimelineFrameRenderer {
 			this.width / this.project.metadata.width,
 			this.height / this.project.metadata.height
 		);
-		const resolvedItem = demoFrame(scaled, {
-			width: this.width,
-			height: this.height,
-			fps: this.fps,
+		const resolvedItem = evaluateMotionFrame(
+			demoFrame(scaled, {
+				width: this.width,
+				height: this.height,
+				fps: this.fps,
+				frame,
+				tracks: this.project.timeline?.pointerTracks,
+				items: this.orderedItems,
+				resolve: (i) =>
+					scaleItemForCanvas(
+						resolveAnimatedItemAt(i, frame, this.motionContext),
+						this.width / this.project.metadata.width,
+						this.height / this.project.metadata.height
+					)
+			}),
 			frame,
-			tracks: this.project.timeline?.pointerTracks,
-			items: this.orderedItems,
-			resolve: (i) =>
-				scaleItemForCanvas(
-					resolveAnimatedItemAt(i, frame, this.motionContext),
-					this.width / this.project.metadata.width,
-					this.height / this.project.metadata.height
-				)
-		});
+			this.fps
+		);
 		const source = await this.sourceForItem(resolvedItem, item, frame, animatedFrames, asDecoded);
 		if (!source && resolvedItem.type !== 'background') return null;
 		return {

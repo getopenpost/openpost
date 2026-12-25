@@ -227,7 +227,7 @@ export async function runRenderAheadPass(
 
 	const execMod =
 		!options.openVideoWorker || !options.encodeAudio
-			? await import('../../media/render-execution')
+			? await import('../../media/render-workers')
 			: null;
 
 	const mixEntries = timelineMixEntries(project, range.startFrame, range.endFrame);

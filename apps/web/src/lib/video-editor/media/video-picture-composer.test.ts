@@ -165,6 +165,40 @@ describe('projectCanBypassCanvas', () => {
 				opts
 			)
 		).toBe(false);
+
+		// Enabled stabilization (Steady)
+		expect(
+			projectCanBypassCanvas(
+				makeProject([
+					plainVideo({
+						stabilization: { enabled: true, strength: 0.6, lock: false }
+					})
+				]),
+				opts
+			)
+		).toBe(false);
+
+		// Enabled hide redaction area (Hide)
+		expect(
+			projectCanBypassCanvas(
+				makeProject([
+					plainVideo({
+						hideAreas: [
+							{
+								id: 'h1',
+								label: 'Face',
+								style: 'blur',
+								strength: 0.5,
+								shape: 'rectangle',
+								enabled: true,
+								box: { x: 0.2, y: 0.2, width: 0.2, height: 0.2 }
+							}
+						]
+					})
+				]),
+				opts
+			)
+		).toBe(false);
 	});
 
 	it('ignores subtitles when burnSubtitles is false', () => {

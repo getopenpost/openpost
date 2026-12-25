@@ -4,13 +4,20 @@ import (
 	"context"
 	"database/sql"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/uptrace/bun"
 )
 
+// poolCheckInterval spaces the pool checks. Reading the pool takes its lock and
+// a busy pool changes state on every query, so checking each one logs the most
+// exactly when the server has the least time. Waits are counted by the pool, so
+// a later check still reports them.
+const poolCheckInterval = 10 * time.Second
+
 // poolObserver reports new connection waits and transitions into saturation.
-// The PostgreSQL query hook calls it without a separate monitoring goroutine
-// or per-query log noise.
+// The PostgreSQL query hook calls it without a separate monitoring goroutine.
 type poolObserver struct {
 	mu            sync.Mutex
 	logf          func(string, ...any)
@@ -23,19 +30,24 @@ func newPoolObserver(logf func(string, ...any)) *poolObserver {
 }
 
 type poolObserverHook struct {
-	observer *poolObserver
+	observer  *poolObserver
+	nextCheck atomic.Int64
 }
 
 func newPoolObserverHook(logf func(string, ...any)) *poolObserverHook {
 	return &poolObserverHook{observer: newPoolObserver(logf)}
 }
 
-func (h *poolObserverHook) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
-	h.observer.Observe(event.DB.Stats())
+func (h *poolObserverHook) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context {
 	return ctx
 }
 
 func (h *poolObserverHook) AfterQuery(_ context.Context, event *bun.QueryEvent) {
+	now := time.Now().UnixNano()
+	next := h.nextCheck.Load()
+	if now < next || !h.nextCheck.CompareAndSwap(next, now+int64(poolCheckInterval)) {
+		return
+	}
 	h.observer.Observe(event.DB.Stats())
 }
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
 )
 
 func TestPoolObserverReportsConnectionPressureOncePerChange(t *testing.T) {
@@ -42,4 +43,21 @@ func TestPoolObserverReportsConnectionPressureOncePerChange(t *testing.T) {
 
 	observer.Observe(db.Stats())
 	require.Len(t, messages, 1, "unchanged saturation must not flood logs")
+}
+
+func TestPoolObserverHookChecksABusyPoolOncePerInterval(t *testing.T) {
+	db := openSingleConnection(t, "")
+	reports := 0
+	db.AddQueryHook(newPoolObserverHook(func(string, ...any) { reports++ }))
+
+	// One connection is saturated by every query it runs, and idle in between.
+	require.NoError(t, db.RunInTx(t.Context(), nil, func(ctx context.Context, tx bun.Tx) error {
+		for range 50 {
+			if _, err := tx.NewRaw("SELECT 1").Exec(ctx); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	require.Equal(t, 1, reports)
 }

@@ -209,10 +209,7 @@ func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor Act
 		decision.Level = level
 	}
 
-	var member models.WorkspaceMember
-	err := a.db.NewSelect().Model(&member).
-		Where("workspace_id = ? AND user_id = ? AND status = ?", workspaceID, actor.UserID, models.WorkspaceMemberStatusActive).
-		Scan(ctx)
+	member, err := identity.LoadWorkspaceMembership(ctx, a.db, workspaceID, actor.UserID)
 	if errors.Is(err, sql.ErrNoRows) {
 		decision.Reason = "active workspace membership required"
 		return decision, nil
@@ -221,23 +218,13 @@ func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor Act
 		return Decision{}, err
 	}
 	decision.Role = member.Role
-	decision.ReviewOnly, err = a.approverReviewOnly(ctx, workspaceID, member.Role)
-	if err != nil {
-		return Decision{}, err
-	}
+	decision.ReviewOnly = member.Role == models.WorkspaceRoleApprover && member.ApproverReviewOnly
 	if !memberHoldsLevel(member.Role, level, decision.ReviewOnly) {
 		decision.Reason = "workspace role does not allow this action"
 		return decision, nil
 	}
 
-	identityDecision, err := identity.EvaluateWorkspaceAccess(
-		ctx,
-		a.db,
-		workspaceID,
-		actor.UserID,
-		actor.SessionID,
-		actor.TokenID,
-	)
+	identityDecision, err := member.EvaluateAccess(ctx, a.db, actor.UserID, actor.SessionID, actor.TokenID)
 	if err != nil {
 		return Decision{}, err
 	}

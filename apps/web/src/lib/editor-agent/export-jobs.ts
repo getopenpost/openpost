@@ -21,7 +21,7 @@ const jobs = new Map<
 	{ job: EditorExportJob; controller: AbortController; settled: Promise<void> }
 >();
 const maxRetainedJobs = 20;
-const maxStatusWaitMs = 8_000;
+const maxStatusWaitMs = 2_000;
 
 export function startEditorExport(
 	projectID: string,

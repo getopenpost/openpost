@@ -83,6 +83,7 @@
 	import EditorAssetsPanel from '#lib/video-editor/components/shell/editor-assets-panel.svelte';
 	import QuickTrimPanel from '#lib/video-editor/components/shell/quick-trim-panel.svelte';
 	import { camerasView } from '#lib/video-editor/multicam/cameras-view.svelte.ts';
+	import { offerToCloseGaps } from '#lib/video-editor/shell/gap-offer.svelte.ts';
 	import { offerReframeOnPlacement } from '#lib/video-editor/shell/reframe-offer.svelte.ts';
 	import { quickTrimCommands } from '#lib/video-editor/commands/quick-trim-commands.ts';
 	import { keptRanges, quickTrimMedia } from '#lib/video-editor/timeline/actions/quick-trim.ts';
@@ -125,6 +126,7 @@
 	);
 	const { layout, dialogs, tasks } = shell;
 	offerReframeOnPlacement(() => projectId);
+	offerToCloseGaps();
 	provideEditorBrandKit({
 		get projectId() {
 			return projectId;
@@ -592,8 +594,9 @@
 										<div
 											class="flex h-8 shrink-0 items-center gap-1 border-b border-[var(--video-editor-border)] px-3 text-xs font-medium text-[var(--video-editor-muted)]"
 										>
-											<span class="min-w-0 flex-1 truncate">{m.video_editor_program_monitor()}</span
-											>
+											<span class="min-w-0 flex-1 truncate">
+												{m.video_editor_program_monitor()}
+											</span>
 										</div>
 									{/if}
 									{#key sequenceStore.activeTimelineKey}

@@ -108,6 +108,9 @@ export class ImageEditorMediaCache {
 			1,
 			(image.naturalWidth || image.width) * (image.naturalHeight || image.height)
 		);
+		if (pixels > this.maxPixels) {
+			return;
+		}
 		this.entries.set(url, { image, pixels, objectURL });
 		this.totalPixels += pixels;
 		this.trim();
@@ -115,8 +118,8 @@ export class ImageEditorMediaCache {
 
 	private trim(): void {
 		for (const [key, entry] of this.entries) {
-			if (this.entries.size <= 1) break;
 			if (this.entries.size <= this.maxEntries && this.totalPixels <= this.maxPixels) break;
+			if (this.entries.size <= 1 && this.totalPixels <= this.maxPixels) break;
 			this.entries.delete(key);
 			this.totalPixels = Math.max(0, this.totalPixels - entry.pixels);
 			if (entry.objectURL) URL.revokeObjectURL(entry.objectURL);
@@ -130,7 +133,7 @@ export class ImageEditorMediaCache {
 		// Local media already lives at a blob: or data: URL; decode directly without re-fetching.
 		if (!url.startsWith('blob:') && !url.startsWith('data:')) {
 			const response = await fetch(url, { credentials: 'include' });
-			if (!response.ok) throw new Error(`Missing media ${url}`);
+			if (!response.ok) throw new Error('Media image fetch failed.');
 			const blob = await response.blob();
 			ownedObjectURL = URL.createObjectURL(blob);
 			imageSrc = ownedObjectURL;

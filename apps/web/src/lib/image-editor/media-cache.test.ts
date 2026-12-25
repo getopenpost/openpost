@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ImageEditorMediaCache } from './media-cache';
+import { ImageEditorMediaCache, imageEditorMediaCache } from './media-cache';
+import { registerLocalImageEditorMedia, releaseLocalImageEditorMedia } from './local-media-url';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 describe('ImageEditorMediaCache', () => {
 	const originalImage = globalThis.Image;
@@ -115,5 +117,41 @@ describe('ImageEditorMediaCache', () => {
 		cache.evict('/media/1');
 		expect(revoked).toEqual(['blob:owned-2', 'blob:owned-1']);
 		expect(cache.stats().entries).toBe(1);
+	});
+
+	it('evicts entries on local media release, clears on workspace reset, and omits URL tokens from errors', async () => {
+		let urlCounter = 0;
+		URL.createObjectURL = () => `blob:local-release-${++urlCounter}`;
+		URL.revokeObjectURL = () => undefined;
+		installFakeImages({
+			'blob:local-release-1': { w: 128, h: 128 },
+			'blob:local-release-2': { w: 128, h: 128 }
+		});
+		imageEditorMediaCache.clear();
+
+		const localURL = registerLocalImageEditorMedia('local_media_test_evict', new Blob(['a']));
+		await imageEditorMediaCache.load(localURL);
+		expect(imageEditorMediaCache.stats().entries).toBe(1);
+		releaseLocalImageEditorMedia('local_media_test_evict');
+		expect(imageEditorMediaCache.stats().entries).toBe(0);
+
+		const secondURL = registerLocalImageEditorMedia('local_media_test_reset', new Blob(['b']));
+		await imageEditorMediaCache.load(secondURL);
+		expect(imageEditorMediaCache.stats().entries).toBe(1);
+		workspaceCtx.reset();
+		expect(imageEditorMediaCache.stats().entries).toBe(0);
+		releaseLocalImageEditorMedia('local_media_test_reset');
+
+		globalThis.fetch = vi.fn(async () => ({
+			ok: false,
+			status: 403
+		})) as unknown as typeof fetch;
+		const isolated = new ImageEditorMediaCache(1_000_000, 8);
+		await expect(isolated.load('/media/secret?token=top_secret_token')).rejects.toThrow(
+			/Media image fetch failed/
+		);
+		await expect(isolated.load('/media/secret?token=top_secret_token')).rejects.not.toThrow(
+			/top_secret_token/
+		);
 	});
 });

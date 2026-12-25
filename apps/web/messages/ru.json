@@ -684,7 +684,6 @@
 	"image_editor_brand": "Фирменный стиль",
 	"image_editor_search_media": "Поиск медиафайлов",
 	"image_editor_media_added": "Добавлено: {name}.",
-	"image_editor_replace_image": "Заменить выбранное изображение",
 	"image_editor_text_styles": "Стили текста",
 	"image_editor_apply_text_style": "Применить фирменный стиль текста",
 	"image_editor_choose_text_style": "Выберите фирменный стиль текста",

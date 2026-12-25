@@ -699,7 +699,6 @@
 	"image_editor_brand": "Marchio",
 	"image_editor_search_media": "Cerca nei media",
 	"image_editor_media_added": "Aggiunto {name}.",
-	"image_editor_replace_image": "Sostituisci l'immagine selezionata",
 	"image_editor_text_styles": "Stili di testo",
 	"image_editor_apply_text_style": "Applica lo stile del testo del marchio",
 	"image_editor_choose_text_style": "Scegli uno stile di testo per il brand",

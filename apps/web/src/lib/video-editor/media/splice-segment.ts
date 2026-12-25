@@ -1,4 +1,5 @@
 /** Copies one stretch of a clip into the export, with what is on top put into its pictures. */
+import { throwIfAborted } from '@openpost/editor-shared/abort';
 import { EncodedPacketSink, type EncodedPacket, type InputVideoTrack } from 'mediabunny';
 import { nalType, packetNals } from '../export/avc/bits';
 import { GopSplicer, type SplicePicture } from '../export/avc/gop-splicer';
@@ -58,7 +59,8 @@ export class SegmentSplicer {
 	async splice(
 		segment: VideoSegment,
 		stretch: SpliceStretch,
-		onFrame: () => void
+		onFrame: () => void,
+		signal?: AbortSignal
 	): Promise<EncodedVideoSegment> {
 		const { joiner, fps } = this;
 		const splicer = this.splicerFor(stretch);
@@ -66,7 +68,9 @@ export class SegmentSplicer {
 		const packets: EncodedVideoSegment['packets'] = [];
 		let frame = segment.firstFrame;
 		for await (const { group, coded } of this.readGroups(stretch)) {
-			const { pictures, outputFrames } = await this.pictures(group, coded, stretch, frame);
+			throwIfAborted(signal, 'Render cancelled');
+			const { pictures, outputFrames } = await this.pictures(group, coded, stretch, frame, signal);
+			throwIfAborted(signal, 'Render cancelled');
 			const spliced = splicer.splice(pictures, state);
 			for (let index = 0; index < spliced.length; index++) {
 				packets.push({
@@ -145,12 +149,14 @@ export class SegmentSplicer {
 		group: SpliceGroup,
 		coded: readonly EncodedPacket[],
 		stretch: SpliceStretch,
-		firstFrame: number
+		firstFrame: number,
+		signal?: AbortSignal
 	): Promise<ArrangedGroupPictures> {
 		const patchesByFrame: PicturePatch[][] = [];
 		const seen = new Set<PicturePatch>();
 		let bytes = 0;
 		for (let offset = 0; offset < group.advances.length; offset++) {
+			throwIfAborted(signal, 'Render cancelled');
 			const frame = this.startFrame + firstFrame + offset;
 			const patches = await this.reader.coverPatches(frame, stretch.itemId);
 			if (!patches) throw new StreamJoinError('Something on top has to be drawn.');

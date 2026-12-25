@@ -1,0 +1,594 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { MediaMetadata } from '@openpost/editor-shared/media';
+import type { ExportPiece, SpliceGroup } from '../splice-plan';
+import type { Project, TimelineItem, TimelineTrack } from '../../project/types';
+import type { EncodedVideoSegment } from '../../media/render-segments';
+import { planStableVideoSegments } from './stable-pieces';
+import {
+	decodeAudioPartsBinary,
+	decodeVideoSegmentBinary,
+	encodeAudioPartsBinary,
+	encodeVideoSegmentBinary,
+	RenderAheadPieceStore,
+	type PieceStoreStorageAdapter
+} from './piece-store';
+import { backgroundWorkerCount, checkRenderAheadEnvironment } from './environment-guard';
+import { RenderAheadController } from './controller.svelte';
+import { estimateRemainingExportSeconds } from './cached-export';
+
+/** Minimal in-memory FileSystemDirectoryHandle implementation for fast deterministic store tests. */
+class MemoryFileHandle {
+	readonly kind = 'file' as const;
+	bytes = new Uint8Array(0);
+	constructor(readonly name: string) {}
+	async getFile() {
+		const copy = this.bytes.slice();
+		return {
+			size: copy.byteLength,
+			text: async () => new TextDecoder().decode(copy),
+			arrayBuffer: async () => copy.buffer
+		};
+	}
+	async createWritable() {
+		let next = new Uint8Array(0);
+		return {
+			write: async (data: string | BufferSource) => {
+				if (data instanceof ArrayBuffer) next = new Uint8Array(data).slice();
+				else if (ArrayBuffer.isView(data))
+					next = new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice();
+				else next = new TextEncoder().encode(data);
+			},
+			close: async () => {
+				this.bytes = next;
+			}
+		};
+	}
+}
+
+class MemoryDirHandle {
+	readonly kind = 'directory' as const;
+	readonly children = new Map<string, MemoryDirHandle | MemoryFileHandle>();
+	constructor(readonly name: string) {}
+	async getDirectoryHandle(name: string, opts?: { create?: boolean }): Promise<MemoryDirHandle> {
+		const existing = this.children.get(name);
+		if (existing instanceof MemoryDirHandle) return existing;
+		if (!opts?.create) throw new DOMException('Not found', 'NotFoundError');
+		const created = new MemoryDirHandle(name);
+		this.children.set(name, created);
+		return created;
+	}
+	async getFileHandle(name: string, opts?: { create?: boolean }): Promise<MemoryFileHandle> {
+		const existing = this.children.get(name);
+		if (existing instanceof MemoryFileHandle) return existing;
+		if (!opts?.create) throw new DOMException('Not found', 'NotFoundError');
+		const created = new MemoryFileHandle(name);
+		this.children.set(name, created);
+		return created;
+	}
+	async removeEntry(name: string): Promise<void> {
+		if (!this.children.has(name)) throw new DOMException('Not found', 'NotFoundError');
+		this.children.delete(name);
+	}
+	async *entries(): AsyncIterableIterator<[string, MemoryDirHandle | MemoryFileHandle]> {
+		for (const entry of this.children.entries()) yield entry;
+	}
+}
+
+function makeMemoryStore(options: { quota?: number; usage?: number } = {}) {
+	const root = new MemoryDirHandle('openpost-render-ahead-v1');
+	let clock = 1_000;
+	const adapter: PieceStoreStorageAdapter = {
+		getRoot: async () => root,
+		estimateQuota: async () => ({
+			quota: options.quota ?? 10 * 1024 * 1024 * 1024,
+			usage: options.usage ?? 0
+		}),
+		now: () => ++clock
+	};
+	return {
+		root,
+		store: new RenderAheadPieceStore(adapter),
+		advanceClock: (ms: number) => (clock += ms)
+	};
+}
+
+function makeEncodedSegment(
+	index: number,
+	firstFrame: number,
+	frameCount: number,
+	fps = 30,
+	payloadBytes = 64
+): EncodedVideoSegment {
+	return {
+		index,
+		encodedFrames: frameCount,
+		decoderConfig: {
+			codec: 'avc1.640028',
+			codedWidth: 1920,
+			codedHeight: 1080,
+			description: new Uint8Array([1, 100, 0, 40])
+		},
+		packets: Array.from({ length: Math.min(frameCount, 4) }, (_, i) => ({
+			data: new Uint8Array(new ArrayBuffer(payloadBytes)).fill((i + 1) & 0xff),
+			type: i === 0 ? ('key' as const) : ('delta' as const),
+			timestamp: (firstFrame + i) / fps,
+			duration: 1 / fps
+		}))
+	};
+}
+
+function makeTrack(id = 'v1', order = 0): TimelineTrack {
+	return {
+		id,
+		name: id,
+		kind: 'video',
+		order,
+		height: 64,
+		visible: true,
+		locked: false,
+		muted: false,
+		solo: false
+	};
+}
+
+function makeVideo(
+	id: string,
+	from: number,
+	durationInFrames: number,
+	sourceStart = 0
+): TimelineItem {
+	return {
+		id,
+		type: 'video',
+		trackId: 'v1',
+		mediaId: 'm1',
+		from,
+		durationInFrames,
+		label: id,
+		sourceStart,
+		sourceFps: 30,
+		sourceWidth: 1920,
+		sourceHeight: 1080
+	};
+}
+
+function makeProject(items: TimelineItem[]): Project {
+	const end = items.reduce((m, i) => Math.max(m, i.from + i.durationInFrames), 0);
+	return {
+		id: 'p1',
+		name: 'Test',
+		description: '',
+		createdAt: 0,
+		updatedAt: 0,
+		duration: end / 30,
+		metadata: { width: 1920, height: 1080, fps: 30 },
+		timeline: { tracks: [makeTrack()], items, transitions: [] }
+	};
+}
+
+describe('stable pieces', () => {
+	const media: MediaMetadata[] = [
+		{
+			id: 'm1',
+			storageType: 'handle',
+			fileName: 'm1.mp4',
+			fileSize: 5_000_000,
+			mimeType: 'video/mp4',
+			duration: 120,
+			width: 1920,
+			height: 1080,
+			fps: 30,
+			codec: 'avc',
+			bitrate: 8_000_000,
+			keyframeTimestamps: Array.from({ length: 60 }, (_, i) => i * 2),
+			tags: ['video']
+		}
+	];
+
+	it('keeps later piece boundaries shift-invariant when a clip is inserted before', () => {
+		const originalItems = [makeVideo('a', 0, 300, 30), makeVideo('b', 300, 300, 360)];
+		const p1 = makeProject(originalItems);
+		const plan1 = planStableVideoSegments([{ firstFrame: 0, frameCount: 600 }], 30, {
+			project: p1,
+			media,
+			startFrame: 0,
+			bitrate: 8_000_000
+		});
+
+		const shift = 210; // Insert 7 s clip at the start.
+		const shiftedItems = [
+			makeVideo('intro', 0, shift, 900),
+			makeVideo('a', shift, 300, 30),
+			makeVideo('b', shift + 300, 300, 360)
+		];
+		const p2 = makeProject(shiftedItems);
+		const plan2 = planStableVideoSegments([{ firstFrame: 0, frameCount: 600 + shift }], 30, {
+			project: p2,
+			media,
+			startFrame: 0,
+			bitrate: 8_000_000
+		});
+
+		const afterIntro = plan2.segments.filter((s) => s.firstFrame >= shift);
+		expect(afterIntro.map((s) => ({ first: s.firstFrame - shift, count: s.frameCount }))).toEqual(
+			plan1.segments.map((s) => ({ first: s.firstFrame, count: s.frameCount }))
+		);
+	});
+
+	it('keeps later splice GOP buckets intact when front GOPs are trimmed off', () => {
+		const groups: SpliceGroup[] = [0, 2, 4, 6, 8, 10].map((start) => ({
+			start,
+			advances: Array(60).fill(true)
+		}));
+		const full: ExportPiece[] = [
+			{
+				firstFrame: 0,
+				frameCount: 360,
+				splice: { itemId: 'a', mediaId: 'm1', input: 1, groups }
+			}
+		];
+		const trimmed: ExportPiece[] = [
+			{
+				firstFrame: 0,
+				frameCount: 300,
+				splice: { itemId: 'a', mediaId: 'm1', input: 1, groups: groups.slice(1) }
+			}
+		];
+		const sFull = planStableVideoSegments(full, 30).segments;
+		const sTrim = planStableVideoSegments(trimmed, 30).segments;
+		// Tail buckets [4,6] and [8,10] stay identical.
+		expect(sTrim.slice(1).map((s) => s.splice!.groups.map((g) => g.start))).toEqual(
+			sFull.slice(1).map((s) => s.splice!.groups.map((g) => g.start))
+		);
+	});
+});
+
+describe('piece store binary codec, corruption recovery, budget eviction, and scopes', () => {
+	it('rebases timestamps on read and rejects corrupted bytes', async () => {
+		const { store, root } = makeMemoryStore();
+		const seg = makeEncodedSegment(0, 150, 90, 30, 128);
+		await store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'proj-a',
+			hash: 'hash-1',
+			segment: seg,
+			firstFrame: 150,
+			frameCount: 90,
+			fps: 30,
+			raw: true,
+			kind: 'encode'
+		});
+
+		// Read back shifted to frame 450.
+		const loaded = await store.readVideoSegment({
+			scope: 'local',
+			projectId: 'proj-a',
+			hash: 'hash-1',
+			targetIndex: 3,
+			targetFirstFrame: 450,
+			fps: 30,
+			frameCount: 90
+		});
+		expect(loaded).not.toBeNull();
+		expect(loaded!.segment.index).toBe(3);
+		expect(loaded!.segment.packets[0]!.timestamp).toBeCloseTo(450 / 30, 6);
+		expect(loaded!.segment.packets[1]!.timestamp).toBeCloseTo(451 / 30, 6);
+
+		// Flip a byte inside the OPFS file -> CRC mismatch deletes the file and returns null.
+		const scopeDir = await root.getDirectoryHandle('local');
+		const projDir = await scopeDir.getDirectoryHandle('proj-a');
+		const file = await projDir.getFileHandle('v-hash-1.seg');
+		file.bytes[file.bytes.length - 1]! ^= 0xff;
+
+		const corrupted = await store.readVideoSegment({
+			scope: 'local',
+			projectId: 'proj-a',
+			hash: 'hash-1',
+			targetIndex: 3,
+			targetFirstFrame: 450,
+			fps: 30,
+			frameCount: 90
+		});
+		expect(corrupted).toBeNull();
+		expect(await store.hasVideoSegment('local', 'proj-a', 'hash-1')).toBe(false);
+	});
+
+	it('rejects segments from a different encoder configuration', async () => {
+		const { store } = makeMemoryStore();
+		const seg = makeEncodedSegment(0, 0, 60, 30, 64);
+		await store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'proj-a',
+			hash: 'hash-enc',
+			segment: seg,
+			firstFrame: 0,
+			frameCount: 60,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			encoderConfigKey: 'avc1.old|00'
+		});
+		expect(await store.hasVideoSegment('local', 'proj-a', 'hash-enc', 'avc1.new|ff')).toBe(false);
+		expect(
+			await store.readVideoSegment({
+				scope: 'local',
+				projectId: 'proj-a',
+				hash: 'hash-enc',
+				targetIndex: 0,
+				targetFirstFrame: 0,
+				fps: 30,
+				frameCount: 60,
+				expectedEncoderConfigKey: 'avc1.new|ff'
+			})
+		).toBeNull();
+	});
+
+	it('round-trips encoded audio parts and rejects corruption', () => {
+		const bytes = encodeAudioPartsBinary([
+			{
+				decoderConfig: {
+					codec: 'mp4a.40.2',
+					sampleRate: 48_000,
+					numberOfChannels: 2,
+					description: new Uint8Array([0x11, 0x90])
+				},
+				packets: [{ data: new Uint8Array([1, 2, 3, 4]), timestamp: 0, duration: 1024 / 48_000 }]
+			}
+		]);
+		const decoded = decodeAudioPartsBinary(bytes);
+		expect(decoded).toHaveLength(1);
+		expect(decoded![0]!.decoderConfig?.codec).toBe('mp4a.40.2');
+		expect([...decoded![0]!.packets[0]!.data]).toEqual([1, 2, 3, 4]);
+
+		const bad = bytes.slice();
+		bad[bad.length - 1]! ^= 1;
+		expect(decodeAudioPartsBinary(bad)).toBeNull();
+
+		// Also reject invalid video binary header.
+		const badVideo = encodeVideoSegmentBinary({
+			segment: makeEncodedSegment(0, 0, 30),
+			firstFrame: 0,
+			frameCount: 30,
+			fps: 30,
+			raw: true,
+			kind: 'encode'
+		});
+		badVideo[0] = 0;
+		expect(decodeVideoSegmentBinary(badVideo, 0, 0, 30, 30)).toBeNull();
+	});
+
+	it('evicts oldest projects first under quota budget and isolates cloud/local cleanup', async () => {
+		// 50 KB quota -> 10% = 5 KB budget.
+		const { store } = makeMemoryStore({ quota: 50_000, usage: 0 });
+		const seg = makeEncodedSegment(0, 0, 30, 30, 600); // ~2.8 KB binary
+		await store.writeVideoSegment({
+			scope: 'cloud:ws-1',
+			projectId: 'old-proj',
+			hash: 'h1',
+			segment: seg,
+			firstFrame: 0,
+			frameCount: 30,
+			fps: 30,
+			raw: true,
+			kind: 'encode'
+		});
+		await store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'new-proj',
+			hash: 'h2',
+			segment: seg,
+			firstFrame: 0,
+			frameCount: 30,
+			fps: 30,
+			raw: true,
+			kind: 'encode'
+		});
+		const stats = await store.stats();
+		expect(stats.totalBytes).toBeLessThanOrEqual(5_000);
+		expect(stats.projects.map((p) => p.projectId)).toEqual(['new-proj']);
+
+		// Add a cloud project with larger budget, then purge cloud scopes on sign-out -> local stays.
+		const { store: s2 } = makeMemoryStore({ quota: 10_000_000, usage: 0 });
+		await s2.writeVideoSegment({
+			scope: 'local',
+			projectId: 'local-1',
+			hash: 'hl',
+			segment: seg,
+			firstFrame: 0,
+			frameCount: 30,
+			fps: 30,
+			raw: true,
+			kind: 'encode'
+		});
+		await s2.writeVideoSegment({
+			scope: 'cloud:ws-1',
+			projectId: 'cloud-1',
+			hash: 'hc',
+			segment: seg,
+			firstFrame: 0,
+			frameCount: 30,
+			fps: 30,
+			raw: true,
+			kind: 'encode'
+		});
+		await s2.purgeCloudScopes();
+		expect(await s2.hasVideoSegment('cloud:ws-1', 'cloud-1', 'hc')).toBe(false);
+		expect(await s2.hasVideoSegment('local', 'local-1', 'hl')).toBe(true);
+	});
+});
+
+describe('environment guards and idle/dialog controller', () => {
+	it('blocks on <=4 cores, battery <30% discharging, data saver, and low free storage', async () => {
+		const okProbe = {
+			cores: () => 8,
+			saveData: () => false,
+			battery: async () => ({ charging: false, level: 0.8 }),
+			storageEstimate: async () => ({ quota: 20e9, usage: 2e9 }),
+			opfsAvailable: () => true
+		};
+		expect((await checkRenderAheadEnvironment(okProbe)).allowed).toBe(true);
+		expect((await checkRenderAheadEnvironment({ ...okProbe, cores: () => 4 })).reason).toBe(
+			'few-cores'
+		);
+		expect((await checkRenderAheadEnvironment({ ...okProbe, saveData: () => true })).reason).toBe(
+			'data-saver'
+		);
+		expect(
+			(
+				await checkRenderAheadEnvironment({
+					...okProbe,
+					battery: async () => ({ charging: false, level: 0.25 })
+				})
+			).reason
+		).toBe('low-battery');
+		expect(
+			(
+				await checkRenderAheadEnvironment({
+					...okProbe,
+					battery: async () => ({ charging: true, level: 0.15 })
+				})
+			).allowed
+		).toBe(true);
+		expect(
+			(
+				await checkRenderAheadEnvironment({
+					...okProbe,
+					storageEstimate: async () => ({ quota: 1e9, usage: 0.95e9 })
+				})
+			).reason
+		).toBe('low-storage');
+
+		expect(backgroundWorkerCount(8, 4)).toBe(1);
+		expect(backgroundWorkerCount(16, 8)).toBe(2);
+	});
+
+	it('waits until quiet, aborts immediately on interaction/playback, and boosts on dialog open', async () => {
+		vi.useFakeTimers();
+		try {
+			const calls: Array<{ mode: 'idle' | 'dialog'; signal: AbortSignal }> = [];
+			let busy = false;
+			const controller = new RenderAheadController({
+				quietMs: 2000,
+				isEnabled: () => true,
+				envProbe: {
+					cores: () => 16,
+					saveData: () => false,
+					battery: async () => ({ charging: true, level: 1 }),
+					storageEstimate: async () => ({ quota: 50e9, usage: 1e9 }),
+					opfsAvailable: () => true
+				},
+				resolveTarget: async (project) => ({
+					project,
+					media: [],
+					format: 'mp4',
+					codec: 'avc',
+					quality: 'standard',
+					width: 1920,
+					height: 1080,
+					range: { startFrame: 0, endFrame: 300 },
+					subtitleMode: 'none'
+				}),
+				runPass: async ({ mode, signal, onPieceSaved }) => {
+					calls.push({ mode, signal });
+					onPieceSaved?.();
+					await new Promise<void>((resolve) => {
+						signal.addEventListener('abort', () => resolve(), { once: true });
+					});
+					return {
+						renderedVideoPieces: 1,
+						skippedVideoPieces: 0,
+						renderedAudio: false,
+						skippedAudio: true
+					};
+				}
+			});
+
+			const detach = controller.attach({
+				project: () => makeProject([makeVideo('a', 0, 300)]),
+				media: () => [],
+				workspaceId: () => undefined,
+				isBusy: () => busy
+			});
+
+			// Busy during playback -> must not start.
+			busy = true;
+			await vi.advanceTimersByTimeAsync(2500);
+			expect(calls).toHaveLength(0);
+
+			// Stop playback -> starts after quiet period.
+			busy = false;
+			controller.noteActivity();
+			await vi.advanceTimersByTimeAsync(2100);
+			expect(calls).toHaveLength(1);
+			expect(calls[0]!.mode).toBe('idle');
+			expect(calls[0]!.signal.aborted).toBe(false);
+			expect(controller.revision).toBe(1);
+
+			// User interacts / playback starts -> immediately aborts idle pass.
+			controller.preemptIdle();
+			expect(calls[0]!.signal.aborted).toBe(true);
+
+			// Opening the Export dialog boosts immediately in 'dialog' mode.
+			const release = controller.boostDialog({
+				project: makeProject([makeVideo('a', 0, 300)]),
+				media: [],
+				format: 'mp4',
+				codec: 'avc',
+				quality: 'high',
+				width: 1920,
+				height: 1080,
+				range: { startFrame: 0, endFrame: 300 },
+				subtitleMode: 'none'
+			});
+			await Promise.resolve();
+			expect(calls).toHaveLength(2);
+			expect(calls[1]!.mode).toBe('dialog');
+			expect(calls[1]!.signal.aborted).toBe(false);
+
+			// Starting a real export pauses dialog boost immediately.
+			const resume = controller.pauseForExport();
+			expect(calls[1]!.signal.aborted).toBe(true);
+			resume();
+			release();
+			detach();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('shrinks the export time estimate proportionally as pieces become ready', () => {
+		const noneReady = estimateRemainingExportSeconds({
+			estimatedBytes: 40_000_000,
+			durationSeconds: 40,
+			totalFrames: 1200,
+			missingFrames: 1200,
+			audioReady: false,
+			width: 1920,
+			height: 1080,
+			fps: 30
+		});
+		const halfReady = estimateRemainingExportSeconds({
+			estimatedBytes: 40_000_000,
+			durationSeconds: 40,
+			totalFrames: 1200,
+			missingFrames: 600,
+			audioReady: false,
+			width: 1920,
+			height: 1080,
+			fps: 30
+		});
+		const allReady = estimateRemainingExportSeconds({
+			estimatedBytes: 40_000_000,
+			durationSeconds: 40,
+			totalFrames: 1200,
+			missingFrames: 0,
+			audioReady: true,
+			width: 1920,
+			height: 1080,
+			fps: 30
+		});
+		expect(halfReady).toBeLessThan(noneReady);
+		expect(allReady).toBeLessThan(halfReady);
+		expect(allReady).toBeLessThan(1);
+	});
+});

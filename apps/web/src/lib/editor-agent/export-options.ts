@@ -8,6 +8,7 @@ import type { ExportPreflightSettings } from '#lib/video-editor/media/export-pre
 import type { PreflightExportResult } from '#lib/video-editor/export/export-plan.ts';
 import type { InstantBlocker, InstantFix } from '#lib/video-editor/export/instant-plan.ts';
 import { exportReasons } from '#lib/video-editor/export/export-fixes.ts';
+import type { RenderAheadReadiness } from '#lib/video-editor/export/render-ahead/cached-export.ts';
 import type { Project } from '#lib/video-editor/project/types.ts';
 
 export interface AgentExportOptions {
@@ -96,10 +97,53 @@ function fixRecord(fix: InstantFix | undefined) {
 	}
 }
 
+interface AgentPreflightRecord {
+	render_path: PreflightExportResult['plan']['kind'];
+	can_export: boolean;
+	duration_seconds: number;
+	estimated_bytes: number;
+	reencoded_seconds: number;
+	estimated_seconds?: number;
+	prepared?: {
+		ready_pieces: number;
+		total_pieces: number;
+		ready_frames: number;
+		total_frames: number;
+		ready_fraction: number;
+		audio_ready: boolean;
+	};
+	blockers: Array<ReturnType<typeof blockerRecord> & { fix: ReturnType<typeof fixRecord> }>;
+	audio_reencoded_because: Array<ReturnType<typeof blockerRecord>>;
+	fixes: Array<
+		| {
+				kind: 'snap_cuts';
+				command: 'cuts.snapToKeyframes';
+				arguments: { cuts: Array<{ itemId: string; frame: number; toFrame: number }> };
+				delta_seconds: number;
+				item_ids: string[];
+		  }
+		| NonNullable<ReturnType<typeof fixRecord>>
+	>;
+	checks: Array<{ id: string; severity: string }>;
+}
+
 /** The `export_preflight` result: the path, why it is not instant, and how to make it so. */
-export function agentPreflightRecord(result: PreflightExportResult) {
+export function agentPreflightRecord(
+	result: PreflightExportResult,
+	readiness?: RenderAheadReadiness
+): AgentPreflightRecord {
 	const { plan } = result;
-	return {
+	const prepared = readiness
+		? {
+				ready_pieces: readiness.readyPieces,
+				total_pieces: readiness.totalPieces,
+				ready_frames: readiness.readyFrames,
+				total_frames: readiness.totalFrames,
+				ready_fraction: Math.round(readiness.readyFraction * 1000) / 1000,
+				audio_ready: readiness.audioReady
+			}
+		: undefined;
+	const record: AgentPreflightRecord = {
 		render_path: plan.kind,
 		can_export: result.canExport,
 		duration_seconds: plan.durationSeconds,
@@ -114,8 +158,8 @@ export function agentPreflightRecord(result: PreflightExportResult) {
 			.map((reason) =>
 				reason.kind === 'cuts'
 					? {
-							kind: 'snap_cuts',
-							command: 'cuts.snapToKeyframes',
+							kind: 'snap_cuts' as const,
+							command: 'cuts.snapToKeyframes' as const,
 							arguments: { cuts: reason.cuts },
 							delta_seconds: reason.deltaSeconds,
 							item_ids: reason.itemIds
@@ -127,4 +171,9 @@ export function agentPreflightRecord(result: PreflightExportResult) {
 			.filter((check) => check.severity !== 'ok')
 			.map((check) => ({ id: check.id, severity: check.severity }))
 	};
+	if (readiness && prepared) {
+		record.estimated_seconds = Math.round(readiness.estimatedRemainingSeconds * 10) / 10;
+		record.prepared = prepared;
+	}
+	return record;
 }

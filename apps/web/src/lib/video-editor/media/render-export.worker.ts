@@ -123,10 +123,12 @@ async function renderSequence(
 async function serveSegments(message: WorkerVideoSegmentsStart): Promise<void> {
 	const { TimelineSegmentRenderer } = await import('./render-export');
 	const { requestId } = message;
+	const controller = new AbortController();
+	activeRequests.set(requestId, controller);
 	const renderer = new TimelineSegmentRenderer(message.project, message.settings);
 	segmentEncoders.set(requestId, (segment) => {
 		void renderer
-			.encode(segment, () => respond({ type: 'segment-frame', requestId }))
+			.encode(segment, () => respond({ type: 'segment-frame', requestId }), controller.signal)
 			.then(
 				(encoded) =>
 					respond(

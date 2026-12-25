@@ -8,6 +8,8 @@ export interface ExportPathReport {
 	fallbackReason?: string;
 	/** Seconds of video that were re-encoded: 0 when video packets were copied. */
 	reencodedSeconds: number;
+	/** Seconds of video served directly from the render-ahead piece store. */
+	cachedSeconds?: number;
 }
 
 export interface RenderExportResult extends ExportPathReport {

@@ -1673,13 +1673,29 @@ export async function handleVideoAgentRequest(
 				exportable.durationInFrames
 			);
 			const result = await preflightActiveSequence(exportable, settings);
+			const { inspectRenderAheadReadiness } =
+				await import('#lib/video-editor/export/render-ahead/cached-export.ts');
+			const readiness = await inspectRenderAheadReadiness({
+				project: exportable.project,
+				media: mediaPool.mediaList,
+				format: settings.format,
+				codec: settings.codec,
+				quality: settings.quality,
+				width: settings.width,
+				height: settings.height,
+				range: settings.range,
+				subtitleMode: settings.subtitleMode,
+				estimatedBytes: result.estimatedFileSizeBytes,
+				plan: result.plan,
+				workspaceId: context.storage === 'cloud' ? workspaceID : undefined
+			}).catch(() => undefined);
 			return {
 				project_id: editorSession.project.id,
 				sequence_id: activeID ?? 'root',
 				revision,
 				start_frame: settings.range.startFrame,
 				end_frame: settings.range.endFrame,
-				...agentPreflightRecord(result)
+				...agentPreflightRecord(result, readiness)
 			};
 		}
 		case 'export_start': {
@@ -1724,6 +1740,18 @@ export async function handleVideoAgentRequest(
 						.map((check) => check.id)
 						.join(', ')}. export_preflight lists the details and fixes`
 				);
+			const { recordLastExportSettings } =
+				await import('#lib/video-editor/export/render-ahead/last-export-settings.ts');
+			recordLastExportSettings(projectID, {
+				format: settings.format,
+				codec: settings.codec ?? (settings.format === 'webm' ? 'vp9' : 'avc'),
+				quality: settings.quality,
+				width: settings.width,
+				height: settings.height,
+				canvasWidth: exportable.project.metadata.width,
+				canvasHeight: exportable.project.metadata.height,
+				subtitleMode: settings.subtitleMode
+			});
 			return {
 				...startEditorExport(projectID, revision, async (signal, progress) => {
 					const artifact = await renderVideoExport(exportable.project, {
@@ -1734,6 +1762,7 @@ export async function handleVideoAgentRequest(
 						height: settings.height,
 						subtitleMode: settings.subtitleMode,
 						range: settings.range,
+						storageWorkspaceId: context.storage === 'cloud' ? workspaceID : undefined,
 						sequenceId: activeID ?? 'root',
 						revision,
 						signal,

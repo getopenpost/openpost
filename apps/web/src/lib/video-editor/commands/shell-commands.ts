@@ -599,7 +599,7 @@ export function createShellCommands(shell: EditorShell) {
 			label: m.video_editor_clip_replace_media,
 			scope: 'timeline',
 			description:
-				'Play other media of the same kind (mediaId) in clip itemId from its start. Position, look, effects, animation, transitions and hidden areas stay; click zooms and speed curves go. The clip keeps its length unless the media is shorter. Returns updated ids.',
+				'Play other media of the same kind (mediaId) in clip itemId from its start. Position, look, effects, animation, transitions and hidden areas stay; click zooms, Steady and speed curves go. The clip keeps its length unless the media is shorter. Returns updated ids.',
 			keywords: ['swap', 'change file', 'new recording', 'template', 'reuse', 'next video'],
 			args: itemArgs.extend({
 				mediaId: z.string().min(1).optional().describe('Project media id to play; required')

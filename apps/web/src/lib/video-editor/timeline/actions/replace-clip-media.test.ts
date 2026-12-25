@@ -76,3 +76,31 @@ it('refuses another kind of file', () => {
 	expect(replaceClipMedia('screen', { ...recording, tags: ['audio'] })).toBeNull();
 	expect(timelineStore.itemById.get('screen')?.mediaId).toBe('old');
 });
+
+it('hides the same part of the clip and drops the movement measured in the old file', () => {
+	const box = { x: 0.1, y: 0.1, width: 0.2, height: 0.1 };
+	timelineStore.setAll({
+		fps: 30,
+		tracks: createDefaultTracks(),
+		items: [
+			{
+				...clip,
+				stabilization: { enabled: true, strength: 1, lock: false },
+				hideAreas: [
+					// The clip shows seconds 3 to 23 of the old file.
+					{ id: 'all', mode: 'blur', box, start: 3, end: 23 },
+					{ id: 'part', mode: 'blur', box, start: 8, end: 13 },
+					{ id: 'open', mode: 'blur', box, follow: true, path: [{ ...box, time: 5 }] }
+				]
+			}
+		]
+	});
+	replaceClipMedia('screen', recording);
+	const next = timelineStore.itemById.get('screen');
+	expect(next?.stabilization).toBeUndefined();
+	expect(next?.hideAreas).toEqual([
+		{ id: 'all', mode: 'blur', box },
+		{ id: 'part', mode: 'blur', box, start: 5, end: 10 },
+		{ id: 'open', mode: 'blur', box }
+	]);
+});

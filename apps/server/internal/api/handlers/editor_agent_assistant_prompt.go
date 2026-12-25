@@ -163,17 +163,11 @@ func editorAssistantMessages(input *editorAssistantInput, personal string, parts
 		}
 	}
 	for index, message := range input.Body.Messages {
-		pictures := make([]ai.MultimodalPart, 0, len(message.Images))
-		for number, data := range message.Images {
-			if skip > 0 {
-				skip--
-				continue
-			}
-			mimeType := http.DetectContentType(data)
-			if len(data) > editorAssistantMaxImageBytes || !slices.Contains([]string{"image/jpeg", "image/png", "image/webp"}, mimeType) {
-				return nil, fmt.Errorf("message %d has a picture that cannot be read", index+1)
-			}
-			pictures = append(pictures, ai.MultimodalPart{SourceID: fmt.Sprintf("message-%d-%d", index+1, number+1), Image: &ai.Image{Data: data, MIMEType: mimeType, Detail: ai.ImageDetailLow}})
+		old := min(skip, len(message.Images))
+		skip -= old
+		pictures, err := editorAssistantPictures(index+1, message.Images[old:])
+		if err != nil {
+			return nil, err
 		}
 		switch message.Role {
 		case "tool":
@@ -201,6 +195,18 @@ func editorAssistantMessages(input *editorAssistantInput, personal string, parts
 	}
 	flush()
 	return messages, nil
+}
+
+func editorAssistantPictures(message int, images [][]byte) ([]ai.MultimodalPart, error) {
+	pictures := make([]ai.MultimodalPart, 0, len(images))
+	for number, data := range images {
+		mimeType := http.DetectContentType(data)
+		if len(data) > editorAssistantMaxImageBytes || !slices.Contains([]string{"image/jpeg", "image/png", "image/webp"}, mimeType) {
+			return nil, fmt.Errorf("message %d has a picture that cannot be read", message)
+		}
+		pictures = append(pictures, ai.MultimodalPart{SourceID: fmt.Sprintf("message-%d-%d", message, number+1), Image: &ai.Image{Data: data, MIMEType: mimeType, Detail: ai.ImageDetailLow}})
+	}
+	return pictures, nil
 }
 
 func editorAssistantRequest(facts, personal, request string, parts editorAssistantParts) string {
@@ -315,7 +321,7 @@ func (h *EditorAgentAssistantHandler) runServerCall(ctx context.Context, input *
 	}
 	mcp := &MCPHandler{db: h.db}
 	if call.Operation == editorAssistantSearchTool {
-		return h.searchEditorAssistant(ctx, mcp, input, userID, stringValue(arguments["query"]))
+		return h.searchEditorAssistant(ctx, input, userID, stringValue(arguments["query"]))
 	}
 	if input.Body.SessionID == "" && !editorPersonalizationOperation(call.Operation) {
 		return "", fmt.Errorf("the editor is still connecting; try once more")
@@ -332,7 +338,7 @@ func (h *EditorAgentAssistantHandler) runServerCall(ctx context.Context, input *
 
 // searchEditorAssistant ranks the open editor's own commands and the
 // assistant's operations with the MCP search.
-func (h *EditorAgentAssistantHandler) searchEditorAssistant(ctx context.Context, mcp *MCPHandler, input *editorAssistantInput, userID, query string) (string, error) {
+func (h *EditorAgentAssistantHandler) searchEditorAssistant(ctx context.Context, input *editorAssistantInput, userID, query string) (string, error) {
 	query = strings.ToLower(strings.TrimSpace(query))
 	kind := input.Body.EditorKind
 	corpus := []mcpSearchableDoc{}

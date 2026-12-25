@@ -657,7 +657,7 @@ export function markHardwareEncoderFailed(
 	fps: number,
 	swConfig: VideoEncoderConfig | null = null,
 	bitrate?: number,
-	reason: 'runtime-fallback' | 'slower-than-software' = 'runtime-fallback'
+	reason: 'runtime-fallback' | 'slower-than-software' | 'probe-failed' = 'runtime-fallback'
 ): void {
 	const fallback = softwareOnlyCapabilities(swConfig, reason, 0);
 	const key = probeCacheKey({ codec, width, height, fps, bitrate });

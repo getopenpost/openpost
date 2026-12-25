@@ -163,6 +163,57 @@ async function yieldExport(signal?: AbortSignal): Promise<void> {
 	}
 }
 
+interface PreviewAdapterSlot {
+	canvas: HTMLCanvasElement;
+	adapter: OpenPostFabricAdapter;
+	renderScale: number;
+	idleTimer?: ReturnType<typeof setTimeout>;
+}
+
+const MAX_PREVIEW_POOL_SIZE = 2;
+const PREVIEW_POOL_IDLE_MS = 8_000;
+const previewAdapterPool: PreviewAdapterSlot[] = [];
+
+function disposePreviewSlot(slot: PreviewAdapterSlot): void {
+	if (slot.idleTimer) clearTimeout(slot.idleTimer);
+	slot.idleTimer = undefined;
+	slot.adapter.dispose();
+	slot.canvas.width = slot.canvas.height = 0;
+}
+
+function acquirePreviewSlot(renderScale: number): PreviewAdapterSlot | null {
+	const index = previewAdapterPool.findIndex(
+		(slot) => Math.abs(slot.renderScale - renderScale) < 1e-4
+	);
+	if (index === -1) return null;
+	const [slot] = previewAdapterPool.splice(index, 1);
+	if (slot.idleTimer) {
+		clearTimeout(slot.idleTimer);
+		slot.idleTimer = undefined;
+	}
+	return slot;
+}
+
+function releasePreviewSlot(slot: PreviewAdapterSlot): void {
+	if (previewAdapterPool.length >= MAX_PREVIEW_POOL_SIZE) {
+		const evicted = previewAdapterPool.shift();
+		if (evicted) disposePreviewSlot(evicted);
+	}
+	slot.idleTimer = setTimeout(() => {
+		const index = previewAdapterPool.indexOf(slot);
+		if (index !== -1) previewAdapterPool.splice(index, 1);
+		disposePreviewSlot(slot);
+	}, PREVIEW_POOL_IDLE_MS);
+	previewAdapterPool.push(slot);
+}
+
+export function disposeImageEditorPreviewPool(): void {
+	while (previewAdapterPool.length > 0) {
+		const slot = previewAdapterPool.pop();
+		if (slot) disposePreviewSlot(slot);
+	}
+}
+
 export async function renderImageEditorPreview(
 	imageEditorDocument: ImageEditorDocument,
 	page: ImageEditorPage,
@@ -171,28 +222,47 @@ export async function renderImageEditorPreview(
 	signal?.throwIfAborted();
 	await waitForDocumentFonts(signal);
 	signal?.throwIfAborted();
-	const canvas = globalThis.document.createElement('canvas');
 	const pageSize = imageEditorPageDimensions(imageEditorDocument, page);
 	const renderScale = Math.min(1, 512 / Math.max(pageSize.width, pageSize.height));
-	const adapter = new OpenPostFabricAdapter({
-		signal,
-		canvas,
-		document: imageEditorDocument,
-		page,
-		readOnly: true,
-		staticCanvas: true,
-		renderScale
-	});
+	let slot = acquirePreviewSlot(renderScale);
+	const reused = Boolean(slot);
+	if (!slot) {
+		const canvas = globalThis.document.createElement('canvas');
+		const adapter = new OpenPostFabricAdapter({
+			canvas,
+			document: imageEditorDocument,
+			page,
+			readOnly: true,
+			staticCanvas: true,
+			renderScale
+		});
+		slot = { canvas, adapter, renderScale };
+	}
 	const finishProfile = startProfileSpan('Image Editor', 'Render preview');
+	let healthy = false;
 	try {
 		signal?.throwIfAborted();
-		await adapter.mount();
+		if (reused) {
+			await abortable(
+				slot.adapter.sync(imageEditorDocument, page),
+				signal ?? new AbortController().signal,
+				() => new DOMException('Rendering cancelled.', 'AbortError')
+			);
+		} else {
+			await abortable(
+				slot.adapter.mount(),
+				signal ?? new AbortController().signal,
+				() => new DOMException('Rendering cancelled.', 'AbortError')
+			);
+		}
 		signal?.throwIfAborted();
-		const blob = await encodeImageCanvas(canvas, 'image/webp', 0.82);
+		const blob = await encodeImageCanvas(slot.canvas, 'image/webp', 0.82);
 		signal?.throwIfAborted();
+		healthy = true;
 		return blob;
 	} finally {
-		adapter.dispose();
+		if (healthy) releasePreviewSlot(slot);
+		else disposePreviewSlot(slot);
 		finishProfile?.();
 	}
 }

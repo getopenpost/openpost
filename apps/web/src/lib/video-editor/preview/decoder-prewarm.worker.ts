@@ -1,6 +1,7 @@
 /** Decode exact upcoming preview frames away from the UI thread. */
 import { ALL_FORMATS, BlobSource, CanvasSink, Input, VideoSampleSink } from 'mediabunny';
-import { isHdrColorSpace, toneMapHdrVideoFrameToCanvas } from '../media/hdr-tone-map';
+import { isHdrColorSpace } from '../media/hdr-color-info';
+import { toneMapHdrVideoFrameToCanvas } from '../media/hdr-tone-map';
 
 export interface DecoderPrewarmDecodeRequest {
 	type: 'decode';

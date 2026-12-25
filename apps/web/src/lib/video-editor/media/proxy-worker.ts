@@ -27,7 +27,8 @@ import {
 	type ProxyWorkerResponse
 } from './proxy-protocol';
 import { ensureProResDecoderForCodec } from './prores-decoder';
-import { isHdrColorSpace, toneMapHdrVideoFrameToSdr } from './hdr-tone-map';
+import { isHdrColorSpace } from './hdr-color-info';
+import { toneMapHdrVideoFrameToSdr } from './hdr-tone-map';
 
 export type { ProxyRequest, ProxyWorkerResponse };
 

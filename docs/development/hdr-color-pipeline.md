@@ -4,7 +4,7 @@ Phone footage recorded on modern iPhones (Dolby Vision Profile 8 over HLG) and A
 
 ## Shared HDR-to-SDR tone-mapping curve and WASM SIMD kernel
 
-`apps/web/src/lib/video-editor/media/hdr-tone-map.ts` and `apps/web/src/lib/video-editor/media/planar-kernel/assembly/hdr.as` share one deterministic curve across thumbnails (`probe.worker.ts`), filmstrips (`filmstrip-extraction.worker.ts`), scrub prewarm (`decoder-prewarm.worker.ts`), proxies (`proxy-worker.ts`), paused preview (`hdr-preview-decoder.ts` + `preview-layer.svelte`), stills and rendered exports (`render-video-decoder.ts`).
+`apps/web/src/lib/video-editor/media/hdr-tone-map.ts` (with colour tags read by `hdr-color-info.ts`) and `apps/web/src/lib/video-editor/media/planar-kernel/assembly/hdr.as` share one deterministic curve across thumbnails (`probe.worker.ts`), filmstrips (`filmstrip-extraction.worker.ts`), scrub prewarm (`decoder-prewarm.worker.ts`), proxies (`proxy-worker.ts`), paused preview (`hdr-preview-decoder.ts` + `preview-layer.svelte`), stills and rendered exports (`render-video-decoder.ts`).
 
 1. **Shrink first**: Oversized 10/12-bit planes halve in-place via `halvePlane16` (WebAssembly SIMD 2x2 averaging) down to the power-of-two size needed by the output (for example 4K to 1080p for export, or 4K to 480x270 for thumbnails and filmstrips) before colour conversion.
 2. **Precomputed 65x65x65 3D YUV->YUV table**: Baked once per source colour kind (`bakeHdrLattice`) from the exact reference curve:

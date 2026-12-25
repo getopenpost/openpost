@@ -1461,6 +1461,18 @@
       "source_refs": ["apps/web/src/lib/video/stream-target.ts"]
     },
     {
+      "id": "opfs-video-render-ahead",
+      "technology": "OPFS",
+      "owner": "OpenPost Video Editor export pipeline",
+      "identifier_kind": "exact",
+      "identifier": "openpost-render-ahead-v1",
+      "purpose": "Holds parts of the next video export, prepared while the editor is idle, so exporting finishes sooner.",
+      "scope": "Application origin and browser profile; parts are grouped by Workspace and project.",
+      "duration": "Parts are replaced as the project changes and the oldest are removed above 4 GB or a tenth of the available storage. Parts of Cloud projects are removed at sign-out; browser eviction or site-data clearing removes them all.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/export/render-ahead/piece-store.ts"]
+    },
+    {
       "id": "opfs-video-editor-cache",
       "technology": "OPFS",
       "owner": "OpenPost Video Editor",

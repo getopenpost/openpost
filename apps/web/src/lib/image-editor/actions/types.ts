@@ -84,6 +84,8 @@ export interface ImageAction<Schema extends z.ZodType = z.ZodType> {
 	id: string;
 	/** Read by an agent that has seen nothing else. */
 	description: string;
+	/** Extra search words people use that do not appear in the id or description. */
+	keywords?: readonly string[];
 	args: Schema;
 	/** Loads resources that the argument walker cannot recognise by key. */
 	load?: (

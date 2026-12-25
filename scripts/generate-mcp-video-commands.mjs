@@ -9,7 +9,14 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const webRoot = path.join(root, "apps/web");
 const editorPagePath = path.join(webRoot, "src/routes/video-editor/[id]/+page.svelte");
-const targetPath = path.join(root, "apps/server/internal/api/handlers/mcp_video_commands.json");
+const videoTargetPath = path.join(
+  root,
+  "apps/server/internal/api/handlers/mcp_video_commands.json",
+);
+const imageTargetPath = path.join(
+  root,
+  "apps/server/internal/api/handlers/mcp_image_commands.json",
+);
 
 const webRequire = createRequire(path.join(webRoot, "package.json"));
 const { createServer } = await import(webRequire.resolve("vite"));
@@ -83,10 +90,13 @@ export default {};`;
   ],
 });
 
-let contents;
-let count;
+let videoContents;
+let videoCount;
+let imageContents;
+let imageCount;
 try {
   const {
+    buildMcpImageCommandCatalog,
     buildMcpVideoCommandCatalog,
     loadRegisteredEditorCommands,
     serializeMcpVideoCommandCatalog,
@@ -107,30 +117,49 @@ try {
   };
 
   const registered = await loadRegisteredEditorCommands(pageSource, loadModule);
-  const catalog = buildMcpVideoCommandCatalog(registered);
-  count = catalog.length;
-  contents = serializeMcpVideoCommandCatalog(catalog);
+  const videoCatalog = buildMcpVideoCommandCatalog(registered);
+  videoCount = videoCatalog.length;
+  videoContents = serializeMcpVideoCommandCatalog(videoCatalog);
+
+  const { imageActions } = await server.ssrLoadModule("/src/lib/image-editor/actions/registry.ts");
+  const imageCatalog = buildMcpImageCommandCatalog(imageActions);
+  imageCount = imageCatalog.length;
+  imageContents = serializeMcpVideoCommandCatalog(imageCatalog);
 } finally {
   await server.close();
 }
 
+const targets = [
+  { label: "Video Editor", file: videoTargetPath, count: videoCount, contents: videoContents },
+  { label: "Image Editor", file: imageTargetPath, count: imageCount, contents: imageContents },
+];
+
 if (!process.argv.includes("--check")) {
-  await writeFile(targetPath, contents, "utf8");
-  console.log(
-    `Wrote ${count} Video Editor commands (${contents.length} bytes) to ${path.relative(root, targetPath)}.`,
-  );
-} else {
-  let existing = "";
-  try {
-    existing = await readFile(targetPath, "utf8");
-  } catch {
-    // Missing file fails the check below.
-  }
-  if (existing !== contents) {
-    console.error(
-      "mcp_video_commands.json is stale. Run bun run --cwd apps/web generate:mcp-video-commands.",
+  for (const target of targets) {
+    await writeFile(target.file, target.contents, "utf8");
+    console.log(
+      `Wrote ${target.count} ${target.label} commands (${target.contents.length} bytes) to ${path.relative(root, target.file)}.`,
     );
-    process.exit(1);
   }
-  console.log(`mcp_video_commands.json is current (${count} Video Editor commands).`);
+} else {
+  let stale = false;
+  for (const target of targets) {
+    let existing = "";
+    try {
+      existing = await readFile(target.file, "utf8");
+    } catch {
+      // Missing file fails the check below.
+    }
+    if (existing !== target.contents) {
+      console.error(
+        `${path.basename(target.file)} is stale. Run bun run --cwd apps/web generate:mcp-video-commands.`,
+      );
+      stale = true;
+    } else {
+      console.log(
+        `${path.basename(target.file)} is current (${target.count} ${target.label} commands).`,
+      );
+    }
+  }
+  if (stale) process.exit(1);
 }

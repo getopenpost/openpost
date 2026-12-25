@@ -50,6 +50,9 @@
 	import TelemetryConsent from '@openpost/ui/components/telemetry-consent';
 	import { onlineManager, QueryClientProvider } from '@tanstack/svelte-query';
 	import { queryClient } from '#lib/query/client.ts';
+	import { appBootstrapQueryOptions, type AppBootstrap } from '@openpost/query-catalog';
+	import { appBootstrapQueryAPI } from '#lib/query/bootstrap.ts';
+	import { rememberStartAnswers, restoreStartAnswers } from '#lib/start-answers.ts';
 	import ThemeAppShell from '#lib/components/themes/theme-app-shell.svelte';
 	import { createPublicationQueryInvalidationBridge } from '#lib/query/publication-invalidation.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
@@ -236,11 +239,15 @@
 			)
 	);
 	const finePointer = new MediaQuery('(pointer: fine)', true);
+	// Pages of the workspace open with the answers this browser kept, and the server confirms them.
+	let unconfirmedWorkspaceID = $state('');
+	// A remembered session is confirmed first, because without one the sign-in page opens instead.
+	const sessionExpired = $derived(authState.sessionExpired && !unconfirmedWorkspaceID);
 	let SessionExpiredDialog = $state<
 		typeof import('#lib/components/session-expired-dialog.svelte').default | null
 	>(null);
 	$effect(() => {
-		if (!authState.sessionExpired || SessionExpiredDialog) return;
+		if (!sessionExpired || SessionExpiredDialog) return;
 		void import('#lib/components/session-expired-dialog.svelte').then((module) => {
 			SessionExpiredDialog = module.default;
 		});
@@ -560,6 +567,55 @@
 		});
 	}
 
+	async function openSession() {
+		const workspaceID = workspaceCtx.preferredWorkspaceID();
+		const opensWorkspacePage = !isStandaloneRoute && (currentPath === '/' || !isPublicRoute);
+		if (workspaceID && opensWorkspacePage && restoreStartAnswers(workspaceID))
+			unconfirmedWorkspaceID = workspaceID;
+		await startSession();
+		await confirmSession();
+	}
+	async function confirmSession() {
+		const workspaceID = unconfirmedWorkspaceID;
+		const actorID = authState.user?.id;
+		if (!workspaceID || !actorID) return;
+		const projection = auth.captureUserProjection(actorID);
+		const options = appBootstrapQueryOptions(appBootstrapQueryAPI, workspaceID);
+		const remembered = queryClient.getQueryData(options.queryKey);
+		let bootstrap: AppBootstrap;
+		try {
+			bootstrap = await queryClient.fetchQuery({ ...options, staleTime: 0 });
+		} catch {
+			return;
+		}
+		if (unconfirmedWorkspaceID !== workspaceID) return;
+		unconfirmedWorkspaceID = '';
+		// The cache keeps the object it had when the new answer says the same.
+		if (queryClient.getQueryData(options.queryKey) === remembered) return;
+		if (authState.user?.id !== actorID) return;
+		if (!bootstrap.authenticated) {
+			// Words already written stay on the page, which asks to sign in again above them.
+			if (unsavedChanges.hasChanges) auth.expireSession();
+			else auth.dropRememberedSession();
+		} else if (bootstrap.user?.id !== actorID) {
+			await startSession();
+		} else {
+			await workspaceCtx.followBootstrap();
+			auth.projectBootstrap(bootstrap, projection);
+		}
+	}
+	$effect(() => {
+		if (!unconfirmedWorkspaceID || serverConnection.status !== 'online') return;
+		const timer = setInterval(() => void confirmSession(), 10_000);
+		return () => clearInterval(timer);
+	});
+	function keepStartAnswers() {
+		const workspaceID = workspaceCtx.currentWorkspace?.id;
+		// Another tab that signed out removed the stored workspace, and these answers go with it.
+		if (!workspaceID || workspaceCtx.preferredWorkspaceID() !== workspaceID) return;
+		if (authState.isAuthenticated && !authState.sessionExpired) rememberStartAnswers(workspaceID);
+	}
+
 	// The first read gave up before the outage was confirmed, or OpenPost answered with an error.
 	$effect(() => {
 		if (!startFailed || serverConnection.status !== 'online') return;
@@ -585,7 +641,16 @@
 		feedbackDiagnostics.initialize();
 		soundPreferences.initialize();
 		void initializeAppTelemetry();
-		void startSession();
+		void openSession();
+		const onVisibilityChange = () => {
+			if (document.visibilityState === 'hidden') keepStartAnswers();
+		};
+		window.addEventListener('pagehide', keepStartAnswers);
+		document.addEventListener('visibilitychange', onVisibilityChange);
+		return () => {
+			window.removeEventListener('pagehide', keepStartAnswers);
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+		};
 	});
 
 	$effect(() => {
@@ -919,7 +984,7 @@
 				{/if}
 			{/if}
 		{/key}
-		{#if authState.sessionExpired && SessionExpiredDialog}<SessionExpiredDialog />{/if}
+		{#if sessionExpired && SessionExpiredDialog}<SessionExpiredDialog />{/if}
 		{#if UnsavedChangesDialog}<UnsavedChangesDialog changes={unsavedChanges} />{/if}
 		{#if commandPaletteAvailable && CommandPaletteHost}
 			<CommandPaletteHost

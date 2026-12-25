@@ -84,6 +84,7 @@
 		loadWorkspaceAccounts,
 		loadWorkspaceSocialSets
 	} from '#lib/api/performance-cache.ts';
+	import { composerStartCorrected } from '#lib/composer/start-data.ts';
 	import {
 		nextPostingSlotQueryOptions,
 		publicationDetailQueryOptions,
@@ -655,6 +656,7 @@
 	const compositionClaimPendingWorkspaceIDs = new SvelteSet<string>();
 	let accounts = $state.raw<SocialAccount[]>([]);
 	let selectedAccountIds = $state<string[]>([]);
+	let destinationControl = $state<ReturnType<typeof SocialSetControl>>();
 	let selectedSocialSetId = $state('');
 	let capabilities = $state.raw<Capability[]>([]);
 	let requestedOutputProfiles = $state<Record<string, string>>({});
@@ -2915,6 +2917,7 @@
 					? initializeFromPublication(initialPublication, false)
 					: initializeNewComposer(false)
 			]);
+			if (!initialPublication) void followStart();
 			await capabilityResolver.resolveCapabilities();
 		} catch (e) {
 			if (composerDestroyed || requestSequence !== workspaceRequestSequence) return;
@@ -2925,6 +2928,38 @@
 				loadingWorkspaces = false;
 			}
 		}
+	}
+
+	// A new post opens with the accounts and sets this browser knew. When the server has others, they
+	// take their place, and destinations someone already chose stay chosen.
+	async function followStart() {
+		const workspaceId = selectedWorkspaceId;
+		const opened = hasContent || initialAccountIds.length > 0 ? '' : destinationChoices();
+		const corrected = await composerStartCorrected();
+		if (!corrected || composerDestroyed || selectedWorkspaceId !== workspaceId) return;
+		capabilities = (await loadCapabilityCatalog()).capabilities ?? [];
+		if (!publicationId && destinationChoices() === opened) {
+			selectedSocialSetId = '';
+			settingsByAccount = {};
+			segmentSettingsByPost = {};
+			await loadAccounts(workspaceId, 'default');
+		} else {
+			await loadAccounts(workspaceId);
+		}
+		destinationControl?.showNewSets();
+		await capabilityResolver.resolveCapabilities();
+	}
+
+	function destinationChoices(): string {
+		return JSON.stringify([
+			selectedSocialSetId,
+			selectedAccountIds,
+			requestedOutputProfiles,
+			formatLockedByAccount,
+			settingsByAccount,
+			segmentSettingsByPost,
+			[...variants.keys()]
+		]);
 	}
 
 	async function requestComposerWorkspaceSwitch(request: WorkspaceSwitchRequest): Promise<boolean> {
@@ -3236,9 +3271,10 @@
 
 	async function loadAccounts(
 		workspaceId: string,
-		preferredAccountIds: string[] | undefined = undefined,
+		preferred: string[] | 'default' | undefined = undefined,
 		force = false
 	) {
+		const preferredAccountIds = preferred === 'default' ? undefined : preferred;
 		const requestSequence = ++accountRequestSequence;
 		if (!workspaceId) {
 			accountsWorkspaceId = '';
@@ -3252,7 +3288,7 @@
 		const workspaceChanged = accountsWorkspaceId !== workspaceId;
 		const selectionToPreserve = preferredAccountIds
 			? [...preferredAccountIds]
-			: workspaceChanged
+			: workspaceChanged || preferred === 'default'
 				? undefined
 				: [...selectedAccountIds];
 		accountRetryIds = selectionToPreserve;
@@ -5869,6 +5905,7 @@
 		</Button>
 	{:else if selectedWorkspaceId && accounts.length > 0}
 		<SocialSetControl
+			bind:this={destinationControl}
 			workspaceId={selectedWorkspaceId}
 			{accounts}
 			{capabilities}

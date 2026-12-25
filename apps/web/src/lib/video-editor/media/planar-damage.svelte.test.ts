@@ -310,4 +310,55 @@ describe('incremental damage-tracked planar compositing', () => {
 		expect(zeroChangeFrames).toBeGreaterThan(200);
 		expect(maxAbsDiff).toBeLessThanOrEqual(2);
 	});
+
+	it('paints solidColor rectangle shapes identically to full compose on full and partial redraws', async () => {
+		const dummyCanvas = new OffscreenCanvas(WIDTH, HEIGHT);
+		const backdrop: PictureLayer = {
+			source: {
+				source: dummyCanvas,
+				width: WIDTH,
+				height: HEIGHT,
+				opaque: true,
+				solidColor: '#26324a'
+			},
+			item: item({
+				id: 'solid-bg',
+				type: 'shape',
+				shapeType: 'rectangle',
+				fillType: 'solid',
+				fillColor: '#26324a',
+				fillEnabled: true,
+				strokeEnabled: false,
+				transform: { x: 0, y: 0, width: WIDTH, height: HEIGHT }
+			}),
+			alpha: 1
+		};
+		const capCanvas = makeCoverCanvas('Hello world', '#101010');
+		const capLayer: PictureLayer = {
+			source: { source: capCanvas, width: 320, height: 64, revision: 1 },
+			item: item({
+				id: 'cap-solid',
+				type: 'text',
+				transform: { x: 0, y: 130, width: 320, height: 64 }
+			}),
+			alpha: 1
+		};
+
+		incComposer.resetIncremental();
+		const steps0: PictureStep[] = [backdrop];
+		const inc0 = await incComposer.composeIncremental(steps0, 0, '#000000');
+		expect(inc0).not.toBeNull();
+		expectBytesEqual(inc0!.planes, await fullComposeBytes(steps0, 0));
+
+		const steps1: PictureStep[] = [backdrop, capLayer];
+		const inc1 = await incComposer.composeIncremental(steps1, 1, '#000000');
+		expect(inc1).not.toBeNull();
+		expect(inc1!.fullRedraw).toBe(false);
+		expectBytesEqual(inc1!.planes, await fullComposeBytes(steps1, 1));
+
+		const inc2 = await incComposer.composeIncremental(steps0, 2, '#000000');
+		expect(inc2).not.toBeNull();
+		expect(inc2!.fullRedraw).toBe(false);
+		expectBytesEqual(inc2!.planes, await fullComposeBytes(steps0, 2));
+	});
 });

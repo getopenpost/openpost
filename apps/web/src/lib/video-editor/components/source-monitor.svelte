@@ -13,7 +13,7 @@
 	import { resolveMediaBlob } from '#lib/video-editor/media/import.svelte.ts';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import { getAutomaticProxy } from '#lib/video-editor/media/proxy-client.ts';
-	import { LottieRenderer } from '#lib/video-editor/lottie/frame-provider.ts';
+	import type { LottieRenderer } from '#lib/video-editor/lottie/frame-provider.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
 		effectiveMediaTracks,
@@ -218,12 +218,28 @@
 
 	$effect(() => {
 		if (kind !== 'lottie' || !lottieCanvas || !sourceUrl) return;
-		const renderer = new LottieRenderer(lottieCanvas, { src: sourceUrl, autoResize: true });
-		lottieRenderer = renderer;
-		void renderer.ready.then(() => renderer.renderFrame(currentFrame));
+		const canvas = lottieCanvas;
+		const src = sourceUrl;
+		let cancelled = false;
+		let renderer: LottieRenderer | null = null;
+		void import('#lib/video-editor/lottie/frame-provider.ts')
+			.then(({ LottieRenderer: LottieRendererClass }) => {
+				if (cancelled) return;
+				renderer = new LottieRendererClass(canvas, { src, autoResize: true });
+				lottieRenderer = renderer;
+				return renderer.ready.then(() => {
+					if (!cancelled) renderer?.renderFrame(currentFrame);
+				});
+			})
+			.catch((error) => {
+				if (!cancelled) loadError = toUserMessage(error, m.video_editor_proxy_failed());
+			});
 		return () => {
-			if (lottieRenderer === renderer) lottieRenderer = null;
-			renderer.destroy();
+			cancelled = true;
+			if (renderer) {
+				if (lottieRenderer === renderer) lottieRenderer = null;
+				renderer.destroy();
+			}
 		};
 	});
 

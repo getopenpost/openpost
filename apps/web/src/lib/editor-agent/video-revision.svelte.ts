@@ -3,9 +3,10 @@
  * change (project fields, media, sequences, the active timeline), never the
  * playhead, selection or view. Agents pass it back as `expected_revision`.
  *
- * Timeline items, tracks, markers, transitions and media entries are cached by
- * object identity and pool revision so repeated checks per request avoid
- * re-serializing large keyframe arrays and item lists.
+ * Timeline items, tracks, markers, transitions and media are raw collections that
+ * every mutation replaces wholesale, so their digests are cached by identity. A
+ * request that checks the revision several times serializes the large parts once
+ * per change instead of once per check.
  */
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { editorSession } from '#lib/video-editor/editor.svelte.ts';
@@ -18,8 +19,6 @@ import { editorCanonicalJSON } from './browser-relay';
 
 const partDigests = new WeakMap<object, Promise<string>>();
 const mediaEntryDigests = new WeakMap<MediaMetadata, Promise<string>>();
-let cachedMediaRevision = -1;
-let cachedMediaListDigest: Promise<string> | null = null;
 
 async function sha256(text: string): Promise<string> {
 	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -46,27 +45,15 @@ function mediaEntryDigest(media: MediaMetadata): Promise<string> {
 }
 
 function mediaListDigest(): Promise<string> {
-	const currentRevision = mediaPool.revision;
-	if (cachedMediaListDigest && cachedMediaRevision === currentRevision) {
-		return cachedMediaListDigest;
+	const list = mediaPool.mediaList;
+	let digest = partDigests.get(list);
+	if (!digest) {
+		digest = Promise.all(list.map(mediaEntryDigest)).then((digests) =>
+			sha256(JSON.stringify(digests))
+		);
+		partDigests.set(list, digest);
 	}
-	const entryPromises: Promise<string>[] = [];
-	for (const id of mediaPool.order) {
-		const raw = mediaPool.rawMedia(id);
-		if (raw) {
-			entryPromises.push(mediaEntryDigest(raw));
-		} else {
-			const fallback = mediaPool.get(id);
-			if (fallback) {
-				const { fileHandle: _handle, ...authored } = $state.snapshot(fallback);
-				entryPromises.push(sha256(editorCanonicalJSON(authored)));
-			}
-		}
-	}
-	const promise = Promise.all(entryPromises).then((digests) => sha256(JSON.stringify(digests)));
-	cachedMediaRevision = currentRevision;
-	cachedMediaListDigest = promise;
-	return promise;
+	return digest;
 }
 
 /**

@@ -759,7 +759,8 @@ func (w *BackgroundWorker) processNextJobIfAvailable(ctx context.Context) bool {
 		SET status = ?, locked_at = CURRENT_TIMESTAMP, locked_by = ?, lease_generation = lease_generation + 1
 		FROM next_job
 		WHERE jobs.id = next_job.id AND jobs.status = ?
-		RETURNING jobs.*
+		RETURNING jobs.id, jobs.type, jobs.scope_id, jobs.dedupe_key, jobs.payload, jobs.status, jobs.run_at,
+			jobs.attempts, jobs.max_attempts, jobs.last_error, jobs.locked_at, jobs.locked_by, jobs.lease_generation, jobs.created_at
 	`, jobStatusPending, len(w.jobTypes) == 0, bun.List(w.jobTypes), len(w.excludedJobTypes) == 0, bun.List(w.excludedJobTypes), jobStatusProcessing, w.workerID, jobStatusPending).Scan(ctx, job)
 
 	if err != nil {

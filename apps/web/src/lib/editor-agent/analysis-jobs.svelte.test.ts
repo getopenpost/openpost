@@ -112,12 +112,12 @@ describe('agent analysis persistence and long-poll waiting', () => {
 	});
 
 	it('resolves waitForEditorExportStatus as soon as the export settles', async () => {
-		let finish!: (result: Record<string, unknown>) => void;
+		let finish!: (result: { file_name: string }) => void;
 		const started = startEditorExport(
 			'proj-1',
 			'rev-1',
 			() =>
-				new Promise<Record<string, unknown>>((resolve) => {
+				new Promise<{ file_name: string }>((resolve) => {
 					finish = resolve;
 				})
 		);

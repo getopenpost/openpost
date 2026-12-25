@@ -77,6 +77,7 @@ async function loadPersistedAnalysis<Analysis>(
 		const fileName = await persistedKeyFileName(key);
 		const blob = await readOpfsBlob(OPFS_ANALYSIS_KIND, toolName, fileName);
 		if (!blob) return null;
+		// SAFETY: This OPFS file is written only by savePersistedAnalysis below; version and key are verified immediately.
 		const parsed = JSON.parse(await blob.text()) as {
 			version?: number;
 			key?: string;

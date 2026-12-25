@@ -15,8 +15,8 @@ function fakeDirectoryHandle(
 	name: string,
 	entries: Array<[string, FileSystemHandle]>
 ): FileSystemDirectoryHandle {
-	const handle: Partial<FileSystemDirectoryHandle> = {
-		kind: 'directory',
+	const handle = {
+		kind: 'directory' as const,
 		name,
 		entries: async function* () {
 			for (const entry of entries) yield entry;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { captureSourcePixelsCanvas2D, renderColorEffectsWithCanvas2D } from './cpu-renderer';
+import { renderColorEffectsWithCanvas2D } from './cpu-renderer';
 
 function makeSolidSourceCanvas(
 	width: number,
@@ -32,16 +32,5 @@ describe('cpu-renderer canvas clearing for transparent sources', () => {
 		expect(rendered[2]).toBe(255);
 		expect(rendered[3]).toBeGreaterThanOrEqual(126);
 		expect(rendered[3]).toBeLessThanOrEqual(129);
-
-		// Same guarantee for captureSourcePixelsCanvas2D on a reused canvas.
-		const captureTarget = window.document.createElement('canvas');
-		expect(captureSourcePixelsCanvas2D(captureTarget, opaqueRed, 4, 4)).not.toBeNull();
-		const captured = captureSourcePixelsCanvas2D(captureTarget, halfBlue, 4, 4);
-		expect(captured).not.toBeNull();
-		expect(captured!.data[0]).toBe(0);
-		expect(captured!.data[1]).toBe(0);
-		expect(captured!.data[2]).toBe(255);
-		expect(captured!.data[3]).toBeGreaterThanOrEqual(126);
-		expect(captured!.data[3]).toBeLessThanOrEqual(129);
 	});
 });

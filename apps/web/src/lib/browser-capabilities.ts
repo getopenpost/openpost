@@ -25,6 +25,11 @@ declare global {
 		EyeDropper?: OpenPostEyeDropperConstructor;
 	}
 
+	/** The HEVC registration's encoder settings, missing from TypeScript's DOM types. */
+	interface VideoEncoderConfig {
+		hevc?: { format?: 'annexb' | 'hevc' };
+	}
+
 	interface FileSystemDirectoryHandle {
 		entries(): AsyncIterableIterator<[string, FileSystemHandle]>;
 	}

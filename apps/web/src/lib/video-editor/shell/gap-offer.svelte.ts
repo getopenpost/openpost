@@ -23,6 +23,16 @@ const OFFER_MS = 8000;
 const PICTURES = new Set<TimelineItem['type']>(['video', 'image', 'composition']);
 let refused = 0;
 
+interface Offer {
+	id: string | number;
+}
+
+/** Where the offer appears. */
+interface Notices {
+	show: typeof showToast;
+	dismiss: typeof dismissToast;
+}
+
 /** Another picture over the whole hole hides it, so there is nothing black to see. */
 function coveredElsewhere(hole: TimeInterval, trackId: string, visible: ReadonlySet<string>) {
 	return timelineStore.items.some(
@@ -48,15 +58,17 @@ function holeOnMainTrack(before: TimelineSnapshot) {
 }
 
 /** Call during component setup; watches the finished edits of the open timeline. */
-export function offerToCloseGaps(): void {
+export function offerToCloseGaps(
+	notices: Notices = { show: showToast, dismiss: dismissToast }
+): void {
 	const seen = new WeakSet<TimelineSnapshot>();
-	let shown: { id: string | number } | null = null;
+	let shown: Offer | null = null;
 	let undoSteps = commandHistory.undoStack.length;
 
 	function withdraw(): void {
 		const offer = shown;
 		shown = null;
-		if (offer) dismissToast(offer.id);
+		if (offer) notices.dismiss(offer.id);
 	}
 
 	$effect(() => {
@@ -74,8 +86,8 @@ export function offerToCloseGaps(): void {
 			const hole = holeOnMainTrack(latest.beforeSnapshot);
 			if (!hole) return;
 			const seconds = Math.max(0.1, (hole.end - hole.start) / Math.max(1, timelineStore.fps));
-			const offer: { id: string | number } = { id: '' };
-			offer.id = showToast(
+			const offer: Offer = { id: '' };
+			offer.id = notices.show(
 				m.video_editor_gap_offer({ seconds: formatNumber(seconds, 1, getLocaleTag()) }),
 				'neutral',
 				{

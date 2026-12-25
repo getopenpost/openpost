@@ -398,6 +398,45 @@ describe('synthetic screen recording visual click, typing and pointer-safety pro
 		expect(res.events[0]!.target.y).toBeCloseTo(40 / 90, 1);
 	});
 
+	it('ignores duplicate video frames and single-frame codec flashes while keeping exact click coordinates on dialog close', () => {
+		const width = 480;
+		const height = 270;
+		const fps = 10;
+		const frames: ActivityFrame[] = [];
+		const fill = (buf: Uint8Array, x0: number, y0: number, w: number, h: number, v: number) => {
+			for (let y = Math.max(0, y0); y < Math.min(height, y0 + h); y++) {
+				for (let x = Math.max(0, x0); x < Math.min(width, x0 + w); x++) {
+					buf[y * width + x] = v;
+				}
+			}
+		};
+		for (let f = 0; f < 50; f++) {
+			const data = new Uint8Array(width * height);
+			data.fill(24);
+			// Open modal box across the center until the Done click at f = 35.
+			if (f < 35) fill(data, 120, 52, 240, 152, 48);
+			// Single-frame scattered codec pulse at f = 10 that reverts at f = 11.
+			if (f === 10) {
+				fill(data, 24, 20, 24, 20, 76);
+				fill(data, 400, 200, 28, 20, 76);
+				fill(data, 200, 220, 28, 20, 76);
+			}
+			// Pointer moves from (0.20, 0.25) to Done button at (0.68, 0.68), with a duplicate frame at f = 25.
+			const moveFrame = f === 25 ? 24 : f;
+			const u = Math.max(0, Math.min(1, (moveFrame - 18) / 14));
+			const px = Math.round((0.2 + (0.68 - 0.2) * u) * width);
+			const py = Math.round((0.25 + (0.68 - 0.25) * u) * height);
+			fill(data, px, py, 8, 10, 245);
+			frames.push({ width, height, data, time: f / fps });
+		}
+		const res = analyzeScreenFrames(frames, fps);
+		const nonTyping = res.events.filter((e) => e.kind !== 'typing');
+		expect(nonTyping).toHaveLength(1);
+		expect(nonTyping[0]!.kind).toBe('click');
+		expect(nonTyping[0]!.target.x).toBeCloseTo(0.68, 1);
+		expect(nonTyping[0]!.target.y).toBeCloseTo(0.68, 1);
+	});
+
 	it('keeps auto-follow cursor zooms pointer-safe even at 4x zoom near corners', () => {
 		const track: PointerTrack = {
 			id: 'corner-track',

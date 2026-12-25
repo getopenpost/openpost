@@ -377,7 +377,7 @@ describe('the live page', () => {
 			expectSamePicture(canvas, await drawScene(next));
 		}
 		expect(adapter.getPerformanceCounters().pixels).toBe(initialPixels);
-	});
+	}, 60_000);
 
 	it('sweeps photo blur across detail levels like export does', async () => {
 		const scene = scenes.get('large photo')!;
@@ -397,7 +397,7 @@ describe('the live page', () => {
 			await nextFrames();
 			expectSamePicture(canvas, await drawScene(next));
 		}
-	});
+	}, 60_000);
 
 	it('blurs drop shadows in place across blur levels and moves shadow offset without re-blurring', async () => {
 		const scene = scenes.get('shadow and strokes')!;

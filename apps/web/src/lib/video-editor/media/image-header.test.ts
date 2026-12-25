@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseImageHeaderBytes, probeImageHeader } from './image-header';
+import { IMAGE_HEADER_BYTES, parseImageHeaderBytes, probeImageHeader } from './image-header';
 
 function buildJpeg(width: number, height: number, orientation?: number): Uint8Array {
 	const parts: number[] = [0xff, 0xd8];
@@ -58,26 +58,28 @@ function buildJpeg(width: number, height: number, orientation?: number): Uint8Ar
 	return new Uint8Array(parts);
 }
 
-function buildPng(width: number, height: number, animated: boolean): Uint8Array {
-	const chunk = (type: string, data: number[]): number[] => {
+function buildPng(
+	width: number,
+	height: number,
+	animated: boolean,
+	iccpPayloadBytes = 0
+): Uint8Array<ArrayBuffer> {
+	const chunks: Uint8Array[] = [];
+	const pushChunk = (type: string, data: Uint8Array): void => {
 		const len = data.length;
-		return [
-			(len >>> 24) & 0xff,
-			(len >>> 16) & 0xff,
-			(len >>> 8) & 0xff,
-			len & 0xff,
-			type.charCodeAt(0),
-			type.charCodeAt(1),
-			type.charCodeAt(2),
-			type.charCodeAt(3),
-			...data,
-			0,
-			0,
-			0,
-			0 // CRC placeholder
-		];
+		const out = new Uint8Array(12 + len);
+		out[0] = (len >>> 24) & 0xff;
+		out[1] = (len >>> 16) & 0xff;
+		out[2] = (len >>> 8) & 0xff;
+		out[3] = len & 0xff;
+		out[4] = type.charCodeAt(0);
+		out[5] = type.charCodeAt(1);
+		out[6] = type.charCodeAt(2);
+		out[7] = type.charCodeAt(3);
+		out.set(data, 8);
+		chunks.push(out);
 	};
-	const ihdr = [
+	const ihdr = new Uint8Array([
 		(width >>> 24) & 0xff,
 		(width >>> 16) & 0xff,
 		(width >>> 8) & 0xff,
@@ -91,20 +93,103 @@ function buildPng(width: number, height: number, animated: boolean): Uint8Array 
 		0,
 		0,
 		0
-	];
-	return new Uint8Array([
-		0x89,
-		0x50,
-		0x4e,
-		0x47,
-		0x0d,
-		0x0a,
-		0x1a,
-		0x0a,
-		...chunk('IHDR', ihdr),
-		...(animated ? chunk('acTL', [0, 0, 0, 2, 0, 0, 0, 0]) : []),
-		...chunk('IDAT', [0x00])
 	]);
+	chunks.push(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+	pushChunk('IHDR', ihdr);
+	if (iccpPayloadBytes > 0) {
+		pushChunk('iCCP', new Uint8Array(iccpPayloadBytes));
+	}
+	if (animated) {
+		pushChunk('acTL', new Uint8Array([0, 0, 0, 2, 0, 0, 0, 0]));
+	}
+	pushChunk('IDAT', new Uint8Array([0x00]));
+	const total = chunks.reduce((sum, part) => sum + part.length, 0);
+	const merged = new Uint8Array(new ArrayBuffer(total));
+	let offset = 0;
+	for (const part of chunks) {
+		merged.set(part, offset);
+		offset += part.length;
+	}
+	return merged;
+}
+
+function buildPhoneJpegWithLargeApp1AndIcc(
+	width: number,
+	height: number,
+	orientation: number,
+	iccPayloadBytes: number
+): Uint8Array<ArrayBuffer> {
+	// Full 64 KB APP1 (EXIF header + preview padding) + ICC APP2 segment before SOF0.
+	const app1Length = 65_533;
+	const app1Payload = new Uint8Array(app1Length - 2);
+	app1Payload.set([
+		0x45,
+		0x78,
+		0x69,
+		0x66,
+		0x00,
+		0x00,
+		0x49,
+		0x49,
+		0x2a,
+		0x00,
+		0x08,
+		0x00,
+		0x00,
+		0x00,
+		0x01,
+		0x00,
+		0x12,
+		0x01,
+		0x03,
+		0x00,
+		0x01,
+		0x00,
+		0x00,
+		0x00,
+		orientation & 0xff,
+		0x00,
+		0x00,
+		0x00
+	]);
+	const app2Length = iccPayloadBytes + 2;
+	const total = 2 + 4 + app1Payload.length + 4 + iccPayloadBytes + 13 + 2;
+	const out = new Uint8Array(new ArrayBuffer(total));
+	let offset = 0;
+	out[offset++] = 0xff;
+	out[offset++] = 0xd8;
+	out[offset++] = 0xff;
+	out[offset++] = 0xe1;
+	out[offset++] = (app1Length >> 8) & 0xff;
+	out[offset++] = app1Length & 0xff;
+	out.set(app1Payload, offset);
+	offset += app1Payload.length;
+	out[offset++] = 0xff;
+	out[offset++] = 0xe2;
+	out[offset++] = (app2Length >> 8) & 0xff;
+	out[offset++] = app2Length & 0xff;
+	offset += iccPayloadBytes;
+	out.set(
+		[
+			0xff,
+			0xc0,
+			0x00,
+			0x0b,
+			0x08,
+			(height >> 8) & 0xff,
+			height & 0xff,
+			(width >> 8) & 0xff,
+			width & 0xff,
+			0x01,
+			0x01,
+			0x11,
+			0x00,
+			0xff,
+			0xd9
+		],
+		offset
+	);
+	return out;
 }
 
 function buildWebpVp8x(width: number, height: number, animated: boolean): Uint8Array {
@@ -181,7 +266,32 @@ describe('image-header parser', () => {
 		});
 	});
 
-	it('reads only the bounded header slice instead of the whole multi-megabyte photo', async () => {
+	it('reads phone JPEGs with a full 64 KB APP1 EXIF block plus an ICC segment', async () => {
+		const jpeg = buildPhoneJpegWithLargeApp1AndIcc(4032, 3024, 6, 32_768);
+		expect(jpeg.byteLength).toBeGreaterThan(96_000);
+		const info = await probeImageHeader(new Blob([jpeg], { type: 'image/jpeg' }));
+		expect(info).toEqual({ width: 3024, height: 4032, maybeAnimated: false });
+	});
+
+	it('treats PNGs with a large iCCP chunk before acTL (or truncated before IDAT) as maybeAnimated', async () => {
+		// Large iCCP pushing acTL beyond 64 KB but still within 256 KB.
+		const largeIccpApng = buildPng(1920, 1080, true, 120_000);
+		expect(await probeImageHeader(new Blob([largeIccpApng], { type: 'image/png' }))).toEqual({
+			width: 1920,
+			height: 1080,
+			maybeAnimated: true
+		});
+
+		// Huge iCCP pushing both acTL and IDAT past the 256 KB slice: scan ends before IDAT -> maybeAnimated: true.
+		const hugeIccpApng = buildPng(1920, 1080, true, 300_000);
+		expect(await probeImageHeader(new Blob([hugeIccpApng], { type: 'image/png' }))).toEqual({
+			width: 1920,
+			height: 1080,
+			maybeAnimated: true
+		});
+	});
+
+	it('reads only the bounded 256 KB header slice instead of the whole multi-megabyte photo', async () => {
 		const header = new Uint8Array(buildJpeg(4000, 3000));
 		const body = new Uint8Array(512 * 1024);
 		const blob = new Blob([header, body], { type: 'image/jpeg' });
@@ -190,6 +300,6 @@ describe('image-header parser', () => {
 		const info = await probeImageHeader(blob);
 		expect(info).toEqual({ width: 4000, height: 3000, maybeAnimated: false });
 		expect(sliceSpy).toHaveBeenCalledTimes(1);
-		expect(sliceSpy).toHaveBeenCalledWith(0, 65_536);
+		expect(sliceSpy).toHaveBeenCalledWith(0, IMAGE_HEADER_BYTES);
 	});
 });

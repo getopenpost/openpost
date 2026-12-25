@@ -1,13 +1,13 @@
 /**
  * Lightweight header-only image dimension and animation inspection.
  *
- * Reads at most the first 64 KB of an image Blob to extract display dimensions
- * (including JPEG EXIF orientation) and determine whether the container can be
- * animated, avoiding full-resolution bitmap decodes and whole-file reads for
- * static 12 MP photos.
+ * Reads at most the first 256 KB of an image Blob to extract display dimensions
+ * (including JPEG EXIF orientation even after large 64 KB APP1 + ICC blocks)
+ * and determine whether the container can be animated, avoiding full-resolution
+ * bitmap decodes and whole-file reads for static 12 MP photos.
  */
 
-const HEADER_BYTES = 65_536;
+export const IMAGE_HEADER_BYTES = 262_144;
 
 export interface ImageHeaderInfo {
 	width: number;
@@ -127,8 +127,12 @@ function parsePng(bytes: Uint8Array): ImageHeaderInfo | null {
 	const height = readUint32(bytes, 20, false);
 	if (!(width > 0) || !(height > 0)) return null;
 	// APNG must declare an acTL chunk before the first IDAT chunk.
+	// If the bounded header slice ends before reaching IDAT without finding acTL,
+	// we cannot rule out an acTL chunk after a large metadata block (e.g. iCCP),
+	// so report maybeAnimated: true and let ImageDecoder decide.
 	let offset = 8;
 	let maybeAnimated = false;
+	let sawIdat = false;
 	while (offset + 8 <= bytes.length) {
 		const chunkLength = readUint32(bytes, offset, false);
 		const type = String.fromCharCode(
@@ -141,10 +145,16 @@ function parsePng(bytes: Uint8Array): ImageHeaderInfo | null {
 			maybeAnimated = true;
 			break;
 		}
-		if (type === 'IDAT') break;
+		if (type === 'IDAT') {
+			sawIdat = true;
+			break;
+		}
 		const next = offset + 12 + chunkLength;
 		if (next <= offset) break;
 		offset = next;
+	}
+	if (!maybeAnimated && !sawIdat) {
+		maybeAnimated = true;
 	}
 	return { width, height, maybeAnimated };
 }
@@ -190,7 +200,7 @@ export function parseImageHeaderBytes(bytes: Uint8Array): ImageHeaderInfo | null
 
 export async function probeImageHeader(blob: Blob): Promise<ImageHeaderInfo | null> {
 	const bytes = new Uint8Array(
-		await blob.slice(0, Math.min(blob.size, HEADER_BYTES)).arrayBuffer()
+		await blob.slice(0, Math.min(blob.size, IMAGE_HEADER_BYTES)).arrayBuffer()
 	);
 	return parseImageHeaderBytes(bytes);
 }

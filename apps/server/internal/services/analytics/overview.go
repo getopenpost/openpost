@@ -313,9 +313,10 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 		projectContentVisibility(allContent)
 		orderContentOverviews(allContent, options.Sort)
 		comparableContent = contentForAggregation(allContent)
-		if insightContent, err = s.loadStoredInsightContent(readCtx, workspaceID, comparableContent); err != nil {
+		reads.Go(func() (err error) {
+			insightContent, err = s.loadStoredInsightContent(readCtx, workspaceID, comparableContent)
 			return err
-		}
+		})
 		usualPopulation, err = s.loadUsualPopulation(readCtx, workspaceID, comparableContent, end, accountByID, now)
 		return err
 	})

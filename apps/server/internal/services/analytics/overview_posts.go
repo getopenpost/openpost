@@ -104,7 +104,8 @@ func (s *Service) measuredBefore(ctx context.Context, workspaceID string, at tim
 	if len(accountIDs) > 0 {
 		query = query.Where("social_account_id IN (?)", bun.List(accountIDs))
 	}
-	covered, err := query.Exists(ctx)
+	// Newest first makes PostgreSQL walk the time index instead of the table.
+	covered, err := s.db.NewSelect().TableExpr("(?) AS measured", query.Order("captured_at DESC").Limit(1)).Exists(ctx)
 	if err != nil {
 		return false, fmt.Errorf("check previous analytics period: %w", err)
 	}
@@ -154,7 +155,8 @@ SELECT p.id, CASE WHEN starts_with(p.source_text, p.title) AND p.source_text <> 
 		WHERE r.publication_id = p.id AND r.status = ?published
 		GROUP BY r.platform ORDER BY min(r.position), r.platform) AS platforms,
 	COALESCE(media.id, '') AS media_id, COALESCE(media.mime_type, '') AS mime_type
-FROM publications AS p
+FROM unnest(?ids::text[]) AS wanted (id)
+JOIN publications AS p ON p.id = wanted.id
 LEFT JOIN LATERAL (
 	SELECT m.id, m.mime_type
 	FROM publication_segments AS segment
@@ -164,7 +166,7 @@ LEFT JOIN LATERAL (
 	ORDER BY segment.position, attached.display_order, m.id
 	LIMIT 1
 ) AS media ON true
-WHERE p.workspace_id = ?workspace AND p.id = ANY(?ids::text[])
+WHERE p.workspace_id = ?workspace
 ORDER BY published_at, p.id`, &struct {
 		Workspace string   `bun:"workspace"`
 		Published string   `bun:"published"`

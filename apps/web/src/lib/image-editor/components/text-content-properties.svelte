@@ -11,13 +11,15 @@
 	import { useImageEditor } from '../editor.svelte';
 	import { imageEditorCommand, imageEditorShortcutLabel } from '../commands';
 	import IconTooltip from './icon-tooltip.svelte';
+	import type { ImageEditorLayer } from '../types';
 	import { textGraphemeOffset, textRunStyleAt, type ImageEditorTextEdit } from '../text-runs';
 	import { ProtectedIcon, type ProtectedIconRole } from '@openpost/ui/themes/icons/index';
 
 	const editor = useImageEditor();
 	const textScopeID = $props.id();
-	let { children }: { children?: Snippet } = $props();
-	let layer = $derived(editor.selectedLayers[0] ?? null);
+	let { layer: propLayer, children }: { layer?: ImageEditorLayer | null; children?: Snippet } =
+		$props();
+	let layer = $derived(propLayer === undefined ? (editor.selectedLayers[0] ?? null) : propLayer);
 	let layerLocked = $derived(layer ? editor.isLayerLocked(layer.id) : false);
 	let textRange = $derived(
 		editor.textRange?.pageID === editor.activePageID && editor.textRange.layerID === layer?.id

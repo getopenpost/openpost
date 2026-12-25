@@ -1,10 +1,14 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import LayerEffectPresets from './layer-effect-presets.svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import { Slider } from '@openpost/ui/components/slider';
 	import * as Collapsible from '@openpost/ui/components/collapsible';
 	import AppSelect from '#lib/components/app-select.svelte';
-	import { HintButton, Knob } from '#lib/components/editor-density/index.ts';
+	import {
+		HintButton,
+		Knob,
+		EditorSlider as Slider
+	} from '#lib/components/editor-density/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		defaultLayerEffects,
@@ -46,12 +50,25 @@
 
 	type ShadowKind = 'drop_shadow' | 'inner_shadow';
 
+	onDestroy(() => {
+		editor.commitLayerEffectsGesture();
+	});
+
 	function currentEffects(): ImageEditorLayerEffects {
 		return layer.effects ?? defaultLayerEffects();
 	}
 
 	function updateEffects(effects: ImageEditorLayerEffects, coalesceKey?: string): void {
 		editor.updateLayer(layer.id, { effects }, coalesceKey);
+	}
+
+	function previewEffects(effects: ImageEditorLayerEffects): void {
+		editor.previewLayerEffects(layer.id, { effects });
+	}
+
+	function commitEffects(effects: ImageEditorLayerEffects): void {
+		editor.previewLayerEffects(layer.id, { effects });
+		editor.commitLayerEffectsGesture();
 	}
 
 	function setBlendMode(blend_mode: ImageEditorBlendMode): void {
@@ -73,18 +90,30 @@
 		updateEffects({ ...effects, [kind]: { ...DEFAULT_SHADOW_EFFECT } });
 	}
 
+	function nextShadowEffects(
+		kind: ShadowKind,
+		updates: Partial<ImageEditorShadowEffect>
+	): ImageEditorLayerEffects {
+		return {
+			...currentEffects(),
+			[kind]: { ...(shadowFor(kind) ?? DEFAULT_SHADOW_EFFECT), ...updates }
+		};
+	}
+
 	function updateShadow(
 		kind: ShadowKind,
 		updates: Partial<ImageEditorShadowEffect>,
 		coalesceKey?: string
 	): void {
-		updateEffects(
-			{
-				...currentEffects(),
-				[kind]: { ...(shadowFor(kind) ?? DEFAULT_SHADOW_EFFECT), ...updates }
-			},
-			coalesceKey
-		);
+		updateEffects(nextShadowEffects(kind, updates), coalesceKey);
+	}
+
+	function previewShadow(kind: ShadowKind, updates: Partial<ImageEditorShadowEffect>): void {
+		previewEffects(nextShadowEffects(kind, updates));
+	}
+
+	function commitShadow(kind: ShadowKind, updates: Partial<ImageEditorShadowEffect>): void {
+		commitEffects(nextShadowEffects(kind, updates));
 	}
 
 	function toggleStroke(): void {
@@ -104,17 +133,20 @@
 		});
 	}
 
+	function nextStrokeEffects(
+		updates: Partial<ImageEditorLayerStrokeEffect>
+	): ImageEditorLayerEffects {
+		return {
+			...currentEffects(),
+			stroke: { ...(currentEffects().stroke ?? DEFAULT_STROKE_EFFECT), ...updates }
+		};
+	}
+
 	function updateStroke(
 		updates: Partial<ImageEditorLayerStrokeEffect>,
 		coalesceKey?: string
 	): void {
-		updateEffects(
-			{
-				...currentEffects(),
-				stroke: { ...(currentEffects().stroke ?? DEFAULT_STROKE_EFFECT), ...updates }
-			},
-			coalesceKey
-		);
+		updateEffects(nextStrokeEffects(updates), coalesceKey);
 	}
 
 	function applyDropShadowPreset(preset: 'soft' | 'lift' | 'glow'): void {
@@ -148,12 +180,15 @@
 		});
 	}
 
-	function updateMask(updates: Partial<ImageEditorLayerMask>, coalesceKey?: string): void {
-		editor.updateLayer(
-			layer.id,
-			{ mask: { ...(layer.mask ?? defaultLayerMask()), ...updates } },
-			coalesceKey
-		);
+	function previewMask(updates: Partial<ImageEditorLayerMask>): void {
+		editor.previewLayerEffects(layer.id, {
+			mask: { ...(layer.mask ?? defaultLayerMask()), ...updates }
+		});
+	}
+
+	function commitMask(updates: Partial<ImageEditorLayerMask>): void {
+		previewMask(updates);
+		editor.commitLayerEffectsGesture();
 	}
 
 	function blendLabel(mode: ImageEditorBlendMode): string {
@@ -186,6 +221,13 @@
 		'soft_light'
 	];
 </script>
+
+<svelte:window onblur={() => editor.commitLayerEffectsGesture()} />
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.hidden) editor.commitLayerEffectsGesture();
+	}}
+/>
 
 {#snippet shadowEditor(kind: ShadowKind, label: string)}
 	{@const shadow = shadowFor(kind)}
@@ -241,45 +283,52 @@
 						onCommit={(color) => editor.rememberColor(color)}
 					/>
 				</label>
-				<label class="grid gap-1 text-xs">
+				<div class="grid gap-1 text-xs">
 					<span>{m.image_editor_shadow_opacity({ value: Math.round(shadow.opacity * 100) })}</span>
 					<Slider
+						label={m.image_editor_shadow_opacity({ value: Math.round(shadow.opacity * 100) })}
 						value={shadow.opacity}
 						min={0}
 						max={1}
 						step={0.01}
 						disabled={!editor.canEdit || layerLocked}
-						ariaLabel={m.image_editor_shadow_opacity({ value: Math.round(shadow.opacity * 100) })}
-						onValueChange={(opacity) =>
-							updateShadow(kind, { opacity }, `${kind}-opacity:${layer.id}`)}
+						onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
+						oninput={(opacity) => previewShadow(kind, { opacity })}
+						oncommit={(opacity) => commitShadow(kind, { opacity })}
+						oncancel={() => editor.cancelLayerEffectsGesture()}
 					/>
-				</label>
+				</div>
 				<div class="grid grid-cols-2 gap-3">
-					<label class="grid gap-1 text-xs">
+					<div class="grid gap-1 text-xs">
 						<span>{m.common_shadow_blur()} · {Math.round(shadow.blur)}</span>
 						<Slider
+							label={m.common_shadow_blur()}
 							value={shadow.blur}
 							min={0}
 							max={100}
 							step={1}
 							disabled={!editor.canEdit || layerLocked}
-							ariaLabel={m.common_shadow_blur()}
-							onValueChange={(blur) => updateShadow(kind, { blur }, `${kind}-blur:${layer.id}`)}
+							onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
+							oninput={(blur) => previewShadow(kind, { blur })}
+							oncommit={(blur) => commitShadow(kind, { blur })}
+							oncancel={() => editor.cancelLayerEffectsGesture()}
 						/>
-					</label>
-					<label class="grid gap-1 text-xs">
+					</div>
+					<div class="grid gap-1 text-xs">
 						<span>{m.common_distance()} · {Math.round(shadow.distance)}</span>
 						<Slider
+							label={m.common_distance()}
 							value={shadow.distance}
 							min={0}
 							max={200}
 							step={1}
 							disabled={!editor.canEdit || layerLocked}
-							ariaLabel={m.common_distance()}
-							onValueChange={(distance) =>
-								updateShadow(kind, { distance }, `${kind}-distance:${layer.id}`)}
+							onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
+							oninput={(distance) => previewShadow(kind, { distance })}
+							oncommit={(distance) => commitShadow(kind, { distance })}
+							oncancel={() => editor.cancelLayerEffectsGesture()}
 						/>
-					</label>
+					</div>
 				</div>
 				<div class="flex items-center gap-2">
 					<Knob
@@ -323,162 +372,176 @@
 		{/snippet}
 	</Collapsible.Trigger>
 	<Collapsible.Content class="space-y-3 pt-2.5">
-		<LayerEffectPresets {layer} {canUseInnerShadow} {canUseStroke} />
-		<label class="grid gap-1 text-xs">
-			<span class="font-medium text-muted-foreground">{m.common_blend_mode()}</span>
-			<AppSelect
-				value={currentEffects().blend_mode}
-				ariaLabel={m.common_blend_mode()}
-				disabled={!editor.canEdit || layerLocked}
-				onValueChange={(value) => setBlendMode(value as ImageEditorBlendMode)}
-				options={blendModes.map((mode) => ({
-					value: mode,
-					label: blendLabel(mode),
-					hint: blendHint(mode)
-				}))}
-				class="w-full"
-			/>
-		</label>
+		{#if effectsOpen}
+			<LayerEffectPresets {layer} {canUseInnerShadow} {canUseStroke} />
+			<label class="grid gap-1 text-xs">
+				<span class="font-medium text-muted-foreground">{m.common_blend_mode()}</span>
+				<AppSelect
+					value={currentEffects().blend_mode}
+					ariaLabel={m.common_blend_mode()}
+					disabled={!editor.canEdit || layerLocked}
+					onValueChange={(value) => setBlendMode(value as ImageEditorBlendMode)}
+					options={blendModes.map((mode) => ({
+						value: mode,
+						label: blendLabel(mode),
+						hint: blendHint(mode)
+					}))}
+					class="w-full"
+				/>
+			</label>
 
-		{#if canUseStroke}
-			{@const stroke = currentEffects().stroke}
-			<div class="rounded-md border" data-testid="image-editor-layer-border">
-				<div class="flex min-h-8 items-center gap-2 px-2">
-					<span class="min-w-0 flex-1 text-xs font-medium">{m.common_border()}</span>
-					<Button
-						variant={stroke ? 'secondary' : 'ghost'}
-						size="icon-xs"
-						disabled={!editor.canEdit || layerLocked}
-						onclick={toggleStroke}
-						aria-label={stroke ? m.image_editor_remove_border() : m.image_editor_add_border()}
-					>
-						<ThemeIcon role={stroke ? 'remove' : 'add'} />
-					</Button>
-				</div>
-				{#if stroke}
-					<div class="space-y-3 border-t p-2">
-						<ColorPicker
-							label={m.common_border_color()}
-							value={stroke.color}
+			{#if canUseStroke}
+				{@const stroke = currentEffects().stroke}
+				<div class="rounded-md border" data-testid="image-editor-layer-border">
+					<div class="flex min-h-8 items-center gap-2 px-2">
+						<span class="min-w-0 flex-1 text-xs font-medium">{m.common_border()}</span>
+						<Button
+							variant={stroke ? 'secondary' : 'ghost'}
+							size="icon-xs"
 							disabled={!editor.canEdit || layerLocked}
-							{brandColors}
-							recentColors={editor.recentColors}
-							onChange={(color) => updateStroke({ color }, `stroke-color:${layer.id}`)}
-							onCommit={(color) => editor.rememberColor(color)}
-						/>
-						<label class="grid gap-1 text-xs">
-							<span class="inline-flex items-center gap-1 font-medium text-muted-foreground"
-								>{m.image_editor_border_position()}
-								{#if layer.type === 'image'}
-									<HintButton
-										label={m.image_editor_border_follows_content()}
-										hint={m.image_editor_border_follows_content()}
-									/>
-								{/if}
-							</span>
-							<AppSelect
-								value={stroke.position}
-								ariaLabel={m.image_editor_border_position()}
-								disabled={!editor.canEdit || layerLocked}
-								onValueChange={(value) =>
-									updateStroke({
-										position: value as ImageEditorLayerStrokeEffect['position']
-									})}
-								options={[
-									{ value: 'inside', label: m.image_editor_border_inside() },
-									{ value: 'center', label: m.image_editor_border_center() },
-									{ value: 'outside', label: m.image_editor_border_outside() }
-								]}
-								class="w-full"
-							/>
-						</label>
-						<label class="grid gap-1 text-xs">
-							<span class="font-medium text-muted-foreground tabular-nums"
-								>{m.common_stroke_width()} · {Math.round(stroke.width)}</span
-							>
-							<Slider
-								value={stroke.width}
-								min={1}
-								max={200}
-								step={1}
-								disabled={!editor.canEdit || layerLocked}
-								ariaLabel={m.common_stroke_width()}
-								onValueChange={(width) => updateStroke({ width }, `stroke-width:${layer.id}`)}
-							/>
-						</label>
-						<label class="grid gap-1 text-xs">
-							<span>{m.image_editor_opacity({ value: Math.round(stroke.opacity * 100) })}</span>
-							<Slider
-								value={stroke.opacity}
-								min={0}
-								max={1}
-								step={0.01}
-								disabled={!editor.canEdit || layerLocked}
-								ariaLabel={m.image_editor_opacity({
-									value: Math.round(stroke.opacity * 100)
-								})}
-								onValueChange={(opacity) => updateStroke({ opacity }, `stroke-opacity:${layer.id}`)}
-							/>
-						</label>
+							onclick={toggleStroke}
+							aria-label={stroke ? m.image_editor_remove_border() : m.image_editor_add_border()}
+						>
+							<ThemeIcon role={stroke ? 'remove' : 'add'} />
+						</Button>
 					</div>
-				{/if}
-			</div>
-		{/if}
+					{#if stroke}
+						<div class="space-y-3 border-t p-2">
+							<ColorPicker
+								label={m.common_border_color()}
+								value={stroke.color}
+								disabled={!editor.canEdit || layerLocked}
+								{brandColors}
+								recentColors={editor.recentColors}
+								onChange={(color) => updateStroke({ color }, `stroke-color:${layer.id}`)}
+								onCommit={(color) => editor.rememberColor(color)}
+							/>
+							<label class="grid gap-1 text-xs">
+								<span class="inline-flex items-center gap-1 font-medium text-muted-foreground"
+									>{m.image_editor_border_position()}
+									{#if layer.type === 'image'}
+										<HintButton
+											label={m.image_editor_border_follows_content()}
+											hint={m.image_editor_border_follows_content()}
+										/>
+									{/if}
+								</span>
+								<AppSelect
+									value={stroke.position}
+									ariaLabel={m.image_editor_border_position()}
+									disabled={!editor.canEdit || layerLocked}
+									onValueChange={(value) =>
+										updateStroke({
+											position: value as ImageEditorLayerStrokeEffect['position']
+										})}
+									options={[
+										{ value: 'inside', label: m.image_editor_border_inside() },
+										{ value: 'center', label: m.image_editor_border_center() },
+										{ value: 'outside', label: m.image_editor_border_outside() }
+									]}
+									class="w-full"
+								/>
+							</label>
+							<div class="grid gap-1 text-xs">
+								<span class="font-medium text-muted-foreground tabular-nums"
+									>{m.common_stroke_width()} · {Math.round(stroke.width)}</span
+								>
+								<Slider
+									label={m.common_stroke_width()}
+									value={stroke.width}
+									min={1}
+									max={200}
+									step={1}
+									disabled={!editor.canEdit || layerLocked}
+									onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
+									oninput={(width) => previewEffects(nextStrokeEffects({ width }))}
+									oncommit={(width) => commitEffects(nextStrokeEffects({ width }))}
+									oncancel={() => editor.cancelLayerEffectsGesture()}
+								/>
+							</div>
+							<div class="grid gap-1 text-xs">
+								<span>{m.image_editor_opacity({ value: Math.round(stroke.opacity * 100) })}</span>
+								<Slider
+									label={m.image_editor_opacity({
+										value: Math.round(stroke.opacity * 100)
+									})}
+									value={stroke.opacity}
+									min={0}
+									max={1}
+									step={0.01}
+									disabled={!editor.canEdit || layerLocked}
+									onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
+									oninput={(opacity) => previewEffects(nextStrokeEffects({ opacity }))}
+									oncommit={(opacity) => commitEffects(nextStrokeEffects({ opacity }))}
+									oncancel={() => editor.cancelLayerEffectsGesture()}
+								/>
+							</div>
+						</div>
+					{/if}
+				</div>
+			{/if}
 
-		{#if canMask}
-			<div class="space-y-2">
-				<label class="grid gap-1 text-xs">
-					<span class="font-medium text-muted-foreground">{m.image_editor_mask()}</span>
-					<AppSelect
-						value={layer.mask?.shape ?? 'none'}
-						ariaLabel={m.image_editor_mask()}
-						disabled={!editor.canEdit || layerLocked}
-						onValueChange={setMask}
-						options={[
-							{ value: 'none', label: m.image_editor_mask_none() },
-							{ value: 'rectangle', label: m.common_rectangle() },
-							{ value: 'rounded_rectangle', label: m.image_editor_mask_rounded() },
-							{ value: 'circle', label: m.common_circle() },
-							{ value: 'ellipse', label: m.common_ellipse() },
-							{ value: 'diamond', label: m.common_diamond() }
-						]}
-						class="w-full"
-					/>
-				</label>
-				{#if layer.mask}
+			{#if canMask}
+				<div class="space-y-2">
 					<label class="grid gap-1 text-xs">
-						<span>{m.image_editor_mask_inset()} · {Math.round(layer.mask.inset)}</span>
-						<Slider
-							value={layer.mask.inset}
-							min={0}
-							max={Math.max(1, Math.min(layer.transform.width, layer.transform.height) / 2 - 1)}
-							step={1}
+						<span class="font-medium text-muted-foreground">{m.image_editor_mask()}</span>
+						<AppSelect
+							value={layer.mask?.shape ?? 'none'}
+							ariaLabel={m.image_editor_mask()}
 							disabled={!editor.canEdit || layerLocked}
-							ariaLabel={m.image_editor_mask_inset()}
-							onValueChange={(inset) => updateMask({ inset }, `mask-inset:${layer.id}`)}
+							onValueChange={setMask}
+							options={[
+								{ value: 'none', label: m.image_editor_mask_none() },
+								{ value: 'rectangle', label: m.common_rectangle() },
+								{ value: 'rounded_rectangle', label: m.image_editor_mask_rounded() },
+								{ value: 'circle', label: m.common_circle() },
+								{ value: 'ellipse', label: m.common_ellipse() },
+								{ value: 'diamond', label: m.common_diamond() }
+							]}
+							class="w-full"
 						/>
 					</label>
-					{#if layer.mask.shape === 'rounded_rectangle'}
-						<label class="grid gap-1 text-xs">
-							<span>{m.image_editor_mask_radius()} · {Math.round(layer.mask.radius)}</span>
+					{#if layer.mask}
+						<div class="grid gap-1 text-xs">
+							<span>{m.image_editor_mask_inset()} · {Math.round(layer.mask.inset)}</span>
 							<Slider
-								value={layer.mask.radius}
+								label={m.image_editor_mask_inset()}
+								value={layer.mask.inset}
 								min={0}
-								max={Math.floor(imageEditorMaskRadiusLimit(layer.transform))}
+								max={Math.max(1, Math.min(layer.transform.width, layer.transform.height) / 2 - 1)}
 								step={1}
 								disabled={!editor.canEdit || layerLocked}
-								ariaLabel={m.image_editor_mask_radius()}
-								onValueChange={(radius) => updateMask({ radius }, `mask-radius:${layer.id}`)}
+								onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
+								oninput={(inset) => previewMask({ inset })}
+								oncommit={(inset) => commitMask({ inset })}
+								oncancel={() => editor.cancelLayerEffectsGesture()}
 							/>
-						</label>
+						</div>
+						{#if layer.mask.shape === 'rounded_rectangle'}
+							<div class="grid gap-1 text-xs">
+								<span>{m.image_editor_mask_radius()} · {Math.round(layer.mask.radius)}</span>
+								<Slider
+									label={m.image_editor_mask_radius()}
+									value={layer.mask.radius}
+									min={0}
+									max={Math.floor(imageEditorMaskRadiusLimit(layer.transform))}
+									step={1}
+									disabled={!editor.canEdit || layerLocked}
+									onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
+									oninput={(radius) => previewMask({ radius })}
+									oncommit={(radius) => commitMask({ radius })}
+									oncancel={() => editor.cancelLayerEffectsGesture()}
+								/>
+							</div>
+						{/if}
 					{/if}
-				{/if}
-			</div>
-		{/if}
+				</div>
+			{/if}
 
-		{@render shadowEditor('drop_shadow', m.image_editor_drop_shadow())}
-		{#if canUseInnerShadow}
-			{@render shadowEditor('inner_shadow', m.image_editor_inner_shadow())}
+			{@render shadowEditor('drop_shadow', m.image_editor_drop_shadow())}
+			{#if canUseInnerShadow}
+				{@render shadowEditor('inner_shadow', m.image_editor_inner_shadow())}
+			{/if}
 		{/if}
 	</Collapsible.Content>
 </Collapsible.Root>

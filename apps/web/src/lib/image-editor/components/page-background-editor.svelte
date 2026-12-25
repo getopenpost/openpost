@@ -1,7 +1,7 @@
 <script lang="ts">
 	import IconTooltip from './icon-tooltip.svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import { Slider } from '@openpost/ui/components/slider';
+	import { EditorSlider as Slider } from '#lib/components/editor-density/index.ts';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -335,24 +335,25 @@
 					{m.image_editor_gradient_reverse()}
 				</Button>
 			</div>
-			<label class="grid gap-1 text-xs">
+			<div class="grid gap-1 text-xs">
 				<span class="font-medium text-muted-foreground tabular-nums">
 					{m.image_editor_gradient_direction({
 						value: gradientAngle(background.gradient)
 					})}
 				</span>
 				<Slider
+					label={m.image_editor_gradient_direction({
+						value: gradientAngle(background.gradient)
+					})}
 					value={gradientAngle(background.gradient)}
 					min={-180}
 					max={180}
 					step={1}
 					disabled={!editor.canEdit}
-					ariaLabel={m.image_editor_gradient_direction({
-						value: gradientAngle(background.gradient)
-					})}
-					onValueChange={setGradientAngle}
+					oninput={setGradientAngle}
+					oncommit={setGradientAngle}
 				/>
-			</label>
+			</div>
 			<div class="space-y-3">
 				{#each background.gradient.stops as stop, index (`${index}:${stop.offset}:${stop.color}`)}
 					<div class="space-y-2 rounded-md border p-2">
@@ -380,29 +381,35 @@
 								updateGradientStop(index, { color }, `page-background-stop-color:${index}`)}
 							onCommit={(color) => editor.rememberColor(color)}
 						/>
-						<label class="grid gap-1 text-xs">
+						<div class="grid gap-1 text-xs">
 							<span class="font-medium text-muted-foreground tabular-nums"
 								>{m.image_editor_gradient_stop_position({
 									value: Math.round(stop.offset * 100)
 								})}</span
 							>
 							<Slider
+								label={m.image_editor_gradient_stop_position({
+									value: Math.round(stop.offset * 100)
+								})}
 								value={stop.offset * 100}
 								min={0}
 								max={100}
 								step={1}
 								disabled={!editor.canEdit}
-								ariaLabel={m.image_editor_gradient_stop_position({
-									value: Math.round(stop.offset * 100)
-								})}
-								onValueChange={(value) =>
+								oninput={(value) =>
+									updateGradientStop(
+										index,
+										{ offset: value / 100 },
+										`page-background-stop-position:${index}`
+									)}
+								oncommit={(value) =>
 									updateGradientStop(
 										index,
 										{ offset: value / 100 },
 										`page-background-stop-position:${index}`
 									)}
 							/>
-						</label>
+						</div>
 					</div>
 				{/each}
 			</div>
@@ -482,20 +489,21 @@
 	{/if}
 
 	{#if background.type !== 'transparent'}
-		<label class="grid gap-1 text-xs">
+		<div class="grid gap-1 text-xs">
 			<span>{m.image_editor_background_opacity({ value: formatPercent(background.opacity) })}</span>
 			<Slider
+				label={m.image_editor_background_opacity({
+					value: formatPercent(background.opacity)
+				})}
 				value={background.opacity}
 				min={0}
 				max={1}
 				step={0.01}
 				disabled={!editor.canEdit}
-				ariaLabel={m.image_editor_background_opacity({
-					value: formatPercent(background.opacity)
-				})}
-				onValueChange={setOpacity}
+				oninput={setOpacity}
+				oncommit={setOpacity}
 			/>
-		</label>
+		</div>
 	{/if}
 	{#if (editor.document?.pages.length ?? 0) > 1}
 		<Button

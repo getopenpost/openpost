@@ -14,18 +14,21 @@
 
 	let truncated = $state(false);
 
-	function measure(node: HTMLElement): () => void {
+	function watchTruncation(node: HTMLElement): () => void {
 		const update = () => (truncated = node.scrollWidth > node.clientWidth);
-		update();
-		if (!('ResizeObserver' in globalThis)) return () => undefined;
-		const observer = new ResizeObserver(update);
-		observer.observe(node);
-		return () => observer.disconnect();
+		node.addEventListener('pointerenter', update, { capture: true });
+		node.addEventListener('focus', update, { capture: true });
+		return () => {
+			node.removeEventListener('pointerenter', update, { capture: true });
+			node.removeEventListener('focus', update, { capture: true });
+		};
 	}
 </script>
 
 <Tip label={text} {side} disabled={!truncated}>
 	{#snippet trigger(props)}
-		<span {...props} {@attach measure} class="min-w-0 truncate {className}" dir="auto">{text}</span>
+		<span {...props} {@attach watchTruncation} class="min-w-0 truncate {className}" dir="auto"
+			>{text}</span
+		>
 	{/snippet}
 </Tip>

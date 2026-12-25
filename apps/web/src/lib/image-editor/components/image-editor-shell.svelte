@@ -1943,6 +1943,7 @@
 				!rasterBusy &&
 				!editor.floatingPixelSelection &&
 				!editor.colorPreviewActive &&
+				!editor.effectPreviewActive &&
 				editor.document &&
 				prepareRasterOperation(
 					editor.document,

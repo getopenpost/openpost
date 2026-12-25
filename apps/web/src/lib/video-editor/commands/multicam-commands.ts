@@ -14,10 +14,12 @@ import { mediaPool } from '../media/pool.svelte';
 import { findAngle, windowAt, type GroupAngle } from '../multicam/angles';
 import {
 	beatsOf,
+	channelMicrophonesOf,
 	microphonesOf,
 	runSeconds,
 	runTimes,
-	type AutoCutOptions
+	type AutoCutOptions,
+	type SpeakerSourceMapping
 } from '../multicam/auto-cuts';
 import { cutsBySpeaker, cutsInTurn, everySeconds } from '../multicam/auto-switch';
 import { camerasView } from '../multicam/cameras-view.svelte';
@@ -485,7 +487,7 @@ const autoSwitchArgs = z.strictObject({
 	mode: z
 		.enum(['speaker', 'interval', 'beats'])
 		.describe(
-			'speaker follows whoever is louder in their own microphone, interval takes turns, beats takes turns on musical beats'
+			'speaker follows whoever is louder in their own microphone or channel, interval takes turns, beats takes turns on musical beats'
 		),
 	minSeconds: z
 		.number()
@@ -493,7 +495,47 @@ const autoSwitchArgs = z.strictObject({
 		.max(600)
 		.optional()
 		.describe('Shortest shot, and the interval; default 2 for speaker and beats, 6 for interval'),
-	wideAngle: angleRef.optional().describe('Shown while several people talk; opens the other modes')
+	wideAngle: angleRef
+		.optional()
+		.describe('Shown while several people talk at once or nobody talks; opens the other modes'),
+	leadSeconds: z
+		.number()
+		.min(0.1)
+		.max(10)
+		.optional()
+		.describe('Seconds a new speaker must lead before switching to them; default 0.6'),
+	overlapSeconds: z
+		.number()
+		.min(0.3)
+		.max(30)
+		.optional()
+		.describe('Seconds of overlapping talk before switching to wideAngle'),
+	silenceSeconds: z
+		.number()
+		.min(0.5)
+		.max(60)
+		.optional()
+		.describe('Seconds of silence (nobody talking) before switching to wideAngle'),
+	speakers: z
+		.array(
+			z.strictObject({
+				angle: angleRef.describe('Camera angle for this speaker'),
+				source: angleRef
+					.optional()
+					.describe('Audio track or angle carrying this speaker; default angle'),
+				channel: z
+					.number()
+					.int()
+					.min(0)
+					.max(15)
+					.optional()
+					.describe('Zero-based audio channel index (e.g. 0 for Left, 1 for Right)')
+			})
+		)
+		.min(2)
+		.max(MAX_ANGLES)
+		.optional()
+		.describe('Optional explicit speaker-to-microphone or stereo/multi-channel mapping')
 });
 
 const autoSwitchCommand = defineEditorCommand({
@@ -502,8 +544,8 @@ const autoSwitchCommand = defineEditorCommand({
 	scope: 'timeline',
 	exclusive: true,
 	description:
-		'Automatically cut a multicam group in one undo step by speaker (needs per-speaker mics), fixed interval or musical beats, replacing earlier cuts. minSeconds defaults to 2 (speaker/beats) or 6 (interval). Does not move other clips.',
-	keywords: ['auto cut', 'podcast', 'speaker', 'beats', 'interval', 'cameras'],
+		'Automatically cut a multicam group in one undo step by speaker (per-track or per-channel mics, wideAngle on overlap/silence), fixed interval, or beats, replacing earlier cuts. Rejects shared-mic setups without changing cuts. Does not move other clips.',
+	keywords: ['auto cut', 'podcast', 'speaker', 'beats', 'interval', 'cameras', 'wide shot'],
 	args: autoSwitchArgs,
 	run: async (_ctx, args) => {
 		const run = targetRun(args.itemId);
@@ -512,6 +554,29 @@ const autoSwitchCommand = defineEditorCommand({
 		const { group } = run;
 		const wide = args.wideAngle === undefined ? undefined : findAngle(group, args.wideAngle);
 		if (args.wideAngle !== undefined && !wide?.picture) return unknownAngle(group, args.wideAngle);
+		let speakers: SpeakerSourceMapping[] | undefined;
+		if (args.speakers) {
+			speakers = [];
+			for (const entry of args.speakers) {
+				const pictureAngle = findAngle(group, entry.angle);
+				if (!pictureAngle?.picture) return unknownAngle(group, entry.angle);
+				const sourceAngle =
+					entry.source === undefined ? pictureAngle : findAngle(group, entry.source);
+				if (!sourceAngle || !angleHasSound(sourceAngle)) {
+					return sourceAngle
+						? commandFailure(
+								'no-sound',
+								m.video_editor_multicam_no_sound({ name: sourceAngle.name })
+							)
+						: unknownAngle(group, entry.source!);
+				}
+				speakers.push({
+					angleId: pictureAngle.id,
+					sourceAngleId: sourceAngle.id,
+					channel: entry.channel
+				});
+			}
+		}
 		const seconds = runSeconds(run);
 		const minSeconds = args.minSeconds ?? (args.mode === 'interval' ? 6 : 2);
 		const timeAt = runTimes(run);
@@ -528,6 +593,13 @@ const autoSwitchCommand = defineEditorCommand({
 				times,
 				{ minSeconds, seconds, available }
 			);
+		const speakerOptions = {
+			minSeconds,
+			wide: wide?.id,
+			leadSeconds: args.leadSeconds,
+			overlapSeconds: args.overlapSeconds,
+			silenceSeconds: args.silenceSeconds
+		};
 		const planned = await asTask(m.video_editor_multicam_auto(), async (options) => {
 			if (args.mode === 'interval') return inTurn(everySeconds(minSeconds, seconds));
 			if (args.mode === 'beats') {
@@ -536,9 +608,12 @@ const autoSwitchCommand = defineEditorCommand({
 					? inTurn(beats)
 					: commandFailure('no-beats', m.video_editor_beat_none_found(), { tone: 'info' });
 			}
-			const microphones = await microphonesOf(run, options);
-			const cuts =
-				microphones.length > 1 ? cutsBySpeaker(microphones, { minSeconds, wide: wide?.id }) : null;
+			const microphones = await microphonesOf(run, options, { wideId: wide?.id, speakers });
+			let cuts = microphones.length > 1 ? cutsBySpeaker(microphones, speakerOptions) : null;
+			if (!cuts && !speakers) {
+				const channels = await channelMicrophonesOf(run, options, { wideId: wide?.id });
+				if (channels.length > 1) cuts = cutsBySpeaker(channels, speakerOptions);
+			}
 			return (
 				cuts ??
 				commandFailure('sound-too-similar', m.video_editor_multicam_similar(), { tone: 'info' })

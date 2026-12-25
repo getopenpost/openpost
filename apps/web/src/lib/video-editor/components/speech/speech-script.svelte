@@ -42,6 +42,7 @@
 	import {
 		formatSpeechSeconds,
 		formatSpeechTime,
+		startsParagraph,
 		wordsDurationSeconds
 	} from '../../transcript/speech-workflow.svelte';
 
@@ -212,8 +213,7 @@
 			const group = groups.at(-1);
 			if (
 				!previous ||
-				previous.mediaId !== word.mediaId ||
-				word.timelineStartFrame - previous.timelineEndFrame >= fps ||
+				startsParagraph(previous, word, fps) ||
 				(group && group.length >= 40 && /[.!?]$/.test(previous.text)) ||
 				// Unpunctuated speech still breaks into paragraphs so long
 				// transcripts can render only the paragraphs near the view.
@@ -406,6 +406,17 @@
 		const doublePress =
 			lastPress?.index === index && event.timeStamp - lastPress.time < DOUBLE_PRESS_MS;
 		lastPress = { index, time: event.timeStamp };
+		// Dragging a finger over several lines scrolls them. Tapping another word reaches it too.
+		if (event.pointerType === 'touch' && selecting && !doublePress) {
+			gestures?.start({
+				pointerId: event.pointerId,
+				target: panel,
+				onMove: () => {},
+				onCommit: () => selectWord(index, true),
+				onCancel: () => {}
+			});
+			return;
+		}
 		selectWord(index, event.shiftKey);
 		if (doublePress) selecting = true;
 		// Focus the pressed word, the script's one tab stop, so arrows continue from it.

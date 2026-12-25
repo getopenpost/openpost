@@ -73,6 +73,11 @@ export type ColorMatchActionResult =
 	  }
 	| { ok: false; code: 'missing' | 'locked' | 'no-targets' | 'no-frames'; message: string };
 
+/** The same, with the camera the others were matched to. */
+export type CameraMatchActionResult =
+	| (Extract<ColorMatchActionResult, { ok: true }> & { referenceName: string })
+	| Extract<ColorMatchActionResult, { ok: false }>;
+
 export type AutoColorActionResult =
 	| {
 			ok: true;
@@ -584,7 +589,7 @@ export async function matchCameraGroupColors(
 		strength?: number;
 		sampleFrames?: ClipFrameSampler;
 	} = {}
-): Promise<ColorMatchActionResult> {
+): Promise<CameraMatchActionResult> {
 	const strength = Math.max(0, Math.min(1, options.strength ?? 1));
 	const anchor =
 		(options.itemId ? timelineStore.itemById.get(options.itemId) : undefined) ??
@@ -729,6 +734,7 @@ export async function matchCameraGroupColors(
 	return {
 		ok: true,
 		referenceItemId: refItems[0]!.id,
+		referenceName: referenceAngle.name,
 		strength,
 		itemIds: [...compEffectsById.keys(), ...pieceUpdates.map((entry) => entry.id)],
 		groups: summaries

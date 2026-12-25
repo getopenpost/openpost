@@ -57,6 +57,7 @@
 	import { definitionCommands } from '#lib/video-editor/commands/definition-commands.ts';
 	import { colorMatchCommands } from '#lib/video-editor/commands/color-match-commands.ts';
 	import { lookCommands } from '#lib/video-editor/commands/look-commands.ts';
+	import { pinPictureCommands } from '#lib/video-editor/commands/pin-picture-commands.ts';
 	import { projectCommands } from '#lib/video-editor/commands/project-commands.ts';
 	import { createTemplateCommand } from '#lib/video-editor/commands/template-create-command.ts';
 	import { createShellCommands } from '#lib/video-editor/commands/shell-commands.ts';
@@ -254,6 +255,7 @@
 				...keyframeCommands,
 				...projectCommands,
 				...lookCommands,
+				...pinPictureCommands,
 				...colorMatchCommands,
 				...definitionCommands,
 				createTemplateCommand,

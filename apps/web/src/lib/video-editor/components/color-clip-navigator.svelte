@@ -35,9 +35,7 @@
 		isColorTimelineItem
 	} from '#lib/video-editor/timeline/color-mini-timeline.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
-	import { readBlob } from '@openpost/editor-shared/workspace';
-	import { mediaThumbnailPath } from '@openpost/editor-shared/workspace';
-	import { getWorkspaceRoot } from '@openpost/editor-shared/workspace';
+	import { loadMediaThumbnail } from '#lib/video-editor/media/media-thumbnail-source.ts';
 
 	const GRADE_RENDER_DEBOUNCE_MS = 100;
 
@@ -62,21 +60,33 @@
 	let anchorId: string | null = null;
 
 	let thumbnailUrls = $state<Record<string, string>>({});
-	const thumbnails = new ThumbnailUrlCache(
-		async (id) => {
-			const root = getWorkspaceRoot();
-			return root ? readBlob(root, mediaThumbnailPath(id)) : null;
-		},
-		(id, url) => {
-			if (url) thumbnailUrls[id] = url;
-			else delete thumbnailUrls[id];
+	const thumbnails = new ThumbnailUrlCache(loadMediaThumbnail, (id, url) => {
+		if (url) thumbnailUrls[id] = url;
+		else delete thumbnailUrls[id];
+	});
+	/** Freshly read frames have a picture but no address yet; the row needs one for its images. */
+	const bitmapUrls = new WeakMap<ImageBitmap, string>();
+	function frameUrl(frame: FilmstripFrame | null | undefined): string | undefined {
+		if (frame?.url) return frame.url;
+		const bitmap = frame?.bitmap;
+		// A closed bitmap has no width.
+		if (!bitmap?.width) return undefined;
+		let url = bitmapUrls.get(bitmap);
+		if (!url) {
+			const canvas = document.createElement('canvas');
+			canvas.width = bitmap.width;
+			canvas.height = bitmap.height;
+			canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+			url = canvas.toDataURL('image/jpeg', 0.8);
+			bitmapUrls.set(bitmap, url);
 		}
-	);
+		return url;
+	}
 	let gradedThumbnailUrls = $state<Record<string, string>>({});
 	let gradeGeneration = 0;
 	let gradeTimer: ReturnType<typeof setTimeout> | null = null;
 	const ownedGradedUrls = new Map<string, { signature: string; url: string }>();
-	let startFrames = $state<Record<string, FilmstripFrame[]>>({});
+	let startFrames = $state.raw<Record<string, FilmstripFrame[]>>({});
 	const filmstripUnsubscribers = new Map<string, () => void>();
 	const visualItems = $derived(
 		timelineStore.items
@@ -130,7 +140,8 @@
 							: nearest;
 					}, null)
 				: null;
-			const baseUrl = startFrame?.url ?? (item.mediaId ? thumbnailUrls[item.mediaId] : undefined);
+			const baseUrl =
+				frameUrl(startFrame) ?? (item.mediaId ? thumbnailUrls[item.mediaId] : undefined);
 			return {
 				itemId: item.id,
 				baseUrl,
@@ -221,7 +232,8 @@
 			if (activeMediaIds.has(mediaId)) continue;
 			unsubscribe();
 			filmstripUnsubscribers.delete(mediaId);
-			delete startFrames[mediaId];
+			const { [mediaId]: _gone, ...rest } = startFrames;
+			startFrames = rest;
 		}
 		const requestsByMedia = Map.groupBy(requests, (request) => request.media.id);
 		for (const [mediaId, mediaRequests] of requestsByMedia) {
@@ -229,7 +241,10 @@
 				filmstripUnsubscribers.set(
 					mediaId,
 					filmstripCache.subscribe(mediaId, (filmstrip) => {
-						startFrames[mediaId] = filmstrip.frames.map((frame) => ({ ...frame }));
+						startFrames = {
+							...startFrames,
+							[mediaId]: filmstrip.frames.filter((frame) => frame.url || frame.bitmap)
+						};
 					})
 				);
 			}

@@ -374,15 +374,18 @@ export const speechCommands = [
 		keywords: ['get transcript', 'extract text', 'script', 'words', 'export text'],
 		args: z.object(scopeShape),
 		enabled: (_ctx, args) => needsWords(args),
-		run: async (ctx, args) => {
+		run: (ctx, args) => {
 			const text = speechPlainText(scopeWords(args));
 			if (ctx.source === 'agent') return { ok: true, text };
-			try {
-				await writeClipboardText(text);
-			} catch {
-				return commandFailure('failed', m.interaction_copy_failed());
-			}
-			return { ok: true, text, notice: m.video_editor_speech_text_copied(), tone: 'success' };
+			return writeClipboardText(text).then(
+				() => ({
+					ok: true as const,
+					text,
+					notice: m.video_editor_speech_text_copied(),
+					tone: 'success' as const
+				}),
+				() => commandFailure('failed', m.interaction_copy_failed())
+			);
 		}
 	}),
 	defineEditorCommand({

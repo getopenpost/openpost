@@ -3860,6 +3860,7 @@
 	"video_editor_settings_language_link": "Change it in OpenPost settings",
 	"video_editor_settings_reset_section": "Reset this section",
 	"video_editor_settings_periodic_autosave": "Periodic safety save",
+	"video_editor_settings_prepare_exports": "Prepare exports while I edit",
 	"video_editor_settings_autosave_interval": "Safety interval",
 	"common_min": "{count} min",
 	"video_editor_settings_undo_depth": "Undo history depth",

@@ -19,6 +19,7 @@
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { renderAheadController } from '#lib/video-editor/export/render-ahead/controller.svelte.ts';
 	import {
 		AUTO_SAVE_INTERVAL_MINUTES,
 		DEFAULT_EDITOR_SETTINGS,
@@ -96,7 +97,7 @@
 	];
 
 	const SECTION_KEYS = {
-		general: ['autoSaveIntervalMinutes', 'maxUndoHistory'],
+		general: ['autoSaveIntervalMinutes', 'prepareExportsWhileEditing', 'maxUndoHistory'],
 		timeline: [
 			'snapByDefault',
 			'canvasSnapEnabled',
@@ -166,11 +167,17 @@
 		editorSession.configurePeriodicAutosave();
 	}
 
+	function setPrepareExportsWhileEditing(enabled: boolean): void {
+		editorSettings.set('prepareExportsWhileEditing', enabled);
+		renderAheadController.syncEnabledSetting(enabled);
+	}
+
 	function resetSection(id: keyof typeof SECTION_KEYS): void {
 		for (const key of SECTION_KEYS[id]) editorSettings.set(key, DEFAULT_EDITOR_SETTINGS[key]);
 		if (id === 'general') {
 			soundPreferences.reset();
 			editorSession.configurePeriodicAutosave();
+			renderAheadController.syncEnabledSetting(editorSettings.prepareExportsWhileEditing);
 			timelineStore._setMaxUndoHistory(editorSettings.maxUndoHistory);
 		}
 		if (id === 'timeline') timelineStore._setSnapEnabled(editorSettings.snapByDefault);
@@ -363,6 +370,14 @@
 										/>
 									</div>
 								{/if}
+							</div>
+							<div class="flex items-center justify-between gap-4 py-3">
+								{@render rowText(m.video_editor_settings_prepare_exports())}
+								<EditorSwitch
+									label={m.video_editor_settings_prepare_exports()}
+									checked={editorSettings.prepareExportsWhileEditing}
+									onchange={setPrepareExportsWhileEditing}
+								/>
 							</div>
 							<div class="space-y-3 py-3">
 								<div class="flex items-center justify-between gap-4">

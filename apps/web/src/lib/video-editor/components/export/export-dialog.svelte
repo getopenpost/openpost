@@ -49,6 +49,12 @@
 	} from '../../export/export-fixes';
 	import { exportSpeedFactor } from '../../export/export-speed';
 	import {
+		inspectRenderAheadReadiness,
+		type RenderAheadReadiness
+	} from '../../export/render-ahead/cached-export';
+	import { renderAheadController } from '../../export/render-ahead/controller.svelte';
+	import { recordLastExportSettings } from '../../export/render-ahead/last-export-settings';
+	import {
 		exportOutcomes,
 		matchOutcome,
 		outcomeSettings,
@@ -111,6 +117,7 @@
 	let audioEncoderSupport = $state<Record<string, boolean>>({});
 	let webpSupported = $state<boolean | undefined>(undefined);
 	let instantSources = $state.raw<ReadonlyMap<string, InstantSourceInfo> | null>(null);
+	let readiness = $state.raw<RenderAheadReadiness | null>(null);
 	let busyFix = $state<number | null>(null);
 	let submitError = $state('');
 	let destroyed = false;
@@ -312,17 +319,72 @@
 	);
 	const reasons = $derived(plan ? exportReasons(plan) : []);
 	const fixesReachInstant = $derived(plan ? exportFixesReachInstant(plan) : false);
-	// The model, scaled by how fast exports of this kind really ran on this device.
+	// Opening the Export dialog boosts remaining pieces at full power with the shown settings.
+	$effect(() => {
+		if (!open || kind !== 'video' || !exportProject || !preflight.canExport) return;
+		if (plan?.kind === 'instant' || range.endFrame <= range.startFrame) return;
+		return renderAheadController.boostDialog({
+			project: exportProject,
+			media: mediaPool.mediaList,
+			workspaceId: shell.env.cloudStorage ? shell.env.workspaceId : undefined,
+			format: videoFormat,
+			codec,
+			quality,
+			width: output.width,
+			height: output.height,
+			range,
+			subtitleMode: effectiveSubtitles
+		});
+	});
+
+	// Recompute ready pieces as settings change or background pieces finish.
+	$effect(() => {
+		void renderAheadController.revision;
+		if (!open || kind !== 'video' || !exportProject || range.endFrame <= range.startFrame) {
+			readiness = null;
+			return;
+		}
+		const currentPlan = plan;
+		const controller = new AbortController();
+		void inspectRenderAheadReadiness({
+			project: exportProject,
+			media: mediaPool.mediaList,
+			format: videoFormat,
+			codec,
+			quality,
+			width: output.width,
+			height: output.height,
+			range,
+			subtitleMode: effectiveSubtitles,
+			estimatedBytes: preflight.estimatedFileSizeBytes,
+			plan: currentPlan,
+			workspaceId: shell.env.cloudStorage ? shell.env.workspaceId : undefined,
+			signal: controller.signal
+		}).then(
+			(value) => {
+				if (!controller.signal.aborted && !destroyed) readiness = value;
+			},
+			() => {
+				if (!controller.signal.aborted && !destroyed) readiness = null;
+			}
+		);
+		return () => controller.abort();
+	});
+
+	// The model, scaled by how fast exports of this kind really ran on this device,
+	// counting only the work not yet ready in browser storage.
 	const estimateSeconds = $derived(
-		exportSpeedFactor(plan?.kind ?? 'render') *
-			estimateExportSeconds({
-				kind: plan?.kind ?? 'render',
-				estimatedBytes: preflight.estimatedFileSizeBytes,
-				durationSeconds: preflight.range.frameCount / Math.max(1, fps),
-				width: output.width,
-				height: output.height,
-				fps
-			})
+		kind === 'video' && readiness !== null
+			? readiness.estimatedRemainingSeconds
+			: exportSpeedFactor(plan?.kind ?? 'render') *
+					estimateExportSeconds({
+						kind: plan?.kind ?? 'render',
+						estimatedBytes: preflight.estimatedFileSizeBytes,
+						durationSeconds: preflight.range.frameCount / Math.max(1, fps),
+						width: output.width,
+						height: output.height,
+						fps
+					})
 	);
 	const reasonContext = $derived<ReasonContext>({
 		fps,
@@ -573,6 +635,18 @@
 			if (!directory) return;
 		}
 		try {
+			if (kind === 'video') {
+				recordLastExportSettings(exportProject.id, {
+					format: videoFormat,
+					codec,
+					quality,
+					width: output.width,
+					height: output.height,
+					canvasWidth: canvas.width,
+					canvasHeight: canvas.height,
+					subtitleMode: effectiveSubtitles
+				});
+			}
 			const jobs = withDestination([buildRenderQueueJob(jobOptions(exportProject))], destination);
 			if (directory) sequenceDirectoryHandles.set(jobs[0]!.id, directory);
 			renderQueueStore.enqueue(jobs);

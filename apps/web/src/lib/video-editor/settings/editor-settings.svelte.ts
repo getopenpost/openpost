@@ -60,6 +60,7 @@ export type KeyframeEditorViews = {
 export interface EditorSettingsValue {
 	maxUndoHistory: number;
 	autoSaveIntervalMinutes: number;
+	prepareExportsWhileEditing: boolean;
 	snapByDefault: boolean;
 	canvasSnapEnabled: boolean;
 	showWaveforms: boolean;
@@ -100,6 +101,7 @@ export interface EditorSettingsValue {
 export const DEFAULT_EDITOR_SETTINGS: EditorSettingsValue = {
 	maxUndoHistory: 100,
 	autoSaveIntervalMinutes: 5,
+	prepareExportsWhileEditing: true,
 	snapByDefault: true,
 	canvasSnapEnabled: true,
 	showWaveforms: true,
@@ -247,6 +249,10 @@ export function normalizeEditorSettings(value: JsonValue): EditorSettingsValue {
 	return {
 		maxUndoHistory: clampUndoHistory(record.maxUndoHistory),
 		autoSaveIntervalMinutes: clampAutoSaveInterval(record.autoSaveIntervalMinutes),
+		prepareExportsWhileEditing:
+			typeof record.prepareExportsWhileEditing === 'boolean'
+				? record.prepareExportsWhileEditing
+				: DEFAULT_EDITOR_SETTINGS.prepareExportsWhileEditing,
 		snapByDefault:
 			typeof record.snapByDefault === 'boolean'
 				? record.snapByDefault
@@ -368,6 +374,9 @@ export function createEditorSettingsStore(storage: SettingsStorage | null = brow
 		},
 		get autoSaveIntervalMinutes(): number {
 			return state.autoSaveIntervalMinutes;
+		},
+		get prepareExportsWhileEditing(): boolean {
+			return state.prepareExportsWhileEditing;
 		},
 		get snapByDefault(): boolean {
 			return state.snapByDefault;

@@ -58,7 +58,7 @@ Toggle the **Scopes** column beside the viewer to monitor brightness and color o
 
 ## Copy a grade, match cameras, or grade the whole video
 
-- **Match color between cameras**: select one or more clips, open **Match color** in the Color dock header, choose a reference clip (whole clip or playhead frame) and strength, and click **Apply**. You can also select two or more clips on the timeline, open the clip menu, and choose **Color > Match color to first clip**. OpenPost analyzes unclipped pixels in linear working space (preferring neutral and skin areas when clear), groups clips from the same camera source so each camera gets one correction, and writes ordinary Primaries sliders you can keep editing.
+- **Match color between cameras**: select one or more clips, open **Match color** in the Color dock header, choose a reference clip (whole clip or playhead frame) and strength, and click **Apply**. You can also select two or more clips on the timeline, open the clip menu, and choose **Color > Match color to first clip**, or click **Match color** in the **Cameras** panel to match every other angle of a camera group (and all pieces already cut from them) to the active camera in one undo step. OpenPost analyzes unclipped pixels in linear working space (preferring neutral and skin areas when clear), groups clips from the same camera source so each camera gets one correction, and writes ordinary Primaries sliders you can keep editing.
 - **Auto balance**: click **Auto balance** in Primaries (or **Color > Auto balance** in the clip menu) to compute linear-space exposure and white balance automatically.
 - **Copy and paste between clips**: select a graded clip, choose **Copy grade** in the dock header, select one or more clips in the clip strip, and choose **Paste grade**.
 - **Grade the whole sequence**: switch the dock target to **Whole video** to apply one finishing grade over every clip at once.
@@ -66,7 +66,7 @@ Toggle the **Scopes** column beside the viewer to monitor brightness and color o
 
 ## Phone HDR footage (HLG and PQ)
 
-Clips recorded in HLG, PQ, or iPhone Dolby Vision are labeled as **HDR** in **Media info**. OpenPost tone-maps HDR clips to standard BT.709 SDR using one shared luminance-preserving curve across thumbnails, filmstrips, preview, stills, and export, and always renders HDR sources to tagged BT.709 rather than copying raw HDR packets into an SDR file.
+Clips recorded in HLG, PQ, or iPhone Dolby Vision are labeled as **HDR** in **Media info**. Direct cuts of homogeneous HDR clips copy fast and stay HDR with their colour tags intact. When an HDR clip is edited or combined with SDR footage, OpenPost converts it to BT.709 SDR using one shared luminance-preserving curve across thumbnails, filmstrips, paused preview, stills, proxies, and export. Dolby Vision Profile 5 files are marked unsupported rather than shown with incorrect colors.
 
 ## If something goes wrong
 

@@ -162,6 +162,10 @@ export interface RenderExportOptions {
 	encodeSegments?: VideoSegmentEncoder;
 	/** Set to false to encode every frame, also those that could keep the source's pictures. */
 	copyPictures?: boolean;
+	/** Set to false to bypass the render-ahead OPFS piece store (e.g. for reference comparisons). */
+	usePieceStore?: boolean;
+	/** Workspace id scoping the render-ahead piece store (empty/undefined means local folder project). */
+	storageWorkspaceId?: string;
 	/** Mixes and encodes the sound elsewhere. Without it this thread does. */
 	encodeAudio?: AudioEncoder;
 	/** Write into this project's exports folder instead of a temporary file. */
@@ -1367,12 +1371,12 @@ async function openPacketEncoder(
 	return { output, source };
 }
 
-function sameBytes(left: Uint8Array | null, right: Uint8Array): boolean {
+export function sameBytes(left: Uint8Array | null, right: Uint8Array): boolean {
 	return left?.length === right.length && left.every((byte, index) => byte === right[index]);
 }
 
 /** The decoder description this browser's encoder writes with these settings. */
-async function describeEncoder(
+export async function describeEncoder(
 	settings: VideoSegmentSettings,
 	fps: number
 ): Promise<Uint8Array | null> {
@@ -1418,7 +1422,7 @@ async function describeEncoder(
 	return config ? descriptionBytes(config) : null;
 }
 
-function descriptionBytes({ description }: VideoDecoderConfig): Uint8Array | null {
+export function descriptionBytes({ description }: VideoDecoderConfig): Uint8Array | null {
 	if (!description) return null;
 	return ArrayBuffer.isView(description)
 		? new Uint8Array(description.buffer, description.byteOffset, description.byteLength).slice()
@@ -1473,22 +1477,36 @@ export class TimelineSegmentRenderer {
 		});
 	}
 
-	async encode(segment: VideoSegment, onFrame: () => void): Promise<EncodedVideoSegment> {
+	async encode(
+		segment: VideoSegment,
+		onFrame: () => void,
+		signal?: AbortSignal
+	): Promise<EncodedVideoSegment> {
 		const { joiner } = this;
-		if (!segment.splice || !joiner) return this.render(segment, onFrame);
+		if (!segment.splice || !joiner) return this.render(segment, onFrame, signal);
 		let copied = 0;
 		try {
-			return await this.copy(segment, segment.splice, joiner, () => {
-				copied++;
-				onFrame();
-			});
+			return await this.copy(
+				segment,
+				segment.splice,
+				joiner,
+				() => {
+					copied++;
+					onFrame();
+				},
+				signal
+			);
 		} catch (error) {
 			if (isAbortError(error)) throw error;
 			// Whatever went wrong with copying, rendering is always correct. Frames that were already reported are not counted again.
-			return await this.render(segment, () => {
-				if (copied > 0) copied--;
-				else onFrame();
-			});
+			return await this.render(
+				segment,
+				() => {
+					if (copied > 0) copied--;
+					else onFrame();
+				},
+				signal
+			);
 		}
 	}
 
@@ -1496,7 +1514,8 @@ export class TimelineSegmentRenderer {
 		segment: VideoSegment,
 		stretch: SpliceStretch,
 		joiner: StreamJoiner,
-		onFrame: () => void
+		onFrame: () => void,
+		signal?: AbortSignal
 	): Promise<EncodedVideoSegment> {
 		if (!this.splicer) {
 			// Loaded here because it can fail, and rendering must not need it.
@@ -1504,7 +1523,7 @@ export class TimelineSegmentRenderer {
 			const { startFrame } = this.settings;
 			this.splicer = new SegmentSplicer(joiner, this.renderer, this.fps, startFrame);
 		}
-		const copied = await this.splicer.splice(segment, stretch, onFrame);
+		const copied = await this.splicer.splice(segment, stretch, onFrame, signal);
 		const timing = emptySegmentTimingStats();
 		timing.copiedFrames = segment.frameCount;
 		return { ...copied, timing };
@@ -1526,7 +1545,11 @@ export class TimelineSegmentRenderer {
 		return this.persistentEncoder;
 	}
 
-	private async render(segment: VideoSegment, onFrame: () => void): Promise<EncodedVideoSegment> {
+	private async render(
+		segment: VideoSegment,
+		onFrame: () => void,
+		signal?: AbortSignal
+	): Promise<EncodedVideoSegment> {
 		// A decoder and an encoder take its place in memory.
 		this.splicer?.release();
 		const { fps } = this;
@@ -1542,6 +1565,7 @@ export class TimelineSegmentRenderer {
 				let decodeAndComposeMs = 0;
 				const warmUp = segment.warmUpFrames ?? 0;
 				for (let frame = -warmUp; frame < frameCount; frame++) {
+					throwIfAborted(signal);
 					const timelineFrame = this.settings.startFrame + firstFrame + frame;
 					const tCompose = performance.now();
 					let picture: VideoFrame | OffscreenCanvas;
@@ -1566,6 +1590,7 @@ export class TimelineSegmentRenderer {
 					}
 					if (frame >= 0) onFrame();
 				}
+				throwIfAborted(signal);
 				const { decoderConfig, packets, stats } = await encoder.flushSegment(decodeAndComposeMs);
 				const encoded: EncodedVideoSegment = {
 					index: segment.index,
@@ -1574,7 +1599,7 @@ export class TimelineSegmentRenderer {
 					packets,
 					timing: stats
 				};
-				return this.joiner
+				return this.joiner && !this.settings.deferJoin
 					? joinEncodedSegment(encoded, this.joiner, this.settings.join!)
 					: encoded;
 			} catch (error) {
@@ -1600,6 +1625,7 @@ export class TimelineSegmentRenderer {
 			const fromMemory = await this.fromMemory;
 			this.renderer.expectUntil(this.settings.startFrame + firstFrame + frameCount - 1);
 			for (let frame = -(segment.warmUpFrames ?? 0); frame < frameCount; frame++) {
+				throwIfAborted(signal);
 				await encodeFrame(
 					this.renderer,
 					source,
@@ -1610,6 +1636,7 @@ export class TimelineSegmentRenderer {
 				);
 				if (frame >= 0) onFrame();
 			}
+			throwIfAborted(signal);
 			await output.finalize();
 		} catch (error) {
 			await output.cancel().catch(() => undefined);
@@ -1622,7 +1649,9 @@ export class TimelineSegmentRenderer {
 			decoderConfig,
 			packets
 		};
-		return this.joiner ? joinEncodedSegment(encoded, this.joiner, this.settings.join!) : encoded;
+		return this.joiner && !this.settings.deferJoin
+			? joinEncodedSegment(encoded, this.joiner, this.settings.join!)
+			: encoded;
 	}
 
 	dispose(): void {
@@ -1634,7 +1663,7 @@ export class TimelineSegmentRenderer {
 }
 
 /** Makes an encoded segment part of the stream the copied segments belong to. */
-function joinEncodedSegment(
+export function joinEncodedSegment(
 	segment: EncodedVideoSegment,
 	joiner: StreamJoiner,
 	join: readonly Uint8Array[]
@@ -1954,7 +1983,11 @@ function sidecarFor(
 	};
 }
 
-function timelineMixEntries(project: Project, startFrame: number, endFrame: number): MixEntry[] {
+export function timelineMixEntries(
+	project: Project,
+	startFrame: number,
+	endFrame: number
+): MixEntry[] {
 	const timeline = project.timeline;
 	const fps = project.metadata.fps;
 	return entriesWithAudioSources(

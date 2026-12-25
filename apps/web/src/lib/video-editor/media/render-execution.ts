@@ -2,7 +2,12 @@ import { abortError, isAbortError, throwIfAborted } from '#lib/errors.ts';
 import { ignoreAsyncCleanupError, ignoreCleanupError } from '#lib/cleanup.ts';
 import { isProfilingEnabled, startProfileSpan } from '#lib/performance/profiling.ts';
 import type { Project } from '../project/types';
-import { exportStorageRoot } from '../workspace-fs/export-storage';
+import { exportStorageRoot, exportWorkspaceId } from '../workspace-fs/export-storage';
+import {
+	createCachedAudioEncoder,
+	createCachedSegmentEncoder
+} from '../export/render-ahead/cached-export';
+import { renderAheadController } from '../export/render-ahead/controller.svelte';
 import { mediaPool } from './pool.svelte';
 import type {
 	AudioExportOptions,
@@ -476,12 +481,53 @@ function workerSegmentEncoder(
 	};
 }
 
+/** Open segment workers for background render-ahead or dialog boost, or null if unavailable. */
+export async function createRenderAheadSegmentWorkerOpener(
+	projectId: string,
+	media: readonly MediaMetadata[]
+): Promise<OpenSegmentWorker | null> {
+	try {
+		const root = await workerRoot(projectId, defaultDependencies);
+		return segmentWorkerOpener(root, {
+			...defaultDependencies,
+			media: () => [...media]
+		});
+	} catch {
+		return null;
+	}
+}
+
+/** Mix and encode audio in one worker for background render-ahead, or null if unavailable. */
+export async function createRenderAheadAudioStream(
+	project: Project,
+	media: readonly MediaMetadata[],
+	job: import('./export-audio').AudioEncodeJob,
+	signal: AbortSignal
+): Promise<AsyncGenerator<import('./export-audio').EncodedAudioPart> | null> {
+	try {
+		const root = await workerRoot(project.id, defaultDependencies);
+		return oneWorkerAudioEncoder(project, root, {
+			...defaultDependencies,
+			media: () => [...media]
+		})(job, signal);
+	} catch {
+		return null;
+	}
+}
+
 /** Render or copy the timeline as the export plan says. Callers without a plan get the preflight's. */
 export async function renderVideoExport(
 	project: Project,
 	options: RenderExportOptions = {}
 ): Promise<RenderExportResult> {
 	const { signal } = options;
+	const workspaceId = options.storageWorkspaceId ?? exportWorkspaceId(project.id);
+	const usePieceStore = options.usePieceStore !== false;
+	const renderAheadSession = renderAheadController.beginExport({
+		projectId: project.id,
+		workspaceId
+	});
+	if (!usePieceStore) renderAheadSession.abortRemaining();
 	const plan =
 		options.plan ??
 		(await planExportForRender(
@@ -497,6 +543,7 @@ export async function renderVideoExport(
 			mediaPool.mediaList,
 			signal
 		));
+	if (plan.kind !== 'render') renderAheadSession.abortRemaining();
 	const finishProfile = startProfileSpan('Export', 'video');
 	const runContext = createWorkerSegmentRunContext();
 	try {
@@ -515,15 +562,54 @@ export async function renderVideoExport(
 			});
 		let artifact: RenderedExportArtifact;
 		let threadFallbackReason: string | undefined;
+		let cachedFrames = 0;
 		try {
 			// Workers make the picture and the sound; the page writes the file.
 			const root = await workerRoot(project.id, defaultDependencies);
-			const encoders = {
-				encodeSegments: workerSegmentEncoder(root, defaultDependencies, runContext),
-				encodeAudio: workerAudioEncoder(project, root, defaultDependencies)
-			};
+			const rawAudioEncoder = workerAudioEncoder(project, root, defaultDependencies);
+			const openWorker = segmentWorkerOpener(root, defaultDependencies);
+			// SAFETY: Chromium reports deviceMemory; elsewhere it is missing and only the cores count.
+			const { deviceMemory } = navigator as Navigator & { deviceMemory?: number };
+			const mediaList = defaultDependencies.media();
+			const videoSources = mediaList.filter((entry) => entry.mimeType.startsWith('video/'));
+			const sourcePixels = Math.max(0, ...videoSources.map((entry) => entry.width * entry.height));
+			const width = options.width ?? project.metadata.width;
+			const height = options.height ?? project.metadata.height;
+			const encoders = usePieceStore
+				? {
+						encodeSegments: createCachedSegmentEncoder({
+							workspaceId,
+							quality: options.quality ?? 'standard',
+							limitsFor: (splices, hardware) =>
+								segmentWorkerLimits(navigator.hardwareConcurrency, deviceMemory, splices, {
+									width,
+									height,
+									hardware,
+									sourcePixels
+								}),
+							openWorker,
+							media: defaultDependencies.media,
+							onCachedFrames: (frames) => {
+								cachedFrames += frames;
+							},
+							claimInFlight: renderAheadSession.claimInFlight,
+							onNoClaim: renderAheadSession.abortRemaining
+						}),
+						encodeAudio: createCachedAudioEncoder({
+							projectId: project.id,
+							workspaceId,
+							media: defaultDependencies.media,
+							inner: rawAudioEncoder
+						})
+					}
+				: {
+						encodeSegments: workerSegmentEncoder(root, defaultDependencies, runContext),
+						encodeAudio: rawAudioEncoder
+					};
 			artifact = await render(encoders).catch(async (error: Error) => {
 				if (error.message?.startsWith(SPLICE_FAILED)) {
+					cachedFrames = 0;
+					renderAheadSession.abortRemaining();
 					return await render({ ...encoders, copyPictures: false });
 				}
 				// If a hardware encoder failed mid-export, mark this browser+settings bucket as
@@ -543,16 +629,20 @@ export async function renderVideoExport(
 						runContext.capabilities?.swConfig ?? null,
 						runContext.bitrate
 					);
+					cachedFrames = 0;
+					renderAheadSession.abortRemaining();
 					return await render({ ...encoders, copyPictures: options.copyPictures });
 				}
 				throw error;
 			});
 		} catch (cause) {
+			renderAheadSession.abortRemaining();
 			const error = cause instanceof Error ? cause : String(cause);
 			const reason = isAbortError(error) ? null : fallbackReason(error);
 			if (!reason) throw cause;
 			throwIfAborted(signal, 'Render cancelled');
 			threadFallbackReason = reason;
+			cachedFrames = 0;
 			artifact = await render({});
 		}
 		if (runContext.plan) {
@@ -588,9 +678,12 @@ export async function renderVideoExport(
 			range: options.range,
 			mediaList: mediaPool.mediaList
 		});
-		return { ...saved, threadFallbackReason };
+		const cachedSeconds =
+			cachedFrames > 0 ? cachedFrames / Math.max(1, project.metadata.fps) : undefined;
+		return { ...saved, cachedSeconds, threadFallbackReason };
 	} finally {
 		finishProfile?.();
+		renderAheadSession.release();
 	}
 }
 

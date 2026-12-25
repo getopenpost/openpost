@@ -86,6 +86,11 @@ export interface VideoSegmentSettings {
 	 * segment comes back as part of the one stream they join into.
 	 */
 	join?: readonly Uint8Array[];
+	/**
+	 * When true, encoded segments return pre-join packets so the caller can cache raw encoder
+	 * output before rewriting slice headers with `StreamJoiner`.
+	 */
+	deferJoin?: boolean;
 	/** Pre-validated WebCodecs encoder config so workers skip redundant `isConfigSupported` probes. */
 	encoderConfig?: VideoEncoderConfig;
 	/** Pre-probed hardware-encoder availability from the main thread. */
@@ -104,6 +109,8 @@ export interface EncodedVideoSegment {
 	index: number;
 	/** Frames that went through the encoder; the others kept the source's pictures. */
 	encodedFrames: number;
+	/** A font file did not load, so text may look different next time. Never keep such a segment. */
+	fallbackFonts?: boolean;
 	decoderConfig: VideoDecoderConfig;
 	/** Decode order, timestamps in output seconds. */
 	packets: Array<{
@@ -122,6 +129,8 @@ export interface VideoSegmentJob {
 	totalFrames: number;
 	/** What is copied and what is encoded. Everything is encoded without it. */
 	pieces?: readonly ExportPiece[];
+	/** Pre-planned segments and scheduling weights (used by render-ahead stable pieces). */
+	planned?: { segments: VideoSegment[]; workCosts: number[] };
 	/** Probed media metadata (keyframe timestamps, dimensions) for decode-aware segment cuts. */
 	media?: readonly MediaMetadata[];
 	/** Equivalent frames of hardware flush/open overhead for hardware-aware segment coalescing. */
@@ -131,6 +140,12 @@ export interface VideoSegmentJob {
 	/** Optional timing aggregation hook called with each completed segment's numeric counters. */
 	onTiming?: (stats: SegmentTimingStats, totalSegments: number) => void;
 	signal?: AbortSignal;
+	/** When aborted, stops dispatching new segments and lets only in-flight segments finish. */
+	stopDispatchSignal?: AbortSignal;
+	/** Called synchronously when a segment is dispatched to a worker. */
+	onSegmentDispatched?: (segment: VideoSegment) => void;
+	/** Called immediately when any worker completes a segment (before sequential yield). */
+	onSegmentFinished?: (segment: EncodedVideoSegment) => void;
 	onProgress: (framesDone: number) => void;
 }
 
@@ -381,15 +396,18 @@ export async function* encodeSegmentsInWorkers(
 					bitrate: job.settings.bitrate
 				}
 			: undefined;
-	const rawPlan = buildPlanWithCosts(
-		job.pieces ?? [{ firstFrame: 0, frameCount: job.totalFrames }],
-		job.project.metadata.fps,
-		limits.encoding,
-		context
-	);
 	const hwEncoding = Math.min(limits.encoding, Math.max(0, limits.hwEncoding ?? 0));
+	// Keep pre-planned (render-ahead) piece boundaries exact; coalesce only freshly planned runs.
+	const rawPlan =
+		job.planned ??
+		buildPlanWithCosts(
+			job.pieces ?? [{ firstFrame: 0, frameCount: job.totalFrames }],
+			job.project.metadata.fps,
+			limits.encoding,
+			context
+		);
 	const { segments, workCosts } =
-		hwEncoding > 0 && (job.hardwareFlushCostFrames ?? 0) > 0
+		!job.planned && hwEncoding > 0 && (job.hardwareFlushCostFrames ?? 0) > 0
 			? coalesceHardwareSegments(rawPlan.segments, rawPlan.workCosts, {
 					fps: job.project.metadata.fps,
 					bitrate: job.settings.bitrate,
@@ -399,6 +417,7 @@ export async function* encodeSegmentsInWorkers(
 			: rawPlan;
 	const workerCount = Math.min(limits.total, segments.length);
 	const waiting = [...segments];
+	const dispatched = new Set<number>();
 	const finished = new Map<number, EncodedVideoSegment>();
 	const workers = new Map<
 		SegmentWorker,
@@ -470,7 +489,20 @@ export async function* encodeSegmentsInWorkers(
 		}
 		return bestPos < 0 ? null : waiting.splice(bestPos, 1)[0]!;
 	};
+	const terminateIdleWorkers = (): void => {
+		for (const [worker, state] of [...workers.entries()]) {
+			if (state.segment !== null) continue;
+			workers.delete(worker);
+			ready.delete(worker);
+			worker.terminate();
+		}
+	};
 	const assign = (): void => {
+		if (job.stopDispatchSignal?.aborted) {
+			waiting.length = 0;
+			terminateIdleWorkers();
+			return;
+		}
 		for (const worker of [...ready]) {
 			const state = workers.get(worker);
 			if (!state) continue;
@@ -480,7 +512,9 @@ export async function* encodeSegmentsInWorkers(
 				return;
 			}
 			ready.delete(worker);
+			dispatched.add(segment.index);
 			workers.set(worker, { ...state, segment, frames: 0 });
+			job.onSegmentDispatched?.(segment);
 			worker.encode(segment);
 		}
 	};
@@ -492,8 +526,17 @@ export async function* encodeSegmentsInWorkers(
 		worker.terminate();
 		framesDone -= state.frames;
 		if (state.segment) {
-			waiting.push(state.segment);
-			waiting.sort((left, right) => left.index - right.index);
+			if (job.stopDispatchSignal?.aborted) {
+				dispatched.delete(state.segment.index);
+				wake();
+			} else {
+				waiting.push(state.segment);
+				waiting.sort((left, right) => left.index - right.index);
+			}
+		}
+		if (job.stopDispatchSignal?.aborted) {
+			if (workers.size === 0) wake();
+			return;
 		}
 		const hasEncoderLeft = [...workers.values()].some((entry) => !entry.isCopyOnly);
 		const needsEncoder =
@@ -527,15 +570,29 @@ export async function* encodeSegmentsInWorkers(
 			finishedBytes += segmentPacketBytes(event.segment);
 			if (event.segment.timing) job.onTiming?.(event.segment.timing, segments.length);
 			workers.set(worker, { ...state, segment: null, frames: 0 });
+			job.onSegmentFinished?.(event.segment);
+			if (job.stopDispatchSignal?.aborted) {
+				workers.delete(worker);
+				ready.delete(worker);
+				worker.terminate();
+				wake();
+				return;
+			}
 		}
 		ready.add(worker);
 		assign();
 		wake();
 	};
 	const onAbort = (): void => fail(abortError('Render cancelled'));
+	const onStopDispatch = (): void => {
+		waiting.length = 0;
+		terminateIdleWorkers();
+		wake();
+	};
 
 	if (job.signal?.aborted) throw abortError('Render cancelled');
 	job.signal?.addEventListener('abort', onAbort, { once: true });
+	job.stopDispatchSignal?.addEventListener('abort', onStopDispatch, { once: true });
 	try {
 		for (let index = 0; index < workerCount; index++) {
 			const isCopyOnly =
@@ -548,22 +605,29 @@ export async function* encodeSegmentsInWorkers(
 		for (const { index } of segments) {
 			while (!finished.has(index)) {
 				if (failure) throw failure;
+				if (job.stopDispatchSignal?.aborted && !dispatched.has(index)) break;
 				await new Promise<void>((resolve) => (wake = resolve));
 			}
 			if (failure) throw failure;
+			if (!finished.has(index)) continue;
 			const segment = finished.get(index)!;
 			finished.delete(index);
 			finishedBytes -= segmentPacketBytes(segment);
 			// One header describes the whole file, so encoders that disagree cannot share it.
-			const config = decoderConfigKey(segment.decoderConfig);
-			stream ??= config;
-			if (stream !== config) throw new Error('WORKER_RUNTIME_ERROR:encoder-settings-differ');
+			// When `deferJoin` is set, raw encoded segments and already-joined spliced segments
+			// coexist until the caller rewrites raw slice headers and verifies stream consistency.
+			if (!job.settings.deferJoin) {
+				const config = decoderConfigKey(segment.decoderConfig);
+				stream ??= config;
+				if (stream !== config) throw new Error('WORKER_RUNTIME_ERROR:encoder-settings-differ');
+			}
 			yield segment;
 			written = index + 1;
 			assign();
 		}
 	} finally {
 		job.signal?.removeEventListener('abort', onAbort);
+		job.stopDispatchSignal?.removeEventListener('abort', onStopDispatch);
 		for (const worker of workers.keys()) worker.terminate();
 		workers.clear();
 	}

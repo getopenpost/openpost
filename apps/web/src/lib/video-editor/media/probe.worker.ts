@@ -12,6 +12,7 @@ import { ALL_FORMATS, BlobSource, CanvasSink, EncodedPacketSink, Input } from 'm
 import { ensureProResDecoderForCodec, isProResCodec } from './prores-decoder';
 import { isAudioCodecSupported } from './audio-codec-support';
 import type { VideoFrameRateMetrics } from '@openpost/editor-shared/media';
+import { readImageExif, type ImageExifMetadata } from './exif';
 import { probeVideoFrameRate } from './video-frame-rate';
 
 export interface MediaProbeResult {
@@ -32,6 +33,8 @@ export interface MediaProbeResult {
 	hasAudio: boolean;
 	/** Composited frame count for animated GIF/WebP images; absent when static. */
 	animationFrameCount?: number;
+	/** Capture timestamp in epoch ms from EXIF metadata when present. */
+	dateTaken?: number;
 	kind: 'video' | 'audio' | 'image';
 }
 
@@ -173,7 +176,10 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 				: 'video';
 
 		if (kind === 'image') {
-			const bitmap = await createImageBitmap(file);
+			const [exif, bitmap] = await Promise.all([
+				readImageExif(file).catch((): ImageExifMetadata => ({})),
+				createImageBitmap(file, { imageOrientation: 'from-image' })
+			]);
 			const width = bitmap.width;
 			const height = bitmap.height;
 			const animation = await probeAnimatedImage(file);
@@ -203,7 +209,8 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 				audioCodecSupported: true,
 				thumbnailBlob,
 				hasAudio: false,
-				animationFrameCount: animation?.frameCount
+				animationFrameCount: animation?.frameCount,
+				dateTaken: exif.dateTaken
 			};
 			self.postMessage({ id, ok: true, result });
 			return;

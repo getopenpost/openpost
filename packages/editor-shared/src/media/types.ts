@@ -74,6 +74,8 @@ export interface MediaMetadata {
 	offlineUrl?: string;
 	contentHash?: string;
 	fileLastModified?: number;
+	/** Capture timestamp in epoch ms read from EXIF DateTimeOriginal when available. */
+	dateTaken?: number;
 	/** Original selected source identity when import preparation changes the stored file. */
 	sourceFileName?: string;
 	sourceFileSize?: number;

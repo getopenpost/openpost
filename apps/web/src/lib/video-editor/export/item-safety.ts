@@ -32,10 +32,12 @@ const KNOWN_ITEM_KEYS: Record<keyof TimelineItem, true> = {
 	compositionHeight: true,
 	compositionControlOverrides: true,
 
-	// Demo / shadow / callout
+	// Demo / shadow / callout / motion
 	demo: true,
 	clipShadow: true,
 	callout: true,
+	stabilization: true,
+	hideAreas: true,
 
 	// Source timing and streams
 	sourceStart: true,

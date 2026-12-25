@@ -173,6 +173,8 @@ export function exportReasonsWithSplices(
 				return 'transition';
 			case 'clip-edited':
 				return 'edited-video';
+			case 'source-hdr':
+				return 'hdr-source';
 			default:
 				return null;
 		}

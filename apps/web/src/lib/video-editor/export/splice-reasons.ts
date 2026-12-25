@@ -7,6 +7,7 @@ import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { VideoCodec } from 'mediabunny';
 import type { Project, TimelineItem } from '../project/types';
 import { isPlainItem, isSmallCover } from '../media/picture-layers';
+import { isHdrColorKey } from '../media/hdr-color-info';
 import {
 	isVisibleAtFrame,
 	paintOrder,
@@ -267,6 +268,14 @@ export function diagnoseSplices(input: SpliceDiagnosisInput): SpliceDiagnosis {
 		}
 		if (!probed.description || probed.duration <= 0) {
 			pushUnique(refusals, { code: 'source-stream-join', itemIds });
+			continue;
+		}
+		if (isHdrColorKey(probed.colorKey, probed.codec)) {
+			pushUnique(refusals, {
+				code: 'source-hdr',
+				itemIds,
+				detail: 'hdr'
+			});
 			continue;
 		}
 		const sourceBitrate = (probed.byteLength * 8) / probed.duration;

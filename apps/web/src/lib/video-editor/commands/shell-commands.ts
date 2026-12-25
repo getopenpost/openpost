@@ -565,7 +565,6 @@ export function createShellCommands(shell: EditorShell) {
 		),
 		...(
 			[
-				['music.detectBeats', 'detect', m.video_editor_beats_detect],
 				['music.cutOnBeats', 'cut', m.video_editor_beats_cut],
 				['music.syncToBeats', 'sync', m.video_editor_beats_sync]
 			] as const

@@ -313,6 +313,12 @@ async function handleRequest(
 			const workspaceID = editor.workspaceID;
 			return {
 				...startEditorExport(projectID, revision, async (signal, progress) => {
+					// The server links a file to its page, so pages made a moment ago are stored first.
+					if (!(await services.saveNow()))
+						throw new EditorAgentOperationError(
+							'save_failed',
+							'The design could not be saved, so nothing was exported'
+						);
 					const files: Record<string, unknown>[] = [];
 					for (const [position, pageID] of pageIDs.entries()) {
 						const pageIndex = document.pages.findIndex((page) => page.id === pageID);

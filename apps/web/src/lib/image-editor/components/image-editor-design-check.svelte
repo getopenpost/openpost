@@ -1,5 +1,6 @@
 <!-- What design.check found, as a short list people can act on before they export. -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toUserMessage } from '#lib/errors.ts';
@@ -18,6 +19,7 @@
 	let checks = $state.raw<DesignCheck[]>([]);
 	let showAll = $state(false);
 	let fixing = $state(false);
+	let list = $state<HTMLUListElement>();
 	const shown = $derived(showAll ? checks : checks.slice(0, SHORT_LIST));
 	const pageNumbers = $derived(
 		new Map(editor.document?.pages.map((page, index) => [page.id, index + 1]))
@@ -42,6 +44,7 @@
 
 	async function repair(check: DesignCheck): Promise<void> {
 		if (!check.fix || fixing) return;
+		const position = shown.filter((entry) => entry.fix).indexOf(check);
 		fixing = true;
 		const { document } = editor;
 		try {
@@ -60,6 +63,10 @@
 			showToast(toUserMessage(cause, m.image_editor_check_fix_failed()), 'error');
 		} finally {
 			fixing = false;
+			// The button that was pressed is gone; the keyboard goes on with the one that took its place.
+			await tick();
+			const buttons = list?.querySelectorAll('button') ?? [];
+			buttons[Math.min(position, buttons.length - 1)]?.focus();
 		}
 	}
 </script>
@@ -69,7 +76,7 @@
 		<h3 id="image-editor-design-check" class="text-sm font-medium">
 			{m.compose_checks_optional()}
 		</h3>
-		<ul class="divide-y">
+		<ul bind:this={list} class="divide-y">
 			{#each shown as check (`${check.code}:${check.page_id}:${check.layer_ids.join()}`)}
 				<li class="flex min-h-9 items-center gap-2 py-1 text-sm">
 					<span class="min-w-0 flex-1 text-pretty text-muted-foreground" dir="auto">

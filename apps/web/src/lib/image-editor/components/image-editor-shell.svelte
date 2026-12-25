@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { replaceEqualDeep } from '@tanstack/svelte-query';
 	import { afterNavigate, goto } from '$app/navigation';
@@ -206,15 +206,18 @@
 		const workspaceID = editor.workspaceID;
 		const projectID = editor.id;
 		if (guestMode || !editor.canEdit || !workspaceID || !projectID) return;
-		return connectEditorAgent({
-			workspaceID,
-			projectID,
-			kind: 'image',
-			handle: (request) => handleImageAgentRequest(editor, request, actionServices),
-			state: async () => ({ projectName: editor.document?.title ?? '' }),
-			onStatus: (status) => (agentConnectionStatus = status),
-			onSession: (session) => (agentSessionID = session)
-		});
+		// Registering reads the title; tracking it would reconnect on every edit and drop the request that made it.
+		return untrack(() =>
+			connectEditorAgent({
+				workspaceID,
+				projectID,
+				kind: 'image',
+				handle: (request) => handleImageAgentRequest(editor, request, actionServices),
+				state: async () => ({ projectName: editor.document?.title ?? '' }),
+				onStatus: (status) => (agentConnectionStatus = status),
+				onSession: (session) => (agentSessionID = session)
+			})
+		);
 	});
 	$effect(() => {
 		editor.setBrandKit(initialBrandKit);
@@ -2348,7 +2351,6 @@
 				name: layer.name,
 				workspaceID: editor.workspaceID,
 				designID: editor.id,
-				pageID: editor.activePageID,
 				guestMode,
 				removal: backgroundRemoval,
 				modelBaseURL: backgroundModelBaseURL,

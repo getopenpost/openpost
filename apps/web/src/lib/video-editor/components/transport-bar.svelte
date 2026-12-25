@@ -283,7 +283,7 @@
 			{#if playing}<ProtectedIcon icon="pause" />{:else}<ProtectedIcon icon="play" />{/if}
 		</Button>
 		<Button
-			class="hidden @min-[520px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
+			class="hidden @min-[680px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
 			size="icon-xs"
 			variant="ghost"
 			disabled={timelineStore.seekLocked}
@@ -429,7 +429,7 @@
 			</Popover.Content>
 		</Popover.Root>
 		<span
-			class="text-[var(--video-editor-muted)] max-[479px]:hidden [@media(pointer:coarse)]:@max-[639px]/program:hidden"
+			class="text-[var(--video-editor-muted)] max-[479px]:hidden @max-[439px]/program:hidden [@media(pointer:coarse)]:@max-[639px]/program:hidden"
 			><span class="mx-0.5 opacity-50" aria-hidden="true">/</span>{durationTimecode}</span
 		>
 	</span>
@@ -584,7 +584,7 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 		<Button
-			class="hidden @min-[520px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
+			class="hidden @min-[680px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
 			size="icon-xs"
 			variant="ghost"
 			aria-label={m.video_editor_preview_zoom_out()}
@@ -625,7 +625,7 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 		<Button
-			class="hidden @min-[520px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
+			class="hidden @min-[680px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
 			size="icon-xs"
 			variant="ghost"
 			aria-label={m.video_editor_preview_zoom_in()}

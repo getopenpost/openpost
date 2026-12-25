@@ -36,6 +36,7 @@
 	import AnimatedImagePlaybackSection from '../animated-image-playback-section.svelte';
 	import AnchorSection from './anchor-section.svelte';
 	import AppearanceSection from './appearance-section.svelte';
+	import CameraRow from './camera-row.svelte';
 	import AudioSection from './audio-section.svelte';
 	import FocusSection from './focus-section.svelte';
 	import CursorSection from './cursor-section.svelte';
@@ -331,6 +332,7 @@
 						{m.video_editor_inspector_shared_settings({ count: selected.length })}
 					</p>
 				{/if}
+				{#if selected.length === 1 && primary.multicam}<CameraRow item={primary} />{/if}
 				{#each visibleSections as section (revealKey(section))}
 					<div
 						use:scrollIntoView={section.id}

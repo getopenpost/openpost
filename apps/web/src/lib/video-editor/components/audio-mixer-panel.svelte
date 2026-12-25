@@ -539,7 +539,7 @@
 			data-mixer-check-readout
 		>
 			{#if mixChecking}
-				{m.video_editor_agent_running()}
+				{m.video_editor_enhance_voice_measuring()}
 			{:else if mixCheckError}
 				{mixCheckError}
 			{:else if mixCheckResult}

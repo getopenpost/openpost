@@ -222,7 +222,7 @@ func editorReferenceEntries(kind string) []map[string]any {
 	for _, guide := range editorReferenceGuides(kind) {
 		entries = append(entries, mergeReferenceKind("guide", guide))
 	}
-	names := append([]string{"editor_sessions"}, editorAgentOperationNames(kind)...)
+	names := append([]string{"editor_sessions"}, editorAssistantOperations(kind)...)
 	for _, name := range names {
 		definition, ok := mcpOperationByName(name)
 		if !ok {

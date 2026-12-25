@@ -30,7 +30,10 @@ import {
 } from '../demo/clip-analysis.ts';
 import { parseCursor } from '../demo/cursor-import.ts';
 import { cursorDefaults } from '../demo/cursor-timeline.ts';
-import { trimDeadTimeAction } from '../timeline/actions/trim-dead-time.ts';
+import {
+	findLockedTrackOverClipRange,
+	trimDeadTimeAction
+} from '../timeline/actions/trim-dead-time.ts';
 import {
 	suggestedZoom,
 	demoSession,
@@ -466,6 +469,14 @@ export const demoCommands = [
 		run: async (_ctx, a) => {
 			const item = store.itemById.get(a.itemId);
 			if (!item || item.type !== 'video' || locked(item)) return invalid();
+			const lockedConflict = findLockedTrackOverClipRange(item);
+			if (lockedConflict) {
+				return commandFailure(
+					'locked',
+					m.demo_trim_dead_time_locked({ track: lockedConflict.trackName }),
+					{ itemId: lockedConflict.itemId }
+				);
+			}
 			const span = getItemSourceSpanSeconds(item, store.fps);
 			if (!span) return invalid();
 
@@ -517,6 +528,8 @@ export const demoCommands = [
 					speed: a.speed,
 					clipIds: [],
 					badgeItemIds: [],
+					rippledItemIds: [],
+					rippledTrackNames: [],
 					intervals: [],
 					notice: m.demo_trim_dead_time_none(),
 					tone: 'info' as const
@@ -530,29 +543,47 @@ export const demoCommands = [
 				showSpeedBadge: a.showSpeedBadge
 			});
 			if (!result.ok) {
-				return result.code === 'nothing-to-trim'
-					? {
-							ok: true as const,
-							changed: false,
-							trimmedCount: 0,
-							savedSeconds: 0,
-							speed: a.speed,
-							clipIds: [],
-							badgeItemIds: [],
-							intervals: [],
-							notice: m.demo_trim_dead_time_none(),
-							tone: 'info' as const
-						}
-					: commandFailure(result.code, m.demo_invalid());
+				if (result.code === 'nothing-to-trim') {
+					return {
+						ok: true as const,
+						changed: false,
+						trimmedCount: 0,
+						savedSeconds: 0,
+						speed: a.speed,
+						clipIds: [],
+						badgeItemIds: [],
+						rippledItemIds: [],
+						rippledTrackNames: [],
+						intervals: [],
+						notice: m.demo_trim_dead_time_none(),
+						tone: 'info' as const
+					};
+				}
+				if (result.code === 'locked' && result.trackName) {
+					return commandFailure(
+						'locked',
+						m.demo_trim_dead_time_locked({ track: result.trackName }),
+						{ itemId: result.itemId }
+					);
+				}
+				return commandFailure(result.code, m.demo_invalid());
 			}
+			const notice =
+				result.rippledTrackNames.length > 0
+					? m.demo_trim_dead_time_done_rippled({
+							count: result.trimmedCount,
+							seconds: result.savedSeconds.toFixed(1),
+							tracks: result.rippledTrackNames.join(', ')
+						})
+					: m.demo_trim_dead_time_done({
+							count: result.trimmedCount,
+							seconds: result.savedSeconds.toFixed(1)
+						});
 			return {
 				...result,
 				changed: true,
 				undoable: true,
-				notice: m.demo_trim_dead_time_done({
-					count: result.trimmedCount,
-					seconds: result.savedSeconds.toFixed(1)
-				}),
+				notice,
 				tone: 'success' as const
 			};
 		}

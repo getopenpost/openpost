@@ -25,6 +25,13 @@ import {
 import { cursorAt } from './cursor-timeline.ts';
 import { cutsBySpeaker, LEVEL_STEP_SECONDS } from '../multicam/auto-switch.ts';
 import { buildAutoClusters, generateClickAutoZooms, generateScreenAutoZooms } from './auto-zoom.ts';
+import {
+	AudioReadFailureError,
+	collectAudibleClipsForRange,
+	isMusicRoleTrack,
+	measureClipCombinedAudioLevels
+} from './clip-analysis.ts';
+import { mediaPool } from '../media/pool.svelte.ts';
 import { findDeadTimeIntervals, formatSpeedSign } from './dead-time.ts';
 import { geometry, viewport } from './focus-geometry.ts';
 import { focusAt } from './focus-timeline.ts';
@@ -985,6 +992,189 @@ describe('Trim dead time in screen recordings using clip.speed ripple + speed si
 		expect(timelineStore.itemById.get('screen-main')?.durationInFrames).toBe(600);
 		expect(timelineStore.itemById.get('outro')?.from).toBe(600);
 		expect(timelineStore.markers.find((m) => m.id === outroMarkerId)?.frame).toBe(600);
+	});
+
+	it('listens to overlapping voice-overs, excludes explicit Music tracks, and stops on failed audio reads', async () => {
+		const tracks = createDefaultTracks();
+		const videoTrack = tracks.find((t) => t.kind === 'video')!;
+		const voiceTrack = tracks.find((t) => t.kind === 'audio')!;
+		voiceTrack.name = 'Voiceover';
+		const musicTrack = {
+			...voiceTrack,
+			id: 'track-music',
+			name: 'Music',
+			order: voiceTrack.order + 1
+		};
+		timelineStore.setAll({ tracks: [...tracks, musicTrack], fps: 30 });
+		expect(isMusicRoleTrack(musicTrack)).toBe(true);
+		expect(isMusicRoleTrack(voiceTrack)).toBe(false);
+
+		const screenItem: TimelineItem = {
+			id: 'screen-no-audio',
+			trackId: videoTrack.id,
+			type: 'video',
+			from: 0,
+			durationInFrames: 300,
+			sourceStart: 0,
+			sourceEnd: 300,
+			sourceDuration: 300,
+			sourceFps: 30,
+			label: 'Screen',
+			mediaId: 'm-silent-screen'
+		};
+		const voiceItem: TimelineItem = {
+			id: 'vo-1',
+			trackId: voiceTrack.id,
+			type: 'audio',
+			from: 90,
+			durationInFrames: 120,
+			sourceStart: 0,
+			sourceEnd: 120,
+			sourceDuration: 120,
+			sourceFps: 30,
+			label: 'VO',
+			mediaId: 'm-vo'
+		};
+		const musicItem: TimelineItem = {
+			id: 'bgm-1',
+			trackId: musicTrack.id,
+			type: 'audio',
+			from: 0,
+			durationInFrames: 300,
+			sourceStart: 0,
+			sourceEnd: 300,
+			sourceDuration: 300,
+			sourceFps: 30,
+			label: 'Song',
+			mediaId: 'm-music'
+		};
+		timelineStore._setItems([screenItem, voiceItem, musicItem]);
+
+		const makeMedia = (id: string, hasAudio: boolean): MediaMetadata => ({
+			id,
+			storageType: 'handle',
+			fileName: `${id}.mp4`,
+			fileSize: 16,
+			mimeType: hasAudio ? 'audio/mp4' : 'video/mp4',
+			duration: 10,
+			width: 1280,
+			height: 720,
+			fps: 30,
+			codec: 'aac',
+			bitrate: 0,
+			tags: [],
+			hasAudio
+		});
+		mediaPool.clear();
+		mediaPool.upsert(makeMedia('m-silent-screen', false), 'ready');
+		mediaPool.upsert(makeMedia('m-vo', true), 'ready');
+		mediaPool.upsert(makeMedia('m-music', true), 'ready');
+
+		// Voice-over is included; explicit Music track is excluded.
+		const audible = collectAudibleClipsForRange(
+			screenItem,
+			timelineStore.items,
+			timelineStore.tracks
+		);
+		expect(audible.map((i) => i.id)).toEqual(['screen-no-audio', 'vo-1']);
+
+		// Combined audio levels include voice-over speech at 3..7 s and skip the silent screen video.
+		const controller = new AbortController();
+		const levels = await measureClipCombinedAudioLevels(screenItem, {
+			signal: controller.signal,
+			onProgress: () => {},
+			readLevels: async (mediaId) => {
+				expect(mediaId).toBe('m-vo');
+				return [Array.from({ length: 40 }, () => -15)];
+			}
+		});
+		expect(levels).toBeDefined();
+		expect(levels![5]).toBeNull();
+		expect(levels![40]).toBe(-15);
+
+		// A failed sound read MUST throw AudioReadFailureError instead of falling back to picture alone.
+		await expect(
+			measureClipCombinedAudioLevels(screenItem, {
+				signal: controller.signal,
+				onProgress: () => {},
+				readLevels: async () => {
+					throw new Error('decoder crashed');
+				}
+			})
+		).rejects.toBeInstanceOf(AudioReadFailureError);
+		mediaPool.clear();
+	});
+
+	it('stops when a locked track overlaps the range and reports rippled unlocked tracks', async () => {
+		const tracks = createDefaultTracks();
+		const videoTrack = tracks.find((t) => t.kind === 'video')!;
+		const otherTrack = {
+			...videoTrack,
+			id: 'track-broll',
+			name: 'B-roll',
+			locked: true,
+			syncLock: true,
+			order: videoTrack.order - 1
+		};
+		timelineStore.setAll({ tracks: [otherTrack, ...tracks], fps: 30 });
+		timelineStore._setItems([
+			{
+				id: 'screen-main',
+				trackId: videoTrack.id,
+				type: 'video',
+				from: 0,
+				durationInFrames: 300,
+				sourceStart: 0,
+				sourceEnd: 300,
+				sourceDuration: 300,
+				sourceFps: 30,
+				label: 'Screen',
+				mediaId: 'm-screen'
+			},
+			{
+				id: 'locked-broll',
+				trackId: otherTrack.id,
+				type: 'video',
+				from: 180,
+				durationInFrames: 60,
+				sourceStart: 0,
+				sourceEnd: 60,
+				sourceDuration: 60,
+				sourceFps: 30,
+				label: 'Callout',
+				mediaId: 'm-broll'
+			}
+		]);
+
+		const lockedReply = await registry.invoke('demo.trimDeadTime', {
+			itemId: 'screen-main',
+			intervals: [{ start: 2, end: 6 }],
+			speed: 4
+		});
+		expect(lockedReply.ok).toBe(false);
+		if (!lockedReply.ok) {
+			expect(lockedReply.code).toBe('locked');
+			expect(lockedReply.message).toContain('B-roll');
+		}
+		// Timeline untouched on locked failure.
+		expect(timelineStore.itemById.get('screen-main')?.durationInFrames).toBe(300);
+
+		// Unlock B-roll: now it ripples and reports B-roll in rippledTrackNames and notice.
+		otherTrack.locked = false;
+		timelineStore._setTracks([otherTrack, ...tracks]);
+		const unlockedReply = await registry.invoke('demo.trimDeadTime', {
+			itemId: 'screen-main',
+			intervals: [{ start: 2, end: 6 }],
+			speed: 4
+		});
+		expect(unlockedReply).toMatchObject({
+			ok: true,
+			changed: true,
+			rippledTrackNames: ['B-roll']
+		});
+		if (unlockedReply.ok) {
+			expect(unlockedReply.notice).toContain('B-roll');
+		}
 	});
 });
 

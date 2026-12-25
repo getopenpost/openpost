@@ -14,13 +14,61 @@ import type {
 	MicrophoneLevelsResult
 } from '../multicam/microphone-levels.worker.ts';
 import { LEVEL_STEP_SECONDS } from '../multicam/auto-switch.ts';
-import type { TimelineItem } from '../project/types.ts';
+import type { TimelineItem, TimelineTrack } from '../project/types.ts';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte.ts';
 import { getItemSourceSpanSeconds } from '../timeline/utils/media-item-frames.ts';
 import { analyzeScreenRecording } from './activity-analysis-client.ts';
 import type { ScreenAnalysisResult } from './screen-activity.ts';
 
 let analysisTaskNumber = 0;
+
+/**
+ * True only when the person explicitly named the track as a music role
+ * (for example "Music", "Music 1", "Background music", or "Slideshow music").
+ */
+export function isMusicRoleTrack(track: TimelineTrack | undefined): boolean {
+	if (!track) return false;
+	return /^\s*(?:bg\s+|background\s+|slideshow\s+)?music(?:\s+\d+)?\s*$/i.test(track.name);
+}
+
+/**
+ * Collects every audible clip overlapping `[item.from, item.from + item.durationInFrames]`
+ * across all unmuted tracks (excluding tracks whose own role is clearly music).
+ */
+export function collectAudibleClipsForRange(
+	item: TimelineItem,
+	items: readonly TimelineItem[],
+	tracks: readonly TimelineTrack[]
+): TimelineItem[] {
+	const rangeStart = item.from;
+	const rangeEnd = item.from + item.durationInFrames;
+	const trackById = new Map(tracks.map((track) => [track.id, track]));
+	const audible: TimelineItem[] = [];
+
+	for (const candidate of items) {
+		if (candidate.disabled || candidate.muted) continue;
+		const isSelf = candidate.id === item.id;
+		const overlaps =
+			candidate.from < rangeEnd && candidate.from + candidate.durationInFrames > rangeStart;
+		if (!isSelf && !overlaps) continue;
+		const track = trackById.get(candidate.trackId);
+		if (track?.muted) continue;
+		if (!isSelf && isMusicRoleTrack(track)) continue;
+		if (candidate.type === 'audio') {
+			audible.push(candidate);
+		} else if (candidate.type === 'video' && !candidate.audioDetached) {
+			audible.push(candidate);
+		}
+	}
+	return audible;
+}
+
+export class AudioReadFailureError extends Error {
+	constructor(message: string, options?: ErrorOptions) {
+		super(message, options);
+		this.name = 'AudioReadFailureError';
+	}
+}
 
 export async function runCancellableScreenTask<T>(
 	label: string,
@@ -48,7 +96,9 @@ export async function runCancellableScreenTask<T>(
 			cancelled: isAbortError(error),
 			message: isAbortError(error)
 				? m.video_editor_multicam_cancelled()
-				: toUserMessage(error, m.demo_failed())
+				: error instanceof AudioReadFailureError
+					? error.message
+					: toUserMessage(error, m.demo_failed())
 		};
 	} finally {
 		mediaTasks.finish(taskId, revision);
@@ -76,75 +126,128 @@ export async function analyzeVideoClipScreen(
 	);
 }
 
+export type AudioLevelReader = (
+	mediaId: string,
+	request: { startSeconds: number; endSeconds: number; allowMissingAudio: boolean },
+	options: { signal: AbortSignal; onProgress: (value: number) => void }
+) => Promise<MicrophoneLevelsResult>;
+
+async function defaultAudioLevelReader(
+	mediaId: string,
+	request: { startSeconds: number; endSeconds: number; allowMissingAudio: boolean },
+	options: { signal: AbortSignal; onProgress: (value: number) => void }
+): Promise<MicrophoneLevelsResult> {
+	const media = mediaPool.get(mediaId);
+	if (!media) throw new Error('Missing media');
+	const blob = await resolveMediaBlob(media, { signal: options.signal });
+	return runAnalysisWorker<MicrophoneLevelsRequest, MicrophoneLevelsResult>(
+		() =>
+			new Worker(new URL('../multicam/microphone-levels.worker.ts', import.meta.url), {
+				type: 'module'
+			}),
+		{
+			blob,
+			startSeconds: request.startSeconds,
+			endSeconds: request.endSeconds,
+			channel: 'all',
+			allowMissingAudio: request.allowMissingAudio
+		},
+		'Audio loudness',
+		options
+	);
+}
+
 /**
- * Measures maximum audio loudness per 0.1 s step across the clip's own audio (unless
- * detached) and any linked audio clip (such as a separate Recorder microphone track).
+ * Measures maximum audio loudness per 0.1 s step across every audible clip
+ * overlapping `item` (its own audio unless detached, linked mic tracks, and
+ * voice-overs on other tracks; excluding tracks explicitly named as music).
+ *
+ * Only clips that genuinely have no sound are skipped. A failed sound read
+ * throws AudioReadFailureError so speeding up quiet parts never speeds up speech.
  */
 export async function measureClipCombinedAudioLevels(
 	item: TimelineItem,
-	options: { signal: AbortSignal; onProgress: (value: number) => void }
+	options: {
+		signal: AbortSignal;
+		onProgress: (value: number) => void;
+		readLevels?: AudioLevelReader;
+	}
 ): Promise<Array<number | null> | undefined> {
 	const fps = timelineStore.fps;
 	const span = getItemSourceSpanSeconds(item, fps);
 	if (!span) return undefined;
 
-	const audibleItems: TimelineItem[] = [];
-	const itemMedia = item.mediaId ? mediaPool.get(item.mediaId) : undefined;
-	if (!item.audioDetached && itemMedia && itemMedia.hasAudio !== false) {
-		audibleItems.push(item);
-	}
-	if (item.linkedGroupId) {
-		for (const candidate of timelineStore.items) {
-			if (
-				candidate.id === item.id ||
-				candidate.type !== 'audio' ||
-				candidate.linkedGroupId !== item.linkedGroupId
-			) {
-				continue;
-			}
-			const media = candidate.mediaId ? mediaPool.get(candidate.mediaId) : undefined;
-			if (media && media.hasAudio !== false) audibleItems.push(candidate);
-		}
-	}
+	const audibleItems = collectAudibleClipsForRange(item, timelineStore.items, timelineStore.tracks);
 	if (audibleItems.length === 0) return undefined;
 
+	const readLevels = options.readLevels ?? defaultAudioLevelReader;
+	const rangeStart = item.from;
+	const rangeEnd = item.from + item.durationInFrames;
 	const totalSteps = Math.max(1, Math.ceil((span.end - span.start) / LEVEL_STEP_SECONDS));
 	const combined: Array<number | null> = Array.from({ length: totalSteps }, () => null);
 	let measuredAny = false;
 
 	for (const [index, audioItem] of audibleItems.entries()) {
 		const media = audioItem.mediaId ? mediaPool.get(audioItem.mediaId) : undefined;
+		if (!media) {
+			throw new AudioReadFailureError(m.demo_trim_dead_time_audio_failed());
+		}
+		// Only a clip that truly has no sound may be skipped.
+		if (media.hasAudio === false) continue;
+
 		const audioSpan = getItemSourceSpanSeconds(audioItem, fps);
-		if (!media || !audioSpan) continue;
+		if (!audioSpan) continue;
+		const overlapFrom = Math.max(rangeStart, audioItem.from);
+		const overlapTo = Math.min(rangeEnd, audioItem.from + audioItem.durationInFrames);
+		if (overlapTo <= overlapFrom) continue;
+
+		const rate = audioItem.speed ?? 1;
+		const startSeconds = Math.max(
+			audioSpan.start,
+			audioSpan.start + ((overlapFrom - audioItem.from) / fps) * rate
+		);
+		const endSeconds = Math.min(
+			audioSpan.end,
+			audioSpan.start + ((overlapTo - audioItem.from) / fps) * rate
+		);
+		if (endSeconds <= startSeconds) continue;
+
+		let channelArrays: MicrophoneLevelsResult;
 		try {
-			const blob = await resolveMediaBlob(media, { signal: options.signal });
-			const measured = await runAnalysisWorker<MicrophoneLevelsRequest, MicrophoneLevelsResult>(
-				() =>
-					new Worker(new URL('../multicam/microphone-levels.worker.ts', import.meta.url), {
-						type: 'module'
-					}),
-				{ blob, startSeconds: audioSpan.start, endSeconds: audioSpan.end, channel: 'all' },
-				'Audio loudness',
+			channelArrays = await readLevels(
+				media.id,
+				{
+					startSeconds,
+					endSeconds,
+					allowMissingAudio: media.hasAudio === undefined
+				},
 				{
 					signal: options.signal,
 					onProgress: (p) => options.onProgress((index + p) / audibleItems.length)
 				}
 			);
-			const channelArrays = measured;
-			const offsetSteps = Math.round((audioItem.from - item.from) / fps / LEVEL_STEP_SECONDS);
-			for (const channelLevels of channelArrays) {
-				for (let i = 0; i < channelLevels.length; i++) {
-					const targetIdx = i + offsetSteps;
-					if (targetIdx < 0 || targetIdx >= totalSteps) continue;
-					const level = channelLevels[i]!;
-					const prev = combined[targetIdx];
-					combined[targetIdx] = prev === null ? level : Math.max(prev, level);
-					measuredAny = true;
-				}
-			}
 		} catch (error) {
 			if (isAbortError(error)) throw error;
-			// A video file whose probed audio stream is absent or unreadable falls back cleanly to visual stillness.
+			throw new AudioReadFailureError(m.demo_trim_dead_time_audio_failed(), { cause: error });
+		}
+
+		if (channelArrays.length === 0) {
+			if (media.hasAudio === true) {
+				throw new AudioReadFailureError(m.demo_trim_dead_time_audio_failed());
+			}
+			continue;
+		}
+
+		const offsetSteps = Math.round((overlapFrom - rangeStart) / fps / LEVEL_STEP_SECONDS);
+		for (const channelLevels of channelArrays) {
+			for (let i = 0; i < channelLevels.length; i++) {
+				const targetIdx = i + offsetSteps;
+				if (targetIdx < 0 || targetIdx >= totalSteps) continue;
+				const level = channelLevels[i]!;
+				const prev = combined[targetIdx];
+				combined[targetIdx] = prev === null ? level : Math.max(prev, level);
+				measuredAny = true;
+			}
 		}
 	}
 

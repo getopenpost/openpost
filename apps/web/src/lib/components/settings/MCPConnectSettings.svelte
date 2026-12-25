@@ -168,10 +168,10 @@
 				{/snippet}
 			</Popover.Trigger>
 			<Popover.Content align="end" class="w-72 max-w-[calc(100vw-2rem)] p-2">
-				<div class="space-y-1" role="group" aria-label={m.settings_mcp_tools_label()}>
+				<div class="space-y-1" role="radiogroup" aria-label={m.settings_mcp_tools_label()}>
 					<button
 						type="button"
-						role="menuitemradio"
+						role="radio"
 						aria-checked={mode === 'everyday'}
 						class="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-start text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 						onclick={selectEveryday}
@@ -183,7 +183,7 @@
 					</button>
 					<button
 						type="button"
-						role="menuitemradio"
+						role="radio"
 						aria-checked={mode === 'all'}
 						class="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-start text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 						onclick={selectEverything}

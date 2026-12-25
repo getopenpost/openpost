@@ -67,6 +67,7 @@ var mcpCoreOperationOrder = []string{
 	"editor_context",
 	"editor_reference",
 	"timeline_inspect",
+	"media_library",
 	"video_edit",
 	"preview_render",
 }

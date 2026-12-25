@@ -47,8 +47,8 @@ func TestEveryMCPOperationDeclaresValidGroupAndCoreList(t *testing.T) {
 		}
 	}
 
-	require.GreaterOrEqual(t, coreCount, 15, "core list should contain 15 to 18 everyday tools")
-	require.LessOrEqual(t, coreCount, 18, "core list should contain 15 to 18 everyday tools")
+	require.GreaterOrEqual(t, coreCount, 15, "core list should contain 15 to 20 everyday tools")
+	require.LessOrEqual(t, coreCount, 20, "core list should contain 15 to 20 everyday tools")
 	for _, name := range mcpCoreOperationOrder {
 		require.True(t, seen[name], "core operation %q missing from catalog", name)
 	}

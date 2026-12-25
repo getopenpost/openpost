@@ -182,7 +182,7 @@ Access: Read, reaches a network.
 
 ### create_post
 
-**Create post.** Create a post draft with optional destination variants. scheduled_at only saves a desired time; call schedule_post or publish_post_now to enqueue. Returns post, job_id in the structured result.
+**Create post.** Create a post draft with optional destination variants. scheduled_at only saves a desired time; call schedule_post or publish_post_now to enqueue. To turn a Scratchpad idea into a post, run create_scratchpad_draft instead. Returns post, job_id in the structured result.
 
 Access: Full.
 
@@ -355,7 +355,7 @@ Access: Full, reaches a network.
 
 ### publish_post_now
 
-**Publish post now.** Validate and queue a post when it should publish as soon as a worker is available. Returns the queued post state and durable publishing job ID. This action is irreversible once a worker picks it up; repeat the call with confirm=true to proceed.
+**Publish post now.** Validate and queue a post when it should publish as soon as a worker is available. Returns the queued post state and durable publishing job ID. This action is irreversible once a worker picks it up; repeat the call with confirm=true to proceed. For a post that failed, run retry_failed_variants instead.
 
 Access: Full, reaches a network.
 
@@ -831,7 +831,7 @@ Workspace media library, uploads, image fitting, and cleanup.
 
 | Tool                                              | Default   | Access                  | What it does                                                                                                      |
 | ------------------------------------------------- | --------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| [`list_media`](#list_media)                       | Core      | Read                    | Find existing workspace assets before uploading or attaching media.                                               |
+| [`list_media`](#list_media)                       | Core      | Read                    | Find existing Workspace assets for posts before uploading or attaching media.                                     |
 | [`upload_media_from_url`](#upload_media_from_url) | On demand | Full, reaches a network | Import an externally hosted asset when it is not already in the workspace media library.                          |
 | [`upload_media_base64`](#upload_media_base64)     | On demand | Full                    | Upload a local file when the client cannot show a file picker and no public URL is available.                     |
 | [`prepare_media_image`](#prepare_media_image)     | On demand | Full                    | Create a separate ready image derivative fitted to a connected account and destination format.                    |
@@ -841,7 +841,7 @@ Workspace media library, uploads, image fitting, and cleanup.
 
 ### list_media
 
-**List media.** Find existing workspace assets before uploading or attaching media. Returns media IDs, file details, processing state, usage, and deletion eligibility in newest-first order, up to limit items per response. Follow next_cursor with the cursor input while has_more is true instead of widening the limit.
+**List media.** Find existing Workspace assets for posts before uploading or attaching media. The clips inside an open video project are in media_library, not here. Returns media IDs, file details, processing state, usage, and deletion eligibility in newest-first order, up to limit items per response. Follow next_cursor with the cursor input while has_more is true instead of widening the limit.
 
 Access: Read.
 
@@ -965,7 +965,7 @@ Connected Video Editor projects, timelines, footage analysis, editing, and expor
 | [`project_open`](#project_open)                     | On demand | Full   | Open a project in the connected editor tab, so one tab processes many projects one after another.                                                                                                                                                                                                                                                                                                         |
 | [`media_search`](#media_search)                     | On demand | Read   | Search available transcripts across all project media, including sources not on the timeline.                                                                                                                                                                                                                                                                                                             |
 | [`media_inspect`](#media_inspect)                   | On demand | Read   | Read one source's metadata and a bounded page of available source transcript words.                                                                                                                                                                                                                                                                                                                       |
-| [`media_library`](#media_library)                   | On demand | Read   | List all imported source media in the connected Video Project, including assets not yet on the timeline.                                                                                                                                                                                                                                                                                                  |
+| [`media_library`](#media_library)                   | Core      | Read   | List all imported source media in the connected Video Project, including assets not yet on the timeline.                                                                                                                                                                                                                                                                                                  |
 | [`media_analysis`](#media_analysis)                 | On demand | Full   | Start or cancel the connected Video Editor's local source-transcription job for an audio or video asset.                                                                                                                                                                                                                                                                                                  |
 | [`media_analysis_status`](#media_analysis_status)   | On demand | Read   | Read the connected Video Editor's transcription job state, analysis version, and word count.                                                                                                                                                                                                                                                                                                              |
 | [`media_frame`](#media_frame)                       | On demand | Read   | Decode one bounded JPEG frame from source media before timeline effects and composition.                                                                                                                                                                                                                                                                                                                  |

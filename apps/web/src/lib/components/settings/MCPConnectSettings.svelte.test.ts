@@ -21,7 +21,7 @@ it('updates the MCP address and CLI snippet for everyday, everything, and picked
 	await expect.element(snippetInput).toHaveValue('openpost-mcp');
 
 	await trigger.click();
-	await page.getByRole('menuitemradio', { name: 'Everything' }).click();
+	await page.getByRole('radio', { name: 'Everything' }).click();
 	await expect.element(trigger).toHaveTextContent('Everything');
 	await expect.element(urlInput).toHaveValue('https://app.openpo.st/mcp?tools=all');
 	await expect.element(snippetInput).toHaveValue('openpost-mcp --tools all');
@@ -32,7 +32,7 @@ it('updates the MCP address and CLI snippet for everyday, everything, and picked
 	await expect.element(urlInput).toHaveValue('https://app.openpo.st/mcp?tools=publishing,video');
 	await expect.element(snippetInput).toHaveValue('openpost-mcp --tools publishing,video');
 
-	await page.getByRole('menuitemradio', { name: 'Everyday tools' }).click();
+	await page.getByRole('radio', { name: 'Everyday tools' }).click();
 	await expect.element(urlInput).toHaveValue('https://app.openpo.st/mcp');
 	await expect.element(snippetInput).toHaveValue('openpost-mcp');
 });

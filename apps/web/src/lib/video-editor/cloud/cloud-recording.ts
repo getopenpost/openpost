@@ -116,8 +116,7 @@ export async function saveRecorderArtifactsToCloud(
 			preparation: preparation(artifact.kind),
 			...(artifact.kind === 'screen' && artifact.pointerTrack
 				? {
-						pointerTrack: artifact.pointerTrack,
-						cursorHidden: artifact.capture?.cursorActual === 'never'
+						pointerTrack: artifact.pointerTrack
 					}
 				: undefined)
 		}))

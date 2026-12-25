@@ -1,52 +1,100 @@
 /**
- * Captures pointer movement and primary/secondary clicks during a screen recording
- * whenever the browser can observe them (a tab recording of this page, or events
- * forwarded from an OpenPost browser extension / external pointer bridge).
+ * Captures pointer movement and clicks during a screen recording ONLY when the
+ * Capture Handle API proves the captured display surface is this very page.
+ * In every other case (another tab, window, whole screen, or unsupported browser)
+ * nothing is recorded here and picture analysis finds clicks afterward.
  */
 
-import { z } from 'zod';
 import type { PointerButton, PointerSample, PointerTrack } from '../project/types.ts';
 import { POINTER_BUDGET } from '../demo/cursor-import.ts';
 
-export type PointerCaptureSource = 'tab' | 'extension' | 'none';
+export type PointerCaptureSource = 'self-tab' | 'none';
 
-export interface IncomingPointerEvent {
-	kind: 'move' | 'down' | 'up';
-	/** Normalized [0, 1] or viewport pixels if width/height are supplied. */
-	x: number;
-	y: number;
-	/** Monotonic timestamp in ms (defaults to performance.now()). */
-	timestampMs?: number;
-	/** Elapsed seconds from recording start (takes precedence over timestampMs). */
-	timeSeconds?: number;
-	button?: number;
-	glyph?: PointerSample['glyph'];
-	width?: number;
-	height?: number;
+export interface CaptureHandleValue {
+	origin?: string;
+	handle?: string;
 }
 
-export type PointerEventEmitter = (event: IncomingPointerEvent) => void;
+export interface CaptureHandleConfig {
+	handle: string;
+	exposeOrigin?: boolean;
+	permittedOrigins: string[];
+}
+
+export interface CaptureHandleMediaDevices {
+	setCaptureHandleConfig?: (config: CaptureHandleConfig) => void;
+}
+
+export interface CaptureHandleVideoTrack {
+	getCaptureHandle?: () => CaptureHandleValue | null | undefined;
+}
+
+export interface CaptureHandleStream {
+	getVideoTracks(): readonly CaptureHandleVideoTrack[];
+}
+
+export interface PointerEventLike {
+	clientX: number;
+	clientY: number;
+	button: number;
+	target:
+		| EventTarget
+		| { closest?: (selector: string) => Element | { matched?: true } | null }
+		| null;
+}
+
+export interface KeyEventLike {
+	key: string;
+	metaKey: boolean;
+	ctrlKey: boolean;
+	altKey: boolean;
+}
+
+export interface PointerCaptureWindow {
+	readonly location?: { readonly origin?: string };
+	readonly innerWidth: number;
+	readonly innerHeight: number;
+	getComputedStyle?: (element: Element) => { readonly cursor: string };
+	addEventListener(
+		type: 'pointermove' | 'pointerdown' | 'pointerup',
+		listener: (event: PointerEventLike) => void,
+		options?: AddEventListenerOptions | boolean
+	): void;
+	addEventListener(
+		type: 'keydown',
+		listener: (event: KeyEventLike) => void,
+		options?: AddEventListenerOptions | boolean
+	): void;
+	removeEventListener(
+		type: 'pointermove' | 'pointerdown' | 'pointerup',
+		listener: (event: PointerEventLike) => void,
+		options?: EventListenerOptions | boolean
+	): void;
+	removeEventListener(
+		type: 'keydown',
+		listener: (event: KeyEventLike) => void,
+		options?: EventListenerOptions | boolean
+	): void;
+}
 
 export interface PointerCaptureOptions {
-	screenStream: MediaStream | null;
+	screenStream: CaptureHandleStream | null;
+	expectedHandle: string | null | undefined;
 	getStartTimeMs: () => number | null;
-	/** Capture DOM pointer events on this window when recording a browser tab. */
-	captureTabEvents?: boolean;
-	/** Listen for browser-extension bridge events on window. */
-	listenExtensionBridge?: boolean;
-	/** Optional custom event producer (tests or external bridges). */
-	pointerSource?: (emit: PointerEventEmitter) => (() => void) | void;
 	/** Override window target for tests. */
-	targetWindow?: Window;
+	targetWindow?: PointerCaptureWindow;
 }
 
-export const EXTENSION_POINTER_MESSAGE_TYPE = 'openpost:recorder-pointer';
 const MIN_MOVE_INTERVAL_SECONDS = 1 / 60;
 const MIN_MOVE_DELTA = 1 / 1920;
 const MAX_SAMPLES = 120_000;
 const MAX_BUTTONS = 30_000;
 const SOFT_BUDGET_BYTES = Math.floor(POINTER_BUDGET * 0.9);
 const ESTIMATED_SAMPLE_BYTES = 48;
+/** Drop clicks in the final 0.35 s right as Stop is pressed so Stop never zooms. */
+const STOP_CLICK_TRIM_SECONDS = 0.35;
+
+const streamExpectedHandles = new WeakMap<CaptureHandleStream, string>();
 
 function round4(value: number): number {
 	return Math.round(value * 10_000) / 10_000;
@@ -56,25 +104,98 @@ function clampUnit(value: number): number {
 	return Math.max(0, Math.min(1, value));
 }
 
-function resolveDisplaySurface(stream: MediaStream | null): string | undefined {
+function readCaptureHandle(stream: CaptureHandleStream | null): CaptureHandleValue | null {
 	const track = stream?.getVideoTracks()[0];
-	if (!track || typeof track.getSettings !== 'function') return undefined;
+	if (!track || !track.getCaptureHandle) return null;
 	try {
-		// SAFETY: displaySurface is a standard DisplayMediaStreamTrack setting not yet in all lib.dom versions.
-		const settings = track.getSettings() as MediaTrackSettings & { displaySurface?: string };
-		return settings.displaySurface;
+		return track.getCaptureHandle() ?? null;
 	} catch {
-		return undefined;
+		return null;
 	}
 }
 
-/** Reports whether the browser can directly observe pointer/click events for this stream. */
-export function detectPointerCaptureCapability(stream: MediaStream | null): PointerCaptureSource {
-	return resolveDisplaySurface(stream) === 'browser' ? 'tab' : 'none';
+function defaultMediaDevices(): CaptureHandleMediaDevices | undefined {
+	const nav = 'navigator' in globalThis ? globalThis.navigator : undefined;
+	// SAFETY: setCaptureHandleConfig is a standard W3C Capture Handle method not yet in all lib.dom versions.
+	return nav?.mediaDevices as (MediaDevices & CaptureHandleMediaDevices) | undefined;
 }
 
-function glyphFromTarget(target: EventTarget | null, win: Window): PointerSample['glyph'] {
-	if (!(target instanceof Element)) return undefined;
+function defaultWindow(): PointerCaptureWindow | undefined {
+	return 'window' in globalThis ? globalThis.window : undefined;
+}
+
+/**
+ * Configures a fresh random Capture Handle on this page before calling getDisplayMedia,
+ * so the returned screen track can prove whether the person chose this very tab.
+ */
+export function configurePageCaptureHandle(
+	mediaDevices?: CaptureHandleMediaDevices | null,
+	origin?: string
+): string | null {
+	const devices = mediaDevices ?? defaultMediaDevices();
+	if (!devices?.setCaptureHandleConfig) return null;
+	const resolvedOrigin = origin ?? defaultWindow()?.location?.origin ?? '';
+	if (!resolvedOrigin) return null;
+	const handle = `openpost-rec-${crypto.randomUUID()}`;
+	try {
+		devices.setCaptureHandleConfig({
+			handle,
+			exposeOrigin: true,
+			permittedOrigins: [resolvedOrigin]
+		});
+		return handle;
+	} catch {
+		return null;
+	}
+}
+
+export function rememberScreenStreamHandle(
+	stream: CaptureHandleStream | null,
+	handle: string | null | undefined
+): void {
+	if (stream && handle) streamExpectedHandles.set(stream, handle);
+}
+
+export function expectedCaptureHandleForStream(stream: CaptureHandleStream | null): string | null {
+	return stream ? (streamExpectedHandles.get(stream) ?? null) : null;
+}
+
+/**
+ * True ONLY when the captured video track exposes the exact random Capture Handle
+ * configured for this recording on this page's origin.
+ */
+export function isCapturingCurrentPage(
+	stream: CaptureHandleStream | null,
+	expectedHandle: string | null | undefined,
+	expectedOrigin?: string
+): boolean {
+	if (!stream || !expectedHandle) return false;
+	const actual = readCaptureHandle(stream);
+	if (!actual || !actual.handle || actual.handle !== expectedHandle) return false;
+	const origin = expectedOrigin ?? defaultWindow()?.location?.origin ?? '';
+	if (origin && actual.origin && actual.origin !== origin) return false;
+	return true;
+}
+
+/** Reports whether this stream is proven via Capture Handle to be this very page. */
+export function detectPointerCaptureCapability(
+	stream: CaptureHandleStream | null,
+	expectedHandle: string | null | undefined,
+	expectedOrigin?: string
+): PointerCaptureSource {
+	return isCapturingCurrentPage(stream, expectedHandle, expectedOrigin) ? 'self-tab' : 'none';
+}
+
+function isRecorderControlTarget(target: PointerEventLike['target']): boolean {
+	if (!target || !('closest' in target) || !target.closest) return false;
+	return target.closest('[data-recorder-control]') !== null;
+}
+
+function glyphFromTarget(
+	target: PointerEventLike['target'],
+	win: PointerCaptureWindow
+): PointerSample['glyph'] {
+	if (!('Element' in globalThis) || !(target instanceof globalThis.Element)) return undefined;
 	if (
 		target instanceof HTMLInputElement ||
 		target instanceof HTMLTextAreaElement ||
@@ -83,7 +204,7 @@ function glyphFromTarget(target: EventTarget | null, win: Window): PointerSample
 		return 'text';
 	}
 	try {
-		const cursor = win.getComputedStyle(target).cursor;
+		const cursor = win.getComputedStyle?.(target).cursor;
 		if (cursor === 'text' || cursor === 'vertical-text') return 'text';
 		if (cursor === 'pointer' || cursor === 'grab' || cursor === 'grabbing') return 'hand';
 	} catch {
@@ -92,62 +213,36 @@ function glyphFromTarget(target: EventTarget | null, win: Window): PointerSample
 	return undefined;
 }
 
-const bridgeEventSchema = z.object({
-	kind: z.enum(['move', 'down', 'up']),
-	x: z.number().finite(),
-	y: z.number().finite(),
-	glyph: z.enum(['arrow', 'hand', 'text']).optional(),
-	button: z.number().int().min(0).max(31).optional(),
-	width: z.number().positive().optional(),
-	height: z.number().positive().optional(),
-	timestampMs: z.number().finite().optional(),
-	timeSeconds: z.number().finite().optional()
-});
-
-const bridgePayloadSchema = z.union([
-	bridgeEventSchema.extend({ type: z.literal(EXTENSION_POINTER_MESSAGE_TYPE) }),
-	z.object({
-		type: z.literal(EXTENSION_POINTER_MESSAGE_TYPE),
-		events: z.array(bridgeEventSchema).max(10_000)
-	})
-]);
-
 export interface PointerCaptureSession {
 	readonly source: PointerCaptureSource;
 	readonly sampleCount: number;
 	readonly clickCount: number;
-	emit: PointerEventEmitter;
-	stop(): PointerTrack | undefined;
+	stop(stopTimeMs?: number): PointerTrack | undefined;
 }
 
 export function startPointerCapture(options: PointerCaptureOptions): PointerCaptureSession {
-	const win = options.targetWindow ?? (typeof window !== 'undefined' ? window : undefined);
-	const detected = detectPointerCaptureCapability(options.screenStream);
-	const captureTab = options.captureTabEvents ?? detected === 'tab';
-	const listenBridge = options.listenExtensionBridge ?? true;
+	const win = options.targetWindow ?? defaultWindow();
+	const source = detectPointerCaptureCapability(
+		options.screenStream,
+		options.expectedHandle,
+		win?.location?.origin
+	);
 
 	const samples: PointerSample[] = [];
 	const buttons: PointerButton[] = [];
 	let estimatedBytes = 64;
 	let stopped = false;
-	let activeSource: PointerCaptureSource = captureTab ? 'tab' : 'none';
-	let lastGlyph: PointerSample['glyph'] | undefined;
 	let typingUntilMs = 0;
 
-	function resolveTime(event: IncomingPointerEvent): number | null {
-		if (event.timeSeconds !== undefined) {
-			return event.timeSeconds >= 0 ? round4(event.timeSeconds) : null;
-		}
+	function resolveTime(timestampMs = performance.now()): number | null {
 		const startMs = options.getStartTimeMs();
 		if (startMs === null || !Number.isFinite(startMs)) return null;
-		const nowMs = event.timestampMs ?? performance.now();
-		const elapsed = (nowMs - startMs) / 1000;
+		const elapsed = (timestampMs - startMs) / 1000;
 		return elapsed >= 0 ? round4(elapsed) : null;
 	}
 
-	function normalize(value: number, size: number | undefined): number {
-		if (size && size > 0) return round4(clampUnit(value / size));
-		return round4(clampUnit(value));
+	function normalize(value: number, size: number): number {
+		return size > 0 ? round4(clampUnit(value / size)) : 0;
 	}
 
 	function pushSample(sample: PointerSample): void {
@@ -182,58 +277,40 @@ export function startPointerCapture(options: PointerCaptureOptions): PointerCapt
 		estimatedBytes += ESTIMATED_SAMPLE_BYTES + 16;
 	}
 
-	function emit(event: IncomingPointerEvent): void {
-		if (stopped) return;
-		const time = resolveTime(event);
-		if (time === null) return;
-		const x = normalize(event.x, event.width);
-		const y = normalize(event.y, event.height);
-		const glyph = event.glyph ?? (performance.now() < typingUntilMs ? 'text' : undefined);
-		const sample: PointerSample = { time, x, y, ...(glyph ? { glyph } : undefined) };
-		if (event.kind === 'move') {
-			pushSample(sample);
-			return;
-		}
-		pushSample(sample);
-		pushButton({
-			...sample,
-			down: event.kind === 'down',
-			button: Math.max(0, Math.min(31, event.button ?? 0))
-		});
-	}
-
 	const cleanups: Array<() => void> = [];
 
-	if (win && captureTab) {
-		const recordDomPointer = (kind: 'move' | 'down' | 'up') => (event: PointerEvent) => {
-			if (win.innerWidth <= 0 || win.innerHeight <= 0) return;
-			const glyph = glyphFromTarget(event.target, win);
-			lastGlyph = glyph;
-			emit({
-				kind,
-				x: event.clientX,
-				y: event.clientY,
-				width: win.innerWidth,
-				height: win.innerHeight,
-				button: event.button,
-				glyph
-			});
+	if (win && source === 'self-tab') {
+		const recordDomPointer = (kind: 'move' | 'down' | 'up') => (event: PointerEventLike) => {
+			if (stopped || win.innerWidth <= 0 || win.innerHeight <= 0) return;
+			if (kind !== 'move' && isRecorderControlTarget(event.target)) return;
+			const time = resolveTime();
+			if (time === null) return;
+			const x = normalize(event.clientX, win.innerWidth);
+			const y = normalize(event.clientY, win.innerHeight);
+			const glyph =
+				glyphFromTarget(event.target, win) ??
+				(performance.now() < typingUntilMs ? 'text' : undefined);
+			const sample: PointerSample = { time, x, y, ...(glyph ? { glyph } : undefined) };
+			pushSample(sample);
+			if (kind !== 'move') {
+				pushButton({
+					...sample,
+					down: kind === 'down',
+					button: Math.max(0, Math.min(31, event.button))
+				});
+			}
 		};
 		const onMove = recordDomPointer('move');
 		const onDown = recordDomPointer('down');
 		const onUp = recordDomPointer('up');
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.metaKey || event.ctrlKey || event.altKey) return;
+		const onKeyDown = (event: KeyEventLike) => {
+			if (stopped || event.metaKey || event.ctrlKey || event.altKey) return;
 			if (event.key.length !== 1 && event.key !== 'Backspace' && event.key !== 'Enter') return;
 			typingUntilMs = performance.now() + 1200;
 			const last = samples[samples.length - 1];
-			if (last) {
-				emit({
-					kind: 'move',
-					x: last.x,
-					y: last.y,
-					glyph: lastGlyph === 'text' ? 'text' : 'text'
-				});
+			const time = resolveTime();
+			if (last && time !== null) {
+				pushSample({ time, x: last.x, y: last.y, glyph: 'text' });
 			}
 		};
 		win.addEventListener('pointermove', onMove, { capture: true, passive: true });
@@ -248,43 +325,9 @@ export function startPointerCapture(options: PointerCaptureOptions): PointerCapt
 		});
 	}
 
-	if (win && listenBridge) {
-		const acceptBridgeEvents = (events: readonly IncomingPointerEvent[]) => {
-			if (events.length === 0) return;
-			for (const entry of events) emit(entry);
-			if (activeSource === 'none') activeSource = 'extension';
-		};
-		const onMessage = (event: MessageEvent) => {
-			if (event.source !== win) return;
-			const parsed = bridgePayloadSchema.safeParse(event.data);
-			if (!parsed.success) return;
-			acceptBridgeEvents('events' in parsed.data ? parsed.data.events : [parsed.data]);
-		};
-		const onCustom = (event: Event) => {
-			if (!(event instanceof CustomEvent)) return;
-			const parsed = bridgePayloadSchema.safeParse(event.detail);
-			if (!parsed.success) return;
-			acceptBridgeEvents('events' in parsed.data ? parsed.data.events : [parsed.data]);
-		};
-		win.addEventListener('message', onMessage);
-		win.addEventListener(EXTENSION_POINTER_MESSAGE_TYPE, onCustom);
-		cleanups.push(() => {
-			win.removeEventListener('message', onMessage);
-			win.removeEventListener(EXTENSION_POINTER_MESSAGE_TYPE, onCustom);
-		});
-	}
-
-	if (options.pointerSource) {
-		const detach = options.pointerSource((event) => {
-			if (activeSource === 'none') activeSource = 'extension';
-			emit(event);
-		});
-		if (detach) cleanups.push(detach);
-	}
-
 	return {
 		get source() {
-			return activeSource;
+			return source;
 		},
 		get sampleCount() {
 			return samples.length;
@@ -292,19 +335,24 @@ export function startPointerCapture(options: PointerCaptureOptions): PointerCapt
 		get clickCount() {
 			return buttons.filter((entry) => entry.down && entry.button === 0).length;
 		},
-		emit,
-		stop() {
+		stop(stopTimeMs = performance.now()) {
 			if (stopped) return undefined;
 			stopped = true;
 			for (const cleanup of cleanups) cleanup();
 			cleanups.length = 0;
-			if (samples.length === 0 && buttons.length === 0) return undefined;
+			if (source !== 'self-tab') return undefined;
+			const stopSeconds = resolveTime(stopTimeMs);
+			const keptButtons =
+				stopSeconds === null
+					? buttons
+					: buttons.filter((entry) => entry.time < stopSeconds - STOP_CLICK_TRIM_SECONDS);
+			if (samples.length === 0 && keptButtons.length === 0) return undefined;
 			samples.sort((a, b) => a.time - b.time);
-			buttons.sort((a, b) => a.time - b.time);
+			keptButtons.sort((a, b) => a.time - b.time);
 			return {
 				id: crypto.randomUUID(),
 				samples,
-				buttons
+				buttons: keptButtons
 			};
 		}
 	};

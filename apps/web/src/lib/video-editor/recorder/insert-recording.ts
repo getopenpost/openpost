@@ -197,7 +197,9 @@ export async function insertRecordingArtifacts(
 							role: 'screen',
 							cursor: {
 								...cursorDefaults,
-								mode: artifact.capture?.cursorActual === 'never' ? 'pointer' : 'indicators',
+								mode: 'hidden',
+								clickRing: false,
+								halo: false,
 								trackId: artifact.pointerTrack.id
 							}
 						};

@@ -860,7 +860,7 @@
 						<p class="text-xs text-muted-foreground">{systemAudioStatusText}</p>
 					{/if}
 
-					<div class="flex flex-wrap justify-center gap-2 pt-1">
+					<div class="flex flex-wrap justify-center gap-2 pt-1" data-recorder-control>
 						<Button
 							variant="destructive"
 							class="min-h-8 min-w-32 [@media(pointer:coarse)]:min-h-11"

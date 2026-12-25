@@ -4,7 +4,6 @@
 	import {
 		ColorRow,
 		NumberControl,
-		SegmentedRow,
 		SelectRow,
 		SwitchRow
 	} from '#lib/components/editor-density/index.ts';
@@ -271,7 +270,7 @@
 			<DefinitionNotice reference={transition.presentation!} {onedit} />
 		{/if}
 		<NumberControl
-			label={m.video_editor_transition_duration()}
+			label={m.common_duration()}
 			value={transition.durationInFrames}
 			defaultValue={durationResetValue}
 			min={Math.min(definition.minDuration, available)}
@@ -281,7 +280,7 @@
 			unit={m.video_editor_transition_frames()}
 			oncommit={(value) => commit({ durationInFrames: Math.round(value) })}
 		/>
-		<SegmentedRow
+		<SelectRow
 			label={m.video_editor_transition_placement()}
 			value={String(transition.alignment ?? 0.5)}
 			options={[

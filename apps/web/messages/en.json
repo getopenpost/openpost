@@ -4118,7 +4118,6 @@
 	"video_editor_path_topology_locked": "Path points, order, and closure stay locked while path keys exist.",
 	"video_editor_path_animation_frame_blocked": "Path keys cannot change here because the playhead is outside the clip or inside a transition.",
 	"video_editor_transition": "Transition",
-	"video_editor_transition_duration": "Transition duration",
 	"video_editor_transition_resize_start": "Resize transition start",
 	"video_editor_transition_resize_end": "Resize transition end",
 	"video_editor_break_transition": "Remove transition",

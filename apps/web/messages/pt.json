@@ -3600,7 +3600,6 @@
 	"video_editor_path_topology_locked": "Os pontos, a ordem e o fecho do caminho ficam bloqueados enquanto existirem fotogramas-chave.",
 	"video_editor_path_animation_frame_blocked": "Não é possível alterar a animação aqui porque o cursor está fora do clipe ou dentro de uma transição.",
 	"video_editor_transition": "Transição",
-	"video_editor_transition_duration": "Duração da transição",
 	"video_editor_transition_resize_start": "Redimensionar início da transição",
 	"video_editor_transition_resize_end": "Redimensionar fim da transição",
 	"video_editor_break_transition": "Remover transição",

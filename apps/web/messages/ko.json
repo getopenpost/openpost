@@ -3598,7 +3598,6 @@
 	"video_editor_path_topology_locked": "경로 키가 있는 동안에는 경로 포인트, 순서, 닫힘 상태가 잠깁니다.",
 	"video_editor_path_animation_frame_blocked": "재생 헤드가 클립 밖이나 전환 안에 있어 경로 키를 여기서 바꿀 수 없습니다.",
 	"video_editor_transition": "전환",
-	"video_editor_transition_duration": "전환 길이",
 	"video_editor_transition_resize_start": "전환 시작 크기 조절",
 	"video_editor_transition_resize_end": "전환 끝 크기 조절",
 	"video_editor_break_transition": "전환 제거",

@@ -3709,7 +3709,6 @@
 	"video_editor_path_topology_locked": "تبقى نقاط المسار وترتيبها وإغلاقه مقفلة ما دامت إطارات المسار موجودة.",
 	"video_editor_path_animation_frame_blocked": "لا يمكن تغيير إطارات المسار هنا لأن رأس التشغيل خارج المقطع أو داخل انتقال.",
 	"video_editor_transition": "انتقال",
-	"video_editor_transition_duration": "مدة الانتقال",
 	"video_editor_transition_resize_start": "تغيير حجم بداية الانتقال",
 	"video_editor_transition_resize_end": "تغيير حجم نهاية الانتقال",
 	"video_editor_break_transition": "إزالة الانتقال",

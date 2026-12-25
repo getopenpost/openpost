@@ -13,7 +13,7 @@ The banner across the top of the export dialog tells you which export path appli
 - **Instant export**: copies the original video and audio packets straight through with no re-encoding. Quality matches the source and export finishes in about a second.
 - **Export**: renders the video whenever you added text, burned-in captions, effects, transitions, speed changes, reframing, or mixed incompatible sources. Where H.264 footage fills the frame and only has text, a timer, captions or an image on top, the export keeps the original picture around them. Those parts finish several times faster and lose no quality. The **Small file** preset always encodes everything again.
 
-While you pause editing, OpenPost quietly renders finished sections in browser storage using your last export settings (or the default) and boosts any remaining pieces as soon as you open the Export dialog. Re-exporting after a small edit re-renders only the parts that changed, and the time estimate counts only the work left to render. You can turn this off under **Editor settings** > **General** > **Prepare exports while I edit**.
+While you pause editing, OpenPost prepares your export in the background with your last export settings. Opening the Export dialog prepares the rest at full speed. After a small change, only the parts you changed are rendered again, and the time estimate counts only what is left. To turn this off, open **Editor settings** > **General** and switch off **Prepare exports while I edit**.
 
 When a cut prevents instant export, open **Details** in the banner to see the exact reason and a one-click fix:
 

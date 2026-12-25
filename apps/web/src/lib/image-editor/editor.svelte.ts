@@ -1898,9 +1898,9 @@ export class ImageEditorController {
 		this.addLayer(layer, pageID);
 	}
 
-	setPageBackground(background: ImageEditorPageBackground): void {
+	setPageBackground(background: ImageEditorPageBackground, pageID = this.activePageID): void {
 		this.mutate('Change page background', (document) => {
-			const page = document.pages.find((item) => item.id === this.activePageID);
+			const page = document.pages.find((item) => item.id === pageID);
 			if (!page) return;
 			page.background = structuredClone(background);
 			if (background.type === 'solid' && background.color) {
@@ -1909,12 +1909,11 @@ export class ImageEditorController {
 		});
 	}
 
-	setPageBackgroundImage(mediaID: string): void {
-		this.setPageBackground({
-			type: 'image',
-			opacity: 1,
-			image: { media_id: mediaID, fit: 'cover' }
-		});
+	setPageBackgroundImage(mediaID: string, pageID?: string): void {
+		this.setPageBackground(
+			{ type: 'image', opacity: 1, image: { media_id: mediaID, fit: 'cover' } },
+			pageID
+		);
 		this.backgroundImagePickerActive = false;
 	}
 
@@ -2012,8 +2011,8 @@ export class ImageEditorController {
 		}
 	}
 
-	isLayerLocked(id: string): boolean {
-		const layers = this.activePage?.layers;
+	isLayerLocked(id: string, page = this.activePage): boolean {
+		const layers = page?.layers;
 		if (!layers || layers.length === 0) return false;
 		const lookup = layerLookupFor(layers);
 		const layer = lookup.get(id);
@@ -2075,14 +2074,17 @@ export class ImageEditorController {
 		return next;
 	}
 
+	/** Works on any page, because a new picture can arrive after someone turned the page. */
 	replaceImage(
 		id: string,
 		picture: SwapPicture,
 		focus?: Parameters<typeof swappedPicture>[2]
 	): void {
-		if (!this.canEdit || this.isLayerLocked(id)) return;
+		const holds = (page: ImageEditorPage) => page.layers.some((layer) => layer.id === id);
+		const target = this.document?.pages.find(holds);
+		if (!this.canEdit || !target || this.isLayerLocked(id, target)) return;
 		this.mutate(m.common_replace(), (document) => {
-			const page = document.pages.find((item) => item.id === this.activePageID);
+			const page = document.pages.find((item) => item.id === target.id);
 			const layer = page?.layers.find((item) => item.id === id);
 			if (!page || !layer?.image) return;
 			const { transform, ...next } = swappedPicture(layer, picture, focus);

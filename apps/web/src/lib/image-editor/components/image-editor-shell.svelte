@@ -1745,7 +1745,7 @@
 						x: editor.activePageDimensions.width / 2,
 						y: editor.activePageDimensions.height / 2
 					};
-					if (request.target?.background) editor.setPageBackgroundImage(media.id);
+					if (request.target?.background) editor.setPageBackgroundImage(media.id, pageID);
 					else if (request.target?.replace) editor.replaceImage(request.target.replace, picture);
 					else
 						editor.addImage(

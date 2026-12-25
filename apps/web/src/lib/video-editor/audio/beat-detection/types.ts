@@ -4,6 +4,22 @@ export interface Beat {
 	readonly index: number;
 }
 
+export interface TempoSegment {
+	readonly startSeconds: number;
+	readonly endSeconds: number;
+	readonly bpm: number;
+	readonly confidence: number;
+}
+
+export type MusicSectionKind = 'quiet' | 'build' | 'loud';
+
+export interface MusicSection {
+	readonly kind: MusicSectionKind;
+	readonly startSeconds: number;
+	readonly endSeconds: number;
+	readonly loudnessLufs: number;
+}
+
 export interface BeatAnalysisResult {
 	readonly bpm: number;
 	readonly confidence: number;
@@ -12,6 +28,8 @@ export interface BeatAnalysisResult {
 	readonly beats: Beat[];
 	readonly duration: number;
 	readonly downbeats: number[];
+	readonly tempoSegments?: TempoSegment[];
+	readonly sections?: MusicSection[];
 }
 
 export interface BeatDetectionConfig {

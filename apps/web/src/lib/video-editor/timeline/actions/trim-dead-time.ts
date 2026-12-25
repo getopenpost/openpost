@@ -35,13 +35,41 @@ export type TrimDeadTimeResult =
 			speed: number;
 			clipIds: string[];
 			badgeItemIds: string[];
+			rippledItemIds: string[];
+			rippledTrackNames: string[];
 			intervals: Array<{ start: number; end: number }>;
 	  }
 	| {
 			ok: false;
 			code: 'missing' | 'locked' | 'unsupported' | 'nothing-to-trim' | 'rejected';
 			itemId?: string;
+			trackName?: string;
 	  };
+
+/** Checks whether any locked track holds `item`, a linked companion, or any clip overlapping its range. */
+export function findLockedTrackOverClipRange(
+	item: TimelineItem
+): { itemId: string; trackName: string } | null {
+	const trackById = new Map(timelineStore.tracks.map((track) => [track.id, track]));
+	const linkedIds = new Set(expandSelectionWithLinkedItems(timelineStore.items, [item.id]));
+	const clipFrom = item.from;
+	const clipEnd = item.from + item.durationInFrames;
+
+	for (const candidate of timelineStore.items) {
+		const isLinked = linkedIds.has(candidate.id);
+		const overlaps =
+			candidate.from < clipEnd && candidate.from + candidate.durationInFrames > clipFrom;
+		if (!isLinked && !overlaps) continue;
+		if (isTrackEffectivelyLocked(candidate.trackId, timelineStore.tracks)) {
+			const track = trackById.get(candidate.trackId);
+			return {
+				itemId: candidate.id,
+				trackName: track?.name || candidate.trackId
+			};
+		}
+	}
+	return null;
+}
 
 function buildSpeedBadgeItem(
 	clip: TimelineItem,
@@ -97,12 +125,14 @@ export function trimDeadTimeAction(input: TrimDeadTimeInput): TrimDeadTimeResult
 		return { ok: false, code: 'unsupported', itemId: input.itemId };
 	}
 
-	const linkedIds = expandSelectionWithLinkedItems(timelineStore.items, [item.id]);
-	for (const id of linkedIds) {
-		const candidate = timelineStore.itemById.get(id);
-		if (candidate && isTrackEffectivelyLocked(candidate.trackId, timelineStore.tracks)) {
-			return { ok: false, code: 'locked', itemId: id };
-		}
+	const lockedConflict = findLockedTrackOverClipRange(item);
+	if (lockedConflict) {
+		return {
+			ok: false,
+			code: 'locked',
+			itemId: lockedConflict.itemId,
+			trackName: lockedConflict.trackName
+		};
 	}
 
 	const speed = clampSpeed(Math.max(1.25, input.speed ?? 4));
@@ -152,6 +182,24 @@ export function trimDeadTimeAction(input: TrimDeadTimeInput): TrimDeadTimeResult
 		{ type: 'TRIM_DEAD_TIME' },
 		() => {
 			const beforeEndFrame = timelineStore.maxItemEndFrame;
+			const beforeSnapshot = new Map(
+				timelineStore.items.map((candidate) => [
+					candidate.id,
+					{
+						trackId: candidate.trackId,
+						from: candidate.from,
+						durationInFrames: candidate.durationInFrames
+					}
+				])
+			);
+			const editedLinkedIds = new Set(
+				expandSelectionWithLinkedItems(timelineStore.items, [item.id])
+			);
+			const editedTrackIds = new Set(
+				timelineStore.items
+					.filter((candidate) => editedLinkedIds.has(candidate.id))
+					.map((candidate) => candidate.trackId)
+			);
 
 			// Collect every unique interior cut frame and split from right to left.
 			const cutFrameSet = new Set<number>();
@@ -203,6 +251,34 @@ export function trimDeadTimeAction(input: TrimDeadTimeInput): TrimDeadTimeResult
 				return { ok: false as const, code: 'rejected' as const, itemId: item.id };
 			}
 
+			// Report every other item and unlocked track that rippled because of this speed-up.
+			const trackById = new Map(timelineStore.tracks.map((track) => [track.id, track]));
+			const rippledItemIds: string[] = [];
+			const rippledTrackNameSet = new Set<string>();
+			for (const candidate of timelineStore.items) {
+				if (editedLinkedIds.has(candidate.id) || deadClipIds.includes(candidate.id)) continue;
+				const before = beforeSnapshot.get(candidate.id);
+				const changed =
+					!before ||
+					before.from !== candidate.from ||
+					before.durationInFrames !== candidate.durationInFrames;
+				if (!changed) continue;
+				// Skip newly split pieces of the edited clip itself or its linked companions.
+				if (
+					!before &&
+					(candidate.trackId === trackId ||
+						(item.linkedGroupId !== undefined && candidate.linkedGroupId === item.linkedGroupId))
+				) {
+					continue;
+				}
+				rippledItemIds.push(candidate.id);
+				if (!editedTrackIds.has(candidate.trackId)) {
+					const trackName = trackById.get(candidate.trackId)?.name;
+					if (trackName) rippledTrackNameSet.add(trackName);
+				}
+			}
+			const rippledTrackNames = [...rippledTrackNameSet];
+
 			const badgeItemIds: string[] = [];
 			if (showBadge) {
 				const spedClips = deadClipIds
@@ -241,6 +317,8 @@ export function trimDeadTimeAction(input: TrimDeadTimeInput): TrimDeadTimeResult
 				speed,
 				clipIds: deadClipIds,
 				badgeItemIds,
+				rippledItemIds,
+				rippledTrackNames,
 				intervals: frameRanges.map(({ start, end }) => ({ start, end }))
 			};
 		},

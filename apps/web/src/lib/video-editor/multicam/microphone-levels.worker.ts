@@ -10,6 +10,8 @@ export interface MicrophoneLevelsRequest {
 	endSeconds: number;
 	/** Channel index to measure (default 0), or 'all' to return one level array per channel. */
 	channel?: number | 'all';
+	/** When true, return [] if the container genuinely has no audio track instead of throwing. */
+	allowMissingAudio?: boolean;
 }
 
 export type MicrophoneLevelsResult = number[][];
@@ -24,12 +26,16 @@ async function measure({
 	blob,
 	startSeconds,
 	endSeconds,
-	channel = 0
+	channel = 0,
+	allowMissingAudio = false
 }: MicrophoneLevelsRequest): Promise<MicrophoneLevelsResult> {
 	const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
 	try {
 		const track = await input.getPrimaryAudioTrack();
-		if (!track) throw new Error('This file has no sound');
+		if (!track) {
+			if (allowMissingAudio) return [];
+			throw new Error('This file has no sound');
+		}
 		await ensureAc3DecoderForCodec(track.codec);
 		const steps = Math.max(1, Math.ceil((endSeconds - startSeconds) / LEVEL_STEP_SECONDS));
 		const measureAll = channel === 'all';

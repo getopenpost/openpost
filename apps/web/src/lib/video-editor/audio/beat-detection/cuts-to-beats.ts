@@ -1,20 +1,21 @@
 /**
- * Moves existing timeline cuts to the nearest beat within a maximum shift limit,
- * or plans cut times for N clips over a requested duration on the beat grid.
+ * Moves existing timeline cuts to the nearest beat within a maximum shift limit
+ * (reusing `planRollingTrimGesture` so reversed clips, speed ramps, multicam
+ * clips, linked audio, keyframes and transitions follow the editor's exact trim
+ * rules), or plans cut times for N clips over a requested duration on the beat
+ * grid.
  */
 import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import { execute } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+import { planRollingTrimGesture } from '#lib/video-editor/timeline/edit-gesture.ts';
 import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 import { effectiveMediaTracks } from '#lib/video-editor/timeline/utils/track-groups.ts';
 import { getSynchronizedLinkedItems } from '#lib/video-editor/timeline/utils/linked-items.ts';
 import {
-	getMaxTimelineDuration,
-	timelineToSourceFrames
-} from '#lib/video-editor/timeline/utils/source-calculations.ts';
-import { pruneInvalidTransitions } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
+	pruneInvalidTransitions,
+	transitionsStore
+} from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
 import { updatesIntroduceExclusiveTrackOverlap } from '#lib/video-editor/timeline/track-occupancy.ts';
-import { scaleItemKeyframes } from '#lib/video-editor/timeline/edit-constraints.ts';
-import { scaleItemVectorKeyframes } from '#lib/video-editor/timeline/vector-keyframes.ts';
 
 export interface PlannedBeatClip {
 	index: number;
@@ -59,6 +60,8 @@ export interface SnapCutsToBeatsResult {
 	skipped_cuts: SkippedCutRecord[];
 }
 
+const MIN_CLIP_SECONDS = 0.2;
+
 function round(value: number, digits = 3): number {
 	const scale = 10 ** digits;
 	return Math.round(value * scale) / scale;
@@ -91,7 +94,6 @@ export function planClipCutsOnBeats(options: {
 		.filter((t) => t > startSeconds + 0.05 && t < endSeconds - 0.05)
 		.sort((a, b) => a - b);
 
-	// If no beat list was provided but a BPM was given, synthesize a regular beat grid.
 	if (candidates.length === 0 && options.bpm && options.bpm > 0) {
 		const step = (strongOnly ? 4 : 1) * (60 / options.bpm);
 		candidates = [];
@@ -110,11 +112,10 @@ export function planClipCutsOnBeats(options: {
 	for (let k = 1; k < clipCount; k++) {
 		const ideal = startSeconds + k * idealStep;
 		const remainingClips = clipCount - k;
-		const minAllowed = lastCut + Math.min(0.2, idealStep * 0.25);
-		const maxAllowed = endSeconds - remainingClips * Math.min(0.2, idealStep * 0.25);
+		const minAllowed = lastCut + Math.min(MIN_CLIP_SECONDS, idealStep * 0.25);
+		const maxAllowed = endSeconds - remainingClips * Math.min(MIN_CLIP_SECONDS, idealStep * 0.25);
 
 		let chosen: number | null = null;
-		// Prefer a strong beat if one sits close to the ideal cut point.
 		if (!strongOnly && strongSet.size > 0) {
 			let bestStrongDist = strongRadius;
 			for (const beat of candidates) {
@@ -189,73 +190,15 @@ function nearestBeatWithin(
 	return best;
 }
 
-function maxEndExtensionFrames(item: TimelineItem, fps: number): number {
-	if (
-		(item.type !== 'video' && item.type !== 'audio' && item.type !== 'composition') ||
-		item.sourceDuration === undefined
-	) {
-		return Number.POSITIVE_INFINITY;
-	}
-	const maxDur = getMaxTimelineDuration(
-		item.sourceDuration,
-		item.sourceStart ?? 0,
-		item.speed ?? 1,
-		item.sourceFps ?? fps,
-		fps
-	);
-	return Math.max(0, maxDur - item.durationInFrames);
+function minSafeDurationFrames(originalDurationFrames: number, fps: number): number {
+	return Math.max(1, Math.ceil(MIN_CLIP_SECONDS * fps), Math.ceil(originalDurationFrames / 2));
 }
 
-function maxStartRetreatFrames(item: TimelineItem, fps: number): number {
-	if (
-		(item.type !== 'video' && item.type !== 'audio' && item.type !== 'composition') ||
-		item.sourceStart === undefined
-	) {
-		return Number.POSITIVE_INFINITY;
-	}
-	const speed = item.speed ?? 1;
-	const sourceFps = item.sourceFps ?? fps;
-	if (speed <= 0 || sourceFps <= 0) return 0;
-	return Math.max(0, Math.floor((item.sourceStart / sourceFps) * (fps / speed)));
-}
-
-function buildTrimPatch(
-	item: TimelineItem,
-	nextFrom: number,
-	nextDuration: number,
-	fps: number
+function mergePatch(
+	existing: Partial<TimelineItem> | undefined,
+	next: Partial<TimelineItem>
 ): Partial<TimelineItem> {
-	const deltaStart = nextFrom - item.from;
-	const patch: Partial<TimelineItem> = {
-		from: nextFrom,
-		durationInFrames: nextDuration,
-		keyframes: scaleItemKeyframes(item.keyframes, item.durationInFrames, nextDuration),
-		...(item.vectorKeyframes && {
-			vectorKeyframes: scaleItemVectorKeyframes(
-				item.vectorKeyframes,
-				item.durationInFrames,
-				nextDuration
-			)
-		})
-	};
-	if (item.type === 'video' || item.type === 'audio' || item.type === 'composition') {
-		const sourceFps = item.sourceFps ?? fps;
-		const speed = item.speed ?? 1;
-		const baseSourceStart = item.sourceStart ?? 0;
-		const deltaSourceStart =
-			deltaStart === 0
-				? 0
-				: Math.sign(deltaStart) *
-					timelineToSourceFrames(Math.abs(deltaStart), speed, fps, sourceFps);
-		const nextSourceStart = Math.max(0, baseSourceStart + deltaSourceStart);
-		const nextSourceEnd =
-			nextSourceStart + timelineToSourceFrames(nextDuration, speed, fps, sourceFps);
-		patch.sourceStart = nextSourceStart;
-		patch.sourceEnd = item.sourceDuration
-			? Math.min(item.sourceDuration, nextSourceEnd)
-			: nextSourceEnd;
-	}
-	return patch;
+	return existing ? { ...existing, ...next } : { ...next };
 }
 
 /**
@@ -299,17 +242,25 @@ export function snapExistingCutsToBeatsAtomic(options: {
 
 	const movedCuts: MovedCutRecord[] = [];
 	const skippedCuts: SkippedCutRecord[] = [];
-	// Working bounds per item id so consecutive cuts on the same clip stay consistent.
-	const bounds = new Map<string, { from: number; end: number }>();
-	for (const item of timelineStore.items) {
-		bounds.set(item.id, { from: item.from, end: item.from + item.durationInFrames });
-	}
+	const transitions = transitionsStore.list;
+	const originalDurationById = new Map<string, number>();
+	const workingItems: TimelineItem[] = timelineStore.items.map((item) => {
+		originalDurationById.set(item.id, item.durationInFrames);
+		return { ...item };
+	});
+	const workingIndexById = new Map<string, number>(workingItems.map((item, idx) => [item.id, idx]));
+	const cumulativePatches = new Map<string, Partial<TimelineItem>>();
 
-	const touchedItems = new Set<string>();
+	const applyStepToWorking = (id: string, patch: Partial<TimelineItem>) => {
+		const idx = workingIndexById.get(id);
+		if (idx === undefined) return;
+		workingItems[idx] = { ...workingItems[idx]!, ...patch };
+		cumulativePatches.set(id, mergePatch(cumulativePatches.get(id), patch));
+	};
 
 	for (const track of effectiveTracks) {
 		if (!targetTrackIds.has(track.id)) continue;
-		const trackClips = timelineStore.items
+		const trackClipIds = workingItems
 			.filter(
 				(item) =>
 					item.trackId === track.id &&
@@ -320,10 +271,12 @@ export function snapExistingCutsToBeatsAtomic(options: {
 						item.type === 'audio' ||
 						item.type === 'composition')
 			)
-			.sort((a, b) => a.from - b.from || a.id.localeCompare(b.id));
+			.sort((a, b) => a.from - b.from || a.id.localeCompare(b.id))
+			.map((item) => item.id);
 
 		if (lockedTrackIds.has(track.id)) {
-			for (const clip of trackClips) {
+			for (const id of trackClipIds) {
+				const clip = workingItems[workingIndexById.get(id)!]!;
 				skippedCuts.push({
 					item_id: clip.id,
 					frame: clip.from + clip.durationInFrames,
@@ -333,15 +286,12 @@ export function snapExistingCutsToBeatsAtomic(options: {
 			continue;
 		}
 
-		// Adjacent cut boundaries between consecutive clips on this track.
-		for (let i = 0; i < trackClips.length - 1; i++) {
-			const left = trackClips[i]!;
-			const right = trackClips[i + 1]!;
-			const leftBound = bounds.get(left.id)!;
-			const rightBound = bounds.get(right.id)!;
-			if (Math.abs(leftBound.end - rightBound.from) > 1) continue;
+		for (let i = 0; i < trackClipIds.length - 1; i++) {
+			const left = workingItems[workingIndexById.get(trackClipIds[i]!)!]!;
+			const right = workingItems[workingIndexById.get(trackClipIds[i + 1]!)!]!;
+			const cutFrame = left.from + left.durationInFrames;
+			if (right.from !== cutFrame) continue;
 
-			const cutFrame = leftBound.end;
 			const beat = nearestBeatWithin(cutFrame, targetBeats, options.maxShiftFrames);
 			if (beat === null) {
 				skippedCuts.push({
@@ -354,8 +304,8 @@ export function snapExistingCutsToBeatsAtomic(options: {
 			const delta = beat - cutFrame;
 			if (delta === 0) continue;
 
-			const leftLinked = getSynchronizedLinkedItems(timelineStore.items, left.id);
-			const rightLinked = getSynchronizedLinkedItems(timelineStore.items, right.id);
+			const leftLinked = getSynchronizedLinkedItems(workingItems, left.id);
+			const rightLinked = getSynchronizedLinkedItems(workingItems, right.id);
 			if (
 				leftLinked.some((item) => lockedTrackIds.has(item.trackId) || excluded.has(item.id)) ||
 				rightLinked.some((item) => lockedTrackIds.has(item.trackId) || excluded.has(item.id))
@@ -368,52 +318,94 @@ export function snapExistingCutsToBeatsAtomic(options: {
 				continue;
 			}
 
-			// Verify rolling trim bounds on outgoing (left) and incoming (right) items.
-			const nextLeftDur = beat - leftBound.from;
-			const nextRightDur = rightBound.end - beat;
-			if (nextLeftDur < 1 || nextRightDur < 1) {
+			// Guard minimum clip duration: never shorter than max(0.2 s, half original length).
+			const minLeft = minSafeDurationFrames(
+				originalDurationById.get(left.id) ?? left.durationInFrames,
+				fps
+			);
+			const minRight = minSafeDurationFrames(
+				originalDurationById.get(right.id) ?? right.durationInFrames,
+				fps
+			);
+			const nextLeftDur = beat - left.from;
+			const nextRightDur = right.from + right.durationInFrames - beat;
+			if (nextLeftDur < minLeft || nextRightDur < minRight) {
 				skippedCuts.push({
 					item_id: left.id,
 					frame: cutFrame,
-					reason: 'clip would become shorter than 1 frame'
+					reason: 'cut would make a clip shorter than the larger of 0.2s and half its length'
 				});
 				continue;
 			}
-			if (delta > 0) {
-				const maxExt = Math.min(...leftLinked.map((item) => maxEndExtensionFrames(item, fps)));
-				if (delta > maxExt) {
-					skippedCuts.push({
-						item_id: left.id,
-						frame: cutFrame,
-						reason: 'outgoing clip does not have enough source media'
-					});
-					continue;
-				}
-			} else {
-				const maxRetreat = Math.min(...rightLinked.map((item) => maxStartRetreatFrames(item, fps)));
-				if (-delta > maxRetreat) {
-					skippedCuts.push({
-						item_id: right.id,
-						frame: cutFrame,
-						reason: 'incoming clip does not have enough source media before its start'
-					});
-					continue;
-				}
+
+			// Reuse the editor's authoritative rolling-trim planner (handles reverse, speed ramps,
+			// multicam, linked audio, keyframes, and transition bounds).
+			const plan = planRollingTrimGesture(
+				left,
+				right,
+				delta,
+				workingItems,
+				fps,
+				[],
+				0,
+				transitions
+			);
+			if (!plan) {
+				skippedCuts.push({
+					item_id: left.id,
+					frame: cutFrame,
+					reason: 'rolling trim is not available at this cut'
+				});
+				continue;
 			}
 
-			for (const item of leftLinked) {
-				const b = bounds.get(item.id)!;
-				if (b.end === cutFrame) {
-					b.end = beat;
-					touchedItems.add(item.id);
-				}
+			const plannedLeftDur = plan.leftPatch.durationInFrames ?? left.durationInFrames;
+			const plannedRightFrom = plan.rightPatch.from ?? right.from;
+			const plannedRightDur = plan.rightPatch.durationInFrames ?? right.durationInFrames;
+			const actualDelta = left.from + plannedLeftDur - cutFrame;
+			if (actualDelta !== delta || plannedRightFrom !== beat) {
+				skippedCuts.push({
+					item_id: left.id,
+					frame: cutFrame,
+					reason: 'source media or transition bounds prevented reaching the beat'
+				});
+				continue;
 			}
-			for (const item of rightLinked) {
-				const b = bounds.get(item.id)!;
-				if (b.from === cutFrame) {
-					b.from = beat;
-					touchedItems.add(item.id);
-				}
+			if (plannedLeftDur < minLeft || plannedRightDur < minRight) {
+				skippedCuts.push({
+					item_id: left.id,
+					frame: cutFrame,
+					reason: 'cut would make a clip shorter than the larger of 0.2s and half its length'
+				});
+				continue;
+			}
+
+			// Also verify linked companion patches keep safe duration and unlocked tracks.
+			const linkedPatches = plan.linkedPatches ?? [];
+			const linkedBlocked = linkedPatches.some(({ id, patch }) => {
+				const comp = workingItems[workingIndexById.get(id)!];
+				if (!comp) return false;
+				if (lockedTrackIds.has(comp.trackId) || excluded.has(comp.id)) return true;
+				const nextDur = patch.durationInFrames ?? comp.durationInFrames;
+				const minComp = minSafeDurationFrames(
+					originalDurationById.get(comp.id) ?? comp.durationInFrames,
+					fps
+				);
+				return nextDur < minComp;
+			});
+			if (linkedBlocked) {
+				skippedCuts.push({
+					item_id: left.id,
+					frame: cutFrame,
+					reason: 'linked companion could not safely roll to the beat'
+				});
+				continue;
+			}
+
+			applyStepToWorking(left.id, plan.leftPatch);
+			applyStepToWorking(right.id, plan.rightPatch);
+			for (const linked of linkedPatches) {
+				applyStepToWorking(linked.id, linked.patch);
 			}
 
 			movedCuts.push({
@@ -439,16 +431,8 @@ export function snapExistingCutsToBeatsAtomic(options: {
 	}
 
 	const plannedUpdates: Array<{ id: string; patch: Partial<TimelineItem> }> = [];
-	for (const id of touchedItems) {
-		const item = timelineStore.itemById.get(id);
-		const next = bounds.get(id);
-		if (!item || !next) continue;
-		const nextDuration = next.end - next.from;
-		if (next.from === item.from && nextDuration === item.durationInFrames) continue;
-		plannedUpdates.push({
-			id,
-			patch: buildTrimPatch(item, next.from, nextDuration, fps)
-		});
+	for (const [id, patch] of cumulativePatches) {
+		plannedUpdates.push({ id, patch });
 	}
 
 	if (

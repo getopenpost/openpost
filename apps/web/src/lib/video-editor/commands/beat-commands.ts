@@ -1,31 +1,16 @@
 /**
  * Beat detection and beat-aligned cut commands shared by the UI and AI agents.
- * `music.detectBeats` works for a timeline clip OR a raw media source and returns
- * tempo, tempo changes, beats, strong beats and energy sections in seconds and frames.
- * `cuts.toBeats` either snaps existing cuts to the nearest beat within a limit or
- * plans cut times for N clips over a requested length.
+ * Heavy beat-analysis and rolling-cut modules are dynamically imported inside
+ * `run` so editor first load pays zero analysis code cost.
  */
 import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
 import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
-import {
-	analysisJobKey,
-	loadPersistedAnalysis,
-	savePersistedAnalysis
-} from '#lib/editor-agent/analysis-jobs.ts';
-import { BeatAnalyzer } from '../audio/beat-detection/analyzer';
-import { addBeatMarkersAtomic } from '../audio/beat-detection/beat-actions';
-import {
-	planClipCutsOnBeats,
-	snapExistingCutsToBeatsAtomic
-} from '../audio/beat-detection/cuts-to-beats';
-import { beatsToMarkers } from '../audio/beat-detection/marker-mapping';
 import type { BeatAnalysisResult } from '../audio/beat-detection/types';
 import { editorSelection } from '../editor-selection.svelte';
 import { mediaPool } from '../media/pool.svelte';
 import { mediaTaskId, mediaTasks } from '../media/media-tasks.svelte';
-import { resolveMediaBlob } from '../media/resolve-media-blob';
 import type { TimelineItem } from '../project/types';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import {
@@ -46,6 +31,15 @@ export async function analyzeMediaBeatsCached(
 	media: MediaMetadata,
 	signal?: AbortSignal
 ): Promise<BeatAnalysisResult> {
+	const [
+		{ analysisJobKey, loadPersistedAnalysis, savePersistedAnalysis },
+		{ resolveMediaBlob },
+		{ BeatAnalyzer }
+	] = await Promise.all([
+		import('#lib/editor-agent/analysis-jobs.ts'),
+		import('../media/resolve-media-blob'),
+		import('../audio/beat-detection/analyzer')
+	]);
 	const key = analysisJobKey(media);
 	const cached = await loadPersistedAnalysis<BeatAnalysisResult>(BEAT_CACHE_TOOL, media.id, key);
 	if (cached && Array.isArray(cached.beats) && Array.isArray(cached.sections)) {
@@ -54,16 +48,14 @@ export async function analyzeMediaBeatsCached(
 	const blob = await resolveMediaBlob(media, { signal });
 	const analyzer = new BeatAnalyzer();
 	const result = await analyzer.analyzeBlob(blob, signal);
-	void savePersistedAnalysis(BEAT_CACHE_TOOL, media.id, key, result);
+	await savePersistedAnalysis(BEAT_CACHE_TOOL, media.id, key, result);
 	return result;
 }
 
 function mapBeatAnalysisOutput(result: BeatAnalysisResult, fps: number, item: TimelineItem | null) {
 	const visible = item ? getItemSourceSpanSeconds(item, fps) : null;
 	const toFrame = (sourceSec: number) =>
-		item
-			? sourceSecondsToTimelineFrame(item, sourceSec, fps)
-			: BeatAnalyzer.mapBeatToFrame(sourceSec, fps);
+		item ? sourceSecondsToTimelineFrame(item, sourceSec, fps) : Math.round(sourceSec * fps);
 	const toSeconds = (sourceSec: number) =>
 		item ? round(toFrame(sourceSec) / fps, 3) : round(sourceSec, 3);
 
@@ -210,6 +202,10 @@ export const detectBeatsCommand = defineEditorCommand({
 			const fps = timelineStore.fps;
 			let markersCreated = 0;
 			if (target.item && args.placeMarkers !== false && analysis.beats.length > 0) {
+				const [{ beatsToMarkers }, { addBeatMarkersAtomic }] = await Promise.all([
+					import('../audio/beat-detection/marker-mapping'),
+					import('../audio/beat-detection/beat-actions')
+				]);
 				const markers = beatsToMarkers(analysis.beats, analysis.downbeats, {
 					fps,
 					item: target.item
@@ -252,13 +248,11 @@ export const cutsToBeatsCommand = defineEditorCommand({
 		beatFrames: z.array(z.number().int().min(0)).optional(),
 		beatSeconds: z.array(z.number().finite().min(0)).optional(),
 		strongOnly: z.boolean().optional(),
-		// Mode 1: snap existing cuts on the timeline.
 		trackIds: z.array(z.string().min(1)).optional(),
 		itemIds: z.array(z.string().min(1)).optional(),
 		maxShiftSeconds: z.number().finite().positive().max(5).optional(),
 		maxShiftFrames: z.number().int().min(1).max(300).optional(),
 		apply: z.boolean().optional(),
-		// Mode 2: plan cut times for N clips over a length.
 		clipCount: z.number().int().min(1).max(200).optional(),
 		startSeconds: z.number().finite().min(0).optional(),
 		startFrame: z.number().int().min(0).optional(),
@@ -289,14 +283,31 @@ export const cutsToBeatsCommand = defineEditorCommand({
 			if (!target.media) {
 				return commandFailure('missing', target.error ?? 'Beat source not found');
 			}
-			const analysis = await analyzeMediaBeatsCached(target.media);
-			const mapped = mapBeatAnalysisOutput(analysis, fps, target.item);
-			beatFrames = mapped.beat_frames;
-			strongBeatFrames = mapped.strong_beat_frames;
-			beatTimesSeconds = mapped.beat_times_seconds;
-			strongBeatTimesSeconds = mapped.strong_beat_times_seconds;
-			resolvedBpm = mapped.bpm;
-			measured.push('detected_beats');
+			const controller = new AbortController();
+			const taskId = mediaTaskId('beat-detection', target.item?.id ?? target.media.id);
+			const revision = mediaTasks.start({
+				id: taskId,
+				kind: 'beat-detection',
+				mediaId: target.media.id,
+				label: target.item?.label ?? target.media.fileName,
+				progress: null,
+				onCancel: () => controller.abort()
+			});
+			try {
+				const analysis = await analyzeMediaBeatsCached(target.media, controller.signal);
+				const mapped = mapBeatAnalysisOutput(analysis, fps, target.item);
+				beatFrames = mapped.beat_frames;
+				strongBeatFrames = mapped.strong_beat_frames;
+				beatTimesSeconds = mapped.beat_times_seconds;
+				strongBeatTimesSeconds = mapped.strong_beat_times_seconds;
+				resolvedBpm = mapped.bpm;
+				measured.push('detected_beats');
+			} catch (error) {
+				if (isAbortError(error)) return commandFailure('aborted', 'aborted', { silent: true });
+				return commandFailure('failed', toUserMessage(error, m.video_editor_beat_failed()));
+			} finally {
+				mediaTasks.finish(taskId, revision);
+			}
 		} else {
 			const beatMarkers = timelineStore.markers
 				.filter((marker) => marker.kind === 'beat' || marker.kind === 'downbeat')
@@ -311,6 +322,9 @@ export const cutsToBeatsCommand = defineEditorCommand({
 			else if (resolvedBpm > 0) measured.push('synthetic_bpm_grid');
 			else unmeasured.push('beats (pass beatItemId, mediaId, bpm, or run music.detectBeats first)');
 		}
+
+		const { planClipCutsOnBeats, snapExistingCutsToBeatsAtomic } =
+			await import('../audio/beat-detection/cuts-to-beats');
 
 		// Mode 2: plan cut times for N clips over a requested length.
 		if (args.clipCount !== undefined) {

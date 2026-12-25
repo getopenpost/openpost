@@ -36,6 +36,7 @@ import {
 	type PicturePatch,
 	type PixelRect
 } from './planar-picture';
+import { mergeVerticalBand, opaqueFullWidthBand, type VerticalBand } from './planar-fast-paths';
 
 export interface PictureLayerSource extends StackLayerSource {
 	/** Known to have no see-through parts. */
@@ -52,6 +53,8 @@ export interface PictureLayerSource extends StackLayerSource {
 	change?: { since: number; area: PixelRect };
 	/** Conservative painted bounds inside the source when most of the raster is transparent. */
 	contentBounds?: PixelRect;
+	/** Opaque `#rrggbb` fill for plain rectangle shapes painted directly via `fillPlane`. */
+	solidColor?: string;
 }
 
 export interface PictureLayer extends StackTransitionParticipant {
@@ -308,13 +311,28 @@ export class VideoPictureComposer {
 		);
 		const { compositor } = this;
 		const patches: PicturePatch[] = [];
-		const draw = (layer: PictureLayer): Promise<boolean> => this.drawLayer(layer, frame, patches);
+		const draw = (layer: PictureLayer, occluded: VerticalBand | null = null): Promise<boolean> =>
+			this.drawLayer(layer, frame, patches, occluded);
 		const filled =
 			first && !('transition' in first) && hidesPicture(first, this.width, this.height);
 		if (!filled && !compositor.begin(background)) return null;
-		for (const step of steps) {
+		let occludedByStep: Array<VerticalBand | null> | null = null;
+		if (steps.length > 1) {
+			occludedByStep = new Array<VerticalBand | null>(steps.length).fill(null);
+			let band: VerticalBand | null = null;
+			for (let i = steps.length - 1; i >= 0; i--) {
+				occludedByStep[i] = band;
+				const step = steps[i]!;
+				band =
+					'transition' in step
+						? null
+						: mergeVerticalBand(band, opaqueFullWidthBand(step, this.width, this.height));
+			}
+		}
+		for (let i = 0; i < steps.length; i++) {
+			const step = steps[i]!;
 			if (!('transition' in step)) {
-				if (!(await draw(step))) return null;
+				if (!(await draw(step, occludedByStep ? occludedByStep[i] : null))) return null;
 				continue;
 			}
 			const { outgoing, incoming } = step;
@@ -357,7 +375,8 @@ export class VideoPictureComposer {
 	private async drawLayer(
 		layer: PictureLayer,
 		frame: number,
-		patches: PicturePatch[]
+		patches: PicturePatch[],
+		occludedBand: VerticalBand | null = null
 	): Promise<boolean> {
 		const { item, source } = layer;
 		const picture = source?.source;
@@ -369,6 +388,13 @@ export class VideoPictureComposer {
 			return patch !== undefined;
 		};
 		if (item.type === 'background') return this.drawBackground(layer);
+		if (source?.solidColor) {
+			const placement = planarPlacement(layer, this.width, this.height);
+			if (placement && this.compositor!.drawSolid(item.id, source.solidColor, placement)) {
+				return true;
+			}
+			return false;
+		}
 		const placement =
 			picture instanceof VideoFrame || picture instanceof ImageBitmap
 				? planarPlacement(layer, this.width, this.height)
@@ -377,7 +403,15 @@ export class VideoPictureComposer {
 		if (item.clipShadow && !cover(this.shadowPatch(item, placement, frame))) return false;
 		if (picture instanceof VideoFrame) {
 			const { compositor } = this;
-			if (!(await compositor!.drawFrame(item.id, picture, source!.turns ?? 0, placement)))
+			if (
+				!(await compositor!.drawFrame(
+					item.id,
+					picture,
+					source!.turns ?? 0,
+					placement,
+					occludedBand
+				))
+			)
 				return false;
 		} else if (
 			picture instanceof ImageBitmap &&

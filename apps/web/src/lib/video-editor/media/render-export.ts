@@ -106,6 +106,7 @@ import {
 	type PictureStep
 } from './video-picture-composer';
 import { hidesPicture } from './planar-placement';
+import { solidRectangleShapeColour } from './planar-fast-paths';
 import { ResilientVideoFrameDecoder } from './render-video-decoder';
 import { createBoundedVideoSampleSink } from './direct-video-decoder';
 import { isAbortError } from '@openpost/editor-shared/abort';
@@ -518,6 +519,38 @@ export class TimelineFrameRenderer {
 			resolvedItem.type === 'text' ||
 			resolvedItem.type === 'shape'
 		) {
+			if (asDecoded && resolvedItem.type === 'shape') {
+				const solidColor = solidRectangleShapeColour(resolvedItem);
+				if (solidColor) {
+					const width = Math.max(1, Math.round(resolvedItem.transform?.width ?? this.width));
+					const height = Math.max(1, Math.round(resolvedItem.transform?.height ?? this.height));
+					return {
+						source: this.canvas,
+						width,
+						height,
+						opaque: true,
+						solidColor,
+						referenceSize: {
+							width: (width * this.project.metadata.width) / this.width,
+							height: (height * this.project.metadata.height) / this.height
+						},
+						drawable: () => {
+							const raster = this.itemRasterizer.render(resolvedItem, frame);
+							return Promise.resolve(
+								raster
+									? {
+											...raster,
+											referenceSize: {
+												width: (raster.width * this.project.metadata.width) / this.width,
+												height: (raster.height * this.project.metadata.height) / this.height
+											}
+										}
+									: null
+							);
+						}
+					};
+				}
+			}
 			const source = this.itemRasterizer.render(resolvedItem, frame);
 			return source
 				? {

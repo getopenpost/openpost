@@ -1391,9 +1391,13 @@ export async function describeEncoder(
 			fps,
 			cores: globalThis.navigator?.hardwareConcurrency ?? 4,
 			memoryGb: deviceMemory,
-			knownSoftwareConfig: settings.encoderConfig ?? null
+			knownSoftwareConfig: null,
+			knownHardwareHint: true
 		}).catch(() => null);
 		if (caps?.hwSupported && caps.hwDescription) return caps.hwDescription.slice();
+		if (caps && !caps.hwSupported && caps.swConfig) {
+			return describeDirectEncoder(caps.swConfig, fps);
+		}
 	}
 	if (settings.encoderConfig && typeof VideoEncoder !== 'undefined') {
 		return describeDirectEncoder(settings.encoderConfig, fps);

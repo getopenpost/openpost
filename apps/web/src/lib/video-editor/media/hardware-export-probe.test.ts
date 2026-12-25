@@ -787,6 +787,7 @@ describe('hardware export probe and planner', () => {
 		expect(quick.hwSupported).toBe(true);
 		expect(quick.provisional).toBe(true);
 		expect(standin.counters.hwSessionsOpened).toBe(1);
+		expect(standin.counters.hwFlushes).toBe(1);
 
 		// If the first real segment runs slower than threshold, subsequent exports fall back to software.
 		recordFirstSegmentHardwareMeasurement(
@@ -797,6 +798,34 @@ describe('hardware export probe and planner', () => {
 		const afterSlowSegment = await probeHardwareCapabilitiesForExport(input);
 		expect(afterSlowSegment.hwSupported).toBe(false);
 		expect(afterSlowSegment.fallbackReason).toBe('slower-than-software');
+	});
+
+	it('never preserves a prefer-hardware config as swConfig when quick check falls back', async () => {
+		const standin = new HardwareCodecStandin(
+			SIMULATED_HARDWARE_MACHINES['broken-hw'],
+			0.02,
+			makeValidAvcC()
+		);
+		restoreStandin = standin.install();
+
+		const fallback = await probeHardwareCapabilitiesForExport({
+			codec: 'avc',
+			width: 1920,
+			height: 1080,
+			bitrate: 10_000_000,
+			fps: 30,
+			cores: 12,
+			memoryGb: 8,
+			knownSoftwareConfig: {
+				codec: 'avc1.640028',
+				width: 1920,
+				height: 1080,
+				bitrate: 10_000_000,
+				hardwareAcceleration: 'prefer-hardware'
+			}
+		});
+		expect(fallback.hwSupported).toBe(false);
+		expect(fallback.swConfig?.hardwareAcceleration).toBe('prefer-software');
 	});
 
 	it('aggregates numeric export timing reports without user content', () => {

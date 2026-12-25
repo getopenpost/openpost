@@ -325,7 +325,8 @@ async function runEncoderSessionProbe(
 	frameCount: number,
 	fps: number,
 	frames: readonly Uint8Array<ArrayBuffer>[],
-	useTotalSpan = false
+	useTotalSpan = false,
+	signal?: AbortSignal
 ): Promise<SessionProbeResult> {
 	const fail: SessionProbeResult = {
 		ok: false,
@@ -336,6 +337,7 @@ async function runEncoderSessionProbe(
 		flushMs: 0,
 		description: null
 	};
+	if (signal?.aborted) return fail;
 	const frameDurationUs = Math.max(1, Math.round(1_000_000 / Math.max(1, fps)));
 	let chunks = 0;
 	let firstOutMs = 0;
@@ -344,6 +346,16 @@ async function runEncoderSessionProbe(
 	let failed = false;
 	let encoder: VideoEncoder | null = null;
 	const firstChunkReady = Promise.withResolvers<boolean>();
+	const onAbort = (): void => {
+		failed = true;
+		firstChunkReady.resolve(false);
+		try {
+			if (encoder && encoder.state !== 'closed') encoder.close();
+		} catch {
+			// Ignore close errors during probe cancellation.
+		}
+	};
+	signal?.addEventListener('abort', onAbort, { once: true });
 	const t0 = performance.now();
 
 	try {
@@ -433,6 +445,7 @@ async function runEncoderSessionProbe(
 	} catch {
 		return fail;
 	} finally {
+		signal?.removeEventListener('abort', onAbort);
 		try {
 			if (encoder && encoder.state !== 'closed') encoder.close();
 		} catch {
@@ -842,6 +855,13 @@ export function probeHardwareCapabilitiesInBackground(
 	return deferred.promise;
 }
 
+function sanitizeSoftwareConfig(
+	config: VideoEncoderConfig | null | undefined
+): VideoEncoderConfig | null {
+	if (!config || config.hardwareAcceleration === 'prefer-hardware') return null;
+	return config;
+}
+
 /**
  * Export-time hardware capability lookup bounded to ~200 ms on cold start.
  * Uses any cached or nearly-finished background probe immediately; otherwise runs one
@@ -857,11 +877,12 @@ export async function probeHardwareCapabilitiesForExport(
 	const tStart = performance.now();
 	const quickBudgetMs = Math.max(80, options.quickTimeoutMs ?? QUICK_PROBE_TIMEOUT_MS);
 	const key = probeCacheKey(input);
+	const knownSwConfig = sanitizeSoftwareConfig(input.knownSoftwareConfig);
 
 	// Fast short-circuit when the caller already verified prefer-hardware is unsupported.
 	if (input.knownHardwareHint === false) {
 		const fallback = softwareOnlyCapabilities(
-			input.knownSoftwareConfig ?? null,
+			knownSwConfig,
 			'unsupported',
 			performance.now() - tStart
 		);
@@ -879,11 +900,7 @@ export async function probeHardwareCapabilitiesForExport(
 	}
 
 	if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
-		return softwareOnlyCapabilities(
-			input.knownSoftwareConfig ?? null,
-			'unsupported',
-			performance.now() - tStart
-		);
+		return softwareOnlyCapabilities(knownSwConfig, 'unsupported', performance.now() - tStart);
 	}
 
 	const hwConfig = await resolveSupportedEncoderConfig({
@@ -896,7 +913,7 @@ export async function probeHardwareCapabilitiesForExport(
 	});
 	if (!hwConfig) {
 		const swConfig =
-			input.knownSoftwareConfig ??
+			knownSwConfig ??
 			(await resolveSupportedEncoderConfig({
 				codec: input.codec,
 				width: input.width,
@@ -913,15 +930,26 @@ export async function probeHardwareCapabilitiesForExport(
 
 	const remainingMs = Math.max(80, quickBudgetMs - (performance.now() - tStart));
 	const quickFrames = makeProbeFrames(input.width, input.height, 1);
+	const quickAbort = new AbortController();
+	// Submit all quick-check frames and flush once (useTotalSpan = true) so lookahead
+	// hardware encoders do not pay a 150 ms per-frame wait and double flush inside 220 ms.
 	const quickResult = await withTimeout(
-		runEncoderSessionProbe(hwConfig, QUICK_PROBE_FRAMES, input.fps, quickFrames, false),
+		runEncoderSessionProbe(
+			hwConfig,
+			QUICK_PROBE_FRAMES,
+			input.fps,
+			quickFrames,
+			true,
+			quickAbort.signal
+		),
 		remainingMs,
 		'timeout' as const
 	);
 
 	if (quickResult === 'timeout') {
+		quickAbort.abort();
 		const swConfig =
-			input.knownSoftwareConfig ??
+			knownSwConfig ??
 			(await resolveSupportedEncoderConfig({
 				codec: input.codec,
 				width: input.width,
@@ -942,7 +970,7 @@ export async function probeHardwareCapabilitiesForExport(
 
 	if (!quickResult.ok) {
 		const swConfig =
-			input.knownSoftwareConfig ??
+			knownSwConfig ??
 			(await resolveSupportedEncoderConfig({
 				codec: input.codec,
 				width: input.width,
@@ -957,29 +985,10 @@ export async function probeHardwareCapabilitiesForExport(
 		return fallback;
 	}
 
+	// A 2-frame flush is dominated by one-time open/flush latency rather than steady-state
+	// throughput; use a provisional estimate and let the first real segment measure the rest.
 	const pixelScale = Math.max(1, (input.width * input.height) / HD_PIXELS);
-	const minUsefulHwFps = 60 / pixelScale;
-	if (quickResult.steadyFps < minUsefulHwFps) {
-		const swConfig =
-			input.knownSoftwareConfig ??
-			(await resolveSupportedEncoderConfig({
-				codec: input.codec,
-				width: input.width,
-				height: input.height,
-				bitrate: input.bitrate,
-				fps: input.fps,
-				hardwareAcceleration: 'prefer-software'
-			}));
-		const fallback = softwareOnlyCapabilities(
-			swConfig,
-			'slower-than-software',
-			performance.now() - tStart
-		);
-		probeCache.set(key, Promise.resolve(fallback));
-		writeStoredProbe(key, fallback, RUNTIME_FALLBACK_TTL_MS);
-		return fallback;
-	}
-
+	const provisionalSingleFps = Math.max(quickResult.steadyFps, Math.round(180 / pixelScale));
 	const safeCores = Math.max(1, Math.floor(Number.isFinite(input.cores) ? input.cores : 1));
 	const memCap = Math.max(
 		1,
@@ -992,16 +1001,16 @@ export async function probeHardwareCapabilitiesForExport(
 	const provisionalSessions = Math.min(2, memCap);
 	const caps: HardwareCapabilities = {
 		hwSupported: true,
-		hwSingleFps: quickResult.steadyFps,
-		hwAggregateFps: quickResult.steadyFps * provisionalSessions,
+		hwSingleFps: provisionalSingleFps,
+		hwAggregateFps: provisionalSingleFps * provisionalSessions,
 		hwSessions: provisionalSessions,
-		hwOpenMs: quickResult.openMs,
-		hwFlushMs: quickResult.flushMs,
+		hwOpenMs: Math.min(quickResult.openMs, quickResult.totalMs * 0.5),
+		hwFlushMs: Math.max(quickResult.flushMs, Math.min(80, quickResult.totalMs * 0.5)),
 		hwGpuCanvasMs: 0,
 		hwConfig,
 		hwDescription: quickResult.description,
 		swSingleFps: 0,
-		swConfig: input.knownSoftwareConfig ?? null,
+		swConfig: knownSwConfig,
 		fallbackReason: null,
 		probeMs: performance.now() - tStart,
 		provisional: true

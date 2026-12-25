@@ -40,7 +40,13 @@ it('joins a card and unique attachments in source order, retaining the first alt
 			}
 		]
 	});
-	const request = textCardRequest('account', model, { text_card: 'always' }, 'instagram.carousel');
+	const request = textCardRequest(
+		'account',
+		'instagram',
+		() => model,
+		{ text_card: 'always' },
+		'instagram.carousel'
+	);
 	expect(request).toMatchObject({
 		text: 'First\n\nSecond',
 		attachment_count: 2

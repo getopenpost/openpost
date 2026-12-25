@@ -65,6 +65,7 @@ import {
 import { exportCaptionFile } from '../transcript/caption-files';
 import {
 	frameToSourceSeconds,
+	unboundedSourceSeconds,
 	SAME_TIME,
 	applyMixEntryGain,
 	isVisibleAtFrame,
@@ -408,7 +409,7 @@ export class TimelineFrameRenderer {
 	private decoderKey(item: TimelineItem): string {
 		if (item.isReversed || hasVariableSpeed(item)) return item.id;
 		// Constant speed: one time and the speed say all.
-		const start = frameToSourceSeconds(item, 0, this.fps);
+		const start = unboundedSourceSeconds(item, 0, this.fps);
 		return JSON.stringify([
 			item.mediaId,
 			item.videoStreamIndex,

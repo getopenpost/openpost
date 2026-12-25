@@ -1,7 +1,7 @@
 <!--
 	Rail Transitions tab: about twelve curated transitions first, every
 	transition by category behind "Show all", saved transitions on top. A click
-	restyles the selected transition or adds one at the selected clip's edge;
+	restyles the selected transition, or adds one at the selected clip or the nearest cut;
 	dragging onto a cut adds it there.
 -->
 <script lang="ts">
@@ -144,7 +144,7 @@
 		const itemId = editorSelection.itemId;
 		if (itemId && editorSelection.ids.length === 1 && timelineStore.itemById.has(itemId))
 			return applyToHint([itemId]);
-		return m.video_editor_gallery_transition_hint();
+		return m.video_editor_gallery_transition_nearest();
 	}
 
 	async function apply(item: TransitionItem): Promise<void> {

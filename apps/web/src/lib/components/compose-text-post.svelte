@@ -2398,17 +2398,6 @@
 		);
 	}
 
-	async function refreshPublicationValidation(
-		publicationID: string
-	): Promise<ComposerIssue | null> {
-		try {
-			validationIssues = await (await sessionFor(selectedWorkspaceId, publicationID)).validate();
-		} catch {
-			return null;
-		}
-		return firstValidationIssue();
-	}
-
 	function publicationPayload(targetPublicationID: string): ComposerPublicationPayload {
 		return $state.snapshot(
 			buildComposerPublicationPayload({
@@ -4041,6 +4030,26 @@
 		return selectedAccountIds.length === 0 ? m.compose_select_account() : '';
 	}
 
+	function sameScheduleInstant(left: string, right: string): boolean {
+		if (left === right) return true;
+		if (!left || !right) return false;
+		const leftMs = Date.parse(left);
+		const rightMs = Date.parse(right);
+		return !Number.isNaN(leftMs) && leftMs === rightMs;
+	}
+
+	function canSkipSaveForDelivery(desiredScheduleAt: string): boolean {
+		return (
+			Boolean(publicationId) &&
+			!draftConflict &&
+			sameScheduleInstant(lastSavedScheduleAt, desiredScheduleAt) &&
+			getSaveSnapshot() === lastSavedSnapshot &&
+			(!composerSession ||
+				(composerSession.snapshot.publicationId === publicationId &&
+					!composerSession.snapshot.dirty))
+		);
+	}
+
 	async function saveEditedPost(navigateOnSuccess = true): Promise<boolean> {
 		if (!publicationId || !initialPublication) return false;
 		error = submissionError();
@@ -4068,14 +4077,28 @@
 		}
 		isSaving = true;
 		try {
-			const targetPublicationID = await saveDraft({ scheduledAt: scheduledAt ?? null });
+			if (composerSession) await composerSession.flush();
+			const targetPublicationID = canSkipSaveForDelivery(scheduledAt ?? '')
+				? publicationId
+				: await saveDraft({ scheduledAt: scheduledAt ?? null });
 			if (!targetPublicationID) {
 				throw new UserFacingError(error || m.compose_save_publication_failed());
 			}
 			if (scheduledAt) {
+				let session: ComposerSession | null = null;
 				try {
-					await (await sessionFor(selectedWorkspaceId, targetPublicationID)).schedule();
+					session = await sessionFor(selectedWorkspaceId, targetPublicationID);
+					await session.schedule();
+					validationIssues = [...session.snapshot.validationIssues];
 				} catch (scheduleError) {
+					if (session) validationIssues = [...session.snapshot.validationIssues];
+					const blockingIssue = firstValidationIssue();
+					if (blockingIssue) {
+						await focusComposerIssue(blockingIssue);
+						throw new UserFacingError(
+							m.compose_fix_before_scheduling({ issue: blockingIssueSummary(blockingIssue) })
+						);
+					}
 					const resolvedCurrent = await capabilityResolver.resolveCapabilitiesCurrent();
 					const readinessFailure = resolvedCurrent
 						? operationReadinessBlocker('publish_scheduled')
@@ -4084,13 +4107,7 @@
 						if (firstGlobalError) await focusComposerIssue(firstGlobalError);
 						throw new UserFacingError(readinessFailure);
 					}
-					const blockingIssue = await refreshPublicationValidation(targetPublicationID);
-					if (blockingIssue) await focusComposerIssue(blockingIssue);
-					throw new UserFacingError(
-						blockingIssue
-							? m.compose_fix_before_scheduling({ issue: blockingIssueSummary(blockingIssue) })
-							: toUserMessage(scheduleError, m.compose_schedule_failed())
-					);
+					throw new UserFacingError(toUserMessage(scheduleError, m.compose_schedule_failed()));
 				}
 			}
 
@@ -4193,21 +4210,34 @@
 				throw new UserFacingError(readinessBlocker);
 			}
 
-			const targetPublicationID = await saveDraft({
-				scheduledAt: publishNow ? null : (scheduledAt ?? null)
-			});
+			if (composerSession) await composerSession.flush();
+			const desiredScheduleAt = publishNow ? '' : (scheduledAt ?? '');
+			const targetPublicationID = canSkipSaveForDelivery(desiredScheduleAt)
+				? publicationId
+				: await saveDraft({
+						scheduledAt: publishNow ? null : (scheduledAt ?? null)
+					});
 
 			if (!targetPublicationID) {
 				throw new UserFacingError(error || m.compose_save_publication_failed());
 			}
 			let action;
+			let session: ComposerSession | null = null;
 			try {
-				const session = await sessionFor(selectedWorkspaceId, targetPublicationID);
+				session = await sessionFor(selectedWorkspaceId, targetPublicationID);
 				action = publishNow ? await session.publishNow() : await session.schedule();
 				validationIssues = [...session.snapshot.validationIssues];
 			} catch (actionError) {
-				const blocker = validationIssues.find((issue) => issue.severity === 'error');
-				if (blocker) issueToFocusAfterSubmit = firstValidationIssue();
+				if (session) validationIssues = [...session.snapshot.validationIssues];
+				const blockingIssue = firstValidationIssue();
+				if (blockingIssue) {
+					issueToFocusAfterSubmit = blockingIssue;
+					throw new UserFacingError(
+						publishNow
+							? m.compose_fix_before_publishing({ issue: blockingIssueSummary(blockingIssue) })
+							: m.compose_fix_before_scheduling({ issue: blockingIssueSummary(blockingIssue) })
+					);
+				}
 				const resolvedCurrent = await capabilityResolver.resolveCapabilitiesCurrent();
 				const readinessFailure = resolvedCurrent
 					? operationReadinessBlocker(operation)
@@ -4216,17 +4246,11 @@
 					issueToFocusAfterSubmit = firstGlobalError;
 					throw new UserFacingError(readinessFailure);
 				}
-				const blockingIssue = await refreshPublicationValidation(targetPublicationID);
-				issueToFocusAfterSubmit = blockingIssue;
 				throw new UserFacingError(
-					blockingIssue
-						? publishNow
-							? m.compose_fix_before_publishing({ issue: blockingIssueSummary(blockingIssue) })
-							: m.compose_fix_before_scheduling({ issue: blockingIssueSummary(blockingIssue) })
-						: toUserMessage(
-								actionError,
-								publishNow ? m.compose_publish_failed() : m.compose_schedule_failed()
-							)
+					toUserMessage(
+						actionError,
+						publishNow ? m.compose_publish_failed() : m.compose_schedule_failed()
+					)
 				);
 			}
 			if (action?.workspace_activated && action.activation_publication_id) {

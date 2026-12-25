@@ -58,6 +58,12 @@
 		// Start each chosen tool at its first control in both responsive panels.
 		if (editor.colorWorkspaceTool && toolScroller) toolScroller.scrollTop = 0;
 	});
+	$effect(() => {
+		editor.colorScopesActive = editor.colorWorkspaceTool === 'scopes';
+		return () => {
+			editor.colorScopesActive = false;
+		};
+	});
 	const tools = $derived([
 		{ id: 'adjustments', label: m.image_editor_color_adjust() },
 		{ id: 'curves', label: m['video_editor_color_tab_curves']() },
@@ -305,9 +311,9 @@
 >
 	<Tabs.List class="shrink-0 border-b px-3" aria-label={m.image_editor_color()}>
 		{#each tools as tool (tool.id)}
-			<Tabs.Trigger value={tool.id} class="whitespace-nowrap [@media(pointer:coarse)]:min-h-11"
-				>{tool.label}</Tabs.Trigger
-			>
+			<Tabs.Trigger value={tool.id} class="whitespace-nowrap [@media(pointer:coarse)]:min-h-11">
+				{tool.label}
+			</Tabs.Trigger>
 		{/each}
 	</Tabs.List>
 	<div
@@ -442,8 +448,9 @@
 							<div class="min-w-0 space-y-2">
 								<div class="flex items-center justify-between text-xs">
 									<Tip label={wheelTechnicalLabels[descriptor.level]}>
-										{#snippet trigger(props)}<span {...props}>{wheelLabels[descriptor.level]}</span
-											>{/snippet}
+										{#snippet trigger(props)}
+											<span {...props}>{wheelLabels[descriptor.level]}</span>
+										{/snippet}
 									</Tip>
 									<Button
 										size="xs"
@@ -458,8 +465,10 @@
 												[descriptor.level]: defaults[descriptor.level]
 											});
 											finishTools();
-										}}>{m.common_reset()}</Button
+										}}
 									>
+										{m.common_reset()}
+									</Button>
 								</div>
 								<div class="relative mx-auto aspect-square w-full max-w-32">
 									<EditorColorWheel

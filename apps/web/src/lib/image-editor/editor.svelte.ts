@@ -345,6 +345,7 @@ export class ImageEditorController {
 	colorComparisonPage = $state(false);
 	colorComparisonLayerIDs = $state.raw<string[]>([]);
 	colorPreviewActive = $state(false);
+	colorScopesActive = $state(false);
 	brandKit = $state.raw<ImageEditorBrandKit | null>(null);
 	recentColors = $state.raw<string[]>([]);
 	mediaLibraryRevision = $state(0);

@@ -243,7 +243,10 @@
 	// Closing or reloading the tab warns while edits are not stored yet, and a
 	// hidden or closing page saves at once instead of waiting for autosave.
 	onMount(() => {
-		const flush = () => void editorSession.flushAutosave().catch(() => undefined);
+		const flush = () => {
+			editorSession.flushSequenceView();
+			void editorSession.flushAutosave().catch(() => undefined);
+		};
 		const beforeUnload = (event: BeforeUnloadEvent) => {
 			if (!editorSession.hasUnsavedWork) return;
 			flush();

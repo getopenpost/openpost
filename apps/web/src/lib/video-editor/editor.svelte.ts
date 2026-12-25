@@ -22,7 +22,11 @@ import { resumeAudioMixer } from './audio/audio-mixer';
 import { mediaPool } from './media/pool.svelte';
 import { sceneBrowser } from './media/scene-search/scene-browser.svelte';
 import { sequenceStore } from './sequences/sequence-store.svelte';
-import { readSequenceView, writeSequenceView } from './sequences/sequence-view-storage';
+import {
+	readSequenceView,
+	writeSequenceView,
+	type SequenceView
+} from './sequences/sequence-view-storage';
 import { editorSettings } from './settings/editor-settings.svelte';
 import {
 	DEFAULT_MOTION_GENERATOR_SETTINGS,
@@ -265,16 +269,44 @@ class EditorSession {
 	}
 
 	restoredLeftPanel: string | undefined;
+	private sequenceViewTimer: ReturnType<typeof setTimeout> | null = null;
+	private pendingSequenceView: {
+		projectId: string;
+		cloudWorkspaceId: string;
+		view: SequenceView;
+	} | null = null;
 
 	rememberActiveSequence(sequenceId: string | null, leftPanel?: string): void {
 		if (!this.projectId || this.loading || this.loadError || this.isPlaying) return;
-		writeSequenceView(this.projectId, this.cloudWorkspaceId, {
+		// Read reactive timeline fields synchronously so callers inside $effect track them,
+		// then debounce the synchronous localStorage write across rapid scroll/zoom/scrub frames.
+		const view: SequenceView = {
 			activeSequenceId: sequenceId,
 			currentFrame: timelineStore.currentFrame,
 			zoomLevel: timelineStore.zoomLevel,
 			scrollPosition: timelineStore.scrollPosition,
 			leftPanel
-		});
+		};
+		this.pendingSequenceView = {
+			projectId: this.projectId,
+			cloudWorkspaceId: this.cloudWorkspaceId,
+			view
+		};
+		if (this.sequenceViewTimer !== null) clearTimeout(this.sequenceViewTimer);
+		this.sequenceViewTimer = setTimeout(() => {
+			this.flushSequenceView();
+		}, 250);
+	}
+
+	flushSequenceView(): void {
+		if (this.sequenceViewTimer !== null) {
+			clearTimeout(this.sequenceViewTimer);
+			this.sequenceViewTimer = null;
+		}
+		const pending = this.pendingSequenceView;
+		if (!pending) return;
+		this.pendingSequenceView = null;
+		writeSequenceView(pending.projectId, pending.cloudWorkspaceId, pending.view);
 	}
 
 	syncTimelineClock(): void {
@@ -342,11 +374,13 @@ class EditorSession {
 	}
 
 	async flushAutosave(): Promise<void> {
+		this.flushSequenceView();
 		if (!this.saveRequested && !timelineStore.isDirty && !this.projectDirty) return;
 		await this.saveNow();
 	}
 
 	stopAutosaveTimers(): void {
+		this.flushSequenceView();
 		if (this.saveTimer) clearTimeout(this.saveTimer);
 		this.saveTimer = null;
 		this.periodicAutosave.stop();

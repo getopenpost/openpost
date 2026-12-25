@@ -330,7 +330,7 @@ const noiseReductionCommand = defineEditorCommand({
 	scope: 'timeline',
 	description:
 		'Turn noise reduction on or off for clip audio (including linked audio companions) at amount 0 to 100 (default 50). Returns itemIds; later clips do not move.',
-	keywords: ['denoise', 'hiss', 'hum', 'background noise', 'clean audio'],
+	keywords: ['denoise', 'hiss', 'hum', 'background noise', 'clean audio', 'remove noise'],
 	args: z.object({
 		itemIds,
 		enabled: z.boolean(),

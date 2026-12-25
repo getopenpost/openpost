@@ -2,10 +2,12 @@
 import { openPostDesignFonts } from '#lib/design-fonts.ts';
 import { hasRegisteredImageEditorTextFont, imageEditorTextFontFamily } from '../fonts';
 import { measureImageEditorText } from '../fabric-adapter';
-import { renderImageEditorPage } from '../static-renderer';
+import { withImageEditorScaledPageCanvas } from '../static-renderer';
 import type { ImageEditorDocument, ImageEditorPage, ImageEditorTextValue } from '../types';
 import { checkImageDesign, type Backdrop, type DesignCheck } from './check';
 import type { TextMeasurer } from './types';
+
+const BACKDROP_MAX_EDGE = 360;
 
 /** Loads fonts before measuring; an unloaded font would measure as its fallback. */
 export async function loadImageTextMeasurer(
@@ -41,35 +43,38 @@ function fontMissing(text: ImageEditorTextValue): boolean {
 
 async function renderBackdrop(
 	document: ImageEditorDocument,
-	page: ImageEditorPage
+	page: ImageEditorPage,
+	signal?: AbortSignal
 ): Promise<Backdrop | null> {
-	document.export_defaults = { format: 'png', quality: 1, matte_color: '#ffffff' };
-	const { blob } = await renderImageEditorPage(document, page, 0);
-	const bitmap = await createImageBitmap(blob);
-	const scale = Math.min(1, 360 / Math.max(bitmap.width, bitmap.height));
-	const canvas = new OffscreenCanvas(
-		Math.max(1, Math.round(bitmap.width * scale)),
-		Math.max(1, Math.round(bitmap.height * scale))
+	return await withImageEditorScaledPageCanvas(
+		document,
+		page,
+		BACKDROP_MAX_EDGE,
+		(canvas) => {
+			const context = canvas.getContext('2d');
+			if (!context || canvas.width <= 0 || canvas.height <= 0) return null;
+			const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+			return { width: canvas.width, height: canvas.height, data };
+		},
+		signal
 	);
-	const context = canvas.getContext('2d');
-	if (!context) return null;
-	context.imageSmoothingQuality = 'high';
-	context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-	bitmap.close();
-	const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-	return { width: canvas.width, height: canvas.height, data };
 }
 
 /** Checks a design as it is, with real fonts and pixels. */
 export async function checkOpenImageDesign(
 	document: ImageEditorDocument,
-	pageIDs?: string[]
+	pageIDs?: string[],
+	signal?: AbortSignal
 ): Promise<DesignCheck[]> {
+	if (signal?.aborted) return [];
+	const measure = await loadImageTextMeasurer(documentTexts(document));
+	if (signal?.aborted) return [];
 	return checkImageDesign(document, {
 		pageIDs,
-		measure: await loadImageTextMeasurer(documentTexts(document)),
+		signal,
+		measure,
 		fontMissing,
 		// A page whose picture is missing cannot be drawn; the other checks still count.
-		backdrop: (copy, page) => renderBackdrop(copy, page).catch(() => null)
+		backdrop: (copy, page, stepSignal) => renderBackdrop(copy, page, stepSignal).catch(() => null)
 	});
 }

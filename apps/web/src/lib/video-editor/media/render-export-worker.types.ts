@@ -56,13 +56,20 @@ export interface WorkerBatchAck {
 	batchId: number;
 }
 
+/** Pre-loads export modules, compiles the planar WASM kernel, and registers page fonts. */
+export interface WorkerWarmupRequest {
+	type: 'warmup';
+	fonts: TextFontFace[];
+}
+
 export type RenderExportWorkerRequest =
 	| WorkerVideoSegmentsStart
 	| WorkerImageSequenceRenderStart
 	| WorkerAudioStart
 	| WorkerEncodeSegment
 	| WorkerRenderCancel
-	| WorkerBatchAck;
+	| WorkerBatchAck
+	| WorkerWarmupRequest;
 
 export interface WorkerSequenceBatchFrame {
 	index: number;

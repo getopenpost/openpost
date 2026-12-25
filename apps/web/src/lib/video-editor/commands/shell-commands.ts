@@ -523,6 +523,7 @@ export function createShellCommands(shell: EditorShell) {
 			description:
 				'Switch back from an opened nested sequence to its parent sequence. Fails if the active sequence has no parent; use sequence.switch for any specific sequence.',
 			keywords: ['back', 'exit nested', 'parent', 'up', 'composition'],
+			exclusive: true,
 			args: noArgs,
 			enabled: () =>
 				shell.parentSequenceIds.length > 0 || m.video_editor_command_reason_unavailable(),
@@ -552,10 +553,17 @@ export function createShellCommands(shell: EditorShell) {
 			label: labels.FREEZE_FRAME,
 			scope: 'timeline',
 			description:
-				'Capture the current playhead frame of video clip itemId into a 2-second still image inserted at the playhead, splitting the clip and rippling later clips right. Returns the new itemId.',
+				'Capture frame (default playhead) of video clip itemId into a 2-second still image inserted there, splitting the clip and rippling later clips right. Returns the new itemId.',
 			keywords: ['still', 'pause', 'hold frame', 'snapshot', 'stop motion'],
 			shortcuts: ['FREEZE_FRAME'],
-			args: itemArgs,
+			args: itemArgs.extend({
+				frame: z
+					.number()
+					.int()
+					.nonnegative()
+					.optional()
+					.describe('Sequence frame to freeze; defaults to playhead')
+			}),
 			enabled: (_ctx, args) => {
 				if (tasks.freezingItemId) return m.video_editor_command_reason_busy();
 				return needsItem(args.itemId);
@@ -563,7 +571,7 @@ export function createShellCommands(shell: EditorShell) {
 			run: (_ctx, args) => {
 				const itemId = selectedItem(args.itemId);
 				if (!itemId) return commandFailure('missing', m.video_editor_command_reason_select_clip());
-				return tasks.freezeFrame(itemId);
+				return tasks.freezeFrame(itemId, args.frame);
 			}
 		}),
 		defineEditorCommand({
@@ -589,33 +597,39 @@ export function createShellCommands(shell: EditorShell) {
 					'clean-voice',
 					m.video_editor_enhance_clean_voice,
 					'Apply one-click voice cleanup (Enhance voice preset) to itemIds. Later clips do not move; use audio.enhanceVoice to set a custom strength or turn it off.',
-					['enhance voice', 'vocal', 'speech', 'clarity', 'podcast', 'audio']
+					['enhance voice', 'vocal', 'speech', 'clarity', 'podcast', 'audio'],
+					'audio.enhanceVoice'
 				],
 				[
 					'clip.removeNoise',
 					'remove-noise',
 					m.video_editor_enhance_remove_noise,
 					'Turn on default background noise reduction for itemIds. Later clips do not move; use audio.noiseReduction to choose amount (0 to 100) or turn it off.',
-					['denoise', 'hiss', 'hum', 'clean audio', 'background noise']
+					['denoise', 'hiss', 'hum', 'clean audio', 'background noise'],
+					'audio.noiseReduction'
 				],
 				[
 					'clip.upscale',
 					'upscale',
 					m.video_editor_enhance_upscale,
-					'Render an upscaled copy of the first video clip in itemIds (extra ids are ignored) into project media and replace that clip in place. Does not move other clips.',
-					['super resolution', 'hd', '4k', 'sharpen', 'enhance video', 'quality']
+					'Render 2x upscaled copies for every video clip in itemIds as one cancellable job with progress and replace each clip in place. Returns updated ids and per-clip results; other clips do not move.',
+					['super resolution', 'hd', '4k', 'sharpen', 'enhance video', 'quality'],
+					undefined
 				],
 				[
 					'clip.smoothMotion',
 					'smooth-motion',
 					m.video_editor_enhance_smooth_motion,
-					'Render a frame-interpolated copy of the first video clip in itemIds (extra ids are ignored) at least 2x fps and replace that clip in place for smoother slow motion. Does not move other clips.',
-					['frame interpolation', 'optical flow', 'slow motion', '60fps', 'smooth']
+					'Render frame-interpolated copies (at least 2x fps) for every video clip in itemIds as one cancellable job with progress and replace each clip in place. Returns updated ids and per-clip results; other clips do not move.',
+					['frame interpolation', 'optical flow', 'slow motion', '60fps', 'smooth'],
+					undefined
 				]
 			] as const
-		).map(([id, action, label, description, keywords]) =>
+		).map(([id, action, label, description, keywords, agentReplacement]) =>
 			defineEditorCommand({
 				id,
+				agent: agentReplacement ? false : undefined,
+				agentReplacement,
 				label,
 				scope: 'timeline',
 				description,

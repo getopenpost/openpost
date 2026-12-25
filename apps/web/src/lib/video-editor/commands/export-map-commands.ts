@@ -97,7 +97,8 @@ export const mapExportTimeCommand = defineEditorCommand({
 	label: m.video_editor_go_to_older_export_time,
 	scope: 'timeline',
 	description:
-		'Map one or many times and ranges from an older finished export onto the current timeline (handling later cuts, trims, moves and speed changes), returning item_id and current frame, or status "removed". Call with no time/times/ranges to list saved export maps. Example: {"time":"26:30"} or {"ranges":[{"start":"26:30","end":"26:45","note":"cut this"}]}',
+		'Map times or ranges from an older finished export onto the current timeline across later cuts, trims, moves and speed changes. Omit time, times and ranges to list saved export maps; export defaults to the latest. Read only; returns current item_id and frame or removed.',
+	keywords: ['review', 'notes', 'timestamp', 'timecode', 'translate', 'older'],
 	args: mapTimeArgs,
 	enabled: () => editorSession.project !== null || m.video_editor_command_reason_unavailable(),
 	prepare: async (args) => {

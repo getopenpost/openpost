@@ -154,3 +154,36 @@ func TestPublicationListDraftBucketMatchesDraftAndUndatedReady(t *testing.T) {
 	require.Equal(t, 3, page.TotalCount)
 	require.Equal(t, []string{"draft-undated", "draft-dated", "ready-undated"}, postIDs(page.Body))
 }
+
+func TestPublicationListFindsPostsByAccountAndVersion(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	seedFKWorkspace(t, db, "studio", "", "author")
+	seedFKWorkspace(t, db, "elsewhere", "", "author")
+	for _, account := range []string{"reels", "page"} {
+		_, err := db.NewInsert().Model(&models.SocialAccount{ID: account, WorkspaceID: "studio", Platform: "instagram", Slug: account, AccountID: account, AccessTokenEnc: []byte("x")}).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	day := time.Date(2026, time.December, 15, 12, 0, 0, 0, time.UTC)
+	for id, account := range map[string]string{"on-reels": "reels", "on-page": "page"} {
+		_, err := db.NewInsert().Model(&models.Publication{ID: id, WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusPublished, CreatedAt: day, UpdatedAt: day}).Exec(t.Context())
+		require.NoError(t, err)
+		_, err = db.NewInsert().Model(&models.Rendition{ID: "version-" + id, PublicationID: id, SocialAccountID: account, Platform: "instagram", Status: "published", CreatedAt: day, UpdatedAt: day}).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	h := &PublicationHandler{db: db}
+
+	for name, test := range map[string]struct {
+		input ListPublicationsInput
+		want  []string
+	}{
+		"account":                      {ListPublicationsInput{WorkspaceID: "studio", ActivityBucket: "published", AccountID: "reels"}, []string{"on-reels"}},
+		"version":                      {ListPublicationsInput{WorkspaceID: "studio", RenditionID: "version-on-page"}, []string{"on-page"}},
+		"version that is gone":         {ListPublicationsInput{WorkspaceID: "studio", RenditionID: "deleted"}, []string{}},
+		"version of another workspace": {ListPublicationsInput{WorkspaceID: "elsewhere", RenditionID: "version-on-page"}, []string{}},
+	} {
+		page, err := h.listPublicationsPage(t.Context(), &test.input, "")
+		require.NoError(t, err, name)
+		require.Equal(t, test.want, postIDs(page.Body), name)
+	}
+}

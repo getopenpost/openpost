@@ -24,9 +24,15 @@ export interface OpenPostQueryAPI {
   listActivityPublications(
     workspaceId: string,
     bucket: ActivityPublicationBucket,
-    page: QueryPage & { readonly search?: string },
+    page: QueryPage & { readonly search?: string; readonly accountId?: string },
     signal: AbortSignal,
   ): Promise<QueryPageResult<Publication>>;
+  /** The post that holds one account's version, or null when it is gone. */
+  findPublicationByVersion(
+    workspaceId: string,
+    renditionId: string,
+    signal: AbortSignal,
+  ): Promise<Publication | null>;
   listCalendarPublications(
     workspaceId: string,
     range: PublicationCalendarRange,

@@ -7112,8 +7112,6 @@
 	"workflows_comment_priority": "Priorytet odpowiedzi",
 	"workflows_comment_scope": "Zakres postów",
 	"workflows_comment_selected_posts": "Konkretny post lub rolka",
-	"workflows_comment_previous_posts": "Poprzednie zaimportowane posty",
-	"workflows_comment_next_posts": "Starsze zaimportowane posty",
 	"workflows_comment_review_preview": "Podgląd odpowiedzi",
 	"workflows_comment_one_per_person": "Kampanie prywatne wysyłają wiadomość najwyżej raz na osobę dla danego posta. Prośby STOP i o wypisanie wyłączają przyszłe automatyczne odpowiedzi na tym koncie.",
 	"workflows_comment_private_length": "Prywatne odpowiedzi mogą mieć do 1000 bajtów UTF-8. Skróć odpowiedź przed zapisaniem.",

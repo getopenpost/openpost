@@ -6978,8 +6978,6 @@
 	"workflows_comment_priority": "Priorità della risposta",
 	"workflows_comment_scope": "Ambito del post",
 	"workflows_comment_selected_posts": "Un post o Reel specifico",
-	"workflows_comment_previous_posts": "Post importati precedenti",
-	"workflows_comment_next_posts": "Post importati meno recenti",
 	"workflows_comment_review_preview": "Anteprima della risposta",
 	"workflows_comment_one_per_person": "Le campagne private vengono inviate al massimo una volta per persona e per post. Le richieste STOP e di annullamento dell'iscrizione sopprimono le future risposte automatiche su questo account.",
 	"workflows_comment_private_length": "Le risposte private supportano fino a 1.000 byte UTF-8. Accorcia la risposta prima di salvare.",

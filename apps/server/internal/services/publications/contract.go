@@ -108,6 +108,8 @@ type ListPublicationsInput struct {
 	ActivityBucket string `query:"activity_bucket" enum:"scheduled,published,failed,draft" doc:"Optional Publication activity bucket filter. The scheduled bucket lists posts in the order they go out"`
 	ContentProfile string `query:"content_profile" doc:"Optional content profile filter"`
 	Platform       string `query:"platform" doc:"Optional destination platform filter"`
+	AccountID      string `query:"social_account_id" doc:"Optional connected account filter. Lists posts with a version for that account"`
+	RenditionID    string `query:"rendition_id" doc:"Optional version filter. Lists only the post that holds this version"`
 	Search         string `query:"search" doc:"Case-insensitive title or source-text search"`
 	Cursor         string `query:"cursor" doc:"Opaque cursor for stable pagination in the order of the list"`
 	CreatedFrom    string `query:"created_from" doc:"Include publications created at or after this RFC3339 timestamp"`
@@ -241,8 +243,6 @@ type RenditionActionOutcome struct {
 	Delivery        *ProviderDeliveryResponse `json:"delivery,omitempty"`
 }
 
-type RenditionSegmentResponse struct {
-	OutputMedia          []MediaSummary             `json:"output_media,omitempty" doc:"Ordered delivery media, including generated text cards. Use media for editing source attachments."`
 // FirstCommentResponse is what happened to the comment added under a post.
 // What the comment says is the first_comment setting of that post.
 type FirstCommentResponse struct {
@@ -254,8 +254,10 @@ type FirstCommentResponse struct {
 	ErrorHTTPStatus int    `json:"error_http_status,omitempty"`
 }
 
-	SourceOverrides      []RenditionSourceOverride  `json:"source_overrides,omitempty"`
+type RenditionSegmentResponse struct {
 	FirstComment         *FirstCommentResponse      `json:"first_comment,omitempty" doc:"Delivery of the first comment, once its post is live."`
+	OutputMedia          []MediaSummary             `json:"output_media,omitempty" doc:"Ordered delivery media, including generated text cards. Use media for editing source attachments."`
+	SourceOverrides      []RenditionSourceOverride  `json:"source_overrides,omitempty"`
 	ID                   string                     `json:"id"`
 	PublicationSegmentID string                     `json:"publication_segment_id"`
 	Position             int                        `json:"position"`

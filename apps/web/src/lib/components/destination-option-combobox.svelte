@@ -9,6 +9,8 @@
 	interface Option {
 		value: string;
 		label: string;
+		/** What tells similar options apart, shown under the label. */
+		detail?: string;
 		disabled?: boolean;
 		/** Why a disabled option cannot be chosen, shown under its label. */
 		reason?: string;
@@ -28,6 +30,7 @@
 		class: className,
 		onValueChange,
 		onSearch,
+		searchesElsewhere = false,
 		hasMore = false,
 		loadMoreLabel = '',
 		onLoadMore,
@@ -48,6 +51,8 @@
 		class?: string;
 		onValueChange: (value: string) => void;
 		onSearch?: (search: string) => void;
+		/** The caller already filters `options`, by more than their labels. */
+		searchesElsewhere?: boolean;
 		hasMore?: boolean;
 		loadMoreLabel?: string;
 		onLoadMore?: () => void;
@@ -107,7 +112,7 @@
 		class="w-(--bits-popover-anchor-width) min-w-56 p-0"
 		aria-busy={loading}
 	>
-		<Command.Root>
+		<Command.Root shouldFilter={!searchesElsewhere}>
 			<Command.Input
 				value={search}
 				placeholder={searchPlaceholder}
@@ -136,10 +141,12 @@
 								aria-disabled={option.disabled || undefined}
 								onSelect={() => selectOption(option.value)}
 							>
-								{#if option.reason}
+								{#if option.reason || option.detail}
 									<div class="flex min-w-0 flex-col">
-										<span class="truncate">{option.label}</span>
-										<span class="text-xs text-muted-foreground">{option.reason}</span>
+										<span class="truncate" dir="auto">{option.label}</span>
+										<span class="text-xs text-muted-foreground">
+											{option.reason || option.detail}
+										</span>
 									</div>
 								{:else}
 									<span class="truncate">{option.label}</span>

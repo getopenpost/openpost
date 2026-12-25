@@ -81,6 +81,7 @@ const canvasCommand = defineEditorCommand({
 
 const setRangeCommand = defineEditorCommand({
 	id: 'range.set',
+	palette: false,
 	label: labels.MARK_IN,
 	scope: 'timeline',
 	description:
@@ -116,6 +117,7 @@ type MarkerPatch = Parameters<typeof updateMarker>[1];
 
 const setMarkerCommand = defineEditorCommand({
 	id: 'marker.set',
+	palette: false,
 	label: labels.ADD_MARKER,
 	scope: 'timeline',
 	description:

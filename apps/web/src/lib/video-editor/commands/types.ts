@@ -119,6 +119,13 @@ export interface EditorCommand<
 	agentReplacement?: string;
 	/** One or two plain sentences for agents (under 300 characters): what it does, units, defaults and alternatives. */
 	description?: string;
+	/**
+	 * Whether the command menu lists the command. By default it lists commands
+	 * that run without arguments. `true` also lists one that only needs
+	 * `itemId`, for the selected clip; `false` hides one that only makes sense
+	 * with arguments, in its own place or to an agent.
+	 */
+	palette?: boolean;
 	/** Extra search words people use that do not appear in the id, label or description. */
 	keywords?: readonly string[];
 	/**

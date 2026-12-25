@@ -211,6 +211,7 @@ export function createShellCommands(shell: EditorShell) {
 		workspace('color', 'WORKSPACE_COLOR'),
 		defineEditorCommand({
 			id: 'workspace.exitPage',
+			palette: false,
 			agent: false,
 			label: m.video_editor_back_to_edit,
 			scope: 'global',
@@ -228,6 +229,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'view.exitTheater',
+			palette: false,
 			agent: false,
 			label: labels.TOGGLE_THEATER_MODE,
 			scope: 'global',

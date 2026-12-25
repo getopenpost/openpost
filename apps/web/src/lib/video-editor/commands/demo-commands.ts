@@ -164,6 +164,7 @@ function command<A extends { itemId: string }>(
 		id: name,
 		label,
 		scope: 'timeline',
+		palette?: true;
 		description: meta.description,
 		keywords: meta.keywords,
 		...(meta.agent === false ? { agent: false as const } : undefined),
@@ -173,6 +174,7 @@ function command<A extends { itemId: string }>(
 			const i = store.itemById.get(a.itemId);
 			return (
 				(!!i &&
+		palette: meta.palette,
 					(name === 'callout.set'
 						? i.type === 'shape'
 						: i.type === 'video' && (name === 'demo.camera' || i.demo?.role !== 'camera')) &&
@@ -266,7 +268,8 @@ export const demoCommands = [
 	),
 	command('focus.clear', m.demo_clear, base, (item) => setFocus(item, []), {
 		description: 'Remove all focus zooms from a screen-recording clip (itemId). Clips do not move.',
-		keywords: ['delete all zooms', 'reset zoom', 'screen recording', 'demo']
+		keywords: ['delete all zooms', 'reset zoom', 'screen recording', 'demo'],
+		palette: true
 	}),
 	command(
 		'focus.autoFromCursor',
@@ -353,6 +356,7 @@ export const demoCommands = [
 			if (hasRecordedClicks) {
 				const generated = generateClickAutoZooms(
 					demoCursor,
+		palette: true,
 					track,
 					span.start,
 					span.end,
@@ -491,6 +495,7 @@ export const demoCommands = [
 					async (options) => {
 						const screenAnalysis = await analyzeVideoClipScreen(item, {
 							signal: options.signal,
+		palette: true,
 							onProgress: (p) => options.onProgress(p * 0.7)
 						});
 						const audioLevels = await measureClipCombinedAudioLevels(item, {
@@ -656,6 +661,7 @@ export const demoCommands = [
 			description:
 				'Apply selected suggestion ids from a completed focus.analyze run onto itemId, skipping any that overlap existing focus zooms. Clips do not move.',
 			keywords: ['zoom', 'accept suggestions', 'screen recording', 'demo']
+		palette: false,
 		}
 	),
 	defineEditorCommand({
@@ -666,6 +672,7 @@ export const demoCommands = [
 			'Arrange a screen recording and optional camera clip (itemIds) into a demo preset (screen-only, screen-camera, round-camera, portrait-focus, portrait-split). Portrait presets resize a wide canvas to 9:16; shrink defaults to true.',
 		keywords: ['screen recording', 'webcam', 'picture in picture', 'pip', 'preset', 'vertical'],
 		args: z.object({
+		palette: false,
 			itemIds: z.array(id).min(1).describe('Screen clip id, plus optional camera clip id'),
 			preset: z.enum(demoLayouts),
 			shrink: z

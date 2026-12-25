@@ -66,41 +66,32 @@ func trendTotal(points []DailyBreakdownPoint) int64 {
 	return total
 }
 
-// loadPeriodTotals adds up the range's trends and those of the period before it.
-func (s *Service) loadPeriodTotals(
+// loadPreviousTotals adds up the trends of the period just before the range.
+// A total stays nil when that period has no comparable measurements, because
+// it is then unknown, not zero.
+func (s *Service) loadPreviousTotals(
 	ctx context.Context,
 	workspaceID string,
 	start, end time.Time,
 	accountIDs []string,
 	location *time.Location,
-	trends TrendSeries,
-) (PeriodTotals, error) {
-	totals := PeriodTotals{
-		Visibility: PeriodTotal{Value: trendTotal(trends.Visibility)},
-		Engagement: PeriodTotal{Value: trendTotal(trends.Engagement)},
-	}
+) (visibility, engagement *int64, err error) {
 	previousStart := start.Add(-end.Sub(start))
 	covered, err := s.measuredBefore(ctx, workspaceID, previousStart, accountIDs)
+	if err != nil || !covered {
+		return nil, nil, err
+	}
+	engagementTrend, _, visibilityTrend, err := s.loadDailyContentTrends(ctx, workspaceID, previousStart, start, accountIDs, location)
 	if err != nil {
-		return totals, err
+		return nil, nil, err
 	}
-	if !covered {
-		return totals, nil
+	if len(visibilityTrend) > 0 {
+		visibility = new(trendTotal(visibilityTrend))
 	}
-	engagement, _, visibility, err := s.loadDailyContentTrends(ctx, workspaceID, previousStart, start, accountIDs, location)
-	if err != nil {
-		return totals, err
+	if len(engagementTrend) > 0 {
+		engagement = new(trendTotal(engagementTrend))
 	}
-	// A period without comparable measurements is unknown, not zero.
-	if len(visibility) > 0 {
-		previous := trendTotal(visibility)
-		totals.Visibility.Previous = &previous
-	}
-	if len(engagement) > 0 {
-		previous := trendTotal(engagement)
-		totals.Engagement.Previous = &previous
-	}
-	return totals, nil
+	return visibility, engagement, nil
 }
 
 // measuredBefore says whether stored measurements reach back to a moment, so a

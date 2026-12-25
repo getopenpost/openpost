@@ -6,6 +6,7 @@
     ".impeccable/",
     "**/.svelte-kit/",
     "apps/server/internal/memes/catalog/",
+    "apps/server/internal/api/handlers/mcp_video_commands.json",
     "docs/launch-kit/",
     "packages/api-contract/src/schema.d.ts",
     "config/provider-certification/",

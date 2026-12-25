@@ -104,7 +104,8 @@ export const placeTimelineCommand = defineEditorCommand({
 	label: m.video_editor_command_place,
 	scope: 'timeline',
 	description:
-		'Place 1 to 400 clips at exact timeline positions and tracks with exact source ranges in one undo step. Media accepts a media_id, file name or connected-folder path. Every problem is reported together with its entry index and nothing changes until all entries are valid. Overlap on a named track fails unless overlap is "above". Example: {"entries":[{"ref":"a","media":"take.mp4","in":12,"out":20,"at":0,"track":"V1","fill":"fill"},{"media":"broll.mp4","in":4,"seconds":3,"at":{"after":"a","gap_seconds":-1},"track":"V2","sound":false,"fade_in":0.2}]}',
+		'Place 1 to 400 clips at exact timeline positions (seconds or frames) and tracks with source in/out ranges in one undo step. overlap defaults to error on named tracks; set above to stack onto free tracks. Returns itemIds; use timeline.assemble for sequential edits with music.',
+	keywords: ['bulk', 'insert', 'stack', 'broll', 'multitrack', 'cuts'],
 	args: placeArgs,
 	prepare: async (args) => {
 		const matches = await findMissingFolderMediaMatches(args.entries.map((entry) => entry.media));

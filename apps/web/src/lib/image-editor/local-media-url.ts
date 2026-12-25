@@ -1,3 +1,5 @@
+import { imageEditorMediaCache } from './media-cache';
+
 const LOCAL_MEDIA_PREFIX = 'local_media_';
 const objectURLs = new Map<string, string>();
 const designMediaIDs = new Map<string, Set<string>>();
@@ -14,7 +16,10 @@ export function registerLocalImageEditorMedia(
 	designID?: string
 ): string {
 	const previous = objectURLs.get(mediaID);
-	if (previous) URL.revokeObjectURL(previous);
+	if (previous) {
+		imageEditorMediaCache.evict(previous);
+		URL.revokeObjectURL(previous);
+	}
 	const url = URL.createObjectURL(blob);
 	objectURLs.set(mediaID, url);
 	if (designID) {
@@ -37,6 +42,7 @@ export function localImageEditorMediaURLFromPath(path: string): string | undefin
 export function releaseLocalImageEditorMedia(mediaID: string): void {
 	const url = objectURLs.get(mediaID);
 	if (!url) return;
+	imageEditorMediaCache.evict(url);
 	URL.revokeObjectURL(url);
 	objectURLs.delete(mediaID);
 	for (const [designID, ids] of designMediaIDs) {

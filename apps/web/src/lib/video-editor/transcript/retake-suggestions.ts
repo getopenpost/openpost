@@ -35,12 +35,16 @@ function normalizedWord(text: string): string {
 
 function sourceRuns(words: readonly TranscriptSourceWord[]): TranscriptSourceWord[][] {
 	const instances = new Map<string, TranscriptSourceWord[]>();
-	for (const word of words) {
+	for (let i = 0; i < words.length; i += 1) {
+		const word = words[i]!;
 		if (!word.sourceItemId) continue;
-		const key = JSON.stringify([word.mediaId, word.sourceItemId]);
-		const instance = instances.get(key) ?? [];
+		const key = `${word.mediaId}\0${word.sourceItemId}`;
+		let instance = instances.get(key);
+		if (!instance) {
+			instance = [];
+			instances.set(key, instance);
+		}
 		instance.push(word);
-		instances.set(key, instance);
 	}
 	const runs: TranscriptSourceWord[][] = [];
 	for (const instance of instances.values()) {
@@ -87,44 +91,67 @@ function afterContext(words: readonly TranscriptSourceWord[], restart: number): 
 export function suggestRetakes(words: readonly TranscriptSourceWord[]): RetakeSuggestion[] {
 	const suggestions: RetakeSuggestion[] = [];
 	for (const run of sourceRuns(words)) {
-		const normalized = run.map((word) => normalizedWord(word.text));
-		for (let start = 0; start < run.length - MIN_REPEATED_WORDS * 2; start++) {
+		const len = run.length;
+		if (len <= MIN_REPEATED_WORDS * 2) continue;
+		const normalized = new Array<string>(len);
+		const isSentenceEnd = new Uint8Array(len);
+		const isClauseEnd = new Uint8Array(len);
+		for (let i = 0; i < len; i += 1) {
+			const text = run[i]!.text;
+			normalized[i] = normalizedWord(text);
+			if (SENTENCE_END.test(text)) isSentenceEnd[i] = 1;
+			if (CLAUSE_END.test(text)) isClauseEnd[i] = 1;
+		}
+		for (let start = 0; start < len - MIN_REPEATED_WORDS * 2; start++) {
 			const first = run[start]!;
-			for (
-				let restart = start + MIN_REPEATED_WORDS;
-				restart < Math.min(run.length - MIN_REPEATED_WORDS, start + MAX_RESTART_WORDS);
-				restart++
-			) {
+			const firstNorm = normalized[start];
+			const restartLimit = Math.min(len - MIN_REPEATED_WORDS, start + MAX_RESTART_WORDS);
+			// Early-out if a sentence ends within the first MIN_REPEATED_WORDS - 1 words.
+			let earlySentenceEnd = false;
+			for (let offset = 0; offset < MIN_REPEATED_WORDS - 1; offset++) {
+				if (isSentenceEnd[start + offset]) {
+					earlySentenceEnd = true;
+					break;
+				}
+			}
+			if (earlySentenceEnd) continue;
+			for (let restart = start + MIN_REPEATED_WORDS; restart < restartLimit; restart++) {
 				const next = run[restart]!;
-				const previous = run[restart - 1]!;
 				if (next.start - first.start > MAX_RESTART_SECONDS) break;
+				// Fast reject before boundary/slice checks when the opening word does not match.
+				if (normalized[restart] !== firstNorm) continue;
+				const previous = run[restart - 1]!;
 				// A restart follows a breath or a spoken boundary the transcript punctuates.
-				if (
-					next.start - previous.end < MIN_RESTART_PAUSE_SECONDS &&
-					!CLAUSE_END.test(previous.text)
-				)
+				if (next.start - previous.end < MIN_RESTART_PAUSE_SECONDS && !isClauseEnd[restart - 1]) {
 					continue;
-				const attempt = run.slice(start, restart);
-				// The repeated phrase stays inside one sentence, but the words between the takes
-				// may end it: "...every week. Actually, let me say that again, ...every week".
-				const sentenceEnd = attempt.findIndex((word) => SENTENCE_END.test(word.text));
-				if (sentenceEnd >= 0 && sentenceEnd < MIN_REPEATED_WORDS - 1) break;
-				let repeated = 0;
+				}
+				let repeated = 1;
+				const maxRepeat = Math.min(restart - start, MAX_REPEATED_WORDS, len - restart);
 				while (
-					repeated < Math.min(restart - start, MAX_REPEATED_WORDS) &&
-					restart + repeated < run.length &&
+					repeated < maxRepeat &&
 					normalized[start + repeated] === normalized[restart + repeated]
 				) {
 					repeated++;
 				}
 				if (
 					repeated < MIN_REPEATED_WORDS ||
-					(sentenceEnd >= 0 && sentenceEnd < repeated - 1) ||
-					restart + repeated >= run.length ||
-					restart - start - repeated > MAX_INTERRUPTION_WORDS ||
-					new Set(normalized.slice(start, start + repeated)).size < MIN_DISTINCT_WORDS
-				)
+					restart + repeated >= len ||
+					restart - start - repeated > MAX_INTERRUPTION_WORDS
+				) {
 					continue;
+				}
+				let sentenceEndBeforeRepeat = false;
+				for (let offset = 0; offset < repeated - 1; offset++) {
+					if (isSentenceEnd[start + offset]) {
+						sentenceEndBeforeRepeat = true;
+						break;
+					}
+				}
+				if (sentenceEndBeforeRepeat) continue;
+				const distinct = new Set<string>();
+				for (let offset = 0; offset < repeated; offset++) distinct.add(normalized[start + offset]!);
+				if (distinct.size < MIN_DISTINCT_WORDS) continue;
+				const attempt = run.slice(start, restart);
 				suggestions.push({
 					id: `${first.sourceItemId}:${first.id}:${next.id}`,
 					mediaId: first.mediaId,

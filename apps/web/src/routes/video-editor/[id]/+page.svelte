@@ -34,9 +34,14 @@
 	import { cancelActivity, demoSession } from '#lib/video-editor/demo/session.svelte.ts';
 	import { timelineCommands } from '#lib/video-editor/commands/timeline-commands.ts';
 	import { cutCommands } from '#lib/video-editor/commands/cut-commands.ts';
+	import { multicamCommands } from '#lib/video-editor/commands/multicam-commands.ts';
 	import { assemblyCommands } from '#lib/video-editor/commands/assembly-commands.ts';
+	import { placeTimelineCommand } from '#lib/video-editor/commands/place-commands.ts';
+	import { checkTimelineCommand } from '#lib/video-editor/commands/check-commands.ts';
+	import { mapExportTimeCommand } from '#lib/video-editor/commands/export-map-commands.ts';
 	import { layoutCommands } from '#lib/video-editor/commands/layout-commands.ts';
 	import { speechCommands } from '#lib/video-editor/commands/speech-commands.ts';
+	import { syncCommands } from '#lib/video-editor/commands/sync-commands.ts';
 	import { inspectorCommands } from '#lib/video-editor/commands/inspector-commands.ts';
 	import { keyframeCommands } from '#lib/video-editor/commands/keyframe-commands.ts';
 	import { definitionCommands } from '#lib/video-editor/commands/definition-commands.ts';
@@ -66,6 +71,7 @@
 	import EditorTopBar from '#lib/video-editor/components/shell/editor-top-bar.svelte';
 	import EditorAssetsPanel from '#lib/video-editor/components/shell/editor-assets-panel.svelte';
 	import QuickTrimPanel from '#lib/video-editor/components/shell/quick-trim-panel.svelte';
+	import { camerasView } from '#lib/video-editor/multicam/cameras-view.svelte.ts';
 	import { offerReframeOnPlacement } from '#lib/video-editor/shell/reframe-offer.svelte.ts';
 	import { quickTrimCommands } from '#lib/video-editor/commands/quick-trim-commands.ts';
 	import { keptRanges, quickTrimMedia } from '#lib/video-editor/timeline/actions/quick-trim.ts';
@@ -126,6 +132,9 @@
 	);
 	let sourceMonitor = $state<{ seekToSeconds(seconds: number): void }>();
 	const showSourceMonitor = $derived(activeWorkspace === 'edit' && sourceMonitorMediaId !== null);
+	const showCameras = $derived(
+		camerasView.open && activeWorkspace === 'edit' && !layout.quickTrim && !showSourceMonitor
+	);
 	const selectedSupportsEffects = $derived(
 		editorSelection.itemId !== null &&
 			timelineStore.itemById.get(editorSelection.itemId)?.type !== 'audio'
@@ -197,8 +206,13 @@
 				...motionCommands,
 				...cutCommands,
 				...assemblyCommands,
+				...multicamCommands,
+				placeTimelineCommand,
+				checkTimelineCommand,
+				mapExportTimeCommand,
 				...layoutCommands,
 				...speechCommands,
+				...syncCommands,
 				...inspectorCommands,
 				...keyframeCommands,
 				...projectCommands,
@@ -256,7 +270,10 @@
 	// Closing or reloading the tab warns while edits are not stored yet, and a
 	// hidden or closing page saves at once instead of waiting for autosave.
 	onMount(() => {
-		const flush = () => void editorSession.flushAutosave().catch(() => undefined);
+		const flush = () => {
+			editorSession.flushSequenceView();
+			void editorSession.flushAutosave().catch(() => undefined);
+		};
 		const beforeUnload = (event: BeforeUnloadEvent) => {
 			if (!editorSession.hasUnsavedWork) return;
 			flush();
@@ -461,7 +478,7 @@
 								class="min-h-0 min-w-0 flex-1 bg-[var(--video-editor-canvas)] {activeWorkspace ===
 								'color'
 									? 'flex flex-col lg:flex-row'
-									: showSourceMonitor
+									: showSourceMonitor || showCameras
 										? 'flex flex-col xl:flex-row'
 										: 'flex'}"
 							>
@@ -511,6 +528,15 @@
 												oncommit={(value) => layout.persistPanelSize('sourceMonitorWidth', value)}
 											/>
 										{/if}
+									</div>
+								{/if}
+								{#if showCameras}
+									<div
+										class="flex h-[min(50%,24rem)] min-h-0 w-full shrink-0 border-b border-[var(--video-editor-border)] xl:h-auto xl:w-[42%] xl:border-e xl:border-b-0"
+									>
+										{#await import('#lib/video-editor/components/cameras-panel.svelte') then { default: CamerasPanel }}
+											<CamerasPanel />
+										{/await}
 									</div>
 								{/if}
 								<section

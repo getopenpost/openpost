@@ -1,3 +1,4 @@
+import { needsTimeStretch } from './micro-speed';
 import type { TimelineItem, TimelineTrack } from '../project/types';
 import type { AudioEqSettings } from './types';
 import { appendResolvedAudioEqSources, getAudioEqSettings, isAudioEqStageActive } from './audio-eq';
@@ -40,7 +41,7 @@ function requiresProcessedPreviewAudio(
 	busAudioEq?: AudioEqSettings | null
 ): boolean {
 	return (
-		Math.abs((item.speed ?? 1) - 1) > 0.0001 ||
+		needsTimeStretch(item.speed ?? 1) ||
 		(item.speedRamp?.length ?? 0) > 0 ||
 		isAudioPitchShiftActive(getAudioPitchShiftSemitones(item)) ||
 		previewAudioEqStages(item, trackAudioEq, busAudioEq).some(isAudioEqStageActive) ||

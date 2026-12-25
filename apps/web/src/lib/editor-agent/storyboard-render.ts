@@ -1,10 +1,21 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type -- MCP arguments pass to storyboardSamples, which checks every field; sheets answer with JSON records for the MCP contract. */
 /** Renders contact sheets of one source, or of the composed timeline, for the connected agent. */
-import { ALL_FORMATS, BlobSource, CanvasSink, Input, type InputVideoTrack } from 'mediabunny';
+import {
+	ALL_FORMATS,
+	BlobSource,
+	CanvasSink,
+	EncodedPacketSink,
+	Input,
+	type InputVideoTrack
+} from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { resolveMediaBlob } from '#lib/video-editor/media/import.svelte.ts';
 import { greyLevels } from '#lib/video-editor/media/source-motion/source-motion.ts';
-import { ensureProResDecoderForCodec } from '#lib/video-editor/media/prores-decoder.ts';
+import {
+	ensureProResDecoderForCodec,
+	isProResCodec
+} from '#lib/video-editor/media/prores-decoder.ts';
+import { drawRotatedFrame } from '#lib/video-editor/media/rotated-frame.ts';
 import { TimelineFrameRenderer } from '#lib/video-editor/media/render-export.ts';
 import { loadTextFonts } from '#lib/video-editor/typography/text-fonts.svelte.ts';
 import type { Project } from '#lib/video-editor/project/types.ts';
@@ -27,6 +38,7 @@ import {
 } from './storyboard';
 
 const DEFAULT_SAMPLES = 12;
+const KEYFRAME_BATCH = 16;
 
 /** Smallest gap between samples; labels show tenths when it is under a second. */
 function closestSpacing(times: readonly number[]): number {
@@ -50,14 +62,129 @@ interface HeldFrame {
 	seconds: number;
 }
 
-/** Frames at ascending times, large enough to cut a crop from. */
-async function holdFrames(track: InputVideoTrack, times: readonly number[]): Promise<HeldFrame[]> {
-	const scale = Math.min(1, CROP_SOURCE_EDGE / Math.max(track.displayWidth, track.displayHeight));
-	const sink = new CanvasSink(track, {
-		width: Math.round(track.displayWidth * scale),
-		height: Math.round(track.displayHeight * scale),
-		fit: 'fill'
+/**
+ * Decode keyframe-aligned times in batches of 16 via WebCodecs VideoDecoder
+ * instead of flushing after every keyframe inside CanvasSink.
+ */
+async function decodeKeyframeTimesBatched(
+	track: InputVideoTrack,
+	times: readonly number[],
+	width: number,
+	height: number,
+	onDecoded: (index: number, canvas: OffscreenCanvas | null, seconds: number) => void
+): Promise<boolean> {
+	if (isProResCodec(track.codec ?? undefined) || !('VideoDecoder' in globalThis)) return false;
+	const config = await track.getDecoderConfig();
+	if (!config) return false;
+	const supported = await VideoDecoder.isConfigSupported(config).catch(() => ({
+		supported: false
+	}));
+	if (!supported.supported) return false;
+
+	const packetSink = new EncodedPacketSink(track);
+	const keyOptions = { verifyKeyPackets: true };
+	const resolvedPackets: Array<{ index: number; timestamp: number } | null> = [];
+	for (const [index, time] of times.entries()) {
+		const packet = await packetSink.getKeyPacket(time, { metadataOnly: true });
+		if (!packet || Math.abs(packet.timestamp - time) > 0.002) {
+			return false;
+		}
+		resolvedPackets.push({ index, timestamp: packet.timestamp });
+	}
+
+	const rotation = await track.getRotation();
+	const decodedQueue: Array<{ index: number; seconds: number; frame: VideoFrame }> = [];
+	const pendingMeta: Array<{ index: number; seconds: number }> = [];
+	let failure: DOMException | null = null;
+	const decoder = new VideoDecoder({
+		output: (frame) => {
+			const meta = pendingMeta.shift();
+			if (!meta) {
+				frame.close();
+				return;
+			}
+			decodedQueue.push({ ...meta, frame });
+		},
+		error: (error) => {
+			failure = error;
+		}
 	});
+	try {
+		decoder.configure(config);
+		for (let offset = 0; offset < resolvedPackets.length; offset += KEYFRAME_BATCH) {
+			const batch = resolvedPackets.slice(offset, offset + KEYFRAME_BATCH);
+			for (const entry of batch) {
+				if (!entry) continue;
+				const packet = await packetSink.getKeyPacket(entry.timestamp, keyOptions);
+				if (!packet) {
+					onDecoded(entry.index, null, times[entry.index]!);
+					continue;
+				}
+				pendingMeta.push({ index: entry.index, seconds: packet.timestamp });
+				decoder.decode(packet.toEncodedVideoChunk());
+			}
+			await decoder.flush();
+			if (failure) throw failure;
+			while (decodedQueue.length > 0) {
+				const item = decodedQueue.shift()!;
+				const canvas = new OffscreenCanvas(width, height);
+				const context = canvas.getContext('2d', { alpha: false });
+				try {
+					if (context) {
+						drawRotatedFrame(context, item.frame, width, height, rotation);
+						onDecoded(item.index, canvas, item.seconds);
+					} else {
+						onDecoded(item.index, null, item.seconds);
+					}
+				} finally {
+					item.frame.close();
+				}
+			}
+		}
+		return true;
+	} catch {
+		return false;
+	} finally {
+		for (const item of decodedQueue.splice(0)) item.frame.close();
+		if (decoder.state !== 'closed') decoder.close();
+	}
+}
+
+/** Frames at ascending times, scaled to maxEdge. */
+async function holdFrames(
+	track: InputVideoTrack,
+	times: readonly number[],
+	maxEdge = CROP_SOURCE_EDGE,
+	preferBatchedKeyframes = false
+): Promise<HeldFrame[]> {
+	const scale = Math.min(1, maxEdge / Math.max(1, track.displayWidth, track.displayHeight));
+	const width = Math.max(1, Math.round(track.displayWidth * scale));
+	const height = Math.max(1, Math.round(track.displayHeight * scale));
+
+	if (preferBatchedKeyframes && times.length >= 2) {
+		const held: Array<HeldFrame | undefined> = new Array(times.length);
+		const usedFastPath = await decodeKeyframeTimesBatched(
+			track,
+			times,
+			width,
+			height,
+			(index, canvas, seconds) => {
+				held[index] = { picture: canvas, seconds };
+			}
+		);
+		if (usedFastPath) {
+			const complete: HeldFrame[] = [];
+			for (const entry of held) {
+				if (!entry) break;
+				complete.push(entry);
+			}
+			if (complete.length === times.length) {
+				return complete;
+			}
+		}
+	}
+
+	const sink = new CanvasSink(track, { width, height, fit: 'fill' });
 	const frames: HeldFrame[] = [];
 	for await (const { index, frame } of decodeSamples(sink, times))
 		frames.push({
@@ -129,11 +256,18 @@ export async function renderSourceStoryboard(
 			spacing > KEYFRAME_SPACING_SECONDS && Number.isFinite(spacing)
 				? await snapToKeyframes(track, requested, spacing)
 				: { times: requested, snapped: false };
-		const frames = await holdFrames(track, times);
 		const pictureAspect = track.displayWidth / track.displayHeight;
-		const movement = args.zoom === true ? movementIn(frames) : FULL_PICTURE;
+		const zoom = args.zoom === true;
+		const uncroppedLayout = sheetLayout(times.length, pictureAspect);
+		const maxEdge = zoom
+			? CROP_SOURCE_EDGE
+			: Math.max(uncroppedLayout.cellWidth, uncroppedLayout.cellHeight);
+		const frames = await holdFrames(track, times, maxEdge, snapped);
+		const movement = zoom ? movementIn(frames) : FULL_PICTURE;
 		const crop = widenToAspect(movement, 1 / TALLEST_ROW, pictureAspect);
-		const layout = sheetLayout(times.length, (crop.width / crop.height) * pictureAspect);
+		const layout = zoom
+			? sheetLayout(times.length, (crop.width / crop.height) * pictureAspect)
+			: uncroppedLayout;
 		const sheet = new StoryboardSheet(layout);
 		const tenths = closestSpacing(times) < 1;
 		for (const [index, { picture, seconds }] of frames.entries())
@@ -177,6 +311,7 @@ export async function renderSourceRows(
 		if (!track) throw new EditorAgentOperationError('unsupported', 'Source has no video frames');
 		await ensureProResDecoderForCodec(track.codec);
 		const moments: Array<{ time: number; row: number }> = [];
+		let allSnapped = true;
 		for (const [row, { start, end }] of ranges.entries()) {
 			const spacing = (end - start) / FRAMES_PER_ROW;
 			// The outer frames sit close to the edges, where a clip most often goes wrong.
@@ -186,14 +321,17 @@ export async function renderSourceRows(
 				{ length: FRAMES_PER_ROW },
 				(_, column) => first + ((last - first) * column) / (FRAMES_PER_ROW - 1)
 			);
-			for (const time of (await snapToKeyframes(track, times, Math.min(2, spacing))).times)
-				moments.push({ time, row });
+			const snappedRow = await snapToKeyframes(track, times, Math.min(2, spacing));
+			if (!snappedRow.snapped) allSnapped = false;
+			for (const time of snappedRow.times) moments.push({ time, row });
 		}
 		moments.sort((left, right) => left.time - right.time);
 		const rows: HeldFrame[][] = ranges.map(() => []);
 		const frames = await holdFrames(
 			track,
-			moments.map(({ time }) => time)
+			moments.map(({ time }) => time),
+			CROP_SOURCE_EDGE,
+			allSnapped
 		);
 		for (const [index, frame] of frames.entries()) rows[moments[index]!.row]!.push(frame);
 

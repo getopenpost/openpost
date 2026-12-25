@@ -14,7 +14,12 @@ import { queryMediaMetadata } from '#lib/query/media.ts';
 import type { MediaMetadataItem } from '@openpost/query-catalog';
 import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 import { uploadMediaFile } from '#lib/media-upload-client.ts';
-import { cancelEditorExport, editorExportStatus, startEditorExport } from './export-jobs';
+import {
+	cancelEditorExport,
+	editorExportStatus,
+	startEditorExport,
+	waitForEditorExportStatus
+} from './export-jobs';
 import { EDITOR_COLOR_ADJUSTMENT_RANGES } from '#lib/editor-color-grade/controls.ts';
 import {
 	defaultEditorColorGradeAdjustments,
@@ -716,10 +721,14 @@ export async function handleImageAgentRequest(
 					'Export design differs from the connected editor'
 				);
 			const exportID = stringValue(args.export_id, 'export_id');
+			const waitMs =
+				typeof args.wait_ms === 'number' && Number.isFinite(args.wait_ms) ? args.wait_ms : 0;
 			const job =
 				request.operation === 'export_cancel'
 					? cancelEditorExport(editor.id, exportID)
-					: editorExportStatus(editor.id, exportID);
+					: waitMs > 0
+						? await waitForEditorExportStatus(editor.id, exportID, waitMs)
+						: editorExportStatus(editor.id, exportID);
 			if (!job)
 				throw new EditorAgentOperationError(
 					'missing_job',

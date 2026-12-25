@@ -23,7 +23,7 @@ import {
 	onPermissionLost,
 	setWorkspaceRoot
 } from '@openpost/editor-shared/workspace';
-import { bootstrapWorkspace } from '../workspace-fs/bootstrap';
+import { bootstrapWorkspace, sweepWorkspaceStrandedTmpFiles } from '../workspace-fs/bootstrap';
 import {
 	detectVideoEditorBrowserSupport,
 	type VideoEditorBrowserSupport
@@ -42,6 +42,24 @@ export function createWorkspaceGate() {
 	let error = $state('');
 	let browserSupport = $state<VideoEditorBrowserSupport | null>(null);
 
+	let sweepTimer: ReturnType<typeof setTimeout> | null = null;
+
+	function cancelPendingSweep(): void {
+		if (sweepTimer !== null) {
+			clearTimeout(sweepTimer);
+			sweepTimer = null;
+		}
+	}
+
+	function schedulePendingSweep(handle: FileSystemDirectoryHandle): void {
+		cancelPendingSweep();
+		sweepTimer = setTimeout(() => {
+			sweepTimer = null;
+			if (getWorkspaceRoot() !== handle) return;
+			void sweepWorkspaceStrandedTmpFiles(handle);
+		}, 1500);
+	}
+
 	async function activate(record: HandleRecord): Promise<boolean> {
 		// SAFETY: workspace records always store a directory handle.
 		const handle = record.handle as FileSystemDirectoryHandle;
@@ -54,6 +72,7 @@ export function createWorkspaceGate() {
 		knownWorkspaces = await listKnownWorkspaces();
 		workspaceRevision += 1;
 		state = 'ready';
+		schedulePendingSweep(handle);
 		return true;
 	}
 
@@ -89,6 +108,7 @@ export function createWorkspaceGate() {
 
 		const stopPermissionListener = onPermissionLost(() => {
 			if (cancelled) return;
+			cancelPendingSweep();
 			// Recovery must remain available when browser storage also fails.
 			// The mounted gate already owns the selected folder's identity.
 			setWorkspaceRoot(null);
@@ -97,6 +117,7 @@ export function createWorkspaceGate() {
 
 		return () => {
 			cancelled = true;
+			cancelPendingSweep();
 			stopPermissionListener();
 		};
 	});

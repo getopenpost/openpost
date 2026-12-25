@@ -24,8 +24,10 @@ The assistant runs the same commands as the editor's menus and inspector on the 
   <Step title="Read the project.">
     `editor_context` returns the authored revision, canvas, sequences and their template fields.
     `timeline_inspect` lists tracks from top to bottom (V1 is the bottom video track, A1 the first
-    audio track) with stable item IDs. `item_inspect` shows one item as the inspector does: its
-    values at a frame, the commands that edit each section, template fields and keyframes.
+    audio track) with stable item IDs. On long edits, pass `compact: true` (one short line per clip,
+    up to 500 per page) or filter by `track`, `type`, `from_seconds` and `to_seconds`.
+    `item_inspect` shows one item as the inspector does: its values at a frame, the commands that
+    edit each section, template fields and keyframes.
   </Step>
   <Step title="Look up commands.">
     `editor_reference` is a searchable, paged reference. Pass `editor_kind` `video`, `kind`
@@ -38,7 +40,10 @@ The assistant runs the same commands as the editor's menus and inspector on the 
     to retry a lost reply safely.
   </Step>
   <Step title="Check the result.">
-    `preview_render` returns a frame of the composed result. `export_start` renders the video.
+    Run `timeline.check` (or **Check video** in the Export menu) to catch gaps, short clips, text
+    problems, audio jumps, caption drift or black edges, and apply any returned fix commands.
+    `preview_render` returns a frame of the composed result. `export_start` renders the video and
+    records a time map so `export.mapTime` can translate review timestamps from that export later.
   </Step>
 </Steps>
 
@@ -73,6 +78,44 @@ Commands act on the IDs passed, never on your selection. Timeline times are whol
 | Switch projects   | `project_list`, `project_create`, `project_open`                                                                                     |
 | Export            | `export_preflight`, `export_start`, `export_status`, `export_cancel`                                                                 |
 | Recover           | `editor_history_inspect`, `editor_history_undo`, `editor_history_redo`, `editor_work_status`, `editor_work_cancel`                   |
+
+## Place many exact clips and check the edit
+
+Use `timeline.place` to place 1 to 400 clips at exact times and tracks in one undo step, then `timeline.check` to verify the cut before exporting:
+
+```json
+{
+  "actions": [
+    {
+      "kind": "timeline.place",
+      "args": {
+        "overlap": "above",
+        "entries": [
+          {
+            "ref": "a",
+            "media": "take.mp4",
+            "in": 10,
+            "out": 22,
+            "at": 0,
+            "track": "V1",
+            "fill": "fill"
+          },
+          {
+            "media": "broll.mp4",
+            "in": 4,
+            "seconds": 3,
+            "at": { "after": "a", "gap_seconds": -1 },
+            "track": "V2",
+            "sound": false
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+When someone sends review notes from an earlier export (such as "cut at 26:30"), call `export.mapTime` with `{ "time": "26:30" }` or a list of `times` and `ranges` to locate the current item ID and frame, or open **Go to a time from an older export** from the transport timecode field.
 
 ## Clean up a talking-head recording and caption it
 

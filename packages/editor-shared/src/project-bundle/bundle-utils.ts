@@ -13,7 +13,9 @@ import {
 import type { JsonValue } from './json';
 
 const MAX_BUNDLE_MEDIA = 100_000;
-const HASH_CHUNK_BYTES = 256 * 1024;
+/** Use hardware-accelerated WebCrypto SHA-256 up to 64 MiB; stream larger files in 4 MiB chunks. */
+const SUBTLE_HASH_MAX_BYTES = 64 * 1024 * 1024;
+const HASH_CHUNK_BYTES = 4 * 1024 * 1024;
 const maxFileSize = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const relativePathSchema = z
@@ -76,6 +78,18 @@ export async function hashBlob(
 	onChunk?: (bytes: number) => void,
 	signal?: AbortSignal
 ): Promise<string> {
+	throwIfBundleAborted(signal);
+	if (
+		blob.size <= SUBTLE_HASH_MAX_BYTES &&
+		typeof globalThis.crypto?.subtle?.digest === 'function'
+	) {
+		const buffer = await blob.arrayBuffer();
+		throwIfBundleAborted(signal);
+		const digest = await globalThis.crypto.subtle.digest('SHA-256', buffer);
+		throwIfBundleAborted(signal);
+		if (buffer.byteLength > 0) onChunk?.(buffer.byteLength);
+		return bytesToHex(new Uint8Array(digest));
+	}
 	const hash = createSha256();
 	for (let offset = 0; offset < blob.size; offset += HASH_CHUNK_BYTES) {
 		throwIfBundleAborted(signal);

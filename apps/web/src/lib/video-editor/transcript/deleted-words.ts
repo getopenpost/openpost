@@ -9,7 +9,7 @@
 import type { TimelineItem } from '../project/types';
 import { getItemSourceSpanSeconds } from '../timeline/utils/media-item-frames';
 import type { TranscriptWord } from './cues';
-import type { SourceWordsByMedia } from './source-transcript-model';
+import { forEachWordInSourceSpan, type SourceWordsByMedia } from './source-transcript-model';
 
 export interface DeletedWordGap {
 	/** Stable while the two pieces keep their ids and trims. */
@@ -68,12 +68,21 @@ export function deletedWordGaps(
 			// Cuts snap to frames, so a word whose edge either piece keeps for less than a frame
 			// still counts as cut: it no longer plays, and it must stay restorable.
 			const frameSeconds = (left.speed ?? 1) / timelineFps + EPSILON_SECONDS;
-			const words = (wordsByMedia.get(left.mediaId!) ?? []).filter(
-				(word) =>
-					word.endSeconds > leftSpan.end + EPSILON_SECONDS &&
-					word.startSeconds < rightSpan.start - EPSILON_SECONDS &&
-					overlapSeconds(word, leftSpan) < frameSeconds &&
-					overlapSeconds(word, rightSpan) < frameSeconds
+			const mediaWords = wordsByMedia.get(left.mediaId!);
+			if (!mediaWords?.length) continue;
+			const words: TranscriptWord[] = [];
+			forEachWordInSourceSpan(
+				mediaWords,
+				leftSpan.end + EPSILON_SECONDS,
+				rightSpan.start - EPSILON_SECONDS,
+				(word) => {
+					if (
+						overlapSeconds(word, leftSpan) < frameSeconds &&
+						overlapSeconds(word, rightSpan) < frameSeconds
+					) {
+						words.push(word);
+					}
+				}
 			);
 			if (words.length === 0) continue;
 			// Linked video and audio pieces describe the same cut once.

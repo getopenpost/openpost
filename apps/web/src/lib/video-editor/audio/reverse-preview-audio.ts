@@ -1,6 +1,5 @@
 import { SizedAccessedMemoryCache } from '@openpost/editor-shared/media';
 import { getSharedPreviewAudioContext } from './preview-audio-graph';
-import { ALL_FORMATS, AudioSampleSink, BlobSource, Input } from 'mediabunny';
 import { ensureAc3DecoderForCodec, isAc3AudioCodec } from '@openpost/editor-shared/media';
 
 interface CachedPreviewAudio {
@@ -58,6 +57,7 @@ export function previewAudioContext(): AudioContext {
 }
 
 async function decodeWithMediabunny(blob: Blob): Promise<AudioBuffer> {
+	const { ALL_FORMATS, AudioSampleSink, BlobSource, Input } = await import('mediabunny');
 	const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
 	try {
 		const track = await input.getPrimaryAudioTrack();

@@ -14,7 +14,7 @@ import {
 } from './planar-kernel/resample-filters';
 import { colourChange, frameColours, PICTURE_COLOURS, type FrameColours } from './planar-colours';
 import type { Look, PlanarEffects } from './planar-effects';
-import { applyLook, bakeLook } from './planar-look';
+import { applyLook, bakeDirectLut, bakeLook } from './planar-look';
 import { applyHideAreasToPlanes } from '../motion/hide-render';
 import type { ResolvedHideArea, StabilizationPose } from '../motion/types';
 import type { GpuRenderEffect } from '../effects/gpu/compositor';
@@ -126,8 +126,8 @@ const ROW_UNIT = (1 << 15) - 1;
 const MAX_FILTERS = 48;
 /** Of 8 MB each. */
 const MAX_TABLES = 4;
-/** The filters cover steps up to 2; a little more only softens. */
-const MAX_STEP = 2.05;
+/** The filters cover steps up to 4 (including anisotropic shrinks without halving); a little more only softens. */
+const MAX_STEP = 4.1;
 const EDGE_TOLERANCE = 1e-3;
 /** How far from its place a sample may be copied, in samples. */
 const COPY_TOLERANCE = 1 / 64;
@@ -328,9 +328,9 @@ export class PlanarCompositor {
 		let table = this.tables.get(id);
 		if (!table) {
 			if (this.tables.size >= MAX_TABLES) this.dropOldest(this.tables, ({ address }) => [address]);
-			const address = bakeLook(this.kernel, this.memory, from, (pixels) =>
-				this.runEffects(effects, pixels)
-			);
+			const address =
+				bakeDirectLut(this.kernel, this.memory, from, effects) ??
+				bakeLook(this.kernel, this.memory, from, (pixels) => this.runEffects(effects, pixels));
 			if (address === null) return null;
 			table = { address, used: 0 };
 			this.tables.set(id, table);

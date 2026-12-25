@@ -25,6 +25,8 @@ function mediaTaskKindLabel(task: MediaTask): string {
 			return m.video_editor_task_transcription();
 		case 'beat-detection':
 			return m.video_editor_task_beat_detection();
+		case 'sound-sync':
+			return m.video_editor_sync_by_sound();
 		case 'voice-generation':
 			return m.video_editor_task_voice_generation();
 		case 'music-generation':
@@ -41,6 +43,8 @@ function mediaTaskKindLabel(task: MediaTask): string {
 			return m.motion_task_following();
 		case 'project-export':
 			return m.video_editor_task_project_export();
+		case 'multicam':
+			return m.video_editor_multicam_listening();
 		case 'send-to-openpost':
 			return m.video_editor_task_sending();
 	}

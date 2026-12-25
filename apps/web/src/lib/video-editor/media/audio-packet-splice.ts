@@ -257,7 +257,7 @@ function unityGainSpans(
 function isEntryCopyEligible(entry: MixEntry): boolean {
 	if (entry.tone || !entry.mediaId) return false;
 	if (entry.reversed) return false;
-	if (Math.abs(entry.playbackRate - 1) > UNITY_EPS) return false;
+	if (entry.playbackRate !== 1) return false;
 	if ((entry.playbackRateCurve?.length ?? 0) > 0) return false;
 	if (Math.abs(entry.pitchShiftSemitones) > UNITY_EPS) return false;
 	if (entry.audioEqStages.some(isAudioEqStageActive)) return false;
@@ -265,6 +265,74 @@ function isEntryCopyEligible(entry: MixEntry): boolean {
 	if (isNoiseReductionActive(entry.noiseReduction)) return false;
 	if (entry.loudness) return false;
 	return true;
+}
+
+/**
+ * Pure pre-check before opening and scanning source AAC packet tables: returns true only when at
+ * least one eligible entry has a long enough uncovered unity-gain span that could be packet-copied.
+ */
+export function hasSpliceableAudioCandidate(
+	entries: readonly MixEntry[],
+	durationSeconds: number
+): boolean {
+	const totalSamples = Math.ceil(samplePosition(durationSeconds, MIX_SAMPLE_RATE));
+	const minSpanSamples = MIN_COPY_PACKETS * AAC_FRAME_SAMPLES;
+	if (totalSamples < minSpanSamples || entries.length === 0) return false;
+
+	const entryBounds = entries.map((entry) => {
+		const start = Math.floor(samplePosition(entry.whenSeconds, MIX_SAMPLE_RATE));
+		const tail = Math.ceil(
+			samplePosition(getAudioEffectTailSeconds(entry.audioEffects), MIX_SAMPLE_RATE)
+		);
+		const end = Math.min(
+			totalSamples,
+			start + Math.ceil(samplePosition(entry.durationSeconds, MIX_SAMPLE_RATE)) + tail
+		);
+		return { start, end };
+	});
+
+	const duckWindows = collectMixEntryDuckWindows([...entries]);
+	for (let index = 0; index < entries.length; index++) {
+		const entry = entries[index]!;
+		if (!isEntryCopyEligible(entry)) continue;
+		const bounds = entryBounds[index]!;
+		const clipStart = Math.max(0, bounds.start);
+		const clipEnd = Math.min(totalSamples, bounds.end);
+		if (clipEnd - clipStart < minSpanSamples) continue;
+
+		const exclusions: SampleSpan[] = [];
+		for (let other = 0; other < entries.length; other++) {
+			if (other === index) continue;
+			const ob = entryBounds[other]!;
+			if (ob.end > clipStart && ob.start < clipEnd) exclusions.push(ob);
+		}
+		for (const span of entry.transitionGainSpans) {
+			if (span.durationSeconds <= 0) continue;
+			exclusions.push({
+				start: Math.floor(span.startSeconds * MIX_SAMPLE_RATE),
+				end: Math.ceil((span.startSeconds + span.durationSeconds) * MIX_SAMPLE_RATE)
+			});
+		}
+		const aliases = entry.duckTrackAliases ?? (entry.trackId ? [entry.trackId] : []);
+		for (const duck of duckWindows) {
+			if (duck.itemId === entry.itemId) continue;
+			if (
+				duck.targetTrackIds &&
+				!duck.targetTrackIds.includes(entry.trackId ?? '') &&
+				!aliases.some((alias) => duck.targetTrackIds!.includes(alias))
+			) {
+				continue;
+			}
+			exclusions.push({
+				start: Math.floor(duck.startSeconds * MIX_SAMPLE_RATE),
+				end: Math.ceil((duck.endSeconds + duck.releaseSeconds) * MIX_SAMPLE_RATE)
+			});
+		}
+
+		const unity = subtractSpans(unityGainSpans(entry.gainPoints, clipStart, clipEnd), exclusions);
+		if (unity.some((span) => span.end - span.start >= minSpanSamples)) return true;
+	}
+	return false;
 }
 
 /**

@@ -154,6 +154,25 @@ export const pageActions = [
 		}
 	}),
 	imageAction({
+		id: 'page.style',
+		description:
+			'Make pages look like one page: its background, fonts, text sizes, text colours and shape colours. Words, pictures and positions stay. Largest text takes the look of the largest text, and so on down.',
+		keywords: ['same style', 'match style', 'consistent carousel', 'copy style', 'restyle slides'],
+		args: z.strictObject({
+			from_page_id: pageIDArg,
+			page_ids: pageIDsArg.optional().describe('Default: every other page.')
+		}),
+		run(context, { from_page_id, page_ids }) {
+			const from = findPage(context, from_page_id);
+			const ids = findPages(context, page_ids)
+				.map((page) => page.id)
+				.filter((id) => id !== from.id);
+			if (ids.length === 0) invalidAction('page.style needs another page to change');
+			context.editor.stylePagesLike(from.id, ids);
+			return { ids };
+		}
+	}),
+	imageAction({
 		id: 'page.resize',
 		description:
 			'Change the size of pages and lay their content out again. canvas_only changes the page and leaves every layer where it is. To keep the original and add other sizes use design.copies.',

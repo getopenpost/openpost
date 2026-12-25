@@ -9404,6 +9404,7 @@
 	"motion_error_cancelled": "Stopped before finishing.",
 	"motion_error_export_failed": "Could not export the recording with hidden areas.",
 	"motion_hide_audio_drop_warning": "Audio cannot be kept in this browser format; the download will be silent.",
+	"motion_hide_locked_siblings": "Other pieces of this camera on a locked track ({count}) were not changed.",
 	"motion_task_stabilizing": "Measuring camera motion",
 	"motion_task_following": "Following object",
 	"motion_follow_action": "Follow object",

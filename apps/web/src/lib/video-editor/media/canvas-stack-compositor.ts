@@ -170,15 +170,17 @@ export function drawTransformedLayer(
 		const rh = Math.max(1, Math.round(sourceHeight));
 		redactedCanvas = acquireCanvas(rw, rh);
 		const redactCtx = redactedCanvas.getContext('2d', { willReadFrequently: true });
-		if (redactCtx) {
-			redactCtx.globalAlpha = 1;
-			redactCtx.globalCompositeOperation = 'source-over';
-			redactCtx.filter = 'none';
-			redactCtx.clearRect(0, 0, rw, rh);
-			redactCtx.drawImage(image, 0, 0, rw, rh);
-			applyHideAreasToCanvas(redactCtx, rw, rh, hideAreas);
-			drawImageSource = redactedCanvas;
+		if (!redactCtx) {
+			releaseCanvas(redactedCanvas);
+			throw new Error('Could not apply hidden areas: 2D canvas context is unavailable.');
 		}
+		redactCtx.globalAlpha = 1;
+		redactCtx.globalCompositeOperation = 'source-over';
+		redactCtx.filter = 'none';
+		redactCtx.clearRect(0, 0, rw, rh);
+		redactCtx.drawImage(image, 0, 0, rw, rh);
+		applyHideAreasToCanvas(redactCtx, rw, rh, hideAreas);
+		drawImageSource = redactedCanvas;
 	}
 	try {
 		if (geometry.pointer || hasCropFeather(geometry.featherPixels)) {

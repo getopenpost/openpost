@@ -24,6 +24,18 @@ import {
 	resolveHideAreasAtTime
 } from './hide-render';
 import { unmodifiedVideo } from '../export/instant-plan';
+import {
+	decodeCameraMotionTrack,
+	encodeCameraMotionTrack,
+	simplifySafeHidePath
+} from './compact-track';
+import {
+	mergeCameraMotionSamples,
+	mergeMotionRanges,
+	missingMotionRanges,
+	splitRangeAtKeyframes
+} from '../media/source-motion/camera-motion-range';
+import type { CameraMotionTrack, HideAreaSample } from './types';
 
 /** Deterministic textured still scene (high-contrast corners across the frame). */
 function makeRichScene(width: number, height: number, seed = 1): Uint8Array {
@@ -429,17 +441,12 @@ describe('Follow & Hide: synthetic moving object tracking and fail-safe redactio
 		expect(tracked.lostRanges.length).toBeGreaterThan(0);
 
 		const safe = buildSafeHidePath(tracked.samples, anchorBox);
-		expect(safe.path).toHaveLength(count);
+		expect(safe.path.length).toBeGreaterThanOrEqual(2);
+		expect(safe.path.length).toBeLessThanOrEqual(count);
 		expect(safe.lostRanges.length).toBeGreaterThan(0);
 
-		const lastConfident = safe.path[11]!;
-		const firstLost = safe.path[12]!;
-		expect(firstLost.lost).toBe(true);
-		// Box held around last known center and widened on lost frames.
-		expect(firstLost.width).toBeGreaterThan(lastConfident.width * 1.1);
-		expect(firstLost.height).toBeGreaterThan(lastConfident.height * 1.1);
-
-		// Every single frame inside [start, end] resolves to a valid non-empty hide area.
+		// Every single frame inside [start, end] resolves to a valid non-empty hide area,
+		// and lost frames hold and widen the last known box.
 		const area = {
 			id: 'plate',
 			mode: 'blur' as const,
@@ -454,6 +461,11 @@ describe('Follow & Hide: synthetic moving object tracking and fail-safe redactio
 			lostRanges: safe.lostRanges,
 			enabled: true
 		};
+		const lastConfident = resolveHideAreasAtTime([area], 11 / fps)[0]!;
+		const firstLost = resolveHideAreasAtTime([area], 12 / fps)[0]!;
+		expect(firstLost.lost).toBe(true);
+		expect(firstLost.box.width).toBeGreaterThan(lastConfident.box.width * 1.1);
+		expect(firstLost.box.height).toBeGreaterThan(lastConfident.box.height * 1.1);
 		for (let i = 0; i < count; i++) {
 			const active = resolveHideAreasAtTime([area], i / fps);
 			expect(active).toHaveLength(1);
@@ -609,5 +621,202 @@ describe('Follow & Hide: synthetic moving object tracking and fail-safe redactio
 		expect(safe.path.every((s) => s.lost)).toBe(true);
 		expect(safe.path[0]!.width).toBeGreaterThan(box.width * 1.2);
 		expect(safe.path[0]!.height).toBeGreaterThan(box.height * 1.2);
+	});
+
+	it('plans merged ranges, computes missing deltas on growth, splits at keyframes, and joins seams exactly', () => {
+		// Close ranges within 2 s join; distant ranges stay separate.
+		expect(
+			mergeMotionRanges(
+				[
+					{ start: 10, end: 15 },
+					{ start: 16.5, end: 22 },
+					{ start: 40, end: 46 }
+				],
+				2.0,
+				120
+			)
+		).toEqual([
+			{ start: 10, end: 22 },
+			{ start: 40, end: 46 }
+		]);
+
+		// Growing a clip past its cached [10..20] range requests only the missing tails.
+		const missing = missingMotionRanges([{ start: 10, end: 20 }], [{ start: 6, end: 26 }], 120);
+		expect(missing).toHaveLength(2);
+		expect(missing[0]!.start).toBeCloseTo(6, 2);
+		expect(missing[0]!.end).toBeGreaterThanOrEqual(10);
+		expect(missing[1]!.start).toBeLessThanOrEqual(20);
+		expect(missing[1]!.end).toBeCloseTo(26, 2);
+
+		// Long range splits at keyframes into 2..4 chunks with boundary overlap.
+		const keyframes = Array.from({ length: 61 }, (_, i) => i * 2); // every 2 s across 120 s
+		const chunks = splitRangeAtKeyframes({ start: 0, end: 120 }, keyframes, 4);
+		expect(chunks).toHaveLength(4);
+		expect(chunks[0]!.start).toBe(0);
+		expect(chunks[0]!.end).toBeGreaterThan(30);
+		expect(chunks[1]!.start).toBe(30);
+		expect(chunks[2]!.start).toBe(60);
+		expect(chunks[3]!.start).toBe(90);
+		expect(chunks[3]!.end).toBe(120);
+
+		// Merging split worker samples preserves the real measured delta at the split frame
+		// instead of overwriting it with the second chunk's synthetic dx=0 start frame.
+		const full = Array.from({ length: 60 }, (_, i) => ({
+			time: i / 30,
+			dx: i === 0 ? 0 : 0.004 * Math.sin(i * 0.3),
+			dy: i === 0 ? 0 : -0.002 * Math.cos(i * 0.2),
+			dTheta: i === 0 ? 0 : 0.001,
+			dLogScale: 0,
+			inliers: i === 0 ? 0 : 48,
+			cut: false
+		}));
+		const chunkA = full.slice(0, 31); // includes frame 30 (t = 1.0s) with real measured delta
+		const chunkB = [
+			{ ...full[30]!, dx: 0, dy: 0, dTheta: 0, dLogScale: 0, inliers: 0 }, // synthetic start of chunk 2
+			...full.slice(31)
+		];
+		const joined = mergeCameraMotionSamples(chunkA, chunkB);
+		expect(joined).toHaveLength(full.length);
+		expect(joined[30]!.dx).toBeCloseTo(full[30]!.dx, 8);
+		expect(joined[30]!.inliers).toBe(48);
+		expect(joined[31]!.dx).toBeCloseTo(full[31]!.dx, 8);
+	});
+
+	it('stores a 10-minute 4K camera motion track under 14 bytes/frame with < 0.02 px round-trip error and WeakMap caching', () => {
+		const fps = 30;
+		const frameCount = 10 * 60 * fps; // 18,000 frames (10 minutes)
+		const width = 3840;
+		const height = 2160;
+		const halfDiag = Math.hypot(width * 0.5, height * 0.5);
+
+		const full: CameraMotionTrack = {
+			version: 1,
+			width,
+			height,
+			fps,
+			duration: frameCount / fps,
+			samples: Array.from({ length: frameCount }, (_, i) => {
+				const cut = i === 4500 || i === 12000;
+				const jitter = i === 0 ? 0 : Math.sin(i * 0.13) * 0.002;
+				return {
+					time: Math.max(0, i / fps + jitter),
+					dx: i === 0 || cut ? 0 : 0.014 * Math.sin(i * 0.17) + 0.003 * Math.cos(i * 0.03),
+					dy: i === 0 || cut ? 0 : 0.009 * Math.cos(i * 0.23),
+					dTheta: i === 0 || cut ? 0 : 0.008 * Math.sin(i * 0.11),
+					dLogScale: i === 0 || cut ? 0 : 0.004 * Math.sin(i * 0.07),
+					inliers: cut ? 0 : 20 + (i % 80),
+					cut
+				};
+			})
+		};
+
+		const compact = encodeCameraMotionTrack(full);
+		expect(compact.version).toBe(2);
+		const jsonBytes = JSON.stringify(compact).length;
+		expect(jsonBytes).toBeLessThan(14 * frameCount);
+
+		const decoded1 = decodeCameraMotionTrack(compact);
+		const decoded2 = decodeCameraMotionTrack(compact);
+		expect(decoded2).toBe(decoded1); // WeakMap cache hit
+		expect(decoded1.samples).toHaveLength(frameCount);
+
+		let maxPxErr = 0;
+		for (let i = 0; i < frameCount; i++) {
+			const orig = full.samples[i]!;
+			const dec = decoded1.samples[i]!;
+			expect(dec.cut).toBe(orig.cut);
+			const dxErrPx = Math.abs(dec.dx - orig.dx) * width;
+			const dyErrPx = Math.abs(dec.dy - orig.dy) * height;
+			const rotErrPx = Math.abs(dec.dTheta - orig.dTheta) * halfDiag;
+			const scaleErrPx = Math.abs(dec.dLogScale - orig.dLogScale) * halfDiag;
+			const frameErr = Math.max(dxErrPx, dyErrPx, rotErrPx, scaleErrPx);
+			if (frameErr > maxPxErr) maxPxErr = frameErr;
+		}
+		expect(maxPxErr).toBeLessThan(0.02);
+	});
+
+	it('simplifies a 10-minute hide path compactly while never shrinking any frame below the tracked box', () => {
+		const fps = 30;
+		const frameCount = 10 * 60 * fps; // 18,000 frames (10 minutes)
+		const samples: HideAreaSample[] = [];
+		for (let i = 0; i < frameCount; i++) {
+			const t = i / fps;
+			const lost = (i >= 4000 && i <= 4090) || (i >= 12000 && i <= 12120);
+			// Piece-wise linear motion with gentle curved sections and lost holds.
+			let cx = 0.25;
+			let cy = 0.35;
+			if (i < 4000) {
+				cx = 0.2 + (i / 4000) * 0.3;
+				cy = 0.3 + (i / 4000) * 0.1;
+			} else if (i <= 4090) {
+				cx = 0.5;
+				cy = 0.4;
+			} else if (i < 12000) {
+				const u = (i - 4090) / (12000 - 4090);
+				cx = 0.5 + 0.15 * Math.sin(u * Math.PI * 2);
+				cy = 0.4 + 0.08 * Math.cos(u * Math.PI * 2);
+			} else if (i <= 12120) {
+				cx = 0.5;
+				cy = 0.48;
+			} else {
+				const u = (i - 12120) / (frameCount - 12120);
+				cx = 0.5 - u * 0.25;
+				cy = 0.48 - u * 0.12;
+			}
+			const w = lost ? 0.18 : 0.14;
+			const h = lost ? 0.15 : 0.11;
+			samples.push({
+				time: t,
+				x: cx - w * 0.5,
+				y: cy - h * 0.5,
+				width: w,
+				height: h,
+				...(lost ? { lost: true } : undefined)
+			});
+		}
+
+		const simplified = simplifySafeHidePath(samples);
+		expect(simplified.length).toBeLessThan(frameCount * 0.05);
+		const jsonBytes = JSON.stringify(simplified).length;
+		expect(jsonBytes).toBeLessThan(120_000);
+
+		const area = {
+			id: 'long-hide',
+			mode: 'cover' as const,
+			box: {
+				x: samples[0]!.x,
+				y: samples[0]!.y,
+				width: samples[0]!.width,
+				height: samples[0]!.height
+			},
+			follow: true,
+			path: simplified,
+			enabled: true
+		};
+
+		let maxMargin = 0;
+		for (let i = 0; i < frameCount; i++) {
+			const orig = samples[i]!;
+			const resolved = resolveHideAreasAtTime([area], orig.time)[0]!;
+			expect(Boolean(resolved.lost)).toBe(Boolean(orig.lost));
+			// Simplified box must NEVER be smaller than the tracked box on any edge.
+			expect(resolved.box.x).toBeLessThanOrEqual(orig.x + 1e-6);
+			expect(resolved.box.y).toBeLessThanOrEqual(orig.y + 1e-6);
+			expect(resolved.box.x + resolved.box.width).toBeGreaterThanOrEqual(
+				orig.x + orig.width - 1e-6
+			);
+			expect(resolved.box.y + resolved.box.height).toBeGreaterThanOrEqual(
+				orig.y + orig.height - 1e-6
+			);
+			const edgeMargin = Math.max(
+				orig.x - resolved.box.x,
+				orig.y - resolved.box.y,
+				resolved.box.x + resolved.box.width - (orig.x + orig.width),
+				resolved.box.y + resolved.box.height - (orig.y + orig.height)
+			);
+			if (edgeMargin > maxMargin) maxMargin = edgeMargin;
+		}
+		// Margin stays bounded (tolerance growth only, not blown up across the whole frame).
+		expect(maxMargin).toBeLessThan(0.015);
 	});
 });

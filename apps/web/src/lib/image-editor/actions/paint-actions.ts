@@ -302,7 +302,21 @@ export const paintActions = [
 	imageAction({
 		id: 'grade.set',
 		description:
-			'Colour of pictures with layer_ids, or of the finished page with page_id. Levels go from -1 to 1 and 0 is unchanged; fields you leave out stay. reset starts from neutral. Example args: {"layer_ids":["Photo"],"contrast":0.2,"temperature":0.15,"curves":{"master":[[0,0.05],[0.5,0.55],[1,0.97]]}}.',
+			'Adjust colour of pictures (layer_ids) or the finished page (page_id): levels (-1 to 1, 0 unchanged), wheels, curves and picture blur. Omitted fields stay; reset starts from neutral. Example args: {"layer_ids":["Photo"],"contrast":0.2,"curves":{"master":[[0,0.05],[1,0.97]]}}.',
+		keywords: [
+			'color grade',
+			'colour grade',
+			'brightness',
+			'contrast',
+			'exposure',
+			'saturation',
+			'warmth',
+			'temperature',
+			'blur',
+			'curves',
+			'filter',
+			'adjust color'
+		],
 		args: z.strictObject({
 			layer_ids: layerIDsArg.optional(),
 			page_id: pageIDArg.optional(),
@@ -356,6 +370,7 @@ export const paintActions = [
 		id: 'paint.stroke',
 		description:
 			'Draw with the brush along points in page pixels, as a new layer. texture 0 to 1 makes rough edges, smoothing 0 to 1 rounds the path. Example args: {"points":[[200,900],[880,900]],"size":18,"color":"#f97316"}.',
+		keywords: ['draw', 'brush', 'pencil', 'sketch', 'doodle', 'highlight', 'annotate'],
 		args: z.strictObject({
 			page_id: pageIDArg.optional(),
 			points: pointsArg,
@@ -380,6 +395,7 @@ export const paintActions = [
 		id: 'paint.fill',
 		description:
 			'Fill an area of the page with a colour, as a new layer: a rectangle, ellipse or polygon.',
+		keywords: ['bucket fill', 'paint area', 'color region', 'flood fill'],
 		args: z.strictObject({
 			page_id: pageIDArg.optional(),
 			area: areaArg,
@@ -402,6 +418,7 @@ export const paintActions = [
 		id: 'paint.erase',
 		description:
 			'Erase part of a picture or painted layer: along points with a brush size, inside an area, or every pixel like the one at similar_to. All in page pixels. The original picture is kept; paint.restore brings it back.',
+		keywords: ['eraser', 'magic wand', 'remove area', 'cut out', 'mask out', 'transparent'],
 		args: z.strictObject({
 			layer_id: layerIDArg,
 			points: pointsArg.optional(),
@@ -450,6 +467,7 @@ export const paintActions = [
 	imageAction({
 		id: 'paint.restore',
 		description: 'Bring back everything that was erased from pictures.',
+		keywords: ['unerase', 'bring back', 'undo erase', 'restore pixels'],
 		args: z.strictObject({ layer_ids: layerIDsArg }),
 		run(context, { layer_ids }) {
 			const targets = editableLayers(context, layer_ids);
@@ -464,6 +482,7 @@ export const paintActions = [
 		id: 'layer.flatten',
 		description:
 			'Turn layers of one page into a single picture: one layer, several neighbouring layers, or the whole page with page true. The layers are replaced and text stays readable but cannot be edited any more.',
+		keywords: ['merge layers', 'rasterize', 'bake', 'combine into image'],
 		args: z.strictObject({
 			layer_ids: layerIDsArg.optional(),
 			page_id: pageIDArg.optional(),

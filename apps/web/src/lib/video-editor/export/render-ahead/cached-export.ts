@@ -5,14 +5,18 @@
  * rewriting when needed), render only missing or incompatible pieces in workers, and persist
  * every freshly rendered piece for subsequent exports.
  */
-import { canEncodeVideo, getFirstEncodableVideoCodec, type VideoCodec } from 'mediabunny';
+import { canEncodeVideo, type VideoCodec } from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { throwIfAborted } from '@openpost/editor-shared/abort';
 import type { Project } from '../../project/types';
 import type { AudioEncoder } from '../../media/export-audio';
 import { mixDurationSeconds } from '../../audio/bounded-audio-mixer';
 import {
-	describeEncoderConfig,
+	describeDirectEncoderConfig,
+	resolveSegmentEncoder
+} from '../../media/direct-video-encoder';
+import {
+	describeEncoder,
 	descriptionBytes,
 	joinEncodedSegment,
 	sameBytes,
@@ -83,15 +87,24 @@ export async function prepareExportPiecePlan(
 	const fps = project.metadata.fps;
 	const pieces = input.pieces ?? [{ firstFrame: 0, frameCount: totalFrames }];
 	const fonts = input.fonts ?? (globalThis.document ? pageFontFaces() : []);
-	const hardware = await canEncodeVideo(settings.codec, {
-		width: settings.width,
-		height: settings.height,
-		bitrate: settings.bitrate,
-		hardwareAcceleration: 'prefer-hardware'
-	}).catch(() => false);
-	const fromMemory = settings.join ? true : await encodesFromMemory(settings).catch(() => true);
-	const described = await describeEncoderConfig(settings, fps, fromMemory).catch(() => null);
-	const encoderConfigKey = described ? decoderConfigKey(described.decoderConfig) : undefined;
+	const hardware =
+		settings.hardwareEncode !== undefined
+			? settings.hardwareEncode
+			: await canEncodeVideo(settings.codec, {
+					width: settings.width,
+					height: settings.height,
+					bitrate: settings.bitrate,
+					hardwareAcceleration: 'prefer-hardware'
+				}).catch(() => false);
+	const fromMemory = settings.join
+		? true
+		: settings.hardwareEncode !== undefined
+			? !settings.hardwareEncode && settings.width % 2 === 0 && settings.height % 2 === 0
+			: await encodesFromMemory(settings).catch(() => true);
+	const described = settings.encoderConfig
+		? await describeDirectEncoderConfig(settings.encoderConfig, fps).catch(() => null)
+		: null;
+	const encoderConfigKey = described ? decoderConfigKey(described) : undefined;
 	const joiner = settings.join ? new StreamJoiner(settings.join) : null;
 
 	const hasTimeline = Boolean(project.timeline?.items?.length);
@@ -598,19 +611,14 @@ export async function inspectRenderAheadReadiness(
 	});
 	const requestedCodec = input.codec ?? (input.format === 'webm' ? 'vp9' : 'avc');
 	const supported = supportedExportVideoCodecs(input.format);
-	const codec = (await canEncodeVideo(requestedCodec, {
+	const resolved = await resolveSegmentEncoder(requestedCodec, supported, {
 		width: input.width,
 		height: input.height,
-		bitrate
-	}).catch(() => false))
-		? requestedCodec
-		: await getFirstEncodableVideoCodec(supported, {
-				width: input.width,
-				height: input.height,
-				bitrate
-			}).catch(() => requestedCodec);
+		bitrate,
+		fps
+	}).catch(() => null);
 
-	const effectiveCodec = codec ?? requestedCodec;
+	const effectiveCodec = resolved?.codec ?? requestedCodec;
 	const resolvedSubtitles =
 		input.subtitleMode === 'embedded' && input.format !== 'webm' && input.format !== 'mkv'
 			? 'burn'
@@ -622,7 +630,9 @@ export async function inspectRenderAheadReadiness(
 		width: input.width,
 		height: input.height,
 		startFrame: input.range.startFrame,
-		burnSubtitles: resolvedSubtitles === 'burn'
+		burnSubtitles: resolvedSubtitles === 'burn',
+		encoderConfig: resolved?.encoderConfig ?? undefined,
+		hardwareEncode: resolved?.hardware
 	};
 
 	const splices = await prepareSplices({
@@ -631,8 +641,7 @@ export async function inspectRenderAheadReadiness(
 		settings,
 		quality: input.quality,
 		totalFrames,
-		describeEncoder: async () =>
-			(await describeEncoderConfig(settings, fps, true))?.description ?? null,
+		describeEncoder: () => describeEncoder(settings, fps),
 		signal: input.signal
 	}).catch(() => null);
 

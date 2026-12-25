@@ -23,6 +23,7 @@ import {
 import { appBootstrapQueryAPI } from '#lib/query/bootstrap.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
+import { clearImageEditorSessionCaches } from '#lib/image-editor/session-caches.ts';
 
 export type WorkspaceContextErrorCode =
 	| 'load-workspaces'
@@ -208,6 +209,7 @@ export class WorkspaceContext {
 	}
 
 	private clearWorkspaceState() {
+		clearImageEditorSessionCaches();
 		this.settingsRequestSequence += 1;
 		this.currentWorkspace = null;
 		this.settings = defaultWorkspaceSettings();
@@ -435,6 +437,7 @@ export class WorkspaceContext {
 		if (requestSequence !== this.workspaceSwitchRequestSequence || !selectionIsCurrent())
 			return false;
 		if (current && current.id !== workspace.id) {
+			clearImageEditorSessionCaches();
 			void import('#lib/video-editor/export/render-ahead/piece-store.ts')
 				.then(({ clearRenderAheadWorkspace }) => clearRenderAheadWorkspace(current.id))
 				.catch(() => undefined);

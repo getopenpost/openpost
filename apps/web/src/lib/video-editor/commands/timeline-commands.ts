@@ -710,6 +710,8 @@ const reverseClipsCommand = defineEditorCommand({
 
 const addCrossfadeCommand = defineEditorCommand({
 	id: 'transition.addCrossfade',
+	agent: false,
+	agentReplacement: 'transition.apply',
 	label: m.video_editor_crossfade,
 	scope: 'timeline',
 	description:
@@ -744,7 +746,16 @@ const applyTransitionCommand = defineEditorCommand({
 	scope: 'timeline',
 	description:
 		'Apply transition presentation (built-in id or transition.define reference) at the cut of itemId, batch itemIds, or restyle transitionId, with optional direction and properties. Later clips do not move; returns transitionId(s) and skipped.',
-	keywords: ['crossfade', 'dissolve', 'wipe', 'fade', 'slide', 'cut transition'],
+	keywords: [
+		'crossfade',
+		'dissolve',
+		'wipe',
+		'fade',
+		'blend',
+		'slide',
+		'cut transition',
+		'transition'
+	],
 	args: z.object({
 		presentation: z
 			.string()
@@ -870,12 +881,22 @@ const pasteGradeCommand = defineEditorCommand({
 
 const addTextCommand = defineEditorCommand({
 	id: 'text.add',
-	agent: false,
 	label: m.video_editor_add_text,
 	scope: 'timeline',
-	args: noArgs,
-	run: (ctx) => {
-		const id = addTextItemAtFrame(m.video_editor_text_default_label());
+	description:
+		'Add a text title item with text (defaults to placeholder) at sequence frame (default playhead) on optional visual trackId. Returns itemId; later clips do not move. Style with text.style.',
+	keywords: ['title', 'heading', 'label', 'overlay', 'caption', 'typography', 'words'],
+	args: z.object({
+		text: z.string().trim().min(1).optional().describe('Text content; defaults to placeholder'),
+		frame: frame.optional().describe('Start position in sequence frames; defaults to playhead'),
+		trackId: z.string().min(1).optional().describe('Preferred visual track id')
+	}),
+	run: (ctx, args) => {
+		const id = addTextItemAtFrame(
+			args.text ?? m.video_editor_text_default_label(),
+			args.frame,
+			args.trackId
+		);
 		updateSelection(ctx, () => editorSelection.selectItem(id));
 		return { ok: true, changed: true, itemId: id };
 	}
@@ -901,11 +922,22 @@ const addAdjustmentLayerCommand = defineEditorCommand({
 	label: m.video_editor_add_adjustment_layer,
 	scope: 'timeline',
 	description:
-		'Add a 3-second adjustment layer on a free visual track above at the current playhead frame to apply effects across layers below. Returns itemId; later clips do not move.',
+		'Add an adjustment layer on a free visual track above at frame (default playhead) with durationInFrames (default 3 seconds) to apply effects across layers below. Returns itemId; later clips do not move.',
 	keywords: ['grade layer', 'filter layer', 'color overlay', 'effects layer'],
-	args: noArgs,
-	run: (ctx) => {
-		const id = addAdjustmentLayer(m.video_editor_adjustment_layer());
+	args: z.object({
+		frame: frame.optional().describe('Start position in sequence frames; defaults to playhead'),
+		durationInFrames: z
+			.number()
+			.int()
+			.min(1)
+			.optional()
+			.describe('Duration in sequence frames; defaults to 3 seconds')
+	}),
+	run: (ctx, args) => {
+		const id = addAdjustmentLayer(m.video_editor_adjustment_layer(), {
+			frame: args.frame,
+			durationInFrames: args.durationInFrames
+		});
 		updateSelection(ctx, () => editorSelection.selectItem(id));
 		return { ok: true, changed: true, itemId: id };
 	}
@@ -944,21 +976,53 @@ export const trimClipCommand = defineEditorCommand({
 	label: m.video_editor_command_trim_clip,
 	scope: 'timeline',
 	description:
-		'Shorten the start or end edge of itemId inward to a sequence frame inside the clip, removing any transition on that edge. Cannot extend outward; later clips do not move. Returns trimmed ids.',
-	keywords: ['cut', 'shorten', 'in point', 'out point', 'head', 'tail', 'crop time'],
+		'Shorten or extend the start or end edge of itemId to sequence frame up to available source (also trims linked companions). Fails with the furthest reachable frame if blocked; pass ripple: true to shift later clips and sync-locked tracks.',
+	keywords: [
+		'cut',
+		'shorten',
+		'extend',
+		'lengthen',
+		'untrim',
+		'reveal',
+		'in point',
+		'out point',
+		'head',
+		'tail',
+		'crop time',
+		'cut to playhead',
+		'ripple trim'
+	],
 	args: z.object({
 		itemId: z.string().min(1),
-		edge: z.enum(['start', 'end']).describe('Which edge of the clip to shorten'),
-		frame: frame.describe('New edge position in sequence frames (strictly inside the clip)')
+		edge: z.enum(['start', 'end']).describe('Which edge of the clip to trim or extend'),
+		frame: frame.describe('Target edge position in sequence frames'),
+		ripple: z
+			.boolean()
+			.optional()
+			.describe('Move later clips and sync-locked tracks instead of stopping at neighbours')
 	}),
 	run: (_ctx, args) => {
 		const result = trimClip(args);
-		return result.ok ? { ...result, changed: true } : targetFailure(result);
+		if (!result.ok) {
+			return {
+				...commandFailure(result.code, result.message ?? result.code, { silent: true }),
+				...(result.itemId !== undefined && { itemId: result.itemId }),
+				...(result.limitFrame !== undefined && { limitFrame: result.limitFrame })
+			};
+		}
+		const notice = result.syncLockCuts ? syncLockCutNotice(result.syncLockCuts) : undefined;
+		return {
+			...result,
+			changed: true,
+			...(notice && { notice, tone: 'info' as const, undoable: true })
+		};
 	}
 });
 
 const trimToPlayheadCommand = defineEditorCommand({
 	id: 'clip.trimToPlayhead',
+	agent: false,
+	agentReplacement: 'clip.trim',
 	label: m.video_editor_trim_start_playhead,
 	scope: 'timeline',
 	description:

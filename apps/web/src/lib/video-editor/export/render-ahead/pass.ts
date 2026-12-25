@@ -26,7 +26,7 @@ import {
 	type VideoSegmentSettings
 } from '../../media/render-segments';
 import { scheduleWarmExportRelease } from '../../media/export-warmup';
-import { prepareDamageJob } from '../../media/damage-job';
+import { prepareDamageJob, type DamageJob } from '../../media/damage-job';
 import { prepareSplices } from '../../media/splice-job';
 import { projectOutputDurationFrames } from '../../media/render-plan';
 import { defaultAudioCodecFor, isVideoContainer, type VideoContainer } from '../container-formats';
@@ -309,7 +309,7 @@ export async function runRenderAheadPass(
 			}).catch(() => null);
 			throwIfAborted(signal, 'Render-ahead cancelled');
 
-			const plannedJob = await prepareDamageJob({
+			const plannedJob: DamageJob | null = await prepareDamageJob({
 				project,
 				media,
 				settings,

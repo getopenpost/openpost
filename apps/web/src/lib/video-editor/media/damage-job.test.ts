@@ -34,8 +34,28 @@ function makeProject(items: TimelineItem[], fps = 30): Project {
 		metadata: { width: W, height: H, fps, backgroundColor: '#000000' },
 		timeline: {
 			tracks: [
-				{ id: 'v2', name: 'Top', kind: 'video', order: 0, muted: false, locked: false },
-				{ id: 'v1', name: 'Base', kind: 'video', order: 1, muted: false, locked: false }
+				{
+					id: 'v2',
+					name: 'Top',
+					kind: 'video',
+					order: 0,
+					height: 64,
+					visible: true,
+					muted: false,
+					locked: false,
+					solo: false
+				},
+				{
+					id: 'v1',
+					name: 'Base',
+					kind: 'video',
+					order: 1,
+					height: 64,
+					visible: true,
+					muted: false,
+					locked: false,
+					solo: false
+				}
 			],
 			items,
 			transitions: []
@@ -53,6 +73,7 @@ function makeMedia(id: string, kind: 'video' | 'image', fps = 30): MediaMetadata
 		width: W,
 		height: H,
 		fps,
+		bitrate: 5_000_000,
 		codec: kind === 'video' ? 'avc' : '',
 		videoCodecSupported: true,
 		audioCodecSupported: true,
@@ -266,7 +287,7 @@ describe('prepareDamageJob', () => {
 					splice: {
 						input: 1,
 						mediaId: 'cam1',
-						clipId: 'clip',
+						itemId: 'clip',
 						groups: []
 					}
 				},

@@ -177,7 +177,7 @@ describe('static-plan', () => {
 		const transitions: TimelineTransition[] = [
 			{
 				id: 'tr-1',
-				type: 'fade',
+				type: 'crossfade',
 				fromItemId: 'i1',
 				toItemId: 'i2',
 				durationInFrames: 24,
@@ -422,7 +422,7 @@ describe('static-plan', () => {
 		const transitions: TimelineTransition[] = [
 			{
 				id: 'fade-1',
-				type: 'fade',
+				type: 'crossfade',
 				fromItemId: 'v1',
 				toItemId: 'v2',
 				durationInFrames: 18,
@@ -728,12 +728,59 @@ describe('static-plan', () => {
 		const splicedPiece = {
 			firstFrame: 0,
 			frameCount: 150,
-			splice: { input: 1, mediaId: 'cam', clipId: 'clip-0', groups: [] }
+			splice: { input: 1, mediaId: 'cam', itemId: 'clip-0', groups: [] }
 		};
 		const planned = planDamagePieces(
 			[splicedPiece, { firstFrame: 150, frameCount: 150 }],
 			analysis
 		);
 		expect(planned).toEqual([splicedPiece, { firstFrame: 150, frameCount: 150, damage: 'probe' }]);
+	});
+
+	it('keeps a demo screen with a moving cursor (no focus zoom) eligible for probe without marking repeats', () => {
+		const media = new Map([['scr', makeMedia('scr', { width: 1280, height: 720, fps: 30 })]]);
+		const items: TimelineItem[] = [
+			{
+				id: 'demo-cur',
+				type: 'video',
+				trackId: 'v0',
+				mediaId: 'scr',
+				from: 0,
+				durationInFrames: 150,
+				label: 'Demo Cursor',
+				sourceStart: 0,
+				sourceEnd: 150,
+				sourceDuration: 150,
+				sourceFps: 30,
+				transform: { x: 0, y: 0, width: 1650, height: 928 },
+				demo: {
+					role: 'screen',
+					cursor: {
+						mode: 'pointer',
+						size: 1.5,
+						smoothing: 'smooth',
+						halo: true,
+						clickRing: true,
+						color: '#ffdd33',
+						points: [
+							{ id: 'p0', time: 0.5, x: 0.2, y: 0.3 },
+							{ id: 'p1', time: 4.5, x: 0.8, y: 0.7, click: true }
+						]
+					}
+				}
+			}
+		];
+		const analysis = analyzeTimelineStatics({
+			project: makeProject(items),
+			media,
+			startFrame: 0,
+			totalFrames: 150,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		expect(analysis.repeatCount).toBe(0);
+		const planned = planDamagePieces([{ firstFrame: 0, frameCount: 150 }], analysis);
+		expect(planned).toEqual([{ firstFrame: 0, frameCount: 150, damage: 'probe' }]);
 	});
 });

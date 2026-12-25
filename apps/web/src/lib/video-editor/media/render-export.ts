@@ -118,7 +118,7 @@ import { loadTextFonts } from '../typography/text-fonts.svelte';
 import { planarByteLength, VIDEO_COLOR_SPACE, type PicturePatch } from './planar-picture';
 import { createJoinState, StreamJoiner } from '../export/avc/stream-joiner';
 import { blockSource } from './block-source';
-import { prepareDamageJob } from './damage-job';
+import { prepareDamageJob, type DamageJob } from './damage-job';
 import type { DamageSegmentEncoder, FrameStepKey } from './damage-segment';
 import { ENCODER_INPUT, joinedDecoderConfig, prepareSplices } from './splice-job';
 import type { SegmentSplicer } from './splice-segment';
@@ -1809,7 +1809,7 @@ export async function renderMultiTrackVideoArtifact(
 					signal: options.signal
 				})
 			: null;
-	const plannedJob =
+	const plannedJob: DamageJob | null =
 		options.encodeSegments && options.copyPictures !== false
 			? await prepareDamageJob({
 					project,

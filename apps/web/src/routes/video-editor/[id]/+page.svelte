@@ -35,6 +35,9 @@
 	import { layoutCommands } from '#lib/video-editor/commands/layout-commands.ts';
 	import { speechCommands } from '#lib/video-editor/commands/speech-commands.ts';
 	import { syncCommands } from '#lib/video-editor/commands/sync-commands.ts';
+	import { mixCheckCommands } from '#lib/video-editor/commands/mix-check-commands.ts';
+	import { beatCommands } from '#lib/video-editor/commands/beat-commands.ts';
+	import { mediaAnalysisCommands } from '#lib/video-editor/commands/media-analysis-commands.ts';
 	import { inspectorCommands } from '#lib/video-editor/commands/inspector-commands.ts';
 	import { keyframeCommands } from '#lib/video-editor/commands/keyframe-commands.ts';
 	import { definitionCommands } from '#lib/video-editor/commands/definition-commands.ts';
@@ -197,6 +200,9 @@
 				...layoutCommands,
 				...speechCommands,
 				...syncCommands,
+				...mixCheckCommands,
+				...beatCommands,
+				...mediaAnalysisCommands,
 				...inspectorCommands,
 				...keyframeCommands,
 				...projectCommands,

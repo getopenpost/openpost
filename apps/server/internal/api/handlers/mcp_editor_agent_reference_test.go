@@ -1,9 +1,12 @@
 package handlers
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"slices"
 	"testing"
+
+	"github.com/openpost/backend/internal/services/editoragent"
 )
 
 func editorReferenceResult(t *testing.T, args map[string]any) map[string]any {
@@ -82,5 +85,41 @@ func TestVideoEditTakesFiftyCommandOrActionSteps(t *testing.T) {
 	}
 	if editorAgentProjectOperation("project_open") {
 		t.Fatal("project_open names the project to open, so it cannot require the connected project's id")
+	}
+}
+
+func TestMediaOverviewAndExtendedAudioPreviewContracts(t *testing.T) {
+	if _, ok := mcpOperationByName("media_overview"); !ok {
+		t.Fatal("media_overview is not registered")
+	}
+	if !editorAgentKindCompatible("media_overview", "video") || editorAgentKindCompatible("media_overview", "image") {
+		t.Fatal("media_overview is a Video Editor operation")
+	}
+	if !editorAssistantAllowedOperation("video", "media_overview") {
+		t.Fatal("the editor Assistant cannot call media_overview")
+	}
+
+	// preview_audio validates both WAV and ADTS AAC payloads into audio content blocks.
+	adts := []byte{0xff, 0xf1, 0x50, 0x40, 0x01, 0x7f, 0xfc, 0x00}
+	encodedAac := base64.StdEncoding.EncodeToString(adts)
+	aacReq := &editoragent.Request{
+		ID:     "req-aac",
+		Status: "completed",
+		Result: json.RawMessage(`{"mime_type":"audio/aac","audio_base64":"` + encodedAac + `","integrated_lufs":-14.2}`),
+	}
+	wrapped := editorAgentRequestResult(aacReq)
+	content := wrapped["content"].([]mcpContent)
+	if len(content) != 2 || content[1].Type != "audio" || content[1].MimeType != "audio/aac" {
+		t.Fatalf("expected validated audio/aac content block, got %+v", content)
+	}
+
+	badReq := &editoragent.Request{
+		ID:     "req-bad",
+		Status: "completed",
+		Result: json.RawMessage(`{"mime_type":"audio/aac","audio_base64":"` + base64.StdEncoding.EncodeToString([]byte("not-aac")) + `"}`),
+	}
+	badWrapped := editorAgentRequestResult(badReq)
+	if len(badWrapped["content"].([]mcpContent)) != 1 {
+		t.Fatal("invalid audio/aac must not emit an audio content block")
 	}
 }

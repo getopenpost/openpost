@@ -1,12 +1,14 @@
 <!-- Steady: clip stabilization with strength live preview, Keep still (tripod), and crop readout. -->
 <script lang="ts">
 	import { NumberControl, Section, SwitchRow } from '#lib/components/editor-density/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import { editorCommands } from '../../commands/registry.ts';
 	import { targetsLocked } from '../../inspector/inspector-gestures.ts';
 	import { motionSession } from '../../motion/motion-session.svelte.ts';
 	import {
 		DEFAULT_STABILIZATION_STRENGTH,
+		isStabilizationOutOfMeasuredRange,
 		stabilizationPlanForClip
 	} from '../../motion/stabilize-math.ts';
 	import type { TimelineItem } from '../../project/types.ts';
@@ -31,6 +33,9 @@
 	const lock = $derived(previewOverride?.lock ?? primary.stabilization?.lock ?? false);
 	const plan = $derived(
 		enabled ? stabilizationPlanForClip(primary, timelineStore.fps, { strength, lock }) : null
+	);
+	const outOfMeasuredRange = $derived(
+		enabled && items.some((item) => isStabilizationOutOfMeasuredRange(item, timelineStore.fps))
 	);
 	const cropPercent = $derived(plan ? Math.round(plan.cropPercent) : 0);
 
@@ -128,6 +133,19 @@
 			<p class="px-0.5 text-xs text-[var(--video-editor-muted)] tabular-nums">
 				{m.motion_steady_crop_readout({ crop: cropPercent })}
 			</p>
+			{#if outOfMeasuredRange}
+				<div class="flex items-center justify-between gap-2 px-0.5">
+					<p class="text-xs text-warning" role="status">{m.motion_steady_out_of_range()}</p>
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={locked || busy}
+						onclick={() => void commitSettings(strength, lock)}
+					>
+						{m.motion_steady_measure_again()}
+					</Button>
+				</div>
+			{/if}
 			{#if plan?.status === 'already-steady'}
 				<p class="px-0.5 text-xs text-[var(--video-editor-muted)]" role="status">
 					{m.motion_steady_already_steady()}

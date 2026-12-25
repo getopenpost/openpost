@@ -16,7 +16,7 @@ const name = (id: string, title: string): TimelineItem => ({
 
 it('opens the next name on its first line after the role of the last one was edited', async () => {
 	const props = { defaultOpen: true, onedit: vi.fn() };
-	const screen = render(TextSection, {
+	const screen = await render(TextSection, {
 		...props,
 		items: [name('maria', 'Maria')],
 		primaryId: 'maria'

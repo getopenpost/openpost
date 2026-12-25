@@ -8,6 +8,8 @@
  */
 import { EditorCommandRegistry } from '#lib/video-editor/commands/registry.ts';
 import type { EditorCommand, EditorCommandResult } from '#lib/video-editor/commands/types.ts';
+import type { ImageAction } from '#lib/image-editor/actions/types.ts';
+import { agentArgumentSchema } from './argument-schema';
 import { agentCommandEntriesFor, type AgentCommandEntry } from './command-catalog';
 
 // oxlint-disable-next-line typescript/no-explicit-any -- heterogeneous command storage
@@ -309,6 +311,32 @@ export function buildMcpVideoCommandCatalog(
 			keywords: entry.keywords,
 			exclusive: entry.exclusive,
 			args_schema: entry.args_schema
+		}))
+		.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+function imageActionLabel(id: string): string {
+	const [group, ...rest] = id.split('.');
+	const verb = rest.join(' ').replaceAll('_', ' ').trim();
+	const head = group ? group[0]!.toUpperCase() + group.slice(1) : id;
+	return verb ? `${head}: ${verb}` : head;
+}
+
+/**
+ * Projects every Image Editor action to the sorted, compact catalog embedded
+ * by the Go MCP server.
+ */
+export function buildMcpImageCommandCatalog(
+	actions: readonly ImageAction[]
+): McpVideoCommandCatalogEntry[] {
+	return actions
+		.map((action): McpVideoCommandCatalogEntry => ({
+			id: action.id,
+			label: imageActionLabel(action.id),
+			description: action.description,
+			keywords: action.keywords ? [...action.keywords] : [],
+			exclusive: false,
+			args_schema: agentArgumentSchema(action.args)
 		}))
 		.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }

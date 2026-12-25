@@ -4,13 +4,14 @@
  * Kept separate from `controller.svelte.ts` so opening the editor never pulls `mediabunny` or
  * the export compositor until idle render-ahead or the Export dialog actually runs.
  */
-import { canEncodeVideo, getFirstEncodableVideoCodec, type VideoCodec } from 'mediabunny';
+import type { VideoCodec } from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { throwIfAborted } from '@openpost/editor-shared/abort';
 import type { Project } from '../../project/types';
 import { mixDurationSeconds } from '../../audio/bounded-audio-mixer';
+import { resolveSegmentEncoder } from '../../media/direct-video-encoder';
 import {
-	describeEncoderConfig,
+	describeEncoder,
 	supportedExportVideoCodecs,
 	timelineMixEntries
 } from '../../media/render-export';
@@ -26,7 +27,7 @@ import {
 import { prepareSplices } from '../../media/splice-job';
 import { projectOutputDurationFrames } from '../../media/render-plan';
 import { defaultAudioCodecFor, isVideoContainer, type VideoContainer } from '../container-formats';
-import { planExport, referencedMedia } from '../export-plan';
+import { planExportForRender, referencedMedia } from '../export-plan';
 import { outcomeSettings } from '../export-presets';
 import { decoderConfigKey, probeInstantSources } from '../instant-sources';
 import { renderVideoBitrate, type RenderQuality } from '../render-bitrate';
@@ -158,7 +159,7 @@ export async function runRenderAheadPass(
 		};
 	}
 
-	const plan = await planExport(
+	const plan = await planExportForRender(
 		project,
 		{
 			format: target.format,
@@ -204,18 +205,13 @@ export async function runRenderAheadPass(
 		});
 		const requestedCodec = target.codec ?? (target.format === 'webm' ? 'vp9' : 'avc');
 		const supported = supportedExportVideoCodecs(target.format);
-		const codec = (await canEncodeVideo(requestedCodec, {
+		const resolved = await resolveSegmentEncoder(requestedCodec, supported, {
 			width: target.width,
 			height: target.height,
-			bitrate
-		}).catch(() => false))
-			? requestedCodec
-			: await getFirstEncodableVideoCodec(supported, {
-					width: target.width,
-					height: target.height,
-					bitrate
-				}).catch(() => null);
-		if (!codec) {
+			bitrate,
+			fps
+		}).catch(() => null);
+		if (!resolved) {
 			return {
 				renderedVideoPieces: 0,
 				skippedVideoPieces: 0,
@@ -231,12 +227,14 @@ export async function runRenderAheadPass(
 				: target.subtitleMode;
 		const settings: VideoSegmentSettings = {
 			format: target.format,
-			codec,
+			codec: resolved.codec,
 			bitrate,
 			width: target.width,
 			height: target.height,
 			startFrame: range.startFrame,
-			burnSubtitles: subtitleMode === 'burn'
+			burnSubtitles: subtitleMode === 'burn',
+			encoderConfig: resolved.encoderConfig ?? undefined,
+			hardwareEncode: resolved.hardware
 		};
 
 		const splices = await prepareSplices({
@@ -245,8 +243,7 @@ export async function runRenderAheadPass(
 			settings,
 			quality: target.quality,
 			totalFrames,
-			describeEncoder: async () =>
-				(await describeEncoderConfig(settings, fps, true))?.description ?? null,
+			describeEncoder: () => describeEncoder(settings, fps),
 			signal
 		}).catch(() => null);
 		throwIfAborted(signal, 'Render-ahead cancelled');

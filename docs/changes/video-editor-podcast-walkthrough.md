@@ -1,5 +1,6 @@
 ### Changed
 
+- Video Editor: the Cameras view shows which sound plays and says which camera the others are matched to. Color matching no longer oversaturates skin.
 - Video Editor: captions start a new line after a long pause, so an answer does not appear under the question.
 
 ### Fixed

@@ -1,0 +1,862 @@
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-known-value-widening -- Field-coverage tests intentionally inject unknown future fields onto domain objects to verify allow-everything fingerprinting. */
+import { describe, expect, it } from 'vitest';
+import type { MediaMetadata } from '@openpost/editor-shared/media';
+import type { Project, TimelineItem, TimelineTrack, TimelineTransition } from '../../project/types';
+import type { VideoSegment, VideoSegmentSettings } from '../../media/render-segments';
+import type { AudioEncodeJob } from '../../media/export-audio';
+import {
+	fingerprintAudioJob,
+	fingerprintVideoSegment,
+	IGNORED_PROJECT_FIELDS,
+	IGNORED_VIDEO_ITEM_FIELDS,
+	IGNORED_VIDEO_TRACK_FIELDS,
+	type PieceFingerprintEnvironment
+} from './fingerprint';
+
+function makeTrack(id = 'track-v1', order = 0): TimelineTrack {
+	return {
+		id,
+		name: 'V1',
+		kind: 'video',
+		order,
+		height: 72,
+		locked: false,
+		visible: true,
+		muted: false,
+		solo: false
+	};
+}
+
+function makeMedia(id = 'media-1'): MediaMetadata {
+	return {
+		id,
+		storageType: 'handle',
+		fileName: 'clip.mp4',
+		fileSize: 12_345_678,
+		fileLastModified: 1_700_000_000_000,
+		contentHash: 'abc123',
+		mimeType: 'video/mp4',
+		duration: 30,
+		width: 1920,
+		height: 1080,
+		fps: 30,
+		codec: 'avc1.640028',
+		bitrate: 8_000_000,
+		audioCodec: 'mp4a.40.2',
+		hasAudio: true,
+		keyframeTimestamps: [0, 2, 4, 6, 8, 10],
+		tags: ['video']
+	};
+}
+
+function makeBaseItem(): TimelineItem {
+	return {
+		id: 'item-1',
+		trackId: 'track-v1',
+		from: 0,
+		durationInFrames: 150,
+		label: 'Main clip',
+		type: 'video',
+		mediaId: 'media-1',
+		sourceStart: 30,
+		sourceEnd: 180,
+		sourceDuration: 900,
+		sourceFps: 30,
+		sourceWidth: 1920,
+		sourceHeight: 1080,
+		speed: 1,
+		transform: {
+			x: 0,
+			y: 0,
+			width: 1920,
+			height: 1080,
+			scaleX: 1,
+			scaleY: 1,
+			anchorX: 0.5,
+			anchorY: 0.5,
+			rotation: 0,
+			flipHorizontal: false,
+			flipVertical: false,
+			opacity: 1,
+			cornerRadius: 0
+		}
+	};
+}
+
+function makeBaseProject(items: TimelineItem[] = [makeBaseItem()]): Project {
+	return {
+		id: 'proj-1',
+		name: 'Demo',
+		description: 'desc',
+		createdAt: 100,
+		updatedAt: 200,
+		duration: 10,
+		schemaVersion: 2,
+		schemaFamily: 'openpost',
+		metadata: { width: 1920, height: 1080, fps: 30, backgroundColor: '#000000' },
+		definitions: [],
+		fontAssets: [],
+		timeline: {
+			tracks: [makeTrack('track-v1', 0), makeTrack('track-v2', 1)],
+			items,
+			transitions: [],
+			compositions: [],
+			pointerTracks: []
+		}
+	};
+}
+
+const baseSettings: VideoSegmentSettings = {
+	format: 'mp4',
+	codec: 'avc',
+	bitrate: 8_000_000,
+	width: 1920,
+	height: 1080,
+	startFrame: 0,
+	burnSubtitles: true
+};
+
+const baseSegment: VideoSegment = {
+	index: 0,
+	firstFrame: 0,
+	frameCount: 150,
+	warmUpFrames: 0
+};
+
+const baseEnv: PieceFingerprintEnvironment = {
+	quality: 'standard',
+	colorHandling: 'memory-bt709-limited',
+	hardware: false,
+	encoderConfigKey: 'avc1.640028|01640028',
+	fonts: []
+};
+
+function clone<T>(value: T): T {
+	return JSON.parse(JSON.stringify(value)) as T;
+}
+
+async function keyOf(
+	overrides: {
+		project?: Project;
+		media?: MediaMetadata[];
+		settings?: VideoSegmentSettings;
+		segment?: VideoSegment;
+		environment?: PieceFingerprintEnvironment;
+	} = {}
+): Promise<string> {
+	return fingerprintVideoSegment({
+		project: overrides.project ?? makeBaseProject(),
+		media: overrides.media ?? [makeMedia()],
+		settings: overrides.settings ?? baseSettings,
+		segment: overrides.segment ?? baseSegment,
+		environment: overrides.environment ?? baseEnv
+	});
+}
+
+describe('allow-everything piece fingerprinting', () => {
+	it('exports explicit ignore lists for non-pixel fields only', () => {
+		expect(IGNORED_PROJECT_FIELDS.has('id')).toBe(true);
+		expect(IGNORED_PROJECT_FIELDS.has('name')).toBe(true);
+		expect(IGNORED_VIDEO_ITEM_FIELDS.has('id')).toBe(true);
+		expect(IGNORED_VIDEO_ITEM_FIELDS.has('label')).toBe(true);
+		expect(IGNORED_VIDEO_ITEM_FIELDS.has('originId')).toBe(true);
+		expect(IGNORED_VIDEO_TRACK_FIELDS.has('id')).toBe(true);
+		expect(IGNORED_VIDEO_TRACK_FIELDS.has('name')).toBe(true);
+	});
+
+	// Exhaustive list of fields that MUST change the video piece fingerprint.
+	const visualFieldMutations: Array<{
+		name: string;
+		mutate: (ctx: {
+			project: Project;
+			media: MediaMetadata[];
+			settings: VideoSegmentSettings;
+			segment: VideoSegment;
+			environment: PieceFingerprintEnvironment;
+		}) => void;
+	}> = [
+		// Project & canvas
+		{ name: 'project.metadata.width', mutate: ({ project }) => (project.metadata.width = 1280) },
+		{ name: 'project.metadata.height', mutate: ({ project }) => (project.metadata.height = 720) },
+		{ name: 'project.metadata.fps', mutate: ({ project }) => (project.metadata.fps = 60) },
+		{
+			name: 'project.metadata.backgroundColor',
+			mutate: ({ project }) => (project.metadata.backgroundColor = '#112233')
+		},
+		{
+			name: 'project.definitions (custom definition code/version)',
+			mutate: ({ project }) => {
+				project.definitions = [
+					{
+						id: 'def-1',
+						kind: 'effect',
+						name: 'Tint',
+						version: 1,
+						code: 'return color;',
+						params: []
+					} as unknown as NonNullable<Project['definitions']>[number]
+				];
+			}
+		},
+		{
+			name: 'project.fontAssets',
+			mutate: ({ project }) => {
+				project.fontAssets = [{ id: 'f1', family: 'Inter', weight: 700, style: 'normal' }];
+			}
+		},
+		{
+			name: 'project.unknownFutureField (allow-everything)',
+			mutate: ({ project }) => {
+				(project as unknown as Record<string, unknown>).colorPipeline = 'aces-cct';
+			}
+		},
+		{
+			name: 'timeline.unknownFutureField (allow-everything)',
+			mutate: ({ project }) => {
+				(project.timeline as unknown as Record<string, unknown>).motionBlurShutter = 180;
+			}
+		},
+		// Track fields
+		{
+			name: 'track.visible',
+			mutate: ({ project }) => {
+				project.timeline!.tracks[0]!.visible = false;
+			}
+		},
+		{
+			name: 'track.order',
+			mutate: ({ project }) => {
+				project.timeline!.tracks[0]!.order = 5;
+			}
+		},
+		{
+			name: 'track.unknownFutureField (allow-everything)',
+			mutate: ({ project }) => {
+				(project.timeline!.tracks[0] as unknown as Record<string, unknown>).blendLayerMode =
+					'screen';
+			}
+		},
+		// Core item timing & source fields
+		{ name: 'item.from', mutate: ({ project }) => (project.timeline!.items[0]!.from = 12) },
+		{
+			name: 'item.durationInFrames',
+			mutate: ({ project }) => (project.timeline!.items[0]!.durationInFrames = 140)
+		},
+		{
+			name: 'item.disabled',
+			mutate: ({ project }) => (project.timeline!.items[0]!.disabled = true)
+		},
+		{
+			name: 'item.sourceStart',
+			mutate: ({ project }) => (project.timeline!.items[0]!.sourceStart = 45)
+		},
+		{
+			name: 'item.sourceEnd',
+			mutate: ({ project }) => (project.timeline!.items[0]!.sourceEnd = 170)
+		},
+		{
+			name: 'item.sourceFps',
+			mutate: ({ project }) => (project.timeline!.items[0]!.sourceFps = 24)
+		},
+		{
+			name: 'item.videoStreamIndex',
+			mutate: ({ project }) => (project.timeline!.items[0]!.videoStreamIndex = 1)
+		},
+		{ name: 'item.speed', mutate: ({ project }) => (project.timeline!.items[0]!.speed = 1.5) },
+		{
+			name: 'item.speedRamp',
+			mutate: ({ project }) => {
+				project.timeline!.items[0]!.speedRamp = [
+					{ id: 'r1', sourceFrame: 0, speed: 1, easing: 'linear' },
+					{ id: 'r2', sourceFrame: 60, speed: 2, easing: 'linear' }
+				];
+			}
+		},
+		{
+			name: 'item.isReversed',
+			mutate: ({ project }) => (project.timeline!.items[0]!.isReversed = true)
+		},
+		// Transform & geometry
+		{
+			name: 'item.transform.x',
+			mutate: ({ project }) => (project.timeline!.items[0]!.transform!.x = 40)
+		},
+		{
+			name: 'item.transform.y',
+			mutate: ({ project }) => (project.timeline!.items[0]!.transform!.y = -20)
+		},
+		{
+			name: 'item.transform.width',
+			mutate: ({ project }) => (project.timeline!.items[0]!.transform!.width = 1600)
+		},
+		{
+			name: 'item.transform.height',
+			mutate: ({ project }) => (project.timeline!.items[0]!.transform!.height = 900)
+		},
+		{
+			name: 'item.transform.scaleX',
+			mutate: ({ project }) => (project.timeline!.items[0]!.transform!.scaleX = 1.2)
+		},
+		{
+			name: 'item.transform.scaleY',
+			mutate: ({ project }) => (project.timeline!.items[0]!.transform!.scaleY = 0.9)
+		},
+		{
+			name: 'item.transform.rotation',
+			mutate: ({ project }) => (project.timeline!.items[0]!.transform!.rotation = 15)
+		},
+		{
+			name: 'item.transform.flipHorizontal',
+			mutate: ({ project }) => (project.timeline!.items[0]!.transform!.flipHorizontal = true)
+		},
+		{
+			name: 'item.transform.opacity',
+			mutate: ({ project }) => (project.timeline!.items[0]!.transform!.opacity = 0.7)
+		},
+		{
+			name: 'item.transform.cornerRadius',
+			mutate: ({ project }) => (project.timeline!.items[0]!.transform!.cornerRadius = 24)
+		},
+		{
+			name: 'item.crop',
+			mutate: ({ project }) => {
+				project.timeline!.items[0]!.crop = { top: 0.1, right: 0, bottom: 0, left: 0 };
+			}
+		},
+		{
+			name: 'item.cornerPin',
+			mutate: ({ project }) => {
+				project.timeline!.items[0]!.cornerPin = {
+					topLeft: [10, 0],
+					topRight: [0, 0],
+					bottomRight: [0, 0],
+					bottomLeft: [0, 0]
+				};
+			}
+		},
+		{ name: 'item.fadeIn', mutate: ({ project }) => (project.timeline!.items[0]!.fadeIn = 0.5) },
+		{ name: 'item.fadeOut', mutate: ({ project }) => (project.timeline!.items[0]!.fadeOut = 0.5) },
+		{
+			name: 'item.blendMode',
+			mutate: ({ project }) => (project.timeline!.items[0]!.blendMode = 'multiply')
+		},
+		{
+			name: 'item.clipShadow',
+			mutate: ({ project }) => {
+				project.timeline!.items[0]!.clipShadow = {
+					color: '#000000',
+					blur: 12,
+					offsetX: 4,
+					offsetY: 4
+				};
+			}
+		},
+		// Keyframes, motion, effects
+		{
+			name: 'item.keyframes',
+			mutate: ({ project }) => {
+				project.timeline!.items[0]!.keyframes = {
+					opacity: { frames: [0, 60], values: [0, 1] }
+				};
+			}
+		},
+		{
+			name: 'item.vectorKeyframes',
+			mutate: ({ project }) => {
+				project.timeline!.items[0]!.vectorKeyframes = {
+					position: [{ id: 'vk1', frame: 0, value: { x: 10, y: 20 }, easing: 'linear' }]
+				};
+			}
+		},
+		{
+			name: 'item.motionLayers',
+			mutate: ({ project }) => {
+				project.timeline!.items[0]!.motionLayers = [
+					{
+						id: 'ml1',
+						name: 'Bounce',
+						enabled: true,
+						source: 'built-in-preset',
+						sourcePresetId: 'bounce',
+						tracks: [
+							{
+								property: 'y',
+								blend: 'add',
+								keyframes: [{ id: 'k1', frame: 0, value: 12, easing: 'linear' }]
+							}
+						]
+					}
+				];
+			}
+		},
+		{
+			name: 'item.effects',
+			mutate: ({ project }) => {
+				project.timeline!.items[0]!.effects = [
+					{
+						id: 'fx-1',
+						type: 'gpu',
+						effectId: 'gpu-exposure',
+						enabled: true,
+						params: { exposure: 0.4 }
+					}
+				];
+			}
+		},
+		// Overlays: text, timer, captions, shape, background, lottie, transition
+		{
+			name: 'text item content & typography',
+			mutate: ({ project }) => {
+				project.timeline!.items.push({
+					id: 'txt-1',
+					trackId: 'track-v2',
+					from: 10,
+					durationInFrames: 60,
+					label: 'Title',
+					type: 'text',
+					text: 'Hello world',
+					fontSize: 64,
+					fontFamily: 'Geist',
+					color: '#ffffff'
+				});
+			}
+		},
+		{
+			name: 'timer item settings',
+			mutate: ({ project }) => {
+				project.timeline!.items.push({
+					id: 'timer-1',
+					trackId: 'track-v2',
+					from: 0,
+					durationInFrames: 150,
+					label: 'Timer',
+					type: 'text',
+					timer: { style: 'disc', direction: 'down', format: 'seconds' }
+				});
+			}
+		},
+		{
+			name: 'subtitle cues & karaoke',
+			mutate: ({ project }) => {
+				project.timeline!.items.push({
+					id: 'sub-1',
+					trackId: 'track-v2',
+					from: 0,
+					durationInFrames: 150,
+					label: 'Captions',
+					type: 'subtitle',
+					captionHighlightMode: 'karaoke',
+					cues: [{ id: 'c1', startFrame: 0, endFrame: 60, text: 'First caption' }]
+				});
+			}
+		},
+		{
+			name: 'shape item & mask',
+			mutate: ({ project }) => {
+				project.timeline!.items.push({
+					id: 'shp-1',
+					trackId: 'track-v2',
+					from: 0,
+					durationInFrames: 150,
+					label: 'Box',
+					type: 'shape',
+					shapeType: 'rectangle',
+					fillColor: '#ff0000',
+					isMask: true
+				});
+			}
+		},
+		{
+			name: 'procedural background',
+			mutate: ({ project }) => {
+				project.timeline!.items.push({
+					id: 'bg-1',
+					trackId: 'track-v2',
+					from: 0,
+					durationInFrames: 150,
+					label: 'BG',
+					type: 'background',
+					background: {
+						kind: 'shader',
+						shader: 'mesh',
+						colors: ['#111', '#222', '#333', '#444'],
+						speed: 1,
+						phase: 0,
+						detail: 1,
+						rotation: 0,
+						scale: 1,
+						offsetX: 0,
+						offsetY: 0
+					}
+				});
+			}
+		},
+		{
+			name: 'transition between overlapping clips',
+			mutate: ({ project }) => {
+				const second = { ...makeBaseItem(), id: 'item-2', from: 120, durationInFrames: 120 };
+				project.timeline!.items.push(second);
+				const transition: TimelineTransition = {
+					id: 'tr-1',
+					type: 'crossfade',
+					presentation: 'fade',
+					durationInFrames: 18,
+					fromItemId: 'item-1',
+					toItemId: 'item-2'
+				};
+				project.timeline!.transitions = [transition];
+			}
+		},
+		{
+			name: 'item.unknownFutureField (allow-everything)',
+			mutate: ({ project }) => {
+				(project.timeline!.items[0] as unknown as Record<string, unknown>).hdrToneCurve = 'pq';
+			}
+		},
+		// Media identity
+		{ name: 'media.fileSize', mutate: ({ media }) => (media[0]!.fileSize = 99_999_999) },
+		{
+			name: 'media.fileLastModified',
+			mutate: ({ media }) => (media[0]!.fileLastModified = 1_700_000_005_000)
+		},
+		{ name: 'media.contentHash', mutate: ({ media }) => (media[0]!.contentHash = 'def456') },
+		{ name: 'media.rotation', mutate: ({ media }) => (media[0]!.rotation = 90) },
+		{
+			name: 'media.unknownFutureField (allow-everything)',
+			mutate: ({ media }) => {
+				(media[0] as unknown as Record<string, unknown>).colorPrimariesOverride = 'bt2020';
+			}
+		},
+		// Output, encoder, colour handling, fonts, version
+		{ name: 'settings.format', mutate: ({ settings }) => (settings.format = 'mov') },
+		{ name: 'settings.codec', mutate: ({ settings }) => (settings.codec = 'hevc') },
+		{ name: 'settings.bitrate', mutate: ({ settings }) => (settings.bitrate = 12_000_000) },
+		{ name: 'settings.width', mutate: ({ settings }) => (settings.width = 1280) },
+		{ name: 'settings.height', mutate: ({ settings }) => (settings.height = 720) },
+		{ name: 'settings.burnSubtitles', mutate: ({ settings }) => (settings.burnSubtitles = false) },
+		{ name: 'environment.quality', mutate: ({ environment }) => (environment.quality = 'high') },
+		{
+			name: 'environment.colorHandling',
+			mutate: ({ environment }) => (environment.colorHandling = 'canvas-gpu')
+		},
+		{ name: 'environment.hardware', mutate: ({ environment }) => (environment.hardware = true) },
+		{
+			name: 'environment.encoderConfigKey',
+			mutate: ({ environment }) => (environment.encoderConfigKey = 'avc1.640028|different')
+		},
+		{
+			name: 'environment.fonts',
+			mutate: ({ environment }) => {
+				environment.fonts = [
+					{ family: 'CustomFont', source: 'url(/f.woff2)', descriptors: { weight: '700' } }
+				];
+			}
+		},
+		{
+			name: 'environment.rendererVersion',
+			mutate: ({ environment }) => (environment.rendererVersion = 2)
+		},
+		{ name: 'segment.frameCount', mutate: ({ segment }) => (segment.frameCount = 120) },
+		{ name: 'segment.warmUpFrames', mutate: ({ segment }) => (segment.warmUpFrames = 15) }
+	];
+
+	it.each(visualFieldMutations)(
+		'changes the video piece key when $name changes',
+		async ({ mutate }) => {
+			const baseline = await keyOf();
+			const ctx = {
+				project: makeBaseProject(),
+				media: [makeMedia()],
+				settings: clone(baseSettings),
+				segment: clone(baseSegment),
+				environment: clone(baseEnv)
+			};
+			mutate(ctx);
+			const mutated = await keyOf(ctx);
+			expect(mutated).not.toBe(baseline);
+		}
+	);
+
+	it('ignores explicitly non-pixel metadata (ids, labels, originId, view state, expiring URLs)', async () => {
+		const baseline = await keyOf();
+		const project = makeBaseProject();
+		project.id = 'other-project';
+		project.name = 'Renamed';
+		project.description = 'Different description';
+		project.createdAt = 999;
+		project.updatedAt = 123456;
+		project.timeline!.currentFrame = 77;
+		project.timeline!.zoomLevel = 4;
+		project.timeline!.scrollPosition = 500;
+		project.timeline!.markers = [{ id: 'm1', frame: 30, label: 'Chapter', color: '#fff' }];
+		project.timeline!.tracks[0]!.id = 'renamed-track-id';
+		project.timeline!.tracks[0]!.name = 'Renamed V1';
+		project.timeline!.tracks[0]!.height = 120;
+		project.timeline!.tracks[0]!.locked = true;
+		project.timeline!.items[0]!.id = 'renamed-item-id';
+		project.timeline!.items[0]!.trackId = 'renamed-track-id';
+		project.timeline!.items[0]!.label = 'Different label';
+		project.timeline!.items[0]!.originId = 'different-origin';
+		project.timeline!.items[0]!.linkedGroupId = 'different-group';
+		project.timeline!.items[0]!.volume = 0.25; // audio-only field does not change video pixels
+		const media = [
+			{
+				...makeMedia(),
+				remoteUrl: 'https://signed.example/new-token',
+				remoteThumbnailUrl: 'https://signed.example/new-thumb'
+			}
+		];
+		expect(await keyOf({ project, media })).toBe(baseline);
+	});
+
+	it('is shift-invariant when inserting clips before a piece, but respects absolute-time items', async () => {
+		// 1. Plain video clip + text + transcript captions + timer shifted together by +300 frames -> SAME key!
+		const p1 = makeBaseProject([
+			makeBaseItem(),
+			{
+				id: 'cap-1',
+				trackId: 'track-v2',
+				from: 0,
+				durationInFrames: 150,
+				label: 'Cap',
+				type: 'subtitle',
+				captionSource: { type: 'transcript', clipId: 'item-1', mediaId: 'media-1' },
+				cues: [{ id: 'c1', startFrame: 10, endFrame: 80, text: 'Hello' }]
+			},
+			{
+				id: 't-1',
+				trackId: 'track-v2',
+				from: 0,
+				durationInFrames: 150,
+				label: 'Timer',
+				type: 'text',
+				timer: { style: 'numbers', direction: 'down', format: 'seconds' }
+			}
+		]);
+		const k1 = await keyOf({
+			project: p1,
+			segment: { index: 0, firstFrame: 0, frameCount: 150, warmUpFrames: 0 }
+		});
+
+		const p2 = clone(p1);
+		for (const item of p2.timeline!.items) item.from += 300;
+		// Insert an unrelated clip at [0, 300).
+		p2.timeline!.items.unshift({
+			...makeBaseItem(),
+			id: 'inserted-before',
+			from: 0,
+			durationInFrames: 300,
+			sourceStart: 0
+		});
+		const k2 = await keyOf({
+			project: p2,
+			segment: { index: 2, firstFrame: 300, frameCount: 150, warmUpFrames: 0 }
+		});
+		expect(k2).toBe(k1);
+
+		// 2. Imported (absolute sequence-time) subtitle whose cues did NOT shift -> DIFFERENT key!
+		const pAbs = makeBaseProject([
+			makeBaseItem(),
+			{
+				id: 'srt-1',
+				trackId: 'track-v2',
+				from: 0,
+				durationInFrames: 600,
+				label: 'SRT',
+				type: 'subtitle',
+				captionSource: {
+					type: 'subtitle-import',
+					clipId: 'item-1',
+					mediaId: 'media-1',
+					format: 'srt'
+				},
+				cues: [
+					{ id: 'c1', startFrame: 0, endFrame: 150, text: 'Line 1' },
+					{ id: 'c2', startFrame: 300, endFrame: 450, text: 'Line 2' }
+				]
+			}
+		]);
+		const kAbs0 = await keyOf({
+			project: pAbs,
+			segment: { index: 0, firstFrame: 0, frameCount: 150, warmUpFrames: 0 }
+		});
+		const pAbsShifted = clone(pAbs);
+		pAbsShifted.timeline!.items[0]!.from = 300;
+		const kAbs300 = await keyOf({
+			project: pAbsShifted,
+			segment: { index: 1, firstFrame: 300, frameCount: 150, warmUpFrames: 0 }
+		});
+		expect(kAbs300).not.toBe(kAbs0);
+
+		// 3. Running timer anchored at frame 0 while segment moves from 0 to 150 -> DIFFERENT key!
+		const pTimer = makeBaseProject([
+			{ ...makeBaseItem(), durationInFrames: 600 },
+			{
+				id: 'run-timer',
+				trackId: 'track-v2',
+				from: 0,
+				durationInFrames: 600,
+				label: 'Running timer',
+				type: 'text',
+				timer: { style: 'disc', direction: 'down', format: 'seconds' }
+			}
+		]);
+		const kTimer0 = await keyOf({
+			project: pTimer,
+			segment: { index: 0, firstFrame: 0, frameCount: 150, warmUpFrames: 0 }
+		});
+		const kTimer150 = await keyOf({
+			project: pTimer,
+			segment: { index: 1, firstFrame: 150, frameCount: 150, warmUpFrames: 0 }
+		});
+		expect(kTimer150).not.toBe(kTimer0);
+
+		// 4. Time-based GPU effect (gpu-film-grain) shifted from 0 to 300 -> DIFFERENT key!
+		const pGrain1 = makeBaseProject([
+			{
+				...makeBaseItem(),
+				effects: [
+					{
+						id: 'g1',
+						type: 'gpu',
+						effectId: 'gpu-film-grain',
+						enabled: true,
+						params: { amount: 0.4, speed: 1 }
+					}
+				]
+			}
+		]);
+		const pGrain2 = clone(pGrain1);
+		pGrain2.timeline!.items[0]!.from = 300;
+		const kGrain0 = await keyOf({
+			project: pGrain1,
+			segment: { index: 0, firstFrame: 0, frameCount: 150, warmUpFrames: 0 }
+		});
+		const kGrain300 = await keyOf({
+			project: pGrain2,
+			segment: { index: 1, firstFrame: 300, frameCount: 150, warmUpFrames: 0 }
+		});
+		expect(kGrain300).not.toBe(kGrain0);
+
+		// 5. Time-independent color grade (gpu-color-wheels) shifted from 0 to 300 -> SAME key!
+		const pGrade1 = makeBaseProject([
+			{
+				...makeBaseItem(),
+				effects: [
+					{
+						id: 'cw1',
+						type: 'gpu',
+						effectId: 'gpu-color-wheels',
+						enabled: true,
+						params: { contrast: 1.2 }
+					}
+				]
+			}
+		]);
+		const pGrade2 = clone(pGrade1);
+		pGrade2.timeline!.items[0]!.from = 300;
+		const kGrade0 = await keyOf({
+			project: pGrade1,
+			segment: { index: 0, firstFrame: 0, frameCount: 150, warmUpFrames: 0 }
+		});
+		const kGrade300 = await keyOf({
+			project: pGrade2,
+			segment: { index: 1, firstFrame: 300, frameCount: 150, warmUpFrames: 0 }
+		});
+		expect(kGrade300).toBe(kGrade0);
+	});
+
+	it('changes the audio fingerprint when music position, gain, codec, media, or unknown fields change', async () => {
+		const baseJob: AudioEncodeJob = {
+			durationSeconds: 10,
+			codec: 'aac',
+			bitrate: 192_000,
+			entries: [
+				{
+					itemId: 'a1',
+					trackId: 't-a1',
+					mediaId: 'music-1',
+					whenSeconds: 0,
+					sourceOffsetSeconds: 0,
+					durationSeconds: 10,
+					playbackRate: 1,
+					pitchShiftSemitones: 0,
+					reversed: false,
+					audioEqStages: [],
+					audioEffects: [],
+					noiseReduction: { enabled: false, amount: 0 },
+					gainPoints: [{ whenSeconds: 0, value: 0.5 }],
+					previewGainPoints: [{ whenSeconds: 0, value: 0.5 }],
+					mixerTrackGain: 1,
+					transitionGainSpans: []
+				}
+			]
+		};
+		const musicMedia: MediaMetadata = {
+			...makeMedia('music-1'),
+			mimeType: 'audio/mp4',
+			tags: ['audio']
+		};
+		const baseKey = await fingerprintAudioJob({ job: baseJob, media: [musicMedia] });
+
+		const mutations: Array<() => Promise<string>> = [
+			// Music position
+			() =>
+				fingerprintAudioJob({
+					job: { ...baseJob, entries: [{ ...baseJob.entries[0]!, whenSeconds: 1.5 }] },
+					media: [musicMedia]
+				}),
+			() =>
+				fingerprintAudioJob({
+					job: { ...baseJob, entries: [{ ...baseJob.entries[0]!, sourceOffsetSeconds: 2 }] },
+					media: [musicMedia]
+				}),
+			() =>
+				fingerprintAudioJob({
+					job: {
+						...baseJob,
+						entries: [{ ...baseJob.entries[0]!, gainPoints: [{ whenSeconds: 0, value: 0.8 }] }]
+					},
+					media: [musicMedia]
+				}),
+			() =>
+				fingerprintAudioJob({
+					job: { ...baseJob, codec: 'opus' },
+					media: [musicMedia]
+				}),
+			() =>
+				fingerprintAudioJob({
+					job: { ...baseJob, bitrate: 128_000 },
+					media: [musicMedia]
+				}),
+			() =>
+				fingerprintAudioJob({
+					job: baseJob,
+					media: [{ ...musicMedia, fileLastModified: musicMedia.fileLastModified! + 1000 }]
+				}),
+			() =>
+				fingerprintAudioJob({
+					job: baseJob,
+					media: [musicMedia],
+					rendererVersion: 99
+				}),
+			() =>
+				fingerprintAudioJob({
+					job: {
+						...baseJob,
+						entries: [
+							{
+								...baseJob.entries[0]!,
+								...({ spatialPan: -0.5 } as Record<string, unknown>)
+							}
+						]
+					},
+					media: [musicMedia]
+				})
+		];
+
+		for (const run of mutations) {
+			expect(await run()).not.toBe(baseKey);
+		}
+	});
+});

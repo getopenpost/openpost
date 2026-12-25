@@ -237,6 +237,9 @@
 				onSelection(ids) {
 					editor.selectedLayerIDs = ids;
 				},
+				onPointerActive(active) {
+					editor.canvasPointerActive = active;
+				},
 				onTransform(id, updates) {
 					editor.updateTransform(id, updates, '');
 				},
@@ -369,6 +372,7 @@
 	}
 
 	onDestroy(() => {
+		editor.canvasPointerActive = false;
 		if (magicPulseTimer) clearTimeout(magicPulseTimer);
 		if (pointerFrame !== undefined) cancelAnimationFrame(pointerFrame);
 		zoom.dispose();
@@ -466,7 +470,7 @@
 	$effect(() => {
 		const document = editor.document;
 		const page = editor.activePage;
-		const draggingColor = editor.colorPreviewActive;
+		const draggingPreview = editor.colorPreviewActive || editor.effectPreviewActive;
 		const animation = {
 			timeMs: editor.animationTimeMs,
 			frameOverrides: editor.animationFrameOverrides
@@ -478,8 +482,8 @@
 			return;
 		}
 		const args = { adapter, document, page, animation };
-		// A color slider can change more often than the screen draws.
-		if (draggingColor) {
+		// A live slider can change more often than the screen draws.
+		if (draggingPreview) {
 			pendingSyncArgs = args;
 			if (pendingSyncFrame === undefined) {
 				pendingSyncFrame = requestAnimationFrame(() => {
@@ -547,6 +551,7 @@
 				editor.commitImageAdjustmentGesture();
 				editor.commitPageColorGradeGesture();
 			}
+			if (editor.effectPreviewActive) editor.commitLayerEffectsGesture();
 		}
 		adapter?.setInteractionTool(nextTool);
 	});
@@ -1012,6 +1017,7 @@
 		const point = documentPoint(event, 'allow');
 		if (!point) return false;
 		const mode = selectionModeForEvent(event, 'select');
+		editor.canvasPointerActive = true;
 		if (mode === 'replace') editor.applyLayerSelection([], 'replace');
 		editor.clearPixelSelection();
 		setActiveSelectionGesture({
@@ -1733,7 +1739,16 @@
 <svelte:window
 	onkeydown={handleCanvasKeydown}
 	onkeyup={handleCanvasKeyup}
-	onblur={() => (spacePressed = false)}
+	onpointerup={() => {
+		if (editor.canvasPointerActive) editor.canvasPointerActive = false;
+	}}
+	onpointercancel={() => {
+		if (editor.canvasPointerActive) editor.canvasPointerActive = false;
+	}}
+	onblur={() => {
+		spacePressed = false;
+		if (editor.canvasPointerActive) editor.canvasPointerActive = false;
+	}}
 />
 
 <!-- Canvas coordinates, rulers and handles stay left-to-right in every locale. -->

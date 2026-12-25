@@ -138,7 +138,12 @@ import {
 	type DirectFrameKind
 } from './direct-video-encoder';
 import { emptySegmentTimingStats } from './export-timing-report';
-import { probeHardwareCapabilitiesForExport } from './hardware-export-probe';
+import {
+	getCachedHardwareCapabilities,
+	markHardwareEncoderFailed,
+	resolveSupportedEncoderConfig,
+	seedProvisionalHardwareFromDescribe
+} from './hardware-export-probe';
 
 export interface RenderExportProgress {
 	phase: 'preparing' | 'mixing' | 'rendering' | 'encoding' | 'finalizing' | 'uploading';
@@ -1383,20 +1388,70 @@ export async function describeEncoder(
 	if (typeof VideoEncoder !== 'undefined' && settings.hardwareEncode === true) {
 		// SAFETY: Chromium reports deviceMemory on navigator; elsewhere it is undefined.
 		const { deviceMemory } = globalThis.navigator as Navigator & { deviceMemory?: number };
-		const caps = await probeHardwareCapabilitiesForExport({
+		const probeInput = {
 			codec: settings.codec,
 			width: settings.width,
 			height: settings.height,
 			bitrate: settings.bitrate,
 			fps,
 			cores: globalThis.navigator?.hardwareConcurrency ?? 4,
-			memoryGb: deviceMemory,
-			knownSoftwareConfig: null,
-			knownHardwareHint: true
-		}).catch(() => null);
-		if (caps?.hwSupported && caps.hwDescription) return caps.hwDescription.slice();
-		if (caps && !caps.hwSupported && caps.swConfig) {
-			return describeDirectEncoder(caps.swConfig, fps);
+			memoryGb: deviceMemory
+		};
+		const cached = await getCachedHardwareCapabilities(probeInput)?.catch(() => null);
+		if (cached?.hwSupported && cached.hwDescription) return cached.hwDescription.slice();
+		if (cached && !cached.hwSupported) {
+			const swConfig =
+				cached.swConfig ??
+				(await resolveSupportedEncoderConfig({
+					codec: settings.codec,
+					width: settings.width,
+					height: settings.height,
+					bitrate: settings.bitrate,
+					fps,
+					hardwareAcceleration: 'prefer-software'
+				}));
+			if (swConfig) return describeDirectEncoder(swConfig, fps);
+		}
+		// Spliced exports already need one encoder open to obtain avcC; reuse that exact open
+		// to seed provisional hardware capabilities so startup does no extra probe work.
+		const hwConfig = await resolveSupportedEncoderConfig({
+			codec: settings.codec,
+			width: settings.width,
+			height: settings.height,
+			bitrate: settings.bitrate,
+			fps,
+			hardwareAcceleration: 'prefer-hardware'
+		});
+		if (hwConfig) {
+			const t0 = performance.now();
+			const hwDescription = await describeDirectEncoder(hwConfig, fps).catch(() => null);
+			if (hwDescription) {
+				seedProvisionalHardwareFromDescribe(
+					probeInput,
+					hwConfig,
+					hwDescription,
+					performance.now() - t0
+				);
+				return hwDescription;
+			}
+			const swConfig = await resolveSupportedEncoderConfig({
+				codec: settings.codec,
+				width: settings.width,
+				height: settings.height,
+				bitrate: settings.bitrate,
+				fps,
+				hardwareAcceleration: 'prefer-software'
+			});
+			markHardwareEncoderFailed(
+				settings.codec,
+				settings.width,
+				settings.height,
+				fps,
+				swConfig,
+				settings.bitrate,
+				'probe-failed'
+			);
+			if (swConfig) return describeDirectEncoder(swConfig, fps);
 		}
 	}
 	if (settings.encoderConfig && typeof VideoEncoder !== 'undefined') {

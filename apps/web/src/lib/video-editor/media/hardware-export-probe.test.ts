@@ -10,6 +10,7 @@ import {
 	probeHardwareCapabilitiesForExport,
 	probeHardwareCapabilitiesInBackground,
 	recordFirstSegmentHardwareMeasurement,
+	seedProvisionalHardwareFromDescribe,
 	type HardwareCapabilities,
 	type HardwareProbeWorkerRequest,
 	type ProbeWorkerPort
@@ -789,15 +790,59 @@ describe('hardware export probe and planner', () => {
 		expect(standin.counters.hwSessionsOpened).toBe(1);
 		expect(standin.counters.hwFlushes).toBe(1);
 
-		// If the first real segment runs slower than threshold, subsequent exports fall back to software.
-		recordFirstSegmentHardwareMeasurement(
+		// If the first real segment runs slower than threshold, verdict is 'fallback' and
+		// subsequent exports switch to software immediately.
+		const verdict = recordFirstSegmentHardwareMeasurement(
 			{ codec: 'avc', width: 1920, height: 1080, fps: 30, bitrate: 10_000_000 },
 			quick,
 			{ encodedFrames: 150, encodeMs: 12_000, flushMs: 500 }
 		);
+		expect(verdict).toBe('fallback');
 		const afterSlowSegment = await probeHardwareCapabilitiesForExport(input);
 		expect(afterSlowSegment.hwSupported).toBe(false);
 		expect(afterSlowSegment.fallbackReason).toBe('slower-than-software');
+	});
+
+	it('seeds provisional hardware capabilities from describeEncoder without opening extra sessions', async () => {
+		const standin = new HardwareCodecStandin(
+			SIMULATED_HARDWARE_MACHINES['intel-laptop'],
+			0.05,
+			makeValidAvcC()
+		);
+		restoreStandin = standin.install();
+
+		const input = {
+			codec: 'avc' as const,
+			width: 1920,
+			height: 1080,
+			bitrate: 10_000_000,
+			fps: 30,
+			cores: 12,
+			memoryGb: 8
+		};
+		const hwConfig: VideoEncoderConfig = {
+			codec: 'avc1.640028',
+			width: 1920,
+			height: 1080,
+			bitrate: 10_000_000,
+			hardwareAcceleration: 'prefer-hardware'
+		};
+		seedProvisionalHardwareFromDescribe(input, hwConfig, makeValidAvcC(), 90);
+		const fromExport = await probeHardwareCapabilitiesForExport(input);
+		expect(fromExport.hwSupported).toBe(true);
+		expect(fromExport.provisional).toBe(true);
+		expect(fromExport.hwDescription).not.toBeNull();
+		expect(standin.counters.hwSessionsOpened).toBe(0);
+
+		const fastVerdict = recordFirstSegmentHardwareMeasurement(
+			{ codec: 'avc', width: 1920, height: 1080, fps: 30, bitrate: 10_000_000 },
+			fromExport,
+			{ encodedFrames: 150, encodeMs: 700, flushMs: 70 }
+		);
+		expect(fastVerdict).toBe('ok');
+		const refined = await probeHardwareCapabilitiesForExport(input);
+		expect(refined.hwSupported).toBe(true);
+		expect(refined.hwSingleFps).toBeGreaterThan(150);
 	});
 
 	it('never preserves a prefer-hardware config as swConfig when quick check falls back', async () => {

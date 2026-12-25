@@ -127,7 +127,7 @@ it('Check video lists findings, jumps on click, and fixes via the command regist
 
 	await expect.element(screen.getByText('No issues in the checks that ran.')).toBeVisible();
 	await expect
-		.element(screen.getByText('Skipped speech checks (2 clips have no transcript).'))
+		.element(screen.getByText('Speech checks skipped: 2 clips have no transcript.'))
 		.toBeVisible();
 	expect(timelineStore.itemById.get('c2')!.from).toBe(90);
 });

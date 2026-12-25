@@ -100,9 +100,12 @@ const syncMediaCommand = defineEditorCommand({
 	label: m.video_editor_sync_by_sound,
 	scope: 'global',
 	description:
-		'Find where recordings of the same moment line up, by listening to them. Pass the media_ids of two or more video or audio files, any mix of cameras, phones and recorders. Changes nothing on the timeline. Each source returns offset_seconds, the time on the reference file at which that file starts, drift_ppm when its clock runs fast or slow, confidence from 0 to 1, and status: matched, unsure (repeating or weak sound, with candidate_offsets_seconds to check by ear), or unmatched. Files that match only each other are listed in other_groups on their own clock. Use clips.syncBySound to move clips already on the timeline.',
+		'Compute audio sync offsets for 2 to 100 mediaIds without changing the timeline. Returns reference_media_id, per-source offset_seconds, drift_ppm, confidence (0 to 1), status (matched, unsure, unmatched) and other_groups. Use clips.syncBySound for timeline clips.',
+	keywords: ['synchronize', 'align', 'offset', 'drift', 'audio', 'multicam', 'double system'],
 	exclusive: true,
-	args: z.strictObject({ mediaIds: z.array(z.string().min(1)).min(2).max(100) }),
+	args: z.strictObject({
+		mediaIds: z.array(z.string().min(1)).min(2).max(100).describe('Project media ids to compare')
+	}),
 	run: async (_ctx, args) => {
 		const missing = args.mediaIds.filter((id) => !mediaPool.get(id));
 		if (missing.length > 0)
@@ -129,9 +132,12 @@ export const syncClipsCommand = defineEditorCommand({
 	label: m.video_editor_sync_by_sound,
 	scope: 'timeline',
 	description:
-		'Line up timeline clips of the same moment by their sound. Pass itemIds of two or more video or audio clips, or leave it out to use the selection. One clip stays still, a locked one when there is one, and the others move with their linked audio, to free tracks when they would collide. Separate takes are lined up among themselves. Recorders whose clock drifts more than half a frame over the clip get a tiny speed correction. Picture lands on the nearest frame, sound alone is placed exactly, and exact_start_seconds keeps the unrounded value. Each clip returns outcome, moved_frames, confidence and a problem in plain words when it was left alone. Locked tracks are never changed. One undo step.',
+		'Align 2+ timeline clips (itemIds) of the same moment by sound in one undo step, moving clips and linked audio to free tracks when needed and applying small drift speed corrections. Locked tracks stay fixed; returns per-clip outcome and moved_frames.',
+	keywords: ['synchronize', 'align', 'line up', 'audio', 'cameras', 'recorder', 'microphone'],
 	exclusive: true,
-	args: z.strictObject({ itemIds: itemIds.optional() }),
+	args: z.strictObject({
+		itemIds: itemIds.optional().describe('Timeline clip ids to align (pass at least 2)')
+	}),
 	enabled: (_ctx, args) =>
 		syncUnits(args.itemIds ?? editorSelection.ids).length > 1 || m.video_editor_sync_select(),
 	run: async (_ctx, args) => {
@@ -151,11 +157,17 @@ const addSyncedMediaCommand = defineEditorCommand({
 	label: m.video_editor_sync_by_sound,
 	scope: 'global',
 	description:
-		'Compare the sound of two or more media_ids and add the ones that match to the timeline already lined up, each on its own free track, starting at frame (default the playhead). Files without a sure match are not added and are listed in sources. One undo step. Use media.syncBySound first to only look.',
+		'Sync 2 to 100 mediaIds by sound and add matched files onto free timeline tracks starting at frame (sequence frames, default playhead) in one undo step. Unsure or unmatched files are omitted and listed in sources; use media.syncBySound to inspect first.',
+	keywords: ['synchronize', 'align', 'insert', 'place', 'audio', 'multicam'],
 	exclusive: true,
 	args: z.strictObject({
-		mediaIds: z.array(z.string().min(1)).min(2).max(100),
-		frame: z.number().int().min(0).optional()
+		mediaIds: z.array(z.string().min(1)).min(2).max(100).describe('Project media ids to sync'),
+		frame: z
+			.number()
+			.int()
+			.min(0)
+			.optional()
+			.describe('Sequence frame where the earliest clip starts; default playhead')
 	}),
 	run: async (_ctx, args) => {
 		const frame = args.frame ?? timelineStore.currentFrame;
@@ -191,10 +203,15 @@ const nudgeSoundCommand = defineEditorCommand({
 	label: m.video_editor_audio_nudge,
 	scope: 'timeline',
 	description:
-		'Move the sound of audio clips by milliseconds, finer than one frame. Positive is later, negative is earlier. Pass itemIds of audio clips, or leave it out to use the selection. Linked video stays where it is. Clips on locked tracks, reversed clips and clips at a changed speed are left alone.',
+		'Shift audio clips by milliseconds (-10000 to 10000; positive later, negative earlier) for sub-frame lip sync without moving linked video or other clips. Locked, reversed and speed-changed clips are skipped; returns moved itemIds.',
+	keywords: ['lip sync', 'delay', 'offset', 'shift', 'subframe', 'earlier', 'later'],
 	args: z.strictObject({
-		itemIds: itemIds.optional(),
-		milliseconds: z.number().min(-10_000).max(10_000)
+		itemIds: itemIds.optional().describe('Audio clip ids to nudge'),
+		milliseconds: z
+			.number()
+			.min(-10_000)
+			.max(10_000)
+			.describe('Shift in milliseconds; positive is later, negative is earlier')
 	}),
 	run: (_ctx, args) => {
 		const moved = nudgeSound(args.itemIds ?? editorSelection.ids, args.milliseconds);

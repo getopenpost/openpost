@@ -22,6 +22,7 @@ import { createOutputFormat } from '../export/container-formats';
 import { analyzeTimelineStatics, type DamageMode } from '../export/static-plan';
 import type { Project } from '../project/types';
 import { mediaPool } from './pool.svelte';
+import { DirectPacketEncoder } from './direct-video-encoder';
 import { VIDEO_COLOR_SPACE } from './planar-picture';
 import {
 	KEY_FRAME_SECONDS,
@@ -397,77 +398,122 @@ export class DamageSegmentEncoder {
 		onFrame: () => void
 	): Promise<EncodedVideoSegment | null> {
 		this.release();
+		this.renderer.resetIncremental();
 		const { fps, settings } = this;
 		const { firstFrame, frameCount } = segment;
 		const { width, height, startFrame } = settings;
 		const start = KEY_FRAME_SECONDS;
-		const webPackets: EncodedVideoSegment['packets'] = [];
+		let webPackets: EncodedVideoSegment['packets'] = [];
 		let decoderConfig: VideoDecoderConfig | undefined;
 
-		const output = new Output({
-			format: createOutputFormat(settings.format),
-			target: new NullTarget()
-		});
-		const source = new VideoSampleSource({
-			codec: settings.codec,
-			bitrate: settings.bitrate,
-			keyFrameInterval: KEY_FRAME_SECONDS,
-			latencyMode: 'quality',
-			onEncodedPacket: (packet, meta) => {
-				decoderConfig ??= meta?.decoderConfig;
-				const frame = Math.round((packet.timestamp - start) * fps);
-				if (frame < 0) return;
-				webPackets.push({
-					data: packet.data.slice(),
-					type: packet.type,
-					timestamp: (firstFrame + resumeOffset + frame) / fps,
-					duration: packet.duration
-				});
+		if (settings.encoderConfig && typeof VideoEncoder !== 'undefined') {
+			const encoder = new DirectPacketEncoder(settings.encoderConfig, {
+				fps,
+				keyFrameSeconds: KEY_FRAME_SECONDS,
+				startSeconds: start,
+				firstFrame: firstFrame + resumeOffset
+			});
+			try {
+				this.renderer.expectUntil(startFrame + firstFrame + frameCount - 1);
+				for (let i = 0; i < prefetchedPlanes.length; i++) {
+					const frame = new VideoFrame(prefetchedPlanes[i]!, {
+						format: 'I420',
+						codedWidth: width,
+						codedHeight: height,
+						timestamp: 0,
+						colorSpace: VIDEO_COLOR_SPACE
+					});
+					try {
+						await encoder.add(frame, start + i / fps);
+					} finally {
+						frame.close();
+					}
+					onFrame();
+				}
+				for (let offset = resumeOffset + prefetchedPlanes.length; offset < frameCount; offset++) {
+					const picture = fromMemory
+						? await this.renderer.renderPicture(startFrame + firstFrame + offset)
+						: await this.renderer.render(startFrame + firstFrame + offset);
+					try {
+						await encoder.add(picture, start + (offset - resumeOffset) / fps);
+					} finally {
+						if (picture instanceof VideoFrame) picture.close();
+					}
+					onFrame();
+				}
+				const finished = await encoder.finish();
+				decoderConfig = finished.decoderConfig;
+				webPackets = finished.packets;
+			} catch (error) {
+				encoder.close();
+				throw error;
 			}
-		});
-		output.addVideoTrack(source, { frameRate: fps });
-		await output.start();
+		} else {
+			const output = new Output({
+				format: createOutputFormat(settings.format),
+				target: new NullTarget()
+			});
+			const source = new VideoSampleSource({
+				codec: settings.codec,
+				bitrate: settings.bitrate,
+				keyFrameInterval: KEY_FRAME_SECONDS,
+				latencyMode: 'quality',
+				onEncodedPacket: (packet, meta) => {
+					decoderConfig ??= meta?.decoderConfig;
+					const frame = Math.round((packet.timestamp - start) * fps);
+					if (frame < 0) return;
+					webPackets.push({
+						data: packet.data.slice(),
+						type: packet.type,
+						timestamp: (firstFrame + resumeOffset + frame) / fps,
+						duration: packet.duration
+					});
+				}
+			});
+			output.addVideoTrack(source, { frameRate: fps });
+			await output.start();
 
-		try {
-			this.renderer.expectUntil(startFrame + firstFrame + frameCount - 1);
-			for (let i = 0; i < prefetchedPlanes.length; i++) {
-				const frame = new VideoFrame(prefetchedPlanes[i]!, {
-					format: 'I420',
-					codedWidth: width,
-					codedHeight: height,
-					timestamp: 0,
-					colorSpace: VIDEO_COLOR_SPACE
-				});
-				const sample = new VideoSample(frame, {
-					timestamp: start + i / fps,
-					duration: 1 / fps
-				});
-				try {
-					await source.add(sample);
-				} finally {
-					sample.close();
+			try {
+				this.renderer.expectUntil(startFrame + firstFrame + frameCount - 1);
+				for (let i = 0; i < prefetchedPlanes.length; i++) {
+					const frame = new VideoFrame(prefetchedPlanes[i]!, {
+						format: 'I420',
+						codedWidth: width,
+						codedHeight: height,
+						timestamp: 0,
+						colorSpace: VIDEO_COLOR_SPACE
+					});
+					const sample = new VideoSample(frame, {
+						timestamp: start + i / fps,
+						duration: 1 / fps
+					});
+					try {
+						await source.add(sample);
+					} finally {
+						sample.close();
+					}
+					onFrame();
 				}
-				onFrame();
-			}
-			for (let offset = resumeOffset + prefetchedPlanes.length; offset < frameCount; offset++) {
-				const picture = fromMemory
-					? await this.renderer.renderPicture(startFrame + firstFrame + offset)
-					: await this.renderer.render(startFrame + firstFrame + offset);
-				const sample = new VideoSample(picture, {
-					timestamp: start + (offset - resumeOffset) / fps,
-					duration: 1 / fps
-				});
-				try {
-					await source.add(sample);
-				} finally {
-					sample.close();
+				for (let offset = resumeOffset + prefetchedPlanes.length; offset < frameCount; offset++) {
+					const picture = fromMemory
+						? await this.renderer.renderPicture(startFrame + firstFrame + offset)
+						: await this.renderer.render(startFrame + firstFrame + offset);
+					const sample = new VideoSample(picture, {
+						timestamp: start + (offset - resumeOffset) / fps,
+						duration: 1 / fps
+					});
+					try {
+						await source.add(sample);
+					} finally {
+						sample.close();
+					}
+					onFrame();
 				}
-				onFrame();
+				await output.finalize();
+			} catch (error) {
+				await output.cancel().catch(() => undefined);
+				throw error;
 			}
-			await output.finalize();
-		} catch (error) {
-			await output.cancel().catch(() => undefined);
-			throw error;
 		}
 
 		if (!decoderConfig) return null;
@@ -509,74 +555,117 @@ export class DamageSegmentEncoder {
 		const { fps, settings } = this;
 		const { firstFrame, frameCount } = segment;
 		const start = KEY_FRAME_SECONDS;
-		const webPackets: Array<{
+		let webPackets: Array<{
 			data: Uint8Array<ArrayBuffer>;
 			type: 'key' | 'delta';
 			timestamp: number;
 		}> = [];
 		let decoderConfig: VideoDecoderConfig | undefined;
 
-		const output = new Output({
-			format: createOutputFormat(settings.format),
-			target: new NullTarget()
-		});
-		const source = new VideoSampleSource({
-			codec: settings.codec,
-			bitrate: settings.bitrate,
-			keyFrameInterval: KEY_FRAME_SECONDS,
-			latencyMode: 'quality',
-			onEncodedPacket: (packet, meta) => {
-				decoderConfig ??= meta?.decoderConfig;
-				const frame = Math.round((packet.timestamp - start) * fps);
-				if (frame < 0) return;
-				webPackets.push({
-					data: packet.data.slice(),
-					type: packet.type,
-					timestamp: packet.timestamp
-				});
-			}
-		});
-		output.addVideoTrack(source, { frameRate: fps });
-		await output.start();
-
 		const isSkip = new Uint8Array(frameCount);
 		const uniqueOffsets: number[] = [];
 		let prevKey: FrameStepKey | null = null;
-		try {
-			this.renderer.expectUntil(settings.startFrame + firstFrame + frameCount - 1);
-			for (let offset = -(segment.warmUpFrames ?? 0); offset < frameCount; offset++) {
-				// Output frame 0 must never be skipped so the segment always starts on a fresh IDR.
-				const step = await this.renderer.renderIfChanged(
-					settings.startFrame + firstFrame + offset,
-					offset === 0 ? null : prevKey,
-					fromMemory
-				);
-				if (step.repeated) {
+		if (settings.encoderConfig && typeof VideoEncoder !== 'undefined') {
+			const encoder = new DirectPacketEncoder(settings.encoderConfig, {
+				fps,
+				keyFrameSeconds: KEY_FRAME_SECONDS,
+				startSeconds: start,
+				firstFrame
+			});
+			try {
+				this.renderer.expectUntil(settings.startFrame + firstFrame + frameCount - 1);
+				for (let offset = -(segment.warmUpFrames ?? 0); offset < frameCount; offset++) {
+					// Output frame 0 must never be skipped so the segment always starts on a fresh IDR.
+					const step = await this.renderer.renderIfChanged(
+						settings.startFrame + firstFrame + offset,
+						offset === 0 ? null : prevKey,
+						fromMemory
+					);
+					if (step.repeated) {
+						if (offset >= 0) {
+							isSkip[offset] = 1;
+							onFrame();
+						}
+						continue;
+					}
+					prevKey = step.key;
+					try {
+						await encoder.add(step.picture, start + offset / fps);
+					} finally {
+						if (step.picture instanceof VideoFrame) step.picture.close();
+					}
 					if (offset >= 0) {
-						isSkip[offset] = 1;
+						uniqueOffsets.push(offset);
 						onFrame();
 					}
-					continue;
 				}
-				prevKey = step.key;
-				const sample = new VideoSample(step.picture, {
-					timestamp: start + offset / fps,
-					duration: 1 / fps
-				});
-				try {
-					await source.add(sample);
-				} finally {
-					sample.close();
-				}
-				if (offset >= 0) {
-					uniqueOffsets.push(offset);
-					onFrame();
-				}
+				const finished = await encoder.finish();
+				decoderConfig = finished.decoderConfig;
+				webPackets = finished.packets;
+			} catch (error) {
+				encoder.close();
+				throw error;
 			}
-			await output.finalize();
-		} catch (error) {
-			await output.cancel().catch(() => undefined);
-			throw error;
+		} else {
+			const output = new Output({
+				format: createOutputFormat(settings.format),
+				target: new NullTarget()
+			});
+			const source = new VideoSampleSource({
+				codec: settings.codec,
+				bitrate: settings.bitrate,
+				keyFrameInterval: KEY_FRAME_SECONDS,
+				latencyMode: 'quality',
+				onEncodedPacket: (packet, meta) => {
+					decoderConfig ??= meta?.decoderConfig;
+					const frame = Math.round((packet.timestamp - start) * fps);
+					if (frame < 0) return;
+					webPackets.push({
+						data: packet.data.slice(),
+						type: packet.type,
+						timestamp: packet.timestamp
+					});
+				}
+			});
+			output.addVideoTrack(source, { frameRate: fps });
+			await output.start();
+
+			try {
+				this.renderer.expectUntil(settings.startFrame + firstFrame + frameCount - 1);
+				for (let offset = -(segment.warmUpFrames ?? 0); offset < frameCount; offset++) {
+					// Output frame 0 must never be skipped so the segment always starts on a fresh IDR.
+					const step = await this.renderer.renderIfChanged(
+						settings.startFrame + firstFrame + offset,
+						offset === 0 ? null : prevKey,
+						fromMemory
+					);
+					if (step.repeated) {
+						if (offset >= 0) {
+							isSkip[offset] = 1;
+							onFrame();
+						}
+						continue;
+					}
+					prevKey = step.key;
+					const sample = new VideoSample(step.picture, {
+						timestamp: start + offset / fps,
+						duration: 1 / fps
+					});
+					try {
+						await source.add(sample);
+					} finally {
+						sample.close();
+					}
+					if (offset >= 0) {
+						uniqueOffsets.push(offset);
+						onFrame();
+					}
+				}
+				await output.finalize();
+			} catch (error) {
+				await output.cancel().catch(() => undefined);
+				throw error;
+			}
 		}
 
 		if (!decoderConfig) return null;

@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/editoragent"
@@ -117,6 +116,9 @@ func TestMCPToolsQueryFilteringAndModes(t *testing.T) {
 	require.Contains(t, subset, "list_tracked_links")
 	require.Contains(t, subset, "image_inspect")
 	require.Contains(t, subset, "image_edit")
+	require.Contains(t, subset, "project_create")
+	require.Contains(t, subset, "export_start")
+	require.NotContains(t, subset, "media_storyboard")
 	require.NotContains(t, subset, "create_scratchpad_item")
 
 	// /mcp/code stays compact.
@@ -362,33 +364,152 @@ func TestMCPSearchOperationsGroupsSynonymsAndVideoCommands(t *testing.T) {
 	}
 }
 
-func TestMCPSearchFindsLiveOpenVideoEditorCommands(t *testing.T) {
+func TestMCPSearchUsesEmbeddedVideoCommandsWithoutRelay(t *testing.T) {
 	t.Parallel()
 	db := workflowHandlerDB(t)
 	relay := editoragent.NewRelay(db)
 	session := openEditor(t, relay, "user", "film", "video")
-	done := make(chan error, 1)
-	go func() {
-		req, err := relay.LeaseNext(t.Context(), session.ID, "user", session.Epoch, 10*time.Second)
-		if err != nil || req == nil {
-			done <- fmt.Errorf("lease: %v %v", req, err)
-			return
-		}
-		done <- relay.Respond(t.Context(), session.ID, "user", session.Epoch, req.ID,
-			json.RawMessage(`{"commands":[{"id":"custom.sparkle","label":"Sparkle effect","description":"Add a custom sparkle pass","exclusive":false,"args_schema":{"type":"object","properties":{"intensity":{"type":"number"}},"required":["intensity"]}}]}`),
-			json.RawMessage(`{}`), nil)
-	}()
 
-	res, rpcErr := (&MCPHandler{db: db}).searchMCPOperations(t.Context(), "user", map[string]any{"query": "custom.sparkle"})
+	// Even with an open editor session and no browser polling the relay,
+	// search_operations answers immediately from the embedded catalog with exact
+	// JSON Schemas and enqueues no relay request.
+	res, rpcErr := (&MCPHandler{db: db}).searchMCPOperations(t.Context(), "user", map[string]any{"query": "color.lut"})
 	require.Nil(t, rpcErr)
-	require.NoError(t, <-done)
 	ops := res.(map[string]any)["structuredContent"].(map[string]any)["operations"].([]map[string]any)
 	require.NotEmpty(t, ops)
-	require.Equal(t, "custom.sparkle", ops[0]["name"])
+	require.Equal(t, "color.lut", ops[0]["name"])
 	require.Equal(t, "video_edit", ops[0]["via_tool"])
 	require.Equal(t, true, ops[0]["requires_open_editor"])
 	argsSchema := ops[0]["argsSchema"].(map[string]any)
-	require.Contains(t, argsSchema["properties"].(map[string]any), "intensity")
+	props := argsSchema["properties"].(map[string]any)
+	require.Contains(t, props, "cube")
+	require.Contains(t, props, "intensity")
+
+	// Verify no relay request was queued for this session.
+	queued, err := db.NewSelect().Model((*editoragent.Request)(nil)).Where("session_id = ?", session.ID).Count(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, queued, "search_operations must not enqueue editor relay requests")
+}
+
+func TestMCPSearchFindsEveryEmbeddedEditorCommandAndRanksOpenEditorFirst(t *testing.T) {
+	t.Parallel()
+	videoCommands, imageCommands := mcpEmbeddedEditorCatalogs()
+	require.Greater(t, len(videoCommands), 100)
+	require.GreaterOrEqual(t, len(imageCommands), 50)
+
+	videoIDs := map[string]bool{}
+	for _, cmd := range videoCommands {
+		videoIDs[cmd.ID] = true
+		require.NotEmpty(t, cmd.ID)
+		require.NotEmpty(t, cmd.Description, "embedded video command %q must have a description", cmd.ID)
+		require.Less(t, len(cmd.Description), 300, "embedded video command %q description exceeds 299 chars", cmd.ID)
+
+		res, rpcErr := searchMCPOperations(map[string]any{"query": cmd.ID, "group": "video", "limit": 5})
+		require.Nil(t, rpcErr, cmd.ID)
+		structured := res.(map[string]any)["structuredContent"].(map[string]any)
+		raw, err := json.Marshal(structured)
+		require.NoError(t, err)
+		require.LessOrEqual(t, len(raw), 10000, "search result for %q exceeded budget (%d bytes)", cmd.ID, len(raw))
+
+		ops := structured["operations"].([]map[string]any)
+		require.NotEmpty(t, ops, "exact video search for %q returned no results", cmd.ID)
+		require.Equal(t, cmd.ID, ops[0]["name"], "exact video search for %q did not rank first (got %v)", cmd.ID, ops[0]["name"])
+		require.Equal(t, "video_command", ops[0]["kind"], cmd.ID)
+		require.Equal(t, "video_edit", ops[0]["via_tool"], cmd.ID)
+		require.Equal(t, "video", ops[0]["editor"], cmd.ID)
+		require.Contains(t, ops[0]["description"].(string), "Requires an open Video Editor tab.", cmd.ID)
+		require.Contains(t, ops[0], "argsSchema", cmd.ID)
+	}
+
+	// Hidden duplicate video commands must not appear in the embedded AI catalog.
+	for _, hidden := range []string{
+		"clip.toggleDisabled", "clip.cleanVoice", "clip.removeNoise",
+		"transition.addCrossfade", "clip.trimToPlayhead",
+	} {
+		require.False(t, videoIDs[hidden], "hidden command %q must not be in embedded video catalog", hidden)
+	}
+
+	// All 11 former legacy actions are now registered video commands using {kind, args}.
+	for _, promoted := range []string{
+		"media.insert", "text.add", "text.set", "text.style", "shape.add", "background.add",
+		"captions.import_srt", "caption.set", "effect.add", "effect.set", "effect.remove",
+	} {
+		require.True(t, videoIDs[promoted], "promoted command %q missing from embedded video catalog", promoted)
+	}
+
+	for _, cmd := range imageCommands {
+		require.NotEmpty(t, cmd.ID)
+		require.NotEmpty(t, cmd.Description, "embedded image command %q must have a description", cmd.ID)
+		require.Less(t, len(cmd.Description), 300, "embedded image command %q description exceeds 299 chars", cmd.ID)
+
+		res, rpcErr := searchMCPOperations(map[string]any{"query": cmd.ID, "group": "image", "limit": 5})
+		require.Nil(t, rpcErr, cmd.ID)
+		structured := res.(map[string]any)["structuredContent"].(map[string]any)
+		raw, err := json.Marshal(structured)
+		require.NoError(t, err)
+		require.LessOrEqual(t, len(raw), 10000, "search result for %q exceeded budget (%d bytes)", cmd.ID, len(raw))
+
+		ops := structured["operations"].([]map[string]any)
+		require.NotEmpty(t, ops, "exact image search for %q returned no results", cmd.ID)
+		require.Equal(t, cmd.ID, ops[0]["name"], "exact image search for %q did not rank first (got %v)", cmd.ID, ops[0]["name"])
+		require.Equal(t, "image_command", ops[0]["kind"], cmd.ID)
+		require.Equal(t, "image_edit", ops[0]["via_tool"], cmd.ID)
+		require.Equal(t, "image", ops[0]["editor"], cmd.ID)
+		require.Contains(t, ops[0]["description"].(string), "Requires an open Image Editor tab.", cmd.ID)
+		require.Contains(t, ops[0], "argsSchema", cmd.ID)
+	}
+
+	// Natural Image Editor search phrases find the right image commands with no editor open.
+	imagePhrases := []struct {
+		query  string
+		wanted string
+		topN   int
+	}{
+		{"remove background from photo", "background.remove", 2},
+		{"cut out subject from picture", "background.remove", 2},
+		{"make it bigger resize layer", "layer.transform", 2},
+		{"bold text style", "text.style", 2},
+	}
+	for _, tc := range imagePhrases {
+		res, rpcErr := searchMCPOperations(map[string]any{"query": tc.query, "limit": 5})
+		require.Nil(t, rpcErr, tc.query)
+		ops := res.(map[string]any)["structuredContent"].(map[string]any)["operations"].([]map[string]any)
+		require.NotEmpty(t, ops, tc.query)
+		found := false
+		for _, op := range ops[:min(tc.topN, len(ops))] {
+			if op["name"] == tc.wanted && op["via_tool"] == "image_edit" {
+				found = true
+				break
+			}
+		}
+		require.True(t, found, "query %q did not return image command %q in top %d (got %v)", tc.query, tc.wanted, tc.topN, ops)
+	}
+
+	// With only an Image Editor tab open, Image Editor commands rank ahead of Video Editor commands.
+	imageDB := workflowHandlerDB(t)
+	imageRelay := editoragent.NewRelay(imageDB)
+	openEditor(t, imageRelay, "user", "poster", "image")
+	imgHandler := &MCPHandler{db: imageDB}
+
+	imgTextRes, rpcErr := imgHandler.searchMCPOperations(t.Context(), "user", map[string]any{"query": "text.add", "limit": 5})
+	require.Nil(t, rpcErr)
+	imgTextOps := imgTextRes.(map[string]any)["structuredContent"].(map[string]any)["operations"].([]map[string]any)
+	require.GreaterOrEqual(t, len(imgTextOps), 2)
+	require.Equal(t, "image_edit", imgTextOps[0]["via_tool"], "open Image Editor should rank image text.add first")
+	require.Equal(t, "video_edit", imgTextOps[1]["via_tool"])
+
+	// With only a Video Editor tab open, Video Editor commands rank ahead of Image Editor commands.
+	videoDB := workflowHandlerDB(t)
+	videoRelay := editoragent.NewRelay(videoDB)
+	openEditor(t, videoRelay, "user", "film", "video")
+	vidHandler := &MCPHandler{db: videoDB}
+
+	vidTextRes, rpcErr := vidHandler.searchMCPOperations(t.Context(), "user", map[string]any{"query": "text.add", "limit": 5})
+	require.Nil(t, rpcErr)
+	vidTextOps := vidTextRes.(map[string]any)["structuredContent"].(map[string]any)["operations"].([]map[string]any)
+	require.GreaterOrEqual(t, len(vidTextOps), 2)
+	require.Equal(t, "video_edit", vidTextOps[0]["via_tool"], "open Video Editor should rank video text.add first")
+	require.Equal(t, "image_edit", vidTextOps[1]["via_tool"])
 }
 
 func TestMCPJoinedToolsAndUnlistedAliasesKeepBehaviorAndSafety(t *testing.T) {

@@ -304,4 +304,95 @@ describe('PartialAvcEncoder', () => {
 			encoder.release();
 		}
 	});
+
+	it('joins normal WebCodecs, copied source, and partial-damage pieces in one stream', () => {
+		const cavlcUrl = new URL('../fixtures/avc-cavlc.264', import.meta.url);
+		const cavlcNals = [...annexBNals(new Uint8Array(readFileSync(cavlcUrl)))];
+		const cavlcAvcC = buildAvcC(
+			cavlcNals.find((n) => nalType(n) === 7)!,
+			[cavlcNals.find((n) => nalType(n) === 8)!]
+		);
+
+		const mainUrl = new URL('../fixtures/avc-cabac.264', import.meta.url);
+		const mainNals = [...annexBNals(new Uint8Array(readFileSync(mainUrl)))];
+		const mainAvcC = buildAvcC(
+			mainNals.find((n) => nalType(n) === 7)!,
+			[mainNals.find((n) => nalType(n) === 8)!]
+		);
+
+		const baseJoin = new StreamJoiner([cavlcAvcC]);
+		const width = baseJoin.sps.mbWidth * 16 - baseJoin.sps.crop.left - baseJoin.sps.crop.right;
+		const height = baseJoin.sps.mbHeight * 16 - baseJoin.sps.crop.top - baseJoin.sps.crop.bottom;
+
+		// Input 0: normal WebCodecs (CAVLC); input 1: copied source (CABAC); input 2: PartialAvcEncoder.
+		const joiner = new StreamJoiner([
+			cavlcAvcC,
+			mainAvcC,
+			partialEncoderDescription(width, height)
+		]);
+
+		const cavlcIdr = cavlcNals.find((n) => nalType(n) === 5)!;
+		const copiedVcl = mainNals.filter((n) => {
+			const t = nalType(n);
+			return t === 5 || t === 1;
+		});
+		const copiedStart = copiedVcl.findIndex((n) => nalType(n) === 5);
+		const copiedGop = copiedVcl.slice(copiedStart, copiedStart + 4);
+
+		const packets: Uint8Array[] = [];
+		// Segment 0: normal encoder piece (input 0).
+		const s0 = createJoinState(0);
+		packets.push(joiner.rewritePacket(joinNals([cavlcIdr]), 0, s0));
+
+		// Segment 1: copied source piece (input 1).
+		const s1 = createJoinState(1);
+		for (const nal of copiedGop) packets.push(joiner.rewritePacket(joinNals([nal]), 1, s1));
+
+		// Segment 2: PartialAvcEncoder piece (input 2) with IDR + delta + all-P_SKIP.
+		const s2 = createJoinState(2);
+		const bg = makeBackground(width, height);
+		const encoder = new PartialAvcEncoder(joiner, 2, width, height, {
+			bitrate: 1_500_000,
+			fps: 30,
+			quality: 'high'
+		});
+		const refSnaps: Uint8Array[] = [];
+		try {
+			const k = encoder.encodeKeyFrame(bg, s2);
+			packets.push(k.packet);
+			refSnaps.push(encoder.referencePlanes.y.slice());
+			const { frame, hints } = paintMovingBox(
+				bg,
+				width,
+				height,
+				{ x: 16, y: 16, w: 32, h: 16 },
+				1,
+				null
+			);
+			const d = encoder.encodeDeltaFrame(frame, hints, s2);
+			packets.push(d.packet);
+			refSnaps.push(encoder.referencePlanes.y.slice());
+			const sk = encoder.encodeSkipFrame(s2);
+			packets.push(sk.packet);
+			refSnaps.push(encoder.referencePlanes.y.slice());
+		} finally {
+			encoder.release();
+		}
+
+		// Segment 3: back to normal encoder piece (input 0).
+		const s3 = createJoinState(3);
+		packets.push(joiner.rewritePacket(joinNals([cavlcIdr]), 0, s3));
+
+		const decoded = decodeAll(joiner, packets);
+		try {
+			expect(decoded).toHaveLength(1 + copiedGop.length + 3 + 1);
+			const partialBase = 1 + copiedGop.length;
+			for (let i = 0; i < 3; i++) {
+				expectBytesEqual(decoded[partialBase + i]!.y, refSnaps[i]!, `mixed partial frame ${i}`);
+			}
+			expectBytesEqual(decoded[partialBase + 2]!.y, decoded[partialBase + 1]!.y, 'mixed skip');
+		} finally {
+			for (const p of decoded) releasePlanes(p);
+		}
+	});
 });

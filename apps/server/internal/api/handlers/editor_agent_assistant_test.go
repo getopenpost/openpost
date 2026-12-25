@@ -161,7 +161,7 @@ func TestEditorAssistantPlaysAnEditInTheOpenEditor(t *testing.T) {
 		{Text: "O título está maior."},
 	}}
 	f := newEditorAssistantFixture(t, chat)
-	conversation := []map[string]any{{"role": "user", "content": "Aumenta o título"}}
+	conversation := append(make([]map[string]any, 0, 3), map[string]any{"role": "user", "content": "Aumenta o título"})
 	body := f.body(conversation, map[string]any{"context": "Title: text, 80 px", "commands": "clip.split: Split"})
 
 	_, events, raw := f.send(t, body)
@@ -384,7 +384,7 @@ func TestEditorAssistantEndsInWords(t *testing.T) {
 	t.Parallel()
 	chat := &recordedChat{answers: []ai.ChatResult{{Text: "Two of the three cuts are done."}}}
 	f := newEditorAssistantFixture(t, chat)
-	messages := []map[string]any{{"role": "user", "content": "Cut everything"}}
+	messages := append(make([]map[string]any, 0, editorAssistantMaxSteps+1), map[string]any{"role": "user", "content": "Cut everything"})
 	for range editorAssistantMaxSteps - 1 {
 		messages = append(messages, map[string]any{"role": "assistant", "content": "Next"})
 	}

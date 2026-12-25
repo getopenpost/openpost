@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -109,9 +110,7 @@ func (o *OpenRouter) Chat(ctx context.Context, request ChatRequest, onText func(
 	defer func() { _ = stream.Close() }()
 
 	result := ChatResult{Model: strings.TrimSpace(request.Model)}
-	var text strings.Builder
-	var reasoning []json.RawMessage
-	calls := map[int]*ChatToolCall{}
+	answer := openRouterChatAnswer{calls: map[int]*ChatToolCall{}, onText: onText}
 	for stream.Next() {
 		chunk := stream.Current()
 		if chunk.ID != "" {
@@ -127,47 +126,9 @@ func (o *OpenRouter) Chat(ctx context.Context, request ChatRequest, onText func(
 		if delta.Usage != nil {
 			result.Usage = openRouterUsage(*delta.Usage)
 		}
-		for _, choice := range delta.Choices {
-			if part := choice.Delta.Content; part != "" {
-				text.WriteString(part)
-				if onText != nil {
-					onText(part)
-				}
-			}
-			reasoning = append(reasoning, choice.Delta.ReasoningDetails...)
-			for _, part := range choice.Delta.ToolCalls {
-				call := calls[part.Index]
-				if call == nil {
-					call = &ChatToolCall{}
-					calls[part.Index] = call
-				}
-				if part.ID != "" {
-					call.ID = part.ID
-				}
-				call.Name += part.Function.Name
-				call.Arguments += part.Function.Arguments
-				if len(part.ExtraContent) > 0 {
-					call.Extra = part.ExtraContent
-				}
-			}
-		}
+		answer.add(delta)
 	}
-	result.Text = strings.TrimSpace(text.String())
-	if len(reasoning) > 0 {
-		result.Reasoning, _ = json.Marshal(reasoning)
-	}
-	indexes := make([]int, 0, len(calls))
-	for index := range calls {
-		indexes = append(indexes, index)
-	}
-	slices.Sort(indexes)
-	for _, index := range indexes {
-		call := *calls[index]
-		if call.ID == "" {
-			call.ID = fmt.Sprintf("call_%d", index)
-		}
-		result.ToolCalls = append(result.ToolCalls, call)
-	}
+	answer.finish(&result)
 	// Usage read so far still belongs to the caller's accounting record.
 	if err := stream.Err(); err != nil {
 		return result, sanitizeOpenRouterError(err)
@@ -179,6 +140,55 @@ func (o *OpenRouter) Chat(ctx context.Context, request ChatRequest, onText func(
 		return result, ErrEmptyResponse
 	}
 	return result, nil
+}
+
+// openRouterChatAnswer puts the streamed pieces of one answer together.
+type openRouterChatAnswer struct {
+	text      strings.Builder
+	reasoning []json.RawMessage
+	calls     map[int]*ChatToolCall
+	onText    func(string)
+}
+
+func (a *openRouterChatAnswer) add(delta openRouterChatDelta) {
+	for _, choice := range delta.Choices {
+		if part := choice.Delta.Content; part != "" {
+			a.text.WriteString(part)
+			if a.onText != nil {
+				a.onText(part)
+			}
+		}
+		a.reasoning = append(a.reasoning, choice.Delta.ReasoningDetails...)
+		for _, part := range choice.Delta.ToolCalls {
+			call := a.calls[part.Index]
+			if call == nil {
+				call = &ChatToolCall{}
+				a.calls[part.Index] = call
+			}
+			if part.ID != "" {
+				call.ID = part.ID
+			}
+			call.Name += part.Function.Name
+			call.Arguments += part.Function.Arguments
+			if len(part.ExtraContent) > 0 {
+				call.Extra = part.ExtraContent
+			}
+		}
+	}
+}
+
+func (a *openRouterChatAnswer) finish(result *ChatResult) {
+	result.Text = strings.TrimSpace(a.text.String())
+	if len(a.reasoning) > 0 {
+		result.Reasoning, _ = json.Marshal(a.reasoning)
+	}
+	for _, index := range slices.Sorted(maps.Keys(a.calls)) {
+		call := *a.calls[index]
+		if call.ID == "" {
+			call.ID = fmt.Sprintf("call_%d", index)
+		}
+		result.ToolCalls = append(result.ToolCalls, call)
+	}
 }
 
 func buildOpenRouterChat(request ChatRequest, provider string, requireZDR, customEndpoint bool) (openai.ChatCompletionNewParams, []option.RequestOption, error) {

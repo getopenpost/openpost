@@ -136,6 +136,7 @@
 	let filteredPostTitle = $state('');
 	let publicationQuerySearch = $state('');
 	let publicationFilter = $state(linkedPost);
+	let publicationPickerOpened = $state(false);
 	const sentReply: z.ZodType<SentReply> = z.object({
 		text: z.string(),
 		jobId: z.string().optional(),
@@ -198,12 +199,15 @@
 	const engagementFeatures = $derived(inboxAccountState.features);
 	const viewGuard = inboxViewGuard(() => workspaceId, engagementViewKey);
 	const refreshState = inboxRefresh('engagement', viewGuard, showToast);
-	const publicationQuery = createInfiniteQuery(() =>
-		inboxPublicationsQueryOptions(inboxQueryAPI, workspaceId, {
+	const publicationQuery = createInfiniteQuery(() => ({
+		...inboxPublicationsQueryOptions(inboxQueryAPI, workspaceId, {
 			search: publicationQuerySearch,
 			limit: 50
-		})
-	);
+		}),
+		enabled:
+			Boolean(workspaceId) &&
+			(publicationPickerOpened || Boolean(publicationQuerySearch) || Boolean(publicationFilter))
+	}));
 	const items = $derived(
 		uniqueByID((engagementQuery.data?.pages ?? []).flatMap((page) => page.items ?? []))
 			.map((item) => (saving.has(item.id) ? { ...item, ...saving.get(item.id) } : item))
@@ -524,9 +528,15 @@
 		if (!engagementAllDisabled) return refreshState.run();
 	}
 
-	async function dismissLabel(item: EngagementItem, field: 'spam' | 'labels', dismissed = true) {
+	async function dismissLabel(
+		item: EngagementItem,
+		field: 'spam' | 'labels',
+		dismissed = true,
+		restoreTriage?: EngagementItem['triage']
+	) {
 		if (!canEdit || busy.has(item.id)) return;
-		const view = viewGuard.capture();
+		const view = captureEngagementMutationView(item.id);
+		const previousTriage = item.triage;
 		busy.add(item.id);
 		try {
 			const { error, response } = await client.PUT('/engagement/{item_id}/triage', {
@@ -535,16 +545,36 @@
 			});
 			if (!settleQueryMutationSession(view.session, response)) return;
 			if (error) throw error;
+			const nextTriage = dismissed
+				? item.triage
+					? field === 'spam'
+						? { ...item.triage, suspected_spam: false }
+						: { ...item.triage, intent: undefined, needs_reply: false }
+					: item.triage
+				: (restoreTriage ?? item.triage);
 			const affected = [{ queryKey: inboxQueryKeys.engagementRoot(view.workspaceID) }];
+			const detailKey = inboxQueryKeys.engagementDetail(view.workspaceID, item.id);
 			await reconcileQueryMutation(queryClient, view.session, {
 				cancel: affected,
-				invalidate: affected
+				reconcile: () => {
+					patchItem(view, item.id, { triage: nextTriage });
+					queryClient.setQueryData<components['schemas']['EngagementDetail']>(
+						detailKey,
+						(current) =>
+							current ? { ...current, item: { ...current.item, triage: nextTriage } } : current
+					);
+				},
+				invalidate: [{ ...affected[0], refetchType: 'none' }]
 			});
+			if (selection.id === item.id && active) {
+				selection.hold({ ...active, triage: nextTriage });
+			}
 			if (dismissed && viewGuard.isCurrent(view))
 				undo.offer(
 					field === 'spam' ? m.engagement_triage_cleared() : m.engagement_triage_dismissed(),
 					() => {
-						if (viewGuard.isCurrent(view)) void dismissLabel(item, field, false);
+						if (viewGuard.isCurrent(view))
+							void dismissLabel({ ...item, triage: nextTriage }, field, false, previousTriage);
 					}
 				);
 		} catch (cause) {
@@ -866,7 +896,14 @@
 		if (!reply) return;
 		if (sent) {
 			sentReplies.set(id, { ...reply, state: 'sent' });
-			void queryClient.invalidateQueries({ queryKey: inboxQueryKeys.engagementRoot(workspaceId) });
+			void queryClient.invalidateQueries({
+				queryKey: inboxQueryKeys.engagementDetail(workspaceId, id),
+				exact: true
+			});
+			void queryClient.invalidateQueries({
+				queryKey: inboxQueryKeys.engagementRoot(workspaceId),
+				refetchType: 'none'
+			});
 			return;
 		}
 		const outcome = await queryClient
@@ -1249,6 +1286,9 @@
 				retryLabel={m.common_retry()}
 				class="h-11 w-full text-sm sm:h-9"
 				onValueChange={selectPublication}
+				onOpenChange={(open) => {
+					if (open) publicationPickerOpened = true;
+				}}
 				onSearch={searchPublications}
 				onLoadMore={() => void publicationQuery.fetchNextPage()}
 				onRetry={() => void publicationQuery.refetch()}

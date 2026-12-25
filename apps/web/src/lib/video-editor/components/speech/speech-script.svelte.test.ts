@@ -166,6 +166,29 @@ it('deletes a Shift-click selection with Delete and restores it with undo', asyn
 	await expect.element(screen.getByRole('button', { name: 'world', exact: true })).toBeVisible();
 });
 
+it('extends a touch selection to the next word tapped', async () => {
+	speech();
+	const screen = await render(SpeechScript, { onedit: vi.fn() });
+	const tap = (text: string) => {
+		const word = screen.getByRole('button', { name: text, exact: true }).element();
+		for (const type of ['pointerdown', 'pointerup'])
+			word.dispatchEvent(
+				new PointerEvent(type, {
+					bubbles: true,
+					cancelable: true,
+					pointerId: 7,
+					pointerType: 'touch'
+				})
+			);
+	};
+	tap('Hello');
+	tap('Hello');
+	await expect.element(screen.getByRole('toolbar')).toBeVisible();
+	tap('world');
+	await screen.getByRole('button', { name: /^Delete 1[.,]9 s$/ }).click();
+	await expect.poll(videoFrames).toBe(120);
+});
+
 it('removes the clicked word with Backspace and keeps the script one tab stop', async () => {
 	speech();
 	const screen = await render(SpeechScript, { onedit: vi.fn() });

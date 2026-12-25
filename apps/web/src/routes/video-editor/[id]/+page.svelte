@@ -412,9 +412,10 @@
 		if (target) editorSelection.selectItem(target.id);
 	});
 
+	// Saving replaces the project object, and must not start the prepared work over.
+	const displayedProjectId = $derived(displayedProject?.id);
 	$effect(() => {
-		const targetProject = displayedProject;
-		if (!targetProject) return;
+		if (!displayedProjectId) return;
 		const workspaceId = cloudStorage ? workspaceCtx.currentWorkspace?.id : undefined;
 		return untrack(() =>
 			renderAheadController.attach({
@@ -625,9 +626,8 @@
 										<div
 											class="flex h-8 shrink-0 items-center gap-1 border-b border-[var(--video-editor-border)] px-3 text-xs font-medium text-[var(--video-editor-muted)]"
 										>
-											<span class="min-w-0 flex-1 truncate">
-												{m.video_editor_program_monitor()}
-											</span>
+											<span class="min-w-0 flex-1 truncate">{m.video_editor_program_monitor()}</span
+											>
 										</div>
 									{/if}
 									{#key sequenceStore.activeTimelineKey}

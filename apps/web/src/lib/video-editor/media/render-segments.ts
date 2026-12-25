@@ -99,6 +99,8 @@ export interface EncodedVideoSegment {
 	index: number;
 	/** Frames that went through the encoder; the others kept the source's pictures. */
 	encodedFrames: number;
+	/** A font file did not load, so text may look different next time. Never keep such a segment. */
+	fallbackFonts?: boolean;
 	decoderConfig: VideoDecoderConfig;
 	/** Decode order, timestamps in output seconds. */
 	packets: Array<{

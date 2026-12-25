@@ -1,10 +1,23 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { analyzeMixBuffer, findSuddenLoudnessJumps } from './mix-check';
+import {
+	analyzeMixBuffer,
+	classifySpeechAndMusic,
+	findSuddenLoudnessJumps,
+	type MixFixCommand
+} from './mix-check';
 import { AudioEventDetector } from './source-analysis/audio-events';
-import { masterVolumeCommand, trackVolumeCommand } from '../commands/mix-check-commands';
+import { detectVoicedSpeech } from './source-analysis/voice-activity';
+import {
+	applyMixFixCommandsAtomic,
+	masterVolumeCommand,
+	trackVolumeCommand
+} from '../commands/mix-check-commands';
+import { editorCommands } from '../commands/registry';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
-import type { TimelineTrack } from '../project/types';
+import { mediaPool } from '../media/pool.svelte';
+import type { TimelineItem, TimelineTrack } from '../project/types';
+import type { MixEntry } from '../media/render-plan';
 
 const RATE = 48_000;
 
@@ -21,9 +34,38 @@ function sineBuffer(
 	return out;
 }
 
+function seededNoise(seed: number): () => number {
+	let state = seed;
+	return () => {
+		state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+		return state / 1_073_741_824 - 1;
+	};
+}
+
+/** Synthesize voiced speech-like audio: 150 Hz pitch with vocal formants at 4.5 syllables/s + pauses. */
+function syntheticSpeechLike(seconds: number, rate = 16_000): Float32Array {
+	const out = new Float32Array(Math.round(seconds * rate));
+	for (let i = 0; i < out.length; i++) {
+		const t = i / rate;
+		// Brief phrase pause every 1.6 s.
+		if (t % 1.6 > 1.25) continue;
+		const f0 = 150 + 18 * Math.sin(2 * Math.PI * 0.7 * t);
+		const syl = Math.max(0, Math.sin(2 * Math.PI * 4.5 * t));
+		const env = syl * syl;
+		// Fundamental + harmonics shaped by vocal formants (~450, 900, 1500 Hz).
+		const voiced =
+			0.35 * Math.sin(2 * Math.PI * f0 * t) +
+			0.3 * Math.sin(2 * Math.PI * 2 * f0 * t) +
+			0.35 * Math.sin(2 * Math.PI * 3 * f0 * t) +
+			0.25 * Math.sin(2 * Math.PI * 6 * f0 * t) +
+			0.18 * Math.sin(2 * Math.PI * 10 * f0 * t);
+		out[i] = 0.35 * env * voiced;
+	}
+	return out;
+}
+
 describe('analyzeMixBuffer (mix check metrics)', () => {
 	it('measures known loudness, clipping, silent channel and sudden jumps', () => {
-		// Stereo 997 Hz sine at amplitude 0.25 -> ~-12.0 LUFS stereo (BS.1770).
 		const left = sineBuffer(4, 997, 0.25);
 		const right = sineBuffer(4, 997, 0.25);
 		const clean = analyzeMixBuffer([left, right], RATE);
@@ -36,18 +78,15 @@ describe('analyzeMixBuffer (mix check metrics)', () => {
 		expect(clean.silentChannels).toEqual([]);
 		expect(clean.suddenJumps).toEqual([]);
 
-		// Silent right channel.
 		const silentRight = new Float32Array(left.length);
 		const oneChannel = analyzeMixBuffer([left, silentRight], RATE);
 		expect(oneChannel.silentChannels).toEqual(['right']);
 
-		// Clipping buffer (> 1.0 peak).
 		const clipped = sineBuffer(2, 997, 1.3);
 		const clipReport = analyzeMixBuffer([clipped, clipped], RATE);
 		expect(clipReport.clippingCount).toBeGreaterThan(100);
 		expect(clipReport.clippingEvents.length).toBeGreaterThan(0);
 
-		// Sudden jump (+15 dB step at second 2).
 		const quiet = sineBuffer(2, 997, 0.04);
 		const loud = sineBuffer(2, 997, 0.45);
 		const jumped = new Float32Array(quiet.length + loud.length);
@@ -64,21 +103,44 @@ describe('analyzeMixBuffer (mix check metrics)', () => {
 	});
 });
 
-describe('AudioEventDetector (music, applause, laughter)', () => {
+describe('VoiceActivityDetector (voiced pitch + syllable-rate modulation)', () => {
 	const rate = 16_000;
 
-	function seededNoise(seed: number): () => number {
-		let state = seed;
-		return () => {
-			state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
-			return state / 1_073_741_824 - 1;
-		};
-	}
+	it('rejects broadband noise (wind/fan), timer beeps and steady tones', () => {
+		const rand = seededNoise(99);
+		const noise = new Float32Array(rate * 5);
+		for (let i = 0; i < noise.length; i++) noise[i] = rand() * 0.2;
+		expect(detectVoicedSpeech(noise, rate).speechLikely).toBe(false);
 
-	it('detects sustained broadband applause', () => {
+		// Periodic 1500 Hz timer beeps (0.15 s every 0.8 s).
+		const beeps = new Float32Array(rate * 5);
+		for (let sec = 0; sec < 5; sec++) {
+			const start = Math.round(sec * 0.8 * rate);
+			for (let k = 0; k < Math.round(0.15 * rate) && start + k < beeps.length; k++) {
+				beeps[start + k] = 0.35 * Math.sin((2 * Math.PI * 1500 * k) / rate);
+			}
+		}
+		expect(detectVoicedSpeech(beeps, rate).speechLikely).toBe(false);
+
+		// Steady 180 Hz pure sine tone (even inside pitch range, lacks formants & syllable modulation).
+		const tone = sineBuffer(5, 180, 0.3, rate);
+		expect(detectVoicedSpeech(tone, rate).speechLikely).toBe(false);
+	});
+
+	it('detects voiced speech-like audio with syllable modulation', () => {
+		const speech = syntheticSpeechLike(5, rate);
+		const result = detectVoicedSpeech(speech, rate);
+		expect(result.speechLikely).toBe(true);
+		expect(result.modulatedWindows).toBeGreaterThanOrEqual(1);
+	});
+});
+
+describe('AudioEventDetector (possible_music and possible_applause, no laughter)', () => {
+	const rate = 16_000;
+
+	it('detects sustained broadband possible applause', () => {
 		const rand = seededNoise(42);
 		const samples = new Float32Array(rate * 6);
-		// 1s..4s: high-passed broadband white noise simulating crowd applause.
 		let prev = 0;
 		for (let i = rate; i < rate * 4; i++) {
 			const n = rand();
@@ -89,31 +151,44 @@ describe('AudioEventDetector (music, applause, laughter)', () => {
 		const detector = new AudioEventDetector(rate);
 		detector.push(samples);
 		const events = detector.finish(0, 6);
-		expect(events.applause.length).toBeGreaterThanOrEqual(1);
-		expect(events.applause[0]!.start).toBeGreaterThanOrEqual(0.6);
-		expect(events.applause[0]!.end).toBeLessThanOrEqual(4.5);
+		expect(events.possibleApplause.length).toBeGreaterThanOrEqual(1);
+		expect(events.possibleApplause[0]!.start).toBeGreaterThanOrEqual(0.6);
+		expect(events.possibleApplause[0]!.end).toBeLessThanOrEqual(4.5);
+		expect('laughter' in events).toBe(false);
 	});
 
-	it('detects rhythmic vocal-band laughter bursts', () => {
+	it('does NOT trigger possible_applause or possible_music on speech-like audio', () => {
+		const speech = syntheticSpeechLike(6, rate);
+		const detector = new AudioEventDetector(rate);
+		detector.push(speech);
+		const events = detector.finish(0, 6);
+		expect(events.possibleApplause).toEqual([]);
+		expect(events.possibleMusic).toEqual([]);
+	});
+
+	it('does NOT trigger possible_applause on drums/claps on a beat', () => {
+		const rand = seededNoise(7);
 		const samples = new Float32Array(rate * 6);
-		// 1s..4s: 5 Hz pulsed vocal formants (450 Hz + 900 Hz + 1400 Hz).
-		for (let i = rate; i < rate * 4; i++) {
-			const t = (i - rate) / rate;
-			const pulse = Math.max(0, Math.sin(2 * Math.PI * 5 * t));
-			const env = pulse * pulse;
-			const vocal =
-				0.5 * Math.sin(2 * Math.PI * 450 * t) +
-				0.3 * Math.sin(2 * Math.PI * 900 * t) +
-				0.2 * Math.sin(2 * Math.PI * 1400 * t);
-			samples[i] = 0.4 * env * vocal;
+		// 120 BPM sharp clap/snare hits (every 0.5 s, 40 ms exponential burst, quiet valleys between).
+		for (let beat = 0; beat < 12; beat++) {
+			const start = Math.round(beat * 0.5 * rate);
+			const hitLen = Math.round(0.06 * rate);
+			let prev = 0;
+			for (let k = 0; k < hitLen && start + k < samples.length; k++) {
+				const n = rand();
+				const hp = n - 0.8 * prev;
+				prev = n;
+				const env = Math.exp((-k / rate) * 55);
+				samples[start + k] = hp * env * 0.5;
+			}
 		}
 		const detector = new AudioEventDetector(rate);
 		detector.push(samples);
 		const events = detector.finish(0, 6);
-		expect(events.laughter.length).toBeGreaterThanOrEqual(1);
+		expect(events.possibleApplause).toEqual([]);
 	});
 
-	it('detects sustained tonal music with bass and harmonics', () => {
+	it('detects sustained tonal possible_music with bass and harmonics', () => {
 		const samples = new Float32Array(rate * 6);
 		for (let i = rate; i < rate * 5; i++) {
 			const t = i / rate;
@@ -127,14 +202,129 @@ describe('AudioEventDetector (music, applause, laughter)', () => {
 		const detector = new AudioEventDetector(rate);
 		detector.push(samples);
 		const events = detector.finish(0, 6, 0.6);
-		expect(events.music.length).toBeGreaterThanOrEqual(1);
+		expect(events.possibleMusic.length).toBeGreaterThanOrEqual(1);
 	});
 });
 
-describe('mixer volume commands', () => {
+describe('classifySpeechAndMusic evidence precedence', () => {
+	beforeEach(() => {
+		mediaPool.clear();
+	});
+
+	it('prefers explicit overrides and track roles over file names, and leaves unproven clips unclassified', async () => {
+		const tracks: TimelineTrack[] = [
+			{
+				id: 'a1',
+				name: 'A1',
+				kind: 'audio',
+				height: 60,
+				order: 0,
+				visible: true,
+				locked: false,
+				muted: false,
+				solo: false,
+				volume: 1
+			},
+			{
+				id: 'a2',
+				name: 'A2',
+				kind: 'audio',
+				height: 60,
+				order: 1,
+				visible: true,
+				locked: false,
+				muted: false,
+				solo: false,
+				volume: 1
+			}
+		];
+		const items: TimelineItem[] = [
+			{
+				id: 'clip-1',
+				type: 'audio',
+				trackId: 'a1',
+				mediaId: 'm1',
+				label: 'bgm_music.wav',
+				from: 0,
+				durationInFrames: 120,
+				sourceStart: 0,
+				sourceEnd: 120,
+				sourceDuration: 120,
+				sourceFps: 30
+			},
+			{
+				id: 'clip-2',
+				type: 'audio',
+				trackId: 'a2',
+				mediaId: 'm2',
+				label: 'clip_0002.wav',
+				from: 0,
+				durationInFrames: 120,
+				sourceStart: 0,
+				sourceEnd: 120,
+				sourceDuration: 120,
+				sourceFps: 30
+			}
+		];
+		const entries: MixEntry[] = [
+			{
+				itemId: 'clip-1',
+				trackId: 'a1',
+				mediaId: 'm1',
+				whenSeconds: 0,
+				durationSeconds: 4,
+				sourceOffsetSeconds: 0,
+				playbackRate: 1,
+				pitchShiftSemitones: 0,
+				audioEqStages: [],
+				audioEffects: [],
+				reversed: false,
+				gainPoints: [],
+				previewGainPoints: [],
+				mixerTrackGain: 1,
+				transitionGainSpans: []
+			},
+			{
+				itemId: 'clip-2',
+				trackId: 'a2',
+				mediaId: 'm2',
+				whenSeconds: 0,
+				durationSeconds: 4,
+				sourceOffsetSeconds: 0,
+				playbackRate: 1,
+				pitchShiftSemitones: 0,
+				audioEqStages: [],
+				audioEffects: [],
+				reversed: false,
+				gainPoints: [],
+				previewGainPoints: [],
+				mixerTrackGain: 1,
+				transitionGainSpans: []
+			}
+		];
+
+		// Explicit caller override wins even over a misleading file name ("bgm_music.wav").
+		const overridden = await classifySpeechAndMusic(entries, items, tracks, {
+			speechItemIds: ['clip-1'],
+			musicItemIds: ['clip-2']
+		});
+		expect(overridden.speechItemIds).toEqual(['clip-1']);
+		expect(overridden.musicTrackIds).toEqual(['a2']);
+
+		// Generic unnamed clips with no transcript/music cache remain unclassified (unmeasured).
+		const genericItems = items.map((item, idx) => ({ ...item, label: `take_${idx + 1}.wav` }));
+		const unproven = await classifySpeechAndMusic(entries, genericItems, tracks);
+		expect(unproven.speechItemIds).toEqual([]);
+		expect(unproven.musicTrackIds).toEqual([]);
+		expect(unproven.hasUnclassifiedOverlap).toBe(true);
+	});
+});
+
+describe('mixer volume commands and atomic fix batch', () => {
 	beforeEach(() => {
 		commandHistory.clearHistory();
 		timelineStore.__resetForTesting();
+		editorCommands.register([masterVolumeCommand, trackVolumeCommand]);
 	});
 
 	it('sets master volume and track volume with undo support and respects locked tracks', () => {
@@ -181,5 +371,61 @@ describe('mixer volume commands', () => {
 		expect(timelineStore.tracks.find((t) => t.id === 'a1')!.volume).toBe(1);
 		commandHistory.undo();
 		expect(timelineStore.masterVolumeDb).toBe(0);
+	});
+
+	it('applies multiple fix steps as ONE undo entry and rolls back completely if any step fails', async () => {
+		const tracks: TimelineTrack[] = [
+			{
+				id: 'a1',
+				name: 'Music',
+				kind: 'audio',
+				height: 60,
+				order: 0,
+				visible: true,
+				locked: false,
+				muted: false,
+				solo: false,
+				volume: 1
+			},
+			{
+				id: 'a2',
+				name: 'Locked',
+				kind: 'audio',
+				height: 60,
+				order: 1,
+				visible: true,
+				locked: true,
+				muted: false,
+				solo: false,
+				volume: 1
+			}
+		];
+		timelineStore._setTracks(tracks);
+
+		const fixes: MixFixCommand[] = [
+			{ kind: 'audio.trackVolume', args: { trackId: 'a1', volumeDb: -9 }, reason: 'Lower music' },
+			{ kind: 'audio.masterVolume', args: { volumeDb: 3 }, reason: 'Reach target' }
+		];
+		const okRes = await applyMixFixCommandsAtomic(fixes);
+		expect(okRes).toEqual({ ok: true, changed: true });
+		expect(commandHistory.undoStack).toHaveLength(1);
+		expect(timelineStore.masterVolumeDb).toBe(3);
+		expect(timelineStore.tracks.find((t) => t.id === 'a1')!.volume).toBeCloseTo(0.355, 2);
+
+		// Single undo restores BOTH track volume and master volume.
+		commandHistory.undo();
+		expect(timelineStore.masterVolumeDb).toBe(0);
+		expect(timelineStore.tracks.find((t) => t.id === 'a1')!.volume).toBe(1);
+
+		// If the second step fails (locked track), the first step is rolled back and no undo entry is added.
+		const failingFixes: MixFixCommand[] = [
+			{ kind: 'audio.masterVolume', args: { volumeDb: -4 }, reason: 'Master' },
+			{ kind: 'audio.trackVolume', args: { trackId: 'a2', volumeDb: -6 }, reason: 'Locked track' }
+		];
+		const failRes = await applyMixFixCommandsAtomic(failingFixes);
+		expect(failRes.ok).toBe(false);
+		expect(failRes.error).toBeTruthy();
+		expect(timelineStore.masterVolumeDb).toBe(0);
+		expect(commandHistory.undoStack).toHaveLength(0);
 	});
 });

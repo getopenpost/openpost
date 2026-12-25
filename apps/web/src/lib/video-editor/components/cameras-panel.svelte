@@ -1,0 +1,194 @@
+<!--
+	Every angle of the camera group at the playhead, in step with the program.
+	Click or 1 to 9 cuts, with Shift the current piece changes. All edits run the
+	multicam commands that agents use.
+-->
+<script lang="ts">
+	import { onDestroy, onMount } from 'svelte';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { Button } from '@openpost/ui/components/button';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { m } from '#lib/paraglide/messages.js';
+	import { cameraKeyCommands } from '#lib/video-editor/commands/multicam-commands.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { PROXY_MAX_HEIGHT } from '#lib/video-editor/media/proxy-protocol.ts';
+	import {
+		fileTimeAt,
+		groupTimeAt,
+		windowAt,
+		type AngleWindow
+	} from '#lib/video-editor/multicam/angles.ts';
+	import { camerasView } from '#lib/video-editor/multicam/cameras-view.svelte.ts';
+	import { decodeBudget, liveAngles } from '#lib/video-editor/multicam/live-angles.ts';
+	import {
+		angleHasSound,
+		cameraPieceAt,
+		groupOf,
+		pieceTiming
+	} from '#lib/video-editor/multicam/multicam-actions.ts';
+	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import CameraTile from './camera-tile.svelte';
+
+	const piece = $derived(cameraPieceAt(playhead.frame));
+	const group = $derived(groupOf(piece));
+	const clock = $derived(piece && group ? pieceTiming(piece, group) : null);
+	const time = $derived(clock ? groupTimeAt(clock, playhead.frame, timelineStore.fps) : null);
+	const pictures = $derived(group?.angles.filter((angle) => angle.picture) ?? []);
+	const sounds = $derived(group?.angles.filter(angleHasSound) ?? []);
+	const playing = $derived(editorSession.clock.isPlaying);
+	const transportRate = $derived(editorSession.clock.playbackRate);
+
+	let behind = $state.raw<ReadonlySet<string>>(new Set());
+	const live = $derived(
+		liveAngles(
+			pictures.map((angle) => {
+				const media = mediaPool.get(angle.windows[0]?.item.mediaId ?? '');
+				if (!media) return { id: angle.id, pixelRate: 0 };
+				const height = camerasView.usesProxy(media)
+					? Math.min(media.height, PROXY_MAX_HEIGHT)
+					: media.height;
+				return {
+					id: angle.id,
+					pixelRate: height * height * (media.width / media.height) * (media.fps || 30)
+				};
+			}),
+			decodeBudget(navigator.hardwareConcurrency || 4),
+			behind
+		)
+	);
+	// A new playback run gives every angle another chance.
+	$effect(() => {
+		if (!playing) behind = new Set();
+	});
+
+	const mediaIds = $derived(
+		pictures.flatMap((angle) => angle.windows.flatMap(({ item }) => item.mediaId ?? []))
+	);
+	$effect(() => {
+		camerasView.mediaIds = mediaIds;
+	});
+
+	let tiles = $state<Record<string, ReturnType<typeof CameraTile>>>({});
+	onMount(() => {
+		camerasView.handOver = (angleId) => void tiles[angleId]?.handOver();
+		return editorCommands.register(cameraKeyCommands, {
+			surface: { scope: 'preview', isActive: () => group !== null }
+		});
+	});
+	onDestroy(() => {
+		camerasView.handOver = null;
+		camerasView.mediaIds = [];
+	});
+
+	/** The file and its second at the playhead; the nearest clip keeps the tile open when it is off. */
+	function shownWindow(windows: AngleWindow[]): AngleWindow | undefined {
+		return (
+			(time === null ? undefined : windowAt({ windows }, time)) ??
+			windows.toSorted(
+				(left, right) => Math.abs(left.start - (time ?? 0)) - Math.abs(right.start - (time ?? 0))
+			)[0]
+		);
+	}
+
+	function pick(number: number, whole: boolean): void {
+		void editorCommands.invoke('multicam.switch', { angle: number, cut: !whole });
+	}
+	const autoCut = (mode: 'speaker' | 'interval' | 'beats') =>
+		void editorCommands.invoke('multicam.autoSwitch', { itemId: piece?.id, mode });
+</script>
+
+<section
+	class="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-[var(--video-editor-canvas)]"
+	aria-labelledby="video-editor-cameras-title"
+	data-cameras-panel
+>
+	<header
+		class="flex min-h-8 shrink-0 items-center gap-1 border-b border-[var(--video-editor-border)] ps-3 pe-1 text-xs"
+	>
+		<h2 id="video-editor-cameras-title" class="min-w-0 flex-1 truncate font-medium">
+			{m.video_editor_multicam_cameras()}
+		</h2>
+		{#if group}
+			<AppSelect
+				class="h-[var(--editor-22,22px)] w-auto max-w-36 min-w-0 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
+				ariaLabel={m.video_editor_multicam_sound()}
+				value={group.soundId}
+				options={sounds.map((angle) => ({
+					value: angle.id,
+					label: m.video_editor_multicam_sound_of({ name: angle.name })
+				}))}
+				onValueChange={(sound) => {
+					if (sound !== group.soundId)
+						void editorCommands.invoke('multicam.setSound', { itemId: piece?.id, sound });
+				}}
+			/>
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}
+						<Button {...props} size="xs" variant="ghost">
+							{m.video_editor_multicam_auto()}
+							<ThemeIcon role="chevron-down" class="size-3 opacity-70" />
+						</Button>
+					{/snippet}
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content align="end" class="video-editor-theme min-w-44">
+					<DropdownMenu.Item onclick={() => autoCut('speaker')}>
+						{m.video_editor_multicam_by_speaker()}
+					</DropdownMenu.Item>
+					<DropdownMenu.Item onclick={() => autoCut('beats')}>
+						{m.video_editor_multicam_by_beats()}
+					</DropdownMenu.Item>
+					<DropdownMenu.Item onclick={() => autoCut('interval')}>
+						{m.video_editor_multicam_by_interval()}
+					</DropdownMenu.Item>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+		{/if}
+		<Button
+			size="icon-xs"
+			variant="ghost"
+			class="[@media(pointer:coarse)]:size-11"
+			aria-label={m.common_close()}
+			onclick={() => (camerasView.open = false)}
+		>
+			<ThemeIcon role="close" />
+		</Button>
+	</header>
+	{#if group}
+		<div
+			class="grid min-h-0 flex-1 auto-rows-min content-start gap-1.5 overflow-y-auto p-1.5 {pictures.length >
+			4
+				? 'grid-cols-3'
+				: 'grid-cols-2'}"
+		>
+			{#each pictures as angle (angle.id)}
+				{@const window = shownWindow(angle.windows)}
+				{@const media = mediaPool.get(window?.item.mediaId ?? '')}
+				<CameraTile
+					bind:this={tiles[angle.id]}
+					number={angle.number}
+					name={angle.name}
+					url={media ? camerasView.urlFor(media) : undefined}
+					fileTime={window && time !== null && windowAt(angle, time)
+						? fileTimeAt(window, time)
+						: null}
+					rate={(clock?.rate ?? 1) * (window?.rate ?? 1)}
+					{transportRate}
+					{playing}
+					live={live.has(angle.id)}
+					active={piece?.multicam?.angleId === angle.id}
+					onpick={(whole) => pick(angle.number, whole)}
+					onbehind={() => (behind = new Set([...behind, angle.id]))}
+				/>
+			{/each}
+		</div>
+	{:else}
+		<p class="m-auto px-4 text-center text-xs text-[var(--video-editor-muted)]">
+			{m.video_editor_multicam_none()}
+		</p>
+	{/if}
+</section>

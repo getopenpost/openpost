@@ -307,6 +307,8 @@ export function unmodifiedVideo(item: TimelineItem, media: MediaMetadata): boole
 		neutralTransform(item, media) &&
 		!item.clipShadow &&
 		!item.callout &&
+		!item.stabilization?.enabled &&
+		!item.hideAreas?.some((area) => area.enabled !== false) &&
 		!(
 			item.demo?.role === 'camera' ||
 			(item.demo?.role === 'screen' &&

@@ -5,7 +5,6 @@
  */
 
 import { throwIfAborted } from '#lib/errors.ts';
-import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import { ensureProResDecoderForCodec } from './prores-decoder';
 import { resolveMediaBlob } from './import.svelte';
 import { detectAdaptiveSceneCuts } from './scene-search/scene-analysis-client';
@@ -59,6 +58,7 @@ async function captureVerificationPairs(
 	signal?: AbortSignal
 ): Promise<SceneCutFramePair[]> {
 	const blob = await resolveMediaBlob(media);
+	const { ALL_FORMATS, BlobSource, CanvasSink, Input } = await import('mediabunny');
 	const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
 	try {
 		const track = await input.getPrimaryVideoTrack();

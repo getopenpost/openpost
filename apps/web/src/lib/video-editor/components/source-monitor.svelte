@@ -231,7 +231,9 @@
 					if (!cancelled) renderer?.renderFrame(currentFrame);
 				});
 			})
-			.catch(() => undefined);
+			.catch((error) => {
+				if (!cancelled) loadError = toUserMessage(error, m.video_editor_proxy_failed());
+			});
 		return () => {
 			cancelled = true;
 			if (renderer) {

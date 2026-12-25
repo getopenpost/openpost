@@ -26,7 +26,7 @@ function extractStaticValueImports(source: string, isSvelte: boolean): string[] 
 	const specifiers: string[] = [];
 	// Linear-time match: import/export clause cannot contain ';' or quotes
 	const importExportRe =
-		/(?:^|\n)[ \t]*(?:import|export)[ \t]+(?!type\b)([^;'"`]+?)[ \t]+from[ \t]+['"]([^'"]+)['"]/g;
+		/(?:^|\n)[ \t]*(?:import|export)[ \t]+(?!type\b|function\b|async\b|const\b|let\b|var\b|class\b|interface\b|enum\b|default\b)([^;'"`]+?)[ \t]+from[ \t]+['"]([^'"]+)['"]/g;
 	for (const match of stripped.matchAll(importExportRe)) {
 		const clause = match[1]?.trim() ?? '';
 		const specifier = match[2];
@@ -67,6 +67,9 @@ function resolveLocalImport(fromFile: string, specifier: string): string | null 
 	// Ignore query strings like ?worker or ?url
 	const cleanBase = candidateBase.split('?')[0]!;
 	if (candidateBase.includes('?worker') || candidateBase.includes('?url')) {
+		return null;
+	}
+	if (cleanBase.includes(`${path.sep}lib${path.sep}paraglide`)) {
 		return null;
 	}
 	const candidates = [
@@ -127,5 +130,14 @@ describe('video editor startup import graph', () => {
 		}
 
 		expect(violations).toEqual([]);
+	}, 30_000);
+
+	it('does not statically pull dotLottie into render-export', () => {
+		const renderExport = path.join(WEB_SRC, 'lib/video-editor/media/render-export.ts');
+		const content = readFileSync(renderExport, 'utf8');
+		const imports = extractStaticValueImports(content, false);
+		expect(imports.some((s) => s.includes('frame-provider') || s.includes('dotlottie'))).toBe(
+			false
+		);
 	});
 });

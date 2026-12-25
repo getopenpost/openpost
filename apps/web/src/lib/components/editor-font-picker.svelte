@@ -33,10 +33,14 @@
 	);
 	const normalizedSearch = $derived(search.trim().toLowerCase());
 	const filteredBrandFonts = $derived(
-		availableBrandFonts.filter((font) => font.family.toLowerCase().includes(normalizedSearch))
+		open
+			? availableBrandFonts.filter((font) => font.family.toLowerCase().includes(normalizedSearch))
+			: []
 	);
 	const filteredDesignFonts = $derived(
-		openPostDesignFonts.filter((font) => font.label.toLowerCase().includes(normalizedSearch))
+		open
+			? openPostDesignFonts.filter((font) => font.label.toLowerCase().includes(normalizedSearch))
+			: []
 	);
 	const selectedBrandFont = $derived(
 		availableBrandFonts.find(
@@ -97,77 +101,79 @@
 			</button>
 		{/snippet}
 	</Popover.Trigger>
-	<Popover.Content align="end" class="w-72 p-2">
-		<div class="relative mb-2">
-			<ThemeIcon
-				role="search"
-				class="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-			/>
-			<Input
-				bind:value={search}
-				class="h-8 ps-7 text-xs [@media(pointer:coarse)]:h-11"
-				placeholder={m.image_editor_search_fonts()}
-				aria-label={m.image_editor_search_fonts()}
-			/>
-		</div>
-		<div class="max-h-64 overflow-y-auto">
-			{#if filteredBrandFonts.length > 0}
-				<p class="px-2 py-1 text-xs font-medium text-muted-foreground">
-					{m.image_editor_brand_fonts()}
-				</p>
-				{#each filteredBrandFonts as font (font.id)}
-					<button
-						type="button"
-						disabled={pending}
-						class="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-start hover:bg-muted focus-visible:bg-muted focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
-						aria-pressed={brandFontIsSelected(font)}
-						onclick={() =>
-							choose({
-								family: font.selection_family || font.css_family || font.family,
-								assetID: font.media_id,
-								weight: font.weight,
-								style: font.style
-							})}
-					>
-						<span
-							class="min-w-0 flex-1 truncate text-sm"
-							style:font-family={font.css_family || font.family}
-							style:font-weight={font.weight}
-							style:font-style={font.style}
+	{#if open}
+		<Popover.Content align="end" class="w-72 p-2">
+			<div class="relative mb-2">
+				<ThemeIcon
+					role="search"
+					class="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+				/>
+				<Input
+					bind:value={search}
+					class="h-8 ps-7 text-xs [@media(pointer:coarse)]:h-11"
+					placeholder={m.image_editor_search_fonts()}
+					aria-label={m.image_editor_search_fonts()}
+				/>
+			</div>
+			<div class="max-h-64 overflow-y-auto">
+				{#if filteredBrandFonts.length > 0}
+					<p class="px-2 py-1 text-xs font-medium text-muted-foreground">
+						{m.image_editor_brand_fonts()}
+					</p>
+					{#each filteredBrandFonts as font (font.id)}
+						<button
+							type="button"
+							disabled={pending}
+							class="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-start hover:bg-muted focus-visible:bg-muted focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
+							aria-pressed={brandFontIsSelected(font)}
+							onclick={() =>
+								choose({
+									family: font.selection_family || font.css_family || font.family,
+									assetID: font.media_id,
+									weight: font.weight,
+									style: font.style
+								})}
 						>
-							{font.family}
-						</span>
-						{#if brandFontIsSelected(font)}
-							<ThemeIcon role="check" class="size-4 shrink-0" />
-						{/if}
-					</button>
-				{/each}
-			{/if}
-			{#if filteredDesignFonts.length > 0}
-				<p class="px-2 py-1 text-xs font-medium text-muted-foreground">
-					{m.image_editor_fonts()}
-				</p>
-				{#each filteredDesignFonts as font (font.family)}
-					<button
-						type="button"
-						disabled={pending}
-						class="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-start hover:bg-muted focus-visible:bg-muted focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
-						onclick={() => choose({ family: font.family })}
-					>
-						<span class="min-w-0 flex-1 truncate text-sm" style:font-family={font.family}>
-							{font.label}
-						</span>
-						{#if value === font.family || value === font.label}
-							<ThemeIcon role="check" class="size-4 shrink-0" />
-						{/if}
-					</button>
-				{/each}
-			{/if}
-			{#if filteredBrandFonts.length === 0 && filteredDesignFonts.length === 0}
-				<p class="px-2 py-5 text-center text-xs text-muted-foreground">
-					{m.image_editor_no_fonts_found()}
-				</p>
-			{/if}
-		</div>
-	</Popover.Content>
+							<span
+								class="min-w-0 flex-1 truncate text-sm"
+								style:font-family={font.css_family || font.family}
+								style:font-weight={font.weight}
+								style:font-style={font.style}
+							>
+								{font.family}
+							</span>
+							{#if brandFontIsSelected(font)}
+								<ThemeIcon role="check" class="size-4 shrink-0" />
+							{/if}
+						</button>
+					{/each}
+				{/if}
+				{#if filteredDesignFonts.length > 0}
+					<p class="px-2 py-1 text-xs font-medium text-muted-foreground">
+						{m.image_editor_fonts()}
+					</p>
+					{#each filteredDesignFonts as font (font.family)}
+						<button
+							type="button"
+							disabled={pending}
+							class="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-start hover:bg-muted focus-visible:bg-muted focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
+							onclick={() => choose({ family: font.family })}
+						>
+							<span class="min-w-0 flex-1 truncate text-sm" style:font-family={font.family}>
+								{font.label}
+							</span>
+							{#if value === font.family || value === font.label}
+								<ThemeIcon role="check" class="size-4 shrink-0" />
+							{/if}
+						</button>
+					{/each}
+				{/if}
+				{#if filteredBrandFonts.length === 0 && filteredDesignFonts.length === 0}
+					<p class="px-2 py-5 text-center text-xs text-muted-foreground">
+						{m.image_editor_no_fonts_found()}
+					</p>
+				{/if}
+			</div>
+		</Popover.Content>
+	{/if}
 </Popover.Root>

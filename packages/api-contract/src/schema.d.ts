@@ -11823,6 +11823,8 @@ export interface components {
              * @example https://example.com/error-log/abc123
              */
             instance?: string;
+            /** @description What stops a post from going out, for each account and field, when a request to publish or schedule it is refused. */
+            issues?: components["schemas"]["ValidationIssue"][] | null;
             /**
              * Format: int64
              * @description HTTP status code

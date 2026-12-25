@@ -18,6 +18,7 @@ import (
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/settingx"
 	"github.com/uptrace/bun"
+	"golang.org/x/sync/errgroup"
 )
 
 func providerReadinessExecutionIntent(
@@ -80,26 +81,41 @@ func (h *PublicationHandler) refreshPublicationPublicMedia(ctx context.Context, 
 	return nil
 }
 
+// validateDynamicPublicationCapabilities asks each network what the account
+// allows right now. Network latency dominates, so destinations run together;
+// issues keep destination order.
 func (h *PublicationHandler) validateDynamicPublicationCapabilities(ctx context.Context, snapshot publicationValidationSnapshot) []capabilities.ValidationIssue {
-	var issues []capabilities.ValidationIssue
+	found := make([][]capabilities.ValidationIssue, len(snapshot.destinations))
+	var group errgroup.Group
+	group.SetLimit(accountLookupConcurrency)
 	for i := range snapshot.destinations {
-		destination, start := &snapshot.destinations[i], len(issues)
+		destination := &snapshot.destinations[i]
 		if destination.account.ID == "" || (destination.account.PublishingConnectionID != "" && destination.account.Platform != capabilities.ProviderTikTok) {
 			continue
 		}
-		result, problem := h.refreshDestinationCapabilities(ctx, destination)
-		if problem != nil {
-			issues = append(issues, *problem)
-		}
-		if result != nil {
-			for position, segment := range destination.segments {
-				settings := mergePublicationSettings(destination.settings, segment.Settings)
-				issues = append(issues, dynamicSettingIssues(destination.rendition, segment.ID, settings, *result)...)
-				issues = append(issues, validateDynamicConstraints(destination.rendition, segment, position, settings, result.Constraints)...)
-			}
-		}
-		nameIssueAccount(issues[start:], destination.rendition)
+		group.Go(func() error {
+			found[i] = h.validateDynamicDestination(ctx, destination)
+			return nil
+		})
 	}
+	_ = group.Wait()
+	return slices.Concat(found...)
+}
+
+func (h *PublicationHandler) validateDynamicDestination(ctx context.Context, destination *validationDestination) []capabilities.ValidationIssue {
+	var issues []capabilities.ValidationIssue
+	result, problem := h.refreshDestinationCapabilities(ctx, destination)
+	if problem != nil {
+		issues = append(issues, *problem)
+	}
+	if result != nil {
+		for position, segment := range destination.segments {
+			settings := mergePublicationSettings(destination.settings, segment.Settings)
+			issues = append(issues, dynamicSettingIssues(destination.rendition, segment.ID, settings, *result)...)
+			issues = append(issues, validateDynamicConstraints(destination.rendition, segment, position, settings, result.Constraints)...)
+		}
+	}
+	nameIssueAccount(issues, destination.rendition)
 	return issues
 }
 
@@ -738,16 +754,19 @@ func publicationValidationError(issues []capabilities.ValidationIssue) error {
 			messages[index] += "."
 		}
 	}
-	return publicationBlockedError(strings.Join(messages, " "))
+	return &publicationBlockedError{message: strings.Join(messages, " "), issues: issues}
 }
 
 // publicationBlockedError says what stops a post. It
 // matches errPublicationValidationBlocked, which only says that something does.
-type publicationBlockedError string
+type publicationBlockedError struct {
+	message string
+	issues  []capabilities.ValidationIssue
+}
 
-func (e publicationBlockedError) Error() string { return string(e) }
+func (e *publicationBlockedError) Error() string { return e.message }
 
-func (e publicationBlockedError) Is(target error) bool {
+func (e *publicationBlockedError) Is(target error) bool {
 	return target == errPublicationValidationBlocked
 }
 

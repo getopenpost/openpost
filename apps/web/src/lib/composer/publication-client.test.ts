@@ -138,9 +138,10 @@ describe('composer publication query cache', () => {
 
 	it('keeps the server explanation for a validation failure', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const issues = [{ code: 'media_required', severity: 'error', social_account_id: 'youtube-1' }];
 		mocks.post.mockResolvedValue({
-			error: { title: 'Unprocessable Entity', status: 422, detail: 'Add a video for YouTube.' },
-			response: new Response(null, { status: 422 })
+			error: { status: 400, detail: 'Add a video for YouTube.', issues },
+			response: new Response(null, { status: 400 })
 		});
 
 		const failure = await createComposerPublicationClient('workspace-1')
@@ -150,6 +151,7 @@ describe('composer publication query cache', () => {
 		expect(toUserMessage(failure, 'The post could not be scheduled.')).toBe(
 			'The post could not be scheduled. Add a video for YouTube.'
 		);
+		expect(failure).toMatchObject({ issues });
 	});
 
 	it('rejects a created publication returned for another Workspace', async () => {

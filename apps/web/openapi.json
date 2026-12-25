@@ -8880,6 +8880,13 @@
 						"format": "uri",
 						"type": "string"
 					},
+					"issues": {
+						"description": "What stops a post from going out, for each account and field, when a request to publish or schedule it is refused.",
+						"items": {
+							"$ref": "#/components/schemas/ValidationIssue"
+						},
+						"type": ["array", "null"]
+					},
 					"status": {
 						"description": "HTTP status code",
 						"examples": [400],

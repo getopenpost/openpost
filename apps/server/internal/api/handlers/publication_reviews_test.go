@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,6 +57,36 @@ func TestClientApprovalRejectsChangedInheritedMediaText(t *testing.T) {
 	count, err := srv.db.NewSelect().Model((*models.Job)(nil)).Where("scope_id = ?", post.ID).Count(ctx)
 	require.NoError(t, err)
 	require.Zero(t, count)
+}
+
+func TestRefusedPublishNamesWhatStopsThePost(t *testing.T) {
+	srv := newMCPTestServer(t)
+	h := srv.handler.publicationHandler()
+	h.auth = testAuthenticator{}
+	apiServer := echo.New()
+	h.RegisterRoutes(humaecho.NewV4WithGroup(apiServer, apiServer.Group("/api/v1"), huma.DefaultConfig("Test", "1")))
+	post, err := h.publicationApplication().Create(t.Context(), "user-1", CreatePublicationBody{
+		WorkspaceID: "ws-1", SourceText: strings.Repeat("too long ", 100), SocialAccountIDs: []string{"account-1"},
+	})
+	require.NoError(t, err)
+
+	response := publicationApplicationRequest(t.Context(), t, apiServer, http.MethodPost, "/api/v1/publications/"+post.ID+"/publish-now", map[string]any{"expected_revision": post.Revision})
+	require.Equal(t, http.StatusBadRequest, response.Code, response.Body.String())
+	var problem struct {
+		Issues []struct {
+			Severity        string `json:"severity"`
+			Code            string `json:"code"`
+			SocialAccountID string `json:"social_account_id"`
+		} `json:"issues"`
+	}
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &problem))
+	var stops []string
+	for _, issue := range problem.Issues {
+		if issue.Severity == "error" {
+			stops = append(stops, issue.SocialAccountID+" "+issue.Code)
+		}
+	}
+	require.Equal(t, []string{"account-1 dynamic_text_limit"}, stops)
 }
 
 func TestWorkspaceClientReviewRequirementBlocksUnsubmittedPosts(t *testing.T) {

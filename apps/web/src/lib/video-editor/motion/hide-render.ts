@@ -544,6 +544,89 @@ export function applyHideAreasToPlanes(
 			if (rw <= 0 || rh <= 0) continue;
 			const radius = Math.max(1, Math.round(lumaRadius / shrink));
 			if (accel) {
+				// Large blur radii carry no high frequencies: halving before the 3-pass
+				// box blur and upsampling back stays indistinguishable and cuts work 4x.
+				if (radius >= 8 && rw >= 32 && rh >= 32) {
+					const hw = rw >> 1;
+					const hh = rh >> 1;
+					const halfSize = (hw * hh + 15) & ~15;
+					const fullSize = isEllipse ? (rw * rh + 15) & ~15 : 0;
+					const blurScratchSize = halfSize * 2 + hw * 4 + 64;
+					const blockAddr = accel.memory.take(halfSize + fullSize + blurScratchSize + 64);
+					try {
+						const halfBuf = blockAddr;
+						const blurScratch = halfBuf + halfSize;
+						const upBuf = blurScratch + blurScratchSize;
+						accel.kernel.halvePlane(address + py0 * pW + px0, pW, halfBuf, hw, hw, hh);
+						accel.kernel.boxBlurRegion(
+							halfBuf,
+							hw,
+							0,
+							0,
+							hw,
+							hh,
+							Math.max(1, Math.round(radius * 0.5)),
+							0,
+							blurScratch
+						);
+						const maxU = Math.max(0, (hw - 1) * 65536 - 1);
+						const maxV = Math.max(0, (hh - 1) * 65536 - 1);
+						const duDx = Math.floor(maxU / Math.max(1, rw - 1));
+						const dvDy = Math.floor(maxV / Math.max(1, rh - 1));
+						const u0 = 0;
+						const v0 = 0;
+						if (!isEllipse) {
+							accel.kernel.resampleAffine(
+								halfBuf,
+								hw,
+								hw,
+								hh,
+								address + py0 * pW + px0,
+								pW,
+								rw,
+								rh,
+								u0,
+								v0,
+								duDx,
+								0,
+								0,
+								dvDy
+							);
+						} else {
+							accel.kernel.resampleAffine(
+								halfBuf,
+								hw,
+								hw,
+								hh,
+								upBuf,
+								rw,
+								rw,
+								rh,
+								u0,
+								v0,
+								duDx,
+								0,
+								0,
+								dvDy
+							);
+							const memBytes = accel.memory.bytes;
+							for (let y = 0; y < rh; y++) {
+								const dstRow = address + (py0 + y) * pW + px0;
+								const srcRow = upBuf + y * rw;
+								for (let x = 0; x < rw; x++) {
+									if (
+										!insideShape(area.shape, (px0 + x) * shrink, (py0 + y) * shrink, x0, y0, bw, bh)
+									)
+										continue;
+									memBytes[dstRow + x] = memBytes[srcRow + x]!;
+								}
+							}
+						}
+					} finally {
+						accel.memory.give(blockAddr);
+					}
+					continue;
+				}
 				const aligned = (rw * rh + 15) & ~15;
 				const scratch = accel.memory.take(aligned * 2 + rw * 4 + 64);
 				try {

@@ -63378,6 +63378,30 @@
 						},
 						"description": "OK",
 						"headers": {
+							"X-Activity-Count-Draft,omitempty": {
+								"schema": {
+									"description": "Workspace unscheduled draft post count on the first page of an activity_bucket read",
+									"type": "string"
+								}
+							},
+							"X-Activity-Count-Failed,omitempty": {
+								"schema": {
+									"description": "Workspace active failed post count on the first page of an activity_bucket read",
+									"type": "string"
+								}
+							},
+							"X-Activity-Count-Published,omitempty": {
+								"schema": {
+									"description": "Workspace published post count on the first page of an activity_bucket read",
+									"type": "string"
+								}
+							},
+							"X-Activity-Count-Scheduled,omitempty": {
+								"schema": {
+									"description": "Workspace scheduled and publishing post count on the first page of an activity_bucket read",
+									"type": "string"
+								}
+							},
 							"X-Has-More": {
 								"schema": {
 									"type": "boolean"

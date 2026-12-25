@@ -187,3 +187,63 @@ func TestPublicationListFindsPostsByAccountAndVersion(t *testing.T) {
 		require.Equal(t, test.want, postIDs(page.Body), name)
 	}
 }
+
+func TestPublicationActivityBucketCountsMatchBucketsAndReviewScope(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	seedFKWorkspace(t, db, "studio", "", "author")
+	seedFKWorkspace(t, db, "other", "", "author")
+	day := time.Date(2026, time.December, 15, 12, 0, 0, 0, time.UTC)
+	dismissed := day.Add(10 * time.Minute)
+	rows := []models.Publication{
+		{ID: "draft-undated", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusDraft, CreatedAt: day, UpdatedAt: day},
+		{ID: "draft-dated", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusDraft, ScheduledAt: day.Add(time.Hour), CreatedAt: day, UpdatedAt: day},
+		{ID: "ready-undated", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusReady, CreatedAt: day, UpdatedAt: day},
+		{ID: "ready-dated", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusReady, ScheduledAt: day.Add(time.Hour), CreatedAt: day, UpdatedAt: day},
+		{ID: "scheduled", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusScheduled, ScheduledAt: day.Add(time.Hour), CreatedAt: day, UpdatedAt: day},
+		{ID: "publishing", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusPublishing, CreatedAt: day, UpdatedAt: day},
+		{ID: "published", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusPublished, ActualRunAt: day, CreatedAt: day, UpdatedAt: day},
+		{ID: "failed-active", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusFailed, ScheduledAt: day, CreatedAt: day, UpdatedAt: day},
+		{ID: "failed-dismissed", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusFailed, FailureDismissedAt: dismissed, ScheduledAt: day, CreatedAt: day, UpdatedAt: day},
+		{ID: "other-ws", WorkspaceID: "other", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusScheduled, ScheduledAt: day, CreatedAt: day, UpdatedAt: day},
+	}
+	_, err := db.NewInsert().Model(&rows).Exec(t.Context())
+	require.NoError(t, err)
+
+	h := &PublicationHandler{db: db}
+	counts, err := h.countActivityBuckets(t.Context(), "studio", "")
+	require.NoError(t, err)
+	require.Equal(t, activityBucketCounts{
+		Scheduled: 3,
+		Published: 1,
+		Failed:    1,
+		Draft:     3,
+	}, counts)
+
+	for bucket, want := range map[string]int{
+		"scheduled": counts.Scheduled,
+		"published": counts.Published,
+		"failed":    counts.Failed,
+		"draft":     counts.Draft,
+	} {
+		page, err := h.listPublicationsPage(t.Context(), &ListPublicationsInput{WorkspaceID: "studio", ActivityBucket: bucket}, "")
+		require.NoError(t, err)
+		require.Equal(t, want, page.TotalCount, "bucket %s count should match list query", bucket)
+	}
+
+	reviewerID := "reviewer-without-assignments"
+	reviewerCounts, err := h.countActivityBuckets(t.Context(), "studio", reviewerID)
+	require.NoError(t, err)
+	require.Zero(t, reviewerCounts.Draft)
+	require.Zero(t, reviewerCounts.Failed)
+	for bucket, want := range map[string]int{
+		"scheduled": reviewerCounts.Scheduled,
+		"published": reviewerCounts.Published,
+		"failed":    reviewerCounts.Failed,
+		"draft":     reviewerCounts.Draft,
+	} {
+		page, err := h.listPublicationsPage(t.Context(), &ListPublicationsInput{WorkspaceID: "studio", ActivityBucket: bucket}, reviewerID)
+		require.NoError(t, err)
+		require.Equal(t, want, page.TotalCount, "reviewer bucket %s count should match list query", bucket)
+	}
+}

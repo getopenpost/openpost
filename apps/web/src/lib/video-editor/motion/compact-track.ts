@@ -181,8 +181,8 @@ function ceil4(value: number): number {
 	return Math.min(1, Math.ceil(value * 10000) / 10000);
 }
 
-function round3(value: number): number {
-	return Math.round(value * 1000) / 1000;
+function round4(value: number): number {
+	return Math.round(value * 10000) / 10000;
 }
 
 interface EdgeBox {
@@ -278,7 +278,10 @@ export function simplifySafeHidePath(
 		const indices = rdpEdgeIndices(run, tolerance);
 		const knots: EdgeBox[] = indices.map((idx) => ({ ...run[idx]! }));
 
-		// Compute worst-case outward padding per segment so no skipped sample ever
+		const knotTimes = knots.map((knot) => round4(knot.time));
+
+		// Compute worst-case outward padding per segment using the rounded knot times
+		// so no sample (including segment endpoints at unrounded timestamps) ever
 		// pokes outside the linearly interpolated box on any of the 4 sides.
 		const padLeft = new Float64Array(knots.length);
 		const padTop = new Float64Array(knots.length);
@@ -288,17 +291,18 @@ export function simplifySafeHidePath(
 		for (let k = 0; k < indices.length - 1; k++) {
 			const i0 = indices[k]!;
 			const i1 = indices[k + 1]!;
-			if (i1 - i0 <= 1) continue;
 			const a = run[i0]!;
 			const b = run[i1]!;
-			const dt = b.time - a.time;
+			const tA = knotTimes[k]!;
+			const tB = knotTimes[k + 1]!;
+			const dt = tB - tA;
 			let ml = 0;
 			let mt = 0;
 			let mr = 0;
 			let mb = 0;
-			for (let i = i0 + 1; i < i1; i++) {
+			for (let i = i0; i <= i1; i++) {
 				const p = run[i]!;
-				const t = dt > 1e-6 ? (p.time - a.time) / dt : 0;
+				const t = dt > 1e-6 ? Math.max(0, Math.min(1, (p.time - tA) / dt)) : 0;
 				const il = a.left + (b.left - a.left) * t;
 				const it = a.top + (b.top - a.top) * t;
 				const ir = a.right + (b.right - a.right) * t;
@@ -329,7 +333,7 @@ export function simplifySafeHidePath(
 			const width = Math.max(0.005, Math.min(1 - left, Math.round((right - left) * 10000) / 10000));
 			const height = Math.max(0.005, Math.min(1 - top, Math.round((bottom - top) * 10000) / 10000));
 			const entry: HideAreaSample = {
-				time: round3(knot.time),
+				time: knotTimes[k]!,
 				x: left,
 				y: top,
 				width,

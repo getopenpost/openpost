@@ -94,6 +94,13 @@ function boxOnPath(
 	}
 	const a = path[low]!;
 	const b = path[high]!;
+	const knotEps = Math.max(tolerance, 2e-4);
+	if (Math.abs(sourceSeconds - a.time) <= knotEps) {
+		return { box: clampBox(a), lost: Boolean(a.lost) };
+	}
+	if (Math.abs(sourceSeconds - b.time) <= knotEps) {
+		return { box: clampBox(b), lost: Boolean(b.lost) };
+	}
 	const span = b.time - a.time;
 	const t = span > 1e-6 ? clamp((sourceSeconds - a.time) / span, 0, 1) : 0;
 	// If either neighbouring sample was lost, take the outer union box so nothing peeks out.

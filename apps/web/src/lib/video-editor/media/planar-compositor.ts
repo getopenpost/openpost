@@ -233,10 +233,11 @@ export class PlanarCompositor {
 			width: region.right - region.left,
 			height: region.bottom - region.top
 		};
-		// Rotated stabilization and source-coordinate hide areas read the upright frame whole.
+		// Rotated stabilization and source-coordinate hide areas halve large sources
+		// like the upright path so 4K-to-1080p stays sharp and fast without aliasing.
 		const part =
 			hasHide || hasRotatedStab
-				? { area: { x: 0, y: 0, width, height }, halvings: 0 }
+				? this.fullFramePart(width, height, media, hasRotatedStab ? stabilization! : undefined)
 				: neededPart(width, height, media, visible, blur);
 		const { area, halvings } = part;
 		/** Where the part alone goes. */
@@ -290,7 +291,10 @@ export class PlanarCompositor {
 				const change = colourChange(source.colours);
 				if (change) this.recolour(source.planes, all, change);
 				source.colours = PICTURE_COLOURS;
-				applyHideAreasToPlanes(this.memory.bytes, source.planes, hideAreas);
+				applyHideAreasToPlanes(this.memory.bytes, source.planes, hideAreas, {
+					kernel: this.kernel,
+					memory: this.memory
+				});
 			}
 			if (!this.applyFirst(source, first)) return false;
 		}
@@ -478,7 +482,36 @@ export class PlanarCompositor {
 		return true;
 	}
 
-	/** Bilinear inverse-affine sampler for rotated stabilization frames in memory. */
+	/** Choose even halvings for full-frame rotated stabilization or hide-area sources. */
+	private fullFramePart(
+		width: number,
+		height: number,
+		media: PixelRect,
+		stab?: StabilizationPose
+	): FramePart {
+		const effScale = stab ? Math.max(1, stab.scale) : 1;
+		const step = Math.min(
+			width / Math.max(1e-4, Math.abs(media.width) * effScale),
+			height / Math.max(1e-4, Math.abs(media.height) * effScale)
+		);
+		// Bilinear affine sampling aliases above ~1.45x shrink; halving keeps step near 1.
+		const limit = stab ? step / 0.72 : step + 1e-3;
+		let halvings = 0;
+		let unit = 4; // 2 << halvings, keeping 4:2:0 chroma dimensions even after halving
+		while (
+			2 ** (halvings + 1) <= limit &&
+			width >= 16 * (unit >> 1) &&
+			height >= 16 * (unit >> 1) &&
+			width % unit === 0 &&
+			height % unit === 0
+		) {
+			halvings++;
+			unit *= 2;
+		}
+		return { area: { x: 0, y: 0, width, height }, halvings };
+	}
+
+	/** WASM SIMD bilinear inverse-affine sampler for rotated stabilization frames in memory. */
 	private resampleAffine(
 		{ planes }: Source,
 		media: PixelRect,
@@ -486,7 +519,6 @@ export class PlanarCompositor {
 		target: Planes,
 		region: Region
 	): void {
-		const bytes = this.memory.bytes;
 		const to = planesOf(target);
 		const cx = media.x + media.width * 0.5;
 		const cy = media.y + media.height * 0.5;
@@ -500,47 +532,49 @@ export class PlanarCompositor {
 		const sin = Math.sin(rad);
 		const shiftX = stab.tx * mw;
 		const shiftY = stab.ty * mh;
+		const FIXED = 65536;
 
 		for (const [index, [srcAddr, srcW, srcH]] of planesOf(planes).entries()) {
 			const shrink = index === 0 ? 1 : 2;
 			const [dstAddr, dstStride] = to[index]!;
 			const left = region.left / shrink;
 			const top = region.top / shrink;
-			const right = region.right / shrink;
-			const bottom = region.bottom / shrink;
-			const maxU = srcW - 1;
-			const maxV = srcH - 1;
+			const outW = (region.right - region.left) / shrink;
+			const outH = (region.bottom - region.top) / shrink;
+			if (outW <= 0 || outH <= 0) continue;
 
-			for (let py = top; py < bottom; py++) {
-				const qy = (py + 0.5) * shrink;
-				const qly = (qy - cy) * signY;
-				const ry = qly * invScale - shiftY;
-				const dstRow = dstAddr + py * dstStride;
-				for (let px = left; px < right; px++) {
-					const qx = (px + 0.5) * shrink;
-					const qlx = (qx - cx) * signX;
-					const rx = qlx * invScale - shiftX;
-					const lx = cos * rx + sin * ry;
-					const ly = -sin * rx + cos * ry;
-					let u = (lx / mw + 0.5) * srcW - 0.5;
-					let v = (ly / mh + 0.5) * srcH - 0.5;
-					if (u < 0) u = 0;
-					else if (u > maxU) u = maxU;
-					if (v < 0) v = 0;
-					else if (v > maxV) v = maxV;
-					const x0 = Math.floor(u);
-					const y0 = Math.floor(v);
-					const x1 = x0 < maxU ? x0 + 1 : maxU;
-					const y1 = y0 < maxV ? y0 + 1 : maxV;
-					const fx = u - x0;
-					const fy = v - y0;
-					const row0 = srcAddr + y0 * srcW;
-					const row1 = srcAddr + y1 * srcW;
-					const topVal = bytes[row0 + x0]! + (bytes[row0 + x1]! - bytes[row0 + x0]!) * fx;
-					const botVal = bytes[row1 + x0]! + (bytes[row1 + x1]! - bytes[row1 + x0]!) * fx;
-					bytes[dstRow + px] = Math.round(topVal + (botVal - topVal) * fy);
-				}
-			}
+			const qx0 = (left + 0.5) * shrink;
+			const qy0 = (top + 0.5) * shrink;
+			const rx0 = (qx0 - cx) * signX * invScale - shiftX;
+			const ry0 = (qy0 - cy) * signY * invScale - shiftY;
+			const lx0 = cos * rx0 + sin * ry0;
+			const ly0 = -sin * rx0 + cos * ry0;
+			const u0 = (lx0 / mw + 0.5) * srcW - 0.5;
+			const v0 = (ly0 / mh + 0.5) * srcH - 0.5;
+
+			const stepX = shrink * signX * invScale;
+			const stepY = shrink * signY * invScale;
+			const duDx = ((cos * stepX) / mw) * srcW;
+			const dvDx = ((-sin * stepX) / mh) * srcH;
+			const duDy = ((sin * stepY) / mw) * srcW;
+			const dvDy = ((cos * stepY) / mh) * srcH;
+
+			this.kernel.resampleAffine(
+				srcAddr,
+				srcW,
+				srcW,
+				srcH,
+				dstAddr + top * dstStride + left,
+				dstStride,
+				outW,
+				outH,
+				Math.round(u0 * FIXED),
+				Math.round(v0 * FIXED),
+				Math.round(duDx * FIXED),
+				Math.round(dvDx * FIXED),
+				Math.round(duDy * FIXED),
+				Math.round(dvDy * FIXED)
+			);
 		}
 	}
 

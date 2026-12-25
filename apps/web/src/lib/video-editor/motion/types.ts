@@ -99,10 +99,10 @@ export interface HideArea {
 	strength?: number;
 	/** Solid fill hex color for cover mode (default '#000000'). */
 	color?: string;
-	/** Inclusive active start time in source seconds. */
-	start: number;
-	/** Inclusive active end time in source seconds. */
-	end: number;
+	/** Inclusive active start time in source seconds. Missing means from the clip start. */
+	start?: number;
+	/** Inclusive active end time in source seconds. Missing means through the clip end. */
+	end?: number;
 	/** Fixed box (when still) or anchor box (when following). */
 	box: NormalizedBox;
 	/** Whether this area follows the subject across its range. */

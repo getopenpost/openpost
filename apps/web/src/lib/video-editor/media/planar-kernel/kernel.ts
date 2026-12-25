@@ -141,6 +141,46 @@ export type PlanarKernel = {
 		width: number,
 		height: number
 	): void;
+	/** Bilinear inverse-affine resample (16.16 fixed-point coordinates) for rotated stabilization. */
+	resampleAffine(
+		source: number,
+		sourceStride: number,
+		sourceWidth: number,
+		sourceHeight: number,
+		target: number,
+		targetStride: number,
+		width: number,
+		height: number,
+		uOrigin: number,
+		vOrigin: number,
+		duDx: number,
+		dvDx: number,
+		duDy: number,
+		dvDy: number
+	): void;
+	/** 3-pass separable box blur over a rectangular or elliptical region of an 8-bit plane. */
+	boxBlurRegion(
+		plane: number,
+		stride: number,
+		x0: number,
+		y0: number,
+		width: number,
+		height: number,
+		radius: number,
+		ellipse: number,
+		scratch: number
+	): void;
+	/** Block-mean mosaic redaction over a rectangular or elliptical region of an 8-bit plane. */
+	pixelateRegion(
+		plane: number,
+		stride: number,
+		x0: number,
+		y0: number,
+		width: number,
+		height: number,
+		block: number,
+		ellipse: number
+	): void;
 };
 
 let compiled: WebAssembly.Module | undefined;

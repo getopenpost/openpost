@@ -34,6 +34,7 @@ import {
 	type VideoSegmentJob,
 	type VideoSegmentSettings
 } from '../../media/render-segments';
+import type { SegmentTimingStats } from '../../media/export-timing-report';
 import type { SegmentPlanContext } from '../../media/segment-plan';
 import { ENCODER_INPUT, prepareSplices } from '../../media/splice-job';
 import { encodesFromMemory } from '../../media/video-picture-composer';
@@ -90,6 +91,18 @@ export interface PreparePiecesInput {
 	totalFrames: number;
 	pieces?: readonly ExportPiece[];
 	fonts?: readonly TextFontFace[];
+	/** Pre-probed decoder description bytes (e.g. from hardware probe) to skip a redundant probe. */
+	encoderDescription?: Uint8Array | null;
+}
+
+function encoderProfileId(hardware: boolean, settings: VideoSegmentSettings): string {
+	const cfg = settings.encoderConfig;
+	return [
+		hardware ? 'hw' : 'sw',
+		cfg?.codec ?? settings.codec,
+		cfg?.bitrateMode ?? 'default',
+		cfg?.latencyMode ?? 'default'
+	].join(':');
 }
 
 /** Plan stable pieces and compute their allow-everything fingerprints for an export or pre-render. */
@@ -109,20 +122,31 @@ export async function prepareExportPiecePlan(
 					bitrate: settings.bitrate,
 					hardwareAcceleration: 'prefer-hardware'
 				}).catch(() => false);
-	const fromMemory = settings.join
-		? true
-		: settings.hardwareEncode !== undefined
-			? !settings.hardwareEncode && settings.width % 2 === 0 && settings.height % 2 === 0
-			: await encodesFromMemory(settings).catch(() => true);
-	const described = settings.encoderConfig
-		? await describeDirectEncoderConfig(settings.encoderConfig, fps).catch(() => null)
-		: null;
-	const encoderConfigKey = described
-		? decoderConfigKey({
-				codec: described.codec,
-				description: described.description ?? undefined
-			})
-		: undefined;
+	const fromMemory =
+		settings.composition !== undefined
+			? settings.composition === 'memory'
+			: settings.join
+				? true
+				: settings.hardwareEncode !== undefined
+					? !settings.hardwareEncode && settings.width % 2 === 0 && settings.height % 2 === 0
+					: await encodesFromMemory(settings).catch(() => true);
+	let encoderConfigKey: string | undefined;
+	if (input.encoderDescription && settings.encoderConfig) {
+		encoderConfigKey = decoderConfigKey({
+			codec: settings.encoderConfig.codec,
+			description: input.encoderDescription
+		});
+	} else if (settings.encoderConfig) {
+		const described = await describeDirectEncoderConfig(settings.encoderConfig, fps).catch(
+			() => null
+		);
+		encoderConfigKey = described
+			? decoderConfigKey({
+					codec: described.codec,
+					description: described.description ?? undefined
+				})
+			: undefined;
+	}
 	const joiner = settings.join ? new StreamJoiner(settings.join) : null;
 
 	const hasTimeline = Boolean(project.timeline?.items?.length);
@@ -144,6 +168,7 @@ export async function prepareExportPiecePlan(
 		quality,
 		colorHandling: fromMemory ? ('memory-bt709-limited' as const) : ('canvas-gpu' as const),
 		hardware,
+		encoderProfile: encoderProfileId(hardware, settings),
 		encoderConfigKey,
 		fonts,
 		joinDescription: joiner?.description ?? null
@@ -230,6 +255,14 @@ function finalizeSegmentForStream(
 	return decoded.segment;
 }
 
+export interface CachedSegmentExecutionPlan {
+	settings: VideoSegmentSettings;
+	limits: (splices: boolean) => SegmentWorkerLimits;
+	workerSettings?: (workerIndex: number) => VideoSegmentSettings;
+	encoderDescription?: Uint8Array | null;
+	onTiming?: (stats: SegmentTimingStats, totalSegments: number) => void;
+}
+
 export interface CachedSegmentEncoderOptions {
 	workspaceId?: string;
 	quality: RenderQuality;
@@ -238,6 +271,8 @@ export interface CachedSegmentEncoderOptions {
 	media: () => MediaMetadata[];
 	store?: RenderAheadPieceStore;
 	onCachedFrames?: (frames: number) => void;
+	/** Optional hardware-aware execution planner overriding worker settings and limits. */
+	resolveExecution?: (job: VideoSegmentJob) => Promise<CachedSegmentExecutionPlan>;
 	/** Optional handoff hook to take over matching in-flight pieces from an active render-ahead pass. */
 	claimInFlight?: (wanted: InFlightClaimRequest) => ClaimedInFlightPieces | null;
 	/** Called when no in-flight pieces are claimed so any non-matching pass is stopped immediately. */
@@ -258,13 +293,18 @@ export function createCachedSegmentEncoder(
 		store.beginExportWriteBatch();
 		try {
 			const media = job.media ?? options.media();
+			const execution = options.resolveExecution
+				? await options.resolveExecution({ ...job, media })
+				: null;
+			const activeSettings = execution?.settings ?? job.settings;
 			const plan = await prepareExportPiecePlan({
 				project: job.project,
 				media,
-				settings: job.settings,
+				settings: activeSettings,
 				quality: options.quality,
 				totalFrames: job.totalFrames,
-				pieces: job.pieces
+				pieces: job.pieces,
+				encoderDescription: execution?.encoderDescription
 			});
 			const fps = job.project.metadata.fps;
 			const { segments, workCosts, hashes, joiner, join, encoderConfigKey, hardware } = plan;
@@ -356,6 +396,7 @@ export function createCachedSegmentEncoder(
 						kind: segment.splice && encoded.encodedFrames === 0 ? 'splice' : 'encode',
 						joinedIndex: isRaw ? undefined : origIndex,
 						encoderConfigKey: isRaw ? decoderConfigKey(encoded.decoderConfig) : undefined,
+						hardware: isRaw && hardware,
 						runId
 					})
 					.catch(() => false);
@@ -366,14 +407,18 @@ export function createCachedSegmentEncoder(
 				segment: VideoSegment
 			): Promise<EncodedVideoSegment> => {
 				let singleFrames = 0;
+				const fallbackSettings = execution?.workerSettings
+					? { ...execution.workerSettings(0), deferJoin: true }
+					: { ...activeSettings, deferJoin: true };
 				const singleJob: VideoSegmentJob = {
 					...job,
 					media,
-					settings: { ...job.settings, deferJoin: true },
+					settings: fallbackSettings,
 					planned: {
 						segments: [{ ...segment, index: 0 }],
 						workCosts: [workCosts[origIndex]!]
 					},
+					onTiming: execution?.onTiming,
 					onProgress: (done) => {
 						const delta = Math.max(0, done - singleFrames);
 						singleFrames = done;
@@ -383,7 +428,7 @@ export function createCachedSegmentEncoder(
 				};
 				for await (const raw of encodeSegmentsInWorkers(
 					singleJob,
-					{ total: 1, encoding: 1 },
+					{ total: 1, encoding: 1, hwEncoding: hardware ? 1 : 0 },
 					options.openWorker
 				)) {
 					const remapped: EncodedVideoSegment = { ...raw, index: origIndex };
@@ -403,20 +448,38 @@ export function createCachedSegmentEncoder(
 			let nextMissingCursor = 0;
 			if (missingSegments.length > 0) {
 				const hasMissingSplices = missingSegments.some((s) => s.splice !== undefined);
-				const fullLimits = options.limitsFor(hasMissingSplices, hardware);
+				const fullLimits = execution
+					? execution.limits(hasMissingSplices)
+					: options.limitsFor(hasMissingSplices, hardware);
 				const drainReduction = claimed ? Math.floor(claimed.drainingWorkers / 2) : 0;
+				const reducedEncoding =
+					drainReduction > 0
+						? Math.max(1, fullLimits.encoding - drainReduction)
+						: fullLimits.encoding;
 				const limits: SegmentWorkerLimits =
 					drainReduction > 0
 						? {
-								total: Math.max(2, fullLimits.total - drainReduction),
-								encoding: Math.max(2, fullLimits.encoding - drainReduction)
+								total: Math.max(reducedEncoding, fullLimits.total - drainReduction),
+								encoding: reducedEncoding,
+								hwEncoding:
+									fullLimits.hwEncoding !== undefined
+										? Math.min(reducedEncoding, fullLimits.hwEncoding)
+										: undefined
 							}
 						: fullLimits;
+				const missingWorkerSettings = execution?.workerSettings
+					? (workerIndex: number): VideoSegmentSettings => ({
+							...execution.workerSettings!(workerIndex),
+							deferJoin: true
+						})
+					: undefined;
 				const missingJob: VideoSegmentJob = {
 					...job,
 					media,
-					settings: { ...job.settings, deferJoin: true },
+					settings: { ...activeSettings, deferJoin: true },
 					planned: { segments: missingSegments, workCosts: missingCosts },
+					workerSettings: missingWorkerSettings,
+					onTiming: execution?.onTiming,
 					onProgress: (done) => {
 						missingFramesDone = done;
 						reportProgress();

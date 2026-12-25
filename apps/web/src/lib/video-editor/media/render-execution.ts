@@ -5,9 +5,12 @@ import type { Project } from '../project/types';
 import { exportStorageRoot, exportWorkspaceId } from '../workspace-fs/export-storage';
 import {
 	createCachedAudioEncoder,
-	createCachedSegmentEncoder
+	createCachedSegmentEncoder,
+	type CachedSegmentExecutionPlan
 } from '../export/render-ahead/cached-export';
 import { renderAheadController } from '../export/render-ahead/controller.svelte';
+import { renderAheadStore } from '../export/render-ahead/piece-store';
+import { renderAheadScopeForWorkspace } from '../export/render-ahead/version';
 import { mediaPool } from './pool.svelte';
 import type {
 	AudioExportOptions,
@@ -33,8 +36,9 @@ import {
 	inspectProjectEffects,
 	markHardwareEncoderFailed,
 	measureGpuDrawMs,
-	probeHardwareCapabilities,
+	probeHardwareCapabilitiesForExport,
 	probeSummaryFromCapabilities,
+	recordFirstSegmentHardwareMeasurement,
 	type ExportExecutionPlan,
 	type HardwareCapabilities
 } from './hardware-export-probe';
@@ -342,125 +346,165 @@ function createWorkerSegmentRunContext(): WorkerSegmentRunContext {
 	};
 }
 
+interface ResolvedExportWorkerPlan {
+	plan: ExportExecutionPlan;
+	capabilities: HardwareCapabilities;
+	baseSettings: VideoSegmentSettings;
+	workerSettings: (index: number) => VideoSegmentSettings;
+	onTiming: (stats: SegmentTimingStats, totalSegments: number) => void;
+}
+
+async function resolveExportWorkerPlan(
+	job: Parameters<VideoSegmentEncoder>[0],
+	dependencies: RenderExecutionDependencies,
+	runContext: WorkerSegmentRunContext
+): Promise<ResolvedExportWorkerPlan> {
+	// SAFETY: Chromium reports deviceMemory; elsewhere it is missing and only the cores count.
+	const { deviceMemory } = navigator as Navigator & { deviceMemory?: number };
+	const hasSplices = job.pieces?.some((piece) => piece.splice) ?? false;
+	const { codec, width, height, bitrate } = job.settings;
+	const fps = job.project.metadata.fps;
+	const cores = navigator.hardwareConcurrency;
+	const media = job.media ?? dependencies.media();
+	const videos = media.filter((entry) => entry.mimeType.startsWith('video/'));
+	const largestVideo = videos.reduce<(typeof videos)[number] | null>(
+		(best, entry) =>
+			!best || entry.width * entry.height > best.width * best.height ? entry : best,
+		null
+	);
+	const sourcePixels = largestVideo ? largestVideo.width * largestVideo.height : 0;
+
+	const capabilities = await probeHardwareCapabilitiesForExport({
+		codec,
+		width,
+		height,
+		bitrate,
+		fps,
+		cores,
+		memoryGb: deviceMemory,
+		knownSoftwareConfig: job.settings.hardwareEncode ? null : (job.settings.encoderConfig ?? null),
+		knownHardwareHint: job.settings.hardwareEncode
+	});
+	const effects = inspectProjectEffects(job.project, width, height);
+	const needsGpuDrawProbe =
+		capabilities.hwSupported &&
+		width % 2 === 0 &&
+		height % 2 === 0 &&
+		!hasSplices &&
+		!effects.hasPlanarEffects &&
+		!effects.hasCanvasOnlyEffects;
+	const gpuDrawMs = needsGpuDrawProbe
+		? measureGpuDrawMs(largestVideo?.width ?? width, largestVideo?.height ?? height, width, height)
+		: 0;
+	const plan = chooseExportExecutionPlan(capabilities, {
+		codec,
+		width,
+		height,
+		fps,
+		bitrate,
+		totalFrames: job.totalFrames,
+		cores,
+		memoryGb: deviceMemory,
+		sourcePixels,
+		gpuDrawMs,
+		hasSplices,
+		hasPlanarEffects: effects.hasPlanarEffects,
+		hasCanvasOnlyEffects: effects.hasCanvasOnlyEffects
+	});
+
+	runContext.plan = plan;
+	runContext.capabilities = capabilities;
+	runContext.codec = codec;
+	runContext.width = width;
+	runContext.height = height;
+	runContext.fps = fps;
+	runContext.bitrate = bitrate;
+	runContext.totalFrames = job.totalFrames;
+	runContext.segments = 0;
+	runContext.stats = emptySegmentTimingStats();
+
+	const useHw = plan.hwWorkers > 0;
+	const baseSettings: VideoSegmentSettings = {
+		...job.settings,
+		hardwareEncode: useHw,
+		acceleration: useHw ? 'prefer-hardware' : 'prefer-software',
+		composition: plan.composition,
+		decoderHardwareAcceleration:
+			useHw && plan.composition === 'gpu' ? 'prefer-hardware' : 'no-preference',
+		maxInFlight: useHw ? plan.hwMaxInFlight : plan.swMaxInFlight,
+		encoderConfig: (useHw ? plan.hwConfig : plan.swConfig) ?? job.settings.encoderConfig
+	};
+	const workerSettings = (index: number): VideoSegmentSettings => {
+		if (index < plan.hwWorkers) {
+			return {
+				...baseSettings,
+				hardwareEncode: true,
+				acceleration: 'prefer-hardware',
+				composition: plan.composition,
+				decoderHardwareAcceleration:
+					plan.composition === 'gpu' ? 'prefer-hardware' : 'no-preference',
+				maxInFlight: plan.hwMaxInFlight,
+				encoderConfig: plan.hwConfig ?? baseSettings.encoderConfig
+			};
+		}
+		if (index < plan.encodingWorkers) {
+			return {
+				...baseSettings,
+				hardwareEncode: false,
+				acceleration: 'prefer-software',
+				composition: plan.composition,
+				decoderHardwareAcceleration: 'no-preference',
+				maxInFlight: plan.swMaxInFlight,
+				encoderConfig: plan.swConfig ?? baseSettings.encoderConfig
+			};
+		}
+		// Copy-only worker for spliced stretches: never opens an extra hardware session.
+		return {
+			...baseSettings,
+			hardwareEncode: false,
+			acceleration: 'prefer-software',
+			composition: 'memory',
+			decoderHardwareAcceleration: 'no-preference',
+			maxInFlight: 4,
+			encoderConfig: plan.swConfig ?? baseSettings.encoderConfig
+		};
+	};
+
+	let measuredFirstHwSegment = false;
+	const onTiming = (stats: SegmentTimingStats, totalSegments: number): void => {
+		runContext.segments = totalSegments;
+		mergeSegmentTimingStats(runContext.stats, stats);
+		if (!measuredFirstHwSegment && capabilities.provisional && stats.hwEncodedFrames > 0) {
+			measuredFirstHwSegment = true;
+			recordFirstSegmentHardwareMeasurement({ codec, width, height, fps, bitrate }, capabilities, {
+				encodedFrames: stats.hwEncodedFrames,
+				encodeMs: stats.encodeSubmitMs + stats.encodeWaitMs,
+				flushMs: stats.flushMs
+			});
+		}
+	};
+
+	return { plan, capabilities, baseSettings, workerSettings, onTiming };
+}
+
 /** Several workers when the computer has the cores for them, so the page itself stays free. */
 function workerSegmentEncoder(
 	workspaceRoot: FileSystemDirectoryHandle,
 	dependencies: RenderExecutionDependencies,
 	runContext: WorkerSegmentRunContext
 ): VideoSegmentEncoder {
-	// SAFETY: Chromium reports deviceMemory; elsewhere it is missing and only the cores count.
-	const { deviceMemory } = navigator as Navigator & { deviceMemory?: number };
 	const openWorker = segmentWorkerOpener(workspaceRoot, dependencies);
 	return async function* (job) {
-		const hasSplices = job.pieces?.some((piece) => piece.splice) ?? false;
-		const { codec, width, height, bitrate } = job.settings;
-		const fps = job.project.metadata.fps;
-		const cores = navigator.hardwareConcurrency;
 		const media = job.media ?? dependencies.media();
-		const videos = media.filter((entry) => entry.mimeType.startsWith('video/'));
-		const largestVideo = videos.reduce<(typeof videos)[number] | null>(
-			(best, entry) =>
-				!best || entry.width * entry.height > best.width * best.height ? entry : best,
-			null
+		const { plan, baseSettings, workerSettings, onTiming } = await resolveExportWorkerPlan(
+			{ ...job, media },
+			dependencies,
+			runContext
 		);
-		const sourcePixels = largestVideo ? largestVideo.width * largestVideo.height : 0;
-
-		const capabilities = await probeHardwareCapabilities({
-			codec,
-			width,
-			height,
-			bitrate,
-			fps,
-			cores,
-			memoryGb: deviceMemory
-		});
-		const effects = inspectProjectEffects(job.project, width, height);
-		const needsGpuDrawProbe =
-			capabilities.hwSupported &&
-			width % 2 === 0 &&
-			height % 2 === 0 &&
-			!hasSplices &&
-			!effects.hasPlanarEffects &&
-			!effects.hasCanvasOnlyEffects;
-		const gpuDrawMs = needsGpuDrawProbe
-			? measureGpuDrawMs(
-					largestVideo?.width ?? width,
-					largestVideo?.height ?? height,
-					width,
-					height
-				)
-			: 0;
-		const plan = chooseExportExecutionPlan(capabilities, {
-			codec,
-			width,
-			height,
-			fps,
-			bitrate,
-			totalFrames: job.totalFrames,
-			cores,
-			memoryGb: deviceMemory,
-			sourcePixels,
-			gpuDrawMs,
-			hasSplices,
-			hasPlanarEffects: effects.hasPlanarEffects,
-			hasCanvasOnlyEffects: effects.hasCanvasOnlyEffects
-		});
-
-		runContext.plan = plan;
-		runContext.capabilities = capabilities;
-		runContext.codec = codec;
-		runContext.width = width;
-		runContext.height = height;
-		runContext.fps = fps;
-		runContext.bitrate = bitrate;
-		runContext.totalFrames = job.totalFrames;
-		runContext.segments = 0;
-		runContext.stats = emptySegmentTimingStats();
-
 		const limits = {
 			total: plan.totalWorkers,
 			encoding: plan.encodingWorkers,
 			hwEncoding: plan.hwWorkers
-		};
-
-		const baseSettings: VideoSegmentSettings = {
-			...job.settings,
-			hardwareEncode: plan.hwWorkers > 0
-		};
-		const workerSettings = (index: number): VideoSegmentSettings => {
-			if (index < plan.hwWorkers) {
-				return {
-					...baseSettings,
-					hardwareEncode: true,
-					acceleration: 'prefer-hardware',
-					composition: plan.composition,
-					decoderHardwareAcceleration:
-						plan.composition === 'gpu' ? 'prefer-hardware' : 'no-preference',
-					maxInFlight: plan.hwMaxInFlight,
-					encoderConfig: plan.hwConfig ?? baseSettings.encoderConfig
-				};
-			}
-			if (index < plan.encodingWorkers) {
-				return {
-					...baseSettings,
-					hardwareEncode: false,
-					acceleration: 'prefer-software',
-					composition: plan.composition,
-					decoderHardwareAcceleration: 'no-preference',
-					maxInFlight: plan.swMaxInFlight,
-					encoderConfig: plan.swConfig ?? baseSettings.encoderConfig
-				};
-			}
-			// Copy-only worker for spliced stretches: never opens an extra hardware session.
-			return {
-				...baseSettings,
-				hardwareEncode: false,
-				acceleration: 'prefer-software',
-				composition: 'memory',
-				decoderHardwareAcceleration: 'no-preference',
-				maxInFlight: 4,
-				encoderConfig: plan.swConfig ?? baseSettings.encoderConfig
-			};
 		};
 
 		yield* encodeSegmentsInWorkers(
@@ -470,10 +514,7 @@ function workerSegmentEncoder(
 				media,
 				hardwareFlushCostFrames: plan.segmentFlushCostFrames,
 				workerSettings,
-				onTiming: (stats, totalSegments) => {
-					runContext.segments = totalSegments;
-					mergeSegmentTimingStats(runContext.stats, stats);
-				}
+				onTiming
 			},
 			limits,
 			openWorker
@@ -587,6 +628,28 @@ export async function renderVideoExport(
 									hardware,
 									sourcePixels
 								}),
+							resolveExecution: async (job): Promise<CachedSegmentExecutionPlan> => {
+								const resolved = await resolveExportWorkerPlan(
+									job,
+									defaultDependencies,
+									runContext
+								);
+								return {
+									settings: resolved.baseSettings,
+									limits: (hasMissingSplices) => ({
+										total: hasMissingSplices
+											? resolved.plan.totalWorkers
+											: resolved.plan.encodingWorkers,
+										encoding: resolved.plan.encodingWorkers,
+										hwEncoding: resolved.plan.hwWorkers
+									}),
+									workerSettings: resolved.workerSettings,
+									encoderDescription: resolved.plan.hwWorkers
+										? resolved.plan.hwDescription
+										: undefined,
+									onTiming: resolved.onTiming
+								};
+							},
 							openWorker,
 							media: defaultDependencies.media,
 							onCachedFrames: (frames) => {
@@ -613,7 +676,7 @@ export async function renderVideoExport(
 					return await render({ ...encoders, copyPictures: false });
 				}
 				// If a hardware encoder failed mid-export, mark this browser+settings bucket as
-				// software-only and retry cleanly without losing the user's export.
+				// software-only, discard pieces that encoder produced, and retry cleanly.
 				if (
 					!isAbortError(error) &&
 					!fallbackReason(error) &&
@@ -629,6 +692,11 @@ export async function renderVideoExport(
 						runContext.capabilities?.swConfig ?? null,
 						runContext.bitrate
 					);
+					if (usePieceStore) {
+						await renderAheadStore
+							.clearHardwareVideoPieces(renderAheadScopeForWorkspace(workspaceId), project.id)
+							.catch(() => undefined);
+					}
 					cachedFrames = 0;
 					renderAheadSession.abortRemaining();
 					return await render({ ...encoders, copyPictures: options.copyPictures });

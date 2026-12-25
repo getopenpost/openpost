@@ -112,6 +112,7 @@ interface ManifestEntry {
 	lastUsedAt: number;
 	kind: 'video' | 'audio';
 	encoderConfigKey?: string;
+	hardware?: boolean;
 	rendererVersion: number;
 	appVersion: string;
 }
@@ -608,6 +609,7 @@ interface InFlightWrite {
 	approxBytes: number;
 	kind: 'video' | 'audio';
 	encoderConfigKey?: string;
+	hardware?: boolean;
 }
 
 interface DeferredWrite {
@@ -618,6 +620,7 @@ interface DeferredWrite {
 	entry: InFlightWrite;
 	kind: 'video' | 'audio';
 	encoderConfigKey?: string;
+	hardware?: boolean;
 	runId?: string;
 	resolve: (written: boolean) => void;
 }
@@ -1099,6 +1102,7 @@ export class RenderAheadPieceStore {
 		kind: 'encode' | 'splice';
 		joinedIndex?: number;
 		encoderConfigKey?: string;
+		hardware?: boolean;
 		runId?: string;
 	}): Promise<boolean> {
 		if (input.segment.fallbackFonts) return Promise.resolve(false);
@@ -1137,7 +1141,8 @@ export class RenderAheadPieceStore {
 				getBytes,
 				'video',
 				encoderKey,
-				input.runId
+				input.runId,
+				input.hardware
 			);
 		}
 		const bytes = encodeVideoSegmentBinary({
@@ -1158,7 +1163,8 @@ export class RenderAheadPieceStore {
 			bytes,
 			'video',
 			encoderKey,
-			input.runId
+			input.runId,
+			input.hardware
 		);
 	}
 
@@ -1267,7 +1273,8 @@ export class RenderAheadPieceStore {
 		getBytes: () => Uint8Array<ArrayBuffer>,
 		kind: 'video' | 'audio',
 		encoderConfigKey?: string,
-		runId?: string
+		runId?: string,
+		hardware?: boolean
 	): Promise<boolean> {
 		if (runId && this.exhaustedRuns.has(runId)) return Promise.resolve(false);
 		if (this.pendingWriteBytes + approxBytes > this.maxPendingWriteBytes) {
@@ -1278,7 +1285,8 @@ export class RenderAheadPieceStore {
 			getBytes,
 			approxBytes,
 			kind,
-			encoderConfigKey
+			encoderConfigKey,
+			hardware
 		};
 		this.pendingWriteBytes += approxBytes;
 		this.inFlightWrites.set(cacheKey, entry);
@@ -1291,6 +1299,7 @@ export class RenderAheadPieceStore {
 				entry,
 				kind,
 				encoderConfigKey,
+				hardware,
 				runId,
 				resolve
 			});
@@ -1370,7 +1379,7 @@ export class RenderAheadPieceStore {
 								});
 								const prev = project.entries[item.fileName];
 								if (prev) project.bytes = Math.max(0, project.bytes - prev.bytes);
-								project.entries[item.fileName] = {
+								const nextEntry: ManifestEntry = {
 									bytes: bytes.byteLength,
 									lastUsedAt: now,
 									kind: item.kind,
@@ -1378,6 +1387,8 @@ export class RenderAheadPieceStore {
 									rendererVersion: RENDER_AHEAD_VERSION,
 									appVersion: this.appVersion
 								};
+								if (item.hardware) nextEntry.hardware = true;
+								project.entries[item.fileName] = nextEntry;
 								project.bytes += bytes.byteLength;
 								project.lastUsedAt = now;
 								if (item.runId) this.trackRunFile(item.runId, item.fileName);
@@ -1428,7 +1439,8 @@ export class RenderAheadPieceStore {
 		bytes: Uint8Array<ArrayBuffer>,
 		kind: 'video' | 'audio',
 		encoderConfigKey?: string,
-		runId?: string
+		runId?: string,
+		hardware?: boolean
 	): Promise<boolean> {
 		if (runId && this.exhaustedRuns.has(runId)) return Promise.resolve(false);
 		if (this.pendingWriteBytes + bytes.byteLength > this.maxPendingWriteBytes) {
@@ -1439,7 +1451,8 @@ export class RenderAheadPieceStore {
 			getBytes: () => bytes,
 			approxBytes: bytes.byteLength,
 			kind,
-			encoderConfigKey
+			encoderConfigKey,
+			hardware
 		};
 		this.pendingWriteBytes += bytes.byteLength;
 		this.inFlightWrites.set(cacheKey, entry);
@@ -1497,7 +1510,7 @@ export class RenderAheadPieceStore {
 						});
 						const prev = project.entries[fileName];
 						if (prev) project.bytes = Math.max(0, project.bytes - prev.bytes);
-						project.entries[fileName] = {
+						const nextEntry: ManifestEntry = {
 							bytes: bytes.byteLength,
 							lastUsedAt: now,
 							kind,
@@ -1505,6 +1518,8 @@ export class RenderAheadPieceStore {
 							rendererVersion: RENDER_AHEAD_VERSION,
 							appVersion: this.appVersion
 						};
+						if (hardware) nextEntry.hardware = true;
+						project.entries[fileName] = nextEntry;
 						project.bytes += bytes.byteLength;
 						project.lastUsedAt = now;
 						if (runId) this.trackRunFile(runId, fileName);
@@ -1680,6 +1695,52 @@ export class RenderAheadPieceStore {
 				});
 			});
 		await this.writeChain;
+	}
+
+	/** Remove every hardware-encoded video piece for one project after a runtime hardware failure. */
+	async clearHardwareVideoPieces(scope: string, projectId: string): Promise<number> {
+		const prefix = `${projectManifestKey(scope, projectId)}/`;
+		let removed = 0;
+		this.cancelDeferredMatching(
+			(item) => item.cacheKey.startsWith(prefix) && item.kind === 'video' && item.hardware === true
+		);
+		for (const [key, entry] of this.inFlightWrites.entries()) {
+			if (key.startsWith(prefix) && entry.kind === 'video' && entry.hardware === true) {
+				this.inFlightWrites.delete(key);
+				removed++;
+			}
+		}
+		this.writeChain = this.writeChain
+			.catch(() => undefined)
+			.then(async () => {
+				await this.withStoreLock(async () => {
+					const root = await this.adapter.getRoot();
+					if (!root) return;
+					const manifest = await this.freshManifestLocked(root);
+					const projKey = projectManifestKey(scope, projectId);
+					const project = manifest.projects[projKey];
+					if (!project) return;
+					const dir = await this.projectDir(scope, projectId, false, root);
+					let dirty = false;
+					for (const [fileName, entry] of Object.entries(project.entries)) {
+						if (entry.kind !== 'video' || entry.hardware !== true) continue;
+						if (dir) {
+							try {
+								await dir.removeEntry(fileName);
+							} catch {
+								// Missing entry is already removed.
+							}
+						}
+						project.bytes = Math.max(0, project.bytes - entry.bytes);
+						delete project.entries[fileName];
+						removed++;
+						dirty = true;
+					}
+					if (dirty) await this.saveManifest(root, manifest);
+				});
+			});
+		await this.writeChain;
+		return removed;
 	}
 
 	/** Remove all stored pieces for one project in a scope. */

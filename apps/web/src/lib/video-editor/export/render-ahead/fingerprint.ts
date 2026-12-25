@@ -208,6 +208,8 @@ export interface PieceFingerprintEnvironment {
 	colorHandling: 'memory-bt709-limited' | 'canvas-gpu';
 	/** Whether the browser uses hardware-accelerated encoding for this export. */
 	hardware: boolean;
+	/** Explicit encoder mode/profile identity so HW and SW or differing rate controls never mix. */
+	encoderProfile?: string;
 	/** Live encoder stream configuration key (from describeEncoder) when known. */
 	encoderConfigKey?: string;
 	/** Page font faces passed to workers (`pageFontFaces()`). */
@@ -1218,11 +1220,22 @@ export function buildVideoPieceFingerprintPayload(
 	}
 
 	// Output/encoder settings (omit startFrame because pieces are relative to their own start, and
-	// omit raw `join` / `deferJoin` because raw encoded pieces are join-independent; omit redundant
-	// pre-probed worker hints already captured by `hardware` and `encoderConfigKey`).
+	// omit raw `join` / `deferJoin` because raw encoded pieces are join-independent; omit worker
+	// scheduling hints already captured by `hardware`, `colorHandling`, `encoderProfile`, and
+	// `encoderConfigKey` so render-ahead and full export share identical keys).
 	const settingsRest = copyAllExcept(
 		settings as unknown as Record<string, unknown>,
-		new Set(['startFrame', 'join', 'deferJoin', 'encoderConfig', 'hardwareEncode'])
+		new Set([
+			'startFrame',
+			'join',
+			'deferJoin',
+			'encoderConfig',
+			'hardwareEncode',
+			'acceleration',
+			'composition',
+			'decoderHardwareAcceleration',
+			'maxInFlight'
+		])
 	);
 
 	const splicePayload = segment.splice
@@ -1246,6 +1259,7 @@ export function buildVideoPieceFingerprintPayload(
 		quality: environment.quality,
 		colorHandling: environment.colorHandling,
 		hardware: environment.hardware,
+		encoderProfile: environment.encoderProfile ?? null,
 		encoderConfigKey: environment.encoderConfigKey ?? null,
 		absoluteOriginFrame: usesAbsoluteTime ? origin : null,
 		settings: settingsRest,

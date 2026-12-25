@@ -491,4 +491,196 @@ describe('static-plan', () => {
 			{ firstFrame: 0, frameCount: 300, damage: 'static' }
 		]);
 	});
+
+	it('never marks a clip with active stabilization as unchanged while the pose moves', () => {
+		const media = new Map([['cam', makeMedia('cam')]]);
+		const samples = Array.from({ length: 120 }, (_, i) => ({
+			time: i / 30,
+			dx: i % 2 === 0 ? 0.015 : -0.012,
+			dy: 0.008 * Math.sin(i * 0.4),
+			dTheta: 0.004 * Math.cos(i * 0.3),
+			dLogScale: 0,
+			inliers: 40,
+			cut: false
+		}));
+		const items: TimelineItem[] = [
+			{
+				id: 'stab-clip',
+				type: 'video',
+				trackId: 'v0',
+				mediaId: 'cam',
+				from: 0,
+				durationInFrames: 120,
+				label: 'Shaky',
+				sourceStart: 0,
+				sourceEnd: 120,
+				sourceDuration: 120,
+				sourceFps: 30,
+				transform: { x: 0, y: 0, width: 1920, height: 1080 },
+				stabilization: {
+					enabled: true,
+					strength: 0.8,
+					lock: false,
+					track: { version: 1, width: 1920, height: 1080, fps: 30, duration: 4, samples }
+				}
+			}
+		];
+		const analysis = analyzeTimelineStatics({
+			project: makeProject(items),
+			media,
+			startFrame: 0,
+			totalFrames: 120,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		expect(analysis.repeatCount).toBe(0);
+		for (let i = 1; i < 119; i++) {
+			expect(analysis.repeats[i]).toBe(0);
+			expect(analysis.fullMotion[i]).toBe(1);
+		}
+		expect(planDamagePieces([{ firstFrame: 0, frameCount: 120 }], analysis)).toEqual([
+			{ firstFrame: 0, frameCount: 120 }
+		]);
+	});
+
+	it('never marks a clip with moving hideAreas as unchanged while the hidden box moves', () => {
+		const media = new Map([
+			['photo', makeMedia('photo', { mimeType: 'image/jpeg', tags: ['image'] })]
+		]);
+		const items: TimelineItem[] = [
+			{
+				id: 'hidden-clip',
+				type: 'image',
+				trackId: 'v0',
+				mediaId: 'photo',
+				from: 0,
+				durationInFrames: 120,
+				label: 'Photo with moving redaction',
+				transform: { x: 0, y: 0, width: 1920, height: 1080 },
+				hideAreas: [
+					{
+						id: 'h1',
+						mode: 'blur',
+						shape: 'rectangle',
+						strength: 0.8,
+						start: 0,
+						end: 4,
+						box: { x: 0.1, y: 0.2, width: 0.15, height: 0.15 },
+						follow: true,
+						path: [
+							{ time: 0, x: 0.1, y: 0.2, width: 0.15, height: 0.15 },
+							{ time: 4, x: 0.6, y: 0.4, width: 0.15, height: 0.15 }
+						]
+					}
+				]
+			}
+		];
+		const analysis = analyzeTimelineStatics({
+			project: makeProject(items),
+			media,
+			startFrame: 0,
+			totalFrames: 120,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		expect(analysis.repeatCount).toBe(0);
+		for (let i = 1; i < 120; i++) {
+			expect(analysis.repeats[i]).toBe(0);
+			expect(analysis.fullMotion[i]).toBe(1);
+		}
+		expect(planDamagePieces([{ firstFrame: 0, frameCount: 120 }], analysis)).toEqual([
+			{ firstFrame: 0, frameCount: 120 }
+		]);
+	});
+
+	it('never marks a clip with a moving focus zoom as unchanged during the zoom', () => {
+		const media = new Map([['screen', makeMedia('screen', { codec: 'vp9' })]]);
+		const items: TimelineItem[] = [
+			{
+				id: 'demo-screen',
+				type: 'video',
+				trackId: 'v0',
+				mediaId: 'screen',
+				from: 0,
+				durationInFrames: 150,
+				label: 'Screen Demo',
+				sourceStart: 0,
+				sourceEnd: 150,
+				sourceDuration: 150,
+				sourceFps: 30,
+				transform: { x: 0, y: 0, width: 1920, height: 1080 },
+				demo: {
+					role: 'screen',
+					focus: [
+						{
+							id: 'z1',
+							start: 1,
+							end: 3,
+							zoom: 2,
+							target: { x: 0.3, y: 0.3 },
+							motion: 'smooth'
+						}
+					]
+				}
+			}
+		];
+		const analysis = analyzeTimelineStatics({
+			project: makeProject(items),
+			media,
+			startFrame: 0,
+			totalFrames: 150,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		expect(analysis.repeatCount).toBe(0);
+		// During the spring zoom-in around 1.0s..1.4s (frames 31..42), focus zoom is moving -> full motion.
+		let movingZoomFrames = 0;
+		for (let i = 31; i <= 45; i++) {
+			expect(analysis.repeats[i]).toBe(0);
+			if (analysis.fullMotion[i] === 1) movingZoomFrames++;
+		}
+		expect(movingZoomFrames).toBeGreaterThanOrEqual(8);
+	});
+
+	it('never marks a clip with moving keyframes as unchanged while its properties animate', () => {
+		const media = new Map([
+			['photo', makeMedia('photo', { mimeType: 'image/jpeg', tags: ['image'] })]
+		]);
+		const items: TimelineItem[] = [
+			{
+				id: 'kf-photo',
+				type: 'image',
+				trackId: 'v0',
+				mediaId: 'photo',
+				from: 0,
+				durationInFrames: 180,
+				label: 'Animated then held',
+				transform: { x: 0, y: 0, width: 1920, height: 1080 },
+				keyframes: {
+					x: { frames: [0, 60], values: [-120, 120] }
+				}
+			}
+		];
+		const analysis = analyzeTimelineStatics({
+			project: makeProject(items),
+			media,
+			startFrame: 0,
+			totalFrames: 180,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		// Frames 0..60 animate x -> never unchanged and marked fullMotion.
+		for (let i = 0; i <= 60; i++) {
+			expect(analysis.repeats[i]).toBe(0);
+			expect(analysis.fullMotion[i]).toBe(1);
+		}
+		// After the last keyframe holds steady (frames 61..179), the held tail can skip cleanly.
+		let heldRepeats = 0;
+		for (let i = 61; i < 180; i++) if (analysis.repeats[i] === 1) heldRepeats++;
+		expect(heldRepeats).toBe(119);
+	});
 });

@@ -165,9 +165,8 @@ export function defaultImageEditorPageGradient(
 export function imageEditorPageBackground(
 	page: Pick<ImageEditorPage, 'background' | 'background_color'>
 ): ImageEditorPageBackground {
-	if (!page.background) return defaultImageEditorPageBackground(page.background_color || '#ffffff');
-	// SAFETY: A typed, persisted background contains only JSON values; serialization unwraps proxies.
-	const background = JSON.parse(JSON.stringify(page.background)) as ImageEditorPageBackground;
+	const background = page.background;
+	if (!background) return defaultImageEditorPageBackground(page.background_color || '#ffffff');
 	if (background.type === 'transparent') {
 		return { type: 'transparent', opacity: 0 };
 	}
@@ -179,16 +178,26 @@ export function imageEditorPageBackground(
 		};
 	}
 	if (background.type === 'gradient') {
+		const gradient = background.gradient;
 		return {
 			type: 'gradient',
 			opacity: clamp(background.opacity, 0, 1),
-			gradient: background.gradient
+			gradient: gradient
+				? {
+						type: gradient.type,
+						start: { x: gradient.start.x, y: gradient.start.y },
+						end: { x: gradient.end.x, y: gradient.end.y },
+						stops: gradient.stops.map((stop) => ({ offset: stop.offset, color: stop.color })),
+						...(gradient.reverse !== undefined ? { reverse: gradient.reverse } : {})
+					}
+				: undefined
 		};
 	}
+	const image = background.image;
 	return {
 		type: 'image',
 		opacity: clamp(background.opacity, 0, 1),
-		image: background.image
+		image: image ? { media_id: image.media_id, fit: image.fit } : undefined
 	};
 }
 
@@ -530,6 +539,10 @@ export function validateImageEditorDocument(document: ImageEditorDocument): stri
 				}
 			}
 		}
+		const layerByID = new Map<string, ImageEditorLayer>();
+		for (const layer of page.layers) {
+			if (!layerByID.has(layer.id)) layerByID.set(layer.id, layer);
+		}
 		for (const layer of page.layers) {
 			const visited = new Set<string>();
 			let current: ImageEditorLayer | undefined = layer;
@@ -539,17 +552,46 @@ export function validateImageEditorDocument(document: ImageEditorDocument): stri
 					break;
 				}
 				visited.add(current.parent_id);
-				current = page.layers.find((candidate) => candidate.id === current?.parent_id);
+				current = layerByID.get(current.parent_id);
 			}
 		}
 	}
+	const roughBytes = estimateImageEditorJsonBytes(document);
 	if (
+		roughBytes > IMAGE_EDITOR_LIMITS.maxDocumentBytes * 0.5 &&
 		new TextEncoder().encode(JSON.stringify(document)).byteLength >
-		IMAGE_EDITOR_LIMITS.maxDocumentBytes
+			IMAGE_EDITOR_LIMITS.maxDocumentBytes
 	) {
 		errors.push('The design is larger than the 10 MiB document limit.');
 	}
 	return [...new Set(errors)];
+}
+
+export function estimateImageEditorJsonBytes(value: unknown, depth = 0): number {
+	if (depth > 32 || value === null || value === undefined) return 4;
+	if (typeof value === 'string') return value.length * 3 + 2;
+	if (typeof value === 'number') return 16;
+	if (typeof value === 'boolean') return 5;
+	if (ArrayBuffer.isView(value)) return value.byteLength;
+	if (Array.isArray(value)) {
+		let total = 2;
+		for (let i = 0; i < value.length; i++) {
+			total += estimateImageEditorJsonBytes(value[i], depth + 1) + 1;
+		}
+		return total;
+	}
+	if (typeof value === 'object') {
+		let total = 2;
+		const record = value as Record<string, unknown>;
+		for (const key in record) {
+			if (!Object.prototype.hasOwnProperty.call(record, key)) continue;
+			const entry = record[key];
+			if (entry === undefined) continue;
+			total += key.length + 4 + estimateImageEditorJsonBytes(entry, depth + 1);
+		}
+		return total;
+	}
+	return 8;
 }
 
 export interface ImageEditorDocumentMigration {

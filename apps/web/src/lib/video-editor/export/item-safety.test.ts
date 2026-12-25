@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
-import type { TimelineItem } from '../project/types';
+import type { Project, TimelineItem } from '../project/types';
 import { isPlainItem } from '../media/picture-layers';
 import { unmodifiedVideo } from './instant-plan';
 import { hasUnknownItemFields, isSdrBt709Limited } from './item-safety';
+import { isFullFrameClip, planSplices, type SpliceSource } from './splice-plan';
 
 const MEDIA: MediaMetadata = {
 	id: 'm1',
@@ -85,6 +86,67 @@ describe('item safety checks', () => {
 		expect(unmodifiedVideo(withUndefined, MEDIA)).toBe(true);
 	});
 
+	it('never copies a clip with stabilization enabled', () => {
+		const stabilized: TimelineItem = {
+			...BASE_CLIP,
+			stabilization: { enabled: true, strength: 0.6, lock: false }
+		};
+		expect(unmodifiedVideo(stabilized, MEDIA)).toBe(false);
+		expect(isFullFrameClip(stabilized, MEDIA, 1920, 1080)).toBe(false);
+		expect(isPlainItem(stabilized)).toBe(false);
+		expect(planClip(stabilized).some((piece) => piece.splice !== undefined)).toBe(false);
+	});
+
+	it('never copies a clip with active hideAreas', () => {
+		const hidden: TimelineItem = {
+			...BASE_CLIP,
+			hideAreas: [
+				{
+					id: 'h1',
+					mode: 'blur',
+					strength: 0.7,
+					box: { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
+					enabled: true
+				}
+			]
+		};
+		expect(unmodifiedVideo(hidden, MEDIA)).toBe(false);
+		expect(isFullFrameClip(hidden, MEDIA, 1920, 1080)).toBe(false);
+		expect(isPlainItem(hidden)).toBe(false);
+		expect(planClip(hidden).some((piece) => piece.splice !== undefined)).toBe(false);
+	});
+
+	it('never copies a clip with a moving focus zoom', () => {
+		const focusZoom: TimelineItem = {
+			...BASE_CLIP,
+			demo: {
+				role: 'screen',
+				framing: 'fit',
+				focus: [
+					{
+						id: 'z1',
+						start: 0.5,
+						end: 3.0,
+						target: { x: 0.35, y: 0.4 },
+						zoom: 1.8,
+						motion: 'smooth',
+						mode: 'auto'
+					}
+				]
+			}
+		};
+		const followFocus: TimelineItem = {
+			...BASE_CLIP,
+			demo: { role: 'screen', framing: 'follow-focus' }
+		};
+		expect(unmodifiedVideo(focusZoom, MEDIA)).toBe(false);
+		expect(isFullFrameClip(focusZoom, MEDIA, 1920, 1080)).toBe(false);
+		expect(planClip(focusZoom).some((piece) => piece.splice !== undefined)).toBe(false);
+		expect(unmodifiedVideo(followFocus, MEDIA)).toBe(false);
+		expect(isFullFrameClip(followFocus, MEDIA, 1920, 1080)).toBe(false);
+		expect(planClip(followFocus).some((piece) => piece.splice !== undefined)).toBe(false);
+	});
+
 	it('accepts BT.709 limited SDR and refuses HDR, BT.2020, BT.601 and full range', () => {
 		expect(isSdrBt709Limited(undefined)).toBe(true);
 		expect(isSdrBt709Limited({ fullRange: false, primaries: 1, transfer: 1, matrix: 1 })).toBe(
@@ -115,3 +177,32 @@ describe('item safety checks', () => {
 		);
 	});
 });
+
+function planClip(item: TimelineItem) {
+	const times = Array.from({ length: 300 }, (_, i) => i / 30);
+	const keyframes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+	const sources = new Map<string, SpliceSource>([
+		['m1', { input: 1, editable: true, times, keyframes }]
+	]);
+	const project: Project = {
+		id: 'p1',
+		name: '',
+		description: '',
+		createdAt: 0,
+		updatedAt: 0,
+		duration: 4,
+		metadata: { width: 1920, height: 1080, fps: 30 },
+		timeline: {
+			tracks: [{ id: 'v1', name: 'Video', kind: 'video', order: 0, muted: false, locked: false }],
+			items: [item]
+		}
+	};
+	return planSplices({
+		project,
+		media: new Map([['m1', MEDIA]]),
+		sources,
+		startFrame: 0,
+		totalFrames: 120,
+		burnSubtitles: true
+	});
+}

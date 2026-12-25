@@ -18,6 +18,8 @@ export const MAX_PIP_VIDEO_COVER_SHARE = 0.35;
 export function isPlainItem(item: TimelineItem): boolean {
 	return (
 		!hasUnknownItemFields(item) &&
+		!item.stabilization?.enabled &&
+		!item.hideAreas?.some((area) => area.enabled !== false) &&
 		!item.effects?.some((effect) => effect.enabled) &&
 		!item.clipShadow &&
 		isPlainlyPlaced(item)

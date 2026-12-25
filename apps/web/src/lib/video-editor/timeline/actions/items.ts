@@ -39,14 +39,8 @@ import {
 	isTrackEffectivelyLocked
 } from '../utils/track-groups';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
-import { scaleItemKeyframes } from '../edit-constraints';
-import { scaleItemVectorKeyframes } from '../vector-keyframes';
 import { buildTrackGapClosePlan, type TrackGapClosePlan } from '../gap-closing';
-import {
-	clampSpeed,
-	sourceToTimelineFrames,
-	timelineToSourceFrames
-} from '../utils/source-calculations';
+import { clampSpeed } from '../utils/source-calculations';
 import { DEFAULT_MARKER_COLOR } from '../markers';
 import { ensureOpenTrackForRange } from './track-placement';
 import {
@@ -57,7 +51,17 @@ import {
 	buildTextStylePresetTemplate,
 	type TextStylePresetCopy
 } from '../../typography/text-style-presets';
-import { timelineOffsetToSourceFrame, variableSpeedDurationInFrames } from '../source-time-map';
+import {
+	applySpeedRampPointSpecs,
+	buildRampSpec,
+	setClipsSpeedAction,
+	setItemsReversedWithCaptions,
+	setItemsSpeedLiveAction,
+	type SetItemsSpeedResult,
+	type SpeedChangeOptions,
+	type SpeedRampEditResult
+} from './speed-change';
+import { timelineOffsetToSourceFrame } from '../source-time-map';
 
 export function addItems(newItems: TimelineItem[]): void {
 	execute('ADD_ITEMS', () => {
@@ -392,24 +396,7 @@ function pathTopologyChangeIsLocked(item: TimelineItem, patch: Partial<TimelineI
 }
 
 export function setItemsReversed(ids: string[], isReversed: boolean): string[] {
-	const expanded = expandSelectionWithLinkedItems(timelineStore.items, ids);
-	const trackById = new Map(
-		effectiveMediaTracks(timelineStore.tracks).map((track) => [track.id, track])
-	);
-	const targets = expanded.filter((id) => {
-		const item = timelineStore.itemById.get(id);
-		return (
-			item !== undefined &&
-			(item.type === 'video' || item.type === 'audio') &&
-			trackById.get(item.trackId)?.locked !== true &&
-			item.isReversed !== isReversed
-		);
-	});
-	if (targets.length === 0) return [];
-	execute('SET_ITEMS_REVERSED', () => {
-		timelineStore._updateItems(targets.map((id) => ({ id, patch: { isReversed } })));
-	});
-	return targets;
+	return setItemsReversedWithCaptions(ids, isReversed);
 }
 
 /** Join continuous split siblings, including synchronized linked A/V counterparts. */
@@ -972,124 +959,38 @@ function synchronizedMediaTargets(itemIds: string[]) {
 	return { targets, locked: expanded.length - targets.length };
 }
 
-function retimedAnimation(
-	candidate: TimelineItem,
-	durationInFrames: number
-): Partial<TimelineItem> {
-	return {
-		durationInFrames,
-		keyframes: scaleItemKeyframes(
-			candidate.keyframes,
-			candidate.durationInFrames,
-			durationInFrames
-		),
-		...(candidate.vectorKeyframes && {
-			vectorKeyframes: scaleItemVectorKeyframes(
-				candidate.vectorKeyframes,
-				candidate.durationInFrames,
-				durationInFrames
-			)
-		})
-	};
-}
+export type { SetItemsSpeedResult, SpeedChangeOptions, SpeedRampEditResult };
 
-function hasConstantSpeed(item: TimelineItem, speed: number): boolean {
-	return Math.abs((item.speed ?? 1) - speed) < 1e-9 && !item.speedRamp?.length;
-}
-
-function buildRateStretchUpdates(targets: readonly TimelineItem[], speed: number) {
-	return targets.map((candidate) => {
-		const sourceFps = candidate.sourceFps ?? timelineStore.fps;
-		const currentSpeed = candidate.speed ?? 1;
-		const sourceFrames =
-			candidate.sourceStart !== undefined && candidate.sourceEnd !== undefined
-				? Math.max(1, candidate.sourceEnd - candidate.sourceStart)
-				: timelineToSourceFrames(
-						candidate.durationInFrames,
-						currentSpeed,
-						timelineStore.fps,
-						sourceFps
-					);
-		const durationInFrames = Math.max(
-			1,
-			sourceToTimelineFrames(sourceFrames, speed, sourceFps, timelineStore.fps)
-		);
-		return {
-			id: candidate.id,
-			patch: {
-				speed,
-				speedRamp: undefined,
-				...retimedAnimation(candidate, durationInFrames)
-			} satisfies Partial<TimelineItem>
-		};
-	});
-}
-
-/** Rate-stretch synchronized A/V while keeping the source window and start fixed. */
-export function setItemSpeed(id: string, speed: number): boolean {
-	if (!Number.isFinite(speed)) return false;
-	const { targets, locked } = synchronizedMediaTargets([id]);
-	const clamped = clampSpeed(speed);
-	if (locked || targets.every((item) => hasConstantSpeed(item, clamped))) return false;
-	const updates = buildRateStretchUpdates(targets, clamped);
-	if (updatesIntroduceExclusiveTrackOverlap(timelineStore.items, updates)) return false;
-	execute('SET_ITEM_SPEED', () => {
-		timelineStore._updateItems(updates);
-		pruneInvalidTransitions();
-	});
-	return true;
-}
-
-export interface SetItemsSpeedResult {
-	changed: number;
-	locked: number;
-	noop: number;
+/** Rate-stretch synchronized A/V while keeping the source window fixed; ripples later clips by default. */
+export function setItemSpeed(
+	id: string,
+	speed: number,
+	options: { ripple?: boolean } = {}
+): boolean {
+	return setClipsSpeedAction({ itemIds: [id], rate: speed, ripple: options.ripple }).ok;
 }
 
 /** Apply a rate stretch during an inspector gesture without growing undo history. */
-export function setItemsSpeedLive(itemIds: string[], speed: number): SetItemsSpeedResult {
-	const clamped = clampSpeed(speed);
-	if (!Number.isFinite(clamped)) return { changed: 0, locked: 0, noop: 0 };
-	const { targets, locked } = synchronizedMediaTargets(itemIds);
-	const toUpdate = targets.filter((item) => !hasConstantSpeed(item, clamped));
-	const noop = targets.length - toUpdate.length;
-	if (toUpdate.length === 0 || locked > 0) return { changed: 0, locked, noop };
-	const updates = buildRateStretchUpdates(toUpdate, clamped);
-	if (updatesIntroduceExclusiveTrackOverlap(timelineStore.items, updates)) {
-		return { changed: 0, locked, noop: 0 };
-	}
-	timelineStore._updateItems(updates);
-	pruneInvalidTransitions();
-	return { changed: toUpdate.length, locked, noop };
-}
-
-export interface SpeedRampEditResult {
-	changed: string[];
-	occupied?: number;
-	locked: number;
-	pointId?: string;
-}
-
-function speedRampUpdate(
-	candidate: TimelineItem,
-	speedRamp: SpeedRampPoint[]
-): Partial<TimelineItem> {
-	const nextItem = { ...candidate, speedRamp };
-	const durationInFrames = Math.max(
-		1,
-		Math.round(variableSpeedDurationInFrames(nextItem, timelineStore.fps))
-	);
-	return { speedRamp, ...retimedAnimation(candidate, durationInFrames) };
+export function setItemsSpeedLive(
+	itemIds: string[],
+	speed: number,
+	options: SpeedChangeOptions = {}
+): SetItemsSpeedResult {
+	return setItemsSpeedLiveAction(itemIds, speed, options);
 }
 
 /** Add one source-anchored speed point at an absolute timeline frame. */
-export function addItemsSpeedPoint(itemIds: string[], timelineFrame: number): SpeedRampEditResult {
+export function addItemsSpeedPoint(
+	itemIds: string[],
+	timelineFrame: number,
+	options: { ripple?: boolean } = {}
+): SpeedRampEditResult {
 	const { targets, locked } = synchronizedMediaTargets(itemIds);
 	if (targets.length === 0 || locked > 0) return { changed: [], locked };
 	const pointId = crypto.randomUUID();
 	const startId = crypto.randomUUID();
 	const endId = crypto.randomUUID();
-	const updates: Array<{ id: string; patch: Partial<TimelineItem> }> = [];
+	const specs = [];
 	let occupied = 0;
 	for (const candidate of targets) {
 		if (
@@ -1144,17 +1045,16 @@ export function addItemsSpeedPoint(itemIds: string[], timelineFrame: number): Sp
 						easing: 'linear' as const
 					}
 				].sort((left, right) => left.sourceFrame - right.sourceFrame);
-		updates.push({
-			id: candidate.id,
-			patch: speedRampUpdate(candidate, speedRamp)
-		});
+		specs.push(buildRampSpec(candidate, speedRamp, timelineStore.fps));
 	}
-	if (updates.length === 0) return { changed: [], locked, pointId, occupied };
-	execute('ADD_ITEMS_SPEED_POINT', () => {
-		timelineStore._updateItems(updates);
-		pruneInvalidTransitions();
+	return applySpeedRampPointSpecs({
+		commandType: 'ADD_ITEMS_SPEED_POINT',
+		specs,
+		ripple: options.ripple ?? true,
+		locked,
+		pointId,
+		occupied
 	});
-	return { changed: updates.map((update) => update.id), locked, pointId, occupied };
 }
 
 export function speedPointSourceFrameRange(
@@ -1179,11 +1079,12 @@ export function speedPointSourceFrameRange(
 export function updateItemsSpeedPoint(
 	itemIds: string[],
 	pointId: string,
-	patch: { sourceFrame?: number; speed?: number; easing?: EasingType }
+	patch: { sourceFrame?: number; speed?: number; easing?: EasingType },
+	options: { ripple?: boolean } = {}
 ): SpeedRampEditResult {
 	const { targets, locked } = synchronizedMediaTargets(itemIds);
 	if (targets.length === 0 || locked > 0) return { changed: [], locked, pointId };
-	const updates: Array<{ id: string; patch: Partial<TimelineItem> }> = [];
+	const specs = [];
 	for (const candidate of targets) {
 		const current = candidate.speedRamp ?? [];
 		const currentPoint = current.find((point) => point.id === pointId);
@@ -1211,38 +1112,38 @@ export function updateItemsSpeedPoint(
 			const { easingConfig: _custom, ...rest } = moved;
 			return { ...rest, easing: nextEasing };
 		});
-		updates.push({
-			id: candidate.id,
-			patch: speedRampUpdate(candidate, speedRamp)
-		});
+		specs.push(buildRampSpec(candidate, speedRamp, timelineStore.fps));
 	}
-	if (updates.length === 0) return { changed: [], locked, pointId };
-	execute('UPDATE_ITEMS_SPEED_POINT', () => {
-		timelineStore._updateItems(updates);
-		pruneInvalidTransitions();
+	return applySpeedRampPointSpecs({
+		commandType: 'UPDATE_ITEMS_SPEED_POINT',
+		specs,
+		ripple: options.ripple ?? true,
+		locked,
+		pointId
 	});
-	return { changed: updates.map((update) => update.id), locked, pointId };
 }
 
-export function removeItemsSpeedPoint(itemIds: string[], pointId: string): SpeedRampEditResult {
+export function removeItemsSpeedPoint(
+	itemIds: string[],
+	pointId: string,
+	options: { ripple?: boolean } = {}
+): SpeedRampEditResult {
 	const { targets, locked } = synchronizedMediaTargets(itemIds);
 	if (targets.length === 0 || locked > 0) return { changed: [], locked, pointId };
-	const updates: Array<{ id: string; patch: Partial<TimelineItem> }> = [];
+	const specs = [];
 	for (const candidate of targets) {
 		const current = candidate.speedRamp ?? [];
 		const speedRamp = current.filter((point) => point.id !== pointId);
 		if (speedRamp.length === current.length) continue;
-		updates.push({
-			id: candidate.id,
-			patch: speedRampUpdate(candidate, speedRamp)
-		});
+		specs.push(buildRampSpec(candidate, speedRamp, timelineStore.fps));
 	}
-	if (updates.length === 0) return { changed: [], locked, pointId };
-	execute('REMOVE_ITEMS_SPEED_POINT', () => {
-		timelineStore._updateItems(updates);
-		pruneInvalidTransitions();
+	return applySpeedRampPointSpecs({
+		commandType: 'REMOVE_ITEMS_SPEED_POINT',
+		specs,
+		ripple: options.ripple ?? true,
+		locked,
+		pointId
 	});
-	return { changed: updates.map((update) => update.id), locked, pointId };
 }
 
 export interface SetItemsVolumeResult {

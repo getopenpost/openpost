@@ -46,7 +46,7 @@ import {
 } from './picture.ts';
 import { reconstructSamples } from './reconstruct.ts';
 import { ReferencePictures } from './reference-pictures.ts';
-import { parseSliceHeader, slicePpsId } from './slice-header.ts';
+import { hasActivePredWeights, parseSliceHeader, slicePpsId } from './slice-header.ts';
 import { parseSliceData } from './slice-parser.ts';
 import { writeSliceData } from './slice-writer.ts';
 import { StreamJoinError, type JoinState, type StreamJoiner } from './stream-joiner.ts';
@@ -490,6 +490,8 @@ class GroupToneTranscode {
 				const header = parseSliceHeader(start, sps, pps);
 				if (!header || header.type === 1)
 					throw new StreamJoinError('The stream has slices other than plain I and P.');
+				if (hasActivePredWeights(header.predWeightTable))
+					throw new StreamJoinError('The stream uses weighted prediction.');
 				if (slices.length === 0) {
 					if (header.firstMb !== 0) throw new StreamJoinError('A picture is incomplete.');
 					if ((header.nalType === 5) !== (index === 0))
@@ -795,6 +797,9 @@ class GroupToneTranscode {
 			pocLsb: 0,
 			numRefIdx: 1,
 			refListModifications: [],
+			predWeightTable: pps.weightedPred
+				? { lumaLog2WeightDenom: 0, chromaLog2WeightDenom: 0, l0: [{}], l1: [] }
+				: undefined,
 			longTermReference: false,
 			marking: undefined,
 			cabacInitIdc: 0,

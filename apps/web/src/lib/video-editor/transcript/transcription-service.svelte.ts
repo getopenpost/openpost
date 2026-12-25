@@ -249,9 +249,18 @@ export class TranscriptionService {
 	private resetting = false;
 	private resetGeneration = 0;
 	private state = $state<Record<string, TranscriptionJobView>>({});
-	private sourceTranscriptState = $state<
+	private sourceTranscriptState = $state.raw<
 		Record<string, { status: SourceTranscriptStatus; transcript?: SourceTranscript }>
 	>({});
+
+	private setSourceTranscriptEntry(
+		mediaId: string,
+		entry: { status: SourceTranscriptStatus; transcript?: SourceTranscript }
+	): void {
+		const previous = this.sourceTranscriptState[mediaId];
+		if (previous?.status === entry.status && previous?.transcript === entry.transcript) return;
+		this.sourceTranscriptState = { ...this.sourceTranscriptState, [mediaId]: entry };
+	}
 
 	constructor(
 		private readonly dependencies: TranscriptionServiceDependencies = DEFAULT_DEPENDENCIES
@@ -321,7 +330,7 @@ export class TranscriptionService {
 			storage
 		});
 		if (generation === this.resetGeneration)
-			this.sourceTranscriptState[mediaId] = { status: 'ready', transcript };
+			this.setSourceTranscriptEntry(mediaId, { status: 'ready', transcript });
 		return transcript;
 	}
 
@@ -468,7 +477,7 @@ export class TranscriptionService {
 		const generation = this.resetGeneration;
 		await this.dependencies.deleteSourceTranscript(mediaId, storage);
 		if (generation !== this.resetGeneration) return;
-		this.sourceTranscriptState[mediaId] = { status: 'idle' };
+		this.setSourceTranscriptEntry(mediaId, { status: 'idle' });
 	}
 
 	cancelForItem(itemId: string): boolean {
@@ -644,7 +653,7 @@ export class TranscriptionService {
 		const existingLoad = this.sourceTranscriptLoads.get(media.id);
 		if (existingLoad) return existingLoad;
 		const generation = this.resetGeneration;
-		this.sourceTranscriptState[media.id] = { status: 'loading' };
+		this.setSourceTranscriptEntry(media.id, { status: 'loading' });
 		const load = this.dependencies
 			.getSourceTranscript(media.id, storage)
 			.then(async (transcript) => {
@@ -654,14 +663,15 @@ export class TranscriptionService {
 					if (generation !== this.resetGeneration) return null;
 					transcript = null;
 				}
-				this.sourceTranscriptState[media.id] = transcript
-					? { status: 'ready', transcript }
-					: { status: 'idle' };
+				this.setSourceTranscriptEntry(
+					media.id,
+					transcript ? { status: 'ready', transcript } : { status: 'idle' }
+				);
 				return transcript;
 			})
 			.catch((error) => {
 				if (generation === this.resetGeneration) {
-					this.sourceTranscriptState[media.id] = { status: 'idle' };
+					this.setSourceTranscriptEntry(media.id, { status: 'idle' });
 				}
 				throw error;
 			})
@@ -1023,7 +1033,7 @@ export class TranscriptionService {
 		});
 		if (generation !== this.resetGeneration || job.controller.signal.aborted)
 			throw abortError('Transcription cancelled');
-		this.sourceTranscriptState[job.media.id] = { status: 'ready', transcript };
+		this.setSourceTranscriptEntry(job.media.id, { status: 'ready', transcript });
 		return transcript;
 	}
 

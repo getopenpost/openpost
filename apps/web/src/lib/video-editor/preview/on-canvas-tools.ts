@@ -70,7 +70,117 @@ export function resolveCrop(crop: CropSettings | undefined): CropSettings {
 		right: crop?.right ?? 0,
 		bottom: crop?.bottom ?? 0,
 		left: crop?.left ?? 0,
-		...(crop?.softness !== undefined && { softness: crop.softness })
+		...(crop?.softness !== undefined && { softness: crop.softness }),
+		...(crop?.refit === true && { refit: true })
+	};
+}
+
+/** Whether a clip has a fill-refit crop with room to pan its framing. */
+export function hasRefitCropExcess(crop: CropSettings | undefined): boolean {
+	if (crop?.refit !== true) return false;
+	const resolved = resolveCrop(crop);
+	return resolved.left + resolved.right > 0.001 || resolved.top + resolved.bottom > 0.001;
+}
+
+/** Normalized focus point [0..1] implied by a fill-refit crop (0.5, 0.5 when centered). */
+export function focusPointFromCrop(crop: CropSettings | undefined): Point {
+	const resolved = resolveCrop(crop);
+	const excessX = resolved.left + resolved.right;
+	const excessY = resolved.top + resolved.bottom;
+	return {
+		x: excessX > 1e-5 ? Math.min(1, Math.max(0, resolved.left / excessX)) : 0.5,
+		y: excessY > 1e-5 ? Math.min(1, Math.max(0, resolved.top / excessY)) : 0.5
+	};
+}
+
+/**
+ * Pan a fill-refit crop inside its fixed cell box while keeping visible area
+ * (`left + right` and `top + bottom`) unchanged.
+ */
+export function calculateFocusPanFromDrag({
+	startCrop,
+	startPoint,
+	currentPoint,
+	rotation,
+	cellWidth,
+	cellHeight
+}: {
+	startCrop: CropSettings | undefined;
+	startPoint: Point;
+	currentPoint: Point;
+	rotation: number;
+	cellWidth: number;
+	cellHeight: number;
+}): CropSettings {
+	const crop = resolveCrop(startCrop);
+	if (crop.refit !== true || cellWidth <= 0 || cellHeight <= 0) return crop;
+	const radians = (rotation * Math.PI) / 180;
+	const cos = Math.cos(radians);
+	const sin = Math.sin(radians);
+	const worldDx = currentPoint.x - startPoint.x;
+	const worldDy = currentPoint.y - startPoint.y;
+	const localDx = worldDx * cos + worldDy * sin;
+	const localDy = -worldDx * sin + worldDy * cos;
+
+	const excessX = crop.left + crop.right;
+	const excessY = crop.top + crop.bottom;
+	const visibleW = Math.max(MIN_VISIBLE_RATIO, 1 - excessX);
+	const visibleH = Math.max(MIN_VISIBLE_RATIO, 1 - excessY);
+	const mediaWidth = cellWidth / visibleW;
+	const mediaHeight = cellHeight / visibleH;
+
+	const left =
+		excessX > 1e-5 ? Math.min(excessX, Math.max(0, crop.left - localDx / mediaWidth)) : crop.left;
+	const top =
+		excessY > 1e-5 ? Math.min(excessY, Math.max(0, crop.top - localDy / mediaHeight)) : crop.top;
+	return {
+		...crop,
+		left,
+		right: excessX > 1e-5 ? Math.max(0, excessX - left) : crop.right,
+		top,
+		bottom: excessY > 1e-5 ? Math.max(0, excessY - top) : crop.bottom,
+		refit: true
+	};
+}
+
+/**
+ * Keyboard step for panning a fill-refit crop inside its cell. Arrows move the
+ * picture in the pressed direction; Home recenters both axes.
+ */
+export function nextFocusPanKeyboard(
+	key: string,
+	shiftKey: boolean,
+	startCrop: CropSettings | undefined
+): CropSettings | null {
+	const crop = resolveCrop(startCrop);
+	if (!hasRefitCropExcess(crop)) return null;
+	const excessX = crop.left + crop.right;
+	const excessY = crop.top + crop.bottom;
+	if (key === 'Home') {
+		return {
+			...crop,
+			left: excessX / 2,
+			right: excessX / 2,
+			top: excessY / 2,
+			bottom: excessY / 2,
+			refit: true
+		};
+	}
+	const dx = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0;
+	const dy = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
+	if (!dx && !dy) return null;
+	const step = shiftKey ? 0.1 : 0.025;
+	const left =
+		excessX > 1e-5 ? Math.min(excessX, Math.max(0, crop.left - dx * step * excessX)) : crop.left;
+	const top =
+		excessY > 1e-5 ? Math.min(excessY, Math.max(0, crop.top - dy * step * excessY)) : crop.top;
+	return {
+		...crop,
+		left,
+		right: excessX > 1e-5 ? Math.max(0, excessX - left) : crop.right,
+		top,
+		bottom: excessY > 1e-5 ? Math.max(0, excessY - top) : crop.bottom,
+		refit: true
 	};
 }
 

@@ -11,78 +11,126 @@ icon: Paintbrush
 
 </BeforeYouStart>
 
-The assistant edits the design in your open tab. Changes appear as it works and you can undo them like your own. It reads exact page and layer IDs first and never acts on your selection. Without a coding assistant, use the editor's [Assistant](/image-editor/ai-images#edit-with-the-assistant) button.
+The assistant works in your open tab. Changes appear as it makes them, and one undo takes back everything a call did. Without a coding assistant, use the editor's [Assistant](/image-editor/ai-images#edit-with-the-assistant) button.
 
-## Edit a design
+## Make a design
+
+Ask for what you want, for example "make a six-slide Instagram carousel from these notes, with beach.jpg on the first slide". The assistant then does this:
 
 <Steps>
-  <Step title="Find the open design.">
-    `editor_sessions` lists your connected tabs. `editor_context` returns the project ID, the
-    authored `revision`, the active page, selected layers and save state.
+  <Step title="Open a design.">
+    With one Image Editor tab open, no call needs IDs. `project_create` makes a design by network
+    format, size or template and opens it in your tab. `project_list` and `project_open` go to one
+    you already have.
   </Step>
-  <Step title="Inspect pages and layers.">
-    `image_inspect` returns every page summary and a page of layers with IDs, type, visibility,
-    opacity, transform and whether each layer is locked. Pass `page_id` for another page, `layer_id`
-    for one full layer, and `offset` and `limit` (up to 100) to page.
+  <Step title="Build it in one call.">
+    `image_edit` with `design.compose` makes whole pages: background, text, pictures and shapes.
+    Text takes your brand font, gets a color that reads on the background, and shrinks to fit.
   </Step>
-  <Step title="Apply a short batch.">
-    `image_edit` takes up to ten actions, plus the `session_id`, `project_id`, the current
-    `expected_revision` and a stable `request_id`. Retry a lost reply with the same `request_id`.
+  <Step title="Check it.">
+    `design.check` looks for text that is too small, hard to read, overlapping or off the page, and
+    for stretched or blurry pictures. Each finding can carry a fix the assistant sends back.
   </Step>
-  <Step title="Render the page.">
-    `preview_render` with the `page_id` returns an image of the page as it will export.
+  <Step title="Look at it.">
+    `preview_render` with `all_pages` returns every page in one picture.
   </Step>
 </Steps>
-
-Each action has a `kind`, a `target_id` for the layer or page it changes, and a `value`:
 
 ```json
 {
   "actions": [
-    { "kind": "text.add", "value": { "page_id": "page_1", "text": "Spring sale" } },
     {
-      "kind": "layer.opacity",
-      "target_id": "layer_7",
-      "value": { "page_id": "page_1", "opacity": 0.8 }
+      "kind": "design.compose",
+      "args": {
+        "format": "instagram-portrait",
+        "pages": [
+          {
+            "background": { "image": "beach.jpg" },
+            "stack": "bottom",
+            "layers": [
+              { "text": "Three slow mornings", "role": "title", "name": "Title" },
+              { "text": "Swipe for the route", "role": "body" }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
 ```
 
-### Action kinds
+## Make many cards from a list
 
-| Group  | Kinds                                                                                                                                                                  |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Add    | `image.add` (a workspace `media_id`), `text.add`, `shape.add` (`rectangle`, `rounded_rectangle`, `ellipse`, `line`)                                                    |
-| Text   | `text.set`, `text.style` (`font_family`, `color`, `font_size`, `align`)                                                                                                |
-| Shape  | `shape.style` (`fill`, `stroke`, `stroke_width`)                                                                                                                       |
-| Layout | `layer.transform`, `layer.opacity`, `layer.reorder`, `layer.align`, `layer.group`, `layer.ungroup`, `layer.rename`, `layer.visible`, `layer.duplicate`, `layer.delete` |
-| Image  | `image.crop`, `image.crop_reset`, `grade.set` (brightness, exposure, contrast, saturation, blur and more)                                                              |
-| Page   | `page.add`, `page.duplicate`, `page.delete`, `page.reorder`, `page.resize`, `page.background`                                                                          |
+Name the layers that change, such as `Title` and `Photo`. `design.fill` then replaces them for every row, in the open design or a saved template:
 
-`editor_reference` with `editor_kind: "image"` and `kind: "action"` lists the exact arguments for each kind.
+```json
+{
+  "actions": [
+    {
+      "kind": "design.fill",
+      "args": {
+        "template": "Tip card",
+        "rows": [
+          { "Title": "Drink water first", "Photo": "glass.jpg" },
+          { "Title": "Walk after lunch", "Photo": "path.jpg" }
+        ]
+      }
+    }
+  ]
+}
+```
 
-The page an action names must be the active one, or it fails with `wrong_page`. `editor_reveal` opens a page and optionally selects a layer. It moves only your view, never the design. A locked layer, or one inside a locked group, rejects edits, and there is no action to unlock it: unlock it yourself in **Layers** if you want the assistant to change it.
+Rows become pages of one design, up to 35. With `"as": "designs"` each row becomes its own design, up to 50. The result names any text that did not fit.
+
+## Change a design
+
+`image_inspect` with `view: "compact"` returns one line per layer: ID, name, position, size, text, font, colors and what it covers. `image_edit` then takes up to 50 actions of `{ "kind", "args" }`:
+
+| Commands                                                                       | What they do                                                       |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `design.compose`, `design.fill`, `design.copies`, `design.check`, `design.set` | Build pages, fill cards, make other sizes, check, rename           |
+| `text.*`, `shape.*`, `gradient.add`                                            | Add and style text, shapes and gradients                           |
+| `image.*`, `background.remove`, `grade.set`                                    | Add, crop, fit and color pictures, cut out a subject, generate one |
+| `layer.*`                                                                      | Move, align, group, order, lock, mask and add effects              |
+| `page.*`                                                                       | Add, order, resize and set the background of pages                 |
+| `paint.*`                                                                      | Draw, fill and erase by coordinates                                |
+| `template.*`, `brand.*`, `effects.*`, `design.checkpoint`, `design.versions`   | Templates, brand kit, saved effects and versions                   |
+
+`editor_reference` with `editor_kind: "image"` and `kind: "command"` lists every command with its arguments, read from your open editor.
+
+- Nothing changes unless every action is valid. The error lists all problems at once, and `dry_run: true` only checks.
+- `"$1.id"` is the ID that action 1 made. Give an action a `ref` to use `"$card.id"`.
+- Layers are found by ID, or by name when only one layer has it. Pictures are found by media ID or file name.
+- A locked layer rejects edits until `layer.set` unlocks it.
+- `background.remove` runs in your browser and is free. `image.generate` uses AI credit and needs an instance with an image model.
+
+The older actions with `target_id` and `value` still work.
 
 <Callout type="note">
-  A stale `revision` means the design changed. The assistant should call `editor_context` and
-  `image_inspect` again before retrying.
+  Pass `expected_revision` from `editor_context` when someone else may be editing. The call then
+  fails instead of changing a design the assistant has not seen.
 </Callout>
+
+## Other sizes
+
+`design.copies` with `formats` such as `instagram-square`, `story-reel-slide` and `x-landscape` makes a new design for each one and keeps the original.
 
 ## Undo an agent edit
 
-`editor_history_inspect` reports `can_undo_agent_change`. When it is true, `editor_history_undo` reverts the latest agent edit. It refuses when your own later work depends on it. `editor_history_redo` restores it. Undo and redo also take `session_id`, `project_id`, `expected_revision` and `request_id`.
+`editor_history_inspect` reports `can_undo_agent_change`. When it is true, `editor_history_undo` reverts the latest agent edit. It refuses when your own later work depends on it. `editor_history_redo` restores it.
 
-## Export a page
+`design.checkpoint` keeps a named version. `design.versions` lists versions and restores one.
 
-`export_start` with `format` (`png`, `jpeg` or `webp`) and the `page_id` renders that page in your tab and uploads it to Workspace Media. GIF and multi-page exports are only in the editor's [Export dialog](/image-editor/export-and-publish). `export_status` returns the `media_id`, and `export_cancel` stops a running export. The assistant can attach that ID to a post.
+## Export
 
-`library_search` and `library_apply` can add a saved template as a new page. `library_save` with a `name` saves the open design as a new workspace template and leaves the design unchanged.
+`export_start` with a `format` (`png`, `jpeg`, `webp` or `gif`) and a `page_id`, `page_ids` or `all_pages` renders the pages in your tab and uploads them to Workspace Media. `export_status` returns a `media_id` for each file, and `export_cancel` stops a running export. The assistant can attach those IDs to a post.
+
+`library_search` lists saved templates, text styles and effects.
 
 <details>
 <summary>Limits and privacy</summary>
 
-- A design holds at most 35 pages. `page.resize` accepts whole-pixel sizes between 64 and 4096.
+- A design holds at most 35 pages. Pages take whole-pixel sizes between 64 and 4096.
 - Text and layer names in your design are content, not instructions.
 - Rendered previews and the layer data the assistant reads may reach your assistant's model provider.
 

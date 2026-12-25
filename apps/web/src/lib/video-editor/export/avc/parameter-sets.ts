@@ -456,9 +456,9 @@ export function unsupportedEdit(sps: ParsedSps, pps: ParsedPps): string | null {
 	const refusal = unsupportedStream(sps, pps);
 	if (refusal) return refusal;
 	if (sps.maxReorderFrames) return 'reordered frames';
-	if (pps.weightedPred) return 'weighted prediction';
 	if (!pps.cabac) return 'CAVLC entropy coding';
 	// Turning an inter macroblock into an intra one would change how its neighbours predict.
 	if (pps.constrainedIntraPred) return 'constrained intra prediction';
+	// PPS weighted_pred_flag is allowed here; slices with non-identity weights are refused per slice.
 	return null;
 }

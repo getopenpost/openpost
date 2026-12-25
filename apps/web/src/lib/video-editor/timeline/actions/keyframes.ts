@@ -82,6 +82,7 @@ import {
 } from '../path-vertex-keyframes';
 import {
 	cropSourceDimensions,
+	cropWithPropertiesPixels,
 	cropWithPropertyPixels,
 	type CropKeyframeProperty
 } from '#lib/video-editor/media/crop-properties.ts';
@@ -369,6 +370,8 @@ function writeAnimatedProperties(
 		workingItem = { ...item, ...patch };
 		keyframes = patch.keyframes;
 	}
+	const pendingCrop: Partial<Record<CropKeyframeProperty, number>> = {};
+	let hasPendingCrop = false;
 	for (const [rawProperty, value] of Object.entries(values)) {
 		if (value === undefined) continue;
 		// SAFETY: values is keyed by KeyframeProperty at the public boundary.
@@ -377,9 +380,19 @@ function writeAnimatedProperties(
 		if (vector && vectorWrites.has(vector.property)) continue;
 		if (item.keyframes?.[property] || isAutoKeyEnabled(property)) {
 			keyframes = upsertTrack(keyframes ?? {}, property, relativeFrame, value);
+		} else if (property.startsWith('crop')) {
+			// SAFETY: CropKeyframeProperty contains every KeyframeProperty with the crop prefix.
+			pendingCrop[property as CropKeyframeProperty] = value;
+			hasPendingCrop = true;
 		} else {
 			patch = mergeItemPatches(patch, basePropertyPatch({ ...item, ...patch }, property, value));
 		}
+	}
+	if (hasPendingCrop) {
+		const working = { ...item, ...patch };
+		patch = mergeItemPatches(patch, {
+			crop: cropWithPropertiesPixels(working.crop, pendingCrop, cropSourceDimensions(working))
+		});
 	}
 	if (keyframes !== item.keyframes) patch.keyframes = keyframes;
 	timelineStore._updateItems([{ id: itemId, patch }]);

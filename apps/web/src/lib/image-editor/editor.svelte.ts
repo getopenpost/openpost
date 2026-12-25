@@ -1560,8 +1560,7 @@ export class ImageEditorController {
 				return;
 			}
 			const mask =
-				target.erase_mask?.source_width === sourceWidth &&
-				target.erase_mask.source_height === sourceHeight
+				target.erase_mask && sameEraseMaskSize(target.erase_mask, sourceWidth, sourceHeight)
 					? target.erase_mask
 					: {
 							source_width: sourceWidth,
@@ -1616,8 +1615,7 @@ export class ImageEditorController {
 				return;
 			}
 			const eraseMask =
-				target.erase_mask?.source_width === sourceWidth &&
-				target.erase_mask.source_height === sourceHeight
+				target.erase_mask && sameEraseMaskSize(target.erase_mask, sourceWidth, sourceHeight)
 					? target.erase_mask
 					: {
 							source_width: sourceWidth,
@@ -2600,22 +2598,20 @@ export class ImageEditorController {
 		const ids = new SvelteSet(this.selectedLayerIDs);
 		this.mutate('Align layers', (document) => {
 			const page = document.pages.find((item) => item.id === this.activePageID);
-			for (const layer of page?.layers ?? []) {
+			if (!page) return;
+			for (const layer of page.layers) {
 				if (!ids.has(layer.id)) continue;
-				if (alignment === 'left') layer.transform.x = bounds.x;
-				if (alignment === 'center_x') {
-					layer.transform.x = bounds.x + (bounds.width - layer.transform.width) / 2;
-				}
-				if (alignment === 'right') {
-					layer.transform.x = bounds.x + bounds.width - layer.transform.width;
-				}
-				if (alignment === 'top') layer.transform.y = bounds.y;
-				if (alignment === 'center_y') {
-					layer.transform.y = bounds.y + (bounds.height - layer.transform.height) / 2;
-				}
-				if (alignment === 'bottom') {
-					layer.transform.y = bounds.y + bounds.height - layer.transform.height;
-				}
+				const { width, height } = layer.transform;
+				const positions = {
+					left: { x: bounds.x },
+					center_x: { x: bounds.x + (bounds.width - width) / 2 },
+					right: { x: bounds.x + bounds.width - width },
+					top: { y: bounds.y },
+					center_y: { y: bounds.y + (bounds.height - height) / 2 },
+					bottom: { y: bounds.y + bounds.height - height }
+				};
+				// Through the shared transform, so a group takes its content along.
+				this.applyTransformToLayer(page, layer, positions[alignment]);
 			}
 		});
 	}
@@ -2644,10 +2640,14 @@ export class ImageEditorController {
 			const page = document.pages.find((item) => item.id === this.activePageID);
 			for (let index = 1; index < ids.length - 1; index++) {
 				const layer = page?.layers.find((item) => item.id === ids[index]);
-				if (!layer) continue;
+				if (!page || !layer) continue;
 				const center = firstCenter + gap * index;
-				if (axis === 'horizontal') layer.transform.x = center - layer.transform.width / 2;
-				else layer.transform.y = center - layer.transform.height / 2;
+				const { width, height } = layer.transform;
+				this.applyTransformToLayer(
+					page,
+					layer,
+					axis === 'horizontal' ? { x: center - width / 2 } : { y: center - height / 2 }
+				);
 			}
 		});
 	}
@@ -3093,6 +3093,15 @@ export class ImageEditorController {
 			if (children?.length) Object.assign(group.transform, boundsForLayers(children));
 		}
 	}
+}
+
+/** A cropped picture has a fractional width; the brush keeps it and a pixel mask rounds it. */
+function sameEraseMaskSize(
+	mask: Pick<NonNullable<ImageEditorLayer['erase_mask']>, 'source_width' | 'source_height'>,
+	width: number,
+	height: number
+): boolean {
+	return Math.abs(mask.source_width - width) < 1 && Math.abs(mask.source_height - height) < 1;
 }
 
 function boundsForLayers(layers: ImageEditorLayer[]): ImageEditorLayerBounds {

@@ -5384,6 +5384,7 @@
 	"video_editor_text_motion_swing": "Swing",
 	"common_replace": "Replace",
 	"video_editor_motion_replace_hint": "Replace motion keys in this preset's time range. Motion at the other end stays intact.",
+	"video_editor_motion_with_text_motion": "Plays together with the text motion above.",
 	"video_editor_motion_add_hint": "Keep authored diamonds and add only frames that are still free.",
 	"video_editor_motion_stagger": "Stagger frames",
 	"video_editor_motion_entrance": "Entrance",

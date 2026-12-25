@@ -9330,5 +9330,13 @@
 	"video_editor_definition_start_from": "Start from",
 	"video_editor_definition_example_circle": "Circle logo",
 	"video_editor_definition_example_bullet": "Bullet",
-	"video_editor_definition_example_burn": "Film burn"
+	"video_editor_definition_example_burn": "Film burn",
+	"video_editor_color_match": "Match color",
+	"video_editor_color_match_reference": "Reference clip",
+	"video_editor_color_match_current_frame": "Playhead frame",
+	"video_editor_color_match_applied": "Color matched.",
+	"video_editor_color_match_matching": "Matching color…",
+	"video_editor_color_match_need_reference": "Add another visual clip to match against.",
+	"video_editor_color_match_to_first": "Match color to first clip",
+	"video_editor_export_reason_hdr_source": "{name} is HDR and must be tone-mapped to SDR."
 }

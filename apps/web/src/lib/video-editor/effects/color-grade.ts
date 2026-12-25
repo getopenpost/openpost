@@ -2,6 +2,7 @@
 
 import type { GpuEffect, ItemEffect } from './types';
 import { getGpuEffect } from './gpu/registry';
+import { autoColorFromFrames, whiteBalanceFromLinearPick } from './color-match';
 
 export interface GradeEffectSnapshot {
 	effectId: string;
@@ -128,16 +129,7 @@ export function whiteBalanceFromPick(
 	currentTemperature: number,
 	currentTint: number
 ): WhiteBalanceCorrection {
-	const temperatureDelta = (picked.b - picked.r) / 0.2;
-	const tintDelta = (picked.g - (picked.r + picked.b) / 2) / 0.15;
-	return {
-		temperature: clamp(
-			round4(currentTemperature + temperatureDelta * 100),
-			-WHITE_BALANCE_LIMIT,
-			WHITE_BALANCE_LIMIT
-		),
-		tint: clamp(round4(currentTint + tintDelta * 100), -WHITE_BALANCE_LIMIT, WHITE_BALANCE_LIMIT)
-	};
+	return whiteBalanceFromLinearPick(picked, currentTemperature, currentTint);
 }
 
 export function blackPointFromPick(pickedLuma: number, currentLift: number): number {
@@ -146,6 +138,24 @@ export function blackPointFromPick(pickedLuma: number, currentLift: number): num
 
 export function whitePointFromPick(pickedLuma: number, currentGain: number): number {
 	return clamp(round4(currentGain / Math.max(pickedLuma, 0.05)), GAIN_MIN, GAIN_MAX);
+}
+
+export interface AutoExposureWhiteBalance {
+	exposure: number;
+	temperature: number;
+	tint: number;
+}
+
+/** Auto exposure and white balance from one frame in linear working space. */
+export function autoExposureAndWhiteBalanceFromFrame(
+	imageData: Pick<ImageData, 'data' | 'width' | 'height'>
+): AutoExposureWhiteBalance {
+	const adjustment = autoColorFromFrames([imageData], { exposure: true, whiteBalance: true });
+	return {
+		exposure: adjustment.exposure ?? 0,
+		temperature: adjustment.temperature ?? 0,
+		tint: adjustment.tint ?? 0
+	};
 }
 
 /** Stretch the 1st and 99th luma percentiles and neutralize the average frame color. */

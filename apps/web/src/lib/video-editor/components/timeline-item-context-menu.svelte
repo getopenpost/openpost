@@ -26,6 +26,7 @@
 	import { canDetachAudio } from '../timeline/actions/detach-audio';
 	import { findAudioTail } from '../timeline/audio-tail';
 	import { reframeTargets } from '../timeline/actions/reframe';
+	import { syncableClipCount } from '../timeline/actions/sync-clips';
 	import type { CaptionConsolidationOptions } from '#lib/video-editor/timeline/actions/captions.ts';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
@@ -117,6 +118,7 @@
 			.map((id) => timelineStore.itemById.get(id))
 			.filter((item): item is TimelineItem => item !== undefined)
 	);
+	const soundItemCount = $derived(syncableClipCount(itemIds));
 	const mediaItemIds = $derived(
 		items.filter((item) => item.type === 'video' || item.type === 'audio').map((item) => item.id)
 	);
@@ -310,6 +312,11 @@
 		<ContextMenu.GroupHeading>
 			{m.video_editor_items_selected({ count: items.length })}
 		</ContextMenu.GroupHeading>
+		{#if soundItemCount > 1}
+			<ContextMenu.Item onclick={() => run('clips.syncBySound', { itemIds })}>
+				{m.video_editor_sync_by_sound()}
+			</ContextMenu.Item>
+		{/if}
 		{@render compoundItems()}
 		{#if canReframe}
 			{@render reframeItems()}

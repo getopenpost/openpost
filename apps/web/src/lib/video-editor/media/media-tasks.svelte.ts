@@ -6,6 +6,7 @@ export type MediaTaskKind =
 	| 'waveform'
 	| 'scene-analysis'
 	| 'beat-detection'
+	| 'sound-sync'
 	| 'transcription'
 	| 'voice-generation'
 	| 'music-generation'

@@ -12,6 +12,7 @@ import {
 import { readBlob } from '@openpost/editor-shared/workspace';
 import { mediaThumbnailPath } from '@openpost/editor-shared/workspace';
 import { requireWorkspaceRoot } from '@openpost/editor-shared/workspace';
+import { createManagedWorkerPool } from '../managed-worker-pool';
 import type {
 	SceneAnalysisWorkerComplete,
 	SceneAnalysisWorkerResponse
@@ -20,6 +21,15 @@ import type { SceneCut } from './scene-types';
 import type { SceneAnalysis, SceneAnalysisProgress } from './types';
 
 const SCENE_BROWSER_DETECTOR_VERSION = 2;
+
+const sceneWorkerPool = createManagedWorkerPool({
+	createWorker: () =>
+		new Worker(new URL('./scene-analysis.worker.ts', import.meta.url), { type: 'module' }),
+	resetWorker: (worker) => {
+		worker.onmessage = null;
+		worker.onerror = null;
+	}
+});
 
 interface AnalyzeSceneOptions {
 	signal?: AbortSignal;
@@ -72,13 +82,13 @@ async function runWorker(
 	includeThumbnails = true
 ): Promise<SceneAnalysisWorkerComplete> {
 	const blob = await resolveMediaBlob(media);
-	const worker = new Worker(new URL('./scene-analysis.worker.ts', import.meta.url), {
-		type: 'module'
-	});
+	const worker = sceneWorkerPool.acquireWorker();
 	const requestId = crypto.randomUUID();
+	let shouldTerminate = false;
 	try {
 		return await new Promise<SceneAnalysisWorkerComplete>((resolve, reject) => {
 			const onAbort = () => {
+				shouldTerminate = true;
 				worker.postMessage({ type: 'abort', requestId });
 				reject(abortError(parseAbortReason(signal?.reason) ?? 'Scene analysis cancelled'));
 			};
@@ -88,6 +98,7 @@ async function runWorker(
 			}
 			signal?.addEventListener('abort', onAbort, { once: true });
 			worker.onerror = (event) => {
+				shouldTerminate = true;
 				signal?.removeEventListener('abort', onAbort);
 				reject(new Error(event.message || 'Scene analysis worker failed'));
 			};
@@ -115,7 +126,8 @@ async function runWorker(
 			});
 		});
 	} finally {
-		worker.terminate();
+		if (shouldTerminate) sceneWorkerPool.terminateWorker(worker);
+		else sceneWorkerPool.releaseWorker(worker, { maxIdleWorkers: 1 });
 	}
 }
 

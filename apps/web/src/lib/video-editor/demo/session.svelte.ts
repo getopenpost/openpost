@@ -9,8 +9,6 @@ import type { TimelineItem, FocusZoom } from '../project/types.ts';
 interface DemoSession {
 	target: null | { itemId: string; kind: 'focus' | 'pointer'; focusId?: string };
 	editing: string | null;
-	review: boolean;
-	preview: { itemId: string; focus: FocusZoom } | null;
 	analysis: null | {
 		itemId: string;
 		key: string;
@@ -22,17 +20,13 @@ interface DemoSession {
 export const demoSession = $state<DemoSession>({
 	target: null,
 	editing: null,
-	review: false,
-	analysis: null,
-	preview: null
+	analysis: null
 });
 let controller: AbortController | undefined;
 export function cancelActivity() {
 	controller?.abort();
 	controller = undefined;
 	demoSession.analysis = null;
-	demoSession.review = false;
-	demoSession.preview = null;
 }
 export function activityKey(item: TimelineItem) {
 	return JSON.stringify([
@@ -42,7 +36,7 @@ export function activityKey(item: TimelineItem) {
 		getItemSourceSpanSeconds(item, timelineStore.fps)
 	]);
 }
-export function startActivity(item: TimelineItem, review: boolean) {
+export function startActivity(item: TimelineItem) {
 	const media = item.mediaId && mediaPool.get(item.mediaId),
 		span = getItemSourceSpanSeconds(item, timelineStore.fps);
 	if (!media || !span) return false;
@@ -55,7 +49,6 @@ export function startActivity(item: TimelineItem, review: boolean) {
 		progress: 0,
 		suggestions: []
 	};
-	demoSession.review = review;
 	const state = demoSession.analysis;
 	void resolveMediaBlob(media, { signal: job.signal })
 		.then((blob) =>

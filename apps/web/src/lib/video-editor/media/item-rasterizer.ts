@@ -31,6 +31,7 @@ interface Raster {
 	frame: number;
 	revision: number;
 	change?: ItemRaster['change'];
+	contentBounds?: PixelRect;
 }
 
 export interface ItemRaster extends StackLayerSource {
@@ -38,6 +39,8 @@ export interface ItemRaster extends StackLayerSource {
 	revision: number;
 	/** Set when only this part differs from an earlier revision. */
 	change?: { since: number; area: PixelRect };
+	/** Conservative painted bounds inside the raster when only a small part is non-empty. */
+	contentBounds?: PixelRect;
 }
 
 /** Owns borrowed sources until compositing finishes, including both transition branches. */
@@ -105,7 +108,8 @@ export class ItemRasterizer {
 			};
 			// The first request for a context settles where the canvas lives.
 			raster.canvas.getContext('2d', {
-				willReadFrequently: width * height <= this.width * this.height * MAX_MEMORY_SHARE
+				willReadFrequently:
+					item.type === 'subtitle' || width * height <= this.width * this.height * MAX_MEMORY_SHARE
 			});
 		}
 		if (this.rasters.has(item.id))
@@ -132,19 +136,22 @@ export class ItemRasterizer {
 				context.rect(area.x, area.y, area.width, area.height);
 				context.clip();
 			} else context.reset();
+			let contentBounds: PixelRect | undefined;
 			if (item.type === 'shape') renderShapeItemRaster(context, item, width, height);
-			else if (cue && karaoke) renderSubtitleCueRaster(context, cue, item, width, height, cueFrame);
-			else if (cue) renderSubtitleRaster(context, cue.text, item, width, height);
+			else if (cue && karaoke)
+				contentBounds = renderSubtitleCueRaster(context, cue, item, width, height, cueFrame);
+			else if (cue) contentBounds = renderSubtitleRaster(context, cue.text, item, width, height);
 			else
 				renderTextItemRaster(context, item, width, height, { absoluteFrame: frame, fps: this.fps });
 			if (area) context.restore();
 			raster.look = look;
 			raster.shown = shown;
 			raster.frame = frame;
+			raster.contentBounds = contentBounds;
 			raster.revision = ++this.revisions;
 		}
-		const { canvas: source, revision, change } = raster;
-		return { source, width, height, revision, change };
+		const { canvas: source, revision, change, contentBounds } = raster;
+		return { source, width, height, revision, change, contentBounds };
 	}
 
 	/** Call after consuming the borrowed sources, never between transition participants. */

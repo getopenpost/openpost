@@ -53,6 +53,7 @@
 		formatMediaListSummary,
 		groupMediaByKind,
 		hasMediaHealthIssues,
+		mayHaveSound,
 		mediaLibraryGridTemplate,
 		type MediaLibraryFilter,
 		type MediaLibraryKind,
@@ -79,6 +80,7 @@
 	} from '#lib/video-editor/media/media-source-recovery.ts';
 	import type { SubComposition } from '#lib/video-editor/project/types.ts';
 	import { mediaTaskId, mediaTasks } from '#lib/video-editor/media/media-tasks.svelte.ts';
+	import { clearAgentAnalysisCache } from '#lib/editor-agent/analysis-jobs.ts';
 	import {
 		cachedProxy,
 		clearProxyCache,
@@ -204,6 +206,19 @@
 	const selectedMedia = $derived(
 		mediaPool.mediaList.filter((media) => selectedMediaIds.has(media.id))
 	);
+	/** Selected recordings that can become angles of one moment. */
+	const multicamMedia = $derived(
+		selectedMedia.filter(
+			(media) =>
+				!sourceIssue(media.id) &&
+				(media.tags.includes('audio') || media.mimeType.startsWith('video/'))
+		)
+	);
+	const canMakeMulticam = $derived(
+		multicamMedia.length > 1 && multicamMedia.some((media) => !media.tags.includes('audio'))
+	);
+	const makeMulticam = () =>
+		void editorCommands.invoke('multicam.create', { mediaIds: multicamMedia.map(({ id }) => id) });
 	const selectedVisualMedia = $derived(selectedMedia.filter(isVisualMedia));
 	const selectedPhotoMedia = $derived(
 		selectedMedia.filter(
@@ -233,6 +248,7 @@
 	const selectedSequences = $derived(
 		sequenceStore.compositions.filter((sequence) => selectedSequenceIds.has(sequence.id))
 	);
+	const syncableMediaIds = $derived(selectedMedia.filter(mayHaveSound).map((media) => media.id));
 	const selectedAssetCount = $derived(selectedMedia.length + selectedSequences.length);
 	const healthCounts = $derived({
 		missing: mediaRecovery.sourceIssues.filter((issue) => issue.kind === 'missing').length,
@@ -394,10 +410,26 @@
 		untrack(() => thumbnails.sync(ids, revision));
 	});
 
+	let hydratedTranscriptIds = new Set<string>();
 	$effect(() => {
 		const mediaIds = [...mediaPool.order];
 		untrack(() => {
+			const present = new Set(mediaIds);
+			for (const id of hydratedTranscriptIds) {
+				if (!present.has(id)) hydratedTranscriptIds.delete(id);
+			}
 			for (const mediaId of mediaIds) {
+				if (hydratedTranscriptIds.has(mediaId)) continue;
+				const media = mediaPool.get(mediaId);
+				// Skip images, fonts and audio-less clips so importing 100 photos does zero transcript I/O.
+				if (
+					!media ||
+					(!media.mimeType.startsWith('audio/') && !media.mimeType.startsWith('video/')) ||
+					media.hasAudio === false
+				) {
+					continue;
+				}
+				hydratedTranscriptIds.add(mediaId);
 				void transcriptionService.hydrateSourceTranscript(mediaId).catch(() => undefined);
 			}
 		});
@@ -532,6 +564,11 @@
 		editorSession.scheduleAutosave();
 	}
 
+	/** Adds the selected recordings at the playhead, lined up by what they heard. */
+	function syncSelectedMedia(): void {
+		void editorCommands.invoke('media.addSynced', { mediaIds: syncableMediaIds });
+	}
+
 	/** The one action list behind a media card's "..." button and its right-click menu. */
 	function mediaMenu(media: MediaMetadata, issue: MediaSourceIssue | undefined): MediaMenuEntry[] {
 		const id = media.id;
@@ -603,6 +640,17 @@
 				disabled: Boolean(issue),
 				run: () => onsourceopen(id)
 			},
+			...(selectedMediaIds.has(id) && canMakeMulticam
+				? [
+						{
+							kind: 'item' as const,
+							id: 'multicam',
+							label: m.video_editor_multicam_make(),
+							icon: { kind: 'protected' as const, role: 'media-video' as const },
+							run: makeMulticam
+						}
+					]
+				: []),
 			{ kind: 'separator', id: 'sep-file' },
 			{
 				kind: 'item',
@@ -619,6 +667,14 @@
 				run: () => beginMediaRename(id)
 			}
 		];
+		if (selectedMediaIds.has(id) && syncableMediaIds.length > 1)
+			entries.push({
+				kind: 'item',
+				id: 'sync-sound',
+				label: m.video_editor_sync_by_sound(),
+				icon: { kind: 'protected', role: 'editor-skim' },
+				run: syncSelectedMedia
+			});
 		if (issue?.kind === 'permission')
 			entries.push({
 				kind: 'item',
@@ -766,7 +822,13 @@
 	}
 
 	function changeSort(value: string | undefined): void {
-		if (value === 'added' || value === 'name' || value === 'duration' || value === 'size') {
+		if (
+			value === 'added' ||
+			value === 'recorded' ||
+			value === 'name' ||
+			value === 'duration' ||
+			value === 'size'
+		) {
 			sort = value;
 		}
 	}
@@ -1045,6 +1107,7 @@
 				try {
 					await deleteProjectMedia(projectId, target.id);
 					clearProxyCache(target.id);
+					void clearAgentAnalysisCache(target.id);
 					sceneBrowser.forget(target.id);
 					mediaPool.remove(target.id);
 				} catch {
@@ -1426,16 +1489,19 @@
 							>
 								{sort === 'added'
 									? m.video_editor_media_sort_added()
-									: sort === 'name'
-										? m.media_sort_name()
-										: sort === 'duration'
-											? m.common_duration()
-											: m.video_editor_media_sort_size()}
+									: sort === 'recorded'
+										? m.video_editor_media_sort_recorded()
+										: sort === 'name'
+											? m.media_sort_name()
+											: sort === 'duration'
+												? m.common_duration()
+												: m.video_editor_media_sort_size()}
 							</Select.Trigger>
 							<Select.Content
 								class="video-editor-theme rounded-md! border-border! bg-popover! text-popover-foreground! shadow-lg!"
 							>
 								<Select.Item value="added">{m.video_editor_media_sort_added()}</Select.Item>
+								<Select.Item value="recorded">{m.video_editor_media_sort_recorded()}</Select.Item>
 								<Select.Item value="name">{m.media_sort_name()}</Select.Item>
 								<Select.Item value="duration">{m.common_duration()}</Select.Item>
 								<Select.Item value="size">{m.video_editor_media_sort_size()}</Select.Item>
@@ -1518,38 +1584,82 @@
 		{/if}
 		{#if selectedAssetCount > 0}
 			<div
-				class="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted px-1.5 py-1"
+				class="flex min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-border bg-muted px-1.5 py-1"
 				role="status"
 				aria-label={m.common_selected({ count: selectedAssetCount })}
 			>
-				<span class="min-w-0 flex-1 truncate text-xs font-medium tabular-nums">
+				<span class="min-w-16 flex-1 truncate text-xs font-medium tabular-nums">
 					{m.common_selected({ count: selectedAssetCount })}
 				</span>
 				{#if canSplitScreenSelection}
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon-xs"
-						class="size-7! shrink-0"
-						aria-label={m.video_editor_layout_add_split_screen()}
-						data-media-split-screen
-						onclick={() => openSplitScreen(selectedVisualMedia)}
-					>
-						<ThemeIcon role="layout" class="size-3.5" />
-					</Button>
+					<Tip label={m.video_editor_layout_add_split_screen()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								class="size-7! shrink-0"
+								aria-label={m.video_editor_layout_add_split_screen()}
+								data-media-split-screen
+								onclick={() => openSplitScreen(selectedVisualMedia)}
+							>
+								<ThemeIcon role="layout" class="size-3.5" />
+							</Button>
+						{/snippet}
+					</Tip>
 				{/if}
 				{#if selectedPhotoMedia.length > 0}
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon-xs"
-						class="size-7! shrink-0"
-						aria-label={m.video_editor_slideshow_add()}
-						data-media-photo-slideshow
-						onclick={() => openPhotoSlideshow(selectedPhotoMedia)}
-					>
-						<ThemeIcon role="image-add" class="size-3.5" />
-					</Button>
+					<Tip label={m.video_editor_slideshow_add()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								class="size-7! shrink-0"
+								aria-label={m.video_editor_slideshow_add()}
+								data-media-photo-slideshow
+								onclick={() => openPhotoSlideshow(selectedPhotoMedia)}
+							>
+								<ThemeIcon role="image-add" class="size-3.5" />
+							</Button>
+						{/snippet}
+					</Tip>
+				{/if}
+				{#if syncableMediaIds.length > 1}
+					<Tip label={m.video_editor_sync_by_sound()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								class="size-7! shrink-0"
+								aria-label={m.video_editor_sync_by_sound()}
+								onclick={syncSelectedMedia}
+							>
+								<ProtectedIcon icon="editor-skim" class="size-3.5" />
+							</Button>
+						{/snippet}
+					</Tip>
+				{/if}
+				{#if canMakeMulticam}
+					<Tip label={m.video_editor_multicam_make()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								class="size-7! shrink-0"
+								aria-label={m.video_editor_multicam_make()}
+								onclick={makeMulticam}
+							>
+								<ProtectedIcon icon="media-video" class="size-3.5" />
+							</Button>
+						{/snippet}
+					</Tip>
 				{/if}
 				{#if selectedProxyMedia.length > 0}
 					<Tip
@@ -1708,8 +1818,8 @@
 												side="top"
 											/>
 											<span class="block text-xs text-muted-foreground tabular-nums">
-												{formatMediaDuration(sequence.durationInFrames / (sequence.fps || 30))} · {sequence.width}
-												× {sequence.height}
+												{formatMediaDuration(sequence.durationInFrames / (sequence.fps || 30))} ·
+												{sequence.width} × {sequence.height}
 											</span>
 										</button>
 									{/if}

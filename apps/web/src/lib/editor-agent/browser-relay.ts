@@ -50,6 +50,11 @@ const activeRequestHeartbeatMs = 10_000;
 /** The server holds an idle poll this long and answers as soon as a request is queued. */
 const longPollMs = 25_000;
 /**
+ * Read-only wait operations that may run alongside the main request loop so
+ * follow-up calls like `export_cancel` are leased and answered immediately.
+ */
+const concurrentWaitOperations = new Set(['export_status']);
+/**
  * Identifies this page load. When the tab opens another project it registers
  * with the same id, so it keeps its relay session and the agent's queued requests.
  */
@@ -90,6 +95,7 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 	const controller = new AbortController();
 	let current: EditorAgentRegistration | null = null;
 	let handedOff = false;
+	let activeRequests = 0;
 	const processed = new Map<
 		string,
 		{ result: Record<string, unknown>; error: Record<string, unknown> }
@@ -120,6 +126,68 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 		});
 	}
 
+	async function processRequest(
+		registration: EditorAgentRegistration,
+		request: EditorAgentRequest
+	): Promise<void> {
+		const base = `${relayPath}/${encodeURIComponent(registration.session.id)}`;
+		const epoch = encodeURIComponent(registration.epoch);
+		activeRequests += 1;
+		connection.onStatus?.('working');
+		let afterResponse: (() => void) | undefined;
+		try {
+			let reply = processed.get(request.id);
+			if (!reply) {
+				const heartbeat = setInterval(() => {
+					void relayJSON<EditorAgentRequest>(
+						`${base}/requests/${encodeURIComponent(request.id)}?epoch=${epoch}`,
+						{ signal: controller.signal }
+					).catch(() => {});
+				}, activeRequestHeartbeatMs);
+				try {
+					const result = await connection.handle(request);
+					const after = (result as { [AFTER_RESPONSE]?: () => void })[AFTER_RESPONSE];
+					if (typeof after === 'function') afterResponse = after;
+					reply = { result, error: {} };
+				} catch (error) {
+					reply = {
+						result: {},
+						error: {
+							code: error instanceof EditorAgentOperationError ? error.code : 'operation_failed',
+							message: error instanceof Error ? error.message : 'Editor operation failed'
+						}
+					};
+				} finally {
+					clearInterval(heartbeat);
+				}
+				processed.set(request.id, reply);
+			}
+			const state = await currentState();
+			await relayJSON(`${base}/requests/${encodeURIComponent(request.id)}/response`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					epoch: registration.epoch,
+					...reply,
+					state: state && stateBody(state)
+				}),
+				signal: controller.signal
+			});
+			processed.delete(request.id);
+		} finally {
+			activeRequests = Math.max(0, activeRequests - 1);
+			if (activeRequests === 0 && !controller.signal.aborted) {
+				connection.onStatus?.('connected');
+			}
+		}
+		if (afterResponse) {
+			// Stop polling before the tab moves on, so no long poll is cut off
+			// mid-flight and the session survives until the next project registers.
+			handedOff = true;
+			afterResponse();
+		}
+	}
+
 	async function poll(registration: EditorAgentRegistration): Promise<void> {
 		const base = `${relayPath}/${encodeURIComponent(registration.session.id)}`;
 		const epoch = encodeURIComponent(registration.epoch);
@@ -131,53 +199,12 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 		);
 		const request = payload.request;
 		if (!request) return;
-		connection.onStatus?.('working');
-		let reply = processed.get(request.id);
-		let afterResponse: (() => void) | undefined;
-		if (!reply) {
-			const heartbeat = setInterval(() => {
-				void relayJSON<EditorAgentRequest>(
-					`${base}/requests/${encodeURIComponent(request.id)}?epoch=${epoch}`,
-					{ signal: controller.signal }
-				).catch(() => {});
-			}, activeRequestHeartbeatMs);
-			try {
-				const result = await connection.handle(request);
-				const after = (result as { [AFTER_RESPONSE]?: () => void })[AFTER_RESPONSE];
-				if (typeof after === 'function') afterResponse = after;
-				reply = { result, error: {} };
-			} catch (error) {
-				reply = {
-					result: {},
-					error: {
-						code: error instanceof EditorAgentOperationError ? error.code : 'operation_failed',
-						message: error instanceof Error ? error.message : 'Editor operation failed'
-					}
-				};
-			} finally {
-				clearInterval(heartbeat);
-			}
-			processed.set(request.id, reply);
+		if (concurrentWaitOperations.has(request.operation)) {
+			// Keep polling so export_cancel and other calls are not blocked behind a status wait.
+			void processRequest(registration, request).catch(() => {});
+			return;
 		}
-		const state = await currentState();
-		await relayJSON(`${base}/requests/${encodeURIComponent(request.id)}/response`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				epoch: registration.epoch,
-				...reply,
-				state: state && stateBody(state)
-			}),
-			signal: controller.signal
-		});
-		processed.delete(request.id);
-		connection.onStatus?.('connected');
-		if (afterResponse) {
-			// Stop polling before the tab moves on, so no long poll is cut off
-			// mid-flight and the session survives until the next project registers.
-			handedOff = true;
-			afterResponse();
-		}
+		await processRequest(registration, request);
 	}
 
 	function closeSession(registration: EditorAgentRegistration): void {

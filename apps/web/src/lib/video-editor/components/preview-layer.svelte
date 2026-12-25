@@ -91,6 +91,7 @@
 		audioCrossfadeGainAtFrame,
 		hasLinkedAudioCompanion
 	} from '#lib/video-editor/audio/transition-crossfade.ts';
+	import { getLinkedItems } from '#lib/video-editor/timeline/utils/linked-items.ts';
 	import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
 	import { requiresProcessedPreviewAudioForTimeline } from '#lib/video-editor/audio/preview-processing.ts';
 	import {
@@ -107,13 +108,11 @@
 	} from '#lib/video-editor/typography/text-fonts.svelte.ts';
 	import type { ItemEffect } from '#lib/video-editor/effects/types.ts';
 	import type { RegisterPreviewSource } from '#lib/video-editor/preview/source-provider.ts';
-	import { TimelineFrameRenderer } from '#lib/video-editor/media/render-export.ts';
+	import type { TimelineFrameRenderer } from '#lib/video-editor/media/render-export.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import { applyCompositionControlOverrides } from '#lib/video-editor/sequences/composition-controls.ts';
-	import {
-		LottieRenderer,
-		mapTimelineFrameToLottieFrame
-	} from '#lib/video-editor/lottie/frame-provider.ts';
+	import type { LottieRenderer } from '#lib/video-editor/lottie/frame-provider.ts';
+	import { mapTimelineFrameToLottieFrame } from '#lib/video-editor/lottie/frame-map.ts';
 	import {
 		resolveLottieRenderSpec,
 		type LottieRenderSpec
@@ -450,7 +449,9 @@
 			resolved,
 			timelineStore.tracks,
 			previewPlaybackSettings.volume,
-			previewPlaybackSettings.muted || hasLinkedAudioCompanion(resolved, timelineStore.items)
+			previewPlaybackSettings.muted ||
+				(resolved.linkedGroupId !== undefined &&
+					hasLinkedAudioCompanion(resolved, getLinkedItems(timelineStore.items, resolved.id)))
 		)
 	);
 	const crossfadeGain = $derived(
@@ -1187,35 +1188,34 @@
 			composition.compositionControls,
 			nestedControlOverrides
 		);
-		const renderer = new TimelineFrameRenderer(
-			{
-				...editorSession.project,
-				metadata: {
-					width: composition.width,
-					height: composition.height,
-					fps: composition.fps,
-					backgroundColor: composition.backgroundColor ?? '#000000'
-				},
-				timeline: {
-					pointerTracks: composition.pointerTracks,
-					items: compositionItems,
-					tracks: composition.tracks,
-					transitions: composition.transitions,
-					compositions: sequenceStore.compositions
-				}
+		const projectSnapshot = {
+			...editorSession.project,
+			metadata: {
+				width: composition.width,
+				height: composition.height,
+				fps: composition.fps,
+				backgroundColor: composition.backgroundColor ?? '#000000'
 			},
-			{ width: composition.width, height: composition.height }
-		);
+			timeline: {
+				pointerTracks: composition.pointerTracks,
+				items: compositionItems,
+				tracks: composition.tracks,
+				transitions: composition.transitions,
+				compositions: sequenceStore.compositions
+			}
+		};
+		const compositionSize = { width: composition.width, height: composition.height };
 		canvas.width = composition.width;
 		canvas.height = composition.height;
 		let disposed = false;
+		let renderer: TimelineFrameRenderer | null = null;
 		let request = 0;
 		let rendering = false;
 		let requestedFrame = 0;
 		const draw = async (frame: number) => {
 			requestedFrame = frame;
 			request++;
-			if (rendering || disposed) return;
+			if (rendering || disposed || !renderer) return;
 			rendering = true;
 			try {
 				while (!disposed) {
@@ -1244,11 +1244,22 @@
 				rendering = false;
 			}
 		};
-		renderCompositionFrame = (frame) => void draw(frame);
+		void import('#lib/video-editor/media/render-export.ts')
+			.then(({ TimelineFrameRenderer: FrameRenderer }) => {
+				if (disposed) return;
+				renderer = new FrameRenderer(projectSnapshot, compositionSize);
+				renderCompositionFrame = (frame) => void draw(frame);
+				const initialFrame = untrack(() => nestedSourceFrame);
+				if (initialFrame !== null) void draw(initialFrame);
+			})
+			.catch((error) => {
+				if (!disposed) logger.warn('Could not load nested composition renderer', error);
+			});
 		return () => {
 			disposed = true;
 			if (renderCompositionFrame) renderCompositionFrame = null;
-			renderer.dispose();
+			renderer?.dispose();
+			renderer = null;
 		};
 	});
 
@@ -1309,20 +1320,30 @@
 		if (item.type !== 'lottie' || !canvas || !sourceUrl || !spec) return;
 		lottieReadyRevision = 0;
 		lottieRevision = 0;
-		const renderer = new LottieRenderer(canvas, {
-			...(spec.data ? { data: spec.data } : { src: sourceUrl }),
-			themeData: spec.themeData ?? undefined,
-			slots: spec.slots ?? undefined
-		});
-		lottieRenderer = renderer;
 		let disposed = false;
-		void renderer.ready.then(() => {
-			if (!disposed) lottieReadyRevision = untrack(() => lottieReadyRevision) + 1;
-		});
+		let activeRenderer: LottieRenderer | null = null;
+		void import('#lib/video-editor/lottie/frame-provider.ts')
+			.then(({ LottieRenderer: RuntimeLottieRenderer }) => {
+				if (disposed) return;
+				const renderer = new RuntimeLottieRenderer(canvas, {
+					...(spec.data ? { data: spec.data } : { src: sourceUrl }),
+					themeData: spec.themeData ?? undefined,
+					slots: spec.slots ?? undefined
+				});
+				activeRenderer = renderer;
+				lottieRenderer = renderer;
+				void renderer.ready.then(() => {
+					if (!disposed) lottieReadyRevision = untrack(() => lottieReadyRevision) + 1;
+				});
+			})
+			.catch((error) => {
+				if (!disposed) logger.warn('Could not load Lottie renderer', error);
+			});
 		return () => {
 			disposed = true;
-			renderer.destroy();
-			if (lottieRenderer === renderer) lottieRenderer = null;
+			activeRenderer?.destroy();
+			if (activeRenderer && lottieRenderer === activeRenderer) lottieRenderer = null;
+			activeRenderer = null;
 		};
 	});
 
@@ -1578,6 +1599,23 @@
 		let lastRenderW = 0;
 		let lastRenderH = 0;
 		let lastDrawnFrame = -1;
+		let vfcPresentedFrames = -1;
+
+		const sourceTokenFor = (source: CanvasImageSource): string | undefined => {
+			if (source instanceof HTMLImageElement) {
+				return source.currentSrc ? `img:${source.currentSrc}` : undefined;
+			}
+			if (source instanceof HTMLVideoElement) {
+				if (source.seeking || source.readyState < 2) return undefined;
+				if (!editorSession.isPlaying) {
+					return `vid:${source.currentSrc}:${settledVideoRevision}:${vfcPresentedFrames}:${source.currentTime}`;
+				}
+				if (vfcPresentedFrames >= 0) {
+					return `vid:${source.currentSrc}:${settledVideoRevision}:vfc:${vfcPresentedFrames}`;
+				}
+			}
+			return undefined;
+		};
 
 		const draw = (force = false) => {
 			gpu = liveSharedGpuCompositor(gpu);
@@ -1619,12 +1657,12 @@
 				!force &&
 				source === lastSource &&
 				renderWidth === lastRenderW &&
-				renderHeight === lastRenderH &&
-				!timeVarying
+				renderHeight === lastRenderH
 			) {
+				const sameFrame = frame === lastDrawnFrame;
 				if (source instanceof HTMLVideoElement) {
-					if (source.currentTime === lastVideoTime) return;
-				} else if (frame === lastDrawnFrame) {
+					if (source.currentTime === lastVideoTime && (!timeVarying || sameFrame)) return;
+				} else if (sameFrame) {
 					return;
 				}
 			}
@@ -1632,7 +1670,8 @@
 				time: frame / editorSession.fps,
 				progress: clipProgress(item, frame),
 				blendMode,
-				referenceSize: sourceReferenceSize(width, height)
+				referenceSize: sourceReferenceSize(width, height),
+				sourceToken: sourceTokenFor(source)
 			});
 			if (rendered) {
 				if (canvas.width !== renderWidth) canvas.width = renderWidth;
@@ -1669,15 +1708,20 @@
 		const videoWithVfc =
 			itemType === 'video' && video && 'requestVideoFrameCallback' in video
 				? (video as HTMLVideoElement & {
-						requestVideoFrameCallback: (cb: () => void) => number;
+						requestVideoFrameCallback: (
+							cb: (now: DOMHighResTimeStamp, metadata: { presentedFrames?: number }) => void
+						) => number;
 						cancelVideoFrameCallback: (id: number) => void;
 					})
 				: null;
 
 		const pumpVideoFrames = () => {
 			if (!videoWithVfc) return;
-			vfcHandle = videoWithVfc.requestVideoFrameCallback(() => {
+			vfcHandle = videoWithVfc.requestVideoFrameCallback((_now, metadata) => {
 				vfcHandle = null;
+				if (metadata?.presentedFrames !== undefined) {
+					vfcPresentedFrames = metadata.presentedFrames;
+				}
 				draw(true);
 				if (editorSession.isPlaying) pumpVideoFrames();
 			});

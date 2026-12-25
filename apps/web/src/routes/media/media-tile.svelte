@@ -69,13 +69,19 @@
 			: ''
 	);
 	const tileThumbSize = mediaThumbSizeForCSS(200, { maxTier: 'md' });
+	/** Medium thumbnails are 400px. A light original is sharper and costs about the same. */
+	const lightOriginal = $derived(
+		media.size <= 100 * 1024 &&
+			media.width <= 2400 &&
+			['image/jpeg', 'image/png', 'image/webp'].includes(media.mime_type)
+	);
 	const still = $derived.by(() => {
 		if (trash) {
 			if (isImage(media.mime_type)) return mediaThumbTierURL(media.id, tileThumbSize, { trash });
 			return media.poster_thumbnail_url ? `${media.poster_thumbnail_url}?trash=1` : undefined;
 		}
 		if (!isImage(media.mime_type)) return undefined;
-		return mediaThumbTierURL(media.id, tileThumbSize);
+		return mediaThumbTierURL(media.id, lightOriginal ? 'original' : tileThumbSize);
 	});
 	const processing = $derived(
 		isVideo(media.mime_type) &&

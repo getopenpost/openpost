@@ -37,6 +37,14 @@ You can launch Recorder in two ways:
   </Step>
 </Steps>
 
+## Follow clicks and trim dead time
+
+When Recorder captures a browser tab (or receives pointer events from an OpenPost browser extension), it saves pointer movement and clicks with the recording and offers **Zoom on clicks** as soon as the clip lands on the timeline.
+
+For whole-screen recordings or imported screen videos without saved pointer data, open the **Focus** section in the inspector and select **Zoom on clicks**: OpenPost analyzes the picture for pointer motion, clicks, areas that change after a pause, and typing. Generated zooms are ordinary focus keyframes you can move, resize, or delete, joining close clicks, easing in and out, keeping the pointer inside the frame, and staying still while someone types.
+
+Use **Trim dead time** in the **Focus** section to speed up stretches where nothing happens on screen and nobody talks. It ripples later clips closed and adds a small speed sign over each sped-up stretch.
+
 ## Built-in crash safety
 
 Recorder writes chunks continuously to local scratch storage as you talk and stops automatically before disk space runs out. If a browser tab crashes, a camera disconnects, or a capture stream fails mid-take, every track already written stays recoverable so you do not lose the recording.

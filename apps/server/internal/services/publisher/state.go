@@ -147,11 +147,6 @@ func (s *Service) completeRendition(ctx context.Context, plan *deliveryPlan, ext
 		if err := enqueueFacebookThumbnail(ctx, tx, plan, externalID); err != nil {
 			return err
 		}
-		if plan.firstComment != nil && plan.segments[0].published() {
-			if err := providerwrite.New(s.db).RestorePostDelivery(ctx, tx, rendition.ID, externalID, plan.segments[0].id, plan.firstComment.ID); err != nil {
-				return err
-			}
-		}
 		_, err := lifecycle.NewService(tx).Record(ctx, lifecycle.EventInput{WorkspaceID: publication.WorkspaceID, PublicationID: publication.ID, RenditionID: rendition.ID, Type: lifecycle.EventPublished, Status: lifecycle.StatusSucceeded, Message: "rendition published", CreatedAt: publishedAt, Metadata: map[string]any{"platform": rendition.Platform, "external_id": externalID, "external_url": externalURL}})
 		return err
 	})

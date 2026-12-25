@@ -12227,6 +12227,19 @@ export interface components {
             /** @description Optional passkey label */
             name: string;
         };
+        FirstCommentResponse: {
+            error_code?: string;
+            /** Format: int64 */
+            error_http_status?: number;
+            error_kind?: string;
+            error_message?: string;
+            external_id?: string;
+            /**
+             * @description publishing means the network has not confirmed the comment. OpenPost never sends it twice.
+             * @enum {string}
+             */
+            status: "publishing" | "published" | "failed";
+        };
         FollowGrowthInputBody: {
             /**
              * Format: uri
@@ -17530,6 +17543,8 @@ export interface components {
             error_retryable: boolean;
             external_id?: string;
             external_url?: string;
+            /** @description Delivery of the first comment, once its post is live. */
+            first_comment?: components["schemas"]["FirstCommentResponse"];
             id: string;
             media: components["schemas"]["MediaSummary"][] | null;
             media_inherited: boolean;
@@ -21090,6 +21105,8 @@ export interface components {
             scope_id?: string;
             segment_id?: string;
             severity: string;
+            /** @description The account whose version of the post has this problem */
+            social_account_id?: string;
         };
         VerifyRecoveryCodeLoginInputBody: {
             /**

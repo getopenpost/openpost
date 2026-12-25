@@ -243,7 +243,19 @@ type RenditionActionOutcome struct {
 
 type RenditionSegmentResponse struct {
 	OutputMedia          []MediaSummary             `json:"output_media,omitempty" doc:"Ordered delivery media, including generated text cards. Use media for editing source attachments."`
+// FirstCommentResponse is what happened to the comment added under a post.
+// What the comment says is the first_comment setting of that post.
+type FirstCommentResponse struct {
+	Status          string `json:"status" enum:"publishing,published,failed" doc:"publishing means the network has not confirmed the comment. OpenPost never sends it twice."`
+	ExternalID      string `json:"external_id,omitempty"`
+	ErrorMessage    string `json:"error_message,omitempty"`
+	ErrorKind       string `json:"error_kind,omitempty"`
+	ErrorCode       string `json:"error_code,omitempty"`
+	ErrorHTTPStatus int    `json:"error_http_status,omitempty"`
+}
+
 	SourceOverrides      []RenditionSourceOverride  `json:"source_overrides,omitempty"`
+	FirstComment         *FirstCommentResponse      `json:"first_comment,omitempty" doc:"Delivery of the first comment, once its post is live."`
 	ID                   string                     `json:"id"`
 	PublicationSegmentID string                     `json:"publication_segment_id"`
 	Position             int                        `json:"position"`

@@ -300,6 +300,50 @@ func TestVersionsFollowTheSharedContent(t *testing.T) {
 	require.Equal(t, "Next post", decides.Segments[1].Body)
 }
 
+// A first comment is a setting of its post. Counted as a post, a Reel asked
+// the comment for a video of its own (#641).
+func TestFirstCommentIsNotAPost(t *testing.T) {
+	t.Parallel()
+	f := newSavingTest(t)
+	f.account(t, "ig", "instagram")
+	_, err := f.db.NewUpdate().Model((*models.SocialAccount)(nil)).Set("granted_scopes = ?", "instagram_basic instagram_content_publish instagram_manage_comments").Where("id = ?", "ig").Exec(t.Context())
+	require.NoError(t, err)
+	_, err = f.db.NewInsert().Model(&models.MediaAttachment{
+		ID: "clip", WorkspaceID: "ws-1", FileHash: "clip", FilePath: "media/clip.mp4", MimeType: "video/mp4", Size: 1 << 20, Width: 1080, Height: 1920, DurationMS: 9000,
+		ProcessingStatus: "ready", AnalysisStatus: "ready", PublicURLReady: true, PublicURLStatus: 200, CreatedAt: time.Now().UTC(),
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	reel := func(segments ...RenditionSegmentInput) CreatePublicationBody {
+		return CreatePublicationBody{
+			WorkspaceID: "ws-1", Segments: []PublicationSegmentInput{{ID: "post", Body: "Launch", Media: []PublicationMediaInput{{MediaID: "clip"}}}},
+			Renditions: []RenditionInput{{SocialAccountID: "ig", OutputProfile: "instagram.reel", Segments: segments}},
+		}
+	}
+	comment := "Link in bio"
+	for name, input := range map[string]CreatePublicationBody{
+		"written on the post":              reel(RenditionSegmentInput{PublicationSegmentID: "post", Settings: map[string]any{"first_comment": comment}}),
+		"sent as one more post, as before": reel(RenditionSegmentInput{PublicationSegmentID: "post"}, RenditionSegmentInput{PublicationSegmentID: "post", BodyOverride: &comment}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			created, err := f.app.Create(t.Context(), "user-1", input)
+			require.NoError(t, err)
+			post := f.post(t, created.ID)
+			require.Len(t, post.Renditions[0].Segments, 1)
+			require.Equal(t, comment, post.Renditions[0].Segments[0].Settings["first_comment"])
+			require.True(t, post.Renditions[0].Segments[0].MediaInherited)
+			issues, err := f.handler.publicationHandler().validatePublicationByIDWithDB(t.Context(), f.db, post.ID)
+			require.NoError(t, err)
+			require.Empty(t, issues)
+
+			body := "Changed"
+			require.NoError(t, f.app.Update(t.Context(), "user-1", post.ID, PublicationUpdateBody{ExpectedRevision: post.Revision, SourceText: &body}))
+			followed := f.post(t, post.ID)
+			require.Equal(t, comment, followed.Renditions[0].Segments[0].Settings["first_comment"], "editing the post keeps its comment")
+			require.Equal(t, versionIdentities(post), versionIdentities(followed))
+		})
+	}
+}
+
 func mediaIDs(media []MediaSummary) []string {
 	ids := make([]string, 0, len(media))
 	for _, item := range media {

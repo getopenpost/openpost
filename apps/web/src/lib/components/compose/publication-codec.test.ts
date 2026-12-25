@@ -75,6 +75,7 @@ describe('publication-codec hydration and serialization', () => {
 							description: '',
 							media_inherited: true,
 							settings: {
+								first_comment: 'Read more',
 								caption_mentions: {
 									field: 'description',
 									body: 'Hello @alice',
@@ -94,19 +95,6 @@ describe('publication-codec hydration and serialization', () => {
 									media: [{ media_id: 'm-2', role: 'attachment' }]
 								}
 							],
-							media: []
-						},
-						{
-							id: 'rseg-2',
-							publication_segment_id: 'seg-1',
-							position: 1,
-							status: 'draft',
-							error_retryable: false,
-							body: 'Follow-up first comment',
-							title: '',
-							description: '',
-							media_inherited: false,
-							settings: {},
 							media: []
 						}
 					]
@@ -128,9 +116,7 @@ describe('publication-codec hydration and serialization', () => {
 		expect(hydrated.revision).toBe(4);
 		expect(hydrated.requestedOutputProfiles).toEqual({ 'ig-1': 'instagram.feed' });
 		expect(hydrated.settingsByAccount['ig-1']).toEqual({ text_card: 'off' });
-		expect(hydrated.segmentSettingsByPost.p1['ig-1']?.first_comment).toBe(
-			'Follow-up first comment'
-		);
+		expect(hydrated.segmentSettingsByPost.p1['ig-1']?.first_comment).toBe('Read more');
 		expect(hydrated.captionMentionsByAccount['ig-1']).toEqual({
 			field: 'description',
 			body: 'Hello @alice',

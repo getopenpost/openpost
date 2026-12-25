@@ -176,17 +176,10 @@ func preflightVariant(account models.SocialAccount, written renditionservice.Var
 			return s.Key == platform.FirstCommentSettingKey
 		}),
 	}
-	settings := decodeStoredSettings(written.SettingsJSON)
-	root := written.Outputs[0]
 	if v.SupportsComment {
-		v.FirstComment = platform.FirstCommentMessage(account.Platform, mergePublicationSettings(settings, decodeStoredSettings(root.SettingsJSON)))
+		v.FirstComment = platform.FirstComment(account.Platform, 0, decodeStoredSettings(written.SettingsJSON), decodeStoredSettings(written.Outputs[0].SettingsJSON))
 	}
-	for i, output := range written.Outputs {
-		// Composer follow-ups share their root's source reference.
-		if i > 0 && output.PublicationSegmentID == root.PublicationSegmentID && v.SupportsComment {
-			v.FirstComment = output.Body
-			continue
-		}
+	for _, output := range written.Outputs {
 		v.HasMedia = v.HasMedia || len(output.Media) > 0
 		text, err := preflightCopy(account, written, output, sources)
 		if err != nil {

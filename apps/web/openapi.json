@@ -9782,6 +9782,34 @@
 				"required": ["challenge_id", "name", "credential"],
 				"type": "object"
 			},
+			"FirstCommentResponse": {
+				"additionalProperties": false,
+				"properties": {
+					"error_code": {
+						"type": "string"
+					},
+					"error_http_status": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"error_kind": {
+						"type": "string"
+					},
+					"error_message": {
+						"type": "string"
+					},
+					"external_id": {
+						"type": "string"
+					},
+					"status": {
+						"description": "publishing means the network has not confirmed the comment. OpenPost never sends it twice.",
+						"enum": ["publishing", "published", "failed"],
+						"type": "string"
+					}
+				},
+				"required": ["status"],
+				"type": "object"
+			},
 			"FollowGrowthInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -22091,6 +22119,10 @@
 					"external_url": {
 						"type": "string"
 					},
+					"first_comment": {
+						"$ref": "#/components/schemas/FirstCommentResponse",
+						"description": "Delivery of the first comment, once its post is live."
+					},
 					"id": {
 						"type": "string"
 					},
@@ -31016,6 +31048,10 @@
 						"type": "string"
 					},
 					"severity": {
+						"type": "string"
+					},
+					"social_account_id": {
+						"description": "The account whose version of the post has this problem",
 						"type": "string"
 					}
 				},

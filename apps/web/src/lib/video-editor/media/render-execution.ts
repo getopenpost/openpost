@@ -1,4 +1,3 @@
-import { canEncodeVideo } from 'mediabunny';
 import { abortError, isAbortError, throwIfAborted } from '#lib/errors.ts';
 import { ignoreAsyncCleanupError, ignoreCleanupError } from '#lib/cleanup.ts';
 import { isProfilingEnabled, startProfileSpan } from '#lib/performance/profiling.ts';
@@ -17,13 +16,32 @@ import { recordExportReceipt } from '../export/export-time-map';
 import { planExportForRender } from '../export/export-plan';
 import { acquireWarmRenderWorker } from './export-warmup';
 import { pageFontFaces } from '../typography/text-fonts.svelte';
+import { StreamJoiner } from '../export/avc/stream-joiner';
+import { ENCODER_INPUT } from './splice-job';
 import {
 	encodeSegmentsInWorkers,
-	segmentWorkerLimits,
 	SPLICE_FAILED,
 	type OpenSegmentWorker,
-	type VideoSegmentEncoder
+	type VideoSegmentEncoder,
+	type VideoSegmentSettings
 } from './render-segments';
+import {
+	chooseExportExecutionPlan,
+	inspectProjectEffects,
+	markHardwareEncoderFailed,
+	measureGpuDrawMs,
+	probeHardwareCapabilities,
+	probeSummaryFromCapabilities,
+	type ExportExecutionPlan,
+	type HardwareCapabilities
+} from './hardware-export-probe';
+import {
+	emptySegmentTimingStats,
+	finalizeExportTimingReport,
+	mergeSegmentTimingStats,
+	recordExportTimingReport,
+	type SegmentTimingStats
+} from './export-timing-report';
 import type {
 	RenderExportWorkerRequest,
 	RenderExportWorkerResponse,
@@ -289,34 +307,213 @@ async function workerRoot(
 	return workspaceRoot;
 }
 
+interface WorkerSegmentRunContext {
+	plan: ExportExecutionPlan | null;
+	capabilities: HardwareCapabilities | null;
+	codec: VideoSegmentSettings['codec'] | null;
+	width: number;
+	height: number;
+	fps: number;
+	bitrate: number;
+	totalFrames: number;
+	segments: number;
+	stats: SegmentTimingStats;
+	startedAt: number;
+	finalizeMs: number;
+}
+
+function createWorkerSegmentRunContext(): WorkerSegmentRunContext {
+	return {
+		plan: null,
+		capabilities: null,
+		codec: null,
+		width: 0,
+		height: 0,
+		fps: 30,
+		bitrate: 0,
+		totalFrames: 0,
+		segments: 0,
+		stats: emptySegmentTimingStats(),
+		startedAt: performance.now(),
+		finalizeMs: 0
+	};
+}
+
 /** Several workers when the computer has the cores for them, so the page itself stays free. */
 function workerSegmentEncoder(
 	workspaceRoot: FileSystemDirectoryHandle,
-	dependencies: RenderExecutionDependencies
+	dependencies: RenderExecutionDependencies,
+	runContext: WorkerSegmentRunContext
 ): VideoSegmentEncoder {
 	// SAFETY: Chromium reports deviceMemory; elsewhere it is missing and only the cores count.
 	const { deviceMemory } = navigator as Navigator & { deviceMemory?: number };
 	const openWorker = segmentWorkerOpener(workspaceRoot, dependencies);
 	return async function* (job) {
-		const splices = job.pieces?.some((piece) => piece.splice) ?? false;
-		const { codec, width, height, bitrate, hardwareEncode } = job.settings;
-		const hardware =
-			hardwareEncode ??
-			(await canEncodeVideo(codec, {
-				width,
-				height,
-				bitrate,
-				hardwareAcceleration: 'prefer-hardware'
-			}).catch(() => false));
+		const hasSplices = job.pieces?.some((piece) => piece.splice) ?? false;
+		const { codec, width, height, bitrate } = job.settings;
+		const fps = job.project.metadata.fps;
+		const cores = navigator.hardwareConcurrency;
 		const media = job.media ?? dependencies.media();
 		const videos = media.filter((entry) => entry.mimeType.startsWith('video/'));
-		const limits = segmentWorkerLimits(navigator.hardwareConcurrency, deviceMemory, splices, {
+		const largestVideo = videos.reduce<(typeof videos)[number] | null>(
+			(best, entry) =>
+				!best || entry.width * entry.height > best.width * best.height ? entry : best,
+			null
+		);
+		const sourcePixels = largestVideo ? largestVideo.width * largestVideo.height : 0;
+
+		const capabilities = await probeHardwareCapabilities({
+			codec,
 			width,
 			height,
-			hardware,
-			sourcePixels: Math.max(0, ...videos.map((entry) => entry.width * entry.height))
+			bitrate,
+			fps,
+			cores,
+			memoryGb: deviceMemory
 		});
-		yield* encodeSegmentsInWorkers({ ...job, media }, limits, openWorker);
+		const gpuDrawMs = capabilities.hwSupported
+			? measureGpuDrawMs(
+					largestVideo?.width ?? width,
+					largestVideo?.height ?? height,
+					width,
+					height
+				)
+			: 0;
+		const effects = inspectProjectEffects(job.project, width, height);
+		const plan = chooseExportExecutionPlan(capabilities, {
+			codec,
+			width,
+			height,
+			fps,
+			bitrate,
+			totalFrames: job.totalFrames,
+			cores,
+			memoryGb: deviceMemory,
+			sourcePixels,
+			gpuDrawMs,
+			hasSplices,
+			hasPlanarEffects: effects.hasPlanarEffects,
+			hasCanvasOnlyEffects: effects.hasCanvasOnlyEffects
+		});
+
+		// Build a combined StreamJoiner input list when hybrid HW + SW encoding is enabled.
+		let effectiveJoin = job.settings.join;
+		let swJoinInputIndex: number | undefined;
+		const hwWorkers = plan.hwWorkers;
+		let swWorkers = plan.swWorkers;
+		let joinHybrid = plan.joinHybridEncoders;
+		if (joinHybrid && plan.hwDescription && plan.swDescription) {
+			const candidateJoin = effectiveJoin
+				? [...effectiveJoin, plan.swDescription]
+				: [plan.hwDescription, plan.swDescription];
+			try {
+				new StreamJoiner(candidateJoin);
+				effectiveJoin = candidateJoin;
+				swJoinInputIndex = candidateJoin.length - 1;
+			} catch {
+				joinHybrid = false;
+				swWorkers = 0;
+			}
+		} else if (joinHybrid) {
+			joinHybrid = false;
+			swWorkers = 0;
+		}
+
+		const effectivePlan: ExportExecutionPlan =
+			swWorkers === plan.swWorkers && joinHybrid === plan.joinHybridEncoders
+				? plan
+				: {
+						...plan,
+						mode: hwWorkers > 0 ? 'hardware' : 'software',
+						swWorkers,
+						encodingWorkers: hwWorkers + swWorkers,
+						totalWorkers: hasSplices
+							? Math.max(hwWorkers + swWorkers, plan.totalWorkers)
+							: hwWorkers + swWorkers,
+						joinHybridEncoders: false
+					};
+
+		runContext.plan = effectivePlan;
+		runContext.capabilities = capabilities;
+		runContext.codec = codec;
+		runContext.width = width;
+		runContext.height = height;
+		runContext.fps = fps;
+		runContext.bitrate = bitrate;
+		runContext.totalFrames = job.totalFrames;
+		runContext.segments = 0;
+		runContext.stats = emptySegmentTimingStats();
+
+		const limits = {
+			total: effectivePlan.totalWorkers,
+			encoding: effectivePlan.encodingWorkers,
+			hwEncoding: effectivePlan.hwWorkers
+		};
+
+		const baseSettings: VideoSegmentSettings = {
+			...job.settings,
+			join: effectiveJoin,
+			hardwareEncode: effectivePlan.hwWorkers > 0
+		};
+		const workerSettings = (index: number): VideoSegmentSettings => {
+			if (index < effectivePlan.hwWorkers) {
+				return {
+					...baseSettings,
+					hardwareEncode: true,
+					acceleration: 'prefer-hardware',
+					composition: effectivePlan.composition,
+					decoderHardwareAcceleration:
+						effectivePlan.composition === 'gpu' ? 'prefer-hardware' : 'no-preference',
+					maxInFlight: effectivePlan.hwMaxInFlight,
+					encoderConfig: effectivePlan.hwConfig ?? baseSettings.encoderConfig,
+					joinInputIndex: effectiveJoin ? ENCODER_INPUT : undefined
+				};
+			}
+			if (index < effectivePlan.encodingWorkers) {
+				return {
+					...baseSettings,
+					hardwareEncode: false,
+					acceleration: 'prefer-software',
+					composition: effectivePlan.hwWorkers > 0 ? 'memory' : effectivePlan.composition,
+					decoderHardwareAcceleration: 'no-preference',
+					maxInFlight: effectivePlan.swMaxInFlight,
+					encoderConfig: effectivePlan.swConfig ?? baseSettings.encoderConfig,
+					joinInputIndex:
+						swJoinInputIndex !== undefined
+							? swJoinInputIndex
+							: effectiveJoin
+								? ENCODER_INPUT
+								: undefined
+				};
+			}
+			// Copy-only worker for spliced stretches: never opens an extra hardware session.
+			return {
+				...baseSettings,
+				hardwareEncode: false,
+				acceleration: 'prefer-software',
+				composition: 'memory',
+				decoderHardwareAcceleration: 'no-preference',
+				maxInFlight: 4,
+				encoderConfig: effectivePlan.swConfig ?? baseSettings.encoderConfig,
+				joinInputIndex: effectiveJoin ? ENCODER_INPUT : undefined
+			};
+		};
+
+		yield* encodeSegmentsInWorkers(
+			{
+				...job,
+				settings: baseSettings,
+				media,
+				hardwareFlushCostFrames: effectivePlan.segmentFlushCostFrames,
+				workerSettings,
+				onTiming: (stats, totalSegments) => {
+					runContext.segments = totalSegments;
+					mergeSegmentTimingStats(runContext.stats, stats);
+				}
+			},
+			limits,
+			openWorker
+		);
 	};
 }
 
@@ -342,6 +539,7 @@ export async function renderVideoExport(
 			signal
 		));
 	const finishProfile = startProfileSpan('Export', 'video');
+	const runContext = createWorkerSegmentRunContext();
 	try {
 		const { renderMultiTrackVideoArtifact } = await import('./render-export');
 		const render = (
@@ -351,6 +549,9 @@ export async function renderVideoExport(
 				...options,
 				plan,
 				projectId: project.id,
+				onFinalizeTiming: (finalizeMs) => {
+					runContext.finalizeMs = finalizeMs;
+				},
 				...encoders
 			});
 		let artifact: RenderedExportArtifact;
@@ -359,12 +560,33 @@ export async function renderVideoExport(
 			// Workers make the picture and the sound; the page writes the file.
 			const root = await workerRoot(project.id, defaultDependencies);
 			const encoders = {
-				encodeSegments: workerSegmentEncoder(root, defaultDependencies),
+				encodeSegments: workerSegmentEncoder(root, defaultDependencies, runContext),
 				encodeAudio: workerAudioEncoder(project, root, defaultDependencies)
 			};
-			artifact = await render(encoders).catch((error: Error) => {
-				if (!error.message?.startsWith(SPLICE_FAILED)) throw error;
-				return render({ ...encoders, copyPictures: false });
+			artifact = await render(encoders).catch(async (error: Error) => {
+				if (error.message?.startsWith(SPLICE_FAILED)) {
+					return await render({ ...encoders, copyPictures: false });
+				}
+				// If a hardware encoder failed mid-export, mark this browser+settings bucket as
+				// software-only and retry cleanly without losing the user's export.
+				if (
+					!isAbortError(error) &&
+					!fallbackReason(error) &&
+					runContext.plan &&
+					runContext.plan.hwWorkers > 0 &&
+					runContext.codec
+				) {
+					markHardwareEncoderFailed(
+						runContext.codec,
+						runContext.width,
+						runContext.height,
+						runContext.fps,
+						runContext.capabilities?.swConfig ?? null,
+						runContext.bitrate
+					);
+					return await render({ ...encoders, copyPictures: options.copyPictures });
+				}
+				throw error;
 			});
 		} catch (cause) {
 			const error = cause instanceof Error ? cause : String(cause);
@@ -373,6 +595,29 @@ export async function renderVideoExport(
 			throwIfAborted(signal, 'Render cancelled');
 			threadFallbackReason = reason;
 			artifact = await render({});
+		}
+		if (runContext.plan) {
+			recordExportTimingReport(
+				finalizeExportTimingReport({
+					mode: runContext.plan.mode,
+					composition: runContext.plan.composition,
+					width: runContext.width,
+					height: runContext.height,
+					fps: runContext.fps,
+					totalFrames: runContext.totalFrames,
+					segments: runContext.segments,
+					hwWorkers: runContext.plan.hwWorkers,
+					swWorkers: runContext.plan.swWorkers,
+					copyWorkers: Math.max(0, runContext.plan.totalWorkers - runContext.plan.encodingWorkers),
+					probeMs: runContext.capabilities?.probeMs ?? 0,
+					totalMs: performance.now() - runContext.startedAt,
+					finalizeMs: runContext.finalizeMs,
+					stats: runContext.stats,
+					probe: runContext.capabilities
+						? probeSummaryFromCapabilities(runContext.capabilities)
+						: null
+				})
+			);
 		}
 		const saved = await saveRenderedExportArtifact(project.id, artifact);
 		await recordExportReceipt(project.id, {

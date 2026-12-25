@@ -286,8 +286,24 @@ export async function resolveSupportedDirectEncoderConfig(
 	params: DirectVideoEncoderParams
 ): Promise<VideoEncoderConfig | null> {
 	if (typeof VideoEncoder === 'undefined') return null;
-	for (const candidate of buildDirectVideoEncoderConfigFallbacks(params)) {
-		if (await isDirectVideoConfigSupported(candidate)) return candidate;
+	const candidates = buildDirectVideoEncoderConfigFallbacks(params);
+	// Group by codec string so an unsupported profile skips its redundant option variants.
+	const byCodec = new Map<string, VideoEncoderConfig[]>();
+	for (const candidate of candidates) {
+		const group = byCodec.get(candidate.codec);
+		if (group) group.push(candidate);
+		else byCodec.set(candidate.codec, [candidate]);
+	}
+	for (const group of byCodec.values()) {
+		const primary = group[0]!;
+		if (await isDirectVideoConfigSupported(primary)) return primary;
+		if (group.length === 1) continue;
+		const bare = group.at(-1)!;
+		if (!(await isDirectVideoConfigSupported(bare))) continue;
+		for (let i = 1; i < group.length - 1; i++) {
+			if (await isDirectVideoConfigSupported(group[i]!)) return group[i]!;
+		}
+		return bare;
 	}
 	return null;
 }

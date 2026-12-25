@@ -11,6 +11,13 @@ import type { Project } from '../../project/types';
 import { mixDurationSeconds } from '../../audio/bounded-audio-mixer';
 import { resolveSegmentEncoder } from '../../media/direct-video-encoder';
 import {
+	chooseExportExecutionPlan,
+	inspectProjectEffects,
+	measureGpuDrawMs,
+	probeHardwareCapabilitiesInBackground,
+	type ExportExecutionPlan
+} from '../../media/hardware-export-probe';
+import {
 	describeEncoder,
 	supportedExportVideoCodecs,
 	timelineMixEntries
@@ -281,7 +288,38 @@ export async function runRenderAheadPass(
 				target.subtitleMode === 'embedded' && target.format !== 'webm' && target.format !== 'mkv'
 					? 'burn'
 					: target.subtitleMode;
-			const settings: VideoSegmentSettings = {
+			const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
+			// SAFETY: Chromium reports deviceMemory; elsewhere it is absent and only cores count.
+			const { deviceMemory } = (globalThis.navigator ?? {}) as Navigator & {
+				deviceMemory?: number;
+			};
+			const videos = media.filter((entry) => entry.mimeType.startsWith('video/'));
+			const largestVideo = videos.reduce<(typeof videos)[number] | null>(
+				(best, entry) =>
+					!best || entry.width * entry.height > best.width * best.height ? entry : best,
+				null
+			);
+			const sourcePixels = largestVideo ? largestVideo.width * largestVideo.height : 0;
+
+			// Run the empirical hardware probe off-thread while idle or dialog-boosting so the
+			// first real export avoids startup latency and preparing matches Export's encoder path.
+			const probedCaps = resolved.hardware
+				? await probeHardwareCapabilitiesInBackground(
+						{
+							codec: resolved.codec,
+							width: target.width,
+							height: target.height,
+							bitrate,
+							fps,
+							cores,
+							memoryGb: deviceMemory
+						},
+						{ signal }
+					).catch(() => null)
+				: null;
+			throwIfAborted(signal, 'Render-ahead cancelled');
+
+			let settings: VideoSegmentSettings = {
 				format: target.format,
 				codec: resolved.codec,
 				bitrate,
@@ -290,7 +328,7 @@ export async function runRenderAheadPass(
 				startFrame: range.startFrame,
 				burnSubtitles: subtitleMode === 'burn',
 				encoderConfig: resolved.encoderConfig ?? undefined,
-				hardwareEncode: resolved.hardware
+				hardwareEncode: probedCaps ? probedCaps.hwSupported : resolved.hardware
 			};
 
 			const splices = await prepareSplices({
@@ -304,13 +342,61 @@ export async function runRenderAheadPass(
 			}).catch(() => null);
 			throwIfAborted(signal, 'Render-ahead cancelled');
 
+			const hasSplices = splices?.pieces.some((piece) => piece.splice !== undefined) ?? false;
+			let hwPlan: ExportExecutionPlan | null = null;
+			if (probedCaps) {
+				const effects = inspectProjectEffects(project, target.width, target.height);
+				const needsGpuDrawProbe =
+					probedCaps.hwSupported &&
+					target.width % 2 === 0 &&
+					target.height % 2 === 0 &&
+					!hasSplices &&
+					!effects.hasPlanarEffects &&
+					!effects.hasCanvasOnlyEffects;
+				const gpuDrawMs = needsGpuDrawProbe
+					? measureGpuDrawMs(
+							largestVideo?.width ?? target.width,
+							largestVideo?.height ?? target.height,
+							target.width,
+							target.height
+						)
+					: 0;
+				hwPlan = chooseExportExecutionPlan(probedCaps, {
+					codec: resolved.codec,
+					width: target.width,
+					height: target.height,
+					fps,
+					bitrate,
+					totalFrames,
+					cores,
+					memoryGb: deviceMemory,
+					sourcePixels,
+					gpuDrawMs,
+					hasSplices,
+					hasPlanarEffects: effects.hasPlanarEffects,
+					hasCanvasOnlyEffects: effects.hasCanvasOnlyEffects
+				});
+				const useHw = hwPlan.hwWorkers > 0;
+				settings = {
+					...settings,
+					hardwareEncode: useHw,
+					acceleration: useHw ? 'prefer-hardware' : 'prefer-software',
+					composition: hwPlan.composition,
+					decoderHardwareAcceleration:
+						useHw && hwPlan.composition === 'gpu' ? 'prefer-hardware' : 'no-preference',
+					maxInFlight: useHw ? hwPlan.hwMaxInFlight : hwPlan.swMaxInFlight,
+					encoderConfig: (useHw ? hwPlan.hwConfig : hwPlan.swConfig) ?? settings.encoderConfig
+				};
+			}
+
 			const piecePlan = await prepareExportPiecePlan({
 				project,
 				media,
 				settings: { ...settings, join: splices?.join },
 				quality: target.quality,
 				totalFrames,
-				pieces: splices?.pieces
+				pieces: splices?.pieces,
+				encoderDescription: hwPlan?.hwWorkers ? hwPlan.hwDescription : undefined
 			});
 			throwIfAborted(signal, 'Render-ahead cancelled');
 
@@ -351,21 +437,21 @@ export async function runRenderAheadPass(
 					? await options.openVideoWorker(project.id)
 					: await execMod!.createRenderAheadSegmentWorkerOpener(project.id, media);
 				if (openWorker) {
-					const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
-					// SAFETY: Chromium reports deviceMemory; elsewhere it is absent and only cores count.
-					const { deviceMemory } = (globalThis.navigator ?? {}) as Navigator & {
-						deviceMemory?: number;
-					};
-					const hasSplices = missingSegments.some((s) => s.splice !== undefined);
-					const videos = media.filter((entry) => entry.mimeType.startsWith('video/'));
-					const fullLimits = segmentWorkerLimits(cores, deviceMemory, hasSplices, {
+					const hasMissingSplices = missingSegments.some((s) => s.splice !== undefined);
+					const fullLimits = segmentWorkerLimits(cores, deviceMemory, hasMissingSplices, {
 						width: target.width,
 						height: target.height,
 						hardware: piecePlan.hardware,
-						sourcePixels: Math.max(0, ...videos.map((entry) => entry.width * entry.height))
+						sourcePixels
 					});
+					// Preparing uses at most one hardware encoder session so preview decoding on the
+					// same chip stays responsive.
 					let limits: SegmentWorkerLimits;
-					if (mode === 'dialog') {
+					if (piecePlan.hardware) {
+						const total =
+							mode === 'dialog' && hasMissingSplices ? Math.max(1, fullLimits.total) : 1;
+						limits = { total, encoding: 1, hwEncoding: 1 };
+					} else if (mode === 'dialog') {
 						limits = fullLimits;
 					} else {
 						const bg = backgroundWorkerCount(cores, fullLimits.encoding);
@@ -415,12 +501,30 @@ export async function runRenderAheadPass(
 					};
 					options.registerHandoff?.(handoff);
 
+					const workerSettings = piecePlan.hardware
+						? (index: number): VideoSegmentSettings =>
+								index === 0
+									? { ...settings, join: splices?.join, deferJoin: true }
+									: {
+											...settings,
+											join: splices?.join,
+											deferJoin: true,
+											hardwareEncode: false,
+											acceleration: 'prefer-software',
+											composition: 'memory',
+											decoderHardwareAcceleration: 'no-preference',
+											maxInFlight: 4,
+											encoderConfig: hwPlan?.swConfig ?? settings.encoderConfig
+										}
+						: undefined;
+
 					const workerJob: VideoSegmentJob = {
 						project,
 						settings: { ...settings, join: splices?.join, deferJoin: true },
 						totalFrames,
 						pieces: splices?.pieces,
 						planned: { segments: missingSegments, workCosts: missingCosts },
+						workerSettings,
 						media,
 						signal,
 						stopDispatchSignal: stopDispatch.signal,
@@ -466,6 +570,7 @@ export async function runRenderAheadPass(
 									kind: segment.splice && encoded.encodedFrames === 0 ? 'splice' : 'encode',
 									joinedIndex: isRaw ? undefined : origIndex,
 									encoderConfigKey: isRaw ? decoderConfigKey(encoded.decoderConfig) : undefined,
+									hardware: isRaw && piecePlan.hardware,
 									runId
 								})
 								.catch(() => false);

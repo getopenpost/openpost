@@ -32,7 +32,7 @@ import type { JoinState, StreamJoiner } from './stream-joiner.ts';
 import type { SliceHeader } from './stream-types.ts';
 
 /** Default frames between IDR key frames on long static/partial runs. */
-export const PARTIAL_KEYFRAME_INTERVAL = 300;
+const PARTIAL_KEYFRAME_INTERVAL = 300;
 
 /** Maximum POC delta before forcing a cached IDR reset (well under 2^15). */
 const MAX_POC_DELTA = 30_000;
@@ -64,7 +64,7 @@ export interface PartialEncodeResult {
 }
 
 /** Build the Main Profile CABAC SPS and PPS for `PartialAvcEncoder`. */
-export function partialEncoderParams(width: number, height: number): PartialEncoderParams {
+function partialEncoderParams(width: number, height: number): PartialEncoderParams {
 	const mbWidth = Math.ceil(width / 16);
 	const mbHeight = Math.ceil(height / 16);
 	const mbCount = mbWidth * mbHeight;

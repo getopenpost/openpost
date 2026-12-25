@@ -315,7 +315,7 @@ function estimateSegmentWork(
 			: damage === 'partial'
 				? 0.3
 				: damage === 'probe'
-					? 0.45
+					? 0.9
 					: damage === 'repeat'
 						? 0.55
 						: 1;

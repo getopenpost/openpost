@@ -116,7 +116,7 @@ export interface Region {
 	bottom: number;
 }
 
-export function intersectRegion(a: Region, b: Region): Region | null {
+function intersectRegion(a: Region, b: Region): Region | null {
 	const left = Math.max(a.left, b.left);
 	const top = Math.max(a.top, b.top);
 	const right = Math.min(a.right, b.right);

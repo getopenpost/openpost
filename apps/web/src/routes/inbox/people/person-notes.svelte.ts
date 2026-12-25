@@ -15,7 +15,7 @@ import {
 	settleQueryMutationSession
 } from '#lib/query/authorization-boundary.ts';
 import { queryClient } from '#lib/query/client.ts';
-import { KeptMap } from '../kept-map.svelte.ts';
+import { KeptMap } from '#lib/kept-map.svelte.ts';
 
 const draftNote = z.object({
 	text: z.string(),

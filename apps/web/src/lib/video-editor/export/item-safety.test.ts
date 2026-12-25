@@ -198,7 +198,19 @@ function planClip(item: TimelineItem) {
 		duration: 4,
 		metadata: { width: 1920, height: 1080, fps: 30 },
 		timeline: {
-			tracks: [{ id: 'v1', name: 'Video', kind: 'video', order: 0, muted: false, locked: false }],
+			tracks: [
+				{
+					id: 'v1',
+					name: 'Video',
+					kind: 'video',
+					order: 0,
+					height: 60,
+					muted: false,
+					locked: false,
+					visible: true,
+					solo: false
+				}
+			],
 			items: [item]
 		}
 	};

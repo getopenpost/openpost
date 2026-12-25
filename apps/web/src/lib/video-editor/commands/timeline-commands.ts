@@ -9,6 +9,7 @@ import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
+import { ANY_DELETE_KEY, removeSelectedZoomCommand } from './demo-commands';
 import { previewDiagnostics } from '../preview/diagnostics.svelte';
 import { shuttleScrubResume } from '../preview/shuttle-scrub-resume.svelte';
 import { editorSettings } from '../settings/editor-settings.svelte';
@@ -18,9 +19,9 @@ import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { markerAfter, markerBefore } from '../timeline/markers';
 import { itemClipboardStore } from '../timeline/stores/item-clipboard-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-import {
 import { resolveTransitionWindow } from '../timeline/transition-planner';
 import { transitionsStore } from '../timeline/actions/transitions-store.svelte';
+import {
 	addAdjustmentLayer,
 	addTransformController,
 	addTextItemAtFrame,
@@ -63,8 +64,8 @@ import {
 	addCrossfadeAfter,
 	applyTransitionAtClip,
 	applyTransitionAtClips,
-	setTransitionPresentation,
 	clipBeforeNearestCut,
+	setTransitionPresentation,
 	setTransitionProperties
 } from '../timeline/actions/transition-edits';
 import { copyColorGradeFromItem, pasteColorGradeToItems } from '../effects/color-grade-clipboard';
@@ -438,6 +439,23 @@ export const splitCommand = defineEditorCommand({
 	}
 });
 
+const clearSelectionCommand = defineEditorCommand({
+	id: 'selection.clear',
+	agent: false,
+	label: m.video_editor_media_clear_selection,
+	scope: 'timeline',
+	keys: ['escape'],
+	args: noArgs,
+	enabled: () =>
+		editorSelection.ids.length > 0 ||
+		editorSelection.transitionId !== null ||
+		m.video_editor_command_reason_unavailable(),
+	run: () => {
+		editorSelection.clear();
+		return { ok: true as const, changed: false };
+	}
+});
+
 function deleteCommand(id: string, ripple: boolean) {
 	return defineEditorCommand({
 		id,
@@ -489,14 +507,14 @@ function syncLockCutNotice(cuts: readonly SyncLockCut[]): string | undefined {
 export const deleteClipsCommand = deleteCommand('clip.delete', false);
 export const rippleDeleteClipsCommand = deleteCommand('clip.rippleDelete', true);
 
-/** Delete lifts a selected transition before markers and clips. */
+/** Both delete keys take a selected transition before markers and clips. */
 const removeSelectedTransitionCommand = defineEditorCommand({
 	id: 'transition.remove',
 	label: m.video_editor_break_transition,
 	scope: 'timeline',
 	description: 'Remove a transition by transitionId without moving clips.',
 	keywords: ['delete', 'break', 'clear', 'unfade', 'crossfade'],
-	shortcuts: ['DELETE_SELECTED', 'DELETE_SELECTED_ALT'],
+	shortcuts: ANY_DELETE_KEY,
 	args: z.object({
 		transitionId: z.string().min(1).optional().describe('Transition id to remove')
 	}),
@@ -517,11 +535,12 @@ const removeSelectedTransitionCommand = defineEditorCommand({
 	}
 });
 
-/** Lifts the selected marker with Delete when no transition is selected. */
+/** Both delete keys take the selected marker when no transition or zoom is selected. */
 const deleteSelectedMarkerCommand = defineEditorCommand({
 	...removeMarkerCommand,
 	id: 'marker.removeSelected',
-	shortcuts: ['DELETE_SELECTED', 'DELETE_SELECTED_ALT']
+	palette: false,
+	shortcuts: ANY_DELETE_KEY
 });
 
 const copyClipsCommand = defineEditorCommand({
@@ -839,9 +858,22 @@ const applyTransitionCommand = defineEditorCommand({
 		const created = result.transitionId;
 		if (args.properties) setTransitionProperties(created, args.properties);
 		if (!transitionId) updateSelection(ctx, () => editorSelection.selectTransition(created));
+		if (ctx.source !== 'agent') showTransition(created);
 		return { ...result, changed: true };
 	}
 });
+
+/** Parks the playhead inside a changed transition, so a choice never lands out of sight. */
+function showTransition(id: string): void {
+	const cut = transitionsStore.list.find((transition) => transition.id === id);
+	const left = cut && timelineStore.itemById.get(cut.fromItemId);
+	const right = cut && timelineStore.itemById.get(cut.toItemId);
+	const span = left && right && resolveTransitionWindow(cut, left, right);
+	if (!span) return;
+	const frame = timelineStore.currentFrame;
+	if (frame < span.startFrame || frame >= span.endFrame)
+		setCurrentFrame(Math.round((span.startFrame + span.endFrame) / 2));
+}
 
 const copyGradeCommand = defineEditorCommand({
 	id: 'grade.copy',
@@ -858,23 +890,10 @@ const copyGradeCommand = defineEditorCommand({
 			ok: true,
 			...result,
 			notice: m.video_editor_color_grade_copied(),
-		if (ctx.source !== 'agent') showTransition(created);
 			tone: 'success' as const
 		};
 	}
 });
-/** Parks the playhead inside a changed transition, so a choice never lands out of sight. */
-function showTransition(id: string): void {
-	const cut = transitionsStore.list.find((transition) => transition.id === id);
-	const left = cut && timelineStore.itemById.get(cut.fromItemId);
-	const right = cut && timelineStore.itemById.get(cut.toItemId);
-	const span = left && right && resolveTransitionWindow(cut, left, right);
-	if (!span) return;
-	const frame = timelineStore.currentFrame;
-	if (frame < span.startFrame || frame >= span.endFrame)
-		setCurrentFrame(Math.round((span.startFrame + span.endFrame) / 2));
-}
-
 
 const pasteGradeCommand = defineEditorCommand({
 	id: 'grade.paste',
@@ -1439,9 +1458,11 @@ export const timelineCommands = [
 	undoCommand,
 	redoCommand,
 	splitCommand,
-	rippleDeleteClipsCommand,
+	clearSelectionCommand,
 	removeSelectedTransitionCommand,
+	removeSelectedZoomCommand,
 	deleteSelectedMarkerCommand,
+	rippleDeleteClipsCommand,
 	deleteClipsCommand,
 	copyClipsCommand,
 	cutClipsCommand,

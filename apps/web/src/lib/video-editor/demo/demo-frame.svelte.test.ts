@@ -18,6 +18,7 @@ import ActivityReviewSheet from '../components/demo/activity-review-sheet.svelte
 import { demoSession, cancelActivity } from './session.svelte.ts';
 import { editorCommands } from '../commands/registry.ts';
 import { demoCommands } from '../commands/demo-commands.ts';
+import { editorSelection } from '../editor-selection.svelte.ts';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte.ts';
 import { sequenceStore } from '../sequences/sequence-store.svelte.ts';
 import { commandHistory } from '../timeline/commands/command-store.svelte.ts';
@@ -41,7 +42,7 @@ const item: TimelineItem = {
 };
 afterEach(() => {
 	demoSession.target = null;
-	demoSession.selectedFocusId = null;
+	editorSelection.focusId = null;
 	cancelActivity();
 	document.documentElement.classList.remove('dark');
 });
@@ -282,7 +283,7 @@ it('supports canvas target drag-to-region, Escape cancel, retargeting and activi
 				: undefined;
 		expect(created).toBeDefined();
 		expect(created!.zoom).toBeGreaterThan(2.1);
-		expect(demoSession.selectedFocusId).toBe(created!.id);
+		expect(editorSelection.focusId).toBe(created!.id);
 
 		// Retargeting updates the existing zoom rather than adding a duplicate.
 		demoSession.target = { itemId: 'demo-screen', kind: 'focus', focusId: created!.id };

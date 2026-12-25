@@ -428,6 +428,8 @@ func TestJobJSONProjectionMatchesOpenAPI(t *testing.T) {
 		"last_error": "worker timeout",
 		"created_at": "2026-07-04T21:00:00Z",
 		"publication_id": "pub_1",
+		"rendition_id": "rnd_1",
+		"platform": "tiktok",
 		"locked_at": "2026-07-04T21:01:00Z"
 	}`
 	var job Job

@@ -13,7 +13,8 @@ function pathReport(artifact: RenderExportResult): ExportPathReport {
 	return {
 		renderPath: artifact.renderPath,
 		fallbackReason: artifact.fallbackReason,
-		reencodedSeconds: artifact.reencodedSeconds
+		reencodedSeconds: artifact.reencodedSeconds,
+		cachedSeconds: artifact.cachedSeconds
 	};
 }
 
@@ -212,10 +213,13 @@ function learnExportSpeed(
 	started: number
 ): void {
 	const fps = Math.max(1, job.snapshot.fps);
+	const totalSeconds = (job.settings.range.endFrame - job.settings.range.startFrame) / fps;
+	// Do not skew render speed estimates when most of the video came from the piece store.
+	if (report.renderPath === 'render' && (report.cachedSeconds ?? 0) > totalSeconds * 0.25) return;
 	const modelled = estimateExportSeconds({
 		kind: report.renderPath,
 		estimatedBytes: fileSize,
-		durationSeconds: (job.settings.range.endFrame - job.settings.range.startFrame) / fps,
+		durationSeconds: totalSeconds,
 		width: job.settings.width,
 		height: job.settings.height,
 		fps

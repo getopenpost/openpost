@@ -1,3 +1,4 @@
+import { browser } from '$app/env';
 import {
 	projectThumbnailPath,
 	readBlob,
@@ -47,6 +48,7 @@ const service = createProjectPosterService({
 		}
 	},
 	defer(task, delayMs) {
+		if (!browser) return;
 		// Wait briefly before scheduling idle poster work so opening a project
 		// or immediate scrolling/editing stays responsive.
 		const waitMs = delayMs ?? 3000;

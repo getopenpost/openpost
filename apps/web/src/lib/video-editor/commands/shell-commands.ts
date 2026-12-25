@@ -359,6 +359,25 @@ export function createShellCommands(shell: EditorShell) {
 			}
 		}),
 		defineEditorCommand({
+			id: 'media.importFolderPicker',
+			agent: false,
+			label: m.video_editor_saved_exports_folder,
+			scope: 'global',
+			args: z.object({ place: z.boolean().optional() }),
+			run: async (_ctx, args) => {
+				try {
+					await shell.imports.importFromFolderPicker(args);
+					return ok();
+				} catch (error) {
+					if (isAbortError(error)) return commandFailure('aborted', 'aborted', { silent: true });
+					return commandFailure(
+						'failed',
+						toUserMessage(error, m.video_editor_media_import_failed())
+					);
+				}
+			}
+		}),
+		defineEditorCommand({
 			id: 'media.importWorkspace',
 			label: m.video_editor_import_media,
 			scope: 'global',
@@ -422,7 +441,7 @@ export function createShellCommands(shell: EditorShell) {
 			label: m.common_duplicate,
 			scope: 'timeline',
 			description:
-				'Duplicate sequenceId (defaults to the open sequence) with optional name and open the copy. Returns the new sequenceId; later batches edit it.',
+				'Duplicate sequenceId (defaults to the open sequence, the main timeline included) with optional name and open the copy, for example to make a vertical version. Returns the new sequenceId; later batches edit it.',
 			keywords: ['copy', 'clone', 'version', 'backup', 'timeline'],
 			exclusive: true,
 			args: z.object({
@@ -439,9 +458,6 @@ export function createShellCommands(shell: EditorShell) {
 					.optional()
 					.describe('Name for the duplicated sequence')
 			}),
-			enabled: (_ctx, args) =>
-				(args.sequenceId ?? sequenceStore.activeSequence?.id) !== undefined ||
-				m.video_editor_command_reason_unavailable(),
 			run: (_ctx, args) => {
 				const sequenceId = shell.duplicateSequence(args.sequenceId, args.name);
 				return sequenceId
@@ -523,6 +539,7 @@ export function createShellCommands(shell: EditorShell) {
 			description:
 				'Switch back from an opened nested sequence to its parent sequence. Fails if the active sequence has no parent; use sequence.switch for any specific sequence.',
 			keywords: ['back', 'exit nested', 'parent', 'up', 'composition'],
+			exclusive: true,
 			args: noArgs,
 			enabled: () =>
 				shell.parentSequenceIds.length > 0 || m.video_editor_command_reason_unavailable(),
@@ -552,10 +569,17 @@ export function createShellCommands(shell: EditorShell) {
 			label: labels.FREEZE_FRAME,
 			scope: 'timeline',
 			description:
-				'Capture the current playhead frame of video clip itemId into a 2-second still image inserted at the playhead, splitting the clip and rippling later clips right. Returns the new itemId.',
+				'Capture frame (default playhead) of video clip itemId into a 2-second still image inserted there, splitting the clip and rippling later clips right. Returns the new itemId.',
 			keywords: ['still', 'pause', 'hold frame', 'snapshot', 'stop motion'],
 			shortcuts: ['FREEZE_FRAME'],
-			args: itemArgs,
+			args: itemArgs.extend({
+				frame: z
+					.number()
+					.int()
+					.nonnegative()
+					.optional()
+					.describe('Sequence frame to freeze; defaults to playhead')
+			}),
 			enabled: (_ctx, args) => {
 				if (tasks.freezingItemId) return m.video_editor_command_reason_busy();
 				return needsItem(args.itemId);
@@ -563,7 +587,7 @@ export function createShellCommands(shell: EditorShell) {
 			run: (_ctx, args) => {
 				const itemId = selectedItem(args.itemId);
 				if (!itemId) return commandFailure('missing', m.video_editor_command_reason_select_clip());
-				return tasks.freezeFrame(itemId);
+				return tasks.freezeFrame(itemId, args.frame);
 			}
 		}),
 		defineEditorCommand({
@@ -589,33 +613,39 @@ export function createShellCommands(shell: EditorShell) {
 					'clean-voice',
 					m.video_editor_enhance_clean_voice,
 					'Apply one-click voice cleanup (Enhance voice preset) to itemIds. Later clips do not move; use audio.enhanceVoice to set a custom strength or turn it off.',
-					['enhance voice', 'vocal', 'speech', 'clarity', 'podcast', 'audio']
+					['enhance voice', 'vocal', 'speech', 'clarity', 'podcast', 'audio'],
+					'audio.enhanceVoice'
 				],
 				[
 					'clip.removeNoise',
 					'remove-noise',
 					m.video_editor_enhance_remove_noise,
 					'Turn on default background noise reduction for itemIds. Later clips do not move; use audio.noiseReduction to choose amount (0 to 100) or turn it off.',
-					['denoise', 'hiss', 'hum', 'clean audio', 'background noise']
+					['denoise', 'hiss', 'hum', 'clean audio', 'background noise'],
+					'audio.noiseReduction'
 				],
 				[
 					'clip.upscale',
 					'upscale',
 					m.video_editor_enhance_upscale,
-					'Render an upscaled copy of the first video clip in itemIds (extra ids are ignored) into project media and replace that clip in place. Does not move other clips.',
-					['super resolution', 'hd', '4k', 'sharpen', 'enhance video', 'quality']
+					'Render 2x upscaled copies for every video clip in itemIds as one cancellable job with progress and replace each clip in place. Returns updated ids and per-clip results; other clips do not move.',
+					['super resolution', 'hd', '4k', 'sharpen', 'enhance video', 'quality'],
+					undefined
 				],
 				[
 					'clip.smoothMotion',
 					'smooth-motion',
 					m.video_editor_enhance_smooth_motion,
-					'Render a frame-interpolated copy of the first video clip in itemIds (extra ids are ignored) at least 2x fps and replace that clip in place for smoother slow motion. Does not move other clips.',
-					['frame interpolation', 'optical flow', 'slow motion', '60fps', 'smooth']
+					'Render frame-interpolated copies (at least 2x fps) for every video clip in itemIds as one cancellable job with progress and replace each clip in place. Returns updated ids and per-clip results; other clips do not move.',
+					['frame interpolation', 'optical flow', 'slow motion', '60fps', 'smooth'],
+					undefined
 				]
 			] as const
-		).map(([id, action, label, description, keywords]) =>
+		).map(([id, action, label, description, keywords, agentReplacement]) =>
 			defineEditorCommand({
 				id,
+				agent: agentReplacement ? false : undefined,
+				agentReplacement,
 				label,
 				scope: 'timeline',
 				description,
@@ -635,13 +665,6 @@ export function createShellCommands(shell: EditorShell) {
 		),
 		...(
 			[
-				[
-					'music.detectBeats',
-					'detect',
-					m.video_editor_beats_detect,
-					'Analyze audio/music clip itemId and add beat and downbeat markers on the timeline. Does not cut or move clips.',
-					['bpm', 'tempo', 'rhythm', 'audio markers', 'beats']
-				],
 				[
 					'music.cutOnBeats',
 					'cut',

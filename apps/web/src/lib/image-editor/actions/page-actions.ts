@@ -42,6 +42,7 @@ export const pageActions = [
 		id: 'page.add',
 		description:
 			'Add a page, blank or finished: background, and layers as in design.compose. It takes the size of the page on screen unless format or width and height are given.',
+		keywords: ['new page', 'new slide', 'add slide', 'insert page', 'carousel slide'],
 		args: z.strictObject({
 			name: z.string().trim().min(1).max(120).optional(),
 			index: z.number().int().min(0).max(34).optional().describe('Position from 0; default last.'),
@@ -77,6 +78,7 @@ export const pageActions = [
 	imageAction({
 		id: 'page.duplicate',
 		description: 'Copy pages. Each copy follows its page. Returns the ids of the copies.',
+		keywords: ['copy page', 'clone slide', 'duplicate slide'],
 		args: z.strictObject({ page_ids: pageIDsArg }),
 		run(context, { page_ids }) {
 			requirePageRoom(context, page_ids.length);
@@ -100,6 +102,7 @@ export const pageActions = [
 	imageAction({
 		id: 'page.delete',
 		description: 'Delete pages. A design keeps at least one page.',
+		keywords: ['remove page', 'delete slide'],
 		args: z.strictObject({ page_ids: pageIDsArg }),
 		run(context, { page_ids }) {
 			const ids = new Set(findPages(context, page_ids).map((page) => page.id));
@@ -115,6 +118,7 @@ export const pageActions = [
 		id: 'page.order',
 		description:
 			'Move one page to a position counted from 0, or give the full order with page_ids.',
+		keywords: ['reorder pages', 'move slide', 'rearrange slides'],
 		args: z.strictObject({
 			page_id: pageIDArg.optional(),
 			index: z.number().int().min(0).max(34).optional(),
@@ -139,6 +143,7 @@ export const pageActions = [
 	imageAction({
 		id: 'page.set',
 		description: 'Rename a page.',
+		keywords: ['rename page', 'rename slide'],
 		args: z.strictObject({ page_id: pageIDArg, name: z.string().trim().min(1).max(120) }),
 		run(context, { page_id, name }) {
 			const page = findPage(context, page_id);
@@ -152,6 +157,15 @@ export const pageActions = [
 		id: 'page.resize',
 		description:
 			'Change the size of pages and lay their content out again. canvas_only changes the page and leaves every layer where it is. To keep the original and add other sizes use design.copies.',
+		keywords: [
+			'canvas size',
+			'aspect ratio',
+			'dimensions',
+			'make it bigger',
+			'crop canvas',
+			'instagram',
+			'story'
+		],
 		args: z.strictObject({
 			page_ids: pageIDsArg.optional().describe('Default: every page.'),
 			format: formatArg.optional(),
@@ -195,7 +209,14 @@ export const pageActions = [
 	imageAction({
 		id: 'page.background',
 		description:
-			'Set the background of pages: a colour, a gradient, a picture or "transparent". A picture given here belongs to the page and always covers it; use image.add with fill_page to crop or tint it. Example args: {"background":{"gradient":{"colors":["#0f172a","#1d4ed8"],"angle":60}}}.',
+			'Set the background of pages: a colour, a gradient, a picture or "transparent". A picture given here belongs to the page and covers it; use image.add with fill_page to crop or tint it.',
+		keywords: [
+			'backdrop',
+			'canvas color',
+			'fill background',
+			'transparent background',
+			'gradient background'
+		],
 		args: z.strictObject({
 			page_ids: pageIDsArg.optional().describe('Default: the page on screen.'),
 			background: backgroundArg,
@@ -245,6 +266,7 @@ export const pageActions = [
 		id: 'page.guides',
 		description:
 			'Set the guide lines of a page, in pixels or percent, or clear them with empty lists. Guides help people line things up and are never exported.',
+		keywords: ['ruler', 'grid lines', 'alignment guides', 'margins'],
 		args: z.strictObject({
 			page_id: pageIDArg.optional(),
 			horizontal: z.array(lengthArg).max(100).optional(),

@@ -17,9 +17,6 @@ import {
 	EncodedPacket,
 	EncodedVideoPacketSource,
 	NullTarget,
-	VideoSampleSink,
-	canEncodeVideo,
-	getFirstEncodableVideoCodec,
 	Input,
 	type InputVideoTrack,
 	MkvOutputFormat,
@@ -46,7 +43,9 @@ import {
 import { scaleItemForCanvas } from './render-geometry';
 import { hasVariableSpeed } from '../timeline/source-time-map';
 import { demoFrame } from '../demo/demo-frame.ts';
+import { evaluateMotionFrame } from '../motion/frame-state';
 import { ItemRasterizer } from './item-rasterizer';
+import { ActiveItemsIndex } from './active-items-index';
 import { animatedFrameIndexForItem, isAnimatedImageMedia } from './animated-image-plan';
 import { animatedImageCache } from './animated-image-client';
 import type { AnimatedImageLease } from './animated-image-client';
@@ -109,7 +108,9 @@ import {
 	type PictureStep
 } from './video-picture-composer';
 import { hidesPicture } from './planar-placement';
+import { solidRectangleShapeColour } from './planar-fast-paths';
 import { ResilientVideoFrameDecoder } from './render-video-decoder';
+import { createBoundedVideoSampleSink } from './direct-video-decoder';
 import { isAbortError } from '@openpost/editor-shared/abort';
 import { loadTextFonts } from '../typography/text-fonts.svelte';
 import { planarByteLength, VIDEO_COLOR_SPACE, type PicturePatch } from './planar-picture';
@@ -127,6 +128,11 @@ import {
 	type VideoSegmentJob,
 	type VideoSegmentSettings
 } from './render-segments';
+import {
+	describeDirectEncoder,
+	DirectPacketEncoder,
+	resolveSegmentEncoder
+} from './direct-video-encoder';
 
 export interface RenderExportProgress {
 	phase: 'preparing' | 'mixing' | 'rendering' | 'encoding' | 'finalizing' | 'uploading';
@@ -226,6 +232,7 @@ export class TimelineFrameRenderer {
 	private readonly backgroundColor: string | null;
 	private readonly fps: number;
 	private readonly orderedItems: TimelineItem[];
+	private readonly activeIndex: ActiveItemsIndex;
 	private readonly transitions: PreparedTransition[];
 	private readonly itemsById: Map<string, TimelineItem>;
 	private readonly motionContext: AnimatedItemMotionContext;
@@ -306,6 +313,7 @@ export class TimelineFrameRenderer {
 				(this.burnSubtitles && item.type === 'subtitle')
 		);
 		this.itemsById = new Map(this.orderedItems.map((item) => [item.id, item]));
+		this.activeIndex = new ActiveItemsIndex(this.orderedItems);
 		this.transitions = prepareTransitionBlends(project.timeline?.transitions ?? [], this.itemsById);
 		this.decoding = this.planDecoding();
 	}
@@ -351,13 +359,16 @@ export class TimelineFrameRenderer {
 		if (!videoTrack) return null;
 		const existing = this.decoders.get(key);
 		if (existing) return existing;
+		const sourceColorSpace = await videoTrack.getColorSpace().catch(() => null);
 		const decoder = new ResilientVideoFrameDecoder(
-			(hardwareAcceleration) => new VideoSampleSink(videoTrack, { hardwareAcceleration }),
+			(hardwareAcceleration) => createBoundedVideoSampleSink(videoTrack, { hardwareAcceleration }),
 			{
 				width: this.width,
 				height: this.height,
 				preserveSource: item.demo?.role === 'screen',
-				reverse: item.isReversed
+				reverse: item.isReversed,
+				sourceColorSpace,
+				sourceCodec: videoTrack.codec ?? mediaPool.get(mediaId)?.codec ?? null
 			}
 		);
 		this.decoders.set(key, decoder);
@@ -507,6 +518,38 @@ export class TimelineFrameRenderer {
 			resolvedItem.type === 'text' ||
 			resolvedItem.type === 'shape'
 		) {
+			if (asDecoded && resolvedItem.type === 'shape') {
+				const solidColor = solidRectangleShapeColour(resolvedItem);
+				if (solidColor) {
+					const width = Math.max(1, Math.round(resolvedItem.transform?.width ?? this.width));
+					const height = Math.max(1, Math.round(resolvedItem.transform?.height ?? this.height));
+					return {
+						source: this.canvas,
+						width,
+						height,
+						opaque: true,
+						solidColor,
+						referenceSize: {
+							width: (width * this.project.metadata.width) / this.width,
+							height: (height * this.project.metadata.height) / this.height
+						},
+						drawable: () => {
+							const raster = this.itemRasterizer.render(resolvedItem, frame);
+							return Promise.resolve(
+								raster
+									? {
+											...raster,
+											referenceSize: {
+												width: (raster.width * this.project.metadata.width) / this.width,
+												height: (raster.height * this.project.metadata.height) / this.height
+											}
+										}
+									: null
+							);
+						}
+					};
+				}
+			}
 			const source = this.itemRasterizer.render(resolvedItem, frame);
 			return source
 				? {
@@ -571,7 +614,12 @@ export class TimelineFrameRenderer {
 			if (asDecoded && width % 2 === 0 && height % 2 === 0 && renderer.backgroundColor !== null) {
 				const picture = await renderer.renderActiveFrame(nestedFrame, renderer.composer());
 				if (picture) this.nestedPictures.push(picture);
-				return { source: picture ?? renderer.canvas, width, height, opaque: picture !== null };
+				return {
+					source: picture ?? renderer.canvas,
+					width,
+					height,
+					opaque: picture !== null
+				};
 			}
 			const source = await renderer.render(nestedFrame);
 			return { source, width, height };
@@ -668,7 +716,13 @@ export class TimelineFrameRenderer {
 			this.imageCache.set(resolvedItem.mediaId, pendingBitmap);
 		}
 		const bitmap = await pendingBitmap;
-		return { source: bitmap, width: bitmap.width, height: bitmap.height };
+		const mimeType = mediaPool.get(resolvedItem.mediaId)?.mimeType;
+		return {
+			source: bitmap,
+			width: bitmap.width,
+			height: bitmap.height,
+			opaque: mimeType === 'image/jpeg' ? true : undefined
+		};
 	}
 
 	render(frame: number): Promise<OffscreenCanvas> {
@@ -776,10 +830,7 @@ export class TimelineFrameRenderer {
 			this.activeNestedRenderers.clear();
 			const layers: PictureLayer[] = [];
 			const masks = this.masksAtFrame(frame);
-			const clip = this.orderedItems.findIndex((item) => item.id === clipId);
-			for (const item of this.orderedItems.slice(clip + 1)) {
-				if ((item.type === 'shape' && item.isMask === true) || !isVisibleAtFrame(item, frame))
-					continue;
+			for (const item of this.activeIndex.visibleAbove(frame, clipId)) {
 				const layer = await this.resolveLayer(item, frame, masks, animatedFrames, false);
 				if (layer && layer.alpha > 0) layers.push(layer);
 			}
@@ -795,17 +846,13 @@ export class TimelineFrameRenderer {
 	}
 
 	private masksAtFrame(frame: number): TimelineItem[] {
-		return this.orderedItems
-			.filter(
-				(item) => item.type === 'shape' && item.isMask === true && isVisibleAtFrame(item, frame)
-			)
-			.map((item) =>
-				scaleItemForCanvas(
-					resolveAnimatedItemAt(item, frame, this.motionContext),
-					this.width / this.project.metadata.width,
-					this.height / this.project.metadata.height
-				)
-			);
+		const raw = this.activeIndex.masksAt(frame);
+		if (raw.length === 0) return [];
+		const scaleX = this.width / this.project.metadata.width;
+		const scaleY = this.height / this.project.metadata.height;
+		return raw.map((item) =>
+			scaleItemForCanvas(resolveAnimatedItemAt(item, frame, this.motionContext), scaleX, scaleY)
+		);
 	}
 
 	/** One item as it looks in this frame, with its pixels, or null when it shows nothing. */
@@ -817,33 +864,41 @@ export class TimelineFrameRenderer {
 		asDecoded: boolean
 	): Promise<PictureLayer | null> {
 		const animatedItem = resolveAnimatedItemAt(item, frame, this.motionContext);
-		const scaled = scaleItemForCanvas(
-			{
-				...animatedItem,
-				effects: effectsForItemAtFrame(
-					animatedItem,
-					this.trackOrderById.get(item.trackId) ?? 0,
-					this.adjustmentLayers,
-					frame
-				)
-			},
-			this.width / this.project.metadata.width,
-			this.height / this.project.metadata.height
-		);
-		const resolvedItem = demoFrame(scaled, {
-			width: this.width,
-			height: this.height,
-			fps: this.fps,
-			frame,
-			tracks: this.project.timeline?.pointerTracks,
-			items: this.orderedItems,
-			resolve: (i) =>
-				scaleItemForCanvas(
-					resolveAnimatedItemAt(i, frame, this.motionContext),
-					this.width / this.project.metadata.width,
-					this.height / this.project.metadata.height
-				)
-		});
+		const needsEffects =
+			this.adjustmentLayers.length > 0 ||
+			animatedItem.effects?.some((effect) => !effect.enabled) === true;
+		const withEffects = needsEffects
+			? {
+					...animatedItem,
+					effects: effectsForItemAtFrame(
+						animatedItem,
+						this.trackOrderById.get(item.trackId) ?? 0,
+						this.adjustmentLayers,
+						frame
+					)
+				}
+			: animatedItem;
+		const scaleX = this.width / this.project.metadata.width;
+		const scaleY = this.height / this.project.metadata.height;
+		const scaled = scaleItemForCanvas(withEffects, scaleX, scaleY);
+		const placed =
+			scaled.demo || scaled.callout
+				? demoFrame(scaled, {
+						width: this.width,
+						height: this.height,
+						fps: this.fps,
+						frame,
+						tracks: this.project.timeline?.pointerTracks,
+						items: this.orderedItems,
+						resolve: (i) =>
+							scaleItemForCanvas(
+								resolveAnimatedItemAt(i, frame, this.motionContext),
+								scaleX,
+								scaleY
+							)
+					})
+				: scaled;
+		const resolvedItem = evaluateMotionFrame(placed, frame, this.fps);
 		const source = await this.sourceForItem(resolvedItem, item, frame, animatedFrames, asDecoded);
 		if (!source && resolvedItem.type !== 'background') return null;
 		return {
@@ -851,11 +906,14 @@ export class TimelineFrameRenderer {
 			item: resolvedItem,
 			alpha:
 				itemOpacity(resolvedItem) * visualClipFadeOpacityAtFrame(resolvedItem, frame, this.fps),
-			masks: shapeMasksForTrack(
-				activeMasks,
-				this.trackOrderById.get(item.trackId) ?? 0,
-				this.trackOrderById
-			)
+			masks:
+				activeMasks.length > 0
+					? shapeMasksForTrack(
+							activeMasks,
+							this.trackOrderById.get(item.trackId) ?? 0,
+							this.trackOrderById
+						)
+					: []
 		};
 	}
 
@@ -869,7 +927,30 @@ export class TimelineFrameRenderer {
 		asDecoded: boolean
 	): Promise<PictureStep[]> {
 		const masks = this.masksAtFrame(frame);
-		const blends = transitionBlendsAtFrame(this.transitions, frame);
+		const resolve = (item: TimelineItem | undefined): Promise<PictureLayer | null> | null =>
+			item ? this.resolveLayer(item, frame, masks, animatedFrames, asDecoded) : null;
+		const keep = (item: TimelineItem | undefined): void => {
+			if (item?.type === 'video') this.activeDecoders.add(this.decoding.get(item.id)!.key);
+		};
+		const blends =
+			this.transitions.length > 0 ? transitionBlendsAtFrame(this.transitions, frame) : null;
+		if (!blends || blends.size === 0) {
+			const visible = this.activeIndex.visibleAt(frame);
+			const steps: PictureStep[] = [];
+			let hidden = false;
+			for (let i = visible.length - 1; i >= 0; i--) {
+				const entry = visible[i]!;
+				if (hidden) {
+					keep(entry);
+					continue;
+				}
+				const layer = await resolve(entry);
+				if (!layer || layer.alpha <= 0) continue;
+				steps.push(layer);
+				hidden = hidesPicture(layer, this.width, this.height);
+			}
+			return steps.reverse();
+		}
 		const shown = new Set<TimelineItem | TransitionBlend>();
 		for (const item of this.orderedItems) {
 			if (item.type === 'shape' && item.isMask === true) continue;
@@ -877,11 +958,6 @@ export class TimelineFrameRenderer {
 			if (blend) shown.add(blend);
 			else if (isVisibleAtFrame(item, frame)) shown.add(item);
 		}
-		const resolve = (item: TimelineItem | undefined): Promise<PictureLayer | null> | null =>
-			item ? this.resolveLayer(item, frame, masks, animatedFrames, asDecoded) : null;
-		const keep = (item: TimelineItem | undefined): void => {
-			if (item?.type === 'video') this.activeDecoders.add(this.decoding.get(item.id)!.key);
-		};
 		const steps: PictureStep[] = [];
 		let hidden = false;
 		// The top one first: what it hides needs no decoding, only its decoder kept where it is.
@@ -920,7 +996,10 @@ export class TimelineFrameRenderer {
 	): Promise<VideoFrame | null> {
 		this.activeDecoders.clear();
 		this.activeNestedRenderers.clear();
-		const outputEffects = sequenceColorGradeEffectsAtFrame(this.adjustmentLayers, frame);
+		const outputEffects =
+			this.adjustmentLayers.length > 0
+				? sequenceColorGradeEffectsAtFrame(this.adjustmentLayers, frame)
+				: [];
 		const inMemory = composer !== undefined && this.compositionCanvas === this.canvas;
 		const steps = await this.resolveSteps(frame, animatedFrames, inMemory);
 		if (inMemory) {
@@ -1038,7 +1117,12 @@ export async function renderTimelineFrame(
 }
 
 function videoEncoding(codec: VideoCodec, bitrate: number): VideoEncodingConfig {
-	return { codec, bitrate, keyFrameInterval: KEY_FRAME_SECONDS, latencyMode: 'quality' };
+	return {
+		codec,
+		bitrate,
+		keyFrameInterval: KEY_FRAME_SECONDS,
+		latencyMode: 'quality'
+	};
 }
 
 /** Compose a timeline frame and hand it to the encoder, waiting while the encoder is full. */
@@ -1067,8 +1151,14 @@ async function openPacketEncoder(
 	fps: number,
 	onEncodedPacket: NonNullable<VideoEncodingConfig['onEncodedPacket']>
 ): Promise<{ output: Output; source: VideoSampleSource }> {
-	const output = new Output({ format: createOutputFormat(format), target: new NullTarget() });
-	const source = new VideoSampleSource({ ...videoEncoding(codec, bitrate), onEncodedPacket });
+	const output = new Output({
+		format: createOutputFormat(format),
+		target: new NullTarget()
+	});
+	const source = new VideoSampleSource({
+		...videoEncoding(codec, bitrate),
+		onEncodedPacket
+	});
 	output.addVideoTrack(source, { frameRate: fps });
 	await output.start();
 	return { output, source };
@@ -1083,6 +1173,9 @@ async function describeEncoder(
 	settings: VideoSegmentSettings,
 	fps: number
 ): Promise<Uint8Array | null> {
+	if (settings.encoderConfig && typeof VideoEncoder !== 'undefined') {
+		return describeDirectEncoder(settings.encoderConfig, fps);
+	}
 	const { width, height } = settings;
 	let config: VideoDecoderConfig | undefined;
 	const { output, source } = await openPacketEncoder(settings, fps, (_packet, meta) => {
@@ -1128,10 +1221,19 @@ export class TimelineSegmentRenderer {
 		private readonly settings: VideoSegmentSettings
 	) {
 		this.fps = project.metadata.fps;
-		this.renderer = new TimelineFrameRenderer(project, { ...settings, opaque: true });
+		this.renderer = new TimelineFrameRenderer(project, {
+			...settings,
+			opaque: true
+		});
 		this.joiner = settings.join ? new StreamJoiner(settings.join) : null;
 		// Copied pictures are limited range, and only pictures made in memory are sure to match.
-		this.fromMemory = this.joiner ? Promise.resolve(true) : encodesFromMemory(settings);
+		this.fromMemory = this.joiner
+			? Promise.resolve(true)
+			: settings.hardwareEncode !== undefined
+				? Promise.resolve(
+						!settings.hardwareEncode && settings.width % 2 === 0 && settings.height % 2 === 0
+					)
+				: encodesFromMemory(settings);
 	}
 
 	async encode(segment: VideoSegment, onFrame: () => void): Promise<EncodedVideoSegment> {
@@ -1173,9 +1275,48 @@ export class TimelineSegmentRenderer {
 		this.splicer?.release();
 		const { fps } = this;
 		const { firstFrame, frameCount } = segment;
-		const packets: EncodedVideoSegment['packets'] = [];
 		// The encoder puts key frames at whole intervals, so the segment itself starts at one.
 		const start = KEY_FRAME_SECONDS;
+		if (this.settings.encoderConfig && typeof VideoEncoder !== 'undefined') {
+			const encoder = new DirectPacketEncoder(this.settings.encoderConfig, {
+				fps,
+				keyFrameSeconds: KEY_FRAME_SECONDS,
+				startSeconds: start,
+				firstFrame
+			});
+			try {
+				const fromMemory = await this.fromMemory;
+				this.renderer.expectUntil(this.settings.startFrame + firstFrame + frameCount - 1);
+				for (let frame = -(segment.warmUpFrames ?? 0); frame < frameCount; frame++) {
+					const timelineFrame = this.settings.startFrame + firstFrame + frame;
+					const picture = fromMemory
+						? await this.renderer.renderPicture(timelineFrame)
+						: await this.renderer.render(timelineFrame);
+					const finishEncode = startProfileSpan('Video encode', 'Submit frame');
+					try {
+						await encoder.add(picture, start + frame / fps);
+					} finally {
+						if (picture instanceof VideoFrame) picture.close();
+						finishEncode?.();
+					}
+					if (frame >= 0) onFrame();
+				}
+				const { decoderConfig, packets } = await encoder.finish();
+				const encoded = {
+					index: segment.index,
+					encodedFrames: frameCount,
+					decoderConfig,
+					packets
+				};
+				return this.joiner
+					? joinEncodedSegment(encoded, this.joiner, this.settings.join!)
+					: encoded;
+			} catch (error) {
+				encoder.close();
+				throw error;
+			}
+		}
+		const packets: EncodedVideoSegment['packets'] = [];
 		let decoderConfig: VideoDecoderConfig | undefined;
 		const { output, source } = await openPacketEncoder(this.settings, fps, (packet, meta) => {
 			decoderConfig ??= meta?.decoderConfig;
@@ -1208,7 +1349,12 @@ export class TimelineSegmentRenderer {
 			throw error;
 		}
 		if (!decoderConfig) throw new Error('The video encoder produced no stream settings.');
-		const encoded = { index: segment.index, encodedFrames: frameCount, decoderConfig, packets };
+		const encoded = {
+			index: segment.index,
+			encodedFrames: frameCount,
+			decoderConfig,
+			packets
+		};
 		return this.joiner ? joinEncodedSegment(encoded, this.joiner, this.settings.join!) : encoded;
 	}
 
@@ -1246,7 +1392,10 @@ async function renderFrames(job: VideoSegmentJob, destination: VideoSampleSource
 	// Canvas text never loads CSS fonts itself; the first frame must not use the fallback.
 	await loadTextFonts(job.project);
 	const fromMemory = await encodesFromMemory(job.settings);
-	const renderer = new TimelineFrameRenderer(job.project, { ...job.settings, opaque: true });
+	const renderer = new TimelineFrameRenderer(job.project, {
+		...job.settings,
+		opaque: true
+	});
 	renderer.expectUntil(job.settings.startFrame + job.totalFrames - 1);
 	try {
 		for (let frame = 0; frame < job.totalFrames; frame++) {
@@ -1302,7 +1451,10 @@ function createVideoTrack(
 		return { source, write: () => writeSegments(encodeSegments(job), source) };
 	}
 	const source = new VideoSampleSource(videoEncoding(codec, bitrate));
-	return { source, write: () => renderFrames(job, source).then(() => job.totalFrames) };
+	return {
+		source,
+		write: () => renderFrames(job, source).then(() => job.totalFrames)
+	};
 }
 
 /** Render the full timeline without choosing where the resulting bytes are stored. */
@@ -1359,18 +1511,16 @@ export async function renderMultiTrackVideoArtifact(
 		items,
 		media: mediaPool.mediaList
 	});
-	const codec = (await canEncodeVideo(requestedCodec, {
+	const resolvedEncoder = await resolveSegmentEncoder(requestedCodec, supportedCodecs, {
 		width,
 		height,
-		bitrate
-	}))
-		? requestedCodec
-		: await getFirstEncodableVideoCodec(supportedCodecs, {
-				width,
-				height,
-				bitrate
-			});
-	if (!codec) throw new Error(`This browser cannot encode video for ${format.toUpperCase()}.`);
+		bitrate,
+		fps
+	});
+	if (!resolvedEncoder) {
+		throw new Error(`This browser cannot encode video for ${format.toUpperCase()}.`);
+	}
+	const { codec } = resolvedEncoder;
 	const artifactTarget = await createExportTarget(
 		`${safeExportName(project.name)}.${format}`,
 		outputFormat.mimeType,
@@ -1390,7 +1540,9 @@ export async function renderMultiTrackVideoArtifact(
 		width,
 		height,
 		startFrame,
-		burnSubtitles: subtitleMode === 'burn'
+		burnSubtitles: subtitleMode === 'burn',
+		encoderConfig: resolvedEncoder.encoderConfig ?? undefined,
+		hardwareEncode: resolvedEncoder.hardware
 	};
 	const splices =
 		options.encodeSegments && options.copyPictures !== false

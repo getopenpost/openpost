@@ -20,6 +20,7 @@ import {
 import { getAudioPitchShiftSemitones, isAudioPitchShiftActive } from '../audio/audio-pitch';
 import { getAudioEffects, hasActiveAudioEffects } from '../audio/audio-effects';
 import type { AudioEqSettings } from '../audio/types';
+import { isHdrColorKey } from '../media/hdr-color-info';
 import { projectOutputDurationFrames } from '../media/render-plan';
 import {
 	audioContainerCodec,
@@ -92,6 +93,7 @@ export type InstantBlockerCode =
 	| 'video-codec'
 	| 'container'
 	| 'source-mismatch'
+	| 'hdr-source'
 	| 'keyframe'
 	| 'out-point'
 	| 'captions-burn'
@@ -307,6 +309,8 @@ export function unmodifiedVideo(item: TimelineItem, media: MediaMetadata): boole
 		neutralTransform(item, media) &&
 		!item.clipShadow &&
 		!item.callout &&
+		!item.stabilization?.enabled &&
+		!item.hideAreas?.some((area) => area.enabled !== false) &&
 		!(
 			item.demo?.role === 'camera' ||
 			(item.demo?.role === 'screen' &&
@@ -997,6 +1001,21 @@ function planVideo(
 		cuts: settings.cuts
 	});
 	blockers.push(...sourcePlan.blockers);
+	// Homogeneous HDR-only exports copy packets directly and keep HDR tags.
+	// Once anything forces rendering (edits, overlays, or mixing with SDR), HDR converts to BT.709.
+	if (blockers.length > 0) {
+		const hdrDraft = drafts.find((draft) => {
+			const video = sources.get(draft.mediaId)?.video;
+			return video ? isHdrColorKey(video.colorKey, video.codec) : false;
+		});
+		if (hdrDraft) {
+			blockers.push({
+				code: 'hdr-source',
+				itemIds: hdrDraft.itemIds,
+				frame: hdrDraft.clipStartFrame
+			});
+		}
+	}
 	audioReasons.push(...sourcePlan.audioBlockers);
 	let audioPlan: InstantAudioPlan = { mode: 'none', reasons: [] };
 	if (audioReasons.length > 0) {

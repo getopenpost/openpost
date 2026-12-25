@@ -40,6 +40,7 @@
 		type RecorderStartOptions
 	} from '#lib/video-editor/recorder/recorder.svelte.ts';
 	import SourceTile from '#lib/video-editor/recorder/source-tile.svelte';
+	import RecorderHidePanel from '#lib/video-editor/recorder/recorder-hide-panel.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -78,6 +79,7 @@
 	let storageChoice = $state<'cloud' | 'local' | null>(null);
 
 	let finished = $state.raw<Finished | null>(null);
+	let hidingRecording = $state(false);
 	/** Recordings kept on this device: found after a closed tab, or after a failed save. */
 	let unsaved = $state.raw<RecordedFile[]>([]);
 	let savingBytes = $state<number | null>(null);
@@ -415,6 +417,7 @@
 
 	/** A downloaded recording keeps its copy here until the person moves on. */
 	function dismissFinished(): void {
+		hidingRecording = false;
 		if (finished?.place === 'local') {
 			release(finished.files);
 			void recorder
@@ -546,125 +549,137 @@
 		{/if}
 		{#if failure}<InlineNotice tone="error" message={failure} />{/if}
 
-		<section
-			bind:this={stage}
-			class={[
-				'editor-protected-surface relative grid shrink-0 place-items-center overflow-hidden rounded-xl',
-				screenStream || cameraStream || finished?.poster
-					? 'bg-black text-white'
-					: 'bg-muted text-foreground',
-				includeCamera && !includeScreen ? 'aspect-[4/5] sm:aspect-video' : 'aspect-video'
-			]}
-			data-editor-protected="capture-preview"
-			aria-label={m.compose_preview()}
-		>
-			{#if finished}
-				{#if finished.place === 'local' && finished.files[0]?.artifact.kind !== 'microphone'}
-					<!-- svelte-ignore a11y_media_has_caption -->
-					<video
-						src={finished.files[0]?.url}
-						poster={finished.poster || undefined}
-						controls
-						playsinline
-						class="absolute inset-0 size-full object-contain"
-					></video>
-				{:else if finished.poster}
-					<img src={finished.poster} alt="" class="absolute inset-0 size-full object-contain" />
-				{:else}
-					<ThemeIcon role="check" class="size-8 text-muted-foreground" />
-				{/if}
-			{:else}
-				{#if screenStream}
-					{#key screenStream}
+		{#if finished && hidingRecording && finished.place === 'local' && finished.files[0]?.artifact.kind !== 'microphone'}
+			{@const primaryFile = finished.files[0]!}
+			<RecorderHidePanel
+				videoUrl={primaryFile.url}
+				blob={primaryFile.artifact.blob}
+				fileName={primaryFile.name}
+				onclose={() => {
+					hidingRecording = false;
+				}}
+			/>
+		{:else}
+			<section
+				bind:this={stage}
+				class={[
+					'editor-protected-surface relative grid shrink-0 place-items-center overflow-hidden rounded-xl',
+					screenStream || cameraStream || finished?.poster
+						? 'bg-black text-white'
+						: 'bg-muted text-foreground',
+					includeCamera && !includeScreen ? 'aspect-[4/5] sm:aspect-video' : 'aspect-video'
+				]}
+				data-editor-protected="capture-preview"
+				aria-label={m.compose_preview()}
+			>
+				{#if finished}
+					{#if finished.place === 'local' && finished.files[0]?.artifact.kind !== 'microphone'}
 						<!-- svelte-ignore a11y_media_has_caption -->
 						<video
-							{@attach showStream(screenStream)}
+							src={finished.files[0]?.url}
+							poster={finished.poster || undefined}
+							controls
+							playsinline
 							class="absolute inset-0 size-full object-contain"
-							playsinline
-							muted
 						></video>
-					{/key}
-				{:else if includeScreen && settingUp}
-					<div class="flex flex-col items-center gap-3 p-4 text-center">
-						<Button
-							variant="outline"
-							disabled={preflight.states.screen === 'asking'}
-							onclick={() => openSource('screen')}
-						>
-							<ThemeIcon role="devices" class="size-4" />{m.record_choose_screen()}
-						</Button>
-						<p class="text-xs text-muted-foreground">{m.record_choose_screen_hint()}</p>
-					</div>
-				{/if}
-				{#if cameraStream}
-					{#key cameraStream}
-						<!-- People expect their own picture mirrored. The recording is not. -->
-						<!-- svelte-ignore a11y_media_has_caption -->
-						<video
-							{@attach showStream(cameraStream)}
-							class={[
-								'-scale-x-100 object-cover',
-								includeScreen
-									? 'absolute end-3 bottom-3 aspect-square w-1/5 min-w-16 rounded-xl shadow-lg ring-1 ring-white/20'
-									: 'absolute inset-0 size-full'
-							]}
-							playsinline
-							muted
-						></video>
-					{/key}
-				{/if}
-				{#if !includeScreen && !cameraStream}
-					{#if includeCamera && settingUp && preflight.states.camera !== 'asking' && !problem('camera')}
-						<Button variant="outline" onclick={() => openSource('camera')}>
-							<ThemeIcon role="camera" class="size-4" />{m.video_editor_convert_allow()}
-						</Button>
-					{:else if includeMic && !includeCamera}
-						<div class="grid size-24 place-items-center rounded-full" aria-hidden="true">
-							<span
-								class="col-start-1 row-start-1 size-16 rounded-full bg-foreground/10 transition-transform duration-75"
-								style:transform={`scale(${1 + micLevel * 0.5})`}
-							></span>
-							<span class="col-start-1 row-start-1"
-								><ProtectedIcon icon="editor-voiceover" class="size-6" /></span
+					{:else if finished.poster}
+						<img src={finished.poster} alt="" class="absolute inset-0 size-full object-contain" />
+					{:else}
+						<ThemeIcon role="check" class="size-8 text-muted-foreground" />
+					{/if}
+				{:else}
+					{#if screenStream}
+						{#key screenStream}
+							<!-- svelte-ignore a11y_media_has_caption -->
+							<video
+								{@attach showStream(screenStream)}
+								class="absolute inset-0 size-full object-contain"
+								playsinline
+								muted
+							></video>
+						{/key}
+					{:else if includeScreen && settingUp}
+						<div class="flex flex-col items-center gap-3 p-4 text-center">
+							<Button
+								variant="outline"
+								disabled={preflight.states.screen === 'asking'}
+								onclick={() => openSource('screen')}
 							>
+								<ThemeIcon role="devices" class="size-4" />{m.record_choose_screen()}
+							</Button>
+							<p class="text-xs text-muted-foreground">{m.record_choose_screen_hint()}</p>
 						</div>
-					{:else if !hasSelection}
-						<p class="p-4 text-sm text-muted-foreground">
-							{m.video_editor_recording_select_source()}
-						</p>
+					{/if}
+					{#if cameraStream}
+						{#key cameraStream}
+							<!-- People expect their own picture mirrored. The recording is not. -->
+							<!-- svelte-ignore a11y_media_has_caption -->
+							<video
+								{@attach showStream(cameraStream)}
+								class={[
+									'-scale-x-100 object-cover',
+									includeScreen
+										? 'absolute end-3 bottom-3 aspect-square w-1/5 min-w-16 rounded-xl shadow-lg ring-1 ring-white/20'
+										: 'absolute inset-0 size-full'
+								]}
+								playsinline
+								muted
+							></video>
+						{/key}
+					{/if}
+					{#if !includeScreen && !cameraStream}
+						{#if includeCamera && settingUp && preflight.states.camera !== 'asking' && !problem('camera')}
+							<Button variant="outline" onclick={() => openSource('camera')}>
+								<ThemeIcon role="camera" class="size-4" />{m.video_editor_convert_allow()}
+							</Button>
+						{:else if includeMic && !includeCamera}
+							<div class="grid size-24 place-items-center rounded-full" aria-hidden="true">
+								<span
+									class="col-start-1 row-start-1 size-16 rounded-full bg-foreground/10 transition-transform duration-75"
+									style:transform={`scale(${1 + micLevel * 0.5})`}
+								></span>
+								<span class="col-start-1 row-start-1"
+									><ProtectedIcon icon="editor-voiceover" class="size-6" /></span
+								>
+							</div>
+						{:else if !hasSelection}
+							<p class="p-4 text-sm text-muted-foreground">
+								{m.video_editor_recording_select_source()}
+							</p>
+						{/if}
 					{/if}
 				{/if}
-			{/if}
 
-			{#if counting}
-				<div
-					class="absolute inset-0 grid place-items-center bg-black/55 text-white"
-					role="status"
-					aria-label={m.video_editor_record_countdown_active({
-						seconds: recorder.countdownRemaining ?? 0
-					})}
-				>
-					{#key recorder.countdownRemaining}
-						<span class="count text-8xl font-semibold tabular-nums" aria-hidden="true"
-							>{recorder.countdownRemaining}</span
-						>
-					{/key}
-				</div>
-			{:else if saving}
-				<div
-					class="absolute inset-0 grid place-items-center bg-black/65 p-4 text-center text-sm text-white"
-					role="status"
-				>
-					<span class="flex items-center gap-2">
-						<ProtectedIcon
-							icon="loading"
-							class="size-4 shrink-0 animate-spin motion-reduce:animate-none"
-						/>
-						{m.record_saving({ size: formatBytes(savingBytes ?? recordedBytes) })}
-					</span>
-				</div>
-			{/if}
-		</section>
+				{#if counting}
+					<div
+						class="absolute inset-0 grid place-items-center bg-black/55 text-white"
+						role="status"
+						aria-label={m.video_editor_record_countdown_active({
+							seconds: recorder.countdownRemaining ?? 0
+						})}
+					>
+						{#key recorder.countdownRemaining}
+							<span class="count text-8xl font-semibold tabular-nums" aria-hidden="true"
+								>{recorder.countdownRemaining}</span
+							>
+						{/key}
+					</div>
+				{:else if saving}
+					<div
+						class="absolute inset-0 grid place-items-center bg-black/65 p-4 text-center text-sm text-white"
+						role="status"
+					>
+						<span class="flex items-center gap-2">
+							<ProtectedIcon
+								icon="loading"
+								class="size-4 shrink-0 animate-spin motion-reduce:animate-none"
+							/>
+							{m.record_saving({ size: formatBytes(savingBytes ?? recordedBytes) })}
+						</span>
+					</div>
+				{/if}
+			</section>
+		{/if}
 
 		{#if finished}
 			<div class="flex flex-wrap items-center justify-between gap-3" role="status">
@@ -687,12 +702,26 @@
 					<Button variant="outline" onclick={recordAgain}>{m.record_again()}</Button>
 					{#if finished.place === 'cloud'}
 						<Button
+							variant="outline"
+							href={resolveAppPath(
+								`/video-editor/${finished.projectId}?storage=cloud&workspace=edit&tool=hide`
+							)}>{m.motion_hide_area()}</Button
+						>
+						<Button
 							href={resolveAppPath(
 								`/video-editor/${finished.projectId}?storage=cloud&workspace=edit`
 							)}>{m.editors_open_video()}</Button
 						>
 					{:else}
 						{@const files = finished.files}
+						{#if files[0]?.artifact.kind !== 'microphone' && !hidingRecording}
+							<Button
+								variant="outline"
+								onclick={() => {
+									hidingRecording = true;
+								}}>{m.motion_hide_area()}</Button
+							>
+						{/if}
 						<Button variant="outline" onclick={() => download(files)}>
 							<ThemeIcon role="download" class="size-4" />{m.common_download()}
 						</Button>

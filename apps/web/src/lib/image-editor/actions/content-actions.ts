@@ -185,6 +185,7 @@ export const contentActions = [
 		id: 'text.add',
 		description:
 			'Add text. role sets size and font; at, grid or below place it; it shrinks to fit unless fit is "none". Example args: {"text":"New today","role":"title","at":"bottom-left","width":"70%"}.',
+		keywords: ['title', 'heading', 'headline', 'caption', 'words', 'label', 'typography'],
 		args: z.strictObject({ page_id: pageIDArg.optional(), ...textLayerArgs }),
 		run(context, { page_id, ...args }) {
 			const page = findPage(context, page_id);
@@ -195,6 +196,7 @@ export const contentActions = [
 		id: 'text.set',
 		description:
 			'Replace the words of a text layer. Styled words keep their style where they remain. fit "shrink" keeps the text inside its box.',
+		keywords: ['edit text', 'change words', 'rewrite', 'copy', 'update text'],
 		args: z.strictObject({
 			layer_id: layerIDArg,
 			text: z.string().min(1).max(5000),
@@ -226,6 +228,19 @@ export const contentActions = [
 		id: 'text.style',
 		description:
 			'Change the look of text layers: role, font, size, weight, italic, underline, colour, align, spacing, highlight, outline, shadow or curve. text_style applies a saved brand text style by name first.',
+		keywords: [
+			'bold',
+			'italic',
+			'underline',
+			'font',
+			'color',
+			'colour',
+			'size',
+			'outline',
+			'shadow',
+			'curve',
+			'typography'
+		],
 		args: z.strictObject({
 			layer_ids: layerIDsArg,
 			text_style: z.string().min(1).optional(),
@@ -260,6 +275,7 @@ export const contentActions = [
 		id: 'text.emphasis',
 		description:
 			'Style some words of a text layer differently. clear removes earlier emphasis first. Example args: {"layer_id":"Title","words":[{"text":"today","color":"#f97316","weight":900}]}.',
+		keywords: ['bold', 'highlight', 'accent', 'italic', 'style words', 'inline style'],
 		args: z.strictObject({
 			layer_id: layerIDArg,
 			words: emphasisArg.optional(),
@@ -280,6 +296,7 @@ export const contentActions = [
 		id: 'text.fit',
 		description:
 			'Resize the letters of text layers to fit a box: larger or smaller, up to max_size. Without width and height it uses the box each layer has. Reports fits:false when min_size is still too large.',
+		keywords: ['make it bigger', 'make it smaller', 'shrink', 'grow', 'autofit', 'font size'],
 		args: z.strictObject({
 			layer_ids: layerIDsArg,
 			width: lengthArg.optional(),
@@ -315,6 +332,7 @@ export const contentActions = [
 		id: 'shape.add',
 		description:
 			'Add a rectangle, rounded_rectangle, ellipse or line. Use layer.order to put it behind text. Example args: {"kind":"rounded_rectangle","fill":"#111827","opacity":0.8,"at":"bottom","width":"84%","height":300}.',
+		keywords: ['box', 'rectangle', 'circle', 'oval', 'line', 'card', 'badge', 'pill', 'divider'],
 		args: figureLayerSchema.extend({ page_id: pageIDArg.optional() }),
 		run(context, { page_id, ...args }) {
 			const page = findPage(context, page_id);
@@ -324,6 +342,7 @@ export const contentActions = [
 	imageAction({
 		id: 'shape.style',
 		description: 'Change the fill, outline or corner radius of shapes, or the kind of shape.',
+		keywords: ['fill color', 'stroke', 'border', 'rounded corners', 'corner radius', 'outline'],
 		args: z.strictObject({
 			layer_ids: layerIDsArg,
 			kind: z.enum(['rectangle', 'rounded_rectangle', 'ellipse', 'line']).optional(),
@@ -362,6 +381,7 @@ export const contentActions = [
 		id: 'gradient.add',
 		description:
 			'Add a gradient as a layer, for example a dark fade behind text. Colours may be transparent. Example args: {"gradient":{"colors":["#00000000","#000000cc"],"angle":90},"fill_page":true}. For the page itself use page.background.',
+		keywords: ['fade', 'scrim', 'overlay', 'vignette', 'color blend'],
 		args: gradientLayerSchema.extend({ page_id: pageIDArg.optional() }),
 		run(context, { page_id, ...args }) {
 			const page = findPage(context, page_id);
@@ -372,6 +392,7 @@ export const contentActions = [
 		id: 'image.add',
 		description:
 			'Add a picture by media id or file name. Place it with at, grid, below or x and y; fit "fill" crops it to the box and focus says what to keep. Example args: {"media":"team.jpg","grid":{"columns":2,"rows":1,"column":2},"focus":"top","rounded":true}.',
+		keywords: ['photo', 'picture', 'insert image', 'add photo', 'logo', 'screenshot'],
 		args: imageLayerSchema.extend({ page_id: pageIDArg.optional() }),
 		run(context, { page_id, ...args }) {
 			const page = findPage(context, page_id);
@@ -382,6 +403,7 @@ export const contentActions = [
 		id: 'image.replace',
 		description:
 			'Put another picture in a picture layer. The box, effects and colour stay; the new picture fills the box around focus.',
+		keywords: ['swap photo', 'change picture', 'replace photo'],
 		args: z.strictObject({ layer_id: layerIDArg, media: mediaArg, focus: focusArg.optional() }),
 		run(context, { layer_id, media, focus }) {
 			const { target } = imageTarget(context, layer_id);
@@ -393,6 +415,7 @@ export const contentActions = [
 		id: 'image.crop',
 		description:
 			'Crop a picture to a window of what is visible now, with x, y, width and height from 0 to 1. reset brings the whole picture back.',
+		keywords: ['trim photo', 'cut photo', 'frame', 'zoom in'],
 		args: z.strictObject({
 			layer_id: layerIDArg,
 			x: z.number().min(0).max(1).optional(),
@@ -418,6 +441,7 @@ export const contentActions = [
 		id: 'image.fit',
 		description:
 			'How a picture sits in its box: fill covers it and crops around focus, fit shows the whole picture, stretch distorts it. page true makes the picture cover the page.',
+		keywords: ['cover', 'contain', 'fill page', 'stretch', 'focal point'],
 		args: z.strictObject({
 			layer_ids: layerIDsArg,
 			fit: z.enum(['fill', 'fit', 'stretch']).default('fill'),
@@ -453,6 +477,7 @@ export const contentActions = [
 		id: 'image.lens',
 		description:
 			'Add light to the bright parts of a picture: flare, starburst, mist, prism or bokeh; none removes it. amount, threshold and size go from 0 to 1.',
+		keywords: ['flare', 'bokeh', 'glow', 'starburst', 'mist', 'prism', 'light leak'],
 		args: z.strictObject({
 			layer_ids: layerIDsArg,
 			kind: z.enum(['none', 'flare', 'starburst', 'mist', 'prism', 'bokeh']),
@@ -486,7 +511,8 @@ export const contentActions = [
 	imageAction({
 		id: 'image.animation',
 		description:
-			'Play a GIF picture as an animation, or stop it with enabled false. repeat: -1 once, 0 forever, or a count. frame_ms sets every frame from 20 to 10000; speed 2 is twice as fast; from and to keep a range of frames, counted from 1. Export as gif to keep the motion.',
+			'Play a GIF picture as an animation, or stop it with enabled false. repeat: -1 once, 0 forever, or a count. frame_ms (20 to 10000), speed, and 1-based from/to adjust timing. Export as gif to keep the motion.',
+		keywords: ['gif', 'animated', 'loop', 'frame rate', 'speed'],
 		args: z.strictObject({
 			layer_id: layerIDArg,
 			enabled: z.boolean().default(true),
@@ -537,6 +563,14 @@ export const contentActions = [
 		id: 'image.generate',
 		description:
 			'Make a picture from a prompt with the instance’s image model and add it, or change a picture layer with layer_id. Uses paid AI credit and can take a minute. Example args: {"prompt":"soft morning light over a quiet harbour, no text","fill_page":true}.',
+		keywords: [
+			'ai image',
+			'create image',
+			'text to image',
+			'generate photo',
+			'ai edit',
+			'illustration'
+		],
 		args: z.strictObject({
 			prompt: z.string().trim().min(1).max(4000),
 			page_id: pageIDArg.optional(),
@@ -617,6 +651,14 @@ export const contentActions = [
 		id: 'background.remove',
 		description:
 			'Cut the subject out of a photo, on this computer and free. The photo becomes transparent around it; keep_original true adds the cut-out as a new layer above the untouched photo. Takes about 5 to 60 seconds.',
+		keywords: [
+			'remove background',
+			'cut out',
+			'cutout',
+			'transparent background',
+			'isolate subject',
+			'erase background'
+		],
 		args: z.strictObject({ layer_id: layerIDArg, keep_original: z.boolean().default(false) }),
 		run(context, { layer_id, keep_original }) {
 			const { target, image } = imageTarget(context, layer_id);

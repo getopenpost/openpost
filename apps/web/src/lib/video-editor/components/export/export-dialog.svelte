@@ -20,6 +20,12 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import type { Project } from '#lib/video-editor/project/types.ts';
 	import { supportedExportVideoCodecs } from '#lib/video-editor/media/render-export.ts';
+	import {
+		releaseWarmExportResources,
+		scheduleWarmExportRelease,
+		warmExportPipeline
+	} from '#lib/video-editor/media/export-warmup.ts';
+	import { renderVideoBitrate } from '../../export/render-bitrate';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import { assessExportPreflight } from '#lib/video-editor/media/export-preflight.ts';
 	import {
@@ -102,6 +108,7 @@
 	let framesFormat = $state<FramesFormat>('png-sequence');
 	/** Settings the person chose; until then they follow the default outcome. */
 	let manual = $state<ExportPresetSelection | null>(null);
+	let preferredOutcome = $state<ExportOutcomeId | null>(null);
 	let rangeMode = $state<ExportRangeMode>('all');
 	let fileName = $state('');
 	let subtitleMode = $state<SubtitleMode>('burn');
@@ -216,7 +223,11 @@
 	);
 	const activeOutcome = $derived(
 		kind === 'video'
-			? matchOutcome({ format: videoFormat, codec, quality, resolution }, outcomeContext)
+			? matchOutcome(
+					{ format: videoFormat, codec, quality, resolution },
+					outcomeContext,
+					preferredOutcome
+				)
 			: null
 	);
 	const codecs = $derived(kind === 'video' ? supportedExportVideoCodecs(videoFormat) : []);
@@ -258,6 +269,53 @@
 				range,
 				subtitleMode: effectiveSubtitles
 			}
+		});
+	});
+	// Pre-warm export workers, encoder probes, and WASM kernels while the dialog is open for
+	// rendered video exports so short timelines do not spend a second starting up on submit.
+	$effect(() => {
+		if (!open) {
+			scheduleWarmExportRelease();
+			return;
+		}
+		if (kind !== 'video' || !exportProject) return;
+		const needsRender =
+			plan !== undefined
+				? plan.kind === 'render'
+				: planInstantExport({
+						project: exportProject,
+						media: mediaPool.mediaList,
+						sources: new Map(),
+						settings: {
+							format: videoFormat,
+							codec,
+							width: output.width,
+							height: output.height,
+							range,
+							subtitleMode: effectiveSubtitles
+						}
+					}).blockers.some((blocker) => blocker.code !== 'source-unread');
+		if (!needsRender) return;
+		const items = timeline?.items ?? [];
+		const media = mediaPool.mediaList;
+		const videos = media.filter((entry) => entry.mimeType.startsWith('video/'));
+		const bitrate = renderVideoBitrate({
+			quality,
+			width: output.width,
+			height: output.height,
+			startFrame: range.startFrame,
+			endFrame: range.endFrame,
+			items,
+			media
+		});
+		void warmExportPipeline({
+			format: videoFormat,
+			codec,
+			width: output.width,
+			height: output.height,
+			bitrate,
+			fps,
+			sourcePixels: Math.max(0, ...videos.map((entry) => entry.width * entry.height))
 		});
 	});
 	const audioCodecNeeded = $derived(kind === 'frames' ? null : audioCodecToEncode(format, plan));
@@ -367,10 +425,12 @@
 	}
 
 	function update(patch: Partial<ExportPresetSelection>): void {
+		preferredOutcome = null;
 		manual = { ...videoSettings, ...patch };
 	}
 
 	function chooseOutcome(id: ExportOutcomeId): void {
+		preferredOutcome = id;
 		manual = outcomeSettings(id, outcomeContext);
 	}
 
@@ -438,6 +498,7 @@
 		rangeMode = 'all';
 		submitError = '';
 		busyFix = null;
+		preferredOutcome = null;
 		if (nextIntent === 'post' && kind === 'frames') kind = 'video';
 		open = true;
 	}
@@ -451,6 +512,7 @@
 		fileName = selectedSequence?.name ?? fileName;
 		rangeMode = 'all';
 		instantSources = null;
+		preferredOutcome = null;
 	}
 
 	/** Timeline fixes change the project: refresh the frozen copy the dialog plans from. */
@@ -605,6 +667,7 @@
 	onDestroy(() => {
 		destroyed = true;
 		codecProbeVersion += 1;
+		releaseWarmExportResources();
 	});
 </script>
 
@@ -677,9 +740,9 @@
 						onchange={(mode) => (rangeMode = mode)}
 					/>
 					<label class="block">
-						<span class="text-xs font-medium text-[var(--video-editor-text)]"
-							>{m.video_editor_export_file_name()}</span
-						>
+						<span class="text-xs font-medium text-[var(--video-editor-text)]">
+							{m.video_editor_export_file_name()}
+						</span>
 						<span class="mt-2 flex items-center gap-1.5">
 							<Input
 								class="h-8 min-w-0 flex-1 text-sm"
@@ -687,9 +750,11 @@
 								maxlength={120}
 								data-export-file-name
 							/>
-							<span class="shrink-0 font-mono text-xs text-[var(--video-editor-muted)] tabular-nums"
-								>.{outputExtension}</span
+							<span
+								class="shrink-0 font-mono text-xs text-[var(--video-editor-muted)] tabular-nums"
 							>
+								.{outputExtension}
+							</span>
 						</span>
 					</label>
 				</div>
@@ -722,7 +787,14 @@
 										]}
 										onclick={() => chooseOutcome(outcome)}
 									>
-										<span class="truncate">{outcomeLabel(outcome)}</span>
+										<span class="min-w-0 flex-1">
+											<span class="block truncate">{outcomeLabel(outcome)}</span>
+											<span
+												class="block truncate text-xs font-normal text-[var(--video-editor-muted)]"
+											>
+												{outcomeHint(outcome)}
+											</span>
+										</span>
 										{#if activeOutcome === outcome}
 											<ThemeIcon
 												role="check"

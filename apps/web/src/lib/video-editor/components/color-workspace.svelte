@@ -6,9 +6,10 @@
 	import { onDestroy } from 'svelte';
 	import { StatusLine } from '#lib/components/editor-density/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
-		autoBalanceFromFrame,
+		autoExposureAndWhiteBalanceFromFrame,
 		blackPointFromPick,
 		luma601,
 		whiteBalanceFromPick,
@@ -97,6 +98,19 @@
 		const targetItemIdsAtStart = [...editableTargetItemIds];
 		if (targetItemIdsAtStart.length === 0) return;
 		status = m.video_editor_color_analyzing();
+		// Prefer the shared `color.auto` command (linear working space across source frames).
+		if (editorCommands.get('color.auto')) {
+			const result = await editorCommands.invoke('color.auto', {
+				itemIds: targetItemIdsAtStart
+			});
+			if (itemId !== targetItemId) return;
+			if (result.ok) {
+				status = m.video_editor_color_auto_applied();
+				onedit();
+				return;
+			}
+		}
+		// Fallback for live-captured items without decodable media: use the same linear solver on the preview frame.
 		const captured = await colorPreviewStore.requestFrameCapture(targetItemId);
 		const fallback = scopeSamples.current;
 		const image =
@@ -105,12 +119,7 @@
 			status = m.video_editor_color_sample_unavailable();
 			return;
 		}
-		const updates = autoBalanceFromFrame(image, {
-			lift: readWheelParam('lift'),
-			gain: readWheelParam('gain'),
-			temperature: readWheelParam('temperature'),
-			tint: readWheelParam('tint')
-		});
+		const updates = autoExposureAndWhiteBalanceFromFrame(image);
 		applyWheelParams({ ...updates }, m.video_editor_color_auto_applied(), targetItemIdsAtStart);
 	}
 

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { ItemEffect } from './types';
 import {
 	applyColorGradePresetToStack,
-	autoBalanceFromFrame,
 	lookWhiteBalanceInPrimaries,
 	replaceColorGradeInStack,
 	snapshotColorGrade,
@@ -102,25 +101,6 @@ describe('color grade pickers', () => {
 			temperature: 0,
 			tint: 66.6667
 		});
-	});
-
-	it('uses frame percentiles for levels and the mean for white balance', () => {
-		const data = new Uint8ClampedArray([
-			3, 3, 3, 255, 128, 128, 128, 255, 250, 250, 250, 255, 0, 0, 0, 0
-		]);
-		const result = autoBalanceFromFrame(
-			{ data, width: 3, height: 1 },
-			{
-				lift: 0,
-				gain: 1,
-				temperature: 0,
-				tint: 0
-			}
-		);
-		expect(result.lift).toBeCloseTo(-3 / 255, 4);
-		expect(result.gain).toBeCloseTo(1 / ((250 - 3) / 255), 4);
-		expect(result.temperature).toBe(0);
-		expect(result.tint).toBe(0);
 	});
 });
 

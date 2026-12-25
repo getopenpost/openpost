@@ -9,6 +9,7 @@
 - Video Editor: the Cameras view shows which sound plays and says which camera the others are matched to. Color matching no longer oversaturates skin.
 - Video Editor: captions start a new line after a long pause, so an answer does not appear under the question.
 - Video Editor: the transcript puts a question and its answer in separate paragraphs, so a whole answer is easy to select.
+- Video Editor: on phones, Speech has its own button in the bottom bar and more room for the transcript.
 
 ### Fixed
 

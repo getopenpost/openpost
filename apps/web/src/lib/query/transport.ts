@@ -1,4 +1,8 @@
-import { createOpenPostQueryError, type QueryPageResult } from '@openpost/query-catalog';
+import {
+	createOpenPostQueryError,
+	type ActivityBucketCounts,
+	type QueryPageResult
+} from '@openpost/query-catalog';
 import {
 	captureQueryAuthorizationIdentity,
 	isSessionUnauthorized,
@@ -40,11 +44,36 @@ export async function queryGET<T>({
 	return { data, response };
 }
 
+function parseNonNegativeHeaderInt(response: Response, name: string): number | undefined {
+	const raw = response.headers.get(name);
+	if (raw === null || raw.trim() === '') return undefined;
+	const parsed = Number(raw);
+	return Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
+function parseActivityBucketCounts(response: Response): ActivityBucketCounts | undefined {
+	const scheduled = parseNonNegativeHeaderInt(response, 'X-Activity-Count-Scheduled');
+	const published = parseNonNegativeHeaderInt(response, 'X-Activity-Count-Published');
+	const failed = parseNonNegativeHeaderInt(response, 'X-Activity-Count-Failed');
+	const draft = parseNonNegativeHeaderInt(response, 'X-Activity-Count-Draft');
+	if (
+		scheduled === undefined ||
+		published === undefined ||
+		failed === undefined ||
+		draft === undefined
+	) {
+		return undefined;
+	}
+	return { scheduled, published, failed, draft };
+}
+
 export function queryPageResult<T>(items: T[], response: Response): QueryPageResult<T> {
 	const total = Number(response.headers.get('X-Total-Count') ?? 0);
+	const bucketCounts = parseActivityBucketCounts(response);
 	return {
 		items,
 		total: Number.isFinite(total) ? total : 0,
-		nextCursor: response.headers.get('X-Next-Cursor') ?? ''
+		nextCursor: response.headers.get('X-Next-Cursor') ?? '',
+		...(bucketCounts ? { bucketCounts } : {})
 	};
 }

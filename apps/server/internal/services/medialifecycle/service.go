@@ -695,15 +695,31 @@ func loadProtectionSnapshot(ctx context.Context, tx bun.Tx, workspaceID string, 
 	return snapshot, nil
 }
 
-// A failed destination can mark the whole post failed while a later
-// destination is still queued. Apply the same rule to attachments and settings.
-const mediaOwnersSQL = `media_owners AS NOT MATERIALIZED (
-	SELECT p.id, p.workspace_id,
-		(p.status NOT IN ('published', 'failed') OR
-		 (p.status = 'failed' AND EXISTS (
+// PublicationProtectedSQL is true for a publication (aliased as p) whose media
+// must not be trashed or purged: unpublished posts, and failed posts that still
+// have a scheduled, publishing or automatically retrying destination or an active
+// primary publish job.
+const PublicationProtectedSQL = `(
+	LOWER(BTRIM(p.status)) NOT IN ('published', 'failed') OR
+	(LOWER(BTRIM(p.status)) = 'failed' AND (
+		EXISTS (
 			SELECT 1 FROM renditions r WHERE r.publication_id = p.id
-			AND r.status IN ('scheduled', 'publishing')
-		 ))) AS protected
+			AND (r.status IN ('scheduled', 'publishing') OR (r.status = 'failed' AND r.error_retryable))
+		)
+		OR EXISTS (
+			SELECT 1 FROM jobs j WHERE j.type = '` + jobregistry.TypePublishPublication + `'
+			AND j.scope_id = p.id
+			AND j.status IN ('pending', 'processing')
+			AND COALESCE(j.payload ->> 'action', '') = ''
+		)
+	))
+)`
+
+// A failed destination can mark the whole post failed while a later
+// destination is still queued or retrying. Apply the same rule to attachments
+// and settings.
+const mediaOwnersSQL = `media_owners AS NOT MATERIALIZED (
+	SELECT p.id, p.workspace_id, ` + PublicationProtectedSQL + ` AS protected
 	FROM publications p
 )`
 

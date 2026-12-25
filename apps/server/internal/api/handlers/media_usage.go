@@ -9,6 +9,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -24,9 +25,9 @@ func (h *MediaHandler) mediaUsageSummary(ctx context.Context, workspaceID, media
 }
 
 type mediaPublicationUsageRow struct {
-	MediaID string `bun:"media_id"`
-	Status  string `bun:"status"`
-	Count   int    `bun:"usage_count"`
+	MediaID   string `bun:"media_id"`
+	Protected bool   `bun:"protected"`
+	Count     int    `bun:"usage_count"`
 }
 
 type mediaOrganizationRow struct {
@@ -83,21 +84,20 @@ func mediaUsageSummariesWithDB(ctx context.Context, db bun.IDB, workspaceID stri
 	if len(mediaIDs) == 0 {
 		return summaries, nil
 	}
-	// Group by stored status so Go still handles Unicode case and whitespace.
 	var publicationRows []mediaPublicationUsageRow
 	if err := db.NewRaw(`
-		SELECT reference.media_id, publication.status, COUNT(*) AS usage_count
+		SELECT reference.media_id, `+medialifecycle.PublicationProtectedSQL+` AS protected, COUNT(*) AS usage_count
 		FROM (`+mediaPublicationReferences+`) AS reference
-		JOIN publications publication ON publication.id = reference.publication_id
-		WHERE publication.workspace_id = ?1
-		GROUP BY reference.media_id, publication.status`, bun.List(mediaIDs), workspaceID,
+		JOIN publications p ON p.id = reference.publication_id
+		WHERE p.workspace_id = ?1
+		GROUP BY reference.media_id, `+medialifecycle.PublicationProtectedSQL, bun.List(mediaIDs), workspaceID,
 	).Scan(ctx, &publicationRows); err != nil {
 		return nil, err
 	}
 	for _, row := range publicationRows {
 		summary := summaries[row.MediaID]
 		summary.Total += row.Count
-		if mediaUsageStatusBlocks(row.Status) {
+		if row.Protected {
 			summary.Blocking += row.Count
 		}
 		summaries[row.MediaID] = summary
@@ -140,11 +140,6 @@ func mediaUsageSummariesWithDB(ctx context.Context, db bun.IDB, workspaceID stri
 		summaries[row.MediaID] = summary
 	}
 	return summaries, nil
-}
-
-func mediaUsageStatusBlocks(status string) bool {
-	status = strings.ToLower(strings.TrimSpace(status))
-	return status != models.PublicationStatusPublished && status != models.PublicationStatusFailed
 }
 
 func (h *MediaHandler) publicationsUsingMedia(ctx context.Context, workspaceID, mediaID string) ([]models.Publication, error) {

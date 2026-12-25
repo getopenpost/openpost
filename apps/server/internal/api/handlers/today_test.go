@@ -193,7 +193,7 @@ func (c *todayStatementCounter) AfterQuery(_ context.Context, _ *bun.QueryEvent)
 	}
 }
 
-func seedTodayFullPost(t *testing.T, srv *workspaceTestServer, publication models.Publication, accountID string, views int64) {
+func seedTodayFullPost(t *testing.T, srv *workspaceTestServer, publication models.Publication, views int64) {
 	t.Helper()
 	seedTodayPost(t, srv, publication)
 	ctx := t.Context()
@@ -207,7 +207,7 @@ func seedTodayFullPost(t *testing.T, srv *workspaceTestServer, publication model
 	}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = srv.db.NewInsert().Model(&models.Rendition{
-		ID: renID, PublicationID: publication.ID, SocialAccountID: accountID,
+		ID: renID, PublicationID: publication.ID, SocialAccountID: "acc-1",
 		TargetKey: "bluesky:default", Platform: "bluesky", Profile: models.ContentProfileShortText,
 		Position: 0, Body: publication.ID, Status: publication.Status,
 		CreatedAt: now, UpdatedAt: now,
@@ -222,7 +222,7 @@ func seedTodayFullPost(t *testing.T, srv *workspaceTestServer, publication model
 	if views > 0 {
 		_, err = srv.db.NewInsert().Model(&models.AnalyticsSyncState{
 			ID: "rendition:" + renID, WorkspaceID: "ws-1", SubjectType: "rendition", SubjectID: renID,
-			SocialAccountID: accountID, Platform: "bluesky", Status: "ok",
+			SocialAccountID: "acc-1", Platform: "bluesky", Status: "ok",
 			MetricsJSON: fmt.Sprintf(`{"views":%d}`, views), MetricMetadataJSON: "{}",
 			CreatedAt: now, UpdatedAt: now,
 		}).Exec(ctx)
@@ -254,37 +254,37 @@ func TestTodayUsesFixedStatementCountRegardlessOfPostCount(t *testing.T) {
 				Status:      models.PublicationStatusPublished,
 				ScheduledAt: day0.Add(9*time.Hour + time.Duration(i)*time.Minute),
 				ActualRunAt: day0.Add(9*time.Hour + time.Duration(i)*time.Minute),
-			}, "acc-1", int64(100+i))
+			}, int64(100+i))
 			// Scheduled today
 			seedTodayFullPost(t, srv, models.Publication{
 				ID:          fmt.Sprintf("today-sched-%02d", i),
 				Status:      models.PublicationStatusScheduled,
 				ScheduledAt: now.Add(time.Hour + time.Duration(i)*time.Minute),
-			}, "acc-1", 0)
+			}, 0)
 			// Scheduled tomorrow
 			seedTodayFullPost(t, srv, models.Publication{
 				ID:          fmt.Sprintf("tomorrow-%02d", i),
 				Status:      models.PublicationStatusScheduled,
 				ScheduledAt: day1.Add(10*time.Hour + time.Duration(i)*time.Minute),
-			}, "acc-1", 0)
+			}, 0)
 			// Failed earlier (undismissed)
 			seedTodayFullPost(t, srv, models.Publication{
 				ID:          fmt.Sprintf("failed-%02d", i),
 				Status:      models.PublicationStatusFailed,
 				ScheduledAt: day0.AddDate(0, 0, -2).Add(time.Duration(i) * time.Minute),
-			}, "acc-1", 0)
+			}, 0)
 			// Undated draft
 			seedTodayFullPost(t, srv, models.Publication{
 				ID:     fmt.Sprintf("draft-%02d", i),
 				Status: models.PublicationStatusDraft,
-			}, "acc-1", 0)
+			}, 0)
 			// Older published repeat candidate (60 days ago, with views)
 			seedTodayFullPost(t, srv, models.Publication{
 				ID:          fmt.Sprintf("repeat-%02d", i),
 				Status:      models.PublicationStatusPublished,
 				ScheduledAt: now.AddDate(0, 0, -60).Add(-time.Duration(i) * time.Hour),
 				ActualRunAt: now.AddDate(0, 0, -60).Add(-time.Duration(i) * time.Hour),
-			}, "acc-1", int64(500+i*10))
+			}, int64(500+i*10))
 		}
 
 		counter := &todayStatementCounter{}

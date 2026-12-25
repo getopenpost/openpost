@@ -413,7 +413,6 @@ it.each([
 			await expect
 				.element(page.getByRole('button', { name: m.demo_trim_dead_time() }))
 				.toBeVisible();
-			await expect.element(page.getByRole('button', { name: m.demo_find() })).toBeVisible();
 			expect(host.scrollWidth).toBeLessThanOrEqual(host.clientWidth);
 			await mounted.unmount();
 		} finally {

@@ -94,6 +94,7 @@ interface MapTimeSuccessResult {
 
 export const mapExportTimeCommand = defineEditorCommand({
 	id: 'export.mapTime',
+	palette: false,
 	label: m.video_editor_go_to_older_export_time,
 	scope: 'timeline',
 	description:

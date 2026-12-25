@@ -3,13 +3,14 @@ import { showToast } from '#lib/toast.ts';
 import { downloadStockAsset, resolveStockAsset, stockAssetAttribution } from '#lib/stock-media.ts';
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+import { inspectorView } from '#lib/video-editor/inspector/inspector-view.svelte.ts';
 import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 import { videoLibrary } from '../library/library-store.svelte';
 import { applyLibraryEntry } from '../library/apply';
 import { addTimer } from '../timers/actions';
 import {
 	addShapeItem,
-	addTextItemAtFrame,
+	addTitleAtFrame,
 	addTextTemplateItem
 } from '#lib/video-editor/timeline/actions/items.ts';
 import {
@@ -600,7 +601,7 @@ export function createTimelineDropTargets(deps: TimelineDropTargetsInput) {
 					frame,
 					preferredTrackId
 				})
-			: addTextItemAtFrame(payload.label, frame, preferredTrackId);
+			: addTitleAtFrame(payload.label, frame, preferredTrackId);
 	}
 
 	function dropGeneratedItem(event: DragEvent, trackId: string): boolean {
@@ -633,6 +634,7 @@ export function createTimelineDropTargets(deps: TimelineDropTargetsInput) {
 		try {
 			const itemId = insertGeneratedItem(payload, preview.from, trackId);
 			deps.selectItems([itemId]);
+			if (payload.kind === 'text') inspectorView.typeOver = itemId;
 			deps.onedit();
 		} catch {
 			emitEditorSound('error', editorSession.clock.isPlaying);

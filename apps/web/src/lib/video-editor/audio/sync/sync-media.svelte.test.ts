@@ -95,6 +95,8 @@ describe('sync by sound with real files', () => {
 		);
 		const answer = await editorCommands.invoke('clips.syncBySound', { itemIds: clips });
 		expect(answer).toMatchObject({ ok: true, changed: true, undoable: true });
+		// One camera leaves nothing to cut between.
+		expect(answer).not.toHaveProperty('next');
 		// Where each file's first moment falls on the timeline, whichever frame its clip starts on.
 		const [cameraZero, phoneZero, recorderZero] = clips.map((id) => {
 			const clip = timelineStore.itemById.get(id)!;
@@ -103,6 +105,21 @@ describe('sync by sound with real files', () => {
 		expect(Math.abs(phoneZero! - cameraZero! - 9.3456)).toBeLessThan(0.002);
 		expect(Math.abs(recorderZero! - cameraZero! - 27.21)).toBeLessThan(0.002);
 		expect(mediaTasks.count).toBe(0);
+	});
+
+	it('offers to cut between two cameras it lined up', async () => {
+		const camera = (await addFiles()).get('camera')!;
+		const second = { ...camera, id: `second-${camera.id}` };
+		mediaPool.upsert(second, 'ready');
+		unregister = editorCommands.register(syncCommands);
+		timelineStore.setAll({ fps: 30, currentFrame: 0, tracks: createDefaultTracks(), items: [] });
+
+		const answer = await editorCommands.invoke('media.addSynced', {
+			mediaIds: [camera.id, second.id]
+		});
+		expect(answer).toMatchObject({ ok: true, next: { commandId: 'multicam.create' } });
+		const [first, other] = timelineStore.items;
+		expect(answer).toHaveProperty('next.args.itemIds', [first!.id, other!.id]);
 	});
 
 	it('stops when cancelled from the task list', async () => {

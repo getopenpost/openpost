@@ -4,6 +4,7 @@
 	an accent dot and a reset arrow; "Reset all" clears every override.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { resizeReusableBlock } from '../sequences/reusable-block';
 	import { showToast } from '#lib/toast.ts';
 	import { Button } from '@openpost/ui/components/button';
@@ -24,8 +25,10 @@
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import { getCompositionControlSourceValue } from '#lib/video-editor/sequences/composition-controls.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { liveTyping } from '#lib/video-editor/inspector/live-typing.ts';
 	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
 
 	let {
 		item,
@@ -62,19 +65,42 @@
 		return Object.hasOwn(overrides, control.id);
 	}
 
-	function setValue(control: CompositionControlDefinition, nextValue: string): void {
-		const next = { ...overrides };
+	function withValue(
+		control: CompositionControlDefinition,
+		nextValue: string,
+		instance = activeItem
+	): Pick<TimelineItem, 'compositionControlOverrides'> {
+		const next = { ...instance.compositionControlOverrides };
 		if (nextValue === sourceValue(control)) delete next[control.id];
 		else next[control.id] = nextValue;
+		return { compositionControlOverrides: Object.keys(next).length > 0 ? next : undefined };
+	}
+
+	function setValue(control: CompositionControlDefinition, nextValue: string): void {
 		if (
 			updateItemProperties(
 				activeItem.id,
-				{ compositionControlOverrides: Object.keys(next).length > 0 ? next : undefined },
+				withValue(control, nextValue),
 				'UPDATE_COMPOSITION_CONTROL_OVERRIDE'
 			)
 		)
 			onedit();
 	}
+
+	const typing = (control: CompositionControlDefinition) =>
+		liveTyping({
+			command: 'UPDATE_COMPOSITION_CONTROL_OVERRIDE',
+			begin: () => {
+				const { id, trackId } = activeItem;
+				if (isTrackEffectivelyLocked(trackId, timelineStore.tracks)) return null;
+				return (text) => {
+					const instance = timelineStore.itemById.get(id);
+					if (instance)
+						timelineStore._updateItems([{ id, patch: withValue(control, text, instance) }]);
+				};
+			},
+			onedit: () => onedit()
+		});
 
 	function resetAll(): void {
 		if (
@@ -119,7 +145,7 @@
 					}}
 				/>
 			{/if}
-			{#each controls as control (control.id)}
+			{#each controls as control (`${activeItem.id}:${control.id}`)}
 				{#if control.kind === 'text'}
 					<ControlRow
 						label={control.name}
@@ -132,7 +158,7 @@
 							class="h-[var(--editor-22,22px)] w-full min-w-0 rounded bg-[var(--video-editor-field)] px-1.5 text-xs text-[var(--video-editor-field-text)] md:text-xs"
 							aria-label={control.name}
 							value={value(control)}
-							onchange={(event) => setValue(control, event.currentTarget.value)}
+							{@attach untrack(() => typing(control))}
 						/>
 					</ControlRow>
 				{:else if control.kind === 'image'}

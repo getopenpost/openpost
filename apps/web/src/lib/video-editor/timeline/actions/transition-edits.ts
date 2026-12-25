@@ -12,7 +12,7 @@ import {
 } from './transitions.svelte';
 import { transitionsStore } from './transitions-store.svelte';
 
-type TransitionFailure = 'missing' | 'locked' | 'no-neighbor' | 'no-handles' | 'rejected';
+type TransitionFailure = 'missing' | 'locked' | 'no-neighbor' | 'too-short' | 'rejected';
 
 /** Adds a crossfade between a clip and the next clip that touches it on its track. */
 export function addCrossfadeAfter(input: {
@@ -77,7 +77,7 @@ export function applyTransitionAtClip(input: {
 			(['right', 'left'] as const).some((edge) =>
 				touchingTransitionPair(item, edge, timelineStore.items)
 			);
-		return { ok: false, code: touches ? 'no-handles' : 'no-neighbor' };
+		return { ok: false, code: touches ? 'too-short' : 'no-neighbor' };
 	}
 	if (target.existingTransitionId) {
 		return updateTransitionPresentation(
@@ -104,6 +104,18 @@ export function applyTransitionAtClip(input: {
 	} catch {
 		return { ok: false, code: 'rejected' };
 	}
+}
+
+/** The clip before the cut closest to a frame, for a transition added with nothing selected. */
+export function clipBeforeNearestCut(frame: number): string | null {
+	let nearest: { itemId: string; distance: number } | null = null;
+	for (const item of timelineStore.items) {
+		if (isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)) continue;
+		if (!touchingTransitionPair(item, 'right', timelineStore.items)) continue;
+		const distance = Math.abs(item.from + item.durationInFrames - frame);
+		if (!nearest || distance < nearest.distance) nearest = { itemId: item.id, distance };
+	}
+	return nearest?.itemId ?? null;
 }
 
 /** Sets controls of a transition; the others keep their values. */

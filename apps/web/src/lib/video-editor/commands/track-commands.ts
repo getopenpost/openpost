@@ -66,6 +66,7 @@ const toolCommands = [
 	toolCommand('tool.trackPush', 'track-push', m.video_editor_tool_track_push),
 	defineEditorCommand({
 		id: 'tool.exit',
+		palette: false,
 		agent: false,
 		label: m.video_editor_tool_select,
 		scope: 'timeline',

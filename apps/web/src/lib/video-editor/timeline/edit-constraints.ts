@@ -105,8 +105,7 @@ export function clampEditDeltaToPreserveState({
 	transitions,
 	affectedIds,
 	buildUpdates,
-	preserveKeyframes = true,
-	timelineFps = 30
+	preserveKeyframes = true
 }: {
 	requestedDelta: number;
 	items: TimelineItem[];
@@ -114,7 +113,6 @@ export function clampEditDeltaToPreserveState({
 	affectedIds: ReadonlySet<string>;
 	buildUpdates: (delta: number) => TimelineEditUpdate[];
 	preserveKeyframes?: boolean;
-	timelineFps?: number;
 }): number {
 	if (requestedDelta === 0) return 0;
 	const itemsById = getItemsById(items);
@@ -124,7 +122,7 @@ export function clampEditDeltaToPreserveState({
 		if (!transitionIsStructurallyValid(transition, itemsById)) return false;
 		const left = itemsById.get(transition.fromItemId);
 		const right = itemsById.get(transition.toItemId);
-		return left && right ? canPreserveTransition(transition, left, right, timelineFps) : false;
+		return left && right ? canPreserveTransition(transition, left, right) : false;
 	});
 	const baselineCutGap = new Map(
 		relatedTransitions.map((transition) => {
@@ -168,13 +166,7 @@ export function clampEditDeltaToPreserveState({
 			if (
 				!left ||
 				!right ||
-				!canPreserveTransition(
-					transition,
-					left,
-					right,
-					timelineFps,
-					baselineCutGap.get(transition.id) ?? 1
-				)
+				!canPreserveTransition(transition, left, right, baselineCutGap.get(transition.id) ?? 1)
 			)
 				return false;
 		}

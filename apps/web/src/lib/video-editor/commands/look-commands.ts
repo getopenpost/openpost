@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
 import { normalizeAudioDucking } from '../audio/audio-ducking';
+import { isSpeechClip } from '../audio/is-speech';
 import { AUDIO_EQ_PRESETS, type AudioEqPresetId } from '../audio/audio-eq';
 import {
 	NOISE_REDUCTION_AMOUNT_MAX,
@@ -30,6 +31,7 @@ import {
 	updateEffect
 } from '../timeline/actions/effects';
 import { updateItemProperties } from '../timeline/actions/items';
+import { lowerUnder, soundsOver } from '../timeline/actions/lower-under';
 import { applyMotionPreset } from '../timeline/actions/motion-presets';
 import {
 	animationKeyframeApplications,
@@ -278,7 +280,7 @@ const duckingCommand = defineEditorCommand({
 	scope: 'timeline',
 	description:
 		'Lower other tracks while these clips play (voice over music). amountDb -60 to -1 (default -9), attackSeconds (default 0.08), releaseSeconds (default 0.25), targetTrackIds defaults to all other tracks.',
-	keywords: ['music', 'voiceover', 'lower volume', 'auto duck', 'sidechain'],
+	keywords: ['music', 'voiceover', 'lower volume', 'duck', 'auto duck', 'sidechain'],
 	args: z.object({
 		itemIds,
 		enabled: z.boolean(),
@@ -321,6 +323,39 @@ const duckingCommand = defineEditorCommand({
 			}
 		});
 		return { ok: true as const, changed: true, itemIds: targets.map((item) => item.id) };
+	}
+});
+
+const lowerUnderCommand = defineEditorCommand({
+	id: 'audio.lowerUnder',
+	label: m.video_editor_lower_under,
+	scope: 'timeline',
+	description:
+		'From the music clip: lower itemIds while clips on other tracks play over them. overItemIds defaults to overlapping speech, or every overlapping sound. Stored on those clips, as audio.ducking does. Returns overItemIds it changed.',
+	keywords: ['music', 'background', 'duck', 'voice over', 'quieter', 'sidechain'],
+	args: z.object({
+		itemIds: itemIds.describe('Music clips to lower'),
+		enabled: z.boolean(),
+		overItemIds: z
+			.array(z.string().min(1))
+			.min(1)
+			.max(5000)
+			.optional()
+			.describe('Clips that lower the music while they play'),
+		amountDb: z.number().min(-60).max(-1).optional().describe('Attenuation in dB; default -9')
+	}),
+	run: (_ctx, args) => {
+		const music = audioTargets(args.itemIds);
+		const over = soundsOver(music);
+		const speech = over.filter(isSpeechClip);
+		const likely = args.enabled && speech.length > 0 ? speech : over;
+		const changed = lowerUnder(
+			music.map(({ id }) => id),
+			args.overItemIds ?? likely.map(({ id }) => id),
+			args
+		);
+		if (changed.length === 0) return rejected();
+		return { ok: true as const, changed: true, overItemIds: changed };
 	}
 });
 
@@ -517,6 +552,7 @@ export const lookCommands = [
 	lookCommand,
 	eqPresetCommand,
 	duckingCommand,
+	lowerUnderCommand,
 	noiseReductionCommand,
 	cropCommand,
 	motionPresetCommand,

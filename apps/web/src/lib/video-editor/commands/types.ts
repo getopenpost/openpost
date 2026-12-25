@@ -69,6 +69,8 @@ export interface EditorCommandFailure {
 	sound?: InterfaceSoundToken;
 	/** The target the failure is about, when it concerns one item. */
 	itemId?: string;
+	/** Part of the work was done before the failure, so autosave still has to run. */
+	changed?: boolean;
 }
 
 export type EditorCommandResult<T extends object = object> =

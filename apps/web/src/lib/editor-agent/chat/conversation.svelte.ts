@@ -194,6 +194,14 @@ export class EditorConversation {
 		return outcome;
 	}
 
+	/** The assistant can undo an earlier request itself, whose Undo then has nothing left to do. */
+	async #markUndone(): Promise<void> {
+		for (const turn of this.turns) {
+			const standing = turn.edits.length ? await this.#options.editor.standing(turn.edits) : 'gone';
+			if (standing !== 'gone') turn.undone = standing === 'undone';
+		}
+	}
+
 	#save(): void {
 		this.#options.onChange?.($state.snapshot(this.turns));
 	}
@@ -204,7 +212,7 @@ export class EditorConversation {
 			const notes = [
 				turn.reply,
 				done.length
-					? `[Done: ${done.join('; ')}${turn.undone ? '. The person undid this' : ''}]`
+					? `[Done: ${done.join('; ')}${turn.undone ? '. This was undone afterwards' : ''}]`
 					: '',
 				turn.state === 'stopped' ? '[The person stopped this request]' : ''
 			].filter(Boolean);
@@ -327,6 +335,8 @@ export class EditorConversation {
 				mime_type: _type,
 				...result
 			} = await this.#settled(call, signal);
+			if (call.operation === 'editor_history_undo' || call.operation === 'editor_history_redo')
+				await this.#markUndone();
 			if (call.operation === 'export_start')
 				turn.steps.push({ id: call.id, label: m.editor_chat_step_export(), state: 'done' });
 			return reply(

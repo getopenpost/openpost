@@ -252,7 +252,7 @@ export function decodeSmartHead(
 	const joinInput = joiner.inputs[input]!;
 	const parsed: ParsedGopPacket[] = [];
 	let tracker: ReferencePictures<number> | null = null;
-	let pocMsb = 0;
+	let prevPocMsb = 0;
 	let prevPocLsb = 0;
 	let poc2Count = 0;
 	let gopSps!: SequenceParameters;
@@ -265,6 +265,7 @@ export function decodeSmartHead(
 		let sps!: SequenceParameters;
 		let pps!: PictureParameters;
 		let poc = 0;
+		let curPocMsb = prevPocMsb;
 
 		for (const nal of packetNals(pkt.data, joinInput.lengthSize)) {
 			const type = nalType(nal);
@@ -297,15 +298,17 @@ export function decodeSmartHead(
 				tracker!.start(header);
 				if (sps.pocType === 0) {
 					if (header.nalType === 5) {
-						pocMsb = 0;
+						curPocMsb = 0;
+						prevPocMsb = 0;
 						prevPocLsb = header.pocLsb;
 						poc = header.pocLsb;
 					} else {
 						const maxPoc = 1 << sps.log2MaxPocLsb;
 						const diff = header.pocLsb - prevPocLsb;
-						if (diff <= -maxPoc / 2) pocMsb += maxPoc;
-						else if (diff > maxPoc / 2) pocMsb -= maxPoc;
-						poc = pocMsb + header.pocLsb;
+						if (diff <= -maxPoc / 2) curPocMsb = prevPocMsb + maxPoc;
+						else if (diff > maxPoc / 2) curPocMsb = prevPocMsb - maxPoc;
+						else curPocMsb = prevPocMsb;
+						poc = curPocMsb + header.pocLsb;
 					}
 				} else if (sps.pocType === 2) {
 					poc = poc2Count * 2;
@@ -336,10 +339,12 @@ export function decodeSmartHead(
 		const firstHeader = slices[0]!.header;
 		if (firstHeader.nalRefIdc !== 0) {
 			if (sps.pocType === 0) {
-				prevPocLsb = firstHeader.pocLsb;
 				if (firstHeader.marking?.some(([op]) => op === 5)) {
-					pocMsb = 0;
+					prevPocMsb = 0;
 					prevPocLsb = 0;
+				} else {
+					prevPocMsb = curPocMsb;
+					prevPocLsb = firstHeader.pocLsb;
 				}
 			}
 		}
@@ -722,7 +727,7 @@ export function encodeSmartBoundaryFrames(
 	const joinInput = joiner.inputs[input]!;
 	const parsed: ParsedGopPacket[] = [];
 	let tracker: ReferencePictures<number> | null = null;
-	let pocMsb = 0;
+	let prevPocMsb = 0;
 	let prevPocLsb = 0;
 	let poc2Count = 0;
 	let gopSps!: SequenceParameters;
@@ -734,6 +739,7 @@ export function encodeSmartBoundaryFrames(
 		let sps!: SequenceParameters;
 		let pps!: PictureParameters;
 		let poc = 0;
+		let curPocMsb = prevPocMsb;
 		for (const nal of packetNals(pkt.data, joinInput.lengthSize)) {
 			const type = nalType(nal);
 			if (type >= 2 && type <= 4) throw new StreamJoinError('The stream uses data partitions.');
@@ -777,15 +783,17 @@ export function encodeSmartBoundaryFrames(
 				tracker!.start(header);
 				if (sps.pocType === 0) {
 					if (header.nalType === 5) {
-						pocMsb = 0;
+						curPocMsb = 0;
+						prevPocMsb = 0;
 						prevPocLsb = header.pocLsb;
 						poc = header.pocLsb;
 					} else {
 						const maxPoc = 1 << sps.log2MaxPocLsb;
 						const diff = header.pocLsb - prevPocLsb;
-						if (diff <= -maxPoc / 2) pocMsb += maxPoc;
-						else if (diff > maxPoc / 2) pocMsb -= maxPoc;
-						poc = pocMsb + header.pocLsb;
+						if (diff <= -maxPoc / 2) curPocMsb = prevPocMsb + maxPoc;
+						else if (diff > maxPoc / 2) curPocMsb = prevPocMsb - maxPoc;
+						else curPocMsb = prevPocMsb;
+						poc = curPocMsb + header.pocLsb;
 					}
 				} else if (sps.pocType === 2) {
 					poc = poc2Count * 2;
@@ -815,10 +823,12 @@ export function encodeSmartBoundaryFrames(
 		if (slices.length === 0) throw new StreamJoinError('A packet has no picture.');
 		const firstHeader = slices[0]!.header;
 		if (firstHeader.nalRefIdc !== 0 && sps.pocType === 0) {
-			prevPocLsb = firstHeader.pocLsb;
 			if (firstHeader.marking?.some(([op]) => op === 5)) {
-				pocMsb = 0;
+				prevPocMsb = 0;
 				prevPocLsb = 0;
+			} else {
+				prevPocMsb = curPocMsb;
+				prevPocLsb = firstHeader.pocLsb;
 			}
 		}
 		tracker!.finish(firstHeader, idx, poc);

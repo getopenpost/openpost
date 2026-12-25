@@ -116,7 +116,9 @@ export type TimelineCheckFindingDetails =
 	| { kind: 'black_frames_start_gap'; frames: number; seconds: string }
 	| { kind: 'black_frames_start' }
 	| { kind: 'black_frames_end_tail'; frames: number; seconds: string }
-	| { kind: 'black_frames_end' };
+	| { kind: 'black_frames_end' }
+	| { kind: 'black_frames_clip_start'; label: string }
+	| { kind: 'black_frames_clip_end'; label: string };
 
 export interface TimelineCheckFinding {
 	check: TimelineCheckId;
@@ -145,6 +147,8 @@ export interface TimelineCheckInput {
 	offlineMediaIds?: ReadonlySet<string>;
 	transcriptWordsByMedia?: ReadonlyMap<string, readonly TranscriptWord[]>;
 	sourceSilencesByMedia?: ReadonlyMap<string, readonly SourceRange[]>;
+	sourceLoudnessByMedia?: ReadonlyMap<string, number>;
+	clipBlackEdgesByItem?: ReadonlyMap<string, { start: boolean; end: boolean }>;
 	checks?: readonly TimelineCheckId[];
 	limits?: TimelineCheckLimits;
 	textMeasurer?: TextMeasurer;
@@ -252,6 +256,10 @@ export function formatAgentFindingMessage(details: TimelineCheckFindingDetails):
 			return `Video ends with ${details.frames} black frame${details.frames === 1 ? '' : 's'} (${details.seconds}s) after the picture ends.`;
 		case 'black_frames_end':
 			return 'Video ends on a black frame.';
+		case 'black_frames_clip_start':
+			return `Clip "${details.label}" starts on a black frame.`;
+		case 'black_frames_clip_end':
+			return `Clip "${details.label}" ends on a black frame.`;
 	}
 }
 
@@ -1051,9 +1059,28 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 			0
 		);
 		if (totalEnd > 0 && audibleClips.length > 0) {
+			if (input.sourceSilencesByMedia) {
+				const unmeasuredSilenceMedia = new Set(
+					audibleClips
+						.filter(
+							(item) => Boolean(item.mediaId) && !input.sourceSilencesByMedia!.has(item.mediaId!)
+						)
+						.map((item) => item.mediaId!)
+				);
+				if (unmeasuredSilenceMedia.size > 0) {
+					const count = unmeasuredSilenceMedia.size;
+					skipped.push({
+						check: 'silent_stretches',
+						reason: `${count} file${count === 1 ? ' is' : 's are'} not measured yet, run audio_analyze or media_overview first`,
+						untranscribed_count: 0
+					});
+				}
+			}
 			const coveredRanges: Array<[number, number]> = [];
 			for (const item of audibleClips) {
-				const lufs = item.audioLoudness?.measuredLufs;
+				const lufs =
+					item.audioLoudness?.measuredLufs ??
+					(item.mediaId ? input.sourceLoudnessByMedia?.get(item.mediaId) : undefined);
 				if (lufs !== undefined && lufs <= -60) continue;
 				const silences = item.mediaId ? input.sourceSilencesByMedia?.get(item.mediaId) : undefined;
 				if (!silences || silences.length === 0) {
@@ -1132,6 +1159,7 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 			audibleByTrack.set(item.trackId, list);
 		}
 		const maxNeighborGapFrames = Math.round(fps);
+		const unmeasuredLoudnessMedia = new Set<string>();
 		for (const [trackId, clips] of audibleByTrack) {
 			clips.sort((a, b) => a.from - b.from);
 			const locked = isTrackEffectivelyLocked(trackId, input.tracks);
@@ -1141,11 +1169,19 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 				if (next.from - (prev.from + prev.durationInFrames) > maxNeighborGapFrames) continue;
 				const gainDbA = linearGainToDb(prev.volume ?? 1);
 				const gainDbB = linearGainToDb(next.volume ?? 1);
-				const bothMeasured =
-					prev.audioLoudness?.measuredLufs !== undefined &&
-					next.audioLoudness?.measuredLufs !== undefined;
-				const levelA = bothMeasured ? prev.audioLoudness!.measuredLufs! + gainDbA : gainDbA;
-				const levelB = bothMeasured ? next.audioLoudness!.measuredLufs! + gainDbB : gainDbB;
+				const measuredA =
+					prev.audioLoudness?.measuredLufs ??
+					(prev.mediaId ? input.sourceLoudnessByMedia?.get(prev.mediaId) : undefined);
+				const measuredB =
+					next.audioLoudness?.measuredLufs ??
+					(next.mediaId ? input.sourceLoudnessByMedia?.get(next.mediaId) : undefined);
+				if (input.sourceLoudnessByMedia) {
+					if (measuredA === undefined && prev.mediaId) unmeasuredLoudnessMedia.add(prev.mediaId);
+					if (measuredB === undefined && next.mediaId) unmeasuredLoudnessMedia.add(next.mediaId);
+				}
+				const bothMeasured = measuredA !== undefined && measuredB !== undefined;
+				const levelA = bothMeasured ? measuredA + gainDbA : gainDbA;
+				const levelB = bothMeasured ? measuredB + gainDbB : gainDbB;
 				const delta = levelB - levelA;
 				if (Math.abs(delta) > limits.max_volume_jump_db) {
 					const targetGain = Math.min(1, Math.max(0.01, dbToLinearGain(gainDbB - delta)));
@@ -1170,6 +1206,14 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 					);
 				}
 			}
+		}
+		if (input.sourceLoudnessByMedia && unmeasuredLoudnessMedia.size > 0) {
+			const count = unmeasuredLoudnessMedia.size;
+			skipped.push({
+				check: 'volume_jumps',
+				reason: `${count} file${count === 1 ? ' is' : 's are'} not measured yet, run audio_analyze or media_overview first`,
+				untranscribed_count: 0
+			});
 		}
 	}
 
@@ -1456,6 +1500,47 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 							{ kind: 'black_frames_end' }
 						)
 					);
+				}
+			}
+
+			if (input.clipBlackEdgesByItem) {
+				let unmeasuredBlackClips = 0;
+				for (const item of visibleVisuals) {
+					if (item.type !== 'video' || !item.mediaId) continue;
+					const edges = input.clipBlackEdgesByItem.get(item.id);
+					if (!edges) {
+						unmeasuredBlackClips++;
+						continue;
+					}
+					if (edges.start) {
+						findings.push(
+							makeFinding(fps, 'black_frames', item.from, [item.id], {
+								kind: 'black_frames_clip_start',
+								label: item.label
+							})
+						);
+					}
+					if (edges.end) {
+						findings.push(
+							makeFinding(
+								fps,
+								'black_frames',
+								Math.max(item.from, item.from + item.durationInFrames - 1),
+								[item.id],
+								{
+									kind: 'black_frames_clip_end',
+									label: item.label
+								}
+							)
+						);
+					}
+				}
+				if (unmeasuredBlackClips > 0) {
+					skipped.push({
+						check: 'black_frames',
+						reason: `${unmeasuredBlackClips} clip${unmeasuredBlackClips === 1 ? ' was' : 's were'} not checked for black frames (not measured yet or too expensive)`,
+						untranscribed_count: 0
+					});
 				}
 			}
 		}

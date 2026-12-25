@@ -16,6 +16,12 @@ import {
 	type TimelineCheckLimits,
 	type TimelineCheckReport
 } from '../timeline/check-timeline';
+import {
+	getLoadedTimelineCheckMeasurements,
+	loadTimelineCheckMeasurements,
+	type TimelineCheckMeasurements
+} from '../timeline/check-measurements';
+export { loadTimelineCheckMeasurements };
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import {
 	loadTimelineTranscripts,
@@ -82,6 +88,7 @@ export function runLiveTimelineCheck(options?: {
 	checks?: readonly TimelineCheckId[];
 	limits?: TimelineCheckLimits;
 	textMeasurer?: TextMeasurer;
+	measurements?: TimelineCheckMeasurements;
 }): TimelineCheckReport {
 	const mediaEntries = new Map(
 		mediaPool.order.flatMap((id) => {
@@ -91,6 +98,7 @@ export function runLiveTimelineCheck(options?: {
 	);
 	const offlineMediaIds = new Set(mediaRecovery.sourceIssues.map((issue) => issue.mediaId));
 	const words = transcriptWordsByMedia(timelineStore.items, timelineStore.fps);
+	const measurements = options?.measurements ?? getLoadedTimelineCheckMeasurements();
 
 	return checkTimeline({
 		items: timelineStore.items,
@@ -101,6 +109,9 @@ export function runLiveTimelineCheck(options?: {
 		mediaEntries,
 		offlineMediaIds,
 		transcriptWordsByMedia: words,
+		sourceSilencesByMedia: measurements.sourceSilencesByMedia,
+		sourceLoudnessByMedia: measurements.sourceLoudnessByMedia,
+		clipBlackEdgesByItem: measurements.clipBlackEdgesByItem,
 		checks: options?.checks,
 		limits: options?.limits,
 		textMeasurer: options?.textMeasurer ?? getLiveTextMeasurer(),
@@ -116,7 +127,7 @@ export const checkTimelineCommand = defineEditorCommand({
 		'Read-only quality check of the active sequence. Finds gaps on the main video track, short clips, overlapping or covered text, text outside the safe area, unreadable text (characters per second), mid-word cuts (when transcribed), overlapping speech (when both clips have transcripts), silent stretches, volume jumps between neighbours, out-of-sync captions, clips past source end, missing or offline media, upscaled media above 150%, and black frames at the start or end. Each finding gives frame, time_seconds, timecode, item_ids, a plain sentence and, when safe, the exact fix command and args to run. Also returns skipped checks and reasons. Example: {"checks":["gaps","short_clips","volume_jumps"],"limits":{"min_clip_frames":6,"max_volume_jump_db":6}}',
 	args: checkArgs,
 	prepare: async () => {
-		await loadTimelineTranscripts();
+		await Promise.all([loadTimelineTranscripts(), loadTimelineCheckMeasurements()]);
 	},
 	run: (_ctx, args) => {
 		const report = runLiveTimelineCheck({

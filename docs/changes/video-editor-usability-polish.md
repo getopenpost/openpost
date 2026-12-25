@@ -1,9 +1,10 @@
 ### Added
 
-- Video Editor: added **Folder** import to **More ways to add media** and the empty Media panel, plus a bulk **Place on timeline** action in the Media selection bar.
+- Video Editor: import a whole folder, with its subfolders, from the Media panel.
+- Video Editor: select several files in Media and place them on the timeline one after another with one click.
 
 ### Fixed
 
-- Video Editor: prevented the preview transport bar from clipping Fullscreen and Theater mode controls at 1280x800 laptop widths.
-- Video Editor: offered the blurred-background fill layout for landscape and square clips or photos placed on vertical 9:16 canvases.
-- Video Editor: kept the **Vertical 1080 × 1920** export preset selected on vertical projects and displayed preset descriptions in the Export dialog.
+- Video Editor: the full screen button no longer falls off the preview bar on a laptop screen.
+- Video Editor: wide and square clips and photos can have a blurred background in a vertical video.
+- Video Editor: **Vertical 1080 × 1920** stays selected in the Export window, and every preset says what it is for.

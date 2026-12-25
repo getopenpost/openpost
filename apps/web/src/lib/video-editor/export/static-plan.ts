@@ -262,16 +262,16 @@ function sameDemoFrame(a: DemoFrame | undefined, b: DemoFrame | undefined): bool
 	if (!a || !b) return false;
 	const wa = a.view.window;
 	const wb = b.view.window;
-	if (
-		Math.abs(wa.x - wb.x) > 1e-6 ||
-		Math.abs(wa.y - wb.y) > 1e-6 ||
-		Math.abs(wa.width - wb.width) > 1e-6 ||
-		Math.abs(wa.height - wb.height) > 1e-6 ||
-		Math.abs(a.activity - b.activity) > 1e-6
-	) {
-		return false;
-	}
-	return JSON.stringify(a.pointer ?? null) === JSON.stringify(b.pointer ?? null);
+	// Only full-frame viewport motion (focus zoom / pan / activity) forces full-motion encoding;
+	// pointer-only movement is tracked per-patch by incremental compositing, while item.demo still
+	// marks content non-static so moving cursors are never skipped as unchanged repeats.
+	return (
+		Math.abs(wa.x - wb.x) <= 1e-6 &&
+		Math.abs(wa.y - wb.y) <= 1e-6 &&
+		Math.abs(wa.width - wb.width) <= 1e-6 &&
+		Math.abs(wa.height - wb.height) <= 1e-6 &&
+		Math.abs(a.activity - b.activity) <= 1e-6
+	);
 }
 
 function itemContentStaticBetween(

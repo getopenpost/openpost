@@ -84,7 +84,19 @@ function makeProject(totalFrames: number): Project {
 		duration: totalFrames / 30,
 		metadata: { width: WIDTH, height: HEIGHT, fps: 30, backgroundColor: '#1b2838' },
 		timeline: {
-			tracks: [{ id: 'v1', name: 'Video', kind: 'video', order: 0, muted: false, locked: false }],
+			tracks: [
+				{
+					id: 'v1',
+					name: 'Video',
+					kind: 'video',
+					order: 0,
+					height: 64,
+					visible: true,
+					muted: false,
+					locked: false,
+					solo: false
+				}
+			],
 			items: [
 				{
 					id: 'bg-0',

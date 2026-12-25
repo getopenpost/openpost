@@ -316,7 +316,7 @@ export class DamageSegmentEncoder {
 		const canHandOff = typeof VideoFrame !== 'undefined' && typeof VideoEncoder !== 'undefined';
 		let startOffset = 0;
 		let codedFrames = 0;
-		let encoder: PartialAvcEncoder;
+		let encoder!: PartialAvcEncoder;
 
 		if (mode === 'probe') {
 			let fastProbed = false;
@@ -814,7 +814,7 @@ export class DamageSegmentEncoder {
 		const encoderInput = this.joiner.inputs[ENCODER_INPUT];
 		if (!encoderInput) return null;
 		for (const sps of encoderInput.sps.values()) {
-			if (sps.maxReorderFrames > 0) return null;
+			if ((sps.maxReorderFrames ?? 0) > 0) return null;
 		}
 		const encPpsId = encoderInput.pps.keys().next().value;
 		if (encPpsId === undefined) return null;

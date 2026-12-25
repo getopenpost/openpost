@@ -1,4 +1,4 @@
-import { imageEditorMediaCache } from './media-cache';
+import { evictPhoto } from './photo-source';
 
 const LOCAL_MEDIA_PREFIX = 'local_media_';
 const objectURLs = new Map<string, string>();
@@ -17,7 +17,7 @@ export function registerLocalImageEditorMedia(
 ): string {
 	const previous = objectURLs.get(mediaID);
 	if (previous) {
-		imageEditorMediaCache.evict(previous);
+		evictPhoto(previous);
 		URL.revokeObjectURL(previous);
 	}
 	const url = URL.createObjectURL(blob);
@@ -42,7 +42,7 @@ export function localImageEditorMediaURLFromPath(path: string): string | undefin
 export function releaseLocalImageEditorMedia(mediaID: string): void {
 	const url = objectURLs.get(mediaID);
 	if (!url) return;
-	imageEditorMediaCache.evict(url);
+	evictPhoto(url);
 	URL.revokeObjectURL(url);
 	objectURLs.delete(mediaID);
 	for (const [designID, ids] of designMediaIDs) {

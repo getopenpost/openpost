@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import {
-	computeImageGeometry,
-	imageEditorScreenZoom,
-	imageEditorPixelGrid,
-	OpenPostFabricAdapter,
-	snapImageEditorPoint,
-	snapImageEditorResize
-} from './fabric-adapter';
+import { OpenPostFabricAdapter } from './fabric-adapter';
+import { computeImageGeometry } from './image-geometry';
+import { imageEditorPixelGrid } from './pixel-grid';
+import { imageEditorScreenZoom, snapImageEditorPoint, snapImageEditorResize } from './snapping';
 import { blankImageEditorDocument, defaultImageAdjustments, defaultTransform } from './document';
 import type { ImageEditorLayer } from './types';
 
@@ -115,8 +111,7 @@ describe('OpenPost Image Editor rotation gestures', () => {
 			getActiveObject(): RotationTargetFixture;
 		}
 		interface RotationAdapterInternals {
-			canvas: EventCanvasFixture;
-			bindEvents(): void;
+			bindEvents(canvas: EventCanvasFixture): void;
 		}
 
 		const document = blankImageEditorDocument({
@@ -150,9 +145,7 @@ describe('OpenPost Image Editor rotation gestures', () => {
 				return target;
 			}
 		};
-		const internals = adapterInternals<RotationAdapterInternals>(adapter);
-		internals.canvas = canvas;
-		internals.bindEvents();
+		adapterInternals<RotationAdapterInternals>(adapter).bindEvents(canvas);
 		const dispatch = (eventName: string, event: FabricEventFixture) => {
 			const handler = handlers.get(eventName);
 			if (!handler) throw new Error(`Missing Fabric event handler: ${eventName}`);

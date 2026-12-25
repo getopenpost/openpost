@@ -1,7 +1,7 @@
 import { ImageEditorAnimationError, type ImageEditorAnimationErrorCode } from './animation-error';
 import type { ImageEditorDocument, ImageEditorPage } from './types';
 import { imageEditorAnimationTimeline, IMAGE_EDITOR_ANIMATION_LIMITS as LIMITS } from './animation';
-import { OpenPostFabricAdapter } from './fabric-adapter';
+import { PageScene } from './page-scene';
 import { imageEditorPageDimensions } from './page-dimensions';
 import type { GifEncodeRequest } from './gif-encode.worker';
 
@@ -21,12 +21,10 @@ export async function renderImageEditorGif(
 		throw new ImageEditorAnimationError('export_limit');
 	const worker = new Worker(new URL('./gif-encode.worker.ts', import.meta.url), { type: 'module' });
 	const canvas = globalThis.document.createElement('canvas');
-	const adapter = new OpenPostFabricAdapter({
+	const adapter = new PageScene({
 		canvas,
 		document,
 		page,
-		readOnly: true,
-		staticCanvas: true,
 		signal,
 		onMissingMedia() {
 			throw new ImageEditorAnimationError('missing_media');

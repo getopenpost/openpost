@@ -29,6 +29,7 @@ import {
 	type SequenceView
 } from './sequences/sequence-view-storage';
 import { editorSettings } from './settings/editor-settings.svelte';
+import { renderAheadController } from './export/render-ahead/controller.svelte';
 import {
 	DEFAULT_MOTION_GENERATOR_SETTINGS,
 	type MotionGeneratorSettings
@@ -95,6 +96,7 @@ class EditorSession {
 	/** Mark recent pointer/wheel/scroll/input activity so idle background jobs wait. */
 	markUserActivity(): void {
 		this.lastInteractionAt = Date.now();
+		renderAheadController.noteActivity();
 	}
 	private readonly periodicAutosave = new PeriodicAutosaveController(
 		() => timelineStore.isDirty || this.projectDirty,
@@ -129,16 +131,24 @@ class EditorSession {
 	}
 
 	constructor() {
-		this.clock.on('framechange', (frame) => playhead.set(frame, this.clock.isPlaying));
-		this.clock.on('play', () => (this.transport.playing = true));
+		this.clock.on('framechange', (frame) => {
+			playhead.set(frame, this.clock.isPlaying);
+			if (!this.clock.isPlaying) renderAheadController.noteActivity();
+		});
+		this.clock.on('play', () => {
+			this.transport.playing = true;
+			renderAheadController.preemptIdle();
+		});
 		this.clock.on('pause', () => {
 			playhead.park();
 			this.transport.playing = false;
+			renderAheadController.noteActivity();
 		});
 		this.clock.on('ratechange', () => (this.transport.rate = this.clock.playbackRate));
 		this.clock.on('ended', () => {
 			this.clock.setRate(1);
 			this.transport.mode = 'normal';
+			renderAheadController.noteActivity();
 		});
 	}
 
@@ -357,6 +367,7 @@ class EditorSession {
 	scheduleAutosave(): void {
 		if (!this.projectId) return;
 		this.lastInteractionAt = Date.now();
+		renderAheadController.noteActivity();
 		this.saveRequested = true;
 		if (this.saveTimer) clearTimeout(this.saveTimer);
 		this.saveTimer = setTimeout(() => {

@@ -1,3 +1,4 @@
+import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 import type { ImageEditorDocument, ImageEditorPage } from './types';
 import { imageEditorPageDimensions } from './page-dimensions';
 import { onImageEditorSessionChange } from './session-caches';
@@ -162,4 +163,20 @@ export function retainImageEditorPreview(key: string, blob: Blob): void {
 		if (retainedPreviews.size <= MAX_RETAINED_PREVIEWS) break;
 		retainedPreviews.delete(oldest);
 	}
+}
+
+export type ImageEditorLastPreview = { blob: Blob } | { url: string };
+
+/** What this page looked like last time: the preview drawn here, or the one saved with it. */
+export function lastImageEditorPreview(
+	document: ImageEditorDocument,
+	page: ImageEditorPage
+): ImageEditorLastPreview | undefined {
+	const { width, height } = imageEditorPageDimensions(document, page);
+	const blob =
+		cachedImageEditorPreview(document, page) ??
+		retainedImageEditorPreview(`${page.id}:${width}:${height}`);
+	if (blob) return { blob };
+	if (!page.preview_media_id) return undefined;
+	return { url: getAuthenticatedMediaURL(`/media/${page.preview_media_id}`) };
 }

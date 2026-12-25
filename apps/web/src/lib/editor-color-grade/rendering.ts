@@ -7,17 +7,19 @@ export interface EditorColorRenderEffect {
 	params: EditorColorEffectParams;
 }
 
+export interface EditorColorRenderOptions {
+	/** The same source with the same token is not sent to the graphics card again. */
+	sourceToken?: string | number;
+}
+
 /** Minimal compositor boundary required by the shared color-grade renderer. */
 export interface EditorColorCompositor {
 	render(
 		source: TexImageSource,
 		width: number,
 		height: number,
-		effects: readonly EditorColorRenderEffect[]
+		effects: readonly EditorColorRenderEffect[],
+		options?: EditorColorRenderOptions
 	): boolean;
 	dispose(): void;
 }
-
-export type EditorColorCompositorFactory = (
-	canvas: HTMLCanvasElement
-) => EditorColorCompositor | null;

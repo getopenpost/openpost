@@ -15,6 +15,7 @@ import {
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { setWorkspaceRoot } from '@openpost/editor-shared/workspace';
 import { planExport } from '../export/export-plan';
+import { renderAheadStore } from '../export/render-ahead/piece-store';
 import { createFloat32WavBlob } from '../local-ai/audio';
 import type { Project } from '../project/types';
 import { listExportEntries, readExportFile, saveExportFile } from '../workspace-fs/exports';
@@ -240,6 +241,7 @@ beforeEach(async () => {
 	// Test files share this storage, and an export outside a project keeps its file here.
 	await root.getDirectoryHandle('openpost-video-streams', { create: true });
 	await root.removeEntry('openpost-video-streams', { recursive: true });
+	await renderAheadStore.clearAll();
 	// A wide face under a made-up name: any other font draws this text much narrower.
 	style = document.createElement('style');
 	style.textContent = `@font-face { font-family: 'Segment test font'; src: local('Courier New'), local('Liberation Mono'), local('DejaVu Sans Mono'); }`;
@@ -253,6 +255,7 @@ afterEach(async () => {
 	setWorkspaceRoot(null);
 	const root = await navigator.storage.getDirectory();
 	await root.removeEntry('projects', { recursive: true });
+	await renderAheadStore.clearAll();
 });
 
 describe('video export', () => {

@@ -1144,11 +1144,13 @@ class GroupSplice {
 			if (bSlice && own[mb] === 0 && directFlag[mb]! !== 0) {
 				const above = mb - mbWidth;
 				const col = mb % mbWidth;
+				// Spatial direct inference reads only neighbours' motion/ref/intra state, which
+				// `deDirectMacroblock` and `carryQp` preserve intact; only `own` changes them.
 				const neighChanged =
-					(col > 0 && mb > first && modified[mb - 1] !== 0) ||
-					(above >= first && modified[above] !== 0) ||
-					(col + 1 < mbWidth && above + 1 >= first && modified[above + 1] !== 0) ||
-					(col > 0 && above - 1 >= first && modified[above - 1] !== 0);
+					(col > 0 && mb > first && own[mb - 1] !== 0) ||
+					(above >= first && own[above] !== 0) ||
+					(col + 1 < mbWidth && above + 1 >= first && own[above + 1] !== 0) ||
+					(col > 0 && above - 1 >= first && own[above - 1] !== 0);
 				const czChanged =
 					srcColZero !== undefined &&
 					outColZero !== undefined &&

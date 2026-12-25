@@ -29,6 +29,7 @@ export { writeSlice } from './slice-writer';
 export { addDc4x4, addResidual4x4, addResidual8x8, inverseChromaDc, inverseLumaDc } from './transform';
 export { predictInter } from './inter';
 export { copyMacroblocks, endFilter, fillFrame, redraw, startFilter } from './overlay';
+export { encodeDeltaSlice, encodeKeySlice, finishPartialMasks } from './partial';
 export { expectChanges, requireSamples, startPlan } from './regions';
 export { encodeToneSlice, prepareToneOutput, toneMapLuma } from './tone';
 

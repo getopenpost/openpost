@@ -25,7 +25,12 @@ afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
 beforeAll(registerScenePhotos);
 
 /** What screens show: the page at `zoom`, whatever the density of the screen the tests run on. */
-async function openLive({ document, page }: Scene, zoom = 1) {
+async function openLive(
+	{ document, page }: Scene,
+	zoom = 1,
+	onTransform: (id: string, transform: Partial<ImageEditorLayer['transform']>) => void = () =>
+		undefined
+) {
 	const canvas = window.document.createElement('canvas');
 	window.document.body.append(canvas);
 	const adapter = new OpenPostFabricAdapter({
@@ -35,7 +40,7 @@ async function openLive({ document, page }: Scene, zoom = 1) {
 		zoom: zoom / window.devicePixelRatio,
 		readOnly: false,
 		onSelection: () => undefined,
-		onTransform: () => undefined,
+		onTransform,
 		onTextChange: () => undefined
 	});
 	cleanups.push(() => {
@@ -61,6 +66,34 @@ function nextFrames(): Promise<void> {
 	return new Promise((resolve) =>
 		requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
 	);
+}
+
+/** Drags with the mouse in screen steps, and looks at the page before letting go. */
+async function drag(
+	canvas: HTMLCanvasElement,
+	from: [number, number],
+	to: [number, number],
+	beforeRelease: () => Promise<void>
+): Promise<void> {
+	const surface = canvas.parentElement!.querySelector<HTMLCanvasElement>('.upper-canvas')!;
+	const { left, top } = surface.getBoundingClientRect();
+	// Ctrl keeps guides from pulling the layer somewhere else.
+	const at = (step: number): MouseEventInit => ({
+		bubbles: true,
+		cancelable: true,
+		ctrlKey: true,
+		buttons: 1,
+		clientX: left + from[0] + ((to[0] - from[0]) * step) / 6,
+		clientY: top + from[1] + ((to[1] - from[1]) * step) / 6
+	});
+	surface.dispatchEvent(new MouseEvent('mousedown', at(0)));
+	for (let step = 1; step <= 6; step++) {
+		window.document.dispatchEvent(new MouseEvent('mousemove', at(step)));
+		await nextFrames();
+	}
+	await beforeRelease();
+	window.document.dispatchEvent(new MouseEvent('mouseup', { ...at(6), buttons: 0 }));
+	await nextFrames();
 }
 
 function edited({ document, page }: Scene, edit: LayerEdit): Scene {
@@ -140,6 +173,54 @@ describe('the live page', () => {
 			decorationRebuilds: 0
 		});
 		expectSamePicture(canvas, await drawScene(moved));
+	});
+
+	it('drags a layer with its stroke and shadow without drawing any of them', async () => {
+		const scene = scenes.get('shadow and strokes')!;
+		const reported: string[] = [];
+		const { adapter, canvas } = await openLive(scene, 1, (id) => reported.push(id));
+		adapter.setSelection(['inside']);
+		await nextFrames();
+		adapter.resetPerformanceCounters();
+		await drag(canvas, [60, 95], [78, 119], async () => {
+			expect(reported).toEqual([]);
+			expect(adapter.getPerformanceCounters()).toMatchObject({ drawn: 0, shadowsDrawn: 0 });
+			adapter.setSelection([]);
+			await nextFrames();
+			const moved = edited(scene, ({ id, transform }) =>
+				id === 'inside'
+					? {
+							transform: { ...transform, x: transform.x + 18, y: transform.y + 24 }
+						}
+					: {}
+			);
+			expectSamePicture(canvas, await drawScene(moved));
+		});
+	});
+
+	it('moves strokes along with a selection of several layers', async () => {
+		const scene = scenes.get('shadow and strokes')!;
+		const reported: string[] = [];
+		const { adapter, canvas } = await openLive(scene, 1, (id) => reported.push(id));
+		adapter.setSelection(['inside', 'center']);
+		await nextFrames();
+		await drag(canvas, [60, 95], [66, 113], async () => {
+			const moved = edited(scene, ({ id, transform }) =>
+				id === 'outside'
+					? {}
+					: {
+							transform: { ...transform, x: transform.x + 6, y: transform.y + 18 }
+						}
+			);
+			// Letting go of the selection takes its handles off the canvas.
+			adapter.setSelection([]);
+			await nextFrames();
+			expectSamePicture(canvas, await drawScene(moved));
+		});
+		adapter.setSelection(['inside', 'center']);
+		await nextFrames();
+		await drag(canvas, [66, 113], [70, 120], nextFrames);
+		expect(reported.toSorted()).toEqual(['center', 'inside']);
 	});
 
 	it('draws only the layer that changed', async () => {

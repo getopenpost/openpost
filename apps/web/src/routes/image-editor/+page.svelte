@@ -33,7 +33,6 @@
 	import EditorChatStart from '#lib/editor-agent/chat/editor-chat-start.svelte';
 	import { KeptChats } from '#lib/editor-agent/chat/kept.ts';
 	import type { StartSize } from '#lib/editor-agent/chat/start-size.ts';
-	import EmptyState from '#lib/components/empty-state.svelte';
 	import ImageEditorStartSections from '#lib/image-editor/components/image-editor-start-sections.svelte';
 	import ImageEditorDesignCard from '#lib/image-editor/components/image-editor-design-card.svelte';
 	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '#lib/query/image-editor.ts';
@@ -123,7 +122,6 @@
 	let pageHeading = $state<HTMLHeadingElement | null>(null);
 	let recentHeading = $state<HTMLHeadingElement | null>(null);
 	let deleteReturnFocus = $state<HTMLElement | null>(null);
-	let formatsSection = $state<HTMLElement | null>(null);
 	const noDesigns = $derived(
 		Boolean(workspaceID) &&
 			!localLoading &&
@@ -339,13 +337,6 @@
 		}
 	}
 
-	function focusFormats(): void {
-		formatsSection?.scrollIntoView({ block: 'start' });
-		formatsSection?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({
-			preventScroll: true
-		});
-	}
-
 	function requestDelete(design: { id: string }, designWorkspaceID = ''): void {
 		pendingDelete = { id: design.id, workspaceID: designWorkspaceID };
 		deleteReturnFocus = recentDesigns.length > 1 ? recentHeading : pageHeading;
@@ -401,7 +392,7 @@
 
 <div class="image-editor-theme min-h-dvh bg-background text-foreground">
 	{#snippet savedDesigns()}
-		{#if recentDesigns.length > 0 || workspaceID || localLoading || localLoadError}
+		{#if !noDesigns && (recentDesigns.length > 0 || workspaceID || localLoading || localLoadError)}
 			<section class="mt-10" aria-labelledby="recent-designs-heading">
 				<div class="mb-3 flex items-end justify-between gap-4">
 					<div>
@@ -437,6 +428,7 @@
 							height={design.height_px}
 							updatedAt={design.updated_at}
 							previewMediaID={design.cover_preview_media_id}
+							cloudDesign={{ workspaceID, id: design.id }}
 							deleteLabel={m.image_editor_public_delete_design({ title: design.title })}
 							ondelete={workspaceCtx.currentWorkspace?.can_edit
 								? () => requestDelete(design, workspaceID)
@@ -466,17 +458,6 @@
 							>{m.common_retry()}</Button
 						>
 					</div>{/if}
-				{#if noDesigns}
-					<div class="@container">
-						<EmptyState
-							themeIconRole="image"
-							headingLevel={3}
-							title={m.media_no_designs()}
-							actionLabel={enabled && presets.length > 0 ? m.common_choose_a_format() : undefined}
-							onAction={focusFormats}
-						/>
-					</div>
-				{/if}
 				{#if cloudDesignsQuery.hasNextPage || recentDesigns.length === localLimit}<Button
 						class="mt-4"
 						variant="outline"
@@ -584,7 +565,6 @@
 				</InlineNotice>
 			{/if}
 			<ImageEditorStartSections
-				bind:formatsSection
 				recent={savedDesigns}
 				{presets}
 				{templates}

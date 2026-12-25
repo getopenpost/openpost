@@ -45,8 +45,7 @@ it('shows typed words while someone types, as one undo step and one save', async
 				locked: false,
 				visible: true,
 				muted: false,
-				solo: false,
-				items: []
+				solo: false
 			}
 		],
 		items: [{ ...name('title', 'Old'), text: 'Old', textSpans: undefined }]

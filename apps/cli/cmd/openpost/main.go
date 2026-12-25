@@ -33,14 +33,28 @@ func main() {
 func run(root *cobra.Command) int {
 	cmd, err := root.ExecuteC()
 	if err == nil {
-		return 0
+		return api.ExitOK
 	}
-	var problem *api.Error
-	if cfg := config.FromCommand(cmd); cfg != nil && cfg.AsJSON && errors.As(err, &problem) {
-		if writeErr := json.NewEncoder(root.ErrOrStderr()).Encode(problem); writeErr == nil {
-			return 1
+	code := api.ExitCodeFor(err)
+	cfg := config.FromCommand(cmd)
+	if cfg != nil && cfg.AsJSON {
+		var problem *api.Error
+		if errors.As(err, &problem) {
+			if writeErr := json.NewEncoder(root.ErrOrStderr()).Encode(problem); writeErr == nil {
+				return code
+			}
+		}
+		var cliErr *api.CLIError
+		if errors.As(err, &cliErr) {
+			if writeErr := json.NewEncoder(root.ErrOrStderr()).Encode(cliErr); writeErr == nil {
+				return code
+			}
 		}
 	}
 	fmt.Fprintln(root.ErrOrStderr(), "error:", err)
-	return 1
+	var cliErr *api.CLIError
+	if errors.As(err, &cliErr) && cliErr.Hint != "" {
+		fmt.Fprintln(root.ErrOrStderr(), "hint:", cliErr.Hint)
+	}
+	return code
 }

@@ -154,6 +154,9 @@ export interface RenderExportOptions {
 	encodeAudio?: AudioEncoder;
 	/** Write into this project's exports folder instead of a temporary file. */
 	projectId?: string;
+	/** Sequence id and authored revision recorded in the export receipt time map. */
+	sequenceId?: string;
+	revision?: string;
 	signal?: AbortSignal;
 	onProgress?: (progress: RenderExportProgress) => void;
 }
@@ -166,6 +169,8 @@ export interface AudioExportOptions {
 	encodeAudio?: AudioEncoder;
 	/** Write into this project's exports folder instead of a temporary file. */
 	projectId?: string;
+	sequenceId?: string;
+	revision?: string;
 	signal?: AbortSignal;
 	onProgress?: (progress: RenderExportProgress) => void;
 }

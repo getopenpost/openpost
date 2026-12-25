@@ -60,6 +60,10 @@ function wordEditor(words: string[] = ['old title']) {
 			while (ids.has(history.at(-1)?.id ?? '')) state.words = history.pop()!.before;
 			return 'undone';
 		},
+		standing: async (edits) =>
+			history.some((entry) => edits.some((edit) => edit.requestID === entry.id))
+				? 'applied'
+				: 'undone',
 		attach: async (file) => ({ id: 'media-1', name: file.name })
 	};
 	return { editor, state, human: (next: string[]) => change('human', next) };
@@ -131,6 +135,22 @@ describe('a conversation with an open editor', () => {
 		expect(await chat.undo(turn!)).toBe('undone');
 		expect(state.words).toEqual(['old title']);
 		expect(chat.turns[0]!.undone).toBe(true);
+	});
+
+	it('marks a request undone when the assistant takes it back', async () => {
+		const { editor, state } = wordEditor();
+		const { ask } = recorded([
+			answer('', [call('c1', 'video_edit', { summary: 'New title', words: ['new title'] })]),
+			answer('Done.'),
+			answer('', [call('c2', 'editor_history_undo')]),
+			answer('I took it back.')
+		]);
+		const chat = new EditorConversation({ editor, ask });
+		await chat.send('Change the title');
+		await chat.send('That is wrong, undo it');
+
+		expect(state.words).toEqual(['old title']);
+		expect(chat.turns).toMatchObject([{ undone: true }, { reply: 'I took it back.' }]);
 	});
 
 	it('does not undo over a later human edit', async () => {

@@ -26,6 +26,7 @@ import { acquireWarmRenderWorker } from './export-warmup';
 import { pageFontFaces } from '../typography/text-fonts.svelte';
 import {
 	encodeSegmentsInWorkers,
+	segmentWorkerLimits,
 	SPLICE_FAILED,
 	type OpenSegmentWorker,
 	type VideoSegmentEncoder,

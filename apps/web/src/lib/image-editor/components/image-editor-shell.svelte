@@ -2346,11 +2346,17 @@
 				credentials: 'include'
 			});
 			if (!response.ok) throw new Error(m.image_editor_background_source_failed());
-			let source = await response.blob();
-			const sourceBitmap = await createImageBitmap(source);
-			const sourcePixels = sourceBitmap.width * sourceBitmap.height;
-			const sourceMaxDimension = Math.max(sourceBitmap.width, sourceBitmap.height);
-			sourceBitmap.close();
+			const source = await response.blob();
+			let sourceWidth = layer.image.intrinsic_pending ? 0 : layer.image.source_width;
+			let sourceHeight = layer.image.intrinsic_pending ? 0 : layer.image.source_height;
+			if (!optimizeLarge && (sourceWidth <= 0 || sourceHeight <= 0)) {
+				const sourceBitmap = await createImageBitmap(source);
+				sourceWidth = sourceBitmap.width;
+				sourceHeight = sourceBitmap.height;
+				sourceBitmap.close();
+			}
+			const sourcePixels = sourceWidth * sourceHeight;
+			const sourceMaxDimension = Math.max(sourceWidth, sourceHeight);
 			if (
 				!optimizeLarge &&
 				(source.size > 15 * 1024 * 1024 || sourcePixels > 16_000_000 || sourceMaxDimension > 4096)
@@ -2361,14 +2367,18 @@
 			}
 			if (optimizeLarge) {
 				backgroundProgress = m.image_editor_background_optimizing();
-				source = await optimizeBackgroundSource(source);
 			}
-			const result = await backgroundRemoval.remove(source, backgroundModelBaseURL, (progress) => {
-				// Only the model download reports real progress; the inference itself does not.
-				backgroundProgress = progress.stage.startsWith('fetch:')
-					? `${m.video_editor_transcribe_downloading()} ${Math.round(progress.progress * 100)}%`
-					: m.image_editor_background_removing();
-			});
+			const result = await backgroundRemoval.remove(
+				source,
+				backgroundModelBaseURL,
+				(progress) => {
+					// Only the model download reports real progress; the inference itself does not.
+					backgroundProgress = progress.stage.startsWith('fetch:')
+						? `${m.video_editor_transcribe_downloading()} ${Math.round(progress.progress * 100)}%`
+						: m.image_editor_background_removing();
+				},
+				{ optimizeLarge }
+			);
 			backgroundProgress = m.image_editor_background_saving();
 			const file = new File([result], `${layer.name || 'image'}-no-background.png`, {
 				type: 'image/png'
@@ -2404,32 +2414,6 @@
 			backgroundBusy = false;
 			backgroundProgress = '';
 		}
-	}
-
-	async function optimizeBackgroundSource(source: Blob): Promise<Blob> {
-		const bitmap = await createImageBitmap(source);
-		const scale = Math.min(
-			1,
-			3072 / Math.max(bitmap.width, bitmap.height),
-			Math.sqrt(12_000_000 / (bitmap.width * bitmap.height))
-		);
-		const canvas = document.createElement('canvas');
-		canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-		canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-		const context = canvas.getContext('2d');
-		if (!context) {
-			bitmap.close();
-			throw new Error(m.image_editor_background_preparation_failed());
-		}
-		context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-		bitmap.close();
-		return await new Promise<Blob>((resolve, reject) => {
-			canvas.toBlob(
-				(blob) =>
-					blob ? resolve(blob) : reject(new Error(m.image_editor_background_prepare_failed())),
-				'image/png'
-			);
-		});
 	}
 
 	type ToolGlyph =

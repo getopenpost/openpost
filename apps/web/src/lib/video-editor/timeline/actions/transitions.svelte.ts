@@ -19,6 +19,8 @@ import type {
 } from '../../project/types';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { execute } from '../commands/command-store.svelte';
+import { mediaPool } from '../../media/pool.svelte';
+import { insertMediaAtFrame } from './insert-media';
 import { transitionsStore } from './transitions-store.svelte';
 import {
 	canPreserveTransition,
@@ -90,6 +92,19 @@ function findEdgePair(
 	return Math.abs(from.from + from.durationInFrames - to.from) <= 1 ? { from, to } : null;
 }
 
+/**
+ * A transition made in the project may bring a sound. It lands as an ordinary
+ * audio clip, so it can be heard, moved, mixed and deleted like any other.
+ */
+function addTransitionSound(presentation: string, cutFrame: number): void {
+	const sound = transitionRegistry.getSound(presentation);
+	const media = sound && mediaPool.get(sound.mediaId);
+	if (!sound || !media) return;
+	const from = Math.round(cutFrame - sound.leadSeconds * timelineStore.fps);
+	const id = insertMediaAtFrame(media, from);
+	if (sound.volume !== 1) timelineStore._updateItems([{ id, patch: { volume: sound.volume } }]);
+}
+
 export function addTransition(
 	fromItemId: string,
 	toItemId: string,
@@ -153,6 +168,7 @@ export function addTransition(
 			throw new UserFacingError(m.video_editor_transition_overlap());
 		}
 		transitionsStore.setAll([...transitionsStore.list, transition]);
+		addTransitionSound(presentation, pair.to.from);
 		return transition.id;
 	}) as string;
 }
@@ -230,7 +246,11 @@ export function updateTransitionPresentation(
 		properties: { ...updates.properties }
 	};
 	if (transitionValuesEqual(current, next)) return true;
-	return updateTransition(id, updates);
+	return execute('UPDATE_TRANSITION', () => {
+		if (!updateTransition(id, updates)) return false;
+		if (presentation !== current.presentation) addTransitionSound(presentation, pair.to.from);
+		return true;
+	});
 }
 
 export function removeTransition(id: string): void {

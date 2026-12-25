@@ -52,6 +52,51 @@ func editorAgentNeedsSession(operation string, args map[string]any) bool {
 	}
 }
 
+// editorAgentInferredKind narrows the target editor kind from operation
+// arguments when both a Video Editor and an Image Editor are open.
+func editorAgentInferredKind(args map[string]any) string {
+	if kind, _ := args["editor_kind"].(string); kind == "video" || kind == "image" {
+		return kind
+	}
+	if format, _ := args["format"].(string); format != "" {
+		switch strings.ToLower(format) {
+		case "mp4", "mov", "webm", "mkv":
+			return "video"
+		case "png", "jpeg", "webp":
+			return "image"
+		}
+	}
+	if args["frame"] != nil {
+		return "video"
+	}
+	if itemID, _ := args["item_id"].(string); itemID != "" {
+		return "video"
+	}
+	if pageID, _ := args["page_id"].(string); pageID != "" {
+		return "image"
+	}
+	if layerID, _ := args["layer_id"].(string); layerID != "" {
+		return "image"
+	}
+	return ""
+}
+
+func filterEditorSessionsByProject(sessions []editoragent.Session, operation, projectID string) []editoragent.Session {
+	if len(sessions) <= 1 || projectID == "" || editorAgentNamesOtherProject(operation) {
+		return sessions
+	}
+	var byProject []editoragent.Session
+	for _, session := range sessions {
+		if session.ProjectID == projectID {
+			byProject = append(byProject, session)
+		}
+	}
+	if len(byProject) == 0 {
+		return sessions
+	}
+	return byProject
+}
+
 // fillEditorAgentTarget adds the target of the only open editor to arguments
 // that leave it out. It only considers the caller's own sessions in Workspaces
 // the token can read, and asks for a session when several would fit.
@@ -65,10 +110,11 @@ func (h *MCPHandler) fillEditorAgentTarget(ctx context.Context, relay *editorage
 		return nil
 	}
 
-	sessions, err := h.openEditorsFor(ctx, relay, userID, operation, workspaceID, sessionID)
+	sessions, err := h.openEditorsForFiltered(ctx, relay, userID, operation, workspaceID, sessionID, "", editorAgentInferredKind(args))
 	if err != nil {
 		return &mcpError{Code: -32603, Message: "could not list editor sessions"}
 	}
+	sessions = filterEditorSessionsByProject(sessions, operation, projectID)
 	if rpcErr := editorAgentTargetProblem(sessions, needsSession); rpcErr != nil {
 		return rpcErr
 	}
@@ -85,6 +131,10 @@ func (h *MCPHandler) fillEditorAgentTarget(ctx context.Context, relay *editorage
 
 // openEditorsFor lists the caller's open editors that can run an operation.
 func (h *MCPHandler) openEditorsFor(ctx context.Context, relay *editoragent.Relay, userID, operation, workspaceID, sessionID string) ([]editoragent.Session, error) {
+	return h.openEditorsForFiltered(ctx, relay, userID, operation, workspaceID, sessionID, "", "")
+}
+
+func (h *MCPHandler) openEditorsForFiltered(ctx context.Context, relay *editoragent.Relay, userID, operation, workspaceID, sessionID, projectID, inferredKind string) ([]editoragent.Session, error) {
 	sessions, err := relay.ListForUser(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -92,6 +142,8 @@ func (h *MCPHandler) openEditorsFor(ctx context.Context, relay *editoragent.Rela
 	return slices.DeleteFunc(sessions, func(session editoragent.Session) bool {
 		return (workspaceID != "" && session.WorkspaceID != workspaceID) ||
 			(sessionID != "" && session.ID != sessionID) ||
+			(projectID != "" && session.ProjectID != projectID) ||
+			(inferredKind != "" && session.EditorKind != inferredKind) ||
 			!editorAgentKindCompatible(operation, session.EditorKind) ||
 			h.ensureWorkspaceLevel(ctx, userID, session.WorkspaceID, workspaceaccess.LevelRead) != nil
 	}), nil

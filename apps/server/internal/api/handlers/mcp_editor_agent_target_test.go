@@ -52,10 +52,20 @@ func TestEditorToolsUseTheOnlyOpenEditor(t *testing.T) {
 		t.Fatal("the editor decides the current revision, not the server")
 	}
 
-	// Both editor kinds can export, so the call has to say which one.
-	rpcErr := fillTarget(t, db, "export_start", map[string]any{"format": "mp4"})
+	// Format disambiguates mp4 to the open Video Editor even when an Image Editor is open too.
+	mp4Export := map[string]any{"format": "mp4"}
+	if rpcErr := fillTarget(t, db, "export_start", mp4Export); rpcErr != nil || mp4Export["project_id"] != "film" || mp4Export["session_id"] != video.ID {
+		t.Fatalf("mp4 export target = %v %v, want open video editor", mp4Export, rpcErr)
+	}
+	// Passing project_id to editor_context disambiguates when both video and image editors are open.
+	ctxArgs := map[string]any{"project_id": "poster"}
+	if rpcErr := fillTarget(t, db, "editor_context", ctxArgs); rpcErr != nil || ctxArgs["session_id"] != image.ID {
+		t.Fatalf("editor_context with project_id = %v %v, want image editor", ctxArgs, rpcErr)
+	}
+	// Without a distinguishing field, editor_context lists both open editors.
+	rpcErr := fillTarget(t, db, "editor_context", map[string]any{})
 	if rpcErr == nil || !strings.Contains(rpcErr.Message, video.ID) || !strings.Contains(rpcErr.Message, image.ID) || !strings.Contains(rpcErr.Message, "Name of film") {
-		t.Fatalf("ambiguous export: %v", rpcErr)
+		t.Fatalf("ambiguous editor_context: %v", rpcErr)
 	}
 	named := map[string]any{"format": "mp4", "session_id": video.ID}
 	if rpcErr := fillTarget(t, db, "export_start", named); rpcErr != nil || named["project_id"] != "film" {

@@ -199,6 +199,18 @@ A template is a sequence that publishes fields, such as a title text or a brand 
 
 Saved library items work too. `library_search` finds them in pages and `library_apply` inserts one.
 
+## Make a transition, effect or animated block
+
+Ask: "Make a transition where our logo opens onto the next clip, and use it on every cut."
+
+`transition.define` takes a shape (`paths`, or the `mediaId` of an image or video) with keyframes, or `source` in the gl-transitions form. `effect.define` takes GLSL with `vec4 effect(vec2 uv)`. Both return a `reference`.
+
+`definition.test` tries one without saving it. It returns errors with line numbers in plain words, and a picture of the result at 0, 25, 50, 75 and 100 percent. Pass the `reference` as `presentation` to `transition.apply` with all the `itemIds` at once, or as `kind` to one `effect.add` per clip.
+
+`definition.update` saves a new version; add `updateClips` to move the clips of the open sequence to it.
+
+`template.create` builds a reusable animated block in one call: text, shape and image layers with keyframes, the fields each copy can change, and where to place copies.
+
 ## Preview and export to a post
 
 Ask: "Show me the frame at 10 seconds, then export the video and attach it to a draft for Instagram."

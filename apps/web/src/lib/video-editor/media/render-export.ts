@@ -1389,7 +1389,6 @@ async function describeEncoder(
 			memoryGb: deviceMemory
 		}).catch(() => null);
 		if (caps?.hwSupported && caps.hwDescription) return caps.hwDescription.slice();
-		if (caps && !caps.hwSupported && caps.swDescription) return caps.swDescription.slice();
 	}
 	if (settings.encoderConfig && typeof VideoEncoder !== 'undefined') {
 		return describeDirectEncoder(settings.encoderConfig, fps);
@@ -1576,12 +1575,7 @@ export class TimelineSegmentRenderer {
 					timing: stats
 				};
 				return this.joiner
-					? joinEncodedSegment(
-							encoded,
-							this.joiner,
-							this.settings.join!,
-							this.settings.joinInputIndex ?? ENCODER_INPUT
-						)
+					? joinEncodedSegment(encoded, this.joiner, this.settings.join!)
 					: encoded;
 			} catch (error) {
 				encoder.close();
@@ -1628,14 +1622,7 @@ export class TimelineSegmentRenderer {
 			decoderConfig,
 			packets
 		};
-		return this.joiner
-			? joinEncodedSegment(
-					encoded,
-					this.joiner,
-					this.settings.join!,
-					this.settings.joinInputIndex ?? ENCODER_INPUT
-				)
-			: encoded;
+		return this.joiner ? joinEncodedSegment(encoded, this.joiner, this.settings.join!) : encoded;
 	}
 
 	dispose(): void {
@@ -1650,10 +1637,9 @@ export class TimelineSegmentRenderer {
 function joinEncodedSegment(
 	segment: EncodedVideoSegment,
 	joiner: StreamJoiner,
-	join: readonly Uint8Array[],
-	inputIndex = ENCODER_INPUT
+	join: readonly Uint8Array[]
 ): EncodedVideoSegment {
-	if (!sameBytes(descriptionBytes(segment.decoderConfig), join[inputIndex]!))
+	if (!sameBytes(descriptionBytes(segment.decoderConfig), join[ENCODER_INPUT]!))
 		throw new Error(`${SPLICE_FAILED}encoder-settings-differ`);
 	const state = createJoinState(segment.index);
 	try {
@@ -1662,7 +1648,7 @@ function joinEncodedSegment(
 			decoderConfig: joinedDecoderConfig(joiner),
 			packets: segment.packets.map((packet) => ({
 				...packet,
-				data: new Uint8Array(joiner.rewritePacket(packet.data, inputIndex, state))
+				data: new Uint8Array(joiner.rewritePacket(packet.data, ENCODER_INPUT, state))
 			}))
 		};
 	} catch (error) {

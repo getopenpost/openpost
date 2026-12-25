@@ -1,20 +1,9 @@
 /**
- * Empirical hardware-encoder probe and execution planner for video export.
- *
- * Replaces blind `isConfigSupported('prefer-hardware')` booleans and hardcoded
- * worker caps with a short measurement cached per browser version and export
- * settings (with bounded expiry so driver or browser updates re-probe cleanly):
- * - Verifies that the hardware encoder actually encodes frames without failing.
- * - Measures single-session speed, flush overhead, concurrent session capacity,
- *   and scale-aware GPU canvas draw speed.
- * - Falls back automatically to software when hardware fails or is slower than
- *   software.
- * - Enables hybrid hardware + software encoding for H.264 when spare CPU cores
- *   add meaningful throughput and StreamJoiner accepts both parameter sets.
+ * Probes hardware video encoders empirically and caches results per browser version and
+ * export settings so slow or broken drivers fall back to software automatically.
  */
 import type { VideoCodec } from 'mediabunny';
 import type { Project, TimelineItem } from '../project/types';
-import { StreamJoiner } from '../export/avc/stream-joiner';
 import { planarByteLength, VIDEO_COLOR_SPACE } from './planar-picture';
 import { planarEffects } from './planar-effects';
 import { planarPlacement } from './planar-placement';
@@ -36,12 +25,7 @@ const SINGLE_PROBE_FRAMES = 6;
 const CONCURRENT_PROBE_FRAMES = 5;
 const SOFTWARE_PROBE_FRAMES = 3;
 const MAX_PROBE_SESSIONS = 6;
-const MAX_HARDWARE_COPY_WORKERS = 2;
 const SLOW_GPU_CANVAS_MS = 8;
-const MIN_HYBRID_FRAMES = 900;
-const MIN_HYBRID_SW_FPS = 45;
-const MIN_HYBRID_SW_TO_HW_RATIO = 0.28;
-const MIN_HYBRID_GAIN_RATIO = 0.2;
 
 const PROBE_STORAGE_VERSION = 1;
 const PROBE_STORAGE_PREFIX = 'openpost:hw-export-probe:v1:';
@@ -70,8 +54,6 @@ export interface HardwareCapabilities {
 	hwDescription: Uint8Array | null;
 	swSingleFps: number;
 	swConfig: VideoEncoderConfig | null;
-	swDescription: Uint8Array | null;
-	canHybridJoin: boolean;
 	fallbackReason: string | null;
 	probeMs: number;
 }
@@ -106,10 +88,7 @@ export interface ExportExecutionPlan {
 	swConfig: VideoEncoderConfig | null;
 	/** Equivalent frames of flush/open overhead for hardware-aware segment planning. */
 	segmentFlushCostFrames: number;
-	/** True when HW and SW encoders both produce H.264 packets joined by StreamJoiner. */
-	joinHybridEncoders: boolean;
 	hwDescription: Uint8Array | null;
-	swDescription: Uint8Array | null;
 }
 
 interface StoredProbeRecord {
@@ -117,9 +96,8 @@ interface StoredProbeRecord {
 	ua: string;
 	savedAt: number;
 	expiresAt: number;
-	capabilities: Omit<HardwareCapabilities, 'hwDescription' | 'swDescription' | 'probeMs'> & {
+	capabilities: Omit<HardwareCapabilities, 'hwDescription' | 'probeMs'> & {
 		hwDescriptionHex: string | null;
-		swDescriptionHex: string | null;
 	};
 }
 
@@ -221,11 +199,10 @@ function readStoredProbe(key: string): HardwareCapabilities | null {
 			storage.removeItem(`${PROBE_STORAGE_PREFIX}${key}`);
 			return null;
 		}
-		const { hwDescriptionHex, swDescriptionHex, ...rest } = parsed.capabilities;
+		const { hwDescriptionHex, ...rest } = parsed.capabilities;
 		return {
 			...rest,
 			hwDescription: hexToBytes(hwDescriptionHex ?? null),
-			swDescription: hexToBytes(swDescriptionHex ?? null),
 			probeMs: 0
 		};
 	} catch {
@@ -266,7 +243,7 @@ function writeStoredProbe(
 				storage.removeItem(stale.key);
 			}
 		}
-		const { hwDescription, swDescription, probeMs: _ignored, ...rest } = capabilities;
+		const { hwDescription, probeMs: _ignored, ...rest } = capabilities;
 		const record: StoredProbeRecord = {
 			version: PROBE_STORAGE_VERSION,
 			ua: browserVersionFingerprint(),
@@ -274,8 +251,7 @@ function writeStoredProbe(
 			expiresAt: now + ttlMs,
 			capabilities: {
 				...rest,
-				hwDescriptionHex: bytesToHex(hwDescription),
-				swDescriptionHex: bytesToHex(swDescription)
+				hwDescriptionHex: bytesToHex(hwDescription)
 			}
 		};
 		storage.setItem(fullKey, JSON.stringify(record));
@@ -525,15 +501,6 @@ export function measureGpuDrawMs(
 	}
 }
 
-function canJoinStreams(first: Uint8Array | null, second: Uint8Array | null): boolean {
-	if (!first || !second) return false;
-	try {
-		return new StreamJoiner([first, second]).inputs.length === 2;
-	} catch {
-		return false;
-	}
-}
-
 /**
  * Build a small sequence of distinct textured I420 frames with motion so software
  * encoders cannot collapse probe frames into trivial SKIP macroblocks.
@@ -597,8 +564,6 @@ function softwareOnlyCapabilities(
 		hwDescription: null,
 		swSingleFps: 0,
 		swConfig,
-		swDescription: null,
-		canHybridJoin: false,
 		fallbackReason,
 		probeMs
 	};
@@ -834,7 +799,7 @@ async function runHardwareProbe(input: {
 		}
 	}
 
-	// Quick software baseline to catch slow hardware drivers and check H.264 hybrid compatibility.
+	// Quick software baseline to catch slow hardware drivers.
 	const swConfig = await resolveSupportedEncoderConfig({
 		codec,
 		width,
@@ -844,7 +809,6 @@ async function runHardwareProbe(input: {
 		hardwareAcceleration: 'prefer-software'
 	});
 	let swSingleFps = 0;
-	let swDescription: Uint8Array | null = null;
 	if (swConfig) {
 		const swProbe = await withTimeout(
 			runEncoderSessionProbe(swConfig, SOFTWARE_PROBE_FRAMES, fps, probeFrames, true),
@@ -859,10 +823,7 @@ async function runHardwareProbe(input: {
 				description: null
 			}
 		);
-		if (swProbe.ok) {
-			swSingleFps = swProbe.steadyFps;
-			swDescription = swProbe.description;
-		}
+		if (swProbe.ok) swSingleFps = swProbe.steadyFps;
 	}
 
 	const swWorkersEstimate = segmentWorkerCount(safeCores, memoryGb, {
@@ -890,18 +851,10 @@ async function runHardwareProbe(input: {
 			hwDescription: single.description,
 			swSingleFps,
 			swConfig,
-			swDescription,
-			canHybridJoin: false,
 			fallbackReason: 'slower-than-software',
 			probeMs: performance.now() - tStart
 		};
 	}
-
-	const canHybridJoin =
-		codec === 'avc' &&
-		swConfig !== null &&
-		swSingleFps > 0 &&
-		canJoinStreams(single.description, swDescription);
 
 	return {
 		hwSupported: true,
@@ -915,8 +868,6 @@ async function runHardwareProbe(input: {
 		hwDescription: single.description,
 		swSingleFps,
 		swConfig,
-		swDescription,
-		canHybridJoin,
 		fallbackReason: null,
 		probeMs: performance.now() - tStart
 	};
@@ -962,8 +913,8 @@ export function inspectProjectEffects(
 }
 
 /**
- * Pure execution planner: turns cached machine capabilities and current export
- * workload into worker counts, composition mode, queue depth, and hybrid policy.
+ * Pure execution planner: turns cached machine capabilities and export workload
+ * into worker counts, composition mode, and queue depth.
  */
 export function chooseExportExecutionPlan(
 	capabilities: HardwareCapabilities,
@@ -976,7 +927,6 @@ export function chooseExportExecutionPlan(
 		height,
 		fps,
 		bitrate,
-		totalFrames,
 		sourcePixels,
 		hasSplices,
 		hasPlanarEffects,
@@ -1012,9 +962,7 @@ export function chooseExportExecutionPlan(
 			hwConfig: null,
 			swConfig: stampConfig(capabilities.swConfig),
 			segmentFlushCostFrames: 0,
-			joinHybridEncoders: false,
-			hwDescription: null,
-			swDescription: capabilities.swDescription
+			hwDescription: null
 		};
 	}
 
@@ -1024,7 +972,6 @@ export function chooseExportExecutionPlan(
 		hardware: false,
 		sourcePixels
 	});
-	const safeCores = Math.max(1, Math.floor(Number.isFinite(cores) ? cores : 1));
 	const hwWorkers = Math.max(1, Math.min(capabilities.hwSessions, memLimits.encoding));
 	const pixelScale = Math.max(1, (width * height) / HD_PIXELS);
 	const hwMaxInFlight = pixelScale > 2 ? 4 : Math.min(8, Math.max(6, hwWorkers + 3));
@@ -1043,50 +990,24 @@ export function chooseExportExecutionPlan(
 			(hasPlanarEffects && !hasCanvasOnlyEffects) ||
 			(!hasCanvasOnlyEffects && effectiveGpuDrawMs > SLOW_GPU_CANVAS_MS));
 
-	// Add software workers beside hardware only when H.264 streams join cleanly, software
-	// encoding is fast enough not to create long-pole stragglers, and spare CPU cores add
-	// meaningful aggregate throughput.
-	let swWorkers = 0;
-	if (
-		preferMemory &&
-		capabilities.canHybridJoin &&
-		capabilities.swConfig &&
-		totalFrames >= MIN_HYBRID_FRAMES &&
-		capabilities.swSingleFps >= MIN_HYBRID_SW_FPS &&
-		capabilities.swSingleFps >= capabilities.hwSingleFps * MIN_HYBRID_SW_TO_HW_RATIO
-	) {
-		const spareByCores = Math.floor(Math.max(0, safeCores - hwWorkers * 2 - 2) / 2);
-		const spareByMem = Math.max(0, memLimits.encoding - hwWorkers);
-		const candidateSw = Math.min(2, spareByCores, spareByMem);
-		const extraSwFps = candidateSw * capabilities.swSingleFps * 0.7;
-		if (candidateSw >= 1 && extraSwFps >= capabilities.hwAggregateFps * MIN_HYBRID_GAIN_RATIO) {
-			swWorkers = candidateSw;
-		}
-	}
-
-	const mode: ExportAccelerationMode = swWorkers > 0 ? 'hybrid' : 'hardware';
-	const composition: ExportCompositionMode =
-		evenSize && (mode === 'hybrid' || preferMemory) ? 'memory' : 'gpu';
-	const encodingWorkers = hwWorkers + swWorkers;
-	const totalWorkers = hasSplices
-		? Math.min(memLimits.total, encodingWorkers + MAX_HARDWARE_COPY_WORKERS)
-		: encodingWorkers;
+	const composition: ExportCompositionMode = evenSize && preferMemory ? 'memory' : 'gpu';
+	// Give copy work the full worker pool that segmentWorkerLimits allows, while keeping
+	// copy-only workers off hardware encoder sessions.
+	const totalWorkers = hasSplices ? Math.max(hwWorkers, memLimits.total) : hwWorkers;
 
 	return {
-		mode,
+		mode: 'hardware',
 		composition,
 		hwWorkers,
-		swWorkers,
+		swWorkers: 0,
 		totalWorkers,
-		encodingWorkers,
+		encodingWorkers: hwWorkers,
 		hwMaxInFlight,
 		swMaxInFlight: 4,
 		hwConfig: stampConfig(capabilities.hwConfig),
 		swConfig: stampConfig(capabilities.swConfig),
 		segmentFlushCostFrames,
-		joinHybridEncoders: mode === 'hybrid',
-		hwDescription: capabilities.hwDescription,
-		swDescription: capabilities.swDescription
+		hwDescription: capabilities.hwDescription
 	};
 }
 
@@ -1102,7 +1023,6 @@ export function probeSummaryFromCapabilities(
 		hwFlushMs: capabilities.hwFlushMs,
 		hwGpuCanvasMs: capabilities.hwGpuCanvasMs,
 		swSingleFps: capabilities.swSingleFps,
-		canHybridJoin: capabilities.canHybridJoin,
 		fallbackReason: capabilities.fallbackReason
 	};
 }

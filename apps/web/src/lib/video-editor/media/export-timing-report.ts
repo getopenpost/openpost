@@ -1,13 +1,10 @@
 /**
- * Aggregates numeric export timing and hardware-path counters across workers.
- *
- * Keeps only fixed labels, counts, and milliseconds so diagnostics can be
- * inspected on a real machine without capturing project names, media paths,
- * or user content.
+ * Numeric-only export timing and hardware counters, kept free of project or file data
+ * so users can share diagnostics from real machines.
  */
 import { isProfilingEnabled } from '#lib/performance/profiling.ts';
 
-export type ExportAccelerationMode = 'hardware' | 'hybrid' | 'software';
+export type ExportAccelerationMode = 'hardware' | 'software';
 export type ExportCompositionMode = 'gpu' | 'memory';
 
 export interface SegmentTimingStats {
@@ -34,7 +31,6 @@ export interface HardwareProbeSummary {
 	hwFlushMs: number;
 	hwGpuCanvasMs: number;
 	swSingleFps: number;
-	canHybridJoin: boolean;
 	fallbackReason: string | null;
 }
 

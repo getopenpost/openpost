@@ -130,7 +130,6 @@ describe('hardware export probe and planner', () => {
 		expect(caps.fallbackReason).toBeNull();
 		expect(caps.hwConfig?.bitrateMode).toBe('variable');
 		expect(caps.hwConfig?.latencyMode).toBe('quality');
-		expect(caps.canHybridJoin).toBe(true);
 	});
 
 	it('probes Apple M series (3 unthrottled sessions) and caps concurrency before throttling', async () => {
@@ -267,7 +266,7 @@ describe('hardware export probe and planner', () => {
 		expect(standin.counters.hwSessionsOpened).toBe(opensAfterFirst);
 	});
 
-	it('picks GPU composition for plain video, memory for planar color grades, and hybrid when spare cores help', () => {
+	it('picks GPU composition for plain video, memory for planar color grades and splices, and full copy workers', () => {
 		const avcC = makeValidAvcC();
 		const intelCaps: HardwareCapabilities = {
 			hwSupported: true,
@@ -291,8 +290,6 @@ describe('hardware export probe and planner', () => {
 				height: 1080,
 				bitrate: 10_000_000
 			},
-			swDescription: avcC,
-			canHybridJoin: true,
 			fallbackReason: null,
 			probeMs: 120
 		};
@@ -316,7 +313,7 @@ describe('hardware export probe and planner', () => {
 		expect(plainGpu.swWorkers).toBe(0);
 		expect(plainGpu.segmentFlushCostFrames).toBeGreaterThan(0);
 
-		const gradedHybrid = chooseExportExecutionPlan(intelCaps, {
+		const gradedMemory = chooseExportExecutionPlan(intelCaps, {
 			codec: 'avc',
 			width: 1920,
 			height: 1080,
@@ -329,11 +326,10 @@ describe('hardware export probe and planner', () => {
 			hasPlanarEffects: true,
 			hasCanvasOnlyEffects: false
 		});
-		expect(gradedHybrid.mode).toBe('hybrid');
-		expect(gradedHybrid.composition).toBe('memory');
-		expect(gradedHybrid.hwWorkers).toBe(2);
-		expect(gradedHybrid.swWorkers).toBeGreaterThanOrEqual(2);
-		expect(gradedHybrid.joinHybridEncoders).toBe(true);
+		expect(gradedMemory.mode).toBe('hardware');
+		expect(gradedMemory.composition).toBe('memory');
+		expect(gradedMemory.hwWorkers).toBe(2);
+		expect(gradedMemory.swWorkers).toBe(0);
 
 		// When measured GPU downscale (e.g. 4K -> 1080p) exceeds threshold, switch empirically to memory.
 		const slowDownscale = chooseExportExecutionPlan(intelCaps, {
@@ -353,26 +349,8 @@ describe('hardware export probe and planner', () => {
 		expect(slowDownscale.composition).toBe('memory');
 		expect(slowDownscale.hwWorkers).toBe(2);
 
-		// When SW is too slow to help without stragglers, keep pure HW even on memory composition.
-		const slowSwCaps: HardwareCapabilities = { ...intelCaps, swSingleFps: 22 };
-		const noStraggler = chooseExportExecutionPlan(slowSwCaps, {
-			codec: 'avc',
-			width: 1920,
-			height: 1080,
-			fps: 30,
-			totalFrames: 1200,
-			cores: 12,
-			memoryGb: 8,
-			sourcePixels: 1920 * 1080,
-			hasSplices: false,
-			hasPlanarEffects: true,
-			hasCanvasOnlyEffects: false
-		});
-		expect(noStraggler.mode).toBe('hardware');
-		expect(noStraggler.swWorkers).toBe(0);
-
-		// Spliced hardware exports bound copy-only helper workers instead of spawning all CPU slots.
-		const splicedHw = chooseExportExecutionPlan(slowSwCaps, {
+		// Spliced hardware exports keep the same total worker pool that segmentWorkerLimits allows for copies.
+		const splicedHw = chooseExportExecutionPlan(intelCaps, {
 			codec: 'avc',
 			width: 1920,
 			height: 1080,
@@ -386,7 +364,8 @@ describe('hardware export probe and planner', () => {
 			hasCanvasOnlyEffects: false
 		});
 		expect(splicedHw.hwWorkers).toBe(2);
-		expect(splicedHw.totalWorkers - splicedHw.encodingWorkers).toBeLessThanOrEqual(2);
+		expect(splicedHw.encodingWorkers).toBe(2);
+		expect(splicedHw.totalWorkers).toBe(8);
 	});
 
 	it('marks a failed hardware bucket software-only for subsequent calls in the same session', async () => {
@@ -608,7 +587,6 @@ describe('hardware export probe and planner', () => {
 			fps: 30,
 			bitrate: 12_000_000,
 			hwWorkers: 2,
-			swWorkers: 0,
 			flushCostFrames: 25
 		});
 		// 40s video on 2 HW workers coalesces from 5 segments down to 2 contiguous runs.
@@ -627,7 +605,6 @@ describe('hardware export probe and planner', () => {
 			fps: 30,
 			bitrate: 12_000_000,
 			hwWorkers: 3,
-			swWorkers: 0,
 			flushCostFrames: 25
 		});
 		expect(threeWorkers.segments.length).toBeGreaterThanOrEqual(3);
@@ -647,7 +624,6 @@ describe('hardware export probe and planner', () => {
 			fps: 30,
 			bitrate: 12_000_000,
 			hwWorkers: 2,
-			swWorkers: 0,
 			flushCostFrames: 25
 		});
 		expect(mixedMerged.segments).toHaveLength(3);

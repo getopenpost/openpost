@@ -16,8 +16,6 @@ import { recordExportReceipt } from '../export/export-time-map';
 import { planExportForRender } from '../export/export-plan';
 import { acquireWarmRenderWorker } from './export-warmup';
 import { pageFontFaces } from '../typography/text-fonts.svelte';
-import { StreamJoiner } from '../export/avc/stream-joiner';
-import { ENCODER_INPUT } from './splice-job';
 import {
 	encodeSegmentsInWorkers,
 	SPLICE_FAILED,
@@ -403,44 +401,7 @@ function workerSegmentEncoder(
 			hasCanvasOnlyEffects: effects.hasCanvasOnlyEffects
 		});
 
-		// Build a combined StreamJoiner input list when hybrid HW + SW encoding is enabled.
-		let effectiveJoin = job.settings.join;
-		let swJoinInputIndex: number | undefined;
-		const hwWorkers = plan.hwWorkers;
-		let swWorkers = plan.swWorkers;
-		let joinHybrid = plan.joinHybridEncoders;
-		if (joinHybrid && plan.hwDescription && plan.swDescription) {
-			const candidateJoin = effectiveJoin
-				? [...effectiveJoin, plan.swDescription]
-				: [plan.hwDescription, plan.swDescription];
-			try {
-				new StreamJoiner(candidateJoin);
-				effectiveJoin = candidateJoin;
-				swJoinInputIndex = candidateJoin.length - 1;
-			} catch {
-				joinHybrid = false;
-				swWorkers = 0;
-			}
-		} else if (joinHybrid) {
-			joinHybrid = false;
-			swWorkers = 0;
-		}
-
-		const effectivePlan: ExportExecutionPlan =
-			swWorkers === plan.swWorkers && joinHybrid === plan.joinHybridEncoders
-				? plan
-				: {
-						...plan,
-						mode: hwWorkers > 0 ? 'hardware' : 'software',
-						swWorkers,
-						encodingWorkers: hwWorkers + swWorkers,
-						totalWorkers: hasSplices
-							? Math.max(hwWorkers + swWorkers, plan.totalWorkers)
-							: hwWorkers + swWorkers,
-						joinHybridEncoders: false
-					};
-
-		runContext.plan = effectivePlan;
+		runContext.plan = plan;
 		runContext.capabilities = capabilities;
 		runContext.codec = codec;
 		runContext.width = width;
@@ -452,45 +413,37 @@ function workerSegmentEncoder(
 		runContext.stats = emptySegmentTimingStats();
 
 		const limits = {
-			total: effectivePlan.totalWorkers,
-			encoding: effectivePlan.encodingWorkers,
-			hwEncoding: effectivePlan.hwWorkers
+			total: plan.totalWorkers,
+			encoding: plan.encodingWorkers,
+			hwEncoding: plan.hwWorkers
 		};
 
 		const baseSettings: VideoSegmentSettings = {
 			...job.settings,
-			join: effectiveJoin,
-			hardwareEncode: effectivePlan.hwWorkers > 0
+			hardwareEncode: plan.hwWorkers > 0
 		};
 		const workerSettings = (index: number): VideoSegmentSettings => {
-			if (index < effectivePlan.hwWorkers) {
+			if (index < plan.hwWorkers) {
 				return {
 					...baseSettings,
 					hardwareEncode: true,
 					acceleration: 'prefer-hardware',
-					composition: effectivePlan.composition,
+					composition: plan.composition,
 					decoderHardwareAcceleration:
-						effectivePlan.composition === 'gpu' ? 'prefer-hardware' : 'no-preference',
-					maxInFlight: effectivePlan.hwMaxInFlight,
-					encoderConfig: effectivePlan.hwConfig ?? baseSettings.encoderConfig,
-					joinInputIndex: effectiveJoin ? ENCODER_INPUT : undefined
+						plan.composition === 'gpu' ? 'prefer-hardware' : 'no-preference',
+					maxInFlight: plan.hwMaxInFlight,
+					encoderConfig: plan.hwConfig ?? baseSettings.encoderConfig
 				};
 			}
-			if (index < effectivePlan.encodingWorkers) {
+			if (index < plan.encodingWorkers) {
 				return {
 					...baseSettings,
 					hardwareEncode: false,
 					acceleration: 'prefer-software',
-					composition: effectivePlan.hwWorkers > 0 ? 'memory' : effectivePlan.composition,
+					composition: plan.composition,
 					decoderHardwareAcceleration: 'no-preference',
-					maxInFlight: effectivePlan.swMaxInFlight,
-					encoderConfig: effectivePlan.swConfig ?? baseSettings.encoderConfig,
-					joinInputIndex:
-						swJoinInputIndex !== undefined
-							? swJoinInputIndex
-							: effectiveJoin
-								? ENCODER_INPUT
-								: undefined
+					maxInFlight: plan.swMaxInFlight,
+					encoderConfig: plan.swConfig ?? baseSettings.encoderConfig
 				};
 			}
 			// Copy-only worker for spliced stretches: never opens an extra hardware session.
@@ -501,8 +454,7 @@ function workerSegmentEncoder(
 				composition: 'memory',
 				decoderHardwareAcceleration: 'no-preference',
 				maxInFlight: 4,
-				encoderConfig: effectivePlan.swConfig ?? baseSettings.encoderConfig,
-				joinInputIndex: effectiveJoin ? ENCODER_INPUT : undefined
+				encoderConfig: plan.swConfig ?? baseSettings.encoderConfig
 			};
 		};
 
@@ -511,7 +463,7 @@ function workerSegmentEncoder(
 				...job,
 				settings: baseSettings,
 				media,
-				hardwareFlushCostFrames: effectivePlan.segmentFlushCostFrames,
+				hardwareFlushCostFrames: plan.segmentFlushCostFrames,
 				workerSettings,
 				onTiming: (stats, totalSegments) => {
 					runContext.segments = totalSegments;

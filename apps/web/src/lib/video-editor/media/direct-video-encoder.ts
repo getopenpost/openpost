@@ -1,14 +1,6 @@
 /**
- * Direct WebCodecs video segment encoder and shared encoder-config probe cache.
- *
- * Mediabunny's `VideoSampleSource` wraps each segment in a full `Output` + `NullTarget` muxer
- * and calls `VideoEncoder.isConfigSupported()` again on every segment (which spins up and tears
- * down a throwaway software encoder per call, ~100-190 ms at 1080p and ~740-1300 ms at 4K in
- * Chromium), copies every encoded chunk twice, and sleeps 25 ms on flush.
- *
- * Resolving and caching the exact `VideoEncoderConfig` once on the main thread and driving
- * `VideoEncoder` directly inside each segment removes every redundant probe and wrapper copy
- * while matching Mediabunny's codec string, bitrate, level, keyframe cadence, and timestamps.
+ * Drives WebCodecs VideoEncoder directly and caches validated configs to avoid Mediabunny's
+ * per-segment probe, extra muxer copy, and flush delay.
  */
 import { canEncodeVideo, getFirstEncodableVideoCodec, type VideoCodec } from 'mediabunny';
 import { startProfileSpan } from '#lib/performance/profiling.ts';

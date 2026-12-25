@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { resolveEditorShortcuts } from '@openpost/editor-shared/settings';
-import type { syncMediaBySound } from '../audio/sync/sync-media.ts';
+import type { SyncMediaInput, SyncMediaResult } from '../audio/sync/types.ts';
 import { mediaPool } from '../media/pool.svelte.ts';
 import { planMediaDeletion } from '../media/media-deletion.ts';
 import { removePlannedMediaReferences } from '../media/media-deletion-action.ts';
@@ -16,7 +16,7 @@ import { timelineStore as store } from '../timeline/stores/timeline-store.svelte
 import { createMulticamCommands } from './multicam-commands.ts';
 import { EditorCommandRegistry } from './registry.ts';
 
-const sync = vi.fn<typeof syncMediaBySound>();
+const sync = vi.fn<(input: SyncMediaInput) => Promise<SyncMediaResult>>();
 
 const registry = new EditorCommandRegistry(() => resolveEditorShortcuts({}));
 registry.register(createMulticamCommands(sync));
@@ -95,6 +95,7 @@ interface Reply {
 	pieces: Array<{ at: number; seconds: number; angle: number; item_id: string }>;
 	fallbacks: Array<{ from: number; to: number; wanted: string; used: string }>;
 	no_sound: unknown[];
+	sound_fallbacks: Array<{ from: number; to: number; wanted: string; used: string }>;
 	sound: string;
 	changed?: boolean;
 }
@@ -330,6 +331,28 @@ it('corrects a drifting clock in a long take but not in a short shot', async () 
 	expect(short.sourceStart).toBe(53_995);
 	await run('multicam.setAngles', { itemId, cuts: [{ at: 0, angle: 2 }] });
 	expect(pictures()[0]!.speed).toBeCloseTo(1 / 1.0001, 8);
+});
+
+it('is never silent while any recording has sound', async () => {
+	// Close starts 7 s into the group and stops at 47 s. The recorder ran the whole time.
+	const { item_id: itemId, ...reply } = await create({ sound: 'close' });
+	const heard = () =>
+		byTime('audio').map((item) => [item.mediaId, item.from, item.from + item.durationInFrames]);
+	expect(heard()).toEqual([
+		['sound', 0, 210],
+		['close', 210, 1410],
+		['sound', 1410, 1860]
+	]);
+	expect(reply.no_sound).toEqual([]);
+	expect(reply.sound_fallbacks).toEqual([
+		{ from: 0, to: 7, wanted: 'Close', used: 'recorder' },
+		{ from: 47, to: 62, wanted: 'Close', used: 'recorder' }
+	]);
+	expectInSync();
+	// A sound that covers everything becomes one clip again.
+	await run('multicam.setSound', { itemId, sound: 'recorder' });
+	expect(heard()).toEqual([['sound', 0, 1860]]);
+	expectInSync();
 });
 
 it('replaces timeline clips and uses only the trimmed parts', async () => {

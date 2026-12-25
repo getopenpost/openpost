@@ -7,6 +7,7 @@ import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { m } from '#lib/paraglide/messages.js';
 import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import { syncMediaBySound } from '../audio/sync/sync-media';
+import type { SyncMediaInput, SyncMediaResult } from '../audio/sync/types';
 import { editorSelection } from '../editor-selection.svelte';
 import { mediaTaskId, mediaTasks } from '../media/media-tasks.svelte';
 import { mediaPool } from '../media/pool.svelte';
@@ -201,7 +202,7 @@ const createArgs = z.strictObject({
 });
 type CreateArgs = z.infer<typeof createArgs>;
 
-type SoundSync = typeof syncMediaBySound;
+type SoundSync = (input: SyncMediaInput) => Promise<SyncMediaResult>;
 
 async function offsetsFor(
 	sync: SoundSync,
@@ -260,7 +261,7 @@ const createCommand = (sync: SoundSync) =>
 		scope: 'timeline',
 		exclusive: true,
 		description:
-			'Make a camera group from 2 to 9 recordings of the same moment, plus separate sound recordings. Pass mediaIds, or itemIds of timeline clips to replace. Files are matched by their sound unless offsets says where each one starts. The first angle goes on the timeline at the playhead with one continuous sound; the reply lists the angles, when each was recording and item_id for multicam.setAngles. Where an angle was not recording another one stands in and is listed in fallbacks.',
+			'Make a camera group from 2 to 9 recordings of the same moment, plus separate sound recordings. Pass mediaIds, or itemIds of timeline clips to replace. Files are matched by their sound unless offsets says where each one starts. The first angle goes on the timeline at the playhead with one continuous sound; the reply lists the angles, when each was recording and item_id for multicam.setAngles. Where an angle or the sound was not recording another recording stands in and is listed in fallbacks or sound_fallbacks.',
 		args: createArgs,
 		run: async (ctx, args) => {
 			const problems: string[] = [];
@@ -352,13 +353,14 @@ const createCommand = (sync: SoundSync) =>
 				undoable: true,
 				notice: synced.unsure.length
 					? m.video_editor_multicam_unsure({ files: fileList(synced.unsure) })
-					: m.video_editor_multicam_ready({ count: pictures.length }),
+					: m.video_editor_multicam_ready(),
 				tone: synced.unsure.length ? ('info' as const) : ('success' as const),
 				group_id: composition.id,
 				item_ids: placement.items.map((item) => item.id),
 				...(first && describeCameras(first.id)),
 				unsure: synced.unsure,
 				fallbacks: roundFallbacks(placement.fallbacks),
+				sound_fallbacks: roundFallbacks(placement.soundFallbacks),
 				no_picture: placement.gaps,
 				no_sound: placement.silent
 			};

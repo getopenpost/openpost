@@ -155,6 +155,11 @@ export function createImageChatEditor(options: {
 			}
 			return 'undone';
 		},
+		async standing(edits) {
+			const now = await revision();
+			if (now === edits[0]?.before) return 'undone';
+			return now === edits.at(-1)?.after ? 'applied' : 'gone';
+		},
 		attach: options.upload
 	};
 }

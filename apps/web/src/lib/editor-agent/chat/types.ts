@@ -103,6 +103,8 @@ export interface ChatEditor {
 	/** Remembers how much there is; the result tells what is gone. */
 	measure: () => () => ChatLoss | null;
 	undo: (edits: readonly ChatEdit[]) => Promise<ChatUndo>;
+	/** Where these edits are now. `gone` means the editor cannot tell any more. */
+	standing: (edits: readonly ChatEdit[]) => Promise<'applied' | 'undone' | 'gone'>;
 	attach: (file: File) => Promise<{ id: string; name: string }>;
 }
 

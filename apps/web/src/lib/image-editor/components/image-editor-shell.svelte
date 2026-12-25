@@ -33,7 +33,10 @@
 	let assistantOpen = $state(false);
 	/** Either one covers the lower half on phones, so the design moves up. */
 	const sideSheetOpen = $derived(imageAIStudioOpen || assistantOpen);
-	let imageAIStudio = $state<{ openFor: (operation: 'generate' | 'edit' | 'fill') => void }>();
+	let imageAIStudio = $state<{
+		openFor: (operation: 'generate' | 'edit' | 'fill') => void;
+		openStudio: () => void;
+	}>();
 	import ImageEditorVersionsDialogs from './image-editor-versions-dialogs.svelte';
 	import ImageEditorExportDialog from './image-editor-export-dialog.svelte';
 	import { apiErrorStatus, imageEditorImportErrorMessage } from './image-editor-errors';
@@ -278,7 +281,10 @@
 		id: string;
 		file: File;
 		offset: number;
+		target?: ImportTarget;
 	};
+	/** Where a picture goes when it is not a new layer at a point. */
+	type ImportTarget = { replace?: string; background?: boolean; tagID?: string };
 	type ExternalImportItem = ExternalImportRequest & {
 		status: 'waiting' | 'preparing' | 'uploading' | 'complete' | 'failed' | 'cancelled';
 		error?: string;
@@ -298,7 +304,7 @@
 	let lastPreviewAt = 0;
 	let coverPreviewMediaID = '';
 	let exportDialogOpen = $state(false);
-	let exportDialog = $state<{ openExport: (mode: 'download' | 'media' | 'attach') => void }>();
+	let exportDialog = $state<{ openExport: (mode?: 'attach') => void }>();
 	let helpDialogOpen = $state(false);
 	type CompactMenuSection = ImageEditorCompactMenuCategory | 'file' | 'view' | 'help';
 	const compactMenuSections: readonly CompactMenuSection[] = [
@@ -360,7 +366,7 @@
 	let externalImportItems = $state.raw<ExternalImportItem[]>([]);
 	let externalDropRetry = $state.raw<{
 		requests: ExternalImportRequest[];
-		point: SelectionPoint;
+		point: SelectionPoint | undefined;
 		pageID: string;
 	} | null>(null);
 	let projectBusy = $state(false);
@@ -438,10 +444,39 @@
 	let assetOverlayOpen = $state(false);
 	let assetOverlayTrigger = $state<HTMLButtonElement | null>(null);
 
-	function closeAssetOverlay(): void {
+	function openAddPanel(): void {
+		if (desktopViewport.current) assetOverlayOpen = true;
+		else mobileSheet = 'assets';
+	}
+
+	function closeAddPanel(): void {
 		assetOverlayOpen = false;
+		if (mobileSheet === 'assets') mobileSheet = null;
 		editor.backgroundImagePickerActive = false;
+		editor.stopReplacing();
+	}
+
+	function closeAssetOverlay(): void {
+		closeAddPanel();
 		assetOverlayTrigger?.focus();
+	}
+
+	/** Double-clicking a picture, its toolbar and the menus all choose a new picture here. */
+	function chooseReplacement(): void {
+		if (!selectedImage) return;
+		editor.startReplacing(selectedImage.id);
+		openAddPanel();
+	}
+
+	function addChosenFiles(files: File[], tagID?: string): void {
+		const target: ImportTarget = {
+			tagID,
+			replace: editor.replacing?.id,
+			background: editor.backgroundImagePickerActive
+		};
+		closeAddPanel();
+		const chosen = target.replace || target.background ? files.slice(0, 1) : files;
+		void placeExternalFiles(chosen, undefined, editor.activePageID, target);
 	}
 	let activeEditorWorkspace = $state<'edit' | 'color'>('edit');
 	const desktopViewport = new MediaQuery('(min-width: 1024px)');
@@ -1594,28 +1629,29 @@
 	function openBackgroundMediaPicker(): void {
 		editor.backgroundImagePickerActive = true;
 		editor.leftPanel = 'media';
-		if (window.innerWidth < 1024) mobileSheet = 'assets';
-		else assetOverlayOpen = true;
+		openAddPanel();
 	}
 
 	async function placeExternalFiles(
 		files: File[],
-		point: SelectionPoint,
+		/** Left out, a picture finds its own place, and a photo fills an empty page. */
+		point: SelectionPoint | undefined,
 		pageID = editor.activePageID,
-		offsetBase = 0
+		target?: ImportTarget
 	): Promise<void> {
 		if (!editor.canEdit || files.length === 0 || externalDropBusy) return;
 		const requests = files.map((file, index) => ({
 			id: crypto.randomUUID(),
 			file,
-			offset: offsetBase + index
+			offset: index,
+			target
 		}));
 		await placeExternalFileRequests(requests, point, pageID);
 	}
 
 	async function placeExternalFileRequests(
 		requests: ExternalImportRequest[],
-		point: SelectionPoint,
+		point: SelectionPoint | undefined,
 		pageID: string
 	): Promise<void> {
 		if (!editor.canEdit || requests.length === 0 || externalDropBusy) return;
@@ -1627,6 +1663,8 @@
 		externalImportItems = requests.map((request) => ({ ...request, status: 'waiting' }));
 		const signal = externalDropAbort.signal;
 		const targetPage = editor.document?.pages.find((page) => page.id === pageID);
+		const addsLayer = ({ target }: ExternalImportRequest) =>
+			!target?.replace && !target?.background;
 		const availableSlots = availableImageEditorImportSlots(targetPage?.layers.length ?? 0);
 		const prepared: Array<
 			ExternalImportRequest & {
@@ -1647,7 +1685,8 @@
 				});
 				updateExternalImportItem(request.id, { status: 'preparing', error: undefined });
 				try {
-					if (prepared.length >= availableSlots) throw new ImageEditorImportError('layer_limit');
+					if (addsLayer(request) && prepared.length >= availableSlots)
+						throw new ImageEditorImportError('layer_limit');
 					const result = await prepareImageEditorImport(request.file, { guestMode, signal });
 					decodedBytes = assertImageEditorBatchMemory(decodedBytes, result.decodedBytes);
 					prepared.push({
@@ -1677,7 +1716,8 @@
 					const currentTarget = editor.document?.pages.find((page) => page.id === pageID);
 					if (
 						!currentTarget ||
-						availableImageEditorImportSlots(currentTarget.layers.length) === 0
+						(addsLayer(request) &&
+							availableImageEditorImportSlots(currentTarget.layers.length) === 0)
 					) {
 						throw new ImageEditorImportError('layer_limit');
 					}
@@ -1688,22 +1728,31 @@
 								file: request.preparedFile,
 								source: 'upload',
 								retentionClass: 'library',
+								tagId: request.target?.tagID,
 								signal
 							});
 					signal.throwIfAborted();
 					if (!editorMutationViewIsCurrent(view)) break;
+					const picture = {
+						id: media.id,
+						name: media.original_filename,
+						width: request.width,
+						height: request.height,
+						animation: request.animation
+					};
 					const offset = request.offset * 24;
-					editor.addImage(
-						{
-							id: media.id,
-							name: media.original_filename,
-							width: request.width,
-							height: request.height,
-							animation: request.animation
-						},
-						{ x: point.x + offset, y: point.y + offset },
-						pageID
-					);
+					const centre = point ?? {
+						x: editor.activePageDimensions.width / 2,
+						y: editor.activePageDimensions.height / 2
+					};
+					if (request.target?.background) editor.setPageBackgroundImage(media.id, pageID);
+					else if (request.target?.replace) editor.replaceImage(request.target.replace, picture);
+					else
+						editor.addImage(
+							picture,
+							point || offset > 0 ? { x: centre.x + offset, y: centre.y + offset } : undefined,
+							pageID
+						);
 					inserted++;
 					updateExternalImportItem(request.id, { status: 'complete', error: undefined });
 				} catch (cause) {
@@ -1733,7 +1782,7 @@
 				// large, so release those references as soon as the batch finishes.
 				externalImportItems = failed;
 				externalDropRetry = {
-					requests: failed.map(({ id, file, offset }) => ({ id, file, offset })),
+					requests: failed.map(({ id, file, offset, target }) => ({ id, file, offset, target })),
 					point,
 					pageID
 				};
@@ -1851,7 +1900,7 @@
 		resize_into_copies: () => (magicResizeDialogOpen = true),
 		export_project: () => void exportProject(),
 		import_project: () => projectFileInput?.click(),
-		export_design: () => exportDialog?.openExport('download'),
+		export_design: () => exportDialog?.openExport(),
 		undo: undoEditor,
 		redo: redoEditor,
 		duplicate: () =>
@@ -1864,8 +1913,10 @@
 		merge_down: () => void bakeLayers('merge_down'),
 		merge_selected: () => void bakeLayers('merge_selected'),
 		flatten_page: () => void bakeLayers('flatten_page'),
+		style_pages: () => editor.stylePagesLike(editor.activePageID),
 		remove_background: () => void removeBackground(),
 		cut_out_subject: () => void removeBackground(false, true),
+		replace_image: chooseReplacement,
 		fill_page: () => editor.fillPageWithSelectedImages(),
 		bring_to_front: () => editor.reorderSelected('front'),
 		bring_forward: () => editor.reorderSelected('forward'),
@@ -2009,6 +2060,8 @@
 				editor.canEdit &&
 				editor.selectedLayers.some((layer) => layer.text && !editor.isLayerLocked(layer.id))
 			);
+		if (availability === 'several_pages')
+			return editor.canEdit && (editor.document?.pages.length ?? 0) > 1;
 		if (availability === 'project_idle') return !projectBusy;
 		if (availability === 'guides') {
 			return Boolean(
@@ -2043,6 +2096,8 @@
 		if (availability === 'crop_target') return m.image_editor_crop_requires_image();
 		if (availability === 'image_selection') return m.image_editor_command_requires_image_layer();
 		if (availability === 'text_selection') return m.image_editor_command_requires_text_layer();
+		if (availability === 'several_pages' && editor.canEdit)
+			return m.image_editor_command_requires_pages();
 		if (availability === 'project_idle') return m.image_editor_project_busy_explanation();
 		if (availability === 'guides') return m.image_editor_no_guides_to_clear();
 		if (!editor.canEdit) return readOnlyReason || m.image_editor_read_only();
@@ -2099,8 +2154,10 @@
 		merge_down: m.image_editor_merge_down,
 		merge_selected: m.image_editor_merge_selected,
 		flatten_page: m.image_editor_flatten_page,
+		style_pages: m.image_editor_style_pages,
 		remove_background: m.common_remove_background,
 		cut_out_subject: m.image_editor_cut_out_subject,
+		replace_image: m.compose_image_replace,
 		fill_page: m.image_editor_fill_page,
 		bring_to_front: m.image_editor_bring_front,
 		bring_forward: m.image_editor_bring_forward,
@@ -2397,7 +2454,7 @@
 				onProgress: (progress) =>
 					// Only the model download reports real progress; the inference itself does not.
 					(backgroundProgress = progress.stage.startsWith('fetch:')
-						? `${m.video_editor_transcribe_downloading()} ${Math.round(progress.progress * 100)}%`
+						? `${m.image_editor_background_preparing()} ${Math.round(progress.progress * 100)}%`
 						: m.image_editor_background_removing())
 			});
 			editor.refreshMediaLibrary();
@@ -2849,10 +2906,10 @@
 				{/snippet}
 			</IconTooltip>
 
-			<div class="flex items-center gap-2">
+			<div class="flex items-center gap-1 sm:gap-2">
 				{#if !editor.canUndo}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					<span class="hidden xl:inline-flex" tabindex="0">
+					<span class="inline-flex" tabindex="0">
 						<Button
 							variant="ghost"
 							size="icon-sm"
@@ -2865,7 +2922,7 @@
 					<Button
 						variant="ghost"
 						size="icon-sm"
-						class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
+						class="size-8 [@media(pointer:coarse)]:size-11"
 						onclick={undoEditor}
 						aria-label={editor.undoLabel
 							? m.image_editor_undo_named({ name: editor.undoLabel })
@@ -2874,7 +2931,7 @@
 				{/if}
 				{#if !editor.canRedo}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					<span class="hidden xl:inline-flex" tabindex="0">
+					<span class="hidden sm:inline-flex" tabindex="0">
 						<Button
 							variant="ghost"
 							size="icon-sm"
@@ -2887,7 +2944,7 @@
 					<Button
 						variant="ghost"
 						size="icon-sm"
-						class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
+						class="hidden size-8 sm:inline-flex [@media(pointer:coarse)]:size-11"
 						onclick={redoEditor}
 						aria-label={editor.redoLabel
 							? m.image_editor_redo_named({ name: editor.redoLabel })
@@ -2975,6 +3032,14 @@
 									>{commandLabel('version_history')}</DropdownMenu.Item
 								>
 							{/if}
+							{#if $auth.user && editor.canEdit}
+								<DropdownMenu.Item
+									class="sm:hidden [@media(pointer:coarse)]:min-h-11"
+									onSelect={() => imageAIStudio?.openStudio()}
+								>
+									{m.image_ai_title()}
+								</DropdownMenu.Item>
+							{/if}
 							{#each compactMenuSections as category (category)}
 								<DropdownMenu.Item
 									class="[@media(pointer:coarse)]:min-h-11"
@@ -3023,8 +3088,7 @@
 					size="sm"
 					class="size-11 px-0 sm:h-8 sm:w-auto sm:px-2.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
 					aria-label={returnToken ? attachLabel : m.common_export()}
-					onclick={() =>
-						exportDialog?.openExport(returnToken && editor.canEdit ? 'attach' : 'download')}
+					onclick={() => exportDialog?.openExport(returnToken ? 'attach' : undefined)}
 				>
 					<ThemeIcon role="download" class="size-3.5" />
 					<span class="hidden sm:inline"
@@ -3215,7 +3279,7 @@
 				size="icon-sm"
 				onclick={() => {
 					if (assetOverlayOpen) closeAssetOverlay();
-					else assetOverlayOpen = true;
+					else openAddPanel();
 				}}
 				aria-label={m.common_add()}
 				aria-pressed={assetOverlayOpen}
@@ -3276,7 +3340,13 @@
 			{/if}
 			{#if assetOverlayOpen && !focusedCanvas && activeEditorWorkspace === 'edit'}
 				<div class="absolute start-2 top-2 z-40 hidden lg:block">
-					<AssetPanel {guestMode} mode="overlay" onclose={closeAssetOverlay} />
+					<AssetPanel
+						{guestMode}
+						mode="overlay"
+						onclose={closeAssetOverlay}
+						onfiles={addChosenFiles}
+						ondone={closeAddPanel}
+					/>
 				</div>
 			{/if}
 			<div
@@ -3287,7 +3357,9 @@
 						: 'bottom-11 lg:bottom-9'}"
 			>
 				<ImageEditorCanvas
-					onExternalFiles={placeExternalFiles}
+					onExternalFiles={(files, point, pageID, replace) =>
+						placeExternalFiles(files, point, pageID, { replace })}
+					selectionTools={activeEditorWorkspace === 'edit'}
 					onMissingMedia={reportMissingMedia}
 					registerPixelSelectionActions={(actions) => (pixelSelectionActions = actions)}
 				/>
@@ -3432,6 +3504,7 @@
 	</div>
 
 	<nav
+		data-slot="editor-bottom-nav"
 		class="flex h-[calc(4rem+env(safe-area-inset-bottom))] shrink-0 items-center gap-0.5 border-t bg-background px-1.5 pt-1 pb-[env(safe-area-inset-bottom)] sm:hidden"
 		hidden={activeEditorWorkspace !== 'edit' || sideSheetOpen}
 		aria-label={m.image_editor_tools()}
@@ -3472,6 +3545,7 @@
 	</nav>
 
 	<nav
+		data-slot="editor-bottom-nav"
 		class="hidden h-[calc(4rem+env(safe-area-inset-bottom))] shrink-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain border-t bg-background px-1 pt-1 pb-[env(safe-area-inset-bottom)] sm:flex lg:hidden"
 		hidden={activeEditorWorkspace !== 'edit'}
 		aria-label={m.image_editor_tools()}
@@ -3578,12 +3652,16 @@
 	open={mobileSheet === 'assets' || mobileSheet === 'layers'}
 	onOpenChange={(open) => {
 		if (open) return;
+		closeAddPanel();
 		mobileSheet = null;
-		editor.backgroundImagePickerActive = false;
 	}}
 >
 	<Sheet.Content
 		side={mobileSheet === 'layers' ? 'right' : 'bottom'}
+		onCloseAutoFocus={(event) => {
+			// Text added from the sheet is being typed; focus stays with it.
+			if (editor.textEditing) event.preventDefault();
+		}}
 		showCloseButton={false}
 		data-density="editor"
 		class={mobileSheet === 'layers'
@@ -3618,10 +3696,9 @@
 				<div class="h-[70dvh]">
 					<AssetPanel
 						{guestMode}
-						onclose={() => {
-							mobileSheet = null;
-							editor.backgroundImagePickerActive = false;
-						}}
+						onclose={closeAddPanel}
+						onfiles={addChosenFiles}
+						ondone={closeAddPanel}
 					/>
 				</div>
 			{:else if mobileSheet === 'layers'}

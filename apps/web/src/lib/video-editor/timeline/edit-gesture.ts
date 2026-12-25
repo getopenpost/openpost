@@ -272,8 +272,7 @@ export function planTrimGesture(
 			participants.map((participant) => ({
 				id: participant.id,
 				patch: trimPatchForAmount(participant, handle, delta, timelineFps)
-			})),
-		timelineFps
+			}))
 	});
 	const finalEdge = originalEdge + amount;
 	const snapTarget = snap.snapTarget?.frame === finalEdge ? snap.snapTarget : null;
@@ -352,8 +351,7 @@ export function planRollingTrimGesture(
 					id: pair.right.id,
 					patch: trimPatchForAmount(pair.right, 'start', delta, timelineFps)
 				}
-			]),
-		timelineFps
+			])
 	});
 	const finalEditPoint = editPoint + amount;
 	return appendLinkedPatches(
@@ -462,8 +460,7 @@ export function planLinkedSlipGesture(
 		items: withAnchor(item, allItems),
 		transitions,
 		affectedIds: new Set(participants.map((participant) => participant.id)),
-		buildUpdates,
-		timelineFps
+		buildUpdates
 	});
 	return buildUpdates(sourceDelta);
 }
@@ -619,8 +616,7 @@ export function planSlideGesture(
 		items,
 		transitions,
 		affectedIds,
-		buildUpdates,
-		timelineFps
+		buildUpdates
 	});
 	const finalFrom = item.from + amount;
 	const updates = buildUpdates(amount);
@@ -784,8 +780,7 @@ export function planRateStretchGesture(
 		transitions,
 		affectedIds: new Set([...participantIds, ...buildMoves(durationDelta).map((move) => move.id)]),
 		buildUpdates,
-		preserveKeyframes: false,
-		timelineFps
+		preserveKeyframes: false
 	});
 	const durationInFrames = item.durationInFrames + durationDelta;
 	const fromDelta = handle === 'start' ? -durationDelta : 0;
@@ -879,8 +874,7 @@ export function planRippleTrimGesture(
 		items,
 		transitions,
 		affectedIds: participantIds,
-		buildUpdates: buildTrimUpdates,
-		timelineFps
+		buildUpdates: buildTrimUpdates
 	});
 
 	const shift = handle === 'end' ? amount : -amount;

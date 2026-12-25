@@ -3,6 +3,7 @@ import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 import { timelineCommands } from '#lib/video-editor/commands/timeline-commands.ts';
 import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
 import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 import type { Project, TimelineItem, TimelineTrack } from '#lib/video-editor/project/types.ts';
 import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
@@ -49,6 +50,7 @@ beforeEach(() => {
 	unregister = editorCommands.register([...timelineCommands]);
 	commandHistory.clearHistory();
 	timelineStore.__resetForTesting();
+	sequenceStore.reset();
 	editorSession.project = {
 		id: 'project',
 		name: 'Launch',
@@ -98,8 +100,10 @@ it('tells the model what is open, where the playhead is and what "this" means', 
 it('takes back all edits of a request, and only once', async () => {
 	const edits = [await setText('First'), await setText('Second')];
 	expect(words()).toBe('Second');
+	expect(await editor.standing(edits)).toBe('applied');
 	expect(await editor.undo(edits)).toBe('undone');
 	expect(words()).toBe('Words of title');
+	expect(await editor.standing(edits)).toBe('undone');
 	expect(await editor.undo(edits)).toBe('already');
 });
 

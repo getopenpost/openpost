@@ -107,6 +107,14 @@
 			manualSummary.keyframeCount > 0 ||
 			additiveLayers().length > 0
 	);
+	/** Text motion is a second set of animations on the same title, and "Replace" leaves it alone. */
+	const hasTextMotion = $derived(
+		selectedItems.some(
+			(item) =>
+				item.type === 'text' &&
+				Boolean(item.textMotion?.in || item.textMotion?.out || item.textMotion?.loop)
+		)
+	);
 	const selectedIsMotionClip = $derived(
 		selectedItems.length === 1 && Boolean(selectedItems[0]?.compositionId)
 	);
@@ -300,9 +308,16 @@
 	);
 </script>
 
+{#snippet textMotionNote()}
+	<p class="text-xs text-[var(--video-editor-muted)]">{m.video_editor_motion_with_text_motion()}</p>
+{/snippet}
+
 <div class="flex flex-col" data-motion-panel>
 	{#if hasAppliedAnimation}
 		<Section id="inspector.motion.applied" label={m.video_editor_motion_applied_title()}>
+			{#if hasTextMotion}
+				<div class="px-2.5">{@render textMotionNote()}</div>
+			{/if}
 			<div class="flex flex-col divide-y divide-[var(--video-editor-border)] px-2.5 pb-1.5">
 				{#each generatedApplications as application (application.applicationId)}
 					<MotionAppliedRow
@@ -323,11 +338,12 @@
 							onclick={() => navigateToItemFrame(manualSummary.firstFrame ?? 0)}
 						>
 							<span class="font-medium">{m.video_editor_motion_manual_keyframes()}</span>
-							<span class="text-[var(--video-editor-muted)]"
-								>· {m.video_editor_clear_keyframes_affected({
+							<span class="text-[var(--video-editor-muted)]">
+								·
+								{m.video_editor_clear_keyframes_affected({
 									count: String(manualSummary.keyframeCount)
-								})}</span
-							>
+								})}
+							</span>
 						</button>
 						<Button size="xs" variant="ghost" onclick={clearManualKeyframes}>
 							{m.common_remove()}
@@ -362,6 +378,7 @@
 		defaultOpen={defaultPresetsOpen}
 	>
 		<div class="flex flex-col gap-1.5 px-2.5 pb-2">
+			{#if hasTextMotion && !hasAppliedAnimation}{@render textMotionNote()}{/if}
 			<div class="flex min-w-0 items-center gap-1.5">
 				<label class="relative min-w-0 flex-1">
 					<span class="sr-only">{m.video_editor_motion_search()}</span>

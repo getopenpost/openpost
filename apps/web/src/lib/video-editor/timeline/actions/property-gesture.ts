@@ -3,14 +3,14 @@ import { commandHistory } from '../commands/command-store.svelte';
 import { captureSnapshot, restoreSnapshot } from '../commands/snapshot.svelte';
 import type { TimelineCommand, TimelineSnapshot } from '../commands/types';
 
-export interface PropertyGestureOptions {
+export interface PropertyGestureOptions<Value = number> {
 	/** The history entry this gesture records, read at commit time. */
 	command: () => TimelineCommand;
 	/**
 	 * Writes `value` to the timeline without history: `phase` is 'input' while
 	 * previewing (may be throttled) and 'commit' for the final value.
 	 */
-	write: (value: number, phase: 'input' | 'commit', baseline?: TimelineSnapshot) => void;
+	write: (value: Value, phase: 'input' | 'commit', baseline?: TimelineSnapshot) => void;
 	/** False while the target is locked or missing; the gesture then does nothing. */
 	enabled?: () => boolean;
 	/** Schedules autosave after a commit that changed the project. */
@@ -23,11 +23,13 @@ export interface PropertyGestureOptions {
  * commit, exact restore on cancel. Pass the result to any editor-density
  * control (`NumberControl`, `SliderRow`, `ScrubField` via its callbacks).
  */
-export function createPropertyGesture(options: PropertyGestureOptions): ControlGestureCallbacks {
+export function createPropertyGesture<Value = number>(
+	options: PropertyGestureOptions<Value>
+): Required<ControlGestureCallbacks<Value>> {
 	let before: TimelineSnapshot | null = null;
 	// Live writes coalesce to one per animation frame: pointers can report
 	// several moves per frame, and each write fans out through the timeline.
-	let pending: number | null = null;
+	let pending: Value | null = null;
 	let frame: number | null = null;
 	const enabled = () => options.enabled?.() ?? true;
 

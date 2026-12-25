@@ -966,6 +966,18 @@
       ]
     },
     {
+      "id": "local-image-last-export",
+      "technology": "localStorage",
+      "owner": "OpenPost Image Editor",
+      "identifier_kind": "exact",
+      "identifier": "openpost-image-editor-last-export",
+      "purpose": "Keeps the last Image Editor export destination and scale, so Export opens on them.",
+      "scope": "Application origin and public Image Editor on that origin.",
+      "duration": "Until the choice is replaced or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/image-editor/components/image-editor-export-dialog.svelte"]
+    },
+    {
       "id": "local-image-layout",
       "technology": "localStorage",
       "owner": "OpenPost Image Editor",
@@ -1459,6 +1471,18 @@
       "duration": "Removed when the export is discarded; files older than 24 hours are removed opportunistically when another streamed output starts; site-data clearing also removes them.",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/video/stream-target.ts"]
+    },
+    {
+      "id": "opfs-video-render-ahead",
+      "technology": "OPFS",
+      "owner": "OpenPost Video Editor export pipeline",
+      "identifier_kind": "exact",
+      "identifier": "openpost-render-ahead-v1",
+      "purpose": "Holds parts of the next video export, prepared while the editor is idle, so exporting finishes sooner.",
+      "scope": "Application origin and browser profile; parts are grouped by Workspace and project.",
+      "duration": "Parts are replaced as the project changes and the oldest are removed above 4 GB or a tenth of the available storage. Parts of Cloud projects are removed at sign-out; browser eviction or site-data clearing removes them all.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/export/render-ahead/piece-store.ts"]
     },
     {
       "id": "opfs-video-editor-cache",

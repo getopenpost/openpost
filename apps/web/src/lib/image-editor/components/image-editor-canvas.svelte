@@ -23,7 +23,8 @@
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import type { ProtectedIconRole } from '@openpost/ui/themes/icons/protected-icon';
 	import AppSelect from '#lib/components/app-select.svelte';
-	import { OpenPostFabricAdapter, type ImageEditorPixelGrid } from '../fabric-adapter';
+	import { OpenPostFabricAdapter } from '../fabric-adapter';
+	import type { ImageEditorPixelGrid } from '../pixel-grid';
 	import { useImageEditor } from '../editor.svelte';
 	import CanvasLayerPicker from './canvas-layer-picker.svelte';
 	import LayerContextMenuItems from './layer-context-menu-items.svelte';

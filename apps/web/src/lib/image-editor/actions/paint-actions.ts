@@ -11,7 +11,7 @@ import {
 } from '#lib/editor-color-grade/model.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { defaultImageAdjustments } from '../document';
-import { computeImageGeometry } from '../fabric-adapter';
+import { computeImageGeometry } from '../image-geometry';
 import { ImageEditorMagicScan } from '../magic-scan';
 import { bakeImageEditorLayers } from '../raster-bake';
 import { prepareRasterOperation, rasterPlanIsCurrent } from '../raster-operations';

@@ -1,12 +1,10 @@
 /**
  * Static per-pixel color grade analysis and 65^3 limited-range BT.709 YCbCr lookup tables.
  *
- * Classifies a clip's enabled color effect chain into one of three coded-picture paths:
+ * Classifies a clip's enabled color effect chain into one of two coded-picture paths:
  * - `monochrome`: 100% Rec. 601 grayscale with an optional master curve (`ToneTranscoder`).
- * - `affine-fast`: diagonal affine YCbCr look within a tight unclipped error bound, executed via
- *   exact IDR re-encode plus zero-CABAC PPS scaling matrices on P/B slices (`ColorTranscoder`).
- * - `closed-loop`: non-affine or cross-channel look (curves, 3D LUT, sepia, hue shift, strong
- *   shadows/highlights, or clipping GOPs), transcoded closed-loop reusing source MVs and modes.
+ * - `closed-loop`: full-color grade transcoded closed-loop reusing source MVs and modes
+ *   (`ColorTranscoder`), using a SIMD 3x4 RGB matrix when exact or a 65x65x65 YCbCr LUT otherwise.
  */
 
 import { buildCurvesLut } from '#lib/editor-color-grade/curves.ts';
@@ -19,32 +17,6 @@ import {
 } from '../../effects/gpu/types.ts';
 import { toneMapOf, type ToneEffect, type ToneMap } from './tone-map.ts';
 
-/** Flat PPS scaling weights (1..255, default 16) for luma, Cb, and Cr. */
-export interface AffineScaling {
-	y: number;
-	u: number;
-	v: number;
-}
-
-/** Diagonal affine YCbCr model: `out = a * (in - 128) + b` in 8-bit limited-range BT.709 units. */
-export interface DiagonalAffine {
-	aY: number;
-	bY: number;
-	aU: number;
-	bU: number;
-	aV: number;
-	bV: number;
-	scaling: AffineScaling;
-	/** RMS error of the diagonal model on unclipped interior colors, in 8-bit levels. */
-	interiorRms: number;
-	/** Max absolute error on unclipped interior colors, in 8-bit levels. */
-	interiorMaxError: number;
-	/** Peak off-diagonal Jacobian magnitude `max_{i!=j} |dOut_i / dIn_j|`. */
-	offDiagonalMax: number;
-	/** Fraction of the RGB [0..1]^3 cube that clips or deviates > 4 levels from the affine model. */
-	cubeClipFraction: number;
-}
-
 /** Plain cloneable description of one enabled color effect. */
 export interface SerializedColorEffect {
 	effectId: string;
@@ -53,33 +25,17 @@ export interface SerializedColorEffect {
 
 /** Plain cloneable color-grade plan passed across workers on a `SpliceStretch`. */
 export interface ColorGradeSpec {
-	mode: 'monochrome' | 'affine-fast' | 'closed-loop';
+	mode: 'monochrome' | 'closed-loop';
 	tone?: ToneMap;
 	effects?: readonly SerializedColorEffect[];
-	affine?: DiagonalAffine;
 	/**
 	 * Exact 3x4 RGB->RGB linear matrix + offset `[r0,r1,r2,ro, g0,g1,g2,go, b0,b1,b2,bo]` in
 	 * `[0..1]` RGB space (followed by clamp `[0,1]`), present when verified against the full shader
-	 * chain to <= 0.75 levels across the entire RGB cube. Enables ~2 ms WASM SIMD grading with zero
+	 * chain to <= 1.5 levels across the interior RGB cube. Enables fast WASM SIMD grading with zero
 	 * 3D LUT build time.
 	 */
 	rgbMatrix?: readonly number[];
 }
-
-/** Diagnostic error measurement for any static color effect chain. */
-export interface AffineGradeReport {
-	supported: boolean;
-	mode: ColorGradeSpec['mode'] | 'unsupported';
-	affine: DiagonalAffine | null;
-}
-
-/** Thresholds for accepting the zero-CABAC PPS scaling-matrix fast path. */
-const MAX_INTERIOR_RMS = 2.5;
-const MAX_INTERIOR_ERROR = 8.0;
-const MAX_OFF_DIAGONAL = 0.14;
-const MIN_LUMA_SLOPE = 0.15;
-const MIN_CHROMA_SLOPE = 0.05;
-const MAX_SLOPE = 15.5;
 
 const GRADIENT_PALETTE_ORDER = [
 	'inferno',
@@ -632,209 +588,6 @@ export function compileYuvEvaluator(
 	};
 }
 
-/** Fit the diagonal affine YCbCr model around neutral interior colors and measure its error. */
-function fitDiagonalAffine(evaluate: YuvEvaluator): DiagonalAffine {
-	const out = new Float64Array(3);
-	const rgb = new Float64Array(3);
-
-	// 1. Central finite-difference Jacobian at neutral mid-gray (128, 128, 128).
-	const base = new Float64Array(3);
-	evaluate(128, 128, 128, base);
-	const h = 24;
-	const pY = new Float64Array(3);
-	const mY = new Float64Array(3);
-	const pU = new Float64Array(3);
-	const mU = new Float64Array(3);
-	const pV = new Float64Array(3);
-	const mV = new Float64Array(3);
-	evaluate(128 + h, 128, 128, pY);
-	evaluate(128 - h, 128, 128, mY);
-	evaluate(128, 128 + h, 128, pU);
-	evaluate(128, 128 - h, 128, mU);
-	evaluate(128, 128, 128 + h, pV);
-	evaluate(128, 128, 128 - h, mV);
-	const inv2h = 1 / (2 * h);
-	const jac = [
-		[(pY[0]! - mY[0]!) * inv2h, (pU[0]! - mU[0]!) * inv2h, (pV[0]! - mV[0]!) * inv2h],
-		[(pY[1]! - mY[1]!) * inv2h, (pU[1]! - mU[1]!) * inv2h, (pV[1]! - mV[1]!) * inv2h],
-		[(pY[2]! - mY[2]!) * inv2h, (pU[2]! - mU[2]!) * inv2h, (pV[2]! - mV[2]!) * inv2h]
-	] as const;
-
-	// Refine diagonal slopes and intercepts via OLS over unclipped interior RGB samples.
-	let n = 0;
-	let sY = 0,
-		sU = 0,
-		sV = 0;
-	let sYY = 0,
-		sUU = 0,
-		sVV = 0;
-	let sYo = 0,
-		sUo = 0,
-		sVo = 0;
-	let sYYo = 0,
-		sUUo = 0,
-		sVVo = 0;
-	const samples: Array<[number, number, number, number, number, number]> = [];
-	const steps = 9;
-	for (let bi = 1; bi < steps - 1; bi++) {
-		const b = bi / (steps - 1);
-		for (let gi = 1; gi < steps - 1; gi++) {
-			const g = gi / (steps - 1);
-			for (let ri = 1; ri < steps - 1; ri++) {
-				const r = ri / (steps - 1);
-				rgbToYuv709(r, g, b, out);
-				const iy = out[0]!;
-				const iu = out[1]!;
-				const iv = out[2]!;
-				evaluate(iy, iu, iv, out);
-				// Skip samples that already clipped at the output boundary.
-				yuv709ToRgb(out[0]!, out[1]!, out[2]!, rgb);
-				if (
-					rgb[0]! <= 0.02 ||
-					rgb[0]! >= 0.98 ||
-					rgb[1]! <= 0.02 ||
-					rgb[1]! >= 0.98 ||
-					rgb[2]! <= 0.02 ||
-					rgb[2]! >= 0.98
-				) {
-					continue;
-				}
-				const dy = iy - 128;
-				const du = iu - 128;
-				const dv = iv - 128;
-				sY += dy;
-				sU += du;
-				sV += dv;
-				sYY += dy * dy;
-				sUU += du * du;
-				sVV += dv * dv;
-				sYo += out[0]!;
-				sUo += out[1]!;
-				sVo += out[2]!;
-				sYYo += dy * out[0]!;
-				sUUo += du * out[1]!;
-				sVVo += dv * out[2]!;
-				samples.push([dy, du, dv, out[0]!, out[1]!, out[2]!]);
-				n++;
-			}
-		}
-	}
-
-	const fit1d = (
-		sumX: number,
-		sumXX: number,
-		sumY: number,
-		sumXY: number,
-		fallbackA: number,
-		fallbackB: number
-	): [number, number] => {
-		const denom = n * sumXX - sumX * sumX;
-		if (n < 8 || Math.abs(denom) < 1e-6) return [fallbackA, fallbackB];
-		const a = (n * sumXY - sumX * sumY) / denom;
-		const b = (sumY - a * sumX) / n;
-		return [a, b];
-	};
-
-	const [aY, bY] = fit1d(sY, sYY, sYo, sYYo, jac[0][0], base[0]!);
-	const [aU, bU] = fit1d(sU, sUU, sUo, sUUo, jac[1][1], base[1]!);
-	const [aV, bV] = fit1d(sV, sVV, sVo, sVVo, jac[2][2], base[2]!);
-
-	// 2. Measure diagonal model error on the unclipped interior samples.
-	let sqSum = 0;
-	let maxErr = 0;
-	for (const [dy, du, dv, oy, ou, ov] of samples) {
-		const ey = Math.abs(aY * dy + bY - oy);
-		const eu = Math.abs(aU * du + bU - ou);
-		const ev = Math.abs(aV * dv + bV - ov);
-		sqSum += ey * ey + eu * eu + ev * ev;
-		if (ey > maxErr) maxErr = ey;
-		if (eu > maxErr) maxErr = eu;
-		if (ev > maxErr) maxErr = ev;
-	}
-	const interiorRms = n > 0 ? Math.sqrt(sqSum / (n * 3)) : 255;
-
-	// 3. Measure full RGB [0..1]^3 clipping / deviation fraction.
-	let cubeTotal = 0;
-	let cubeClipped = 0;
-	const cSteps = 9;
-	for (let bi = 0; bi < cSteps; bi++) {
-		const b = bi / (cSteps - 1);
-		for (let gi = 0; gi < cSteps; gi++) {
-			const g = gi / (cSteps - 1);
-			for (let ri = 0; ri < cSteps; ri++) {
-				const r = ri / (cSteps - 1);
-				rgbToYuv709(r, g, b, out);
-				const dy = out[0]! - 128;
-				const du = out[1]! - 128;
-				const dv = out[2]! - 128;
-				evaluate(out[0]!, out[1]!, out[2]!, out);
-				const ey = Math.abs(clamp(aY * dy + bY, 16, 235) - out[0]!);
-				const eu = Math.abs(clamp(aU * du + bU, 16, 240) - out[1]!);
-				const ev = Math.abs(clamp(aV * dv + bV, 16, 240) - out[2]!);
-				cubeTotal++;
-				if (ey > 4 || eu > 4 || ev > 4) cubeClipped++;
-			}
-		}
-	}
-
-	const offDiagonalMax = Math.max(
-		Math.abs(jac[0][1]),
-		Math.abs(jac[0][2]),
-		Math.abs(jac[1][0]),
-		Math.abs(jac[1][2]),
-		Math.abs(jac[2][0]),
-		Math.abs(jac[2][1])
-	);
-	const scaling: AffineScaling = {
-		y: clamp(Math.round(aY * 16), 1, 255),
-		u: clamp(Math.round(aU * 16), 1, 255),
-		v: clamp(Math.round(aV * 16), 1, 255)
-	};
-	return {
-		aY,
-		bY,
-		aU,
-		bU,
-		aV,
-		bV,
-		scaling,
-		interiorRms,
-		interiorMaxError: maxErr,
-		offDiagonalMax,
-		cubeClipFraction: cubeTotal > 0 ? cubeClipped / cubeTotal : 1
-	};
-}
-
-function qualifiesAffineFast(affine: DiagonalAffine): boolean {
-	return (
-		affine.aY >= MIN_LUMA_SLOPE &&
-		affine.aY <= MAX_SLOPE &&
-		affine.aU >= MIN_CHROMA_SLOPE &&
-		affine.aU <= MAX_SLOPE &&
-		affine.aV >= MIN_CHROMA_SLOPE &&
-		affine.aV <= MAX_SLOPE &&
-		affine.offDiagonalMax <= MAX_OFF_DIAGONAL &&
-		affine.interiorRms <= MAX_INTERIOR_RMS &&
-		affine.interiorMaxError <= MAX_INTERIOR_ERROR
-	);
-}
-
-/** Measure a color effect chain and report its affine error metrics and chosen transcoder path. */
-export function measureAffineGradeError(
-	effects: readonly ToneEffect[] | undefined
-): AffineGradeReport {
-	const tone = toneMapOf(effects);
-	if (tone) return { supported: true, mode: 'monochrome', affine: null };
-	const evaluate = compileYuvEvaluator(effects);
-	if (!evaluate) return { supported: false, mode: 'unsupported', affine: null };
-	const affine = fitDiagonalAffine(evaluate);
-	return {
-		supported: true,
-		mode: qualifiesAffineFast(affine) ? 'affine-fast' : 'closed-loop',
-		affine
-	};
-}
-
 /**
  * Fit an exact 3x4 linear RGB->RGB matrix (followed by clamp [0,1]) using 4 interior basis points
  * and verify it against `evaluate` across all 9x9x9 points of the RGB [0..1]^3 cube.
@@ -948,21 +701,11 @@ export function colorGradeOf(effects: readonly ToneEffect[] | undefined): ColorG
 		effectId,
 		params
 	}));
-	const affine = fitDiagonalAffine(evaluate);
 	const rgbMatrix = fitExactRgbMatrix(evaluate);
 	const verifiedMatrix = rgbMatrix && buildYuvToRgbMatrixParams(rgbMatrix) ? rgbMatrix : undefined;
-	if (qualifiesAffineFast(affine)) {
-		return {
-			mode: 'affine-fast',
-			effects: serialized,
-			affine,
-			...(verifiedMatrix ? { rgbMatrix: verifiedMatrix } : {})
-		};
-	}
 	return {
 		mode: 'closed-loop',
 		effects: serialized,
-		affine,
 		...(verifiedMatrix ? { rgbMatrix: verifiedMatrix } : {})
 	};
 }

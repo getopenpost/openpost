@@ -6,11 +6,11 @@ import {
 	createPicturePatch,
 	type PicturePatch
 } from '../../media/planar-picture';
-import { colorGradeOf, compileYuvEvaluator, measureAffineGradeError } from './affine-grade.ts';
+import { colorGradeOf, compileYuvEvaluator } from './affine-grade.ts';
 import { annexBNals, joinNals, nalType, packetNals } from './bits.ts';
-import { ColorTranscoder, transformPredWeightTable } from './color-transcoder.ts';
-import { buildAvcC, parseAvcC, parsePps, writePps } from './parameter-sets.ts';
-import { createJoinState, StreamJoiner, type ScaledPpsSpec } from './stream-joiner.ts';
+import { ColorTranscoder } from './color-transcoder.ts';
+import { buildAvcC, parseAvcC } from './parameter-sets.ts';
+import { createJoinState, StreamJoiner } from './stream-joiner.ts';
 import type { ToneEffect } from './tone-map.ts';
 
 const GRADED_EFFECTS: readonly ToneEffect[] = [
@@ -20,11 +20,6 @@ const GRADED_EFFECTS: readonly ToneEffect[] = [
 		params: { contrast: 1.12, saturation: 14, temperature: 6 }
 	},
 	{ enabled: true, effectId: 'gpu-exposure', params: { exposure: 0.12 } }
-];
-
-const MILD_AFFINE_EFFECTS: readonly ToneEffect[] = [
-	{ enabled: true, effectId: 'gpu-contrast', params: { amount: 0.85 } },
-	{ enabled: true, effectId: 'gpu-brightness', params: { amount: 0.04 } }
 ];
 
 const CURVE_EFFECTS: readonly ToneEffect[] = [
@@ -62,7 +57,6 @@ function toAnnexB(description: Uint8Array, packets: readonly Uint8Array[]): Uint
 	const cfg = parseAvcC(description);
 	const chunks: Uint8Array[] = [];
 	const startCode = new Uint8Array([0, 0, 0, 1]);
-	// Extract raw SPS/PPS bytes from avcC box directly.
 	let at = 5;
 	const numSps = description[at++]! & 31;
 	for (let i = 0; i < numSps; i++) {
@@ -214,196 +208,48 @@ function colourSquare(x: number, y: number, r: number, g: number, b: number): Pi
 	return createPicturePatch(pixels, { x, y, width: 24, height: 24 })!;
 }
 
-describe('flat scaling matrices in parameter sets', () => {
-	it('round-trips flat scaling weights through writePps and parsePps', () => {
-		const { description } = load264('reconstruct-high');
-		const basePps = parseAvcC(description).pps[0]!;
-		const scaledNal = writePps({
-			...basePps,
-			scalingWeights: { y: 19, u: 21, v: 18 }
-		});
-		const reparsed = parsePps(scaledNal);
-		expect(reparsed.unsupported).toBeUndefined();
-		expect(reparsed.scalingWeights).toEqual({ y: 19, u: 21, v: 18 });
-		expect(reparsed.secondChromaQpOffset).toBe(basePps.secondChromaQpOffset);
-	});
-
-	it('treats flat-16 scaling matrices as default (undefined scalingWeights)', () => {
-		const { description } = load264('reconstruct-main');
-		const basePps = parseAvcC(description).pps[0]!;
-		const unscaled = parsePps(writePps({ ...basePps, scalingWeights: { y: 16, u: 16, v: 16 } }));
-		expect(unscaled.unsupported).toBeUndefined();
-		expect(unscaled.scalingWeights).toBeUndefined();
-	});
-});
-
-describe('affine-grade classification and error bounds', () => {
-	it('classifies diagonal affine looks as affine-fast with tight interior RMS', () => {
-		const cases: Array<[string, readonly ToneEffect[]]> = [
-			['brightness', [{ effectId: 'gpu-brightness', params: { amount: 0.08 } }]],
-			['contrast', [{ effectId: 'gpu-contrast', params: { amount: 1.25 } }]],
-			['saturation', [{ effectId: 'gpu-saturation', params: { amount: 1.3 } }]],
-			[
-				'temperature+tint',
-				[{ effectId: 'gpu-temperature', params: { temperature: 0.2, tint: -0.1 } }]
-			],
-			['exposure', [{ effectId: 'gpu-exposure', params: { exposure: 0.25, offset: 0, gamma: 1 } }]],
-			['graded benchmark look', GRADED_EFFECTS]
-		];
-		for (const [name, effects] of cases) {
-			const report = measureAffineGradeError(effects);
-			expect(report.supported, name).toBe(true);
-			expect(report.mode, name).toBe('affine-fast');
-			expect(report.affine!.interiorRms, name).toBeLessThan(2.5);
-		}
-	});
-
-	it('classifies monochrome, non-affine, and unsupported effects accurately', () => {
-		expect(
-			measureAffineGradeError([{ effectId: 'gpu-grayscale', params: { amount: 1 } }]).mode
-		).toBe('monochrome');
-		expect(measureAffineGradeError(CURVE_EFFECTS).mode).toBe('closed-loop');
-		expect(measureAffineGradeError([{ effectId: 'gpu-sepia', params: { amount: 0.8 } }]).mode).toBe(
+describe('colorGradeOf classification', () => {
+	it('classifies monochrome, closed-loop colour grades, and unsupported effects', () => {
+		expect(colorGradeOf([{ effectId: 'gpu-grayscale', params: { amount: 1 } }])?.mode).toBe(
+			'monochrome'
+		);
+		const graded = colorGradeOf(GRADED_EFFECTS)!;
+		expect(graded.mode).toBe('closed-loop');
+		expect(graded.rgbMatrix).toBeDefined();
+		expect(colorGradeOf(CURVE_EFFECTS)?.mode).toBe('closed-loop');
+		expect(colorGradeOf([{ effectId: 'gpu-sepia', params: { amount: 0.8 } }])?.mode).toBe(
 			'closed-loop'
 		);
 		expect(
-			measureAffineGradeError([
-				{ effectId: 'gpu-hue-shift', params: { shift: 0.25, span: 1, flow: 0 } }
-			]).mode
+			colorGradeOf([{ effectId: 'gpu-hue-shift', params: { shift: 0.25, span: 1, flow: 0 } }])?.mode
 		).toBe('closed-loop');
 		expect(
-			measureAffineGradeError([
-				{ effectId: 'gpu-hue-shift', params: { shift: 0.25, span: 1, flow: 1 } }
-			]).mode
-		).toBe('unsupported');
-		expect(
-			measureAffineGradeError([{ effectId: 'gpu-gaussian-blur', params: { radius: 8 } }]).mode
-		).toBe('unsupported');
-	});
-
-	it('transforms explicit weighted-prediction offsets into affine-graded space', () => {
-		const spec = colorGradeOf([{ effectId: 'gpu-brightness', params: { amount: 0.1 } }])!;
-		const mapped = transformPredWeightTable(
-			{
-				lumaLog2WeightDenom: 5,
-				chromaLog2WeightDenom: 5,
-				l0: [{ luma: [16, 4], chroma: [32, 0, 32, 0] }],
-				l1: []
-			},
-			spec.affine!
-		);
-		expect(mapped).not.toBeNull();
-		// w/D = 0.5, aY ~ 1.0, cY ~ 21.9 -> o' = round(1*4 + 21.9*0.5) = 15.
-		expect(mapped!.l0[0]!.luma![0]).toBe(16);
-		expect(mapped!.l0[0]!.luma![1]).toBe(15);
-		expect(mapped!.l0[0]!.chroma).toEqual([32, 0, 32, 0]);
+			colorGradeOf([{ effectId: 'gpu-hue-shift', params: { shift: 0.25, span: 1, flow: 1 } }])
+		).toBeNull();
+		expect(colorGradeOf([{ effectId: 'gpu-gaussian-blur', params: { radius: 8 } }])).toBeNull();
 	});
 });
 
-/** Encode a small in-gamut natural-range synthetic H.264 GOP in memory (zero disk writes). */
-function encodeInGamutFixture(bframes: boolean) {
-	// Softly bounded gradient + moving box inside limited-range BT.709 (no maxed 255 primary bars).
-	const args = [
-		'-v',
-		'error',
-		'-f',
-		'lavfi',
-		'-i',
-		"nullsrc=s=160x128:r=30:d=0.5,geq=lum='60+90*X/W+30*sin(2*PI*T)':cb='110+36*Y/H':cr='110+36*(1-X/W)'",
-		'-pix_fmt',
-		'yuv420p',
-		'-color_range',
-		'tv',
-		'-colorspace',
-		'bt709',
-		'-c:v',
-		'libx264',
-		'-preset',
-		'fast',
-		'-crf',
-		'20',
-		'-g',
-		'30',
-		'-bf',
-		bframes ? '2' : '0',
-		'-f',
-		'h264',
-		'pipe:1'
-	];
-	const res = spawnSync('ffmpeg', args, { maxBuffer: 8 * 1024 * 1024 });
-	if (res.error || res.status !== 0) {
-		throw new Error(`ffmpeg encode failed: ${res.stderr?.toString('utf8') ?? res.error}`);
-	}
-	const nals = [...annexBNals(new Uint8Array(res.stdout))];
-	const sps = nals.find((nal) => nalType(nal) === 7)!;
-	const pps = nals.find((nal) => nalType(nal) === 8)!;
-	const description = buildAvcC(sps, [pps]);
-	const packets: Uint8Array[] = [];
-	for (const nal of nals) {
-		const t = nalType(nal);
-		if (t === 1 || t === 5) packets.push(joinNals([nal]));
-	}
-	return { description, group: packets };
-}
-
 describe('ColorTranscoder', () => {
-	it('transcodes in-gamut IPPP and B-frame streams with graded look via zero-CABAC affine-fast', () => {
+	it('transcodes graded IPPP streams closed-loop with high PSNR and zero ffmpeg warnings', () => {
 		const spec = colorGradeOf(GRADED_EFFECTS)!;
-		expect(spec.mode).toBe('affine-fast');
+		expect(spec.mode).toBe('closed-loop');
 
-		for (const bframes of [false, true]) {
-			const { description, group } = encodeInGamutFixture(bframes);
-			const scaledPps: ScaledPpsSpec[] = [{ input: 0, scaling: spec.affine!.scaling }];
-			const joiner = new StreamJoiner([description], scaledPps);
+		for (const fixture of ['reconstruct-high', 'reconstruct-main'] as const) {
+			const { description, group } = load264(fixture);
+			const joiner = new StreamJoiner([description]);
 			const transcoder = new ColorTranscoder(joiner, 0, spec);
 			try {
 				const out = transcoder.splice(
 					group.map((packet) => ({ packet, grayscale: false, patches: [] })),
 					createJoinState()
 				);
-				expect(transcoder.lastTier, bframes ? 'bframes' : 'ippp').toBe('affine-fast');
 				expect(out).toHaveLength(group.length);
 				const srcFrames = ffmpegDecode(description, group);
 				const outFrames = ffmpegDecode(joiner.description, out);
 				expect(outFrames).toHaveLength(srcFrames.length);
 				for (let i = 0; i < srcFrames.length; i++) {
 					const ref = referenceGrade(srcFrames[i]!, GRADED_EFFECTS);
-					expect(psnr(outFrames[i]!.y, ref.y), `${bframes ? 'b' : 'p'} Y f${i}`).toBeGreaterThan(
-						36
-					);
-					expect(psnr(outFrames[i]!.u, ref.u), `${bframes ? 'b' : 'p'} U f${i}`).toBeGreaterThan(
-						38
-					);
-					expect(psnr(outFrames[i]!.v, ref.v), `${bframes ? 'b' : 'p'} V f${i}`).toBeGreaterThan(
-						38
-					);
-				}
-			} finally {
-				transcoder.release();
-			}
-		}
-	});
-
-	it('falls back cleanly to closed-loop on out-of-gamut synthetic YUV bars and keeps high PSNR', () => {
-		const spec = colorGradeOf(MILD_AFFINE_EFFECTS)!;
-		expect(spec.mode).toBe('affine-fast');
-
-		for (const fixture of ['reconstruct-high', 'reconstruct-main'] as const) {
-			const { description, group } = load264(fixture);
-			const scaledPps: ScaledPpsSpec[] = [{ input: 0, scaling: spec.affine!.scaling }];
-			const joiner = new StreamJoiner([description], scaledPps);
-			const transcoder = new ColorTranscoder(joiner, 0, spec);
-			try {
-				const out = transcoder.splice(
-					group.map((packet) => ({ packet, grayscale: false, patches: [] })),
-					createJoinState()
-				);
-				expect(transcoder.lastTier).toBe('closed-loop');
-				const srcFrames = ffmpegDecode(description, group);
-				const outFrames = ffmpegDecode(joiner.description, out);
-				expect(outFrames).toHaveLength(srcFrames.length);
-				for (let i = 0; i < srcFrames.length; i++) {
-					const ref = referenceGrade(srcFrames[i]!, MILD_AFFINE_EFFECTS);
 					expect(psnr(outFrames[i]!.y, ref.y), `${fixture} Y f${i}`).toBeGreaterThan(34);
 					expect(psnr(outFrames[i]!.u, ref.u), `${fixture} U f${i}`).toBeGreaterThan(35);
 					expect(psnr(outFrames[i]!.v, ref.v), `${fixture} V f${i}`).toBeGreaterThan(35);
@@ -414,24 +260,19 @@ describe('ColorTranscoder', () => {
 		}
 	});
 
-	it('falls back per GOP to closed-loop when extreme clipping occurs on the IDR', () => {
+	it('handles strong exposure clipping cleanly closed-loop', () => {
 		const extreme: readonly ToneEffect[] = [
 			{ effectId: 'gpu-exposure', params: { exposure: 1.8 } }
 		];
 		const spec = colorGradeOf(extreme)!;
 		const { description, group } = load264('reconstruct-high');
-		const scaledPps: ScaledPpsSpec[] =
-			spec.mode === 'affine-fast' && spec.affine
-				? [{ input: 0, scaling: spec.affine.scaling }]
-				: [];
-		const joiner = new StreamJoiner([description], scaledPps);
+		const joiner = new StreamJoiner([description]);
 		const transcoder = new ColorTranscoder(joiner, 0, spec);
 		try {
 			const out = transcoder.splice(
 				group.map((packet) => ({ packet, grayscale: false, patches: [] })),
 				createJoinState()
 			);
-			expect(transcoder.lastTier).toBe('closed-loop');
 			const srcFrames = ffmpegDecode(description, group);
 			const outFrames = ffmpegDecode(joiner.description, out);
 			expect(outFrames).toHaveLength(srcFrames.length);
@@ -458,7 +299,6 @@ describe('ColorTranscoder', () => {
 				group.map((packet) => ({ packet, grayscale: false, patches: [patch] })),
 				createJoinState()
 			);
-			expect(transcoder.lastTier).toBe('closed-loop');
 			const srcFrames = ffmpegDecode(description, group);
 			const outFrames = ffmpegDecode(joiner.description, out);
 			expect(outFrames).toHaveLength(srcFrames.length);

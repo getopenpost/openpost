@@ -123,6 +123,8 @@ function blockerText(blocker: InstantBlocker, context: ReasonContext): string {
 			});
 		case 'source-mismatch':
 			return m.video_editor_export_reason_source_mismatch({ name });
+		case 'hdr-source':
+			return m.video_editor_export_reason_hdr_source({ name });
 		case 'keyframe':
 			return m.video_editor_export_reason_cuts_one({ name });
 		case 'out-point':

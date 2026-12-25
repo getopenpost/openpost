@@ -240,8 +240,9 @@ function warmUpAt(
 	damage?: DamageMode
 ): number {
 	if (outputFrame <= 0) return 0;
-	// Partial/probe encoders manage their own QP and start cleanly on source keyframes without warm-up.
-	if (damage === 'static' || damage === 'partial' || damage === 'probe') return 0;
+	// Static and known-partial encoders manage their own QP and start cleanly without warm-up.
+	// Probed pieces may bail out to WebCodecs, so keep WebCodecs split costs and boundaries.
+	if (damage === 'static' || damage === 'partial') return 0;
 	const timelineFrame = analysis.startFrame + outputFrame;
 	if (isSceneCutAt(analysis, timelineFrame)) return WARM_UP_FRAMES_AFTER_CUT;
 	const desired = firstInPiece ? WARM_UP_FRAMES_AFTER_COPY : WARM_UP_FRAMES;
@@ -310,15 +311,7 @@ function estimateSegmentWork(
 	const tStart = startFrame + firstFrame - warmUpFrames;
 	const tEnd = startFrame + firstFrame + frameCount;
 	const factor =
-		damage === 'static'
-			? 0.05
-			: damage === 'partial'
-				? 0.3
-				: damage === 'probe'
-					? 0.9
-					: damage === 'repeat'
-						? 0.55
-						: 1;
+		damage === 'static' ? 0.05 : damage === 'partial' ? 0.3 : damage === 'repeat' ? 0.55 : 1;
 	let work = (frameCount + warmUpFrames) * outputWeight * factor;
 	for (const clip of videos) {
 		if (clip.from >= tEnd) break;

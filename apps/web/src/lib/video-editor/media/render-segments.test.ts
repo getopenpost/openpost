@@ -973,15 +973,22 @@ describe('video segments', () => {
 			{ project, media, startFrame: 0, width: 1920, height: 1080, bitrate: 10_000_000 }
 		);
 		expect(probeSegs.length).toBeGreaterThan(1);
-		expect(probeSegs.every((s) => s.damage === 'probe' && s.warmUpFrames === 0)).toBe(true);
-		// Every interior cut lands on a 4-second source keyframe (0.2s offset => frame 114, 234, ...).
+		expect(probeSegs.every((s) => s.damage === 'probe')).toBe(true);
+		// Every interior cut starts decoding on a 4-second source keyframe (accounting for warm-up).
 		for (const seg of probeSegs.slice(1)) {
-			const srcTime = frameToSourceSeconds(item, seg.firstFrame, 30);
+			const srcTime = frameToSourceSeconds(item, seg.firstFrame - (seg.warmUpFrames ?? 0), 30);
 			const nearest = keyframes.reduce((best, k) =>
 				Math.abs(k - srcTime) < Math.abs(best - srcTime) ? k : best
 			);
 			expect(Math.abs(srcTime - nearest)).toBeLessThan(0.05);
 		}
+		const partialSegs = planVideoSegments(
+			[{ firstFrame: 0, frameCount: 1140, damage: 'partial' }],
+			30,
+			6,
+			{ project, media, startFrame: 0, width: 1920, height: 1080, bitrate: 10_000_000 }
+		);
+		expect(partialSegs.every((s) => s.damage === 'partial' && s.warmUpFrames === 0)).toBe(true);
 	});
 
 	it('caps worker count for lightweight static-hold exports', async () => {

@@ -11,6 +11,7 @@ import {
 	isAutomaticProxyCandidate
 } from '../media/proxy-client';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
+import { clearAgentAnalysisCache } from '../../editor-agent/analysis-jobs';
 import { clearWaveformCache } from '../media/waveform-client';
 import { clearPreviewDecoderPrewarm } from '../preview/decoder-prewarm-client';
 import { writeBlob } from '@openpost/editor-shared/workspace';
@@ -34,6 +35,7 @@ export interface StorageMaintenanceDependencies {
 	clearWaveform(mediaId: string): Promise<void>;
 	clearFilmstrip(mediaId: string): Promise<void>;
 	clearAnimatedImages(mediaId: string): Promise<void>;
+	clearAgentAnalysis?: (mediaId: string) => Promise<void>;
 	makeThumbnail(media: MediaMetadata): Promise<Blob>;
 	writeThumbnail(mediaId: string, thumbnail: Blob): Promise<void>;
 	notifyThumbnailsChanged(): void;
@@ -101,6 +103,7 @@ const browserDependencies: StorageMaintenanceDependencies = {
 	clearWaveform: clearWaveformCache,
 	clearFilmstrip: (mediaId) => filmstripCache.clearMedia(mediaId),
 	clearAnimatedImages: (mediaId) => animatedImageCache.clearMedia(mediaId),
+	clearAgentAnalysis: clearAgentAnalysisCache,
 	makeThumbnail,
 	writeThumbnail: (mediaId, thumbnail) =>
 		writeBlob(requireWorkspaceRoot(), mediaThumbnailPath(mediaId), thumbnail),
@@ -130,7 +133,8 @@ export function createStorageMaintenance(dependencies: StorageMaintenanceDepende
 					await Promise.all([
 						dependencies.clearWaveform(item.id),
 						dependencies.clearFilmstrip(item.id),
-						dependencies.clearAnimatedImages(item.id)
+						dependencies.clearAnimatedImages(item.id),
+						dependencies.clearAgentAnalysis?.(item.id)
 					]);
 				},
 				onProgress

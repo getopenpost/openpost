@@ -429,7 +429,7 @@
 			</Popover.Content>
 		</Popover.Root>
 		<span
-			class="text-[var(--video-editor-muted)] max-[479px]:hidden [@media(pointer:coarse)]:@max-[639px]/program:hidden"
+			class="text-[var(--video-editor-muted)] max-[479px]:hidden @max-[439px]/program:hidden [@media(pointer:coarse)]:@max-[639px]/program:hidden"
 			><span class="mx-0.5 opacity-50" aria-hidden="true">/</span>{durationTimecode}</span
 		>
 	</span>

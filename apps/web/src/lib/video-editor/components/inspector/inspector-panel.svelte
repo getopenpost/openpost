@@ -36,9 +36,13 @@
 	import AnimatedImagePlaybackSection from '../animated-image-playback-section.svelte';
 	import AnchorSection from './anchor-section.svelte';
 	import AppearanceSection from './appearance-section.svelte';
+	import CameraRow from './camera-row.svelte';
 	import AudioSection from './audio-section.svelte';
 	import FocusSection from './focus-section.svelte';
 	import CursorSection from './cursor-section.svelte';
+	import StabilizeSection from './stabilize-section.svelte';
+	import FollowSection from './follow-section.svelte';
+	import HideSection from './hide-section.svelte';
 	import CropSection from './crop-section.svelte';
 	import EffectsSection from './effects-section.svelte';
 	import EqSection from './eq-section.svelte';
@@ -244,6 +248,12 @@
 				item={items[0]}
 				defaultOpen={inspectorView.reveal?.id === 'cursor'}
 			/>
+		{:else if section.id === 'stabilize'}
+			<StabilizeSection {items} defaultOpen={inspectorView.reveal?.id === 'stabilize'} {onedit} />
+		{:else if section.id === 'follow'}
+			<FollowSection item={items[0]} defaultOpen={inspectorView.reveal?.id === 'follow'} {onedit} />
+		{:else if section.id === 'hide'}
+			<HideSection item={items[0]} defaultOpen={inspectorView.reveal?.id === 'hide'} {onedit} />
 		{:else if section.id === 'crop'}
 			<CropSection {items} {defaultOpen} {onedit} />
 		{:else if section.id === 'speed'}
@@ -322,6 +332,7 @@
 						{m.video_editor_inspector_shared_settings({ count: selected.length })}
 					</p>
 				{/if}
+				{#if selected.length === 1 && primary.multicam}<CameraRow item={primary} />{/if}
 				{#each visibleSections as section (revealKey(section))}
 					<div
 						use:scrollIntoView={section.id}

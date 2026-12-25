@@ -320,7 +320,13 @@ export class EditorConversation {
 			}
 			if (EDITS.has(call.operation)) return await this.#edit(turn, call, signal, reply);
 			this.thinking = true;
-			const { image_base64, mime_type: _type, ...result } = await this.#settled(call, signal);
+			// The chat models read pictures and text, so sound stays as its measured facts.
+			const {
+				image_base64,
+				audio_base64: _audio,
+				mime_type: _type,
+				...result
+			} = await this.#settled(call, signal);
 			if (call.operation === 'export_start')
 				turn.steps.push({ id: call.id, label: m.editor_chat_step_export(), state: 'done' });
 			return reply(
@@ -344,7 +350,9 @@ export class EditorConversation {
 		const until = performance.now() + JOB_WAIT_MS;
 		for (;;) {
 			const result = await this.#options.editor.run(call);
-			const repeats = ['audio_analyze', 'media_parts', 'export_status'].includes(call.operation);
+			const repeats = ['audio_analyze', 'media_overview', 'media_parts', 'export_status'].includes(
+				call.operation
+			);
 			if (!repeats || result.status !== 'running' || performance.now() > until) return result;
 			await pause(JOB_CHECK_MS, signal);
 			signal.throwIfAborted();

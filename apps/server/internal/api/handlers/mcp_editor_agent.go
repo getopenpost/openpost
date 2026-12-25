@@ -169,8 +169,24 @@ func mcpAudioAnalyzeTool() mcpOperationDefinition {
 	fields["end_seconds"] = map[string]any{"type": "number", "exclusiveMinimum": 0}
 	fields["cancel"] = map[string]any{"type": "boolean", "description": "Stop the running analysis with these arguments."}
 	return editorAgentTool("audio_analyze", "Measure source audio",
-		"Measure the sound of one source in the connected browser: tempo (bpm, bpm_alternatives when half, double or related tempos also fit, first_downbeat_seconds), loudness (integrated LUFS and a coarse level curve), interval timer beeps, intervals (runs of evenly spaced beeps with period_seconds, start_seconds, end_seconds, count and missing times), and silences and sounds as [start, end] pairs. All times are source seconds. Long files return status running with progress: call again with the same arguments for the result. Results are kept while the tab stays open. Beeps are reported only when one tone clearly repeats, so an empty list does not prove there is no timer.",
+		"Measure the sound of one source in the connected browser: tempo (bpm, bpm_alternatives when half, double or related tempos also fit, first_downbeat_seconds), loudness (integrated LUFS and a coarse level curve), interval timer beeps, intervals (runs of evenly spaced beeps with period_seconds, start_seconds, end_seconds, count and missing times), silences and sounds as [start, end] pairs, voiced speech presence, and possible_music and possible_applause ranges. All times are source seconds. Long files return status running with progress: call again with the same arguments for the result. Results persist in browser storage per file. Every reply names what was measured and what was not.",
 		mcpOperationQuery, fields, "media_id")
+}
+
+func mcpMediaOverviewTool() mcpOperationDefinition {
+	fields := editorAgentSessionField()
+	fields["media_ids"] = map[string]any{"type": "array", "minItems": 1, "maxItems": 200, "items": map[string]any{"type": "string", "minLength": 1}, "description": "Up to 200 project media IDs to summarize. Omit to summarize project media (filtered by folder when given)."}
+	fields["folder"] = map[string]any{"type": "string", "maxLength": 300, "description": "Optional connected-folder path prefix to filter project media, such as \"day-1\"."}
+	fields["offset"] = map[string]any{"type": "integer", "minimum": 0, "default": 0, "description": "Start index when project media exceeds 200 files; use next_offset from the previous reply to read the rest."}
+	fields["detail"] = map[string]any{"type": "string", "enum": []string{"lines", "full"}, "default": "lines", "description": "lines (default) returns one compact summary line per file; full returns structured per-file records instead of lines."}
+	fields["contact_sheet"] = map[string]any{"type": "boolean", "default": false, "description": "Also return a labelled contact sheet with frames from each visual file (paged at up to 48 frames per sheet)."}
+	fields["frames_per_file"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 4, "default": 1, "description": "Frames per video file on the contact sheet when contact_sheet is true."}
+	fields["page"] = map[string]any{"type": "integer", "minimum": 1, "default": 1, "description": "Contact sheet page number when contact_sheet is true and files span multiple sheets."}
+	fields["measure"] = map[string]any{"type": "string", "enum": []string{"quick", "cached"}, "default": "quick", "description": "quick reuses caches and runs a cheap bounded probe on uncached files; cached reads only already stored results."}
+	fields["cancel"] = map[string]any{"type": "boolean", "description": "Stop a running overview job with these arguments."}
+	return editorAgentTool("media_overview", "Overview up to 200 media files",
+		"Summarize up to 200 project files per call (reporting total_files and next_offset when more exist), one compact line each by default (or detail \"full\" for structured records): length, size, frame rate, recorded_at when known, speech presence and first words from cached transcripts or voice features, loudness (LUFS), camera shake from short frame bursts, and darkness. Optional labelled contact sheet (paged up to 48 cells per sheet). Runs in the background with progress across several files at once, caches measurements per file, and explicitly states what was measured, unmeasured or unreadable.",
+		mcpOperationQuery, fields)
 }
 
 func mcpMediaPartsTool() mcpOperationDefinition {
@@ -291,11 +307,16 @@ func mcpEditorAudioPreviewTool() mcpOperationDefinition {
 	fields := editorAgentSessionField()
 	fields["project_id"] = map[string]any{"type": "string", "minLength": 1}
 	fields["expected_revision"] = map[string]any{"type": "string", "minLength": 1}
-	fields["start_frame"] = map[string]any{"type": "integer", "minimum": 0}
-	fields["end_frame"] = map[string]any{"type": "integer", "minimum": 1}
-	return editorAgentTool("preview_audio", "Listen to the composed video mix",
-		"Render up to four seconds of the actual timeline audio mix as bounded WAV content at the exact authored revision. Requires an audible range. Does not move the playhead. Audio-capable MCP clients can listen before changing gain, fades, or timing.",
-		mcpOperationQuery, fields, "start_frame", "end_frame")
+	fields["start_frame"] = map[string]any{"type": "integer", "minimum": 0, "description": "Timeline mix start frame (when media_id is omitted)."}
+	fields["end_frame"] = map[string]any{"type": "integer", "minimum": 1, "description": "Timeline mix exclusive end frame (when media_id is omitted). Ranges over 60 seconds page automatically."}
+	fields["media_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Optional source media ID to listen to raw source sound instead of the timeline mix."}
+	fields["start_seconds"] = map[string]any{"type": "number", "minimum": 0, "description": "Source start time in seconds (when media_id is set). Defaults to 0."}
+	fields["end_seconds"] = map[string]any{"type": "number", "exclusiveMinimum": 0, "description": "Source end time in seconds (when media_id is set). Ranges over 60 seconds page automatically."}
+	fields["format"] = map[string]any{"type": "string", "enum": []string{"auto", "wav", "aac"}, "default": "auto", "description": "Compact mono audio encoding: auto/wav returns adaptive low-rate mono WAV accepted by every client; aac returns 48 kbps mono ADTS AAC."}
+	fields["include_audio"] = map[string]any{"type": "boolean", "default": false, "description": "Defaults to false so text-only clients receive structured sound facts without base64 audio. Set include_audio true if you can play audio."}
+	return editorAgentTool("preview_audio", "Inspect or listen to timeline mix or source sound",
+		"Inspect up to 60 seconds per call of either the composed timeline mix (start_frame, end_frame) or a raw source file (media_id, optional start_seconds, end_seconds), auto-paging longer ranges with next. Defaults to returning structured sound facts only (transcript words, loudness per second in LUFS, integrated LUFS, true peak in dBTP, silences, cached possible_music and possible_applause when audio_analyze already knows them, and what was measured or unmeasured). Set include_audio true if you can play compact mono audio bounded to the relay limit. Does not move the playhead.",
+		mcpOperationQuery, fields)
 }
 
 // editorAgentVideoExportFields are the export options export_preflight and export_start share.
@@ -579,7 +600,7 @@ func (h *MCPHandler) dispatchEditorAgentOperation(ctx context.Context, relay *ed
 		seconds, _ := args["wait_seconds"].(float64)
 		delete(args, "wait_seconds")
 		return waitForEditorJob(ctx, relay, workspaceID, userID, operation, args, time.Duration(seconds)*time.Second)
-	case "audio_analyze", "media_parts":
+	case "audio_analyze", "media_parts", "media_overview":
 		return waitForEditorJob(ctx, relay, workspaceID, userID, operation, args, editorAnalysisWait)
 	}
 	if operation == "editor_context" {
@@ -693,7 +714,7 @@ func editorAgentProjectOperation(operation string) bool {
 
 func editorAgentKindCompatible(operation, kind string) bool {
 	switch operation {
-	case "video_edit", "timeline_inspect", "item_inspect", "transcript_inspect", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "media_parts", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_storyboard", "preview_audio", "export_preflight":
+	case "video_edit", "timeline_inspect", "item_inspect", "transcript_inspect", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "media_overview", "media_parts", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_storyboard", "preview_audio", "export_preflight":
 		return kind == "video"
 	case "image_edit", "image_inspect":
 		return kind == "image"
@@ -776,6 +797,22 @@ func editorAgentReplyField(value json.RawMessage) json.RawMessage {
 	return value
 }
 
+func validEditorPreviewAudio(mimeType string, bytes []byte) bool {
+	if len(bytes) > 1024*1024 {
+		return false
+	}
+	switch mimeType {
+	case "audio/wav":
+		return len(bytes) >= 44 && string(bytes[:4]) == "RIFF" && string(bytes[8:12]) == "WAVE"
+	case "audio/aac":
+		return len(bytes) >= 7 && bytes[0] == 0xff && (bytes[1]&0xf0) == 0xf0
+	case "audio/mpeg":
+		return len(bytes) >= 4 && ((bytes[0] == 0xff && (bytes[1]&0xe0) == 0xe0) || string(bytes[:3]) == "ID3")
+	default:
+		return false
+	}
+}
+
 // editorAgentRequestResult wraps a relay request for an MCP client and moves
 // its image or audio evidence into content blocks.
 func editorAgentRequestResult(request *editoragent.Request) map[string]any {
@@ -802,9 +839,13 @@ func editorAgentRequestResult(request *editoragent.Request) map[string]any {
 		}
 		if encoded, ok := result["audio_base64"].(string); ok {
 			delete(result, "audio_base64")
+			mimeType, _ := result["mime_type"].(string)
+			if mimeType == "" {
+				mimeType = "audio/wav"
+			}
 			bytes, err := base64.StdEncoding.DecodeString(encoded)
-			if err == nil && len(bytes) >= 44 && len(bytes) <= 1024*1024 && string(bytes[:4]) == "RIFF" && string(bytes[8:12]) == "WAVE" {
-				content = append(content, mcpContent{Type: "audio", Data: encoded, MimeType: "audio/wav"})
+			if err == nil && validEditorPreviewAudio(mimeType, bytes) {
+				content = append(content, mcpContent{Type: "audio", Data: encoded, MimeType: mimeType})
 			} else {
 				result["audio_error"] = "preview audio could not be validated"
 			}

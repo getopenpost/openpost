@@ -57,11 +57,15 @@ it('defers loading publications for the post filter until the combobox opens', a
 			account_username: 'openpost',
 			account_avatar_url: '',
 			slug: 'openpost',
-			status: 'active',
 			publishing_backend: 'native',
-			created_at: '2026-09-01T10:00:00Z',
-			updated_at: '2026-09-01T10:00:00Z'
-		} as never
+			instance_url: '',
+			is_active: true,
+			grant_destination_count: 1,
+			shared_grant: false,
+			messages_enabled: false,
+			messaging_supported: false,
+			thread_replies_supported: true
+		}
 	]);
 	vi.spyOn(featureQueryAPI, 'listAccountFeatures').mockResolvedValue([]);
 

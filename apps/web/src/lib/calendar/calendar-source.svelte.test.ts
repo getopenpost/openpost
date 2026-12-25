@@ -1,34 +1,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CalendarDate } from '@internationalized/date';
 import { flushSync } from 'svelte';
-import type { SocialAccount } from '#lib/api/client.ts';
-import type { CalendarItem, Publication } from './calendar-item.ts';
-import { calendarRequestRange } from './calendar-range.ts';
-
-const putMock = vi.fn();
-const listPublicationsMock = vi.fn();
-const loadWorkspaceAccountsMock = vi.fn();
-
-vi.mock('#lib/api/client.ts', () => ({
-	client: {
-		PUT: (...args: unknown[]) => putMock(...args)
-	}
-}));
-
-vi.mock('#lib/query/scheduling.ts', () => ({
-	schedulingQueryAPI: {
-		listPublications: (...args: unknown[]) => listPublicationsMock(...args)
-	}
-}));
-
-vi.mock('#lib/api/performance-cache.ts', () => ({
-	loadWorkspaceAccounts: (...args: unknown[]) => loadWorkspaceAccountsMock(...args)
-}));
-
+import { client, type Workspace } from '#lib/api/client.ts';
+import { queryAPI } from '#lib/query/api.ts';
 import { queryClient } from '#lib/query/client.ts';
+import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 import { ui } from '#lib/stores/ui.svelte.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+import type { CalendarItem, Publication } from './calendar-item.ts';
+import { calendarRequestRange } from './calendar-range.ts';
 import { CalendarSource } from './calendar-source.svelte.ts';
+
+const workspace: Workspace = {
+	id: 'ws-1',
+	name: 'Main',
+	avatar_url: '',
+	color: '#f97316',
+	created_at: '2026-09-01T10:00:00Z',
+	organization_id: '',
+	organization_name: '',
+	organization_role: 'owner',
+	role: 'admin',
+	can_edit: true,
+	can_connect: true,
+	can_approve: true,
+	sso_required: false,
+	sso_authenticated: true,
+	sso_identity_linked: true,
+	review_only_access: false
+};
 
 function makePublication(overrides: Partial<Publication> = {}): Publication {
 	return {
@@ -78,9 +78,8 @@ function makeCalendarItem(publication: Publication): CalendarItem {
 }
 
 afterEach(() => {
-	putMock.mockReset();
-	listPublicationsMock.mockReset();
-	loadWorkspaceAccountsMock.mockReset();
+	vi.restoreAllMocks();
+	workspaceCtx.workspaces = [];
 	queryClient.clear();
 });
 
@@ -89,14 +88,13 @@ describe('CalendarSource reconciliation', () => {
 		const initial = makePublication();
 		const movedAt = '2026-09-12T14:00:00.000Z';
 		const updated = makePublication({ revision: 2, scheduled_at: '2026-09-12T14:00:00Z' });
-		const accounts: SocialAccount[] = [];
-		workspaceCtx.workspaces = [{ id: 'ws-1', name: 'Main' } as never];
+		workspaceCtx.workspaces = [workspace];
 
-		listPublicationsMock.mockImplementation(async (wsId: string) =>
-			wsId === 'ws-1' ? [initial] : []
-		);
-		loadWorkspaceAccountsMock.mockResolvedValue(accounts);
-		putMock.mockResolvedValue({
+		const listPublications = vi
+			.spyOn(schedulingQueryAPI, 'listPublications')
+			.mockImplementation(async (id) => (id === 'ws-1' ? [initial] : []));
+		const listAccounts = vi.spyOn(queryAPI, 'listAccounts').mockResolvedValue([]);
+		const put = vi.spyOn(client, 'PUT').mockResolvedValue({
 			data: updated,
 			error: undefined,
 			response: new Response(null, { status: 200 })
@@ -121,21 +119,21 @@ describe('CalendarSource reconciliation', () => {
 
 		try {
 			await vi.waitFor(() => expect(source.ready).toBe(true));
-			expect(listPublicationsMock).toHaveBeenCalledTimes(2);
-			expect(loadWorkspaceAccountsMock).toHaveBeenCalledTimes(2);
+			expect(listPublications).toHaveBeenCalledTimes(2);
+			expect(listAccounts).toHaveBeenCalledTimes(2);
 
-			listPublicationsMock.mockClear();
-			loadWorkspaceAccountsMock.mockClear();
+			listPublications.mockClear();
+			listAccounts.mockClear();
 
 			source.move(makeCalendarItem(initial), movedAt);
-			await vi.waitFor(() => expect(putMock).toHaveBeenCalledOnce());
+			await vi.waitFor(() => expect(put).toHaveBeenCalledOnce());
 			await vi.waitFor(() => expect(source.saving.size).toBe(0));
 			flushSync();
 
 			expect(source.publications.find((pub) => pub.id === 'pub-1')?.revision).toBe(2);
 			expect(source.publications.find((pub) => pub.id === 'pub-1')?.scheduled_at).toBe(movedAt);
-			expect(listPublicationsMock).not.toHaveBeenCalled();
-			expect(loadWorkspaceAccountsMock).not.toHaveBeenCalled();
+			expect(listPublications).not.toHaveBeenCalled();
+			expect(listAccounts).not.toHaveBeenCalled();
 
 			// External calendar invalidations only reload the affected workspace's posts, never accounts.
 			ui.triggerRefresh({
@@ -144,19 +142,20 @@ describe('CalendarSource reconciliation', () => {
 				dateKeys: ['2026-09-15']
 			});
 			flushSync();
-			await vi.waitFor(() => expect(listPublicationsMock).toHaveBeenCalledTimes(1));
-			expect(listPublicationsMock.mock.calls[0]?.[0]).toBe('ws-2');
-			expect(loadWorkspaceAccountsMock).not.toHaveBeenCalled();
+			await vi.waitFor(() => expect(listPublications).toHaveBeenCalledTimes(1));
+			expect(listPublications.mock.calls[0]?.[0]).toBe('ws-2');
+			expect(listAccounts).not.toHaveBeenCalled();
 		} finally {
 			cleanup();
 		}
 	});
 
 	it('finishes the first load when a post changes while it runs', async () => {
-		workspaceCtx.workspaces = [{ id: 'ws-1', name: 'Main' } as never];
-		loadWorkspaceAccountsMock.mockResolvedValue([]);
+		workspaceCtx.workspaces = [workspace];
+		vi.spyOn(queryAPI, 'listAccounts').mockResolvedValue([]);
 		let answerFirst!: (posts: Publication[]) => void;
-		listPublicationsMock
+		const listPublications = vi
+			.spyOn(schedulingQueryAPI, 'listPublications')
 			.mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)))
 			.mockResolvedValue([makePublication()]);
 		const range = calendarRequestRange(
@@ -175,7 +174,7 @@ describe('CalendarSource reconciliation', () => {
 			});
 		});
 		try {
-			await vi.waitFor(() => expect(listPublicationsMock).toHaveBeenCalledOnce());
+			await vi.waitFor(() => expect(listPublications).toHaveBeenCalledOnce());
 			ui.triggerRefresh({ workspaceId: 'ws-1', scopes: ['calendar'], dateKeys: ['2026-09-15'] });
 			flushSync();
 			answerFirst([]);

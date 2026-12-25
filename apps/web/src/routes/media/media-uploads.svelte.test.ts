@@ -3,6 +3,8 @@ import { mediaQueryKeys } from '@openpost/query-catalog';
 
 const uploadMediaFile = vi.fn();
 
+// The queue is what this checks; a real upload needs a server and storage.
+// oxlint-disable-next-line anti-slop/no-module-mocking
 vi.mock('#lib/media-upload-client.ts', () => ({
 	uploadMediaFile: (...args: unknown[]) => uploadMediaFile(...args)
 }));

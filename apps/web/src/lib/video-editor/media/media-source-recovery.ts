@@ -23,6 +23,8 @@ interface ReplacementProbe {
 	duration: number;
 	width: number;
 	height: number;
+	rotation?: 90 | 180 | 270;
+	recordedAt?: string;
 	fps: number;
 	frameRateMetrics?: VideoFrameRateMetrics;
 	codec: string;
@@ -84,6 +86,8 @@ async function probeReplacement(file: File): Promise<ReplacementProbe> {
 		duration: probe.durationSeconds,
 		width: probe.width,
 		height: probe.height,
+		rotation: probe.rotation,
+		recordedAt: probe.recordedAt,
 		fps: probe.fps,
 		frameRateMetrics: probe.frameRateMetrics,
 		codec: probe.videoCodec ?? '',
@@ -177,6 +181,8 @@ export function createMediaSourceRecovery(runtime: MediaSourceRecoveryRuntime) {
 			duration: probe.duration,
 			width: probe.width,
 			height: probe.height,
+			rotation: probe.rotation,
+			recordedAt: probe.recordedAt,
 			fps: probe.fps,
 			frameRateMetrics: probe.frameRateMetrics,
 			codec: probe.codec,

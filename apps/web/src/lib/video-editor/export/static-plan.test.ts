@@ -75,7 +75,15 @@ describe('static-plan', () => {
 				from: 0,
 				durationInFrames: 300,
 				label: 'BG 1',
-				background: { kind: 'solid', color: '#1b2838' },
+				background: {
+					kind: 'mesh-gradient',
+					colors: ['#1b2838', '#263a52', '#172230', '#2c4159'],
+					smoothness: 0.7,
+					rotation: 0,
+					scale: 1,
+					offsetX: 0,
+					offsetY: 0
+				},
 				transform: { x: 0, y: 0, width: 1920, height: 1080 }
 			},
 			{
@@ -95,7 +103,15 @@ describe('static-plan', () => {
 				from: 300,
 				durationInFrames: 300,
 				label: 'BG 2',
-				background: { kind: 'solid', color: '#2a1f3d' },
+				background: {
+					kind: 'mesh-gradient',
+					colors: ['#2a1f3d', '#3e2d5a', '#211830', '#48346a'],
+					smoothness: 0.7,
+					rotation: 0,
+					scale: 1,
+					offsetX: 0,
+					offsetY: 0
+				},
 				transform: { x: 0, y: 0, width: 1920, height: 1080 }
 			},
 			{
@@ -361,5 +377,118 @@ describe('static-plan', () => {
 		expect(subFpsAnalysis.repeats[1]).toBe(1);
 		expect(subFpsAnalysis.repeats[2]).toBe(0);
 		expect(subFpsAnalysis.repeats[3]).toBe(1);
+
+		// Without packetTimes, a 30 fps clip in a 60 fps project is tagged `repeat` for runtime skipping.
+		const withoutPackets = analyzeTimelineStatics({
+			project: makeProject([clip], { fps: 60 }),
+			media,
+			startFrame: 0,
+			totalFrames: 60,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		expect(planDamagePieces([{ firstFrame: 0, frameCount: 60 }], withoutPackets)).toEqual([
+			{ firstFrame: 0, frameCount: 60, damage: 'repeat' }
+		]);
+	});
+
+	it('bridges short full-motion transitions inside probed video timelines', () => {
+		const media = new Map([['cam', makeMedia('cam')]]);
+		const items: TimelineItem[] = [
+			{
+				id: 'v1',
+				type: 'video',
+				trackId: 'v0',
+				mediaId: 'cam',
+				from: 0,
+				durationInFrames: 240,
+				label: 'Clip 1',
+				sourceStart: 0,
+				sourceFps: 30
+			},
+			{
+				id: 'v2',
+				type: 'video',
+				trackId: 'v0',
+				mediaId: 'cam',
+				from: 240,
+				durationInFrames: 240,
+				label: 'Clip 2',
+				sourceStart: 300,
+				sourceFps: 30
+			}
+		];
+		const transitions: TimelineTransition[] = [
+			{
+				id: 'fade-1',
+				type: 'fade',
+				fromItemId: 'v1',
+				toItemId: 'v2',
+				durationInFrames: 18,
+				alignment: 0.5
+			}
+		];
+		const analysis = analyzeTimelineStatics({
+			project: makeProject(items, { transitions }),
+			media,
+			startFrame: 0,
+			totalFrames: 480,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		expect(planDamagePieces([{ firstFrame: 0, frameCount: 480 }], analysis)).toEqual([
+			{ firstFrame: 0, frameCount: 480, damage: 'probe' }
+		]);
+	});
+
+	it('classifies a numbers countdown over a static background as a single static piece', () => {
+		const tracks = [makeTrack('timer', 0), makeTrack('bg', 1)];
+		const items: TimelineItem[] = [
+			{
+				id: 'bg',
+				type: 'background',
+				trackId: 'bg',
+				from: 0,
+				durationInFrames: 300,
+				label: 'BG',
+				background: {
+					kind: 'mesh-gradient',
+					colors: ['#1b2838', '#263a52', '#172230', '#2c4159'],
+					smoothness: 0.7,
+					rotation: 0,
+					scale: 1,
+					offsetX: 0,
+					offsetY: 0
+				},
+				transform: { x: 0, y: 0, width: 1920, height: 1080 }
+			},
+			{
+				id: 'countdown',
+				type: 'text',
+				trackId: 'timer',
+				from: 0,
+				durationInFrames: 300,
+				label: 'Countdown',
+				text: '00:10',
+				timer: { style: 'numbers', direction: 'down', format: 'clock' },
+				transform: { x: 0, y: 0, width: 420, height: 160 }
+			}
+		];
+		const analysis = analyzeTimelineStatics({
+			project: makeProject(items, { tracks }),
+			media: new Map(),
+			startFrame: 0,
+			totalFrames: 300,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		// Only 1-second tick frames change (~10 unique frames out of 300).
+		expect(analysis.repeatCount).toBeGreaterThanOrEqual(285);
+		expect(planDamagePieces([{ firstFrame: 0, frameCount: 300 }], analysis)).toEqual([
+			{ firstFrame: 0, frameCount: 300, damage: 'static' }
+		]);
 	});
 });

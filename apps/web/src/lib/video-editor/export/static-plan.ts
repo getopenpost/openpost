@@ -37,7 +37,7 @@ import { activeWordIndexAtFrame } from '../transcript/karaoke';
 import type { ExportPiece } from './splice-plan';
 
 /** How a rendered (non-spliced) piece should use damage tracking. */
-export type DamageMode = 'static' | 'partial' | 'probe';
+export type DamageMode = 'static' | 'partial' | 'probe' | 'repeat';
 
 export interface StaticPlanInput {
 	project: Project;
@@ -58,6 +58,8 @@ export interface StaticTimelineAnalysis {
 	dynamicArea: Float32Array;
 	/** 1 when frame `i` has a large constant-placement video layer eligible for runtime SIMD diff. */
 	largeStaticVideos: Uint8Array;
+	/** 1 when frame `i` has a sub-project-fps video (e.g. 30 fps in 60 fps) with regular repeats. */
+	subFpsVideos: Uint8Array;
 	/** 1 when frame `i` has full-frame motion (transition, fade, zoom/pan, shader, moving effect). */
 	fullMotion: Uint8Array;
 	/** Total frames statically proven to repeat the previous frame. */
@@ -72,6 +74,8 @@ const MAX_PARTIAL_DYNAMIC_AREA = 0.4;
 const MIN_STATIC_RUN_FRAMES = 8;
 /** Minimum length of a partial-damage or probed piece. */
 const MIN_PARTIAL_PIECE_FRAMES = 24;
+/** Maximum short full-motion gap (e.g. a fade transition) bridged inside a probed run. */
+const MAX_PROBE_BRIDGE_FRAMES = 60;
 
 interface PreparedItem {
 	item: TimelineItem;
@@ -85,6 +89,8 @@ interface PreparedItem {
 	hasFades: boolean;
 	/** Estimated fraction of output pixels covered by the item when static in placement. */
 	staticAreaFraction: number;
+	/** True when this is a video whose effective source frame rate is substantially below output fps. */
+	isSubFpsVideo: boolean;
 	/** Probed display-order packet times if provided for this video item. */
 	packetTimes: readonly number[] | null;
 }
@@ -273,13 +279,18 @@ function itemContentStaticBetween(
 	}
 }
 
+interface AdjustmentCheck {
+	same: boolean;
+	moving: boolean;
+}
+
 function isAdjustmentConstant(
 	adjustments: readonly AdjustmentLayerScope[],
 	trackOrder: number,
 	item: TimelineItem,
 	fPrev: number,
 	fCur: number
-): { same: boolean; moving: boolean } {
+): AdjustmentCheck {
 	if (adjustments.length === 0) return { same: true, moving: false };
 	const prev = effectsForItemAtFrame(item, trackOrder, adjustments, fPrev);
 	const cur = effectsForItemAtFrame(item, trackOrder, adjustments, fCur);
@@ -302,6 +313,7 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 	const repeats = new Uint8Array(totalFrames);
 	const dynamicArea = new Float32Array(totalFrames);
 	const largeStaticVideos = new Uint8Array(totalFrames);
+	const subFpsVideos = new Uint8Array(totalFrames);
 	const fullMotion = new Uint8Array(totalFrames);
 
 	const trackOrderById = new Map(tracks.map((track) => [track.id, track.order]));
@@ -338,6 +350,11 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 			!item.demo &&
 			!item.callout;
 		const area = itemAreaFraction(item, m, width, height, projectWidth, projectHeight);
+		const srcFps =
+			item.sourceFps && item.sourceFps > 0 ? item.sourceFps : m?.fps && m.fps > 0 ? m.fps : fps;
+		const effectiveFps = srcFps * Math.max(0.01, Math.abs(item.speed ?? 1));
+		const isSubFpsVideo =
+			item.type === 'video' && !item.demo && !item.isReversed && effectiveFps < fps * 0.85;
 		return {
 			item,
 			trackOrder: trackOrderById.get(item.trackId) ?? 0,
@@ -346,6 +363,7 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 			hasMovingEffect: moving,
 			hasFades: Boolean(item.fadeIn || item.fadeOut),
 			staticAreaFraction: area,
+			isSubFpsVideo,
 			packetTimes: item.mediaId ? (packetTimes?.get(item.mediaId) ?? null) : null
 		};
 	});
@@ -386,6 +404,8 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 		let areaSum = 0;
 		let isFullMotion = false;
 		let hasLargeVideo = false;
+		let hasSubFpsVideo = false;
+		let hasFullRateDynamicVideo = false;
 
 		for (const p of prepared) {
 			const visCur = isVisibleAtFrame(p.item, f);
@@ -426,6 +446,8 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 						}
 						if (!itemContentStaticBetween(p, f, f + 1, fps)) {
 							hasLargeVideo = true;
+							if (p.isSubFpsVideo) hasSubFpsVideo = true;
+							else hasFullRateDynamicVideo = true;
 						}
 					} else {
 						areaSum = Math.min(1, areaSum + p.staticAreaFraction);
@@ -457,6 +479,8 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 					} else if (nextVis && !itemContentStaticBetween(p, f, f + 1, fps)) {
 						if (p.item.type === 'video' && p.staticAreaFraction > LARGE_VIDEO_AREA_THRESHOLD) {
 							hasLargeVideo = true;
+							if (p.isSubFpsVideo) hasSubFpsVideo = true;
+							else hasFullRateDynamicVideo = true;
 						} else if (p.item.type === 'background' || p.item.type === 'composition') {
 							isFullMotion = true;
 							break;
@@ -524,6 +548,8 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 				allStatic = false;
 				if (p.item.type === 'video' && p.staticAreaFraction > LARGE_VIDEO_AREA_THRESHOLD) {
 					hasLargeVideo = true;
+					if (p.isSubFpsVideo) hasSubFpsVideo = true;
+					else hasFullRateDynamicVideo = true;
 				} else if (
 					(p.item.type === 'background' || p.item.type === 'composition') &&
 					p.staticAreaFraction > MAX_PARTIAL_DYNAMIC_AREA
@@ -532,6 +558,7 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 					break;
 				} else {
 					areaSum = Math.min(1, areaSum + p.staticAreaFraction);
+					if (p.item.type === 'video' && !p.isSubFpsVideo) hasFullRateDynamicVideo = true;
 				}
 			}
 		}
@@ -545,21 +572,22 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 		} else {
 			dynamicArea[i] = areaSum;
 			if (hasLargeVideo) largeStaticVideos[i] = 1;
+			if (hasSubFpsVideo && !hasFullRateDynamicVideo && areaSum === 0) subFpsVideos[i] = 1;
 		}
 	}
 
-	return { repeats, dynamicArea, largeStaticVideos, fullMotion, repeatCount };
+	return { repeats, dynamicArea, largeStaticVideos, subFpsVideos, fullMotion, repeatCount };
 }
 
 /**
  * Partition non-spliced export pieces into static holds, known partial-damage runs, runtime-probed
- * runs, and regular full-motion WebCodecs pieces. Spliced pieces pass through unchanged.
+ * runs, repeat-skipping runs, and regular full-motion WebCodecs pieces. Spliced pieces pass through.
  */
 export function planDamagePieces(
 	pieces: readonly ExportPiece[],
 	analysis: StaticTimelineAnalysis
 ): ExportPiece[] {
-	const { repeats, dynamicArea, largeStaticVideos, fullMotion } = analysis;
+	const { repeats, dynamicArea, largeStaticVideos, subFpsVideos, fullMotion } = analysis;
 	const out: ExportPiece[] = [];
 
 	for (const piece of pieces) {
@@ -571,7 +599,7 @@ export function planDamagePieces(
 		const pieceEnd = pieceStart + piece.frameCount;
 
 		// Tag each frame inside the piece with its candidate mode:
-		// 0 = full-motion (WebCodecs), 1 = static hold, 2 = partial, 3 = probe.
+		// 0 = full-motion (WebCodecs), 1 = static hold, 2 = partial, 3 = probe, 4 = repeat (sub-fps).
 		const tags = new Uint8Array(piece.frameCount);
 		for (let i = 0; i < piece.frameCount; i++) {
 			const f = pieceStart + i;
@@ -579,6 +607,8 @@ export function planDamagePieces(
 				tags[i] = 0;
 			} else if (repeats[f] !== 0) {
 				tags[i] = 1;
+			} else if (subFpsVideos[f] !== 0) {
+				tags[i] = 4;
 			} else if (largeStaticVideos[f] !== 0 && dynamicArea[f]! <= MAX_PARTIAL_DYNAMIC_AREA) {
 				tags[i] = 3;
 			} else if (dynamicArea[f]! <= MAX_PARTIAL_DYNAMIC_AREA) {
@@ -591,9 +621,10 @@ export function planDamagePieces(
 			}
 		}
 
-		// Promote leading frame before a static repeat run to tag 1 so the hold owns its key frame.
+		// Promote a single cut/tick frame immediately preceding a static repeat run to tag 1 so the
+		// hold owns its key frame (e.g. a title cut or numbers timer tick every second).
 		for (let i = piece.frameCount - 2; i >= 0; i--) {
-			if (tags[i + 1] === 1 && tags[i] === 2 && dynamicArea[pieceStart + i]! === 0) {
+			if (tags[i + 1] === 1 && tags[i] === 2 && (i === 0 || tags[i - 1] !== 2)) {
 				tags[i] = 1;
 			}
 		}
@@ -608,8 +639,6 @@ export function planDamagePieces(
 			i = j;
 		}
 
-		// Absorb tiny 1-2 frame boundary transitions (e.g. caption swap inside a static or partial run)
-		// when both sides have the same damage mode.
 		for (let r = 0; r < runs.length; r++) {
 			const run = runs[r]!;
 			if (run.tag === 1) {
@@ -618,7 +647,7 @@ export function planDamagePieces(
 				if (run.count < MIN_STATIC_RUN_FRAMES || reps < Math.max(4, run.count * 0.4)) {
 					run.tag = 0;
 				}
-			} else if (run.tag === 2 || run.tag === 3) {
+			} else if (run.tag === 2 || run.tag === 3 || run.tag === 4) {
 				if (run.count < MIN_PARTIAL_PIECE_FRAMES) {
 					run.tag = 0;
 				}
@@ -633,16 +662,45 @@ export function planDamagePieces(
 			else merged.push({ ...run });
 		}
 
-		const modeOf = (tag: number): DamageMode | undefined =>
-			tag === 1 ? 'static' : tag === 2 ? 'partial' : tag === 3 ? 'probe' : undefined;
+		// Do not split a probed piece across short full-motion gaps (such as fade transitions):
+		// splitting forces extra mid-clip seeks if the runtime probe falls back to WebCodecs.
+		const bridged: Array<{ start: number; count: number; tag: number }> = [];
+		for (let i = 0; i < merged.length; i++) {
+			const cur = merged[i]!;
+			const prev = bridged.at(-1);
+			const next = merged[i + 1];
+			if (
+				cur.tag === 0 &&
+				cur.count <= MAX_PROBE_BRIDGE_FRAMES &&
+				prev?.tag === 3 &&
+				next?.tag === 3
+			) {
+				prev.count += cur.count + next.count;
+				i++;
+			} else {
+				bridged.push(cur);
+			}
+		}
 
-		for (const run of merged) {
+		const modeOf = (tag: number): DamageMode | undefined =>
+			tag === 1
+				? 'static'
+				: tag === 2
+					? 'partial'
+					: tag === 3
+						? 'probe'
+						: tag === 4
+							? 'repeat'
+							: undefined;
+
+		for (const run of bridged) {
 			const damage = modeOf(run.tag);
-			out.push({
+			const next: ExportPiece = {
 				firstFrame: run.start,
-				frameCount: run.count,
-				...(damage ? { damage } : {})
-			});
+				frameCount: run.count
+			};
+			if (damage) next.damage = damage;
+			out.push(next);
 		}
 	}
 

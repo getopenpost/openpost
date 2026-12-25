@@ -42,7 +42,7 @@ function paintMovingBox(
 	box: { x: number; y: number; w: number; h: number },
 	phase: number,
 	prevBox: { x: number; y: number; w: number; h: number } | null
-): { frame: Uint8Array; hints: FrameHints } {
+) {
 	const frame = bg.slice();
 	const ySize = width * height;
 	const cw = width >> 1;

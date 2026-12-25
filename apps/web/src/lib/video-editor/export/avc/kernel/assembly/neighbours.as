@@ -66,6 +66,25 @@ export function clearMvd(col: i32): void {
 	store<u64>(topMvd + (col << 3), 0);
 }
 
+/** Clear cached coded flags and MVD entries for a run of `runLen` consecutive P_SKIP macroblocks. */
+export function clearSkipRun(col: i32, runLen: i32, mbWidth: i32): void {
+	leftCoded = 0;
+	leftMvd = 0;
+	if (runLen >= mbWidth) {
+		memory.fill(topCoded, 0, mbWidth << 2);
+		memory.fill(topMvd, 0, mbWidth << 3);
+		return;
+	}
+	const firstPart = min(runLen, mbWidth - col);
+	memory.fill(topCoded + (col << 2), 0, firstPart << 2);
+	memory.fill(topMvd + (col << 3), 0, firstPart << 3);
+	const rest = runLen - firstPart;
+	if (rest > 0) {
+		memory.fill(topCoded, 0, rest << 2);
+		memory.fill(topMvd, 0, rest << 3);
+	}
+}
+
 // @ts-ignore: decorator
 @inline
 export function setMvd16x16(col: i32, stored: i32): void {

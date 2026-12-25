@@ -45,7 +45,7 @@ import {
 } from '../timeline/animated-properties';
 import { scaleItemForCanvas } from './render-geometry';
 import { hasVariableSpeed } from '../timeline/source-time-map';
-import { demoFrame } from '../demo/demo-frame.ts';
+import { demoFrame, frameOf } from '../demo/demo-frame.ts';
 import { ItemRasterizer } from './item-rasterizer';
 import { animatedFrameIndexForItem, isAnimatedImageMedia } from './animated-image-plan';
 import { animatedImageCache } from './animated-image-client';
@@ -104,6 +104,8 @@ import { RenderDisposalGate } from './render-disposal';
 import {
 	encodesFromMemory,
 	VideoPictureComposer,
+	type IncrementalComposeOptions,
+	type IncrementalPicture,
 	type PictureLayer,
 	type PictureLayerSource,
 	type PictureStep
@@ -115,9 +117,12 @@ import { loadTextFonts } from '../typography/text-fonts.svelte';
 import { planarByteLength, VIDEO_COLOR_SPACE, type PicturePatch } from './planar-picture';
 import { createJoinState, StreamJoiner } from '../export/avc/stream-joiner';
 import { blockSource } from './block-source';
+import { prepareDamageJob } from './damage-job';
+import type { DamageSegmentEncoder, FrameStepKey } from './damage-segment';
 import { ENCODER_INPUT, joinedDecoderConfig, prepareSplices } from './splice-job';
 import type { SegmentSplicer } from './splice-segment';
 import type { SpliceStretch } from '../export/splice-plan';
+import type { DamageMode } from '../export/static-plan';
 import {
 	KEY_FRAME_SECONDS,
 	SPLICE_FAILED,
@@ -215,6 +220,66 @@ export interface TimelineFrameRenderOptions {
 async function drawable(layer: PictureLayer): Promise<PictureLayer> {
 	const source = layer.source?.drawable;
 	return source ? { ...layer, source: await source() } : layer;
+}
+
+/** Build a frame-equality snapshot from resolved steps, or null when the frame cannot repeat. */
+function frameStepKey(
+	steps: readonly PictureStep[],
+	background: string | null,
+	outputEffects: TimelineItem['effects']
+): FrameStepKey | null {
+	const layers: FrameStepKey['layers'] = [];
+	for (const step of steps) {
+		if ('transition' in step) return null;
+		const { item, source, alpha, masks } = step;
+		if (item.type === 'composition') return null;
+		if (item.type === 'background' && item.background?.kind === 'shader') return null;
+		layers.push({
+			id: item.id,
+			source: source?.source ?? null,
+			revision: source?.revision,
+			alpha,
+			propsKey: JSON.stringify([
+				item.transform,
+				item.crop,
+				item.effects,
+				item.background,
+				item.clipShadow,
+				frameOf(item)?.pointer,
+				source?.turns,
+				masks
+			])
+		});
+	}
+	return {
+		background,
+		outputEffectsKey: outputEffects?.length ? JSON.stringify(outputEffects) : '',
+		layers
+	};
+}
+
+function sameFrameStepKey(a: FrameStepKey, b: FrameStepKey): boolean {
+	if (
+		a.background !== b.background ||
+		a.outputEffectsKey !== b.outputEffectsKey ||
+		a.layers.length !== b.layers.length
+	) {
+		return false;
+	}
+	for (let i = 0; i < a.layers.length; i++) {
+		const la = a.layers[i]!;
+		const lb = b.layers[i]!;
+		if (
+			la.id !== lb.id ||
+			la.source !== lb.source ||
+			la.revision !== lb.revision ||
+			la.alpha !== lb.alpha ||
+			la.propsKey !== lb.propsKey
+		) {
+			return false;
+		}
+	}
+	return true;
 }
 
 /** Shared full-resolution compositor used by export and still-frame capture. */
@@ -704,6 +769,92 @@ export class TimelineFrameRenderer {
 		return picture ?? composer.fromCanvas(this.canvas);
 	}
 
+	/** Reset incremental damage state (called at the start of each damage-tracked segment). */
+	resetIncremental(): void {
+		this.pictureComposer?.resetIncremental();
+	}
+
+	/**
+	 * Compose one frame incrementally into planar memory, returning changed macroblock hints or
+	 * null when this frame requires the canvas.
+	 */
+	renderIncremental(
+		frame: number,
+		options?: IncrementalComposeOptions
+	): Promise<IncrementalPicture | null> {
+		if (this.compositionCanvas !== this.canvas) return Promise.resolve(null);
+		const composer = this.composer();
+		return this.withFrameSources('Incremental', async (animatedFrames) => {
+			this.activeDecoders.clear();
+			this.activeNestedRenderers.clear();
+			const outputEffects = sequenceColorGradeEffectsAtFrame(this.adjustmentLayers, frame);
+			const steps = await this.resolveSteps(frame, animatedFrames, true);
+			const result = await composer.composeIncremental(
+				steps,
+				frame,
+				this.backgroundColor,
+				outputEffects,
+				options
+			);
+			this.itemRasterizer.release();
+			this.releaseInactiveSources();
+			return result;
+		});
+	}
+
+	/** Render one unique static frame to tight I420 planes (planar fast path or canvas fallback). */
+	async renderStaticPlanes(frame: number): Promise<Uint8Array<ArrayBuffer>> {
+		const composer = this.composer();
+		const incremental = await this.renderIncremental(frame);
+		if (incremental) return incremental.planes;
+		await this.renderActiveFrame(frame);
+		return composer.fromCanvasPlanes(this.canvas);
+	}
+
+	/**
+	 * Check whether `frame` has identical resolved steps to `prevKey` (same decoded VideoFrame /
+	 * ImageBitmap references and layer properties). When identical, skips composing entirely.
+	 */
+	renderIfChanged(
+		frame: number,
+		prevKey: FrameStepKey | null,
+		fromMemory: boolean
+	): Promise<
+		| { repeated: true; key: FrameStepKey }
+		| { repeated: false; key: FrameStepKey | null; picture: VideoFrame | OffscreenCanvas }
+	> {
+		const composer = fromMemory ? this.composer() : undefined;
+		return this.withFrameSources('RepeatCheck', async (animatedFrames) => {
+			this.activeDecoders.clear();
+			this.activeNestedRenderers.clear();
+			const outputEffects = sequenceColorGradeEffectsAtFrame(this.adjustmentLayers, frame);
+			const inMemory = composer !== undefined && this.compositionCanvas === this.canvas;
+			const steps = await this.resolveSteps(frame, animatedFrames, inMemory);
+			const key = frameStepKey(steps, this.backgroundColor, outputEffects);
+			if (key && prevKey && sameFrameStepKey(key, prevKey)) {
+				this.itemRasterizer.release();
+				this.releaseInactiveSources();
+				return { repeated: true, key };
+			}
+			if (inMemory) {
+				const picture = await composer.compose(steps, frame, this.backgroundColor, outputEffects);
+				if (picture) {
+					this.itemRasterizer.release();
+					this.releaseInactiveSources();
+					return { repeated: false, key, picture };
+				}
+			}
+			await this.drawStepsToCanvas(steps, frame, outputEffects);
+			this.itemRasterizer.release();
+			this.releaseInactiveSources();
+			return {
+				repeated: false,
+				key,
+				picture: fromMemory ? this.composer().fromCanvas(this.canvas) : this.canvas
+			};
+		});
+	}
+
 	/** Made for the first frame that is drawn: it takes a GPU context, which others never need. */
 	private stack(): CanvasStackCompositor {
 		this.stackCompositor ??= new CanvasStackCompositor(
@@ -931,6 +1082,17 @@ export class TimelineFrameRenderer {
 				return picture;
 			}
 		}
+		await this.drawStepsToCanvas(steps, frame, outputEffects);
+		this.itemRasterizer.release();
+		this.releaseInactiveSources();
+		return null;
+	}
+
+	private async drawStepsToCanvas(
+		steps: readonly PictureStep[],
+		frame: number,
+		outputEffects: TimelineItem['effects']
+	): Promise<void> {
 		const stack = this.stack();
 		stack.beginFrame(this.width, this.height, this.backgroundColor);
 		const time = frame / this.fps;
@@ -945,7 +1107,6 @@ export class TimelineFrameRenderer {
 			const { source, item, alpha, masks } = await drawable(step);
 			stack.compositeLayer(source, item, alpha, time, masks);
 		}
-		this.itemRasterizer.release();
 		stack.applyOutputEffects(outputEffects, frame / this.fps);
 
 		stack.assertExactRender();
@@ -962,8 +1123,6 @@ export class TimelineFrameRenderer {
 				(this.canvas.height - this.height) / 2
 			);
 		}
-		this.releaseInactiveSources();
-		return null;
 	}
 
 	private releaseInactiveSources(): void {
@@ -1122,9 +1281,10 @@ export class TimelineSegmentRenderer {
 	private readonly fromMemory: Promise<boolean>;
 	private readonly joiner: StreamJoiner | null;
 	private splicer: SegmentSplicer | null = null;
+	private damager: DamageSegmentEncoder | null = null;
 
 	constructor(
-		project: Project,
+		private readonly project: Project,
 		private readonly settings: VideoSegmentSettings
 	) {
 		this.fps = project.metadata.fps;
@@ -1136,21 +1296,61 @@ export class TimelineSegmentRenderer {
 
 	async encode(segment: VideoSegment, onFrame: () => void): Promise<EncodedVideoSegment> {
 		const { joiner } = this;
-		if (!segment.splice || !joiner) return this.render(segment, onFrame);
-		let copied = 0;
-		try {
-			return await this.copy(segment, segment.splice, joiner, () => {
-				copied++;
-				onFrame();
-			});
-		} catch (error) {
-			if (isAbortError(error)) throw error;
-			// Whatever went wrong with copying, rendering is always correct. Frames that were already reported are not counted again.
+		if (segment.splice && joiner) {
+			let copied = 0;
+			try {
+				return await this.copy(segment, segment.splice, joiner, () => {
+					copied++;
+					onFrame();
+				});
+			} catch (error) {
+				if (isAbortError(error)) throw error;
+				// Whatever went wrong with copying, rendering is always correct. Frames that were already reported are not counted again.
+				return await this.render(segment, () => {
+					if (copied > 0) copied--;
+					else onFrame();
+				});
+			}
+		}
+		if (segment.damage && joiner) {
+			let done = 0;
+			try {
+				const encoded = await this.encodeDamage(segment, segment.damage, joiner, () => {
+					done++;
+					onFrame();
+				});
+				if (encoded) return encoded;
+			} catch (error) {
+				if (isAbortError(error)) throw error;
+				if (error instanceof Error && error.message.startsWith(SPLICE_FAILED)) throw error;
+			}
 			return await this.render(segment, () => {
-				if (copied > 0) copied--;
+				if (done > 0) done--;
 				else onFrame();
 			});
 		}
+		return this.render(segment, onFrame);
+	}
+
+	private async encodeDamage(
+		segment: VideoSegment,
+		mode: DamageMode,
+		joiner: StreamJoiner,
+		onFrame: () => void
+	): Promise<EncodedVideoSegment | null> {
+		this.splicer?.release();
+		if (!this.damager) {
+			const { DamageSegmentEncoder } = await import('./damage-segment');
+			this.damager = new DamageSegmentEncoder(
+				this.project,
+				this.settings,
+				joiner,
+				this.renderer,
+				this.fps
+			);
+		}
+		const fromMemory = await this.fromMemory;
+		return this.damager.encode(segment, mode, fromMemory, onFrame);
 	}
 
 	private async copy(
@@ -1159,6 +1359,7 @@ export class TimelineSegmentRenderer {
 		joiner: StreamJoiner,
 		onFrame: () => void
 	): Promise<EncodedVideoSegment> {
+		this.damager?.release();
 		if (!this.splicer) {
 			// Loaded here because it can fail, and rendering must not need it.
 			const { SegmentSplicer } = await import('./splice-segment');
@@ -1171,6 +1372,7 @@ export class TimelineSegmentRenderer {
 	private async render(segment: VideoSegment, onFrame: () => void): Promise<EncodedVideoSegment> {
 		// A decoder and an encoder take its place in memory.
 		this.splicer?.release();
+		this.damager?.release();
 		const { fps } = this;
 		const { firstFrame, frameCount } = segment;
 		const packets: EncodedVideoSegment['packets'] = [];
@@ -1214,6 +1416,7 @@ export class TimelineSegmentRenderer {
 
 	dispose(): void {
 		this.splicer?.release();
+		this.damager?.release();
 		this.renderer.dispose();
 	}
 }
@@ -1390,8 +1593,11 @@ export async function renderMultiTrackVideoArtifact(
 		width,
 		height,
 		startFrame,
-		burnSubtitles: subtitleMode === 'burn'
+		burnSubtitles: subtitleMode === 'burn',
+		quality: options.quality ?? 'standard'
 	};
+	let described: Promise<Uint8Array | null> | null = null;
+	const describe = (): Promise<Uint8Array | null> => (described ??= describeEncoder(settings, fps));
 	const splices =
 		options.encodeSegments && options.copyPictures !== false
 			? await prepareSplices({
@@ -1400,15 +1606,31 @@ export async function renderMultiTrackVideoArtifact(
 					settings,
 					quality: options.quality ?? 'standard',
 					totalFrames,
-					describeEncoder: () => describeEncoder(settings, fps),
+					describeEncoder: describe,
 					signal: options.signal
 				})
 			: null;
+	const plannedJob =
+		options.encodeSegments && options.copyPictures !== false
+			? await prepareDamageJob({
+					project,
+					media: mediaPool.mediaList,
+					settings,
+					quality: options.quality ?? 'standard',
+					totalFrames,
+					existing: splices,
+					describeEncoder: describe
+				})
+			: splices;
 	const videoTrack = createVideoTrack(
 		{
 			project,
-			settings: { ...settings, join: splices?.join },
-			pieces: splices?.pieces,
+			settings: {
+				...settings,
+				join: plannedJob?.join,
+				partialInput: plannedJob?.partialInput
+			},
+			pieces: plannedJob?.pieces,
 			totalFrames,
 			signal: options.signal,
 			onProgress: (framesDone) => report(options, 'rendering', framesDone, totalFrames)

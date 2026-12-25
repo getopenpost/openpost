@@ -1179,7 +1179,7 @@ describe('Trim dead time in screen recordings using clip.speed ripple + speed si
 });
 
 describe('Agent command catalog exposure', () => {
-	it('exposes focus.zoomOnClicks, demo.trimDeadTime, and multicam.autoSwitch with descriptions and schemas', () => {
+	it('exposes focus.zoomOnClicks, demo.trimDeadTime, and multicam.autoSwitch with descriptions and schemas, and hides duplicate focus.autoFromCursor', () => {
 		const unregister = editorCommands.register([...demoCommands, ...multicamCommands]);
 		try {
 			const entries = new Map(agentCommandEntries().map((entry) => [entry.id, entry]));
@@ -1188,8 +1188,14 @@ describe('Agent command catalog exposure', () => {
 				expect(entry).toBeDefined();
 				expect(entry!.exclusive).toBe(true);
 				expect(entry!.description && entry!.description.length).toBeGreaterThan(40);
+				expect(entry!.description && entry!.description.length).toBeLessThan(300);
 				expect(entry!.args_schema).toBeDefined();
 			}
+			expect(entries.has('focus.autoFromCursor')).toBe(false);
+			expect(editorCommands.get('focus.autoFromCursor')?.agent).toBe(false);
+			expect(editorCommands.get('focus.autoFromCursor')?.agentReplacement).toBe(
+				'focus.zoomOnClicks'
+			);
 		} finally {
 			unregister();
 		}

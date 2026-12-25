@@ -423,9 +423,15 @@ export function fitFocusToBounds(
 	};
 }
 
+export interface GeneratedScreenZoom {
+	zoom: FocusZoom;
+	confidence: 'high' | 'medium';
+	kind: DetectedScreenEvent['kind'];
+}
+
 /**
- * Generates ordinary FocusZoom keyframes from visually detected screen events
- * (pointer clicks, pause-then-change regions, and typing stretches).
+ * Generates ordinary FocusZoom keyframes (plus per-zoom confidence) from visually
+ * detected screen events (pointer clicks, pause-then-change regions, and typing stretches).
  *
  * Guarantees:
  * - Close clicks join cleanly (merged when close in space, back-to-back pan when far).
@@ -433,14 +439,14 @@ export function fitFocusToBounds(
  * - Tracked pointer positions during every zoom stay strictly inside the zoomed viewport.
  * - Eases in and out (`motion: 'smooth'` by default).
  */
-export function generateScreenAutoZooms(
+export function generateScreenAutoZoomsWithConfidence(
 	events: readonly DetectedScreenEvent[],
 	pointerSamples: readonly PointerSample[],
 	clipStart: number,
 	clipEnd: number,
 	existing: readonly FocusZoom[] = [],
 	options: AutoZoomGenerationOptions = {}
-): FocusZoom[] {
+): GeneratedScreenZoom[] {
 	if (!events.length) return [];
 	const preferredZoom = Math.min(4, Math.max(1.15, options.zoom ?? 2));
 	const motion = options.motion ?? 'smooth';
@@ -457,6 +463,8 @@ export function generateScreenAutoZooms(
 		points: DemoPoint[];
 		still: boolean;
 		lastEventTime: number;
+		confidence: 'high' | 'medium';
+		kind: DetectedScreenEvent['kind'];
 	}
 
 	const segments: Segment[] = [];
@@ -482,6 +490,7 @@ export function generateScreenAutoZooms(
 				prev.points.push(ev.target);
 				prev.still = true;
 				prev.lastEventTime = ev.end;
+				if (ev.confidence === 'high') prev.confidence = 'high';
 				continue;
 			}
 
@@ -497,6 +506,7 @@ export function generateScreenAutoZooms(
 					prev.points.push(ev.target);
 					prev.still = prev.still || ev.still;
 					prev.lastEventTime = Math.max(prev.lastEventTime, ev.time);
+					if (ev.confidence === 'high') prev.confidence = 'high';
 					continue;
 				}
 
@@ -513,7 +523,9 @@ export function generateScreenAutoZooms(
 					region: { ...ev.region },
 					points: [ev.target],
 					still: ev.still,
-					lastEventTime: ev.time
+					lastEventTime: ev.time,
+					confidence: ev.confidence,
+					kind: ev.kind
 				});
 				continue;
 			}
@@ -525,16 +537,18 @@ export function generateScreenAutoZooms(
 			region: { ...ev.region },
 			points: [ev.target],
 			still: ev.still,
-			lastEventTime: ev.time
+			lastEventTime: ev.time,
+			confidence: ev.confidence,
+			kind: ev.kind
 		});
 	}
 
 	// Ensure strict non-overlap and pointer safety for every generated FocusZoom.
 	const kept = options.replace ? [] : existing;
-	const generated: FocusZoom[] = [];
+	const generated: GeneratedScreenZoom[] = [];
 	for (let i = 0; i < segments.length; i++) {
 		const seg = segments[i]!;
-		const prev = generated[generated.length - 1];
+		const prev = generated[generated.length - 1]?.zoom;
 		const start = prev && seg.start < prev.end ? prev.end : seg.start;
 		const end = seg.end;
 		if (end <= start + 0.1) continue;
@@ -554,15 +568,37 @@ export function generateScreenAutoZooms(
 
 		const fitted = fitFocusToBounds(seg.region, activePointerPoints, preferredZoom);
 		generated.push({
-			id: crypto.randomUUID(),
-			start,
-			end,
-			target: fitted.target,
-			zoom: fitted.zoom,
-			motion,
-			mode: 'manual'
+			zoom: {
+				id: crypto.randomUUID(),
+				start,
+				end,
+				target: fitted.target,
+				zoom: fitted.zoom,
+				motion,
+				mode: 'manual'
+			},
+			confidence: seg.confidence,
+			kind: seg.kind
 		});
 	}
 
 	return generated;
+}
+
+export function generateScreenAutoZooms(
+	events: readonly DetectedScreenEvent[],
+	pointerSamples: readonly PointerSample[],
+	clipStart: number,
+	clipEnd: number,
+	existing: readonly FocusZoom[] = [],
+	options: AutoZoomGenerationOptions = {}
+): FocusZoom[] {
+	return generateScreenAutoZoomsWithConfidence(
+		events,
+		pointerSamples,
+		clipStart,
+		clipEnd,
+		existing,
+		options
+	).map((entry) => entry.zoom);
 }

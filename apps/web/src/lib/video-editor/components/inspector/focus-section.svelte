@@ -93,6 +93,13 @@
 						setCurrentFrame(item.from);
 				}}>{m.demo_add()}</Button
 			>
+			<Button
+				size="sm"
+				variant="ghost"
+				disabled={busy !== null}
+				onclick={() => editorCommands.invoke('focus.analyze', { itemId: item.id })}
+				>{m.demo_find()}</Button
+			>
 		</div>
 		{#if feedback}<p class="text-xs text-muted-foreground" role="alert">{feedback}</p>{/if}
 		{#if demoSession.target?.itemId === item.id}<p class="text-xs text-muted-foreground">

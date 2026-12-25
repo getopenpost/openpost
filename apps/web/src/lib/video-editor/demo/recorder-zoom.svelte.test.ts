@@ -229,6 +229,17 @@ it(
 		// 1. Zoom on clicks from pixels alone (no cursor JSON).
 		const zoomReply = await editorCommands.invoke('focus.zoomOnClicks', { itemId: 'clip-screen' });
 		expect(zoomReply).toMatchObject({ ok: true, source: 'picture' });
+		if (zoomReply.ok) {
+			expect(zoomReply.notice).toBe(
+				m.demo_zoom_done_picture({ count: 'count' in zoomReply ? Number(zoomReply.count) : 0 })
+			);
+			const returnedZooms =
+				'zooms' in zoomReply && Array.isArray(zoomReply.zooms) ? zoomReply.zooms : [];
+			expect(returnedZooms.length).toBeGreaterThanOrEqual(2);
+			for (const entry of returnedZooms) {
+				expect(['high', 'medium']).toContain(entry.confidence);
+			}
+		}
 		const zoomedItem = timelineStore.itemById.get('clip-screen')!;
 		const zooms = zoomedItem.demo?.role === 'screen' ? (zoomedItem.demo.focus ?? []) : [];
 		expect(zooms.length).toBeGreaterThanOrEqual(2);
@@ -402,6 +413,7 @@ it.each([
 			await expect
 				.element(page.getByRole('button', { name: m.demo_trim_dead_time() }))
 				.toBeVisible();
+			await expect.element(page.getByRole('button', { name: m.demo_find() })).toBeVisible();
 			expect(host.scrollWidth).toBeLessThanOrEqual(host.clientWidth);
 			await mounted.unmount();
 		} finally {
@@ -409,3 +421,59 @@ it.each([
 		}
 	}
 );
+
+it('renders CamerasPanel wide-shot picker cleanly at 320 px with long angle names and one label', async () => {
+	const makeMeta = (id: string, name: string): MediaMetadata => ({
+		id,
+		storageType: 'cloud',
+		fileName: `${name}.mp4`,
+		fileSize: 100,
+		mimeType: 'video/mp4',
+		duration: 8,
+		width: 320,
+		height: 180,
+		fps: 30,
+		codec: 'avc1',
+		bitrate: 100_000,
+		tags: ['video'],
+		hasAudio: true
+	});
+	const longNames = [
+		'Main Studio Overview Camera Wide Angle',
+		'Host Close-Up Interview Desk Camera Left',
+		'Guest Close-Up Interview Desk Camera Right'
+	];
+	mediaPool.upsert(makeMeta('cam-1', 'wide'), 'ready');
+	mediaPool.upsert(makeMeta('cam-2', 'host'), 'ready');
+	mediaPool.upsert(makeMeta('cam-3', 'guest'), 'ready');
+	await editorCommands.invoke('multicam.create', {
+		mediaIds: ['cam-1', 'cam-2', 'cam-3'],
+		names: longNames,
+		sound: 'cam-1',
+		offsets: [
+			{ media_id: 'cam-1', offset_seconds: 0 },
+			{ media_id: 'cam-2', offset_seconds: 0 },
+			{ media_id: 'cam-3', offset_seconds: 0 }
+		]
+	});
+	timelineStore._setCurrentFrame(0);
+	await page.viewport(320, 800);
+	const host = document.createElement('div');
+	host.style.width = '320px';
+	host.className = 'video-editor-theme';
+	host.dataset.density = 'editor';
+	document.body.append(host);
+	try {
+		const mounted = await render(CamerasPanel, { target: host });
+		await expect.element(page.getByText(m.video_editor_multicam_wide_shot())).toBeVisible();
+		const wideTrigger = page.getByRole('combobox', { name: m.video_editor_multicam_wide_shot() });
+		await expect.element(wideTrigger).toBeVisible();
+		await wideTrigger.click();
+		await expect.element(page.getByRole('option', { name: longNames[0]! })).toBeVisible();
+		await page.getByRole('option', { name: longNames[0]! }).click();
+		expect(host.scrollWidth).toBeLessThanOrEqual(host.clientWidth);
+		await mounted.unmount();
+	} finally {
+		host.remove();
+	}
+});

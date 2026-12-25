@@ -20,7 +20,7 @@ import { demoLayouts, demoLayout, roles } from '../demo/demo-layout.ts';
 import {
 	DEFAULT_EDGE_SNAP_RATIO,
 	generateClickAutoZooms,
-	generateScreenAutoZooms
+	generateScreenAutoZoomsWithConfidence
 } from '../demo/auto-zoom.ts';
 import { findDeadTimeIntervals } from '../demo/dead-time.ts';
 import {
@@ -380,7 +380,8 @@ export const demoCommands = [
 						end: z.end,
 						zoom: z.zoom,
 						target: z.target,
-						mode: z.mode ?? 'manual'
+						mode: z.mode ?? 'manual',
+						confidence: 'exact' as const
 					}))
 				};
 			}
@@ -401,7 +402,7 @@ export const demoCommands = [
 			const currentSpan = getItemSourceSpanSeconds(current, store.fps);
 			if (!currentSpan) return invalid();
 			const currentExisting = screen(current).focus ?? [];
-			const generated = generateScreenAutoZooms(
+			const generated = generateScreenAutoZoomsWithConfidence(
 				analyzed.value.events,
 				analyzed.value.pointerSamples,
 				currentSpan.start,
@@ -417,22 +418,25 @@ export const demoCommands = [
 			if (!generated.length) {
 				return commandFailure('no-activity', m.demo_none(), { tone: 'info' });
 			}
-			const saved = setFocus(current, [...(a.replace ? [] : currentExisting), ...generated]);
+			const focusList = generated.map((entry) => entry.zoom);
+			const saved = setFocus(current, [...(a.replace ? [] : currentExisting), ...focusList]);
 			if (!saved.ok) return saved;
 			return {
 				...saved,
 				source: 'picture' as const,
 				count: generated.length,
 				clicksFound: analyzed.value.events.length,
-				notice: m.demo_zoom_done({ count: generated.length }),
-				tone: 'success' as const,
-				zooms: generated.map((z) => ({
+				notice: m.demo_zoom_done_picture({ count: generated.length }),
+				tone: 'info' as const,
+				zooms: generated.map(({ zoom: z, confidence, kind }) => ({
 					id: z.id,
 					start: z.start,
 					end: z.end,
 					zoom: z.zoom,
 					target: z.target,
-					mode: z.mode ?? 'manual'
+					mode: z.mode ?? 'manual',
+					confidence,
+					kind
 				}))
 			};
 		}

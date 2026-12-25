@@ -3759,7 +3759,6 @@
 	"video_editor_path_topology_locked": "Punkty, kolejność i zamknięcie ścieżki pozostają zablokowane, dopóki istnieją klatki kluczowe ścieżki.",
 	"video_editor_path_animation_frame_blocked": "Nie można tu zmienić klatek kluczowych ścieżki, ponieważ głowica odtwarzania jest poza klipem lub wewnątrz przejścia.",
 	"video_editor_transition": "Przejście",
-	"video_editor_transition_duration": "Czas trwania przejścia",
 	"video_editor_transition_resize_start": "Zmień początek przejścia",
 	"video_editor_transition_resize_end": "Zmień koniec przejścia",
 	"video_editor_break_transition": "Usuń przejście",

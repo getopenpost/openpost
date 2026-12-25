@@ -3593,7 +3593,6 @@
 	"video_editor_path_topology_locked": "Pfadpunkte, Reihenfolge und Abschluss bleiben gesperrt, solange Pfad-Keys existieren.",
 	"video_editor_path_animation_frame_blocked": "Pfad-Keys können hier nicht geändert werden, weil der Abspielkopf außerhalb des Clips oder innerhalb eines Übergangs liegt.",
 	"video_editor_transition": "Übergang",
-	"video_editor_transition_duration": "Dauer des Übergangs",
 	"video_editor_transition_resize_start": "Übergangsbeginn in der Größe ändern",
 	"video_editor_transition_resize_end": "Übergangsende in der Größe ändern",
 	"video_editor_break_transition": "Übergang entfernen",

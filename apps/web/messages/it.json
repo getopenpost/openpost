@@ -3702,7 +3702,6 @@
 	"video_editor_path_topology_locked": "I punti del percorso, l'ordine e la chiusura rimangono bloccati finché esistono le chiavi del percorso.",
 	"video_editor_path_animation_frame_blocked": "Le chiavi del percorso non possono cambiare qui perché la testina di riproduzione è all'esterno della clip o all'interno di una transizione.",
 	"video_editor_transition": "Transizione",
-	"video_editor_transition_duration": "Durata della transizione",
 	"video_editor_transition_resize_start": "Ridimensiona l'inizio della transizione",
 	"video_editor_transition_resize_end": "Ridimensiona la fine della transizione",
 	"video_editor_break_transition": "Rimuovi la transizione",

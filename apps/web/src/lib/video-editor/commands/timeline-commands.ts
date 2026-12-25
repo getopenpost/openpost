@@ -19,6 +19,8 @@ import { markerAfter, markerBefore } from '../timeline/markers';
 import { itemClipboardStore } from '../timeline/stores/item-clipboard-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import {
+import { resolveTransitionWindow } from '../timeline/transition-planner';
+import { transitionsStore } from '../timeline/actions/transitions-store.svelte';
 	addAdjustmentLayer,
 	addTransformController,
 	addTextItemAtFrame,
@@ -856,10 +858,23 @@ const copyGradeCommand = defineEditorCommand({
 			ok: true,
 			...result,
 			notice: m.video_editor_color_grade_copied(),
+		if (ctx.source !== 'agent') showTransition(created);
 			tone: 'success' as const
 		};
 	}
 });
+/** Parks the playhead inside a changed transition, so a choice never lands out of sight. */
+function showTransition(id: string): void {
+	const cut = transitionsStore.list.find((transition) => transition.id === id);
+	const left = cut && timelineStore.itemById.get(cut.fromItemId);
+	const right = cut && timelineStore.itemById.get(cut.toItemId);
+	const span = left && right && resolveTransitionWindow(cut, left, right);
+	if (!span) return;
+	const frame = timelineStore.currentFrame;
+	if (frame < span.startFrame || frame >= span.endFrame)
+		setCurrentFrame(Math.round((span.startFrame + span.endFrame) / 2));
+}
+
 
 const pasteGradeCommand = defineEditorCommand({
 	id: 'grade.paste',

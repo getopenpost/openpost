@@ -3598,7 +3598,6 @@
 	"video_editor_path_topology_locked": "Yol anahtarları varken yol noktaları, sıraları ve kapanış durumu kilitli kalır.",
 	"video_editor_path_animation_frame_blocked": "Oynatma imleci klip dışında veya bir geçişin içinde olduğu için yol anahtarları burada değiştirilemez.",
 	"video_editor_transition": "Geçiş",
-	"video_editor_transition_duration": "Geçiş süresi",
 	"video_editor_transition_resize_start": "Geçiş başlangıcını yeniden boyutlandır",
 	"video_editor_transition_resize_end": "Geçiş bitişini yeniden boyutlandır",
 	"video_editor_break_transition": "Geçişi kaldır",

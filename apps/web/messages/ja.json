@@ -3598,7 +3598,6 @@
 	"video_editor_path_topology_locked": "パスのキーフレームが存在する間、点の位置・順序・閉鎖状態は固定されます。",
 	"video_editor_path_animation_frame_blocked": "再生ヘッドがクリップ外またはトランジション内のため、ここではパスのキーフレームを変更できません。",
 	"video_editor_transition": "トランジション",
-	"video_editor_transition_duration": "トランジションの長さ",
 	"video_editor_transition_resize_start": "トランジションの始点を変更",
 	"video_editor_transition_resize_end": "トランジションの終点を変更",
 	"video_editor_break_transition": "トランジションを削除",

@@ -3598,7 +3598,6 @@
 	"video_editor_path_topology_locked": "存在路径关键帧期间，路径的点、顺序和闭合状态保持锁定。",
 	"video_editor_path_animation_frame_blocked": "播放头位于剪辑之外或转场之内时，路径关键帧无法更改。",
 	"video_editor_transition": "转场",
-	"video_editor_transition_duration": "转场时长",
 	"video_editor_transition_resize_start": "调整转场起始点",
 	"video_editor_transition_resize_end": "调整转场结束点",
 	"video_editor_break_transition": "移除转场",

@@ -3598,7 +3598,6 @@
 	"video_editor_path_topology_locked": "Los puntos de ruta, el orden y el cierre permanecen bloqueados mientras existen las teclas de ruta.",
 	"video_editor_path_animation_frame_blocked": "Las teclas de ruta no pueden cambiar aquí porque el cabezal de juego está fuera del clip o dentro de una transición.",
 	"video_editor_transition": "Transición",
-	"video_editor_transition_duration": "Duración de la transición",
 	"video_editor_transition_resize_start": "Redimensionar el inicio de la transición",
 	"video_editor_transition_resize_end": "Redimensionar final de transición",
 	"video_editor_break_transition": "Eliminar la transición",

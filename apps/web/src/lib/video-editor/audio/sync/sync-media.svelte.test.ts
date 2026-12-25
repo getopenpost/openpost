@@ -95,9 +95,13 @@ describe('sync by sound with real files', () => {
 		);
 		const answer = await editorCommands.invoke('clips.syncBySound', { itemIds: clips });
 		expect(answer).toMatchObject({ ok: true, changed: true, undoable: true });
-		const starts = clips.map((id) => timelineStore.itemById.get(id)!.from);
-		expect(starts[1]! - starts[0]!).toBe(280);
-		expect(starts[2]! - starts[0]!).toBe(816);
+		// Where each file's first moment falls on the timeline, whichever frame its clip starts on.
+		const [cameraZero, phoneZero, recorderZero] = clips.map((id) => {
+			const clip = timelineStore.itemById.get(id)!;
+			return clip.from / 30 - (clip.sourceStart ?? 0) / (clip.sourceFps ?? 30);
+		});
+		expect(Math.abs(phoneZero! - cameraZero! - 9.3456)).toBeLessThan(0.002);
+		expect(Math.abs(recorderZero! - cameraZero! - 27.21)).toBeLessThan(0.002);
 		expect(mediaTasks.count).toBe(0);
 	});
 

@@ -115,7 +115,7 @@ function mixedDocument(): MixedDocumentFixture {
 			flip_y: false
 		},
 		paint: {
-			kind: 'brush',
+			kind: 'stroke',
 			color: '#a855f7',
 			size: 10,
 			opacity: 0.85,
@@ -174,6 +174,7 @@ function mixedDocument(): MixedDocumentFixture {
 				type: 'diamond',
 				start: { x: 0, y: 0 },
 				end: { x: 400, y: 320 },
+				reverse: false,
 				stops: [
 					{ offset: 0, color: '#f8fafc' },
 					{ offset: 1, color: '#e2e8f0' }

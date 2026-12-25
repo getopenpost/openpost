@@ -2337,7 +2337,7 @@ export class OpenPostFabricAdapter {
 				context.save();
 				context.globalAlpha = paint.opacity;
 				const strokeExpand =
-					paint.kind === 'brush'
+					paint.kind === 'stroke'
 						? (paint.size / 2) *
 							Math.max(
 								currentWidth / Math.max(1, paint.source_width),

@@ -26,7 +26,22 @@ Add a new kind to `internal/jobregistry/definitions.go`, with a lane and deadlin
 
 ## Lanes, deadlines and leases
 
-Each lane worker claims its registered kinds one at a time. Publishing has its own lane with three workers, so posts due at the same minute go out side by side, and one post sends to up to four accounts at once (versions of the same account keep their order). Inbox collection and sending have their own lanes, so a scheduled post never waits behind AI builds, image generation, media probes or sweeps. AI planning runs (`planning_run`: post directions and idea discovery, which a person waits on) have the `planning` lane, so they never queue behind a publication build. Large upload verification (`media_upload_verify`, which hashes up to 16 GiB from object storage) has the `media_verify` lane, so it never holds up general work. Everything else runs in the general lane.
+A worker claims its lane's kinds one at a time, so a kind that can take minutes never shares a lane with work that has a time to keep or that somebody waits on. `jobregistry.Lanes` lists every lane with its worker count, and the process starts exactly those workers:
+
+| Lane                             | Runs                                                                                            |
+| -------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `general`                        | Short work: sweeps, token refresh, emails, webhooks, scheduled account checks                   |
+| `publish` (12 workers)           | One destination of one post per job, so destinations due at the same minute go out side by side |
+| `inbox_collection`, `inbox_send` | Messages, and the replies and review actions people send                                        |
+| `collection`                     | Analytics, comments, account activity and imports, read page after page                         |
+| `workflows`                      | Workflow polls and runs, which may call HTTP services and AI                                    |
+| `planning`                       | AI planning runs a person waits on                                                              |
+| `build`                          | Publication builds, clip suggestions and generated images                                       |
+| `media_verify`                   | Hashing large uploads, up to 16 GiB                                                             |
+| `upkeep`                         | Media probes, media cleanup and storage deletion                                                |
+| `comment_triage`                 | Optional model calls about public comments                                                      |
+
+A job that covers many items (a sweep, a storage deletion) processes all of them and returns the joined errors. One failing item never keeps the ones after it.
 
 ## One delivery job per destination
 

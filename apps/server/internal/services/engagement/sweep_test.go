@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -87,4 +89,65 @@ func TestSweepStoresADisabledAccountOnceAndKeepsItsCursor(t *testing.T) {
 	queued, err = s.refreshWorkspace(t.Context(), "w", false)
 	require.NoError(t, err)
 	require.Equal(t, 9, queued)
+}
+
+type selectiveGate struct{ enabled map[string]bool }
+
+func (g *selectiveGate) IsEffectiveEnabled(_ context.Context, accountID, _ string) (bool, error) {
+	return g.enabled[accountID], nil
+}
+
+func TestRefreshWorkspaceContinuesPastSinglePostOrAccountError(t *testing.T) {
+	t.Parallel()
+	s := admissionTestService(t)
+	clock := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return clock }
+	s.SetFeatureGate(&selectiveGate{enabled: map[string]bool{"a": true, "a2": true, "a-disabled": false}})
+	s.SetProvider("bluesky", &moderationProvider{})
+	s.SetActivityProvider("bluesky", &activityProvider{pages: map[string]platform.AccountActivityPage{"": {}}})
+
+	for _, row := range []any{
+		&models.SocialAccount{ID: "a2", WorkspaceID: "w", Platform: "bluesky", AccountID: "remote-2", Slug: "remote-2", AccessTokenEnc: []byte("token"), IsActive: true},
+		&models.SocialAccount{ID: "a-disabled", WorkspaceID: "w", Platform: "bluesky", AccountID: "remote-3", Slug: "remote-3", AccessTokenEnc: []byte("token"), IsActive: true},
+		&models.Rendition{ID: "r2", PublicationID: "p", SocialAccountID: "a2", Platform: "bluesky", TargetKey: "r2", ExternalID: "remote-r2", Status: models.RenditionStatusPublished},
+		&models.Rendition{ID: "r3", PublicationID: "p", SocialAccountID: "a-disabled", Platform: "bluesky", TargetKey: "r3", ExternalID: "remote-r3", Status: models.RenditionStatusPublished},
+	} {
+		_, err := s.db.NewInsert().Model(row).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	_, err := s.db.NewUpdate().Model((*models.Rendition)(nil)).Set("external_id = 'remote-r'").Where("id = 'r'").Exec(t.Context())
+	require.NoError(t, err)
+
+	_, err = s.db.ExecContext(t.Context(), `
+		CREATE FUNCTION fail_selected_engagement_jobs() RETURNS trigger AS $$
+		BEGIN
+			IF NEW.payload::text LIKE '%"r"%' OR NEW.payload::text LIKE '%"a"%' THEN
+				RAISE EXCEPTION 'simulated enqueue failure';
+			END IF;
+			RETURN NEW;
+		END;
+		$$ LANGUAGE plpgsql;
+		CREATE TRIGGER fail_selected_engagement_jobs_trg
+			BEFORE INSERT ON jobs
+			FOR EACH ROW EXECUTE FUNCTION fail_selected_engagement_jobs();
+	`)
+	require.NoError(t, err)
+
+	queued, err := s.refreshWorkspace(t.Context(), "w", false)
+	require.ErrorContains(t, err, "simulated enqueue failure")
+	require.Equal(t, 2, queued, "failing one post and one account must still queue the healthy post and healthy account activity")
+
+	var jobs []models.Job
+	require.NoError(t, s.db.NewSelect().Model(&jobs).Where("type IN (?, ?)", JobTypeEngagementSync, jobregistry.TypeEngagementAccountSync).Order("type ASC").Scan(t.Context()))
+	require.Len(t, jobs, 2)
+	payloads := make([]string, 0, len(jobs))
+	for _, job := range jobs {
+		payloads = append(payloads, job.Payload)
+	}
+	require.Contains(t, payloads[0]+payloads[1], `"r2"`)
+	require.Contains(t, payloads[0]+payloads[1], `"a2"`)
+
+	var disabledState models.EngagementSyncState
+	require.NoError(t, s.db.NewSelect().Model(&disabledState).Where("rendition_id = 'r3'").Scan(t.Context()))
+	require.Equal(t, "disabled", disabledState.Status, "batch state updates must still run after an earlier post fails")
 }

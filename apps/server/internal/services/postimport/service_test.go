@@ -659,3 +659,42 @@ func TestYouTubeCursorExpiryUsesCycleAgeAndPreservesAuthoredImportChoice(t *test
 		})
 	}
 }
+
+func TestEnqueueDueContinuesPastSingleAccountError(t *testing.T) {
+	t.Parallel()
+	db := newPostImportTestDB(t)
+	now := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
+	account1 := seedPostImportAccount(t, db, "bluesky", "did:plc:one", "")
+	account2 := seedPostImportAccount(t, db, "mastodon", "acct-two", "https://mastodon.example")
+	for index, account := range []models.SocialAccount{account1, account2} {
+		_, err := db.NewInsert().Model(&models.PostImportState{
+			ID: fmt.Sprintf("state-%d", index), WorkspaceID: account.WorkspaceID,
+			SocialAccountID: account.ID, Platform: account.Platform, Enabled: true,
+			Status: "partial", ImportWatermark: now.Add(-time.Hour),
+			NextEligibleAt: now.Add(-time.Duration(2-index) * time.Minute),
+			CreatedAt:      now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
+		}).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	_, err := db.ExecContext(t.Context(), `
+		CREATE FUNCTION fail_first_postimport_job() RETURNS trigger AS $$
+		BEGIN
+			IF NEW.dedupe_key = 'account-bluesky' THEN
+				RAISE EXCEPTION 'simulated enqueue failure';
+			END IF;
+			RETURN NEW;
+		END;
+		$$ LANGUAGE plpgsql;
+		CREATE TRIGGER fail_first_postimport_job_trg
+			BEFORE INSERT ON jobs
+			FOR EACH ROW EXECUTE FUNCTION fail_first_postimport_job();
+	`)
+	require.NoError(t, err)
+
+	service := NewService(db, &stubTokenSource{token: "token"})
+	service.now = func() time.Time { return now }
+
+	queued, err := service.EnqueueDue(t.Context())
+	require.ErrorContains(t, err, "simulated enqueue failure")
+	require.Equal(t, 1, queued, "second due account must still be enqueued when the first fails")
+}

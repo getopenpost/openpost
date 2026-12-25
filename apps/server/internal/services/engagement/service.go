@@ -293,12 +293,15 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 	// A workspace has thousands of posts on a handful of accounts, so an
 	// account is read once and its refusals are stored together.
 	accounts := make(map[string]*collectionAccount)
+	var combined error
 	for _, post := range posts {
 		account, known := accounts[post.SocialAccountID]
 		if !known {
 			resolved, err := s.resolveRenditionAccount(ctx, post.SocialAccountID)
 			if err != nil {
-				return queued, err
+				combined = errors.Join(combined, err)
+				accounts[post.SocialAccountID] = &collectionAccount{}
+				continue
 			}
 			account = &collectionAccount{SocialAccount: resolved, enabled: resolved.ID != "" && s.isEngagementEnabled(ctx, resolved.ID)}
 			accounts[post.SocialAccountID] = account
@@ -332,7 +335,8 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 			}
 			available, next, budgetErr := s.xReadAvailable(ctx, account.SocialAccount, now)
 			if budgetErr != nil {
-				return queued, budgetErr
+				combined = errors.Join(combined, budgetErr)
+				continue
 			}
 			if !available {
 				_ = s.recordXDeferredState(ctx, post.RenditionID, account.SocialAccount, "budget_exhausted", "daily_read_budget", "X engagement collection reached this account's daily read budget.", next)
@@ -346,18 +350,22 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 		}
 		inserted, enqueueErr := s.enqueue(ctx, workspaceID, JobTypeEngagementSync, string(payload), runAt)
 		if enqueueErr != nil {
-			return queued, enqueueErr
+			combined = errors.Join(combined, enqueueErr)
+			continue
 		}
 		if inserted {
 			queued++
 		}
 	}
 	for _, account := range accounts {
+		if account.ID == "" {
+			continue
+		}
 		_ = s.recordStates(ctx, account.disabled, account.SocialAccount, "disabled", "feature_disabled", "Engagement is disabled for this account.", false, 0, 0)
 		_ = s.recordStates(ctx, account.unscoped, account.SocialAccount, "permission_required", "missing_scope", "Reconnect this account and grant engagement access.", false, 24*time.Hour, 0)
 	}
 	accountQueued, err := s.refreshAccountActivity(ctx, workspaceID, force)
-	return queued + accountQueued, err
+	return queued + accountQueued, errors.Join(combined, err)
 }
 
 //nolint:gocyclo // One sync preserves the shared provider gates while selecting the optional X incremental seam.

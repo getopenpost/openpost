@@ -83,3 +83,59 @@ func queueReminderEmailJobs(t *testing.T, db *bun.DB) []models.Job {
 		Order("run_at ASC", "id ASC").Scan(t.Context()))
 	return jobs
 }
+
+func TestRunQueueReminderSweepContinuesAfterSubscriptionFailure(t *testing.T) {
+	db := notificationsTestDB(t)
+	ctx := t.Context()
+	now := time.Date(2026, 9, 5, 9, 0, 0, 0, time.UTC)
+	sender := &recordingNotificationSender{}
+	service := NewService(db, Options{EmailDelivery: sender, PublicURL: "https://app.openpost.test"})
+	service.now = func() time.Time { return now }
+
+	seedQueueReminderWorkspace(t, db, now)
+	// Add user-1 to workspace-2 and activate workspace-2 with low runway too.
+	for _, row := range []any{
+		&models.WorkspaceMember{WorkspaceID: "workspace-2", UserID: "user-1", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive},
+		&models.SocialAccount{ID: "account-2", WorkspaceID: "workspace-2", Platform: "x", AccountID: "x-account-2", AccessTokenEnc: []byte("ciphertext"), IsActive: true},
+		&models.WorkspaceActivation{ID: "activation:workspace-2", WorkspaceID: "workspace-2", PublicationID: "queued-2", CreatedAt: now},
+		&models.Publication{
+			ID: "queued-2", WorkspaceID: "workspace-2", CreatedByID: "user-1", SourceText: "queued-2",
+			SourceContent: "queued-2", Status: models.PublicationStatusScheduled, ScheduledAt: now.Add(3 * 24 * time.Hour),
+			ActualRunAt: now.Add(3 * 24 * time.Hour), MetadataJSON: "{}", ReleasePlanJSON: "{}", CreatedAt: now, UpdatedAt: now,
+		},
+		&models.Rendition{
+			ID: "rendition-queued-2", PublicationID: "queued-2", SocialAccountID: "account-2", Platform: "x",
+			Body: "queued-2", SettingsJSON: "{}", Status: models.RenditionStatusScheduled, CreatedAt: now, UpdatedAt: now,
+		},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(ctx)
+		require.NoError(t, err)
+	}
+	for _, ws := range []string{"workspace-1", "workspace-2"} {
+		_, err := service.UpdateQueueReminderSettings(ctx, MuteActor{UserID: "user-1"}, ws, QueueReminderUpdate{
+			LowRunwayEnabled: true, RunwayDays: 7,
+		})
+		require.NoError(t, err)
+	}
+
+	_, err := db.ExecContext(ctx, `
+		CREATE FUNCTION fail_ws1_reminder() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.type = 'notification_email' AND NEW.payload->>'workspace_id' = 'workspace-1' THEN
+				RAISE EXCEPTION 'forced reminder enqueue failure';
+			END IF;
+			RETURN NEW;
+		END;
+		$$;
+		CREATE TRIGGER fail_ws1_reminder_trg
+			BEFORE INSERT ON jobs FOR EACH ROW EXECUTE FUNCTION fail_ws1_reminder();
+	`)
+	require.NoError(t, err)
+
+	err = service.RunQueueReminderSweep(ctx)
+	require.ErrorContains(t, err, "forced reminder enqueue failure")
+
+	jobs := queueReminderEmailJobs(t, db)
+	require.Len(t, jobs, 1, "later workspace reminder must still enqueue after workspace-1 fails")
+	require.Contains(t, jobs[0].Payload, `"workspace_id": "workspace-2"`)
+}

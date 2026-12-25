@@ -658,16 +658,16 @@ func main() {
 	inboxIngress := providerinbox.NewService(db, tokenEncryptor)
 	inboxIngress.SetReceiptScheduler(messagingService.ScheduleReceiptDrain)
 	xMessagingService.SetReceiptScheduler(messagingService.ScheduleReceiptDrain)
+	// The two inboxes share only the job: a failure in one never holds back the
+	// messages of the other.
 	drainInbox := func(ctx context.Context) error {
-		if _, err := inboxIngress.ProcessPending(ctx, 100, func(applyCtx context.Context, event providerinbox.Event) error {
+		_, metaErr := inboxIngress.ProcessPending(ctx, 100, func(applyCtx context.Context, event providerinbox.Event) error {
 			return messagingService.ProcessMetaReceipt(applyCtx, event, engagementService.RefreshFromWebhook)
-		}); err != nil {
-			return err
-		}
-		_, err := xMessagingService.Drain(ctx, func(applyCtx context.Context, accountID string, batch platform.FetchMessagesResult) error {
+		})
+		_, xErr := xMessagingService.Drain(ctx, func(applyCtx context.Context, accountID string, batch platform.FetchMessagesResult) error {
 			return messagingService.ApplyProviderEvents(applyCtx, accountID, platform.FetchMessageEventsResult{Conversations: batch.Conversations})
 		}, 100)
-		return err
+		return errors.Join(metaErr, xErr)
 	}
 	messagingService.SetReceiptDrainer(drainInbox)
 	registerRuntimeProvider := func(name string, adapter platform.Adapter) {
@@ -963,30 +963,22 @@ func main() {
 			AccountPreflight: accountPreflightService, ExternalWebhooks: externalWebhookService,
 			Telemetry: telemetryRecorder, Diagnostics: diagnosticsReporter,
 		}
-		// Each lane worker claims its registered job kinds one at a time, so
-		// scheduled posts and inbox replies never wait behind builds, probes or
-		// sweeps.
-		newLaneWorker := func(lane jobregistry.Lane) *queue.BackgroundWorker {
+		// Each worker runs its lane's jobs one at a time; the registry says how
+		// many workers a lane has.
+		for _, lane := range jobregistry.Lanes() {
 			services := workerServices
-			if lane == jobregistry.LaneInboxCollection || lane == jobregistry.LaneInboxSend {
+			if lane.Lane == jobregistry.LaneInboxCollection || lane.Lane == jobregistry.LaneInboxSend {
 				services.Telemetry, services.Diagnostics = nil, nil
 			}
-			laneWorker := queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, services)
-			laneWorker.SetLane(lane)
-			return laneWorker
-		}
-		worker = newLaneWorker(jobregistry.LaneGeneral)
-		laneWorkers = inboxWorkers{
-			newLaneWorker(jobregistry.LaneInboxCollection),
-			newLaneWorker(jobregistry.LaneInboxSend),
-			newLaneWorker(jobregistry.LanePlanning),
-			newLaneWorker(jobregistry.LaneMediaVerify),
-			newLaneWorker(jobregistry.LaneCommentTriage),
-		}
-		// Posts due at the same minute go out side by side: one long video
-		// upload must not hold back everyone else's schedule.
-		for range publishWorkers {
-			laneWorkers = append(laneWorkers, newLaneWorker(jobregistry.LanePublish))
+			for range lane.Workers {
+				laneWorker := queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, services)
+				laneWorker.SetLane(lane.Lane)
+				if lane.Lane == jobregistry.LaneGeneral {
+					worker = laneWorker
+				} else {
+					laneWorkers = append(laneWorkers, laneWorker)
+				}
+			}
 		}
 		for _, laneWorker := range append(inboxWorkers{worker}, laneWorkers...) {
 			if err := laneWorker.ValidateExecutors(); err != nil {

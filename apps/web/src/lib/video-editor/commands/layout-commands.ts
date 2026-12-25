@@ -198,7 +198,8 @@ const layoutApplyCommand = defineEditorCommand({
 	label: m.video_editor_bento_apply,
 	scope: 'timeline',
 	description:
-		'Arrange existing timeline clips or place media files at the playhead into a split screen, grid, corner picture-in-picture, vertical-beside-wide, or single-clip side fill in one undoable edit. Cells fill cleanly by default using existing crop (refit) and transform fields with optional per-cell fill/fit and focus point (0..1), gap, padding, and cornerRadius. When placing media, all clips share one length (shortest clip or seconds) and one clip keeps sound while others are muted. Returns the placed or updated item ids with start and duration.',
+		'Arrange existing itemIds or place visual media at the playhead into a split screen, grid, picture-in-picture or side-fill layout in one undo step. layout defaults by clip count; gap and padding default to 0 px. Returns item ids, starts and durations without moving other clips.',
+	keywords: ['split screen', 'bento', 'pip', 'grid', 'collage', 'side by side', 'blur background'],
 	args: layoutApplyArgs,
 	run: (_ctx, args) => {
 		let resolvedMedia: MediaMetadata[] | undefined;
@@ -283,7 +284,8 @@ const photosSlideshowCommand = defineEditorCommand({
 	label: m.video_editor_slideshow_add,
 	scope: 'timeline',
 	description:
-		'Place a batch of up to 200 photos (including 60+ photos in one call, one undo) as a finished slideshow. Orders photos as listed, by EXIF date taken, or by name; applies varied gentle movement (slow zoom in/out or pan using editable crop keyframes with smooth easing so neighbours differ and faces stay in frame); adds transitions; pairs consecutive portrait photos side by side on wide canvases (or puts a blurred copy behind lone portraits); and can fit total duration to end with existing timeline music or a supplied music file. Returns all created item ids with start and duration.',
+		'Place 1 to 200 photos as a timed slideshow with optional gentle crop-pan motion, transitions, portrait pairing and music fit. seconds defaults to 4 per slide, order to listed, movement to gentle and transition to fade. Returns created item ids; does not move existing clips.',
+	keywords: ['images', 'ken burns', 'montage', 'gallery', 'pictures', 'carousel'],
 	args: photosSlideshowArgs,
 	run: (_ctx, args) => {
 		const photos: MediaMetadata[] = [];

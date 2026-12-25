@@ -60,17 +60,28 @@ export function hasRegisteredEditorBrandFont(
 	);
 }
 
+const inFlightBrandFonts = new Map<string, Promise<void>>();
+
 async function loadEditorBrandFont(font: EditorBrandFont): Promise<void> {
 	if (hasRegisteredEditorBrandFont(font, document.fonts)) return;
 	const family = font.css_family || font.family;
-	const source = getAuthenticatedMediaURL(`/media/${font.media_id}`);
-	const face = new FontFace(family, `url("${source}")`, {
-		weight: String(font.weight),
-		style: font.style
+	const key = `${font.media_id}:${family}:${font.weight}:${font.style}`;
+	const existing = inFlightBrandFonts.get(key);
+	if (existing) return await existing;
+	const pending = (async () => {
+		const source = getAuthenticatedMediaURL(`/media/${font.media_id}`);
+		const face = new FontFace(family, `url("${source}")`, {
+			weight: String(font.weight),
+			style: font.style
+		});
+		await face.load();
+		registeredSources.set(face, { family, weight: face.weight, style: face.style, source });
+		document.fonts.add(face);
+	})().finally(() => {
+		if (inFlightBrandFonts.get(key) === pending) inFlightBrandFonts.delete(key);
 	});
-	await face.load();
-	registeredSources.set(face, { family, weight: face.weight, style: face.style, source });
-	document.fonts.add(face);
+	inFlightBrandFonts.set(key, pending);
+	await pending;
 }
 
 export async function loadEditorFontAsset(input: {
@@ -106,9 +117,7 @@ export async function loadEditorFontAsset(input: {
 
 export async function loadEditorBrandFonts(brand: EditorBrandFontKit): Promise<void> {
 	if (!globalThis.document?.fonts) return;
-	for (const font of brand.fonts) {
-		await loadEditorBrandFont(font);
-	}
+	await Promise.all(brand.fonts.map((font) => loadEditorBrandFont(font)));
 	await document.fonts.ready;
 }
 
@@ -122,16 +131,23 @@ export async function loadEditorBrandFontsWithReport(
 ): Promise<EditorBrandFontLoadReport> {
 	const report: EditorBrandFontLoadReport = { loaded: [], failed: [] };
 	if (!globalThis.document?.fonts) return report;
-	for (const font of brand.fonts) {
-		try {
-			await loadEditorBrandFont(font);
-			report.loaded.push(font.media_id);
-		} catch (cause) {
-			report.failed.push({
-				mediaID: font.media_id,
-				message: cause instanceof Error ? cause.message : 'Font could not be loaded.'
-			});
-		}
+	const results = await Promise.all(
+		brand.fonts.map(async (font) => {
+			try {
+				await loadEditorBrandFont(font);
+				return { ok: true as const, mediaID: font.media_id };
+			} catch (cause) {
+				return {
+					ok: false as const,
+					mediaID: font.media_id,
+					message: cause instanceof Error ? cause.message : 'Font could not be loaded.'
+				};
+			}
+		})
+	);
+	for (const result of results) {
+		if (result.ok) report.loaded.push(result.mediaID);
+		else report.failed.push({ mediaID: result.mediaID, message: result.message });
 	}
 	await document.fonts.ready;
 	return report;

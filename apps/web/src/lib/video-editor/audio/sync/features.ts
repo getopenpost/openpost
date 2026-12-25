@@ -10,7 +10,7 @@ export const BANDS = 40;
 /** Coarse frames, used to find where two recordings line up. */
 export const HOP_SECONDS = 0.02;
 /** Fine frames, used on short windows to place the match within a millisecond. */
-export const FINE_HOP_SECONDS = 0.002;
+export const FINE_HOP_SECONDS = 0.004;
 
 const LOWEST_HZ = 200;
 const HIGHEST_HZ = 6000;

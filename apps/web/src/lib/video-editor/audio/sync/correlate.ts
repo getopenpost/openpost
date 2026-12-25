@@ -4,7 +4,8 @@ import { BANDS, type SoundFeatures } from './features';
 
 const FFT_FRAMES = 8192;
 const SEGMENT_FRAMES = 1024;
-const MAX_SEGMENTS = 90;
+/** Enough parts to cover any overlap of two recordings, however long they are. */
+export const MAX_SEGMENTS = 90;
 /** Segments searched per pass over the longer recording. Bounds memory at about 45 MB. */
 const SEGMENTS_PER_PASS = 32;
 const PEAKS_PER_SEGMENT = 5;
@@ -36,9 +37,9 @@ function energyTotals({ frames, values }: SoundFeatures): Float64Array {
 	return totals;
 }
 
-function segmentStarts(frames: number, length: number): number[] {
+function segmentStarts(frames: number, length: number, most: number): number[] {
 	const last = frames - length;
-	const count = Math.min(MAX_SEGMENTS, Math.ceil(frames / length));
+	const count = Math.min(most, Math.ceil(frames / length));
 	if (count <= 1 || last <= 0) return [0];
 	return Array.from({ length: count }, (_, index) => Math.round((last * index) / (count - 1)));
 }
@@ -68,17 +69,18 @@ function transformBands(
 	}
 }
 
-/** The best few places in `a` for parts of `b` taken from its start to its end. */
+/** The best few places in `a` for up to `segments` parts of `b` taken from its start to its end. */
 export function findSegmentPeaks(
 	a: SoundFeatures,
 	b: SoundFeatures,
+	segments: number,
 	onProgress: (value: number) => void = () => undefined
 ): SegmentPeak[] {
 	const length = Math.min(SEGMENT_FRAMES, b.frames);
 	const minimum = Math.min(MIN_OVERLAP_FRAMES, length, a.frames);
 	if (minimum <= 0) return [];
 	const fft = new Fft(FFT_FRAMES);
-	const starts = segmentStarts(b.frames, length);
+	const starts = segmentStarts(b.frames, length, segments);
 	const energyA = energyTotals(a);
 	const energyB = energyTotals(b);
 	const step = FFT_FRAMES - length + 1;

@@ -146,14 +146,15 @@ function longest(indexes: number[], recordings: Recording[]): number {
 
 function toSource(mediaId: string, place: Place | undefined): MatchedSource {
 	if (!place) return { mediaId, offsetSeconds: 0, driftPpm: 0, confidence: 0, status: 'unmatched' };
-	return {
+	const source: MatchedSource = {
 		mediaId,
 		offsetSeconds: place.offset,
 		driftPpm: place.drift * 1e6,
 		confidence: place.confidence,
-		status: place.status,
-		...(place.candidates ? { candidates: place.candidates } : {})
+		status: place.status
 	};
+	if (place.candidates) source.candidates = place.candidates;
+	return source;
 }
 
 export async function matchRecordings(

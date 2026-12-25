@@ -11,6 +11,7 @@ import {
 	isAutomaticProxyCandidate
 } from '../media/proxy-client';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
+import { clearSoundFeatures } from '../audio/sync/feature-cache';
 import { clearWaveformCache } from '../media/waveform-client';
 import { clearPreviewDecoderPrewarm } from '../preview/decoder-prewarm-client';
 import { writeBlob } from '@openpost/editor-shared/workspace';
@@ -98,7 +99,9 @@ async function makeThumbnail(media: MediaMetadata): Promise<Blob> {
 
 const browserDependencies: StorageMaintenanceDependencies = {
 	clearPreviewFrames: clearPreviewDecoderPrewarm,
-	clearWaveform: clearWaveformCache,
+	clearWaveform: async (mediaId) => {
+		await Promise.all([clearWaveformCache(mediaId), clearSoundFeatures(mediaId)]);
+	},
 	clearFilmstrip: (mediaId) => filmstripCache.clearMedia(mediaId),
 	clearAnimatedImages: (mediaId) => animatedImageCache.clearMedia(mediaId),
 	makeThumbnail,

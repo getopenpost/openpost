@@ -5,7 +5,13 @@
  * and a clear lead over every other offset, so repeating music ends up unsure
  * instead of confidently wrong.
  */
-import { findSegmentPeaks, searchNear, similarity, type SegmentPeak } from './correlate';
+import {
+	findSegmentPeaks,
+	MAX_SEGMENTS,
+	searchNear,
+	similarity,
+	type SegmentPeak
+} from './correlate';
 import { FINE_HOP_SECONDS, measureFeatures, type SoundFeatures } from './features';
 
 /** Maps `b` onto `a`: time in a = offsetSeconds + time in b * (1 + drift). */
@@ -39,6 +45,11 @@ const AGREE_SECONDS = 0.04;
 /** Offsets closer than this are the same answer, not rivals. */
 const SAME_SECONDS = 0.25;
 const MAX_CANDIDATES = 8;
+/** A first look at a few parts settles most pairs. Anything less than obvious gets the full search. */
+const QUICK_SEGMENTS = 24;
+const QUICK_STRENGTH = 4;
+const QUICK_LEAD = 0.5;
+const QUICK_AGREEMENT = 0.8;
 const VERIFY_WINDOWS = 12;
 const VERIFY_SECONDS = 20;
 const VERIFY_MIN_SECONDS = 2.5;
@@ -115,7 +126,7 @@ function candidateLines(peaks: SegmentPeak[], hop: number): Line[] {
 }
 
 /** The part of `b` that `a` also covers, in b's own time. */
-function overlap(a: number, b: number, line: Line): { start: number; end: number } {
+function overlap(a: number, b: number, line: Line) {
 	return {
 		start: Math.max(0, -line.offset / (1 + line.drift)),
 		end: Math.min(b, (a - line.offset) / (1 + line.drift))
@@ -181,31 +192,51 @@ function verify(a: SoundFeatures, b: SoundFeatures, guess: Line): Verdict | null
 }
 
 /** Checked offsets, best supported first. `a` is the longer recording. */
-export function verdictsFor(
+function verdictsFor(
 	a: SoundFeatures,
 	b: SoundFeatures,
-	onProgress?: (value: number) => void
+	segments: number,
+	onProgress: (value: number) => void
 ) {
-	return candidateLines(findSegmentPeaks(a, b, onProgress), a.hopSeconds)
+	return candidateLines(findSegmentPeaks(a, b, segments, onProgress), a.hopSeconds)
 		.flatMap((line) => verify(a, b, line) ?? [])
 		.sort((left, right) => right.evidence - left.evidence);
+}
+
+/** Offsets that are not just another reading of the best one, and how far ahead of them it is. */
+function rivalsOf(best: Verdict, verdicts: Verdict[]) {
+	const rivals = verdicts.filter(
+		({ line }) => Math.abs(line.offset - best.line.offset) > SAME_SECONDS
+	);
+	return { rivals, lead: 1 - Math.max(0, rivals[0]?.evidence ?? 0) / best.evidence };
+}
+
+function isObvious(verdicts: Verdict[]): boolean {
+	const [best] = verdicts;
+	return (
+		best !== undefined &&
+		best.score >= MATCH_SCORE &&
+		best.strength >= QUICK_STRENGTH &&
+		best.agreement >= QUICK_AGREEMENT &&
+		rivalsOf(best, verdicts).lead >= QUICK_LEAD
+	);
 }
 
 /** Compares two feature streams from the same `hopSeconds`. */
 export function matchFeatures(
 	a: SoundFeatures,
 	b: SoundFeatures,
-	onProgress?: (value: number) => void
+	onProgress: (value: number) => void = () => undefined
 ): PairMatch {
 	if (b.frames > a.frames) return invert(matchFeatures(b, a, onProgress));
-	const verdicts = verdictsFor(a, b, onProgress);
+	const share = QUICK_SEGMENTS / (QUICK_SEGMENTS + MAX_SEGMENTS);
+	let verdicts = verdictsFor(a, b, QUICK_SEGMENTS, (value) => onProgress(value * share));
+	if (!isObvious(verdicts))
+		verdicts = verdictsFor(a, b, MAX_SEGMENTS, (value) => onProgress(share + value * (1 - share)));
 	const best = verdicts[0];
 	if (!best || best.score < UNSURE_SCORE || best.strength < UNSURE_STRENGTH)
 		return { status: 'unmatched', offsetSeconds: 0, drift: 0, confidence: 0, candidates: [] };
-	const rivals = verdicts.filter(
-		({ line }) => Math.abs(line.offset - best.line.offset) > SAME_SECONDS
-	);
-	const lead = 1 - Math.max(0, rivals[0]?.evidence ?? 0) / best.evidence;
+	const { rivals, lead } = rivalsOf(best, verdicts);
 	const matched =
 		best.score >= MATCH_SCORE &&
 		best.strength >= MATCH_STRENGTH &&
@@ -239,7 +270,7 @@ export function invert(match: PairMatch): PairMatch {
 	};
 }
 
-/** Listens again at ten times the detail to place a match within about a millisecond. */
+/** Listens again at five times the detail to place a match within about a millisecond. */
 export async function refineMatch(
 	match: PairMatch,
 	a: { seconds: number; read: SoundReader },

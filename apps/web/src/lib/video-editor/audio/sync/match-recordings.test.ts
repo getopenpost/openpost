@@ -77,7 +77,8 @@ function recording(mediaId: string, samples: Float32Array, recordedAt?: string):
 const byId = (sources: MatchedSource[]) =>
 	new Map(sources.map((source) => [source.mediaId, source]));
 
-describe('matchRecordings', () => {
+// Minutes of sound are generated and compared here, which a busy machine does slowly.
+describe('matchRecordings', { timeout: 30_000 }, () => {
 	it('lines up a quiet, noisy and muffled second recorder to a millisecond', async () => {
 		const sound = room(130, 1);
 		const { referenceMediaId, sources } = await matchRecordings([
@@ -112,7 +113,7 @@ describe('matchRecordings', () => {
 		expect(recorder.status).toBe('matched');
 		expect(Math.abs(recorder.driftPpm - 50)).toBeLessThan(5);
 		expect(Math.abs(recorder.offsetSeconds - 4)).toBeLessThan(0.002);
-	}, 30_000);
+	});
 
 	it('connects files that only overlap a third and reports the one that matches nothing', async () => {
 		const sound = room(170, 4);
@@ -155,7 +156,7 @@ describe('matchRecordings', () => {
 			]);
 			expect(byId(sources).get('two')).toMatchObject({ status: 'unmatched', confidence: 0 });
 		}
-	}, 30_000);
+	});
 
 	it('stays unsure about a repeating 120 bpm loop and offers the places that fit', async () => {
 		const bar = room(2, 20);

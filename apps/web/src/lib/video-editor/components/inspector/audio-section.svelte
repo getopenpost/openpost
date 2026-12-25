@@ -1,6 +1,12 @@
 <!-- Audio essentials: volume, Enhance voice with strength, and audio fades. -->
 <script lang="ts">
-	import { NumberControl, Section, SwitchRow } from '#lib/components/editor-density/index.ts';
+	import {
+		ControlRow,
+		NumberControl,
+		Section,
+		SwitchRow
+	} from '#lib/components/editor-density/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import { loudnessAnalysis } from '#lib/video-editor/audio/loudness-analysis.svelte.ts';
 	import { ENHANCE_VOICE_DEFAULT_STRENGTH } from '#lib/video-editor/audio/voice-enhance.ts';
@@ -99,6 +105,12 @@
 		});
 	}
 
+	const soundIds = $derived(items.filter((item) => item.type === 'audio').map((item) => item.id));
+
+	function shiftSound(milliseconds: number): void {
+		void editorCommands.invoke('audio.nudge', { itemIds: soundIds, milliseconds });
+	}
+
 	const summary = $derived(
 		[
 			volumeDb === null
@@ -186,5 +198,25 @@
 			unit="s"
 			{...fadeOutGesture}
 		/>
+		{#if soundIds.length > 0}
+			<ControlRow label={m.video_editor_audio_nudge()} disabled={locked}>
+				<div class="flex gap-0.5" dir="ltr">
+					{#each [-10, -1, 1, 10] as step (step)}
+						{@const amount = `${step > 0 ? '+' : '−'}${Math.abs(step)}`}
+						<Button
+							type="button"
+							variant="ghost"
+							size="xs"
+							class="h-[22px]! px-1.5! tabular-nums [@media(pointer:coarse)]:h-11!"
+							disabled={locked}
+							aria-label="{m.video_editor_audio_nudge()} {amount}"
+							onclick={() => shiftSound(step)}
+						>
+							{amount}
+						</Button>
+					{/each}
+				</div>
+			</ControlRow>
+		{/if}
 	</div>
 </Section>

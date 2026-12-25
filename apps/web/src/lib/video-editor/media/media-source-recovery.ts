@@ -17,6 +17,7 @@ import { probeMediaFile } from './probe-client';
 import { clearProxyCache } from './proxy-client';
 import type { MediaMetadata, VideoFrameRateMetrics } from '@openpost/editor-shared/media';
 import { clearWaveformCache } from './waveform-client';
+import { clearSoundFeatures } from '../audio/sync/feature-cache';
 
 interface ReplacementProbe {
 	kind: 'video' | 'audio' | 'image' | 'lottie';
@@ -109,6 +110,7 @@ async function invalidateDerivedMedia(mediaId: string): Promise<void> {
 	const { animatedImageCache } = await import('./animated-image-client');
 	await Promise.allSettled([
 		clearWaveformCache(mediaId),
+		clearSoundFeatures(mediaId),
 		filmstripCache.clearMedia(mediaId),
 		animatedImageCache.clearMedia(mediaId)
 	]);

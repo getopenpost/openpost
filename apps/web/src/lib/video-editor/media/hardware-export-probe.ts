@@ -33,9 +33,10 @@ import { segmentWorkerCount, segmentWorkerLimits } from './render-segments';
 const HD_PIXELS = 1920 * 1080;
 const PROBE_TIMEOUT_MS = 1500;
 const SINGLE_PROBE_FRAMES = 6;
-const CONCURRENT_PROBE_FRAMES = 6;
-const SOFTWARE_PROBE_FRAMES = 4;
+const CONCURRENT_PROBE_FRAMES = 5;
+const SOFTWARE_PROBE_FRAMES = 3;
 const MAX_PROBE_SESSIONS = 6;
+const MAX_HARDWARE_COPY_WORKERS = 2;
 const SLOW_GPU_CANVAS_MS = 8;
 const MIN_HYBRID_FRAMES = 900;
 const MIN_HYBRID_SW_FPS = 45;
@@ -317,7 +318,8 @@ async function runEncoderSessionProbe(
 	config: VideoEncoderConfig,
 	frameCount: number,
 	fps: number,
-	frames: readonly Uint8Array<ArrayBuffer>[]
+	frames: readonly Uint8Array<ArrayBuffer>[],
+	useTotalSpan = false
 ): Promise<SessionProbeResult> {
 	const fail: SessionProbeResult = {
 		ok: false,
@@ -375,10 +377,24 @@ async function runEncoderSessionProbe(
 			return true;
 		};
 
+		if (useTotalSpan) {
+			for (let i = 0; i < frameCount; i++) {
+				if (!submit(i)) return fail;
+			}
+			await encoder.flush();
+			if (failed || chunks < frameCount) return fail;
+			const tEnd = performance.now();
+			const totalMs = Math.max(0.5, tEnd - t0);
+			const openMs = Math.max(0, firstOutMs - t0);
+			const flushMs = Math.max(0, tEnd - lastOutMs);
+			const steadyFps = (chunks / Math.max(0.5, lastOutMs - t0)) * 1000;
+			return { ok: true, frames: chunks, totalMs, openMs, steadyFps, flushMs, description };
+		}
+
 		// Wait for the first encoded chunk (flushing if needed on lookahead encoders) so
-		// session open / shader init latency does not cause frames 1..N to burst-finish.
+		// session open / shader init latency does not distort steady-state throughput.
 		if (!submit(0)) return fail;
-		const firstReady = await withTimeout(firstChunkReady.promise, 350, null);
+		const firstReady = await withTimeout(firstChunkReady.promise, 150, null);
 		if (firstReady === false || failed || encoder.state !== 'configured') return fail;
 		if (firstReady === null) {
 			await encoder.flush();
@@ -394,13 +410,11 @@ async function runEncoderSessionProbe(
 		await encoder.flush();
 		if (failed || chunks < frameCount) return fail;
 		const tEnd = performance.now();
-		const totalMs = Math.max(1, tEnd - t0);
+		const totalMs = Math.max(0.5, tEnd - t0);
 		const flushMs = Math.max(0, tEnd - lastOutMs);
-		const steadyMs = Math.max(1, lastOutMs - tSteadyStart);
+		const steadyMs = Math.max(0.5, lastOutMs - tSteadyStart);
 		const steadyFps =
-			steadyCount > 0
-				? (steadyCount / steadyMs) * 1000
-				: (frameCount / Math.max(1, totalMs)) * 1000;
+			steadyCount > 0 ? (steadyCount / steadyMs) * 1000 : (frameCount / totalMs) * 1000;
 		return {
 			ok: true,
 			frames: chunks,
@@ -511,10 +525,6 @@ export function measureGpuDrawMs(
 	}
 }
 
-function measureGpuCanvasMs(width: number, height: number): number {
-	return measureGpuDrawMs(width, height, width, height);
-}
-
 function canJoinStreams(first: Uint8Array | null, second: Uint8Array | null): boolean {
 	if (!first || !second) return false;
 	try {
@@ -540,20 +550,28 @@ function makeProbeFrames(width: number, height: number, count = 2): Uint8Array<A
 		tile[i] = 32 + ((state >>> 24) & 0xbf);
 	}
 	const frames: Uint8Array<ArrayBuffer>[] = [];
+	const wideRows = new Uint8Array(tileH * width);
+	for (let ty = 0; ty < tileH; ty++) {
+		const srcRow = ty * tileW;
+		const dstRow = ty * width;
+		for (let x = 0; x < width; x += tileW) {
+			const chunk = Math.min(tileW, width - x);
+			wideRows.set(tile.subarray(srcRow, srcRow + chunk), dstRow + x);
+		}
+	}
 	for (let f = 0; f < count; f++) {
 		const planes = new Uint8Array(totalBytes);
 		const shiftX = (f * 29) % tileW;
 		const shiftY = (f * 17) % tileH;
 		for (let y = 0; y < height; y++) {
-			const srcRow = ((y + shiftY) % tileH) * tileW;
+			const srcOff = ((y + shiftY) % tileH) * width;
 			const dstRow = y * width;
-			let x = 0;
-			let offset = shiftX;
-			while (x < width) {
-				const chunk = Math.min(tileW - offset, width - x);
-				planes.set(tile.subarray(srcRow + offset, srcRow + offset + chunk), dstRow + x);
-				x += chunk;
-				offset = 0;
+			if (shiftX === 0) {
+				planes.set(wideRows.subarray(srcOff, srcOff + width), dstRow);
+			} else {
+				const tail = width - shiftX;
+				planes.set(wideRows.subarray(srcOff + shiftX, srcOff + width), dstRow);
+				planes.set(wideRows.subarray(srcOff, srcOff + shiftX), dstRow + tail);
 			}
 		}
 		planes.fill(116 + ((f * 11) % 24), lumaSize);
@@ -744,7 +762,9 @@ async function runHardwareProbe(input: {
 		return softwareOnlyCapabilities(swConfig, 'probe-failed', performance.now() - tStart);
 	}
 
-	const gpuCanvasMs = measureGpuCanvasMs(width, height);
+	// GPU canvas resampling speed is probed lazily for the export's actual source->output scale
+	// only when composition is not already decided by splices or planar effects.
+	const gpuCanvasMs = 0;
 
 	// Probe concurrent hardware session capacity in one parallel batch.
 	const safeCores = Math.max(1, Math.floor(Number.isFinite(cores) ? cores : 1));
@@ -827,7 +847,7 @@ async function runHardwareProbe(input: {
 	let swDescription: Uint8Array | null = null;
 	if (swConfig) {
 		const swProbe = await withTimeout(
-			runEncoderSessionProbe(swConfig, SOFTWARE_PROBE_FRAMES, fps, probeFrames),
+			runEncoderSessionProbe(swConfig, SOFTWARE_PROBE_FRAMES, fps, probeFrames, true),
 			PROBE_TIMEOUT_MS,
 			{
 				ok: false,
@@ -1048,7 +1068,9 @@ export function chooseExportExecutionPlan(
 	const composition: ExportCompositionMode =
 		evenSize && (mode === 'hybrid' || preferMemory) ? 'memory' : 'gpu';
 	const encodingWorkers = hwWorkers + swWorkers;
-	const totalWorkers = hasSplices ? Math.max(encodingWorkers, memLimits.total) : encodingWorkers;
+	const totalWorkers = hasSplices
+		? Math.min(memLimits.total, encodingWorkers + MAX_HARDWARE_COPY_WORKERS)
+		: encodingWorkers;
 
 	return {
 		mode,

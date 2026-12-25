@@ -12,6 +12,7 @@
  */
 
 import type { Project } from '../project/types';
+import { imageFieldMediaIds } from '../sequences/image-fields';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { createLogger } from '@openpost/editor-shared/workspace';
 
@@ -76,6 +77,7 @@ function collectProjectTimelineMediaIds(
 	for (const asset of project.fontAssets ?? []) mediaIds.add(asset.id);
 	if (!project.timeline) return [...mediaIds];
 	for (const item of project.timeline.items) {
+	for (const id of imageFieldMediaIds(project.timeline)) mediaIds.add(id);
 		if (item.mediaId && PROJECT_MEDIA_ITEM_TYPES.has(item.type)) {
 			mediaIds.add(item.mediaId);
 		}

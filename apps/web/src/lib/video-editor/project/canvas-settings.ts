@@ -6,6 +6,7 @@ import {
 } from './project-presets';
 import type { ProjectResolution } from './types';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
+import { keepPicturesInCorners } from '../timeline/actions/reframe';
 import { execute } from '../timeline/commands/command-store.svelte';
 
 export type ProjectCanvasPatch = Partial<
@@ -26,7 +27,12 @@ export function isValidProjectCanvasPatch(patch: ProjectCanvasPatch): boolean {
 
 export function updateProjectCanvas(patch: ProjectCanvasPatch): boolean {
 	if (!isValidProjectCanvasPatch(patch)) return false;
-	return execute('UPDATE_PROJECT_CANVAS', () => sequenceStore.updateRootResolution(patch));
+	return execute('UPDATE_PROJECT_CANVAS', () => {
+		const { rootResolution: before, activeSequenceId } = sequenceStore;
+		if (!sequenceStore.updateRootResolution(patch)) return false;
+		if (activeSequenceId === null) keepPicturesInCorners(before, sequenceStore.rootResolution);
+		return true;
+	});
 }
 
 export function swapProjectCanvasDimensions(): boolean {

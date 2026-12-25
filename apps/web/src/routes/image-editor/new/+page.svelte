@@ -348,6 +348,7 @@
 							height={design.height_px}
 							updatedAt={design.updated_at}
 							previewMediaID={design.cover_preview_media_id}
+							cloudDesign={{ workspaceID, id: design.id }}
 						/>
 					{/each}
 				</div>

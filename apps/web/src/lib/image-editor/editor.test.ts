@@ -1009,3 +1009,41 @@ describe('edits that reach beyond the selected layer', () => {
 		expect([xOf('back'), xOf('middle'), xOf('front')]).toEqual([10, 900, 1000]);
 	});
 });
+
+describe('a picture that arrives after someone moved to another page', () => {
+	function uploading() {
+		const editor = new ImageEditorController();
+		editor.load(response());
+		editor.addImage({ id: 'old', width: 400, height: 400, name: 'old.png' });
+		const page = editor.activePageID;
+		const layerID = editor.selectedLayers[0].id;
+		editor.addPage();
+		return { editor, page, layerID };
+	}
+
+	it('still takes the place of the picture it was chosen for', () => {
+		const { editor, layerID } = uploading();
+		editor.replaceImage(layerID, { id: 'new', width: 400, height: 400 });
+		const layers = editor.document!.pages[0].layers;
+		expect(layers.find((entry) => entry.id === layerID)?.image?.media_id).toBe('new');
+	});
+
+	it('becomes the background of the page it was chosen for', () => {
+		const { editor, page } = uploading();
+		editor.setPageBackgroundImage('new', page);
+		const [first, second] = editor.document!.pages;
+		expect(first.background?.image?.media_id).toBe('new');
+		expect(second.background?.image).toBeUndefined();
+	});
+
+	it('leaves a locked picture on another page alone', () => {
+		const { editor, layerID } = uploading();
+		const [first, second] = editor.document!.pages;
+		editor.activePageID = first.id;
+		editor.updateLayer(layerID, { locked: true });
+		editor.activePageID = second.id;
+		editor.replaceImage(layerID, { id: 'new', width: 400, height: 400 });
+		const layers = editor.document!.pages[0].layers;
+		expect(layers.find((entry) => entry.id === layerID)?.image?.media_id).toBe('old');
+	});
+});

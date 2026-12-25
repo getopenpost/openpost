@@ -39,14 +39,7 @@ import {
 	type BuiltLayer
 } from './build';
 import { describeLayer, pageBoxes } from './compose';
-import {
-	containSize,
-	fitTextToBox,
-	focusCrop,
-	phoneMinimumFontSize,
-	resolveLength,
-	type Size
-} from './layout';
+import { fitTextToBox, focusCrop, phoneMinimumFontSize, resolveLength, type Size } from './layout';
 import { changeLayer, editableLayers, findPage, pageSize, withSelection } from './targets';
 import {
 	colorArg,
@@ -140,30 +133,14 @@ export function replacePicture(
 ): void {
 	const media = resolveMedia(context, reference);
 	const { layer } = target;
-	const image = layer.image!;
-	if (image.media_id === media.id && focus === undefined) return;
-	const box = layer.transform;
-	const contained = image.fit === 'contain';
-	const size = contained ? containSize(media, box) : box;
-	const next = {
-		...image,
-		media_id: media.id,
-		source_width: media.width,
-		source_height: media.height,
-		intrinsic_pending: false,
-		animation: undefined,
-		crop: contained ? { x: 0, y: 0, width: 1, height: 1 } : focusCrop(media, box, focus)
-	};
-	withSelection(context, target.page, [layer.id], () => {
-		context.editor.updateLayer(layer.id, { image: next, erase_mask: undefined });
-		if (contained)
-			context.editor.updateTransform(layer.id, {
-				x: box.x + (box.width - size.width) / 2,
-				y: box.y + (box.height - size.height) / 2,
-				width: size.width,
-				height: size.height
-			});
-	});
+	if (layer.image!.media_id === media.id && focus === undefined) return;
+	withSelection(context, target.page, [layer.id], () =>
+		context.editor.replaceImage(
+			layer.id,
+			{ id: media.id, width: media.width, height: media.height },
+			focus
+		)
+	);
 }
 
 function closestSize(aspect: number) {

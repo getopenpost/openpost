@@ -258,6 +258,7 @@ const defineEffectCommand = defineEditorCommand({
 
 const listDefinitionsCommand = defineEditorCommand({
 	id: 'definition.list',
+	palette: false,
 	label: m.video_editor_definition_yours,
 	scope: 'global',
 	description:
@@ -370,6 +371,7 @@ const SHEET_HEIGHT = 180;
 
 const testDefinitionCommand = defineEditorCommand({
 	id: 'definition.test',
+	palette: false,
 	label: m.video_editor_definition_test,
 	scope: 'global',
 	description:

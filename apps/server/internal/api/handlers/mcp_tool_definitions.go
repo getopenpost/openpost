@@ -59,7 +59,7 @@ func mcpListMediaTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolListMedia,
 		"title":       "List media",
-		"description": "Find existing workspace assets before uploading or attaching media. Returns media IDs, file details, processing state, usage, and deletion eligibility in newest-first order, up to limit items per response. Follow next_cursor with the cursor input while has_more is true instead of widening the limit.",
+		"description": "Find existing Workspace assets for posts before uploading or attaching media. The clips inside an open video project are in media_library, not here. Returns media IDs, file details, processing state, usage, and deletion eligibility in newest-first order, up to limit items per response. Follow next_cursor with the cursor input while has_more is true instead of widening the limit.",
 		"inputSchema": mcpAuthoringSchema[mcpListMediaInput](),
 	}, mcpOperationQuery, false, false)
 }
@@ -87,7 +87,7 @@ func mcpCreatePublicationTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolCreatePub,
 		"title":       "Create post",
-		"description": "Create a post draft with optional destination variants. scheduled_at only saves a desired time; call schedule_post or publish_post_now to enqueue.",
+		"description": "Create a post draft with optional destination variants. scheduled_at only saves a desired time; call schedule_post or publish_post_now to enqueue. To turn a Scratchpad idea into a post, run create_scratchpad_draft instead.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -357,7 +357,7 @@ func mcpPublishPublicationNowTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolPublishPubNow,
 		"title":       "Publish post now",
-		"description": "Validate and queue a post when it should publish as soon as a worker is available. Returns the queued post state and durable publishing job ID. This action is irreversible once a worker picks it up; repeat the call with confirm=true to proceed.",
+		"description": "Validate and queue a post when it should publish as soon as a worker is available. Returns the queued post state and durable publishing job ID. This action is irreversible once a worker picks it up; repeat the call with confirm=true to proceed. For a post that failed, run retry_failed_variants instead.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{

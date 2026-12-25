@@ -499,10 +499,16 @@ export function placeTimeline(options: {
 			);
 		}
 
-		if (entry.fade_in !== undefined && entry.fade_out !== undefined && durationInFrames > 0) {
+		if (durationInFrames > 0) {
 			const clipSec = durationInFrames / fps;
-			if (entry.fade_in > clipSec || entry.fade_out > clipSec) {
+			const fadeIn = entry.fade_in ?? 0;
+			const fadeOut = entry.fade_out ?? 0;
+			if (fadeIn > clipSec || fadeOut > clipSec) {
 				addProblem(`fade duration exceeds clip length (${clipSec.toFixed(2)}s)`);
+			} else if (fadeIn > 0 && fadeOut > 0 && fadeIn + fadeOut > clipSec) {
+				addProblem(
+					`fade_in + fade_out (${(fadeIn + fadeOut).toFixed(2)}s) exceeds clip length (${clipSec.toFixed(2)}s)`
+				);
 			}
 		}
 

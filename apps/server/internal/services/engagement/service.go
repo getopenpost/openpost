@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -252,12 +253,32 @@ func collectedPosts(now time.Time) func(*bun.SelectQuery) *bun.SelectQuery {
 	}
 }
 
+// collectionCandidate is one live post and what its last collection stored.
+type collectionCandidate struct {
+	RenditionID     string    `bun:"rendition_id"`
+	SocialAccountID string    `bun:"social_account_id"`
+	Status          string    `bun:"status"`
+	ErrorCode       string    `bun:"error_code"`
+	NextSyncAt      time.Time `bun:"next_sync_at"`
+}
+
+// collectionAccount is the account that reads a post, with the posts it is
+// not allowed to read right now.
+type collectionAccount struct {
+	models.SocialAccount
+	enabled  bool
+	disabled []string
+	unscoped []string
+}
+
 //nolint:gocyclo // Scheduling keeps capability, scope, cadence, backoff, budget, and fairness gates in one pass.
 func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, force bool) (int, error) {
 	now := s.now()
 	queued := 0
-	var renditions []models.Rendition
-	err := s.db.NewSelect().Model(&renditions).
+	var posts []collectionCandidate
+	err := s.db.NewSelect().TableExpr("renditions AS rendition").
+		ColumnExpr("rendition.id AS rendition_id, rendition.social_account_id").
+		ColumnExpr("COALESCE(engagement_state.status, '') AS status, COALESCE(engagement_state.error_code, '') AS error_code, engagement_state.next_sync_at").
 		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
 		Join("LEFT JOIN engagement_sync_states AS engagement_state ON engagement_state.rendition_id = rendition.id").
 		Where("publication.workspace_id = ?", workspaceID).
@@ -265,49 +286,60 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 		Apply(collectedPosts(now)).
 		OrderExpr("CASE WHEN engagement_state.last_attempted_at IS NULL THEN 0 ELSE 1 END ASC").
 		Order("engagement_state.last_attempted_at ASC", "rendition.id ASC").
-		Scan(ctx)
+		Scan(ctx, &posts)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
 	}
-	for _, rendition := range renditions {
-		account, err := s.resolveRenditionAccount(ctx, rendition.SocialAccountID)
-		if err != nil {
-			return queued, err
+	// A workspace has thousands of posts on a handful of accounts, so an
+	// account is read once and its refusals are stored together.
+	accounts := make(map[string]*collectionAccount)
+	for _, post := range posts {
+		account, known := accounts[post.SocialAccountID]
+		if !known {
+			resolved, err := s.resolveRenditionAccount(ctx, post.SocialAccountID)
+			if err != nil {
+				return queued, err
+			}
+			account = &collectionAccount{SocialAccount: resolved, enabled: resolved.ID != "" && s.isEngagementEnabled(ctx, resolved.ID)}
+			accounts[post.SocialAccountID] = account
 		}
 		if account.ID == "" {
 			continue
 		}
-		if !s.isEngagementEnabled(ctx, account.ID) {
-			_ = s.recordState(ctx, rendition.ID, account, "disabled", "feature_disabled", "Engagement is disabled for this account.", false, 0, 0)
+		if !account.enabled {
+			if post.Status != "disabled" {
+				account.disabled = append(account.disabled, post.RenditionID)
+			}
 			continue
 		}
-		engagement := s.adapter(account)
+		engagement := s.adapter(account.SocialAccount)
 		if engagement == nil || !engagement.EngagementSupport().Enabled {
 			continue
 		}
 		support := engagement.EngagementSupport()
 		if missing := platform.MissingAnalyticsScopes(account.GrantedScopes, support.RequiredScopes); len(missing) > 0 {
-			_ = s.recordState(ctx, rendition.ID, account, "permission_required", "missing_scope", "Reconnect this account and grant engagement access.", false, 24*time.Hour, 0)
+			if post.ErrorCode != "missing_scope" || !post.NextSyncAt.After(now) {
+				account.unscoped = append(account.unscoped, post.RenditionID)
+			}
 			continue
 		}
-		state := s.loadState(ctx, rendition.ID)
-		if !force && state != nil && state.NextSyncAt.After(now) {
+		if !force && post.NextSyncAt.After(now) {
 			continue
 		}
 		if account.Platform == "x" && account.PublishingConnectionID == "" {
-			if force && xProviderBackoffActive(state, now) {
+			if force && xProviderBackoffActive(post.Status, post.ErrorCode, post.NextSyncAt, now) {
 				continue
 			}
-			available, next, budgetErr := s.xReadAvailable(ctx, account, now)
+			available, next, budgetErr := s.xReadAvailable(ctx, account.SocialAccount, now)
 			if budgetErr != nil {
 				return queued, budgetErr
 			}
 			if !available {
-				_ = s.recordXDeferredState(ctx, rendition.ID, account, "budget_exhausted", "daily_read_budget", "X engagement collection reached this account's daily read budget.", next)
+				_ = s.recordXDeferredState(ctx, post.RenditionID, account.SocialAccount, "budget_exhausted", "daily_read_budget", "X engagement collection reached this account's daily read budget.", next)
 				continue
 			}
 		}
-		payload, _ := json.Marshal(subjectJob{ID: rendition.ID})
+		payload, _ := json.Marshal(subjectJob{ID: post.RenditionID})
 		runAt := now
 		if account.Platform == "x" && account.PublishingConnectionID == "" {
 			runAt = runAt.Add(time.Duration(queued) * time.Millisecond)
@@ -319,6 +351,10 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 		if inserted {
 			queued++
 		}
+	}
+	for _, account := range accounts {
+		_ = s.recordStates(ctx, account.disabled, account.SocialAccount, "disabled", "feature_disabled", "Engagement is disabled for this account.", false, 0, 0)
+		_ = s.recordStates(ctx, account.unscoped, account.SocialAccount, "permission_required", "missing_scope", "Reconnect this account and grant engagement access.", false, 24*time.Hour, 0)
 	}
 	accountQueued, err := s.refreshAccountActivity(ctx, workspaceID, force)
 	return queued + accountQueued, err
@@ -1933,11 +1969,8 @@ func (s *Service) blockXReadsForError(ctx context.Context, account models.Social
 	return nil
 }
 
-func xProviderBackoffActive(state *models.EngagementSyncState, now time.Time) bool {
-	if state == nil || !state.NextSyncAt.After(now) {
-		return false
-	}
-	return state.Status == "rate_limited" || state.ErrorCode == "credits_depleted"
+func xProviderBackoffActive(status, errorCode string, nextSyncAt, now time.Time) bool {
+	return nextSyncAt.After(now) && (status == "rate_limited" || errorCode == "credits_depleted")
 }
 
 func (s *Service) recordXDeferredState(
@@ -2004,40 +2037,48 @@ func (s *Service) recordReadFailure(ctx context.Context, renditionID string, acc
 }
 
 func (s *Service) recordState(ctx context.Context, renditionID string, account models.SocialAccount, status, code, message string, backfillComplete bool, cadence time.Duration, emptyStreak int) error {
+	return s.recordStates(ctx, []string{renditionID}, account, status, code, message, backfillComplete, cadence, emptyStreak)
+}
+
+// recordStates stores one outcome for posts of the same account. The cursor
+// and the last success of an earlier collection stay as they were.
+func (s *Service) recordStates(ctx context.Context, renditionIDs []string, account models.SocialAccount, status, code, message string, backfillComplete bool, cadence time.Duration, emptyStreak int) error {
 	now := s.now()
-	next := time.Time{}
+	var next, succeeded time.Time
 	if cadence > 0 {
 		next = now.Add(cadence)
 	}
-	state := &models.EngagementSyncState{
-		ID: syncStateID(renditionID), WorkspaceID: account.WorkspaceID, RenditionID: renditionID,
-		SocialAccountID: account.ID, Platform: account.Platform, Status: status,
-		ErrorCode: code, ErrorMessage: message, Cursor: "", BackfillComplete: backfillComplete, LastAttemptedAt: now,
-		NextSyncAt: next, EmptyStreak: emptyStreak, CreatedAt: now, UpdatedAt: now,
-	}
-	old := s.loadState(ctx, renditionID)
-	if old != nil {
-		state.Cursor = old.Cursor
-		state.LastSuccessAt = old.LastSuccessAt
-		state.CreatedAt = old.CreatedAt
-	}
 	if status == "ok" {
-		state.LastSuccessAt = now
+		succeeded = now
 	}
-	_, err := s.db.NewInsert().Model(state).
-		On("CONFLICT (id) DO UPDATE").
-		Set("status = EXCLUDED.status").
-		Set("error_code = EXCLUDED.error_code").
-		Set("error_message = EXCLUDED.error_message").
-		Set("cursor = EXCLUDED.cursor").
-		Set("backfill_complete = EXCLUDED.backfill_complete").
-		Set("last_attempted_at = EXCLUDED.last_attempted_at").
-		Set("last_success_at = EXCLUDED.last_success_at").
-		Set("next_sync_at = EXCLUDED.next_sync_at").
-		Set("empty_streak = EXCLUDED.empty_streak").
-		Set("updated_at = EXCLUDED.updated_at").
-		Exec(ctx)
-	return err
+	for chunk := range slices.Chunk(renditionIDs, 500) {
+		states := make([]models.EngagementSyncState, 0, len(chunk))
+		for _, renditionID := range chunk {
+			states = append(states, models.EngagementSyncState{
+				ID: syncStateID(renditionID), WorkspaceID: account.WorkspaceID, RenditionID: renditionID,
+				SocialAccountID: account.ID, Platform: account.Platform, Status: status,
+				ErrorCode: code, ErrorMessage: message, BackfillComplete: backfillComplete, LastAttemptedAt: now, LastSuccessAt: succeeded,
+				NextSyncAt: next, EmptyStreak: emptyStreak, CreatedAt: now, UpdatedAt: now,
+			})
+		}
+		query := s.db.NewInsert().Model(&states).
+			On("CONFLICT (id) DO UPDATE").
+			Set("status = EXCLUDED.status").
+			Set("error_code = EXCLUDED.error_code").
+			Set("error_message = EXCLUDED.error_message").
+			Set("backfill_complete = EXCLUDED.backfill_complete").
+			Set("last_attempted_at = EXCLUDED.last_attempted_at").
+			Set("next_sync_at = EXCLUDED.next_sync_at").
+			Set("empty_streak = EXCLUDED.empty_streak").
+			Set("updated_at = EXCLUDED.updated_at")
+		if status == "ok" {
+			query = query.Set("last_success_at = EXCLUDED.last_success_at")
+		}
+		if _, err := query.Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) enqueue(ctx context.Context, workspaceID, jobType, payload string, runAt time.Time) (bool, error) {

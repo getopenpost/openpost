@@ -387,7 +387,7 @@ export interface PostValidation {
   issues: ValidationIssue[];
 }
 
-/** Result of a post action. `job_id` is set when work was queued; pass it to `jobs.wait`. */
+/** Result of a post action. `job_id` is the first delivery job it queued; every account has its own, so follow the post with `posts.wait`. */
 export interface PostAction {
   message: string;
   job_id?: string;
@@ -622,6 +622,9 @@ export interface Job {
   last_error?: string;
   created_at?: string;
   publication_id?: string;
+  /** Account version this job sends, and its network. Set on delivery jobs. */
+  rendition_id?: string;
+  platform?: string;
   payload?: string;
   locked_at?: string;
   [key: string]: unknown;

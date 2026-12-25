@@ -32,7 +32,9 @@ For `POST /workflow-connections`, changing the secret counts as a different requ
 
 ## Follow background jobs
 
-Schedule and publish responses can include a `job_id`. Poll `GET /jobs/{id}` until it reaches `completed` or `failed`, then read the Publication for each Rendition's provider result.
+OpenPost sends each account of a post in its own job, so a slow network never holds back the others. Schedule and publish responses include the first one as `job_id`. To follow the whole post, poll `GET /publications/{id}` until its `status` is `published` or `failed`, then read each Rendition's result.
+
+Use `GET /jobs/{id}` to follow one job, such as an Inbox reply. A delivery job also has the `rendition_id` and `platform` it sends to.
 
 ```sh
 curl https://app.openpo.st/api/v1/jobs/job_... \

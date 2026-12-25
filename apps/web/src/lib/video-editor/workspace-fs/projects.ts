@@ -402,7 +402,8 @@ export async function updateProject(
 		}
 		return restoreRootFolderHandle(nextSerialized);
 	} catch (error) {
-		logger.error(`updateProject(${id}) failed`, error);
+		// Whoever asked for the change shows and reports the failure.
+		logger.warn(`updateProject(${id}) failed`, error);
 		throw error;
 	}
 }

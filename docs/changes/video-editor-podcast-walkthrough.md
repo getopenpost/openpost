@@ -1,6 +1,7 @@
 ### Added
 
 - Video Editor: select every shot of one camera with one click on the Color page, and change the camera of a selected shot in the inspector.
+- Video Editor: duplicate the main sequence, for example to make a vertical version. A logo keeps its size and corner when you fill the new frame.
 
 ### Changed
 

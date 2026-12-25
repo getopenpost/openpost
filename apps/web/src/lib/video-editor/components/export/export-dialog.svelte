@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import type { canEncodeVideo, VideoCodec } from 'mediabunny';
+	import type { VideoCodec } from 'mediabunny';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { Button } from '@openpost/ui/components/button';
@@ -88,7 +88,7 @@
 		probeCodec = probeVideoEncoder
 	}: {
 		project: Project | null;
-		probeCodec?: typeof canEncodeVideo;
+		probeCodec?: (codec: VideoCodec, size: { width: number; height: number }) => Promise<boolean>;
 	} = $props();
 
 	const shell = getEditorShell();

@@ -1,17 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createBlankProject } from '../project/defaults';
 import type { TimelineSnapshot } from '../timeline/commands/types';
-import type { SubtitleItem, TimelineItem, VideoItem } from '../project/types';
+import type { TimelineItem, TimelineTrack } from '../project/types';
 import { createExportableSequences } from './exportable-sequences';
 
-function makeLargeSnapshot(): {
-	project: ReturnType<typeof createBlankProject>;
-	snapshot: TimelineSnapshot;
-} {
+function makeLargeSnapshot() {
 	const project = createBlankProject('Export Perf');
 	const items: TimelineItem[] = [];
 	for (let i = 0; i < 400; i++) {
-		const clip: VideoItem = {
+		const clip: TimelineItem = {
 			id: `v-${i}`,
 			type: 'video',
 			trackId: 't-video',
@@ -26,7 +23,7 @@ function makeLargeSnapshot(): {
 		};
 		items.push(clip);
 	}
-	const subtitle: SubtitleItem = {
+	const subtitle: TimelineItem = {
 		id: 'sub-1',
 		type: 'subtitle',
 		trackId: 't-sub',
@@ -35,11 +32,12 @@ function makeLargeSnapshot(): {
 		label: 'Captions',
 		cues: Array.from({ length: 1000 }, (_, i) => ({
 			id: `c-${i}`,
-			from: i * 120,
-			durationInFrames: 100,
+			startFrame: i * 120,
+			endFrame: i * 120 + 100,
 			text: `Cue number ${i} with several words`,
 			words: Array.from({ length: 6 }, (_, w) => ({
-				word: `word${w}`,
+				id: `w-${i}-${w}`,
+				text: `word${w}`,
 				startFrame: i * 120 + w * 15,
 				endFrame: i * 120 + (w + 1) * 15
 			}))
@@ -47,11 +45,11 @@ function makeLargeSnapshot(): {
 	};
 	items.push(subtitle);
 
-	const tracks = [
+	const tracks: TimelineTrack[] = [
 		{
 			id: 't-video',
 			name: 'V1',
-			kind: 'video' as const,
+			kind: 'video',
 			height: 64,
 			locked: false,
 			visible: true,
@@ -62,7 +60,7 @@ function makeLargeSnapshot(): {
 		{
 			id: 't-sub',
 			name: 'S1',
-			kind: 'subtitle' as const,
+			kind: 'video',
 			height: 40,
 			locked: false,
 			visible: true,

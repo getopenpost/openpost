@@ -63,10 +63,9 @@ export const mediaPool = {
 		if (!entry) return;
 		const nextError = error !== undefined ? error : entry.error;
 		if (entry.status === status && entry.error === nextError) return;
-		entries = {
-			...entries,
-			[id]: { ...entry, status, ...(nextError !== undefined ? { error: nextError } : {}) }
-		};
+		const updated: MediaPoolEntry = { ...entry, status };
+		if (nextError !== undefined) updated.error = nextError;
+		entries = { ...entries, [id]: updated };
 	},
 
 	remove(id: string): void {

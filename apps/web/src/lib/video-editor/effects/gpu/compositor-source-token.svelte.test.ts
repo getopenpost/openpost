@@ -38,7 +38,9 @@ describe('GpuCompositor sourceToken texture reuse', () => {
 			expect(compositor.render(source, 32, 32, [brightness], { sourceToken: 'frame:1' })).toBe(
 				true
 			);
-			const uploadsAfterFirst = texSpy.mock.calls.filter((args) => args[5] === source).length;
+			const uploadsAfterFirst = texSpy.mock.calls.filter(
+				(args: readonly unknown[]) => args[5] === source
+			).length;
 			expect(uploadsAfterFirst).toBe(1);
 			const firstPixel = readCenterPixel(target);
 
@@ -52,7 +54,9 @@ describe('GpuCompositor sourceToken texture reuse', () => {
 					compositor.render(source, 32, 32, [brighter], { sourceToken: 'frame:1', time: i * 0.1 })
 				).toBe(true);
 			}
-			const uploadsAfterReuse = texSpy.mock.calls.filter((args) => args[5] === source).length;
+			const uploadsAfterReuse = texSpy.mock.calls.filter(
+				(args: readonly unknown[]) => args[5] === source
+			).length;
 			expect(uploadsAfterReuse).toBe(1);
 			const brighterPixel = readCenterPixel(target);
 			expect(brighterPixel[0]).toBeGreaterThan(firstPixel[0]);
@@ -64,7 +68,9 @@ describe('GpuCompositor sourceToken texture reuse', () => {
 			expect(compositor.render(source, 32, 32, [brightness], { sourceToken: 'frame:2' })).toBe(
 				true
 			);
-			const uploadsAfterBump = texSpy.mock.calls.filter((args) => args[5] === source).length;
+			const uploadsAfterBump = texSpy.mock.calls.filter(
+				(args: readonly unknown[]) => args[5] === source
+			).length;
 			expect(uploadsAfterBump).toBe(2);
 			const redPixel = readCenterPixel(target);
 			expect(redPixel[0]).toBeGreaterThan(200);
@@ -72,7 +78,9 @@ describe('GpuCompositor sourceToken texture reuse', () => {
 
 			// Omitting sourceToken always uploads and invalidates the cache
 			expect(compositor.render(source, 32, 32, [brightness])).toBe(true);
-			const uploadsAfterUntokened = texSpy.mock.calls.filter((args) => args[5] === source).length;
+			const uploadsAfterUntokened = texSpy.mock.calls.filter(
+				(args: readonly unknown[]) => args[5] === source
+			).length;
 			expect(uploadsAfterUntokened).toBe(3);
 		} finally {
 			compositor.dispose();

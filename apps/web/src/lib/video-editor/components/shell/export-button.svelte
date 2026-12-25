@@ -22,6 +22,7 @@
 	import RenderQueueController from '../render-queue-controller.svelte';
 	import RenderProgress from '../render-progress.svelte';
 	import SavedExportsPanel from '../saved-exports-panel.svelte';
+	import CheckVideoSection from '../export/check-video-section.svelte';
 	import ExportDoneToast from '../export/export-done-toast.svelte';
 	import { downloadSavedExport, openSavedExport, postSavedExport } from '../export/export-actions';
 	import { jobPathText, jobSettingsText, jobStatusText } from '../export/export-job-text';
@@ -266,6 +267,9 @@
 					{/if}
 				</div>
 				<div class="min-h-0 flex-1 overflow-y-auto">
+					{#if popoverOpen && project}
+						<CheckVideoSection />
+					{/if}
 					{#if queueRows.length > 0}
 						<ul
 							class="divide-y divide-[var(--video-editor-border)] border-b border-[var(--video-editor-border)]"

@@ -93,9 +93,9 @@
 					size="sm"
 					variant="ghost"
 					onclick={async () => {
-						const result = await editorCommands.invoke('focus.autoFromCursor', { itemId: item.id });
+						const result = await editorCommands.invoke('focus.zoomOnClicks', { itemId: item.id });
 						error = result.ok ? '' : result.message;
-					}}>{m.demo_auto_clicks()}</Button
+					}}>{m.demo_zoom_on_clicks()}</Button
 				>
 			{/if}
 		</div>

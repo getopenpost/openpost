@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppSelect from '#lib/components/app-select.svelte';
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { Tip } from '@openpost/ui/components/tooltip';
@@ -40,6 +41,17 @@
 		appendResolvedAudioEqSources,
 		isAudioEqStageActive
 	} from '#lib/video-editor/audio/audio-eq.ts';
+	import type {
+		MixCheckResult,
+		MixIssue,
+		MixTargetPreset
+	} from '#lib/video-editor/audio/mix-check.ts';
+	import { applyMixFixCommandsAtomic } from '#lib/video-editor/commands/mix-check-commands.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { createExportableSequences } from '#lib/video-editor/export/exportable-sequences.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { captureSourceTranscriptStorage } from '#lib/video-editor/workspace-fs/source-transcripts.ts';
+	import { isAbortError } from '#lib/errors.ts';
 
 	type FaderTarget = { kind: 'track'; trackId: string } | { kind: 'master' };
 	interface FaderGesture {
@@ -61,6 +73,106 @@
 	let meterAnimationFrame: number | null = null;
 	let lastMeterPaint = 0;
 	const meterStates = new Map<string, MeterBallistics>();
+	let mixTarget = $state<MixTargetPreset>('social');
+	let mixCheckResult = $state<MixCheckResult | null>(null);
+	let mixCheckError = $state<string | null>(null);
+	let mixChecking = $state(false);
+	let mixCheckController: AbortController | null = null;
+
+	function formatMixIssue(issue: MixIssue): string {
+		switch (issue.kind) {
+			case 'clipping':
+				return m.video_editor_mixer_issue_clipping({ peak: issue.maxOverDb.toFixed(1) });
+			case 'true_peak':
+				return m.video_editor_mixer_issue_true_peak({
+					peak: issue.truePeakDb.toFixed(1),
+					ceiling: issue.ceilingDb.toFixed(1)
+				});
+			case 'loudness_below':
+				return m.video_editor_mixer_issue_loudness_below({
+					delta: issue.deltaLu.toFixed(1),
+					target: issue.targetLufs.toFixed(0)
+				});
+			case 'loudness_above':
+				return m.video_editor_mixer_issue_loudness_above({
+					delta: issue.deltaLu.toFixed(1),
+					target: issue.targetLufs.toFixed(0)
+				});
+			case 'silent_channel':
+				return issue.channel === 'left'
+					? m.video_editor_mixer_issue_silent_left()
+					: m.video_editor_mixer_issue_silent_right();
+			case 'both_silent':
+				return m.video_editor_mixer_issue_both_silent();
+			case 'sudden_jumps':
+				return m.video_editor_mixer_issue_sudden_jumps({ count: String(issue.count) });
+			case 'music_too_loud':
+				return m.video_editor_mixer_issue_music_too_loud({
+					diff: issue.differenceDb.toFixed(1),
+					margin: String(issue.recommendedMarginDb)
+				});
+		}
+	}
+
+	function mixSummaryLine(result: MixCheckResult): string {
+		if (result.integrated_lufs === null) return m.video_editor_mixer_no_audio();
+		const parts = [`${result.integrated_lufs.toFixed(1)} LUFS`];
+		if (result.true_peak_dbtp !== null) parts.push(`${result.true_peak_dbtp.toFixed(1)} dBTP`);
+		if (result.within_target) parts.push(m.video_editor_mixer_mix_ok());
+		else if (result.issue_details[0]) parts.push(formatMixIssue(result.issue_details[0]));
+		return parts.join(' · ');
+	}
+
+	async function runMixCheck(): Promise<void> {
+		if (mixChecking) {
+			mixCheckController?.abort();
+			return;
+		}
+		if (!editorSession.project) return;
+		const activeId = sequenceStore.activeSequenceId;
+		const exportable = createExportableSequences(
+			$state.snapshot(editorSession.project),
+			captureSnapshot(),
+			activeId
+		).find((entry) => entry.id === activeId);
+		if (!exportable) return;
+		mixCheckController?.abort();
+		const controller = new AbortController();
+		mixCheckController = controller;
+		mixChecking = true;
+		mixCheckError = null;
+		try {
+			const { checkSequenceMix } = await import('#lib/video-editor/audio/mix-check.ts');
+			mixCheckResult = await checkSequenceMix(exportable.project, {
+				target: mixTarget,
+				transcriptStorage: captureSourceTranscriptStorage(editorSession.storageWorkspaceId),
+				signal: controller.signal
+			});
+		} catch (error) {
+			if (!isAbortError(error)) {
+				mixCheckError = m.video_editor_mixer_check_failed();
+			}
+		} finally {
+			if (mixCheckController === controller) {
+				mixCheckController = null;
+				mixChecking = false;
+			}
+		}
+	}
+
+	async function applyMixFixes(): Promise<void> {
+		const commands = mixCheckResult?.commands ?? [];
+		if (commands.length === 0) return;
+		mixCheckError = null;
+		const applied = await applyMixFixCommandsAtomic(commands);
+		if (!applied.ok) {
+			mixCheckError = m.video_editor_mixer_fix_failed({
+				reason: applied.error ?? m.video_editor_command_reason_unavailable()
+			});
+			return;
+		}
+		await runMixCheck();
+	}
 
 	const companionKey = (item: TimelineItem) =>
 		`${item.mediaId}:${item.linkedGroupId}:${item.from}:${item.durationInFrames}`;
@@ -385,17 +497,66 @@
 
 	onDestroy(() => {
 		cancelFader();
+		mixCheckController?.abort();
 		if (meterAnimationFrame !== null) cancelAnimationFrame(meterAnimationFrame);
 	});
 </script>
 
 <section
 	bind:this={root}
-	class="relative h-full border-y border-[var(--video-editor-border)] bg-[var(--video-editor-panel)]"
+	class="relative flex h-full flex-col border-y border-[var(--video-editor-border)] bg-[var(--video-editor-panel)]"
 	aria-label={m.video_editor_mixer()}
 	data-audio-mixer
 >
-	<div class="flex h-full min-w-0 overflow-x-auto overscroll-x-contain px-2 py-2">
+	<div
+		class="editor-density flex min-h-[var(--editor-25,25px)] shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--video-editor-border)] px-2 py-1 text-xs"
+		data-mixer-check-bar
+	>
+		<AppSelect
+			class="h-[var(--editor-22,22px)] w-auto shrink-0 rounded-[var(--editor-radius,5px)] px-1.5 text-[11px] md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
+			value={mixTarget}
+			options={[
+				{ value: 'social', label: m.video_editor_mixer_target_social() },
+				{ value: 'broadcast', label: m.video_editor_mixer_target_broadcast() }
+			]}
+			ariaLabel={m.video_editor_mixer_target_label()}
+			onValueChange={(next) => {
+				mixTarget = next === 'broadcast' ? 'broadcast' : 'social';
+				mixCheckResult = null;
+			}}
+		/>
+		<button
+			type="button"
+			class="editor-tool shrink-0 bg-[var(--video-editor-control)] font-medium text-[var(--video-editor-text)]"
+			onclick={runMixCheck}
+		>
+			{mixChecking ? m.common_cancel() : m.video_editor_mixer_check_mix()}
+		</button>
+		<span
+			class="editor-density-nums min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--video-editor-muted)]"
+			role="status"
+			aria-live="polite"
+			data-mixer-check-readout
+		>
+			{#if mixChecking}
+				{m.video_editor_enhance_voice_measuring()}
+			{:else if mixCheckError}
+				{mixCheckError}
+			{:else if mixCheckResult}
+				{mixSummaryLine(mixCheckResult)}
+			{/if}
+		</span>
+		{#if !mixChecking && mixCheckResult && mixCheckResult.commands.length > 0}
+			<button
+				type="button"
+				class="editor-tool shrink-0 border-[var(--video-editor-focus-border)] bg-[var(--video-editor-selection)] font-medium text-[var(--video-editor-selection-text)]"
+				onclick={applyMixFixes}
+			>
+				{m.video_editor_mixer_fix_mix()}
+			</button>
+		{/if}
+	</div>
+	<div class="flex min-h-0 min-w-0 flex-1 overflow-x-auto overscroll-x-contain px-2 py-2">
 		<div class="relative me-1 w-6 shrink-0" aria-hidden="true">
 			{#each SCALE_MARKS as mark}
 				<span

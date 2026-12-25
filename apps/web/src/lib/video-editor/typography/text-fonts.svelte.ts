@@ -73,13 +73,23 @@ export async function loadTextFonts(project: Pick<Project, 'timeline'>): Promise
 		...(project.timeline?.items ?? []),
 		...(project.timeline?.compositions ?? []).flatMap((composition) => composition.items)
 	];
+	// Deduplicate by CSS font spec and unique characters so timelines with hundreds of captions
+	// issue one FontFaceSet.load call per face instead of one per caption item.
+	const charsBySpec = new Map<string, Set<string>>();
+	for (const item of items) {
+		if (item.type !== 'text' && item.type !== 'subtitle') continue;
+		const text = drawnText(item);
+		for (const spec of fontSpecs(item)) {
+			let chars = charsBySpec.get(spec);
+			if (!chars) {
+				chars = new Set<string>();
+				charsBySpec.set(spec, chars);
+			}
+			for (const ch of text) chars.add(ch);
+		}
+	}
 	await Promise.all(
-		items
-			.filter((item) => item.type === 'text' || item.type === 'subtitle')
-			.flatMap((item) => {
-				const text = drawnText(item);
-				return fontSpecs(item).map((spec) => fonts.load(spec, text).catch(() => []));
-			})
+		[...charsBySpec].map(([spec, chars]) => fonts.load(spec, [...chars].join('')).catch(() => []))
 	);
 }
 

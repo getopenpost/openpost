@@ -3,9 +3,10 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { imageActions } from '#lib/image-editor/actions/registry.ts';
 import { EditorCommandRegistry } from '#lib/video-editor/commands/registry.ts';
-import { agentCommandEntriesFor } from './command-catalog';
-import { loadRegisteredEditorCommands } from './registered-commands';
+import { agentCommandEntriesFor, commandIsExclusive } from './command-catalog';
+import { buildMcpImageCommandCatalog, loadRegisteredEditorCommands } from './registered-commands';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(testDir, '../../..');
@@ -90,5 +91,99 @@ describe('Video Editor agent command catalog', () => {
 		expect(idsFor('subtitles')).toContain('captions.enable');
 		expect(idsFor('louder')).toContain('audio.gain');
 		expect(idsFor('fade')).toContain('clip.fades');
+	});
+
+	it('hides duplicate commands with replacements, enforces exclusivity, and registers all 11 content actions', () => {
+		const registry = new EditorCommandRegistry();
+		registry.register(commands);
+
+		const hiddenReplacements = {
+			'clip.toggleDisabled': 'clip.setEnabled',
+			'clip.cleanVoice': 'audio.enhanceVoice',
+			'clip.removeNoise': 'audio.noiseReduction',
+			'transition.addCrossfade': 'transition.apply',
+			'clip.trimToPlayhead': 'clip.trim'
+		};
+		for (const [hiddenId, replacement] of Object.entries(hiddenReplacements)) {
+			expect(registry.agentCommand(hiddenId)).toBeUndefined();
+			const registered = registry.get(hiddenId);
+			expect(registered).toBeDefined();
+			expect(registered?.agent).toBe(false);
+			expect(registered?.agentReplacement).toBe(replacement);
+			expect(registry.agentCommand(replacement)).toBeDefined();
+		}
+
+		expect(commandIsExclusive(registry.agentCommand('sequence.returnToParent')!)).toBe(true);
+		expect(commandIsExclusive(registry.agentCommand('speech.copyText')!)).toBe(false);
+
+		const newlyRegistered = [
+			'media.insert',
+			'text.add',
+			'text.set',
+			'text.style',
+			'shape.add',
+			'background.add',
+			'captions.import_srt',
+			'caption.set',
+			'effect.add',
+			'effect.set',
+			'effect.remove'
+		];
+		for (const id of newlyRegistered) {
+			expect(registry.agentCommand(id)).toBeDefined();
+		}
+	});
+});
+
+describe('Image Editor agent command catalog', () => {
+	it('gives every Image Editor command a unique, concise description under 300 characters', () => {
+		const entries = buildMcpImageCommandCatalog(imageActions);
+		expect(entries.length).toBeGreaterThanOrEqual(50);
+
+		const missing: string[] = [];
+		const tooLong: Array<{ id: string; length: number }> = [];
+		const seenDescriptions = new Map<string, string>();
+		const duplicateDescriptions: Array<{ first: string; second: string }> = [];
+
+		for (const entry of entries) {
+			const desc = entry.description?.trim() ?? '';
+			if (!desc) {
+				missing.push(entry.id);
+				continue;
+			}
+			if (entry.description && entry.description.length > MAX_DESCRIPTION_LENGTH) {
+				tooLong.push({ id: entry.id, length: entry.description.length });
+			}
+			const normalized = desc.toLocaleLowerCase();
+			const existing = seenDescriptions.get(normalized);
+			if (existing) {
+				duplicateDescriptions.push({ first: existing, second: entry.id });
+			} else {
+				seenDescriptions.set(normalized, entry.id);
+			}
+		}
+
+		expect(missing).toEqual([]);
+		expect(tooLong).toEqual([]);
+		expect(duplicateDescriptions).toEqual([]);
+	});
+
+	it('includes natural search keywords on Image Editor commands', () => {
+		const entries = buildMcpImageCommandCatalog(imageActions);
+		const idsFor = (query: string) => {
+			const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+			return entries
+				.filter((entry) => {
+					const text =
+						`${entry.id} ${entry.label} ${entry.description ?? ''} ${entry.keywords.join(' ')}`.toLocaleLowerCase();
+					return words.every((word) => text.includes(word));
+				})
+				.map((entry) => entry.id);
+		};
+
+		expect(idsFor('remove background')).toContain('background.remove');
+		expect(idsFor('cut out')).toContain('background.remove');
+		expect(idsFor('make it bigger')).toContain('layer.transform');
+		expect(idsFor('bold')).toContain('text.style');
 	});
 });

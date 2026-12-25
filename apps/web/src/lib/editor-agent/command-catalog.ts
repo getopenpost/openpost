@@ -95,6 +95,13 @@ function closest(id: string, candidates: readonly string[]): string[] {
 export function agentCommand(id: string): AgentCommand {
 	const command = editorCommands.agentCommand(id);
 	if (command) return command;
+	const registered = editorCommands.get(id);
+	if (registered?.agent === false && registered.agentReplacement) {
+		throw new EditorAgentOperationError(
+			'unknown_command',
+			`Command ${id} is not available to agents; use ${registered.agentReplacement} instead.`
+		);
+	}
 	const known = editorCommands.agentCommands().map((candidate) => candidate.id);
 	const suggestions = closest(id, known);
 	throw new EditorAgentOperationError(

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { computeCoverCrop, computeLayoutCells, isVerticalOnWideCanvas } from './bento-layout';
+import {
+	computeCoverCrop,
+	computeLayoutCells,
+	hasCanvasAspectMismatch,
+	isVerticalOnWideCanvas
+} from './bento-layout';
 import {
 	calculateFocusPanFromDrag,
 	focusPointFromCrop,
@@ -196,6 +201,11 @@ describe('bento-layout geometry (hand-verified coordinates)', () => {
 		expect(isVerticalOnWideCanvas(1080, 1920, 1920, 1080)).toBe(true);
 		expect(isVerticalOnWideCanvas(1920, 1080, 1920, 1080)).toBe(false);
 		expect(isVerticalOnWideCanvas(1080, 1920, 1080, 1920)).toBe(false);
+		expect(hasCanvasAspectMismatch(1080, 1920, 1920, 1080)).toBe(true);
+		expect(hasCanvasAspectMismatch(1920, 1080, 1080, 1920)).toBe(true);
+		expect(hasCanvasAspectMismatch(1080, 1080, 1080, 1920)).toBe(true);
+		expect(hasCanvasAspectMismatch(1080, 1920, 1080, 1920)).toBe(false);
+		expect(hasCanvasAspectMismatch(1920, 1080, 1920, 1080)).toBe(false);
 	});
 
 	it('pans focus point via drag and keyboard arrows while preserving crop area and refit', () => {

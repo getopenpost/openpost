@@ -57,6 +57,19 @@ export interface VideoFrameRateMetrics {
 	probedPacketCount: number;
 }
 
+export type MediaHdrTransfer = 'hlg' | 'pq';
+
+export interface MediaColorInfo {
+	primaries?: string | null;
+	transfer?: string | null;
+	matrix?: string | null;
+	fullRange?: boolean | null;
+	/** Set when the source uses an HDR transfer curve (HLG or PQ). Absent for SDR. */
+	hdr?: MediaHdrTransfer;
+	/** True when the stream carries Dolby Vision (such as iPhone profile 8.4). */
+	dolbyVision?: boolean;
+}
+
 export interface MediaMetadata {
 	id: string;
 	storageType: MediaStorageType;
@@ -93,6 +106,8 @@ export interface MediaMetadata {
 	/** Timestamp-derived source frame-rate truth. Absent on media imported before MediaBunny 1.54. */
 	frameRateMetrics?: VideoFrameRateMetrics;
 	codec: string;
+	/** Color space and HDR metadata probed from the video stream. */
+	color?: MediaColorInfo;
 	bitrate: number;
 	audioCodec?: string;
 	/** Probe truth. Missing on older imports until the source is inspected. */

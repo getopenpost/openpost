@@ -14,15 +14,26 @@ import { mediaPool } from '../media/pool.svelte';
 import { splitClipAtScenes } from '../timeline/actions/scene-split';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
-import { runClipEnhance, type ClipEnhanceAction } from '../media/processing/clip-enhance';
+import {
+	runClipEnhance,
+	type ClipEnhanceAction,
+	type ClipEnhanceResult
+} from '../media/processing/clip-enhance';
 import { runBeatClipAction, type BeatClipAction } from '../audio/beat-detection/beat-clip-actions';
-import { commandFailure, type EditorCommandResult } from '../commands/types';
+import {
+	commandFailure,
+	type EditorCommandFailure,
+	type EditorCommandResult
+} from '../commands/types';
 import type { EditorDialogs } from './editor-dialogs.svelte';
 
 export interface EditorTaskEnvironment {
 	readonly projectId: string;
 	readonly importAsset: ProjectAssetImporter | undefined;
 }
+
+/** What Enhance did to each clip, also when it stopped or failed part way. */
+type EnhanceReceipt = Partial<Pick<ClipEnhanceResult, 'updated' | 'results'>>;
 
 export class EditorTasks {
 	freezingItemId = $state<string | null>(null);
@@ -36,7 +47,10 @@ export class EditorTasks {
 		this.dialogs = dialogs;
 	}
 
-	async freezeFrame(itemId: string): Promise<EditorCommandResult<{ itemId: string }>> {
+	async freezeFrame(
+		itemId: string,
+		frame?: number
+	): Promise<EditorCommandResult<{ itemId: string }>> {
 		if (!this.env.projectId || this.freezingItemId)
 			return commandFailure('busy', m.video_editor_command_reason_busy(), {
 				silent: true
@@ -46,7 +60,7 @@ export class EditorTasks {
 			const result = await insertFreezeFrame({
 				projectId: this.env.projectId,
 				itemId,
-				playheadFrame: timelineStore.currentFrame,
+				playheadFrame: frame ?? timelineStore.currentFrame,
 				importAsset: this.env.importAsset
 			});
 			if (!result.ok) {
@@ -117,14 +131,38 @@ export class EditorTasks {
 	async enhance(
 		action: Exclude<ClipEnhanceAction, 'split-scenes'>,
 		itemIds: string[]
-	): Promise<EditorCommandResult> {
+	): Promise<EditorCommandResult<EnhanceReceipt> | (EditorCommandFailure & EnhanceReceipt)> {
 		if (!this.env.projectId) return commandFailure('missing', 'missing', { silent: true });
 		try {
-			const notice = await runClipEnhance(action, itemIds, {
+			const result = await runClipEnhance(action, itemIds, {
 				projectId: this.env.projectId,
 				importAsset: this.env.importAsset
 			});
-			return { ok: true, changed: true, notice, tone: 'success' };
+			if (result.cancelled) {
+				return {
+					...commandFailure('aborted', result.notice, { silent: true }),
+					changed: result.changed,
+					updated: result.updated,
+					results: result.results
+				};
+			}
+			if ((action === 'upscale' || action === 'smooth-motion') && result.updated.length === 0) {
+				return {
+					...commandFailure('failed', result.notice),
+					updated: result.updated,
+					results: result.results
+				};
+			}
+			return {
+				ok: true,
+				changed: result.changed,
+				...(result.results.length > 0 && {
+					updated: result.updated,
+					results: result.results
+				}),
+				notice: result.notice,
+				tone: 'success'
+			};
 		} catch (error) {
 			if (isAbortError(error)) return commandFailure('aborted', 'aborted', { silent: true });
 			return commandFailure('failed', toUserMessage(error, m.video_editor_enhance_failed()));

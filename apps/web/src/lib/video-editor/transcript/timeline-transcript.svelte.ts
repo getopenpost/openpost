@@ -7,6 +7,7 @@
  * words rebuilt from its transcript caption layers, so older projects and cloud projects opened
  * on another device keep working.
  */
+import { keepPiecesSelected } from './keep-pieces-selected';
 import type { TimelineItem } from '../project/types';
 import {
 	removeTranscriptItemRanges,
@@ -312,14 +313,10 @@ export async function keepCaptionWordsAsTranscript(mediaIds: Iterable<string>): 
 
 /** Cut the media under the selected words from every linked track, as one undo step. */
 export function removeTranscriptWords(words: readonly TranscriptSourceWord[]): RangeRemovalResult {
-	return removeTranscriptItemRanges(
-		Object.fromEntries(
-			Object.entries(buildTranscriptSelectionRanges(words)).map(([id, target]) => [
-				id,
-				target.ranges
-			])
-		)
+	const ranges = Object.fromEntries(
+		Object.entries(buildTranscriptSelectionRanges(words)).map(([id, target]) => [id, target.ranges])
 	);
+	return keepPiecesSelected(() => removeTranscriptItemRanges(ranges));
 }
 
 /** Words cut out between back-to-back pieces of a recording, in timeline order. Reactive. */

@@ -3548,7 +3548,7 @@
 	"video_editor_multicam_too_many": "Use up to {count} cameras.",
 	"video_editor_multicam_changed": "The clips changed. Try again.",
 	"video_editor_multicam_unsure": "Check the timing of {files}.",
-	"video_editor_multicam_ready": "{count} cameras ready. Press a number to cut.",
+	"video_editor_multicam_ready": "Cameras ready. Press a number to cut.",
 	"video_editor_multicam_set_angles": "Set camera cuts",
 	"video_editor_multicam_switch": "Switch camera angle",
 	"video_editor_multicam_off": "{name} was not recording here.",

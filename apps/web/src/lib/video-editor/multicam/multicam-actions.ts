@@ -25,6 +25,7 @@ import {
 	windowAt,
 	type AngleWindow,
 	type CameraGroup,
+	type CameraStretch,
 	type GroupAngle,
 	type PieceClock
 } from './angles';
@@ -490,18 +491,20 @@ export function setCameraSound(itemId: string, angle: GroupAngle): CameraFallbac
 		const group = groupOf(anchor);
 		const run = cameraRun(itemId);
 		if (!group || !run) return [];
-		const sounds = timelineStore.items.filter(
-			(item) =>
-				item.type === 'audio' &&
-				item.multicam?.groupId === group.id &&
-				item.from < run.to &&
-				item.from + item.durationInFrames > run.from
-		);
-		const fallbacks = sounds.flatMap((sound) =>
+		const sounds = () =>
+			timelineStore.items.filter(
+				(item) =>
+					item.type === 'audio' &&
+					item.multicam?.groupId === group.id &&
+					item.from < run.to &&
+					item.from + item.durationInFrames > run.from
+			);
+		const fallbacks = sounds().flatMap((sound) =>
 			assignAngle(sound.id, group, angle, run.from, {
 				preferred: group.angles.find(({ id }) => id === sound.multicam?.angleId)
 			})
 		);
+		joinShots(sounds().map((item) => item.id));
 		chooseGroupSound(group.id, angle.id);
 		return fallbacks;
 	});
@@ -640,9 +643,11 @@ export function buildCameraGroup(
 export interface CameraPlacement {
 	items: TimelineItem[];
 	fallbacks: CameraFallback[];
+	/** The same for the sound. */
+	soundFallbacks: CameraFallback[];
 	/** Seconds on the timeline that no camera recorded. */
 	gaps: Array<{ from: number; to: number }>;
-	/** Seconds at the start or end where the chosen sound was not recording. */
+	/** Seconds on the timeline that nothing with sound recorded. */
 	silent: Array<{ from: number; to: number }>;
 }
 
@@ -655,7 +660,7 @@ export function cameraGroupPieces(
 	const group = cameraGroup(composition);
 	const pictures = group?.angles.filter((angle) => angle.picture) ?? [];
 	const wanted = pictures[0];
-	const empty = { items: [], fallbacks: [], gaps: [], silent: [] };
+	const empty = { items: [], fallbacks: [], soundFallbacks: [], gaps: [], silent: [] };
 	if (!group || !wanted) return empty;
 	const windows = pictures.flatMap((angle) => angle.windows);
 	const clock: PieceClock = {
@@ -690,10 +695,25 @@ export function cameraGroupPieces(
 			const start = index === 0 ? from : all[index - 1]!.to;
 			return stretch.from > start ? [{ from: seconds(start), to: seconds(stretch.from) }] : [];
 		});
+	const stoodIn = (chosen: GroupAngle, stretches: readonly CameraStretch[]) =>
+		stretches.flatMap((stretch) =>
+			stretch.fallback
+				? [
+						{
+							from: seconds(stretch.from),
+							to: seconds(stretch.to),
+							wanted: chosen.name,
+							used: stretch.angle.name
+						}
+					]
+				: []
+		);
 	const picture = videoTrackId ? piecesOf(wanted, pictures, videoTrackId) : null;
 	const soundAngle = group.angles.find((angle) => angle.id === group.soundId);
 	const sound =
-		soundAngle && audioTrackId ? piecesOf(soundAngle, [soundAngle], audioTrackId) : null;
+		soundAngle && audioTrackId
+			? piecesOf(soundAngle, group.angles.filter(angleHasSound), audioTrackId)
+			: null;
 	return {
 		items: [
 			...(picture?.items ?? []).map((item) => ({ ...item, audioDetached: true })),
@@ -705,18 +725,8 @@ export function cameraGroupPieces(
 				transform: undefined
 			}))
 		],
-		fallbacks: (picture?.stretches ?? []).flatMap((stretch) =>
-			stretch.fallback
-				? [
-						{
-							from: seconds(stretch.from),
-							to: seconds(stretch.to),
-							wanted: wanted.name,
-							used: stretch.angle.name
-						}
-					]
-				: []
-		),
+		fallbacks: picture ? stoodIn(wanted, picture.stretches) : [],
+		soundFallbacks: sound && soundAngle ? stoodIn(soundAngle, sound.stretches) : [],
 		gaps: picture ? holes(picture.stretches) : [],
 		silent: sound ? holes(sound.stretches) : []
 	};
@@ -729,7 +739,8 @@ export function createCameraGroup(
 ): CameraPlacement {
 	return execute('CREATE_CAMERA_GROUP', () => {
 		sequenceStore.addComposition(composition);
-		if (!options.place) return { items: [], fallbacks: [], gaps: [], silent: [] };
+		if (!options.place)
+			return { items: [], fallbacks: [], soundFallbacks: [], gaps: [], silent: [] };
 		const replaced = new Set(
 			expandSelectionWithLinkedItems(timelineStore.items, [...(options.replaceItemIds ?? [])])
 		);

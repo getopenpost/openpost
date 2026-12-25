@@ -70,13 +70,16 @@
 	let dismissed = $state('');
 	let highlighted = $state(0);
 	let commandsClosed = $state(false);
+	let loadFailed = $state(false);
 
-	onMount(() => {
+	let active = true;
+	async function load(): Promise<void> {
+		loadFailed = false;
 		// One panel per open project; the shells remount it when the project changes.
 		const chats = new KeptChats(workspaceID);
 		const kept = chats.read(kind, projectID);
-		let active = true;
-		void loadEditor().then((loaded) => {
+		try {
+			const loaded = await loadEditor();
 			if (!active) return;
 			editor = loaded;
 			conversation = new EditorConversation({
@@ -100,10 +103,15 @@
 				}
 			});
 			if (kept.first) input = kept.first;
-		});
-		return () => (active = false);
+		} catch {
+			loadFailed = active;
+		}
+	}
+	onMount(() => void load());
+	onDestroy(() => {
+		active = false;
+		conversation?.stop();
 	});
-	onDestroy(() => conversation?.stop());
 
 	// A request written on the start page goes out as soon as the assistant can answer.
 	let sentFirst = false;
@@ -247,11 +255,11 @@
 		void attach(files);
 	}}
 >
-	{#if available === false}
+	{#if available === false || loadFailed}
 		<EditorChatUnavailable
 			reason={status.data?.reason}
-			failed={status.isError}
-			onretry={() => void status.refetch()}
+			failed={status.isError || loadFailed}
+			onretry={() => void (loadFailed ? load() : status.refetch())}
 		/>
 	{:else if !conversation || available === null}
 		<div class="p-3"><SectionLoading rows={3} /></div>

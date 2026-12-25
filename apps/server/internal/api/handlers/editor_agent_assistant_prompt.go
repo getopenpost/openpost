@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
 	"embed"
 	"encoding/json"
@@ -11,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/ai"
-	"github.com/openpost/backend/internal/services/editoragent"
 	"github.com/openpost/backend/internal/services/editorpreferences"
 )
 
@@ -321,7 +319,7 @@ func (h *EditorAgentAssistantHandler) runServerCall(ctx context.Context, input *
 	}
 	mcp := &MCPHandler{db: h.db}
 	if call.Operation == editorAssistantSearchTool {
-		return h.searchEditorAssistant(ctx, input, userID, stringValue(arguments["query"]))
+		return searchEditorAssistant(input.Body.EditorKind, stringValue(arguments["query"]))
 	}
 	if input.Body.SessionID == "" && !editorPersonalizationOperation(call.Operation) {
 		return "", fmt.Errorf("the editor is still connecting; try once more")
@@ -338,19 +336,22 @@ func (h *EditorAgentAssistantHandler) runServerCall(ctx context.Context, input *
 
 // searchEditorAssistant ranks the open editor's own commands and the
 // assistant's operations with the MCP search.
-func (h *EditorAgentAssistantHandler) searchEditorAssistant(ctx context.Context, input *editorAssistantInput, userID, query string) (string, error) {
+func searchEditorAssistant(kind, query string) (string, error) {
 	query = strings.ToLower(strings.TrimSpace(query))
-	kind := input.Body.EditorKind
 	corpus := []mcpSearchableDoc{}
 	for _, name := range editorAssistantOperations(kind) {
 		if operation, ok := mcpOperationByName(name); ok {
 			corpus = append(corpus, mcpBuildSearchableOp(len(corpus), operation))
 		}
 	}
-	for _, command := range h.editorAssistantCommands(ctx, input, userID) {
+	video, commands := mcpEmbeddedEditorCatalogs()
+	if kind == "video" {
+		commands = video
+	}
+	for _, command := range commands {
 		corpus = append(corpus, mcpBuildSearchableCmd(len(corpus), command))
 	}
-	candidates := rankMCPSearchCandidates(query, mcpQueryBaseTerms(query), corpus)
+	candidates := rankMCPSearchCandidates(query, mcpQueryBaseTerms(query), corpus, "")
 	if len(candidates) > editorAssistantSearchLimit {
 		candidates = candidates[:editorAssistantSearchLimit]
 	}
@@ -365,38 +366,12 @@ func (h *EditorAgentAssistantHandler) searchEditorAssistant(ctx context.Context,
 		if schema, ok := entry["inputSchema"].(map[string]any); ok && !editorPersonalizationOperation(stringValue(entry["name"])) {
 			entry["inputSchema"] = editorAssistantToolSchema(stringValue(entry["name"]), schema)
 		}
-		if entry["kind"] == "video_command" {
-			entry["kind"], entry["via_tool"] = "command", kind+"_edit"
-			entry["description"] = strings.ReplaceAll(strings.ReplaceAll(stringValue(entry["description"]), "video_edit", kind+"_edit"), " Requires an open Video Editor tab.", "")
+		if entry["via_tool"] == kind+"_edit" {
+			entry["kind"] = "command"
+			description, _, _ := strings.Cut(stringValue(entry["description"]), " Requires an open ")
+			entry["description"] = description
 		}
 	}
 	data, err := json.Marshal(found)
 	return string(data), err
-}
-
-func (h *EditorAgentAssistantHandler) editorAssistantCommands(ctx context.Context, input *editorAssistantInput, userID string) []mcpVideoCommandInfo {
-	kind := input.Body.EditorKind
-	var live []mcpVideoCommandInfo
-	relay := editoragent.NewRelay(h.db)
-	if input.Body.SessionID != "" {
-		for offset := 0; ; {
-			ctx, cancel := context.WithTimeout(ctx, mcpSearchLiveCommandsTimeout)
-			reply, rpcErr := callConnectedEditorTool(ctx, relay, input.Body.WorkspaceID, userID, "editor_commands", map[string]any{"session_id": input.Body.SessionID, "offset": offset, "limit": 100})
-			cancel()
-			if rpcErr != nil {
-				break
-			}
-			structured, _ := reply["structuredContent"].(map[string]any)
-			request, _ := structured["request"].(editorAgentReply)
-			page := decodeLiveVideoCommands(bytes.TrimSpace(request.Result))
-			live = append(live, page...)
-			if offset += len(page); len(page) < 100 {
-				break
-			}
-		}
-	}
-	if kind == "video" {
-		return mergedVideoCommands(live)
-	}
-	return live
 }

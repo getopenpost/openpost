@@ -5,8 +5,10 @@ This page is for MCP implementation and protocol details. For setup-oriented use
 OpenPost exposes an authenticated MCP foundation at:
 
 ```txt
-POST /mcp       # full, directly advertised tool catalog (default)
-POST /mcp/code  # compact search/query/execute catalog
+POST /mcp                        # everyday core tools + search/query/execute (default)
+POST /mcp?tools=video,publishing # core tools + chosen groups + search/query/execute
+POST /mcp?tools=all              # every canonical operation directly
+POST /mcp/code                   # compact search/query/execute catalog only
 ```
 
 The endpoint is JSON-RPC over HTTP and requires a bearer token:
@@ -69,21 +71,44 @@ OpenPost also publishes its experimental MCP Server Card at
 the real Streamable HTTP endpoint and supported protocol versions. OAuth details
 remain in the RFC 9728 metadata instead of a card-specific auth object.
 
-The default `/mcp` endpoint advertises every operation directly. `/mcp/code` is
-the token-light surface: `mcp:full` clients receive `search_operations`,
-`query_operation`, `execute_operation`, and the Apps widget renderers.
-`mcp:read` clients receive the same compact surface without
-`execute_operation`; search results and prompt discovery are filtered to
-read-only operations. `search_operations` returns
-the exact input/output schema, safety annotations, and required execution tool
-for relevant OpenPost operations on demand. It returns no match for ambiguous
-mutations or tasks outside OpenPost instead of guessing. `query_operation`
-accepts only catalog operations guaranteed to be read-only;
+The default `/mcp` endpoint advertises 18 everyday core operations directly
+plus `search_operations`, `query_operation`, `execute_operation`, and the Apps
+widget renderers, keeping the initial tool listing under 12,000 tokens. Every
+canonical operation declares one group (`core`, `publishing`, `ideas`, `inbox`,
+`links`, `media`, `video`, `image`, `styles`, `insights`). Clients can pass
+`?tools=all` to list every canonical operation directly, or
+`?tools=video,publishing` to add groups on top of the core set; unknown group
+names return HTTP `400` with a JSON-RPC `-32602` error listing every valid
+group. OAuth resource validation normalizes `/mcp`, `/mcp/`, `/mcp?tools=...`,
+`/mcp/?tools=...`, `/mcp/code`, and `/mcp/code/` to the same canonical
+`https://<host>/mcp` protected resource and token audience without widening
+access.
+
+`/mcp/code` stays the compact routing-only surface: `mcp:full` clients receive
+`search_operations`, `query_operation`, `execute_operation`, and the Apps
+widget renderers. `mcp:read` clients receive read-only operations and
+`search_operations` / `query_operation` without `execute_operation`; search
+results and prompt discovery are filtered to read-only operations.
+`search_operations` accepts plain-language phrases, an optional `group` filter,
+or `"what groups are there"`, searches both OpenPost operations and Video
+Editor commands (including live commands from an open editor and instructions
+for calling them via `video_edit`), ranks with rare-word weighting and
+synonyms, notes which commands require an open editor, and returns bounded
+schemas for the top matches so one search stays under ~2,500 tokens.
+`query_operation` accepts only catalog operations guaranteed to be read-only;
 `execute_operation` accepts only state-changing or external-action operations.
 Both delegate through the existing authorization, workspace-scope, schema
-validation, quota, and audit path.
-Operation documentation omits repeated OAuth and Apps metadata because those
-details already live on the four advertised descriptors.
+validation, quota, and audit path. Large `outputSchema` definitions are omitted
+from `tools/list` while remaining enforced server-side and available via search.
+
+Closely related editor operations with the same safety level are joined into
+single canonical tools (`media_analysis`, `scene_analysis`, `editor_history`,
+`editor_job_status`, `editor_job_cancel`, `library_read`, `library_manage`,
+`style_read`, `style_manage`, `preferences_manage`). Read-only and
+state-changing operations are never mixed in one tool. Every replaced tool name
+remains callable as an unlisted alias with its original schema and safety
+enforcement. Every canonical operation also remains callable by name whether
+listed in `tools/list` or not.
 
 The Apps widgets remain directly advertised because their OAuth metadata and
 `_meta.ui.resourceUri` are needed by Apps-compatible clients to load the output
@@ -113,11 +138,13 @@ Desktop MCP clients can use the local stdio proxy from the CLI module:
 ```sh
 openpost --profile local auth login https://your-openpost-host.example
 openpost-mcp --profile local
+openpost-mcp --profile local --tools video,publishing
 ```
 
 The proxy loads the same OpenPost CLI profile and token, then forwards MCP
-JSON-RPC frames to the remote `/mcp` endpoint. Remote clients that prioritize a
-small initial context can use `/mcp/code`. The proxy uses the MCP standard's
+JSON-RPC frames to the remote `/mcp` endpoint (appending `?tools=...` when
+`--tools` is supplied). Remote clients that prioritize a small initial context
+can use the default `/mcp` or `/mcp/code`. The proxy uses the MCP standard's
 newline-delimited JSON framing on stdin/stdout, accepts legacy `Content-Length`
 framing from older clients, advertises both Streamable HTTP response types, and
 forwards the negotiated `MCP-Protocol-Version` on later requests.
@@ -468,6 +495,8 @@ This policy follows the [Official MCP Registry versioning guidance](https://mode
 
 ## Recommended toolsets per client
 
-- Full-catalog clients (ChatGPT, Claude Desktop, IDE assistants that handle dozens of tools): use the default `/mcp` endpoint. Every operation is directly advertised with its own schema, and the Apps widgets load through the render tools.
-- Token-constrained or search-first clients (coding agents, CLI-driven flows): use `/mcp/code`. Start each task with `search_operations`, run reads through `query_operation`, mutations through `execute_operation`, and render through `render_scheduler_widget` only when a visual summary helps.
-- Self-hosted operators choose with `OPENPOST_MCP_MODE`: `direct` (default) for full-catalog clients, `search` for constrained ones, `both` while migrating. Changing the list never changes permissions; `mcp:read` connections always lose `execute_operation` and the ticket tool regardless of mode.
+- Most clients (ChatGPT, Claude, Codex, Cursor, IDE assistants): use the default `/mcp` endpoint. It advertises everyday core tools directly plus `search_operations`, `query_operation`, `execute_operation`, and the Apps widgets, staying under 12,000 tokens.
+- Group-focused or full-catalog workflows: pass `?tools=video,publishing` to add groups to the core set, or `?tools=all` to list every canonical operation directly. Use `openpost-mcp --tools ...` with the local stdio bridge.
+- Strictly token-constrained or search-first clients: use `/mcp/code`. Start each task with `search_operations`, run reads through `query_operation`, mutations through `execute_operation`, and render through `render_scheduler_widget` only when a visual summary helps.
+- Self-hosted operators choose with `OPENPOST_MCP_MODE`: `direct` (default, everyday core + search), `search` (compact routing only), or `both` (all canonical operations + routing). Changing the list never changes permissions; `mcp:read` connections always lose `execute_operation` and the ticket tool regardless of mode.
+- Developers and eval harnesses can dump any listing or per-tool token stats with `go run ./cmd/openpost-mcp-tools -json [-mode direct|search|both] [-tools all|video,publishing] [-scope mcp:full|mcp:read]` or `-stats`.

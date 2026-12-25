@@ -288,12 +288,12 @@ describe('video segments', () => {
 		expect(segmentWorkerCount(16, 16, uhd)).toBe(4);
 		expect(segmentWorkerCount(16, 8, { ...uhd, hardware: true })).toBe(2);
 
-		// 4K recordings hold decoded pictures too, whatever size comes out.
+		// 4K recordings hold bounded decoded pictures too, whatever size comes out.
 		const sourcePixels = 3840 * 2160;
-		expect(segmentWorkerCount(16, 8, { sourcePixels })).toBe(3);
+		expect(segmentWorkerCount(16, 8, { sourcePixels })).toBe(6);
 		expect(segmentWorkerCount(16, 32, { sourcePixels })).toBe(8);
 		expect(segmentWorkerCount(16, 8, { ...uhd, sourcePixels })).toBe(1);
-		expect(segmentWorkerCount(16, 32, { ...uhd, sourcePixels })).toBe(4);
+		expect(segmentWorkerCount(16, 32, { ...uhd, sourcePixels })).toBe(5);
 		expect(segmentWorkerCount(16, 8, { sourcePixels: 1280 * 720 })).toBe(8);
 	});
 

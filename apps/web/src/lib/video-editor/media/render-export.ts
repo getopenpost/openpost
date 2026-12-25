@@ -17,7 +17,6 @@ import {
 	EncodedPacket,
 	EncodedVideoPacketSource,
 	NullTarget,
-	VideoSampleSink,
 	Input,
 	type InputVideoTrack,
 	MkvOutputFormat,
@@ -108,6 +107,7 @@ import {
 } from './video-picture-composer';
 import { hidesPicture } from './planar-placement';
 import { ResilientVideoFrameDecoder } from './render-video-decoder';
+import { createBoundedVideoSampleSink } from './direct-video-decoder';
 import { isAbortError } from '@openpost/editor-shared/abort';
 import { loadTextFonts } from '../typography/text-fonts.svelte';
 import { planarByteLength, VIDEO_COLOR_SPACE, type PicturePatch } from './planar-picture';
@@ -212,6 +212,8 @@ export interface TimelineFrameRenderOptions {
 	backgroundColor?: string | null;
 	/** Nothing reads the canvas's transparency, which makes every copy of it cheaper. */
 	opaque?: boolean;
+	/** Hint decoders to minimize buffering and internal thread oversubscription across workers. */
+	optimizeDecodeForLatency?: boolean;
 }
 
 /** The layer with a frame the canvas can draw. */
@@ -233,6 +235,7 @@ export class TimelineFrameRenderer {
 	private readonly itemsById: Map<string, TimelineItem>;
 	private readonly motionContext: AnimatedItemMotionContext;
 	private readonly burnSubtitles: boolean;
+	private readonly optimizeDecodeForLatency: boolean;
 	private readonly trackOrderById: Map<string, number>;
 	private readonly adjustmentLayers: AdjustmentLayerScope[];
 	private readonly videoTracks = new Map<string, Promise<InputVideoTrack | null>>();
@@ -297,6 +300,7 @@ export class TimelineFrameRenderer {
 		this.trackOrderById = new Map(tracks.map((track) => [track.id, track.order]));
 		this.adjustmentLayers = collectAdjustmentLayers(items, tracks);
 		this.burnSubtitles = options.burnSubtitles ?? true;
+		this.optimizeDecodeForLatency = options.optimizeDecodeForLatency === true;
 		this.orderedItems = paintOrder(items, tracks).filter(
 			(item) =>
 				item.type === 'video' ||
@@ -355,7 +359,11 @@ export class TimelineFrameRenderer {
 		const existing = this.decoders.get(key);
 		if (existing) return existing;
 		const decoder = new ResilientVideoFrameDecoder(
-			(hardwareAcceleration) => new VideoSampleSink(videoTrack, { hardwareAcceleration }),
+			(hardwareAcceleration) =>
+				createBoundedVideoSampleSink(videoTrack, {
+					hardwareAcceleration,
+					optimizeForLatency: this.optimizeDecodeForLatency
+				}),
 			{
 				width: this.width,
 				height: this.height,
@@ -1152,7 +1160,8 @@ export class TimelineSegmentRenderer {
 		this.fps = project.metadata.fps;
 		this.renderer = new TimelineFrameRenderer(project, {
 			...settings,
-			opaque: true
+			opaque: true,
+			optimizeDecodeForLatency: true
 		});
 		this.joiner = settings.join ? new StreamJoiner(settings.join) : null;
 		// Copied pictures are limited range, and only pictures made in memory are sure to match.

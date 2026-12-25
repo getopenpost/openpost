@@ -27,13 +27,17 @@ import {
 	NZ_PER_MB,
 	P_16X16,
 	P_SKIP,
+	PRED_L0,
+	PRED_L1,
 	Picture,
 	Planes,
 	SLICE_REFS,
 	blkToRas,
 	chromaQp,
 	parameters,
-	references
+	references,
+	referencesL1,
+	sliceTypes
 } from './layout';
 import { skipVector, sliceFlags } from './motion-vectors';
 import { predictIntraMode } from './neighbours';
@@ -118,6 +122,9 @@ class Job {
 	y1: i32;
 	/** The least margin around the expected changes that would have been enough. */
 	margin: i32;
+	/** L1 reference frames and changed-block marks by slice * SLICE_REFS + ref1. */
+	framesL1: usize;
+	marksL1: usize;
 }
 
 const DONE = 0;
@@ -633,12 +640,21 @@ function packLevels(p: Picture, mb: i32, atStart: i32 = -1): void {
 
 function setMotion(p: Picture, mb: i32, ref: i32, vector: i32): void {
 	memory.fill(p.ref + (mb << 2), <u8>ref, 4);
+	memory.fill(p.ref1 + (mb << 2), 0xff, 4);
+	memory.fill(p.predFlag + (mb << 2), <u8>(ref >= 0 ? PRED_L0 : 0), 4);
+	store<u8>(p.directFlag + mb, 0);
 	const four = i32x4.splat(vector);
 	const at = p.mv + (mb << 6);
 	v128.store(at, four);
 	v128.store(at, four, 16);
 	v128.store(at, four, 32);
 	v128.store(at, four, 48);
+	const zero = i32x4.splat(0);
+	const at1 = p.mv1 + (mb << 6);
+	v128.store(at1, zero);
+	v128.store(at1, zero, 16);
+	v128.store(at1, zero, 32);
+	v128.store(at1, zero, 48);
 }
 
 /** Luma levels of an inter macroblock against `prediction`. Starts its coded block pattern. */
@@ -1002,10 +1018,11 @@ function encodeInter(
 	ref: i32,
 	qp: i32,
 	out: Planes,
-	intra: bool
+	intra: bool,
+	isB: bool
 ): bool {
 	if (!reads(reference, mbX, mbY, 0)) return false;
-	const skip = skipVector(p, mb, flags);
+	const skip = isB ? 0 : skipVector(p, mb, flags);
 	// What did not move and is close already needs no levels.
 	const still = errorAgainstTarget(reference.output, mbX, mbY) <= keptAt(qp);
 	if (still) {
@@ -1017,11 +1034,16 @@ function encodeInter(
 	} else {
 		const first = p.mv + (mb << 6);
 		let own = 0;
-		if (<i32>load<u8>(p.kind + mb) < I_4X4 && <i32>load<u8>(p.ref + (mb << 2)) == ref) own = load<i32>(first);
+		if (
+			<i32>load<u8>(p.kind + mb) < I_4X4 &&
+			(!isB || (load<u8>(p.predFlag + (mb << 2)) & PRED_L0) != 0) &&
+			<i32>load<i8>(p.ref + (mb << 2)) == ref
+		)
+			own = load<i32>(first);
 		bestDistance = FAR;
 		tryVector(reference, mbX, mbY, 0, 0);
-		if (skip != 0 && ref == 0) tryVector(reference, mbX, mbY, skip, 0);
-		if (own != 0 && own != skip) tryVector(reference, mbX, mbY, own, costOf(8, qp));
+		if (!isB && skip != 0 && ref == 0) tryVector(reference, mbX, mbY, skip, 0);
+		if (own != 0 && (isB || own != skip)) tryVector(reference, mbX, mbY, own, costOf(8, qp));
 		if (intra && bestDistance > 1024) {
 			// `candidate` is free, and what intra prediction leaves in `prediction` is chroma only.
 			if (encodeIntra(p, mb, mbX, mbY, flags, qp, out, bestDistance)) return true;
@@ -1039,7 +1061,9 @@ function encodeInter(
 		else store<i32>(p.coefStart + (mb << 2), -1);
 		finishInter(p, mb, out, mbX, mbY);
 	}
-	if (load<u8>(p.cbp + mb) == 0 && ref == 0 && bestVector == skip) store<u8>(p.kind + mb, P_SKIP);
+	if (!isB && load<u8>(p.cbp + mb) == 0 && ref == 0 && bestVector == skip) {
+		store<u8>(p.kind + mb, P_SKIP);
+	}
 	return true;
 }
 
@@ -1250,17 +1274,38 @@ function neighboursKnown(p: Picture, mb: i32, reconstructed: usize): bool {
 	);
 }
 
-/** Copy to the output what an inter macroblock predicts from. */
-function fillReferences(p: Picture, mb: i32, mbX: i32, mbY: i32, frames: usize): void {
-	const single = <i32>load<u8>(p.kind + mb) <= P_16X16;
+/** Copy to the output what an inter macroblock predicts from (L0 and, for B slices, L1). */
+function fillReferences(
+	p: Picture,
+	mb: i32,
+	mbX: i32,
+	mbY: i32,
+	frames: usize,
+	framesL1: usize,
+	isB: bool
+): void {
+	const kind = <i32>load<u8>(p.kind + mb);
+	const single = kind == P_16X16 || (kind == 0 && !isB);
 	const size = single ? 16 : 4;
-	for (let ras = 0; ras < 16; ras += size) {
-		const vector = p.mv + ((mb * 16 + ras) << 2);
-		const ref = <usize>load<u8>(p.ref + (mb << 2) + (ras >> 3) * 2 + ((ras & 3) >> 1));
-		const x = mbX * 16 + (ras & 3) * 4 + (<i32>load<i16>(vector) >> 2);
-		const y = mbY * 16 + (ras >> 2) * 4 + (<i32>load<i16>(vector, 2) >> 2);
-		// With room for the interpolation filters.
-		fill(changetype<Frame>(load<usize>(frames + (ref << 2))), x - 2, y - 2, x + size + 2, y + size + 2);
+	const step = single ? 16 : 1;
+	const pfBase = p.predFlag + (mb << 2);
+	for (let ras = 0; ras < 16; ras += step) {
+		const b8 = (ras >> 3) * 2 + ((ras & 3) >> 1);
+		const pf = isB ? <i32>load<u8>(pfBase + b8) : PRED_L0;
+		if ((pf & PRED_L0) != 0) {
+			const vector = p.mv + ((mb * 16 + ras) << 2);
+			const ref = <usize>load<u8>(p.ref + (mb << 2) + b8);
+			const x = mbX * 16 + (ras & 3) * 4 + (<i32>load<i16>(vector) >> 2);
+			const y = mbY * 16 + (ras >> 2) * 4 + (<i32>load<i16>(vector, 2) >> 2);
+			fill(changetype<Frame>(load<usize>(frames + (ref << 2))), x - 2, y - 2, x + size + 2, y + size + 2);
+		}
+		if (isB && (pf & PRED_L1) != 0) {
+			const vector1 = p.mv1 + ((mb * 16 + ras) << 2);
+			const ref1 = <usize>load<u8>(p.ref1 + (mb << 2) + b8);
+			const x = mbX * 16 + (ras & 3) * 4 + (<i32>load<i16>(vector1) >> 2);
+			const y = mbY * 16 + (ras >> 2) * 4 + (<i32>load<i16>(vector1, 2) >> 2);
+			fill(changetype<Frame>(load<usize>(framesL1 + (ref1 << 2))), x - 2, y - 2, x + size + 2, y + size + 2);
+		}
 	}
 }
 
@@ -1282,6 +1327,12 @@ export function redraw(p: Picture, job: Job, frame: Frame): i32 {
 		const missing = changetype<usize>(other) == 0;
 		store<usize>(references + (i << 2), missing ? 0 : changetype<usize>(other.output));
 		store<usize>(job.marks + (i << 2), missing ? 0 : other.changed);
+		if (job.framesL1 != 0) {
+			const other1 = changetype<Frame>(load<usize>(job.framesL1 + (i << 2)));
+			const missing1 = changetype<usize>(other1) == 0;
+			store<usize>(referencesL1 + (i << 2), missing1 ? 0 : changetype<usize>(other1.output));
+			store<usize>(job.marksL1 + (i << 2), missing1 ? 0 : other1.changed);
+		}
 	}
 	memory.fill(state, 0, count);
 	memory.fill(own, 0, count);
@@ -1290,9 +1341,12 @@ export function redraw(p: Picture, job: Job, frame: Frame): i32 {
 	let slice = -1;
 	let first = 0;
 	let inter = false;
+	let isB = false;
 	let newest = 0;
 	let frames: usize = 0;
+	let framesL1: usize = 0;
 	let marks: usize = 0;
+	let marksL1: usize = 0;
 	let lists: usize = 0;
 	let mbX = -1;
 	let mbY = 0;
@@ -1305,10 +1359,14 @@ export function redraw(p: Picture, job: Job, frame: Frame): i32 {
 			slice = load<u8>(p.slice + mb);
 			first = mb;
 			inter = load<i32>(job.slices + (slice << 3)) != 0;
+			isB = load<u8>(sliceTypes + slice) == 1;
 			newest = load<i32>(job.slices + (slice << 3), 4);
-			frames = job.frames + slice * SLICE_REFS * 4;
-			marks = job.marks + slice * SLICE_REFS * 4;
-			lists = references + slice * SLICE_REFS * 4;
+			const off = slice * SLICE_REFS * 4;
+			frames = job.frames + off;
+			framesL1 = job.framesL1 != 0 ? job.framesL1 + off : 0;
+			marks = job.marks + off;
+			marksL1 = job.marksL1 != 0 ? job.marksL1 + off : 0;
+			lists = references + off;
 		}
 		const covered = isSet(cover, mb);
 		const kind = <i32>load<u8>(p.kind + mb);
@@ -1317,11 +1375,11 @@ export function redraw(p: Picture, job: Job, frame: Frame): i32 {
 			if (kind >= I_4X4) {
 				if (!besideDifferent(p, state, mb)) continue;
 			} else {
-				if (kind <= P_16X16) {
+				if (!isB && kind <= P_16X16) {
 					const from = changetype<Frame>(load<usize>(frames + (<usize>load<u8>(p.ref + (mb << 2)) << 2)));
 					if (from.changed == 0 || !mayReach(p, mb, from.left, from.top, from.right, from.bottom)) continue;
 				}
-				if (!followMotion(p, mb, 0xffff, marks, false)) continue;
+				if (!followMotion(p, mb, 0xffff, marks, false, marksL1)) continue;
 			}
 		}
 		if (reconstructed != 0 && !isSet(reconstructed, mb)) return PLAN_TOO_SMALL;
@@ -1332,7 +1390,7 @@ export function redraw(p: Picture, job: Job, frame: Frame): i32 {
 			store<u8>(state + mb, DIFFERENT);
 		} else {
 			copyMacroblock(output, mbX, mbY, target, 0, 0);
-			if (kind < I_4X4) fillReferences(p, mb, mbX, mbY, frames);
+			if (kind < I_4X4) fillReferences(p, mb, mbX, mbY, frames, framesL1, isB);
 			reconstructMacroblock(p, mb, lists, output);
 			const error = errorAgainstTarget(output, mbX, mbY);
 			if (error == 0) continue;
@@ -1361,7 +1419,9 @@ export function redraw(p: Picture, job: Job, frame: Frame): i32 {
 		const intra = neighboursKnown(p, mb, reconstructed);
 		if (inter) {
 			const reference = changetype<Frame>(load<usize>(frames + (newest << 2)));
-			if (!encodeInter(p, mb, mbX, mbY, flags, reference, newest, qp, output, intra)) return PLAN_TOO_SMALL;
+			if (!encodeInter(p, mb, mbX, mbY, flags, reference, newest, qp, output, intra, isB)) {
+				return PLAN_TOO_SMALL;
+			}
 		} else {
 			if (!intra) return PLAN_TOO_SMALL;
 			encodeIntra(p, mb, mbX, mbY, flags, qp, output, FAR * 2);

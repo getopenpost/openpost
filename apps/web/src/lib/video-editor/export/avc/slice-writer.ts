@@ -101,7 +101,7 @@ export function writeSliceData(
 		}
 	}
 	const scratchBytes =
-		picture.mbWidth * 16 + (replayAt !== 0 ? picture.mbWidth * 5 + picture.mbCount : 0);
+		picture.mbWidth * 24 + (replayAt !== 0 ? picture.mbWidth * 5 + picture.mbCount : 0);
 	setParameters(pps);
 	for (;;) {
 		const output = scratchBlock('written', outputSize);
@@ -112,7 +112,7 @@ export function writeSliceData(
 			firstMb,
 			endMb,
 			sliceIndex,
-			header.type === 2 ? 1 : 0,
+			header.type,
 			header.cabacInitIdc,
 			header.qp,
 			header.numRefIdx,
@@ -122,7 +122,8 @@ export function writeSliceData(
 			checkpoints,
 			entry,
 			replayAt,
-			changedAt
+			changedAt,
+			header.numRefIdxL1 ?? 0
 		);
 		if (size > 0) return heap.subarray(output, output + size);
 		if (size !== OUTPUT_FULL) {

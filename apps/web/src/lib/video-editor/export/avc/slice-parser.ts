@@ -244,7 +244,8 @@ export function parseSliceData(
 	sliceIndex: number,
 	checkpoints?: SliceCheckpoints,
 	replay?: ReplayLog,
-	keepLevels?: Uint8Array
+	keepLevels?: Uint8Array,
+	colZero?: Uint8Array
 ): number {
 	const first = header.firstMb;
 	const start = (header.dataBit + 7) >> 3;
@@ -261,6 +262,14 @@ export function parseSliceData(
 		else {
 			keepAt = scratchBlock('keepLevels', picture.mbCount);
 			heap.set(keepLevels.subarray(0, picture.mbCount), keepAt);
+		}
+	}
+	let colZeroAt = 0;
+	if (colZero) {
+		if (isShared(colZero)) colZeroAt = colZero.byteOffset;
+		else {
+			colZeroAt = scratchBlock('colZero', picture.mbCount);
+			heap.set(colZero.subarray(0, picture.mbCount), colZeroAt);
 		}
 	}
 	setParameters(pps);
@@ -281,19 +290,30 @@ export function parseSliceData(
 		rbsp.length,
 		start,
 		first,
-		header.type === 2 ? 1 : 0,
+		header.type,
 		header.cabacInitIdc,
 		header.qp,
 		header.numRefIdx,
 		sliceIndex,
-		scratchBlock('neighbours', picture.mbWidth * 16),
+		scratchBlock('neighbours', picture.mbWidth * 24),
 		checkpoints ? checkpoints.address : 0,
 		checkpoints ? checkpoints.named : -1,
 		replay ? replay.address : 0,
-		keepAt
+		keepAt,
+		header.numRefIdxL1 ?? 0,
+		colZeroAt
 	);
 	if (end < 0) throw new Error(FAILURES[-end]);
 	return end;
+}
+
+/** Compute per-MB 4-bit `colZeroFlag` masks for a decoded reference picture (H.264 8.4.1.2.2). */
+export function computeColZero(picture: PictureSyntax, into?: Uint8Array): Uint8Array {
+	const out = into ?? new Uint8Array(picture.mbCount);
+	const at = scratchBlock('colZeroOut', picture.mbCount);
+	kernel().computeColZero(picture.address, at);
+	out.set(heap.subarray(at, at + picture.mbCount));
+	return out;
 }
 
 /**

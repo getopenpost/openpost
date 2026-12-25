@@ -65,7 +65,7 @@
 	import BentoLayoutDialog from './bento-layout-dialog.svelte';
 	import PhotoSlideshowDialog from './photo-slideshow-dialog.svelte';
 	import { isVisualMedia } from '#lib/video-editor/timeline/actions/bento-layout.ts';
-	import { isVerticalOnWideCanvas } from '#lib/video-editor/timeline/bento-layout.ts';
+	import { hasCanvasAspectMismatch } from '#lib/video-editor/timeline/bento-layout.ts';
 	import ProgressBar from './progress-bar.svelte';
 	import MediaWaveformThumbnail from './media-waveform-thumbnail.svelte';
 	import RenameDialog from './gallery/rename-dialog.svelte';
@@ -235,7 +235,7 @@
 	const canSplitScreenSelection = $derived(
 		selectedVisualMedia.length >= 2 ||
 			(selectedVisualMedia.length === 1 &&
-				isVerticalOnWideCanvas(
+				hasCanvasAspectMismatch(
 					selectedVisualMedia[0]!.width,
 					selectedVisualMedia[0]!.height,
 					sequenceStore.activeWidth,
@@ -601,7 +601,7 @@
 			visualTargets.length >= 2 ||
 			(visualTargets.length === 1 &&
 				isVisualMedia(visualTargets[0]!) &&
-				isVerticalOnWideCanvas(
+				hasCanvasAspectMismatch(
 					visualTargets[0]!.width,
 					visualTargets[0]!.height,
 					sequenceStore.activeWidth,

@@ -9394,7 +9394,7 @@
 	"video_editor_definition_update_clips": "Update clips",
 	"video_editor_definition_newer": "A newer version is available",
 	"video_editor_definition_save_to_library": "Save to library",
-	"video_editor_definition_path": "SVG path, 100 by 100",
+	"video_editor_definition_svg_path": "SVG path",
 	"video_editor_definition_choose_file": "Choose file",
 	"video_editor_definition_file_kinds": "SVG, image or video",
 	"video_editor_definition_shape_from": "Shape from",

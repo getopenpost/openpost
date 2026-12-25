@@ -5,3 +5,4 @@
 ### Changed
 
 - Uploading several files to the Media Library now refreshes the library once per batch instead of once per file.
+- Moving a post in the Calendar now updates that post in place without refetching the full calendar or accounts.

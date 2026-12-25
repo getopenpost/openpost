@@ -7,6 +7,17 @@ const BACKGROUND_REMOVAL_PROCESSING_MAX_DIMENSION = 4096;
 const BACKGROUND_REMOVAL_OPTIMIZED_MAX_DIMENSION = 3072;
 const BACKGROUND_REMOVAL_OPTIMIZED_MAX_PIXELS = 12_000_000;
 
+type BackgroundRemovalErrorCode = 'preparation_failed' | 'prepare_failed';
+
+class BackgroundRemovalWorkerError extends Error {
+	code: BackgroundRemovalErrorCode;
+
+	constructor(code: BackgroundRemovalErrorCode, message: string) {
+		super(message);
+		this.code = code;
+	}
+}
+
 interface RemoveRequest {
 	type: 'remove';
 	image: Blob;
@@ -53,11 +64,20 @@ async function prepareInputInWorker(
 			const context = canvas.getContext('2d');
 			if (!context) {
 				bitmap.close();
-				throw new Error('This browser cannot prepare the image for background removal.');
+				throw new BackgroundRemovalWorkerError(
+					'preparation_failed',
+					'This browser could not prepare the image for background removal.'
+				);
 			}
 			context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 			bitmap.close();
-			const processingImage = await canvas.convertToBlob({ type: 'image/png' });
+			let processingImage: Blob;
+			try {
+				processingImage = await canvas.convertToBlob({ type: 'image/png' });
+			} catch {
+				canvas.width = canvas.height = 0;
+				throw new BackgroundRemovalWorkerError('prepare_failed', 'Could not prepare the image.');
+			}
 			canvas.width = canvas.height = 0;
 			self.postMessage({
 				type: 'progress',
@@ -96,11 +116,20 @@ async function prepareInputInWorker(
 	const context = canvas.getContext('2d');
 	if (!context) {
 		bitmap.close();
-		throw new Error('This browser cannot prepare the image for background removal.');
+		throw new BackgroundRemovalWorkerError(
+			'preparation_failed',
+			'This browser could not prepare the image for background removal.'
+		);
 	}
 	context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 	bitmap.close();
-	const processingImage = await canvas.convertToBlob({ type: 'image/png' });
+	let processingImage: Blob;
+	try {
+		processingImage = await canvas.convertToBlob({ type: 'image/png' });
+	} catch {
+		canvas.width = canvas.height = 0;
+		throw new BackgroundRemovalWorkerError('prepare_failed', 'Could not prepare the image.');
+	}
 	canvas.width = canvas.height = 0;
 	self.postMessage({
 		type: 'progress',
@@ -202,6 +231,7 @@ self.onmessage = async (event: MessageEvent<RemoveRequest>) => {
 	} catch (error) {
 		self.postMessage({
 			type: 'error',
+			code: error instanceof BackgroundRemovalWorkerError ? error.code : undefined,
 			message: error instanceof Error ? error.message : 'Background removal failed.'
 		});
 	}

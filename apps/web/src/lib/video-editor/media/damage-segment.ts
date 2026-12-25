@@ -11,15 +11,10 @@
  */
 import { NullTarget, Output, VideoSample, VideoSampleSource } from 'mediabunny';
 import { nalType, packetNals } from '../export/avc/bits';
-import { loadAvcKernel } from '../export/avc/kernel/kernel';
-import {
-	PARTIAL_KEYFRAME_INTERVAL,
-	PartialAvcEncoder,
-	type PartialEncodeResult
-} from '../export/avc/partial-encoder';
+import type { PartialAvcEncoder, PartialEncodeResult } from '../export/avc/partial-encoder';
 import { createJoinState, type JoinState, type StreamJoiner } from '../export/avc/stream-joiner';
 import { createOutputFormat } from '../export/container-formats';
-import { analyzeTimelineStatics, type DamageMode } from '../export/static-plan';
+import type { DamageMode } from '../export/static-plan';
 import type { Project } from '../project/types';
 import { mediaPool } from './pool.svelte';
 import { DirectPacketEncoder } from './direct-video-encoder';
@@ -35,13 +30,16 @@ import { ENCODER_INPUT, joinedDecoderConfig } from './splice-job';
 import type { IncrementalComposeOptions, IncrementalPicture } from './video-picture-composer';
 
 const NAL_IDR = 5;
+const DEFAULT_PARTIAL_KEYFRAME_INTERVAL = 300;
+/** Above this fraction of changed 8x8 luma strips, bail out before allocating diff buffers. */
+const PROBE_FAST_CHANGED_RATIO = 0.18;
 /** Above this fraction of dirty MBs on the probe frame, WebCodecs full-frame encoding is cheaper. */
 const PROBE_MAX_CHANGED_RATIO = 0.25;
 /** Above this fraction on a single frame (e.g. page scroll), force a fresh IDR to keep motion sharp. */
 const SCROLL_KEY_RATIO = 0.75;
 /** If a probed segment stays heavily active for this many consecutive frames, fall back to WebCodecs. */
-const PROBE_HEAVY_BAIL_STREAK = 8;
-const PROBE_HEAVY_RATIO = 0.35;
+const PROBE_HEAVY_BAIL_STREAK = 6;
+const PROBE_HEAVY_RATIO = 0.3;
 const PROBE_GRID_STRIPS = 64;
 const PROBE_STRIP_BYTES = 16;
 
@@ -213,8 +211,12 @@ export class DamageSegmentEncoder {
 	private async ensurePartialEncoder(keyFrameIntervalFrames: number): Promise<PartialAvcEncoder> {
 		if (this.encoder && this.encoderKeyInterval === keyFrameIntervalFrames) return this.encoder;
 		this.release();
+		const [{ loadAvcKernel }, { PartialAvcEncoder: PartialEncoder }] = await Promise.all([
+			import('../export/avc/kernel/kernel'),
+			import('../export/avc/partial-encoder')
+		]);
 		await loadAvcKernel();
-		this.encoder = new PartialAvcEncoder(
+		this.encoder = new PartialEncoder(
 			this.joiner,
 			this.settings.partialInput!,
 			this.settings.width,
@@ -238,6 +240,7 @@ export class DamageSegmentEncoder {
 		const { firstFrame, frameCount } = segment;
 		const { startFrame, width, height, burnSubtitles } = this.settings;
 		const media = new Map(mediaPool.mediaList.map((entry) => [entry.id, entry]));
+		const { analyzeTimelineStatics } = await import('../export/static-plan');
 		const analysis = analyzeTimelineStatics({
 			project: this.project,
 			media,
@@ -295,7 +298,7 @@ export class DamageSegmentEncoder {
 		this.renderer.resetIncremental();
 		this.renderer.expectUntil(startFrame + firstFrame + frameCount - 1);
 
-		const keyInterval = Math.max(PARTIAL_KEYFRAME_INTERVAL, Math.round(this.fps * 10));
+		const keyInterval = Math.max(DEFAULT_PARTIAL_KEYFRAME_INTERVAL, Math.round(this.fps * 10));
 		const packets: EncodedVideoSegment['packets'] = [];
 		const state = createJoinState(segment.index);
 		const canHandOff = typeof VideoFrame !== 'undefined' && typeof VideoEncoder !== 'undefined';
@@ -327,7 +330,7 @@ export class DamageSegmentEncoder {
 					const fp1 = this.renderer.probeFingerprint();
 					if (
 						!(fp1 instanceof Uint8Array) ||
-						changedFingerprintStrips(fp0, fp1) > PROBE_GRID_STRIPS * PROBE_MAX_CHANGED_RATIO
+						changedFingerprintStrips(fp0, fp1) > PROBE_GRID_STRIPS * PROBE_FAST_CHANGED_RATIO
 					) {
 						return this.finishWithWebCodecs(
 							segment,

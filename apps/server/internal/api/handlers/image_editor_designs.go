@@ -364,12 +364,7 @@ func (h *ImageEditorHandler) updateDesign(ctx context.Context, input *UpdateImag
 		if affected == 0 {
 			return errImageEditorRevisionConflict
 		}
-		if _, err := tx.NewDelete().Model((*models.DesignPage)(nil)).
-			Where("design_document_id = ?", document.ID).
-			Exec(txCtx); err != nil {
-			return err
-		}
-		if err := insertImageEditorPages(txCtx, tx, document.ID, input.Body.Document.Pages, now); err != nil {
+		if err := syncImageEditorPages(txCtx, tx, document.ID, input.Body.Document.Pages, now); err != nil {
 			return err
 		}
 		if err := replaceImageEditorMediaReferences(txCtx, tx, document, input.Body.Document.Pages); err != nil {

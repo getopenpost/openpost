@@ -39,6 +39,14 @@ import {
 import { microphoneConstraints, startMicLevelMeter } from './mic-recorder';
 import { createRecordingStreams, type RecorderKind } from './recording-streams';
 export type { RecorderKind };
+import type { PointerTrack } from '../project/types';
+import {
+	configurePageCaptureHandle,
+	expectedCaptureHandleForStream,
+	rememberScreenStreamHandle,
+	startPointerCapture,
+	type PointerCaptureSession
+} from './pointer-capture';
 import {
 	deriveSystemAudioStatus,
 	detectRecordingCapabilities,
@@ -125,6 +133,8 @@ export interface CaptureArtifact {
 	scratchId: string;
 	recoverySessionId?: string;
 	capture?: ScreenCaptureTruth;
+	/** Captured pointer movement and click telemetry when Capture Handle proves this tab is recorded. */
+	pointerTrack?: PointerTrack;
 }
 
 const COUNTDOWN_TICK_MS = 1000;
@@ -266,17 +276,20 @@ export function preferredVideoConstraints(
 }
 
 /** Opens the browser's picker for a screen, window or tab. Needs a click. */
-export function requestScreenStream(
+export async function requestScreenStream(
 	options: RecorderStartOptions,
 	capabilities: RecordingCapabilities = detectRecordingCapabilities()
 ): Promise<MediaStream> {
 	const video: DisplayCaptureConstraints = { ...preferredVideoConstraints(options) };
 	const cursor = resolveCursorConstraint(options.cursorMode ?? 'always', capabilities);
 	if (cursor) video.cursor = cursor;
-	return navigator.mediaDevices.getDisplayMedia({
+	const captureHandle = configurePageCaptureHandle();
+	const stream = await navigator.mediaDevices.getDisplayMedia({
 		video,
 		audio: options.includeSystemAudio !== false
 	});
+	rememberScreenStreamHandle(stream, captureHandle);
+	return stream;
 }
 
 export function requestCameraStream(
@@ -359,6 +372,7 @@ export class ScreenCaptureRecorder {
 	private recoveryManifestQueue: Promise<void> = Promise.resolve();
 	private releaseRecoveryLock: (() => void) | null = null;
 	private stopMicMeter: (() => void) | null = null;
+	private pointerCapture: PointerCaptureSession | null = null;
 	private activeCaptureTruth: ScreenCaptureTruth | null = null;
 	capabilities = $state<RecordingCapabilities>(detectRecordingCapabilities());
 	captureTruth = $state<ScreenCaptureTruth | null>(null);
@@ -779,6 +793,15 @@ export class ScreenCaptureRecorder {
 			.filter((v): v is number => isNumberValue(v) && Number.isFinite(v));
 		this.startMonotonic =
 			startTimesForMonotonic.length > 0 ? Math.min(...startTimesForMonotonic) : performance.now();
+		if (selection.screen) {
+			const screenEntry = this.internal.find((entry) => entry.kind === 'screen');
+			this.pointerCapture?.stop();
+			this.pointerCapture = startPointerCapture({
+				screenStream,
+				expectedHandle: expectedCaptureHandleForStream(screenStream),
+				getStartTimeMs: () => screenEntry?.startTimeMs ?? this.startMonotonic
+			});
+		}
 		try {
 			await this.writeActiveRecoveryManifest('recording');
 		} catch (error) {
@@ -985,6 +1008,8 @@ export class ScreenCaptureRecorder {
 			this.startMonotonic !== null
 				? Math.max(0, Math.round(performance.now() - this.startMonotonic))
 				: this.elapsedMs;
+		const capturedPointerTrack = this.pointerCapture?.stop();
+		this.pointerCapture = null;
 		this.status = 'stopping';
 		this.stopElapsedTimer();
 		this.stopCountdownTimer();
@@ -1095,7 +1120,10 @@ export class ScreenCaptureRecorder {
 					sizeBytes,
 					scratchId: entry.sink.id,
 					recoverySessionId,
-					capture: capture ?? undefined
+					capture: capture ?? undefined,
+					...(entry.kind === 'screen' && capturedPointerTrack
+						? { pointerTrack: capturedPointerTrack }
+						: undefined)
 				});
 			}
 
@@ -1160,6 +1188,8 @@ export class ScreenCaptureRecorder {
 		this.stopCountdownTimer();
 		if (reject) reject(new Error('Cancelled'));
 		this.countdownRemaining = null;
+		this.pointerCapture?.stop();
+		this.pointerCapture = null;
 		this.activeCaptureTruth = null;
 		this.captureTruth = null;
 		const toDiscard = [...this.internal];

@@ -14,20 +14,26 @@ import {
 } from '#lib/editor-agent/analysis-jobs.ts';
 import { readCachedAudioAnalysis } from '#lib/editor-agent/audio-analysis-jobs.ts';
 import { snapToKeyframes } from '#lib/editor-agent/storyboard.ts';
-import { LoudnessMeter } from '../audio/loudness';
 import { mixChannelsSync } from '../audio/channel-mix';
+import { LoudnessMeter } from '../audio/loudness';
 import { audioBlocks } from '../audio/source-analysis/audio-blocks';
 import { quietRanges } from '../audio/source-analysis/source-audio';
+import { VoiceActivityDetector } from '../audio/source-analysis/voice-activity';
 import { readFeatures } from '../audio/sync/feature-cache';
 import { resolveMediaBlob } from './resolve-media-blob';
 import { ensureProResDecoderForCodec } from './prores-decoder';
 import { greyLevels } from './source-motion/source-motion';
 
 export const PROBE_CACHE_TOOL = 'media_overview_probe';
-const PROBE_VERSION = 1;
+const PROBE_VERSION = 2;
 const PROBE_EDGE = 96;
+const BURST_EDGE = 64;
+const BURST_FRAMES = 7;
+const BURST_MAX_SHIFT = 6;
+const SCENE_CUT_RESIDUAL = 0.16;
 const QUICK_AUDIO_FULL_MAX_SECONDS = 30;
 const QUICK_AUDIO_WINDOW_SECONDS = 5;
+const VOICE_TARGET_RATE = 16_000;
 const QUIET_BELOW_LOUDNESS_LU = 20;
 const QUIET_FLOOR_LUFS = -60;
 
@@ -47,9 +53,8 @@ export interface MediaQuickProbe {
 	silences: Array<{ start: number; end: number }>;
 	silencesFullCoverage: boolean;
 	audioEvents?: {
-		music: Array<{ start: number; end: number }>;
-		applause: Array<{ start: number; end: number }>;
-		laughter: Array<{ start: number; end: number }>;
+		possibleMusic: Array<{ start: number; end: number }>;
+		possibleApplause: Array<{ start: number; end: number }>;
 	};
 	darkness: number | null;
 	dark: boolean | null;
@@ -60,7 +65,6 @@ export interface MediaQuickProbe {
 	blackStart: boolean | null;
 	blackEnd: boolean | null;
 	frameMetrics: MediaFrameMetric[];
-	facesDetected: number | null;
 	measured: string[];
 	unmeasured: string[];
 }
@@ -95,7 +99,6 @@ export function measureGreyFrameMetrics(
 		}
 	}
 
-	// Mean Laplacian magnitude (fast focus/sharpness proxy).
 	let lapSum = 0;
 	let interior = 0;
 	for (let y = 1; y < height - 1; y++) {
@@ -109,7 +112,6 @@ export function measureGreyFrameMetrics(
 		}
 	}
 	const meanLap = interior > 0 ? lapSum / interior : 0;
-	// Typical sharp 96px footage has meanLap around 15..55; very blurry/flat stays under 6.
 	const sharpness = round(Math.min(1, meanLap / 40), 3);
 	const isBlack = meanLuma < 12 && p95Luma < 20;
 
@@ -122,50 +124,158 @@ export function measureGreyFrameMetrics(
 	};
 }
 
-export interface FramePairMotion {
-	motion: number;
-	backgroundShake: number;
+export interface FrameShiftEstimate {
+	dx: number;
+	dy: number;
+	residual: number;
+	isCut: boolean;
 }
 
-/** Compare two small greyscale frames for background camera shake and subject movement. */
-export function measureFramePairMotion(
+/**
+ * Estimate global 2D integer pixel shift between two consecutive small greyscale
+ * frames using SAD search within `[-maxShift, +maxShift]`. A high residual even
+ * at the best shift marks a hard scene cut rather than camera motion.
+ */
+export function estimateFrameShift(
 	previous: Uint8Array,
 	current: Uint8Array,
 	width: number,
-	height: number
-): FramePairMotion {
-	const tilesX = 4;
-	const tilesY = 3;
-	const tileCount = tilesX * tilesY;
-	const tileDiff = new Float64Array(tileCount);
-	const tilePixels = new Uint32Array(tileCount);
-	let totalDiff = 0;
+	height: number,
+	maxShift = BURST_MAX_SHIFT
+): FrameShiftEstimate {
+	const margin = Math.min(maxShift, Math.floor(Math.min(width, height) / 4));
+	const innerW = width - margin * 2;
+	const innerH = height - margin * 2;
+	if (innerW < 4 || innerH < 4) {
+		return { dx: 0, dy: 0, residual: 1, isCut: true };
+	}
 
-	for (let y = 0; y < height; y++) {
-		const ty = Math.min(tilesY - 1, Math.floor((y * tilesY) / height));
-		for (let x = 0; x < width; x++) {
-			const tx = Math.min(tilesX - 1, Math.floor((x * tilesX) / width));
-			const idx = y * width + x;
-			const diff = Math.abs(current[idx]! - previous[idx]!);
-			const tile = ty * tilesX + tx;
-			tileDiff[tile]! += diff;
-			tilePixels[tile]!++;
-			totalDiff += diff;
+	let bestDx = 0;
+	let bestDy = 0;
+	let bestSad = Number.POSITIVE_INFINITY;
+	const pixels = innerW * innerH;
+
+	// Search dx=0, dy=0 first so zero-motion ties stay at (0, 0).
+	const evaluate = (dx: number, dy: number): number => {
+		let sad = 0;
+		for (let y = margin; y < height - margin; y++) {
+			const rowA = y * width;
+			const rowB = (y + dy) * width;
+			for (let x = margin; x < width - margin; x++) {
+				sad += Math.abs(previous[rowA + x]! - current[rowB + x + dx]!);
+			}
+		}
+		return sad / (pixels * 255);
+	};
+
+	bestSad = evaluate(0, 0);
+	for (let dy = -margin; dy <= margin; dy++) {
+		for (let dx = -margin; dx <= margin; dx++) {
+			if (dx === 0 && dy === 0) continue;
+			const sad = evaluate(dx, dy);
+			if (sad < bestSad - 1e-4) {
+				bestSad = sad;
+				bestDx = dx;
+				bestDy = dy;
+			}
 		}
 	}
 
-	const tileMeans = Array.from(
-		tileDiff,
-		(sum, tile) => sum / Math.max(1, tilePixels[tile]!) / 255
-	).sort((a, b) => a - b);
-	// Calmer half of tiles changes only when the camera itself shakes or pans rapidly.
-	const calmHalf = tileMeans.slice(0, Math.floor(tileCount / 2));
-	const backgroundShake = Math.min(
-		1,
-		(calmHalf.reduce((sum, value) => sum + value, 0) / Math.max(1, calmHalf.length)) * 5
-	);
-	const motion = Math.min(1, (totalDiff / Math.max(1, previous.length) / 255) * 4);
-	return { motion: round(motion, 3), backgroundShake: round(backgroundShake, 3) };
+	return {
+		dx: bestDx,
+		dy: bestDy,
+		residual: round(bestSad, 4),
+		isCut: bestSad > SCENE_CUT_RESIDUAL
+	};
+}
+
+export interface BurstMotionMeasurement {
+	measured: boolean;
+	cameraShake: 'low' | 'medium' | 'high' | null;
+	cameraShakeScore: number | null;
+	motionScore: number | null;
+}
+
+/**
+ * Measure camera shake and local movement from short bursts of consecutive frames.
+ * Uses second-order shift acceleration (`d(shift)/dt`) so steady shots with a
+ * hard cut and smooth constant-velocity pans both score as low shake, while
+ * jittering/handheld reversals score high.
+ */
+export function measureBurstCameraShake(
+	bursts: ReadonlyArray<ReadonlyArray<Uint8Array>>,
+	width: number,
+	height: number
+): BurstMotionMeasurement {
+	const burstJitterScores: number[] = [];
+	const motionSamples: number[] = [];
+	const norm = Math.max(16, Math.min(width, height));
+
+	for (const frames of bursts) {
+		if (frames.length < 4) continue;
+		const shifts: FrameShiftEstimate[] = [];
+		for (let i = 1; i < frames.length; i++) {
+			shifts.push(estimateFrameShift(frames[i - 1]!, frames[i]!, width, height));
+		}
+
+		// Compute frame-to-frame acceleration only across consecutive non-cut pairs.
+		const accels: number[] = [];
+		for (let i = 0; i < shifts.length; i++) {
+			const cur = shifts[i]!;
+			if (!cur.isCut) {
+				motionSamples.push(Math.min(1, cur.residual * 6));
+			}
+			if (i === 0) continue;
+			const prev = shifts[i - 1]!;
+			if (prev.isCut || cur.isCut) continue;
+			const ddx = cur.dx - prev.dx;
+			const ddy = cur.dy - prev.dy;
+			accels.push(Math.hypot(ddx, ddy) / norm);
+		}
+		if (accels.length === 0) continue;
+		const rmsAccel = Math.sqrt(accels.reduce((sum, a) => sum + a * a, 0) / accels.length);
+		burstJitterScores.push(rmsAccel);
+	}
+
+	if (burstJitterScores.length === 0) {
+		return {
+			measured: false,
+			cameraShake: null,
+			cameraShakeScore: null,
+			motionScore: null
+		};
+	}
+
+	burstJitterScores.sort((a, b) => a - b);
+	const medianJitter = burstJitterScores[Math.floor(burstJitterScores.length / 2)]!;
+	// Scale jitter to 0..1: ~1 px/frame reversal on 36..64px frame (~0.025..0.05) = medium/high.
+	const score = round(Math.min(1, medianJitter / 0.08), 3);
+	const cameraShake: 'low' | 'medium' | 'high' =
+		score >= 0.45 ? 'high' : score >= 0.18 ? 'medium' : 'low';
+	const motionScore =
+		motionSamples.length > 0
+			? round(motionSamples.reduce((sum, v) => sum + v, 0) / motionSamples.length, 3)
+			: 0;
+
+	return {
+		measured: true,
+		cameraShake,
+		cameraShakeScore: score,
+		motionScore
+	};
+}
+
+/** Downsample mono audio by simple integer averaging to ~16 kHz for voice feature detection. */
+function decimateMono(samples: Float32Array, factor: number): Float32Array {
+	if (factor <= 1) return samples;
+	const length = Math.floor(samples.length / factor);
+	const out = new Float32Array(length);
+	for (let i = 0; i < length; i++) {
+		let sum = 0;
+		for (let k = 0; k < factor; k++) sum += samples[i * factor + k]!;
+		out[i] = sum / factor;
+	}
+	return out;
 }
 
 /** Read a previously persisted quick probe without decoding anything. */
@@ -175,46 +285,6 @@ export async function readCachedMediaQuickProbe(
 	const key = analysisJobKey(media);
 	const cached = await loadPersistedAnalysis<MediaQuickProbe>(PROBE_CACHE_TOOL, media.id, key);
 	return cached?.version === PROBE_VERSION ? cached : null;
-}
-
-/** Simple envelope modulation check on mono PCM to guess speech presence when no transcript exists. */
-function estimateSpeechLikelyFromMeter(
-	levels100ms: readonly number[],
-	integrated: number
-): boolean {
-	if (!Number.isFinite(integrated) || integrated < -55 || levels100ms.length < 5) return false;
-	const active = levels100ms.filter((level) => level > integrated - 20 && level > -55);
-	const activeShare = active.length / levels100ms.length;
-	if (activeShare < 0.08) return false;
-	// Speech alternates bursts and pauses; compute short-term variation across 100 ms steps.
-	let jumps = 0;
-	for (let i = 1; i < levels100ms.length; i++) {
-		if (Math.abs(levels100ms[i]! - levels100ms[i - 1]!) >= 3) jumps++;
-	}
-	const modulationRate = jumps / Math.max(1, levels100ms.length - 1);
-	return modulationRate >= 0.12;
-}
-
-async function detectFacesIfBrowserSupports(
-	source: OffscreenCanvas | ImageBitmap
-): Promise<number | null> {
-	// Only use the browser's built-in Shape Detection API when present; never load a new model.
-	// SAFETY: FaceDetector is an optional experimental browser API; its runtime type is checked immediately below.
-	const ctor = (
-		globalThis as typeof globalThis & {
-			FaceDetector?: new (opts?: { fastMode?: boolean; maxDetectedFaces?: number }) => {
-				detect: (input: ImageBitmapSource) => Promise<unknown[]>;
-			};
-		}
-	).FaceDetector;
-	if (typeof ctor !== 'function') return null;
-	try {
-		const detector = new ctor({ fastMode: true, maxDetectedFaces: 5 });
-		const faces = await detector.detect(source);
-		return faces.length;
-	} catch {
-		return null;
-	}
 }
 
 /**
@@ -250,10 +320,21 @@ export async function probeMediaQuick(
 		loudnessMeasured = true;
 		silences = cachedAudio.silences;
 		silencesFullCoverage = true;
-		audioEvents = cachedAudio.events;
-		speechLikely = cachedAudio.sounds.length > 0 && (cachedAudio.events?.music.length ?? 0) === 0;
+		if (cachedAudio.events) {
+			audioEvents = {
+				possibleMusic: cachedAudio.events.possibleMusic ?? [],
+				possibleApplause: cachedAudio.events.possibleApplause ?? []
+			};
+			measured.push('possible_music', 'possible_applause');
+		}
+		if (cachedAudio.speechLikely !== undefined && cachedAudio.speechLikely !== null) {
+			speechLikely = cachedAudio.speechLikely;
+			measured.push('voiced_speech');
+		} else {
+			speechLikely = null;
+			unmeasured.push('speech (cached audio predates voice feature check)');
+		}
 		measured.push('loudness_lufs', 'silences');
-		if (audioEvents) measured.push('audio_events');
 	}
 
 	const isAudioCapable =
@@ -266,7 +347,7 @@ export async function probeMediaQuick(
 		const features = await readFeatures(media).catch(() => undefined);
 		if (features === null) {
 			hasAudioFromFeatures = false;
-			unmeasured.push('loudness_lufs (no audio track)');
+			unmeasured.push('loudness_lufs (no audio track)', 'speech (no audio track)');
 		}
 	}
 
@@ -287,10 +368,11 @@ export async function probeMediaQuick(
 	let blackStart: boolean | null = null;
 	let blackEnd: boolean | null = null;
 	let frameMetrics: MediaFrameMetric[] = [];
-	let facesDetected: number | null = null;
 
 	if (blob && media.mimeType.startsWith('image/')) {
-		const bitmap = await createImageBitmap(blob);
+		const bitmap = await createImageBitmap(blob, { resizeWidth: PROBE_EDGE }).catch(() =>
+			createImageBitmap(blob)
+		);
 		try {
 			const scale = Math.min(1, PROBE_EDGE / Math.max(1, bitmap.width, bitmap.height));
 			const width = Math.max(4, Math.round(bitmap.width * scale));
@@ -309,9 +391,6 @@ export async function probeMediaQuick(
 				blackStart = metric.isBlack;
 				blackEnd = metric.isBlack;
 				measured.push('darkness', 'sharpness');
-				facesDetected = await detectFacesIfBrowserSupports(bitmap);
-				if (facesDetected !== null) measured.push('faces');
-				else unmeasured.push('faces (no local face model)');
 			}
 		} finally {
 			bitmap.close();
@@ -320,7 +399,7 @@ export async function probeMediaQuick(
 	} else if (blob) {
 		const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
 		try {
-			// Audio quick decode (bounded windows for long recordings; full pass for <= 30 s).
+			// Audio quick decode: full pass for <= 30 s, bounded 3x5s windows for longer recordings.
 			if (needAudioDecode) {
 				const audioTrack = await input.getPrimaryAudioTrack();
 				if (audioTrack) {
@@ -345,6 +424,8 @@ export async function probeMediaQuick(
 									}
 								];
 						let meter: LoudnessMeter | null = null;
+						let voiceDetector: VoiceActivityDetector | null = null;
+						let decimateFactor = 1;
 						for (const range of ranges) {
 							options.signal?.throwIfAborted();
 							if (range.end <= range.start) continue;
@@ -354,10 +435,14 @@ export async function probeMediaQuick(
 								(rate) => rate
 							)) {
 								options.signal?.throwIfAborted();
-								meter ??= new LoudnessMeter(sampleRate, channels.length, { truePeak: false });
+								if (!meter) {
+									meter = new LoudnessMeter(sampleRate, channels.length, { truePeak: false });
+									decimateFactor = Math.max(1, Math.round(sampleRate / VOICE_TARGET_RATE));
+									voiceDetector = new VoiceActivityDetector(sampleRate / decimateFactor);
+								}
 								meter.push(channels);
-								// Keep mono ref unused cleanly; meter handles multi-channel.
-								void mixChannelsSync;
+								const mono = mixChannelsSync(channels);
+								voiceDetector?.push(decimateMono(mono, decimateFactor));
 							}
 						}
 						if (meter) {
@@ -366,9 +451,13 @@ export async function probeMediaQuick(
 							loudnessLufs = loud ? round(integrated, 1) : null;
 							loudnessMeasured = true;
 							measured.push('loudness_lufs');
+							if (voiceDetector) {
+								speechLikely = voiceDetector.finish().speechLikely;
+								measured.push('voiced_speech');
+							} else {
+								unmeasured.push('speech (no decoded voice samples)');
+							}
 							const steps = meter.levels(1);
-							speechLikely = estimateSpeechLikelyFromMeter(steps, integrated);
-							measured.push('speech_activity_estimate');
 							if (fullPass) {
 								const quietBelow = Math.max(
 									QUIET_FLOOR_LUFS,
@@ -383,11 +472,11 @@ export async function probeMediaQuick(
 						}
 					}
 				} else {
-					unmeasured.push('loudness_lufs (no audio track)');
+					unmeasured.push('loudness_lufs (no audio track)', 'speech (no audio track)');
 				}
 			}
 
-			// Video quick probe: up to 5 keyframe-snapped small frames.
+			// Video quick probe: brightness/sharpness/black edges + short consecutive bursts for shake.
 			if (media.mimeType.startsWith('video/')) {
 				const videoTrack = await input.getPrimaryVideoTrack();
 				if (videoTrack) {
@@ -402,7 +491,6 @@ export async function probeMediaQuick(
 						(a, b) => a - b
 					);
 					const spacing = uniqueReq.length > 1 ? duration / uniqueReq.length : 0;
-					// Keep first & last frames exact (for black-start/black-end), snap middle frames to keyframes.
 					let times = uniqueReq;
 					if (uniqueReq.length > 2 && spacing > 2) {
 						const middle = uniqueReq.slice(1, -1);
@@ -418,9 +506,7 @@ export async function probeMediaQuick(
 					const sink = new CanvasSink(videoTrack, { width, height, fit: 'fill', poolSize: 1 });
 					const scratch = new OffscreenCanvas(width, height);
 					const context = scratch.getContext('2d', { alpha: false, willReadFrequently: true });
-					const greys: Uint8Array[] = [];
 					try {
-						let checkedFaces = false;
 						for (const time of times) {
 							options.signal?.throwIfAborted();
 							const decoded = await sink.getCanvas(time);
@@ -428,12 +514,7 @@ export async function probeMediaQuick(
 							context.drawImage(decoded.canvas, 0, 0, width, height);
 							const { data } = context.getImageData(0, 0, width, height);
 							const grey = greyLevels(data, new Uint8Array(width * height));
-							greys.push(grey);
 							frameMetrics.push(measureGreyFrameMetrics(grey, width, height, decoded.timestamp));
-							if (!checkedFaces && greys.length === Math.ceil(times.length / 2)) {
-								checkedFaces = true;
-								facesDetected = await detectFacesIfBrowserSupports(scratch);
-							}
 						}
 					} finally {
 						// SAFETY: mediabunny CanvasSink exposes an optional dispose() in newer builds.
@@ -452,26 +533,73 @@ export async function probeMediaQuick(
 						blackStart = frameMetrics[0]!.isBlack;
 						blackEnd = frameMetrics.at(-1)!.isBlack;
 						measured.push('darkness', 'sharpness', 'black_edges');
+					}
 
-						if (greys.length >= 2) {
-							let shakeSum = 0;
-							let motionSum = 0;
-							for (let i = 1; i < greys.length; i++) {
-								const pair = measureFramePairMotion(greys[i - 1]!, greys[i]!, width, height);
-								shakeSum += pair.backgroundShake;
-								motionSum += pair.motion;
+					// Measure camera shake from 3 to 4 short bursts of 6 to 8 consecutive small frames.
+					const burstScale = Math.min(
+						1,
+						BURST_EDGE / Math.max(1, videoTrack.displayWidth, videoTrack.displayHeight)
+					);
+					const bWidth = Math.max(8, Math.round(videoTrack.displayWidth * burstScale));
+					const bHeight = Math.max(8, Math.round(videoTrack.displayHeight * burstScale));
+					const fps = media.fps > 0 ? media.fps : 24;
+					const burstSpan = Math.min(0.6, Math.max(0.25, BURST_FRAMES / Math.min(fps, 30)));
+					const burstStarts =
+						duration < burstSpan * 1.5
+							? [0]
+							: duration < 4
+								? [0, Math.max(0, duration * 0.5 - burstSpan / 2)]
+								: [
+										Math.max(0, duration * 0.15),
+										Math.max(0, duration * 0.45),
+										Math.max(0, duration * 0.75)
+									];
+
+					const bursts: Uint8Array[][] = [];
+					const burstSink = new CanvasSink(videoTrack, {
+						width: bWidth,
+						height: bHeight,
+						fit: 'fill',
+						poolSize: 1
+					});
+					const burstCanvas = new OffscreenCanvas(bWidth, bHeight);
+					const burstCtx = burstCanvas.getContext('2d', {
+						alpha: false,
+						willReadFrequently: true
+					});
+					try {
+						if (burstCtx) {
+							for (const startSec of burstStarts) {
+								options.signal?.throwIfAborted();
+								const endSec = Math.min(duration, startSec + burstSpan);
+								if (endSec <= startSec + 0.05) continue;
+								const frames: Uint8Array[] = [];
+								for await (const wrapped of burstSink.canvases(startSec, endSec)) {
+									options.signal?.throwIfAborted();
+									burstCtx.drawImage(wrapped.canvas, 0, 0, bWidth, bHeight);
+									const { data } = burstCtx.getImageData(0, 0, bWidth, bHeight);
+									frames.push(greyLevels(data, new Uint8Array(bWidth * bHeight)));
+									if (frames.length >= BURST_FRAMES) break;
+								}
+								if (frames.length >= 4) bursts.push(frames);
 							}
-							const avgShake = shakeSum / (greys.length - 1);
-							const avgMotion = motionSum / (greys.length - 1);
-							cameraShakeScore = round(avgShake, 3);
-							cameraShake = avgShake >= 0.45 ? 'high' : avgShake >= 0.2 ? 'medium' : 'low';
-							motionScore = round(avgMotion, 3);
-							measured.push('camera_shake', 'movement');
-						} else {
-							unmeasured.push('camera_shake (too few frames)');
 						}
-						if (facesDetected !== null) measured.push('faces');
-						else unmeasured.push('faces (no local face model)');
+					} catch (error) {
+						if (options.signal?.aborted) throw error;
+						// If bursts fail to decode, leave shake explicitly unmeasured.
+					} finally {
+						// SAFETY: mediabunny CanvasSink exposes an optional dispose() in newer builds.
+						(burstSink as CanvasSink & { dispose?: () => void }).dispose?.();
+					}
+
+					const burstResult = measureBurstCameraShake(bursts, bWidth, bHeight);
+					if (burstResult.measured) {
+						cameraShake = burstResult.cameraShake;
+						cameraShakeScore = burstResult.cameraShakeScore;
+						motionScore = burstResult.motionScore;
+						measured.push('camera_shake', 'movement');
+					} else {
+						unmeasured.push('camera_shake (could not read consecutive frame bursts)');
 					}
 				}
 			}
@@ -497,11 +625,10 @@ export async function probeMediaQuick(
 		blackStart,
 		blackEnd,
 		frameMetrics,
-		facesDetected,
 		measured: [...new Set(measured)],
 		unmeasured: [...new Set(unmeasured)]
 	};
 
-	void savePersistedAnalysis(PROBE_CACHE_TOOL, media.id, key, probe);
+	await savePersistedAnalysis(PROBE_CACHE_TOOL, media.id, key, probe);
 	return probe;
 }

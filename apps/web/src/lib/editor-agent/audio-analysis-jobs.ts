@@ -47,22 +47,31 @@ function audioAnalysisRecord(analysis: SourceAudioAnalysis) {
 		sounds: rangePairs(sounds),
 		...(sounds.length > MAX_RANGES && { sounds_total: sounds.length }),
 		...(events && {
-			music: rangePairs(events.music),
-			applause: rangePairs(events.applause),
-			laughter: rangePairs(events.laughter)
+			possible_music: rangePairs(events.possibleMusic),
+			possible_applause: rangePairs(events.possibleApplause)
 		}),
+		...(analysis.speechLikely !== undefined &&
+			analysis.speechLikely !== null && {
+				speech_likely: analysis.speechLikely
+			}),
 		measured: [
 			'loudness_lufs',
 			'silences',
 			'sounds',
 			'tempo',
 			'beeps',
-			...(events ? ['music', 'applause', 'laughter'] : [])
+			...(analysis.speechLikely !== undefined && analysis.speechLikely !== null
+				? ['voiced_speech']
+				: []),
+			...(events ? ['possible_music', 'possible_applause'] : [])
 		],
 		unmeasured: [
 			'true_peak_dbtp',
 			'transcript',
-			...(events ? [] : ['music', 'applause', 'laughter'])
+			...(analysis.speechLikely !== undefined && analysis.speechLikely !== null
+				? []
+				: ['voiced_speech']),
+			...(events ? [] : ['possible_music', 'possible_applause'])
 		]
 	};
 }

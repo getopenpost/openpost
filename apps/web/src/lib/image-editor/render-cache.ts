@@ -497,12 +497,7 @@ export function paintEqual(
 	)
 		return false;
 	for (let i = 0; i < a.points.length; i++) {
-		if (
-			a.points[i].x !== b.points[i].x ||
-			a.points[i].y !== b.points[i].y ||
-			a.points[i].pressure !== b.points[i].pressure
-		)
-			return false;
+		if (a.points[i].x !== b.points[i].x || a.points[i].y !== b.points[i].y) return false;
 	}
 	for (let i = 0; i < a.spans.length; i++) {
 		if (

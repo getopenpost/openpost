@@ -741,9 +741,6 @@ function videoStreamRules(
 			blockers.push({ code: 'source-unread', itemIds: part.itemIds, frame: part.clipStartFrame });
 			return;
 		}
-		if (isHdrColorKey(video.colorKey, video.codec)) {
-			blockers.push({ code: 'hdr-source', itemIds: part.itemIds, frame: part.clipStartFrame });
-		}
 		const detail = first ? compareVideo(first, video) : null;
 		if (detail) {
 			blockers.push({
@@ -1002,6 +999,21 @@ function planVideo(
 		cuts: settings.cuts
 	});
 	blockers.push(...sourcePlan.blockers);
+	// Homogeneous HDR-only exports copy packets directly and keep HDR tags.
+	// Once anything forces rendering (edits, overlays, or mixing with SDR), HDR converts to BT.709.
+	if (blockers.length > 0) {
+		const hdrDraft = drafts.find((draft) => {
+			const video = sources.get(draft.mediaId)?.video;
+			return video ? isHdrColorKey(video.colorKey, video.codec) : false;
+		});
+		if (hdrDraft) {
+			blockers.push({
+				code: 'hdr-source',
+				itemIds: hdrDraft.itemIds,
+				frame: hdrDraft.clipStartFrame
+			});
+		}
+	}
 	audioReasons.push(...sourcePlan.audioBlockers);
 	let audioPlan: InstantAudioPlan = { mode: 'none', reasons: [] };
 	if (audioReasons.length > 0) {

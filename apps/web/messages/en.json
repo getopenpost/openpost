@@ -3584,7 +3584,6 @@
 	"video_editor_multicam_similar": "Everyone shares one microphone, so speaker switching cannot tell who is talking. Use the wide shot or press 1 to 9 to cut manually.",
 	"video_editor_multicam_wide_shot": "Wide shot",
 	"video_editor_multicam_use_wide": "Use wide shot",
-	"video_editor_multicam_no_wide": "None",
 	"video_editor_multicam_no_sound": "{name} has no sound.",
 	"video_editor_multicam_flatten": "Separate from multicam",
 	"video_editor_multicam_not_here": "Not recording",

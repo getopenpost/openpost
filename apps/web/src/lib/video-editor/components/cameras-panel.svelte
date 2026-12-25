@@ -169,7 +169,7 @@
 						ariaLabel={m.video_editor_multicam_wide_shot()}
 						value={wideAngleId}
 						options={[
-							{ value: '', label: m.video_editor_multicam_no_wide() },
+							{ value: '', label: m.common_none() },
 							...pictures.map((angle) => ({
 								value: angle.id,
 								label: angle.name

@@ -44711,6 +44711,10 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Activity-Count-Draft,omitempty"?: string;
+                    "X-Activity-Count-Failed,omitempty"?: string;
+                    "X-Activity-Count-Published,omitempty"?: string;
+                    "X-Activity-Count-Scheduled,omitempty"?: string;
                     "X-Has-More"?: boolean;
                     "X-Limit"?: number;
                     "X-Next-Cursor"?: string;

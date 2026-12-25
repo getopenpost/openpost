@@ -8,10 +8,18 @@ export type SocialAccount = components["schemas"]["AccountResponse"];
 export type SocialSet = components["schemas"]["SocialSetResponse"];
 export type Job = components["schemas"]["JobResponse"];
 
+export interface ActivityBucketCounts {
+  readonly scheduled: number;
+  readonly published: number;
+  readonly failed: number;
+  readonly draft: number;
+}
+
 export interface QueryPageResult<T> {
   items: T[];
   total: number;
   nextCursor: string;
+  bucketCounts?: ActivityBucketCounts;
 }
 
 export interface OpenPostQueryAPI {

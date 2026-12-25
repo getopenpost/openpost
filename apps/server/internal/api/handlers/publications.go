@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -237,13 +238,17 @@ type PublicationOutput struct {
 }
 
 type PublicationListOutput struct {
-	TotalCount int    `header:"X-Total-Count"`
-	Limit      int    `header:"X-Limit"`
-	Offset     int    `header:"X-Offset"`
-	NextOffset int    `header:"X-Next-Offset"`
-	NextCursor string `header:"X-Next-Cursor"`
-	HasMore    bool   `header:"X-Has-More"`
-	Body       []PublicationResponse
+	TotalCount     int    `header:"X-Total-Count"`
+	Limit          int    `header:"X-Limit"`
+	Offset         int    `header:"X-Offset"`
+	NextOffset     int    `header:"X-Next-Offset"`
+	NextCursor     string `header:"X-Next-Cursor"`
+	HasMore        bool   `header:"X-Has-More"`
+	ScheduledCount string `header:"X-Activity-Count-Scheduled,omitempty" doc:"Workspace scheduled and publishing post count on the first page of an activity_bucket read"`
+	PublishedCount string `header:"X-Activity-Count-Published,omitempty" doc:"Workspace published post count on the first page of an activity_bucket read"`
+	FailedCount    string `header:"X-Activity-Count-Failed,omitempty" doc:"Workspace active failed post count on the first page of an activity_bucket read"`
+	DraftCount     string `header:"X-Activity-Count-Draft,omitempty" doc:"Workspace unscheduled draft post count on the first page of an activity_bucket read"`
+	Body           []PublicationResponse
 }
 
 type PublicationValidationOutput struct {
@@ -405,11 +410,30 @@ func (h *PublicationHandler) listPublications(api huma.API) {
 		if err := h.filterExternalPublicationPage(ctx, page.Publications); err != nil {
 			return nil, err
 		}
-		return &PublicationListOutput{
+		output := &PublicationListOutput{
 			TotalCount: page.TotalCount, Limit: page.Limit, Offset: page.Offset,
 			NextOffset: page.NextOffset, NextCursor: page.NextCursor, HasMore: page.HasMore,
 			Body: page.Publications,
-		}, nil
+		}
+		if input.ActivityBucket != "" && strings.TrimSpace(input.Cursor) == "" && input.Offset == 0 {
+			reviewOnly, err := requireReviewScope(ctx, h.db, input.WorkspaceID, userID)
+			if err != nil {
+				return nil, err
+			}
+			reviewerID := ""
+			if reviewOnly {
+				reviewerID = userID
+			}
+			counts, err := h.countActivityBuckets(ctx, input.WorkspaceID, reviewerID)
+			if err != nil {
+				return nil, err
+			}
+			output.ScheduledCount = strconv.Itoa(counts.Scheduled)
+			output.PublishedCount = strconv.Itoa(counts.Published)
+			output.FailedCount = strconv.Itoa(counts.Failed)
+			output.DraftCount = strconv.Itoa(counts.Draft)
+		}
+		return output, nil
 	})
 }
 

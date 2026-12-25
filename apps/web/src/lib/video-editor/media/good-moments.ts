@@ -1,8 +1,8 @@
 /**
  * Ranks the most useful moments across one source or a folder of files using
- * signals OpenPost already computes locally: transcripts (speech), detected
- * laughter and applause, movement, sharpness, darkness, camera stability, and
- * browser FaceDetector when already present. No new models, no uploads.
+ * signals OpenPost already computes locally: transcripts (speech), possible
+ * applause, movement, sharpness, darkness, and burst-measured camera stability.
+ * No new models, no uploads.
  */
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { analysisJobKey, loadPersistedAnalysis, round } from '#lib/editor-agent/analysis-jobs.ts';
@@ -23,7 +23,6 @@ export interface MomentSignals {
 	sharpness: number;
 	audio_level: number;
 	stability: number;
-	faces: number | null;
 }
 
 export interface RankedGoodMoment {
@@ -130,24 +129,16 @@ export function scoreMomentCandidate(params: {
 		reasonParts.push('likely speech');
 	}
 
-	// 2. Audience reactions: laughter and applause from cached audio_analyze or probe (0..30).
+	// 2. Audience reactions: possible applause from cached audio_analyze or probe (0..20).
 	const events = audio?.events ?? probe?.audioEvents;
 	let reactionScore = 0;
-	const hasLaughter = Boolean(
-		events?.laughter.some((r) => overlapSeconds(start, end, r.start, r.end) >= 0.3)
+	const hasPossibleApplause = Boolean(
+		events?.possibleApplause.some((r) => overlapSeconds(start, end, r.start, r.end) >= 0.4)
 	);
-	const hasApplause = Boolean(
-		events?.applause.some((r) => overlapSeconds(start, end, r.start, r.end) >= 0.4)
-	);
-	if (hasLaughter) {
-		reactionScore += 20;
-		reasonParts.push('laughter');
+	if (hasPossibleApplause) {
+		reactionScore = 20;
+		reasonParts.push('possible applause');
 	}
-	if (hasApplause) {
-		reactionScore += 18;
-		reasonParts.push('applause');
-	}
-	reactionScore = Math.min(30, reactionScore);
 
 	// 3. Movement (0..15): steady purposeful movement beats empty stillness.
 	let movementScore = 0;
@@ -192,31 +183,21 @@ export function scoreMomentCandidate(params: {
 		if (silentShare < 0.15) reasonParts.push('clean audio');
 	}
 
-	// 6. Camera stability bonus / shake penalty (-6..+5).
+	// 6. Camera stability bonus / shake penalty (-6..+5) ONLY when burst shake was actually measured.
 	let stabilityScore = 0;
-	if (probe?.cameraShake === 'low') {
+	const shakeMeasured = Boolean(
+		probe && probe.cameraShake !== null && probe.measured.includes('camera_shake')
+	);
+	if (shakeMeasured && probe?.cameraShake === 'low') {
 		stabilityScore = 5;
 		reasonParts.push('steady camera');
-	} else if (probe?.cameraShake === 'high') {
+	} else if (shakeMeasured && probe?.cameraShake === 'high') {
 		stabilityScore = -6;
 		reasonParts.push('camera shake');
 	}
 
-	// 7. Faces (only when local browser FaceDetector actually ran).
-	const facesBonus =
-		probe?.facesDetected !== null && probe?.facesDetected !== undefined && probe.facesDetected > 0
-			? 8
-			: null;
-	if (facesBonus !== null) reasonParts.push('face visible');
-
 	const rawTotal =
-		speechScore +
-		reactionScore +
-		movementScore +
-		sharpnessScore +
-		audioLevelScore +
-		stabilityScore +
-		(facesBonus ?? 0);
+		speechScore + reactionScore + movementScore + sharpnessScore + audioLevelScore + stabilityScore;
 	const score = Math.max(0, Math.min(100, rawTotal));
 
 	return {
@@ -231,8 +212,7 @@ export function scoreMomentCandidate(params: {
 			movement: movementScore,
 			sharpness: sharpnessScore,
 			audio_level: audioLevelScore,
-			stability: stabilityScore,
-			faces: facesBonus
+			stability: stabilityScore
 		},
 		reasonParts,
 		transcriptExcerpt
@@ -258,10 +238,10 @@ function proposeCandidatesForFile(
 		if (clamped) windows.push(clamped);
 	};
 
-	// A. Reaction peaks (laughter / applause) with a small lead-in for context.
+	// A. Reaction peaks (possible applause) with a small lead-in for context.
 	const events = audio?.events ?? probe?.audioEvents;
 	if (events) {
-		for (const range of [...events.laughter, ...events.applause]) {
+		for (const range of events.possibleApplause) {
 			push(Math.max(0, range.start - 2), range.end + 1.5);
 		}
 	}
@@ -330,7 +310,6 @@ export async function findGoodMoments(
 	let filesWithTranscript = 0;
 	let filesWithAudioEvents = 0;
 	let filesWithMotion = 0;
-	let filesWithFaces = 0;
 
 	const allCandidates: CandidateRange[] = [];
 	let nextIndex = 0;
@@ -349,7 +328,10 @@ export async function findGoodMoments(
 					media.id,
 					analysisJobKey(media)
 				).catch(() => null),
-				probeMediaQuick(media, { signal: options.signal }).catch(() => null)
+				probeMediaQuick(media, { signal: options.signal }).catch((error) => {
+					if (options.signal?.aborted) throw error;
+					return null;
+				})
 			]);
 
 			const validTranscript =
@@ -358,10 +340,10 @@ export async function findGoodMoments(
 			if (validTranscript) filesWithTranscript++;
 			if (audio?.events) filesWithAudioEvents++;
 			if (motion) filesWithMotion++;
-			if (probe?.facesDetected !== null && probe?.facesDetected !== undefined) filesWithFaces++;
 
 			if (probe) {
 				for (const m of probe.measured) measured.add(m);
+				for (const u of probe.unmeasured) unmeasured.add(u);
 			}
 
 			const windows = proposeCandidatesForFile(
@@ -414,12 +396,10 @@ export async function findGoodMoments(
 	else unmeasured.add('speech_transcript (run media_analyze for spoken word ranking)');
 
 	if (filesWithAudioEvents > 0)
-		measured.add(`laughter_and_applause (${filesWithAudioEvents}/${medias.length})`);
-	else unmeasured.add('laughter_and_applause (run audio_analyze for reaction detection)');
+		measured.add(`possible_applause (${filesWithAudioEvents}/${medias.length})`);
+	else unmeasured.add('possible_applause (run audio_analyze for applause detection)');
 
 	if (filesWithMotion > 0) measured.add(`detailed_motion (${filesWithMotion}/${medias.length})`);
-	if (filesWithFaces > 0) measured.add(`faces (${filesWithFaces}/${medias.length})`);
-	else unmeasured.add('faces (no local face model)');
 
 	allCandidates.sort((a, b) => b.score - a.score || a.start - b.start);
 	const moments: RankedGoodMoment[] = allCandidates.slice(0, limit).map((candidate, index) => ({

@@ -9,6 +9,7 @@ import { LoudnessMeter } from '../loudness';
 import { AudioEventDetector, type DetectedAudioEvents } from './audio-events';
 import { BeepDetector, type Beep } from './beeps';
 import { beepIntervals, type IntervalRun } from './intervals';
+import { VoiceActivityDetector } from './voice-activity';
 
 export interface TimeRange {
 	start: number;
@@ -41,6 +42,7 @@ export interface SourceAudioAnalysis {
 	beeps: Beep[];
 	intervals: IntervalRun[];
 	events?: DetectedAudioEvents;
+	speechLikely?: boolean | null;
 }
 
 const TEMPO_SECONDS = 90;
@@ -104,6 +106,7 @@ export class SourceAudioAnalyzer {
 	private readonly meter: LoudnessMeter;
 	private readonly beeps: BeepDetector;
 	private readonly events: AudioEventDetector;
+	private readonly voice: VoiceActivityDetector;
 	private readonly factor: number;
 	private readonly tempoWindow: TimeRange;
 	private readonly tempoSamples: Float32Array;
@@ -118,6 +121,7 @@ export class SourceAudioAnalyzer {
 		this.factor = SourceAudioAnalyzer.blockMultiple(sampleRate);
 		this.beeps = new BeepDetector(sampleRate / this.factor);
 		this.events = new AudioEventDetector(sampleRate / this.factor);
+		this.voice = new VoiceActivityDetector(sampleRate / this.factor);
 		const middle = (range.start + range.end) / 2;
 		this.tempoWindow = {
 			start: Math.max(range.start, middle - TEMPO_SECONDS / 2),
@@ -139,6 +143,7 @@ export class SourceAudioAnalyzer {
 		const decimated = decimate(mono, this.factor);
 		this.beeps.push(decimated);
 		this.events.push(decimated);
+		this.voice.push(decimated);
 		const offset =
 			this.position - Math.round((this.tempoWindow.start - this.range.start) * this.sampleRate);
 		const from = Math.max(0, -offset);
@@ -186,7 +191,8 @@ export class SourceAudioAnalyzer {
 			...quietRanges(steps, quietBelowLufs, range),
 			beeps,
 			intervals: beepIntervals(beeps.map((beep) => beep.timeSeconds)),
-			events: this.events.finish(range.start, range.end, rhythm.confidence)
+			events: this.events.finish(range.start, range.end, rhythm.confidence),
+			speechLikely: this.voice.finish().speechLikely
 		};
 	}
 }

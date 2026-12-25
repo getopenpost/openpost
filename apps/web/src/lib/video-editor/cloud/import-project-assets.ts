@@ -51,7 +51,9 @@ export async function importCloudProjectAssetFile<TDocument extends object>(
 	if (isLottieFile(file) && !lottie) {
 		throw new Error('This file is not a valid Lottie animation.');
 	}
-	const probe = lottie ? null : await probeMediaFile(file);
+	const [probe, contentHash] = lottie
+		? [null, await hashBlob(file)]
+		: await Promise.all([probeMediaFile(file), hashBlob(file)]);
 	if (probe) {
 		if (probe.mimeType && probe.mimeType !== file.type) {
 			file = new File([file], file.name, {
@@ -78,7 +80,6 @@ export async function importCloudProjectAssetFile<TDocument extends object>(
 		}
 	}
 	const stableMediaId = options.stableMediaId ?? crypto.randomUUID();
-	const contentHash = await hashBlob(file);
 	const projectAssetId = await options.repository.reserveAsset(options.projectId, {
 		stableMediaId,
 		fileName: file.name,
@@ -256,44 +257,72 @@ export async function importCloudProjectAssets<TDocument extends object>(
 			0
 		);
 	}
+	const CLOUD_IMPORT_CONCURRENCY = 3;
 	const imported: string[] = [];
-	for (const { id, file } of pending) {
-		if (!isCurrent()) break;
-		const taskId = mediaTaskId('import', id);
-		const revision = mediaTasks.start({
-			id: taskId,
-			kind: 'import',
-			mediaId: id,
-			label: file.name,
-			stage: 'reading',
-			progress: 0.02
-		});
-		try {
-			const media = await importCloudProjectAssetFile({
-				...options,
-				file,
-				stableMediaId: id,
-				onUploadProgress: (fraction) =>
-					mediaTasks.update(
-						taskId,
-						{ stage: 'uploading', progress: 0.05 + fraction * 0.9 },
-						revision
-					)
-			});
-			if (!isCurrent()) break;
-			if (media) {
-				imported.push(media.id);
-				options.onImported?.(media);
-			} else mediaPool.remove(id);
-		} catch (error) {
-			mediaPool.setStatus(
-				id,
-				'failed',
-				mediaImportFailureMessage(error instanceof Error ? error : new Error(String(error)))
-			);
-		} finally {
-			mediaTasks.finish(taskId, revision);
+	const results: Array<{ done: boolean; media?: MediaMetadata }> = Array.from(
+		{ length: pending.length },
+		() => ({ done: false })
+	);
+	let nextToNotify = 0;
+	const flushOrderedNotifications = () => {
+		while (nextToNotify < results.length && results[nextToNotify]!.done) {
+			const finished = results[nextToNotify]!;
+			nextToNotify += 1;
+			if (finished.media && isCurrent()) {
+				imported.push(finished.media.id);
+				options.onImported?.(finished.media);
+			}
 		}
-	}
+	};
+	let cursor = 0;
+	const workerCount = Math.min(CLOUD_IMPORT_CONCURRENCY, pending.length);
+	await Promise.all(
+		Array.from({ length: workerCount }, async () => {
+			while (cursor < pending.length) {
+				if (!isCurrent()) break;
+				const index = cursor++;
+				const { id, file } = pending[index]!;
+				const taskId = mediaTaskId('import', id);
+				const revision = mediaTasks.start({
+					id: taskId,
+					kind: 'import',
+					mediaId: id,
+					label: file.name,
+					stage: 'reading',
+					progress: 0.02
+				});
+				try {
+					const media = await importCloudProjectAssetFile({
+						...options,
+						file,
+						stableMediaId: id,
+						onUploadProgress: (fraction) =>
+							mediaTasks.update(
+								taskId,
+								{ stage: 'uploading', progress: 0.05 + fraction * 0.9 },
+								revision
+							)
+					});
+					if (!isCurrent()) break;
+					if (media) {
+						results[index] = { done: true, media };
+					} else {
+						mediaPool.remove(id);
+						results[index] = { done: true };
+					}
+				} catch (error) {
+					mediaPool.setStatus(
+						id,
+						'failed',
+						mediaImportFailureMessage(error instanceof Error ? error : new Error(String(error)))
+					);
+					results[index] = { done: true };
+				} finally {
+					mediaTasks.finish(taskId, revision);
+				}
+				flushOrderedNotifications();
+			}
+		})
+	);
 	return imported;
 }

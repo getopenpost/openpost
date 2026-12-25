@@ -33,6 +33,9 @@
 	import { cutCommands } from '#lib/video-editor/commands/cut-commands.ts';
 	import { multicamCommands } from '#lib/video-editor/commands/multicam-commands.ts';
 	import { assemblyCommands } from '#lib/video-editor/commands/assembly-commands.ts';
+	import { placeTimelineCommand } from '#lib/video-editor/commands/place-commands.ts';
+	import { checkTimelineCommand } from '#lib/video-editor/commands/check-commands.ts';
+	import { mapExportTimeCommand } from '#lib/video-editor/commands/export-map-commands.ts';
 	import { layoutCommands } from '#lib/video-editor/commands/layout-commands.ts';
 	import { speechCommands } from '#lib/video-editor/commands/speech-commands.ts';
 	import { syncCommands } from '#lib/video-editor/commands/sync-commands.ts';
@@ -200,6 +203,9 @@
 				...cutCommands,
 				...assemblyCommands,
 				...multicamCommands,
+				placeTimelineCommand,
+				checkTimelineCommand,
+				mapExportTimeCommand,
 				...layoutCommands,
 				...speechCommands,
 				...syncCommands,
@@ -249,7 +255,10 @@
 	// Closing or reloading the tab warns while edits are not stored yet, and a
 	// hidden or closing page saves at once instead of waiting for autosave.
 	onMount(() => {
-		const flush = () => void editorSession.flushAutosave().catch(() => undefined);
+		const flush = () => {
+			editorSession.flushSequenceView();
+			void editorSession.flushAutosave().catch(() => undefined);
+		};
 		const beforeUnload = (event: BeforeUnloadEvent) => {
 			if (!editorSession.hasUnsavedWork) return;
 			flush();

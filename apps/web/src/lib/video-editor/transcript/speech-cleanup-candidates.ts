@@ -230,12 +230,42 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 		if (!byId.has(range.sourceItemId)) continue;
 		// Protection can split a pause around speech; each piece stays its own suggestion.
 		const key = range.kind === 'retake' ? range.group : `${range.group}:${range.start}`;
-		groups.set(key, [...(groups.get(key) ?? []), range]);
+		const list = groups.get(key);
+		if (list) list.push(range);
+		else groups.set(key, [range]);
 	}
 	const retakeParts = new Map<string, number>();
 	for (const range of raw)
 		if (range.kind === 'retake')
 			retakeParts.set(range.group, (retakeParts.get(range.group) ?? 0) + 1);
+	const wordsInRange = (clipWords: readonly TranscriptSourceWord[], start: number, end: number) => {
+		if (clipWords.length === 0) return [];
+		const minStart = start - EPSILON;
+		const maxEnd = end + EPSILON;
+		// Reversed clips order timeline words by descending source seconds; fall back there.
+		if (clipWords.length > 1 && clipWords[0]!.start > clipWords[clipWords.length - 1]!.start) {
+			const ids: string[] = [];
+			for (let i = 0; i < clipWords.length; i += 1) {
+				const word = clipWords[i]!;
+				if (word.start >= minStart && word.end <= maxEnd) ids.push(word.id);
+			}
+			return ids;
+		}
+		let low = 0;
+		let high = clipWords.length;
+		while (low < high) {
+			const mid = (low + high) >>> 1;
+			if (clipWords[mid]!.start < minStart) low = mid + 1;
+			else high = mid;
+		}
+		const ids: string[] = [];
+		for (let i = low; i < clipWords.length; i += 1) {
+			const word = clipWords[i]!;
+			if (word.start > maxEnd) break;
+			if (word.end <= maxEnd) ids.push(word.id);
+		}
+		return ids;
+	};
 	for (const ranges of groups.values()) {
 		const head = ranges[0]!;
 		// A repeat that protection kept only in part would leave half a take behind.
@@ -245,11 +275,7 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 			kind === 'pause'
 				? []
 				: ranges.flatMap((range) =>
-						(grouped.get(range.sourceItemId) ?? [])
-							.filter(
-								(word) => word.start >= range.start - EPSILON && word.end <= range.end + EPSILON
-							)
-							.map((word) => word.id)
+						wordsInRange(grouped.get(range.sourceItemId) ?? [], range.start, range.end)
 					);
 		const frames = ranges.flatMap((range) => {
 			const item = byId.get(range.sourceItemId)!;

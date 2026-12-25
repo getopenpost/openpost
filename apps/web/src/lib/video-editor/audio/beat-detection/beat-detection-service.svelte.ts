@@ -5,7 +5,6 @@ import { m } from '#lib/paraglide/messages.js';
 import { BeatAnalyzer } from './analyzer';
 import { beatsToMarkers } from './marker-mapping';
 import { addBeatMarkersAtomic } from './beat-actions';
-import { extractChannels } from '../channel-mix';
 import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { BeatAnalysisResult, BeatDetectionConfig } from './types';
@@ -227,31 +226,7 @@ export class BeatDetectionService {
 		}
 	}
 
-	private async runViaWorker(blob: Blob, signal: AbortSignal): Promise<BeatAnalysisResult> {
-		const arrayBuffer = await blob.arrayBuffer();
-		if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-		const audioContext = new AudioContext();
-		let decoded: AudioBuffer;
-		try {
-			decoded = await audioContext.decodeAudioData(arrayBuffer.slice(0));
-		} finally {
-			try {
-				await audioContext.close();
-			} catch {
-				// ignore
-			}
-		}
-		if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-		const channels = extractChannels(decoded);
-		return this.analyzeChannelsViaWorker(channels, decoded.sampleRate, decoded.duration, signal);
-	}
-
-	private analyzeChannelsViaWorker(
-		channels: Float32Array[],
-		sampleRate: number,
-		duration: number,
-		signal: AbortSignal
-	): Promise<BeatAnalysisResult> {
+	private runViaWorker(blob: Blob, signal: AbortSignal): Promise<BeatAnalysisResult> {
 		return new Promise<BeatAnalysisResult>((resolve, reject) => {
 			let worker: Worker | null = null;
 			const id = crypto.randomUUID();
@@ -311,18 +286,12 @@ export class BeatDetectionService {
 			}
 			worker.addEventListener('message', onMessage);
 			worker.addEventListener('error', onError);
-			const transfer: Transferable[] = channels.map((channel) => channel.buffer);
 			try {
-				worker.postMessage(
-					{
-						id,
-						channels,
-						sampleRate,
-						duration,
-						config: this.dependencies.beatConfig
-					},
-					transfer
-				);
+				worker.postMessage({
+					id,
+					blob,
+					config: this.dependencies.beatConfig
+				});
 			} catch (error) {
 				cleanup();
 				reject(error);

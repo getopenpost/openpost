@@ -6,6 +6,8 @@ import { getWorkspaceRoot, notifyPermissionLost } from '@openpost/editor-shared/
 import { m } from '#lib/paraglide/messages.js';
 import { toUserMessage, UserFacingError } from '#lib/errors.ts';
 import { updateMedia } from '../workspace-fs/media';
+import { associateMediaBatchWithProject } from '../workspace-fs/project-media';
+import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { importFile } from './import.svelte';
 import { mediaPool } from './pool.svelte';
 
@@ -24,6 +26,8 @@ const DEFAULT_MAX_FILES = 1000;
 const DEFAULT_MAX_FOLDERS = 500;
 const DEFAULT_MAX_DEPTH = 6;
 const DEFAULT_MAX_IMPORT_FILES = 100;
+const FOLDER_IMPORT_CONCURRENCY = 4;
+const FOLDER_STAT_CONCURRENCY = 8;
 
 export type FolderFileKind = 'video' | 'audio' | 'image' | 'other';
 
@@ -186,30 +190,75 @@ async function resolveVisibleHandle(
 	return current;
 }
 
+interface ReadyMediaIndex {
+	bySourcePath: Map<string, MediaMetadata>;
+	handlesByName: Map<string, MediaMetadata[]>;
+	copiedByNameAndSize: Map<string, MediaMetadata>;
+}
+
+function buildReadyMediaIndex(): ReadyMediaIndex {
+	const bySourcePath = new Map<string, MediaMetadata>();
+	const handlesByName = new Map<string, MediaMetadata[]>();
+	const copiedByNameAndSize = new Map<string, MediaMetadata>();
+	for (const id of mediaPool.order) {
+		const entry = mediaPool.entry(id);
+		if (!entry || entry.status !== 'ready') continue;
+		const media = entry.media;
+		if (media.storageType === 'handle' && media.fileHandle) {
+			if (media.sourcePath) bySourcePath.set(media.sourcePath.normalize('NFC'), media);
+			const key = media.fileHandle.name.normalize('NFC');
+			const bucket = handlesByName.get(key);
+			if (bucket) bucket.push(media);
+			else handlesByName.set(key, [media]);
+		} else {
+			const mediaName = (media.sourceFileName ?? media.fileName).normalize('NFC');
+			const mediaSize = media.sourceFileSize ?? media.fileSize;
+			const key = `${mediaName}\0${mediaSize}`;
+			if (!copiedByNameAndSize.has(key)) copiedByNameAndSize.set(key, media);
+		}
+	}
+	return { bySourcePath, handlesByName, copiedByNameAndSize };
+}
+
 async function findImportedMediaId(
+	index: ReadyMediaIndex,
 	handle: FileSystemFileHandle,
+	entryPath: string,
 	fileName: string,
 	size: number
 ): Promise<string | undefined> {
-	const ready = mediaPool.order
-		.map((id) => mediaPool.entry(id))
-		.filter((entry) => entry !== undefined && entry.status === 'ready')
-		.map((entry) => entry!.media);
-
-	for (const media of ready) {
-		if (media.storageType === 'handle' && media.fileHandle) {
-			if (await isSameHandle(media.fileHandle, handle)) return media.id;
-		}
+	const wantedPath = entryPath.normalize('NFC');
+	const byPath = index.bySourcePath.get(wantedPath);
+	if (byPath?.fileHandle && (await isSameHandle(byPath.fileHandle, handle))) {
+		return byPath.id;
 	}
 
 	const wantedName = fileName.normalize('NFC');
-	for (const media of ready) {
-		if (media.storageType === 'handle' && media.fileHandle) continue;
-		const mediaName = (media.sourceFileName ?? media.fileName).normalize('NFC');
-		const mediaSize = media.sourceFileSize ?? media.fileSize;
-		if (mediaName === wantedName && mediaSize === size) return media.id;
+	for (const candidate of index.handlesByName.get(wantedName) ?? []) {
+		if (candidate === byPath || !candidate.fileHandle) continue;
+		if (await isSameHandle(candidate.fileHandle, handle)) return candidate.id;
 	}
+
+	const copied = index.copiedByNameAndSize.get(`${wantedName}\0${size}`);
+	if (copied) return copied.id;
 	return undefined;
+}
+
+async function runWithConcurrency<T>(
+	items: readonly T[],
+	concurrency: number,
+	fn: (item: T, index: number) => Promise<void>
+): Promise<void> {
+	let cursor = 0;
+	const workerCount = Math.min(concurrency, items.length);
+	await Promise.all(
+		Array.from({ length: workerCount }, async () => {
+			while (cursor < items.length) {
+				const idx = cursor++;
+				await fn(items[idx]!, idx);
+			}
+		})
+	);
 }
 
 async function hasVisibleChild(directory: FileSystemDirectoryHandle): Promise<boolean> {
@@ -235,7 +284,13 @@ export async function listFolderMedia(
 	const maxFolders = options.maxFolders ?? DEFAULT_MAX_FOLDERS;
 	const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
 
-	const files: FolderMediaFile[] = [];
+	const mediaIndex = buildReadyMediaIndex();
+	const rawFiles: Array<{
+		entry: FileSystemFileHandle;
+		entryPath: string;
+		entryName: string;
+		kind: FolderFileKind;
+	}> = [];
 	const folders: string[] = [];
 	let filesTruncated = false;
 	let foldersTruncated = false;
@@ -262,26 +317,32 @@ export async function listFolderMedia(
 				if (prefix === '' && EDITOR_ROOT_FILES.has(entryName.toLowerCase())) continue;
 				const kind = classifyFolderFile(entryName);
 				if (kind === 'other' && !includeOtherFiles) continue;
-				if (files.length >= maxFiles) {
+				if (rawFiles.length >= maxFiles) {
 					filesTruncated = true;
 					continue;
 				}
-				const file = await entry.getFile();
-				const mediaId =
-					kind === 'other' ? undefined : await findImportedMediaId(entry, entryName, file.size);
-				const item: FolderMediaFile = {
-					path: entryPath,
-					kind,
-					size_mb: Math.round(file.size / 100_000) / 10,
-					modified_at: formatModifiedAt(file.lastModified)
-				};
-				if (mediaId) item.media_id = mediaId;
-				files.push(item);
+				rawFiles.push({ entry, entryPath, entryName, kind });
 			}
 		}
 	}
 
 	await visit(start, startSegments.join('/'), 0);
+	const files: FolderMediaFile[] = new Array(rawFiles.length);
+	await runWithConcurrency(rawFiles, FOLDER_STAT_CONCURRENCY, async (raw, idx) => {
+		const file = await raw.entry.getFile();
+		const mediaId =
+			raw.kind === 'other'
+				? undefined
+				: await findImportedMediaId(mediaIndex, raw.entry, raw.entryPath, raw.entryName, file.size);
+		const item: FolderMediaFile = {
+			path: raw.entryPath,
+			kind: raw.kind,
+			size_mb: Math.round(file.size / 100_000) / 10,
+			modified_at: formatModifiedAt(file.lastModified)
+		};
+		if (mediaId) item.media_id = mediaId;
+		files[idx] = item;
+	});
 	files.sort((a, b) => a.path.localeCompare(b.path));
 	folders.sort((a, b) => a.localeCompare(b));
 
@@ -381,39 +442,93 @@ export async function importFolderFiles(
 		queued.push({ path: normalizedPath, handle });
 	}
 
-	const imported: FolderImportedFile[] = [];
-	// The limit counts new imports only, so repeating the same call continues with the rest.
-	let added = 0;
-	for (const { path, handle } of queued) {
+	const mediaIndex = buildReadyMediaIndex();
+	type PlannedImport = {
+		index: number;
+		path: string;
+		handle: FileSystemFileHandle;
+		existingId?: string;
+		error?: string;
+	};
+	const inspected: PlannedImport[] = new Array(queued.length);
+	await runWithConcurrency(queued, FOLDER_STAT_CONCURRENCY, async ({ path, handle }, idx) => {
 		try {
 			const { size } = await handle.getFile();
-			const existingId = await findImportedMediaId(handle, handle.name, size);
-			if (!existingId && added >= maxImportFiles) {
-				truncated = true;
-				continue;
-			}
-			if (!existingId) added += 1;
+			const existingId = await findImportedMediaId(mediaIndex, handle, path, handle.name, size);
+			inspected[idx] = { index: idx, path, handle, existingId };
+		} catch (error) {
+			inspected[idx] = {
+				index: idx,
+				path,
+				handle,
+				error: folderErrorMessage(error, m.video_editor_media_import_failed())
+			};
+		}
+	});
+
+	// The limit counts new imports only, in deterministic order, so repeating the call continues.
+	let added = 0;
+	const toProcess: PlannedImport[] = [];
+	const failedByOrder: Array<{ index: number; failure: FolderImportFailure }> = [];
+	for (const entry of inspected) {
+		if (entry.error !== undefined) {
+			failedByOrder.push({
+				index: entry.index,
+				failure: { path: entry.path, message: entry.error }
+			});
+			continue;
+		}
+		if (!entry.existingId && added >= maxImportFiles) {
+			truncated = true;
+			continue;
+		}
+		if (!entry.existingId) added += 1;
+		toProcess.push(entry);
+	}
+
+	const importedSlots: Array<FolderImportedFile | undefined> = new Array(toProcess.length);
+	const newlyImportedIds: string[] = [];
+
+	await runWithConcurrency(toProcess, FOLDER_IMPORT_CONCURRENCY, async (entry, slot) => {
+		try {
 			const id =
-				existingId ??
-				(await importFile(handle, { storageMode: 'link', projectId, sourcePath: path }));
+				entry.existingId ??
+				(await importFile(entry.handle, {
+					storageMode: 'link',
+					projectId,
+					sourcePath: entry.path,
+					deferProjectAssociation: true
+				}));
+			if (!entry.existingId) newlyImportedIds.push(id);
 			let media = mediaPool.get(id);
 			// Media imported another way has no folder path yet; timeline.assemble accepts that path.
-			if (media?.storageType === 'handle' && media.sourcePath !== path) {
-				media = await updateMedia(id, { sourcePath: path });
+			if (media?.storageType === 'handle' && media.sourcePath !== entry.path) {
+				media = await updateMedia(id, { sourcePath: entry.path });
 				mediaPool.upsert(media, mediaPool.entry(id)?.status ?? 'ready');
 			}
-			const importedEntry: FolderImportedFile = { path, media_id: id };
+			const importedEntry: FolderImportedFile = { path: entry.path, media_id: id };
 			if (media?.duration) {
 				importedEntry.duration_seconds = Math.round(media.duration * 100) / 100;
 			}
-			imported.push(importedEntry);
+			importedSlots[slot] = importedEntry;
 		} catch (error) {
-			failed.push({
-				path,
-				message: folderErrorMessage(error, m.video_editor_media_import_failed())
+			failedByOrder.push({
+				index: entry.index,
+				failure: {
+					path: entry.path,
+					message: folderErrorMessage(error, m.video_editor_media_import_failed())
+				}
 			});
 		}
+	});
+
+	if (newlyImportedIds.length > 0) {
+		await associateMediaBatchWithProject(projectId, newlyImportedIds);
 	}
+
+	const imported = importedSlots.filter((item): item is FolderImportedFile => item !== undefined);
+	failedByOrder.sort((a, b) => a.index - b.index);
+	for (const entry of failedByOrder) failed.push(entry.failure);
 
 	const result: FolderImportResult = { imported, failed };
 	if (truncated) result.truncated = true;

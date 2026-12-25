@@ -81,7 +81,8 @@ import {
 	type TransitionBlend
 } from './render-plan';
 import { shapeMasksForTrack } from '../shapes/masks';
-import { LottieFrameProvider, mapTimelineFrameToLottieFrame } from '../lottie/frame-provider';
+import { mapTimelineFrameToLottieFrame } from '../lottie/frame-map';
+import type { LottieFrameProvider } from '../lottie/frame-provider';
 import {
 	lottieRenderSignature,
 	resolveLottieRenderSpec,
@@ -153,6 +154,9 @@ export interface RenderExportOptions {
 	encodeAudio?: AudioEncoder;
 	/** Write into this project's exports folder instead of a temporary file. */
 	projectId?: string;
+	/** Sequence id and authored revision recorded in the export receipt time map. */
+	sequenceId?: string;
+	revision?: string;
 	signal?: AbortSignal;
 	onProgress?: (progress: RenderExportProgress) => void;
 }
@@ -165,6 +169,8 @@ export interface AudioExportOptions {
 	encodeAudio?: AudioEncoder;
 	/** Write into this project's exports folder instead of a temporary file. */
 	projectId?: string;
+	sequenceId?: string;
+	revision?: string;
 	signal?: AbortSignal;
 	onProgress?: (progress: RenderExportProgress) => void;
 }
@@ -238,7 +244,8 @@ export class TimelineFrameRenderer {
 	/** Pictures of nested sequences in the current frame. */
 	private nestedPictures: VideoFrame[] = [];
 	private readonly activeNestedRenderers = new Set<string>();
-	private readonly lottieProvider = new LottieFrameProvider();
+	private lottieProvider: LottieFrameProvider | null = null;
+	private lottieProviderPromise: Promise<LottieFrameProvider> | null = null;
 	private readonly lottieBlobs = new Map<string, Blob>();
 	private readonly lottieSpecs = new Map<string, Promise<LottieRenderSpec>>();
 	private readonly disposal = new RenderDisposalGate(() => this.disposeResources());
@@ -594,7 +601,22 @@ export class TimelineFrameRenderer {
 				segmentStart: originalItem.lottieSegmentStart,
 				segmentEnd: originalItem.lottieSegmentEnd
 			});
-			const source = await this.lottieProvider.source(
+			if (!this.lottieProvider) {
+				if (!this.lottieProviderPromise) {
+					this.lottieProviderPromise = import('../lottie/frame-provider')
+						.then(({ LottieFrameProvider }) => {
+							const provider = new LottieFrameProvider();
+							this.lottieProvider = provider;
+							return provider;
+						})
+						.catch((error) => {
+							this.lottieProviderPromise = null;
+							throw error;
+						});
+				}
+				await this.lottieProviderPromise;
+			}
+			const source = await this.lottieProvider!.source(
 				originalItem.id,
 				blob,
 				width,
@@ -684,13 +706,17 @@ export class TimelineFrameRenderer {
 
 	/** Made for the first frame that is drawn: it takes a GPU context, which others never need. */
 	private stack(): CanvasStackCompositor {
-		this.stackCompositor ??= new CanvasStackCompositor(this.compositionCanvas, true, {
-			referenceSize: {
-				width: this.project.metadata.width,
-				height: this.project.metadata.height
-			},
-			fps: this.fps
-		});
+		this.stackCompositor ??= new CanvasStackCompositor(
+			this.compositionCanvas,
+			this.transitions.length > 0,
+			{
+				referenceSize: {
+					width: this.project.metadata.width,
+					height: this.project.metadata.height
+				},
+				fps: this.fps
+			}
+		);
 		return this.stackCompositor;
 	}
 
@@ -978,7 +1004,9 @@ export class TimelineFrameRenderer {
 			);
 		}
 		this.imageCache.clear();
-		this.lottieProvider.destroy();
+		this.lottieProvider?.destroy();
+		this.lottieProvider = null;
+		this.lottieProviderPromise = null;
 		this.lottieBlobs.clear();
 		this.lottieSpecs.clear();
 		this.itemRasterizer.dispose();
@@ -990,14 +1018,20 @@ export class TimelineFrameRenderer {
 export async function renderTimelineFrame(
 	project: Project,
 	frame: number,
-	options: TimelineFrameRenderOptions = {}
+	options: TimelineFrameRenderOptions & {
+		mimeType?: 'image/png' | 'image/jpeg';
+		quality?: number;
+	} = {}
 ): Promise<Blob> {
 	const renderer = new TimelineFrameRenderer(project, options);
 	try {
 		const only = Math.max(0, Math.round(frame));
 		renderer.expectUntil(only);
 		await renderer.render(only);
-		return await renderer.canvas.convertToBlob({ type: 'image/png' });
+		const type = options.mimeType ?? 'image/png';
+		return await renderer.canvas.convertToBlob(
+			options.quality !== undefined ? { type, quality: options.quality } : { type }
+		);
 	} finally {
 		renderer.dispose();
 	}

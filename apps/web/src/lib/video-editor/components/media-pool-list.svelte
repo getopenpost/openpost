@@ -80,6 +80,7 @@
 	} from '#lib/video-editor/media/media-source-recovery.ts';
 	import type { SubComposition } from '#lib/video-editor/project/types.ts';
 	import { mediaTaskId, mediaTasks } from '#lib/video-editor/media/media-tasks.svelte.ts';
+	import { clearAgentAnalysisCache } from '#lib/editor-agent/analysis-jobs.ts';
 	import {
 		cachedProxy,
 		clearProxyCache,
@@ -409,10 +410,26 @@
 		untrack(() => thumbnails.sync(ids, revision));
 	});
 
+	let hydratedTranscriptIds = new Set<string>();
 	$effect(() => {
 		const mediaIds = [...mediaPool.order];
 		untrack(() => {
+			const present = new Set(mediaIds);
+			for (const id of hydratedTranscriptIds) {
+				if (!present.has(id)) hydratedTranscriptIds.delete(id);
+			}
 			for (const mediaId of mediaIds) {
+				if (hydratedTranscriptIds.has(mediaId)) continue;
+				const media = mediaPool.get(mediaId);
+				// Skip images, fonts and audio-less clips so importing 100 photos does zero transcript I/O.
+				if (
+					!media ||
+					(!media.mimeType.startsWith('audio/') && !media.mimeType.startsWith('video/')) ||
+					media.hasAudio === false
+				) {
+					continue;
+				}
+				hydratedTranscriptIds.add(mediaId);
 				void transcriptionService.hydrateSourceTranscript(mediaId).catch(() => undefined);
 			}
 		});
@@ -1090,6 +1107,7 @@
 				try {
 					await deleteProjectMedia(projectId, target.id);
 					clearProxyCache(target.id);
+					void clearAgentAnalysisCache(target.id);
 					sceneBrowser.forget(target.id);
 					mediaPool.remove(target.id);
 				} catch {
@@ -1800,8 +1818,8 @@
 												side="top"
 											/>
 											<span class="block text-xs text-muted-foreground tabular-nums">
-												{formatMediaDuration(sequence.durationInFrames / (sequence.fps || 30))} · {sequence.width}
-												× {sequence.height}
+												{formatMediaDuration(sequence.durationInFrames / (sequence.fps || 30))} ·
+												{sequence.width} × {sequence.height}
 											</span>
 										</button>
 									{/if}

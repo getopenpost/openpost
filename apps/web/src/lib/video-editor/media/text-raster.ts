@@ -649,13 +649,60 @@ function drawUnderline(
 	context.fillRect(x, baselineY + Math.max(1, line.fontSize * 0.08), lineInkWidth(line), thickness);
 }
 
+function subtitleContentBounds(
+	layout: TextBlockLayout,
+	item: TimelineItem,
+	width: number,
+	height: number
+): { x: number; y: number; width: number; height: number } | undefined {
+	let minX = Number.POSITIVE_INFINITY;
+	let minY = Number.POSITIVE_INFINITY;
+	let maxX = Number.NEGATIVE_INFINITY;
+	let maxY = Number.NEGATIVE_INFINITY;
+	const expand = (x0: number, y0: number, x1: number, y1: number): void => {
+		if (x0 < minX) minX = x0;
+		if (y0 < minY) minY = y0;
+		if (x1 > maxX) maxX = x1;
+		if (y1 > maxY) maxY = y1;
+	};
+	if (item.backgroundColor && layout.background) {
+		const bg = layout.background;
+		expand(bg.x, bg.y, bg.x + bg.width, bg.y + bg.height);
+	}
+	const stroke = Math.max(0, item.strokeWidth ?? 0);
+	const shadow = item.textShadow;
+	const shadowBlur = shadow ? Math.max(0, shadow.blur) * 2.5 : 0;
+	const shadowLeft = shadow ? Math.max(0, shadowBlur - shadow.offsetX) : 0;
+	const shadowRight = shadow ? Math.max(0, shadowBlur + shadow.offsetX) : 0;
+	const shadowTop = shadow ? Math.max(0, shadowBlur - shadow.offsetY) : 0;
+	const shadowBottom = shadow ? Math.max(0, shadowBlur + shadow.offsetY) : 0;
+	for (const line of layout.lines) {
+		if (!line.text) continue;
+		const padX = stroke + Math.max(8, line.fontSize * 0.4);
+		const padY = stroke + Math.max(8, line.fontSize * 0.4);
+		expand(
+			line.startX - padX - shadowLeft,
+			line.top - padY - shadowTop,
+			line.startX + line.width + padX + shadowRight,
+			line.top + line.lineHeightPx + padY + shadowBottom
+		);
+	}
+	if (!Number.isFinite(minX)) return undefined;
+	const x = Math.max(0, Math.floor(minX));
+	const y = Math.max(0, Math.floor(minY));
+	const right = Math.min(width, Math.ceil(maxX));
+	const bottom = Math.min(height, Math.ceil(maxY));
+	if (right <= x || bottom <= y) return undefined;
+	return { x, y, width: right - x, height: bottom - y };
+}
+
 export function renderSubtitleRaster(
 	context: TextRasterContext,
 	text: string,
 	item: TimelineItem,
 	width: number,
 	height: number
-): void {
+): { x: number; y: number; width: number; height: number } | undefined {
 	const parsed = parseSubtitleCueText(text);
 	const styledCue = styledSubtitleItem(text, parsed, item, width, height);
 	context.clearRect(0, 0, width, height);
@@ -670,6 +717,7 @@ export function renderSubtitleRaster(
 	}
 	for (const line of layout.lines) paintLaidOutLine(context, styledCue, line);
 	context.restore();
+	return subtitleContentBounds(layout, styledCue, width, height);
 }
 
 export function renderSubtitleCueRaster(
@@ -679,10 +727,10 @@ export function renderSubtitleCueRaster(
 	width: number,
 	height: number,
 	frame: number
-): void {
+): { x: number; y: number; width: number; height: number } | undefined {
 	const parsed = parseSubtitleCueText(cue.text);
 	const styledCue = styledSubtitleItem(cue.text, parsed, item, width, height);
-	// Karaoke highlight is functional caption state, not decorative motion – keep
+	// Karaoke highlight is functional caption state, not decorative motion - keep
 	// identical active-word state for preview and export even under reduced motion.
 	const karaokeState = karaokeStateAtFrame(item, cue, parsed.plainText, frame);
 	if (!karaokeState) {
@@ -698,7 +746,7 @@ export function renderSubtitleCueRaster(
 		}
 		for (const line of layout.lines) paintLaidOutLine(context, styledCue, line);
 		context.restore();
-		return;
+		return subtitleContentBounds(layout, styledCue, width, height);
 	}
 	context.clearRect(0, 0, width, height);
 	context.save();
@@ -720,6 +768,7 @@ export function renderSubtitleCueRaster(
 		karaokeActiveBackgroundOf(item)
 	);
 	context.restore();
+	return subtitleContentBounds(layout, styledCue, width, height);
 }
 
 function paintKaraokeHighlight(

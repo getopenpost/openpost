@@ -62,21 +62,27 @@ func editorAgentInferredKind(args map[string]any) string {
 		switch strings.ToLower(format) {
 		case "mp4", "mov", "webm", "mkv":
 			return "video"
-		case "png", "jpeg", "webp":
+		case "png", "jpeg", "webp", "gif":
+			return "image"
+		}
+		if slices.Contains(imageEditorPresetKeys(), format) {
 			return "image"
 		}
 	}
-	if args["frame"] != nil {
-		return "video"
-	}
-	if itemID, _ := args["item_id"].(string); itemID != "" {
-		return "video"
-	}
-	if pageID, _ := args["page_id"].(string); pageID != "" {
-		return "image"
-	}
-	if layerID, _ := args["layer_id"].(string); layerID != "" {
-		return "image"
+	for _, hint := range []struct {
+		kind string
+		keys []string
+	}{
+		{"video", []string{"frame", "fps", "storage"}},
+		{"image", []string{"template", "page_ids", "all_pages"}},
+		{"video", []string{"item_id"}},
+		{"image", []string{"page_id", "layer_id"}},
+	} {
+		for _, key := range hint.keys {
+			if value := args[key]; value != nil && value != "" {
+				return hint.kind
+			}
+		}
 	}
 	return ""
 }
@@ -127,11 +133,6 @@ func (h *MCPHandler) fillEditorAgentTarget(ctx context.Context, relay *editorage
 		args["project_id"] = target.ProjectID
 	}
 	return nil
-}
-
-// openEditorsFor lists the caller's open editors that can run an operation.
-func (h *MCPHandler) openEditorsFor(ctx context.Context, relay *editoragent.Relay, userID, operation, workspaceID, sessionID string) ([]editoragent.Session, error) {
-	return h.openEditorsForFiltered(ctx, relay, userID, operation, workspaceID, sessionID, "", "")
 }
 
 func (h *MCPHandler) openEditorsForFiltered(ctx context.Context, relay *editoragent.Relay, userID, operation, workspaceID, sessionID, projectID, inferredKind string) ([]editoragent.Session, error) {

@@ -240,6 +240,14 @@ export async function loadGuestImageEditorDesign(id: string): Promise<ImageEdito
 	};
 }
 
+function cloneRawDocumentForStorage(document: ImageEditorDocument): ImageEditorDocument {
+	try {
+		return structuredClone(document);
+	} catch {
+		return cloneImageEditorDocument(document);
+	}
+}
+
 export async function saveGuestImageEditorDesign(
 	id: string,
 	document: ImageEditorDocument
@@ -250,7 +258,7 @@ export async function saveGuestImageEditorDesign(
 		...record,
 		revision: record.revision + 1,
 		updated_at: new Date().toISOString(),
-		document: cloneImageEditorDocument(document)
+		document: cloneRawDocumentForStorage(document)
 	};
 	await putGuestDesign(next);
 	return guestDesignResponse(next);

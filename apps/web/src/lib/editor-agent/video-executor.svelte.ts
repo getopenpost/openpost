@@ -27,9 +27,15 @@ import {
 	stackedMediaTracks,
 	trackBadges
 } from '#lib/video-editor/timeline/utils/track-groups.ts';
+import { readActionReference } from './action-references';
 import { trackTargets } from '#lib/video-editor/timeline/stores/track-target-store.svelte.ts';
 import type { ItemTransformPatch } from '#lib/video-editor/timeline/actions/clip-edits.ts';
-import { invokeEditorCommand } from '#lib/video-editor/commands/registry.ts';
+import { editorCommands, invokeEditorCommand } from '#lib/video-editor/commands/registry.ts';
+import {
+	effectParamsSchema,
+	resolveVideoEffectKind,
+	validateEffectParams
+} from '#lib/video-editor/commands/content-commands.ts';
 import type { EditorCommand, EditorCommandResult } from '#lib/video-editor/commands/types.ts';
 import {
 	deleteClipsCommand,
@@ -125,13 +131,7 @@ import {
 } from '#lib/video-editor/timeline/actions/effects.ts';
 import { importCaptionFile } from '#lib/video-editor/transcript/caption-files.ts';
 import { detachedCaptionPatch } from '#lib/video-editor/transcript/caption-source-mapping.ts';
-import { GPU_EFFECT_CATALOG, getGpuEffect } from '#lib/video-editor/effects/gpu/registry.ts';
-import type { GpuParamSchema, GpuParamValue } from '#lib/video-editor/effects/gpu/types.ts';
-import {
-	LEGACY_CSS_DEFAULT_AMOUNTS,
-	isLegacyCssEffectType,
-	legacyCssEffectToGpu
-} from '#lib/video-editor/effects/legacy-css-effects.ts';
+import type { GpuParamValue } from '#lib/video-editor/effects/gpu/types.ts';
 import { renderVideoExport } from '#lib/video-editor/media/render-execution.ts';
 import { sendToOpenPost } from '#lib/video-editor/send-to-openpost.ts';
 import {
@@ -253,53 +253,17 @@ function exactString(value: unknown, name: string): string {
 	return value;
 }
 
-const HEX_COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
-
-function gpuParamValue(effectId: string, param: GpuParamSchema, value: unknown): GpuParamValue {
-	const name = `${effectId} param ${param.name}`;
-	if (!param.type || param.type === 'number') {
-		if (
-			typeof value !== 'number' ||
-			!Number.isFinite(value) ||
-			value < param.min ||
-			value > param.max
-		)
-			invalid(`${name} must be a number from ${param.min} to ${param.max}`);
-		return value;
-	}
-	if (param.type === 'boolean') {
-		if (typeof value !== 'boolean') invalid(`${name} must be boolean`);
-		return value;
-	}
-	if (typeof value !== 'string') invalid(`${name} must be a string`);
-	if (param.type === 'select' && !param.options.some((option) => option.value === value))
-		invalid(`${name} must be one of ${param.options.map((option) => option.value).join(', ')}`);
-	if (param.type === 'color' && !HEX_COLOR.test(value))
-		invalid(`${name} must be a #rrggbb or #rrggbbaa color`);
-	if (param.type === 'text' && param.maxLength !== undefined && [...value].length > param.maxLength)
-		invalid(`${name} is limited to ${param.maxLength} characters`);
-	return value;
-}
-
 /** Validate agent-supplied params against the registry definition; unknown keys are rejected. */
 function effectParams(
 	effectId: string,
 	raw: unknown,
 	base: Record<string, GpuParamValue>
 ): Record<string, GpuParamValue> {
-	if (raw === undefined) return base;
-	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) invalid('params must be an object');
-	const schema = getGpuEffect(effectId)?.schema ?? [];
-	const params = { ...base };
-	for (const [name, value] of Object.entries(raw)) {
-		const param = schema.find((entry) => entry.name === name);
-		if (!param)
-			invalid(
-				`${effectId} has no param ${name}; params are ${schema.map((entry) => entry.name).join(', ') || 'none'}`
-			);
-		params[name] = gpuParamValue(effectId, param, value);
-	}
-	return params;
+	const params = effectParamsSchema.optional().safeParse(raw);
+	if (!params.success) invalid('params must be an object of numbers, strings and booleans');
+	const checked = validateEffectParams(effectId, params.data, base);
+	if (!checked.ok) invalid(checked.message);
+	return checked.params;
 }
 
 /** A GPU effect id, or one of the retired CSS effect names converted with its old default amount. */
@@ -308,12 +272,9 @@ function resolveEffectKind(kind: string): {
 	params: Record<string, GpuParamValue>;
 	enabled: boolean;
 } {
-	if (getGpuEffect(kind)) return { effectId: kind, params: {}, enabled: true };
-	if (isLegacyCssEffectType(kind))
-		return legacyCssEffectToGpu(kind, LEGACY_CSS_DEFAULT_AMOUNTS[kind]);
-	return invalid(
-		`Unsupported effect ${kind}; use one of ${GPU_EFFECT_CATALOG.map((effect) => effect.id).join(', ')}`
-	);
+	const resolved = resolveVideoEffectKind(kind);
+	if (!resolved.ok) invalid(resolved.message);
+	return resolved;
 }
 
 function normalizedWord(value: string): string {
@@ -1113,44 +1074,47 @@ const LEGACY_ACTIONS = new Set([
 
 export const MAX_VIDEO_BATCH_ACTIONS = 50;
 
-/** `$2.itemIds[0]` or `$title.id`: a value from an earlier action's result in the same batch. */
-const REFERENCE = /^\$(\d+|[A-Za-z_][\w-]*)((?:\.[A-Za-z_]\w*|\[\d+\])*)$/;
 const REF_NAME = /^[A-Za-z_][\w-]{0,40}$/;
 
-function hasReference(value: unknown): boolean {
-	if (typeof value === 'string') return REFERENCE.test(value);
-	if (Array.isArray(value)) return value.some(hasReference);
-	if (value && typeof value === 'object') return Object.values(value).some(hasReference);
+function hasReference(value: unknown, refs: ReadonlySet<string>): boolean {
+	if (typeof value === 'string') return readActionReference(value, refs) !== null;
+	if (Array.isArray(value)) return value.some((entry) => hasReference(entry, refs));
+	if (value && typeof value === 'object')
+		return Object.values(value).some((entry) => hasReference(entry, refs));
 	return false;
 }
 
 function resolveReferences(
 	value: unknown,
 	results: ReadonlyMap<string, Record<string, unknown>>,
+	refs: ReadonlySet<string>,
 	label: string
 ): unknown {
 	if (typeof value === 'string') {
-		const match = REFERENCE.exec(value);
-		if (!match) return value;
-		let current: unknown = results.get(match[1]!);
+		const reference = readActionReference(value, refs);
+		if (!reference) return value;
+		let current: unknown = results.get(reference.source);
 		if (current === undefined)
 			invalid(
 				`${label}: ${value} refers to no earlier action; use $<position> (1-based) or a ref name`
 			);
-		for (const [, key, index] of match[2]!.matchAll(/\.([A-Za-z_]\w*)|\[(\d+)\]/g)) {
+		for (const key of reference.path.length ? reference.path : ['id'])
 			current =
 				current && typeof current === 'object'
-					? (current as Record<string, unknown>)[key ?? Number(index)]
+					? (current as Record<string, unknown>)[key]
 					: undefined;
-		}
 		if (current === undefined || current === null)
 			invalid(`${label}: ${value} does not resolve to a value`);
 		return current;
 	}
-	if (Array.isArray(value)) return value.map((entry) => resolveReferences(entry, results, label));
+	if (Array.isArray(value))
+		return value.map((entry) => resolveReferences(entry, results, refs, label));
 	if (value && typeof value === 'object')
 		return Object.fromEntries(
-			Object.entries(value).map(([key, entry]) => [key, resolveReferences(entry, results, label)])
+			Object.entries(value).map(([key, entry]) => [
+				key,
+				resolveReferences(entry, results, refs, label)
+			])
 		);
 	return value;
 }
@@ -1190,7 +1154,13 @@ function planAction(raw: unknown, index: number, refs: Set<string>): PlannedActi
 			invalid(`${label}.ref must be a unique name of letters, digits, _ or -`);
 		refs.add(action.ref);
 	}
-	if (action.args === undefined && LEGACY_ACTIONS.has(action.kind)) return { label, action };
+	const isLegacyCall =
+		action.args === undefined &&
+		LEGACY_ACTIONS.has(action.kind) &&
+		(action.value !== undefined ||
+			action.target_id !== undefined ||
+			!editorCommands.agentCommand(action.kind));
+	if (isLegacyCall) return { label, action };
 	if (action.value !== undefined || action.target_id !== undefined)
 		invalid(`${label}: command ${action.kind} takes args, not value or target_id`);
 	return { label, action, command: agentCommand(action.kind) };
@@ -1219,7 +1189,7 @@ async function runVideoBatch(
 		invalid(`${exclusive.label}: ${exclusive.action.kind} must be the only action of its batch`);
 	for (const step of planned) {
 		if (!step.command?.prepare) continue;
-		if (hasReference(step.action.args))
+		if (hasReference(step.action.args, refs))
 			invalid(
 				`${step.label}: ${step.action.kind} prepares analysis before the batch, so its args cannot use $references; send it in a later batch`
 			);
@@ -1252,7 +1222,7 @@ async function runVideoBatch(
 							step.prepared ??
 							parseAgentCommandArgs(
 								step.command,
-								resolveReferences(step.action.args, byKey, step.label),
+								resolveReferences(step.action.args, byKey, refs, step.label),
 								step.label
 							);
 						result = runAgentCommandSync(step.command, args, step.label);
@@ -1260,10 +1230,10 @@ async function runVideoBatch(
 						result = {
 							ids: applyAction({
 								...step.action,
-								target_id: resolveReferences(step.action.target_id, byKey, step.label) as
+								target_id: resolveReferences(step.action.target_id, byKey, refs, step.label) as
 									| string
 									| undefined,
-								value: resolveReferences(step.action.value, byKey, step.label) as
+								value: resolveReferences(step.action.value, byKey, refs, step.label) as
 									| Record<string, unknown>
 									| undefined
 							})

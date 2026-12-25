@@ -16,6 +16,7 @@ import {
 	CTX_CODED_BLOCK,
 	CTX_LAST,
 	CTX_LEVEL,
+	CTX_MB_SKIP,
 	CTX_SIGNIFICANT,
 	CTX_TERMINATE,
 	ENCODE_TABLE,
@@ -232,6 +233,82 @@ export function replaySpan(
 			out += 4;
 		}
 	}
+	low = l;
+	range = r;
+	pending = p;
+	target = out;
+	return true;
+}
+
+/**
+ * Encode `count` consecutive P_SKIP macroblocks whose skip context is `CTX_MB_SKIP` and which are
+ * not the last macroblock of the slice. Bit-exact with `encodeBin(CTX_MB_SKIP, 1)` plus
+ * `encodeTerminate(0)` repeated `count` times.
+ */
+export function encodeSkipRun(count: i32): bool {
+	if (count <= 0) return true;
+	if (queued != queue && !drainQueue()) return false;
+	let out = target;
+	if (out + count + 32 > targetEnd) return false;
+	let l = low;
+	let r = range;
+	let p = pending;
+	let state = <i32>load<u8>(contexts + CTX_MB_SKIP);
+	let remaining = count;
+
+	while (remaining > 0 && state != 125) {
+		remaining--;
+		const lps = (state ^ 1) & 1;
+		const t = load<i32>(ENCODE_TABLE + (((state << 2) + (r >> 6) + (lps << 10)) << 2));
+		state = t & 0xff;
+		const add = t >> 8;
+		l += <i64>((r - add) & -lps);
+		r = (r & (lps - 1)) + add;
+		const shift = clz(r) - 23;
+		r <<= shift;
+		l <<= <i64>shift;
+		p += shift;
+		r -= 2;
+		if (r < 256) {
+			r <<= 1;
+			l <<= 1;
+			p++;
+		}
+		if (p >= 32) {
+			p -= 32;
+			const four = l >> <i64>(p + 9);
+			l &= (<i64>1 << <i64>(p + 9)) - 1;
+			if (four >> 32 != 0) addCarry(out);
+			store<u32>(out, bswap<u32>(<u32>four));
+			out += 4;
+		}
+	}
+
+	while (remaining > 0) {
+		remaining--;
+		r -= (r >> 6) + 2;
+		if (r < 256) {
+			r <<= 1;
+			l <<= 1;
+			p++;
+		}
+		r -= 2;
+		if (r < 256) {
+			r <<= 1;
+			l <<= 1;
+			p++;
+		}
+		if (p >= 32) {
+			p -= 32;
+			const four = l >> <i64>(p + 9);
+			l &= (<i64>1 << <i64>(p + 9)) - 1;
+			if (four >> 32 != 0) addCarry(out);
+			store<u32>(out, bswap<u32>(<u32>four));
+			out += 4;
+		}
+	}
+
+	store<u8>(contexts + CTX_MB_SKIP, <u8>state);
 	low = l;
 	range = r;
 	pending = p;

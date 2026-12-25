@@ -7,7 +7,9 @@ import type { VideoCodec } from 'mediabunny';
 import { abortError } from '@openpost/editor-shared/abort';
 import { decoderConfigKey } from '../export/instant-sources';
 import type { ExportContainer } from '../export/container-formats';
+import type { RenderQuality } from '../export/render-bitrate';
 import type { ExportPiece, SpliceGroup, SpliceStretch } from '../export/splice-plan';
+import type { DamageMode } from '../export/static-plan';
 import type { Project } from '../project/types';
 import {
 	HD_PIXELS,
@@ -46,6 +48,8 @@ const MAX_SPLICING_WORKERS = 12;
 /** Each keeps the decoded and parsed pictures of a group: 250 MB with its code, 2 GB together. */
 const MAX_SPLICING_WORKERS_LESS_MEMORY = 8;
 const SPLICE_SEGMENT_SECONDS = 4;
+/** Static-hold segments render almost nothing, so fewer longer segments avoid worker startup overhead. */
+const STATIC_SEGMENT_SECONDS = 30;
 /** Finished segments beyond the one each worker has open. Bounds what waits in memory. */
 const EXTRA_LOOKAHEAD = 4;
 /** Hard byte ceiling on compressed packets waiting in memory for earlier segments. */
@@ -64,6 +68,8 @@ export interface VideoSegment {
 	frameCount: number;
 	/** Copied from this clip's source instead of encoded. */
 	splice?: SpliceStretch;
+	/** Damage-tracking strategy for rendered segments. */
+	damage?: DamageMode;
 	/** Frames to encode before the first one and drop. */
 	warmUpFrames?: number;
 }
@@ -77,11 +83,15 @@ export interface VideoSegmentSettings {
 	/** Timeline frame of output frame 0. */
 	startFrame: number;
 	burnSubtitles: boolean;
+	/** Render quality preset, used by the partial-frame encoder for QP bounds. */
+	quality?: RenderQuality;
 	/**
 	 * Decoder descriptions of this export's encoder and of the copied sources. With it every
 	 * segment comes back as part of the one stream they join into.
 	 */
 	join?: readonly Uint8Array[];
+	/** Input index in `join` for the partial-frame CABAC encoder when enabled. */
+	partialInput?: number;
 }
 
 export interface EncodedVideoSegment {
@@ -268,15 +278,36 @@ function buildPlanWithCosts(
 			}
 			continue;
 		}
+		if (piece.damage === 'static') {
+			const maxStaticFrames = Math.max(1, Math.round(STATIC_SEGMENT_SECONDS * fps));
+			const end = piece.firstFrame + piece.frameCount;
+			for (let firstFrame = piece.firstFrame; firstFrame < end; firstFrame += maxStaticFrames) {
+				let next = Math.min(end, firstFrame + maxStaticFrames);
+				if (next + MIN_REST_SECONDS * fps > end) next = end;
+				const frameCount = next - firstFrame;
+				segments.push({
+					index: segments.length,
+					firstFrame,
+					frameCount,
+					damage: 'static',
+					warmUpFrames: 0
+				});
+				workCosts.push(frameCount * 0.05);
+				firstFrame = next - maxStaticFrames;
+			}
+			continue;
+		}
 		const planned = encodedByPiece?.get(piece);
 		if (planned) {
 			for (const entry of planned) {
-				segments.push({
+				const segment: VideoSegment = {
 					index: segments.length,
 					firstFrame: entry.firstFrame,
 					frameCount: entry.frameCount,
 					warmUpFrames: entry.warmUpFrames
-				});
+				};
+				if (piece.damage) segment.damage = piece.damage;
+				segments.push(segment);
 				workCosts.push(entry.workCost);
 			}
 			continue;
@@ -287,18 +318,19 @@ function buildPlanWithCosts(
 			// The first frame at or after a key-frame time, also when the rate is fractional.
 			let next = piece.firstFrame + Math.ceil(cut * fallbackSeconds * fps - 1e-6);
 			if (next + MIN_REST_SECONDS * fps > end) next = end;
-			const warmUp = Math.min(
-				firstFrame,
-				maxWarmUp,
-				cut === 1 ? WARM_UP_FRAMES_AFTER_COPY : WARM_UP_FRAMES
-			);
+			const warmUp =
+				piece.damage === 'partial' || piece.damage === 'probe'
+					? 0
+					: Math.min(firstFrame, maxWarmUp, cut === 1 ? WARM_UP_FRAMES_AFTER_COPY : WARM_UP_FRAMES);
 			const frameCount = next - firstFrame;
-			segments.push({
+			const segment: VideoSegment = {
 				index: segments.length,
 				firstFrame,
 				frameCount,
 				warmUpFrames: warmUp
-			});
+			};
+			if (piece.damage) segment.damage = piece.damage;
+			segments.push(segment);
 			workCosts.push(frameCount + warmUp);
 			firstFrame = next;
 		}
@@ -352,7 +384,14 @@ export async function* encodeSegmentsInWorkers(
 		limits.encoding,
 		context
 	);
-	const workerCount = Math.min(limits.total, segments.length);
+	let workerCount = Math.min(limits.total, segments.length);
+	if (segments.some((segment) => segment.damage !== undefined)) {
+		const fps = Math.max(1, job.project.metadata.fps);
+		const totalWork = workCosts.reduce((sum, cost) => sum + cost, 0);
+		// Avoid spawning many workers (each decoding large photos or opening decoders) for light damage runs.
+		const neededByWork = Math.max(1, Math.ceil(totalWork / (4 * fps)));
+		workerCount = Math.min(workerCount, neededByWork);
+	}
 	const waiting = [...segments];
 	const finished = new Map<number, EncodedVideoSegment>();
 	const workers = new Map<SegmentWorker, { segment: VideoSegment | null; frames: number }>();

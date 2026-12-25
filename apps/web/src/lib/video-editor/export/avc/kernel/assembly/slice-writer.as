@@ -5,6 +5,7 @@ import {
 	encodeBlocks,
 	encodeMvd,
 	encodePcm,
+	encodeSkipRun,
 	encodeTerminate,
 	flushEncoder,
 	replaySpan,
@@ -67,6 +68,7 @@ import {
 	cbpLumaContext,
 	chromaModeContext,
 	clearMvd,
+	clearSkipRun,
 	commitSubMvd,
 	curMvd,
 	getLeftCoded,
@@ -290,8 +292,50 @@ export function writeSlice(
 			}
 		}
 
+		if (
+			replay == 0 &&
+			!intraSlice &&
+			own == P_SKIP &&
+			mb + 1 < endMb &&
+			qp == previousQp &&
+			load<u32>(p.ref + (mb << 2)) == 0 &&
+			load<i32>(p.mv + (mb << 6)) == 0 &&
+			load<i32>(p.mv + (((mb << 4) + 3) << 2)) == 0 &&
+			((flags & LEFT) == 0 ||
+				(load<u8>(p.kind + mb - 1) == P_SKIP &&
+					load<i8>(p.ref + (mb << 2) - 3) == 0 &&
+					load<i32>(p.mv + ((mb * 16 - 13) << 2)) == 0)) &&
+			((flags & TOP) == 0 || load<u8>(p.kind + mb - mbWidth) == P_SKIP)
+		) {
+			let runEnd = mb + 1;
+			const limit = endMb - 1;
+			while (
+				runEnd < limit &&
+				load<u8>(p.kind + runEnd) == P_SKIP &&
+				load<u8>(p.slice + runEnd) == sliceIndex &&
+				load<i8>(p.qp + runEnd) == previousQp &&
+				load<u32>(p.ref + (runEnd << 2)) == 0 &&
+				load<i32>(p.mv + (runEnd << 6)) == 0 &&
+				load<i32>(p.mv + (((runEnd << 4) + 3) << 2)) == 0 &&
+				(runEnd - mbWidth < first || load<u8>(p.kind + runEnd - mbWidth) == P_SKIP)
+			) {
+				runEnd++;
+			}
+			const runLen = runEnd - mb;
+			if (!encodeSkipRun(runLen)) return -OUTPUT_FULL;
+			clearSkipRun(col, runLen, mbWidth);
+			qpChanged = 0;
+			mb = runEnd - 1;
+			column = (col + runLen) % mbWidth;
+			continue;
+		}
+
 		if (!reserveMacroblock()) return -OUTPUT_FULL;
-		if (mb + 2 < endMb && (replay == 0 || (changed != 0 && (load<u8>(mbFlags + mb + 2) & 1) != 0))) {
+		if (
+			mb + 2 < endMb &&
+			load<u8>(p.kind + mb + 2) != P_SKIP &&
+			(replay == 0 || (changed != 0 && (load<u8>(mbFlags + mb + 2) & 1) != 0))
+		) {
 			fetchLevels(p, mb + 2);
 		}
 		if (!intraSlice) encodeBin(skipContext(p, mb, flags), own == P_SKIP ? 1 : 0);

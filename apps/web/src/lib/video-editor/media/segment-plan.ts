@@ -8,6 +8,7 @@
  */
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { ExportPiece } from '../export/splice-plan';
+import type { DamageMode } from '../export/static-plan';
 import type { Project, TimelineItem } from '../project/types';
 import { hasVariableSpeed } from '../timeline/source-time-map';
 import { frameToSourceSeconds, paintOrder, prepareTransitionBlends } from './render-plan';
@@ -230,8 +231,15 @@ function isSceneCutAt(analysis: TimelineAnalysis, timelineFrame: number): boolea
 	return true;
 }
 
-function warmUpAt(analysis: TimelineAnalysis, outputFrame: number, firstInPiece: boolean): number {
+function warmUpAt(
+	analysis: TimelineAnalysis,
+	outputFrame: number,
+	firstInPiece: boolean,
+	damage?: DamageMode
+): number {
 	if (outputFrame <= 0) return 0;
+	// Partial/probe encoders manage their own QP and start cleanly on source keyframes without warm-up.
+	if (damage === 'static' || damage === 'partial' || damage === 'probe') return 0;
 	const timelineFrame = analysis.startFrame + outputFrame;
 	if (isSceneCutAt(analysis, timelineFrame)) return WARM_UP_FRAMES_AFTER_CUT;
 	const desired = firstInPiece ? WARM_UP_FRAMES_AFTER_COPY : WARM_UP_FRAMES;
@@ -254,9 +262,13 @@ function seekWasteFrames(clip: PreparedClip, timelineFrame: number, fps: number)
 }
 
 /** Pixel-weighted cost (in 1080p frame equivalents) of starting a new segment at `outputFrame`. */
-function boundaryCost(analysis: TimelineAnalysis, outputFrame: number): number {
+function boundaryCost(
+	analysis: TimelineAnalysis,
+	outputFrame: number,
+	damage?: DamageMode
+): number {
 	const { fps, startFrame, outputWeight, videos } = analysis;
-	const warmUp = warmUpAt(analysis, outputFrame, false);
+	const warmUp = warmUpAt(analysis, outputFrame, false, damage);
 	const timelineCut = startFrame + outputFrame;
 	const renderStart = timelineCut - warmUp;
 
@@ -289,17 +301,28 @@ function estimateSegmentWork(
 	analysis: TimelineAnalysis,
 	firstFrame: number,
 	frameCount: number,
-	warmUpFrames: number
+	warmUpFrames: number,
+	damage?: DamageMode
 ): number {
 	const { startFrame, outputWeight, videos } = analysis;
 	const tStart = startFrame + firstFrame - warmUpFrames;
 	const tEnd = startFrame + firstFrame + frameCount;
-	let work = (frameCount + warmUpFrames) * outputWeight;
+	const factor =
+		damage === 'static'
+			? 0.05
+			: damage === 'partial'
+				? 0.3
+				: damage === 'probe'
+					? 0.45
+					: damage === 'repeat'
+						? 0.55
+						: 1;
+	let work = (frameCount + warmUpFrames) * outputWeight * factor;
 	for (const clip of videos) {
 		if (clip.from >= tEnd) break;
 		if (clip.end <= tStart) continue;
 		const overlap = Math.min(tEnd, clip.end) - Math.max(tStart, clip.from);
-		if (overlap > 0) work += overlap * clip.pixelWeight * 0.7;
+		if (overlap > 0) work += overlap * clip.pixelWeight * (damage === 'static' ? 0.02 : 0.7);
 	}
 	return work;
 }
@@ -452,7 +475,7 @@ export function planEncodedPieces(
 	let encodedOffsetSeconds = 0;
 
 	for (const piece of pieces) {
-		if (piece.splice || piece.frameCount <= 0) continue;
+		if (piece.splice || piece.damage === 'static' || piece.frameCount <= 0) continue;
 		const pieceStart = piece.firstFrame;
 		const pieceEnd = piece.firstFrame + piece.frameCount;
 		const pieceSeconds = piece.frameCount / fps;
@@ -467,13 +490,19 @@ export function planEncodedPieces(
 			pieceSeconds <= Math.max(MIN_SEGMENT_SECONDS, localTargetAtMid * 1.15) ||
 			(workers === 1 && pieceSeconds <= maxRunSeconds * 1.2)
 		) {
-			const warmUp = warmUpAt(analysis, pieceStart, true);
+			const warmUp = warmUpAt(analysis, pieceStart, true, piece.damage);
 			result.set(piece, [
 				{
 					firstFrame: pieceStart,
 					frameCount: piece.frameCount,
 					warmUpFrames: warmUp,
-					workCost: estimateSegmentWork(analysis, pieceStart, piece.frameCount, warmUp)
+					workCost: estimateSegmentWork(
+						analysis,
+						pieceStart,
+						piece.frameCount,
+						warmUp,
+						piece.damage
+					)
 				}
 			]);
 			encodedOffsetSeconds += pieceSeconds;
@@ -483,7 +512,7 @@ export function planEncodedPieces(
 		const pts = collectCandidates(analysis, pieceStart, pieceEnd, localTargetAtMid);
 		const count = pts.length;
 		const costs = new Float64Array(count);
-		for (let i = 1; i < count - 1; i++) costs[i] = boundaryCost(analysis, pts[i]!);
+		for (let i = 1; i < count - 1; i++) costs[i] = boundaryCost(analysis, pts[i]!, piece.damage);
 
 		const dp = new Float64Array(count).fill(Number.POSITIVE_INFINITY);
 		const prev = new Int32Array(count).fill(-1);
@@ -543,12 +572,18 @@ export function planEncodedPieces(
 		result.set(
 			piece,
 			ranges.map((range, index) => {
-				const warmUp = warmUpAt(analysis, range.firstFrame, index === 0);
+				const warmUp = warmUpAt(analysis, range.firstFrame, index === 0, piece.damage);
 				return {
 					firstFrame: range.firstFrame,
 					frameCount: range.frameCount,
 					warmUpFrames: warmUp,
-					workCost: estimateSegmentWork(analysis, range.firstFrame, range.frameCount, warmUp)
+					workCost: estimateSegmentWork(
+						analysis,
+						range.firstFrame,
+						range.frameCount,
+						warmUp,
+						piece.damage
+					)
 				};
 			})
 		);

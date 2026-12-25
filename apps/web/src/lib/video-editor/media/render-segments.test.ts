@@ -858,4 +858,82 @@ describe('video segments', () => {
 		expect(workers).toHaveLength(3);
 		expect(workers.every((worker) => worker.terminated)).toBe(true);
 	});
+
+	it('plans static holds in long zero-warmup segments and aligns probe pieces to source keyframes', () => {
+		const staticSegs = planVideoSegments(
+			[{ firstFrame: 0, frameCount: 1800, damage: 'static' }],
+			30,
+			8
+		);
+		expect(staticSegs).toHaveLength(2);
+		expect(staticSegs.every((s) => s.damage === 'static' && s.warmUpFrames === 0)).toBe(true);
+		expect(staticSegs.reduce((sum, s) => sum + s.frameCount, 0)).toBe(1800);
+
+		const keyframes = [0, 4, 8, 12, 16, 20, 24, 28, 32, 36];
+		const media = [
+			makeMedia('screen', { width: 2560, height: 1440, fps: 30, keyframeTimestamps: keyframes })
+		];
+		const item: TimelineItem = {
+			id: 'scr',
+			type: 'video',
+			trackId: 'v0',
+			mediaId: 'screen',
+			label: 'Screen',
+			from: 0,
+			durationInFrames: 1140,
+			sourceStart: 6,
+			sourceEnd: 1146,
+			sourceFps: 30
+		};
+		const project: Project = {
+			id: 'probe-plan',
+			name: 'probe-plan',
+			description: '',
+			createdAt: 0,
+			updatedAt: 0,
+			duration: 38,
+			metadata: { width: 1920, height: 1080, fps: 30 },
+			timeline: { tracks: [makeTrack('v0', 0)], items: [item], transitions: [] }
+		};
+		const probeSegs = planVideoSegments(
+			[{ firstFrame: 0, frameCount: 1140, damage: 'probe' }],
+			30,
+			6,
+			{ project, media, startFrame: 0, width: 1920, height: 1080, bitrate: 10_000_000 }
+		);
+		expect(probeSegs.length).toBeGreaterThan(1);
+		expect(probeSegs.every((s) => s.damage === 'probe' && s.warmUpFrames === 0)).toBe(true);
+		// Every interior cut lands on a 4-second source keyframe (0.2s offset => frame 114, 234, ...).
+		for (const seg of probeSegs.slice(1)) {
+			const srcTime = frameToSourceSeconds(item, seg.firstFrame, 30);
+			const nearest = keyframes.reduce((best, k) =>
+				Math.abs(k - srcTime) < Math.abs(best - srcTime) ? k : best
+			);
+			expect(Math.abs(srcTime - nearest)).toBeLessThan(0.05);
+		}
+	});
+
+	it('caps worker count for lightweight static-hold exports', async () => {
+		const { workers, done } = start(1800, 8, {
+			pieces: [{ firstFrame: 0, frameCount: 1800, damage: 'static' }]
+		});
+		// 1800 static frames have low work cost (90), so only 1 worker is opened instead of 8.
+		expect(workers).toHaveLength(1);
+		const worker = workers[0]!;
+		worker.emit({ type: 'segment-ready' });
+		for (let i = 0; i < 2; i++) {
+			const seg = worker.asked.at(-1)!;
+			worker.emit({
+				type: 'segment-encoded',
+				segment: {
+					index: seg.index,
+					encodedFrames: 1,
+					decoderConfig: { codec: 'avc1.640028' },
+					packets: []
+				}
+			});
+		}
+		await done;
+		expect(worker.terminated).toBe(true);
+	});
 });

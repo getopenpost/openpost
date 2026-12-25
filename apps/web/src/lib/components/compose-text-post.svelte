@@ -46,6 +46,7 @@
 	import type {
 		PreviewCard,
 		PreviewMedia,
+		PreviewModel,
 		PreviewPoll,
 		PreviewSegment
 	} from '@openpost/social-preview/model';
@@ -1785,10 +1786,11 @@
 		});
 	}
 
-	function cardRequestForAccount(account: SocialAccount) {
+	function cardRequestForAccount(account: SocialAccount, model?: PreviewModel) {
 		return textCardRequest(
 			account.id,
-			authoredPreviewForAccount(account),
+			getPlatformKey(account.platform),
+			() => model ?? authoredPreviewForAccount(account),
 			settingsForAccount(account),
 			requestedOutputProfiles[account.id] ||
 				capabilityResolver.resolvedCapabilities[account.id]?.output_profile ||
@@ -1825,8 +1827,10 @@
 
 	function previewForAccount(account: SocialAccount) {
 		const model = authoredPreviewForAccount(account);
+		const cardRequest = cardRequestForAccount(account, model);
+		if (!cardRequest) return model;
 		const requestKey = textCardRequestKey(
-			cardRequestForAccount(account),
+			cardRequest,
 			textCardIdentityForAccount(account),
 			textCardDefaultsForAccount(account)
 		);
@@ -1838,6 +1842,17 @@
 	const textCardAccounts = $derived(
 		selectedAccounts.filter((account) => cardRequestForAccount(account))
 	);
+
+	// Cards are drawn by the server, so ask only for the ones on screen.
+	const visibleTextCardAccounts = $derived.by(() => {
+		const sidePreviewShown = wideLayout.current ? sidePreviewVisible : compactPreviewOpen;
+		return textCardAccounts.filter(
+			({ id }) =>
+				previewSessions.has(id) ||
+				id === activeVariantAccount?.id ||
+				(sidePreviewShown && id === sidePreviewAccount?.id)
+		);
+	});
 
 	function openAccountPreview(account: SocialAccount) {
 		previewSessions.get(account.id)?.close();
@@ -4161,12 +4176,17 @@
 				}
 			}
 
-			if (!(await capabilityResolver.resolveCapabilitiesCurrent())) {
+			const operation = publishNow ? 'publish_immediate' : 'publish_scheduled';
+			// A current answer that lets this go out is enough, because the server checks again
+			// before sending. One that blocks is asked again: it may have been fixed elsewhere.
+			if (
+				(!capabilityResolver.capabilityReadinessCurrent || operationReadinessBlocker(operation)) &&
+				!(await capabilityResolver.resolveCapabilitiesCurrent())
+			) {
 				throw new UserFacingError(
 					capabilityResolver.capabilityResolveError || m.compose_load_readiness_failed()
 				);
 			}
-			const operation = publishNow ? 'publish_immediate' : 'publish_scheduled';
 			const readinessBlocker = operationReadinessBlocker(operation);
 			if (readinessBlocker) {
 				issueToFocusAfterSubmit = firstGlobalError;
@@ -6286,7 +6306,7 @@
 					<AIStrategySummary strategies={ai.visibleAIStrategies} />
 				{/if}
 
-				{#each selectedAccounts as account (account.id)}
+				{#each visibleTextCardAccounts as account (account.id)}
 					<TextCardPreview
 						request={cardRequestForAccount(account)}
 						savedPreview={savedCardPreviews[account.id]}
@@ -6311,7 +6331,7 @@
 					{#key activeVariantAccount.id}
 						<div data-testid="composer-account-editor">
 							<ComposerPreview
-								model={previewForAccount(activeVariantAccount)}
+								model={accountPreview}
 								editor={{
 									text: nativePostText,
 									media: composerMedia.previewMediaOpen ? undefined : nativePostMedia,

@@ -119,13 +119,39 @@ it('Check video lists findings, jumps on click, and fixes via the command regist
 	jumpButton!.click();
 	expect(timelineStore.currentFrame).toBe(90);
 
-	// Clicking Fix runs gap.close and leaves the timeline clean
+	// Clicking Fix runs gap.close; with untranscribed clips, skipped speech checks are shown quietly
+	// alongside the partial-clean notice instead of showing "No issues found." alone.
 	const fixButton = gapRow!.querySelector<HTMLButtonElement>('[data-check-finding-fix]');
 	expect(fixButton).not.toBeNull();
 	fixButton!.click();
 
-	await expect.element(screen.getByText('No issues found.')).toBeVisible();
+	await expect.element(screen.getByText('No issues in the checks that ran.')).toBeVisible();
+	await expect
+		.element(screen.getByText('Skipped speech checks (2 clips have no transcript).'))
+		.toBeVisible();
 	expect(timelineStore.itemById.get('c2')!.from).toBe(90);
+});
+
+it('Check video shows "No issues found." only when nothing was skipped', async () => {
+	const v1 = timelineStore.tracks.find((track) => track.kind === 'video')!;
+	timelineStore._addItem({
+		id: 'still-1',
+		trackId: v1.id,
+		type: 'image',
+		mediaId: 'm1',
+		label: 'Title Card',
+		from: 0,
+		durationInFrames: 90,
+		sourceWidth: 1920,
+		sourceHeight: 1080,
+		transform: { x: 0, y: 0, width: 1920, height: 1080, rotation: 0 }
+	});
+
+	const screen = await render(CheckVideoSection);
+	await screen.getByRole('button', { name: 'Check video' }).click();
+
+	await expect.element(screen.getByText('No issues found.')).toBeVisible();
+	expect(screen.container.querySelector('[data-check-video-skipped]')).toBeNull();
 });
 
 it('Go to a time from an older export jumps to the current frame and reports removed material', async () => {

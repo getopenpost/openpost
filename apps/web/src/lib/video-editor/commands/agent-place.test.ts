@@ -15,11 +15,8 @@ import { mediaPool } from '../media/pool.svelte.ts';
 import { createDefaultTracks } from '../project/defaults.ts';
 import type { Project, TimelineItem } from '../project/types.ts';
 import { sequenceStore } from '../sequences/sequence-store.svelte.ts';
-import {
-	checkTimeline,
-	TIMELINE_CHECK_IDS,
-	type TimelineCheckFinding
-} from '../timeline/check-timeline.ts';
+import { checkTimeline, TIMELINE_CHECK_IDS } from '../timeline/check-timeline.ts';
+import type { TextMeasurer } from '../typography/text-measurer.ts';
 import { transitionsStore } from '../timeline/actions/transitions-store.svelte.ts';
 import { commandHistory } from '../timeline/commands/command-store.svelte.ts';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte.ts';
@@ -30,6 +27,24 @@ import { placeTimelineCommand } from './place-commands.ts';
 import { editorCommands, EditorCommandRegistry, invokeEditorCommand } from './registry.ts';
 import { timelineCommands } from './timeline-commands.ts';
 import type { PlaceEntryInput } from '../timeline/actions/place-timeline.ts';
+
+function makeFakeMeasurer(charWidthFactor = 0.55): TextMeasurer {
+	return {
+		measure(text, cssFont, letterSpacing) {
+			const match = /(\d+(?:\.\d+)?)px/.exec(cssFont);
+			const fontSize = match ? Number.parseFloat(match[1]!) : 16;
+			if (!text) return 0;
+			return (
+				text.length * fontSize * charWidthFactor + Math.max(0, text.length - 1) * letterSpacing
+			);
+		},
+		fontMetrics(cssFont) {
+			const match = /(\d+(?:\.\d+)?)px/.exec(cssFont);
+			const fontSize = match ? Number.parseFloat(match[1]!) : 16;
+			return { ascent: fontSize * 0.8, descent: fontSize * 0.2 };
+		}
+	};
+}
 
 function makeMedia(
 	patch: Partial<MediaMetadata> & { id: string; fileName: string }
@@ -258,16 +273,17 @@ describe('timeline.place', () => {
 				{ media: 'take.mp4', in: 3598, seconds: 10, at: 0, track: 'V1' },
 				{ media: 'take.mp4', in: 10, out: 5, at: 0, track: 'V1' },
 				{ media: 'bed.mp3', in: 0, seconds: 5, at: 0, track: 'V1' },
-				{ media: 'take.mp4', in: 0, seconds: 5, at: 0, track: 'V1', sound: false, volume_db: -3 }
+				{ media: 'take.mp4', in: 0, seconds: 5, at: 0, track: 'V1', sound: false, volume_db: -3 },
+				{ media: 'take.mp4', in: 0, seconds: 2, at: 0, track: 'V1', fade_in: 3 },
+				{ media: 'take.mp4', in: 0, seconds: 2, at: 0, track: 'V1', fade_out: 2.5 },
+				{ media: 'take.mp4', in: 0, seconds: 2, at: 0, track: 'V1', fade_in: 1.2, fade_out: 1.2 }
 			]
 		});
 		expect(res.ok).toBe(false);
 		if (res.ok) return;
-		expect(res.message).toContain('entries[0]');
-		expect(res.message).toContain('entries[1]');
-		expect(res.message).toContain('entries[2]');
-		expect(res.message).toContain('entries[3]');
-		expect(res.message).toContain('entries[4]');
+		for (let i = 0; i < 8; i++) {
+			expect(res.message).toContain(`entries[${i}]`);
+		}
 		expect(timelineStore.items).toHaveLength(0);
 		expect(commandHistory.undoStack).toHaveLength(0);
 	});
@@ -562,8 +578,11 @@ describe('150-clip synthetic timeline: place + check + seeded faults', () => {
 		];
 		for (const extra of seededExtras) timelineStore._addItem(extra);
 
-		// Seed a mid-word cut transcript for m-main at source second 4.0 (clip 1 starts at 4.0s).
+		// Seed transcripts for m-main and m-broll:
+		// - m-main has a word spanning 4.0s (mid-word cut on clip 1) and a word at 20.5s (inside clip 5).
+		// - m-broll has a word at 0.5s (overlapping clip 5's word on V2).
 		const mediaEntries = new Map(mediaPool.order.map((id) => [id, mediaPool.entry(id)!] as const));
+		const fakeMeasurer = makeFakeMeasurer();
 		const report = checkTimeline({
 			items: timelineStore.items,
 			tracks: timelineStore.tracks,
@@ -571,8 +590,16 @@ describe('150-clip synthetic timeline: place + check + seeded faults', () => {
 			canvasWidth: 1920,
 			canvasHeight: 1080,
 			mediaEntries,
+			textMeasurer: fakeMeasurer,
 			transcriptWordsByMedia: new Map([
-				['m-main', [{ text: 'welcome', startSeconds: 3.7, endSeconds: 4.3, confidence: 1 }]]
+				[
+					'm-main',
+					[
+						{ text: 'welcome', startSeconds: 3.7, endSeconds: 4.3, confidence: 1 },
+						{ text: 'talking', startSeconds: 20.2, endSeconds: 21.2, confidence: 1 }
+					]
+				],
+				['m-broll', [{ text: 'interruption', startSeconds: 0.2, endSeconds: 1.2, confidence: 1 }]]
 			])
 		});
 
@@ -581,17 +608,28 @@ describe('150-clip synthetic timeline: place + check + seeded faults', () => {
 			expect(foundKinds, `expected finding for ${checkId}`).toContain(checkId);
 		}
 
-		// Apply non-rippling fixes first (ripple edits like gap.close shift later clip frames).
+		// upscaled_media must not offer a shrinking fix (shrinking full-frame media leaves black bars).
+		const upscaledFinding = report.findings.find((f) => f.check === 'upscaled_media')!;
+		expect(upscaledFinding.fix).toBeUndefined();
+
+		// short_clips on an overlay track uses clip.delete.
+		const overlayShortFinding = report.findings.find(
+			(f) => f.check === 'short_clips' && f.item_ids.includes('seed-short')
+		)!;
+		expect(overlayShortFinding.fix).toEqual({
+			command: 'clip.delete',
+			args: { itemIds: ['seed-short'] }
+		});
+
+		// Safe-area fix moves only x/y so text lines move inside without changing width or wrap.
 		const safeAreaFinding = report.findings.find((f) => f.check === 'text_safe_area')!;
 		expect(safeAreaFinding.fix).toBeDefined();
+		expect(safeAreaFinding.fix?.command).toBe('item.transform');
+		if (safeAreaFinding.fix?.command === 'item.transform') {
+			expect('width' in safeAreaFinding.fix.args.transform).toBe(false);
+		}
 		const fixRes = await registry.invoke(safeAreaFinding.fix!.command, safeAreaFinding.fix!.args);
 		expect(fixRes.ok).toBe(true);
-
-		const upscaledFinding = report.findings.find((f) => f.check === 'upscaled_media')!;
-		expect(upscaledFinding.fix).toBeDefined();
-		expect(
-			(await registry.invoke(upscaledFinding.fix!.command, upscaledFinding.fix!.args)).ok
-		).toBe(true);
 
 		const pastEndFinding = report.findings.find((f) => f.check === 'past_source_end')!;
 		expect(pastEndFinding.fix).toBeDefined();
@@ -604,15 +642,317 @@ describe('150-clip synthetic timeline: place + check + seeded faults', () => {
 		const gapFix = await registry.invoke(gapFinding.fix!.command, gapFinding.fix!.args);
 		expect(gapFix.ok).toBe(true);
 
-		const afterFixCheck = await invokeEditorCommand(
-			checkTimelineCommand,
-			{ checks: ['text_safe_area', 'gaps', 'upscaled_media', 'past_source_end'] },
-			{ source: 'agent' }
-		);
-		expect(afterFixCheck.ok).toBe(true);
-		if (afterFixCheck.ok) {
-			expect(afterFixCheck.findings).toEqual([]);
+		const afterFixCheck = checkTimeline({
+			items: timelineStore.items,
+			tracks: timelineStore.tracks,
+			fps: 30,
+			canvasWidth: 1920,
+			canvasHeight: 1080,
+			mediaEntries,
+			textMeasurer: fakeMeasurer,
+			checks: ['text_safe_area', 'gaps', 'past_source_end']
+		});
+		expect(afterFixCheck.findings).toEqual([]);
+	});
+});
+
+describe('timeline.check realistic project false-alarm guard', () => {
+	it('produces zero findings for centred full-width title, lower third + title, natural sound under a talk, corner logo over wide text box, cropped and transparent overlays', () => {
+		const v1 = timelineStore.tracks.find((track) => track.kind === 'video')!;
+		const v2Id = 'track-v2-real';
+		const v3Id = 'track-v3-real';
+		const v4Id = 'track-v4-real';
+		const v5Id = 'track-v5-real';
+		const v6Id = 'track-v6-real';
+		timelineStore._setTracks([
+			{
+				id: v6Id,
+				name: 'Video 6',
+				kind: 'video',
+				height: 60,
+				order: -5,
+				visible: true,
+				locked: false,
+				muted: false,
+				solo: false
+			},
+			{
+				id: v5Id,
+				name: 'Video 5',
+				kind: 'video',
+				height: 60,
+				order: -4,
+				visible: true,
+				locked: false,
+				muted: false,
+				solo: false
+			},
+			{
+				id: v4Id,
+				name: 'Video 4',
+				kind: 'video',
+				height: 60,
+				order: -3,
+				visible: true,
+				locked: false,
+				muted: false,
+				solo: false
+			},
+			{
+				id: v3Id,
+				name: 'Video 3',
+				kind: 'video',
+				height: 60,
+				order: -2,
+				visible: true,
+				locked: false,
+				muted: false,
+				solo: false
+			},
+			{
+				id: v2Id,
+				name: 'Video 2',
+				kind: 'video',
+				height: 60,
+				order: -1,
+				visible: true,
+				locked: false,
+				muted: false,
+				solo: false
+			},
+			...timelineStore.tracks
+		]);
+
+		// Main talking-head video on V1 (transcribed)
+		timelineStore._addItem({
+			id: 'talk-clip',
+			trackId: v1.id,
+			type: 'video',
+			mediaId: 'm-main',
+			label: 'Interview',
+			from: 0,
+			durationInFrames: 300,
+			sourceStart: 0,
+			sourceEnd: 300,
+			sourceDuration: 3600,
+			sourceFps: 30,
+			volume: 1,
+			sourceWidth: 1920,
+			sourceHeight: 1080,
+			transform: { x: 0, y: 0, width: 1920, height: 1080, rotation: 0 }
+		});
+		// Natural sound video (untranscribed, e.g. street/ocean room tone video) underneath on V2
+		// Cropped to the left half so it also never covers right-side text.
+		timelineStore._addItem({
+			id: 'ambient-video',
+			trackId: v2Id,
+			type: 'video',
+			mediaId: 'm-broll',
+			label: 'Street ambience',
+			from: 0,
+			durationInFrames: 300,
+			sourceStart: 0,
+			sourceEnd: 300,
+			sourceDuration: 3600,
+			sourceFps: 30,
+			volume: 0.4,
+			sourceWidth: 1920,
+			sourceHeight: 1080,
+			crop: { left: 0, right: 0.6, top: 0, bottom: 0 },
+			transform: { x: 0, y: 0, width: 1920, height: 1080, rotation: 0 }
+		});
+		// 1. Centred title in a full-width box (transform has no width/height, just like default text items)
+		timelineStore._addItem({
+			id: 'centred-title',
+			trackId: v3Id,
+			type: 'text',
+			label: 'Centred title',
+			text: 'Episode 12',
+			from: 0,
+			durationInFrames: 120,
+			fontSize: 64,
+			textAlign: 'center',
+			verticalAlign: 'middle'
+		});
+		// 2. Left lower third + right title, both in full-width boxes with generous safe margins
+		timelineStore._addItem({
+			id: 'lower-third',
+			trackId: v3Id,
+			type: 'text',
+			label: 'Lower third',
+			text: 'Alex Rivera',
+			from: 130,
+			durationInFrames: 150,
+			fontSize: 44,
+			textAlign: 'left',
+			verticalAlign: 'bottom',
+			paddingX: 140,
+			paddingY: 100,
+			transform: { x: 0, y: 0, width: 1920, height: 1080, rotation: 0 }
+		});
+		timelineStore._addItem({
+			id: 'right-title',
+			trackId: v4Id,
+			type: 'text',
+			label: 'Right title',
+			text: 'Part 2',
+			from: 130,
+			durationInFrames: 150,
+			fontSize: 44,
+			textAlign: 'right',
+			verticalAlign: 'top',
+			paddingX: 140,
+			paddingY: 100,
+			transform: { x: 0, y: 0, width: 1920, height: 1080, rotation: 0 }
+		});
+		// 3. Corner logo on V5 sitting over the full-width text boxes (does not cover the real text lines)
+		timelineStore._addItem({
+			id: 'corner-logo',
+			trackId: v5Id,
+			type: 'image',
+			mediaId: 'm-still',
+			label: 'Logo',
+			from: 0,
+			durationInFrames: 300,
+			sourceWidth: 1920,
+			sourceHeight: 1080,
+			transform: { x: -780, y: -440, width: 180, height: 80, rotation: 0 }
+		});
+		// 4. Semi-transparent scrim on V6 over the whole canvas (transparency leaves text visible)
+		timelineStore._addItem({
+			id: 'soft-scrim',
+			trackId: v6Id,
+			type: 'shape',
+			label: 'Soft scrim',
+			from: 0,
+			durationInFrames: 300,
+			fillColor: '#000000',
+			transform: { x: 0, y: 0, width: 1920, height: 1080, rotation: 0, opacity: 0.3 }
+		});
+
+		const mediaEntries = new Map(mediaPool.order.map((id) => [id, mediaPool.entry(id)!] as const));
+		const report = checkTimeline({
+			items: timelineStore.items,
+			tracks: timelineStore.tracks,
+			fps: 30,
+			canvasWidth: 1920,
+			canvasHeight: 1080,
+			mediaEntries,
+			textMeasurer: makeFakeMeasurer(),
+			transcriptWordsByMedia: new Map([
+				['m-main', [{ text: 'Hello', startSeconds: 1, endSeconds: 2, confidence: 1 }]]
+			])
+		});
+
+		expect(report.findings).toEqual([]);
+		expect(report.count).toBe(0);
+		// Untranscribed ambient video is honestly reported in skipped, never as overlapping speech.
+		expect(report.skipped).toEqual([
+			{
+				check: 'mid_word_cut',
+				reason: '1 clip has no transcript, run speech.transcribe first',
+				untranscribed_count: 1
+			},
+			{
+				check: 'overlapping_speech',
+				reason: '1 clip has no transcript, run speech.transcribe first',
+				untranscribed_count: 1
+			}
+		]);
+	});
+
+	it('includes text background in safe area, requires >=15% coverage for covered text, and uses clip.rippleDelete on main track short clips', () => {
+		const v1 = timelineStore.tracks.find((track) => track.kind === 'video')!;
+		const v2Id = 'track-v2-detail';
+		timelineStore._setTracks([
+			{
+				id: v2Id,
+				name: 'Video 2',
+				kind: 'video',
+				height: 60,
+				order: -1,
+				visible: true,
+				locked: false,
+				muted: false,
+				solo: false
+			},
+			...timelineStore.tracks
+		]);
+
+		// Main-track 2-frame clip -> fix must be clip.rippleDelete
+		timelineStore._addItem({
+			id: 'main-short',
+			trackId: v1.id,
+			type: 'video',
+			mediaId: 'm-main',
+			label: 'Main flash',
+			from: 0,
+			durationInFrames: 2,
+			sourceStart: 0,
+			sourceEnd: 2,
+			sourceDuration: 3600,
+			sourceFps: 30,
+			volume: 1,
+			sourceWidth: 1920,
+			sourceHeight: 1080,
+			transform: { x: 0, y: 0, width: 1920, height: 1080, rotation: 0 }
+		});
+		// Text whose lines fit inside safe area, but whose background pill extends outside top safe margin
+		timelineStore._addItem({
+			id: 'bg-text',
+			trackId: v1.id,
+			type: 'text',
+			label: 'Pill title',
+			text: 'News',
+			from: 2,
+			durationInFrames: 90,
+			fontSize: 48,
+			backgroundColor: '#111111',
+			backgroundFit: 'content',
+			paddingX: 24,
+			paddingY: 40,
+			textAlign: 'center',
+			verticalAlign: 'top',
+			transform: { x: 0, y: 0, width: 600, height: 1000, rotation: 0 }
+		});
+		// Tiny opaque sticker touching < 15% of bg-text's area -> must NOT trigger text_overlap
+		timelineStore._addItem({
+			id: 'tiny-badge',
+			trackId: v2Id,
+			type: 'image',
+			mediaId: 'm-still',
+			label: 'Tiny badge',
+			from: 2,
+			durationInFrames: 90,
+			sourceWidth: 1920,
+			sourceHeight: 1080,
+			transform: { x: -75, y: -490, width: 20, height: 20, rotation: 0 }
+		});
+
+		const mediaEntries = new Map(mediaPool.order.map((id) => [id, mediaPool.entry(id)!] as const));
+		const report = checkTimeline({
+			items: timelineStore.items,
+			tracks: timelineStore.tracks,
+			fps: 30,
+			canvasWidth: 1920,
+			canvasHeight: 1080,
+			mediaEntries,
+			textMeasurer: makeFakeMeasurer(),
+			checks: ['short_clips', 'text_safe_area', 'text_overlap']
+		});
+
+		const shortFinding = report.findings.find((f) => f.check === 'short_clips');
+		expect(shortFinding?.fix).toEqual({
+			command: 'clip.rippleDelete',
+			args: { itemIds: ['main-short'] }
+		});
+		const safeFinding = report.findings.find((f) => f.check === 'text_safe_area');
+		expect(safeFinding?.item_ids).toEqual(['bg-text']);
+		expect(safeFinding?.fix?.command).toBe('item.transform');
+		if (safeFinding?.fix?.command === 'item.transform') {
+			expect('width' in safeFinding.fix.args.transform).toBe(false);
 		}
+		expect(report.findings.filter((f) => f.check === 'text_overlap')).toEqual([]);
 	});
 });
 

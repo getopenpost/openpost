@@ -244,10 +244,10 @@ type PublicationListOutput struct {
 	NextOffset     int    `header:"X-Next-Offset"`
 	NextCursor     string `header:"X-Next-Cursor"`
 	HasMore        bool   `header:"X-Has-More"`
-	ScheduledCount string `header:"X-Activity-Count-Scheduled,omitempty" doc:"Workspace scheduled and publishing post count on the first page of an activity_bucket read"`
-	PublishedCount string `header:"X-Activity-Count-Published,omitempty" doc:"Workspace published post count on the first page of an activity_bucket read"`
-	FailedCount    string `header:"X-Activity-Count-Failed,omitempty" doc:"Workspace active failed post count on the first page of an activity_bucket read"`
-	DraftCount     string `header:"X-Activity-Count-Draft,omitempty" doc:"Workspace unscheduled draft post count on the first page of an activity_bucket read"`
+	ScheduledCount string `header:"X-Activity-Count-Scheduled" doc:"Workspace scheduled and publishing post count on the first page of an activity_bucket read"`
+	PublishedCount string `header:"X-Activity-Count-Published" doc:"Workspace published post count on the first page of an activity_bucket read"`
+	FailedCount    string `header:"X-Activity-Count-Failed" doc:"Workspace active failed post count on the first page of an activity_bucket read"`
+	DraftCount     string `header:"X-Activity-Count-Draft" doc:"Workspace unscheduled draft post count on the first page of an activity_bucket read"`
 	Body           []PublicationResponse
 }
 

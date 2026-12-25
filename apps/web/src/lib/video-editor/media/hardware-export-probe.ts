@@ -691,6 +691,16 @@ function readCachedCapabilities(input: HardwareProbeInput): Promise<HardwareCapa
 }
 
 /**
+ * Return any already-cached hardware capability result without starting a new probe.
+ * Returns null when no memory or persisted probe exists for these settings.
+ */
+export function getCachedHardwareCapabilities(
+	input: HardwareProbeInput
+): Promise<HardwareCapabilities> | null {
+	return readCachedCapabilities(input);
+}
+
+/**
  * Full empirical probe executed directly in the current thread (used by the background
  * probe worker and direct unit tests).
  */

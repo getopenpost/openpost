@@ -16,6 +16,11 @@ import {
 	resolveSegmentEncoder
 } from '../../media/direct-video-encoder';
 import {
+	chooseExportExecutionPlan,
+	getCachedHardwareCapabilities,
+	inspectProjectEffects
+} from '../../media/hardware-export-probe';
+import {
 	describeEncoder,
 	descriptionBytes,
 	joinEncodedSegment,
@@ -817,7 +822,7 @@ export async function inspectRenderAheadReadiness(
 		input.subtitleMode === 'embedded' && input.format !== 'webm' && input.format !== 'mkv'
 			? 'burn'
 			: input.subtitleMode;
-	const settings: VideoSegmentSettings = {
+	let settings: VideoSegmentSettings = {
 		format: input.format,
 		codec: effectiveCodec,
 		bitrate,
@@ -839,13 +844,59 @@ export async function inspectRenderAheadReadiness(
 		signal: input.signal
 	}).catch(() => null);
 
+	// Reuse any already-cached hardware probe (without starting one) so readiness fingerprints
+	// match pass.ts and createCachedSegmentEncoder on GPU, memory-effect, and fallback paths.
+	const cachedCaps = await getCachedHardwareCapabilities({
+		codec: effectiveCodec,
+		width: input.width,
+		height: input.height,
+		bitrate,
+		fps
+	})?.catch(() => null);
+	let encoderDescription: Uint8Array | null | undefined;
+	if (cachedCaps) {
+		const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
+		// SAFETY: Chromium reports deviceMemory; elsewhere it is absent and only cores count.
+		const { deviceMemory } = (globalThis.navigator ?? {}) as Navigator & {
+			deviceMemory?: number;
+		};
+		const videoMedia = input.media.filter((entry) => entry.mimeType.startsWith('video/'));
+		const sourcePixels = Math.max(0, ...videoMedia.map((entry) => entry.width * entry.height));
+		const hasSplices = splices?.pieces.some((piece) => piece.splice !== undefined) ?? false;
+		const effects = inspectProjectEffects(input.project, input.width, input.height);
+		const hwPlan = chooseExportExecutionPlan(cachedCaps, {
+			codec: effectiveCodec,
+			width: input.width,
+			height: input.height,
+			fps,
+			bitrate,
+			totalFrames,
+			cores,
+			memoryGb: deviceMemory,
+			sourcePixels,
+			hasSplices,
+			hasPlanarEffects: effects.hasPlanarEffects,
+			hasCanvasOnlyEffects: effects.hasCanvasOnlyEffects
+		});
+		const useHw = hwPlan.hwWorkers > 0;
+		settings = {
+			...settings,
+			hardwareEncode: useHw,
+			acceleration: useHw ? 'prefer-hardware' : 'prefer-software',
+			composition: hwPlan.composition,
+			encoderConfig: (useHw ? hwPlan.hwConfig : hwPlan.swConfig) ?? settings.encoderConfig
+		};
+		encoderDescription = useHw ? hwPlan.hwDescription : undefined;
+	}
+
 	const piecePlan = await prepareExportPiecePlan({
 		project: input.project,
 		media: input.media,
 		settings: { ...settings, join: splices?.join },
 		quality: input.quality,
 		totalFrames,
-		pieces: splices?.pieces
+		pieces: splices?.pieces,
+		encoderDescription
 	});
 
 	const readyFlags = await Promise.all(

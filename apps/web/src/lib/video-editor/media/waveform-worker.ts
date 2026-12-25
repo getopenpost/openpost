@@ -6,8 +6,9 @@
  * ids and can be aborted without letting stale results reach a newer decode.
  */
 
-import { Input, AudioSampleSink, ALL_FORMATS, BlobSource } from 'mediabunny';
+import { Input, AudioSampleSink, ALL_FORMATS } from 'mediabunny';
 import { ensureAc3DecoderForCodec } from '@openpost/editor-shared/media';
+import { blockSource } from './block-source';
 import type {
 	WaveformAbortRequest,
 	WaveformChunkMessage,
@@ -59,7 +60,7 @@ self.onmessage = async (event: MessageEvent<WaveformWorkerRequest>): Promise<voi
 
 	try {
 		progress(requestId, 0.02);
-		input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+		input = new Input({ source: blockSource(file), formats: ALL_FORMATS });
 		const audioTracks = await input.getAudioTracks();
 		const audioTrack =
 			trackIndex === undefined ? await input.getPrimaryAudioTrack() : audioTracks[trackIndex];
@@ -99,6 +100,7 @@ self.onmessage = async (event: MessageEvent<WaveformWorkerRequest>): Promise<voi
 			self.postMessage(message, { transfer: [chunk.buffer] });
 		};
 
+		let channelBuffer = new Float32Array(0);
 		for await (const sample of sink.samples()) {
 			try {
 				if (state.aborted) {
@@ -110,7 +112,10 @@ self.onmessage = async (event: MessageEvent<WaveformWorkerRequest>): Promise<voi
 				const sampleStart = Number.isFinite(sample.timestamp)
 					? Math.max(0, sample.timestamp)
 					: processedEndSeconds;
-				const channel = new Float32Array(frameCount);
+				if (frameCount > channelBuffer.length) {
+					channelBuffer = new Float32Array(frameCount);
+				}
+				const channel = channelBuffer.subarray(0, frameCount);
 
 				for (let channelIndex = 0; channelIndex < channelCount; channelIndex += 1) {
 					sample.copyTo(channel, {

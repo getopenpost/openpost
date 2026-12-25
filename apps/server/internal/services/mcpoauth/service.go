@@ -427,8 +427,10 @@ func clientMetadataAllowsScope(rawScopes, requestedScope string) bool {
 }
 
 func validateExchangeResource(input TokenRequest, codeResource string) error {
-	if input.Resource != "" && strings.TrimSpace(input.Resource) != codeResource {
-		return ErrUnsupportedResource
+	if input.Resource != "" {
+		if _, err := NormalizeMCPResource(input.Resource, codeResource); err != nil {
+			return ErrUnsupportedResource
+		}
 	}
 	if input.ExpectedResource != "" && strings.TrimRight(strings.TrimSpace(input.ExpectedResource), "/") != codeResource {
 		return ErrUnsupportedResource
@@ -481,18 +483,68 @@ func normalizeResponseScope(scope string) (string, error) {
 }
 
 func normalizeResource(resource, expected string) (string, error) {
-	expected = strings.TrimRight(strings.TrimSpace(expected), "/")
-	resource = strings.TrimRight(strings.TrimSpace(resource), "/")
-	if expected == "" {
-		return resource, nil
+	return NormalizeMCPResource(resource, expected)
+}
+
+func validateMCPResourceQuery(rawQuery, candidatePath, expectedPath string) error {
+	if rawQuery == "" {
+		return nil
 	}
-	if resource == "" {
+	if candidatePath != expectedPath {
+		return ErrUnsupportedResource
+	}
+	values, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return ErrUnsupportedResource
+	}
+	for key := range values {
+		if key != "tools" {
+			return ErrUnsupportedResource
+		}
+	}
+	return nil
+}
+
+func validMCPResourceCandidate(parsed, expected *url.URL) bool {
+	if parsed.User != nil || parsed.Fragment != "" {
+		return false
+	}
+	if !strings.EqualFold(parsed.Scheme, expected.Scheme) || !strings.EqualFold(parsed.Host, expected.Host) {
+		return false
+	}
+	return !strings.Contains(parsed.Path, "..") && !strings.Contains(parsed.RawPath, "..")
+}
+
+// NormalizeMCPResource normalizes an MCP endpoint URL (including a trailing
+// slash, /mcp/code, or a ?tools=... query on /mcp) to the canonical protected
+// resource URL. It never widens access to another scheme, host, port, path,
+// fragment, or arbitrary query parameter.
+func NormalizeMCPResource(resource, expected string) (string, error) {
+	expected = strings.TrimRight(strings.TrimSpace(expected), "/")
+	raw := strings.TrimSpace(resource)
+	if expected == "" {
+		return strings.TrimRight(raw, "/"), nil
+	}
+	if raw == "" {
 		return expected, nil
 	}
-	if resource != expected {
+	expectedURL, err := url.Parse(expected)
+	if err != nil || expectedURL.Scheme == "" || expectedURL.Host == "" {
 		return "", ErrUnsupportedResource
 	}
-	return resource, nil
+	parsed, err := url.Parse(raw)
+	if err != nil || !validMCPResourceCandidate(parsed, expectedURL) {
+		return "", ErrUnsupportedResource
+	}
+	expectedPath := strings.TrimRight(expectedURL.Path, "/")
+	candidatePath := strings.TrimRight(parsed.Path, "/")
+	if candidatePath != expectedPath && candidatePath != expectedPath+"/code" {
+		return "", ErrUnsupportedResource
+	}
+	if err := validateMCPResourceQuery(parsed.RawQuery, candidatePath, expectedPath); err != nil {
+		return "", err
+	}
+	return expected, nil
 }
 
 func validatePKCE(challenge, method string) error {

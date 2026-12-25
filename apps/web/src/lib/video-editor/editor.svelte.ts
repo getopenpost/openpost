@@ -12,6 +12,7 @@ import { createLogger } from '@openpost/editor-shared/workspace';
 import { getMediaForProject } from './workspace-fs/project-media';
 import { getProject, ProjectNotFoundError, updateProject } from './workspace-fs/projects';
 import type { AnimationPreset, Project, ProjectFontAsset } from './project/types';
+import type { CustomDefinition } from './definitions/types';
 import { cloneAnimationPreset, normalizeAnimationPresets } from './project/animation-presets';
 import { timelineStore } from './timeline/stores/timeline-store.svelte';
 import { commandHistory } from './timeline/commands/command-store.svelte';
@@ -21,7 +22,11 @@ import { resumeAudioMixer } from './audio/audio-mixer';
 import { mediaPool } from './media/pool.svelte';
 import { sceneBrowser } from './media/scene-search/scene-browser.svelte';
 import { sequenceStore } from './sequences/sequence-store.svelte';
-import { readSequenceView, writeSequenceView } from './sequences/sequence-view-storage';
+import {
+	readSequenceView,
+	writeSequenceView,
+	type SequenceView
+} from './sequences/sequence-view-storage';
 import { editorSettings } from './settings/editor-settings.svelte';
 import {
 	DEFAULT_MOTION_GENERATOR_SETTINGS,
@@ -209,6 +214,10 @@ class EditorSession {
 			}
 			const migration = cloudProject ? migrateProjectDocument(project) : null;
 			if (migration) project = migration.project;
+			if (project.definitions?.length) {
+				const { openDefinitions } = await import('./definitions/open');
+				project = { ...project, definitions: openDefinitions(project) };
+			}
 			this.project = {
 				...project,
 				animationPresets: normalizeAnimationPresets(project.animationPresets)
@@ -238,13 +247,14 @@ class EditorSession {
 			const media =
 				this.cloudProject && this.cloudRepository
 					? await this.cloudRepository.listMedia(projectId)
-					: await getMediaForProject(projectId);
+					: await getMediaForProject(projectId, project);
 			mediaPool.loadAll(media);
 			this.missingFontAssetIds = await loadProjectFontAssets(project, media);
 			if (this.missingFontAssetIds.length > 0) {
 				logger.warn(`Could not restore ${this.missingFontAssetIds.length} project font asset(s)`);
 			}
-			await mediaRecovery.scan(media, timelineStore.items);
+			// Run source recovery in the background so project open is not blocked on per-file checks.
+			void mediaRecovery.scan(media, timelineStore.items);
 			this.requestPoster(project);
 			this.configurePeriodicAutosave();
 			if (migration?.migrated) {
@@ -259,16 +269,44 @@ class EditorSession {
 	}
 
 	restoredLeftPanel: string | undefined;
+	private sequenceViewTimer: ReturnType<typeof setTimeout> | null = null;
+	private pendingSequenceView: {
+		projectId: string;
+		cloudWorkspaceId: string;
+		view: SequenceView;
+	} | null = null;
 
 	rememberActiveSequence(sequenceId: string | null, leftPanel?: string): void {
 		if (!this.projectId || this.loading || this.loadError || this.isPlaying) return;
-		writeSequenceView(this.projectId, this.cloudWorkspaceId, {
+		// Read reactive timeline fields synchronously so callers inside $effect track them,
+		// then debounce the synchronous localStorage write across rapid scroll/zoom/scrub frames.
+		const view: SequenceView = {
 			activeSequenceId: sequenceId,
 			currentFrame: timelineStore.currentFrame,
 			zoomLevel: timelineStore.zoomLevel,
 			scrollPosition: timelineStore.scrollPosition,
 			leftPanel
-		});
+		};
+		this.pendingSequenceView = {
+			projectId: this.projectId,
+			cloudWorkspaceId: this.cloudWorkspaceId,
+			view
+		};
+		if (this.sequenceViewTimer !== null) clearTimeout(this.sequenceViewTimer);
+		this.sequenceViewTimer = setTimeout(() => {
+			this.flushSequenceView();
+		}, 250);
+	}
+
+	flushSequenceView(): void {
+		if (this.sequenceViewTimer !== null) {
+			clearTimeout(this.sequenceViewTimer);
+			this.sequenceViewTimer = null;
+		}
+		const pending = this.pendingSequenceView;
+		if (!pending) return;
+		this.pendingSequenceView = null;
+		writeSequenceView(pending.projectId, pending.cloudWorkspaceId, pending.view);
 	}
 
 	syncTimelineClock(): void {
@@ -336,11 +374,13 @@ class EditorSession {
 	}
 
 	async flushAutosave(): Promise<void> {
+		this.flushSequenceView();
 		if (!this.saveRequested && !timelineStore.isDirty && !this.projectDirty) return;
 		await this.saveNow();
 	}
 
 	stopAutosaveTimers(): void {
+		this.flushSequenceView();
 		if (this.saveTimer) clearTimeout(this.saveTimer);
 		this.saveTimer = null;
 		this.periodicAutosave.stop();
@@ -362,6 +402,13 @@ class EditorSession {
 		const next = (this.project.animationPresets ?? []).filter((preset) => preset.id !== presetId);
 		if (next.length === (this.project.animationPresets ?? []).length) return;
 		this.project = { ...this.project, animationPresets: next };
+		this.projectDirty = true;
+		this.scheduleAutosave();
+	}
+
+	setDefinitions(definitions: CustomDefinition[]): void {
+		if (!this.projectState) return;
+		this.projectState = { ...this.projectState, definitions };
 		this.projectDirty = true;
 		this.scheduleAutosave();
 	}
@@ -470,6 +517,7 @@ class EditorSession {
 					timeline,
 					metadata: project.metadata,
 					animationPresets: project.animationPresets,
+					definitions: project.definitions,
 					fontAssets: project.fontAssets,
 					snapCutsToKeyframes: project.snapCutsToKeyframes,
 					quickTrim: project.quickTrim

@@ -15,6 +15,7 @@ import type {
 	TransitionTiming,
 	WipeDirection as TransitionDirection
 } from '../transitions/types';
+import type { CustomDefinition } from '../definitions/types';
 import type { AudioEqFieldSource } from '../audio/audio-eq';
 import type { AudioEqSettings, AudioNoiseReductionFieldSource } from '../audio/types';
 import type { AudioPitchFieldSource } from '../audio/audio-pitch';
@@ -465,8 +466,9 @@ export type CompositionControlProperty =
 	| 'text.text'
 	| 'text.color'
 	| 'shape.fillColor'
-	| 'shape.strokeColor';
-export type CompositionControlKind = 'text' | 'color';
+	| 'shape.strokeColor'
+	| 'image.mediaId';
+export type CompositionControlKind = 'text' | 'color' | 'image';
 export interface CompositionControlDefinition {
 	id: string;
 	name: string;
@@ -748,6 +750,11 @@ export interface TimelineItem
 	sequenceColorGrade?: boolean;
 	mediaId?: string;
 	originId?: string;
+	/**
+	 * A piece of a camera group: which angle it shows, or whose sound it plays. `standIn` marks a
+	 * piece nobody chose, shown because the chosen camera was not recording.
+	 */
+	multicam?: { groupId: string; angleId: string; standIn?: boolean };
 	linkedGroupId?: string;
 	/** Reusable nested timeline referenced by composition and companion audio items. */
 	compositionId?: string;
@@ -986,7 +993,16 @@ export interface ProjectTimeline {
 	busAudioEq?: AudioEqSettings;
 }
 
+/** One recording of a camera group. Its clips sit on its own track, which holds its timing. */
+export interface MulticamAngle {
+	id: string;
+	name: string;
+	trackId: string;
+}
+
 export interface SubComposition {
+	/** Set on a camera group: synced recordings of one moment. Files without a picture come last. */
+	multicam?: { angles: MulticamAngle[]; soundId?: string };
 	pointerTracks?: PointerTrack[];
 	/** Editable hold between fixed entrance and exit events in a saved block. */
 	reusableHold?: { start: number; end: number };
@@ -1049,6 +1065,8 @@ export interface Project {
 	timeline?: ProjectTimeline;
 	/** Saved animation recipes that travel with this project document. */
 	animationPresets?: AnimationPreset[];
+	/** Transitions and effects made in this project, every version a clip may still use. */
+	definitions?: CustomDefinition[];
 	/** Reusable project-owned fonts, including their source file descriptors. */
 	fontAssets?: ProjectFontAsset[];
 	/**

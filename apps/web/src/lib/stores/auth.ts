@@ -13,6 +13,7 @@ import {
 } from '@openpost/query-catalog';
 import type { QueryClient } from '@tanstack/svelte-query';
 import { appBootstrapQueryAPI } from '#lib/query/bootstrap.ts';
+import { forgetStartAnswers } from '#lib/start-answers.ts';
 import {
 	registerQueryAuthorizationBoundary,
 	type QueryAuthorizationIdentity
@@ -146,6 +147,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 			clearImageEditorSessionCaches();
 			queryClient.clear();
 			resetWorkspaceState();
+			forgetStartAnswers();
 		}
 		identitySettled = true;
 		activeUserID = userID;
@@ -245,6 +247,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 	};
 	const clearAccountState = () => {
 		resetTelemetryIdentity();
+		forgetStartAnswers();
 		settleIdentity(null, true);
 		activeUser = null;
 		userProjectionRevision += 1;
@@ -594,6 +597,10 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 			void import('#lib/voice-note/device-data.ts')
 				.then(({ purgeVoiceRecordings }) => purgeVoiceRecordings())
 				.catch(() => undefined);
+			clearAccountState();
+		},
+		/** The page opened with a session this browser remembered and the server no longer knows. */
+		dropRememberedSession() {
 			clearAccountState();
 		},
 		/** Marks the session as rejected without discarding the open page. */

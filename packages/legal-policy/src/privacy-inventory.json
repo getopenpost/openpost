@@ -1687,6 +1687,18 @@
       "source_refs": ["apps/web/src/lib/themes/start-theme.ts", "apps/web/src/app.html"]
     },
     {
+      "id": "local-start-answers",
+      "technology": "localStorage",
+      "owner": "OpenPost app",
+      "identifier_kind": "exact",
+      "identifier": "openpost-start-answers",
+      "purpose": "Keeps your profile, workspaces, connected account names, Social Sets and publishing limits from the last visit, so OpenPost opens at once while it asks the server for the current ones. It holds no posts, passwords or access tokens.",
+      "scope": "Application origin for the current browser profile and the last workspace.",
+      "duration": "Until you sign out, the session ends or site data is cleared. A copy from an earlier version or older than seven days is not used, and the next visit removes it.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/start-answers.ts"]
+    },
+    {
       "id": "session-startup-tries",
       "technology": "sessionStorage",
       "owner": "OpenPost app",

@@ -195,7 +195,7 @@ func TrashManualBatchInTx(ctx context.Context, tx bun.Tx, workspaceID string, me
 	if len(toTrash) == 0 {
 		return result, nil
 	}
-	if _, err := markTrashed(ctx, tx, toTrash, TrashReasonManual, time.Now().UTC()); err != nil {
+	if err := markTrashed(ctx, tx, toTrash, TrashReasonManual, time.Now().UTC()); err != nil {
 		return result, err
 	}
 	for _, id := range toTrash {
@@ -348,26 +348,21 @@ func trashTemporaryMedia(
 		}
 		eligible = append(eligible, item.ID)
 	}
-	_, err = markTrashed(ctx, tx, eligible, reason, now)
-	return err
+	return markTrashed(ctx, tx, eligible, reason, now)
 }
 
-func markTrashed(ctx context.Context, db bun.IDB, ids []string, reason string, now time.Time) (bool, error) {
+func markTrashed(ctx context.Context, db bun.IDB, ids []string, reason string, now time.Time) error {
 	ids = uniqueIDs(ids)
 	if len(ids) == 0 {
-		return false, nil
+		return nil
 	}
-	result, err := db.NewUpdate().Model((*models.MediaAttachment)(nil)).
+	_, err := db.NewUpdate().Model((*models.MediaAttachment)(nil)).
 		Set("trashed_at = ?", now).
 		Set("purge_after = ?", now.Add(TrashRetentionAge)).
 		Set("trash_reason = ?", reason).
 		Where("id IN (?) AND trashed_at IS NULL", bun.List(ids)).
 		Exec(ctx)
-	if err != nil {
-		return false, err
-	}
-	rows, err := result.RowsAffected()
-	return rows > 0, err
+	return err
 }
 
 func (s *Service) Sweep(ctx context.Context, workspaceID string, now time.Time) error {
@@ -492,7 +487,7 @@ func sweepLifecycleBatch(
 	}
 
 	toTrash, toPurge := partitionLifecycleBatch(media, snapshot, now)
-	if _, err := markTrashed(ctx, tx, toTrash, TrashReasonExpired, now); err != nil {
+	if err := markTrashed(ctx, tx, toTrash, TrashReasonExpired, now); err != nil {
 		return lifecycleBatchResult{}, err
 	}
 	if len(toPurge) == 0 {

@@ -30,6 +30,8 @@ export const WARM_UP_FRAMES_AFTER_COPY = 3;
 export const WARM_UP_FRAMES_AFTER_CUT = 0;
 
 const MIN_SEGMENT_SECONDS = 3;
+/** Target minimum frame count so high-fps exports (60 fps) do not double work per segment. */
+const MIN_SEGMENT_FRAMES = 90;
 const DEFAULT_MAX_SEGMENT_SECONDS = 10;
 const MAX_CONTIGUOUS_RUN_SECONDS = 30;
 /** Cap encoded segment payload so waiting segments stay bounded in memory even on long videos. */
@@ -362,7 +364,8 @@ function collectCandidates(
 	analysis: TimelineAnalysis,
 	pieceStart: number,
 	pieceEnd: number,
-	baseTargetSeconds: number
+	baseTargetSeconds: number,
+	minSegmentSeconds: number
 ): number[] {
 	const { fps, startFrame, keyFrameSeconds, maxWarmUp, primary, videos } = analysis;
 	const tPieceStart = startFrame + pieceStart;
@@ -419,7 +422,7 @@ function collectCandidates(
 	const pieceSeconds = (pieceEnd - pieceStart) / fps;
 	const divisions = Math.max(
 		1,
-		Math.round(pieceSeconds / Math.max(MIN_SEGMENT_SECONDS, baseTargetSeconds))
+		Math.round(pieceSeconds / Math.max(minSegmentSeconds, baseTargetSeconds))
 	);
 	for (let k = 1; k < divisions; k++) {
 		add(pieceStart + Math.round((k * (pieceEnd - pieceStart)) / divisions));
@@ -449,12 +452,16 @@ export function planEncodedPieces(
 	);
 	const totalEncodedSeconds = encodedFrames / fps;
 
+	// Short videos are not cut into smaller pieces to use every worker: decoding already spreads
+	// over the cores, and every extra piece decodes and warms up pictures it throws away.
+	const minSegmentSeconds = Math.min(MIN_SEGMENT_SECONDS, MIN_SEGMENT_FRAMES / fps);
+	const share = totalEncodedSeconds / workers;
+
 	let baseTargetSeconds: number;
 	if (workers === 1) {
 		baseTargetSeconds = maxRunSeconds;
 	} else {
-		const share = totalEncodedSeconds / workers;
-		baseTargetSeconds = Math.min(maxRunSeconds, Math.max(MIN_SEGMENT_SECONDS, share));
+		baseTargetSeconds = Math.min(maxRunSeconds, Math.max(minSegmentSeconds, share));
 	}
 
 	// Short/medium exports fit in one wave of runs (1 per worker). Longer runs cut their final tail
@@ -469,7 +476,7 @@ export function planEncodedPieces(
 	const tailStartSeconds = useSmallerTail
 		? Math.max(0, totalEncodedSeconds - tailWindowSeconds)
 		: totalEncodedSeconds + 1;
-	const tailTargetSeconds = Math.max(MIN_SEGMENT_SECONDS, Math.min(5, baseTargetSeconds * 0.45));
+	const tailTargetSeconds = Math.max(minSegmentSeconds, Math.min(5, baseTargetSeconds * 0.45));
 
 	const result = new Map<ExportPiece, PlannedEncodedSegment[]>();
 	let encodedOffsetSeconds = 0;
@@ -487,7 +494,7 @@ export function planEncodedPieces(
 
 		// Keep short pieces whole instead of splitting slivers.
 		if (
-			pieceSeconds <= Math.max(MIN_SEGMENT_SECONDS, localTargetAtMid * 1.15) ||
+			pieceSeconds <= Math.max(minSegmentSeconds, localTargetAtMid * 1.15) ||
 			(workers === 1 && pieceSeconds <= maxRunSeconds * 1.2)
 		) {
 			const warmUp = warmUpAt(analysis, pieceStart, true, piece.damage);
@@ -509,7 +516,13 @@ export function planEncodedPieces(
 			continue;
 		}
 
-		const pts = collectCandidates(analysis, pieceStart, pieceEnd, localTargetAtMid);
+		const pts = collectCandidates(
+			analysis,
+			pieceStart,
+			pieceEnd,
+			localTargetAtMid,
+			minSegmentSeconds
+		);
 		const count = pts.length;
 		const costs = new Float64Array(count);
 		for (let i = 1; i < count - 1; i++) costs[i] = boundaryCost(analysis, pts[i]!, piece.damage);
@@ -539,8 +552,8 @@ export function planEncodedPieces(
 				// In one-wave exports, exceeding target extends wall time directly, so weigh overruns higher.
 				const lengthWeight = (oneWave && spanSeconds > target ? 380 : 160) * outputWeight;
 				let penalty = lengthWeight * rel * rel;
-				if (spanSeconds < MIN_SEGMENT_SECONDS) {
-					const under = MIN_SEGMENT_SECONDS - spanSeconds;
+				if (spanSeconds < minSegmentSeconds) {
+					const under = minSegmentSeconds - spanSeconds;
 					penalty += 220 * outputWeight * under * under;
 				}
 				if (spanSeconds > maxRunSeconds) {

@@ -243,4 +243,71 @@ describe('incremental damage-tracked planar compositing', () => {
 		expect(inc4!.fullRedraw).toBe(false);
 		expectBytesEqual(inc4!.planes, await fullComposeBytes(steps4, 4));
 	});
+
+	it('bounds error under 1-2 level source flicker and never drifts across 320 frames', async () => {
+		const srcW = WIDTH;
+		const srcH = HEIGHT;
+		const base = makeScene(srcW, srcH, 7);
+		const layerFor = (vf: VideoFrame): PictureLayer => ({
+			source: { source: vf, width: srcW, height: srcH, opaque: true, turns: 0 },
+			item: item({
+				id: 'paused-screen',
+				type: 'video',
+				transform: { x: 0, y: 0, width: WIDTH, height: HEIGHT }
+			}),
+			alpha: 1
+		});
+
+		incComposer.resetIncremental();
+		let maxAbsDiff = 0;
+		let zeroChangeFrames = 0;
+		const totalFrames = 320;
+		const pixels = base.slice();
+
+		for (let f = 0; f < totalFrames; f++) {
+			// Slow 1-level ramp in a patch + 1-level flicker elsewhere: small deltas must never
+			// accumulate unboundedly beyond diffThreshold (2).
+			const patchShift = Math.floor(f / 4);
+			for (let y = 32; y < 80; y++) {
+				for (let x = 48; x < 112; x++) {
+					pixels[y * srcW + x] = Math.min(235, base[y * srcW + x]! + patchShift);
+				}
+			}
+			const flicker = f % 2 === 0 ? 0 : 1;
+			for (let y = 160; y < 224; y++) {
+				for (let x = 200; x < 280; x++) {
+					pixels[y * srcW + x] = Math.min(235, base[y * srcW + x]! + flicker);
+				}
+			}
+			const vf = new VideoFrame(pixels, {
+				format: 'I420',
+				codedWidth: srcW,
+				codedHeight: srcH,
+				timestamp: 0,
+				colorSpace: VIDEO_COLOR_SPACE
+			});
+			try {
+				const steps: PictureStep[] = [layerFor(vf)];
+				const inc = await incComposer.composeIncremental(steps, f, '#000000', undefined, {
+					diffThreshold: 2
+				});
+				expect(inc).not.toBeNull();
+				if (inc!.changedCount === 0) zeroChangeFrames++;
+				// Check exact bound every 16 frames and on the final frame.
+				if (f % 16 === 0 || f === totalFrames - 1) {
+					const full = await fullComposeBytes(steps, f);
+					for (let i = 0; i < full.length; i++) {
+						const d = Math.abs(inc!.planes[i]! - full[i]!);
+						if (d > maxAbsDiff) maxAbsDiff = d;
+					}
+				}
+			} finally {
+				vf.close();
+			}
+		}
+
+		// Flicker-only frames skipped work, while slow ramp refreshed before error exceeded threshold.
+		expect(zeroChangeFrames).toBeGreaterThan(200);
+		expect(maxAbsDiff).toBeLessThanOrEqual(2);
+	});
 });

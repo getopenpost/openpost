@@ -1,5 +1,5 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/require-safety-comment-for-type-assertion -- This browser executor validates MCP JSON fields before applying typed Image Editor controller actions. */
-import { IMAGE_EDITOR_LIMITS, type ImageEditorTransform } from '#lib/image-editor/types.ts';
+import { IMAGE_EDITOR_LIMITS } from '#lib/image-editor/types.ts';
 import type { ImageEditorController } from '#lib/image-editor/editor.svelte.ts';
 import {
 	EditorAgentOperationError,
@@ -11,8 +11,6 @@ import {
 import { renderImageEditorPage } from '#lib/image-editor/static-renderer.ts';
 import { encodeEditorPreview } from './preview';
 import { queryMediaMetadata } from '#lib/query/media.ts';
-import type { MediaMetadataItem } from '@openpost/query-catalog';
-import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 import { uploadMediaFile } from '#lib/media-upload-client.ts';
 import {
 	cancelEditorExport,
@@ -20,24 +18,24 @@ import {
 	startEditorExport,
 	waitForEditorExportStatus
 } from './export-jobs';
-import { EDITOR_COLOR_ADJUSTMENT_RANGES } from '#lib/editor-color-grade/controls.ts';
-import {
-	defaultEditorColorGradeAdjustments,
-	IMAGE_COLOR_GRADE_VERSION
-} from '#lib/editor-color-grade/model.ts';
-import type { ImageEditorImageAdjustments } from '#lib/image-editor/types.ts';
 import { queryImageEditorTemplates, queryImageEditorBrandKit } from '#lib/query/image-editor.ts';
 import { createImageEditorTemplate } from '#lib/image-editor/api.ts';
 import { queryEditorPreferences, type EditorStyleDefinition } from './preferences';
 import { observedStyle, imageStylePatch, validateStyleFont } from './style';
-import { cloneImageEditorPage } from '#lib/image-editor/document.ts';
-import { cloneImageEditorDocument } from '#lib/image-editor/document.ts';
-
-interface ImageAction {
-	kind: string;
-	target_id?: string;
-	value?: Record<string, unknown>;
-}
+import { cloneImageEditorDocument, cloneImageEditorPage } from '#lib/image-editor/document.ts';
+import { imageActions } from '#lib/image-editor/actions/registry.ts';
+import {
+	MAX_IMAGE_ACTIONS,
+	runImageActions,
+	type ActionProblem
+} from '#lib/image-editor/actions/run.ts';
+import { effectivelyLocked } from '#lib/image-editor/actions/targets.ts';
+import { ImageActionError, type ImageActionServices } from '#lib/image-editor/actions/types.ts';
+import { agentArgumentSchema } from './argument-schema';
+import { compactImagePages } from './image-inspect';
+import { readImageAction } from './image-legacy-actions';
+import { handleImageProjectRequest } from './image-projects';
+import { renderImagePageSheet } from './image-sheet';
 
 interface ImageAgentChange {
 	before: string;
@@ -81,492 +79,89 @@ function stringValue(value: unknown, name: string): string {
 	return value;
 }
 
-function valueObject(action: ImageAction): Record<string, unknown> {
-	if (!action.value || typeof action.value !== 'object' || Array.isArray(action.value))
-		invalid(`${action.kind} requires a value object`);
-	return action.value;
+function changedIDs(results: Record<string, unknown>[]): string[] {
+	return [
+		...new Set(
+			results.flatMap(({ id, ids }) => [
+				...(typeof id === 'string' ? [id] : []),
+				...(Array.isArray(ids) ? ids.filter((entry) => typeof entry === 'string') : [])
+			])
+		)
+	];
 }
 
-function activePage(editor: ImageEditorController, pageID: unknown) {
-	const id = stringValue(pageID, 'page_id');
-	if (id !== editor.activePageID || !editor.activePage)
-		throw new EditorAgentOperationError(
-			'wrong_page',
-			'The requested page is not active in the editor'
-		);
-	return editor.activePage;
-}
-
-function activeLayer(editor: ImageEditorController, pageID: unknown, layerID: unknown) {
-	const page = activePage(editor, pageID);
-	const id = stringValue(layerID, 'target_id');
-	const layer = page.layers.find((entry) => entry.id === id);
+function requireLayer(editor: ImageEditorController, id: string) {
+	const layer = editor.activePage?.layers.find((entry) => entry.id === id);
 	if (!layer)
-		throw new EditorAgentOperationError('missing_target', `Layer ${id} is not on page ${page.id}`);
+		throw new EditorAgentOperationError(
+			'missing_target',
+			`Layer ${id} is not on the page on screen`
+		);
 	if (editor.isLayerLocked(id))
 		throw new EditorAgentOperationError('locked', `Layer ${id} is locked`);
 	return layer;
 }
 
-function pageLayer(editor: ImageEditorController, pageID: unknown, layerID: unknown) {
-	const page = activePage(editor, pageID);
-	const id = stringValue(layerID, 'target_id');
-	const layer = page.layers.find((entry) => entry.id === id);
-	if (!layer)
-		throw new EditorAgentOperationError('missing_target', `Layer ${id} is not on page ${page.id}`);
-	return layer;
+/** The pages a request names: all, several, one, or the page on screen. */
+function requestedPages(editor: ImageEditorController, args: Record<string, unknown>): string[] {
+	const { pages } = editor.document!;
+	if (args.all_pages === true) return pages.map((page) => page.id);
+	const ids = Array.isArray(args.page_ids) ? args.page_ids : [args.page_id ?? editor.activePageID];
+	return ids.map((entry) => {
+		const id = stringValue(entry, 'page_id');
+		if (!pages.some((page) => page.id === id))
+			throw new EditorAgentOperationError('missing_target', `Page ${id} does not exist`);
+		return id;
+	});
 }
 
-function hexColor(value: unknown, name: string): string {
-	const color = stringValue(value, name);
-	if (!/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(color)) invalid(`${name} must be a hex color`);
-	return color;
+/** One error for the whole list, so an agent can repair every action before it tries again. */
+function problemsError(problems: ActionProblem[]): EditorAgentOperationError {
+	const lines = problems
+		.slice(0, 30)
+		.map(({ index, kind, message }) => `actions[${index}] ${kind}: ${message}`);
+	if (problems.length > lines.length) lines.push(`and ${problems.length - lines.length} more`);
+	return new EditorAgentOperationError(
+		problems[0]!.code,
+		`${problems.length === 1 ? '' : `${problems.length} problems, nothing changed. `}${lines.join(' | ')}`
+	);
 }
 
-function effectivelyLocked(
-	layerID: string,
-	layers: Array<{ id: string; parent_id?: string; locked: boolean }>
-): boolean {
-	let current = layers.find((layer) => layer.id === layerID);
-	const visited = new Set<string>();
-	while (current) {
-		if (current.locked) return true;
-		if (!current.parent_id || visited.has(current.parent_id)) return false;
-		visited.add(current.parent_id);
-		current = layers.find((layer) => layer.id === current?.parent_id);
-	}
-	return false;
-}
-
-function applyImageAction(
-	editor: ImageEditorController,
-	action: ImageAction,
-	sourceMedia: Map<string, MediaMetadataItem>
-): string[] {
-	const value = valueObject(action);
-	switch (action.kind) {
-		case 'image.add': {
-			activePage(editor, value.page_id);
-			const mediaID = stringValue(value.media_id, 'media_id');
-			const media = sourceMedia.get(mediaID);
-			if (!media)
-				throw new EditorAgentOperationError(
-					'missing_source',
-					`Media ${mediaID} was not admitted for this Workspace`
-				);
-			const before = new Set(editor.activePage?.layers.map((layer) => layer.id));
-			editor.addImage({ id: mediaID, width: media.width, height: media.height, name: 'Image' });
-			return (
-				editor.activePage?.layers
-					.filter((layer) => !before.has(layer.id))
-					.map((layer) => layer.id) ?? []
-			);
-		}
-		case 'text.add': {
-			activePage(editor, value.page_id);
-			const text = stringValue(value.text, 'text');
-			const before = new Set(editor.activePage?.layers.map((layer) => layer.id));
-			editor.addText(text);
-			return (
-				editor.activePage?.layers
-					.filter((layer) => !before.has(layer.id))
-					.map((layer) => layer.id) ?? []
-			);
-		}
-		case 'shape.add': {
-			activePage(editor, value.page_id);
-			if (
-				value.kind !== 'rectangle' &&
-				value.kind !== 'rounded_rectangle' &&
-				value.kind !== 'ellipse' &&
-				value.kind !== 'line'
-			)
-				invalid('Unsupported shape kind');
-			const before = new Set(editor.activePage?.layers.map((layer) => layer.id));
-			editor.addShape(value.kind);
-			return (
-				editor.activePage?.layers
-					.filter((layer) => !before.has(layer.id))
-					.map((layer) => layer.id) ?? []
-			);
-		}
-		case 'text.set': {
-			const layer = activeLayer(editor, value.page_id, action.target_id);
-			if (layer.type !== 'text') invalid(`${layer.id} is not a text layer`);
-			editor.updateTextContent(layer.id, stringValue(value.text, 'text'));
-			return [layer.id];
-		}
-		case 'text.style': {
-			const layer = activeLayer(editor, value.page_id, action.target_id);
-			if (!layer.text) invalid(`${layer.id} is not a text layer`);
-			const style = { ...layer.text };
-			let changes = 0;
-			if (value.font_family !== undefined || value.font_asset_id !== undefined) {
-				const font = {
-					font_family:
-						value.font_family === undefined
-							? style.font_family
-							: stringValue(value.font_family, 'font_family'),
-					font_asset_id:
-						value.font_asset_id === undefined
-							? undefined
-							: stringValue(value.font_asset_id, 'font_asset_id')
-				};
-				validateStyleFont(font, documentFonts(editor.document!));
-				style.font_family = font.font_family;
-				style.font_asset_id = font.font_asset_id;
-				changes++;
-			}
-			if (value.color !== undefined) {
-				style.color = hexColor(value.color, 'color');
-				if (style.runs) style.runs = style.runs.map((run) => ({ ...run, color: style.color }));
-				changes++;
-			}
-			if (value.font_size !== undefined) {
-				if (
-					typeof value.font_size !== 'number' ||
-					!Number.isFinite(value.font_size) ||
-					value.font_size < 1 ||
-					value.font_size > 1000
-				)
-					invalid('font_size must be from 1 to 1000');
-				style.font_size = value.font_size;
-				changes++;
-			}
-			if (value.align !== undefined) {
-				if (value.align !== 'left' && value.align !== 'center' && value.align !== 'right')
-					invalid('align must be left, center, or right');
-				style.align = value.align;
-				changes++;
-			}
-			if (!changes) invalid('No text style fields were provided');
-			editor.updateLayer(layer.id, { text: style });
-			return [layer.id];
-		}
-		case 'shape.style': {
-			const layer = activeLayer(editor, value.page_id, action.target_id);
-			if (!layer.shape) invalid(`${layer.id} is not a shape layer`);
-			const style = { ...layer.shape };
-			let changes = 0;
-			if (value.fill !== undefined) {
-				style.fill = hexColor(value.fill, 'fill');
-				changes++;
-			}
-			if (value.stroke !== undefined) {
-				style.stroke = hexColor(value.stroke, 'stroke');
-				changes++;
-			}
-			if (value.stroke_width !== undefined) {
-				if (
-					typeof value.stroke_width !== 'number' ||
-					!Number.isFinite(value.stroke_width) ||
-					value.stroke_width < 0 ||
-					value.stroke_width > 1000
-				)
-					invalid('stroke_width must be from 0 to 1000');
-				style.stroke_width = value.stroke_width;
-				changes++;
-			}
-			if (!changes) invalid('No shape style fields were provided');
-			editor.updateLayer(layer.id, { shape: style });
-			return [layer.id];
-		}
-		case 'layer.rename': {
-			const layer = pageLayer(editor, value.page_id, action.target_id);
-			editor.updateLayer(layer.id, { name: stringValue(value.name, 'name') });
-			return [layer.id];
-		}
-		case 'layer.visible': {
-			const layer = pageLayer(editor, value.page_id, action.target_id);
-			if (typeof value.visible !== 'boolean') invalid('visible must be boolean');
-			editor.updateLayer(layer.id, { visible: value.visible });
-			return [layer.id];
-		}
-		case 'layer.duplicate': {
-			const layer = activeLayer(editor, value.page_id, action.target_id);
-			const before = new Set(editor.activePage?.layers.map((entry) => entry.id));
-			editor.selectLayer(layer.id);
-			editor.duplicateSelected();
-			return (
-				editor.activePage?.layers
-					.filter((entry) => !before.has(entry.id))
-					.map((entry) => entry.id) ?? []
-			);
-		}
-		case 'layer.group': {
-			activePage(editor, value.page_id);
-			const ids = value.layer_ids;
-			if (
-				!Array.isArray(ids) ||
-				ids.length < 2 ||
-				ids.length > 20 ||
-				new Set(ids).size !== ids.length
-			)
-				invalid('layer_ids must contain 2 to 20 distinct layers');
-			for (const id of ids) activeLayer(editor, value.page_id, id);
-			const before = new Set(editor.activePage?.layers.map((entry) => entry.id));
-			editor.selectedLayerIDs = ids as string[];
-			editor.groupSelected();
-			const created =
-				editor.activePage?.layers
-					.filter((entry) => !before.has(entry.id))
-					.map((entry) => entry.id) ?? [];
-			if (created.length !== 1) invalid('Could not group the requested layers');
-			return created;
-		}
-		case 'layer.ungroup': {
-			const layer = activeLayer(editor, value.page_id, action.target_id);
-			if (layer.type !== 'group') invalid(`${layer.id} is not a group`);
-			const children =
-				editor.activePage?.layers
-					.filter((entry) => entry.parent_id === layer.id)
-					.map((entry) => entry.id) ?? [];
-			editor.selectLayer(layer.id);
-			editor.ungroupSelected();
-			return [layer.id, ...children];
-		}
-		case 'layer.align': {
-			activePage(editor, value.page_id);
-			const ids = value.layer_ids;
-			if (
-				!Array.isArray(ids) ||
-				ids.length < 1 ||
-				ids.length > 20 ||
-				new Set(ids).size !== ids.length
-			)
-				invalid('layer_ids must contain 1 to 20 distinct layers');
-			for (const id of ids) activeLayer(editor, value.page_id, id);
-			const alignment = value.alignment;
-			if (
-				alignment !== 'left' &&
-				alignment !== 'center_x' &&
-				alignment !== 'right' &&
-				alignment !== 'top' &&
-				alignment !== 'center_y' &&
-				alignment !== 'bottom'
-			)
-				invalid('Unsupported alignment');
-			editor.selectedLayerIDs = ids as string[];
-			editor.alignSelected(alignment);
-			return ids as string[];
-		}
-		case 'image.crop_reset': {
-			const layer = activeLayer(editor, value.page_id, action.target_id);
-			if (!layer.image) invalid(`${layer.id} is not an image layer`);
-			editor.resetImageCrop(layer.id);
-			return [layer.id];
-		}
-		case 'grade.set': {
-			const scope = stringValue(value.scope, 'scope');
-			const field = stringValue(value.field, 'field');
-			const range =
-				field === 'blur'
-					? { min: 0, max: 1 }
-					: EDITOR_COLOR_ADJUSTMENT_RANGES[field as keyof typeof EDITOR_COLOR_ADJUSTMENT_RANGES];
-			if (
-				!range ||
-				typeof value.amount !== 'number' ||
-				!Number.isFinite(value.amount) ||
-				value.amount < range.min ||
-				value.amount > range.max
-			)
-				invalid('Unsupported grade field or amount outside the editor range');
-			if (scope === 'layer') {
-				const layer = activeLayer(editor, value.page_id, action.target_id);
-				if (!layer.image || layer.image.color_grade_version !== IMAGE_COLOR_GRADE_VERSION)
-					throw new EditorAgentOperationError(
-						'unsupported',
-						'Legacy image grades are not migrated automatically'
-					);
-				if (layer.image.adjustments[field as keyof ImageEditorImageAdjustments] === value.amount)
-					return [layer.id];
-				editor.updateLayer(layer.id, {
-					image: {
-						...layer.image,
-						adjustments: {
-							...layer.image.adjustments,
-							[field]: value.amount
-						}
-					}
-				});
-				return [layer.id];
-			}
-			if (scope === 'page') {
-				if (field === 'blur') invalid('Page grade does not support blur');
-				const page = activePage(editor, value.page_id);
-				if (action.target_id !== page.id) invalid('target_id must be the page ID for a page grade');
-				if (
-					page.color_grade?.[field as keyof typeof EDITOR_COLOR_ADJUSTMENT_RANGES] === value.amount
-				)
-					return [page.id];
-				editor.mutate('Set page grade', (document) => {
-					const target = document.pages.find((entry) => entry.id === page.id);
-					if (!target) return;
-					target.color_grade_version = IMAGE_COLOR_GRADE_VERSION;
-					target.color_grade = {
-						...defaultEditorColorGradeAdjustments(),
-						...target.color_grade,
-						[field]: value.amount
-					};
-				});
-				return [page.id];
-			}
-			return invalid('scope must be layer or page');
-		}
-		case 'image.crop': {
-			const layer = activeLayer(editor, value.page_id, action.target_id);
-			if (!layer.image) invalid(`${layer.id} is not an image layer`);
-			const x = value.x,
-				y = value.y,
-				width = value.width,
-				height = value.height;
-			if (
-				[x, y, width, height].some(
-					(amount) => typeof amount !== 'number' || !Number.isFinite(amount)
-				) ||
-				(x as number) < 0 ||
-				(y as number) < 0 ||
-				(width as number) < 0.005 ||
-				(height as number) < 0.005 ||
-				(x as number) + (width as number) > 1 ||
-				(y as number) + (height as number) > 1
-			)
-				invalid(
-					'Crop window must fit within the current image, using normalized values from 0 to 1'
-				);
-			editor.applyImageCrop(layer.id, {
-				x: x as number,
-				y: y as number,
-				width: width as number,
-				height: height as number
-			});
-			return [layer.id];
-		}
-		case 'layer.delete': {
-			const layer = activeLayer(editor, value.page_id, action.target_id);
-			const selected = [...editor.selectedLayerIDs];
-			editor.selectLayer(layer.id);
-			editor.deleteSelected();
-			editor.selectedLayerIDs = selected.filter((id) =>
-				editor.activePage?.layers.some((entry) => entry.id === id)
-			);
-			return [layer.id];
-		}
-		case 'layer.transform': {
-			const layer = activeLayer(editor, value.page_id, action.target_id);
-			const update: Partial<ImageEditorTransform> = {};
-			for (const key of ['x', 'y', 'width', 'height', 'rotation'] as const) {
-				const amount = value[key];
-				if (amount === undefined) continue;
-				if (typeof amount !== 'number' || !Number.isFinite(amount))
-					invalid(`${key} must be a finite number`);
-				if ((key === 'width' || key === 'height') && amount <= 0)
-					invalid(`${key} must be positive`);
-				update[key] = amount;
-			}
-			if (Object.keys(update).length === 0) invalid('No transform fields were provided');
-			editor.updateTransform(layer.id, update);
-			return [layer.id];
-		}
-		case 'layer.opacity': {
-			const layer = activeLayer(editor, value.page_id, action.target_id);
-			if (
-				typeof value.opacity !== 'number' ||
-				!Number.isFinite(value.opacity) ||
-				value.opacity < 0 ||
-				value.opacity > 1
-			)
-				invalid('opacity must be from 0 to 1');
-			editor.updateLayer(layer.id, { opacity: value.opacity });
-			return [layer.id];
-		}
-		case 'layer.reorder': {
-			const layer = activeLayer(editor, value.page_id, action.target_id);
-			if (
-				value.direction !== 'front' &&
-				value.direction !== 'forward' &&
-				value.direction !== 'backward' &&
-				value.direction !== 'back'
-			)
-				invalid('direction must be front, forward, backward, or back');
-			editor.reorderLayer(layer.id, value.direction);
-			return [layer.id];
-		}
-		case 'page.resize': {
-			const page = activePage(editor, action.target_id);
-			const width = value.width_px;
-			const height = value.height_px;
-			if (
-				typeof width !== 'number' ||
-				typeof height !== 'number' ||
-				!Number.isInteger(width) ||
-				!Number.isInteger(height) ||
-				width < IMAGE_EDITOR_LIMITS.minDimension ||
-				height < IMAGE_EDITOR_LIMITS.minDimension ||
-				width > IMAGE_EDITOR_LIMITS.maxDimension ||
-				height > IMAGE_EDITOR_LIMITS.maxDimension ||
-				width * height > IMAGE_EDITOR_LIMITS.maxPixels
-			)
-				invalid('Page dimensions exceed editor limits');
-			editor.mutate('Resize page', (document) => {
-				const target = document.pages.find((candidate) => candidate.id === page.id);
-				if (!target) return;
-				target.width_px = width;
-				target.height_px = height;
-			});
-			return [page.id];
-		}
-		case 'page.background': {
-			const page = activePage(editor, action.target_id);
-			const color = stringValue(value.color, 'color');
-			if (!/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(color)) invalid('color must be a hex color');
-			editor.setPageBackground({ type: 'solid', color, opacity: 1 });
-			return [page.id];
-		}
-		case 'page.add': {
-			activePage(editor, action.target_id);
-			if (editor.document?.pages.length === 35)
-				invalid('The design already has the maximum number of pages');
-			editor.addPage();
-			return editor.activePageID ? [editor.activePageID] : [];
-		}
-		case 'page.duplicate': {
-			activePage(editor, action.target_id);
-			if (editor.document?.pages.length === 35)
-				invalid('The design already has the maximum number of pages');
-			editor.duplicatePage();
-			return editor.activePageID ? [editor.activePageID] : [];
-		}
-		case 'page.delete': {
-			const page = activePage(editor, action.target_id);
-			if ((editor.document?.pages.length ?? 0) <= 1) invalid('Cannot delete the last page');
-			editor.deletePage();
-			return [page.id];
-		}
-		case 'page.reorder': {
-			const page = activePage(editor, action.target_id);
-			const index = value.index;
-			if (
-				typeof index !== 'number' ||
-				!Number.isSafeInteger(index) ||
-				index < 0 ||
-				index >= (editor.document?.pages.length ?? 0)
-			)
-				invalid('index must name an existing zero-based page position');
-			editor.reorderPage(page.id, index);
-			return [page.id];
-		}
-		default:
-			throw new EditorAgentOperationError('unsupported', `Unsupported image action ${action.kind}`);
-	}
+function commandEntries(query: string) {
+	const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+	return imageActions.filter(({ id, description, keywords }) => {
+		const text = `${id} ${description} ${(keywords ?? []).join(' ')}`.toLocaleLowerCase();
+		return words.every((word) => text.includes(word));
+	});
 }
 
 export async function handleImageAgentRequest(
 	editor: ImageEditorController,
-	incoming: EditorAgentRequest
+	incoming: EditorAgentRequest,
+	services: ImageActionServices
+): Promise<Record<string, unknown>> {
+	try {
+		return await handleRequest(editor, incoming, services);
+	} catch (error) {
+		if (error instanceof ImageActionError)
+			throw new EditorAgentOperationError(error.code, error.message);
+		throw error;
+	}
+}
+
+async function handleRequest(
+	editor: ImageEditorController,
+	incoming: EditorAgentRequest,
+	services: ImageActionServices
 ): Promise<Record<string, unknown>> {
 	if (!editor.document || !editor.canEdit)
 		throw new EditorAgentOperationError('editor_unavailable', 'Image design is not editable');
+	const projects = await handleImageProjectRequest(
+		incoming,
+		{ workspaceID: editor.workspaceID, openID: editor.id },
+		services
+	);
+	if (projects) return projects;
 	const startingJSON = authoredImageJSON(editor);
 	const revision = await editorAuthoredRevision(JSON.parse(startingJSON));
 	const request = withCurrentRevision(incoming, revision);
@@ -578,8 +173,31 @@ export async function handleImageAgentRequest(
 				revision,
 				active_page_id: editor.activePageID,
 				selected_layer_ids: editor.selectedLayerIDs,
-				save_state: editor.saveState
+				save_state: editor.saveState,
+				page_count: editor.document.pages.length
 			};
+		case 'editor_commands': {
+			const args = request.arguments;
+			const entries = commandEntries(typeof args.query === 'string' ? args.query : '');
+			const offset = args.offset === undefined ? 0 : Number(args.offset);
+			const limit = args.limit === undefined ? 20 : Number(args.limit);
+			if (!Number.isSafeInteger(offset) || offset < 0) invalid('offset must be 0 or more');
+			if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+				invalid('limit must be from 1 to 100');
+			return {
+				revision,
+				command_count: entries.length,
+				offset,
+				has_more: offset + limit < entries.length,
+				commands: entries
+					.slice(offset, offset + limit)
+					.map(({ id, description, args: schema }) => ({
+						id,
+						description,
+						args_schema: agentArgumentSchema(schema)
+					}))
+			};
+		}
 		case 'editor_reveal': {
 			const args = request.arguments;
 			if (args.project_id !== editor.id || args.expected_revision !== revision)
@@ -626,11 +244,25 @@ export async function handleImageAgentRequest(
 			const args = request.arguments;
 			if (args.project_id !== editor.id || args.expected_revision !== revision)
 				throw new EditorAgentOperationError('stale_revision', 'Preview target or revision changed');
-			const pageID = stringValue(args.page_id ?? editor.activePageID, 'page_id');
+			const pageIDs = requestedPages(editor, args);
+			const [pageID] = pageIDs;
 			const pageIndex = editor.document.pages.findIndex((entry) => entry.id === pageID);
-			if (pageIndex < 0)
-				throw new EditorAgentOperationError('missing_target', `Page ${pageID} does not exist`);
 			const document = JSON.parse(startingJSON) as NonNullable<typeof editor.document>;
+			if (pageIDs.length > 1 && request.operation === 'preview_render') {
+				const sheet = await renderImagePageSheet(document, pageIDs);
+				if (authoredImageJSON(editor) !== startingJSON)
+					throw new EditorAgentOperationError(
+						'stale_revision',
+						'Design changed while rendering the preview'
+					);
+				return {
+					project_id: editor.id,
+					page_ids: pageIDs,
+					revision,
+					provenance: 'contact sheet from the static export renderer',
+					...sheet
+				};
+			}
 			if (request.operation === 'style_preview') {
 				const definition = args.definition as EditorStyleDefinition;
 				const style = definition.typography;
@@ -672,43 +304,55 @@ export async function handleImageAgentRequest(
 			const args = request.arguments;
 			if (args.project_id !== editor.id || args.expected_revision !== revision)
 				throw new EditorAgentOperationError('stale_revision', 'Export target or revision changed');
-			if (args.format !== 'png' && args.format !== 'jpeg' && args.format !== 'webp')
-				invalid('Image export format must be png, jpeg, or webp');
-			const pageID = stringValue(args.page_id, 'page_id');
-			const pageIndex = editor.document.pages.findIndex((page) => page.id === pageID);
-			if (pageIndex < 0)
-				throw new EditorAgentOperationError('missing_target', `Page ${pageID} does not exist`);
+			if (
+				args.format !== 'png' &&
+				args.format !== 'jpeg' &&
+				args.format !== 'webp' &&
+				args.format !== 'gif'
+			)
+				invalid('Image export format must be png, jpeg, webp or gif');
+			const pageIDs = requestedPages(editor, args);
 			const document = JSON.parse(startingJSON) as NonNullable<typeof editor.document>;
 			document.export_defaults.format = args.format;
 			const projectID = editor.id;
 			const workspaceID = editor.workspaceID;
 			return {
 				...startEditorExport(projectID, revision, async (signal, progress) => {
-					const rendered = await renderImageEditorPage(
-						document,
-						document.pages[pageIndex]!,
-						pageIndex,
-						signal
-					);
-					progress(0.75, 'uploading');
-					const uploaded = await uploadMediaFile({
-						workspaceId: workspaceID,
-						file: new File([rendered.blob], rendered.filename, { type: rendered.blob.type }),
-						source: 'image_editor_export',
-						designDocumentId: projectID,
-						designPageId: pageID,
-						retentionClass: 'library',
-						signal
-					});
-					return {
-						project_id: projectID,
-						page_id: pageID,
-						revision,
-						media_id: uploaded.id,
-						file_name: rendered.filename,
-						file_size: rendered.blob.size,
-						storage: 'workspace_media'
-					};
+					// The server links a file to its page, so pages made a moment ago are stored first.
+					if (!(await services.saveNow()))
+						throw new EditorAgentOperationError(
+							'save_failed',
+							'The design could not be saved, so nothing was exported'
+						);
+					const files: Record<string, unknown>[] = [];
+					for (const [position, pageID] of pageIDs.entries()) {
+						const pageIndex = document.pages.findIndex((page) => page.id === pageID);
+						const rendered = await renderImageEditorPage(
+							document,
+							document.pages[pageIndex]!,
+							pageIndex,
+							signal
+						);
+						progress((position + 0.5) / pageIDs.length, 'uploading');
+						const uploaded = await uploadMediaFile({
+							workspaceId: workspaceID,
+							file: new File([rendered.blob], rendered.filename, { type: rendered.blob.type }),
+							source: 'image_editor_export',
+							designDocumentId: projectID,
+							designPageId: pageID,
+							retentionClass: 'library',
+							signal
+						});
+						files.push({
+							page_id: pageID,
+							media_id: uploaded.id,
+							file_name: rendered.filename,
+							file_size: rendered.blob.size
+						});
+						progress((position + 1) / pageIDs.length, 'rendering');
+					}
+					const result = { project_id: projectID, revision, storage: 'workspace_media' };
+					return files.length === 1 ? { ...result, ...files[0] } : { ...result, files };
 				})
 			};
 		}
@@ -773,6 +417,21 @@ export async function handleImageAgentRequest(
 			};
 		}
 		case 'image_inspect': {
+			if (request.arguments.view === 'compact') {
+				const named = request.arguments.page_id !== undefined || request.arguments.page_ids;
+				const ids = named ? requestedPages(editor, request.arguments) : null;
+				const { document } = editor;
+				return {
+					project_id: editor.id,
+					revision,
+					title: document.title,
+					active_page_id: editor.activePageID,
+					pages: compactImagePages(
+						document,
+						document.pages.filter((page) => !ids || ids.includes(page.id))
+					)
+				};
+			}
 			const pageID = request.arguments.page_id ?? editor.activePageID;
 			if (typeof pageID !== 'string' || !pageID) invalid('page_id is required');
 			const page = editor.document.pages.find((entry) => entry.id === pageID);
@@ -1002,10 +661,10 @@ export async function handleImageAgentRequest(
 				editor.fitZoom();
 			} else {
 				if (!ids.length) invalid('Choose exact layers for this style or effect');
-				for (const id of ids) activeLayer(editor, editor.activePageID, id);
+				for (const id of ids) requireLayer(editor, id);
 				editor.runAtomicEdits('Apply library entry', () => {
 					for (const id of ids) {
-						const layer = activeLayer(editor, editor.activePageID, id);
+						const layer = requireLayer(editor, id);
 						if ('style' in entry) {
 							if (!layer.text) invalid('Text styles require text layers');
 							const { id: _id, name: _name, ...style } = entry.style;
@@ -1080,66 +739,42 @@ export async function handleImageAgentRequest(
 					'stale_revision',
 					'The design changed while checking the revision'
 				);
-			if (!Array.isArray(args.actions) || args.actions.length < 1 || args.actions.length > 10)
-				invalid('Image edits accept 1 to 10 actions per request');
-			const sourceMedia = new Map<string, MediaMetadataItem>();
-			const mediaIDs = [
-				...new Set(
-					(args.actions as ImageAction[])
-						.filter((action) => action.kind === 'image.add')
-						.map((action) => stringValue(action.value?.media_id, 'media_id'))
-				)
-			];
-			if (mediaIDs.length) {
-				const available = await queryMediaMetadata(editor.workspaceID, mediaIDs, { force: true });
-				for (const media of available.media) {
-					if (!media.mime_type?.startsWith('image/')) continue;
-					if (media.width && media.height) {
-						sourceMedia.set(media.id, media);
-						continue;
-					}
-					const response = await fetch(getAuthenticatedMediaURL(`/media/${media.id}`), {
-						credentials: 'include'
-					});
-					if (!response.ok)
+			if (
+				!Array.isArray(args.actions) ||
+				args.actions.length < 1 ||
+				args.actions.length > MAX_IMAGE_ACTIONS
+			)
+				invalid(`Image edits accept 1 to ${MAX_IMAGE_ACTIONS} actions per request`);
+			const actions = args.actions.map(
+				(entry, index) =>
+					readImageAction(entry) ?? invalid(`actions[${index}] must be {kind, args}`)
+			);
+			const dryRun = args.dry_run === true;
+			const outcome = await runImageActions({
+				editor,
+				services,
+				actions,
+				dryRun,
+				requestKey: request.id,
+				assertCurrent() {
+					if (args.project_id !== editor.id || authoredImageJSON(editor) !== startingJSON)
 						throw new EditorAgentOperationError(
-							'missing_source',
-							`Image media ${media.id} cannot be decoded`
-						);
-					const bitmap = await createImageBitmap(await response.blob());
-					try {
-						sourceMedia.set(media.id, { ...media, width: bitmap.width, height: bitmap.height });
-					} finally {
-						bitmap.close();
-					}
-				}
-				for (const mediaID of mediaIDs) {
-					if (!sourceMedia.has(mediaID))
-						throw new EditorAgentOperationError(
-							'missing_source',
-							`Image media ${mediaID} is unavailable in this Workspace`
+							'stale_revision',
+							'Design changed while preparing the edit; nothing was applied'
 						);
 				}
-			}
-			if (authoredImageJSON(editor) !== startingJSON)
-				throw new EditorAgentOperationError(
-					'stale_revision',
-					'Design changed while resolving media'
-				);
-			let changedIDs: string[];
-			try {
-				changedIDs = editor.runAtomicEdits('Editor agent edit', () =>
-					(args.actions as ImageAction[]).flatMap((action) =>
-						applyImageAction(editor, action, sourceMedia)
-					)
-				);
-			} catch (error) {
-				if (error instanceof EditorAgentOperationError) throw error;
-				throw new EditorAgentOperationError(
-					'editor_busy',
-					error instanceof Error ? error.message : 'Image Editor is busy'
-				);
-			}
+			});
+			if (dryRun)
+				return {
+					status: outcome.status,
+					project_id: editor.id,
+					before_revision: revision,
+					after_revision: revision,
+					results: outcome.results,
+					problems: outcome.problems
+				};
+			if (outcome.problems.length) throw problemsError(outcome.problems);
+			const { results } = outcome;
 			const nextRevision = await editorAuthoredRevision(JSON.parse(authoredImageJSON(editor)));
 			if (nextRevision !== revision)
 				latestAgentChanges.set(editor, { before: revision, after: nextRevision, undone: false });
@@ -1148,7 +783,8 @@ export async function handleImageAgentRequest(
 				project_id: editor.id,
 				before_revision: revision,
 				after_revision: nextRevision,
-				changed_ids: changedIDs,
+				changed_ids: changedIDs(results),
+				results,
 				preview_state: 'pending',
 				persistence_state: nextRevision === revision ? editor.saveState : 'pending'
 			};

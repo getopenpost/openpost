@@ -154,7 +154,7 @@ export function applyImageEditorBrand(
 }
 
 /** The brand colors in their roles for a design whose page background is `sourceBackground`. */
-function imageEditorBrandPalette(
+export function imageEditorBrandPalette(
 	kit: ImageEditorBrandKit,
 	sourceBackground: string
 ): ImageEditorBrandPalette | null {
@@ -366,7 +366,7 @@ interface BrandFontChoices {
 	body?: FontChoice;
 }
 
-function brandFontChoices(kit: ImageEditorBrandKit): BrandFontChoices {
+export function brandFontChoices(kit: ImageEditorBrandKit): BrandFontChoices {
 	if (kit.text_styles.length > 0) {
 		const bySize = [...kit.text_styles].sort((left, right) => right.font_size - left.font_size);
 		return { heading: styleFont(bySize[0]), body: styleFont(bySize[bySize.length - 1]) };
@@ -425,7 +425,7 @@ function luminance(color: string): number {
 	return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
-function contrast(left: string, right: string): number {
+export function contrast(left: string, right: string): number {
 	const [light, dark] = [luminance(left), luminance(right)].sort((a, b) => b - a);
 	return (light + 0.05) / (dark + 0.05);
 }

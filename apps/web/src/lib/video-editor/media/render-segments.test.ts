@@ -262,6 +262,77 @@ describe('video segments', () => {
 		expect(planVideoSegments([{ firstFrame: 0, frameCount: 15 * 30 }], 30, 4)).toHaveLength(4);
 	});
 
+	it('scales encoded and splice segment sizes by frame count at 60 fps and keeps the clips of a short reel whole', () => {
+		const fps = 60;
+		const kfs = Array.from({ length: 40 }, (_, i) => i);
+		const media = [makeMedia('m60', { fps, keyframeTimestamps: kfs })];
+		// Two 7-second encoded clips + two 7-second copied clips at 60 fps (420 frames each).
+		const items = [0, 1, 2, 3].map((i) =>
+			makeVideoItem(`c${i}`, {
+				mediaId: 'm60',
+				from: i * 420,
+				durationInFrames: 420,
+				sourceStart: i * 500,
+				sourceFps: fps
+			})
+		);
+		const project = makeProject({ fps, duration: 28, items });
+		const groups = Array.from({ length: 7 }, (_, g) => ({
+			start: g,
+			advances: Array<boolean>(60).fill(true)
+		}));
+		const pieces: ExportPiece[] = [
+			{
+				firstFrame: 0,
+				frameCount: 420,
+				splice: { itemId: 'c0', mediaId: 'm60', input: 1, groups }
+			},
+			{ firstFrame: 420, frameCount: 420 },
+			{
+				firstFrame: 840,
+				frameCount: 420,
+				splice: { itemId: 'c2', mediaId: 'm60', input: 1, groups }
+			},
+			{ firstFrame: 1260, frameCount: 420 }
+		];
+		const segments = planVideoSegments(pieces, fps, 8, {
+			project,
+			media,
+			startFrame: 0,
+			bitrate: 14_000_000
+		});
+		const spliceSegs = segments.filter((s) => s.splice);
+		const encodeSegs = segments.filter((s) => !s.splice);
+		expect(spliceSegs.length).toBeGreaterThanOrEqual(6);
+		expect(Math.max(...spliceSegs.map((s) => s.frameCount))).toBeLessThanOrEqual(120);
+		expect(encodeSegs.length).toBeGreaterThanOrEqual(6);
+
+		// Three 4 s clips: smaller pieces would decode more of the recording and finish later.
+		const reelKfs = Array.from({ length: 40 }, (_, i) => i);
+		const reelMedia = [
+			makeMedia('p4k', { width: 3840, height: 2160, fps: 30, keyframeTimestamps: reelKfs })
+		];
+		const reelItems = [0, 1, 2].map((i) =>
+			makeVideoItem(`r${i}`, {
+				mediaId: 'p4k',
+				from: i * 120,
+				durationInFrames: 120,
+				sourceStart: i * 300,
+				sourceFps: 30,
+				sourceWidth: 3840,
+				sourceHeight: 2160
+			})
+		);
+		const reelProject = makeProject({ fps: 30, duration: 12, items: reelItems });
+		const reelSegs = planVideoSegments([{ firstFrame: 0, frameCount: 360 }], 30, 6, {
+			project: reelProject,
+			media: reelMedia,
+			startFrame: 0,
+			bitrate: 12_000_000
+		});
+		expect(reelSegs.map((s) => s.frameCount)).toEqual([120, 120, 120]);
+	});
+
 	it('scales worker counts across core counts, encoder type, memory tiers, and 4K', () => {
 		// Software 1080p across 4, 8, 12, 16, 24, 32 threads on 8 GB / unknown memory.
 		expect(segmentWorkerCount(4, 8)).toBe(2);
@@ -288,9 +359,9 @@ describe('video segments', () => {
 		expect(segmentWorkerCount(16, 16, uhd)).toBe(4);
 		expect(segmentWorkerCount(16, 8, { ...uhd, hardware: true })).toBe(2);
 
-		// 4K recordings hold decoded pictures too, whatever size comes out.
+		// 4K recordings hold bounded decoded pictures too, whatever size comes out.
 		const sourcePixels = 3840 * 2160;
-		expect(segmentWorkerCount(16, 8, { sourcePixels })).toBe(3);
+		expect(segmentWorkerCount(16, 8, { sourcePixels })).toBe(4);
 		expect(segmentWorkerCount(16, 32, { sourcePixels })).toBe(8);
 		expect(segmentWorkerCount(16, 8, { ...uhd, sourcePixels })).toBe(1);
 		expect(segmentWorkerCount(16, 32, { ...uhd, sourcePixels })).toBe(4);

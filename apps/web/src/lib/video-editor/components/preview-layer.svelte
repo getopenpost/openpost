@@ -108,13 +108,11 @@
 	} from '#lib/video-editor/typography/text-fonts.svelte.ts';
 	import type { ItemEffect } from '#lib/video-editor/effects/types.ts';
 	import type { RegisterPreviewSource } from '#lib/video-editor/preview/source-provider.ts';
-	import { TimelineFrameRenderer } from '#lib/video-editor/media/render-export.ts';
+	import type { TimelineFrameRenderer } from '#lib/video-editor/media/render-export.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import { applyCompositionControlOverrides } from '#lib/video-editor/sequences/composition-controls.ts';
-	import {
-		LottieRenderer,
-		mapTimelineFrameToLottieFrame
-	} from '#lib/video-editor/lottie/frame-provider.ts';
+	import type { LottieRenderer } from '#lib/video-editor/lottie/frame-provider.ts';
+	import { mapTimelineFrameToLottieFrame } from '#lib/video-editor/lottie/frame-map.ts';
 	import {
 		resolveLottieRenderSpec,
 		type LottieRenderSpec
@@ -1190,35 +1188,34 @@
 			composition.compositionControls,
 			nestedControlOverrides
 		);
-		const renderer = new TimelineFrameRenderer(
-			{
-				...editorSession.project,
-				metadata: {
-					width: composition.width,
-					height: composition.height,
-					fps: composition.fps,
-					backgroundColor: composition.backgroundColor ?? '#000000'
-				},
-				timeline: {
-					pointerTracks: composition.pointerTracks,
-					items: compositionItems,
-					tracks: composition.tracks,
-					transitions: composition.transitions,
-					compositions: sequenceStore.compositions
-				}
+		const projectSnapshot = {
+			...editorSession.project,
+			metadata: {
+				width: composition.width,
+				height: composition.height,
+				fps: composition.fps,
+				backgroundColor: composition.backgroundColor ?? '#000000'
 			},
-			{ width: composition.width, height: composition.height }
-		);
+			timeline: {
+				pointerTracks: composition.pointerTracks,
+				items: compositionItems,
+				tracks: composition.tracks,
+				transitions: composition.transitions,
+				compositions: sequenceStore.compositions
+			}
+		};
+		const compositionSize = { width: composition.width, height: composition.height };
 		canvas.width = composition.width;
 		canvas.height = composition.height;
 		let disposed = false;
+		let renderer: TimelineFrameRenderer | null = null;
 		let request = 0;
 		let rendering = false;
 		let requestedFrame = 0;
 		const draw = async (frame: number) => {
 			requestedFrame = frame;
 			request++;
-			if (rendering || disposed) return;
+			if (rendering || disposed || !renderer) return;
 			rendering = true;
 			try {
 				while (!disposed) {
@@ -1247,11 +1244,22 @@
 				rendering = false;
 			}
 		};
-		renderCompositionFrame = (frame) => void draw(frame);
+		void import('#lib/video-editor/media/render-export.ts')
+			.then(({ TimelineFrameRenderer: FrameRenderer }) => {
+				if (disposed) return;
+				renderer = new FrameRenderer(projectSnapshot, compositionSize);
+				renderCompositionFrame = (frame) => void draw(frame);
+				const initialFrame = untrack(() => nestedSourceFrame);
+				if (initialFrame !== null) void draw(initialFrame);
+			})
+			.catch((error) => {
+				if (!disposed) logger.warn('Could not load nested composition renderer', error);
+			});
 		return () => {
 			disposed = true;
 			if (renderCompositionFrame) renderCompositionFrame = null;
-			renderer.dispose();
+			renderer?.dispose();
+			renderer = null;
 		};
 	});
 
@@ -1312,20 +1320,30 @@
 		if (item.type !== 'lottie' || !canvas || !sourceUrl || !spec) return;
 		lottieReadyRevision = 0;
 		lottieRevision = 0;
-		const renderer = new LottieRenderer(canvas, {
-			...(spec.data ? { data: spec.data } : { src: sourceUrl }),
-			themeData: spec.themeData ?? undefined,
-			slots: spec.slots ?? undefined
-		});
-		lottieRenderer = renderer;
 		let disposed = false;
-		void renderer.ready.then(() => {
-			if (!disposed) lottieReadyRevision = untrack(() => lottieReadyRevision) + 1;
-		});
+		let activeRenderer: LottieRenderer | null = null;
+		void import('#lib/video-editor/lottie/frame-provider.ts')
+			.then(({ LottieRenderer: RuntimeLottieRenderer }) => {
+				if (disposed) return;
+				const renderer = new RuntimeLottieRenderer(canvas, {
+					...(spec.data ? { data: spec.data } : { src: sourceUrl }),
+					themeData: spec.themeData ?? undefined,
+					slots: spec.slots ?? undefined
+				});
+				activeRenderer = renderer;
+				lottieRenderer = renderer;
+				void renderer.ready.then(() => {
+					if (!disposed) lottieReadyRevision = untrack(() => lottieReadyRevision) + 1;
+				});
+			})
+			.catch((error) => {
+				if (!disposed) logger.warn('Could not load Lottie renderer', error);
+			});
 		return () => {
 			disposed = true;
-			renderer.destroy();
-			if (lottieRenderer === renderer) lottieRenderer = null;
+			activeRenderer?.destroy();
+			if (activeRenderer && lottieRenderer === activeRenderer) lottieRenderer = null;
+			activeRenderer = null;
 		};
 	});
 

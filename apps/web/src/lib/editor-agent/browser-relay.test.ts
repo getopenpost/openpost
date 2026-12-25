@@ -8,6 +8,10 @@ interface RecordedResponse {
 	status: string;
 }
 
+interface PollWaiter {
+	wake: (() => void) | null;
+}
+
 type RelayMockPayload =
 	| { session: { id: string }; epoch: string }
 	| { request: EditorAgentRequest | null }
@@ -40,7 +44,7 @@ describe('browser-relay concurrent export_status wait', () => {
 				status: 'leased'
 			}
 		];
-		let wakeNext: (() => void) | null = null;
+		const waiter: PollWaiter = { wake: null };
 		const responses = new Map<string, RecordedResponse>();
 		let resolveAll!: () => void;
 		const allAnswered = new Promise<void>((resolve) => {
@@ -58,10 +62,10 @@ describe('browser-relay concurrent export_status wait', () => {
 				if (url.includes('/next?')) {
 					if (queue.length === 0) {
 						await new Promise<void>((resolve) => {
-							wakeNext = resolve;
+							waiter.wake = resolve;
 							init?.signal?.addEventListener('abort', () => resolve(), { once: true });
 						});
-						wakeNext = null;
+						waiter.wake = null;
 					}
 					if (init?.signal?.aborted) {
 						throw new DOMException('Aborted', 'AbortError');
@@ -119,7 +123,7 @@ describe('browser-relay concurrent export_status wait', () => {
 				arguments: { project_id: 'proj-1', export_id: exportJob.export_id },
 				status: 'leased'
 			});
-			wakeNext?.();
+			waiter.wake?.();
 
 			await allAnswered;
 			const cancelReply = responses.get('req-cancel')!;

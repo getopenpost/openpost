@@ -78,7 +78,13 @@ describe('exportReasons', () => {
 			])
 		);
 		expect(
-			reasons.map((reason) => (reason.kind === 'cuts' ? 'cuts' : reason.blocker.code))
+			reasons.map((reason) =>
+				reason.kind === 'cuts'
+					? 'cuts'
+					: reason.kind === 'blocker'
+						? reason.blocker.code
+						: reason.refusal.code
+			)
 		).toEqual(['gap', 'output-size', 'cuts']);
 	});
 });

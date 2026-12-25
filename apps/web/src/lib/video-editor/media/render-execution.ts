@@ -13,6 +13,7 @@ import type {
 	RenderExportResult
 } from './render-export';
 import { saveRenderedExportArtifact } from './persist-rendered-export';
+import { buildExportReceiptMap, saveExportReceipt } from '../export/export-time-map';
 import { planExport } from '../export/export-plan';
 import { pageFontFaces } from '../typography/text-fonts.svelte';
 import {
@@ -360,6 +361,18 @@ export async function renderVideoExport(
 			artifact = await render({});
 		}
 		const saved = await saveRenderedExportArtifact(project.id, artifact);
+		await saveExportReceipt(
+			project.id,
+			buildExportReceiptMap({
+				project,
+				sequenceId: options.sequenceId,
+				revision: options.revision,
+				fileName: saved.fileName,
+				savedPath: saved.relPath,
+				range: options.range,
+				mediaList: mediaPool.mediaList
+			})
+		);
 		return { ...saved, threadFallbackReason };
 	} finally {
 		finishProfile?.();
@@ -401,7 +414,20 @@ export async function renderAudioExport(
 			threadFallbackReason = reason;
 			artifact = await render();
 		}
-		return { ...(await saveRenderedExportArtifact(project.id, artifact)), threadFallbackReason };
+		const saved = await saveRenderedExportArtifact(project.id, artifact);
+		await saveExportReceipt(
+			project.id,
+			buildExportReceiptMap({
+				project,
+				sequenceId: options.sequenceId,
+				revision: options.revision,
+				fileName: saved.fileName,
+				savedPath: saved.relPath,
+				range: options.range,
+				mediaList: mediaPool.mediaList
+			})
+		);
+		return { ...saved, threadFallbackReason };
 	} finally {
 		finishProfile?.();
 	}

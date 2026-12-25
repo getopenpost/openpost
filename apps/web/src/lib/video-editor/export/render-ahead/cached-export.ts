@@ -1,0 +1,718 @@
+/**
+ * Bridges the OPFS piece store with video/audio export and preflight readiness inspection.
+ *
+ * Exports reuse every valid stored piece (rebasing timestamps and applying StreamJoiner slice
+ * rewriting when needed), render only missing or incompatible pieces in workers, and persist
+ * every freshly rendered piece for subsequent exports.
+ */
+import { canEncodeVideo, getFirstEncodableVideoCodec, type VideoCodec } from 'mediabunny';
+import type { MediaMetadata } from '@openpost/editor-shared/media';
+import { throwIfAborted } from '@openpost/editor-shared/abort';
+import type { Project } from '../../project/types';
+import type { AudioEncoder } from '../../media/export-audio';
+import { mixDurationSeconds } from '../../audio/bounded-audio-mixer';
+import {
+	describeEncoderConfig,
+	descriptionBytes,
+	joinEncodedSegment,
+	sameBytes,
+	supportedExportVideoCodecs,
+	timelineMixEntries
+} from '../../media/render-export';
+import {
+	encodeSegmentsInWorkers,
+	SPLICE_FAILED,
+	type EncodedVideoSegment,
+	type OpenSegmentWorker,
+	type SegmentWorkerLimits,
+	type VideoSegment,
+	type VideoSegmentEncoder,
+	type VideoSegmentJob,
+	type VideoSegmentSettings
+} from '../../media/render-segments';
+import type { SegmentPlanContext } from '../../media/segment-plan';
+import { ENCODER_INPUT, prepareSplices } from '../../media/splice-job';
+import { encodesFromMemory } from '../../media/video-picture-composer';
+import { pageFontFaces, type TextFontFace } from '../../typography/text-fonts.svelte';
+import { StreamJoiner } from '../avc/stream-joiner';
+import { defaultAudioCodecFor, isVideoContainer, type VideoContainer } from '../container-formats';
+import { estimateExportSeconds } from '../export-fixes';
+import { exportSpeedFactor } from '../export-speed';
+import type { InstantPlan } from '../instant-plan';
+import { decoderConfigKey } from '../instant-sources';
+import { renderVideoBitrate, type RenderQuality } from '../render-bitrate';
+import type { ExportPiece } from '../splice-plan';
+import { fingerprintAudioJob, fingerprintVideoSegment } from './fingerprint';
+import {
+	renderAheadStore,
+	type DecodedCachedVideoSegment,
+	type RenderAheadPieceStore
+} from './piece-store';
+import { planStableVideoSegments } from './stable-pieces';
+import { renderAheadScopeForWorkspace } from './version';
+
+const MIX_AUDIO_BITRATE = 192_000;
+
+export interface PreparedExportPieces {
+	segments: VideoSegment[];
+	workCosts: number[];
+	hashes: string[];
+	hardware: boolean;
+	fromMemory: boolean;
+	encoderConfigKey: string | undefined;
+	joiner: StreamJoiner | null;
+	join: readonly Uint8Array[] | undefined;
+	fonts: readonly TextFontFace[];
+}
+
+export interface PreparePiecesInput {
+	project: Project;
+	media: readonly MediaMetadata[];
+	settings: VideoSegmentSettings;
+	quality: RenderQuality;
+	totalFrames: number;
+	pieces?: readonly ExportPiece[];
+	fonts?: readonly TextFontFace[];
+}
+
+/** Plan stable pieces and compute their allow-everything fingerprints for an export or pre-render. */
+export async function prepareExportPiecePlan(
+	input: PreparePiecesInput
+): Promise<PreparedExportPieces> {
+	const { project, media, settings, quality, totalFrames } = input;
+	const fps = project.metadata.fps;
+	const pieces = input.pieces ?? [{ firstFrame: 0, frameCount: totalFrames }];
+	const fonts = input.fonts ?? (globalThis.document ? pageFontFaces() : []);
+	const hardware = await canEncodeVideo(settings.codec, {
+		width: settings.width,
+		height: settings.height,
+		bitrate: settings.bitrate,
+		hardwareAcceleration: 'prefer-hardware'
+	}).catch(() => false);
+	const fromMemory = settings.join ? true : await encodesFromMemory(settings).catch(() => true);
+	const described = await describeEncoderConfig(settings, fps, fromMemory).catch(() => null);
+	const encoderConfigKey = described ? decoderConfigKey(described.decoderConfig) : undefined;
+	const joiner = settings.join ? new StreamJoiner(settings.join) : null;
+
+	const hasTimeline = Boolean(project.timeline?.items?.length);
+	const context: SegmentPlanContext | undefined =
+		hasTimeline || media.length > 0
+			? {
+					project,
+					media,
+					startFrame: settings.startFrame,
+					width: settings.width,
+					height: settings.height,
+					bitrate: settings.bitrate
+				}
+			: undefined;
+
+	const { segments, workCosts } = planStableVideoSegments(pieces, fps, context);
+	const environment = {
+		quality,
+		colorHandling: fromMemory ? ('memory-bt709-limited' as const) : ('canvas-gpu' as const),
+		hardware,
+		encoderConfigKey,
+		fonts,
+		joinDescription: joiner?.description ?? null
+	};
+
+	const hashes = await Promise.all(
+		segments.map((segment) =>
+			fingerprintVideoSegment({
+				project,
+				media,
+				settings,
+				segment,
+				environment
+			})
+		)
+	);
+
+	return {
+		segments,
+		workCosts,
+		hashes,
+		hardware,
+		fromMemory,
+		encoderConfigKey,
+		joiner,
+		join: settings.join,
+		fonts
+	};
+}
+
+function segmentEndsWithKey(segment: EncodedVideoSegment): boolean {
+	return segment.packets.at(-1)?.type === 'key';
+}
+
+function finalizeSegmentForStream(
+	decoded: DecodedCachedVideoSegment,
+	segment: VideoSegment,
+	joiner: StreamJoiner | null,
+	join: readonly Uint8Array[] | undefined,
+	prevEndedWithKey: boolean,
+	prevJoinedIndex: number | undefined
+): EncodedVideoSegment | null {
+	if (decoded.raw) {
+		if (!joiner || !join) return decoded.segment;
+		if (!sameBytes(descriptionBytes(decoded.segment.decoderConfig), join[ENCODER_INPUT]!)) {
+			return null;
+		}
+		try {
+			return joinEncodedSegment(decoded.segment, joiner, join);
+		} catch {
+			return null;
+		}
+	}
+	// Already-joined spliced segment: verify it belongs to the exact same StreamJoiner output.
+	if (!joiner || !sameBytes(descriptionBytes(decoded.segment.decoderConfig), joiner.description)) {
+		return null;
+	}
+	if (
+		prevEndedWithKey &&
+		decoded.segment.packets[0]?.type === 'key' &&
+		decoded.joinedIndex !== undefined &&
+		decoded.joinedIndex === prevJoinedIndex
+	) {
+		return null;
+	}
+	return decoded.segment;
+}
+
+export interface CachedSegmentEncoderOptions {
+	workspaceId?: string;
+	quality: RenderQuality;
+	limitsFor: (splices: boolean, hardware: boolean) => SegmentWorkerLimits;
+	openWorker: OpenSegmentWorker;
+	media: () => MediaMetadata[];
+	store?: RenderAheadPieceStore;
+	onCachedFrames?: (frames: number) => void;
+}
+
+/**
+ * Wraps worker segment encoding with the OPFS piece store. Ready pieces stream from OPFS without
+ * opening workers; missing or corrupt pieces render in parallel workers and are stored on finish.
+ */
+export function createCachedSegmentEncoder(
+	options: CachedSegmentEncoderOptions
+): VideoSegmentEncoder {
+	const store = options.store ?? renderAheadStore;
+	const scope = renderAheadScopeForWorkspace(options.workspaceId);
+
+	return async function* (job: VideoSegmentJob): AsyncGenerator<EncodedVideoSegment> {
+		const media = job.media ?? options.media();
+		const plan = await prepareExportPiecePlan({
+			project: job.project,
+			media,
+			settings: job.settings,
+			quality: options.quality,
+			totalFrames: job.totalFrames,
+			pieces: job.pieces
+		});
+		const fps = job.project.metadata.fps;
+		const { segments, workCosts, hashes, joiner, join, encoderConfigKey, hardware } = plan;
+		const projectId = job.project.id;
+
+		// Check readiness without loading packet payloads into RAM up front.
+		const expectedKeyFor = (segment: VideoSegment): string | undefined =>
+			segment.splice ? undefined : encoderConfigKey;
+		const readyFlags = await Promise.all(
+			segments.map((segment, idx) =>
+				store.hasVideoSegment(scope, projectId, hashes[idx]!, expectedKeyFor(segment))
+			)
+		);
+
+		const missingOrigIndices: number[] = [];
+		const missingSegments: VideoSegment[] = [];
+		const missingCosts: number[] = [];
+		for (let i = 0; i < segments.length; i++) {
+			if (!readyFlags[i]) {
+				missingOrigIndices.push(i);
+				missingSegments.push({ ...segments[i]!, index: missingSegments.length });
+				missingCosts.push(workCosts[i]!);
+			}
+		}
+
+		let cachedFramesDone = 0;
+		let missingFramesDone = 0;
+		let reported = 0;
+		const reportProgress = (): void => {
+			const total = Math.min(job.totalFrames, cachedFramesDone + missingFramesDone);
+			if (total > reported) {
+				reported = total;
+				job.onProgress(reported);
+			}
+		};
+
+		const pendingWrites: Promise<boolean>[] = [];
+		const saveRendered = (
+			origIndex: number,
+			segment: VideoSegment,
+			encoded: EncodedVideoSegment
+		): void => {
+			const isRaw = !segment.splice || encoded.encodedFrames > 0;
+			// `writeVideoSegment` synchronously copies and encodes packet bytes before queuing OPFS I/O.
+			pendingWrites.push(
+				store
+					.writeVideoSegment({
+						scope,
+						projectId,
+						hash: hashes[origIndex]!,
+						segment: encoded,
+						firstFrame: segment.firstFrame,
+						frameCount: segment.frameCount,
+						fps,
+						raw: isRaw,
+						kind: segment.splice && encoded.encodedFrames === 0 ? 'splice' : 'encode',
+						joinedIndex: isRaw ? undefined : origIndex,
+						encoderConfigKey: isRaw ? decoderConfigKey(encoded.decoderConfig) : undefined
+					})
+					.catch(() => false)
+			);
+		};
+
+		const encodeOneFallback = async (
+			origIndex: number,
+			segment: VideoSegment
+		): Promise<EncodedVideoSegment> => {
+			let singleFrames = 0;
+			const singleJob: VideoSegmentJob = {
+				...job,
+				media,
+				settings: { ...job.settings, deferJoin: true },
+				planned: {
+					segments: [{ ...segment, index: 0 }],
+					workCosts: [workCosts[origIndex]!]
+				},
+				onProgress: (done) => {
+					const delta = Math.max(0, done - singleFrames);
+					singleFrames = done;
+					missingFramesDone += delta;
+					reportProgress();
+				}
+			};
+			for await (const raw of encodeSegmentsInWorkers(
+				singleJob,
+				{ total: 1, encoding: 1 },
+				options.openWorker
+			)) {
+				const remapped: EncodedVideoSegment = { ...raw, index: origIndex };
+				saveRendered(origIndex, segment, remapped);
+				if (joiner && join && (!segment.splice || remapped.encodedFrames > 0)) {
+					return joinEncodedSegment(remapped, joiner, join);
+				}
+				return remapped;
+			}
+			throw new Error('The video encoder produced no segment.');
+		};
+
+		// Start worker pool immediately for all missing segments so they overlap with OPFS reads.
+		let missingGen: AsyncGenerator<EncodedVideoSegment> | null = null;
+		let nextMissingPromise: Promise<IteratorResult<EncodedVideoSegment>> | null = null;
+		let nextMissingCursor = 0;
+		if (missingSegments.length > 0) {
+			const hasMissingSplices = missingSegments.some((s) => s.splice !== undefined);
+			const limits = options.limitsFor(hasMissingSplices, hardware);
+			const missingJob: VideoSegmentJob = {
+				...job,
+				media,
+				settings: { ...job.settings, deferJoin: true },
+				planned: { segments: missingSegments, workCosts: missingCosts },
+				onProgress: (done) => {
+					missingFramesDone = done;
+					reportProgress();
+				}
+			};
+			missingGen = encodeSegmentsInWorkers(missingJob, limits, options.openWorker);
+			nextMissingPromise = missingGen.next();
+		}
+
+		let streamConfigKey: string | null = null;
+		let prevEndedWithKey = false;
+		let prevJoinedIndex: number | undefined;
+		// Keep up to 2 ready OPFS segment reads in flight ahead of the muxer so disk I/O overlaps
+		// with MP4 packet writing without buffering the entire video in RAM.
+		const READ_AHEAD_WINDOW = 2;
+		const prefetched = new Map<number, Promise<DecodedCachedVideoSegment | null>>();
+		const schedulePrefetch = (fromIndex: number): void => {
+			for (let j = fromIndex; j < segments.length && prefetched.size < READ_AHEAD_WINDOW; j++) {
+				if (!readyFlags[j] || prefetched.has(j)) continue;
+				const seg = segments[j]!;
+				prefetched.set(
+					j,
+					store.readVideoSegment({
+						scope,
+						projectId,
+						hash: hashes[j]!,
+						targetIndex: j,
+						targetFirstFrame: seg.firstFrame,
+						fps,
+						frameCount: seg.frameCount,
+						expectedEncoderConfigKey: expectedKeyFor(seg)
+					})
+				);
+			}
+		};
+		schedulePrefetch(0);
+
+		try {
+			for (let origIndex = 0; origIndex < segments.length; origIndex++) {
+				throwIfAborted(job.signal, 'Render cancelled');
+				const segment = segments[origIndex]!;
+				let yielded: EncodedVideoSegment | null = null;
+
+				if (readyFlags[origIndex]) {
+					const readPromise =
+						prefetched.get(origIndex) ??
+						store.readVideoSegment({
+							scope,
+							projectId,
+							hash: hashes[origIndex]!,
+							targetIndex: origIndex,
+							targetFirstFrame: segment.firstFrame,
+							fps,
+							frameCount: segment.frameCount,
+							expectedEncoderConfigKey: expectedKeyFor(segment)
+						});
+					prefetched.delete(origIndex);
+					schedulePrefetch(origIndex + 1);
+					const decoded = await readPromise;
+					if (decoded) {
+						const candidate = finalizeSegmentForStream(
+							decoded,
+							segment,
+							joiner,
+							join,
+							prevEndedWithKey,
+							prevJoinedIndex
+						);
+						if (candidate) {
+							const cfgKey = decoderConfigKey(candidate.decoderConfig);
+							if (streamConfigKey === null || streamConfigKey === cfgKey) {
+								yielded = candidate;
+								cachedFramesDone += segment.frameCount;
+								options.onCachedFrames?.(segment.frameCount);
+								reportProgress();
+								prevJoinedIndex = decoded.raw ? origIndex : decoded.joinedIndex;
+							}
+						}
+					}
+					if (!yielded) {
+						// Damaged, evicted, or incompatible encoder setup: render fresh right now.
+						yielded = await encodeOneFallback(origIndex, segment);
+						prevJoinedIndex = origIndex;
+					}
+				} else {
+					const expectedOrig = missingOrigIndices[nextMissingCursor];
+					if (!nextMissingPromise || expectedOrig !== origIndex) {
+						throw new Error('Missing segment iterator out of sync.');
+					}
+					const step = await nextMissingPromise;
+					nextMissingCursor += 1;
+					nextMissingPromise =
+						nextMissingCursor < missingSegments.length && missingGen ? missingGen.next() : null;
+					if (step.done) throw new Error('Missing segment worker ended early.');
+
+					const rawSeg: EncodedVideoSegment = { ...step.value, index: origIndex };
+					saveRendered(origIndex, segment, rawSeg);
+					const isRaw = !segment.splice || rawSeg.encodedFrames > 0;
+					yielded = isRaw && joiner && join ? joinEncodedSegment(rawSeg, joiner, join) : rawSeg;
+					prevJoinedIndex = origIndex;
+				}
+
+				const config = decoderConfigKey(yielded.decoderConfig);
+				streamConfigKey ??= config;
+				if (streamConfigKey !== config) {
+					if (joiner) throw new Error(`${SPLICE_FAILED}encoder-settings-differ`);
+					throw new Error('WORKER_RUNTIME_ERROR:encoder-settings-differ');
+				}
+				prevEndedWithKey = segmentEndsWithKey(yielded);
+				yield yielded;
+			}
+		} finally {
+			if (missingGen) {
+				await missingGen.return(undefined).catch(() => undefined);
+			}
+		}
+		if (pendingWrites.length > 0) {
+			await Promise.allSettled(pendingWrites);
+			await store.flush();
+		}
+	};
+}
+
+/** Wraps an audio encoder with the OPFS piece store for exact, instant repeat audio muxing. */
+export function createCachedAudioEncoder(options: {
+	projectId: string;
+	workspaceId?: string;
+	media: () => MediaMetadata[];
+	inner: AudioEncoder;
+	store?: RenderAheadPieceStore;
+}): AudioEncoder {
+	const store = options.store ?? renderAheadStore;
+	const scope = renderAheadScopeForWorkspace(options.workspaceId);
+
+	return async function* (job, signal) {
+		const media = options.media();
+		const hash = await fingerprintAudioJob({ job, media });
+		const cached = await store.readAudio(scope, options.projectId, hash);
+		if (cached && cached.length > 0) {
+			for (const part of cached) {
+				throwIfAborted(signal, 'Render cancelled');
+				yield part;
+			}
+			return;
+		}
+		const collected: Array<{
+			decoderConfig?: AudioDecoderConfig;
+			packets: Array<{ data: Uint8Array<ArrayBuffer>; timestamp: number; duration: number }>;
+		}> = [];
+		for await (const part of options.inner(job, signal)) {
+			collected.push({
+				decoderConfig: part.decoderConfig,
+				packets: part.packets.map((packet) => ({
+					data: packet.data.slice(),
+					timestamp: packet.timestamp,
+					duration: packet.duration
+				}))
+			});
+			yield part;
+		}
+		if (!signal?.aborted && collected.length > 0) {
+			await store.writeAudio(scope, options.projectId, hash, collected).catch(() => false);
+		}
+	};
+}
+
+export interface RenderAheadReadiness {
+	totalPieces: number;
+	readyPieces: number;
+	totalFrames: number;
+	readyFrames: number;
+	/** 0..1 fraction of video frames already encoded and ready in browser storage. */
+	readyFraction: number;
+	audioReady: boolean;
+	missingFrames: number;
+	estimatedRemainingSeconds: number;
+}
+
+export interface ReadinessInspectInput {
+	project: Project;
+	media: readonly MediaMetadata[];
+	format: VideoContainer;
+	codec?: VideoCodec;
+	quality: RenderQuality;
+	width: number;
+	height: number;
+	range: { startFrame: number; endFrame: number };
+	subtitleMode: 'none' | 'burn' | 'sidecar' | 'embedded';
+	estimatedBytes: number;
+	plan?: InstantPlan;
+	workspaceId?: string;
+	signal?: AbortSignal;
+	store?: RenderAheadPieceStore;
+}
+
+/**
+ * Inspect how much of a planned export is already ready in the OPFS piece store and compute an
+ * accurate remaining-work time estimate for the export dialog and `export_preflight`.
+ */
+export async function inspectRenderAheadReadiness(
+	input: ReadinessInspectInput
+): Promise<RenderAheadReadiness> {
+	const store = input.store ?? renderAheadStore;
+	const scope = renderAheadScopeForWorkspace(input.workspaceId);
+	const fps = Math.max(1, input.project.metadata.fps);
+	const totalFrames = Math.max(0, input.range.endFrame - input.range.startFrame);
+	const durationSeconds = totalFrames / fps;
+
+	if (input.plan?.kind === 'instant' || totalFrames === 0) {
+		const est =
+			exportSpeedFactor('instant') *
+			estimateExportSeconds({
+				kind: 'instant',
+				estimatedBytes: input.estimatedBytes,
+				durationSeconds,
+				width: input.width,
+				height: input.height,
+				fps
+			});
+		return {
+			totalPieces: 0,
+			readyPieces: 0,
+			totalFrames,
+			readyFrames: totalFrames,
+			readyFraction: 1,
+			audioReady: true,
+			missingFrames: 0,
+			estimatedRemainingSeconds: est
+		};
+	}
+
+	const mixEntries = timelineMixEntries(
+		input.project,
+		input.range.startFrame,
+		input.range.endFrame
+	);
+	const hasAudio = mixEntries.length > 0;
+	let audioReady = !hasAudio;
+	if (hasAudio && isVideoContainer(input.format)) {
+		const audioCodec = defaultAudioCodecFor(input.format);
+		const audioHash = await fingerprintAudioJob({
+			job: {
+				entries: mixEntries,
+				durationSeconds: mixDurationSeconds(mixEntries),
+				codec: audioCodec,
+				bitrate: MIX_AUDIO_BITRATE
+			},
+			media: input.media
+		});
+		audioReady = await store.hasAudio(scope, input.project.id, audioHash);
+	}
+
+	if (input.plan?.kind === 'instant-video') {
+		const copySeconds = 0.2 + input.estimatedBytes / 150_000_000;
+		const audioSeconds = audioReady ? 0.05 : durationSeconds / 40;
+		return {
+			totalPieces: 0,
+			readyPieces: 0,
+			totalFrames,
+			readyFrames: totalFrames,
+			readyFraction: 1,
+			audioReady,
+			missingFrames: 0,
+			estimatedRemainingSeconds: exportSpeedFactor('instant-video') * (copySeconds + audioSeconds)
+		};
+	}
+
+	const items = input.project.timeline?.items ?? [];
+	const bitrate = renderVideoBitrate({
+		quality: input.quality,
+		width: input.width,
+		height: input.height,
+		startFrame: input.range.startFrame,
+		endFrame: input.range.endFrame,
+		items,
+		media: input.media
+	});
+	const requestedCodec = input.codec ?? (input.format === 'webm' ? 'vp9' : 'avc');
+	const supported = supportedExportVideoCodecs(input.format);
+	const codec = (await canEncodeVideo(requestedCodec, {
+		width: input.width,
+		height: input.height,
+		bitrate
+	}).catch(() => false))
+		? requestedCodec
+		: await getFirstEncodableVideoCodec(supported, {
+				width: input.width,
+				height: input.height,
+				bitrate
+			}).catch(() => requestedCodec);
+
+	const effectiveCodec = codec ?? requestedCodec;
+	const resolvedSubtitles =
+		input.subtitleMode === 'embedded' && input.format !== 'webm' && input.format !== 'mkv'
+			? 'burn'
+			: input.subtitleMode;
+	const settings: VideoSegmentSettings = {
+		format: input.format,
+		codec: effectiveCodec,
+		bitrate,
+		width: input.width,
+		height: input.height,
+		startFrame: input.range.startFrame,
+		burnSubtitles: resolvedSubtitles === 'burn'
+	};
+
+	const splices = await prepareSplices({
+		project: input.project,
+		media: input.media,
+		settings,
+		quality: input.quality,
+		totalFrames,
+		describeEncoder: async () =>
+			(await describeEncoderConfig(settings, fps, true))?.description ?? null,
+		signal: input.signal
+	}).catch(() => null);
+
+	const piecePlan = await prepareExportPiecePlan({
+		project: input.project,
+		media: input.media,
+		settings: { ...settings, join: splices?.join },
+		quality: input.quality,
+		totalFrames,
+		pieces: splices?.pieces
+	});
+
+	const readyFlags = await Promise.all(
+		piecePlan.segments.map((segment, idx) =>
+			store.hasVideoSegment(
+				scope,
+				input.project.id,
+				piecePlan.hashes[idx]!,
+				segment.splice ? undefined : piecePlan.encoderConfigKey
+			)
+		)
+	);
+
+	let readyPieces = 0;
+	let readyFrames = 0;
+	for (let i = 0; i < piecePlan.segments.length; i++) {
+		if (readyFlags[i]) {
+			readyPieces += 1;
+			readyFrames += piecePlan.segments[i]!.frameCount;
+		}
+	}
+	const missingFrames = Math.max(0, totalFrames - readyFrames);
+	const readyFraction = totalFrames > 0 ? Math.min(1, readyFrames / totalFrames) : 1;
+
+	const estimatedRemainingSeconds = estimateRemainingExportSeconds({
+		estimatedBytes: input.estimatedBytes,
+		durationSeconds,
+		totalFrames,
+		missingFrames,
+		audioReady,
+		width: input.width,
+		height: input.height,
+		fps
+	});
+
+	return {
+		totalPieces: piecePlan.segments.length,
+		readyPieces,
+		totalFrames,
+		readyFrames,
+		readyFraction,
+		audioReady,
+		missingFrames,
+		estimatedRemainingSeconds
+	};
+}
+
+/** Estimate seconds remaining for a render export, counting only uncached video and audio work. */
+export function estimateRemainingExportSeconds(input: {
+	estimatedBytes: number;
+	durationSeconds: number;
+	totalFrames: number;
+	missingFrames: number;
+	audioReady: boolean;
+	width: number;
+	height: number;
+	fps: number;
+}): number {
+	const readyRatio =
+		input.totalFrames > 0 ? Math.max(0, 1 - input.missingFrames / input.totalFrames) : 1;
+	const joinSeconds = 0.2 + (input.estimatedBytes * readyRatio) / 150_000_000;
+	const audioSeconds = input.audioReady ? 0.05 : input.durationSeconds / 40;
+	if (input.missingFrames === 0) {
+		return joinSeconds + audioSeconds;
+	}
+	const missingDuration = input.missingFrames / Math.max(1, input.fps);
+	const megapixels = Math.max(0.1, (input.width * input.height) / 1_000_000);
+	const framesPerSecond = 250 / megapixels;
+	const encodeSeconds =
+		exportSpeedFactor('render') *
+		(0.5 + (missingDuration * Math.max(1, input.fps)) / framesPerSecond);
+	return encodeSeconds + joinSeconds + audioSeconds;
+}

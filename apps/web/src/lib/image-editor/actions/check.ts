@@ -6,7 +6,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import { contrast } from '../brand-apply';
 import { imageEditorPageBackground } from '../document';
-import { computeImageGeometry } from '../fabric-adapter';
+import { computeImageGeometry } from '../image-geometry';
 import { imageEditorPageDimensions } from '../page-dimensions';
 import type {
 	ImageEditorDocument,

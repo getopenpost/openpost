@@ -1,6 +1,7 @@
 import { ImageEditorAnimationError } from './animation-error';
 import { abortable } from '#lib/abortable.ts';
 import { renderCurvedText } from './curved-text';
+import { imageEditorMediaCache } from './media-cache';
 import { imageEditorTextFontFamily, loadImageEditorTextFont } from './fonts';
 import { renderImageEditorLensEffect } from './lens-effects';
 import { readImageEditorGif } from './gif-client';
@@ -216,6 +217,7 @@ interface FabricCallbacks {
 const SNAP_SCREEN_PX = 10;
 const ROTATION_SNAP_ANGLE = 15;
 const MAX_INTERACTIVE_DIAMOND_BITMAP_DIMENSION = 1024;
+const MAX_INTERACTIVE_GRADE_DIMENSION = 1024;
 
 export interface ImageEditorSnapBounds {
 	left: number;
@@ -453,6 +455,8 @@ export class OpenPostFabricAdapter {
 	private signal?: AbortSignal;
 	private colorGradeComparisonPage = false;
 	private colorGradeComparisonLayerIDs = new Set<string>();
+	private interactivePreview = false;
+	private readonly readyFontFaces = new Set<string>();
 	private gradeRenderer: ImageGradeRenderer | null = null;
 	private gradeInputCanvas: HTMLCanvasElement | null = null;
 	private applyingPageGrade = false;
@@ -583,12 +587,18 @@ export class OpenPostFabricAdapter {
 		animation?: {
 			timeMs: number;
 			frameOverrides?: Readonly<Record<string, number>>;
+		},
+		options?: {
+			interactivePreview?: boolean;
 		}
 	): Promise<void> {
 		if (animation) {
 			this.animationTimeMs = animation.timeMs;
 			this.animationFrameOverrides = animation.frameOverrides ?? {};
 		}
+		const nextInteractivePreview = !this.staticMode && Boolean(options?.interactivePreview);
+		const previewChanged = nextInteractivePreview !== this.interactivePreview;
+		this.interactivePreview = nextInteractivePreview;
 		if (!this.canvas || !this.fabric) return;
 		const dimensions = imageEditorPageDimensions(document, page);
 		const previous = this.pageDimensions;
@@ -600,13 +610,14 @@ export class OpenPostFabricAdapter {
 			page.layers.flatMap((layer) => (layer.image?.animation ? [layer.image.media_id] : []))
 		);
 		for (const id of this.gifSources.keys()) if (!retainedGIFs.has(id)) this.gifSources.delete(id);
-		await this.renderPage(document, page, reset);
+		await this.renderPage(document, page, reset, previewChanged);
 	}
 
 	private async renderPage(
 		document: ImageEditorDocument,
 		page: ImageEditorPage,
-		reset: boolean
+		reset: boolean,
+		previewChanged = false
 	): Promise<void> {
 		if (!this.canvas || !this.fabric) return;
 		const sequence = ++this.renderSequence;
@@ -634,7 +645,15 @@ export class OpenPostFabricAdapter {
 					[...previousLayers.values()].some(
 						(layer) => layer.type === 'group' && this.layerByID.get(layer.id) !== layer
 					));
-			const background = JSON.stringify(imageEditorPageBackground(page));
+			const backgroundValue = imageEditorPageBackground(page);
+			const background = JSON.stringify(backgroundValue);
+			const orderedLayers = imageEditorLayerRenderOrder(page.layers);
+			await this.preloadPageAssets(
+				orderedLayers,
+				backgroundValue,
+				reset || background !== this.backgroundSnapshot
+			);
+			if (sequence !== this.renderSequence) return;
 			if (reset || background !== this.backgroundSnapshot) {
 				if (this.backgroundObject) {
 					this.canvas.remove(this.backgroundObject);
@@ -660,7 +679,6 @@ export class OpenPostFabricAdapter {
 				this.layerSnapshots.delete(id);
 				this.alphaHitMasks.delete(id);
 			}
-			const orderedLayers = imageEditorLayerRenderOrder(page.layers);
 			for (const layer of orderedLayers) {
 				const previous = this.layerSnapshots.get(layer.id);
 				let object = this.objectByLayerID.get(layer.id);
@@ -668,10 +686,20 @@ export class OpenPostFabricAdapter {
 					layer.image?.animation &&
 					object?.__imageEditorAnimationSourceIndex !== this.animationSourceIndex(layer)
 				);
+				const needsPreviewRefresh =
+					previewChanged &&
+					layer.type === 'image' &&
+					Boolean(
+						layer.image &&
+						!layer.image.lens_effect &&
+						(layer.image.color_grade_version === IMAGE_COLOR_GRADE_VERSION ||
+							layer.image.adjustments.blur > 0)
+					);
 				if (
 					previous === layer &&
 					object &&
 					!animationChanged &&
+					!needsPreviewRefresh &&
 					!this.curvedTextNeedsRefresh.has(object)
 				) {
 					// Ancestor edits change inherited flags without changing the child artwork.
@@ -713,6 +741,7 @@ export class OpenPostFabricAdapter {
 					this.canvas.add(object);
 					this.refreshDecorations(layer, object);
 				} else if (
+					needsPreviewRefresh ||
 					this.curvedTextNeedsRefresh.has(object) ||
 					JSON.stringify(previous) !== JSON.stringify(layer) ||
 					layerIsVisibleIn(previous, previousLayers) !== this.layerIsVisible(layer) ||
@@ -736,6 +765,53 @@ export class OpenPostFabricAdapter {
 				this.callbacks.onImageLoading?.(null);
 			}
 		}
+	}
+
+	private async preloadPageAssets(
+		orderedLayers: readonly ImageEditorLayer[],
+		background: ReturnType<typeof imageEditorPageBackground>,
+		backgroundChanged: boolean
+	): Promise<void> {
+		const signal = this.renderSignal;
+		const mediaURLs = new Set<string>();
+		const textLayersToWarm: NonNullable<ImageEditorLayer['text']>[] = [];
+		const seenFontKeys = new Set<string>();
+		if (backgroundChanged && background.type === 'image' && background.image?.media_id) {
+			mediaURLs.add(getAuthenticatedMediaURL(`/media/${background.image.media_id}`));
+		}
+		for (const layer of orderedLayers) {
+			const previous = this.layerSnapshots.get(layer.id);
+			const object = this.objectByLayerID.get(layer.id);
+			const needsCreate = !previous || !object || this.requiresObjectRebuild(previous, layer);
+			if (!needsCreate) continue;
+			if (layer.type === 'image' && layer.image && !layer.image.animation) {
+				mediaURLs.add(getAuthenticatedMediaURL(`/media/${layer.image.media_id}`));
+			} else if (layer.type === 'text' && layer.text) {
+				const fontKey = `${layer.text.font_asset_id ?? ''}:${layer.text.font_family}:${layer.text.font_weight}:${layer.text.font_style ?? 'normal'}`;
+				if (!seenFontKeys.has(fontKey)) {
+					seenFontKeys.add(fontKey);
+					textLayersToWarm.push(layer.text);
+				}
+			}
+		}
+		if (mediaURLs.size === 0 && textLayersToWarm.length === 0) return;
+		const tasks: Promise<unknown>[] = [];
+		for (const url of mediaURLs) {
+			tasks.push(imageEditorMediaCache.load(url, signal).catch(() => undefined));
+		}
+		for (const text of textLayersToWarm) {
+			tasks.push(
+				(async () => {
+					try {
+						await loadImageEditorTextFont(text, undefined, signal);
+					} catch {
+						// Layer creation handles missing font reporting individually.
+					}
+					if (!signal.aborted) await this.ensureTextFontReady(text);
+				})()
+			);
+		}
+		await Promise.all(tasks);
 	}
 
 	async setColorGradeComparisonBefore(options: {
@@ -946,8 +1022,23 @@ export class OpenPostFabricAdapter {
 		return [...new Set(matches)];
 	}
 
+	private ensureFullResolutionPreview(): void {
+		if (!this.interactivePreview || !this.canvas) return;
+		this.interactivePreview = false;
+		let updated = false;
+		for (const layer of this.page.layers) {
+			if (layer.type !== 'image' || !layer.image || layer.image.lens_effect) continue;
+			const object = this.objectByLayerID.get(layer.id);
+			if (!object) continue;
+			this.updateObject(object, layer);
+			updated = true;
+		}
+		if (updated) this.canvas.renderAll();
+	}
+
 	rasterizeLayerIDs(ids: string[]): ImageData | null {
 		if (!this.canvas || this.staticMode || ids.length === 0) return null;
+		this.ensureFullResolutionPreview();
 		const expanded = new Set(ids);
 		let changed = true;
 		while (changed) {
@@ -985,6 +1076,7 @@ export class OpenPostFabricAdapter {
 
 	samplePagePixelGrid(point: SelectionPoint, radius = 4): ImageEditorPixelGrid | null {
 		if (!this.canvas || this.staticMode) return null;
+		this.ensureFullResolutionPreview();
 		const centerX = Math.floor(point.x);
 		const centerY = Math.floor(point.y);
 		if (
@@ -1010,6 +1102,7 @@ export class OpenPostFabricAdapter {
 	}
 
 	sampleLayerPixelGrid(id: string, point: SelectionPoint, radius = 4): ImageEditorPixelGrid | null {
+		this.ensureFullResolutionPreview();
 		const object = this.objectByLayerID.get(id);
 		if (!object || !globalThis.document) return null;
 		const { width: pageWidth, height: pageHeight } = imageEditorPageDimensions(
@@ -1106,6 +1199,7 @@ export class OpenPostFabricAdapter {
 		id: string,
 		point: SelectionPoint
 	): { image: ImageData; point: SelectionPoint } | null {
+		this.ensureFullResolutionPreview();
 		const object = this.objectByLayerID.get(id);
 		const geometry = this.layerLocalGeometry(id, point);
 		if (!object || !geometry) return null;
@@ -1794,12 +1888,17 @@ export class OpenPostFabricAdapter {
 		if (!fonts || !this.fabric) return;
 		const family = imageEditorTextFontFamily(text);
 		const face = `${text.font_style ?? 'normal'} ${text.font_weight} 16px "${family}"`;
+		if (this.readyFontFaces.has(face)) return;
 		try {
-			if (fonts.check(face)) return;
+			if (fonts.check(face)) {
+				this.readyFontFaces.add(face);
+				return;
+			}
 			await fonts.load(face);
 		} catch {
 			return;
 		}
+		this.readyFontFaces.add(face);
 		this.fabric.cache.clearFontCache(family);
 	}
 
@@ -1816,24 +1915,14 @@ export class OpenPostFabricAdapter {
 		const fabric = this.fabric;
 		if (!fabric || this.disposed) return null;
 		const signal = this.renderSignal;
-		let objectURL: string | undefined;
 		try {
 			signal.throwIfAborted();
-			const response = await fetch(getAuthenticatedMediaURL(`/media/${mediaID}`), {
-				credentials: 'include',
-				signal
-			});
-			if (!response.ok) throw new Error(`Missing media ${mediaID}`);
-			const blob = await response.blob();
+			const url = getAuthenticatedMediaURL(`/media/${mediaID}`);
+			const element = await imageEditorMediaCache.load(url, signal);
 			signal.throwIfAborted();
-			objectURL = URL.createObjectURL(blob);
-			this.objectURLs.add(objectURL);
-			const image: FabricImageObject = await fabric.FabricImage.fromURL(objectURL, { signal });
-			signal.throwIfAborted();
-			image.__imageEditorObjectURL = objectURL;
+			const image: FabricImageObject = new fabric.FabricImage(element);
 			return image;
 		} catch {
-			if (objectURL) this.revokeObjectURL(objectURL);
 			if (!signal.aborted) this.callbacks.onMissingMedia?.(mediaID, layerID);
 			return null;
 		}
@@ -2768,6 +2857,7 @@ export class OpenPostFabricAdapter {
 	}
 
 	private alphaHitMask(id: string): ImageEditorAlphaHitMask | null {
+		this.ensureFullResolutionPreview();
 		const cached = this.alphaHitMasks.get(id);
 		if (cached) return cached;
 		const object = this.objectByLayerID.get(id);
@@ -2835,8 +2925,10 @@ export class OpenPostFabricAdapter {
 		]);
 		if (image.__imageEditorFilterKey === filterKey) return;
 		if (this.layerGradeBefore(layer.id)) {
-			image.filters = [];
-			image.applyFilters();
+			if ((image.filters?.length ?? 0) > 0) {
+				image.filters = [];
+				image.applyFilters();
+			}
 			image.__imageEditorFilterKey = filterKey;
 			return;
 		}
@@ -2920,6 +3012,10 @@ export class OpenPostFabricAdapter {
 		if (adjustment.blur) {
 			filters.push(new this.fabric.filters.Blur({ blur: clamp(adjustment.blur, 0, 1) }));
 		}
+		if (filters.length === 0 && (image.filters?.length ?? 0) === 0) {
+			image.__imageEditorFilterKey = filterKey;
+			return;
+		}
 		image.filters = filters;
 		image.applyFilters();
 		image.__imageEditorFilterKey = filterKey;
@@ -2955,14 +3051,31 @@ export class OpenPostFabricAdapter {
 		sourceWidth: number,
 		sourceHeight: number
 	): ImageGradeRenderPlan {
-		// Interactive pixels feed selection/erase tools; exports retain full source detail.
-		if (!this.staticMode || this.renderScale >= 1 || layer.image?.lens_effect)
+		// Interactive pixels feed selection/erase tools when settled; exports retain full source detail.
+		// Thumbnails (staticMode && renderScale < 1) and active Color slider drags (interactivePreview,
+		// when selection/erase tools are inactive) downsample to display bounds and restore exact full
+		// resolution immediately on release.
+		const downsampleForThumbnail = this.staticMode && this.renderScale < 1;
+		const downsampleForColorDrag = !this.staticMode && this.interactivePreview;
+		if ((!downsampleForThumbnail && !downsampleForColorDrag) || layer.image?.lens_effect)
 			return { width: sourceWidth, height: sourceHeight };
 		const geometry = computeImageGeometry(layer, sourceWidth, sourceHeight);
-		const scale = Math.min(
-			1,
-			Math.max(Math.abs(geometry.scaleX), Math.abs(geometry.scaleY)) * this.renderScale
-		);
+		let scale: number;
+		if (downsampleForThumbnail) {
+			scale = Math.min(
+				1,
+				Math.max(Math.abs(geometry.scaleX), Math.abs(geometry.scaleY)) * this.renderScale
+			);
+		} else {
+			const maxSource = Math.max(sourceWidth, sourceHeight);
+			const maxGeometry = Math.max(geometry.width, geometry.height);
+			const baseDimension = layer.image?.adjustments.blur ? maxSource : maxGeometry;
+			if (baseDimension <= MAX_INTERACTIVE_GRADE_DIMENSION) {
+				return { width: sourceWidth, height: sourceHeight };
+			}
+			scale = MAX_INTERACTIVE_GRADE_DIMENSION / baseDimension;
+		}
+		if (scale >= 1) return { width: sourceWidth, height: sourceHeight };
 		// Blur uses neighboring source pixels and a radius relative to the whole image.
 		if (layer.image?.adjustments.blur) {
 			return {
@@ -3002,15 +3115,51 @@ export class OpenPostFabricAdapter {
 		const adjustments = this.layerGradeBefore(layer.id)
 			? defaultImageAdjustments()
 			: layer.image.adjustments;
-		const key = JSON.stringify([size.width, size.height, size.sourceBounds, adjustments]);
+		const hasGrade = hasEditorColorGrade(adjustments);
+		const source = image.__imageEditorGradeSource;
+		const sourceWidth =
+			'naturalWidth' in source
+				? source.naturalWidth
+				: 'videoWidth' in source
+					? source.videoWidth
+					: source.width;
+		const sourceHeight =
+			'naturalHeight' in source
+				? source.naturalHeight
+				: 'videoHeight' in source
+					? source.videoHeight
+					: source.height;
+		const key = JSON.stringify([
+			size.width,
+			size.height,
+			size.sourceBounds,
+			hasGrade ? adjustments : null
+		]);
 		image.__imageEditorGradeGeometry = size.geometry;
 		if (image.__imageEditorGradeKey === key) return;
-		const graded = this.renderLayerGrade(
-			image.__imageEditorGradeSource,
-			size,
-			adjustments,
-			image.__imageEditorGradeCanvas
-		);
+		// Skip GPU upload, CPU readback, and 24MP offscreen canvas allocation when no color grade is active.
+		if (
+			!hasGrade &&
+			!size.sourceBounds &&
+			size.width === sourceWidth &&
+			size.height === sourceHeight
+		) {
+			if (image.getElement() !== source) {
+				image.filters = [];
+				image.__imageEditorFilterKey = undefined;
+				image.setElement(source);
+			}
+			if (image.__imageEditorGradeCanvas) {
+				image.__imageEditorGradeCanvas.width = image.__imageEditorGradeCanvas.height = 0;
+				image.__imageEditorGradeCanvas = undefined;
+			}
+			image.__imageEditorGradeBackend = undefined;
+			image.__imageEditorRenderWidth = sourceWidth;
+			image.__imageEditorRenderHeight = sourceHeight;
+			image.__imageEditorGradeKey = key;
+			return;
+		}
+		const graded = this.renderLayerGrade(source, size, adjustments, image.__imageEditorGradeCanvas);
 		if (!graded) {
 			this.callbacks.onRenderError?.(layer.id);
 			if (this.staticMode) throw new Error(`Color grading failed for layer ${layer.id}.`);

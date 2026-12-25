@@ -27,12 +27,22 @@ export function renderColorEffectsWithCanvas2D(
 	effects: readonly EditorColorRenderEffect[]
 ): boolean {
 	if (effects.some((effect) => !SUPPORTED_EFFECTS.has(effect.effectId))) return false;
-	canvas.width = width;
-	canvas.height = height;
+	if (canvas.width !== width) canvas.width = width;
+	if (canvas.height !== height) canvas.height = height;
 	const context = canvas.getContext('2d', { willReadFrequently: true });
 	if (!context) return false;
 	try {
 		if (source instanceof ImageData) {
+			if (source.width === width && source.height === height) {
+				if (effects.length === 0) {
+					context.putImageData(source, 0, 0);
+					return true;
+				}
+				const copy = new ImageData(new Uint8ClampedArray(source.data), width, height);
+				applyColorEffectsToPixels(copy.data, effects);
+				context.putImageData(copy, 0, 0);
+				return true;
+			}
 			const sourceCanvas = document.createElement('canvas');
 			sourceCanvas.width = source.width;
 			sourceCanvas.height = source.height;
@@ -43,12 +53,44 @@ export function renderColorEffectsWithCanvas2D(
 		} else {
 			context.drawImage(source, 0, 0, width, height);
 		}
+		if (effects.length === 0) return true;
 		const frame = context.getImageData(0, 0, width, height);
 		applyColorEffectsToPixels(frame.data, effects);
 		context.putImageData(frame, 0, 0);
 		return true;
 	} catch {
 		return false;
+	}
+}
+
+export function captureSourcePixelsCanvas2D(
+	canvas: HTMLCanvasElement,
+	source: TexImageSource,
+	width: number,
+	height: number
+): ImageData | null {
+	if (canvas.width !== width) canvas.width = width;
+	if (canvas.height !== height) canvas.height = height;
+	const context = canvas.getContext('2d', { willReadFrequently: true });
+	if (!context) return null;
+	try {
+		if (source instanceof ImageData) {
+			if (source.width === width && source.height === height) {
+				return new ImageData(new Uint8ClampedArray(source.data), width, height);
+			}
+			const sourceCanvas = document.createElement('canvas');
+			sourceCanvas.width = source.width;
+			sourceCanvas.height = source.height;
+			const sourceContext = sourceCanvas.getContext('2d');
+			if (!sourceContext) return null;
+			sourceContext.putImageData(source, 0, 0);
+			context.drawImage(sourceCanvas, 0, 0, width, height);
+		} else {
+			context.drawImage(source, 0, 0, width, height);
+		}
+		return context.getImageData(0, 0, width, height);
+	} catch {
+		return null;
 	}
 }
 
@@ -61,30 +103,38 @@ export function applyColorEffectsToPixels(
 	pixels: Uint8ClampedArray,
 	effects: readonly EditorColorRenderEffect[]
 ): void {
-	let lookup: Uint8Array | null = null;
+	if (effects.length === 0) return;
+	let lutR: Uint8Array | null = null;
+	let lutG: Uint8Array | null = null;
+	let lutB: Uint8Array | null = null;
 	for (const effect of effects) {
 		const transform = prepareColorTransform(effect);
 		if (!transform) continue;
 		if (CHANNEL_EFFECTS.has(effect.effectId)) {
 			// Each channel starts as a byte and is quantized after every effect.
 			// Compose those exact byte mappings before touching the full image.
-			const previous = lookup;
-			lookup = new Uint8Array(256 * 4);
+			const prevR = lutR;
+			const prevG = lutG;
+			const prevB = lutB;
+			lutR = new Uint8Array(256);
+			lutG = new Uint8Array(256);
+			lutB = new Uint8Array(256);
 			for (let value = 0; value < 256; value++) {
-				const index = value * 4;
 				const [red, green, blue] = transform(
-					(previous ? previous[index] : value) / 255,
-					(previous ? previous[index + 1] : value) / 255,
-					(previous ? previous[index + 2] : value) / 255
+					(prevR ? prevR[value] : value) / 255,
+					(prevG ? prevG[value] : value) / 255,
+					(prevB ? prevB[value] : value) / 255
 				);
-				lookup[index] = quantize(red);
-				lookup[index + 1] = quantize(green);
-				lookup[index + 2] = quantize(blue);
+				lutR[value] = quantize(red);
+				lutG[value] = quantize(green);
+				lutB[value] = quantize(blue);
 			}
 			continue;
 		}
-		if (lookup) applyChannelLookup(pixels, lookup);
-		lookup = null;
+		if (lutR && lutG && lutB) {
+			applyChannelLookup(pixels, lutR, lutG, lutB);
+			lutR = lutG = lutB = null;
+		}
 		for (let index = 0; index < pixels.length; index += 4) {
 			const [red, green, blue] = transform(
 				pixels[index] / 255,
@@ -96,7 +146,7 @@ export function applyColorEffectsToPixels(
 			pixels[index + 2] = quantize(blue);
 		}
 	}
-	if (lookup) applyChannelLookup(pixels, lookup);
+	if (lutR && lutG && lutB) applyChannelLookup(pixels, lutR, lutG, lutB);
 }
 
 const CHANNEL_EFFECTS = new Set([
@@ -113,11 +163,16 @@ type ColorTransform = (
 	blue: number
 ) => readonly [number, number, number];
 
-function applyChannelLookup(pixels: Uint8ClampedArray, lookup: Uint8Array): void {
+function applyChannelLookup(
+	pixels: Uint8ClampedArray,
+	lutR: Uint8Array,
+	lutG: Uint8Array,
+	lutB: Uint8Array
+): void {
 	for (let index = 0; index < pixels.length; index += 4) {
-		pixels[index] = lookup[pixels[index] * 4];
-		pixels[index + 1] = lookup[pixels[index + 1] * 4 + 1];
-		pixels[index + 2] = lookup[pixels[index + 2] * 4 + 2];
+		pixels[index] = lutR[pixels[index]];
+		pixels[index + 1] = lutG[pixels[index + 1]];
+		pixels[index + 2] = lutB[pixels[index + 2]];
 	}
 }
 

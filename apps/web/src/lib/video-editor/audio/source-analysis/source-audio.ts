@@ -112,7 +112,7 @@ export class SourceAudioAnalyzer {
 		private readonly range: TimeRange
 	) {
 		this.meter = new LoudnessMeter(sampleRate, channelCount, { truePeak: false });
-		this.factor = Math.max(1, Math.round(sampleRate / DETECTION_RATE));
+		this.factor = SourceAudioAnalyzer.blockMultiple(sampleRate);
 		this.beeps = new BeepDetector(sampleRate / this.factor);
 		const middle = (range.start + range.end) / 2;
 		this.tempoWindow = {
@@ -125,8 +125,8 @@ export class SourceAudioAnalyzer {
 	}
 
 	/** Blocks passed to `push` have a length divisible by this, except the last. */
-	get blockMultiple(): number {
-		return this.factor;
+	static blockMultiple(sampleRate: number): number {
+		return Math.max(1, Math.round(sampleRate / DETECTION_RATE));
 	}
 
 	push(channels: Float32Array[]): void {

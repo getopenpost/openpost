@@ -75,6 +75,7 @@ import {
 	inspectVideoTranscript,
 	videoSequenceSummaries
 } from './video-inspect.svelte';
+import { buildTimelineInspectResult } from './timeline-inspect';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import {
 	captureSourceTranscriptStorage,
@@ -1032,7 +1033,7 @@ function applyAction(action: AgentAction): string[] {
  * badge (V1 is the bottom video track, A1 the top audio track) and whether
  * they are the target for placing and pasting.
  */
-function stackedTracks(): Record<string, unknown>[] {
+function stackedTracks() {
 	const tracks = timelineStore.tracks;
 	const badges = trackBadges(tracks);
 	const targets = new Set([
@@ -1699,6 +1700,8 @@ export async function handleVideoAgentRequest(
 						height: settings.height,
 						subtitleMode: settings.subtitleMode,
 						range: settings.range,
+						sequenceId: activeID ?? 'root',
+						revision,
 						signal,
 						onProgress: (value) => progress(value.progress, value.phase)
 					});
@@ -1790,64 +1793,21 @@ export async function handleVideoAgentRequest(
 				persistence_state: 'pending'
 			};
 		}
-		case 'timeline_inspect': {
-			const offset =
-				request.arguments.offset === undefined
-					? 0
-					: exactInteger(request.arguments.offset, 'offset');
-			const limit =
-				request.arguments.limit === undefined
-					? 100
-					: exactInteger(request.arguments.limit, 'limit');
-			if (limit < 1 || limit > 100) invalid('limit must be from 1 to 100');
-			const itemID = request.arguments.item_id;
-			if (itemID !== undefined && (typeof itemID !== 'string' || !itemID))
-				invalid('item_id must be a stable item ID');
-			const selected = itemID
-				? timelineStore.items.filter((entry) => entry.id === itemID)
-				: timelineStore.items;
-			if (itemID && selected.length === 0)
-				throw new EditorAgentOperationError(
-					'missing_target',
-					`Timeline item ${itemID} does not exist`
-				);
-			return {
-				project_id: editorSession.project.id,
-				revision,
-				sequence_id: sequenceStore.activeSequenceId ?? 'root',
-				fps: timelineStore.fps,
-				stacking:
-					'tracks are listed top to bottom: an item on a video track draws over items on every video track below it; V1 is the bottom video track and A1 the first audio track; targeted tracks receive media.insert and paste without a track_id',
-				tracks: stackedTracks(),
-				items: selected.slice(offset, offset + limit).map((entry) =>
-					itemID
-						? $state.snapshot(entry)
-						: {
-								id: entry.id,
-								type: entry.type,
-								label: entry.label,
-								text: entry.text,
-								track_id: entry.trackId,
-								from_frame: entry.from,
-								duration_frames: entry.durationInFrames,
-								media_id: entry.mediaId,
-								source_start_frame: entry.sourceStart,
-								source_end_frame: entry.sourceEnd,
-								source_fps: entry.sourceFps,
-								speed: entry.speed,
-								linked_group_id: entry.linkedGroupId,
-								locked: isTrackEffectivelyLocked(entry.trackId, timelineStore.tracks)
-							}
-				),
-				item_count: selected.length,
-				offset,
-				has_more: offset + limit < selected.length,
-				transitions: $state.snapshot(transitionsStore.list.slice(0, 100)),
-				transition_count: transitionsStore.list.length,
-				markers: $state.snapshot(timelineStore.markers.slice(0, 100)),
-				marker_count: timelineStore.markers.length
-			};
-		}
+		case 'timeline_inspect':
+			return $state.snapshot(
+				buildTimelineInspectResult({
+					projectId: editorSession.project.id,
+					revision,
+					sequenceId: sequenceStore.activeSequenceId ?? 'root',
+					fps: timelineStore.fps,
+					tracks: timelineStore.tracks,
+					stackedTrackSummaries: stackedTracks(),
+					items: timelineStore.items,
+					transitions: transitionsStore.list,
+					markers: timelineStore.markers,
+					args: request.arguments
+				})
+			);
 		case 'item_inspect': {
 			const itemID = exactString(request.arguments.item_id, 'item_id');
 			const frame =

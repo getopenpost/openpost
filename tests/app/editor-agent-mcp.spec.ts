@@ -536,6 +536,7 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
           expected_revision: insertedAudio.request.result.after_revision,
           start_frame: 0,
           end_frame: 30,
+          include_audio: true,
         },
       },
     },

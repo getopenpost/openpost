@@ -13,4 +13,7 @@ export function purgeCloudVideoProjectDeviceData(): void {
 	indexedDB.deleteDatabase(VIDEO_PROJECT_OUTBOX_DATABASE);
 	purgeCloudVideoProjectOfflineData();
 	purgeCloudProjectPosters();
+	void import('../export/render-ahead/piece-store')
+		.then(({ purgeCloudRenderAheadData }) => purgeCloudRenderAheadData())
+		.catch(() => undefined);
 }

@@ -244,7 +244,12 @@ func publicationCategoryProblem(err error, category publicationservice.ErrorCate
 	code := string(category)
 	switch category {
 	case publicationservice.ErrorInvalidInput:
-		return newProblem(http.StatusBadRequest, code, err.Error())
+		problem := newProblem(http.StatusBadRequest, code, err.Error())
+		var blocked *publicationBlockedError
+		if errors.As(err, &blocked) {
+			problem.Issues = blocked.issues
+		}
+		return problem
 	case publicationservice.ErrorAccessDenied:
 		return newProblem(http.StatusForbidden, problemWorkspaceAccessDenied, errWorkspaceAccessDenied)
 	case publicationservice.ErrorNotFound:

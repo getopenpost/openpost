@@ -246,9 +246,6 @@ describe('ComposeTextPost publishing requests', () => {
 					response: new Response()
 				};
 			}
-			if (path === '/publications/{id}/validate') {
-				return { data: { issues: [] }, response: new Response() };
-			}
 			if (path === '/publications/{id}/publish-now') {
 				return {
 					data: { publication_id: 'pub-clean-1', revision: 3, renditions: [] },
@@ -274,10 +271,9 @@ describe('ComposeTextPost publishing requests', () => {
 		);
 		expect(callsFor(putMock, '/publications/{id}')).toHaveLength(0);
 		expect(callsFor(postMock, '/capabilities/resolve')).toHaveLength(1);
-		expect(callsFor(postMock, '/publications/{id}/validate')).toHaveLength(1);
 	});
 
-	it('runs resolve and validate only once when a publish attempt fails', async () => {
+	it('says what the server refused without asking about the post again', async () => {
 		await page.viewport(1280, 900);
 		postMock.mockImplementation(async (path) => {
 			if (path === '/capabilities/resolve') {
@@ -301,20 +297,24 @@ describe('ComposeTextPost publishing requests', () => {
 					response: new Response()
 				};
 			}
-			if (path === '/publications/{id}/validate') {
+			if (path === '/publications/{id}/publish-now') {
 				return {
-					data: {
+					error: {
+						code: 'invalid_input',
+						status: 400,
+						detail: 'Bluesky: Post exceeds Bluesky limit.',
 						issues: [
 							{
 								severity: 'error',
 								code: 'text_too_long',
 								provider: 'bluesky',
+								social_account_id: blueskyAccount.id,
 								message: 'Post exceeds Bluesky limit.',
 								fallback_message: 'Post exceeds Bluesky limit.'
 							}
 						]
 					},
-					response: new Response()
+					response: new Response(null, { status: 400 })
 				};
 			}
 			return { data: {}, response: new Response() };
@@ -331,14 +331,10 @@ describe('ComposeTextPost publishing requests', () => {
 		await screen.getByTestId('composer-delivery-menu').click();
 		await page.getByRole('menuitem', { name: /Publish now/i }).click();
 
-		await vi.waitFor(() =>
-			expect(callsFor(postMock, '/publications/{id}/validate')).toHaveLength(1)
-		);
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		await expect.element(page.getByText(/Post exceeds Bluesky limit/).first()).toBeVisible();
 		expect(callsFor(putMock, '/publications/{id}')).toHaveLength(0);
 		expect(callsFor(postMock, '/capabilities/resolve')).toHaveLength(1);
-		expect(callsFor(postMock, '/publications/{id}/validate')).toHaveLength(1);
-		expect(callsFor(postMock, '/publications/{id}/publish-now')).toHaveLength(0);
+		expect(callsFor(postMock, '/publications/{id}/publish-now')).toHaveLength(1);
 	});
 
 	it('does not autosave when the tab is hidden while a publish is in flight', async () => {
@@ -375,9 +371,6 @@ describe('ComposeTextPost publishing requests', () => {
 					await resolveHeld;
 				}
 				return healthyResolve();
-			}
-			if (path === '/publications/{id}/validate') {
-				return { data: { issues: [] }, response: new Response() };
 			}
 			if (path === '/publications/{id}/publish-now') {
 				return {

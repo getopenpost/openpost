@@ -27,9 +27,12 @@
 	import EditorWorkspaceTabs from '#lib/components/editor-workspace-tabs.svelte';
 	import FeedbackDialog from '#lib/components/feedback-dialog.svelte';
 	import ImageEditorGuideDialog from './image-editor-guide-dialog.svelte';
-	import ImageEditorAssistant from './image-editor-assistant.svelte';
+	import EditorChat from '#lib/editor-agent/chat/editor-chat.svelte';
 	import ImageAIStudio from './image-ai-studio.svelte';
 	let imageAIStudioOpen = $state(false);
+	let assistantOpen = $state(false);
+	/** Either one covers the lower half on phones, so the design moves up. */
+	const sideSheetOpen = $derived(imageAIStudioOpen || assistantOpen);
 	let imageAIStudio = $state<{ openFor: (operation: 'generate' | 'edit' | 'fill') => void }>();
 	import ImageEditorVersionsDialogs from './image-editor-versions-dialogs.svelte';
 	import ImageEditorExportDialog from './image-editor-export-dialog.svelte';
@@ -47,7 +50,10 @@
 	import PageStrip from './page-strip.svelte';
 	import ToolFamilyButton from './tool-family-button.svelte';
 	import { provideImageEditor, ImageEditorController } from '../editor.svelte';
-	import { connectEditorAgent } from '#lib/editor-agent/browser-relay.ts';
+	import {
+		connectEditorAgent,
+		type EditorAgentConnection
+	} from '#lib/editor-agent/browser-relay.ts';
 	import type { ImageActionServices } from '../actions/types';
 	import { cutOutImageSubject, ImageEditorCutoutTooLargeError } from '../cutout';
 	import { bakeImageEditorLayers } from '../raster-bake';
@@ -201,6 +207,31 @@
 	};
 	let agentConnectionStatus = $state<'connected' | 'disconnected' | 'working'>('disconnected');
 	let agentSessionID = $state<string | null>(null);
+
+	/** Runs an agent's request in this tab, whether it came through the relay or the Assistant. */
+	const handleAgentRequest: EditorAgentConnection['handle'] = async (request) => {
+		// The commands and their schemas load with the first request; most people never send one.
+		const { handleImageAgentRequest } = await import('#lib/editor-agent/image-executor.ts');
+		return handleImageAgentRequest(editor, request, actionServices);
+	};
+
+	async function loadChatEditor() {
+		const { createImageChatEditor } =
+			await import('#lib/editor-agent/chat/image-chat-editor.svelte.ts');
+		return createImageChatEditor({
+			editor,
+			handle: handleAgentRequest,
+			upload: async (file) => {
+				const media = await uploadMediaFile({
+					workspaceId: editor.workspaceID,
+					file,
+					source: 'upload',
+					retentionClass: 'library'
+				});
+				return { id: media.id, name: media.original_filename };
+			}
+		});
+	}
 	$effect(() => {
 		const workspaceID = editor.workspaceID;
 		const projectID = editor.id;
@@ -211,11 +242,7 @@
 				workspaceID,
 				projectID,
 				kind: 'image',
-				// The commands and their schemas load with the first request; most people never send one.
-				handle: async (request) => {
-					const { handleImageAgentRequest } = await import('#lib/editor-agent/image-executor.ts');
-					return handleImageAgentRequest(editor, request, actionServices);
-				},
+				handle: handleAgentRequest,
 				state: async () => ({ projectName: editor.document?.title ?? '' }),
 				onStatus: (status) => (agentConnectionStatus = status),
 				onSession: (session) => (agentSessionID = session)
@@ -2553,7 +2580,7 @@
 />
 
 <div
-	class="image-editor-theme fixed inset-0 flex min-h-0 flex-col overflow-hidden bg-background text-foreground {imageAIStudioOpen
+	class="image-editor-theme fixed inset-0 flex min-h-0 flex-col overflow-hidden bg-background text-foreground {sideSheetOpen
 		? 'pb-[50dvh] lg:pb-0'
 		: ''}"
 	data-density="editor"
@@ -2779,11 +2806,14 @@
 				/>
 			{/if}
 			{#if !guestMode && editor.canEdit}
-				<ImageEditorAssistant
-					workspaceId={editor.workspaceID}
-					projectId={editor.id}
-					sessionId={agentSessionID}
-					status={agentConnectionStatus}
+				<EditorChat
+					workspaceID={editor.workspaceID}
+					projectID={editor.id}
+					kind="image"
+					sessionID={agentSessionID}
+					agentWorking={agentConnectionStatus === 'working'}
+					bind:open={assistantOpen}
+					loadEditor={loadChatEditor}
 				/>
 			{/if}
 			<IconTooltip label={editor.saveMessage || saveStateIconLabel()}>
@@ -3378,7 +3408,7 @@
 				</div>
 			</aside>
 		{/if}
-		{#if !desktopViewport.current && activeEditorWorkspace === 'color' && !focusedCanvas && !imageAIStudioOpen}
+		{#if !desktopViewport.current && activeEditorWorkspace === 'color' && !focusedCanvas && !sideSheetOpen}
 			<aside
 				class="image-editor-mobile-color min-h-0 min-w-0 overflow-hidden border-t bg-card lg:hidden"
 			>
@@ -3399,7 +3429,7 @@
 
 	<nav
 		class="flex h-[calc(4rem+env(safe-area-inset-bottom))] shrink-0 items-center gap-0.5 border-t bg-background px-1.5 pt-1 pb-[env(safe-area-inset-bottom)] sm:hidden"
-		hidden={activeEditorWorkspace !== 'edit' || imageAIStudioOpen}
+		hidden={activeEditorWorkspace !== 'edit' || sideSheetOpen}
 		aria-label={m.image_editor_tools()}
 	>
 		<Button

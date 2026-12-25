@@ -1,6 +1,6 @@
 ---
 title: Mix audio
-description: Clean up voice in one switch, duck music under speech, record voiceovers, sync cuts to beats, and balance tracks in the mixer.
+description: Clean up voice in one switch, lower music under speech, record voiceovers, sync cuts to beats, and balance tracks in the mixer.
 icon: AudioLines
 ---
 
@@ -16,21 +16,22 @@ Select a talking-head or voiceover clip and open the **Audio** section in the in
 
 Detailed **EQ** (with a pop-out graphic EQ window), **Audio effects**, **Noise reduction**, and **Pitch** sections sit collapsed below **Audio** whenever you want manual control.
 
-## Duck music automatically under speech
+## Lower music automatically under speech
 
 When you place a music track under a talk, you do not have to keyframe music volume by hand:
 
 <Steps>
-  <Step title="Select the speech clip.">
-    Select the talking-head or voiceover clip on the timeline.
+  <Step title="Select the music clip.">Select the music on the timeline.</Step>
+  <Step title="Turn on Lower under speech.">
+    In the inspector, switch on **Lower under speech**. The music dips by `-9 dB` while the clips
+    listed under **Lowered by** play.
   </Step>
-  <Step title="Turn on Duck other audio.">In the inspector, switch on **Duck other audio**.</Step>
-  <Step title="Tune the dip and targets.">
-    Adjust **Amount** (default `-9 dB`), **Attack** (how fast music dips when speech begins), and
-    **Release** (how smoothly music returns after speech ends). By default every other track ducks;
-    uncheck any track under **Only duck these tracks** that should stay steady.
+  <Step title="Tune the dip.">
+    Open the section to change **Amount**, or switch off a clip that should not lower the music.
   </Step>
 </Steps>
+
+You can also start from the speech clip: **Lower other audio** holds the same setting, plus **Attack** (how fast music dips when speech begins) and **Release** (how smoothly it returns). There, every other track dips by default; switch off any track under **Only lower these tracks** that should stay steady.
 
 ## Pick a source audio track
 
@@ -45,7 +46,7 @@ When several cameras, phones or recorders captured the same moment, let the edit
 
 The files do not all have to overlap. If a phone overlaps both cameras, all three line up. Progress shows at the top of the editor, where you can cancel. Your browser does the listening, and comparing the same files again is instant.
 
-The message at the end says how many clips lined up and how many were left alone. A clip stays **unsure** when its sound repeats, such as a music loop, or is too faint to be certain. Place that one by hand.
+The message at the end says how many clips lined up and how many were left alone. With two or more videos it also offers **Cut between cameras**, so you see one camera at a time and hear one sound; see [Cut between cameras](/video-editor/timeline#cut-between-cameras). A clip stays **unsure** when its sound repeats, such as a music loop, or is too faint to be certain. Place that one by hand.
 
 Picture moves in whole frames. For finer timing, select an audio clip and use **Shift sound (ms)** in the inspector's **Audio** section.
 

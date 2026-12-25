@@ -2,6 +2,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { createDefaultTracks } from '../project/defaults';
 import type { TimelineItem } from '../project/types';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { editorSelection } from '../editor-selection.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { captionDerivedSourceWords, timelineTranscriptWords } from './source-transcript-model';
 import { removeTranscriptWords } from './timeline-transcript.svelte';
@@ -140,4 +141,18 @@ it('ripples unrelated clips on a caption track without cutting managed captions 
 			30
 		).find((word) => word.text === 'works')?.timelineStartFrame
 	).toBe(24);
+});
+
+it('keeps every remaining piece of the selected clip selected', () => {
+	const items = fixture();
+	timelineStore._setItems(items);
+	editorSelection.selectItem('speech');
+	const words = transcriptWords(items, ['speech'], 30);
+	removeTranscriptWords([words[1]!]);
+
+	const pieces = timelineStore.items.filter((item) => item.type === 'audio').map(({ id }) => id);
+	expect(pieces.length).toBe(2);
+	expect(editorSelection.ids.toSorted()).toEqual(pieces.toSorted());
+	expect(editorSelection.itemId).toBe('speech');
+	editorSelection.clear();
 });

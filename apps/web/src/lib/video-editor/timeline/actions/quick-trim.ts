@@ -5,6 +5,7 @@
  * lists and the Quick trim preset use.
  */
 import type { MediaMetadata } from '@openpost/editor-shared/media';
+import type { TimelineItem } from '../../project/types';
 import { editorSession } from '../../editor.svelte';
 import { mediaPool } from '../../media/pool.svelte';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
@@ -198,11 +199,32 @@ export function setKeptRanges(media: MediaMetadata, ranges: readonly SourceRange
 		}
 	);
 	return execute('QUICK_TRIM_RANGES', () => {
-		const removed = timelineStore.items
-			.filter((item) => item.mediaId === media.id)
-			.map((item) => item.id);
+		const existing = timelineStore.items.filter((item) => item.mediaId === media.id);
+		const preservedHide = new Map<string, NonNullable<TimelineItem['hideAreas']>[number]>();
+		let preservedStabilization: TimelineItem['stabilization'];
+		for (const item of existing) {
+			if (item.type !== 'video') continue;
+			if (!preservedStabilization && item.stabilization) {
+				preservedStabilization = item.stabilization;
+			}
+			for (const area of item.hideAreas ?? []) {
+				if (!preservedHide.has(area.id)) preservedHide.set(area.id, area);
+			}
+		}
+		const hideAreas = preservedHide.size > 0 ? [...preservedHide.values()] : undefined;
+		const removed = existing.map((item) => item.id);
 		timelineStore._removeItems(removed);
-		for (const item of items) timelineStore._addItem(item);
+		for (const item of items) {
+			timelineStore._addItem(
+				item.type === 'video' && (hideAreas || preservedStabilization)
+					? {
+							...item,
+							...(hideAreas ? { hideAreas } : undefined),
+							...(preservedStabilization ? { stabilization: preservedStabilization } : undefined)
+						}
+					: item
+			);
+		}
 		return true;
 	});
 }

@@ -32,6 +32,7 @@ import { trackTargets } from '#lib/video-editor/timeline/stores/track-target-sto
 import type { ItemTransformPatch } from '#lib/video-editor/timeline/actions/clip-edits.ts';
 import { editorCommands, invokeEditorCommand } from '#lib/video-editor/commands/registry.ts';
 import {
+	effectParamsSchema,
 	resolveVideoEffectKind,
 	validateEffectParams
 } from '#lib/video-editor/commands/content-commands.ts';
@@ -258,10 +259,9 @@ function effectParams(
 	raw: unknown,
 	base: Record<string, GpuParamValue>
 ): Record<string, GpuParamValue> {
-	if (raw !== undefined && (!raw || typeof raw !== 'object' || Array.isArray(raw))) {
-		invalid('params must be an object');
-	}
-	const checked = validateEffectParams(effectId, raw as Record<string, unknown> | undefined, base);
+	const params = effectParamsSchema.optional().safeParse(raw);
+	if (!params.success) invalid('params must be an object of numbers, strings and booleans');
+	const checked = validateEffectParams(effectId, params.data, base);
 	if (!checked.ok) invalid(checked.message);
 	return checked.params;
 }

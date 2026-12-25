@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion -- Boundary tests inspect JSON responses returned by the video agent executor. */
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-chained-type-assertions -- Boundary tests inspect JSON responses returned by the video agent executor and stub the shell they run in. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { editorSession } from '#lib/video-editor/editor.svelte.ts';

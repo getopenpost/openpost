@@ -628,7 +628,8 @@ export function createShellCommands(shell: EditorShell) {
 		).map(([id, action, label, description, keywords, agentReplacement]) =>
 			defineEditorCommand({
 				id,
-				...(agentReplacement ? { agent: false, agentReplacement } : {}),
+				agent: agentReplacement ? false : undefined,
+				agentReplacement,
 				label,
 				scope: 'timeline',
 				description,

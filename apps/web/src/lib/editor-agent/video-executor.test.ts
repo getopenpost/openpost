@@ -16,6 +16,7 @@ import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 import { defineEditorCommand } from '#lib/video-editor/commands/types.ts';
 import { addMarker } from '#lib/video-editor/timeline/actions/items.ts';
 import { keyframeCommands } from '#lib/video-editor/commands/keyframe-commands.ts';
+import { colorMatchCommands } from '#lib/video-editor/commands/color-match-commands.ts';
 import { lookCommands } from '#lib/video-editor/commands/look-commands.ts';
 import { projectCommands } from '#lib/video-editor/commands/project-commands.ts';
 import { timelineCommands } from '#lib/video-editor/commands/timeline-commands.ts';
@@ -95,7 +96,8 @@ beforeEach(() => {
 		...timelineCommands,
 		...keyframeCommands,
 		...projectCommands,
-		...lookCommands
+		...lookCommands,
+		...colorMatchCommands
 	]);
 	commandHistory.clearHistory();
 	transitionsStore.setAll([]);

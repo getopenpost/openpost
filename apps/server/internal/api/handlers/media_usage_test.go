@@ -184,3 +184,60 @@ func TestMediaUsageAndCanDeleteIncludeSettingsMediaReferences(t *testing.T) {
 	_, err = h.deleteMedia(ctx, &DeleteMediaInput{PathID: "s-pub-cover"})
 	require.NoError(t, err)
 }
+
+func TestMediaUsageBlocksDeletionWhileOpenReviewLinkShowsSnapshot(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	ctx := context.WithValue(t.Context(), middleware.UserIDKey, "user-1")
+	now := time.Now().UTC()
+
+	_, err := db.ExecContext(ctx, `INSERT INTO users (id, email, created_at) VALUES ('user-1', 'u@example.test', now())`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO workspaces (id, name, created_at) VALUES ('ws-1', 'WS 1', now())`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role, status, created_at) VALUES ('ws-1', 'user-1', 'admin', 'active', now())`)
+	require.NoError(t, err)
+
+	_, err = db.NewInsert().Model(&models.MediaAttachment{
+		ID: "snap-img", WorkspaceID: "ws-1", FilePath: "snap.png", FileHash: "h-snap",
+		MimeType: "image/png", ProcessingStatus: "ready", AssetKind: "library",
+		RetentionClass: medialifecycle.RetentionLibrary, CreatedAt: now,
+	}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Publication{
+		ID: "pub-1", WorkspaceID: "ws-1", CreatedByID: "user-1", Title: "Launch",
+		Status: models.PublicationStatusPublished, ReviewEpoch: 1, ReviewState: "approved",
+	}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO review_links (id, workspace_id, issuer_id, membership_at, token_hash, created_at, expires_at)
+		VALUES ('link-1', 'ws-1', 'user-1', ?, 'hash-1', ?, ?)
+	`, now, now, now.Add(24*time.Hour))
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.PublicationReview{
+		ID: "rev-1", PublicationID: "pub-1", WorkspaceID: "ws-1", RequestedBy: "user-1",
+		LinkID: "link-1", Epoch: 1, Decision: "approved", FingerprintsJSON: "[]",
+		SnapshotJSON: `{"id":"pub-1","renditions":[{"id":"r-1","segments":[{"id":"s-1","media":[{"id":"snap-img"}]}]}]}`,
+		CreatedAt:    now,
+	}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewUpdate().Model((*models.Publication)(nil)).Set("review_id = ?", "rev-1").Where("id = ?", "pub-1").Exec(ctx)
+	require.NoError(t, err)
+
+	h := &MediaHandler{db: db, storage: newFakeDirectUploadStorage(), quota: entitlements.NewSelfHostedService(), usage: usage.NewService(db)}
+	listed, err := h.listMedia(ctx, &ListMediaInput{WorkspaceID: "ws-1", Limit: 50})
+	require.NoError(t, err)
+	require.Len(t, listed.Body.Media, 1)
+	require.False(t, listed.Body.Media[0].CanDelete, "open review link snapshot must block deletion")
+
+	usageOut, err := h.getMediaUsage(ctx, &GetMediaUsageInput{PathID: "snap-img"})
+	require.NoError(t, err)
+	require.Equal(t, 1, usageOut.Body.Count)
+	require.Equal(t, "review", usageOut.Body.Usage[0].Kind)
+
+	_, err = db.ExecContext(ctx, `UPDATE review_links SET completed_at = ? WHERE id = 'link-1'`, now)
+	require.NoError(t, err)
+	listed, err = h.listMedia(ctx, &ListMediaInput{WorkspaceID: "ws-1", Limit: 50})
+	require.NoError(t, err)
+	require.True(t, listed.Body.Media[0].CanDelete, "completed review link must allow deletion")
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
@@ -181,6 +182,16 @@ func mediaUsageSummariesWithDB(ctx context.Context, db bun.IDB, workspaceID stri
 		summary.Blocking += row.Count
 		summaries[row.MediaID] = summary
 	}
+	reviewRefs, err := medialifecycle.OpenReviewMediaReferences(ctx, db, workspaceID, mediaIDs, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	for mediaID, refs := range reviewRefs {
+		summary := summaries[mediaID]
+		summary.Total += len(refs)
+		summary.Blocking += len(refs)
+		summaries[mediaID] = summary
+	}
 	return summaries, nil
 }
 
@@ -236,7 +247,22 @@ func (h *MediaHandler) nonPublicationMediaUsage(ctx context.Context, workspaceID
 			FROM brand_fonts f JOIN brand_kits k ON k.id = f.brand_kit_id
 			WHERE f.media_id = ?0 AND k.workspace_id = ?1
 		) AS usage ORDER BY position`, mediaID, workspaceID).Scan(ctx, &usage)
-	return usage, err
+	if err != nil {
+		return nil, err
+	}
+	reviewRefs, err := medialifecycle.OpenReviewMediaReferences(ctx, h.db, workspaceID, []string{mediaID}, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	for _, ref := range reviewRefs[mediaID] {
+		usage = append(usage, MediaUsageItem{
+			Kind:          "review",
+			ID:            ref.ReviewID,
+			Label:         ref.Label,
+			PublicationID: ref.PublicationID,
+		})
+	}
+	return usage, nil
 }
 
 func (h *MediaHandler) mediaMetadata(c echo.Context) error {

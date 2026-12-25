@@ -13,6 +13,7 @@ import { commandHistory } from '../timeline/commands/command-store.svelte.ts';
 import { mediaPool } from '../media/pool.svelte.ts';
 import { seedCameraMotionCache } from '../media/source-motion/camera-motion-client.ts';
 import { motionSession } from './motion-session.svelte.ts';
+import { decodeCameraMotionTrack } from './compact-track.ts';
 import StabilizeSection from '../components/inspector/stabilize-section.svelte';
 import HideSection from '../components/inspector/hide-section.svelte';
 import FollowSection from '../components/inspector/follow-section.svelte';
@@ -174,8 +175,9 @@ describe('Steady, Follow, and Hide UI controls', () => {
 		await expect.element(measureBtn).toBeVisible();
 		await userEvent.click(measureBtn);
 		const refreshed = timelineStore.itemById.get('clip-ui')!;
-		expect(refreshed.stabilization!.track!.samples[0]!.time).toBeLessThanOrEqual(0.05);
-		expect(refreshed.stabilization!.track!.samples.at(-1)!.time).toBeGreaterThanOrEqual(1.9);
+		const refreshedTrack = decodeCameraMotionTrack(refreshed.stabilization!.track!);
+		expect(refreshedTrack.samples[0]!.time).toBeLessThanOrEqual(0.05);
+		expect(refreshedTrack.samples.at(-1)!.time).toBeGreaterThanOrEqual(1.9);
 	});
 
 	it('activates box drawing mode from Follow section', async () => {

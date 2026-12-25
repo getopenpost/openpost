@@ -7,6 +7,7 @@
  * re-acquisition, and fail-safe box growth for privacy redaction.
  */
 import type { HideAreaSample, LostTimeRange, NormalizedBox } from '../../motion/types';
+import { simplifySafeHidePath } from '../../motion/compact-track';
 
 export interface GreyFrameSample {
 	time: number;
@@ -614,7 +615,8 @@ export function buildSafeHidePath(
 			lost: true
 		});
 	}
-	return { path, lostRanges: collectLostRanges(path) };
+	const simplified = simplifySafeHidePath(path);
+	return { path: simplified, lostRanges: collectLostRanges(path) };
 }
 
 function round5(value: number): number {

@@ -28,6 +28,8 @@ import {
 	sliceCameraMotionTrack,
 	solveStabilizationPlan
 } from '../motion/stabilize-math';
+import { decodeCameraMotionTrack, encodeCameraMotionTrack } from '../motion/compact-track';
+import type { MotionSourceRange } from '../media/source-motion/camera-motion-range';
 import { motionSession } from '../motion/motion-session.svelte';
 import type {
 	CameraMotionTrack,
@@ -94,8 +96,9 @@ export const stabilizeClipCommand = defineEditorCommand({
 	label: m.motion_steady,
 	scope: 'timeline',
 	exclusive: true,
+	keywords: ['stabilize', 'steady', 'shaky', 'camera shake', 'tripod', 'smooth', 'deshake'],
 	description:
-		'Measure camera movement once per source, smooth shaky motion (or lock like a tripod with lock: true), and auto-crop just enough on one or many video clips. Pass enabled: false to turn stabilization off.',
+		'Smooth camera shake (or lock like a tripod with lock: true) and auto-crop on one or many video clips. Pass enabled: false to turn it off.',
 	args: z.object({
 		itemId: id.optional(),
 		itemIds: z.array(id).min(1).optional(),
@@ -149,8 +152,17 @@ export const stabilizeClipCommand = defineEditorCommand({
 			};
 		}
 
-		// Measure each distinct source stream once and reuse cached tracks across clips.
-		const tracksBySource = new Map<string, CameraMotionTrack>();
+		// Group padded clip ranges per source so only needed source ranges are decoded,
+		// and run distinct sources or split long ranges in parallel.
+		const rangesBySource = new Map<
+			string,
+			{
+				mediaId: string;
+				videoStreamIndex: number | undefined;
+				clipId: string;
+				ranges: MotionSourceRange[];
+			}
+		>();
 		for (const clip of clips) {
 			if (!clip) continue;
 			if (!clip.mediaId) {
@@ -158,24 +170,49 @@ export const stabilizeClipCommand = defineEditorCommand({
 				return commandFailure('missing_media', m.motion_error_missing_media());
 			}
 			const key = sourceKey(clip.mediaId, clip.videoStreamIndex);
-			if (tracksBySource.has(key)) continue;
+			const span = getItemSourceSpanSeconds(clip, timelineStore.fps);
 			const media = mediaPool.get(clip.mediaId);
+			const maxEnd = media && media.duration > 0 ? media.duration : Infinity;
+			const paddedRange: MotionSourceRange = span
+				? {
+						start: Math.max(0, span.start - STABILIZATION_SLICE_PADDING_SECONDS),
+						end: Math.min(maxEnd, span.end + STABILIZATION_SLICE_PADDING_SECONDS)
+					}
+				: { start: 0, end: maxEnd };
+			const group = rangesBySource.get(key);
+			if (group) group.ranges.push(paddedRange);
+			else {
+				rangesBySource.set(key, {
+					mediaId: clip.mediaId,
+					videoStreamIndex: clip.videoStreamIndex,
+					clipId: clip.id,
+					ranges: [paddedRange]
+				});
+			}
+		}
+
+		const tracksBySource = new Map<string, CameraMotionTrack>();
+		for (const [key, group] of rangesBySource) {
+			const media = mediaPool.get(group.mediaId);
 			if (!media) {
-				if (clip.stabilization?.track) {
-					tracksBySource.set(key, clip.stabilization.track);
+				const fallback = clips.find((c) => c?.mediaId === group.mediaId && c.stabilization?.track)
+					?.stabilization?.track;
+				if (fallback) {
+					tracksBySource.set(key, decodeCameraMotionTrack(fallback));
 					continue;
 				}
 				return commandFailure('missing_media', m.motion_error_missing_media());
 			}
-			const existing = cachedCameraMotion(media, clip.videoStreamIndex);
+			const existing = cachedCameraMotion(media, group.videoStreamIndex, group.ranges);
 			if (existing) {
 				tracksBySource.set(key, existing);
 				continue;
 			}
-			motionSession.busyItemId = clip.id;
+			motionSession.busyItemId = group.clipId;
 			try {
 				const measured = await measureSourceCameraMotion(media, {
-					videoStreamIndex: clip.videoStreamIndex
+					videoStreamIndex: group.videoStreamIndex,
+					ranges: group.ranges
 				});
 				tracksBySource.set(key, measured);
 			} catch (error) {
@@ -184,7 +221,7 @@ export const stabilizeClipCommand = defineEditorCommand({
 				}
 				return commandFailure('analysis_failed', m.motion_steady_unable());
 			} finally {
-				if (motionSession.busyItemId === clip.id) motionSession.busyItemId = null;
+				if (motionSession.busyItemId === group.clipId) motionSession.busyItemId = null;
 			}
 		}
 
@@ -202,7 +239,8 @@ export const stabilizeClipCommand = defineEditorCommand({
 			const fullTrack =
 				(clip.mediaId
 					? tracksBySource.get(sourceKey(clip.mediaId, clip.videoStreamIndex))
-					: undefined) ?? clip.stabilization?.track;
+					: undefined) ??
+				(clip.stabilization?.track ? decodeCameraMotionTrack(clip.stabilization.track) : undefined);
 			if (!fullTrack) continue;
 			const span = getItemSourceSpanSeconds(clip, timelineStore.fps);
 			const sliced = span
@@ -226,7 +264,7 @@ export const stabilizeClipCommand = defineEditorCommand({
 					strength: args.strength,
 					lock: args.lock,
 					maxCrop: args.maxCrop,
-					track: sliced
+					track: encodeCameraMotionTrack(sliced)
 				}
 			});
 			report.push({
@@ -257,8 +295,9 @@ export const followObjectCommand = defineEditorCommand({
 	label: m.motion_follow_action,
 	scope: 'timeline',
 	exclusive: true,
+	keywords: ['follow', 'track', 'object tracking', 'attach', 'callout', 'zoom follow', 'keyframes'],
 	description:
-		'Follow an object inside a normalized box on a video clip and write its motion as position keyframes onto one or more targets (titles, stickers, shapes) and/or zoom keyframes on the clip. Reports any ranges where the object was lost.',
+		'Track an object in a normalized box on a video clip and write position keyframes onto targets (titles, stickers, shapes) or zoom keyframes, returning any lostRanges.',
 	args: z.object({
 		sourceItemId: id,
 		box: boxSchema,
@@ -388,8 +427,20 @@ export const hideClipAreasCommand = defineEditorCommand({
 	label: m.motion_hide_area,
 	scope: 'timeline',
 	exclusive: true,
+	keywords: [
+		'hide',
+		'blur',
+		'pixelate',
+		'mosaic',
+		'censor',
+		'redact',
+		'privacy',
+		'face',
+		'plate',
+		'cover'
+	],
 	description:
-		'Add, update, or remove one or many hidden areas (blur, pixelate, or solid cover) on a video clip over an optional time range (omit start/end to cover the whole clip), still or following a moving subject. When tracking loses the subject or fails, the box is held and widened so no frame is ever left unhidden.',
+		'Add, update, or remove blur, pixelate, or cover areas on a video clip (omit start/end for whole clip), still or following. When lost, the box stays where last seen and widens; check lostRanges.',
 	args: z.object({
 		itemId: id,
 		areas: z.array(hideAreaInputSchema).optional(),
@@ -505,12 +556,24 @@ export const hideClipAreasCommand = defineEditorCommand({
 			clear: args.clear
 		});
 		if (!applied.ok) return commandFailure(applied.code, actionFailureMessage(applied.code));
+		const lockedNotice =
+			applied.skippedLockedIds.length > 0
+				? m.motion_hide_locked_siblings({ count: applied.skippedLockedIds.length })
+				: undefined;
+		if (applied.skippedLockedIds.length > 0) {
+			warnings.push(
+				`Skipped ${applied.skippedLockedIds.length} other piece(s) of this camera on a locked track: ${applied.skippedLockedIds.join(', ')}`
+			);
+		}
 		return {
 			ok: true,
 			changed: true,
 			undoable: true,
+			notice: lockedNotice,
+			tone: lockedNotice ? ('info' as const) : undefined,
 			itemId: item.id,
 			hideIds: applied.hideIds,
+			skippedLockedIds: applied.skippedLockedIds,
 			lostRanges: allLostRanges,
 			warnings
 		};

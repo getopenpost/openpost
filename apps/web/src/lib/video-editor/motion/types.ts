@@ -39,6 +39,29 @@ export interface CameraMotionTrack {
 	samples: CameraMotionSample[];
 }
 
+/**
+ * Compact column-packed camera motion track (10 bytes/frame binary -> ~13.33 bytes/frame base64).
+ * Decoded lazily and cached by object identity.
+ */
+export interface CompactCameraMotionTrack {
+	version: 2;
+	width: number;
+	height: number;
+	fps: number;
+	duration: number;
+	count: number;
+	/** First sample timestamp in source seconds. */
+	t0: number;
+	/** Mean seconds between consecutive samples. */
+	step: number;
+	/** Per-column quantization scales: [dx, dy, dTheta, dLogScale, timeJitter]. */
+	scales: [number, number, number, number, number];
+	/** Base64-encoded columnar payload. */
+	data: string;
+}
+
+export type StoredCameraMotionTrack = CameraMotionTrack | CompactCameraMotionTrack;
+
 export type StabilizationStatus = 'ok' | 'already-steady' | 'limited' | 'unable';
 
 /**
@@ -55,7 +78,7 @@ export interface ClipStabilization {
 	/** Maximum allowed crop fraction (0.05..0.5, default 0.35). */
 	maxCrop?: number;
 	/** Measured camera motion covering this clip's source span. */
-	track?: CameraMotionTrack;
+	track?: StoredCameraMotionTrack;
 }
 
 /** Evaluated stabilization transform applied inside the clip viewport at one frame. */

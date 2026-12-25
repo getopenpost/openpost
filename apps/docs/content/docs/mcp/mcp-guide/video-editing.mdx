@@ -217,7 +217,7 @@ Ask: "Steady the handheld clips, attach the callout label to the cyclist, and bl
 
 - `clip.stabilize` measures camera movement once per source, smooths shake (or locks the frame with `lock: true`), and crops just enough across one or many `itemIds`.
 - `motion.follow` tracks a normalized `box` on a video clip and writes position keyframes to `targetItemIds` (titles, stickers, shapes) and optional zoom keyframes (`createZoom: true`), returning any `lostRanges`.
-- `clip.hide` adds, updates, or removes one or many blur, pixelate, or solid cover areas over an optional `[start, end]` range in seconds (omit to cover the whole clip), still or following (`follow: true`), holding and widening the box whenever tracking is lost so no frame is ever unhidden.
+- `clip.hide` adds, updates, or removes one or many blur, pixelate, or solid cover areas over an optional `[start, end]` range in seconds (omit to cover the whole clip), still or following (`follow: true`). If tracking loses the subject, the box stays where the subject was last seen and gets a little bigger; check any returned `lostRanges` before exporting. Hiding changes the exported video; the original file in the project still shows everything.
 
 ## Preview and export to a post
 

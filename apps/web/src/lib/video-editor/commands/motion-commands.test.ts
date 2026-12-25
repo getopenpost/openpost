@@ -16,6 +16,7 @@ import { applyFollowKeyframes } from '../timeline/actions/motion-stabilize';
 import { inspectorSections } from '../inspector/inspector-sections';
 import { inspectVideoItem } from '#lib/editor-agent/video-inspect.svelte.ts';
 import { isStabilizationOutOfMeasuredRange } from '../motion/stabilize-math';
+import { decodeCameraMotionTrack } from '../motion/compact-track';
 import { resolveHideAreasAtTime } from '../motion/hide-render';
 import { createCompoundClip, dissolveCompoundClip } from '../sequences/sequence-actions';
 import { buildCameraGroup, cameraGroupPieces, switchCamera } from '../multicam/multicam-actions';
@@ -489,7 +490,9 @@ describe('motionCommands (Steady, Follow, Hide)', () => {
 		const res = await registry.invoke('clip.stabilize', { itemId: 'mid-clip', strength: 0.8 });
 		expect(res.ok).toBe(true);
 		const measured = timelineStore.itemById.get('mid-clip')!;
-		const slice = measured.stabilization!.track!;
+		const storedTrack = measured.stabilization!.track!;
+		expect(storedTrack.version).toBe(2);
+		const slice = decodeCameraMotionTrack(storedTrack);
 		// 2 s padding on each side of [2.5s, 3.5s] => covers ~[0.5s, 5.5s].
 		expect(slice.samples[0]!.time).toBeLessThanOrEqual(0.6);
 		expect(slice.samples.at(-1)!.time).toBeGreaterThanOrEqual(5.4);
@@ -499,9 +502,10 @@ describe('motionCommands (Steady, Follow, Hide)', () => {
 		timelineStore._updateItems([
 			{ id: 'mid-clip', patch: { durationInFrames: 12, sourceStart: 84, sourceEnd: 96 } }
 		]);
-		expect(timelineStore.itemById.get('mid-clip')!.stabilization!.track!.samples.length).toBe(
-			slice.samples.length
-		);
+		expect(
+			decodeCameraMotionTrack(timelineStore.itemById.get('mid-clip')!.stabilization!.track!).samples
+				.length
+		).toBe(slice.samples.length);
 
 		// Extending all the way to [0s, 6s] leaves the padded [0.5s, 5.5s] slice.
 		timelineStore._updateItems([
@@ -516,6 +520,83 @@ describe('motionCommands (Steady, Follow, Hide)', () => {
 		expect(isStabilizationOutOfMeasuredRange(timelineStore.itemById.get('mid-clip')!, 30)).toBe(
 			false
 		);
+	});
+
+	it('reports skipped locked sibling pieces when hiding an area on a multicam camera', async () => {
+		const camA = { ...makeMedia('cam-a-lock'), duration: 4 };
+		const camB = { ...makeMedia('cam-b-lock'), duration: 4 };
+		mediaPool.upsert(camA, 'ready');
+		mediaPool.upsert(camB, 'ready');
+
+		timelineStore._setTracks([
+			{
+				id: 'v1',
+				name: 'V1',
+				kind: 'video',
+				height: 80,
+				locked: false,
+				visible: true,
+				muted: false,
+				solo: false,
+				order: 0
+			},
+			{
+				id: 'v2',
+				name: 'V2',
+				kind: 'video',
+				height: 80,
+				locked: true,
+				visible: true,
+				muted: false,
+				solo: false,
+				order: 1
+			}
+		]);
+		timelineStore._setItems([
+			{
+				id: 'piece-a1',
+				trackId: 'v1',
+				from: 0,
+				durationInFrames: 45,
+				label: 'Cam A 1',
+				type: 'video',
+				mediaId: camA.id,
+				sourceStart: 0,
+				sourceEnd: 45,
+				sourceDuration: 120,
+				sourceFps: 30,
+				multicam: { groupId: 'mc-lock', angleId: 'ang-a' }
+			},
+			{
+				id: 'piece-a2-locked',
+				trackId: 'v2',
+				from: 60,
+				durationInFrames: 45,
+				label: 'Cam A 2 (locked)',
+				type: 'video',
+				mediaId: camA.id,
+				sourceStart: 60,
+				sourceEnd: 105,
+				sourceDuration: 120,
+				sourceFps: 30,
+				multicam: { groupId: 'mc-lock', angleId: 'ang-a' }
+			}
+		]);
+
+		const res = await registry.invoke('clip.hide', {
+			itemId: 'piece-a1',
+			areas: [{ id: 'badge', mode: 'cover', box: { x: 0.2, y: 0.2, width: 0.2, height: 0.2 } }]
+		});
+		expect(res.ok).toBe(true);
+		if (!res.ok) return;
+		expect(timelineStore.itemById.get('piece-a1')!.hideAreas?.map((a) => a.id)).toEqual(['badge']);
+		// Locked sibling stays untouched and is explicitly reported back.
+		expect(timelineStore.itemById.get('piece-a2-locked')!.hideAreas).toBeUndefined();
+		// SAFETY: clip.hide returns skippedLockedIds, warnings, and notice on success.
+		const out = res as { skippedLockedIds?: string[]; warnings?: string[]; notice?: string };
+		expect(out.skippedLockedIds).toEqual(['piece-a2-locked']);
+		expect(out.notice).toContain('1');
+		expect(out.warnings?.some((w) => w.includes('piece-a2-locked'))).toBe(true);
 	});
 
 	it('returns specific messages for locked tracks, non-video items, and missing targets', async () => {

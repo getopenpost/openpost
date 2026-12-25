@@ -13,13 +13,14 @@ import { ensureProResDecoderForCodec, isProResCodec } from './prores-decoder';
 import { isAudioCodecSupported } from './audio-codec-support';
 import type { VideoFrameRateMetrics } from '@openpost/editor-shared/media';
 import { probeVideoFrameRate } from './video-frame-rate';
-import { probeImageHeader } from './image-header';
+import { probeImageHeaderWithExif, type ImageHeaderProbe } from './image-header';
 
 export interface MediaProbeResult {
 	mimeType?: string;
 	durationSeconds: number;
 	width: number;
 	height: number;
+	recordedAt?: string;
 	fps: number;
 	frameRateMetrics?: VideoFrameRateMetrics;
 	videoCodec?: string;
@@ -174,7 +175,10 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 				: 'video';
 
 		if (kind === 'image') {
-			const header = await probeImageHeader(file).catch(() => null);
+			const { header, exif } = await probeImageHeaderWithExif(file).catch((): ImageHeaderProbe => ({
+				header: null,
+				exif: {}
+			}));
 			let width = header?.width ?? 0;
 			let height = header?.height ?? 0;
 			let bitmap: ImageBitmap | null = null;
@@ -199,6 +203,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 					// materializing a full 12 MP RGBA surface just for a 320 px thumbnail.
 					try {
 						bitmap = await createImageBitmap(file, {
+							imageOrientation: 'from-image',
 							resizeWidth: thumbnailWidth,
 							resizeHeight: thumbnailHeight,
 							resizeQuality: 'medium'
@@ -206,7 +211,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 					} catch {
 						// If resized decode fails (unsupported option or corrupt payload), run a plain
 						// decode so valid edge-case images still work and damaged photos reject import.
-						bitmap = await createImageBitmap(file);
+						bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
 						width = bitmap.width;
 						height = bitmap.height;
 					}
@@ -217,7 +222,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 						Math.max(1, Math.round(height * outScale))
 					);
 				} else {
-					bitmap = await createImageBitmap(file);
+					bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
 					width = bitmap.width;
 					height = bitmap.height;
 					const scale = Math.min(1, THUMBNAIL_MAX_EDGE / Math.max(width, height));
@@ -241,7 +246,8 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 				audioCodecSupported: true,
 				thumbnailBlob,
 				hasAudio: false,
-				animationFrameCount: animation?.frameCount
+				animationFrameCount: animation?.frameCount,
+				recordedAt: exif.recordedAt
 			};
 			self.postMessage({ id, ok: true, result });
 			return;

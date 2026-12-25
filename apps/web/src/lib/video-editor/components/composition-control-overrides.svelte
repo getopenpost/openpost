@@ -12,7 +12,8 @@
 		ControlRow,
 		HintButton,
 		NumberControl,
-		Section
+		Section,
+		SelectRow
 	} from '#lib/components/editor-density/index.ts';
 	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
@@ -20,6 +21,7 @@
 		CompositionControlDefinition,
 		TimelineItem
 	} from '#lib/video-editor/project/types.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import { getCompositionControlSourceValue } from '#lib/video-editor/sequences/composition-controls.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
@@ -40,6 +42,12 @@
 	const overrides = $derived(activeItem.compositionControlOverrides ?? {});
 	const overriddenCount = $derived(
 		controls.filter((control) => Object.hasOwn(overrides, control.id)).length
+	);
+
+	const pictures = $derived(
+		mediaPool.mediaList
+			.filter((media) => media.tags.includes('image'))
+			.map((media) => ({ value: media.id, label: media.fileName }))
 	);
 
 	function sourceValue(control: CompositionControlDefinition): string {
@@ -127,6 +135,14 @@
 							onchange={(event) => setValue(control, event.currentTarget.value)}
 						/>
 					</ControlRow>
+				{:else if control.kind === 'image'}
+					<SelectRow
+						label={control.name}
+						value={value(control)}
+						defaultValue={sourceValue(control)}
+						options={pictures}
+						onchange={(next) => setValue(control, next)}
+					/>
 				{:else}
 					<ColorRow
 						label={control.name}

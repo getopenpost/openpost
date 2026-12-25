@@ -32,11 +32,14 @@
 	import { timelineCommands } from '#lib/video-editor/commands/timeline-commands.ts';
 	import { cutCommands } from '#lib/video-editor/commands/cut-commands.ts';
 	import { assemblyCommands } from '#lib/video-editor/commands/assembly-commands.ts';
+	import { layoutCommands } from '#lib/video-editor/commands/layout-commands.ts';
 	import { speechCommands } from '#lib/video-editor/commands/speech-commands.ts';
 	import { inspectorCommands } from '#lib/video-editor/commands/inspector-commands.ts';
 	import { keyframeCommands } from '#lib/video-editor/commands/keyframe-commands.ts';
+	import { definitionCommands } from '#lib/video-editor/commands/definition-commands.ts';
 	import { lookCommands } from '#lib/video-editor/commands/look-commands.ts';
 	import { projectCommands } from '#lib/video-editor/commands/project-commands.ts';
+	import { createTemplateCommand } from '#lib/video-editor/commands/template-create-command.ts';
 	import { createShellCommands } from '#lib/video-editor/commands/shell-commands.ts';
 	import { EditorShell, setEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 	import { provideEditorBrandKit } from '#lib/video-editor/shell/editor-brand-kit.svelte.ts';
@@ -190,11 +193,14 @@
 				...demoCommands,
 				...cutCommands,
 				...assemblyCommands,
+				...layoutCommands,
 				...speechCommands,
 				...inspectorCommands,
 				...keyframeCommands,
 				...projectCommands,
 				...lookCommands,
+				...definitionCommands,
+				createTemplateCommand,
 				...quickTrimCommands
 			])
 		);

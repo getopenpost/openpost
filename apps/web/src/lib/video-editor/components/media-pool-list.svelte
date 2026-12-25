@@ -61,6 +61,10 @@
 	import { importMediaFromUrl } from '#lib/video-editor/media/import-url.ts';
 	import MediaInfoPopover from './media-info-popover.svelte';
 	import MediaCardMenu, { type MediaMenuEntry } from './media-card-menu.svelte';
+	import BentoLayoutDialog from './bento-layout-dialog.svelte';
+	import PhotoSlideshowDialog from './photo-slideshow-dialog.svelte';
+	import { isVisualMedia } from '#lib/video-editor/timeline/actions/bento-layout.ts';
+	import { isVerticalOnWideCanvas } from '#lib/video-editor/timeline/bento-layout.ts';
 	import ProgressBar from './progress-bar.svelte';
 	import MediaWaveformThumbnail from './media-waveform-thumbnail.svelte';
 	import RenameDialog from './gallery/rename-dialog.svelte';
@@ -177,6 +181,10 @@
 	let mediaDeleteTargets = $state<MediaMetadata[]>([]);
 	let mediaDeletePlan = $state<MediaDeletionPlan | null>(null);
 	let mediaDeleteDialogOpen = $state(false);
+	let splitScreenOpen = $state(false);
+	let splitScreenMediaIds = $state<string[]>([]);
+	let slideshowOpen = $state(false);
+	let slideshowMediaIds = $state<string[]>([]);
 	let assetMarqueeSelection = $state<AssetLibrarySelection | null>(null);
 	const assetViewMode = $derived(editorSettings.mediaLibraryViewMode);
 	const assetGridSize = $derived(editorSettings.mediaLibraryItemSize);
@@ -196,6 +204,22 @@
 	const mediaGroups = $derived(groupMediaByKind(visibleMedia));
 	const selectedMedia = $derived(
 		mediaPool.mediaList.filter((media) => selectedMediaIds.has(media.id))
+	);
+	const selectedVisualMedia = $derived(selectedMedia.filter(isVisualMedia));
+	const selectedPhotoMedia = $derived(
+		selectedMedia.filter(
+			(media) => media.tags.includes('image') || media.mimeType.startsWith('image/')
+		)
+	);
+	const canSplitScreenSelection = $derived(
+		selectedVisualMedia.length >= 2 ||
+			(selectedVisualMedia.length === 1 &&
+				isVerticalOnWideCanvas(
+					selectedVisualMedia[0]!.width,
+					selectedVisualMedia[0]!.height,
+					sequenceStore.activeWidth,
+					sequenceStore.activeHeight
+				))
 	);
 	const selectedProxyMedia = $derived(
 		selectedMedia.filter(
@@ -278,7 +302,14 @@
 		clearSelection: clearAssetSelection,
 		requestDelete: confirmSelectedAssetDelete,
 		interactionBlocked: () =>
-			Boolean(urlImportOpen || mediaDeleteDialogOpen || deleteDialogOpen || editingSequenceId),
+			Boolean(
+				urlImportOpen ||
+				mediaDeleteDialogOpen ||
+				deleteDialogOpen ||
+				editingSequenceId ||
+				splitScreenOpen ||
+				slideshowOpen
+			),
 		onMarqueeSelectionChange: (selection) => {
 			assetMarqueeSelection = selection;
 		}
@@ -496,9 +527,50 @@
 		editorSession.scheduleAutosave();
 	}
 
+	function openSplitScreen(targetMedia: readonly MediaMetadata[]): void {
+		const ids = targetMedia.filter(isVisualMedia).map((entry) => entry.id);
+		if (ids.length === 0) return;
+		splitScreenMediaIds = ids;
+		splitScreenOpen = true;
+	}
+
+	function openPhotoSlideshow(targetMedia: readonly MediaMetadata[]): void {
+		const ids = targetMedia
+			.filter((entry) => entry.tags.includes('image') || entry.mimeType.startsWith('image/'))
+			.map((entry) => entry.id);
+		if (ids.length === 0) return;
+		slideshowMediaIds = ids;
+		slideshowOpen = true;
+	}
+
+	function handleBatchPlaced(placedIds: string[]): void {
+		if (placedIds.length > 0) editorSelection.selectItems(placedIds);
+		editorSession.syncTimelineClock();
+		editorSession.scheduleAutosave();
+	}
+
 	/** The one action list behind a media card's "..." button and its right-click menu. */
 	function mediaMenu(media: MediaMetadata, issue: MediaSourceIssue | undefined): MediaMenuEntry[] {
 		const id = media.id;
+		const inSelection = selectedMediaIds.has(id);
+		const visualTargets =
+			inSelection && selectedVisualMedia.length > 1 ? selectedVisualMedia : [media];
+		const photoTargets =
+			inSelection && selectedPhotoMedia.length > 1
+				? selectedPhotoMedia
+				: media.tags.includes('image') || media.mimeType.startsWith('image/')
+					? [media]
+					: [];
+		const showSplitEntry =
+			visualTargets.length >= 2 ||
+			(visualTargets.length === 1 &&
+				isVisualMedia(visualTargets[0]!) &&
+				isVerticalOnWideCanvas(
+					visualTargets[0]!.width,
+					visualTargets[0]!.height,
+					sequenceStore.activeWidth,
+					sequenceStore.activeHeight
+				));
 		const entries: MediaMenuEntry[] = [
 			{
 				kind: 'item',
@@ -516,6 +588,30 @@
 				disabled: Boolean(issue),
 				run: () => addMedia(media, 'end')
 			},
+			...(showSplitEntry
+				? [
+						{
+							kind: 'item' as const,
+							id: 'split-screen',
+							label: `${m.video_editor_layout_add_split_screen()}…`,
+							icon: { kind: 'theme' as const, role: 'layout' as const },
+							disabled: Boolean(issue),
+							run: () => openSplitScreen(visualTargets)
+						}
+					]
+				: []),
+			...(photoTargets.length > 0
+				? [
+						{
+							kind: 'item' as const,
+							id: 'photo-slideshow',
+							label: `${m.video_editor_slideshow_add()}…`,
+							icon: { kind: 'theme' as const, role: 'image-add' as const },
+							disabled: Boolean(issue),
+							run: () => openPhotoSlideshow(photoTargets)
+						}
+					]
+				: []),
 			{
 				kind: 'item',
 				id: 'source',
@@ -1447,6 +1543,32 @@
 				<span class="min-w-0 flex-1 truncate text-xs font-medium tabular-nums">
 					{m.common_selected({ count: selectedAssetCount })}
 				</span>
+				{#if canSplitScreenSelection}
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon-xs"
+						class="size-7! shrink-0"
+						aria-label={m.video_editor_layout_add_split_screen()}
+						data-media-split-screen
+						onclick={() => openSplitScreen(selectedVisualMedia)}
+					>
+						<ThemeIcon role="layout" class="size-3.5" />
+					</Button>
+				{/if}
+				{#if selectedPhotoMedia.length > 0}
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon-xs"
+						class="size-7! shrink-0"
+						aria-label={m.video_editor_slideshow_add()}
+						data-media-photo-slideshow
+						onclick={() => openPhotoSlideshow(selectedPhotoMedia)}
+					>
+						<ThemeIcon role="image-add" class="size-3.5" />
+					</Button>
+				{/if}
 				{#if selectedProxyMedia.length > 0}
 					<Tip
 						hint={m.video_editor_media_proxy_hint()}
@@ -1914,6 +2036,20 @@
 {#if renameTarget}
 	<RenameDialog bind:open={renameOpen} name={renameTarget.fileName} onrename={commitMediaRename} />
 {/if}
+
+<BentoLayoutDialog
+	bind:open={splitScreenOpen}
+	mediaIds={splitScreenMediaIds}
+	canvasWidth={sequenceStore.activeWidth}
+	canvasHeight={sequenceStore.activeHeight}
+	onapplied={handleBatchPlaced}
+/>
+
+<PhotoSlideshowDialog
+	bind:open={slideshowOpen}
+	mediaIds={slideshowMediaIds}
+	onapplied={handleBatchPlaced}
+/>
 
 <DestructiveConfirmDialog
 	bind:open={mediaDeleteDialogOpen}

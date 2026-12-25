@@ -15,6 +15,7 @@ import type {
 	TransitionTiming,
 	WipeDirection as TransitionDirection
 } from '../transitions/types';
+import type { CustomDefinition } from '../definitions/types';
 import type { AudioEqFieldSource } from '../audio/audio-eq';
 import type { AudioEqSettings, AudioNoiseReductionFieldSource } from '../audio/types';
 import type { AudioPitchFieldSource } from '../audio/audio-pitch';
@@ -465,8 +466,9 @@ export type CompositionControlProperty =
 	| 'text.text'
 	| 'text.color'
 	| 'shape.fillColor'
-	| 'shape.strokeColor';
-export type CompositionControlKind = 'text' | 'color';
+	| 'shape.strokeColor'
+	| 'image.mediaId';
+export type CompositionControlKind = 'text' | 'color' | 'image';
 export interface CompositionControlDefinition {
 	id: string;
 	name: string;
@@ -1049,6 +1051,8 @@ export interface Project {
 	timeline?: ProjectTimeline;
 	/** Saved animation recipes that travel with this project document. */
 	animationPresets?: AnimationPreset[];
+	/** Transitions and effects made in this project, every version a clip may still use. */
+	definitions?: CustomDefinition[];
 	/** Reusable project-owned fonts, including their source file descriptors. */
 	fontAssets?: ProjectFontAsset[];
 	/**

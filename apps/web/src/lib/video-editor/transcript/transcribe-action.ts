@@ -20,9 +20,9 @@ import {
 	defaultCaptionStylePresetFor,
 	resolveCaptionStylePatch
 } from '../typography/caption-style-presets';
-import { buildCuesFromWords, type TranscriptWord } from './cues';
+import { type TranscriptWord } from './cues';
+import { buildTranscriptCaptionCues, carryCueFormatting } from './retime-captions';
 import { wordsInSourceWindow } from './source-transcript-model';
-import { buildCueText, getCueFormatFlags, parseSubtitleCueText } from './subtitle-cue-format';
 import { BrowserTranscriber } from './engine/transcriber';
 import type { TranscribeOptions } from '@openpost/editor-shared/transcript';
 import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
@@ -139,49 +139,7 @@ function transcriptCaptionCues(
 	timelineFps = timelineStore.fps,
 	layout: CaptionCueLayout = {}
 ): SubtitleCue[] {
-	const speed = source.speed && source.speed > 0 ? source.speed : 1;
-	const { sourceStartSeconds, sourceEndSeconds } = transcriptionSourceWindow(source, timelineFps);
-	const cueWords = source.isReversed
-		? words
-				.map((word) => ({
-					...word,
-					startSeconds: Math.max(0, sourceEndSeconds - sourceStartSeconds - word.endSeconds),
-					endSeconds: Math.max(0, sourceEndSeconds - sourceStartSeconds - word.startSeconds)
-				}))
-				.toSorted((left, right) => left.startSeconds - right.startSeconds)
-		: [...words];
-	return buildCuesFromWords(cueWords, {
-		fps: timelineFps / speed,
-		maxWordsPerLine: layout.wordsPerLine,
-		maxLines: layout.maxLines,
-		maxCharsPerLine: layout.maxCharsPerLine
-	});
-}
-
-/** Rebuilt cues keep the bold, italic, underline and alignment of the cue they overlap most. */
-function carryCueFormatting(previous: readonly SubtitleCue[], next: SubtitleCue[]): SubtitleCue[] {
-	if (previous.length === 0) return next;
-	return next.map((cue) => {
-		let best: SubtitleCue | undefined;
-		let bestOverlap = 0;
-		for (const old of previous) {
-			const overlap =
-				Math.min(old.endFrame, cue.endFrame) - Math.max(old.startFrame, cue.startFrame);
-			if (overlap > bestOverlap) {
-				best = old;
-				bestOverlap = overlap;
-			}
-		}
-		const source = best ?? previous[0]!;
-		return {
-			...cue,
-			text: buildCueText(
-				cue.text,
-				getCueFormatFlags(parseSubtitleCueText(source.text)),
-				source.text
-			)
-		};
-	});
+	return buildTranscriptCaptionCues(source, words, timelineFps, layout);
 }
 
 /**

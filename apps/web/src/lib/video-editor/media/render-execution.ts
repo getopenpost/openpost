@@ -371,7 +371,15 @@ function workerSegmentEncoder(
 			cores,
 			memoryGb: deviceMemory
 		});
-		const gpuDrawMs = capabilities.hwSupported
+		const effects = inspectProjectEffects(job.project, width, height);
+		const needsGpuDrawProbe =
+			capabilities.hwSupported &&
+			width % 2 === 0 &&
+			height % 2 === 0 &&
+			!hasSplices &&
+			!effects.hasPlanarEffects &&
+			!effects.hasCanvasOnlyEffects;
+		const gpuDrawMs = needsGpuDrawProbe
 			? measureGpuDrawMs(
 					largestVideo?.width ?? width,
 					largestVideo?.height ?? height,
@@ -379,7 +387,6 @@ function workerSegmentEncoder(
 					height
 				)
 			: 0;
-		const effects = inspectProjectEffects(job.project, width, height);
 		const plan = chooseExportExecutionPlan(capabilities, {
 			codec,
 			width,

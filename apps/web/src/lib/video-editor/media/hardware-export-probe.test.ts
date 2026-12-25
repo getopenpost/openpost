@@ -370,6 +370,23 @@ describe('hardware export probe and planner', () => {
 		});
 		expect(noStraggler.mode).toBe('hardware');
 		expect(noStraggler.swWorkers).toBe(0);
+
+		// Spliced hardware exports bound copy-only helper workers instead of spawning all CPU slots.
+		const splicedHw = chooseExportExecutionPlan(slowSwCaps, {
+			codec: 'avc',
+			width: 1920,
+			height: 1080,
+			fps: 30,
+			totalFrames: 1200,
+			cores: 12,
+			memoryGb: 8,
+			sourcePixels: 1920 * 1080,
+			hasSplices: true,
+			hasPlanarEffects: false,
+			hasCanvasOnlyEffects: false
+		});
+		expect(splicedHw.hwWorkers).toBe(2);
+		expect(splicedHw.totalWorkers - splicedHw.encodingWorkers).toBeLessThanOrEqual(2);
 	});
 
 	it('marks a failed hardware bucket software-only for subsequent calls in the same session', async () => {

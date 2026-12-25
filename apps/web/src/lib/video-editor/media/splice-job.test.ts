@@ -5,7 +5,7 @@ import { buildAvcC, parseSps, writeSps } from '../export/avc/parameter-sets';
 import type { ProbedVideoStream } from '../export/instant-sources';
 import { copyableDescription, maxSpliceBitrate } from './splice-job';
 
-function loadMainDescription(): { spsNal: Uint8Array; ppsNal: Uint8Array; desc: Uint8Array } {
+function loadMainDescription() {
 	const url = new URL('../export/fixtures/avc-reconstruct-main.264', import.meta.url);
 	const nals = [...annexBNals(new Uint8Array(readFileSync(url)))];
 	const spsNal = nals.find((nal) => nalType(nal) === 7)!;

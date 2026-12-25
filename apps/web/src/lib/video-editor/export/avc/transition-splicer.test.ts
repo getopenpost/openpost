@@ -134,8 +134,14 @@ describe('transition-splicer', () => {
 		try {
 			const trackA = (await inputA.getPrimaryVideoTrack())!;
 			const trackB = (await inputB.getPrimaryVideoTrack())!;
-			const descA = new Uint8Array((await trackA.getDecoderConfig())!.description as ArrayBuffer);
-			const descB = new Uint8Array((await trackB.getDecoderConfig())!.description as ArrayBuffer);
+			const rawDescA = (await trackA.getDecoderConfig())!.description!;
+			const rawDescB = (await trackB.getDecoderConfig())!.description!;
+			const descA = ArrayBuffer.isView(rawDescA)
+				? new Uint8Array(rawDescA.buffer, rawDescA.byteOffset, rawDescA.byteLength)
+				: new Uint8Array(rawDescA);
+			const descB = ArrayBuffer.isView(rawDescB)
+				? new Uint8Array(rawDescB.buffer, rawDescB.byteOffset, rawDescB.byteLength)
+				: new Uint8Array(rawDescB);
 			const joiner = new StreamJoiner([descA, descB]);
 			const mono = toneMapOf([{ effectId: 'gpu-grayscale', params: { amount: 1 } }])!;
 			const tracks = new Map([

@@ -58,6 +58,7 @@ describe('small PiP video cover detection', () => {
 		};
 		expect(isSmallVideoCover(withEffect, 1920, 1080)).toBe(false);
 
+		// SAFETY: tests intentionally construct a video cover carrying an unknown future field to verify fail-closed rejection.
 		const withSteady = { ...BASE_VIDEO, steady: { strength: 0.4 } } as TimelineItem;
 		expect(isSmallVideoCover(withSteady, 1920, 1080)).toBe(false);
 

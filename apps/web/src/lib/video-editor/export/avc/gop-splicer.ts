@@ -866,21 +866,20 @@ class GroupSplice {
 			}
 			place.set(index, plans.length);
 			const source = this.workspace.parsed[index];
-			parsed.push({
+			const entry: ParsedPicture = {
 				picture: source.picture,
 				headers: source.headers,
 				pps: source.pps,
 				references: source.references.map((list) =>
 					list.map((reference) => present(place.get(reference)))
-				),
-				...(this.hasB
-					? {
-							referencesL1: source.referencesL1.map((list) =>
-								list.map((reference) => present(place.get(reference)))
-							)
-						}
-					: {})
-			});
+				)
+			};
+			if (this.hasB) {
+				entry.referencesL1 = source.referencesL1.map((list) =>
+					list.map((reference) => present(place.get(reference)))
+				);
+			}
+			parsed.push(entry);
 			const plan = (this.workspace.plans[index] ??= new PicturePlan(mbCount));
 			coverMacroblocks(patches, mbWidth, plan.cover);
 			plans.push(plan);

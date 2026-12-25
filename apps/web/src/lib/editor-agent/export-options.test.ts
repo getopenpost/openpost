@@ -4,8 +4,12 @@ import { agentPreflightRecord } from './export-options';
 
 describe('agentPreflightRecord', () => {
 	it('reports kept_pictures_share, splice_refusals, and actionable splice fixes', () => {
-		const result = {
+		const result: PreflightExportResult = {
 			canExport: true,
+			pending: false,
+			exportPath: 'render',
+			predictedRenderPath: 'worker',
+			estimatedDurationSeconds: 10,
 			checks: [],
 			estimatedFileSizeBytes: 8_000_000,
 			range: { startFrame: 0, endFrame: 300, frameCount: 300 },
@@ -48,7 +52,7 @@ describe('agentPreflightRecord', () => {
 					}
 				]
 			}
-		} as unknown as PreflightExportResult;
+		};
 
 		const record = agentPreflightRecord(result);
 		expect(record.kept_pictures_share).toBe(0);

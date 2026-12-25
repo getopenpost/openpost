@@ -253,6 +253,7 @@ describe('diagnoseSplices', () => {
 	});
 
 	it('reports unknown item fields (like hide or steady) safely as clip-unknown-field', () => {
+		// SAFETY: tests intentionally construct an item carrying an unknown future field to verify clip-unknown-field reporting.
 		const steadied = { ...baseClip(), steady: { mode: 'smooth' } } as TimelineItem;
 		const result = diagnoseSplices({
 			project: makeProject([steadied]),

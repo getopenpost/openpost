@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -150,7 +151,6 @@ func (h *JobHandler) listJobs(ctx context.Context, input *ListJobsInput) (*ListJ
 
 	var jobs []models.Job
 	query := h.listJobsQuery(&jobs, input, allowedWorkspaces, browserAdmin, runFrom, runBefore).
-		ColumnExpr("job.*").
 		Order("job.run_at DESC", "job.id DESC")
 	cursorHasMore, err := scanJobsPage(ctx, query, &jobs, pageCursor, input.Offset, limit)
 	if err != nil {
@@ -174,7 +174,7 @@ func scanJobsPage(ctx context.Context, query *bun.SelectQuery, jobs *[]models.Jo
 		return false, query.Offset(int64(offset)).Limit(int64(limit)).Scan(ctx)
 	}
 	err := query.
-		Where("(job.run_at < ? OR (job.run_at = ? AND job.id < ?))", cursor.Timestamp, cursor.Timestamp, cursor.ID).
+		Where("(job.run_at, job.id) < (?, ?)", cursor.Timestamp, cursor.ID).
 		Limit(int64(limit + 1)).
 		Scan(ctx)
 	if err != nil || len(*jobs) <= limit {
@@ -348,14 +348,9 @@ func listJobsOutput(body []JobResponse, total, limit, offset int) *ListJobsOutpu
 }
 
 func (h *JobHandler) isInstanceAdmin(ctx context.Context, userID string) (bool, error) {
-	var user models.User
-	if err := h.db.NewSelect().
-		Model(&user).
-		Where("id = ?", userID).
-		Scan(ctx); err != nil {
-		return false, err
-	}
-	return user.IsAdmin, nil
+	var isAdmin bool
+	err := database.ScanPrepared(ctx, h.db, "SELECT is_admin FROM users WHERE id = $1", []any{userID}, &isAdmin)
+	return isAdmin, err
 }
 
 func isBrowserSessionInstanceAdmin(ctx context.Context, isAdmin bool) bool {

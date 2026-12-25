@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { canEncodeVideo, type VideoCodec } from 'mediabunny';
+	import type { canEncodeVideo, VideoCodec } from 'mediabunny';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { Button } from '@openpost/ui/components/button';
@@ -33,7 +33,12 @@
 	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 	import { planInstantExport, type InstantSourceInfo } from '../../export/instant-plan';
 	import { probeInstantSources } from '../../export/instant-sources';
-	import { audioCodecToEncode, probeAudioEncoder, referencedMedia } from '../../export/export-plan';
+	import {
+		audioCodecToEncode,
+		probeAudioEncoder,
+		probeVideoEncoder,
+		referencedMedia
+	} from '../../export/export-plan';
 	import { isVideoContainer } from '../../export/container-formats';
 	import { sourceOutcome } from '../../export/source-export';
 	import {
@@ -80,7 +85,7 @@
 
 	let {
 		project,
-		probeCodec = canEncodeVideo
+		probeCodec = probeVideoEncoder
 	}: {
 		project: Project | null;
 		probeCodec?: typeof canEncodeVideo;
@@ -218,14 +223,18 @@
 	$effect(() => {
 		if (kind !== 'video' || !open) return;
 		const requestFormat = videoFormat;
+		const activeCodec = codec;
 		const size = output;
-		const candidates = supportedExportVideoCodecs(requestFormat);
+		// Only probe the active codec until the user expands the Format disclosure.
+		const candidates = formatOpen ? supportedExportVideoCodecs(requestFormat) : [activeCodec];
 		const version = ++codecProbeVersion;
 		void Promise.all(
 			candidates.map(async (candidate) => [candidate, await probeCodec(candidate, size)] as const)
 		).then((results) => {
 			if (destroyed || version !== codecProbeVersion) return;
-			codecSupport = Object.fromEntries(results);
+			codecSupport = formatOpen
+				? Object.fromEntries(results)
+				: { ...codecSupport, ...Object.fromEntries(results) };
 		});
 	});
 	$effect(() => {
@@ -253,8 +262,17 @@
 	});
 	const audioCodecNeeded = $derived(kind === 'frames' ? null : audioCodecToEncode(format, plan));
 	$effect(() => {
-		for (const candidate of ['mp3', 'aac', 'opus'] as const) {
-			if (!open || audioEncoderSupport[candidate] !== undefined) continue;
+		if (!open) return;
+		const needed = audioCodecNeeded;
+		const candidates: Array<'mp3' | 'aac' | 'opus'> = [];
+		if (needed === 'mp3' || needed === 'aac' || needed === 'opus') {
+			candidates.push(needed);
+		}
+		if (kind === 'audio' && !candidates.includes('mp3')) {
+			candidates.push('mp3');
+		}
+		for (const candidate of candidates) {
+			if (audioEncoderSupport[candidate] !== undefined) continue;
 			void probeAudioEncoder(candidate).then((supported) => {
 				if (!destroyed) audioEncoderSupport = { ...audioEncoderSupport, [candidate]: supported };
 			});

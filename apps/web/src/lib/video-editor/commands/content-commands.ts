@@ -11,7 +11,7 @@ import { mediaPool } from '../media/pool.svelte';
 import type { TextStyleFields, TimelineItem } from '../project/types';
 import { projectFontAssets } from '../typography/project-font-assets';
 import { GPU_EFFECT_CATALOG, getGpuEffect } from '../effects/gpu/registry';
-import type { GpuParamSchema, GpuParamValue } from '../effects/gpu/types';
+import type { GpuParamSchema, GpuParamValue, GpuParamValues } from '../effects/gpu/types';
 import {
 	LEGACY_CSS_DEFAULT_AMOUNTS,
 	isLegacyCssEffectType,
@@ -34,7 +34,7 @@ const frame = z.number().int().nonnegative();
 const HEX_COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
 
 const effectParamValue = z.union([z.number().finite(), z.boolean(), z.string()]);
-const effectParamsSchema = z.record(z.string(), effectParamValue);
+export const effectParamsSchema = z.record(z.string(), effectParamValue);
 
 function updateSelection(ctx: EditorCommandContext, apply: () => void): void {
 	if (ctx.source !== 'agent') apply();
@@ -61,53 +61,36 @@ function editableItem(
 	return { ok: true, item: current };
 }
 
-function validateGpuParamValue(
-	effectId: string,
-	param: GpuParamSchema,
-	value: unknown
-): { ok: true; value: GpuParamValue } | { ok: false; message: string } {
-	const name = `${effectId} param ${param.name}`;
-	if (!param.type || param.type === 'number') {
-		if (
-			typeof value !== 'number' ||
-			!Number.isFinite(value) ||
-			value < param.min ||
-			value > param.max
-		) {
-			return { ok: false, message: `${name} must be a number from ${param.min} to ${param.max}` };
+/** What one effect parameter accepts, with the message an agent can act on. */
+function gpuParamValue(param: GpuParamSchema): z.ZodType<GpuParamValue> {
+	switch (param.type) {
+		case 'boolean':
+			return z.boolean('must be boolean');
+		case 'select':
+			return z.string().refine((value) => param.options.some((option) => option.value === value), {
+				error: `must be one of ${param.options.map((option) => option.value).join(', ')}`
+			});
+		case 'color':
+			return z.string('must be a string').regex(HEX_COLOR, 'must be a #rrggbb or #rrggbbaa color');
+		case 'text': {
+			const limit = param.maxLength ?? Infinity;
+			return z
+				.string('must be a string')
+				.refine((value) => [...value].length <= limit, `is limited to ${limit} characters`);
 		}
-		return { ok: true, value };
+		default: {
+			const range = `must be a number from ${param.min} to ${param.max}`;
+			return z.number(range).min(param.min, range).max(param.max, range);
+		}
 	}
-	if (param.type === 'boolean') {
-		if (typeof value !== 'boolean') return { ok: false, message: `${name} must be boolean` };
-		return { ok: true, value };
-	}
-	if (typeof value !== 'string') return { ok: false, message: `${name} must be a string` };
-	if (param.type === 'select' && !param.options.some((option) => option.value === value)) {
-		return {
-			ok: false,
-			message: `${name} must be one of ${param.options.map((option) => option.value).join(', ')}`
-		};
-	}
-	if (param.type === 'color' && !HEX_COLOR.test(value)) {
-		return { ok: false, message: `${name} must be a #rrggbb or #rrggbbaa color` };
-	}
-	if (
-		param.type === 'text' &&
-		param.maxLength !== undefined &&
-		[...value].length > param.maxLength
-	) {
-		return { ok: false, message: `${name} is limited to ${param.maxLength} characters` };
-	}
-	return { ok: true, value };
 }
 
 /** Validate effect params against the GPU effect registry definition; unknown keys are rejected. */
 export function validateEffectParams(
 	effectId: string,
-	raw: Record<string, unknown> | undefined,
-	base: Record<string, GpuParamValue>
-): { ok: true; params: Record<string, GpuParamValue> } | { ok: false; message: string } {
+	raw: GpuParamValues | undefined,
+	base: GpuParamValues
+): { ok: true; params: GpuParamValues } | { ok: false; message: string } {
 	if (raw === undefined) return { ok: true, params: base };
 	const schema = getGpuEffect(effectId)?.schema ?? [];
 	const params = { ...base };
@@ -119,9 +102,14 @@ export function validateEffectParams(
 				message: `${effectId} has no param ${name}; params are ${schema.map((entry) => entry.name).join(', ') || 'none'}`
 			};
 		}
-		const checked = validateGpuParamValue(effectId, param, value);
-		if (!checked.ok) return checked;
-		params[name] = checked.value;
+		const checked = gpuParamValue(param).safeParse(value);
+		if (!checked.success) {
+			return {
+				ok: false,
+				message: `${effectId} param ${name} ${checked.error.issues[0]!.message}`
+			};
+		}
+		params[name] = checked.data;
 	}
 	return { ok: true, params };
 }
@@ -130,7 +118,7 @@ export function validateEffectParams(
 export function resolveVideoEffectKind(
 	kind: string
 ):
-	| { ok: true; effectId: string; params: Record<string, GpuParamValue>; enabled: boolean }
+	| { ok: true; effectId: string; params: GpuParamValues; enabled: boolean }
 	| { ok: false; message: string } {
 	if (getGpuEffect(kind)) return { ok: true, effectId: kind, params: {}, enabled: true };
 	if (isLegacyCssEffectType(kind)) {
@@ -472,7 +460,7 @@ const setEffectCommand = defineEditorCommand({
 				itemId: args.itemId
 			};
 		}
-		const patch: { params?: Record<string, GpuParamValue>; enabled?: boolean } = {};
+		const patch: Parameters<typeof updateEffect>[2] = {};
 		if (args.params !== undefined) {
 			const checkedParams = validateEffectParams(effect.effectId, args.params, {});
 			if (!checkedParams.ok) return commandFailure('invalid', checkedParams.message);

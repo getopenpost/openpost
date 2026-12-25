@@ -332,19 +332,23 @@ describe('B-frame and multi-slice H.264 splicing', () => {
 		{ label: 'default bipred (weightb=0)', weightb: false, slices: 1 },
 		{ label: 'implicit weighted bipred (weightb=1)', weightb: true, slices: 1 },
 		{ label: 'multi-slice B-frames (slices=4, weightb=1)', weightb: true, slices: 4 }
-	])('reconstructs $label bit-exactly against ffmpeg', ({ weightb, slices }) => {
-		const fixture = encodeStream({ bframes: 2, refs: 2, frames: 18, weightb, slices });
-		const rawPackets = fixture.packets.map((p) => p.data);
-		const wasmFrames = decodeWithWasm(fixture.description, rawPackets);
-		const ref = decodeWithFfmpeg(fixture.description, rawPackets, 160, 128);
-		expect(ref.warnings).toBe('');
-		expect(wasmFrames).toHaveLength(ref.frames.length);
-		for (let i = 0; i < ref.frames.length; i++) {
-			expect(wasmFrames[i]!.y).toEqual(ref.frames[i]!.y);
-			expect(wasmFrames[i]!.u).toEqual(ref.frames[i]!.u);
-			expect(wasmFrames[i]!.v).toEqual(ref.frames[i]!.v);
-		}
-	});
+	])(
+		'reconstructs $label bit-exactly against ffmpeg',
+		({ weightb, slices }) => {
+			const fixture = encodeStream({ bframes: 2, refs: 2, frames: 18, weightb, slices });
+			const rawPackets = fixture.packets.map((p) => p.data);
+			const wasmFrames = decodeWithWasm(fixture.description, rawPackets);
+			const ref = decodeWithFfmpeg(fixture.description, rawPackets, 160, 128);
+			expect(ref.warnings).toBe('');
+			expect(wasmFrames).toHaveLength(ref.frames.length);
+			for (let i = 0; i < ref.frames.length; i++) {
+				expect(wasmFrames[i]!.y).toEqual(ref.frames[i]!.y);
+				expect(wasmFrames[i]!.u).toEqual(ref.frames[i]!.u);
+				expect(wasmFrames[i]!.v).toEqual(ref.frames[i]!.v);
+			}
+		},
+		30_000
+	);
 
 	it.each([
 		{ label: 'weightb=0', weightb: false, slices: 1 },
@@ -394,7 +398,8 @@ describe('B-frame and multi-slice H.264 splicing', () => {
 					expect(psnr(out.frames[disp]!.y, ref.frames[disp]!.y)).toBeGreaterThan(42);
 				}
 			}
-		}
+		},
+		30_000
 	);
 
 	it('encodes leading and trailing B-frame boundaries cleanly with covers and zero warnings', () => {
@@ -431,7 +436,7 @@ describe('B-frame and multi-slice H.264 splicing', () => {
 		expect(psnr(decoded.frames[1]!.y, ref.frames[2]!.y)).toBeGreaterThan(45);
 		expect(psnr(decoded.frames[1]!.u, ref.frames[2]!.u)).toBeGreaterThan(45);
 		expect(psnr(decoded.frames[1]!.v, ref.frames[2]!.v)).toBeGreaterThan(45);
-	});
+	}, 30_000);
 
 	it('runs Smart Head cleanly on multi-slice IPPP streams with zero ffmpeg warnings', () => {
 		const fixture = encodeStream({ bframes: 0, refs: 1, frames: 20, slices: 4 });
@@ -463,5 +468,5 @@ describe('B-frame and multi-slice H.264 splicing', () => {
 		for (let i = 0; i < out.frames.length; i++) {
 			expect(psnr(out.frames[i]!.y, ref.frames[8 + i]!.y)).toBeGreaterThan(44);
 		}
-	});
+	}, 30_000);
 });

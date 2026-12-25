@@ -451,7 +451,7 @@
 								{importAsset}
 								selectedTextItemId={selectedTextId}
 								onapplied={scheduleAutosave}
-								oninserted={shell.selectInserted}
+								oninserted={shell.onTextInserted}
 							/>
 						{/snippet}
 					</LazyPanel>

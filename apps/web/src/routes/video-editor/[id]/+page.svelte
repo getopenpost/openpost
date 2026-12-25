@@ -409,6 +409,11 @@
 		untrack(shell.syncTabSelection);
 	});
 
+	// Text someone just added is typed in the inspector, so the inspector has to be there.
+	$effect(() => {
+		if (inspectorView.typeOver) untrack(() => layout.showInspector());
+	});
+
 	// Phones follow the selection into the inspector and back to the program.
 	let mobileToolsFollowSelection = false;
 	$effect(() => {

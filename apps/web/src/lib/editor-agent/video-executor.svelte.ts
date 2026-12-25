@@ -27,6 +27,7 @@ import {
 	stackedMediaTracks,
 	trackBadges
 } from '#lib/video-editor/timeline/utils/track-groups.ts';
+import { readActionReference } from './action-references';
 import { trackTargets } from '#lib/video-editor/timeline/stores/track-target-store.svelte.ts';
 import type { ItemTransformPatch } from '#lib/video-editor/timeline/actions/clip-edits.ts';
 import { invokeEditorCommand } from '#lib/video-editor/commands/registry.ts';
@@ -1113,44 +1114,47 @@ const LEGACY_ACTIONS = new Set([
 
 export const MAX_VIDEO_BATCH_ACTIONS = 50;
 
-/** `$2.itemIds[0]` or `$title.id`: a value from an earlier action's result in the same batch. */
-const REFERENCE = /^\$(\d+|[A-Za-z_][\w-]*)((?:\.[A-Za-z_]\w*|\[\d+\])*)$/;
 const REF_NAME = /^[A-Za-z_][\w-]{0,40}$/;
 
-function hasReference(value: unknown): boolean {
-	if (typeof value === 'string') return REFERENCE.test(value);
-	if (Array.isArray(value)) return value.some(hasReference);
-	if (value && typeof value === 'object') return Object.values(value).some(hasReference);
+function hasReference(value: unknown, refs: ReadonlySet<string>): boolean {
+	if (typeof value === 'string') return readActionReference(value, refs) !== null;
+	if (Array.isArray(value)) return value.some((entry) => hasReference(entry, refs));
+	if (value && typeof value === 'object')
+		return Object.values(value).some((entry) => hasReference(entry, refs));
 	return false;
 }
 
 function resolveReferences(
 	value: unknown,
 	results: ReadonlyMap<string, Record<string, unknown>>,
+	refs: ReadonlySet<string>,
 	label: string
 ): unknown {
 	if (typeof value === 'string') {
-		const match = REFERENCE.exec(value);
-		if (!match) return value;
-		let current: unknown = results.get(match[1]!);
+		const reference = readActionReference(value, refs);
+		if (!reference) return value;
+		let current: unknown = results.get(reference.source);
 		if (current === undefined)
 			invalid(
 				`${label}: ${value} refers to no earlier action; use $<position> (1-based) or a ref name`
 			);
-		for (const [, key, index] of match[2]!.matchAll(/\.([A-Za-z_]\w*)|\[(\d+)\]/g)) {
+		for (const key of reference.path.length ? reference.path : ['id'])
 			current =
 				current && typeof current === 'object'
-					? (current as Record<string, unknown>)[key ?? Number(index)]
+					? (current as Record<string, unknown>)[key]
 					: undefined;
-		}
 		if (current === undefined || current === null)
 			invalid(`${label}: ${value} does not resolve to a value`);
 		return current;
 	}
-	if (Array.isArray(value)) return value.map((entry) => resolveReferences(entry, results, label));
+	if (Array.isArray(value))
+		return value.map((entry) => resolveReferences(entry, results, refs, label));
 	if (value && typeof value === 'object')
 		return Object.fromEntries(
-			Object.entries(value).map(([key, entry]) => [key, resolveReferences(entry, results, label)])
+			Object.entries(value).map(([key, entry]) => [
+				key,
+				resolveReferences(entry, results, refs, label)
+			])
 		);
 	return value;
 }
@@ -1219,7 +1223,7 @@ async function runVideoBatch(
 		invalid(`${exclusive.label}: ${exclusive.action.kind} must be the only action of its batch`);
 	for (const step of planned) {
 		if (!step.command?.prepare) continue;
-		if (hasReference(step.action.args))
+		if (hasReference(step.action.args, refs))
 			invalid(
 				`${step.label}: ${step.action.kind} prepares analysis before the batch, so its args cannot use $references; send it in a later batch`
 			);
@@ -1252,7 +1256,7 @@ async function runVideoBatch(
 							step.prepared ??
 							parseAgentCommandArgs(
 								step.command,
-								resolveReferences(step.action.args, byKey, step.label),
+								resolveReferences(step.action.args, byKey, refs, step.label),
 								step.label
 							);
 						result = runAgentCommandSync(step.command, args, step.label);
@@ -1260,10 +1264,10 @@ async function runVideoBatch(
 						result = {
 							ids: applyAction({
 								...step.action,
-								target_id: resolveReferences(step.action.target_id, byKey, step.label) as
+								target_id: resolveReferences(step.action.target_id, byKey, refs, step.label) as
 									| string
 									| undefined,
-								value: resolveReferences(step.action.value, byKey, step.label) as
+								value: resolveReferences(step.action.value, byKey, refs, step.label) as
 									| Record<string, unknown>
 									| undefined
 							})

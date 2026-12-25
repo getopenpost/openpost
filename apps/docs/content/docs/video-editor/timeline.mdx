@@ -73,6 +73,34 @@ Toggle **Linked selection** (<Kbd>Shift</Kbd>+<Kbd>L</Kbd>) to move linked video
 - **Nested sequences**: select several clips and choose **Clip > Nest selection** to group them into one reusable clip. Double-click the clip to edit inside it; see [Animate with keyframes](/video-editor/animation#build-an-animated-scene).
 - **Cut lists**: open **Timeline > Import cut list…** or **Export cut list…** to exchange CSV, TSV, chapter lists, or SRT timing files.
 
+## Cut between cameras
+
+Use this when two to nine cameras recorded the same moment, such as a podcast, a concert, or an event.
+
+<Steps>
+  <Step title="Make the camera group.">
+    Select the recordings in **Media**, or their clips on the timeline, right-click, and choose
+    **Make multicam**. Include a separate sound recording if you have one. The files are lined up by
+    their sound.
+  </Step>
+  <Step title="Cut while it plays.">
+    The **Cameras** view opens beside the preview. Play, and press <Kbd>1</Kbd> to <Kbd>9</Kbd> or
+    click a camera to cut to it. <Kbd>⌘</Kbd>+<Kbd>Z</Kbd> takes back one cut at a time.
+  </Step>
+  <Step title="Correct a shot.">
+    To correct a shot, move the playhead over it and press <Kbd>Shift</Kbd> and a number. This
+    changes the camera without adding a cut.
+  </Step>
+</Steps>
+
+The sound plays on unbroken under every cut. Choose another recording from the **Sound** menu in the **Cameras** view.
+
+**Auto cut** chooses the cameras for you: **Follow the speaker**, **Every 6 seconds**, or **On the beat**. Following the speaker needs a microphone close to each person.
+
+A camera that was off at that moment shows **Not recording**. If a chosen camera stops early, another one takes over. Exports take as long as they do for ordinary clips.
+
+Right-click a camera clip and choose **Cameras > Separate from multicam** to turn the cuts into ordinary clips.
+
 ## Split screens and photo slideshows
 
 Select two or more visual clips in the **Media** panel and choose **Add as split screen…** to place them at the playhead on separate tracks with one shared length and one chosen audio source. You can also select stacked clips on the timeline and open **Arrange selected clips…** to change their layout.

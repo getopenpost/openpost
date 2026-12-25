@@ -104,10 +104,11 @@ func mcpImageInspectTool() mcpOperationDefinition {
 	fields := editorAgentSessionField()
 	fields["page_id"] = map[string]any{"type": "string", "minLength": 1}
 	fields["layer_id"] = map[string]any{"type": "string", "minLength": 1}
+	fields["view"] = map[string]any{"type": "string", "enum": []string{"compact", "layers"}, "default": "layers", "description": "compact: every page, one line per layer with id, name, position, size, text, font, colors and which layers it covers. Best first look."}
 	fields["offset"] = map[string]any{"type": "integer", "minimum": 0}
 	fields["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
 	return editorAgentTool("image_inspect", "Inspect image document",
-		"Read a bounded page of layers on a named or active page, plus all page summaries. Pass layer_id for one full authored layer. Reports effective locks. Use exact IDs when editing.",
+		"Read the open Image Editor design. Start with view compact: the whole design, one line per layer. Without it, returns a bounded page of layers of the named or active page plus page summaries; layer_id returns one full layer. Positions are page pixels from the top left. Layers are listed back to front.",
 		mcpOperationQuery, fields)
 }
 
@@ -265,9 +266,11 @@ func mcpEditorPreviewTool() mcpOperationDefinition {
 	fields["project_id"] = map[string]any{"type": "string", "minLength": 1}
 	fields["expected_revision"] = map[string]any{"type": "string", "minLength": 1}
 	fields["frame"] = map[string]any{"type": "integer", "minimum": 0, "description": "Required for Video Editor, in active-sequence frames."}
-	fields["page_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Required for Image Editor."}
+	fields["page_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Image Editor page. Defaults to the page on screen."}
+	fields["page_ids"] = map[string]any{"type": "array", "minItems": 1, "maxItems": 35, "items": map[string]any{"type": "string", "minLength": 1}, "description": "Image Editor pages to show together in one labelled contact sheet."}
+	fields["all_pages"] = map[string]any{"type": "boolean", "description": "Image Editor: every page in one labelled contact sheet."}
 	return editorAgentTool("preview_render", "Render actual editor output",
-		"Render one composed video frame or image page with the existing export renderer. Returns a bounded JPEG image content block with exact authored revision and source identity. It does not move the playhead or selection.",
+		"Render one composed video frame, one image page, or several image pages as a contact sheet, with the existing export renderer. Returns a bounded JPEG image content block with exact authored revision and source identity. It does not move the playhead or selection.",
 		mcpOperationQuery, fields)
 }
 
@@ -322,9 +325,11 @@ func mcpEditorExportStartTool() mcpOperationDefinition {
 	fields["project_id"] = map[string]any{"type": "string", "minLength": 1}
 	fields["expected_revision"] = map[string]any{"type": "string", "minLength": 1}
 	fields["request_id"] = map[string]any{"type": "string", "minLength": 1}
-	fields["format"] = map[string]any{"type": "string", "enum": []string{"mp4", "mov", "webm", "mkv", "png", "jpeg", "webp"}, "description": "Use mp4 for video unless asked otherwise."}
+	fields["format"] = map[string]any{"type": "string", "enum": []string{"mp4", "mov", "webm", "mkv", "png", "jpeg", "webp", "gif"}, "description": "Use mp4 for video and png for images unless asked otherwise. gif keeps the motion of animated pictures."}
 	editorAgentVideoExportFields(fields)
-	fields["page_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Required for image exports. Video exports use the active sequence."}
+	fields["page_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Image Editor page. Defaults to the page on screen. Video exports use the active sequence."}
+	fields["page_ids"] = map[string]any{"type": "array", "minItems": 1, "maxItems": 35, "items": map[string]any{"type": "string", "minLength": 1}, "description": "Image Editor pages to export, one file each."}
+	fields["all_pages"] = map[string]any{"type": "boolean", "description": "Image Editor: export every page, one file each. The result lists files with page_id and media_id in page order."}
 	fields["destination"] = map[string]any{"type": "string", "enum": []string{"workspace_media", "project"}, "description": "Video only. project saves the file in the project's export storage, which for a project on this device is its exports folder. workspace_media also uploads it to Workspace Media and returns media_id for attaching to a Post. Defaults to project for projects on this device and workspace_media for cloud projects."}
 	return editorAgentTool("export_start", "Export editor result",
 		"Start an asynchronous export of the exact authored revision and return its export_id. Fails at once when export_preflight finds a blocker. Image output is uploaded to Workspace Media. A completed export_status result carries saved_path and file_name, and media_id for Workspace Media exports. Video results also report render_path (instant when source packets were copied without re-encoding, instant-video when only the audio was re-encoded, render otherwise), reencoded_seconds, fallback_reason when a planned instant export rendered instead, and warnings. Requires the browser editor to remain open.",
@@ -460,10 +465,10 @@ func imageAgentActions() []any {
 	}
 }
 
-// videoAgentBatchAction accepts both shapes of a video_edit action. The
+// editorAgentBatchAction accepts both shapes of a video_edit or image_edit action. The
 // connected editor validates each command's arguments against its own schema
 // and names the failing field, so new editor commands need no server change.
-func videoAgentBatchAction() map[string]any {
+func editorAgentBatchAction() map[string]any {
 	return map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -480,16 +485,23 @@ func videoAgentBatchAction() map[string]any {
 
 func mcpVideoEditTool() mcpOperationDefinition {
 	fields := editorAgentEditFields(nil, 50)
-	fields["actions"].(map[string]any)["items"] = videoAgentBatchAction()
+	fields["actions"].(map[string]any)["items"] = editorAgentBatchAction()
 	return editorAgentTool("video_edit", "Edit video in the open browser",
 		"Apply up to 50 atomic edits to the open Video Editor as one undoable step. Each action is a command {kind, args} (find commands with search_operations or editor_reference kind=command) or an original action {kind, target_id, value}. Reference earlier results with \"$1.id\" or ref. Pass stable IDs. Async and sequence-switching commands (captions.enable, speech.transcribe, speech.removeFillers, speech.shortenPauses, speech.removeRepeats, color.lut, media.importWorkspace, media.*Folder, sequence.create/switch/open) must be alone in their batch because they run asynchronously or switch sequences; send follow-up commands (such as captions.style after captions.enable) in a second call.",
 		mcpOperationExecute, fields, "actions")
 }
 
 func mcpImageEditTool() mcpOperationDefinition {
+	fields := editorAgentEditFields(nil, 50)
+	fields["actions"].(map[string]any)["items"] = editorAgentBatchAction()
+	fields["dry_run"] = map[string]any{"type": "boolean", "description": "Check the whole list and return what each action would do, without changing the design."}
 	return editorAgentTool("image_edit", "Edit image in the open browser",
-		"Apply up to ten short, typed edits to the open Image Editor through its controller. Inspect pages and layers first. Use exact stable IDs.",
-		mcpOperationExecute, editorAgentEditFields(imageAgentActions(), 10), "actions")
+		"Apply up to 50 edits to the open Image Editor as one undo step. Each action is {kind, args}. Nothing changes unless every action is valid; the error lists all problems at once. Main commands: "+
+			"design.compose builds whole pages in one call, {\"kind\":\"design.compose\",\"args\":{\"format\":\"instagram-portrait\",\"pages\":[{\"background\":{\"image\":\"beach.jpg\"},\"stack\":\"bottom\",\"layers\":[{\"text\":\"Three slow mornings\",\"role\":\"title\",\"name\":\"Title\"}]}]}}; "+
+			"design.fill replaces texts and pictures by layer name, one card per row; design.copies makes other network sizes; design.check finds problems and returns fixes; background.remove cuts out a subject. "+
+			"Others: text.*, image.*, shape.*, gradient.add, layer.*, page.*, grade.set, paint.*, template.*, brand.*, effects.*, design.checkpoint and design.versions. "+
+			"Read the argument schemas with editor_reference {editor_kind: \"image\", kind: \"command\", query: \"design.compose\"}. Layers are named by id or by name, pictures by media id or file name, and \"$1.id\" is the result of action 1. Look at the outcome with preview_render {all_pages: true}.",
+		mcpOperationExecute, fields, "actions")
 }
 
 func mcpEditorWorkStatusTool() mcpOperationDefinition {
@@ -681,7 +693,7 @@ func editorAgentProjectOperation(operation string) bool {
 
 func editorAgentKindCompatible(operation, kind string) bool {
 	switch operation {
-	case "video_edit", "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "editor_commands", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "media_parts", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_storyboard", "preview_audio", "export_preflight":
+	case "video_edit", "timeline_inspect", "item_inspect", "transcript_inspect", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "media_parts", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_storyboard", "preview_audio", "export_preflight":
 		return kind == "video"
 	case "image_edit", "image_inspect":
 		return kind == "image"

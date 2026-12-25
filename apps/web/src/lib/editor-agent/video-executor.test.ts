@@ -264,6 +264,18 @@ async function request(
 	});
 }
 
+it('writes prices and stock names as the words they are', async () => {
+	load([]);
+	await edit([
+		{ kind: 'text.add', value: { text: '$1', frame: 0, track_id: 'text' } },
+		{ kind: 'text.add', ref: 'stock', value: { text: '$TSLA', frame: 90, track_id: 'text' } },
+		{ kind: 'keyframes.add', args: { itemId: '$stock', property: 'opacity', frame: 6, value: 0.5 } }
+	]);
+	const texts = timelineStore.items.flatMap((item) => (item.type === 'text' ? [item] : []));
+	expect(texts.map((item) => item.text)).toEqual(['$1', '$TSLA']);
+	expect(texts[1]!.keyframes?.opacity).toBeDefined();
+});
+
 it('runs registry commands by id in one atomic history entry, with references to earlier results', async () => {
 	load([]);
 

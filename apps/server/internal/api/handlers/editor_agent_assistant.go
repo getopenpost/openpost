@@ -193,7 +193,7 @@ func editorAgentOperationNames(kind string) []string {
 	if kind == "video" {
 		return append(names, "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "media_parts", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "video_edit", "preview_storyboard", "preview_audio", "export_preflight")
 	}
-	return append(names, "image_inspect", "image_edit")
+	return append(names, "image_inspect", "image_edit", "project_list", "project_create", "project_open")
 }
 
 func editorAssistantToolGuide(kind string) string {

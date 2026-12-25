@@ -8,6 +8,8 @@ import { ui } from '#lib/stores/ui.svelte.ts';
 import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
+import { mediaPool } from '../media/pool.svelte';
+import { replaceClipMedia } from '../timeline/actions/replace-clip-media';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { renameSequence } from '../sequences/sequence-actions';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
@@ -571,6 +573,38 @@ export function createShellCommands(shell: EditorShell) {
 				const itemId = selectedItem(args.itemId);
 				if (!itemId) return commandFailure('missing', m.video_editor_command_reason_select_clip());
 				return tasks.freezeFrame(itemId, args.frame);
+			}
+		}),
+		defineEditorCommand({
+			id: 'clip.replaceMedia',
+			label: m.video_editor_clip_replace_media,
+			scope: 'timeline',
+			description:
+				'Play other media of the same kind (mediaId) in clip itemId from its start. Position, look, effects, animation, transitions and hidden areas stay; click zooms and speed curves go. The clip keeps its length unless the media is shorter. Returns updated ids.',
+			keywords: ['swap', 'change file', 'new recording', 'template', 'reuse', 'next video'],
+			args: itemArgs.extend({
+				mediaId: z.string().min(1).optional().describe('Project media id to play; required')
+			}),
+			enabled: (_ctx, args) => needsItem(args.itemId),
+			run: async (ctx, args) => {
+				const itemId = selectedItem(args.itemId);
+				if (!itemId) return commandFailure('missing', m.video_editor_command_reason_select_clip());
+				if (!args.mediaId && ctx.source === 'agent')
+					return commandFailure('missing', 'Pass mediaId, the project media to play');
+				try {
+					const mediaId = args.mediaId ?? (await shell.imports.importFromPicker())[0];
+					const media = mediaId ? mediaPool.get(mediaId) : undefined;
+					if (!media) return commandFailure('aborted', 'aborted', { silent: !args.mediaId });
+					const updated = replaceClipMedia(itemId, media);
+					if (!updated) return commandFailure('rejected', m.video_editor_clip_replace_refused());
+					return { ok: true as const, changed: true, updated };
+				} catch (error) {
+					if (isAbortError(error)) return commandFailure('aborted', 'aborted', { silent: true });
+					return commandFailure(
+						'failed',
+						toUserMessage(error, m.video_editor_media_import_failed())
+					);
+				}
 			}
 		}),
 		defineEditorCommand({

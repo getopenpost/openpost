@@ -1,0 +1,105 @@
+/*
+ * Read-only command `timeline.check`: inspects the active sequence for common
+ * editing faults and returns findings with times, item ids, plain sentences
+ * and safe fix commands.
+ */
+import { z } from 'zod';
+import { m } from '#lib/paraglide/messages.js';
+import { mediaRecovery } from '../media/media-recovery.svelte';
+import { mediaPool } from '../media/pool.svelte';
+import { sequenceStore } from '../sequences/sequence-store.svelte';
+import { canCloseGapAtPosition } from '../timeline/actions/items';
+import {
+	checkTimeline,
+	TIMELINE_CHECK_IDS,
+	type TimelineCheckId,
+	type TimelineCheckLimits,
+	type TimelineCheckReport
+} from '../timeline/check-timeline';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import {
+	loadTimelineTranscripts,
+	transcriptWordsByMedia
+} from '../transcript/timeline-transcript.svelte';
+import { defineEditorCommand } from './types';
+
+const checkIdSchema = z.enum(TIMELINE_CHECK_IDS);
+
+const limitsSchema = z.strictObject({
+	min_gap_frames: z.number().int().min(1).max(3000).optional(),
+	min_clip_frames: z.number().int().min(1).max(300).optional(),
+	max_cps: z.number().min(5).max(80).optional(),
+	safe_margin_percent: z.number().min(0).max(40).optional(),
+	min_silence_seconds: z.number().positive().max(60).optional(),
+	max_volume_jump_db: z.number().positive().max(48).optional(),
+	max_caption_drift_frames: z.number().int().min(0).max(300).optional(),
+	max_scale_percent: z.number().min(100).max(1000).optional(),
+	mid_word_margin_seconds: z.number().min(0).max(0.5).optional()
+});
+
+const checkArgs = z.strictObject({
+	checks: z
+		.array(checkIdSchema)
+		.min(1)
+		.max(TIMELINE_CHECK_IDS.length)
+		.optional()
+		.describe('Subset of checks to run; omit to run all checks'),
+	limits: limitsSchema
+		.optional()
+		.describe(
+			'Override thresholds such as min_clip_frames, max_cps, min_silence_seconds, max_volume_jump_db or max_scale_percent'
+		)
+});
+
+export function runLiveTimelineCheck(options?: {
+	checks?: readonly TimelineCheckId[];
+	limits?: TimelineCheckLimits;
+}): TimelineCheckReport {
+	const mediaEntries = new Map(
+		mediaPool.order.flatMap((id) => {
+			const entry = mediaPool.entry(id);
+			return entry ? [[id, entry] as const] : [];
+		})
+	);
+	const offlineMediaIds = new Set(mediaRecovery.sourceIssues.map((issue) => issue.mediaId));
+	const words = transcriptWordsByMedia(timelineStore.items, timelineStore.fps);
+
+	return checkTimeline({
+		items: timelineStore.items,
+		tracks: timelineStore.tracks,
+		fps: timelineStore.fps,
+		canvasWidth: sequenceStore.activeWidth,
+		canvasHeight: sequenceStore.activeHeight,
+		mediaEntries,
+		offlineMediaIds,
+		transcriptWordsByMedia: words,
+		checks: options?.checks,
+		limits: options?.limits,
+		canCloseGap: canCloseGapAtPosition
+	});
+}
+
+export const checkTimelineCommand = defineEditorCommand({
+	id: 'timeline.check',
+	label: m.video_editor_check_video,
+	scope: 'timeline',
+	description:
+		'Read-only quality check of the active sequence. Finds gaps on the main video track, short clips, overlapping text or covered text, text outside the safe area, unreadable text (characters per second), mid-word cuts (when transcribed), overlapping speech, silent stretches, volume jumps between neighbours, out-of-sync captions, clips past source end, missing or offline media, upscaled media above 150%, and black frames at the start or end. Each finding gives frame, time_seconds, timecode, item_ids, a plain sentence and, when safe, the exact fix command and args to run. Example: {"checks":["gaps","short_clips","volume_jumps"],"limits":{"min_clip_frames":6,"max_volume_jump_db":6}}',
+	args: checkArgs,
+	prepare: async () => {
+		await loadTimelineTranscripts();
+	},
+	run: (_ctx, args) => {
+		const report = runLiveTimelineCheck({
+			checks: args.checks,
+			limits: args.limits
+		});
+		return {
+			ok: true as const,
+			changed: false,
+			checked: report.checked,
+			count: report.count,
+			findings: report.findings
+		};
+	}
+});

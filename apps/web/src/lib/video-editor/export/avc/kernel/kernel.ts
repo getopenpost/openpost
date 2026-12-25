@@ -139,6 +139,27 @@ export type AvcKernel = {
 		coverMask: number,
 		chromaMask: number
 	): number;
+	encodeKeySlice(picture: number, target: number, out: number, qp: number): void;
+	encodeDeltaSlice(
+		picture: number,
+		target: number,
+		ref: number,
+		out: number,
+		unchanged: number,
+		borderTouched: number,
+		motionHints: number,
+		qp: number,
+		deblockMask: number,
+		changedMask: number,
+		copyInMask: number
+	): number;
+	finishPartialMasks(
+		changedMask: number,
+		copyBackMask: number,
+		borderTouched: number,
+		mbWidth: number,
+		mbHeight: number
+	): void;
 };
 
 type PredictIntra = (

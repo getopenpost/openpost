@@ -14,7 +14,8 @@ import {
 	clearImageEditorPreviewCache,
 	imageEditorPreviewCacheStats,
 	queueImageEditorPreview,
-	resetImageEditorPreviewCacheStats
+	resetImageEditorPreviewCacheStats,
+	retainImageEditorPreview
 } from './preview-queue';
 import {
 	clearImageEditorExportCanvasCache,
@@ -377,6 +378,40 @@ describe('Image Editor performance invariants and full-resolution safety', () =>
 			controller.abort();
 			clearImageEditorPreviewCache();
 			disposeImageEditorPreviewPool();
+		}
+	});
+
+	it('shows the last preview of a page until its photo has arrived, then the page', async () => {
+		const remote = highResPhotoDocument('remote_media_stand_in_test', 400, 300);
+		remote.pages[0].layers[0].image!.adjustments = defaultImageAdjustments();
+		const editor = makeController(remote);
+		const { document, activePage } = editor;
+		retainImageEditorPreview(
+			`${activePage!.id}:${document!.width_px}:${document!.height_px}`,
+			await createHighResPatternBlob(40, 30)
+		);
+		let deliver: (response: Response) => void = () => undefined;
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementation(() => new Promise((resolve) => (deliver = resolve)));
+		const screen = render(PerformanceFixture, { editor, mode: 'canvas' });
+		const standIn = () =>
+			screen.container.querySelector<HTMLImageElement>(
+				'[data-testid="image-editor-page-stand-in"]'
+			);
+		try {
+			await expect.poll(() => fetchSpy.mock.calls.length).toBeGreaterThan(0);
+			await expect.poll(() => standIn()?.naturalWidth).toBe(40);
+			deliver(new Response(await createHighResPatternBlob(400, 300)));
+			await expect.poll(standIn).toBeNull();
+			const canvas = screen.container.querySelector<HTMLCanvasElement>('.lower-canvas')!;
+			const { width, height } = canvas;
+			const corner = canvas.getContext('2d')!.getImageData(width * 0.1, height * 0.1, 1, 1);
+			// The photo's own color, not the page behind it.
+			expect([...corner.data]).toEqual([0x20, 0x40, 0x60, 255]);
+		} finally {
+			fetchSpy.mockRestore();
+			await screen.unmount();
 		}
 	});
 

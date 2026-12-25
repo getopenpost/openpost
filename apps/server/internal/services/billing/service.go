@@ -1052,6 +1052,15 @@ func (s *Service) resolvePaddleSubscription(ctx context.Context, subscription *p
 	}, nil
 }
 
+// ignoreCanceledDuplicate drops the failure of an extra subscription once it is
+// canceled. The one the checkout belongs to is unaffected.
+func ignoreCanceledDuplicate(subscription *paddle.Subscription, err error) error {
+	if errors.Is(err, errOtherCheckoutSubscription) && subscription.Status == paddle.SubscriptionStatusCanceled {
+		return nil
+	}
+	return err
+}
+
 func (s *Service) reconcileSubscription(ctx context.Context, subscription *paddle.Subscription, fallbackCustom paddle.CustomData) error {
 	if subscription == nil || strings.TrimSpace(subscription.ID) == "" {
 		return fmt.Errorf("paddle subscription payload missing id")
@@ -1065,13 +1074,8 @@ func (s *Service) reconcileSubscription(ctx context.Context, subscription *paddl
 		return err
 	}
 	resolved, err := s.resolvePaddleSubscription(ctx, subscription, fallbackCustom)
-	if errors.Is(err, errOtherCheckoutSubscription) && subscription.Status == paddle.SubscriptionStatusCanceled {
-		// Someone paid twice for one checkout and the extra subscription is now
-		// canceled. The one the checkout belongs to is unaffected.
-		return nil
-	}
 	if err != nil {
-		return err
+		return ignoreCanceledDuplicate(subscription, err)
 	}
 
 	if strings.TrimSpace(subscription.CustomerID) != "" {

@@ -238,7 +238,7 @@ describe('raster cache key invalidation', () => {
 			height: 100,
 			transform: identity1x,
 			paint: {
-				kind: 'brush',
+				kind: 'stroke',
 				color: '#ef4444',
 				size: 12,
 				opacity: 1,
@@ -253,7 +253,7 @@ describe('raster cache key invalidation', () => {
 			height: 100,
 			transform: zoom2x,
 			paint: {
-				kind: 'brush',
+				kind: 'stroke',
 				color: '#ef4444',
 				size: 12,
 				opacity: 1,
@@ -295,6 +295,7 @@ describe('raster cache key invalidation', () => {
 			type: 'diamond',
 			start: { x: 0, y: 0 },
 			end: { x: 100, y: 100 },
+			reverse: false,
 			stops: [
 				{ offset: 0, color: '#ffffff' },
 				{ offset: 1, color: '#000000' }

@@ -179,16 +179,15 @@ export function imageEditorPageBackground(
 	}
 	if (background.type === 'gradient') {
 		const gradient = background.gradient;
-		let copiedGradient: ImageEditorGradientValue | undefined;
-		if (gradient) {
-			copiedGradient = {
-				type: gradient.type,
-				start: { x: gradient.start.x, y: gradient.start.y },
-				end: { x: gradient.end.x, y: gradient.end.y },
-				stops: gradient.stops.map((stop) => ({ offset: stop.offset, color: stop.color }))
-			};
-			if (gradient.reverse !== undefined) copiedGradient.reverse = gradient.reverse;
-		}
+		const copiedGradient: ImageEditorGradientValue | undefined = gradient
+			? {
+					type: gradient.type,
+					start: { x: gradient.start.x, y: gradient.start.y },
+					end: { x: gradient.end.x, y: gradient.end.y },
+					stops: gradient.stops.map((stop) => ({ offset: stop.offset, color: stop.color })),
+					reverse: gradient.reverse
+				}
+			: undefined;
 		return {
 			type: 'gradient',
 			opacity: clamp(background.opacity, 0, 1),

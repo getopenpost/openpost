@@ -14,7 +14,7 @@ import {
 } from './planar-kernel/resample-filters';
 import { colourChange, frameColours, PICTURE_COLOURS, type FrameColours } from './planar-colours';
 import type { Look, PlanarEffects } from './planar-effects';
-import { applyLook, bakeDirectLut, bakeLook } from './planar-look';
+import { applyLook, bakeCpuLook, bakeDirectLut, bakeLook } from './planar-look';
 import type { GpuRenderEffect } from '../effects/gpu/compositor';
 import {
 	canReadFrame,
@@ -340,6 +340,7 @@ export class PlanarCompositor {
 			if (this.tables.size >= MAX_TABLES) this.dropOldest(this.tables, ({ address }) => [address]);
 			const address =
 				bakeDirectLut(this.kernel, this.memory, from, effects) ??
+				bakeCpuLook(this.kernel, this.memory, from, effects) ??
 				bakeLook(this.kernel, this.memory, from, (pixels) => this.runEffects(effects, pixels));
 			if (address === null) return null;
 			table = { address, used: 0 };

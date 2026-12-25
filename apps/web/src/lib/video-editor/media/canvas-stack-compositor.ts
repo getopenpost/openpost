@@ -9,6 +9,8 @@ import { getGpuEffectDefaultParams, gpuEffectsArePerPixel } from '../effects/gpu
 import { isNonNormalBlend } from '../effects/gpu/blend-modes';
 import { blendImageData } from '../effects/gpu/cpu-blend';
 import { drawCursor } from '../demo/cursor-render.ts';
+import { motionFrameOf } from '../motion/frame-state';
+import { applyHideAreasToCanvas } from '../motion/hide-render';
 import { mediaDrawGeometry, type MediaDrawGeometry } from './render-geometry';
 import { applyCropFeatherMask, hasCropFeather } from './crop-layout';
 import { transitionRegistry } from '../transitions';
@@ -157,48 +159,89 @@ export function drawTransformedLayer(
 ): void {
 	const transform = item.transform ?? {};
 	const geometry = mediaDrawGeometry(item, sourceWidth, sourceHeight, canvasWidth, canvasHeight);
-	if (geometry.pointer || hasCropFeather(geometry.featherPixels)) {
-		const width = Math.max(1, Math.ceil(geometry.drawWidth));
-		const height = Math.max(1, Math.ceil(geometry.drawHeight));
-		const localCanvas = acquireCanvas(width, height);
-		const localContext = localCanvas.getContext('2d');
-		if (localContext) {
-			localContext.globalAlpha = 1;
-			localContext.globalCompositeOperation = 'source-over';
-			localContext.filter = 'none';
-			localContext.clearRect(0, 0, width, height);
-			drawMediaIntoLocalCanvas(localContext, image, geometry, transform.cornerRadius ?? 0, true);
-			context.save();
-			applyLayerTransform(context, transform, geometry, alpha);
-			context.drawImage(localCanvas, -geometry.anchorX, -geometry.anchorY);
-			context.restore();
+	const motion = motionFrameOf(item);
+	const stab = motion?.stabilization;
+	const hideAreas = motion?.hideAreas;
+
+	let drawImageSource = image;
+	let redactedCanvas: StackCanvas | null = null;
+	if (hideAreas && hideAreas.length > 0) {
+		const rw = Math.max(1, Math.round(sourceWidth));
+		const rh = Math.max(1, Math.round(sourceHeight));
+		redactedCanvas = acquireCanvas(rw, rh);
+		const redactCtx = redactedCanvas.getContext('2d', { willReadFrequently: true });
+		if (redactCtx) {
+			redactCtx.globalAlpha = 1;
+			redactCtx.globalCompositeOperation = 'source-over';
+			redactCtx.filter = 'none';
+			redactCtx.clearRect(0, 0, rw, rh);
+			redactCtx.drawImage(image, 0, 0, rw, rh);
+			applyHideAreasToCanvas(redactCtx, rw, rh, hideAreas);
+			drawImageSource = redactedCanvas;
 		}
-		releaseCanvas(localCanvas);
-		return;
 	}
-	context.save();
-	applyLayerTransform(context, transform, geometry, alpha);
-	clipRoundedRect(
-		context,
-		-geometry.anchorX,
-		-geometry.anchorY,
-		geometry.drawWidth,
-		geometry.drawHeight,
-		transform.cornerRadius ?? 0
-	);
-	clipRect(context, geometry.viewportRect, -geometry.anchorX, -geometry.anchorY);
-	context.drawImage(
-		image,
-		geometry.sourceX,
-		geometry.sourceY,
-		geometry.sourceWidth,
-		geometry.sourceHeight,
-		-geometry.anchorX + geometry.mediaRect.x,
-		-geometry.anchorY + geometry.mediaRect.y,
-		geometry.mediaRect.width,
-		geometry.mediaRect.height
-	);
-	context.restore();
+	try {
+		if (geometry.pointer || hasCropFeather(geometry.featherPixels)) {
+			const width = Math.max(1, Math.ceil(geometry.drawWidth));
+			const height = Math.max(1, Math.ceil(geometry.drawHeight));
+			const localCanvas = acquireCanvas(width, height);
+			const localContext = localCanvas.getContext('2d');
+			if (localContext) {
+				localContext.globalAlpha = 1;
+				localContext.globalCompositeOperation = 'source-over';
+				localContext.filter = 'none';
+				localContext.clearRect(0, 0, width, height);
+				drawMediaIntoLocalCanvas(
+					localContext,
+					drawImageSource,
+					geometry,
+					transform.cornerRadius ?? 0,
+					true,
+					stab
+				);
+				context.save();
+				applyLayerTransform(context, transform, geometry, alpha);
+				context.drawImage(localCanvas, -geometry.anchorX, -geometry.anchorY);
+				context.restore();
+			}
+			releaseCanvas(localCanvas);
+			return;
+		}
+		context.save();
+		applyLayerTransform(context, transform, geometry, alpha);
+		clipRoundedRect(
+			context,
+			-geometry.anchorX,
+			-geometry.anchorY,
+			geometry.drawWidth,
+			geometry.drawHeight,
+			transform.cornerRadius ?? 0
+		);
+		clipRect(context, geometry.viewportRect, -geometry.anchorX, -geometry.anchorY);
+		if (stab) {
+			const cx = -geometry.anchorX + geometry.mediaRect.x + geometry.mediaRect.width * 0.5;
+			const cy = -geometry.anchorY + geometry.mediaRect.y + geometry.mediaRect.height * 0.5;
+			context.translate(cx, cy);
+			context.scale(stab.scale, stab.scale);
+			context.translate(stab.tx * geometry.mediaRect.width, stab.ty * geometry.mediaRect.height);
+			context.rotate((stab.rotationDeg * Math.PI) / 180);
+			context.translate(-cx, -cy);
+		}
+		context.drawImage(
+			drawImageSource,
+			geometry.sourceX,
+			geometry.sourceY,
+			geometry.sourceWidth,
+			geometry.sourceHeight,
+			-geometry.anchorX + geometry.mediaRect.x,
+			-geometry.anchorY + geometry.mediaRect.y,
+			geometry.mediaRect.width,
+			geometry.mediaRect.height
+		);
+		context.restore();
+	} finally {
+		releaseCanvas(redactedCanvas);
+	}
 }
 
 /** Moves the origin to the anchor of a layer, turned and scaled like it. */
@@ -222,11 +265,22 @@ function drawMediaIntoLocalCanvas(
 	image: CanvasImageSource,
 	geometry: MediaDrawGeometry,
 	cornerRadius: number,
-	applyFeather: boolean
+	applyFeather: boolean,
+	stab?: import('../motion/types').StabilizationPose | null
 ): void {
 	context.save();
 	clipRoundedRect(context, 0, 0, geometry.drawWidth, geometry.drawHeight, cornerRadius);
 	clipRect(context, geometry.viewportRect);
+	if (stab) {
+		const cx = geometry.mediaRect.x + geometry.mediaRect.width * 0.5;
+		const cy = geometry.mediaRect.y + geometry.mediaRect.height * 0.5;
+		context.save();
+		context.translate(cx, cy);
+		context.scale(stab.scale, stab.scale);
+		context.translate(stab.tx * geometry.mediaRect.width, stab.ty * geometry.mediaRect.height);
+		context.rotate((stab.rotationDeg * Math.PI) / 180);
+		context.translate(-cx, -cy);
+	}
 	context.drawImage(
 		image,
 		geometry.sourceX,
@@ -238,6 +292,7 @@ function drawMediaIntoLocalCanvas(
 		geometry.mediaRect.width,
 		geometry.mediaRect.height
 	);
+	if (stab) context.restore();
 	if (geometry.pointer) drawCursor(context, geometry.pointer);
 	context.restore();
 	if (applyFeather) applyCropFeatherMask(context, geometry.viewportRect, geometry.featherPixels);

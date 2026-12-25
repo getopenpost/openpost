@@ -184,7 +184,7 @@
 	class="relative h-auto min-h-0 w-full min-w-0 flex-1 flex-col border-b border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] lg:col-start-1 lg:row-start-1 {layout.leftFullColumn
 		? 'lg:row-span-2'
 		: 'lg:row-span-1'} lg:flex lg:h-auto lg:min-h-0 {layout.leftSidebarRail
-		? 'lg:w-11 lg:overflow-hidden'
+		? `${layout.railLabels ? 'lg:w-14' : 'lg:w-11'} lg:overflow-hidden`
 		: 'lg:w-auto'} lg:border-e lg:border-b-0 {layout.mobileEditPane === 'assets'
 		? 'flex'
 		: 'hidden'}"
@@ -193,7 +193,9 @@
 >
 	<div class="flex min-h-0 flex-1">
 		<nav
-			class="hidden w-11 shrink-0 flex-col border-e border-[var(--video-editor-border)] bg-[var(--video-editor-canvas)] lg:flex"
+			class="hidden {layout.railLabels
+				? 'w-14'
+				: 'w-11'} shrink-0 flex-col border-e border-[var(--video-editor-border)] bg-[var(--video-editor-canvas)] lg:flex"
 			aria-label={m.video_editor_assets()}
 		>
 			<div
@@ -204,14 +206,16 @@
 			>
 				<div class="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto py-2">
 					{#each railOptions as option (option.value)}
-						<Tooltip.Root>
+						<Tooltip.Root disabled={layout.railLabels}>
 							<Tooltip.Trigger>
 								{#snippet child({ props })}
 									<Button
 										{...props}
 										variant={activeGroup === option.value ? 'secondary' : 'ghost'}
 										size="icon-sm"
-										class="shrink-0 text-[var(--video-editor-muted)] data-[active=true]:text-[var(--video-editor-focus)]"
+										class="shrink-0 text-[var(--video-editor-muted)] data-[active=true]:text-[var(--video-editor-focus)] {layout.railLabels
+											? 'h-11! w-13! flex-col gap-0.5 px-0 text-[10px] leading-3 font-normal'
+											: ''}"
 										data-active={activeGroup === option.value}
 										data-left-panel-tab={option.value}
 										data-tab-orientation="vertical"
@@ -224,6 +228,9 @@
 										onkeydown={(event) => moveFocus(event, option.value, 'vertical')}
 									>
 										{@render railIcon(option)}
+										{#if layout.railLabels}
+											<span class="max-w-full truncate px-0.5">{option.label}</span>
+										{/if}
 									</Button>
 								{/snippet}
 							</Tooltip.Trigger>

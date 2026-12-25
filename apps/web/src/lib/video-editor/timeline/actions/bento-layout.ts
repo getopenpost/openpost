@@ -469,12 +469,6 @@ export function applyLayoutAction(options: ApplyBentoLayoutOptions): LayoutActio
 			const representativeId = chain[0] ?? '';
 			const placement = cellResults.get(representativeId);
 			if (!placement) return;
-			const volumePatch: Partial<TimelineItem> =
-				soundWinner === 'keep'
-					? {}
-					: soundWinner === 'none'
-						? { volume: 0 }
-						: { volume: chainIndex === soundWinner ? 1 : 0 };
 
 			for (const id of chain) {
 				const item = timelineStore.itemById.get(id);
@@ -500,8 +494,9 @@ export function applyLayoutAction(options: ApplyBentoLayoutOptions): LayoutActio
 							})
 					}
 				};
-				if (item.type === 'video' && volumePatch.volume !== undefined) {
-					patch.volume = volumePatch.volume;
+				if (item.type === 'video' && soundWinner !== 'keep') {
+					// The chosen clip keeps its own level unless it was muted.
+					patch.volume = chainIndex === soundWinner ? item.volume || 1 : 0;
 				}
 				updates.push({ id, patch });
 			}

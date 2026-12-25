@@ -40,6 +40,8 @@ export interface PhotoSlideshowResult {
 	secondsPerSlide: number;
 	pairedSlides: number;
 	blurredSlides: number;
+	/** False when no music was found, so the length comes from `seconds`. */
+	fittedToMusic: boolean;
 	items: SlideshowReceiptItem[];
 }
 
@@ -470,6 +472,7 @@ export function addPhotoSlideshowAction(
 			secondsPerSlide: Math.round(secondsPerSlide * 1000) / 1000,
 			pairedSlides,
 			blurredSlides,
+			fittedToMusic: targetTotalFrames !== undefined,
 			items: receiptItems
 		};
 	});

@@ -46,6 +46,31 @@ function makeMedia(overrides: Partial<MediaMetadata> & { id: string }): MediaMet
 	};
 }
 
+/** A still with a person-like shape, so framing has something to show. */
+function posterUrl(width: number, height: number): string {
+	const canvas = document.createElement('canvas');
+	canvas.width = width;
+	canvas.height = height;
+	const context = canvas.getContext('2d')!;
+	context.fillStyle = '#6b8fa3';
+	context.fillRect(0, 0, width, height);
+	context.fillStyle = '#f2d3b3';
+	context.beginPath();
+	context.arc(width * 0.35, height * 0.35, Math.min(width, height) * 0.18, 0, Math.PI * 2);
+	context.fill();
+	return canvas.toDataURL('image/png');
+}
+
+function makeCloudClip(
+	overrides: Partial<MediaMetadata> & { id: string; width: number; height: number }
+): MediaMetadata {
+	return makeMedia({
+		storageType: 'cloud',
+		remoteThumbnailUrl: posterUrl(overrides.width / 6, overrides.height / 6),
+		...overrides
+	});
+}
+
 describe('BentoLayoutDialog and PhotoSlideshowDialog UI', () => {
 	let host: HTMLDivElement;
 	let unregister: () => void;
@@ -77,7 +102,7 @@ describe('BentoLayoutDialog and PhotoSlideshowDialog UI', () => {
 			'ready'
 		);
 		mediaPool.upsert(
-			makeMedia({ id: 'm2', fileName: 'clip-b.mp4', width: 1920, height: 1080, duration: 9 }),
+			makeCloudClip({ id: 'm2', fileName: 'clip-b.mp4', width: 1920, height: 1080, duration: 9 }),
 			'ready'
 		);
 
@@ -105,10 +130,15 @@ describe('BentoLayoutDialog and PhotoSlideshowDialog UI', () => {
 			'[data-editor-protected="bento-layout-preview"] button[aria-label*="clip-b.mp4"]'
 		);
 		expect(previewCell).not.toBeNull();
+		await vi.waitFor(() => expect(previewCell!.querySelector('img')).not.toBeNull());
+		const picture = previewCell!.querySelector('img')!;
+		expect(picture.style.objectPosition).toBe('50% 50%');
 		previewCell!.dispatchEvent(
 			new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true })
 		);
 		flushSync();
+		// The arrow moves the picture, as dragging does, so more of its right side shows.
+		expect(Number.parseFloat(picture.style.objectPosition)).toBeGreaterThan(50);
 
 		// Click Apply layout button.
 		const applyButton = [
@@ -222,11 +252,11 @@ describe('BentoLayoutDialog and PhotoSlideshowDialog UI', () => {
 		await page.viewport(view.width, view.height);
 		document.documentElement.classList.toggle('dark', view.dark);
 		mediaPool.upsert(
-			makeMedia({ id: 'm1', fileName: 'phone.mp4', width: 1080, height: 1920, duration: 5 }),
+			makeCloudClip({ id: 'm1', fileName: 'phone.mp4', width: 1080, height: 1920, duration: 5 }),
 			'ready'
 		);
 		mediaPool.upsert(
-			makeMedia({ id: 'm2', fileName: 'screen.mp4', width: 1920, height: 1080, duration: 9 }),
+			makeCloudClip({ id: 'm2', fileName: 'screen.mp4', width: 1920, height: 1080, duration: 9 }),
 			'ready'
 		);
 		const instance = mount(BentoLayoutDialog, {
@@ -239,15 +269,14 @@ describe('BentoLayoutDialog and PhotoSlideshowDialog UI', () => {
 			}
 		});
 		flushSync();
+		await vi.waitFor(() =>
+			expect(document.querySelectorAll('[role="dialog"] button img')).toHaveLength(2)
+		);
 		const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
 		expect(dialog).not.toBeNull();
 		const rect = dialog!.getBoundingClientRect();
 		expect(rect.width).toBeLessThanOrEqual(view.width);
 		expect(dialog!.scrollWidth).toBeLessThanOrEqual(dialog!.clientWidth + 2);
-		const capture = import.meta.env.VITE_LAYOUT_CAPTURE === '1';
-		if (capture) {
-			await page.screenshot({ path: `__screenshots__/layouts/layout-dialog-${view.name}.png` });
-		}
 		unmount(instance);
 		document.documentElement.classList.remove('dark');
 	});

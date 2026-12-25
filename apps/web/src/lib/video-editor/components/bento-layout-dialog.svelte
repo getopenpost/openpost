@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { onDestroy, untrack } from 'svelte';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import ColorPicker from '@openpost/ui/components/color-picker';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Input } from '@openpost/ui/components/input';
 	import * as Select from '@openpost/ui/components/select';
@@ -13,7 +15,9 @@
 		type LayoutApplyCommandArgs
 	} from '../commands/layout-commands.ts';
 	import { demoLayout, demoLayouts, roles } from '../demo/demo-layout.ts';
+	import { loadMediaThumbnail } from '../media/media-thumbnail-source.ts';
 	import { mediaPool } from '../media/pool.svelte.ts';
+	import { ThumbnailUrlCache } from '../media/thumbnail-url-cache.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions-store.svelte.ts';
 	import {
@@ -50,6 +54,7 @@
 
 	interface SlotEntry {
 		id: string;
+		mediaId?: string;
 		label: string;
 		sourceWidth: number;
 		sourceHeight: number;
@@ -195,6 +200,7 @@
 					...slots,
 					{
 						id: side.id,
+						mediaId: side.id,
 						label: side.fileName,
 						sourceWidth: side.width || canvasWidth,
 						sourceHeight: side.height || canvasHeight,
@@ -205,6 +211,18 @@
 		}
 		return slots;
 	});
+
+	let thumbnailUrls = $state<Record<string, string>>({});
+	const thumbnails = new ThumbnailUrlCache(loadMediaThumbnail, (id, url) => {
+		if (url) thumbnailUrls[id] = url;
+		else delete thumbnailUrls[id];
+	});
+	$effect(() => {
+		const revision = mediaPool.thumbnailRevision;
+		const ids = open ? previewSlots.flatMap((slot) => slot.mediaId ?? []) : [];
+		untrack(() => thumbnails.sync(ids, revision));
+	});
+	onDestroy(() => thumbnails.dispose());
 
 	const previewCells = $derived.by(() => {
 		if (demo && pair.screen) {
@@ -309,6 +327,7 @@
 				.filter((media): media is MediaMetadata => media !== undefined && isVisualMedia(media))
 				.map((media) => ({
 					id: media.id,
+					mediaId: media.id,
 					label: media.fileName,
 					sourceWidth: media.width || canvasWidth,
 					sourceHeight: media.height || canvasHeight,
@@ -324,6 +343,7 @@
 			return [
 				{
 					id: rep.id,
+					mediaId: rep.mediaId,
 					label: chain.map((id) => itemsById.get(id)?.label ?? id.slice(0, 6)).join(' + '),
 					sourceWidth: size.sourceWidth,
 					sourceHeight: size.sourceHeight,
@@ -661,12 +681,18 @@
 							style:background-color={backgroundColor}
 						></div>
 					{:else if config.preset === 'side-fill-blur'}
+						{@const backdrop = thumbnailUrls[previewSlots[0]?.mediaId ?? '']}
 						<div
-							class="pointer-events-none absolute inset-0 bg-[color-mix(in_oklch,var(--canvas-selection)_24%,var(--canvas-pasteboard))] backdrop-blur-sm"
-						></div>
+							class="pointer-events-none absolute inset-0 overflow-hidden bg-[color-mix(in_oklch,var(--canvas-selection)_24%,var(--canvas-pasteboard))]"
+						>
+							{#if backdrop}
+								<img src={backdrop} alt="" class="size-full scale-110 object-cover blur-md" />
+							{/if}
+						</div>
 					{/if}
 					{#each previewSlots as slot, index (slot.id)}
 						{@const info = previewCells.get(slot.id)}
+						{@const picture = thumbnailUrls[slot.mediaId ?? '']}
 						<button
 							type="button"
 							class="absolute flex min-h-6 min-w-6 items-start justify-start overflow-hidden border border-[var(--canvas-selection)] bg-[color-mix(in_oklch,var(--canvas-selection)_68%,var(--canvas-pasteboard))] p-1.5 text-xs font-medium text-[var(--editor-protected-glyph)] shadow-sm focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-[var(--canvas-handle)] {info?.cropped &&
@@ -678,17 +704,23 @@
 							onpointerdown={(event) => startFocusDrag(event, slot.id)}
 							onkeydown={(event) => cellKeydown(event, slot.id)}
 						>
+							{#if picture}
+								<img
+									src={picture}
+									alt=""
+									draggable="false"
+									class="pointer-events-none absolute inset-0 size-full {info?.fit === 'fit'
+										? 'object-contain'
+										: 'object-cover'}"
+									style:object-position={info
+										? `${info.focus.x * 100}% ${info.focus.y * 100}%`
+										: undefined}
+								/>
+							{/if}
 							<span
-								class="max-w-full truncate rounded bg-black/30 px-1 py-0.5 text-[11px] leading-none text-white"
+								class="relative max-w-full truncate rounded bg-black/60 px-1 py-0.5 text-[11px] leading-none text-white"
 								>{index + 1}. {slot.label}</span
 							>
-							{#if info?.cropped && info.fit === 'fill'}
-								<span
-									class="pointer-events-none absolute size-2.5 -translate-1/2 rounded-full border border-black bg-white shadow"
-									style:left={`${info.focus.x * 100}%`}
-									style:top={`${info.focus.y * 100}%`}
-								></span>
-							{/if}
 						</button>
 					{/each}
 				</div>
@@ -779,14 +811,15 @@
 							{/each}
 						</div>
 						{#if config.preset === 'side-fill-color'}
-							<label class="flex items-center justify-between gap-2 text-xs">
+							<div class="flex items-center justify-between gap-2 text-xs">
 								<span class="text-muted-foreground">{m.video_editor_layout_side_color()}</span>
-								<input
-									type="color"
-									bind:value={backgroundColor}
-									class="h-7 w-12 cursor-pointer rounded border border-border bg-transparent p-0.5"
+								<ColorPicker
+									label={m.video_editor_layout_side_color()}
+									value={backgroundColor}
+									variant="swatch"
+									onChange={(value: string) => (backgroundColor = value)}
 								/>
-							</label>
+							</div>
 						{:else if config.preset === 'side-fill-clip'}
 							<div class="space-y-1 text-xs">
 								<span class="block text-muted-foreground">{m.video_editor_layout_side_clip()}</span>

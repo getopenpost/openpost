@@ -489,7 +489,12 @@ async function renderSourceFrame(
 			);
 			const width = Math.max(1, Math.round(track.displayWidth * scale));
 			const height = Math.max(1, Math.round(track.displayHeight * scale));
-			const sink = new CanvasSink(track, { width, height, fit: 'fill', poolSize: 1 });
+			const sink = new CanvasSink(track, {
+				width,
+				height,
+				fit: 'fill',
+				poolSize: 1
+			});
 			try {
 				const decoded = await sink.getCanvas(seconds);
 				if (!decoded)
@@ -1257,7 +1262,13 @@ function sheetOf(results: Record<string, unknown>[]): Record<string, unknown> {
 	const [{ image_base64, mime_type, width_px, height_px, ...first } = {}, ...rest] = results;
 	return image_base64 === undefined
 		? { results }
-		: { results: [first, ...rest], image_base64, mime_type, width_px, height_px };
+		: {
+				results: [first, ...rest],
+				image_base64,
+				mime_type,
+				width_px,
+				height_px
+			};
 }
 
 export interface VideoAgentContext {
@@ -1350,7 +1361,9 @@ async function handleProjectRequest(
 				...settings
 			};
 			if (result.status === 'opening' && openProject)
-				Object.assign(result, { [AFTER_RESPONSE]: () => openProject(projectID, storage) });
+				Object.assign(result, {
+					[AFTER_RESPONSE]: () => openProject(projectID, storage)
+				});
 			return result;
 		}
 		case 'project_open': {
@@ -1409,7 +1422,10 @@ export async function handleVideoAgentRequest(
 				editor_kind: 'video',
 				revision,
 				active_sequence_id: sequenceStore.activeSequenceId ?? 'root',
-				canvas: { width: sequenceStore.activeWidth, height: sequenceStore.activeHeight },
+				canvas: {
+					width: sequenceStore.activeWidth,
+					height: sequenceStore.activeHeight
+				},
 				sequences: videoSequenceSummaries(),
 				in_frame: timelineStore.inPoint,
 				out_frame: timelineStore.outPoint,
@@ -1750,6 +1766,7 @@ export async function handleVideoAgentRequest(
 						render_path: artifact.renderPath,
 						fallback_reason: artifact.fallbackReason ?? null,
 						reencoded_seconds: artifact.reencodedSeconds,
+						cached_seconds: artifact.cachedSeconds ?? 0,
 						warnings: artifact.threadFallbackReason
 							? [
 									`The export workers were unavailable; rendered on the page (${artifact.threadFallbackReason})`
@@ -1851,7 +1868,11 @@ export async function handleVideoAgentRequest(
 				request.arguments.frame === undefined
 					? undefined
 					: exactInteger(request.arguments.frame, 'frame');
-			return { project_id: editorSession.project.id, revision, ...inspectVideoItem(itemID, frame) };
+			return {
+				project_id: editorSession.project.id,
+				revision,
+				...inspectVideoItem(itemID, frame)
+			};
 		}
 		case 'transcript_inspect': {
 			const args = request.arguments;

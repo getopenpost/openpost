@@ -82,6 +82,11 @@ export interface VideoSegmentSettings {
 	 * segment comes back as part of the one stream they join into.
 	 */
 	join?: readonly Uint8Array[];
+	/**
+	 * When true, encoded segments return pre-join packets so the caller can cache raw encoder
+	 * output before rewriting slice headers with `StreamJoiner`.
+	 */
+	deferJoin?: boolean;
 }
 
 export interface EncodedVideoSegment {
@@ -104,6 +109,8 @@ export interface VideoSegmentJob {
 	totalFrames: number;
 	/** What is copied and what is encoded. Everything is encoded without it. */
 	pieces?: readonly ExportPiece[];
+	/** Pre-planned segments and scheduling weights (used by render-ahead stable pieces). */
+	planned?: { segments: VideoSegment[]; workCosts: number[] };
 	/** Probed media metadata (keyframe timestamps, dimensions) for decode-aware segment cuts. */
 	media?: readonly MediaMetadata[];
 	signal?: AbortSignal;
@@ -346,12 +353,14 @@ export async function* encodeSegmentsInWorkers(
 					bitrate: job.settings.bitrate
 				}
 			: undefined;
-	const { segments, workCosts } = buildPlanWithCosts(
-		job.pieces ?? [{ firstFrame: 0, frameCount: job.totalFrames }],
-		job.project.metadata.fps,
-		limits.encoding,
-		context
-	);
+	const { segments, workCosts } =
+		job.planned ??
+		buildPlanWithCosts(
+			job.pieces ?? [{ firstFrame: 0, frameCount: job.totalFrames }],
+			job.project.metadata.fps,
+			limits.encoding,
+			context
+		);
 	const workerCount = Math.min(limits.total, segments.length);
 	const waiting = [...segments];
 	const finished = new Map<number, EncodedVideoSegment>();
@@ -484,9 +493,13 @@ export async function* encodeSegmentsInWorkers(
 			finished.delete(index);
 			finishedBytes -= segmentPacketBytes(segment);
 			// One header describes the whole file, so encoders that disagree cannot share it.
-			const config = decoderConfigKey(segment.decoderConfig);
-			stream ??= config;
-			if (stream !== config) throw new Error('WORKER_RUNTIME_ERROR:encoder-settings-differ');
+			// When `deferJoin` is set, raw encoded segments and already-joined spliced segments
+			// coexist until the caller rewrites raw slice headers and verifies stream consistency.
+			if (!job.settings.deferJoin) {
+				const config = decoderConfigKey(segment.decoderConfig);
+				stream ??= config;
+				if (stream !== config) throw new Error('WORKER_RUNTIME_ERROR:encoder-settings-differ');
+			}
 			yield segment;
 			written = index + 1;
 			assign();

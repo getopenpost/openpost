@@ -408,6 +408,7 @@ export const designActions = [
 		id: 'design.set',
 		description:
 			'Rename the design, or set how it exports: format, quality from 0.1 to 1, and the colour that replaces transparency in JPEG.',
+		keywords: ['rename design', 'export format', 'png', 'jpeg', 'webp', 'gif', 'quality'],
 		args: z.strictObject({
 			title: z.string().trim().min(1).max(160).optional(),
 			export_format: z.enum(['png', 'jpeg', 'webp', 'gif']).optional(),
@@ -430,7 +431,8 @@ export const designActions = [
 	imageAction({
 		id: 'design.fill',
 		description:
-			'Replace texts and pictures by layer name, in this design or a template, for one card or a whole list of rows. Text shrinks to fit the room it has. Example: 20 cards from 20 rows: {"rows":[{"Title":"Monday","Photo":"monday.jpg"},{"Title":"Tuesday","Photo":"tuesday.jpg"}]}. The first row fills the page that is there and each other row gets a copy after it.',
+			'Replace texts and pictures by layer name in this design or a template, for one card (values) or a batch of rows (rows). Text shrinks to fit; the first row fills the existing page and extra rows add copies.',
+		keywords: ['bulk', 'batch', 'mail merge', 'populate', 'cards', 'swap content', 'template fill'],
 		args: fillArgs,
 		load: loadFillResources,
 		run: runFill
@@ -439,6 +441,7 @@ export const designActions = [
 		id: 'template.apply',
 		description:
 			'Add the pages of a template to this design, filled with values if given. A blank design is replaced. library_search lists templates, and library_inspect their slots and layers.',
+		keywords: ['use template', 'load template', 'apply layout'],
 		args: fillArgs.pick({ page_ids: true, values: true }).extend({ template: z.string().min(1) }),
 		load: loadFillResources,
 		run: (context, args) => runFill(context, { ...args, as: 'pages' })
@@ -447,6 +450,7 @@ export const designActions = [
 		id: 'template.save',
 		description:
 			'Save this design as a Workspace template. Layer names become the names design.fill uses.',
+		keywords: ['create template', 'reusable design', 'save layout'],
 		args: z.strictObject({
 			name: z.string().trim().min(1).max(160),
 			category: z.string().trim().min(1).max(80).default('Saved'),
@@ -473,6 +477,15 @@ export const designActions = [
 		id: 'design.copies',
 		description:
 			'Make this design in other sizes and keep the original. as "designs" creates one new design per format; as "pages" adds the pages here. Example args: {"formats":["instagram-square","story-reel-slide","x-landscape"]}.',
+		keywords: [
+			'resize for platforms',
+			'repurpose',
+			'multi-size',
+			'social sizes',
+			'instagram',
+			'linkedin',
+			'youtube thumbnail'
+		],
 		args: z.strictObject({
 			formats: z.array(formatArg).min(1).max(10),
 			page_ids: pageIDsArg.optional(),
@@ -536,7 +549,17 @@ export const designActions = [
 	imageAction({
 		id: 'design.check',
 		description:
-			'Look for text outside the page or safe area, too small for a phone, hard to read, overlapping, missing fonts, stretched or blurry pictures and uneven margins. Each finding has layer ids, one sentence and, when it is safe, a fix that is an action for image_edit. Changes nothing.',
+			'Look for text outside the page or safe area, too small for a phone, hard to read, overlapping, missing fonts, stretched or blurry pictures and uneven margins. Returns layer ids, one sentence and safe image_edit fixes. Changes nothing.',
+		keywords: [
+			'audit',
+			'review',
+			'inspect',
+			'lint',
+			'contrast',
+			'overlap',
+			'legibility',
+			'safe area'
+		],
 		args: z.strictObject({ page_ids: pageIDsArg.optional() }),
 		run(context, { page_ids }) {
 			const ids = findPages(context, page_ids).map((page) => page.id);
@@ -550,6 +573,7 @@ export const designActions = [
 	imageAction({
 		id: 'design.checkpoint',
 		description: 'Save the design and keep a named version that can be restored later.',
+		keywords: ['save version', 'snapshot', 'backup', 'milestone'],
 		args: z.strictObject({ name: z.string().trim().min(1).max(120) }),
 		run(context, { name }) {
 			const services = requireWorkspace(context);
@@ -575,6 +599,7 @@ export const designActions = [
 		id: 'design.versions',
 		description:
 			'List saved versions, newest first, or go back to one with restore. Restoring keeps the state before it as a version of its own, and cannot be undone with undo.',
+		keywords: ['history', 'restore version', 'revert', 'rollback'],
 		args: z.strictObject({ restore: z.string().min(1).optional().describe('Version id.') }),
 		run(context, { restore }) {
 			const services = requireWorkspace(context);
@@ -608,6 +633,7 @@ export const designActions = [
 		id: 'brand.apply',
 		description:
 			'Give pages the colours and fonts of the Workspace brand kit. palette chooses a light, dark or bold version.',
+		keywords: ['rebrand', 'brand colors', 'brand fonts', 'theme', 'palette'],
 		args: z.strictObject({
 			page_ids: pageIDsArg.optional().describe('Default: every page.'),
 			palette: z.enum(['light', 'dark', 'bold']).optional()
@@ -641,6 +667,7 @@ export const designActions = [
 		id: 'brand.update',
 		description:
 			'Add or change entries of the Workspace brand kit, matched by name: colours, text styles, logos and page backgrounds. remove deletes entries by name. Everyone in the Workspace gets the change; designs that exist stay as they are.',
+		keywords: ['brand kit', 'brand colors', 'brand fonts', 'logo', 'palette'],
 		args: z.strictObject({
 			name: z.string().trim().min(1).max(120).optional(),
 			colors: z
@@ -736,6 +763,7 @@ export const designActions = [
 		id: 'effects.save',
 		description:
 			'Keep the shadows, border and blend mode of a layer as a named effect for the Workspace.',
+		keywords: ['save preset', 'shadow preset', 'border preset', 'style preset'],
 		args: z.strictObject({ name: z.string().trim().min(1).max(80), layer_id: layerIDArg }),
 		run(context, { name, layer_id }) {
 			requireWorkspace(context);
@@ -757,6 +785,7 @@ export const designActions = [
 		id: 'effects.delete',
 		description:
 			'Delete a saved effect of the Workspace by name or id. Layers that use it stay as they are.',
+		keywords: ['remove preset', 'delete style preset'],
 		args: z.strictObject({ name: z.string().min(1) }),
 		run(context, { name }) {
 			requireWorkspace(context);

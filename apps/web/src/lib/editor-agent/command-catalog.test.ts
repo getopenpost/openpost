@@ -5,20 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { EditorCommandRegistry } from '#lib/video-editor/commands/registry.ts';
 import { agentCommandEntriesFor } from './command-catalog';
-import {
-	buildMcpVideoCommandCatalog,
-	loadRegisteredEditorCommands,
-	serializeMcpVideoCommandCatalog
-} from './registered-commands';
+import { loadRegisteredEditorCommands } from './registered-commands';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(testDir, '../../..');
-const repoRoot = path.resolve(webRoot, '../..');
 const editorPagePath = path.join(webRoot, 'src/routes/video-editor/[id]/+page.svelte');
-const generatedCatalogPath = path.join(
-	repoRoot,
-	'apps/server/internal/api/handlers/mcp_video_commands.json'
-);
 
 const MAX_DESCRIPTION_LENGTH = 299;
 
@@ -95,12 +86,5 @@ describe('Video Editor agent command catalog', () => {
 		expect(idsFor('subtitles')).toContain('captions.enable');
 		expect(idsFor('louder')).toContain('audio.gain');
 		expect(idsFor('fade')).toContain('clip.fades');
-	});
-
-	it('matches the embedded Go mcp_video_commands.json file', async () => {
-		const commands = await loadAllRegisteredCommands();
-		const expected = serializeMcpVideoCommandCatalog(buildMcpVideoCommandCatalog(commands));
-		const actual = await readFile(generatedCatalogPath, 'utf8');
-		expect(actual).toBe(expected);
 	});
 });

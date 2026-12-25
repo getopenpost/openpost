@@ -38,6 +38,7 @@ function copyPlanes(...planes: Uint16Array[]): PlanesSource['copyPlanes'] {
 	return async (target, layout) => {
 		for (const [index, plane] of planes.entries())
 			target.set(new Uint8Array(plane.buffer), layout[index]!.offset);
+		return layout;
 	};
 }
 

@@ -14,15 +14,26 @@ import { mediaPool } from '../media/pool.svelte';
 import { splitClipAtScenes } from '../timeline/actions/scene-split';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
-import { runClipEnhance, type ClipEnhanceAction } from '../media/processing/clip-enhance';
+import {
+	runClipEnhance,
+	type ClipEnhanceAction,
+	type ClipEnhanceResult
+} from '../media/processing/clip-enhance';
 import { runBeatClipAction, type BeatClipAction } from '../audio/beat-detection/beat-clip-actions';
-import { commandFailure, type EditorCommandResult } from '../commands/types';
+import {
+	commandFailure,
+	type EditorCommandFailure,
+	type EditorCommandResult
+} from '../commands/types';
 import type { EditorDialogs } from './editor-dialogs.svelte';
 
 export interface EditorTaskEnvironment {
 	readonly projectId: string;
 	readonly importAsset: ProjectAssetImporter | undefined;
 }
+
+/** What Enhance did to each clip, also when it stopped or failed part way. */
+type EnhanceReceipt = Partial<Pick<ClipEnhanceResult, 'updated' | 'results'>>;
 
 export class EditorTasks {
 	freezingItemId = $state<string | null>(null);
@@ -120,7 +131,7 @@ export class EditorTasks {
 	async enhance(
 		action: Exclude<ClipEnhanceAction, 'split-scenes'>,
 		itemIds: string[]
-	): Promise<EditorCommandResult> {
+	): Promise<EditorCommandResult<EnhanceReceipt> | (EditorCommandFailure & EnhanceReceipt)> {
 		if (!this.env.projectId) return commandFailure('missing', 'missing', { silent: true });
 		try {
 			const result = await runClipEnhance(action, itemIds, {

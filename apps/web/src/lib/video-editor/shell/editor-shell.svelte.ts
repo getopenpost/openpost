@@ -161,8 +161,8 @@ export class EditorShell {
 	/** Applies a command result for a UI invocation: autosave, sound and notice. */
 	presentCommandResult = (result: EditorCommandResult): void => {
 		if (result.sound) emitEditorSound(result.sound, editorSession.clock.isPlaying);
+		if (result.changed) editorSession.scheduleAutosave();
 		if (result.ok) {
-			if (result.changed) editorSession.scheduleAutosave();
 			if (result.notice)
 				showToast(
 					result.notice,

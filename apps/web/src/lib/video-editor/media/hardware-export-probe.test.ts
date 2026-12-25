@@ -563,6 +563,7 @@ describe('hardware export probe and planner', () => {
 
 		// Expiring the stored entry forces a fresh probe (never stuck disabled forever).
 		for (const [k, raw] of store.entries()) {
+			// SAFETY: record was serialized by writeStoredProbe inside this test.
 			const parsed = JSON.parse(raw) as { expiresAt: number };
 			parsed.expiresAt = Date.now() - 1000;
 			store.set(k, JSON.stringify(parsed));

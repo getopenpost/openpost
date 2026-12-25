@@ -208,12 +208,13 @@ function readStoredProbe(key: string): HardwareCapabilities | null {
 	try {
 		const raw = storage.getItem(`${PROBE_STORAGE_PREFIX}${key}`);
 		if (!raw) return null;
+		// SAFETY: JSON from localStorage is validated field-by-field before use below.
 		const parsed = JSON.parse(raw) as Partial<StoredProbeRecord>;
 		if (
 			parsed.version !== PROBE_STORAGE_VERSION ||
 			parsed.ua !== browserVersionFingerprint() ||
-			typeof parsed.expiresAt !== 'number' ||
-			parsed.expiresAt <= Date.now() ||
+			!Number.isFinite(parsed.expiresAt) ||
+			(parsed.expiresAt ?? 0) <= Date.now() ||
 			!parsed.capabilities
 		) {
 			storage.removeItem(`${PROBE_STORAGE_PREFIX}${key}`);
@@ -246,8 +247,9 @@ function writeStoredProbe(
 			const k = storage.key(i);
 			if (!k || !k.startsWith(PROBE_STORAGE_PREFIX)) continue;
 			try {
+				// SAFETY: JSON from localStorage is checked for a finite expiry timestamp below.
 				const rec = JSON.parse(storage.getItem(k) ?? '') as Partial<StoredProbeRecord>;
-				if (typeof rec.expiresAt !== 'number' || rec.expiresAt <= now) {
+				if (!Number.isFinite(rec.expiresAt) || (rec.expiresAt ?? 0) <= now) {
 					storage.removeItem(k);
 				} else {
 					keys.push({ key: k, savedAt: rec.savedAt ?? 0 });
